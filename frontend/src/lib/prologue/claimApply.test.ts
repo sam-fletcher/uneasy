@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { applyCards, applyClaim, isApplicableClaim } from './claimApply';
-import type { PlayerCardRow, PrologueClaim } from '#lib/api/index.js';
+import { applyCards, applyClaim, applySlotAnys, hasRoundState, isApplicableClaim } from './claimApply';
+import type { PlayerCardRow, PrologueClaim, PrologueSlotAnyRow } from '#lib/api/index.js';
 
 const card = (id: number, player_id: number, suit: PlayerCardRow['card_suit'], value: string): PlayerCardRow => ({
 	id,
@@ -10,6 +10,7 @@ const card = (id: number, player_id: number, suit: PlayerCardRow['card_suit'], v
 	card_value: value,
 });
 const claim = (tile_id: string, player_id = 1, turn_number = 1): PrologueClaim => ({
+	id: 1,
 	sheet_type: 'titles',
 	tile_id: tile_id.toLowerCase(),
 	player_id,
@@ -57,12 +58,93 @@ describe('isApplicableClaim', () => {
 				tile_id: 'lady',
 				turn_number: 1,
 				cards: [],
+				claim_id: 9,
+				slot_anys: [],
 			}),
 		).toBe(true);
+	});
+	it('rejects a payload without the claim id or the no-asset ranks: the ladder needs both', () => {
+		const base = { player_id: 1, sheet_type: 'titles', tile_id: 'lady', turn_number: 1, cards: [] };
+		expect(isApplicableClaim({ ...base, slot_anys: [] })).toBe(false);
+		expect(isApplicableClaim({ ...base, claim_id: 9 })).toBe(false);
 	});
 	it('rejects a payload from a server that predates cards, so the caller reloads', () => {
 		expect(isApplicableClaim({ player_id: 1, sheet_type: 'titles', tile_id: 'lady', turn_number: 1 })).toBe(false);
 		expect(isApplicableClaim(undefined)).toBe(false);
 		expect(isApplicableClaim(null)).toBe(false);
+	});
+});
+
+describe('applySlotAnys', () => {
+	const slot = (id: number): PrologueSlotAnyRow => ({
+		id,
+		game_id: 1,
+		player_id: 1,
+		round: 1,
+		sheet_type: 'titles',
+		tile_id: 'lady',
+		card_suit: 'C',
+		card_value: '2',
+	});
+	it('adds a rank not yet held, and seeing it twice is a no-op', () => {
+		const once = applySlotAnys([], [slot(4)]);
+		expect(once).toEqual([slot(4)]);
+		expect(applySlotAnys(once, [slot(4)])).toBe(once);
+	});
+});
+
+// The merge rules (newest wins, a round 0 keeps the title's round) live in the round store: roundStore.test.ts.
+describe('the round state', () => {
+	const at = (claims_made: number, claimant_ids: number[], round = 1) => ({ round, claimant_ids, claims_made });
+
+	it('is read off a payload that carries all three fields, and only then', () => {
+		expect(hasRoundState(at(2, [3]))).toBe(true);
+		expect(hasRoundState({ round: 1, claimant_ids: [3] })).toBe(false);
+		expect(hasRoundState({ current_player_id: 3, turn_number: 4 })).toBe(false);
+		expect(hasRoundState(null)).toBe(false);
+	});
+});
+
+// A peer's track is sealed until its round ends, so the claim's broadcast carries none, and the
+// claimer receives their own broadcast as well as the reply that has their pick. The pick must
+// survive whichever lands second.
+describe('applyCards keeps the claimer’s own sealed track', () => {
+	const peer = (over: Partial<PlayerCardRow> = {}): PlayerCardRow => ({
+		...card(20, 1, 'H', 'K'),
+		moved_round: 1,
+		moved_choice_id: 5,
+		...over,
+	});
+
+	it('an echo with no track does not wipe the pick the reply already set', () => {
+		const afterReply = applyCards([], [peer({ peer_track: 'esteem' })]);
+		const afterEcho = applyCards(afterReply, [peer({ peer_track: null })]);
+		expect(afterEcho[0].peer_track).toBe('esteem');
+		// An echo that omits the field entirely, as a server that predates it would.
+		expect(applyCards(afterReply, [peer()])[0].peer_track).toBe('esteem');
+	});
+
+	it('the other order works too: the echo first, then the reply with the pick', () => {
+		const afterEcho = applyCards([], [peer({ peer_track: null })]);
+		const afterReply = applyCards(afterEcho, [peer({ peer_track: 'esteem' })]);
+		expect(afterReply[0].peer_track).toBe('esteem');
+	});
+
+	it('a take by someone else is another claim: the old holder’s track does not carry over', () => {
+		const mine = applyCards([], [peer({ peer_track: 'esteem' })]);
+		const taken = applyCards(mine, [peer({ player_id: 2, moved_choice_id: 9, moved_round: 2, peer_track: null })]);
+		expect(taken[0].player_id).toBe(2);
+		expect(taken[0].peer_track ?? null).toBeNull();
+	});
+
+	it('a take by the same holder in a later claim does not keep the earlier pick either', () => {
+		const first = applyCards([], [peer({ peer_track: 'esteem' })]);
+		const again = applyCards(first, [peer({ moved_choice_id: 9, moved_round: 2, peer_track: null })]);
+		expect(again[0].peer_track ?? null).toBeNull();
+	});
+
+	it('a track that arrives replaces one held (a take overwrites, a reveal fills in)', () => {
+		const held = applyCards([], [peer({ peer_track: 'power' })]);
+		expect(applyCards(held, [peer({ peer_track: 'knowledge' })])[0].peer_track).toBe('knowledge');
 	});
 });

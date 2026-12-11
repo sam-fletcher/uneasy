@@ -18,6 +18,9 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -59,6 +62,8 @@ type heldRoute struct {
 	body      any
 	okCode    int
 	unchanged func(t *testing.T)
+	// plan: the route is a plan route, so the plan-change announcer follows it.
+	plan bool
 }
 
 type heldRouteCase struct {
@@ -68,9 +73,60 @@ type heldRouteCase struct {
 	want    []string
 }
 
+// The table's routes are served through the deployed route table, so a plan route's
+// request ends with the plan-change announcer (plan_announce.go): "plan N changed", which
+// carries no plan data, then the row state if the handler did not send it, each client
+// then refetching through the viewer-aware endpoint. Those frames belong to the announcer,
+// not to the route's effects, and they come last, after the handler has returned.
+//
+// On a commit, plan.updated is set aside and every other frame is compared with `want`
+// (the handler's own row_state.changed included). On a rollback nothing the route's effects
+// made may have gone out, so the frames must be none at all or exactly the announcer's two,
+// in its order: a row_state.changed on its own, or ahead of plan.updated, is the handler
+// sending it through the outer Manager and fails.
+func withoutPlanUpdated(got []string) []string {
+	return slices.DeleteFunc(slices.Clone(got), func(e string) bool { return e == model.EventPlanUpdated })
+}
+
+// announcerAfterRollback is the whole of what a rolled-back plan request may send.
+var announcerAfterRollback = []string{model.EventPlanUpdated, model.EventRowStateChanged}
+
+// handlerSitesOnStack is the "file:function" of every handler-package function on the
+// calling goroutine's stack, in the form held_routes_guard_test.go keys its sites by
+// (the top-level function, whatever closure inside it is running).
+func handlerSitesOnStack() map[string]bool {
+	pcs := make([]uintptr, 96)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs)])
+	sites := map[string]bool{}
+	for {
+		f, more := frames.Next()
+		if top, ok := strings.CutPrefix(f.Function, "uneasy/handler."); ok {
+			if strings.HasPrefix(top, "(") { // a method: (*T).Name
+				top = top[strings.Index(top, ")")+2:]
+			}
+			sites[filepath.Base(f.File)+":"+strings.SplitN(top, ".", 2)[0]] = true
+		}
+		if !more {
+			return sites
+		}
+	}
+}
+
 func runHeldRouteCase(t *testing.T, c heldRouteCase) {
+	var claimed []string // the held-transaction sites this case says it drives
+	for site, names := range heldSiteCovered {
+		if slices.Contains(names, c.name) {
+			claimed = append(claimed, site)
+		}
+	}
+	require.NotEmptyf(t, claimed, "case %q drives no site in heldSiteCovered (held_routes_guard_test.go): "+
+		"name the transaction it forces to roll back there", c.name)
+
 	h := newPlanLifecycle(t, c.players)
 	r := c.setup(t, h)
+	// A route missing from the harness answers 404, which reads as a rollback that never
+	// happened. Say so first.
+	requireMounted(t, h.router, http.MethodPost, r.path)
 	frames := captureFrames(t, h.manager, h.tg.Game.ID, h.tg.Players[0])
 	since := func(mark int) []string { return eventTypes(t, frames())[mark:] }
 
@@ -78,14 +134,27 @@ func runHeldRouteCase(t *testing.T, c heldRouteCase) {
 	if !baseline {
 		mark := len(eventTypes(t, frames()))
 		var hits atomic.Int32
-		fail := func() error { hits.Add(1); return errForcedRollback }
+		var reached map[string]bool
+		fail := func() error {
+			hits.Add(1)
+			reached = handlerSitesOnStack()
+			return errForcedRollback
+		}
 		failTxAfterCallback.Store(&fail)
 		code, body := h.post(r.idx, r.path, r.body)
 		failTxAfterCallback.Store(nil)
 		require.NotEqualf(t, r.okCode, code, "the forced rollback must fail the request: %v", body)
 		require.Equal(t, int32(1), hits.Load(),
 			"the request must fail at the forced rollback, after its one transaction's effects, and nowhere else")
-		require.Empty(t, since(mark), "a rolled-back request announced its effects")
+		for _, site := range claimed {
+			require.Truef(t, reached[site], "the forced rollback did not pass through %s, which heldSiteCovered says "+
+				"this case drives: the case no longer exercises that transaction", site)
+		}
+		announced := since(mark)
+		if r.plan && slices.Equal(announced, announcerAfterRollback) {
+			announced = nil // only the announcer's own two frames, sent after the handler returned
+		}
+		require.Empty(t, announced, "a rolled-back request announced its effects")
 		r.unchanged(t)
 	}
 
@@ -97,7 +166,14 @@ func runHeldRouteCase(t *testing.T, c heldRouteCase) {
 		t.Logf("BASELINE %s: %q", c.name, got)
 		return
 	}
+	if r.plan {
+		got = withoutPlanUpdated(got)
+	}
 	require.Equal(t, c.want, got, "each event once, in the order it was always sent")
+}
+
+func prologueChoosePath(h *planLifecycle) string {
+	return "/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + "/prologue/choose"
 }
 
 func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
@@ -122,7 +198,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				war, err := h.q.GetWarByOriginPlan(ctx, planID)
 				require.NoError(t, err)
 				return heldRoute{
-					idx: outIdx, path: warRoute(planID, "join-war"), okCode: http.StatusOK,
+					plan: true,
+					idx:  outIdx, path: warRoute(planID, "join-war"), okCode: http.StatusOK,
 					body: joinBody(game.WarSideDeclarer, breakPay(h.tg.Players[enemyIdx].ID, marg)),
 					unchanged: func(t *testing.T) {
 						require.False(t, marginaliaTorn(t, h, marg), "the rolled-back tear stands")
@@ -141,7 +218,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				_, marg := h.seedPeerWithMarginalia(prepIdx, "Frontline asset")
 				h.jumpToRow(warRow + 1)
 				return heldRoute{
-					idx: prepIdx, path: warRoute(planID, "pay-battle-cost"), okCode: http.StatusOK,
+					plan: true,
+					idx:  prepIdx, path: warRoute(planID, "pay-battle-cost"), okCode: http.StatusOK,
 					body: map[string]any{
 						"opponent_id": h.tg.Players[enemyIdx].ID, "choice": "break_asset", "marginalia_id": marg,
 					},
@@ -168,7 +246,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				})
 				require.Equalf(t, http.StatusOK, code, "first pick: %v", body)
 				return heldRoute{
-					idx: 1, path: path, okCode: http.StatusOK,
+					plan: true,
+					idx:  1, path: path, okCode: http.StatusOK,
 					body: map[string]any{"choice": "take_gift", "target_asset_id": gift.ID},
 					unchanged: func(t *testing.T) {
 						require.False(t, marginaliaTorn(t, h, m.partnerMargID), "the rolled-back break stands")
@@ -189,7 +268,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				code, body := h.post(0, path, map[string]any{"face": 2})
 				require.Equalf(t, http.StatusOK, code, "first face: %v", body)
 				return heldRoute{
-					idx: 1, path: path, okCode: http.StatusOK, body: map[string]any{"face": 1},
+					plan: true,
+					idx:  1, path: path, okCode: http.StatusOK, body: map[string]any{"face": 1},
 					unchanged: func(t *testing.T) {
 						p, err := h.q.GetPlanByID(ctx, m.plan.ID)
 						require.NoError(t, err)
@@ -217,7 +297,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				revealID := *ld.DelayRevealID
 				clSubmitReveal(t, h, revealID, 0, 2)
 				return heldRoute{
-					idx: 1, path: "/api/reveals/" + strconv.FormatInt(revealID, 10) + "/submit",
+					plan: true,
+					idx:  1, path: "/api/reveals/" + strconv.FormatInt(revealID, 10) + "/submit",
 					okCode: http.StatusOK, body: map[string]any{"face": 2},
 					unchanged: func(t *testing.T) {
 						rev, err := h.q.GetSimultaneousReveal(ctx, revealID)
@@ -234,7 +315,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			setup: func(t *testing.T, h *planLifecycle) heldRoute {
 				planID, preparerIdx, drafts := miToMar(t, h, 1)
 				return heldRoute{
-					idx: preparerIdx, path: clPath(planID, "introductions-mar"), okCode: http.StatusOK,
+					plan: true,
+					idx:  preparerIdx, path: clPath(planID, "introductions-mar"), okCode: http.StatusOK,
 					body: map[string]any{
 						"draft_id": drafts[0].ID, "outcome": "broken_journey",
 						"text": "a weary traveller", "journey_text": "limped in, half-starved",
@@ -269,6 +351,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				h.forceRoll(int64(rollMap["id"].(float64)), "make", 0)
 				drafts := miDraftsOf(t, h, plan.ID)
 				return heldRoute{
+					plan:   true,
 					idx:    preparerIdx,
 					path:   clPath(plan.ID, "introductions-arrival"),
 					okCode: http.StatusCreated,
@@ -293,10 +376,150 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				})
 				require.Equalf(t, http.StatusOK, code, "other_retinue: %v", body)
 				return heldRoute{
-					idx: otherIdx, path: clPath(planID, "introductions-marginalia"), okCode: http.StatusOK,
+					plan: true,
+					idx:  otherIdx, path: clPath(planID, "introductions-marginalia"), okCode: http.StatusOK,
 					body: map[string]any{"draft_id": drafts[0].ID, "text": "a useful ally"},
 					unchanged: func(t *testing.T) {
 						require.Nil(t, miAssetNamed(t, h, drafts[0].Name), "the rolled-back peer arrived")
+					},
+				}
+			},
+		},
+		{
+			// A Prologue claim that takes a card made in the round before and makes the
+			// other: the claim's rows, the take, the log lines and the round marker are all
+			// inside the transaction, and none may be announced if it rolls back.
+			name: "prologue choose (a take)", players: 2,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				require.NoError(t, h.q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{
+					ID: h.tg.Game.ID, Phase: model.PhasePrologue,
+				}))
+				a, b, apart := sharedCard(t)
+				// Round 1: alice makes both of a's cards, bob claims a tile apart from them.
+				code, body := h.post(0, prologueChoosePath(h), hailingClaimBody(a, makes()...))
+				require.Equalf(t, http.StatusOK, code, "the first claim: %v", body)
+				code, body = h.post(1, prologueChoosePath(h), hailingClaimBody(apart, makes()...))
+				require.Equalf(t, http.StatusOK, code, "the second claim: %v", body)
+				// Round 2: bob's claim of b takes the card it shares with a, which was made in
+				// round 1, and makes b's other card. The order is b's card order.
+				shown := make([]game.SlotOutcome, len(b.Cards))
+				for i, c := range b.Cards {
+					shown[i] = game.SlotMake
+					if slices.Contains(a.Cards[:], c) {
+						shown[i] = game.SlotTake
+					}
+				}
+				return heldRoute{
+					idx: 1, path: prologueChoosePath(h), okCode: http.StatusOK, body: hailingClaimBody(b, shown...),
+					unchanged: func(t *testing.T) {
+						claims, err := h.q.ListPrologueChoiceClaimsByGame(ctx, h.tg.Game.ID)
+						require.NoError(t, err)
+						require.Len(t, claims, 2, "the rolled-back claim was recorded")
+					},
+				}
+			},
+		},
+		{
+			// A Prologue claim that keeps ANY: bob's picker shows alice's card from this
+			// round as ANY, so the claim makes the tile's other card, keeps the ANY, and
+			// writes its line after the make. The ANY row and line are inside the
+			// transaction too.
+			name: "prologue choose (a make and ANY)", players: 2,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				require.NoError(t, h.q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{
+					ID: h.tg.Game.ID, Phase: model.PhasePrologue,
+				}))
+				a, b, _ := sharedCard(t)
+				code, body := h.post(0, prologueChoosePath(h), hailingClaimBody(a, makes()...))
+				require.Equalf(t, http.StatusOK, code, "the first claim: %v", body)
+				shown := make([]game.SlotOutcome, len(b.Cards))
+				for i, c := range b.Cards {
+					shown[i] = game.SlotMake
+					if slices.Contains(a.Cards[:], c) {
+						shown[i] = game.SlotAny
+					}
+				}
+				return heldRoute{
+					idx: 1, path: prologueChoosePath(h), okCode: http.StatusOK, body: hailingClaimBody(b, shown...),
+					unchanged: func(t *testing.T) {
+						claims, err := h.q.ListPrologueChoiceClaimsByGame(ctx, h.tg.Game.ID)
+						require.NoError(t, err)
+						require.Len(t, claims, 1, "the rolled-back claim was recorded")
+						anys, err := h.q.ListPrologueSlotAnysByGame(ctx, h.tg.Game.ID)
+						require.NoError(t, err)
+						require.Empty(t, anys, "the rolled-back claim kept ANY")
+					},
+				}
+			},
+		},
+		{
+			// The claim that ends the last round also enters the ranking (it detaches the
+			// card links and sets the step) inside its transaction.
+			name: "prologue choose (the last claim enters ranking)", players: 2,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				require.NoError(t, h.q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{
+					ID: h.tg.Game.ID, Phase: model.PhasePrologue,
+				}))
+				tiles := hailingTiles()
+				for i, player := range []int{0, 1, 0, 1} {
+					_, err := h.q.CreatePrologueChoice(ctx, dbgen.CreatePrologueChoiceParams{
+						GameID: h.tg.Game.ID, PlayerID: h.tg.Players[player].ID, TurnNumber: int16(i/2 + 1),
+						SheetType: game.PrologueSheetHailingFrom, TileID: tiles[i].ID,
+					})
+					require.NoError(t, err)
+				}
+				code, body := h.post(0, prologueChoosePath(h), hailingClaimBody(tiles[4], makes()...))
+				require.Equalf(t, http.StatusOK, code, "the first claim of round 3: %v", body)
+				return heldRoute{
+					idx:    1,
+					path:   prologueChoosePath(h),
+					okCode: http.StatusOK,
+					body:   hailingClaimBody(tiles[5], makes()...),
+					unchanged: func(t *testing.T) {
+						g, err := h.q.GetGameByID(ctx, h.tg.Game.ID)
+						require.NoError(t, err)
+						require.Nil(t, g.PrologueRankingStep, "the rolled-back claim entered the ranking")
+						claims, err := h.q.ListPrologueChoiceClaimsByGame(ctx, h.tg.Game.ID)
+						require.NoError(t, err)
+						require.Len(t, claims, 5, "the rolled-back claim was recorded")
+					},
+				}
+			},
+		},
+		{
+			// A player adding a note to a card asset while the claims are open: the one
+			// marginalia add that runs in a transaction (after the game lock, so its count
+			// and its cap are read under it). Its event, its chat line and its news go
+			// through the transaction's manager; none may go out if it rolls back.
+			name: "add marginalia (a card asset in the prologue)", players: 2,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				require.NoError(t, h.q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{
+					ID: h.tg.Game.ID, Phase: model.PhasePrologue,
+				}))
+				a, _, _ := sharedCard(t)
+				code, body := h.post(0, prologueChoosePath(h), hailingClaimBody(a, makes()...))
+				require.Equalf(t, http.StatusOK, code, "the claim: %v", body)
+				assets, err := h.q.ListAssetsByGame(ctx, h.tg.Game.ID)
+				require.NoError(t, err)
+				var card dbgen.Asset
+				for _, as := range assets {
+					if as.LinkedCardSuit != nil {
+						card = as
+						break
+					}
+				}
+				require.NotZero(t, card.ID, "the claim made a card asset")
+				notes := func(t *testing.T) int {
+					m, err := h.q.ListMarginaliaByAsset(ctx, card.ID)
+					require.NoError(t, err)
+					return len(m)
+				}
+				before := notes(t)
+				return heldRoute{
+					idx: 0, path: "/api/assets/" + strconv.FormatInt(card.ID, 10) + "/marginalia",
+					okCode: http.StatusCreated, body: map[string]any{"text": "A note of my own"},
+					unchanged: func(t *testing.T) {
+						require.Equal(t, before, notes(t), "the rolled-back note was written")
 					},
 				}
 			},
@@ -322,8 +545,62 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			model.EventPlanResolved, post, rowState, rowState},
 		"make_introductions introductions-arrival": {model.EventAssetCreated, post, model.EventPlanResolved, post,
 			rowState, rowState},
+		// The two Prologue claims were recorded from this branch (the route took its game
+		// lock and moved its broadcasts into the transaction in the same change): the
+		// claim's own writes, each card's make or take, then the claim and the round
+		// marker, and on the claim that ends the last round the ranking step last.
+		// The take's note: its event and its line come straight after the took line.
+		"prologue choose (a take)": {
+			model.EventAssetCreated,
+			post,
+			model.EventAssetTaken,
+			grant,
+			post,
+			model.EventMarginaliaAdded,
+			post,
+			model.EventAssetCreated,
+			post,
+			// The tile's other card is a heart, made: a made peer's serving marginalia follows its line.
+			model.EventMarginaliaAdded,
+			post,
+			model.EventPrologueChoiceClaimed,
+			model.EventPrologueTurnAdvanced,
+		},
+		// The capped add was recorded from this branch (the add moved into a transaction in the
+		// same change): its event, then its chat line.
+		"add marginalia (a card asset in the prologue)": {model.EventMarginaliaAdded, post},
+		// A heart that is made is a peer, and its serving marginalia (event, then line) follows the
+		// peer's own line. The claim that ends a round then posts the round-end line, after the round
+		// marker, and on the last round before the ranking step.
+		"prologue choose (a make and ANY)": {model.EventAssetCreated, post, model.EventAssetCreated, post,
+			model.EventMarginaliaAdded, post, post, model.EventPrologueChoiceClaimed, model.EventPrologueTurnAdvanced,
+			post},
+		// The last claim ranks everyone by points inside its own transaction: after the round-end line,
+		// each track's ranking, then the rankings and the step, then the log's four lines (the three
+		// tracks' standings and the boundary into the closing).
+		"prologue choose (the last claim enters ranking)": {model.EventAssetCreated, post, model.EventAssetCreated,
+			post, model.EventMarginaliaAdded, post, model.EventAssetCreated, post, model.EventMarginaliaAdded, post,
+			model.EventPrologueChoiceClaimed, model.EventPrologueTurnAdvanced, post,
+			model.EventPrologueTrackRanked, model.EventPrologueTrackRanked, model.EventPrologueTrackRanked,
+			model.EventRankingsUpdated, model.EventPrologueRankingStepChanged, post, post, post, post},
 		"make_introductions introductions-marginalia": {model.EventAssetCreated, post, post, model.EventPlanResolved,
 			post, rowState, rowState},
+	}
+	// Every site heldSiteCovered credits to a case must have that case here.
+	names := map[string]bool{}
+	for _, c := range cases {
+		names[c.name] = true
+	}
+	for site, driving := range heldSiteCovered {
+		for _, name := range driving {
+			require.Truef(
+				t,
+				names[name],
+				"heldSiteCovered says %q drives %s, and the table has no such case",
+				name,
+				site,
+			)
+		}
 	}
 	for _, c := range cases {
 		c.want = want[c.name]

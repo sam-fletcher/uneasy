@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleWSMessage, syncActiveRoll, type WSContext } from './ws-handlers';
 import { EventTypes } from '#lib/ws.js';
+import { tableTitle } from '#lib/tableTitle.js';
 import type { ToneTopic } from '#lib/api/index.js';
 import { breakableAssets } from '#lib/components/plans/shared.js';
 import { atRiskCountByPlayer } from '#lib/tableHeader.js';
 import { createLatestWins } from '#lib/projectedRankings.js';
+import { createPrologueTable } from '#lib/prologue/table.svelte.js';
 import {
 	getActiveRollForGame,
 	getPlan,
@@ -78,6 +80,7 @@ function makeCtx(over: Partial<WSContext> = {}): WSContext {
 		refreshTone: () => {},
 		projectedRankings: null,
 		projectedGuard: createLatestWins(),
+		prologue: createPrologueTable(),
 		...over,
 	} as unknown as WSContext;
 }
@@ -350,6 +353,143 @@ describe('asset.destroyed', () => {
 		expect(ctx.assets.find((a) => a.id === 1)!.is_destroyed).toBe(true);
 		expect(breakableAssets(ctx.assets).map((a) => a.id)).toEqual([2]);
 		expect(atRiskCountByPlayer(ctx.assets).get(1) ?? 0).toBeLessThanOrEqual(1);
+	});
+});
+
+describe('prologue.turn_advanced', () => {
+	const round = (claims_made: number, round: number) => ({
+		current_player_id: 1,
+		turn_number: claims_made + 1,
+		claims_made,
+		round,
+		claimant_ids: [1, 2, 3],
+	});
+	const titleOf = (ctx: WSContext) =>
+		tableTitle({
+			phase: 'prologue',
+			current_row: 0,
+			plan_type: null,
+			prologue_round: ctx.prologue.rounds.titleRound,
+			prologue_ranking_step: null,
+			ending_vote_open: false,
+			shake_up_category: null,
+		});
+
+	// The title bar reads the round off the table's round store ("Prologue · Round 2").
+	it('moves the round store on to the round the event names', () => {
+		const ctx = makeCtx();
+		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: round(3, 2) });
+		expect(ctx.prologue.rounds.state.round).toBe(2);
+	});
+
+	// Two claims' events can arrive in either order: the older must not roll the title back.
+	it('keeps the newer round when an older event arrives after it', () => {
+		const ctx = makeCtx();
+		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: round(3, 2) });
+		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: round(2, 1) });
+		expect(ctx.prologue.rounds.state).toMatchObject({ round: 2, claims_made: 3 });
+	});
+
+	// The claim that ends round 3 sends round 0 while the ranking step is still null, until
+	// prologue.ranking_step_changed arrives: the title must not fall back to the retired name.
+	it('keeps the title on the last round when the last claim sends round 0', () => {
+		const ctx = makeCtx();
+		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: round(8, 3) });
+		expect(titleOf(ctx)).toBe('Prologue · Round 3');
+		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: { ...round(9, 0), claimant_ids: [] } });
+		expect(titleOf(ctx)).toBe('Prologue · Round 3');
+	});
+
+	it('leaves the round alone for a payload from a server that sends no round', () => {
+		const ctx = makeCtx();
+		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: round(4, 2) });
+		const held = ctx.prologue.rounds.state;
+		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: { current_player_id: 2, turn_number: 5 } });
+		expect(ctx.prologue.rounds.state).toBe(held);
+	});
+
+	// PrologueView hears the event on the channel only after the store has it, so a subscriber
+	// that reads the round sees the state the event carries.
+	it('gives the round store the state before the channel subscribers hear the event', () => {
+		const ctx = makeCtx();
+		let seen: number | null = null;
+		ctx.prologue.events.on('prologue.turn_advanced', () => {
+			seen = ctx.prologue.rounds.state.round;
+		});
+		handleWSMessage(ctx, { type: EventTypes.PrologueTurnAdvanced, payload: round(3, 2) });
+		expect(seen).toBe(2);
+	});
+});
+
+describe('the other prologue events', () => {
+	// Each goes to PrologueView on the table's channel, typed, rather than over window.
+	it.each([
+		[EventTypes.PrologueChoiceClaimed, { player_id: 1, tile_id: 'x' }],
+		[EventTypes.PrologueExtraPeerCreated, { player_id: 1, tile_id: 'x', asset_id: 9 }],
+		[EventTypes.PrologueClosingReadyChanged, { player_id: 1, ready: true }],
+		[EventTypes.PrologueTrackRanked, { track: 'power', ranked: [1, 2] }],
+	] as const)('relays %s on the channel', (type, payload) => {
+		const ctx = makeCtx();
+		const heard = vi.fn();
+		ctx.prologue.events.on(type, heard);
+		handleWSMessage(ctx, { type, payload });
+		expect(heard).toHaveBeenCalledWith(payload);
+	});
+
+	it('moves the game on to the ranking step, then relays the event', () => {
+		const ctx = makeCtx({ game: { prologue_ranking_step: null } as WSContext['game'] });
+		// Recorded, not asserted inside the handler: the channel catches a subscriber's throw, so an
+		// expect there would be a stray error rather than a failed test.
+		let stepWhenHeard: unknown = 'not heard';
+		ctx.prologue.events.on('prologue.ranking_step_changed', () => {
+			stepWhenHeard = ctx.game?.prologue_ranking_step;
+		});
+		handleWSMessage(ctx, { type: EventTypes.PrologueRankingStepChanged, payload: { step: 'power' } });
+		expect(stepWhenHeard).toBe('power');
+	});
+});
+
+describe('asset.taken', () => {
+	// The take payload is a raw asset row: an owner and a name, no marginalia or secret count.
+	const row = (id: number, ownerID: number) => ({ id, name: `a${id}`, owner_id: ownerID });
+	const made = (id: number, ownerID: number) => ({ ...row(id, ownerID), marginalia: [], secret_count: 0 });
+
+	it('changes the owner of an asset it knows and keeps its marginalia', () => {
+		const notes = [{ id: 5, text: 'a note', is_torn: false }];
+		const ctx = makeCtx({ assets: [{ ...made(1, 2), marginalia: notes }] as never });
+		handleWSMessage(ctx, { type: EventTypes.AssetTaken, payload: { asset: row(1, 3) } });
+		expect(ctx.assets).toHaveLength(1);
+		expect(ctx.assets[0].owner_id).toBe(3);
+		expect(ctx.assets[0].marginalia).toEqual(notes);
+	});
+
+	// Two Prologue claims in one moment release their events in either order, so claim B's take of
+	// the asset claim A has just made can reach a tab before A's asset.created.
+	it('inserts an asset it has not seen, owned by its taker and with empty notes', () => {
+		const ctx = makeCtx({ assets: [] });
+		handleWSMessage(ctx, { type: EventTypes.AssetTaken, payload: { asset: row(9, 3) } });
+		expect(ctx.assets).toHaveLength(1);
+		expect(ctx.assets[0].owner_id).toBe(3);
+		expect(ctx.assets[0].marginalia).toEqual([]);
+		expect(ctx.assets[0].secret_count).toBe(0);
+	});
+
+	it("leaves the taker as owner when the maker's asset.created arrives after the take", () => {
+		const ctx = makeCtx({ assets: [] });
+		handleWSMessage(ctx, { type: EventTypes.AssetTaken, payload: { asset: row(9, 3) } });
+		handleWSMessage(ctx, { type: EventTypes.AssetCreated, payload: { asset: made(9, 2) } });
+		expect(ctx.assets).toHaveLength(1);
+		expect(ctx.assets[0].owner_id).toBe(3);
+	});
+
+	it('gives the same board in either order', () => {
+		const forward = makeCtx({ assets: [] });
+		handleWSMessage(forward, { type: EventTypes.AssetCreated, payload: { asset: made(9, 2) } });
+		handleWSMessage(forward, { type: EventTypes.AssetTaken, payload: { asset: row(9, 3) } });
+		const backward = makeCtx({ assets: [] });
+		handleWSMessage(backward, { type: EventTypes.AssetTaken, payload: { asset: row(9, 3) } });
+		handleWSMessage(backward, { type: EventTypes.AssetCreated, payload: { asset: made(9, 2) } });
+		expect(backward.assets).toEqual(forward.assets);
 	});
 });
 
@@ -1068,13 +1208,13 @@ describe('the projected rankings board', () => {
 
 	it('is not refetched for a Prologue step, the closing included: the podium first appears in the main event', async () => {
 		const ctx = makeCtx({
-			game: { phase: 'prologue', prologue_ranking_step: 'place_set_asides_esteem' },
+			game: { phase: 'prologue', prologue_ranking_step: null },
 		} as Partial<WSContext>);
 		getRankingsMock.mockResolvedValue(answer(board(4, 7)));
 		// The step events also announce themselves on window, which node lacks.
 		vi.stubGlobal('window', { dispatchEvent: vi.fn() });
 
-		for (const step of ['declare_power', 'closing']) {
+		for (const step of ['closing']) {
 			handleWSMessage(ctx, { type: EventTypes.PrologueRankingStepChanged, payload: { step } });
 			await settle();
 			expect(ctx.game?.prologue_ranking_step).toBe(step); // the step still lands locally

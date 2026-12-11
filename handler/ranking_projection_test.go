@@ -263,14 +263,14 @@ func TestProjectedBoard_MovesSkipDummies(t *testing.T) {
 // included (the podium first appears when the main event begins).
 func TestProjectedBoardFor_WhenAnUpdateIsAhead(t *testing.T) {
 	closing := gamepkg.PrologueStepClosing
-	choosing := gamepkg.PrologueStepDeclarePower
+	parked := "declare_power" // a game parked at an older step, before SettleParkedRankings moves it on
 	game := func(phase model.GamePhase, row int16, step *string) dbgen.Game {
 		return dbgen.Game{ID: 1, Phase: phase, CurrentRow: row, PrologueRankingStep: step}
 	}
 	rk, tk := mockRankings(), mockTokens()
 
 	assert.Nil(t, projectedBoardFor(game(model.PhaseLobby, 0, nil), rk, tk))
-	assert.Nil(t, projectedBoardFor(game(model.PhasePrologue, 0, &choosing), rk, tk), "no podium in the Prologue")
+	assert.Nil(t, projectedBoardFor(game(model.PhasePrologue, 0, &parked), rk, tk), "no podium in the Prologue")
 	assert.Nil(t, projectedBoardFor(game(model.PhasePrologue, 0, nil), rk, tk))
 	assert.Nil(
 		t,

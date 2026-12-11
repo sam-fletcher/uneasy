@@ -4,9 +4,21 @@
     1. The sheet-derived asset's text (blank; placeholder hints only).
     2. (titles) A title marginalia for their main character.
     2. (laws_rumors) A public-record entry.
-    3. For each fresh card: a multiple-choice picker (3 unused examples + Custom).
-       Cards already owned by another player become pre-completed take rows —
-       no text needed.
+    3. For each card, by what the claim would do with it (choosing.ts, slotOutcome):
+         make — a multiple-choice picker (3 unused examples + Custom);
+         take — a step of its own: another player holds it, and the taker writes why this tile lets
+                them take that asset, in a required box with no suggestions (the owner wants their
+                own ideas). The one exception is an asset that already holds four marginalia
+                (a game parked across the deploy): no box, a line saying so;
+         no asset — a pre-completed row: the card is yours or was made or moved this round, so
+                the slot makes and takes nothing and you gain points on every track (ALL).
+       A heart that makes or takes is a peer, and its step also asks which track it serves on
+       (three chips that finish "<peer> serves you in…"), sealed from everyone else until the
+       round ends. A made peer then writes how it serves, in a marginalia (the box appears once a
+       track is picked, because its question names the track); a take adds only its own note.
+       The sheet shows what the table was when it opened (`shown`), and does not follow it: a
+       row that turned from a make into ANY while its name was being typed would skip a choice
+       the player was making, so the change is announced instead, by the server's refusal.
 
   Each step collapses to a one-line summary once its trim checks pass; the
   rulebook allows the steps in any order, so any header can be tapped open
@@ -15,10 +27,18 @@
   moment a step's trim check passed, which collapsed steps after a single
   keystroke and made completed steps impossible to reopen.
 
-  Submits everything in a single choosePrologue call, unchanged.
+  Submits everything in a single choosePrologue call, with the outcome it shows for each card.
+  The server refuses the claim (409, "This tile changed while you were choosing.") if any
+  card's outcome under its lock differs. The sheet stays open on a refusal and nothing typed is
+  cleared, a make's name included: the page reloads the table, the sheet takes a fresh snapshot,
+  and its rows now say what is true. A make that has become ANY keeps its name in memory, so it
+  is there again if the slot turns back into a make before the sheet closes. A take's note is
+  kept the same way: it stays through a refusal, and if the slot becomes ANY it stays in memory
+  and comes back if the slot is a take of the same asset again.
 -->
 <script lang="ts">
 	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import TakeStepTitle from './prologue/TakeStepTitle.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import '#lib/components/shared/actionButton.css';
@@ -26,23 +46,25 @@
 	import '#lib/components/shared/statusText.css';
 	import '#lib/components/shared/modalShell.css';
 	import '#lib/components/shared/trackCode.css';
+	import PeerTrackPick from './prologue/PeerTrackPick.svelte';
 	import {
 		choosePrologue,
 		getPrologueCardSuggestions,
 		type PrologueSheet,
-		type PrologueSheetType,
 		type PlayerCardRow,
-		type AssetType,
 		type Asset,
 		type Player,
 	} from '#lib/api/index.js';
 	import type { PrologueClaimOutcome } from '#lib/prologue/claimApply.js';
+	import { onMount, untrack } from 'svelte';
 	import SuggestionPicker from '../SuggestionPicker.svelte';
 	import AssetCreationForm from '../AssetCreationForm.svelte';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
+	import NoAssetGlyph from '#lib/components/NoAssetGlyph.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
-	import { assetTypeFor, assetTypeLabel, isLawTile, stealPreview, trackCode } from '#lib/prologue/choosing.js';
-	import { deriveClaimSteps, toggleStep } from '#lib/prologue/claimSteps.js';
+	import { ALL_CODE, assetTypeFor, assetTypeLabel, stealPreview, trackCode } from '#lib/prologue/choosing.js';
+	import { ClaimSheet, cardStepKey } from '#lib/prologue/claimSheet.svelte.js';
+	import { takeQuestionTile } from '#lib/prologue/takeQuestion.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { dismissOnBack } from '#lib/dismissOnBack.svelte.js';
 
@@ -54,13 +76,33 @@
 		assets: Asset[];
 		players: Player[];
 		currentPlayerID: number | null;
+		/** The open round: whether a held card can be taken depends on it. */
+		round: number;
 		onClose: () => void;
+		/** A claim was refused with a 409: the table moved under the sheet. The page reloads
+		 *  the table (the returned promise settles when it has), and the sheet then re-reads it. */
+		onStale?: () => Promise<void>;
+		/** Who has claimed this tile (the page's claim list), null while free: asked after a refusal. */
+		tileClaimedBy?: number | null;
 		/** Receives the server's claim outcome so the view can apply it in
 		 *  place (see #lib/prologue/claimApply) rather than refetch. */
 		onSubmitted: (outcome: PrologueClaimOutcome) => void;
 	}
 
-	let { gameID, sheet, choice, cards, assets, players, currentPlayerID, onClose, onSubmitted }: Props = $props();
+	let {
+		gameID,
+		sheet,
+		choice,
+		cards,
+		assets,
+		players,
+		currentPlayerID,
+		round,
+		tileClaimedBy = null,
+		onClose,
+		onStale,
+		onSubmitted,
+	}: Props = $props();
 
 	// The parent only mounts this while a claim is open, so being mounted *is*
 	// the open state. Back cancels the claim — the same thing the × and the
@@ -71,242 +113,71 @@
 		() => onClose(),
 	);
 
-	const isTitles = $derived(sheet.type === 'titles');
-	const isLawsRumors = $derived(sheet.type === 'laws_rumors');
-	const isLaw = $derived(isLawTile(choice));
-
-	type CardSlot = {
-		suit: string;
-		value: string;
-		isTake: boolean;
-		suggestions: string[];
-		/** The chosen text — a picked suggestion or a custom entry. */
-		text: string;
-	};
-
-	function isCardTaken(suit: string, value: string): boolean {
-		return cards.some((c) => c.card_suit === suit && c.card_value === value);
-	}
-
-	/** A card you already hold. Still a take step (nothing to author), but the
-	 *  claim transfers nothing — PROLOGUE_RULES.md only takes from *another*
-	 *  player, and the server no-ops a self-take — so the wording must not
-	 *  offer to take it from yourself. Card pairs repeat across tiles, so this
-	 *  comes up routinely once you've claimed a tile or two. */
-	function isCardMine(suit: string, value: string): boolean {
-		return cards.some((c) => c.card_suit === suit && c.card_value === value && c.player_id === currentPlayerID);
-	}
-
-	function cardStepKey(suit: string, value: string): string {
-		return `card:${suit}::${value}`;
-	}
-
-	/** Whose asset a take step takes: the holder of the card, when that is someone else and
-	 *  is on the roster; null for a card that is mine, fresh, or held by a player not found.
-	 *  Titles a take step (Round 3, decision 7) — stealPreview answers the same question but
-	 *  also resolves the asset, which the title doesn't need and the summary already does.
-	 *  The one place the title's holder is decided: the string title (`steps`, also used in
-	 *  "Still need: …") and the markup that draws the name in colour both read it. */
-	function takeHolder(slot: { suit: string; value: string; isTake: boolean }): Player | null {
-		if (!slot.isTake || isCardMine(slot.suit, slot.value)) return null;
-		const holder = cards.find((c) => c.card_suit === slot.suit && c.card_value === slot.value);
-		return holder ? (players.find((p) => p.id === holder.player_id) ?? null) : null;
-	}
-
-	// Editable form state. Initialized empty and seeded by the effect below
-	// so the seed re-runs if the parent ever reuses this modal for a
-	// different choice (Svelte 5 was warning that $state(propValue) only
-	// captures the initial prop value, not a reactive reference).
-	let assetText = $state('');
-	let assetMarginalia = $state('');
-	let marginaliaText = $state('');
-	let lawOrRumorText = $state('');
-	let cardSlots = $state<CardSlot[]>([]);
-
-	// Which step is currently expanded for editing; null = all collapsed.
-	let openStepKey = $state<string | null>(null);
-
-	const choiceAssetType = $derived(sheet.choice_asset_type.toLowerCase() as AssetType);
-
-	// Reset the form whenever the choice changes (including on first mount).
-	// Tracking the choice id lets us avoid clobbering user edits on
-	// unrelated re-renders that pass the same choice through.
-	let seededFor = '';
-	$effect(() => {
-		if (seededFor === choice.id) return;
-		// Start blank so the player must author a real name — the old
-		// `[choice.name]` defaults persisted literal "[The Monarch]" when left
-		// unedited (ADR-007 §7). Placeholders below hint without submitting.
-		assetText = '';
-		assetMarginalia = '';
-		marginaliaText = '';
-		lawOrRumorText = '';
-		cardSlots = choice.cards.map((c) => ({
-			suit: c.suit,
-			value: c.value,
-			isTake: isCardTaken(c.suit, c.value),
-			suggestions: [],
-			text: '',
-		}));
-		// The asset step is always first and always starts incomplete.
-		openStepKey = 'asset';
-		seededFor = choice.id;
-	});
-
-	let loadingSuggestions = $state(true);
-	let submitting = $state(false);
-	let error = $state('');
-	let claimBlockedReason = $state('');
-
-	async function loadSuggestions() {
-		loadingSuggestions = true;
-		try {
-			for (const slot of cardSlots) {
-				if (slot.isTake) continue;
-				const res = await getPrologueCardSuggestions(gameID, slot.suit);
-				slot.suggestions = res.suggestions;
-			}
-		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not load name suggestions.';
-		} finally {
-			loadingSuggestions = false;
-		}
-	}
-
-	$effect(() => {
-		void loadSuggestions(); // catches its own errors
-	});
-
-	// Reroll is per-slot: two card steps of the same suit draw on one pool but
-	// are named independently, so refetching one must not disturb the other.
-	let rerollingSlotKey = $state<string | null>(null);
-
-	async function rerollCardSuggestions(slot: CardSlot) {
-		rerollingSlotKey = cardStepKey(slot.suit, slot.value);
-		try {
-			const res = await getPrologueCardSuggestions(gameID, slot.suit);
-			slot.suggestions = res.suggestions;
-		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not load name suggestions.';
-		} finally {
-			rerollingSlotKey = null;
-		}
-	}
-
-	// (No local suit→type map any more: it was a second copy of SUIT_MEANINGS,
-	// and choosing.ts's assetTypeLabel is the table the tiles, the legend and
-	// the sheet headers all read. No suitColor either — the modal drew a
-	// red/black card face, and suits have left the app entirely.)
-
-	const marginaliaStep = $derived(
-		isTitles
-			? { title: "Your main character's title", text: marginaliaText }
-			: isLawsRumors
-				? { title: `A new ${isLaw ? 'law' : 'rumor'}`, text: lawOrRumorText }
-				: null,
+	// Everything the sheet knows and does is in `claim` (lib/prologue/claimSheet.svelte.ts): what it
+	// shows and when that is re-read, the steps, the claim, the retry after a refusal. This file
+	// draws it and binds to it. The getters hand the module each prop live, as it was read here.
+	const claim = new ClaimSheet(
+		{
+			get gameID() {
+				return gameID;
+			},
+			get sheet() {
+				return sheet;
+			},
+			get choice() {
+				return choice;
+			},
+			get cards() {
+				return cards;
+			},
+			get assets() {
+				return assets;
+			},
+			get players() {
+				return players;
+			},
+			get currentPlayerID() {
+				return currentPlayerID;
+			},
+			get round() {
+				return round;
+			},
+			get tileClaimedBy() {
+				return tileClaimedBy;
+			},
+		},
+		{
+			suggestions: getPrologueCardSuggestions,
+			choose: choosePrologue,
+			refresh: async () => {
+				await onStale?.();
+			},
+			submitted: (outcome) => onSubmitted(outcome),
+		},
 	);
 
-	// A card step is titled by the asset TYPE it makes ("Your new holding") and
-	// chipped with the track CODE it feeds ("POW") — the markup renders the
-	// chip in front of the title. Type + code is the whole of what the suit
-	// used to alias, and the tiles that led here are labelled the same way, so
-	// the modal is naming the slot the player just tapped.
-	//
-	// Three titles, not two (Round 3, decision 7). A card another player holds
-	// used to read "Your new holding", which was wrong twice: the asset isn't
-	// new — you're transferring one that already carries someone else's name
-	// and marginalia — and the string was byte-identical to a MAKE step's, so
-	// on a two-card tile the ledger's two most different rows wore the same
-	// label. "dave's holding" is true, and a name where the other rows say
-	// "Your new" makes the two kinds of row tell apart at a glance.
-	const steps = $derived(
-		deriveClaimSteps({
-			assetTitle: `Your new ${sheet.choice_asset_type}`,
-			assetText,
-			assetMarginalia,
-			marginalia: marginaliaStep,
-			cards: cardSlots.map((slot) => {
-				const type = assetTypeLabel(slot.suit);
-				// Mine first: it's a subset of isTake, and you can't take from
-				// yourself (takeHolder is null for it). A holder not on the roster
-				// can't be named, so that step falls back to "Your new".
-				const holder = takeHolder(slot);
-				return {
-					key: `${slot.suit}::${slot.value}`,
-					title: isCardMine(slot.suit, slot.value)
-						? `Your ${type}`
-						: holder
-							? `${holder.display_name}'s ${type}`
-							: `Your new ${type}`,
-					isTake: slot.isTake,
-					text: slot.text,
-				};
-			}),
-		}),
-	);
+	/** The tile as the take note's question names it: "being the Monarch", "growing up in the
+	 *  Capital", "the Useless Law" (one frame per sheet; prologue/takeQuestion.ts). */
+	const qTile = $derived(takeQuestionTile(sheet.type, choice.name));
 
-	const doneCount = $derived(steps.filter((s) => s.complete).length);
-	const ready = $derived(steps.length > 0 && doneCount === steps.length);
+	const steps = $derived(claim.steps);
 
-	// A stale "Still need…" note would mislead once the player keeps editing,
-	// so any draft change (anything that re-derives the steps) clears it.
+	// Starts the form blank, and again if the parent reuses this modal for a different choice.
+	// An effect, here and not in `claim`. `claim` could hold it (it is built during this setup, where
+	// an effect may be created), but a unit test cannot run an effect, so `claim` has none and the
+	// one effect lives where it is tested by e2e instead.
 	$effect(() => {
-		void steps;
-		claimBlockedReason = '';
+		const id = choice.id;
+		untrack(() => claim.seedFor(id));
 	});
 
-	// Pressing the open step shuts it (null = all collapsed is a state the form
-	// already allows), so the up chevron on the open step means what it says.
-	function pressStep(key: string) {
-		openStepKey = toggleStep(openStepKey, key);
-	}
-
-	/** The step the Next button should jump to from `key`: the next incomplete
-	 *  step below it, wrapping back to earlier incomplete ones; null when
-	 *  everything else is done (Next becomes Done and just collapses). */
-	function nextIncompleteAfter(key: string) {
-		const idx = steps.findIndex((x) => x.key === key);
-		return steps.slice(idx + 1).find((x) => !x.complete) ?? steps.find((x) => !x.complete && x.key !== key) ?? null;
-	}
-
-	async function submit() {
-		if (!ready || submitting) return;
-		submitting = true;
-		error = '';
-		try {
-			const card_assets = cardSlots
-				.filter((s) => !s.isTake)
-				.map((s) => ({
-					suit: s.suit,
-					value: s.value,
-					text: s.text.trim(),
-				}));
-			const outcome = await choosePrologue(gameID, {
-				sheet_type: sheet.type as PrologueSheetType,
-				tile_id: choice.id,
-				asset_text: assetText.trim(),
-				asset_marginalia: [assetMarginalia.trim()],
-				marginalia_text: isTitles ? marginaliaText.trim() : undefined,
-				law_or_rumor_text: isLawsRumors ? lawOrRumorText.trim() : undefined,
-				card_assets,
-			});
-			onSubmitted(outcome);
-		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not submit your choice.';
-		} finally {
-			submitting = false;
-		}
-	}
-
-	function onClaimClick() {
-		if (submitting) return;
-		if (!ready) {
-			const missing = steps.filter((s) => !s.complete).map((s) => s.title);
-			claimBlockedReason = `Still need: ${missing.join(', ')}.`;
-			return;
-		}
-		void submit(); // catches its own errors
-	}
+	// Once, when the sheet opens, after the effect above has seeded the slots. Not an effect: it
+	// must not re-run, and so reshuffle the example under the player's thumb, when anything it
+	// happens to read changes. A slot that becomes a make after a refusal is fetched by the
+	// refusal's own call (ClaimSheet).
+	onMount(() => {
+		void claim.loadSuggestions(); // catches its own errors
+	});
 </script>
 
 <div class="modal-backdrop backdrop" onclick={onClose} role="presentation"></div>
@@ -317,7 +188,7 @@
 	</header>
 
 	<div class="modal-sheet-scroll">
-		{#if error}<ErrorText message={error} />{/if}
+		{#if claim.error}<ErrorText message={claim.error} />{/if}
 
 		{#if choice.description}
 			<p class="choice-desc">{choice.description}</p>
@@ -325,10 +196,10 @@
 
 		<div class="step-ledger">
 			{#each steps as step, idx (step.key)}
-				{#if step.isTake}
-					{@const slot = cardSlots.find((s) => cardStepKey(s.suit, s.value) === step.key)}
-					{@const preview = slot ? stealPreview(slot.suit, slot.value, cards, assets, players) : null}
-					{@const holder = slot ? takeHolder(slot) : null}
+				{#if claim.isPlainRow(step)}
+					{@const slot = claim.slotOf(step)}
+					{@const preview = slot ? stealPreview(slot.suit, slot.value, claim.shown.cards, assets, players) : null}
+					{@const holder = slot ? claim.takeHolder(slot) : null}
 					<!-- A take is a finished step from the start (ruled 2026-12-01), so it wears
 					     the done tick: the same marker a done disclosure step shows, drawn by
 					     `.step.done .step-marker`. It is a plain row, not a disclosure, so it
@@ -336,51 +207,67 @@
 					<section class="step take done">
 						<span class="step-marker">✓</span>
 						{#if slot}
-							<span class="track-code">{trackCode(slot.suit)}</span>
+							<span class="track-code">{step.outcome === 'any' ? ALL_CODE : trackCode(slot.suit)}</span>
 						{/if}
 						<!-- The title is a string (`step.title`, also used in "Still need: …"), so a
 						     take with a named holder draws "<holder>'s <type>" here, the name in their
 						     colour. The holder comes from takeHolder, the same call that built the
-						     string, so the two can't disagree. -->
+						     string, so the two can't disagree. A slot with nothing to take has no asset, so in the asset icon's place it wears the dash. -->
 						<span class="step-title">
-							{#if slot}<span class="step-glyph">
+							{#if slot && step.outcome === 'take'}<span class="step-glyph">
 									<AssetTypeIcon type={assetTypeFor(slot.suit)} size={16} />
+								</span>{:else if slot && step.outcome === 'any'}<span class="step-glyph">
+									<NoAssetGlyph size={16} />
 								</span>{/if}<TakeStepTitle {holder} type={slot ? assetTypeLabel(slot.suit) : ''} title={step.title} />
 						</span>
-						<span class="step-summary">
-							—
-							{#if preview && preview.ownerID === currentPlayerID}
-								{#if preview.assetName}
-									you already hold <AssetName name={preview.assetName} />; nothing to take.
+						<span class="step-summary" class:reason={step.outcome === 'any'}>
+							{#if step.outcome === 'any'}
+								<!-- A card you hold, or one made or moved this round, can be neither made nor
+								     taken: the line says why. The ANY stays in the code column on the left, where
+								     ranks are shown, and is never held like a thing (owner, 2026-12-10; house
+								     rule, DECISIONS "Simultaneous Prologue rounds"). It reads ALL, because a slot
+								     with no asset scores on every track ("Points replace ANY: the screens"). -->
+								{#if preview && preview.ownerID === currentPlayerID}
+									{#if preview.assetName}
+										You already hold <AssetName name={preview.assetName} />.
+									{:else}
+										You already hold this card.
+									{/if}
+								{:else if preview}
+									<PlayerName {players} id={preview.ownerID} name={preview.ownerName} />’s
+									{#if preview.assetName}<AssetName name={preview.assetName} />{:else}card{/if}
+									is new this round.
 								{:else}
-									already yours; nothing to take.
+									This card is new this round.
 								{/if}
 							{:else if preview?.assetName}
 								<!-- No "from {preview.ownerName}": the title now names the
 								     holder, so the summary is free to be only the
-								     transaction (Round 3, decision 7). -->
-								you take <AssetName name={preview.assetName} />.
+								     transaction (Round 3, decision 7). A take reaches this row only when its
+								     asset has no room for the taker's note. -->
+								— you take <AssetName name={preview.assetName} />. It already holds four marginalia, so you add none.
 							{:else if preview}
 								<!-- The holder's linked asset didn't resolve (destroyed, or
 								     not found), so there's no name to promise — but the
 								     title has already said whose it is, and "already held
 								     by X" would just repeat it. -->
-								you take it with this tile.
+								— you take it with this tile.
 							{/if}
 						</span>
 					</section>
 				{:else}
-					{@const isOpen = openStepKey === step.key}
-					{@const nextStep = nextIncompleteAfter(step.key)}
-					{@const cardSlot =
-						step.kind === 'card' ? cardSlots.find((s) => cardStepKey(s.suit, s.value) === step.key) : null}
+					{@const isOpen = claim.openStepKey === step.key}
+					{@const nextStep = claim.nextIncompleteAfter(step.key)}
+					{@const cardSlot = step.kind === 'card' ? claim.slotOf(step) : null}
+					{@const takeOf = cardSlot && step.outcome === 'take' ? claim.takenFor(cardSlot) : null}
+					{@const takeHolderOf = cardSlot && step.outcome === 'take' ? claim.takeHolder(cardSlot) : null}
 					<section class="step disclosure" class:open={isOpen} class:done={step.complete} class:has-body={isOpen}>
 						<button
 							type="button"
 							class="tap-row step-header"
 							aria-expanded={isOpen}
 							aria-controls={`step-body-${idx}`}
-							onclick={() => pressStep(step.key)}
+							onclick={() => claim.pressStep(step.key)}
 						>
 							<span class="step-marker">{step.complete ? '✓' : idx + 1}</span>
 							{#if cardSlot}
@@ -388,10 +275,14 @@
 							{/if}
 							<span class="step-title">
 								{#if step.kind === 'asset'}<span class="step-glyph">
-										<AssetTypeIcon type={choiceAssetType} size={16} />
+										<AssetTypeIcon type={claim.choiceAssetType} size={16} />
 									</span>{:else if cardSlot}<span class="step-glyph">
 										<AssetTypeIcon type={assetTypeFor(cardSlot.suit)} size={16} />
-									</span>{/if}{step.title}
+									</span>{/if}{#if step.outcome === 'take' && cardSlot}<TakeStepTitle
+										holder={takeHolderOf}
+										type={assetTypeLabel(cardSlot.suit)}
+										title={step.title}
+									/>{:else}{step.title}{/if}
 							</span>
 							{#if !isOpen && step.complete}
 								<span class="step-summary">{step.summary}</span>
@@ -408,50 +299,97 @@
 							{#if step.kind === 'asset'}
 								<AssetCreationForm
 									{gameID}
-									assetType={choiceAssetType}
-									bind:name={assetText}
-									bind:marginalia={assetMarginalia}
-									disabled={submitting}
+									assetType={claim.choiceAssetType}
+									bind:name={claim.assetText}
+									bind:marginalia={claim.assetMarginalia}
+									disabled={claim.submitting}
 									heading={false}
 								/>
-							{:else if step.kind === 'marginalia' && isTitles}
+							{:else if step.kind === 'marginalia' && claim.isTitles}
 								<label class="field">
 									<textarea
 										rows="1"
-										bind:value={marginaliaText}
+										bind:value={claim.marginaliaText}
 										placeholder={choice.name}
 										maxlength={TEXT_LIMITS.MARGINALIA}></textarea>
 									<span class="hint">Adds 1 marginalia to your main character.</span>
 								</label>
-							{:else if step.kind === 'marginalia' && isLawsRumors}
+							{:else if step.kind === 'marginalia' && claim.isLawsRumors}
 								<label class="field">
 									<textarea
 										rows="2"
-										bind:value={lawOrRumorText}
-										placeholder={isLaw ? 'Describe the law' : 'Describe the rumor'}
+										bind:value={claim.lawOrRumorText}
+										placeholder={claim.isLaw ? 'Describe the law' : 'Describe the rumor'}
 										maxlength={TEXT_LIMITS.LONG_TEXT}></textarea>
 									<span class="hint">
-										Whatever you write can only be disputed by another {isLaw ? 'law' : 'rumor'}.
+										Whatever you write can only be disputed by another {claim.isLaw ? 'law' : 'rumor'}.
 									</span>
 								</label>
+							{:else if step.kind === 'card' && cardSlot && step.outcome === 'take'}
+								<!-- The question is filled in for this pair. No suggestions and no reroll: no
+								     prewritten line can answer why this tile takes that asset, and the owner wants
+								     the players' own ideas (DECISIONS, "Simultaneous Prologue rounds"). -->
+								{#if claim.takeNeedsNote(cardSlot)}
+									<label class="field">
+										<span class="note-prompt">
+											Why does {#if qTile.frame}{qTile.frame}{' '}{/if}<span class="note-tile">{qTile.tile}</span> let
+											you take
+											{#if takeOf}<AssetName name={takeOf.name} />{:else}it{/if}
+											{#if takeHolderOf}from <PlayerName player={takeHolderOf} label />{/if}?
+										</span>
+										<textarea
+											rows="2"
+											bind:value={cardSlot.note}
+											disabled={claim.submitting}
+											maxlength={TEXT_LIMITS.MARGINALIA}></textarea>
+										{#if takeOf}
+											<span class="hint">Adds 1 marginalia to <AssetName name={takeOf.name} />.</span>
+										{/if}
+									</label>
+								{:else if takeOf}
+									<span class="hint">
+										<AssetName name={takeOf.name} /> already holds four marginalia, so you add none.
+									</span>
+								{/if}
+								{#if claim.gainsPeerFrom(cardSlot)}
+									<PeerTrackPick
+										name={takeOf?.name ?? ''}
+										made={false}
+										round={claim.shown.round}
+										track={cardSlot.track}
+										disabled={claim.submitting}
+										onPick={(track) => claim.pickTrack(cardSlot, track)}
+									/>
+								{/if}
 							{:else if step.kind === 'card' && cardSlot}
 								<SuggestionPicker
 									suggestions={cardSlot.suggestions}
 									bind:value={cardSlot.text}
-									loading={loadingSuggestions}
+									loading={claim.loadingSuggestions}
 									placeholder={`Name your ${assetTypeLabel(cardSlot.suit)}`}
 									maxlength={TEXT_LIMITS.NAME}
-									onReroll={() => rerollCardSuggestions(cardSlot)}
-									rerolling={rerollingSlotKey === cardStepKey(cardSlot.suit, cardSlot.value)}
-									disabled={submitting}
+									onReroll={() => claim.reroll(cardSlot)}
+									rerolling={claim.rerollingSlotKey === cardStepKey(cardSlot.suit, cardSlot.value)}
+									disabled={claim.submitting}
 								/>
+								{#if claim.gainsPeerFrom(cardSlot)}
+									<PeerTrackPick
+										name={cardSlot.text.trim()}
+										made={true}
+										round={claim.shown.round}
+										track={cardSlot.track}
+										bind:note={cardSlot.peerNote}
+										disabled={claim.submitting}
+										onPick={(track) => claim.pickTrack(cardSlot, track)}
+									/>
+								{/if}
 							{/if}
 
 							<div class="step-next">
 								<button
 									type="button"
 									class="action-btn secondary"
-									onclick={() => (openStepKey = nextStep?.key ?? null)}
+									onclick={() => (claim.openStepKey = nextStep?.key ?? null)}
 								>
 									{nextStep ? 'Next' : 'Done'}
 								</button>
@@ -464,19 +402,19 @@
 	</div>
 
 	<footer class="modal-sheet-footer">
-		{#if claimBlockedReason}
-			<p class="muted-text small" role="status">{claimBlockedReason}</p>
+		{#if claim.claimBlockedReason}
+			<p class="muted-text small" role="status">{claim.claimBlockedReason}</p>
 		{/if}
 		<div class="footer-buttons">
-			<button class="action-btn secondary" onclick={onClose} disabled={submitting}>Cancel</button>
+			<button class="action-btn secondary" onclick={onClose} disabled={claim.submitting}>Cancel</button>
 			<button
 				type="button"
 				class="action-btn primary"
-				class:claim-blocked={!ready}
-				aria-disabled={!ready || submitting}
-				onclick={onClaimClick}
+				class:claim-blocked={!claim.ready || claim.tileTaken}
+				aria-disabled={!claim.ready || claim.submitting || claim.tileTaken}
+				onclick={() => claim.claim()}
 			>
-				{submitting ? '…' : `Claim (${doneCount} of ${steps.length} done)`}
+				{claim.submitting ? '…' : `Claim (${claim.doneCount} of ${steps.length} done)`}
 			</button>
 		</div>
 	</footer>
@@ -573,7 +511,8 @@
 		vertical-align: middle;
 		margin-right: var(--space-1);
 	}
-	.step-glyph :global(.type-icon) {
+	.step-glyph :global(.type-icon),
+	.step-glyph :global(.no-asset-glyph) {
 		color: inherit;
 	}
 	.step.done:not(.open) .step-title {
@@ -590,6 +529,10 @@
 	}
 	.step.take .step-summary {
 		white-space: normal;
+	}
+	/* A step with nothing to take puts its reason on the line below the title. */
+	.step.take .step-summary.reason {
+		flex: 1 0 100%;
 	}
 	/* Pushed to the far end whether or not a summary sits before it. */
 	.step-mark {
@@ -611,6 +554,16 @@
 	.hint {
 		font-size: var(--text-label);
 		color: var(--color-text-secondary);
+	}
+	.note-prompt {
+		color: var(--color-text);
+		font-size: var(--text-body);
+		line-height: 1.4;
+	}
+	/* The tile's part of the question, in the gold the sheet's own title uses, so its capitals read
+	   as a name. Roman and in the sentence's size: the taken asset beside it is italic. */
+	.note-tile {
+		color: var(--color-text-gold);
 	}
 
 	textarea {

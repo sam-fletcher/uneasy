@@ -11,7 +11,7 @@ import type {
 	Asset,
 	Player,
 } from '#lib/api/index.js';
-import { cardRank } from './refund';
+import { MAX_MARGINALIA } from './marginaliaCap';
 
 export type CardSuit = 'C' | 'D' | 'S' | 'H';
 /** The three ranked tracks' suits. Hearts are wild and rank nothing on their
@@ -85,7 +85,7 @@ export function trackLabel(suit: string): string {
  * code says wild, the screen says ANY. So SheetTrackProfile.wild and friends keep
  * their names. (There was a dashed `.track-code.wild` box until the Round 8
  * redesign made codes plain text: the word ANY says it, and the dash survives
- * only on the board's marks for an ANY card, which have no word.)
+ * only on the board's marks for ANY, which have no word.)
  */
 export function trackCode(suit: string): string {
 	return SUIT_MEANINGS.find((m) => m.suit === suit)?.code ?? '';
@@ -133,32 +133,6 @@ export function assetTypeFor(suit: string): Asset['asset_type'] {
 	return found ? (found.assetType.toLowerCase() as Asset['asset_type']) : 'resource';
 }
 
-/** The heaviest a prologue card can weigh — the meter's segment count. */
-export const MAX_CARD_WEIGHT = 4;
-
-/**
- * A card's value as a 1–4 "weight" (Round 2, decision 2).
- *
- * Value is the one card property with no other expression on screen once the
- * suits are gone, and it is genuinely load-bearing: rankFromContributions
- * (refund.ts, mirroring game/prologue_refund.go) walks each player's
- * value-sorted list descending and breaks ties position by position. So it
- * gets a house segmented meter in the tile expansion — quiet, because it only
- * decides a tie, but present.
- *
- * Derived from refund.ts's VALUE_RANK rather than a second table of its own:
- * the whole point of the number is the tie-break, so a weight that disagreed
- * with the ordering that actually breaks ties would be a lie. The prologue
- * deck is exactly 16 cards (4 suits × J/Q/K/A — see game/prologue_sheets.go),
- * which lands J/Q/K/A on 1/2/3/4 with no gaps. `Card.Value` is documented as
- * accepting "A","2"–"10","J","Q","K" in general, so anything below a jack —
- * and anything unrecognised — degrades to the bottom segment instead of
- * throwing. A test guards the sheet data against ever containing one.
- */
-export function cardWeight(value: string): number {
-	return Math.min(Math.max(cardRank(value) - 10, 1), MAX_CARD_WEIGHT);
-}
-
 /**
  * Who holds each card right now, keyed "suit::value". Absent means nobody
  * holds it, i.e. claiming that half of the tile makes a new asset.
@@ -166,8 +140,8 @@ export function cardWeight(value: string): number {
  * Companion to cardHoldStates, which answers what a card *means for the
  * viewer*; this answers *whose* it is, which is what the take chip's corner
  * dot needs to take a colour (playerColorByID). Two questions, deliberately
- * two maps — the state map is what ownedCardCount consumes, and widening its
- * values would drag that and its tests along for a fact only the chip wants.
+ * two maps — widening the state map's values would drag its tests along for a
+ * fact only the chip wants.
  */
 export function cardHolders(cards: PlayerCardRow[]): Map<string, number> {
 	const out = new Map<string, number>();
@@ -244,39 +218,82 @@ export function sheetTrackProfile(sheet: PrologueSheet): SheetTrackProfile {
 }
 
 /**
- * What a tile's card would do *for the viewer*:
+ * What one card slot of a tile would do *for the viewer*, in the round that is open. A
+ * house rule (DECISIONS, "Simultaneous Prologue rounds"); the book has only make and take.
  *
- *   fresh — nobody holds it; claiming makes a new asset
- *   steal — another player holds it; claiming takes their asset
- *   mine  — the viewer already holds it; claiming does NOTHING
+ *   make — nobody holds the card, so claiming makes its asset
+ *   take — another player holds it and it has not moved this round, so claiming takes it
+ *   any  — anything else: the card was made or moved this round, or the viewer already
+ *          holds it. ANY is gained with no asset, and it can't be taken
  *
- * The third state is the one worth marking. processPrologueCardClaim
- * (handler/prologue.go) returns early when the claimer already owns the card,
- * so a tile carrying one of your cards yields one asset instead of two, and a
- * tile carrying both yields none at all. Before this distinction existed every
- * held card wore the same steal ring, which advertised a dead tile as an
- * opportunity.
+ * Mirrored in game/prologue_slots.go; both read game/testdata/slot_outcome_cases.json.
+ *
+ * "ANY" here is the slot's outcome. The code already calls a *heart* card an "ANY"
+ * (a peer's code on the board); that is a different thing, so the identifiers here say
+ * "slot" or "outcome" wherever both could be meant.
  */
-export type CardHoldState = 'fresh' | 'steal' | 'mine';
+export type SlotOutcome = 'make' | 'take' | 'any';
 
-/** Held cards keyed "suit::value" → what claiming them means for the viewer.
- *  Absent from the map means 'fresh'. */
-export function cardHoldStates(cards: PlayerCardRow[], currentPlayerID: number | null): Map<string, CardHoldState> {
-	const out = new Map<string, CardHoldState>();
-	for (const c of cards) {
-		out.set(
-			`${c.card_suit}::${c.card_value}`,
-			currentPlayerID != null && c.player_id === currentPlayerID ? 'mine' : 'steal',
-		);
-	}
+/** What a slot does for `viewerID` given the card's current row, if anyone holds it. `round`
+ *  is the open round. A row with no `moved_round` (a card from before rounds were recorded)
+ *  reads as moved in an earlier round. */
+export function slotOutcome(held: PlayerCardRow | undefined, viewerID: number | null, round: number): SlotOutcome {
+	if (!held) return 'make';
+	if (viewerID != null && held.player_id === viewerID) return 'any';
+	if (held.moved_round != null && held.moved_round === round) return 'any';
+	return 'take';
+}
+
+/** The slot outcome of every held card, keyed "suit::value". A card nobody holds is absent
+ *  from the map, which means 'make'. */
+export function cardHoldStates(
+	cards: PlayerCardRow[],
+	viewerID: number | null,
+	round: number,
+): Map<string, SlotOutcome> {
+	const out = new Map<string, SlotOutcome>();
+	for (const c of cards) out.set(`${c.card_suit}::${c.card_value}`, slotOutcome(c, viewerID, round));
 	return out;
 }
 
-/** How many of a tile's two cards the viewer already holds — i.e. how much of
- *  the tile a claim would silently waste. 2 means the tile grants the viewer
- *  no card assets whatsoever. */
-export function ownedCardCount(choice: PrologueChoice, states: Map<string, CardHoldState>): number {
-	return choice.cards.filter((c) => states.get(`${c.suit}::${c.value}`) === 'mine').length;
+/** The outcome of one card of a tile, for the claim body: what the picker shows. */
+export function expectedOutcomes(
+	choice: Pick<PrologueChoice, 'cards'>,
+	cards: PlayerCardRow[],
+	viewerID: number | null,
+	round: number,
+): { suit: string; value: string; outcome: SlotOutcome }[] {
+	return choice.cards.map((c) => ({
+		suit: c.suit,
+		value: c.value,
+		outcome: slotOutcome(
+			cards.find((h) => h.card_suit === c.suit && h.card_value === c.value),
+			viewerID,
+			round,
+		),
+	}));
+}
+
+/** The word ANY. A slot with no asset used to wear it, and now wears ALL_CODE; it stays on a heart's
+ *  slot (trackCode('H')), where the track is its holder's pick, and in the declare steps until the
+ *  ranking item retires them. Its own constant so that changing one word never changes the other. */
+export const ANY_CODE = 'ANY';
+
+/** The word a slot with no asset wears in place of a track code: it scores on every track (owner,
+ *  2026-12-10, "Points replace ANY: the screens"). ANY stays on a heart's slot, where it means the
+ *  track its holder will pick. Its own constant, so changing one word never changes the other. */
+export const ALL_CODE = 'ALL';
+
+/** The asset a take of this card takes, and whether the taker can write a note on it (it holds
+ *  fewer than four). Null when no live asset is linked to the card. The server decides again under
+ *  its lock (planClaimSlots), and an asset never loses a note, so "full" here is never wrong. */
+export function takenAsset(
+	suit: string,
+	value: string,
+	assets: Asset[],
+): { id: number; name: string; noteRoom: boolean } | null {
+	const a = assets.find((x) => x.linked_card_suit === suit && x.linked_card_value === value && !x.is_destroyed);
+	return a ? { id: a.id, name: a.name, noteRoom: (a.marginalia ?? []).length < MAX_MARGINALIA } : null;
 }
 
 export interface StealPreview {

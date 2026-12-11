@@ -3,7 +3,7 @@ package handler
 // handler/table_title.go — which plan a table's title names.
 //
 // A table has one title, shown in its title bar and on the profile page's row
-// for it: "Row 6 · Seek Answers", "Row 6 · Scene", "Prologue · Asset Creation",
+// for it: "Row 6 · Seek Answers", "Row 6 · Scene", "Prologue · Round 2",
 // "Lobby", "Game over". The words are built client-side from a handful of
 // fields (frontend/src/lib/tableTitle.ts); this file picks the two that are not
 // plain columns of the games row: the plan a Main Event row is about, and

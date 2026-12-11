@@ -1,198 +1,130 @@
 <!-- TrackBoard.svelte
-  Three-column board for the prologue's ranking and ordering stages, and (shown
-  with showCards={false}) the final standings in the closing recap. All three
-  tracks render side-by-side so changes to commitments are visible across every
-  track at once. The live track's name wears a gold underline.
+  The three-track board: every player at their rank on each track, with their number on it. It draws
+  the Prologue's live standing in choosing (the points, from points.ts), the closing's final standing
+  (the persisted rankings with the scores kept when they were written) and, with neither, a plain
+  ladder (the Rankings sheet and the end screen, whose ranks have moved since).
 
-  What the board is FOR: the relative position of every player across the three
-  tracks. Every ruling below falls out of that sentence: the shared rank gutter
-  exists because cross-track comparison is the whole point, and the per-card
-  weight bars stay because this is the only screen where card weight matters.
+  What the board is FOR: the relative position of every player across the three tracks. The shared
+  rank gutter exists because cross-track comparison is the whole point. A player's position on a
+  track is their points on it, highest first; level players are parted by whose last claim came
+  first, and a line under the board says so when two are level (DECISIONS, "Points replace ANY: the
+  screens"). Nothing on the board names a lateness or a cost: the numbers are the totals.
 
-  Drawn to the Round 8 boards (docs/STYLE_GUIDE.md, "The Prologue"): a
-  player is a shape and a name in a bordered piece; a player who put no cards on
-  a track is "none" in small capitals; and while their order is being chosen the
-  unranked players sit in a dashed outline at the rank they would take. The stage
-  the board is in is said once, by the heading above it, so the columns carry no
-  step word and no arrows.
+  Every track starts at 100 on screen (display only), so nobody reads a minus sign. The numbers are
+  14px in the secondary parchment and the viewer's own is deep gold, the colour of their square in
+  Your standing's strip. The dummy's rank stays an empty row.
 
-  Takes the players and the rankings as data, and nothing else is needed to draw
-  settled standings, so the end screen reuses it (cards, commitments and done
-  flags default to none).
+  THE LIVE BOARD IS THE SAME FOR EVERYONE: each claim counts the moment it lands. A peer's points count
+  from the end of the round it was gained in, when its track becomes public; until then the viewer's own
+  peers show on their own box as a grey lock and "+94" after the number (summed when several go to one
+  track), and every other player's show as one short line each under the board, never on the boxes.
 
-  See PROLOGUE_RANKING_UI_PLAN.md.
+  Drawn to the Round 8 boards (docs/STYLE_GUIDE.md, "The Prologue"): a player is a shape and a name in a
+  bordered piece. The board has no ↑↓ arrows of its own; the Rankings sheet's After board passes `marks`.
 -->
 <script lang="ts">
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
-	import WeightMeter from '#lib/components/shared/WeightMeter.svelte';
+	import LockMark from '#lib/components/shared/LockMark.svelte';
 	import RankMark from '#lib/components/plans/RankMark.svelte';
 	import { markKey, type RankMarks } from '#lib/projectedRankings.js';
 	import { moveName } from '#lib/rankingsSheet.js';
 	import '#lib/components/shared/trackCode.css';
-	import type {
-		Player,
-		PlayerCardRow,
-		Ranking,
-		CommittedHeart,
-		TrackDone,
-		PrologueTrack,
-		RankingCategory,
-	} from '#lib/api/index.js';
-	import { computeTrackRanking, computeBrightHearts, computeFinalSlots, cardRank } from '#lib/prologue/refund.js';
-	import { cardWeight, MAX_CARD_WEIGHT, trackCode } from '#lib/prologue/choosing.js';
+	import type { Player, PrologueScore, PrologueTrack, Ranking, RankingCategory } from '#lib/api/index.js';
+	import { ANY_CODE, labelForTrack } from '#lib/prologue/choosing.js';
+	import {
+		POINT_TRACKS,
+		boardNumber,
+		dummyRanksForCount,
+		openRanksForCount,
+		tieGroups,
+		type SealedPeer,
+		type TieGroup,
+		type TrackTotals,
+	} from '#lib/prologue/points.js';
+	import { tieSegments } from '#lib/prologue/tieLine.js';
+
+	/** The Prologue's standing as it is now: every player's points, the order they rank in, and the peers
+	 *  gained in the open round, whose track is still sealed. */
+	export interface LiveBoard {
+		ranked: Record<PrologueTrack, number[]>;
+		points: Map<number, TrackTotals>;
+		sealed: SealedPeer[];
+		/** Everyone with at least one claim: a tie is only worth a line between players who have claimed,
+		 *  since everyone is level at 100 before anyone has. */
+		claimed: number[];
+	}
 
 	interface Props {
 		players: Player[];
+		/** The persisted rankings. A live board ranks without them. */
 		rankings: Ranking[];
-		cards?: PlayerCardRow[];
-		committed?: CommittedHeart[];
-		doneFlags?: TrackDone[];
-		// null when no track is being resolved (choosing, the recap): no column
-		// is highlighted. Set to the live track during declare/place.
-		activeTrack?: PrologueTrack | null;
 		currentPlayerID?: number | null;
-		// Recap use (closing stage, end screen): rankings are persisted and cards
-		// are spent, so the per-player card marks and the done-committing tick
-		// (uniformly true post-resolution) are omitted. Only valid once all three
-		// tracks are resolved: the "none" badge lives in the card row and
-		// unresolved projections would lose it.
-		showCards?: boolean;
-		// False when the caller already names the three tracks directly above
-		// the board and so IS the header row — today only StandingStrip, whose
-		// micro-track cells sit on this board's grid.
+		/** Whose eyes are on the screen, when that is not the player the screen is drawn as (a copy of the
+		 *  first player still owed is drawn as them). A peer's sealed track is hidden information that only
+		 *  its holder may see, so it follows the real viewer: the claimant, watching a copy, still sees
+		 *  where their own pick went. Defaults to currentPlayerID. */
+		viewerID?: number | null;
+		/** The live standing (choosing). */
+		live?: LiveBoard | null;
+		/** What each player scored on each track when the rankings were written (the closing). */
+		scores?: PrologueScore[] | null;
+		// False when the caller already names the three tracks directly above the board and so IS the
+		// header row — today only StandingStrip's collapsed micro-track cells sit on this board's grid.
 		showTrackNames?: boolean;
-		// The ordering step: the unranked players on `track`, in the order the
-		// placer holds them right now, and the ranks they would take. They are
-		// drawn in a dashed outline at that rank, so the board shows the order
-		// the list below it is choosing.
-		placing?: { track: PrologueTrack; order: number[]; ranks: number[] } | null;
-		// The Rankings sheet's After board: who moves, as the plan page's rank
-		// marks, at the right edge of their piece. Pass a Map (empty on the Now
-		// board) to leave room for the mark at the edge of EVERY piece, so a
-		// piece is the same size whether or not it carries one and the board
-		// doesn't move when the sheet flips between Now and After. Null (the
-		// default) draws no mark and reserves nothing.
+		// The Rankings sheet's After board: who moves, as the plan page's rank marks, at the right edge of
+		// their piece. Pass a Map (empty on the Now board) to leave room for the mark at the edge of EVERY
+		// piece, so a piece is the same size whether or not it carries one and the board doesn't move when
+		// the sheet flips between Now and After. Null (the default) draws no mark and reserves nothing.
 		marks?: RankMarks | null;
 	}
 
 	let {
 		players,
 		rankings,
-		cards = [],
-		committed = [],
-		doneFlags = [],
-		activeTrack = null,
 		currentPlayerID = null,
-		showCards = true,
+		viewerID = undefined,
+		live = null,
+		scores = null,
 		showTrackNames = true,
-		placing = null,
 		marks = null,
 	}: Props = $props();
 
-	// `cardSuit` is a data key now, not a picture: suits are retired from the
-	// game UI (adr/PROLOGUE_UX_ROUND2_PLAN.md, decision 1). The letter survives
-	// only because it is how the API spells the card rows this column filters.
-	const TRACKS: { id: PrologueTrack; label: string; cardSuit: 'C' | 'D' | 'S' }[] = [
-		{ id: 'power', label: 'Power', cardSuit: 'C' },
-		{ id: 'knowledge', label: 'Knowledge', cardSuit: 'D' },
-		{ id: 'esteem', label: 'Esteem', cardSuit: 'S' },
-	];
+	const eyes = $derived(viewerID === undefined ? currentPlayerID : viewerID);
 
-	/** The literal rank slots, 1–5 at every player count. Dummy tokens hold
-	 *  some of them (reference_dummy_ranks), which is exactly why the gutter
-	 *  keeps drawing a numeral for a row nobody occupies. */
+	const TRACKS: { id: PrologueTrack; label: string }[] = POINT_TRACKS.map((id) => ({ id, label: labelForTrack(id) }));
+
+	/** The literal rank slots, 1–5 at every player count. Dummy tokens hold some of them
+	 *  (reference_dummy_ranks), which is exactly why the gutter keeps drawing a numeral for a row
+	 *  nobody occupies. */
 	const RANKS = [1, 2, 3, 4, 5];
 
-	function trackToCategory(t: PrologueTrack): RankingCategory {
-		return t as RankingCategory;
-	}
-
-	const allPlayerIDs = $derived(players.map((p) => p.id));
-
-	// Per-track projection: which players land in which rank slots.
-	// Set-asides (zero count) are folded inline at their default slot
-	// positions (player_id ascending) — only the top-ranked player can
-	// reorder them, and only in the dedicated ordering step.
 	type Projection = {
 		slots: Map<number, number>; // player_id → slot (1..5)
 		dummyRanks: number[];
-		setAsideIDs: Set<number>; // players whose count on this track is zero
-		resolved: boolean;
-		tentative: Set<number>; // players whose order is still being chosen
 	};
+	type RankRow = { rank: number; playerID: number | null; isDummy: boolean };
 
-	type RankRow = {
-		rank: number;
-		playerID: number | null;
-		isDummy: boolean;
-		isSetAside: boolean;
-		isTentative: boolean;
-	};
-
+	/** Where each player sits on a track: the live order dealt into the open slots, or the persisted rows. */
 	function projectTrack(track: PrologueTrack): Projection {
-		const cat = trackToCategory(track);
-		const persisted = rankings.filter((r) => r.category === cat);
-		if (persisted.length > 0) {
-			const sorted = [...persisted].sort((a, b) => a.rank - b.rank);
+		if (live) {
+			const dummyRanks = dummyRanksForCount(players.length);
+			const open = openRanksForCount(players.length);
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 			const slots = new Map<number, number>();
-			const dummyRanks: number[] = [];
-			for (const r of sorted) {
-				if (r.player_id == null) dummyRanks.push(r.rank);
-				else slots.set(r.player_id, r.rank);
-			}
-			// The ordering step runs with the top player (and the dummies) already
-			// written to the track, so the board is persisted but not settled: the
-			// unranked players are laid over it at the ranks the placer would give.
-			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
-			const tentative = new Set<number>();
-			const live = placing != null && placing.track === track;
-			if (live) {
-				placing.order.forEach((pid, i) => {
-					const rank = placing.ranks[i];
-					if (rank != null) {
-						slots.set(pid, rank);
-						tentative.add(pid);
-					}
-				});
-			}
-			return { slots, dummyRanks, setAsideIDs: new Set(), resolved: !live, tentative };
-		}
-		const slots = computeFinalSlots(track, allPlayerIDs, cards, committed);
-		const r = computeTrackRanking(track, allPlayerIDs, cards, committed);
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
-		const tentative = new Set<number>();
-		if (placing && placing.track === track) {
-			// The placer's order wins over the default slots for exactly the
-			// players it holds; the ranks are the open ones, ascending.
-			placing.order.forEach((pid, i) => {
-				const rank = placing.ranks[i];
-				if (rank != null) {
-					slots.set(pid, rank);
-					tentative.add(pid);
-				}
+			live.ranked[track].forEach((pid, i) => {
+				if (open[i] !== undefined) slots.set(pid, open[i]);
 			});
+			return { slots, dummyRanks };
 		}
-		return {
-			slots,
-			dummyRanks: dummyRanksForCount(players.length),
-			setAsideIDs: new Set(r.setAside),
-			resolved: false,
-			tentative,
-		};
-	}
-
-	function dummyRanksForCount(n: number): number[] {
-		switch (n) {
-			case 4:
-				return [3];
-			case 3:
-				return [1, 5];
-			case 2:
-				return [1, 3, 5];
-			default:
-				return [];
+		const cat = track as RankingCategory;
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
+		const slots = new Map<number, number>();
+		const dummyRanks: number[] = [];
+		for (const r of rankings.filter((x) => x.category === cat)) {
+			if (r.player_id == null) dummyRanks.push(r.rank);
+			else slots.set(r.player_id, r.rank);
 		}
+		return { slots, dummyRanks };
 	}
 
 	function rankRowsFor(p: Projection): RankRow[] {
@@ -200,129 +132,68 @@
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
 		const byRank = new Map<number, number>();
 		for (const [pid, slot] of p.slots) byRank.set(slot, pid);
-		const rows: RankRow[] = [];
-		for (const r of RANKS) {
-			if (dummies.has(r)) {
-				rows.push({ rank: r, playerID: null, isDummy: true, isSetAside: false, isTentative: false });
-				continue;
-			}
-			const pid = byRank.get(r) ?? null;
-			rows.push({
-				rank: r,
-				playerID: pid,
-				isDummy: false,
-				isSetAside: pid != null && p.setAsideIDs.has(pid),
-				isTentative: pid != null && p.tentative.has(pid),
-			});
-		}
-		return rows;
+		return RANKS.map((r) =>
+			dummies.has(r)
+				? { rank: r, playerID: null, isDummy: true }
+				: { rank: r, playerID: byRank.get(r) ?? null, isDummy: false },
+		);
 	}
 
-	function brightForTrack(track: PrologueTrack): Map<number, Set<number>> {
-		return computeBrightHearts(track, allPlayerIDs, cards, committed);
+	/** A player's points on a track, or null when this board has no numbers (the plain ladder). */
+	function pointsOf(pid: number, track: PrologueTrack): number | null {
+		if (live) return live.points.get(pid)?.[track] ?? null;
+		if (scores && scores.length > 0)
+			return scores.find((s) => s.player_id === pid && s.track === track)?.points ?? null;
+		return null;
 	}
 
-	function doneSetForTrack(track: PrologueTrack): Set<number> {
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
-		const s = new Set<number>();
-		for (const d of doneFlags) {
-			if (d.track === track && d.done) s.add(d.player_id);
-		}
-		return s;
-	}
+	const columns = $derived(TRACKS.map((t) => ({ t, rows: rankRowsFor(projectTrack(t.id)) })));
 
-	// Everything one column needs, computed once. The gutter has to agree with
-	// all three (see dummyBand), so the projections can't stay inline in the
-	// markup.
-	const columns = $derived(
-		TRACKS.map((t) => {
-			const p = projectTrack(t.id);
-			return {
-				t,
-				rows: rankRowsFor(p),
-				// Persisted rankings exist ⇒ this track has been resolved and can
-				// no longer move. Read off the same projection the rows come from,
-				// so a tick can never appear over a column that is still a forecast.
-				settled: p.resolved,
-				bright: brightForTrack(t.id),
-				doneSet: doneSetForTrack(t.id),
-			};
-		}),
-	);
-
-	/** Ranks the dummy token holds in EVERY column, and so a band across the
-	 *  whole board rather than a per-column row. `dummyRanksForCount` doesn't
-	 *  vary by track, so in practice this is all of them — the intersection is
-	 *  what keeps the gutter honest if a persisted ranking ever disagrees. */
+	/** Ranks the dummy token holds in EVERY column, and so a band across the whole board rather than a
+	 *  per-column row. `dummyRanksForCount` doesn't vary by track, so in practice this is all of them. */
 	const dummyBand = $derived(
 		new Set(RANKS.filter((r) => columns.every((c) => c.rows.some((row) => row.rank === r && row.isDummy)))),
 	);
 
-	/** Whether the header row does its stage-tracker job: only while a track is
-	 *  live. The recap and the end screen draw three plain column headings. */
-	const tracking = $derived(activeTrack !== null);
+	// ── Sealed peers ─────────────────────────────────────────────────────────
 
-	// Heaviest first, which is now literally what the reader sees: the marks
-	// descend, and that descending walk IS the tie-break (rankFromContributions
-	// compares the two players' lists position by position).
-	function trackCardsForPlayer(pid: number, suit: string): PlayerCardRow[] {
-		return cards
-			.filter((c) => c.player_id === pid && c.card_suit === suit)
-			.sort((a, b) => cardRank(b.card_value) - cardRank(a.card_value));
-	}
-
-	/** Wilds this player has spent on this track. (The API still calls them
-	 *  hearts — the deck is the server's storage format; the UI stopped
-	 *  showing it.) */
-	function committedWildsForPlayer(pid: number, track: PrologueTrack): CommittedHeart[] {
-		return committed
-			.filter((h) => h.player_id === pid && h.track === track)
-			.sort((a, b) => cardRank(b.value) - cardRank(a.value));
-	}
-
-	/**
-	 * Wilds nobody has assigned to a track yet, one entry per player, each with
-	 * the actual cards so their weights show.
-	 *
-	 * An unspent wild can't be drawn as a mark inside a column: it will land on
-	 * exactly one track and which one isn't known yet, so a ghost in all three
-	 * would overstate it threefold. It is one fact per player, not one per
-	 * player per track — hence its own line under the board.
-	 *
-	 * Every player, not just the viewer. It is public data (every client already
-	 * computes the same projection from the same rows), and "how many can the
-	 * other players still play against me, and how heavy are they" is the whole
-	 * reason to over- or under-commit.
-	 */
-	const unspentWilds = $derived.by(() => {
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
-		const spent = new Set<number>();
-		for (const h of committed) spent.add(h.card_id);
-		const out: { id: number; mine: boolean; values: string[] }[] = [];
-		for (const p of players) {
-			const held = cards
-				.filter((c) => c.player_id === p.id && c.card_suit === 'H' && !spent.has(c.id))
-				.sort((a, b) => cardRank(b.card_value) - cardRank(a.card_value));
-			if (held.length > 0) {
-				out.push({ id: p.id, mine: p.id === currentPlayerID, values: held.map((c) => c.card_value) });
-			}
+	/** The viewer's own peers gained this round that say where they serve, summed per track: the mark on
+	 *  their own box. */
+	const ownSealed = $derived.by(() => {
+		const out: Partial<Record<PrologueTrack, number>> = {};
+		for (const p of live?.sealed ?? []) {
+			if (p.player_id === eyes && p.track) out[p.track] = (out[p.track] ?? 0) + p.points;
 		}
-		// The viewer first: the line's first job is still "you have one to place".
-		return out.sort((a, b) => Number(b.mine) - Number(a.mine));
+		return out;
 	});
+	/** Every other sealed peer, one line each under the board: another player's, and the viewer's own where
+	 *  the track isn't known to this screen (a copy of someone else's, drawn as them). */
+	// A sealed peer worth nothing (a round-3 take at two players) is left out: "+0" would say nothing.
+	const sealedLines = $derived((live?.sealed ?? []).filter((p) => p.points > 0 && !(p.player_id === eyes && p.track)));
 
-	// Everywhere the board shows live cards — choosing, declare and place. Not
-	// the closing recap, which passes showCards={false}: by then every wild is
-	// either spent or gone.
-	const showUnspent = $derived(showCards && unspentWilds.length > 0);
+	// ── Ties ─────────────────────────────────────────────────────────────────
 
-	function unspentLabel(u: { id: number; mine: boolean; values: string[] }): string {
-		const who = u.mine ? 'you' : (players.find((p) => p.id === u.id)?.display_name ?? '?');
-		const n = u.values.length;
-		return `${who}: ${n} any-track ${n === 1 ? 'card' : 'cards'}, ${n === 1 ? 'weight' : 'weights'} ${u.values
-			.map((v) => cardWeight(v))
-			.join(', ')} of ${MAX_CARD_WEIGHT}`;
-	}
+	/** Who is level on a track, from the order the board draws and the numbers on it. */
+	const ties = $derived.by<TieGroup[]>(() => {
+		const order: Record<PrologueTrack, number[]> = { power: [], knowledge: [], esteem: [] };
+		for (const c of columns) {
+			order[c.t.id] = c.rows
+				.filter((r) => r.playerID != null)
+				.sort((a, b) => a.rank - b.rank)
+				.map((r) => r.playerID as number);
+		}
+		// Live, the order between level players is whose last claim so far came first, so the line is as
+		// true as the order. Before anyone has claimed everyone is level at 100, so the live board draws
+		// it only between players who have (an unclaimed player sorts after every claimed one, so
+		// dropping them keeps the claimed ones together).
+		if (live) {
+			const claimed = new Set(live.claimed);
+			for (const t of POINT_TRACKS) order[t] = order[t].filter((id) => claimed.has(id));
+		}
+		const hasNumbers = POINT_TRACKS.some((t) => order[t].some((id) => pointsOf(id, t) != null));
+		return hasNumbers ? tieGroups(order, (id, t) => pointsOf(id, t) ?? 0) : [];
+	});
+	const nameOf = (id: number) => players.find((p) => p.id === id)?.display_name ?? 'A player';
 </script>
 
 <div class="track-board">
@@ -340,41 +211,16 @@
 		</div>
 
 		{#each columns as c (c.t.id)}
-			{@const isActive = activeTrack === c.t.id}
-			<!-- Named on the section, not only in the visible header: when the
-			     caller carries the header row (showTrackNames=false) this is the
-			     only thing that tells a listener which track a column is. -->
-			{@const settledHere = tracking && c.settled && !isActive}
-			<section
-				class="column"
-				class:active={isActive}
-				class:settled={settledHere}
-				aria-label={!tracking
-					? c.t.label
-					: settledHere
-						? `${c.t.label}, settled`
-						: isActive
-							? `${c.t.label}, in progress now`
-							: `${c.t.label}, not started`}
-			>
+			<!-- Named on the section, not only in the visible header: when the caller carries the header
+			     row (showTrackNames=false) this is the only thing that tells a listener which track a
+			     column is. -->
+			<section class="column" aria-label={c.t.label}>
 				{#if showTrackNames}
-					<!-- The header row names the track and, by its gold underline,
-					     the one that is live. Nothing else: which stage it is in is
-					     the heading's job. -->
 					<header class="col-head">
-						<span class="col-label">
-							{#if settledHere}
-								<svg class="tick" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
-									<path d="M5 12.5l4.5 4.5L19 7.5" />
-								</svg>
-							{/if}
-							{c.t.label}
-						</span>
+						<span class="col-label">{c.t.label}</span>
 					</header>
 				{/if}
 				{#each c.rows as row (row.rank)}
-					<!-- Addressed so PrologueView can flash the viewer's own row when a
-					     commitment moves them. -->
 					<div class="rank-row" data-track-row={row.playerID != null ? `${c.t.id}:${row.playerID}` : undefined}>
 						<!-- The visible numeral lives in the gutter, which is one group
 						     up front for a screen reader — so each row still carries its
@@ -383,7 +229,9 @@
 						{#if row.playerID != null}
 							{@const pid = row.playerID}
 							{@const move = marks?.get(markKey(c.t.id as RankingCategory, pid))}
-							<div class="chip" class:tentative={row.isTentative} class:marked={marks != null}>
+							{@const pts = pointsOf(pid, c.t.id)}
+							{@const sealedHere = pid === eyes ? (ownSealed[c.t.id] ?? 0) : 0}
+							<div class="chip" class:marked={marks != null}>
 								{#if move}
 									<!-- Secondary ink, at the piece's right edge, out of the flow so
 									     it moves nothing. Named by RankMark, never a bare arrow. -->
@@ -391,63 +239,22 @@
 										<RankMark
 											mark={move.mark}
 											shift={move.shift}
-											label={moveName(
-												players.find((p) => p.id === pid)?.display_name ?? 'A player',
-												move.mark,
-												move.shift,
-											)}
+											label={moveName(nameOf(pid), move.mark, move.shift)}
 										/>
 									</span>
 								{/if}
 								<div class="chip-head">
 									<span class="chip-name"><PlayerName {players} id={pid} label size={12} /></span>
-									{#if showCards && c.doneSet.has(pid)}
-										<!-- A tick, not a green dot: a bare coloured dot on a name
-										     reads as a status light. Labelled, because nothing else
-										     in the row says this player has finished. -->
-										<svg class="tick done-tick" viewBox="0 0 24 24" width="12" height="12" role="img" aria-label="done">
-											<path d="M5 12.5l4.5 4.5L19 7.5" />
-										</svg>
-									{/if}
 								</div>
-								{#if showCards}
-									<!-- One mark per card on this track. The mark is the countable
-									     unit — how many marks a player has IS their position on this
-									     track — and the weight inside it breaks a tie between two
-									     equal counts. -->
-									<div class="chip-cards">
-										{#each trackCardsForPlayer(pid, c.t.cardSuit) as card (card.id)}
-											<span class="mark">
-												<WeightMeter value={card.card_value} compact />
+								{#if pts != null}
+									<span class="chip-num" class:own={pid === currentPlayerID}>
+										<span data-points={pts}>{boardNumber(pts)}</span>
+										{#if sealedHere > 0}
+											<span class="sealed-own" role="img" aria-label={`plus ${sealedHere} when the round ends`}>
+												<LockMark /><span aria-hidden="true">+{sealedHere}</span>
 											</span>
-										{/each}
-										<!-- This mark carries no visible text, so the aria-label is
-										     its only label, and it says "any-track card" in plain
-										     language rather than the three letters. -->
-										{#each committedWildsForPlayer(pid, c.t.id) as h (h.card_id)}
-											{@const doingWork = c.bright.get(pid)?.has(h.card_id) ?? false}
-											<span
-												class="mark wild"
-												class:inert={!doingWork}
-												role="img"
-												aria-label={`any-track card, weight ${cardWeight(h.value)} of ${MAX_CARD_WEIGHT}, ${
-													doingWork ? 'doing work' : 'wasted — would be refunded'
-												}`}
-												title={doingWork ? 'doing work' : 'wasted (would be refunded)'}
-											>
-												<WeightMeter value={h.value} compact describe={false} />
-											</span>
-										{/each}
-										<!-- No second condition: `setAside` means zero cards on this
-										     track *including* committed wilds (refund.ts), so a
-										     "none" row can never also be showing a wild mark. An unranked
-										     player being ordered is "none" by definition, so the badge stays
-										     on their dashed outline too: it says they put no cards on the
-										     track, which is why they are being ordered. -->
-										{#if row.isSetAside || row.isTentative}
-											<span class="none-word" title="Zero cards on this track">none</span>
 										{/if}
-									</div>
+									</span>
 								{/if}
 							</div>
 						{/if}
@@ -457,27 +264,28 @@
 		{/each}
 	</div>
 
-	{#if showUnspent}
-		<!-- The read-only live view of everyone's remaining ANY cards. Lands
-		     under the board rather than in it for the reason in unspentWilds —
-		     one fact per player, and no column can honestly claim it yet.
-		     Includes the viewer's own cards deliberately: comparison is the whole
-		     job, and "mine is heavier than theirs" is unreadable if mine is the
-		     one missing. -->
-		<p class="unspent">
-			Unspent <span class="track-code" aria-hidden="true">{trackCode('H')}</span><span class="sr-only">
-				any-track
-			</span>:
-			{#each unspentWilds as u, i (u.id)}
-				{#if i > 0}<span class="dot-sep" aria-hidden="true">·</span>{/if}
-				<span class="unspent-who" role="img" aria-label={unspentLabel(u)}>
-					{#if u.mine}you{:else}<PlayerName {players} id={u.id} />{/if}
-					{#each u.values as v, vi (vi)}
-						<WeightMeter value={v} compact describe={false} />
-					{/each}
-				</span>
+	{#if sealedLines.length > 0 || ties.length > 0}
+		<ul class="notes">
+			{#each sealedLines as p (p.card_id)}
+				<!-- Another player's peer: its points are known, its track is not. -->
+				<li class="note sealed">
+					<LockMark />
+					<PlayerName {players} id={p.player_id} label />
+					<span>+{p.points}</span>
+					<span class="track-code">{ANY_CODE}</span>
+					<span>when the round ends</span>
+				</li>
 			{/each}
-		</p>
+			{#each ties as g (`${g.track}:${g.players.join(',')}`)}
+				<!-- Names in running text wear the player's colour and no shape (PlayerName without `label`). -->
+				<li class="note tie">
+					{#each tieSegments(g, labelForTrack(g.track)) as seg, i (i)}{#if typeof seg === 'string'}{seg}{:else}<PlayerName
+								{players}
+								id={seg.player}
+							/>{/if}{/each}
+				</li>
+			{/each}
+		</ul>
 	{/if}
 </div>
 
@@ -500,7 +308,7 @@
 	 * Nothing here may take padding or a border — a subgrid item's own padding
 	 * shifts the tracks it inherited. Spacing lives on the rows.
 	 *
-	 * The two column metrics are custom properties (the WeightMeter idiom) so a
+	 * The two column metrics are custom properties so a
 	 * caller that renders its own header row can sit its cells on the same grid —
 	 * StandingStrip sets both and passes showTrackNames={false}.
 	 */
@@ -556,21 +364,6 @@
 		letter-spacing: 0.08em;
 		white-space: nowrap;
 	}
-	.column.active .col-head {
-		border-bottom: 2px solid var(--color-accent);
-	}
-	.column.active .col-label {
-		color: var(--color-text-gold);
-	}
-	.tick {
-		fill: none;
-		stroke: var(--color-success);
-		stroke-width: 2.5;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-		flex: none;
-	}
-
 	/* A chart's y-axis tick, not a chip: the rank is the board's y-axis, centred
 	   against its row. No ordinal suffix — rank slots are literal 1–5 with dummy
 	   tokens in some of them, so "2nd" is a lie in a 2–3 player game. */
@@ -601,8 +394,7 @@
 
 	/* The visible rank numerals sit in one gutter up front, so this is what
 	   keeps each row self-describing in the reading order. */
-	.sr-rank,
-	.sr-only {
+	.sr-rank {
 		position: absolute;
 		width: 1px;
 		height: 1px;
@@ -614,9 +406,7 @@
 	}
 
 	/* The player in a slot is a game piece, and keeps its box (a piece's warm
-	   border, a piece's corner). While the order is still being chosen it is a
-	   dashed outline with no fill: it is where they would stand, not where they
-	   do. */
+	   border, a piece's corner). */
 	.chip {
 		flex: 1;
 		display: flex;
@@ -629,10 +419,6 @@
 		background: var(--color-surface);
 		border: 1px solid var(--color-border-piece);
 		border-radius: var(--radius-piece);
-	}
-	.chip.tentative {
-		background: transparent;
-		border-style: dashed;
 	}
 	/* The After board's arrow lives in a strip at the right edge (the 20px mark and
 	   a 4px gap each side of it), on every piece of the board, so the name has the
@@ -678,77 +464,54 @@
 		/* A name that wraps keeps the shape on its first line. */
 		align-self: flex-start;
 	}
-	.done-tick {
-		align-self: flex-start;
-	}
-
-	/* 6px between marks against 2px between the bars inside one: the marks group by
-	   proximity, which is what lets frames come off. */
-	.chip-cards {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		gap: var(--space-1) var(--space-2);
-		align-items: center;
-	}
-
-	/* One card, one mark — bare. Deep-gold bars are a track card, locked in before
-	   this phase and the stronger of the two kinds: at equal weight the track card
-	   beats the ANY (rankFromContributions sorts non-heart before heart at a tie),
-	   and the colour says so. */
-	.mark {
+	/* A player's number on the track: 14px in the secondary parchment, and the viewer's own in deep
+	   gold, the colour of their square in Your standing's strip. */
+	.chip-num {
 		display: inline-flex;
-		align-items: center;
-		flex: none;
-		--weight-seg-on: var(--color-accent);
-	}
-	/* Not a track card but a wild spent on this track. It keeps a dashed frame (a
-	   mark has no word to read, unlike a code on a tile) and secondary-ink bars,
-	   which also say "loses the tie". */
-	.mark.wild {
-		padding: 0 var(--space-1);
-		border: 1px dashed var(--color-border-control);
-		border-radius: var(--radius-piece);
-		--weight-seg-on: var(--color-text-secondary);
-	}
-	/* This wild does no work: it is committed here but the track would rank the
-	   same without it, so resolution refunds it. Dimmed only: a line through four
-	   3px bars read as damage to the bars rather than a verdict on the card. */
-	.mark.inert {
-		opacity: 0.45;
-	}
-
-	/* "None": this player put no cards on the track. A small-capitals word, not a
-	   badge. */
-	.none-word {
-		color: var(--color-text-faint);
-		font-size: var(--text-label);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
+		align-items: baseline;
+		gap: var(--space-1);
+		color: var(--color-text-secondary);
+		font-size: var(--text-small);
+		font-variant-numeric: tabular-nums;
 		line-height: 1;
 	}
-
-	/* Everyone's remaining ANY cards, as one line: the weights are the point (they
-	   are the tie-break), so each player's bars sit beside their name. */
-	.unspent {
+	.chip-num.own {
+		color: var(--color-text-gold);
+	}
+	/* The viewer's own peers gained this round: a grey lock and the points, after the number. */
+	.sealed-own {
+		display: inline-flex;
+		align-items: baseline;
+		gap: var(--space-1);
+		color: var(--color-text-faint);
+		font-size: var(--text-label);
+	}
+	/* The notes under the board: another player's sealed peers, one short line each, and who is
+	   level. Never on the boxes: a mark on all three of a rival's boxes would read as all three
+	   gaining it. */
+	.notes {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
 		margin: 0;
+		padding: 0;
+		list-style: none;
 		color: var(--color-text-secondary);
 		font-size: var(--text-small);
 		line-height: 1.5;
 	}
-	.unspent .track-code {
+	.note {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0 var(--space-1);
+	}
+	.note.sealed {
+		color: var(--color-text-faint);
+	}
+	.note :global(.track-code) {
 		font-size: inherit;
 		letter-spacing: 0;
 		font-weight: inherit;
-	}
-	.unspent-who {
-		display: inline-flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: var(--space-1) var(--space-2);
-		vertical-align: bottom;
-	}
-	.dot-sep {
-		margin: 0 var(--space-1);
 	}
 </style>

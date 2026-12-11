@@ -4,9 +4,10 @@ package handler
 //
 // Lifecycle:
 //
-//   tone_setting → start-prologue → prologue (choosing) → ranking
-//     → declare/finalize/place-set-asides repeated for power, knowledge,
-//       esteem in order
+//   tone_setting → start-prologue → prologue (choosing: three rounds, every
+//     player claiming once in each, in any order within the round)
+//     → the claim that ends round 3 ranks all three tracks at once, by points
+//       (rankPrologue)
 //     → closing (name your MC; ≤3 players also create an extra peer)
 //     → main_event
 //
@@ -31,35 +32,97 @@ import (
 	gamepkg "uneasy/game"
 	"uneasy/hub"
 	"uneasy/model"
+
+	"github.com/jackc/pgx/v5"
 )
 
-const prologueTurnsPerPlayer = 3
+// prologueRounds is the number of rounds: each player claims one tile
+// per round.
+const prologueRounds = 3
 
-// prologueTurns is the choosing sub-phase's turn-order snapshot: who has
-// taken how many turns, who is on-turn now, and the roster it was computed
-// from. One value serves a whole request — validation, the post-commit
-// broadcast, and the ranking-entry check all read the same snapshot instead
-// of each re-deriving it from the database.
+// prologueTurns is the choosing sub-phase's round snapshot: who has claimed how
+// many tiles, which round is open, who still has to claim in it, and the roster
+// it was computed from. One value serves a whole request — validation, the
+// broadcast, and the ranking-entry check all read the same snapshot instead of
+// each re-deriving it from the database.
+//
+// The Prologue is three rounds in which everyone claims at once, first come,
+// first served (house rule, DECISIONS "Simultaneous Prologue rounds"; the book
+// has one player at a time). A round ends when every player has claimed in it,
+// and nobody claims twice in a round. Nothing is stored for any of this: each
+// player's prologue_choices.turn_number is already their own claim count, so the
+// open round is 1 + the fewest claims anyone has, and a game parked mid-Prologue
+// converts on deploy with no data change.
 type prologueTurns struct {
 	players []dbgen.Player
 	// taken is choices committed per player id; players with none are absent.
 	taken map[int64]int
-	// active is the on-turn player, nil once every player has taken
-	// prologueTurnsPerPlayer.
-	active *dbgen.Player
-	// nextTurn is the 1-indexed number of the *next* turn: total choices
-	// committed across all players, plus 1.
+	// round is the open round (1..prologueRounds), or 0 once every
+	// player has claimed in all of them.
+	round int
+	// claimants are the players with no claim yet in the open round, in join
+	// order. Empty once the choosing is over.
+	claimants []dbgen.Player
+	// nextTurn is the 1-indexed number of the *next* claim: total claims
+	// committed across all players, plus 1. It only ever grows, so a client can
+	// tell a newer snapshot from an older one that arrived late.
 	nextTurn int
 }
 
-// takenBy is the number of turns playerID has completed.
+// takenBy is the number of claims playerID has made.
 func (t *prologueTurns) takenBy(playerID int64) int { return t.taken[playerID] }
 
-// loadPrologueTurns computes the turn-order snapshot in two round trips:
-// the roster and one grouped count. Players take turns in join order
-// (facilitator first, since they're inserted at table-creation). The active
-// player is the one with the fewest completed turns; ties broken by join
-// order, which is GetPlayersByGame's iteration order.
+// done reports that every player has claimed in every round.
+func (t *prologueTurns) done() bool { return len(t.claimants) == 0 }
+
+// canClaim reports whether playerID has no claim yet in the open round.
+func (t *prologueTurns) canClaim(playerID int64) bool {
+	for i := range t.claimants {
+		if t.claimants[i].ID == playerID {
+			return true
+		}
+	}
+	return false
+}
+
+// claimantIDs are the claimants' ids in join order, never nil (it is sent as
+// JSON, where null and [] differ).
+func (t *prologueTurns) claimantIDs() []int64 {
+	ids := make([]int64, len(t.claimants))
+	for i := range t.claimants {
+		ids[i] = t.claimants[i].ID
+	}
+	return ids
+}
+
+// firstClaimant is the first player in join order still to claim, or nil. The
+// old one-at-a-time shape of the state (current_player_id) keeps carrying it, so
+// a tab still running the previous client keeps working: it treats this player
+// as the one on turn.
+func (t *prologueTurns) firstClaimant() *int64 {
+	if len(t.claimants) == 0 {
+		return nil
+	}
+	id := t.claimants[0].ID
+	return &id
+}
+
+// turnMarker is the snapshot as the WS event and the claim reply send it.
+func (t *prologueTurns) turnMarker() model.PrologueTurnAdvancedPayload {
+	return model.PrologueTurnAdvancedPayload{
+		CurrentPlayerID: t.firstClaimant(),
+		TurnNumber:      t.nextTurn,
+		ClaimsMade:      t.nextTurn - 1,
+		Round:           t.round,
+		ClaimantIDs:     t.claimantIDs(),
+	}
+}
+
+// loadPrologueTurns computes the round snapshot in two round trips: the roster
+// and one grouped count. The open round is 1 + the fewest claims any player has;
+// the claimants are the players on that fewest count, in join order (facilitator
+// first, since they're inserted at table-creation), which is GetPlayersByGame's
+// iteration order.
 func loadPrologueTurns(ctx context.Context, q *dbgen.Queries, gameID int64) (*prologueTurns, error) {
 	players, err := q.GetPlayersByGame(ctx, gameID)
 	if err != nil {
@@ -74,33 +137,20 @@ func loadPrologueTurns(ctx context.Context, q *dbgen.Queries, gameID int64) (*pr
 		t.taken[c.PlayerID] = int(c.Taken)
 		t.nextTurn += int(c.Taken)
 	}
-	// Round 0: every player takes one turn before any player takes their second.
-	bestCount := prologueTurnsPerPlayer + 1
+	fewest := prologueRounds
 	for i := range players {
-		n := t.taken[players[i].ID]
-		if n < prologueTurnsPerPlayer && n < bestCount {
-			t.active = &players[i]
-			bestCount = n
+		fewest = min(fewest, t.taken[players[i].ID])
+	}
+	if fewest >= prologueRounds {
+		return t, nil
+	}
+	t.round = fewest + 1
+	for i := range players {
+		if t.taken[players[i].ID] == fewest {
+			t.claimants = append(t.claimants, players[i])
 		}
 	}
 	return t, nil
-}
-
-// prologueTurnState reports who is currently on-turn during the choosing
-// sub-phase — see loadPrologueTurns. Returns nil currentPlayer once every
-// player has taken `prologueTurnsPerPlayer`; turnNumber is the number of the
-// *next* turn. Callers that go on to name players or re-check the turn
-// should use loadPrologueTurns directly and keep the snapshot.
-func prologueTurnState(
-	ctx context.Context,
-	q *dbgen.Queries,
-	gameID int64,
-) (currentPlayer *dbgen.Player, turnNumber int, err error) {
-	t, err := loadPrologueTurns(ctx, q, gameID)
-	if err != nil {
-		return nil, 0, err
-	}
-	return t.active, t.nextTurn, nil
 }
 
 // requirePrologueChoosing writes 409 and returns false unless the game is in
@@ -139,31 +189,34 @@ func GetPrologueSheets(s *db.Store) http.HandlerFunc {
 			respondInternalErr(w, r, "could not load claims", err)
 			return
 		}
-		active, turnNumber, err := prologueTurnState(ctx, s.Q, gameID)
+		turns, err := loadPrologueTurns(ctx, s.Q, gameID)
 		if err != nil {
 			respondInternalErr(w, r, "could not compute turn order", err)
 			return
 		}
-		var activeID *int64
-		if active != nil {
-			id := active.ID
-			activeID = &id
-		}
+		m := turns.turnMarker()
 		respond(w, http.StatusOK, map[string]any{
-			"sheets":            gamepkg.PrologueSheets,
-			"claims":            claims,
-			"current_player_id": activeID,
-			"turn_number":       turnNumber,
+			"sheets": gamepkg.PrologueSheets,
+			"claims": claims,
+			// The round state: who still has to claim in the open round, and which
+			// round that is (0 once the choosing is over). current_player_id is the
+			// first of them, kept for a tab still running the one-at-a-time client.
+			"current_player_id": m.CurrentPlayerID,
+			"turn_number":       m.TurnNumber,
+			"claims_made":       m.ClaimsMade,
+			"round":             m.Round,
+			"claimant_ids":      m.ClaimantIDs,
 		})
 	}
 }
 
 // GetPrologueCards handles GET /api/games/{id}/prologue/cards.
 //
-// Returns each player's current card hand.
+// Returns each player's current card hand, and the ranks each kept with no asset
+// (slot_anys): the standing the client projects counts both.
 func GetPrologueCards(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		gameID, _, ok := parseGamePlayer(w, r, s.Q)
+		gameID, viewer, ok := parseGamePlayer(w, r, s.Q)
 		if !ok {
 			return
 		}
@@ -172,7 +225,20 @@ func GetPrologueCards(s *db.Store) http.HandlerFunc {
 			respondInternalErr(w, r, "could not load cards", err)
 			return
 		}
-		respond(w, http.StatusOK, map[string]any{"cards": cards})
+		// A peer's track is sealed until the end of the round it was picked in: the viewer's own
+		// keep it, and another player's shows only once that round is over (prologue_peer_track.go).
+		turns, err := loadPrologueTurns(r.Context(), s.Q, gameID)
+		if err != nil {
+			respondInternalErr(w, r, "could not compute the round", err)
+			return
+		}
+		cards = redactPeerTracks(cards, viewer.ID, turns.round)
+		anys, err := s.Q.ListPrologueSlotAnysByGame(r.Context(), gameID)
+		if err != nil {
+			respondInternalErr(w, r, "could not load ranks with no asset", err)
+			return
+		}
+		respond(w, http.StatusOK, map[string]any{"cards": cards, "slot_anys": anys})
 	}
 }
 
@@ -224,10 +290,9 @@ func GetPrologueCardSuggestions(s *db.Store) http.HandlerFunc {
 
 // ── Choose ───────────────────────────────────────────────────────────────────
 
-// CardAssetText is the per-card narrative text supplied by the player when
-// they create a new card-derived asset during the Prologue. For takes (the
-// card's asset already exists and merely transfers owners), text is not
-// required and may be empty.
+// CardAssetText is the per-card narrative text supplied by the player: the name of a
+// new card-derived asset they make (card_assets), or the note they write on an asset
+// they take (take_notes).
 type CardAssetText struct {
 	Suit  string `json:"suit"`
 	Value string `json:"value"`
@@ -243,18 +308,53 @@ type chooseRequestBody struct {
 	MarginaliumText string
 	LawOrRumorText  string
 	CardAssets      []CardAssetText
+	// TakeNotes is the note the taker wrote for each take, keyed by card like CardAssets: why
+	// this tile lets them take that asset. Required for a take (planClaimSlots), ignored for
+	// any other slot.
+	TakeNotes []CardAssetText
+	// ExpectedOutcomes is what the picker showed for each of the tile's cards:
+	// make, take or ANY. The claim is refused if the outcome under the game lock
+	// differs (see planClaimSlots). Empty means a client that predates the field.
+	ExpectedOutcomes []expectedSlot
+	// PeerTracks is the track each peer the claim gains serves on, keyed by card like CardAssets
+	// (DECISIONS, "Points replace ANY: the screens"). Nil when the body has no such field at all:
+	// a tab from before the points design, which cannot have asked for one (planClaimSlots).
+	PeerTracks []peerTrackPick
+	// PeerNotes is the marginalia a made peer is given, how it serves on its track: required for
+	// a heart slot that makes (a take adds only its take note), ignored for any other.
+	PeerNotes []CardAssetText
+}
+
+// peerTrackPick is the track a gained peer serves on, as the claim sheet's chips set it.
+type peerTrackPick struct {
+	Suit  string `json:"suit"`
+	Value string `json:"value"`
+	Track string `json:"track"`
+}
+
+// expectedSlot is one card's outcome as the claimant's picker showed it.
+type expectedSlot struct {
+	Suit    string              `json:"suit"`
+	Value   string              `json:"value"`
+	Outcome gamepkg.SlotOutcome `json:"outcome"`
 }
 
 // validateChooseRequestBody decodes and validates the request body for ChoosePrologue.
 func validateChooseRequestBody(r *http.Request) (*chooseRequestBody, error) {
 	var raw struct {
-		SheetType       string          `json:"sheet_type"`
-		TileID          string          `json:"tile_id"`
-		AssetText       string          `json:"asset_text"`
-		AssetMarginalia []string        `json:"asset_marginalia"`
-		MarginaliumText string          `json:"marginalia_text"`
-		LawOrRumorText  string          `json:"law_or_rumor_text"`
-		CardAssets      []CardAssetText `json:"card_assets"`
+		SheetType        string          `json:"sheet_type"`
+		TileID           string          `json:"tile_id"`
+		AssetText        string          `json:"asset_text"`
+		AssetMarginalia  []string        `json:"asset_marginalia"`
+		MarginaliumText  string          `json:"marginalia_text"`
+		LawOrRumorText   string          `json:"law_or_rumor_text"`
+		CardAssets       []CardAssetText `json:"card_assets"`
+		TakeNotes        []CardAssetText `json:"take_notes"`
+		ExpectedOutcomes []expectedSlot  `json:"expected_outcomes"`
+		// A pointer, so a body with no peer_tracks at all (an old tab) reads differently from
+		// one that sends it empty.
+		PeerTracks *[]peerTrackPick `json:"peer_tracks"`
+		PeerNotes  []CardAssetText  `json:"peer_notes"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
 		return nil, fmt.Errorf("invalid JSON: %w", err)
@@ -271,6 +371,16 @@ func validateChooseRequestBody(r *http.Request) (*chooseRequestBody, error) {
 		MarginaliumText: strings.TrimSpace(raw.MarginaliumText),
 		LawOrRumorText:  strings.TrimSpace(raw.LawOrRumorText),
 		CardAssets:      raw.CardAssets,
+		TakeNotes:       raw.TakeNotes,
+		PeerNotes:       raw.PeerNotes,
+
+		ExpectedOutcomes: raw.ExpectedOutcomes,
+	}
+	if raw.PeerTracks != nil {
+		body.PeerTracks = *raw.PeerTracks
+		if body.PeerTracks == nil {
+			body.PeerTracks = []peerTrackPick{}
+		}
 	}
 
 	if body.AssetText == "" {
@@ -301,30 +411,42 @@ func validateChooseRequestBody(r *http.Request) (*chooseRequestBody, error) {
 			return nil, fmt.Errorf("card_assets[%d].text must be at most %d characters", i, maxMarginaliaLen)
 		}
 	}
+	for i, pn := range body.PeerNotes {
+		if len([]rune(strings.TrimSpace(pn.Text))) > maxMarginaliaLen {
+			return nil, fmt.Errorf("peer_notes[%d].text must be at most %d characters", i, maxMarginaliaLen)
+		}
+	}
+	for i, tn := range body.TakeNotes {
+		if len([]rune(strings.TrimSpace(tn.Text))) > maxMarginaliaLen {
+			return nil, fmt.Errorf("take_notes[%d].text must be at most %d characters", i, maxMarginaliaLen)
+		}
+	}
 
 	return body, nil
 }
 
-// validatePlayerCanChoose checks turn order, turn cap, and box claim status.
+// validatePlayerCanChoose checks the round, the claim cap and the tile's claim
+// status. It must run under the game row lock (ChoosePrologue takes it first):
+// the round and the tile's status are read here and acted on in the same
+// transaction, and without the lock two claims could both pass them.
 func validatePlayerCanChoose(
 	ctx context.Context,
 	q *dbgen.Queries,
 	gameID, playerID int64,
 	sheetType, tileID string,
 ) (*prologueTurns, error) {
-	// Turn-order enforcement: only the active player may claim a box.
 	turns, err := loadPrologueTurns(ctx, q, gameID)
 	if err != nil {
 		return nil, httpErr(http.StatusInternalServerError, "could not compute turn order")
 	}
-	if turns.active == nil || turns.active.ID != playerID {
-		return nil, httpErr(http.StatusConflict, "it is not your turn")
-	}
-
-	// Per-player turn cap (defensive — the active-player rule above already
-	// enforces it). Read off the snapshot rather than re-counted.
-	if turns.takenBy(playerID) >= prologueTurnsPerPlayer {
+	// Three claims each, and nothing left to claim once everyone has.
+	if turns.takenBy(playerID) >= prologueRounds {
 		return nil, httpErr(http.StatusConflict, "you have already taken your three prologue turns")
+	}
+	// One claim per round: whoever has claimed in the open round waits for it to
+	// end. There is no order inside a round, so this is the only turn rule.
+	if !turns.canClaim(playerID) {
+		return nil, httpErr(http.StatusConflict, "you have already claimed in this round")
 	}
 
 	// Box must not be claimed.
@@ -365,7 +487,7 @@ func findOpenMarginaliaPosition(ctx context.Context, q *dbgen.Queries, assetID i
 	for _, m := range existing {
 		used[m.Position] = true
 	}
-	for p := int16(1); p <= 4; p++ {
+	for p := int16(1); p <= gamepkg.MaxMarginalia; p++ {
 		if !used[p] {
 			return p, nil
 		}
@@ -479,14 +601,10 @@ func buildCardTextLookup(cardAssets []CardAssetText) map[string]string {
 	return lookup
 }
 
-// broadcastTurnAdvanced broadcasts the turn advancement event.
+// broadcastTurnAdvanced broadcasts the round state: the open round and who
+// still has to claim in it.
 func broadcastTurnAdvanced(manager *hub.Manager, gameID int64, turns *prologueTurns) {
-	payload := model.PrologueTurnAdvancedPayload{TurnNumber: turns.nextTurn}
-	if turns.active != nil {
-		id := turns.active.ID
-		payload.CurrentPlayerID = &id
-	}
-	broadcastEvent(manager, gameID, model.EventPrologueTurnAdvanced, payload)
+	broadcastEvent(manager, gameID, model.EventPrologueTurnAdvanced, turns.turnMarker())
 }
 
 // ChoosePrologue handles POST /api/games/{id}/prologue/choose.
@@ -500,14 +618,28 @@ func broadcastTurnAdvanced(manager *hub.Manager, gameID int64, turns *prologueTu
 //	  "marginalia_text":   "...",   // titles only — added to main character
 //	  "law_or_rumor_text":  "...",   // laws_rumors only — added to public record
 //	  "card_assets": [
-//	    {"suit":"C","value":"K","text":"..."}, ...    // text required for makes; ignored for takes
+//	    {"suit":"C","value":"K","text":"..."}, ...    // text required for makes; ignored otherwise
+//	  ],
+//	  "take_notes": [
+//	    {"suit":"C","value":"K","text":"..."}, ...    // the marginalia a take writes on the asset it takes; required for takes
+//	  ],
+//	  "expected_outcomes": [
+//	    {"suit":"C","value":"K","outcome":"make"|"take"|"any"}, ...   // required: one per card
+//	  ],
+//	  "peer_tracks": [
+//	    {"suit":"H","value":"3","track":"power"|"knowledge"|"esteem"}, ...   // the track each peer gained serves on
+//	  ],
+//	  "peer_notes": [
+//	    {"suit":"H","value":"3","text":"..."}, ...    // a made peer's marginalia, how it serves on its track
 //	  ]
 //	}
 //
 // Records the prologue_choice row, creates the choice-specific asset, adds
 // the title marginalia / law / rumor as appropriate, and processes both
-// linked cards (make-or-take semantics). Players are required to author
-// every text field; silent automation is not permitted.
+// linked cards: each one is made, taken or kept as ANY (game.ClaimSlotOutcome).
+// The claim names the outcome the picker showed for each card, and a claim whose
+// outcomes differ under the lock is refused with 409 and writes nothing. Players
+// are required to author every text field; silent automation is not permitted.
 func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -532,65 +664,108 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondErr(w, http.StatusBadRequest, "no such prologue choice")
 			return
 		}
+		// A claim says what the picker showed for each card (make, take or ANY), and is
+		// refused if that has changed. One that says nothing came from a tab on the
+		// client before the rule, which could not have shown it: don't accept it
+		// unguarded (settled by the owner), ask for a reload instead.
+		if len(body.ExpectedOutcomes) == 0 {
+			respondErr(w, http.StatusConflict, reloadToClaimMessage)
+			return
+		}
 
-		// All writes for a single choice — turn record, choice asset, sheet-type
-		// side-effect (marginalia/law/rumor), and per-card make-or-take —
-		// must commit atomically. Without this, a downstream failure (e.g.
-		// "no open marginalia slots") leaves the prologue_choice row
-		// committed, silently consuming the player's turn and shifting the
-		// turn marker to the next player.
+		// All writes for a single choice — claim record, choice asset, sheet-type
+		// side-effect (marginalia/law/rumor), and per-card make-or-take — must
+		// commit atomically. Without this, a downstream failure (e.g. "no open
+		// marginalia slots") leaves the prologue_choice row committed, silently
+		// consuming the player's claim for the round.
+		//
+		// Claims arrive together, so the transaction starts by locking the game
+		// row: they queue, first come, first served, and each one validates against
+		// what the one before it committed (the tile, the card, the round). The lock
+		// is FOR NO KEY UPDATE for the reason LockGameForTurnEnd gives. It also makes
+		// the ranking entry happen once: the claim that ends the last round is the
+		// only one whose own snapshot reads "everyone is done", and it does the entry
+		// in the same transaction. Every broadcast below is held until the commit
+		// (inTx), so a refused or rolled-back claim announces nothing. Held.Release
+		// runs after the commit and nothing orders one transaction's release against
+		// the next one's, so two claims' events can reach a client in either order:
+		// turn_advanced carries claims_made so the client can tell (claimsMade, in
+		// claimApply.ts), and the asset events are applied in either order by the
+		// client's asset.taken handler. No other event is ordered across claims.
 		var claim prologueClaimResult
 		err = inTx(ctx, s, manager, func(tx *PlanDeps) error {
-			var txErr error
+			locked, txErr := tx.Q.LockGameForTurnEnd(ctx, gameID)
+			if txErr != nil {
+				return fmt.Errorf("could not lock the game: %w", txErr)
+			}
+			// The phase may have moved while this request waited for the lock.
+			if locked.Phase != model.PhasePrologue {
+				return httpErr(http.StatusConflict, "game is not in the prologue phase")
+			}
+			if locked.PrologueRankingStep != nil {
+				return httpErr(http.StatusConflict, "prologue is past the choosing phase")
+			}
 			claim, txErr = recordPrologueChoice(ctx, tx.Q, tx.Manager, gameID, player.ID, body, choice)
-			return txErr
+			if txErr != nil {
+				return txErr
+			}
+			claimed := model.PrologueChoiceClaimedPayload{
+				PlayerID:   player.ID,
+				SheetType:  body.SheetType,
+				TileID:     choice.ID,
+				TurnNumber: claim.TurnNumber,
+				// The peers' tracks are sealed until the round ends: the broadcast goes to every
+				// player, so it carries none. The claimer's own come back in the reply below.
+				Cards:    withoutPeerTracks(claim.Cards),
+				ClaimID:  claim.ClaimID,
+				SlotAnys: claim.SlotAnys,
+			}
+			broadcastEvent(tx.Manager, gameID, model.EventPrologueChoiceClaimed, claimed)
+
+			// The snapshot after this claim, read under the same lock, so it is the
+			// state the next claim will find.
+			after, txErr := loadPrologueTurns(ctx, tx.Q, gameID)
+			if txErr != nil {
+				return fmt.Errorf("could not compute the round: %w", txErr)
+			}
+			claim.Marker = after.turnMarker()
+			broadcastTurnAdvanced(tx.Manager, gameID, after)
+
+			// The claim that ended the round reveals where its peers serve, in one line.
+			if txErr = emitPrologueRoundEnd(ctx, tx.Q, tx.Manager, gameID, after, claim.Round); txErr != nil {
+				return txErr
+			}
+
+			// If every player has now claimed in every round, the points rank everyone right here,
+			// inside this claim's transaction and under the lock it already holds, and the game goes
+			// straight to the closing: no step where anyone declares or spends. It runs once however
+			// many claims were in flight: only the claim whose own snapshot reads "everyone is done"
+			// gets here.
+			if after.done() {
+				return rankPrologue(ctx, tx.Q, tx.Manager, gameID)
+			}
+			return nil
 		})
 		if err != nil {
 			respondHTTPErr(w, r, err)
 			return
 		}
 
-		claimed := model.PrologueChoiceClaimedPayload{
-			PlayerID:   player.ID,
-			SheetType:  body.SheetType,
-			TileID:     choice.ID,
-			TurnNumber: claim.TurnNumber,
-			Cards:      claim.Cards,
-		}
-		broadcastEvent(manager, gameID, model.EventPrologueChoiceClaimed, claimed)
-
-		// One post-commit snapshot serves both the turn-marker broadcast and
-		// the ranking-entry check below; recomputing it twice cost 2×(1+N)
-		// round trips per claim.
-		turns, terr := loadPrologueTurns(ctx, s.Q, gameID)
-		if terr == nil {
-			broadcastTurnAdvanced(manager, gameID, turns)
-		}
-
-		// If every player has now taken all three turns, transition straight
-		// into the ranking sub-flow — no separate facilitator gate.
-		if terr == nil && turns.active == nil {
-			if rerr := enterPrologueRanking(ctx, s, manager, gameID); rerr != nil {
-				respondInternalErr(w, r, "could not enter ranking", rerr)
-				return
-			}
-		}
-
-		// The response is the claim payload plus the turn marker, so the
-		// claimer's client applies the outcome from the reply alone and never
-		// refetches sheets/cards after a claim (PrologueView.onClaimSubmitted).
-		var activeID *int64
-		if terr == nil && turns.active != nil {
-			id := turns.active.ID
-			activeID = &id
-		}
+		// The response is the claim payload plus the round state, so the claimer's
+		// client applies the outcome from the reply alone and never refetches
+		// sheets/cards after a claim (PrologueView.onClaimSubmitted).
 		respond(w, http.StatusOK, map[string]any{
-			"player_id":         claimed.PlayerID,
-			"sheet_type":        claimed.SheetType,
-			"tile_id":           claimed.TileID,
-			"turn_number":       claimed.TurnNumber,
-			"cards":             claimed.Cards,
-			"current_player_id": activeID,
+			"player_id":         player.ID,
+			"sheet_type":        body.SheetType,
+			"tile_id":           choice.ID,
+			"turn_number":       claim.TurnNumber,
+			"cards":             claim.Cards,
+			"slot_anys":         claim.SlotAnys,
+			"claim_id":          claim.ClaimID,
+			"current_player_id": claim.Marker.CurrentPlayerID,
+			"claims_made":       claim.Marker.ClaimsMade,
+			"round":             claim.Marker.Round,
+			"claimant_ids":      claim.Marker.ClaimantIDs,
 		})
 	}
 }
@@ -599,18 +774,33 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 // broadcast and the HTTP response: the turn just taken and the hand rows for
 // the choice's cards after the claim (see PrologueChoiceClaimedPayload).
 type prologueClaimResult struct {
+	// Round is the round the claim was made in, for the round-end line.
+	Round      int
 	TurnNumber int16
 	Cards      []dbgen.PlayerCard
+	// SlotAnys are the slots the claim kept with no asset (prologue_slot_anys rows), and
+	// ClaimID the claim's own row, which the client files the claim's slots under.
+	SlotAnys []dbgen.PrologueSlotAny
+	ClaimID  int64
+	// Marker is the round state after the claim (what the next claim will find).
+	Marker model.PrologueTurnAdvancedPayload
 }
 
 func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Manager,
 	gameID, playerID int64, body *chooseRequestBody, choice *gamepkg.PrologueChoice,
 ) (prologueClaimResult, error) {
-	res := prologueClaimResult{Cards: []dbgen.PlayerCard{}}
+	res := prologueClaimResult{Cards: []dbgen.PlayerCard{}, SlotAnys: []dbgen.PrologueSlotAny{}}
 	turns, err := validatePlayerCanChoose(ctx, q, gameID, playerID, body.SheetType, choice.ID)
 	if err != nil {
 		return res, err
 	}
+	// What each card does, decided now, under the lock and before anything is written, and
+	// held against what the claimant's picker showed. A stale claim stops here.
+	slots, err := planClaimSlots(ctx, q, gameID, playerID, turns.round, choice, body)
+	if err != nil {
+		return res, err
+	}
+	res.Round = turns.round
 	res.TurnNumber = int16(turns.takenBy(playerID)) + 1
 	turnNumber := res.TurnNumber
 	// The whole roster is in hand now; the log emitters below name the
@@ -618,15 +808,17 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 	// trip each to look those names up again.
 	ctx = withKnownPlayers(ctx, turns.players...)
 
-	if _, err := q.CreatePrologueChoice(ctx, dbgen.CreatePrologueChoiceParams{
+	claimRow, err := q.CreatePrologueChoice(ctx, dbgen.CreatePrologueChoiceParams{
 		GameID:     gameID,
 		PlayerID:   playerID,
 		TurnNumber: turnNumber,
 		SheetType:  body.SheetType,
 		TileID:     choice.ID,
-	}); err != nil {
+	})
+	if err != nil {
 		return res, httpErr(http.StatusInternalServerError, "could not record choice")
 	}
+	res.ClaimID = claimRow.ID
 
 	assetType := gamepkg.AssetTypeForSheet(body.SheetType)
 	// No news record: the Prologue lights no "new" dot (createAssetRows).
@@ -667,75 +859,272 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 		}
 	}
 
-	cardTextLookup := buildCardTextLookup(body.CardAssets)
-	for _, card := range choice.Cards {
-		key := strings.ToUpper(string(card.Suit)) + "|" + strings.ToUpper(card.Value)
-		row, err := processPrologueCardClaim(ctx, q, manager,
-			gameID, playerID, card, cardTextLookup[key],
+	var anys []prologueSlot
+	anyPoints := 0
+	for _, slot := range slots {
+		row, anyRow, err := applyClaimSlot(
+			ctx,
+			q,
+			manager,
+			gameID,
+			playerID,
+			turns.round,
+			claimRow.ID,
+			body,
+			choice,
+			slot,
 		)
 		if err != nil {
 			return res, httpErr(http.StatusInternalServerError, err.Error())
 		}
-		res.Cards = append(res.Cards, row)
+		if row == nil { // ANY changes no card
+			anys = append(anys, slot)
+			anyPoints += int(slot.AnyPoints)
+			res.SlotAnys = append(res.SlotAnys, *anyRow)
+			continue
+		}
+		res.Cards = append(res.Cards, *row)
+	}
+	// ANY is announced after the claim's makes and takes, so the claim's lines read
+	// as what it made, what it took and then what it kept instead.
+	if len(anys) > 0 {
+		EmitPrologueSlotAnys(ctx, q, manager, gameID, playerID, len(anys), anyPoints, turns.round,
+			prologueTile{ID: choice.ID, Name: choice.Name})
 	}
 	return res, nil
 }
 
-// processPrologueCardClaim implements make-or-take. If no asset is currently
-// linked to the card, create one of the suit's natural type for the
-// claimer using makeText as its name; otherwise transfer the existing
-// asset (and the player_cards row) to the claimer (makeText is unused for
-// takes). Returns the card's player_cards row as it stands after the claim.
-func processPrologueCardClaim(
+// reloadToClaimMessage is the 409 for a claim that names no expected outcomes: it came
+// from a tab on the client before make, take or ANY, which could not have shown them.
+const reloadToClaimMessage = "The table has been updated since this page loaded. Reload to claim a tile."
+
+// staleClaimMessage is the 409 for a claim whose outcomes differ from what its picker
+// showed: another claim changed a card while the player was choosing.
+const staleClaimMessage = "This tile changed while you were choosing."
+
+// prologueSlot is one card of a claim with what it does. MakeName is the claimer's text for
+// the new asset, set for a make only.
+type prologueSlot struct {
+	Card     gamepkg.Card
+	Outcome  gamepkg.SlotOutcome
+	MakeName string
+	// For a take: the asset taken (read in the plan, before the transfer), the claimer's note
+	// on it, and the position it takes. NotePos is 0 when the asset already holds four notes,
+	// which only a game parked mid-Prologue across the deploy can leave: the take then writes
+	// no note and asks for none.
+	Taken    dbgen.Asset
+	TakeNote string
+	NotePos  int16
+	// For a heart that makes or takes (a peer gained): the track it serves on, and for a make its
+	// serving marginalia. Both are checked in planClaimSlots, before any write.
+	PeerTrack string
+	PeerNote  string
+	// For a no-asset slot: what it scores on every track (game.SlotAnyPoints), recorded with it.
+	AnyPoints int16
+}
+
+// planClaimSlots decides, for each card on the tile, whether the claim makes it, takes it
+// or keeps ANY (game.ClaimSlotOutcome), and refuses the claim with 409 if any slot's
+// outcome differs from the one it carried. It reads and writes nothing else, and it runs
+// under the game lock, so what it decides is what applyClaimSlot then does.
+//
+// The decision is made for every card before the first write. A tile's two cards are
+// different cards (game/prologue_sheets_cards_test.go), so one slot's result cannot change
+// another's.
+func planClaimSlots(
+	ctx context.Context,
+	q *dbgen.Queries,
+	gameID, claimerID int64,
+	round int,
+	choice *gamepkg.PrologueChoice,
+	body *chooseRequestBody,
+) ([]prologueSlot, error) {
+	expected := make(map[string]gamepkg.SlotOutcome, len(body.ExpectedOutcomes))
+	for _, e := range body.ExpectedOutcomes {
+		expected[strings.ToUpper(e.Suit)+"|"+strings.ToUpper(e.Value)] = e.Outcome
+	}
+	texts := buildCardTextLookup(body.CardAssets)
+	notes := buildCardTextLookup(body.TakeNotes)
+	slots := make([]prologueSlot, 0, len(choice.Cards))
+	for _, card := range choice.Cards {
+		key := strings.ToUpper(string(card.Suit)) + "|" + strings.ToUpper(card.Value)
+		var held *gamepkg.HeldCard
+		existing, err := q.GetPlayerCard(ctx, dbgen.GetPlayerCardParams{
+			GameID: gameID, CardSuit: string(card.Suit), CardValue: card.Value,
+		})
+		switch {
+		case err == nil:
+			held = &gamepkg.HeldCard{HolderID: existing.PlayerID}
+			if existing.MovedRound != nil {
+				held.MovedRound = int(*existing.MovedRound)
+			}
+		case errors.Is(err, pgx.ErrNoRows):
+		default:
+			return nil, httpErr(http.StatusInternalServerError, "could not read the card's hand")
+		}
+		outcome := gamepkg.ClaimSlotOutcome(held, claimerID, round)
+		if expected[key] != outcome {
+			return nil, httpErr(http.StatusConflict, staleClaimMessage)
+		}
+		if outcome == gamepkg.SlotMake && texts[key] == "" {
+			return nil, httpErr(
+				http.StatusBadRequest,
+				fmt.Sprintf("a name is required for the new asset %s", cardLabel(card)),
+			)
+		}
+		slot := prologueSlot{Card: card, Outcome: outcome}
+		if err := planPeer(&slot, body, key); err != nil {
+			return nil, err
+		}
+		switch outcome {
+		case gamepkg.SlotMake:
+			slot.MakeName = texts[key]
+		case gamepkg.SlotTake:
+			// The taker writes why this tile lets them take that asset (DECISIONS, "Simultaneous
+			// Prologue rounds"). It is required, and refused here with the make's missing name,
+			// before any write. A note sent for a slot that is not a take is never read.
+			asset, err := q.GetAssetByLinkedCard(ctx, dbgen.GetAssetByLinkedCardParams{
+				GameID: gameID, LinkedCardSuit: new(string(card.Suit)), LinkedCardValue: &card.Value,
+			})
+			if err != nil {
+				return nil, httpErr(http.StatusInternalServerError, "could not read the asset to take")
+			}
+			slot.Taken = asset
+			slot.NotePos, err = findOpenMarginaliaPosition(ctx, q, asset.ID)
+			if err != nil {
+				return nil, httpErr(http.StatusInternalServerError, err.Error())
+			}
+			if slot.NotePos != 0 {
+				if notes[key] == "" {
+					return nil, httpErr(
+						http.StatusBadRequest,
+						fmt.Sprintf("a marginalia is required for taking %s", asset.Name),
+					)
+				}
+				slot.TakeNote = notes[key]
+			}
+		case gamepkg.SlotAny:
+			// A no-asset slot takes nothing and writes no asset; a note or track sent for it is
+			// never read. It records what it scores, which the card's hand tells here and nothing
+			// can tell later.
+			slot.AnyPoints = int16(gamepkg.SlotAnyPoints(held, claimerID))
+		}
+		slots = append(slots, slot)
+	}
+	return slots, nil
+}
+
+// applyClaimSlot does what planClaimSlots decided for one card.
+//
+//   - make: create an asset of the suit's natural type for the claimer, named by the
+//     claimer's text, linked to the card, and record the claimer as holding it from this round,
+//     by this claim, as a make.
+//   - take: transfer the existing asset and the player_cards row to the claimer, from this round,
+//     by this claim, as a take. The points read both (moved_round, moved_by_take).
+//   - ANY: record it for the claimer (prologue_slot_anys, with the round and the tile). No
+//     asset and no card row change, so it returns no row.
+//
+// Returns the card's player_cards row as it stands after the claim for a make or a take, and
+// the new prologue_slot_anys row for ANY (the first result is then nil).
+func applyClaimSlot(
 	ctx context.Context,
 	q *dbgen.Queries,
 	manager *hub.Manager,
 	gameID, claimerID int64,
-	card gamepkg.Card,
-	makeText string,
-) (dbgen.PlayerCard, error) {
+	round int,
+	claimID int64,
+	body *chooseRequestBody,
+	choice *gamepkg.PrologueChoice,
+	slot prologueSlot,
+) (*dbgen.PlayerCard, *dbgen.PrologueSlotAny, error) {
+	card := slot.Card
 	suit := string(card.Suit)
-	existing, err := q.GetPlayerCard(ctx, dbgen.GetPlayerCardParams{
-		GameID: gameID, CardSuit: suit, CardValue: card.Value,
-	})
-	if err == nil {
-		// Transfer the existing asset and the player_cards row.
-		asset, errAsset := q.GetAssetByLinkedCard(ctx, dbgen.GetAssetByLinkedCardParams{
-			GameID: gameID, LinkedCardSuit: &suit, LinkedCardValue: &card.Value,
-		})
-		if errAsset != nil {
-			return dbgen.PlayerCard{}, fmt.Errorf("linked asset missing: %w", errAsset)
+	movedRound := new(int16(round))
+	switch slot.Outcome {
+	case gamepkg.SlotMake:
+		made, err := makeCardAsset(ctx, q, manager, gameID, claimerID, slot, movedRound, claimID)
+		if err != nil {
+			return nil, nil, err
 		}
+		return &made, nil, nil
+
+	case gamepkg.SlotTake:
+		asset := slot.Taken
 		oldOwner := asset.OwnerID
-		if oldOwner == claimerID {
-			return existing, nil // already mine; rare but possible if same card listed twice
-		}
 		updated, err := takeAssetEffect(ctx, q, manager, gameID, asset.ID, oldOwner, claimerID)
 		if err != nil {
-			return dbgen.PlayerCard{}, fmt.Errorf("transfer asset: %w", err)
+			return nil, nil, fmt.Errorf("transfer asset: %w", err)
 		}
 		moved, err := q.TransferPlayerCard(ctx, dbgen.TransferPlayerCardParams{
 			PlayerID: claimerID, GameID: gameID, CardSuit: suit, CardValue: card.Value,
+			MovedRound: movedRound, MovedByTake: true, MovedChoiceID: &claimID,
+			PeerTrack: peerTrackPtr(slot.PeerTrack),
 		})
 		if err != nil {
-			return dbgen.PlayerCard{}, fmt.Errorf("transfer card: %w", err)
+			return nil, nil, fmt.Errorf("transfer card: %w", err)
 		}
 		// No one holds a main character yet in the prologue, so none can be lost here.
 		EmitAssetTaken(ctx, q, manager, gameID, updated, oldOwner, claimerID, false, nil)
-		return moved, nil
-	}
+		if slot.NotePos != 0 {
+			// The taker's note goes on the taken asset at its first open position, and its line
+			// follows the "took" line, so a claim reads: the tile, each make and take with its
+			// note, then the ANY. It records no asset news: the Prologue lights no "new" dot
+			// (recordPrologueChoice). It is the taker's own writing, so the room kept on card
+			// assets does not apply to it (game.PlayerMarginaliaCap).
+			m, err := q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{
+				AssetID: updated.ID, Position: slot.NotePos, Text: slot.TakeNote,
+			})
+			if err != nil {
+				return nil, nil, fmt.Errorf("write the take's note: %w", err)
+			}
+			broadcastEvent(manager, gameID, model.EventMarginaliaAdded,
+				model.MarginaliaPayload{AssetID: updated.ID, Marginalia: m})
+			EmitMarginaliaAdded(ctx, q, manager, gameID, updated, m, claimerID, nil)
+		}
+		return &moved, nil, nil
 
-	// First claim — create a new asset linked to this card. Player-supplied
-	// text is required.
-	if strings.TrimSpace(makeText) == "" {
-		return dbgen.PlayerCard{}, fmt.Errorf("text required for new card asset %s", cardLabel(card))
+	case gamepkg.SlotAny:
+		row, err := q.InsertPrologueSlotAny(ctx, dbgen.InsertPrologueSlotAnyParams{
+			GameID: gameID, PlayerID: claimerID, Round: int16(round),
+			SheetType: body.SheetType, TileID: choice.ID, CardSuit: suit, CardValue: card.Value,
+			Points: &slot.AnyPoints,
+		})
+		if err != nil {
+			return nil, nil, fmt.Errorf("record ANY: %w", err)
+		}
+		return nil, &row, nil
 	}
+	return nil, nil, fmt.Errorf("unknown slot outcome %q", slot.Outcome)
+}
+
+// peerTrackPtr is the value stored for a peer's track: nil for a card that is not a peer.
+func peerTrackPtr(track string) *string {
+	if track == "" {
+		return nil
+	}
+	return &track
+}
+
+// makeCardAsset makes the asset a card names for the claimer, linked to the card, and records
+// the claimer as holding the card from `movedRound`. planClaimSlots has checked the claimer
+// wrote a name, and for a peer (a heart) picked its track and wrote how it serves.
+func makeCardAsset(
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	gameID, claimerID int64,
+	slot prologueSlot,
+	movedRound *int16,
+	claimID int64,
+) (dbgen.PlayerCard, error) {
+	card, makeText := slot.Card, slot.MakeName
+	suit := string(card.Suit)
 	asset, err := q.CreateAssetWithLinkedCard(ctx, dbgen.CreateAssetWithLinkedCardParams{
 		GameID:          gameID,
 		OwnerID:         claimerID,
 		CreatorID:       claimerID,
 		AssetType:       model.AssetType(gamepkg.AssetTypeForSuit(card.Suit)),
-		Name:            strings.TrimSpace(makeText),
+		Name:            makeText,
 		LinkedCardSuit:  &suit,
 		LinkedCardValue: &card.Value,
 	})
@@ -744,6 +1133,8 @@ func processPrologueCardClaim(
 	}
 	inserted, err := q.InsertPlayerCard(ctx, dbgen.InsertPlayerCardParams{
 		GameID: gameID, PlayerID: claimerID, CardSuit: suit, CardValue: card.Value,
+		MovedRound: movedRound, MovedByTake: false, MovedChoiceID: &claimID,
+		PeerTrack: peerTrackPtr(slot.PeerTrack),
 	})
 	if err != nil {
 		return dbgen.PlayerCard{}, fmt.Errorf("record card hand: %w", err)
@@ -755,6 +1146,21 @@ func processPrologueCardClaim(
 		model.AssetPayload{Asset: assetWithMarginalia{Asset: asset, Marginalia: []dbgen.Marginalium{}}},
 	)
 	EmitAssetCreated(ctx, q, manager, gameID, asset, nil, nil)
+	// A made peer's serving marginalia is its first, so position 1, and its line follows the claim's
+	// line for the asset. It shows at once, like any other marginalia (sealing it with the track is
+	// a later item). The claim writes it itself, so the room kept on card assets does not apply
+	// (game.PlayerMarginaliaCap), but it counts toward the asset's four.
+	if slot.PeerNote != "" {
+		m, err := q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{
+			AssetID: asset.ID, Position: 1, Text: slot.PeerNote,
+		})
+		if err != nil {
+			return dbgen.PlayerCard{}, fmt.Errorf("write the peer's marginalia: %w", err)
+		}
+		broadcastEvent(manager, gameID, model.EventMarginaliaAdded,
+			model.MarginaliaPayload{AssetID: asset.ID, Marginalia: m})
+		EmitMarginaliaAdded(ctx, q, manager, gameID, asset, m, claimerID, nil)
+	}
 	return inserted, nil
 }
 
@@ -773,38 +1179,4 @@ func cardLabel(c gamepkg.Card) string {
 		suit = "♥"
 	}
 	return c.Value + suit
-}
-
-// ── Enter ranking ────────────────────────────────────────────────────────────
-
-// enterPrologueRanking detaches linked_card_* from all assets in the game
-// (the cards "live with the player" from here onward, not the asset) and
-// enters the ranking sub-flow at declare_power. Broadcasts the step change
-// on success. Called automatically once every player has taken three turns.
-func enterPrologueRanking(ctx context.Context, s *db.Store, manager *hub.Manager, gameID int64) error {
-	step := gamepkg.PrologueStepDeclarePower
-	err := s.InTx(ctx, func(q *dbgen.Queries) error {
-		if cErr := q.ClearAssetLinkedCards(ctx, gameID); cErr != nil {
-			return fmt.Errorf("detach card links: %w", cErr)
-		}
-		if sErr := q.SetPrologueRankingStep(ctx, dbgen.SetPrologueRankingStepParams{
-			ID: gameID, PrologueRankingStep: &step,
-		}); sErr != nil {
-			return fmt.Errorf("set ranking step: %w", sErr)
-		}
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	broadcastEvent(manager, gameID, model.EventPrologueRankingStepChanged,
-		model.PrologueRankingStepChangedPayload{Step: step})
-	// A table can arrive here with no ANY cards in anyone's hand — 16 of the
-	// 36 tiles carry none — in which case power (and possibly every track
-	// after it) holds no decision for anybody. Resolved in its own
-	// transaction, after the step-change broadcast above, so clients see the
-	// arrival at declare_power before any resolution that follows it.
-	return inTx(ctx, s, manager, func(tx *PlanDeps) error {
-		return autoResolveIfNobodyCanDeclare(ctx, tx.Q, tx.Manager, gameID)
-	})
 }

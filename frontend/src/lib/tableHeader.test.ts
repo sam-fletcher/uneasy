@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
 	rankTriplesByPlayer,
-	topRanks,
 	atRiskCountByPlayer,
 	atRiskForPhase,
 	typingIndicatorLabel,
@@ -35,17 +34,6 @@ describe('rankTriplesByPlayer', () => {
 		const triples = rankTriplesByPlayer([rank(null, 'power', 1), rank(2, 'power', 2)]);
 		expect(triples.has(2)).toBe(true);
 		expect(triples.size).toBe(1);
-	});
-});
-
-describe('topRanks', () => {
-	it('returns the lowest-numbered rank held by any player per track', () => {
-		const triples = rankTriplesByPlayer([rank(1, 'power', 3), rank(2, 'power', 2), rank(1, 'esteem', 5)]);
-		expect(topRanks(triples)).toEqual({ power: 2, knowledge: null, esteem: 5 });
-	});
-
-	it('is all-null for an empty map', () => {
-		expect(topRanks(new Map())).toEqual({ power: null, knowledge: null, esteem: null });
 	});
 });
 

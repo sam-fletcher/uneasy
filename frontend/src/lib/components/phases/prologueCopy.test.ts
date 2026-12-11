@@ -15,8 +15,8 @@ import type {
 	Ranking,
 } from '#lib/api/index.js';
 
-// Round 16, "The Prologue gets the copy too": choosing a tile and ordering the unranked players each
-// wait on ONE player. That player sees their own live screen; every other viewer sees a copy of it,
+// Round 16, "The Prologue gets the copy too": choosing a tile waits on one player at a time (the copy
+// follows the first still to claim). That player sees their own live screen; every other viewer sees a copy of it,
 // drawn AS them (their pips, their "you" words), grey (`data-watching`) and inert (copyGuard), neither
 // of which the server markup carries. So for each step: set the copy beside the actor's own screen
 // and the only differences are what the switch and the guard add. A viewer's own optional move (the
@@ -83,7 +83,7 @@ const SHEETS = [
 				description: 'Sits the throne.',
 				cards: [
 					{ suit: 'S', value: 'K' },
-					{ suit: 'D', value: '9' },
+					{ suit: 'D', value: 'J' },
 				],
 			},
 			{
@@ -118,9 +118,9 @@ const SHEETS = [
 // alice has spent two of her three choices, bob one, so the pips say whose screen is drawn: bob's is
 // "2 of 3 left", alice's "1 of 3 left", and a copy of bob's screen must say bob's on alice's phone.
 const CLAIMS: PrologueClaim[] = [
-	{ sheet_type: 'titles', tile_id: 'monarch', player_id: ALICE, turn_number: 1 },
-	{ sheet_type: 'hailing_from', tile_id: 'north', player_id: ALICE, turn_number: 2 },
-	{ sheet_type: 'titles', tile_id: 'general', player_id: BOB, turn_number: 3 },
+	{ id: 1, sheet_type: 'titles', tile_id: 'monarch', player_id: ALICE, turn_number: 1 },
+	{ id: 2, sheet_type: 'hailing_from', tile_id: 'north', player_id: ALICE, turn_number: 2 },
+	{ id: 3, sheet_type: 'titles', tile_id: 'general', player_id: BOB, turn_number: 3 },
 ];
 const card = (id: number, player_id: number, suit: 'C' | 'D' | 'S' | 'H', value: string): PlayerCardRow => ({
 	id,
@@ -131,10 +131,10 @@ const card = (id: number, player_id: number, suit: 'C' | 'D' | 'S' | 'H', value:
 });
 const CARDS = [
 	card(1, ALICE, 'S', 'K'),
-	card(2, ALICE, 'D', '9'),
-	card(3, BOB, 'S', '7'),
+	card(2, ALICE, 'D', 'J'),
+	card(3, BOB, 'S', 'Q'),
 	card(4, BOB, 'H', 'A'),
-	card(5, DAVE, 'H', '5'),
+	card(5, DAVE, 'H', 'J'),
 ];
 
 const GAME = {
@@ -156,15 +156,16 @@ const GAME = {
 
 const rk = (id: number, rank: number, player_id: number | null): Ranking =>
 	({ id, game_id: 1, player_id, category: 'power', rank }) as Ranking;
-// Four players: a dummy holds rank 3. dave tops power, alice is second, bob and carol put no cards on
-// it, so dave orders them.
-const RANKINGS = [rk(1, 1, DAVE), rk(2, 2, ALICE), rk(3, 3, null)];
+// Four players: a dummy holds rank 3. dave tops power, alice is second, and bob and carol follow
+// (the rankings are set automatically, so every player holds a slot).
+const RANKINGS = [rk(1, 1, DAVE), rk(2, 2, ALICE), rk(3, 3, null), rk(4, 4, BOB), rk(5, 5, CAROL)];
 
 type Seed = {
 	step: PrologueRankingStep | null;
+	/** The one player still to claim (the old one-at-a-time seed): shorthand for `claimants: [active]`. */
 	active: number | null;
-	/** Players who tapped "Done" on the track. */
-	done?: number[];
+	/** Everyone with no claim yet in the open round, when there is more than one. Overrides `active`. */
+	claimants?: number[];
 };
 /** One viewer's Prologue, as the table draws it. `currentPlayerID: null` is a spectator. */
 function draw(seed: Seed, viewer: number | null, assets: Asset[] = ASSETS): string {
@@ -181,15 +182,13 @@ function draw(seed: Seed, viewer: number | null, assets: Asset[] = ASSETS): stri
 				sheets: SHEETS,
 				claims: CLAIMS,
 				cards: CARDS,
-				activePlayerID: seed.active,
-				done: (seed.done ?? []).map((player_id) => ({ player_id, track: 'power' as const, done: true })),
+				claimantIDs: seed.claimants ?? (seed.active == null ? [] : [seed.active]),
 			},
 		},
 	}).body;
 }
 
 const CHOOSING: Seed = { step: null, active: BOB };
-const PLACE: Seed = { step: 'place_set_asides_power', active: null };
 
 /** The copy's wrapper and everything inside it, up to the viewer's own move. */
 const copyPart = (html: string) => html.split('<div data-watching="off"')[0];
@@ -244,9 +243,11 @@ describe('choosing a tile (the game waits on the player whose turn it is)', () =
 		expect(draw({ step: null, active: ALICE }, ALICE)).toContain('1 of 3 choices left');
 	});
 
-	it("draws the chooser's 'Claim one from any category.' on the copy, as it does on their own screen", () => {
+	it("draws the chooser's 'Claim one tile from any category.' on the copy, as it does on their own screen", () => {
 		for (const viewer of [BOB, ALICE, CAROL, null]) {
-			expect(words(draw(CHOOSING, viewer))).toContain('3 of 12 tiles chosen. Claim one from any category.');
+			expect(words(draw(CHOOSING, viewer))).toContain('Claim one tile from any category.');
+			// The round is the title bar's and the count is shown nowhere, on a copy as on a live screen.
+			expect(words(draw(CHOOSING, viewer))).not.toMatch(/tiles chosen|Round \d of/);
 		}
 	});
 
@@ -258,6 +259,37 @@ describe('choosing a tile (the game waits on the player whose turn it is)', () =
 	it('draws the sheets as disclosures a watcher can still open (aria-expanded, which copyGuard lets through)', () => {
 		const html = draw(CHOOSING, ALICE);
 		expect(html.match(/aria-expanded="false"/g)?.length).toBeGreaterThanOrEqual(3);
+	});
+});
+
+describe('choosing a tile in a round with several players still to claim', () => {
+	// Round 1 and alice and bob both still owe a claim: they claim at once, first come first served.
+	const TWO: Seed = { step: null, active: null, claimants: [ALICE, BOB] };
+
+	it('gives each of them their own live screen, in the same round', () => {
+		for (const viewer of [ALICE, BOB]) {
+			const html = draw(TWO, viewer);
+			expect(switchOf(html)).toBe('false');
+			expect(words(html)).toContain('Claim one tile from any category.');
+		}
+		// Each reads their own choices left: alice has spent two, bob one.
+		expect(draw(TWO, ALICE)).toContain('1 of 3 choices left');
+		expect(draw(TWO, BOB)).toContain('2 of 3 choices left');
+	});
+
+	it("draws a viewer who has already claimed the first claimant's screen, as a copy", () => {
+		// carol is not owed: she watches the first player in join order who is, which is alice.
+		const copy = draw(TWO, CAROL, []);
+		expect(switchOf(copy)).toBe('true');
+		expect(normalise(copy)).toBe(normalise(draw(TWO, ALICE, [])));
+		expect(draw(TWO, CAROL)).toContain('1 of 3 choices left');
+	});
+
+	it('follows the next claimant once the first has claimed', () => {
+		const afterAlice: Seed = { step: null, active: null, claimants: [BOB] };
+		expect(draw(afterAlice, ALICE)).toContain('2 of 3 choices left');
+		expect(switchOf(draw(afterAlice, ALICE))).toBe('true');
+		expect(switchOf(draw(afterAlice, BOB))).toBe('false');
 	});
 });
 
@@ -295,101 +327,6 @@ describe("the off-turn marginalia row: the viewer's own move, below the copy", (
 		const html = draw({ step: null, active: ALICE }, ALICE);
 		expect(html).not.toContain('marginalia');
 	});
-
-	it('is drawn under the ordering copy too', () => {
-		const html = draw(PLACE, ALICE);
-		expect(words(html.slice(html.indexOf(OWN_MOVE)))).toContain('2 of your assets need marginalia');
-	});
-});
-
-describe('ordering the unranked players (the game waits on the top player)', () => {
-	const own = draw(PLACE, DAVE);
-
-	it.each([
-		['alice, ranked second', ALICE],
-		['bob, who is being ordered', BOB],
-		['a spectator', null],
-	])("draws %s the top player's own screen, in a switch that greys it", (_n, viewer) => {
-		const copy = draw(PLACE, viewer, []);
-		expect(switchOf(copy)).toBe('true');
-		expect(switchOf(own)).toBe('false');
-		expect(normalise(copy)).toBe(normalise(draw(PLACE, DAVE, [])));
-	});
-
-	it('draws a real form, so the comparison covers something: arrows, a Confirm order button, the top player\'s "You"', () => {
-		const t = words(own);
-		expect(t).toContain('You top the track, so you choose their order.');
-		expect(own).toContain('Move bob up');
-		expect(own).toContain('Move carol down');
-		expect(t).toContain('Confirm order');
-		// The copy says the same, drawn as dave: his arrows and button are there, to be greyed out.
-		const copy = draw(PLACE, ALICE, []);
-		expect(words(copy)).toContain('You top the track, so you choose their order.');
-		expect(copy).toContain('Move bob up');
-		expect(words(copy)).toContain('Confirm order');
-		expect(words(copy)).not.toContain('dave tops the track');
-	});
-
-	it('draws the board as the top player: the unspent line is dave\'s, so it says "you" on alice\'s phone', () => {
-		// dave holds an ANY card and alice none, so the line reads "you" only when drawn as dave.
-		const unspent = (html: string) => words(html).match(/Unspent[^]*?How the rankings work/)?.[0] ?? '';
-		expect(unspent(draw(PLACE, DAVE, []))).toContain('you');
-		expect(unspent(draw(PLACE, ALICE, []))).toContain('you');
-		expect(unspent(draw(PLACE, ALICE, []))).not.toContain('dave');
-	});
-});
-
-// Declare waits on everyone not yet done. bob and dave hold an ANY card to place; alice and carol hold none, so
-// the server counts them done without a tap and they have no button (owner, 2026-12-08: they are watchers).
-const DECLARE: Seed = { step: 'declare_power', active: null };
-
-describe('declare: a player with no ANY card to place watches the first player still owing', () => {
-	const own = draw(DECLARE, BOB, []);
-
-	it.each([
-		['alice, who holds no ANY card', ALICE],
-		['carol, who holds none either', CAROL],
-		['a spectator', null],
-	])("draws %s bob's own screen, in a switch that greys it", (_n, viewer) => {
-		const copy = draw(DECLARE, viewer, []);
-		expect(switchOf(copy)).toBe('true');
-		expect(switchOf(own)).toBe('false');
-		expect(normalise(copy)).toBe(normalise(own));
-	});
-
-	it('draws a real screen, so the comparison covers something: the hand, the button and the board as bob', () => {
-		expect(words(own)).toContain("I'm done");
-		expect(own).toContain('hand-strip');
-		const copy = draw(DECLARE, ALICE, []);
-		expect(words(copy)).toContain("I'm done");
-		// bob holds the ANY card, so the unspent line reads "you" on his screen and on a copy of it.
-		const unspent = (html: string) => words(html).match(/Unspent[^]*?How the rankings work/)?.[0] ?? '';
-		expect(unspent(copy)).toContain('you');
-		expect(unspent(copy)).not.toContain('bob');
-	});
-
-	it('keeps a player who still has a card to place on their own screen, whether or not they have tapped done', () => {
-		// bob and dave still owe: bob is first, so dave watches no one; both have a button.
-		for (const viewer of [BOB, DAVE]) {
-			const html = draw(DECLARE, viewer);
-			expect(switchOf(html)).toBe('false');
-			expect(html).not.toContain(OWN_MOVE);
-		}
-		// dave taps "Done ✓ (tap to undo)": the game no longer waits on him, but he can still undo it, so he
-		// keeps his own screen. Keyed on the done flag alone he would get a copy.
-		const done = draw({ ...DECLARE, done: [DAVE] }, DAVE, []);
-		expect(switchOf(done)).toBe('false');
-		expect(words(done)).toContain('Done ✓ (tap to undo)');
-	});
-
-	it("draws the viewer's own marginalia move below the copy, with the count, as in choosing", () => {
-		const html = draw(DECLARE, ALICE);
-		expect(html).toContain(OWN_MOVE);
-		expect(words(html.slice(html.indexOf(OWN_MOVE)))).toContain('2 of your assets need marginalia');
-		expect(words(copyPart(html))).not.toContain('marginalia');
-		// bob, who has a card to place, has his own screen and no such block.
-		expect(draw(DECLARE, BOB)).not.toContain(OWN_MOVE);
-	});
 });
 
 describe('closing draws no copy', () => {
@@ -409,9 +346,7 @@ describe('closing draws no copy', () => {
 describe('a copy does nothing (the belt over copyGuard)', () => {
 	const SRC = readFileSync(join(__dirname, 'PrologueView.svelte'), 'utf8');
 
-	it('the claim, the confirm and the reorder each stop when the screen is a copy', () => {
+	it('the claim stops when the screen is a copy', () => {
 		expect(SRC).toMatch(/function openClaimModal[\s\S]{0,200}if \(copy \|\|/);
-		expect(SRC).toMatch(/async function submitSetAsides[\s\S]{0,200}if \(copy \|\|/);
-		expect(SRC).toMatch(/onReorder=\{\(next\) => \{[\s\S]{0,200}if \(!copy\)/);
 	});
 });

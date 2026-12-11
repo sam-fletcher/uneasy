@@ -23,8 +23,8 @@ describe('tableTitle: the owner’s four examples', () => {
 	it('Row 6 · Seek Answers', () => {
 		expect(title({ plan_type: 'seek_answers' })).toBe('Row 6 · Seek Answers');
 	});
-	it('Prologue · Asset Creation', () => {
-		expect(title({ phase: 'prologue', current_row: 0 })).toBe('Prologue · Asset Creation');
+	it('Prologue · Round 2', () => {
+		expect(title({ phase: 'prologue', current_row: 0, prologue_round: 2 })).toBe('Prologue · Round 2');
 	});
 	it('Lobby', () => {
 		expect(title({ phase: 'lobby', current_row: 0 })).toBe('Lobby');
@@ -35,24 +35,42 @@ describe('tableTitle: the owner’s four examples', () => {
 });
 
 describe('tableTitle: the Prologue', () => {
-	const steps: [PrologueRankingStep | null, string][] = [
-		[null, 'Prologue · Asset Creation'],
-		['declare_power', 'Prologue · Power ranking'],
-		['place_set_asides_power', 'Prologue · Power ranking'],
-		['declare_knowledge', 'Prologue · Knowledge ranking'],
-		['place_set_asides_knowledge', 'Prologue · Knowledge ranking'],
-		['declare_esteem', 'Prologue · Esteem ranking'],
-		['place_set_asides_esteem', 'Prologue · Esteem ranking'],
-		['closing', 'Prologue · Closing'],
-	];
+	const steps: [PrologueRankingStep | null, string][] = [['closing', 'Prologue · Closing']];
 	it.each(steps)('step %s reads %s', (step, want) => {
 		expect(title({ phase: 'prologue', current_row: 0, prologue_ranking_step: step })).toBe(want);
 	});
 
-	it('ignores a stray row, plan or vote flag: they belong to the Main Event', () => {
-		expect(title({ phase: 'prologue', current_row: 4, plan_type: 'make_war', ending_vote_open: true })).toBe(
-			'Prologue · Asset Creation',
+	// While the choosing is open the title names the round, not the stage.
+	it.each([1, 2, 3])('choosing in round %i reads Prologue · Round %i', (round) => {
+		expect(title({ phase: 'prologue', current_row: 0, prologue_round: round })).toBe(`Prologue · Round ${round}`);
+	});
+
+	// Asset Creation is the fallback for a round that is not known: not sent yet (an older
+	// server, a cached page), or 0.
+	it.each([undefined, 0])('choosing with the round %s falls back to Asset Creation', (round) => {
+		expect(title({ phase: 'prologue', current_row: 0, prologue_round: round })).toBe('Prologue · Asset Creation');
+	});
+
+	it('names no round once the choosing is over, whatever round was last held', () => {
+		expect(title({ phase: 'prologue', prologue_round: 3, prologue_ranking_step: 'closing' })).toBe(
+			'Prologue · Closing',
 		);
+	});
+
+	it('ignores a stray row, plan or vote flag: they belong to the Main Event', () => {
+		expect(
+			title({
+				phase: 'prologue',
+				current_row: 4,
+				plan_type: 'make_war',
+				ending_vote_open: true,
+				prologue_round: 1,
+			}),
+		).toBe('Prologue · Round 1');
+	});
+
+	it('ignores a round outside the Prologue', () => {
+		expect(title({ phase: 'main_event', prologue_round: 2 })).toBe('Row 6');
 	});
 });
 

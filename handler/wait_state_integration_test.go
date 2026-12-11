@@ -118,9 +118,10 @@ func TestComputeWaitState_MainEvent_DelegatesToRowState(t *testing.T) {
 }
 
 // TestComputeWaitState_Prologue_Choosing: with no ranking step set yet (the
-// choosing sub-phase), the on-turn player is named — ties broken by join
-// order, so a fresh game blocks on players[0]. Completing their three turns
-// advances the turn to players[1].
+// choosing sub-phase), everyone with no claim yet in the open round is named,
+// in join order, so a fresh game blocks on both players at once. A player who
+// has claimed drops out until the round ends, and the round turning over
+// names everyone again.
 func TestComputeWaitState_Prologue_Choosing(t *testing.T) {
 	pool := openTestDB(t)
 	q := dbgen.New(pool)
@@ -130,86 +131,41 @@ func TestComputeWaitState_Prologue_Choosing(t *testing.T) {
 		ID: tg.Game.ID, Phase: model.PhasePrologue,
 	}))
 
-	ws, err := ComputeWaitState(ctx, q, tg.Game.ID)
-	require.NoError(t, err)
-	assert.Equal(t, model.WaitKindPrologueChoosing, ws.Kind)
-	assert.Equal(t, []int64{tg.Players[0].ID}, ws.ActingPlayerIDs)
-
-	for i := int16(1); i <= prologueTurnsPerPlayer; i++ {
+	round := 0
+	waitees := func() []int64 {
+		ws, err := ComputeWaitState(ctx, q, tg.Game.ID)
+		require.NoError(t, err)
+		assert.Equal(t, model.WaitKindPrologueChoosing, ws.Kind)
+		round = ws.PrologueRound
+		return ws.ActingPlayerIDs
+	}
+	claim := func(player int, turn int16, tile string) {
 		_, err := q.CreatePrologueChoice(ctx, dbgen.CreatePrologueChoiceParams{
-			GameID: tg.Game.ID, PlayerID: tg.Players[0].ID, TurnNumber: i,
-			SheetType: "titles", TileID: "choice-" + string(rune('a'+i)),
+			GameID: tg.Game.ID, PlayerID: tg.Players[player].ID, TurnNumber: turn,
+			SheetType: "titles", TileID: tile,
 		})
 		require.NoError(t, err)
 	}
-	ws, err = ComputeWaitState(ctx, q, tg.Game.ID)
-	require.NoError(t, err)
-	assert.Equal(t, model.WaitKindPrologueChoosing, ws.Kind)
-	assert.Equal(t, []int64{tg.Players[1].ID}, ws.ActingPlayerIDs,
-		"players[0] has taken all 3 turns → the turn passes to players[1]")
-}
 
-// TestComputeWaitState_Prologue_Declare: every player who hasn't yet marked
-// themselves done spending hearts on the track is named; once all have, no
-// one is (the transient beat right before the track auto-resolves).
-func TestComputeWaitState_Prologue_Declare(t *testing.T) {
-	pool := openTestDB(t)
-	q := dbgen.New(pool)
-	tg := newTestGame(t, q, 2)
-	ctx := context.Background()
-	require.NoError(t, q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{
-		ID: tg.Game.ID, Phase: model.PhasePrologue,
-	}))
-	step := gamepkg.PrologueStepDeclarePower
-	require.NoError(t, q.SetPrologueRankingStep(ctx, dbgen.SetPrologueRankingStepParams{
-		ID: tg.Game.ID, PrologueRankingStep: &step,
-	}))
+	assert.Equal(t, []int64{tg.Players[0].ID, tg.Players[1].ID}, waitees(),
+		"round 1, nobody has claimed: both are owed")
+	assert.Equal(t, 1, round, "the wait state names the open round for the table's title")
 
-	ws, err := ComputeWaitState(ctx, q, tg.Game.ID)
-	require.NoError(t, err)
-	assert.Equal(t, model.WaitKindPrologueDeclare, ws.Kind)
-	assert.ElementsMatch(t, []int64{tg.Players[0].ID, tg.Players[1].ID}, ws.ActingPlayerIDs,
-		"nobody has marked done yet → both owe it")
+	claim(0, 1, "choice-a")
+	assert.Equal(t, []int64{tg.Players[1].ID}, waitees(),
+		"players[0] has claimed in round 1 and waits for it to end")
 
-	require.NoError(t, q.SetTrackDone(ctx, dbgen.SetTrackDoneParams{
-		GameID: tg.Game.ID, PlayerID: tg.Players[0].ID, Track: gamepkg.PrologueTrackPower, Done: true,
-	}))
-	ws, err = ComputeWaitState(ctx, q, tg.Game.ID)
-	require.NoError(t, err)
-	assert.Equal(t, []int64{tg.Players[1].ID}, ws.ActingPlayerIDs)
+	claim(1, 1, "choice-b")
+	assert.Equal(t, []int64{tg.Players[0].ID, tg.Players[1].ID}, waitees(),
+		"round 1 is over: round 2 is open to both")
+	assert.Equal(t, 2, round)
 
-	require.NoError(t, q.SetTrackDone(ctx, dbgen.SetTrackDoneParams{
-		GameID: tg.Game.ID, PlayerID: tg.Players[1].ID, Track: gamepkg.PrologueTrackPower, Done: true,
-	}))
-	ws, err = ComputeWaitState(ctx, q, tg.Game.ID)
-	require.NoError(t, err)
-	assert.Empty(t, ws.ActingPlayerIDs, "both done → no one left to wait on")
-}
-
-// TestComputeWaitState_Prologue_PlaceSetAsides: names the track's top-ranked
-// REAL player, matching PlaceSetAsides's own auth check — exercising the
-// dummy-rank-aware TopOfTrackPlayer with a 3-player game, where dummies
-// occupy ranks 1 and 5 (see gamepkg.DummyRanks), so the top real player sits
-// at rank 2, not rank 1. seedRankings fills the open ranks (2,3,4) in seat
-// order, so players[0] is that top player.
-func TestComputeWaitState_Prologue_PlaceSetAsides(t *testing.T) {
-	pool := openTestDB(t)
-	q := dbgen.New(pool)
-	tg := newTestGame(t, q, 3)
-	ctx := context.Background()
-	require.NoError(t, q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{
-		ID: tg.Game.ID, Phase: model.PhasePrologue,
-	}))
-	step := gamepkg.PrologueStepPlaceSetAsidesPower
-	require.NoError(t, q.SetPrologueRankingStep(ctx, dbgen.SetPrologueRankingStepParams{
-		ID: tg.Game.ID, PrologueRankingStep: &step,
-	}))
-
-	ws, err := ComputeWaitState(ctx, q, tg.Game.ID)
-	require.NoError(t, err)
-	assert.Equal(t, model.WaitKindProloguePlaceSetAsides, ws.Kind)
-	assert.Equal(t, []int64{tg.Players[0].ID}, ws.ActingPlayerIDs,
-		"players[0] holds rank 2 — the top REAL player once dummies occupy rank 1")
+	for turn := int16(2); turn <= prologueRounds; turn++ {
+		claim(0, turn, "choice-a"+string(rune('0'+turn)))
+		claim(1, turn, "choice-b"+string(rune('0'+turn)))
+	}
+	assert.Empty(t, waitees(), "everyone has claimed in all three rounds: nobody is owed")
+	assert.Zero(t, round, "and no round is open")
 }
 
 // TestComputeWaitState_Prologue_Closing: every player who hasn't marked

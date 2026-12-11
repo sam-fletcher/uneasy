@@ -27,7 +27,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -36,7 +35,6 @@ import (
 	gamepkg "uneasy/game"
 	"uneasy/gametest"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -74,16 +72,7 @@ func newShakeUpRollsHarness(t *testing.T, n int, opts ...gametest.Option) *shake
 		tokens[i] = tok
 	}
 
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Get("/api/tables/{id}/state", GetGameState(store))
-	r.Get("/api/tables/{id}/shake-up", GetShakeUp(store))
-	r.Get("/api/tables/{id}/rolls/active", GetActiveRollForGame(store))
-	r.Route("/api/rolls/{rollId}", func(rr chi.Router) {
-		rr.Post("/leverage", LeverageRoll(store, manager))
-		rr.Post("/use-banked-die", UseBankedDie(store, manager))
-		rr.Post("/ready", SetReady(store, manager))
-	})
+	r := mountedRouter(store, manager)
 	return &shakeUpRollsHarness{seeded: seeded, q: q, manager: manager, router: r, tokens: tokens}
 }
 

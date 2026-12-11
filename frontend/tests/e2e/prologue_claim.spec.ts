@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, tableTitle } from './helpers';
+import { cleanupGameAfterEach, expectHeading, tableTitle } from './helpers';
 import { E2E } from './baseUrl';
+import { claimTile, expectedOutcomes } from './helpers/prologue_claim';
 
 // A prologue claim reaches both players' screens from the socket payload
 // and the POST reply alone — no refetch of sheets, cards or assets.
@@ -66,36 +67,29 @@ test('a claim lands live on both screens with zero follow-up fetches', async ({ 
 	await sheetHeader(bobPage).click();
 	await expect(alicePage.locator(`[data-tile-key="${tileKey}"]`)).toBeVisible();
 	await expect(bobPage.locator(`[data-tile-key="${tileKey}"]`)).toBeVisible();
-	await expect(alicePage.getByText('0 of 6 tiles chosen')).toBeVisible();
+	await expect(tableTitle(alicePage)).toHaveText('Prologue · Round 1');
 	const assetsBefore = (await (await aliceCtx.request.get(`/api/tables/${game.id}/assets`)).json()).assets.length;
 
 	const aliceGets = countTableGets(alicePage, game.id);
 	const bobGets = countTableGets(bobPage, game.id);
 
-	const res = await aliceCtx.request.post(`/api/tables/${game.id}/prologue/choose`, {
-		data: {
-			sheet_type: sheet.type,
-			tile_id: choice.id,
-			asset_text: 'The Long Road',
-			asset_marginalia: ['Dust on every boot'],
-			card_assets: choice.cards.map((c: { suit: string; value: string }, i: number) => ({
-				suit: c.suit,
-				value: c.value,
-				text: `Card asset ${i + 1}`,
-			})),
-		},
-	});
-	expect(res.ok()).toBeTruthy();
-	const outcome = await res.json();
+	// Nobody has claimed, so both of the tile's cards are makes: the picker's outcomes say so before the claim.
+	const { players } = await (await aliceCtx.request.get(`/api/tables/${game.id}`)).json();
+	const aliceID = players.find((p: { display_name: string }) => p.display_name === 'alice').id as number;
+	const outcomes = await expectedOutcomes(aliceCtx.request, game.id, aliceID, choice);
+	expect(outcomes.map((o) => o.outcome)).toEqual(choice.cards.map(() => 'make'));
+	const outcome = await claimTile(aliceCtx.request, game.id, aliceID, sheet.type, choice.name, 'first');
 	expect(outcome.cards).toHaveLength(choice.cards.length);
 
-	// Both screens mark the tile claimed and advance the progress line from
-	// the socket payload alone.
+	// Both screens mark the tile claimed and move the heading on (alice has claimed and waits, bob is
+	// the one still owed) from the socket payload alone.
 	const claimedTile = (p: Page) => p.locator(`[data-tile-key="${tileKey}"].claimed`);
 	await expect(claimedTile(alicePage)).toBeVisible();
 	await expect(claimedTile(bobPage)).toBeVisible();
-	await expect(alicePage.getByText('1 of 6 tiles chosen')).toBeVisible();
-	await expect(bobPage.getByText('1 of 6 tiles chosen')).toBeVisible();
+	await expectHeading(alicePage, 'Waiting on bob. Choose a tile');
+	await expectHeading(bobPage, 'Your move. Choose a tile');
+	// Two players: one claim leaves the round open, so the title bar still says round 1.
+	await expect(tableTitle(bobPage)).toHaveText('Prologue · Round 1');
 
 	// And both retinues hold the new assets — the sheet asset plus one per
 	// card — which arrived as asset.created events, not a refetch. The header

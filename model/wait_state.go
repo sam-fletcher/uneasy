@@ -17,16 +17,9 @@ const (
 	WaitKindLobbyFacilitator WaitStateKind = "lobby_facilitator"
 
 	// WaitKindPrologueChoosing — the choosing sub-phase (before any ranking
-	// step is set): the on-turn player must claim a box.
+	// step is set): the players who have not yet claimed in the open round
+	// (the round is simultaneous, so there may be several).
 	WaitKindPrologueChoosing WaitStateKind = "prologue_choosing"
-
-	// WaitKindPrologueDeclare — a declare_X ranking step: players who
-	// haven't yet marked themselves done spending hearts on that track.
-	WaitKindPrologueDeclare WaitStateKind = "prologue_declare"
-
-	// WaitKindProloguePlaceSetAsides — a place_set_asides_X ranking step:
-	// the track's top-ranked real player must place the set-aside players.
-	WaitKindProloguePlaceSetAsides WaitStateKind = "prologue_place_set_asides"
 
 	// WaitKindPrologueClosing — the closing step (all player counts):
 	// players who haven't yet marked themselves ready.
@@ -57,4 +50,8 @@ type WaitState struct {
 	// TitleScene is the RowState's, for the same reason: the profile list titles
 	// a row "Scene" while it is in a scene (set up or played out). Main event only.
 	TitleScene bool `json:"title_scene,omitempty"`
+	// PrologueRound is the open round while the Prologue's choosing is under way (1–3;
+	// absent otherwise): the profile list titles a table "Prologue · Round 2". It comes
+	// from the claim counts computePrologueWaitees already reads for the waitees.
+	PrologueRound int `json:"prologue_round,omitempty"`
 }

@@ -47,6 +47,8 @@ import { appendLivePost, replacePost, type ChatFeedContext } from '#lib/chatFeed
 import type { TypingWho } from '#lib/tableHeader.js';
 import { acceptToneEcho, type ToneWrite } from '#lib/toneWrites.js';
 import { adoptProjected, type LatestWins } from '#lib/projectedRankings.js';
+import { hasRoundState } from '#lib/prologue/claimApply.js';
+import type { PrologueTable } from '#lib/prologue/table.svelte.js';
 
 /**
  * Mutable view of the table page's WS-synced state. Each property is backed
@@ -74,6 +76,9 @@ export interface WSContext {
 	 *  here and by the page's resync, both through `projectedGuard`. */
 	projectedRankings: ProjectedRankings | null;
 	readonly projectedGuard: LatestWins;
+	/** The Prologue's round store and its event channel (#lib/prologue/table.svelte). A stable
+	 *  reference: turn events go into `rounds`, every prologue.* event is relayed on `events`. */
+	readonly prologue: PrologueTable;
 	assets: Asset[];
 	laws: Law[];
 	treaties: Treaty[];
@@ -96,7 +101,6 @@ export interface WSContext {
 	bankedDice: BankedDie[];
 	plans: Plan[];
 	planTokens: PlanToken[];
-	prologueActivePlayerID: number | null;
 	/** Who is typing now, in the order they started: the player and, while they speak
 	 *  as a peer, the asset (the page names the peer when it is in the scene). */
 	typingWho: TypingWho[];
@@ -223,11 +227,13 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			break;
 		}
 		case EventTypes.PrologueTurnAdvanced: {
-			ctx.prologueActivePlayerID = (msg.payload.current_player_id as number | null) ?? null;
-			// PrologueView listens for this on window to move its own turn marker. Without the dispatch a
-			// watcher's screen (and so the copy of the player's screen it draws) stayed on the player who
-			// had just claimed until a reload: the claim's own event carries no turn.
-			window.dispatchEvent(new CustomEvent(`uneasy:${msg.type}`, { detail: msg.payload }));
+			// The round store moves the title bar and every screen's round and claimants on (the newer
+			// of two by claims_made), and PrologueView hears the event on the channel, after the store
+			// has it, to fall back to a reload for a payload with no round. Without this a watcher's
+			// screen (and so the copy of the player's screen it draws) stayed on the player who had
+			// just claimed until a reload: the claim's own event carries no round state.
+			if (hasRoundState(msg.payload)) ctx.prologue.rounds.apply(msg.payload);
+			ctx.prologue.events.relay(msg.type, msg.payload);
 			break;
 		}
 		case EventTypes.RowAdvanced: {
@@ -319,12 +325,26 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// The take payload is a raw asset row — it carries the new owner_id but
 			// NOT marginalia or secret_count (those aren't columns on the asset
 			// table). Merge over the existing entry so we apply the ownership change
-			// without dropping marginalia; a take never alters the notes. Replacing
+			// without dropping marginalia (a take's own marginalia arrives on its own
+			// marginalia.added event, never on this one). Replacing
 			// wholesale would leave marginalia undefined and crash every consumer
 			// that reads it (isNeedlesslyAtRisk, AssetCardSelectable, the header
 			// at-risk count), which throws inside a derived and freezes reactivity.
 			const asset = msg.payload.asset as Asset;
-			ctx.assets = ctx.assets.map((a) => (a.id === asset.id ? { ...a, ...asset } : a));
+			if (ctx.assets.some((a) => a.id === asset.id)) {
+				ctx.assets = ctx.assets.map((a) => (a.id === asset.id ? { ...a, ...asset } : a));
+			} else {
+				// An asset this client has not seen yet: the take beat its asset.created. Two Prologue
+				// claims in one moment (claim B takes a card asset claim A has just made) release their
+				// events in either order. Dropping the take would leave the later asset.created to insert
+				// the asset under its maker; so the asset goes in now, owned by its taker, with the
+				// marginalia and secret count a raw row lacks, and asset.created finds it present and
+				// leaves it alone (a card asset made in a claim has no notes yet).
+				ctx.assets = [
+					...ctx.assets,
+					{ ...asset, marginalia: asset.marginalia ?? [], secret_count: asset.secret_count ?? 0 },
+				];
+			}
 			break;
 		}
 		case EventTypes.AssetLeveraged: {
@@ -775,9 +795,6 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		case EventTypes.PrologueChoiceClaimed:
 		case EventTypes.PrologueRankingStepChanged:
 		case EventTypes.PrologueTrackRanked:
-		case EventTypes.PrologueSetAsidesPlaced:
-		case EventTypes.PrologueCommittedHeartsChanged:
-		case EventTypes.PrologueDoneChanged:
 		case EventTypes.PrologueExtraPeerCreated:
 		case EventTypes.PrologueClosingReadyChanged: {
 			// Step changes update the game's ranking_step locally so the
@@ -786,7 +803,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 				const step = (msg.payload as { step: string }).step;
 				ctx.game = { ...ctx.game, prologue_ranking_step: step ? (step as Game['prologue_ranking_step']) : null };
 			}
-			window.dispatchEvent(new CustomEvent(`uneasy:${msg.type}`, { detail: msg.payload }));
+			ctx.prologue.events.relay(msg.type, msg.payload);
 			break;
 		}
 	}

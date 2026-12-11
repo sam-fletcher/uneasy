@@ -18,7 +18,6 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
@@ -57,21 +56,7 @@ func newLawsRumorsHarness(t *testing.T) *lawsRumorsHarness {
 		tokens[i] = tok
 	}
 
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Get("/api/tables/{id}/state", GetGameState(store))
-	r.Get("/api/tables/{id}/laws", ListLaws(store))
-	r.Get("/api/tables/{id}/rumors", ListRumors(store))
-	r.Put("/api/tables/{id}/seen/laws", MarkLawsSeen(store))
-	r.Put("/api/tables/{id}/seen/rumors", MarkRumorsSeen(store))
-	r.Put("/api/tables/{id}/seen/rankings", MarkRankingsSeen(store))
-	r.Put("/api/tables/{id}/seen/tones", MarkTonesSeen(store))
-	r.Get("/api/tables/{id}/tone", ListToneTopics(store))
-	r.Put("/api/tables/{id}/tone/{topicId}", UpdateToneTopic(store, manager))
-	r.Post("/api/tables/{id}/tone", AddToneTopic(store, manager))
-	r.Get("/api/tables/{id}/seen", GetSeenMarkers(store))
-	r.Patch("/api/laws/{lawId}", UpdateLaw(store, manager))
-	r.Patch("/api/rumors/{rumorId}", UpdateRumor(store, manager))
+	r := mountedRouter(store, manager)
 	return &lawsRumorsHarness{t: t, pool: pool, q: q, manager: manager, tg: tg, router: r, tokens: tokens}
 }
 

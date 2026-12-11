@@ -21,14 +21,12 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -63,19 +61,7 @@ func newAssetHarness(t *testing.T, n int) *assetHarness {
 		tokens[i] = tok
 	}
 
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Post("/api/dev/tables/{id}/assets", DevCreateAsset(store, manager))
-	r.Post("/api/tables/{id}/replace-main-character", ReplaceMainCharacterWithNewPeer(store, manager))
-	r.Post("/api/dev/take-asset", DevTakeAsset(store, manager))
-	r.Post("/api/dev/tear-marginalia", DevTearMarginalia(store, manager))
-	r.Get("/api/tables/{id}/ws", WebSocket(store, manager, []string{"*"}))
-	r.Route("/api/assets/{assetId}", func(rr chi.Router) {
-		rr.Put("/", UpdateAsset(store, manager))
-		rr.Post("/marginalia", AddMarginalia(store, manager))
-		rr.Put("/marginalia/{pos}", UpdateMarginalia(store, manager))
-		rr.Post("/secrets", WriteSecret(store, manager))
-	})
+	r := mountedDevRouter(store, manager)
 
 	return &assetHarness{
 		t: t, pool: pool, q: q, manager: manager,

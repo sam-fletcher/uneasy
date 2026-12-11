@@ -1,25 +1,32 @@
 import { apiFetch } from './client';
-import type { PrologueClaimOutcome } from '#lib/prologue/claimApply.js';
+import type { PrologueClaimOutcome, PrologueRoundState } from '#lib/prologue/claimApply.js';
+import type { SlotOutcome } from '#lib/prologue/choosing.js';
 import type {
 	PrologueSheet,
 	PrologueClaim,
 	PlayerCardRow,
+	PrologueSlotAnyRow,
 	PrologueSheetType,
 	AssetType,
-	PrologueRankingStep,
 	Asset,
 } from './types';
 
-export function getPrologueSheets(gameID: string | number): Promise<{
-	sheets: PrologueSheet[];
-	claims: PrologueClaim[];
-	current_player_id: number | null;
-	turn_number: number;
-}> {
+export function getPrologueSheets(gameID: string | number): Promise<
+	{
+		sheets: PrologueSheet[];
+		claims: PrologueClaim[];
+		/** The first player still to claim in the open round: the one-at-a-time shape, kept for old
+		 *  clients. Read `claimant_ids`. */
+		current_player_id: number | null;
+		turn_number: number;
+	} & PrologueRoundState
+> {
 	return apiFetch(`/tables/${gameID}/prologue/sheets`);
 }
 
-export function getPrologueCards(gameID: string | number): Promise<{ cards: PlayerCardRow[] }> {
+export function getPrologueCards(
+	gameID: string | number,
+): Promise<{ cards: PlayerCardRow[]; slot_anys: PrologueSlotAnyRow[] }> {
 	return apiFetch(`/tables/${gameID}/prologue/cards`);
 }
 
@@ -40,6 +47,19 @@ export function choosePrologue(
 		marginalia_text?: string;
 		law_or_rumor_text?: string;
 		card_assets: PrologueCardAssetText[];
+		/** The taker's note on each asset the claim takes, keyed by card like card_assets. Required
+		 *  for a take (400 without it), except for an asset already holding four marginalia. */
+		take_notes: PrologueCardAssetText[];
+		/** What the sheet showed for each of the tile's cards: make, take or ANY. Required: the
+		 *  server refuses the claim (409) if one differs from its own answer, and refuses a claim
+		 *  that sends none. */
+		expected_outcomes: { suit: string; value: string; outcome: SlotOutcome }[];
+		/** The track each peer the claim gains serves on: one for every heart slot that makes or
+		 *  takes. Sent on every claim, an empty list for a tile with no heart: a body with no such
+		 *  field at all is a tab from before tracks, and the server answers it with the reload 409. */
+		peer_tracks: { suit: string; value: string; track: PrologueTrack }[];
+		/** How a made peer serves on its track: its first marginalia, required for a heart that makes. */
+		peer_notes: PrologueCardAssetText[];
 	},
 ): Promise<PrologueClaimOutcome> {
 	return apiFetch(`/tables/${gameID}/prologue/choose`, {
@@ -68,16 +88,6 @@ export function getAssetSuggestions(
 	return apiFetch(`/tables/${gameID}/asset-suggestions?asset_type=${encodeURIComponent(assetType)}&kind=${kind}`);
 }
 
-export function placePrologueSetAsides(
-	gameID: string | number,
-	ordering: number[],
-): Promise<{ track: string; next_step: PrologueRankingStep | '' }> {
-	return apiFetch(`/tables/${gameID}/prologue/place-set-asides`, {
-		method: 'POST',
-		body: JSON.stringify({ ordering }),
-	});
-}
-
 /**
  * Creates the ≤3p closing-step extra peer. `titleText` is the wording of the
  * title marginalia the peer is stamped with — the player's own phrasing of the
@@ -96,23 +106,9 @@ export function createExtraPeer(
 	});
 }
 
-// ── Phase 4b: max-commitment prologue ranking ────────────────────────────────
+// ── The closing ──────────────────────────────────────────────────────────────
 
 export type PrologueTrack = 'power' | 'knowledge' | 'esteem';
-
-export interface CommittedHeart {
-	player_id: number;
-	track: PrologueTrack;
-	card_id: number;
-	value: string;
-	suit: 'H';
-}
-
-export interface TrackDone {
-	player_id: number;
-	track: PrologueTrack;
-	done: boolean;
-}
 
 export interface ExtraPeer {
 	player_id: number;
@@ -126,37 +122,22 @@ export interface ClosingReady {
 	ready: boolean;
 }
 
-export interface PrologueRankingState {
-	committed: CommittedHeart[];
-	done: TrackDone[];
+/** What one player scored on one track when the rankings were written: raw points, which can be
+ *  negative (the screens add 100). */
+export interface PrologueScore {
+	player_id: number;
+	track: PrologueTrack;
+	points: number;
+}
+
+export interface PrologueClosingState {
 	extra_peers: ExtraPeer[];
 	closing_ready: ClosingReady[];
+	scores: PrologueScore[];
 }
 
-export function getPrologueRankingState(gameID: string | number): Promise<PrologueRankingState> {
-	return apiFetch(`/tables/${gameID}/prologue/ranking-state`);
-}
-
-export function commitTrackHearts(
-	gameID: string | number,
-	track: PrologueTrack,
-	cardIDs: number[],
-): Promise<{ track: PrologueTrack; card_ids: number[] }> {
-	return apiFetch(`/tables/${gameID}/prologue/committed-hearts`, {
-		method: 'POST',
-		body: JSON.stringify({ track, card_ids: cardIDs }),
-	});
-}
-
-export function setPrologueDone(
-	gameID: string | number,
-	track: PrologueTrack,
-	done: boolean,
-): Promise<{ track: PrologueTrack; done: boolean }> {
-	return apiFetch(`/tables/${gameID}/prologue/done`, {
-		method: 'POST',
-		body: JSON.stringify({ track, done }),
-	});
+export function getPrologueClosingState(gameID: string | number): Promise<PrologueClosingState> {
+	return apiFetch(`/tables/${gameID}/prologue/closing-state`);
 }
 
 export function setClosingReady(gameID: string | number, ready: boolean): Promise<{ ready: boolean }> {

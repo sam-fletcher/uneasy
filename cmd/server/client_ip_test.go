@@ -16,6 +16,8 @@ import (
 func keyForRequest(t *testing.T, behindProxy bool, req *http.Request) string {
 	t.Helper()
 	var key string
+	// A one-route router on purpose: the middleware under test is all this exercises, and the
+	// handler reads back what it resolved. The deployed route table is covered by route_table_test.go.
 	r := chi.NewRouter()
 	r.Use(clientIPResolver(behindProxy))
 	r.Get("/", func(_ http.ResponseWriter, r *http.Request) {

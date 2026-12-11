@@ -62,6 +62,7 @@
 	} from '#lib/api/index.js';
 	import { lastActiveLabel, reminderLine, activityFor } from '#lib/playerActivity.js';
 	import { isNeedlesslyAtRisk } from '#lib/assetRisk.js';
+	import { addBlockedReason, MAX_MARGINALIA } from '#lib/prologue/marginaliaCap.js';
 	import { atRiskCountByPlayer } from '#lib/tableHeader.js';
 	import { knownCount, hiddenCount } from '#lib/secretCounts.js';
 	import { playerColor } from '#lib/playerColor.js';
@@ -103,6 +104,7 @@
 		onSecretsChanged,
 		assetNews = [],
 		onCardSeen,
+		prologueRound = null,
 	}: {
 		playerId: number;
 		players: Player[];
@@ -134,6 +136,9 @@
 		/** A card with news on it is open: clear its news, and return what was
 		 *  cleared so its lines can wear the dot on this opening. */
 		onCardSeen?: (assetID: number) => AssetNewsItem[];
+		/** The open round while the Prologue's claims are open, null otherwise. A card asset keeps room
+		 *  for the takes still possible, so its "+" is blocked until the cap rises (marginaliaCap.ts). */
+		prologueRound?: number | null;
 	} = $props();
 
 	function rankFor(category: 'power' | 'knowledge' | 'esteem'): number | null {
@@ -678,7 +683,10 @@
 					{@const editedHere = editingAssetId === asset.id}
 					{@const known = secretsForAsset(asset.id)}
 					{@const hiddenSecrets = hiddenSecretsFor(asset)}
-					{@const canAdd = canEdit && asset.marginalia.length < 4}
+					<!-- Room kept on a card asset for the takes still possible: its "+" stands, blocked, and says
+					     when it opens. Full is full (four): no "+" at all. -->
+					{@const addBlocked = canEdit && !isSwapCard ? addBlockedReason(asset, prologueRound) : null}
+					{@const canAdd = canEdit && asset.marginalia.length < MAX_MARGINALIA && addBlocked == null}
 					{@const lines = openedLines[asset.id] ?? NO_LINES}
 
 					<!-- The note being edited, in place of its line. -->
@@ -764,6 +772,14 @@
 										</button>
 									</div>
 								</div>
+							</li>
+						{:else if addBlocked}
+							<li class="card-line add blocked">
+								<!-- A disabled button, not a bare span: assistive tech announces it with its reason. -->
+								<span class="card-line-btn" role="button" tabindex="0" aria-disabled="true" aria-label={addBlocked}>
+									<span class="card-line-glyph" aria-hidden="true">+</span>
+									{addBlocked}
+								</span>
 							</li>
 						{:else if canAdd}
 							{@const risky = isNeedlesslyAtRisk(asset)}
@@ -1045,7 +1061,9 @@
 							onEditNote={canEdit && !isSwapCard ? (m) => startEdit(asset, m) : undefined}
 							editingNoteID={editedHere ? editingNoteID : null}
 							{noteEditor}
-							afterNotes={!isSwapCard && (canAdd || (editedHere && editingNoteID == null)) ? afterNotes : undefined}
+							afterNotes={!isSwapCard && (canAdd || addBlocked || (editedHere && editingNoteID == null))
+								? afterNotes
+								: undefined}
 							lead={renaming || isSwapCard ? lead : undefined}
 							secrets={isSwapCard ? undefined : secretsSection}
 							foot={isSwapCard || (canEdit && !renaming) ? foot : undefined}

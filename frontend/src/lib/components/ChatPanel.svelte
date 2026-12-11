@@ -84,6 +84,7 @@
 	} from '#lib/chatMentions.js';
 	import LogMark from '#lib/components/LogMark.svelte';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
+	import NoAssetGlyph from '#lib/components/NoAssetGlyph.svelte';
 	import FeedDivider from '#lib/components/chat/FeedDivider.svelte';
 	import ComposerField from '#lib/components/chat/ComposerField.svelte';
 	import MentionedText from '#lib/components/chat/MentionedText.svelte';
@@ -1083,6 +1084,8 @@
 		<span class="log-mark" aria-hidden="true">
 			{#if family === 'war'}
 				<BarbuteMark />
+			{:else if family === 'no_asset'}
+				<NoAssetGlyph size={16} />
 			{:else if family === 'asset'}
 				{#if assetType}<AssetTypeIcon type={assetType} size={16} />{/if}
 			{:else}
@@ -2093,7 +2096,8 @@
 	}
 	/* An asset line's type icon paints itself --color-text (AssetTypeIcon's own rule);
 	   in the log slot it takes the slot's faint ink, like every other log mark. */
-	.log-mark :global(.type-icon) {
+	.log-mark :global(.type-icon),
+	.log-mark :global(.no-asset-glyph) {
 		color: inherit;
 	}
 

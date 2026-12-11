@@ -128,6 +128,13 @@ const HOSTILE_MARKS: Record<string, string> = {
 // a forced leverage is `asset.leveraged`, which stays on the crossed swords.
 const CODE_MARK_OVERRIDES: Record<string, string> = {
 	'prologue.track_ranked': 'ranking',
+	// The line that ends a Prologue round and says where each peer gained in it serves: a standing
+	// being announced, so it takes the podium too (owner, 2026-12-10, "Points replace ANY: the screens").
+	'prologue.round_ended': 'ranking',
+	// A claim that gains ANY leads with the no-asset dash, "a slot that brings no asset"
+	// (NoAssetGlyph), as an asset line leads with its asset's type icon. Not a LogMark: the
+	// panel draws it itself, like the barbute.
+	'prologue.slot_any': 'no_asset',
 	'plan.make_war': 'war',
 	'asset.refreshed': 'roll',
 };

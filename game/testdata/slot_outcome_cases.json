@@ -1,0 +1,13 @@
+[
+ {"name": "nobody holds it: make", "claimer_id": 1, "held": null, "round": 1, "want": "make"},
+ {"name": "nobody holds it, in round 3: make", "claimer_id": 1, "held": null, "round": 3, "want": "make"},
+ {"name": "another holds it from an earlier round: take", "claimer_id": 1, "held": {"holder_id": 2, "moved_round": 1}, "round": 2, "want": "take"},
+ {"name": "another holds it from two rounds back: take", "claimer_id": 1, "held": {"holder_id": 2, "moved_round": 1}, "round": 3, "want": "take"},
+ {"name": "another holds it, no round recorded (a parked game): take", "claimer_id": 1, "held": {"holder_id": 2}, "round": 2, "want": "take"},
+ {"name": "another holds it, a null round (the column is empty): take", "claimer_id": 1, "held": {"holder_id": 2, "moved_round": null}, "round": 2, "want": "take"},
+ {"name": "another holds it, made this round: ANY", "claimer_id": 1, "held": {"holder_id": 2, "moved_round": 2}, "round": 2, "want": "any"},
+ {"name": "another holds it, taken this round: ANY", "claimer_id": 1, "held": {"holder_id": 2, "moved_round": 3}, "round": 3, "want": "any"},
+ {"name": "I hold it from an earlier round: ANY", "claimer_id": 1, "held": {"holder_id": 1, "moved_round": 1}, "round": 2, "want": "any"},
+ {"name": "I hold it, made this round: ANY", "claimer_id": 1, "held": {"holder_id": 1, "moved_round": 1}, "round": 1, "want": "any"},
+ {"name": "I hold it, no round recorded: ANY", "claimer_id": 1, "held": {"holder_id": 1}, "round": 2, "want": "any"}
+]

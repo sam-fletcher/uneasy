@@ -60,6 +60,9 @@ export interface MyTable {
 	 *  plan's follow-scene included): the title says "Scene". Never true while a
 	 *  plan resolves. Decided server-side (titleScene), beside `plan_type`. */
 	title_scene?: boolean;
+	/** The open Prologue round (1–3) while the choosing is under way, so the title reads
+	 *  "Prologue · Round 2"; 0 or absent otherwise. Decided server-side, from the claim counts. */
+	prologue_round?: number;
 	prologue_ranking_step: PrologueRankingStep | null;
 	ending_vote_open: boolean;
 	shake_up_category: string | null;
@@ -111,14 +114,8 @@ export interface Game {
 	throne_established: boolean;
 }
 
-export type PrologueRankingStep =
-	| 'declare_power'
-	| 'place_set_asides_power'
-	| 'declare_knowledge'
-	| 'place_set_asides_knowledge'
-	| 'declare_esteem'
-	| 'place_set_asides_esteem'
-	| 'closing';
+/** NULL while the three rounds are claimed; 'closing' once the last claim has ranked everyone by points. */
+export type PrologueRankingStep = 'closing';
 
 export type PrologueSheetType = 'titles' | 'hailing_from' | 'laws_rumors';
 
@@ -149,6 +146,8 @@ export interface PrologueSheet {
 }
 
 export interface PrologueClaim {
+	/** The claim's own row id. It grows with time, so it orders claims within a round. */
+	id: number;
 	sheet_type: PrologueSheetType;
 	/** The claimed tile's fixed id (PrologueChoice.id): what a claim is matched to its tile on. */
 	tile_id: string;
@@ -162,6 +161,35 @@ export interface PlayerCardRow {
 	player_id: number;
 	card_suit: 'C' | 'D' | 'S' | 'H';
 	card_value: string;
+	/** The round the card last changed hands in, made or taken. Null for a card from before
+	 *  rounds were recorded, which reads as an earlier round. */
+	moved_round?: number | null;
+	/** True when the holder took the card's asset; false when they made it. */
+	moved_by_take?: boolean;
+	/** The claim that brought the card to its holder (PrologueClaim.id). Null for a card from
+	 *  before claims were recorded: it reads as the earliest. */
+	moved_choice_id?: number | null;
+	/** The track a peer (a heart) serves on, picked by whoever gained it. Sealed until the end of
+	 *  the round it was picked in: another player's row has none (null) until then, and a broadcast
+	 *  never carries it, so a client keeps the one it already holds for its own (applyCards). Null
+	 *  for any card that is not a peer, and for a peer gained before tracks were kept. */
+	peer_track?: 'power' | 'knowledge' | 'esteem' | null;
+}
+
+/** A slot that brought no asset (a claim whose card had moved this round, or that the claimer already
+ *  held). It scores `points` on every track. */
+export interface PrologueSlotAnyRow {
+	id: number;
+	game_id: number;
+	player_id: number;
+	round: number;
+	sheet_type: PrologueSheetType;
+	tile_id: string;
+	card_suit: 'C' | 'D' | 'S' | 'H';
+	card_value: string;
+	/** What it scores on every track: 11 when its card had moved this round, 3 when the claimer held
+	 *  it already. Null for a row from before the score was kept. */
+	points?: number | null;
 }
 
 export interface Player {

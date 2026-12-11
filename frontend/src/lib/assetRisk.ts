@@ -10,6 +10,7 @@
 // owner to fill a slot?".
 
 import type { Asset } from '#lib/api/index.js';
+import { MAX_MARGINALIA } from '#lib/prologue/marginaliaCap.js';
 
 /**
  * True when an asset is *needlessly* at risk: alive, ≤1 intact (untorn)
@@ -24,7 +25,7 @@ export function isNeedlesslyAtRisk(asset: Asset): boolean {
 	// inside a derived — a throw there breaks Svelte's reactivity batch.
 	const marginalia = asset.marginalia ?? [];
 	const intact = marginalia.filter((m) => !m.is_torn).length;
-	const hasEmptySlot = marginalia.length < 4;
+	const hasEmptySlot = marginalia.length < MAX_MARGINALIA;
 	return intact <= 1 && hasEmptySlot;
 }
 

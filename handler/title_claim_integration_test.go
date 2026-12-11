@@ -17,7 +17,6 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -25,7 +24,6 @@ import (
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -93,6 +91,7 @@ func TestPrologueMonarchClaim_StampsTitleAndTripsGate(t *testing.T) {
 	}
 	choice := gamepkg.FindPrologueChoiceByID(body.SheetType, body.TileID)
 	require.NotNil(t, choice)
+	body.ExpectedOutcomes = allMake(choice)
 	_, err := recordPrologueChoice(ctx, q, manager, game.ID, player.ID, body, choice)
 	require.NoError(t, err)
 
@@ -133,6 +132,7 @@ func TestPrologueNonMonarchClaim_StampsButNoGate(t *testing.T) {
 	}
 	choice := gamepkg.FindPrologueChoiceByID(body.SheetType, body.TileID)
 	require.NotNil(t, choice)
+	body.ExpectedOutcomes = allMake(choice)
 	_, err := recordPrologueChoice(ctx, q, manager, game.ID, player.ID, body, choice)
 	require.NoError(t, err)
 
@@ -197,9 +197,7 @@ func TestExtraPeerMonarchClaim_StampsAndTripsGate(t *testing.T) {
 		ID: tg.Game.ID, PrologueRankingStep: &step,
 	}))
 
-	router := chi.NewRouter()
-	router.Use(appMiddleware.EnsureSession(q))
-	router.Post("/tables/{id}/prologue/extra-peer", CreateExtraPeer(store, manager))
+	router := mountedRouter(store, manager)
 
 	actor := tg.Players[0]
 	tok, err := db.NewCookieToken()
@@ -211,7 +209,7 @@ func TestExtraPeerMonarchClaim_StampsAndTripsGate(t *testing.T) {
 	require.NoError(t, err)
 	req := httptest.NewRequest(
 		http.MethodPost,
-		"/tables/"+strconv.FormatInt(tg.Game.ID, 10)+"/prologue/extra-peer",
+		"/api/tables/"+strconv.FormatInt(tg.Game.ID, 10)+"/prologue/extra-peer",
 		bytes.NewReader(raw),
 	)
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: tok})

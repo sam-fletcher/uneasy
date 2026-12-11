@@ -127,6 +127,7 @@
 	import { stepHeading } from '#lib/stepHeading.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import { tableTitle } from '#lib/tableTitle.js';
+	import { createPrologueTable } from '#lib/prologue/table.svelte.js';
 	import { adoptProjected, createLatestWins } from '#lib/projectedRankings.js';
 	import { tableLayout } from '#lib/tableLayout.svelte.js';
 	import { provideSheetHost } from '#lib/sheetHost.js';
@@ -175,6 +176,13 @@
 	let playerActivity = $state<PlayerActivity[]>([]);
 	let secrets = $state<Secret[]>([]);
 	let currentPlayerID = $state<number | null>(null);
+	// The Prologue's round and live events for this table. The round store is the one home of the
+	// open round: the table's state, the sheets, a claim's reply and each prologue.turn_advanced
+	// event all hand it in (it keeps the newest by claims_made), and the title bar ("Prologue ·
+	// Round 2"), the retinue's marginalia cap and PrologueView only read it. It lives here, not
+	// in PrologueView, because the title bar is outside the view and must have the round from the
+	// first paint. The channel carries the other prologue.* events from the socket to the view.
+	const prologue = createPrologueTable();
 	// Load errors only — the reason the page has no data, or stale data. It is
 	// sticky (it explains an empty screen), it renders under the header where
 	// the missing content would be, and it is cleared *only* by a successful
@@ -364,7 +372,6 @@
 		untrack(() => assetNews.markRetinue(owner, held));
 	});
 	let tonesOpen = $state(false);
-	let prologueActivePlayerID = $state<number | null>(null);
 
 	// ── Lobby push soft-ask ──────────────────────────────────────────────────
 	// vapidPublicKey is fetched once here (from getMe, alongside the rest of
@@ -374,7 +381,6 @@
 
 	const blockingPlayerID = $derived.by(() => {
 		if (!game) return null;
-		if (game.phase === 'prologue') return prologueActivePlayerID;
 		if (game.phase === 'main_event') return game.focus_player_id;
 		return null;
 	});
@@ -385,6 +391,15 @@
 	let waitingOn = $state<WaitingOnState>({ waitees: [] });
 	// True while PrologueView draws a copy of another player's screen: the step heading fades with it.
 	let prologueCopy = $state(false);
+	// The open round while the Prologue's claims are open, for the retinue: its "+" on a card asset keeps
+	// room for the takes still possible (prologue/marginaliaCap.ts). It is the round store's `titleRound`, the one
+	// round the title bar reads too, so the title and the cap can never disagree. Null outside the choosing:
+	// before the table is read, at round 0 and once the ranking step has begun.
+	const prologueChoosingRound = $derived(
+		game?.phase === 'prologue' && !game.prologue_ranking_step && prologue.rounds.titleRound >= 1
+			? prologue.rounds.titleRound
+			: null,
+	);
 	// The same for the Shake-Up: false for a reactor who has picked, who keeps their own live screen.
 	let shakeUpCopy = $state(false);
 	// True while the play column draws any watcher's copy, in any phase (lib/pingMe.ts `copyPresence`
@@ -739,6 +754,7 @@
 					current_row: game.current_row,
 					plan_type: rowState?.title_plan_type ?? null,
 					title_scene: rowState?.title_scene ?? false,
+					prologue_round: prologue.rounds.titleRound,
 					prologue_ranking_step: game.prologue_ranking_step,
 					ending_vote_open: game.ending_vote_open,
 					shake_up_category: game.shake_up_category,
@@ -886,6 +902,7 @@
 		set projectedRankings(v) {
 			projectedRankings = v;
 		},
+		prologue,
 		projectedGuard,
 		get assets() {
 			return assets;
@@ -996,12 +1013,6 @@
 		set planTokens(v) {
 			planTokens = v;
 		},
-		get prologueActivePlayerID() {
-			return prologueActivePlayerID;
-		},
-		set prologueActivePlayerID(v) {
-			prologueActivePlayerID = v;
-		},
 		get typingWho() {
 			return typingWho;
 		},
@@ -1055,7 +1066,7 @@
 			playerActivity,
 			secrets,
 			currentPlayerID,
-			prologueActivePlayerID,
+			prologueRound: prologue.rounds.snapshot(),
 			recordRows,
 			plans,
 			planTokens,
@@ -1092,7 +1103,7 @@
 		playerActivity = s.playerActivity;
 		secrets = s.secrets;
 		currentPlayerID = s.currentPlayerID;
-		prologueActivePlayerID = s.prologueActivePlayerID;
+		prologue.rounds.restore(s.prologueRound);
 		recordRows = s.recordRows;
 		plans = s.plans;
 		planTokens = s.planTokens;
@@ -1161,6 +1172,8 @@
 			]);
 
 			game = data.game;
+			// Newer by claims_made than what a turn event already told us, or the first we hold.
+			if (data.prologue_round_state) prologue.rounds.apply(data.prologue_round_state);
 			// The asset dots (#lib/assetNewsState). Read once the phase is known, so
 			// a load or a PhaseChanged into the Main Event asks, and the Prologue
 			// does not. Best effort and never rejects, so it is not awaited.
@@ -1173,7 +1186,6 @@
 			adoptProjected(projectedGuard, projectedSeq, data.projected_rankings, (board) => {
 				projectedRankings = board;
 			});
-			if (data.current_prologue_player_id !== undefined) prologueActivePlayerID = data.current_prologue_player_id;
 			if (data.laws) laws = data.laws;
 			if (data.treaties) treaties = data.treaties;
 			if (data.rumors) rumors = data.rumors;
@@ -1271,7 +1283,14 @@
 				if (endRecord) recordRows = endRecord.rows;
 			}
 
+			// Every loadGameState after the first (a reconnect, a tab made visible again, a phase change,
+			// the closing's own resync after a refused action) tells the Prologue
+			// to read its own claims, hands and slot ANYs again: events missed while the socket was
+			// away left it nothing to react to, and the round store above moved only the round.
+			// Not on the first load: the view's own mount reads then.
+			const wasLoaded = gameStateLoaded;
 			gameStateLoaded = true;
+			if (wasLoaded && data.game.phase === 'prologue') prologue.events.resync();
 			// Written on success only, so a failed refresh never overwrites a
 			// good snapshot with a partial one.
 			writeTableSnapshot(gameID, captureSnapshot());
@@ -1728,6 +1747,7 @@
 							{rumors}
 							{tonesSetCount}
 							onResync={loadGameState}
+							{prologue}
 							onOpenTones={openTones}
 							onOpenRetinue={(playerID) => (retinueOpenForPlayer = playerID ?? currentPlayerID)}
 							onOpenLaws={() => showRecordTab('laws')}
@@ -1859,6 +1879,7 @@
 				{rowState}
 				assetNews={assetNews.visible}
 				onCardSeen={(assetID) => assetNews.markCard(assetID)}
+				prologueRound={prologueChoosingRound}
 				onSecretsChanged={() =>
 					getVisibleSecrets(gameID)
 						.then((d) => {

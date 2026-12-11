@@ -165,7 +165,7 @@
 	--color-theirs: var(--parchment-250);
 
 	/* ── Accent + semantic ───────────────────────────────────────────────── */
-	/* DEEP gold: the game itself: the brand, the main button, crowns, top rank, gold borders and fills. Headings' words take --color-text-gold instead */
+	/* DEEP gold: the game itself: the brand, the main button, crowns, gold borders and fills, and the viewer's own score on the Prologue board. Headings' words take --color-text-gold instead */
 	--color-accent: var(--gold-400);
 	/* BRIGHT gold: "you": the border of what you've picked, your focus ring, the waiting glyph on your chip. Kept off headings and off fills */
 	--color-you: var(--gold-150);

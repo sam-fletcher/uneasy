@@ -3,12 +3,13 @@
 // The redesign gives every table a single title, shown in the table page's
 // title bar and, in the same words, on the profile page's row for it:
 //
-//   Lobby · Prologue · Asset Creation · Row 6 · Seek Answers · Row 6 · Scene · Shake-Up · Esteem · Game over
+//   Lobby · Prologue · Round 2 · Row 6 · Seek Answers · Row 6 · Scene · Shake-Up · Esteem · Game over
 //
 // It names the middle level of detail. The phase alone is too coarse to earn the
 // space, and the step belongs to the play area (DECISIONS, Screen anatomy), so
 // the title names the row and its plan (or "Scene" while the row is in a scene),
-// the Prologue's step, the Shake-Up's category. Both surfaces call tableTitle, so
+// the Prologue's round while its choosing is open (and its ranking steps after), the
+// Shake-Up's category. Both surfaces call tableTitle, so
 // they cannot disagree.
 //
 // Pure: no Svelte, no fetches. The input is shaped like the fields `Game` and
@@ -36,6 +37,10 @@ export interface TableTitleInput {
 	 *  it (`title_scene`), and never sets it while a plan is resolving, so an
 	 *  absent field reads as false. Main Event only. */
 	title_scene?: boolean;
+	/** The open Prologue round while the choosing is under way: `prologue_round_state.round` on
+	 *  the table page, `prologue_round` from the profile list. Absent (or 0) when it is not known
+	 *  yet, and the title then falls back to the stage's own name. Prologue choosing only. */
+	prologue_round?: number;
 	prologue_ranking_step: PrologueRankingStep | null;
 	/** True while the row 7 → 8 advance waits on the ending vote. */
 	ending_vote_open: boolean;
@@ -53,21 +58,14 @@ const TRACK_NAME: Record<string, string> = {
 const capitalise = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const trackName = (track: string): string => TRACK_NAME[track] ?? capitalise(track);
 
-/** The Prologue step's own words. null is the first stage, where players take
- *  turns choosing boxes (the owner's name for it: "Asset Creation"); the ranking
- *  stages repeat per track. */
-function prologueStepName(step: PrologueRankingStep | null): string {
-	if (step == null) return 'Asset Creation';
+/** The Prologue step's own words. null is the first stage, where the players claim tiles in
+ *  three rounds: the title names the open round ("Round 2"). Only when the round is not known
+ *  (not sent yet, or 0) does it fall back to the stage's name, "Asset Creation". After round 3 the
+ *  title is "Closing": the last claim ranks everyone by points, so no stage sits between them. */
+function prologueStepName(step: PrologueRankingStep | null, round: number | undefined): string {
+	if (step == null) return round && round > 0 ? `Round ${round}` : 'Asset Creation';
 	if (step === 'closing') return 'Closing';
-	if (step.startsWith('declare_')) return `${trackName(step.slice('declare_'.length))} ranking`;
-	// Ordering the unranked players is part of the track's ranking, so it keeps
-	// the same title: the play area's heading already says which step this is
-	// ("Order the unranked players on Power"), and a title never names the step
-	// (DECISIONS, "Screens outside a plan").
-	if (step.startsWith('place_set_asides_')) {
-		return `${trackName(step.slice('place_set_asides_'.length))} ranking`;
-	}
-	return capitalise(step.replaceAll('_', ' '));
+	return capitalise(String(step).replaceAll('_', ' '));
 }
 
 /**
@@ -76,9 +74,8 @@ function prologueStepName(step: PrologueRankingStep | null): string {
  * | State                              | Title                          |
  * |------------------------------------|--------------------------------|
  * | lobby                              | Lobby                          |
- * | prologue, choosing                 | Prologue · Asset Creation      |
- * | prologue, a track's ranking        | Prologue · Power ranking       |
- * | prologue, ordering the unranked    | Prologue · Power ranking       |
+ * | prologue, choosing, round 2        | Prologue · Round 2             |
+ * | prologue, choosing, round unknown  | Prologue · Asset Creation      |
  * | prologue, closing                  | Prologue · Closing             |
  * | Main Event, a plan resolving       | Row 6 · Seek Answers           |
  * | Main Event, a scene (any kind)     | Row 6 · Scene                  |
@@ -98,11 +95,13 @@ function prologueStepName(step: PrologueRankingStep | null): string {
  * only while the plan resolves (the row state is never a scene then); in the
  * post-scene step it comes back. The owner ruled the wording of these titles (the private
  * decisions file, "Screens outside a plan", 2026-11-27 and 2026-11-28; the
- * Prologue's first step renamed 2026-12-07): "Lobby", "Prologue · Asset
- * Creation", "Prologue · Power ranking", "Prologue · Closing", "Row 6 · Seek
- * Answers", "Row 7 · Ending vote", "Shake-Up · Esteem" and "Game over". The
- * fallbacks ("Main Event", "Shake-Up" with no category, an unknown phase) were
- * not ruled.
+ * Prologue's first step renamed 2026-12-07): "Lobby", "Prologue ·
+ * Round 2", "Prologue · Closing", "Row 6 · Seek Answers", "Row 7 · Ending
+ * vote", "Shake-Up · Esteem" and "Game over". The Prologue's choosing names its
+ * round, "Prologue · Round 2" (owner, 2026-12-09, replacing "Prologue · Asset
+ * Creation", which stays only as the fallback while the round is not known). The
+ * other fallbacks ("Main Event", "Shake-Up" with no category, an unknown phase)
+ * were not ruled.
  * After the plan resolves and its scene is over, the post-scene step names the
  * row's plan again.
  */
@@ -111,7 +110,7 @@ export function tableTitle(t: TableTitleInput): string {
 		case 'lobby':
 			return 'Lobby';
 		case 'prologue':
-			return ['Prologue', prologueStepName(t.prologue_ranking_step)].join(SEPARATOR);
+			return ['Prologue', prologueStepName(t.prologue_ranking_step, t.prologue_round)].join(SEPARATOR);
 		case 'main_event': {
 			// Unreachable too: advanceToMainEvent sets current_row to 1 before it
 			// flips the phase. Here for a test seed that skips that.

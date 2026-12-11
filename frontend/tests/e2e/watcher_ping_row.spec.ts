@@ -1,6 +1,7 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading } from './helpers';
 import { E2E } from './baseUrl';
+import { claimTile } from './helpers/prologue_claim';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 import { pingRow, pingRowIsOneLine, pingRowLevel } from './helpers/pingRow';
 import { seedECGame, runScene, closeContextsAfterEach } from './helpers/exchange_courtiers';
@@ -71,9 +72,20 @@ test("the Prologue's choosing copy: a watcher with push off or blocked gets the 
 }) => {
 	const { gameID, ctxs, pages } = await openPrologue(browser, { alice: 'off', bob: 'denied', carol: 'on' });
 	const [alice, bob, carol] = pages;
+	// The choosing is rounds in which everyone claims at once, so with nobody having claimed all three are
+	// choosers and none watches. alice and carol claim; bob is the one the game still waits on in round 1.
+	const sheetData = await (await ctxs[0].request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
+	const hailing = sheetData.sheets.find((x: { type: string }) => x.type === 'hailing_from');
+	const seated = (await (await ctxs[0].request.get(`/api/tables/${gameID}`)).json()).players;
+	for (const [ctx, who, tile] of [
+		[ctxs[0], seated[0].id, hailing.choices[0]],
+		[ctxs[2], seated[2].id, hailing.choices[1]],
+	] as const) {
+		await claimTile(ctx.request, gameID, who, 'hailing_from', tile.name, tile.id);
+	}
 	await Promise.all(pages.map((p) => p.goto(`/table/${gameID}`)));
 
-	// Whoever the game waits on first is the chooser; the other two watch.
+	// Whoever the game waits on is the chooser; the two who have claimed watch.
 	const sheets = await (await ctxs[0].request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
 	const { players } = await (await ctxs[0].request.get(`/api/tables/${gameID}`)).json();
 	const chooserName = players.find((p: { id: number }) => p.id === sheets.current_player_id).display_name as string;

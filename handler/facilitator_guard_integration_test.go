@@ -26,7 +26,6 @@ import (
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -94,9 +93,7 @@ func TestStartPrologue_RejectsNonFacilitator(t *testing.T) {
 	q := dbgen.New(pool)
 	game, players := newLobbyGame(t, q, 2)
 
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Post("/api/tables/{id}/start-prologue", StartPrologue(db.NewStore(pool), hub.NewManager()))
+	r := mountedRouter(db.NewStore(pool), hub.NewManager())
 
 	path := "/api/tables/" + strconv.FormatInt(game.ID, 10) + "/start-prologue"
 	rec := postAs(r, path, "", sessionCookieFor(t, q, players[1].AccountID))
@@ -115,9 +112,7 @@ func TestStartPrologue_AllowsFacilitator(t *testing.T) {
 	q := dbgen.New(pool)
 	game, players := newLobbyGame(t, q, 2)
 
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Post("/api/tables/{id}/start-prologue", StartPrologue(db.NewStore(pool), hub.NewManager()))
+	r := mountedRouter(db.NewStore(pool), hub.NewManager())
 
 	path := "/api/tables/" + strconv.FormatInt(game.ID, 10) + "/start-prologue"
 	rec := postAs(r, path, "", sessionCookieFor(t, q, players[0].AccountID))
@@ -136,9 +131,7 @@ func TestSetEndgameMode_RejectsNonFacilitator(t *testing.T) {
 	q := dbgen.New(pool)
 	tg := newTestGame(t, q, 2) // main_event; Players[0] is the facilitator
 
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Post("/api/tables/{id}/endgame", SetEndgameMode(db.NewStore(pool), hub.NewManager()))
+	r := mountedRouter(db.NewStore(pool), hub.NewManager())
 
 	path := "/api/tables/" + strconv.FormatInt(tg.Game.ID, 10) + "/endgame"
 	body := `{"mode":"` + EndingModeExplosiveFinale + `"}`
@@ -158,9 +151,7 @@ func TestSetEndgameMode_AllowsFacilitator(t *testing.T) {
 	q := dbgen.New(pool)
 	tg := newTestGame(t, q, 2)
 
-	r := chi.NewRouter()
-	r.Use(appMiddleware.EnsureSession(q))
-	r.Post("/api/tables/{id}/endgame", SetEndgameMode(db.NewStore(pool), hub.NewManager()))
+	r := mountedRouter(db.NewStore(pool), hub.NewManager())
 
 	path := "/api/tables/" + strconv.FormatInt(tg.Game.ID, 10) + "/endgame"
 	body := `{"mode":"` + EndingModeExplosiveFinale + `"}`

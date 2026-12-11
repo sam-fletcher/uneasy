@@ -220,6 +220,11 @@ func runServer(
 
 	manager := hub.NewManager()
 
+	// A game parked mid-ranking across a deploy may sit on a track nobody can act on now.
+	for _, serr := range handler.SettleParkedRankings(context.Background(), store, manager) {
+		logger.Warn("startup ranking settle failed", "error", serr)
+	}
+
 	router := setupRouter(logger, store, manager, devMode, secureMode, publicHost,
 		discordWebhookURL, vapidPublicKey, vapidPrivateKey, vapidSubject)
 
@@ -272,9 +277,8 @@ func runServer(
 	return nil
 }
 
-// setupRouter creates and configures the HTTP router with all middleware and routes.
-//
-//nolint:funlen // route table; one line per endpoint
+// setupRouter creates and configures the HTTP router: the outer middleware, then the
+// API routes, which handler.Mount registers.
 func setupRouter(
 	logger *slog.Logger,
 	store *db.Store,
@@ -330,263 +334,29 @@ func setupRouter(
 		r.Mount("/debug", chimiddleware.Profiler())
 	}
 
-	// API routes — all behind the cookie-auth middleware.
-	r.Route("/api", func(r chi.Router) {
-		if devMode || devRoutesEnabled() {
-			// One "db trace" debug line per API request (queries=N db_ms=X).
-			// Above EnsureSession so the auth lookups count. Only the pool
-			// tracer set in runServer feeds it, so this is dev-only too.
-			r.Use(appMiddleware.QueryTraceLog(logger))
-		}
-		r.Use(appMiddleware.EnsureSession(store.Q))
+	// The dev-only routes and their log lines. Whether they are mounted is decided
+	// here, once, and Mount is told.
+	devRoutes := devRoutesEnabled()
+	if devRoutes {
+		logger.Warn("dev routes are MOUNTED — never run this in production")
+	} else {
+		logger.Info("dev routes are OFF")
+	}
+	cfg := handler.RouteConfig{
+		Store:            store,
+		Manager:          manager,
+		WSOriginPatterns: wsOriginPatterns,
+		DevRoutes:        devRoutes,
+		CredentialLimit:  credentialLimiter,
+		RequestTimeout:   timeOutReqest,
+		CompressLevel:    compressLevel,
+	}
+	if devMode || devRoutes {
+		cfg.QueryTrace = appMiddleware.QueryTraceLog(logger)
+	}
 
-		// WebSocket — long-lived, must run outside any per-request timeout.
-		// Registered before the timeout-bearing group below.
-		r.Get("/tables/{id}/ws", handler.WebSocket(store, manager, wsOriginPatterns))
-
-		// Everything else: short-lived HTTP requests under a request timeout
-		// so a misbehaving client can't tie up a goroutine indefinitely.
-		r.Group(func(r chi.Router) {
-			r.Use(chimiddleware.Timeout(timeOutReqest))
-			// gzip the JSON responses. Scoped to this group rather than the
-			// outer /api Route for the same reason as the timeout: the
-			// WebSocket route must not run under it. chi's
-			// compressResponseWriter does forward Hijack to the underlying
-			// writer, so wrapping the upgrade would probably work — but
-			// "probably" is a bad bet against a broken upgrade taking every
-			// live table down, and the 101 response has no body to compress
-			// anyway.
-			r.Use(chimiddleware.Compress(compressLevel))
-			// Body size cap. Scoped to this group (not the outer /api Route)
-			// so the WebSocket route above is unaffected.
-			r.Use(appMiddleware.BodyLimit)
-			// Announces every plan change a request saved, once, after it ends.
-			r.Use(handler.AnnouncePlanChanges(store, manager))
-
-			// Accounts & sessions
-			r.With(credentialLimiter).Post("/accounts", handler.CreateAccount(store))
-			r.Get("/accounts/me", handler.GetMe())
-			r.Patch("/accounts/me", handler.UpdateMe(store))
-			r.Get("/accounts/me/tables", handler.ListMyTables(store, manager))
-			r.With(credentialLimiter).Post("/sessions", handler.CreateSession(store))
-			r.Delete("/sessions", handler.DeleteSession(store))
-
-			// Passkeys (handler/passkeys.go). The three begins share the
-			// credential limiter: each holds a challenge in memory, and each
-			// finish needs a begin. Register's is signed in, but anyone can
-			// sign up, so it is limited like the others.
-			r.With(credentialLimiter).Post("/passkeys/signup/begin", handler.BeginPasskeySignup(store))
-			r.Post("/passkeys/signup/finish", handler.FinishPasskeySignup(store))
-			r.With(credentialLimiter).Post("/passkeys/login/begin", handler.BeginPasskeyLogin())
-			r.Post("/passkeys/login/finish", handler.FinishPasskeyLogin(store))
-			r.With(credentialLimiter).Post("/passkeys/register/begin", handler.BeginPasskeyRegistration(store))
-			r.Post("/passkeys/register/finish", handler.FinishPasskeyRegistration(store))
-			r.Get("/passkeys", handler.ListPasskeys(store))
-			r.Delete("/passkeys/{id}", handler.DeletePasskey(store))
-
-			// Web push (adr/NOTIFICATIONS_PLAN.md Session 3)
-			r.Post("/push-subscriptions", handler.CreatePushSubscription(store))
-			r.Delete("/push-subscriptions", handler.DeletePushSubscription(store))
-
-			// Feedback & password-reset intake (adr/FEEDBACK_AND_RESET_PLAN.md).
-			// CreateFeedback is session-authed (checks AccountFromContext itself,
-			// like GetMe/UpdateMe above); the reset-request endpoint is logged-out
-			// by design — the requester is precisely the person who can't log in —
-			// so it shares the credential endpoints' IP rate limit instead.
-			r.Post("/feedback", handler.CreateFeedback(store, handler.NotifyDiscord))
-			r.With(credentialLimiter).Post("/reset-requests", handler.CreateResetRequest(store, handler.NotifyDiscord))
-			r.With(credentialLimiter).Post("/password-resets", handler.CreatePasswordReset(store))
-
-			// Render-crash reports (handler/render_crash.go). Session-authed like
-			// /feedback, and rate-limited by its own table count, not the feedback one.
-			r.Post("/render-crashes", handler.CreateRenderCrashReport(store))
-
-			// Dev-only routes — gated by UNEASY_DEV=1. Never mount in prod.
-			if devRoutesEnabled() {
-				logger.Warn("dev routes are MOUNTED — never run this in production")
-				r.Post("/dev/login", handler.DevLogin(store))
-				r.Post("/dev/seed", handler.DevSeed(store))
-				r.Post("/dev/advance-row", handler.DevAdvanceRow(store, manager))
-				r.Post("/dev/force-roll", handler.DevForceRoll(store, manager))
-				r.Post("/dev/crown", handler.DevCrown(store, manager))
-				r.Post("/dev/take-asset", handler.DevTakeAsset(store, manager))
-				r.Post("/dev/tear-marginalia", handler.DevTearMarginalia(store, manager))
-				r.Post("/dev/delete-game", handler.DevDeleteGame(store))
-				r.Post("/dev/tables/{id}/assets", handler.DevCreateAsset(store, manager))
-				r.Post("/dev/assets/{assetId}/leverage", handler.DevLeverageAsset(store, manager))
-			} else {
-				logger.Info("dev routes are OFF")
-			}
-
-			// Tables (creation, join, info)
-			r.Post("/tables", handler.CreateTable(store, manager))
-			r.Post("/tables/join", handler.JoinTable(store, manager))
-			r.Get("/tables/{id}", handler.GetTable(store))
-			r.Get("/tables/{id}/state", handler.GetGameState(store))
-			r.Post("/tables/{id}/activity", handler.TouchActivity(store))
-			r.Post("/tables/{id}/reminder-mute", handler.SetReminderMute(store))
-
-			// Phase transitions (facilitator actions)
-			r.Post("/tables/{id}/start-prologue", handler.StartPrologue(store, manager))
-			r.Post("/tables/{id}/endgame", handler.SetEndgameMode(store, manager))
-
-			// The endgame-mode table vote at the row 7 → 8 boundary
-			// (adr/ENDGAME_VOTE_AND_FINALE_PLAN.md). Two routes, no third —
-			// there is deliberately no facilitator close/force/skip.
-			r.Get("/tables/{id}/ending-vote", handler.GetEndingVote(store))
-			r.Post("/tables/{id}/ending-vote", handler.CastEndingVote(store, manager))
-
-			// Shake-Up (Phase 4c)
-			r.Get("/tables/{id}/shake-up", handler.GetShakeUp(store))
-			r.Post("/tables/{id}/shake-up/spend", handler.ShakeUpAnnounce(store, manager))
-			r.Post("/tables/{id}/shake-up/pick", handler.ShakeUpPick(store, manager))
-			r.Post("/tables/{id}/shake-up/withdraw", handler.ShakeUpWithdraw(store, manager))
-			r.Post("/tables/{id}/shake-up/commit", handler.ShakeUpCommit(store, manager))
-
-			// Tone-setting
-			r.Get("/tables/{id}/tone", handler.ListToneTopics(store))
-			r.Put("/tables/{id}/tone/{topicId}", handler.UpdateToneTopic(store, manager))
-			r.Post("/tables/{id}/tone", handler.AddToneTopic(store, manager))
-
-			// Rankings (read-only; ranking flow lives under /prologue/*)
-			r.Get("/tables/{id}/rankings", handler.GetRankings(store))
-
-			// Structured prologue (Phase 4b)
-			r.Get("/tables/{id}/prologue/sheets", handler.GetPrologueSheets(store))
-			r.Get("/tables/{id}/prologue/cards", handler.GetPrologueCards(store))
-			r.Get("/tables/{id}/prologue/card-suggestions", handler.GetPrologueCardSuggestions(store))
-			r.Post("/tables/{id}/prologue/choose", handler.ChoosePrologue(store, manager))
-			r.Post("/tables/{id}/prologue/place-set-asides", handler.PlaceSetAsides(store, manager))
-			r.Post("/tables/{id}/prologue/extra-peer", handler.CreateExtraPeer(store, manager))
-			r.Get("/tables/{id}/prologue/ranking-state", handler.GetPrologueRankingState(store))
-			r.Post("/tables/{id}/prologue/committed-hearts", handler.CommitTrackHearts(store, manager))
-			r.Post("/tables/{id}/prologue/done", handler.SetPrologueDone(store, manager))
-			r.Post("/tables/{id}/prologue/closing-ready", handler.ClosingReady(store, manager))
-
-			// Assets (list on the table; per-asset actions by asset ID)
-			r.Get("/tables/{id}/assets", handler.ListAssets(store))
-			r.Get("/tables/{id}/asset-suggestions", handler.GetAssetSuggestions(store))
-			r.Get("/tables/{id}/secrets/visible", handler.ListVisibleSecretsForGame(store))
-			r.Post("/tables/{id}/replace-main-character", handler.ReplaceMainCharacterWithNewPeer(store, manager))
-
-			r.Route("/assets/{assetId}", func(r chi.Router) {
-				r.Put("/", handler.UpdateAsset(store, manager))
-				r.Post("/marginalia", handler.AddMarginalia(store, manager))
-				r.Put("/marginalia/{pos}", handler.UpdateMarginalia(store, manager))
-				r.Post("/secrets", handler.WriteSecret(store, manager))
-				r.Get("/secrets", handler.GetSecrets(store))
-			})
-
-			// Laws & rumors (long-form narrative records written by players)
-			r.Get("/tables/{id}/laws", handler.ListLaws(store))
-			r.Patch("/laws/{lawId}", handler.UpdateLaw(store, manager))
-			r.Get("/tables/{id}/rumors", handler.ListRumors(store))
-			r.Get("/tables/{id}/seen", handler.GetSeenMarkers(store))
-			r.Put("/tables/{id}/seen/laws", handler.MarkLawsSeen(store))
-			r.Put("/tables/{id}/seen/rumors", handler.MarkRumorsSeen(store))
-			r.Put("/tables/{id}/seen/rankings", handler.MarkRankingsSeen(store))
-			r.Put("/tables/{id}/seen/tones", handler.MarkTonesSeen(store))
-			// The blue dot on changed assets (migration 069): the caller's own
-			// unseen changes, and the card and chip markers that clear them.
-			r.Get("/tables/{id}/seen/assets", handler.GetAssetNews(store))
-			r.Put("/tables/{id}/seen/assets/{assetId}", handler.MarkAssetSeen(store))
-			r.Put("/tables/{id}/seen/retinues/{playerId}", handler.MarkRetinueSeen(store))
-			r.Patch("/rumors/{rumorId}", handler.UpdateRumor(store, manager))
-
-			// Public record + scene threading
-			r.Get("/tables/{id}/record", handler.GetFullRecord(store))
-			r.Get("/tables/{id}/posts", handler.ListGamePosts(store))
-			r.Post("/tables/{id}/posts", handler.CreatePlayerPost(store, manager))
-			r.Patch("/tables/{id}/posts/{postID}", handler.EditPlayerPost(store, manager))
-			r.Get("/tables/{id}/posts/anchor", handler.GetPostAnchor(store))
-			r.Put("/tables/{id}/read-marker", handler.UpdateReadMarker(store))
-			r.Post("/tables/{id}/read-marker/rewind", handler.RewindReadMarker(store))
-			r.Post("/tables/{id}/rows/{row}/summary", handler.CreateSceneEntry(store, manager))
-
-			// Scenes (SCENES_PLAN.md)
-			r.Post("/tables/{id}/scenes", handler.CreateScene(store, manager))
-			r.Get("/tables/{id}/scenes/active", handler.GetActiveSceneHandler(store))
-			r.Get("/tables/{id}/scene-ideas", handler.GetSceneIdeas(store))
-			r.Post("/tables/{id}/scenes/{sid}/claim-peer", handler.ClaimScenePeer(store, manager))
-
-			// Turn structure (Phase 2d)
-			r.Post("/tables/{id}/end-scene", handler.EndScene(store, manager))
-			r.Post("/tables/{id}/refresh-assets", handler.RefreshAssets(store, manager))
-			r.Post("/tables/{id}/pass-focus", handler.PassFocus(store, manager))
-
-			// Dice rolls (Phase 2e)
-			r.Get("/tables/{id}/rolls/active", handler.GetActiveRollForGame(store))
-			r.Post("/tables/{id}/rolls", handler.CreateRoll(store, manager))
-			r.Get("/tables/{id}/banked-dice", handler.ListBankedDice(store))
-			r.Route("/rolls/{rollId}", func(r chi.Router) {
-				r.Get("/", handler.GetRoll(store))
-				r.Post("/leverage", handler.LeverageRoll(store, manager))
-				r.Post("/call-vote", handler.CallVote(store, manager))
-				r.Post("/skip-vote", handler.SkipVote(store, manager))
-				r.Post("/vote", handler.Vote(store, manager))
-				r.Post("/intent", handler.SetIntent(store, manager))
-				r.Post("/ready", handler.SetReady(store, manager))
-				r.Post("/use-banked-die", handler.UseBankedDie(store, manager))
-			})
-
-			// Simultaneous reveals (Phase 3c)
-			r.Route("/reveals/{revealId}", func(r chi.Router) {
-				r.Get("/", handler.GetReveal(store))
-				r.Post("/submit", handler.SubmitReveal(store, manager))
-			})
-
-			// Make War — read-side war state
-			r.Get("/tables/{id}/wars", handler.ListWars(store))
-
-			// Plans (Phase 3a+)
-			r.Get("/tables/{id}/plans", handler.ListPlans(store))
-			r.Get("/tables/{id}/plan-tokens", handler.ListPlanTokens(store))
-			r.Get("/tables/{id}/plan-eligibility", handler.PlanEligibility(store))
-			r.Post("/tables/{id}/prepare-plan", handler.PreparePlan(store, manager))
-			r.Route("/plans/{planId}", func(r chi.Router) {
-				// A plan paused for a re-aim (its prepare-time target is gone) refuses
-				// every mutating route except the re-aim itself — see plan_reaim.go.
-				r.Use(handler.ReAimOwedGuard(store))
-				r.Get("/", handler.GetPlan(store))
-				r.Get("/reaim", handler.GetReAim(store))
-				r.Post("/reaim", handler.ReAim(store, manager))
-				r.Get("/duel-state", handler.GetDuelState(store))
-				r.Get("/war-state", handler.GetWarState(store))
-				r.Get("/liaise-look-marks", handler.GetLiaiseLookMarks(store))
-				r.Post("/resolve", handler.ResolvePlan(store, manager))
-				r.Post("/make-choice", handler.MakeChoice(store, manager))
-				r.Post("/complete", handler.CompletePlan(store, manager))
-				// Mount plan-type-specific routes from the registry (e.g. fair-trade,
-				// messy-break for Exchange Courtiers; future plans add their own).
-				// Every handler's extra routes share this one flat path namespace,
-				// so two plans registering the same key would silently shadow each
-				// other (the symptom: one plan's request hitting another's handler).
-				// Guard against it at startup: seed with the core per-plan routes and
-				// panic on any collision so the conflict surfaces at boot, not in a
-				// confusing 4xx mid-game.
-				deps := &handler.PlanDeps{Store: store, Manager: manager}
-				const coreRouteOwner = "core" // not a plan; the shared per-plan routes
-				routeOwner := map[string]string{
-					"":            coreRouteOwner, // POST /plans/{planId}
-					"complete":    coreRouteOwner,
-					"make-choice": coreRouteOwner,
-					"resolve":     coreRouteOwner,
-					"reaim":       coreRouteOwner,
-				}
-				for pt, h := range handler.AllHandlers() {
-					for route, fn := range h.ExtraRoutes(deps) {
-						if owner, dup := routeOwner[route]; dup {
-							panic(fmt.Sprintf(
-								"duplicate plan extra-route %q: registered by both %s and %s",
-								route, owner, pt))
-						}
-						routeOwner[route] = string(pt)
-						r.Post("/"+route, fn)
-					}
-				}
-			})
-		}) // end timeout-bearing group
-	})
+	// API routes — the table lives in handler.Mount so the tests mount the same one.
+	handler.Mount(r, cfg)
 	return r
 }
 

@@ -26,15 +26,35 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	"uneasy/gametest"
+	"uneasy/hub"
 	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
+
+// mountedRouter is the deployed route table (Mount) over store and manager, with the
+// session lookup in front of it, for an integration test to send requests to. Tests use this
+// instead of building a chi router and mounting the handful of routes they drive: a route
+// the deployment serves is then one the test can reach, and the other way round.
+func mountedRouter(store *db.Store, manager *hub.Manager) *chi.Mux {
+	r := chi.NewRouter()
+	Mount(r, RouteConfig{Store: store, Manager: manager})
+	return r
+}
+
+// mountedDevRouter is mountedRouter with the /api/dev/* shortcuts mounted too, for a test that
+// drives one (DevCreateAsset, DevTakeAsset...). Production mounts them only under UNEASY_DEV=1.
+func mountedDevRouter(store *db.Store, manager *hub.Manager) *chi.Mux {
+	r := chi.NewRouter()
+	Mount(r, RouteConfig{Store: store, Manager: manager, DevRoutes: true})
+	return r
+}
 
 // testDBURLEnv is the env var tests read to find the test Postgres. If
 // unset, the harness skips.

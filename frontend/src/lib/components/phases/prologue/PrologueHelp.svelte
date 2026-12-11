@@ -1,140 +1,113 @@
 <!-- PrologueHelp.svelte
-  The body of the prologue's local help disclosure, in its two variants.
+  The body of the Prologue's local help disclosure, "How the Prologue works", on the choosing screen
+  in all three rounds, for the claimants and for a watcher's copy alike. What the Prologue is for, how a
+  round runs, what a claim gives you (make, take or no asset), what counts toward the rankings, and what
+  happens when the rounds end.
 
-  'choosing' — while players are claiming tiles. What the prologue is for,
-  what a choice buys you, and what the cards will eventually do.
-  'ranking'  — the ANY-spending step. The same model, one stage later: the
-  cards are no longer a promise about rankings, they ARE the rankings.
+  WHAT GOES IN (the rewrite of 2026-12-10, for the simultaneous rounds; the assessment is in
+  docs/work/notes/prologue-help-a6993b.md; then the points board, owner, 2026-12-10: DECISIONS, "Points
+  replace ANY: the screens", Q11 and Q20). A line stays only if a player would choose a tile differently or
+  with more confidence having read it (DECISIONS "No text explains a procedure the app walks a player
+  through"). So nothing about the claim sheet's steps, the marginalia room kept on card assets beyond one
+  short clause (the blocked "+" says why at the moment it matters) or where a button is (Help explains the
+  game, not the app). The help keeps TWO scoring lines: each track has its own score and the highest ranks
+  first, and every asset you hold costs 5 on every track. It explains no number a screen already shows, and
+  never mentions lateness (a rule that works best unwatched: explaining it draws attention to it). Ties are
+  explained where they happen, by the line under the board, and a peer's track where it is picked, on the
+  claim sheet. The two ledes set the scene and stay as they were. Each paragraph opens on a gold lead-in, as
+  "How preparing a plan works" does (PrepareHelp, the owner's wording of 2026-12-01), so the body reads as a
+  few named rules, never a wall of text.
 
-  ONE FILE, TWO VARIANTS, on purpose. The two bodies share most of their
-  copy (the weight tie-break verbatim, the asset-editing reminder, the
-  "cards set the initial rankings" rule reworded for tense), and the failure
-  mode of two files would be the ranking step keeping a sentence the
-  choosing step has since corrected. Where they differ they differ because
-  the step differs: the make/take legend is dead weight once nothing is being
-  made, and the set-aside rule is unreadable until you can see the board it
-  describes.
+  The rules it states are house rules (DECISIONS "Simultaneous Prologue rounds", the server's
+  game/prologue_slots.go and game/prologue_points.go): three rounds, first come first served; make, take or
+  no asset per linked asset; takes only from earlier rounds, with a marginalia; the tile's own asset unlinked, so
+  never takeable (RULINGS "Prologue"; the asset is created with no card); the rankings set by points when the
+  last claim lands.
 
-  Copy conventions this file is bound by (docs/STYLE_GUIDE.md "Motion & the
-  deck"): the screen says ANY, never "heart"; in running prose ANY is marked
-  as a label ("a card marked ANY") or the qualifier is dropped, because bare
-  "your ANY cards" parses as the quantifier first.
+  WORDING (owner, 2026-12-10). POW, KNO and EST are game symbols, always in the code styling the tile slots
+  use (.track-code), never plain capitals in a sentence. "Rank" means only a position on a track. "Linked" is
+  the app's word for the two assets a tile brings besides its own, which other tiles share: it is the one idea
+  a player needs to see why what they make can be taken.
 -->
 <script lang="ts">
 	import '#lib/components/shared/trackCode.css';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
-	import WeightMeter from '#lib/components/shared/WeightMeter.svelte';
 	import { SUIT_MEANINGS, assetTypeFor } from '#lib/prologue/choosing.js';
 
-	interface Props {
-		/** Which prologue step is asking. See the header comment. */
-		variant: 'choosing' | 'ranking';
-	}
-
-	const { variant }: Props = $props();
+	// The peer's row is left out of the legend: its track is picked on the claim sheet, which says so there.
+	const LEGEND = SUIT_MEANINGS.filter((m) => m.track);
 </script>
 
-<!-- True in every prologue step and easy to miss in all of them, but it is an
-     aside wherever it lands — so each variant places it where it interrupts
-     least. Choosing: after the paragraph about what a claim gets you, since
-     that is what there is to go and edit. Ranking: last, so the four rules
-     about spending read as one unbroken run. -->
-{#snippet editAssetsNote()}
-	<p class="prologue-subtext">
-		You can edit your assets (including your main character) at any time in your player menu (top of the screen).
-	</p>
-{/snippet}
-
-{#if variant === 'choosing'}
-	<p class="prologue-lede">
-		We start the game with the prologue, where we take turns fleshing out our characters and the world they inhabit.
-	</p>
-	<p class="prologue-lede">
-		One turn you might decide your character is the monarch, and then the next you might say that they hail from a
-		castle on the coast.
-	</p>
-	<p class="prologue-subtext">
-		You get three choices — spend them however you like. If you want three titles, take three titles. Each tile you
-		claim creates an asset and grants 2 cards.
-	</p>
-	<p class="prologue-subtext">
-		Cards let you create <span class="steal-color">or steal</span> another asset, and improve your rank in either Power, Knowledge,
-		or Esteem.
-	</p>
-	{@render editAssetsNote()}
-{:else}
-	<p class="prologue-lede">The cards everyone has gathered set the initial rankings in Power, Knowledge, and Esteem.</p>
-	<p class="prologue-subtext">
-		Each track counts the cards you hold for it, and we settle them one at a time: Power, then Knowledge, then Esteem.
-	</p>
-	<p class="prologue-subtext">
-		A card marked ANY counts for whichever track you spend it on. Keep any eye on how many cards marked ANY the other
-		players have — you might want to hold some back if a later track matters more to you.
-	</p>
-{/if}
-
-{#if variant === 'choosing'}
-	<!-- Type → code → track, in the same two icons and three letters the
-	     tiles use, so the legend teaches the tile rather than a third
-	     notation (Round 2, §2e). It replaces the suit legend, which taught
-	     only "♣ makes a holding" while the track board below taught only
-	     "♣ is Power" — and the two readings collide (♠ makes an artifact
-	     but raises Esteem), so half a lesson was worse than none.
-
-	     Choosing only: it is a table about what MAKING a card asset does, and
-	     by the ranking step nothing is being made. -->
-	<table class="legend">
-		<thead>
-			<tr>
-				<th scope="col">When you make a…</th>
-				<th scope="col">It raises your…</th>
-			</tr>
-		</thead>
-		<tbody>
-			{#each SUIT_MEANINGS as m (m.suit)}
-				<tr>
-					<th scope="row">
-						<AssetTypeIcon type={assetTypeFor(m.suit)} size={14} />
-						{m.assetType}
-					</th>
-					<td>
-						<span class="track-code">{m.code}</span>
-						{#if m.track}
-							{m.track}
-						{:else}
-							<!-- The chip says "any"; this says "later". It used to read
-							     "any track — you choose at the end", which was the row
-							     explaining WLD by saying the word the code should have
-							     been — and after the rename it stuttered (Round 3,
-							     decision 4). -->
-							<span class="wild-note">You choose the track at the end</span>
-						{/if}
-					</td>
-				</tr>
-			{/each}
-		</tbody>
-	</table>
-{/if}
-
-<!-- Both variants: the tie-break is a promise while you are gathering cards
-     and a live consideration while you are spending them. -->
-<p class="legend-note">
-	<WeightMeter value="K" />
-	Rank tie-breaker weight. If two players hold the same number of a track's cards, the heavier ones break the tie — and a
-	track's own card beats an ANY card of the same weight.
+<p class="prologue-lede">
+	We start the game with the prologue, where we flesh out our characters and the world they inhabit.
+</p>
+<p class="prologue-lede">
+	One round you might decide your character is the monarch, and then the next you might say that they hail from a castle
+	on the coast.
+</p>
+<p class="prologue-subtext">
+	<strong>Three rounds.</strong> Each round, everyone claims one tile at once: first come, first served. Every category is
+	open, in any mix: if you want three titles, claim three titles. The next round opens once everyone has claimed.
+</p>
+<p class="prologue-subtext">
+	<strong>Make, take or no asset.</strong> Besides its own asset, each tile is linked to two more, and other tiles share those
+	links. The tile shows what each link gives you:
+</p>
+<ul class="prologue-subtext outcomes">
+	<li><strong>Make</strong> the asset, if nobody holds it yet.</li>
+	<li>
+		<strong class="take-color">Take</strong> it, if another player has held it since an earlier round. You write a marginalia
+		on it saying why this tile let you.
+	</li>
+	<li><strong>No asset</strong> instead, if you hold it already or it was made or taken this round.</li>
+</ul>
+<p class="prologue-subtext">
+	<strong>What counts.</strong> Each track has its own score, and the highest score on a track ranks first. Every asset you
+	hold costs 5 on every track. No tile can take your tile's own asset, and a linked asset taken from you takes its score with
+	it.
 </p>
 
-{#if variant === 'choosing'}
-	<h4>Starting rankings</h4>
-	<!-- "A card marked ANY", not "Your ANY cards": the code is a real
-	     English word now, so in running prose it parses as the
-	     quantifier first and the label second. "marked" is what tells
-	     the reader this is a label (Round 3, decision 3). -->
-	<p class="prologue-subtext">
-		The cards you gather set the initial rankings. A card marked ANY ranks nothing on its own — you choose which track
-		to spend each one on at the end.
-	</p>
-{/if}
+<!-- Type → code → track, in the same icons and codes the tiles use, so the legend teaches the tile
+     rather than a third notation (Round 2, §2e; the owner kept it in this disclosure, Round 2 ruling
+     9). Its first column names the asset, not the act: a take counts as well as a make. -->
+<table class="legend">
+	<thead>
+		<tr>
+			<th scope="col">Linked asset</th>
+			<th scope="col">Counts toward</th>
+		</tr>
+	</thead>
+	<tbody>
+		{#each LEGEND as m (m.suit)}
+			<tr>
+				<th scope="row">
+					<AssetTypeIcon type={assetTypeFor(m.suit)} size={14} />
+					{m.assetType}
+				</th>
+				<td>
+					<span class="track-code">{m.code}</span>
+					{m.track}
+				</td>
+			</tr>
+		{/each}
+	</tbody>
+</table>
+
+<p class="prologue-subtext">
+	<strong>When the rounds end.</strong> The last claim sets all three rankings at once, and then you get ready for the Main
+	Event.
+</p>
+<!-- An aside, so last. The book's "add them whenever you have an idea"; it is also what
+     a player does while the others claim (the "While you wait" row below a copy). The
+     room-kept clause keeps it true for card assets, capped during the rounds (DECISIONS
+     "Simultaneous Prologue rounds"; docs/work/questions/prologue-help-room-kept-line.md).
+     The last sentence is Closing's two hard gates (RULINGS "Prologue";
+     handler/prologue_closing.go); the small-game extra peer is left to Closing to ask. -->
+<p class="prologue-subtext">
+	Name your main character and add marginalia whenever ideas come, between claims too, though a linked asset keeps room
+	for the marginalia a take may write. Before the Main Event, your main character needs a name and every asset at least
+	one marginalia.
+</p>
 
 <style>
 	/* Sized for a help body, not for a page opening: at the heading size inside a
@@ -152,19 +125,26 @@
 		font-size: var(--text-small);
 		line-height: 1.5;
 	}
-	/* A sub-heading: a small deep-gold label (12px, uppercase, letter-spaced) that
-	   names one part of the body; the sentences under it stay at reading size. */
-	h4 {
-		margin: var(--space-1) 0 0;
+	/* A paragraph's lead-in names the rule it states, in deep gold, as the plan
+	   page's "How preparing a plan works" does (PrepareHelp). Only a paragraph's
+	   own lead-in: the outcomes list's words keep the text colour. */
+	p > strong {
 		color: var(--color-text-gold);
-		font-size: var(--text-label);
-		font-weight: 400;
-		text-transform: uppercase;
-		letter-spacing: 0.1em;
+		font-weight: 600;
+	}
+	.outcomes {
+		margin: 0;
+		padding-left: var(--space-4);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+	.outcomes strong {
+		font-weight: 600;
 	}
 	/* Matches the take slots on the tiles below — blue, because a take is an
 	   opportunity for the reader, not a warning to them. */
-	.steal-color {
+	.take-color {
 		color: var(--color-highlight);
 	}
 
@@ -198,7 +178,7 @@
 		letter-spacing: 0.06em;
 		color: var(--color-text-secondary);
 		padding-bottom: var(--space-1);
-		/* The peer row's "You choose the track at the end" is the widest cell in the
+		/* The peer row's "You choose where, when the rounds end" is the widest cell in the
 		   table by some way; without this the squeeze lands on the headings. Let the
 		   long note wrap instead — it's a sentence, they're labels. */
 		white-space: nowrap;
@@ -212,28 +192,5 @@
 	}
 	.legend tbody td {
 		color: var(--color-text);
-	}
-	/* A wild ranks nothing until you assign it, so the cell reads as a note
-	   rather than a track name. */
-	.wild-note {
-		color: var(--color-text-secondary);
-	}
-	/* The weight meter's one appearance outside a tile expansion: a static
-	   sample, so the meter has been seen before it turns up on a row. */
-	.legend-note {
-		display: flex;
-		/* Top-aligned, not centred: the note runs to three lines at 375 and a
-		   centred meter lands beside the middle one, reading as a stray mark. */
-		align-items: flex-start;
-		gap: var(--space-2);
-		margin: 0;
-		color: var(--color-text-faint);
-		font-size: var(--text-label);
-		line-height: 1.4;
-	}
-	/* :global, because the meter is shared/WeightMeter.svelte's root element —
-	   it carries that component's scope class, not this one's. */
-	.legend-note :global(.weight) {
-		margin-top: var(--space-1);
 	}
 </style>

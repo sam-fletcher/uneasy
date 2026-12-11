@@ -56,14 +56,15 @@
 	cursor: pointer;
 	overflow-wrap: anywhere;
 }
-.card-line-btn:hover:not(:disabled) {
+.card-line-btn:hover:not(:disabled):not([aria-disabled='true']) {
 	background: var(--color-surface-hover);
 }
 .card-line-btn:focus-visible {
 	outline: 2px solid var(--color-you);
 	outline-offset: -2px;
 }
-.card-line-btn:disabled {
+.card-line-btn:disabled,
+.card-line-btn[aria-disabled='true'] {
 	color: var(--color-text-faint);
 	cursor: not-allowed;
 }
@@ -75,6 +76,14 @@
 }
 .card-line.add .card-line-btn {
 	color: var(--color-text-secondary);
+}
+/* The "+" held back for a reason it says in words (the room kept on a card asset for a take):
+   the disabled look, with nothing to press and the reason always in view. */
+.card-line.add .card-line-btn[aria-disabled='true'] {
+	color: var(--color-text-faint);
+}
+.card-line.add.blocked .card-line-glyph {
+	color: var(--color-text-faint);
 }
 /* The red one: "one break could destroy it". The words say it too. */
 .card-line.add.at-risk .card-line-btn {

@@ -11,7 +11,6 @@ package handler
 
 import (
 	"context"
-	"strings"
 
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
@@ -61,11 +60,11 @@ func computeWaitStateForGame(ctx context.Context, q *dbgen.Queries, game dbgen.G
 		return model.WaitState{Phase: game.Phase, Kind: kind, ActingPlayerIDs: ids}, nil
 
 	case model.PhasePrologue:
-		kind, ids, pErr := computePrologueWaitees(ctx, q, gameID, &game)
+		kind, ids, round, pErr := computePrologueWaitees(ctx, q, gameID, &game)
 		if pErr != nil {
 			return model.WaitState{}, pErr
 		}
-		return model.WaitState{Phase: game.Phase, Kind: kind, ActingPlayerIDs: ids}, nil
+		return model.WaitState{Phase: game.Phase, Kind: kind, ActingPlayerIDs: ids, PrologueRound: round}, nil
 
 	case model.PhaseMainEvent:
 		// The game row is already loaded above; hand it over rather than let
@@ -123,95 +122,38 @@ func computeLobbyWaitees(ctx context.Context, q *dbgen.Queries, gameID int64) ([
 	return nil, nil
 }
 
-// computePrologueWaitees ports the four modes PrologueView.svelte derives
+// computePrologueWaitees ports the two modes PrologueView.svelte derives
 // from game.prologue_ranking_step onto server facts:
 //
-//   - nil step               → choosing: the on-turn player (prologueTurnState).
-//   - declare_X               → players who haven't marked themselves done
-//     spending hearts on track X.
-//   - place_set_asides_X      → track X's top-ranked real player.
+//   - nil step               → choosing: every player with no claim yet in the
+//     open round (loadPrologueTurns). The only mode that also names the round,
+//     the third result (0 in every other mode), for the table's title.
 //   - anything else (closing) → players who haven't marked themselves ready.
 func computePrologueWaitees(
 	ctx context.Context,
 	q *dbgen.Queries,
 	gameID int64,
 	game *dbgen.Game,
-) (model.WaitStateKind, []int64, error) {
+) (model.WaitStateKind, []int64, int, error) {
 	step := game.PrologueRankingStep
-	switch {
-	case step == nil:
-		active, _, err := prologueTurnState(ctx, q, gameID)
+	switch step {
+	case nil:
+		turns, err := loadPrologueTurns(ctx, q, gameID)
 		if err != nil {
-			return "", nil, err
+			return "", nil, 0, err
 		}
-		if active == nil {
-			return model.WaitKindPrologueChoosing, nil, nil
+		if turns.done() {
+			return model.WaitKindPrologueChoosing, nil, 0, nil
 		}
-		return model.WaitKindPrologueChoosing, []int64{active.ID}, nil
-
-	case strings.HasPrefix(*step, "declare_"):
-		ids, err := prologueDeclareWaitees(ctx, q, gameID, trackForStep(*step))
-		if err != nil {
-			return "", nil, err
-		}
-		return model.WaitKindPrologueDeclare, ids, nil
-
-	case strings.HasPrefix(*step, "place_set_asides_"):
-		ids, err := prologuePlaceWaitees(ctx, q, gameID, trackForStep(*step))
-		if err != nil {
-			return "", nil, err
-		}
-		return model.WaitKindProloguePlaceSetAsides, ids, nil
+		return model.WaitKindPrologueChoosing, turns.claimantIDs(), turns.round, nil
 
 	default: // closing
 		ids, err := prologueClosingWaitees(ctx, q, gameID)
 		if err != nil {
-			return "", nil, err
+			return "", nil, 0, err
 		}
-		return model.WaitKindPrologueClosing, ids, nil
+		return model.WaitKindPrologueClosing, ids, 0, nil
 	}
-}
-
-// prologueDeclareWaitees names every player who hasn't yet marked themselves
-// done spending hearts on track, mirroring PrologueView.svelte's declare-mode
-// `notDone` derivation.
-func prologueDeclareWaitees(ctx context.Context, q *dbgen.Queries, gameID int64, track string) ([]int64, error) {
-	players, err := q.GetPlayersByGame(ctx, gameID)
-	if err != nil {
-		return nil, err
-	}
-	doneFlags, err := q.ListTrackDoneByGame(ctx, gameID)
-	if err != nil {
-		return nil, err
-	}
-	done := make(map[int64]bool, len(doneFlags))
-	for _, d := range doneFlags {
-		if d.Track == track && d.Done {
-			done[d.PlayerID] = true
-		}
-	}
-	var ids []int64
-	for _, p := range players {
-		if !done[p.ID] {
-			ids = append(ids, p.ID)
-		}
-	}
-	return ids, nil
-}
-
-// prologuePlaceWaitees names track's top-ranked real player — the same
-// dummy-rank-aware lookup PlaceSetAsides's auth check uses, via the shared
-// gamepkg.TopOfTrackPlayer.
-func prologuePlaceWaitees(ctx context.Context, q *dbgen.Queries, gameID int64, track string) ([]int64, error) {
-	rankings, err := q.ListRankingsByGame(ctx, gameID)
-	if err != nil {
-		return nil, err
-	}
-	top := gamepkg.TopOfTrackPlayer(rankingRows(rankings), track)
-	if top == nil {
-		return nil, nil
-	}
-	return []int64{*top}, nil
 }
 
 // prologueClosingWaitees names every player who hasn't yet marked themselves

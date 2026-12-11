@@ -260,7 +260,8 @@ func shakeUpStepFromName(name string) (int16, bool) {
 // Body shape (only phase + players are required):
 //
 //	{
-//	  "phase": "main_event",            // or "shake_up" / "prologue_closing"
+//	  "phase": "main_event",            // or "shake_up" / "prologue_closing" /
+//	                                    //    "prologue_choosing" / "prologue_last_claim"
 //	  "players": ["alice", "bob"],
 //	  "current_row": 9,                 // optional
 //	  "rankings": {                     // optional; per-category player order,
@@ -272,6 +273,9 @@ func shakeUpStepFromName(name string) (int16, bool) {
 //	  ],
 //	  "shake_up_tokens": 5,             // optional (shake_up only)
 //	  "shake_up_step": "spending",      // optional (shake_up only): rolling|spending
+//	  "round": 2,                       // optional (prologue_choosing only): open round 1–3, default 1
+//	  "claims": 1,                      // optional (prologue_choosing only): claims already made in
+//	                                    //   that round, 0 to players-1, default 1 (mid-round)
 //	  "laws":   ["…"],                  // optional; omit => one sample law, [] => none
 //	  "rumors": ["…"]                   // optional; omit => one sample rumor, [] => none
 //	}
@@ -281,9 +285,14 @@ func shakeUpStepFromName(name string) (int16, bool) {
 // E2E suite to fast-forward past phases it isn't testing right now.
 // Mounted only when UNEASY_DEV=1.
 //
-// Every seeded game gets one sample law and rumor by default, so the
+// Every seeded game (the prologue_choosing and prologue_last_claim ones excepted: their
+// claims write their own laws) gets one sample law and rumor by default, so the
 // laws/rumors UI isn't blank when eyeballing a fresh game; pass an explicit
 // (possibly empty) "laws"/"rumors" array to override.
+//
+// prologue_choosing and prologue_last_claim reach their state by running the real claim
+// route over a fixed pick list (dev_prologue.go), not by writing rows; they take only
+// phase, players, and (choosing) round and claims.
 //
 // The fixture logic lives in package gametest, shared with the handler
 // integration tests so the two suites can't disagree about what a valid
@@ -313,6 +322,9 @@ type devSeedRequest struct {
 	Plans         []devSeedPlanReq `json:"plans"`
 	ShakeUpTokens *int16           `json:"shake_up_tokens"`
 	ShakeUpStep   *string          `json:"shake_up_step"`
+	// prologue_choosing only: the open round and the claims already made in it.
+	Round  *int `json:"round"`
+	Claims *int `json:"claims"`
 	// nil => one sample entry; an explicit (possibly empty) slice overrides.
 	Laws   *[]string `json:"laws"`
 	Rumors *[]string `json:"rumors"`
@@ -408,10 +420,21 @@ func DevSeed(s *db.Store) http.HandlerFunc {
 			return
 		}
 
-		opts, optErr := devSeedOptions(&body)
-		if optErr != "" {
-			respondErr(w, http.StatusBadRequest, optErr)
-			return
+		// The prologue seeds take their own few fields (devSeedPrologueRequest); the
+		// rest are options of the gametest seeds.
+		isPrologue := body.Phase == devPhasePrologueChoosing || body.Phase == devPhasePrologueLastClaim
+		var opts []gametest.Option
+		if !isPrologue {
+			if body.Round != nil || body.Claims != nil {
+				respondErr(w, http.StatusBadRequest, "round and claims are for prologue_choosing")
+				return
+			}
+			var optErr string
+			opts, optErr = devSeedOptions(&body)
+			if optErr != "" {
+				respondErr(w, http.StatusBadRequest, optErr)
+				return
+			}
 		}
 
 		ctx := r.Context()
@@ -424,6 +447,12 @@ func DevSeed(s *db.Store) http.HandlerFunc {
 			seeded, err = gametest.SeedShakeUp(ctx, s.Q, body.Players, opts...)
 		case "prologue_closing":
 			seeded, err = gametest.SeedPrologueClosing(ctx, s.Q, body.Players, opts...)
+		case devPhasePrologueChoosing, devPhasePrologueLastClaim:
+			var round, claims int
+			round, claims, err = devSeedPrologueRequest(&body)
+			if err == nil {
+				seeded, err = devSeedPrologue(ctx, s, body.Phase, body.Players, round, claims)
+			}
 		default:
 			respondErr(w, http.StatusBadRequest, "unknown phase: "+body.Phase)
 			return

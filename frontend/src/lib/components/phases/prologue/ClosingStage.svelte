@@ -34,6 +34,7 @@
 		Player,
 		Asset,
 		Ranking,
+		PrologueScore,
 		PrologueSheet,
 		PrologueChoice,
 		PrologueClaim,
@@ -74,6 +75,8 @@
 		claims: PrologueClaim[];
 		// Recap-only reference data (the standings, via StandingsRecap).
 		rankings: Ranking[];
+		/** What each player scored on each track: the final board's numbers and tie line. */
+		scores?: PrologueScore[];
 		laws?: Law[];
 		rumors?: Rumor[];
 		/** Tone topics the table has taken a position on — the tones row's chip. */
@@ -97,6 +100,7 @@
 		sheets,
 		claims,
 		rankings,
+		scores = [],
 		laws = [],
 		rumors = [],
 		tonesSetCount = 0,
@@ -189,8 +193,8 @@
 			onReload();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not create extra peer.';
+			// The page's resync re-reads the table and tells the view to reload, so no onReload here.
 			onResync?.();
-			onReload();
 		} finally {
 			creatingExtra = false;
 		}
@@ -261,8 +265,8 @@
 			await setClosingReady(gameID, !myReady);
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not update readiness.';
+			// The page's resync re-reads the table and tells the view to reload, so no onReload here.
 			onResync?.();
-			onReload();
 		} finally {
 			savingReady = false;
 		}
@@ -392,7 +396,7 @@
 		{#if myBlankAssets.length === 0}
 			<ChecklistRow
 				title="Give every asset a marginalia"
-				subtitle={myAssetCount === 1 ? 'Your one asset carries a note.' : `All ${myAssetCount} carry a note.`}
+				subtitle={myAssetCount === 1 ? 'Your one asset has marginalia.' : `All ${myAssetCount} have marginalia.`}
 				tone="done"
 				glyph="tick"
 			/>
@@ -464,6 +468,7 @@
 		<StandingsRecap
 			{players}
 			{rankings}
+			{scores}
 			{assets}
 			{laws}
 			{rumors}

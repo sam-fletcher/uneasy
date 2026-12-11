@@ -8,8 +8,8 @@
 
   WHAT IT SHOWS, top to bottom (docs/STYLE_GUIDE.md, "The Prologue"):
     1. The track board: every player at their real place, the dummies' ranks left
-       empty so nothing is renumbered and no line has to explain it. Nothing is
-       sorted by total: the game names no winner.
+       empty so nothing is renumbered and no line has to explain it. At the closing it
+       carries each player's number and a line when two are level; the game names no winner.
     2. A row per player, in seat order: the player's shape and name, their assets
        counted by type (the four type icons, each with a number), and a › that
        opens their retinue. Assets are shown because they measure how a player did
@@ -36,12 +36,16 @@
 	import LogMark from '#lib/components/LogMark.svelte';
 	import TrackBoard from '#lib/components/phases/prologue/TrackBoard.svelte';
 	import '#lib/components/shared/tapRow.css';
-	import type { Asset, Law, Player, Ranking, Rumor } from '#lib/api/index.js';
+	import type { Asset, Law, Player, PrologueScore, Ranking, Rumor } from '#lib/api/index.js';
 	import { RETINUE_TYPE_ORDER, retinueTallies } from '#lib/prologue/closing.js';
 
 	interface Props {
 		players: Player[];
 		rankings: Ranking[];
+		/** What each player scored on each track when the rankings were written: the closing passes it,
+		 *  and the board then shows the numbers and a line when two players are level. The end screen
+		 *  passes none, because its ranks have moved since. */
+		scores?: PrologueScore[];
 		assets: Asset[];
 		laws: Law[];
 		rumors: Rumor[];
@@ -53,8 +57,18 @@
 		onOpenRumors?: () => void;
 	}
 
-	const { players, rankings, assets, laws, rumors, currentPlayerID, onOpenRetinue, onOpenLaws, onOpenRumors }: Props =
-		$props();
+	const {
+		players,
+		rankings,
+		scores,
+		assets,
+		laws,
+		rumors,
+		currentPlayerID,
+		onOpenRetinue,
+		onOpenLaws,
+		onOpenRumors,
+	}: Props = $props();
 
 	const tallies = $derived(retinueTallies(players, assets));
 	const rows = $derived(
@@ -103,7 +117,7 @@
 {/snippet}
 
 <section class="recap" aria-label="How the table stands">
-	<TrackBoard {players} {rankings} {currentPlayerID} showCards={false} activeTrack={null} />
+	<TrackBoard {players} {rankings} {currentPlayerID} {scores} />
 
 	<div class="recap-list">
 		{#each rows as { player, tally } (player.id)}

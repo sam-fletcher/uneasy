@@ -1,22 +1,19 @@
 package handler
 
-// handler/prologue_ranking.go — Ranking sub-flow endpoints (Phase 4b).
+// handler/prologue_ranking.go — How the Prologue is ranked, and what follows it.
 //
 // State machine driven by games.prologue_ranking_step:
 //
-//   declare_power → place_set_asides_power → declare_knowledge →
-//   place_set_asides_knowledge → declare_esteem → place_set_asides_esteem →
-//   closing → main_event
+//   NULL (choosing, three rounds) → closing → main_event
 //
-// place_set_asides_X is skipped automatically if a track has no set-aside
-// players; track resolution (in prologue_committed_hearts.go) advances
-// directly to the next declare step. Every player count converges on
-// closing once ranking finishes.
+// Points rank everyone (game/prologue_points.go). There is no step where players declare or
+// spend anything: the claim that ends round 3 ranks all three tracks inside its own
+// transaction and the game goes straight to the closing. The book's step 6, where the top
+// player orders the players with nothing on a track, is gone too, so players level on a track are
+// parted by whose last claim came first.
 //
-// The main_event transition is no longer automatic on the last ranking
-// action: closing is a gated step (handler/prologue_closing.go) where every
-// player must ready up — main characters named, extra peers created in ≤3p
-// games — before advanceToMainEvent runs.
+// The closing is a gated step (handler/prologue_closing.go) where every player must ready up —
+// main characters named, extra peers created in ≤3p games — before advanceToMainEvent runs.
 
 import (
 	"context"
@@ -34,37 +31,8 @@ import (
 	"uneasy/model"
 )
 
-// trackForStep returns the ranking track ("power"/"knowledge"/"esteem")
-// associated with a declare_X or place_set_asides_X step, or "" otherwise.
-func trackForStep(step string) string {
-	switch step {
-	case gamepkg.PrologueStepDeclarePower, gamepkg.PrologueStepPlaceSetAsidesPower:
-		return gamepkg.PrologueTrackPower
-	case gamepkg.PrologueStepDeclareKnowledge, gamepkg.PrologueStepPlaceSetAsidesKnow:
-		return gamepkg.PrologueTrackKnowledge
-	case gamepkg.PrologueStepDeclareEsteem, gamepkg.PrologueStepPlaceSetAsidesEsteem:
-		return gamepkg.PrologueTrackEsteem
-	}
-	return ""
-}
-
-// declareStepFor returns the declare step that puts `track` up for
-// commitments.
-func declareStepFor(track string) string {
-	return "declare_" + track
-}
-
-// isDeclareStep reports whether `step` is one of the three declare steps — the
-// only steps where players commit ANY cards, and so the only ones the
-// nobody-can-act check applies to.
-func isDeclareStep(step string) bool {
-	track := trackForStep(step)
-	return track != "" && step == declareStepFor(track)
-}
-
 // rankingRows converts sqlc's []dbgen.Ranking to []gamepkg.RankingRow, the
-// dbgen-free view the game package's ranking helpers (TopOfTrackPlayer,
-// ShakeUpTurnOrder, ...) operate on.
+// dbgen-free view the game package's ranking helpers (ShakeUpTurnOrder, ...) operate on.
 func rankingRows(rankings []dbgen.Ranking) []gamepkg.RankingRow {
 	rows := make([]gamepkg.RankingRow, 0, len(rankings))
 	for _, rk := range rankings {
@@ -83,30 +51,6 @@ func modelCategoryForTrack(track string) model.RankingCategory {
 		return model.CategoryKnowledge
 	case gamepkg.PrologueTrackEsteem:
 		return model.CategoryEsteem
-	}
-	return ""
-}
-
-// nextDeclareStepAfter returns the next declare step after finishing track,
-// or "" if there is no next track (i.e. esteem was the last).
-func nextDeclareStepAfter(track string) string {
-	switch track {
-	case gamepkg.PrologueTrackPower:
-		return gamepkg.PrologueStepDeclareKnowledge
-	case gamepkg.PrologueTrackKnowledge:
-		return gamepkg.PrologueStepDeclareEsteem
-	}
-	return ""
-}
-
-func placeSetAsidesStepFor(track string) string {
-	switch track {
-	case gamepkg.PrologueTrackPower:
-		return gamepkg.PrologueStepPlaceSetAsidesPower
-	case gamepkg.PrologueTrackKnowledge:
-		return gamepkg.PrologueStepPlaceSetAsidesKnow
-	case gamepkg.PrologueTrackEsteem:
-		return gamepkg.PrologueStepPlaceSetAsidesEsteem
 	}
 	return ""
 }
@@ -136,168 +80,30 @@ func loadGameForPrologue(w http.ResponseWriter, ctx context.Context, q *dbgen.Qu
 	return &game
 }
 
-// ── Place set-asides ─────────────────────────────────────────────────────────
+// ── Place set-asides (gone) ──────────────────────────────────────────────────
 
-// PlaceSetAsides handles POST /api/games/{id}/prologue/place-set-asides.
-//
-// Body: {"ordering": [player_id, ...]}.
-//
-// Caller must be the top-ranked player on the current track. The ordering must
-// be a permutation of the set-aside players (those not yet given a
-// rankings.rank for this track). Server appends them to the rankings, then
-// advances to the next declare step (or closing, once esteem is done).
-//
-//nolint:gocognit,gocyclo,cyclop,funlen // place set-asides validates auth, permutation, and advances the step machine
-func PlaceSetAsides(s *db.Store, manager *hub.Manager) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		gameID, player, ok := parseGamePlayer(w, r, s.Q)
-		if !ok {
-			return
-		}
-		ctx := r.Context()
-		game := loadGameForPrologue(w, ctx, s.Q, gameID)
-		if game == nil {
-			return
-		}
-		if game.Phase != model.PhasePrologue || game.PrologueRankingStep == nil {
-			respondErr(w, http.StatusConflict, "ranking is not active")
-			return
-		}
-		track := trackForStep(*game.PrologueRankingStep)
-		if track == "" || *game.PrologueRankingStep != placeSetAsidesStepFor(track) {
-			respondErr(w, http.StatusConflict, "not currently placing set-asides")
-			return
-		}
+// PlaceSetAsidesGone answers POST /api/tables/{id}/prologue/place-set-asides, the route
+// behind the book's step 6, which no longer exists: ranking is automatic and the players
+// with nothing on a track are tied at zero. A tab left open across the deploy can still
+// post here, and gets a plain 410 saying why rather than a 404 that the single-page
+// fallback could dress up as a page, or a 500.
+func PlaceSetAsidesGone() http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		respondErr(w, http.StatusGone, "Rankings are set automatically now. Reload the page.")
+	}
+}
 
-		// Caller must be the player at the top of this track. Per PROLOGUE_RULES
-		// step 6, "the player at the top of each track adds the set-aside players"
-		// — that's the highest-status *real* player, i.e. the non-dummy ranking
-		// with the lowest rank number. We can't assume rank 1: in 2–3 player games
-		// dummy tokens occupy rank 1 (see gamepkg.DummyRanks), so the top
-		// player there sits at rank 2.
-		rankings, err := s.Q.ListRankingsByGame(ctx, gameID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load rankings", err)
-			return
-		}
-		cat := modelCategoryForTrack(track)
-		topPlayer := gamepkg.TopOfTrackPlayer(rankingRows(rankings), string(cat))
-		if topPlayer == nil || *topPlayer != player.ID {
-			respondErr(w, http.StatusForbidden, "only the top-ranked player in this ranking can place set-asides")
-			return
-		}
+// ── Declaring, committed hearts and the ranking read (gone) ─────────────────
 
-		// Set-asides = players in this game with no ranking on this track.
-		players, err := s.Q.GetPlayersByGame(ctx, gameID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load players", err)
-			return
-		}
-		ranked := map[int64]bool{}
-		for _, rk := range rankings {
-			if rk.Category == cat && rk.PlayerID != nil {
-				ranked[*rk.PlayerID] = true
-			}
-		}
-		expected := []int64{}
-		for _, p := range players {
-			if !ranked[p.ID] {
-				expected = append(expected, p.ID)
-			}
-		}
-
-		var body struct {
-			Ordering []int64 `json:"ordering"`
-		}
-		if err = json.NewDecoder(r.Body).Decode(&body); err != nil {
-			respondErr(w, http.StatusBadRequest, "invalid JSON")
-			return
-		}
-		if !isPermutation(body.Ordering, expected) {
-			respondErr(w, http.StatusBadRequest, "ordering must be a permutation of the set-aside players")
-			return
-		}
-
-		// Find which open ranks remain unassigned for this track.
-		taken := map[int16]bool{}
-		for _, rk := range rankings {
-			if rk.Category == cat {
-				taken[rk.Rank] = true
-			}
-		}
-		open := []int16{}
-		for _, rank := range gamepkg.OpenRanks(len(players)) {
-			if !taken[rank] {
-				open = append(open, rank)
-			}
-		}
-		if len(open) != len(body.Ordering) {
-			respondErr(w, http.StatusInternalServerError, "rank slot count mismatch")
-			return
-		}
-		for i, pid := range body.Ordering {
-			pidPtr := pid
-			err = s.Q.UpsertRanking(ctx, dbgen.UpsertRankingParams{
-				GameID: gameID, PlayerID: &pidPtr, Category: cat, Rank: open[i],
-			})
-			if err != nil {
-				respondInternalErr(w, r, "could not set ranking", err)
-				return
-			}
-		}
-
-		// Insert dummy rows for any rank slot still empty (only happens
-		// if the auto-ranked + set-aside count is still less than open
-		// slots, which shouldn't, but kept here for safety).
-		if err = fillDummyRanks(ctx, s.Q, gameID, cat, len(players)); err != nil {
-			respondErr(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-
-		// Build the final ordering for broadcast.
-		updated, _ := s.Q.ListRankingsByGame(ctx, gameID)
-		final := make([]int64, 0, 5)
-		for r := int16(1); r <= 5; r++ {
-			for _, rk := range updated {
-				if rk.Category == cat && rk.Rank == r && rk.PlayerID != nil {
-					final = append(final, *rk.PlayerID)
-				}
-			}
-		}
-		broadcastEvent(manager, gameID, model.EventPrologueSetAsidesPlaced, model.PrologueSetAsidesPlacedPayload{
-			Track: track, Ranked: final,
-		})
-		broadcastEvent(manager, gameID, model.EventRankingsUpdated, model.RankingsUpdatedPayload{Rankings: updated})
-		EmitPrologueTrackRanked(ctx, s.Q, manager, gameID, track)
-
-		// Advance step.
-		nextStep := nextDeclareStepAfter(track)
-		if nextStep == "" {
-			nextStep = gamepkg.PrologueStepClosing
-		}
-		if err = setRankingStep(ctx, s.Q, gameID, nextStep); err != nil {
-			respondErr(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		broadcastEvent(manager, gameID, model.EventPrologueRankingStepChanged,
-			model.PrologueRankingStepChangedPayload{Step: nextStep})
-		if nextStep == gamepkg.PrologueStepClosing {
-			EmitPrologueClosingEntered(ctx, s.Q, manager, gameID)
-		}
-		// The third way into a declare step, alongside enterPrologueRanking and
-		// resolveTrack's own advance: it too can land on a track nobody can act
-		// on, and would then wait forever for a Done that never comes.
-		if err = autoResolveIfNobodyCanDeclare(ctx, s.Q, manager, gameID); err != nil {
-			respondInternalErr(w, r, "could not settle a ranking no one can play", err)
-			return
-		}
-		// Re-read rather than report `nextStep`: the check above may have run
-		// the game on several steps further.
-		if fresh, fErr := s.Q.GetGameByID(ctx, gameID); fErr == nil && fresh.PrologueRankingStep != nil {
-			nextStep = *fresh.PrologueRankingStep
-		}
-
-		respond(w, http.StatusOK, map[string]any{"track": track, "next_step": nextStep})
+// PrologueDeclarationGone answers the three routes the points ranking removed: POST
+// .../committed-hearts, POST .../done and GET .../ranking-state. Nothing is declared or spent
+// any more, so there is no state to read or commit. A tab opened before the deploy still calls
+// them (its reload() always reads ranking-state), and a bare 404 would reach the player as a
+// JSON-parse error or the single-page fallback's page, so it gets the same plain 410 as
+// place-set-asides.
+func PrologueDeclarationGone() http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		respondErr(w, http.StatusGone, "The Prologue is ranked by points now. Reload the page.")
 	}
 }
 
@@ -523,35 +329,116 @@ func CreateExtraPeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-func loadPrologueCards(ctx context.Context, q *dbgen.Queries, gameID int64) ([]gamepkg.PlayerCard, error) {
+// loadPointsFacts reads everything the points read (game.PointsFacts) for a game whose three
+// rounds are over: the table's players, the cards held, the slots that brought no asset, the
+// assets held and the claims in the order they were made. The assets keep their card links until
+// the rankings are written, which is how a tile's own asset is told from a card's.
+func loadPointsFacts(ctx context.Context, q *dbgen.Queries, gameID int64) (gamepkg.PointsFacts, error) {
+	players, err := q.GetPlayersByGame(ctx, gameID)
+	if err != nil {
+		return gamepkg.PointsFacts{}, err
+	}
+	facts := gamepkg.PointsFacts{OpenRound: gamepkg.ClosedRound}
+	for _, p := range players {
+		facts.Players = append(facts.Players, p.ID)
+	}
+	claims, err := q.ListPrologueClaimOrderByGame(ctx, gameID) // ordered by id: the order made
+	if err != nil {
+		return gamepkg.PointsFacts{}, err
+	}
+	for _, c := range claims {
+		facts.Claims = append(facts.Claims, gamepkg.PointsClaim{PlayerID: c.PlayerID, Round: int(c.TurnNumber)})
+	}
 	rows, err := q.ListPlayerCardsByGame(ctx, gameID)
 	if err != nil {
-		return nil, err
+		return gamepkg.PointsFacts{}, err
 	}
-	out := make([]gamepkg.PlayerCard, 0, len(rows))
 	for _, r := range rows {
 		if len(r.CardSuit) == 0 {
 			continue
 		}
-		out = append(out, gamepkg.PlayerCard{
-			PlayerID: r.PlayerID,
-			Suit:     rune(r.CardSuit[0]),
-			Value:    r.CardValue,
-		})
+		card := gamepkg.PointsCard{
+			PlayerID: r.PlayerID, Suit: rune(r.CardSuit[0]), Value: r.CardValue, MovedByTake: r.MovedByTake,
+		}
+		if r.PeerTrack != nil {
+			card.PeerTrack = *r.PeerTrack
+		}
+		if r.MovedRound != nil {
+			card.MovedRound = int(*r.MovedRound)
+		}
+		facts.Cards = append(facts.Cards, card)
 	}
-	return out, nil
+	anys, err := q.ListPrologueSlotAnysByGame(ctx, gameID)
+	if err != nil {
+		return gamepkg.PointsFacts{}, err
+	}
+	for _, a := range anys {
+		// A row with no recorded score is from before the score was kept, which only a database
+		// from the branch's own history can hold: it scores nothing rather than a guess.
+		pts := 0
+		if a.Points != nil {
+			pts = int(*a.Points)
+		}
+		facts.Slots = append(facts.Slots, gamepkg.PointsSlot{PlayerID: a.PlayerID, Points: pts})
+	}
+	facts.Assets, err = loadPointsAssets(ctx, q, gameID, claims)
+	if err != nil {
+		return gamepkg.PointsFacts{}, err
+	}
+	return facts, nil
 }
 
-// persistTrackRanks writes auto-ranked players to the open slots (skipping
-// dummy positions). If setAside is non-nil, it's appended after the
-// auto-ranked portion. Existing rankings for this track are cleared first.
+// loadPointsAssets reads every live asset the points count: all but the main character, which
+// everyone has exactly one of. Each costs 5 on every track; the ones no card made are a tile's own,
+// and each of those adds 7 to its type's track.
+//
+// Which ones are a tile's own comes from the claims, never from the card links: a game that main's
+// server parked at a declare step had its links cleared on entering it, so the links would call every
+// card-made asset a tile's own too. Each claim makes one asset of its sheet's type for the claimant,
+// and a tile's own asset can't be taken, so an owner holds as many tile assets of a type as they made
+// claims on sheets of that type (capped by the assets they hold). The cost is the same either way: only
+// the count of each type matters, so which asset is called the tile's own makes no difference.
+func loadPointsAssets(
+	ctx context.Context, q *dbgen.Queries, gameID int64, claims []dbgen.ListPrologueClaimOrderByGameRow,
+) ([]gamepkg.PointsAsset, error) {
+	rows, err := q.ListAssetsByGame(ctx, gameID)
+	if err != nil {
+		return nil, err
+	}
+	type ownerType struct {
+		owner int64
+		typ   string
+	}
+	tileLeft := map[ownerType]int{}
+	for _, c := range claims {
+		if typ := gamepkg.AssetTypeForSheet(c.SheetType); typ != "" {
+			tileLeft[ownerType{c.PlayerID, typ}]++
+		}
+	}
+	assets := make([]gamepkg.PointsAsset, 0, len(rows))
+	for _, a := range rows {
+		if a.IsMainCharacter {
+			continue
+		}
+		key := ownerType{a.OwnerID, string(a.AssetType)}
+		own := tileLeft[key] > 0
+		if own {
+			tileLeft[key]--
+		}
+		assets = append(assets, gamepkg.PointsAsset{OwnerID: a.OwnerID, Type: key.typ, CardAsset: !own})
+	}
+	return assets, nil
+}
+
+// persistTrackRanks writes the ranking (every player, highest first) to the open slots,
+// skipping dummy positions. Existing rankings for this track are cleared first.
 func persistTrackRanks(
 	ctx context.Context,
 	q *dbgen.Queries,
 	gameID int64,
 	track string,
 	playerCount int,
-	autoRanked, setAside []int64,
+	ranked []int64,
 ) error {
 	cat := modelCategoryForTrack(track)
 	// Clear existing track rankings before writing — easier than reasoning
@@ -563,12 +450,10 @@ func persistTrackRanks(
 	}
 
 	open := gamepkg.OpenRanks(playerCount)
-	all := append([]int64(nil), autoRanked...)
-	all = append(all, setAside...)
-	if len(all) > len(open) {
+	if len(ranked) > len(open) {
 		return errors.New("too many players for open ranks")
 	}
-	for i, pid := range all {
+	for i, pid := range ranked {
 		pidPtr := pid
 		if err := q.UpsertRanking(ctx, dbgen.UpsertRankingParams{
 			GameID: gameID, PlayerID: &pidPtr, Category: cat, Rank: open[i],
@@ -576,15 +461,12 @@ func persistTrackRanks(
 			return fmt.Errorf("set ranking: %w", err)
 		}
 	}
-	if err := fillDummyRanks(ctx, q, gameID, cat, playerCount); err != nil {
-		return err
-	}
-	return nil
+	return fillDummyRanks(ctx, q, gameID, cat, playerCount)
 }
 
 // fillDummyRanks writes nil-player_id rows for every rank slot that's not
 // already occupied — covers dummy positions for <5-player games. Called
-// after the auto-ranked + set-aside writes are done.
+// after the ranking is written.
 func fillDummyRanks(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -608,7 +490,7 @@ func fillDummyRanks(
 			continue
 		}
 		if !slices.Contains(dummies, r) {
-			continue // not a dummy slot, leave empty (caller fills with set-asides)
+			continue // not a dummy slot
 		}
 		err = q.UpsertRanking(ctx, dbgen.UpsertRankingParams{
 			GameID: gameID, PlayerID: nil, Category: cat, Rank: r,
@@ -636,20 +518,83 @@ func setRankingStep(ctx context.Context, q *dbgen.Queries, gameID int64, step st
 	return nil
 }
 
-// isPermutation returns true when xs is a reordering of ys (same multiset).
-func isPermutation(xs, ys []int64) bool {
-	if len(xs) != len(ys) {
-		return false
+// rankPrologue ranks every player on all three tracks by points, writes the rankings and each
+// player's scores, and moves the game to the closing. It runs inside the transaction of the
+// claim that ends round 3, under the game's row lock, so it happens once however many claims
+// were in flight; the events it makes are held until that commit.
+//
+// The assets lose their card links here, once the points have read them: the cards live with the
+// player from now on, not the asset.
+func rankPrologue(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, gameID int64) error {
+	facts, err := loadPointsFacts(ctx, q, gameID)
+	if err != nil {
+		return err
 	}
-	count := map[int64]int{}
-	for _, v := range ys {
-		count[v]++
+	ranked := gamepkg.RankTracks(facts)
+	points := gamepkg.TrackPoints(facts)
+	for _, track := range gamepkg.PointsTracks {
+		if err := persistTrackRanks(ctx, q, gameID, track, len(facts.Players), ranked[track]); err != nil {
+			return err
+		}
+		for _, id := range facts.Players {
+			if err := q.SetPrologueScore(ctx, dbgen.SetPrologueScoreParams{
+				GameID: gameID, PlayerID: id, Track: track, Points: int16(points[id][track]),
+			}); err != nil {
+				return fmt.Errorf("keep the score: %w", err)
+			}
+		}
+		broadcastEvent(manager, gameID, model.EventPrologueTrackRanked,
+			model.PrologueTrackRankedPayload{Track: track, Ranked: ranked[track]})
 	}
-	for _, v := range xs {
-		count[v]--
-		if count[v] < 0 {
-			return false
+	if updated, lerr := q.ListRankingsByGame(ctx, gameID); lerr == nil {
+		broadcastEvent(manager, gameID, model.EventRankingsUpdated, model.RankingsUpdatedPayload{Rankings: updated})
+	}
+	if err := setRankingStep(ctx, q, gameID, gamepkg.PrologueStepClosing); err != nil {
+		return err
+	}
+	broadcastEvent(manager, gameID, model.EventPrologueRankingStepChanged,
+		model.PrologueRankingStepChangedPayload{Step: gamepkg.PrologueStepClosing})
+	for _, track := range gamepkg.PointsTracks {
+		EmitPrologueTrackRanked(ctx, q, manager, gameID, track)
+	}
+	if err := q.ClearAssetLinkedCards(ctx, gameID); err != nil {
+		return fmt.Errorf("detach card links: %w", err)
+	}
+	EmitPrologueClosingEntered(ctx, q, manager, gameID)
+	return nil
+}
+
+// SettleParkedRankings runs once at start-up. A game parked at one of the steps the Prologue used
+// to rank by (a declare step, or the book's set-aside step) has no screen left to leave it by: the
+// rankings are points now, and nothing can be declared or spent. Each such game is ranked by points
+// here and moved to the closing, in one transaction under the game lock like every other ranking,
+// so a request landing on a game while the server starts (a rolling deploy) queues behind it.
+// Its old placements are ignored: a heart it spent counts as the peer it is, and a heart with no
+// track scores nothing and still costs 5. A game that reaches such a step on the old server after
+// this has run is settled by the next start-up. Failures are returned per game; the caller logs
+// them and starts anyway.
+func SettleParkedRankings(ctx context.Context, s *db.Store, manager *hub.Manager) []error {
+	ids, err := s.Q.ListGamesParkedAtOldRanking(ctx)
+	if err != nil {
+		return []error{err}
+	}
+	var errs []error
+	for _, id := range ids {
+		if err := inTx(ctx, s, manager, func(tx *PlanDeps) error {
+			locked, lErr := tx.Q.LockGameForTurnEnd(ctx, id)
+			if lErr != nil {
+				return lErr
+			}
+			// Re-read under the lock: a game another request already moved on is left alone.
+			step := locked.PrologueRankingStep
+			if locked.Phase != model.PhasePrologue || step == nil ||
+				(!strings.HasPrefix(*step, "declare_") && !strings.HasPrefix(*step, "place_set_asides_")) {
+				return nil
+			}
+			return rankPrologue(ctx, tx.Q, tx.Manager, id)
+		}); err != nil {
+			errs = append(errs, fmt.Errorf("game %d: %w", id, err))
 		}
 	}
-	return true
+	return errs
 }

@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from 'svelte/server';
 import ChoiceStatus from './phases/prologue/ChoiceStatus.svelte';
-import SetAsidePlacer from './phases/prologue/SetAsidePlacer.svelte';
+import PrologueHelp from './phases/prologue/PrologueHelp.svelte';
+import StandingStrip from './phases/prologue/StandingStrip.svelte';
 import TrackBoard from './phases/prologue/TrackBoard.svelte';
 import TileSlot from './phases/prologue/TileSlot.svelte';
 import StandingsRecap from './shared/StandingsRecap.svelte';
@@ -65,17 +66,31 @@ const asset = (id: number, owner: number, type: Asset['asset_type']): Asset =>
 	({ id, owner_id: owner, creator_id: owner, asset_type: type, name: `a${id}`, is_destroyed: false }) as Asset;
 
 describe('choosing: the status line and the pips', () => {
-	const props = { chosen: 4, total: 9, unspent: 1 };
+	const props = { unspent: 1 };
 
-	it('on your move it adds the one instruction, and nothing about whose turn it is', () => {
+	it('on your move it is the one instruction, and nothing about whose turn it is', () => {
 		const t = text(html(ChoiceStatus, { ...props, isMyTurn: true }));
-		expect(t).toContain('4 of 9 tiles chosen. Claim one from any category.');
+		expect(t).toBe('Claim one tile from any category.');
 		expect(t).not.toMatch(/your turn|is choosing/i);
 	});
 
-	it('a watcher gets the count alone: the heading says whose move it is', () => {
-		const t = text(html(ChoiceStatus, { ...props, isMyTurn: false }));
-		expect(t).toBe('4 of 9 tiles chosen.');
+	// The round is the title bar's ("Prologue · Round 2") and the count of tiles chosen is shown
+	// nowhere (owner, 2026-12-09).
+	it('names no round and no count of tiles chosen, in any state', () => {
+		for (const st of [{ isMyTurn: true }, { isMyTurn: false }]) {
+			const t = text(html(ChoiceStatus, { ...props, ...st }));
+			expect(t).not.toMatch(/round|\d+ of \d+|tiles chosen/i);
+		}
+	});
+
+	it('says nothing while no one is owed, and keeps the pips where they were', () => {
+		const out = html(ChoiceStatus, { ...props, isMyTurn: false });
+		expect(text(out)).toBe('');
+		expect(out.match(/choice-pip/g)).toHaveLength(3);
+	});
+
+	it('draws nothing at all when no one’s screen is drawn (no pips to show)', () => {
+		expect(html(ChoiceStatus, { unspent: null, isMyTurn: false }).replace(/<!--.*?-->/g, '')).toBe('');
 	});
 
 	it('the three choices are pips: held ones solid, spent ones hollow, none of them round', () => {
@@ -94,11 +109,12 @@ describe('choosing: the status line and the pips', () => {
 	it('has one height in every state, so the list and tiles never jump', () => {
 		const css = declarations(styleOf(read('phases', 'prologue', 'ChoiceStatus.svelte')));
 		const rule = (sel: string, prop: string) => css.find((d) => d.selector === sel && d.prop === prop)?.value;
-		// Two lines of the line's own type (line-height 1.5): 3 × 14px.
-		expect(rule('.choice-status', 'height')).toBe('calc(var(--text-small) * 3)');
+		// One line of the line's own type (line-height 1.5): 1.5 × 14px, the instruction's line, with
+		// the pips centred on it. A minimum, so a line that does wrap grows the box instead of being cut.
+		expect(rule('.choice-status', 'min-height')).toBe('calc(var(--text-small) * 1.5)');
+		expect(rule('.choice-status', 'align-items')).toBe('center');
 		expect(rule('.status-line', 'line-height')).toBe('1.5');
-		// The watcher's line is one line, the mover's wraps to two, and neither can grow past two.
-		expect(rule('.status-line', 'line-clamp')).toBe('2');
+		expect(rule('.status-line', 'line-clamp')).toBeUndefined();
 		// Whatever the state, the markup is the same box with the same pips.
 		const states = [{ isMyTurn: true }, { isMyTurn: false }];
 		for (const st of states) {
@@ -109,9 +125,9 @@ describe('choosing: the status line and the pips', () => {
 	});
 
 	it("has no confirmation line: your claim goes straight to the next player's copy", () => {
-		const t = text(html(ChoiceStatus, { ...props, isMyTurn: false }));
-		expect(t).toBe('4 of 9 tiles chosen.');
-		expect(t).not.toMatch(/Claimed|made \d+ assets?|took /);
+		for (const st of [{ isMyTurn: true }, { isMyTurn: false }]) {
+			expect(text(html(ChoiceStatus, { ...props, ...st }))).not.toMatch(/Claimed|made \d+ assets?|took /);
+		}
 	});
 });
 
@@ -119,7 +135,7 @@ describe('a tile slot', () => {
 	const holder = { display_name: 'bob', token_color: null, seat_order: 2 };
 
 	it("a take is the take blue with the holder's shape after it, labelled with their name", () => {
-		const out = html(TileSlot, { suit: 'D', state: 'steal', holder });
+		const out = html(TileSlot, { suit: 'D', state: 'take', holder });
 		expect(out).toMatch(/class="track-code[^"]*take/);
 		expect(text(out)).toContain('KNO');
 		// The shape, so a take doesn't rest on colour alone, and it names the holder.
@@ -128,16 +144,31 @@ describe('a tile slot', () => {
 		expect(out.indexOf('track-code')).toBeLessThan(out.indexOf('data-shape'));
 	});
 
-	it('a slot you already hold is struck and dimmed, with no take and no shape', () => {
-		const out = html(TileSlot, { suit: 'C', state: 'mine', holder });
-		expect(out).toMatch(/class="tile-slot[^"]*inert/);
-		expect(out).not.toMatch(/track-code[^"]*take/);
-		expect(out).not.toContain('data-shape');
+	it('a slot with no asset is the no-asset dash then the word ALL: no asset icon, no strike, no take, no shape', () => {
+		// A club (POW, a holding) with no asset this round: it makes no asset, so the asset icon's
+		// place holds the dash, which says "no asset" (owner, 2026-12-10), and it scores on every
+		// track, so the code is ALL.
+		const out = html(TileSlot, { suit: 'C', state: 'any', holder });
+		expect(text(out)).toContain('ALL');
+		expect(text(out)).not.toContain('POW');
+		expect(out).toContain('no-asset-glyph');
+		expect(out).toContain('aria-label="no asset"');
+		expect(out.indexOf('no-asset-glyph')).toBeLessThan(out.indexOf('track-code'));
+		expect(out).not.toContain('type-icon');
+		expect(out).not.toMatch(/inert|take|data-shape/);
 	});
 
-	it('a fresh slot is the plain code: no box, no blue, no shape', () => {
-		const out = html(TileSlot, { suit: 'H', state: 'fresh', holder });
+	it('a heart that makes (the track not chosen yet) also reads ANY, but wears its asset icon', () => {
+		const out = html(TileSlot, { suit: 'H', state: 'make', holder });
 		expect(text(out)).toContain('ANY');
+		expect(out).toContain('type-icon');
+		// The Peer icon, not the dash: that is what tells it from a slot ANY.
+		expect(out).not.toContain('no-asset-glyph');
+	});
+
+	it('a make slot is the plain code: no box, no blue, no shape', () => {
+		const out = html(TileSlot, { suit: 'C', state: 'make', holder });
+		expect(text(out)).toContain('POW');
 		expect(out).not.toMatch(/take|inert|data-shape/);
 	});
 });
@@ -156,93 +187,273 @@ describe('track codes are plain small capitals', () => {
 	});
 });
 
-describe('ordering the unranked players', () => {
-	const order = [bob.id, carol.id];
-	const props = {
-		players,
-		setAsideOrdering: order,
-		trackName: 'Power',
-		topTrackPlayerID: alice.id,
-		onReorder: () => {},
-		onConfirm: () => {},
+// The board draws every player's number on every track, from 100 (display only), with the viewer's
+// own in deep gold; a sealed peer is a grey lock and "+94" on its holder's own box and a line under the
+// board for everyone else; and a tie gets one line (DECISIONS, "Points replace ANY: the screens").
+describe('the board: a number per player per track', () => {
+	const live = (over: Record<string, unknown> = {}) => ({
+		// alice 12 / -5 / 0, bob -3 / 20 / 0, carol 0 / 0 / 0, most points first.
+		ranked: { power: [1, 3, 2], knowledge: [2, 3, 1], esteem: [1, 2, 3] },
+		points: new Map([
+			[1, { power: 12, knowledge: -5, esteem: 0 }],
+			[2, { power: -3, knowledge: 20, esteem: 0 }],
+			[3, { power: 0, knowledge: 0, esteem: 0 }],
+		]),
+		sealed: [] as unknown[],
+		claimed: [] as number[],
+		...over,
+	});
+	const props = (l = live()) => ({ players, rankings: [], live: l, currentPlayerID: 1 });
+	const column = (out: string, name: string) => {
+		const from = out.indexOf(`aria-label="${name}"`);
+		return out.slice(from, out.indexOf('</section>', from));
 	};
 
-	it("on the top player's move: names and arrows, one sentence, and the button 'Confirm order'", () => {
-		const out = html(SetAsidePlacer, { ...props, isMyTurn: true });
-		const t = text(out);
-		expect(t).toContain('bob and carol put no cards on Power. You top the track, so you choose their order.');
-		expect(t).toContain('Confirm order');
-		// Each arrow names whom it moves.
-		expect(out).toContain('aria-label="Move bob up"');
-		expect(out).toContain('aria-label="Move carol down"');
-		// The list holds names and arrows only: no rank labels, no box title, no "set-aside".
-		expect(t).not.toMatch(/Rank \d|set-aside|placement/i);
+	it('shows each number from 100, so nobody reads a minus sign', () => {
+		const out = html(TrackBoard, props());
+		const power = column(out, 'Power');
+		expect([...power.matchAll(/data-points="(-?\d+)"[^>]*>(\d+)</g)].map((m) => [m[1], m[2]])).toEqual([
+			['12', '112'],
+			['0', '100'],
+			['-3', '97'],
+		]);
+		expect(text(out)).not.toMatch(/-\d/);
 	});
 
-	it('a watcher is told who decides, by name, and gets no controls', () => {
-		const out = html(SetAsidePlacer, { ...props, isMyTurn: false });
-		const t = text(out);
-		expect(t).toContain('alice tops the track, so alice chooses their order.');
-		expect(t).not.toContain('You top the track');
-		expect(out).not.toMatch(/aria-label="Move /);
-		expect(t).not.toContain('Confirm order');
+	it("the viewer's own number is the one marked: deep gold, the colour of their square in Your standing", () => {
+		const out = html(TrackBoard, props());
+		expect(out.match(/class="chip-num[^"]* own/g)).toHaveLength(3);
+		const css = declarations(styleOf(read('phases', 'prologue', 'TrackBoard.svelte')));
+		const rule = (sel: string, prop: string) => css.find((d) => d.selector === sel && d.prop === prop)?.value;
+		expect(rule('.chip-num', 'font-size')).toBe('var(--text-small)'); // 14px
+		expect(rule('.chip-num', 'color')).toBe('var(--color-text-secondary)');
+		expect(rule('.chip-num.own', 'color')).toBe('var(--color-text-gold)');
 	});
 
-	it('the three-name case reads as a list', () => {
-		// Tags removed without a space, so a comma stays against the name before it.
-		const out = html(SetAsidePlacer, { ...props, setAsideOrdering: [alice.id, bob.id, carol.id], isMyTurn: false });
-		const t = out
-			.replace(/<!--[\s\S]*?-->/g, '')
-			.replace(/<[^>]+>/g, '')
-			.replace(/\s+/g, ' ');
-		expect(t).toContain('alice, bob and carol put no cards on Power.');
+	it('orders each track by its points, and the dummies hold the ranks nobody can', () => {
+		const out = html(TrackBoard, props());
+		const power = column(out, 'Power');
+		expect(power.indexOf('alice')).toBeLessThan(power.indexOf('carol'));
+		expect(power.indexOf('carol')).toBeLessThan(power.indexOf('bob'));
+		expect(power).toContain('rank 1, unclaimed');
+		expect(power).toContain('rank 5, unclaimed');
+	});
+
+	it('draws no arrow of its own', () => {
+		expect(html(TrackBoard, props())).not.toMatch(/move-mark|↑|↓/);
+	});
+
+	it("the viewer's own sealed peer is a grey lock and +N after the number, on the box of the track they picked", () => {
+		const sealed = [
+			{ player_id: 1, card_id: 8, points: 94, track: 'esteem' },
+			{ player_id: 1, card_id: 9, points: 92, track: 'esteem' },
+		];
+		const out = html(TrackBoard, props(live({ sealed })));
+		// Summed on the one track, never on another box, and never as a line under the board.
+		expect(column(out, 'Esteem')).toContain('+186');
+		expect(column(out, 'Power')).not.toMatch(/sealed-own/);
+		expect(out).not.toContain('class="note sealed');
+		// The number itself does not include it yet.
+		expect(column(out, 'Esteem')).toContain('data-points="0">100<');
+	});
+
+	it('a copy drawn as bob still shows alice, who is looking, where her own pick went, and no one else', () => {
+		const sealed = [
+			{ player_id: 1, card_id: 8, points: 94, track: 'esteem' },
+			{ player_id: 3, card_id: 9, points: 93, track: null },
+		];
+		const copy = html(TrackBoard, { ...props(live({ sealed })), currentPlayerID: 2, viewerID: 1 });
+		expect(column(copy, 'Esteem')).toContain('+94'); // alice's own box
+		expect(copy.match(/sealed-own/g)).toHaveLength(1);
+		// carol's is a line, and alice's pick is not repeated as one.
+		const lines = [...copy.matchAll(/<li class="note sealed[^>]*>([\s\S]*?)<\/li>/g)].map((m) => text(m[1]));
+		expect(lines).toEqual(['carol +93 ANY when the round ends']);
+		// Drawn as bob with bob looking: alice's pick is only a line, as it is to anyone else.
+		const bobs = html(TrackBoard, { ...props(live({ sealed })), currentPlayerID: 2 });
+		expect(bobs).not.toContain('sealed-own');
+		expect(bobs.match(/<li class="note sealed/g)).toHaveLength(2);
+	});
+
+	it("another player's sealed peer is one short line under the board, never on a box", () => {
+		const sealed = [{ player_id: 3, card_id: 8, points: 94, track: null }];
+		const out = html(TrackBoard, props(live({ sealed })));
+		expect(out).not.toMatch(/sealed-own/);
+		const lines = [...out.matchAll(/<li class="note sealed[^>]*>([\s\S]*?)<\/li>/g)].map((m) => text(m[1]));
+		expect(lines).toEqual(['carol +94 ANY when the round ends']);
+		expect(out).toMatch(/<li class="note sealed[^>]*>\s*<svg/); // the lock leads the line
+	});
+
+	it('names the track of a viewer’s own peer on a line when this screen does not know it (a copy)', () => {
+		const sealed = [{ player_id: 1, card_id: 8, points: 94, track: null }];
+		const out = html(TrackBoard, props(live({ sealed })));
+		expect([...out.matchAll(/<li class="note sealed[^>]*>([\s\S]*?)<\/li>/g)].map((m) => text(m[1]))).toEqual([
+			'alice +94 ANY when the round ends',
+		]);
+	});
+
+	it("a sealed peer's line names its holder with their shape, as everywhere a player is named", () => {
+		const sealed = [{ player_id: 3, card_id: 8, points: 94, track: null }];
+		const line = html(TrackBoard, props(live({ sealed }))).match(/<li class="note sealed[^>]*>([\s\S]*?)<\/li>/)![1];
+		expect(line).toContain('data-shape="square"'); // carol's own shape, as in her pieces
+		expect(line).toContain('carol');
+	});
+
+	it('leaves out a sealed peer worth nothing: a round-3 take at two players says no "+0"', () => {
+		const sealed = [
+			{ player_id: 3, card_id: 8, points: 0, track: null },
+			{ player_id: 1, card_id: 9, points: 0, track: 'power' },
+		];
+		const out = html(TrackBoard, props(live({ sealed })));
+		expect(out).not.toContain('class="note sealed');
+		expect(out).not.toContain('sealed-own');
+	});
+
+	it('says nothing about ties before anyone has claimed: everyone is level at 100', () => {
+		const flat = live({
+			ranked: { power: [1, 2, 3], knowledge: [1, 2, 3], esteem: [1, 2, 3] },
+			points: new Map([1, 2, 3].map((id) => [id, { power: 0, knowledge: 0, esteem: 0 }])),
+		});
+		expect(html(TrackBoard, props(flat))).not.toContain('are level');
+	});
+
+	it('says who is level, live, between players who have claimed: the earlier last claim ranks higher', () => {
+		// alice and bob are level on Esteem at 100 and have claimed; carol has not, so she is no part of it.
+		const out = html(TrackBoard, props(live({ claimed: [1, 2] })));
+		expect(text(out)).toContain(
+			'alice and bob are level on Esteem at 100: alice finished claiming first, so ranks higher.',
+		);
+		expect(text(out)).not.toContain('carol are level');
+		expect(out.match(/class="note tie/g)).toHaveLength(1);
+		// Once carol has claimed too, the three are one group.
+		// The names are tags, so the line is read with the tags removed and no space put in their place:
+		// "alice, bob" must not come out as "alice , bob".
+		const three = html(TrackBoard, props(live({ claimed: [1, 2, 3] }))).match(
+			/<li class="note tie[^>]*>([\s\S]*?)<\/li>/,
+		)![1];
+		expect(
+			three
+				.replace(/<!--[\s\S]*?-->/g, '')
+				.replace(/<[^>]+>/g, '')
+				.replace(/\s+/g, ' ')
+				.trim(),
+		).toBe('alice, bob and carol are level on Esteem at 100: they rank in the order they finished claiming.');
+	});
+
+	it('draws the names in the tie line in their colour, with no shape, and the words around them plain', () => {
+		const out = html(TrackBoard, props(live({ claimed: [1, 2, 3] })));
+		const line = out.match(/<li class="note tie[^>]*>([\s\S]*?)<\/li>/)![1];
+		const names = [...line.matchAll(/<span class="player-name[^"]*"[^>]*--player-name-color:[^>]*>/g)];
+		expect(names).toHaveLength(3); // alice, bob and carol: each a coloured name
+		expect(line).not.toContain('labelled'); // running text: no shape before the name
+		expect(line).not.toContain('<svg');
+	});
+
+	it('draws two ties on one track, one line each', () => {
+		const dave = player(4, 'dave');
+		const four = [alice, bob, carol, dave];
+		const board = {
+			ranked: { power: [1, 2, 3, 4], knowledge: [1, 2, 3, 4], esteem: [1, 2, 3, 4] },
+			points: new Map(
+				[1, 2, 3, 4].map((id) => {
+					const v = id <= 2 ? 11 : 3;
+					return [id, { power: v, knowledge: v, esteem: v }] as const;
+				}),
+			),
+			sealed: [],
+			claimed: [1, 2, 3, 4],
+		};
+		const out = html(TrackBoard, { players: four, rankings: [], live: board, currentPlayerID: 1 });
+		const lines = [...out.matchAll(/<li class="note tie[^>]*>([\s\S]*?)<\/li>/g)].map((m) => text(m[1]));
+		expect(lines.filter((l) => l.includes('level on Power'))).toEqual([
+			'alice and bob are level on Power at 111: alice finished claiming first, so ranks higher.',
+			'carol and dave are level on Power at 103: carol finished claiming first, so ranks higher.',
+		]);
+	});
+
+	it('the closing’s board shows the kept scores and the same tie line; the plain ladder shows no numbers', () => {
+		const scores = (
+			[
+				[1, 'power', 76],
+				[2, 'power', 76],
+				[3, 'power', 0],
+				[1, 'knowledge', 0],
+				[2, 'knowledge', 0],
+				[3, 'knowledge', 0],
+				[1, 'esteem', 0],
+				[2, 'esteem', 0],
+				[3, 'esteem', 0],
+			] as const
+		).map(([player_id, track, points]) => ({ player_id, track, points }));
+		const closing = html(TrackBoard, { players, rankings: settled, currentPlayerID: 1, scores });
+		expect(column(closing, 'Power')).toContain('data-points="76">176<');
+		expect(text(closing)).toContain('alice and bob are level on Power at 176');
+		const plain = html(TrackBoard, { players, rankings: settled, currentPlayerID: 1 });
+		expect(plain).not.toMatch(/chip-num|are level/);
 	});
 });
 
-describe('the board shows the order being chosen', () => {
-	// Power has its top player and the dummies written; bob and carol are being ordered.
-	const partial: Ranking[] = [ranking(1, 'power', 1, null), ranking(2, 'power', 2, 1), ranking(3, 'power', 5, null)];
-	const board = (placing: { track: 'power'; order: number[]; ranks: number[] } | null) =>
-		html(TrackBoard, {
-			players,
-			rankings: partial,
-			cards: [],
-			committed: [],
-			doneFlags: [],
-			activeTrack: 'power',
-			currentPlayerID: 1,
-			placing,
-		});
+describe('your standing: the blue dot, and no ANY', () => {
+	const live = {
+		ranked: { power: [1, 2, 3], knowledge: [1, 2, 3], esteem: [1, 2, 3] },
+		points: new Map([
+			[1, { power: 0, knowledge: 0, esteem: 0 }],
+			[2, { power: 0, knowledge: 0, esteem: 0 }],
+			[3, { power: 0, knowledge: 0, esteem: 0 }],
+		]),
+		sealed: [],
+		claimed: [],
+	};
+	const props = { players, rankings: [], live, round: 1, peerRounds: [] as number[], currentPlayerID: 1 };
 
-	it('the unranked players are in dashed outlines at the ranks the order gives them', () => {
-		const out = board({ track: 'power', order: [3, 2], ranks: [3, 4] });
-		expect(out.match(/class="chip[^"]*tentative/g)).toHaveLength(2);
-		// carol first, so carol is at rank 3 in the Power column.
-		const power = out.slice(out.indexOf('Power, in progress now'), out.indexOf('Knowledge'));
-		expect(power.indexOf('carol')).toBeLessThan(power.indexOf('bob'));
+	it('shows the three tracks with the viewer’s square, and no count of anything to spend', () => {
+		const out = html(StandingStrip, props);
+		expect(text(out)).toMatch(/Your standing.*POW.*KNO.*EST/);
+		expect(text(out)).not.toMatch(/\bANY\b|to spend/);
+		expect(out.match(/class="mslot[^"]* you"/g)).toHaveLength(3);
 	});
 
-	it('swapping the order swaps them on the board', () => {
-		const out = board({ track: 'power', order: [2, 3], ranks: [3, 4] });
-		const power = out.slice(out.indexOf('Power, in progress now'), out.indexOf('Knowledge'));
-		expect(power.indexOf('bob')).toBeLessThan(power.indexOf('carol'));
+	it('wears no dot before a round has ended', () => {
+		expect(html(StandingStrip, props)).not.toContain('corner-mark');
 	});
 
-	it('and each says "none": they put no cards on the track, which is why they are being ordered', () => {
-		const out = board({ track: 'power', order: [3, 2], ranks: [3, 4] });
-		const power = out.slice(out.indexOf('Power, in progress now'), out.indexOf('Knowledge'));
-		expect(power.match(/none-word/g)).toHaveLength(2);
+	it('the open row is the board and nothing about spending', () => {
+		const out = html(StandingStrip, { ...props, initialOpen: true });
+		expect(out).toContain('standing-board');
+		expect(text(out)).not.toMatch(/to spend|spend it/);
+	});
+});
+
+describe('the help', () => {
+	it('says what a claim gives (make, take or no asset), and keeps its two scoring lines', () => {
+		const t = text(html(PrologueHelp));
+		expect(t).toContain('Make, take or no asset.');
+		expect(t).toContain('Besides its own asset, each tile is linked to two more');
+		expect(t).toContain('if another player has held it since an earlier round');
+		expect(t).toContain('Each track has its own score, and the highest score on a track ranks first.');
+		expect(t).toContain('Every asset you hold costs 5 on every track.');
+		// True for every linked (card) asset, one the player took included: room is kept through round 3.
+		expect(t).toContain('though a linked asset keeps room for the marginalia a take may write.');
+		// The screens say "marginalia", never "note" (owner ruling).
+		expect(t).not.toMatch(/\bnotes?\b/i);
+		// Closing's two hard gates.
+		expect(t).toContain('your main character needs a name and every asset at least one marginalia.');
 	});
 
-	it('with no placer the board is just the persisted track', () => {
-		expect(board(null)).not.toContain('tentative');
+	it('explains no number a screen shows, and leaves lateness, ties and a peer’s track to the screens', () => {
+		const t = text(html(PrologueHelp));
+		expect(t).not.toMatch(/\d{2}\b/); // no 99, 98, 11, 10 ...: the tiles and the board show them
+		expect(t).not.toMatch(/late|tie|level|break|any track|serves|pick/i);
+		expect(t).not.toMatch(/\bspend|wild|set-aside|weight|ladder/i);
+		expect(t).not.toMatch(/\bANY\b/);
+		expect(t).not.toMatch(/\bcards?\b/i);
 	});
 
-	it('dashed is the outline and nothing fills it', () => {
-		const css = declarations(styleOf(read('phases', 'prologue', 'TrackBoard.svelte')));
-		const rule = (p: string) => css.find((d) => d.selector === '.chip.tentative' && d.prop === p)?.value;
-		expect(rule('border-style')).toBe('dashed');
-		expect(rule('background')).toBe('transparent');
+	it('draws every track code in the tiles’ code styling, never plain capitals', () => {
+		const out = html(PrologueHelp);
+		const codes = (out.match(/\b(POW|KNO|EST)\b/g) ?? []).length;
+		const styled = (out.match(/class="track-code[^"]*"[^>]*>(POW|KNO|EST)</g) ?? []).length;
+		expect(codes).toBeGreaterThan(0);
+		expect(styled).toBe(codes);
 	});
 });
 
@@ -314,13 +525,7 @@ describe('the standings recap (shared with the end screen)', () => {
 });
 
 describe('one heading per screen, and the screen is ordered by its decision', () => {
-	const files = [
-		'PrologueView.svelte',
-		'prologue/ClosingStage.svelte',
-		'prologue/HandStrip.svelte',
-		'prologue/SetAsidePlacer.svelte',
-		'prologue/ChoiceStatus.svelte',
-	];
+	const files = ['PrologueView.svelte', 'prologue/ClosingStage.svelte', 'prologue/ChoiceStatus.svelte'];
 	it('the Prologue screens draw no heading element of their own', () => {
 		for (const f of files) {
 			const markup = read('phases', f)
@@ -337,14 +542,6 @@ describe('one heading per screen, and the screen is ordered by its decision', ()
 		expect(markup.indexOf("I'm ready")).toBeGreaterThan(0);
 		expect(markup.indexOf('The stage is set')).toBeGreaterThan(markup.indexOf("I'm ready"));
 		expect(markup).not.toMatch(/Ready roster|The Stage is Set\./);
-
-		const view = read('phases', 'PrologueView.svelte').replace(/<!--[\s\S]*?-->/g, '');
-		const declare = view.slice(
-			view.indexOf("{:else if mode === 'declare'}"),
-			view.indexOf("{:else if mode === 'place'}"),
-		);
-		expect(declare.indexOf('How the rankings work')).toBeGreaterThan(0);
-		expect(declare.indexOf('How the rankings work')).toBeLessThan(declare.indexOf('<HandStrip'));
 	});
 
 	it('the closing colours no checklist title: only a done tick and the state words take a colour', () => {
@@ -354,24 +551,9 @@ describe('one heading per screen, and the screen is ordered by its decision', ()
 		expect(closing).toContain("tone: 'risk'");
 	});
 
-	it('a failed ordering says "Couldn\'t save the order." and never the server\'s own words', () => {
-		const view = read('phases', 'PrologueView.svelte');
-		const submit = view.slice(
-			view.indexOf('async function submitSetAsides'),
-			view.indexOf('// ── Phase classification'),
-		);
-		expect(submit).toContain('actionError = "Couldn\'t save the order."');
-		expect(submit).not.toMatch(/e\.message|e instanceof Error/);
-	});
-
 	it('the step labels are the headings the table page draws', () => {
 		const view = read('phases', 'PrologueView.svelte');
-		for (const label of [
-			"'choose a tile'",
-			'`spend ANY cards on ${',
-			'`order the unranked players on ${',
-			"'get ready for the Main Event'",
-		]) {
+		for (const label of ["'choose a tile'", "'get ready for the Main Event'"]) {
 			expect(view).toContain(label);
 		}
 	});

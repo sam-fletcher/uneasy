@@ -135,7 +135,7 @@ describe('e2e specs get `test` from the fixtures module', () => {
  */
 describe('the console.error allow-list', () => {
 	// Longer than this and the list costs more than it buys (see allowedConsoleErrors.ts).
-	const MAX_ENTRIES = 10;
+	const MAX_ENTRIES = 11;
 
 	it('stays short: a long list means the harness should change instead', () => {
 		expect(

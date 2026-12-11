@@ -75,6 +75,7 @@ func TestRecordPrologueChoice_EmitsLogPosts(t *testing.T) {
 	choice := gamepkg.FindPrologueChoiceByID(body.SheetType, body.TileID)
 	require.NotNil(t, choice)
 
+	body.ExpectedOutcomes = allMake(choice)
 	res, err := recordPrologueChoice(ctx, q, manager, game.ID, player.ID, body, choice)
 	require.NoError(t, err)
 
@@ -206,52 +207,57 @@ func TestValidatePlayerCanChoose(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	t.Run("active player can choose", func(t *testing.T) {
-		// Player1 is active (fewest turns initially)
+	claim := func(t *testing.T, playerID int64, turn int16, sheet, tile string) {
+		t.Helper()
+		_, err := q.CreatePrologueChoice(ctx, dbgen.CreatePrologueChoiceParams{
+			GameID: game.ID, PlayerID: playerID, SheetType: sheet, TileID: tile, TurnNumber: turn,
+		})
+		require.NoError(t, err)
+	}
+
+	t.Run("everyone can choose at once in a fresh round", func(t *testing.T) {
 		_, err := validatePlayerCanChoose(ctx, q, game.ID, player1.ID, gamepkg.PrologueSheetTitles, "Lady")
-		assert.NoError(t, err)
+		require.NoError(t, err)
+		_, err = validatePlayerCanChoose(ctx, q, game.ID, player2.ID, gamepkg.PrologueSheetTitles, "lord")
+		require.NoError(t, err, "there is no order inside a round")
 	})
 
-	t.Run("inactive player blocked", func(t *testing.T) {
-		// Player2 is not active
-		_, err := validatePlayerCanChoose(ctx, q, game.ID, player2.ID, gamepkg.PrologueSheetTitles, "lord")
-		assert.Error(t, err)
-	})
+	t.Run("one claim per round", func(t *testing.T) {
+		claim(t, player1.ID, 1, gamepkg.PrologueSheetTitles, "test_choice_1")
 
-	t.Run("turn cap (3) enforced", func(t *testing.T) {
-		// Record 3 choices for player1. The schema has a unique index on
-		// (game_id, sheet_type, tile_id), so each turn needs a distinct
-		// tile; the test only cares that *count* hits the cap, not which
-		// names were used.
-		for i := int16(1); i <= 3; i++ {
-			_, err := q.CreatePrologueChoice(ctx, dbgen.CreatePrologueChoiceParams{
-				GameID:     game.ID,
-				PlayerID:   player1.ID,
-				SheetType:  gamepkg.PrologueSheetTitles,
-				TileID:     fmt.Sprintf("test_choice_%d", i),
-				TurnNumber: i,
-			})
-			require.NoError(t, err)
-		}
-
-		// 4th choice should fail
 		_, err := validatePlayerCanChoose(ctx, q, game.ID, player1.ID, gamepkg.PrologueSheetTitles, "another")
-		assert.Error(t, err)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "already claimed in this round")
+		_, err = validatePlayerCanChoose(ctx, q, game.ID, player2.ID, gamepkg.PrologueSheetTitles, "lord")
+		assert.NoError(t, err, "the other player's round is still open")
 	})
 
 	t.Run("claimed choice blocked", func(t *testing.T) {
-		// player2 claims an artifact
-		_, err := q.CreatePrologueChoice(ctx, dbgen.CreatePrologueChoiceParams{
-			GameID:     game.ID,
-			PlayerID:   player2.ID,
-			SheetType:  gamepkg.PrologueSheetHailingFrom,
-			TileID:     "mountains",
-			TurnNumber: 1,
-		})
-		require.NoError(t, err)
+		claim(t, player2.ID, 1, gamepkg.PrologueSheetHailingFrom, "mountains")
 
-		// player1 cannot claim same artifact
-		_, err = validatePlayerCanChoose(ctx, q, game.ID, player1.ID, gamepkg.PrologueSheetHailingFrom, "mountains")
+		// The round is over (both have claimed), so player1 may claim again, but not
+		// a tile player2 already holds.
+		_, err := validatePlayerCanChoose(ctx, q, game.ID, player1.ID, gamepkg.PrologueSheetHailingFrom, "mountains")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "already been claimed")
+		_, err = validatePlayerCanChoose(ctx, q, game.ID, player1.ID, gamepkg.PrologueSheetHailingFrom, "elsewhere")
+		assert.NoError(t, err, "round 2 opened for both once round 1 ended")
+	})
+
+	t.Run("a round is not over until the slowest player has claimed", func(t *testing.T) {
+		// Player1 takes round 2 and player2 hasn't: player1 waits, and may not run
+		// ahead into round 3 on the strength of being quick.
+		claim(t, player1.ID, 2, gamepkg.PrologueSheetTitles, "test_choice_2")
+		_, err := validatePlayerCanChoose(ctx, q, game.ID, player1.ID, gamepkg.PrologueSheetTitles, "run_ahead")
+		assert.Error(t, err)
+	})
+
+	t.Run("claim cap (3) enforced", func(t *testing.T) {
+		claim(t, player2.ID, 2, gamepkg.PrologueSheetTitles, "test_choice_3")
+		claim(t, player1.ID, 3, gamepkg.PrologueSheetTitles, "test_choice_4")
+		claim(t, player2.ID, 3, gamepkg.PrologueSheetTitles, "test_choice_5")
+
+		_, err := validatePlayerCanChoose(ctx, q, game.ID, player1.ID, gamepkg.PrologueSheetTitles, "another")
 		assert.Error(t, err)
 	})
 }
@@ -383,6 +389,29 @@ func TestRecordPrologueChoice_NamesTheTileOnItsFirstLine(t *testing.T) {
 				Suit: string(choice.Cards[i].Suit), Value: choice.Cards[i].Value, Text: text,
 			})
 		}
+		// A note for each card, read only where the card is a take.
+		for _, c := range choice.Cards {
+			body.TakeNotes = append(body.TakeNotes, CardAssetText{
+				Suit: string(c.Suit), Value: c.Value, Text: "The tile's reason",
+			})
+		}
+		// A track for each card, and a marginalia for each made one: read only for a peer (a heart).
+		body.PeerTracks = []peerTrackPick{}
+		for _, c := range choice.Cards {
+			body.PeerTracks = append(body.PeerTracks, peerTrackPick{
+				Suit: string(c.Suit), Value: c.Value, Track: gamepkg.PrologueTrackPower,
+			})
+			body.PeerNotes = append(body.PeerNotes, CardAssetText{
+				Suit: string(c.Suit), Value: c.Value, Text: "Serves the tile",
+			})
+		}
+		// What the picker would show now: makes on the first claims, takes of Mara's
+		// round-1 cards on the last (they were made in an earlier round).
+		for i, o := range pickerShows(t, q, game.ID, players[who], *choice) {
+			body.ExpectedOutcomes = append(body.ExpectedOutcomes, expectedSlot{
+				Suit: string(choice.Cards[i].Suit), Value: choice.Cards[i].Value, Outcome: o,
+			})
+		}
 		_, err = recordPrologueChoice(ctx, q, manager, game.ID, players[who].ID, body, choice)
 		require.NoError(t, err)
 		after, err := q.ListGamePosts(ctx, game.ID)
@@ -400,10 +429,22 @@ func TestRecordPrologueChoice_NamesTheTileOnItsFirstLine(t *testing.T) {
 	mara := playerMark(players[0].ID, "Mara")
 	odo := playerMark(players[1].ID, "Odo")
 
-	// Turn order is round-robin: Mara, Odo, Mara, Odo. The first three claims set up cards that
-	// the fourth takes, and each of the first three is all makes.
+	// Claims alternate: Mara, Odo, Mara, Odo, Mara, Odo, one each per round. The first three set up
+	// cards that the last takes, and each of them is all makes.
+	// A heart that is made is a peer, and its serving marginalia has a line of its own straight after
+	// the peer's: peerLines is how many of those a made tile adds.
+	peerLines := func(tileID string) int {
+		n := 0
+		for _, c := range gamepkg.FindPrologueChoiceByID(gamepkg.PrologueSheetHailingFrom, tileID).Cards {
+			if c.Suit == gamepkg.SuitHearts {
+				n++
+			}
+		}
+		return n
+	}
 	capital := claim(0, "capital", "The Old Port", "Harbour Guild", "Customs House")
-	require.Len(t, capital, 3, "one line for the tile's asset, one per made card, none for the tile alone: %v", capital)
+	require.Len(t, capital, 3+peerLines("capital"),
+		"one line for the tile's asset, one per made card, a marginalia line for each made peer: %v", capital)
 	assert.Equal(t, "asset.created", capital[0].code)
 	assert.Equal(
 		t,
@@ -413,12 +454,14 @@ func TestRecordPrologueChoice_NamesTheTileOnItsFirstLine(t *testing.T) {
 		capital[0].body,
 	)
 	assert.Equal(t, "asset.created", capital[1].code)
-	assert.Equal(t, "asset.created", capital[2].code)
+	assert.Equal(t, "marginalia.added", capital[2].code, "the peer's marginalia is straight after the peer's line")
+	assert.Contains(t, capital[2].body, "Harbour Guild")
+	assert.Equal(t, "asset.created", capital[3].code)
 	assert.NotContains(t, capital[1].body, "claimed")
-	assert.NotContains(t, capital[2].body, "claimed")
+	assert.NotContains(t, capital[3].body, "claimed")
 
 	seaside := claim(1, "seaside", "Gull Rock", "Fishers' Row", "Lighthouse")
-	require.Len(t, seaside, 3, "%v", seaside)
+	require.Len(t, seaside, 3+peerLines("seaside"), "%v", seaside)
 	assert.Equal(
 		t,
 		odo+" claimed By the Seaside and created the holding **Gull Rock** with marginalia: "+curlyQuote(
@@ -428,12 +471,20 @@ func TestRecordPrologueChoice_NamesTheTileOnItsFirstLine(t *testing.T) {
 	)
 
 	nearEnemy := claim(0, "near_enemy", "The Watch Fort", "Border Mill", "Picket Line")
-	require.Len(t, nearEnemy, 3, "%v", nearEnemy)
+	require.Len(t, nearEnemy, 3+peerLines("near_enemy"), "%v", nearEnemy)
 
-	// Odo's second claim, "A Place Far Away", has H-K and H-Q: both are Mara's by now, so both
-	// cards are takes. It still opens with the tile's own asset, and posts the two takes after.
+	// Round 2 ends with Odo's claim of a tile that shares nothing; round 3 opens with Mara's.
+	desert := claim(1, "desert", "Dune House", "Wells", "Caravanserai")
+	require.Len(t, desert, 3+peerLines("desert"), "%v", desert)
+	mountains := claim(0, "mountains", "Snow Keep", "The Pass", "Watchtower")
+	require.Len(t, mountains, 3+peerLines("mountains"), "%v", mountains)
+
+	// Odo's third claim, "A Place Far Away", has H-K and H-Q: Mara made them in rounds 1 and 2,
+	// so in round 3 both cards are takes. It still opens with the tile's own asset, and posts the
+	// two takes after. (Claimed in round 2 the second would be ANY: a card made this round
+	// can't be taken.)
 	farAway := claim(1, "far_away", "Beyond the Pass")
-	require.Len(t, farAway, 3, "the tile's asset, then one take per card: %v", farAway)
+	require.Len(t, farAway, 5, "the tile's asset, then each take with its note straight after: %v", farAway)
 	assert.Equal(t, "asset.created", farAway[0].code)
 	assert.Equal(
 		t,
@@ -443,8 +494,11 @@ func TestRecordPrologueChoice_NamesTheTileOnItsFirstLine(t *testing.T) {
 		farAway[0].body,
 	)
 	assert.Equal(t, "asset.taken", farAway[1].code)
-	assert.Equal(t, "asset.taken", farAway[2].code)
+	assert.Equal(t, "marginalia.added", farAway[2].code, "the take's note follows its took line")
+	assert.Equal(t, "asset.taken", farAway[3].code)
+	assert.Equal(t, "marginalia.added", farAway[4].code)
 	assert.Contains(t, farAway[1].body, mara)
+	assert.Contains(t, farAway[2].body, "The tile's reason")
 	assert.NotContains(t, farAway[1].body, "claimed")
-	assert.NotContains(t, farAway[2].body, "claimed")
+	assert.NotContains(t, farAway[3].body, "claimed")
 }

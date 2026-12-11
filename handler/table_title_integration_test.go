@@ -34,6 +34,7 @@ type titleRow struct {
 	CurrentRow          int16                      `json:"current_row"`
 	PlanType            *string                    `json:"plan_type"`
 	TitleScene          bool                       `json:"title_scene"`
+	PrologueRound       int                        `json:"prologue_round"`
 	PrologueRankingStep *string                    `json:"prologue_ranking_step"`
 	EndingVoteOpen      bool                       `json:"ending_vote_open"`
 	ShakeUpCategory     *string                    `json:"shake_up_category"`
@@ -107,9 +108,7 @@ func TestListMyTablesTitleFields_EveryPhase(t *testing.T) {
 		setPhase(model.PhasePrologue)
 		for _, step := range []*string{
 			nil, // choosing
-			new("declare_power"), new("place_set_asides_power"),
-			new("declare_knowledge"), new("place_set_asides_knowledge"),
-			new("declare_esteem"), new("place_set_asides_esteem"),
+			new("declare_power"), new("declare_knowledge"), new("declare_esteem"),
 			new("closing"),
 		} {
 			setPrologueStep(step)

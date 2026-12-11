@@ -3,17 +3,14 @@
 package handler
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strconv"
 	"sync"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -22,167 +19,24 @@ import (
 	gamepkg "uneasy/game"
 	"uneasy/gametest"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
-// TestResolveTrack_EsteemFourPlayerNoSetAsideEntersClosing is the
-// characterization test for the esteem-stall bug: in a 4-5 player game,
-// when every player has at least one natural spade (so the esteem track
-// resolves with zero set-asides), resolveTrack's nextStep == "" branch used
-// to leave games.prologue_ranking_step as NULL — a hard stall no endpoint
-// could recover from, since PlaceSetAsides's advanceToMainEvent call was
-// never reached and no other handler moves a NULL-step prologue forward.
-//
-// After the closing-stage rewire, this same board must land on the
-// `closing` step instead of NULL.
-func TestResolveTrack_EsteemFourPlayerNoSetAsideEntersClosing(t *testing.T) {
+// TestPlaceSetAsidesGone_AnswersAStaleTabClearly: a tab left open across the deploy can
+// still post the removed set-aside route. It must get a plain 410 that says why, never a 500
+// and never a page.
+func TestPlaceSetAsidesGone_AnswersAStaleTabClearly(t *testing.T) {
 	pool := openTestDB(t)
 	q := dbgen.New(pool)
-	ctx := context.Background()
-	tg := newTestGame(t, q, 4)
+	tg := newTestGame(t, q, 3)
 
-	store := db.NewStore(pool)
-	manager := hub.NewManager()
-	manager.GetOrCreate(tg.Game.ID)
-
-	require.NoError(t, q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{
-		ID: tg.Game.ID, Phase: model.PhasePrologue,
-	}))
-	step := gamepkg.PrologueStepDeclareEsteem
-	require.NoError(t, q.SetPrologueRankingStep(ctx, dbgen.SetPrologueRankingStepParams{
-		ID: tg.Game.ID, PrologueRankingStep: &step,
-	}))
-
-	// Every player holds one natural spade (esteem's suit) — nobody has zero
-	// cards on the track, so ComputeTrackRankingFromCommitments produces no
-	// set-asides at all.
-	spadeValues := []string{"A", "2", "3", "4"}
-	// Distinct values: a card is unique per game, not per hand.
-	wildValues := []string{"K", "Q", "J", "10"}
-	for i, p := range tg.Players {
-		insertCardOK(t, ctx, q, dbgen.InsertPlayerCardParams{
-			GameID: tg.Game.ID, PlayerID: p.ID, CardSuit: "S", CardValue: spadeValues[i],
-		})
-		// ...and one unspent ANY card, which is what keeps all four of them
-		// players with a decision to make. Without one the server would count
-		// them done on the spot and resolve esteem on the FIRST post (see
-		// prologue_auto_done_integration_test.go) — correct behaviour, but a
-		// different test. This one is about where a clean esteem resolution
-		// lands, so it needs four taps to still be four taps.
-		insertCardOK(t, ctx, q, dbgen.InsertPlayerCardParams{
-			GameID: tg.Game.ID, PlayerID: p.ID, CardSuit: "H", CardValue: wildValues[i],
-		})
-	}
-
-	router := chi.NewRouter()
-	router.Use(appMiddleware.EnsureSession(q))
-	router.Post("/api/tables/{id}/prologue/done", SetPrologueDone(store, manager))
-	path := "/api/tables/" + strconv.FormatInt(tg.Game.ID, 10) + "/prologue/done"
-
-	postDone := func(t *testing.T, actor dbgen.Player) *httptest.ResponseRecorder {
-		t.Helper()
-		tok, err := db.NewCookieToken()
-		require.NoError(t, err)
-		_, err = q.CreateSession(ctx, dbgen.CreateSessionParams{
-			Token: tok, AccountID: actor.AccountID,
-		})
-		require.NoError(t, err)
-
-		raw, err := json.Marshal(map[string]any{"track": "esteem", "done": true})
-		require.NoError(t, err)
-		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
-		req.AddCookie(&http.Cookie{Name: "player_token", Value: tok})
-		rec := httptest.NewRecorder()
-		serveGuarded(t, router, rec, req)
-		return rec
-	}
-
-	// The first three players marking done must not resolve the track yet.
-	for _, p := range tg.Players[:3] {
-		rec := postDone(t, p)
-		require.Equalf(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-	}
-	fresh, err := q.GetGameByID(ctx, tg.Game.ID)
-	require.NoError(t, err)
-	require.NotNil(t, fresh.PrologueRankingStep)
-	require.Equal(
-		t,
-		gamepkg.PrologueStepDeclareEsteem,
-		*fresh.PrologueRankingStep,
-		"track resolves only once every player is done",
-	)
-
-	// The last player's done flag resolves the track. With zero set-asides
-	// this used to leave prologue_ranking_step NULL (the stall) instead of
-	// advancing to the closing step.
-	rec := postDone(t, tg.Players[3])
-	require.Equalf(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-
-	fresh, err = q.GetGameByID(ctx, tg.Game.ID)
-	require.NoError(t, err)
-	require.NotNilf(
-		t,
-		fresh.PrologueRankingStep,
-		"esteem resolved with zero set-asides must not strand the game at a NULL step",
-	)
-	require.Equal(t, gamepkg.PrologueStepClosing, *fresh.PrologueRankingStep)
-	require.Equal(t, model.PhasePrologue, fresh.Phase, "closing is a gated step, not an instant advance to main_event")
-}
-
-// TestPlaceSetAsides_LastTrackEntersClosing_NotInstantAdvance covers the
-// other path into the closing step: PlaceSetAsides finishing the last
-// track (esteem) with multiple set-asides. Before the rewire, a 4-5 player
-// game hitting this branch called advanceToMainEvent immediately, with no
-// beat at all for the other players. Now every player count must land on
-// closing and wait for the ready gate.
-func TestPlaceSetAsides_LastTrackEntersClosing_NotInstantAdvance(t *testing.T) {
-	pool := openTestDB(t)
-	q := dbgen.New(pool)
-	ctx := context.Background()
-	tg := newTestGame(t, q, 4)
-
-	store := db.NewStore(pool)
-	manager := hub.NewManager()
-	manager.GetOrCreate(tg.Game.ID)
-
-	require.NoError(t, q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{
-		ID: tg.Game.ID, Phase: model.PhasePrologue,
-	}))
-	step := gamepkg.PrologueStepPlaceSetAsidesEsteem
-	require.NoError(t, q.SetPrologueRankingStep(ctx, dbgen.SetPrologueRankingStepParams{
-		ID: tg.Game.ID, PrologueRankingStep: &step,
-	}))
-
-	// Esteem board: dummy at rank 3 (4p), the real top player at rank 1,
-	// the other three players still unranked (the set-asides the top
-	// player is about to place).
-	require.NoError(t, q.DeleteRankingsByCategory(ctx, dbgen.DeleteRankingsByCategoryParams{
-		GameID: tg.Game.ID, Category: model.CategoryEsteem,
-	}))
-	topPlayer := tg.Players[0]
-	require.NoError(t, q.UpsertRanking(ctx, dbgen.UpsertRankingParams{
-		GameID: tg.Game.ID, PlayerID: &topPlayer.ID, Category: model.CategoryEsteem, Rank: 1,
-	}))
-	require.NoError(t, q.UpsertRanking(ctx, dbgen.UpsertRankingParams{
-		GameID: tg.Game.ID, PlayerID: nil, Category: model.CategoryEsteem, Rank: 3,
-	}))
-
-	router := chi.NewRouter()
-	router.Use(appMiddleware.EnsureSession(q))
-	router.Post("/api/tables/{id}/prologue/place-set-asides", PlaceSetAsides(store, manager))
+	router := mountedRouter(db.NewStore(pool), hub.NewManager())
 	path := "/api/tables/" + strconv.FormatInt(tg.Game.ID, 10) + "/prologue/place-set-asides"
 
-	ordering := []int64{tg.Players[1].ID, tg.Players[2].ID, tg.Players[3].ID}
-	rec := postJSON(t, q, router, path, topPlayer, map[string]any{"ordering": ordering})
-	require.Equalf(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-
-	fresh, err := q.GetGameByID(ctx, tg.Game.ID)
-	require.NoError(t, err)
-	require.NotNil(t, fresh.PrologueRankingStep)
-	assert.Equal(t, gamepkg.PrologueStepClosing, *fresh.PrologueRankingStep)
-	assert.Equal(t, model.PhasePrologue, fresh.Phase,
-		"a 4-5 player game finishing the last track's set-asides must wait at closing, not auto-advance")
+	rec := postJSON(t, q, router, path, tg.Players[0], map[string]any{"ordering": []int64{tg.Players[1].ID}})
+	assert.Equal(t, http.StatusGone, rec.Code)
+	assert.Contains(t, rec.Body.String(), "set automatically")
+	assert.Contains(t, rec.Header().Get("Content-Type"), "application/json")
 }
 
 // ── Shared closing-stage test helpers ───────────────────────────────────────
@@ -325,56 +179,6 @@ func setMainCharacterName(t *testing.T, q *dbgen.Queries, gameID, playerID int64
 	require.NoError(t, q.UpdateAssetName(ctx, dbgen.UpdateAssetNameParams{ID: mc.ID, Name: name}))
 }
 
-// closingRouter mounts the two closing-stage endpoints under test.
-func closingRouter(store *db.Store, manager *hub.Manager) http.Handler {
-	router := chi.NewRouter()
-	router.Use(appMiddleware.EnsureSession(store.Q))
-	router.Post("/api/tables/{id}/prologue/closing-ready", ClosingReady(store, manager))
-	router.Post("/api/tables/{id}/prologue/extra-peer", CreateExtraPeer(store, manager))
-	return router
-}
-
-// postJSON authenticates as actor (a fresh session cookie per call, mirroring
-// the other prologue integration tests) and POSTs body as JSON.
-func postJSON(
-	t *testing.T, q *dbgen.Queries, router http.Handler, path string, actor dbgen.Player, body any,
-) *httptest.ResponseRecorder {
-	t.Helper()
-	tok := sessionCookie(t, q, actor)
-	raw, err := json.Marshal(body)
-	require.NoError(t, err)
-	return sendJSON(t, router, path, tok, raw)
-}
-
-// sessionCookie creates a fresh session for actor and returns its token. It
-// asserts, so call it on the test goroutine.
-func sessionCookie(t *testing.T, q *dbgen.Queries, actor dbgen.Player) string {
-	t.Helper()
-	tok, err := db.NewCookieToken()
-	require.NoError(t, err)
-	_, err = q.CreateSession(context.Background(), dbgen.CreateSessionParams{Token: tok, AccountID: actor.AccountID})
-	require.NoError(t, err)
-	return tok
-}
-
-// sendJSON POSTs raw as the player holding session token tok. It asserts
-// nothing itself, so a goroutine may call it.
-func sendJSON(t boardT, router http.Handler, path, tok string, raw []byte) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
-	req.AddCookie(&http.Cookie{Name: "player_token", Value: tok})
-	rec := httptest.NewRecorder()
-	serveGuarded(t, router, rec, req)
-	return rec
-}
-
-func closingReadyPath(gameID int64) string {
-	return "/api/tables/" + strconv.FormatInt(gameID, 10) + "/prologue/closing-ready"
-}
-
-func extraPeerPath(gameID int64) string {
-	return "/api/tables/" + strconv.FormatInt(gameID, 10) + "/prologue/extra-peer"
-}
-
 func closingReadyMap(t *testing.T, q *dbgen.Queries, gameID int64) map[int64]bool {
 	t.Helper()
 	rows, err := q.ListClosingReadyByGame(context.Background(), gameID)
@@ -399,7 +203,7 @@ func TestClosingReady_PlaceholderNameRefused(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(tg.Game.ID)
-	router := closingRouter(store, manager)
+	router := mountedRouter(store, manager)
 
 	rec := postJSON(t, q, router, closingReadyPath(tg.Game.ID), tg.Players[0], map[string]any{"ready": true})
 	assert.Equal(t, http.StatusConflict, rec.Code)
@@ -422,7 +226,7 @@ func TestClosingReady_MissingExtraPeerRefused(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(tg.Game.ID)
-	router := closingRouter(store, manager)
+	router := mountedRouter(store, manager)
 
 	rec := postJSON(t, q, router, closingReadyPath(tg.Game.ID), tg.Players[0], map[string]any{"ready": true})
 	assert.Equal(t, http.StatusConflict, rec.Code)
@@ -444,7 +248,7 @@ func TestClosingReady_BlankAssetRefused(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(tg.Game.ID)
-	router := closingRouter(store, manager)
+	router := mountedRouter(store, manager)
 
 	rec := postJSON(t, q, router, closingReadyPath(tg.Game.ID), tg.Players[0], map[string]any{"ready": true})
 	assert.Equal(t, http.StatusConflict, rec.Code)
@@ -470,7 +274,7 @@ func TestClosingReady_AllowedOnceEveryAssetHasMarginalia(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(tg.Game.ID)
-	router := closingRouter(store, manager)
+	router := mountedRouter(store, manager)
 
 	rec := postJSON(t, q, router, closingReadyPath(tg.Game.ID), tg.Players[0], map[string]any{"ready": true})
 	require.Equal(t, http.StatusConflict, rec.Code, "precondition: the seeded assets start blank")
@@ -497,7 +301,7 @@ func TestClosingReady_BlankAssetReportedAfterTheOtherHardItems(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(tg.Game.ID)
-	router := closingRouter(store, manager)
+	router := mountedRouter(store, manager)
 
 	// All three conditions fail. The name comes first.
 	rec := postJSON(t, q, router, closingReadyPath(tg.Game.ID), tg.Players[0], map[string]any{"ready": true})
@@ -532,7 +336,7 @@ func TestClosingReady_UnreadyAlwaysAllowedDespiteGateFailure(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(tg.Game.ID)
-	router := closingRouter(store, manager)
+	router := mountedRouter(store, manager)
 
 	rec := postJSON(t, q, router, closingReadyPath(tg.Game.ID), tg.Players[0], map[string]any{"ready": false})
 	assert.Equalf(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
@@ -549,7 +353,7 @@ func TestClosingReady_AllReadyAdvancesToMainEvent(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(game.ID)
-	router := closingRouter(store, manager)
+	router := mountedRouter(store, manager)
 
 	for _, p := range players[:3] {
 		rec := postJSON(t, q, router, closingReadyPath(game.ID), p, map[string]any{"ready": true})
@@ -600,7 +404,7 @@ func TestClosingReady_AdvanceTimeRevalidation_ClearsStaleReady(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(tg.Game.ID)
-	router := closingRouter(store, manager)
+	router := mountedRouter(store, manager)
 
 	// Players 1-3 ready up validly first.
 	for _, p := range tg.Players[1:] {
@@ -643,7 +447,7 @@ func TestCreateExtraPeer_CompletesAllReadyCondition_Advances(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(game.ID)
-	router := closingRouter(store, manager)
+	router := mountedRouter(store, manager)
 
 	// Players 0 and 1 create their extra peer (distinct titles — each may
 	// only be claimed once) and ready up normally.
@@ -694,7 +498,7 @@ func TestCreateExtraPeer_ResponseIncludesTitleMarginalia(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(game.ID)
-	router := closingRouter(store, manager)
+	router := mountedRouter(store, manager)
 
 	rec := postJSON(t, q, router, extraPeerPath(game.ID), players[0], map[string]any{
 		"tile_id": "spymaster", "peer_text": "A quiet informant",
@@ -730,7 +534,7 @@ func TestCreateExtraPeer_TitleTextIsTheMarginaliaWording(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(game.ID)
-	router := closingRouter(store, manager)
+	router := mountedRouter(store, manager)
 
 	const wording = "The Monarch, who has not left the west tower in a year"
 	rec := postJSON(t, q, router, extraPeerPath(game.ID), players[0], map[string]any{
@@ -780,7 +584,7 @@ func TestClosingReady_ConcurrentLastReady_Idempotent(t *testing.T) {
 	store := db.NewStore(pool)
 	manager := hub.NewManager()
 	manager.GetOrCreate(game.ID)
-	router := closingRouter(store, manager)
+	router := mountedRouter(store, manager)
 
 	for _, p := range players[:3] {
 		rec := postJSON(t, q, router, closingReadyPath(game.ID), p, map[string]any{"ready": true})

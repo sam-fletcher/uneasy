@@ -764,6 +764,39 @@ func EmitPrologueClaimAssetCreated(
 	emitAssetCreated(ctx, q, manager, gameID, asset, marginalia, nil, ownBreak(asset.CreatorID), &tile)
 }
 
+// EmitPrologueSlotAnys is the last line of a Prologue claim that had a slot with no asset: its cards
+// that could neither be made nor taken (they were made or moved this round, or the
+// claimer already held them), so the claimer gains points on every track
+// instead (game/prologue_slots.go). It comes after the claim's makes and takes, so the
+// table reads what was made, what was taken, and then what was gained.
+func EmitPrologueSlotAnys(
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	gameID, playerID int64,
+	count, points, round int,
+	tile prologueTile,
+) {
+	player := playerDisplayName(ctx, q, playerID)
+	body := prologueSlotAnyBody(player, count, points)
+	// Prologue posts anchor no row (see EmitAssetCreated).
+	EmitSystemPost(ctx, q, manager, gameID, "prologue.slot_any",
+		model.SeverityDefault, body, nil, nil, nil,
+		map[string]any{"player_id": playerID, "count": count, "points": points, "round": round, "tile_id": tile.ID})
+}
+
+// prologueSlotAnyBody is the line's words: "alice gained no asset, and 11 on every track"
+// (owner, 2026-12-10, "Points replace ANY: the screens"; the 3-point and two-slot variants are the
+// builder's, in the same shape). `points` is what the slots scored, summed: 11 for a card that
+// moved this round, 3 for one the claimer already held (game.SlotAnyPoints). ANY is no longer a
+// thing a player holds, so it is not in the line.
+func prologueSlotAnyBody(player string, count, points int) string {
+	if count > 1 {
+		return fmt.Sprintf("%s gained no assets, and %d on every track", player, points)
+	}
+	return fmt.Sprintf("%s gained no asset, and %d on every track", player, points)
+}
+
 // emitAssetCreated writes the asset.created post. A non-nil claimedTile swaps the
 // "<creator> created the" lead for "<creator> claimed <tile> and created the".
 func emitAssetCreated(
@@ -1049,7 +1082,7 @@ func EmitRumorCreated(
 // EmitPrologueTrackRanked writes the Important prologue.track_ranked post fixing
 // a track's opening standing. It reads back the persisted rankings so the body
 // reflects the final order including dummy slots (rendered "—"). Emitted once
-// per track, after the track is fully resolved (set-asides placed, if any).
+// per track, once the track has resolved.
 func EmitPrologueTrackRanked(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -1089,9 +1122,7 @@ func EmitPrologueTrackRanked(
 
 // EmitPrologueClosingEntered writes the boundary post marking entry into the
 // closing step — the prologue's last beat before the main event, once per
-// game (called from whichever path's ranking resolution first reaches it:
-// resolveTrack's esteem-resolves-clean branch or PlaceSetAsides's last
-// track).
+// game (called from rankPrologue, once the claim that ends round 3 has ranked all three tracks).
 func EmitPrologueClosingEntered(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, gameID int64) {
 	EmitSystemPost(ctx, q, manager, gameID, "prologue.closing_entered",
 		model.SeverityImportant,
