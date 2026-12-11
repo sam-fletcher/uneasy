@@ -50,7 +50,7 @@ RETURNING *;
 -- A card slot that could neither make nor take: kept as an ANY, with the round and tile
 -- it came from.
 -- name: InsertPrologueSlotAny :one
-INSERT INTO prologue_slot_anys (game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, points)
+INSERT INTO prologue_slot_anys (game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, kind)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING *;
 
@@ -58,7 +58,7 @@ RETURNING *;
 SELECT * FROM prologue_slot_anys WHERE game_id = $1 ORDER BY id;
 
 -- A take: an asset taken from a player (RULINGS, "Points replace the ANY bidding": the player
--- taken from scores 5 on every track). One row per take, so a chain keeps every link.
+-- taken from scores the takenFrom value on every track). One row per take, so a chain keeps every link.
 -- name: InsertPrologueTake :one
 INSERT INTO prologue_takes (game_id, from_player_id, taker_id)
 VALUES ($1, $2, $3)

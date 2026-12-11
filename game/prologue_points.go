@@ -2,61 +2,37 @@ package game
 
 // prologue_points.go — the Prologue's ranking by points. A house rule that replaces the ANY
 // bidding, the declare and spend steps and the tie ladder (RULINGS, "Points replace the ANY
-// bidding"; DECISIONS, "Points replace ANY: the screens").
+// bidding"; DECISIONS, "Points replace ANY: the screens"). The numbers are in one file
+// (prologue_points_values.go); this file is the rule that applies them. On every track:
 //
-// Each player has one number per track, and the highest ranks first. On every track:
-//
-//   - a card asset held scores its face on its suit's track (Ace 99, King 98, Queen 97, Jack 96);
-//   - a peer held (a heart) scores its face (Ace 95 to Jack 92) on the track its holder picked,
-//     counted from the end of the round it was gained in, when its track becomes public;
-//   - a slot that brought no asset adds the points recorded with it (16 when its card had moved
-//     this round, 8 when the claimer held it already) to every track;
-//   - a tile's own asset held adds 7 to its type's track;
-//   - each time an asset is taken from a player, that player scores 5 on every track, at once and
+//   - a card asset held scores its face on its suit's track;
+//   - a peer held (a heart) scores its face on the track its holder picked, counted from the end of
+//     the round it was gained in, when its track becomes public;
+//   - a slot that brought no asset scores what its kind is worth (moved or held) on every track;
+//   - a tile's own asset held scores its own value on its type's track;
+//   - each time an asset is taken from a player, that player scores on every track, at once and
 //     for a peer too. It counts per take: if A takes from B and C later takes it from A, both B
-//     and A score 5. Nothing costs a player for holding an asset (RULINGS, 2026-12-11);
-//   - in round 3 the claims made before yours cost 10 × their count ÷ (players − 1), rounded down;
-//   - at two players an asset taken in round 3 scores nothing for its taker;
+//     and A score. Nothing costs a player for holding an asset (RULINGS, 2026-12-11);
+//   - in round 3 the claims made before yours cost the lateness total × their count ÷ (players − 1),
+//     rounded down;
+//   - at two players an asset taken in round 3 scores its taker the file's special value, not its face;
 //   - level players: whoever's last claim came first ranks higher.
 //
 // Nothing a player gains lowers one of their numbers; only round 3's lateness can take a number below
-// where it started, by 10 at most. The screens show the numbers from 100 so nobody reads a minus sign;
+// where it started. The screens show the numbers from the board base so nobody reads a minus sign;
 // that is display only and nothing here adds it.
 //
-// Pure: no database, so the unit tests and the client's copy (frontend/src/lib/prologue/points.ts)
-// run the same cases (testdata/prologue_slot_points_cases.json for one slot,
-// testdata/prologue_points_cases.json for the totals and the order).
+// Pure: no database. The server is the only place that computes the totals and the order: it sends
+// them to every client (handler/prologue_standing.go), which draws what it is sent. The client keeps
+// only the per-slot preview (frontend/src/lib/prologue/points.ts), over the same values file
+// (testdata/prologue_slot_points_cases.json is read by both suites). The totals' cases are
+// testdata/prologue_points_cases.json, scored by testdata/prologue_points_values.json so that a
+// retuned values file never breaks a test of the rule.
 
 import (
 	"cmp"
 	"slices"
 )
-
-// The face values (RULINGS, "Points replace the ANY bidding").
-var (
-	cardFacePoints = map[string]int{"A": 99, "K": 98, "Q": 97, "J": 96}
-	peerFacePoints = map[string]int{"A": 95, "K": 94, "Q": 93, "J": 92}
-)
-
-const (
-	// OwnAssetPoints is what a tile's own asset adds to its type's track.
-	OwnAssetPoints = 7
-	// TakenFromPoints is what a player scores on every track each time an asset is taken from them.
-	TakenFromPoints = 5
-	// LatenessTotal is what the last claim of round 3 pays, spread over the claims before it.
-	LatenessTotal = 10
-)
-
-// FacePoints is a card's face value: its asset's (99 to 96) or, for a heart, its peer's (95 to 92).
-// It reports false for a face the deck does not have.
-func FacePoints(suit rune, value string) (int, bool) {
-	table := cardFacePoints
-	if suit == SuitHearts {
-		table = peerFacePoints
-	}
-	p, ok := table[value]
-	return p, ok
-}
 
 // PointsCard is a card held, as the points read it.
 type PointsCard struct {
@@ -73,19 +49,20 @@ type PointsCard struct {
 	MovedByTake bool
 }
 
-// PointsSlot is a slot that brought no asset: Points is what it was recorded as scoring (16 or 8).
+// PointsSlot is a slot that brought no asset: Kind is SlotKindMoved or SlotKindHeld, which the values
+// file prices. A kind it does not price (a row from before the kind was kept has none) scores nothing.
 type PointsSlot struct {
 	PlayerID int64
-	Points   int
+	Kind     string
 }
 
-// PointsTake is one asset taken from a player, who scores TakenFromPoints for it.
+// PointsTake is one asset taken from a player, who scores the values file's takenFrom for it.
 type PointsTake struct {
 	FromID int64
 }
 
 // PointsAsset is an asset held, the main character left out. CardAsset says a card made it (it
-// scores through its card); any other asset is a tile's own, which scores 7 on its type's track.
+// scores through its card); any other asset is a tile's own, which scores ownAsset on its type's track.
 type PointsAsset struct {
 	OwnerID   int64
 	Type      string // the asset type: "peer", "holding", "artifact" or "resource"
@@ -110,10 +87,41 @@ type PointsFacts struct {
 	// OpenRound is the round now being claimed, or ClosedRound when the choosing is over. A peer
 	// gained in the open round or later is sealed, so it does not count yet.
 	OpenRound int
+	// Values prices everything; nil is the shipped values file (Values). The case tests set their own
+	// so that retuning the file never changes what they pin.
+	Values *PointsValues
 }
 
+func (f PointsFacts) values() PointsValues {
+	if f.Values != nil {
+		return *f.Values
+	}
+	return Values
+}
+
+// PrologueRounds is the number of rounds: each player claims one tile per round.
+const PrologueRounds = 3
+
 // ClosedRound is the OpenRound of a game whose three rounds are over: every peer counts.
-const ClosedRound = 4
+const ClosedRound = PrologueRounds + 1
+
+// OpenRoundOf is the round now being claimed: 1 plus the fewest claims any player has made, or
+// ClosedRound once everyone has made all of them. It reads the claims it is given, so the round and the
+// claims behind it always agree (the standing sends both as one picture of the table).
+func OpenRoundOf(players []int64, claims []PointsClaim) int {
+	made := make(map[int64]int, len(players))
+	for _, c := range claims {
+		made[c.PlayerID]++
+	}
+	fewest := PrologueRounds
+	for _, id := range players {
+		fewest = min(fewest, made[id])
+	}
+	if fewest >= PrologueRounds {
+		return ClosedRound
+	}
+	return fewest + 1
+}
 
 // trackOfAssetType is the track a tile's own asset feeds, by its type: holdings Power, artifacts
 // Esteem and resources Knowledge.
@@ -126,16 +134,6 @@ var trackOfAssetType = map[string]string{
 // PointsTracks lists the three tracks in the order the board draws them.
 var PointsTracks = []string{PrologueTrackPower, PrologueTrackKnowledge, PrologueTrackEsteem}
 
-// Lateness is what a claim made after `before` others in round 3 pays on every track:
-// 10 × before ÷ (players − 1), rounded down. 0 and 10 at two players, 0/5/10 at three, 0/3/6/10
-// at four, 0/2/5/7/10 at five.
-func Lateness(before, players int) int {
-	if players < 2 {
-		return 0
-	}
-	return LatenessTotal * before / (players - 1)
-}
-
 // TrackPoints is every player's points on every track: player id → track → points.
 func TrackPoints(f PointsFacts) map[int64]map[string]int {
 	out := make(map[int64]map[string]int, len(f.Players))
@@ -143,14 +141,15 @@ func TrackPoints(f PointsFacts) map[int64]map[string]int {
 		out[id] = map[string]int{PrologueTrackPower: 0, PrologueTrackKnowledge: 0, PrologueTrackEsteem: 0}
 	}
 	n := len(f.Players)
+	v := f.values()
 	for _, c := range f.Cards {
 		if pts, ok := out[c.PlayerID]; ok {
-			addCardPoints(pts, c, f.OpenRound, n)
+			addCardPoints(pts, c, v, f.OpenRound, n)
 		}
 	}
 	for _, s := range f.Slots {
 		if pts, ok := out[s.PlayerID]; ok {
-			addToEveryTrack(pts, s.Points)
+			addToEveryTrack(pts, v.NoAssetPoints(s.Kind))
 		}
 	}
 	for _, a := range f.Assets {
@@ -159,12 +158,12 @@ func TrackPoints(f PointsFacts) map[int64]map[string]int {
 			continue
 		}
 		if track, own := trackOfAssetType[a.Type]; own && !a.CardAsset {
-			pts[track] += OwnAssetPoints
+			pts[track] += v.OwnAsset
 		}
 	}
 	for _, t := range f.Takes {
 		if pts, ok := out[t.FromID]; ok {
-			addToEveryTrack(pts, TakenFromPoints)
+			addToEveryTrack(pts, v.TakenFrom)
 		}
 	}
 	// The claims made before a player's round-3 claim, counted in the order they were made.
@@ -174,7 +173,7 @@ func TrackPoints(f PointsFacts) map[int64]map[string]int {
 			continue
 		}
 		if pts, ok := out[c.PlayerID]; ok {
-			addToEveryTrack(pts, -Lateness(before, n))
+			addToEveryTrack(pts, -v.Lateness(before, n))
 		}
 		before++
 	}
@@ -189,15 +188,15 @@ func addToEveryTrack(pts map[string]int, delta int) {
 
 // addCardPoints adds what one card scores: its face on its suit's track, or for a peer on the track
 // its holder picked, once the round it was gained in is over.
-func addCardPoints(pts map[string]int, c PointsCard, openRound, players int) {
-	// A take in round 3 at two players scores nothing for its taker. The player it was taken from
-	// still scores their 5 (Takes).
-	if c.MovedByTake && c.MovedRound == 3 && players == 2 {
-		return
-	}
-	p, ok := FacePoints(c.Suit, c.Value)
+func addCardPoints(pts map[string]int, c PointsCard, v PointsValues, openRound, players int) {
+	p, ok := v.Face(c.Suit, c.Value)
 	if !ok {
 		return
+	}
+	// A take in round 3 at two players scores its taker the file's special value, not the face. The
+	// player it was taken from still scores for the take (Takes).
+	if c.MovedByTake && c.MovedRound == 3 && players == 2 {
+		p = v.TwoPlayerRound3Take
 	}
 	if c.Suit == SuitHearts {
 		if c.MovedRound < openRound && ValidPeerTrack(c.PeerTrack) {

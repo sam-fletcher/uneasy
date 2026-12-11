@@ -1,7 +1,7 @@
 .PHONY: build frontend frontend-install server placeholder clean \
         test test-integration test-integration-run test-frontend-unit test-e2e \
         vet check-frontend check sqlc deadcode lint-install lint-check test-hooks \
-        tracker tracker-check pr-precheck bite test-tooling \
+        tracker tracker-check pr-precheck bite test-tooling points-values \
         tools-install tools-check lint-repo lint-migrations zizmor-online vulncheck fix
 
 # Full build: compile the frontend and produce a single Go binary that
@@ -224,6 +224,12 @@ check-fast: $(FRONTEND_BUILT) vet deadcode test check-frontend test-frontend-uni
 # Regenerate sqlc bindings after touching db/queries/*.sql or migrations.
 sqlc:
 	sqlc generate
+
+# The Prologue's points values live in game/prologue_points_values.json. After editing it, run this:
+# it rewrites the client's copy (frontend/src/lib/prologue/pointsValues.ts), and the Go suite fails
+# until it has. Nothing else needs to change (the database stores each slot's kind, not its score).
+points-values:
+	go test ./game -run TestPointsValues_theClientsCopyIsTheValuesFile -count=1 -args -update-points-values
 
 # Whole-program dead-code report (functions unreachable from main). Catches
 # genuinely dead *exported* helpers that golangci-lint's `unused` can't —

@@ -487,6 +487,21 @@ go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
 make sqlc      # regenerates db/gen/ from queries + migrations
 ```
 
+## Tuning the Prologue points
+
+Every number the Prologue's points use lives in one file, `game/prologue_points_values.json`
+(what each value means is in `game/prologue_points_values.go`). Edit it, then run:
+
+```bash
+make points-values   # rewrites frontend/src/lib/prologue/pointsValues.ts, the client's copy
+```
+
+and commit both files. The Go suite fails while the two disagree. Nothing else changes: the server
+alone computes the totals and the order and sends them, the database stores each slot's kind
+(moved or held) rather than its score, and the tile previews and the help read the generated copy.
+The tests of the rule score by `game/testdata/prologue_points_values.json`, a fixed copy, so a tweak
+does not touch them.
+
 ## Project layout
 
 ```

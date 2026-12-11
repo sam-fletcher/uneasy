@@ -11,6 +11,7 @@ import {
 	type Seat,
 } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
+import { POINTS_VALUES as V } from '../../src/lib/prologue/pointsValues';
 
 // The Prologue's screens, as the Round 8 boards drew them: one heading each (the
 // table page's who-line and step heading), the title bar naming the stage, the
@@ -260,7 +261,7 @@ test('the last claim ranks by points: straight to the closing, whose board draws
 	const shown = await board
 		.locator('.chip-num [data-points]')
 		.evaluateAll((els) => els.map((e) => [Number(e.getAttribute('data-points')), Number(e.textContent)]));
-	for (const [points, text] of shown) expect(text).toBe(100 + points);
+	for (const [points, text] of shown) expect(text).toBe(V.boardBase + points);
 	// bob's own numbers are the gold ones: one per track.
 	await expect(board.locator('.chip-num.own')).toHaveCount(3);
 	await shot(bob.page, 'closing-board-bob');

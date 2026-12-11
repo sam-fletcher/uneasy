@@ -300,31 +300,39 @@ func TestPeerTrack_MadePeerGetsItsServingMarginalia(t *testing.T) {
 	assert.Equal(t, "asset.created", codes[at-1], "straight after the peer's line: %v", codes)
 }
 
-// Each slot with no asset records what it scored: 16 when its card moved this round, 8 when
-// the claimer already held it. The chat line says so, in the owner's words.
+// Each slot with no asset records its kind: moved when its card moved this round, held when the
+// claimer already held it. The chat line says what the values file pays for it, in the owner's words.
 func TestPeerTrack_NoAssetSlotRecordsItsPoints(t *testing.T) {
 	h := newRoundsHarness(t, 2)
 	h.expectOK(req(0, hailingTile(t, "capital")))
-	// Bob's frozen_lands carries D K, which Alice made this round: a slot with no asset worth 16.
+	// Bob's frozen_lands carries D K, which Alice made this round: a slot with no asset, moved.
 	h.expectOK(req(1, hailingTile(t, "frozen_lands")))
-	// Round 2: Alice's far_away carries H K, which she holds: 8. Its H Q is a make.
+	// Round 2: Alice's far_away carries H K, which she holds: held. Its H Q is a make.
 	h.expectOK(req(0, hailingTile(t, "far_away")))
 
 	anys, err := h.q.ListPrologueSlotAnysByGame(t.Context(), h.game.ID)
 	require.NoError(t, err)
-	byCard := map[string]*int16{}
+	byCard := map[string]*string{}
 	for _, a := range anys {
-		byCard[a.CardSuit+"|"+a.CardValue] = a.Points
+		byCard[a.CardSuit+"|"+a.CardValue] = a.Kind
 	}
 	require.NotNil(t, byCard["D|K"])
-	assert.Equal(t, int16(16), *byCard["D|K"], "a card that moved this round")
+	assert.Equal(t, gamepkg.SlotKindMoved, *byCard["D|K"], "a card that moved this round")
 	require.NotNil(t, byCard["H|K"])
-	assert.Equal(t, int16(8), *byCard["H|K"], "a card the claimer already holds")
+	assert.Equal(t, gamepkg.SlotKindHeld, *byCard["H|K"], "a card the claimer already holds")
 
 	bodies := h.postBodies("prologue.slot_any")
 	require.Len(t, bodies, 2)
-	assert.Contains(t, bodies[0], "gained no asset, and 16 on every track")
-	assert.Contains(t, bodies[1], "gained no asset, and 8 on every track")
+	assert.Contains(
+		t,
+		bodies[0],
+		fmt.Sprintf("gained no asset, and %d on every track", gamepkg.Values.NoAssetSlot["moved"]),
+	)
+	assert.Contains(
+		t,
+		bodies[1],
+		fmt.Sprintf("gained no asset, and %d on every track", gamepkg.Values.NoAssetSlot["held"]),
+	)
 	for _, b := range bodies {
 		assert.NotContains(t, b, "ANY")
 	}

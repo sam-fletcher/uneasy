@@ -1,0 +1,10 @@
+{
+  "cardFace": { "A": 99, "K": 98, "Q": 97, "J": 96 },
+  "peerFace": { "A": 95, "K": 94, "Q": 93, "J": 92 },
+  "ownAsset": 7,
+  "noAssetSlot": { "moved": 16, "held": 8 },
+  "takenFrom": 5,
+  "latenessTotal": 10,
+  "twoPlayerRound3Take": 0,
+  "boardBase": 100
+}

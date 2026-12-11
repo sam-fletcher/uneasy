@@ -2,7 +2,7 @@
   LockMark.svelte — the padlock: a track picked but not yet public.
 
   Drawn at the size of the text it stands in (12px), in the text's own colour, so a grey line gets a
-  grey lock (the claim sheet's padlock line, the board's "+94" on a box and under it). Decorative:
+  grey lock (the claim sheet's padlock line, the board's "+N" on a box and under it). Decorative:
   the words beside it say what is sealed.
 -->
 <svg class="lock-mark" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">

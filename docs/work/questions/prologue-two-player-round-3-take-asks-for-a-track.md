@@ -18,4 +18,4 @@ What the owner would settle, for a round-3 take at two players:
 - **Keep the pick but say why it is worth 0** on the sheet, in one line under the chips.
 
 Whichever the owner picks is a small change in the claim sheet's peer step (and `sealedPeers` in
-`frontend/src/lib/prologue/points.ts`, which already gives a round-3 two-player take 0 points).
+`frontend/src/lib/prologue/points.ts`, which already gives a round-3 two-player take the values file's `twoPlayerRound3Take`).

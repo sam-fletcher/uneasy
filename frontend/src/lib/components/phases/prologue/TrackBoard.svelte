@@ -1,6 +1,6 @@
 <!-- TrackBoard.svelte
   The three-track board: every player at their rank on each track, with their number on it. It draws
-  the Prologue's live standing in choosing (the points, from points.ts), the closing's final standing
+  the Prologue's live standing in choosing (the points and the order, computed by the server and sent: standing.ts), the closing's final standing
   (the persisted rankings with the scores kept when they were written) and, with neither, a plain
   ladder (the Rankings sheet and the end screen, whose ranks have moved since).
 
@@ -16,7 +16,7 @@
 
   THE LIVE BOARD IS THE SAME FOR EVERYONE: each claim counts the moment it lands. A peer's points count
   from the end of the round it was gained in, when its track becomes public; until then the viewer's own
-  peers show on their own box as a grey lock and "+94" after the number (summed when several go to one
+  peers show on their own box as a grey lock and "+N" after the number (N the peer's face) (summed when several go to one
   track), and every other player's show as one short line each under the board, never on the boxes.
 
   Drawn to the Round 8 boards (docs/STYLE_GUIDE.md, "The Prologue"): a player is a shape and a name in a

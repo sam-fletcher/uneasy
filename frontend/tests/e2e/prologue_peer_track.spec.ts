@@ -3,6 +3,7 @@ import { cleanupGameAfterEach, openPane } from './helpers';
 import { E2E } from './baseUrl';
 import { claimTile } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
+import { POINTS_VALUES as V } from '../../src/lib/prologue/pointsValues';
 
 // A peer's track on the claim sheet (owner, 2026-12-10, the Prologue points board): a heart that a claim
 // makes or takes is a peer, its gainer picks the track it serves on, everyone else learns it when the round
@@ -193,8 +194,8 @@ test('a take of a peer, a two-heart tile, and a slot with no asset (ALL)', async
 	await claimTile(ctxs[2].request, gameID, ids[2], 'hailing_from', 'Upon the Cliffs', 'carol1');
 	await openPane(page, 'Chat');
 	const feed = page.locator('.feed');
-	// The no-asset slot scores 8 on every track, and the claim's own lines name no track.
-	await expect(feed).toContainText('gained no asset, and 8 on every track');
+	// The no-asset slot scores the held value on every track, and the claim's own lines name no track.
+	await expect(feed).toContainText(`gained no asset, and ${V.noAssetSlot.held} on every track`);
 	await expect(feed).toContainText('Round 2 is over.');
 	await expect(feed).toContainText(/Lady Joan serves .*bob.* in Knowledge/);
 	await expect(feed).not.toContainText('gained ANY');

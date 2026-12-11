@@ -337,20 +337,20 @@ func (q *Queries) InsertPlayerCard(ctx context.Context, arg InsertPlayerCardPara
 }
 
 const insertPrologueSlotAny = `-- name: InsertPrologueSlotAny :one
-INSERT INTO prologue_slot_anys (game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, points)
+INSERT INTO prologue_slot_anys (game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, kind)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, created_at, points
+RETURNING id, game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, created_at, kind
 `
 
 type InsertPrologueSlotAnyParams struct {
-	GameID    int64  `db:"game_id" json:"game_id"`
-	PlayerID  int64  `db:"player_id" json:"player_id"`
-	Round     int16  `db:"round" json:"round"`
-	SheetType string `db:"sheet_type" json:"sheet_type"`
-	TileID    string `db:"tile_id" json:"tile_id"`
-	CardSuit  string `db:"card_suit" json:"card_suit"`
-	CardValue string `db:"card_value" json:"card_value"`
-	Points    *int16 `db:"points" json:"points"`
+	GameID    int64   `db:"game_id" json:"game_id"`
+	PlayerID  int64   `db:"player_id" json:"player_id"`
+	Round     int16   `db:"round" json:"round"`
+	SheetType string  `db:"sheet_type" json:"sheet_type"`
+	TileID    string  `db:"tile_id" json:"tile_id"`
+	CardSuit  string  `db:"card_suit" json:"card_suit"`
+	CardValue string  `db:"card_value" json:"card_value"`
+	Kind      *string `db:"kind" json:"kind"`
 }
 
 // A card slot that could neither make nor take: kept as an ANY, with the round and tile
@@ -364,7 +364,7 @@ func (q *Queries) InsertPrologueSlotAny(ctx context.Context, arg InsertPrologueS
 		arg.TileID,
 		arg.CardSuit,
 		arg.CardValue,
-		arg.Points,
+		arg.Kind,
 	)
 	var i PrologueSlotAny
 	err := row.Scan(
@@ -377,7 +377,7 @@ func (q *Queries) InsertPrologueSlotAny(ctx context.Context, arg InsertPrologueS
 		&i.CardSuit,
 		&i.CardValue,
 		&i.CreatedAt,
-		&i.Points,
+		&i.Kind,
 	)
 	return i, err
 }
@@ -688,7 +688,7 @@ func (q *Queries) ListPrologueScoresByGame(ctx context.Context, gameID int64) ([
 }
 
 const listPrologueSlotAnysByGame = `-- name: ListPrologueSlotAnysByGame :many
-SELECT id, game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, created_at, points FROM prologue_slot_anys WHERE game_id = $1 ORDER BY id
+SELECT id, game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, created_at, kind FROM prologue_slot_anys WHERE game_id = $1 ORDER BY id
 `
 
 func (q *Queries) ListPrologueSlotAnysByGame(ctx context.Context, gameID int64) ([]PrologueSlotAny, error) {
@@ -710,7 +710,7 @@ func (q *Queries) ListPrologueSlotAnysByGame(ctx context.Context, gameID int64) 
 			&i.CardSuit,
 			&i.CardValue,
 			&i.CreatedAt,
-			&i.Points,
+			&i.Kind,
 		); err != nil {
 			return nil, err
 		}

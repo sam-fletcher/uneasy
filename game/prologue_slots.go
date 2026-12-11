@@ -56,22 +56,17 @@ func ClaimSlotOutcome(held *HeldCard, claimerID int64, round int) SlotOutcome {
 	}
 }
 
-// What a slot with no asset scores on every track (RULINGS, "Points replace the ANY bidding"):
-// 16 when the card moved this round, 8 when the claimer already holds it. The claim records
-// which one on the prologue_slot_anys row, because a take later changes who holds the card.
-// (11 and 3 until the owner replaced the cost per asset, 2026-12-11; migration 078 converted the rows.)
-const (
-	NoAssetPointsMoved = 16
-	NoAssetPointsOwn   = 8
-)
-
-// SlotAnyPoints is what a no-asset slot scores: held is the card's hand before the claim, which
-// a no-asset slot always has (nobody holding the card makes it a make).
-func SlotAnyPoints(held *HeldCard, claimerID int64) int {
+// SlotAnyKind is what a slot with no asset is recorded as: SlotKindHeld when the claimer already held
+// the card, SlotKindMoved otherwise (its card moved this round). The claim records the kind on the
+// prologue_slot_anys row, because a take later changes who holds the card; what each kind scores is
+// the values file's to say (prologue_points_values.go), so the row never needs rewriting when it changes.
+// held is the card's hand before the claim, which a no-asset slot always has (nobody holding the card
+// makes it a make).
+func SlotAnyKind(held *HeldCard, claimerID int64) string {
 	if held != nil && held.HolderID == claimerID {
-		return NoAssetPointsOwn
+		return SlotKindHeld
 	}
-	return NoAssetPointsMoved
+	return SlotKindMoved
 }
 
 // ValidPeerTrack reports whether track is one a peer can serve on.
