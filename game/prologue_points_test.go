@@ -1,0 +1,151 @@
+package game
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// strictDecode reads a case table, failing on a key the mirror does not know: the client's copy
+// checks the same key lists, so a misspelled field cannot be read on one side only.
+func strictDecode(t *testing.T, path string, into any) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	require.NoError(t, dec.Decode(into))
+}
+
+// One slot's points, over the table the client's slotPoints reads too
+// (frontend/src/lib/prologue/points.test.ts).
+func TestSlotPoints_cases(t *testing.T) {
+	var cases []struct {
+		Name       string `json:"name"`
+		Suit       string `json:"suit"`
+		Value      string `json:"value"`
+		Outcome    string `json:"outcome"`
+		HolderID   *int64 `json:"holder_id"`
+		MovedRound *int   `json:"moved_round"`
+		ViewerID   int64  `json:"viewer_id"`
+		Round      int    `json:"round"`
+		Players    int    `json:"players"`
+		Want       int    `json:"want"`
+	}
+	strictDecode(t, "testdata/prologue_slot_points_cases.json", &cases)
+	// An empty table would pass every case below.
+	require.NotEmpty(t, cases)
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			var held *HeldCard
+			if c.HolderID != nil {
+				held = &HeldCard{HolderID: *c.HolderID}
+				if c.MovedRound != nil {
+					held.MovedRound = *c.MovedRound
+				}
+			}
+			// The case's outcome must be what the slot rule says for its inputs, so the table
+			// cannot carry a state the picker would never show.
+			require.Equal(t, SlotOutcome(c.Outcome), ClaimSlotOutcome(held, c.ViewerID, c.Round))
+			got, err := SlotPoints(rune(c.Suit[0]), c.Value, SlotOutcome(c.Outcome), held, c.ViewerID, c.Round, c.Players)
+			require.NoError(t, err)
+			assert.Equal(t, c.Want, got)
+		})
+	}
+}
+
+func TestSlotPoints_unknownFaceIsAnError(t *testing.T) {
+	_, err := SlotPoints('C', "7", SlotMake, nil, 1, 1, 3)
+	assert.Error(t, err)
+}
+
+// The totals and the order, over the table the client's totals read too.
+func TestTrackPointsAndRank_cases(t *testing.T) {
+	type wantPoints struct {
+		PlayerID  int64 `json:"player_id"`
+		Power     int   `json:"power"`
+		Knowledge int   `json:"knowledge"`
+		Esteem    int   `json:"esteem"`
+	}
+	var cases []struct {
+		Name      string  `json:"name"`
+		Players   []int64 `json:"players"`
+		OpenRound int     `json:"open_round"`
+		Cards     []struct {
+			PlayerID    int64  `json:"player_id"`
+			Suit        string `json:"suit"`
+			Value       string `json:"value"`
+			PeerTrack   string `json:"peer_track"`
+			MovedRound  int    `json:"moved_round"`
+			MovedByTake bool   `json:"moved_by_take"`
+		} `json:"cards"`
+		Slots []struct {
+			PlayerID int64 `json:"player_id"`
+			Points   int   `json:"points"`
+		} `json:"no_asset_slots"`
+		Assets []struct {
+			OwnerID   int64  `json:"owner_id"`
+			Type      string `json:"type"`
+			CardAsset bool   `json:"card_asset"`
+		} `json:"assets"`
+		Claims []struct {
+			PlayerID int64 `json:"player_id"`
+			Round    int   `json:"round"`
+		} `json:"claims"`
+		WantPoints []wantPoints       `json:"want_points"`
+		WantRank   map[string][]int64 `json:"want_rank"`
+	}
+	strictDecode(t, "testdata/prologue_points_cases.json", &cases)
+	require.NotEmpty(t, cases)
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			f := PointsFacts{Players: c.Players, OpenRound: c.OpenRound}
+			for _, k := range c.Cards {
+				f.Cards = append(f.Cards, PointsCard{
+					PlayerID: k.PlayerID, Suit: rune(k.Suit[0]), Value: k.Value,
+					PeerTrack: k.PeerTrack, MovedRound: k.MovedRound, MovedByTake: k.MovedByTake,
+				})
+			}
+			for _, s := range c.Slots {
+				f.Slots = append(f.Slots, PointsSlot{PlayerID: s.PlayerID, Points: s.Points})
+			}
+			for _, a := range c.Assets {
+				f.Assets = append(f.Assets, PointsAsset{OwnerID: a.OwnerID, Type: a.Type, CardAsset: a.CardAsset})
+			}
+			for _, k := range c.Claims {
+				f.Claims = append(f.Claims, PointsClaim{PlayerID: k.PlayerID, Round: k.Round})
+			}
+			got := TrackPoints(f)
+			require.Len(t, c.WantPoints, len(c.Players), "the case names every player's points")
+			for _, w := range c.WantPoints {
+				assert.Equal(t, map[string]int{"power": w.Power, "knowledge": w.Knowledge, "esteem": w.Esteem},
+					got[w.PlayerID], "player %d", w.PlayerID)
+			}
+			ranked := RankTracks(f)
+			for _, track := range PointsTracks {
+				assert.Equal(t, c.WantRank[track], ranked[track], "the order on %s", track)
+			}
+		})
+	}
+}
+
+// Lateness is read straight off the rule's own list: 0 and 10 at two players, 0/5/10 at three,
+// 0/3/6/10 at four, 0/2/5/7/10 at five.
+func TestLateness(t *testing.T) {
+	want := map[int][]int{
+		2: {0, 10},
+		3: {0, 5, 10},
+		4: {0, 3, 6, 10},
+		5: {0, 2, 5, 7, 10},
+	}
+	for players, steps := range want {
+		for before, pay := range steps {
+			assert.Equal(t, pay, Lateness(before, players), "%d players, %d claims before", players, before)
+		}
+	}
+	assert.Equal(t, 0, Lateness(3, 1), "a table of one never divides by zero")
+}

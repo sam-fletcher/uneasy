@@ -96,14 +96,6 @@ func seedNPlayers(t *testing.T, q *dbgen.Queries, label string, n int) (dbgen.Ga
 	return game, players, mcs
 }
 
-func donePath(gameID int64) string {
-	return "/api/tables/" + strconv.FormatInt(gameID, 10) + "/prologue/done"
-}
-
-func commitHeartsPath(gameID int64) string {
-	return "/api/tables/" + strconv.FormatInt(gameID, 10) + "/prologue/committed-hearts"
-}
-
 func closingReadyPath(gameID int64) string {
 	return "/api/tables/" + strconv.FormatInt(gameID, 10) + "/prologue/closing-ready"
 }

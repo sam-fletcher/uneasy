@@ -60,17 +60,7 @@ SELECT * FROM prologue_slot_anys WHERE game_id = $1 ORDER BY id;
 -- name: GetPrologueSlotAnyByID :one
 SELECT * FROM prologue_slot_anys WHERE id = $1;
 
--- A no-asset rank placed on a track, the way CommitHeart places a heart. NULL = in hand.
--- name: SetPrologueSlotAnyTrack :exec
-UPDATE prologue_slot_anys SET committed_track = sqlc.narg(track)
-WHERE game_id = $1 AND id = $2;
-
--- A grey rank returns to the hand when its track resolves.
--- name: ClearPrologueSlotAnyTracks :exec
-UPDATE prologue_slot_anys SET committed_track = NULL
-WHERE game_id = $1 AND id = ANY(sqlc.arg(any_ids)::BIGINT[]);
-
--- Every claim of the game with its place in the order, for the ranking's last tie-break.
+-- Every claim of the game in the order it was made: the points' lateness (round 3) and last tie-break.
 -- name: ListPrologueClaimOrderByGame :many
 SELECT id, player_id, turn_number, sheet_type, tile_id
 FROM prologue_choices
@@ -116,45 +106,6 @@ RETURNING *;
 -- name: SetPrologueRankingStep :exec
 UPDATE games SET prologue_ranking_step = $2 WHERE id = $1;
 
--- ── committed hearts (max-commitment model) ──────────────────────────────────
-
--- name: CommitHeart :exec
-INSERT INTO prologue_committed_hearts (game_id, player_id, track, card_id)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (game_id, card_id)
-DO UPDATE SET track = EXCLUDED.track, player_id = EXCLUDED.player_id;
-
--- name: UncommitHeart :exec
-DELETE FROM prologue_committed_hearts
-WHERE game_id = $1 AND card_id = $2;
-
--- name: DeleteCommittedHeartsByCardIDs :exec
-DELETE FROM prologue_committed_hearts
-WHERE game_id = $1 AND card_id = ANY(sqlc.arg(card_ids)::BIGINT[]);
-
--- name: ListCommittedHeartsByGame :many
-SELECT ch.id, ch.game_id, ch.player_id, ch.track, ch.card_id,
-       pc.card_value, pc.card_suit
-FROM prologue_committed_hearts ch
-JOIN player_cards pc ON pc.id = ch.card_id
-WHERE ch.game_id = $1
-ORDER BY ch.player_id, ch.track, ch.card_id;
-
--- ── track-done signal ────────────────────────────────────────────────────────
-
--- name: SetTrackDone :exec
-INSERT INTO prologue_track_done (game_id, player_id, track, done, updated_at)
-VALUES ($1, $2, $3, $4, now())
-ON CONFLICT (game_id, player_id, track)
-DO UPDATE SET done = EXCLUDED.done, updated_at = now();
-
--- name: ListTrackDoneByGame :many
-SELECT * FROM prologue_track_done WHERE game_id = $1;
-
--- name: ResetTrackDone :exec
-DELETE FROM prologue_track_done
-WHERE game_id = $1 AND track = $2;
-
 -- ── extra peers ──────────────────────────────────────────────────────────────
 
 -- name: InsertExtraPeer :one
@@ -188,7 +139,21 @@ DO UPDATE SET ready = EXCLUDED.ready, updated_at = now();
 -- name: ListClosingReadyByGame :many
 SELECT * FROM prologue_closing_ready WHERE game_id = $1;
 
--- Games parked at a declare step, for the start-up settle (a track nobody can act on).
--- name: ListGamesAtPrologueDeclareStep :many
+-- Games parked at one of the steps the Prologue used to rank by (the declare steps, and the book's
+-- set-aside step), for the start-up settle: points rank them now, and nothing can leave those steps.
+-- name: ListGamesParkedAtOldRanking :many
 SELECT id FROM games
-WHERE phase = 'prologue' AND prologue_ranking_step LIKE 'declare\_%';
+WHERE phase = 'prologue'
+  AND (prologue_ranking_step LIKE 'declare\_%' OR prologue_ranking_step LIKE 'place\_set\_asides\_%');
+
+-- ── final scores (the closing's board) ───────────────────────────────────────
+
+-- What each player scored on each track when the rankings were written, so the closing's board
+-- and its tie line can show the numbers after the assets' card links are cleared.
+-- name: SetPrologueScore :exec
+INSERT INTO prologue_scores (game_id, player_id, track, points)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (game_id, player_id, track) DO UPDATE SET points = EXCLUDED.points;
+
+-- name: ListPrologueScoresByGame :many
+SELECT * FROM prologue_scores WHERE game_id = $1 ORDER BY player_id, track;

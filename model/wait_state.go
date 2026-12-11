@@ -20,10 +20,6 @@ const (
 	// step is set): the on-turn player must claim a box.
 	WaitKindPrologueChoosing WaitStateKind = "prologue_choosing"
 
-	// WaitKindPrologueDeclare — a declare_X ranking step: players who
-	// haven't yet marked themselves done placing ANY ranks on that track.
-	WaitKindPrologueDeclare WaitStateKind = "prologue_declare"
-
 	// WaitKindPrologueClosing — the closing step (all player counts):
 	// players who haven't yet marked themselves ready.
 	WaitKindPrologueClosing WaitStateKind = "prologue_closing"

@@ -726,17 +726,13 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				return txErr
 			}
 
-			// If every player has now claimed in every round, transition straight
-			// into the ranking sub-flow — no separate facilitator gate. A table where
-			// nobody holds ANY to place has no decision left in it, so the
-			// rankings are computed right here, with no player input, under the lock the
-			// claim already holds. It runs once however many claims were in flight:
-			// only the claim whose own snapshot reads "everyone is done" gets here.
+			// If every player has now claimed in every round, the points rank everyone right here,
+			// inside this claim's transaction and under the lock it already holds, and the game goes
+			// straight to the closing: no step where anyone declares or spends. It runs once however
+			// many claims were in flight: only the claim whose own snapshot reads "everyone is done"
+			// gets here.
 			if after.done() {
-				if txErr = enterPrologueRankingTx(ctx, tx.Q, tx.Manager, gameID); txErr != nil {
-					return txErr
-				}
-				return autoResolveIfNobodyCanDeclare(ctx, tx.Q, tx.Manager, gameID)
+				return rankPrologue(ctx, tx.Q, tx.Manager, gameID)
 			}
 			return nil
 		})
@@ -1173,49 +1169,4 @@ func cardLabel(c gamepkg.Card) string {
 		suit = "♥"
 	}
 	return c.Value + suit
-}
-
-// ── Enter ranking ────────────────────────────────────────────────────────────
-
-// enterPrologueRankingTx enters the ranking sub-flow at declare_power, announcing the step
-// change. It runs inside the transaction of the claim that ended the last round, under the
-// game row lock, so it happens once however many claims were in flight. The announcement is
-// held until that transaction commits.
-//
-// The assets keep their linked_card_* here: the ladder tells a card asset from one a tile
-// gave by that link, and ranking runs after this, in each track's resolve. The link is
-// detached when the last track resolves (resolveTrack), where the cards "live with the
-// player" from then on, not the asset. Nothing reads the link between the two: claims have
-// stopped, and the marginalia cap only applies while the choosing is open.
-func enterPrologueRankingTx(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, gameID int64) error {
-	step := gamepkg.PrologueStepDeclarePower
-	if err := q.SetPrologueRankingStep(ctx, dbgen.SetPrologueRankingStepParams{
-		ID: gameID, PrologueRankingStep: &step,
-	}); err != nil {
-		return fmt.Errorf("set ranking step: %w", err)
-	}
-	broadcastEvent(manager, gameID, model.EventPrologueRankingStepChanged,
-		model.PrologueRankingStepChangedPayload{Step: step})
-	return nil
-}
-
-// autoResolveAfterRankingEntry runs the nobody-can-declare settle in its own transaction.
-// The claim that ends the last round does this inside its own transaction now (see
-// ChoosePrologue); this is for the tests and tools that move a game into the ranking
-// sub-flow outside a claim (enterPrologueRanking).
-func autoResolveAfterRankingEntry(ctx context.Context, s *db.Store, manager *hub.Manager, gameID int64) error {
-	return inTx(ctx, s, manager, func(tx *PlanDeps) error {
-		return autoResolveIfNobodyCanDeclare(ctx, tx.Q, tx.Manager, gameID)
-	})
-}
-
-// enterPrologueRanking is both halves in sequence, for the tests and tools that
-// move a game into the ranking sub-flow outside a claim.
-func enterPrologueRanking(ctx context.Context, s *db.Store, manager *hub.Manager, gameID int64) error {
-	if err := inTx(ctx, s, manager, func(tx *PlanDeps) error {
-		return enterPrologueRankingTx(ctx, tx.Q, tx.Manager, gameID)
-	}); err != nil {
-		return err
-	}
-	return autoResolveAfterRankingEntry(ctx, s, manager, gameID)
 }

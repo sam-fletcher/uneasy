@@ -21,48 +21,6 @@ func (q *Queries) ClearAssetLinkedCards(ctx context.Context, gameID int64) error
 	return err
 }
 
-const clearPrologueSlotAnyTracks = `-- name: ClearPrologueSlotAnyTracks :exec
-UPDATE prologue_slot_anys SET committed_track = NULL
-WHERE game_id = $1 AND id = ANY($2::BIGINT[])
-`
-
-type ClearPrologueSlotAnyTracksParams struct {
-	GameID int64   `db:"game_id" json:"game_id"`
-	AnyIds []int64 `db:"any_ids" json:"any_ids"`
-}
-
-// A grey rank returns to the hand when its track resolves.
-func (q *Queries) ClearPrologueSlotAnyTracks(ctx context.Context, arg ClearPrologueSlotAnyTracksParams) error {
-	_, err := q.db.Exec(ctx, clearPrologueSlotAnyTracks, arg.GameID, arg.AnyIds)
-	return err
-}
-
-const commitHeart = `-- name: CommitHeart :exec
-
-INSERT INTO prologue_committed_hearts (game_id, player_id, track, card_id)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (game_id, card_id)
-DO UPDATE SET track = EXCLUDED.track, player_id = EXCLUDED.player_id
-`
-
-type CommitHeartParams struct {
-	GameID   int64  `db:"game_id" json:"game_id"`
-	PlayerID int64  `db:"player_id" json:"player_id"`
-	Track    string `db:"track" json:"track"`
-	CardID   int64  `db:"card_id" json:"card_id"`
-}
-
-// ── committed hearts (max-commitment model) ──────────────────────────────────
-func (q *Queries) CommitHeart(ctx context.Context, arg CommitHeartParams) error {
-	_, err := q.db.Exec(ctx, commitHeart,
-		arg.GameID,
-		arg.PlayerID,
-		arg.Track,
-		arg.CardID,
-	)
-	return err
-}
-
 const countPrologueChoicesByGameGrouped = `-- name: CountPrologueChoicesByGameGrouped :many
 SELECT player_id, count(*)::BIGINT AS taken
 FROM prologue_choices
@@ -196,21 +154,6 @@ func (q *Queries) CreatePrologueChoice(ctx context.Context, arg CreatePrologueCh
 	return i, err
 }
 
-const deleteCommittedHeartsByCardIDs = `-- name: DeleteCommittedHeartsByCardIDs :exec
-DELETE FROM prologue_committed_hearts
-WHERE game_id = $1 AND card_id = ANY($2::BIGINT[])
-`
-
-type DeleteCommittedHeartsByCardIDsParams struct {
-	GameID  int64   `db:"game_id" json:"game_id"`
-	CardIds []int64 `db:"card_ids" json:"card_ids"`
-}
-
-func (q *Queries) DeleteCommittedHeartsByCardIDs(ctx context.Context, arg DeleteCommittedHeartsByCardIDsParams) error {
-	_, err := q.db.Exec(ctx, deleteCommittedHeartsByCardIDs, arg.GameID, arg.CardIds)
-	return err
-}
-
 const extraPeerExistsForPlayer = `-- name: ExtraPeerExistsForPlayer :one
 SELECT EXISTS (
   SELECT 1 FROM prologue_extra_peers
@@ -336,7 +279,7 @@ func (q *Queries) GetPlayerCardByID(ctx context.Context, id int64) (PlayerCard, 
 }
 
 const getPrologueSlotAnyByID = `-- name: GetPrologueSlotAnyByID :one
-SELECT id, game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, created_at, committed_track, points FROM prologue_slot_anys WHERE id = $1
+SELECT id, game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, created_at, points FROM prologue_slot_anys WHERE id = $1
 `
 
 func (q *Queries) GetPrologueSlotAnyByID(ctx context.Context, id int64) (PrologueSlotAny, error) {
@@ -352,7 +295,6 @@ func (q *Queries) GetPrologueSlotAnyByID(ctx context.Context, id int64) (Prologu
 		&i.CardSuit,
 		&i.CardValue,
 		&i.CreatedAt,
-		&i.CommittedTrack,
 		&i.Points,
 	)
 	return i, err
@@ -440,7 +382,7 @@ func (q *Queries) InsertPlayerCard(ctx context.Context, arg InsertPlayerCardPara
 const insertPrologueSlotAny = `-- name: InsertPrologueSlotAny :one
 INSERT INTO prologue_slot_anys (game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, points)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, created_at, committed_track, points
+RETURNING id, game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, created_at, points
 `
 
 type InsertPrologueSlotAnyParams struct {
@@ -478,7 +420,6 @@ func (q *Queries) InsertPrologueSlotAny(ctx context.Context, arg InsertPrologueS
 		&i.CardSuit,
 		&i.CardValue,
 		&i.CreatedAt,
-		&i.CommittedTrack,
 		&i.Points,
 	)
 	return i, err
@@ -503,53 +444,6 @@ func (q *Queries) ListClosingReadyByGame(ctx context.Context, gameID int64) ([]P
 			&i.PlayerID,
 			&i.Ready,
 			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listCommittedHeartsByGame = `-- name: ListCommittedHeartsByGame :many
-SELECT ch.id, ch.game_id, ch.player_id, ch.track, ch.card_id,
-       pc.card_value, pc.card_suit
-FROM prologue_committed_hearts ch
-JOIN player_cards pc ON pc.id = ch.card_id
-WHERE ch.game_id = $1
-ORDER BY ch.player_id, ch.track, ch.card_id
-`
-
-type ListCommittedHeartsByGameRow struct {
-	ID        int64  `db:"id" json:"id"`
-	GameID    int64  `db:"game_id" json:"game_id"`
-	PlayerID  int64  `db:"player_id" json:"player_id"`
-	Track     string `db:"track" json:"track"`
-	CardID    int64  `db:"card_id" json:"card_id"`
-	CardValue string `db:"card_value" json:"card_value"`
-	CardSuit  string `db:"card_suit" json:"card_suit"`
-}
-
-func (q *Queries) ListCommittedHeartsByGame(ctx context.Context, gameID int64) ([]ListCommittedHeartsByGameRow, error) {
-	rows, err := q.db.Query(ctx, listCommittedHeartsByGame, gameID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListCommittedHeartsByGameRow{}
-	for rows.Next() {
-		var i ListCommittedHeartsByGameRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.GameID,
-			&i.PlayerID,
-			&i.Track,
-			&i.CardID,
-			&i.CardValue,
-			&i.CardSuit,
 		); err != nil {
 			return nil, err
 		}
@@ -592,14 +486,16 @@ func (q *Queries) ListExtraPeersByGame(ctx context.Context, gameID int64) ([]Pro
 	return items, nil
 }
 
-const listGamesAtPrologueDeclareStep = `-- name: ListGamesAtPrologueDeclareStep :many
+const listGamesParkedAtOldRanking = `-- name: ListGamesParkedAtOldRanking :many
 SELECT id FROM games
-WHERE phase = 'prologue' AND prologue_ranking_step LIKE 'declare\_%'
+WHERE phase = 'prologue'
+  AND (prologue_ranking_step LIKE 'declare\_%' OR prologue_ranking_step LIKE 'place\_set\_asides\_%')
 `
 
-// Games parked at a declare step, for the start-up settle (a track nobody can act on).
-func (q *Queries) ListGamesAtPrologueDeclareStep(ctx context.Context) ([]int64, error) {
-	rows, err := q.db.Query(ctx, listGamesAtPrologueDeclareStep)
+// Games parked at one of the steps the Prologue used to rank by (the declare steps, and the book's
+// set-aside step), for the start-up settle: points rank them now, and nothing can leave those steps.
+func (q *Queries) ListGamesParkedAtOldRanking(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.Query(ctx, listGamesParkedAtOldRanking)
 	if err != nil {
 		return nil, err
 	}
@@ -751,7 +647,7 @@ type ListPrologueClaimOrderByGameRow struct {
 	TileID     string `db:"tile_id" json:"tile_id"`
 }
 
-// Every claim of the game with its place in the order, for the ranking's last tie-break.
+// Every claim of the game in the order it was made: the points' lateness (round 3) and last tie-break.
 func (q *Queries) ListPrologueClaimOrderByGame(ctx context.Context, gameID int64) ([]ListPrologueClaimOrderByGameRow, error) {
 	rows, err := q.db.Query(ctx, listPrologueClaimOrderByGame, gameID)
 	if err != nil {
@@ -778,8 +674,37 @@ func (q *Queries) ListPrologueClaimOrderByGame(ctx context.Context, gameID int64
 	return items, nil
 }
 
+const listPrologueScoresByGame = `-- name: ListPrologueScoresByGame :many
+SELECT game_id, player_id, track, points FROM prologue_scores WHERE game_id = $1 ORDER BY player_id, track
+`
+
+func (q *Queries) ListPrologueScoresByGame(ctx context.Context, gameID int64) ([]PrologueScore, error) {
+	rows, err := q.db.Query(ctx, listPrologueScoresByGame, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PrologueScore{}
+	for rows.Next() {
+		var i PrologueScore
+		if err := rows.Scan(
+			&i.GameID,
+			&i.PlayerID,
+			&i.Track,
+			&i.Points,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPrologueSlotAnysByGame = `-- name: ListPrologueSlotAnysByGame :many
-SELECT id, game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, created_at, committed_track, points FROM prologue_slot_anys WHERE game_id = $1 ORDER BY id
+SELECT id, game_id, player_id, round, sheet_type, tile_id, card_suit, card_value, created_at, points FROM prologue_slot_anys WHERE game_id = $1 ORDER BY id
 `
 
 func (q *Queries) ListPrologueSlotAnysByGame(ctx context.Context, gameID int64) ([]PrologueSlotAny, error) {
@@ -801,39 +726,7 @@ func (q *Queries) ListPrologueSlotAnysByGame(ctx context.Context, gameID int64) 
 			&i.CardSuit,
 			&i.CardValue,
 			&i.CreatedAt,
-			&i.CommittedTrack,
 			&i.Points,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listTrackDoneByGame = `-- name: ListTrackDoneByGame :many
-SELECT id, game_id, player_id, track, done, updated_at FROM prologue_track_done WHERE game_id = $1
-`
-
-func (q *Queries) ListTrackDoneByGame(ctx context.Context, gameID int64) ([]PrologueTrackDone, error) {
-	rows, err := q.db.Query(ctx, listTrackDoneByGame, gameID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []PrologueTrackDone{}
-	for rows.Next() {
-		var i PrologueTrackDone
-		if err := rows.Scan(
-			&i.ID,
-			&i.GameID,
-			&i.PlayerID,
-			&i.Track,
-			&i.Done,
-			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -863,21 +756,6 @@ func (q *Queries) PrologueChoiceClaimed(ctx context.Context, arg PrologueChoiceC
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
-}
-
-const resetTrackDone = `-- name: ResetTrackDone :exec
-DELETE FROM prologue_track_done
-WHERE game_id = $1 AND track = $2
-`
-
-type ResetTrackDoneParams struct {
-	GameID int64  `db:"game_id" json:"game_id"`
-	Track  string `db:"track" json:"track"`
-}
-
-func (q *Queries) ResetTrackDone(ctx context.Context, arg ResetTrackDoneParams) error {
-	_, err := q.db.Exec(ctx, resetTrackDone, arg.GameID, arg.Track)
-	return err
 }
 
 const setClosingReady = `-- name: SetClosingReady :exec
@@ -916,45 +794,29 @@ func (q *Queries) SetPrologueRankingStep(ctx context.Context, arg SetPrologueRan
 	return err
 }
 
-const setPrologueSlotAnyTrack = `-- name: SetPrologueSlotAnyTrack :exec
-UPDATE prologue_slot_anys SET committed_track = $3
-WHERE game_id = $1 AND id = $2
+const setPrologueScore = `-- name: SetPrologueScore :exec
+
+INSERT INTO prologue_scores (game_id, player_id, track, points)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (game_id, player_id, track) DO UPDATE SET points = EXCLUDED.points
 `
 
-type SetPrologueSlotAnyTrackParams struct {
-	GameID int64   `db:"game_id" json:"game_id"`
-	ID     int64   `db:"id" json:"id"`
-	Track  *string `db:"track" json:"track"`
-}
-
-// A no-asset rank placed on a track, the way CommitHeart places a heart. NULL = in hand.
-func (q *Queries) SetPrologueSlotAnyTrack(ctx context.Context, arg SetPrologueSlotAnyTrackParams) error {
-	_, err := q.db.Exec(ctx, setPrologueSlotAnyTrack, arg.GameID, arg.ID, arg.Track)
-	return err
-}
-
-const setTrackDone = `-- name: SetTrackDone :exec
-
-INSERT INTO prologue_track_done (game_id, player_id, track, done, updated_at)
-VALUES ($1, $2, $3, $4, now())
-ON CONFLICT (game_id, player_id, track)
-DO UPDATE SET done = EXCLUDED.done, updated_at = now()
-`
-
-type SetTrackDoneParams struct {
+type SetPrologueScoreParams struct {
 	GameID   int64  `db:"game_id" json:"game_id"`
 	PlayerID int64  `db:"player_id" json:"player_id"`
 	Track    string `db:"track" json:"track"`
-	Done     bool   `db:"done" json:"done"`
+	Points   int16  `db:"points" json:"points"`
 }
 
-// ── track-done signal ────────────────────────────────────────────────────────
-func (q *Queries) SetTrackDone(ctx context.Context, arg SetTrackDoneParams) error {
-	_, err := q.db.Exec(ctx, setTrackDone,
+// ── final scores (the closing's board) ───────────────────────────────────────
+// What each player scored on each track when the rankings were written, so the closing's board
+// and its tie line can show the numbers after the assets' card links are cleared.
+func (q *Queries) SetPrologueScore(ctx context.Context, arg SetPrologueScoreParams) error {
+	_, err := q.db.Exec(ctx, setPrologueScore,
 		arg.GameID,
 		arg.PlayerID,
 		arg.Track,
-		arg.Done,
+		arg.Points,
 	)
 	return err
 }
@@ -1001,19 +863,4 @@ func (q *Queries) TransferPlayerCard(ctx context.Context, arg TransferPlayerCard
 		&i.PeerTrack,
 	)
 	return i, err
-}
-
-const uncommitHeart = `-- name: UncommitHeart :exec
-DELETE FROM prologue_committed_hearts
-WHERE game_id = $1 AND card_id = $2
-`
-
-type UncommitHeartParams struct {
-	GameID int64 `db:"game_id" json:"game_id"`
-	CardID int64 `db:"card_id" json:"card_id"`
-}
-
-func (q *Queries) UncommitHeart(ctx context.Context, arg UncommitHeartParams) error {
-	_, err := q.db.Exec(ctx, uncommitHeart, arg.GameID, arg.CardID)
-	return err
 }

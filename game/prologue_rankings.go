@@ -2,10 +2,8 @@ package game
 
 import "slices"
 
-// prologue_rankings.go — Shared primitives for the prologue ranking
-// algorithm. The per-track sort is the tie ladder (prologue_ranking_ladder.go),
-// fed by ComputeTrackRankingFromCommitments in prologue_refund.go; this file holds the
-// card view and the dummy-rank table both use.
+// prologue_rankings.go — The rank slots a ranking is written into. Who takes which is decided
+// by points (prologue_points.go); this file holds the dummy-rank table.
 
 // DummyRanks returns the rank slots (1-indexed) occupied by dummy tokens for
 // a game with n real players, per PROLOGUE_RULES.md:
@@ -41,17 +39,4 @@ func OpenRanks(n int) []int16 {
 		}
 	}
 	return out
-}
-
-// PlayerCard is a simplified view of a row in the player_cards table. A card is a name,
-// never a rank, so Value matters only to tell cards apart; ByTake and Claim are what the
-// ranking's tie ladder reads (prologue_ranking_ladder.go).
-type PlayerCard struct {
-	PlayerID int64
-	Suit     rune
-	Value    string
-	// ByTake: the holder took this card's asset from another player (false: they made it).
-	ByTake bool
-	// Claim is the claim that brought the card to its holder.
-	Claim ClaimKey
 }

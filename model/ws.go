@@ -162,14 +162,12 @@ const (
 	EventPreparePlanDraft = "prepare_plan.draft"
 
 	// Phase 4b: Structured prologue
-	EventPrologueChoiceClaimed      = "prologue.choice_claimed"           // a box was claimed
-	EventPrologueTurnAdvanced       = "prologue.turn_advanced"            // the open round / who still has to claim in it changed
-	EventPrologueRankingStepChanged = "prologue.ranking_step_changed"     // entered/advanced ranking sub-flow
-	EventPrologueTrackRanked        = "prologue.track_ranked"             // a track's ranks finalized
-	EventPrologueCommittedHeartsChg = "prologue.committed_hearts_changed" // a player adjusted their committed hearts on a track
-	EventPrologueDoneChanged        = "prologue.done_changed"             // a player toggled their per-track Done flag
-	EventPrologueExtraPeerCreated   = "prologue.extra_peer_created"       // a player claimed their extra peer (≤3-player games)
-	EventPrologueClosingReadyChg    = "prologue.closing_ready_changed"    // a player toggled their closing-stage ready flag
+	EventPrologueChoiceClaimed      = "prologue.choice_claimed"        // a box was claimed
+	EventPrologueTurnAdvanced       = "prologue.turn_advanced"         // the open round / who still has to claim in it changed
+	EventPrologueRankingStepChanged = "prologue.ranking_step_changed"  // entered/advanced ranking sub-flow
+	EventPrologueTrackRanked        = "prologue.track_ranked"          // a track's ranks finalized
+	EventPrologueExtraPeerCreated   = "prologue.extra_peer_created"    // a player claimed their extra peer (≤3-player games)
+	EventPrologueClosingReadyChg    = "prologue.closing_ready_changed" // a player toggled their closing-stage ready flag
 
 	// Phase 2: Dice rolls
 	EventRollCreated       = "roll.created"
@@ -797,36 +795,17 @@ type PrologueTurnAdvancedPayload struct {
 }
 
 // PrologueRankingStepChangedPayload is for EventPrologueRankingStepChanged.
-// Step is one of game.PrologueStep* constants, or "" when leaving the
-// ranking sub-flow (i.e. transitioning to main_event).
+// Step is game.PrologueStepClosing, or "" when leaving the Prologue
+// (i.e. transitioning to main_event).
 type PrologueRankingStepChangedPayload struct {
 	Step string `json:"step"`
 }
 
 // PrologueTrackRankedPayload is for EventPrologueTrackRanked. Ranked is the
-// rank-1-first ordered player IDs: every player, the ones with nothing on the
-// track tied at zero and placed by the tie ladder.
+// rank-1-first ordered player IDs: every player, ranked by points.
 type PrologueTrackRankedPayload struct {
 	Track  string  `json:"track"`
 	Ranked []int64 `json:"ranked"`
-}
-
-// PrologueCommittedHeartsChangedPayload is for EventPrologueCommittedHeartsChg.
-// CardIDs is the player's full committed-card list for the given track after
-// the change (replaces, not deltas).
-type PrologueCommittedHeartsChangedPayload struct {
-	PlayerID int64   `json:"player_id"`
-	Track    string  `json:"track"`
-	CardIDs  []int64 `json:"card_ids"`
-	// SlotAnyIDs is the same for the player's ranks that came with no asset.
-	SlotAnyIDs []int64 `json:"slot_any_ids"`
-}
-
-// PrologueDoneChangedPayload is for EventPrologueDoneChanged.
-type PrologueDoneChangedPayload struct {
-	PlayerID int64  `json:"player_id"`
-	Track    string `json:"track"`
-	Done     bool   `json:"done"`
 }
 
 // PrologueExtraPeerCreatedPayload is for EventPrologueExtraPeerCreated.

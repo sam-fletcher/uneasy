@@ -602,13 +602,18 @@ func TestPrologueRounds_TheLastTwoClaimsEnterRankingOnce(t *testing.T) {
 
 			evs := h.events()
 			steps := payloadsOf[model.PrologueRankingStepChangedPayload](t, evs, model.EventPrologueRankingStepChanged)
-			declarePower := 0
+			closing := 0
 			for _, st := range steps {
-				if st.Step == gamepkg.PrologueStepDeclarePower {
-					declarePower++
+				if st.Step == gamepkg.PrologueStepClosing {
+					closing++
 				}
 			}
-			assert.Equal(t, 1, declarePower, "declare_power is announced once, not once per claim")
+			assert.Equal(t, 1, closing, "the closing is announced once, not once per claim")
+			assert.Equal(t, gamepkg.PrologueStepClosing, *game.PrologueRankingStep,
+				"the last claim ranks by points and goes straight to the closing")
+			ranks, err := h.q.ListRankingsByGame(context.Background(), h.game.ID)
+			require.NoError(t, err)
+			assert.NotEmpty(t, ranks, "every track is ranked inside the claim")
 			// Both round markers went out, one per claim. The two events can leave in either
 			// order (nothing orders one transaction's release against the next one's), so
 			// they are told apart by claims_made, as a client does. The later one says the
@@ -688,11 +693,11 @@ func TestPrologueRounds_TheRoundIsSentWhereATableIsTitled(t *testing.T) {
 	wait, state, list := roundOnEachSurface()
 	assert.Equal(t, []int{0, 0, 0}, []int{wait, state, list}, "all three rounds claimed: no round is open")
 
-	step := gamepkg.PrologueStepDeclarePower
+	step := gamepkg.PrologueStepClosing
 	require.NoError(t, h.q.SetPrologueRankingStep(ctx, dbgen.SetPrologueRankingStepParams{
 		ID: h.game.ID, PrologueRankingStep: &step,
 	}))
 	wait, state, list = roundOnEachSurface()
 	assert.Equal(t, []int{0, -1, 0}, []int{wait, state, list},
-		"in the ranking no round is named, and the table's state sends none")
+		"in the closing no round is named, and the table's state sends none")
 }
