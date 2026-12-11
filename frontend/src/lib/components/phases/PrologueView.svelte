@@ -134,8 +134,9 @@
 		rankings: Ranking[];
 		currentPlayerID: number | null;
 		waitingOn: WaitingOnState;
-		/** True while this view draws a faded copy of another player's screen (the choosing, the one step
-		 *  the game waits on one player for). The table page fades the step heading with it, so the
+		/** True while this view draws a faded copy of another player's screen (the choosing, once the
+		 *  viewer has claimed in the open round: the copy follows a player still to claim). The table
+		 *  page fades the step heading with it, so the
 		 *  heading and the copy always switch together. Never true for the closing: there a player who
 		 *  is ready keeps their own screen. */
 		watchingCopy?: boolean;
@@ -319,6 +320,11 @@
 			ev.on('prologue.ranking_step_changed', onStepChanged),
 			ev.on('prologue.extra_peer_created', onClaimEvent),
 			ev.on('prologue.closing_ready_changed', onClaimEvent),
+			// The table page re-read the game after a reconnect: claims made while the socket was
+			// away left no event here, so read them again (not gated on the round changing).
+			ev.onResync(() => {
+				if (!snapshot) void reload(); // catches its own errors
+			}),
 		];
 	});
 	onDestroy(() => {
@@ -461,7 +467,7 @@
 
 	// What one slot scores on its track for the screen player in the open round (points.ts). Drawn
 	// only in an opened tile's rows, where the claim is still on offer.
-	function pointsFor(suit: string, value: string, outcome: SlotOutcome): number {
+	function pointsFor(suit: string, value: string, outcome: SlotOutcome): number | null {
 		return slotPoints({
 			suit,
 			value,
@@ -513,15 +519,16 @@
 	}
 
 	// ── After your own claim ─────────────────────────────────────────────────
-	// There is no hold on your own screen. The claim passes the turn, and the next screen you see is
-	// the faded copy of the next player's (owner, 2026-12-08, "Watching and handing off"): that switch
-	// is the "your part is done" moment, and chat says what the claim did.
+	// There is no hold on your own screen. Once your claim lands you have claimed in the open round,
+	// and the next screen you see is the faded copy of a player still to claim (owner, 2026-12-08,
+	// "Watching and handing off"): that switch is the "your part is done" moment, and chat says what
+	// the claim did.
 	let viewEl = $state<HTMLDivElement | null>(null);
 	/** True from the moment the claim modal's POST returns until its reply is applied: the refetch
 	 *  path awaits in between. The modal (`activeClaim`) covers the POST before it. Together they keep
 	 *  the claimer's own screen across the socket echo, which can land before the HTTP reply and has
-	 *  already passed the turn on, so the copy starts once, when the claim has landed and the turn has
-	 *  passed, and never flashes up under the open modal. */
+	 *  already counted the claim, so the copy starts once, when the claim has landed and the round
+	 *  has counted it, and never flashes up under the open modal. */
 	let claimLanding = $state(false);
 
 	async function onClaimSubmitted(outcome: PrologueClaimOutcome) {
@@ -588,18 +595,18 @@
 	});
 
 	// ── Whose screen (round 16, "The Prologue gets the copy too") ─────────────
-	// Choosing a tile waits on one player at a time (the copy follows the first still to claim). That player sees
-	// their own live screen; everyone else, spectators included, sees a grey, inert copy of it,
-	// drawn AS them: their pips, their hand's hold states, their "you" words, their gold button,
+	// A round's claims are made at the same moment, in any order: every player who has not yet claimed
+	// in it sees their own live screen. A player who has claimed (and a spectator) sees a grey, inert
+	// copy of the first one still to claim, drawn AS them: their pips, their hand's hold states, their "you" words, their gold button,
 	// all greyed out. `currentPlayerID` is only the real viewer from here on: their own optional
 	// move under the copy, and anything that sends a request.
 	//
 	// The closing is not a copy step: every player has their own screen there, and can ready up or undo it.
 	//
-	// The copy starts the moment the viewer's own claim has passed the turn: no hold on their own
+	// The copy starts the moment the viewer's own claim has counted: no hold on their own
 	// screen (owner, 2026-12-08). The one exception is while the claim is still landing: the modal is
 	// open (`activeClaim`) or its reply is being applied (`claimLanding`), and the socket echo that
-	// passes the turn on can arrive first, so without these the claimer's screen would flash grey
+	// counts the claim can arrive first, so without these the claimer's screen would flash grey
 	// under their own modal, then gold. With them the copy starts exactly once, whichever of the echo
 	// and the reply arrives first.
 	const heading = $derived(stepHeading(prologueWaitingOn, currentPlayerID, players));
@@ -881,7 +888,9 @@
 																		{track || 'ANY TRACK'}
 																	{:else}
 																		{@const points = pointsFor(c.suit, c.value, state)}
-																		<span class="detail-points">+{points}</span>{' '}{slotTrackWord(c.suit, state)}
+																		{#if points != null}<span class="detail-points">
+																				+{points}
+																			</span>{' '}{/if}{slotTrackWord(c.suit, state)}
 																	{/if}
 																</span>
 															</div>
@@ -943,6 +952,7 @@
 		{players}
 		{currentPlayerID}
 		round={roundState.round}
+		tileClaimedBy={claimMap.get(`${activeClaim.sheet.type}::${activeClaim.choice.id}`)?.player_id ?? null}
 		onClose={() => (activeClaim = null)}
 		onStale={reload}
 		onSubmitted={onClaimSubmitted}

@@ -325,9 +325,27 @@ describe('the board: a number per player per track', () => {
 		expect(text(out)).not.toContain('carol are level');
 		expect(out.match(/class="note tie/g)).toHaveLength(1);
 		// Once carol has claimed too, the three are one group.
-		expect(text(html(TrackBoard, props(live({ claimed: [1, 2, 3] }))))).toContain(
-			'alice, bob and carol are level on Esteem at 100: they rank in the order they finished claiming.',
-		);
+		// The names are tags, so the line is read with the tags removed and no space put in their place:
+		// "alice, bob" must not come out as "alice , bob".
+		const three = html(TrackBoard, props(live({ claimed: [1, 2, 3] }))).match(
+			/<li class="note tie[^>]*>([\s\S]*?)<\/li>/,
+		)![1];
+		expect(
+			three
+				.replace(/<!--[\s\S]*?-->/g, '')
+				.replace(/<[^>]+>/g, '')
+				.replace(/\s+/g, ' ')
+				.trim(),
+		).toBe('alice, bob and carol are level on Esteem at 100: they rank in the order they finished claiming.');
+	});
+
+	it('draws the names in the tie line in their colour, with no shape, and the words around them plain', () => {
+		const out = html(TrackBoard, props(live({ claimed: [1, 2, 3] })));
+		const line = out.match(/<li class="note tie[^>]*>([\s\S]*?)<\/li>/)![1];
+		const names = [...line.matchAll(/<span class="player-name[^"]*"[^>]*--player-name-color:[^>]*>/g)];
+		expect(names).toHaveLength(3); // alice, bob and carol: each a coloured name
+		expect(line).not.toContain('labelled'); // running text: no shape before the name
+		expect(line).not.toContain('<svg');
 	});
 
 	it('draws two ties on one track, one line each', () => {
@@ -413,8 +431,10 @@ describe('the help', () => {
 		expect(t).toContain('if another player has held it since an earlier round');
 		expect(t).toContain('Each track has its own score, and the highest score on a track ranks first.');
 		expect(t).toContain('Every asset you hold costs 5 on every track.');
-		// True for card assets too, which keep room for a take's note during the rounds.
-		expect(t).toContain("though an asset that can still be taken keeps room for the taker's note.");
+		// True for every linked (card) asset, one the player took included: room is kept through round 3.
+		expect(t).toContain('though a linked asset keeps room for the marginalia a take may write.');
+		// The screens say "marginalia", never "note" (owner ruling).
+		expect(t).not.toMatch(/\bnotes?\b/i);
 		// Closing's two hard gates.
 		expect(t).toContain('your main character needs a name and every asset at least one marginalia.');
 	});

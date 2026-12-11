@@ -1283,7 +1283,14 @@
 				if (endRecord) recordRows = endRecord.rows;
 			}
 
+			// Every loadGameState after the first (a reconnect, a tab made visible again, a phase change,
+			// the closing's own resync after a refused action) tells the Prologue
+			// to read its own claims, hands and slot ANYs again: events missed while the socket was
+			// away left it nothing to react to, and the round store above moved only the round.
+			// Not on the first load: the view's own mount reads then.
+			const wasLoaded = gameStateLoaded;
 			gameStateLoaded = true;
+			if (wasLoaded && data.game.phase === 'prologue') prologue.events.resync();
 			// Written on success only, so a failed refresh never overwrites a
 			// good snapshot with a partial one.
 			writeTableSnapshot(gameID, captureSnapshot());

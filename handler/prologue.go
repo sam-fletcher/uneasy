@@ -4,9 +4,10 @@ package handler
 //
 // Lifecycle:
 //
-//   tone_setting → start-prologue → prologue (choosing) → ranking
-//     → declare (place ANY, then Done) repeated for power, knowledge,
-//       esteem in order, each track ranked when it resolves
+//   tone_setting → start-prologue → prologue (choosing: three rounds, every
+//     player claiming once in each, in any order within the round)
+//     → the claim that ends round 3 ranks all three tracks at once, by points
+//       (rankPrologue)
 //     → closing (name your MC; ≤3 players also create an extra peer)
 //     → main_event
 //
@@ -619,8 +620,17 @@ func broadcastTurnAdvanced(manager *hub.Manager, gameID int64, turns *prologueTu
 //	  "card_assets": [
 //	    {"suit":"C","value":"K","text":"..."}, ...    // text required for makes; ignored otherwise
 //	  ],
+//	  "take_notes": [
+//	    {"suit":"C","value":"K","text":"..."}, ...    // the marginalia a take writes on the asset it takes; required for takes
+//	  ],
 //	  "expected_outcomes": [
 //	    {"suit":"C","value":"K","outcome":"make"|"take"|"any"}, ...   // required: one per card
+//	  ],
+//	  "peer_tracks": [
+//	    {"suit":"H","value":"3","track":"power"|"knowledge"|"esteem"}, ...   // the track each peer gained serves on
+//	  ],
+//	  "peer_notes": [
+//	    {"suit":"H","value":"3","text":"..."}, ...    // a made peer's marginalia, how it serves on its track
 //	  ]
 //	}
 //
@@ -988,7 +998,7 @@ func planClaimSlots(
 				if notes[key] == "" {
 					return nil, httpErr(
 						http.StatusBadRequest,
-						fmt.Sprintf("a note is required for taking %s", asset.Name),
+						fmt.Sprintf("a marginalia is required for taking %s", asset.Name),
 					)
 				}
 				slot.TakeNote = notes[key]

@@ -13,11 +13,21 @@ import { hasRoundState, type PrologueRoundState } from './claimApply.js';
 import type { RoundStore } from './roundStore.svelte.js';
 
 /** Hand the read's round state to the store, and say whether the claims and hands that came with
- *  it replace the view's: true unless the read has fewer claims than the view already holds. An
- *  equal count is taken (the same moment again). */
-export function takeSheetsRead(rounds: RoundStore, heldClaimCount: number, read: PrologueRoundState): boolean {
+ *  it replace the view's: true unless the read lists fewer claims than the view already holds. An
+ *  equal count is taken (the same moment again).
+ *
+ *  The count compared is the read's own claim list, not its `claims_made`: the server lists the
+ *  claims and counts them in separate queries, so a claim landing between the two leaves a list of
+ *  N beside a count of N+1. A socket-applied claim already in the view would then lose to that
+ *  list on the strength of the count, and the claim would vanish until the next reload. What
+ *  replaces the view's claims is the list, so the list is what is compared. */
+export function takeSheetsRead(
+	rounds: RoundStore,
+	heldClaimCount: number,
+	read: PrologueRoundState & { claims: readonly unknown[] },
+): boolean {
 	rounds.apply(read);
-	return read.claims_made >= heldClaimCount;
+	return read.claims.length >= heldClaimCount;
 }
 
 /** The claimer's own claim reply carries the round state (the socket echo does not): giving it to the

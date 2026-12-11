@@ -42,8 +42,9 @@ func withoutPeerTracks(cards []dbgen.PlayerCard) []dbgen.PlayerCard {
 // player's keeps it only once the round it was picked in has ended. openRound is the open
 // Prologue round, 0 once every player has claimed in all of them. A card's moved_round is the
 // round its track was picked in (a claim that makes or takes it sets both), so a track is
-// public when that round is before the open one. A card with no round (from before rounds were
-// recorded) has no track to hide.
+// public when that round is before the open one. A card with no round is never public: its track
+// stays hidden (no claim sets a track without a round, so this is the safe default, not a case
+// the game produces).
 func redactPeerTracks(cards []dbgen.PlayerCard, viewerID int64, openRound int) []dbgen.PlayerCard {
 	out := make([]dbgen.PlayerCard, len(cards))
 	for i, c := range cards {

@@ -52,9 +52,11 @@ export interface SlotPointsArgs {
  *   the rule names the holding as the reason for the lower number;
  * - a take in round 3 at two players: 0, whatever the asset.
  *
- * Throws on a face the deck does not have, so a bad card fails loudly rather than scoring 0.
+ * Null for a face the deck does not have: the number is dropped, as `faceOf` drops the card from
+ * the standing. This is called while a screen draws, so a throw here would blank the whole view
+ * over one card.
  */
-export function slotPoints(args: SlotPointsArgs): number {
+export function slotPoints(args: SlotPointsArgs): number | null {
 	const { suit, value, outcome, held, viewerID, round, players } = args;
 	if (outcome === 'any') {
 		// A viewer can hold a card that moved this round only by claiming it this round, and a
@@ -67,8 +69,7 @@ export function slotPoints(args: SlotPointsArgs): number {
 	if (outcome === 'take' && round === 3 && players === 2) return 0;
 	const table = suit === 'H' ? PEER_POINTS : CARD_POINTS;
 	const points: number | undefined = table[value];
-	if (points === undefined) throw new Error(`no slot points for the card ${suit}${value}`);
-	return points;
+	return points ?? null;
 }
 
 /**

@@ -1,7 +1,7 @@
 import { test, expect, type Browser } from './fixtures';
 import { cleanupGameAfterEach, openPane } from './helpers';
 import { E2E } from './baseUrl';
-import { claimTile, completePeerSteps } from './helpers/prologue_claim';
+import { claimTile, completePeerSteps, openPrologue as openFreshPrologue } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
 import { readFileSync } from 'node:fs';
 
@@ -488,3 +488,55 @@ for (const [target, button] of [
 		for (const c of ctxs) await c.close();
 	});
 }
+
+// A claim refused because another player claimed the very tile (409): the refusal's refresh puts the tile in the
+// claim list, and the sheet must then say so and stop offering Claim, rather than meeting the same 409 on every
+// tap (ClaimSheet.tileTaken). The stale refusal above, where the tile is still free, is the other half.
+test('a sheet whose tile was claimed by someone else says so and turns Claim off', async ({ browser }) => {
+	const { gameID, seats } = await openFreshPrologue(browser, track, PHONE, ['alice', 'bob']);
+	const alice = seats.alice;
+	const bob = seats.bob;
+	await alice.page.goto(`/table/${gameID}`);
+
+	const sheets = await (await alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
+	const sheet = sheets.sheets.find((s: { type: string }) => s.type === 'hailing_from');
+	const choice = sheet.choices[0];
+	await alice.page.getByRole('button', { name: new RegExp(`^${sheet.display_name}`) }).click();
+	const tile = alice.page.locator(`[data-tile-key="hailing_from::${choice.id}"]`);
+	await tile.click();
+	await alice.page.getByRole('button', { name: 'Claim this tile' }).click();
+
+	const modal = alice.page.locator('.modal-sheet');
+	await expect(modal).toBeVisible();
+	await modal.getByPlaceholder('Name your new asset…').fill('The Salt Road');
+	await modal.getByPlaceholder(/A description, a function/).fill('Worn smooth by carts');
+	const steps = modal.locator('.step.disclosure');
+	for (let i = 1; i < (await steps.count()); i++) {
+		const step = steps.nth(i);
+		await step.getByRole('button').first().click();
+		const name = step.getByPlaceholder(/^Name your (holding|resource|artifact|peer)$/);
+		if ((await name.count()) > 0) await name.fill(`Granary ${i}`);
+	}
+	await completePeerSteps(modal);
+
+	// bob claims the tile alice is looking at, from his own browser.
+	await claimTile(bob.ctx.request, gameID, bob.id, 'hailing_from', choice.name, 'bobs');
+	await expect(tile).toContainText('bob'); // his claim has reached alice's page
+
+	const claim = alice.page.getByRole('button', { name: /^Claim \(/ });
+	await claim.click();
+	await expect(modal.getByRole('alert')).toContainText('claimed by another player');
+	await expect(claim).toHaveAttribute('aria-disabled', 'true');
+
+	// Another tap sends nothing: the claim list stays at bob's one claim.
+	const tapped: string[] = [];
+	alice.page.on('request', (r) => {
+		if (r.method() === 'POST' && r.url().endsWith('/prologue/choose')) tapped.push(r.url());
+	});
+	await claim.click({ force: true }); // aria-disabled, so Playwright would wait forever without force
+	await alice.page.waitForTimeout(400);
+	expect(tapped).toEqual([]);
+
+	await alice.ctx.close();
+	await bob.ctx.close();
+});

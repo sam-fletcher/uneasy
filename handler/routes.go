@@ -194,6 +194,10 @@ func Mount(r chi.Router, cfg RouteConfig) {
 			r.Get("/tables/{id}/prologue/card-suggestions", GetPrologueCardSuggestions(store))
 			r.Post("/tables/{id}/prologue/choose", ChoosePrologue(store, manager))
 			r.Post("/tables/{id}/prologue/place-set-asides", PlaceSetAsidesGone())
+			// Removed by the points ranking; a tab open across the deploy still calls them.
+			r.Post("/tables/{id}/prologue/committed-hearts", PrologueDeclarationGone())
+			r.Post("/tables/{id}/prologue/done", PrologueDeclarationGone())
+			r.Get("/tables/{id}/prologue/ranking-state", PrologueDeclarationGone())
 			r.Post("/tables/{id}/prologue/extra-peer", CreateExtraPeer(store, manager))
 			r.Get("/tables/{id}/prologue/closing-state", GetPrologueClosingState(store))
 			r.Post("/tables/{id}/prologue/closing-ready", ClosingReady(store, manager))

@@ -41,7 +41,7 @@
 		type TieGroup,
 		type TrackTotals,
 	} from '#lib/prologue/points.js';
-	import { tieLine } from '#lib/prologue/tieLine.js';
+	import { tieSegments } from '#lib/prologue/tieLine.js';
 
 	/** The Prologue's standing as it is now: every player's points, the order they rank in, and the peers
 	 *  gained in the open round, whose track is still sealed. */
@@ -277,7 +277,13 @@
 				</li>
 			{/each}
 			{#each ties as g (`${g.track}:${g.players.join(',')}`)}
-				<li class="note tie">{tieLine(g, nameOf, labelForTrack(g.track))}</li>
+				<!-- Names in running text wear the player's colour and no shape (PlayerName without `label`). -->
+				<li class="note tie">
+					{#each tieSegments(g, labelForTrack(g.track)) as seg, i (i)}{#if typeof seg === 'string'}{seg}{:else}<PlayerName
+								{players}
+								id={seg.player}
+							/>{/if}{/each}
+				</li>
 			{/each}
 		</ul>
 	{/if}

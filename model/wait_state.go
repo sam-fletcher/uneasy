@@ -17,7 +17,8 @@ const (
 	WaitKindLobbyFacilitator WaitStateKind = "lobby_facilitator"
 
 	// WaitKindPrologueChoosing — the choosing sub-phase (before any ranking
-	// step is set): the on-turn player must claim a box.
+	// step is set): the players who have not yet claimed in the open round
+	// (the round is simultaneous, so there may be several).
 	WaitKindPrologueChoosing WaitStateKind = "prologue_choosing"
 
 	// WaitKindPrologueClosing — the closing step (all player counts):

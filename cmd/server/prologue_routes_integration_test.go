@@ -44,12 +44,11 @@ func TestPlaceSetAsidesRouteAnswers410ThroughTheProductionRouter(t *testing.T) {
 }
 
 // The points rank the Prologue, so nothing is declared or spent any more: the committed-hearts and
-// done routes and the ranking-state read are gone. A tab left open across the deploy gets chi's own
-// 404 on them and reloads. The single-page fallback answers an unknown non-API path with a 200, and
-// a POST to a route that exists only as a GET is a 405, so a bare "not 200" would pass for the wrong
-// reason: each answer must be chi's own 404 body, through the production router, as the Shake-Up's
-// removed routes are checked.
-func TestRemovedPrologueRoutesAreNotMountedInProduction(t *testing.T) {
+// done routes and the ranking-state read are gone. A tab left open across the deploy still calls
+// them (its reload() always reads ranking-state), so each answers the handler's own 410 and its
+// words through the production router. A 404 would reach that tab as a JSON-parse error, and the
+// single-page fallback would dress an unknown non-API path up as a 200 page.
+func TestRemovedPrologueRoutesAnswer410InProduction(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
 		t.Skip("set TEST_DATABASE_URL to run integration tests")
@@ -69,7 +68,8 @@ func TestRemovedPrologueRoutesAreNotMountedInProduction(t *testing.T) {
 	} {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(c.method, c.path, nil))
-		assert.Equal(t, http.StatusNotFound, w.Code, "%s %s", c.method, c.path)
-		assert.Equal(t, "404 page not found\n", w.Body.String(), "%s %s", c.method, c.path)
+		assert.Equal(t, http.StatusGone, w.Code, "%s %s", c.method, c.path)
+		assert.Contains(t, w.Body.String(), "Reload the page", "%s %s", c.method, c.path)
+		assert.Contains(t, w.Header().Get("Content-Type"), "application/json", "%s %s", c.method, c.path)
 	}
 }

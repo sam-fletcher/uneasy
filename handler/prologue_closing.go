@@ -106,13 +106,12 @@ func GetPrologueClosingState(s *db.Store) http.HandlerFunc {
 
 // ClosingReady handles POST /api/tables/{id}/prologue/closing-ready.
 //
-// Body: {"ready": bool}. Un-readying is always allowed, like the track-done
-// toggle. Readying requires the caller's main character to be named (not
-// blank, not the creation placeholder), their extra peer to already exist in
-// games of 3 or fewer players, and every asset they own to carry at least one
-// marginalia. When this write makes every player ready, the server
-// re-validates those same conditions for everyone before advancing to
-// main_event.
+// Body: {"ready": bool}. Un-readying is always allowed. Readying
+// requires the caller's main character to be named (not blank, not the
+// creation placeholder), their extra peer to already exist in games of 3 or
+// fewer players, and every asset they own to carry at least one marginalia.
+// When this write makes every player ready, the server re-validates those
+// same conditions for everyone before advancing to main_event.
 func ClosingReady(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		gameID, player, ok := parseGamePlayer(w, r, s.Q)

@@ -20,7 +20,7 @@
 
   The rules it states are house rules (DECISIONS "Simultaneous Prologue rounds", the server's
   game/prologue_slots.go and game/prologue_points.go): three rounds, first come first served; make, take or
-  no asset per linked asset; takes only from earlier rounds, with a note; the tile's own asset unlinked, so
+  no asset per linked asset; takes only from earlier rounds, with a marginalia; the tile's own asset unlinked, so
   never takeable (RULINGS "Prologue"; the asset is created with no card); the rankings set by points when the
   last claim lands.
 
@@ -56,8 +56,8 @@
 <ul class="prologue-subtext outcomes">
 	<li><strong>Make</strong> the asset, if nobody holds it yet.</li>
 	<li>
-		<strong class="take-color">Take</strong> it, if another player has held it since an earlier round. You write a note on
-		it saying why this tile let you.
+		<strong class="take-color">Take</strong> it, if another player has held it since an earlier round. You write a marginalia
+		on it saying why this tile let you.
 	</li>
 	<li><strong>No asset</strong> instead, if you hold it already or it was made or taken this round.</li>
 </ul>
@@ -104,9 +104,9 @@
      The last sentence is Closing's two hard gates (RULINGS "Prologue";
      handler/prologue_closing.go); the small-game extra peer is left to Closing to ask. -->
 <p class="prologue-subtext">
-	Name your main character and add marginalia whenever ideas come, between claims too, though an asset that can still be
-	taken keeps room for the taker's note. Before the Main Event, your main character needs a name and every asset at
-	least one marginalia.
+	Name your main character and add marginalia whenever ideas come, between claims too, though a linked asset keeps room
+	for the marginalia a take may write. Before the Main Event, your main character needs a name and every asset at least
+	one marginalia.
 </p>
 
 <style>

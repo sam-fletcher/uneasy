@@ -193,8 +193,8 @@
 			onReload();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not create extra peer.';
+			// The page's resync re-reads the table and tells the view to reload, so no onReload here.
 			onResync?.();
-			onReload();
 		} finally {
 			creatingExtra = false;
 		}
@@ -265,8 +265,8 @@
 			await setClosingReady(gameID, !myReady);
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not update readiness.';
+			// The page's resync re-reads the table and tells the view to reload, so no onReload here.
 			onResync?.();
-			onReload();
 		} finally {
 			savingReady = false;
 		}
@@ -396,7 +396,7 @@
 		{#if myBlankAssets.length === 0}
 			<ChecklistRow
 				title="Give every asset a marginalia"
-				subtitle={myAssetCount === 1 ? 'Your one asset carries a note.' : `All ${myAssetCount} carry a note.`}
+				subtitle={myAssetCount === 1 ? 'Your one asset has marginalia.' : `All ${myAssetCount} have marginalia.`}
 				tone="done"
 				glyph="tick"
 			/>

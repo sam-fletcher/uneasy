@@ -32,8 +32,7 @@ import (
 )
 
 // rankingRows converts sqlc's []dbgen.Ranking to []gamepkg.RankingRow, the
-// dbgen-free view the game package's ranking helpers (TopOfTrackPlayer,
-// ShakeUpTurnOrder, ...) operate on.
+// dbgen-free view the game package's ranking helpers (ShakeUpTurnOrder, ...) operate on.
 func rankingRows(rankings []dbgen.Ranking) []gamepkg.RankingRow {
 	rows := make([]gamepkg.RankingRow, 0, len(rankings))
 	for _, rk := range rankings {
@@ -91,6 +90,20 @@ func loadGameForPrologue(w http.ResponseWriter, ctx context.Context, q *dbgen.Qu
 func PlaceSetAsidesGone() http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		respondErr(w, http.StatusGone, "Rankings are set automatically now. Reload the page.")
+	}
+}
+
+// ── Declaring, committed hearts and the ranking read (gone) ─────────────────
+
+// PrologueDeclarationGone answers the three routes the points ranking removed: POST
+// .../committed-hearts, POST .../done and GET .../ranking-state. Nothing is declared or spent
+// any more, so there is no state to read or commit. A tab opened before the deploy still calls
+// them (its reload() always reads ranking-state), and a bare 404 would reach the player as a
+// JSON-parse error or the single-page fallback's page, so it gets the same plain 410 as
+// place-set-asides.
+func PrologueDeclarationGone() http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		respondErr(w, http.StatusGone, "The Prologue is ranked by points now. Reload the page.")
 	}
 }
 
