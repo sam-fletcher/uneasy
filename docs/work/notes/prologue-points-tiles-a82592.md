@@ -62,20 +62,20 @@ Against this worktree's own server (`make build`, `UNEASY_DEV=1 PORT=8192`, priv
 
 - Opened tiles show numbers. Grid tiles do not.
 - A claimed tile's rows keep their track word and show **no number**. The number describes what a
-  claim would add, and a claimed tile's claim is no longer on offer. (Judgment call; see below.)
+  claim would add, and a claimed tile's claim is no longer on offer. (Judgment call; see the question
+  file.)
 - A no-asset slot where the viewer holds the card and it also moved this round shows **+3**, not 11.
-  The ruling names both conditions and doesn't say which wins; the holding wins here, since the claim
-  is a no-op for the holder. Pinned by a case in the cases file.
+  The holding is checked first, and a comment in `points.ts` says why the two can't meet in a claim
+  the server accepts. Pinned by a case in the cases file.
 - "+N" uses `players.length` for the two-player rule. I did not check whether a dummy appears in
   that list; if one does, a two-player game with a dummy would not zero its round-3 takes. Worth a
   look in the ranking item, which counts players the same way.
 
 ## Open questions for the owner
 
-1. Claimed tiles: no number in their rows (see above). Should a claimed row show what the card
-   scored, which would need the claim's outcome stored, or stay numberless?
-2. The viewer-holds versus moved-this-round precedence (3 vs 11) for a no-asset slot. The ruling
-   names both and doesn't order them. The case is pinned as 3.
+1. Numbers where nothing is on offer: a claimed tile shows no number, and after you've claimed
+   this round the unclaimed tiles still show "+N". The question is
+   `docs/work/questions/prologue-points-after-claiming.md`.
 
 ## Noticed, not fixed
 
