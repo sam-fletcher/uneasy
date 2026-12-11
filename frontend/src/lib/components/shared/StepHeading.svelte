@@ -9,8 +9,12 @@
   above it says who the game waits on: "Your move" in bright gold (the nudge, not
   a heading), or faint "Waiting on" followed by each owed player's shape and name
   in their colour: at most two, then "and others". When you are one of several
-  owed it names the others too ("Your move · also ◆ alice"). The clock on a
+  owed it names one other, then "and others" ("Your move · also ◆ alice and
+  others"; the cap is lib/stepHeading.ts's MAX_NAMED_WITH_YOURS). The clock on a
   player's chip points at the same fact through a mark.
+
+  Each name is wrapped with the comma or "and" that follows it (`.who-item`,
+  nowrap), so a wrapped line can never start with a comma or a stray "and".
 
   One <h2> holds both lines so a screen reader gets one heading: "Waiting on alice
   and bob. The delay reveal". The wording comes from lib/stepHeading.ts, which is
@@ -46,7 +50,9 @@
 	{@const last = heading.who.length - 1}
 	<h2 class="step-heading" data-yours={heading.yours}>
 		<!-- The spaces are written as {' '} because Svelte trims a space at the edge of an
-		     element, and "alice, bob and others" has to keep every one of them. -->
+		     element, and "alice, bob and others" has to keep every one of them. Each name
+		     is one nowrap span with the comma (or "and") that follows it: the comma can't
+		     start a wrapped line. -->
 		{#if heading.whileYouWait}<span class="who-line" data-own>
 				<span class="who-you">While you wait</span>
 			</span>{:else if !heading.alone}<span class="who-line" data-own>
@@ -57,18 +63,15 @@
 							·
 						</span>{' '}<span class="who-faint">also</span>{/if}{:else}<span class="who-faint">
 						Waiting on
-					</span>{/if}{#each heading.who as part, i (i)}{#if i > 0}{#if i === last && !heading.more}{' '}<span
-								class="who-faint"
-							>
-								and
-							</span>{:else}<span class="who-faint">,</span>{/if}{/if}{' '}{#if 'player' in part}<PlayerName
-							player={part.player}
-							label
-						/>{:else}<span class="who-faint">{part.text}</span>{/if}{/each}{#if heading.more}{' '}<span
-						class="who-faint"
-					>
-						and others
-					</span>{/if}
+					</span>{/if}{#each heading.who as part, i (i)}{' '}<span class="who-item">
+						{#if 'player' in part}<PlayerName player={part.player} label />{:else}<span class="who-faint">
+								{part.text}
+							</span>{/if}{#if i < last}{#if i + 1 === last && !heading.more}{' '}<span class="who-faint">
+									and
+								</span>{:else}<span class="who-faint">,</span>{/if}{:else if heading.more}{' '}<span class="who-faint">
+								and others
+							</span>{/if}
+					</span>{/each}
 			</span>{/if}{#if heading.label}{#if !heading.alone || heading.whileYouWait}<span class="sr-only">
 					{'. '}
 				</span>{/if}<span class="step-label">{heading.label}</span>{/if}
@@ -98,6 +101,11 @@
 	}
 	.who-faint {
 		color: var(--color-text-faint);
+	}
+	/* A name and the comma or "and" after it stay on one line; the break falls between
+	   names, never before a comma. */
+	.who-item {
+		white-space: nowrap;
 	}
 	.sr-only {
 		position: absolute;

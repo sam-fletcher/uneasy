@@ -1299,7 +1299,7 @@
 		blurb="The Play pane reads as a plan's steps in order. Finished steps are one line each, and only the open step is expanded, under a heading that states the current ask. The roll is one of the steps. There are no boxes: a step is a heading and space, and the only things drawn as objects are what you press."
 	>
 		<Cell
-			label="Step heading · the step alone in deep gold (18px) under a who-line (14px): &quot;Your move&quot; in bright gold, or faint &quot;Waiting on&quot; and the players' names in their colours. At most two names, then &quot;and others&quot;; when you are one of several it names the rest (&quot;also&quot;). It reads aloud as &quot;Waiting on Wren and otto. The delay reveal.&quot;"
+			label="Step heading · the step alone in deep gold (18px) under a who-line (14px): &quot;Your move&quot; in bright gold, or faint &quot;Waiting on&quot; and the players' names in their colours. At most two names, then &quot;and others&quot;; when you are one of several it names one other (&quot;also&quot;), then &quot;and others&quot;. It reads aloud as &quot;Waiting on Wren and otto. The delay reveal.&quot;"
 		>
 			<div class="step-col sg-col">
 				{#each whoStates as [situation, heading] (situation)}

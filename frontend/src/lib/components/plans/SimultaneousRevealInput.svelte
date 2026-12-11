@@ -208,7 +208,7 @@
 				</button>
 			{/if}
 		</div>
-		<!-- Who is still owed is the step heading's who-line, which names at most two players, so
+		<!-- Who is still owed is the step heading's who-line, which names at most two players (one, when you are one of them), so
 		     the progress stays here as a count; the last face in says what happens next. -->
 		{#if waitingOn.length === 0}
 			{#if submitted}<p class="choices-note">All submissions in — revealing…</p>{/if}

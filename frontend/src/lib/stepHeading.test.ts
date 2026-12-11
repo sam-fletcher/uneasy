@@ -64,15 +64,24 @@ describe('stepHeading', () => {
 		expect(readHeading(h)).toBe('Your move · also otto. The delay reveal');
 	});
 
-	it('never names the viewer on their own line, and caps the others at two', () => {
+	it('never names the viewer on their own line, and names one other on the "Your move" line', () => {
 		const three = stepHeading(on([2, 1, 3, 4], 'how will the game end?'), 1, players);
-		expect(named(three)).toEqual(['otto', 'Wren']);
+		expect(named(three)).toEqual(['otto']);
 		expect(three).toMatchObject({ yours: true, more: true });
-		expect(readHeading(three)).toBe('Your move · also otto, Wren and others. How will the game end?');
-		// Exactly two others stay named in full.
+		expect(readHeading(three)).toBe('Your move · also otto and others. How will the game end?');
+		// Exactly two others owed: still one name, then "and others" (the ruled line).
 		expect(readHeading(stepHeading(on([2, 1, 3], 'the roll'), 1, players))).toBe(
-			'Your move · also otto and Wren. The roll',
+			'Your move · also otto and others. The roll',
 		);
+		// One other owed is named in full.
+		expect(readHeading(stepHeading(on([2, 1], 'the roll'), 1, players))).toBe('Your move · also otto. The roll');
+	});
+
+	it('still names two others on the "Waiting on" line when the viewer is not owed', () => {
+		const h = stepHeading(on([2, 3, 4], 'the roll'), 5, players);
+		expect(named(h)).toEqual(['otto', 'Wren']);
+		expect(h?.more).toBe(true);
+		expect(readHeading(h)).toBe('Waiting on otto, Wren and others. The roll');
 	});
 
 	it('treats "everyone" as including the viewer', () => {

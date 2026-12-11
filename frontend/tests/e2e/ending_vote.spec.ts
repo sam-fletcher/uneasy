@@ -48,7 +48,7 @@ test('the ending vote is two chips, the pick is bright gold, and the last vote c
 	await expect(panel(bob)).toBeVisible();
 	await expect(tableTitle(alice)).toContainText('Ending vote');
 	// One heading, the step's: the panel draws none, and no line repeats who is still to vote.
-	await expectHeading(alice, /^Your move · also \w+ and \w+\. How will the game end\?$/);
+	await expectHeading(alice, /^Your move · also \w+ and others\. How will the game end\?$/);
 	await expect(panel(alice).locator('h2, h3')).toHaveCount(0);
 	await expect(alice.getByText('Still waiting on')).toHaveCount(0);
 
