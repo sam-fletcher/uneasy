@@ -19,8 +19,8 @@ now decide the Prologue's three rankings, and everything that served the old bid
   track-done (queries, routes `committed-hearts`, `done`, `ranking-state`, events, wait kind), and on the
   client `HandStrip`, `spendAny`, `refund`, `commitSync`, the declare mode of `PrologueView`, "Unplaced ANY", the ANY count in
   Your standing, the "Power ranking" titles, `topRanks` in `tableHeader.ts`, and deep gold meaning "top rank".
-- **Scores are kept.** Card links are cleared when the rankings are written, so what a tile's own asset
-  scored can't be rebuilt afterwards. Migration 078 adds `prologue_scores`; `GET .../prologue/closing-state`
+- **Scores are kept** in `prologue_scores` (in migration 076): the Main Event changes the assets the totals
+  were counted from, so the Prologue's final word is stored, not rebuilt. `GET .../prologue/closing-state`
   (replacing `ranking-state`) serves the scores with the extra peers and the ready count.
 - **The board** (`TrackBoard.svelte`) draws each player's number from 100 on every track (display only),
   the viewer's own in deep gold. A peer gained this round is sealed: its holder sees a grey lock and
@@ -34,8 +34,8 @@ now decide the Prologue's three rankings, and everything that served the old bid
   `game/testdata/prologue_points_cases.json` (21 cases, 2 to 5 players) strictly (unknown keys fail, an
   empty table fails). The one-slot rule is Go-side in the test file only: the server records a no-asset
   slot with `SlotAnyPoints` and never needs the whole `slotPoints`, and deadcode refused an unused exported one.
-- **Migrations:** 076 is trimmed in place (only `moved_by_take` and `moved_choice_id`; the latter is kept
-  because the client's `keepTrack` in `claimApply.ts` still reads it). 075 and 077 are untouched. 078 is new.
+- **Migrations:** 076 is trimmed in place (`moved_by_take`, `moved_choice_id` (kept: the client's `keepTrack`
+  in `claimApply.ts` reads it) and the new `prologue_scores` table). 075 and 077 are untouched; there is no 078.
   `prologue_committed_hearts` and `prologue_track_done` stay for now: next item
   `prologue-drop-committed-hearts-tables`.
 - **Seeds:** `prologue_ranking` became `prologue_last_claim` (round 3, one claim left); `seedPrologueLastClaim`
@@ -55,7 +55,7 @@ Against this branch's code:
   other specs that open a Prologue or the Rankings sheet: all passed.
 - Each new test bites (`make bite`): lateness rounding and the peer-sealing rule (Go cases and TS cases),
   the asset cost and the in-transaction ranking (integration), the viewer-following sealed mark, the
-  closing-only tie line, and the refetch on round change (source guard).
+  tie line (live only between claimed players), and the refetch on round change (source guard).
 - 375px screenshots, before (base `c85f31f4` server) and after, each opened and read; see the PR.
 
 **Did not run:** the full `make test-e2e` suite (only the specs above), anything at two-column desktop
@@ -67,17 +67,29 @@ widths, and a real deploy over a parked game (the hook is tested against games p
   server start and lands at the closing; its old placements and committed hearts are ignored. A heart with
   no track scores nothing on any track and still costs 5; there is no pick prompt (production had no game
   mid-choosing). A game that enters a declare step via the OLD server after the hook ran needs a restart to settle.
+- **A game parked by `main`'s server** (at a declare or set-aside step) has its asset links cleared, no
+  `prologue_slot_anys` rows (so none of the 11 or 3 for a no-asset slot) and no `peer_track` (so its hearts
+  score nothing), and its lateness follows the order its claims were made in under `main`. The settle reads a
+  tile's own assets from the claims, not the links, so it doesn't double-count; what the game lost is lost.
+  Whether production has any game at those steps is the owner's check before #414 merges.
 - **A take served by the old server during the deploy** keeps the previous holder's `peer_track`. The new
   code takes a peer's track as it finds it, whoever holds it, so that peer scores on the previous holder's
   track for the new holder (once its round ends). A NULL track scores nothing and costs 5.
-- **Private databases that ran the old 076 must be recreated:** the server won't run 076 again.
+- **Private databases that ran the old 076 (or the 078 that held `prologue_scores`) must be recreated:** the
+  server won't run 076 again.
+- **Old tabs:** an old tab's `reload()` includes the removed `ranking-state` read, so its 404 rejects all three
+  reads and the choosing screen errors until the tab is reloaded.
+- **The old server can undo a settle during the deploy window:** its `SetPrologueDone` → `resolveTrack` reads
+  the step without a row lock and can write over `closing`, pushing a settled game back to a declare step, which
+  `SettleParkedRankings` ranks again only at the next start. The window is the deploy itself (old and new
+  servers both up); there is no re-settle on a read.
 - **The claimant sees their own sealed mark even in the copy they watch.** After a claim the claimant is
   shown a copy of the first player still owed, drawn as that player, so a mark keyed to the drawn-as
   player could never appear. It follows the real viewer (`viewerID`): it is their own hidden information, so
   nobody else's screen gains anything.
-- **The tie line is drawn only on the closing's board.** Before a claim everyone is level at 100, and who
-  "finished claiming first" is unknown while the rounds run. At three or more it reads "they rank in the
-  order they finished claiming."
+- **The tie line is on the live board too,** between players who have claimed (everyone is level at 100
+  before a claim); the live order separates level players by whose last claim so far came first. At three or
+  more it reads "they rank in the order they finished claiming."
 - **The Rankings sheet and the end screen draw no numbers or tie line** (their ranks move after the Prologue).
   The brief said they should read the same; question filed.
 - **Removed routes:** no 410 stubs for `committed-hearts` and `done`; a stale
