@@ -296,7 +296,7 @@
    containing block for fixed descendants (a test holds this).
    ────────────────────────────────────────────────────────────────────────── */
 :root {
-	--watching-grayscale: 0.5; /* how much of the actor's colour a copy loses: half */
+	--watching-grayscale: 0.3; /* how much of the actor's colour a copy loses: 30% */
 	--watching-opacity: 0.8; /* how solid a copy is over the page */
 }
 [data-watching] {

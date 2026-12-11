@@ -5,7 +5,7 @@ import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 
 // Round 16, "The Prologue gets the copy too": choosing a tile waits on
 // ONE player at a time (choosing is three rounds in which everyone with no claim yet in the round claims at
-// once, so there it is the first of them). That player has their own live screen and every other player an inert copy of it, muted as a whole (50% grey, 80% opacity),
+// once, so there it is the first of them). That player has their own live screen and every other player an inert copy of it, muted as a whole (30% grey, 80% opacity),
 // drawn as them. The viewer's own marginalia row sits below the copy, live. Looked at 375px wide. The claims are made over
 // the API: the subject is the screens, not the claim form (prologue_claim.spec.ts has that).
 //
@@ -22,7 +22,7 @@ const openSeeded = (browser: Browser, opts: { round?: number; claims?: number })
 
 const colourOf = (loc: ReturnType<Page['locator']>) => loc.evaluate((el) => getComputedStyle(el).color);
 // What the copy sits under (app.css, [data-watching]): the two tokens' values, and nothing on a live screen.
-const FADED = { filter: 'grayscale(0.5)', opacity: '0.8' };
+const FADED = { filter: 'grayscale(0.3)', opacity: '0.8' };
 const LIVE = { filter: 'none', opacity: '1' };
 
 /** The heading's wording, the one word the gold or the grey sits on. */

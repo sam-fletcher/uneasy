@@ -263,8 +263,8 @@ describe('the recipe in app.css', () => {
 		expect(rules.filter((d) => d.selector === fadeSelector && d.prop === 'opacity')[0]?.value).toBe(
 			'var(--watching-opacity)',
 		);
-		// The numbers the owner ruled (2026-12-08): 50% grey, 80% opacity. They are the levers.
-		expect(rule(':root')).toMatchObject({ '--watching-grayscale': '0.5', '--watching-opacity': '0.8' });
+		// The numbers the owner ruled: 30% grey (2026-12-11; 50% from 2026-12-08), 80% opacity. They are the levers.
+		expect(rule(':root')).toMatchObject({ '--watching-grayscale': '0.3', '--watching-opacity': '0.8' });
 	});
 
 	it("re-points no colour: a copy's words keep the actor's shades and meaning colours keep their meaning", () => {

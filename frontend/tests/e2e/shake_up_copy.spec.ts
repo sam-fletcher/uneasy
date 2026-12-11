@@ -6,7 +6,7 @@ import { pingRow, pingRowLevel } from './helpers/pingRow';
 
 // Round 16: every player sees one screen in the Shake-Up. The player the game waits on has their own
 // live screen; everyone else sees an inert copy of the FIRST waiting player's, drawn as them and muted
-// as a whole (50% grey, 80% opacity)
+// as a whole (30% grey, 80% opacity)
 // (ShakeUpView's screenPlayerID). A copy must send nothing however it is poked. Round 21 (sealed
 // rounds): a reactor who has picked keeps THEIR OWN screen (green "Ready", −/+ shut) and never gets a
 // copy of the next one; a copy never draws another player's open pick. (Each step's markup is compared
@@ -259,7 +259,7 @@ test("the roll for tokens: a watcher sees the roller's leverage screen and rolls
 		await labelColour(g.pages[roller], 'body'),
 	);
 	expect(await poolsColour(watcher)).toBe(await poolsColour(g.pages[roller]));
-	const FADED = { filter: 'grayscale(0.5)', opacity: '0.8' };
+	const FADED = { filter: 'grayscale(0.3)', opacity: '0.8' };
 	expect(await fadeOf(watcher.locator('.tokens-panel .sub-heading')), '"Token pools" is under the fade').toEqual(FADED);
 	expect(await fadeOf(watcher.locator('.rules')), 'the rules are under the fade').toEqual(FADED);
 	expect(await fadeOf(copy.locator('.section-label').first())).toEqual(FADED);

@@ -349,14 +349,14 @@ test('scene details: everyone reads the scene as a sentence of cards; the focus 
 		await expect(copyEnd).toBeDisabled();
 		await expect(details(s.page).locator('.action-btn.primary')).toHaveCount(1);
 		// Muted throughout: inside the copy's switch, the deep-gold words are still alice's gold, under the
-		// copy's fade (50% grey, 80% opacity); alice's own screen is not faded.
+		// copy's fade (30% grey, 80% opacity); alice's own screen is not faded.
 		await expect(s.page.locator('[data-watching="true"] .scene-details')).toHaveCount(1);
 		const gold = (page: Page) =>
 			details(page)
 				.locator('.when')
 				.evaluate((el) => getComputedStyle(el).color);
 		expect(await gold(s.page)).toBe(await gold(alice.page));
-		expect((await fadeOf(details(s.page).locator('.when'))).filter).toBe('grayscale(0.5)');
+		expect((await fadeOf(details(s.page).locator('.when'))).filter).toBe('grayscale(0.3)');
 		expect((await fadeOf(details(alice.page).locator('.when'))).filter).toBe('none');
 		await expectFadeSound(s.page);
 	}

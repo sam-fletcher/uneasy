@@ -93,7 +93,7 @@ test('the host never rolls: guests get Roll and Opt out, the host gets the make 
 		opacity: '1',
 	});
 	expect((await fadeOf(alice.getByText('Make your entrance in chat'))).filter, "the guest's copy is faded").toBe(
-		'grayscale(0.5)',
+		'grayscale(0.3)',
 	);
 	await expect(alice.getByRole('button', { name: 'End the event' })).toHaveCount(0);
 	await expect(alice.getByRole('button', { name: 'Opt out' })).toBeDisabled(); // the first guest's, as a copy
