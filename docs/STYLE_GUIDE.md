@@ -103,7 +103,7 @@ both tokens in `app.css`, so one look says "not your move" before a word is read
 Nothing inside restyles itself and no colour is re-pointed. The words keep the actor's shades,
 gold headings included; meaning colours (Make/Mar, won/lost, the difficulty figure, at-risk red, a
 notice's words) keep their meaning and are muted with the rest, with no rule of their own; player
-names and shapes keep their hue (half of it) and their lightness, which is what colour-blind
+names and shapes keep their hue (70% of it) and their lightness, which is what colour-blind
 players tell players apart by. A typed answer is a word like any other. The two numbers are the
 levers if the look is tuned later.
 
