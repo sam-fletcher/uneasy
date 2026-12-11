@@ -9,16 +9,18 @@ package game
 //   - a card asset held scores its face on its suit's track (Ace 99, King 98, Queen 97, Jack 96);
 //   - a peer held (a heart) scores its face (Ace 95 to Jack 92) on the track its holder picked,
 //     counted from the end of the round it was gained in, when its track becomes public;
-//   - a slot that brought no asset adds the points recorded with it (11 when its card had moved
-//     this round, 3 when the claimer held it already) to every track;
+//   - a slot that brought no asset adds the points recorded with it (16 when its card had moved
+//     this round, 8 when the claimer held it already) to every track;
 //   - a tile's own asset held adds 7 to its type's track;
-//   - every asset held costs 5 on every track, the main character excepted (the caller leaves it
-//     out). A taken asset counts for its taker, and the 5 counts at once, peers included;
+//   - each time an asset is taken from a player, that player scores 5 on every track, at once and
+//     for a peer too. It counts per take: if A takes from B and C later takes it from A, both B
+//     and A score 5. Nothing costs a player for holding an asset (RULINGS, 2026-12-11);
 //   - in round 3 the claims made before yours cost 10 × their count ÷ (players − 1), rounded down;
 //   - at two players an asset taken in round 3 scores nothing for its taker;
 //   - level players: whoever's last claim came first ranks higher.
 //
-// The numbers can go below zero. The screens show them from 100 so nobody reads a minus sign;
+// Nothing a player gains lowers one of their numbers; only round 3's lateness can take a number below
+// where it started, by 10 at most. The screens show the numbers from 100 so nobody reads a minus sign;
 // that is display only and nothing here adds it.
 //
 // Pure: no database, so the unit tests and the client's copy (frontend/src/lib/prologue/points.ts)
@@ -39,8 +41,8 @@ var (
 const (
 	// OwnAssetPoints is what a tile's own asset adds to its type's track.
 	OwnAssetPoints = 7
-	// AssetCost is what each asset held costs on every track.
-	AssetCost = 5
+	// TakenFromPoints is what a player scores on every track each time an asset is taken from them.
+	TakenFromPoints = 5
 	// LatenessTotal is what the last claim of round 3 pays, spread over the claims before it.
 	LatenessTotal = 10
 )
@@ -71,10 +73,15 @@ type PointsCard struct {
 	MovedByTake bool
 }
 
-// PointsSlot is a slot that brought no asset: Points is what it was recorded as scoring (11 or 3).
+// PointsSlot is a slot that brought no asset: Points is what it was recorded as scoring (16 or 8).
 type PointsSlot struct {
 	PlayerID int64
 	Points   int
+}
+
+// PointsTake is one asset taken from a player, who scores TakenFromPoints for it.
+type PointsTake struct {
+	FromID int64
 }
 
 // PointsAsset is an asset held, the main character left out. CardAsset says a card made it (it
@@ -97,7 +104,9 @@ type PointsFacts struct {
 	Cards   []PointsCard
 	Slots   []PointsSlot
 	Assets  []PointsAsset
-	Claims  []PointsClaim
+	// Takes is every asset taken during the rounds, one entry per take, so a chain counts each link.
+	Takes  []PointsTake
+	Claims []PointsClaim
 	// OpenRound is the round now being claimed, or ClosedRound when the choosing is over. A peer
 	// gained in the open round or later is sealed, so it does not count yet.
 	OpenRound int
@@ -149,9 +158,13 @@ func TrackPoints(f PointsFacts) map[int64]map[string]int {
 		if !ok {
 			continue
 		}
-		addToEveryTrack(pts, -AssetCost)
 		if track, own := trackOfAssetType[a.Type]; own && !a.CardAsset {
 			pts[track] += OwnAssetPoints
+		}
+	}
+	for _, t := range f.Takes {
+		if pts, ok := out[t.FromID]; ok {
+			addToEveryTrack(pts, TakenFromPoints)
 		}
 	}
 	// The claims made before a player's round-3 claim, counted in the order they were made.
@@ -177,7 +190,8 @@ func addToEveryTrack(pts map[string]int, delta int) {
 // addCardPoints adds what one card scores: its face on its suit's track, or for a peer on the track
 // its holder picked, once the round it was gained in is over.
 func addCardPoints(pts map[string]int, c PointsCard, openRound, players int) {
-	// A take in round 3 at two players scores nothing for its taker. Its 5 still counts, as an asset.
+	// A take in round 3 at two players scores nothing for its taker. The player it was taken from
+	// still scores their 5 (Takes).
 	if c.MovedByTake && c.MovedRound == 3 && players == 2 {
 		return
 	}

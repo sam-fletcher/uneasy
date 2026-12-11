@@ -6,6 +6,7 @@
  "cards": [],
  "no_asset_slots": [],
  "assets": [],
+ "takes": [],
  "claims": [
   {"player_id": 2, "round": 1},
   {"player_id": 3, "round": 1},
@@ -19,7 +20,7 @@
  "want_rank": {"power": [2, 3, 1], "knowledge": [2, 3, 1], "esteem": [2, 3, 1]}
 },
 {
- "name": "a made club king and its tile's artifact: 98 on Power, 7 on Esteem, 5 off every track for each of the two assets",
+ "name": "a made club king and its tile's artifact: 98 on Power and 7 on Esteem, and nothing is taken off for holding the assets",
  "players": [1, 2, 3],
  "open_round": 1,
  "cards": [
@@ -30,18 +31,19 @@
   {"owner_id": 1, "type": "artifact", "card_asset": false},
   {"owner_id": 1, "type": "holding", "card_asset": true}
  ],
+ "takes": [],
  "claims": [
   {"player_id": 1, "round": 1}
  ],
  "want_points": [
-  {"player_id": 1, "power": 88, "knowledge": -10, "esteem": -3},
+  {"player_id": 1, "power": 98, "knowledge": 0, "esteem": 7},
   {"player_id": 2, "power": 0, "knowledge": 0, "esteem": 0},
   {"player_id": 3, "power": 0, "knowledge": 0, "esteem": 0}
  ],
- "want_rank": {"power": [1, 2, 3], "knowledge": [2, 3, 1], "esteem": [2, 3, 1]}
+ "want_rank": {"power": [1, 2, 3], "knowledge": [1, 2, 3], "esteem": [1, 2, 3]}
 },
 {
- "name": "a peer is sealed until its round ends: gained in the open round, it costs 5 and scores nothing yet",
+ "name": "a peer is sealed until its round ends: gained in the open round, it scores nothing yet",
  "players": [1, 2],
  "open_round": 2,
  "cards": [
@@ -51,14 +53,15 @@
  "assets": [
   {"owner_id": 1, "type": "peer", "card_asset": true}
  ],
+ "takes": [],
  "claims": [
   {"player_id": 1, "round": 2}
  ],
  "want_points": [
-  {"player_id": 1, "power": -5, "knowledge": -5, "esteem": -5},
+  {"player_id": 1, "power": 0, "knowledge": 0, "esteem": 0},
   {"player_id": 2, "power": 0, "knowledge": 0, "esteem": 0}
  ],
- "want_rank": {"power": [2, 1], "knowledge": [2, 1], "esteem": [2, 1]}
+ "want_rank": {"power": [1, 2], "knowledge": [1, 2], "esteem": [1, 2]}
 },
 {
  "name": "a peer counts once the round it was gained in is over: the same king, one round later, is 94 on its track",
@@ -71,14 +74,15 @@
  "assets": [
   {"owner_id": 1, "type": "peer", "card_asset": true}
  ],
+ "takes": [],
  "claims": [
   {"player_id": 1, "round": 2}
  ],
  "want_points": [
-  {"player_id": 1, "power": -5, "knowledge": -5, "esteem": 89},
+  {"player_id": 1, "power": 0, "knowledge": 0, "esteem": 94},
   {"player_id": 2, "power": 0, "knowledge": 0, "esteem": 0}
  ],
- "want_rank": {"power": [2, 1], "knowledge": [2, 1], "esteem": [1, 2]}
+ "want_rank": {"power": [1, 2], "knowledge": [1, 2], "esteem": [1, 2]}
 },
 {
  "name": "a peer made in round 1 counts in round 2: an ace scores 95 on the track its holder picked",
@@ -91,18 +95,19 @@
  "assets": [
   {"owner_id": 2, "type": "peer", "card_asset": true}
  ],
+ "takes": [],
  "claims": [
   {"player_id": 2, "round": 1}
  ],
  "want_points": [
   {"player_id": 1, "power": 0, "knowledge": 0, "esteem": 0},
-  {"player_id": 2, "power": 90, "knowledge": -5, "esteem": -5},
+  {"player_id": 2, "power": 95, "knowledge": 0, "esteem": 0},
   {"player_id": 3, "power": 0, "knowledge": 0, "esteem": 0}
  ],
- "want_rank": {"power": [2, 1, 3], "knowledge": [1, 3, 2], "esteem": [1, 3, 2]}
+ "want_rank": {"power": [2, 1, 3], "knowledge": [2, 1, 3], "esteem": [2, 1, 3]}
 },
 {
- "name": "a peer with no track (made before tracks were picked) scores nothing on any track and still costs 5",
+ "name": "a peer with no track (made before tracks were picked) scores nothing on any track",
  "players": [1, 2, 3],
  "open_round": 4,
  "cards": [
@@ -112,39 +117,41 @@
  "assets": [
   {"owner_id": 1, "type": "peer", "card_asset": true}
  ],
+ "takes": [],
  "claims": [
   {"player_id": 1, "round": 1}
  ],
  "want_points": [
-  {"player_id": 1, "power": -5, "knowledge": -5, "esteem": -5},
+  {"player_id": 1, "power": 0, "knowledge": 0, "esteem": 0},
   {"player_id": 2, "power": 0, "knowledge": 0, "esteem": 0},
-  {"player_id": 3, "power": 0, "knowledge": 0, "esteem": 0}
- ],
- "want_rank": {"power": [2, 3, 1], "knowledge": [2, 3, 1], "esteem": [2, 3, 1]}
-},
-{
- "name": "a slot with no asset adds its recorded points to every track: 11 for a card that moved, 3 for one already held",
- "players": [1, 2, 3],
- "open_round": 2,
- "cards": [],
- "no_asset_slots": [
-  {"player_id": 1, "points": 11},
-  {"player_id": 2, "points": 3}
- ],
- "assets": [],
- "claims": [
-  {"player_id": 1, "round": 2},
-  {"player_id": 2, "round": 2}
- ],
- "want_points": [
-  {"player_id": 1, "power": 11, "knowledge": 11, "esteem": 11},
-  {"player_id": 2, "power": 3, "knowledge": 3, "esteem": 3},
   {"player_id": 3, "power": 0, "knowledge": 0, "esteem": 0}
  ],
  "want_rank": {"power": [1, 2, 3], "knowledge": [1, 2, 3], "esteem": [1, 2, 3]}
 },
 {
- "name": "a tile's own asset scores 7 on its type's track (holdings Power, resources Knowledge, artifacts Esteem), less 5",
+ "name": "a slot with no asset adds its recorded points to every track: 16 for a card that moved, 8 for one already held",
+ "players": [1, 2, 3],
+ "open_round": 2,
+ "cards": [],
+ "no_asset_slots": [
+  {"player_id": 1, "points": 16},
+  {"player_id": 2, "points": 8}
+ ],
+ "assets": [],
+ "takes": [],
+ "claims": [
+  {"player_id": 1, "round": 2},
+  {"player_id": 2, "round": 2}
+ ],
+ "want_points": [
+  {"player_id": 1, "power": 16, "knowledge": 16, "esteem": 16},
+  {"player_id": 2, "power": 8, "knowledge": 8, "esteem": 8},
+  {"player_id": 3, "power": 0, "knowledge": 0, "esteem": 0}
+ ],
+ "want_rank": {"power": [1, 2, 3], "knowledge": [1, 2, 3], "esteem": [1, 2, 3]}
+},
+{
+ "name": "a tile's own asset scores 7 on its type's track (holdings Power, resources Knowledge, artifacts Esteem)",
  "players": [1, 2, 3],
  "open_round": 3,
  "cards": [],
@@ -154,15 +161,16 @@
   {"owner_id": 2, "type": "resource", "card_asset": false},
   {"owner_id": 3, "type": "artifact", "card_asset": false}
  ],
+ "takes": [],
  "claims": [
   {"player_id": 1, "round": 1},
   {"player_id": 2, "round": 1},
   {"player_id": 3, "round": 1}
  ],
  "want_points": [
-  {"player_id": 1, "power": 2, "knowledge": -5, "esteem": -5},
-  {"player_id": 2, "power": -5, "knowledge": 2, "esteem": -5},
-  {"player_id": 3, "power": -5, "knowledge": -5, "esteem": 2}
+  {"player_id": 1, "power": 7, "knowledge": 0, "esteem": 0},
+  {"player_id": 2, "power": 0, "knowledge": 7, "esteem": 0},
+  {"player_id": 3, "power": 0, "knowledge": 0, "esteem": 7}
  ],
  "want_rank": {"power": [1, 2, 3], "knowledge": [2, 1, 3], "esteem": [3, 1, 2]}
 },
@@ -173,6 +181,7 @@
  "cards": [],
  "no_asset_slots": [],
  "assets": [],
+ "takes": [],
  "claims": [
   {"player_id": 1, "round": 3},
   {"player_id": 2, "round": 3}
@@ -190,6 +199,7 @@
  "cards": [],
  "no_asset_slots": [],
  "assets": [],
+ "takes": [],
  "claims": [
   {"player_id": 3, "round": 3},
   {"player_id": 1, "round": 3},
@@ -209,6 +219,7 @@
  "cards": [],
  "no_asset_slots": [],
  "assets": [],
+ "takes": [],
  "claims": [
   {"player_id": 4, "round": 3},
   {"player_id": 2, "round": 3},
@@ -230,6 +241,7 @@
  "cards": [],
  "no_asset_slots": [],
  "assets": [],
+ "takes": [],
  "claims": [
   {"player_id": 5, "round": 3},
   {"player_id": 4, "round": 3},
@@ -253,6 +265,7 @@
  "cards": [],
  "no_asset_slots": [],
  "assets": [],
+ "takes": [],
  "claims": [
   {"player_id": 1, "round": 1},
   {"player_id": 2, "round": 1},
@@ -272,7 +285,7 @@
  "want_rank": {"power": [3, 1, 2], "knowledge": [3, 1, 2], "esteem": [3, 1, 2]}
 },
 {
- "name": "two players: an asset taken in round 3 scores nothing for its taker, who still pays 5 and the late claim's 10",
+ "name": "two players: an asset taken in round 3 scores nothing for its taker, who still pays the late claim's 10, and the player it was taken from still scores 5",
  "players": [1, 2],
  "open_round": 4,
  "cards": [
@@ -282,18 +295,21 @@
  "assets": [
   {"owner_id": 1, "type": "holding", "card_asset": true}
  ],
+ "takes": [
+  {"from_player_id": 2}
+ ],
  "claims": [
   {"player_id": 2, "round": 3},
   {"player_id": 1, "round": 3}
  ],
  "want_points": [
-  {"player_id": 1, "power": -15, "knowledge": -15, "esteem": -15},
-  {"player_id": 2, "power": 0, "knowledge": 0, "esteem": 0}
+  {"player_id": 1, "power": -10, "knowledge": -10, "esteem": -10},
+  {"player_id": 2, "power": 5, "knowledge": 5, "esteem": 5}
  ],
  "want_rank": {"power": [2, 1], "knowledge": [2, 1], "esteem": [2, 1]}
 },
 {
- "name": "three players: the same take scores its face, 98, for its taker",
+ "name": "three players: the same take scores its face, 98, for its taker, and 5 on every track for the player it was taken from",
  "players": [1, 2, 3],
  "open_round": 4,
  "cards": [
@@ -303,15 +319,18 @@
  "assets": [
   {"owner_id": 1, "type": "holding", "card_asset": true}
  ],
+ "takes": [
+  {"from_player_id": 3}
+ ],
  "claims": [
   {"player_id": 2, "round": 3},
   {"player_id": 1, "round": 3},
   {"player_id": 3, "round": 3}
  ],
  "want_points": [
-  {"player_id": 1, "power": 88, "knowledge": -10, "esteem": -10},
+  {"player_id": 1, "power": 93, "knowledge": -5, "esteem": -5},
   {"player_id": 2, "power": 0, "knowledge": 0, "esteem": 0},
-  {"player_id": 3, "power": -10, "knowledge": -10, "esteem": -10}
+  {"player_id": 3, "power": -5, "knowledge": -5, "esteem": -5}
  ],
  "want_rank": {"power": [1, 2, 3], "knowledge": [2, 1, 3], "esteem": [2, 1, 3]}
 },
@@ -326,18 +345,19 @@
  "assets": [
   {"owner_id": 1, "type": "holding", "card_asset": true}
  ],
+ "takes": [],
  "claims": [
   {"player_id": 2, "round": 3},
   {"player_id": 1, "round": 3}
  ],
  "want_points": [
-  {"player_id": 1, "power": 83, "knowledge": -15, "esteem": -15},
+  {"player_id": 1, "power": 88, "knowledge": -10, "esteem": -10},
   {"player_id": 2, "power": 0, "knowledge": 0, "esteem": 0}
  ],
  "want_rank": {"power": [1, 2], "knowledge": [2, 1], "esteem": [2, 1]}
 },
 {
- "name": "two players: a peer taken in round 3 scores nothing either",
+ "name": "two players: a peer taken in round 3 scores nothing either, and the loser still scores 5",
  "players": [1, 2],
  "open_round": 4,
  "cards": [
@@ -347,18 +367,21 @@
  "assets": [
   {"owner_id": 1, "type": "peer", "card_asset": true}
  ],
+ "takes": [
+  {"from_player_id": 2}
+ ],
  "claims": [
   {"player_id": 2, "round": 3},
   {"player_id": 1, "round": 3}
  ],
  "want_points": [
-  {"player_id": 1, "power": -15, "knowledge": -15, "esteem": -15},
-  {"player_id": 2, "power": 0, "knowledge": 0, "esteem": 0}
+  {"player_id": 1, "power": -10, "knowledge": -10, "esteem": -10},
+  {"player_id": 2, "power": 5, "knowledge": 5, "esteem": 5}
  ],
  "want_rank": {"power": [2, 1], "knowledge": [2, 1], "esteem": [2, 1]}
 },
 {
- "name": "two players: a take in round 2 scores its face",
+ "name": "two players: a take in round 2 scores its face, and the player it was taken from scores 5",
  "players": [1, 2],
  "open_round": 3,
  "cards": [
@@ -368,12 +391,15 @@
  "assets": [
   {"owner_id": 1, "type": "resource", "card_asset": true}
  ],
+ "takes": [
+  {"from_player_id": 2}
+ ],
  "claims": [
   {"player_id": 1, "round": 2}
  ],
  "want_points": [
-  {"player_id": 1, "power": -5, "knowledge": 92, "esteem": -5},
-  {"player_id": 2, "power": 0, "knowledge": 0, "esteem": 0}
+  {"player_id": 1, "power": 0, "knowledge": 97, "esteem": 0},
+  {"player_id": 2, "power": 5, "knowledge": 5, "esteem": 5}
  ],
  "want_rank": {"power": [2, 1], "knowledge": [1, 2], "esteem": [2, 1]}
 },
@@ -384,6 +410,7 @@
  "cards": [],
  "no_asset_slots": [],
  "assets": [],
+ "takes": [],
  "claims": [
   {"player_id": 1, "round": 1},
   {"player_id": 2, "round": 1},
@@ -405,9 +432,10 @@
  "open_round": 3,
  "cards": [],
  "no_asset_slots": [
-  {"player_id": 2, "points": 3}
+  {"player_id": 2, "points": 8}
  ],
  "assets": [],
+ "takes": [],
  "claims": [
   {"player_id": 1, "round": 1},
   {"player_id": 2, "round": 1},
@@ -418,13 +446,13 @@
  ],
  "want_points": [
   {"player_id": 1, "power": 0, "knowledge": 0, "esteem": 0},
-  {"player_id": 2, "power": 3, "knowledge": 3, "esteem": 3},
+  {"player_id": 2, "power": 8, "knowledge": 8, "esteem": 8},
   {"player_id": 3, "power": 0, "knowledge": 0, "esteem": 0}
  ],
  "want_rank": {"power": [2, 3, 1], "knowledge": [2, 3, 1], "esteem": [2, 3, 1]}
 },
 {
- "name": "five players, a full board: faces, a take, a peer, no-asset slots, tile assets, costs and lateness together",
+ "name": "five players, a full board: faces, a take, a peer, no-asset slots, tile assets and lateness together",
  "players": [1, 2, 3, 4, 5],
  "open_round": 4,
  "cards": [
@@ -434,8 +462,8 @@
   {"player_id": 4, "suit": "S", "value": "J", "peer_track": "", "moved_round": 1, "moved_by_take": false}
  ],
  "no_asset_slots": [
-  {"player_id": 5, "points": 11},
-  {"player_id": 1, "points": 3}
+  {"player_id": 5, "points": 16},
+  {"player_id": 1, "points": 8}
  ],
  "assets": [
   {"owner_id": 1, "type": "holding", "card_asset": true},
@@ -446,6 +474,9 @@
   {"owner_id": 3, "type": "resource", "card_asset": false},
   {"owner_id": 4, "type": "artifact", "card_asset": true},
   {"owner_id": 5, "type": "resource", "card_asset": false}
+ ],
+ "takes": [
+  {"from_player_id": 4}
  ],
  "claims": [
   {"player_id": 1, "round": 1},
@@ -465,11 +496,11 @@
   {"player_id": 1, "round": 3}
  ],
  "want_points": [
-  {"player_id": 1, "power": 82, "knowledge": -17, "esteem": -10},
-  {"player_id": 2, "power": -10, "knowledge": 81, "esteem": -17},
-  {"player_id": 3, "power": -15, "knowledge": -8, "esteem": 78},
-  {"player_id": 4, "power": -7, "knowledge": -7, "esteem": 89},
-  {"player_id": 5, "power": 6, "knowledge": 13, "esteem": 6}
+  {"player_id": 1, "power": 97, "knowledge": -2, "esteem": 5},
+  {"player_id": 2, "power": 0, "knowledge": 91, "esteem": -7},
+  {"player_id": 3, "power": -5, "knowledge": 2, "esteem": 88},
+  {"player_id": 4, "power": 3, "knowledge": 3, "esteem": 99},
+  {"player_id": 5, "power": 16, "knowledge": 23, "esteem": 16}
  ],
  "want_rank": {"power": [1, 5, 4, 2, 3], "knowledge": [2, 5, 4, 3, 1], "esteem": [4, 3, 5, 1, 2]}
 },
@@ -480,6 +511,7 @@
  "cards": [],
  "no_asset_slots": [],
  "assets": [],
+ "takes": [],
  "claims": [
   {"player_id": 2, "round": 1},
   {"player_id": 1, "round": 1}
@@ -496,12 +528,13 @@
  "open_round": 4,
  "cards": [],
  "no_asset_slots": [
-  {"player_id": 1, "points": 11},
-  {"player_id": 2, "points": 11},
-  {"player_id": 3, "points": 3},
-  {"player_id": 4, "points": 3}
+  {"player_id": 1, "points": 16},
+  {"player_id": 2, "points": 16},
+  {"player_id": 3, "points": 8},
+  {"player_id": 4, "points": 8}
  ],
  "assets": [],
+ "takes": [],
  "claims": [
   {"player_id": 3, "round": 1},
   {"player_id": 1, "round": 1},
@@ -509,11 +542,90 @@
   {"player_id": 2, "round": 1}
  ],
  "want_points": [
-  {"player_id": 1, "power": 11, "knowledge": 11, "esteem": 11},
-  {"player_id": 2, "power": 11, "knowledge": 11, "esteem": 11},
-  {"player_id": 3, "power": 3, "knowledge": 3, "esteem": 3},
-  {"player_id": 4, "power": 3, "knowledge": 3, "esteem": 3}
+  {"player_id": 1, "power": 16, "knowledge": 16, "esteem": 16},
+  {"player_id": 2, "power": 16, "knowledge": 16, "esteem": 16},
+  {"player_id": 3, "power": 8, "knowledge": 8, "esteem": 8},
+  {"player_id": 4, "power": 8, "knowledge": 8, "esteem": 8}
  ],
  "want_rank": {"power": [1, 2, 3, 4], "knowledge": [1, 2, 3, 4], "esteem": [1, 2, 3, 4]}
+},
+{
+ "name": "a take chain: B makes a card, A takes it, then C takes it from A; B and A each score 5 on every track, C scores the card's face",
+ "players": [1, 2, 3],
+ "open_round": 4,
+ "cards": [
+  {"player_id": 3, "suit": "C", "value": "K", "peer_track": "", "moved_round": 3, "moved_by_take": true}
+ ],
+ "no_asset_slots": [],
+ "assets": [
+  {"owner_id": 3, "type": "holding", "card_asset": true}
+ ],
+ "takes": [
+  {"from_player_id": 2},
+  {"from_player_id": 1}
+ ],
+ "claims": [
+  {"player_id": 2, "round": 1},
+  {"player_id": 1, "round": 2},
+  {"player_id": 3, "round": 3}
+ ],
+ "want_points": [
+  {"player_id": 1, "power": 5, "knowledge": 5, "esteem": 5},
+  {"player_id": 2, "power": 5, "knowledge": 5, "esteem": 5},
+  {"player_id": 3, "power": 98, "knowledge": 0, "esteem": 0}
+ ],
+ "want_rank": {"power": [3, 2, 1], "knowledge": [2, 1, 3], "esteem": [2, 1, 3]}
+},
+{
+ "name": "a round's end, three players, two rounds of three slots each (makes, takes, own-card slots): the same order as when each asset held cost 5",
+ "round_end": true,
+ "players": [1, 2, 3],
+ "open_round": 3,
+ "cards": [
+  {"player_id": 2, "suit": "C", "value": "K", "peer_track": "", "moved_round": 2, "moved_by_take": true},
+  {"player_id": 1, "suit": "D", "value": "Q", "peer_track": "", "moved_round": 1, "moved_by_take": false},
+  {"player_id": 1, "suit": "S", "value": "A", "peer_track": "", "moved_round": 2, "moved_by_take": true},
+  {"player_id": 3, "suit": "H", "value": "J", "peer_track": "power", "moved_round": 2, "moved_by_take": true},
+  {"player_id": 2, "suit": "D", "value": "A", "peer_track": "", "moved_round": 2, "moved_by_take": true},
+  {"player_id": 3, "suit": "S", "value": "K", "peer_track": "", "moved_round": 1, "moved_by_take": false}
+ ],
+ "no_asset_slots": [
+  {"player_id": 1, "points": 8},
+  {"player_id": 3, "points": 8}
+ ],
+ "assets": [
+  {"owner_id": 1, "type": "artifact", "card_asset": false},
+  {"owner_id": 1, "type": "holding", "card_asset": false},
+  {"owner_id": 1, "type": "resource", "card_asset": true},
+  {"owner_id": 1, "type": "artifact", "card_asset": true},
+  {"owner_id": 2, "type": "holding", "card_asset": false},
+  {"owner_id": 2, "type": "resource", "card_asset": false},
+  {"owner_id": 2, "type": "holding", "card_asset": true},
+  {"owner_id": 2, "type": "resource", "card_asset": true},
+  {"owner_id": 3, "type": "resource", "card_asset": false},
+  {"owner_id": 3, "type": "artifact", "card_asset": false},
+  {"owner_id": 3, "type": "artifact", "card_asset": true},
+  {"owner_id": 3, "type": "peer", "card_asset": true}
+ ],
+ "takes": [
+  {"from_player_id": 2},
+  {"from_player_id": 3},
+  {"from_player_id": 1},
+  {"from_player_id": 2}
+ ],
+ "claims": [
+  {"player_id": 1, "round": 1},
+  {"player_id": 2, "round": 1},
+  {"player_id": 3, "round": 1},
+  {"player_id": 1, "round": 2},
+  {"player_id": 2, "round": 2},
+  {"player_id": 3, "round": 2}
+ ],
+ "want_points": [
+  {"player_id": 1, "power": 20, "knowledge": 110, "esteem": 119},
+  {"player_id": 2, "power": 115, "knowledge": 116, "esteem": 10},
+  {"player_id": 3, "power": 105, "knowledge": 20, "esteem": 118}
+ ],
+ "want_rank": {"power": [2, 3, 1], "knowledge": [2, 1, 3], "esteem": [1, 3, 2]}
 }
 ]

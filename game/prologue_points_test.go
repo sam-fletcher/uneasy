@@ -102,7 +102,11 @@ func TestTrackPointsAndRank_cases(t *testing.T) {
 		Esteem    int   `json:"esteem"`
 	}
 	var cases []struct {
-		Name      string  `json:"name"`
+		Name string `json:"name"`
+		// RoundEnd marks a table as it stands when a round has just ended: every player has made the
+		// same number of claims, each bringing a tile asset and two slots. The cost per asset it
+		// replaced (RULINGS, 2026-12-11) then leaves the same standings (TestTrackPoints_roundEndKeepsTheOldOrder).
+		RoundEnd  bool    `json:"round_end"`
 		Players   []int64 `json:"players"`
 		OpenRound int     `json:"open_round"`
 		Cards     []struct {
@@ -122,6 +126,9 @@ func TestTrackPointsAndRank_cases(t *testing.T) {
 			Type      string `json:"type"`
 			CardAsset bool   `json:"card_asset"`
 		} `json:"assets"`
+		Takes []struct {
+			FromPlayerID int64 `json:"from_player_id"`
+		} `json:"takes"`
 		Claims []struct {
 			PlayerID int64 `json:"player_id"`
 			Round    int   `json:"round"`
@@ -146,6 +153,9 @@ func TestTrackPointsAndRank_cases(t *testing.T) {
 			for _, a := range c.Assets {
 				f.Assets = append(f.Assets, PointsAsset{OwnerID: a.OwnerID, Type: a.Type, CardAsset: a.CardAsset})
 			}
+			for _, k := range c.Takes {
+				f.Takes = append(f.Takes, PointsTake{FromID: k.FromPlayerID})
+			}
 			for _, k := range c.Claims {
 				f.Claims = append(f.Claims, PointsClaim{PlayerID: k.PlayerID, Round: k.Round})
 			}
@@ -159,7 +169,67 @@ func TestTrackPointsAndRank_cases(t *testing.T) {
 			for _, track := range PointsTracks {
 				assert.Equal(t, c.WantRank[track], ranked[track], "the order on %s", track)
 			}
+			if c.RoundEnd {
+				assertRoundEndMatchesTheOldRule(t, f, got)
+			}
 		})
+	}
+}
+
+// assertRoundEndMatchesTheOldRule checks the owner's reason for replacing the cost per asset (RULINGS,
+// 2026-12-11): at a round's end the new numbers are the old ones plus 5 for each of a player's three
+// assets per claim, the same for everyone, so every standing is unchanged. The old rule is rebuilt
+// here from the same facts: a no-asset slot scored 5 less (11 and 3), no take scored, and every asset
+// held cost 5 on every track.
+func assertRoundEndMatchesTheOldRule(t *testing.T, f PointsFacts, got map[int64]map[string]int) {
+	t.Helper()
+	oldFacts := f
+	oldFacts.Takes = nil
+	oldFacts.Slots = nil
+	for _, s := range f.Slots {
+		oldFacts.Slots = append(oldFacts.Slots, PointsSlot{PlayerID: s.PlayerID, Points: s.Points - 5})
+	}
+	oldPts := TrackPoints(oldFacts)
+	held := map[int64]int{}
+	for _, a := range f.Assets {
+		held[a.OwnerID]++
+	}
+	claims := map[int64]int{}
+	for _, c := range f.Claims {
+		claims[c.PlayerID]++
+	}
+	for _, id := range f.Players {
+		require.Equal(
+			t,
+			claims[f.Players[0]],
+			claims[id],
+			"a round's end: every player has made the same number of claims",
+		)
+		// Each claim brings a tile asset and two slots; a no-asset slot and an asset taken away
+		// are the only ways to hold fewer than three assets per claim.
+		none, takenFrom := 0, 0
+		for _, s := range f.Slots {
+			if s.PlayerID == id {
+				none++
+			}
+		}
+		for _, tk := range f.Takes {
+			if tk.FromID == id {
+				takenFrom++
+			}
+		}
+		require.Equal(
+			t,
+			3*claims[id]-none-takenFrom,
+			held[id],
+			"player %d holds three assets per claim less the ones lost",
+			id,
+		)
+		for _, track := range PointsTracks {
+			oldTotal := oldPts[id][track] - 5*held[id]
+			assert.Equal(t, oldTotal+15*claims[id], got[id][track],
+				"player %d on %s: the new number is the old one plus 15 per claim", id, track)
+		}
 	}
 }
 

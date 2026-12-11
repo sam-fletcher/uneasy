@@ -57,11 +57,12 @@ func ClaimSlotOutcome(held *HeldCard, claimerID int64, round int) SlotOutcome {
 }
 
 // What a slot with no asset scores on every track (RULINGS, "Points replace the ANY bidding"):
-// 11 when the card moved this round, 3 when the claimer already holds it. The claim records
+// 16 when the card moved this round, 8 when the claimer already holds it. The claim records
 // which one on the prologue_slot_anys row, because a take later changes who holds the card.
+// (11 and 3 until the owner replaced the cost per asset, 2026-12-11; migration 078 converted the rows.)
 const (
-	NoAssetPointsMoved = 11
-	NoAssetPointsOwn   = 3
+	NoAssetPointsMoved = 16
+	NoAssetPointsOwn   = 8
 )
 
 // SlotAnyPoints is what a no-asset slot scores: held is the card's hand before the claim, which
