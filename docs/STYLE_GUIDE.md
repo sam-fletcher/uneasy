@@ -1465,8 +1465,8 @@ read the painted result.
 
 ### The Prologue
 
-Four screens (`phases/PrologueView`, with `prologue/ChoiceStatus`, `StandingStrip`,
-`TrackBoard` and `ClosingStage`) were built to the
+Four screens (`phases/PrologueView`, with `prologue/ChoiceStatus`, `RankingsRow`,
+`TrackBoard` and `ClosingStage`; the board's sheet is the title bar's `RankingsSheet`) were built to the
 Round 8 boards. What they decide:
 
 - **One heading per screen, and the page draws it.** The who-line and the step
@@ -1524,7 +1524,7 @@ Round 8 boards. What they decide:
   nothing to take"), and ANY appears only where the tracks are shown. So the claim
   sheet's step for a no-asset slot is titled "Nothing to take", with its reason on the
   line below; each detail row under the grid leads its ranking side with the podium
-  (`LogMark family="ranking"`, 16px, the glyph the Your standing row wears), then the
+  (`LogMark family="ranking"`, 16px, the glyph the Rankings row wears), then the
   weight, then the track ("ANY TRACK" for a slot ANY); and the chat reads "gained
   ANY, with no asset" (or "gained 2 ANY, with no assets").
 - **Every tile is one height.** The grid is two columns at every width, so each
@@ -1535,18 +1535,28 @@ Round 8 boards. What they decide:
   two dashes already do (owner, 2026-12-10; it once carried a "Both ANY" note).
 - **The board** draws a player as a shape and a name in a piece, and under it the
   player's number on that track, from 100 (display only, so nobody reads a minus
-  sign): 14px in secondary grey, the viewer's own in deep gold (the colour of their
-  square in Your standing). A heart gained this round is sealed until the round ends:
+  sign): 14px in secondary grey, the viewer's own in deep gold (the colour the
+  Rankings sheet's own boxes wear too). A heart gained this round is sealed until the round ends:
   on its holder's own screen it is a grey lock and "+94" after the number on the box of
   the track they picked; to everyone else it is one short line under the board (lock,
   name, "+94 ANY", "when the round ends"), never on a box, because a mark on all three
-  of a rival's boxes would read as all three gaining it. Two players level on a track
-  get one line under the board saying who finished claiming first (shown on the
-  closing's board, where the order is known). There are no arrows on the live board
+  of a rival's boxes would read as all three gaining it. While the rounds run the board
+  says nothing about a tie; the closing's final board draws one generic line, only when it
+  has one ("Ties go to whoever finished claiming first.", `prologue/tieLine.ts`). There are no arrows on the live board
   and no step where anyone orders players: the last claim ranks every track at once.
-- **Your standing** is the three tracks with the viewer's square, and no count.
-  When a round ends having gained a peer, a blue dot (`CornerMark tone="new"`) sits on
-  its podium glyph until the row is opened, because the numbers behind it changed.
+- **Rankings** is where a player watches their standing: the podium in the title bar from
+  the Prologue's first round (through the closing), whose sheet is the live board for the real
+  viewer (never the copied player), and in the Play pane a link row, "Rankings ›", with the
+  tracks in full as its subtitle ("Power · Knowledge · Esteem"; `RankingsRow`). No Now/After
+  chips in the Prologue, and no blue dot for a claim or a round's end (owner, 2026-12-11).
+- **The tile's own asset is a row, not a number in the heading.** An opened tile leads with the
+  asset every tile in its category makes, drawn like the card rows: "An artifact no claim can take"
+  (a holding, a resource), podium, "+7 ESTEEM". The asset is made unlinked to any card, so no Prologue
+  claim can take it, which is why its number is small; it says "no claim", not "untakeable", because a
+  Main Event plan can, and never "you", so it reads the same in every seat and in a copy (owner,
+  2026-12-11). A claimed tile's row names the asset the claim made and "— owned by alice", no number;
+  its card rows read "— held by alice" (a held asset can still change hands, an owned one can't). The
+  category heading names the tracks its cards feed and carries no number.
 - **The recap is shared.** `shared/StandingsRecap.svelte`: a board, a row per
   player with their assets by type and a ›, and Laws and Rumors as two › rows.
 
@@ -1582,7 +1592,7 @@ card with no track yet. The screen says **`ANY`** — the label. Each layer keep
 its own word on purpose (`adr/PROLOGUE_UX_ROUND3_PLAN.md`, decision 2); don't
 rename one to match another. (A code is plain text now, so the dashed `.wild`
 box it once wore is gone; the dash survives on the ranking board's marks for an
-ANY, which have no word to read, and on `StandingStrip`'s `.dummy` slots.)
+ANY, which have no word to read.)
 
 **A code in a sentence needs different words than a code in a chip.** `ANY` is
 a real English word, so in running prose it parses as the quantifier before it
