@@ -560,16 +560,24 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			post,
 			model.EventAssetCreated,
 			post,
+			// The tile's other card is a heart, made: a made peer's serving marginalia follows its line.
+			model.EventMarginaliaAdded,
+			post,
 			model.EventPrologueChoiceClaimed,
 			model.EventPrologueTurnAdvanced,
 		},
 		// The capped add was recorded from this branch (the add moved into a transaction in the
 		// same change): its event, then its chat line.
 		"add marginalia (a card asset in the prologue)": {model.EventMarginaliaAdded, post},
-		"prologue choose (a make and ANY)": {model.EventAssetCreated, post, model.EventAssetCreated, post, post,
-			model.EventPrologueChoiceClaimed, model.EventPrologueTurnAdvanced},
+		// A heart that is made is a peer, and its serving marginalia (event, then line) follows the
+		// peer's own line. The claim that ends a round then posts the round-end line, after the round
+		// marker, and on the last round before the ranking step.
+		"prologue choose (a make and ANY)": {model.EventAssetCreated, post, model.EventAssetCreated, post,
+			model.EventMarginaliaAdded, post, post, model.EventPrologueChoiceClaimed, model.EventPrologueTurnAdvanced,
+			post},
 		"prologue choose (the last claim enters ranking)": {model.EventAssetCreated, post, model.EventAssetCreated,
-			post, model.EventAssetCreated, post, model.EventPrologueChoiceClaimed, model.EventPrologueTurnAdvanced,
+			post, model.EventMarginaliaAdded, post, model.EventAssetCreated, post, model.EventMarginaliaAdded, post,
+			model.EventPrologueChoiceClaimed, model.EventPrologueTurnAdvanced, post,
 			model.EventPrologueRankingStepChanged},
 		"make_introductions introductions-marginalia": {model.EventAssetCreated, post, post, model.EventPlanResolved,
 			post, rowState, rowState},
