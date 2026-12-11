@@ -281,8 +281,8 @@ export interface TieGroup {
 	points: number;
 }
 
-/** The groups of players level on a track, in track order, each in the order they rank in (the one who
- *  finished claiming first first). `points` maps a player to their points on that track. */
+/** The groups of players level on a track, in track order, each in the order they rank in (the one whose
+ *  last claim came first leads). `points` maps a player to their points on that track. */
 export function tieGroups(
 	ranked: Record<PrologueTrack, number[]>,
 	points: (id: number, t: PrologueTrack) => number,
