@@ -2,6 +2,16 @@
   TableTitleBar.svelte — the top row of the table page: Home, the table's title,
   the Rankings podium and Help. Nothing else.
 
+  Home and Help sit at the screen's 8px gutter, like the player chips below
+  them (owner, 2026-12-11; the 2026-12-09 gutter ruling left the option open).
+  So the bar has no side padding: each 44px tap box runs to the edge of the
+  screen, and its 20px icon is pinned `--layout-gutter` in from that edge, which
+  keeps the icon's edge in line with the chips and gives the title 16px more.
+  The cost, accepted: on desktop the hover tint fills the whole box, so the icon
+  looks off-centre in it. Help's pin is a prop (`atEdge`) because the same button
+  sits in the site header and on the home page, where the padded bar still wants
+  it centred. The podium sits against Help and is unchanged.
+
   The podium opens the Rankings sheet (RankingsSheet) from every pane, and is
   absent, not disabled, before the main event (never in the Prologue). A spacer after Home, the
   width of the podium, keeps the title centred while the podium is there: Home and
@@ -93,7 +103,7 @@
 			onSeen={onRankingsSeen}
 		/>
 	{/if}
-	<HelpButton {gameId} {route} {phase} />
+	<HelpButton {gameId} {route} {phase} atEdge />
 </header>
 
 <style>
@@ -104,13 +114,19 @@
 		align-items: center;
 		flex: none;
 		min-height: var(--layout-title-bar);
-		padding: 0 var(--layout-gutter);
+		/* No side padding: the tap boxes of Home and Help run to the screen's edge,
+		   and each pins its icon the gutter in (see the header). */
+		padding: 0;
 	}
 
 	.home {
 		display: inline-flex;
 		align-items: center;
-		justify-content: center;
+		/* The box stays 44px wide (border-box); the icon is pinned the gutter in from
+		   the screen's edge, not centred. */
+		box-sizing: border-box;
+		justify-content: flex-start;
+		padding-left: var(--layout-gutter);
 		width: var(--size-tap);
 		height: var(--size-tap);
 		flex: none;

@@ -738,9 +738,13 @@ Rules:
   and the Public Record's lists. Each pads its sides by `--layout-gutter`, so the
   trial's outcome is one line in `app.css`; a new screen reaches for the same
   token. It is not the gap between columns in the table above, which stays 8px
-  whatever this becomes. The title bar's Home and Help are 44px tap boxes with a
-  14px icon inside, so at 8px the boxes sit on the gutter and the icons about 20px
-  in. Before this the four phases the page heads sat 16px in (the chips too, and
+  whatever this becomes. The title bar is the exception in how it gets there (owner,
+  2026-12-11): it has no side padding. Home and Help are 44px tap boxes that run to
+  the screen's edge, and each pins its 20px icon `--layout-gutter` in, so the icons
+  line up with the chips below (centred in a padded box they sat about 20px in).
+  The cost, accepted: the desktop hover tint shows the icon off-centre in its box.
+  Help's pin is the `atEdge` prop of `HelpButton`; the site header's and the home
+  page's Help keep the icon centred. Before this the four phases the page heads sat 16px in (the chips too, and
   the title bar 4px), and nothing said why. Not a platform convention: Material,
   Carbon and others put words about 16px from the edge on a phone, so this is on
   trial in production; if something feels too close to the edge, this is the rule
