@@ -44,7 +44,7 @@ test('a main-character choice is a faded copy for everyone but the player who mu
 		const page = pages[watcher];
 		await expect(page.locator('.mc-choice')).toBeVisible();
 		await expect(page.locator('[data-watching="true"] .mc-choice')).toHaveCount(1);
-		expect((await fadeOf(page.locator('.mc-choice'))).filter, `${watcher}'s copy is faded`).toBe('grayscale(0.5)');
+		expect((await fadeOf(page.locator('.mc-choice'))).filter, `${watcher}'s copy is faded`).toBe('grayscale(0.3)');
 		expect(await fadeOf(stepHeading(page).locator('[data-own]')), 'the who-line is theirs').toEqual({
 			filter: 'none',
 			opacity: '1',

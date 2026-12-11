@@ -92,7 +92,7 @@ and wording.
 A player the game isn't waiting on sees a copy of the first waiting player's screen
 (`DECISIONS` "Several players acting", round 16, 2026-12-01; looked again at on 2026-12-08, "Watching
 and handing off"). It keeps **the actor's own colours and is muted as a whole**: one
-`filter: grayscale(var(--watching-grayscale))` (.5) and one `opacity: var(--watching-opacity)` (.8),
+`filter: grayscale(var(--watching-grayscale))` (.3) and one `opacity: var(--watching-opacity)` (.8),
 both tokens in `app.css`, so one look says "not your move" before a word is read. It is built
 **once**, as a switch on the open step's container, never by restyling each panel:
 
@@ -103,7 +103,7 @@ both tokens in `app.css`, so one look says "not your move" before a word is read
 Nothing inside restyles itself and no colour is re-pointed. The words keep the actor's shades,
 gold headings included; meaning colours (Make/Mar, won/lost, the difficulty figure, at-risk red, a
 notice's words) keep their meaning and are muted with the rest, with no rule of their own; player
-names and shapes keep their hue (half of it) and their lightness, which is what colour-blind
+names and shapes keep their hue (70% of it) and their lightness, which is what colour-blind
 players tell players apart by. A typed answer is a word like any other. The two numbers are the
 levers if the look is tuned later.
 
@@ -1150,7 +1150,7 @@ is "Roll").
 
 **A watcher's copy is muted as a whole, by one switch.** See "A watcher's copy" under
 Text. `.resolve-mirror` still blocks pointer events and leaves each control's own disabled
-look to say "not yours"; the mute (50% grey, 80% opacity) comes from the switch on the step's
+look to say "not yours"; the mute (30% grey, 80% opacity) comes from the switch on the step's
 container, never from a panel's own styles.
 
 **Groups in a step.** With no boxes, a group is a group because of the space around it, so
