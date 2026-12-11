@@ -66,8 +66,9 @@ Against this worktree's own server (`make build`, `UNEASY_DEV=1 PORT=8192`, priv
 - A no-asset slot where the viewer holds the card and it also moved this round shows **+3**, not 11.
   The ruling names both conditions and doesn't say which wins; the holding wins here, since the claim
   is a no-op for the holder. Pinned by a case in the cases file.
-- "+N" uses `players.length` for the two-player rule. Dummies are not in `players`, so a two-player
-  game is two real players.
+- "+N" uses `players.length` for the two-player rule. I did not check whether a dummy appears in
+  that list; if one does, a two-player game with a dummy would not zero its round-3 takes. Worth a
+  look in the ranking item, which counts players the same way.
 
 ## Open questions for the owner
 
