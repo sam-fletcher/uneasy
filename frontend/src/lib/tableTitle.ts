@@ -60,13 +60,12 @@ const trackName = (track: string): string => TRACK_NAME[track] ?? capitalise(tra
 
 /** The Prologue step's own words. null is the first stage, where the players claim tiles in
  *  three rounds: the title names the open round ("Round 2"). Only when the round is not known
- *  (not sent yet, or 0) does it fall back to the stage's name, "Asset Creation". The ranking
- *  stages repeat per track. */
+ *  (not sent yet, or 0) does it fall back to the stage's name, "Asset Creation". After round 3 the
+ *  title is "Closing": the last claim ranks everyone by points, so no stage sits between them. */
 function prologueStepName(step: PrologueRankingStep | null, round: number | undefined): string {
 	if (step == null) return round && round > 0 ? `Round ${round}` : 'Asset Creation';
 	if (step === 'closing') return 'Closing';
-	if (step.startsWith('declare_')) return `${trackName(step.slice('declare_'.length))} ranking`;
-	return capitalise(step.replaceAll('_', ' '));
+	return capitalise(String(step).replaceAll('_', ' '));
 }
 
 /**
@@ -77,7 +76,6 @@ function prologueStepName(step: PrologueRankingStep | null, round: number | unde
  * | lobby                              | Lobby                          |
  * | prologue, choosing, round 2        | Prologue · Round 2             |
  * | prologue, choosing, round unknown  | Prologue · Asset Creation      |
- * | prologue, a track's ranking        | Prologue · Power ranking       |
  * | prologue, closing                  | Prologue · Closing             |
  * | Main Event, a plan resolving       | Row 6 · Seek Answers           |
  * | Main Event, a scene (any kind)     | Row 6 · Scene                  |
@@ -97,8 +95,8 @@ function prologueStepName(step: PrologueRankingStep | null, round: number | unde
  * only while the plan resolves (the row state is never a scene then); in the
  * post-scene step it comes back. The owner ruled the wording of these titles (the private
  * decisions file, "Screens outside a plan", 2026-11-27 and 2026-11-28; the
- * Prologue's first step renamed 2026-12-07): "Lobby", "Prologue · Power
- * ranking", "Prologue · Closing", "Row 6 · Seek Answers", "Row 7 · Ending
+ * Prologue's first step renamed 2026-12-07): "Lobby", "Prologue ·
+ * Round 2", "Prologue · Closing", "Row 6 · Seek Answers", "Row 7 · Ending
  * vote", "Shake-Up · Esteem" and "Game over". The Prologue's choosing names its
  * round, "Prologue · Round 2" (owner, 2026-12-09, replacing "Prologue · Asset
  * Creation", which stays only as the fallback while the round is not known). The

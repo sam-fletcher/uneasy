@@ -11,7 +11,6 @@
 // omits; the subscriber that needs one checks it (`isApplicableClaim`, `hasRoundState`).
 
 import type { PrologueClaimOutcome, PrologueRoundState } from './claimApply.js';
-import type { PrologueTrack } from '#lib/api/index.js';
 
 export interface PrologueEvents {
 	/** A claim: the claim row, the hand rows it touched. */
@@ -21,13 +20,6 @@ export interface PrologueEvents {
 	'prologue.turn_advanced': Partial<PrologueRoundState> & { current_player_id?: number | null; turn_number?: number };
 	'prologue.ranking_step_changed': { step: string };
 	'prologue.track_ranked': { track: string; ranked: number[] };
-	'prologue.committed_hearts_changed': {
-		player_id: number;
-		track: PrologueTrack;
-		card_ids: number[];
-		slot_any_ids?: number[];
-	};
-	'prologue.done_changed': { player_id: number; track: PrologueTrack; done: boolean };
 	'prologue.extra_peer_created': { player_id: number; tile_id: string; asset_id: number };
 	'prologue.closing_ready_changed': { player_id: number; ready: boolean };
 }
@@ -40,8 +32,6 @@ const NAMES: Record<PrologueEventName, true> = {
 	'prologue.turn_advanced': true,
 	'prologue.ranking_step_changed': true,
 	'prologue.track_ranked': true,
-	'prologue.committed_hearts_changed': true,
-	'prologue.done_changed': true,
 	'prologue.extra_peer_created': true,
 	'prologue.closing_ready_changed': true,
 };

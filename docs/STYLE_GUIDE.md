@@ -221,7 +221,7 @@ spacing; the most a list needs is a divider line between its rows.
 
 | job | token | for |
 |---|---|---|
-| **deep gold**: the game | `--color-accent` (as text: `--color-text-gold`) | the brand, the main button, crowns, top rank, important log lines, and headings' *words* (`--color-text-gold`) |
+| **deep gold**: the game | `--color-accent` (as text: `--color-text-gold`) | the brand, the main button, crowns, the viewer's own score on the Prologue board, important log lines, and headings' *words* (`--color-text-gold`) |
 | **bright gold**: you | `--color-you` | the border of what you've picked, your focus ring, the waiting glyph on your chip (never on Play: that is the red badge) |
 
 Keep bright gold off headings and off fills. **A selected thing gets a 2px
@@ -1455,15 +1455,15 @@ read the painted result.
 ### The Prologue
 
 Four screens (`phases/PrologueView`, with `prologue/ChoiceStatus`, `StandingStrip`,
-`TrackBoard`, `HandStrip` and `ClosingStage`) were built to the
+`TrackBoard` and `ClosingStage`) were built to the
 Round 8 boards. What they decide:
 
 - **One heading per screen, and the page draws it.** The who-line and the step
-  heading above the play area ("Choose a tile", "Spend ANY on Power",
+  heading above the play area ("Choose a tile",
   "Get ready for the Main Event") come from
   the `waitingOn` state `PrologueView` writes. Nothing inside draws a heading of
   its own, and no line says the stage or whose move it is again: the title bar
-  names the stage ("Prologue · Power ranking"), the clocks on the player chips say
+  names the stage ("Prologue · Round 2"), the clocks on the player chips say
   who has not finished.
 - **A screen is ordered by its decision.** The board and the rules (as shut
   disclosures) come first, then the choice and its main button. Anything that
@@ -1520,22 +1520,20 @@ Round 8 boards. What they decide:
   "Claimed by" in the slots' place rather than under them, on one line: a long
   claimer's name ends in "…". A tile whose two slots are both ANY says nothing more: its
   two dashes already do (owner, 2026-12-10; it once carried a "Both ANY" note).
-- **The board** draws a player as a shape and a name in a piece, and "none" as small
-  capitals for a player with nothing on a track. A solid bead is a card of the
-  track's suit; ANY spent on the track is not a piece of its own but one count after its
-  code ("ANY 2"), counting only the ANY that change the ranking, with "1 back" in faint
-  type for one that would come back. There are no
-  card weights, and no step where anyone orders the players with nothing on a track:
-  they are tied at zero and the ranking places them (the tie ladder is not explained
-  on screen; the help says only that ties are broken automatically).
-- **ANY are equal, and a count.** A heart's ANY and a no-asset ANY are the same thing
-  wherever ANY is held or spent (owner, 2026-12-10); the Peer-or-dash split stays only where
-  a tile slot shows what it brings. Your standing's collapsed row ends the line of tracks
-  with the count ("ANY 4", hearts and no-asset ANY together; gone at zero; at 320px it
-  wraps under the tracks), and the open row is one count and one sentence. The declare step
-  spends ANY with the shared `Stepper` (− 2 +), "N ANY left" beneath it and "N would come
-  back" when some do no work; no ANY is drawn as a piece, and the client picks which one a
-  tap moves (`prologue/spendAny.ts`). "Unplaced ANY" is a number per player.
+- **The board** draws a player as a shape and a name in a piece, and under it the
+  player's number on that track, from 100 (display only, so nobody reads a minus
+  sign): 14px in secondary grey, the viewer's own in deep gold (the colour of their
+  square in Your standing). A heart gained this round is sealed until the round ends:
+  on its holder's own screen it is a grey lock and "+94" after the number on the box of
+  the track they picked; to everyone else it is one short line under the board (lock,
+  name, "+94 ANY", "when the round ends"), never on a box, because a mark on all three
+  of a rival's boxes would read as all three gaining it. Two players level on a track
+  get one line under the board saying who finished claiming first (shown on the
+  closing's board, where the order is known). There are no arrows on the live board
+  and no step where anyone orders players: the last claim ranks every track at once.
+- **Your standing** is the three tracks with the viewer's square, and no count.
+  When a round ends having gained a peer, a blue dot (`CornerMark tone="new"`) sits on
+  its podium glyph until the row is opened, because the numbers behind it changed.
 - **The recap is shared.** `shared/StandingsRecap.svelte`: a board, a row per
   player with their assets by type and a ›, and Laws and Rumors as two › rows.
 
@@ -1559,13 +1557,13 @@ hard-code `behavior: 'smooth'`.
 ruling). A suit was a strict alias for two facts the UI can state directly —
 the asset type it makes (`AssetTypeIcon`) and the ranking track it feeds
 (`trackCode.css`) — and the two readings collide, so a player who learned one
-was misled about the other. Card *value* no longer matters at all: a card is a name,
-never a rank (DECISIONS, "Simultaneous Prologue rounds"). The API still speaks suits and values; that is the
+was misled about the other. A card's face is never drawn: the screen shows the points it
+scores, never "king" or "ace" (DECISIONS, "Points replace ANY: the screens"). The API still speaks suits and values; that is the
 server's storage format, not vocabulary for the screen. `SuitGlyph.svelte`
 and `cardGlyph.css` are gone — don't reintroduce them.
 
 **Three layers, three words for the wild.** The API says `heart` (and
-`CommittedHeart`, and `card_suit: 'H'`) — storage. The code says `wild`
+`card_suit: 'H'`) — storage. The code says `wild`
 (`SheetTrackProfile.wild`, `isWild()`) — the concept, a
 card with no track yet. The screen says **`ANY`** — the label. Each layer keeps
 its own word on purpose (`adr/PROLOGUE_UX_ROUND3_PLAN.md`, decision 2); don't

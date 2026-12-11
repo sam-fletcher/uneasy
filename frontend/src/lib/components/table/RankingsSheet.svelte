@@ -134,25 +134,11 @@
 			</nav>
 		{/if}
 		{#if projected && tab === 'after'}
-			<TrackBoard
-				{players}
-				rankings={afterRankings}
-				{currentPlayerID}
-				showCards={false}
-				activeTrack={null}
-				marks={afterMarks}
-			/>
+			<TrackBoard {players} rankings={afterRankings} {currentPlayerID} marks={afterMarks} />
 			<!-- Below the board, and only here. -->
 			<Notice tone="warning">{afterWarning(projected.after_row)}</Notice>
 		{:else}
-			<TrackBoard
-				{players}
-				{rankings}
-				{currentPlayerID}
-				showCards={false}
-				activeTrack={null}
-				marks={projected ? noMarks : null}
-			/>
+			<TrackBoard {players} {rankings} {currentPlayerID} marks={projected ? noMarks : null} />
 			{#if projected}
 				<!-- Nothing shows under Now, but the sheet is anchored to the bottom of
 				     the column, so a sheet a notice shorter would sit lower and the

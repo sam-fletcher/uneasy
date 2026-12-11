@@ -106,25 +106,9 @@ export function createExtraPeer(
 	});
 }
 
-// ── Phase 4b: max-commitment prologue ranking ────────────────────────────────
+// ── The closing ──────────────────────────────────────────────────────────────
 
 export type PrologueTrack = 'power' | 'knowledge' | 'esteem';
-
-/** One ANY placed on a track: a heart card, or (slot) a rank that came with no asset. The
- *  two id spaces are separate, so identity is (slot, card_id): see rankKey in refund.ts. */
-export interface CommittedHeart {
-	player_id: number;
-	track: PrologueTrack;
-	/** The heart card's row, or the no-asset rank's row when `slot` is set. */
-	card_id: number;
-	slot: boolean;
-}
-
-export interface TrackDone {
-	player_id: number;
-	track: PrologueTrack;
-	done: boolean;
-}
 
 export interface ExtraPeer {
 	player_id: number;
@@ -138,38 +122,22 @@ export interface ClosingReady {
 	ready: boolean;
 }
 
-export interface PrologueRankingState {
-	committed: CommittedHeart[];
-	done: TrackDone[];
+/** What one player scored on one track when the rankings were written: raw points, which can be
+ *  negative (the screens add 100). */
+export interface PrologueScore {
+	player_id: number;
+	track: PrologueTrack;
+	points: number;
+}
+
+export interface PrologueClosingState {
 	extra_peers: ExtraPeer[];
 	closing_ready: ClosingReady[];
+	scores: PrologueScore[];
 }
 
-export function getPrologueRankingState(gameID: string | number): Promise<PrologueRankingState> {
-	return apiFetch(`/tables/${gameID}/prologue/ranking-state`);
-}
-
-export function commitTrackHearts(
-	gameID: string | number,
-	track: PrologueTrack,
-	cardIDs: number[],
-	slotAnyIDs: number[] = [],
-): Promise<{ track: PrologueTrack; card_ids: number[]; slot_any_ids: number[] }> {
-	return apiFetch(`/tables/${gameID}/prologue/committed-hearts`, {
-		method: 'POST',
-		body: JSON.stringify({ track, card_ids: cardIDs, slot_any_ids: slotAnyIDs }),
-	});
-}
-
-export function setPrologueDone(
-	gameID: string | number,
-	track: PrologueTrack,
-	done: boolean,
-): Promise<{ track: PrologueTrack; done: boolean }> {
-	return apiFetch(`/tables/${gameID}/prologue/done`, {
-		method: 'POST',
-		body: JSON.stringify({ track, done }),
-	});
+export function getPrologueClosingState(gameID: string | number): Promise<PrologueClosingState> {
+	return apiFetch(`/tables/${gameID}/prologue/closing-state`);
 }
 
 export function setClosingReady(gameID: string | number, ready: boolean): Promise<{ ready: boolean }> {

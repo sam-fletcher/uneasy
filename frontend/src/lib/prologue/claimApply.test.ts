@@ -85,7 +85,6 @@ describe('applySlotAnys', () => {
 		tile_id: 'lady',
 		card_suit: 'C',
 		card_value: '2',
-		committed_track: null,
 	});
 	it('adds a rank not yet held, and seeing it twice is a no-op', () => {
 		const once = applySlotAnys([], [slot(4)]);

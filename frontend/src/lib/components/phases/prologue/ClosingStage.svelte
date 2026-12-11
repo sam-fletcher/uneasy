@@ -34,6 +34,7 @@
 		Player,
 		Asset,
 		Ranking,
+		PrologueScore,
 		PrologueSheet,
 		PrologueChoice,
 		PrologueClaim,
@@ -74,6 +75,8 @@
 		claims: PrologueClaim[];
 		// Recap-only reference data (the standings, via StandingsRecap).
 		rankings: Ranking[];
+		/** What each player scored on each track: the final board's numbers and tie line. */
+		scores?: PrologueScore[];
 		laws?: Law[];
 		rumors?: Rumor[];
 		/** Tone topics the table has taken a position on — the tones row's chip. */
@@ -97,6 +100,7 @@
 		sheets,
 		claims,
 		rankings,
+		scores = [],
 		laws = [],
 		rumors = [],
 		tonesSetCount = 0,
@@ -464,6 +468,7 @@
 		<StandingsRecap
 			{players}
 			{rankings}
+			{scores}
 			{assets}
 			{laws}
 			{rumors}

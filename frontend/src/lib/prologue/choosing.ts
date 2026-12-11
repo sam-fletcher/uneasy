@@ -229,7 +229,7 @@ export function sheetTrackProfile(sheet: PrologueSheet): SheetTrackProfile {
  * Mirrored in game/prologue_slots.go; both read game/testdata/slot_outcome_cases.json.
  *
  * "ANY" here is the slot's outcome. The code already calls a *heart* card an "ANY"
- * (placeableAnyCount, refund.ts); that is a different thing, so the identifiers here say
+ * (a peer's code on the board); that is a different thing, so the identifiers here say
  * "slot" or "outcome" wherever both could be meant.
  */
 export type SlotOutcome = 'make' | 'take' | 'any';

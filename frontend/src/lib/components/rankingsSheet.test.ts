@@ -152,7 +152,7 @@ describe('the podium button', () => {
 		for (const g of [
 			null,
 			game({ phase: 'lobby' }),
-			game({ phase: 'prologue', prologue_ranking_step: 'declare_power' }),
+			game({ phase: 'prologue', prologue_ranking_step: null }),
 			game({ phase: 'prologue', prologue_ranking_step: 'closing' }),
 		]) {
 			const out = bar(g);

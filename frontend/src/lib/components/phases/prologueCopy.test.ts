@@ -83,7 +83,7 @@ const SHEETS = [
 				description: 'Sits the throne.',
 				cards: [
 					{ suit: 'S', value: 'K' },
-					{ suit: 'D', value: '9' },
+					{ suit: 'D', value: 'J' },
 				],
 			},
 			{
@@ -131,10 +131,10 @@ const card = (id: number, player_id: number, suit: 'C' | 'D' | 'S' | 'H', value:
 });
 const CARDS = [
 	card(1, ALICE, 'S', 'K'),
-	card(2, ALICE, 'D', '9'),
-	card(3, BOB, 'S', '7'),
+	card(2, ALICE, 'D', 'J'),
+	card(3, BOB, 'S', 'Q'),
 	card(4, BOB, 'H', 'A'),
-	card(5, DAVE, 'H', '5'),
+	card(5, DAVE, 'H', 'J'),
 ];
 
 const GAME = {
@@ -166,8 +166,6 @@ type Seed = {
 	active: number | null;
 	/** Everyone with no claim yet in the open round, when there is more than one. Overrides `active`. */
 	claimants?: number[];
-	/** Players who tapped "Done" on the track. */
-	done?: number[];
 };
 /** One viewer's Prologue, as the table draws it. `currentPlayerID: null` is a spectator. */
 function draw(seed: Seed, viewer: number | null, assets: Asset[] = ASSETS): string {
@@ -185,7 +183,6 @@ function draw(seed: Seed, viewer: number | null, assets: Asset[] = ASSETS): stri
 				claims: CLAIMS,
 				cards: CARDS,
 				claimantIDs: seed.claimants ?? (seed.active == null ? [] : [seed.active]),
-				done: (seed.done ?? []).map((player_id) => ({ player_id, track: 'power' as const, done: true })),
 			},
 		},
 	}).body;
@@ -332,59 +329,6 @@ describe("the off-turn marginalia row: the viewer's own move, below the copy", (
 	});
 });
 
-// Declare waits on everyone not yet done. bob and dave hold ANY to place; alice and carol hold none, so
-// the server counts them done without a tap and they have no button (owner, 2026-12-08: they are watchers).
-const DECLARE: Seed = { step: 'declare_power', active: null };
-
-describe('declare: a player with no ANY to place watches the first player still owing', () => {
-	const own = draw(DECLARE, BOB, []);
-
-	it.each([
-		['alice, who holds no ANY', ALICE],
-		['carol, who holds none either', CAROL],
-		['a spectator', null],
-	])("draws %s bob's own screen, in a switch that greys it", (_n, viewer) => {
-		const copy = draw(DECLARE, viewer, []);
-		expect(switchOf(copy)).toBe('true');
-		expect(switchOf(own)).toBe('false');
-		expect(normalise(copy)).toBe(normalise(own));
-	});
-
-	it('draws a real screen, so the comparison covers something: the hand, the button and the board as bob', () => {
-		expect(words(own)).toContain("I'm done");
-		expect(own).toContain('hand-strip');
-		const copy = draw(DECLARE, ALICE, []);
-		expect(words(copy)).toContain("I'm done");
-		// bob holds the ANY, so the unspent line reads "you" on his screen and on a copy of it.
-		const unspent = (html: string) => words(html).match(/Unplaced[^]*?How the rankings work/)?.[0] ?? '';
-		expect(unspent(copy)).toContain('you');
-		expect(unspent(copy)).not.toContain('bob');
-	});
-
-	it('keeps a player who still has a card to place on their own screen, whether or not they have tapped done', () => {
-		// bob and dave still owe: bob is first, so dave watches no one; both have a button.
-		for (const viewer of [BOB, DAVE]) {
-			const html = draw(DECLARE, viewer);
-			expect(switchOf(html)).toBe('false');
-			expect(html).not.toContain(OWN_MOVE);
-		}
-		// dave taps "Done ✓ (tap to undo)": the game no longer waits on him, but he can still undo it, so he
-		// keeps his own screen. Keyed on the done flag alone he would get a copy.
-		const done = draw({ ...DECLARE, done: [DAVE] }, DAVE, []);
-		expect(switchOf(done)).toBe('false');
-		expect(words(done)).toContain('Done ✓ (tap to undo)');
-	});
-
-	it("draws the viewer's own marginalia move below the copy, with the count, as in choosing", () => {
-		const html = draw(DECLARE, ALICE);
-		expect(html).toContain(OWN_MOVE);
-		expect(words(html.slice(html.indexOf(OWN_MOVE)))).toContain('2 of your assets need marginalia');
-		expect(words(copyPart(html))).not.toContain('marginalia');
-		// bob, who has a card to place, has his own screen and no such block.
-		expect(draw(DECLARE, BOB)).not.toContain(OWN_MOVE);
-	});
-});
-
 describe('closing draws no copy', () => {
 	it('every viewer keeps their own screen, whoever is still owed', () => {
 		for (const viewer of [ALICE, BOB, CAROL, DAVE, null]) {
@@ -402,8 +346,7 @@ describe('closing draws no copy', () => {
 describe('a copy does nothing (the belt over copyGuard)', () => {
 	const SRC = readFileSync(join(__dirname, 'PrologueView.svelte'), 'utf8');
 
-	it('the claim and the placing of an ANY rank each stop when the screen is a copy', () => {
+	it('the claim stops when the screen is a copy', () => {
 		expect(SRC).toMatch(/function openClaimModal[\s\S]{0,200}if \(copy \|\|/);
-		expect(SRC).toMatch(/function commitOrRetract[\s\S]{0,200}if \(copy \|\|/);
 	});
 });

@@ -8,18 +8,18 @@ afterEach(() => vi.useRealTimers());
 describe('PrologueChannel', () => {
 	it('hands a subscriber the typed payload', () => {
 		const channel = new PrologueChannel();
-		const seen: Array<{ player_id: number; track: string; done: boolean }> = [];
-		// `d` is typed by the event name: reading `d.done` compiles only because the map says so.
-		channel.on('prologue.done_changed', (d) => seen.push({ player_id: d.player_id, track: d.track, done: d.done }));
-		channel.emit('prologue.done_changed', { player_id: 2, track: 'power', done: true });
-		expect(seen).toEqual([{ player_id: 2, track: 'power', done: true }]);
+		const seen: Array<{ player_id: number; ready: boolean }> = [];
+		// `d` is typed by the event name: reading `d.ready` compiles only because the map says so.
+		channel.on('prologue.closing_ready_changed', (d) => seen.push({ player_id: d.player_id, ready: d.ready }));
+		channel.emit('prologue.closing_ready_changed', { player_id: 2, ready: true });
+		expect(seen).toEqual([{ player_id: 2, ready: true }]);
 	});
 
 	it('delivers an event only to the subscribers of that event', () => {
 		const channel = new PrologueChannel();
 		const done = vi.fn();
 		const ready = vi.fn();
-		channel.on('prologue.done_changed', done);
+		channel.on('prologue.extra_peer_created', done);
 		channel.on('prologue.closing_ready_changed', ready);
 		channel.emit('prologue.closing_ready_changed', { player_id: 1, ready: true });
 		expect(done).not.toHaveBeenCalled();
@@ -49,9 +49,9 @@ describe('PrologueChannel', () => {
 	it('lets a subscriber release itself while the event is being delivered', () => {
 		const channel = new PrologueChannel();
 		const second = vi.fn();
-		const off = channel.on('prologue.done_changed', () => off());
-		channel.on('prologue.done_changed', second);
-		channel.emit('prologue.done_changed', { player_id: 1, track: 'power', done: true });
+		const off = channel.on('prologue.extra_peer_created', () => off());
+		channel.on('prologue.extra_peer_created', second);
+		channel.emit('prologue.extra_peer_created', { player_id: 1, tile_id: 'x', asset_id: 1 });
 		expect(second).toHaveBeenCalledTimes(1);
 	});
 
@@ -59,26 +59,24 @@ describe('PrologueChannel', () => {
 		vi.useFakeTimers();
 		const channel = new PrologueChannel();
 		const after = vi.fn();
-		channel.on('prologue.done_changed', () => {
+		channel.on('prologue.extra_peer_created', () => {
 			throw new Error('boom');
 		});
-		channel.on('prologue.done_changed', after);
-		channel.emit('prologue.done_changed', { player_id: 1, track: 'power', done: true });
+		channel.on('prologue.extra_peer_created', after);
+		channel.emit('prologue.extra_peer_created', { player_id: 1, tile_id: 'x', asset_id: 1 });
 		expect(after).toHaveBeenCalledTimes(1);
 		// the error is rethrown outside the delivery, so it still reaches the console
 		expect(() => vi.runAllTimers()).toThrow('boom');
 	});
 
 	describe('relay (a message off the socket)', () => {
-		it('delivers each of the eight prologue events', () => {
+		it('delivers each of the six prologue events', () => {
 			const channel = new PrologueChannel();
 			const names = [
 				'prologue.choice_claimed',
 				'prologue.turn_advanced',
 				'prologue.ranking_step_changed',
 				'prologue.track_ranked',
-				'prologue.committed_hearts_changed',
-				'prologue.done_changed',
 				'prologue.extra_peer_created',
 				'prologue.closing_ready_changed',
 			] as const;
@@ -95,7 +93,8 @@ describe('PrologueChannel', () => {
 			const channel = new PrologueChannel();
 			expect(channel.relay('shake_up.step_changed', {})).toBe(false);
 			expect(channel.relay('toString', {})).toBe(false);
-			expect(isPrologueEvent('prologue.done_changed')).toBe(true);
+			expect(isPrologueEvent('prologue.closing_ready_changed')).toBe(true);
+			expect(isPrologueEvent('prologue.done_changed'), 'declaring is gone').toBe(false);
 			expect(isPrologueEvent('prologue.nope')).toBe(false);
 		});
 	});
