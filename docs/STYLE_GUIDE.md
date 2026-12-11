@@ -620,7 +620,10 @@ The log is the same table: `renderLogBody` emits the components' classes (`.play
   nobody, as `<PlayerName player={null} name="Unknown" />`, draws the unknown-player grey, upright,
   with no shape, even as a label. `<PlayerNames {players} ids={…} />` is a comma-joined list.
   A labelled name sits on the baseline of the words around it (a "Waiting on" line, a byline's
-  label): its box lines up by the name's text, and the shape centres on that text.
+  label): its box lines up by the name's text, and the shape centres on that text. The shape sits
+  4px (`--space-1`) from the name, and a waiting clock sits 4px after it, so the pair reads as one
+  unit (owner ruling, 2026-12-11, "Tighter names"). A caller keeps that gap wherever it groups a
+  shape with a name by hand too.
 - `<AssetName name={…} />` or `<AssetName {assets} id={…} />`: italic, in the colour of the text
   around it. Covers peers.
 - `<Quote text={…} />`: curly marks, upright, never parsed for names or assets.
@@ -1066,7 +1069,8 @@ panel's own body. A panel never draws its own heading, box or "Resolving" badge.
 in bright gold when the game waits on you (the nudge, so it takes the colour that means you;
 the heading itself stays deep gold), or faint **"Waiting on"** followed by each owed player's
 shape and name in their colour. At most two names, then "and others". When you are one of
-several owed it names the rest too: **"Your move · also ◆ alice"**. Under it, the heading is
+several owed it names one other, then "and others": **"Your move · also ◆ alice and others"**
+(one name only, so the line fits 375px; owner ruling, 2026-12-11). Under it, the heading is
 the step label alone: **"Aid or interfere"**. It reads aloud as "Waiting on alice and bob.
 The delay reveal." A heading has to be readable at a glance, and a long "Waiting on alice, bob
 and 2 others — aid or interfere" wrapped to two lines.
@@ -1484,6 +1488,8 @@ Round 8 boards. What they decide:
   player still to claim, so they read the same line beside that player's pips. Several
   players can be owed at once, so the who-line can name them ("Your move · also bob and
   carol", "Waiting on bob and carol") and the watcher's copy is of the first of them.
+  (Amended 2026-12-11: the also-line names one other, so it reads "Your move · also bob and
+  others".)
 - **A pip is a tile in miniature.** `choicePip.css`. A filled circle is for
   status dots ("new", "online") only; anything that answers "how many" or "which
   one" takes another shape.
