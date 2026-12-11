@@ -71,7 +71,7 @@ widths, and a real deploy over a parked game (the hook is tested against games p
   `prologue_slot_anys` rows (so none of the 11 or 3 for a no-asset slot) and no `peer_track` (so its hearts
   score nothing), and its lateness follows the order its claims were made in under `main`. The settle reads a
   tile's own assets from the claims, not the links, so it doesn't double-count; what the game lost is lost.
-  Whether production has any game at those steps is the owner's check before #414 merges.
+  At the owner's check on 2026-12-11 production had no game at a declare or set-aside step, so this is a safety net; re-check just before #414 merges, together with the mid-choosing check.
 - **A take served by the old server during the deploy** keeps the previous holder's `peer_track`. The new
   code takes a peer's track as it finds it, whoever holds it, so that peer scores on the previous holder's
   track for the new holder (once its round ends). A NULL track scores nothing and costs 5.
