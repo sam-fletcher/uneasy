@@ -6,6 +6,7 @@ import type {
 	PrologueClaim,
 	PlayerCardRow,
 	PrologueSlotAnyRow,
+	PrologueTakeRow,
 	PrologueSheetType,
 	AssetType,
 	Asset,
@@ -26,7 +27,7 @@ export function getPrologueSheets(gameID: string | number): Promise<
 
 export function getPrologueCards(
 	gameID: string | number,
-): Promise<{ cards: PlayerCardRow[]; slot_anys: PrologueSlotAnyRow[] }> {
+): Promise<{ cards: PlayerCardRow[]; slot_anys: PrologueSlotAnyRow[]; takes: PrologueTakeRow[] }> {
 	return apiFetch(`/tables/${gameID}/prologue/cards`);
 }
 

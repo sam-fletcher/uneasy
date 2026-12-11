@@ -193,8 +193,8 @@ test('a take of a peer, a two-heart tile, and a slot with no asset (ALL)', async
 	await claimTile(ctxs[2].request, gameID, ids[2], 'hailing_from', 'Upon the Cliffs', 'carol1');
 	await openPane(page, 'Chat');
 	const feed = page.locator('.feed');
-	// The no-asset slot scores 3 on every track, and the claim's own lines name no track.
-	await expect(feed).toContainText('gained no asset, and 3 on every track');
+	// The no-asset slot scores 8 on every track, and the claim's own lines name no track.
+	await expect(feed).toContainText('gained no asset, and 8 on every track');
 	await expect(feed).toContainText('Round 2 is over.');
 	await expect(feed).toContainText(/Lady Joan serves .*bob.* in Knowledge/);
 	await expect(feed).not.toContainText('gained ANY');

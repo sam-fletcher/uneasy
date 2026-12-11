@@ -430,7 +430,10 @@ describe('the help', () => {
 		expect(t).toContain('Besides its own asset, each tile is linked to two more');
 		expect(t).toContain('if another player has held it since an earlier round');
 		expect(t).toContain('Each track has its own score, and the highest score on a track ranks first.');
-		expect(t).toContain('Every asset you hold costs 5 on every track.');
+		expect(t).toContain(
+			'A linked asset taken from you takes its score with it, but you score 5 on every track for it.',
+		);
+		expect(t).not.toMatch(/costs? 5/);
 		// True for every linked (card) asset, one the player took included: room is kept through round 3.
 		expect(t).toContain('though a linked asset keeps room for the marginalia a take may write.');
 		// The screens say "marginalia", never "note" (owner ruling).

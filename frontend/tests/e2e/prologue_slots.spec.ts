@@ -144,8 +144,8 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await expect(noAsset).toHaveCount(1);
 	await expect(noAsset).toContainText('You already hold');
 	await expect(noAsset).toContainText('nothing to take');
-	// A card alice holds is no asset to claim: it scores 3 on every track (points.ts).
-	await expect(noAsset.locator('.detail-track')).toHaveText(/\+3 ALL TRACKS/i);
+	// A card alice holds is no asset to claim: it scores 8 on every track (points.ts).
+	await expect(noAsset.locator('.detail-track')).toHaveText(/\+8 ALL TRACKS/i);
 	await expect(detail).not.toContainText(/wild|an ANY/i);
 	await detail.scrollIntoViewIfNeeded();
 	await shot(page, 'picker-detail');
@@ -224,8 +224,8 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 
 	await openPane(page, 'Chat');
 	const lines = page.locator('.feed');
-	// The slot alice already holds scores 3 on every track (the owner's wording, 2026-12-10).
-	await expect(lines).toContainText('gained no asset, and 3 on every track');
+	// The slot alice already holds scores 8 on every track (the owner's wording, 2026-12-10).
+	await expect(lines).toContainText('gained no asset, and 8 on every track');
 	await expect(lines).not.toContainText(/wild|gained ANY/);
 	await expect(lines.locator('[data-code="prologue.slot_any"] .no-asset-glyph')).toHaveCount(1);
 	const text = (await lines.innerText()).replace(/\s+/g, ' ');
@@ -384,8 +384,8 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 	await expect(sheet).toHaveCount(0);
 	await openPane(page, 'Chat');
 	const lines = page.locator('.feed');
-	// W was made by carol this round, so the slot scores 11 on every track.
-	await expect(lines).toContainText('gained no asset, and 11 on every track');
+	// W was made by carol this round, so the slot scores 16 on every track.
+	await expect(lines).toContainText('gained no asset, and 16 on every track');
 	const text = (await lines.innerText()).replace(/\s+/g, ' ');
 	const at = (s: string) => text.lastIndexOf(s);
 	expect(at(' took ')).toBeGreaterThan(at('claimed'));

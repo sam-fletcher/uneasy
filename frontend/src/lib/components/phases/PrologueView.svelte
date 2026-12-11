@@ -41,6 +41,7 @@
 		PrologueClaim,
 		PlayerCardRow,
 		PrologueSlotAnyRow,
+		PrologueTakeRow,
 		PrologueSheetType,
 		PrologueScore,
 		ExtraPeer,
@@ -91,6 +92,7 @@
 		applyCards,
 		applyClaim,
 		applySlotAnys,
+		applyTakes,
 		hasRoundState,
 		isApplicableClaim,
 		type PrologueClaimOutcome,
@@ -115,6 +117,8 @@
 		cards: PlayerCardRow[];
 		/** The slots that brought no asset (each scores on every track). */
 		slotAnys?: PrologueSlotAnyRow[];
+		/** The assets taken so far, one per take (each scores 5 for the player it was taken from). */
+		takes?: PrologueTakeRow[];
 		/** The players with no claim yet in the open round (the choosing is three rounds, everyone
 		 *  claiming at once). Empty once the choosing is over. */
 		claimantIDs: number[];
@@ -186,6 +190,7 @@
 	let claims = $state<PrologueClaim[]>([]);
 	let cards = $state<PlayerCardRow[]>([]);
 	let slotAnys = $state<PrologueSlotAnyRow[]>([]);
+	let takes = $state<PrologueTakeRow[]>([]);
 	// The choosing is three rounds in which everyone claims at once: `claimant_ids` are the players
 	// with no claim yet in the open round (a player who has claimed waits, as a watcher, until the
 	// last one has), `round` is that round. It lives in the table's round store, which the page's
@@ -213,6 +218,7 @@
 		claims = snapshot.claims;
 		cards = snapshot.cards;
 		slotAnys = snapshot.slotAnys ?? [];
+		takes = snapshot.takes ?? [];
 		prologue.rounds.seed({
 			round: snapshot.round ?? (snapshot.claimantIDs.length > 0 ? 1 : 0),
 			claimant_ids: snapshot.claimantIDs,
@@ -241,6 +247,7 @@
 				claims = s.claims;
 				cards = c.cards;
 				slotAnys = c.slot_anys;
+				takes = c.takes ?? [];
 			} else {
 				// An older read is dropped whole, but a track a round's end revealed is true now.
 				cards = mergeRevealedTracks(cards, c.cards);
@@ -295,6 +302,7 @@
 		});
 		cards = applyCards(cards, d.cards);
 		slotAnys = applySlotAnys(slotAnys, d.slot_anys);
+		takes = applyTakes(takes, d.takes);
 		takeClaimReply(prologue.rounds, d);
 		return true;
 	}
@@ -400,7 +408,9 @@
 	// (points.ts, the same rule the server ranks with), so each claim counts the moment it lands and
 	// the board is the same for everyone. A peer's points count from the end of its round, when the
 	// cards read carries its track for everyone; until then it is a sealed peer, shown beside the board.
-	const pointsFacts = $derived(pointsFactsOf({ players, cards, slotAnys, assets, claims, round: roundState.round }));
+	const pointsFacts = $derived(
+		pointsFactsOf({ players, cards, slotAnys, takes, assets, claims, round: roundState.round }),
+	);
 	const liveBoard = $derived<LiveBoard>({
 		ranked: rankTracks(pointsFacts),
 		points: trackPoints(pointsFacts),

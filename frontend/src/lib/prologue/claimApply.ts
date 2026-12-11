@@ -8,7 +8,13 @@
 // so both are applied here and nothing is refetched. Assets arrive on their
 // own asset.created / asset.taken events, handled by the table page.
 
-import type { PlayerCardRow, PrologueClaim, PrologueSheetType, PrologueSlotAnyRow } from '#lib/api/index.js';
+import type {
+	PlayerCardRow,
+	PrologueClaim,
+	PrologueSheetType,
+	PrologueSlotAnyRow,
+	PrologueTakeRow,
+} from '#lib/api/index.js';
 
 /** Where the Prologue's rounds stand, as the sheets read, the claim reply and the
  *  `prologue.turn_advanced` event all carry it. Three rounds, everyone claiming at once:
@@ -42,6 +48,8 @@ export interface PrologueClaimOutcome {
 	claim_id?: number;
 	/** The ranks the claim kept with no asset, one per ANY slot. */
 	slot_anys?: PrologueSlotAnyRow[] | null;
+	/** The assets the claim took, one per take: each scores 5 for the player it was taken from. */
+	takes?: PrologueTakeRow[] | null;
 	/** Present on the POST reply only (the WS turn marker is its own event): the round state
 	 *  as the claim left it, see PrologueRoundState. `current_player_id` is the one-at-a-time
 	 *  shape for old clients and is not read. */
@@ -51,12 +59,15 @@ export interface PrologueClaimOutcome {
 	claims_made?: number;
 }
 
-/** Whether the outcome carries enough to apply locally. A payload without the claim's id or
- *  its no-asset ranks (a server that predates them) is not: the ranking projection needs
- *  both, so the caller falls back to a reload. */
-export function isApplicableClaim(
-	d: unknown,
-): d is PrologueClaimOutcome & { cards: PlayerCardRow[]; claim_id: number; slot_anys: PrologueSlotAnyRow[] } {
+/** Whether the outcome carries enough to apply locally. A payload without the claim's id, its
+ *  no-asset slots or its takes (a server that predates them) is not: the board's numbers need
+ *  all three, so the caller falls back to a reload. */
+export function isApplicableClaim(d: unknown): d is PrologueClaimOutcome & {
+	cards: PlayerCardRow[];
+	claim_id: number;
+	slot_anys: PrologueSlotAnyRow[];
+	takes: PrologueTakeRow[];
+} {
 	if (!d || typeof d !== 'object') return false;
 	const o = d as Partial<PrologueClaimOutcome>;
 	return (
@@ -65,7 +76,8 @@ export function isApplicableClaim(
 		typeof o.tile_id === 'string' &&
 		Array.isArray(o.cards) &&
 		typeof o.claim_id === 'number' &&
-		Array.isArray(o.slot_anys)
+		Array.isArray(o.slot_anys) &&
+		Array.isArray(o.takes)
 	);
 }
 
@@ -85,6 +97,13 @@ export function applyClaim(claims: PrologueClaim[], claim: PrologueClaim): Prolo
 export function applySlotAnys(held: PrologueSlotAnyRow[], incoming: PrologueSlotAnyRow[]): PrologueSlotAnyRow[] {
 	const seen = new Set(held.map((s) => s.id));
 	const fresh = incoming.filter((s) => !seen.has(s.id));
+	return fresh.length === 0 ? held : [...held, ...fresh];
+}
+
+/** Add each incoming take not yet held, matched by row id (the claimer sees one claim twice). */
+export function applyTakes(held: PrologueTakeRow[], incoming: PrologueTakeRow[]): PrologueTakeRow[] {
+	const seen = new Set(held.map((t) => t.id));
+	const fresh = incoming.filter((t) => !seen.has(t.id));
 	return fresh.length === 0 ? held : [...held, ...fresh];
 }
 

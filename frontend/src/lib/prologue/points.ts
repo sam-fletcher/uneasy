@@ -9,7 +9,15 @@
 // (the totals and the order) changes both suites. The server ranks with the Go one; the board shows
 // the live standing with this one.
 
-import type { Asset, Player, PlayerCardRow, PrologueClaim, PrologueSlotAnyRow, PrologueTrack } from '#lib/api/index.js';
+import type {
+	Asset,
+	Player,
+	PlayerCardRow,
+	PrologueClaim,
+	PrologueSlotAnyRow,
+	PrologueTakeRow,
+	PrologueTrack,
+} from '#lib/api/index.js';
 import { trackCode, trackLabel, type SheetTrackProfile, type SlotOutcome } from './choosing.js';
 
 /** A card asset scores by its face on its suit's track. */
@@ -18,10 +26,11 @@ const CARD_POINTS: Record<string, number> = { A: 99, K: 98, Q: 97, J: 96 };
 /** A peer (a heart) scores by its face on the track its holder picks when gaining it. */
 const PEER_POINTS: Record<string, number> = { A: 95, K: 94, Q: 93, J: 92 };
 
-/** A slot that brings no asset scores this on every track when its card moved this round... */
-export const NO_ASSET_MOVED_POINTS = 11;
-/** ...and this when the viewer already holds the card. */
-export const NO_ASSET_HELD_POINTS = 3;
+/** A slot that brings no asset scores this on every track when its card moved this round... (11 until
+ *  the cost per asset went, RULINGS 2026-12-11) */
+export const NO_ASSET_MOVED_POINTS = 16;
+/** ...and this when the viewer already holds the card (3 until then). */
+export const NO_ASSET_HELD_POINTS = 8;
 
 /** A category's own asset (the tile's own 7) scores this on its type's track. Shown once in the
  *  category header, never on a slot: a slot's number is what the slot alone scores. */
@@ -47,8 +56,8 @@ export interface SlotPointsArgs {
  *
  * - a make or a take of a card asset: its face, 99 to 96;
  * - a make or a take of a peer: its face, 95 to 92;
- * - a slot with no asset: 11 when its card moved this round, or 3 when the viewer already holds
- *   the card. Where both are true, the viewer holds it, so it is 3: a claim on it is a no-op, and
+ * - a slot with no asset: 16 when its card moved this round, or 8 when the viewer already holds
+ *   the card. Where both are true, the viewer holds it, so it is 8: a claim on it is a no-op, and
  *   the rule names the holding as the reason for the lower number;
  * - a take in round 3 at two players: 0, whatever the asset.
  *
@@ -104,8 +113,8 @@ export function sheetOwnCode(profile: SheetTrackProfile): string {
 /** The three tracks, in the order the board draws them. */
 export const POINT_TRACKS: PrologueTrack[] = ['power', 'knowledge', 'esteem'];
 
-/** Each asset held costs this on every track (the main character excepted). */
-export const ASSET_COST = 5;
+/** A player scores this on every track each time an asset is taken from them. */
+export const TAKEN_FROM_POINTS = 5;
 /** What the last claim of round 3 pays, spread over the claims before it. */
 export const LATENESS_TOTAL = 10;
 /** Every track starts here on screen, for display only, so nobody reads a minus sign. */
@@ -127,8 +136,11 @@ export interface PointsCard {
 export interface PointsFacts {
 	players: number[];
 	cards: PointsCard[];
-	/** Slots that brought no asset, each with what it was recorded as scoring (11 or 3). */
+	/** Slots that brought no asset, each with what it was recorded as scoring (16 or 8). */
 	no_asset_slots: { player_id: number; points: number }[];
+	/** Every asset taken during the rounds, one per take, so a chain counts each link: the player it was
+	 *  taken from scores TAKEN_FROM_POINTS for each. */
+	takes: { from_player_id: number }[];
 	/** Every asset held but the main character. A card asset scores through its card; any other is a tile's own. */
 	assets: { owner_id: number; type: string; card_asset: boolean }[];
 	/** Every claim, in the order they were made. */
@@ -158,7 +170,8 @@ export function trackPoints(f: PointsFacts): Map<number, TrackTotals> {
 	for (const c of f.cards) {
 		const pts = out.get(c.player_id);
 		if (!pts) continue;
-		// A take in round 3 at two players scores nothing for its taker. Its 5 still counts, below.
+		// A take in round 3 at two players scores nothing for its taker. The player it was taken from still
+		// scores their 5, below (takes).
 		if (c.moved_by_take && c.moved_round === 3 && n === 2) continue;
 		if (c.suit === 'H') {
 			if (c.peer_track === '' || c.moved_round >= f.open_round) continue;
@@ -176,9 +189,12 @@ export function trackPoints(f: PointsFacts): Map<number, TrackTotals> {
 	for (const a of f.assets) {
 		const pts = out.get(a.owner_id);
 		if (!pts) continue;
-		for (const t of POINT_TRACKS) pts[t] -= ASSET_COST;
 		const own = TYPE_TRACK[a.type];
 		if (own && !a.card_asset) pts[own] += OWN_ASSET_POINTS;
+	}
+	for (const t of f.takes) {
+		const pts = out.get(t.from_player_id);
+		if (pts) for (const track of POINT_TRACKS) pts[track] += TAKEN_FROM_POINTS;
 	}
 	// The claims made before a player's round-3 claim, counted in the order they were made.
 	let before = 0;
@@ -220,6 +236,7 @@ export function pointsFactsOf(args: {
 	players: Pick<Player, 'id'>[];
 	cards: PlayerCardRow[];
 	slotAnys: PrologueSlotAnyRow[];
+	takes: PrologueTakeRow[];
 	assets: Pick<Asset, 'owner_id' | 'asset_type' | 'is_main_character' | 'is_destroyed' | 'linked_card_suit'>[];
 	claims: PrologueClaim[];
 	round: number;
@@ -236,6 +253,7 @@ export function pointsFactsOf(args: {
 		})),
 		// A row with no recorded score is from before it was kept: it scores nothing, as on the server.
 		no_asset_slots: args.slotAnys.map((s) => ({ player_id: s.player_id, points: s.points ?? 0 })),
+		takes: args.takes.map((t) => ({ from_player_id: t.from_player_id })),
 		assets: args.assets
 			.filter((a) => !a.is_main_character && !a.is_destroyed)
 			.map((a) => ({ owner_id: a.owner_id, type: a.asset_type, card_asset: a.linked_card_suit != null })),
