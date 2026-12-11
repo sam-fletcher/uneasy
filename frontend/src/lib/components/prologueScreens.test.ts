@@ -27,7 +27,6 @@ const text = (body: string) =>
 		.replace(/<!--[\s\S]*?-->/g, '')
 		.replace(/<[^>]+>/g, ' ')
 		.replace(/\s+/g, ' ')
-		.replace(/ ([,.:;])/g, '$1') // a tag before punctuation, as in a name followed by a comma
 		.trim();
 
 function player(id: number, name: string): Player {
@@ -326,9 +325,18 @@ describe('the board: a number per player per track', () => {
 		expect(text(out)).not.toContain('carol are level');
 		expect(out.match(/class="note tie/g)).toHaveLength(1);
 		// Once carol has claimed too, the three are one group.
-		expect(text(html(TrackBoard, props(live({ claimed: [1, 2, 3] }))))).toContain(
-			'alice, bob and carol are level on Esteem at 100: they rank in the order they finished claiming.',
-		);
+		// The names are tags, so the line is read with the tags removed and no space put in their place:
+		// "alice, bob" must not come out as "alice , bob".
+		const three = html(TrackBoard, props(live({ claimed: [1, 2, 3] }))).match(
+			/<li class="note tie[^>]*>([\s\S]*?)<\/li>/,
+		)![1];
+		expect(
+			three
+				.replace(/<!--[\s\S]*?-->/g, '')
+				.replace(/<[^>]+>/g, '')
+				.replace(/\s+/g, ' ')
+				.trim(),
+		).toBe('alice, bob and carol are level on Esteem at 100: they rank in the order they finished claiming.');
 	});
 
 	it('draws the names in the tie line in their colour, with no shape, and the words around them plain', () => {
@@ -423,8 +431,8 @@ describe('the help', () => {
 		expect(t).toContain('if another player has held it since an earlier round');
 		expect(t).toContain('Each track has its own score, and the highest score on a track ranks first.');
 		expect(t).toContain('Every asset you hold costs 5 on every track.');
-		// True for every card asset (one a tile's links make), which keeps room for a take's marginalia through round 3.
-		expect(t).toContain("though an asset made through a tile's links keeps room for the marginalia a take may write.");
+		// True for every linked (card) asset, one the player took included: room is kept through round 3.
+		expect(t).toContain('though a linked asset keeps room for the marginalia a take may write.');
 		// The screens say "marginalia", never "note" (owner ruling).
 		expect(t).not.toMatch(/\bnotes?\b/i);
 		// Closing's two hard gates.

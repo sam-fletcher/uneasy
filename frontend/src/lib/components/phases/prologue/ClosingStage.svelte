@@ -193,8 +193,8 @@
 			onReload();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not create extra peer.';
+			// The page's resync re-reads the table and tells the view to reload, so no onReload here.
 			onResync?.();
-			onReload();
 		} finally {
 			creatingExtra = false;
 		}
@@ -265,8 +265,8 @@
 			await setClosingReady(gameID, !myReady);
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not update readiness.';
+			// The page's resync re-reads the table and tells the view to reload, so no onReload here.
 			onResync?.();
-			onReload();
 		} finally {
 			savingReady = false;
 		}

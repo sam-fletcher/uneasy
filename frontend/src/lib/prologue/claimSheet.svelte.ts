@@ -49,8 +49,8 @@ export interface ClaimSheetInputs {
 	readonly currentPlayerID: number | null;
 	/** The open round. Read only to take a snapshot. */
 	readonly round: number;
-	/** Whether a claim of this tile is on the table now. Read only after a refusal's refresh. */
-	readonly tileClaimed: boolean;
+	/** The player who has claimed this tile, or null while it is free. Read only after a refusal's refresh. */
+	readonly tileClaimedBy: number | null;
 }
 
 /** What the sheet does to the outside world. Passed in so tests can stand in for the server. */
@@ -486,10 +486,15 @@ export class ClaimSheet {
 	 *  make. `submitting` stays true throughout, so a claim tapped meanwhile is ignored. */
 	async #afterStale(): Promise<void> {
 		await this.#calls.refresh();
-		if (untrack(() => this.#inputs.tileClaimed)) {
-			// Someone else got there first: the refusal's "changed" says less than this does.
+		const claimedBy = untrack(() => this.#inputs.tileClaimedBy);
+		if (claimedBy != null) {
+			// The refusal's "changed" says less than this does. The claimer can be the player's own
+			// other device (phone and laptop), which is not "another player".
 			this.tileTaken = true;
-			this.error = 'This tile was claimed by another player. Cancel and choose another.';
+			this.error =
+				claimedBy === untrack(() => this.#inputs.currentPlayerID)
+					? 'You already claimed this tile. Cancel and choose another.'
+					: 'This tile was claimed by another player. Cancel and choose another.';
 		}
 		this.shown = this.#snapshot();
 		this.#reconcileNotes();

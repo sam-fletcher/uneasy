@@ -71,7 +71,7 @@ function rig(
 		players: [player(1, 'alice'), player(2, 'bob')],
 		currentPlayerID: 1,
 		round: table.round ?? 2,
-		tileClaimed: false,
+		tileClaimedBy: null,
 	};
 	const bodies: ClaimBody[] = [];
 	const sheet = new ClaimSheet(inputs, {

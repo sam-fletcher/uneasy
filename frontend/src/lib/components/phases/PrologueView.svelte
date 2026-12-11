@@ -952,7 +952,7 @@
 		{players}
 		{currentPlayerID}
 		round={roundState.round}
-		tileClaimed={claimMap.has(`${activeClaim.sheet.type}::${activeClaim.choice.id}`)}
+		tileClaimedBy={claimMap.get(`${activeClaim.sheet.type}::${activeClaim.choice.id}`)?.player_id ?? null}
 		onClose={() => (activeClaim = null)}
 		onStale={reload}
 		onSubmitted={onClaimSubmitted}

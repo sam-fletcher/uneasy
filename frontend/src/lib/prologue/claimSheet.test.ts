@@ -54,7 +54,7 @@ const stale = () => new ApiError('This tile changed while you were choosing.', 4
 /** A sheet on a table the test can change, with every outside call recorded and held until the
  *  test lets it go. */
 function rig(table: { cards?: PlayerCardRow[]; assets?: Asset[] } = {}) {
-	const live = { cards: table.cards ?? [], assets: table.assets ?? [], round: 1, tileClaimed: false };
+	const live = { cards: table.cards ?? [], assets: table.assets ?? [], round: 1, tileClaimedBy: null as number | null };
 	const inputs: ClaimSheetInputs = {
 		gameID: 'g1',
 		sheet: SHEET,
@@ -70,8 +70,8 @@ function rig(table: { cards?: PlayerCardRow[]; assets?: Asset[] } = {}) {
 		get round() {
 			return live.round;
 		},
-		get tileClaimed() {
-			return live.tileClaimed;
+		get tileClaimedBy() {
+			return live.tileClaimedBy;
 		},
 	};
 	const log: string[] = [];
@@ -208,7 +208,7 @@ describe('a tile someone else claimed', () => {
 		const r = rig();
 		fillIn(r);
 		r.sheet.claim();
-		r.live.tileClaimed = true; // the page's reload lands this
+		r.live.tileClaimedBy = 2; // bob: the page's reload lands his claim
 		r.chooses[0].reject(stale());
 		await flush();
 		r.refreshes[0].resolve();
@@ -220,6 +220,20 @@ describe('a tile someone else claimed', () => {
 		await flush();
 		expect(r.chooses).toHaveLength(1);
 		expect(r.log.filter((l) => l === 'choose')).toHaveLength(1);
+	});
+
+	it("says 'you' when the claim is the player's own, from another device", async () => {
+		const r = rig(); // the viewer is player 1
+		fillIn(r);
+		r.sheet.claim();
+		r.live.tileClaimedBy = 1;
+		r.chooses[0].reject(stale());
+		await flush();
+		r.refreshes[0].resolve();
+		await flush();
+		expect(r.sheet.tileTaken).toBe(true);
+		expect(r.sheet.error).toContain('You already claimed this tile');
+		expect(r.sheet.error).not.toContain('another player');
 	});
 
 	it('stays open for a claim when the refresh finds the tile still free (another card changed)', async () => {

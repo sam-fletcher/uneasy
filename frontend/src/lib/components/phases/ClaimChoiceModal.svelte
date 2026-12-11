@@ -82,8 +82,8 @@
 		/** A claim was refused with a 409: the table moved under the sheet. The page reloads
 		 *  the table (the returned promise settles when it has), and the sheet then re-reads it. */
 		onStale?: () => Promise<void>;
-		/** Whether this tile has been claimed (the page's claim list): asked after a refusal. */
-		tileClaimed?: boolean;
+		/** Who has claimed this tile (the page's claim list), null while free: asked after a refusal. */
+		tileClaimedBy?: number | null;
 		/** Receives the server's claim outcome so the view can apply it in
 		 *  place (see #lib/prologue/claimApply) rather than refetch. */
 		onSubmitted: (outcome: PrologueClaimOutcome) => void;
@@ -98,7 +98,7 @@
 		players,
 		currentPlayerID,
 		round,
-		tileClaimed = false,
+		tileClaimedBy = null,
 		onClose,
 		onStale,
 		onSubmitted,
@@ -142,8 +142,8 @@
 			get round() {
 				return round;
 			},
-			get tileClaimed() {
-				return tileClaimed;
+			get tileClaimedBy() {
+				return tileClaimedBy;
 			},
 		},
 		{
