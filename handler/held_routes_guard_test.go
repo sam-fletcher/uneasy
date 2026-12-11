@@ -60,13 +60,10 @@ var heldSiteCovered = map[string][]string{
 // simply has not been given a case: that is heldSiteNotYetCovered.
 var heldSiteExempt = map[string]string{
 	"prologue_ranking.go:SettleParkedRankings": "runs once at server start, not in a request; every event it makes is held like any other",
-	"prologue.go:autoResolveAfterRankingEntry": "test-only: the tests' way into the ranking step (no route or tool calls it); ChoosePrologue does the same " +
-		"work inside its own transaction, which the 'last claim enters ranking' case covers",
 	"plan_host_festivity_lock.go:hfRunLocked": "a wrapper (heldWrappers): the one transaction every Host Festivity " +
 		"route runs in. Its callers are the sites",
 	"turn.go:commitStepFive": "a wrapper (heldWrappers): step five's transaction, for Pass Focus and Refresh Assets. " +
 		"Its callers are the sites",
-	"prologue.go:enterPrologueRanking": "test-only: the tests' way into the ranking step; see autoResolveAfterRankingEntry",
 }
 
 // heldSiteNotYetCovered are the sites that predate this guard and have no case yet. The reason
@@ -107,8 +104,6 @@ var heldSiteNotYetCovered = []string{
 	"plan_spread_propaganda.go:spCreateArtifactHandler",
 	"plan_spread_rumors_routes.go:srStoreSourceSecret",
 	"prologue_closing.go:ClosingReady",
-	"prologue_committed_hearts.go:CommitTrackHearts",
-	"prologue_committed_hearts.go:SetPrologueDone",
 	"shake_up_pay_abandon.go:ShakeUpAnnounce",
 	"shake_up_pay_abandon.go:ShakeUpCommit",
 	"shake_up_rounds.go:ShakeUpPick",
@@ -121,7 +116,7 @@ var heldSiteNotYetCovered = []string{
 // assert.Equal, not LessOrEqual, so the list can only shrink: whoever deletes a line must also
 // lower this, and nobody can put a new site on the list without raising it in the same diff,
 // where a reviewer sees it.
-const heldSiteNotYetCoveredCount = 34
+const heldSiteNotYetCoveredCount = 32
 
 // heldWrappers are functions that open a held transaction on their callers' behalf, so the
 // call to inTx sits in the wrapper and the routes sit one level up. Without this a new Host

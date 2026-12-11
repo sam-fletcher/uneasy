@@ -43,7 +43,7 @@ under `tests/` import with relative paths and never go through this.)
   of the per-plan `*ResolutionData` structs in `game/` on the backend.
 
 - **`prologue/`** — Prologue-phase pure logic that isn't UI (currently just
-  the heart-refund calculation).
+  the points and the order they rank in, the slot outcomes, claim bookkeeping).
 
 - **Top-level `*.ts` files** — cross-cutting browser-side state and pure
   logic that doesn't belong to one component: `ws.ts` (WebSocket client +

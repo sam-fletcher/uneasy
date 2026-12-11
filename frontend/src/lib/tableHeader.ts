@@ -1,13 +1,11 @@
 // Pure derivations for the table-shell header chips (per-player rank triples,
-// the top rank on each track, the at-risk badge count, and the live typing
+// the at-risk badge count, and the live typing
 // label). Extracted from routes/table/[id]/+page.svelte so they're unit-tested
 // and the shell stays a thin wiring layer. See assetRisk.ts / waitingOn.ts for
 // the same "pure logic out of the .svelte" pattern.
 
 import type { Ranking, Asset, GamePhase } from '#lib/api/index.js';
 import { isNeedlesslyAtRisk } from '#lib/assetRisk.js';
-
-const CATEGORIES = ['power', 'knowledge', 'esteem'] as const;
 
 /** A player's standing on the three tracks. rank 1 = top, 5 = bottom; null
  *  while a track has no ranking yet. */
@@ -33,22 +31,6 @@ export function rankTriplesByPlayer(rankings: Ranking[]): Map<number, RankTriple
 		entry[r.category] = r.rank;
 	}
 	return map;
-}
-
-/**
- * The best (lowest-numbered) rank any *player* actually holds on each track.
- * A dummy token can occupy rank 1, so the player-held top isn't always 1 —
- * whoever holds it is highlighted gold on the header chips.
- */
-export function topRanks(triples: Map<number, RankTriple>): RankTriple {
-	const best = emptyTriple();
-	for (const entry of triples.values()) {
-		for (const cat of CATEGORIES) {
-			const v = entry[cat];
-			if (v != null && (best[cat] == null || v < best[cat]!)) best[cat] = v;
-		}
-	}
-	return best;
 }
 
 /**

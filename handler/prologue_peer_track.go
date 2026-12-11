@@ -14,8 +14,7 @@ package handler
 //     pick comes back in the HTTP reply, which is built from the unstripped rows).
 //
 // Nothing else sends the column: the log names a gained peer and never its track until the
-// round's end line (EmitPrologueRoundEnded), the committed-hearts reads select their own
-// columns, and the dev routes drive the real claim route.
+// round's end line (EmitPrologueRoundEnded), and the dev routes drive the real claim route.
 
 import (
 	"context"

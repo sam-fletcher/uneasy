@@ -1,7 +1,16 @@
 import { test, expect, type Browser, type Page } from './fixtures';
 import { E2E } from './baseUrl';
 import { cleanupGameAfterEach, expectHeading, openPane, stepHeading, tableTitle } from './helpers';
-import { claimTurns, openPrologue as openTable, openSeededChoosing, type Seat } from './helpers/prologue_claim';
+import {
+	claimTile,
+	claimTurns,
+	openPrologue as openTable,
+	openSeededChoosing,
+	seatPlayers,
+	seedPrologueLastClaim,
+	type Seat,
+} from './helpers/prologue_claim';
+import { shot } from './helpers/fadeAudit';
 
 // The Prologue's screens, as the Round 8 boards drew them: one heading each (the
 // table page's who-line and step heading), the title bar naming the stage, the
@@ -224,110 +233,37 @@ test('the tile grids below 360 only reflow: at 320 nothing scrolls sideways and 
 	for (const s of Object.values(seats)) await s.ctx.close();
 });
 
-test('ranking: the board above, the hand below, and a tie settled automatically', async ({ browser }) => {
-	// Kept on claimTurns, not the prologue_ranking seed: the hand and tie this test asserts are the picks' own.
-	// The seed leaves bob two ANY (not the three this test's "3 ANY left" counts) and gives carol a heart, so
-	// bob and carol would not be the tied pair at zero.
-	const { gameID, seats } = await openPrologue(browser);
-	await claimTurns(gameID, seats, 9);
+test('the last claim ranks by points: straight to the closing, whose board draws every number', async ({ browser }) => {
+	const { gameID, players } = await seedPrologueLastClaim(['alice', 'bob', 'carol']);
+	track(gameID);
+	const seats = await seatPlayers(browser, players, PHONE);
 	const { alice, bob } = seats;
-	expect(await step(gameID, seats)).toBe('declare_power');
 	await Promise.all([alice.page.goto(`/table/${gameID}`), bob.page.goto(`/table/${gameID}`)]);
+	await expect(tableTitle(alice.page)).toHaveText('Prologue · Round 3');
 
-	// The title names the stage; the heading names the step. Nothing else does either.
-	await expect(tableTitle(bob.page)).toHaveText('Prologue · Power ranking');
-	await expect(stepHeading(bob.page)).toContainText('Spend ANY on Power');
+	// No declare, no spend: the claim ranks all three tracks and the game is at the closing.
+	const sheets = await (await alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
+	const last = Object.values(seats).find((s) => s.id === sheets.current_player_id)!;
+	await claimTile(last.ctx.request, gameID, last.id, 'hailing_from', 'The River Delta', 'last');
+	expect(await step(gameID, seats)).toBe('closing');
+	await expect(tableTitle(bob.page)).toHaveText('Prologue · Closing');
+	await expect(stepHeading(bob.page)).toContainText('Get ready for the Main Event');
 	await expect(headings(bob.page)).toHaveCount(1);
-	await expect(bob.page.locator('.prologue-view').getByRole('heading')).toHaveCount(0);
-	// The rules are a shut disclosure above the cards.
-	const rules = bob.page.getByRole('button', { name: 'How the rankings work' });
-	await expect(rules).toHaveAttribute('aria-expanded', 'false');
-	const hand = bob.page.locator('.hand-strip');
-	expect((await rules.boundingBox())!.y).toBeLessThan((await hand.boundingBox())!.y);
-	await expect(hand).toContainText("you don't end up needing come back to you");
-	// No card weights anywhere on the screen.
-	await expect(bob.page.locator('.weight')).toHaveCount(0);
+	await expect(bob.page.getByText(/Spend ANY|ranking$/)).toHaveCount(0);
 
-	// ANY is spent as a count: one + puts one on Power, and the server keeps it across a reload. Then back
-	// to none, so the rest of the test (bob and carol tied at zero) is unchanged.
-	const count = hand.locator('.stepper-count');
-	await expect(count).toHaveText('0');
-	await expect(hand.getByRole('button', { name: 'Fewer ANY on Power' })).toBeDisabled();
-	const saved = bob.page.waitForResponse(
-		(r) => r.url().endsWith('/prologue/committed-hearts') && r.request().method() === 'POST',
-	);
-	await hand.getByRole('button', { name: 'More ANY on Power' }).click();
-	await expect(count).toHaveText('1');
-	await expect(hand).toContainText('3 ANY left');
-	expect((await saved).ok()).toBeTruthy();
-	await bob.page.reload();
-	await expect(hand.locator('.stepper-count')).toHaveText('1');
-	await hand.getByRole('button', { name: 'Fewer ANY on Power' }).click();
-	await expect(hand.locator('.stepper-count')).toHaveText('0');
-	// Two quick taps on the same +, with the server slow to answer: the broadcast of the first POST
-	// arrives before the second tap is sent, and must not undo it. (It did: two taps ended as one.)
-	await bob.page.route('**/prologue/committed-hearts', async (route) => {
-		await new Promise((r) => setTimeout(r, 400));
-		await route.continue();
-	});
-	const more = hand.getByRole('button', { name: 'More ANY on Power' });
-	await more.click();
-	await more.click();
-	await expect(hand.locator('.stepper-count')).toHaveText('2');
-	await bob.page.waitForTimeout(1500); // both POSTs, and every echo, have landed
-	await expect(hand.locator('.stepper-count')).toHaveText('2');
-	await bob.page.unroute('**/prologue/committed-hearts');
-	await bob.page.reload();
-	await expect(hand.locator('.stepper-count')).toHaveText('2');
-	await hand.getByRole('button', { name: 'Fewer ANY on Power' }).click();
-	await hand.getByRole('button', { name: 'Fewer ANY on Power' }).click();
-	await expect(hand.locator('.stepper-count')).toHaveText('0');
-	await bob.page.waitForTimeout(500);
-
-	// Everyone marks done on Power. bob and carol have no Power cards, so they are tied at zero: nobody
-	// is asked to order them. The ladder does, and the track moves on at once.
-	for (const s of Object.values(seats)) {
-		await s.ctx.request.post(`/api/tables/${gameID}/prologue/done`, { data: { track: 'power', done: true } });
-	}
-	await expect.poll(() => step(gameID, seats)).toBe('declare_knowledge');
-	await expect(tableTitle(alice.page)).toHaveText('Prologue · Knowledge ranking');
-
-	const ranks = await (await alice.ctx.request.get(`/api/tables/${gameID}/rankings`)).json();
-	const power = ranks.rankings
-		.filter((r: { category: string; player_id: number | null }) => r.category === 'power' && r.player_id != null)
-		.sort((a: { rank: number }, b: { rank: number }) => a.rank - b.rank)
-		.map((r: { player_id: number }) => r.player_id);
-	// alice tops Power. The two tied at zero follow in the order the ladder gives (rungs 3 to 5): more
-	// tile holdings, then fewer assets in all, then whoever finished their total first (their last
-	// claim). Neither holds a Power card or has placed an ANY rank, so rungs 0 to 2 are level.
-	const claims = (await (await alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json()).claims as {
-		id: number;
-		player_id: number;
-	}[];
-	const assets = (await (await alice.ctx.request.get(`/api/tables/${gameID}/assets`)).json()).assets as {
-		owner_id: number;
-		asset_type: string;
-		is_main_character: boolean;
-		linked_card_suit: string | null;
-	}[];
-	const standing = (pid: number) => {
-		const mine = assets.filter((a) => a.owner_id === pid && !a.is_main_character);
-		return {
-			holdings: mine.filter((a) => a.asset_type === 'holding' && a.linked_card_suit == null).length,
-			total: mine.length,
-			finished: Math.max(...claims.filter((c) => c.player_id === pid).map((c) => c.id)),
-		};
-	};
-	const tied = [bob.id, seats.carol.id].sort((x, y) => {
-		const a = standing(x);
-		const b = standing(y);
-		return b.holdings - a.holdings || a.total - b.total || a.finished - b.finished;
-	});
-	expect(power).toEqual([alice.id, ...tied]);
-
-	// The board shows all three on the Power column, the two with nothing marked "none".
-	await alice.page.reload();
-	await expect(alice.page.locator('.column').first().locator('.none-word')).toHaveCount(2);
+	// The kept scores come from the server, never from this screen's guess: the same nine numbers as the
+	// closing state, each drawn from 100.
+	const state = await (await bob.ctx.request.get(`/api/tables/${gameID}/prologue/closing-state`)).json();
+	expect(state.scores).toHaveLength(9);
+	const board = bob.page.locator('.track-board').first();
+	await expect(board.locator('.chip-num')).toHaveCount(9);
+	const shown = await board
+		.locator('.chip-num [data-points]')
+		.evaluateAll((els) => els.map((e) => [Number(e.getAttribute('data-points')), Number(e.textContent)]));
+	for (const [points, text] of shown) expect(text).toBe(100 + points);
+	// bob's own numbers are the gold ones: one per track.
+	await expect(board.locator('.chip-num.own')).toHaveCount(3);
+	await shot(bob.page, 'closing-board-bob');
 
 	for (const s of Object.values(seats)) await s.ctx.close();
 });

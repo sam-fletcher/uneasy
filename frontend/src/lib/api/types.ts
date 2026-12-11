@@ -114,7 +114,8 @@ export interface Game {
 	throne_established: boolean;
 }
 
-export type PrologueRankingStep = 'declare_power' | 'declare_knowledge' | 'declare_esteem' | 'closing';
+/** NULL while the three rounds are claimed; 'closing' once the last claim has ranked everyone by points. */
+export type PrologueRankingStep = 'closing';
 
 export type PrologueSheetType = 'titles' | 'hailing_from' | 'laws_rumors';
 
@@ -175,8 +176,8 @@ export interface PlayerCardRow {
 	peer_track?: 'power' | 'knowledge' | 'esteem' | null;
 }
 
-/** A rank that came with no asset (a claim whose slot was ANY). It is placed on a track in the
- *  declare steps exactly like a heart card. */
+/** A slot that brought no asset (a claim whose card had moved this round, or that the claimer already
+ *  held). It scores `points` on every track. */
 export interface PrologueSlotAnyRow {
 	id: number;
 	game_id: number;
@@ -186,8 +187,9 @@ export interface PrologueSlotAnyRow {
 	tile_id: string;
 	card_suit: 'C' | 'D' | 'S' | 'H';
 	card_value: string;
-	/** The track it is currently placed on, or null. */
-	committed_track: 'power' | 'knowledge' | 'esteem' | null;
+	/** What it scores on every track: 11 when its card had moved this round, 3 when the claimer held
+	 *  it already. Null for a row from before the score was kept. */
+	points?: number | null;
 }
 
 export interface Player {

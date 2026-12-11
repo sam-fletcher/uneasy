@@ -1,10 +1,16 @@
 import { test, expect } from './fixtures';
 import { cleanupGameAfterEach, expectHeading, tableTitle } from './helpers';
-import { claimTurns, seatPlayers, seedPrologueChoosing, seedPrologueRanking } from './helpers/prologue_claim';
+import {
+	claimTile,
+	claimTurns,
+	seatPlayers,
+	seedPrologueChoosing,
+	seedPrologueLastClaim,
+} from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
 
 // The dev seeds for the middle of the Prologue (POST /api/dev/seed, "prologue_choosing" and
-// "prologue_ranking"), and the helpers that wrap them, looked at as a player sees the table at 375px.
+// "prologue_last_claim"), and the helpers that wrap them, looked at as a player sees the table at 375px.
 // What the seed claims is the server's business (handler/dev_prologue_integration_test.go); this checks
 // that the seeded game opens in the browser where it says it is, and that a spec can carry on from it.
 //
@@ -53,18 +59,28 @@ test('prologue_choosing: the default is round 1 with one claim in', async ({ bro
 	for (const s of Object.values(seats)) await s.ctx.close();
 });
 
-test('prologue_ranking: every claim made, the ranking step open, ANY to place', async ({ browser }) => {
-	const { gameID, players } = await seedPrologueRanking(['alice', 'bob', 'carol']);
+test('prologue_last_claim: round 3 with one claim left, and that claim ranks the tracks and opens the closing', async ({
+	browser,
+}) => {
+	const { gameID, players } = await seedPrologueLastClaim(['alice', 'bob', 'carol']);
 	track(gameID);
 	const seats = await seatPlayers(browser, players, PHONE);
 	const { alice, bob } = seats;
-	const { game } = await (await alice.ctx.request.get(`/api/tables/${gameID}`)).json();
-	expect(game.prologue_ranking_step).toMatch(/^declare_/);
+	const before = await (await alice.ctx.request.get(`/api/tables/${gameID}`)).json();
+	expect(before.game.prologue_ranking_step).toBeNull();
 	await Promise.all(Object.values(seats).map((s) => s.page.goto(`/table/${gameID}`)));
-	await expect(tableTitle(bob.page)).toHaveText(/^Prologue · .* ranking$/);
-	// bob's Hailing From tile shared a card with alice's title in round 1: he holds ANY with no asset.
-	await expect(bob.page.locator('.hand-strip')).toContainText('ANY');
-	await shot(alice.page, 'seed-ranking-alice');
-	await shot(bob.page, 'seed-ranking-bob');
+	await expect(tableTitle(alice.page)).toHaveText('Prologue · Round 3');
+	await shot(alice.page, 'seed-last-claim-alice');
+	await shot(bob.page, 'seed-last-claim-bob');
+	// The last claim over the API, by whoever is still owed: it ranks all three tracks in the same
+	// request, so the game is at the closing straight away, with no declare or spend step between.
+	const sheets = await (await alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
+	const last = Object.values(seats).find((s) => s.id === sheets.current_player_id)!;
+	await claimTile(last.ctx.request, gameID, last.id, 'hailing_from', 'The River Delta', 'last');
+	const after = await (await alice.ctx.request.get(`/api/tables/${gameID}`)).json();
+	expect(after.game.prologue_ranking_step).toBe('closing');
+	await alice.page.reload();
+	await expect(tableTitle(alice.page)).toHaveText('Prologue · Closing');
+	await shot(alice.page, 'seed-last-claim-closing-alice');
 	for (const s of Object.values(seats)) await s.ctx.close();
 });

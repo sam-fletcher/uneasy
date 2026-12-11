@@ -261,7 +261,7 @@ func shakeUpStepFromName(name string) (int16, bool) {
 //
 //	{
 //	  "phase": "main_event",            // or "shake_up" / "prologue_closing" /
-//	                                    //    "prologue_choosing" / "prologue_ranking"
+//	                                    //    "prologue_choosing" / "prologue_last_claim"
 //	  "players": ["alice", "bob"],
 //	  "current_row": 9,                 // optional
 //	  "rankings": {                     // optional; per-category player order,
@@ -285,12 +285,12 @@ func shakeUpStepFromName(name string) (int16, bool) {
 // E2E suite to fast-forward past phases it isn't testing right now.
 // Mounted only when UNEASY_DEV=1.
 //
-// Every seeded game (the prologue_choosing and prologue_ranking ones excepted: their
+// Every seeded game (the prologue_choosing and prologue_last_claim ones excepted: their
 // claims write their own laws) gets one sample law and rumor by default, so the
 // laws/rumors UI isn't blank when eyeballing a fresh game; pass an explicit
 // (possibly empty) "laws"/"rumors" array to override.
 //
-// prologue_choosing and prologue_ranking reach their state by running the real claim
+// prologue_choosing and prologue_last_claim reach their state by running the real claim
 // route over a fixed pick list (dev_prologue.go), not by writing rows; they take only
 // phase, players, and (choosing) round and claims.
 //
@@ -422,7 +422,7 @@ func DevSeed(s *db.Store) http.HandlerFunc {
 
 		// The prologue seeds take their own few fields (devSeedPrologueRequest); the
 		// rest are options of the gametest seeds.
-		isPrologue := body.Phase == devPhasePrologueChoosing || body.Phase == devPhasePrologueRanking
+		isPrologue := body.Phase == devPhasePrologueChoosing || body.Phase == devPhasePrologueLastClaim
 		var opts []gametest.Option
 		if !isPrologue {
 			if body.Round != nil || body.Claims != nil {
@@ -447,7 +447,7 @@ func DevSeed(s *db.Store) http.HandlerFunc {
 			seeded, err = gametest.SeedShakeUp(ctx, s.Q, body.Players, opts...)
 		case "prologue_closing":
 			seeded, err = gametest.SeedPrologueClosing(ctx, s.Q, body.Players, opts...)
-		case devPhasePrologueChoosing, devPhasePrologueRanking:
+		case devPhasePrologueChoosing, devPhasePrologueLastClaim:
 			var round, claims int
 			round, claims, err = devSeedPrologueRequest(&body)
 			if err == nil {

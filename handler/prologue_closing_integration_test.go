@@ -3,12 +3,10 @@
 package handler
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strconv"
 	"sync"
 	"testing"
@@ -23,148 +21,6 @@ import (
 	"uneasy/hub"
 	"uneasy/model"
 )
-
-// TestResolveTrack_EsteemFourPlayerNoSetAsideEntersClosing is the
-// characterization test for the esteem-stall bug: in a 4-5 player game,
-// when every player has at least one natural spade, resolveTrack's
-// nextStep == "" branch used to leave games.prologue_ranking_step as NULL — a
-// hard stall no endpoint could recover from, since no other handler moves a
-// NULL-step prologue forward.
-//
-// After the closing-stage rewire, this same board must land on the
-// `closing` step instead of NULL.
-func TestResolveTrack_EsteemFourPlayerNoSetAsideEntersClosing(t *testing.T) {
-	pool := openTestDB(t)
-	q := dbgen.New(pool)
-	ctx := context.Background()
-	tg := newTestGame(t, q, 4)
-
-	store := db.NewStore(pool)
-	manager := hub.NewManager()
-	manager.GetOrCreate(tg.Game.ID)
-
-	require.NoError(t, q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{
-		ID: tg.Game.ID, Phase: model.PhasePrologue,
-	}))
-	step := gamepkg.PrologueStepDeclareEsteem
-	require.NoError(t, q.SetPrologueRankingStep(ctx, dbgen.SetPrologueRankingStepParams{
-		ID: tg.Game.ID, PrologueRankingStep: &step,
-	}))
-
-	// Every player holds one natural spade (esteem's suit) — nobody has zero
-	// cards on the track, so ComputeTrackRankingFromCommitments produces no
-	// set-asides at all.
-	spadeValues := []string{"A", "2", "3", "4"}
-	// Distinct values: a card is unique per game, not per hand.
-	wildValues := []string{"K", "Q", "J", "10"}
-	for i, p := range tg.Players {
-		insertCardOK(t, ctx, q, dbgen.InsertPlayerCardParams{
-			GameID: tg.Game.ID, PlayerID: p.ID, CardSuit: "S", CardValue: spadeValues[i],
-		})
-		// ...and one unspent ANY, which is what keeps all four of them
-		// players with a decision to make. Without one the server would count
-		// them done on the spot and resolve esteem on the FIRST post (see
-		// prologue_auto_done_integration_test.go) — correct behaviour, but a
-		// different test. This one is about where a clean esteem resolution
-		// lands, so it needs four taps to still be four taps.
-		insertCardOK(t, ctx, q, dbgen.InsertPlayerCardParams{
-			GameID: tg.Game.ID, PlayerID: p.ID, CardSuit: "H", CardValue: wildValues[i],
-		})
-	}
-
-	router := mountedRouter(store, manager)
-	path := "/api/tables/" + strconv.FormatInt(tg.Game.ID, 10) + "/prologue/done"
-
-	postDone := func(t *testing.T, actor dbgen.Player) *httptest.ResponseRecorder {
-		t.Helper()
-		tok, err := db.NewCookieToken()
-		require.NoError(t, err)
-		_, err = q.CreateSession(ctx, dbgen.CreateSessionParams{
-			Token: tok, AccountID: actor.AccountID,
-		})
-		require.NoError(t, err)
-
-		raw, err := json.Marshal(map[string]any{"track": "esteem", "done": true})
-		require.NoError(t, err)
-		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
-		req.AddCookie(&http.Cookie{Name: "player_token", Value: tok})
-		rec := httptest.NewRecorder()
-		serveGuarded(t, router, rec, req)
-		return rec
-	}
-
-	// The first three players marking done must not resolve the track yet.
-	for _, p := range tg.Players[:3] {
-		rec := postDone(t, p)
-		require.Equalf(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-	}
-	fresh, err := q.GetGameByID(ctx, tg.Game.ID)
-	require.NoError(t, err)
-	require.NotNil(t, fresh.PrologueRankingStep)
-	require.Equal(
-		t,
-		gamepkg.PrologueStepDeclareEsteem,
-		*fresh.PrologueRankingStep,
-		"track resolves only once every player is done",
-	)
-
-	// The last player's done flag resolves the track. With zero set-asides
-	// this used to leave prologue_ranking_step NULL (the stall) instead of
-	// advancing to the closing step.
-	rec := postDone(t, tg.Players[3])
-	require.Equalf(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-
-	fresh, err = q.GetGameByID(ctx, tg.Game.ID)
-	require.NoError(t, err)
-	require.NotNilf(
-		t,
-		fresh.PrologueRankingStep,
-		"esteem resolved with zero set-asides must not strand the game at a NULL step",
-	)
-	require.Equal(t, gamepkg.PrologueStepClosing, *fresh.PrologueRankingStep)
-	require.Equal(t, model.PhasePrologue, fresh.Phase, "closing is a gated step, not an instant advance to main_event")
-}
-
-// TestResolveTrack_EsteemPlayersTiedAtZeroEntersClosing covers the other shape of the last
-// track: three of four players hold no spade at all. The book would stop here and ask the
-// top player to order them; now they are tied at zero and the ladder places them, and the
-// game lands on closing in the same request, every player ranked, with no further step.
-func TestResolveTrack_EsteemPlayersTiedAtZeroEntersClosing(t *testing.T) {
-	pool := openTestDB(t)
-	q := dbgen.New(pool)
-	ctx := context.Background()
-	tg := newTestGame(t, q, 4)
-
-	store := db.NewStore(pool)
-	manager := hub.NewManager()
-	manager.GetOrCreate(tg.Game.ID)
-	parkAtRankingStep(t, q, tg.Game.ID, gamepkg.PrologueStepDeclareEsteem)
-
-	// One spade, in the hands of the third player; one ANY heart, in the first's, so a Done
-	// is needed from exactly one person.
-	dealCard(t, q, tg.Game.ID, tg.Players[2].ID, "S", "A")
-	dealCard(t, q, tg.Game.ID, tg.Players[0].ID, "H", "K")
-
-	router := mountedRouter(store, manager)
-	rec := postJSON(t, q, router, donePath(tg.Game.ID), tg.Players[0], map[string]any{
-		"track": "esteem", "done": true,
-	})
-	require.Equalf(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
-
-	fresh, err := q.GetGameByID(ctx, tg.Game.ID)
-	require.NoError(t, err)
-	require.NotNil(t, fresh.PrologueRankingStep)
-	assert.Equal(t, gamepkg.PrologueStepClosing, *fresh.PrologueRankingStep)
-	assert.Equal(t, model.PhasePrologue, fresh.Phase,
-		"a game finishing the last track must wait at closing, not auto-advance")
-	assert.Equal(t, &tg.Players[2].ID, rankAt(t, q, tg.Game.ID, model.CategoryEsteem, 1), "the spade tops it")
-	for rank, want := range map[int16]*int64{
-		2: &tg.Players[0].ID, 4: &tg.Players[1].ID, 5: &tg.Players[3].ID,
-	} {
-		assert.Equalf(t, want, rankAt(t, q, tg.Game.ID, model.CategoryEsteem, rank),
-			"tied at zero: placed by the ladder, in player order here (no claims recorded)")
-	}
-}
 
 // TestPlaceSetAsidesGone_AnswersAStaleTabClearly: a tab left open across the deploy can
 // still post the removed set-aside route. It must get a plain 410 that says why, never a 500

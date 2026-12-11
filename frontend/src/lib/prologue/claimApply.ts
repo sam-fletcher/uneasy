@@ -38,7 +38,7 @@ export interface PrologueClaimOutcome {
 	tile_id: string;
 	turn_number: number;
 	cards?: PlayerCardRow[] | null;
-	/** The claim's own row id: where the claim sits in the ranking's tie ladder (see refund.ts). */
+	/** The claim's own row id: where the claim sits in the order claims were made (level players rank by it). */
 	claim_id?: number;
 	/** The ranks the claim kept with no asset, one per ANY slot. */
 	slot_anys?: PrologueSlotAnyRow[] | null;

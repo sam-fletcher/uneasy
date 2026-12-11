@@ -35,12 +35,7 @@ describe('tableTitle: the owner’s four examples', () => {
 });
 
 describe('tableTitle: the Prologue', () => {
-	const steps: [PrologueRankingStep | null, string][] = [
-		['declare_power', 'Prologue · Power ranking'],
-		['declare_knowledge', 'Prologue · Knowledge ranking'],
-		['declare_esteem', 'Prologue · Esteem ranking'],
-		['closing', 'Prologue · Closing'],
-	];
+	const steps: [PrologueRankingStep | null, string][] = [['closing', 'Prologue · Closing']];
 	it.each(steps)('step %s reads %s', (step, want) => {
 		expect(title({ phase: 'prologue', current_row: 0, prologue_ranking_step: step })).toBe(want);
 	});
@@ -56,10 +51,7 @@ describe('tableTitle: the Prologue', () => {
 		expect(title({ phase: 'prologue', current_row: 0, prologue_round: round })).toBe('Prologue · Asset Creation');
 	});
 
-	it('names no round once the ranking has begun, whatever round was last held', () => {
-		expect(title({ phase: 'prologue', prologue_round: 3, prologue_ranking_step: 'declare_power' })).toBe(
-			'Prologue · Power ranking',
-		);
+	it('names no round once the choosing is over, whatever round was last held', () => {
 		expect(title({ phase: 'prologue', prologue_round: 3, prologue_ranking_step: 'closing' })).toBe(
 			'Prologue · Closing',
 		);

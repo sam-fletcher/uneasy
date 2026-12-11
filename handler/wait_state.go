@@ -11,7 +11,6 @@ package handler
 
 import (
 	"context"
-	"strings"
 
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
@@ -123,14 +122,12 @@ func computeLobbyWaitees(ctx context.Context, q *dbgen.Queries, gameID int64) ([
 	return nil, nil
 }
 
-// computePrologueWaitees ports the three modes PrologueView.svelte derives
+// computePrologueWaitees ports the two modes PrologueView.svelte derives
 // from game.prologue_ranking_step onto server facts:
 //
 //   - nil step               → choosing: every player with no claim yet in the
 //     open round (loadPrologueTurns). The only mode that also names the round,
 //     the third result (0 in every other mode), for the table's title.
-//   - declare_X               → players who haven't marked themselves done
-//     placing ANY on track X.
 //   - anything else (closing) → players who haven't marked themselves ready.
 func computePrologueWaitees(
 	ctx context.Context,
@@ -139,8 +136,8 @@ func computePrologueWaitees(
 	game *dbgen.Game,
 ) (model.WaitStateKind, []int64, int, error) {
 	step := game.PrologueRankingStep
-	switch {
-	case step == nil:
+	switch step {
+	case nil:
 		turns, err := loadPrologueTurns(ctx, q, gameID)
 		if err != nil {
 			return "", nil, 0, err
@@ -150,13 +147,6 @@ func computePrologueWaitees(
 		}
 		return model.WaitKindPrologueChoosing, turns.claimantIDs(), turns.round, nil
 
-	case strings.HasPrefix(*step, "declare_"):
-		ids, err := prologueDeclareWaitees(ctx, q, gameID, trackForStep(*step))
-		if err != nil {
-			return "", nil, 0, err
-		}
-		return model.WaitKindPrologueDeclare, ids, 0, nil
-
 	default: // closing
 		ids, err := prologueClosingWaitees(ctx, q, gameID)
 		if err != nil {
@@ -164,41 +154,6 @@ func computePrologueWaitees(
 		}
 		return model.WaitKindPrologueClosing, ids, 0, nil
 	}
-}
-
-// prologueDeclareWaitees names every player the declare step on track is waiting for: one who has
-// ANY they could still place there and has not marked themselves done. A player with
-// nothing to place is never named: the server does not wait for them (their done is derived,
-// never written; see allPlayersDoneForTrack), so naming them would show them as owing a tap they
-// have no button for and ping them to make it. Mirrors PrologueView.svelte's declare-mode
-// `notDone` derivation.
-func prologueDeclareWaitees(ctx context.Context, q *dbgen.Queries, gameID int64, track string) ([]int64, error) {
-	doneFlags, err := q.ListTrackDoneByGame(ctx, gameID)
-	if err != nil {
-		return nil, err
-	}
-	done := make(map[int64]bool, len(doneFlags))
-	for _, d := range doneFlags {
-		if d.Track == track && d.Done {
-			done[d.PlayerID] = true
-		}
-	}
-	in, err := loadRankingInputs(ctx, q, gameID)
-	if err != nil {
-		return nil, err
-	}
-	step := declareStepFor(track)
-	var ids []int64
-	for _, id := range in.PlayerIDs {
-		if done[id] {
-			continue
-		}
-		if gamepkg.PlaceableAnyCount(id, track, step, in.Facts.Cards, in.Slots, in.Committed) == 0 {
-			continue
-		}
-		ids = append(ids, id)
-	}
-	return ids, nil
 }
 
 // prologueClosingWaitees names every player who hasn't yet marked themselves

@@ -575,10 +575,14 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		"prologue choose (a make and ANY)": {model.EventAssetCreated, post, model.EventAssetCreated, post,
 			model.EventMarginaliaAdded, post, post, model.EventPrologueChoiceClaimed, model.EventPrologueTurnAdvanced,
 			post},
+		// The last claim ranks everyone by points inside its own transaction: after the round-end line,
+		// each track's ranking, then the rankings and the step, then the log's four lines (the three
+		// tracks' standings and the boundary into the closing).
 		"prologue choose (the last claim enters ranking)": {model.EventAssetCreated, post, model.EventAssetCreated,
 			post, model.EventMarginaliaAdded, post, model.EventAssetCreated, post, model.EventMarginaliaAdded, post,
 			model.EventPrologueChoiceClaimed, model.EventPrologueTurnAdvanced, post,
-			model.EventPrologueRankingStepChanged},
+			model.EventPrologueTrackRanked, model.EventPrologueTrackRanked, model.EventPrologueTrackRanked,
+			model.EventRankingsUpdated, model.EventPrologueRankingStepChanged, post, post, post, post},
 		"make_introductions introductions-marginalia": {model.EventAssetCreated, post, post, model.EventPlanResolved,
 			post, rowState, rowState},
 	}

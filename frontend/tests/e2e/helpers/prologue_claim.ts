@@ -2,7 +2,7 @@
 //
 // Two ways in, and a claim driver for each:
 //
-//   - the dev seeds (`seedPrologueChoosing`, `seedPrologueRanking`): the server makes the claims
+//   - the dev seeds (`seedPrologueChoosing`, `seedPrologueLastClaim`): the server makes the claims
 //     itself, through the real claim route, over a fixed pick list (handler/dev_prologue.go). Use
 //     these when the subject is the state, and you only need to be standing in it.
 //   - a table of your own (`openPrologue`), then `claimTurns` for the picks the spec chooses. Use
@@ -269,7 +269,7 @@ export function seedPrologueChoosing(
 	return seed({ phase: 'prologue_choosing', players: names, ...opts });
 }
 
-/** Every claim made and the ranking step open, with at least one player holding ANY. */
-export function seedPrologueRanking(names: string[]): Promise<SeededTable> {
-	return seed({ phase: 'prologue_ranking', players: names });
+/** Round 3 with one claim left: the next claim ranks everyone and the game goes straight to the closing. */
+export function seedPrologueLastClaim(names: string[]): Promise<SeededTable> {
+	return seed({ phase: 'prologue_last_claim', players: names });
 }

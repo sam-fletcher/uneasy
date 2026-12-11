@@ -195,9 +195,7 @@ func Mount(r chi.Router, cfg RouteConfig) {
 			r.Post("/tables/{id}/prologue/choose", ChoosePrologue(store, manager))
 			r.Post("/tables/{id}/prologue/place-set-asides", PlaceSetAsidesGone())
 			r.Post("/tables/{id}/prologue/extra-peer", CreateExtraPeer(store, manager))
-			r.Get("/tables/{id}/prologue/ranking-state", GetPrologueRankingState(store))
-			r.Post("/tables/{id}/prologue/committed-hearts", CommitTrackHearts(store, manager))
-			r.Post("/tables/{id}/prologue/done", SetPrologueDone(store, manager))
+			r.Get("/tables/{id}/prologue/closing-state", GetPrologueClosingState(store))
 			r.Post("/tables/{id}/prologue/closing-ready", ClosingReady(store, manager))
 
 			// Assets (list on the table; per-asset actions by asset ID)

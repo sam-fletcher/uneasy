@@ -1,20 +1,12 @@
 import { test, expect, type Browser, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading, stepHeading, tableTitle } from './helpers';
-import {
-	claimTile,
-	claimTurns,
-	openPrologue as openTable,
-	openSeededChoosing,
-	type Pick,
-	type Seat,
-} from './helpers/prologue_claim';
+import { claimTile, claimTurns, openPrologue as openTable, openSeededChoosing } from './helpers/prologue_claim';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 
 // Round 16, "The Prologue gets the copy too": choosing a tile waits on
 // ONE player at a time (choosing is three rounds in which everyone with no claim yet in the round claims at
 // once, so there it is the first of them). That player has their own live screen and every other player an inert copy of it, muted as a whole (50% grey, 80% opacity),
-// drawn as them. The viewer's own marginalia row sits below the copy, live. Declare is not a copy
-// step: a player who is done keeps their own screen. Looked at 375px wide. The claims are made over
+// drawn as them. The viewer's own marginalia row sits below the copy, live. Looked at 375px wide. The claims are made over
 // the API: the subject is the screens, not the claim form (prologue_claim.spec.ts has that).
 //
 // Set SHOTS_DIR to also write the screenshots the PR shows.
@@ -22,37 +14,11 @@ import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 const PHONE = { width: 375, height: 812 };
 const track = cleanupGameAfterEach();
 
-// For the declare steps, carol must hold no ANY rank at all (no heart, and no claim slot that came with
-// no asset), so that she is the player with nothing to place: she claims no heart, never repeats a card
-// of her own, and nobody claims a card of hers earlier in the same round. alice and bob hold hearts.
-const DECLARE_PICKS: Record<string, Pick[]> = {
-	alice: [
-		['titles', 'The Lawyer'],
-		['titles', 'The General'],
-		['laws_rumors', 'Popular Law'],
-	],
-	bob: [
-		['hailing_from', 'In the Capital'],
-		['hailing_from', 'A Place Far Away'],
-		['hailing_from', 'Near the Enemy'],
-	],
-	carol: [
-		['hailing_from', 'In the Woods'],
-		['hailing_from', 'In the Mountains'],
-		['laws_rumors', 'Righteous Law'],
-	],
-};
-
 /** Three players at a Prologue table, each with their own browser context. */
 const openPrologue = (browser: Browser) => openTable(browser, track, PHONE);
 /** The same three players, mid-round from the dev seed (prologue_seeds.spec.ts says what each state is). */
 const openSeeded = (browser: Browser, opts: { round?: number; claims?: number }) =>
 	openSeededChoosing(browser, track, PHONE, opts);
-
-async function step(gameID: number, seats: Record<string, Seat>): Promise<string | null> {
-	const { game } = await (await seats.alice.ctx.request.get(`/api/tables/${gameID}`)).json();
-	return game.prologue_ranking_step;
-}
 
 const colourOf = (loc: ReturnType<Page['locator']>) => loc.evaluate((el) => getComputedStyle(el).color);
 // What the copy sits under (app.css, [data-watching]): the two tokens' values, and nothing on a live screen.
@@ -143,89 +109,6 @@ test('choosing: the chooser has their own live screen, everyone else a grey iner
 	await alice.page.getByText('While you wait', { exact: true }).scrollIntoViewIfNeeded();
 	await alice.page.locator('.prologue-view').evaluate((el) => (el.scrollTop = el.scrollHeight));
 	await shot(alice.page, 'choosing-watcher-below');
-
-	for (const s of Object.values(seats)) await s.ctx.close();
-});
-
-/** The three players of a declare step, by what they hold: someone with no ANY, and the two who hold some. */
-async function openDeclare(browser: Browser) {
-	// Kept on claimTurns, not the prologue_ranking seed: this test needs carol to hold no ANY at all (no heart,
-	// no slot ANY), and the seed's pick list leaves her a heart (HQ), so she would hold one. Checked against
-	// the seed's cards on the same three seats.
-	const { gameID, seats } = await openPrologue(browser);
-	await claimTurns(gameID, seats, 9, DECLARE_PICKS);
-	expect(await step(gameID, seats)).toBe('declare_power');
-	const held = await (await seats.alice.ctx.request.get(`/api/tables/${gameID}/prologue/cards`)).json();
-	// An ANY rank is a heart or a rank that came with no asset: both can be placed.
-	const holds = (s: Seat) =>
-		held.cards.some((c: { player_id: number; card_suit: string }) => c.player_id === s.id && c.card_suit === 'H') ||
-		held.slot_anys.some((a: { player_id: number }) => a.player_id === s.id);
-	const all = Object.values(seats);
-	const noCard = all.find((s) => !holds(s))!;
-	const [first, second] = all.filter(holds);
-	expect(noCard, 'a player with no ANY').toBeTruthy();
-	await Promise.all(all.map((s) => s.page.goto(`/table/${gameID}`)));
-	await expect(stepHeading(first.page)).toContainText('Spend ANY on Power');
-	return { gameID, seats, noCard, first, second };
-}
-
-test('declare: a player with no ANY watches the first player still owing, in grey', async ({ browser }) => {
-	const { gameID, seats, noCard, first, second } = await openDeclare(browser);
-	const copies = (p: Page) => p.locator('.prologue-view [data-watching="true"]');
-
-	// The game waits on the two who hold a card. The one with none has no button, and sees a copy of the first
-	// one's screen: grey heading and grey button, drawn as them. The two who owe keep their own.
-	await expect(copies(noCard.page)).toHaveCount(1);
-	await expect(copies(first.page)).toHaveCount(0);
-	await expect(copies(second.page)).toHaveCount(0);
-	await expect(stepHeading(noCard.page)).toContainText(`Waiting on ${first.name}`);
-	expect(await fadeOf(headingText(noCard.page))).toEqual(FADED);
-	expect(await fadeOf(headingText(first.page))).toEqual(LIVE);
-	await expectFadeSound(noCard.page);
-	await expect(noCard.page.getByRole('button', { name: "I'm done" })).toHaveAttribute('aria-disabled', 'true');
-	await expect(first.page.getByRole('button', { name: "I'm done" })).not.toHaveAttribute('aria-disabled', 'true');
-
-	// Their own marginalia move sits below the copy, live, under "While you wait" and the move's own heading.
-	const nudge = noCard.page.locator('.prologue-view').getByRole('button', { name: /of your assets need marginalia/ });
-	await expect(nudge).toBeVisible();
-	await expect(nudge.locator('xpath=ancestor::*[@data-watching][1]')).toHaveAttribute('data-watching', 'off');
-	await expect(noCard.page.locator('.prologue-view [data-watching="off"] .step-heading')).toContainText(
-		'While you wait',
-	);
-	await noCard.page.locator('.prologue-view').evaluate((el) => (el.scrollTop = el.scrollHeight));
-	await noCard.page.waitForTimeout(600);
-	await shot(noCard.page, 'declare-no-card-watcher');
-
-	// The copy follows the game: when the first one is done it is of the next one still owing.
-	await first.ctx.request.post(`/api/tables/${gameID}/prologue/done`, {
-		data: { track: 'power', done: true },
-	});
-	await expect(stepHeading(noCard.page)).toContainText(`Waiting on ${second.name}`);
-	await expect(copies(noCard.page)).toHaveCount(1);
-
-	for (const s of Object.values(seats)) await s.ctx.close();
-});
-
-test('declare: a player who tapped Done keeps their own screen and their own gold heading', async ({ browser }) => {
-	const { gameID, seats, noCard, first } = await openDeclare(browser);
-
-	// first taps "Done ✓ (tap to undo)": the game no longer waits on them, but they can still undo it, so the
-	// screen stays theirs. (Keyed on the done flag alone they would get the copy.)
-	const before = await colourOf(headingText(first.page));
-	await first.ctx.request.post(`/api/tables/${gameID}/prologue/done`, { data: { track: 'power', done: true } });
-	await expect(first.page.getByRole('button', { name: /Done ✓/ })).toBeVisible();
-	await expect(first.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(0);
-	await expect(first.page.getByText('While you wait')).toHaveCount(0);
-	expect(await colourOf(headingText(first.page))).toBe(before);
-	await expect(first.page.getByRole('button', { name: /Done ✓/ })).not.toHaveAttribute('aria-disabled', 'true');
-	await shot(first.page, 'declare-done-own-screen');
-	// While the no-card player still watches a copy.
-	await expect(noCard.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(1);
-	// "Ping me when it's my move" (watcher_ping_row.spec.ts) is the watcher's alone: this headless browser's
-	// push is off, so the watcher has the row and the player who is done but can still undo has none.
-	const ping = (p: Page) => p.getByRole('link', { name: /Ping me when it's my move/ });
-	await expect(ping(noCard.page)).toBeVisible();
-	await expect(ping(first.page)).toHaveCount(0);
 
 	for (const s of Object.values(seats)) await s.ctx.close();
 });

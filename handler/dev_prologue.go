@@ -1,7 +1,7 @@
 package handler
 
 // handler/dev_prologue.go — the dev seeds for the middle of the Prologue
-// (POST /api/dev/seed, phase "prologue_choosing" and "prologue_ranking").
+// (POST /api/dev/seed, phase "prologue_choosing" and "prologue_last_claim").
 //
 // Every other seed builds its state by writing rows (gametest). These two do
 // not: they seat the table the way CreateTable and JoinTable do, start the
@@ -36,8 +36,8 @@ import (
 
 // The seed phases this file owns.
 const (
-	devPhasePrologueChoosing = "prologue_choosing"
-	devPhasePrologueRanking  = "prologue_ranking"
+	devPhasePrologueChoosing  = "prologue_choosing"
+	devPhasePrologueLastClaim = "prologue_last_claim"
 )
 
 // devPick is one tile of the pick list.
@@ -50,9 +50,8 @@ type devPick struct{ sheet, tile string }
 //
 // What it is built to leave on the board, at any table size from two to five:
 //   - round 1: seat 2's Hailing From tile shares a card with seat 1's title, which was
-//     made this round, so that slot is ANY, with no asset. Every table therefore has a
-//     player holding ANY by the end of the choosing, so the ranking step is open
-//     rather than settled by itself.
+//     made this round, so that slot has no asset (it scores on every track). Every table
+//     therefore has a player holding such a slot by the end of the choosing.
 //   - round 2: the claims take cards that round 1 made (a take comes only from an
 //     earlier round), and the last seat repeats a card it holds (ANY again).
 //   - all three sheets are used: titles, Hailing From, and Laws & Rumors.
@@ -84,13 +83,14 @@ var devProloguePicks = [3][5]devPick{
 }
 
 // devSeedPrologue seeds a game mid-Prologue. phase is prologue_choosing or
-// prologue_ranking; round and claims apply to the first only (DevSeed refuses
+// prologue_last_claim; round and claims apply to the first only (DevSeed refuses
 // them on the second).
 //
 //	prologue_choosing: round (1–3) is the open round and claims (0 to players-1)
 //	  is how many players have claimed in it, so the game is mid-round. The
 //	  rounds before it are complete.
-//	prologue_ranking: every claim made, ranking step open.
+//	prologue_last_claim: round 3 with one claim left, so the next claim ranks
+//	  everyone and the game goes straight to the closing.
 func devSeedPrologue(
 	ctx context.Context, s *db.Store, phase string, usernames []string, round, claims int,
 ) (gametest.SeededGame, error) {
@@ -98,7 +98,7 @@ func devSeedPrologue(
 	if n < 2 || n > maxPlayersPerGame {
 		return gametest.SeededGame{}, fmt.Errorf("need 2..%d usernames, got %d", maxPlayersPerGame, n)
 	}
-	total := prologueRounds * n // prologue_ranking: every claim
+	total := prologueRounds*n - 1 // prologue_last_claim: every claim but the last
 	if phase == devPhasePrologueChoosing {
 		if round < 1 || round > prologueRounds {
 			return gametest.SeededGame{}, fmt.Errorf("round %d out of range 1..%d", round, prologueRounds)
@@ -134,15 +134,12 @@ func devSeedPrologue(
 	if err != nil {
 		return gametest.SeededGame{}, fmt.Errorf("reload game: %w", err)
 	}
-	if phase == devPhasePrologueRanking {
-		// The picks leave ANY to place, so a declare step is open. Closing, or none,
-		// means a rule change settled the ranking by itself.
-		if g.PrologueRankingStep == nil || *g.PrologueRankingStep == gamepkg.PrologueStepClosing {
-			_, _ = s.Q.DeleteGame(ctx, seeded.Game.ID)
-			return gametest.SeededGame{}, fmt.Errorf(
-				"the pick list no longer leaves the ranking step open (step %v): nobody holds ANY to place",
-				g.PrologueRankingStep)
-		}
+	if g.PrologueRankingStep != nil {
+		// The last claim is the one that ranks, so a game already past the choosing means the
+		// seed made one claim too many.
+		_, _ = s.Q.DeleteGame(ctx, seeded.Game.ID)
+		return gametest.SeededGame{}, fmt.Errorf(
+			"the seed left the choosing (step %v): one claim should be left", g.PrologueRankingStep)
 	}
 	seeded.Game = g
 	return seeded, nil
@@ -339,8 +336,11 @@ func devSeedPrologueRequest(body *devSeedRequest) (round, claims int, err error)
 			"%s takes only phase and players (and round and claims for prologue_choosing)",
 			body.Phase,
 		)
-	case body.Phase == devPhasePrologueRanking && (body.Round != nil || body.Claims != nil):
-		return 0, 0, fmt.Errorf("%s makes every claim: round and claims are for prologue_choosing", body.Phase)
+	case body.Phase == devPhasePrologueLastClaim && (body.Round != nil || body.Claims != nil):
+		return 0, 0, fmt.Errorf(
+			"%s is round 3 with one claim left: round and claims are for prologue_choosing",
+			body.Phase,
+		)
 	}
 	round, claims = 1, 1
 	if body.Round != nil {

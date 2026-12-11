@@ -20,6 +20,7 @@
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import type { PrologueTrack } from '#lib/api/index.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import LockMark from '#lib/components/shared/LockMark.svelte';
 	import { PEER_MARGINALIA_PLACEHOLDER, PEER_TRACKS, padlockLine, peerTrackLabel } from '#lib/prologue/peerTrack.js';
 
 	interface Props {
@@ -50,10 +51,7 @@
 		{/each}
 	</div>
 	<span class="hint padlock">
-		<svg class="padlock-mark" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
-			<rect x="2" y="5.5" width="8" height="5.5" rx="1" fill="currentColor" />
-			<path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.3" />
-		</svg>
+		<LockMark />
 		{padlockLine(round, made)}
 	</span>
 	{#if made && track}
@@ -105,10 +103,6 @@
 		display: flex;
 		align-items: baseline;
 		gap: var(--space-1);
-	}
-	.padlock-mark {
-		flex-shrink: 0;
-		align-self: center;
 	}
 	textarea {
 		background: var(--color-surface);

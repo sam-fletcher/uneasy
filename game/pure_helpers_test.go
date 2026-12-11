@@ -36,31 +36,6 @@ func TestNextAmender(t *testing.T) {
 	assert.EqualValues(t, 10, pd2.NextAmender(), "returns first in order not yet amended")
 }
 
-// ── Prologue: committed-heart validation ─────────────────────────────────────
-
-func TestValidateCommittedHearts(t *testing.T) {
-	t.Run("distinct cards are valid", func(t *testing.T) {
-		err := ValidateCommittedHearts([]CommittedHeart{
-			{PlayerID: 1, CardID: 1, Track: "power"},
-			{PlayerID: 1, CardID: 2, Track: "esteem"},
-			{PlayerID: 2, CardID: 3, Track: "power"},
-		})
-		assert.NoError(t, err)
-	})
-
-	t.Run("a card committed to two tracks is invalid", func(t *testing.T) {
-		err := ValidateCommittedHearts([]CommittedHeart{
-			{PlayerID: 1, CardID: 7, Track: "power"},
-			{PlayerID: 1, CardID: 7, Track: "esteem"},
-		})
-		assert.Error(t, err)
-	})
-
-	t.Run("empty is valid", func(t *testing.T) {
-		assert.NoError(t, ValidateCommittedHearts(nil))
-	})
-}
-
 // ── Prologue: suit / track / sheet mappings ──────────────────────────────────
 
 func TestAssetTypeForSuit(t *testing.T) {
@@ -69,13 +44,6 @@ func TestAssetTypeForSuit(t *testing.T) {
 	assert.Equal(t, prologueAssetArtifact, AssetTypeForSuit(SuitSpades))
 	assert.Equal(t, "peer", AssetTypeForSuit(SuitHearts))
 	assert.Empty(t, AssetTypeForSuit('X'), "unknown suit → empty")
-}
-
-func TestSuitForTrack(t *testing.T) {
-	assert.Equal(t, SuitClubs, SuitForTrack(PrologueTrackPower))
-	assert.Equal(t, SuitDiamonds, SuitForTrack(PrologueTrackKnowledge))
-	assert.Equal(t, SuitSpades, SuitForTrack(PrologueTrackEsteem))
-	assert.EqualValues(t, 0, SuitForTrack("nonsense"), "unknown track → 0")
 }
 
 func TestAssetTypeForSheet_RoundTripsEverySheet(t *testing.T) {

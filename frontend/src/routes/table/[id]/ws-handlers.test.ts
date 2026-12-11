@@ -425,8 +425,6 @@ describe('the other prologue events', () => {
 	// Each goes to PrologueView on the table's channel, typed, rather than over window.
 	it.each([
 		[EventTypes.PrologueChoiceClaimed, { player_id: 1, tile_id: 'x' }],
-		[EventTypes.PrologueCommittedHeartsChanged, { player_id: 1, track: 'power', card_ids: [4] }],
-		[EventTypes.PrologueDoneChanged, { player_id: 1, track: 'power', done: true }],
 		[EventTypes.PrologueExtraPeerCreated, { player_id: 1, tile_id: 'x', asset_id: 9 }],
 		[EventTypes.PrologueClosingReadyChanged, { player_id: 1, ready: true }],
 		[EventTypes.PrologueTrackRanked, { track: 'power', ranked: [1, 2] }],
@@ -1210,13 +1208,13 @@ describe('the projected rankings board', () => {
 
 	it('is not refetched for a Prologue step, the closing included: the podium first appears in the main event', async () => {
 		const ctx = makeCtx({
-			game: { phase: 'prologue', prologue_ranking_step: 'declare_esteem' },
+			game: { phase: 'prologue', prologue_ranking_step: null },
 		} as Partial<WSContext>);
 		getRankingsMock.mockResolvedValue(answer(board(4, 7)));
 		// The step events also announce themselves on window, which node lacks.
 		vi.stubGlobal('window', { dispatchEvent: vi.fn() });
 
-		for (const step of ['declare_power', 'closing']) {
+		for (const step of ['closing']) {
 			handleWSMessage(ctx, { type: EventTypes.PrologueRankingStepChanged, payload: { step } });
 			await settle();
 			expect(ctx.game?.prologue_ranking_step).toBe(step); // the step still lands locally

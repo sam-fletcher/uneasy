@@ -25,7 +25,6 @@ import (
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
-	gamepkg "uneasy/game"
 	"uneasy/hub"
 	appMiddleware "uneasy/middleware"
 )
@@ -193,31 +192,28 @@ func TestDevSeed_PrologueChoosing(t *testing.T) {
 	}
 }
 
-func TestDevSeed_PrologueRanking(t *testing.T) {
+func TestDevSeed_PrologueLastClaim(t *testing.T) {
 	for n := 2; n <= 5; n++ {
 		t.Run(fmt.Sprintf("%d players", n), func(t *testing.T) {
 			h := newDevSeedHarness(t)
-			gameID, players := h.seed(map[string]any{"phase": "prologue_ranking", "players": devSeedNames[:n]})
+			gameID, players := h.seed(map[string]any{"phase": "prologue_last_claim", "players": devSeedNames[:n]})
 
-			step, _, _, _ := h.stateOf(gameID, players[0])
-			require.NotNil(t, step, "the ranking step is open")
-			assert.Contains(t, []string{
-				gamepkg.PrologueStepDeclarePower,
-				gamepkg.PrologueStepDeclareKnowledge,
-				gamepkg.PrologueStepDeclareEsteem,
-			}, *step, "a declare step is open, not closing: there is ANY to place")
-			assert.Equal(t, 3*n, h.claimCount(gameID), "every claim of every round is made")
+			step, round, claimants, _ := h.stateOf(gameID, players[0])
+			assert.Nil(t, step, "the choosing is still open: one claim is left")
+			assert.Equal(t, 3, round)
+			assert.Equal(t, []int64{players[n-1].ID}, claimants, "the last seat has the last claim")
+			assert.Equal(t, 3*n-1, h.claimCount(gameID), "every claim but the last is made")
 
-			// A player holds ANY: seat 2's Hailing From tile shared a card with the
+			// A player holds a slot with no asset: seat 2's Hailing From tile shared a card with the
 			// title seat 1 made in the same round.
 			anys, err := h.q.ListPrologueSlotAnysByGame(context.Background(), gameID)
 			require.NoError(t, err)
-			require.NotEmpty(t, anys, "a card slot kept as ANY with no asset")
+			require.NotEmpty(t, anys, "a card slot with no asset")
 			assert.Equal(
 				t,
 				[]int64{players[1].ID},
 				h.round1AnyHolders(gameID),
-				"seat 2 alone kept a slot as ANY in round 1",
+				"seat 2 alone kept a slot with no asset in round 1",
 			)
 		})
 	}
@@ -248,8 +244,8 @@ func TestDevSeed_PrologueRefusals(t *testing.T) {
 		},
 		{"one player", map[string]any{"phase": "prologue_choosing", "players": devSeedNames[:1]}, "need 2..5"},
 		{
-			"round on the ranking seed",
-			map[string]any{"phase": "prologue_ranking", "players": devSeedNames[:3], "round": 2},
+			"round on the last-claim seed",
+			map[string]any{"phase": "prologue_last_claim", "players": devSeedNames[:3], "round": 2},
 			"for prologue_choosing",
 		},
 		{
@@ -259,7 +255,7 @@ func TestDevSeed_PrologueRefusals(t *testing.T) {
 		},
 		{
 			"an option of another seed",
-			map[string]any{"phase": "prologue_ranking", "players": devSeedNames[:3], "laws": []string{}},
+			map[string]any{"phase": "prologue_last_claim", "players": devSeedNames[:3], "laws": []string{}},
 			"takes only phase and players",
 		},
 	}

@@ -364,18 +364,24 @@ type PrologueExtraPeer struct {
 	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 
+type PrologueScore struct {
+	GameID   int64  `db:"game_id" json:"game_id"`
+	PlayerID int64  `db:"player_id" json:"player_id"`
+	Track    string `db:"track" json:"track"`
+	Points   int16  `db:"points" json:"points"`
+}
+
 type PrologueSlotAny struct {
-	ID             int64              `db:"id" json:"id"`
-	GameID         int64              `db:"game_id" json:"game_id"`
-	PlayerID       int64              `db:"player_id" json:"player_id"`
-	Round          int16              `db:"round" json:"round"`
-	SheetType      string             `db:"sheet_type" json:"sheet_type"`
-	TileID         string             `db:"tile_id" json:"tile_id"`
-	CardSuit       string             `db:"card_suit" json:"card_suit"`
-	CardValue      string             `db:"card_value" json:"card_value"`
-	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	CommittedTrack *string            `db:"committed_track" json:"committed_track"`
-	Points         *int16             `db:"points" json:"points"`
+	ID        int64              `db:"id" json:"id"`
+	GameID    int64              `db:"game_id" json:"game_id"`
+	PlayerID  int64              `db:"player_id" json:"player_id"`
+	Round     int16              `db:"round" json:"round"`
+	SheetType string             `db:"sheet_type" json:"sheet_type"`
+	TileID    string             `db:"tile_id" json:"tile_id"`
+	CardSuit  string             `db:"card_suit" json:"card_suit"`
+	CardValue string             `db:"card_value" json:"card_value"`
+	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	Points    *int16             `db:"points" json:"points"`
 }
 
 type PrologueTrackDone struct {

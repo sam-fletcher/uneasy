@@ -8,6 +8,7 @@
 // newer than the claims still has to fill them (on first mount the claims are empty and the store
 // may already know a later count). The store keeps its own newest-wins rule for the round state.
 
+import type { PlayerCardRow } from '#lib/api/index.js';
 import { hasRoundState, type PrologueRoundState } from './claimApply.js';
 import type { RoundStore } from './roundStore.svelte.js';
 
@@ -24,4 +25,25 @@ export function takeSheetsRead(rounds: RoundStore, heldClaimCount: number, read:
  *  from a server that predates the round state carries none and changes nothing. */
 export function takeClaimReply(rounds: RoundStore, reply: unknown): void {
 	if (hasRoundState(reply)) rounds.apply(reply);
+}
+
+/** What a read older than the view's claims may still give: the tracks a round's end made public. The
+ *  cards read is per viewer and only ever reveals more (a track is NULL until its round ends and never
+ *  goes back), so a track on an older read is true now. It is matched to the card the view holds by the
+ *  claim that brought it to its holder, so a take that has since moved the card on is never given the
+ *  old holder's track. Without this, a round-change refetch that loses the race with a claim event
+ *  would be dropped whole and never retried, and every peer of the round just ended would count
+ *  nowhere until the next round ends. Returns the same array when nothing is revealed. */
+export function mergeRevealedTracks(held: PlayerCardRow[], read: PlayerCardRow[]): PlayerCardRow[] {
+	const key = (c: PlayerCardRow) => `${c.card_suit}|${c.card_value}`;
+	const byKey = new Map(read.filter((c) => c.peer_track).map((c) => [key(c), c]));
+	let changed = false;
+	const next = held.map((c) => {
+		if (c.peer_track) return c;
+		const seen = byKey.get(key(c));
+		if (!seen || seen.player_id !== c.player_id || seen.moved_choice_id !== c.moved_choice_id) return c;
+		changed = true;
+		return { ...c, peer_track: seen.peer_track };
+	});
+	return changed ? next : held;
 }

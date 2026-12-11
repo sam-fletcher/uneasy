@@ -794,8 +794,6 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		case EventTypes.PrologueChoiceClaimed:
 		case EventTypes.PrologueRankingStepChanged:
 		case EventTypes.PrologueTrackRanked:
-		case EventTypes.PrologueCommittedHeartsChanged:
-		case EventTypes.PrologueDoneChanged:
 		case EventTypes.PrologueExtraPeerCreated:
 		case EventTypes.PrologueClosingReadyChanged: {
 			// Step changes update the game's ranking_step locally so the
