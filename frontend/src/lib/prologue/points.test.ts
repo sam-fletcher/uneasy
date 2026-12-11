@@ -97,6 +97,23 @@ describe('slotPoints (the case table shared with the server)', () => {
 	}
 });
 
+describe('slotPoints on a face the deck does not have', () => {
+	// It is called from a template, so a throw would blank the Prologue over one card.
+	it('gives no number, rather than throwing', () => {
+		const args = {
+			suit: 'C',
+			value: 'Z',
+			outcome: 'make' as const,
+			held: undefined,
+			viewerID: 1,
+			round: 1,
+			players: 3,
+		};
+		expect(slotPoints(args)).toBeNull();
+		expect(slotPoints({ ...args, suit: 'H' })).toBeNull();
+	});
+});
+
 describe('slotTrackWord', () => {
 	it("names the card asset's own track in capitals", () => {
 		expect(slotTrackWord('C', 'make')).toBe('POWER');

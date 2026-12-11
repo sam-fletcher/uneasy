@@ -54,7 +54,7 @@ const stale = () => new ApiError('This tile changed while you were choosing.', 4
 /** A sheet on a table the test can change, with every outside call recorded and held until the
  *  test lets it go. */
 function rig(table: { cards?: PlayerCardRow[]; assets?: Asset[] } = {}) {
-	const live = { cards: table.cards ?? [], assets: table.assets ?? [], round: 1 };
+	const live = { cards: table.cards ?? [], assets: table.assets ?? [], round: 1, tileClaimed: false };
 	const inputs: ClaimSheetInputs = {
 		gameID: 'g1',
 		sheet: SHEET,
@@ -69,6 +69,9 @@ function rig(table: { cards?: PlayerCardRow[]; assets?: Asset[] } = {}) {
 		currentPlayerID: 1,
 		get round() {
 			return live.round;
+		},
+		get tileClaimed() {
+			return live.tileClaimed;
 		},
 	};
 	const log: string[] = [];
@@ -195,6 +198,42 @@ describe('a re-snapshot keeps what the player typed', () => {
 		r.sheet.assetText = 'typed';
 		r.sheet.seedFor(CHOICE.id);
 		expect(r.sheet.assetText).toBe('typed');
+	});
+});
+
+describe('a tile someone else claimed', () => {
+	// A 409 because another player claimed this very tile: the refresh puts it in the claim list.
+	// Nothing about the sheet's own rows changes, so without this every further tap 409s again.
+	it('turns Claim off and says so once the refresh finds the tile claimed', async () => {
+		const r = rig();
+		fillIn(r);
+		r.sheet.claim();
+		r.live.tileClaimed = true; // the page's reload lands this
+		r.chooses[0].reject(stale());
+		await flush();
+		r.refreshes[0].resolve();
+		await flush();
+		expect(r.sheet.tileTaken).toBe(true);
+		expect(r.sheet.error).toContain('claimed by another player');
+		// Tapping Claim now sends nothing.
+		r.sheet.claim();
+		await flush();
+		expect(r.chooses).toHaveLength(1);
+		expect(r.log.filter((l) => l === 'choose')).toHaveLength(1);
+	});
+
+	it('stays open for a claim when the refresh finds the tile still free (another card changed)', async () => {
+		const r = rig();
+		fillIn(r);
+		r.sheet.claim();
+		r.chooses[0].reject(stale());
+		await flush();
+		r.refreshes[0].resolve();
+		await flush();
+		expect(r.sheet.tileTaken).toBe(false);
+		r.sheet.claim();
+		await flush();
+		expect(r.chooses).toHaveLength(2);
 	});
 });
 

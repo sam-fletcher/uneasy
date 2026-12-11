@@ -69,6 +69,29 @@ describe('PrologueChannel', () => {
 		expect(() => vi.runAllTimers()).toThrow('boom');
 	});
 
+	describe('resync (the page re-read the table after a reconnect)', () => {
+		it('reaches every subscriber, and stops once one is released', () => {
+			const channel = new PrologueChannel();
+			const a = vi.fn();
+			const b = vi.fn();
+			const offA = channel.onResync(a);
+			channel.onResync(b);
+			channel.resync();
+			offA();
+			channel.resync();
+			expect(a).toHaveBeenCalledTimes(1);
+			expect(b).toHaveBeenCalledTimes(2);
+		});
+
+		it('is not something the socket can send', () => {
+			const channel = new PrologueChannel();
+			const handler = vi.fn();
+			channel.onResync(handler);
+			expect(channel.relay('prologue.resync', {})).toBe(false);
+			expect(handler).not.toHaveBeenCalled();
+		});
+	});
+
 	describe('relay (a message off the socket)', () => {
 		it('delivers each of the six prologue events', () => {
 			const channel = new PrologueChannel();
@@ -115,6 +138,16 @@ describe('the Prologue does not go back to window events', () => {
 		expect(view).toMatch(/for \(const off of unsubscribe\) off\(\)/);
 		expect(view).toContain('takeSheetsRead(prologue.rounds, claims.length, s)');
 		expect(view).toContain('takeClaimReply(prologue.rounds, d)');
+	});
+
+	// A reconnect's loadGameState moves only the round store; the view's claims, hands and slot ANYs
+	// are its own, and a phone that slept while others claimed showed its tiles unclaimed until a
+	// reload. The page says so after a resync that follows a load, and the view reads again on it.
+	it('a reconnect makes the view read its claims again', () => {
+		const page = read('routes', 'table', '[id]', '+page.svelte');
+		expect(page).toMatch(/if \(wasLoaded && data\.game\.phase === 'prologue'\) prologue\.events\.resync\(\)/);
+		const view = read('lib', 'components', 'phases', 'PrologueView.svelte');
+		expect(view).toMatch(/ev\.onResync\(\(\) => \{\s*if \(!snapshot\) void reload\(\)/);
 	});
 
 	it("the table's socket handler relays the Prologue's events on the channel", () => {

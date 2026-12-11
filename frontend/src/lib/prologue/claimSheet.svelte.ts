@@ -49,6 +49,8 @@ export interface ClaimSheetInputs {
 	readonly currentPlayerID: number | null;
 	/** The open round. Read only to take a snapshot. */
 	readonly round: number;
+	/** Whether a claim of this tile is on the table now. Read only after a refusal's refresh. */
+	readonly tileClaimed: boolean;
 }
 
 /** What the sheet does to the outside world. Passed in so tests can stand in for the server. */
@@ -132,6 +134,9 @@ export class ClaimSheet {
 	/** The banner: a refusal's text (a stale claim's "This tile changed…", a 400's reason) or a
 	 *  failed suggestion fetch. Cleared when the next submit starts. */
 	error = $state('');
+	/** True once a refusal's refresh found this very tile claimed: it is no one's to claim now, so
+	 *  Claim is off and the banner says so, rather than every tap meeting the same 409. */
+	tileTaken = $state(false);
 	/** The slot whose reroll is in flight. */
 	rerollingSlotKey = $state<string | null>(null);
 
@@ -417,7 +422,7 @@ export class ClaimSheet {
 	 *  nothing, so a second tap while a claim (or the refresh after its refusal) is in flight is
 	 *  ignored. */
 	claim(): void {
-		if (this.submitting) return;
+		if (this.submitting || this.tileTaken) return;
 		if (!this.ready) {
 			const missing = this.steps.filter((s) => !s.complete).map((s) => s.title);
 			this.#retired = false;
@@ -428,7 +433,7 @@ export class ClaimSheet {
 	}
 
 	async #submit(): Promise<void> {
-		if (!this.ready || this.submitting) return;
+		if (!this.ready || this.submitting || this.tileTaken) return;
 		// Set before the first await: a second tap in the same task sees it and returns.
 		this.submitting = true;
 		this.error = '';
@@ -481,6 +486,11 @@ export class ClaimSheet {
 	 *  make. `submitting` stays true throughout, so a claim tapped meanwhile is ignored. */
 	async #afterStale(): Promise<void> {
 		await this.#calls.refresh();
+		if (untrack(() => this.#inputs.tileClaimed)) {
+			// Someone else got there first: the refusal's "changed" says less than this does.
+			this.tileTaken = true;
+			this.error = 'This tile was claimed by another player. Cancel and choose another.';
+		}
 		this.shown = this.#snapshot();
 		this.#reconcileNotes();
 		void this.loadSuggestions();

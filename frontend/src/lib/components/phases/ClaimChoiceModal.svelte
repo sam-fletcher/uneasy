@@ -82,13 +82,27 @@
 		/** A claim was refused with a 409: the table moved under the sheet. The page reloads
 		 *  the table (the returned promise settles when it has), and the sheet then re-reads it. */
 		onStale?: () => Promise<void>;
+		/** Whether this tile has been claimed (the page's claim list): asked after a refusal. */
+		tileClaimed?: boolean;
 		/** Receives the server's claim outcome so the view can apply it in
 		 *  place (see #lib/prologue/claimApply) rather than refetch. */
 		onSubmitted: (outcome: PrologueClaimOutcome) => void;
 	}
 
-	let { gameID, sheet, choice, cards, assets, players, currentPlayerID, round, onClose, onStale, onSubmitted }: Props =
-		$props();
+	let {
+		gameID,
+		sheet,
+		choice,
+		cards,
+		assets,
+		players,
+		currentPlayerID,
+		round,
+		tileClaimed = false,
+		onClose,
+		onStale,
+		onSubmitted,
+	}: Props = $props();
 
 	// The parent only mounts this while a claim is open, so being mounted *is*
 	// the open state. Back cancels the claim — the same thing the × and the
@@ -127,6 +141,9 @@
 			},
 			get round() {
 				return round;
+			},
+			get tileClaimed() {
+				return tileClaimed;
 			},
 		},
 		{
@@ -393,8 +410,8 @@
 			<button
 				type="button"
 				class="action-btn primary"
-				class:claim-blocked={!claim.ready}
-				aria-disabled={!claim.ready || claim.submitting}
+				class:claim-blocked={!claim.ready || claim.tileTaken}
+				aria-disabled={!claim.ready || claim.submitting || claim.tileTaken}
 				onclick={() => claim.claim()}
 			>
 				{claim.submitting ? '…' : `Claim (${claim.doneCount} of ${steps.length} done)`}

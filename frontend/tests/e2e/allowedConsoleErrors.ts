@@ -52,10 +52,10 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 	},
 	{
 		spec: 'prologue_slots.spec.ts',
-		test: ['make, take or ANY', 'a take asks for a note'],
+		test: ['make, take or ANY', 'a take asks for a note', 'a sheet whose tile was claimed by someone else'],
 		match: /status of 409 .* @ \S+\/api\/tables\/\d+\/prologue\/choose$/,
 		reason:
-			"The specs let carol claim a card under alice's open claim sheet and then tap Claim, so the server refuses it as stale, to check the sheet says so and keeps what alice typed (a make's name, a take's note).",
+			"The specs let carol claim a card under alice's open claim sheet and then tap Claim, so the server refuses it as stale, to check the sheet says so and keeps what alice typed (a make's name, a take's note); and bob claims the tile alice's sheet is open on, to check the sheet says it was taken and turns Claim off.",
 	},
 	{
 		spec: 'chat.spec.ts',

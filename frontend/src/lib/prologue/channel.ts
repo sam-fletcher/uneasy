@@ -82,6 +82,35 @@ export class PrologueChannel {
 		return true;
 	}
 
+	// The page's own signal, not a wire event: the socket (re)connected and the page re-read the
+	// table. It is kept apart from `PrologueEvents` so `relay` never accepts it off the wire.
+	readonly #resyncs = new Set<() => void>();
+
+	/** Subscribe to "the page just re-read the table after a reconnect"; returns the unsubscribe.
+	 *  The round store takes the page's read, but the claims, hands and slot ANYs are PrologueView's
+	 *  own, and only a claim event or a round change reloads them: a phone that slept while others
+	 *  claimed would otherwise keep showing its old tiles until a reload. */
+	onResync(handler: () => void): () => void {
+		this.#resyncs.add(handler);
+		return () => {
+			this.#resyncs.delete(handler);
+		};
+	}
+
+	/** The page calls this after a resync that follows an earlier load (a reconnect, a tab made
+	 *  visible again), never after the first load. Same delivery rules as `emit`. */
+	resync(): void {
+		for (const handler of [...this.#resyncs]) {
+			try {
+				handler();
+			} catch (e) {
+				setTimeout(() => {
+					throw e;
+				});
+			}
+		}
+	}
+
 	/** How many subscribers an event has, for tests of release on unmount. */
 	listenerCount(type: PrologueEventName): number {
 		return this.#handlers.get(type)?.size ?? 0;
