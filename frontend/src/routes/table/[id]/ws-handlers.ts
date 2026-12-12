@@ -888,6 +888,15 @@ function nextPlanSeq(planID: number): number {
 	return seq;
 }
 
+/**
+ * Drops any refetch of this plan still out. For a `plan.resolved` the page is holding until its row
+ * state arrives (#lib/handOff): an earlier fetch that lands meanwhile would read the plan resolved
+ * and take its card off the screen alone. The held event fetches it again when it is applied.
+ */
+export function supersedePlanFetch(planID: number) {
+	nextPlanSeq(planID);
+}
+
 function refreshPlan(ctx: WSContext, planID: number) {
 	const seq = nextPlanSeq(planID);
 	getPlan(planID)
