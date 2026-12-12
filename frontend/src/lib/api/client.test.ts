@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { apiFetch, ApiError, OFFLINE_MESSAGE } from './client';
+import { apiBusy, apiFetch, apiIdle, ApiError, OFFLINE_MESSAGE } from './client';
 
 // apiFetch talks to two browser globals (fetch, window). The vitest env here
 // is `node`, so stub both — same approach as ws.test.ts.
@@ -194,5 +194,29 @@ describe('apiFetch — endgame_choice_required is an ordinary error', () => {
 		mockFetch(async () => response(409, '{"error":"asset is already leveraged"}'));
 		await apiFetch('/assets/1/leverage').catch(() => {});
 		expect(dispatched).toHaveLength(0);
+	});
+});
+
+describe('apiIdle', () => {
+	// The table page's motion gate waits for the views' reads before anything may move.
+	it('resolves once every request in flight has answered, a failed one included', async () => {
+		const pending: Array<{ ok: (r: Response) => void; fail: () => void }> = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(() => new Promise<Response>((ok, fail) => pending.push({ ok, fail: () => fail(new Error('gone')) }))),
+		);
+		await apiIdle();
+		const first = apiFetch('/a');
+		const second = rejection(apiFetch('/b'));
+		let idle = false;
+		void apiIdle().then(() => (idle = true));
+		expect(apiBusy()).toBe(true);
+		pending[0].ok(response(200, '{}'));
+		await first;
+		expect(idle).toBe(false);
+		pending[1].fail();
+		await second;
+		expect(idle).toBe(true);
+		expect(apiBusy()).toBe(false);
 	});
 });

@@ -131,6 +131,8 @@
 	import { adoptProjected, createLatestWins } from '#lib/projectedRankings.js';
 	import { tableLayout } from '#lib/tableLayout.svelte.js';
 	import { provideSheetHost } from '#lib/sheetHost.js';
+	import { createTableMotion, provideTableMotion } from '#lib/motion/tableMotion.js';
+	import type { LoadReason } from '#lib/motion/watchGate.js';
 	import { hasNewEntries, seenThrough, type Revisioned } from '#lib/lawsRumorsSeen.js';
 	import {
 		advanceRankingsMarker,
@@ -151,6 +153,11 @@
 	import { scenePeerAssets } from '#lib/chatMentions.js';
 
 	const gameID = $derived(page.params.id as string);
+
+	// Whether a change is being made under the player's eye, so it may move: the chips' clock,
+	// the step heading and the title bar ask it (#lib/motion/watchGate).
+	const motion = createTableMotion();
+	provideTableMotion(motion.gate);
 
 	// ── Core state ────────────────────────────────────────────────────────────
 	let game = $state<Game | null>(null);
@@ -1144,7 +1151,11 @@
 	// board, with no second resync coming while the socket stays open: the
 	// dead-pooled-connection case the catch below describes, which is what a tab
 	// waking from sleep or a redeploy hits.
-	async function loadGameState(): Promise<boolean> {
+	// `why` says whether a change this read brings may move on screen: a catch-up (the first
+	// load, a reconnect, the closing's resync after a refused action) arrives still; a `live`
+	// one (a phase change the player is watching) doesn't (#lib/motion/watchGate).
+	async function loadGameState(why: LoadReason = 'catch-up'): Promise<boolean> {
+		const landed = motion.gate.load(why);
 		try {
 			// One parallel round in place of four sequential ones. These fetches
 			// are mutually independent; the old code awaited them in series only
@@ -1335,6 +1346,8 @@
 			// and resyncs again at the growing backoff, rather than keeping a live
 			// socket over a board that never refreshed.
 			return false;
+		} finally {
+			landed();
 		}
 	}
 
@@ -1477,6 +1490,7 @@
 		clearConnection();
 		typingTimeouts.forEach(clearTimeout);
 		assetNews.destroy();
+		motion.destroy();
 	});
 
 	// ── Plan helpers ─────────────────────────────────────────────────────────

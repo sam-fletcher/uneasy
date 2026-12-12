@@ -1360,3 +1360,13 @@ describe('scene_post.edited', () => {
 		expect(ctx.chatFeed.posts.map((p) => p.id)).toEqual([1]);
 	});
 });
+
+describe('a phase change', () => {
+	// The player watches it happen, so what its re-read brings may move (the chips' clock, the
+	// heading, the title); every other loadGameState is a catch-up and arrives still (#lib/motion).
+	it('re-reads the table as a live change, not a catch-up', () => {
+		const loadGameState = vi.fn();
+		handleWSMessage(makeCtx({ loadGameState }), { type: EventTypes.PhaseChanged, payload: { phase: 'main_event' } });
+		expect(loadGameState).toHaveBeenCalledWith('live');
+	});
+});
