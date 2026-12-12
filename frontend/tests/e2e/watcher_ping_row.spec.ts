@@ -4,6 +4,7 @@ import { E2E } from './baseUrl';
 import { claimTile } from './helpers/prologue_claim';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 import { pingRow, pingRowIsOneLine, pingRowLevel } from './helpers/pingRow';
+import { slowRowState } from './helpers/stepFrames';
 import {
 	seedECGame,
 	runScene,
@@ -24,6 +25,9 @@ const PHONE = { width: 375, height: 812 };
 const track = cleanupGameAfterEach();
 // The space from the row's rule to the who-line, the same in every phase (pingRowLevel).
 const PHASE_GAP = 16;
+// Just past HAND_OFF_MAX_MS (lib/handOff.ts, 3s): the page stops waiting for the row state and takes the
+// old step away, so a frame with no copy is painted, for less than the row is held (COPY_HOLD_MS).
+const PAST_THE_CAP = 3120;
 closeContextsAfterEach();
 
 type PushStub = 'off' | 'denied' | 'on' | 'unsupported';
@@ -187,22 +191,6 @@ test('a main-event copy: bob watches alice prepare a plan; alice, the actor, get
 	await shot(alice, 'ping-row-prep-actor');
 });
 
-/** Passes this page's socket messages on in order, holding each `row_state.changed` back by `ms`. A hand-off
- *  arrives in two messages (the one that takes the old panel away, then the row state that brings the next), so
- *  this makes the gap between them long enough that frames are always painted in it. */
-async function slowRowState(page: Page, ms: number) {
-	await page.routeWebSocket(/\/ws$/, (socket) => {
-		const server = socket.connectToServer();
-		let queue = Promise.resolve();
-		server.onMessage((message) => {
-			queue = queue.then(async () => {
-				if (JSON.parse(String(message)).type === 'row_state.changed') await new Promise((r) => setTimeout(r, ms));
-				socket.send(message);
-			});
-		});
-	});
-}
-
 /** `own`: the viewer's own live setup form is drawn. Told by the screen, not by the words "Your move": the
  *  who-line turns over, and keeps its old words in the page while it does. */
 type Frame = { row: boolean; copy: boolean; own: boolean };
@@ -239,7 +227,9 @@ async function expectRowHeld(page: Page, who: string) {
 	expect(frames.filter((f) => !f.own && !f.row).length, `${who}: frames without the row`).toBe(0);
 }
 
-test('the row stays through a hand-off that arrives in two messages, and leaves at once when it is your move', async ({
+// A hand-off's two messages are normally drawn together (lib/handOff.ts, step_handoff.spec.ts). A row state
+// slower than that wait is what still leaves a frame with no copy.
+test('the row stays through a hand-off too slow to draw as one, and leaves at once when it is your move', async ({
 	browser,
 }) => {
 	const g = await seedECGame(browser, { viewport: PHONE });
@@ -247,8 +237,9 @@ test('the row stays through a hand-off that arrives in two messages, and leaves 
 	for (const n of ['alice', 'bob', 'carol'] as const) await stubPush(g.ctx[n], 'off');
 	const bob = await g.ctx.bob.newPage();
 	const carol = await g.ctx.carol.newPage();
+	let gap = 0;
 	for (const p of [bob, carol]) {
-		await slowRowState(p, 100);
+		await slowRowState(p, () => gap);
 		await p.goto(`/table/${g.gameID}`);
 	}
 	const post = async (path: string, data: unknown) => {
@@ -269,6 +260,7 @@ test('the row stays through a hand-off that arrives in two messages, and leaves 
 
 	// The scene ends: `scene.ended` takes the scene away, the row state brings the preparation.
 	for (const p of [bob, carol]) await recordFrames(p);
+	gap = PAST_THE_CAP;
 	await post(`/api/tables/${g.gameID}/end-scene`, { record_line: 'The scene closes.' });
 	for (const p of [bob, carol]) await expect(p.locator('.prep-section')).toBeVisible();
 	await settle();
@@ -276,12 +268,14 @@ test('the row stays through a hand-off that arrives in two messages, and leaves 
 	await expectRowHeld(carol, 'carol, scene to preparing');
 
 	// A plan resolves: `plan.resolved` takes its card away, the row state opens bob's turn.
+	gap = 0;
 	const planID = await prepareEC(g);
 	await resolveEC(g, planID);
 	await offerTrade(g, planID);
 	for (const p of [bob, carol]) await expect(row(p)).toBeVisible();
 	await settle();
 	for (const p of [bob, carol]) await recordFrames(p);
+	gap = PAST_THE_CAP;
 	await post(`/api/plans/${planID}/fair-trade`, { action: 'accept' });
 	await expectHeading(bob, 'Your move. Set the scene');
 	await expectHeading(carol, 'Waiting on bob. Set the scene');

@@ -1,0 +1,132 @@
+// What a player's screen shows on every painted frame while one step hands over to the next.
+//
+// A step hands over in two socket messages: the content event (`scene.ended`, `plan.resolved`, …)
+// and then `row_state.changed`, with the server's database work in between. `slowRowState` makes
+// that gap long, and `recordFrames` reads the page on every animation frame, so a frame painted
+// with half a hand-off is seen rather than hoped for.
+
+import type { Page } from '../fixtures';
+
+const READ_MS = 150;
+
+export interface SocketMessage {
+	type: string;
+	payload: Record<string, unknown>;
+}
+
+/**
+ * Passes this page's socket messages on in order, holding each `row_state.changed` back by `ms`. Call before
+ * the page loads. A server answers a request only after it has sent the row state, so this page's own POSTs
+ * are not answered while a row state is held either. Its reads go out `READ_MS` late, like a round trip to
+ * production: a refetch then reads the server after the change, and can land in the middle of the hand-off.
+ *
+ * `rewrite` says what this page is sent for each of the server's messages (itself, unless said otherwise), for
+ * an order the server produces that the spec's own route does not.
+ *
+ * The returned function is a promise of the next time one is held: ask before the action, await after it,
+ * and the page is then between a hand-off's two messages.
+ */
+export async function slowRowState(
+	page: Page,
+	ms: number | (() => number),
+	rewrite: (msg: SocketMessage) => SocketMessage[] = (msg) => [msg],
+) {
+	const waiting: Array<() => void> = [];
+	// Resolved once no row state is on its way through.
+	let delivered = Promise.resolve();
+	await page.routeWebSocket(/\/ws$/, (socket) => {
+		const server = socket.connectToServer();
+		let queue = Promise.resolve();
+		server.onMessage((message) => {
+			const parsed = JSON.parse(String(message)) as SocketMessage;
+			const isRowState = parsed.type === 'row_state.changed';
+			// Noted as it arrives, not when its turn comes: an answer already in hand waits for it too.
+			let done = () => {};
+			if (isRowState) delivered = new Promise((resolve) => (done = resolve));
+			queue = queue.then(async () => {
+				if (isRowState) {
+					for (const resolve of waiting.splice(0)) resolve();
+					await new Promise((r) => setTimeout(r, typeof ms === 'function' ? ms() : ms));
+				}
+				for (const out of rewrite(parsed)) socket.send(JSON.stringify(out));
+				done();
+			});
+		});
+	});
+	await page.route(/\/api\//, async (route) => {
+		if (route.request().method() !== 'POST') {
+			await new Promise((r) => setTimeout(r, READ_MS));
+			return route.fallback();
+		}
+		const response = await route.fetch();
+		// The server queued its row state first, so it usually arrives first: give it a moment to reach this proxy.
+		await new Promise((r) => setTimeout(r, 50));
+		await delivered;
+		await route.fulfill({ response });
+	});
+	return () => new Promise<void>((resolve) => waiting.push(resolve));
+}
+
+/** Resolves once the page has painted what it was told: two frames. */
+export const painted = (page: Page) =>
+	page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
+export interface Frame {
+	/** The step drawn in the play column: 'scene', 'setup', 'prep', 'card' (a resolving plan), 'none', or
+	 *  two joined by '+'. A preparation step still asking what may be prepared reads 'prep(loading)'. */
+	step: string;
+	/** The open step's words are drawn grey, as a watcher's copy. */
+	faded: boolean;
+	/** The heading's who-line and label, and the title bar: the words on the arriving layer. */
+	who: string;
+	label: string;
+	title: string;
+	/** A watcher's copy is drawn somewhere in the column. */
+	copy: boolean;
+	/** The "Ping me when it's my move" row is drawn. */
+	ping: boolean;
+}
+
+/** Records, for every painted frame from now on, what the play column shows. */
+export async function recordFrames(page: Page) {
+	await page.evaluate(() => {
+		const w = window as unknown as { __frames: unknown[]; __recording?: number };
+		const frames: unknown[] = (w.__frames = []);
+		const mine = (w.__recording = (w.__recording ?? 0) + 1);
+		const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+		const tick = () => {
+			if (w.__recording !== mine) return;
+			const column = document.querySelector('.phase-column')!;
+			const steps: string[] = [];
+			if (column.querySelector('.scene-details')) steps.push('scene');
+			if (column.querySelector('.scene-setup')) steps.push('setup');
+			const prep = column.querySelector('.prep-section');
+			if (prep) steps.push(prep.textContent?.includes('Checking eligibility') ? 'prep(loading)' : 'prep');
+			if (column.querySelector('.plan-panel.resolving')) steps.push('card');
+			const label = column.querySelector('.step-heading .step-label');
+			frames.push({
+				step: steps.join('+') || 'none',
+				faded: label?.closest('[data-watching="true"]') != null,
+				who: text(column.querySelector('.step-heading .who-line .layer.current')),
+				label: text(column.querySelector('.step-heading .step-label .layer.current')),
+				title: text(document.querySelector('.title-bar .title .layer.current')),
+				copy: column.querySelector('[data-watching="true"]') !== null,
+				ping: column.querySelector('a[href="/profile#notifications"]') !== null,
+			});
+			requestAnimationFrame(tick);
+		};
+		requestAnimationFrame(tick);
+	});
+}
+
+export const framesOf = (page: Page) => page.evaluate(() => (window as unknown as { __frames: Frame[] }).__frames);
+
+/** The distinct things the frames showed, in order: a run of identical frames counts once. */
+export function changes<T>(frames: Frame[], read: (f: Frame) => T): T[] {
+	const out: T[] = [];
+	for (const f of frames) {
+		const value = read(f);
+		if (out.length === 0 || out[out.length - 1] !== value) out.push(value);
+	}
+	return out;
+}

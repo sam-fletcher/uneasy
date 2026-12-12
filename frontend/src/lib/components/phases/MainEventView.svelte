@@ -116,6 +116,8 @@
 		 * non-focus viewers can see which card is being considered.
 		 */
 		preparePlanDraft?: PreparePlanDraft | null;
+		/** Goes up each time one step has handed over to the next (lib/handOff.ts). */
+		newSteps?: number;
 		/** Called after a scene mutation so the parent can re-fetch. */
 		onSceneRefresh?: () => void;
 		/** Bound by the parent; this view publishes its waiting-on derivation here. */
@@ -142,9 +144,20 @@
 		activeScenePeers = [],
 		sceneSetupDraft = null,
 		preparePlanDraft = null,
+		newSteps = 0,
 		onSceneRefresh = () => {},
 		waitingOn = $bindable(),
 	}: Props = $props();
+
+	// A new step opens at its top, wherever the last one was scrolled to. The effect runs once the
+	// new step is in the page and before it is painted.
+	let scenePanel = $state<HTMLElement | null>(null);
+	$effect(() => {
+		void newSteps;
+		untrack(() => {
+			if (scenePanel) scenePanel.scrollTop = 0;
+		});
+	});
 
 	// ── War cost-of-battle gate ───────────────────────────────────────────────
 	// Track active wars game-wide (plus an ended war that still holds an open
@@ -529,7 +542,7 @@
 	     now (sibling to ChatPanel) so it can sit in its own grid column on
 	     wide desktop layouts. -->
 	<div class="play-surface">
-		<div class="scene-panel">
+		<div class="scene-panel" bind:this={scenePanel}>
 			<!-- A band for each live war, above the open step's heading. -->
 			<WarBands plans={warPlans} {wars} {players} ctx={warCtx} {takeoverPlanIDs} />
 

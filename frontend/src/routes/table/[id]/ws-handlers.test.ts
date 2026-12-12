@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { handleWSMessage, syncActiveRoll, type WSContext } from './ws-handlers';
+import { handleWSMessage, supersedePlanFetch, syncActiveRoll, type WSContext } from './ws-handlers';
 import { EventTypes } from '#lib/ws.js';
 import { tableTitle } from '#lib/tableTitle.js';
 import type { ToneTopic } from '#lib/api/index.js';
@@ -265,6 +265,27 @@ describe('single-plan refetch ordering', () => {
 		await flush();
 
 		expect(ctx.plans.find((p) => p.id === 42)?.status).toBe('resolved');
+	});
+
+	// A held plan.resolved (lib/handOff) has not been applied yet, so its own newer fetch has not
+	// started: without this the older one lands and takes the card off the screen alone.
+	it('a superseded refetch is dropped before the event that outdates it is applied', async () => {
+		const resolving = makePlan({ id: 42, status: 'resolving' });
+		const ctx = makeCtx({ plans: [resolving] });
+		let landStale!: (d: Awaited<ReturnType<typeof getPlan>>) => void;
+		getPlanMock.mockImplementationOnce(
+			() =>
+				new Promise((res) => {
+					landStale = res;
+				}),
+		);
+
+		handleWSMessage(ctx, { type: EventTypes.PlanUpdated, payload: { plan_id: 42 } });
+		supersedePlanFetch(42);
+		landStale(detail(makePlan({ id: 42, status: 'resolved', result: 'make' })));
+		await flush();
+
+		expect(ctx.plans.find((p) => p.id === 42)?.status).toBe('resolving');
 	});
 
 	it('the newest fetch wins when responses arrive out of order', async () => {
