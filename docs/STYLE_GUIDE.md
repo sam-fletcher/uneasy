@@ -687,21 +687,25 @@ label that mixes words and a name in one `<span>`, as "Inline text" says.
 The table page has three panes: the **Public Record**, **Play** and **Chat**. A
 wide window lays them out side by side as columns; a narrow one shows fewer at a
 time and switches between them with tabs. Each pane is drawn at phone width, so
-the layouts differ only in how many fit across. The numbers are **derived**: when a new device class ships, recompute them from
-the formulas rather than inventing values.
+the layouts differ only in how many fit across. The breakpoints are device widths, and the group
+widths are derived: when a new device class ships, choose its breakpoint from the device and recompute
+the group from the formula rather than inventing values.
 
 | token | px | derivation |
 |---|---|---|
 | touch minimum | 44 | Apple HIG / WCAG 2.5.5 (`--size-tap`) |
-| gutter | 8 | the gap between columns and the padding beside the outer two (`--space-2`) |
+| gutter | 8 | the gap between columns, and a column's content inset from its edge (`--space-2`). No padding outside the outer two (owner, 2026-12-11) |
 | column band | 360–440 | narrowest (Galaxy S) → widest (iPhone Pro Max) mainstream phone: `--layout-column-min` and `--layout-column-max` |
-| two columns | 744 | 8 + 360 + 8 + 360 + 8, an upright iPad mini. Chat docks on the right |
-| three columns | 1112 | 8 + 360 + 8 + 360 + 8 + 360 + 8, an iPad on its side. Every pane is a column |
+| two columns | 744 | the width of an upright iPad mini. Two narrowest columns and their gap (728) fit with room to spare. Chat docks on the right |
+| three columns | 1112 | the width of an iPad on its side. Three narrowest columns and two gaps (1096) fit with room to spare. Every pane is a column |
+| group, two columns | 888 | `--layout-group-two`: two caps and a gap. The widest the column group gets; the title bar and the player row are this wide, centred |
+| group, three columns | 1336 | `--layout-group-three`: three caps and two gaps. The same, for three columns |
 | play content box | 344–424 | a column minus 8px of padding on each side: the box a plan or scene panel must render in |
 
 The two breakpoints live in `lib/breakpoints.ts`, and `layoutTokens.test.ts`
-checks that they are exactly where two and three minimum-width columns fit and
-that `app.css` agrees about the band. Spare room is shared equally between
+pins them to the device widths, checks that the narrowest columns fit inside
+them, and checks that `app.css` builds the group widths from the column cap and
+the gutter, once. Spare room is shared equally between
 columns up to 440 each; past that the group is centred. The bar heights are tokens too: `--layout-title-bar`,
 `--layout-column-head` (a column's name bar, the same height as Chat's header so
 the three line up) and `--layout-tab-bar`.
@@ -712,8 +716,11 @@ the three line up) and `--layout-tab-bar`.
 | 744 to 1111 | two columns: Chat on the right, and on the left either Public Record or Play, with two tabs at the foot of that column |
 | 1112 and up | three columns, no tabs, each starting with its name |
 
-The title bar and the player row span the full width at every size, above the
-columns. The Public Record's Events / Laws / Rumors chips sit at the foot of its
+The title bar and the player row are as wide as the column group (`--table-group`:
+the window when it is narrower, else the cap for the layout) and centred with it, so
+Home, Help and the chips keep the gutter inside the columns' edges and line up with
+their content. The player row's bottom border still runs the whole window; only its
+contents and fades stop at the group's edges. The Public Record's Events / Laws / Rumors chips sit at the foot of its
 column at every size, above the tab bar, and show only while that pane does. A
 sheet takes its column's width and opens over the column that launched it, leaving
 the other columns visible and usable (see `RetinueSheet.svelte` and
