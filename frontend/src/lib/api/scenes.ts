@@ -64,6 +64,7 @@ export interface SceneSetupDraft {
 	idea: string[];
 	/** The asset name inside `idea` that is drawn in italics, or "". */
 	idea_asset: string;
+	idea_asset_id: number;
 	/** The player whose name inside `idea` is drawn in their colour, or 0. */
 	idea_player_id: number;
 	/** Whether the focus player has a reroll to press (an open row with more than one idea). */

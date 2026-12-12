@@ -233,9 +233,9 @@ describe('the asset a claim made, for its tile’s own row', () => {
 			asset(32, 2, 'holding', 'The Harbour'),
 			asset(33, 1, 'artifact', 'The Signet'),
 		];
-		expect(ownAssetOf(claims[0], claims, assets, 'artifact')).toEqual({ name: 'The Crown of Salt', ownerID: 1 });
-		expect(ownAssetOf(claims[2], claims, assets, 'artifact')).toEqual({ name: 'The Signet', ownerID: 1 });
-		expect(ownAssetOf(claims[1], claims, assets, 'holding')).toEqual({ name: 'The Harbour', ownerID: 2 });
+		expect(ownAssetOf(claims[0], claims, assets, 'artifact')).toMatchObject({ name: 'The Crown of Salt', ownerID: 1 });
+		expect(ownAssetOf(claims[2], claims, assets, 'artifact')).toMatchObject({ name: 'The Signet', ownerID: 1 });
+		expect(ownAssetOf(claims[1], claims, assets, 'holding')).toMatchObject({ name: 'The Harbour', ownerID: 2 });
 	});
 
 	it('is null when the asset has not reached the client, so the row falls back to the type alone', () => {

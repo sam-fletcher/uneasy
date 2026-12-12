@@ -422,7 +422,7 @@
 					{#each myBlankAssets as a (a.id)}
 						<li class="blank-item">
 							<AssetTypeIcon type={a.asset_type} size={14} />
-							<span class="blank-name"><AssetName name={a.name} /></span>
+							<span class="blank-name"><AssetName name={a.name} id={a.id} /></span>
 						</li>
 					{/each}
 				</ul>
