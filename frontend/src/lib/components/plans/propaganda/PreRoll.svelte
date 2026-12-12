@@ -31,12 +31,13 @@
 
 	// One busy flag for the cast and the decline, which are alternatives.
 	let preRollBusy = $state(false);
-	async function submitPreRoll(p: Plan, values: Record<string, string>) {
+	async function submitPreRoll(p: Plan, values: Record<string, string>, sent: () => void) {
 		if (preRollBusy) return;
 		preRollBusy = true;
 		error = '';
 		try {
 			const res = await castSpreadPropagandaRoll(p.id, (values.narration ?? '').trim());
+			sent();
 			if (res.roll) ctx.onRollCreated(res.roll);
 			onPlansChanged();
 		} catch (e) {
@@ -78,7 +79,9 @@
 	]}
 	canAct={scene.isPreparer}
 	busy={preRollBusy}
-	onSubmit={(v) => submitPreRoll(plan, v)}
+	{ctx}
+	step={`${plan.id}:preroll`}
+	onSubmit={(v, sent) => submitPreRoll(plan, v, sent)}
 />
 {#if scene.isCounter && scene.isPreparer}
 	<!-- Declining is a move, not a dodge: a flop would land on you. -->

@@ -638,6 +638,7 @@
 						readOnly={!isFocusPlayer}
 						draft={sceneSetupDraft}
 						isFirstScene={game.current_row === 1}
+						row={game.current_row}
 					/>
 				</div>
 			{/if}

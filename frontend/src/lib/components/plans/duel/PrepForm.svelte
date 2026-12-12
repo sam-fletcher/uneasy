@@ -5,6 +5,7 @@
 	import '#lib/components/shared/actionButton.css';
 	import { onDestroy } from 'svelte';
 	import { preparePlan } from '#lib/api/index.js';
+	import { useSavedPrepText } from '#lib/savedText.svelte.js';
 	import DifficultyList from '../DifficultyList.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { targetPlayerRank, viewAtStop } from '#lib/plans/difficulty.js';
@@ -32,7 +33,7 @@
 
 	let prepTargetPlayerID = $state<number | null>(null);
 	let prepDuelType = $state<'arms' | 'wits'>('arms');
-	let prepNotes = $state('');
+	const prepNotes = useSavedPrepText(() => ctx, 'propose_duel');
 	let prepBusy = $state(false);
 	let prepError = $state('');
 
@@ -53,22 +54,23 @@
 			prepError = 'Pick a challenger.';
 			return;
 		}
-		if (!prepNotes.trim()) {
+		if (!prepNotes.value.trim()) {
 			prepError = 'Describe the location of the duel.';
 			return;
 		}
 		prepBusy = true;
 		prepError = '';
 		try {
+			const sent = prepNotes.sending();
 			await preparePlan(gameID, {
 				plan_type: 'propose_duel',
 				target_player_id: prepTargetPlayerID,
 				duel_type: prepDuelType,
-				preparation_notes: prepNotes.trim(),
+				preparation_notes: prepNotes.value.trim(),
 			});
 			prepTargetPlayerID = null;
 			prepDuelType = 'arms';
-			prepNotes = '';
+			sent();
 			onPlanPrepared();
 		} catch (e) {
 			prepError = e instanceof Error ? e.message : 'Could not prepare plan.';
@@ -81,21 +83,21 @@
 		if (!readOnly) return;
 		prepTargetPlayerID = prepDraft?.target_player_id ?? null;
 		prepDuelType = prepDraft?.duel_type ?? 'arms';
-		prepNotes = prepDraft?.notes ?? '';
+		prepNotes.value = prepDraft?.notes ?? '';
 	});
 	let emitTimer: ReturnType<typeof setTimeout> | null = null;
 	$effect(() => {
 		if (readOnly) return;
 		void prepTargetPlayerID;
 		void prepDuelType;
-		void prepNotes;
+		void prepNotes.value;
 		if (emitTimer) clearTimeout(emitTimer);
 		emitTimer = setTimeout(() => {
 			emitTimer = null;
 			ctx.emitPrepDraft({
 				target_player_id: prepTargetPlayerID,
 				duel_type: prepDuelType,
-				notes: prepNotes,
+				notes: prepNotes.value,
 			});
 		}, 150);
 	});
@@ -118,13 +120,13 @@
 				{#snippet title(id)}<PlayerName {players} {id} label fixed />{/snippet}
 			</DifficultyList>
 		</FormField>
-		<DuelTermsFields bind:duelType={prepDuelType} bind:place={prepNotes} theirs={readOnly} />
+		<DuelTermsFields bind:duelType={prepDuelType} bind:place={prepNotes.value} theirs={readOnly} />
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">
 			<button
 				class="action-btn primary"
 				onclick={submitPrep}
-				disabled={prepBusy || prepTargetPlayerID == null || !prepNotes.trim()}
+				disabled={prepBusy || prepTargetPlayerID == null || !prepNotes.value.trim()}
 			>
 				{prepBusy ? '…' : 'Prepare Propose Duel'}
 			</button>

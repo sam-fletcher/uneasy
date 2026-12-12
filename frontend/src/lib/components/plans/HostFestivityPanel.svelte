@@ -152,6 +152,8 @@
 		const blocked = activeRollerID != null && activeRollerID !== id;
 		return {
 			isHost: plan != null && id === plan.preparer_id,
+			/** The viewer's own controls, not a watcher's copy of someone's: what they type is saved. */
+			live: own || !ctx.copy,
 			stepActor,
 			blocked,
 			makes: isResolving && stepActor && hostMakesLeft > 0 && !fest.pendingChallenge && !(own && blocked),
@@ -262,6 +264,7 @@
 			{players}
 			{assets}
 			amHost={m.isHost}
+			saveTyped={m.live}
 			blockedByOtherRoll={m.blocked}
 			{activeRollerID}
 			{onPlansChanged}
@@ -273,6 +276,7 @@
 			{players}
 			{assets}
 			amHost={m.isHost}
+			saveTyped={m.live}
 			blockedByOtherRoll={m.blocked}
 			{activeRollerID}
 			unchosenHostMars={fest.unchosenHostMars}

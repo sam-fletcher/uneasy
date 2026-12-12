@@ -4,6 +4,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { preparePlan } from '#lib/api/index.js';
+	import { useSavedPrepText } from '#lib/savedText.svelte.js';
 	import type { PlanContext } from '../types';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
@@ -18,25 +19,26 @@
 	const readOnly = $derived(ctx.readOnly);
 	const prepDraft = $derived(ctx.prepDraft as { notes?: string } | null);
 
-	let prepNotes = $state('');
+	const prepNotes = useSavedPrepText(() => ctx, 'chronicle_histories');
 	let prepBusy = $state(false);
 	let prepError = $state('');
 
 	async function submitPrep() {
 		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
 		if (readOnly || prepBusy) return;
-		if (!prepNotes.trim()) {
+		if (!prepNotes.value.trim()) {
 			prepError = 'Describe the historical problem.';
 			return;
 		}
 		prepBusy = true;
 		prepError = '';
 		try {
+			const sent = prepNotes.sending();
 			await preparePlan(gameID, {
 				plan_type: 'chronicle_histories',
-				preparation_notes: prepNotes.trim(),
+				preparation_notes: prepNotes.value.trim(),
 			});
-			prepNotes = '';
+			sent();
 			onPlanPrepared();
 		} catch (e) {
 			prepError = e instanceof Error ? e.message : 'Could not prepare plan.';
@@ -46,16 +48,16 @@
 	}
 
 	$effect(() => {
-		if (readOnly) prepNotes = prepDraft?.notes ?? '';
+		if (readOnly) prepNotes.value = prepDraft?.notes ?? '';
 	});
 	let emitTimer: ReturnType<typeof setTimeout> | null = null;
 	$effect(() => {
 		if (readOnly) return;
-		void prepNotes;
+		void prepNotes.value;
 		if (emitTimer) clearTimeout(emitTimer);
 		emitTimer = setTimeout(() => {
 			emitTimer = null;
-			ctx.emitPrepDraft({ notes: prepNotes });
+			ctx.emitPrepDraft({ notes: prepNotes.value });
 		}, 150);
 	});
 	onDestroy(() => {
@@ -70,7 +72,7 @@
 			Area of study
 			<textarea
 				rows={3}
-				bind:value={prepNotes}
+				bind:value={prepNotes.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.NARRATIVE}
 				placeholder="What problem are you solving? What part of history are you investigating or recording?"
@@ -78,7 +80,7 @@
 		</label>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">
-			<button class="action-btn primary" onclick={submitPrep} disabled={prepBusy || !prepNotes.trim()}>
+			<button class="action-btn primary" onclick={submitPrep} disabled={prepBusy || !prepNotes.value.trim()}>
 				{prepBusy ? '…' : 'Prepare Chronicle Histories'}
 			</button>
 		</div>

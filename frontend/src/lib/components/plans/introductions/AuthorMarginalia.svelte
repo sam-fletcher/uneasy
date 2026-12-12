@@ -13,6 +13,7 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
 	import type { IntroductionsScene } from './shared';
+	import { useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
 		ctx,
@@ -34,15 +35,19 @@
 	// The submit that takes the outcomes still owed on writing to zero is the ending one.
 	const authorEndsPlan = $derived(scene.unresolvedDrafts.length === 0 && scene.outcomesAwaitingWriting === 1);
 
-	let authorText = $state('');
+	const authorText = useSavedPlanText(
+		() => ctx,
+		() => `${plan.id}:author`,
+	);
 	let authorBusy = $state(false);
 	async function submitAuthor(draftID: string) {
-		if (authorBusy || !authorText.trim()) return;
+		if (authorBusy || !authorText.value.trim()) return;
 		authorBusy = true;
 		error = '';
 		try {
-			await introductionsMarginalia(plan.id, draftID, authorText.trim());
-			authorText = '';
+			const sent = authorText.sending();
+			await introductionsMarginalia(plan.id, draftID, authorText.value.trim());
+			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not write marginalia.';
@@ -67,12 +72,16 @@
 			{gameID}
 			assetType="peer"
 			name={d.name}
-			bind:marginalia={authorText}
+			bind:marginalia={authorText.value}
 			fixedName={d.name}
 			disabled={authorBusy}
 		/>
 		<div class="form-actions">
-			<button class="action-btn primary" onclick={() => submitAuthor(d.id)} disabled={authorBusy || !authorText.trim()}>
+			<button
+				class="action-btn primary"
+				onclick={() => submitAuthor(d.id)}
+				disabled={authorBusy || !authorText.value.trim()}
+			>
 				{authorBusy ? '…' : 'Write marginalia'}
 			</button>
 		</div>

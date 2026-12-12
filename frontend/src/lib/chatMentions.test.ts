@@ -13,6 +13,8 @@ import {
 	mentionsPlayer,
 	parseMentionSegments,
 	pickedMention,
+	pickList,
+	savedEdit,
 	saysFrame,
 	sceneSpeakerOf,
 	scenePeerAssets,
@@ -308,5 +310,20 @@ describe('dismissalFor', () => {
 	it('has nothing to forget when nothing was dismissed', () => {
 		expect(dismissalFor(null, { start: 0, query: '' })).toBeNull();
 		expect(dismissalFor(null, null)).toBeNull();
+	});
+});
+
+describe('picks and edits read back from the device', () => {
+	const pick = { text: '@Lady Wren', token: '<@a:4>' };
+
+	it('takes a list of picks, and an edit holding one', () => {
+		expect(pickList([pick])).toEqual([pick]);
+		expect(savedEdit({ body: 'hi', picks: [pick] })).toEqual({ body: 'hi', picks: [pick] });
+	});
+
+	it.each([null, {}, 'x', [null], [{ text: '@Lady Wren' }]])('turns %j down', (stored) => {
+		expect(pickList(stored)).toBeNull();
+		expect(savedEdit(stored)).toBeNull();
+		expect(savedEdit({ body: 'hi', picks: stored })).toBeNull();
 	});
 });

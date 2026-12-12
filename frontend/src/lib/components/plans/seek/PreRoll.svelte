@@ -31,13 +31,14 @@
 	const onRollCreated = $derived(ctx.onRollCreated);
 
 	let preRollBusy = $state(false);
-	async function submitPreRoll(p: Plan, values: Record<string, string>) {
+	async function submitPreRoll(p: Plan, values: Record<string, string>, sent: () => void) {
 		const narration = (values.narration ?? '').trim();
 		if (preRollBusy || !narration) return;
 		preRollBusy = true;
 		error = '';
 		try {
 			const res = await castSeekAnswersRoll(p.id, narration);
+			sent();
 			if (res.roll) onRollCreated(res.roll);
 			onPlansChanged();
 		} catch (e) {
@@ -62,5 +63,7 @@
 	]}
 	canAct={scene.isPreparer}
 	busy={preRollBusy}
-	onSubmit={(v) => submitPreRoll(plan, v)}
+	{ctx}
+	step={`${plan.id}:preroll`}
+	onSubmit={(v, sent) => submitPreRoll(plan, v, sent)}
 />

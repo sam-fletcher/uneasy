@@ -55,6 +55,7 @@
 	import QuotedText from '#lib/components/plans/shared/QuotedText.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { useSavedText } from '#lib/savedText.svelte.js';
 
 	interface Props {
 		gameID: string | number;
@@ -134,8 +135,8 @@
 	const oldPrompt = $derived((scene.prompt ?? '').trim());
 
 	// ── Ending: a line for the Public Record (the book's step 4 of each row) ──
-	let recordLine = $state('');
-	const hasLine = $derived(recordLine.trim() !== '');
+	const recordLine = useSavedText(() => (copy || !isFocusPlayer ? null : `row:${scene.row_number}:record`));
+	const hasLine = $derived(recordLine.value.trim() !== '');
 	let lineField = $state<HTMLTextAreaElement | null>(null);
 	let endingScene = $state(false);
 	let endError = $state('');
@@ -143,7 +144,7 @@
 	// A one-line-high box that wraps: it grows with what is typed (at most 75
 	// characters, so one or two lines) and never shows a scrollbar.
 	$effect(() => {
-		void recordLine;
+		void recordLine.value;
 		if (!lineField) return;
 		// border-box: scrollHeight leaves out the borders, so they are added back
 		// (offsetHeight − clientHeight) or the last line is clipped by their width.
@@ -156,7 +157,9 @@
 		endingScene = true;
 		endError = '';
 		try {
-			await endScene(gameID, recordLine.trim());
+			const sent = recordLine.sending();
+			await endScene(gameID, recordLine.value.trim());
+			sent();
 			onSceneEnded();
 		} catch (e) {
 			endError = e instanceof Error ? e.message : 'Could not end scene.';
@@ -258,11 +261,11 @@
 					bind:this={lineField}
 					aria-label="What happened, in a line?"
 					placeholder="What happened, in a line?"
-					bind:value={recordLine}
+					bind:value={recordLine.value}
 					disabled={copy}
 					maxlength={TEXT_LIMITS.RECORD_LINE}
 					class:selected={hasLine}></textarea>
-				<CharCounter value={recordLine} max={TEXT_LIMITS.RECORD_LINE} warnWithin={20} />
+				<CharCounter value={recordLine.value} max={TEXT_LIMITS.RECORD_LINE} warnWithin={20} />
 			</div>
 			<!-- The step's one main button. -->
 			<div class="end-bar">

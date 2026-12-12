@@ -63,6 +63,7 @@
 	import FlagGlyph from '#lib/components/FlagGlyph.svelte';
 	import LogMark from '#lib/components/LogMark.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { sendingAll, useSavedText } from '#lib/savedText.svelte.js';
 
 	interface Props {
 		gameID: string;
@@ -118,16 +119,17 @@
 	const myMainCharacter = $derived(findMainCharacter(assets, currentPlayerID));
 	const mcNamed = $derived(isMcNamed(myMainCharacter));
 
-	let mcRenameDraft = $state('');
+	const mcRenameDraft = useSavedText(() => `prologue:mcrename`);
 	let savingMcRename = $state(false);
 	async function submitMcRename() {
-		const text = mcRenameDraft.trim();
+		const text = mcRenameDraft.value.trim();
 		if (!myMainCharacter || !text || savingMcRename) return;
 		savingMcRename = true;
 		error = '';
 		try {
+			const sent = mcRenameDraft.sending();
 			await updateAsset(myMainCharacter.id, { name: text });
-			mcRenameDraft = '';
+			sent();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not rename your main character.';
 		} finally {
@@ -146,8 +148,12 @@
 	// the title so the field is never a blank canvas — the player edits "The
 	// Heretic" into their own phrasing rather than inventing one cold.
 	let extraTitleID = $state('');
-	let extraPeerText = $state('');
-	let extraTitleText = $state('');
+	const extraPeerText = useSavedText(() => `prologue:extrapeer:name`);
+	// Saved per title, opening as the title's own name.
+	const extraTitleText = useSavedText(
+		() => (extraTitleID ? `prologue:extrapeer:title:${extraTitleID}` : null),
+		() => titlesSheet?.choices.find((c) => c.id === extraTitleID)?.name ?? '',
+	);
 	let creatingExtra = $state(false);
 
 	const selectedTitle = $derived(openTitles.find((t) => t.id === extraTitleID) ?? null);
@@ -158,9 +164,9 @@
 	// Preserving it only leaves a peer described as one title and stamped with
 	// another.
 	function pickTitle(title: PrologueChoice) {
-		const next = extraTitleID === title.id ? '' : title.id;
-		extraTitleID = next;
-		extraTitleText = next ? title.name : '';
+		// Leaving a title throws its wording away; a title picked afresh opens as its name.
+		extraTitleText.clear();
+		extraTitleID = extraTitleID === title.id ? '' : title.id;
 	}
 
 	// The done row's answer (D6): who they actually wrote, and which title it
@@ -176,11 +182,18 @@
 	});
 
 	async function submitExtraPeer() {
-		if (!extraTitleID || !extraPeerText.trim() || !extraTitleText.trim() || creatingExtra) return;
+		if (!extraTitleID || !extraPeerText.value.trim() || !extraTitleText.value.trim() || creatingExtra) return;
 		creatingExtra = true;
 		error = '';
 		try {
-			const result = await createExtraPeer(gameID, extraTitleID, extraPeerText.trim(), extraTitleText.trim());
+			const sent = sendingAll(extraPeerText, extraTitleText);
+			const result = await createExtraPeer(
+				gameID,
+				extraTitleID,
+				extraPeerText.value.trim(),
+				extraTitleText.value.trim(),
+			);
+			sent();
 			// The asset.created WS event may already have appended this peer (its
 			// handler dedups by id); only append if it hasn't, so we don't end up
 			// with two rows for one peer. See [[optimistic-append-ws-dup]].
@@ -188,8 +201,6 @@
 				assets = [...assets, result.asset];
 			}
 			extraTitleID = '';
-			extraPeerText = '';
-			extraTitleText = '';
 			onReload();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not create extra peer.';
@@ -319,7 +330,7 @@
 				<div class="item-form">
 					<input
 						type="text"
-						bind:value={mcRenameDraft}
+						bind:value={mcRenameDraft.value}
 						placeholder="Name your main character"
 						maxlength={TEXT_LIMITS.NAME}
 						aria-label="New main character name"
@@ -327,7 +338,7 @@
 					<button
 						class="action-btn secondary"
 						onclick={submitMcRename}
-						disabled={!mcRenameDraft.trim() || savingMcRename}
+						disabled={!mcRenameDraft.value.trim() || savingMcRename}
 					>
 						{savingMcRename ? '…' : 'Save name'}
 					</button>
@@ -373,8 +384,8 @@
 						<AssetCreationForm
 							{gameID}
 							assetType="peer"
-							bind:name={extraPeerText}
-							bind:marginalia={extraTitleText}
+							bind:name={extraPeerText.value}
+							bind:marginalia={extraTitleText.value}
 							disabled={creatingExtra}
 							nameLabel="Name"
 							marginaliaLabel="The title, in your words"
@@ -384,7 +395,7 @@
 						<button
 							class="action-btn secondary"
 							onclick={submitExtraPeer}
-							disabled={!extraPeerText.trim() || !extraTitleText.trim() || creatingExtra}
+							disabled={!extraPeerText.value.trim() || !extraTitleText.value.trim() || creatingExtra}
 						>
 							{creatingExtra ? '…' : 'Create peer'}
 						</button>

@@ -14,39 +14,84 @@
 // and the "state moved into a child an {#if} can unmount" entry in the decisions
 // file's recurring bug shapes.)
 //
+// The typed words are also saved on this device (lib/savedText), so they survive a refresh or a
+// closed tab. The picks stay in memory.
+//
 // One draft of each at a time is enough: a tab shows one table, and a game has
 // at most one resolving Host Festivity. A different plan starts fresh, and a
 // successful send clears it.
 
+import { SavedText, savedKey, sendingAll, type SavedTextOwner } from './savedText.svelte.js';
+
 class HostMakeDraft {
 	planId = $state(-1);
+	/** Whose words these are; null saves nothing. */
+	#owner = $state.raw<SavedTextOwner | null>(null);
+	#text(field: string): SavedText {
+		return new SavedText(() => savedKey(this.#owner, this.planId < 0 ? null : `plan:${this.planId}:hostmake:${field}`));
+	}
+	#rumor = this.#text('rumor');
+	#peerName = this.#text('name');
+	#peerMarginalia = this.#text('marginalia');
+	#duelPlace = this.#text('duelplace');
 	picked = $state<string | null>(null);
-	rumor = $state('');
-	peerName = $state('');
-	peerMarginalia = $state('');
+	get rumor() {
+		return this.#rumor.value;
+	}
+	set rumor(text: string) {
+		this.#rumor.value = text;
+	}
+	get peerName() {
+		return this.#peerName.value;
+	}
+	set peerName(text: string) {
+		this.#peerName.value = text;
+	}
+	get peerMarginalia() {
+		return this.#peerMarginalia.value;
+	}
+	set peerMarginalia(text: string) {
+		this.#peerMarginalia.value = text;
+	}
 	assetID = $state<number | null>(null);
 	duelTargetID = $state<number | null>(null);
 	/** The duel's terms, named by a challenger as Propose Duel's preparation does. */
 	duelType = $state<'arms' | 'wits'>('arms');
-	duelPlace = $state('');
-
-	/** Start (or keep) the draft for this plan. The same plan keeps what was picked. */
-	begin(planId: number): void {
-		if (this.planId === planId) return;
-		this.planId = planId;
-		this.clear();
+	get duelPlace() {
+		return this.#duelPlace.value;
+	}
+	set duelPlace(text: string) {
+		this.#duelPlace.value = text;
 	}
 
-	/** The make has been sent: nothing left to keep. */
-	clear(): void {
+	/** Start (or keep) the draft for this plan. The same plan keeps what was picked. */
+	begin(planId: number, owner: SavedTextOwner | null): void {
+		this.#owner = owner;
+		if (this.planId === planId) return;
+		this.planId = planId;
+		for (const d of this.#texts()) d.reset();
+		this.#clearPicks();
+	}
+
+	/** Call as the make is sent; call what it returns once the server has taken it. */
+	sending(): () => void {
+		const planId = this.planId;
+		const sent = sendingAll(...this.#texts());
+		return () => {
+			sent();
+			if (this.planId === planId) this.#clearPicks();
+		};
+	}
+
+	#texts(): SavedText[] {
+		return [this.#rumor, this.#peerName, this.#peerMarginalia, this.#duelPlace];
+	}
+
+	#clearPicks(): void {
 		this.picked = null;
-		this.rumor = '';
-		this.peerName = '';
-		this.peerMarginalia = '';
 		this.assetID = null;
 		this.duelTargetID = null;
 		this.duelType = 'arms';
-		this.duelPlace = '';
 	}
 }
 
@@ -55,23 +100,43 @@ class HostMarDraft {
 	/** The guest whose insistence the draft answers: the oldest still unanswered. */
 	insisterID = $state<number | null>(null);
 	picked = $state<string | null>(null);
-	rumor = $state('');
+	#owner = $state.raw<SavedTextOwner | null>(null);
+	#rumor = new SavedText(() =>
+		savedKey(this.#owner, this.planId < 0 ? null : `plan:${this.planId}:hostmar:${this.insisterID}`),
+	);
+	get rumor() {
+		return this.#rumor.value;
+	}
+	set rumor(text: string) {
+		this.#rumor.value = text;
+	}
 	marginaliaID = $state<number | null>(null);
 	assetID = $state<number | null>(null);
 
 	/** Start (or keep) the draft for this plan and this insistence. Answering the
 	 *  next guest's insistence is a fresh question, so it starts clean. */
-	begin(planId: number, insisterID: number | null): void {
+	begin(planId: number, insisterID: number | null, owner: SavedTextOwner | null): void {
+		this.#owner = owner;
 		if (this.planId === planId && this.insisterID === insisterID) return;
 		this.planId = planId;
 		this.insisterID = insisterID;
-		this.clear();
+		this.#rumor.reset();
+		this.#clearPicks();
 	}
 
-	/** The mar has been settled: nothing left to keep. */
-	clear(): void {
+	/** Call as the mar is settled; call what it returns once the server has taken it. Fixed to
+	 *  this insistence: the table's echo can put the next guest's up before the reply is in. */
+	sending(): () => void {
+		const { planId, insisterID } = this;
+		const sent = this.#rumor.sending();
+		return () => {
+			sent();
+			if (this.planId === planId && this.insisterID === insisterID) this.#clearPicks();
+		};
+	}
+
+	#clearPicks(): void {
 		this.picked = null;
-		this.rumor = '';
 		this.marginaliaID = null;
 		this.assetID = null;
 	}

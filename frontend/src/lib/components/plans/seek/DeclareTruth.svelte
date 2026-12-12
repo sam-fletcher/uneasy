@@ -35,8 +35,9 @@
 		dtBusy = true;
 		error = '';
 		try {
+			const sent = drafts.texts.truth.sending();
 			await declareTruth(p.id, drafts.dtText.trim());
-			drafts.dtText = '';
+			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not declare truth.';

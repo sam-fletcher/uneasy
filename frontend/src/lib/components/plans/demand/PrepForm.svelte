@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { preparePlan } from '#lib/api/index.js';
+	import { useSavedPrepText } from '#lib/savedText.svelte.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import OptionCard from '#lib/components/shared/OptionCard.svelte';
@@ -58,7 +59,7 @@
 	});
 
 	let targetPlanID = $state<number | null>(null);
-	let prepNotes = $state('');
+	const prepNotes = useSavedPrepText(() => ctx, 'make_demands');
 	let prepBusy = $state(false);
 	let prepError = $state('');
 
@@ -69,7 +70,7 @@
 			prepError = 'Pick a target plan.';
 			return;
 		}
-		const notes = prepNotes.trim();
+		const notes = prepNotes.value.trim();
 		if (notes === '') {
 			prepError = 'Frame the demand in fiction — preparation notes are required.';
 			return;
@@ -77,13 +78,14 @@
 		prepBusy = true;
 		prepError = '';
 		try {
+			const sent = prepNotes.sending();
 			await preparePlan(gameID, {
 				plan_type: 'make_demands',
 				target_plan_id: targetPlanID,
 				preparation_notes: notes,
 			});
 			targetPlanID = null;
-			prepNotes = '';
+			sent();
 			onPlanPrepared();
 		} catch (e) {
 			prepError = e instanceof Error ? e.message : 'Could not prepare demand.';
@@ -95,17 +97,17 @@
 	$effect(() => {
 		if (!readOnly) return;
 		targetPlanID = prepDraft?.target_plan_id ?? null;
-		prepNotes = prepDraft?.notes ?? '';
+		prepNotes.value = prepDraft?.notes ?? '';
 	});
 	let emitTimer: ReturnType<typeof setTimeout> | null = null;
 	$effect(() => {
 		if (readOnly) return;
 		void targetPlanID;
-		void prepNotes;
+		void prepNotes.value;
 		if (emitTimer) clearTimeout(emitTimer);
 		emitTimer = setTimeout(() => {
 			emitTimer = null;
-			ctx.emitPrepDraft({ target_plan_id: targetPlanID, notes: prepNotes });
+			ctx.emitPrepDraft({ target_plan_id: targetPlanID, notes: prepNotes.value });
 		}, 150);
 	});
 	onDestroy(() => {
@@ -153,7 +155,7 @@
 				Motivation
 				<textarea
 					rows={3}
-					bind:value={prepNotes}
+					bind:value={prepNotes.value}
 					class="form-textarea"
 					maxlength={TEXT_LIMITS.NARRATIVE}
 					placeholder="Why are you getting involved?"
@@ -165,7 +167,7 @@
 				<button
 					class="action-btn primary"
 					onclick={submitPrep}
-					disabled={prepBusy || targetPlanID == null || !prepNotes.trim()}
+					disabled={prepBusy || targetPlanID == null || !prepNotes.value.trim()}
 				>
 					{prepBusy ? '…' : 'Prepare Make Demands'}
 				</button>

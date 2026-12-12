@@ -3,6 +3,7 @@ import type { Account, MyTable } from './types';
 // Value import, but pageCache imports only *types* back from #lib/api, and
 // type imports are erased — so this does not create a runtime cycle.
 import { clearPageCache } from '#lib/pageCache.js';
+import { clearAllSaved } from '#lib/savedText.svelte.js';
 
 export function createAccount(body: { username: string; password: string; email?: string | null }): Promise<Account> {
 	return apiFetch<Account>('/accounts', {
@@ -32,6 +33,9 @@ export async function logout(): Promise<void> {
 	// live and the player on their table, and wiping their snapshots would
 	// make the next navigation slow for no reason.
 	clearPageCache();
+	// Unsent words are this account's too, and they outlive the tab (lib/savedText).
+	// Sign-out only: an expired session signing back in must find them.
+	clearAllSaved();
 }
 
 /** Null means "not logged in" — a 401 here is the ordinary logged-out answer,

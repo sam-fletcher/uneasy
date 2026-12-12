@@ -36,13 +36,14 @@
 	const canAct = $derived(ctx.currentPlayerID === planActors(plan, ctx.plans).deciderID);
 
 	let busy = $state(false);
-	async function submit(values: Record<string, string>) {
+	async function submit(values: Record<string, string>, sent: () => void) {
 		const narration = (values.narration ?? '').trim();
 		if (busy || !narration) return;
 		busy = true;
 		error = '';
 		try {
 			const res = await narrateDemand(plan.id, narration);
+			sent();
 			if (res.roll) ctx.onRollCreated(res.roll);
 			ctx.onPlansChanged();
 		} catch (e) {
@@ -67,5 +68,7 @@
 	]}
 	{canAct}
 	{busy}
+	{ctx}
+	step={`${plan.id}:narrate`}
 	onSubmit={submit}
 />

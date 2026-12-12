@@ -332,3 +332,19 @@ export function composeAffix(voice: Voice | null, peerName: string | null, text:
 export function saysFrame(body: string): { open: string; close: string } {
 	return hasOwnQuotes(body) ? { open: '', close: '' } : { open: '“', close: '”' };
 }
+
+/** Saved picks read back (lib/savedText), or null if it isn't a list of them. */
+export function pickList(data: unknown): PickedMention[] | null {
+	const isPick = (d: unknown) => {
+		const pick = d as Partial<PickedMention> | null;
+		return typeof pick?.text === 'string' && typeof pick.token === 'string';
+	};
+	return Array.isArray(data) && data.every(isPick) ? (data as PickedMention[]) : null;
+}
+
+/** A saved message edit read back, or null if it isn't one. */
+export function savedEdit(data: unknown): { body: string; picks: PickedMention[] } | null {
+	const edit = data as { body?: unknown; picks?: unknown } | null;
+	const picks = pickList(edit?.picks);
+	return typeof edit?.body === 'string' && picks ? { body: edit.body, picks } : null;
+}

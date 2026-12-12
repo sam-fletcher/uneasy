@@ -5,6 +5,7 @@
 	import '#lib/components/shared/actionButton.css';
 	import { onDestroy } from 'svelte';
 	import { preparePlan } from '#lib/api/index.js';
+	import { useSavedPrepText } from '#lib/savedText.svelte.js';
 	import PlayerChips from '../PlayerChips.svelte';
 	import FormField from '../FormField.svelte';
 	import { playersExcept } from '../shared';
@@ -28,7 +29,7 @@
 	);
 
 	let enemyIDs = $state<Set<number>>(new Set());
-	let prepNotes = $state('');
+	const prepNotes = useSavedPrepText(() => ctx, 'make_war');
 	let prepBusy = $state(false);
 	let prepError = $state('');
 
@@ -49,20 +50,21 @@
 			prepError = 'Pick at least one enemy.';
 			return;
 		}
-		if (!prepNotes.trim()) {
+		if (!prepNotes.value.trim()) {
 			prepError = 'Preparation notes are required.';
 			return;
 		}
 		prepBusy = true;
 		prepError = '';
 		try {
+			const sent = prepNotes.sending();
 			await preparePlan(gameID, {
 				plan_type: 'make_war',
 				enemy_player_ids: [...enemyIDs],
-				preparation_notes: prepNotes.trim(),
+				preparation_notes: prepNotes.value.trim(),
 			});
 			enemyIDs = new Set();
-			prepNotes = '';
+			sent();
 			onPlanPrepared();
 		} catch (e) {
 			prepError = e instanceof Error ? e.message : 'Could not prepare plan.';
@@ -74,17 +76,17 @@
 	$effect(() => {
 		if (!readOnly) return;
 		enemyIDs = new Set(prepDraft?.enemy_ids ?? []);
-		prepNotes = prepDraft?.notes ?? '';
+		prepNotes.value = prepDraft?.notes ?? '';
 	});
 	let emitTimer: ReturnType<typeof setTimeout> | null = null;
 	$effect(() => {
 		if (readOnly) return;
 		void enemyIDs;
-		void prepNotes;
+		void prepNotes.value;
 		if (emitTimer) clearTimeout(emitTimer);
 		emitTimer = setTimeout(() => {
 			emitTimer = null;
-			ctx.emitPrepDraft({ enemy_ids: [...enemyIDs], notes: prepNotes });
+			ctx.emitPrepDraft({ enemy_ids: [...enemyIDs], notes: prepNotes.value });
 		}, 150);
 	});
 	onDestroy(() => {
@@ -107,7 +109,7 @@
 			Motivation
 			<textarea
 				rows={2}
-				bind:value={prepNotes}
+				bind:value={prepNotes.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.NARRATIVE}
 				placeholder="Casus belli, opening move, rally cry, et cetera"
@@ -122,7 +124,7 @@
 			<button
 				class="action-btn primary"
 				onclick={submitPrep}
-				disabled={prepBusy || enemyIDs.size === 0 || !prepNotes.trim()}
+				disabled={prepBusy || enemyIDs.size === 0 || !prepNotes.value.trim()}
 			>
 				{prepBusy ? '…' : 'Prepare Make War'}
 			</button>

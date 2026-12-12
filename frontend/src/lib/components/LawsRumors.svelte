@@ -56,6 +56,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import WarName from '#lib/components/plans/war/WarName.svelte';
+	import { sendingAll, useSavedText } from '#lib/savedText.svelte.js';
 
 	interface Props {
 		/** Which list the pane is showing. */
@@ -158,43 +159,66 @@
 	// Editing state. Only one entry is edited at a time.
 	let editingLawID = $state<number | null>(null);
 	let editingRumorID = $state<number | null>(null);
-	let draftText = $state('');
-	let draftAddendum = $state('');
+	// What is in the edit fields, saved per entry (lib/savedText). Untouched, they follow the entry.
+	const editedLaw = () => laws.find((l) => l.id === editingLawID);
+	const draftText = useSavedText(
+		() =>
+			editingLawID != null
+				? `game:law:${editingLawID}:text`
+				: editingRumorID != null
+					? `game:rumor:${editingRumorID}:text`
+					: null,
+		() => (editingLawID != null ? editedLaw()?.text : rumors.find((r) => r.id === editingRumorID)?.text) ?? '',
+	);
+	const draftAddendum = useSavedText(
+		() => (editingLawID != null ? `game:law:${editingLawID}:addendum` : null),
+		() => editedLaw()?.addendum ?? '',
+	);
 	let saving = $state(false);
 	let errorMsg = $state('');
 
+	// An editor opened afresh reads what was saved again, so words written against wording
+	// that has changed since are not offered back.
 	function startEditLaw(law: Law) {
+		if (editingLawID !== law.id) {
+			draftText.reset();
+			draftAddendum.reset();
+		}
 		editingLawID = law.id;
 		editingRumorID = null;
-		draftText = law.text;
-		draftAddendum = law.addendum ?? '';
 		errorMsg = '';
 	}
 	function startEditRumor(rumor: Rumor) {
+		if (editingRumorID !== rumor.id) draftText.reset();
 		editingRumorID = rumor.id;
 		editingLawID = null;
-		draftText = rumor.text;
 		errorMsg = '';
 	}
-	function cancelEdit() {
+	function closeEdit() {
 		editingLawID = null;
 		editingRumorID = null;
-		draftText = '';
-		draftAddendum = '';
 		errorMsg = '';
+	}
+	/** Cancel throws the words away; a save has already sent them. */
+	function cancelEdit() {
+		draftText.clear();
+		draftAddendum.clear();
+		closeEdit();
 	}
 
 	async function saveLaw() {
-		if (editingLawID == null || saving || !draftText.trim()) return;
+		if (editingLawID == null || saving || !draftText.value.trim()) return;
 		saving = true;
 		errorMsg = '';
 		try {
+			const sent = sendingAll(draftText, draftAddendum);
 			const { law } = await updateLaw(editingLawID, {
-				text: draftText.trim(),
-				addendum: draftAddendum.trim() ? draftAddendum.trim() : null,
+				text: draftText.value.trim(),
+				addendum: draftAddendum.value.trim() ? draftAddendum.value.trim() : null,
 			});
+			sent();
 			ownEdits[`law:${law.id}`] = law.rev;
-			cancelEdit();
+			closeEdit();
 		} catch (e) {
 			errorMsg = e instanceof Error ? e.message : 'Could not save.';
 		} finally {
@@ -203,13 +227,15 @@
 	}
 
 	async function saveRumor() {
-		if (editingRumorID == null || saving || !draftText.trim()) return;
+		if (editingRumorID == null || saving || !draftText.value.trim()) return;
 		saving = true;
 		errorMsg = '';
 		try {
-			const { rumor } = await updateRumor(editingRumorID, draftText.trim());
+			const sent = draftText.sending();
+			const { rumor } = await updateRumor(editingRumorID, draftText.value.trim());
+			sent();
 			ownEdits[`rumor:${rumor.id}`] = rumor.rev;
-			cancelEdit();
+			closeEdit();
 		} catch (e) {
 			errorMsg = e instanceof Error ? e.message : 'Could not save.';
 		} finally {
@@ -242,14 +268,14 @@
 {#snippet editForm(withAddendum: boolean, save: () => void | Promise<void>)}
 	<textarea
 		rows={3}
-		bind:value={draftText}
+		bind:value={draftText.value}
 		class="lr-field"
 		maxlength={TEXT_LIMITS.LONG_TEXT}
 		aria-label={withAddendum ? 'Law text' : 'Rumor text'}></textarea>
 	{#if withAddendum}
 		<input
 			type="text"
-			bind:value={draftAddendum}
+			bind:value={draftAddendum.value}
 			class="lr-field"
 			placeholder="Addendum (but/and …)"
 			aria-label="Addendum"
@@ -257,7 +283,7 @@
 		/>
 	{/if}
 	<div class="lr-row">
-		<button class="action-btn primary" onclick={save} disabled={saving || !draftText.trim()}>
+		<button class="action-btn primary" onclick={save} disabled={saving || !draftText.value.trim()}>
 			{saving ? '…' : 'Save'}
 		</button>
 		<button class="action-btn secondary" onclick={cancelEdit} disabled={saving}>Cancel</button>

@@ -925,8 +925,8 @@ describe("the host's Mar card and Make picker, read by a Make Demands stand-in",
 	// so these render the two cards directly with `amHost` set either way.
 	const hostPlan = { id: 5, game_id: 1, plan_type: 'host_festivity', preparer_id: ALICE } as never;
 	const marCard = (amHost: boolean, picked: string | null) => {
-		hostMarDraft.begin(5, BOB);
-		hostMarDraft.clear();
+		hostMarDraft.begin(5, BOB, null);
+		hostMarDraft.sending()();
 		hostMarDraft.picked = picked;
 		return plain(
 			strip(
@@ -961,8 +961,8 @@ describe("the host's Mar card and Make picker, read by a Make Demands stand-in",
 
 	it("draws the host's name with PlayerName in the template text, not by hand", () => {
 		const html = (amHost: boolean, picked: string | null) => {
-			hostMarDraft.begin(5, BOB);
-			hostMarDraft.clear();
+			hostMarDraft.begin(5, BOB, null);
+			hostMarDraft.sending()();
 			hostMarDraft.picked = picked;
 			return strip(
 				render(HostPendingMar, {
@@ -1004,8 +1004,8 @@ describe("the host's Mar card and Make picker, read by a Make Demands stand-in",
 
 	it("draws the host's name in the stand-in's option cards, lock reason and empty messages with PlayerName", () => {
 		const html = (picked: string | null) => {
-			hostMarDraft.begin(5, BOB);
-			hostMarDraft.clear();
+			hostMarDraft.begin(5, BOB, null);
+			hostMarDraft.sending()();
 			hostMarDraft.picked = picked;
 			return strip(
 				render(HostPendingMar, {
@@ -1055,7 +1055,7 @@ describe("the host's Mar card and Make picker, read by a Make Demands stand-in",
 	});
 
 	it('names the host over the Make picker too', () => {
-		hostMakeDraft.begin(5);
+		hostMakeDraft.begin(5, null);
 		const picker = (amHost: boolean) =>
 			strip(
 				render(HostChoosing, {

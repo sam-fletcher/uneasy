@@ -39,6 +39,8 @@
 	import AfterChoices from './seek/AfterChoices.svelte';
 	import { SeekDrafts } from './seek/drafts.svelte';
 	import { BUFFET_TABS, seekScene } from './seek/shared';
+	import { scopeHash, useSavedPlanText } from '#lib/savedText.svelte.js';
+	import { parseResolutionData } from './shared';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
@@ -52,7 +54,18 @@
 	let resError = $state('');
 
 	// What the viewer has picked or typed and not yet sent, held here (see drafts.svelte.ts).
-	const drafts = new SeekDrafts();
+	const drafts = new SeekDrafts((field) =>
+		useSavedPlanText(
+			() => ctx,
+			() => {
+				if (!plan) return null;
+				// An answer belongs to its question: a vetoed one's replacement starts blank.
+				const question =
+					field === 'answer' ? (parseResolutionData(plan).seek_answers?.pending_question?.question ?? '') : '';
+				return `${plan.id}:seek:${field}:${question && scopeHash(question)}`;
+			},
+		),
+	);
 
 	// The viewer's own lookup of how many of an asset's secrets they can already read,
 	// which "learn an asset's secrets" needs; it comes from context, so it is fetched here.

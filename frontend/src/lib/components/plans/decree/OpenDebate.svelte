@@ -11,6 +11,7 @@
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
+	import { useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
 		ctx,
@@ -27,22 +28,21 @@
 
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
-	let debateDraft = $state('');
-	let debateDraftSeeded = $state<number | null>(null);
-	$effect(() => {
-		if (scene.debateStarted) return;
-		if (debateDraftSeeded !== plan.id) {
-			debateDraft = scene.lawText || (plan.preparation_notes ?? '');
-			debateDraftSeeded = plan.id;
-		}
-	});
+	// Opens on the law's text so far, else the preparation note's sketch of it.
+	const debate = useSavedPlanText(
+		() => ctx,
+		() => `${plan.id}:debate`,
+		() => scene.lawText || (plan.preparation_notes ?? ''),
+	);
 	let debateBusy = $state(false);
 	async function submitStartDebate(p: Plan) {
-		if (debateBusy || !debateDraft.trim()) return;
+		if (debateBusy || !debate.value.trim()) return;
 		debateBusy = true;
 		error = '';
 		try {
-			await startDebate(p.id, debateDraft.trim());
+			const sent = debate.sending();
+			await startDebate(p.id, debate.value.trim());
+			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not open the debate.';
@@ -61,7 +61,7 @@
 		<label class="form-label">
 			<textarea
 				rows={4}
-				bind:value={debateDraft}
+				bind:value={debate.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.LONG_TEXT}
 				placeholder="The decree's text…"></textarea>
@@ -69,7 +69,7 @@
 		<button
 			class="action-btn primary"
 			onclick={() => submitStartDebate(plan)}
-			disabled={debateBusy || !debateDraft.trim()}
+			disabled={debateBusy || !debate.value.trim()}
 		>
 			{debateBusy ? '…' : 'Open the debate'}
 		</button>

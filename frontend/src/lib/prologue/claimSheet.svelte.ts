@@ -20,6 +20,7 @@
 // does not.
 
 import { untrack } from 'svelte';
+import { readJson, readSaved, savedKey, writeSaved } from '#lib/savedText.svelte.js';
 import type {
 	Asset,
 	AssetType,
@@ -103,6 +104,32 @@ export type Taken = { id: number; name: string; noteRoom: boolean };
  *  takes. */
 export type Shown = { cards: PlayerCardRow[]; round: number; taken: Record<string, Taken | null> };
 
+/** What the sheet saves on this device (lib/savedText): the typed words only, never a pick. */
+type TypedClaim = {
+	assetText: string;
+	assetMarginalia: string;
+	marginaliaText: string;
+	lawOrRumorText: string;
+	cards: Record<string, Pick<CardSlot, 'text' | 'note' | 'noteAssetID' | 'peerNote'>>;
+};
+
+/** A saved claim read back, or null unless every part is the shape saved today. */
+function typedClaim(data: unknown): TypedClaim | null {
+	const t = data as Partial<TypedClaim> | null;
+	const words = [t?.assetText, t?.assetMarginalia, t?.marginaliaText, t?.lawOrRumorText];
+	if (!t || !words.every((w) => typeof w === 'string') || typeof t.cards !== 'object' || !t.cards) return null;
+	const cards: TypedClaim['cards'] = {};
+	for (const [key, value] of Object.entries(t.cards)) {
+		const card = value as Partial<TypedClaim['cards'][string]> | null;
+		if (typeof card?.text !== 'string' || typeof card.note !== 'string' || typeof card.peerNote !== 'string')
+			return null;
+		const noteAssetID = typeof card.noteAssetID === 'number' ? card.noteAssetID : null;
+		cards[key] = { text: card.text, note: card.note, peerNote: card.peerNote, noteAssetID };
+	}
+	const [assetText, assetMarginalia, marginaliaText, lawOrRumorText] = words as string[];
+	return { assetText, assetMarginalia, marginaliaText, lawOrRumorText, cards };
+}
+
 export function cardKey(slot: { suit: string; value: string }): string {
 	return `${slot.suit}::${slot.value}`;
 }
@@ -141,6 +168,8 @@ export class ClaimSheet {
 	rerollingSlotKey = $state<string | null>(null);
 
 	#seededFor = '';
+	/** Where what is typed here is saved; null until seeded, and again once claimed. */
+	#savedKey: string | null = null;
 	/** The "Still need: …" note, and the draft it was written for. Retired for good by the first
 	 *  change to that draft, until the next tap on Claim that finds the sheet unfinished. */
 	#blocked = $state.raw<{ draft: string; text: string } | null>(null);
@@ -333,9 +362,55 @@ export class ClaimSheet {
 		}
 	}
 
+	// --- What is typed, saved ---------------------------------------------------------------
+
+	/** One claim is one player's tile in one round. */
+	#keyNow(): string | null {
+		return untrack(() => {
+			const { gameID, sheet, choice, currentPlayerID } = this.#inputs;
+			if (currentPlayerID == null) return null;
+			return savedKey(
+				{ gameID: Number(gameID), playerID: currentPlayerID },
+				`prologue:r${this.shown.round}:claim:${sheet.type}:${choice.id}`,
+			);
+		});
+	}
+
+	/** Saves what is typed. The component calls this from an effect, so it reads every field
+	 *  before it can return: a first call before the sheet is seeded must still watch them. */
+	save(): void {
+		const typed: TypedClaim = {
+			assetText: this.assetText,
+			assetMarginalia: this.assetMarginalia,
+			marginaliaText: this.marginaliaText,
+			lawOrRumorText: this.lawOrRumorText,
+			cards: Object.fromEntries(
+				this.cardSlots.map((s) => [
+					cardKey(s),
+					{ text: s.text, note: s.note, noteAssetID: s.noteAssetID, peerNote: s.peerNote },
+				]),
+			),
+		};
+		const anything =
+			[typed.assetText, typed.assetMarginalia, typed.marginaliaText, typed.lawOrRumorText].some(Boolean) ||
+			Object.values(typed.cards).some((c) => c.text || c.note || c.peerNote);
+		writeSaved(this.#savedKey, anything ? JSON.stringify(typed) : null);
+	}
+
+	/** Puts back what was typed the last time this claim's sheet was open. */
+	#restore(): void {
+		const typed = readJson(readSaved(this.#savedKey), typedClaim);
+		if (!typed) return;
+		this.assetText = typed.assetText;
+		this.assetMarginalia = typed.assetMarginalia;
+		this.marginaliaText = typed.marginaliaText;
+		this.lawOrRumorText = typed.lawOrRumorText;
+		for (const slot of this.cardSlots) Object.assign(slot, typed.cards[cardKey(slot)]);
+	}
+
 	// --- Opening, and the choice changing ---------------------------------------------------
 
-	/** Start the form blank for `choiceID`, once: the same id again is a no-op, so an unrelated
+	/** Start the form for `choiceID` (blank, or with what was last typed there), once: the same id again is a no-op, so an unrelated
 	 *  re-render that passes the same choice through can't clobber what was typed. */
 	seedFor(choiceID: string): void {
 		if (this.#seededFor === choiceID) return;
@@ -357,6 +432,10 @@ export class ClaimSheet {
 			track: null,
 			peerNote: '',
 		}));
+		this.#savedKey = this.#keyNow();
+		// Before the notes are reconciled, so a saved note about an asset this slot no longer
+		// takes is dropped like any other.
+		this.#restore();
 		this.#reconcileNotes();
 		// The asset step is always first and always starts incomplete.
 		this.openStepKey = 'asset';
@@ -437,6 +516,8 @@ export class ClaimSheet {
 		// Set before the first await: a second tap in the same task sees it and returns.
 		this.submitting = true;
 		this.error = '';
+		// Fixed now: the sheet can have moved on to another tile or round by the reply.
+		const sentKey = this.#savedKey;
 		try {
 			const { sheet, choice, currentPlayerID } = this.#inputs;
 			const card_assets = this.cardSlots
@@ -468,6 +549,9 @@ export class ClaimSheet {
 				peer_tracks,
 				peer_notes,
 			});
+			// Sent: forget the saved copy, and stop saving (the sheet is about to close).
+			writeSaved(sentKey, null);
+			if (this.#savedKey === sentKey) this.#savedKey = null;
 			this.#calls.submitted(outcome);
 		} catch (e) {
 			this.error = e instanceof Error ? e.message : 'Could not submit your choice.';
@@ -493,11 +577,15 @@ export class ClaimSheet {
 			this.tileTaken = true;
 			this.error =
 				claimedBy === untrack(() => this.#inputs.currentPlayerID)
-					? 'You already claimed this tile. Cancel and choose another.'
-					: 'This tile was claimed by another player. Cancel and choose another.';
+					? 'You already claimed this tile. Close and choose another.'
+					: 'This tile was claimed by another player. Close and choose another.';
 		}
 		this.shown = this.#snapshot();
 		this.#reconcileNotes();
+		// The round may have turned over under the sheet: what is in it moves with it.
+		writeSaved(this.#savedKey, null);
+		this.#savedKey = this.#keyNow();
+		this.save();
 		void this.loadSuggestions();
 	}
 }

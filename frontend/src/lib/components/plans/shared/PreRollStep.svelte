@@ -34,6 +34,7 @@
 
 <script lang="ts">
 	import '../planPanel.css';
+	import { SavedJson, stringRecord, useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	interface Props {
 		title: string;
@@ -44,20 +45,44 @@
 		canAct: boolean;
 		busy?: boolean;
 		submitLabel?: string;
-		onSubmit: (values: Record<string, string>) => void;
+		/** A watcher's copy saves nothing: the step is told which it is by the context itself,
+		 *  so no caller can forget to. */
+		ctx: { copy?: boolean };
+		/** Where this step's text is saved after `plan:` (lib/savedText), the plan's id first. */
+		step: string;
+		/** `sent` forgets the saved text: call it once the server has taken it. */
+		onSubmit: (values: Record<string, string>, sent: () => void) => void;
 	}
-	let { title, prompt, fields, canAct, busy = false, submitLabel = 'Post & open the roll', onSubmit }: Props = $props();
+	let {
+		title,
+		prompt,
+		fields,
+		canAct,
+		busy = false,
+		submitLabel = 'Post & open the roll',
+		ctx,
+		step,
+		onSubmit,
+	}: Props = $props();
 
-	let values = $state<Record<string, string>>({});
-	let touched = $state<Record<string, boolean>>({});
-
-	// Start from the draft until the player has typed in the field.
-	$effect(() => {
-		for (const f of fields) {
-			if (f.draft && !touched[f.key] && values[f.key] !== f.draft) values[f.key] = f.draft;
-		}
-	});
-
+	// What the player has typed, by field key, saved as one entry. A field they haven't
+	// typed in shows its preparation sketch.
+	const typed = new SavedJson(
+		useSavedPlanText(
+			() => ctx,
+			() => step,
+		),
+		stringRecord,
+		{},
+	);
+	const saved = $derived(typed.value);
+	const values = $derived(
+		Object.fromEntries(fields.map((f) => [f.key, saved[f.key] ?? f.draft ?? ''])) as Record<string, string>,
+	);
+	const typeInto = (key: string, text: string) => (typed.value = { ...saved, [key]: text });
+	function submit() {
+		onSubmit(values, typed.sending());
+	}
 	const complete = $derived(fields.every((f) => (values[f.key] ?? '').trim().length > 0));
 </script>
 
@@ -74,19 +99,16 @@
 					maxlength={f.max}
 					placeholder={f.placeholder}
 					value={values[f.key] ?? ''}
-					oninput={(e) => {
-						touched[f.key] = true;
-						values[f.key] = e.currentTarget.value;
-					}}></textarea>
+					oninput={(e) => typeInto(f.key, e.currentTarget.value)}></textarea>
 			</label>
-			{#if f.draft && !touched[f.key]}
+			{#if f.draft && saved[f.key] === undefined}
 				<p class="choices-note muted">
 					Starts from your preparation note, which was only a sketch — change whatever the last few rows have changed.
 				</p>
 			{/if}
 		{/each}
 		<p class="choices-note muted">The table reads this before anyone decides whether to help or interfere.</p>
-		<button class="action-btn primary" onclick={() => onSubmit({ ...values })} disabled={busy || !complete}>
+		<button class="action-btn primary" onclick={submit} disabled={busy || !complete}>
 			{busy ? '…' : submitLabel}
 		</button>
 	</div>

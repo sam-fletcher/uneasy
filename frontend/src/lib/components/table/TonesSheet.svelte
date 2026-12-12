@@ -48,6 +48,7 @@
 	import { lockedTones, restLine } from '#lib/toneGroups.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import type { ToneTopic } from '#lib/api/index.js';
+	import { useSavedText } from '#lib/savedText.svelte.js';
 
 	interface Props {
 		open: boolean;
@@ -68,15 +69,16 @@
 
 	const { open, onClose, topics, locked, error, onCycle, blocked = null, onAdd }: Props = $props();
 
-	let newTopicText = $state('');
+	const newTopicText = useSavedText(() => `game:tone`);
 	let addingTopic = $state(false);
 
 	async function submitNewTopic() {
-		const text = newTopicText.trim();
+		const text = newTopicText.value.trim();
 		if (!text || addingTopic) return;
 		addingTopic = true;
+		const sent = newTopicText.sending();
 		try {
-			if (await onAdd(text)) newTopicText = '';
+			if (await onAdd(text)) sent();
 		} finally {
 			addingTopic = false;
 		}
@@ -208,11 +210,15 @@
 					type="text"
 					class="tone-add-input"
 					placeholder="Add a custom topic…"
-					bind:value={newTopicText}
+					bind:value={newTopicText.value}
 					maxlength={TEXT_LIMITS.TONE_TOPIC}
 					aria-label="Add a custom topic"
 				/>
-				<button type="submit" class="action-btn primary tone-add-button" disabled={!newTopicText.trim() || addingTopic}>
+				<button
+					type="submit"
+					class="action-btn primary tone-add-button"
+					disabled={!newTopicText.value.trim() || addingTopic}
+				>
 					{addingTopic ? '…' : 'Add'}
 				</button>
 			</form>

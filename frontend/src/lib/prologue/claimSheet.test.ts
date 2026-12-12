@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/api/client.js';
 import type { Asset, Player, PlayerCardRow, PrologueSheet } from '#lib/api/index.js';
 import type { PrologueClaimOutcome } from './claimApply.js';
@@ -54,11 +54,19 @@ const stale = () => new ApiError('This tile changed while you were choosing.', 4
 /** A sheet on a table the test can change, with every outside call recorded and held until the
  *  test lets it go. */
 function rig(table: { cards?: PlayerCardRow[]; assets?: Asset[] } = {}) {
-	const live = { cards: table.cards ?? [], assets: table.assets ?? [], round: 1, tileClaimedBy: null as number | null };
+	const live = {
+		cards: table.cards ?? [],
+		assets: table.assets ?? [],
+		choice: CHOICE,
+		round: 1,
+		tileClaimedBy: null as number | null,
+	};
 	const inputs: ClaimSheetInputs = {
 		gameID: 'g1',
 		sheet: SHEET,
-		choice: CHOICE,
+		get choice() {
+			return live.choice;
+		},
 		get cards() {
 			return live.cards;
 		},
@@ -468,5 +476,135 @@ describe('the Claim button before the sheet is ready', () => {
 		expect(r.sheet.claimBlockedReason).toBe('');
 		r.sheet.claim();
 		expect(r.sheet.claimBlockedReason).toMatch(/^Still need: /);
+	});
+});
+
+describe('what is typed outlives the sheet', () => {
+	let storage: Storage;
+	beforeEach(() => {
+		const saved = new Map<string, string>();
+		storage = {
+			get length() {
+				return saved.size;
+			},
+			key: (i: number) => [...saved.keys()][i] ?? null,
+			getItem: (k: string) => saved.get(k) ?? null,
+			setItem: (k: string, v: string) => saved.set(k, v),
+			removeItem: (k: string) => saved.delete(k),
+		} as unknown as Storage;
+		vi.stubGlobal('window', { localStorage: storage });
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	// bob holds C::K (a take of asset 10); D::7 is free (a make).
+	const TABLE = { cards: [held(2, 'C', 'K')], assets: [asset(10, 'C', 'K')] };
+
+	/** Type into a sheet and close it. The component saves from an effect; a test calls it. */
+	function typeAndClose(table = TABLE): void {
+		const r = rig(table);
+		fillIn(r);
+		r.sheet.save();
+	}
+
+	it('is there when the same claim is opened again, the take’s note included', () => {
+		typeAndClose();
+		const again = rig(TABLE).sheet;
+		expect(again.assetText).toBe('The Gilded Gate');
+		expect(again.assetMarginalia).toBe('Always open');
+		expect(again.cardSlots.map((s) => s.text)).toEqual(['', 'name for D']);
+		expect(again.cardSlots.map((s) => s.note)).toEqual(['why C', '']);
+	});
+
+	it('is not offered in another round', () => {
+		typeAndClose();
+		const later = rig(TABLE);
+		later.live.round = 2;
+		// The rig seeded at round 1; a fresh sheet is seeded from the live round.
+		const sheet = new ClaimSheet(
+			{
+				gameID: 'g1',
+				sheet: SHEET,
+				choice: CHOICE,
+				cards: TABLE.cards,
+				assets: TABLE.assets,
+				players: [],
+				currentPlayerID: 1,
+				round: 2,
+				tileClaimedBy: null,
+			},
+			{
+				suggestions: async () => ({ suggestions: [] }),
+				choose: async () => REPLY,
+				refresh: async () => {},
+				submitted: () => {},
+			},
+		);
+		sheet.seedFor(CHOICE.id);
+		expect(sheet.assetText).toBe('');
+	});
+
+	it('drops a saved note whose asset is no longer the one taken', () => {
+		typeAndClose();
+		const again = rig({ cards: TABLE.cards, assets: [asset(11, 'C', 'K')] }).sheet;
+		expect(again.cardSlots[0].note).toBe('');
+		expect(again.assetText).toBe('The Gilded Gate');
+	});
+
+	it('is kept when the claim is refused, and forgotten once it is taken', async () => {
+		const r = rig(TABLE);
+		fillIn(r);
+		r.sheet.save();
+		r.sheet.claim();
+		r.chooses[0].reject(new ApiError('Name it first.', 400));
+		await flush();
+		expect(rig(TABLE).sheet.assetText).toBe('The Gilded Gate');
+
+		r.sheet.claim();
+		r.chooses[1].resolve(REPLY);
+		await flush();
+		// The sheet is still on screen for a moment, and its effect may run again.
+		r.sheet.save();
+		expect(rig(TABLE).sheet.assetText).toBe('');
+	});
+
+	// The reply can land after the sheet has moved on. What it forgets is what was sent.
+	it('forgets the claim that was sent, not the tile the sheet has moved to since', async () => {
+		const other = { ...CHOICE, id: 'another' };
+		const r = rig(TABLE);
+		fillIn(r);
+		r.sheet.save();
+		r.sheet.claim();
+		r.live.choice = other;
+		r.sheet.seedFor(other.id);
+		r.sheet.assetText = 'The second tile';
+		r.sheet.save();
+		r.chooses[0].resolve(REPLY);
+		await flush();
+
+		expect(rig(TABLE).sheet.assetText).toBe('');
+		const moved = rig(TABLE);
+		moved.live.choice = other;
+		moved.sheet.seedFor(other.id);
+		expect(moved.sheet.assetText).toBe('The second tile');
+	});
+
+	// What an older or newer build left behind must not stop the sheet opening.
+	it.each(['{}', 'null', '[]', 'not json', '{"assetText":"x"}'])('opens blank on a saved claim of %s', (stored) => {
+		typeAndClose();
+		for (let i = 0; i < storage.length; i++) {
+			storage.setItem(storage.key(i)!, JSON.stringify({ v: stored, t: Date.now() }));
+		}
+		const { sheet } = rig(TABLE);
+		expect(sheet.assetText).toBe('');
+		expect(sheet.cardSlots.map((s) => s.text)).toEqual(['', '']);
+	});
+
+	it('leaves nothing behind when the fields are emptied again', () => {
+		const r = rig(TABLE);
+		r.sheet.assetText = 'x';
+		r.sheet.save();
+		r.sheet.assetText = '';
+		r.sheet.save();
+		expect(storage.length).toBe(0);
 	});
 });

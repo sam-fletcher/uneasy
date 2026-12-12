@@ -4,6 +4,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { preparePlan } from '#lib/api/index.js';
+	import { useSavedPrepText } from '#lib/savedText.svelte.js';
 	import type { PlanContext } from '../types';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import FormField from '../FormField.svelte';
@@ -20,27 +21,28 @@
 	const prepDraft = $derived(ctx.prepDraft as { peer_count?: number; notes?: string } | null);
 
 	let miPeerCount = $state(1);
-	let prepNotes = $state('');
+	const prepNotes = useSavedPrepText(() => ctx, 'make_introductions');
 	let prepBusy = $state(false);
 	let prepError = $state('');
 
 	async function submitPrep() {
 		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
 		if (readOnly || prepBusy) return;
-		if (!prepNotes.trim()) {
+		if (!prepNotes.value.trim()) {
 			prepError = 'Preparation notes are required.';
 			return;
 		}
 		prepBusy = true;
 		prepError = '';
 		try {
+			const sent = prepNotes.sending();
 			await preparePlan(gameID, {
 				plan_type: 'make_introductions',
 				peer_count: miPeerCount,
-				preparation_notes: prepNotes.trim(),
+				preparation_notes: prepNotes.value.trim(),
 			});
 			miPeerCount = 1;
-			prepNotes = '';
+			sent();
 			onPlanPrepared();
 		} catch (e) {
 			prepError = e instanceof Error ? e.message : 'Could not prepare plan.';
@@ -52,17 +54,17 @@
 	$effect(() => {
 		if (!readOnly) return;
 		miPeerCount = prepDraft?.peer_count ?? 1;
-		prepNotes = prepDraft?.notes ?? '';
+		prepNotes.value = prepDraft?.notes ?? '';
 	});
 	let emitTimer: ReturnType<typeof setTimeout> | null = null;
 	$effect(() => {
 		if (readOnly) return;
 		void miPeerCount;
-		void prepNotes;
+		void prepNotes.value;
 		if (emitTimer) clearTimeout(emitTimer);
 		emitTimer = setTimeout(() => {
 			emitTimer = null;
-			ctx.emitPrepDraft({ peer_count: miPeerCount, notes: prepNotes });
+			ctx.emitPrepDraft({ peer_count: miPeerCount, notes: prepNotes.value });
 		}, 150);
 	});
 	onDestroy(() => {
@@ -85,7 +87,7 @@
 			Intent
 			<textarea
 				rows={2}
-				bind:value={prepNotes}
+				bind:value={prepNotes.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.NARRATIVE}
 				placeholder="What role will they fill, in court or otherwise?"
@@ -93,7 +95,7 @@
 		</label>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">
-			<button class="action-btn primary" onclick={submitPrep} disabled={prepBusy || !prepNotes.trim()}>
+			<button class="action-btn primary" onclick={submitPrep} disabled={prepBusy || !prepNotes.value.trim()}>
 				{prepBusy ? '…' : 'Prepare Make Introductions'}
 			</button>
 		</div>

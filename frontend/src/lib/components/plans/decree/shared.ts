@@ -13,10 +13,6 @@ import type { Plan } from '#lib/api/index.js';
 import { parseResolutionData, ownerUnleveragedAssets, resolutionActorID, planActors } from '../shared';
 import type { PlanContext } from '../types';
 
-/** What an amend box was seeded for: the plan and whose turn it is to amend. A copy of the amender after
- *  carol is bob's, so the key changes with the amender and the box is seeded again. */
-export const amendSeedKey = (planID: number, amender: number | null): string => `${planID}:${amender ?? ''}`;
-
 export function decreeScene(ctx: PlanContext, plan: Plan) {
 	const { assets, players, rankings, currentPlayerID, plans, rollActive, rollOutcome } = ctx;
 

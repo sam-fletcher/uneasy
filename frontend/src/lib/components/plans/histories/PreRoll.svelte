@@ -14,6 +14,7 @@
 	import type { ChronicleScene } from './shared';
 	import type { InvokePicks } from './picks.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import { useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
 		ctx,
@@ -34,7 +35,10 @@
 	const onRollCreated = $derived(ctx.onRollCreated);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
-	let sceneText = $state('');
+	const sceneText = useSavedPlanText(
+		() => ctx,
+		() => `${plan.id}:preroll`,
+	);
 	let preRollBusy = $state(false);
 
 	async function submitPreRoll(p: Plan) {
@@ -42,10 +46,11 @@
 		preRollBusy = true;
 		error = '';
 		try {
-			const res = await castChronicleRoll(p.id, picks.selected, sceneText.trim());
+			const sent = sceneText.sending();
+			const res = await castChronicleRoll(p.id, picks.selected, sceneText.value.trim());
 			if (res.roll) onRollCreated(res.roll);
 			picks.selected = [];
-			sceneText = '';
+			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not set the scene.';
@@ -69,7 +74,7 @@
 	<FormField label="Set the scene (this goes to the chat)">
 		<textarea
 			rows={3}
-			bind:value={sceneText}
+			bind:value={sceneText.value}
 			class="form-textarea"
 			maxlength={TEXT_LIMITS.LONG_TEXT}
 			placeholder="Describe the moment from the past you're shedding light on…"
@@ -77,7 +82,11 @@
 			required></textarea>
 	</FormField>
 	{#if scene.isPreparer}
-		<button class="action-btn primary" onclick={() => submitPreRoll(plan)} disabled={preRollBusy || !sceneText.trim()}>
+		<button
+			class="action-btn primary"
+			onclick={() => submitPreRoll(plan)}
+			disabled={preRollBusy || !sceneText.value.trim()}
+		>
 			{preRollBusy ? '…' : 'Set the scene & gather your dice'}
 		</button>
 	{/if}

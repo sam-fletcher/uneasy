@@ -79,6 +79,7 @@
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import HelpDisclosure from '#lib/components/shared/HelpDisclosure.svelte';
+	import { sendingAll, useSavedText } from '#lib/savedText.svelte.js';
 
 	interface Props {
 		gameID: string | number;
@@ -115,6 +116,9 @@
 		 * note" already covers it.
 		 */
 		isFirstScene?: boolean;
+		/** The row this scene opens: what is typed is saved for it alone (lib/savedText).
+		 *  Left out: memory only. */
+		row?: number | null;
 	}
 
 	const {
@@ -126,23 +130,27 @@
 		readOnly = false,
 		draft = null,
 		isFirstScene = false,
+		row = null,
 	}: Props = $props();
+
+	/** A typed field's saved text. A copy reads the focus player's broadcast, and saves nothing. */
+	const typed = (field: string) => useSavedText(() => (readOnly || row == null ? null : `row:${row}:scene:${field}`));
 
 	// ── Where ──────────────────────────────────────────────────────────────────
 	const secretCounts = useSecretCounts();
 
 	const holdings = $derived(assets.filter((a) => a.asset_type === 'holding' && !a.is_destroyed));
 	let selectedHoldingID = $state<number | null>(null);
-	let customLocation = $state('');
+	const customLocation = typed('location');
 
 	function selectHolding(asset: Asset) {
 		// Toggle off if already selected (single-select with cancel).
 		selectedHoldingID = selectedHoldingID === asset.id ? null : asset.id;
-		if (selectedHoldingID != null) customLocation = '';
+		if (selectedHoldingID != null) customLocation.value = '';
 	}
 
 	function onCustomInput(value: string) {
-		customLocation = value;
+		customLocation.value = value;
 		if (value.trim() !== '') selectedHoldingID = null;
 	}
 
@@ -156,14 +164,14 @@
 		{ value: 'simultaneous', label: 'Simultaneous' },
 	];
 	let timeElapsed = $state<TimeElapsed | null>(null);
-	let timeNote = $state('');
+	const timeNote = typed('time');
 
 	function selectTime(value: TimeElapsed) {
 		timeElapsed = timeElapsed === value ? null : value;
-		if (timeElapsed != null) timeNote = '';
+		if (timeElapsed != null) timeNote.value = '';
 	}
 	function onTimeNoteInput(value: string) {
-		timeNote = value;
+		timeNote.value = value;
 		if (value.trim() !== '') timeElapsed = null;
 	}
 
@@ -202,11 +210,11 @@
 	// (null / "") so the form starts blank for late joiners until the first
 	// keystroke arrives.
 	const displayHoldingID = $derived(readOnly ? (draft?.holding_id ?? null) : selectedHoldingID);
-	const displayCustomLocation = $derived(readOnly ? (draft?.custom_location ?? '') : customLocation);
+	const displayCustomLocation = $derived(readOnly ? (draft?.custom_location ?? '') : customLocation.value);
 	const displayTimeElapsed = $derived<TimeElapsed | null>(
 		readOnly ? ((draft?.time_elapsed ?? '') as TimeElapsed) || null : timeElapsed,
 	);
-	const displayTimeNote = $derived(readOnly ? (draft?.time_note ?? '') : timeNote);
+	const displayTimeNote = $derived(readOnly ? (draft?.time_note ?? '') : timeNote.value);
 	const displayPeerIDs = $derived<Set<number>>(readOnly ? new Set(draft?.present_peer_ids ?? []) : selectedPeerIDs);
 	// A typed place or time is the pick itself (typing clears the chips and the
 	// holding), so it wears the selected border once it holds text, focused or
@@ -215,8 +223,8 @@
 	const displayHasTimeText = $derived(displayTimeNote.trim() !== '');
 
 	// ── Situation ─────────────────────────────────────────────────────────────
-	let situation = $state('');
-	const displaySituation = $derived(readOnly ? (draft?.situation ?? '') : situation);
+	const situation = typed('situation');
+	const displaySituation = $derived(readOnly ? (draft?.situation ?? '') : situation.value);
 	const hasSituation = $derived(displaySituation.trim() !== '');
 
 	// ── Scene idea ────────────────────────────────────────────────────────────
@@ -341,15 +349,15 @@
 		draftTimer = null;
 		const payload: Omit<SceneSetupDraft, 'player_id'> = {
 			holding_id: selectedHoldingID,
-			custom_location: customLocation,
+			custom_location: customLocation.value,
 			time_elapsed: timeElapsed ?? '',
-			time_note: timeNote,
+			time_note: timeNote.value,
 			present_peer_ids: [...selectedPeerIDs],
 			idea: ownIdea ? [...ownIdea.lines] : [],
 			idea_asset: ownIdea?.asset ?? '',
 			idea_player_id: ownIdea?.playerID ?? 0,
 			idea_reroll: canRerollIdea,
-			situation,
+			situation: situation.value,
 		};
 		window.dispatchEvent(new CustomEvent('uneasy:scene_setup_draft', { detail: payload }));
 	}
@@ -358,13 +366,13 @@
 		if (readOnly) return;
 		// Touch every field so $effect re-runs on any change.
 		selectedHoldingID;
-		customLocation;
+		customLocation.value;
 		timeElapsed;
-		timeNote;
+		timeNote.value;
 		selectedPeerIDs;
 		ownIdea;
 		canRerollIdea;
-		situation;
+		situation.value;
 		if (draftTimer) clearTimeout(draftTimer);
 		draftTimer = setTimeout(flushDraft, 150);
 	});
@@ -401,12 +409,12 @@
 		try {
 			const params: Parameters<typeof createScene>[1] = {
 				present_peer_ids: [...selectedPeerIDs],
-				situation: situation.trim(),
+				situation: situation.value.trim(),
 			};
 			if (selectedHoldingID != null) {
 				params.location_holding_id = selectedHoldingID;
 			} else {
-				params.location_custom = customLocation.trim();
+				params.location_custom = customLocation.value.trim();
 			}
 			// Exactly one of the two, matching what the player actually chose.
 			// Sending a `?? 'moments'` fallback beside a note is what wrote a
@@ -414,9 +422,11 @@
 			if (timeElapsed != null) {
 				params.time_elapsed = timeElapsed;
 			} else {
-				params.time_note = timeNote.trim();
+				params.time_note = timeNote.value.trim();
 			}
+			const sent = sendingAll(customLocation, timeNote, situation);
 			await createScene(gameID, params);
+			sent();
 			onSceneStarted();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not start scene.';
@@ -621,7 +631,7 @@
 			aria-label="The situation"
 			placeholder="What is happening as the scene opens?"
 			value={displaySituation}
-			oninput={(e) => (situation = (e.target as HTMLTextAreaElement).value)}
+			oninput={(e) => (situation.value = (e.target as HTMLTextAreaElement).value)}
 			maxlength={TEXT_LIMITS.NARRATIVE}
 			class:selected={hasSituation && !readOnly}
 			class:theirs={hasSituation && readOnly}></textarea>

@@ -48,9 +48,10 @@
 		aqBusy = true;
 		error = '';
 		try {
+			const sent = drafts.texts.ask.sending();
 			await askQuestion(p.id, aqTargetID, drafts.aqQuestion.trim());
+			sent();
 			drafts.aqPickedID = null;
-			drafts.aqQuestion = '';
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not ask question.';

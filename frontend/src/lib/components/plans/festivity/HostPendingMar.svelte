@@ -35,12 +35,14 @@
 	import { HOST_SLOT, MAR_OPTS, standInMarOpts } from './options';
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { useSavedTextOwner } from '#lib/savedText.svelte.js';
 
 	let {
 		plan,
 		players,
 		assets,
 		amHost,
+		saveTyped = false,
 		unchosenHostMars,
 		breakRefusal,
 		blockedByOtherRoll,
@@ -63,7 +65,11 @@
 		/** The guest whose roll-and-choice is in progress, for the "waiting" note. */
 		activeRollerID: number | null;
 		onPlansChanged: () => void;
+		/** Keep what is typed on this device (lib/savedText): off on a watcher's copy. */
+		saveTyped?: boolean;
 	} = $props();
+
+	const textOwner = useSavedTextOwner();
 
 	// Whose insistence the card is answering: the oldest still unanswered.
 	const insisterID = $derived(unchosenHostMars[0] ?? null);
@@ -80,7 +86,8 @@
 	$effect.pre(() => {
 		const planID = plan.id;
 		const insister = insisterID;
-		untrack(() => draft.begin(planID, insister));
+		const owner = saveTyped ? textOwner() : null;
+		untrack(() => draft.begin(planID, insister, owner));
 	});
 
 	// break_self target: the host's main character's marginalia to tear, or a blank
@@ -149,6 +156,8 @@
 		if (busy || !picked || !ready || insisterID == null) return;
 		busy = true;
 		error = '';
+		// Taken before the request: the echo can move the card on before the reply.
+		const sent = draft.sending();
 		try {
 			const body: Parameters<typeof resolveHostMar>[1] = {
 				mar_option: picked,
@@ -158,7 +167,7 @@
 			if (picked === 'break_self') body.marginalia_id = draft.marginaliaID ?? 0;
 			if (picked === 'disagreement') body.asset_id = draft.assetID!;
 			await resolveHostMar(plan.id, body);
-			draft.clear();
+			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not settle the mar.';

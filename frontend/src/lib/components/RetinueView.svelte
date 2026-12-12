@@ -95,6 +95,7 @@
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import StarMark from '#lib/components/shared/StarMark.svelte';
 	import ToneMark from '#lib/components/shared/ToneMark.svelte';
+	import { useSavedText } from '#lib/savedText.svelte.js';
 
 	let {
 		playerId,
@@ -277,7 +278,17 @@
 	// same note if the list changes under it.
 	let editingAssetId = $state<number | null>(null);
 	let editingNoteID = $state<number | null>(null);
-	let draftText = $state('');
+	// What is in the open editor, saved per asset or note (lib/savedText). An untouched edit
+	// follows the note.
+	const draftText = useSavedText(
+		() =>
+			editingAssetId == null
+				? null
+				: editingNoteID == null
+					? `game:addnote:${editingAssetId}`
+					: `game:note:${editingNoteID}`,
+		() => assets.find((a) => a.id === editingAssetId)?.marginalia.find((n) => n.id === editingNoteID)?.text ?? '',
+	);
 	let saving = $state(false);
 	let editError = $state<string | null>(null);
 
@@ -303,7 +314,6 @@
 	async function startAdd(asset: Asset) {
 		editingAssetId = asset.id;
 		editingNoteID = null;
-		draftText = '';
 		editError = null;
 		addSuggestions = [];
 		suggestionsLoading = true;
@@ -324,17 +334,22 @@
 	}
 
 	function startEdit(asset: Asset, m: Marginalium) {
+		// Opened afresh: words saved against a note that has changed since are not offered.
+		if (editingNoteID !== m.id) draftText.reset();
 		editingAssetId = asset.id;
 		editingNoteID = m.id;
-		draftText = m.text;
 		editError = null;
 	}
 
-	function cancelEdit() {
+	function closeEdit() {
 		editingAssetId = null;
 		editingNoteID = null;
-		draftText = '';
 		editError = null;
+	}
+	/** Cancel throws the words away. */
+	function cancelEdit() {
+		draftText.clear();
+		closeEdit();
 	}
 
 	/**
@@ -351,10 +366,11 @@
 	}
 
 	async function saveEdit(asset: Asset) {
-		const text = draftText.trim();
+		const text = draftText.value.trim();
 		if (editingAssetId !== asset.id || !text || saving || editedNoteLost(asset)) return;
 		saving = true;
 		editError = null;
+		const sent = draftText.sending();
 		try {
 			if (editingNoteID == null) {
 				await addMarginalia(asset.id, text);
@@ -364,7 +380,8 @@
 				await updateMarginalia(asset.id, m.position, text);
 			}
 			// WS events (MarginaliaAdded / MarginaliaUpdated) update the asset prop.
-			cancelEdit();
+			sent();
+			closeEdit();
 		} catch (e) {
 			editError = e instanceof Error ? e.message : 'Could not save.';
 		} finally {
@@ -377,24 +394,30 @@
 	// on blur: tapping Cancel would blur the field first and save what you meant
 	// to abandon.
 	let renamingAssetId = $state<number | null>(null);
-	let renameDraft = $state('');
+	const renameDraft = useSavedText(
+		() => (renamingAssetId == null ? null : `game:rename:${renamingAssetId}`),
+		() => assets.find((a) => a.id === renamingAssetId)?.name ?? '',
+	);
 	let renameSaving = $state(false);
 	let renameError = $state<string | null>(null);
 
 	function startRename(asset: Asset) {
+		if (renamingAssetId !== asset.id) renameDraft.reset();
 		renamingAssetId = asset.id;
-		renameDraft = asset.name;
 		renameError = null;
 	}
 
-	function cancelRename() {
+	function closeRename() {
 		renamingAssetId = null;
-		renameDraft = '';
 		renameError = null;
+	}
+	function cancelRename() {
+		renameDraft.clear();
+		closeRename();
 	}
 
 	async function saveRename(asset: Asset) {
-		const text = renameDraft.trim();
+		const text = renameDraft.value.trim();
 		if (renamingAssetId !== asset.id || !text || renameSaving) return;
 		if (text === asset.name) {
 			cancelRename();
@@ -402,9 +425,11 @@
 		}
 		renameSaving = true;
 		renameError = null;
+		const sent = renameDraft.sending();
 		try {
 			await updateAsset(asset.id, { name: text });
-			cancelRename();
+			sent();
+			closeRename();
 		} catch (e) {
 			renameError = e instanceof Error ? e.message : 'Could not rename.';
 		} finally {
@@ -512,7 +537,7 @@
 
 	// ── Secrets (any viewer, any asset) ─────────────────────────────────────
 	let writingSecretFor = $state<number | null>(null);
-	let newSecretText = $state('');
+	const newSecretText = useSavedText(() => (writingSecretFor == null ? null : `game:secret:${writingSecretFor}`));
 	let secretSaving = $state(false);
 	let secretError = $state<string | null>(null);
 
@@ -528,24 +553,28 @@
 
 	function startSecret(assetId: number) {
 		writingSecretFor = assetId;
-		newSecretText = '';
 		secretError = null;
 	}
 
-	function cancelSecret() {
+	function closeSecret() {
 		writingSecretFor = null;
-		newSecretText = '';
 		secretError = null;
+	}
+	function cancelSecret() {
+		newSecretText.clear();
+		closeSecret();
 	}
 
 	async function saveSecret(asset: Asset) {
-		const text = newSecretText.trim();
+		const text = newSecretText.value.trim();
 		if (!text || secretSaving) return;
 		secretSaving = true;
 		secretError = null;
+		const sent = newSecretText.sending();
 		try {
 			await writeSecret(asset.id, text);
-			cancelSecret();
+			sent();
+			closeSecret();
 			onSecretsChanged?.();
 		} catch (e) {
 			secretError = e instanceof Error ? e.message : 'Could not write secret.';
@@ -570,10 +599,11 @@
 	// Reset edit state when the player being viewed changes.
 	$effect(() => {
 		void playerId;
-		cancelEdit();
-		cancelRename();
+		// Closed, not cancelled: what was typed stays saved.
+		closeEdit();
+		closeRename();
 		cancelMcSwap();
-		cancelSecret();
+		closeSecret();
 		openState = {};
 	});
 
@@ -714,7 +744,7 @@
 							<textarea
 								class="editor-input"
 								placeholder="Write a marginalia…"
-								bind:value={draftText}
+								bind:value={draftText.value}
 								disabled={saving}
 								rows={3}
 								maxlength={TEXT_LIMITS.MARGINALIA}
@@ -746,7 +776,7 @@
 									type="button"
 									class="action-btn primary"
 									onclick={() => saveEdit(asset)}
-									disabled={saving || !draftText.trim() || editedNoteLost(asset)}
+									disabled={saving || !draftText.value.trim() || editedNoteLost(asset)}
 								>
 									{saving ? '…' : 'Save'}
 								</button>
@@ -762,7 +792,7 @@
 								<div class="editor">
 									<SuggestionPicker
 										suggestions={addSuggestions}
-										bind:value={draftText}
+										bind:value={draftText.value}
 										loading={suggestionsLoading}
 										placeholder="Write a marginalia…"
 										multiline
@@ -785,7 +815,7 @@
 											type="button"
 											class="action-btn primary"
 											onclick={() => saveEdit(asset)}
-											disabled={saving || !draftText.trim() || asset.is_destroyed}
+											disabled={saving || !draftText.value.trim() || asset.is_destroyed}
 										>
 											{saving ? '…' : 'Save'}
 										</button>
@@ -823,7 +853,7 @@
 									type="button"
 									class="action-btn primary"
 									onclick={() => saveRename(asset)}
-									disabled={renameSaving || !renameDraft.trim()}
+									disabled={renameSaving || !renameDraft.value.trim()}
 								>
 									{renameSaving ? '…' : 'Save'}
 								</button>
@@ -850,7 +880,7 @@
 							class="rename-input"
 							type="text"
 							aria-label={`Rename ${asset.name}`}
-							bind:value={renameDraft}
+							bind:value={renameDraft.value}
 							disabled={renameSaving}
 							maxlength={TEXT_LIMITS.NAME}
 							onkeydown={(e) => {
@@ -933,7 +963,7 @@
 												<textarea
 													class="editor-input"
 													placeholder="What is this asset helping you hide?"
-													bind:value={newSecretText}
+													bind:value={newSecretText.value}
 													disabled={secretSaving}
 													rows={4}
 													maxlength={TEXT_LIMITS.NARRATIVE}
@@ -974,7 +1004,7 @@
 														type="button"
 														class="action-btn primary"
 														onclick={() => saveSecret(asset)}
-														disabled={secretSaving || !newSecretText.trim()}
+														disabled={secretSaving || !newSecretText.value.trim()}
 													>
 														{secretSaving ? '…' : 'Save'}
 													</button>

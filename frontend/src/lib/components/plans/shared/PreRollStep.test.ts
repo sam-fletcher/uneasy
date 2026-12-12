@@ -7,8 +7,8 @@ import PreRollStep from './PreRollStep.svelte';
  * promises is checked once here: the actor gets the book's prompt, one field per
  * entry, and a submit that is dead until every field has text; everyone else gets
  * no form at all, and no line either: the open step's heading says who is owed.
- * Rendered through svelte/server (no jsdom in this suite), so the pre-fill — an
- * $effect — and the click are out of reach; the real-browser pass covers them.
+ * Rendered through svelte/server (no jsdom in this suite), so typing and the click
+ * are out of reach; the real-browser pass covers them.
  */
 
 const fields = [
@@ -21,6 +21,8 @@ const props = {
 	prompt: "State the rumor you plan to spread and explain how you're spreading it.",
 	fields,
 	busy: false,
+	ctx: {},
+	step: '9:preroll',
 	onSubmit: () => {},
 };
 
@@ -34,6 +36,13 @@ describe('PreRollStep', () => {
 		// Why the step exists, said to the person writing it.
 		expect(body).toContain('The table reads this before anyone decides');
 		expect(body).toMatch(/<button[^>]*disabled[^>]*>\s*Post &amp; open the roll/);
+	});
+
+	it('starts a field from its preparation sketch, and says so', () => {
+		const sketched = [{ ...fields[0], draft: 'The duke owes money' }, fields[1]];
+		const { body } = render(PreRollStep, { props: { ...props, fields: sketched, canAct: true } });
+		expect(body).toMatch(/<textarea[^>]*>The duke owes money<\/textarea>/);
+		expect(body).toContain('Starts from your preparation note');
 	});
 
 	it('gives everyone else no form, and no waiting line (the heading says who)', () => {

@@ -78,6 +78,8 @@
 		asVoice,
 		composeAffix,
 		mentionsPlayer,
+		pickList,
+		savedEdit,
 		saysFrame,
 		type PickedMention,
 		type Voice,
@@ -103,6 +105,15 @@
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import ToneMark from '#lib/components/shared/ToneMark.svelte';
 	import PaneName from '#lib/components/table/PaneName.svelte';
+	import {
+		SavedJson,
+		readJson,
+		readSaved,
+		savedKey,
+		useSavedText,
+		useSavedTextOwner,
+		writeSaved,
+	} from '#lib/savedText.svelte.js';
 
 	// System-log bodies carry a tiny server-written markup subset — **asset
 	// names** and @@id|player names@@ — parsed in #lib/logMarkup (which also
@@ -725,15 +736,23 @@
 	// The field itself (the box that grows, the grey frame, the @ list) is
 	// chat/ComposerField, shared with the edit field; this holds what is sent.
 	let composer = $state<ReturnType<typeof ComposerField> | null>(null);
-	let newBody = $state('');
+	// Both saved on this device (lib/savedText): the words, and the names picked in them, without
+	// which a restored "@name" would ping nobody.
+	const newBody = useSavedText(() => 'game:chat');
+	const savedPicks = new SavedJson(
+		useSavedText(() => 'game:chat:picks'),
+		pickList,
+		[],
+	);
 	// The names picked from the @ list that are still in the box.
-	let picks = $state<PickedMention[]>([]);
+	const picks = $derived(savedPicks.value);
+	const setPicks = (next: PickedMention[]) => (savedPicks.value = next);
 	// What the app adds around the words, in grey (null as yourself).
 	const affix = $derived(
 		composeAffix(
 			speakingAsAssetID != null ? voice : null,
 			selectedPersona?.kind === 'asset' ? selectedPersona.label : null,
-			newBody,
+			newBody.value,
 		),
 	);
 	let sending = $state(false);
@@ -754,7 +773,7 @@
 	}
 
 	async function send() {
-		const body = newBody.trim();
+		const body = newBody.value.trim();
 		if (!body || sending) return;
 		sending = true;
 		error = '';
@@ -773,8 +792,8 @@
 			// the send must fail like any other (the text stays) rather than leave Send
 			// stuck on "sending".
 			const wire = applyPickedMentions(body, sentPicks);
-			newBody = '';
-			picks = [];
+			newBody.value = '';
+			setPicks([]);
 			// A send starts the next message over: an Escape on the last one's "@" must
 			// not keep the list shut for this one's.
 			composer?.resetMentions();
@@ -787,9 +806,9 @@
 			scrollToBottomNow();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not send.';
-			if (!newBody) {
-				newBody = body;
-				picks = sentPicks;
+			if (!newBody.value) {
+				newBody.value = body;
+				setPicks(sentPicks);
 			} else error += ' Unsent message: ' + body;
 		} finally {
 			sending = false;
@@ -806,7 +825,7 @@
 		}
 		if (
 			e.key === 'ArrowUp' &&
-			newBody === '' &&
+			newBody.value === '' &&
 			editableID != null &&
 			!e.shiftKey &&
 			!e.altKey &&
@@ -867,10 +886,12 @@
 		if (editing?.postID === postID) return;
 		const { text, picks: names } = namesForEdit(post.body, players, assets);
 		const v = post.speaking_as_asset_id != null ? asVoice(post.voice) : null;
+		// What was typed the last time this message was being edited, if it was left unsaved.
+		const saved = readJson(readSaved(editKey(postID), text.trim()), savedEdit);
 		editing = {
 			postID,
-			body: text,
-			picks: names,
+			body: saved?.body ?? text,
+			picks: saved?.picks ?? names,
 			hasVoice: v != null,
 			voice: v ?? 'says',
 			origBody: text.trim(),
@@ -890,7 +911,17 @@
 		});
 	}
 
+	const textOwner = useSavedTextOwner();
+	const editKey = (postID: number) => savedKey(textOwner(), `game:chatedit:${postID}`);
+	$effect(() => {
+		if (!editing) return;
+		const { postID, body, picks: names, origBody } = editing;
+		const unsaved = body.trim() === origBody ? null : JSON.stringify({ body, picks: names });
+		writeSaved(editKey(postID), unsaved, origBody);
+	});
+
 	function cancelEdit() {
+		if (editing) writeSaved(editKey(editing.postID), null);
 		editing = null;
 	}
 
@@ -908,6 +939,7 @@
 		// Guarded: a second tap or Enter while the request is out does nothing.
 		ed.saving = true;
 		ed.error = '';
+		const key = editKey(ed.postID);
 		try {
 			// The names go back to tokens exactly as a send does it.
 			const wire = applyPickedMentions(body, ed.picks);
@@ -917,6 +949,7 @@
 			// The socket carries it to everyone, this tab included; replacing here too
 			// shows it without waiting for it, and is the same post twice.
 			replacePost(feed, post);
+			writeSaved(key, null);
 			if (editing?.postID === ed.postID) editing = null;
 		} catch (e) {
 			// A 409 here means a newer message of yours arrived (another tab): the
@@ -1660,8 +1693,8 @@
 		<div class="compose-row">
 			<ComposerField
 				bind:this={composer}
-				bind:value={newBody}
-				bind:picks
+				bind:value={newBody.value}
+				bind:picks={() => picks, setPicks}
 				{affix}
 				{speakingAsAssetID}
 				{currentPlayerID}
@@ -1683,7 +1716,7 @@
 				aria-busy={sending ? 'true' : 'false'}
 				onmousedown={(e) => e.preventDefault()}
 				onclick={send}
-				disabled={sending || !newBody.trim()}
+				disabled={sending || !newBody.value.trim()}
 			>
 				<span class="send-glyph"><SendGlyph size={20} /></span>
 			</button>

@@ -14,6 +14,7 @@
 	import { LAST_STEP_TEXT, type PropagandaScene } from './shared';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import { planActors } from '../shared';
+	import { sendingAll, useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
 		ctx,
@@ -35,19 +36,29 @@
 	// Make Demands has one, else the preparer (the server's AssetRecipientForPlan).
 	const recipientID = $derived(planActors(plan, ctx.plans).recipientID);
 
-	let changesText = $state('');
-	let artifactName = $state('');
-	let artifactMarginalia = $state('');
+	const changesText = useSavedPlanText(
+		() => ctx,
+		() => `${plan.id}:artifact:changes`,
+	);
+	const artifactName = useSavedPlanText(
+		() => ctx,
+		() => `${plan.id}:artifact:name`,
+	);
+	const artifactMarginalia = useSavedPlanText(
+		() => ctx,
+		() => `${plan.id}:artifact:marginalia`,
+	);
 	let nameBusy = $state(false);
 	async function submitArtifactName(p: Plan) {
-		if (nameBusy || !changesText.trim() || !artifactName.trim() || !artifactMarginalia.trim()) return;
+		if (nameBusy || !changesText.value.trim() || !artifactName.value.trim() || !artifactMarginalia.value.trim()) return;
 		nameBusy = true;
 		error = '';
 		try {
-			await createArtifact(p.id, changesText.trim(), artifactName.trim(), [artifactMarginalia.trim()]);
-			changesText = '';
-			artifactName = '';
-			artifactMarginalia = '';
+			const sent = sendingAll(changesText, artifactName, artifactMarginalia);
+			await createArtifact(p.id, changesText.value.trim(), artifactName.value.trim(), [
+				artifactMarginalia.value.trim(),
+			]);
+			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not author the artifact.';
@@ -70,7 +81,7 @@
 		<span class="form-label-text">The changes society undergoes</span>
 		<textarea
 			rows={3}
-			bind:value={changesText}
+			bind:value={changesText.value}
 			class="form-textarea"
 			maxlength={TEXT_LIMITS.LONG_TEXT}
 			disabled={nameBusy}
@@ -79,14 +90,14 @@
 	<AssetCreationForm
 		{gameID}
 		assetType="artifact"
-		bind:name={artifactName}
-		bind:marginalia={artifactMarginalia}
+		bind:name={artifactName.value}
+		bind:marginalia={artifactMarginalia.value}
 		disabled={nameBusy}
 	/>
 	<button
 		class="action-btn primary"
 		onclick={() => submitArtifactName(plan)}
-		disabled={nameBusy || !changesText.trim() || !artifactName.trim() || !artifactMarginalia.trim()}
+		disabled={nameBusy || !changesText.value.trim() || !artifactName.value.trim() || !artifactMarginalia.value.trim()}
 	>
 		{nameBusy ? '…' : 'Create artifact'}
 	</button>

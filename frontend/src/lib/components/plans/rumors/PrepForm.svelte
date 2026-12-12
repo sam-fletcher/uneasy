@@ -11,6 +11,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { onDestroy } from 'svelte';
 	import { preparePlan } from '#lib/api/index.js';
+	import { sendingAll, useSavedPrepText } from '#lib/savedText.svelte.js';
 	import { spreadRumorsPrepDraft } from '#lib/plans/prepDraft.js';
 	import PlayerChips from '../PlayerChips.svelte';
 	import CardPicker from '../CardPicker.svelte';
@@ -51,14 +52,18 @@
 	const mirrorKeptSecret = $derived(prepDraft?.keep_secret === true);
 
 	let prepTargetAssetID = $state<number | null>(null);
-	let prepNotes = $state('');
+	const prepNotes = useSavedPrepText(() => ctx, 'spread_rumors');
 	let prepBusy = $state(false);
 	let prepError = $state('');
 
 	// "Keep it secret for now": the rumor text is written on the underside of one
 	// of the preparer's own assets instead of announced openly. prepSecretAssetID
 	// is which own asset holds it.
-	let prepKeepSecret = $state(false);
+	// Saved with the words, though it is a tick and not typing: a secret rumor restored with
+	// the box unticked would go out to the whole table on the next tap.
+	const keptSecret = useSavedPrepText(() => ctx, 'spread_rumors:secret');
+	const prepKeepSecret = $derived(keptSecret.value === 'yes');
+	const setKeepSecret = (on: boolean) => (keptSecret.value = on ? 'yes' : '');
 	let prepSecretAssetID = $state<number | null>(null);
 
 	const intactAssets = $derived(assets.filter((a) => !a.is_destroyed));
@@ -112,7 +117,7 @@
 		// An open rumor may be left unwritten: it is stated at the pre-roll (book p.59;
 		// rulings, Spread Rumors, 2026-11-26). A secret one always has words, so the
 		// server refuses it blank too.
-		if (prepKeepSecret && !prepNotes.trim()) {
+		if (prepKeepSecret && !prepNotes.value.trim()) {
 			prepError = 'Write the rumor you are keeping secret.';
 			return;
 		}
@@ -123,15 +128,15 @@
 		prepBusy = true;
 		prepError = '';
 		try {
+			const sent = sendingAll(prepNotes, keptSecret);
 			await preparePlan(gameID, {
 				plan_type: 'spread_rumors',
 				target_asset_id: prepTargetAssetID,
-				preparation_notes: prepNotes.trim(),
+				preparation_notes: prepNotes.value.trim(),
 				secret_asset_id: prepKeepSecret ? prepSecretAssetID : undefined,
 			});
 			prepTargetAssetID = null;
-			prepNotes = '';
-			prepKeepSecret = false;
+			sent();
 			prepSecretAssetID = null;
 			onPlanPrepared();
 		} catch (e) {
@@ -145,7 +150,7 @@
 		if (!readOnly) return;
 		prepFilterOwnerID = prepDraft?.filter_owner_id ?? null;
 		prepTargetAssetID = prepDraft?.target_asset_id ?? null;
-		prepKeepSecret = prepDraft?.keep_secret ?? false;
+		setKeepSecret(prepDraft?.keep_secret ?? false);
 		prepSecretAssetID = prepDraft?.secret_asset_id ?? null;
 	});
 	let emitTimer: ReturnType<typeof setTimeout> | null = null;
@@ -253,7 +258,7 @@
 				Rumor
 				<textarea
 					rows={3}
-					bind:value={prepNotes}
+					bind:value={prepNotes.value}
 					class="form-textarea"
 					maxlength={TEXT_LIMITS.NARRATIVE}
 					placeholder={prepKeepSecret
@@ -263,7 +268,7 @@
 		{/if}
 
 		<Checkbox
-			bind:checked={prepKeepSecret}
+			bind:checked={() => prepKeepSecret, setKeepSecret}
 			theirs={readOnly}
 			label="Keep it secret for now"
 			description="Hide the rumor under one of your own assets instead of announcing it. Others won't see the text until you spread it."
@@ -290,7 +295,7 @@
 				onclick={submitPrep}
 				disabled={prepBusy ||
 					prepTargetAssetID == null ||
-					(prepKeepSecret && (!prepNotes.trim() || prepSecretAssetID == null))}
+					(prepKeepSecret && (!prepNotes.value.trim() || prepSecretAssetID == null))}
 			>
 				{prepBusy ? '…' : 'Prepare Spread Rumors'}
 			</button>

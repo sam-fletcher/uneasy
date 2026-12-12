@@ -32,6 +32,7 @@
 	} from './options';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { sendingAll, useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
 		plan,
@@ -100,15 +101,21 @@
 	}
 
 	let pickedChoice = $state<string | null>(null);
-	let rumorText = $state('');
-	let peerName = $state('');
-	let peerMarginalia = $state('');
+	// The typed words, saved on this device per plan (lib/savedText).
+	const typed = (field: string) =>
+		useSavedPlanText(
+			() => ctx,
+			() => `${plan.id}:turn:${field}`,
+		);
+	const rumorText = typed('rumor');
+	const peerName = typed('name');
+	const peerMarginalia = typed('marginalia');
 	let pickedAssetID = $state<number | null>(null);
 	let pickedMargID = $state<number | null>(null);
 	let pickedDuelTargetID = $state<number | null>(null);
 	// The duel's terms, named by a challenger as Propose Duel's preparation does.
 	let pickedDuelType = $state<'arms' | 'wits'>('arms');
-	let pickedDuelPlace = $state('');
+	const pickedDuelPlace = typed('duelplace');
 	let pickerBusy = $state(false);
 	let pickerError = $state('');
 
@@ -162,14 +169,14 @@
 		switch (pickedChoice) {
 			case 'challenge_duel':
 				return (
-					challengeReady(pickedDuelTargetID, pickedDuelPlace) &&
+					challengeReady(pickedDuelTargetID, pickedDuelPlace.value) &&
 					refusalOf(fest, 'challenge_target', pickedDuelTargetID) == null
 				);
 			case 'introduce_peer':
-				return peerName.trim().length > 0 && peerMarginalia.trim().length > 0;
+				return peerName.value.trim().length > 0 && peerMarginalia.value.trim().length > 0;
 			case 'spread_rumor':
 			case 'rumor_about_you':
-				return rumorText.trim().length > 0;
+				return rumorText.value.trim().length > 0;
 			case 'take_center_peer':
 			case 'disagreement':
 				return pickedAssetID != null;
@@ -186,14 +193,10 @@
 		if (plan.id !== lastPlanID) {
 			lastPlanID = plan.id;
 			pickedChoice = null;
-			rumorText = '';
-			peerName = '';
-			peerMarginalia = '';
 			pickedAssetID = null;
 			pickedMargID = null;
 			pickedDuelTargetID = null;
 			pickedDuelType = 'arms';
-			pickedDuelPlace = '';
 			pickerError = '';
 		}
 	});
@@ -202,17 +205,19 @@
 		if (pickerBusy || !pickedChoice) return;
 		pickerBusy = true;
 		pickerError = '';
+		// A turn taken empties all four fields, whichever the option used.
+		const sent = sendingAll(rumorText, peerName, peerMarginalia, pickedDuelPlace);
 		try {
 			if (myEffectiveOutcome === 'make' && pickedChoice === 'challenge_duel') {
 				if (pickedDuelTargetID == null) {
 					pickerError = 'Pick a target.';
 					return;
 				}
-				if (!pickedDuelPlace.trim()) {
+				if (!pickedDuelPlace.value.trim()) {
 					pickerError = 'Describe the location of the duel.';
 					return;
 				}
-				await challengeDuel(plan.id, pickedDuelTargetID, pickedDuelType, pickedDuelPlace.trim());
+				await challengeDuel(plan.id, pickedDuelTargetID, pickedDuelType, pickedDuelPlace.value.trim());
 			} else {
 				const body: {
 					choice: string;
@@ -224,15 +229,15 @@
 					marginalia_id?: number;
 				} = { choice: pickedChoice };
 				if (pickedChoice === 'spread_rumor' || pickedChoice === 'rumor_about_you') {
-					body.rumor_text = rumorText.trim();
+					body.rumor_text = rumorText.value.trim();
 				}
 				if (pickedChoice === 'introduce_peer') {
-					if (!peerName.trim() || !peerMarginalia.trim()) {
+					if (!peerName.value.trim() || !peerMarginalia.value.trim()) {
 						pickerError = 'Name the new peer, with one marginalia.';
 						return;
 					}
-					body.peer_name = peerName.trim();
-					body.peer_marginalia = [peerMarginalia.trim()];
+					body.peer_name = peerName.value.trim();
+					body.peer_marginalia = [peerMarginalia.value.trim()];
 				}
 				if (pickedChoice === 'disagreement') {
 					if (pickedAssetID == null) {
@@ -265,16 +270,13 @@
 				await guestChoice(plan.id, body);
 			}
 			pickedChoice = null;
-			rumorText = '';
-			peerName = '';
-			peerMarginalia = '';
+			sent();
 			pickedAssetID = null;
 			// Cleared alongside pickedAssetID: 0 is the blank-asset sentinel, so a
 			// stale value would read as a live pick rather than "nothing chosen".
 			pickedMargID = null;
 			pickedDuelTargetID = null;
 			pickedDuelType = 'arms';
-			pickedDuelPlace = '';
 			onPlansChanged();
 		} catch (e) {
 			pickerError = e instanceof Error ? e.message : 'Could not submit choice.';
@@ -345,7 +347,7 @@
 				Rumor text
 				<textarea
 					rows={2}
-					bind:value={rumorText}
+					bind:value={rumorText.value}
 					class="form-textarea"
 					maxlength={TEXT_LIMITS.LONG_TEXT}
 					placeholder="What does the rumor say?"></textarea>
@@ -354,8 +356,8 @@
 			<AssetCreationForm
 				gameID={plan.game_id}
 				assetType="peer"
-				bind:name={peerName}
-				bind:marginalia={peerMarginalia}
+				bind:name={peerName.value}
+				bind:marginalia={peerMarginalia.value}
 				disabled={pickerBusy}
 			/>
 		{:else if pickedChoice === 'take_center_peer'}
@@ -414,7 +416,7 @@
 					<p class="choices-note muted">This challenge must be accepted.</p>
 				{/if}
 			</FormField>
-			<DuelTermsFields bind:duelType={pickedDuelType} bind:place={pickedDuelPlace} />
+			<DuelTermsFields bind:duelType={pickedDuelType} bind:place={pickedDuelPlace.value} />
 		{/if}
 
 		{#if pickerError}<ErrorText message={pickerError} variant="panel" />{/if}
