@@ -6,7 +6,8 @@
   retinue. Two small marks say the only two things worth saying here:
 
       a clock       the game is waiting on this player. Bright gold on you,
-                    secondary on everyone else.
+                    secondary on everyone else. It slides in and out of the chip
+                    when the player is watching (ChipClock).
       a red badge   on YOUR chip only, on its top-right corner: one or more of
                     your assets is one tear from destruction but still has an
                     empty marginalia slot (the door it opens is your retinue,
@@ -43,7 +44,7 @@
 	import '#lib/components/shared/chip.css';
 	import { tick } from 'svelte';
 	import type { Player } from '#lib/api/index.js';
-	import ClockMark from '#lib/components/shared/ClockMark.svelte';
+	import ChipClock from '#lib/components/table/ChipClock.svelte';
 	import CornerMark from '#lib/components/shared/CornerMark.svelte';
 
 	interface Props {
@@ -139,9 +140,7 @@
 				onclick={() => onSelect(player.id)}
 			>
 				<PlayerName {player} name={isMe ? 'You' : player.display_name} label fixed />
-				{#if waiting}
-					<ClockMark tone={isMe ? 'you' : 'other'} />
-				{/if}
+				<ChipClock {waiting} {isMe} />
 				{#if atRisk}
 					<!-- The chip's aria-label says it in words. -->
 					<CornerMark tone="act" />
@@ -228,8 +227,8 @@
 		--corner-right: -1px;
 		flex: none;
 		/* The name and the waiting clock after it sit 4px apart (--space-1), as the
-		   shape sits from the name. CornerMark is absolutely placed, so the gap never
-		   reaches it. */
+		   shape sits from the name. ChipClock's window covers the gap and the chip's
+		   right padding. CornerMark is absolutely placed, so the gap never reaches it. */
 		gap: var(--space-1);
 	}
 
