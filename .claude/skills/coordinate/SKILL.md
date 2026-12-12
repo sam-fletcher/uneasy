@@ -1,6 +1,6 @@
 ---
 name: coordinate
-description: The coordinating session's working agreement — keep the queue moving, write briefs, choose each session's model, start design boards, route merge conflicts, hand over. Use when you are the coordinating session (the main checkout, planning and reviewing rather than building): at its start, after every session report, merge notice or review, and before writing any brief.
+description: "The coordinating session's working agreement — keep the queue moving, write briefs, choose each session's model, start design boards, route merge conflicts, hand over. Use when you are the coordinating session (the main checkout, planning and reviewing rather than building): at its start, after every session report, merge notice or review, and before writing any brief."
 ---
 
 # Coordinating
