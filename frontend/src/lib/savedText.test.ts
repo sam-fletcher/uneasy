@@ -1,0 +1,311 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+	SavedJson,
+	SavedText,
+	stringList,
+	stringRecord,
+	SAVED_MAX_AGE_MS,
+	clearAllSaved,
+	savedKey,
+	pruneSaved,
+	readSaved,
+	writeSaved,
+	type TableProgress,
+} from './savedText.svelte';
+import { logout } from './api/accounts';
+
+/** localStorage, as much of it as the module uses. */
+class FakeStorage {
+	map = new Map<string, string>();
+	get length() {
+		return this.map.size;
+	}
+	key(i: number) {
+		return [...this.map.keys()][i] ?? null;
+	}
+	getItem(k: string) {
+		return this.map.get(k) ?? null;
+	}
+	setItem(k: string, v: string) {
+		this.map.set(k, v);
+	}
+	removeItem(k: string) {
+		this.map.delete(k);
+	}
+}
+
+let storage: FakeStorage;
+beforeEach(() => {
+	storage = new FakeStorage();
+	vi.stubGlobal('window', { localStorage: storage });
+});
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.useRealTimers();
+});
+
+const ME = { gameID: 4, playerID: 9 };
+const keyFor = (scope: string) => savedKey(ME, scope)!;
+
+/** Saved text whose step the test can move, as a component's props would. */
+function movable(scope: string | null, initial?: () => string) {
+	const at = { scope };
+	return { at, field: new SavedText(() => savedKey(ME, at.scope), initial) };
+}
+
+describe('savedKey', () => {
+	it('names the game, the seat and the step', () => {
+		expect(savedKey(ME, 'plan:3:counter')).toBe('uneasy:text:4:9:plan:3:counter');
+	});
+
+	it('is null without a seat or a step', () => {
+		expect(savedKey(null, 'game:chat')).toBeNull();
+		expect(savedKey(ME, null)).toBeNull();
+	});
+});
+
+describe('SavedText', () => {
+	it('keeps what was typed for the next field on the same step', () => {
+		movable('plan:3:counter').field.value = 'half a rumo';
+		expect(movable('plan:3:counter').field.value).toBe('half a rumo');
+	});
+
+	it('never shows one step, plan, game or seat the words of another', () => {
+		movable('plan:3:counter').field.value = 'mine alone';
+		expect(movable('plan:4:counter').field.value).toBe('');
+		expect(movable('plan:3:truth').field.value).toBe('');
+		expect(new SavedText(() => savedKey({ gameID: 5, playerID: 9 }, 'plan:3:counter')).value).toBe('');
+		expect(new SavedText(() => savedKey({ gameID: 4, playerID: 10 }, 'plan:3:counter')).value).toBe('');
+	});
+
+	it('follows its step when the holder outlives it', () => {
+		const { at, field } = movable('row:2:prep');
+		field.value = 'row two';
+		at.scope = 'row:3:prep';
+		expect(field.value).toBe('');
+		field.value = 'row three';
+		at.scope = 'row:2:prep';
+		expect(field.value).toBe('row two');
+	});
+
+	it('saves nothing with no step, and does not carry that text onto one', () => {
+		const { at, field } = movable(null);
+		field.value = "bob's text, mirrored";
+		expect(field.value).toBe("bob's text, mirrored");
+		expect(storage.length).toBe(0);
+		at.scope = 'row:2:prep';
+		expect(field.value).toBe('');
+	});
+
+	it('shows the initial text until the player has their own, and saves only that', () => {
+		let law = 'No hats indoors.';
+		const { field } = movable('plan:3:amend', () => law);
+		expect(field.value).toBe('No hats indoors.');
+		law = 'No hats at all.';
+		expect(field.value).toBe('No hats at all.');
+		field.value = '';
+		// An emptied field stays empty, rather than springing back to the initial text.
+		expect(movable('plan:3:amend', () => law).field.value).toBe('');
+		field.value = law;
+		expect(storage.length).toBe(0);
+	});
+
+	it('is forgotten once sent, at the step it was sent from', () => {
+		const { at, field } = movable('row:2:prep');
+		field.value = 'sent words';
+		const sent = field.sending();
+		// The server's echo moves the table on before the reply arrives.
+		at.scope = 'row:3:prep';
+		field.value = 'already typing the next';
+		sent();
+		expect(readSaved(keyFor('row:2:prep'))).toBeNull();
+		expect(readSaved(keyFor('row:3:prep'))).toBe('already typing the next');
+		expect(field.value).toBe('already typing the next');
+	});
+
+	it('empties the field it was sent from', () => {
+		const { field } = movable('row:2:prep');
+		field.value = 'sent words';
+		field.sending()();
+		expect(field.value).toBe('');
+		expect(storage.length).toBe(0);
+	});
+
+	it('keeps a refused text: nothing is dropped until told', () => {
+		const { field } = movable('row:2:prep');
+		field.value = 'refused words';
+		field.sending();
+		expect(movable('row:2:prep').field.value).toBe('refused words');
+	});
+
+	it('survives storage that refuses', () => {
+		storage.setItem = () => {
+			throw new Error('QuotaExceededError');
+		};
+		const { field } = movable('game:chat');
+		field.value = 'still on screen';
+		expect(field.value).toBe('still on screen');
+	});
+});
+
+describe('clearAllSaved', () => {
+	it('drops all saved text and leaves everything else', () => {
+		writeSaved(keyFor('game:chat'), 'a');
+		writeSaved(savedKey({ gameID: 8, playerID: 1 }, 'row:1:prep'), 'b');
+		storage.setItem('uneasy.chat.hideEdits', 'false');
+		clearAllSaved();
+		expect([...storage.map.keys()]).toEqual(['uneasy.chat.hideEdits']);
+	});
+});
+
+describe('sign-out', () => {
+	const answer = (status: number) =>
+		vi.stubGlobal('fetch', async () => new Response(status === 204 ? null : '{"error":"no"}', { status }));
+
+	it('clears it once the server has signed the account out', async () => {
+		writeSaved(keyFor('game:chat'), 'unsent');
+		answer(204);
+		await logout();
+		expect(storage.map.size).toBe(0);
+	});
+
+	it('keeps them when signing out fails', async () => {
+		writeSaved(keyFor('game:chat'), 'unsent');
+		answer(500);
+		await expect(logout()).rejects.toThrow();
+		expect(readSaved(keyFor('game:chat'))).toBe('unsent');
+	});
+});
+
+describe('pruneSaved', () => {
+	it('drops text older than the limit, and never offers them before that', () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(0);
+		writeSaved(keyFor('game:chat'), 'old');
+		vi.setSystemTime(SAVED_MAX_AGE_MS + 1);
+		writeSaved(keyFor('game:tone'), 'new');
+		expect(readSaved(keyFor('game:chat'))).toBeNull();
+		pruneSaved();
+		expect([...storage.map.keys()]).toEqual([keyFor('game:tone')]);
+	});
+
+	const table: TableProgress = {
+		owner: ME,
+		phase: 'main_event',
+		currentRow: 5,
+		plans: [
+			{ id: 1, status: 'resolved', plan_type: 'seek_answers' },
+			{ id: 2, status: 'resolving', plan_type: 'seek_answers' },
+			{ id: 3, status: 'resolved', plan_type: 'make_war' },
+			{ id: 4, status: 'cancelled', plan_type: 'make_war' },
+		],
+	};
+
+	/** Writes each scope, prunes against `t`, and says which are left. */
+	function left(scopes: string[], t: TableProgress): string[] {
+		for (const s of scopes) writeSaved(keyFor(s), 'words');
+		pruneSaved(t);
+		return scopes.filter((s) => readSaved(keyFor(s)) != null);
+	}
+
+	it('drops the steps the table has left, and only those', () => {
+		const scopes = [
+			'row:4:prep',
+			'row:5:prep',
+			'plan:1:truth',
+			'plan:2:truth',
+			'plan:3:peace',
+			'plan:4:peace',
+			'plan:99:truth',
+			'prologue:r1:claim',
+			'shakeup:title',
+			'game:chat',
+		];
+		expect(left(scopes, table)).toEqual([
+			'row:5:prep',
+			'plan:2:truth',
+			'plan:3:peace',
+			'plan:99:truth',
+			'shakeup:title',
+			'game:chat',
+		]);
+	});
+
+	it('keeps the Prologue text while the Prologue runs', () => {
+		const t: TableProgress = { ...table, phase: 'prologue', currentRow: 0, plans: [] };
+		expect(left(['prologue:r1:claim'], t)).toEqual(['prologue:r1:claim']);
+	});
+
+	it('leaves another seat and another game alone', () => {
+		const theirs = savedKey({ gameID: 4, playerID: 10 }, 'row:1:prep')!;
+		const elsewhere = savedKey({ gameID: 41, playerID: 9 }, 'row:1:prep')!;
+		writeSaved(theirs, 'a');
+		writeSaved(elsewhere, 'b');
+		pruneSaved(table);
+		expect(readSaved(theirs)).toBe('a');
+		expect(readSaved(elsewhere)).toBe('b');
+	});
+});
+
+// A field can open on text that others may change: a law, a note, a name. What was saved
+// was written against one wording of it, and saving it over a newer one would undo the change.
+describe('text edited from something that has changed since', () => {
+	let law: string;
+	beforeEach(() => (law = 'No hats indoors.'));
+	const open = () => movable('game:law:3:text', () => law).field;
+
+	it('is not offered again', () => {
+		open().value = 'No hats indoors, ever.';
+		law = 'No hats indoors, save for the crown.';
+		expect(open().value).toBe('No hats indoors, save for the crown.');
+	});
+
+	it('is offered while the wording is the one it was written from', () => {
+		open().value = 'No hats indoors, ever.';
+		expect(open().value).toBe('No hats indoors, ever.');
+	});
+
+	it('stays in a field being typed in, and is still tied to the old wording', () => {
+		const field = open();
+		field.value = 'No hats indoors, ev';
+		law = 'No hats indoors, save for the crown.';
+		expect(field.value).toBe('No hats indoors, ev');
+		field.value = 'No hats indoors, ever.';
+		expect(open().value).toBe('No hats indoors, save for the crown.');
+	});
+
+	it('is dropped by an editor opened afresh', () => {
+		const field = open();
+		field.value = 'No hats indoors, ever.';
+		law = 'No hats indoors, save for the crown.';
+		field.reset();
+		expect(field.value).toBe('No hats indoors, save for the crown.');
+	});
+
+	it('outlives the age-and-step sweep like any other', () => {
+		open().value = 'No hats indoors, ever.';
+		pruneSaved();
+		expect(open().value).toBe('No hats indoors, ever.');
+	});
+});
+
+describe('SavedJson', () => {
+	const list = () => new SavedJson(movable('plan:3:peers').field, stringList, []);
+
+	it('keeps a value of its shape, and saves nothing for the empty one', () => {
+		list().value = ['Lady Vane'];
+		expect(list().value).toEqual(['Lady Vane']);
+		list().value = [];
+		expect(readSaved(keyFor('plan:3:peers'))).toBeNull();
+	});
+
+	// The shape can change between builds, and browsers hold what the older one wrote.
+	it.each(['{}', 'null', '7', '[1]', '"Lady Vane"', 'not json'])('reads a stored %s as empty', (stored) => {
+		writeSaved(keyFor('plan:3:peers'), stored);
+		expect(list().value).toEqual([]);
+	});
+
+	it.each(['null', '[]', '"x"', '{"narration":5}'])('turns %s down as a record of strings', (stored) => {
+		expect(stringRecord(JSON.parse(stored))).toBeNull();
+	});
+});

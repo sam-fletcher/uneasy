@@ -45,6 +45,7 @@
 	import { createConnection, type WSMessage } from '#lib/ws.js';
 	import { clearConnection, publishConnection, setConnectionDown } from '#lib/connectionStatus.svelte.js';
 	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '#lib/pageCache.js';
+	import { provideSavedTextOwner, pruneSaved, type TableProgress } from '#lib/savedText.svelte.js';
 	import { logBoundaryError } from '#lib/boundaryError.js';
 	import { reportRenderCrash } from '#lib/renderCrash.js';
 	import {
@@ -203,6 +204,11 @@
 	const isFacilitator = $derived(
 		currentPlayerID != null && players.some((p) => p.id === currentPlayerID && p.is_facilitator),
 	);
+
+	// Typed text is saved on this device per seat (lib/savedText). Every field below names its
+	// own step; this says whose seat it is.
+	const textOwner = $derived(currentPlayerID == null ? null : { gameID: Number(gameID), playerID: currentPlayerID });
+	provideSavedTextOwner(() => textOwner);
 
 	// ── Typing indicators ─────────────────────────────────────────────────────
 	let typingWho = $state<TypingWho[]>([]);
@@ -775,6 +781,15 @@
 	// ── Plan state ────────────────────────────────────────────────────────────
 	// Loaded on mount for main_event, then kept in sync by plan.* WS events.
 	let plans = $state<Plan[]>([]);
+
+	// Drop the saved text of steps the table has left (and anything long abandoned). Only for
+	// the table actually loaded: moving between tables keeps this page, and for a moment the
+	// old table's row would be read against the new one's saved text.
+	$effect(() => {
+		if (!game || !textOwner || game.id !== textOwner.gameID) return;
+		const table: TableProgress = { owner: textOwner, phase: game.phase, currentRow: game.current_row, plans };
+		untrack(() => pruneSaved(table));
+	});
 	// Plan tokens (one per plan_type/player) drive the prep-grid pips. Refetched
 	// on plan.prepared (a token appears) and rankings.updated (tokens may clear).
 	let planTokens = $state<PlanToken[]>([]);
