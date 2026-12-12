@@ -1597,6 +1597,33 @@ arrives instead of travelling. For the part CSS can't reach, ask
 `lib/reducedMotion.ts` (`scrollBehavior()` for `scrollIntoView`); never
 hard-code `behavior: 'smooth'`.
 
+**When something moves** (owner, 2026-12-11, the Motion board):
+
+- **Only for a change made while the player is watching.** The first load, a
+  reconnect and a tab coming back show the state as it is, still; so does
+  anything that happened while the tab was hidden. Every change a WebSocket
+  event brings while the table is on screen moves, a phase change included.
+  `lib/motion/watchGate.ts` answers this for the table page (`useTableMotion()`);
+  a new moving piece asks it rather than deciding for itself. A re-read of the
+  table that the player is watching passes `'live'` to `loadGameState`; any
+  other read arrives still. A newly mounted piece arrives still.
+- **Each part at its own pace.** A mark (a clock, a badge) 150–200 ms, a line
+  of words 200–250 ms, a flourish up to about half a second. Ease out for
+  what arrives, ease in for what leaves.
+- **Cause before effect.** The mark that says who moves first; the words follow
+  300 ms after it (`wordsDelay()`).
+- **A flourish only for the viewer.** Bounce or ring only when the change is
+  about them; changes about others slide or fade.
+- **Nothing jumps and nothing crosses.** A row makes room before something
+  arrives and closes after it leaves; a moving mark stays inside its own
+  container.
+- **Reduced motion keeps the feedback as 120 ms linear fades.** No slide,
+  bounce, turn or growth.
+
+The pieces so far: the chips' clock (`table/ChipClock.svelte`) and words that
+turn over like a ledger line (`shared/LedgerTurn.svelte`: the step heading's
+who-line and label, and the table's title).
+
 **No playing cards.** Suits and card faces were retired from the game UI on
 2026-08-04 (`adr/PROLOGUE_UX_ROUND2_PLAN.md`, decision 1 + the Session 3
 ruling). A suit was a strict alias for two facts the UI can state directly —
