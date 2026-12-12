@@ -4,7 +4,14 @@ import { E2E } from './baseUrl';
 import { claimTile } from './helpers/prologue_claim';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 import { pingRow, pingRowIsOneLine, pingRowLevel } from './helpers/pingRow';
-import { seedECGame, runScene, closeContextsAfterEach } from './helpers/exchange_courtiers';
+import {
+	seedECGame,
+	runScene,
+	prepareEC,
+	resolveEC,
+	offerTrade,
+	closeContextsAfterEach,
+} from './helpers/exchange_courtiers';
 
 // "Ping me when it's my move ›" (decisions: "Screen anatomy" > "Several players acting", the
 // 2026-12-08 "Watching and handing off" block): the first line of the play area, above a watcher's
@@ -178,4 +185,111 @@ test('a main-event copy: bob watches alice prepare a plan; alice, the actor, get
 	await expectFadeSound(bob);
 	await shot(bob, 'ping-row-prep-watcher');
 	await shot(alice, 'ping-row-prep-actor');
+});
+
+/** Passes this page's socket messages on in order, holding each `row_state.changed` back by `ms`. A hand-off
+ *  arrives in two messages (the one that takes the old panel away, then the row state that brings the next), so
+ *  this makes the gap between them long enough that frames are always painted in it. */
+async function slowRowState(page: Page, ms: number) {
+	await page.routeWebSocket(/\/ws$/, (socket) => {
+		const server = socket.connectToServer();
+		let queue = Promise.resolve();
+		server.onMessage((message) => {
+			queue = queue.then(async () => {
+				if (JSON.parse(String(message)).type === 'row_state.changed') await new Promise((r) => setTimeout(r, ms));
+				socket.send(message);
+			});
+		});
+	});
+}
+
+/** `own`: the viewer's own live setup form is drawn. Told by the screen, not by the words "Your move": the
+ *  who-line turns over, and keeps its old words in the page while it does. */
+type Frame = { row: boolean; copy: boolean; own: boolean };
+
+/** Records, for every painted frame from now on, whether the row, a copy and the viewer's own setup were on screen. */
+async function recordFrames(page: Page) {
+	await page.evaluate(() => {
+		const w = window as unknown as { __frames: Frame[]; __recording?: number };
+		const frames: Frame[] = (w.__frames = []);
+		const mine = (w.__recording = (w.__recording ?? 0) + 1);
+		const tick = () => {
+			if (w.__recording !== mine) return;
+			const column = document.querySelector('.phase-column')!;
+			frames.push({
+				row: column.querySelector('a[href="/profile#notifications"]') !== null,
+				copy: column.querySelector('[data-watching="true"]') !== null,
+				own: column.querySelector('[data-watching="false"] .scene-setup') !== null,
+			});
+			requestAnimationFrame(tick);
+		};
+		requestAnimationFrame(tick);
+	});
+}
+
+const framesOf = (page: Page) => page.evaluate(() => (window as unknown as { __frames: Frame[] }).__frames);
+
+/** A watcher through a hand-off: the frames with no copy were reached, and the row was in every one. */
+async function expectRowHeld(page: Page, who: string) {
+	const frames = await framesOf(page);
+	expect(
+		frames.some((f) => !f.copy && !f.own),
+		`${who}: a frame was painted between the two messages`,
+	).toBe(true);
+	expect(frames.filter((f) => !f.own && !f.row).length, `${who}: frames without the row`).toBe(0);
+}
+
+test('the row stays through a hand-off that arrives in two messages, and leaves at once when it is your move', async ({
+	browser,
+}) => {
+	const g = await seedECGame(browser, { viewport: PHONE });
+	track(g.gameID);
+	for (const n of ['alice', 'bob', 'carol'] as const) await stubPush(g.ctx[n], 'off');
+	const bob = await g.ctx.bob.newPage();
+	const carol = await g.ctx.carol.newPage();
+	for (const p of [bob, carol]) {
+		await slowRowState(p, 100);
+		await p.goto(`/table/${g.gameID}`);
+	}
+	const post = async (path: string, data: unknown) => {
+		const res = await g.ctx.alice.request.post(path, { data });
+		expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
+	};
+	// Longer than the row is held, so a row that should go has gone.
+	const settle = () => bob.waitForTimeout(600);
+
+	await post(`/api/tables/${g.gameID}/scenes`, {
+		situation: 'A quiet moment before the storm.',
+		location_custom: 'The Orangery',
+		time_elapsed: 'days',
+		present_peer_ids: [],
+	});
+	for (const p of [bob, carol]) await expect(p.locator('.scene-details')).toBeVisible();
+	await settle();
+
+	// The scene ends: `scene.ended` takes the scene away, the row state brings the preparation.
+	for (const p of [bob, carol]) await recordFrames(p);
+	await post(`/api/tables/${g.gameID}/end-scene`, { record_line: 'The scene closes.' });
+	for (const p of [bob, carol]) await expect(p.locator('.prep-section')).toBeVisible();
+	await settle();
+	await expectRowHeld(bob, 'bob, scene to preparing');
+	await expectRowHeld(carol, 'carol, scene to preparing');
+
+	// A plan resolves: `plan.resolved` takes its card away, the row state opens bob's turn.
+	const planID = await prepareEC(g);
+	await resolveEC(g, planID);
+	await offerTrade(g, planID);
+	for (const p of [bob, carol]) await expect(row(p)).toBeVisible();
+	await settle();
+	for (const p of [bob, carol]) await recordFrames(p);
+	await post(`/api/plans/${planID}/fair-trade`, { action: 'accept' });
+	await expectHeading(bob, 'Your move. Set the scene');
+	await expectHeading(carol, 'Waiting on bob. Set the scene');
+	await settle();
+	await expectRowHeld(carol, 'carol, plan resolved');
+	// bob goes from watching to acting: the row is never painted over their own screen.
+	await expect(row(bob)).toHaveCount(0);
+	const mine = (await framesOf(bob)).filter((f) => f.own);
+	expect(mine.length, 'bob: their own setup was painted').toBeGreaterThan(0);
+	expect(mine.filter((f) => f.row).length, 'bob: the row over your own move').toBe(0);
 });

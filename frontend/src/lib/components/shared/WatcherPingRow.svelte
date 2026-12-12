@@ -10,7 +10,7 @@
 
   The table page decides when to draw it (lib/pingMe.ts `pingRowVisible`: a copy is on screen and this
   device's push state, which the page keeps in `trackPushState`), so it appears in the same frame as
-  the copy. It lives outside every `data-watching` box and is never faded; no fade selector can reach
+  the copy, and stays put while one step's copy hands over to the next. It lives outside every `data-watching` box and is never faded; no fade selector can reach
   it, so it carries no `data-own`.
 
   Its sides are the screen gutter, so the bell sits level with the heading and step below it; the

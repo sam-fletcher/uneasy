@@ -3,7 +3,7 @@
 // "Several players acting", the 2026-12-08 "Watching and handing off" block, `WH1-44`). Two facts
 // decide it, and each is read in one place:
 //
-//   1. the viewer sees a copy right now  -> `copyOnScreen`, read off the fade's own switch
+//   1. the viewer sees a copy right now  -> `copyPresence`, read off the fade's own switch
 //   2. this device won't get a push      -> `pingRowVisible`, from lib/push.ts's state
 //
 // Nothing here fires the browser's permission prompt: the row only links to the Profile.
@@ -13,8 +13,25 @@ import type { PushState } from './push';
 /** The one attribute that fades a copy (app.css, [data-watching]); `true` is a copy. */
 const COPY = '[data-watching="true"]';
 
+/** `on`: a copy is drawn. `held`: the last one left less than `COPY_HOLD_MS` ago. `off`: neither. */
+export type CopyPresence = 'on' | 'held' | 'off';
+
+/**
+ * How long a copy that has left still counts.
+ *
+ * A step hands over in two socket messages: the first takes the old panel away (`scene.ended`,
+ * `plan.resolved`) and `row_state.changed` brings the next, after the server's database work in
+ * between. A frame can paint with no copy at all, and the row blinked in it. That gap is a few ms
+ * to tens of ms, more than a frame, so this waits by the clock; nobody sees a row leave 250ms late.
+ */
+export const COPY_HOLD_MS = 250;
+
 /**
  * Shows the row for this viewer, on this device.
+ *
+ * A `held` copy counts only while the viewer is still a watcher: once the move is theirs
+ * (`yourMove`, the heading's own "Your move"), what is on screen is their live screen, and the row
+ * leaves in that same frame.
  *
  * Off and blocked are the two a player can fix from the Profile. `ios-needs-install` (iPhone
  * Safari, not yet on the Home Screen) shows it too: the decision's reason for hiding the row
@@ -22,8 +39,8 @@ const COPY = '[data-watching="true"]';
  * for this state the Profile does (the steps to install the app). Only `unsupported` is hidden,
  * with `on`. `null` is "not read yet": no row rather than a flash of one.
  */
-export function pingRowVisible(input: { copyShown: boolean; pushState: PushState | null }): boolean {
-	if (!input.copyShown) return false;
+export function pingRowVisible(input: { copy: CopyPresence; yourMove: boolean; pushState: PushState | null }): boolean {
+	if (input.copy === 'off' || (input.copy === 'held' && input.yourMove)) return false;
 	return input.pushState === 'off' || input.pushState === 'denied' || input.pushState === 'ios-needs-install';
 }
 
@@ -43,15 +60,25 @@ export function copyOnScreen(root: ParentNode): boolean {
  * disagree with what is faded. The cases a done player keeps their own screen in (the Prologue's
  * undo window, a Shake-Up pick already made) draw `false` there, so they never count.
  *
- * It watches only the attribute and the tree's shape, and sets one boolean when it changes.
+ * A copy arriving is reported at once, so the row is in the copy's own frame; a copy leaving is
+ * `held` first (`COPY_HOLD_MS`). It watches only the attribute and the tree's shape.
  */
-export function copyPresence(node: HTMLElement, onChange: (shown: boolean) => void) {
-	let last: boolean | null = null;
-	const read = () => {
-		const now = copyOnScreen(node);
+export function copyPresence(node: HTMLElement, onChange: (copy: CopyPresence) => void) {
+	let last: CopyPresence = 'off';
+	let leaving: ReturnType<typeof setTimeout> | undefined;
+	const report = (now: CopyPresence) => {
 		if (now === last) return;
 		last = now;
 		onChange(now);
+	};
+	const read = () => {
+		if (copyOnScreen(node)) {
+			clearTimeout(leaving);
+			report('on');
+		} else if (last === 'on') {
+			report('held');
+			leaving = setTimeout(() => report('off'), COPY_HOLD_MS);
+		}
 	};
 	read();
 	const observer = new MutationObserver(read);
@@ -62,10 +89,11 @@ export function copyPresence(node: HTMLElement, onChange: (shown: boolean) => vo
 		attributeFilter: ['data-watching'],
 	});
 	return {
-		update(next: (shown: boolean) => void) {
+		update(next: (copy: CopyPresence) => void) {
 			onChange = next;
 		},
 		destroy() {
+			clearTimeout(leaving);
 			observer.disconnect();
 		},
 	};
