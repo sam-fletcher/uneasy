@@ -2,7 +2,7 @@
 //
 // People open this page to find where they're needed, so the list leads with
 // the answer: the tables waiting on you, then every other live table, then
-// the finished ones. Each group keeps the order the server sent
+// the finished ones, then the archived ones. Each group keeps the order the server sent
 // (most recently joined first), so a table doesn't jump about between visits
 // except when its turn actually changes hands.
 //
@@ -11,7 +11,7 @@
 
 import type { MyTable } from '#lib/api/index.js';
 
-export type TableGroupKey = 'you' | 'others' | 'finished';
+export type TableGroupKey = 'you' | 'others' | 'finished' | 'archived';
 
 export interface TableGroup {
 	key: TableGroupKey;
@@ -20,13 +20,23 @@ export interface TableGroup {
 	tables: MyTable[];
 }
 
-/** Whether a live table is blocked on this viewer. A finished table waits on no one. */
+/**
+ * Whether play on this table has stopped: the game ended, or nobody has moved
+ * or chatted in so long that the server calls it archived (owner, 2026-12-12).
+ * The profile shows no turn on such a table, even though an archived game's
+ * wait list still names whoever it stopped on, as the table page does.
+ */
+export function isOver(t: MyTable): boolean {
+	return t.phase === 'ended' || t.archived;
+}
+
+/** Whether a live table is blocked on this viewer. */
 export function isYourMove(t: MyTable): boolean {
-	return t.phase !== 'ended' && t.waiting_on_player_ids.includes(t.player_id);
+	return !isOver(t) && t.waiting_on_player_ids.includes(t.player_id);
 }
 
 /**
- * The three groups, in display order, with an empty group left out entirely
+ * The groups, in display order, with an empty group left out entirely
  * (an empty heading would only be noise).
  *
  * "Waiting on others" is where every live table that isn't waiting on you
@@ -40,9 +50,11 @@ export function groupTables(tables: MyTable[]): TableGroup[] {
 		{
 			key: 'others',
 			heading: 'Waiting on others',
-			tables: tables.filter((t) => t.phase !== 'ended' && !isYourMove(t)),
+			tables: tables.filter((t) => !isOver(t) && !isYourMove(t)),
 		},
 		{ key: 'finished', heading: 'Finished', tables: tables.filter((t) => t.phase === 'ended') },
+		// A group of its own, not part of Finished (owner, 2026-12-12).
+		{ key: 'archived', heading: 'Archived', tables: tables.filter((t) => t.phase !== 'ended' && t.archived) },
 	];
 	return groups.filter((g) => g.tables.length > 0);
 }

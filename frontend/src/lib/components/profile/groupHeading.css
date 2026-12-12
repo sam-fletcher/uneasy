@@ -1,0 +1,9 @@
+/* The small heading over a group of the profile's tables, as type: the plain
+   headings (routes/profile) and the Archived one that opens (ArchivedTables)
+   must read as the same kind of thing. */
+.table-group-type {
+	font-size: var(--text-label);
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--color-text-secondary);
+}

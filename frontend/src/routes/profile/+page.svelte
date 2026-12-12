@@ -24,6 +24,8 @@
 	import { groupTables } from '#lib/tableGroups.js';
 	import { joinCodeFrom } from '#lib/joinLink.js';
 	import TableRow from '#lib/components/profile/TableRow.svelte';
+	import ArchivedTables from '#lib/components/profile/ArchivedTables.svelte';
+	import '#lib/components/profile/groupHeading.css';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import CharCounter from '#lib/components/CharCounter.svelte';
 	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
@@ -70,7 +72,7 @@
 	let feedbackOpen = $state(false);
 
 	// ── Table list ───────────────────────────────────────────────────────────
-	// Three groups: where you're needed, where others are, what's over. Each
+	// Where you're needed, where others are, what's over, what's gone quiet. Each
 	// keeps the server's most-recently-joined-first order (lib/tableGroups.ts).
 	const groups = $derived(groupTables(tables));
 
@@ -477,13 +479,18 @@
 		{#if tables.length > 0}
 			<section class="section" aria-labelledby="tables-heading">
 				<h2 id="tables-heading">Your tables</h2>
+				<!-- Keyed, so a refetch leaves an opened Archived group open. -->
 				{#each groups as group (group.key)}
-					<h3 class="group-heading" id={`group-${group.key}`}>{group.heading}</h3>
-					<ul class="table-list" aria-labelledby={`group-${group.key}`}>
-						{#each group.tables as t (t.game_id)}
-							<TableRow table={t} mutePending={mutingGames.includes(t.game_id)} onMute={toggleMute} />
-						{/each}
-					</ul>
+					{#if group.key === 'archived'}
+						<ArchivedTables heading={group.heading} tables={group.tables} />
+					{:else}
+						<h3 class="group-heading table-group-type" id={`group-${group.key}`}>{group.heading}</h3>
+						<ul class="table-list" aria-labelledby={`group-${group.key}`}>
+							{#each group.tables as t (t.game_id)}
+								<TableRow table={t} mutePending={mutingGames.includes(t.game_id)} onMute={toggleMute} />
+							{/each}
+						</ul>
+					{/if}
 				{/each}
 			</section>
 		{/if}
@@ -757,10 +764,6 @@
 		margin-top: var(--space-4);
 		padding-bottom: var(--space-1);
 		border-bottom: 1px solid var(--color-border);
-		font-size: var(--text-label);
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--color-text-secondary);
 	}
 	h2 + .group-heading {
 		margin-top: var(--space-1);

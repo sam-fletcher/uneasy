@@ -83,6 +83,10 @@ export interface MyTable {
 	 *  table sends nothing more about it. Independent of `reminder_muted` — both
 	 *  mean "this table is sending nothing", for different reasons. */
 	reminder_exhausted: boolean;
+	/** Nobody has moved or posted in chat for a long while and the game hasn't
+	 *  ended. The server decides (ListGamesWithActivity); the client never
+	 *  compares dates. Absent on a list cached by an older build. */
+	archived: boolean;
 }
 
 export interface Game {
