@@ -265,7 +265,8 @@
 	/* The table page's one screen gutter: every screen, bar and list inside a column pads
 	   its sides by this. On trial in production (docs/STYLE_GUIDE.md "Layout widths"), so
 	   it is named once. Not the gap between columns (GUTTER_PX in lib/breakpoints.ts),
-	   which the breakpoints are derived from: that one stays put if this changes. */
+	   which the breakpoints are device widths of and the group widths are built from:
+	   that one stays put if this changes. */
 	--layout-gutter: var(--space-2);
 }
 
