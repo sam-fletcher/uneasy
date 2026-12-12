@@ -1408,8 +1408,9 @@
 
 	// ── Activity heartbeat ────────────────────────────────────────────────────
 	// Tells the server this player has the table on screen, which is what the
-	// Retinue header's "last here 3h ago" reads. Only foreground events fire it
-	// — mount and tab-becomes-visible — because the whole point is to mean
+	// Retinue header's "last here 3h ago" reads, and what a turn reminder falls
+	// back on to skip a table in use. Only foreground events fire it — a load in a
+	// visible tab, and a tab becoming visible — because the whole point is to mean
 	// something a socket connection doesn't: a tab left open on a phone in a
 	// drawer stays connected for days, and would otherwise report as present.
 	//
@@ -1525,8 +1526,9 @@
 
 			// After the seat is confirmed, not before: the endpoint 403s for a
 			// non-member, and someone being bounced to /profile has no activity
-			// at this table to record.
-			pingActivity();
+			// at this table to record. Only in a visible tab: a browser restoring its
+			// tabs loads the background ones too, and nobody has seen those.
+			if (document.visibilityState === 'visible') pingActivity();
 		} catch (e) {
 			loadError = e instanceof Error ? e.message : 'Could not load table.';
 		} finally {

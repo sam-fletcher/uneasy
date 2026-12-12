@@ -40,7 +40,8 @@ const playerActivityThrottle = time.Hour
 // quiet hours are kept in. A tab left open on an older build sends no body, so
 // a missing or unreadable one is not an error.
 //
-// Called when the table page mounts and when its tab becomes visible again.
+// Called when the table page loads in a visible tab and when its tab becomes
+// visible again, never for a tab nobody has seen.
 // Deliberately its own endpoint rather than a bump inside LoadPlayer: that
 // middleware also runs for WebSocket reconnects from background tabs, which is
 // exactly the stale-tab signal this column exists to avoid being.
