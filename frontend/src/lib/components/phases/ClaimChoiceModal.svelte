@@ -193,7 +193,7 @@
 <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="claim-modal-heading">
 	<header>
 		<h3 id="claim-modal-heading">{choice.name}</h3>
-		<button class="modal-close" onclick={onClose} aria-label="Cancel">×</button>
+		<button class="modal-close" onclick={onClose} aria-label="Close">×</button>
 	</header>
 
 	<div class="modal-sheet-scroll">
@@ -415,7 +415,9 @@
 			<p class="muted-text small" role="status">{claim.claimBlockedReason}</p>
 		{/if}
 		<div class="footer-buttons">
-			<button class="action-btn secondary" onclick={onClose} disabled={claim.submitting}>Cancel</button>
+			<!-- "Close", not "Cancel": the tile keeps what was typed, and elsewhere in the app
+			     Cancel throws words away (ruled 2026-12-11). -->
+			<button class="action-btn secondary" onclick={onClose} disabled={claim.submitting}>Close</button>
 			<button
 				type="button"
 				class="action-btn primary"

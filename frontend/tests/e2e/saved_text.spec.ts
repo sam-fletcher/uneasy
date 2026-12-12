@@ -53,9 +53,9 @@ test('the claim sheet keeps what was typed when it is closed, and after a reload
 	await takeStep.locator('.step-header').click();
 	await takeBox.fill('The pass was theirs to sell');
 
-	// Closed with Cancel: opened again, it is all still there.
-	const cancel = sheet.locator('.modal-sheet-footer').getByRole('button', { name: 'Cancel' });
-	await cancel.click();
+	// Closed: opened again, it is all still there.
+	const close = sheet.locator('.modal-sheet-footer').getByRole('button', { name: 'Close' });
+	await close.click();
 	await expect(sheet).toHaveCount(0);
 	await openClaim('far_away');
 	await expect(assetName).toHaveValue('The Old Port');
@@ -65,10 +65,10 @@ test('the claim sheet keeps what was typed when it is closed, and after a reload
 	await shot(page, 'claim-sheet-reopened');
 
 	// Another tile is another step: nothing carries over.
-	await cancel.click();
+	await close.click();
 	await openClaim('woods');
 	await expect(assetName).toHaveValue('');
-	await cancel.click();
+	await close.click();
 
 	await page.reload();
 	await openClaim('far_away');

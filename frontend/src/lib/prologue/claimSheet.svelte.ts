@@ -577,8 +577,8 @@ export class ClaimSheet {
 			this.tileTaken = true;
 			this.error =
 				claimedBy === untrack(() => this.#inputs.currentPlayerID)
-					? 'You already claimed this tile. Cancel and choose another.'
-					: 'This tile was claimed by another player. Cancel and choose another.';
+					? 'You already claimed this tile. Close and choose another.'
+					: 'This tile was claimed by another player. Close and choose another.';
 		}
 		this.shown = this.#snapshot();
 		this.#reconcileNotes();

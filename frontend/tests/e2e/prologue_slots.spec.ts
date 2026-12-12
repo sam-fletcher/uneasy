@@ -199,7 +199,7 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await expect(sheet.getByPlaceholder(/A description, a function/)).toHaveValue('Worn smooth by carts');
 	await shot(page, 'stale-refusal');
 	expect((await (await ctxs[0].request.get(`/api/tables/${gameID}/prologue/sheets`)).json()).claims).toHaveLength(4);
-	await sheet.locator('.action-btn.secondary', { hasText: 'Cancel' }).click();
+	await sheet.locator('.action-btn.secondary', { hasText: 'Close' }).click();
 	await expect(sheet).toHaveCount(0);
 	// The picker now: the card carol made this round is ANY for alice, on the tile where it was a make.
 	await expect(tile(t.make).locator('.tile-slot').filter({ hasText: 'ALL' })).toHaveCount(2);
