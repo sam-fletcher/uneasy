@@ -34,6 +34,10 @@
   first, so the title shifts left into it; only once the spacer is gone does the
   title shorten with its ellipsis.
 
+  When the title's words change while the player watches, it turns over like a ledger line, at
+  the who-line's moment. It never unmounts and its words change as a step jumps to a new panel,
+  so it carries the turn a newly mounted heading can't (owner, 2026-12-11, "Motion").
+
   The title names the middle level of detail ("Row 6 · Seek Answers",
   "Row 6 · Scene", "Prologue · Round 2"): the phase alone is too coarse
   to earn the space, and the step belongs to the Play pane. It is built by
@@ -46,6 +50,7 @@
 	import { resolve } from '$app/paths';
 	import HelpButton from '#lib/components/HelpButton.svelte';
 	import RankingsSheet from '#lib/components/table/RankingsSheet.svelte';
+	import LedgerTurn from '#lib/components/shared/LedgerTurn.svelte';
 	import type { Game, Player, ProjectedRankings, Ranking } from '#lib/api/index.js';
 	import { podiumShown } from '#lib/rankingsSheet.js';
 	import type { BoardStore } from '#lib/prologue/boardStore.svelte.js';
@@ -94,6 +99,8 @@
 	const showPodium = $derived(podiumShown(game));
 </script>
 
+{#snippet titleWords(words: string)}<span class="title-words">{words}</span>{/snippet}
+
 <header class="title-bar" class:with-podium={showPodium}>
 	<a class="home" href={resolve('/profile')} aria-label="Home">
 		<svg
@@ -111,7 +118,11 @@
 		</svg>
 	</a>
 	{#if showPodium}<span class="balance" aria-hidden="true"></span>{/if}
-	<h1 class="title">{title}</h1>
+	<!-- When the words change while the player watches, they turn over with the who-line, and
+	     carry the turn across a hand-off the who-line can't (LedgerTurn). -->
+	<h1 class="title">
+		<LedgerTurn value={title} words={title} children={titleWords} />
+	</h1>
 	{#if showPodium}
 		<RankingsSheet
 			{players}
@@ -201,6 +212,10 @@
 		font-size: var(--text-heading);
 		font-weight: 400;
 		color: var(--color-accent);
+	}
+	/* The ellipsis is on the words, not the heading, so a turning line can lift out of its box. */
+	.title-words {
+		display: block;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;

@@ -4,6 +4,7 @@
 // $state runes, so assignments here stay reactive in the component.
 
 import { EventTypes, type WSMessage } from '#lib/ws.js';
+import type { LoadReason } from '#lib/motion/watchGate.js';
 import {
 	getRoll,
 	listBankedDice,
@@ -58,7 +59,7 @@ import type { PrologueTable } from '#lib/prologue/table.svelte.js';
 export interface WSContext {
 	readonly gameID: string;
 	/** The page's resync; it swallows its own failures, so callers need not wait on it. */
-	loadGameState: () => void | Promise<unknown>;
+	loadGameState: (why?: LoadReason) => void | Promise<unknown>;
 	game: Game | null;
 	players: Player[];
 	members: PresenceMember[];
@@ -126,7 +127,8 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		case EventTypes.PhaseChanged: {
 			const newPhase = msg.payload.phase as Game['phase'];
 			if (ctx.game) ctx.game = { ...ctx.game, phase: newPhase };
-			void ctx.loadGameState();
+			// The player is watching this happen, so what it brings may move.
+			void ctx.loadGameState('live');
 			break;
 		}
 		case EventTypes.PlayerJoined: {

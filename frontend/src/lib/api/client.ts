@@ -51,9 +51,30 @@ function messageForStatus(status: number): string {
 	return `Something went wrong (HTTP ${status}).`;
 }
 
+// How many requests are out. The table page's motion gate (lib/motion) waits for this to reach
+// zero after a catch-up, so what the views read in answer to it still arrives without moving.
+let inFlight = 0;
+let idleWaiters: Array<() => void> = [];
+
+export const apiBusy = (): boolean => inFlight > 0;
+
+/** Resolves when no request is in flight (at once if none is). */
+export function apiIdle(): Promise<void> {
+	if (inFlight === 0) return Promise.resolve();
+	return new Promise((resolve) => idleWaiters.push(resolve));
+}
+
+function requestDone() {
+	if (--inFlight > 0) return;
+	const waiting = idleWaiters;
+	idleWaiters = [];
+	for (const resolve of waiting) resolve();
+}
+
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 	let res: Response;
 	let text: string;
+	inFlight++;
 	try {
 		res = await fetch(`/api${path}`, {
 			headers: { 'Content-Type': 'application/json' },
@@ -65,6 +86,8 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 		text = await res.text();
 	} catch {
 		throw new ApiError(OFFLINE_MESSAGE, 0);
+	} finally {
+		requestDone();
 	}
 
 	// A 204 (logout, delete-push-subscription) and a bodiless 405 both land
