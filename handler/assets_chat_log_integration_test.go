@@ -248,6 +248,33 @@ func TestChatLog_MarginaliaTornByRival(t *testing.T) {
 	require.Contains(t, p.Body, owner)
 	require.Contains(t, p.Body, "knows a secret")
 	require.Contains(t, p.Body, "The Spy")
+	// The tear was the asset's last marginalia, so it is destroyed: no prompt
+	// follows, and the sentence ends on the asset's name with a full stop.
+	require.Regexp(t, `The Spy\*\*\.$`, p.Body)
+}
+
+// TestChatLog_MarginaliaTornLeavesAssetStanding: the tear leaves the asset
+// standing, so the owner is invited to re-describe it. The sentence must end on
+// the asset's name with a full stop before that prompt, not run into it.
+func TestChatLog_MarginaliaTornLeavesAssetStanding(t *testing.T) {
+	h := newAssetHarness(t, 2)
+	owner := h.tg.Players[0].DisplayName
+
+	_, body := h.do("POST", 0, h.tablePath(), map[string]any{
+		"asset_type": "peer", "name": "The Spy", "marginalia": []string{"knows a secret"},
+	})
+	id := assetIDFromBody(t, body)
+	code, _ := h.do("POST", 0, assetPath(id, "/marginalia"), map[string]any{"text": "keeps watch"})
+	require.Equal(t, http.StatusCreated, code)
+
+	code, _ = h.tearMarginalia(1, id, 1)
+	require.Equal(t, http.StatusOK, code)
+
+	p := h.postBySystemCode("marginalia.torn")
+	require.Contains(t, p.Body, owner)
+	// The owner is named inside a mention tag, so match the words around it: a
+	// full stop after the asset's name, then the prompt to the owner.
+	require.Regexp(t, `The Spy\*\*\. .*, how has the asset changed\?$`, p.Body)
 }
 
 // TestChatLog_AssetTaken: ownership transfer emits a Default post naming taker,

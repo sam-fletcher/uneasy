@@ -946,6 +946,10 @@ func EmitMarginaliaTorn(
 			assetMark(asset.ID, asset.Name),
 		)
 	}
+	// The sentence ends on the asset's name with a full stop, as the plan-break
+	// logs' flavour sentences do (plan_seek_answers_routes.go), whether or not a
+	// prompt follows.
+	body += "."
 	body += brokenAssetPrompt(ctx, q, asset.OwnerID, destroyed)
 	EmitSystemPost(ctx, q, manager, gameID, "marginalia.torn",
 		breakSeverity(asset.OwnerID, by.ChosenBy), body,
