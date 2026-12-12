@@ -31,6 +31,7 @@
   only thing that says a row can be pressed.
 -->
 <script lang="ts">
+	import InControl from '#lib/components/shared/InControl.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
@@ -129,7 +130,7 @@
 					aria-label={rowLabel(player, tally?.counts)}
 					onclick={() => onOpenRetinue(player.id)}
 				>
-					{@render playerContent(player, tally)}
+					<InControl>{@render playerContent(player, tally)}</InControl>
 					<RowMark kind="arrow" />
 				</button>
 			{:else}
@@ -142,7 +143,7 @@
 		<div class="record-pair">
 			{#if onOpenLaws}
 				<button type="button" class="tap-row record-row" onclick={onOpenLaws}>
-					{@render recordContent('law', 'Laws', laws.length)}
+					<InControl>{@render recordContent('law', 'Laws', laws.length)}</InControl>
 					<RowMark kind="arrow" />
 				</button>
 			{:else}
@@ -150,7 +151,7 @@
 			{/if}
 			{#if onOpenRumors}
 				<button type="button" class="tap-row record-row" onclick={onOpenRumors}>
-					{@render recordContent('rumor', 'Rumors', rumors.length)}
+					<InControl>{@render recordContent('rumor', 'Rumors', rumors.length)}</InControl>
 					<RowMark kind="arrow" />
 				</button>
 			{:else}

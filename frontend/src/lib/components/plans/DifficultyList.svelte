@@ -17,6 +17,7 @@
 	import '#lib/components/shared/optionCard.css';
 	import type { Snippet } from 'svelte';
 	import type { Player } from '#lib/api/index.js';
+	import InControl from '#lib/components/shared/InControl.svelte';
 	import RankChip from '#lib/components/shared/RankChip.svelte';
 	import type { DifficultyView } from '#lib/plans/difficulty.js';
 	import DifficultyPiece from './shared/DifficultyPiece.svelte';
@@ -56,7 +57,7 @@
 			disabled={readOnly}
 			onclick={() => onSelect(item.id)}
 		>
-			<span class="row-title">{@render title(item.id)}</span>
+			<span class="row-title"><InControl>{@render title(item.id)}</InControl></span>
 			{#if item.view}
 				{#if open}
 					<DifficultyPiece view={item.view} {players} />

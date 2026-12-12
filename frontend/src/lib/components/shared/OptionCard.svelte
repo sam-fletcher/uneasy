@@ -28,6 +28,7 @@
 -->
 <script lang="ts">
 	import '#lib/components/shared/optionCard.css';
+	import { provideNameInControl } from '#lib/assetPeek.svelte.js';
 	import type { Snippet } from 'svelte';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
 	import ToneMark from '#lib/components/shared/ToneMark.svelte';
@@ -59,6 +60,9 @@
 		class: extra,
 		...rest
 	}: Props = $props();
+
+	// A name on the card is the card's: it doesn't open a peek.
+	provideNameInControl(() => true);
 </script>
 
 <button

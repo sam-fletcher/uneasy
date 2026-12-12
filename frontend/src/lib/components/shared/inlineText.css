@@ -88,3 +88,39 @@
 .quote {
 	font-style: normal;
 }
+
+/* A NAME THAT PRESSES (it opens its asset's peek; DECISIONS "Asset peeks", owner,
+   2026-12-11): 1px dots 3px under it, in the text's own colour at half strength, so it works
+   on any text colour. Nothing changes colour in any state. Its hit area is the word's own
+   box: an inline name is the one exemption from the 44px tap minimum, since padding would
+   overlap the lines above and below. */
+.asset-press {
+	text-decoration: underline dotted 1px color-mix(in srgb, currentColor 50%, transparent);
+	text-underline-offset: 3px;
+	border-radius: var(--radius-chip);
+	cursor: pointer;
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
+	-webkit-tap-highlight-color: transparent;
+}
+/* A mouse over it: the dots go solid. */
+@media (hover: hover) {
+	.asset-press:hover {
+		text-decoration-style: solid;
+		text-decoration-color: currentColor;
+	}
+}
+/* Pressed, and while its card is open: it lifts onto the raised surface. A sheet is already
+   raised, so it sets --asset-lift to the raised-twice fill. The halo is a shadow, so nothing
+   around it moves. */
+.asset-press:active,
+.asset-press.open {
+	background: var(--asset-lift, var(--color-surface));
+	box-shadow: 0 0 0 3px var(--asset-lift, var(--color-surface));
+	text-decoration-style: solid;
+	text-decoration-color: currentColor;
+}
+.asset-press:focus-visible {
+	outline: 2px solid var(--color-you);
+	outline-offset: 2px;
+}

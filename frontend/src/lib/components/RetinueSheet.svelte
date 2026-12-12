@@ -14,6 +14,10 @@
   recipes as anywhere else; a control that stands on this surface and needs to
   read as raised again (an input) takes the raised-twice fill.
 
+  ASSET PEEKS. An asset's name in a sheet opens its card inside the dialog. This component does
+  that for everything in it (`provideAssetPeekLayer` and `<PeekLayer>`); a dialog built any
+  other way must do the same, or its names' cards open under it, outside the dialog.
+
   WHERE IT OPENS. On the table page a sheet opens over the column that launched
   it and shades only that column, so the other panes stay readable and live: Tones over
   Chat, the war's panel over Play, and Help or a player's retinue over Play (or
@@ -28,8 +32,6 @@
 	// a flag, because a hand-off (one sheet closing as another opens in the same
 	// click) can run the new sheet's setup before the old one's teardown.
 	let overscrollLocks = 0;
-	// The open sheets, so Escape answers to the top one only (#lib/sheetEscape).
-	const openSheets = createSheetStack();
 	function lockPageOverscroll(): () => void {
 		overscrollLocks++;
 		document.documentElement.style.overscrollBehaviorY = 'none';
@@ -48,7 +50,9 @@
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
 	import { dismissOnBack } from '#lib/dismissOnBack.svelte.js';
-	import { createSheetStack, sheetAnswersEscape } from '#lib/sheetEscape.js';
+	import { openSheets, sheetAnswersEscape } from '#lib/sheetEscape.js';
+	import { closePeek, provideAssetPeekLayer } from '#lib/assetPeek.svelte.js';
+	import PeekLayer from './peek/PeekLayer.svelte';
 	import { useSheetHost } from '#lib/sheetHost.js';
 	import { swipeToDismiss } from '#lib/sheetSwipe.js';
 	import { tableLayout } from '#lib/tableLayout.svelte.js';
@@ -67,9 +71,15 @@
 		children: Snippet;
 	} = $props();
 
+	// Names in the sheet open their peek inside the dialog, over the sheet.
+	const peekLayer = provideAssetPeekLayer();
+
 	const id = Symbol('sheet');
 	$effect(() => {
 		if (!open) return;
+		// A card open on what is now underneath goes: a peek never stays over a sheet it was not
+		// opened in (and never over Help).
+		closePeek();
 		openSheets.push(id);
 		return () => openSheets.remove(id);
 	});
@@ -129,6 +139,7 @@
 	const draggable = () => tableLayout.mode === 'phone' || hostBox !== null;
 	let sheetEl = $state<HTMLElement>();
 	let scopeEl = $state<HTMLElement>();
+	let backdropEl = $state<HTMLElement>();
 	const swipeOptions = () => ({
 		enabled: draggable,
 		onClose,
@@ -187,7 +198,7 @@
 		style:width={hostBox ? `${hostBox.width}px` : undefined}
 		style:height={hostBox ? `${hostBox.height}px` : undefined}
 	>
-		<div class="modal-backdrop backdrop" onclick={onClose} role="presentation"></div>
+		<div class="modal-backdrop backdrop" bind:this={backdropEl} onclick={onClose} role="presentation"></div>
 		<div class="sheet" role="dialog" aria-modal="true" bind:this={sheetEl} use:swipeToDismiss={swipeOptions()}>
 			<div class="sheet-header">
 				<button class="modal-close close" onclick={onClose} aria-label="Close">
@@ -209,6 +220,7 @@
 			<div class="sheet-body">
 				{@render children()}
 			</div>
+			<PeekLayer layer={peekLayer} scrim={() => backdropEl} />
 		</div>
 	</div>
 {/if}
@@ -245,6 +257,8 @@
 		max-height: 90%;
 		pointer-events: auto;
 		background: var(--color-surface);
+		/* A pressed asset name lifts off this fill (inlineText.css). */
+		--asset-lift: var(--color-surface-2);
 		border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
 		box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.5);
 		display: flex;

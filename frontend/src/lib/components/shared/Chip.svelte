@@ -22,6 +22,7 @@
 -->
 <script lang="ts">
 	import '#lib/components/shared/chip.css';
+	import { provideNameInControl } from '#lib/assetPeek.svelte.js';
 	import type { Snippet } from 'svelte';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
 
@@ -42,6 +43,9 @@
 		class: extra,
 		...rest
 	}: Props = $props();
+
+	// A name on a chip is the chip's: it doesn't open a peek.
+	provideNameInControl(() => true);
 </script>
 
 <button

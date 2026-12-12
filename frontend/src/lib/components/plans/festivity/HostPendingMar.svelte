@@ -22,6 +22,7 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import InControl from '#lib/components/shared/InControl.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { hostMarDraft as draft } from '#lib/festivityDraft.svelte.js';
 	import '#lib/components/shared/actionButton.css';
@@ -228,7 +229,7 @@
 
 			{#if draft.picked === 'rumor_about_you'}
 				<label class="form-label">
-					The rumor about {@render them()}
+					The rumor about <InControl>{@render them()}</InControl>
 					<textarea
 						rows={2}
 						bind:value={draft.rumor}

@@ -28,6 +28,7 @@
 	import type { Player } from '#lib/api/index.js';
 	import type { ResolutionStatus } from '#lib/chatView.js';
 	import LogMark from '#lib/components/LogMark.svelte';
+	import { provideNameInControl } from '#lib/assetPeek.svelte.js';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import BarbuteMark from '#lib/components/shared/BarbuteMark.svelte';
 	import NewDot from '#lib/components/shared/NewDot.svelte';
@@ -59,6 +60,9 @@
 		/** Something unread is inside. Shown only while folded. */
 		unread?: boolean;
 	}
+
+	// The header is one button: a place named for an asset stays plain, and the press is the row's.
+	provideNameInControl(() => true);
 
 	const {
 		family,
