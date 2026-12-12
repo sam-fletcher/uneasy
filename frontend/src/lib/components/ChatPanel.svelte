@@ -1394,7 +1394,8 @@
 						<!-- Editing in place (ruled 2026-12-05): the words become a field on the
 						     message itself. The persona is not a choice: who spoke is part of
 						     what happened. A Does has no byline in the feed, and its grey frame
-						     already begins with the peer's name. -->
+						     already begins with the peer's name. The name takes no id here: a
+						     name in a message being edited doesn't press. -->
 						{@const shownVoice = ed.hasVoice ? ed.voice : voice}
 						{#if shownVoice !== 'does'}
 							<span class="msg-byline">
@@ -1460,7 +1461,7 @@
 						{/if}
 						<span class="msg-body msg-does">
 							{#if shapeOf}<PlayerShape player={shapeOf} />{' '}{/if}<span class="msg-author">
-								<AssetName name={personaName} />
+								<AssetName name={personaName} id={post.speaking_as_asset_id} />
 							</span>{#if borrowed}{' '}<span class="msg-player-tag">
 									({playerName(post.author_id)})
 								</span>{/if}{' '}<MentionedText body={post.body} {players} {assets} />{#if post.edited_at}{' '}<span
@@ -1496,6 +1497,7 @@
 								<span class="msg-author">
 									{#if voice === 'says' || (inScene && inCharacter)}<AssetName
 											name={personaName}
+											id={post.speaking_as_asset_id}
 										/>{:else}{personaName}{/if}
 								</span>
 							</span>

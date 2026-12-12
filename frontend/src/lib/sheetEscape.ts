@@ -75,3 +75,7 @@ export function createSheetStack() {
 		},
 	};
 }
+
+/** The one stack the app's sheets share, and the asset peek joins over them: whatever opened
+ *  last answers Escape first. */
+export const openSheets = createSheetStack();

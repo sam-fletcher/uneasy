@@ -417,6 +417,7 @@ describe('stealPreview', () => {
 			ownerID: 2,
 			ownerName: 'carol',
 			assetName: 'Blood of Kings',
+			assetID: 1,
 		});
 	});
 
@@ -427,6 +428,7 @@ describe('stealPreview', () => {
 			ownerID: 2,
 			ownerName: 'carol',
 			assetName: null,
+			assetID: null,
 		});
 	});
 
@@ -440,6 +442,7 @@ describe('stealPreview', () => {
 			ownerID: 1,
 			ownerName: 'alice',
 			assetName: 'Blood of Kings',
+			assetID: 1,
 		});
 	});
 
@@ -449,6 +452,7 @@ describe('stealPreview', () => {
 			ownerID: 2,
 			ownerName: 'carol',
 			assetName: null,
+			assetID: null,
 		});
 	});
 });

@@ -307,6 +307,8 @@ export interface StealPreview {
 	/** Null when the holder's linked asset can't be resolved (destroyed or
 	 *  not found) — callers fall back to owner-only wording. */
 	assetName: string | null;
+	/** That asset's id, so the name opens its peek; null when `assetName` is. */
+	assetID: number | null;
 }
 
 /**
@@ -325,5 +327,5 @@ export function stealPreview(
 	if (!holder) return null;
 	const ownerName = players.find((p) => p.id === holder.player_id)?.display_name ?? '?';
 	const asset = assets.find((a) => a.linked_card_suit === suit && a.linked_card_value === value && !a.is_destroyed);
-	return { ownerID: holder.player_id, ownerName, assetName: asset?.name ?? null };
+	return { ownerID: holder.player_id, ownerName, assetName: asset?.name ?? null, assetID: asset?.id ?? null };
 }
