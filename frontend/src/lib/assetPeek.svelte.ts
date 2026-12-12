@@ -17,6 +17,7 @@
 
 import { getContext, setContext, untrack } from 'svelte';
 import type { Asset, Player, Secret } from './api';
+import { isTextEntryTarget } from './sheetEscape';
 
 export interface PeekData {
 	assets: () => Asset[];
@@ -97,4 +98,27 @@ export function closePeek(): void {
 		}
 	}
 	current = null;
+}
+
+// What a pressable name does with its events. <AssetName> puts these on its span; the chat
+// feed, whose log lines are HTML strings, delegates to them (logPeek.svelte.ts).
+
+/** `press` is told whether it came from the keyboard. */
+export function nameClick(e: MouseEvent, press: (keyboard: boolean) => void): void {
+	// The press is the name's: a chat message or log line must not show its time under it.
+	e.preventDefault();
+	e.stopPropagation();
+	press(e.detail === 0);
+}
+
+export function nameKeyDown(e: KeyboardEvent, press: (keyboard: boolean) => void): void {
+	if (e.key !== 'Enter' && e.key !== ' ') return;
+	e.preventDefault();
+	e.stopPropagation();
+	press(true);
+}
+
+/** A tap while typing keeps the field's keyboard up. */
+export function nameMouseDown(e: MouseEvent): void {
+	if (isTextEntryTarget(document.activeElement)) e.preventDefault();
 }

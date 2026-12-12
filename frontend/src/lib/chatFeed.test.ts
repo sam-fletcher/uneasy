@@ -944,7 +944,18 @@ describe('parseSceneStartedData', () => {
 			situation: 'Rain on the mill roof.',
 			prompt: 'What do you do?',
 			participants: ['Aldric', 'Lady Wren'],
+			participantIDs: [null, null],
 		});
+	});
+
+	it('pairs each participant with the asset behind the name, where the post says', () => {
+		const data = parseSceneStartedData({
+			scene_id: 7,
+			participants: ['bob', 'Lady Wren'],
+			participant_ids: [0, 12],
+		});
+		expect(data?.participants).toEqual(['bob', 'Lady Wren']);
+		expect(data?.participantIDs).toEqual([null, 12]);
 	});
 
 	it('reads "Simultaneous" as "Meanwhile", the words a scene opens with in Play too', () => {
@@ -976,6 +987,7 @@ describe('parseSceneStartedData', () => {
 			situation: '',
 			prompt: '',
 			participants: [],
+			participantIDs: [],
 		});
 	});
 });

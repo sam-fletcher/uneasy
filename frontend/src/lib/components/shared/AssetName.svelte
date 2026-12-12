@@ -31,13 +31,15 @@
 	import { isPressableName } from '#lib/assetPeek.js';
 	import {
 		closePeek,
+		nameClick,
+		nameKeyDown,
+		nameMouseDown,
 		openedPeek,
 		togglePeek,
 		useAssetPeek,
 		useAssetPeekLayer,
 		useNameInControl,
 	} from '#lib/assetPeek.svelte.js';
-	import { isTextEntryTarget } from '#lib/sheetEscape.js';
 
 	interface Props {
 		name?: string | null;
@@ -94,22 +96,9 @@
 		data-asset-peek
 		aria-expanded={expanded}
 		aria-controls={expanded ? peekID : undefined}
-		onclick={(e) => {
-			// The press is the name's: a chat message must not show its time under it.
-			e.preventDefault();
-			e.stopPropagation();
-			press(e.detail === 0);
-		}}
-		onkeydown={(e) => {
-			if (e.key !== 'Enter' && e.key !== ' ') return;
-			e.preventDefault();
-			e.stopPropagation();
-			press(true);
-		}}
-		onmousedown={(e) => {
-			// A tap while typing keeps the field's keyboard up.
-			if (isTextEntryTarget(document.activeElement)) e.preventDefault();
-		}}
+		onclick={(e) => nameClick(e, press)}
+		onkeydown={(e) => nameKeyDown(e, press)}
+		onmousedown={nameMouseDown}
 	>
 		<em class="asset-name">{text}</em>
 	</span>{:else}<em class={['asset-name', setPiece && 'set-piece-peer']}>{text}</em>{/if}
