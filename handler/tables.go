@@ -198,36 +198,13 @@ func JoinTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		var player dbgen.Player
 		seat := int16(count + 1)
 		err = inTx(ctx, s, manager, func(tx *PlanDeps) error {
-			p, pErr := tx.Q.CreatePlayer(ctx, dbgen.CreatePlayerParams{
-				GameID:        game.ID,
-				DisplayName:   acct.Username,
-				AccountID:     acct.ID,
-				IsFacilitator: false,
-			})
-			if pErr != nil {
-				return errors.New("could not join table")
-			}
+			p, jErr := seatJoiner(ctx, tx, game, acct.ID, acct.Username, seat)
 			player = p
-
-			if sErr := tx.Q.SetPlayerSeatOrder(ctx, dbgen.SetPlayerSeatOrderParams{
-				ID: player.ID, SeatOrder: &seat,
-			}); sErr != nil {
-				return errors.New("could not set seat order")
-			}
-			player.SeatOrder = &seat
-
-			if mcErr := createMainCharacterPeer(ctx, tx.Q, tx.Manager, game.ID, player); mcErr != nil {
-				return errors.New("could not create main character")
-			}
-			return nil
+			return jErr
 		})
 		if err != nil {
 			respondErr(w, http.StatusInternalServerError, err.Error())
 			return
-		}
-
-		if h, ok := manager.Get(game.ID); ok {
-			h.BroadcastEvent(model.EventPlayerJoined, model.PlayerJoinedPayload{Player: player})
 		}
 
 		respond(w, http.StatusCreated, map[string]any{
@@ -235,6 +212,75 @@ func JoinTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			"player": player,
 		})
 	}
+}
+
+// seatJoiner seats an account at the table in the join's transaction: the player,
+// the seat order, the roster event, the main character, and the join's log line.
+func seatJoiner(
+	ctx context.Context, tx *PlanDeps, game dbgen.Game, accountID int64, username string, seat int16,
+) (dbgen.Player, error) {
+	player, err := tx.Q.CreatePlayer(ctx, dbgen.CreatePlayerParams{
+		GameID:        game.ID,
+		DisplayName:   username,
+		AccountID:     accountID,
+		IsFacilitator: false,
+	})
+	if err != nil {
+		return dbgen.Player{}, errors.New("could not join table")
+	}
+	if sErr := tx.Q.SetPlayerSeatOrder(ctx, dbgen.SetPlayerSeatOrderParams{
+		ID: player.ID, SeatOrder: &seat,
+	}); sErr != nil {
+		return player, errors.New("could not set seat order")
+	}
+	player.SeatOrder = &seat
+
+	// The roster first: the joiner's name must be on the table before the line that
+	// names them. Sent through the held manager, so it goes out at commit, in order.
+	if h, ok := tx.Manager.Get(game.ID); ok {
+		h.BroadcastEvent(model.EventPlayerJoined, model.PlayerJoinedPayload{Player: player})
+	}
+
+	if mcErr := createMainCharacterPeer(ctx, tx.Q, tx.Manager, game.ID, player); mcErr != nil {
+		return player, errors.New("could not create main character")
+	}
+	return player, postJoinLine(ctx, tx, game, player)
+}
+
+// postJoinLine writes the join's log line. A join is a log line (owner, 2026-12-12):
+// the table is archived once nobody has posted in 30 days (ListGamesWithActivity),
+// so the line is what keeps an invited lobby off the archived list. It is written in
+// the join's transaction, so a join that fails posts nothing, and a repeat join
+// never gets here.
+func postJoinLine(ctx context.Context, tx *PlanDeps, game dbgen.Game, player dbgen.Player) error {
+	hadPosts, err := tx.Q.GamePostExistsAfter(ctx, dbgen.GamePostExistsAfterParams{GameID: game.ID, ID: 0})
+	if err != nil {
+		return errors.New("could not read the table's feed")
+	}
+	post, posted := writeSystemPost(ctx, tx.Q, game.ID, "lobby.joined", model.SeverityDefault,
+		playerDisplayName(ctx, tx.Q, player.ID)+" joined the table",
+		logRow(game), nil, nil, map[string]any{"player_id": player.ID})
+	if !posted {
+		// writeSystemPost has warned about the insert. Here the join itself fails: a
+		// failed insert has already aborted this transaction, so the seat goes too.
+		loggerFromContext(ctx).ErrorContext(ctx, "join rolled back: its log line could not be written",
+			"game_id", game.ID, "player_id", player.ID)
+		return errors.New("could not post the join")
+	}
+	// Written like any post: a joiner who was up to date (the table had no post before
+	// theirs) leaves it with nothing unread. Anyone else keeps the marker where a new
+	// seat starts, so earlier chat and the join line both show as new.
+	if !hadPosts {
+		if _, mErr := tx.Q.UpdateReadMarker(ctx, dbgen.UpdateReadMarkerParams{
+			RequestedID: post.ID, GameID: game.ID, PlayerID: player.ID,
+		}); mErr != nil {
+			loggerFromContext(ctx).ErrorContext(ctx, "join rolled back: could not mark the join read",
+				"game_id", game.ID, "player_id", player.ID, "err", mErr)
+			return errors.New("could not mark the join read")
+		}
+	}
+	broadcastSystemPost(tx.Manager, game.ID, post)
+	return nil
 }
 
 // GetTable handles GET /api/tables/{id}.

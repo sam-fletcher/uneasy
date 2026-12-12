@@ -140,13 +140,13 @@ test('catch-up: messages sent while away light the Chat tab and show the "N new"
 	// A dot, never a count.
 	await expect(chatTab).not.toContainText(/\d/);
 
-	// Opening the pane reveals the unread divider right above the message that
-	// arrived while she was away. The count lives in the divider ("1 new"), not
-	// on the tab.
+	// Opening the pane reveals the unread divider above the first unseen line: bob's
+	// join (a lobby.joined log line, unread for alice), then the message that arrived
+	// while she was away. The count lives in the divider ("2 new"), not on the tab.
 	await chatTab.click();
 	const chat = alicePage.locator('[aria-label="Chat"]');
-	await expect(chat.getByRole('separator', { name: '1 new message' })).toBeVisible();
-	await expect(chat.getByText('1 new', { exact: true })).toBeVisible();
+	await expect(chat.getByRole('separator', { name: '2 new messages' })).toBeVisible();
+	await expect(chat.getByText('2 new', { exact: true })).toBeVisible();
 	await expect(chat.getByText(awayMessage)).toBeVisible();
 
 	// Having had the new messages on screen, the dot clears.
