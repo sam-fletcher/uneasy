@@ -276,6 +276,31 @@ class Report(unittest.TestCase):
         lines, _ = pc.render(pr(behind=6))
         self.assertIn("6 origin/main commit(s) missing from claude/fixture", "\n".join(lines))
 
+    def test_a_stacked_pr_counts_what_its_base_branch_gained(self):
+        lines, _ = pc.render(pr(base="claude/prologue-rounds", base_behind=3))
+        text = "\n".join(lines)
+        self.assertIn("3 origin/claude/prologue-rounds commit(s) missing from claude/fixture: "
+                      "the PR it's stacked on has moved", text)
+        self.assertIn("git rebase --onto", text)
+
+    def test_a_stacked_pr_with_its_base_in_it_is_up_to_date(self):
+        lines, _ = pc.render(pr(base="claude/prologue-rounds", base_behind=0))
+        self.assertIn("up to date: no origin/claude/prologue-rounds commits missing",
+                      "\n".join(lines))
+
+    def test_a_stacked_pr_whose_base_branch_is_gone_says_so_in_one_line(self):
+        lines, _ = pc.render(pr(base="claude/gone", base_behind=None, base_gone=True))
+        gone = [line for line in lines if "origin/claude/gone does not exist" in line]
+        self.assertEqual(len(gone), 1)
+
+    def test_a_pr_into_main_gets_no_base_line(self):
+        lines, _ = pc.render(pr(base="main", base_behind=5))
+        self.assertEqual(sum("origin/main" in line for line in lines), 1)
+
+    def test_a_merged_stacked_pr_skips_the_base_line(self):
+        lines, _ = pc.render(pr(state="MERGED", base="claude/x", base_behind=4, behind=None))
+        self.assertNotIn("stacked on", "\n".join(lines))
+
     def test_a_none_entry_is_listed_for_a_hand_check(self):
         lines, _ = pc.render(pr(
             diff=diff_for("frontend/src/lib/Solo.svelte", "@@ -0,0 +1 @@", "+<p/>", new=True),
@@ -459,6 +484,37 @@ class Cli(unittest.TestCase):
         with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
             pc.main([])
         self.assertIn("usage", err.getvalue())
+
+
+class BaseBehindCount(unittest.TestCase):
+    def test_counts_the_base_branch_commits_the_head_lacks(self):
+        calls = []
+
+        def fake_sh(args):
+            calls.append(args)
+            return completed(0, "abc\n")
+
+        with mock.patch.object(pc, "sh", side_effect=fake_sh), \
+                mock.patch.object(pc, "run_ok", return_value="4\n") as run_ok:
+            self.assertEqual(pc.base_behind_count("claude/base", HEAD), 4)
+        self.assertEqual(run_ok.call_args.args[0],
+                         ["git", "rev-list", "--count", f"{HEAD}..origin/claude/base"])
+
+    def test_a_deleted_base_branch_is_none_not_a_crash(self):
+        with mock.patch.object(pc, "sh", return_value=completed(1)), \
+                mock.patch.object(pc, "run_ok") as run_ok:
+            self.assertIsNone(pc.base_behind_count("claude/gone", HEAD))
+        run_ok.assert_not_called()
+
+    def test_a_base_gone_from_github_is_none_even_with_a_stale_local_ref(self):
+        def fake_sh(args):
+            # ls-remote --exit-code finds no such head (exit 2); the stale ref is still here.
+            return completed(2) if args[:2] == ["git", "ls-remote"] else completed(0, "abc\n")
+
+        with mock.patch.object(pc, "sh", side_effect=fake_sh), \
+                mock.patch.object(pc, "run_ok") as run_ok:
+            self.assertIsNone(pc.base_behind_count("claude/gone", HEAD))
+        run_ok.assert_not_called()
 
 
 class GatherFailures(unittest.TestCase):

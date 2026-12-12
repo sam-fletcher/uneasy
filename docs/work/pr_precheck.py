@@ -337,6 +337,22 @@ def behind_count(head_oid):
         raise PrecheckError(f"git rev-list printed {text.strip()!r}, not a count") from err
 
 
+def base_behind_count(base, head_oid):
+    """Commits in origin/<base> that the head lacks, for a PR stacked on another
+    branch; None when the base branch no longer exists on GitHub. Asked of the
+    remote itself: a fetch without --prune keeps a deleted branch's old ref, and
+    counting against that would compare with a base that's gone."""
+    if sh(["git", "ls-remote", "--exit-code", "--heads", "origin", base]).returncode == 2:
+        return None
+    if sh(["git", "rev-parse", "--verify", "-q", f"refs/remotes/origin/{base}"]).returncode:
+        return None
+    text = run_ok(["git", "rev-list", "--count", f"{head_oid}..origin/{base}"], "git rev-list")
+    try:
+        return int(text)
+    except ValueError as err:
+        raise PrecheckError(f"git rev-list printed {text.strip()!r}, not a count") from err
+
+
 def head_specs(head_oid):
     """The e2e specs as they are at the PR's head, so a spec the PR adds counts."""
     listing = run_ok(["git", "ls-tree", "-r", "--name-only", head_oid, "--", str(E2E_DIR)],
@@ -417,6 +433,9 @@ def gather(number):
     # After the fetch: the git fallback needs the head commit.
     data["diff"], data["diff_note"] = pr_diff(data)
     data["behind"] = None if data["state"] == "MERGED" else behind_count(data["head_oid"])
+    stacked = data["state"] != "MERGED" and data["base"] != "main"
+    data["base_behind"] = base_behind_count(data["base"], data["head_oid"]) if stacked else 0
+    data["base_gone"] = stacked and data["base_behind"] is None
     data["specs"] = head_specs(data["head_oid"])
     data["note"] = head_note(data["head"], data["head_oid"])
     data["questions"] = head_questions(data["head_oid"])
@@ -481,6 +500,17 @@ def render(data):
     else:
         lines.append(f"  {data['behind']} origin/main commit(s) missing from {data['head']}: "
                      "the session rebases and re-runs its checks first")
+    if data["state"] != "MERGED" and data["base"] != "main":
+        base = data["base"]
+        if data.get("base_gone"):
+            lines.append(f"  origin/{base} does not exist (the base branch is gone): "
+                         "retarget the PR, then check it again")
+        elif data.get("base_behind"):
+            lines.append(f"  {data['base_behind']} origin/{base} commit(s) missing from "
+                         f"{data['head']}: the PR it's stacked on has moved; the session "
+                         "rebases onto it (git rebase --onto) and re-runs its checks")
+        else:
+            lines.append(f"  up to date: no origin/{base} commits missing from {data['head']}")
     lines.append("")
 
     lines.append("== 3. Public repo ==")
