@@ -1064,8 +1064,14 @@
 	// are hidden until hover (pointer devices) or tap. One revealed row at a
 	// time, so taps don't accrete clutter down the feed.
 	let revealedTimeID = $state<number | null>(null);
-	function toggleTimeReveal(id: number) {
+	function toggleTimeReveal(id: number, row: HTMLElement) {
 		revealedTimeID = revealedTimeID === id ? null : id;
+		// The chip stands above its row, so on a row at the feed's top edge it would be cut
+		// off and the tap would show nothing. A tap is deliberate: move the feed just enough.
+		const chip = row.querySelector('.time-chip');
+		if (revealedTimeID !== id || !chip || !feedEl) return;
+		const cut = feedEl.getBoundingClientRect().top - chip.getBoundingClientRect().top;
+		if (cut > 0) setFeedScrollTop(feedEl.scrollTop - cut);
 	}
 </script>
 
@@ -1181,7 +1187,7 @@
 							{@render logMark('ranking')}
 							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 							<span>{@html renderBody(post)}</span>
-							<span class="log-time">{fmtTime(post.created_at)}</span>
+							<span class="time-chip log-time">{fmtTime(post.created_at)}</span>
 						</div>
 					{:else}
 						<div class="ranking-line" data-post-id={post.id}>
@@ -1346,12 +1352,12 @@
 					data-post-id={post.id}
 					data-code={post.system_code}
 					title={fmtFullTime(post.created_at)}
-					onclick={() => toggleTimeReveal(post.id)}
+					onclick={(e) => toggleTimeReveal(post.id, e.currentTarget)}
 				>
 					{@render logMark(markForCode(post.system_code), assetTypeForLogPost(post, assets))}
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 					<span class="log-body">{@html renderBody(post)}</span>
-					<span class="log-time">{fmtTime(post.created_at)}</span>
+					<span class="time-chip log-time">{fmtTime(post.created_at)}</span>
 				</div>
 			{:else}
 				{@const inCharacter = post.speaking_as_asset_id != null}
@@ -1399,7 +1405,7 @@
 					class:editing={editingThis}
 					style:--player-color={color}
 					title={editingThis ? undefined : fmtFullTime(post.created_at)}
-					onclick={editingThis ? undefined : () => toggleTimeReveal(post.id)}
+					onclick={editingThis ? undefined : (e) => toggleTimeReveal(post.id, e.currentTarget)}
 					use:longPress={{ onLongPress: () => openSheet(post.id), enabled: !editingThis }}
 				>
 					{#if editingThis && editing}
@@ -1481,7 +1487,7 @@
 									class="msg-edited"
 								>
 									(edited)
-								</span>{/if}<span class="msg-time">{fmtTime(post.created_at)}</span>
+								</span>{/if}
 						</span>
 					{:else if grouped}
 						<!-- A later message in a run (DECISIONS, 2026-12-07): no byline. What the byline
@@ -1501,7 +1507,7 @@
 								{assets}
 							/>{#if voice === 'says'}{frame.close}{/if}{#if post.edited_at}{' '}<span class="msg-edited">
 									(edited)
-								</span>{/if}<span class="msg-time">{fmtTime(post.created_at)}</span>
+								</span>{/if}
 						</span>
 					{:else}
 						<span class="msg-byline">
@@ -1520,7 +1526,6 @@
 							{#if mentionsMe}
 								<span class="msg-mention"><span class="mention-dot" aria-hidden="true"></span>mentions you</span>
 							{/if}
-							<span class="msg-time">{fmtTime(post.created_at)}</span>
 						</span>
 						<span class="msg-body">
 							{#if voice === 'says'}{frame.open}{/if}<MentionedText
@@ -1533,23 +1538,26 @@
 						</span>
 					{/if}
 					{#if !editingThis}
-						<!-- The way in for a mouse and a keyboard, where there is no long-press: shown
-						     on hover or focus (never on a touch screen), a 44px tap area. Three
-						     dots drawn, not typed. -->
-						<button
-							type="button"
-							class="msg-more"
-							aria-label="Message actions"
-							aria-haspopup="dialog"
-							onclick={(e) => {
-								e.stopPropagation();
-								openSheet(post.id);
-							}}
-						>
-							<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
-								<circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
-							</svg>
-						</button>
+						<div class="time-chip msg-chip">
+							<span class="msg-time">{fmtTime(post.created_at)}</span>
+							<!-- The way in for a mouse and a keyboard, where there is no long-press: shown
+							     on hover or focus (never on a touch screen), a 44px tap area. Three
+							     dots drawn, not typed. -->
+							<button
+								type="button"
+								class="msg-more"
+								aria-label="Message actions"
+								aria-haspopup="dialog"
+								onclick={(e) => {
+									e.stopPropagation();
+									openSheet(post.id);
+								}}
+							>
+								<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+									<circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
+								</svg>
+							</button>
+						</div>
 					{/if}
 				</div>
 			{/if}
@@ -1936,32 +1944,31 @@
 		user-select: none;
 	}
 
-	/* The way in to a message's sheet for a mouse and a keyboard: a "⋯" at the top
-	   right, a 44px tap area, seen on hover or focus and never on a touch screen
-	   (the long-press does it there). Hidden by opacity, not display, so Tab still
-	   reaches it and focus shows it. Its glyph is faint: it is a way in, not
-	   content. */
+	/* The "⋯": the way into a message's sheet for a mouse and a keyboard, in the
+	   time's chip. None on a touch screen (the long-press does it there). The chip is
+	   hidden by opacity, not display, so Tab still reaches the button and focus shows
+	   it. The chip is short, so the button's 44px tap area reaches up from it, away
+	   from the message's own words. */
 	.msg-more {
-		position: absolute;
-		top: calc(-1 * var(--space-2));
-		right: calc(-1 * var(--space-2));
+		position: relative;
+		align-self: stretch;
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		width: var(--size-tap);
-		height: var(--size-tap);
+		margin-right: calc(-1 * var(--space-2));
 		padding: 0;
 		border: none;
-		border-radius: var(--radius-control);
+		border-radius: var(--radius-chip);
 		background: none;
 		color: var(--color-text-secondary);
 		cursor: pointer;
-		opacity: 0;
 	}
-	.message:hover .msg-more,
-	.message:focus-within .msg-more,
-	.msg-more:focus-visible {
-		opacity: 1;
+	.msg-more::before {
+		content: '';
+		position: absolute;
+		inset: auto 0 0;
+		height: var(--size-tap);
 	}
 	.msg-more:hover {
 		color: var(--color-text);
@@ -1973,12 +1980,6 @@
 	@media (hover: none) {
 		.msg-more {
 			display: none;
-		}
-	}
-	/* The time sits at the byline's right edge on hover; keep it clear of the "⋯". */
-	@media (hover: hover) {
-		.message:not(.editing) .msg-byline .msg-time {
-			margin-right: calc(var(--size-tap) - var(--space-2));
 		}
 	}
 
@@ -2055,29 +2056,10 @@
 		word-break: break-word;
 	}
 
-	.msg-time {
-		font-size: var(--text-label);
-		color: var(--color-text-faint);
-		white-space: nowrap;
-		margin-left: auto;
-		display: none;
-	}
-
 	/* A later message in a run (DECISIONS "Chat and the action log", 2026-12-07): no
-	   byline, so it sits 4px under the message before it, as a log's run does. Its
-	   time is the last thing in its words, and clears the "⋯" on a mouse. */
+	   byline, so it sits 4px under the message before it, as a log's run does. */
 	.message.continues-speaker {
 		margin-top: calc(-1 * var(--space-2));
-	}
-	.message.continues-speaker .msg-time {
-		margin-left: var(--space-2);
-	}
-	/* On a mouse the "⋯" sits at the message's top right: keep the mark and the time clear of it. */
-	@media (hover: hover) {
-		.message.continues-speaker:not(.editing) .msg-time,
-		.mention-line .msg-mention {
-			margin-right: calc(var(--size-tap) - var(--space-2));
-		}
 	}
 	/* The speaker's name, for a screen reader alone: the byline that carried it is
 	   gone from a run's later messages. Same as PublicRecord's and FormField's. */
@@ -2117,7 +2099,7 @@
 
 	.log {
 		display: grid;
-		grid-template-columns: auto 1fr auto;
+		grid-template-columns: auto 1fr;
 		gap: var(--space-2);
 		align-items: baseline;
 		font-size: var(--text-small);
@@ -2126,7 +2108,7 @@
 	/* Important system posts (hierarchy-plan S2): the game's own colour, deep
 	   gold. Weight and colour are importance (one job per channel), so there is no
 	   rule beside it: a line down the side would collide with a span's own rule.
-	   Same `auto 1fr auto` grid as plain rows, so toggling "Hide edits"
+	   Same `auto 1fr` grid as plain rows, so toggling "Hide edits"
 	   never reflows a row's shape, only its colour. The chat tab itself carries no
 	   gold for an important event, only the blue dot (Screen anatomy). */
 	.log.important {
@@ -2187,30 +2169,73 @@
 		overflow-wrap: anywhere;
 	}
 
-	.log-time {
+	/* Timestamp diet (hierarchy-plan S1): per-line times are metadata, not
+	   content — hidden until hover (pointer devices) or tap (one row at a
+	   time; `show-time` from revealedTimeID), with the full date in the
+	   row's `title`.
+
+	   Shown, a time is a small chip raised over the row's top-right edge (owner,
+	   2026-12-12). It takes no room, so nothing reflows, and it stands on the row
+	   above, never on its own row's words. One recipe for every row; a message's
+	   chip also holds its "⋯". */
+	.log,
+	.ranking-headline {
+		position: relative;
+	}
+	.time-chip {
+		position: absolute;
+		right: 0;
+		bottom: 100%;
+		z-index: 1;
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		min-height: var(--space-5);
+		padding: 0 var(--space-2);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-chip);
+		background: var(--color-surface);
 		font-size: var(--text-label);
 		color: var(--color-text-faint);
 		white-space: nowrap;
 	}
-
-	/* Timestamp diet (hierarchy-plan S1): per-line times are metadata, not
-	   content — hidden until hover (pointer devices) or tap (one row at a
-	   time; `show-time` from revealedTimeID), with the full date in the
-	   row's `title`. */
-	.log .log-time,
-	.ranking-group .log-time {
-		display: none;
+	/* Hidden: the chip is clipped to nothing, so it is unseen and can't be pressed (it
+	   lies over the row above, whose words may be a name), yet Tab still reaches the "⋯".
+	   Its time is hidden from a screen reader too. */
+	.time-chip {
+		clip-path: inset(50%);
 	}
+	.log-time,
+	.msg-time {
+		visibility: hidden;
+	}
+	/* A mouse leaves the row on its way up to the "⋯", so a chip outstays the hover a
+	   moment. Over the chip is over the row again, and it stays. */
 	@media (hover: hover) {
+		.time-chip,
+		.msg-time {
+			transition:
+				clip-path 0s linear 300ms,
+				visibility 0s linear 300ms;
+		}
+		.message:hover .msg-chip,
 		.message:hover .msg-time,
+		.message:has(:focus-visible) .msg-chip,
+		.message:has(:focus-visible) .msg-time,
 		.log:hover .log-time,
 		.ranking-group:hover .log-time {
-			display: inline;
+			/* Past the chip's top, for the "⋯"'s tap area above it. */
+			clip-path: inset(calc(-1 * var(--size-tap)) 0 0);
+			visibility: visible;
+			transition-delay: 0s;
 		}
 	}
+	.message.show-time .msg-chip,
 	.message.show-time .msg-time,
 	.log.show-time .log-time {
-		display: inline;
+		clip-path: inset(calc(-1 * var(--size-tap)) 0 0);
+		visibility: visible;
+		transition-delay: 0s;
 	}
 
 	/* Tighter ledger spacing (Phase 3 item 4): a system post immediately
@@ -2244,9 +2269,6 @@
 	   mark element directly, so the parent's `color` alone can't reach it. */
 	.ranking-headline .log-mark {
 		color: var(--color-accent);
-	}
-	.ranking-headline .log-time {
-		margin-left: auto;
 	}
 	.ranking-category {
 		margin: var(--space-2) 0 0;
@@ -2432,9 +2454,6 @@
 		display: inline-block;
 		vertical-align: -1px;
 	}
-	.msg-does .msg-time {
-		margin-left: var(--space-2);
-	}
 
 	/* A post that pings you, marked for you alone and always (owner, 2026-12-05):
 	   on a raised ground, with a small red dot and "mentions you" at the byline's
@@ -2460,9 +2479,6 @@
 		height: 8px;
 		border-radius: var(--radius-dot);
 		background: var(--color-danger);
-	}
-	.msg-mention + .msg-time {
-		margin-left: 0;
 	}
 
 	/* ── "Speaking as" ───────────────────────────────────────────────────── */

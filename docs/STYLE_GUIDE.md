@@ -1774,6 +1774,15 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   the barbute in war red** in place of the flag (`markForCode` sends `plan.make_war`
   to the `war` family), and a Make War plan's header does too. **An asset line
   wears its asset's type icon** (see Log marks).
+- **A row's time is a floating chip** (owner, 2026-12-12): every log line, ranking headline and
+  message, on every device, shown on hover or tap. It is raised over the row's top-right edge,
+  wholly above the row, so it takes no room, moves no word and covers none of its own row's (it may
+  cover the end of the row above). One recipe, `.time-chip` in `ChatPanel.svelte`: the raised fill,
+  a `--color-border` hairline, fully round, 24px high, faint 12px, no shadow. A message's chip also
+  holds its "⋯". Hidden, it is clipped to nothing (not `display: none`), so it can't be pressed but
+  Tab reaches the "⋯". On a mouse it stays 300ms after the pointer leaves, so a move to the "⋯"
+  through the row above gets there. A tap on a row at the feed's top edge moves the feed just
+  enough to show the chip.
 - **A plan's resolution, and a scene, fold** (`chat/SpanHeader.svelte`): one header
   row, the only part drawn as a control (a `tapRow.css` disclosure row with a caret), and its
   lines indented behind a thin `--color-border` rule, never a card. Open, the
@@ -1811,8 +1820,8 @@ One chronology, no threads. What each thing in it looks like is decided by what 
 - **A message has a sheet, and your latest can be edited in place** (owner, 2026-12-05).
   A long-press (about 500ms, still within 10px; touch and pen only) on a player message
   opens `chat/MessageSheet`, the house sheet (`RetinueSheet`); a mouse and a keyboard reach
-  the same sheet by the "⋯" at the message's top right, a 44px area seen on hover or
-  focus and never on a touch screen. Its title is "Your message · 9:40" or the speaker's
+  the same sheet by the "⋯" in the message's time chip (its 44px tap area reaches up from the
+  chip), seen on hover or keyboard focus and never on a touch screen. Its title is "Your message · 9:40" or the speaker's
   name, then the message as drawn, then Edit (your own latest only), Copy text and Unread
   from here, each a 44px row. `-webkit-touch-callout: none` stops the browser's own menu,
   text selection is off only while a touch is held (`data-pressing`), and the tap that
