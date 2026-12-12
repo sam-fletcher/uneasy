@@ -16,8 +16,16 @@ RETURNING *;
 -- name: DeletePushSubscriptionByEndpoint :exec
 DELETE FROM push_subscriptions WHERE endpoint = $1 AND account_id = $2;
 
--- name: DeletePushSubscriptionByID :exec
-DELETE FROM push_subscriptions WHERE id = $1;
+-- name: PrunePushSubscription :exec
+-- Deletes a subscription the push service reports gone (404/410) and counts it,
+-- in one statement so that two ticks finding the same one count it once.
+WITH gone AS (
+  DELETE FROM push_subscriptions WHERE id = sqlc.arg(id)::BIGINT RETURNING id
+)
+INSERT INTO notification_stats (name, count)
+SELECT 'subscription_gone', count(*) FROM gone
+HAVING count(*) > 0
+ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.count;
 
 -- name: UpsertPendingNotification :exec
 -- Starts a waitee's ladder, skipping accounts with notifications off via the
@@ -46,11 +54,25 @@ WHERE pn.last_one IS DISTINCT FROM EXCLUDED.last_one;
 -- of day is that player's usual hour. Accepted gaps (owner, 2026-12-12): a move
 -- made before any tick saw the wait is never stamped, and a game ending stamps
 -- everyone who was waited on.
+--
+-- Each wait that ends is also counted by the reminder it ended after, in this
+-- statement so that it is counted by whichever tick deleted it and no other.
+-- _no_push marks a wait whose reminders had no device to go to.
 WITH departed AS (
   DELETE FROM pending_notifications
   WHERE game_id = sqlc.arg(game_id)::BIGINT
     AND player_id != ALL(sqlc.arg(player_ids)::BIGINT[])
-  RETURNING player_id
+  RETURNING player_id, step, last_sent_at
+),
+counted AS (
+  INSERT INTO notification_stats (name, count)
+  SELECT 'wait_ended_after_' || step
+           || CASE WHEN step > 0 AND last_sent_at IS NULL THEN '_no_push' ELSE '' END,
+         count(*)
+  FROM departed
+  GROUP BY 1
+  ORDER BY 1
+  ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.count
 )
 UPDATE accounts
 SET last_moved_at = sqlc.arg(slot)::timestamptz

@@ -204,6 +204,11 @@ type Marginalium struct {
 	Title    *string            `db:"title" json:"title"`
 }
 
+type NotificationStat struct {
+	Name  string `db:"name" json:"name"`
+	Count int64  `db:"count" json:"count"`
+}
+
 type OpsBackupStatus struct {
 	ID            bool               `db:"id" json:"id"`
 	LastSuccessAt pgtype.Timestamptz `db:"last_success_at" json:"last_success_at"`

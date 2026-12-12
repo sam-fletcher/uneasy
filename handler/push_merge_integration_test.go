@@ -3,8 +3,8 @@
 package handler
 
 // push_merge_integration_test.go — one push per account across tables: the
-// design proposal's worked example, the ride-along, what is listed and "you're
-// the last one". The words themselves are in push_wording_test.go.
+// design proposal's worked example, the ride-along, what is listed, "you're the
+// last one" and the counts. The words themselves are in push_wording_test.go.
 
 import (
 	"context"
@@ -46,6 +46,22 @@ func (g *ladderGame) focus(tg testGame, player dbgen.Player) {
 	g.t.Helper()
 	require.NoError(g.t, g.q.SetFocusPlayer(context.Background(),
 		dbgen.SetFocusPlayerParams{ID: tg.Game.ID, FocusPlayerID: &player.ID}))
+}
+
+func (g *ladderGame) stats() map[string]int64 {
+	g.t.Helper()
+	rows, err := g.pool.Query(context.Background(), `SELECT name, count FROM notification_stats`)
+	require.NoError(g.t, err)
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() {
+		var name string
+		var n int64
+		require.NoError(g.t, rows.Scan(&name, &n))
+		out[name] = n
+	}
+	require.NoError(g.t, rows.Err())
+	return out
 }
 
 // Design proposal §7's worked example. Table A waits from Monday 10:00, table B
@@ -288,6 +304,46 @@ func TestReconcileWaitees_ARollingGuestIsNotTheLastOne(t *testing.T) {
 	row, err := h.q.GetPendingNotification(ctx, rollerID)
 	require.NoError(t, err)
 	assert.False(t, row.LastOne)
+}
+
+// A wait that ends is counted once, under the reminder it ended after; a dead
+// subscription once when it is pruned.
+func TestNotificationTick_CountsEndedWaitsAndPrunedSubscriptions(t *testing.T) {
+	g := newLadderGame(t)
+	g.movedAt("01 21:00")
+	other := g.tg.Players[1]
+	g.walk("13 10:15", "13 11:15")
+
+	g.focus(g.tg, other)
+	g.tick(g.at("13 11:45"))
+	g.tick(g.at("13 12:15"))
+	assert.Equal(t, map[string]int64{"wait_ended_after_1": 1}, g.stats())
+
+	// The other player has no device: their reminder counts, apart.
+	g.walk("13 12:45", "13 12:45")
+	g.focus(g.tg, g.waitee)
+	g.tick(g.at("13 13:15"))
+	assert.Equal(t,
+		map[string]int64{"wait_ended_after_1": 1, "wait_ended_after_1_no_push": 1}, g.stats())
+
+	// Acted on before any reminder.
+	g.focus(g.tg, other)
+	g.tick(g.at("13 13:45"))
+	assert.EqualValues(t, 1, g.stats()["wait_ended_after_0"])
+}
+
+func TestDeliverPush_CountsAPrunedSubscriptionOnce(t *testing.T) {
+	g := newLadderGame(t)
+	sendPushFunc = func(context.Context, string, string, string, []byte) (bool, error) { return true, nil }
+	var id int64
+	require.NoError(t, g.pool.QueryRow(context.Background(),
+		`SELECT id FROM push_subscriptions WHERE account_id = $1`, g.waitee.AccountID).Scan(&id))
+	subs := []dueSub{{id: id}}
+
+	deliverPush(context.Background(), db.NewStore(g.pool), slog.Default(), subs, []byte(`{}`))
+	deliverPush(context.Background(), db.NewStore(g.pool), slog.Default(), subs, []byte(`{}`))
+
+	assert.Equal(t, map[string]int64{"subscription_gone": 1}, g.stats())
 }
 
 // accounts reads the accounts a tick at slot would push to.

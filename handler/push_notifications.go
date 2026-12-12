@@ -533,7 +533,7 @@ func deliverPush(ctx context.Context, store *db.Store, logger *slog.Logger, subs
 			continue
 		}
 		if prune {
-			if err := store.Q.DeletePushSubscriptionByID(ctx, sub.id); err != nil {
+			if err := store.Q.PrunePushSubscription(ctx, sub.id); err != nil {
 				logger.WarnContext(ctx, "push notify: prune failed", "err", err, "subscription_id", sub.id)
 			}
 		}

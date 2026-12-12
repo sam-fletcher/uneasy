@@ -190,7 +190,17 @@ WITH departed AS (
   DELETE FROM pending_notifications
   WHERE game_id = $2::BIGINT
     AND player_id != ALL($3::BIGINT[])
-  RETURNING player_id
+  RETURNING player_id, step, last_sent_at
+),
+counted AS (
+  INSERT INTO notification_stats (name, count)
+  SELECT 'wait_ended_after_' || step
+           || CASE WHEN step > 0 AND last_sent_at IS NULL THEN '_no_push' ELSE '' END,
+         count(*)
+  FROM departed
+  GROUP BY 1
+  ORDER BY 1
+  ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.count
 )
 UPDATE accounts
 SET last_moved_at = $1::timestamptz
@@ -212,6 +222,10 @@ type DeleteDepartedPendingNotificationsParams struct {
 // of day is that player's usual hour. Accepted gaps (owner, 2026-12-12): a move
 // made before any tick saw the wait is never stamped, and a game ending stamps
 // everyone who was waited on.
+//
+// Each wait that ends is also counted by the reminder it ended after, in this
+// statement so that it is counted by whichever tick deleted it and no other.
+// _no_push marks a wait whose reminders had no device to go to.
 func (q *Queries) DeleteDepartedPendingNotifications(ctx context.Context, arg DeleteDepartedPendingNotificationsParams) error {
 	_, err := q.db.Exec(ctx, deleteDepartedPendingNotifications, arg.Slot, arg.GameID, arg.PlayerIds)
 	return err
@@ -240,15 +254,6 @@ type DeletePushSubscriptionByEndpointParams struct {
 
 func (q *Queries) DeletePushSubscriptionByEndpoint(ctx context.Context, arg DeletePushSubscriptionByEndpointParams) error {
 	_, err := q.db.Exec(ctx, deletePushSubscriptionByEndpoint, arg.Endpoint, arg.AccountID)
-	return err
-}
-
-const deletePushSubscriptionByID = `-- name: DeletePushSubscriptionByID :exec
-DELETE FROM push_subscriptions WHERE id = $1
-`
-
-func (q *Queries) DeletePushSubscriptionByID(ctx context.Context, id int64) error {
-	_, err := q.db.Exec(ctx, deletePushSubscriptionByID, id)
 	return err
 }
 
@@ -570,6 +575,23 @@ func (q *Queries) ListReminderStateByAccount(ctx context.Context, arg ListRemind
 		return nil, err
 	}
 	return items, nil
+}
+
+const prunePushSubscription = `-- name: PrunePushSubscription :exec
+WITH gone AS (
+  DELETE FROM push_subscriptions WHERE id = $1::BIGINT RETURNING id
+)
+INSERT INTO notification_stats (name, count)
+SELECT 'subscription_gone', count(*) FROM gone
+HAVING count(*) > 0
+ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.count
+`
+
+// Deletes a subscription the push service reports gone (404/410) and counts it,
+// in one statement so that two ticks finding the same one count it once.
+func (q *Queries) PrunePushSubscription(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, prunePushSubscription, id)
+	return err
 }
 
 const setPendingNotificationMuted = `-- name: SetPendingNotificationMuted :execrows
