@@ -32,6 +32,7 @@
 		LAST_STEP_TEXT as lastText,
 		type RumorScene,
 	} from './shared';
+	import { useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
 		ctx,
@@ -111,17 +112,22 @@
 	);
 	// Null until the actor types, so the box shows the pre-fill. Local state only: a secret
 	// draft is never sent to the table, the plan snapshot or a live draft.
-	let hsEdit = $state<string | null>(null);
-	const hsText = $derived(hsEdit ?? hsPrefill);
+	const hsDraft = useSavedPlanText(
+		() => ctx,
+		() => `${plan.id}:hidesource`,
+		() => hsPrefill,
+	);
+	const hsText = $derived(hsDraft.value);
 	async function submitHideSource(p: Plan) {
 		if (hsBusy || hsAssetID == null || hsText.trim() === '') return;
 		hsBusy = true;
 		error = '';
 		try {
+			const sent = hsDraft.sending();
 			await hideSource(p.id, hsAssetID, hideSourceSendText(hsText, hsPrefill));
 			hsAssetID = null;
 			// The next hide starts from the full sentence again.
-			hsEdit = null;
+			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not hide source.';
@@ -252,7 +258,7 @@
 								class="form-textarea"
 								maxlength={TEXT_LIMITS.NARRATIVE}
 								value={ctx.copy ? '' : hsText}
-								oninput={(e) => (hsEdit = e.currentTarget.value)}
+								oninput={(e) => (hsDraft.value = e.currentTarget.value)}
 								disabled={ctx.copy}></textarea>
 						</label>
 						<!-- Owner ruling, 2026-12-06: the box carries the retinue's who-can-read line, because

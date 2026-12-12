@@ -40,8 +40,9 @@
 		answerBusy = true;
 		error = '';
 		try {
+			const sent = drafts.texts.answer.sending();
 			await answerQuestion(p.id, drafts.answerText.trim());
-			drafts.answerText = '';
+			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not answer.';

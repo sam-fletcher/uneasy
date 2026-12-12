@@ -13,6 +13,7 @@
 	import type { PlanContext } from '../types';
 	import type { RumorScene } from './shared';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import { useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
 		ctx,
@@ -30,15 +31,19 @@
 	const players = $derived(ctx.players);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
-	let counterText = $state('');
+	const counterText = useSavedPlanText(
+		() => ctx,
+		() => `${plan.id}:counter`,
+	);
 	let counterBusy = $state(false);
 	async function submitCounterRumor(p: Plan) {
-		if (counterBusy || !counterText.trim()) return;
+		if (counterBusy || !counterText.value.trim()) return;
 		counterBusy = true;
 		error = '';
 		try {
-			await writeCounterRumor(p.id, counterText.trim());
-			counterText = '';
+			const sent = counterText.sending();
+			await writeCounterRumor(p.id, counterText.value.trim());
+			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not write the counter-rumor.';
@@ -61,7 +66,7 @@
 			<span class="form-label-text">The rumor that spreads instead</span>
 			<textarea
 				rows={3}
-				bind:value={counterText}
+				bind:value={counterText.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.NARRATIVE}
 				disabled={counterBusy}
@@ -71,7 +76,7 @@
 		<button
 			class="action-btn primary"
 			onclick={() => submitCounterRumor(plan)}
-			disabled={counterBusy || !counterText.trim()}
+			disabled={counterBusy || !counterText.value.trim()}
 		>
 			{counterBusy ? '…' : 'Spread it'}
 		</button>

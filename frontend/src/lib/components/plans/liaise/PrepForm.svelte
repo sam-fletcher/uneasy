@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { preparePlan } from '#lib/api/index.js';
+	import { useSavedPrepText } from '#lib/savedText.svelte.js';
 	import PlayerChips from '../PlayerChips.svelte';
 	import CardPicker from '../CardPicker.svelte';
 	import { playersExcept, ownerIntactAssets } from '../shared';
@@ -36,7 +37,7 @@
 	let clPartnerID = $state<number | null>(null);
 	let clPreparerPeerID = $state<number | null>(null);
 	let clPartnerPeerID = $state<number | null>(null);
-	let prepNotes = $state('');
+	const prepNotes = useSavedPrepText(() => ctx, 'clandestinely_liaise');
 	let prepBusy = $state(false);
 	let prepError = $state('');
 
@@ -57,7 +58,7 @@
 	});
 
 	const prepSubmittable = $derived(
-		clPartnerID != null && clPreparerPeerID != null && clPartnerPeerID != null && !!prepNotes.trim(),
+		clPartnerID != null && clPreparerPeerID != null && clPartnerPeerID != null && !!prepNotes.value.trim(),
 	);
 
 	async function submitPrep() {
@@ -75,24 +76,25 @@
 			prepError = "Pick your partner's meeting peer.";
 			return;
 		}
-		if (!prepNotes.trim()) {
+		if (!prepNotes.value.trim()) {
 			prepError = 'Preparation notes are required.';
 			return;
 		}
 		prepBusy = true;
 		prepError = '';
 		try {
+			const sent = prepNotes.sending();
 			await preparePlan(gameID, {
 				plan_type: 'clandestinely_liaise',
 				target_player_id: clPartnerID,
 				preparer_peer_id: clPreparerPeerID,
 				partner_peer_id: clPartnerPeerID,
-				preparation_notes: prepNotes.trim(),
+				preparation_notes: prepNotes.value.trim(),
 			});
 			clPartnerID = null;
 			clPreparerPeerID = null;
 			clPartnerPeerID = null;
-			prepNotes = '';
+			sent();
 			onPlanPrepared();
 		} catch (e) {
 			prepError = e instanceof Error ? e.message : 'Could not prepare plan.';
@@ -106,7 +108,7 @@
 		clPartnerID = prepDraft?.partner_id ?? null;
 		clPreparerPeerID = prepDraft?.preparer_peer_id ?? null;
 		clPartnerPeerID = prepDraft?.partner_peer_id ?? null;
-		prepNotes = prepDraft?.notes ?? '';
+		prepNotes.value = prepDraft?.notes ?? '';
 	});
 	let emitTimer: ReturnType<typeof setTimeout> | null = null;
 	$effect(() => {
@@ -114,7 +116,7 @@
 		void clPartnerID;
 		void clPreparerPeerID;
 		void clPartnerPeerID;
-		void prepNotes;
+		void prepNotes.value;
 		if (emitTimer) clearTimeout(emitTimer);
 		emitTimer = setTimeout(() => {
 			emitTimer = null;
@@ -122,7 +124,7 @@
 				partner_id: clPartnerID,
 				preparer_peer_id: clPreparerPeerID,
 				partner_peer_id: clPartnerPeerID,
-				notes: prepNotes,
+				notes: prepNotes.value,
 			});
 		}, 150);
 	});
@@ -170,7 +172,7 @@
 			Details
 			<textarea
 				rows={2}
-				bind:value={prepNotes}
+				bind:value={prepNotes.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.NARRATIVE}
 				placeholder="Where do the two peers meet? Will they share a meal, meet under a bridge, or something more intimate?"

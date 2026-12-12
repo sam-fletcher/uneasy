@@ -24,6 +24,7 @@
 	import FormField from '../FormField.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import { untrack } from 'svelte';
+	import { useSavedText } from '#lib/savedText.svelte.js';
 
 	export type BattleSubmission =
 		| { kind: 'peace'; terms: string }
@@ -55,6 +56,8 @@
 		submitLabel?: string; // defaults inferred from mode/kind
 		/** Cost mode: the button's action. Unused when `onChange` is given. */
 		onSubmit?: (s: BattleSubmission) => Promise<void>;
+		/** Where the peace terms are saved after `plan:` (lib/savedText). Left out: memory only. */
+		saveAs?: string | null;
 		/** Entry mode: the opponent this form pays against. The opponent row is not
 		 *  drawn, and the "How you pay" label names them. */
 		fixedOpponentID?: number;
@@ -76,6 +79,7 @@
 		onSubmit,
 		fixedOpponentID,
 		onChange,
+		saveAs = null,
 	}: Props = $props();
 
 	type Kind = 'break_asset' | 'leverage_two' | 'propose_peace';
@@ -85,7 +89,7 @@
 	let marginaliaID = $state<number | null>(null);
 	let leverageIDs = $state<number[]>([]);
 	let surrender = $state(false);
-	let peaceTerms = $state('');
+	const peaceTerms = useSavedText(() => (saveAs == null ? null : `plan:${saveAs}`));
 	let busy = $state(false);
 
 	// The picked break would tear the last intact note of the payer's only asset.
@@ -97,7 +101,7 @@
 	});
 
 	const submittable = $derived.by(() => {
-		if (kind === 'propose_peace') return peaceTerms.trim().length > 0;
+		if (kind === 'propose_peace') return peaceTerms.value.trim().length > 0;
 		if (opponentID == null) return false;
 		if (kind === 'break_asset') return marginaliaID != null;
 		return leverageIDs.length === 2;
@@ -106,7 +110,7 @@
 	// What is picked, as a whole payment, or null. The one place a submission is built.
 	const current = $derived.by<BattleSubmission | null>(() => {
 		if (!submittable) return null;
-		if (kind === 'propose_peace') return { kind: 'peace', terms: peaceTerms.trim() };
+		if (kind === 'propose_peace') return { kind: 'peace', terms: peaceTerms.value.trim() };
 		if (kind === 'break_asset') {
 			return {
 				kind: 'battle',
@@ -137,7 +141,6 @@
 		marginaliaID = null;
 		leverageIDs = [];
 		surrender = false;
-		peaceTerms = '';
 	}
 
 	function setKind(k: Kind) {
@@ -148,8 +151,11 @@
 	async function submit() {
 		if (!current || busy || !onSubmit) return;
 		busy = true;
+		// Terms typed for a peace proposal stay saved when a battle cost is what was paid.
+		const sent = current.kind === 'peace' ? peaceTerms.sending() : null;
 		try {
 			await onSubmit(current);
+			sent?.();
 			reset();
 		} finally {
 			busy = false;
@@ -228,7 +234,7 @@
 		Peace terms
 		<textarea
 			rows={3}
-			bind:value={peaceTerms}
+			bind:value={peaceTerms.value}
 			class="form-textarea"
 			maxlength={TEXT_LIMITS.NARRATIVE}
 			placeholder="Describe the terms you propose…"></textarea>

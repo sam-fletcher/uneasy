@@ -90,7 +90,8 @@ describe('a shut claim step keeps its body mounted', () => {
  * cannot run an effect (it compiles for the server, where effects are no-ops), so the shape that
  * matters is pinned in the source, as the guards above do for the markup: the seed effect reads the
  * `choice` prop and calls the sheet untracked, the suggestions load once on mount and is not an
- * effect, and the sheet's snapshot reads the live props inside `untrack`.
+ * effect (the only other effect saves what is typed), and the sheet's snapshot reads the live props
+ * inside `untrack`.
  */
 describe('the sheet does not re-run when the table moves', () => {
 	const MODULE = readFileSync(join(__dirname, '..', '..', 'prologue', 'claimSheet.svelte.ts'), 'utf8');
@@ -103,7 +104,9 @@ describe('the sheet does not re-run when the table moves', () => {
 
 	it('the suggestions load once, on mount, and is not an effect', () => {
 		expect(SRC).toMatch(/onMount\(\(\) => \{\s*void claim\.loadSuggestions\(\);/);
-		expect(SRC.match(/\$effect\(/g)).toHaveLength(1);
+		expect(SRC.match(/\$effect\(/g)).toHaveLength(2);
+		// The second saves what is typed, after the seed: the other order would save a blank form.
+		expect(SRC.indexOf('$effect(() => claim.save());')).toBeGreaterThan(SRC.indexOf('claim.seedFor(id)'));
 	});
 
 	it('the snapshot reads the live hands, assets and round inside untrack', () => {

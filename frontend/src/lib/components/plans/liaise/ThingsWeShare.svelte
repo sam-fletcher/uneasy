@@ -29,6 +29,7 @@
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import MainCharacterNote from '../shared/MainCharacterNote.svelte';
 	import { clStateOf, type Seats } from './shared';
+	import { useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
 		ctx,
@@ -118,7 +119,11 @@
 	let shareChoiceKey = $state<string | null>(untrack(() => initialChoice));
 	let shareAssetID = $state<number | null>(untrack(() => initialAssetID));
 	let shareMargID = $state<number | null>(untrack(() => initialMargID));
-	let shareUpdateText = $state('');
+	// The rewritten note, saved per note: picking another note shows that one's own.
+	const shareUpdateText = useSavedPlanText(
+		() => ctx,
+		() => (shareMargID == null ? null : `${plan.id}:share:${activeShareSeat}:${shareMargID}`),
+	);
 	let shareBusy = $state(false);
 
 	// Which assets the preparer already reads in full. The server says, per asset, and only to whoever
@@ -169,7 +174,6 @@
 			shareChoiceKey = null;
 			shareAssetID = null;
 			shareMargID = null;
-			shareUpdateText = '';
 		}
 	});
 	$effect(() => {
@@ -178,7 +182,6 @@
 		shareChoiceKey = null;
 		shareAssetID = null;
 		shareMargID = null;
-		shareUpdateText = '';
 	});
 
 	// The peer picked for update / break: a live peer of the partner with an untorn note. Read from the
@@ -193,7 +196,6 @@
 	function pickNote(mID: number | null, parent: Asset | null) {
 		shareMargID = mID;
 		shareAssetID = mID == null ? null : (parent?.id ?? null);
-		shareUpdateText = '';
 	}
 	// A break of a main character's last note destroys it, and its owner then names a new one. Said
 	// only then: for an update, or a break that leaves the peer alive, no main character is lost.
@@ -210,7 +212,7 @@
 		if (SHARE_NEEDS_PICKER.has(shareChoiceKey) && shareAssetID == null) return false;
 		if (SHARE_TARGETS_PEER.has(shareChoiceKey) && chosenPeer == null) return false;
 		if (SHARE_NEEDS_MARG.has(shareChoiceKey) && shareMargID == null) return false;
-		if (SHARE_NEEDS_TEXT.has(shareChoiceKey) && !shareUpdateText.trim()) return false;
+		if (SHARE_NEEDS_TEXT.has(shareChoiceKey) && !shareUpdateText.value.trim()) return false;
 		return true;
 	});
 
@@ -220,12 +222,14 @@
 		shareBusy = true;
 		error = '';
 		try {
+			const sent = shareUpdateText.sending();
 			await shareChoice(p.id, {
 				choice: shareChoiceKey,
 				target_asset_id: needsAsset ? shareAssetID : null,
 				target_marginalia_id: SHARE_NEEDS_MARG.has(shareChoiceKey) ? shareMargID : null,
-				update_text: SHARE_NEEDS_TEXT.has(shareChoiceKey) ? shareUpdateText.trim() : undefined,
+				update_text: SHARE_NEEDS_TEXT.has(shareChoiceKey) ? shareUpdateText.value.trim() : undefined,
 			});
+			sent();
 			// iShared now reflects resolution_data; the refetch surfaces it.
 			onPlansChanged();
 		} catch (e) {
@@ -256,7 +260,6 @@
 							shareChoiceKey = shareChoiceKey === opt.key ? null : opt.key;
 							shareAssetID = null;
 							shareMargID = null;
-							shareUpdateText = '';
 						}}
 					>
 						{opt.label}
@@ -315,7 +318,7 @@
 					<textarea
 						rows={2}
 						class="form-textarea"
-						bind:value={shareUpdateText}
+						bind:value={shareUpdateText.value}
 						placeholder="The rewritten marginalia…"
 						maxlength={TEXT_LIMITS.MARGINALIA}></textarea>
 				{/if}

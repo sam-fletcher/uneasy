@@ -27,6 +27,7 @@
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import EndsNote from '#lib/components/plans/shared/EndsNote.svelte';
+	import { sendingAll, useSavedText } from '#lib/savedText.svelte.js';
 
 	interface Props {
 		gameID: number;
@@ -59,7 +60,10 @@
 		err = null;
 		try {
 			// No current main character → a clean flip, no tear required.
+			// Anything typed for a conscript is moot once this lands.
+			const sent = sendingAll(newName, newMarginalia);
 			await updateAsset(selectedPeerID, { is_main_character: true });
+			sent();
 			// The row-state broadcast clears the gate for everyone.
 		} catch (e) {
 			err = e instanceof Error ? e.message : 'Could not set main character.';
@@ -69,13 +73,13 @@
 	}
 
 	// ── Conscript a new peer (no peers left) ──────────────────────────────────
-	let newName = $state('');
-	let newMarginalia = $state('');
+	const newName = useSavedText(() => `game:newmc:name`);
+	const newMarginalia = useSavedText(() => `game:newmc:marginalia`);
 
 	async function conscript() {
 		if (busy) return;
-		const name = newName.trim();
-		const marginalia = newMarginalia.trim();
+		const name = newName.value.trim();
+		const marginalia = newMarginalia.value.trim();
 		if (name === '' || marginalia === '') {
 			err = 'Give your new character a name and one marginalia.';
 			return;
@@ -83,7 +87,9 @@
 		busy = true;
 		err = null;
 		try {
+			const sent = sendingAll(newName, newMarginalia);
 			await replaceMainCharacter(gameID, { name, marginalia: [marginalia] });
+			sent();
 		} catch (e) {
 			err = e instanceof Error ? e.message : 'Could not create main character.';
 		} finally {
@@ -123,15 +129,15 @@
 			<AssetCreationForm
 				{gameID}
 				assetType="peer"
-				bind:name={newName}
-				bind:marginalia={newMarginalia}
+				bind:name={newName.value}
+				bind:marginalia={newMarginalia.value}
 				disabled={busy}
 			/>
 			<div class="actions">
 				<button
 					class="action-btn primary"
 					onclick={conscript}
-					disabled={busy || !newName.trim() || !newMarginalia.trim()}
+					disabled={busy || !newName.value.trim() || !newMarginalia.value.trim()}
 				>
 					{busy ? '…' : 'Conscript new main character'}
 				</button>

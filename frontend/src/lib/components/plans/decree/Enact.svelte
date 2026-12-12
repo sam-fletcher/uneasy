@@ -12,6 +12,7 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
+	import { sendingAll, useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
 		ctx,
@@ -31,25 +32,31 @@
 	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
-	let resourceName = $state('');
-	let resourceMarginalia = $state('');
+	const resourceName = useSavedPlanText(
+		() => ctx,
+		() => `${plan.id}:enact:name`,
+	);
+	const resourceMarginalia = useSavedPlanText(
+		() => ctx,
+		() => `${plan.id}:enact:marginalia`,
+	);
 	let enactBusy = $state(false);
 	async function submitEnact(p: Plan) {
 		if (enactBusy) return;
-		if (scene.isMakeEnact && (!resourceName.trim() || !resourceMarginalia.trim())) {
+		if (scene.isMakeEnact && (!resourceName.value.trim() || !resourceMarginalia.value.trim())) {
 			error = `Name the resource ${scene.isPreparer ? 'your' : 'the'} decree creates, with one marginalia.`;
 			return;
 		}
 		enactBusy = true;
 		error = '';
 		try {
+			const sent = sendingAll(resourceName, resourceMarginalia);
 			await enactLaw(
 				p.id,
-				scene.isMakeEnact ? resourceName.trim() : undefined,
-				scene.isMakeEnact ? [resourceMarginalia.trim()] : undefined,
+				scene.isMakeEnact ? resourceName.value.trim() : undefined,
+				scene.isMakeEnact ? [resourceMarginalia.value.trim()] : undefined,
 			);
-			resourceName = '';
-			resourceMarginalia = '';
+			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not enact the law.';
@@ -72,15 +79,15 @@
 		<AssetCreationForm
 			{gameID}
 			assetType="resource"
-			bind:name={resourceName}
-			bind:marginalia={resourceMarginalia}
+			bind:name={resourceName.value}
+			bind:marginalia={resourceMarginalia.value}
 			disabled={enactBusy}
 		/>
 	{/if}
 	<button
 		class="action-btn primary"
 		onclick={() => submitEnact(plan)}
-		disabled={enactBusy || (scene.isMakeEnact && (!resourceName.trim() || !resourceMarginalia.trim()))}
+		disabled={enactBusy || (scene.isMakeEnact && (!resourceName.value.trim() || !resourceMarginalia.value.trim()))}
 	>
 		{enactBusy ? '…' : 'Enact the law'}
 	</button>

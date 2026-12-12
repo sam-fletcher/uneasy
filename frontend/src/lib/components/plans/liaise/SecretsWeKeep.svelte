@@ -2,13 +2,13 @@
   Phase 2: Secrets We Keep. Each seat picks one of its own assets to hold the secret of
   the meeting and writes the meeting on its underside.
 
-  THE MEETING'S TEXT IS A SECRET. `keepText` lives only in this component and in the
-  keep-secret request. It must never be passed to ctx.emitPrepDraft or any other draft
-  — a draft is relayed to every player as it is typed, and a watcher may see that a
-  player is writing, never the words (DECISIONS, Architecture: a live draft never carries
-  text that could become secret). The box's reset effect keys on a derived STRING and
-  never on the plan object: a refetch of the plan must not wipe what is being typed
-  (clandestinely_liaise_secret_text.spec.ts pins it).
+  THE MEETING'S TEXT IS A SECRET. It is held in this component, saved on the writer's own
+  device until sent (lib/savedText, which talks to no server), and sent only in the
+  keep-secret request. It must never be passed to ctx.emitPrepDraft or any other LIVE
+  draft — one of those is relayed to every player as it is typed, and a watcher may see
+  that a player is writing, never the words (DECISIONS, Architecture: a live draft never
+  carries text that could become secret). A refetch of the plan must not wipe what is
+  being typed (clandestinely_liaise_secret_text.spec.ts pins it).
 -->
 <script lang="ts">
 	import Quote from '#lib/components/shared/Quote.svelte';
@@ -23,6 +23,7 @@
 	import type { PlanContext } from '../types';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import { clStateOf, type Seats } from './shared';
+	import { useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
 		ctx,
@@ -59,20 +60,17 @@
 	let keepBusy = $state(false);
 	// The meeting, as the player writes it for the underside of the asset. This is a
 	// SECRET: see the note at the top of this file.
-	let keepText = $state('');
+	//
 	// The box starts EMPTY for both seats. The preparer's preparation note sketched this
 	// meeting, but it is public (the plan card and the log carry it), so prefilling it
 	// would let one tap keep a "secret" the whole table has already read. It is shown
 	// just above the box as a reminder instead, and the secret is something written
-	// fresh. The box starts over when the seat or plan changes (a viewer holding both
-	// seats writes two meetings, one after the other) and only then: a refetch of the
-	// plan must not wipe what is being typed, so this depends on the key, never on the
-	// plan object itself.
-	const keepStartKey = $derived(activeKeepSeat == null ? null : `${plan.id}:${activeKeepSeat}`);
-	$effect(() => {
-		void keepStartKey;
-		keepText = '';
-	});
+	// fresh. What is typed is saved on this device (lib/savedText) per plan and seat, since a
+	// viewer holding both seats writes two meetings, one after the other.
+	const keepText = useSavedPlanText(
+		() => ctx,
+		() => (activeKeepSeat == null ? null : `${plan.id}:keep:${activeKeepSeat}`),
+	);
 	// The line the server puts in front of what is written, so the hint can promise it:
 	// the OTHER seat's player and the peer they brought to the meeting.
 	const keepOtherPlayerID = $derived(
@@ -90,13 +88,15 @@
 			? ''
 			: liaiseSecretHeader(playerName(players, keepOtherPlayerID), assets.find((a) => a.id === keepOtherPeerID)?.name),
 	);
-	const keepSubmittable = $derived(keepSecretAssetID != null && keepText.trim().length > 0);
+	const keepSubmittable = $derived(keepSecretAssetID != null && keepText.value.trim().length > 0);
 	async function onKeepSecret(p: Plan) {
 		if (!keepSubmittable || keepSecretAssetID == null || keepBusy) return;
 		keepBusy = true;
 		error = '';
 		try {
-			await keepSecret(p.id, keepSecretAssetID, keepText.trim());
+			const sent = keepText.sending();
+			await keepSecret(p.id, keepSecretAssetID, keepText.value.trim());
+			sent();
 			keepSecretAssetID = null;
 			onPlansChanged();
 		} catch (e) {
@@ -173,7 +173,7 @@
 					class="form-textarea"
 					maxlength={TEXT_LIMITS.NARRATIVE}
 					placeholder="What happened when you met? Write it as you would on the underside."
-					bind:value={keepText}></textarea>
+					bind:value={keepText.value}></textarea>
 			</label>
 			<p class="choices-note muted">
 				“{keepHeader} —” goes in front of what you write, so you needn't say who it was with.

@@ -6,7 +6,6 @@
   preparer.
 -->
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import {
 		createIntroductionsPeer,
 		finalizeIntroductionsPeers,
@@ -18,6 +17,7 @@
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import type { PlanContext } from '../types';
 	import type { IntroductionsScene } from './shared';
+	import { SavedJson, stringList, useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
 		ctx,
@@ -39,7 +39,27 @@
 	const namedJSON = $derived(JSON.stringify(scene.drafts.map((d) => d.name)));
 	const draftCount = $derived(scene.drafts.length);
 
-	let peerNames = $state<string[]>([]);
+	// What has been typed for the slots not yet recorded, by slot, saved as one entry.
+	const typed = new SavedJson(
+		useSavedPlanText(
+			() => ctx,
+			() => `${plan.id}:peers`,
+		),
+		stringList,
+		[],
+	);
+	const typedNames = $derived(typed.value);
+	// A recorded slot shows its recorded name (so the user sees it after a refresh); the
+	// rest show what has been typed.
+	const peerNames = $derived.by(() => {
+		const named: string[] = JSON.parse(namedJSON);
+		return Array.from({ length: total }, (_, i) => named[i] ?? typedNames[i] ?? '');
+	});
+	function setPeerName(i: number, name: string) {
+		const next = Array.from({ length: total }, (_, j) => typedNames[j] ?? '');
+		next[i] = name;
+		typed.value = next.every((n) => n === '') ? [] : next;
+	}
 	let peersBusy = $state(false);
 	let peersError = $state('');
 
@@ -94,26 +114,6 @@
 		}
 	}
 
-	// Resize peerNames whenever peer_count or the draft list changes.
-	// Already-named slots are filled with the draft's name (so the user can see
-	// them after a refresh); empty slots keep whatever's been typed so far.
-	//
-	// The carry-over read of peerNames is untracked: an effect that both reads
-	// and writes the same state re-triggers itself, and Svelte aborts the flush
-	// — which strands every other pending update in the component (it was the
-	// suggestion pickers stuck on "Loading suggestions…").
-	$effect(() => {
-		const count = total;
-		const named: string[] = JSON.parse(namedJSON);
-		untrack(() => {
-			const next: string[] = [];
-			for (let i = 0; i < count; i++) {
-				next.push(named[i] ?? peerNames[i] ?? '');
-			}
-			peerNames = next;
-		});
-	});
-
 	async function submitPeers() {
 		if (peersBusy) return;
 		const startIdx = draftCount;
@@ -126,11 +126,13 @@
 		}
 		peersBusy = true;
 		peersError = '';
+		const sent = typed.sending();
 		try {
 			for (let i = startIdx; i < total; i++) {
 				await createIntroductionsPeer(plan.id, { name: peerNames[i].trim() });
 			}
 			await finalizeIntroductionsPeers(plan.id);
+			sent();
 			onPlansChanged();
 		} catch (e) {
 			peersError = e instanceof Error ? e.message : 'Could not finalize peers.';
@@ -152,11 +154,11 @@
 		<div class="form-label">
 			<span>Peer {i + 1}:</span>
 			{#if locked}
-				<input type="text" class="form-input" bind:value={peerNames[i]} disabled />
+				<input type="text" class="form-input" value={peerNames[i]} disabled />
 			{:else}
 				<SuggestionPicker
 					suggestions={peerNameSuggestions[i] ?? []}
-					bind:value={peerNames[i]}
+					bind:value={() => peerNames[i], (v) => setPeerName(i, v)}
 					loading={peerNameSuggLoading}
 					placeholder="Name, title, role…"
 					maxlength={TEXT_LIMITS.NAME}

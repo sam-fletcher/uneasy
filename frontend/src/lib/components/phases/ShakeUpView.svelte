@@ -111,6 +111,7 @@
 		spentIn,
 		splitMove,
 	} from '#lib/shakeUpReact.js';
+	import { useSavedText } from '#lib/savedText.svelte.js';
 
 	interface Props {
 		gameID: string;
@@ -375,7 +376,9 @@
 	// Claim-a-title picks a title id + the peer (one of mine, with a free slot)
 	// that receives it + optional freeform marginalia flavor.
 	let pickedTitleID = $state<string>('');
-	let titleFlavor = $state<string>('');
+	const titleFlavor = useSavedText(() =>
+		currentPlayerID === screenPlayerID && pickedTitleID ? `shakeup:title:${pickedTitleID}` : null,
+	);
 	const pickedOptionInfo = $derived(options.find((o) => o.Key === pickedOption));
 	const isClaimTitle = $derived(pickedOptionInfo?.Key === 'claim_title');
 
@@ -463,9 +466,11 @@
 			if (isClaimTitle) {
 				body.target_title_id = pickedTitleID;
 				body.target_asset_id = pickedAssetID as number;
-				if (titleFlavor.trim()) body.title_flavor = titleFlavor.trim();
+				if (titleFlavor.value.trim()) body.title_flavor = titleFlavor.value.trim();
 			}
+			const sent = titleFlavor.sending();
 			await shakeUpSpend(gameID, body);
+			sent();
 			// Reload before the draft is cleared: the going pip stays until the open spend is drawn,
 			// so it doesn't flick back to full while the WebSocket event is on its way.
 			await refresh();
@@ -473,7 +478,6 @@
 			pickedAssetID = '';
 			pickedMarginaliaID = '';
 			pickedTitleID = '';
-			titleFlavor = '';
 		} catch (e) {
 			actionError = e instanceof Error ? e.message : 'Could not announce spend.';
 		} finally {
@@ -890,7 +894,6 @@
 										pickedAssetID = '';
 										pickedMarginaliaID = '';
 										pickedTitleID = '';
-										titleFlavor = '';
 									}}
 								>
 									{opt.Description.replace(/\.$/, '')}
@@ -979,7 +982,7 @@
 										type="text"
 										maxlength={TEXT_LIMITS.NAME}
 										placeholder="e.g. crowned at the Midwinter Accord"
-										bind:value={titleFlavor}
+										bind:value={titleFlavor.value}
 									/>
 								</label>
 							{/if}

@@ -19,6 +19,7 @@
 	import type { PlanContext } from '../types';
 	import { OPTIONS, BREAK_HINT, type ChronicleScene } from './shared';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import { useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
 		ctx,
@@ -40,7 +41,10 @@
 	const canBreak = $derived(scene.canBreak);
 
 	let makeOption = $state<string>('');
-	let makeNarration = $state('');
+	const narration = useSavedPlanText(
+		() => ctx,
+		() => `${plan.id}:make`,
+	);
 	let makeAssetID = $state<number | null>(null);
 	let makeMargID = $state<number | null>(null);
 	let makeBusy = $state(false);
@@ -67,7 +71,6 @@
 		if (plan.id !== lastPlanID) {
 			lastPlanID = plan.id;
 			makeOption = '';
-			makeNarration = '';
 			makeAssetID = null;
 			makeMargID = null;
 		}
@@ -78,13 +81,14 @@
 		makeBusy = true;
 		error = '';
 		try {
+			const sent = narration.sending();
 			await makeStep(p.id, makeOption, {
-				narration: makeNarration.trim() || undefined,
+				narration: narration.value.trim() || undefined,
 				assetID: makeNeedsAsset ? (makeAssetID ?? undefined) : undefined,
 				marginaliaID: makeNeedsMarg ? (makeMargID ?? undefined) : undefined,
 			});
 			makeOption = '';
-			makeNarration = '';
+			sent();
 			makeAssetID = null;
 			makeMargID = null;
 			onPlansChanged();
@@ -152,7 +156,7 @@
 		<FormField label="Summary (optional, you can expand in the chat)">
 			<textarea
 				rows={2}
-				bind:value={makeNarration}
+				bind:value={narration.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.NARRATIVE}
 				placeholder="Describe this beat of the scene (optional)"></textarea>

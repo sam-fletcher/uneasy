@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { preparePlan } from '#lib/api/index.js';
+	import { useSavedPrepText } from '#lib/savedText.svelte.js';
 	import CardPicker from '../CardPicker.svelte';
 	import DifficultyList from '../DifficultyList.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
@@ -39,7 +40,7 @@
 
 	let ecTargetPlayerID = $state<number | null>(null);
 	let ecTargetAssetID = $state<number | null>(null);
-	let prepNotes = $state('');
+	const prepNotes = useSavedPrepText(() => ctx, 'exchange_courtiers');
 	let prepBusy = $state(false);
 	let prepError = $state('');
 	// The target peer picked, so the line under the button can say whose main character it is.
@@ -81,22 +82,23 @@
 	async function submitPrep() {
 		// A copy's button is inert (copyGuard); this is the belt over it: a watcher never submits.
 		if (readOnly || prepBusy) return;
-		if (!prepNotes.trim()) {
+		if (!prepNotes.value.trim()) {
 			prepError = 'Preparation notes are required.';
 			return;
 		}
 		prepBusy = true;
 		prepError = '';
 		try {
+			const sent = prepNotes.sending();
 			await preparePlan(gameID, {
 				plan_type: 'exchange_courtiers',
 				target_player_id: ecTargetPlayerID,
 				target_asset_id: ecTargetAssetID,
-				preparation_notes: prepNotes.trim(),
+				preparation_notes: prepNotes.value.trim(),
 			});
 			ecTargetPlayerID = null;
 			ecTargetAssetID = null;
-			prepNotes = '';
+			sent();
 			onPlanPrepared();
 		} catch (e) {
 			prepError = e instanceof Error ? e.message : 'Could not prepare plan.';
@@ -109,21 +111,21 @@
 		if (!readOnly) return;
 		ecTargetPlayerID = prepDraft?.target_player_id ?? null;
 		ecTargetAssetID = prepDraft?.target_asset_id ?? null;
-		prepNotes = prepDraft?.notes ?? '';
+		prepNotes.value = prepDraft?.notes ?? '';
 	});
 	let emitTimer: ReturnType<typeof setTimeout> | null = null;
 	$effect(() => {
 		if (readOnly) return;
 		void ecTargetPlayerID;
 		void ecTargetAssetID;
-		void prepNotes;
+		void prepNotes.value;
 		if (emitTimer) clearTimeout(emitTimer);
 		emitTimer = setTimeout(() => {
 			emitTimer = null;
 			ctx.emitPrepDraft({
 				target_player_id: ecTargetPlayerID,
 				target_asset_id: ecTargetAssetID,
-				notes: prepNotes,
+				notes: prepNotes.value,
 			});
 		}, 150);
 	});
@@ -164,7 +166,7 @@
 			Preparation
 			<textarea
 				rows={2}
-				bind:value={prepNotes}
+				bind:value={prepNotes.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.NARRATIVE}
 				placeholder="How are you planning to take them into your retinue?"
@@ -176,7 +178,7 @@
 			<button
 				class="action-btn primary"
 				onclick={submitPrep}
-				disabled={prepBusy || !ecTargetPlayerID || !ecTargetAssetID || !prepNotes.trim()}
+				disabled={prepBusy || !ecTargetPlayerID || !ecTargetAssetID || !prepNotes.value.trim()}
 			>
 				{prepBusy ? '…' : 'Prepare Exchange Courtiers'}
 			</button>

@@ -9,10 +9,24 @@
 // would not survive being asked a question. Held here, drafts survive as they did when all
 // the steps were one component.
 //
+// The three typed texts are also saved on this device (lib/savedText), so they survive the panel
+// itself going: a closed tab, a refresh.
+//
 // `forfeitBusy` is one flag for the three "Skip — no valid targets" buttons, so that
 // while one skip is in flight the others are disabled, as before.
 
+import { SavedText } from '#lib/savedText.svelte.js';
+
+export type SeekTextField = 'truth' | 'ask' | 'answer';
+
 export class SeekDrafts {
+	readonly texts: Record<SeekTextField, SavedText>;
+
+	/** @param text Makes each typed field's saved text; by default, memory only. */
+	constructor(text: (field: SeekTextField) => SavedText = () => new SavedText(() => null)) {
+		this.texts = { truth: text('truth'), ask: text('ask'), answer: text('answer') };
+	}
+
 	/** How many times each option is picked (repeatable; the total is the dice result). */
 	counts = $state<Record<string, number>>({
 		break_resource: 0,
@@ -32,12 +46,27 @@ export class SeekDrafts {
 	rsAssetID = $state<number | null>(null);
 
 	// "Declare something true": the text.
-	dtText = $state('');
+	get dtText() {
+		return this.texts.truth.value;
+	}
+	set dtText(text: string) {
+		this.texts.truth.value = text;
+	}
 	// "Ask a player a question": who is picked, and the question typed.
 	aqPickedID = $state<number | null>(null);
-	aqQuestion = $state('');
+	get aqQuestion() {
+		return this.texts.ask.value;
+	}
+	set aqQuestion(text: string) {
+		this.texts.ask.value = text;
+	}
 	// The questioned player's answer, typed.
-	answerText = $state('');
+	get answerText() {
+		return this.texts.answer.value;
+	}
+	set answerText(text: string) {
+		this.texts.answer.value = text;
+	}
 
 	forfeitBusy = $state(false);
 }

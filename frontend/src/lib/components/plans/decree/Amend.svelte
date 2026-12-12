@@ -7,7 +7,8 @@
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
-	import { amendSeedKey, type DecreeScene } from './shared';
+	import type { DecreeScene } from './shared';
+	import { useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
 		ctx,
@@ -24,26 +25,22 @@
 
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
-	let amendDraft = $state('');
+	// The editor opens on the law as it stands at the drawn player's own turn (each amender
+	// has their own saved text); what they haven't rewritten follows the law.
+	const amend = useSavedPlanText(
+		() => ctx,
+		() => `${plan.id}:amend:${scene.nextAmender}`,
+		() => scene.lawText,
+	);
 	let amendBusy = $state(false);
-	let amendSeededFor = $state<string | null>(null);
-	// Seed the amend editor with the current law body when it becomes the drawn player's turn: once per
-	// (plan, amender), so a copy that moves on to the next amender is seeded with the law as it stands
-	// at THEIR turn, not the previous one's.
-	$effect(() => {
-		const key = amendSeedKey(plan.id, scene.nextAmender);
-		if (scene.myAmendTurn && amendSeededFor !== key) {
-			amendDraft = scene.lawText;
-			amendSeededFor = key;
-		}
-	});
 	async function submitAmend(p: Plan) {
-		if (amendBusy || !amendDraft.trim()) return;
+		if (amendBusy || !amend.value.trim()) return;
 		amendBusy = true;
 		error = '';
 		try {
-			await amendDecree(p.id, amendDraft.trim());
-			amendSeededFor = null;
+			const sent = amend.sending();
+			await amendDecree(p.id, amend.value.trim());
+			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not amend the decree.';
@@ -56,8 +53,9 @@
 		amendBusy = true;
 		error = '';
 		try {
+			const sent = amend.sending();
 			await skipAmend(p.id);
-			amendSeededFor = null;
+			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not skip your amendment.';
@@ -73,13 +71,13 @@
 		<label class="form-label">
 			<textarea
 				rows={3}
-				bind:value={amendDraft}
+				bind:value={amend.value}
 				class="form-textarea"
 				maxlength={TEXT_LIMITS.LONG_TEXT}
 				placeholder="The amended law…"></textarea>
 		</label>
 		<div class="form-actions">
-			<button class="action-btn primary" onclick={() => submitAmend(plan)} disabled={amendBusy || !amendDraft.trim()}>
+			<button class="action-btn primary" onclick={() => submitAmend(plan)} disabled={amendBusy || !amend.value.trim()}>
 				{amendBusy ? '…' : 'Submit amendment'}
 			</button>
 			<button class="action-btn secondary" onclick={() => submitSkipAmend(plan)} disabled={amendBusy}>

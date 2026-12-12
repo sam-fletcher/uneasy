@@ -11,6 +11,7 @@
 	import AssetCreationForm from '../../AssetCreationForm.svelte';
 	import type { PlanContext } from '../types';
 	import type { IntroductionsScene } from './shared';
+	import { useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
 		ctx,
@@ -34,36 +35,28 @@
 	// The draft this step is about; it is mounted only while one is owed.
 	const arrivingDraft = $derived(scene.arrivingDraft);
 
-	let arrivalName = $state('');
-	let arrivalMarginalia = $state('');
+	// The name was decided at the pre-roll: it is shown, not typed, so there is nothing of it
+	// to save. The marginalia is typed, and saved per arriving peer.
+	const arrivalName = $derived(arrivingDraft?.name ?? '');
+	const arrivalMarginalia = useSavedPlanText(
+		() => ctx,
+		() => (arrivingDraft ? `${plan.id}:arrival:${arrivingDraft.id}:marginalia` : null),
+	);
 	let arrivalBusy = $state(false);
-	// Re-seed the form each time a different draft comes up for arrival: the
-	// name arrives pre-filled from the pre-roll, the marginalia blank. The guard
-	// is a plain let, not $state — an effect that reads its own writes
-	// re-triggers itself and Svelte aborts the flush.
-	let arrivalSeededFor: string | null = null;
-	$effect(() => {
-		const d = arrivingDraft;
-		if (!d || arrivalSeededFor === d.id) return;
-		arrivalSeededFor = d.id;
-		arrivalName = d.name;
-		arrivalMarginalia = '';
-	});
 
 	async function submitArrival() {
 		if (arrivalBusy || !arrivingDraft) return;
-		if (!arrivalName.trim() || !arrivalMarginalia.trim()) return;
+		if (!arrivalName.trim() || !arrivalMarginalia.value.trim()) return;
 		arrivalBusy = true;
 		error = '';
 		try {
+			const sent = arrivalMarginalia.sending();
 			await introductionsArrival(plan.id, {
 				draft_id: arrivingDraft.id,
 				name: arrivalName.trim(),
-				marginalia: arrivalMarginalia.trim(),
+				marginalia: arrivalMarginalia.value.trim(),
 			});
-			arrivalSeededFor = null;
-			arrivalName = '';
-			arrivalMarginalia = '';
+			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not bring them to court.';
@@ -88,8 +81,8 @@
 		<AssetCreationForm
 			{gameID}
 			assetType="peer"
-			bind:name={arrivalName}
-			bind:marginalia={arrivalMarginalia}
+			name={arrivalName}
+			bind:marginalia={arrivalMarginalia.value}
 			fixedName={arrivingDraft.name}
 			disabled={arrivalBusy}
 		/>
@@ -97,7 +90,7 @@
 			<button
 				class="action-btn primary"
 				onclick={submitArrival}
-				disabled={arrivalBusy || !arrivalName.trim() || !arrivalMarginalia.trim()}
+				disabled={arrivalBusy || !arrivalName.trim() || !arrivalMarginalia.value.trim()}
 			>
 				{arrivalBusy
 					? '…'

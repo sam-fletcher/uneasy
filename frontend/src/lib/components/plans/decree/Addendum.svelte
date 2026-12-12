@@ -13,6 +13,7 @@
 	import { resolutionActorID } from '../shared';
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
+	import { useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
 		ctx,
@@ -31,24 +32,29 @@
 	const plans = $derived(ctx.plans);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
-	let addendumDraft = $state('');
+	const addendum = useSavedPlanText(
+		() => ctx,
+		() => `${plan.id}:addendum`,
+		() => scene.addendum,
+	);
 	let addendumConnector = $state<'and' | 'but'>('and');
 	let addendumBusy = $state(false);
 	let lastPlanID = $state<number | null>(null);
 	$effect(() => {
 		if (plan.id !== lastPlanID) {
 			lastPlanID = plan.id;
-			addendumDraft = scene.addendum;
 			if (scene.addendumConnector === 'but') addendumConnector = 'but';
 		}
 	});
 	async function submitAddendum(p: Plan) {
-		if (addendumBusy || !addendumDraft.trim()) return;
+		if (addendumBusy || !addendum.value.trim()) return;
 		addendumBusy = true;
 		error = '';
 		try {
-			const text = addendumDraft.trim();
+			const text = addendum.value.trim();
+			const sent = addendum.sending();
 			await setAddendum(p.id, text, addendumConnector);
+			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not place addendum.';
@@ -70,7 +76,7 @@
 	<label class="form-label">
 		<textarea
 			rows={2}
-			bind:value={addendumDraft}
+			bind:value={addendum.value}
 			class="form-textarea"
 			maxlength={TEXT_LIMITS.LONG_TEXT}
 			placeholder="a simple phrase."></textarea>
@@ -78,7 +84,7 @@
 	<button
 		class="action-btn primary"
 		onclick={() => submitAddendum(plan)}
-		disabled={addendumBusy || !addendumDraft.trim()}
+		disabled={addendumBusy || !addendum.value.trim()}
 	>
 		{addendumBusy ? '…' : 'Place addendum'}
 	</button>

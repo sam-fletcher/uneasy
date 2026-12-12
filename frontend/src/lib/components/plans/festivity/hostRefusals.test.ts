@@ -51,7 +51,7 @@ const NO_CALL = 'Nothing to stake, so no duel can be called';
 
 // A host with an earned make, the duel picker open on BOB, and BOB refused.
 const challengePicker = (amHost: boolean, availability: FestRes['availability']) => {
-	hostMakeDraft.begin(PLAN_ID);
+	hostMakeDraft.begin(PLAN_ID, null);
 	hostMakeDraft.picked = 'challenge_duel';
 	hostMakeDraft.duelTargetID = null;
 	return render(HostChoosing, {
@@ -105,8 +105,8 @@ describe("a Make Demands stand-in reads the host's refusals as the host's", () =
 
 describe("the host's insisted mar shows break yourself refused, with its reason", () => {
 	const marCard = (breakRefusal: string | null) => {
-		hostMarDraft.begin(PLAN_ID, BOB);
-		hostMarDraft.clear();
+		hostMarDraft.begin(PLAN_ID, BOB, null);
+		hostMarDraft.sending()();
 		return plain(
 			render(HostPendingMar, {
 				props: {

@@ -39,6 +39,7 @@
 	} from './options';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { useSavedTextOwner } from '#lib/savedText.svelte.js';
 
 	let {
 		plan,
@@ -46,6 +47,7 @@
 		players,
 		assets,
 		amHost,
+		saveTyped = false,
 		blockedByOtherRoll,
 		activeRollerID,
 		onPlansChanged,
@@ -62,7 +64,11 @@
 		/** The guest whose roll-and-choice is in progress, for the "waiting" note. */
 		activeRollerID: number | null;
 		onPlansChanged: () => void;
+		/** Keep what is typed on this device (lib/savedText): off on a watcher's copy. */
+		saveTyped?: boolean;
 	} = $props();
+
+	const textOwner = useSavedTextOwner();
 
 	const earned = $derived(earnedHostMakes(fest, plan.preparer_id));
 	const taken = $derived(fest.hostMakesTaken.length);
@@ -78,7 +84,8 @@
 	// begin() reads the draft's own key.
 	$effect.pre(() => {
 		const planID = plan.id;
-		untrack(() => draft.begin(planID));
+		const owner = saveTyped ? textOwner() : null;
+		untrack(() => draft.begin(planID, owner));
 	});
 
 	// The draft outlives a duel, which can change the centre under it: the peer picked
@@ -139,6 +146,8 @@
 		if (hostPickerBusy || !hostPickedChoice) return;
 		hostPickerBusy = true;
 		hostPickerError = '';
+		// Taken before the request: the echo can move the card on before the reply.
+		const sent = draft.sending();
 		try {
 			const body: {
 				choice: string;
@@ -193,7 +202,7 @@
 				Object.assign(body, pick);
 			}
 			await hostChoice(plan.id, body);
-			draft.clear();
+			sent();
 			onPlansChanged();
 		} catch (e) {
 			hostPickerError = e instanceof Error ? e.message : 'Could not take the make.';

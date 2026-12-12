@@ -9,7 +9,6 @@ import { STEP_FRAME_KEY, type StepFrame } from '../plans/shared/stepFrame';
 import { stepHeading, type StepHeading } from '#lib/stepHeading.js';
 import { mainEventWaitingOn } from '#lib/waitingOn.js';
 import { compoundOnly, declarations, stripComments, styleOf, winning, type El } from './cssTestKit';
-import { amendSeedKey } from '../plans/decree/shared';
 
 /*
  * A watcher's copy: a player the game isn't waiting on sees the first waiting player's
@@ -224,14 +223,6 @@ describe("the step's components are fresh when the viewer joins or leaves the wa
 		expect(src('plans/ResolvingCard.svelte')).toMatch(
 			/\{#key watching \? \(f\?\.heading\?\.copyOf \?\? null\) : null\}\s*\{@render children\(\)\}\s*\{\/key\}/,
 		);
-	});
-
-	// The same flip one level down: Decree's amend box seeds once per (plan, amender), so the copy of the
-	// amender after carol is seeded with the law as it stands at THEIR turn.
-	it('the amend box is seeded again for the next amender', () => {
-		expect(amendSeedKey(9, 3)).not.toBe(amendSeedKey(9, 2));
-		expect(amendSeedKey(9, 3)).toBe(amendSeedKey(9, 3));
-		expect(amendSeedKey(9, null)).not.toBe(amendSeedKey(9, 3));
 	});
 
 	it("'Try again' on an eligibility error only refetches, so a copy lets it through", () => {

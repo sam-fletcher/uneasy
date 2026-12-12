@@ -65,12 +65,13 @@
 	const rumorDraft = $derived(plan.preparation_notes ?? secretDraft);
 
 	let preRollBusy = $state(false);
-	async function submitPreRoll(p: Plan, values: Record<string, string>) {
+	async function submitPreRoll(p: Plan, values: Record<string, string>, sent: () => void) {
 		if (preRollBusy) return;
 		preRollBusy = true;
 		error = '';
 		try {
 			const res = await castSpreadRumorsRoll(p.id, (values.rumor ?? '').trim(), (values.how ?? '').trim());
+			sent();
 			if (res.roll) ctx.onRollCreated(res.roll);
 			onPlansChanged();
 		} catch (e) {
@@ -103,5 +104,7 @@
 	]}
 	canAct={isPreparer}
 	busy={preRollBusy}
-	onSubmit={(v) => submitPreRoll(plan, v)}
+	{ctx}
+	step={`${plan.id}:preroll`}
+	onSubmit={(v, sent) => submitPreRoll(plan, v, sent)}
 />

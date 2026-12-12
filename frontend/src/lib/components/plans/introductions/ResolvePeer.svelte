@@ -18,6 +18,7 @@
 	import { playersExcept } from '../shared';
 	import type { PlanContext } from '../types';
 	import { MI_MAR_OPTIONS, type IntroductionsScene } from './shared';
+	import { sendingAll, useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
 		ctx,
@@ -65,13 +66,20 @@
 		marPicked = key;
 	}
 	let marTargetPlayer = $state<number | null>(null);
-	let marText = $state('');
-	let marJourneyText = $state('');
+	// Broken journey's two texts, per peer.
+	const marText = useSavedPlanText(
+		() => ctx,
+		() => (d ? `${plan.id}:mar:${d.id}:text` : null),
+	);
+	const marJourneyText = useSavedPlanText(
+		() => ctx,
+		() => (d ? `${plan.id}:mar:${d.id}:journey` : null),
+	);
 	let marBusy = $state(false);
 	const marReady = $derived(
 		((marOutcome === 'other_retinue' || marOutcome === 'broken_arrival') && marTargetPlayer != null) ||
 			marOutcome === 'delayed' ||
-			(marOutcome === 'broken_journey' && !!marText.trim() && !!marJourneyText.trim()),
+			(marOutcome === 'broken_journey' && !!marText.value.trim() && !!marJourneyText.value.trim()),
 	);
 	async function submitMar(draftID: string) {
 		if (marBusy) return;
@@ -89,15 +97,15 @@
 				params.target_player_id = marTargetPlayer ?? undefined;
 			}
 			if (marOutcome === 'broken_journey') {
-				params.text = marText.trim();
-				params.journey_text = marJourneyText.trim();
+				params.text = marText.value.trim();
+				params.journey_text = marJourneyText.value.trim();
 			}
+			const sent = sendingAll(marText, marJourneyText);
 			await introductionsMar(plan.id, params);
 			marPicked = 'other_retinue';
 			usedNotice = '';
 			marTargetPlayer = null;
-			marText = '';
-			marJourneyText = '';
+			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not resolve peer.';
@@ -152,14 +160,14 @@
 			{gameID}
 			assetType="peer"
 			name={d.name}
-			bind:marginalia={marText}
+			bind:marginalia={marText.value}
 			fixedName={d.name}
 			disabled={marBusy}
 		/>
 		<FormField label="What the journey cost them (arrives torn)">
 			<SuggestionPicker
 				suggestions={[]}
-				bind:value={marJourneyText}
+				bind:value={marJourneyText.value}
 				placeholder="The mark of an arduous journey…"
 				maxlength={TEXT_LIMITS.MARGINALIA}
 				multiline

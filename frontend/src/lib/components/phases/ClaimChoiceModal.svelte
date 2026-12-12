@@ -176,6 +176,10 @@
 		untrack(() => claim.seedFor(id));
 	});
 
+	// Saves what is typed as it is typed. Declared after the seeding above, so it never
+	// writes a blank form over the saved one.
+	$effect(() => claim.save());
+
 	// Once, when the sheet opens, after the effect above has seeded the slots. Not an effect: it
 	// must not re-run, and so reshuffle the example under the player's thumb, when anything it
 	// happens to read changes. A slot that becomes a make after a refusal is fetched by the

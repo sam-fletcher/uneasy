@@ -126,6 +126,7 @@
 			allowSurrender
 			liveAssetCount={myLiveAssetCount}
 			onSubmit={handleCostSubmit}
+			saveAs={`${planID}:peace`}
 		/>
 		<EndsNote text="Play goes on once every battle cost is paid and every surrender's spoils are taken." />
 	</div>
