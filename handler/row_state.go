@@ -9,6 +9,7 @@ import (
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
 	"uneasy/hub"
+	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -724,6 +725,7 @@ func broadcastRowState(ctx context.Context, q *dbgen.Queries, manager *hub.Manag
 	}
 
 	noteRowStateBroadcast(ctx, gameID)
+	appMiddleware.MarkRowState(ctx)
 	h, ok := manager.Get(gameID)
 	if !ok {
 		return
