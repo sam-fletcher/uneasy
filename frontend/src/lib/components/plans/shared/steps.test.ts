@@ -121,7 +121,8 @@ describe('StepHeading', () => {
 
 	it('is one h2: the who-line above the step, which stands alone', () => {
 		const { body } = render(StepHeading, { props: { heading: aHeading('the roll') } });
-		expect(body).toMatch(/<h2[^>]*>.*Your move.*The roll<\/span>.*<\/h2>/);
+		// The label sits in its turning layer (LedgerTurn), so only its order is pinned.
+		expect(body).toMatch(/<h2[^>]*>.*Your move.*The roll.*<\/h2>/);
 		expect(body).toContain('data-yours="true"');
 		expect(text(body)).toBe('Your move. The roll');
 	});

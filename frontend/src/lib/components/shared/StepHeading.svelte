@@ -31,6 +31,10 @@
   A state that waits on no one but names its step (the end's "Final standings")
   has no who-line: the heading is drawn alone.
 
+  A change made while the player watches turns over like a ledger line (LedgerTurn): only the
+  part whose words changed, the who-line, the label or both. A newly mounted heading arrives
+  still, as it does inside a panel that a hand-off has just opened (owner, 2026-12-11, "Motion").
+
   Pass the already-computed heading (or null, and nothing renders), so a caller
   that has to decide where the heading goes can ask once. Extra content (a plan's
   own title, a roll's difficulty) goes in the step's body, not here: the heading
@@ -39,42 +43,56 @@
 <script lang="ts">
 	import type { StepHeading } from '#lib/stepHeading.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import LedgerTurn from '#lib/components/shared/LedgerTurn.svelte';
 
 	interface Props {
 		heading: StepHeading | null;
 	}
 	const { heading }: Props = $props();
+
+	// What the who-line reads as: it turns over when this changes, not when a name or a
+	// colour is redrawn.
+	const whoKey = (h: StepHeading) =>
+		JSON.stringify([h.yours, h.more, h.who.map((part) => ('player' in part ? part.player.id : part.text))]);
 </script>
 
+{#snippet whoWords(line: StepHeading)}{@const last = line.who.length - 1}{#if line.yours}<span class="who-you">
+			Your move
+		</span>{#if line.who.length > 0}{' '}<span class="who-faint" aria-hidden="true"> · </span>{' '}<span
+				class="who-faint"
+			>
+				also
+			</span>{/if}{:else}<span class="who-faint"> Waiting on </span>{/if}{#each line.who as part, i (i)}{' '}<span
+			class="who-item"
+		>
+			{#if 'player' in part}<PlayerName player={part.player} label />{:else}<span class="who-faint">
+					{part.text}
+				</span>{/if}{#if i < last}{#if i + 1 === last && !line.more}{' '}<span class="who-faint">
+						and
+					</span>{:else}<span class="who-faint">,</span>{/if}{:else if line.more}{' '}<span class="who-faint">
+					and others
+				</span>{/if}
+		</span>{/each}{/snippet}
+
+{#snippet labelWords(label: string)}{label}{/snippet}
+
 {#if heading}
-	{@const last = heading.who.length - 1}
 	<h2 class="step-heading" data-yours={heading.yours}>
 		<!-- The spaces are written as {' '} because Svelte trims a space at the edge of an
 		     element, and "alice, bob and others" has to keep every one of them. Each name
 		     is one nowrap span with the comma (or "and") that follows it: the comma can't
-		     start a wrapped line. -->
+		     start a wrapped line. The who-line and the label each turn over on their own when
+		     their words change while the player watches (LedgerTurn); "While you wait" never
+		     changes. -->
 		{#if heading.whileYouWait}<span class="who-line" data-own>
 				<span class="who-you">While you wait</span>
 			</span>{:else if !heading.alone}<span class="who-line" data-own>
-				{#if heading.yours}<span class="who-you">Your move</span>{#if heading.who.length > 0}{' '}<span
-							class="who-faint"
-							aria-hidden="true"
-						>
-							·
-						</span>{' '}<span class="who-faint">also</span>{/if}{:else}<span class="who-faint">
-						Waiting on
-					</span>{/if}{#each heading.who as part, i (i)}{' '}<span class="who-item">
-						{#if 'player' in part}<PlayerName player={part.player} label />{:else}<span class="who-faint">
-								{part.text}
-							</span>{/if}{#if i < last}{#if i + 1 === last && !heading.more}{' '}<span class="who-faint">
-									and
-								</span>{:else}<span class="who-faint">,</span>{/if}{:else if heading.more}{' '}<span class="who-faint">
-								and others
-							</span>{/if}
-					</span>{/each}
+				<LedgerTurn value={heading} words={whoKey(heading)} children={whoWords} />
 			</span>{/if}{#if heading.label}{#if !heading.alone || heading.whileYouWait}<span class="sr-only">
 					{'. '}
-				</span>{/if}<span class="step-label">{heading.label}</span>{/if}
+				</span>{/if}<span class="step-label">
+				<LedgerTurn value={heading.label} words={heading.label} children={labelWords} />
+			</span>{/if}
 	</h2>
 {/if}
 
