@@ -312,6 +312,29 @@ func loadWaitStates(
 	return out, firstErr
 }
 
+// loadGames reads the games for ListMyTables by id, and which of them are
+// ARCHIVED.
+func loadGames(
+	ctx context.Context,
+	q *dbgen.Queries,
+	gameIDs []int64,
+) (map[int64]dbgen.Game, map[int64]bool, error) {
+	rows, err := q.ListGamesWithActivity(ctx, dbgen.ListGamesWithActivityParams{
+		ArchiveAfterDays: model.ArchiveAfterDays,
+		GameIds:          gameIDs,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	games := make(map[int64]dbgen.Game, len(rows))
+	archived := make(map[int64]bool, len(rows))
+	for _, row := range rows {
+		games[row.Game.ID] = row.Game
+		archived[row.Game.ID] = row.Archived
+	}
+	return games, archived, nil
+}
+
 // ListMyTables handles GET /api/accounts/me/tables.
 //
 // Each table carries enough context for the profile page to render a useful
@@ -333,6 +356,11 @@ func loadWaitStates(
 // per-table computation that also yields waiting_on_player_ids; null outside the
 // main event, and prologue_round, the open Prologue round from the same
 // computation (0 outside the Prologue's choosing).
+//
+// archived is the server's answer to "has play on this table gone quiet?"
+// (ListGamesWithActivity, the one definition): the client never compares a date
+// against the cut-off itself. The other fields are sent as they are for an
+// archived table too; the profile page is what stops drawing them as a turn.
 //
 // reminder_muted and reminder_exhausted are the two reasons a table this player
 // owes a move to might still be sending them nothing — they silenced this wait
@@ -358,14 +386,10 @@ func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 		for _, row := range rows {
 			gameIDs = append(gameIDs, row.GameID)
 		}
-		games, err := s.Q.ListGamesByIDs(r.Context(), gameIDs)
+		gameByID, archivedByID, err := loadGames(r.Context(), s.Q, gameIDs)
 		if err != nil {
 			respondInternalErr(w, r, "could not load tables", err)
 			return
-		}
-		gameByID := make(map[int64]dbgen.Game, len(games))
-		for _, g := range games {
-			gameByID[g.ID] = g
 		}
 
 		allPlayers, err := s.Q.ListPlayersByGames(r.Context(), gameIDs)
@@ -460,6 +484,7 @@ func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 				"unread_count":          unread,
 				"reminder_muted":        reminder.Muted,
 				"reminder_exhausted":    reminder.Exhausted,
+				"archived":              archivedByID[row.GameID],
 			}
 			// gameByID has the row for every table found; one deleted mid-request
 			// has none, and its zero values are the harmless defaults the page

@@ -8,6 +8,7 @@ package dbgen
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"uneasy/model"
 )
 
@@ -144,53 +145,6 @@ func (q *Queries) GetGameByJoinCode(ctx context.Context, joinCode string) (Game,
 	return i, err
 }
 
-const listGamesByIDs = `-- name: ListGamesByIDs :many
-SELECT id, join_code, created_at, facilitator_id, phase, current_row, focus_player_id, ending_mode, dummy_token_mode, prologue_ranking_step, shake_up_category, shake_up_step, throne_established, ending_vote_open FROM games WHERE id = ANY($1::BIGINT[])
-ORDER BY id
-`
-
-// The batched form of GetGameByID, for the profile page's table list — which
-// needs the full game row per table (ComputeWaitState dispatches on phase and
-// reads current_row / focus_player_id / shake_up_step) and was fetching them
-// one at a time. ListPlayersByAccount's join carries only join_code and phase,
-// which is not enough.
-//
-// Callers must handle a short result: an id that matches no row is absent.
-func (q *Queries) ListGamesByIDs(ctx context.Context, gameIds []int64) ([]Game, error) {
-	rows, err := q.db.Query(ctx, listGamesByIDs, gameIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Game{}
-	for rows.Next() {
-		var i Game
-		if err := rows.Scan(
-			&i.ID,
-			&i.JoinCode,
-			&i.CreatedAt,
-			&i.FacilitatorID,
-			&i.Phase,
-			&i.CurrentRow,
-			&i.FocusPlayerID,
-			&i.EndingMode,
-			&i.DummyTokenMode,
-			&i.PrologueRankingStep,
-			&i.ShakeUpCategory,
-			&i.ShakeUpStep,
-			&i.ThroneEstablished,
-			&i.EndingVoteOpen,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listGamesNeedingNotificationReconcile = `-- name: ListGamesNeedingNotificationReconcile :many
 SELECT id FROM games WHERE phase != 'ended'
 UNION
@@ -218,6 +172,89 @@ func (q *Queries) ListGamesNeedingNotificationReconcile(ctx context.Context) ([]
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGamesWithActivity = `-- name: ListGamesWithActivity :many
+SELECT g.id, g.join_code, g.created_at, g.facilitator_id, g.phase, g.current_row, g.focus_player_id, g.ending_mode, g.dummy_token_mode, g.prologue_ranking_step, g.shake_up_category, g.shake_up_step, g.throne_established, g.ending_vote_open,
+       a.last_active_at,
+       (g.phase <> 'ended'
+        AND a.last_active_at < now() - make_interval(days => $1::INTEGER)
+       )::BOOLEAN AS archived
+FROM games g
+CROSS JOIN LATERAL (
+  SELECT COALESCE(
+    (SELECT sp.created_at FROM scene_posts sp WHERE sp.game_id = g.id ORDER BY sp.id DESC LIMIT 1),
+    g.created_at
+  )::TIMESTAMPTZ AS last_active_at
+) a
+WHERE g.id = ANY($2::BIGINT[])
+ORDER BY g.id
+`
+
+type ListGamesWithActivityParams struct {
+	ArchiveAfterDays int32   `db:"archive_after_days" json:"archive_after_days"`
+	GameIds          []int64 `db:"game_ids" json:"game_ids"`
+}
+
+type ListGamesWithActivityRow struct {
+	Game         Game               `db:"game" json:"game"`
+	LastActiveAt pgtype.Timestamptz `db:"last_active_at" json:"last_active_at"`
+	Archived     bool               `db:"archived" json:"archived"`
+}
+
+// The games, each with when it was last played and whether that makes it
+// ARCHIVED. This query is the one definition of an archived table: anything
+// else that has to leave archived tables alone calls it with its own game ids
+// rather than writing the rule again.
+//
+// Archived (owner, 2026-12-12): not ended, and nobody has moved or posted in
+// chat for model.ArchiveAfterDays. Every state change posts to the action log
+// and chat shares that feed, so the table's latest scene_posts row is the last
+// of either. A lobby nobody has posted in falls back on the day it was made.
+// The LATERAL subquery reads that one row per game off scene_posts_game_id
+// (game_id, id), however long the feed is.
+//
+// Also the profile page's batched form of GetGameByID: it needs the full game
+// row per table (ComputeWaitState dispatches on phase and reads current_row /
+// focus_player_id / shake_up_step), and ListPlayersByAccount's join carries only
+// join_code and phase.
+//
+// Callers must handle a short result: an id that matches no row is absent.
+func (q *Queries) ListGamesWithActivity(ctx context.Context, arg ListGamesWithActivityParams) ([]ListGamesWithActivityRow, error) {
+	rows, err := q.db.Query(ctx, listGamesWithActivity, arg.ArchiveAfterDays, arg.GameIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListGamesWithActivityRow{}
+	for rows.Next() {
+		var i ListGamesWithActivityRow
+		if err := rows.Scan(
+			&i.Game.ID,
+			&i.Game.JoinCode,
+			&i.Game.CreatedAt,
+			&i.Game.FacilitatorID,
+			&i.Game.Phase,
+			&i.Game.CurrentRow,
+			&i.Game.FocusPlayerID,
+			&i.Game.EndingMode,
+			&i.Game.DummyTokenMode,
+			&i.Game.PrologueRankingStep,
+			&i.Game.ShakeUpCategory,
+			&i.Game.ShakeUpStep,
+			&i.Game.ThroneEstablished,
+			&i.Game.EndingVoteOpen,
+			&i.LastActiveAt,
+			&i.Archived,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

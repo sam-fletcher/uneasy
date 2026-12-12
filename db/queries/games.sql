@@ -24,16 +24,39 @@ SELECT * FROM games WHERE id = $1;
 -- row advance), so step-5 calls still serialise, and it lets KEY SHARE through.
 SELECT * FROM games WHERE id = $1 FOR NO KEY UPDATE;
 
--- name: ListGamesByIDs :many
--- The batched form of GetGameByID, for the profile page's table list — which
--- needs the full game row per table (ComputeWaitState dispatches on phase and
--- reads current_row / focus_player_id / shake_up_step) and was fetching them
--- one at a time. ListPlayersByAccount's join carries only join_code and phase,
--- which is not enough.
+-- name: ListGamesWithActivity :many
+-- The games, each with when it was last played and whether that makes it
+-- ARCHIVED. This query is the one definition of an archived table: anything
+-- else that has to leave archived tables alone calls it with its own game ids
+-- rather than writing the rule again.
+--
+-- Archived (owner, 2026-12-12): not ended, and nobody has moved or posted in
+-- chat for model.ArchiveAfterDays. Every state change posts to the action log
+-- and chat shares that feed, so the table's latest scene_posts row is the last
+-- of either. A lobby nobody has posted in falls back on the day it was made.
+-- The LATERAL subquery reads that one row per game off scene_posts_game_id
+-- (game_id, id), however long the feed is.
+--
+-- Also the profile page's batched form of GetGameByID: it needs the full game
+-- row per table (ComputeWaitState dispatches on phase and reads current_row /
+-- focus_player_id / shake_up_step), and ListPlayersByAccount's join carries only
+-- join_code and phase.
 --
 -- Callers must handle a short result: an id that matches no row is absent.
-SELECT * FROM games WHERE id = ANY(sqlc.arg(game_ids)::BIGINT[])
-ORDER BY id;
+SELECT sqlc.embed(g),
+       a.last_active_at,
+       (g.phase <> 'ended'
+        AND a.last_active_at < now() - make_interval(days => sqlc.arg(archive_after_days)::INTEGER)
+       )::BOOLEAN AS archived
+FROM games g
+CROSS JOIN LATERAL (
+  SELECT COALESCE(
+    (SELECT sp.created_at FROM scene_posts sp WHERE sp.game_id = g.id ORDER BY sp.id DESC LIMIT 1),
+    g.created_at
+  )::TIMESTAMPTZ AS last_active_at
+) a
+WHERE g.id = ANY(sqlc.arg(game_ids)::BIGINT[])
+ORDER BY g.id;
 
 -- name: GetGameByJoinCode :one
 SELECT * FROM games WHERE join_code = $1;
