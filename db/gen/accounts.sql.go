@@ -13,7 +13,7 @@ const createAccount = `-- name: CreateAccount :one
 
 INSERT INTO accounts (username, password_hash, email)
 VALUES ($1, $3::text, $2)
-RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle
+RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle, notifications_on, time_zone, last_moved_at
 `
 
 type CreateAccountParams struct {
@@ -38,6 +38,9 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (A
 		&i.UpdatedAt,
 		&i.NotifyCadenceHours,
 		&i.WebauthnUserHandle,
+		&i.NotificationsOn,
+		&i.TimeZone,
+		&i.LastMovedAt,
 	)
 	return i, err
 }
@@ -45,7 +48,7 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (A
 const createPasskeyAccount = `-- name: CreatePasskeyAccount :one
 INSERT INTO accounts (username, webauthn_user_handle)
 VALUES ($1, $2)
-RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle
+RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle, notifications_on, time_zone, last_moved_at
 `
 
 type CreatePasskeyAccountParams struct {
@@ -67,6 +70,9 @@ func (q *Queries) CreatePasskeyAccount(ctx context.Context, arg CreatePasskeyAcc
 		&i.UpdatedAt,
 		&i.NotifyCadenceHours,
 		&i.WebauthnUserHandle,
+		&i.NotificationsOn,
+		&i.TimeZone,
+		&i.LastMovedAt,
 	)
 	return i, err
 }
@@ -114,7 +120,7 @@ func (q *Queries) EnsureWebAuthnUserHandle(ctx context.Context, arg EnsureWebAut
 }
 
 const getAccountByID = `-- name: GetAccountByID :one
-SELECT id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle FROM accounts WHERE id = $1
+SELECT id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle, notifications_on, time_zone, last_moved_at FROM accounts WHERE id = $1
 `
 
 func (q *Queries) GetAccountByID(ctx context.Context, id int64) (Account, error) {
@@ -129,12 +135,15 @@ func (q *Queries) GetAccountByID(ctx context.Context, id int64) (Account, error)
 		&i.UpdatedAt,
 		&i.NotifyCadenceHours,
 		&i.WebauthnUserHandle,
+		&i.NotificationsOn,
+		&i.TimeZone,
+		&i.LastMovedAt,
 	)
 	return i, err
 }
 
 const getAccountByUsername = `-- name: GetAccountByUsername :one
-SELECT id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle FROM accounts WHERE LOWER(username) = LOWER($1)
+SELECT id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle, notifications_on, time_zone, last_moved_at FROM accounts WHERE LOWER(username) = LOWER($1)
 `
 
 func (q *Queries) GetAccountByUsername(ctx context.Context, lower string) (Account, error) {
@@ -149,12 +158,15 @@ func (q *Queries) GetAccountByUsername(ctx context.Context, lower string) (Accou
 		&i.UpdatedAt,
 		&i.NotifyCadenceHours,
 		&i.WebauthnUserHandle,
+		&i.NotificationsOn,
+		&i.TimeZone,
+		&i.LastMovedAt,
 	)
 	return i, err
 }
 
 const getAccountByWebAuthnHandle = `-- name: GetAccountByWebAuthnHandle :one
-SELECT id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle FROM accounts WHERE webauthn_user_handle = $1
+SELECT id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle, notifications_on, time_zone, last_moved_at FROM accounts WHERE webauthn_user_handle = $1
 `
 
 // A passkey login names its account only by the user handle the passkey was
@@ -171,6 +183,9 @@ func (q *Queries) GetAccountByWebAuthnHandle(ctx context.Context, webauthnUserHa
 		&i.UpdatedAt,
 		&i.NotifyCadenceHours,
 		&i.WebauthnUserHandle,
+		&i.NotificationsOn,
+		&i.TimeZone,
+		&i.LastMovedAt,
 	)
 	return i, err
 }
@@ -195,7 +210,7 @@ func (q *Queries) LockAccountForPasskeyRemoval(ctx context.Context, id int64) (b
 const updateAccountEmail = `-- name: UpdateAccountEmail :one
 UPDATE accounts SET email = $2, updated_at = now()
 WHERE id = $1
-RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle
+RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle, notifications_on, time_zone, last_moved_at
 `
 
 type UpdateAccountEmailParams struct {
@@ -215,25 +230,32 @@ func (q *Queries) UpdateAccountEmail(ctx context.Context, arg UpdateAccountEmail
 		&i.UpdatedAt,
 		&i.NotifyCadenceHours,
 		&i.WebauthnUserHandle,
+		&i.NotificationsOn,
+		&i.TimeZone,
+		&i.LastMovedAt,
 	)
 	return i, err
 }
 
-const updateAccountNotifyCadence = `-- name: UpdateAccountNotifyCadence :one
-UPDATE accounts SET notify_cadence_hours = $2, updated_at = now()
+const updateAccountNotifications = `-- name: UpdateAccountNotifications :one
+UPDATE accounts
+SET notifications_on = $2::boolean,
+    notify_cadence_hours = CASE WHEN $2::boolean THEN 24 END,
+    updated_at = now()
 WHERE id = $1
-RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle
+RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle, notifications_on, time_zone, last_moved_at
 `
 
-type UpdateAccountNotifyCadenceParams struct {
-	ID                 int64  `db:"id" json:"id"`
-	NotifyCadenceHours *int16 `db:"notify_cadence_hours" json:"notify_cadence_hours"`
+type UpdateAccountNotificationsParams struct {
+	ID              int64 `db:"id" json:"id"`
+	NotificationsOn bool  `db:"notifications_on" json:"notifications_on"`
 }
 
-// $2 may be NULL (notifications off) — callers must be presence-aware so a
-// caller-supplied null is distinguishable from "field omitted".
-func (q *Queries) UpdateAccountNotifyCadence(ctx context.Context, arg UpdateAccountNotifyCadenceParams) (Account, error) {
-	row := q.db.QueryRow(ctx, updateAccountNotifyCadence, arg.ID, arg.NotifyCadenceHours)
+// Turns turn reminders and pings on or off. notify_cadence_hours is kept in step
+// (24 or NULL) for the old server during a deploy, until the column is dropped
+// (docs/work/next/notifications-drop-cadence-column.md).
+func (q *Queries) UpdateAccountNotifications(ctx context.Context, arg UpdateAccountNotificationsParams) (Account, error) {
+	row := q.db.QueryRow(ctx, updateAccountNotifications, arg.ID, arg.NotificationsOn)
 	var i Account
 	err := row.Scan(
 		&i.ID,
@@ -244,6 +266,9 @@ func (q *Queries) UpdateAccountNotifyCadence(ctx context.Context, arg UpdateAcco
 		&i.UpdatedAt,
 		&i.NotifyCadenceHours,
 		&i.WebauthnUserHandle,
+		&i.NotificationsOn,
+		&i.TimeZone,
+		&i.LastMovedAt,
 	)
 	return i, err
 }
@@ -251,7 +276,7 @@ func (q *Queries) UpdateAccountNotifyCadence(ctx context.Context, arg UpdateAcco
 const updateAccountPassword = `-- name: UpdateAccountPassword :one
 UPDATE accounts SET password_hash = $2::text, updated_at = now()
 WHERE id = $1
-RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle
+RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle, notifications_on, time_zone, last_moved_at
 `
 
 type UpdateAccountPasswordParams struct {
@@ -271,14 +296,33 @@ func (q *Queries) UpdateAccountPassword(ctx context.Context, arg UpdateAccountPa
 		&i.UpdatedAt,
 		&i.NotifyCadenceHours,
 		&i.WebauthnUserHandle,
+		&i.NotificationsOn,
+		&i.TimeZone,
+		&i.LastMovedAt,
 	)
 	return i, err
+}
+
+const updateAccountTimeZone = `-- name: UpdateAccountTimeZone :exec
+UPDATE accounts SET time_zone = $2::text, updated_at = now()
+WHERE id = $1
+`
+
+type UpdateAccountTimeZoneParams struct {
+	ID       int64  `db:"id" json:"id"`
+	TimeZone string `db:"time_zone" json:"time_zone"`
+}
+
+// The browser's IANA zone, for quiet hours. Callers write only when it differs.
+func (q *Queries) UpdateAccountTimeZone(ctx context.Context, arg UpdateAccountTimeZoneParams) error {
+	_, err := q.db.Exec(ctx, updateAccountTimeZone, arg.ID, arg.TimeZone)
+	return err
 }
 
 const updateAccountUsername = `-- name: UpdateAccountUsername :one
 UPDATE accounts SET username = $2, updated_at = now()
 WHERE id = $1
-RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle
+RETURNING id, username, password_hash, email, created_at, updated_at, notify_cadence_hours, webauthn_user_handle, notifications_on, time_zone, last_moved_at
 `
 
 type UpdateAccountUsernameParams struct {
@@ -298,6 +342,9 @@ func (q *Queries) UpdateAccountUsername(ctx context.Context, arg UpdateAccountUs
 		&i.UpdatedAt,
 		&i.NotifyCadenceHours,
 		&i.WebauthnUserHandle,
+		&i.NotificationsOn,
+		&i.TimeZone,
+		&i.LastMovedAt,
 	)
 	return i, err
 }

@@ -20,6 +20,9 @@ type Account struct {
 	UpdatedAt          pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 	NotifyCadenceHours *int16             `db:"notify_cadence_hours" json:"notify_cadence_hours"`
 	WebauthnUserHandle []byte             `db:"webauthn_user_handle" json:"webauthn_user_handle"`
+	NotificationsOn    bool               `db:"notifications_on" json:"notifications_on"`
+	TimeZone           *string            `db:"time_zone" json:"time_zone"`
+	LastMovedAt        pgtype.Timestamptz `db:"last_moved_at" json:"last_moved_at"`
 }
 
 type Asset struct {
@@ -243,6 +246,8 @@ type PendingNotification struct {
 	FirstWaitingAt pgtype.Timestamptz `db:"first_waiting_at" json:"first_waiting_at"`
 	DueAt          pgtype.Timestamptz `db:"due_at" json:"due_at"`
 	Muted          bool               `db:"muted" json:"muted"`
+	Step           int16              `db:"step" json:"step"`
+	LastSentAt     pgtype.Timestamptz `db:"last_sent_at" json:"last_sent_at"`
 }
 
 type Plan struct {

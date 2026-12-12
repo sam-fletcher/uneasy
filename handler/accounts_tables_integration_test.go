@@ -384,7 +384,7 @@ func TestListMyTablesAcrossTables(t *testing.T) {
 
 // TestListMyTablesReminderFlags: the profile card's bell needs both reasons a
 // table it is waiting on might still be sending nothing — the player silenced
-// this wait, or the give-up horizon ended it. They are independent, so the card
+// this wait, or it has had its last reminder. They are independent, so the card
 // gets both rather than one collapsed verdict.
 func TestListMyTablesReminderFlags(t *testing.T) {
 	pool := openTestDB(t)
@@ -394,7 +394,7 @@ func TestListMyTablesReminderFlags(t *testing.T) {
 
 	tg := newTestGame(t, q, 2)
 	viewer := tg.Players[0] // scene_setting focus player, per seedBase
-	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID))
+	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID, time.Now()))
 
 	read := func() (muted, exhausted bool) {
 		t.Helper()
@@ -414,7 +414,7 @@ func TestListMyTablesReminderFlags(t *testing.T) {
 
 	muted, exhausted := read()
 	assert.False(t, muted)
-	assert.False(t, exhausted, "a wait that just started is neither silenced nor given up on")
+	assert.False(t, exhausted, "a wait that just started is neither silenced nor exhausted")
 
 	_, err := q.SetPendingNotificationMuted(ctx, dbgen.SetPendingNotificationMutedParams{
 		PlayerID: viewer.ID, Muted: true,
@@ -424,10 +424,9 @@ func TestListMyTablesReminderFlags(t *testing.T) {
 	assert.True(t, muted)
 
 	_, execErr := pool.Exec(ctx,
-		`UPDATE pending_notifications SET first_waiting_at = now() - make_interval(days => $2)
-		 WHERE player_id = $1`, viewer.ID, reminderGiveUpDays+1)
+		`UPDATE pending_notifications SET step = $2 WHERE player_id = $1`, viewer.ID, reminderSteps)
 	require.NoError(t, execErr)
 	muted, exhausted = read()
 	assert.True(t, muted)
-	assert.True(t, exhausted, "both can hold at once — muting a wait that already gave up is allowed")
+	assert.True(t, exhausted, "both can hold at once — muting an exhausted wait is allowed")
 }

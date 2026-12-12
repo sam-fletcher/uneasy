@@ -45,12 +45,21 @@ UPDATE accounts SET password_hash = sqlc.arg(password_hash)::text, updated_at = 
 WHERE id = $1
 RETURNING *;
 
--- name: UpdateAccountNotifyCadence :one
--- $2 may be NULL (notifications off) — callers must be presence-aware so a
--- caller-supplied null is distinguishable from "field omitted".
-UPDATE accounts SET notify_cadence_hours = $2, updated_at = now()
+-- name: UpdateAccountNotifications :one
+-- Turns turn reminders and pings on or off. notify_cadence_hours is kept in step
+-- (24 or NULL) for the old server during a deploy, until the column is dropped
+-- (docs/work/next/notifications-drop-cadence-column.md).
+UPDATE accounts
+SET notifications_on = sqlc.arg(notifications_on)::boolean,
+    notify_cadence_hours = CASE WHEN sqlc.arg(notifications_on)::boolean THEN 24 END,
+    updated_at = now()
 WHERE id = $1
 RETURNING *;
+
+-- name: UpdateAccountTimeZone :exec
+-- The browser's IANA zone, for quiet hours. Callers write only when it differs.
+UPDATE accounts SET time_zone = sqlc.arg(time_zone)::text, updated_at = now()
+WHERE id = $1;
 
 -- name: GetAccountByWebAuthnHandle :one
 -- A passkey login names its account only by the user handle the passkey was

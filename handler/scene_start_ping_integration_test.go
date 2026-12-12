@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -303,7 +304,7 @@ func (ps *pingScene) dueWait(t *testing.T, i int, muted bool) {
 	t.Helper()
 	ctx := context.Background()
 	require.NoError(t, ps.q.UpsertPendingNotification(ctx, dbgen.UpsertPendingNotificationParams{
-		GameID: ps.tg.Game.ID, PlayerID: ps.pid(i),
+		GameID: ps.tg.Game.ID, PlayerID: ps.pid(i), Slot: slotTime(time.Now()), DueAt: slotTime(time.Now()),
 	}))
 	if muted {
 		n, err := ps.q.SetPendingNotificationMuted(ctx,

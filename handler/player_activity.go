@@ -10,6 +10,7 @@ package handler
 // header renders.
 
 import (
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
+	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -34,13 +36,18 @@ const playerActivityThrottle = time.Hour
 
 // TouchActivity handles POST /api/tables/{id}/activity.
 //
+// The optional body {"time_zone": "<IANA name>"} is the browser's zone, which
+// quiet hours are kept in. A tab left open on an older build sends no body, so
+// a missing or unreadable one is not an error.
+//
 // Called when the table page mounts and when its tab becomes visible again.
 // Deliberately its own endpoint rather than a bump inside LoadPlayer: that
 // middleware also runs for WebSocket reconnects from background tabs, which is
 // exactly the stale-tab signal this column exists to avoid being.
 //
-// Always 204, including when the throttle skipped the write — the client is
-// fire-and-forget and has nothing to do with the answer.
+// Always 204 once the visit is recorded, including when the throttle skipped the
+// write or the zone didn't save — the client is fire-and-forget and has nothing
+// to do with the answer.
 func TouchActivity(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		_, player, ok := parseGamePlayer(w, r, s.Q)
@@ -55,8 +62,39 @@ func TouchActivity(s *db.Store) http.HandlerFunc {
 			respondInternalErr(w, r, "could not record activity", err)
 			return
 		}
+		// Logged and dropped: the browser sends the zone again next time.
+		if err := saveTimeZone(r, s.Q); err != nil {
+			loggerFromContext(r.Context()).WarnContext(r.Context(), "could not record time zone", "err", err)
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// maxTimeZoneLen is comfortably past the longest IANA zone name.
+const maxTimeZoneLen = 64
+
+// saveTimeZone stores the zone in the request body on the caller's account. The
+// session lookup already read the stored one, so this writes only on a change,
+// and costs nothing otherwise. A zone Go can't load is ignored: unknown means no
+// quiet hours.
+func saveTimeZone(r *http.Request, q *dbgen.Queries) error {
+	var body struct {
+		TimeZone string `json:"time_zone"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		return nil //nolint:nilerr // no body, or one that isn't ours, is not a failure
+	}
+	acct := appMiddleware.AccountFromContext(r.Context())
+	if acct == nil || len(body.TimeZone) > maxTimeZoneLen || loadZone(&body.TimeZone) == nil {
+		return nil
+	}
+	if acct.TimeZone != nil && *acct.TimeZone == body.TimeZone {
+		return nil
+	}
+	return q.UpdateAccountTimeZone(r.Context(), dbgen.UpdateAccountTimeZoneParams{
+		ID:       acct.ID,
+		TimeZone: body.TimeZone,
+	})
 }
 
 // timePtr unwraps a nullable Postgres timestamp into the *time.Time the JSON
@@ -82,33 +120,41 @@ func buildPlayerActivity(rows []dbgen.ListPlayerActivityByGameRow) []model.Playe
 			LastActiveAt:  timePtr(row.LastActiveAt),
 			Reminder:      reminderState(row),
 			ReminderDueAt: reminderDueAt(row),
+			LastSentAt:    reminderSentAt(row),
 		})
 	}
 	return out
 }
 
-// reminderState collapses the four inputs into one verdict. Order matters,
-// and each step is a reason the one below it doesn't get to answer:
+// reminderState collapses the inputs into one verdict. Order matters, and each
+// step is a reason the one below it doesn't get to answer:
 //
-//   - A NULL cadence makes everything else moot — UpsertPendingNotification's
-//     join skips those accounts entirely, so a cadence-off player can never
-//     hold a pending row anyway.
+//   - Notifications off makes everything else moot —
+//     UpsertPendingNotification's join skips those accounts entirely.
 //   - No device outranks the timer for the same reason it exists: a player
 //     with a perfectly good timer and nothing to send to is the silent
 //     failure, and saying "reminder due in 6h" would be the exact false
 //     promise this type is documented not to make.
-//   - Exhausted outranks scheduled because both are read off the same row.
-//     A wait past the give-up horizon keeps its row (and a due_at now in the
-//     past) but is no longer selected for sending, so trusting due_at here
-//     would announce a ping that is never coming.
+//   - Exhausted outranks the two below because all three are read off the same
+//     row. A wait past its last reminder keeps its row (and a due_at now in the
+//     past) but is never selected again, so trusting due_at here would announce
+//     a ping that is never coming.
+//   - Reminded needs a send time as well as a count: a step that came due with
+//     no device to send to counted, but nothing went.
 func reminderState(row dbgen.ListPlayerActivityByGameRow) model.ReminderState {
+	step := 0
+	if row.ReminderStep != nil {
+		step = int(*row.ReminderStep)
+	}
 	switch {
-	case row.NotifyCadenceHours == nil:
+	case !row.NotificationsOn:
 		return model.ReminderOff
 	case !row.HasPushDevice:
 		return model.ReminderNoDevice
-	case row.ReminderExhausted:
+	case step >= reminderSteps:
 		return model.ReminderExhausted
+	case step > 0 && row.ReminderSentAt.Valid:
+		return model.ReminderReminded
 	case row.ReminderDueAt.Valid:
 		return model.ReminderScheduled
 	default:
@@ -117,14 +163,21 @@ func reminderState(row dbgen.ListPlayerActivityByGameRow) model.ReminderState {
 }
 
 // reminderDueAt is non-nil only in the ReminderScheduled case, so the client
-// never has to decide whether a due time it can see is meaningful. A player
-// with a pending row but no device has a real timer — it just has nothing to
-// send to (ListDueNotificationsWithSubscriptions still returns them so the row
-// can be re-bumped), and surfacing that as "a reminder is coming" would be a
-// promise we can't keep.
+// never has to decide whether a due time it can see is meaningful. It is the
+// time the push will really go: one that falls in the player's night waits for
+// their morning.
 func reminderDueAt(row dbgen.ListPlayerActivityByGameRow) *time.Time {
 	if reminderState(row) != model.ReminderScheduled {
 		return nil
 	}
-	return timePtr(row.ReminderDueAt)
+	due := afterQuietHours(row.ReminderDueAt.Time, loadZone(row.TimeZone))
+	return &due
+}
+
+// reminderSentAt is when the last push went, for the two states that say so.
+func reminderSentAt(row dbgen.ListPlayerActivityByGameRow) *time.Time {
+	if state := reminderState(row); state != model.ReminderReminded && state != model.ReminderExhausted {
+		return nil
+	}
+	return timePtr(row.ReminderSentAt)
 }

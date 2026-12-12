@@ -11,15 +11,20 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	dbgen "uneasy/db/gen"
 	"uneasy/model"
 )
 
-// The one cadence value these tests need. A *int16 rather than a helper
-// returning one: `go fix` rewrites such a helper into `new(h)` and stamps it
-// with a //go:fix directive that golangci-lint then rejects.
-var cadence24 = func() *int16 { h := int16(24); return &h }()
+// The step counts these tests need. Pointers built this way rather than by a
+// helper returning one: `go fix` rewrites such a helper into `new(h)` and stamps
+// it with a //go:fix directive that golangci-lint then rejects.
+var (
+	stepNone = func() *int16 { s := int16(0); return &s }()
+	stepTwo  = func() *int16 { s := int16(2); return &s }()
+	stepLast = func() *int16 { s := int16(reminderSteps); return &s }()
+)
 
 func ts(t time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: t, Valid: true}
@@ -27,6 +32,7 @@ func ts(t time.Time) pgtype.Timestamptz {
 
 func TestReminderState_VerdictPerInputCombination(t *testing.T) {
 	due := time.Now().Add(6 * time.Hour)
+	sent := time.Now().Add(-8 * time.Hour)
 
 	cases := []struct {
 		name string
@@ -34,34 +40,46 @@ func TestReminderState_VerdictPerInputCombination(t *testing.T) {
 		want model.ReminderState
 	}{
 		{
-			name: "no cadence is off, whatever else is true",
-			row: dbgen.ListPlayerActivityByGameRow{
-				NotifyCadenceHours: nil, HasPushDevice: true,
-			},
+			name: "notifications off is off, whatever else is true",
+			row:  dbgen.ListPlayerActivityByGameRow{HasPushDevice: true},
 			want: model.ReminderOff,
 		},
 		{
-			name: "cadence but no subscribed device is the silent failure",
-			row: dbgen.ListPlayerActivityByGameRow{
-				NotifyCadenceHours: cadence24, HasPushDevice: false,
-			},
+			name: "on but no subscribed device is the silent failure",
+			row:  dbgen.ListPlayerActivityByGameRow{NotificationsOn: true},
 			want: model.ReminderNoDevice,
 		},
 		{
-			name: "cadence, device, and a pending row is scheduled",
+			name: "a pending row with nothing sent yet is scheduled",
 			row: dbgen.ListPlayerActivityByGameRow{
-				NotifyCadenceHours: cadence24, HasPushDevice: true, ReminderDueAt: ts(due),
+				NotificationsOn: true, HasPushDevice: true, ReminderStep: stepNone, ReminderDueAt: ts(due),
 			},
 			want: model.ReminderScheduled,
 		},
 		{
-			// The row survives past the give-up horizon carrying a stale
-			// due_at, so trusting due_at alone would report "scheduled" for a
-			// ping the send path no longer selects.
-			name: "a wait past the give-up horizon is exhausted, not scheduled",
+			name: "once one has gone it is reminded, not due",
 			row: dbgen.ListPlayerActivityByGameRow{
-				NotifyCadenceHours: cadence24, HasPushDevice: true,
-				ReminderDueAt: ts(time.Now().Add(-72 * time.Hour)), ReminderExhausted: true,
+				NotificationsOn: true, HasPushDevice: true, ReminderStep: stepTwo,
+				ReminderDueAt: ts(due), ReminderSentAt: ts(sent),
+			},
+			want: model.ReminderReminded,
+		},
+		{
+			// Steps counted while there was no device: nothing ever went, so
+			// there is no "reminded" to report.
+			name: "a counted step with no send time is still scheduled",
+			row: dbgen.ListPlayerActivityByGameRow{
+				NotificationsOn: true, HasPushDevice: true, ReminderStep: stepTwo, ReminderDueAt: ts(due),
+			},
+			want: model.ReminderScheduled,
+		},
+		{
+			// The row survives its last reminder carrying a stale due_at, so
+			// trusting due_at alone would report a ping that is never coming.
+			name: "a wait past its last reminder is exhausted",
+			row: dbgen.ListPlayerActivityByGameRow{
+				NotificationsOn: true, HasPushDevice: true, ReminderStep: stepLast,
+				ReminderDueAt: ts(time.Now().Add(-72 * time.Hour)), ReminderSentAt: ts(sent),
 			},
 			want: model.ReminderExhausted,
 		},
@@ -70,15 +88,13 @@ func TestReminderState_VerdictPerInputCombination(t *testing.T) {
 			// actionable verdict and keeps its precedence.
 			name: "no device outranks exhausted",
 			row: dbgen.ListPlayerActivityByGameRow{
-				NotifyCadenceHours: cadence24, HasPushDevice: false, ReminderExhausted: true,
+				NotificationsOn: true, ReminderStep: stepLast,
 			},
 			want: model.ReminderNoDevice,
 		},
 		{
-			name: "cadence and device but nothing pending is ready",
-			row: dbgen.ListPlayerActivityByGameRow{
-				NotifyCadenceHours: cadence24, HasPushDevice: true,
-			},
+			name: "on with a device but nothing pending is ready",
+			row:  dbgen.ListPlayerActivityByGameRow{NotificationsOn: true, HasPushDevice: true},
 			want: model.ReminderReady,
 		},
 	}
@@ -91,32 +107,51 @@ func TestReminderState_VerdictPerInputCombination(t *testing.T) {
 }
 
 // A player with a pending timer but no device really does have a row — the
-// tick still lists them so it can re-bump — but nothing can be sent to them.
-// Reporting "a reminder is due" there would promise a ping that cannot
+// tick still lists them so it can move the wait on — but nothing can be sent to
+// them. Reporting "a reminder is due" there would promise a ping that cannot
 // happen, which is the exact confusion the no_device state exists to clear up.
 func TestReminderDueAt_SuppressedWhenNothingCanBeSent(t *testing.T) {
 	row := dbgen.ListPlayerActivityByGameRow{
-		NotifyCadenceHours: cadence24,
-		HasPushDevice:      false,
-		ReminderDueAt:      ts(time.Now().Add(time.Hour)),
+		NotificationsOn: true,
+		ReminderStep:    stepNone,
+		ReminderDueAt:   ts(time.Now().Add(time.Hour)),
 	}
 	assert.Equal(t, model.ReminderNoDevice, reminderState(row))
 	assert.Nil(t, reminderDueAt(row))
+	assert.Nil(t, reminderSentAt(row))
 }
 
-// An exhausted wait keeps its row, and that row's due_at is in the past by
-// however long the backoff had stretched to when it gave up. Rendering it
-// would read as a timer that is about to fire, which is the opposite of the
-// truth.
-func TestReminderDueAt_SuppressedForAnExhaustedWait(t *testing.T) {
+// A first reminder due in the player's night goes in their morning, and the
+// line a tablemate reads has to say so.
+func TestReminderDueAt_MovesPastQuietHours(t *testing.T) {
+	london := "Europe/London"
 	row := dbgen.ListPlayerActivityByGameRow{
-		NotifyCadenceHours: cadence24,
-		HasPushDevice:      true,
-		ReminderDueAt:      ts(time.Now().Add(-48 * time.Hour)),
-		ReminderExhausted:  true,
+		NotificationsOn: true, HasPushDevice: true, ReminderStep: stepNone, TimeZone: &london,
+		ReminderDueAt: ts(time.Date(2026, 12, 14, 23, 45, 0, 0, time.UTC)),
 	}
+
+	got := reminderDueAt(row)
+
+	require.NotNil(t, got)
+	assert.Equal(t, time.Date(2026, 12, 15, 8, 0, 0, 0, time.UTC), got.UTC())
+}
+
+// "Last reminder sent …" and "Reminded …" both date from the last push that
+// went; a wait exhausted before send times were kept has none to give.
+func TestReminderSentAt_OnlyForRemindedAndExhausted(t *testing.T) {
+	sent := time.Now().Add(-48 * time.Hour).UTC().Truncate(time.Second)
+	row := dbgen.ListPlayerActivityByGameRow{
+		NotificationsOn: true, HasPushDevice: true, ReminderStep: stepLast,
+		ReminderDueAt: ts(sent), ReminderSentAt: ts(sent),
+	}
+	if got := reminderSentAt(row); assert.NotNil(t, got) {
+		assert.Equal(t, sent, got.UTC())
+	}
+	assert.Nil(t, reminderDueAt(row), "an exhausted wait's stale due time is never served")
+
+	row.ReminderSentAt = pgtype.Timestamptz{}
 	assert.Equal(t, model.ReminderExhausted, reminderState(row))
-	assert.Nil(t, reminderDueAt(row))
+	assert.Nil(t, reminderSentAt(row))
 }
 
 func TestBuildPlayerActivity_MapsRowsAndNullsThrough(t *testing.T) {
@@ -125,18 +160,17 @@ func TestBuildPlayerActivity_MapsRowsAndNullsThrough(t *testing.T) {
 
 	out := buildPlayerActivity([]dbgen.ListPlayerActivityByGameRow{
 		{
-			PlayerID:           7,
-			LastActiveAt:       ts(seen),
-			NotifyCadenceHours: cadence24,
-			HasPushDevice:      true,
-			ReminderDueAt:      ts(due),
+			PlayerID:        7,
+			LastActiveAt:    ts(seen),
+			NotificationsOn: true,
+			HasPushDevice:   true,
+			ReminderDueAt:   ts(due),
 		},
 		{
 			// Never opened the table, notifications off — both nulls must
 			// survive as nulls so the client can say "not arrived yet"
 			// instead of rendering the zero time.
-			PlayerID:           8,
-			NotifyCadenceHours: nil,
+			PlayerID: 8,
 		},
 	})
 

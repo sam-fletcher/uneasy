@@ -7,30 +7,49 @@ package dbgen
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const advancePendingNotification = `-- name: AdvancePendingNotification :exec
+UPDATE pending_notifications
+SET step = $1::int,
+    due_at = $2::timestamptz,
+    last_sent_at = COALESCE($3::timestamptz, last_sent_at)
+WHERE player_id = $4::BIGINT
+`
+
+type AdvancePendingNotificationParams struct {
+	Step     int32              `db:"step" json:"step"`
+	DueAt    pgtype.Timestamptz `db:"due_at" json:"due_at"`
+	SentAt   pgtype.Timestamptz `db:"sent_at" json:"sent_at"`
+	PlayerID int64              `db:"player_id" json:"player_id"`
+}
+
+// Moves a wait up its ladder after a reminder came due: how many have now
+// counted, when the next is due, and when a push last actually went (NULL
+// leaves it as it was: there was no device to send to).
+func (q *Queries) AdvancePendingNotification(ctx context.Context, arg AdvancePendingNotificationParams) error {
+	_, err := q.db.Exec(ctx, advancePendingNotification,
+		arg.Step,
+		arg.DueAt,
+		arg.SentAt,
+		arg.PlayerID,
+	)
+	return err
+}
+
 const claimDueMentions = `-- name: ClaimDueMentions :many
-WITH due AS (
-  SELECT pm.post_id, pm.player_id
-  FROM post_mentions pm
-  JOIN scene_posts sp ON sp.id = pm.post_id
-  JOIN players p ON p.id = pm.player_id
-  JOIN accounts a ON a.id = p.account_id
-  JOIN games g ON g.id = p.game_id
-  WHERE pm.announced_at IS NULL
-    AND sp.id > p.last_read_post_id
-    AND g.phase <> 'ended'
-    AND a.notify_cadence_hours IS NOT NULL
-    AND pm.created_at + make_interval(hours => a.notify_cadence_hours::int) <= now()
-  ORDER BY pm.post_id, pm.player_id
-  FOR UPDATE OF pm SKIP LOCKED
+WITH wanted AS (
+  SELECT unnest($1::BIGINT[]) AS post_id,
+         unnest($2::BIGINT[]) AS player_id
 ),
 claimed AS (
   UPDATE post_mentions pm
-  SET announced_at = now()
-  FROM due
-  WHERE pm.post_id = due.post_id AND pm.player_id = due.player_id
-    AND pm.announced_at IS NULL -- re-checked if another tick stamped it while we waited
+  SET announced_at = $3::timestamptz
+  FROM wanted w
+  WHERE pm.post_id = w.post_id AND pm.player_id = w.player_id
+    AND pm.announced_at IS NULL
   RETURNING pm.post_id, pm.player_id
 )
 SELECT
@@ -49,6 +68,12 @@ LEFT JOIN players au ON au.id = sp.author_id
 ORDER BY c.player_id, c.post_id
 `
 
+type ClaimDueMentionsParams struct {
+	PostIds   []int64            `db:"post_ids" json:"post_ids"`
+	PlayerIds []int64            `db:"player_ids" json:"player_ids"`
+	Slot      pgtype.Timestamptz `db:"slot" json:"slot"`
+}
+
 type ClaimDueMentionsRow struct {
 	PostID     int64   `db:"post_id" json:"post_id"`
 	PlayerID   int64   `db:"player_id" json:"player_id"`
@@ -60,25 +85,15 @@ type ClaimDueMentionsRow struct {
 	SceneID    *int64  `db:"scene_id" json:"scene_id"`
 }
 
-// The ping reminder's one query (owner, 2026-12-05: a ping reminds ONCE, at the
-// target's own cadence, and gets through a muted wait). Finds every post_mentions
-// row that is unannounced, still unread, and due (written at least the account's
-// cadence ago, for an account whose cadence is on), stamps announced_at on all of
-// them, and returns them for the caller to group and send.
+// Stamps announced_at on the listed (post_ids[i], player_ids[i]) pings and
+// returns those it stamped, for the caller to group and send.
 //
 // Claim-then-send is deliberate: the row is marked before the push goes out, so
-// a failed send is not retried (sent once or never, like a wait's re-bump after
-// a failed send), and FOR UPDATE SKIP LOCKED means two overlapping ticks cannot
-// both claim a row. The give-up horizon does not apply, and neither does the
-// wait's `muted` flag: this table never reads pending_notifications. An ended
-// game sends nothing, as the wait path never reaches one either.
-//
-// A row read before it is due is simply not selected, and is never re-armed:
-// once `post_id <= last_read_post_id` it stays out for good unless "Unread from
-// here" moves the marker back, which re-arms it on purpose.
+// a failed send is not retried (sent once or never). announced_at IS NULL is
+// re-checked under the row lock, so two overlapping ticks cannot both claim one.
 // LEFT: a system post (a scene's start) has no author, and an inner join would drop its ping.
-func (q *Queries) ClaimDueMentions(ctx context.Context) ([]ClaimDueMentionsRow, error) {
-	rows, err := q.db.Query(ctx, claimDueMentions)
+func (q *Queries) ClaimDueMentions(ctx context.Context, arg ClaimDueMentionsParams) ([]ClaimDueMentionsRow, error) {
+	rows, err := q.db.Query(ctx, claimDueMentions, arg.PostIds, arg.PlayerIds, arg.Slot)
 	if err != nil {
 		return nil, err
 	}
@@ -107,21 +122,34 @@ func (q *Queries) ClaimDueMentions(ctx context.Context) ([]ClaimDueMentionsRow, 
 }
 
 const deleteDepartedPendingNotifications = `-- name: DeleteDepartedPendingNotifications :exec
-DELETE FROM pending_notifications
-WHERE game_id = $1::BIGINT
-  AND player_id != ALL($2::BIGINT[])
+WITH departed AS (
+  DELETE FROM pending_notifications
+  WHERE game_id = $2::BIGINT
+    AND player_id != ALL($3::BIGINT[])
+  RETURNING player_id
+)
+UPDATE accounts
+SET last_moved_at = $1::timestamptz
+FROM departed d
+JOIN players p ON p.id = d.player_id
+WHERE accounts.id = p.account_id
 `
 
 type DeleteDepartedPendingNotificationsParams struct {
-	GameID    int64   `db:"game_id" json:"game_id"`
-	PlayerIds []int64 `db:"player_ids" json:"player_ids"`
+	Slot      pgtype.Timestamptz `db:"slot" json:"slot"`
+	GameID    int64              `db:"game_id" json:"game_id"`
+	PlayerIds []int64            `db:"player_ids" json:"player_ids"`
 }
 
 // Clears the timer for anyone in game_id no longer named by ComputeWaitState
 // — clear-on-act falls out for free; acting then re-blocking starts a fresh
-// timer, which is correct.
+// ladder, which is correct. A table ceasing to wait on someone is also the one
+// sign of a move the tick sees, so it stamps accounts.last_moved_at, whose time
+// of day is that player's usual hour. Accepted gaps (owner, 2026-12-12): a move
+// made before any tick saw the wait is never stamped, and a game ending stamps
+// everyone who was waited on.
 func (q *Queries) DeleteDepartedPendingNotifications(ctx context.Context, arg DeleteDepartedPendingNotificationsParams) error {
-	_, err := q.db.Exec(ctx, deleteDepartedPendingNotifications, arg.GameID, arg.PlayerIds)
+	_, err := q.db.Exec(ctx, deleteDepartedPendingNotifications, arg.Slot, arg.GameID, arg.PlayerIds)
 	return err
 }
 
@@ -129,10 +157,9 @@ const deletePendingNotification = `-- name: DeletePendingNotification :exec
 DELETE FROM pending_notifications WHERE player_id = $1
 `
 
-// Clears a single player's timer outright — used when their account's
-// cadence has gone NULL (disabled) by send time: nothing to re-bump to, and
-// re-enabling while still waiting re-inserts on the next reconcile tick,
-// mirroring the enable-mid-wait behavior above.
+// Clears a single player's timer outright — used when their account has turned
+// notifications off by send time: nothing to schedule, and turning them on
+// while still waiting re-inserts on the next reconcile tick.
 func (q *Queries) DeletePendingNotification(ctx context.Context, playerID int64) error {
 	_, err := q.db.Exec(ctx, deletePendingNotification, playerID)
 	return err
@@ -162,7 +189,7 @@ func (q *Queries) DeletePushSubscriptionByID(ctx context.Context, id int64) erro
 }
 
 const getPendingNotification = `-- name: GetPendingNotification :one
-SELECT player_id, game_id, first_waiting_at, due_at, muted FROM pending_notifications WHERE player_id = $1
+SELECT player_id, game_id, first_waiting_at, due_at, muted, step, last_sent_at FROM pending_notifications WHERE player_id = $1
 `
 
 func (q *Queries) GetPendingNotification(ctx context.Context, playerID int64) (PendingNotification, error) {
@@ -174,17 +201,81 @@ func (q *Queries) GetPendingNotification(ctx context.Context, playerID int64) (P
 		&i.FirstWaitingAt,
 		&i.DueAt,
 		&i.Muted,
+		&i.Step,
+		&i.LastSentAt,
 	)
 	return i, err
+}
+
+const listDueMentions = `-- name: ListDueMentions :many
+SELECT pm.post_id, pm.player_id, a.time_zone
+FROM post_mentions pm
+JOIN scene_posts sp ON sp.id = pm.post_id
+JOIN players p ON p.id = pm.player_id
+JOIN accounts a ON a.id = p.account_id
+JOIN games g ON g.id = p.game_id
+WHERE pm.announced_at IS NULL
+  AND sp.id > p.last_read_post_id
+  AND g.phase <> 'ended'
+  AND a.notifications_on
+  AND pm.created_at <= $1::timestamptz
+ORDER BY pm.post_id, pm.player_id
+`
+
+type ListDueMentionsRow struct {
+	PostID   int64   `db:"post_id" json:"post_id"`
+	PlayerID int64   `db:"player_id" json:"player_id"`
+	TimeZone *string `db:"time_zone" json:"time_zone"`
+}
+
+// The pings ready to remind (owner, 2026-12-05: a ping reminds ONCE and gets
+// through a muted wait; 2026-12-12: an hour after it was written, for everyone,
+// and held through the target's quiet hours). Finds every post_mentions row that
+// is unannounced, still unread and written at or before due_before, for an
+// account with notifications on. A wait's five-reminder limit does not apply,
+// and neither does its `muted` flag: this table never reads
+// pending_notifications. An ended game sends nothing, as the wait path never
+// reaches one either.
+//
+// It only lists: the caller drops the targets who are in their quiet hours, then
+// ClaimDueMentions stamps the rest, so a held ping is left exactly as it was.
+//
+// A row read before it is due is simply not selected, and is never re-armed:
+// once `post_id <= last_read_post_id` it stays out for good unless "Unread from
+// here" moves the marker back, which re-arms it on purpose.
+func (q *Queries) ListDueMentions(ctx context.Context, dueBefore pgtype.Timestamptz) ([]ListDueMentionsRow, error) {
+	rows, err := q.db.Query(ctx, listDueMentions, dueBefore)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDueMentionsRow{}
+	for rows.Next() {
+		var i ListDueMentionsRow
+		if err := rows.Scan(&i.PostID, &i.PlayerID, &i.TimeZone); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listDueNotificationsWithSubscriptions = `-- name: ListDueNotificationsWithSubscriptions :many
 SELECT
   pn.player_id,
   pn.game_id,
+  pn.step,
+  pn.first_waiting_at,
   g.join_code,
   a.id AS account_id,
-  a.notify_cadence_hours,
+  a.notifications_on,
+  a.time_zone,
+  a.last_moved_at,
+  (SELECT max(other.last_active_at) FROM players other WHERE other.account_id = a.id)::timestamptz
+    AS last_active_at,
   ps.id AS subscription_id,
   ps.endpoint,
   ps.p256dh,
@@ -194,41 +285,47 @@ JOIN games g ON g.id = pn.game_id
 JOIN players p ON p.id = pn.player_id
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN push_subscriptions ps ON ps.account_id = a.id
-WHERE pn.due_at <= now()
+WHERE pn.due_at <= $1::timestamptz
   AND NOT pn.muted
-  AND pn.first_waiting_at > now() - make_interval(days => $1::int)
+  AND pn.step < $2::int
 ORDER BY pn.player_id
 `
 
+type ListDueNotificationsWithSubscriptionsParams struct {
+	Slot  pgtype.Timestamptz `db:"slot" json:"slot"`
+	Steps int32              `db:"steps" json:"steps"`
+}
+
 type ListDueNotificationsWithSubscriptionsRow struct {
-	PlayerID           int64   `db:"player_id" json:"player_id"`
-	GameID             int64   `db:"game_id" json:"game_id"`
-	JoinCode           string  `db:"join_code" json:"join_code"`
-	AccountID          int64   `db:"account_id" json:"account_id"`
-	NotifyCadenceHours *int16  `db:"notify_cadence_hours" json:"notify_cadence_hours"`
-	SubscriptionID     *int64  `db:"subscription_id" json:"subscription_id"`
-	Endpoint           *string `db:"endpoint" json:"endpoint"`
-	P256dh             *string `db:"p256dh" json:"p256dh"`
-	Auth               *string `db:"auth" json:"auth"`
+	PlayerID        int64              `db:"player_id" json:"player_id"`
+	GameID          int64              `db:"game_id" json:"game_id"`
+	Step            int16              `db:"step" json:"step"`
+	FirstWaitingAt  pgtype.Timestamptz `db:"first_waiting_at" json:"first_waiting_at"`
+	JoinCode        string             `db:"join_code" json:"join_code"`
+	AccountID       int64              `db:"account_id" json:"account_id"`
+	NotificationsOn bool               `db:"notifications_on" json:"notifications_on"`
+	TimeZone        *string            `db:"time_zone" json:"time_zone"`
+	LastMovedAt     pgtype.Timestamptz `db:"last_moved_at" json:"last_moved_at"`
+	LastActiveAt    pgtype.Timestamptz `db:"last_active_at" json:"last_active_at"`
+	SubscriptionID  *int64             `db:"subscription_id" json:"subscription_id"`
+	Endpoint        *string            `db:"endpoint" json:"endpoint"`
+	P256dh          *string            `db:"p256dh" json:"p256dh"`
+	Auth            *string            `db:"auth" json:"auth"`
 }
 
 // One row per (due notification, push_subscription) pair. A player with no
-// subscriptions yet still gets exactly one row (subscription fields NULL)
-// via the LEFT JOIN, so the caller can still re-bump/clear their timer even
-// though there's nothing to actually send.
+// subscriptions yet still gets exactly one row (subscription fields NULL) via
+// the LEFT JOIN, so the caller still moves their ladder on even though there is
+// nothing to send.
 //
-// give_up_days is the point at which we stop reminding about a single
-// uninterrupted wait altogether. Without it a table nobody intends to finish
-// pings its last waitee forever: the row is only ever deleted by acting or by
-// the game ending, and neither happens to a game the group has quietly
-// abandoned. Rows past the horizon are simply not selected, so they are never
-// sent and never re-bumped — inert, but still present, which is what lets
-// ListPlayerActivityByGame report the state rather than silently promising a
-// ping that will never come. The constant lives in Go
-// (reminderGiveUpDays, handler/push_notifications.go) because that query and
-// this one must agree on it.
-func (q *Queries) ListDueNotificationsWithSubscriptions(ctx context.Context, giveUpDays int32) ([]ListDueNotificationsWithSubscriptionsRow, error) {
-	rows, err := q.db.Query(ctx, listDueNotificationsWithSubscriptions, giveUpDays)
+// A row whose step has reached steps has had its last reminder: it is never
+// selected again, and stays until the player acts or the game ends, which is
+// what lets ListPlayerActivityByGame report the state. Quiet hours are not
+// applied here; the caller holds those rows back untouched.
+//
+// last_moved_at and last_active_at feed the usual hour of the later steps.
+func (q *Queries) ListDueNotificationsWithSubscriptions(ctx context.Context, arg ListDueNotificationsWithSubscriptionsParams) ([]ListDueNotificationsWithSubscriptionsRow, error) {
+	rows, err := q.db.Query(ctx, listDueNotificationsWithSubscriptions, arg.Slot, arg.Steps)
 	if err != nil {
 		return nil, err
 	}
@@ -239,9 +336,14 @@ func (q *Queries) ListDueNotificationsWithSubscriptions(ctx context.Context, giv
 		if err := rows.Scan(
 			&i.PlayerID,
 			&i.GameID,
+			&i.Step,
+			&i.FirstWaitingAt,
 			&i.JoinCode,
 			&i.AccountID,
-			&i.NotifyCadenceHours,
+			&i.NotificationsOn,
+			&i.TimeZone,
+			&i.LastMovedAt,
+			&i.LastActiveAt,
 			&i.SubscriptionID,
 			&i.Endpoint,
 			&i.P256dh,
@@ -258,7 +360,7 @@ func (q *Queries) ListDueNotificationsWithSubscriptions(ctx context.Context, giv
 }
 
 const listPendingNotificationsByGame = `-- name: ListPendingNotificationsByGame :many
-SELECT player_id, game_id, first_waiting_at, due_at, muted FROM pending_notifications WHERE game_id = $1 ORDER BY player_id
+SELECT player_id, game_id, first_waiting_at, due_at, muted, step, last_sent_at FROM pending_notifications WHERE game_id = $1 ORDER BY player_id
 `
 
 func (q *Queries) ListPendingNotificationsByGame(ctx context.Context, gameID int64) ([]PendingNotification, error) {
@@ -276,6 +378,8 @@ func (q *Queries) ListPendingNotificationsByGame(ctx context.Context, gameID int
 			&i.FirstWaitingAt,
 			&i.DueAt,
 			&i.Muted,
+			&i.Step,
+			&i.LastSentAt,
 		); err != nil {
 			return nil, err
 		}
@@ -323,8 +427,7 @@ SELECT
   pn.player_id,
   pn.game_id,
   pn.muted,
-  (pn.first_waiting_at <= now() - make_interval(days => $1::int))::boolean
-    AS exhausted
+  (pn.step >= $1::int)::boolean AS exhausted
 FROM pending_notifications pn
 JOIN players p ON p.id = pn.player_id
 WHERE p.account_id = $2::BIGINT
@@ -332,8 +435,8 @@ ORDER BY pn.game_id
 `
 
 type ListReminderStateByAccountParams struct {
-	GiveUpDays int32 `db:"give_up_days" json:"give_up_days"`
-	AccountID  int64 `db:"account_id" json:"account_id"`
+	Steps     int32 `db:"steps" json:"steps"`
+	AccountID int64 `db:"account_id" json:"account_id"`
 }
 
 type ListReminderStateByAccountRow struct {
@@ -345,11 +448,11 @@ type ListReminderStateByAccountRow struct {
 
 // Every pending reminder across all of one account's seats, for the profile
 // page's per-table bells. Both columns answer "why is this table quiet?": the
-// player silenced it, or the give-up horizon did (see reminderGiveUpDays).
-// They are independent — muting a wait that has already been given up on is
-// allowed, and simply redundant.
+// player silenced it, or the last reminder has gone (step has reached steps).
+// They are independent — muting an exhausted wait is allowed, and simply
+// redundant.
 func (q *Queries) ListReminderStateByAccount(ctx context.Context, arg ListReminderStateByAccountParams) ([]ListReminderStateByAccountRow, error) {
-	rows, err := q.db.Query(ctx, listReminderStateByAccount, arg.GiveUpDays, arg.AccountID)
+	rows, err := q.db.Query(ctx, listReminderStateByAccount, arg.Steps, arg.AccountID)
 	if err != nil {
 		return nil, err
 	}
@@ -371,48 +474,6 @@ func (q *Queries) ListReminderStateByAccount(ctx context.Context, arg ListRemind
 		return nil, err
 	}
 	return items, nil
-}
-
-const rebumpPendingNotification = `-- name: RebumpPendingNotification :exec
-UPDATE pending_notifications
-SET due_at = now() + GREATEST(
-      make_interval(hours => $1::int),
-      LEAST((now() - first_waiting_at) / 2, interval '72 hours')
-    )
-WHERE player_id = $2::BIGINT
-`
-
-type RebumpPendingNotificationParams struct {
-	CadenceHours int32 `db:"cadence_hours" json:"cadence_hours"`
-	PlayerID     int64 `db:"player_id" json:"player_id"`
-}
-
-// Schedules the next reminder for a wait that is still unanswered, backing
-// off as it ages.
-//
-// The row itself is the "same unanswered ask" identity: UpsertPendingNotification
-// leaves an existing row untouched (ON CONFLICT DO NOTHING) and
-// DeleteDepartedPendingNotifications removes it the moment ComputeWaitState
-// stops naming the player, so a surviving row means this player has been
-// blocking this game continuously since first_waiting_at, and every ping sent
-// in that window repeated the same request. The delay can therefore be a
-// function of the wait's own age, with no send counter to maintain.
-//
-// age/2 grows the gap by 1.5x per reminder. The two clamps are what make that
-// humane at both ends:
-//   - GREATEST(cadence) — early reminders still arrive at the rate the player
-//     asked for, so someone on "every hour" is not stretched to three-hourly
-//     before lunch.
-//   - LEAST(72 hours) — never slower than the slowest cadence anyone can
-//     choose, so backoff can't quietly become silence. Going quiet is the
-//     give-up horizon's job (see ListDueNotificationsWithSubscriptions), and
-//     it should be the only thing that does it.
-//
-// Both parameters are intrinsic to this one expression, which is why they sit
-// here rather than in Go alongside reminderGiveUpDays.
-func (q *Queries) RebumpPendingNotification(ctx context.Context, arg RebumpPendingNotificationParams) error {
-	_, err := q.db.Exec(ctx, rebumpPendingNotification, arg.CadenceHours, arg.PlayerID)
-	return err
 }
 
 const setPendingNotificationMuted = `-- name: SetPendingNotificationMuted :execrows
@@ -443,27 +504,35 @@ func (q *Queries) SetPendingNotificationMuted(ctx context.Context, arg SetPendin
 }
 
 const upsertPendingNotification = `-- name: UpsertPendingNotification :exec
-INSERT INTO pending_notifications (player_id, game_id, due_at)
+INSERT INTO pending_notifications (player_id, game_id, first_waiting_at, due_at)
 SELECT p.id, $1::BIGINT,
-       now() + make_interval(hours => a.notify_cadence_hours::int)
+       $2::timestamptz, $3::timestamptz
 FROM players p
 JOIN accounts a ON a.id = p.account_id
-WHERE p.id = $2::BIGINT
-  AND a.notify_cadence_hours IS NOT NULL
+WHERE p.id = $4::BIGINT
+  AND a.notifications_on
 ON CONFLICT (player_id) DO NOTHING
 `
 
 type UpsertPendingNotificationParams struct {
-	GameID   int64 `db:"game_id" json:"game_id"`
-	PlayerID int64 `db:"player_id" json:"player_id"`
+	GameID   int64              `db:"game_id" json:"game_id"`
+	Slot     pgtype.Timestamptz `db:"slot" json:"slot"`
+	DueAt    pgtype.Timestamptz `db:"due_at" json:"due_at"`
+	PlayerID int64              `db:"player_id" json:"player_id"`
 }
 
-// Starts a waitee's reminder timer, skipping accounts whose cadence is NULL
-// (off) via the join — if they enable notifications mid-wait, the next tick
-// picks them up since ON CONFLICT DO NOTHING only no-ops when a row already
-// exists, not when the join comes up empty.
+// Starts a waitee's ladder, skipping accounts with notifications off via the
+// join — if they turn them on mid-wait, the next tick picks them up, since ON
+// CONFLICT DO NOTHING only no-ops when a row already exists, not when the join
+// comes up empty. first_waiting_at is the tick's scheduled slot, not now(), and
+// due_at is the first reminder's time (handler/reminder_ladder.go).
 func (q *Queries) UpsertPendingNotification(ctx context.Context, arg UpsertPendingNotificationParams) error {
-	_, err := q.db.Exec(ctx, upsertPendingNotification, arg.GameID, arg.PlayerID)
+	_, err := q.db.Exec(ctx, upsertPendingNotification,
+		arg.GameID,
+		arg.Slot,
+		arg.DueAt,
+		arg.PlayerID,
+	)
 	return err
 }
 

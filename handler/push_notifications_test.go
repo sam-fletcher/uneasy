@@ -3,8 +3,9 @@ package handler
 // push_notifications_test.go — DB-free coverage for the pure pieces of the
 // notification tick: payload encoding and the raw send/prune HTTP mechanics
 // (mirrors notify_test.go's split between formatDiscordMessage and
-// NotifyDiscord). Waitee reconciliation and the full send+rebump flow need a
-// database and live in push_notifications_integration_test.go.
+// NotifyDiscord). When reminders go is in reminder_ladder_test.go; waitee
+// reconciliation and the full send flow need a database and live in
+// push_notifications_integration_test.go.
 
 import (
 	"context"
@@ -129,24 +130,24 @@ func TestSendPush_DoesNotPruneOnServerError(t *testing.T) {
 // grouping in isolation from the DB: two subscription rows for the same
 // player collapse into one group with two subs, and a player with no
 // subscriptions (NULL fields from the LEFT JOIN) still gets its own
-// zero-sub group so its timer can still be re-bumped/cleared.
+// zero-sub group so its wait can still be moved up the ladder or cleared.
 func TestGroupDueNotifications_CollapsesMultipleSubscriptions(t *testing.T) {
 	sub1, sub2 := int64(1), int64(2)
 	endpoint1, endpoint2 := "https://a", "https://b"
 	p256dh, auth := "p", "a"
-	cadence := int16(24)
+	london := "Europe/London"
 
 	rows := []dbgen.ListDueNotificationsWithSubscriptionsRow{
 		{
-			PlayerID: 10, GameID: 1, JoinCode: "WOLF-1", NotifyCadenceHours: &cadence,
+			PlayerID: 10, GameID: 1, JoinCode: "WOLF-1", NotificationsOn: true, Step: 2, TimeZone: &london,
 			SubscriptionID: &sub1, Endpoint: &endpoint1, P256dh: &p256dh, Auth: &auth,
 		},
 		{
-			PlayerID: 10, GameID: 1, JoinCode: "WOLF-1", NotifyCadenceHours: &cadence,
+			PlayerID: 10, GameID: 1, JoinCode: "WOLF-1", NotificationsOn: true, Step: 2, TimeZone: &london,
 			SubscriptionID: &sub2, Endpoint: &endpoint2, P256dh: &p256dh, Auth: &auth,
 		},
 		{
-			PlayerID: 20, GameID: 1, JoinCode: "WOLF-1", NotifyCadenceHours: nil,
+			PlayerID: 20, GameID: 1, JoinCode: "WOLF-1", NotificationsOn: false,
 			SubscriptionID: nil, Endpoint: nil, P256dh: nil, Auth: nil,
 		},
 	}
@@ -158,10 +159,13 @@ func TestGroupDueNotifications_CollapsesMultipleSubscriptions(t *testing.T) {
 	require.Len(t, groups[0].subs, 2)
 	assert.Equal(t, endpoint1, groups[0].subs[0].endpoint)
 	assert.Equal(t, endpoint2, groups[0].subs[1].endpoint)
-	require.NotNil(t, groups[0].cadenceHours)
-	assert.Equal(t, int16(24), *groups[0].cadenceHours)
+	assert.True(t, groups[0].notificationsOn)
+	assert.Equal(t, 2, groups[0].wait.sent)
+	require.NotNil(t, groups[0].zone)
+	assert.Equal(t, london, groups[0].zone.String())
 
 	assert.Equal(t, int64(20), groups[1].playerID)
 	assert.Empty(t, groups[1].subs)
-	assert.Nil(t, groups[1].cadenceHours)
+	assert.False(t, groups[1].notificationsOn)
+	assert.Nil(t, groups[1].zone, "no zone yet: no quiet hours")
 }

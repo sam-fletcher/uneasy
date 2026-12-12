@@ -563,41 +563,41 @@ func expireSessionsDaily(logger *slog.Logger, store *db.Store) {
 	}
 }
 
-// notifyTickInterval is how often notifyTicker reconciles pending_notifications
-// against the current waitee set and sends whichever rows are past due_at
-// (adr/NOTIFICATIONS_PLAN.md Session 3).
+// notifyTicker runs RunNotificationTick at :15 and :45 by the clock
+// (handler.NextNotificationSlot) for the life of the process, the same
+// reconcile+send pass every tick — no separate hooks in mutation handlers to
+// keep in sync (see the plan's rationale). The tick is told the slot it was
+// scheduled for, which every reminder time is computed from.
 //
-// This was time.Minute until the 2026-07-12 post-deploy finding
-// (adr/PUBLIC_LAUNCH_PLAN.md "Post-deploy finding"): a query every 60s never
-// lets Neon's 5-minute idle timer fire, so the free-tier compute never
-// suspends — ~730 h/mo × 0.25 CU ≈ 182 CU-hr, blowing the 100 CU-hr/mo free
-// cap around day 16–17. At 30 minutes the compute wakes for the query, holds
-// ~5 min for the idle timer, then suspends for the rest of the interval —
-// roughly 10 min awake per hour ≈ 30 CU-hr/mo, comfortably inside the cap
-// with headroom for real player traffic on top.
+// Half an hour apart is a budget, not a preference. This was time.Minute until
+// the 2026-07-12 post-deploy finding (adr/PUBLIC_LAUNCH_PLAN.md "Post-deploy
+// finding"): a query every 60s never lets Neon's 5-minute idle timer fire, so
+// the free-tier compute never suspends — ~730 h/mo × 0.25 CU ≈ 182 CU-hr,
+// blowing the 100 CU-hr/mo free cap around day 16–17. At 30 minutes the compute
+// wakes for the query, holds ~5 min for the idle timer, then suspends for the
+// rest of the interval — roughly 10 min awake per hour ≈ 30 CU-hr/mo,
+// comfortably inside the cap with headroom for real player traffic on top.
 //
-// The cost is staleness: reconcileWaitees only starts a waitee's timer on the
-// tick after they actually block, and sendDueNotifications only checks
-// due_at on a tick too, so a blocked player can wait up to ~2×
-// notifyTickInterval past their chosen cadence before a push actually goes
-// out (worst case ~2h of slop on the fastest "1 hour" cadence option). That's
-// a real, user-visible degradation versus the old ±59s, but these are
-// best-effort reminders, not a delivery SLA, and the cadence options are all
-// hour-scale — accepted as the trade for not exhausting the DB budget.
-const notifyTickInterval = 30 * time.Minute
-
-// notifyTicker runs RunNotificationTick every notifyTickInterval for the
-// life of the process, the same reconcile+send pass every tick — no
-// separate hooks in mutation handlers to keep in sync (see the plan's
-// rationale).
+// The cost is that a waitee's ladder starts at the first tick after they block,
+// so the first reminder comes up to half an hour after its hour.
 //
 // The daily backup-overdue check rides on the same tick (ops.BackupWatch): the
 // tick already wakes the database, so the check adds no wake-up of its own.
+//
+// A tick is stamped with the slot it slept to, unless the process was frozen
+// past it: then with the current one, so a 22:45 slot can't send at 23:30.
 func notifyTicker(logger *slog.Logger, store *db.Store, backups *ops.BackupWatch) {
-	ticker := time.NewTicker(notifyTickInterval)
-	defer ticker.Stop()
-	for range ticker.C {
-		handler.RunNotificationTick(context.Background(), store, logger)
+	var last time.Time
+	for {
+		slot := handler.NextNotificationSlot(time.Now())
+		if !slot.After(last) {
+			// The sleep ended a hair early by the wall clock: don't run a slot twice.
+			slot = handler.NextNotificationSlot(last)
+		}
+		time.Sleep(time.Until(slot))
+		slot = handler.NearestNotificationSlot(time.Now())
+		last = slot
+		handler.RunNotificationTick(context.Background(), store, logger, slot)
 		backups.Tick(context.Background())
 	}
 }
