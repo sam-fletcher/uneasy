@@ -118,7 +118,7 @@ func (g *gateRound) waitees(t *testing.T) []int64 {
 	ctx := context.Background()
 	game, err := g.h.q.GetGameByID(ctx, g.h.gameID())
 	require.NoError(t, err)
-	w, err := computeShakeUpWaitees(ctx, g.h.q, g.h.gameID(), &game)
+	w, _, err := computeShakeUpWaitees(ctx, g.h.q, g.h.gameID(), &game)
 	require.NoError(t, err)
 	return w
 }

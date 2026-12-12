@@ -91,7 +91,7 @@ func GetShakeUp(s *db.Store) http.HandlerFunc {
 		// "Who must act" — single source of truth shared with ComputeWaitState
 		// (handler/wait_state.go), so this snapshot and the notification
 		// ticker never compute two different answers.
-		waitees, err := computeShakeUpWaitees(ctx, s.Q, gameID, &game)
+		waitees, _, err := computeShakeUpWaitees(ctx, s.Q, gameID, &game)
 		if err != nil {
 			respondInternalErr(w, r, "could not compute waitees", err)
 			return

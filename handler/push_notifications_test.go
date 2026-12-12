@@ -9,10 +9,10 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 	"github.com/stretchr/testify/assert"
@@ -20,18 +20,6 @@ import (
 
 	dbgen "uneasy/db/gen"
 )
-
-func TestBuildPushPayload_EncodesFixedCopy(t *testing.T) {
-	raw, err := buildPushPayload(42, "The game is waiting on you at the table with otto and wren")
-	require.NoError(t, err)
-
-	var payload pushPayload
-	require.NoError(t, json.Unmarshal(raw, &payload))
-	assert.Equal(t, pushTitle, payload.Title)
-	assert.Equal(t, "The game is waiting on you at the table with otto and wren", payload.Body)
-	assert.Equal(t, "game-42", payload.Tag)
-	assert.Equal(t, "/table/42", payload.URL)
-}
 
 // testSubscriptionKeys returns a structurally valid (but not tied to any
 // real device) P-256 public key and auth secret — enough for webpush-go's
@@ -57,8 +45,7 @@ func TestSendPush_SendsToConfiguredEndpoint(t *testing.T) {
 	defer srv.Close()
 
 	p256dh, auth := testSubscriptionKeys(t)
-	payload, err := buildPushPayload(1, "The game is waiting on you!")
-	require.NoError(t, err)
+	payload := []byte(`{"title":"Uneasy — your move"}`)
 
 	prune, err := sendPush(context.Background(), srv.URL, p256dh, auth, payload)
 	require.NoError(t, err)
@@ -78,8 +65,7 @@ func TestSendPush_PrunesOn410Gone(t *testing.T) {
 	defer srv.Close()
 
 	p256dh, auth := testSubscriptionKeys(t)
-	payload, err := buildPushPayload(1, "The game is waiting on you!")
-	require.NoError(t, err)
+	payload := []byte(`{"title":"Uneasy — your move"}`)
 
 	prune, err := sendPush(context.Background(), srv.URL, p256dh, auth, payload)
 	require.NoError(t, err)
@@ -98,8 +84,7 @@ func TestSendPush_PrunesOn404NotFound(t *testing.T) {
 	defer srv.Close()
 
 	p256dh, auth := testSubscriptionKeys(t)
-	payload, err := buildPushPayload(1, "The game is waiting on you!")
-	require.NoError(t, err)
+	payload := []byte(`{"title":"Uneasy — your move"}`)
 
 	prune, err := sendPush(context.Background(), srv.URL, p256dh, auth, payload)
 	require.NoError(t, err)
@@ -118,54 +103,78 @@ func TestSendPush_DoesNotPruneOnServerError(t *testing.T) {
 	defer srv.Close()
 
 	p256dh, auth := testSubscriptionKeys(t)
-	payload, err := buildPushPayload(1, "The game is waiting on you!")
-	require.NoError(t, err)
+	payload := []byte(`{"title":"Uneasy — your move"}`)
 
 	prune, err := sendPush(context.Background(), srv.URL, p256dh, auth, payload)
 	require.NoError(t, err)
 	assert.False(t, prune)
 }
 
-// TestGroupDueNotifications_CollapsesMultipleSubscriptions exercises the
-// grouping in isolation from the DB: two subscription rows for the same
-// player collapse into one group with two subs, and a player with no
-// subscriptions (NULL fields from the LEFT JOIN) still gets its own
-// zero-sub group so its wait can still be moved up the ladder or cleared.
-func TestGroupDueNotifications_CollapsesMultipleSubscriptions(t *testing.T) {
+// Rows come one per (wait, subscription): an account with two waits and two
+// devices is one entry with two of each, and one with no device still gets its
+// waits, so that they can be moved up the ladder or cleared.
+func TestGroupByAccount(t *testing.T) {
 	sub1, sub2 := int64(1), int64(2)
 	endpoint1, endpoint2 := "https://a", "https://b"
 	p256dh, auth := "p", "a"
 	london := "Europe/London"
 
-	rows := []dbgen.ListDueNotificationsWithSubscriptionsRow{
-		{
-			PlayerID: 10, GameID: 1, JoinCode: "WOLF-1", NotificationsOn: true, Step: 2, TimeZone: &london,
-			SubscriptionID: &sub1, Endpoint: &endpoint1, P256dh: &p256dh, Auth: &auth,
-		},
-		{
-			PlayerID: 10, GameID: 1, JoinCode: "WOLF-1", NotificationsOn: true, Step: 2, TimeZone: &london,
-			SubscriptionID: &sub2, Endpoint: &endpoint2, P256dh: &p256dh, Auth: &auth,
-		},
-		{
-			PlayerID: 20, GameID: 1, JoinCode: "WOLF-1", NotificationsOn: false,
-			SubscriptionID: nil, Endpoint: nil, P256dh: nil, Auth: nil,
-		},
+	row := func(account, player int64, sub *int64, endpoint *string) dbgen.ListNotificationWaitsRow {
+		r := dbgen.ListNotificationWaitsRow{
+			AccountID: account, PlayerID: player, GameID: player, NotificationsOn: true, TimeZone: &london,
+			SubscriptionID: sub, Endpoint: endpoint,
+		}
+		if sub != nil {
+			r.P256dh, r.Auth = &p256dh, &auth
+		}
+		return r
 	}
+	got := groupByAccount([]dbgen.ListNotificationWaitsRow{
+		row(5, 10, &sub1, &endpoint1), row(5, 10, &sub2, &endpoint2),
+		row(5, 11, &sub1, &endpoint1), row(5, 11, &sub2, &endpoint2),
+		row(6, 20, nil, nil),
+	})
 
-	groups := groupDueNotifications(rows)
-	require.Len(t, groups, 2)
+	require.Len(t, got, 2)
+	assert.Equal(t, int64(5), got[0].accountID)
+	require.Len(t, got[0].waits, 2)
+	require.Len(t, got[0].subs, 2)
+	assert.Equal(t, endpoint1, got[0].subs[0].endpoint)
+	assert.Equal(t, endpoint2, got[0].subs[1].endpoint)
+	require.NotNil(t, got[0].zone)
+	assert.Equal(t, london, got[0].zone.String())
+	require.Len(t, got[1].waits, 1)
+	assert.Empty(t, got[1].subs)
+}
 
-	assert.Equal(t, int64(10), groups[0].playerID)
-	require.Len(t, groups[0].subs, 2)
-	assert.Equal(t, endpoint1, groups[0].subs[0].endpoint)
-	assert.Equal(t, endpoint2, groups[0].subs[1].endpoint)
-	assert.True(t, groups[0].notificationsOn)
-	assert.Equal(t, 2, groups[0].wait.sent)
-	require.NotNil(t, groups[0].zone)
-	assert.Equal(t, london, groups[0].zone.String())
+// Which waits a push reminds: those due, and any falling due within three hours
+// if something is going anyway. A first reminder is never pulled forward, and a
+// wait that has had its last is never due.
+func TestRemindable(t *testing.T) {
+	slot := time.Date(2027, 12, 14, 20, 15, 0, 0, time.UTC)
+	wait := func(player int64, step int16, dueIn time.Duration) dbgen.ListNotificationWaitsRow {
+		return dbgen.ListNotificationWaitsRow{PlayerID: player, Step: step, DueAt: slotTime(slot.Add(dueIn))}
+	}
+	players := func(waits []dbgen.ListNotificationWaitsRow) []int64 {
+		var ids []int64
+		for _, w := range waits {
+			ids = append(ids, w.PlayerID)
+		}
+		return ids
+	}
+	account := func(subs int, waits ...dbgen.ListNotificationWaitsRow) *accountWaits {
+		return &accountWaits{waits: waits, subs: make([]dueSub, subs)}
+	}
+	others := []dbgen.ListNotificationWaitsRow{
+		wait(2, 2, 3*time.Hour),             // on the edge: rides
+		wait(3, 2, 3*time.Hour+time.Minute), // past it
+		wait(4, 0, 30*time.Minute),          // a first reminder
+		wait(5, 5, -time.Hour),              // had its last
+	}
+	withDue := append([]dbgen.ListNotificationWaitsRow{wait(1, 0, 0)}, others...)
 
-	assert.Equal(t, int64(20), groups[1].playerID)
-	assert.Empty(t, groups[1].subs)
-	assert.False(t, groups[1].notificationsOn)
-	assert.Nil(t, groups[1].zone, "no zone yet: no quiet hours")
+	assert.Equal(t, []int64{1, 2}, players(account(1, withDue...).remindable(slot, false)))
+	assert.Equal(t, []int64{2}, players(account(1, others...).remindable(slot, true)), "a ping is a push to ride")
+	assert.Empty(t, account(1, others...).remindable(slot, false), "nothing is going, so nothing rides")
+	assert.Equal(t, []int64{1}, players(account(0, withDue...).remindable(slot, false)), "no device, no push")
 }

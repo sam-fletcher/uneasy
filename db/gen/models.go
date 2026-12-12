@@ -248,6 +248,7 @@ type PendingNotification struct {
 	Muted          bool               `db:"muted" json:"muted"`
 	Step           int16              `db:"step" json:"step"`
 	LastSentAt     pgtype.Timestamptz `db:"last_sent_at" json:"last_sent_at"`
+	LastOne        bool               `db:"last_one" json:"last_one"`
 }
 
 type Plan struct {

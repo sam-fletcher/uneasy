@@ -3,8 +3,9 @@ package handler
 // push_notifications.go — the notification tick (adr/NOTIFICATIONS_PLAN.md):
 // reconciles pending_notifications against ComputeWaitState's current waitee
 // set for every non-ended game (plus any ended game with leftover rows), then
-// sends every reminder and ping that has come due, moving each wait up its
-// ladder (reminder_ladder.go) and pruning dead subscriptions.
+// sends each account at most one push for what has come due across its tables,
+// moving each wait it reminds up its ladder (reminder_ladder.go) and pruning
+// dead subscriptions. The words are in push_wording.go.
 //
 // NOT notify.go — that's the unrelated Discord webhook for feedback/reset-
 // request submissions (adr/FEEDBACK_AND_RESET_PLAN.md). This file's sole
@@ -16,12 +17,12 @@ package handler
 // a few seconds after the next slot would slip a whole half hour.
 
 import (
+	"cmp"
 	"context"
-	"encoding/json"
-	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
-	"strings"
+	"slices"
 	"time"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
@@ -34,7 +35,7 @@ import (
 // vapidPublicKey, vapidPrivateKey, and vapidSubject are set once at startup
 // by SetVAPIDKeys, mirroring the discordWebhookURL pattern in notify.go.
 // Left empty in dev (and any deploy that hasn't set the VAPID_* env vars
-// yet) — sendGroup falls back to a structured stdout log instead of sending.
+// yet) — sendAccount falls back to a structured stdout log instead of sending.
 var (
 	vapidPublicKey  string
 	vapidPrivateKey string
@@ -61,143 +62,10 @@ const pushPostTimeout = 10 * time.Second
 // usually gone, so nothing is lost by not holding longer.
 const pushTTLSeconds = 24 * 60 * 60
 
-// pushTitle is fixed across every notification (settled decisions table,
-// adr/NOTIFICATIONS_PLAN.md) — v1 has exactly one notification shape.
-const pushTitle = "Uneasy — your move"
-
-// pushPayload is the JSON body of every push message this server sends. The
-// Session 4 service worker reads title/body directly into showNotification,
-// tag so a repeat ping replaces rather than stacks, and url as the deep link
-// for notificationclick.
-type pushPayload struct {
-	Title string `json:"title"`
-	Body  string `json:"body"`
-	Tag   string `json:"tag"`
-	URL   string `json:"url"`
-}
-
-// reminderSeat is one player at a table, as the reminder wording needs them.
-type reminderSeat struct {
-	id   int64
-	name string
-}
-
-// reminderBody words the "waiting on you" push for recipientID, naming the
-// other players at the table so a player in several games can tell which one
-// is calling. Tablemates are named by display name, never the join code, and
-// the recipient is left out. Two named at most; the rest are counted:
-//
-//	2 players: "... at the table with wren"
-//	3 players: "... at the table with otto and wren"
-//	5 players: "... at the table with otto, wren and 2 others"
-//
-// With no tablemates (a solo roster, or a failed roster read that passed nil)
-// it keeps the plain copy the reminder had before it named anyone.
-func reminderBody(recipientID int64, table []reminderSeat) string {
-	others := tablemateNames(recipientID, table)
-	if len(others) == 0 {
-		return "The game is waiting on you!"
-	}
-	return "The game is waiting on you at the table with " + joinNames(others)
-}
-
-// tablemateNames lists the display names of everyone at table but recipientID.
-func tablemateNames(recipientID int64, table []reminderSeat) []string {
-	var others []string
-	for _, s := range table {
-		if s.id != recipientID {
-			others = append(others, s.name)
-		}
-	}
-	return others
-}
-
-// joinNames words a list of names the way every push does: two at most, the
-// rest counted ("wren", "otto and wren", "otto, wren and 2 others").
-func joinNames(names []string) string {
-	switch {
-	case len(names) == 0:
-		return ""
-	case len(names) <= 2:
-		return strings.Join(names, " and ")
-	default:
-		rest := len(names) - 2
-		noun := "others"
-		if rest == 1 {
-			noun = "other"
-		}
-		return fmt.Sprintf("%s, %s and %d %s", names[0], names[1], rest, noun)
-	}
-}
-
-// mentionTitle is the title of a push that is only about pings. A ping never
-// quotes the message (owner, 2026-12-05).
-const mentionTitle = "Uneasy — you were mentioned"
-
-// mentionBody words the ping push for recipientID: who pinged them (the
-// authors, never a peer's name), then the same tablemate wording as the wait
-// reminder so a player in several games can tell which one is calling:
-//
-//	"otto mentioned you at the table with wren"
-//
-// With no tablemates it is just "otto mentioned you".
-func mentionBody(recipientID int64, table []reminderSeat, authors []string) string {
-	body := joinNames(authors) + " mentioned you"
-	if others := tablemateNames(recipientID, table); len(others) > 0 {
-		body += " at the table with " + joinNames(others)
-	}
-	return body
-}
-
-// mentionSuffix is what a wait reminder gains when a ping is due in the same
-// tick for the same player and game: one push, not two.
-func mentionSuffix(authors []string) string {
-	return " · " + joinNames(authors) + " mentioned you"
-}
-
-// sceneTitle is the title of a push that is (or leads with) a scene's start. Its
-// words are the owner's (2026-12-07, DECISIONS "Setting a scene").
-const sceneTitle = "Uneasy — a scene with you"
-
-// sceneBody words the push for a turn scene's start, worked out at send time
-// (the scene's peers can change hands between the post and the push). It never
-// quotes the situation (hidden from the lock screen, as no ping quotes its
-// message), and has three cases:
-//
-//	their own peers:    "alice began a scene with Ser Ott"  (two: "… Ser Ott and Dame Orr")
-//	else free peers:    "alice began a scene, with Brother Aldric free to play"
-//	else (taken since): "alice began a scene"
-//
-// then the same " at the table with …" tail as every other push.
-//
-// If the focus player's name can't be read the body is "A scene began": the
-// scene's title still says what it is, and the push never carries an empty name.
-func sceneBody(recipientID int64, table []reminderSeat, focus string, own, free []string) string {
-	body := focus + " began a scene"
-	if focus == "" {
-		body = "A scene began"
-		own, free = nil, nil // without a name the peers have nothing to hang from
-	}
-	switch {
-	case len(own) > 0:
-		body += " with " + joinNames(own)
-	case len(free) > 0:
-		body += ", with " + joinNames(free) + " free to play"
-	}
-	if others := tablemateNames(recipientID, table); len(others) > 0 {
-		body += " at the table with " + joinNames(others)
-	}
-	return body
-}
-
-// sceneSuffix is what a wait reminder gains when a scene's start is due in the
-// same tick for the same player and game: the same one-push rule as chat pings.
-func sceneSuffix(focus string) string {
-	if focus == "" {
-		return " · a scene began"
-	}
-	return " · " + focus + " began a scene"
-}
+// rideAlongWindow is how far ahead a push reaches for other tables' reminders:
+// one due within it goes now, and counts, instead of as a second push (owner,
+// 2026-12-12).
+const rideAlongWindow = 3 * time.Hour
 
 // sceneFocusName is the display name of whoever began sceneID, or "" when it
 // can't be read (a failed read is logged). It reads the player row, not the
@@ -252,40 +120,24 @@ func sceneNames(
 	return focus, own, free
 }
 
-// buildPushPayload encodes one reminder for gameID with the given body. Split
-// out from sendGroup so tests can assert on the encoding without a network
-// round trip (mirrors formatDiscordMessage in notify.go).
-func buildPushPayload(gameID int64, body string) ([]byte, error) {
-	return buildTitledPushPayload(gameID, pushTitle, body)
-}
-
-// buildTitledPushPayload is buildPushPayload with a chosen title. A ping and a
-// wait reminder share one tag per game ("game-<id>"), so the device replaces
-// the earlier notification rather than stacking two.
-func buildTitledPushPayload(gameID int64, title, body string) ([]byte, error) {
-	return json.Marshal(pushPayload{
-		Title: title,
-		Body:  body,
-		Tag:   fmt.Sprintf("game-%d", gameID),
-		URL:   fmt.Sprintf("/table/%d", gameID),
-	})
-}
-
-// tableFor loads gameID's roster for the push wording. A failed roster read is
-// logged and nil comes back, which words the plain copy: the names are
-// decoration on the ping, and a reminder is not worth dropping over them.
-func tableFor(ctx context.Context, q *dbgen.Queries, logger *slog.Logger, gameID int64) []reminderSeat {
+// tablematesOf loads the display names of everyone at gameID but playerID, for a
+// ping's wording (a wait's come with its row). A failed roster read is logged
+// and nil comes back, which words the plain copy: the names are decoration on
+// the ping, and it is not worth dropping over them.
+func tablematesOf(ctx context.Context, q *dbgen.Queries, logger *slog.Logger, gameID, playerID int64) []string {
 	roster, err := q.GetPlayersByGame(ctx, gameID)
 	if err != nil {
-		logger.WarnContext(ctx, "push notify: load roster for reminder wording failed",
+		logger.WarnContext(ctx, "push notify: load roster for ping wording failed",
 			"err", err, "game_id", gameID)
 		return nil
 	}
-	table := make([]reminderSeat, 0, len(roster))
+	var others []string
 	for _, p := range roster {
-		table = append(table, reminderSeat{id: p.ID, name: p.DisplayName})
+		if p.ID != playerID {
+			others = append(others, p.DisplayName)
+		}
 	}
-	return table
+	return others
 }
 
 // RunNotificationTick is one full reconcile+send pass across every game that
@@ -330,6 +182,7 @@ func reconcileWaitees(ctx context.Context, q *dbgen.Queries, gameID int64, slot 
 			PlayerID: playerID,
 			Slot:     slotTime(slot),
 			DueAt:    slotTime(slot.Add(firstReminderDelay)),
+			LastOne:  ws.LastOfSeveral,
 		}); err != nil {
 			return err
 		}
@@ -349,19 +202,16 @@ func reconcileWaitees(ctx context.Context, q *dbgen.Queries, gameID int64, slot 
 	})
 }
 
-// dueGroup collapses ListDueNotificationsWithSubscriptions's one-row-per-
-// subscription result into one entry per due player, since sending and moving
-// up the ladder both happen at player granularity.
-type dueGroup struct {
-	playerID        int64
-	gameID          int64
-	joinCode        string
+// accountWaits collapses ListNotificationWaits's one row per (wait,
+// subscription) into one entry per account, since a push and its quiet hours are
+// per account.
+type accountWaits struct {
+	accountID       int64
 	notificationsOn bool
 	zone            *time.Location
-	// wait is this row's place on the ladder, with the usual hour still to be
-	// filled in from lastMoved and lastActive (usualHour).
-	wait                  reminderWait
+	// lastMoved and lastActive give the usual hour (usualHour).
 	lastMoved, lastActive pgtype.Timestamptz
+	waits                 []dbgen.ListNotificationWaitsRow // one per wait, longest first
 	subs                  []dueSub
 }
 
@@ -370,35 +220,32 @@ type dueSub struct {
 	endpoint, p256dh, auth string
 }
 
-// groupDueNotifications collapses rows (one per (notification, subscription)
-// pair, per the LEFT JOIN in ListDueNotificationsWithSubscriptions) into one
-// dueGroup per player, preserving row order.
-func groupDueNotifications(rows []dbgen.ListDueNotificationsWithSubscriptionsRow) []dueGroup {
-	groups := make(map[int64]*dueGroup, len(rows))
-	order := make([]int64, 0, len(rows))
+// groupByAccount groups rows, preserving their order.
+func groupByAccount(rows []dbgen.ListNotificationWaitsRow) []*accountWaits {
+	var out []*accountWaits
+	byID := make(map[int64]*accountWaits)
+	seenWait := make(map[int64]bool)
+	seenSub := make(map[int64]bool)
 	for _, row := range rows {
-		g, ok := groups[row.PlayerID]
+		a, ok := byID[row.AccountID]
 		if !ok {
-			zone := loadZone(row.TimeZone)
-			g = &dueGroup{
-				playerID:        row.PlayerID,
-				gameID:          row.GameID,
-				joinCode:        row.JoinCode,
+			a = &accountWaits{
+				accountID:       row.AccountID,
 				notificationsOn: row.NotificationsOn,
-				zone:            zone,
-				wait: reminderWait{
-					sent:      int(row.Step),
-					waitStart: row.FirstWaitingAt.Time,
-					zone:      zone,
-				},
-				lastMoved:  row.LastMovedAt,
-				lastActive: row.LastActiveAt,
+				zone:            loadZone(row.TimeZone),
+				lastMoved:       row.LastMovedAt,
+				lastActive:      row.LastActiveAt,
 			}
-			groups[row.PlayerID] = g
-			order = append(order, row.PlayerID)
+			byID[row.AccountID] = a
+			out = append(out, a)
 		}
-		if row.SubscriptionID != nil {
-			g.subs = append(g.subs, dueSub{
+		if !seenWait[row.PlayerID] {
+			seenWait[row.PlayerID] = true
+			a.waits = append(a.waits, row)
+		}
+		if row.SubscriptionID != nil && !seenSub[*row.SubscriptionID] {
+			seenSub[*row.SubscriptionID] = true
+			a.subs = append(a.subs, dueSub{
 				id:       *row.SubscriptionID,
 				endpoint: *row.Endpoint,
 				p256dh:   *row.P256dh,
@@ -406,9 +253,31 @@ func groupDueNotifications(rows []dbgen.ListDueNotificationsWithSubscriptionsRow
 			})
 		}
 	}
-	out := make([]dueGroup, 0, len(order))
-	for _, playerID := range order {
-		out = append(out, *groups[playerID])
+	return out
+}
+
+// due reports whether a wait's next reminder has come due at by.
+func due(w dbgen.ListNotificationWaitsRow, by time.Time) bool {
+	return int(w.Step) < reminderSteps && !w.DueAt.Time.After(by)
+}
+
+// remindable is which of an account's waits this push reminds: those due, and
+// any other falling due within rideAlongWindow, if there is a push for it to
+// ride. A first reminder never rides: it goes on time, not early.
+func (a *accountWaits) remindable(slot time.Time, pinged bool) []dbgen.ListNotificationWaitsRow {
+	var out []dbgen.ListNotificationWaitsRow
+	for _, w := range a.waits {
+		if due(w, slot) {
+			out = append(out, w)
+		}
+	}
+	if len(a.subs) == 0 || (len(out) == 0 && !pinged) {
+		return out
+	}
+	for _, w := range a.waits {
+		if w.Step > 0 && !due(w, slot) && due(w, slot.Add(rideAlongWindow)) {
+			out = append(out, w)
+		}
 	}
 	return out
 }
@@ -429,44 +298,143 @@ func usualHour(lastMoved, lastActive pgtype.Timestamptz, slot time.Time) time.Ti
 	}
 }
 
-// sendDueNotifications sends (or dev-logs) every reminder and ping due at slot,
-// then moves each wait up its ladder regardless of send outcome — a failed or
-// subscription-less send still counts, or it would fire again every tick.
+// sendDueNotifications sends (or dev-logs) one push to each account with a
+// reminder or a ping due at slot. Waits and pings are claimed before the send,
+// so a failed or subscription-less send still counts (or it would fire again
+// every tick) and an overlapping tick finds nothing left to send.
 //
-// A player in their quiet hours is left exactly as they were, so the first tick
-// from 08:00 finds the same row still due. A wait that has had its last reminder
-// is not returned at all: its row sits until the player acts or the game moves
-// and reconcileWaitees clears it.
+// An account in its quiet hours is left exactly as it was, so the first tick
+// from 08:00 finds the same rows still due. A wait that has had its last
+// reminder is never due again: its row sits until the player acts or the game
+// moves and reconcileWaitees clears it.
+//
+// A player who moves after this tick's reconcile is still listed: the row is
+// cleared, and counted, at the next one.
 func sendDueNotifications(ctx context.Context, store *db.Store, logger *slog.Logger, slot time.Time) {
-	rows, err := store.Q.ListDueNotificationsWithSubscriptions(ctx,
-		dbgen.ListDueNotificationsWithSubscriptionsParams{Slot: slotTime(slot), Steps: reminderSteps})
+	// The pings are listed first, so that their accounts' waits are read too,
+	// and claimed only once those are in hand: a failed read sends nothing and
+	// marks nothing.
+	claim, pinged := listDuePings(ctx, store, logger, slot)
+	rows, err := store.Q.ListNotificationWaits(ctx, dbgen.ListNotificationWaitsParams{
+		Slot: slotTime(slot), Steps: reminderSteps, PingAccountIds: pinged,
+	})
 	if err != nil {
-		logger.ErrorContext(ctx, "notification tick: list due failed", "err", err)
+		logger.ErrorContext(ctx, "notification tick: list waits failed", "err", err)
 		return
 	}
-	// Pings are claimed (and marked announced) after the wait list is read and
-	// before anything is sent. They live apart from the wait timer: a ping reminds
-	// once and ignores the bell's mute, so nothing below touches the mute.
-	pings := claimDuePings(ctx, store, logger, slot)
-	for _, g := range groupDueNotifications(rows) {
-		if !g.notificationsOn {
-			// Turned off since the row was made: nothing to send or schedule.
-			if err := store.Q.DeletePendingNotification(ctx, g.playerID); err != nil {
-				logger.WarnContext(ctx, "push notify: clear switched-off timer failed",
-					"err", err, "player_id", g.playerID)
-			}
+	pings := claimDuePings(ctx, store, logger, claim)
+	for _, a := range groupByAccount(rows) {
+		sendAccount(ctx, store, logger, a, pings[a.accountID], slot)
+		delete(pings, a.accountID)
+	}
+	// Accounts pinged with no wait to list: their devices weren't read above.
+	for _, accountID := range slices.Sorted(maps.Keys(pings)) {
+		subs, err := store.Q.ListPushSubscriptionsByAccount(ctx, accountID)
+		if err != nil {
+			logger.WarnContext(ctx, "push notify: list subscriptions for ping failed",
+				"err", err, "account_id", accountID)
 			continue
 		}
-		if inQuietHours(slot, g.zone) {
-			continue // their pings were held back too: same zone, same slot
+		a := &accountWaits{accountID: accountID, notificationsOn: true}
+		for _, sub := range subs {
+			a.subs = append(a.subs, dueSub{id: sub.ID, endpoint: sub.Endpoint, p256dh: sub.P256dh, auth: sub.Auth})
 		}
-		p := pings[g.playerID]
-		delete(pings, g.playerID) // one push for the player, not two
-		sendGroup(ctx, store, logger, g, p, slot)
+		sendAccount(ctx, store, logger, a, pings[accountID], slot)
 	}
+}
+
+// sendAccount sends one account's push for this tick, if it has one: its pings,
+// and every waiting table, with the reminded ones moved up their ladders.
+func sendAccount(
+	ctx context.Context, store *db.Store, logger *slog.Logger,
+	a *accountWaits, pings []*pingGroup, slot time.Time,
+) {
+	if !a.notificationsOn {
+		// Turned off since the rows were made: nothing to send or schedule.
+		for _, w := range a.waits {
+			if !due(w, slot) {
+				continue
+			}
+			if err := store.Q.DeletePendingNotification(ctx, w.PlayerID); err != nil {
+				logger.WarnContext(ctx, "push notify: clear switched-off timer failed",
+					"err", err, "player_id", w.PlayerID)
+			}
+		}
+		return
+	}
+	if inQuietHours(slot, a.zone) {
+		return // their pings were held back too: same zone, same slot
+	}
+	remind := a.remindable(slot, len(pings) > 0)
+	reminded := advanceWaits(ctx, store, logger, a, remind, len(pings) > 0, slot)
+	if len(reminded) == 0 && len(pings) == 0 {
+		return // nothing due, or another tick took it
+	}
+	if vapidPublicKey == "" || vapidPrivateKey == "" {
+		logger.InfoContext(ctx, "push notification (VAPID keys unset)",
+			"account_id", a.accountID, "subscriptions", len(a.subs),
+			"waiting_tables", len(a.waits), "reminded", len(reminded), "pinged_tables", len(pings))
+		return
+	}
+	if len(a.subs) == 0 {
+		return
+	}
+	payload, err := encodePush(pushTables(ctx, store.Q, logger, a.waits, reminded, pings, slot))
+	if err != nil {
+		logger.ErrorContext(ctx, "notification tick: encode payload failed", "err", err, "account_id", a.accountID)
+		return
+	}
+	deliverPush(ctx, store, logger, a.subs, payload)
+}
+
+// pushTables gathers what an account's push says: a line per waiting table, in
+// the order they started waiting, then any table that only pinged.
+func pushTables(
+	ctx context.Context, q *dbgen.Queries, logger *slog.Logger,
+	waits []dbgen.ListNotificationWaitsRow, reminded map[int64]int, pings []*pingGroup, slot time.Time,
+) []pushTable {
+	pinged := make(map[int64]*pingGroup, len(pings))
 	for _, p := range pings {
-		sendPing(ctx, store, logger, p)
+		pinged[p.playerID] = p
 	}
+	tables := make([]pushTable, 0, len(waits)+len(pings))
+	for _, w := range waits {
+		count, ok := reminded[w.PlayerID]
+		if !ok {
+			count = int(w.Step)
+		}
+		t := pushTable{gameID: w.GameID, others: w.Tablemates, move: &pushMove{
+			waited:   slot.Sub(w.FirstWaitingAt.Time),
+			count:    count,
+			reminded: ok,
+			lastOne:  w.LastOne,
+		}}
+		if p := pinged[w.PlayerID]; p != nil {
+			t.ping = pingWords(ctx, q, logger, p)
+			delete(pinged, w.PlayerID)
+		}
+		tables = append(tables, t)
+	}
+	for _, p := range slices.SortedFunc(maps.Values(pinged), func(x, y *pingGroup) int {
+		return cmp.Compare(x.gameID, y.gameID)
+	}) {
+		tables = append(tables, pushTable{
+			gameID: p.gameID,
+			others: tablematesOf(ctx, q, logger, p.gameID, p.playerID),
+			ping:   pingWords(ctx, q, logger, p),
+		})
+	}
+	return tables
+}
+
+// pingWords reads the names a table's pings are worded with.
+func pingWords(ctx context.Context, q *dbgen.Queries, logger *slog.Logger, p *pingGroup) *pushPing {
+	words := &pushPing{authors: p.authors}
+	if p.sceneID != nil {
+		focus, own, free := sceneNames(ctx, q, logger, p.playerID, *p.sceneID)
+		words.scene = &pushScene{focus: focus, own: own, free: free}
+	}
+	return words
 }
 
 // sceneStartedCode is the system_code of the post a turn scene's start pings
@@ -474,11 +442,10 @@ func sendDueNotifications(ctx context.Context, store *db.Store, logger *slog.Log
 const sceneStartedCode = "scene.started"
 
 // pingGroup is every ping claimed this tick for one player (seat), grouped so
-// they get one push however many posts mentioned them.
+// they are worded once however many posts mentioned them.
 type pingGroup struct {
-	playerID  int64
-	gameID    int64
-	accountID int64
+	playerID int64
+	gameID   int64
 	// authors are the pinging players' display names, never a peer's, in order
 	// of first mention.
 	authors []string
@@ -487,33 +454,44 @@ type pingGroup struct {
 	sceneID *int64
 }
 
-// claimDuePings claims every ping due at slot and groups them by player. The
-// pings of anyone in their quiet hours are decided here, before the claim stamps
+// listDuePings lists every ping due at slot, and whose they are. The pings of
+// anyone in their quiet hours are decided here, before the claim stamps
 // announced_at, so a held one is still unannounced in the morning. A failed list
-// or claim is logged and sends nothing: nothing was marked, so the next tick
-// finds them again.
-func claimDuePings(ctx context.Context, store *db.Store, logger *slog.Logger, slot time.Time) map[int64]*pingGroup {
-	due, err := store.Q.ListDueMentions(ctx, slotTime(slot.Add(-pingHold)))
+// sends nothing: nothing was marked, so the next tick finds them again.
+func listDuePings(
+	ctx context.Context, store *db.Store, logger *slog.Logger, slot time.Time,
+) (claim dbgen.ClaimDueMentionsParams, accountIDs []int64) {
+	claim.Slot = slotTime(slot)
+	found, err := store.Q.ListDueMentions(ctx, slotTime(slot.Add(-pingHold)))
 	if err != nil {
 		logger.ErrorContext(ctx, "notification tick: list due mentions failed", "err", err)
-		return nil
+		return claim, nil
 	}
-	claim := dbgen.ClaimDueMentionsParams{Slot: slotTime(slot)}
-	for _, d := range due {
+	for _, d := range found {
 		if !inQuietHours(slot, loadZone(d.TimeZone)) {
 			claim.PostIds = append(claim.PostIds, d.PostID)
 			claim.PlayerIds = append(claim.PlayerIds, d.PlayerID)
+			accountIDs = append(accountIDs, d.AccountID)
 		}
 	}
+	return claim, accountIDs
+}
+
+// claimDuePings claims the listed pings and groups them by account, then by
+// player. A failed claim is logged and sends nothing: nothing was marked.
+func claimDuePings(
+	ctx context.Context, store *db.Store, logger *slog.Logger, claim dbgen.ClaimDueMentionsParams,
+) map[int64][]*pingGroup {
+	out := make(map[int64][]*pingGroup)
 	if len(claim.PostIds) == 0 {
-		return nil // nothing to stamp: don't spend the statement
+		return out // nothing to stamp: don't spend the statement
 	}
 	rows, err := store.Q.ClaimDueMentions(ctx, claim)
 	if err != nil {
 		logger.ErrorContext(ctx, "notification tick: claim due mentions failed", "err", err)
-		return nil
+		return out
 	}
-	out := make(map[int64]*pingGroup)
+	byPlayer := make(map[int64]*pingGroup)
 	seenAuthor := make(map[[2]int64]bool)
 	for _, r := range rows {
 		// A group exists only once a row gives it something to say: a scene, or an
@@ -523,10 +501,11 @@ func claimDuePings(ctx context.Context, store *db.Store, logger *slog.Logger, sl
 		if !isScene && (r.AuthorID == nil || r.AuthorName == nil) {
 			continue
 		}
-		g, ok := out[r.PlayerID]
+		g, ok := byPlayer[r.PlayerID]
 		if !ok {
-			g = &pingGroup{playerID: r.PlayerID, gameID: r.GameID, accountID: r.AccountID}
-			out[r.PlayerID] = g
+			g = &pingGroup{playerID: r.PlayerID, gameID: r.GameID}
+			byPlayer[r.PlayerID] = g
+			out[r.AccountID] = append(out[r.AccountID], g)
 		}
 		if isScene {
 			// Rows come ordered by post id, so the last one is the latest scene.
@@ -539,48 +518,6 @@ func claimDuePings(ctx context.Context, store *db.Store, logger *slog.Logger, sl
 		}
 	}
 	return out
-}
-
-// pingTitleAndBody words a ping-only push. A scene's start leads (its title and
-// body), then chat pings follow as the same " · otto mentioned you" suffix a
-// wait reminder gets; with no scene it is the plain chat-ping push.
-func pingTitleAndBody(ctx context.Context, q *dbgen.Queries, logger *slog.Logger, p *pingGroup) (title, body string) {
-	table := tableFor(ctx, q, logger, p.gameID)
-	if p.sceneID != nil {
-		focus, own, free := sceneNames(ctx, q, logger, p.playerID, *p.sceneID)
-		body = sceneBody(p.playerID, table, focus, own, free)
-		if len(p.authors) > 0 {
-			body += mentionSuffix(p.authors)
-		}
-		return sceneTitle, body
-	}
-	return mentionTitle, mentionBody(p.playerID, table, p.authors)
-}
-
-// sendPing delivers a ping-only push: no wait for this player is due this tick
-// (or it is muted, which a ping deliberately ignores).
-func sendPing(ctx context.Context, store *db.Store, logger *slog.Logger, p *pingGroup) {
-	subs, err := store.Q.ListPushSubscriptionsByAccount(ctx, p.accountID)
-	if err != nil {
-		logger.WarnContext(ctx, "push notify: list subscriptions for ping failed", "err", err, "player_id", p.playerID)
-		return
-	}
-	dsubs := make([]dueSub, 0, len(subs))
-	for _, sub := range subs {
-		dsubs = append(dsubs, dueSub{id: sub.ID, endpoint: sub.Endpoint, p256dh: sub.P256dh, auth: sub.Auth})
-	}
-	if vapidPublicKey == "" || vapidPrivateKey == "" {
-		logger.InfoContext(ctx, "push notification: ping (VAPID keys unset)",
-			"player_id", p.playerID, "game_id", p.gameID, "subscriptions", len(dsubs), "authors", len(p.authors))
-		return
-	}
-	title, body := pingTitleAndBody(ctx, store.Q, logger, p)
-	payload, err := buildTitledPushPayload(p.gameID, title, body)
-	if err != nil {
-		logger.ErrorContext(ctx, "notification tick: encode ping payload failed", "err", err, "player_id", p.playerID)
-		return
-	}
-	deliverPush(ctx, store, logger, dsubs, payload)
 }
 
 // sendPushFunc is sendPush behind a variable so tests can capture exactly what
@@ -601,49 +538,6 @@ func deliverPush(ctx context.Context, store *db.Store, logger *slog.Logger, subs
 			}
 		}
 	}
-}
-
-// waitBodyWithPings is the wait reminder's body plus a suffix for each kind of
-// ping due with it: a scene's start first, then chat pings.
-func waitBodyWithPings(
-	ctx context.Context, q *dbgen.Queries, logger *slog.Logger, playerID, gameID int64, pings *pingGroup,
-) string {
-	table := tableFor(ctx, q, logger, gameID)
-	body := reminderBody(playerID, table)
-	if pings == nil {
-		return body
-	}
-	if pings.sceneID != nil {
-		body += sceneSuffix(sceneFocusName(ctx, q, logger, *pings.sceneID))
-	}
-	if len(pings.authors) > 0 {
-		body += mentionSuffix(pings.authors)
-	}
-	return body
-}
-
-// sendGroup sends one wait reminder and moves its wait up the ladder. pings
-// (nil for none) holds what fell due in the same tick for the same player and
-// game; if there is anything the one push carries the wait's title and body plus
-// a " · alice began a scene" suffix for a scene's start, then a
-// " · <names> mentioned you" suffix for chat pings (the ping rows are already
-// marked announced).
-func sendGroup(
-	ctx context.Context, store *db.Store, logger *slog.Logger, g dueGroup, pings *pingGroup, slot time.Time,
-) {
-	if vapidPublicKey == "" || vapidPrivateKey == "" {
-		logger.InfoContext(ctx, "push notification (VAPID keys unset)",
-			"player_id", g.playerID, "game_id", g.gameID, "subscriptions", len(g.subs),
-			"with_pings", pings != nil)
-	} else {
-		body := waitBodyWithPings(ctx, store.Q, logger, g.playerID, g.gameID, pings)
-		if payload, err := buildPushPayload(g.gameID, body); err != nil {
-			logger.ErrorContext(ctx, "notification tick: encode payload failed", "err", err, "player_id", g.playerID)
-		} else {
-			deliverPush(ctx, store, logger, g.subs, payload)
-		}
-	}
-	advanceWait(ctx, store, logger, g, slot)
 }
 
 // sendPush POSTs one encrypted push message to a subscription's endpoint.
@@ -671,22 +565,47 @@ func sendPush(ctx context.Context, endpoint, p256dh, auth string, payload []byte
 	return resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone, nil
 }
 
-// advanceWait stores where a wait stands after a reminder came due: the count,
-// the next due time, and — only if there was a device to send to — when a push
-// last went, which is what the retinue's "Reminded …" line dates from.
-func advanceWait(ctx context.Context, store *db.Store, logger *slog.Logger, g dueGroup, slot time.Time) {
-	w := g.wait
-	w.usual = usualHour(g.lastMoved, g.lastActive, slot)
-	sent, due := w.advance(slot)
-	params := dbgen.AdvancePendingNotificationParams{
-		PlayerID: g.playerID,
-		Step:     int32(sent),
-		DueAt:    slotTime(due),
+// advanceWaits moves each wait up its ladder, in one statement, and returns the
+// reminder count of those it moved: the waits this tick may remind about. The
+// ones not yet due are ride-alongs, moved only if a due wait was or pinged.
+// last_sent_at, which the retinue's "Reminded …" line dates from, is set only if
+// there is a device to send to.
+func advanceWaits(
+	ctx context.Context, store *db.Store, logger *slog.Logger,
+	a *accountWaits, waits []dbgen.ListNotificationWaitsRow, pinged bool, slot time.Time,
+) map[int64]int {
+	if len(waits) == 0 {
+		return nil
 	}
-	if len(g.subs) > 0 {
+	params := dbgen.AdvancePendingNotificationsParams{Pinged: pinged}
+	if len(a.subs) > 0 {
 		params.SentAt = slotTime(slot)
 	}
-	if err := store.Q.AdvancePendingNotification(ctx, params); err != nil {
-		logger.WarnContext(ctx, "push notify: advance reminder failed", "err", err, "player_id", g.playerID)
+	counts := make(map[int64]int, len(waits))
+	for _, row := range waits {
+		w := reminderWait{
+			sent:      int(row.Step),
+			waitStart: row.FirstWaitingAt.Time,
+			usual:     usualHour(a.lastMoved, a.lastActive, slot),
+			zone:      a.zone,
+		}
+		sent, nextDue := w.advance(slot)
+		counts[row.PlayerID] = sent
+		params.PlayerIds = append(params.PlayerIds, row.PlayerID)
+		params.WaitingSince = append(params.WaitingSince, row.FirstWaitingAt)
+		params.Rides = append(params.Rides, !due(row, slot))
+		params.FromSteps = append(params.FromSteps, int32(row.Step))
+		params.ToSteps = append(params.ToSteps, int32(sent))
+		params.DueAts = append(params.DueAts, slotTime(nextDue))
 	}
+	moved, err := store.Q.AdvancePendingNotifications(ctx, params)
+	if err != nil {
+		logger.WarnContext(ctx, "push notify: advance reminders failed", "err", err, "account_id", a.accountID)
+		return nil
+	}
+	out := make(map[int64]int, len(moved))
+	for _, playerID := range moved {
+		out[playerID] = counts[playerID]
+	}
+	return out
 }
