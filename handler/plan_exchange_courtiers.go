@@ -112,14 +112,14 @@ func (ecHandler) StaleAim(ctx context.Context, q *dbgen.Queries, plan *dbgen.Pla
 	case asset.IsDestroyed:
 		return AimLoss{
 			Plain: fmt.Sprintf("The peer %s has been destroyed.", asset.Name),
-			Log:   fmt.Sprintf("The peer %s has been destroyed.", assetMark(asset.Name)),
+			Log:   fmt.Sprintf("The peer %s has been destroyed.", assetMark(asset.ID, asset.Name)),
 		}, nil
 	case asset.OwnerID != *plan.TargetPlayerID:
 		return AimLoss{
 			Plain: fmt.Sprintf("The peer %s no longer belongs to %s — they are with %s now.",
 				asset.Name, playerPlainName(ctx, q, *plan.TargetPlayerID), playerPlainName(ctx, q, asset.OwnerID)),
 			Log: fmt.Sprintf("The peer %s no longer belongs to %s — they are with %s now.",
-				assetMark(asset.Name), playerDisplayName(ctx, q, *plan.TargetPlayerID),
+				assetMark(asset.ID, asset.Name), playerDisplayName(ctx, q, *plan.TargetPlayerID),
 				playerDisplayName(ctx, q, asset.OwnerID)),
 		}, nil
 	}
@@ -303,7 +303,7 @@ func applyExchangeCourtiersMake(
 		}
 		ecLog(ctx, deps, plan, model.SeverityImportant,
 			fmt.Sprintf("%s took the peer %s from %s.",
-				playerDisplayName(ctx, deps.Q, recipient), assetMark(ta.Name),
+				playerDisplayName(ctx, deps.Q, recipient), assetMark(ta.ID, ta.Name),
 				playerDisplayName(ctx, deps.Q, *plan.TargetPlayerID)))
 	}
 
@@ -370,7 +370,7 @@ func applyExchangeCourtiersMar(
 			}
 			ecLog(ctx, deps, plan, model.SeverityImportant,
 				fmt.Sprintf("A fair trade: %s passed to %s after all.",
-					assetMark(ta.Name), playerDisplayName(ctx, deps.Q, recipient)))
+					assetMark(ta.ID, ta.Name), playerDisplayName(ctx, deps.Q, recipient)))
 			// Second leg: the peer the target named from the preparer's retinue
 			// passes back to them, completing the swap they offered pre-roll. If
 			// no offer was made (the preparer skipped straight to the roll), only
@@ -390,7 +390,7 @@ func applyExchangeCourtiersMar(
 				}
 				ecLog(ctx, deps, plan, model.SeverityImportant,
 					fmt.Sprintf("%s received %s in exchange.",
-						playerDisplayName(ctx, deps.Q, *plan.TargetPlayerID), assetMark(oa.Name)))
+						playerDisplayName(ctx, deps.Q, *plan.TargetPlayerID), assetMark(oa.ID, oa.Name)))
 			}
 		case "forfeit":
 			// The target takes the requested peer outright; no swap.
@@ -471,7 +471,7 @@ func ecGivePeerToTarget(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, a
 	}
 	ecLog(ctx, deps, plan, model.SeverityImportant,
 		fmt.Sprintf("%s took the requested peer %s from %s.",
-			playerDisplayName(ctx, deps.Q, *plan.TargetPlayerID), assetMark(a.Name),
+			playerDisplayName(ctx, deps.Q, *plan.TargetPlayerID), assetMark(a.ID, a.Name),
 			playerDisplayName(ctx, deps.Q, plan.PreparerID)))
 	return nil
 }
@@ -574,7 +574,7 @@ func offerFairTrade(
 	ecLogQ(ctx, q, manager, plan, model.SeverityDefault, fmt.Sprintf(
 		"%s proposed a fair trade: %s's %s in exchange.",
 		playerDisplayName(ctx, q, player.ID), playerDisplayName(ctx, q, plan.PreparerID),
-		assetMark(asset.Name)))
+		assetMark(asset.ID, asset.Name)))
 	// Nudge the other clients (the preparer, who now owes accept/decline) to
 	// refetch — only the offering target gets this HTTP response.
 	broadcastEvent(manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
@@ -797,7 +797,7 @@ func messyBreakHandler(q *dbgen.Queries, manager *hub.Manager) http.HandlerFunc 
 		ecLogQ(ctx, q, manager, plan, breakSeverity(asset.OwnerID, player.ID),
 			fmt.Sprintf("%s %s %s's %s in the mess.%s",
 				playerDisplayName(ctx, q, player.ID), breakVerb(destroyed),
-				playerDisplayName(ctx, q, asset.OwnerID), assetMark(asset.Name),
+				playerDisplayName(ctx, q, asset.OwnerID), assetMark(asset.ID, asset.Name),
 				brokenAssetDetail(ctx, q, asset.OwnerID, &m, destroyed)))
 
 		ec.MessyBreakDone = true
@@ -930,7 +930,7 @@ func ecRiposteBreakHandler(deps *PlanDeps) http.HandlerFunc {
 			deps,
 			plan,
 			breakSeverity(asset.OwnerID, player.ID),
-			ecRiposteBreakLine(ctx, deps, plan, asset.Name)+
+			ecRiposteBreakLine(ctx, deps, plan, asset)+
 				brokenAssetDetail(ctx, deps.Q, asset.OwnerID, &m, destroyed),
 		)
 		if err := ecGivePeerToTarget(ctx, deps, plan, requestedID); err != nil {
@@ -961,9 +961,9 @@ func ecRiposteBreakHandler(deps *PlanDeps) http.HandlerFunc {
 
 // ecRiposteBreakLine words a riposte break: the preparer's character damaging their
 // own peer, behind "At bob's demand, " when a Make Demands winner did it in their place.
-func ecRiposteBreakLine(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, assetName string) string {
+func ecRiposteBreakLine(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, asset dbgen.Asset) string {
 	return fmt.Sprintf("%s damaged their own %s before surrendering it.",
-		demandActor(ctx, deps.Q, plan, plan.PreparerID), assetMark(assetName))
+		demandActor(ctx, deps.Q, plan, plan.PreparerID), assetMark(asset.ID, asset.Name))
 }
 
 // ecRiposteSurrenderLine words a riposte surrender: the preparer's character handing

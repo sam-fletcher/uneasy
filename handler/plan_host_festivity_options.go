@@ -165,7 +165,7 @@ func applyFestivityIntroducePeer(ctx context.Context, fc *festivityOptionContext
 		fc.plan,
 		model.SeverityDefault,
 		fmt.Sprintf("%s introduced a new peer, %s, to the festivity, with marginalia: %s.",
-			demandActor(ctx, fc.deps.Q, fc.plan, fc.ActingPlayerID), assetMark(name), curlyQuote(margText)),
+			demandActor(ctx, fc.deps.Q, fc.plan, fc.ActingPlayerID), assetMark(0, name), curlyQuote(margText)),
 	)
 	return nil
 }
@@ -214,7 +214,7 @@ func applyFestivityTakeCenterPeer(ctx context.Context, fc *festivityOptionContex
 	// disagreement watch-list too.
 	fc.state.DisagreementAssetIDs = removeID(fc.state.DisagreementAssetIDs, fc.AssetID)
 	hfLog(ctx, fc.deps, fc.plan, model.SeverityDefault, fmt.Sprintf("%s took %s into their retinue.",
-		demandActor(ctx, fc.deps.Q, fc.plan, fc.ActingPlayerID), assetMark(updated.Name)))
+		demandActor(ctx, fc.deps.Q, fc.plan, fc.ActingPlayerID), assetMark(updated.ID, updated.Name)))
 	return nil
 }
 
@@ -249,7 +249,7 @@ func hfClaimCenteredDraft(ctx context.Context, fc *festivityOptionContext) error
 	}
 	fc.state.CenteredDrafts = gamepkg.RemoveDraftPeer(fc.state.CenteredDrafts, claimed.ID)
 	hfLog(ctx, fc.deps, fc.plan, model.SeverityDefault, fmt.Sprintf("%s took %s into their retinue.",
-		demandActor(ctx, fc.deps.Q, fc.plan, fc.ActingPlayerID), assetMark(asset.Name)))
+		demandActor(ctx, fc.deps.Q, fc.plan, fc.ActingPlayerID), assetMark(asset.ID, asset.Name)))
 	return nil
 }
 
@@ -311,7 +311,7 @@ func applyFestivityDisagreement(ctx context.Context, fc *festivityOptionContext)
 		fc.plan,
 		model.SeverityDefault,
 		fmt.Sprintf("%s fell out with their peer %s, who is now considering changing retinue.",
-			demandActor(ctx, fc.deps.Q, fc.plan, fc.ActingPlayerID), assetMark(asset.Name)),
+			demandActor(ctx, fc.deps.Q, fc.plan, fc.ActingPlayerID), assetMark(asset.ID, asset.Name)),
 	)
 	return nil
 }
@@ -473,10 +473,10 @@ func hfBreakAbandonedDisagreementPeers(
 		detail := brokenAssetDetail(ctx, deps.Q, asset.OwnerID, m, destroyed)
 		if destroyed {
 			hfLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-				"%s never made up with %s and fell apart for good.%s", assetMark(asset.Name), owner, detail))
+				"%s never made up with %s and fell apart for good.%s", assetMark(asset.ID, asset.Name), owner, detail))
 		} else {
 			hfLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-				"%s rejoined %s, broken by the falling-out.%s", assetMark(asset.Name), owner, detail))
+				"%s rejoined %s, broken by the falling-out.%s", assetMark(asset.ID, asset.Name), owner, detail))
 		}
 		state.CenteredAssetIDs = removeID(state.CenteredAssetIDs, id)
 	}
@@ -525,7 +525,7 @@ func hfSettleUnclaimedCenteredDrafts(
 	for i, a := range assets {
 		hfLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
 			"Nobody else claimed %s, who left with %s.",
-			assetMark(a.Name), playerDisplayName(ctx, deps.Q, owners[i])))
+			assetMark(a.ID, a.Name), playerDisplayName(ctx, deps.Q, owners[i])))
 	}
 	return nil
 }

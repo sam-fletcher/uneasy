@@ -154,7 +154,7 @@ func mdDemandLeverageHandler(deps *PlanDeps) http.HandlerFunc {
 				respondInternalErr(w, r, "could not add leverage die", err)
 				return
 			}
-			leveragedNames = append(leveragedNames, assetMark(asset.Name))
+			leveragedNames = append(leveragedNames, assetMark(asset.ID, asset.Name))
 			committed[assetID] = struct{}{}
 		}
 

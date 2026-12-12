@@ -391,7 +391,7 @@ func srLeverageSubject(
 	}
 	if asset.IsLeveraged {
 		srLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-			"%s was already leveraged — the pick changes nothing.", assetMark(asset.Name)))
+			"%s was already leveraged — the pick changes nothing.", assetMark(asset.ID, asset.Name)))
 		return nil
 	}
 	if err := deps.Q.SetAssetLeveraged(
@@ -606,7 +606,7 @@ func (srHandler) StaleAim(ctx context.Context, q *dbgen.Queries, plan *dbgen.Pla
 		return AimLoss{
 			Plain: fmt.Sprintf("%s, the subject of the rumor, has been destroyed.", asset.Name),
 			Log: fmt.Sprintf("%s, the subject of the rumor, has been destroyed.",
-				assetMark(asset.Name)),
+				assetMark(asset.ID, asset.Name)),
 		}, nil
 	}
 	return AimLoss{}, nil

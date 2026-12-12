@@ -118,7 +118,7 @@ func shakeUpTakeAsset(
 			"%s spent %d token(s) to take %s (%s) from %s",
 			spender,
 			finalCost,
-			assetMark(asset.Name),
+			assetMark(asset.ID, asset.Name),
 			want,
 			from,
 		),
@@ -276,7 +276,7 @@ func shakeUpBreakAsset(
 		spender,
 		finalCost,
 		owner,
-		assetMark(asset.Name),
+		assetMark(asset.ID, asset.Name),
 		want,
 	)
 	if destroyed {
@@ -551,7 +551,7 @@ func shakeUpClaimTitle(
 
 	spender := playerDisplayName(ctx, q, spend.PlayerID)
 	body := fmt.Sprintf("%s spent %d token(s) to claim the title %s on %s",
-		spender, finalCost, assetMark(choice.Name), assetMark(asset.Name))
+		spender, finalCost, assetMark(0, choice.Name), assetMark(asset.ID, asset.Name))
 	// The marginalia text is public record (the peer's card shows it), so the
 	// line carries it whenever it says more than the title's own name.
 	if flavor := titleFlavorText(spend.TitleFlavor, choice.Name); flavor != "" {

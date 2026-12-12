@@ -80,7 +80,7 @@ SELECT * FROM player_cards WHERE game_id = $1 ORDER BY player_id, card_suit, car
 -- The peers gained in a round, in claim order, for the round-end log line. A heart with no
 -- track (one gained before migration 077) is left out. Names come from the linked asset.
 -- name: ListPeersGainedInRound :many
-SELECT pc.player_id, pc.peer_track, a.name AS asset_name
+SELECT pc.player_id, pc.peer_track, a.id AS asset_id, a.name AS asset_name
 FROM player_cards pc
 JOIN assets a ON a.game_id = pc.game_id
              AND a.linked_card_suit = pc.card_suit

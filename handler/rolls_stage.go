@@ -339,8 +339,8 @@ func postCommitSweeps(
 // helper creates the die row, broadcasts roll.leverage_added, writes the
 // chat log, and runs the post-commit sweeps (including auto-resolve).
 //
-// leveragedAssetID is nil for banked-die spends; assetNameForLog is nil for
-// banked-die spends (the chat log substitutes "banked die" in that case).
+// leveraged is the asset the die came from, nil for banked-die spends (the chat
+// log substitutes "banked die" in that case).
 func commitDie(
 	ctx context.Context,
 	w http.ResponseWriter,
@@ -350,9 +350,12 @@ func commitDie(
 	roll *dbgen.DiceRoll,
 	player *dbgen.Player,
 	isInterference bool,
-	leveragedAssetID *int64,
-	assetNameForLog *string,
+	leveraged *dbgen.Asset,
 ) (dbgen.DiceRollDice, bool) {
+	var leveragedAssetID *int64
+	if leveraged != nil {
+		leveragedAssetID = &leveraged.ID
+	}
 	die, err := q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
 		RollID:           roll.ID,
 		PlayerID:         player.ID,
@@ -374,7 +377,7 @@ func commitDie(
 		IsInterference: isInterference,
 		Die:            die,
 	})
-	EmitRollCommit(ctx, q, manager, roll, player, isInterference, assetNameForLog)
+	EmitRollCommit(ctx, q, manager, roll, player, isInterference, leveraged)
 	if err := postCommitSweeps(ctx, w, r, q, manager, roll, player.ID, isInterference); err != nil {
 		respondInternalErr(w, r, "could not run sweeps", err)
 		return dbgen.DiceRollDice{}, false
