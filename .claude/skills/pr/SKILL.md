@@ -1,6 +1,6 @@
 ---
 name: pr
-description: Open or update a pull request in this repo — push the branch, write the body (why, summary, evidence, merge danger), attach screenshots. Use when a piece of work has passed its verification and is ready for review, and whenever writing or revising a PR body.
+description: Open or update a pull request in this repo. Use when a piece of work has passed its verification and is ready for review, and whenever writing or revising a PR body.
 ---
 
 # Opening a pull request
@@ -16,9 +16,6 @@ nobody enables auto-merge — a hook blocks `gh pr merge` and pushes to `main`.
   describes, rebased on `origin/main` (`work-session` §6), and
   `git status` is clean.
 - `git push -u origin <branch>`.
-- `gh pr edit --help` lists `--attach` (gh 2.103 or newer). If it
-  doesn't, stop and ask the owner to run `brew upgrade gh` — the evidence
-  section depends on it.
 
 ## 2. Write the body
 
@@ -94,15 +91,9 @@ components, files and states the reviewer needs.
 
 Show **before and after**.
 
-- **Screenshots** are best when the change is visible. Take them at 375px
-  (the `drive-plan` skill), before and after, of each screen that changed:
-  the actor's, and any other player's own live screen. A watcher's copy is drawn from the actor's screen mechanically
-  (`copyContext` and the copy's grey), so it needs no shot of its own, except
-  for what a copy draws from the real viewer: their own move or settled part
-  below the copy, and hidden information (secrets, stakes, votes).
-  Every phase's copy is drawn this way: plan resolution, preparation and the
-  Refresh row (PlanPanel's `screenCopyOf`), scene setup and the Shake-Up.
-  Reference them in the body as
+- **Screenshots** are best when the change is visible: take them at 375px,
+  before and after, of the screens `work-session` §4 says to look at. Reference
+  them in the body as
   `![Make War, defender's view, after](./after-defender.png)` and let
   `scripts/pr_images.py` upload them (step 3). Never commit screenshots to
   the branch.
@@ -131,12 +122,6 @@ Show **before and after**.
   <td><a href="./after-r1.png"><img src="./after-r1.png" alt="Picker, after"></a></td></tr>
   </table>
   ```
-- **Each one opens full size on a tap.** The image GitHub draws uses a
-  signed address that expires minutes after the page loads, so "open image"
-  later fails; the upload's own `https://github.com/user-attachments/assets/<id>`
-  URL always redirects to a fresh copy. `pr_images.py` wraps each markdown
-  image in a link to it, `[![alt](URL)](URL)`, and drops the duplicate block
-  gh sometimes appends at the end of the body.
 - **Tests** next. Name the test, and show it failing without the fix and
   passing with it — the `work-session` "prove it bites" step already
   produced this. A short excerpt of the output, not the whole log.
@@ -191,10 +176,8 @@ With screenshots, then upload them:
 python3 scripts/pr_images.py <n> <scratchpad>/pr-body.md <scratchpad>/after-defender.png …
 ```
 
-It stops with a message if an image path is wrong, and uploads nothing then.
-If it fails after the upload (an upload it can't match, a `./name.png` it
-would leave), the PR keeps the body file as gh left it, placeholders and
-maybe an appended block, until you fix the cause and run it again. To revise the body later, edit `pr-body.md` and
+If it stops before uploading, nothing was posted; if it stops after, its
+message says what the PR's body was left as. Fix the cause and run it again. To revise the body later, edit `pr-body.md` and
 run it again with all the images (it uploads each time); without new images,
 `gh pr edit <n> --body-file` posts the file as it is, so keep the URLs in it.
 

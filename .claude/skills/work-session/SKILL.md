@@ -1,6 +1,6 @@
 ---
 name: work-session
-description: The working agreement for a session doing one piece of work in its own worktree, usually started by the coordinating session. Covers the start-up check, scope, the house rules most often broken, the verification bar, the tracker and hand-over note, git, and the final report. Use at the start of any implementation task in this repo, and again before reporting it done.
+description: The working agreement for a session doing one piece of work in its own worktree. Use at the start of any implementation task in this repo, and again before reporting it done.
 ---
 
 # Doing one piece of work
@@ -105,23 +105,21 @@ All of these, against **your** code (the `test-worktree` skill shows how):
 
 1. `make check-fast`.
 2. `make test-integration` on a **private** database, never `uneasy_test`.
-3. **Prove each new test bites:** undo the fix, watch the test fail, restore.
-   `make bite FILE= FROM= TO= TEST=` does it: a literal swap that must match
-   exactly once; your test command run on the unbroken file (it must pass
-   there, so a typo or an already-failing test can't pass for proof) and then
-   on the broken one; the file restored on every path. It exits 0 when the
-   test fails only on the broken file. Hand-rolled `sed -i` silently did nothing
-   on macOS, twice, and the test "passed" on broken code. A test for a
+3. **Prove each new test bites:** undo the fix, watch the test fail, restore,
+   with `make bite` (the Makefile shows its use). Not a hand-rolled `sed -i`:
+   on macOS it silently did nothing, twice, and the test "passed" on broken
+   code. A test for a
    wording ruling (a word players must never see) checks the rendered text,
    never the source file: a ban on the source once pushed a build to copy a
    shared style under new names to get past it.
 4. **UI changes:** look at 375px, before and after, at each screen that
    changed: the actor's, and any other player's own live screen (the
-   `drive-plan` skill). A watcher's copy is mechanical, so it needs a look
-   only where it draws from the real viewer (their own part below the copy,
-   hidden information). That holds in every phase: plan resolution,
-   preparation and the Refresh row (PlanPanel's `screenCopyOf`), scene setup
-   and the Shake-Up.
+   `drive-plan` skill). A watcher's copy is drawn from the actor's screen
+   mechanically (`copyContext` and the copy's grey), so it needs a look only
+   where it draws from the real viewer: their own move or settled part below
+   the copy, and hidden information (secrets, stakes, votes). That holds in
+   every phase: plan resolution, preparation and the Refresh row (PlanPanel's
+   `screenCopyOf`), scene setup and the Shake-Up.
 5. **e2e:** run any spec covering what you touched against your own server.
 
 Run each suite in the **foreground**, with the Bash `timeout` at its 600000
@@ -136,16 +134,12 @@ Long-lived servers still go in the background (`test-worktree`).
 On your branch, alongside the code:
 
 - **Tracker:** delete the file in `docs/work/next/` your brief came from
-  (or edit only that file, if part is left). Each new item or open owner
-  question gets **its own new file** in `next/` or `questions/` — see
-  `docs/work/README.md`. Never edit another entry's file and never
-  renumber: that's what made every parallel PR conflict. No "in progress"
-  entry: open PRs are the list of work in flight.
-- **A question file says what you checked.** Before filing one, look for
-  the answer in the rulings, principles, decisions, ADRs and style guide;
-  about one question in three filed in November was already answered
-  there. Give the file a `checked:` front-matter field naming the sections
-  you read and why none settles it.
+  (or edit only that file, if part is left), and give each new item or
+  owner question its own new file, by the rules in
+  [docs/work/README.md](../../../docs/work/README.md).
+- **A question file says what you checked.** Look for the answer in the
+  rulings, principles, decisions, ADRs and style guide before filing: about
+  one question in three filed in November was already answered there.
 - **Hand-over note:** `docs/work/notes/<branch-name>.md`, where
   `<branch-name>` is the last part of your branch's name
   (`claude/checkbox-width-af6bae` → `checkbox-width-af6bae`). Not the
@@ -156,12 +150,10 @@ On your branch, alongside the code:
   **not** run against your code) · *Behaviour changes to look at before
   merging* · *Open questions for the owner* · *Noticed, not fixed*.
 
-The repo is public: keep rulebook quotes short (`CLAUDE.md` has the rule),
-and copy nothing in from the private folder.
-
 ## 6. Git
 
-- Work only on your branch. Never commit to, merge into or push `main`.
+- Work only on your branch; the owner merges. Never commit to, merge into
+  or push `main`, and never enable auto-merge.
 - Once §4 passes, commit with the `commit` skill — logical commits whose
   messages keep the reason, the tracker and note last.
 - `git fetch origin && git rebase origin/main`. If `main` moved, re-run
@@ -173,7 +165,6 @@ and copy nothing in from the private folder.
 - Push your branch and open a **draft** PR with the `pr` skill. If the
   coordinator's review sends it back, fix, tidy and force-push.
 - If verification didn't pass, don't open a PR — report what's blocking.
-- Never merge or enable auto-merge; the owner merges.
 
 ## 7. Report
 
@@ -181,8 +172,7 @@ and copy nothing in from the private folder.
 checking its cwd is your worktree (ports are shared). Keep your private
 database: if the review sends the PR back, it still holds the games your
 screenshots used, and restarting the server against it takes seconds.
-Servers left running hold a port another session may pick; two from
-#210's before/after check were still up after it merged.
+A server left running holds a port another session may pick.
 
 Your final message mirrors the note, in short: what changed, what was
 verified against your code (and what wasn't), behaviour changes, open
