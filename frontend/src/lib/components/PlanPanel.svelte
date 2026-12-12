@@ -485,14 +485,19 @@
 <!-- ── Resolution dispatch ───────────────────────────────────────────────── -->
 {#if resolvingPlan}
 	{@const entry = REGISTRY[resolvingPlan.plan_type]}
-	{#if entry}
-		<LazyPlanPanel planType={resolvingPlan.plan_type} {ctx} plan={resolvingPlan} mode="resolve" />
-	{:else}
-		<!-- Fallback for plan types whose resolution UI is not yet implemented. -->
-		<ResolvingCard plan={resolvingPlan} {players}>
-			<p class="ft-prompt muted">Resolution UI for this plan is not yet implemented.</p>
-		</ResolvingCard>
-	{/if}
+	<!-- A card per plan. One plan resolving and the next starting can arrive in one hand-off
+	     (lib/handOff.ts), with no moment without a card: unkeyed, the next plan would be handed the
+	     last one's panel, with its picks and busy buttons. -->
+	{#key resolvingPlan.id}
+		{#if entry}
+			<LazyPlanPanel planType={resolvingPlan.plan_type} {ctx} plan={resolvingPlan} mode="resolve" />
+		{:else}
+			<!-- Fallback for plan types whose resolution UI is not yet implemented. -->
+			<ResolvingCard plan={resolvingPlan} {players}>
+				<p class="ft-prompt muted">Resolution UI for this plan is not yet implemented.</p>
+			</ResolvingCard>
+		{/if}
+	{/key}
 {/if}
 
 <!-- ── Preparation dispatch ─────────────────────────────────────────────── -->

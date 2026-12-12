@@ -42,7 +42,7 @@
 		type AnchorRequest,
 		type Account,
 	} from '#lib/api/index.js';
-	import { createConnection, type WSMessage } from '#lib/ws.js';
+	import { createConnection, EventTypes, type WSMessage } from '#lib/ws.js';
 	import { clearConnection, publishConnection, setConnectionDown } from '#lib/connectionStatus.svelte.js';
 	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '#lib/pageCache.js';
 	import { provideSavedTextOwner, pruneSaved, type TableProgress } from '#lib/savedText.svelte.js';
@@ -50,6 +50,7 @@
 	import { reportRenderCrash } from '#lib/renderCrash.js';
 	import {
 		handleWSMessage as runWSMessage,
+		supersedePlanFetch,
 		syncActiveRoll,
 		refreshProjectedRankings,
 		type WSContext,
@@ -133,6 +134,7 @@
 	import { tableLayout } from '#lib/tableLayout.svelte.js';
 	import { provideSheetHost } from '#lib/sheetHost.js';
 	import { createTableMotion, provideTableMotion } from '#lib/motion/tableMotion.js';
+	import { createHandOff } from '#lib/handOff.js';
 	import type { LoadReason } from '#lib/motion/watchGate.js';
 	import { hasNewEntries, seenThrough, type Revisioned } from '#lib/lawsRumorsSeen.js';
 	import {
@@ -1054,10 +1056,33 @@
 		},
 	};
 
-	function handleWSMessage(msg: WSMessage) {
+	function applyWSMessage(msg: WSMessage) {
 		runWSMessage(wsCtx, msg);
 		if (ASSET_NEWS_EVENTS.has(msg.type)) assetNews.scheduleRefresh();
 	}
+
+	// Counts the hand-offs that replaced the step: the Main Event opens each new one at its top.
+	let newSteps = $state(0);
+
+	// Every socket message goes through here: one that would take the step on screen away waits for
+	// the row state that brings the next, so the two are drawn in one frame (#lib/handOff).
+	const handOff = createHandOff({
+		view: () => ({
+			phase: game?.phase ?? null,
+			rowKind: rowState?.kind ?? null,
+			turnSceneID: activeScene?.kind === 'turn' ? activeScene.id : null,
+			isResolving: (planID) => plans.some((p) => p.id === planID && p.status === 'resolving'),
+		}),
+		apply: applyWSMessage,
+		held: (msg) => {
+			if (msg.type === EventTypes.PlanResolved) supersedePlanFetch(msg.payload.plan_id as number);
+		},
+		newStep: () => newSteps++,
+		after: (ms, fn) => {
+			const timer = setTimeout(fn, ms);
+			return () => clearTimeout(timer);
+		},
+	});
 
 	// ── Data loading ──────────────────────────────────────────────────────────
 	// Flips true the first time loadGameState completes. Past that point the
@@ -1172,6 +1197,9 @@
 	// one (a phase change the player is watching) doesn't (#lib/motion/watchGate).
 	async function loadGameState(why: LoadReason = 'catch-up'): Promise<boolean> {
 		const landed = motion.gate.load(why);
+		// Anything still held is older than what this read brings, so it goes first: applied after,
+		// it would put the older state back. After the gate, so a catch-up's flush arrives still.
+		handOff.flush();
 		try {
 			// One parallel round in place of four sequential ones. These fetches
 			// are mutually independent; the old code awaited them in series only
@@ -1433,7 +1461,7 @@
 			// — so they run concurrently, saving one ~390ms round trip off the
 			// front of every table load.
 			mePromise = getMe();
-			const conn = createConnection(gameID, handleWSMessage, loadGameState, {
+			const conn = createConnection(gameID, handOff.receive, loadGameState, {
 				onStatus: (status) => setConnectionDown(status === 'down'),
 				onForeground: () => {
 					void rereadSeenMarkers();
@@ -1503,6 +1531,7 @@
 		clearTimeout(markerRereads.laws);
 		clearTimeout(markerRereads.rumors);
 		disconnect?.();
+		handOff.destroy();
 		clearConnection();
 		typingTimeouts.forEach(clearTimeout);
 		assetNews.destroy();
@@ -1825,6 +1854,7 @@
 							{activeScenePeers}
 							{sceneSetupDraft}
 							{preparePlanDraft}
+							{newSteps}
 							onSceneRefresh={refreshActiveScene}
 							bind:waitingOn
 						/>
