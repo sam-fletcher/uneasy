@@ -101,6 +101,12 @@ symptom first:
   already added optimistically, so a keyed `{#each}` holds two rows with the
   same id; or a WS handler *replacing* an object with a partial payload
   instead of merging, so a `$derived` throws.
+- **Something blinks for a frame when one step hands over to the next:** a
+  hand-off arrives in two socket messages (`scene.ended` or `plan.resolved`,
+  then `row_state.changed`), and a frame can paint between them with the old
+  panel gone and the new one not there yet. Make it happen every time by
+  holding `row_state.changed` back (`slowRowState` in
+  `frontend/tests/e2e/watcher_ping_row.spec.ts`).
 - **One plan shows or reads another plan's roll:** the table holds one active
   roll per row and several plans can share a row (a festivity's duel).
   PlanPanel hands a resolving plan only the roll whose `plan_id` is its own

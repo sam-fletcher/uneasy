@@ -116,7 +116,7 @@
 	import PrologueView from '#lib/components/phases/PrologueView.svelte';
 	import ShakeUpView from '#lib/components/phases/ShakeUpView.svelte';
 	import WatcherPingRow from '#lib/components/shared/WatcherPingRow.svelte';
-	import { copyPresence, pingRowVisible } from '#lib/pingMe.js';
+	import { copyPresence, pingRowVisible, type CopyPresence } from '#lib/pingMe.js';
 	import { trackPushState } from '#lib/pushState.svelte.js';
 	import EndedView from '#lib/components/phases/EndedView.svelte';
 	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
@@ -415,9 +415,10 @@
 	);
 	// The same for the Shake-Up: false for a reactor who has picked, who keeps their own live screen.
 	let shakeUpCopy = $state(false);
-	// True while the play column draws any watcher's copy, in any phase (lib/pingMe.ts `copyPresence`
-	// reads the fade's own switch). Only the "Ping me when it's my move" row reads it.
-	let copyShown = $state(false);
+	// Whether the play column draws any watcher's copy, in any phase (lib/pingMe.ts `copyPresence`
+	// reads the fade's own switch, and holds a copy that has just left across a hand-off's gap).
+	// Only the "Ping me when it's my move" row reads it.
+	let copy = $state<CopyPresence>('off');
 	// This device's push state, kept current for the whole page, so the row is drawn in the copy's own frame.
 	const push = trackPushState();
 	// The lobby's heading is "Gather the table" while a seat is empty and then
@@ -1711,13 +1712,13 @@
 		>
 			<div
 				class="phase-column"
-				use:copyPresence={(shown) => {
-					copyShown = shown;
+				use:copyPresence={(now) => {
+					copy = now;
 				}}
 			>
 				<!-- The first line of the play area: for a viewer looking at a copy on a device that won't get
 				     a push, one row to fix it. Outside every copy, so it is never faded (WatcherPingRow). -->
-				{#if pingRowVisible({ copyShown, pushState: push.current })}
+				{#if pingRowVisible({ copy, yourMove: phaseHeading?.yours ?? false, pushState: push.current })}
 					<WatcherPingRow inset={game?.phase === 'main_event' ? 'main_event' : 'phase'} />
 				{/if}
 				{#if !loading && game}
