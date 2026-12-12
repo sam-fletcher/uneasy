@@ -855,7 +855,8 @@ Rules:
   where the open content ends. A lone disclosure is a list of one row. The
   recipe is `.disclosure` / `.has-body` / `.disclosure-body` in `tapRow.css`
   (`ChecklistRow`, `HelpDisclosure`, `FinishedStep`, a folded span in the chat,
-  the Prologue's category rows and a claim's steps all use it). Nothing changes
+  the Prologue's category rows, a claim's steps and the profile's Archived group
+  all use it). Nothing changes
   fill on open; the hover lift and the focus ring stay. A boxed **game piece**
   that expands (an asset card, a Prologue tile) keeps its box: the piece is the
   box, and its caret is the same mark. A control that opens a floating menu (the

@@ -20,6 +20,7 @@ function table(over: Partial<MyTable> = {}): MyTable {
 		unread_count: 0,
 		reminder_muted: false,
 		reminder_exhausted: false,
+		archived: false,
 		...over,
 	};
 }
@@ -50,6 +51,10 @@ describe('tableBell', () => {
 
 	it('renders nothing for an ended table, even mid-wait', () => {
 		expect(tableBell(table({ phase: 'ended' }))).toBeNull();
+	});
+
+	it('renders nothing for an archived table, even mid-wait', () => {
+		expect(tableBell(table({ archived: true }))).toBeNull();
 	});
 
 	it('reports an exhausted wait as struck but not as a control', () => {

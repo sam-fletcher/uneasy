@@ -2,10 +2,11 @@ import { test, expect, request as pwRequest, type APIRequestContext, type Page }
 import { deleteGame } from './helpers';
 import { E2E } from './baseUrl';
 
-// The profile page's table list: three groups under small headings, each table
-// a tappable row that says the table's own title and who is there. What the
-// rows show (titles, clocks, "N unread") is pinned for the markup by
-// TableRow.test.ts; this spec checks the same page against a real server, with
+// The profile page's table list: groups under small headings (the last, the
+// archived tables, shut until opened), each table a tappable row that says the
+// table's own title and who is there. What the rows show (titles, clocks, "N
+// unread") is pinned for the markup by TableRow.test.ts; this spec checks the
+// same page against a real server, with
 // real games in each state, and that the row still behaves as a row (the whole
 // of it opens the table, the bell beside it does not).
 //
@@ -100,6 +101,55 @@ test('a group with no tables shows no heading', async ({ page }) => {
 	await expect(page.getByRole('heading', { name: 'Waiting on others' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Waiting on you' })).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Finished' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /^Archived/ })).toHaveCount(0);
+});
+
+// There is no way to age a table from the dev API either, so this rewrites one
+// list entry the same way: the real response, with one table marked archived.
+// How the server decides it is pinned by its integration tests.
+test('archived tables sit in a shut group that opens, and stays open over a refetch', async ({ page }) => {
+	const { me, other } = names();
+	const quiet = await seedRow6([me, other]);
+	const live = await seedRow6([other, me]);
+	let fetches = 0;
+	await page.route('**/api/accounts/me/tables', async (route) => {
+		const res = await route.fetch();
+		const json = await res.json();
+		fetches++;
+		for (const t of json.tables) {
+			if (t.game_id !== quiet.id) continue;
+			t.archived = true;
+			// Something only a later answer has, to see it arrive.
+			if (fetches > 1) t.unread_count = 7;
+		}
+		await route.fulfill({ response: res, json });
+	});
+	await page.clock.install();
+	await devLogin(page.context().request, me);
+	await page.goto('/profile');
+
+	const toggle = page.getByRole('button', { name: 'Archived · 1' });
+	const row = page.locator(`a[href="/table/${quiet.id}"]`);
+	await expect(page.locator(`a[href="/table/${live.id}"]`)).toBeVisible();
+	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+	await expect(row).toHaveCount(0);
+	expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+	await toggle.click();
+	await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+	await expect(row).toContainText('Row 6 · Seek Answers');
+	await expect(row).not.toContainText('waiting on');
+	await expect(page.getByRole('button', { name: /reminding me/ })).toHaveCount(0);
+
+	// Coming back to the page refetches the list, once ten seconds have passed.
+	await page.clock.fastForward(11_000);
+	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+	await expect(row).toContainText('7 unread');
+	await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+	// Shut again on the next visit: nothing is remembered.
+	await page.reload();
+	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 });
 
 test("a row says the table's title and its players, and shows no join code", async ({ page }) => {

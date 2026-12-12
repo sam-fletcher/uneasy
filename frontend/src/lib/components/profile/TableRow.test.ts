@@ -40,6 +40,7 @@ function table(over: Partial<MyTable> = {}): MyTable {
 		unread_count: 0,
 		reminder_muted: false,
 		reminder_exhausted: false,
+		archived: false,
 		...over,
 	};
 }
@@ -82,6 +83,31 @@ describe('TableRow: first line', () => {
 		expect(body).toContain('new-dot');
 		expect(body).toContain('5 unread');
 		expect(body).toContain('Game over');
+	});
+});
+
+describe('TableRow: an archived table', () => {
+	const quiet = (over: Partial<MyTable> = {}) =>
+		table({ archived: true, waiting_on_player_ids: [ash.id], unread_count: 2, ...over });
+
+	it("keeps the table's own title", () => {
+		expect(html(quiet())).toContain('Row 6 · Seek Answers');
+	});
+
+	it('shows no turn: no clock, no waiting words and no bell', () => {
+		for (const over of [{}, { reminder_muted: true }, { reminder_exhausted: true }]) {
+			const body = html(quiet(over));
+			expect(body).not.toContain('clock-mark');
+			expect(body).not.toContain('waiting on');
+			// The bell's class, not the word: a player's chip is "labelled".
+			expect(body).not.toMatch(/class="bell[ "]/);
+		}
+	});
+
+	it('still shows unread chat, and still opens the table', () => {
+		const body = html(quiet());
+		expect(body).toContain('2 unread');
+		expect(body).toContain('href="/table/7"');
 	});
 });
 

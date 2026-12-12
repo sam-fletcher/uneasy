@@ -20,6 +20,9 @@
             "You": your seat, and so your shape and colour, can differ from
             one table to the next, and the name is what stays the same.
 
+  An archived table's row reads the same, title and all, but shows no turn: no
+  clock, no bell (owner, 2026-12-12). The group it sits in says why.
+
   No join code. Who is seated is how you recognise a table, and you only need
   the code to invite someone, which you do from the table itself.
 
@@ -37,6 +40,7 @@
 	import type { MyTable } from '#lib/api/index.js';
 	import { tableTitle } from '#lib/tableTitle.js';
 	import { tableBell } from '#lib/tableBell.js';
+	import { isOver } from '#lib/tableGroups.js';
 	import BellGlyph from '#lib/components/BellGlyph.svelte';
 	import ClockMark from '#lib/components/shared/ClockMark.svelte';
 	import NewDot from '#lib/components/shared/NewDot.svelte';
@@ -52,7 +56,7 @@
 
 	const { table: t, mutePending = false, onMute }: Props = $props();
 
-	const ended = $derived(t.phase === 'ended');
+	const over = $derived(isOver(t));
 	const bell = $derived(tableBell(t));
 	// Unread chat shows whatever the phase. The dot means "new since you looked",
 	// and that holds on a finished table too (R19-40-A): a debrief posted after
@@ -87,7 +91,7 @@
 		</span>
 		<span class="players">
 			{#each t.players as p (p.id)}
-				{@const waited = !ended && t.waiting_on_player_ids.includes(p.id)}
+				{@const waited = !over && t.waiting_on_player_ids.includes(p.id)}
 				<span class="player">
 					<PlayerName player={p} label />
 					{#if waited}

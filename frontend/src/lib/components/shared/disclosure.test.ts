@@ -180,6 +180,7 @@ describe('no disclosure gets a fill, a box or a shadow when it opens', () => {
 		'../chat/SpanHeader.svelte': ['span-header'],
 		'../phases/PrologueView.svelte': ['sheet-accordion', 'sheet-panel', 'sheet-header', 'sheet-body'],
 		'../phases/ClaimChoiceModal.svelte': ['step', 'step-header', 'step-body'],
+		'../profile/ArchivedTables.svelte': ['archived-heading', 'archived-words', 'archived-list'],
 	};
 
 	it('no disclosure row, head or body is boxed or filled even at rest', () => {

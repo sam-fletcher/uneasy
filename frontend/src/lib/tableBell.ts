@@ -6,6 +6,7 @@
 
 import type { MyTable } from '#lib/api/index.js';
 import { tableTitle } from '#lib/tableTitle.js';
+import { isYourMove } from '#lib/tableGroups.js';
 
 export type TableBell = {
 	/** Draw the struck variant — this table is currently sending nothing. */
@@ -31,8 +32,9 @@ export type TableBell = {
  * table moves on.
  */
 export function tableBell(t: MyTable): TableBell | null {
-	if (t.phase === 'ended') return null;
-	if (!t.waiting_on_player_ids.includes(t.player_id)) return null;
+	// Not on a finished or archived table: neither shows a turn, and neither
+	// has a reminder left to silence.
+	if (!isYourMove(t)) return null;
 
 	// Named by the table's title, the words its row shows. The join code used to
 	// do this job, but the row no longer shows one, and a name a screen-reader
