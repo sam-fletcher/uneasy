@@ -375,6 +375,6 @@ func TestCreateScene_TimeIsChipXorNote(t *testing.T) {
 
 // bannerOf is the scene.started banner as the handler builds it: the names looked up, then the text.
 func bannerOf(ctx context.Context, q *dbgen.Queries, scene *dbgen.Scene, focusPlayerName string) string {
-	mainName, holdingName := resolveSceneNameParts(ctx, q, scene, focusPlayerName)
+	_, mainName, holdingName := resolveSceneNameParts(ctx, q, scene, focusPlayerName)
 	return sceneBannerText(mainName, holdingName, scene)
 }

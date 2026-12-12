@@ -80,7 +80,7 @@ func TestShakeUpLog_Begin_PostsBoundaryAndRefresh(t *testing.T) {
 	require.Len(t, began, 1)
 	assert.Contains(t, began[0].Body, playerDisplayName(ctx, q, tg.Players[0].ID),
 		"the refresh names whose board changed, as a player mark")
-	assert.Contains(t, began[0].Body, "refreshed "+assetMark(leveraged.Name))
+	assert.Contains(t, began[0].Body, "refreshed "+bareMark(leveraged.Name))
 	assert.Nil(t, began[0].RowNumber, "current_row is 14 here; an anchor would drop the post")
 }
 
@@ -177,7 +177,7 @@ func TestShakeUpLog_Announce_NamesOwnerAndMarginalia(t *testing.T) {
 	announced := postsWithCode(t, h.q, h.gameID(), "shake_up.spend_announced")
 	require.Len(t, announced, 1)
 	assert.Contains(t, announced[0].Body,
-		fmt.Sprintf("targeting %s's %s", playerDisplayName(ctx, h.q, owner.ID), assetMark(mc.Name)))
+		fmt.Sprintf("targeting %s's %s", playerDisplayName(ctx, h.q, owner.ID), bareMark(mc.Name)))
 }
 
 func TestShakeUpLog_Announce_BreakNamesTheMarginalia(t *testing.T) {
@@ -232,7 +232,7 @@ func TestShakeUpLog_ClaimTitle_AnnounceAndCommitCarryTitleAndWording(t *testing.
 	require.Len(t, announced, 1)
 	assert.Contains(t, announced[0].Body, "claiming the title **The Monarch**")
 	assert.Contains(t, announced[0].Body, `“crowned at the Midwinter Accord”`)
-	assert.Contains(t, announced[0].Body, "on "+assetMark(mc.Name))
+	assert.Contains(t, announced[0].Body, "on "+bareMark(mc.Name))
 
 	h.pass(t, 1-spenderIdx, spendID)
 	status, body := h.commit(t, spenderIdx, spendID)
@@ -263,6 +263,6 @@ func TestShakeUpLog_RollLeverage_PostsWithoutRowAnchor(t *testing.T) {
 
 	commits := postsWithCode(t, h.q, h.gameID(), "roll.commit")
 	require.Len(t, commits, 1)
-	assert.Contains(t, commits[0].Body, assetMark(assets[0].Name))
+	assert.Contains(t, commits[0].Body, bareMark(assets[0].Name))
 	assert.Nil(t, commits[0].RowNumber)
 }

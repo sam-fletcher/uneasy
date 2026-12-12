@@ -232,7 +232,7 @@ func saBreakResourceHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		saLog(ctx, deps, plan, breakSeverity(asset.OwnerID, by.ChosenBy), fmt.Sprintf("%s %s %s.%s",
-			breakerActor(ctx, deps.Q, by), breakVerb(destroyed), assetMark(asset.Name),
+			breakerActor(ctx, deps.Q, by), breakVerb(destroyed), assetMark(asset.ID, asset.Name),
 			brokenAssetDetail(ctx, deps.Q, asset.OwnerID, m, destroyed)))
 
 		// marginalia_id echoes 0 for a blank resource — nothing was torn.
@@ -336,7 +336,7 @@ func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 		// every other make-list step logs, and this one previously didn't. The
 		// existence of an asset's secrets is public; only their text stays gated.
 		saLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf("%s learned the secrets of %s.",
-			breakerActor(ctx, deps.Q, by), assetMark(asset.Name)))
+			breakerActor(ctx, deps.Q, by), assetMark(asset.ID, asset.Name)))
 
 		broadcastEvent(deps.Manager, plan.GameID, model.EventSecretVisibilityGrant, model.SecretVisibilityGrantPayload{
 			AssetID:  body.AssetID,

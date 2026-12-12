@@ -51,10 +51,11 @@ func TestWithoutPeerTracks(t *testing.T) {
 // The round-end line names each peer (marked as an asset), its holder and its track, and the
 // screens' word for the track.
 func TestPrologueRoundEndedBody(t *testing.T) {
-	body := prologueRoundEndedBody(2, []peerServes{
-		{Peer: "Lady Joan", Holder: "carol", Track: "power"},
-		{Peer: "Brother Aldric", Holder: "dave", Track: "esteem"},
-	})
+	body, refs := normalizeLogBody(prologueRoundEndedBody(2, []peerServes{
+		{PeerID: 4, Peer: "Lady Joan", Holder: "carol", Track: "power"},
+		{PeerID: 9, Peer: "Brother Aldric", Holder: "dave", Track: "esteem"},
+	}))
+	assert.Equal(t, []assetRef{{ID: 4, Name: "Lady Joan"}, {ID: 9, Name: "Brother Aldric"}}, refs)
 	assert.Equal(
 		t,
 		"Round 2 is over. **Lady Joan** serves carol in Power. **Brother Aldric** serves dave in Esteem.",

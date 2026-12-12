@@ -68,7 +68,7 @@ func mcMark(t *testing.T, h *planLifecycle, idx int) string {
 	t.Helper()
 	a, err := h.q.GetAssetByID(t.Context(), clMC(t, h, idx))
 	require.NoError(t, err)
-	return assetMark(a.Name)
+	return bareMark(a.Name)
 }
 
 // requireNoDemandPrefix fails when any log body names a demander.
@@ -352,15 +352,20 @@ func TestDemandLog_ProposeDecree_ResourceLine(t *testing.T) {
 		enacted := requireLogContaining(t, h, "The decree was enacted, signed by ")
 		enactment, _, _ := strings.Cut(enacted, "\n\n")
 		assert.NotContains(t, enactment, "demand", "the enactment half is the signatory's own act")
-		resource := assetMark(resourceName) + ", with marginalia: " + curlyQuote(marginalia) + "."
+		resource := bareMark(resourceName) + ", with marginalia: " + curlyQuote(marginalia) + "."
 		if withDemand {
 			assert.Contains(t, enacted, demandedBy(h, demanderIdx, prepIdx)+" created a new resource, "+resource,
 				"the resource half names the demander")
 			assert.Less(t, strings.Index(enacted, "The decree was enacted"),
 				strings.Index(enacted, "created a new resource"), "the enactment half comes first")
 		} else {
-			assert.Contains(t, enacted, "A new resource, "+assetMark(resourceName)+", was created, with marginalia: "+
-				curlyQuote(marginalia)+".", "unchanged without a demand")
+			assert.Contains(
+				t,
+				enacted,
+				"A new resource, "+bareMark(resourceName)+", was created, with marginalia: "+
+					curlyQuote(marginalia)+".",
+				"unchanged without a demand",
+			)
 			requireNoDemandPrefix(t, h)
 		}
 	}

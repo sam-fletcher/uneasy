@@ -56,7 +56,7 @@ func TestPlainCurlyQuote_HasNoFences(t *testing.T) {
 // A fence typed into a name must not reach the body: it could pair with a real quote
 // quote's closer and swallow everything between.
 func TestAssetMarkAndPlayerMark_DropTypedFences(t *testing.T) {
-	if got, want := assetMark("a"+quoteOpen+"b"), "**ab**"; got != want {
+	if got, want := normalizedBody(assetMark(3, "a"+quoteOpen+"b")), "**ab**"; got != want {
 		t.Errorf("assetMark = %q, want %q", got, want)
 	}
 	if got, want := playerMark(7, "a"+quoteClose+"b"), "@@7|ab@@"; got != want {
@@ -69,13 +69,13 @@ func TestNormalizeLogBody_KeepsRealQuotesAndDropsEveryOtherFence(t *testing.T) {
 	// An unquoted note and a name that carried fences in, around a real quote.
 	body := "alice prepared Spread Rumors: stray" + quoteOpen + " note, then " + realQuote + " and a" + quoteClose + "b"
 	want := "alice prepared Spread Rumors: stray note, then " + realQuote + " and ab"
-	if got := normalizeLogBody(body); got != want {
+	if got := normalizedBody(body); got != want {
 		t.Errorf("normalizeLogBody = %q, want %q", got, want)
 	}
-	if got := normalizeLogBody(realQuote); got != realQuote {
+	if got := normalizedBody(realQuote); got != realQuote {
 		t.Errorf("a real quote changed: %q", got)
 	}
-	if got := normalizeLogBody("no quotes here"); got != "no quotes here" {
+	if got := normalizedBody("no quotes here"); got != "no quotes here" {
 		t.Errorf("plain body changed: %q", got)
 	}
 }
@@ -102,7 +102,7 @@ func TestNormalizeLogBody_KeepsAMarksLessSpan(t *testing.T) {
 	// posts keep their fences, and the backstop keeps them too.
 	span := quoteOpen + "**x** and @@1|y@@" + quoteClose
 	body := "bob prepared Seek Answers: " + span
-	if got := normalizeLogBody(body); got != body {
+	if got := normalizedBody(body); got != body {
 		t.Errorf("normalizeLogBody = %q, want %q", got, body)
 	}
 }
@@ -117,8 +117,8 @@ func TestNormalizeLogBody_StripsStrayAndUnbalancedFences(t *testing.T) {
 		{"a" + quoteClose + quoteOpen + "b" + quoteClose, "a" + quoteOpen + "b" + quoteClose},
 	}
 	for _, c := range cases {
-		if got := normalizeLogBody(c.in); got != c.want {
-			t.Errorf("normalizeLogBody(%q) = %q, want %q", c.in, got, c.want)
+		if got := normalizedBody(c.in); got != c.want {
+			t.Errorf("normalizedBody(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }
@@ -129,7 +129,7 @@ func TestNormalizeLogBody_NestedFenceInsideASpanStrippedButInnerSpanKept(t *test
 	// existing stray-opener test requires); the outer fences are dropped.
 	body := quoteOpen + "a" + quoteOpen + "b" + quoteClose + "c" + quoteClose
 	want := "a" + quoteOpen + "b" + quoteClose + "c"
-	if got := normalizeLogBody(body); got != want {
+	if got := normalizedBody(body); got != want {
 		t.Errorf("normalizeLogBody = %q, want %q", got, want)
 	}
 }
@@ -143,7 +143,7 @@ func TestPreparedLogBody_QuotesTheNotesAsTyped(t *testing.T) {
 	if body != want {
 		t.Errorf("preparedLogBody = %q, want %q", body, want)
 	}
-	if got := normalizeLogBody(body); got != body {
+	if got := normalizedBody(body); got != body {
 		t.Errorf("backstop changed the prepared line: %q", got)
 	}
 }
@@ -172,7 +172,7 @@ func TestMWPeaceProposedBody_QuotesTheTermsAsTyped(t *testing.T) {
 	if body != want {
 		t.Errorf("mwPeaceProposedBody = %q, want %q", body, want)
 	}
-	if got := normalizeLogBody(body); got != body {
+	if got := normalizedBody(body); got != body {
 		t.Errorf("backstop changed the peace line: %q", got)
 	}
 }
@@ -183,7 +183,7 @@ func TestChronicleLogBody_QuotesTheNarrationAsTyped(t *testing.T) {
 	if body != want {
 		t.Errorf("chronicleLogBody = %q, want %q", body, want)
 	}
-	if got := normalizeLogBody(body); got != body {
+	if got := normalizedBody(body); got != body {
 		t.Errorf("backstop changed the chronicle line: %q", got)
 	}
 }
@@ -192,4 +192,13 @@ func TestChronicleLogBody_BlankNarrationAddsNothing(t *testing.T) {
 	if got := chronicleLogBody("Chronicle Histories succeeded.", "   "); got != "Chronicle Histories succeeded." {
 		t.Errorf("chronicleLogBody = %q, want the log body unchanged", got)
 	}
+}
+
+// bareMark is a name's mark as a stored body has it.
+func bareMark(name string) string { return "**" + name + "**" }
+
+// normalizedBody is normalizeLogBody's text, for the tests that are about fences.
+func normalizedBody(body string) string {
+	out, _ := normalizeLogBody(body)
+	return out
 }

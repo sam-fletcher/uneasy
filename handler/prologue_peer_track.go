@@ -120,7 +120,7 @@ func emitPrologueRoundEnd(
 			continue
 		}
 		lines = append(lines, peerServes{
-			Peer: p.AssetName, Holder: playerDisplayName(ctx, q, p.PlayerID), Track: *p.PeerTrack,
+			PeerID: p.AssetID, Peer: p.AssetName, Holder: playerDisplayName(ctx, q, p.PlayerID), Track: *p.PeerTrack,
 		})
 	}
 	EmitPrologueRoundEnded(ctx, q, manager, gameID, round, lines)
@@ -129,6 +129,7 @@ func emitPrologueRoundEnd(
 
 // peerServes is one peer of the round-end line: its name, its holder's, and its track.
 type peerServes struct {
+	PeerID              int64
 	Peer, Holder, Track string
 }
 
@@ -154,7 +155,7 @@ func prologueRoundEndedBody(round int, peers []peerServes) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Round %d is over.", round)
 	for _, p := range peers {
-		fmt.Fprintf(&b, " %s serves %s in %s.", assetMark(p.Peer), p.Holder, shakeUpCategoryTitle(p.Track))
+		fmt.Fprintf(&b, " %s serves %s in %s.", assetMark(p.PeerID, p.Peer), p.Holder, shakeUpCategoryTitle(p.Track))
 	}
 	return b.String()
 }

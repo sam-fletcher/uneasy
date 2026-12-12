@@ -764,13 +764,14 @@ func EmitSystemPost(
 	sceneID *int64,
 	data any,
 ) {
-	raw, ok := encodeSystemData(ctx, systemCode, gameID, data)
+	body, refs := normalizeLogBody(body)
+	raw, ok := encodeSystemData(ctx, systemCode, gameID, data, refs)
 	if !ok {
 		return
 	}
 	post, err := q.CreateSystemPost(ctx, dbgen.CreateSystemPostParams{
 		GameID:     gameID,
-		Body:       normalizeLogBody(body),
+		Body:       body,
 		RowNumber:  rowNumber,
 		PlanID:     planID,
 		SceneID:    sceneID,
@@ -809,7 +810,8 @@ func EmitSystemPostPinging(
 	data any,
 	recipients []int64,
 ) {
-	raw, ok := encodeSystemData(ctx, systemCode, gameID, data)
+	body, refs := normalizeLogBody(body)
+	raw, ok := encodeSystemData(ctx, systemCode, gameID, data, refs)
 	if !ok {
 		return
 	}
@@ -821,7 +823,7 @@ func EmitSystemPostPinging(
 		var err error
 		post, err = q.CreateSystemPost(ctx, dbgen.CreateSystemPostParams{
 			GameID:             gameID,
-			Body:               normalizeLogBody(body),
+			Body:               body,
 			RowNumber:          rowNumber,
 			PlanID:             planID,
 			SceneID:            sceneID,
@@ -844,19 +846,40 @@ func EmitSystemPostPinging(
 	broadcastSystemPost(manager, gameID, post)
 }
 
-// encodeSystemData marshals a system post's payload; ok is false (after a
-// warning) when it cannot be encoded, and the post is dropped.
-func encodeSystemData(ctx context.Context, systemCode string, gameID int64, data any) (raw []byte, ok bool) {
-	if data == nil {
+// encodeSystemData marshals a system post's payload, with the asset_refs of the names in its
+// body (log_assets.go); ok is false (after a warning) when it cannot be encoded, and the post
+// is dropped.
+func encodeSystemData(
+	ctx context.Context, systemCode string, gameID int64, data any, refs []assetRef,
+) (raw []byte, ok bool) {
+	if data == nil && len(refs) == 0 {
 		return nil, true
 	}
-	raw, err := json.Marshal(data)
+	raw, err := marshalSystemData(data, refs)
 	if err != nil {
 		loggerFromContext(ctx).WarnContext(ctx, "chat log post dropped: system_data not JSON-encodable",
 			"system_code", systemCode, "game_id", gameID, "err", err)
 		return nil, false
 	}
 	return raw, true
+}
+
+// marshalSystemData is data as a JSON object, with "asset_refs" added when there are any.
+func marshalSystemData(data any, refs []assetRef) ([]byte, error) {
+	raw, err := json.Marshal(data)
+	if err != nil || len(refs) == 0 {
+		return raw, err
+	}
+	fields := map[string]json.RawMessage{}
+	if data != nil {
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			return nil, err
+		}
+	}
+	if fields["asset_refs"], err = json.Marshal(refs); err != nil {
+		return nil, err
+	}
+	return json.Marshal(fields)
 }
 
 func warnSystemPostDropped(

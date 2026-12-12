@@ -409,7 +409,7 @@ func finalizePeersHandler(deps *PlanDeps) http.HandlerFunc {
 func miDraftList(drafts []DraftPeer) string {
 	names := make([]string, 0, len(drafts))
 	for _, d := range drafts {
-		names = append(names, assetMark(d.Name))
+		names = append(names, assetMark(0, d.Name))
 	}
 	switch len(names) {
 	case 0:
@@ -529,7 +529,7 @@ func introductionsArrivalHandler(deps *PlanDeps) http.HandlerFunc {
 
 		if mi.DelayedArrival {
 			miLog(ctx, deps, plan, model.SeverityImportant,
-				fmt.Sprintf("%s finally arrived at court.", assetMark(asset.Name)))
+				fmt.Sprintf("%s finally arrived at court.", assetMark(asset.ID, asset.Name)))
 			// A synthetic arrival plan never rolled, so it has no outcome for
 			// CompletePlan to read and could never be completed by hand — it would
 			// sit resolving and hold the row. The arrival is its whole content, so
@@ -841,7 +841,7 @@ func applyMIPeerOutcome(
 		logLater(func(ctx context.Context, deps *PlanDeps) string {
 			return fmt.Sprintf(
 				"%s is joining %s's retinue instead — %s will describe them.",
-				assetMark(draft.Name),
+				assetMark(0, draft.Name),
 				playerDisplayName(ctx, deps.Q, recipient),
 				playerDisplayName(ctx, deps.Q, recipient),
 			)
@@ -861,7 +861,7 @@ func applyMIPeerOutcome(
 		logLater(func(ctx context.Context, deps *PlanDeps) string {
 			return fmt.Sprintf(
 				"%s arrives, but isn't who %s thought they were — %s will say who they really are.",
-				assetMark(draft.Name),
+				assetMark(0, draft.Name),
 				playerDisplayName(ctx, deps.Q, planCopy.PreparerID),
 				playerDisplayName(ctx, deps.Q, author),
 			)
@@ -876,11 +876,11 @@ func applyMIPeerOutcome(
 			// Nothing to destroy: the peer never had an assets row, so being lost
 			// is simply the draft going nowhere.
 			logLater(func(context.Context, *PlanDeps) string {
-				return fmt.Sprintf("%s was lost on the journey and never reached court.", assetMark(draft.Name))
+				return fmt.Sprintf("%s was lost on the journey and never reached court.", assetMark(0, draft.Name))
 			})
 		} else {
 			logLater(func(context.Context, *PlanDeps) string {
-				return fmt.Sprintf("%s was delayed and will arrive on row %d.", assetMark(draft.Name), targetRow)
+				return fmt.Sprintf("%s was delayed and will arrive on row %d.", assetMark(0, draft.Name), targetRow)
 			})
 		}
 		outcome.Done = true
@@ -974,7 +974,7 @@ func applyMIBrokenJourney(
 		// Demands winner rather than the owner, so the severity follows who owns it.
 		miLog(ctx, deps, &planCopy, breakSeverity(recipient, req.actorID),
 			fmt.Sprintf("%s survived an arduous journey — arrived broken, marked by %s.",
-				assetMark(a.Name), curlyQuote(req.journeyText)))
+				assetMark(a.ID, a.Name), curlyQuote(req.journeyText)))
 	})
 	return nil
 }
@@ -1047,8 +1047,17 @@ func introductionsMarginaliaHandler(deps *PlanDeps) http.HandlerFunc {
 		// who made the newcomer and how they read; this one adds only where they
 		// landed. It used to repeat the author's act as "defined the newcomer",
 		// so one arrival was announced twice.
-		miLog(ctx, deps, plan, model.SeverityDefault,
-			fmt.Sprintf("%s joined %s's retinue.", assetMark(asset.Name), playerDisplayName(ctx, deps.Q, owner)))
+		miLog(
+			ctx,
+			deps,
+			plan,
+			model.SeverityDefault,
+			fmt.Sprintf(
+				"%s joined %s's retinue.",
+				assetMark(asset.ID, asset.Name),
+				playerDisplayName(ctx, deps.Q, owner),
+			),
+		)
 		// The arrival has committed by now. If completing fails, the peer stands and
 		// is marked Done (a retry is refused as "already written"), and the plan stays
 		// resolving with nothing left owed, so the preparer's Complete finishes it.
