@@ -1,12 +1,14 @@
 package handler
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -784,6 +786,80 @@ func EmitSystemPost(
 		return
 	}
 	broadcastSystemPost(manager, gameID, post)
+}
+
+// systemPostLine is one of a run of system posts written together.
+type systemPostLine struct {
+	code     string
+	severity int32
+	body     string
+	data     any
+}
+
+// writeSystemPosts is EmitSystemPost for lines that are written back to back
+// while the table waits for the next step: one statement for the lot, where each
+// was a round trip. The lines share a row anchor and have no plan or scene. It
+// returns the posts written, oldest first, and announces none: the caller
+// broadcasts them (broadcastSystemPost), so that it can send other events between.
+//
+// Failure keeps EmitSystemPost's rule, line by line: a statement that fails wrote
+// nothing, so each line is then posted alone and only the ones that fail are
+// dropped, each with its warning.
+func writeSystemPosts(
+	ctx context.Context,
+	q *dbgen.Queries,
+	gameID int64,
+	rowNumber *int16,
+	lines []systemPostLine,
+) []dbgen.ScenePost {
+	type row struct {
+		Body       string          `json:"body"`
+		Severity   int32           `json:"severity"`
+		SystemCode string          `json:"system_code"`
+		SystemData json.RawMessage `json:"system_data"`
+	}
+	rows := make([]row, 0, len(lines))
+	for _, l := range lines {
+		body, refs := normalizeLogBody(l.body)
+		raw, ok := encodeSystemData(ctx, l.code, gameID, l.data, refs)
+		if !ok {
+			continue
+		}
+		rows = append(rows, row{Body: body, Severity: l.severity, SystemCode: l.code, SystemData: raw})
+	}
+
+	encoded, err := json.Marshal(rows)
+	if err == nil {
+		var posts []dbgen.ScenePost
+		posts, err = q.CreateSystemPosts(ctx, dbgen.CreateSystemPostsParams{
+			GameID: gameID, RowNumber: rowNumber, Posts: encoded,
+		})
+		if err == nil {
+			// Ids follow the lines' order; RETURNING's order is not promised.
+			slices.SortFunc(posts, func(a, b dbgen.ScenePost) int { return cmp.Compare(a.ID, b.ID) })
+			return posts
+		}
+	}
+	loggerFromContext(ctx).WarnContext(ctx, "chat log batch failed; posting its lines one at a time",
+		"game_id", gameID, "row_number", rowNumber, "lines", len(rows), "err", err)
+
+	posts := make([]dbgen.ScenePost, 0, len(rows))
+	for _, r := range rows {
+		post, err := q.CreateSystemPost(ctx, dbgen.CreateSystemPostParams{
+			GameID:     gameID,
+			Body:       r.Body,
+			RowNumber:  rowNumber,
+			Severity:   r.Severity,
+			SystemCode: &r.SystemCode,
+			SystemData: r.SystemData,
+		})
+		if err != nil {
+			warnSystemPostDropped(ctx, r.SystemCode, gameID, rowNumber, nil, nil, err)
+			continue
+		}
+		posts = append(posts, post)
+	}
+	return posts
 }
 
 // EmitSystemPostPinging is EmitSystemPost for a post that pings players: the

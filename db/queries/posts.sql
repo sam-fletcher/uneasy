@@ -94,6 +94,24 @@ INSERT INTO scene_posts (
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE(sqlc.arg(mentioned_player_ids)::BIGINT[], '{}'))
 RETURNING *;
 
+-- name: CreateSystemPosts :many
+-- A run of system posts written as one statement, for the lines that are written
+-- back to back while the table waits (the ranking update's narration and "Row N
+-- begins"). posts is a JSON array of {body, severity, system_code, system_data};
+-- they share a row anchor and have no plan or scene. Ids are assigned in array
+-- order, which is the order the chat shows them in; RETURNING's own order is not
+-- promised, so the caller sorts by id.
+INSERT INTO scene_posts (game_id, body, row_number, severity, system_code, system_data)
+SELECT sqlc.arg(game_id)::BIGINT,
+       line.post->>'body',
+       sqlc.narg(row_number)::SMALLINT,
+       (line.post->>'severity')::INTEGER,
+       line.post->>'system_code',
+       NULLIF(line.post->'system_data', 'null'::JSONB)
+FROM jsonb_array_elements(sqlc.arg(posts)::JSONB) WITH ORDINALITY AS line(post, position)
+ORDER BY line.position
+RETURNING *;
+
 -- name: ListGamePosts :many
 SELECT * FROM scene_posts
 WHERE game_id = $1

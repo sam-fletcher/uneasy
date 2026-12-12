@@ -395,7 +395,9 @@ func PreparePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		ctx := r.Context()
+		// The turn's log lines name the player; they are in hand already.
+		ctx := withKnownPlayers(r.Context(), *player)
+		r = r.WithContext(ctx)
 
 		notes := ""
 		if body.PreparationNotes != nil {
