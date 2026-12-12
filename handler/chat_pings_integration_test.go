@@ -728,7 +728,9 @@ func TestPingTick_IgnoresAMutedWaitAndLeavesTheWaitAlone(t *testing.T) {
 	ps.age(t, idOf(out))
 	_, err = ps.pool.Exec(
 		ctx,
-		`UPDATE pending_notifications SET due_at = now() - interval '1 minute' WHERE player_id = $1`,
+		`UPDATE pending_notifications
+		 SET first_waiting_at = now() - interval '61 minutes', due_at = now() - interval '1 minute'
+		 WHERE player_id = $1`,
 		ps.pid(1),
 	)
 	require.NoError(t, err)
@@ -768,7 +770,9 @@ func TestPingTick_ASameTickWaitAndPingShareOnePush(t *testing.T) {
 	ps.age(t, idOf(out))
 	_, err := ps.pool.Exec(
 		ctx,
-		`UPDATE pending_notifications SET due_at = now() - interval '1 minute' WHERE player_id = $1`,
+		`UPDATE pending_notifications
+		 SET first_waiting_at = now() - interval '61 minutes', due_at = now() - interval '1 minute'
+		 WHERE player_id = $1`,
 		ps.pid(1),
 	)
 	require.NoError(t, err)
@@ -782,7 +786,7 @@ func TestPingTick_ASameTickWaitAndPingShareOnePush(t *testing.T) {
 	name := ps.tg.Players[0].DisplayName
 	assert.Equal(
 		t,
-		"The game is waiting on you at the table with "+name+" · "+name+" mentioned you",
+		"Waiting on you for an hour at the table with "+name+" · "+name+" mentioned you",
 		got[0].payload.Body,
 	)
 	assert.True(t, ps.announced(t, idOf(out), ps.pid(1)))

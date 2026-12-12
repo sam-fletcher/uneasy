@@ -204,6 +204,11 @@ type Marginalium struct {
 	Title    *string            `db:"title" json:"title"`
 }
 
+type NotificationStat struct {
+	Name  string `db:"name" json:"name"`
+	Count int64  `db:"count" json:"count"`
+}
+
 type OpsBackupStatus struct {
 	ID            bool               `db:"id" json:"id"`
 	LastSuccessAt pgtype.Timestamptz `db:"last_success_at" json:"last_success_at"`
@@ -248,6 +253,7 @@ type PendingNotification struct {
 	Muted          bool               `db:"muted" json:"muted"`
 	Step           int16              `db:"step" json:"step"`
 	LastSentAt     pgtype.Timestamptz `db:"last_sent_at" json:"last_sent_at"`
+	LastOne        bool               `db:"last_one" json:"last_one"`
 }
 
 type Plan struct {

@@ -16,23 +16,35 @@ RETURNING *;
 -- name: DeletePushSubscriptionByEndpoint :exec
 DELETE FROM push_subscriptions WHERE endpoint = $1 AND account_id = $2;
 
--- name: DeletePushSubscriptionByID :exec
-DELETE FROM push_subscriptions WHERE id = $1;
+-- name: PrunePushSubscription :exec
+-- Deletes a subscription the push service reports gone (404/410) and counts it,
+-- in one statement so that two ticks finding the same one count it once.
+WITH gone AS (
+  DELETE FROM push_subscriptions WHERE id = sqlc.arg(id)::BIGINT RETURNING id
+)
+INSERT INTO notification_stats (name, count)
+SELECT 'subscription_gone', count(*) FROM gone
+HAVING count(*) > 0
+ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.count;
 
 -- name: UpsertPendingNotification :exec
 -- Starts a waitee's ladder, skipping accounts with notifications off via the
--- join — if they turn them on mid-wait, the next tick picks them up, since ON
--- CONFLICT DO NOTHING only no-ops when a row already exists, not when the join
--- comes up empty. first_waiting_at is the tick's scheduled slot, not now(), and
--- due_at is the first reminder's time (handler/reminder_ladder.go).
-INSERT INTO pending_notifications (player_id, game_id, first_waiting_at, due_at)
+-- join — if they turn them on mid-wait, the next tick picks them up, since the
+-- join coming up empty inserts and updates nothing. first_waiting_at is the
+-- tick's scheduled slot, not now(), and due_at is the first reminder's time
+-- (handler/reminder_ladder.go).
+--
+-- A row that already exists keeps its ladder: only last_one follows the wait,
+-- and the WHERE leaves an unchanged row unwritten.
+INSERT INTO pending_notifications AS pn (player_id, game_id, first_waiting_at, due_at, last_one)
 SELECT p.id, sqlc.arg(game_id)::BIGINT,
-       sqlc.arg(slot)::timestamptz, sqlc.arg(due_at)::timestamptz
+       sqlc.arg(slot)::timestamptz, sqlc.arg(due_at)::timestamptz, sqlc.arg(last_one)::BOOLEAN
 FROM players p
 JOIN accounts a ON a.id = p.account_id
 WHERE p.id = sqlc.arg(player_id)::BIGINT
   AND a.notifications_on
-ON CONFLICT (player_id) DO NOTHING;
+ON CONFLICT (player_id) DO UPDATE SET last_one = EXCLUDED.last_one
+WHERE pn.last_one IS DISTINCT FROM EXCLUDED.last_one;
 
 -- name: DeleteDepartedPendingNotifications :exec
 -- Clears the timer for anyone in game_id no longer named by ComputeWaitState
@@ -42,11 +54,25 @@ ON CONFLICT (player_id) DO NOTHING;
 -- of day is that player's usual hour. Accepted gaps (owner, 2026-12-12): a move
 -- made before any tick saw the wait is never stamped, and a game ending stamps
 -- everyone who was waited on.
+--
+-- Each wait that ends is also counted by the reminder it ended after, in this
+-- statement so that it is counted by whichever tick deleted it and no other.
+-- _no_push marks a wait whose reminders had no device to go to.
 WITH departed AS (
   DELETE FROM pending_notifications
   WHERE game_id = sqlc.arg(game_id)::BIGINT
     AND player_id != ALL(sqlc.arg(player_ids)::BIGINT[])
-  RETURNING player_id
+  RETURNING player_id, step, last_sent_at
+),
+counted AS (
+  INSERT INTO notification_stats (name, count)
+  SELECT 'wait_ended_after_' || step
+           || CASE WHEN step > 0 AND last_sent_at IS NULL THEN '_no_push' ELSE '' END,
+         count(*)
+  FROM departed
+  GROUP BY 1
+  ORDER BY 1
+  ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.count
 )
 UPDATE accounts
 SET last_moved_at = sqlc.arg(slot)::timestamptz
@@ -60,24 +86,33 @@ WHERE accounts.id = p.account_id;
 -- while still waiting re-inserts on the next reconcile tick.
 DELETE FROM pending_notifications WHERE player_id = $1;
 
--- name: ListDueNotificationsWithSubscriptions :many
--- One row per (due notification, push_subscription) pair. A player with no
--- subscriptions yet still gets exactly one row (subscription fields NULL) via
--- the LEFT JOIN, so the caller still moves their ladder on even though there is
--- nothing to send.
+-- name: ListNotificationWaits :many
+-- Every wait of every account this tick may push to, one row per (wait,
+-- push_subscription): the accounts with a reminder due at slot, and
+-- ping_account_ids, those with a ping to send. A push lists all of an account's
+-- waits, due or not, so they all come back. An account with no subscriptions
+-- still gets one row per wait (subscription fields NULL) via the LEFT JOIN, so
+-- its ladders still move on.
 --
--- A row whose step has reached steps has had its last reminder: it is never
--- selected again, and stays until the player acts or the game ends, which is
--- what lets ListPlayerActivityByGame report the state. Quiet hours are not
--- applied here; the caller holds those rows back untouched.
+-- Muted waits and ended games are never listed. A row whose step has reached
+-- steps has had its last reminder: it is listed but never due, and stays until
+-- the player acts or the game ends, which is what lets ListPlayerActivityByGame
+-- report the state. Quiet hours are not applied here.
 --
+-- tablemates is the push's wording, in seat order (GetPlayersByGame).
 -- last_moved_at and last_active_at feed the usual hour of the later steps.
 SELECT
   pn.player_id,
   pn.game_id,
   pn.step,
   pn.first_waiting_at,
-  g.join_code,
+  pn.due_at,
+  pn.last_one,
+  ARRAY(
+    SELECT o.display_name FROM players o
+    WHERE o.game_id = pn.game_id AND o.id <> pn.player_id
+    ORDER BY o.joined_at, o.id
+  )::TEXT[] AS tablemates,
   a.id AS account_id,
   a.notifications_on,
   a.time_zone,
@@ -93,20 +128,71 @@ JOIN games g ON g.id = pn.game_id
 JOIN players p ON p.id = pn.player_id
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN push_subscriptions ps ON ps.account_id = a.id
-WHERE pn.due_at <= sqlc.arg(slot)::timestamptz
-  AND NOT pn.muted
-  AND pn.step < sqlc.arg(steps)::int
-ORDER BY pn.player_id;
+WHERE NOT pn.muted
+  AND g.phase <> 'ended'
+  AND (
+    a.id = ANY(sqlc.arg(ping_account_ids)::BIGINT[])
+    OR a.id IN (
+      SELECT dp.account_id
+      FROM pending_notifications d
+      JOIN players dp ON dp.id = d.player_id
+      WHERE d.due_at <= sqlc.arg(slot)::timestamptz
+        AND NOT d.muted
+        AND d.step < sqlc.arg(steps)::int
+    )
+  )
+ORDER BY a.id, pn.first_waiting_at, pn.game_id, ps.id;
 
--- name: AdvancePendingNotification :exec
--- Moves a wait up its ladder after a reminder came due: how many have now
--- counted, when the next is due, and when a push last actually went (NULL
--- leaves it as it was: there was no device to send to).
-UPDATE pending_notifications
-SET step = sqlc.arg(step)::int,
-    due_at = sqlc.arg(due_at)::timestamptz,
-    last_sent_at = COALESCE(sqlc.narg(sent_at)::timestamptz, last_sent_at)
-WHERE player_id = sqlc.arg(player_id)::BIGINT;
+-- name: AdvancePendingNotifications :many
+-- Moves waits up their ladders, the i-th from from_steps[i] to to_steps[i], and
+-- returns the players it moved. It runs before the send and only the waits it
+-- returns count as reminded: the step check, re-made under the row lock, means
+-- two overlapping ticks cannot both send or count one, and a wait deleted since
+-- it was listed is not returned. waiting_since tells a wait from one that ended
+-- and was re-made at the same step in between.
+--
+-- rides[i] marks a ride-along: it moves only with a push that is going anyway,
+-- for a due wait this statement moved or for a ping (pinged). Otherwise the tick
+-- that took the due wait would leave this one a reminder sent alone.
+--
+-- sent_at is when the push goes (NULL leaves last_sent_at as it was: there is no
+-- device to send to).
+WITH moves AS (
+  SELECT unnest(sqlc.arg(player_ids)::BIGINT[]) AS player_id,
+         unnest(sqlc.arg(waiting_since)::timestamptz[]) AS first_waiting_at,
+         unnest(sqlc.arg(from_steps)::INT[]) AS from_step,
+         unnest(sqlc.arg(to_steps)::INT[]) AS to_step,
+         unnest(sqlc.arg(due_ats)::timestamptz[]) AS due_at,
+         unnest(sqlc.arg(rides)::BOOLEAN[]) AS rides
+),
+owed AS (
+  UPDATE pending_notifications pn
+  SET step = m.to_step,
+      due_at = m.due_at,
+      last_sent_at = COALESCE(sqlc.narg(sent_at)::timestamptz, pn.last_sent_at)
+  FROM moves m
+  WHERE NOT m.rides
+    AND pn.player_id = m.player_id
+    AND pn.first_waiting_at = m.first_waiting_at
+    AND pn.step = m.from_step
+  RETURNING pn.player_id
+),
+riding AS (
+  UPDATE pending_notifications pn
+  SET step = m.to_step,
+      due_at = m.due_at,
+      last_sent_at = COALESCE(sqlc.narg(sent_at)::timestamptz, pn.last_sent_at)
+  FROM moves m
+  WHERE m.rides
+    AND (sqlc.arg(pinged)::BOOLEAN OR EXISTS (SELECT 1 FROM owed))
+    AND pn.player_id = m.player_id
+    AND pn.first_waiting_at = m.first_waiting_at
+    AND pn.step = m.from_step
+  RETURNING pn.player_id
+)
+SELECT player_id FROM owed
+UNION ALL
+SELECT player_id FROM riding;
 
 -- name: GetPendingNotification :one
 SELECT * FROM pending_notifications WHERE player_id = $1;
@@ -162,7 +248,7 @@ ORDER BY pn.game_id;
 -- A row read before it is due is simply not selected, and is never re-armed:
 -- once `post_id <= last_read_post_id` it stays out for good unless "Unread from
 -- here" moves the marker back, which re-arms it on purpose.
-SELECT pm.post_id, pm.player_id, a.time_zone
+SELECT pm.post_id, pm.player_id, a.id AS account_id, a.time_zone
 FROM post_mentions pm
 JOIN scene_posts sp ON sp.id = pm.post_id
 JOIN players p ON p.id = pm.player_id

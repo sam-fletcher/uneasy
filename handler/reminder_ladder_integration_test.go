@@ -41,11 +41,18 @@ func newLadderGame(t *testing.T) *ladderGame {
 	tg := newTestGame(t, q, 2)
 	g := &ladderGame{
 		t: t, pool: pool, q: q, store: db.NewStore(pool), tg: tg,
-		waitee: tg.Players[0], sent: capturePushes(t), london: zoneNamed(t, "Europe/London"),
+		sent: capturePushes(t), london: zoneNamed(t, "Europe/London"),
 	}
-	subscribeDevice(t, q, g.waitee.AccountID, "https://push.test/ladder")
-	g.setZone(g.waitee.AccountID, "Europe/London")
+	g.watch(tg.Players[0])
 	return g
+}
+
+// watch makes player the one whose pushes are followed, with one device.
+func (g *ladderGame) watch(player dbgen.Player) {
+	g.t.Helper()
+	g.waitee = player
+	subscribeDevice(g.t, g.q, player.AccountID, "https://push.test/ladder")
+	g.setZone(player.AccountID, "Europe/London")
 }
 
 func (g *ladderGame) exec(sql string, args ...any) {

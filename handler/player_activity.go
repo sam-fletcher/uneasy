@@ -111,7 +111,7 @@ func timePtr(ts pgtype.Timestamptz) *time.Time {
 
 // buildPlayerActivity converts ListPlayerActivityByGame rows into the served
 // shape. Split out from its caller so the verdict logic is unit-testable
-// without a database (mirrors formatDiscordMessage / buildPushPayload).
+// without a database (mirrors formatDiscordMessage / composePush).
 func buildPlayerActivity(rows []dbgen.ListPlayerActivityByGameRow) []model.PlayerActivity {
 	out := make([]model.PlayerActivity, 0, len(rows))
 	for _, row := range rows {

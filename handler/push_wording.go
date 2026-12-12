@@ -1,0 +1,355 @@
+package handler
+
+// push_wording.go — what a push says. One push goes to an account per tick and
+// speaks for every table it has something to say about (owner, 2026-12-12).
+// Everything here is pure: push_notifications.go gathers the facts.
+//
+// A push never quotes chat or game text: a ping names who spoke, a scene who
+// began it and which peers, and a wait only how long and who is at the table.
+// Tables are told apart by the other players' names, never the join code.
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// The titles. A title says how far up the ladder a single table's wait is.
+const (
+	pushTitle      = "Uneasy — your move"
+	stillPushTitle = "Uneasy — still your move"
+	lastPushTitle  = "Uneasy — last reminder"
+
+	// mentionTitle is the title of a push that is only about pings. A ping never
+	// quotes the message (owner, 2026-12-05).
+	mentionTitle = "Uneasy — you were mentioned"
+
+	// sceneTitle is the title of a push that is (or leads with) a scene's start.
+	// Its words are the owner's (2026-12-07, DECISIONS "Setting a scene").
+	sceneTitle = "Uneasy — a scene with you"
+)
+
+// lastOneFromStep is the first reminder that says "you're the last one" (owner,
+// 2026-12-12).
+const lastOneFromStep = 3
+
+// pushPayload is the JSON body of every push message this server sends. The
+// service worker reads title/body directly into showNotification, tag so a
+// repeat ping replaces rather than stacks, and url as the deep link for
+// notificationclick. A worker from an older build reads the same four fields.
+type pushPayload struct {
+	Title string `json:"title"`
+	Body  string `json:"body"`
+	Tag   string `json:"tag"`
+	URL   string `json:"url"`
+}
+
+// pushTable is what one push has to say about one table: a move the game is
+// waiting on, pings, or both.
+type pushTable struct {
+	gameID int64
+	// others are the display names of everyone at the table but the recipient.
+	others []string
+	move   *pushMove
+	ping   *pushPing
+}
+
+// pushMove is the recipient's unanswered wait at a table.
+type pushMove struct {
+	waited time.Duration
+	// count is how many reminders have counted, this push's included.
+	count int
+	// reminded: this push is the wait's next reminder. A listed wait that isn't
+	// due, or has had its last, is not.
+	reminded bool
+	// lastOne: others owed this step too and have acted.
+	lastOne bool
+}
+
+func (m pushMove) saysLastOne() bool { return m.lastOne && m.count >= lastOneFromStep }
+
+func (m pushMove) isLastReminder() bool { return m.reminded && m.count >= reminderSteps }
+
+// pushPing is the pings due at a table.
+type pushPing struct {
+	// authors are the pinging players, never a peer's name, in order of first
+	// mention.
+	authors []string
+	// scene is the latest turn scene whose start pinged, or nil.
+	scene *pushScene
+}
+
+// pushScene names a scene's start: who began it, which of its peers the
+// recipient plays (own) and which nobody does yet (free).
+type pushScene struct {
+	focus     string
+	own, free []string
+}
+
+// composePush words one push for one account. tables is every table it has
+// something to say about, longest wait first, and is never empty.
+//
+// A push that is a reminder leads with the move. One sent only for a ping leads
+// with the ping and keeps its title, naming the waiting moves after it.
+//
+// One table keeps that table's tag and link, so it replaces the last push about
+// it. Several share a tag and open the profile, which lists the tables.
+func composePush(tables []pushTable) pushPayload {
+	var moves, pings []pushTable
+	reminding := false
+	for _, t := range tables {
+		if t.move != nil {
+			moves = append(moves, t)
+			reminding = reminding || t.move.reminded
+		}
+		if t.ping != nil {
+			pings = append(pings, t)
+		}
+	}
+
+	var title, body string
+	if reminding {
+		title, body = reminderTitleAndBody(moves, pings)
+	} else {
+		title, body = pingLedTitleAndBody(moves, pings)
+	}
+
+	p := pushPayload{Title: title, Body: body, Tag: "tables", URL: "/profile"}
+	if len(tables) == 1 {
+		p.Tag = fmt.Sprintf("game-%d", tables[0].gameID)
+		p.URL = fmt.Sprintf("/table/%d", tables[0].gameID)
+	}
+	return p
+}
+
+// encodePush is composePush as it goes on the wire.
+func encodePush(tables []pushTable) ([]byte, error) {
+	return json.Marshal(composePush(tables))
+}
+
+// reminderTitleAndBody words a push that is a reminder. With one waiting table
+// the body is a sentence, and pings at that table are short suffixes to it; with
+// several it is a list of tables.
+func reminderTitleAndBody(moves, pings []pushTable) (title, body string) {
+	var parts []string
+	if len(moves) == 1 {
+		only := moves[0]
+		title = reminderTitle(only.move.count)
+		body = moveSentence(only)
+		if only.ping != nil {
+			body += pingSuffix(*only.ping)
+		}
+		for _, t := range pings {
+			if t.gameID != only.gameID {
+				parts = append(parts, pingBody(t))
+			}
+		}
+	} else {
+		title = fmt.Sprintf("Uneasy — your move at %d tables", len(moves))
+		entries := make([]string, 0, len(moves))
+		for _, t := range moves {
+			entries = append(entries, moveEntry(t))
+		}
+		body = "Waiting " + strings.Join(entries, " · ")
+		for _, t := range pings {
+			parts = append(parts, pingBody(t))
+		}
+	}
+	var bodySb159 strings.Builder
+	for _, p := range parts {
+		bodySb159.WriteString(" · " + p)
+	}
+	body += bodySb159.String()
+	return title, body
+}
+
+func reminderTitle(count int) string {
+	switch {
+	case count >= reminderSteps:
+		return lastPushTitle
+	case count > 1:
+		return stillPushTitle
+	default:
+		return pushTitle
+	}
+}
+
+// moveSentence words the only waiting table of a reminder:
+//
+//	"Waiting on you for an hour at the table with otto and wren"
+//	"Waiting on you for 3 days at the table with wren. You're the last one"
+func moveSentence(t pushTable) string {
+	body := "Waiting on you for " + waitedFor(t.move.waited) + atTheTableWith(t.others)
+	if t.move.saysLastOne() {
+		body += ". You're the last one"
+	}
+	if t.move.isLastReminder() {
+		body += ". This is the last reminder for this move"
+	}
+	return body
+}
+
+// moveEntry words one table of several: "a day with otto and wren (you're the
+// last one)".
+func moveEntry(t pushTable) string {
+	with := " at a table" // no names to tell it by
+	if len(t.others) > 0 {
+		with = " with " + joinNames(t.others)
+	}
+	var notes []string
+	if t.move.saysLastOne() {
+		notes = append(notes, "you're the last one")
+	}
+	if t.move.isLastReminder() {
+		notes = append(notes, "last reminder for this move")
+	}
+	entry := waitedFor(t.move.waited) + with
+	if len(notes) > 0 {
+		entry += " (" + strings.Join(notes, ", ") + ")"
+	}
+	return entry
+}
+
+// pingLedTitleAndBody words a push sent for a ping: each pinged table, then any
+// moves waiting.
+//
+//	"otto mentioned you at the table with wren · Your move too: 3 hours with mae"
+func pingLedTitleAndBody(moves, pings []pushTable) (title, body string) {
+	title = mentionTitle
+	parts := make([]string, 0, len(pings)+1)
+	for _, t := range pings {
+		if t.ping.scene != nil {
+			title = sceneTitle
+		}
+		parts = append(parts, pingBody(t))
+	}
+	if len(moves) > 0 {
+		entries := make([]string, 0, len(moves))
+		for _, t := range moves {
+			entries = append(entries, moveEntry(t))
+		}
+		parts = append(parts, "Your move too: "+strings.Join(entries, "; "))
+	}
+	return title, strings.Join(parts, " · ")
+}
+
+// pingBody words one table's pings on their own. A scene's start leads, then
+// chat pings follow as the same " · otto mentioned you" suffix a reminder gets.
+func pingBody(t pushTable) string {
+	if s := t.ping.scene; s != nil {
+		body := sceneBody(t.others, s.focus, s.own, s.free)
+		if len(t.ping.authors) > 0 {
+			body += mentionSuffix(t.ping.authors)
+		}
+		return body
+	}
+	return mentionBody(t.others, t.ping.authors)
+}
+
+// pingSuffix is what a reminder's sentence gains for pings at its own table: a
+// scene's start first, then chat pings.
+func pingSuffix(p pushPing) string {
+	var body string
+	if p.scene != nil {
+		body = sceneSuffix(p.scene.focus)
+	}
+	if len(p.authors) > 0 {
+		body += mentionSuffix(p.authors)
+	}
+	return body
+}
+
+// waitedFor words how long a wait has run, rounded down.
+func waitedFor(d time.Duration) string {
+	const day = 24 * time.Hour
+	switch hours := int(d / time.Hour); {
+	case d < time.Hour:
+		return "under an hour"
+	case hours == 1:
+		return "an hour"
+	case d < day:
+		return fmt.Sprintf("%d hours", hours)
+	case d < 2*day:
+		return "a day"
+	default:
+		return fmt.Sprintf("%d days", int(d/day))
+	}
+}
+
+// atTheTableWith is the tail that tells one table from another, or "" when there
+// are no names (a solo roster, or a failed roster read).
+func atTheTableWith(others []string) string {
+	if len(others) == 0 {
+		return ""
+	}
+	return " at the table with " + joinNames(others)
+}
+
+// joinNames words a list of names the way every push does: two at most, the
+// rest counted ("wren", "otto and wren", "otto, wren and 2 others").
+func joinNames(names []string) string {
+	switch {
+	case len(names) == 0:
+		return ""
+	case len(names) <= 2:
+		return strings.Join(names, " and ")
+	default:
+		rest := len(names) - 2
+		noun := "others"
+		if rest == 1 {
+			noun = "other"
+		}
+		return fmt.Sprintf("%s, %s and %d %s", names[0], names[1], rest, noun)
+	}
+}
+
+// mentionBody words the ping push: who pinged (the authors), then the table:
+//
+//	"otto mentioned you at the table with wren"
+func mentionBody(others, authors []string) string {
+	return joinNames(authors) + " mentioned you" + atTheTableWith(others)
+}
+
+// mentionSuffix is what a body gains when a ping is due in the same tick for the
+// same table.
+func mentionSuffix(authors []string) string {
+	return " · " + joinNames(authors) + " mentioned you"
+}
+
+// sceneBody words the push for a turn scene's start, worked out at send time
+// (the scene's peers can change hands between the post and the push). It never
+// quotes the situation (hidden from the lock screen, as no ping quotes its
+// message), and has three cases:
+//
+//	their own peers:    "alice began a scene with Ser Ott"  (two: "… Ser Ott and Dame Orr")
+//	else free peers:    "alice began a scene, with Brother Aldric free to play"
+//	else (taken since): "alice began a scene"
+//
+// then the same " at the table with …" tail as every other push.
+//
+// If the focus player's name can't be read the body is "A scene began": the
+// scene's title still says what it is, and the push never carries an empty name.
+func sceneBody(others []string, focus string, own, free []string) string {
+	body := focus + " began a scene"
+	if focus == "" {
+		body = "A scene began"
+		own, free = nil, nil // without a name the peers have nothing to hang from
+	}
+	switch {
+	case len(own) > 0:
+		body += " with " + joinNames(own)
+	case len(free) > 0:
+		body += ", with " + joinNames(free) + " free to play"
+	}
+	return body + atTheTableWith(others)
+}
+
+// sceneSuffix is what a reminder's sentence gains for a scene's start at its
+// table: the same one-push rule as chat pings.
+func sceneSuffix(focus string) string {
+	if focus == "" {
+		return " · a scene began"
+	}
+	return " · " + focus + " began a scene"
+}

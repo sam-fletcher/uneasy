@@ -313,7 +313,9 @@ func (ps *pingScene) dueWait(t *testing.T, i int, muted bool) {
 		require.EqualValues(t, 1, n)
 	}
 	_, err := ps.pool.Exec(ctx,
-		`UPDATE pending_notifications SET due_at = now() - interval '1 minute' WHERE player_id = $1`, ps.pid(i))
+		`UPDATE pending_notifications
+		 SET first_waiting_at = now() - interval '61 minutes', due_at = now() - interval '1 minute'
+		 WHERE player_id = $1`, ps.pid(i))
 	require.NoError(t, err)
 }
 
@@ -329,7 +331,8 @@ func TestSceneStartPing_ADueWaitWinsAndGainsASceneSuffix(t *testing.T) {
 	require.Len(t, got, 1, "one push, not a wait and a scene")
 	assert.Equal(t, pushTitle, got[0].payload.Title, "the wait's title wins")
 	assert.Equal(t,
-		"The game is waiting on you at the table with "+ps.name(0)+" and "+ps.name(2)+" · "+ps.name(0)+" began a scene",
+		"Waiting on you for an hour at the table with "+ps.name(0)+" and "+ps.name(2)+
+			" · "+ps.name(0)+" began a scene",
 		got[0].payload.Body)
 	assert.True(t, ps.announced(t, post, ps.pid(1)))
 }
@@ -349,7 +352,7 @@ func TestSceneStartPing_AWaitAndAChatPingBothFollow(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Equal(t, pushTitle, got[0].payload.Title)
 	assert.Equal(t,
-		"The game is waiting on you at the table with "+ps.name(0)+" and "+ps.name(2)+
+		"Waiting on you for an hour at the table with "+ps.name(0)+" and "+ps.name(2)+
 			" · "+ps.name(0)+" began a scene · "+ps.name(0)+" mentioned you",
 		got[0].payload.Body, "the scene's suffix, then the chat ping's")
 }
@@ -466,23 +469,28 @@ func TestSceneStartPing_AnUnreadableSceneStillWordsAScenePush(t *testing.T) {
 	ctx := context.Background()
 	gone := int64(987654321)
 	g := &pingGroup{playerID: ps.pid(1), gameID: ps.tg.Game.ID, sceneID: &gone}
+	others := tablematesOf(ctx, ps.q, slog.Default(), ps.tg.Game.ID, ps.pid(1))
+	table := ps.name(0) + " and " + ps.name(2)
+	push := func(move *pushMove) pushPayload {
+		return composePush([]pushTable{
+			{gameID: ps.tg.Game.ID, others: others, move: move, ping: pingWords(ctx, ps.q, slog.Default(), g)},
+		})
+	}
 
-	title, body := pingTitleAndBody(ctx, ps.q, slog.Default(), g)
-	assert.Equal(t, sceneTitle, title)
-	assert.Equal(t, "A scene began at the table with "+ps.name(0)+" and "+ps.name(2), body)
-	assert.NotContains(t, body, "mentioned")
+	got := push(nil)
+	assert.Equal(t, sceneTitle, got.Title)
+	assert.Equal(t, "A scene began at the table with "+table, got.Body)
+	assert.NotContains(t, got.Body, "mentioned")
 
 	g.authors = []string{ps.name(2)}
-	_, body = pingTitleAndBody(ctx, ps.q, slog.Default(), g)
-	assert.Equal(
-		t,
-		"A scene began at the table with "+ps.name(0)+" and "+ps.name(2)+" · "+ps.name(2)+" mentioned you",
-		body,
-	)
-
 	assert.Equal(t,
-		"The game is waiting on you at the table with "+ps.name(0)+" and "+ps.name(2)+" · a scene began",
-		waitBodyWithPings(ctx, ps.q, slog.Default(), ps.pid(1), ps.tg.Game.ID, &pingGroup{sceneID: &gone}))
+		"A scene began at the table with "+table+" · "+ps.name(2)+" mentioned you",
+		push(nil).Body)
+
+	g.authors = nil
+	assert.Equal(t,
+		"Waiting on you for an hour at the table with "+table+" · a scene began",
+		push(&pushMove{waited: time.Hour, count: 1, reminded: true}).Body)
 }
 
 // The focus player's name comes from their player row, not the roster, so the

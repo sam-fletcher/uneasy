@@ -44,6 +44,16 @@ type WaitState struct {
 	Phase           GamePhase     `json:"phase"`
 	Kind            WaitStateKind `json:"kind"`
 	ActingPlayerIDs []int64       `json:"acting_player_ids,omitempty"`
+	// LastOfSeveral: one player owes this step, and it is because the others who
+	// owed it have acted (a reminder says "you're the last one"; never sent to a
+	// client). Set only for steps where that follows from the game's state: the
+	// Prologue's choosing and closing and the end-game vote, which open with
+	// every player owing and shrink only as they act, and a Shake-Up reaction
+	// round in which another player has already picked. False everywhere else,
+	// even where it may be true: most kinds run several steps in a row under one
+	// name (a festivity guest choosing after others owed a turn), and a wrong
+	// "last one" is worse than none.
+	LastOfSeveral bool `json:"-"`
 	// TitlePlanType is the RowState's, carried so the profile list can title a
 	// table from the one computation it already runs per table. Main event only.
 	TitlePlanType *PlanType `json:"title_plan_type,omitempty"`

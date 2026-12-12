@@ -64,7 +64,10 @@ func computeWaitStateForGame(ctx context.Context, q *dbgen.Queries, game dbgen.G
 		if pErr != nil {
 			return model.WaitState{}, pErr
 		}
-		return model.WaitState{Phase: game.Phase, Kind: kind, ActingPlayerIDs: ids, PrologueRound: round}, nil
+		return model.WaitState{
+			Phase: game.Phase, Kind: kind, ActingPlayerIDs: ids, PrologueRound: round,
+			LastOfSeveral: len(ids) == 1,
+		}, nil
 
 	case model.PhaseMainEvent:
 		// The game row is already loaded above; hand it over rather than let
@@ -79,10 +82,11 @@ func computeWaitStateForGame(ctx context.Context, q *dbgen.Queries, game dbgen.G
 			ActingPlayerIDs: rs.ActingPlayerIDs,
 			TitlePlanType:   rs.TitlePlanType,
 			TitleScene:      rs.TitleScene,
+			LastOfSeveral:   rs.Kind == model.RowStateAwaitEndgameVote && len(rs.ActingPlayerIDs) == 1,
 		}, nil
 
 	case model.PhaseShakeUp:
-		ids, sErr := computeShakeUpWaitees(ctx, q, gameID, &game)
+		ids, lastOfSeveral, sErr := computeShakeUpWaitees(ctx, q, gameID, &game)
 		if sErr != nil {
 			return model.WaitState{}, sErr
 		}
@@ -95,7 +99,9 @@ func computeWaitStateForGame(ctx context.Context, q *dbgen.Queries, game dbgen.G
 				kind = model.WaitKindShakeUpSpending
 			}
 		}
-		return model.WaitState{Phase: game.Phase, Kind: kind, ActingPlayerIDs: ids}, nil
+		return model.WaitState{
+			Phase: game.Phase, Kind: kind, ActingPlayerIDs: ids, LastOfSeveral: lastOfSeveral,
+		}, nil
 
 	case model.PhaseEnded:
 		return model.WaitState{Phase: game.Phase, Kind: model.WaitKindNobody}, nil
@@ -194,46 +200,51 @@ func prologueClosingWaitees(ctx context.Context, q *dbgen.Queries, gameID int64)
 //     spender who must commit; with no open spend yet, whoever's turn it is
 //     to announce (currentShakeUpActor).
 //
+// lastOfSeveral is true only in a reaction round that waits on one reactor after
+// another has picked in it (model.WaitState.LastOfSeveral).
+//
 // Extracted from GetShakeUp's inline composition so the snapshot endpoint and
 // ComputeWaitState share one answer instead of two copies that could drift.
-func computeShakeUpWaitees(ctx context.Context, q *dbgen.Queries, gameID int64, game *dbgen.Game) ([]int64, error) {
+func computeShakeUpWaitees(
+	ctx context.Context, q *dbgen.Queries, gameID int64, game *dbgen.Game,
+) (ids []int64, lastOfSeveral bool, err error) {
 	if game.ShakeUpStep == nil || game.ShakeUpCategory == nil {
-		return nil, nil
+		return nil, false, nil
 	}
 	switch *game.ShakeUpStep {
 	case gamepkg.ShakeUpStepRolling:
 		if openRoll, err := q.GetOpenShakeUpRollByGame(ctx, gameID); err == nil {
-			return []int64{openRoll.ActorID}, nil
+			return []int64{openRoll.ActorID}, false, nil
 		}
 		roller, err := shakeUpNextRoller(ctx, q, gameID, *game.ShakeUpCategory)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if roller == 0 {
-			return nil, nil
+			return nil, false, nil
 		}
-		return []int64{roller}, nil
+		return []int64{roller}, false, nil
 
 	case gamepkg.ShakeUpStepSpending:
 		if open, err := q.GetOpenShakeUpSpend(ctx, gameID); err == nil {
-			pending, pErr := shakeUpPendingReactors(ctx, q, gameID, open)
+			pending, picked, pErr := shakeUpReactionRound(ctx, q, gameID, open)
 			if pErr != nil {
-				return nil, pErr
+				return nil, false, pErr
 			}
 			if !shakeUpGateClosed(pending) {
-				return pending, nil
+				return pending, len(pending) == 1 && picked > 0, nil
 			}
 			// Gate closed: the cost is fixed and only the spender is left to act.
-			return []int64{open.PlayerID}, nil
+			return []int64{open.PlayerID}, false, nil
 		}
 		actor, err := currentShakeUpActor(ctx, q, gameID, *game.ShakeUpCategory)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if actor == 0 {
-			return nil, nil
+			return nil, false, nil
 		}
-		return []int64{actor}, nil
+		return []int64{actor}, false, nil
 	}
-	return nil, nil
+	return nil, false, nil
 }

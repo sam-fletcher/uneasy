@@ -510,24 +510,39 @@ func shakeUpPendingReactors(
 	gameID int64,
 	spend dbgen.ShakeUpSpend,
 ) ([]int64, error) {
+	pending, _, err := shakeUpReactionRound(ctx, q, gameID, spend)
+	return pending, err
+}
+
+// shakeUpReactionRound is shakeUpPendingReactors plus how many players other than
+// the spender have already picked in the current round.
+func shakeUpReactionRound(
+	ctx context.Context,
+	q *dbgen.Queries,
+	gameID int64,
+	spend dbgen.ShakeUpSpend,
+) (pending []int64, others int, err error) {
 	tokens, err := q.ListShakeUpTokensByGame(ctx, gameID)
 	if err != nil {
-		return nil, fmt.Errorf("load tokens: %w", err)
+		return nil, 0, fmt.Errorf("load tokens: %w", err)
 	}
 	picks, err := q.ListPicksForRound(ctx, dbgen.ListPicksForRoundParams{SpendID: spend.ID, Round: spend.Round})
 	if err != nil {
-		return nil, fmt.Errorf("load picks: %w", err)
+		return nil, 0, fmt.Errorf("load picks: %w", err)
 	}
 	picked := make(map[int64]bool, len(picks))
 	for _, p := range picks {
 		picked[p.PlayerID] = true
+		if p.PlayerID != spend.PlayerID {
+			others++
+		}
 	}
-	pending := []int64{}
+	pending = []int64{}
 	for _, t := range tokens {
 		if t.ID == spend.PlayerID || t.ShakeUpTokens < 1 || picked[t.ID] {
 			continue
 		}
 		pending = append(pending, t.ID)
 	}
-	return pending, nil
+	return pending, others, nil
 }
