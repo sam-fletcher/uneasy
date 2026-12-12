@@ -21,6 +21,7 @@
 	import '#lib/components/shared/tapRow.css';
 	import '#lib/components/shared/statusText.css';
 	import type { Snippet } from 'svelte';
+	import InControl from '#lib/components/shared/InControl.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import ToneMark from '#lib/components/shared/ToneMark.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
@@ -84,7 +85,7 @@
 		onfocus={onHover}
 		onblur={onLeave}
 	>
-		{#if markSlot}<span class="row-rank">{@render mark?.()}</span>{/if}
+		{#if markSlot}<span class="row-rank"><InControl>{@render mark?.()}</InControl></span>{/if}
 		<span class="row-text">
 			<span class="row-title">{title}</span>
 			{#if preparedBy.length > 0}

@@ -23,6 +23,7 @@
   button (docs/STYLE_GUIDE.md, "The Prologue").
 -->
 <script lang="ts">
+	import InControl from '#lib/components/shared/InControl.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import '#lib/components/shared/actionButton.css';
@@ -805,7 +806,7 @@
 												{:else}
 													<span class="choice-cards">
 														{#each choice.cards as card, ci (ci)}
-															<span class="slot-cell">{@render cardChip(card)}</span>
+															<span class="slot-cell"><InControl>{@render cardChip(card)}</InControl></span>
 														{/each}
 													</span>
 												{/if}

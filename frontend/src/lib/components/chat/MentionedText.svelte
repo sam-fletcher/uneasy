@@ -43,7 +43,7 @@
 			/>{:else}<span class="mention-unknown">@unknown</span>{/if}{:else}{@const peer = assets.find(
 			(a) => a.id === seg.id,
 		)}{#if peer}<span class="mention-peer" style:color={playerColorByID(peer.owner_id, players)}>
-				<AssetName name={`@${peer.name}`} />
+				<AssetName name={`@${peer.name}`} id={peer.id} />
 			</span>{:else}<span class="mention-unknown">@unknown</span>{/if}{/if}{/each}
 
 <style>

@@ -36,6 +36,7 @@
 	import '#lib/components/shared/tapRow.css';
 	import '#lib/components/shared/statusText.css';
 	import type { Snippet } from 'svelte';
+	import InControl from '#lib/components/shared/InControl.svelte';
 	import HelpGlyph from '#lib/components/HelpGlyph.svelte';
 	import RowMark from './RowMark.svelte';
 
@@ -163,12 +164,12 @@
 			aria-controls={open ? id : undefined}
 			onclick={() => (open = !open)}
 		>
-			{@render headContent()}
+			<InControl>{@render headContent()}</InControl>
 			<RowMark kind="caret" {open} />
 		</button>
 	{:else if action === 'navigate'}
 		<button type="button" class="tap-row row-head" data-reads onclick={onSelect}>
-			{@render headContent()}
+			<InControl>{@render headContent()}</InControl>
 			<RowMark kind="arrow" />
 		</button>
 	{:else}

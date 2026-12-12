@@ -11,8 +11,9 @@
 
 /* Two self-hosted serifs (latin subset, no third-party CDN):
    • IM Fell English — a distressed 17th-century press face. A *display* type:
-     used only for the big cover-style hero. It's a texture face, so it's kept
-     away from small sizes and body text where it reads as noise.
+     used for the big cover-style hero, and for an asset's name on its peek at
+     --text-title. It's a texture face, so it's kept away from small sizes and
+     body text where it reads as noise.
    • Spectral — a screen-optimised old-style serif with a sturdy, legible
      italic. Drives the whole UI: the body default, headings, and prose.
    The app is fully serif. --font-sans / --font-mono below are kept only as
@@ -194,7 +195,7 @@
 	--color-border-warm-antique: var(--gold-700); /* muted antique-gold border/rule — duel die tray, engrailed divider */
 
 	/* ── Typography ──────────────────────────────────────────────────────── */
-	--font-display: 'IM Fell English', Georgia, 'Times New Roman', serif; /* hero only */
+	--font-display: 'IM Fell English', Georgia, 'Times New Roman', serif; /* hero, and an asset peek's name */
 	--font-serif: 'Spectral', Georgia, 'Times New Roman', serif; /* headings + prose */
 	--font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 

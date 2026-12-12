@@ -29,7 +29,10 @@
 
 {#if asset?.is_main_character}
 	<p class="main-character-note" role="note">
-		<AssetName name={asset.name} /> is {#if mine}your{:else}<PlayerName {players} id={asset.owner_id} />'s{/if} main character:
+		<AssetName name={asset.name} id={asset.id} /> is {#if mine}your{:else}<PlayerName
+				{players}
+				id={asset.owner_id}
+			/>'s{/if} main character:
 		{mine ? "you'll" : "they'll"} choose a new one once this plan ends.
 	</p>
 {/if}

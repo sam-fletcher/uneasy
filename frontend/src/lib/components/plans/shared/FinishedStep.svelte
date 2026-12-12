@@ -48,6 +48,7 @@
 <script lang="ts">
 	import '#lib/components/shared/tapRow.css';
 	import { untrack, type Snippet } from 'svelte';
+	import InControl from '#lib/components/shared/InControl.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import { isCut } from './lineFit';
 
@@ -137,8 +138,8 @@
 			onclick={() => (open = !open)}
 			bind:this={buttonEl}
 		>
-			<span class="done-mark">{@render mark()}</span>
-			<span class="done-text" bind:this={textEl}>{@render children()}</span>
+			<span class="done-mark"><InControl>{@render mark()}</InControl></span>
+			<span class="done-text" bind:this={textEl}><InControl>{@render children()}</InControl></span>
 			<RowMark kind="caret" {open} />
 		</button>
 		{#if open && detail}

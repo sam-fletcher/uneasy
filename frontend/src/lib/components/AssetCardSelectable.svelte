@@ -69,6 +69,7 @@
 	import { untrack, type Snippet } from 'svelte';
 	import type { Asset, Marginalium } from '#lib/api/index.js';
 	import type { CardMarks } from '#lib/assetNews.js';
+	import InControl from '#lib/components/shared/InControl.svelte';
 	import NewDot from './shared/NewDot.svelte';
 	import { isBlankAsset, isNeedlesslyAtRisk } from '#lib/assetRisk.js';
 	import { seatForColor } from '#lib/playerColor.js';
@@ -80,6 +81,7 @@
 	import CrownGlyph from './CrownGlyph.svelte';
 	import LogMark from './LogMark.svelte';
 	import DieMark from './shared/DieMark.svelte';
+	import EyeMark from './shared/EyeMark.svelte';
 	import PlayerShape from './shared/PlayerShape.svelte';
 	import RowMark from './shared/RowMark.svelte';
 	import StarMark from './shared/StarMark.svelte';
@@ -451,13 +453,13 @@
 
 			<span class="name-block">
 				<span class="name">
-					{@render leadMarks()}
+					<InControl>{@render leadMarks()}</InControl>
 					<span class="name-text">{asset.name}</span>
 				</span>
 				{#if ownerLabel || ownerNote || dead}
 					<span class="sub">
 						{#if ownerNote}
-							<span class="owner-label">{@render ownerNote()}</span>
+							<span class="owner-label"><InControl>{@render ownerNote()}</InControl></span>
 						{:else if ownerLabel}
 							<span class="owner-label">{ownerLabel}</span>
 						{/if}
@@ -491,20 +493,7 @@
 						title={`${knownSecrets} secret${knownSecrets === 1 ? '' : 's'} you can read`}
 						aria-label={`${knownSecrets} secrets you can read`}
 					>
-						<svg
-							viewBox="0 0 24 24"
-							width="15"
-							height="15"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"
-						>
-							<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-							<circle cx="12" cy="12" r="3" />
-						</svg><span class="sec-num">{knownSecrets}</span>
+						<EyeMark /><span class="sec-num">{knownSecrets}</span>
 						{#if newMarks?.secrets}<NewDot corner small label="a secret newly yours to read" />{/if}
 					</span>
 				{/if}
@@ -515,21 +504,7 @@
 						title={`${hiddenSecrets} secret${hiddenSecrets === 1 ? '' : 's'} hidden from you`}
 						aria-label={`${hiddenSecrets} secrets hidden from you`}
 					>
-						<svg
-							viewBox="0 0 24 24"
-							width="15"
-							height="15"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"
-						>
-							<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-							<circle cx="12" cy="12" r="3" />
-							<line x1="3" y1="21" x2="21" y2="3" />
-						</svg><span class="sec-num">{hiddenSecrets}</span>
+						<EyeMark struck /><span class="sec-num">{hiddenSecrets}</span>
 					</span>
 				{/if}
 				<!-- The note mark and the count of INTACT notes: torn ones show in the
@@ -657,7 +632,7 @@
 											{@const crown = succession?.crown(m.id)}
 											{#if crown}<CrownGlyph mark={crown} size={14} />{/if}
 										{/if}
-										{#if newNoteIDs?.has(m.id)}{@render lineNew(m)}{/if}
+										{#if newNoteIDs?.has(m.id)}<InControl>{@render lineNew(m)}</InControl>{/if}
 									</button>
 								{:else}
 									<!-- Text + crown share a centred line so the glyph sits on the
@@ -910,7 +885,7 @@
 		gap: 0;
 		flex-shrink: 0;
 	}
-	.sec-badge svg {
+	.sec-badge :global(.eye-mark) {
 		vertical-align: -0.18em;
 	}
 	.sec-badge.known {

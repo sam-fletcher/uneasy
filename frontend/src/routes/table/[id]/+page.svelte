@@ -148,6 +148,8 @@
 	import { chipDots } from '#lib/assetNews.js';
 	import { AssetNewsState, ASSET_NEWS_EVENTS } from '#lib/assetNewsState.svelte.js';
 	import { provideSecretCounts } from '#lib/secretCountsContext.js';
+	import { provideAssetPeek, provideAssetPeekLayer } from '#lib/assetPeek.svelte.js';
+	import PeekLayer from '#lib/components/peek/PeekLayer.svelte';
 	import { provideSuccession } from '#lib/successionContext.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { atRiskForPhase, typingIndicatorLabel, typingNames, type TypingWho } from '#lib/tableHeader.js';
@@ -810,6 +812,11 @@
 	// the visible-secrets array. The asset's public secret_count minus this is
 	// the hidden ("struck eye") remainder. Backed by the live `secrets` state.
 	provideSecretCounts(() => secrets);
+
+	// What an asset's name in text opens (the peek): every name below this page reads from here,
+	// and the page draws the card for those that are not in a sheet.
+	provideAssetPeek({ assets: () => assets, players: () => players, secrets: () => secrets });
+	const peekLayer = provideAssetPeekLayer();
 
 	// Publish the line-of-succession crown lookup to the same asset-card + retinue
 	// surfaces (ADR-007, Phase D). Crown role is a whole-game computation over all
@@ -1911,6 +1918,8 @@
 			/>
 		</ShellColumn>
 	</div>
+
+	<PeekLayer layer={peekLayer} />
 
 	<RetinueSheet open={retinueOpenForPlayer !== null} onClose={() => (retinueOpenForPlayer = null)}>
 		{#if retinueOpenForPlayer !== null}

@@ -22,7 +22,7 @@ Shared components.
 | padding, margin, gap | `--space-1` … `--space-6` | `scaleTokens.test.ts` |
 | corner radius | `--radius-piece`, `-control`, `-chip`, `-sheet`, `-dot` | `scaleTokens.test.ts` |
 | widths, heights, breakpoints | `--layout-*` and see **Layout widths** below | `layoutTokens.test.ts` |
-| touch target | `--size-tap` (44px): the smallest a pressable thing may be | `tapTarget.test.ts`, for the shared recipes |
+| touch target | `--size-tap` (44px): the smallest a pressable thing may be. The one exemption is an asset's name in text that opens its peek (see **Inline text**) | `tapTarget.test.ts`, for the shared recipes |
 
 A token's name describes its job rather than its pixels, so tuning a value
 means editing `app.css` and nothing else.
@@ -307,7 +307,7 @@ or to mean "a quieter player".
   - border hover: `color-mix(in srgb, <border> 75%, white)`; a control's is the
     token `--color-border-control-hover`
 - `rgba(0,0,0,…)` / `rgba(255,255,255,…)` washes are fine: they're opacity
-  effects (shadows, scrims), not palette. Only sheets cast shadows.
+  effects (shadows, scrims), not palette. Only sheets and the asset peek cast shadows.
 
 ## Type, gaps and corners
 
@@ -329,7 +329,7 @@ below it.
 | `--text-small` | 14 | secondary lines, log lines, chip names, tab labels, finished steps, **a field's prompt**, the who-line above a step heading |
 | `--text-body` | 16 | chat, step text, **every input** |
 | `--text-heading` | 18 | the open step's heading, sheet titles, the title bar, and the peers of a set piece |
-| `--text-title` | 22 | page titles |
+| `--text-title` | 22 | page titles, and the name on an asset's peek |
 | `--text-display` | fluid | the landing page's cover title only, in `--font-display`: the one documented exception |
 
 Inputs use `--text-body` without exception: iOS Safari zooms the whole page
@@ -567,8 +567,8 @@ for controls, and a record is read, not pressed. `PublicRecord.svelte` and
 
 - **Sizes** are the five `--text-*` steps above. Fonts follow.
 - **Fully serif.** `--font-serif` (Spectral) drives body, headings, prose.
-  `--font-display` (IM Fell English) is texture: the big cover-style hero
-  **only** — never at small sizes.
+  `--font-display` (IM Fell English) is texture: the big cover-style hero, and an
+  asset's name on its peek at `--text-title` (owner, 2026-12-11). Never smaller.
 - **Italic means an asset and nothing else.** Asset and peer names are italic
   in all running text, headings, buttons, chips and log bodies, drawn by
   `<AssetName>` (the log's `**…**` mark renders the same class). Nothing else
@@ -642,7 +642,7 @@ The log is the same table: `renderLogBody` emits the components' classes (`.play
 | Read-only mirror of someone else's step (its chips are `disabled` for the browser, but not `.unavailable`) | As above for where it sits, under the copy's fade (below): a player chip's name and shape keep their hue | As above |
 | Your own name | In your colour like anyone's. "You" and "your" stay plain words (except the bright-gold "Your move") | n/a |
 | A set piece's peers (`<AssetName setPiece>`) | n/a | Italic, deep gold, 18px: the one place an asset takes a colour of its own, because the game is staging the moment two named pieces meet |
-| An asset's own card or sheet title | n/a | Upright: the card is the thing, not a mention of it |
+| An asset's own card or sheet title | n/a | Upright: the card is the thing, not a mention of it. A peek's title is in `--font-display`, centred between its marks |
 | An `<input>` value or `<option>` text | Plain: phone browsers don't reliably style them | Plain |
 | A player's own words (quote, law, rumor, decree, scene text, chat) | Never parsed: stays plain | Never parsed: stays plain, nothing italic |
 | A hidden source, or a player you can't find | `--player-unknown`, upright, no shape | n/a |
@@ -653,6 +653,34 @@ no caller passes anything down. The faint rule for a chip that can't be picked i
 `.unavailable` class (`PlayerChips` sets it from `isDisabled`), never on bare `:disabled`, which a
 read-only mirror's chips also have. A chip lays its children out as flex items with a gap, so a label that mixes words, a name and an asset goes in one `<span>`, or each piece gets the gap. Neither a name nor an asset shows a player colour on a selection:
 a pick is the control's own bright gold, never a player's colour.
+
+**A name that opens its peek** (DECISIONS "Asset peeks", owner, 2026-12-11). An asset's name in
+text can be pressed to read its card without leaving the screen, and typed text stays where it is.
+`AssetName` does this itself when it is given the asset's `id`; a name alone never presses, because
+names are not unique.
+
+- **It looks pressable**: a faint dotted underline in the text's own colour. The line goes solid
+  under a mouse, and the name lifts onto the raised surface while pressed or while its card is open
+  (`.asset-press` in `inlineText.css`). On a sheet, which is already raised, it takes the
+  raised-twice fill (the sheet sets `--asset-lift`).
+- **Its hit area is the words.** It is the one exemption from the 44px tap minimum: padding would
+  cover the lines above and below.
+- **Inside a control it stays plain**, and the press belongs to the control. `Chip`, `OptionCard` and
+  a chat span's header say so for everything they hold; a raw `<button>` or `<label>` passes
+  `inControl`, or wraps what goes in it in `<InControl>`. A test reads each file's raw `button`,
+  `label`, `summary` and `a` tags and fails a name with an id, a `SlotText` or `MentionedText` with
+  assets, or any `{@render}` inside one that doesn't say so. It cannot see into a child component, or
+  a row made clickable some other way (`role="button"` on a `div`): those are yours to mark. A field
+  whose question names an asset is therefore not a `<label>`: the question is a span, tied to the box
+  with `aria-labelledby`.
+- **A set piece's peers stay plain.**
+- **The card** (`peek/PeekCard`, placed by `peek/PeekLayer`) is read-only for everyone: the retinue
+  card's title line, the notes run on as numbered senses, and one line per secret you can read. It
+  sits below its name, or above where there is more room, scrolls under a fixed title when the screen
+  is short, and closes on Escape, Back, a press outside, a second press on the name, or when the name
+  scrolls away. Every surface that can hold a name and covers the page renders its own `PeekLayer`,
+  so the card stays inside it: `RetinueSheet` does it for every sheet, and a dialog built on
+  `modalShell.css` alone must do it itself.
 
 **A quote in the action log.** The log body is server-written markup (`**asset**`, `@@id|name@@`), so a
 player's quoted words are fenced with two invisible characters, and `renderLogBody` shows what lies
@@ -782,7 +810,8 @@ Rules:
 ## Layout & interaction
 
 - **Mobile-first.** Design and verify at a narrow viewport (360px) before
-  desktop. Tap targets ≥ 44px (`min-height: var(--size-tap)` on buttons and rows).
+  desktop. Tap targets ≥ 44px (`min-height: var(--size-tap)` on buttons and rows); the one
+  exemption is a pressable asset name (see **Inline text**).
 - The panes are tabs below 744px and columns above it (see **Layout widths**).
   Which pane you picked is kept only for the visit and is never a history entry,
   so Back leaves the table; only sheets are dismissed by Back.
@@ -882,6 +911,8 @@ Reuse before writing new CSS — these live in
 | `TableRoster.svelte` | who's at the table, as plain lines: the seat's shape, **You** for the current player, a clock on whoever the game waits on (bright gold on you), an arrow when the row is tappable — and no role tags, see **Roles are named, not worn** below. Caller owns the heading, the count and per-row `trailing` content |
 | `ErrorText.svelte` | **the** way an error reaches the screen — see **Errors** below |
 | `HelpDisclosure.svelte` | **the** explainer row: the deep-gold "?" at the start, the title in main text, a caret, and the body below. A `ChecklistRow` with the help glyph. "What can happen?", the Prologue's help rows, the scene-setup help, and the Shake-Up intro are all this one component — see **Local help** below |
+| `EyeMark.svelte` | the secret's eye: open for one you can read, struck for those hidden from you. The asset card's corner count and the peek share it |
+| `InControl.svelte` | wraps a control's contents so an asset's name inside stays plain (see **Inline text**) |
 | `PieceNumber.svelte` | one number on a game piece's numbered line: faint, the large figure that matters (orange, or white for a cost nobody is moving), or ringed. The difficulty piece and the Shake-Up's cost line both draw their figures with it |
 | `CostLine.svelte` | the Shake-Up's cost line (a live round, a finished round, the spender's pay line): a 1px track, numbered stops, solid/dashed arrows, the spender's pips over each stop she'd pay and CAN'T AFFORD. All HTML positioned by `calc()`, so it follows the column. Its `data-*` attributes state what is drawn, and tests read them (`lineTestKit.ts`) |
 | `TokenPips.svelte` | a row of token pips per player: full, held (gold ring), going (hollow), spent (faint), unknown (dotted: another player's unspent token while a round is sealed). The order never mixes; "You" on the screen player's own row |
@@ -1034,8 +1065,9 @@ more; `/dev/styleguide` shows every state.
   says an attempt is running. The **update banner** (`UpdateBanner.svelte`) is
   under it. A 1px `--color-border` line separates the two and closes the last.
 - **Sheets** (`RetinueSheet.svelte`, `modalShell.css`). A raised surface, rounded
-  on its top corners, with a scrim and a soft shadow: the one layer that floats
-  above the panes, so the only thing that casts a shadow. A 44px close button,
+  on its top corners, with a scrim and a soft shadow: the layer that floats
+  above the panes, so it casts a shadow (the only other thing that does is the small
+  asset peek). A 44px close button,
   a deep gold `.sheet-title` first in the body, and no border. A control that
   has to read as raised again inside it takes the raised-twice fill. Sheets
   never nest, with one exception: Help (and the feedback form it leads to)

@@ -27,6 +27,8 @@
 		/** The peer's name: the asset a take takes, or what the claimer has typed for the new one
 		 *  (empty until they have, and the sentence then says "your new peer"). */
 		name: string;
+		/** The taken asset, so its name opens its peek; a peer being made has none yet. */
+		assetID?: number | null;
 		/** A made peer also writes its marginalia; a taken one does not. */
 		made: boolean;
 		/** The open round: when the track stops being sealed. */
@@ -38,12 +40,14 @@
 		onPick: (track: PrologueTrack) => void;
 	}
 
-	let { name, made, round, track, note = $bindable(''), disabled = false, onPick }: Props = $props();
+	let { name, assetID = null, made, round, track, note = $bindable(''), disabled = false, onPick }: Props = $props();
+
+	const uid = $props.id();
 </script>
 
 <div class="peer-pick">
 	<span class="prompt">
-		{#if name}<AssetName {name} />{:else}{made ? 'Your new peer' : 'The peer'}{/if}{' '}serves you in…
+		{#if name}<AssetName {name} id={assetID} />{:else}{made ? 'Your new peer' : 'The peer'}{/if}{' '}serves you in…
 	</span>
 	<div class="chip-row" role="group" aria-label="The track it serves you in">
 		{#each PEER_TRACKS as t (t)}
@@ -55,8 +59,9 @@
 		{padlockLine(round, made)}
 	</span>
 	{#if made && track}
-		<label class="field">
-			<span class="prompt">
+		<!-- Not a <label>: a name pressed inside one would also focus the box (DECISIONS "Asset peeks"). -->
+		<div class="field">
+			<span class="prompt" id="{uid}-question">
 				How does {#if name}<AssetName {name} />{:else}your new peer{/if}{' '}serve you in {peerTrackLabel(track)}?
 			</span>
 			<textarea
@@ -64,11 +69,13 @@
 				bind:value={note}
 				placeholder={PEER_MARGINALIA_PLACEHOLDER[track]}
 				{disabled}
-				maxlength={TEXT_LIMITS.MARGINALIA}></textarea>
-			<span class="hint">
+				maxlength={TEXT_LIMITS.MARGINALIA}
+				aria-labelledby="{uid}-question"
+				aria-describedby="{uid}-hint"></textarea>
+			<span class="hint" id="{uid}-hint">
 				Adds 1 marginalia to {#if name}<AssetName {name} />{:else}your new peer{/if}.
 			</span>
-		</label>
+		</div>
 	{/if}
 </div>
 
@@ -84,10 +91,12 @@
 		flex-wrap: wrap;
 		gap: var(--space-2);
 	}
+	/* What app.css gives a <label>, which this would be if it held no name to press. */
 	.field {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-1);
+		text-wrap: balance;
 	}
 	.prompt {
 		color: var(--color-text);

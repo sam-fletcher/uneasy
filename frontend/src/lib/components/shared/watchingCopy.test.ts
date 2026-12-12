@@ -311,6 +311,7 @@ describe('nothing position: fixed opens inside a copy', () => {
 	// (and shown outside a copy by the e2e audit) before it is added.
 	const OUTSIDE = [
 		'lib/components/RetinueSheet.svelte', // portalled to <body>: the asset sheet, the war, rankings and tones sheets
+		'lib/components/peek/PeekLayer.svelte', // the asset peek: drawn by the table page, a portalled sheet or the claim modal, never inside a plan's copy
 		'lib/components/shared/modalShell.css', // .modal-backdrop and .modal-sheet: RetinueSheet, and the Prologue's claim modal, which only opens on its own player's screen
 	];
 

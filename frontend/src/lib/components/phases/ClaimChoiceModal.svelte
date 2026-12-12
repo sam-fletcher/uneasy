@@ -40,6 +40,9 @@
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import TakeStepTitle from './prologue/TakeStepTitle.svelte';
+	import TakeNoteField from './prologue/TakeNoteField.svelte';
+	import PeekLayer from '#lib/components/peek/PeekLayer.svelte';
+	import { provideAssetPeekLayer } from '#lib/assetPeek.svelte.js';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/tapRow.css';
@@ -72,6 +75,10 @@
 	// This sheet covers the whole screen, whatever column it was opened from: a "?" in it opens
 	// Help over the screen too, so Help covers the sheet under it instead of a column beside it.
 	provideSheetHost(() => null);
+
+	// Names in the sheet open their peek inside it: the typing in its boxes stays where it is.
+	const peekLayer = provideAssetPeekLayer();
+	let backdropEl = $state<HTMLElement>();
 
 	interface Props {
 		gameID: string;
@@ -189,7 +196,7 @@
 	});
 </script>
 
-<div class="modal-backdrop backdrop" onclick={onClose} role="presentation"></div>
+<div class="modal-backdrop backdrop" bind:this={backdropEl} onclick={onClose} role="presentation"></div>
 <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="claim-modal-heading">
 	<header>
 		<h3 id="claim-modal-heading">{choice.name}</h3>
@@ -238,13 +245,13 @@
 								     with no asset scores on every track ("Points replace ANY: the screens"). -->
 								{#if preview && preview.ownerID === currentPlayerID}
 									{#if preview.assetName}
-										You already hold <AssetName name={preview.assetName} />.
+										You already hold <AssetName name={preview.assetName} id={preview.assetID} />.
 									{:else}
 										You already hold this card.
 									{/if}
 								{:else if preview}
 									<PlayerName {players} id={preview.ownerID} name={preview.ownerName} />’s
-									{#if preview.assetName}<AssetName name={preview.assetName} />{:else}card{/if}
+									{#if preview.assetName}<AssetName name={preview.assetName} id={preview.assetID} />{:else}card{/if}
 									is new this round.
 								{:else}
 									This card is new this round.
@@ -254,7 +261,8 @@
 								     holder, so the summary is free to be only the
 								     transaction (Round 3, decision 7). A take reaches this row only when its
 								     asset has no room for the taker's note. -->
-								— you take <AssetName name={preview.assetName} />. It already holds four marginalia, so you add none.
+								— you take <AssetName name={preview.assetName} id={preview.assetID} />. It already holds four
+								marginalia, so you add none.
 							{:else if preview}
 								<!-- The holder's linked asset didn't resolve (destroyed, or
 								     not found), so there's no name to promise — but the
@@ -339,30 +347,22 @@
 								     prewritten line can answer why this tile takes that asset, and the owner wants
 								     the players' own ideas (DECISIONS, "Simultaneous Prologue rounds"). -->
 								{#if claim.takeNeedsNote(cardSlot)}
-									<label class="field">
-										<span class="note-prompt">
-											Why does {#if qTile.frame}{qTile.frame}{' '}{/if}<span class="note-tile">{qTile.tile}</span> let
-											you take
-											{#if takeOf}<AssetName name={takeOf.name} />{:else}it{/if}
-											{#if takeHolderOf}from <PlayerName player={takeHolderOf} label />{/if}?
-										</span>
-										<textarea
-											rows="2"
-											bind:value={cardSlot.note}
-											disabled={claim.submitting}
-											maxlength={TEXT_LIMITS.MARGINALIA}></textarea>
-										{#if takeOf}
-											<span class="hint">Adds 1 marginalia to <AssetName name={takeOf.name} />.</span>
-										{/if}
-									</label>
+									<TakeNoteField
+										tile={qTile}
+										asset={takeOf}
+										holder={takeHolderOf}
+										bind:note={cardSlot.note}
+										disabled={claim.submitting}
+									/>
 								{:else if takeOf}
 									<span class="hint">
-										<AssetName name={takeOf.name} /> already holds four marginalia, so you add none.
+										<AssetName name={takeOf.name} id={takeOf.id} /> already holds four marginalia, so you add none.
 									</span>
 								{/if}
 								{#if claim.gainsPeerFrom(cardSlot)}
 									<PeerTrackPick
 										name={takeOf?.name ?? ''}
+										assetID={takeOf?.id ?? null}
 										made={false}
 										round={claim.shown.round}
 										track={cardSlot.track}
@@ -429,6 +429,7 @@
 			</button>
 		</div>
 	</footer>
+	<PeekLayer layer={peekLayer} scrim={() => backdropEl} />
 </div>
 
 <style>
@@ -566,17 +567,6 @@
 		font-size: var(--text-label);
 		color: var(--color-text-secondary);
 	}
-	.note-prompt {
-		color: var(--color-text);
-		font-size: var(--text-body);
-		line-height: 1.4;
-	}
-	/* The tile's part of the question, in the gold the sheet's own title uses, so its capitals read
-	   as a name. Roman and in the sentence's size: the taken asset beside it is italic. */
-	.note-tile {
-		color: var(--color-text-gold);
-	}
-
 	textarea {
 		background: var(--color-surface);
 		color: var(--color-text);

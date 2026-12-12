@@ -51,6 +51,7 @@
 	import '#lib/components/shared/tapRow.css';
 	import type { Snippet } from 'svelte';
 	import type { Player, PresenceMember } from '#lib/api/index.js';
+	import InControl from '#lib/components/shared/InControl.svelte';
 	import ClockMark from './ClockMark.svelte';
 	import PlayerName from './PlayerName.svelte';
 	import RowMark from './RowMark.svelte';
@@ -128,7 +129,7 @@
 					aria-label={seatLabel(p, online, waiting)}
 					onclick={() => onSelect(p.id)}
 				>
-					{@render seatBody(p, waiting)}
+					<InControl>{@render seatBody(p, waiting)}</InControl>
 					<RowMark kind="arrow" />
 				</button>
 			{:else}
