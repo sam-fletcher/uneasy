@@ -106,37 +106,33 @@ WHERE id = sqlc.arg(player_id)
 -- Everything the Retinue header's presence and reminder lines need, for the
 -- whole table, in one round trip.
 --
--- reminder_due_at comes from pending_notifications, whose rows exist ONLY for
--- players ComputeWaitState currently names AND whose account has a cadence set
+-- reminder_due_at, reminder_step and reminder_sent_at come from
+-- pending_notifications, whose rows exist ONLY for players ComputeWaitState
+-- currently names AND whose account has notifications on
 -- (handler/push_notifications.go) — so a NULL here is not "no reminder ever",
--- it's "no reminder pending right now". The caller pairs it with the cadence
--- and device columns to say which of those it is.
+-- it's "no reminder pending right now". The caller pairs them with the switch
+-- and device columns to say which of those it is. A step that has reached the
+-- ladder's last means no more will come, though the row survives with a due_at
+-- in the past.
 --
 -- has_push_device is the one signal that catches the silent failure: a player
--- who set a cadence but never granted browser permission has notify_cadence_hours
--- set and zero subscriptions, believes they are covered, and is not. A browser
--- -level "denied" never reaches us directly, but it kills the live subscription,
--- so it lands in this same column.
+-- with notifications on who never granted browser permission has zero
+-- subscriptions, believes they are covered, and is not. A browser-level "denied"
+-- never reaches us directly, but it kills the live subscription, so it lands in
+-- this same column.
 --
--- reminder_exhausted is the second way a pending row can mean "no ping is
--- coming": the wait has run past the give-up horizon, so
--- ListDueNotificationsWithSubscriptions no longer selects it. The row survives
--- and keeps a due_at in the past, so without this column the header would read
--- a timer that will never fire and promise a reminder. give_up_days must be the
--- same value both queries use — it comes from reminderGiveUpDays in
--- handler/push_notifications.go.
+-- time_zone lets the caller show the due time as quiet hours will move it.
 SELECT
   p.id AS player_id,
   p.last_active_at,
-  a.notify_cadence_hours,
+  a.notifications_on,
+  a.time_zone,
   EXISTS (
     SELECT 1 FROM push_subscriptions ps WHERE ps.account_id = a.id
   ) AS has_push_device,
   pn.due_at AS reminder_due_at,
-  COALESCE(
-    pn.first_waiting_at <= now() - make_interval(days => sqlc.arg(give_up_days)::int),
-    FALSE
-  )::boolean AS reminder_exhausted
+  pn.step AS reminder_step,
+  pn.last_sent_at AS reminder_sent_at
 FROM players p
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN pending_notifications pn ON pn.player_id = p.id

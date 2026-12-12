@@ -622,7 +622,7 @@ describe("RetinueView: the rank strip is the rank chip, in the sheet's player's 
 describe('RetinueView: your own reminders, when they cannot reach you, are a row that opens Profile', () => {
 	// Viewer 2 is the sheet's owner on these; viewer 1 is someone else looking.
 	const activity = (reminder: PlayerActivity['reminder'], player_id = 2) =>
-		[{ player_id, last_active_at: null, reminder, reminder_due_at: null }] as PlayerActivity[];
+		[{ player_id, last_active_at: null, reminder, reminder_due_at: null, last_sent_at: null }] as PlayerActivity[];
 	const own = (reminder: PlayerActivity['reminder'], over: Record<string, unknown> = {}) =>
 		retinue([asset(1)], { viewerPlayerId: 2, playerActivity: activity(reminder), ...over });
 	const warningRow = (body: string) => body.match(/<a class="tap-row reminder-row[^"]*"[\s\S]*?<\/a>/)?.[0] ?? '';
@@ -655,8 +655,8 @@ describe('RetinueView: your own reminders, when they cannot reach you, are a row
 		expect(css.find((d) => d.selector === '.reminder-words' && d.prop === 'color')?.value).toBe('var(--color-warning)');
 	});
 
-	it('is absent for exhausted, ready and scheduled reminders, which Profile cannot change', () => {
-		for (const reminder of ['exhausted', 'ready', 'scheduled'] as const) {
+	it('is absent for exhausted, ready, scheduled and reminded, which Profile cannot change', () => {
+		for (const reminder of ['exhausted', 'ready', 'scheduled', 'reminded'] as const) {
 			const body = own(reminder);
 			expect(body, reminder).not.toContain('reminder-row');
 			expect(body, reminder).not.toContain(WORDS);

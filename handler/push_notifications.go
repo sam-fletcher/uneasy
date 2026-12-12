@@ -1,15 +1,19 @@
 package handler
 
-// push_notifications.go — the Session 3 notification ticker
-// (adr/NOTIFICATIONS_PLAN.md): reconciles pending_notifications against
-// ComputeWaitState's current waitee set for every non-ended game (plus any
-// ended game with leftover rows), then sends (and re-bumps, or prunes dead
-// subscriptions for) every row past due_at.
+// push_notifications.go — the notification tick (adr/NOTIFICATIONS_PLAN.md):
+// reconciles pending_notifications against ComputeWaitState's current waitee
+// set for every non-ended game (plus any ended game with leftover rows), then
+// sends every reminder and ping that has come due, moving each wait up its
+// ladder (reminder_ladder.go) and pruning dead subscriptions.
 //
 // NOT notify.go — that's the unrelated Discord webhook for feedback/reset-
 // request submissions (adr/FEEDBACK_AND_RESET_PLAN.md). This file's sole
-// caller is the minute-ticker goroutine in cmd/server/main.go (the same
-// pattern as expireSessionsDaily); it never runs on the request path.
+// caller is the ticker goroutine in cmd/server/main.go (the same pattern as
+// expireSessionsDaily); it never runs on the request path.
+//
+// Every time it stamps or compares is the tick's scheduled slot, passed in, not
+// now(): sends run one at a time, so now() drifts past the slot, and a due time
+// a few seconds after the next slot would slip a whole half hour.
 
 import (
 	"context"
@@ -21,6 +25,7 @@ import (
 	"time"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -52,33 +57,9 @@ func SetVAPIDKeys(publicKey, privateKey, subject string) {
 const pushPostTimeout = 10 * time.Second
 
 // pushTTLSeconds tells the push relay how long to hold an undelivered
-// message before giving up. A day is plenty — a repeat ping fires at the
-// player's cadence regardless, so nothing is lost by not holding longer.
+// message before giving up. A day is plenty — by then the next reminder has
+// usually gone, so nothing is lost by not holding longer.
 const pushTTLSeconds = 24 * 60 * 60
-
-// reminderGiveUpDays is how long a single uninterrupted wait may run before
-// reminders about it stop entirely.
-//
-// Reminders already back off as a wait ages (RebumpPendingNotification), but
-// backoff alone can never reach silence — it is capped at 72 hours so it
-// cannot quietly become silence by accident. This is the constant that ends
-// it, and it exists because nothing else does: a timer is cleared only by the
-// player acting or by the game ending, and a group that has drifted away from
-// a table does neither. Before this, such a table pinged its last waitee at
-// their chosen cadence indefinitely, and the only remedy was switching
-// reminders off for every table at once.
-//
-// 30 days deliberately errs long. A nudge in week three is exactly the kind of
-// thing that restarts a stalled play-by-post game; the cost of waiting that
-// long to give up is a handful of extra pings, spread days apart by the
-// backoff, while the cost of giving up too early is a game that quietly dies.
-//
-// Passed as a query argument rather than written into the SQL because two
-// independent queries must agree on it: the send path
-// (ListDueNotificationsWithSubscriptions) stops selecting the row, and the
-// Retinue header (ListPlayerActivityByGame) has to report that as
-// ReminderExhausted instead of reading the row's now-stale due_at as a promise.
-const reminderGiveUpDays = 30
 
 // pushTitle is fixed across every notification (settled decisions table,
 // adr/NOTIFICATIONS_PLAN.md) — v1 has exactly one notification shape.
@@ -310,29 +291,35 @@ func tableFor(ctx context.Context, q *dbgen.Queries, logger *slog.Logger, gameID
 // RunNotificationTick is one full reconcile+send pass across every game that
 // needs it — every non-ended game, plus any ended game with leftover
 // pending_notifications rows (reconcileWaitees clears those; see
-// ListGamesNeedingNotificationReconcile) — the body of the minute-ticker
-// goroutine in cmd/server/main.go. Exported so that goroutine (and tests) can
-// drive it directly.
-func RunNotificationTick(ctx context.Context, store *db.Store, logger *slog.Logger) {
+// ListGamesNeedingNotificationReconcile) — the body of the ticker goroutine in
+// cmd/server/main.go. slot is the time the tick was scheduled for
+// (NextNotificationSlot). Exported so that goroutine (and tests) can drive it
+// directly.
+func RunNotificationTick(ctx context.Context, store *db.Store, logger *slog.Logger, slot time.Time) {
 	gameIDs, err := store.Q.ListGamesNeedingNotificationReconcile(ctx)
 	if err != nil {
 		logger.ErrorContext(ctx, "notification tick: list games failed", "err", err)
 		return
 	}
 	for _, gameID := range gameIDs {
-		if err := reconcileWaitees(ctx, store.Q, gameID); err != nil {
+		if err := reconcileWaitees(ctx, store.Q, gameID, slot); err != nil {
 			logger.ErrorContext(ctx, "notification tick: reconcile failed", "game_id", gameID, "err", err)
 		}
 	}
-	sendDueNotifications(ctx, store, logger)
+	sendDueNotifications(ctx, store, logger, slot)
+}
+
+// slotTime is a tick's slot as a query parameter.
+func slotTime(t time.Time) pgtype.Timestamptz {
+	return pgtype.Timestamptz{Time: t, Valid: true}
 }
 
 // reconcileWaitees upserts a pending_notifications row for every player
-// ComputeWaitState currently names for gameID (skipping accounts whose
-// cadence is off), then deletes any row for a player no longer named —
+// ComputeWaitState currently names for gameID (skipping accounts with
+// notifications off), then deletes any row for a player no longer named —
 // clear-on-act falls out for free, and re-blocking later starts a fresh
-// timer.
-func reconcileWaitees(ctx context.Context, q *dbgen.Queries, gameID int64) error {
+// ladder.
+func reconcileWaitees(ctx context.Context, q *dbgen.Queries, gameID int64, slot time.Time) error {
 	ws, err := ComputeWaitState(ctx, q, gameID)
 	if err != nil {
 		return err
@@ -341,6 +328,8 @@ func reconcileWaitees(ctx context.Context, q *dbgen.Queries, gameID int64) error
 		if err := q.UpsertPendingNotification(ctx, dbgen.UpsertPendingNotificationParams{
 			GameID:   gameID,
 			PlayerID: playerID,
+			Slot:     slotTime(slot),
+			DueAt:    slotTime(slot.Add(firstReminderDelay)),
 		}); err != nil {
 			return err
 		}
@@ -354,20 +343,26 @@ func reconcileWaitees(ctx context.Context, q *dbgen.Queries, gameID int64) error
 		playerIDs = []int64{}
 	}
 	return q.DeleteDepartedPendingNotifications(ctx, dbgen.DeleteDepartedPendingNotificationsParams{
+		Slot:      slotTime(slot),
 		GameID:    gameID,
 		PlayerIds: playerIDs,
 	})
 }
 
 // dueGroup collapses ListDueNotificationsWithSubscriptions's one-row-per-
-// subscription result into one entry per due player, since sending and
-// re-bumping both operate at player granularity.
+// subscription result into one entry per due player, since sending and moving
+// up the ladder both happen at player granularity.
 type dueGroup struct {
-	playerID     int64
-	gameID       int64
-	joinCode     string
-	cadenceHours *int16
-	subs         []dueSub
+	playerID        int64
+	gameID          int64
+	joinCode        string
+	notificationsOn bool
+	zone            *time.Location
+	// wait is this row's place on the ladder, with the usual hour still to be
+	// filled in from lastMoved and lastActive (usualHour).
+	wait                  reminderWait
+	lastMoved, lastActive pgtype.Timestamptz
+	subs                  []dueSub
 }
 
 type dueSub struct {
@@ -384,11 +379,20 @@ func groupDueNotifications(rows []dbgen.ListDueNotificationsWithSubscriptionsRow
 	for _, row := range rows {
 		g, ok := groups[row.PlayerID]
 		if !ok {
+			zone := loadZone(row.TimeZone)
 			g = &dueGroup{
-				playerID:     row.PlayerID,
-				gameID:       row.GameID,
-				joinCode:     row.JoinCode,
-				cadenceHours: row.NotifyCadenceHours,
+				playerID:        row.PlayerID,
+				gameID:          row.GameID,
+				joinCode:        row.JoinCode,
+				notificationsOn: row.NotificationsOn,
+				zone:            zone,
+				wait: reminderWait{
+					sent:      int(row.Step),
+					waitStart: row.FirstWaitingAt.Time,
+					zone:      zone,
+				},
+				lastMoved:  row.LastMovedAt,
+				lastActive: row.LastActiveAt,
 			}
 			groups[row.PlayerID] = g
 			order = append(order, row.PlayerID)
@@ -409,16 +413,33 @@ func groupDueNotifications(rows []dbgen.ListDueNotificationsWithSubscriptionsRow
 	return out
 }
 
-// sendDueNotifications sends (or dev-logs) every group past due_at, then
-// re-bumps or clears its timer regardless of send outcome — a failed or
-// subscription-less send still needs its timer moved forward so it doesn't
-// fire again every tick until the cadence elapses.
+// usualHour is the moment whose local time of day stands for when this player
+// usually plays (owner, 2026-12-12): their last move at any table, else the last
+// time they had any table on screen, else the time this reminder is going. That
+// last fallback comes to reminder 2's time of day: reminder 3 goes at the hour
+// reminder 2 did, so the steps after it find the same one here.
+func usualHour(lastMoved, lastActive pgtype.Timestamptz, slot time.Time) time.Time {
+	switch {
+	case lastMoved.Valid:
+		return lastMoved.Time
+	case lastActive.Valid:
+		return lastActive.Time
+	default:
+		return slot
+	}
+}
+
+// sendDueNotifications sends (or dev-logs) every reminder and ping due at slot,
+// then moves each wait up its ladder regardless of send outcome — a failed or
+// subscription-less send still counts, or it would fire again every tick.
 //
-// Waits older than reminderGiveUpDays are not returned at all, so they are
-// neither sent nor re-bumped: their rows sit inert with a due_at in the past
-// until the player acts or the game moves and reconcileWaitees clears them.
-func sendDueNotifications(ctx context.Context, store *db.Store, logger *slog.Logger) {
-	rows, err := store.Q.ListDueNotificationsWithSubscriptions(ctx, reminderGiveUpDays)
+// A player in their quiet hours is left exactly as they were, so the first tick
+// from 08:00 finds the same row still due. A wait that has had its last reminder
+// is not returned at all: its row sits until the player acts or the game moves
+// and reconcileWaitees clears it.
+func sendDueNotifications(ctx context.Context, store *db.Store, logger *slog.Logger, slot time.Time) {
+	rows, err := store.Q.ListDueNotificationsWithSubscriptions(ctx,
+		dbgen.ListDueNotificationsWithSubscriptionsParams{Slot: slotTime(slot), Steps: reminderSteps})
 	if err != nil {
 		logger.ErrorContext(ctx, "notification tick: list due failed", "err", err)
 		return
@@ -426,11 +447,22 @@ func sendDueNotifications(ctx context.Context, store *db.Store, logger *slog.Log
 	// Pings are claimed (and marked announced) after the wait list is read and
 	// before anything is sent. They live apart from the wait timer: a ping reminds
 	// once and ignores the bell's mute, so nothing below touches the mute.
-	pings := claimDuePings(ctx, store, logger)
+	pings := claimDuePings(ctx, store, logger, slot)
 	for _, g := range groupDueNotifications(rows) {
+		if !g.notificationsOn {
+			// Turned off since the row was made: nothing to send or schedule.
+			if err := store.Q.DeletePendingNotification(ctx, g.playerID); err != nil {
+				logger.WarnContext(ctx, "push notify: clear switched-off timer failed",
+					"err", err, "player_id", g.playerID)
+			}
+			continue
+		}
+		if inQuietHours(slot, g.zone) {
+			continue // their pings were held back too: same zone, same slot
+		}
 		p := pings[g.playerID]
 		delete(pings, g.playerID) // one push for the player, not two
-		sendGroup(ctx, store, logger, g, p)
+		sendGroup(ctx, store, logger, g, p, slot)
 	}
 	for _, p := range pings {
 		sendPing(ctx, store, logger, p)
@@ -455,11 +487,28 @@ type pingGroup struct {
 	sceneID *int64
 }
 
-// claimDuePings claims every due ping (ClaimDueMentions stamps announced_at as
-// it selects) and groups them by player. A failed claim is logged and sends
-// nothing: nothing was marked, so the next tick finds them again.
-func claimDuePings(ctx context.Context, store *db.Store, logger *slog.Logger) map[int64]*pingGroup {
-	rows, err := store.Q.ClaimDueMentions(ctx)
+// claimDuePings claims every ping due at slot and groups them by player. The
+// pings of anyone in their quiet hours are decided here, before the claim stamps
+// announced_at, so a held one is still unannounced in the morning. A failed list
+// or claim is logged and sends nothing: nothing was marked, so the next tick
+// finds them again.
+func claimDuePings(ctx context.Context, store *db.Store, logger *slog.Logger, slot time.Time) map[int64]*pingGroup {
+	due, err := store.Q.ListDueMentions(ctx, slotTime(slot.Add(-pingHold)))
+	if err != nil {
+		logger.ErrorContext(ctx, "notification tick: list due mentions failed", "err", err)
+		return nil
+	}
+	claim := dbgen.ClaimDueMentionsParams{Slot: slotTime(slot)}
+	for _, d := range due {
+		if !inQuietHours(slot, loadZone(d.TimeZone)) {
+			claim.PostIds = append(claim.PostIds, d.PostID)
+			claim.PlayerIds = append(claim.PlayerIds, d.PlayerID)
+		}
+	}
+	if len(claim.PostIds) == 0 {
+		return nil // nothing to stamp: don't spend the statement
+	}
+	rows, err := store.Q.ClaimDueMentions(ctx, claim)
 	if err != nil {
 		logger.ErrorContext(ctx, "notification tick: claim due mentions failed", "err", err)
 		return nil
@@ -573,13 +622,15 @@ func waitBodyWithPings(
 	return body
 }
 
-// sendGroup sends one wait reminder and re-bumps its timer. pings (nil for none)
-// holds what fell due in the same tick for the same player and game; if there is
-// anything the one push carries the wait's title and body plus a
-// " · alice began a scene" suffix for a scene's start, then a
+// sendGroup sends one wait reminder and moves its wait up the ladder. pings
+// (nil for none) holds what fell due in the same tick for the same player and
+// game; if there is anything the one push carries the wait's title and body plus
+// a " · alice began a scene" suffix for a scene's start, then a
 // " · <names> mentioned you" suffix for chat pings (the ping rows are already
 // marked announced).
-func sendGroup(ctx context.Context, store *db.Store, logger *slog.Logger, g dueGroup, pings *pingGroup) {
+func sendGroup(
+	ctx context.Context, store *db.Store, logger *slog.Logger, g dueGroup, pings *pingGroup, slot time.Time,
+) {
 	if vapidPublicKey == "" || vapidPrivateKey == "" {
 		logger.InfoContext(ctx, "push notification (VAPID keys unset)",
 			"player_id", g.playerID, "game_id", g.gameID, "subscriptions", len(g.subs),
@@ -592,14 +643,14 @@ func sendGroup(ctx context.Context, store *db.Store, logger *slog.Logger, g dueG
 			deliverPush(ctx, store, logger, g.subs, payload)
 		}
 	}
-	rebumpOrClear(ctx, store, logger, g.playerID, g.cadenceHours)
+	advanceWait(ctx, store, logger, g, slot)
 }
 
 // sendPush POSTs one encrypted push message to a subscription's endpoint.
 // Returns prune=true when the relay responds 404/410 — the standard signal
 // that the subscription is dead and its row should be deleted, per the Web
-// Push protocol. No retries: the caller re-bumps due_at regardless, so a
-// failed send is simply tried again next cadence.
+// Push protocol. No retries: the wait moves up its ladder regardless, so the
+// next word is the next reminder.
 func sendPush(ctx context.Context, endpoint, p256dh, auth string, payload []byte) (prune bool, err error) {
 	sendCtx, cancel := context.WithTimeout(ctx, pushPostTimeout)
 	defer cancel()
@@ -620,24 +671,22 @@ func sendPush(ctx context.Context, endpoint, p256dh, auth string, payload []byte
 	return resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone, nil
 }
 
-// rebumpOrClear advances playerID's timer to now+cadence, or — if the
-// account's cadence has gone NULL (disabled) since the row was inserted —
-// deletes the row outright. There is nothing to re-bump to for a disabled
-// cadence, and re-enabling while still waiting re-inserts on the next
-// reconcile tick, mirroring the enable-mid-wait behavior in
-// UpsertPendingNotification.
-func rebumpOrClear(ctx context.Context, store *db.Store, logger *slog.Logger, playerID int64, cadenceHours *int16) {
-	if cadenceHours == nil {
-		if err := store.Q.DeletePendingNotification(ctx, playerID); err != nil {
-			logger.WarnContext(ctx, "push notify: clear disabled-cadence timer failed",
-				"err", err, "player_id", playerID)
-		}
-		return
+// advanceWait stores where a wait stands after a reminder came due: the count,
+// the next due time, and — only if there was a device to send to — when a push
+// last went, which is what the retinue's "Reminded …" line dates from.
+func advanceWait(ctx context.Context, store *db.Store, logger *slog.Logger, g dueGroup, slot time.Time) {
+	w := g.wait
+	w.usual = usualHour(g.lastMoved, g.lastActive, slot)
+	sent, due := w.advance(slot)
+	params := dbgen.AdvancePendingNotificationParams{
+		PlayerID: g.playerID,
+		Step:     int32(sent),
+		DueAt:    slotTime(due),
 	}
-	if err := store.Q.RebumpPendingNotification(ctx, dbgen.RebumpPendingNotificationParams{
-		CadenceHours: int32(*cadenceHours),
-		PlayerID:     playerID,
-	}); err != nil {
-		logger.WarnContext(ctx, "push notify: rebump failed", "err", err, "player_id", playerID)
+	if len(g.subs) > 0 {
+		params.SentAt = slotTime(slot)
+	}
+	if err := store.Q.AdvancePendingNotification(ctx, params); err != nil {
+		logger.WarnContext(ctx, "push notify: advance reminder failed", "err", err, "player_id", g.playerID)
 	}
 }

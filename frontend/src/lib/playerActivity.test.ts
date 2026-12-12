@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { lastActiveLabel, reminderLine, activityFor } from './playerActivity';
-import type { PlayerActivity } from '#lib/api/index.js';
+import type { PlayerActivity, ReminderState } from '#lib/api/index.js';
 
 const NOW = Date.parse('2026-08-16T12:00:00Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -55,67 +55,73 @@ describe('lastActiveLabel', () => {
 });
 
 describe('reminderLine', () => {
+	const line = (reminder: ReminderState, over: { reminderDueAt?: string; lastSentAt?: string } = {}) =>
+		reminderLine({ reminder, reminderDueAt: over.reminderDueAt ?? null, lastSentAt: over.lastSentAt ?? null }, NOW);
+
 	it('flags reminders-off as unreachable and names the remedy', () => {
-		const line = reminderLine({ reminder: 'off', reminderDueAt: null }, NOW);
-		expect(line).toEqual({
-			text: 'Reminders off — reach them another way',
+		expect(line('off')).toEqual({ text: 'Reminders off — reach them another way', unreachable: true });
+	});
+
+	it('flags the silent failure: notifications on with no subscribed device', () => {
+		expect(line('no_device')).toEqual({ text: 'No device set up for reminders', unreachable: true });
+	});
+
+	it('says when the last reminder went, plainly, while there are more to come', () => {
+		expect(line('reminded', { lastSentAt: ago(8 * HOUR) })).toEqual({
+			text: 'Reminded 8h ago',
+			unreachable: false,
+		});
+		// The same coarse buckets as "last here".
+		expect(line('reminded', { lastSentAt: ago(20 * MINUTE) })?.text).toBe('Reminded recently');
+		expect(line('reminded', { lastSentAt: ago(30 * HOUR) })?.text).toBe('Reminded yesterday');
+		expect(line('reminded', { lastSentAt: ago(3 * DAY) })?.text).toBe('Reminded 3 days ago');
+	});
+
+	it('says the last reminder has gone, when, and that a person has to reach them now', () => {
+		expect(line('exhausted', { lastSentAt: ago(2 * DAY) })).toEqual({
+			text: 'Last reminder sent 2 days ago: reach them another way',
 			unreachable: true,
 		});
 	});
 
-	it('flags the silent failure: a cadence set with no subscribed device', () => {
-		const line = reminderLine({ reminder: 'no_device', reminderDueAt: null }, NOW);
-		expect(line?.unreachable).toBe(true);
-		expect(line?.text).toBe('No device set up for reminders');
-	});
-
-	it('flags an exhausted wait as unreachable and past tense', () => {
-		const line = reminderLine({ reminder: 'exhausted', reminderDueAt: null }, NOW);
-		expect(line).toEqual({
+	it('names no time for a wait that was exhausted before send times were kept', () => {
+		expect(line('exhausted')).toEqual({
 			text: 'Reminders have stopped — reach them another way',
 			unreachable: true,
 		});
 	});
 
 	it('ignores a stale due time on an exhausted wait rather than counting down to it', () => {
-		// The server keeps the row (and its now-past due_at) after giving up,
-		// so the copy must not be derived from it.
-		const line = reminderLine({ reminder: 'exhausted', reminderDueAt: ago(2 * DAY) }, NOW);
-		expect(line?.text).not.toContain('due');
+		expect(line('exhausted', { reminderDueAt: ago(2 * DAY) })?.text).not.toContain('due');
 	});
 
 	it('reports a pending timer without claiming delivery', () => {
-		const line = reminderLine({ reminder: 'scheduled', reminderDueAt: ahead(6 * HOUR) }, NOW);
-		expect(line).toEqual({ text: 'Reminder due in ~6h', unreachable: false });
+		expect(line('scheduled', { reminderDueAt: ahead(6 * HOUR) })).toEqual({
+			text: 'Reminder due in ~6h',
+			unreachable: false,
+		});
 	});
 
 	it('uses minutes under an hour and days beyond one', () => {
-		expect(reminderLine({ reminder: 'scheduled', reminderDueAt: ahead(40 * MINUTE) }, NOW)?.text).toBe(
-			'Reminder due in ~40m',
-		);
-		expect(reminderLine({ reminder: 'scheduled', reminderDueAt: ahead(3 * DAY) }, NOW)?.text).toBe(
-			'Reminder due in ~3d',
-		);
+		expect(line('scheduled', { reminderDueAt: ahead(40 * MINUTE) })?.text).toBe('Reminder due in ~40m');
+		expect(line('scheduled', { reminderDueAt: ahead(3 * DAY) })?.text).toBe('Reminder due in ~3d');
 	});
 
 	it('says "shortly" for an already-due timer rather than a negative one', () => {
-		// The reconcile ticker runs each minute, so past-due means "about to
-		// send", not "overdue".
-		expect(reminderLine({ reminder: 'scheduled', reminderDueAt: ago(10 * MINUTE) }, NOW)?.text).toBe(
-			'Reminder due shortly',
-		);
+		// The tick runs every half hour, so past-due means "about to send", not
+		// "overdue".
+		expect(line('scheduled', { reminderDueAt: ago(10 * MINUTE) })?.text).toBe('Reminder due shortly');
 	});
 
 	it('reads as fine, not broken, in the gap before the ticker inserts a row', () => {
-		const line = reminderLine({ reminder: 'ready', reminderDueAt: null }, NOW);
-		expect(line).toEqual({ text: 'Reminders on', unreachable: false });
+		expect(line('ready')).toEqual({ text: 'Reminders on', unreachable: false });
 	});
 });
 
 describe('activityFor', () => {
 	const rows: PlayerActivity[] = [
-		{ player_id: 1, last_active_at: null, reminder: 'off', reminder_due_at: null },
-		{ player_id: 2, last_active_at: ago(HOUR), reminder: 'ready', reminder_due_at: null },
+		{ player_id: 1, last_active_at: null, reminder: 'off', reminder_due_at: null, last_sent_at: null },
+		{ player_id: 2, last_active_at: ago(HOUR), reminder: 'ready', reminder_due_at: null, last_sent_at: null },
 	];
 
 	it('finds a seat by id', () => {

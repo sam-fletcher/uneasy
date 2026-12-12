@@ -559,9 +559,18 @@ func (c *pushCapture) all() []sentPush {
 	return append([]sentPush{}, c.sent...)
 }
 
-// pingTick wires VAPID keys and a capturing sender, and gives players[idx] a
-// push subscription.
+// pingTick captures pushes and gives players[idx] a push subscription.
 func (ps *pingScene) pingTick(t *testing.T, subscribe ...int) *pushCapture {
+	t.Helper()
+	capture := capturePushes(t)
+	for _, i := range subscribe {
+		subscribeDevice(t, ps.q, ps.tg.Players[i].AccountID, fmt.Sprintf("https://push.test/%d/%d", ps.tg.Game.ID, i))
+	}
+	return capture
+}
+
+// capturePushes wires VAPID keys and records every push instead of sending it.
+func capturePushes(t *testing.T) *pushCapture {
 	t.Helper()
 	priv, pub, err := webpush.GenerateVAPIDKeys()
 	require.NoError(t, err)
@@ -577,22 +586,31 @@ func (ps *pingScene) pingTick(t *testing.T, subscribe ...int) *pushCapture {
 		return false, nil
 	}
 	t.Cleanup(func() { sendPushFunc = old; SetVAPIDKeys("", "", "") })
-	for _, i := range subscribe {
-		_, err := ps.q.UpsertPushSubscription(context.Background(), dbgen.UpsertPushSubscriptionParams{
-			AccountID: ps.tg.Players[i].AccountID, Endpoint: fmt.Sprintf("https://push.test/%d/%d", ps.tg.Game.ID, i),
-			P256dh: "k", Auth: "a",
-		})
-		require.NoError(t, err)
-	}
 	return capture
+}
+
+func subscribeDevice(t *testing.T, q *dbgen.Queries, accountID int64, endpoint string) {
+	t.Helper()
+	_, err := q.UpsertPushSubscription(context.Background(), dbgen.UpsertPushSubscriptionParams{
+		AccountID: accountID, Endpoint: endpoint, P256dh: "k", Auth: "a",
+	})
+	require.NoError(t, err)
+}
+
+func setNotifications(t *testing.T, q *dbgen.Queries, accountID int64, on bool) {
+	t.Helper()
+	_, err := q.UpdateAccountNotifications(context.Background(), dbgen.UpdateAccountNotificationsParams{
+		ID: accountID, NotificationsOn: on,
+	})
+	require.NoError(t, err)
 }
 
 func (ps *pingScene) tick(t *testing.T) {
 	t.Helper()
-	sendDueNotifications(context.Background(), db.NewStore(ps.pool), slog.Default())
+	sendDueNotifications(context.Background(), db.NewStore(ps.pool), slog.Default(), time.Now())
 }
 
-// age makes every mention of the post fall due (default cadence is 24h).
+// age makes every mention of the post fall due.
 func (ps *pingScene) age(t *testing.T, postID int64) {
 	t.Helper()
 	_, err := ps.pool.Exec(context.Background(),
@@ -611,14 +629,14 @@ func (ps *pingScene) announced(t *testing.T, postID, playerID int64) bool {
 	return false
 }
 
-func TestPingTick_SendsOnceAtTheTargetsCadence(t *testing.T) {
+func TestPingTick_SendsOnceAnHourOn(t *testing.T) {
 	ps := newPingScene(t, 3)
 	sent := ps.pingTick(t, 1)
 	_, out := ps.say(0, map[string]any{"body": "psst " + tokP(ps.pid(1))})
 	id := idOf(out)
 
 	ps.tick(t)
-	assert.Empty(t, sent.all(), "a ping never sends at once: it waits for the target's cadence")
+	assert.Empty(t, sent.all(), "a ping never sends at once: it waits an hour")
 	assert.False(t, ps.announced(t, id, ps.pid(1)))
 
 	ps.age(t, id)
@@ -698,7 +716,7 @@ func TestPingTick_IgnoresAMutedWaitAndLeavesTheWaitAlone(t *testing.T) {
 		ps.q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: ps.tg.Game.ID, FocusPlayerID: &ps.tg.Players[1].ID}),
 	)
 	require.NoError(t, ps.q.EndScene(ctx, mustActiveSceneID(t, ps)))
-	require.NoError(t, reconcileWaitees(ctx, ps.q, ps.tg.Game.ID))
+	require.NoError(t, reconcileWaitees(ctx, ps.q, ps.tg.Game.ID, time.Now()))
 	n, err := ps.q.SetPendingNotificationMuted(
 		ctx,
 		dbgen.SetPendingNotificationMutedParams{Muted: true, PlayerID: ps.pid(1)},
@@ -744,7 +762,7 @@ func TestPingTick_ASameTickWaitAndPingShareOnePush(t *testing.T) {
 		ps.q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: ps.tg.Game.ID, FocusPlayerID: &ps.tg.Players[1].ID}),
 	)
 	require.NoError(t, ps.q.EndScene(ctx, mustActiveSceneID(t, ps)))
-	require.NoError(t, reconcileWaitees(ctx, ps.q, ps.tg.Game.ID))
+	require.NoError(t, reconcileWaitees(ctx, ps.q, ps.tg.Game.ID, time.Now()))
 
 	_, out := ps.say(0, map[string]any{"body": tokP(ps.pid(1))})
 	ps.age(t, idOf(out))
@@ -770,30 +788,20 @@ func TestPingTick_ASameTickWaitAndPingShareOnePush(t *testing.T) {
 	assert.True(t, ps.announced(t, idOf(out), ps.pid(1)))
 	after, err := ps.q.GetPendingNotification(ctx, ps.pid(1))
 	require.NoError(t, err)
-	assert.True(t, after.DueAt.Time.After(before.DueAt.Time), "the wait was re-bumped as usual")
+	assert.True(t, after.DueAt.Time.After(before.DueAt.Time), "the wait moved up its ladder as usual")
 }
 
-func TestPingTick_NullCadenceSendsNothingAndLosesNothing(t *testing.T) {
+func TestPingTick_NotificationsOffSendsNothingAndLosesNothing(t *testing.T) {
 	ps := newPingScene(t, 2)
 	sent := ps.pingTick(t, 1)
-	ctx := context.Background()
-	_, err := ps.q.UpdateAccountNotifyCadence(
-		ctx,
-		dbgen.UpdateAccountNotifyCadenceParams{ID: ps.tg.Players[1].AccountID, NotifyCadenceHours: nil},
-	)
-	require.NoError(t, err)
+	setNotifications(t, ps.q, ps.tg.Players[1].AccountID, false)
 	_, out := ps.say(0, map[string]any{"body": tokP(ps.pid(1))})
 	ps.age(t, idOf(out))
 	ps.tick(t)
 	assert.Empty(t, sent.all())
 	assert.False(t, ps.announced(t, idOf(out), ps.pid(1)))
 
-	three := int16(3)
-	_, err = ps.q.UpdateAccountNotifyCadence(
-		ctx,
-		dbgen.UpdateAccountNotifyCadenceParams{ID: ps.tg.Players[1].AccountID, NotifyCadenceHours: &three},
-	)
-	require.NoError(t, err)
+	setNotifications(t, ps.q, ps.tg.Players[1].AccountID, true)
 	ps.tick(t)
 	assert.Len(t, sent.all(), 1, "switching reminders back on delivers what was pending")
 }

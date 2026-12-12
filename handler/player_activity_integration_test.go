@@ -195,15 +195,11 @@ func (h *activityHarness) activityFromState(playerIdx int) map[int64]model.Playe
 // one response.
 func TestGetGameState_ServesPlayerActivity(t *testing.T) {
 	h := newActivityHarness(t, 2)
-	ctx := context.Background()
 	viewer, other := h.tg.Players[0], h.tg.Players[1]
 
 	require.Equal(t, http.StatusNoContent, h.ping(0).Code)
 
-	_, err := h.q.UpdateAccountNotifyCadence(ctx, dbgen.UpdateAccountNotifyCadenceParams{
-		ID: other.AccountID, NotifyCadenceHours: nil,
-	})
-	require.NoError(t, err)
+	setNotifications(t, h.q, other.AccountID, false)
 
 	byPlayer := h.activityFromState(0)
 	require.Len(t, byPlayer, 2)
@@ -211,7 +207,7 @@ func TestGetGameState_ServesPlayerActivity(t *testing.T) {
 	mine := byPlayer[viewer.ID]
 	require.NotNil(t, mine.LastActiveAt, "the seat that just pinged must carry a timestamp")
 	assert.WithinDuration(t, time.Now(), *mine.LastActiveAt, time.Minute)
-	// Seeded accounts keep the default 24h cadence but never subscribe a
+	// Seeded accounts have notifications on by default but never subscribe a
 	// device — precisely the silent failure the no_device verdict exists for.
 	assert.Equal(t, model.ReminderNoDevice, mine.Reminder)
 
@@ -235,23 +231,21 @@ func TestGetGameState_ReportsScheduledReminder(t *testing.T) {
 		P256dh: p256dh, Auth: auth,
 	})
 	require.NoError(t, err)
-	require.NoError(t, reconcileWaitees(ctx, h.q, h.tg.Game.ID))
+	require.NoError(t, reconcileWaitees(ctx, h.q, h.tg.Game.ID, time.Now()))
 
 	got := h.activityFromState(0)[waitee.ID]
 	assert.Equal(t, model.ReminderScheduled, got.Reminder)
 	if assert.NotNil(t, got.ReminderDueAt, "a scheduled reminder must carry its due time") {
-		// Seeded accounts default to a 24h cadence.
-		assert.WithinDuration(t, time.Now().Add(24*time.Hour), *got.ReminderDueAt, time.Minute)
+		// The first reminder is an hour after the tick that saw the wait, and a
+		// seeded account has no zone, so there are no quiet hours to move it.
+		assert.WithinDuration(t, time.Now().Add(time.Hour), *got.ReminderDueAt, time.Minute)
 	}
 }
 
-// TestGetGameState_ReportsExhaustedReminder is the end-to-end version of the
-// promise this state exists to stop us making: a wait past the give-up horizon
-// still has a pending_notifications row, and that row still has a due_at, but
-// nothing will ever be sent for it again. Read naively the header would count
-// down to a ping that is not coming — and the stale due_at is in the past, so
-// it would read as "due shortly", the most wrong answer available.
-func TestGetGameState_ReportsExhaustedReminder(t *testing.T) {
+// Once a reminder has gone the line says when, and once the last has, that no
+// more will: the row and its due_at are still there, so reading them naively
+// would count down to a ping that is not coming.
+func TestGetGameState_ReportsRemindedThenExhausted(t *testing.T) {
 	h := newActivityHarness(t, 2)
 	ctx := context.Background()
 	waitee := h.tg.Players[0] // scene_setting focus player, per seedBase
@@ -262,19 +256,95 @@ func TestGetGameState_ReportsExhaustedReminder(t *testing.T) {
 		P256dh: p256dh, Auth: auth,
 	})
 	require.NoError(t, err)
-	require.NoError(t, reconcileWaitees(ctx, h.q, h.tg.Game.ID))
+	require.NoError(t, reconcileWaitees(ctx, h.q, h.tg.Game.ID, time.Now()))
 
-	_, execErr := h.pool.Exec(ctx,
-		`UPDATE pending_notifications
-		 SET first_waiting_at = now() - make_interval(days => $2),
-		     due_at = now() - interval '3 days'
-		 WHERE player_id = $1`, waitee.ID, reminderGiveUpDays+1)
-	require.NoError(t, execErr)
+	set := func(step int) {
+		_, execErr := h.pool.Exec(ctx,
+			`UPDATE pending_notifications
+			 SET step = $2, last_sent_at = now() - interval '2 days', due_at = now() - interval '1 day'
+			 WHERE player_id = $1`, waitee.ID, step)
+		require.NoError(t, execErr)
+	}
 
-	got := h.activityFromState(0)[waitee.ID]
+	set(1)
+	got := h.activityFromState(1)[waitee.ID]
+	assert.Equal(t, model.ReminderReminded, got.Reminder)
+	require.NotNil(t, got.LastSentAt)
+	assert.WithinDuration(t, time.Now().Add(-48*time.Hour), *got.LastSentAt, time.Minute)
+	assert.Nil(t, got.ReminderDueAt)
+
+	set(reminderSteps)
+	got = h.activityFromState(1)[waitee.ID]
 	assert.Equal(t, model.ReminderExhausted, got.Reminder)
+	require.NotNil(t, got.LastSentAt)
 	assert.Nil(t, got.ReminderDueAt,
 		"an exhausted wait must not serve its stale due time — there is nothing to count down to")
+}
+
+// accountZone reads the columns TouchActivity may write.
+func accountZone(t *testing.T, pool *pgxpool.Pool, accountID int64) (zone *string, updated time.Time) {
+	t.Helper()
+	require.NoError(t, pool.QueryRow(context.Background(),
+		`SELECT time_zone, updated_at FROM accounts WHERE id = $1`, accountID).Scan(&zone, &updated))
+	return zone, updated
+}
+
+// The heartbeat carries the browser's zone for quiet hours. A tab left open on
+// an older build sends no body, and nothing unreadable may cost the visit.
+func TestTouchActivity_RecordsTheTimeZone(t *testing.T) {
+	h := newActivityHarness(t, 2)
+	player := h.tg.Players[0]
+	path := tablePath(h.tg.Game.ID, "activity")
+	post := func(body string) {
+		t.Helper()
+		require.Equal(t, http.StatusNoContent, h.doBody(http.MethodPost, path, 0, body).Code, "body %q", body)
+	}
+
+	require.Equal(t, http.StatusNoContent, h.ping(0).Code, "no body at all")
+	zone, _ := accountZone(t, h.pool, player.AccountID)
+	assert.Nil(t, zone)
+	assert.NotNil(t, lastActiveOf(t, h.pool, player.ID), "the visit is recorded without a zone")
+
+	post(`{"time_zone":"Asia/Kathmandu"}`)
+	zone, first := accountZone(t, h.pool, player.AccountID)
+	require.NotNil(t, zone)
+	assert.Equal(t, "Asia/Kathmandu", *zone)
+
+	post(`{"time_zone":"Asia/Kathmandu"}`)
+	_, again := accountZone(t, h.pool, player.AccountID)
+	assert.True(t, first.Equal(again), "the same zone is not written again")
+
+	for _, body := range []string{`{"time_zone":"Mars/Olympus_Mons"}`, `{"time_zone":"Local"}`, `{"time_zone":""}`, `not json`, `{}`} {
+		post(body)
+		zone, _ = accountZone(t, h.pool, player.AccountID)
+		require.NotNil(t, zone, "body %q", body)
+		assert.Equal(t, "Asia/Kathmandu", *zone, "body %q must leave the zone alone", body)
+	}
+
+	post(`{"time_zone":"Europe/London"}`)
+	zone, _ = accountZone(t, h.pool, player.AccountID)
+	require.NotNil(t, zone)
+	assert.Equal(t, "Europe/London", *zone, "a new zone replaces the old")
+}
+
+// The visit is what the call is for. A zone that can't be saved is sent again
+// next time, so it mustn't turn a recorded visit into an error.
+func TestTouchActivity_AFailedZoneWriteStillCounts(t *testing.T) {
+	h := newActivityHarness(t, 2)
+	player := h.tg.Players[0]
+	exec := func(sql string) {
+		_, err := h.pool.Exec(context.Background(), sql)
+		require.NoError(t, err)
+	}
+	exec(`ALTER TABLE accounts ADD CONSTRAINT refuse_zones CHECK (time_zone IS NULL) NOT VALID`)
+	t.Cleanup(func() { exec(`ALTER TABLE accounts DROP CONSTRAINT refuse_zones`) })
+
+	rec := h.doBody(http.MethodPost, tablePath(h.tg.Game.ID, "activity"), 0, `{"time_zone":"Europe/London"}`)
+
+	assert.Equal(t, http.StatusNoContent, rec.Code)
+	assert.NotNil(t, lastActiveOf(t, h.pool, player.ID))
+	zone, _ := accountZone(t, h.pool, player.AccountID)
+	assert.Nil(t, zone, "the write really did fail")
 }
 
 // TestSetReminderMute_SilencesTheCurrentWait drives the bell's endpoint the way
@@ -284,7 +354,7 @@ func TestSetReminderMute_SilencesTheCurrentWait(t *testing.T) {
 	h := newActivityHarness(t, 2)
 	ctx := context.Background()
 	waitee := h.tg.Players[0] // scene_setting focus player, per seedBase
-	require.NoError(t, reconcileWaitees(ctx, h.q, h.tg.Game.ID))
+	require.NoError(t, reconcileWaitees(ctx, h.q, h.tg.Game.ID, time.Now()))
 
 	rec := h.doBody(http.MethodPost, tablePath(h.tg.Game.ID, "reminder-mute"), 0, `{"muted":true}`)
 	require.Equal(t, http.StatusOK, rec.Code)

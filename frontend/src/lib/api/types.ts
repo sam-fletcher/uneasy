@@ -11,8 +11,8 @@ export interface Account {
 	id: number;
 	username: string;
 	email: string | null;
-	/** Web-push reminder cadence in hours (1/3/8/24/72), or null = off. */
-	notify_cadence_hours: number | null;
+	/** The one switch for turn reminders and pings, for the whole account. */
+	notifications_on: boolean;
 	/** False for an account made with a passkey and no password. */
 	has_password: boolean;
 	/** Base64url VAPID public key for pushManager.subscribe; empty string if
@@ -79,8 +79,8 @@ export interface MyTable {
 	 *  card's bell. Per-wait, not per-table: it clears itself when the table
 	 *  moves past them (migration 056). */
 	reminder_muted: boolean;
-	/** The wait outlived the give-up horizon, so reminders about it stopped on
-	 *  their own (reminderGiveUpDays). Independent of `reminder_muted` — both
+	/** The wait has had its last reminder (the fifth has counted), so this
+	 *  table sends nothing more about it. Independent of `reminder_muted` — both
 	 *  mean "this table is sending nothing", for different reasons. */
 	reminder_exhausted: boolean;
 }
@@ -738,10 +738,10 @@ export interface PresenceMember {
 }
 
 /** Whether turn reminders can actually reach a player. A verdict over three
- *  server-side facts (cadence, subscribed devices, pending timer), never a
- *  claim about delivery — see model.ReminderState for what the server can and
- *  cannot know. */
-export type ReminderState = 'scheduled' | 'ready' | 'no_device' | 'off' | 'exhausted';
+ *  server-side facts (the account's switch, subscribed devices, where the
+ *  wait's reminders stand), never a claim about delivery — see
+ *  model.ReminderState for what the server can and cannot know. */
+export type ReminderState = 'scheduled' | 'reminded' | 'ready' | 'no_device' | 'off' | 'exhausted';
 
 /** One seat's presence and reminder summary, served alongside the roster.
  *
@@ -755,4 +755,7 @@ export interface PlayerActivity {
 	reminder: ReminderState;
 	/** Set only when `reminder` is 'scheduled'. */
 	reminder_due_at: string | null;
+	/** When the last push for this wait went. Set for 'reminded', and for
+	 *  'exhausted' when the server knows it. */
+	last_sent_at: string | null;
 }

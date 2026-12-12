@@ -27,10 +27,16 @@ const sessionCookieMaxAge = int(365 * 24 * time.Hour / time.Second)
 // confusing 500. Not a password-strength policy — there is no minimum.
 const maxPasswordBytes = 72
 
-// validNotifyCadenceHours mirrors the accounts.notify_cadence_hours CHECK
-// constraint (migration 048) — the five cadence options a player can pick in
-// Profile → Notifications. NULL (not in this set) means off.
-var validNotifyCadenceHours = map[int16]bool{1: true, 3: true, 8: true, 24: true, 72: true}
+// legacyCadenceHours is notify_cadence_hours as the account JSON still gives it:
+// 24 when notifications are on, null when off. A profile tab left open on an
+// older build reads it (docs/work/next/notifications-drop-cadence-column.md).
+func legacyCadenceHours(notificationsOn bool) *int16 {
+	if !notificationsOn {
+		return nil
+	}
+	hours := int16(24)
+	return &hours
+}
 
 // CreateAccount handles POST /api/accounts.
 //
@@ -119,7 +125,8 @@ func GetMe() http.HandlerFunc {
 			"id":                   acct.ID,
 			"username":             acct.Username,
 			"email":                acct.Email,
-			"notify_cadence_hours": acct.NotifyCadenceHours,
+			"notifications_on":     acct.NotificationsOn,
+			"notify_cadence_hours": legacyCadenceHours(acct.NotificationsOn),
 			"has_password":         acct.HasPassword,
 			"vapid_public_key":     vapidPublicKey,
 		})
@@ -129,12 +136,13 @@ func GetMe() http.HandlerFunc {
 // UpdateMe handles PATCH /api/accounts/me.
 //
 // Body fields are all optional: {"username": ..., "email": ..., "password": ...,
-// "notify_cadence_hours": ...}. notify_cadence_hours is presence-aware: a
-// caller-supplied JSON null ({"notify_cadence_hours": null}) explicitly turns
-// notifications off, distinct from omitting the field entirely (which leaves
-// the existing cadence untouched) — reading into a typed struct alone can't
-// tell those apart, since both decode to a nil pointer, so the raw body is
-// also decoded into a map to check key presence.
+// "notifications_on": ...}.
+//
+// notify_cadence_hours is still accepted from a tab left open on an older build:
+// any number turns notifications on and null turns them off. It is
+// presence-aware — a JSON null is distinct from omitting the field, and both
+// decode to a nil pointer, so the raw body is also decoded into a map to check
+// the key. notifications_on wins if both are sent.
 func UpdateMe(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acct := appMiddleware.AccountFromContext(r.Context())
@@ -150,10 +158,11 @@ func UpdateMe(s *db.Store) http.HandlerFunc {
 		}
 
 		var body struct {
-			Username           *string `json:"username"`
-			Email              *string `json:"email"`
-			Password           *string `json:"password"`
-			NotifyCadenceHours *int16  `json:"notify_cadence_hours"`
+			Username           *string  `json:"username"`
+			Email              *string  `json:"email"`
+			Password           *string  `json:"password"`
+			NotificationsOn    *bool    `json:"notifications_on"`
+			NotifyCadenceHours *float64 `json:"notify_cadence_hours"`
 		}
 		if err := json.Unmarshal(bodyBytes, &body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
@@ -196,14 +205,14 @@ func UpdateMe(s *db.Store) http.HandlerFunc {
 			}
 			newPasswordHash = hash
 		}
-		if cadencePresent && body.NotifyCadenceHours != nil && !validNotifyCadenceHours[*body.NotifyCadenceHours] {
-			respondErr(w, http.StatusBadRequest, "notify_cadence_hours must be one of 1, 3, 8, 24, 72, or null")
-			return
+		notificationsOn := body.NotificationsOn
+		if notificationsOn == nil && cadencePresent {
+			on := body.NotifyCadenceHours != nil
+			notificationsOn = &on
 		}
 
 		err = s.InTx(ctx, func(q *dbgen.Queries) error {
-			return updateAccountFields(ctx, q, acct, newUsername, newEmail, newPasswordHash,
-				cadencePresent, body.NotifyCadenceHours)
+			return updateAccountFields(ctx, q, acct, newUsername, newEmail, newPasswordHash, notificationsOn)
 		})
 		if err != nil {
 			respondHTTPErr(w, r, err)
@@ -327,7 +336,7 @@ func loadWaitStates(
 //
 // reminder_muted and reminder_exhausted are the two reasons a table this player
 // owes a move to might still be sending them nothing — they silenced this wait
-// from the card's bell, or it outlived reminderGiveUpDays. Both are per-wait,
+// from the card's bell, or its last reminder has gone. Both are per-wait,
 // so both clear themselves once the table moves past this player.
 func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -387,8 +396,8 @@ func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 		// with no wait pending simply have no entry — which is the same thing
 		// the bell's visibility rule already keys on.
 		reminderRows, err := s.Q.ListReminderStateByAccount(r.Context(), dbgen.ListReminderStateByAccountParams{
-			AccountID:  acct.ID,
-			GiveUpDays: reminderGiveUpDays,
+			AccountID: acct.ID,
+			Steps:     reminderSteps,
 		})
 		if err != nil {
 			respondInternalErr(w, r, "could not load reminder state", err)
@@ -485,21 +494,17 @@ func accountResponse(a *dbgen.Account) map[string]any {
 		"id":                   a.ID,
 		"username":             a.Username,
 		"email":                a.Email,
-		"notify_cadence_hours": a.NotifyCadenceHours,
+		"notifications_on":     a.NotificationsOn,
+		"notify_cadence_hours": legacyCadenceHours(a.NotificationsOn),
 		// False for an account made with a passkey and no password.
 		"has_password": a.PasswordHash != nil,
 	}
 }
 
 // updateAccountFields applies the given account field updates within a
-// transaction. cadenceSet distinguishes "notify_cadence_hours omitted" (false
-// — leave untouched) from "notify_cadence_hours present in the request body"
-// (true — write newCadence, which may itself be nil to turn notifications
-// off); see UpdateMe's doc comment for why presence can't be read off
-// newCadence alone.
+// transaction. A nil field is left untouched.
 func updateAccountFields(ctx context.Context, q *dbgen.Queries, acct *appMiddleware.Account,
-	newUsername, newEmail *string, newPasswordHash *string,
-	cadenceSet bool, newCadence *int16,
+	newUsername, newEmail *string, newPasswordHash *string, notificationsOn *bool,
 ) error {
 	if newUsername != nil {
 		if existing, err := q.GetAccountByUsername(ctx, *newUsername); err == nil && existing.ID != acct.ID {
@@ -540,12 +545,12 @@ func updateAccountFields(ctx context.Context, q *dbgen.Queries, acct *appMiddlew
 			return httpErr(http.StatusInternalServerError, "could not update password")
 		}
 	}
-	if cadenceSet {
-		if _, err := q.UpdateAccountNotifyCadence(ctx, dbgen.UpdateAccountNotifyCadenceParams{
-			ID:                 acct.ID,
-			NotifyCadenceHours: newCadence,
+	if notificationsOn != nil {
+		if _, err := q.UpdateAccountNotifications(ctx, dbgen.UpdateAccountNotificationsParams{
+			ID:              acct.ID,
+			NotificationsOn: *notificationsOn,
 		}); err != nil {
-			return httpErr(http.StatusInternalServerError, "could not update notification cadence")
+			return httpErr(http.StatusInternalServerError, "could not update notifications")
 		}
 	}
 	return nil

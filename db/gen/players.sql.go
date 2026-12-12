@@ -262,60 +262,53 @@ const listPlayerActivityByGame = `-- name: ListPlayerActivityByGame :many
 SELECT
   p.id AS player_id,
   p.last_active_at,
-  a.notify_cadence_hours,
+  a.notifications_on,
+  a.time_zone,
   EXISTS (
     SELECT 1 FROM push_subscriptions ps WHERE ps.account_id = a.id
   ) AS has_push_device,
   pn.due_at AS reminder_due_at,
-  COALESCE(
-    pn.first_waiting_at <= now() - make_interval(days => $1::int),
-    FALSE
-  )::boolean AS reminder_exhausted
+  pn.step AS reminder_step,
+  pn.last_sent_at AS reminder_sent_at
 FROM players p
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN pending_notifications pn ON pn.player_id = p.id
-WHERE p.game_id = $2::BIGINT
+WHERE p.game_id = $1::BIGINT
 ORDER BY p.id
 `
 
-type ListPlayerActivityByGameParams struct {
-	GiveUpDays int32 `db:"give_up_days" json:"give_up_days"`
-	GameID     int64 `db:"game_id" json:"game_id"`
-}
-
 type ListPlayerActivityByGameRow struct {
-	PlayerID           int64              `db:"player_id" json:"player_id"`
-	LastActiveAt       pgtype.Timestamptz `db:"last_active_at" json:"last_active_at"`
-	NotifyCadenceHours *int16             `db:"notify_cadence_hours" json:"notify_cadence_hours"`
-	HasPushDevice      bool               `db:"has_push_device" json:"has_push_device"`
-	ReminderDueAt      pgtype.Timestamptz `db:"reminder_due_at" json:"reminder_due_at"`
-	ReminderExhausted  bool               `db:"reminder_exhausted" json:"reminder_exhausted"`
+	PlayerID        int64              `db:"player_id" json:"player_id"`
+	LastActiveAt    pgtype.Timestamptz `db:"last_active_at" json:"last_active_at"`
+	NotificationsOn bool               `db:"notifications_on" json:"notifications_on"`
+	TimeZone        *string            `db:"time_zone" json:"time_zone"`
+	HasPushDevice   bool               `db:"has_push_device" json:"has_push_device"`
+	ReminderDueAt   pgtype.Timestamptz `db:"reminder_due_at" json:"reminder_due_at"`
+	ReminderStep    *int16             `db:"reminder_step" json:"reminder_step"`
+	ReminderSentAt  pgtype.Timestamptz `db:"reminder_sent_at" json:"reminder_sent_at"`
 }
 
 // Everything the Retinue header's presence and reminder lines need, for the
 // whole table, in one round trip.
 //
-// reminder_due_at comes from pending_notifications, whose rows exist ONLY for
-// players ComputeWaitState currently names AND whose account has a cadence set
+// reminder_due_at, reminder_step and reminder_sent_at come from
+// pending_notifications, whose rows exist ONLY for players ComputeWaitState
+// currently names AND whose account has notifications on
 // (handler/push_notifications.go) — so a NULL here is not "no reminder ever",
-// it's "no reminder pending right now". The caller pairs it with the cadence
-// and device columns to say which of those it is.
+// it's "no reminder pending right now". The caller pairs them with the switch
+// and device columns to say which of those it is. A step that has reached the
+// ladder's last means no more will come, though the row survives with a due_at
+// in the past.
 //
 // has_push_device is the one signal that catches the silent failure: a player
-// who set a cadence but never granted browser permission has notify_cadence_hours
-// set and zero subscriptions, believes they are covered, and is not. A browser
-// -level "denied" never reaches us directly, but it kills the live subscription,
-// so it lands in this same column.
+// with notifications on who never granted browser permission has zero
+// subscriptions, believes they are covered, and is not. A browser-level "denied"
+// never reaches us directly, but it kills the live subscription, so it lands in
+// this same column.
 //
-// reminder_exhausted is the second way a pending row can mean "no ping is
-// coming": the wait has run past the give-up horizon, so
-// ListDueNotificationsWithSubscriptions no longer selects it. The row survives
-// and keeps a due_at in the past, so without this column the header would read
-// a timer that will never fire and promise a reminder. give_up_days must be the
-// same value both queries use — it comes from reminderGiveUpDays in
-// handler/push_notifications.go.
-func (q *Queries) ListPlayerActivityByGame(ctx context.Context, arg ListPlayerActivityByGameParams) ([]ListPlayerActivityByGameRow, error) {
-	rows, err := q.db.Query(ctx, listPlayerActivityByGame, arg.GiveUpDays, arg.GameID)
+// time_zone lets the caller show the due time as quiet hours will move it.
+func (q *Queries) ListPlayerActivityByGame(ctx context.Context, gameID int64) ([]ListPlayerActivityByGameRow, error) {
+	rows, err := q.db.Query(ctx, listPlayerActivityByGame, gameID)
 	if err != nil {
 		return nil, err
 	}
@@ -326,10 +319,12 @@ func (q *Queries) ListPlayerActivityByGame(ctx context.Context, arg ListPlayerAc
 		if err := rows.Scan(
 			&i.PlayerID,
 			&i.LastActiveAt,
-			&i.NotifyCadenceHours,
+			&i.NotificationsOn,
+			&i.TimeZone,
 			&i.HasPushDevice,
 			&i.ReminderDueAt,
-			&i.ReminderExhausted,
+			&i.ReminderStep,
+			&i.ReminderSentAt,
 		); err != nil {
 			return nil, err
 		}
