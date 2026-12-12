@@ -164,6 +164,7 @@ test-frontend-unit: frontend-install
 test-hooks:
 	python3 .claude/hooks/test_guard_git.py
 	python3 .claude/hooks/test_guard_zsh_globs.py
+	python3 .claude/hooks/test_sync_main.py
 
 # The work tracker: one file per item in docs/work/next/ and per owner
 # question in docs/work/questions/. `tracker` prints the overview;
