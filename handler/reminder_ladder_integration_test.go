@@ -32,6 +32,8 @@ type ladderGame struct {
 	waitee dbgen.Player
 	sent   *pushCapture
 	london *time.Location
+	// used is what the hub would remember of the players' pages.
+	used fakeUse
 }
 
 func newLadderGame(t *testing.T) *ladderGame {
@@ -41,7 +43,7 @@ func newLadderGame(t *testing.T) *ladderGame {
 	tg := newTestGame(t, q, 2)
 	g := &ladderGame{
 		t: t, pool: pool, q: q, store: db.NewStore(pool), tg: tg,
-		sent: capturePushes(t), london: zoneNamed(t, "Europe/London"),
+		sent: capturePushes(t), london: zoneNamed(t, "Europe/London"), used: fakeUse{},
 	}
 	g.watch(tg.Players[0])
 	return g
@@ -76,7 +78,7 @@ func (g *ladderGame) at(dayAndTime string) time.Time {
 }
 
 func (g *ladderGame) tick(slot time.Time) {
-	RunNotificationTick(context.Background(), g.store, slog.Default(), slot)
+	RunNotificationTick(context.Background(), g.store, slog.Default(), g.used, slot)
 }
 
 // walk runs every tick from `from` to `to` and returns when each push went.
@@ -249,7 +251,7 @@ func TestPingTick_HeldAnHourAndThroughTheNight(t *testing.T) {
 				at(tc.written),
 			)
 			require.NoError(t, err)
-			tick := func(slot time.Time) { sendDueNotifications(ctx, db.NewStore(ps.pool), slog.Default(), slot) }
+			tick := func(slot time.Time) { sendDueNotifications(ctx, db.NewStore(ps.pool), slog.Default(), noUse, slot) }
 
 			for _, slot := range tc.held {
 				tick(at(slot))

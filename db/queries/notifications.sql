@@ -57,7 +57,8 @@ WHERE pn.last_one IS DISTINCT FROM EXCLUDED.last_one;
 --
 -- Each wait that ends is also counted by the reminder it ended after, in this
 -- statement so that it is counted by whichever tick deleted it and no other.
--- _no_push marks a wait whose reminders had no device to go to.
+-- _no_push marks a wait for which no push ever went: its reminders had no device
+-- to go to, or were skipped because the table was in use.
 WITH departed AS (
   DELETE FROM pending_notifications
   WHERE game_id = sqlc.arg(game_id)::BIGINT
@@ -101,6 +102,8 @@ DELETE FROM pending_notifications WHERE player_id = $1;
 --
 -- tablemates is the push's wording, in seat order (GetPlayersByGame).
 -- last_moved_at and last_active_at feed the usual hour of the later steps.
+-- seat_last_active_at is the same column for this wait's table alone: the
+-- fallback for whether the player used that table in the last hour.
 SELECT
   pn.player_id,
   pn.game_id,
@@ -119,6 +122,7 @@ SELECT
   a.last_moved_at,
   (SELECT max(other.last_active_at) FROM players other WHERE other.account_id = a.id)::timestamptz
     AS last_active_at,
+  p.last_active_at AS seat_last_active_at,
   ps.id AS subscription_id,
   ps.endpoint,
   ps.p256dh,
@@ -152,43 +156,62 @@ ORDER BY a.id, pn.first_waiting_at, pn.game_id, ps.id;
 -- and was re-made at the same step in between.
 --
 -- rides[i] marks a ride-along: it moves only with a push that is going anyway,
--- for a due wait this statement moved or for a ping (pinged). Otherwise the tick
--- that took the due wait would leave this one a reminder sent alone.
+-- for a due wait this statement moved and did not skip, or for a ping (pinged).
+-- Otherwise the tick that took the due wait would leave this one a reminder sent
+-- alone.
 --
 -- sent_at is when the push goes (NULL leaves last_sent_at as it was: there is no
 -- device to send to).
+--
+-- skips[i] marks a wait, due or riding, whose player used the table in the last
+-- hour: it counts as sent, but no reminder goes for it, so it keeps its
+-- last_sent_at, lets no ride-along move, and is counted here as
+-- reminder_skipped_used.
 WITH moves AS (
   SELECT unnest(sqlc.arg(player_ids)::BIGINT[]) AS player_id,
          unnest(sqlc.arg(waiting_since)::timestamptz[]) AS first_waiting_at,
          unnest(sqlc.arg(from_steps)::INT[]) AS from_step,
          unnest(sqlc.arg(to_steps)::INT[]) AS to_step,
          unnest(sqlc.arg(due_ats)::timestamptz[]) AS due_at,
-         unnest(sqlc.arg(rides)::BOOLEAN[]) AS rides
+         unnest(sqlc.arg(rides)::BOOLEAN[]) AS rides,
+         unnest(sqlc.arg(skips)::BOOLEAN[]) AS skipped
 ),
 owed AS (
   UPDATE pending_notifications pn
   SET step = m.to_step,
       due_at = m.due_at,
-      last_sent_at = COALESCE(sqlc.narg(sent_at)::timestamptz, pn.last_sent_at)
+      last_sent_at = CASE WHEN m.skipped THEN pn.last_sent_at
+                          ELSE COALESCE(sqlc.narg(sent_at)::timestamptz, pn.last_sent_at)
+                     END
   FROM moves m
   WHERE NOT m.rides
     AND pn.player_id = m.player_id
     AND pn.first_waiting_at = m.first_waiting_at
     AND pn.step = m.from_step
-  RETURNING pn.player_id
+  RETURNING pn.player_id, m.skipped
 ),
 riding AS (
   UPDATE pending_notifications pn
   SET step = m.to_step,
       due_at = m.due_at,
-      last_sent_at = COALESCE(sqlc.narg(sent_at)::timestamptz, pn.last_sent_at)
+      last_sent_at = CASE WHEN m.skipped THEN pn.last_sent_at
+                          ELSE COALESCE(sqlc.narg(sent_at)::timestamptz, pn.last_sent_at)
+                     END
   FROM moves m
   WHERE m.rides
-    AND (sqlc.arg(pinged)::BOOLEAN OR EXISTS (SELECT 1 FROM owed))
+    AND (sqlc.arg(pinged)::BOOLEAN OR EXISTS (SELECT 1 FROM owed WHERE NOT owed.skipped))
     AND pn.player_id = m.player_id
     AND pn.first_waiting_at = m.first_waiting_at
     AND pn.step = m.from_step
-  RETURNING pn.player_id
+  RETURNING pn.player_id, m.skipped
+),
+counted AS (
+  INSERT INTO notification_stats (name, count)
+  SELECT 'reminder_skipped_used', count(*)
+  FROM (SELECT skipped FROM owed UNION ALL SELECT skipped FROM riding) AS moved
+  WHERE moved.skipped
+  HAVING count(*) > 0
+  ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.count
 )
 SELECT player_id FROM owed
 UNION ALL
@@ -244,11 +267,13 @@ ORDER BY pn.game_id;
 --
 -- It only lists: the caller drops the targets who are in their quiet hours, then
 -- ClaimDueMentions stamps the rest, so a held ping is left exactly as it was.
+-- last_active_at is one of the two things that say a target used that table in
+-- the last hour; such a ping is claimed too, and never sent.
 --
 -- A row read before it is due is simply not selected, and is never re-armed:
 -- once `post_id <= last_read_post_id` it stays out for good unless "Unread from
 -- here" moves the marker back, which re-arms it on purpose.
-SELECT pm.post_id, pm.player_id, a.id AS account_id, a.time_zone
+SELECT pm.post_id, pm.player_id, a.id AS account_id, a.time_zone, p.last_active_at
 FROM post_mentions pm
 JOIN scene_posts sp ON sp.id = pm.post_id
 JOIN players p ON p.id = pm.player_id

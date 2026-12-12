@@ -142,7 +142,7 @@ func TestNotificationTick_AMutedOrEndedTableIsNotListed(t *testing.T) {
 	// and the send, as a finale landing mid-tick would.
 	require.NoError(t, g.q.SetGamePhase(context.Background(),
 		dbgen.SetGamePhaseParams{ID: ended.Game.ID, Phase: model.PhaseEnded}))
-	sendDueNotifications(context.Background(), g.store, slog.Default(), g.at("13 11:15"))
+	sendDueNotifications(context.Background(), g.store, slog.Default(), noUse, g.at("13 11:15"))
 
 	got := g.sent.all()
 	require.Len(t, got, 1)
@@ -364,8 +364,8 @@ func TestAdvanceWaits_AnOverlappingTickClaimsNothing(t *testing.T) {
 	slot := g.at("13 11:15")
 	account := g.accounts(slot)[0]
 
-	sendAccount(context.Background(), g.store, slog.Default(), account, nil, slot)
-	sendAccount(context.Background(), g.store, slog.Default(), account, nil, slot)
+	sendAccount(context.Background(), g.store, slog.Default(), noUse, account, nil, slot)
+	sendAccount(context.Background(), g.store, slog.Default(), noUse, account, nil, slot)
 
 	assert.Len(t, g.sent.all(), 1)
 	assert.EqualValues(t, 1, g.row().Step)
@@ -380,7 +380,7 @@ func TestAdvanceWaits_AReMadeWaitIsNotClaimed(t *testing.T) {
 	account := g.accounts(slot)[0]
 	g.exec(`UPDATE pending_notifications SET first_waiting_at = $2 WHERE player_id = $1`, g.waitee.ID, slot)
 
-	sendAccount(context.Background(), g.store, slog.Default(), account, nil, slot)
+	sendAccount(context.Background(), g.store, slog.Default(), noUse, account, nil, slot)
 
 	assert.Empty(t, g.sent.all())
 	assert.EqualValues(t, 0, g.row().Step)
@@ -404,7 +404,7 @@ func TestAdvanceWaits_ARideAlongGoesOnlyWithAPush(t *testing.T) {
 				pings = []*pingGroup{{playerID: bSeat.ID, gameID: b.Game.ID, authors: []string{"otto"}}}
 			}
 
-			sendAccount(context.Background(), g.store, slog.Default(), account, pings, slot)
+			sendAccount(context.Background(), g.store, slog.Default(), noUse, account, pings, slot)
 
 			if pinged {
 				assert.Len(t, g.sent.all(), 1)
@@ -431,8 +431,8 @@ func TestNotificationTick_NamesTheSeatedTablemates(t *testing.T) {
 	subscribeDevice(t, q, waitee.AccountID, "https://push.test/names")
 	start := time.Date(2027, 12, 13, 10, 15, 0, 0, time.UTC)
 
-	RunNotificationTick(ctx, db.NewStore(pool), slog.Default(), start)
-	RunNotificationTick(ctx, db.NewStore(pool), slog.Default(), start.Add(time.Hour))
+	RunNotificationTick(ctx, db.NewStore(pool), slog.Default(), noUse, start)
+	RunNotificationTick(ctx, db.NewStore(pool), slog.Default(), noUse, start.Add(time.Hour))
 
 	require.Len(t, sent.all(), 1)
 	assert.Equal(t,

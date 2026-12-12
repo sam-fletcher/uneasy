@@ -173,8 +173,10 @@ func TestRemindable(t *testing.T) {
 	}
 	withDue := append([]dbgen.ListNotificationWaitsRow{wait(1, 0, 0)}, others...)
 
-	assert.Equal(t, []int64{1, 2}, players(account(1, withDue...).remindable(slot, false)))
-	assert.Equal(t, []int64{2}, players(account(1, others...).remindable(slot, true)), "a ping is a push to ride")
-	assert.Empty(t, account(1, others...).remindable(slot, false), "nothing is going, so nothing rides")
-	assert.Equal(t, []int64{1}, players(account(0, withDue...).remindable(slot, false)), "no device, no push")
+	assert.Equal(t, []int64{1, 2}, players(account(1, withDue...).remindable(slot, false, nil)))
+	assert.Equal(t, []int64{2}, players(account(1, others...).remindable(slot, true, nil)), "a ping is a push to ride")
+	assert.Empty(t, account(1, others...).remindable(slot, false, nil), "nothing is going, so nothing rides")
+	assert.Equal(t, []int64{1}, players(account(0, withDue...).remindable(slot, false, nil)), "no device, no push")
+	assert.Empty(t, account(1, withDue...).remindable(slot, false, map[int64]bool{1: true}),
+		"a skipped wait is no push to ride")
 }

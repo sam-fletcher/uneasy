@@ -216,9 +216,9 @@ func runServer(
 		logger.Info("expired sessions cleaned up")
 	}
 	go expireSessionsDaily(logger, store)
-	go notifyTicker(logger, store, newBackupWatch(logger, store))
 
 	manager := hub.NewManager()
+	go notifyTicker(logger, store, manager, newBackupWatch(logger, store))
 
 	// A game parked mid-ranking across a deploy may sit on a track nobody can act on now.
 	for _, serr := range handler.SettleParkedRankings(context.Background(), store, manager) {
@@ -586,7 +586,7 @@ func expireSessionsDaily(logger *slog.Logger, store *db.Store) {
 //
 // A tick is stamped with the slot it slept to, unless the process was frozen
 // past it: then with the current one, so a 22:45 slot can't send at 23:30.
-func notifyTicker(logger *slog.Logger, store *db.Store, backups *ops.BackupWatch) {
+func notifyTicker(logger *slog.Logger, store *db.Store, used handler.TableUse, backups *ops.BackupWatch) {
 	var last time.Time
 	for {
 		slot := handler.NextNotificationSlot(time.Now())
@@ -597,7 +597,7 @@ func notifyTicker(logger *slog.Logger, store *db.Store, backups *ops.BackupWatch
 		time.Sleep(time.Until(slot))
 		slot = handler.NearestNotificationSlot(time.Now())
 		last = slot
-		handler.RunNotificationTick(context.Background(), store, logger, slot)
+		handler.RunNotificationTick(context.Background(), store, logger, used, slot)
 		backups.Tick(context.Background())
 	}
 }
