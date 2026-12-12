@@ -393,11 +393,12 @@ func categoryTitle(cat model.RankingCategory) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-// EmitRankingUpdated narrates the algorithmic ranking update applied when
-// crossing an engrailed line (after rows 4/8/12) into the chat feed. Other
-// ranking changes (shake-up, prologue) are not in scope for v1.
+// rankingUpdateLines narrates the algorithmic ranking update applied when
+// crossing an engrailed line (after rows 4/8/12) for the chat feed. Other
+// ranking changes (shake-up, prologue) are not in scope for v1. The caller
+// writes the lines together (writeSystemPosts).
 //
-// It emits, in order:
+// It returns, in order:
 //   - a Boundary headline that anchors the Public Record rail,
 //   - per category (in display order) an Important header,
 //   - for each prepared plan a Default numbered line listing its preparers and
@@ -408,38 +409,31 @@ func categoryTitle(cat model.RankingCategory) string {
 //
 // rowNumber is the new row just entered; the engrailed line sits after the
 // preceding row, which is what the headline names.
-func EmitRankingUpdated(
-	ctx context.Context,
-	q *dbgen.Queries,
-	manager *hub.Manager,
-	gameID int64,
-	rowNumber int16,
-	diff *rankingUpdateDiff,
-) {
+func rankingUpdateLines(rowNumber int16, diff *rankingUpdateDiff) []systemPostLine {
 	// No mark in the body (adr/LOG_MARKS_PLAN.md rule 3). This post is
 	// SeverityBoundary but never renders through `.boundary` — every ranking.*
 	// post collapses into the ranking-group card — so its mark is the
 	// `<LogMark family="ranking">` in `.ranking-headline`, client-side.
-	EmitSystemPost(ctx, q, manager, gameID, "ranking.updated",
-		model.SeverityBoundary,
-		fmt.Sprintf("Rankings update — after Row %d", rowNumber-1),
-		&rowNumber, nil, nil,
-		map[string]any{"row_number": rowNumber, "diff": diff})
+	lines := []systemPostLine{{
+		code:     "ranking.updated",
+		severity: model.SeverityBoundary,
+		body:     fmt.Sprintf("Rankings update — after Row %d", rowNumber-1),
+		data:     map[string]any{"row_number": rowNumber, "diff": diff},
+	}}
 
 	if diff == nil {
-		return
+		return lines
 	}
 
+	add := func(code string, severity int32, body string, data map[string]any) {
+		lines = append(lines, systemPostLine{code: code, severity: severity, body: body, data: data})
+	}
 	for _, cat := range diff.Categories {
-		EmitSystemPost(ctx, q, manager, gameID, "ranking.category",
-			model.SeverityImportant, categoryTitle(cat.Category),
-			&rowNumber, nil, nil,
+		add("ranking.category", model.SeverityImportant, categoryTitle(cat.Category),
 			map[string]any{"category": string(cat.Category)})
 
 		if len(cat.Plans) == 0 {
-			EmitSystemPost(ctx, q, manager, gameID, "ranking.empty",
-				model.SeverityDefault, "No preparations, ranks unchanged.",
-				&rowNumber, nil, nil,
+			add("ranking.empty", model.SeverityDefault, "No preparations, ranks unchanged.",
 				map[string]any{"category": string(cat.Category)})
 			continue
 		}
@@ -452,9 +446,7 @@ func EmitRankingUpdated(
 					playerMark(m.PlayerID, m.Name), rankingGlyphSymbol(m.Glyph)))
 			}
 			body := fmt.Sprintf("%d. %s: %s", i+1, planLabel(plan.PlanType), strings.Join(movers, ", "))
-			EmitSystemPost(ctx, q, manager, gameID, "ranking.plan",
-				model.SeverityDefault, body,
-				&rowNumber, nil, nil,
+			add("ranking.plan", model.SeverityDefault, body,
 				map[string]any{"category": string(cat.Category), "plan_type": string(plan.PlanType)})
 		}
 
@@ -466,21 +458,18 @@ func EmitRankingUpdated(
 			for _, st := range cat.Final {
 				ranks = append(ranks, fmt.Sprintf("%d %s", st.Rank, playerMark(st.PlayerID, st.Name)))
 			}
-			EmitSystemPost(ctx, q, manager, gameID, "ranking.standing",
-				model.SeverityImportant,
+			add("ranking.standing", model.SeverityImportant,
 				fmt.Sprintf("New Ranks: %s", strings.Join(ranks, " · ")),
-				&rowNumber, nil, nil,
 				map[string]any{"category": string(cat.Category), "final": cat.Final})
 		}
 
 		if cat.Cleared {
-			EmitSystemPost(ctx, q, manager, gameID, "ranking.cleared",
-				model.SeverityDefault,
+			add("ranking.cleared", model.SeverityDefault,
 				"All plans were prepared → they're now freely available",
-				&rowNumber, nil, nil,
 				map[string]any{"category": string(cat.Category)})
 		}
 	}
+	return lines
 }
 
 // EmitAssetDestroyed / Leveraged / Refreshed write the corresponding

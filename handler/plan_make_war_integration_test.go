@@ -1029,3 +1029,32 @@ func TestMakeWarHTTP_TwoWars_YoungerProposalWaits(t *testing.T) {
 	)
 	require.Equalf(t, http.StatusOK, code, "the vote is open now: %v", body)
 }
+
+// mwOutstandingCostsForGame is the costs still owed on a row, reading the active
+// wars itself.
+func mwOutstandingCostsForGame(
+	ctx context.Context,
+	q *dbgen.Queries,
+	gameID int64,
+	row int16,
+) (map[int64][]game.BattleCostKey, error) {
+	wars, err := q.ListActiveWarsByGame(ctx, gameID)
+	if err != nil {
+		return nil, err
+	}
+	return mwOutstandingCostsForWars(ctx, q, gameID, wars, row)
+}
+
+// mwOutstandingSurrenderClaimsForGame is the surrender claims that still hold the
+// row, reading the open claims itself.
+func mwOutstandingSurrenderClaimsForGame(
+	ctx context.Context,
+	q *dbgen.Queries,
+	gameID int64,
+) ([]dbgen.WarSurrenderClaim, error) {
+	claims, err := q.ListOpenSurrenderClaimsByGame(ctx, gameID)
+	if err != nil {
+		return nil, err
+	}
+	return mwFulfillableSurrenderClaims(ctx, q, claims)
+}

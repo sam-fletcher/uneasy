@@ -6,7 +6,7 @@ package middleware
 // mostly its *serial* chain of round trips (~25ms each) rather than query
 // execution. This file gives dev builds one log line per API request —
 //
-//	db trace method=POST path=/api/tables/{id}/prologue/choose status=200 queries=23 trips=23 db_ms=4.1
+//	db trace method=POST path=/api/tables/{id}/prologue/choose status=200 queries=23 trips=23 row_state_trips=21 db_ms=4.1
 //
 // — so an N+1 or a duplicated lookup is visible in `docker compose logs`
 // instead of resurfacing as "that button feels slow" in prod. It is wired in
@@ -23,6 +23,8 @@ package middleware
 // starts while others are still in flight as part of the same trip. Under
 // the production cost model (~25ms per trip, with concurrent statements
 // costing one) trips is the number to rank by; queries is the DB's work.
+// row_state_trips is trips as it stood when the request sent its first row
+// state (0 if it sent none), which is what a hand-off's next step waits on.
 // db_ms is the sum of statement durations, not the wall clock.
 
 import (
@@ -45,12 +47,25 @@ type queryStats struct {
 	trips    atomic.Int64
 	inFlight atomic.Int64
 	ns       atomic.Int64
+	// rowStateTrips is trips as it stood when the request first sent a row
+	// state; 0 until it does.
+	rowStateTrips atomic.Int64
 }
 
 type (
 	queryStatsKey struct{}
 	queryStartKey struct{}
 )
+
+// MarkRowState records how many round trips the request had spent when its
+// first row_state.changed went out. That, not the request's whole chain, is what
+// the table waits on before it draws the next step of a turn: a handler may go
+// on querying after the broadcast. A no-op without the dev counter.
+func MarkRowState(ctx context.Context) {
+	if stats, ok := ctx.Value(queryStatsKey{}).(*queryStats); ok {
+		stats.rowStateTrips.CompareAndSwap(0, stats.trips.Load())
+	}
+}
 
 // QueryTracer is a pgx.QueryTracer that charges each statement to the
 // request whose context it runs under. Set it on the pool config
@@ -108,6 +123,7 @@ func QueryTraceLog(logger *slog.Logger) func(http.Handler) http.Handler {
 				"status", ww.Status(),
 				"queries", stats.n.Load(),
 				"trips", stats.trips.Load(),
+				"row_state_trips", stats.rowStateTrips.Load(),
 				"db_ms", float64(stats.ns.Load())/float64(time.Millisecond),
 			)
 		})

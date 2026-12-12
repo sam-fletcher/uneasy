@@ -233,6 +233,67 @@ func (q *Queries) CreateSystemPost(ctx context.Context, arg CreateSystemPostPara
 	return i, err
 }
 
+const createSystemPosts = `-- name: CreateSystemPosts :many
+INSERT INTO scene_posts (game_id, body, row_number, severity, system_code, system_data)
+SELECT $1::BIGINT,
+       line.post->>'body',
+       $2::SMALLINT,
+       (line.post->>'severity')::INTEGER,
+       line.post->>'system_code',
+       NULLIF(line.post->'system_data', 'null'::JSONB)
+FROM jsonb_array_elements($3::JSONB) WITH ORDINALITY AS line(post, position)
+ORDER BY line.position
+RETURNING id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids
+`
+
+type CreateSystemPostsParams struct {
+	GameID    int64  `db:"game_id" json:"game_id"`
+	RowNumber *int16 `db:"row_number" json:"row_number"`
+	Posts     []byte `db:"posts" json:"posts"`
+}
+
+// A run of system posts written as one statement, for the lines that are written
+// back to back while the table waits (the ranking update's narration and "Row N
+// begins"). posts is a JSON array of {body, severity, system_code, system_data};
+// they share a row anchor and have no plan or scene. Ids are assigned in array
+// order, which is the order the chat shows them in; RETURNING's own order is not
+// promised, so the caller sorts by id.
+func (q *Queries) CreateSystemPosts(ctx context.Context, arg CreateSystemPostsParams) ([]ScenePost, error) {
+	rows, err := q.db.Query(ctx, createSystemPosts, arg.GameID, arg.RowNumber, arg.Posts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ScenePost{}
+	for rows.Next() {
+		var i ScenePost
+		if err := rows.Scan(
+			&i.ID,
+			&i.GameID,
+			&i.RowNumber,
+			&i.PlanID,
+			&i.AuthorID,
+			&i.Body,
+			&i.CreatedAt,
+			&i.SystemCode,
+			&i.SystemData,
+			&i.SpeakingAsAssetID,
+			&i.Severity,
+			&i.SceneID,
+			&i.Voice,
+			&i.EditedAt,
+			&i.MentionedPlayerIds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const databaseNow = `-- name: DatabaseNow :one
 SELECT clock_timestamp()::TIMESTAMPTZ
 `

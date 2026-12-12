@@ -43,6 +43,7 @@ import (
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
+	gamepkg "uneasy/game"
 	"uneasy/hub"
 	"uneasy/model"
 )
@@ -247,33 +248,56 @@ func finishRowAdvance(
 	crossed := isEngrailedLine(oldRow, newRow)
 
 	// Run the ranking update when crossing an engrailed line. The update
-	// resolves between the old row and the new one, so emit its chat narration
-	// (and broadcast the new rankings) BEFORE the "Row N begins" boundary, so
+	// resolves between the old row and the new one, so its chat narration goes
+	// (and the new rankings are broadcast) BEFORE the "Row N begins" boundary, so
 	// the log reads in chronological order. runRankingUpdate lives in ranking.go.
+	var lines []systemPostLine
 	if crossed {
 		updatedRankings, diff, rankErr := runRankingUpdate(ctx, q, gameID)
 		if rankErr == nil {
 			if h != nil {
 				h.BroadcastEvent(model.EventRankingsUpdated, model.RankingsUpdatedPayload{Rankings: updatedRankings})
 			}
-			EmitRankingUpdated(ctx, q, manager, gameID, newRow, diff)
+			lines = rankingUpdateLines(newRow, diff)
 		}
 	}
+	lines = append(lines, systemPostLine{
+		code:     rowAdvancedCode,
+		severity: model.SeverityBoundary,
+		body:     fmt.Sprintf("Row %d begins", newRow),
+		data:     map[string]any{"row_number": newRow, "crossed_engrailed": crossed},
+	})
 
-	if h != nil {
-		h.BroadcastEvent(model.EventRowAdvanced, model.RowAdvancedPayload{
-			RowNumber:        newRow,
-			CrossedEngrailed: crossed,
-		})
+	// One statement for every line, announced in the order the table has always
+	// heard them: the ranking update's lines, the row.advanced event, then "Row N
+	// begins".
+	posts := writeSystemPosts(ctx, q, gameID, &newRow, lines)
+	announceRow := func() {
+		if h != nil {
+			h.BroadcastEvent(model.EventRowAdvanced, model.RowAdvancedPayload{
+				RowNumber:        newRow,
+				CrossedEngrailed: crossed,
+			})
+		}
 	}
-	EmitSystemPost(ctx, q, manager, gameID, "row.advanced",
-		model.SeverityBoundary,
-		fmt.Sprintf("Row %d begins", newRow), &newRow, nil, nil,
-		map[string]any{"row_number": newRow, "crossed_engrailed": crossed})
+	announced := false
+	for _, post := range posts {
+		if post.SystemCode != nil && *post.SystemCode == rowAdvancedCode {
+			announceRow()
+			announced = true
+		}
+		broadcastSystemPost(manager, gameID, post)
+	}
+	if !announced { // the line was dropped; the row still moved
+		announceRow()
+	}
 
 	broadcastRowState(ctx, q, manager, gameID)
 	return newRow, false, nil
 }
+
+// rowAdvancedCode is the system code of the "Row N begins" line.
+const rowAdvancedCode = "row.advanced"
 
 // errSceneAlreadyEnded is what a lost race to end a scene reports: another
 // request (a double tap, a second tab) ended it between this one's read and its
@@ -480,7 +504,9 @@ func RefreshAssets(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		ctx := r.Context()
+		// The turn's log lines name the player; they are in hand already.
+		ctx := withKnownPlayers(r.Context(), *player)
+		r = r.WithContext(ctx)
 
 		// Validate: all assets must be owned by the caller and currently
 		// leveraged. One batched read for the lot (was one lookup per asset).
@@ -610,7 +636,7 @@ func finishFocusPass(
 	next *dbgen.Player,
 	skipped []int64,
 ) error {
-	ctx := r.Context()
+	ctx := withKnownPlayers(r.Context(), *next)
 	h, hasHub := manager.Get(game.ID)
 	if hasHub {
 		h.BroadcastEvent(model.EventFocusChanged, model.FocusChangedPayload{
@@ -618,7 +644,18 @@ func finishFocusPass(
 			DisplayName: next.DisplayName,
 		})
 	}
-	EmitFocusPassed(ctx, s.Q, manager, *game, *game.FocusPlayerID, next.ID, skipped)
+
+	// The pass's log line and the first reads of the row-advance checks need
+	// nothing from each other, so they go out together: the table is waiting on
+	// this chain for its next step. Everything below runs after the line is in,
+	// so it still reads ahead of anything a row advance posts.
+	var gate rowAdvanceReads
+	run, wait := fanOut(s.Q)
+	run(func() {
+		EmitFocusPassed(ctx, s.Q, manager, *game, *game.FocusPlayerID, next.ID, skipped)
+	})
+	gate.load(ctx, s.Q, game.ID, run)
+	wait()
 
 	// Soft conditions that block row advance: pending plans, outstanding
 	// war costs, or open surrender claims. Each check is conservative —
@@ -632,16 +669,12 @@ func finishFocusPass(
 	// auto-kicks-off a pending plan (pending → resolving) as a side effect; if
 	// we broadcast before this check, a freshly-kicked-off plan would no longer
 	// count as "pending" and the row could advance past an unresolved plan.
-	pending, err := s.Q.ListPendingPlansByRow(ctx, dbgen.ListPendingPlansByRowParams{
-		GameID:    game.ID,
-		RowNumber: new(game.CurrentRow),
-	})
-	if err != nil {
+	if err := gate.plansErr; err != nil {
 		logger.WarnContext(ctx, "auto pass-focus: could not list pending plans; skipping row advance", "err", err)
 		broadcastRowState(ctx, s.Q, manager, game.ID)
 		return nil
 	}
-	if len(pending) > 0 {
+	if topPendingPlanOnRow(gate.plans, game.CurrentRow) != nil {
 		// Plans remain — the new focus player resolves the next one. The
 		// broadcast auto-kicks it off now that focus has moved on from the
 		// just-resolved plan's follow-scene turn.
@@ -649,7 +682,7 @@ func finishFocusPass(
 		return nil
 	}
 
-	if rowAdvanceBlockReason(ctx, s.Q, manager, game) != "" {
+	if rowAdvanceBlockFromReads(ctx, s.Q, manager, game, &gate) != "" {
 		// Unpaid battle costs, open surrender claims, or the endgame vote just
 		// opened — the row holds. The caller's primary action still committed and
 		// focus has moved, so the advance is re-run when the new holder's turn ends
@@ -729,7 +762,10 @@ func requireTurnEndOpen(
 	game *dbgen.Game,
 	closedMessage string,
 ) bool {
-	rs, err := ComputeRowState(r.Context(), q, game.ID)
+	// From the game this request loaded to get here: it has written nothing since,
+	// and the writes that follow (a conditional move of the marker, step five's
+	// re-check under the game's row lock) are what decide a race.
+	rs, err := computeRowStateForGame(r.Context(), q, *game)
 	if err != nil {
 		respondInternalErr(w, r, "could not read the row state", err)
 		return false
@@ -790,7 +826,7 @@ func commitStepFive(
 		if locked.FocusPlayerID == nil || *locked.FocusPlayerID != player.ID {
 			return httpErr(http.StatusConflict, "the focus marker has already moved")
 		}
-		rs, err := ComputeRowState(ctx, q, game.ID)
+		rs, err := computeRowStateForGame(ctx, q, locked)
 		if err != nil {
 			return fmt.Errorf("could not read the row state: %w", err)
 		}
@@ -1042,25 +1078,61 @@ func rowAdvanceBlockReason(
 	manager *hub.Manager,
 	game *dbgen.Game,
 ) string {
+	var reads rowAdvanceReads
+	run, wait := fanOut(q)
+	reads.load(ctx, q, game.ID, run)
+	wait()
+	return rowAdvanceBlockFromReads(ctx, q, manager, game, &reads)
+}
+
+// rowAdvanceReads is the first read of each row-advance check, fetched together
+// (one round trip). Each keeps its own error: a check that could not read holds
+// the row, with its own reason.
+type rowAdvanceReads struct {
+	plans     []dbgen.Plan
+	plansErr  error
+	wars      []dbgen.War
+	warsErr   error
+	claims    []dbgen.WarSurrenderClaim
+	claimsErr error
+}
+
+// load queues the three reads on run, a fanOut runner; reads is complete once its
+// wait returns.
+func (reads *rowAdvanceReads) load(ctx context.Context, q *dbgen.Queries, gameID int64, run func(func())) {
+	run(func() { reads.plans, reads.plansErr = q.ListPlansByGame(ctx, gameID) })
+	run(func() { reads.wars, reads.warsErr = q.ListActiveWarsByGame(ctx, gameID) })
+	run(func() { reads.claims, reads.claimsErr = q.ListOpenSurrenderClaimsByGame(ctx, gameID) })
+}
+
+// rowAdvanceBlockFromReads is rowAdvanceBlockReason for a caller that has made
+// the checks' reads already. Only a check with something to look at (an active
+// war, an open claim) reads further.
+func rowAdvanceBlockFromReads(
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	game *dbgen.Game,
+	reads *rowAdvanceReads,
+) string {
 	logger := loggerFromContext(ctx)
 	gameID, currentRow := game.ID, game.CurrentRow
 
 	// An open delay reveal (Make War / Clandestinely Liaise) holds the row
 	// until every participant has submitted their die. Such a plan has a NULL
-	// row_number, so it is invisible to the ListPendingPlansByRow(currentRow)
-	// check the callers run before this gate — without this branch the row
-	// advances straight past the vote, dropping the declaration's delay roll.
-	plans, err := q.ListPlansByGame(ctx, gameID)
-	if err != nil {
+	// row_number, so it is invisible to the pending-plan check the callers run
+	// before this gate — without this branch the row advances straight past the
+	// vote, dropping the declaration's delay roll.
+	if reads.plansErr != nil {
 		logger.WarnContext(
 			ctx,
 			"row-advance gate: could not list plans for delay reveal check; skipping advance",
 			"err",
-			err,
+			reads.plansErr,
 		)
 		return "could not verify delay reveals; the row holds until the next pass"
 	}
-	if openDelayRevealPlan(plans) != nil {
+	if openDelayRevealPlan(reads.plans) != nil {
 		return "a pending war declaration or liaison is still awaiting its delay reveal"
 	}
 	// A plan still resolving holds the row. PassFocus's row-state allowlist and
@@ -1068,11 +1140,16 @@ func rowAdvanceBlockReason(
 	// gate is shared with autoPassFocus and the finale's advance, and a plan
 	// mid-resolution (a duel waiting on its take) can still hold a stake that a
 	// battle cost, due on the next row, would then break.
-	if slices.ContainsFunc(plans, func(p dbgen.Plan) bool { return p.Status == model.PlanResolving }) {
+	resolving := func(p dbgen.Plan) bool { return p.Status == model.PlanResolving }
+	if slices.ContainsFunc(reads.plans, resolving) {
 		return "a plan is still resolving"
 	}
 
-	outstanding, err := mwOutstandingCostsForGame(ctx, q, gameID, currentRow)
+	var outstanding map[int64][]gamepkg.BattleCostKey
+	err := reads.warsErr
+	if err == nil {
+		outstanding, err = mwOutstandingCostsForWars(ctx, q, gameID, reads.wars, currentRow)
+	}
 	if err != nil {
 		logger.WarnContext(ctx, "row-advance gate: could not check outstanding war costs; skipping advance", "err", err)
 		return "could not verify war costs; the row holds until the next pass"
@@ -1081,7 +1158,11 @@ func rowAdvanceBlockReason(
 		return "outstanding battle costs must be paid before the row can advance"
 	}
 
-	claims, err := mwOutstandingSurrenderClaimsForGame(ctx, q, gameID)
+	var claims []dbgen.WarSurrenderClaim
+	err = reads.claimsErr
+	if err == nil {
+		claims, err = mwFulfillableSurrenderClaims(ctx, q, reads.claims)
+	}
 	if err != nil {
 		logger.WarnContext(ctx, "row-advance gate: could not check surrender claims; skipping advance", "err", err)
 		return "could not verify surrender claims; the row holds until the next pass"

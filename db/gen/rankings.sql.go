@@ -104,3 +104,50 @@ func (q *Queries) UpsertRanking(ctx context.Context, arg UpsertRankingParams) er
 	)
 	return err
 }
+
+const upsertRankings = `-- name: UpsertRankings :many
+INSERT INTO rankings (game_id, player_id, category, rank)
+SELECT $1::BIGINT,
+       (slot.value->>'player_id')::BIGINT,
+       slot.value->>'category',
+       (slot.value->>'rank')::SMALLINT
+FROM jsonb_array_elements($2::JSONB) AS slot
+ON CONFLICT (game_id, category, rank)
+DO UPDATE SET player_id = EXCLUDED.player_id
+RETURNING id, game_id, player_id, category, rank
+`
+
+type UpsertRankingsParams struct {
+	GameID int64  `db:"game_id" json:"game_id"`
+	Slots  []byte `db:"slots" json:"slots"`
+}
+
+// UpsertRanking for a whole board in one statement: the ranking update writes
+// fifteen slots at once, and one at a time they were fifteen round trips in the
+// middle of a row advance. slots is a JSON array of {player_id, category, rank};
+// a null player_id is a dummy. Returns the rows written, in no promised order.
+func (q *Queries) UpsertRankings(ctx context.Context, arg UpsertRankingsParams) ([]Ranking, error) {
+	rows, err := q.db.Query(ctx, upsertRankings, arg.GameID, arg.Slots)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Ranking{}
+	for rows.Next() {
+		var i Ranking
+		if err := rows.Scan(
+			&i.ID,
+			&i.GameID,
+			&i.PlayerID,
+			&i.Category,
+			&i.Rank,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

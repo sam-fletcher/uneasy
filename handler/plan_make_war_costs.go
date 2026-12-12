@@ -106,24 +106,10 @@ func mwOutstandingCostsForWar(
 	return gamepkg.MissingBattleCosts(snap.Active, snap.Sides, ranks, snap.Surrendered, paid), nil
 }
 
-// mwOutstandingCostsForGame aggregates outstanding costs across every active
-// war in the game on `row`. The returned map is war_id → missing payments.
-func mwOutstandingCostsForGame(
-	ctx context.Context,
-	q *dbgen.Queries,
-	gameID int64,
-	row int16,
-) (map[int64][]gamepkg.BattleCostKey, error) {
-	wars, err := q.ListActiveWarsByGame(ctx, gameID)
-	if err != nil {
-		return nil, err
-	}
-	return mwOutstandingCostsForWars(ctx, q, gameID, wars, row)
-}
-
-// mwOutstandingCostsForWars is mwOutstandingCostsForGame for a caller that
-// already holds the active wars (the row-state snapshot). With no wars it
-// reads nothing — the common case on every row-state computation.
+// mwOutstandingCostsForWars aggregates outstanding costs on `row` across the
+// game's active wars, which the caller has read (the row-state snapshot, the
+// row-advance gate). The returned map is war_id → missing payments. With no wars
+// it reads nothing — the common case on every row-state computation.
 func mwOutstandingCostsForWars(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -282,40 +268,19 @@ func mwPeaceAwaitees(ctx context.Context, q *dbgen.Queries, warID int64) ([]int6
 	return gamepkg.PeaceAwaiting(activeIDs, accepted), true, nil
 }
 
-// mwOutstandingSurrenderClaimsForGame returns surrender claims in the game that
-// still block row advance: unfulfilled (the opponent has not taken an asset)
-// AND fulfillable (the surrendered player still owns at least one non-destroyed
-// asset for an opponent to take).
-//
-// A surrendered player can be left with zero claimable assets — every asset
-// destroyed paying the cost of battle, or already seized by an earlier
-// claimant. The rules let each opponent take "one asset of their choice", but
-// when there is nothing left to take the claim can never be fulfilled. Treating
-// such claims as outstanding would gate the row forever (a soft-lock), so they
-// are filtered out here: with no claimable assets the seizure resolves as a
-// no-op and the row may advance.
-func mwOutstandingSurrenderClaimsForGame(
-	ctx context.Context,
-	q *dbgen.Queries,
-	gameID int64,
-) ([]dbgen.WarSurrenderClaim, error) {
-	claims, err := q.ListOpenSurrenderClaimsByGame(ctx, gameID)
-	if err != nil {
-		return nil, err
-	}
-	return mwFulfillableSurrenderClaims(ctx, q, claims)
-}
-
 // mwFulfillableSurrenderClaims filters a set of unfulfilled surrender claims
 // down to the ones an opponent can actually act on: those whose surrendered
 // player still owns at least one non-destroyed asset to seize.
 //
 // This is the single source of truth for "is this claim outstanding", shared by
-// the row-advance gate (mwOutstandingSurrenderClaimsForGame) and the war-state
-// view (buildWarState) so the two can't drift on what counts as actionable. A
-// surrendered player can be left with zero claimable assets — every asset
-// destroyed paying the cost of battle, or already seized by an earlier claimant
-// — in which case the claim can never be fulfilled and is dropped here.
+// the row-advance gate (rowAdvanceBlockFromReads), the row state and the
+// war-state view (buildWarState) so they can't drift on what counts as
+// actionable. A surrendered player can be left with zero claimable assets — every
+// asset destroyed paying the cost of battle, or already seized by an earlier
+// claimant. The rules let each opponent take "one asset of their choice", but
+// when there is nothing left to take the claim can never be fulfilled, and
+// treating it as outstanding would gate the row forever (a soft-lock), so it is
+// dropped here and the row may advance.
 func mwFulfillableSurrenderClaims(
 	ctx context.Context,
 	q *dbgen.Queries,

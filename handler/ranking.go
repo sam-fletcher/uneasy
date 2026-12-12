@@ -21,7 +21,7 @@ package handler
 //  3. After processing all tokens in a category: if every plan on that sheet has
 //     at least one token, clear all tokens for that category (returning them to
 //     their players).
-//  4. Upsert all modified ranking slots back to the DB.
+//  4. Upsert the whole board back to the DB, in one statement.
 //
 // Token order within a plan is placement order (earliest first), read from the
 // token row id — NOT the holders' current ranks, which may have shifted since
@@ -29,7 +29,10 @@ package handler
 // (which lists plans top-to-bottom), so the bottom-most plan resolves first.
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
+	"errors"
 	"slices"
 	"sort"
 
@@ -253,13 +256,26 @@ func runRankingUpdate(
 	q *dbgen.Queries,
 	gameID int64,
 ) ([]dbgen.Ranking, *rankingUpdateDiff, error) {
-	rankings, err := q.ListRankingsByGame(ctx, gameID)
-	if err != nil {
+	// The update runs in the middle of a row advance, while the table waits for
+	// the next step, so its three reads go out together (one round trip).
+	var (
+		rankings                          []dbgen.Ranking
+		tokens                            []dbgen.PlanToken
+		players                           []dbgen.Player
+		rankingsErr, tokensErr, rosterErr error
+	)
+	run, wait := fanOut(q)
+	run(func() { rankings, rankingsErr = q.ListRankingsByGame(ctx, gameID) })
+	run(func() { tokens, tokensErr = q.ListPlanTokensByGame(ctx, gameID) })
+	run(func() { players, rosterErr = q.GetPlayersByGame(ctx, gameID) })
+	wait()
+	if err := errors.Join(rankingsErr, tokensErr); err != nil {
 		return nil, nil, err
 	}
-	tokens, err := q.ListPlanTokensByGame(ctx, gameID)
-	if err != nil {
-		return nil, nil, err
+	// The roster only saves the diff a lookup per name; without it each name is
+	// read as it is needed.
+	if rosterErr == nil {
+		ctx = withKnownPlayers(ctx, players...)
 	}
 
 	// slots: each category as a mutable [5]*int64 (0-indexed = rank−1; nil is a
@@ -287,26 +303,35 @@ func runRankingUpdate(
 		}
 	}
 
-	// Write all modified slots back to the DB.
-	// Each s[i] is *int64: nil → PlayerID IS NULL (dummy), non-nil → real player.
+	// Write every slot back, in one statement: the board is up to fifteen rows.
+	// Each s[i] is *int64: nil → player_id IS NULL (dummy), non-nil → real player.
+	board := make([]rankingSlot, 0, len(rankingCategoryOrder)*len(categorySlots{}))
 	for cat, s := range slots {
 		for i, pid := range s {
-			if err := q.UpsertRanking(ctx, dbgen.UpsertRankingParams{
-				GameID:   gameID,
-				PlayerID: pid, // *int64 maps directly to the nullable column
-				Category: cat,
-				Rank:     int16(i + 1),
-			}); err != nil {
-				return nil, nil, err
-			}
+			board = append(board, rankingSlot{PlayerID: pid, Category: cat, Rank: int16(i + 1)})
 		}
 	}
-
-	final, err := q.ListRankingsByGame(ctx, gameID)
+	raw, err := json.Marshal(board)
 	if err != nil {
 		return nil, nil, err
 	}
+	final, err := q.UpsertRankings(ctx, dbgen.UpsertRankingsParams{GameID: gameID, Slots: raw})
+	if err != nil {
+		return nil, nil, err
+	}
+	// The board is every row the game has, so what was written is what
+	// ListRankingsByGame would now return, once in its order.
+	slices.SortFunc(final, func(a, b dbgen.Ranking) int {
+		return cmp.Or(cmp.Compare(a.Category, b.Category), cmp.Compare(a.Rank, b.Rank))
+	})
 	return final, diff, nil
+}
+
+// rankingSlot is one row of the board as UpsertRankings takes it.
+type rankingSlot struct {
+	PlayerID *int64                `json:"player_id"`
+	Category model.RankingCategory `json:"category"`
+	Rank     int16                 `json:"rank"`
 }
 
 // buildRankingDiff assembles the chat-narration diff from the per-token swap
