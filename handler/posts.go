@@ -766,10 +766,31 @@ func EmitSystemPost(
 	sceneID *int64,
 	data any,
 ) {
+	if post, ok := writeSystemPost(ctx, q, gameID, systemCode, severity, body, rowNumber, planID, sceneID, data); ok {
+		broadcastSystemPost(manager, gameID, post)
+	}
+}
+
+// writeSystemPost is EmitSystemPost without the broadcast: it writes the post and
+// returns it, so a caller that needs the row (the join's read marker) can have it.
+// ok is false when the post was dropped (with its warning). The caller decides
+// what a drop means; EmitSystemPost treats it as best-effort.
+func writeSystemPost(
+	ctx context.Context,
+	q *dbgen.Queries,
+	gameID int64,
+	systemCode string,
+	severity int32,
+	body string,
+	rowNumber *int16,
+	planID *int64,
+	sceneID *int64,
+	data any,
+) (dbgen.ScenePost, bool) {
 	body, refs := normalizeLogBody(body)
 	raw, ok := encodeSystemData(ctx, systemCode, gameID, data, refs)
 	if !ok {
-		return
+		return dbgen.ScenePost{}, false
 	}
 	post, err := q.CreateSystemPost(ctx, dbgen.CreateSystemPostParams{
 		GameID:     gameID,
@@ -783,9 +804,9 @@ func EmitSystemPost(
 	})
 	if err != nil {
 		warnSystemPostDropped(ctx, systemCode, gameID, rowNumber, planID, sceneID, err)
-		return
+		return dbgen.ScenePost{}, false
 	}
-	broadcastSystemPost(manager, gameID, post)
+	return post, true
 }
 
 // systemPostLine is one of a run of system posts written together.
