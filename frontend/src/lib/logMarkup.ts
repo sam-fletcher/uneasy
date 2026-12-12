@@ -47,6 +47,14 @@
 // Old posts stored before a mark existed simply render plain; nothing
 // rewrites history. That includes posts from before the fences: their quotes
 // keep being parsed.
+//
+// WHICH ASSET a name is rides beside the body, not in it: the post's system_data
+// carries `asset_refs`, one {id, name} per marked name in the body's order
+// (handler/log_assets.go; keep the two in step). A name with a ref presses and
+// opens its card (DECISIONS "Asset peeks"), as <AssetName> does. A ref with id 0
+// is a name with no asset (a draft, a title): it stays plain and only holds its
+// place, so a later name like it gets its own. Lines written before the refs
+// stay plain too. A name is never looked up by itself: two assets can share one.
 
 import type { Player } from './api';
 import { playerColorByID } from './playerColor';
@@ -93,6 +101,41 @@ function escapeHtml(s: string): string {
 	return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+/** One marked name in a log body and the asset it names (0: none). */
+export interface AssetRef {
+	id: number;
+	name: string;
+}
+
+/** A post's asset_refs, read defensively: system_data is whatever was stored. */
+export function parseAssetRefs(systemData: unknown): AssetRef[] {
+	const refs = (systemData as { asset_refs?: unknown } | null | undefined)?.asset_refs;
+	if (!Array.isArray(refs)) return [];
+	return refs.filter((r): r is AssetRef => Number.isSafeInteger(r?.id) && r.id >= 0 && typeof r?.name === 'string');
+}
+
+/** What makes a log line's names press: the post's refs, and which of those assets the table
+ *  holds (a name presses only if its card can be drawn). */
+export interface LogNames {
+	refs: readonly AssetRef[];
+	known: (assetID: number) => boolean;
+}
+
+/** Marks each name in turn. The refs are in the body's order, so each name takes the next one
+ *  if it is for that name. */
+function assetMarker(names: LogNames | undefined): (match: string, name: string) => string {
+	let next = 0;
+	return (_match, name) => {
+		const mark = `<em class="asset-name">${name}</em>`;
+		const ref = names?.refs[next];
+		if (!ref || escapeHtml(ref.name) !== name) return mark;
+		next++;
+		if (ref.id === 0 || !names.known(ref.id)) return mark;
+		// The span <AssetName> draws; the feed handles its presses (logPeek.svelte.ts).
+		return `<span class="asset-press" role="button" tabindex="0" aria-expanded="false" data-asset-peek data-asset-id="${Number(ref.id)}">${mark}</span>`;
+	};
+}
+
 /**
  * Renders a system-log body to HTML for `{@html}`.
  *
@@ -110,12 +153,15 @@ function escapeHtml(s: string): string {
  * `players` is the game's roster, used to resolve a marked id to its colour;
  * an id that isn't in the roster falls back to the unknown-player grey, same
  * as a chat byline's would.
+ *
+ * `names` makes the asset names press; without it they are italic words.
  */
-export function renderLogBody(body: string, players: ColorPlayer[]): string {
+export function renderLogBody(body: string, players: ColorPlayer[], names?: LogNames): string {
+	const markAsset = assetMarker(names);
 	const expand = (text: string) =>
 		text
 			.replace(STRAY_FENCE, '')
-			.replace(ASSET_MARK, '<em class="asset-name">$1</em>')
+			.replace(ASSET_MARK, markAsset)
 			.replace(PLAYER_MARK, (_match, id: string, name: string) => {
 				const color = playerColorByID(Number(id), players);
 				const style = HEX_COLOR.test(color) ? ` style="--player-name-color: ${color}"` : '';

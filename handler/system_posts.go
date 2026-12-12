@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"strconv"
 	"strings"
 
 	dbgen "uneasy/db/gen"
@@ -97,15 +98,29 @@ const fallbackAssetName = "an asset"
 // the app's font weights (see ChatPanel.renderLogBody). Marginalia, rumor,
 // secret, and free-text choices stay quoted — emphasis is reserved for names.
 // playerMark below is the player-name half of the same convention.
-func assetMark(name string) string {
-	return "**" + stripFences(name) + "**"
+//
+// Say which asset is named: the id lets the chat open its card (log_assets.go). Pass 0 only
+// when there is no asset (a peer still being made, a title), and the name stays plain; it is
+// tagged all the same, so it keeps its place among the line's names.
+func assetMark(assetID int64, name string) string {
+	// A mark is one line: the feed's ASSET_MARK does not reach across a line break.
+	name = strings.TrimSpace(strings.Join(strings.FieldsFunc(stripFences(name), isLineBreak), " "))
+	if name == "" {
+		return fallbackAssetName
+	}
+	return assetRefFence + strconv.FormatInt(assetID, 10) + assetRefFence + "**" + name + "**"
+}
+
+// isLineBreak is the set a JavaScript regexp's "." does not match.
+func isLineBreak(r rune) bool {
+	return r == '\n' || r == '\r' || r == '\u2028' || r == '\u2029'
 }
 
 // assetDisplayName resolves an asset id to a marked (bolded) name for log
 // bodies, falling back to fallbackAssetName on any lookup failure.
 func assetDisplayName(ctx context.Context, q *dbgen.Queries, assetID int64) string {
 	if a, err := q.GetAssetByID(ctx, assetID); err == nil {
-		return assetMark(a.Name)
+		return assetMark(a.ID, a.Name)
 	}
 	return fallbackAssetName
 }
@@ -495,7 +510,7 @@ func emitAssetDestroyedAt(
 ) {
 	EmitSystemPost(ctx, q, manager, gameID, "asset.destroyed",
 		severity,
-		fmt.Sprintf("%s destroyed.", assetMark(asset.Name))+
+		fmt.Sprintf("%s destroyed.", assetMark(asset.ID, asset.Name))+
 			mainCharacterNote(ctx, q, asset.IsMainCharacter, asset.OwnerID),
 		rowNumber, nil, nil,
 		map[string]any{"asset_id": asset.ID})
@@ -511,7 +526,7 @@ func EmitAssetLeveraged(
 ) {
 	EmitSystemPost(ctx, q, manager, gameID, "asset.leveraged",
 		model.SeverityDefault,
-		fmt.Sprintf("%s leveraged.", assetMark(asset.Name)),
+		fmt.Sprintf("%s leveraged.", assetMark(asset.ID, asset.Name)),
 		rowNumber, nil, nil,
 		map[string]any{"asset_id": asset.ID})
 }
@@ -519,7 +534,7 @@ func EmitAssetLeveraged(
 // EmitRollCommit writes the Default chat-system entry for a single dice
 // commit (asset leverage or banked-die spend) — "X's asset aided/interfered
 // with Y" is adversarial narrative, not routine bookkeeping (Chat Overhaul
-// Phase 1f). assetName == nil means a banked-die commit; the chat
+// Phase 1f). leveraged == nil means a banked-die commit; the chat
 // substitutes "banked die" in that case.
 func EmitRollCommit(
 	ctx context.Context,
@@ -528,18 +543,18 @@ func EmitRollCommit(
 	roll *dbgen.DiceRoll,
 	player *dbgen.Player,
 	isInterference bool,
-	assetName *string,
+	leveraged *dbgen.Asset,
 ) {
 	playerName := playerDisplayName(ctx, q, player.ID)
 	target := "the roll"
 	if mc, err := q.GetMainCharacterByOwner(ctx, dbgen.GetMainCharacterByOwnerParams{
 		GameID: roll.GameID, OwnerID: roll.ActorID,
 	}); err == nil {
-		target = assetMark(mc.Name)
+		target = assetMark(mc.ID, mc.Name)
 	}
 	source := "banked die"
-	if assetName != nil {
-		source = assetMark(*assetName)
+	if leveraged != nil {
+		source = assetMark(leveraged.ID, leveraged.Name)
 	}
 	verb := "aided"
 	if isInterference {
@@ -661,7 +676,7 @@ func EmitAssetsRefreshedBatch(
 	names := make([]string, 0, len(assets))
 	ids := make([]int64, 0, len(assets))
 	for _, a := range assets {
-		names = append(names, assetMark(a.Name))
+		names = append(names, assetMark(a.ID, a.Name))
 		ids = append(ids, a.ID)
 	}
 	body := fmt.Sprintf("%s refreshed %s.", actor, joinWithAnd(names))
@@ -817,7 +832,7 @@ func emitAssetCreated(
 		lead = fmt.Sprintf("claimed %s and created", claimedTile.Name)
 		data["tile_id"] = claimedTile.ID
 	}
-	body := fmt.Sprintf("%s %s the %s %s", creator, lead, asset.AssetType, assetMark(asset.Name))
+	body := fmt.Sprintf("%s %s the %s %s", creator, lead, asset.AssetType, assetMark(asset.ID, asset.Name))
 	if len(marginalia) > 0 {
 		quoted := make([]string, 0, len(marginalia))
 		for _, m := range marginalia {
@@ -845,7 +860,7 @@ func EmitAssetRenamed(
 	actor := playerDisplayName(ctx, q, actorID)
 	EmitSystemPost(ctx, q, manager, gameID, "asset.renamed",
 		model.SeverityTrace,
-		fmt.Sprintf("%s renamed %s to %s", actor, assetMark(oldName), assetMark(newName)),
+		fmt.Sprintf("%s renamed %s to %s", actor, assetMark(asset.ID, oldName), assetMark(asset.ID, newName)),
 		rowNumber, nil, nil,
 		map[string]any{"asset_id": asset.ID, "editor_id": actorID})
 }
@@ -866,7 +881,7 @@ func EmitMarginaliaAdded(
 	actor := playerDisplayName(ctx, q, actorID)
 	EmitSystemPost(ctx, q, manager, gameID, "marginalia.added",
 		model.SeverityDefault,
-		fmt.Sprintf("%s added marginalia %s to %s", actor, curlyQuote(m.Text), assetMark(asset.Name)),
+		fmt.Sprintf("%s added marginalia %s to %s", actor, curlyQuote(m.Text), assetMark(asset.ID, asset.Name)),
 		rowNumber, nil, nil,
 		map[string]any{"asset_id": asset.ID, "marginalia_id": m.ID, "position": m.Position, "author_id": actorID})
 }
@@ -887,7 +902,7 @@ func EmitMarginaliaEdited(
 	actor := playerDisplayName(ctx, q, actorID)
 	EmitSystemPost(ctx, q, manager, gameID, "marginalia.edited",
 		model.SeverityTrace,
-		fmt.Sprintf("%s edited marginalia on %s to %s", actor, assetMark(asset.Name), curlyQuote(newText)),
+		fmt.Sprintf("%s edited marginalia on %s to %s", actor, assetMark(asset.ID, asset.Name), curlyQuote(newText)),
 		rowNumber, nil, nil,
 		map[string]any{"asset_id": asset.ID, "marginalia_id": m.ID, "position": m.Position, "editor_id": actorID})
 }
@@ -915,10 +930,21 @@ func EmitMarginaliaTorn(
 	actor := breakerActor(ctx, q, by)
 	var body string
 	if by.Player == asset.OwnerID {
-		body = fmt.Sprintf("%s tore their own marginalia %s on %s", actor, curlyQuote(m.Text), assetMark(asset.Name))
+		body = fmt.Sprintf(
+			"%s tore their own marginalia %s on %s",
+			actor,
+			curlyQuote(m.Text),
+			assetMark(asset.ID, asset.Name),
+		)
 	} else {
 		owner := playerDisplayName(ctx, q, asset.OwnerID)
-		body = fmt.Sprintf("%s tore %s's marginalia %s on %s", actor, owner, curlyQuote(m.Text), assetMark(asset.Name))
+		body = fmt.Sprintf(
+			"%s tore %s's marginalia %s on %s",
+			actor,
+			owner,
+			curlyQuote(m.Text),
+			assetMark(asset.ID, asset.Name),
+		)
 	}
 	body += brokenAssetPrompt(ctx, q, asset.OwnerID, destroyed)
 	EmitSystemPost(ctx, q, manager, gameID, "marginalia.torn",
@@ -943,7 +969,7 @@ func EmitAssetTaken(
 	from := playerDisplayName(ctx, q, oldOwnerID)
 	EmitSystemPost(ctx, q, manager, gameID, "asset.taken",
 		model.SeverityDefault,
-		fmt.Sprintf("%s took %s from %s", taker, assetMark(asset.Name), from)+
+		fmt.Sprintf("%s took %s from %s", taker, assetMark(asset.ID, asset.Name), from)+
 			mainCharacterNote(ctx, q, wasMainCharacter, oldOwnerID),
 		rowNumber, nil, nil,
 		map[string]any{"asset_id": asset.ID, "old_owner_id": oldOwnerID, "new_owner_id": newOwnerID})
@@ -971,7 +997,7 @@ func EmitSecretWritten(
 	if by == (breaker{}) {
 		by = ownBreak(authorID)
 	}
-	body := fmt.Sprintf("%s wrote a secret on %s", breakerActor(ctx, q, by), assetMark(asset.Name))
+	body := fmt.Sprintf("%s wrote a secret on %s", breakerActor(ctx, q, by), assetMark(asset.ID, asset.Name))
 	data := map[string]any{"asset_id": asset.ID, "author_id": authorID}
 	EmitSystemPost(ctx, q, manager, asset.GameID, "secret.written",
 		model.SeverityDefault, body, n.Row, n.PlanID, nil, data)
@@ -990,9 +1016,9 @@ func EmitMainCharacterChanged(
 	rowNumber *int16,
 ) {
 	actor := playerDisplayName(ctx, q, actorID)
-	body := fmt.Sprintf("%s stepped %s down as main character", actor, assetMark(asset.Name))
+	body := fmt.Sprintf("%s stepped %s down as main character", actor, assetMark(asset.ID, asset.Name))
 	if isMainCharacter {
-		body = fmt.Sprintf("%s named %s as their main character", actor, assetMark(asset.Name))
+		body = fmt.Sprintf("%s named %s as their main character", actor, assetMark(asset.ID, asset.Name))
 	}
 	EmitSystemPost(ctx, q, manager, gameID, "asset.main_character",
 		model.SeverityDefault, body,
@@ -1016,7 +1042,7 @@ func EmitMainCharacterConscripted(
 	actor := playerDisplayName(ctx, q, actorID)
 	body := fmt.Sprintf(
 		"%s had no peers left and conscripted %s as their new main character — all of their assets are now leveraged",
-		actor, assetMark(asset.Name))
+		actor, assetMark(asset.ID, asset.Name))
 	EmitSystemPost(ctx, q, manager, gameID, "asset.main_character",
 		model.SeverityDefault, body,
 		rowNumber, nil, nil,
@@ -1243,7 +1269,7 @@ func EmitShakeUpBegan(
 		if _, seen := byOwner[a.OwnerID]; !seen {
 			owners = append(owners, a.OwnerID)
 		}
-		byOwner[a.OwnerID] = append(byOwner[a.OwnerID], assetMark(a.Name))
+		byOwner[a.OwnerID] = append(byOwner[a.OwnerID], assetMark(a.ID, a.Name))
 		ids = append(ids, a.ID)
 	}
 	body := "The thirteen rows are done. Everyone takes stock before the Shake-Up"

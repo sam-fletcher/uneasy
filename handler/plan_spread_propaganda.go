@@ -498,7 +498,7 @@ func spCreateArtifactHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		spLog(ctx, deps, plan, model.SeverityDefault,
 			fmt.Sprintf("%s authored a new artifact, %s, embodying the societal shift, with marginalia: %s.",
-				demandActor(ctx, deps.Q, plan, plan.PreparerID), assetMark(asset.Name), curlyQuote(margText)))
+				demandActor(ctx, deps.Q, plan, plan.PreparerID), assetMark(asset.ID, asset.Name), curlyQuote(margText)))
 		// make-choice's panel watches for the artifact to appear; nudge non-actors.
 		broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
 			PlanID: plan.ID,
@@ -785,7 +785,7 @@ func spGivePeerHandler(deps *PlanDeps) http.HandlerFunc {
 
 		spLog(ctx, deps, plan, model.SeverityDefault,
 			fmt.Sprintf("%s lost the peer %s to %s.",
-				demandActor(ctx, deps.Q, plan, plan.PreparerID), assetMark(asset.Name),
+				demandActor(ctx, deps.Q, plan, plan.PreparerID), assetMark(asset.ID, asset.Name),
 				playerDisplayName(ctx, deps.Q, body.ToPlayerID)))
 
 		respond(w, http.StatusOK, map[string]any{
@@ -897,7 +897,7 @@ func spBreakSelfHandler(deps *PlanDeps) http.HandlerFunc {
 
 		spLog(ctx, deps, plan, breakSeverity(asset.OwnerID, by.ChosenBy),
 			fmt.Sprintf("%s broke their own %s amid the backlash.%s",
-				breakerActor(ctx, deps.Q, by), assetMark(asset.Name),
+				breakerActor(ctx, deps.Q, by), assetMark(asset.ID, asset.Name),
 				brokenAssetDetail(ctx, deps.Q, asset.OwnerID, m, destroyed)))
 
 		var tornMargID *int64

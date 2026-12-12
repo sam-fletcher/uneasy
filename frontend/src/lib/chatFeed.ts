@@ -184,12 +184,25 @@ export interface SceneStartedData {
 	/** Old scenes only: the stored follow-on prompt they began with. New ones have none. */
 	prompt: string;
 	participants: string[];
+	/** The asset behind each of those names, in step; null where the post doesn't say (every
+	 *  scene that began before it was sent). */
+	participantIDs: (number | null)[];
 }
 
 /** The time as a scene's sentence opens with it: "Simultaneous" reads "Meanwhile" everywhere a scene
  *  is drawn (Play does the same); the post's own body keeps the chip's name. */
 export function sceneTimeWords(label: string): string {
 	return label === 'Simultaneous' ? 'Meanwhile' : label;
+}
+
+function parseParticipants(d: Record<string, unknown>): Pick<SceneStartedData, 'participants' | 'participantIDs'> {
+	const names: unknown[] = Array.isArray(d.participants) ? d.participants : [];
+	const ids: unknown[] = Array.isArray(d.participant_ids) ? d.participant_ids : [];
+	const both = names.flatMap((name, i) => {
+		const id = ids[i];
+		return typeof name === 'string' ? [{ name, id: typeof id === 'number' && id > 0 ? id : null }] : [];
+	});
+	return { participants: both.map((p) => p.name), participantIDs: both.map((p) => p.id) };
 }
 
 export function parseSceneStartedData(data: unknown): SceneStartedData | null {
@@ -205,7 +218,7 @@ export function parseSceneStartedData(data: unknown): SceneStartedData | null {
 		time_label: sceneTimeWords(typeof d.time_label === 'string' ? d.time_label : ''),
 		situation: typeof d.situation === 'string' ? d.situation.trim() : '',
 		prompt: typeof d.prompt === 'string' ? d.prompt : '',
-		participants: Array.isArray(d.participants) ? d.participants.filter((p): p is string => typeof p === 'string') : [],
+		...parseParticipants(d),
 	};
 }
 

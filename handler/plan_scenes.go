@@ -65,7 +65,7 @@ func maybeOpenPlanScene(ctx context.Context, q *dbgen.Queries, manager *hub.Mana
 		return
 	}
 
-	names := insertPlanScenePeers(ctx, q, scene.ID, plan.GameID, participantIDs)
+	names, assetIDs := insertPlanScenePeers(ctx, q, scene.ID, plan.GameID, participantIDs)
 
 	resp, err := buildSceneResponse(ctx, q, &scene)
 	if err != nil {
@@ -85,6 +85,7 @@ func maybeOpenPlanScene(ctx context.Context, q *dbgen.Queries, manager *hub.Mana
 			"focus_player_id": scene.FocusPlayerID,
 			"plan_id":         plan.ID,
 			"participants":    names,
+			"participant_ids": assetIDs,
 		})
 	if hb, ok := manager.Get(plan.GameID); ok {
 		hb.BroadcastEvent(model.EventSceneStarted, model.SceneStartedPayload{
@@ -104,9 +105,10 @@ func maybeOpenPlanScene(ctx context.Context, q *dbgen.Queries, manager *hub.Mana
 // the scene.started system_data's "participants" list.
 func insertPlanScenePeers(
 	ctx context.Context, q *dbgen.Queries, sceneID, gameID int64, participantIDs []int64,
-) []string {
+) (names []string, assetIDs []int64) {
 	seen := make(map[int64]bool, len(participantIDs))
-	names := make([]string, 0, len(participantIDs))
+	names = make([]string, 0, len(participantIDs))
+	assetIDs = make([]int64, 0, len(participantIDs))
 	for _, playerID := range participantIDs {
 		if seen[playerID] {
 			continue
@@ -124,8 +126,9 @@ func insertPlanScenePeers(
 			continue
 		}
 		names = append(names, mc.Name)
+		assetIDs = append(assetIDs, mc.ID)
 	}
-	return names
+	return names, assetIDs
 }
 
 // AddPlanSceneParticipant adds a dynamically-joining player to the game's

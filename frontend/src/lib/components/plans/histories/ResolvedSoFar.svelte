@@ -19,7 +19,7 @@
 			{@const verb = stepVerb(s.option)}
 			<li>
 				{#if verb}
-					{verb} <AssetName name={scene.stepAssetName(s.asset_id)} />
+					{verb} <AssetName name={scene.stepAssetName(s.asset_id)} id={s.asset_id} />
 				{:else}
 					{optionLabel(s.option)}
 				{/if}

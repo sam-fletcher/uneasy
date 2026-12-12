@@ -898,7 +898,7 @@ func srAssetList(ctx context.Context, q *dbgen.Queries, ids []int64) string {
 	names := make([]string, 0, len(ids))
 	for _, id := range ids {
 		if a, err := q.GetAssetByID(ctx, id); err == nil {
-			names = append(names, assetMark(a.Name))
+			names = append(names, assetMark(a.ID, a.Name))
 		}
 	}
 	return joinWithAnd(names)

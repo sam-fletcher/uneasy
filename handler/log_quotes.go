@@ -2,6 +2,7 @@ package handler
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -25,7 +26,7 @@ const (
 	quoteClose = "\u2064"
 )
 
-var quoteFenceStripper = strings.NewReplacer(quoteOpen, "", quoteClose, "")
+var quoteFenceStripper = strings.NewReplacer(quoteOpen, "", quoteClose, "", assetRefFence, "")
 
 // curlyQuote wraps a player's own words in curly marks for the action log, and
 // fences the result so the chat never parses the words for names or assets (see
@@ -62,7 +63,8 @@ func plainCurlyQuote(text string) string {
 // added hold a span with no marks inside; it matches the same shape.
 var wellFormedSpan = regexp.MustCompile(quoteOpen + "([^" + quoteOpen + quoteClose + "]*)" + quoteClose)
 
-// stripFences removes both fence characters from text a player typed.
+// stripFences removes the fence characters, and the one assetMark tags ids with, from text a
+// player typed.
 // assetMark and playerMark call it, since a name is typed text too.
 func stripFences(text string) string {
 	return quoteFenceStripper.Replace(text)
@@ -73,15 +75,25 @@ func stripFences(text string) string {
 // drops every other fence character: a stray opener, an unbalanced closer, and
 // a fence nested inside a span's text. So a fence that reached the body some
 // other way (a typed name, an unquoted note) can never pair with a real one and
-// swallow the text between.
-func normalizeLogBody(body string) string {
+// swallow the text between. Outside the spans it also lifts out assetMark's tags and returns
+// which asset each named one is (log_assets.go).
+func normalizeLogBody(body string) (string, []assetRef) {
 	var out strings.Builder
+	var refs []assetRef
+	unquoted := func(text string) {
+		text, refs = liftAssetRefs(text, refs)
+		out.WriteString(stripFences(text))
+	}
 	last := 0
 	for _, m := range wellFormedSpan.FindAllStringIndex(body, -1) {
-		out.WriteString(stripFences(body[last:m[0]]))
+		unquoted(body[last:m[0]])
 		out.WriteString(body[m[0]:m[1]])
 		last = m[1]
 	}
-	out.WriteString(stripFences(body[last:]))
-	return out.String()
+	unquoted(body[last:])
+	// Entries for names with no asset (id 0) only hold their places; alone they say nothing.
+	if !slices.ContainsFunc(refs, func(r assetRef) bool { return r.ID > 0 }) {
+		refs = nil
+	}
+	return out.String(), refs
 }

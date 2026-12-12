@@ -452,7 +452,7 @@ func (pduelHandler) ApplyChoice(
 		if err != nil {
 			return fmt.Errorf("transfer asset %d: %w", assetID, err)
 		}
-		takenNames = append(takenNames, assetMark(a.Name))
+		takenNames = append(takenNames, assetMark(a.ID, a.Name))
 		taken++
 	}
 

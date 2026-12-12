@@ -227,13 +227,17 @@ func shakeUpAnnounceClause(ctx context.Context, q *dbgen.Queries, spend dbgen.Sh
 		if choice == nil {
 			return ""
 		}
-		clause := " — claiming the title " + assetMark(choice.Name)
+		clause := " — claiming the title " + assetMark(0, choice.Name)
 		if flavor := titleFlavorText(spend.TitleFlavor, choice.Name); flavor != "" {
 			clause += " (" + curlyQuote(flavor) + ")"
 		}
-		return clause + " on " + assetMark(asset.Name)
+		return clause + " on " + assetMark(asset.ID, asset.Name)
 	}
-	clause := fmt.Sprintf(" — targeting %s's %s", playerDisplayName(ctx, q, asset.OwnerID), assetMark(asset.Name))
+	clause := fmt.Sprintf(
+		" — targeting %s's %s",
+		playerDisplayName(ctx, q, asset.OwnerID),
+		assetMark(asset.ID, asset.Name),
+	)
 	if spend.TargetMarginaliaID != nil {
 		if m, mErr := q.GetMarginaliaByID(ctx, *spend.TargetMarginaliaID); mErr == nil {
 			clause += ", to tear " + curlyQuote(m.Text)

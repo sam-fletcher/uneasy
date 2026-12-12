@@ -953,7 +953,8 @@ type SceneSetupDraftPayload struct {
 	PresentPeerIDs []int64 `json:"present_peer_ids"`
 	// Idea is the scene idea the focus player is looking at, one entry per paragraph
 	// (Row 1 shows two; an idea whose own words hold a newline stays one entry).
-	// IdeaAsset is the asset name inside it that is drawn in italics and IdeaPlayerID the
+	// IdeaAsset is the asset name inside it that is drawn in italics (IdeaAssetID which
+	// asset that is, so the name opens its card) and IdeaPlayerID the
 	// player (0 for none) whose name is drawn in their colour. IdeaReroll is whether the
 	// focus player has a reroll button, so a copy draws it. Situation is what they have
 	// typed so far. A watcher's grey copy draws all of them. All are plain public text:
@@ -963,6 +964,7 @@ type SceneSetupDraftPayload struct {
 	// or watchers silently never see it.
 	Idea         []string `json:"idea"`
 	IdeaAsset    string   `json:"idea_asset"`
+	IdeaAssetID  int64    `json:"idea_asset_id"`
 	IdeaPlayerID int64    `json:"idea_player_id"`
 	IdeaReroll   bool     `json:"idea_reroll"`
 	Situation    string   `json:"situation"`

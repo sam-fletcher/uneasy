@@ -59,7 +59,7 @@
 	<div class="plan-form">
 		<p class="choices-header">The rumor backfires</p>
 		<p class="choices-note">
-			Describe the rumor that spreads about <AssetName name={scene.mcName} />,
+			Describe the rumor that spreads about <AssetName name={scene.mcName} id={scene.mcAsset?.id} />,
 			<PlayerName {players} id={plan.preparer_id} />'s main character, instead.
 		</p>
 		<label class="form-label">

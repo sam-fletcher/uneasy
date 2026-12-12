@@ -547,14 +547,16 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// fetch (adr/CHAT_OVERHAUL_PLAN.md Phase 4a).
 		row := scene.RowNumber
 		sceneID := scene.ID
-		mainName, holdingName := resolveSceneNameParts(ctx, s.Q, &scene, player.DisplayName)
+		mainID, mainName, holdingName := resolveSceneNameParts(ctx, s.Q, &scene, player.DisplayName)
 		displayLocation := holdingName
 		if displayLocation == "" {
 			displayLocation = "an unknown place"
 		}
 		participants := []string{mainName}
+		participantIDs := []int64{mainID}
 		for _, pw := range peers {
 			participants = append(participants, pw.Name)
+			participantIDs = append(participantIDs, pw.AssetID)
 		}
 		EmitSystemPostPinging(ctx, s, manager, gameRow.ID, "scene.started",
 			model.SeverityImportant,
@@ -571,6 +573,8 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				"time_label":          sceneTimeLabel(&scene),
 				"situation":           situation,
 				"participants":        participants,
+				// The asset behind each name, in step (0: no main character to name).
+				"participant_ids": participantIDs,
 			},
 			sceneStartRecipients(ctx, s.Q, gameRow.ID, player.ID, peers))
 		if h, ok := manager.Get(gameRow.ID); ok {
@@ -753,13 +757,13 @@ func resolveSceneNameParts(
 	q *dbgen.Queries,
 	scene *dbgen.Scene,
 	focusPlayerName string,
-) (mainName, holdingName string) {
+) (mainID int64, mainName, holdingName string) {
 	mainName = focusPlayerName
 	if mc, err := q.GetMainCharacterByOwner(ctx, dbgen.GetMainCharacterByOwnerParams{
 		GameID:  scene.GameID,
 		OwnerID: scene.FocusPlayerID,
 	}); err == nil {
-		mainName = mc.Name
+		mainID, mainName = mc.ID, mc.Name
 	}
 	switch {
 	case scene.LocationHoldingID != nil:
@@ -769,7 +773,7 @@ func resolveSceneNameParts(
 	case scene.LocationCustom != nil:
 		holdingName = *scene.LocationCustom
 	}
-	return mainName, holdingName
+	return mainID, mainName, holdingName
 }
 
 // GetActiveSceneHandler handles GET /api/tables/{id}/scenes/active.
@@ -894,7 +898,7 @@ func ClaimScenePeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		row := scene.RowNumber
 		EmitSystemPost(ctx, s.Q, manager, gameID, "scene.peer_claimed",
 			model.SeverityDefault,
-			fmt.Sprintf("%s now plays %s", playerMark(player.ID, player.DisplayName), assetMark(asset.Name)),
+			fmt.Sprintf("%s now plays %s", playerMark(player.ID, player.DisplayName), assetMark(asset.ID, asset.Name)),
 			&row, nil, &sceneID,
 			map[string]any{
 				"scene_id":      scene.ID,

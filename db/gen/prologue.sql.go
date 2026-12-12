@@ -395,7 +395,7 @@ type InsertPrologueTakeParams struct {
 }
 
 // A take: an asset taken from a player (RULINGS, "Points replace the ANY bidding": the player
-// taken from scores 5 on every track). One row per take, so a chain keeps every link.
+// taken from scores the takenFrom value on every track). One row per take, so a chain keeps every link.
 func (q *Queries) InsertPrologueTake(ctx context.Context, arg InsertPrologueTakeParams) (PrologueTake, error) {
 	row := q.db.QueryRow(ctx, insertPrologueTake, arg.GameID, arg.FromPlayerID, arg.TakerID)
 	var i PrologueTake
@@ -499,7 +499,7 @@ func (q *Queries) ListGamesParkedAtOldRanking(ctx context.Context) ([]int64, err
 }
 
 const listPeersGainedInRound = `-- name: ListPeersGainedInRound :many
-SELECT pc.player_id, pc.peer_track, a.name AS asset_name
+SELECT pc.player_id, pc.peer_track, a.id AS asset_id, a.name AS asset_name
 FROM player_cards pc
 JOIN assets a ON a.game_id = pc.game_id
              AND a.linked_card_suit = pc.card_suit
@@ -517,6 +517,7 @@ type ListPeersGainedInRoundParams struct {
 type ListPeersGainedInRoundRow struct {
 	PlayerID  int64   `db:"player_id" json:"player_id"`
 	PeerTrack *string `db:"peer_track" json:"peer_track"`
+	AssetID   int64   `db:"asset_id" json:"asset_id"`
 	AssetName string  `db:"asset_name" json:"asset_name"`
 }
 
@@ -531,7 +532,12 @@ func (q *Queries) ListPeersGainedInRound(ctx context.Context, arg ListPeersGaine
 	items := []ListPeersGainedInRoundRow{}
 	for rows.Next() {
 		var i ListPeersGainedInRoundRow
-		if err := rows.Scan(&i.PlayerID, &i.PeerTrack, &i.AssetName); err != nil {
+		if err := rows.Scan(
+			&i.PlayerID,
+			&i.PeerTrack,
+			&i.AssetID,
+			&i.AssetName,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

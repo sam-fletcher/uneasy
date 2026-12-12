@@ -100,7 +100,7 @@ func applyUpdatePeer(
 		post.add(func(ctx context.Context, deps *PlanDeps) {
 			which := "their partner's peer"
 			if peer != nil {
-				which += " " + assetMark(peer.Name)
+				which += " " + assetMark(peer.ID, peer.Name)
 			}
 			clLog(ctx, deps, &planCopy, model.SeverityTrace, fmt.Sprintf(
 				"%s could not update %s — %s.",
@@ -153,7 +153,7 @@ func applyUpdatePeer(
 			&planCopy,
 			model.SeverityDefault,
 			fmt.Sprintf("%s rewrote a marginalia on their partner's peer %s.",
-				demandActor(ctx, deps.Q, &planCopy, choice.PlayerID), assetMark(asset.Name)),
+				demandActor(ctx, deps.Q, &planCopy, choice.PlayerID), assetMark(asset.ID, asset.Name)),
 		)
 	})
 	return nil
@@ -184,7 +184,7 @@ func applyBreakPeer(
 		post.add(func(ctx context.Context, deps *PlanDeps) {
 			clLog(ctx, deps, &planCopy, model.SeverityTrace, fmt.Sprintf(
 				"%s could not break their partner's peer %s — it was already destroyed.",
-				demandActor(ctx, deps.Q, &planCopy, choice.PlayerID), assetMark(asset.Name)))
+				demandActor(ctx, deps.Q, &planCopy, choice.PlayerID), assetMark(asset.ID, asset.Name)))
 		})
 		return nil
 	}
@@ -209,7 +209,7 @@ func applyBreakPeer(
 	post.add(func(ctx context.Context, deps *PlanDeps) {
 		announceBreak(ctx, deps.Q, deps.Manager, &asset, &m, by, destroyed)
 		clLog(ctx, deps, &planCopy, model.SeverityImportant, fmt.Sprintf("%s %s their partner's peer %s.%s",
-			breakerActor(ctx, deps.Q, by), breakVerb(destroyed), assetMark(asset.Name),
+			breakerActor(ctx, deps.Q, by), breakVerb(destroyed), assetMark(asset.ID, asset.Name),
 			brokenAssetDetail(ctx, deps.Q, asset.OwnerID, &m, destroyed)))
 	})
 	return nil
@@ -291,7 +291,7 @@ func applyTakeGift(
 		post.add(func(ctx context.Context, deps *PlanDeps) {
 			clLog(ctx, deps, &planCopy, model.SeverityTrace, fmt.Sprintf(
 				"%s could not take %s from their partner — it was already destroyed.",
-				demandActor(ctx, deps.Q, &planCopy, choice.PlayerID), assetMark(asset.Name)))
+				demandActor(ctx, deps.Q, &planCopy, choice.PlayerID), assetMark(asset.ID, asset.Name)))
 		})
 		return nil
 	}
@@ -310,12 +310,12 @@ func applyTakeGift(
 		announceTake(deps.Manager, planCopy.GameID, targetID, updated, oldOwner, recipient)
 		if recipient == choice.PlayerID {
 			clLog(ctx, deps, &planCopy, model.SeverityImportant, fmt.Sprintf("%s took %s from their partner as a gift.",
-				demandActor(ctx, deps.Q, &planCopy, choice.PlayerID), assetMark(asset.Name)))
+				demandActor(ctx, deps.Q, &planCopy, choice.PlayerID), assetMark(asset.ID, asset.Name)))
 		} else if standIn := demandedSeat(ctx, deps.Q, &planCopy, choice.PlayerID); standIn != 0 {
 			// The perform-steps winner made the take in the preparer's seat, and the gift
 			// went to a keep-assets winner. Name both players; "their" would be ambiguous.
 			line := fmt.Sprintf("%s took %s as a gift", demandActor(ctx, deps.Q, &planCopy, choice.PlayerID),
-				assetMark(asset.Name))
+				assetMark(asset.ID, asset.Name))
 			if recipient == standIn {
 				line += fmt.Sprintf("; it went to %s.", playerDisplayName(ctx, deps.Q, recipient))
 			} else {
@@ -327,7 +327,7 @@ func applyTakeGift(
 			// Only a keep_assets demand winner is involved: they intercepted the gift.
 			clLog(ctx, deps, &planCopy, model.SeverityImportant, fmt.Sprintf(
 				"%s's liaison yielded %s as a gift — seized by %s under their demand.",
-				playerDisplayName(ctx, deps.Q, choice.PlayerID), assetMark(asset.Name),
+				playerDisplayName(ctx, deps.Q, choice.PlayerID), assetMark(asset.ID, asset.Name),
 				playerDisplayName(ctx, deps.Q, recipient)))
 		}
 	})

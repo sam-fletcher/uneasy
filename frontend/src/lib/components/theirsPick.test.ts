@@ -57,6 +57,7 @@ const draft = (over: Partial<SceneSetupDraft> = {}): SceneSetupDraft => ({
 	present_peer_ids: [],
 	idea: [],
 	idea_asset: '',
+	idea_asset_id: 0,
 	idea_player_id: 0,
 	idea_reroll: false,
 	situation: '',

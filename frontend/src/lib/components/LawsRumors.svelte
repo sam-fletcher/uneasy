@@ -134,11 +134,11 @@
 
 	/** The asset a rumor is about and who owns it now, or null when the rumor
 	 *  names none (or the asset isn't on this client). */
-	function aboutOf(rumor: Rumor): { name: string; owner: Player | null } | null {
+	function aboutOf(rumor: Rumor): { id: number; name: string; owner: Player | null } | null {
 		if (rumor.target_asset_id == null) return null;
 		const asset = assets.find((a) => a.id === rumor.target_asset_id);
 		if (!asset) return null;
-		return { name: asset.name, owner: playerOf(asset.owner_id) };
+		return { id: asset.id, name: asset.name, owner: playerOf(asset.owner_id) };
 	}
 
 	/** The war a treaty ended, as the plan that declared it. Null if that plan
@@ -385,7 +385,7 @@
 											{#if about.owner}
 												<PlayerShape player={about.owner} label="{playerName(about.owner.id)}’s" />
 											{/if}
-											<span class="lr-about-name"><AssetName name={about.name} /></span>
+											<span class="lr-about-name"><AssetName name={about.name} id={about.id} /></span>
 										</span>
 									</div>
 								{/if}

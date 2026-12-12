@@ -659,6 +659,11 @@ text can be pressed to read its card without leaving the screen, and typed text 
 `AssetName` does this itself when it is given the asset's `id`; a name alone never presses, because
 names are not unique.
 
+A **log line** is an HTML string, so its names get their ids another way: a server line marks a name
+with `assetMark(id, name)` (0 for a name with no asset yet), the post carries the ids in
+`system_data.asset_refs` with the body unchanged, `renderLogBody` draws the same span, and the feed's
+`use:logPeek` handles it. Lines written before the ids stay plain.
+
 - **It looks pressable**: a faint dotted underline in the text's own colour. The line goes solid
   under a mouse, and the name lifts onto the raised surface while pressed or while its card is open
   (`.asset-press` in `inlineText.css`). On a sheet, which is already raised, it takes the
