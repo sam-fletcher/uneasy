@@ -251,6 +251,14 @@
 	   layoutTokens.test.ts holds the two copies together. */
 	--layout-column-min: 360px;
 	--layout-column-max: 440px;
+	/* The widest the column group gets: its columns at their cap and the gaps
+	   between them, with no padding outside (owner, 2026-12-11). The title bar and
+	   the player row are this wide and centred with it, so Home, Help and the
+	   chips line up with the columns' content. Built from the column cap and the
+	   gap, once: a layout's group is one of these (the table page sets
+	   --table-group from them). */
+	--layout-group-two: calc(2 * var(--layout-column-max) + var(--space-2));
+	--layout-group-three: calc(3 * var(--layout-column-max) + 2 * var(--space-2));
 	--layout-title-bar: 52px; /* Home, the title, Help */
 	--layout-column-head: 52px; /* a column's name bar: the same height as Chat's header, so the three line up */
 	--layout-tab-bar: 56px; /* the pane tabs at the foot */

@@ -101,17 +101,37 @@ describe('layout width tokens', () => {
 		expect(new Set([`${two - 1}px`, `${two}px`, `${three - 1}px`, `${three}px`])).toEqual(ALLOWED_MEDIA);
 	});
 
-	// The breakpoints are derived, not chosen: a breakpoint is where that many
-	// columns fit at the narrowest they are drawn, with a gutter between each
-	// and beside the outer two. Retuning the column band means changing the
-	// constants and app.css together; this points at whichever is stale.
-	it('the breakpoints are the widths where two and three minimum columns fit', () => {
+	// The breakpoints are device widths (an upright iPad mini, an iPad on its side),
+	// not sums of the columns. They were the sums of the columns and their outer
+	// padding until 2026-12-11, when the padding went; the values stayed, so the
+	// columns now get up to 8px more each at the breakpoint. What must still hold
+	// is that the narrowest columns fit inside each breakpoint with the gaps.
+	it('the breakpoints are the iPad widths, and the narrowest columns fit inside them', () => {
 		const bp = readFileSync(join(SRC, 'lib/breakpoints.ts'), 'utf8');
 		const num = (name: string) => Number(bp.match(new RegExp(`${name} = (\\d+)`))?.[1]);
 		const min = num('COLUMN_MIN_PX');
 		const gutter = num('GUTTER_PX');
-		expect(num('TWO_COLUMN_PX'), 'TWO_COLUMN_PX = gutter, column, gutter, column, gutter').toBe(3 * gutter + 2 * min);
-		expect(num('THREE_COLUMN_PX'), 'THREE_COLUMN_PX = four gutters and three columns').toBe(4 * gutter + 3 * min);
+		expect(num('TWO_COLUMN_PX'), 'TWO_COLUMN_PX = the iPad mini, 744 (pinned: a device width)').toBe(744);
+		expect(num('THREE_COLUMN_PX'), 'THREE_COLUMN_PX = the iPad on its side, 1112 (pinned: a device width)').toBe(1112);
+		expect(2 * min + gutter, 'two narrowest columns and the gap fit in TWO_COLUMN_PX').toBeLessThanOrEqual(
+			num('TWO_COLUMN_PX'),
+		);
+		expect(3 * min + 2 * gutter, 'three narrowest columns and their gaps fit in THREE_COLUMN_PX').toBeLessThanOrEqual(
+			num('THREE_COLUMN_PX'),
+		);
+	});
+
+	// The column group's widest box, which the title bar and the player row copy
+	// (the table page's --table-group): columns at their cap and the gaps between
+	// them, and no padding outside. A second copy of the formula would drift.
+	it('app.css builds the group widths from the column cap and the gap, once', () => {
+		const css = readFileSync(join(SRC, 'app.css'), 'utf8');
+		expect(css, '--layout-group-two = two caps and one gap').toMatch(
+			/--layout-group-two:\s*calc\(2 \* var\(--layout-column-max\) \+ var\(--space-2\)\);/,
+		);
+		expect(css, '--layout-group-three = three caps and two gaps').toMatch(
+			/--layout-group-three:\s*calc\(3 \* var\(--layout-column-max\) \+ 2 \* var\(--space-2\)\);/,
+		);
 	});
 
 	it('app.css carries the same column band and gutter as lib/breakpoints.ts', () => {
@@ -128,7 +148,7 @@ describe('layout width tokens', () => {
 	/*
 	 * The table shell's box IS the viewport as far as the width system is
 	 * concerned: every derivation in the STYLE_GUIDE table measures from the
-	 * raw viewport (the 744 breakpoint = 8+360+8+360+8). main.full-bleed wraps
+	 * raw viewport (the 744 breakpoint is the iPad mini's width). main.full-bleed wraps
 	 * the whole table route, so anything it takes horizontally comes straight
 	 * out of the columns — and it takes it silently, because the shell's own
 	 * `overflow-x: clip` hides the resulting overflow instead of showing a

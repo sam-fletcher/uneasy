@@ -1,7 +1,7 @@
 <!--
   Game shell: loads full game state, routes to phase-specific views, and frames
   them. The frame is a title bar (Home, the table's title, Help) and the player
-  row, both the full width, above three panes: the Public Record, Play and Chat.
+  row, both as wide as the column group below them, above three panes: the Public Record, Play and Chat.
   A wide window shows the panes as columns and a narrow one swaps them with
   tabs (see lib/breakpoints.ts and docs/STYLE_GUIDE.md "Layout widths"). The data and the
   live updates live here; the pieces of the frame are in lib/components/table/.
@@ -1041,6 +1041,10 @@
 	// page is showing real state and a failed refresh must stay silent — see
 	// the catch below. Deliberately not $state: nothing renders off it.
 	let gameStateLoaded = false;
+	// The same moment, as state for the player row: its own chip is centred only
+	// once the chips' marks are the server's (a clock arrives after the players
+	// do, and would widen a chip under a scroll already set).
+	let tableSettled = $state(false);
 
 	// Set once in onMount, before the socket opens, so every resync can match
 	// us against the roster it just fetched. Not $state: only currentPlayerID,
@@ -1300,6 +1304,7 @@
 			// Not on the first load: the view's own mount reads then.
 			const wasLoaded = gameStateLoaded;
 			gameStateLoaded = true;
+			tableSettled = true;
 			if (wasLoaded && data.game.phase === 'prologue') prologue.events.resync();
 			// Written on success only, so a failed refresh never overwrites a
 			// good snapshot with a partial one.
@@ -1604,6 +1609,7 @@
 		{waitingPlayerIDs}
 		{atRiskByPlayer}
 		{newByPlayer}
+		settled={tableSettled}
 		onSelect={(playerID) => (retinueOpenForPlayer = playerID)}
 	/>
 
@@ -1950,14 +1956,25 @@
 		   whatever the update banner is taking (see body:has in +layout.svelte). */
 		height: 100%;
 		max-width: 100%;
+		/* The column group's widest box for this layout (app.css). The title bar,
+		   the player row and the panes are all this wide, or the window if it is
+		   narrower, and centred: one width, set here once. */
+		--table-group: var(--layout-column-max);
+	}
+	.table-page[data-layout='two'] {
+		--table-group: var(--layout-group-two);
+	}
+	.table-page[data-layout='three'] {
+		--table-group: var(--layout-group-three);
 	}
 
 	/* The panes. A column is drawn at phone width, between 360 and 440: columns
 	   share spare room equally up to the top of that band, and past it the group
-	   is centred
-	   (docs/STYLE_GUIDE.md "Layout widths"). Their gaps, and the padding beside
-	   the outer two, are one --space-2; the breakpoints in lib/breakpoints.ts are
-	   where that many columns fit.
+	   is centred (docs/STYLE_GUIDE.md "Layout widths"). The gaps between columns
+	   are --space-2, and there is no padding outside the outer two: the group's
+	   box is exactly the columns and gaps, so the title bar above and the player
+	   row sit over the same box. The breakpoints in lib/breakpoints.ts are device
+	   widths (744 and 1112), where the columns fit with room to spare.
 
 	   One row, always: the columns are as tall as the space under the player row
 	   and scroll inside. Panes that share the screen (all three on a phone; the
@@ -1966,6 +1983,8 @@
 	.panes {
 		flex: 1;
 		min-height: 0;
+		width: min(100%, var(--table-group));
+		margin-inline: auto;
 		display: grid;
 		grid-template-rows: minmax(0, 1fr);
 		justify-content: center;
@@ -1984,7 +2003,6 @@
 	.panes[data-layout='two'] {
 		grid-template-columns: repeat(2, minmax(var(--layout-column-min), var(--layout-column-max)));
 		column-gap: var(--space-2);
-		padding-inline: var(--space-2);
 	}
 	.panes[data-layout='two'] > :global(.shell-column[data-pane='record']),
 	.panes[data-layout='two'] > :global(.shell-column[data-pane='play']) {
@@ -1998,7 +2016,6 @@
 	.panes[data-layout='three'] {
 		grid-template-columns: repeat(3, minmax(var(--layout-column-min), var(--layout-column-max)));
 		column-gap: var(--space-2);
-		padding-inline: var(--space-2);
 	}
 
 	/* Columns have no boxes: only a thin line in the gutter between them. */

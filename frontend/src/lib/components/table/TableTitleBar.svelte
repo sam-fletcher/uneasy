@@ -2,11 +2,16 @@
   TableTitleBar.svelte — the top row of the table page: Home, the table's title,
   the Rankings podium and Help. Nothing else.
 
-  Home and Help sit at the screen's 8px gutter, like the player chips below
-  them (owner, 2026-12-11; the 2026-12-09 gutter ruling left the option open).
-  So the bar has no side padding: each 44px tap box runs to the edge of the
-  screen, and its 20px icon is pinned `--layout-gutter` in from that edge, which
-  keeps the icon's edge in line with the chips and gives the title 16px more.
+  The bar is as wide as the column group below it, and centred with it (owner,
+  2026-12-11): `--table-group`, set by the table page per layout. At a phone, or
+  a window narrower than the group, that is the whole window, so the bar runs to
+  the screen's edge. Past the group's cap (440 for one column, 888 for two, 1336
+  for three) the bar stops at the columns' outer edges, and Home and Help sit
+  there. Home and Help keep the gutter (`--layout-gutter`, the chips' gutter)
+  in from the bar's edge, so their icons line up with the columns' content.
+  So the bar has no side padding: each 44px tap box runs to the bar's edge, and
+  its 20px icon is pinned `--layout-gutter` in from that edge, which keeps the
+  icon's edge in line with the chips and gives the title 16px more.
   The cost, accepted: on desktop the hover tint fills the whole box, so the icon
   looks off-centre in it. Help's pin is a prop (`atEdge`) because the same button
   sits in the site header and on the home page, where the padded bar still wants
@@ -34,8 +39,8 @@
   to earn the space, and the step belongs to the Play pane. It is built by
   tableTitle() from the game, the row state's `title_plan_type` and
   `title_scene`, and the Prologue's open round, the same words the profile page shows for this table. The bar
-  spans the whole window, above the columns, because it is about the whole table
-  and not one pane.
+  sits above the columns at the width of the group, because it is about the whole
+  table and not one pane.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
@@ -131,8 +136,12 @@
 		display: flex;
 		align-items: center;
 		flex: none;
+		/* The column group's width, centred (see the header): the window when it is
+		   narrower. */
+		width: min(100%, var(--table-group));
+		margin-inline: auto;
 		min-height: var(--layout-title-bar);
-		/* No side padding: the tap boxes of Home and Help run to the screen's edge,
+		/* No side padding: the tap boxes of Home and Help run to the bar's edge,
 		   and each pins its icon the gutter in (see the header). */
 		padding: 0;
 	}

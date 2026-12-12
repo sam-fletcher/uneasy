@@ -24,10 +24,16 @@
                     it is what you must act on, and the retinue it opens shows
                     the blue on the cards that changed.
 
-  The row spans the full width and never wraps: it scrolls sideways, with no
-  scrollbar and a fade on whichever edge has more. At two and three columns
-  every chip normally fits without scrolling. Your own chip reads "You" (it
-  costs less width than any name and can't be mistaken for another).
+  The row never wraps: it scrolls sideways, with no scrollbar and a fade on
+  whichever edge has more. Its contents are as wide as the column group below
+  (`--table-group`) and centred with it, so the chips line up with the columns
+  (owner, 2026-12-11). The row's bottom border still runs the whole window; the
+  fades sit at the group's edges. The chips are centred at every width (they were
+  left-aligned below 744px). When the
+  row overflows, it opens with your own chip in the middle, as far as scrolling
+  allows, so it reads out from you; the order stays seat order. At two and
+  three columns every chip normally fits without scrolling. Your own chip reads
+  "You" (it costs less width than any name and can't be mistaken for another).
 
   Ranks and the bright-gold ring that used to be here are gone: the clock says
   whose move it is, and the ranks are in the retinue.
@@ -51,6 +57,10 @@
 		/** The players whose retinue holds an asset changed since the viewer last
 		 *  opened it (#lib/assetNews chipDots). */
 		newByPlayer?: ReadonlySet<number>;
+		/** False until the table's first full load has landed. The viewer's chip is
+		 *  centred once, and only then: a clock that arrives later widens its chip
+		 *  and would undo the scroll. */
+		settled?: boolean;
 		onSelect: (playerID: number) => void;
 	}
 
@@ -60,6 +70,7 @@
 		waitingPlayerIDs,
 		atRiskByPlayer,
 		newByPlayer = new Set(),
+		settled = true,
 		onSelect,
 	}: Props = $props();
 
@@ -88,16 +99,27 @@
 		return () => observer.disconnect();
 	});
 
-	// The viewer's own chip is scrolled into view once on load. The row never
-	// follows whoever's move it is afterwards, so the order stays predictable.
+	// The viewer's own chip is centred in the row once on load, as far as scrolling
+	// allows (owner, 2026-12-11): an overflowing row opens with you in the middle
+	// and reads out from there. The row never follows whoever's move it is
+	// afterwards, so the order stays predictable. This moves only the row's own
+	// scroll; scrollIntoView would also scroll the page's ancestors.
 	$effect(() => {
-		if (ownChipShown || !rowEl || currentPlayerID == null || players.length === 0) return;
+		if (ownChipShown || !settled || !rowEl || currentPlayerID == null || players.length === 0) return;
 		ownChipShown = true;
-		void tick().then(() => {
-			rowEl
-				?.querySelector<HTMLElement>(`[data-player-id="${currentPlayerID}"]`)
-				?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-		});
+		// Fonts too: a name drawn in the fallback face is a different width.
+		void document.fonts.ready
+			.then(() => tick())
+			.then(() => {
+				const row = rowEl;
+				const chip = row?.querySelector<HTMLElement>(`[data-player-id="${currentPlayerID}"]`);
+				if (!row || !chip) return;
+				// The distance from the row's middle to the chip's middle. The browser
+				// clamps the scroll to the row's ends, which is "as far as it allows".
+				const rowBox = row.getBoundingClientRect();
+				const chipBox = chip.getBoundingClientRect();
+				row.scrollLeft += chipBox.left + chipBox.width / 2 - (rowBox.left + rowBox.width / 2);
+			});
 	});
 </script>
 
@@ -145,6 +167,8 @@
 		position: absolute;
 		top: 0;
 		bottom: 0;
+		/* At the group's edges, not the window's: the row's border runs the window,
+		   but its contents stop at the group (the table page's --table-group). */
 		width: var(--space-5);
 		pointer-events: none;
 		opacity: 0;
@@ -152,11 +176,11 @@
 		z-index: 1;
 	}
 	.player-row::before {
-		left: 0;
+		left: max(0px, calc(50% - var(--table-group) / 2));
 		background: linear-gradient(to right, var(--color-bg), transparent);
 	}
 	.player-row::after {
-		right: 0;
+		right: max(0px, calc(50% - var(--table-group) / 2));
 		background: linear-gradient(to left, var(--color-bg), transparent);
 	}
 	.player-row.fade-left::before {
@@ -173,24 +197,23 @@
 		}
 	}
 
+	/* Centred at every width. `safe` keeps the row's start reachable when it
+	   overflows; the script above then centres the viewer's own chip. */
 	.players {
 		display: flex;
+		/* The column group's width, centred (the table page's --table-group): the
+		   window when it is narrower. */
+		width: min(100%, var(--table-group));
+		margin-inline: auto;
 		gap: var(--space-2);
 		overflow-x: auto;
 		scrollbar-width: none;
 		-webkit-overflow-scrolling: touch;
+		justify-content: safe center;
 		padding: var(--space-1) var(--layout-gutter) var(--space-3);
 	}
 	.players::-webkit-scrollbar {
 		display: none;
-	}
-
-	/* From two columns up every chip normally fits, so the row centres under
-	   the centred columns; when it does overflow it starts at the left edge. */
-	@media (min-width: 744px) {
-		.players {
-			justify-content: safe center;
-		}
 	}
 
 	/* chip.css gives the shape of a chip; the name inside is a fixed
