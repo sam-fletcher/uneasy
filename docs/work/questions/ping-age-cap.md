@@ -7,3 +7,5 @@ A ping waits an hour and is then pushed once if still unread. If the target has 
 off the ping just waits; when they turn them on it is sent, however old. A ping is never resent,
 but a three-month-old unread one could arrive out of the blue.
 The build follows the ruling literally (no age limit). Say if you want one (7 days, say).
+Archiving narrows this: once `next/notifications-skip-archived.md` lands, a ping on a table gone quiet for 30 days
+is never sent, so only a table still being played can push a ping older than that.
