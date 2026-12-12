@@ -155,6 +155,7 @@
 	import { provideSuccession } from '#lib/successionContext.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { atRiskForPhase, typingIndicatorLabel, typingNames, type TypingWho } from '#lib/tableHeader.js';
+	import { trackTableUse, type TableUse } from '#lib/tableUse.js';
 	import { scenePeerAssets } from '#lib/chatMentions.js';
 
 	const gameID = $derived(page.params.id as string);
@@ -880,6 +881,9 @@
 
 	// ── WebSocket ─────────────────────────────────────────────────────────────
 	let disconnect: (() => void) | null = null;
+	// Reports input to the server over the socket, so a reminder for a table in
+	// use is skipped (tableUse.ts).
+	let tableUse: TableUse | null = null;
 
 	// Whether the connection is down is not drawn here: the strip lives at the
 	// very top of the screen, in +layout.svelte, and reads it from
@@ -1446,6 +1450,8 @@
 	});
 
 	onMount(async () => {
+		// Before the first await: opening the table is itself use.
+		tableUse = trackTableUse();
 		try {
 			// Paint last-known state before touching the network. The load below
 			// runs regardless and overwrites all of it — this only decides
@@ -1469,6 +1475,7 @@
 			// front of every table load.
 			mePromise = getMe();
 			const conn = createConnection(gameID, handOff.receive, loadGameState, {
+				onOpen: (send) => tableUse?.connected(send),
 				onStatus: (status) => setConnectionDown(status === 'down'),
 				onForeground: () => {
 					void rereadSeenMarkers();
@@ -1538,6 +1545,7 @@
 		clearTimeout(markerRereads.laws);
 		clearTimeout(markerRereads.rumors);
 		disconnect?.();
+		tableUse?.stop();
 		handOff.destroy();
 		clearConnection();
 		typingTimeouts.forEach(clearTimeout);

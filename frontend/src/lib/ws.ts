@@ -268,6 +268,10 @@ export const REVEAL_EVENTS = ['reveal.submitted', 'reveal.complete'] as const;
 export type ConnectionStatus = 'live' | 'down';
 
 export interface ConnectionOptions {
+	/** Called each time a socket opens, the first and every reconnect, with a
+	 *  sender for it (tableUse.ts). The sender is good for later sends too, and
+	 *  says whether the socket was open to take one. */
+	onOpen?: (send: (msg: object) => boolean) => void;
 	/** Called with 'down' after DISCONNECT_NOTICE_DELAY_MS without a live
 	 *  connection, then with 'live' when it recovers. Never called for a drop
 	 *  that heals sooner, and never called after disconnect(). */
@@ -565,10 +569,10 @@ export function createConnection(
 		return settled;
 	}
 
-	function send(msg: object) {
-		if (ws?.readyState === WebSocket.OPEN) {
-			ws.send(JSON.stringify(msg));
-		}
+	function send(msg: object): boolean {
+		if (ws?.readyState !== WebSocket.OPEN) return false;
+		ws.send(JSON.stringify(msg));
+		return true;
 	}
 
 	function connect() {
@@ -615,6 +619,7 @@ export function createConnection(
 			}
 			lastHeardAt = Date.now();
 			console.log('[ws] connected');
+			options.onOpen?.(send);
 			// No backoff reset here: an open socket proves nothing until its
 			// resync has landed (below). A server that accepts sockets but fails
 			// the fetch must be retried at the growing delay, not every second.
