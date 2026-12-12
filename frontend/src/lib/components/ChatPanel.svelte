@@ -41,7 +41,9 @@
 		type ScenePeerView,
 	} from '#lib/api/index.js';
 	import { claimablePeers, controlledPeers } from '#lib/controlledPeers.js';
-	import { renderLogBody } from '#lib/logMarkup.js';
+	import { parseAssetRefs, renderLogBody } from '#lib/logMarkup.js';
+	import { useAssetPeekLayer } from '#lib/assetPeek.svelte.js';
+	import { logPeek } from '#lib/logPeek.svelte.js';
 	import { playerColorByID } from '#lib/playerColor.js';
 	import { scrollBehavior } from '#lib/reducedMotion.js';
 	import { SEVERITY } from '#lib/severity.js';
@@ -119,10 +121,15 @@
 	// names** and @@id|player names@@ — parsed in #lib/logMarkup (which also
 	// documents the escaping order and why each delimiter is doubled). Player
 	// chat messages do NOT pass through it; their asterisks show verbatim.
-	// Bound here to the roster so the template can call it with one argument,
-	// and so `players` is read during render and stays reactive.
-	function renderBody(body: string): string {
-		return renderLogBody(body, players);
+	// Bound here to the roster so the template can call it with the post,
+	// and so `players` is read during render and stays reactive. A name the post
+	// can place opens its asset's card (the feed's `use:logPeek`).
+	function renderBody(post: ChatPost): string {
+		return renderLogBody(post.body, players, {
+			refs: parseAssetRefs(post.system_data),
+			// No layer to draw a card in, no press (as <AssetName> has it).
+			known: (id) => peekLayer != null && assetIDs.has(id),
+		});
 	}
 
 	interface Props {
@@ -198,6 +205,12 @@
 	}: Props = $props();
 
 	const posts = $derived(feed.posts);
+
+	const peekLayer = useAssetPeekLayer();
+	// Which assets the table holds. The ids are joined first so that an edit to an asset,
+	// which changes none of them, does not draw every log line again.
+	const assetIDList = $derived(assets.map((a) => a.id).join());
+	const assetIDs = $derived(new Set(assetIDList.split(',').map(Number)));
 
 	const playerName = (id: number | null) =>
 		id == null ? '' : (players.find((p) => p.id === id)?.display_name ?? 'Unknown');
@@ -1101,7 +1114,7 @@
 	{#snippet planOutcome(post: ChatPost)}
 		<div class="plan-outcome" data-post-id={post.id} data-code={post.system_code} title={fmtFullTime(post.created_at)}>
 			<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-			{@html renderBody(post.body)}
+			{@html renderBody(post)}
 		</div>
 	{/snippet}
 
@@ -1152,12 +1165,12 @@
 					{#if post.system_code === 'ranking.category'}
 						<h4 class="ranking-category" data-post-id={post.id}>
 							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-							{@html renderBody(post.body)}
+							{@html renderBody(post)}
 						</h4>
 					{:else if post.system_code === 'ranking.standing'}
 						<div class="ranking-standing" data-post-id={post.id}>
 							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-							{@html renderBody(post.body)}
+							{@html renderBody(post)}
 						</div>
 					{:else if post.system_code === 'ranking.updated'}
 						<!-- The group's own mark slot (log-marks S2). This post is
@@ -1167,13 +1180,13 @@
 						<div class="ranking-headline" data-post-id={post.id}>
 							{@render logMark('ranking')}
 							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-							<span>{@html renderBody(post.body)}</span>
+							<span>{@html renderBody(post)}</span>
 							<span class="log-time">{fmtTime(post.created_at)}</span>
 						</div>
 					{:else}
 						<div class="ranking-line" data-post-id={post.id}>
 							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-							{@html renderBody(post.body)}
+							{@html renderBody(post)}
 						</div>
 					{/if}
 				{/each}
@@ -1255,7 +1268,7 @@
 							<p class="scene-participants">
 								With {#each data.participants as name, i (i)}{#if i > 0}{i === data.participants.length - 1
 											? ' and '
-											: ', '}{/if}<AssetName {name} />{/each}
+											: ', '}{/if}<AssetName {name} id={data.participantIDs[i]} />{/each}
 							</p>
 						{/if}
 						{#if isExpanded}
@@ -1318,7 +1331,7 @@
 				     the old filled number pill is gone. -->
 				<FeedDivider kind="row" data-post-id={post.id} data-code={post.system_code}>
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-					{@html renderBody(post.body)}
+					{@html renderBody(post)}
 				</FeedDivider>
 			{:else if post.author_id == null}
 				<!-- Tap-to-reveal the timestamp; supplementary metadata only (the
@@ -1337,7 +1350,7 @@
 				>
 					{@render logMark(markForCode(post.system_code), assetTypeForLogPost(post, assets))}
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-					<span class="log-body">{@html renderBody(post.body)}</span>
+					<span class="log-body">{@html renderBody(post)}</span>
 					<span class="log-time">{fmtTime(post.created_at)}</span>
 				</div>
 			{:else}
@@ -1544,7 +1557,7 @@
 	{/snippet}
 
 	<div class="feed-wrap">
-		<div class="feed" bind:this={feedEl} onscroll={onScroll}>
+		<div class="feed" bind:this={feedEl} onscroll={onScroll} use:logPeek={peekLayer}>
 			{#if visiblePosts.length === 0}
 				<p class="empty">
 					{posts.length === 0 ? 'No messages yet. Say something.' : 'No events match the current filter.'}
