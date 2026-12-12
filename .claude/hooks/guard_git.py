@@ -19,6 +19,14 @@ Some git options run a command of their own (`rebase --exec`,
 `fetch --upload-pack`, `push --receive-pack`). Those commands are checked
 too, because the commit-to-PR commands are allowlisted and run unprompted.
 
+Where a command runs decides which branch it lands on, so the hook follows
+`cd` and `git -C`, and simple assignments made earlier in the same command line
+(`W=/path/to/worktree; git -C $W commit`). A directory it can't work out (a
+`$VAR` it never saw assigned, a command substitution) is "unknown": a commit,
+a push with no named branch, or a checkout there is blocked with a message
+saying which variable it couldn't resolve, rather than judged against the
+session's own directory, which may be a different checkout on a different branch.
+
 GitHub's branch protection on `main` is the real backstop for pushes — this
 hook catches the mistake before it reaches GitHub and tells the session why.
 It reads the command as a shell would (quotes, heredocs, `&&` chains), so
@@ -68,6 +76,17 @@ CHECKOUT_ADVICE = ("The dev containers serve whatever the main checkout has chec
                    "`git diff origin/main...origin/<branch>`, or work in a worktree.")
 
 
+class Unknown:
+    """A working directory the hook can't work out; `text` is what it couldn't read."""
+
+    def __init__(self, text):
+        self.text = text
+
+
+UNKNOWN_ADVICE = ("Use a literal path (`git -C /path ...`, `cd /path && ...`), or assign it "
+                  "earlier in the same command line (`W=/path; git -C \"$W\" ...`).")
+
+
 class Blocked(Exception):
     def __init__(self, reason, advice=MERGE_ADVICE):
         super().__init__(reason)
@@ -76,6 +95,39 @@ class Blocked(Exception):
 
 def block(reason, advice=MERGE_ADVICE):
     raise Blocked(reason, advice)
+
+
+def need_known(cwd, what):
+    """Blocks when the directory `what` runs in couldn't be worked out."""
+    if isinstance(cwd, Unknown):
+        block(f"can't tell which branch `{what}` runs on: it couldn't resolve `{cwd.text}`.",
+              UNKNOWN_ADVICE)
+
+
+VAR = re.compile(r"\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))")
+
+
+def expand(text, env):
+    """`text` with each `$NAME` / `${NAME}` that `env` knows replaced. A reference it
+    doesn't know stays in the text, so a `$` left over means "couldn't resolve"."""
+    return VAR.sub(lambda m: env.get(m.group(1) or m.group(2), m.group(0)), text)
+
+
+def resolved(text):
+    return "$" not in text and "`" not in text
+
+
+def join_dir(cwd, target, env):
+    """The directory `target` names from `cwd`, or Unknown if it can't be worked out."""
+    target = expand(target, env)
+    if not resolved(target):
+        return Unknown(target)
+    target = os.path.expanduser(target)
+    if os.path.isabs(target):
+        return target
+    if isinstance(cwd, Unknown):
+        return cwd
+    return os.path.join(cwd, target)
 
 
 def current_branch(cwd):
@@ -110,13 +162,16 @@ def is_main_checkout(cwd):
 def check_checkout(sub, rest, cwd):
     """`git checkout`/`git switch` in the main checkout may only go to main.
     rest: everything after the subcommand."""
-    if not is_main_checkout(cwd):
-        return
     if sub == "checkout" and "--" in rest:
         return  # restoring paths, not moving HEAD
     positional = [t for t in rest if not t.startswith("-")]
     moving_flags = [t for t in rest if t in ("-b", "-B", "-c", "-C", "--detach", "-d", "--orphan")]
     if positional == [PROTECTED] and not moving_flags:
+        return
+    # Past here the command moves HEAD somewhere other than main: that is only
+    # fine in a worktree, and an unknown directory might be the main checkout.
+    need_known(cwd, f"git {' '.join([sub, *rest])}")
+    if not is_main_checkout(cwd):
         return
     block(f"`git {' '.join([sub, *rest])}` would move the main checkout off `main`.",
           CHECKOUT_ADVICE)
@@ -139,7 +194,8 @@ def strip_heredocs(command):
 
 
 def split_commands(command):
-    """Yields each simple command as a token list, quotes respected."""
+    """Yields each simple command as a token list, quotes respected, and a "(" or ")"
+    string wherever a subshell opens or closes, so the caller can scope what it learns."""
     lex = shlex.shlex(strip_heredocs(command), posix=True,
                       punctuation_chars=";&|()\n<>")
     lex.whitespace = " \t\r"
@@ -154,6 +210,9 @@ def split_commands(command):
             if current:
                 yield current
             current = []
+            for ch in tok:
+                if ch in "()":
+                    yield ch
         elif tok and set(tok) <= set("<>&"):
             skip_next = True  # a redirection's target
         else:
@@ -191,6 +250,7 @@ def check_push(tokens, cwd):
 
     refspecs = positional[1:]  # positional[0] is the remote
     if not refspecs:
+        need_known(cwd, "git push")
         if current_branch(cwd) == PROTECTED:
             block("this push would update `main` (you are on main).")
         return
@@ -200,6 +260,7 @@ def check_push(tokens, cwd):
             block(f"`{spec}` pushes every matching branch, `main` included.")
         dest = bare.split(":")[-1]
         if dest in ("HEAD", "@") and ":" not in bare:
+            need_known(cwd, f"git push {spec}")
             dest = current_branch(cwd)
         for prefix in ("refs/heads/", "heads/"):
             if dest.startswith(prefix):
@@ -208,26 +269,47 @@ def check_push(tokens, cwd):
             block(f"`{spec}` pushes to `main`.")
 
 
-def check_tokens(tokens, cwd):
-    """Checks one simple command; returns the working directory after it."""
-    while tokens and (tokens[0] in PREFIX_WORDS or re.match(r"^[A-Za-z_]\w*=", tokens[0])):
-        tokens = tokens[1:]
+ASSIGNMENT = re.compile(r"^([A-Za-z_]\w*)=(.*)$", re.DOTALL)
+
+
+def check_tokens(tokens, cwd, env):
+    """Checks one simple command; returns the working directory after it. `env` holds
+    the variables assigned so far in this command line; an assignment on a line of
+    its own is added to it (one in front of a command only reaches that command, after
+    its words are expanded, so it isn't)."""
+    words = tokens[1:] if tokens[:1] == ["export"] else tokens
+    if words and all(ASSIGNMENT.match(t) for t in words):
+        for t in words:
+            name, value = ASSIGNMENT.match(t).groups()
+            value = expand(value, env)
+            if resolved(value):
+                env[name] = value
+            else:
+                # `W=$(...)`: unknown, so `$W` stays in the text and the block names it.
+                env.pop(name, None)
+        return cwd
+    raw = tokens  # what was typed: a nested shell reads its own variables, not ours
+    tokens = [expand(t, env) for t in tokens]
+    while tokens and (tokens[0] in PREFIX_WORDS or ASSIGNMENT.match(tokens[0])):
+        tokens, raw = tokens[1:], raw[1:]
     if not tokens:
         return cwd
 
     if tokens[0] == "cd":
         target = tokens[1] if len(tokens) > 1 else "~"
-        if target == "-" or "$" in target:
-            return cwd
-        return os.path.join(cwd, os.path.expanduser(target))
+        if target == "-":
+            return Unknown("cd -")
+        return join_dir(cwd, target, env)
 
     if tokens[0] in SHELLS and "-c" in tokens[1:-1]:
-        check_command(tokens[tokens.index("-c") + 1], cwd)
+        check_command(raw[tokens.index("-c") + 1], cwd)
         return cwd
 
     if tokens[0] == "gh":
         if tokens[1:3] == ["pr", "merge"]:
             block("`gh pr merge` is the owner's call.")
+        if tokens[1:3] == ["pr", "checkout"]:
+            need_known(cwd, "gh pr checkout")
         if tokens[1:3] == ["pr", "checkout"] and is_main_checkout(cwd):
             block("`gh pr checkout` would move the main checkout off `main`.", CHECKOUT_ADVICE)
         if tokens[1:2] == ["api"] and any(re.search(r"/pulls/\d+/merge\b", t) for t in tokens):
@@ -242,27 +324,46 @@ def check_tokens(tokens, cwd):
     while i < len(tokens) and tokens[i].startswith("-"):
         if tokens[i] in GIT_VALUE_FLAGS and i + 1 < len(tokens):
             if tokens[i] == "-C":
-                git_cwd = os.path.join(git_cwd, os.path.expanduser(tokens[i + 1]))
+                git_cwd = join_dir(git_cwd, tokens[i + 1], env)
             i += 2
         else:
             i += 1
     if i >= len(tokens):
         return cwd
     sub, rest = tokens[i], tokens[i + 1:]
-    for embedded in embedded_commands(rest, EMBEDDED_COMMAND_FLAGS.get(sub, ())):
+    for embedded in embedded_commands(raw[i + 1:], EMBEDDED_COMMAND_FLAGS.get(sub, ())):
         check_command(embedded, git_cwd)
     if sub == "push":
         check_push(rest, git_cwd)
     if sub in ("checkout", "switch"):
         check_checkout(sub, rest, git_cwd)
-    if sub == "commit" and current_branch(git_cwd) == PROTECTED:
-        block("this commit would land on `main` (you are on main). Work on a branch.")
+    if sub == "commit":
+        need_known(git_cwd, "git commit")
+        if current_branch(git_cwd) == PROTECTED:
+            block("this commit would land on `main` (you are on main). Work on a branch.")
     return cwd
 
 
-def check_command(command, cwd):
-    for tokens in split_commands(command):
-        cwd = check_tokens(tokens, cwd)
+# Variables whose value here is the Bash tool's too. Others can differ: Claude Code
+# sets CLAUDE_PROJECT_DIR for hooks but not for the Bash tool, where
+# `git -C "$CLAUDE_PROJECT_DIR"` becomes `git -C ""`, the current directory; and a
+# sandbox may give the shell its own TMPDIR. A reference to any other counts as
+# unresolved.
+INHERITED = ("HOME",)
+
+
+def check_command(command, cwd, env=None):
+    if env is None:
+        env = {name: os.environ[name] for name in INHERITED if os.environ.get(name)}
+    scopes = []  # the (cwd, env) to return to when a subshell closes
+    for item in split_commands(command):
+        if item == "(":
+            scopes.append((cwd, dict(env)))
+        elif item == ")":
+            if scopes:
+                cwd, env = scopes.pop()
+        else:
+            cwd = check_tokens(item, cwd, env)
 
 
 def main():
