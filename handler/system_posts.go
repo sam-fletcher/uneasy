@@ -920,6 +920,10 @@ func EmitMarginaliaTorn(
 		owner := playerDisplayName(ctx, q, asset.OwnerID)
 		body = fmt.Sprintf("%s tore %s's marginalia %s on %s", actor, owner, curlyQuote(m.Text), assetMark(asset.Name))
 	}
+	// The sentence ends on the asset's name with a full stop, as the plan-break
+	// logs' flavour sentences do (plan_seek_answers_routes.go), whether or not a
+	// prompt follows.
+	body += "."
 	body += brokenAssetPrompt(ctx, q, asset.OwnerID, destroyed)
 	EmitSystemPost(ctx, q, manager, gameID, "marginalia.torn",
 		breakSeverity(asset.OwnerID, by.ChosenBy), body,
