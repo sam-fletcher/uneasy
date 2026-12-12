@@ -23,7 +23,12 @@ and at the start of the session:
    times in one session (a board's message about its PR, a review request,
    three sessions left idle).
 1. **Act on merge notices.** A merged design PR makes its build items
-   startable. A merged work PR finishes its piece.
+   startable. A merged work PR finishes its piece. `sync_main` also reports
+   PRs merged into a branch other than `main` (a shared branch, below).
+   Before telling the owner a PR is waiting on them, check that it is still
+   open (`gh pr view <n> --json state`): three times a coordinator said "waiting
+   for you to merge" about a PR the owner had already merged into such a
+   branch.
 2. **Start what's unblocked.** Run `make tracker` and `gh pr list`. Start each
    item that is on `main`, waits on nothing, and touches no files a running
    session touches (§2). An item that needs an unmerged PR's code starts
@@ -31,6 +36,13 @@ and at the start of the session:
    waits.
 3. **Tell the owner what follows.** For each PR waiting on them, say what its
    merge unblocks. For a design PR, that's: merge, then its build items start.
+
+**Hold builds behind a ruling that changes what a piece is.** When the
+owner rules that a game piece works differently (not a new number, but a new
+kind of thing), hold the builds that draw that piece until the analysis or
+design board on it is back. Weights were dropped from the Prologue cards, and
+two pieces were built and reviewed on the old shapes before the analysis and
+the board replaced most of them.
 
 **Done when** every unblocked item has been started, or named with the
 reason it's held.
@@ -65,6 +77,17 @@ design PR.
     old branch would merge into that branch instead of `main`.
   - **A stacked PR stays a draft until it targets `main`.** Review it as
     usual meanwhile, and name the PR it waits on in the review.
+    `make pr-precheck` says when the branch below has commits the PR lacks;
+    a review never passes it then.
+  - **More than two pieces: one shared branch, not a chain.** Cut a branch
+    from `main` (say `claude/<topic>`), and give each piece a PR into it,
+    each cut from that branch's current head. The owner merges the pieces
+    into it and, once, the shared branch into `main`. The reason: the
+    Prologue rounds were a chain of five PRs each built on the last. Every
+    change to a lower piece meant rebasing every piece above it, two pieces
+    were reviewed on a base that had moved (one's merge build failed), and
+    the owner was asked to merge and retarget six PRs in order. Collapsed
+    into one shared branch (#414), the friction stopped.
 - **Run in parallel only on disjoint files.** A pass that touches most of the
   plan files runs alone.
 - **Pass the model and the effort in every call**, never rely on what the
@@ -76,6 +99,18 @@ design PR.
   | PR reviewer | Opus 5.5 | medium (`review-pr` says how many) |
   | **Open** work: a cause still to find, a ruling applied to a case it doesn't name, a choice of design, a change across a seam where the recurring bug shapes live | Sonnet 5.5 | high or extra-high (below) |
   | **Settled** work: the brief names the files, the change and done-when, and leaves no decision open | Haiku 5.5 | high only |
+
+  **Never Haiku, however settled:**
+  - concurrency whose mechanism the brief leaves open (lock mode,
+    transaction shape). #195 locked with `FOR UPDATE`, which blocks every
+    insert that references the game, and can deadlock;
+  - server state carried to the client across a plan's seams: a watcher's
+    copy, a stand-in, a nested plan. #220 went stale when a nested duel
+    resolved;
+  - a new check, guard or limit in the tooling. #415, #416, #419 and #420
+    each passed on input that should have failed (any non-zero exit, empty
+    tables, a limit that could grow back, a parser that failed only on zero
+    matches).
 
   To tell settled from open, ask: *would two careful developers given this
   brief make essentially the same PR?* If so, it's settled. Size, area and
@@ -98,6 +133,11 @@ design PR.
   the brief it had read and not carried through. The server half had parts
   2, 3 and 5, and the screens had 3, 4 and 5, so both would have run at
   extra-high.
+- **The app won't start a session above your own effort.** It drops the
+  setting and starts it at its default, saying so in its result. So when a
+  brief needs extra-high and you run below it, say in one line to the owner
+  which session to raise. The Prologue rounds asked for extra-high on five
+  starts, and none got it.
 - **On a turn a session's note or an event started, starting is refused.**
   The app only starts a session on the owner's own words. Don't call
   `start_session` with `user_asked` there: propose each piece as a card
@@ -151,11 +191,24 @@ session only checks the ones it's told about:
   (owner, 2026-12-02: watcher shots were crowding out before/after.)
 - **The reading of any rule**, settled in the brief rather than left to the
   session, with the ruling cited by name.
+- **The size, when the ruling sounds small.** If the owner's change sounds
+  like a few lines but the brief won't be, tell the owner the likely size
+  and why before starting it: a value written in several places, a stored
+  number that needs a migration, a fact the database doesn't record yet.
+  Offer the cheaper shape if there is one. #432 was "+5 when taken from"
+  and new slot values, and it arrived at about 1,100 lines without a word.
+  The owner then asked why every rule existed twice, and a values file
+  came out of the answer.
 
 **Done when** each bullet is either in the brief or plainly doesn't apply.
 
 ## 4. After a review
 
+- **Report an outcome only after its call has returned.** Never send the
+  summary box, a memory edit or a PR comment that says what an action did
+  in the same message as the action. Read its result first: `gh pr ready`
+  can be refused by auto mode, and once the box and the memory both said a
+  PR was ready when it was still a draft.
 - **Post the review at once,** with CI stated honestly ("still running at
   this head", never "passes" unless it did). The owner reads it on the PR and
   can mark it ready and merge it themselves. Tell them the URL in the same
