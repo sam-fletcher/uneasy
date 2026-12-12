@@ -1,7 +1,7 @@
 .PHONY: build frontend frontend-install server placeholder clean \
         test test-integration test-integration-run test-frontend-unit test-e2e \
         vet check-frontend check sqlc deadcode lint-install lint-check test-hooks \
-        tracker tracker-check pr-precheck bite test-tooling points-values \
+        tracker tracker-check pr-precheck pr-shots bite test-tooling points-values \
         tools-install tools-check lint-repo lint-migrations zizmor-online vulncheck fix
 
 # Full build: compile the frontend and produce a single Go binary that
@@ -182,6 +182,12 @@ pr-precheck:
 	@test -n "$(N)" || { echo "usage: make pr-precheck N=<pull request number>" >&2; exit 2; }
 	@python3 docs/work/pr_precheck.py $(N)
 
+# Download every screenshot in a PR body into a new directory, one line each, for
+# the review that opens them all. `make pr-shots N=<n> [DIR=<new or empty dir>]`.
+pr-shots:
+	@test -n "$(N)" || { echo "usage: make pr-shots N=<pull request number> [DIR=<new directory>]" >&2; exit 2; }
+	@python3 scripts/pr_shots.py $(N) $(DIR)
+
 # The bite check of work-session section 4: break FILE by swapping FROM for TO
 # (a literal swap that must match exactly once), run TEST, restore FILE. TEST
 # must pass on the unbroken file first; the run exits 0 when it then fails on the
@@ -202,12 +208,13 @@ bite:
 	@python3 scripts/bite.py "$$BITE_FILE" "$$BITE_FROM" "$$BITE_TO" "$$BITE_TEST"
 
 # The tests for docs/work/ tooling (the tracker and pr-precheck), and for the
-# scripts/ tools: the integration database guard, the bite check and pr_images.
+# scripts/ tools: the integration database guard, the bite check, pr_images and pr_shots.
 test-tooling:
 	python3 docs/work/test_pr_precheck.py
 	python3 scripts/test_check_test_database_url.py
 	python3 scripts/test_bite.py
 	python3 scripts/test_pr_images.py
+	python3 scripts/test_pr_shots.py
 
 # Playwright end-to-end tests. Drives a real browser against the server-e2e
 # container on :8090, which is bound to uneasy_test — never the dev DB.
