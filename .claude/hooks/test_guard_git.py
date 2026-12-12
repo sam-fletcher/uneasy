@@ -102,6 +102,50 @@ def cases(on_main, on_feature, worktree):
         (w, "git checkout -b other", ALLOW),
         (w, "git switch feature-2", ALLOW),
         (w, "gh pr checkout 3", ALLOW),
+        # Variables assigned earlier in the command line are followed, so a commit in a
+        # worktree is judged by that worktree's branch, not the session's directory.
+        (m, f"W={f}; git -C $W commit -m x", ALLOW),
+        (m, f"W={f} && git -C ${{W}} commit -m x", ALLOW),
+        (m, f'W={f}; git -C "$W" commit -m x', ALLOW),
+        (m, f"W={f}; cd $W && git commit -m x", ALLOW),
+        (m, f"W={m}; W={f}; git -C $W commit -m x", ALLOW),
+        (m, f"W={f}\ngit -C $W commit -m x", ALLOW),
+        (f, f"M={m}; git -C $M commit -m x", BLOCK),
+        (f, f"M={m}; cd $M && git commit -m x", BLOCK),
+        (f, "B=main; git push origin $B", BLOCK),
+        (f, "B=feature; git push origin $B", ALLOW),
+        # A subshell's assignments and `cd` end with it.
+        (m, f"(W={f}; git -C $W commit -m x)", ALLOW),
+        (m, f"(cd {f} && git commit -m x)", ALLOW),
+        (m, f"(cd {f}); git commit -m x", BLOCK),
+        (m, f"(W={f}); git -C $W commit -m x", BLOCK),
+        # A variable it can't resolve: where the command runs is unknown, so whatever
+        # depends on the branch is blocked (naming the variable) instead of being judged
+        # against the session's directory.
+        (m, "git -C $W commit -m x", BLOCK),
+        (m, f"export W={f}; git -C \"$W\" commit -m x", ALLOW),
+        (m, f"export W={m}; git -C \"$W\" commit -m x", BLOCK),
+        (m, f"cd {f} && cd - && git commit -m x", BLOCK),
+        (f, "git -C $W commit -m x", BLOCK),
+        (m, "cd $W && git commit -m x", BLOCK),
+        (m, "cd ${W} && git commit -m x", BLOCK),
+        (m, "cd $W && git push", BLOCK),
+        (m, "cd $W && git push origin HEAD", BLOCK),
+        (m, "cd $W && git checkout -b other", BLOCK),
+        (m, "cd $W && git switch other", BLOCK),
+        (m, "cd $W && gh pr checkout 3", BLOCK),
+        (w, "cd $W && git checkout -b other", BLOCK),
+        (m, "W=$(pwd); git -C $W commit -m x", BLOCK),
+        (m, "W=`pwd`; git -C $W commit -m x", BLOCK),
+        (m, "W=$OTHER; git -C $W commit -m x", BLOCK),
+        (m, f"W={f}; bash -c 'git -C $W commit -m x'", BLOCK),  # a nested shell has its own
+        (m, f"W={f} git -C $W commit -m x", BLOCK),  # `W=x cmd $W` expands $W before W is set
+        (m, "cd $W && git status", ALLOW),
+        (m, "cd $W && git push origin feature", ALLOW),
+        (m, "cd $W && git checkout main", ALLOW),
+        (m, "cd $W && git checkout -- notes.txt", ALLOW),
+        (m, "cd $W && git -C /nonexistent/elsewhere status", ALLOW),
+        (m, f"cd $W && git -C {f} commit -m x", ALLOW),  # an absolute -C makes it known again
         # Ordinary commands.
         (f, "gh pr ready 3 && gh pr create --draft --body-file x.md", ALLOW),
         (f, "make check-fast 2>&1 | tail -20", ALLOW),
@@ -113,9 +157,23 @@ def cases(on_main, on_feature, worktree):
     ]
 
 
-def run(stdin):
+def messages(on_main, on_feature):
+    """(cwd, command, text its block message must contain)."""
+    return [
+        (on_main, "git -C $W commit -m x", "couldn't resolve `$W`"),
+        (on_main, "cd ${WT} && git commit -m x", "couldn't resolve `${WT}`"),
+        (on_main, "git -C $W commit -m x", "can't tell which branch"),
+        (on_main, "git -C $W commit -m x", "literal path"),
+        (on_feature, f"M={on_main}; git -C $M commit -m x", "you are on main"),
+        (on_main, 'W=$(git rev-parse --show-toplevel); git -C "$W" commit -m x',
+         "couldn't resolve `$W`"),
+    ]
+
+
+def run(stdin, env=None):
     return subprocess.run([sys.executable, "-I", HOOK], input=stdin,
-                          capture_output=True, text=True)
+                          capture_output=True, text=True,
+                          env=None if env is None else {**os.environ, **env})
 
 
 def main():
@@ -136,6 +194,25 @@ def main():
             got = run(json.dumps({"tool_input": {"command": command}, "cwd": cwd})).returncode
             if got != want:
                 failures.append(f"want exit {want}, got {got}: {command!r}")
+        for cwd, command, text in messages(on_main, on_feature):
+            r = run(json.dumps({"tool_input": {"command": command}, "cwd": cwd}))
+            if r.returncode != BLOCK or text not in r.stderr:
+                failures.append(f"want a block saying {text!r}: {command!r}, got {r.stderr!r}")
+        # HOME comes from the hook's own environment, which the shell shares. Nothing
+        # else does: Claude Code sets CLAUDE_PROJECT_DIR for hooks only, so in the
+        # shell `git -C "$CLAUDE_PROJECT_DIR"` is `git -C ""`, the current directory.
+        inherited = [
+            ({"HOME": tmp}, "git -C $HOME/feature commit -m x", ALLOW),
+            ({"HOME": tmp}, "git -C ${HOME}/repo commit -m x", BLOCK),
+            ({"CLAUDE_PROJECT_DIR": on_feature}, 'git -C "$CLAUDE_PROJECT_DIR" commit -m x', BLOCK),
+            ({"TMPDIR": tmp}, "cd $TMPDIR/feature && git commit -m x", BLOCK),
+            ({"OTHER": on_feature}, "cd $OTHER && git commit -m x", BLOCK),
+        ]
+        for env, command, want in inherited:
+            got = run(json.dumps({"tool_input": {"command": command}, "cwd": on_main}), env).returncode
+            if got != want:
+                failures.append(f"want exit {want}, got {got} with {env}: {command!r}")
+        all_cases += inherited
     # Malformed input fails open, never with a traceback.
     malformed = ['{"tool_input": null}', '{"tool_input": {"command": null}}', "[]",
                  "not json", '{"tool_input": {"command": "git push origin main"}, "cwd": null}']

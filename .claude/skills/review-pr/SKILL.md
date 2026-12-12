@@ -33,7 +33,10 @@ section:
   minutes after the push, have the session push again before marking it
   ready.
 - **Up to date:** any `origin/main` commits missing from the head branch
-  send it back: the session rebases and re-runs its checks first.
+  send it back: the session rebases and re-runs its checks first. For a
+  stacked PR, so do commits missing from the branch it targets. A stacked
+  PR once passed review while the branch below had moved, and its merge
+  build failed.
 - **Public repo:** a personal-path hit exits non-zero and is a must-fix. Read
   the other hits: a passing mention of a private file is the existing
   style; copied private text or a long rulebook passage is a must-fix.
@@ -124,12 +127,22 @@ smells as judgement calls, never must-fixes: a name that doesn't say what
 it holds; the same logic in two places; a function reaching into another
 type's data more than its own; the same few parameters always travelling
 together; the same `switch` on the same type in several places; one change
-forcing edits across many files; flexibility nobody asked for."
+forcing edits across many files; flexibility nobody asked for. Except
+one, which is a must-fix: a game rule or number computed on both the server
+and the client. The server computes; the client draws what it's sent."
+
+The exception is there because the Prologue's scoring was written in Go and
+in TypeScript, passed as a quiet note, and turned a change of three values
+into about 1,100 lines.
 
 **Correctness.** When the diff changes Go or Svelte logic, read every hunk
 and its enclosing function: wrong conditions, state lost when a component
 unmounts, effects on the wrong dependency, callers broken by a changed
 shape, and what a tab left open on old code does with the new server.
+For a new check, guard or limit (a test helper, a hook, a ratchet, a
+script's verdict): is it shown failing on empty input and on a real
+violation? Four tooling PRs in one week passed on input that should have
+failed.
 
 ## 4. Check the evidence
 
@@ -139,6 +152,11 @@ changed (`pr`'s Evidence says which; a watcher's copy only where it draws
 from the real viewer, or in preparation); a
 fix needs its test shown failing without it. If a claim looks doubtful,
 re-run that one cheap check yourself against the branch (`test-worktree`).
+
+`make pr-shots N=<n>` downloads every image in the body into a new folder,
+names each by its alt text, and marks byte-identical pairs. Open each
+file with Read. A pair marked identical needs only one look, to confirm
+that's expected.
 
 **For each before/after screenshot pair, write one line on what differs.**
 Anything removed, flattened or newly plain (a staged reveal turned into a
@@ -151,6 +169,10 @@ reached `main` that way.
 
 Report the axes **side by side**, not merged into one ranking, then:
 
+- **Check each must-fix before sending it.** One grep or read of the code
+  confirms the reviewer's claim. A reviewer once claimed a watcher problem
+  in a round that has no watcher, and the session spent a round trip
+  disproving it.
 - **Any must-fix** → send the findings to the work session that wrote it,
   paraphrasing anything private: `SendMessage` to the session id you got
   when you started it. Its context survives its final report. It fixes,
@@ -171,4 +193,7 @@ Report the axes **side by side**, not merged into one ranking, then:
   account that opened a PR approve it, and every session uses the owner's
   account, so a comment stands in for an approval.)
 
-Tell the owner the PR is ready, with its URL.
+Tell the owner the PR is ready, with its URL. If the diff is far bigger
+than the change sounded when the owner asked for it, say why in a line
+(where the lines went: tests, a migration, a value written in several
+places). The owner shouldn't have to ask.

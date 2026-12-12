@@ -90,6 +90,18 @@ haven't seen. When they accepted a recommendation that already carried its
 wording, record it without another turn: for something that simple, the
 owner finds the extra round trip not worth it.
 
+**An ordering, scoring or tie rule is recorded only as an exact
+procedure the owner said yes to.** Write it as numbered steps, each
+naming what it compares and who wins, and get a yes on that text before
+recording it. "Ties go to the earlier claim, then the tile's own asset,
+then…" isn't a procedure until each step says what is counted and when.
+A rule you recommended and the owner accepted in passing isn't settled
+until it's that precise. The reason: a three-step tie ladder was recorded
+as the owner's ruling while one step was vague. A build's brief left that
+step out, and the owner later had to ask for "your full proposed ordering
+rules", precisely. The same session recorded a glyph choice and a
+"rejected" option the owner never weighed, and both had to come out.
+
 - **A new principle, or an amendment to one** → the tension, the
   resolution, and the test to apply next time.
 - **A case a principle settled** → a dated *Worked case* paragraph under

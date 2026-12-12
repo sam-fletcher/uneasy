@@ -15,9 +15,12 @@
 # 2. Tells this session which PRs merged since it last looked. Each session
 #    remembers the last origin/main it saw, so it hears about a merge even
 #    when another session's run did the fast-forward.
-# 3. In the main checkout (the coordinator's), says when a PR marked ready
-#    has failed CI, or has had no CI run on its latest commit for ten minutes.
-# 4. In a worktree whose branch has no commits of its own yet, fast-forwards
+# 3. In the main checkout (the coordinator's), also says which PRs merged into
+#    a branch other than main (an integration branch) since the session last
+#    asked GitHub: the merge commits in 2 only show what landed on main.
+# 4. In the main checkout, says when a PR marked ready has failed CI, or has
+#    had no CI run on its latest commit for ten minutes.
+# 5. In a worktree whose branch has no commits of its own yet, fast-forwards
 #    the branch too, so new work never starts from a stale main; a branch
 #    with its own work is told to rebase.
 #
@@ -120,6 +123,72 @@ if [ -n "$session_id" ]; then
   echo "$origin_main" >"$seen_file"
   # Forget sessions untouched for two weeks.
   find "$state/seen" -type f -mtime +14 -delete 2>/dev/null
+fi
+
+# ── PRs merged into a branch other than main (the main checkout only) ────────
+# The merge commits above only show PRs that landed on main. A PR whose base is
+# an integration branch (say claude/prologue-rounds) never shows up there, so
+# the coordinator three times told the owner a PR was waiting to be merged
+# after the owner had merged it. GitHub knows: one `gh pr list` call, at most
+# every two minutes, for what merged since this session last asked.
+#   - The time of the last ask is kept per session, next to its "seen" commit;
+#     a first run only records it.
+#   - GitHub's search index can lag a merge, so each ask reaches ten minutes
+#     back past the last one, and the PR numbers already reported are kept and
+#     skipped.
+#   - A failed, slow or offline gh reports nothing and keeps the old time, but
+#     touches the file so the two-minute throttle still holds.
+if [ "$here" = "$main_checkout" ] && [ -n "$session_id" ] && command -v gh >/dev/null 2>&1; then
+  asked_file="$state/asked/$session_id"
+  reported_file="$state/asked/$session_id.prs"
+  mkdir -p "$state/asked"
+  asked=$(cat "$asked_file" 2>/dev/null || true)
+  now_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  case "$asked" in
+    '') echo "$now_utc" >"$asked_file" ;;
+    # Only a timestamp we wrote ourselves goes into the search and the filter.
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z)
+      if ! $on_prompt || [ -z "$(find "$asked_file" -mmin -2 2>/dev/null)" ]; then
+        since=$(python3 -I -c 'import sys, datetime as d
+t = d.datetime.strptime(sys.argv[1], "%Y-%m-%dT%H:%M:%SZ") - d.timedelta(minutes=10)
+print(t.strftime("%Y-%m-%dT%H:%M:%SZ"))' "$asked" 2>/dev/null || true)
+        out="$state/asked/.list.$session_id"
+        ok=false
+        if [ -n "$since" ]; then
+          # `exec`, so the pid is gh's own and a timeout kills gh, not a wrapper.
+          ( cd "$main_checkout" && exec gh pr list --state merged --search "merged:>=$since" --limit 50 \
+              --json number,title,baseRefName,mergedAt \
+              --jq ".[] | select(.baseRefName != \"main\" and .mergedAt > \"$since\")
+                    | \"\(.number)\tmerged into \(.baseRefName) since this session last checked: #\(.number) \(.title)\"" \
+              >"$out" 2>/dev/null ) &
+          pid=$!
+          for _ in $(seq 1 25); do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
+          if kill -0 "$pid" 2>/dev/null; then
+            kill "$pid" 2>/dev/null
+          elif wait "$pid"; then
+            ok=true
+          fi
+        fi
+        if $ok; then
+          touch "$reported_file"
+          while IFS="$(printf '\t')" read -r number line; do
+            [ -n "$line" ] || continue
+            grep -qx "$number" "$reported_file" && continue
+            say "$line"
+            echo "$number" >>"$reported_file"
+            merged_news=true
+          done <"$out"
+          tail -n 200 "$reported_file" >"$reported_file.tmp" && mv "$reported_file.tmp" "$reported_file"
+          echo "$now_utc" >"$asked_file"
+        else
+          touch "$asked_file"
+        fi
+        rm -f "$out"
+      fi ;;
+    *) echo "$now_utc" >"$asked_file" ;;
+  esac
+  # Forget sessions untouched for two weeks.
+  find "$state/asked" -type f -mtime +14 -delete 2>/dev/null
 fi
 
 # ── CI on PRs marked ready (the main checkout only) ───────────────────────────
