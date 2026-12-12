@@ -838,7 +838,10 @@
 																	{#if expClaim}
 																		<!-- The asset the claim made, and who owns it: an owned asset can no longer change
 																		     hands, a held one (the card rows) still can, hence "owned", not "held". -->
-																		{#if made}<AssetName name={made.name} />{:else}{ownRow.fallbackName}{/if} — owned by
+																		{#if made}<AssetName
+																				name={made.name}
+																				id={made.id}
+																			/>{:else}{ownRow.fallbackName}{/if} — owned by
 																		{#if (made?.ownerID ?? expClaim.player_id) === screenPlayerID}you{:else}<PlayerName
 																				{players}
 																				id={made?.ownerID ?? expClaim.player_id}
@@ -876,7 +879,7 @@
 																	     where the card sits now instead of previewing a take
 																	     that will never happen. -->
 																		{#if preview.assetName}
-																			<AssetName name={preview.assetName} /> — held by
+																			<AssetName name={preview.assetName} id={preview.assetID} /> — held by
 																			{#if preview.ownerID === screenPlayerID}you{:else}<PlayerName
 																					{players}
 																					id={preview.ownerID}
@@ -898,15 +901,21 @@
 																	     rule, DECISIONS "Simultaneous Prologue rounds"). -->
 																		{#if preview.ownerID === screenPlayerID}
 																			You already hold
-																			{#if preview.assetName}<AssetName name={preview.assetName} />{:else}this card{/if}
+																			{#if preview.assetName}<AssetName
+																					name={preview.assetName}
+																					id={preview.assetID}
+																				/>{:else}this card{/if}
 																		{:else}
 																			<PlayerName {players} id={preview.ownerID} name={preview.ownerName} />’s
-																			{#if preview.assetName}<AssetName name={preview.assetName} />{:else}card{/if}
+																			{#if preview.assetName}<AssetName
+																					name={preview.assetName}
+																					id={preview.assetID}
+																				/>{:else}card{/if}
 																			is new this round
 																		{/if}
 																		— nothing to take
 																	{:else if preview.assetName}
-																		Takes <AssetName name={preview.assetName} /> from
+																		Takes <AssetName name={preview.assetName} id={preview.assetID} /> from
 																		<PlayerName {players} id={preview.ownerID} name={preview.ownerName} />
 																	{:else}
 																		Already held by

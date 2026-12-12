@@ -54,11 +54,13 @@
 			{#if scene.isPreparer}
 				Riposte: <PlayerName {players} id={plan.target_player_id} /> takes your <AssetName
 					name={scene.requestedPeerName}
+					id={scene.requestedPeerID}
 				/>.{#if scene.canBreakFirst}{' '}You may break it first, or surrender it intact.{/if}
 			{:else}
 				Riposte: <PlayerName {players} id={plan.target_player_id} /> takes
 				<PlayerName {players} id={plan.preparer_id} />'s <AssetName
 					name={scene.requestedPeerName}
+					id={scene.requestedPeerID}
 				/>.{#if scene.canBreakFirst}{' '}As the Make Demands winner you decide whether to break it first or surrender it
 					intact.{:else}{' '}As the Make Demands winner you surrender it.{/if}
 			{/if}
@@ -77,7 +79,7 @@
 			<!-- Not a picker with nothing in it: tearing the last note would destroy
 			     the peer, and a destroyed peer can't be surrendered. -->
 			<p class="choices-note muted">
-				<AssetName name={scene.requestedPeerName} />
+				<AssetName name={scene.requestedPeerName} id={scene.requestedPeerID} />
 				{scene.requestedPeerNotes === 0
 					? 'has no marginalia to tear'
 					: 'has one marginalia left, and tearing it would destroy the peer'}, so it can only be surrendered intact.

@@ -172,7 +172,7 @@
 		{#if btRemaining > 0}
 			<div class="plan-form">
 				<p class="choices-header">
-					{#if scene.mar}Break <AssetName name={scene.mcName} />{:else}Break the target asset{/if}
+					{#if scene.mar}Break <AssetName name={scene.mcName} id={scene.mcAsset?.id} />{:else}Break the target asset{/if}
 				</p>
 				<p class="choices-note">{btRemaining} remaining.</p>
 				<CardPicker

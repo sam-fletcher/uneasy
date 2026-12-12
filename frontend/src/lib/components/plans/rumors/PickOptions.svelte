@@ -111,8 +111,10 @@
 		{#if rollOutcome === 'mar'}
 			Pick options equal to (difficulty − result) (repeatable){#if requiredPicks != null}: choose <strong>
 					{requiredPicks}
-				</strong>{/if}. They land on <AssetName name={scene.mcName} />, <PlayerName {players} id={plan.preparer_id} />'s
-			main character — the subject of {#if isActor}your{:else}<PlayerName {players} id={scene.actorID} />'s{/if} counter-rumor.
+				</strong>{/if}. They land on <AssetName name={scene.mcName} id={scene.mcAsset?.id} />, <PlayerName
+				{players}
+				id={plan.preparer_id}
+			/>'s main character — the subject of {#if isActor}your{:else}<PlayerName {players} id={scene.actorID} />'s{/if} counter-rumor.
 		{:else}
 			Pick options equal to {isActor && scene.isPreparer ? 'your' : 'the'} dice result (repeatable){#if requiredPicks != null}:
 				choose <strong>{requiredPicks}</strong>{/if}.

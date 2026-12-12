@@ -165,7 +165,7 @@
 
 {#snippet duelerName(playerID: number | null, champID: number | null)}
 	{@const who = duelerOf(assets, playerID, champID)}
-	{#if who}<AssetName name={who.name} />{:else}<PlayerName {players} id={playerID} />{/if}
+	{#if who}<AssetName name={who.name} id={who.id} />{:else}<PlayerName {players} id={playerID} />{/if}
 {/snippet}
 
 <div class="step-groups">

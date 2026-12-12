@@ -231,7 +231,11 @@ export function centeredPeerPick(fest: FestRes, pickedID: number): { asset_id?: 
 	return draft ? { draft_id: draft.id } : null;
 }
 
-/** Names of every peer waiting in the centre, for the read-only roster. */
-export function centeredPeerNames(fest: FestRes, assets: Asset[]): string[] {
-	return [...fest.centeredAssetIDs.map((id) => assetName(assets, id)), ...fest.centeredDrafts.map((d) => d.name)];
+/** Every peer waiting in the centre, for the read-only roster. A newly introduced one is a
+ *  draft with no asset yet, so no id. */
+export function centeredPeers(fest: FestRes, assets: Asset[]): { id: number | null; name: string }[] {
+	return [
+		...fest.centeredAssetIDs.map((id) => ({ id, name: assetName(assets, id) })),
+		...fest.centeredDrafts.map((d) => ({ id: null, name: d.name })),
+	];
 }
