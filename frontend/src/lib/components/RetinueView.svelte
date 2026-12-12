@@ -190,14 +190,21 @@
 	// warning only when they cannot reach you (off, or no device), and then
 	// whether or not the game waits on you, because Profile is where you fix
 	// it. A warning appears only where the viewer can act on it, and on your
-	// own sheet you can. "Exhausted" is left out: the give-up is nobody's
-	// setting, so Profile can't fix it.
+	// own sheet you can. "Exhausted" is left out: running out of reminders is
+	// nobody's setting, so Profile can't fix it.
 	const ownRemindersCantReach = $derived(
 		isSelf && activity != null && (activity.reminder === 'off' || activity.reminder === 'no_device'),
 	);
 	const reminder = $derived(
 		isWaitedOn && !isSelf && activity
-			? reminderLine({ reminder: activity.reminder, reminderDueAt: activity.reminder_due_at }, now)
+			? reminderLine(
+					{
+						reminder: activity.reminder,
+						reminderDueAt: activity.reminder_due_at,
+						lastSentAt: activity.last_sent_at,
+					},
+					now,
+				)
 			: null,
 	);
 	const isFocusPlayer = $derived(focusPlayerId != null && focusPlayerId === playerId);

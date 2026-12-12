@@ -33,15 +33,20 @@ export function lastActiveLabel(input: { lastActiveAt: string | null; online: bo
 	const then = Date.parse(input.lastActiveAt);
 	if (Number.isNaN(then)) return 'not arrived yet';
 
+	return `last here ${agoPhrase(then, now)}`;
+}
+
+/** "recently" / "3h ago" / "yesterday" / "4 days ago" / "over a week ago". */
+function agoPhrase(then: number, now: number): string {
 	// A clock skew between server and browser can put the stored time slightly
 	// in the future. Clamp rather than render "in -3 hours".
 	const elapsed = Math.max(0, now - then);
 
-	if (elapsed < 1.5 * HOUR) return 'last here recently';
-	if (elapsed < DAY) return `last here ${Math.round(elapsed / HOUR)}h ago`;
-	if (elapsed < 2 * DAY) return 'last here yesterday';
-	if (elapsed < 7 * DAY) return `last here ${Math.floor(elapsed / DAY)} days ago`;
-	return 'last here over a week ago';
+	if (elapsed < 1.5 * HOUR) return 'recently';
+	if (elapsed < DAY) return `${Math.round(elapsed / HOUR)}h ago`;
+	if (elapsed < 2 * DAY) return 'yesterday';
+	if (elapsed < 7 * DAY) return `${Math.floor(elapsed / DAY)} days ago`;
+	return 'over a week ago';
 }
 
 /** What the reminder line says, or null when it should not be rendered. */
@@ -66,7 +71,7 @@ export type ReminderLine = {
  * "a reminder is due" is the strongest true statement available.
  */
 export function reminderLine(
-	input: { reminder: ReminderState; reminderDueAt: string | null },
+	input: { reminder: ReminderState; reminderDueAt: string | null; lastSentAt: string | null },
 	now: number,
 ): ReminderLine | null {
 	switch (input.reminder) {
@@ -74,13 +79,23 @@ export function reminderLine(
 			return { text: 'Reminders off — reach them another way', unreachable: true };
 		case 'no_device':
 			return { text: 'No device set up for reminders', unreachable: true };
-		case 'exhausted':
-			// The wait outlasted the give-up horizon, so reminders about it have
-			// stopped for good (reminderGiveUpDays, handler/push_notifications.go).
-			// Phrased as something that already happened rather than a setting,
-			// because it is nobody's choice — and the only thing left that can
-			// reach this player is a person.
-			return { text: 'Reminders have stopped — reach them another way', unreachable: true };
+		case 'exhausted': {
+			// The wait has had its last reminder (owner, 2026-12-12; the server's
+			// handler/reminder_ladder.go), so the only thing left that can reach
+			// this player is a person. A wait that was already this old when the
+			// five-reminder schedule arrived has no send time to name.
+			const sent = sentPhrase(input.lastSentAt, now);
+			return {
+				text: sent
+					? `Last reminder sent ${sent}: reach them another way`
+					: 'Reminders have stopped — reach them another way',
+				unreachable: true,
+			};
+		}
+		case 'reminded': {
+			const sent = sentPhrase(input.lastSentAt, now);
+			return sent ? { text: `Reminded ${sent}`, unreachable: false } : null;
+		}
 		case 'scheduled':
 			return { text: `Reminder due ${duePhrase(input.reminderDueAt, now)}`, unreachable: false };
 		case 'ready':
@@ -93,6 +108,12 @@ export function reminderLine(
 	}
 }
 
+/** How long ago a push went, or null without a readable time. */
+function sentPhrase(sentAt: string | null, now: number): string | null {
+	const sent = sentAt ? Date.parse(sentAt) : NaN;
+	return Number.isNaN(sent) ? null : agoPhrase(sent, now);
+}
+
 /** "in ~6h" / "in ~40m" / "shortly" for an already-due or imminent timer. */
 function duePhrase(dueAt: string | null, now: number): string {
 	if (!dueAt) return 'shortly';
@@ -102,9 +123,8 @@ function duePhrase(dueAt: string | null, now: number): string {
 	const remaining = due - now;
 	// Past due means the ticker hasn't picked it up yet (it runs every half
 	// hour), so it is genuinely about to send rather than overdue in any real
-	// sense. A row that stays past due for days is a different thing entirely —
-	// an exhausted wait — and never reaches this function, because
-	// reminderState reports it as 'exhausted' rather than 'scheduled'.
+	// sense. An exhausted wait keeps a past due time too, but never reaches this
+	// function: the server reports it as 'exhausted' rather than 'scheduled'.
 	if (remaining < 5 * MINUTE) return 'shortly';
 	if (remaining < HOUR) return `in ~${Math.round(remaining / MINUTE)}m`;
 	if (remaining < DAY) return `in ~${Math.round(remaining / HOUR)}h`;

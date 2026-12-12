@@ -105,10 +105,9 @@
 	}
 
 	// ── Notifications ────────────────────────────────────────────────────────
-	// The cadence <select> works in strings ('off' | '1' | '3' | '8' | '24' |
-	// '72'); notify_cadence_hours itself is number | null.
-	let cadenceDraft = $state('24');
-	let cadenceSaving = $state(false);
+	// The account's one switch. It reads `!== false` below: a profile snapshot
+	// cached by an older build has no notifications_on, and on is the default.
+	let notificationsSaving = $state(false);
 	let pushState = $state<PushState>('off');
 	let pushBusy = $state(false);
 
@@ -127,15 +126,13 @@
 	// than it used to be, which is the whole point — but it also means someone
 	// can be mid-edit when the network answer lands, and that answer must not
 	// overwrite them.
-	let seededDrafts = { username: '', email: '', cadence: '24' };
+	let seededDrafts = { username: '', email: '' };
 
 	function applyAccount(acct: Account) {
 		me = acct;
-		const cadence = acct.notify_cadence_hours == null ? 'off' : String(acct.notify_cadence_hours);
 		if (usernameDraft === seededDrafts.username) usernameDraft = acct.username;
 		if (emailDraft === seededDrafts.email) emailDraft = acct.email ?? '';
-		if (cadenceDraft === seededDrafts.cadence) cadenceDraft = cadence;
-		seededDrafts = { username: acct.username, email: acct.email ?? '', cadence };
+		seededDrafts = { username: acct.username, email: acct.email ?? '' };
 	}
 
 	async function load() {
@@ -390,17 +387,17 @@
 			error = e instanceof Error ? e.message : 'Could not update password.';
 		}
 	}
-	async function saveCadence() {
+	async function toggleNotifications() {
+		if (!me) return;
 		error = '';
 		notice = '';
-		cadenceSaving = true;
+		notificationsSaving = true;
 		try {
-			const hours = cadenceDraft === 'off' ? null : Number(cadenceDraft);
-			me = { ...me, ...(await updateMe({ notify_cadence_hours: hours })) };
+			me = { ...me, ...(await updateMe({ notifications_on: me.notifications_on === false })) };
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not update reminder cadence.';
+			error = e instanceof Error ? e.message : 'Could not update notifications.';
 		} finally {
-			cadenceSaving = false;
+			notificationsSaving = false;
 		}
 	}
 
@@ -518,17 +515,22 @@
 
 		<section class="section">
 			<h2 id="notifications">Notifications</h2>
-			<p class="hint">If a table is waiting on you longer than your chosen time, we'll send a reminder.</p>
-			<div class="row">
-				<span class="label">Remind me</span>
-				<select aria-label="Reminder cadence" bind:value={cadenceDraft} onchange={saveCadence} disabled={cadenceSaving}>
-					<option value="1">Every hour</option>
-					<option value="3">Every 3 hours</option>
-					<option value="8">Every 8 hours</option>
-					<option value="24">Once a day</option>
-					<option value="72">Every 3 days</option>
-					<option value="off">Off</option>
-				</select>
+			<!-- The schedule in a sentence: handler/reminder_ladder.go (owner, 2026-12-12). -->
+			<p class="hint">
+				If a table is waiting on you, we'll remind you after an hour, then less often over a week, never between 11pm
+				and 8am your time.
+			</p>
+			<div class="row push-row">
+				<span class="label">Your account</span>
+				<span>Notifications: {me.notifications_on === false ? 'Off' : 'On'}</span>
+				<button
+					class="action-btn secondary"
+					aria-label={me.notifications_on === false ? 'Turn on notifications' : 'Turn off notifications'}
+					onclick={toggleNotifications}
+					disabled={notificationsSaving}
+				>
+					{notificationsSaving ? '…' : me.notifications_on === false ? 'Turn on' : 'Turn off'}
+				</button>
 			</div>
 			<div class="row push-row">
 				<span class="label">This device</span>
@@ -554,8 +556,7 @@
 				{/if}
 			</div>
 			<p class="hint push-hint">
-				The cadence applies to your whole account; push must be turned on separately on each device/browser you want
-				reminders on.
+				Reminders apply to your whole account; push must be turned on separately on each device you want them on.
 			</p>
 		</section>
 
@@ -772,8 +773,7 @@
 	/* A control standing on the page: the raised surface and the neutral control
 	   border. 16px type, because iOS Safari zooms the page when a focused input
 	   is set smaller. */
-	input,
-	select {
+	input {
 		min-height: var(--size-tap);
 		padding: 0 var(--space-3);
 		font-family: inherit;
@@ -783,8 +783,7 @@
 		border: 1px solid var(--color-border-control);
 		border-radius: var(--radius-control);
 	}
-	input:focus,
-	select:focus {
+	input:focus {
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
 	}
@@ -862,8 +861,7 @@
 	.passkey-error {
 		flex: 1 1 100%;
 	}
-	.row input,
-	.row select {
+	.row input {
 		flex: 1;
 		min-width: 0;
 	}

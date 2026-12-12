@@ -123,9 +123,14 @@ export function getGameState(id: string | number): Promise<{
 
 /** Records that this player has the table on screen. Fire-and-forget: called
  *  on mount and whenever the tab becomes visible again, throttled client-side
- *  (see the table page) and again server-side to at most one write an hour. */
-export function touchActivity(gameID: string | number): Promise<void> {
-	return apiFetch(`/tables/${gameID}/activity`, { method: 'POST' });
+ *  (see the table page) and again server-side to at most one write an hour.
+ *  `timeZone` is the browser's IANA zone, which reminders' quiet hours are kept
+ *  in; the server writes it only when it has changed. */
+export function touchActivity(gameID: string | number, timeZone: string): Promise<void> {
+	return apiFetch(`/tables/${gameID}/activity`, {
+		method: 'POST',
+		body: JSON.stringify({ time_zone: timeZone }),
+	});
 }
 
 /** Silences (or restores) turn reminders for the wait this player is currently

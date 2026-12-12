@@ -82,7 +82,7 @@ export function updateMe(patch: {
 	username?: string;
 	email?: string | null;
 	password?: string;
-	notify_cadence_hours?: number | null;
+	notifications_on?: boolean;
 }): Promise<Account> {
 	return apiFetch<Account>('/accounts/me', {
 		method: 'PATCH',

@@ -1421,7 +1421,7 @@
 		lastActivityPing = now;
 		// Fire-and-forget by design: this is observational, and a failure must
 		// never surface as an error banner over the game.
-		void touchActivity(gameID).catch(() => {});
+		void touchActivity(gameID, Intl.DateTimeFormat().resolvedOptions().timeZone).catch(() => {});
 	}
 
 	onMount(() => {
