@@ -232,7 +232,7 @@ async function sceneChat(browser: Browser, notes = 1) {
 	const chat = page.locator('[aria-label="Chat"]');
 	const message = (text: string) => chat.locator('.message').filter({ hasText: text });
 	await expect(message('about it')).toBeVisible();
-	return { page, chat, message, mc };
+	return { page, chat, message, mc, wrenID };
 }
 
 test('chat: a byline, a Does name and an @-mention open the card; the tap does not show the time', async ({
@@ -307,6 +307,7 @@ test('chat: the card closes when its name scrolls, or stops being drawn', async 
    card" can fail: the message editor under it cancels on Escape. */
 test('chat: Escape with a card open leaves the message being edited as it was', async ({ browser }) => {
 	const { page, chat, message } = await sceneChat(browser);
+	await message('about it').hover();
 	await message('about it').getByRole('button', { name: 'Message actions' }).click();
 	await page.getByRole('button', { name: 'Edit' }).click();
 	const field = chat.locator('.message.editing').getByRole('textbox', { name: 'Edit your message' });
@@ -445,6 +446,241 @@ test('chat: a name in a log line opens its own asset, and two that share a name 
 	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 	await first.evaluate((el) => el.replaceWith(el.cloneNode(true)));
 	await expect(peek(page)).toHaveCount(0);
+});
+
+/** Where each run of a row's words is drawn, measured from the row, its time left out. */
+const wordRects = (row: Locator) =>
+	row.evaluate((el) => {
+		const origin = el.getBoundingClientRect();
+		const rects: number[][] = [];
+		const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+		for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+			if (!node.textContent?.trim() || node.parentElement?.closest('.log-time, .msg-time, .sr-only')) continue;
+			const range = document.createRange();
+			range.selectNodeContents(node);
+			for (const r of range.getClientRects()) {
+				rects.push([r.x - origin.x, r.y - origin.y, r.width, r.height].map((n) => Math.round(n * 10) / 10));
+			}
+		}
+		return rects;
+	});
+
+/** Where every pressable name in a row is drawn. */
+const nameBoxes = async (row: Locator) => Promise.all((await names(row).all()).map((n) => n.boundingBox()));
+
+/** A row's time chip sits wholly above the row, so over none of the row's own words, and is what a
+ *  pointer finds there (nothing paints over it or clips it). The row must be clear of the feed's edge. */
+async function expectChipAbove(row: Locator) {
+	const at = await row.evaluate((el) => {
+		const chip = el.querySelector('.time-chip')!;
+		const box = chip.getBoundingClientRect();
+		const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+		return { gap: el.getBoundingClientRect().top - box.bottom, onTop: chip.contains(hit) };
+	});
+	expect(at.gap).toBeGreaterThanOrEqual(-0.5);
+	expect(at.onTop).toBe(true);
+}
+
+// The time shows on hover, so it must take no room from the words before it: a pressable name
+// that moves as the mouse reaches it can't be pressed (owner, 2026-12-12).
+test("chat: hovering a log line shows its time without moving the line's words", async ({ browser }) => {
+	const { page, chat } = await sceneChat(browser);
+	await page.setViewportSize({ width: 1280, height: 800 });
+	const gameID = Number(new URL(page.url()).pathname.split('/').pop());
+	// A name of short words and a long note, so the line wraps and any loss of width shows.
+	const res = await page.context().request.post(`/api/dev/tables/${gameID}/assets`, {
+		data: {
+			asset_type: 'peer',
+			name: 'Old Tam of the red hall by the sea and the low fen',
+			is_main_character: false,
+			marginalia: ['keeps the cellar keys and the long tally of every cask laid down in the dry years'],
+		},
+	});
+	expect(res.ok(), await res.text()).toBeTruthy();
+	const line = chat.locator('.log[data-code="asset.created"]').filter({ hasText: 'Old Tam' });
+	const time = line.locator('.log-time');
+	const name = names(line);
+	await expect(name).toBeVisible();
+	await page.mouse.move(0, 0);
+	await expect(time).toBeHidden();
+
+	const before = await wordRects(line);
+	expect(before.length).toBeGreaterThan(2); // it does wrap
+	const nameBefore = await name.boundingBox();
+
+	await line.hover();
+	await expect(time).toBeVisible();
+	expect(await name.boundingBox()).toEqual(nameBefore);
+	expect(await wordRects(line)).toEqual(before);
+	await expectChipAbove(line);
+});
+
+// Every kind of message, at many lengths: a time set among the words or beside a name moves them
+// only when the line it lands on is nearly full.
+test("chat: hovering a message shows its time without moving the message's words", async ({ browser }) => {
+	test.setTimeout(90000);
+	const { page, chat, mc, wrenID } = await sceneChat(browser);
+	await page.setViewportSize({ width: 1280, height: 800 });
+	const gameID = Number(new URL(page.url()).pathname.split('/').pop());
+	// A name long enough that the byline has no room to spare for the time.
+	const renamed = await page.context().request.put(`/api/assets/${mc.id}`, {
+		data: { name: 'Old Tam of the red hall by the sea and the low fen' },
+	});
+	expect(renamed.ok(), await renamed.text()).toBeTruthy();
+	const words = 'the tally of every cask laid down in the dry years and no more than that was said'.split(' ');
+	for (const voice of ['says', 'does']) {
+		for (let n = 4; n <= words.length; n++) {
+			const res = await page.context().request.post(`/api/tables/${gameID}/posts`, {
+				// The mention puts a pressable name in every one of them.
+				data: { body: `${voice} <@a:${wrenID}> ${words.slice(0, n).join(' ')}.`, speaking_as_asset_id: mc.id, voice },
+			});
+			expect(res.ok(), await res.text()).toBeTruthy();
+		}
+	}
+	await page.reload();
+	const messages = chat.locator('.message');
+	await expect(messages.filter({ hasText: `${words.join(' ')}.` })).toHaveCount(2);
+
+	/** What showing a time must leave alone: the words, the names and the row's own height. */
+	const drawn = async (row: Locator) =>
+		JSON.stringify([await wordRects(row), await nameBoxes(row), (await row.boundingBox())!.height]);
+	const moved: string[] = [];
+	for (const message of await messages.all()) {
+		await message.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+		await page.mouse.move(0, 0);
+		const before = await drawn(message);
+		await message.hover();
+		await expect(message.locator('.msg-time')).toBeVisible();
+		if ((await drawn(message)) !== before) moved.push(await message.innerText());
+		await expectChipAbove(message);
+	}
+	expect(moved).toEqual([]);
+
+	// The top of the feed: the first row, under its day divider, still has room for its chip.
+	const feed = chat.locator('.feed');
+	await feed.evaluate((el) => (el.scrollTop = 0));
+	const first = feed.locator('.log, .message').first();
+	await first.hover();
+	const chip = first.locator('.time-chip');
+	await expect(chip).toBeVisible();
+	expect((await chip.boundingBox())!.y).toBeGreaterThanOrEqual((await feed.boundingBox())!.y);
+});
+
+/** The row's chip lies wholly inside the feed as it is scrolled, and its words clear of its edges. */
+async function expectChipWhole(row: Locator) {
+	const at = await row.evaluate((el) => {
+		const chip = el.querySelector('.time-chip')!;
+		const box = chip.getBoundingClientRect();
+		const feed = el.closest('.feed')!.getBoundingClientRect();
+		const words = document.createRange();
+		words.selectNodeContents(chip.querySelector('.msg-time') ?? chip);
+		const text = words.getBoundingClientRect();
+		return {
+			inFeed: [box.left - feed.left, box.top - feed.top, feed.right - box.right],
+			padding: [text.left - box.left, box.right - text.right],
+		};
+	});
+	for (const room of at.inFeed) expect(room).toBeGreaterThanOrEqual(-0.5);
+	for (const room of at.padding) expect(room).toBeGreaterThanOrEqual(4);
+}
+
+test('a phone: a tap shows a whole chip, on a row at the top edge of the feed too', async ({ browser }) => {
+	const { page: desk, mc } = await sceneChat(browser);
+	const gameID = Number(new URL(desk.url()).pathname.split('/').pop());
+	const post = async (data: object) => {
+		const res = await desk.context().request.post(`/api/tables/${gameID}/posts`, { data });
+		expect(res.ok(), await res.text()).toBeTruthy();
+	};
+	// A message that pings alice sits out past its column, on its own ground. From bob.
+	const { players } = await (await desk.context().request.get(`/api/tables/${gameID}`)).json();
+	const alice = players.find((p: { display_name: string }) => p.display_name === 'alice').id as number;
+	await desk.context().request.post('/api/dev/login?username=bob');
+	await post({ body: `Over to you, <@p:${alice}>.` });
+	await desk.context().request.post('/api/dev/login?username=alice');
+	for (let n = 1; n <= 20; n++) await post({ body: `shuts window ${n}.`, speaking_as_asset_id: mc.id, voice: 'does' });
+
+	const phone = await browser.newContext({ baseURL: E2E, viewport: PHONE, hasTouch: true, isMobile: true });
+	await phone.request.post('/api/dev/login?username=alice');
+	const page = await phone.newPage();
+	await page.goto(`/table/${gameID}`);
+	await openPane(page, 'Chat');
+	const chat = page.locator('[aria-label="Chat"]');
+	const rows = {
+		log: chat.locator('.log').filter({ hasText: 'Lady Wren' }),
+		byline: chat.locator('.message').filter({ hasText: 'Rain again' }),
+		mention: chat.locator('.message.mentions-me'),
+		does: chat.locator('.message').filter({ hasText: 'shuts window 20.' }),
+	};
+	for (const row of Object.values(rows)) {
+		await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+		// The corner: never a name, which would open its card instead.
+		await row.tap({ position: { x: 2, y: 2 } });
+		await expect(row.locator('.msg-time, .log-time')).toBeVisible();
+		await expectChipWhole(row);
+	}
+
+	// Scroll a row's top to the feed's top, where its chip has no room, and tap it.
+	const edge = chat.locator('.message').filter({ hasText: 'shuts window 3.' });
+	const under = () =>
+		edge.evaluate((el) => el.getBoundingClientRect().top - el.closest('.feed')!.getBoundingClientRect().top);
+	await edge.evaluate((el) => {
+		const feed = el.closest('.feed')!;
+		feed.scrollTop += el.getBoundingClientRect().top - feed.getBoundingClientRect().top;
+	});
+	expect(Math.abs(await under())).toBeLessThan(1);
+	await edge.tap({ position: { x: 2, y: 2 } });
+	await expectChipWhole(edge);
+	// Only as far as the chip needs.
+	expect(await under()).toBeLessThan(30);
+});
+
+// The "⋯" is above its message, so a mouse heading for it from the message's words leaves the
+// message on the way. The chip waits for it.
+test('chat: a mouse reaches the "⋯" from across the message, Tab does too, and a hidden chip takes no press', async ({
+	browser,
+}) => {
+	const { page, message } = await sceneChat(browser);
+	await page.setViewportSize({ width: 1280, height: 800 });
+	const row = message('about it');
+	const more = row.getByRole('button', { name: 'Message actions' });
+	const sheet = page.locator('.message-sheet');
+	const found = () =>
+		more.evaluate((el) => {
+			const box = el.getBoundingClientRect();
+			return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+		});
+	expect(await found()).toBe(false);
+
+	const box = (await row.boundingBox())!;
+	const dots = (await more.boundingBox())!;
+	const chip = (await row.locator('.msg-chip').boundingBox())!;
+	const from = { x: box.x + 2, y: box.y + box.height / 2 };
+	const to = { x: dots.x + dots.width / 2, y: dots.y + dots.height / 2 };
+	// The straight line leaves the message before it is under the chip.
+	expect(from.x + ((to.x - from.x) * (from.y - box.y)) / (from.y - to.y)).toBeLessThan(chip.x);
+	await page.mouse.move(from.x, from.y);
+	for (let step = 1; step <= 10; step++) {
+		await page.mouse.move(from.x + ((to.x - from.x) * step) / 10, from.y + ((to.y - from.y) * step) / 10);
+		await page.waitForTimeout(10);
+	}
+	await page.mouse.down();
+	await page.mouse.up();
+	await expect(sheet).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(sheet).toHaveCount(0);
+
+	// Once the mouse has been gone a moment, nothing of the chip can be pressed: it lies over
+	// the message above, whose words may be a name.
+	await page.locator('body').click({ position: { x: 1, y: 1 } });
+	await expect.poll(found).toBe(false);
+
+	// The keyboard comes to it from the name before it, and it shows.
+	await names(row).first().focus();
+	await page.keyboard.press('Tab');
+	await expect(more).toBeFocused();
+	await expect.poll(found).toBe(true);
+	await page.keyboard.press('Enter');
+	await expect(sheet).toBeVisible();
 });
 
 test('chat: a name in "With …" under a scene opens its card', async ({ browser }) => {
