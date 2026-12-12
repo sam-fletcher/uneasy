@@ -10,7 +10,7 @@ import { describe, it, expect } from 'vitest';
 import type { Asset } from '#lib/api/index.js';
 import {
 	centeredPeerCards,
-	centeredPeerNames,
+	centeredPeers,
 	centeredPeerPick,
 	challengeReady,
 	draftPickID,
@@ -150,10 +150,13 @@ describe('centeredPeerPick', () => {
 	});
 });
 
-describe('centeredPeerNames', () => {
+describe('centeredPeers', () => {
 	it('names both kinds for the read-only roster', () => {
 		const f = fest({ centeredAssetIDs: [11], centeredDrafts: [draft('a', 'Ada')] });
-		expect(centeredPeerNames(f, [asset(11, 'Cousin')])).toEqual(['Cousin', 'Ada']);
+		expect(centeredPeers(f, [asset(11, 'Cousin')])).toEqual([
+			{ id: 11, name: 'Cousin' },
+			{ id: null, name: 'Ada' },
+		]);
 	});
 });
 

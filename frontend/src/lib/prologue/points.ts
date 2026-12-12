@@ -134,7 +134,7 @@ export function ownAssetOf(
 	claims: Pick<PrologueClaim, 'id' | 'sheet_type' | 'player_id'>[],
 	assets: Pick<Asset, 'id' | 'creator_id' | 'asset_type' | 'linked_card_suit' | 'name' | 'owner_id'>[],
 	assetType: Asset['asset_type'],
-): { name: string; ownerID: number } | null {
+): { id: number; name: string; ownerID: number } | null {
 	const claimIDs = claims
 		.filter((c) => c.sheet_type === claim.sheet_type && c.player_id === claim.player_id)
 		.map((c) => c.id)
@@ -144,7 +144,7 @@ export function ownAssetOf(
 	const made = assets
 		.filter((a) => a.creator_id === claim.player_id && a.asset_type === assetType && a.linked_card_suit == null)
 		.sort((x, y) => x.id - y.id)[k];
-	return made ? { name: made.name, ownerID: made.owner_id } : null;
+	return made ? { id: made.id, name: made.name, ownerID: made.owner_id } : null;
 }
 
 // ── The board's tracks ───────────────────────────────────────────────────────

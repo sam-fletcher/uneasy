@@ -233,6 +233,8 @@
 	interface ShownIdea {
 		lines: string[];
 		asset: string;
+		/** That asset, so its name opens its card; 0 for none. */
+		assetID: number;
 		playerID: number;
 	}
 	// The focus player fetches the list once per mount and walks it here. A reload
@@ -271,16 +273,26 @@
 	const ownIdea = $derived<ShownIdea | null>(
 		ideaMode === 'open'
 			? current
-				? { lines: [current.text], asset: current.asset_name ?? '', playerID: current.player_id ?? 0 }
+				? {
+						lines: [current.text],
+						asset: current.asset_name ?? '',
+						assetID: current.asset_id ?? 0,
+						playerID: current.player_id ?? 0,
+					}
 				: null
 			: ideaList.length > 0
-				? { lines: ideaList.map((i) => i.text), asset: '', playerID: 0 }
+				? { lines: ideaList.map((i) => i.text), asset: '', assetID: 0, playerID: 0 }
 				: null,
 	);
 	/** What the watcher's copy shows: the focus player's idea, from their draft. */
 	const draftIdea = $derived<ShownIdea | null>(
 		draft?.idea?.length
-			? { lines: draft.idea, asset: draft.idea_asset ?? '', playerID: draft.idea_player_id ?? 0 }
+			? {
+					lines: draft.idea,
+					asset: draft.idea_asset ?? '',
+					assetID: draft.idea_asset_id ?? 0,
+					playerID: draft.idea_player_id ?? 0,
+				}
 			: null,
 	);
 	const displayIdea = $derived(readOnly ? draftIdea : ownIdea);
@@ -290,7 +302,7 @@
 	// as tall as the longest of them and never shrinks back while the form is mounted.
 	let shownBefore = $state<ShownIdea[]>([]);
 	// JSON, not a join: a newline inside one paragraph must not look like two.
-	const shownKey = (i: ShownIdea) => JSON.stringify([i.lines, i.asset, i.playerID]);
+	const shownKey = (i: ShownIdea) => JSON.stringify([i.lines, i.asset, i.assetID, i.playerID]);
 	$effect(() => {
 		const now = displayIdea;
 		if (!now) return;
@@ -355,6 +367,7 @@
 			present_peer_ids: [...selectedPeerIDs],
 			idea: ownIdea ? [...ownIdea.lines] : [],
 			idea_asset: ownIdea?.asset ?? '',
+			idea_asset_id: ownIdea?.assetID ?? 0,
 			idea_player_id: ownIdea?.playerID ?? 0,
 			idea_reroll: canRerollIdea,
 			situation: situation.value,
@@ -495,10 +508,10 @@
 							     shows more than one paragraph; every other row shows exactly one. -->
 							{#if i > 0}<p class="idea-or">or</p>{/if}
 							<p>
-								{#if parts}{parts.before}{#if parts.kind === 'asset'}<AssetName name={parts.name} />{:else}<PlayerName
-											{players}
-											id={shown.playerID}
-										/>{/if}{parts.after}{:else}{line}{/if}
+								{#if parts}{parts.before}{#if parts.kind === 'asset'}<AssetName
+											name={parts.name}
+											id={live ? shown.assetID : null}
+										/>{:else}<PlayerName {players} id={shown.playerID} />{/if}{parts.after}{:else}{line}{/if}
 							</p>
 						{/each}
 					</div>

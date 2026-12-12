@@ -27,11 +27,11 @@
 		<p class="resolved-so-far-label">Resolved so far:</p>
 		<ul class="resolved-so-far-list">
 			{#each scene.makeBrokenIDs as id (id)}
-				<li>Broke <AssetName name={assetName(id)} /></li>
+				<li>Broke <AssetName name={assetName(id)} {id} /></li>
 			{/each}
 			<!-- Keyed by position: an append-only log; the server does not dedupe the ids. -->
 			{#each scene.revealedAssetIDs as id, i (i)}
-				<li>Learned the secrets of <AssetName name={assetName(id)} /></li>
+				<li>Learned the secrets of <AssetName name={assetName(id)} {id} /></li>
 			{/each}
 			<!-- Keyed by position: an append-only log of free text, with no id, and the same words can repeat. -->
 			{#each scene.declaredTruths as t, i (i)}
@@ -46,7 +46,7 @@
 				</li>
 			{/each}
 			{#each scene.penaltyBrokenIDs as id (id)}
-				<li>Broke own resource, <AssetName name={assetName(id)} /></li>
+				<li>Broke own resource, <AssetName name={assetName(id)} {id} /></li>
 			{/each}
 		</ul>
 	</div>

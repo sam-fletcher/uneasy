@@ -65,7 +65,7 @@
 				<li>
 					<PlayerName {players} id={s.player_id!} />:
 					{#if verb}
-						{verb.toLowerCase()} <AssetName name={scene.stepAssetName(s.asset_id)} />
+						{verb.toLowerCase()} <AssetName name={scene.stepAssetName(s.asset_id)} id={s.asset_id} />
 					{:else}
 						{optionLabel(s.option)}
 					{/if}

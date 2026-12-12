@@ -379,3 +379,78 @@ test("a watcher's copy: a name still opens its card", async ({ browser }) => {
 	await expect(peek(pages.carol).locator('[data-peek-title]')).toContainText(PEER.bob);
 	await expect(peek(pages.carol)).toContainText('sharp-tongued');
 });
+
+test('chat: a name in a log line opens its own asset, and two that share a name stay two', async ({ browser }) => {
+	const { page, chat } = await sceneChat(browser);
+	// Two players each make a peer of the same name, told apart by what is written on them.
+	const gameID = Number(new URL(page.url()).pathname.split('/').pop());
+	for (const [who, note] of [
+		['alice', 'keeps the cellar keys'],
+		['bob', 'counts the silver'],
+	]) {
+		await page.context().request.post(`/api/dev/login?username=${who}`);
+		const res = await page.context().request.post(`/api/dev/tables/${gameID}/assets`, {
+			data: { asset_type: 'peer', name: 'Steward', is_main_character: false, marginalia: [note] },
+		});
+		expect(res.ok(), await res.text()).toBeTruthy();
+	}
+	await page.context().request.post('/api/dev/login?username=alice');
+
+	const lines = chat.locator('.log[data-code="asset.created"]').filter({ hasText: 'Steward' });
+	await expect(lines).toHaveCount(2);
+	const first = names(lines.nth(0));
+	const second = names(lines.nth(1));
+	await expect(first).toHaveText('Steward');
+	await expect(first).toHaveAttribute('aria-expanded', 'false');
+
+	await first.click();
+	await expect(peek(page)).toContainText('keeps the cellar keys');
+	await expect(peek(page)).not.toContainText('counts the silver');
+	await expect(first).toHaveAttribute('aria-expanded', 'true');
+	// The press is the name's: the line under it does not show its time.
+	await expect(lines.nth(0)).not.toHaveClass(/show-time/);
+
+	// The other name moves the card to the other asset, and the first says it is shut.
+	await second.click();
+	await expect(peek(page)).toContainText('counts the silver');
+	await expect(peek(page)).not.toContainText('keeps the cellar keys');
+	await expect(first).toHaveAttribute('aria-expanded', 'false');
+
+	// The name again closes it; so do Escape and the phone's Back, and nothing else.
+	await second.click();
+	await expect(peek(page)).toHaveCount(0);
+	await second.press('Enter');
+	await expect(peek(page)).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(peek(page)).toHaveCount(0);
+	await expect(second).toBeFocused();
+	await second.press('Space');
+	await expect(peek(page)).toBeVisible();
+	await page.goBack();
+	await expect(peek(page)).toHaveCount(0);
+	await expect(lines).toHaveCount(2);
+
+	// The words around the name still show the time.
+	await lines
+		.nth(0)
+		.locator('.log-time')
+		.evaluate((el) => (el.parentElement as HTMLElement).click());
+	await expect(lines.nth(0)).toHaveClass(/show-time/);
+
+	// A line drawn afresh (its HTML is replaced, nothing moving) takes its card with it: the card
+	// would be pointing at a name that is gone.
+	await first.click();
+	await expect(peek(page)).toBeVisible();
+	// Let the new card finish sizing itself first: that would measure the name, and close it too.
+	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+	await first.evaluate((el) => el.replaceWith(el.cloneNode(true)));
+	await expect(peek(page)).toHaveCount(0);
+});
+
+test('chat: a name in "With …" under a scene opens its card', async ({ browser }) => {
+	const { page, chat } = await sceneChat(browser);
+	const name = names(chat.locator('.scene-participants')).filter({ hasText: 'Lady Wren' });
+	await name.click();
+	await expect(peek(page).locator('[data-peek-title]')).toContainText('Lady Wren');
+	await expect(peek(page)).toContainText('a quiet watcher');
+});

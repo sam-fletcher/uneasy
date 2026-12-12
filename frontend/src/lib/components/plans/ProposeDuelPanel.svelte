@@ -20,7 +20,7 @@
 	import './planPanel.css';
 	import { onMount } from 'svelte';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { getDuelState, type DuelStake, type DuelBout, type DuelStateResponse } from '#lib/api/index.js';
+	import { getDuelState, type DuelStake, type DuelBout, type DuelStateResponse, type Asset } from '#lib/api/index.js';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
 	import PlanDifficulty from './shared/PlanDifficulty.svelte';
@@ -149,8 +149,8 @@
 	const targetDueler = $derived(plan ? duelerOf(assets, plan.target_player_id, duelRes.targChampID) : null);
 </script>
 
-{#snippet duelSide(playerID: number | null, peer: string | null)}
-	<PlayerName {players} id={playerID} />{#if peer != null}'s <AssetName name={peer} />{/if}
+{#snippet duelSide(playerID: number | null, peer: Asset | null)}
+	<PlayerName {players} id={playerID} />{#if peer != null}'s <AssetName name={peer.name} id={peer.id} />{/if}
 {/snippet}
 
 {#if mode === 'prep'}
@@ -164,9 +164,9 @@
 			{#if setupOver}
 				<FinishedStep>
 					{#snippet mark()}<span class="stakes-mark"><AssetTypeIcon type="peer" size={16} /></span>{/snippet}
-					Stakes set: {@render duelSide(plan.preparer_id, preparerDueler?.name ?? null)} faces {@render duelSide(
+					Stakes set: {@render duelSide(plan.preparer_id, preparerDueler)} faces {@render duelSide(
 						plan.target_player_id,
-						targetDueler?.name ?? null,
+						targetDueler,
 					)}
 				</FinishedStep>
 			{/if}

@@ -39,6 +39,6 @@ func TestAssetMark_UnchangedByPlayerMark(t *testing.T) {
 	// The two marks share one body and must not interfere: an asset name is
 	// still just **…**, and a marked player name inside the same string keeps
 	// its own delimiters.
-	body := playerMark(4, "carol") + " renamed " + assetMark("Old Keep")
+	body := playerMark(4, "carol") + " renamed " + bareMark("Old Keep")
 	assert.Equal(t, "@@4|carol@@ renamed **Old Keep**", body)
 }

@@ -157,6 +157,7 @@ export function courtiersScene(ctx: PlanContext, plan: Plan) {
 		messyDone,
 		ripostePending,
 		requestedPeerName,
+		requestedPeerID: requestedPeer?.id ?? null,
 		canBreakFirst,
 		requestedPeerMarginalia,
 		requestedPeerNotes,

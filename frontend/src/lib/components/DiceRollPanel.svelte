@@ -724,7 +724,7 @@
 									<li>
 										<span>
 											<PlayerName {players} id={c.playerID} label />
-											· {#if c.asset}<AssetName name={c.asset.name} />{:else}banked die{/if} · {c.isInterference
+											· {#if c.asset}<AssetName name={c.asset.name} id={c.asset.id} />{:else}banked die{/if} · {c.isInterference
 												? 'interfere'
 												: 'aid'}
 										</span>

@@ -386,11 +386,11 @@ func pdEnactLaw(
 		// The enactment is the signatory's own act, so it reads plain. The resource is
 		// the preparer's character's: a stand-in who enacts makes it at their demand.
 		resource := fmt.Sprintf("A new resource, %s, was created, with marginalia: %s.",
-			assetMark(resourceName), curlyQuote(resourceMarg))
+			assetMark(*pd.ResourceAssetID, resourceName), curlyQuote(resourceMarg))
 		if winner := demandedSeat(ctx, deps.Q, plan, plan.PreparerID); winner != 0 {
 			resource = fmt.Sprintf("%s created a new resource, %s, with marginalia: %s.",
 				demandActor(ctx, deps.Q, plan, plan.PreparerID),
-				assetMark(resourceName), curlyQuote(resourceMarg))
+				assetMark(*pd.ResourceAssetID, resourceName), curlyQuote(resourceMarg))
 		}
 		pdLog(
 			ctx,

@@ -43,7 +43,7 @@
 	import {
 		festivityEndable,
 		earnedHostMakes,
-		centeredPeerNames,
+		centeredPeers,
 		type FestRes,
 		MAKE_OPTS,
 		MAR_OPTS,
@@ -99,7 +99,7 @@
 	});
 	// Peers waiting in the centre — introduced drafts and disagreement peers
 	// alike. Players see one list; the distinction is a storage detail.
-	const centeredNames = $derived(centeredPeerNames(fest, assets));
+	const centered = $derived(centeredPeers(fest, assets));
 
 	// The event is open while the plan is resolving; it ends when the host winds
 	// it down. No phases.
@@ -365,12 +365,12 @@
 
 			{@render movesBlock(actorMoves)}
 
-			{#if centeredNames.length > 0}
+			{#if centered.length > 0}
 				<div class="choices-section">
 					<p class="choices-header">Peers who may join a retinue</p>
 					<ul class="choices-note">
-						{#each centeredNames as name, i (i)}
-							<li><AssetName {name} /></li>
+						{#each centered as peer, i (i)}
+							<li><AssetName name={peer.name} id={peer.id} /></li>
 						{/each}
 					</ul>
 				</div>

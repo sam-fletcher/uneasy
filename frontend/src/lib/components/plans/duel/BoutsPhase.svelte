@@ -130,9 +130,11 @@
 	// wire value and the action log say high/low, the rules' word.
 	const callWord = (d: 'high' | 'low') => (d === 'low' ? 'lower' : 'higher');
 
+	const stakeAssetID = (stakeID: number): number | null =>
+		[...preparerStakes, ...targetStakes].find((x) => x.id === stakeID)?.asset_id ?? null;
 	const stakeName = (stakeID: number): string => {
-		const s = [...preparerStakes, ...targetStakes].find((x) => x.id === stakeID);
-		return s == null ? '' : assetName(assets, s.asset_id);
+		const id = stakeAssetID(stakeID);
+		return id == null ? '' : assetName(assets, id);
 	};
 
 	// ── The Remaining rows ───────────────────────────────────────────────────
@@ -141,6 +143,7 @@
 	// open bout shows its call in place of its face for everyone.
 	type RemainingStake = {
 		id: number;
+		assetID: number | null;
 		name: string;
 		die: number | null;
 		call: 'high' | 'low' | null;
@@ -149,6 +152,7 @@
 		const mine = viewer != null && s.player_id === viewer;
 		return {
 			id: s.id,
+			assetID: s.asset_id,
 			name: assetName(assets, s.asset_id),
 			// The server masks the other side's die; a face is drawn only on the viewer's own
 			// stakes as well, so a leaked value could never reach the page from here.
@@ -244,7 +248,7 @@
      word marks the die that opened the bout, which is why a lower die can have won. -->
 {#snippet playedCell(d: PlayedDie, ownerID: number | null, right: boolean)}
 	<div class="cell stake-line resolved" class:right class:is-mine={viewer != null && ownerID === viewer}>
-		<span class="cell-name"><AssetName name={stakeName(d.stakeID)} /></span>
+		<span class="cell-name"><AssetName name={stakeName(d.stakeID)} id={stakeAssetID(d.stakeID)} /></span>
 		<span class="die-col">
 			<DieTile face={d.die} status={d.status} label={playedLabel(d, ownerID)} />
 			<span class="die-word" data-status={d.status}>
@@ -277,7 +281,7 @@
 		</OptionCard>
 	{:else}
 		<div class="cell stake-line" class:right class:is-mine={viewer != null && ownerID === viewer}>
-			<span class="cell-name"><AssetName name={v.name} /></span>
+			<span class="cell-name"><AssetName name={v.name} id={v.assetID} /></span>
 			<span class="die-col">
 				<DieTile face={v.die} status="play" call={v.call} label={remainingLabel(v, ownerID)} />
 			</span>
@@ -323,6 +327,7 @@
 				size={16}
 			/>{' '}{callWord(openCall.call)} with <AssetName
 				name={stakeName(openCall.stakeID)}
+				id={stakeAssetID(openCall.stakeID)}
 			/>.{#if !isMyTurn}{' '}<PlayerName {players} id={openCall.responderID} /> answers.{/if}
 		</p>
 	{:else if isMyTurn && myUnresolvedStakes.length > 0}

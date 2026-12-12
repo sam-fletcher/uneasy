@@ -27,6 +27,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
@@ -95,7 +96,30 @@ func openTestDB(t *testing.T) *pgxpool.Pool {
 		t.Skipf("test DB unavailable: %v", errHarness)
 	}
 	truncateAll(t, harnessPool)
+	t.Cleanup(func() { assertNoStoredTags(t, harnessPool) })
 	return harnessPool
+}
+
+// assertNoStoredTags fails a test that leaves a post holding assetMark's invisible tag
+// (log_assets.go): whatever path wrote it, a player would read the id in the log. It runs on
+// every test's posts, so a new path cannot skip it.
+func assertNoStoredTags(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	rows, err := pool.Query(context.Background(),
+		`SELECT body FROM scene_posts WHERE strpos(body, $1) > 0 OR strpos(system_data::text, $1) > 0`,
+		assetRefFence)
+	if err != nil {
+		t.Errorf("tag check: %v", err)
+		return
+	}
+	bodies, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Errorf("tag check: %v", err)
+		return
+	}
+	for _, body := range bodies {
+		t.Errorf("stored post holds an asset tag: %q", body)
+	}
 }
 
 // truncateAll wipes every user table in the public schema between tests and

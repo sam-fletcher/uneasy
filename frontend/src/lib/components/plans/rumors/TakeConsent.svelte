@@ -67,6 +67,7 @@
 	{@const takeCount = pendingConsent.asset_ids.length}
 	{@const breakCount = countIn(pendingConsent.choices, 'break_target')}
 	{@const leverageCount = countIn(pendingConsent.choices, 'leverage_target')}
+	{@const aboutID = scene.mar ? (scene.mcAsset?.id ?? null) : plan.target_asset_id}
 	{@const aboutName = scene.mar
 		? (scene.mcAsset?.name ?? null)
 		: plan.target_asset_id != null
@@ -79,7 +80,7 @@
 	{#if (breakCount > 0 || leverageCount > 0) && aboutName}
 		<p class="choices-note">
 			No consent on these — {scene.mar ? 'their counter-rumor' : 'this rumor'}
-			also hits <AssetName name={aboutName} />:
+			also hits <AssetName name={aboutName} id={aboutID} />:
 		</p>
 		<ul class="effect-fyi">
 			{#if breakCount > 0}<li>

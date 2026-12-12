@@ -283,7 +283,7 @@ func chLogInvoked(
 	}
 	names := make([]string, 0, len(invoked))
 	for _, id := range invoked {
-		names = append(names, assetMark(assetByID[id].Name))
+		names = append(names, assetMark(id, assetByID[id].Name))
 	}
 	chLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
 		"%s invoked %s.", playerDisplayName(ctx, deps.Q, plan.PreparerID), joinWithAnd(names)))
@@ -880,11 +880,11 @@ func (e marEffect) logLine(ctx context.Context, q *dbgen.Queries) (string, int32
 	who := breakerActor(ctx, q, e.by)
 	switch e.choice {
 	case chChoiceBreakArtifact:
-		return fmt.Sprintf("%s %s %s. %s", who, breakVerb(e.destroyed), assetMark(e.artifact.Name),
+		return fmt.Sprintf("%s %s %s. %s", who, breakVerb(e.destroyed), assetMark(e.artifact.ID, e.artifact.Name),
 				brokenAssetDetail(ctx, q, e.artifact.OwnerID, e.marginalia, e.destroyed)),
 			breakSeverity(e.artifact.OwnerID, e.by.ChosenBy)
 	case chChoiceInvokeAnother:
-		return fmt.Sprintf("%s invoked %s.", who, assetMark(e.artifact.Name)), model.SeverityDefault
+		return fmt.Sprintf("%s invoked %s.", who, assetMark(e.artifact.ID, e.artifact.Name)), model.SeverityDefault
 	default:
 		return fmt.Sprintf("%s %s.", who, chNarrativeChoicePhrase(e.choice)), model.SeverityDefault
 	}

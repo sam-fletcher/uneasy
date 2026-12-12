@@ -343,7 +343,7 @@ func LeverageRoll(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			AssetID: body.AssetID, PlayerID: player.ID,
 		})
 
-		die, ok := commitDie(ctx, w, r, s.Q, manager, roll, player, isInterference, &body.AssetID, &asset.Name)
+		die, ok := commitDie(ctx, w, r, s.Q, manager, roll, player, isInterference, &asset)
 		if !ok {
 			return
 		}
@@ -539,7 +539,7 @@ func UseBankedDie(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		die, ok := commitDie(ctx, w, r, s.Q, manager, roll, player, isInterference, nil, nil)
+		die, ok := commitDie(ctx, w, r, s.Q, manager, roll, player, isInterference, nil)
 		if !ok {
 			return
 		}

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Player } from '#lib/api/index.js';
-import { renderLogBody, stripLogMarkup } from './logMarkup';
+import { parseAssetRefs, renderLogBody, stripLogMarkup } from './logMarkup';
 
 // The emitter half of this markup lives in handler/system_posts.go
 // (assetMark / playerMark); system_posts_test.go covers the same delimiter
@@ -264,5 +264,85 @@ describe("renderLogBody — a player's line breaks are kept", () => {
 		expect(html).not.toContain('<em');
 		// only alice, outside the quote, is a name
 		expect(html.match(/class="player-name/g)).toHaveLength(1);
+	});
+});
+
+// The ids ride in system_data beside the body (handler/log_assets.go), one per mark in order.
+describe('renderLogBody — names that press', () => {
+	const all = () => true;
+	const press = (id: number, name: string) =>
+		`<span class="asset-press" role="button" tabindex="0" aria-expanded="false" data-asset-peek data-asset-id="${id}"><em class="asset-name">${name}</em></span>`;
+	const plain = (name: string) => `<em class="asset-name">${name}</em>`;
+
+	it('gives each name the asset the post says, so two that share a name stay two', () => {
+		const refs = [
+			{ id: 4, name: 'Steward' },
+			{ id: 9, name: 'Steward' },
+		];
+		expect(renderLogBody('**Steward** met **Steward**.', PLAYERS, { refs, known: all })).toBe(
+			`${press(4, 'Steward')} met ${press(9, 'Steward')}.`,
+		);
+	});
+
+	it('leaves a line written before the refs as italic words', () => {
+		expect(renderLogBody('**Steward** left.', PLAYERS, { refs: [], known: all })).toBe(`${plain('Steward')} left.`);
+	});
+
+	it('keeps a draft plain, and gives a later asset of the same name its own ref', () => {
+		const refs = [
+			{ id: 0, name: 'Steward' },
+			{ id: 9, name: 'Steward' },
+		];
+		expect(renderLogBody('**Steward** met **Steward**.', PLAYERS, { refs, known: all })).toBe(
+			`${plain('Steward')} met ${press(9, 'Steward')}.`,
+		);
+	});
+
+	it('does not press a name the table holds no asset for, and keeps the rest in step', () => {
+		const refs = [
+			{ id: 4, name: 'Gone' },
+			{ id: 9, name: 'Ada' },
+		];
+		expect(renderLogBody('**Gone** and **Ada**.', PLAYERS, { refs, known: (id) => id === 9 })).toBe(
+			`${plain('Gone')} and ${press(9, 'Ada')}.`,
+		);
+	});
+
+	it('never takes a ref for a mark typed inside a quote', () => {
+		const refs = [{ id: 9, name: 'Crown' }];
+		const html = renderLogBody(`${quoted('**Crown**')} then **Crown**.`, PLAYERS, { refs, known: all });
+		expect(html.match(/data-asset-id/g)).toHaveLength(1);
+		expect(html.endsWith(`then ${press(9, 'Crown')}.`)).toBe(true);
+	});
+
+	it('matches a ref to a name that needed escaping', () => {
+		const refs = [{ id: 2, name: `Tom's <"Inn">` }];
+		const html = renderLogBody(`**Tom's <"Inn">** burned.`, PLAYERS, { refs, known: all });
+		expect(html).toContain('data-asset-id="2"');
+		expect(html).not.toContain('<"Inn">');
+	});
+
+	it('reads asset_refs defensively', () => {
+		expect(
+			parseAssetRefs({
+				asset_refs: [
+					{ id: 3, name: 'A' },
+					{ id: 0, name: 'B' },
+				],
+			}),
+		).toEqual([
+			{ id: 3, name: 'A' },
+			{ id: 0, name: 'B' },
+		]);
+		expect(parseAssetRefs(null)).toEqual([]);
+		expect(parseAssetRefs({ row_number: 2 })).toEqual([]);
+		expect(parseAssetRefs({ asset_refs: 'x' })).toEqual([]);
+		expect(parseAssetRefs({ asset_refs: [null, { id: '3', name: 'A' }, { id: -1, name: 'B' }, { id: 5 }] })).toEqual(
+			[],
+		);
+	});
+
+	it('leaves the plain-text form alone: the body is unchanged', () => {
+		expect(stripLogMarkup('**Steward** left.')).toBe('Steward left.');
 	});
 });
