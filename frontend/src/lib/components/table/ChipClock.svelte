@@ -63,18 +63,20 @@
 <style>
 	/* The window: after the chip's gap (cancelled by the margin) to its inner edge (the margin
 	   takes back the chip's right padding). Open, it is the gap, the clock and that padding;
-	   closed, just the padding. */
+	   closed, just the padding. The padding is the chip's own: PlayerRow narrows it at five
+	   players and says so in --row-chip-pad, which the window inherits. */
 	.clock-window {
 		--clock-size: 1rem;
-		--closed: var(--space-3);
-		--open: calc(var(--space-1) + var(--clock-size) + var(--space-3));
+		--pad: var(--row-chip-pad, var(--space-3));
+		--closed: var(--pad);
+		--open: calc(var(--space-1) + var(--clock-size) + var(--pad));
 		display: flex;
 		align-items: center;
 		align-self: stretch;
 		box-sizing: border-box;
 		width: var(--open);
 		margin-left: calc(-1 * var(--space-1));
-		margin-right: calc(-1 * var(--space-3));
+		margin-right: calc(-1 * var(--pad));
 		padding-left: var(--space-1);
 		overflow: hidden;
 		/* The chip's rounded end, so a leaving clock goes out through it. */
@@ -107,7 +109,7 @@
 		transition: width 150ms ease-in-out 150ms;
 	}
 	[data-phase='out'] > .slide {
-		translate: calc(var(--clock-size) + var(--space-3)) 0;
+		translate: calc(var(--clock-size) + var(--pad)) 0;
 		transition: translate 150ms ease-in;
 	}
 
