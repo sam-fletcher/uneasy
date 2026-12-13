@@ -70,6 +70,9 @@ None new. `questions/ping-age-cap.md` is narrowed by the archived skip, and its 
 - Logging out leaves the badge on the icon until the next sign-in reaches the profile (or a push arrives, if the
   device's subscription is still there). Clearing it in the profile's `doLogout` would be one line.
 - A stale notification can still sit beside a new one (the merge note's item), unchanged.
+- `make bite` died with `PermissionError` from `os.killpg` (`scripts/bite.py`) after its baseline run, when the test
+  command started and killed its own background server (macOS). The file had not been broken yet. That one check was
+  run by hand.
 
 ## For the items that build on this
 
