@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
 	import EndsNote from '../shared/EndsNote.svelte';
-	import '#lib/components/shared/actionButton.css';
+	import '../planPanel.css';
 	import { takeSurrenderAsset, type Asset, type Player, type WarStateResponse } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
@@ -57,7 +57,7 @@
 	{#each claims as c (c.id)}
 		{@const claimable = targetAssetsFor(c.surrendered_id)}
 		{@const picked = claimAssetByClaim[c.id]}
-		<div class="claim">
+		<div class="plan-form">
 			{#snippet pickLabel()}<PlayerName {players} id={c.surrendered_id} /> surrendered. Pick one of their assets to take{/snippet}
 			<CardPicker
 				label={pickLabel}
@@ -78,11 +78,3 @@
 		</div>
 	{/each}
 </div>
-
-<style>
-	.claim {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-	}
-</style>

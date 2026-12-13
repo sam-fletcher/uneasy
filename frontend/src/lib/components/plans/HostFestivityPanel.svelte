@@ -387,6 +387,7 @@
 			     accept (a waitee's own screen has them in place, above). No move, no block: never an empty
 			     "While you wait". -->
 			{#if ctx.copy && ownHasMoves}
+				<!-- The global centring rule reads .own-moves (shared/actionButton.css): rename both. -->
 				<div data-watching="off" class="own-moves">
 					<StepHeading heading={ownHeading} />
 					{#if ownMoves}{@render movesBlock(ownMoves)}{/if}

@@ -298,7 +298,8 @@
 	/* The ending: its own section. Above it, the 16px step gap plus --space-2 makes the 24px
 	   (--space-5) planPanel.css's .step-groups puts between larger parts, so it reads as a
 	   part of its own and not as the next sub-step; inside, its heading, the field and the
-	   button sit the step's usual 12px apart, left-aligned under the centred heading. */
+	   button sit the step's usual 12px apart: the field left-aligned under the centred heading,
+	   the button centred, as a step's final button is. */
 	.ending {
 		display: flex;
 		flex-direction: column;
@@ -391,10 +392,10 @@
 		box-shadow: inset 0 0 0 1px var(--color-you);
 	}
 
+	/* A column, so End Scene is centred and a refusal reads under it, not beside it. */
 	.end-bar {
 		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-3);
-		align-items: center;
+		flex-direction: column;
+		gap: var(--space-2);
 	}
 </style>

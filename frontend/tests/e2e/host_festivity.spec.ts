@@ -206,6 +206,26 @@ test('a mar or an opt-out earns the host a make, and the host spends them as spo
 	await expect(alice.getByText('Your extra Makes')).toHaveCount(0);
 });
 
+// A final main button is centred (owner, 2026-12-12). With a Mar still owed
+// below it the Make button finishes only part of the host's step, so it stays at
+// the left: before the Mar's own button is drawn, and after.
+test('the Make button stays at the left while a Mar is owed below it', async ({ browser }) => {
+	const { g, planID } = await newFestivity(browser);
+	await optOut(g, 'carol', planID);
+	await bobMakes(g, planID);
+	const { alice, bob } = await openPages(g, ['alice', 'bob']);
+	await bob.getByRole('button', { name: 'Insist the host take a Mar' }).click();
+	await expect(alice.getByText('bob insists you take a Mar')).toBeVisible();
+
+	const make = alice.getByRole('button', { name: /Take this Make/ });
+	const fromSectionLeft = () =>
+		make.evaluate((el) => Math.round(el.getBoundingClientRect().left - el.parentElement!.getBoundingClientRect().left));
+	await expect.poll(fromSectionLeft).toBe(0);
+	await alice.getByRole('button', { name: 'You must accept all duels' }).click();
+	await expect(alice.getByRole('button', { name: 'Take this Mar' })).toBeVisible();
+	await expect.poll(fromSectionLeft).toBe(0);
+});
+
 test('a make-roller insists; the host, not the guest, chooses the mar', async ({ browser }) => {
 	const { g, planID } = await newFestivity(browser);
 	await bobMakes(g, planID);
