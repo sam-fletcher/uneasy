@@ -12,6 +12,7 @@ import {
 	getPlan,
 	getRoll,
 	getRankings,
+	getVisibleSecrets,
 	type ActiveRollPayload,
 	type ProjectedRankings,
 	type DiceRoll,
@@ -28,11 +29,13 @@ vi.mock('#lib/api/index.js', async (importOriginal) => ({
 	getRoll: vi.fn(),
 	getActiveRollForGame: vi.fn(),
 	getRankings: vi.fn(),
+	getVisibleSecrets: vi.fn(),
 }));
 const getRankingsMock = vi.mocked(getRankings);
 const getPlanMock = vi.mocked(getPlan);
 const getRollMock = vi.mocked(getRoll);
 const getActiveRollMock = vi.mocked(getActiveRollForGame);
+const getVisibleSecretsMock = vi.mocked(getVisibleSecrets);
 beforeEach(() => {
 	getPlanMock.mockReset();
 	getPlanMock.mockRejectedValue(new Error('unstubbed'));
@@ -42,6 +45,8 @@ beforeEach(() => {
 	getActiveRollMock.mockRejectedValue(new Error('unstubbed'));
 	getRankingsMock.mockReset();
 	getRankingsMock.mockRejectedValue(new Error('unstubbed'));
+	getVisibleSecretsMock.mockReset();
+	getVisibleSecretsMock.mockRejectedValue(new Error('unstubbed'));
 });
 
 // Minimal Plan factory — only the fields the record-sync logic reads.
@@ -1389,5 +1394,40 @@ describe('a phase change', () => {
 		const loadGameState = vi.fn();
 		handleWSMessage(makeCtx({ loadGameState }), { type: EventTypes.PhaseChanged, payload: { phase: 'main_event' } });
 		expect(loadGameState).toHaveBeenCalledWith('live');
+	});
+});
+
+describe('revisable secrets', () => {
+	const secret = (text: string, revisable: boolean) => ({
+		id: 4,
+		asset_id: 7,
+		author_id: 2,
+		text,
+		is_revealed: false,
+		revealed_at: null,
+		created_at: '',
+		revisable,
+	});
+	const settle = () => new Promise((r) => setTimeout(r, 0));
+
+	it('refetches the words when a secret is revised, and leaves the count alone', async () => {
+		const ctx = makeCtx({ secrets: [secret('before', true)], assets: [] });
+		getVisibleSecretsMock.mockResolvedValue({ secrets: [secret('after', true)] });
+		handleWSMessage(ctx, { type: EventTypes.SecretRevised, payload: { asset_id: 7 } });
+		await settle();
+		expect(ctx.secrets).toEqual([secret('after', true)]);
+		expect(ctx.assets).toEqual([]);
+	});
+
+	it('refetches when the row moves on, which locks what was written on the last one', async () => {
+		const ctx = makeCtx({ secrets: [secret('words', true)], secretRevisableUntil: 'Row 3' });
+		getVisibleSecretsMock.mockResolvedValue({ secrets: [secret('words', false)] });
+		handleWSMessage(ctx, {
+			type: EventTypes.RowAdvanced,
+			payload: { row_number: 3, secret_revisable_until: 'Row 4' },
+		});
+		await settle();
+		expect(ctx.secrets).toEqual([secret('words', false)]);
+		expect(ctx.secretRevisableUntil, 'the write field names the next limit').toBe('Row 4');
 	});
 });

@@ -117,6 +117,9 @@ export function getGameState(id: string | number): Promise<{
 	/** Presence + reminder summary per seat. Best-effort server-side, so
 	 *  absent if that one query failed. */
 	player_activity?: PlayerActivity[];
+	/** Until when a secret written now can be revised ("Row 3", "the Shake-Up"), for the
+	 *  write field to print; null when no limit is stated. */
+	secret_revisable_until?: string | null;
 }> {
 	return apiFetch(`/tables/${id}/state`);
 }

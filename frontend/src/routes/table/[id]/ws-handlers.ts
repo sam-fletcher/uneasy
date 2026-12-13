@@ -84,6 +84,9 @@ export interface WSContext {
 	laws: Law[];
 	treaties: Treaty[];
 	rumors: Rumor[];
+	/** Until when a secret written now can be revised ("Row 3"), as the server says it;
+	 *  null when it states no limit. */
+	secretRevisableUntil: string | null;
 	secrets: Secret[];
 	/** Owns the contiguous post window, live/history mode, and cursors — see
 	 *  #lib/chatFeed. A stable reference; ScenePostCreated mutates its .posts
@@ -120,6 +123,15 @@ function establishThroneIfMonarch(ctx: WSContext, marginalia: Marginalium[]) {
 	if (marginalia.some((m) => m.title === 'monarch')) {
 		ctx.game = { ...ctx.game, throne_established: true };
 	}
+}
+
+/** The secrets this viewer can read, each with whether they may still revise it. */
+export function refetchSecrets(ctx: WSContext) {
+	getVisibleSecrets(ctx.gameID)
+		.then((d) => {
+			ctx.secrets = d.secrets;
+		})
+		.catch(() => {});
 }
 
 export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
@@ -244,6 +256,10 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// The update ahead is the next line from the new row, and from row 13
 			// there is none.
 			refreshProjectedRankings(ctx);
+			// A secret written on the row just left can't be revised now (`revisable`), and one
+			// written from here on can be until the next.
+			ctx.secretRevisableUntil = (msg.payload.secret_revisable_until as string | null | undefined) ?? null;
+			refetchSecrets(ctx);
 			// Chat is now a single continuous game-wide feed; no reset needed.
 			break;
 		}
@@ -544,13 +560,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// Secret on the preparer's asset (not broadcast, to avoid leaking the
 			// text). Refetch visible secrets so the preparer sees their new note;
 			// the per-viewer endpoint keeps it hidden from everyone else.
-			if (prepared.plan_type === 'spread_rumors') {
-				getVisibleSecrets(ctx.gameID)
-					.then((d) => {
-						ctx.secrets = d.secrets;
-					})
-					.catch(() => {});
-			}
+			if (prepared.plan_type === 'spread_rumors') refetchSecrets(ctx);
 			// Plan was committed; clear the highlight broadcast.
 			ctx.preparePlanDraft = null;
 			break;
@@ -737,23 +747,20 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// secrets so anyone with visibility picks up the content.
 			const { asset_id } = msg.payload as { asset_id: number };
 			ctx.assets = ctx.assets.map((a) => (a.id === asset_id ? { ...a, secret_count: a.secret_count + 1 } : a));
-			getVisibleSecrets(ctx.gameID)
-				.then((d) => {
-					ctx.secrets = d.secrets;
-				})
-				.catch(() => {});
+			refetchSecrets(ctx);
 			// Liaise's look picker marks assets the preparer reads in full; this changes that.
 			window.dispatchEvent(new CustomEvent(`uneasy:${msg.type}`, { detail: msg.payload }));
+			break;
+		}
+		case EventTypes.SecretRevised: {
+			// Only words changed (the event carries none): no count, and nobody new can read them.
+			refetchSecrets(ctx);
 			break;
 		}
 		case EventTypes.SecretVisibilityGrant: {
 			// No new secret — only the viewer's readable set may grow. Refetch
 			// visible secrets; secret_count (existence) is unchanged.
-			getVisibleSecrets(ctx.gameID)
-				.then((d) => {
-					ctx.secrets = d.secrets;
-				})
-				.catch(() => {});
+			refetchSecrets(ctx);
 			window.dispatchEvent(new CustomEvent(`uneasy:${msg.type}`, { detail: msg.payload }));
 			break;
 		}

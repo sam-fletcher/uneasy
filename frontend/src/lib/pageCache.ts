@@ -73,6 +73,7 @@ export interface TableSnapshot {
 	members: PresenceMember[];
 	playerActivity: PlayerActivity[];
 	secrets: Secret[];
+	secretRevisableUntil: string | null;
 	currentPlayerID: number | null;
 	/** The Prologue's open round, for the title bar. */
 	prologueRound: RoundSnapshot | null;

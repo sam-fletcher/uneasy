@@ -423,7 +423,12 @@ func GetGameState(s *db.Store) http.HandlerFunc {
 			return
 		}
 
-		result := map[string]any{"game": game, "players": reads.players}
+		result := map[string]any{
+			"game":    game,
+			"players": reads.players,
+			// The write-a-secret field prints this; row.advanced carries it too.
+			"secret_revisable_until": secretRevisableUntil(game.Phase, game.CurrentRow),
+		}
 		if reads.activityOK {
 			result["player_activity"] = buildPlayerActivity(reads.activity)
 		}

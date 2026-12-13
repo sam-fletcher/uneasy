@@ -80,6 +80,7 @@ const (
 	EventSPRecursivePlan           = "plan.sp_recursive"            // SP: recursive propaganda created
 	EventSecretVisibilityGrant     = "secret.visibility_grant"      // SA/CL: visibility granted
 	EventSecretCreated             = "secret.created"               // any player wrote a secret
+	EventSecretRevised             = "secret.revised"               // a writer revised a secret; names the asset only
 
 	// Phase 3c: Propose Decree
 	EventLawEnacted            = "law.enacted"             // PD: law created
@@ -253,6 +254,9 @@ type FocusChangedPayload struct {
 type RowAdvancedPayload struct {
 	RowNumber        int16 `json:"row_number"`
 	CrossedEngrailed bool  `json:"crossed_engrailed"`
+	// SecretRevisableUntil is GET /state's secret_revisable_until for the new
+	// row: clients move the row from this event without reloading the state.
+	SecretRevisableUntil *string `json:"secret_revisable_until"`
 }
 
 // SceneEndedPayload is the payload for EventSceneEnded.
@@ -480,6 +484,15 @@ type SecretVisibilityGrantPayload struct {
 type SecretCreatedPayload struct {
 	AssetID  int64 `json:"asset_id"`
 	AuthorID int64 `json:"author_id"`
+}
+
+// SecretRevisedPayload is for EventSecretRevised. The asset only, never the text:
+// whoever can read the secret refetches. No secret id either, which would tell
+// every player which of an asset's hidden secrets changed, and, ids being one
+// series, how it sits among the ones they can read. Not secret.created, on which
+// clients add one to the asset's secret_count.
+type SecretRevisedPayload struct {
+	AssetID int64 `json:"asset_id"`
 }
 
 // ── Phase 3c payload types ────────────────────────────────────────────────────

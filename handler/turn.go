@@ -277,6 +277,8 @@ func finishRowAdvance(
 			h.BroadcastEvent(model.EventRowAdvanced, model.RowAdvancedPayload{
 				RowNumber:        newRow,
 				CrossedEngrailed: crossed,
+
+				SecretRevisableUntil: secretRevisableUntil(model.PhaseMainEvent, newRow),
 			})
 		}
 	}

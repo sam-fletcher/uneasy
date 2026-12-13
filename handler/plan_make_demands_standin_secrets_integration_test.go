@@ -273,7 +273,7 @@ func clStandInKeeps(t *testing.T, h *planLifecycle, planID int64, standIdx int, 
 		map[string]any{"asset_id": clMC(t, h, 0), "text": text})
 }
 
-func secretsReadBy(t *testing.T, h *planLifecycle, assetID int64, idx int) []dbgen.Secret {
+func secretsReadBy(t *testing.T, h *planLifecycle, assetID int64, idx int) []dbgen.ListVisibleSecretsRow {
 	t.Helper()
 	rows, err := h.q.ListVisibleSecrets(t.Context(), dbgen.ListVisibleSecretsParams{
 		AssetID: assetID, PlayerID: h.tg.Players[idx].ID,

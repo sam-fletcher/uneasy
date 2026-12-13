@@ -8,6 +8,7 @@ package dbgen
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"uneasy/model"
 )
 
@@ -252,20 +253,27 @@ func (q *Queries) CreateMarginalia(ctx context.Context, arg CreateMarginaliaPara
 
 const createSecret = `-- name: CreateSecret :one
 
-INSERT INTO secrets (asset_id, author_id, text)
-VALUES ($1, $2, $3)
-RETURNING id, asset_id, author_id, text, is_revealed, revealed_at, created_at
+INSERT INTO secrets (asset_id, author_id, text, written_row)
+SELECT a.id, $1::BIGINT, $2::TEXT, GREATEST(g.current_row, 1)
+FROM assets a
+JOIN games g ON g.id = a.game_id
+WHERE a.id = $3::BIGINT
+RETURNING id, asset_id, author_id, text, is_revealed, revealed_at, created_at, written_row
 `
 
 type CreateSecretParams struct {
-	AssetID  int64  `db:"asset_id" json:"asset_id"`
 	AuthorID int64  `db:"author_id" json:"author_id"`
 	Text     string `db:"text" json:"text"`
+	AssetID  int64  `db:"asset_id" json:"asset_id"`
 }
 
 // ── Secrets ──────────────────────────────────────────────────────────
+// written_row is read here, from the asset's game, not passed by the caller:
+// some callers have no game row to hand and some run inside a plan's
+// transaction, and one statement can't straddle a row advance. The lobby and the
+// Prologue (row 0) count as row 1 (migration 082).
 func (q *Queries) CreateSecret(ctx context.Context, arg CreateSecretParams) (Secret, error) {
-	row := q.db.QueryRow(ctx, createSecret, arg.AssetID, arg.AuthorID, arg.Text)
+	row := q.db.QueryRow(ctx, createSecret, arg.AuthorID, arg.Text, arg.AssetID)
 	var i Secret
 	err := row.Scan(
 		&i.ID,
@@ -275,6 +283,7 @@ func (q *Queries) CreateSecret(ctx context.Context, arg CreateSecretParams) (Sec
 		&i.IsRevealed,
 		&i.RevealedAt,
 		&i.CreatedAt,
+		&i.WrittenRow,
 	)
 	return i, err
 }
@@ -1001,7 +1010,7 @@ func (q *Queries) ListPlayersMissingMainCharacter(ctx context.Context, gameID in
 }
 
 const listSecretsByAsset = `-- name: ListSecretsByAsset :many
-SELECT s.id, s.asset_id, s.author_id, s.text, s.is_revealed, s.revealed_at, s.created_at FROM secrets s
+SELECT s.id, s.asset_id, s.author_id, s.text, s.is_revealed, s.revealed_at, s.created_at, s.written_row FROM secrets s
 WHERE s.asset_id = $1
 ORDER BY s.created_at ASC
 `
@@ -1023,6 +1032,7 @@ func (q *Queries) ListSecretsByAsset(ctx context.Context, assetID int64) ([]Secr
 			&i.IsRevealed,
 			&i.RevealedAt,
 			&i.CreatedAt,
+			&i.WrittenRow,
 		); err != nil {
 			return nil, err
 		}
@@ -1035,27 +1045,43 @@ func (q *Queries) ListSecretsByAsset(ctx context.Context, assetID int64) ([]Secr
 }
 
 const listVisibleSecrets = `-- name: ListVisibleSecrets :many
-SELECT s.id, s.asset_id, s.author_id, s.text, s.is_revealed, s.revealed_at, s.created_at FROM secrets s
-LEFT JOIN secret_visibility sv ON s.id = sv.secret_id AND sv.player_id = $2
-WHERE s.asset_id = $1 AND (s.author_id = $2 OR sv.player_id IS NOT NULL)
+SELECT s.id, s.asset_id, s.author_id, s.text, s.is_revealed, s.revealed_at, s.created_at, s.written_row,
+  (s.author_id = $1 AND EXISTS (SELECT 1 FROM revisable_secrets r WHERE r.id = s.id))::BOOLEAN AS revisable
+FROM secrets s
+LEFT JOIN secret_visibility sv ON s.id = sv.secret_id AND sv.player_id = $1
+WHERE s.asset_id = $2 AND (s.author_id = $1 OR sv.player_id IS NOT NULL)
 ORDER BY s.created_at ASC
 `
 
 type ListVisibleSecretsParams struct {
-	AssetID  int64 `db:"asset_id" json:"asset_id"`
 	PlayerID int64 `db:"player_id" json:"player_id"`
+	AssetID  int64 `db:"asset_id" json:"asset_id"`
+}
+
+type ListVisibleSecretsRow struct {
+	ID         int64              `db:"id" json:"id"`
+	AssetID    int64              `db:"asset_id" json:"asset_id"`
+	AuthorID   int64              `db:"author_id" json:"author_id"`
+	Text       string             `db:"text" json:"text"`
+	IsRevealed bool               `db:"is_revealed" json:"is_revealed"`
+	RevealedAt pgtype.Timestamptz `db:"revealed_at" json:"revealed_at"`
+	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	WrittenRow *int16             `db:"written_row" json:"written_row"`
+	Revisable  bool               `db:"revisable" json:"revisable"`
 }
 
 // Secrets the player can see: authored by them, or with a visibility row.
-func (q *Queries) ListVisibleSecrets(ctx context.Context, arg ListVisibleSecretsParams) ([]Secret, error) {
-	rows, err := q.db.Query(ctx, listVisibleSecrets, arg.AssetID, arg.PlayerID)
+// revisable is true only on the player's own, while they may still revise it: the
+// client can't work it out, since it can't see who else has learned a secret.
+func (q *Queries) ListVisibleSecrets(ctx context.Context, arg ListVisibleSecretsParams) ([]ListVisibleSecretsRow, error) {
+	rows, err := q.db.Query(ctx, listVisibleSecrets, arg.PlayerID, arg.AssetID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Secret{}
+	items := []ListVisibleSecretsRow{}
 	for rows.Next() {
-		var i Secret
+		var i ListVisibleSecretsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.AssetID,
@@ -1064,6 +1090,8 @@ func (q *Queries) ListVisibleSecrets(ctx context.Context, arg ListVisibleSecrets
 			&i.IsRevealed,
 			&i.RevealedAt,
 			&i.CreatedAt,
+			&i.WrittenRow,
+			&i.Revisable,
 		); err != nil {
 			return nil, err
 		}
@@ -1076,28 +1104,43 @@ func (q *Queries) ListVisibleSecrets(ctx context.Context, arg ListVisibleSecrets
 }
 
 const listVisibleSecretsByGame = `-- name: ListVisibleSecretsByGame :many
-SELECT s.id, s.asset_id, s.author_id, s.text, s.is_revealed, s.revealed_at, s.created_at FROM secrets s
+SELECT s.id, s.asset_id, s.author_id, s.text, s.is_revealed, s.revealed_at, s.created_at, s.written_row,
+  (s.author_id = $1 AND EXISTS (SELECT 1 FROM revisable_secrets r WHERE r.id = s.id))::BOOLEAN AS revisable
+FROM secrets s
 JOIN assets a ON s.asset_id = a.id
-LEFT JOIN secret_visibility sv ON s.id = sv.secret_id AND sv.player_id = $2
-WHERE a.game_id = $1 AND (s.author_id = $2 OR sv.player_id IS NOT NULL)
+LEFT JOIN secret_visibility sv ON s.id = sv.secret_id AND sv.player_id = $1
+WHERE a.game_id = $2 AND (s.author_id = $1 OR sv.player_id IS NOT NULL)
 ORDER BY s.created_at ASC
 `
 
 type ListVisibleSecretsByGameParams struct {
-	GameID   int64 `db:"game_id" json:"game_id"`
 	PlayerID int64 `db:"player_id" json:"player_id"`
+	GameID   int64 `db:"game_id" json:"game_id"`
 }
 
-// All secrets in this game that the given player can see.
-func (q *Queries) ListVisibleSecretsByGame(ctx context.Context, arg ListVisibleSecretsByGameParams) ([]Secret, error) {
-	rows, err := q.db.Query(ctx, listVisibleSecretsByGame, arg.GameID, arg.PlayerID)
+type ListVisibleSecretsByGameRow struct {
+	ID         int64              `db:"id" json:"id"`
+	AssetID    int64              `db:"asset_id" json:"asset_id"`
+	AuthorID   int64              `db:"author_id" json:"author_id"`
+	Text       string             `db:"text" json:"text"`
+	IsRevealed bool               `db:"is_revealed" json:"is_revealed"`
+	RevealedAt pgtype.Timestamptz `db:"revealed_at" json:"revealed_at"`
+	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	WrittenRow *int16             `db:"written_row" json:"written_row"`
+	Revisable  bool               `db:"revisable" json:"revisable"`
+}
+
+// All secrets in this game that the given player can see, with revisable as in
+// ListVisibleSecrets.
+func (q *Queries) ListVisibleSecretsByGame(ctx context.Context, arg ListVisibleSecretsByGameParams) ([]ListVisibleSecretsByGameRow, error) {
+	rows, err := q.db.Query(ctx, listVisibleSecretsByGame, arg.PlayerID, arg.GameID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Secret{}
+	items := []ListVisibleSecretsByGameRow{}
 	for rows.Next() {
-		var i Secret
+		var i ListVisibleSecretsByGameRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.AssetID,
@@ -1106,6 +1149,8 @@ func (q *Queries) ListVisibleSecretsByGame(ctx context.Context, arg ListVisibleS
 			&i.IsRevealed,
 			&i.RevealedAt,
 			&i.CreatedAt,
+			&i.WrittenRow,
+			&i.Revisable,
 		); err != nil {
 			return nil, err
 		}
@@ -1126,6 +1171,37 @@ SELECT id FROM assets WHERE owner_id = $1 ORDER BY id FOR UPDATE
 func (q *Queries) LockAssetsByOwner(ctx context.Context, ownerID int64) error {
 	_, err := q.db.Exec(ctx, lockAssetsByOwner, ownerID)
 	return err
+}
+
+const lockSecretOnAsset = `-- name: LockSecretOnAsset :one
+SELECT id, asset_id, author_id, text, is_revealed, revealed_at, created_at, written_row FROM secrets
+WHERE id = $1 AND asset_id = $2
+FOR UPDATE
+`
+
+type LockSecretOnAssetParams struct {
+	ID      int64 `db:"id" json:"id"`
+	AssetID int64 `db:"asset_id" json:"asset_id"`
+}
+
+// The first half of a revision, inside its transaction. FOR UPDATE, because a
+// grant's foreign-key check holds FOR KEY SHARE on this row until it commits: a
+// revision waits for a grant in flight, and its UPDATE (a new statement, so a new
+// snapshot) then sees it. A grant that starts later waits for the revision.
+func (q *Queries) LockSecretOnAsset(ctx context.Context, arg LockSecretOnAssetParams) (Secret, error) {
+	row := q.db.QueryRow(ctx, lockSecretOnAsset, arg.ID, arg.AssetID)
+	var i Secret
+	err := row.Scan(
+		&i.ID,
+		&i.AssetID,
+		&i.AuthorID,
+		&i.Text,
+		&i.IsRevealed,
+		&i.RevealedAt,
+		&i.CreatedAt,
+		&i.WrittenRow,
+	)
+	return i, err
 }
 
 const refreshAllAssets = `-- name: RefreshAllAssets :exec
@@ -1180,6 +1256,56 @@ func (q *Queries) RefreshAssetsByIDs(ctx context.Context, assetIds []int64) ([]A
 		return nil, err
 	}
 	return items, nil
+}
+
+const reviseSecret = `-- name: ReviseSecret :one
+UPDATE secrets
+SET text = $1
+WHERE secrets.id = $2
+  AND secrets.author_id = $3
+  AND secrets.id IN (SELECT r.id FROM revisable_secrets r)
+RETURNING id, asset_id, author_id, text, is_revealed, revealed_at, created_at, written_row
+`
+
+type ReviseSecretParams struct {
+	Text     string `db:"text" json:"text"`
+	ID       int64  `db:"id" json:"id"`
+	AuthorID int64  `db:"author_id" json:"author_id"`
+}
+
+// Every condition is in this WHERE, through revisable_secrets (migration 082).
+// No row means the writer may not revise it now.
+func (q *Queries) ReviseSecret(ctx context.Context, arg ReviseSecretParams) (Secret, error) {
+	row := q.db.QueryRow(ctx, reviseSecret, arg.Text, arg.ID, arg.AuthorID)
+	var i Secret
+	err := row.Scan(
+		&i.ID,
+		&i.AssetID,
+		&i.AuthorID,
+		&i.Text,
+		&i.IsRevealed,
+		&i.RevealedAt,
+		&i.CreatedAt,
+		&i.WrittenRow,
+	)
+	return i, err
+}
+
+const secretHasOtherReaders = `-- name: SecretHasOtherReaders :one
+SELECT EXISTS (
+  SELECT 1 FROM secret_visibility v
+  JOIN secrets s ON s.id = v.secret_id
+  WHERE v.secret_id = $1 AND v.player_id <> s.author_id
+)
+`
+
+// Whether anyone but its writer can read this secret. Only words a refusal; the
+// rule itself is revisable_secrets.
+func (q *Queries) SecretHasOtherReaders(ctx context.Context, secretID int64) (bool, error) {
+	row := q.db.QueryRow(ctx, secretHasOtherReaders, secretID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const setAssetLeveraged = `-- name: SetAssetLeveraged :exec

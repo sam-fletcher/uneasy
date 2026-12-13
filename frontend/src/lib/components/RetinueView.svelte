@@ -6,8 +6,10 @@
 
   The owner's edits happen in the open card, in place: tap a note to edit it,
   "+ Add a marginalia" and "+ Write a secret" open their field where the line
-  was, "✎ Rename" turns the card's name into a field. Someone else's retinue is
-  the same cards with nothing to edit; the eyes say what the viewer can read.
+  was, "✎ Rename" turns the card's name into a field. A secret you may still
+  revise (the server's `revisable`) opens in place when tapped, like a note; a
+  locked one isn't tappable. Someone else's retinue is the same cards with
+  nothing to edit; the eyes say what the viewer can read.
 
   THE TOP OF THE SHEET, in order (round 18): the title row (the owner's shape
   and the title, with the presence beside it on someone else's sheet); the
@@ -50,7 +52,14 @@
 	import '#lib/components/shared/subHeading.css';
 	import '#lib/components/shared/cardLines.css';
 	import '#lib/components/shared/tapRow.css';
-	import { addMarginalia, updateMarginalia, updateAsset, writeSecret, getAssetSuggestions } from '#lib/api/index.js';
+	import {
+		addMarginalia,
+		updateMarginalia,
+		updateAsset,
+		writeSecret,
+		reviseSecret,
+		getAssetSuggestions,
+	} from '#lib/api/index.js';
 	import type {
 		Asset,
 		Player,
@@ -90,6 +99,7 @@
 	import LogMark from './LogMark.svelte';
 	import DieMark from '#lib/components/shared/DieMark.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import InControl from '#lib/components/shared/InControl.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
@@ -114,6 +124,7 @@
 		onCardSeen,
 		prologueRound = null,
 		phase = null,
+		revisableUntil = null,
 	}: {
 		playerId: number;
 		players: Player[];
@@ -152,6 +163,9 @@
 		 *  (mainCharacterSwap.ts), so this, not `prologueRound` (null at the Prologue's closing
 		 *  step too), is what hides it. Unknown reads as not yet. */
 		phase?: GamePhase | null;
+		/** Until when a secret written now can be revised, as the server words it ("Row 3");
+		 *  null states no limit. */
+		revisableUntil?: string | null;
 	} = $props();
 
 	function rankFor(category: 'power' | 'knowledge' | 'esteem'): number | null {
@@ -590,11 +604,65 @@
 		}
 	}
 
+	// ── Revise a secret (its writer, while the server says so) ──────────────
+	// The line opens in place, like a note's. The conditions are the server's (owner,
+	// 2026-12-12): the client is only told `revisable`. A save that arrives after the secret
+	// has locked is refused with the reason, and the words stay in the field, so the field
+	// doesn't close itself when `revisable` goes false under it.
+	let revisingSecretID = $state<number | null>(null);
+	// Opens holding the secret's text, and words saved against an older text aren't offered.
+	const revisedText = useSavedText(
+		() => (revisingSecretID == null ? null : `game:revise-secret:${revisingSecretID}`),
+		() => secrets.find((s) => s.id === revisingSecretID)?.text ?? '',
+	);
+	let revisionSaving = $state(false);
+	let revisionError = $state<string | null>(null);
+
+	function startRevise(secret: Secret) {
+		if (revisionSaving) return;
+		if (revisingSecretID !== secret.id) revisedText.reset();
+		revisingSecretID = secret.id;
+		revisionError = null;
+	}
+
+	function closeRevise() {
+		revisingSecretID = null;
+		revisionError = null;
+	}
+	function cancelRevise() {
+		revisedText.clear();
+		closeRevise();
+	}
+
+	async function saveRevision(secret: Secret) {
+		const text = revisedText.value.trim();
+		if (revisingSecretID !== secret.id || !text || revisionSaving) return;
+		if (text === secret.text) {
+			cancelRevise();
+			return;
+		}
+		revisionSaving = true;
+		revisionError = null;
+		const sent = revisedText.sending();
+		try {
+			await reviseSecret(secret.asset_id, secret.id, text);
+			sent();
+			closeRevise();
+			onSecretsChanged?.();
+		} catch (e) {
+			revisionError = e instanceof Error ? e.message : 'Could not revise secret.';
+		} finally {
+			revisionSaving = false;
+		}
+	}
+
 	// Nothing may be mid-edit when a swap starts: the main character's card turns
 	// into the pick-a-note card, which has no room for an editor, and closing the
 	// editor would drop what was typed. So the buttons that start a swap are off
 	// while any field is open (editingBusy), and this is the same check in code.
-	const editingBusy = $derived(editingAssetId != null || renamingAssetId != null || writingSecretFor != null);
+	const editingBusy = $derived(
+		editingAssetId != null || renamingAssetId != null || writingSecretFor != null || revisingSecretID != null,
+	);
 
 	// A swap whose main character was destroyed or changed under it (another
 	// player's break, another tab) is cancelled: no card is in pick mode any more,
@@ -611,6 +679,7 @@
 		closeRename();
 		cancelMcSwap();
 		closeSecret();
+		closeRevise();
 		openState = {};
 	});
 
@@ -738,6 +807,7 @@
 					{@const renaming = renamingAssetId === asset.id}
 					{@const editedHere = editingAssetId === asset.id}
 					{@const known = secretsForAsset(asset.id)}
+					{@const revisedHere = known.some((s) => s.id === revisingSecretID)}
 					{@const hiddenSecrets = hiddenSecretsFor(asset)}
 					<!-- Room kept on a card asset for the takes still possible: its "+" stands, blocked, and says
 					     when it opens. Full is full (four): no "+" at all. -->
@@ -904,37 +974,97 @@
 						/>
 					{/snippet}
 
+					<!-- One secret's line: the eye, the words, "yours", a new one's dot. -->
+					{#snippet secretWords(s: Secret)}
+						<span class="secret-row">
+							<span class="card-line-glyph" aria-hidden="true">
+								<svg
+									viewBox="0 0 24 24"
+									width="16"
+									height="16"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+								>
+									<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" />
+								</svg>
+							</span>
+							<span class="secret-text">{s.text}</span>
+							{#if s.author_id === viewerPlayerId}<span class="status-word">yours</span>{/if}
+							{#if lines.secrets.has(s.id)}
+								<!-- At the end of the line, on its first line. -->
+								<span class="line-new"><NewDot label="newly yours to read" /></span>
+							{/if}
+						</span>
+					{/snippet}
+
 					<!-- SECRETS (not on a destroyed asset: its secrets are lost with it, and
 					     the old tombstone never opened them either; the eyes in the shut row
 					     still say how many it held): each you can read with the eye, how many are hidden from
 					     you with the struck eye, and (your own) a line that writes one. -->
 					{#snippet secretsSection()}
-						{#if !dead && (canEdit || known.length > 0 || hiddenSecrets > 0)}
+						<!-- An open editor outlives a break that destroys the asset, so its words stay. -->
+						{#if revisedHere || (!dead && (canEdit || known.length > 0 || hiddenSecrets > 0))}
 							<h3 class="sub-heading secrets-heading">Secrets</h3>
 							<ul class="card-lines">
 								{#each known as s (s.id)}
-									<li class="card-line secret">
-										<span class="card-line-glyph" aria-hidden="true">
-											<svg
-												viewBox="0 0 24 24"
-												width="16"
-												height="16"
-												fill="none"
-												stroke="currentColor"
-												stroke-width="2"
-												stroke-linecap="round"
-												stroke-linejoin="round"
-											>
-												<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" />
-											</svg>
-										</span>
-										<span class="secret-text">{s.text}</span>
-										{#if s.author_id === viewerPlayerId}<span class="status-word">yours</span>{/if}
-										{#if lines.secrets.has(s.id)}
-											<!-- At the end of the line, on its first line. -->
-											<span class="line-new"><NewDot label="newly yours to read" /></span>
-										{/if}
-									</li>
+									{#if revisingSecretID === s.id}
+										<li class="card-line editing">
+											<div class="editor">
+												<textarea
+													class="editor-input"
+													aria-label="Your secret"
+													bind:value={revisedText.value}
+													disabled={revisionSaving}
+													rows={4}
+													maxlength={TEXT_LIMITS.NARRATIVE}
+													onkeydown={(e) => {
+														if (e.key === 'Escape') {
+															e.preventDefault();
+															e.stopPropagation();
+															cancelRevise();
+														} else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+															e.preventDefault();
+															void saveRevision(s); /* catches its own errors */
+														}
+													}}
+													use:focusOnMount></textarea>
+												{#if revisionError}<ErrorText message={revisionError} />{/if}
+												<div class="editor-actions">
+													<button
+														type="button"
+														class="action-btn secondary"
+														onclick={cancelRevise}
+														disabled={revisionSaving}
+													>
+														Cancel
+													</button>
+													<button
+														type="button"
+														class="action-btn primary"
+														onclick={() => saveRevision(s)}
+														disabled={revisionSaving || !revisedText.value.trim()}
+													>
+														{revisionSaving ? '…' : 'Save'}
+													</button>
+												</div>
+											</div>
+										</li>
+									{:else}
+										<li class="card-line secret">
+											{#if canEdit && s.revisable}
+												<!-- Yours and not yet locked: the whole line is the button,
+												     with no edit mark, as your notes are. -->
+												<button type="button" class="card-line-btn" onclick={() => startRevise(s)}>
+													<InControl>{@render secretWords(s)}</InControl>
+												</button>
+											{:else}
+												{@render secretWords(s)}
+											{/if}
+										</li>
+									{/if}
 								{/each}
 								{#if hiddenSecrets > 0}
 									<li class="card-line hidden-secrets">
@@ -996,7 +1126,8 @@
 													decides nothing for another player’s character.
 												</p>
 												<p class="secret-hint faint">
-													Only you can read it. Whoever takes or breaks this asset learns it.
+													Only you can read it. Whoever takes or breaks this asset learns it.{#if revisableUntil}{' '}You
+														can revise it until {revisableUntil} begins.{/if}
 												</p>
 												<div class="editor-actions">
 													<button
@@ -1105,7 +1236,7 @@
 							ownerColor={playerColor(player)}
 							showOwner={false}
 							bind:open={() => openState[asset.id] ?? false, (v) => (openState[asset.id] = v)}
-							holdOpen={editedHere || writingSecretFor === asset.id}
+							holdOpen={editedHere || writingSecretFor === asset.id || revisedHere}
 							knownSecretCount={known.length}
 							viewerID={viewerPlayerId}
 							sectioned={!isSwapCard}
@@ -1366,6 +1497,18 @@
 	.card-line.secret {
 		color: var(--color-text);
 		font-size: var(--text-body);
+	}
+	/* Inside the line, or inside its button: the glyph, the words and what follows keep to the
+	   first line, while a one-line secret still sits in the middle of the 44px button. */
+	.secret-row {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--space-2);
+		flex: 1;
+		min-width: 0;
+		/* Buttons balance their lines (app.css). A secret is prose, and must wrap the same
+		   whether it is still a button or has locked. */
+		text-wrap: wrap;
 	}
 	.secret-text {
 		flex: 1;

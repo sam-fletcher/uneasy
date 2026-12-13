@@ -446,6 +446,10 @@ type RenderCrashReport struct {
 	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 
+type RevisableSecret struct {
+	ID int64 `db:"id" json:"id"`
+}
+
 type Rumor struct {
 	ID             int64              `db:"id" json:"id"`
 	GameID         int64              `db:"game_id" json:"game_id"`
@@ -518,6 +522,7 @@ type Secret struct {
 	IsRevealed bool               `db:"is_revealed" json:"is_revealed"`
 	RevealedAt pgtype.Timestamptz `db:"revealed_at" json:"revealed_at"`
 	CreatedAt  pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	WrittenRow *int16             `db:"written_row" json:"written_row"`
 }
 
 type SecretVisibility struct {

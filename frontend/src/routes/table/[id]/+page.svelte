@@ -53,6 +53,7 @@
 		supersedePlanFetch,
 		syncActiveRoll,
 		refreshProjectedRankings,
+		refetchSecrets,
 		type WSContext,
 	} from './ws-handlers';
 	import {
@@ -188,6 +189,8 @@
 	// a stalled async game actually raises.
 	let playerActivity = $state<PlayerActivity[]>([]);
 	let secrets = $state<Secret[]>([]);
+	// The server's word for when a secret written now stops being revisable ("Row 3").
+	let secretRevisableUntil = $state<string | null>(null);
 	let currentPlayerID = $state<number | null>(null);
 	// The Prologue's round and live events for this table. The round store is the one home of the
 	// open round: the table's state, the sheets, a claim's reply and each prologue.turn_advanced
@@ -980,6 +983,12 @@
 		set secrets(v) {
 			secrets = v;
 		},
+		get secretRevisableUntil() {
+			return secretRevisableUntil;
+		},
+		set secretRevisableUntil(v) {
+			secretRevisableUntil = v;
+		},
 		chatFeed,
 		get recordRows() {
 			return recordRows;
@@ -1138,6 +1147,7 @@
 			members,
 			playerActivity,
 			secrets,
+			secretRevisableUntil,
 			currentPlayerID,
 			prologueRound: prologue.rounds.snapshot(),
 			recordRows,
@@ -1175,6 +1185,7 @@
 		members = s.members;
 		playerActivity = s.playerActivity;
 		secrets = s.secrets;
+		secretRevisableUntil = s.secretRevisableUntil;
 		currentPlayerID = s.currentPlayerID;
 		prologue.rounds.restore(s.prologueRound);
 		recordRows = s.recordRows;
@@ -1252,6 +1263,7 @@
 			]);
 
 			game = data.game;
+			secretRevisableUntil = data.secret_revisable_until ?? null;
 			// Newer by claims_made than what a turn event already told us, or the first we hold.
 			if (data.prologue_round_state) prologue.rounds.apply(data.prologue_round_state);
 			// The asset dots (#lib/assetNewsState). Read once the phase is known, so
@@ -1979,12 +1991,8 @@
 				onCardSeen={(assetID) => assetNews.markCard(assetID)}
 				prologueRound={prologueChoosingRound}
 				phase={game?.phase ?? null}
-				onSecretsChanged={() =>
-					getVisibleSecrets(gameID)
-						.then((d) => {
-							secrets = d.secrets;
-						})
-						.catch(() => {})}
+				revisableUntil={secretRevisableUntil}
+				onSecretsChanged={() => refetchSecrets(wsCtx)}
 			/>
 		{/if}
 	</RetinueSheet>
