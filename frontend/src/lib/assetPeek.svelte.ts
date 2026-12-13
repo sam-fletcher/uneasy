@@ -4,8 +4,8 @@
 // peeks"), or the "Laws, rumors and tones" link under a writing field (DECISIONS "Laws, rumors
 // and tones while writing", owner, 2026-12-12). Three things travel by context:
 //
-//   the data      the table's assets, players, readable secrets, laws, treaties, rumors and
-//                 tones. Where there is none (the landing page, a component test), no name
+//   the data      the table's assets, players, readable secrets, laws, treaties, rumors,
+//                 truths and tones. Where there is none (the landing page, a component test), no name
 //                 presses and no link is drawn.
 //   the layer     where the card is drawn. A sheet over the table draws its own, so the card is
 //                 inside the dialog's subtree (a screen reader treats anything outside an
@@ -18,7 +18,7 @@
 // goes through closePeek().
 
 import { getContext, setContext, untrack } from 'svelte';
-import type { Asset, Law, Player, Rumor, Secret, ToneTopic, Treaty } from './api';
+import type { Asset, Law, Player, Rumor, Secret, ToneTopic, Treaty, Truth } from './api';
 import { isTextEntryTarget } from './sheetEscape';
 
 export interface PeekData {
@@ -29,6 +29,7 @@ export interface PeekData {
 	laws: () => Law[];
 	treaties: () => Treaty[];
 	rumors: () => Rumor[];
+	truths: () => Truth[];
 	toneTopics: () => ToneTopic[];
 	/** True once the Main Event has begun. */
 	tonesLocked: () => boolean;

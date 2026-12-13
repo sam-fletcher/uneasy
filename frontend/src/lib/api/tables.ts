@@ -10,6 +10,7 @@ import type {
 	Law,
 	Rumor,
 	Treaty,
+	Truth,
 	PlayerActivity,
 	LawsRumorsSeen,
 	PlanType,
@@ -101,6 +102,7 @@ export function getGameState(id: string | number): Promise<{
 	laws?: Law[];
 	/** Agreed peace terms, shown under the laws. Best-effort server-side. */
 	treaties?: Treaty[];
+	truths?: Truth[];
 	rumors?: Rumor[];
 	/** The viewer's own markers for the "new" dots on Laws and Rumors. Best-effort
 	 *  server-side, so absent if that one query failed. */

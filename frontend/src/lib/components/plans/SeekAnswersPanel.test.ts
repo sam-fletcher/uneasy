@@ -355,24 +355,27 @@ describe('the pre-roll, before the dice', () => {
 		return render(SeekAnswersPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
 	}
 
-	it('gives the preparer the shared step: the prompt, a field, and a button that says it opens the roll', () => {
+	// Two fields since the owner's ruling of 2026-12-13: the research, then what was learned,
+	// which alone becomes a truth.
+	it('gives the preparer the shared step: two fields, and a button that says it opens the roll', () => {
 		const body = renderPreRoll({ seat: PREPARER });
 		const t = text(body);
-		expect(t).toContain('Restate your methods of research');
-		expect(body.match(/<textarea/g)).toHaveLength(1);
+		const methods = t.indexOf('Restate your methods of research');
+		expect(methods).toBeGreaterThan(-1);
+		expect(t.indexOf('Describe one thing you')).toBeGreaterThan(methods);
+		expect(body.match(/<textarea/g)).toHaveLength(2);
 		expect(body).toMatch(/<button[^>]*>\s*Post &amp; open the roll/);
 		// The button no longer says only "Submit" while it also casts the dice.
 		expect(body).not.toMatch(/<button[^>]*>\s*Submit\s*<\/button>/);
 		expect(t).toContain('The table reads this before anyone decides');
 	});
 
-	// Whether a pre-roll offers the preparation note back is still open for the plans
-	// that restate a draft; Seek Answers has always been written from scratch, and
-	// moving to the shared step must not change that. (The card above still quotes the
-	// note as a finished line; what is checked is that the step doesn't offer it back.)
-	it('starts the field blank: the step does not offer the preparation note back', () => {
+	// The research field asks for the same thing as the preparation note, so it starts from
+	// it (owner, 2026-12-13), and says so, as the other plans' pre-rolls do.
+	it('offers the preparation note back in the research field, as a sketch to change', () => {
 		const body = renderPreRoll({ seat: PREPARER });
-		expect(text(body)).not.toContain('Starts from your preparation note');
+		expect(body).toMatch(/<textarea[^>]*>old ledgers<\/textarea>/);
+		expect(text(body)).toContain('Starts from your preparation note');
 	});
 
 	it('shows everyone the difficulty, and the rank it comes from, before the dice', () => {

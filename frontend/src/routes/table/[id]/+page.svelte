@@ -82,6 +82,7 @@
 		Law,
 		Rumor,
 		Treaty,
+		Truth,
 		ChatPost,
 		RecordRow,
 		PresenceMember,
@@ -182,6 +183,7 @@
 	// Agreed peace terms, listed under the laws (migration 061).
 	let treaties = $state<Treaty[]>([]);
 	let rumors = $state<Rumor[]>([]);
+	let truths = $state<Truth[]>([]);
 	let members = $state<PresenceMember[]>([]);
 	// Durable per-seat presence ("last here 3h ago") and reminder reachability.
 	// Distinct from `members`, which is live socket state: this survives a
@@ -552,8 +554,10 @@
 	// asks "is anything on Laws new?" reads both: the dot, the report that
 	// clears it, and the re-read that catches up the writer.
 	const lawsTabEntries = $derived<Revisioned[]>([...laws, ...treaties]);
+	// The Rumors tab, likewise, lists rumors and truths under one marker.
+	const rumorsTabEntries = $derived<Revisioned[]>([...rumors, ...truths]);
 	const lawsNew = $derived(lawsSeenRev != null && hasNewEntries(lawsTabEntries, lawsSeenRev));
-	const rumorsNew = $derived(rumorsSeenRev != null && hasNewEntries(rumors, rumorsSeenRev));
+	const rumorsNew = $derived(rumorsSeenRev != null && hasNewEntries(rumorsTabEntries, rumorsSeenRev));
 	const paneMarks = $derived<PaneMarkState>(
 		paneMarksFor({
 			lawsNew,
@@ -656,7 +660,7 @@
 		const kind = recordTab;
 		const seen = kind === 'laws' ? lawsSeenRev : rumorsSeenRev;
 		if (seen == null) return;
-		const top = seenThrough(kind === 'laws' ? lawsTabEntries : rumors, seen);
+		const top = seenThrough(kind === 'laws' ? lawsTabEntries : rumorsTabEntries, seen);
 		if (top == null || top <= reportedSeen[kind]) return;
 		reportedSeen[kind] = top;
 		const report = kind === 'laws' ? markLawsSeen : markRumorsSeen;
@@ -686,7 +690,7 @@
 		for (const kind of ['laws', 'rumors'] as const) {
 			const seen = kind === 'laws' ? lawsSeenRev : rumorsSeenRev;
 			if (seen == null) continue;
-			const top = (kind === 'laws' ? lawsTabEntries : rumors).reduce((m, e) => Math.max(m, e.rev), 0);
+			const top = (kind === 'laws' ? lawsTabEntries : rumorsTabEntries).reduce((m, e) => Math.max(m, e.rev), 0);
 			if (top <= seen || top <= checkedTop[kind]) continue;
 			checkedTop[kind] = top;
 			clearTimeout(markerRereads[kind]);
@@ -828,6 +832,7 @@
 		laws: () => laws,
 		treaties: () => treaties,
 		rumors: () => rumors,
+		truths: () => truths,
 		toneTopics: () => toneTopics,
 		tonesLocked: () => tonesLocked,
 	});
@@ -985,6 +990,12 @@
 		},
 		set rumors(v) {
 			rumors = v;
+		},
+		get truths() {
+			return truths;
+		},
+		set truths(v) {
+			truths = v;
 		},
 		get secrets() {
 			return secrets;
@@ -1153,6 +1164,7 @@
 			laws,
 			treaties,
 			rumors,
+			truths,
 			members,
 			playerActivity,
 			secrets,
@@ -1191,6 +1203,7 @@
 		laws = s.laws;
 		treaties = s.treaties;
 		rumors = s.rumors;
+		truths = s.truths;
 		members = s.members;
 		playerActivity = s.playerActivity;
 		secrets = s.secrets;
@@ -1290,6 +1303,7 @@
 			if (data.laws) laws = data.laws;
 			if (data.treaties) treaties = data.treaties;
 			if (data.rumors) rumors = data.rumors;
+			if (data.truths) truths = data.truths;
 			// Assign-only, for the same reason as player_activity below: the
 			// payload is best-effort, and a resync that lost that one query
 			// shouldn't blank the dots.
@@ -1754,6 +1768,7 @@
 							{laws}
 							{treaties}
 							{rumors}
+							{truths}
 							{plans}
 							{players}
 							playerNames={playerNameMap}

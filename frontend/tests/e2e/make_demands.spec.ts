@@ -292,7 +292,8 @@ async function leverageHeld(f: H.MDFixture): Promise<number> {
 	await H.completeDemand(f);
 	await H.startTarget(f);
 	const cast = await H.call(f.api.alice, 'post', `/api/plans/${f.targetID}/seek-cast-roll`, {
-		narration: 'I read the ledgers.',
+		research: 'By candlelight.',
+		learned: 'I read the ledgers.',
 	});
 	await H.call(f.api.alice, 'post', `/api/rolls/${cast.roll.id}/skip-vote`);
 	return cast.roll.id;
@@ -565,7 +566,8 @@ async function performStepsOpen(f: H.MDFixture) {
 	await H.startTarget(f);
 	// The pre-roll is still the preparer's: perform_steps starts after the dice.
 	const cast = await H.call(f.api.alice, 'post', `/api/plans/${f.targetID}/seek-cast-roll`, {
-		narration: 'I read the ledgers.',
+		research: 'By candlelight.',
+		learned: 'I read the ledgers.',
 	});
 	await H.call(f.api.alice, 'post', `/api/rolls/${cast.roll.id}/skip-vote`);
 	await H.call(f.api.alice, 'post', '/api/dev/force-roll', { roll_id: cast.roll.id, result: 2 });

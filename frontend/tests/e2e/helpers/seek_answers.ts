@@ -146,12 +146,18 @@ export async function actingIDs(api: APIRequestContext, gameID: number): Promise
 }
 
 /** Alice types her pre-roll narration into the panel and casts; returns the roll. */
-export async function castFromUI(t: Table, narration: string): Promise<RollRow> {
+// The pre-roll's two fields, named by their labels.
+export const methodsField = (page: Page) => page.getByRole('textbox', { name: 'Restate your methods of research' });
+export const learnedField = (page: Page) =>
+	page.getByRole('textbox', { name: "Describe one thing you've learned while researching" });
+
+export async function castFromUI(t: Table, learned: string): Promise<RollRow> {
 	const { page } = t.alice;
-	await expect(page.getByText('What you learned')).toBeVisible({ timeout: 10_000 });
-	await page.getByPlaceholder('Where you have been looking').fill(narration);
+	await expect(methodsField(page)).toBeVisible({ timeout: 10_000 });
+	await methodsField(page).fill('I have been through the account books.');
+	await learnedField(page).fill(learned);
 	await page.getByRole('button', { name: 'Post & open the roll', exact: true }).click();
-	await expect(page.getByText('What you learned')).toHaveCount(0);
+	await expect(methodsField(page)).toHaveCount(0);
 	// Every table must have the roll before the caller settles it (see expectRollOpen).
 	await expectRollOpen(t.alice.page, t.bob.page, t.carol.page);
 	return activeRoll(t.alice.ctx.request, t.gameID);

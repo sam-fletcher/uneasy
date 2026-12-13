@@ -7,9 +7,14 @@
       2 TREATY …terms…
       RUMORS
       1 About ◆ name: …rumor…
+      2 TRUTH …a declared truth, or a question — its answer…
       TONES · not locked yet      only before the Main Event
       ■ INCLUDE topic · topic
       ■ NEVER topic
+
+  Truths follow the rumors, each marked TRUTH (owner, 2026-12-13): the card has no "N truths"
+  heading as the Rumors tab does, and a truth, which can't be contradicted, must never read as
+  hearsay.
 
   A fixed order, the record's own. No title line (the card is always the same one), no
   bylines, and no source on a rumor, not even "Unknown". Tones list only Include and Never,
@@ -19,7 +24,7 @@
 -->
 <script lang="ts">
 	import './peekCard.css';
-	import type { Asset, Law, Player, Rumor, ToneTopic, Treaty } from '#lib/api/index.js';
+	import type { Asset, Law, Player, Rumor, ToneTopic, Treaty, Truth } from '#lib/api/index.js';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
 	import { lockedTones } from '#lib/toneGroups.js';
@@ -29,6 +34,7 @@
 		laws: Pick<Law, 'id' | 'text' | 'addendum'>[];
 		treaties: Pick<Treaty, 'id' | 'terms'>[];
 		rumors: Pick<Rumor, 'id' | 'text' | 'target_asset_id'>[];
+		truths: Pick<Truth, 'id' | 'question' | 'text'>[];
 		toneTopics: ToneTopic[];
 		tonesLocked: boolean;
 		/** For a rumor's "About" line. */
@@ -38,7 +44,17 @@
 		maxHeight?: number | null;
 	}
 
-	const { laws, treaties, rumors, toneTopics, tonesLocked, assets, players, maxHeight = null }: Props = $props();
+	const {
+		laws,
+		treaties,
+		rumors,
+		truths,
+		toneTopics,
+		tonesLocked,
+		assets,
+		players,
+		maxHeight = null,
+	}: Props = $props();
 
 	const uid = $props.id();
 	const tones = $derived(lockedTones(toneTopics).groups.filter((g) => g.status !== 'avoid_detail'));
@@ -82,7 +98,7 @@
 
 		<section aria-labelledby="{uid}-rumors">
 			<h3 class="head" id="{uid}-rumors">Rumors</h3>
-			{#if rumors.length === 0}
+			{#if rumors.length === 0 && truths.length === 0}
 				<p class="empty">No rumors yet.</p>
 			{:else}
 				<ol class="entries">
@@ -96,6 +112,17 @@
 												<PlayerShape player={about.owner} label="{about.owner.display_name}’s" />
 											</span>{/if}<span class="about-name"><AssetName name={about.name} /></span>:
 									</span>{' '}{/if}{rumor.text}
+							</span>
+						</li>
+					{/each}
+					<!-- Truths follow the rumors, as on the Rumors tab, and the numbering runs on. -->
+					{#each truths as truth, i (truth.id)}
+						<li>
+							<span class="number" aria-hidden="true">{rumors.length + i + 1}</span>
+							<span class="words">
+								<span class="kind">Truth</span>{' '}{#if truth.question}<span class="question">
+										{truth.question}
+									</span>{' — '}{/if}{truth.text}
 							</span>
 						</li>
 					{/each}
@@ -188,7 +215,8 @@
 		margin-right: var(--space-1);
 	}
 	.addendum,
-	.about-name {
+	.about-name,
+	.question {
 		color: var(--color-text-secondary);
 	}
 	.about,

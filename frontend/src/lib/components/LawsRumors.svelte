@@ -25,6 +25,15 @@
   each with their shape. It comes from the server worked out from the accepted
   peace proposal, and counts toward the Laws tab's "new" dot like a law does.
 
+  Truths (a group of their own below the rumors, shown only when the table has
+  one): what a Seek Answers preparer learned before the roll, declared truths and
+  truthful answers (owner's ruling, 2026-12-13). A rumor can be disputed by
+  another; a truth can't be contradicted at all, so it must never read as
+  hearsay: the group's "N truths" heading says which they are, and no entry
+  repeats it. An answer is shown as its question and its answer. No byline (a
+  truth mustn't be read through who wrote it) and no Edit button. They count
+  toward the Rumors tab's "new" dot like a rumor does.
+
   A blue "new" dot starts an entry you haven't seen. The server keeps, per player
   and per list, the highest revision seen, and an edit draws a new revision, so an
   edit counts as new (lib/lawsRumorsSeen). The table page reports a list as seen
@@ -45,6 +54,7 @@
 		type Law,
 		type Rumor,
 		type Treaty,
+		type Truth,
 		type Plan,
 		type Player,
 	} from '#lib/api/index.js';
@@ -66,6 +76,8 @@
 		/** Agreed peace terms, listed below the laws. */
 		treaties?: Treaty[];
 		rumors: Rumor[];
+		/** Seek Answers' truths, listed below the rumors. */
+		truths?: Truth[];
 		plans: Plan[];
 		players: Player[];
 		playerNames: Map<number, string>;
@@ -83,6 +95,7 @@
 		laws,
 		treaties = [],
 		rumors,
+		truths = [],
 		plans,
 		players,
 		playerNames,
@@ -417,6 +430,25 @@
 				</ul>
 			{/if}
 		</section>
+		{#if truths.length > 0}
+			<!-- A group of its own, so a truth never reads as hearsay; its heading is the
+			     only mark, and there is no byline (owner, 2026-12-13). Plain entries. -->
+			<section class="lr-section" aria-label="Truths">
+				<p class="lr-count">{plural(truths.length, 'truth', 'truths')}</p>
+				<ul class="lr-list">
+					{#each truths as truth (truth.id)}
+						<li class="lr-item lr-truth">
+							<div class="lr-body">
+								<p class="lr-text">
+									{#if truth.question}<span class="lr-question">{truth.question}</span>{' — '}{/if}{truth.text}
+								</p>
+								{#if dotsFrom != null && isNewEntry(truth, dotsFrom)}<span class="lr-dot"><NewDot /></span>{/if}
+							</div>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 	{/if}
 </aside>
 
@@ -502,6 +534,14 @@
 		font-family: var(--font-serif);
 		font-size: var(--text-small);
 		line-height: 1.5;
+		color: var(--color-text-secondary);
+	}
+
+	/* With no byline row under it, a truth pads its own foot. */
+	.lr-truth {
+		padding-bottom: var(--space-3);
+	}
+	.lr-question {
 		color: var(--color-text-secondary);
 	}
 

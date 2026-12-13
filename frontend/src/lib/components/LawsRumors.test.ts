@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import LawsRumors from './LawsRumors.svelte';
 import { declarations, styleOf } from './shared/cssTestKit';
-import type { Asset, Law, Plan, Player, Rumor, Treaty } from '#lib/api/index.js';
+import type { Asset, Law, Plan, Player, Rumor, Treaty, Truth } from '#lib/api/index.js';
+import { text } from '#lib/testing/html.js';
 
 /*
  * The Laws and Rumors lists, rendered through svelte/server (no jsdom). Pinned:
@@ -86,6 +87,62 @@ function draw(over: Record<string, unknown> = {}) {
 const count = (html: string, cls: string) => html.match(new RegExp(`class="${cls}(?: [^"]*)?"`, 'g'))?.length ?? 0;
 /** The entries (`<li class="lr-item">`) of the markup. */
 const items = (html: string) => html.match(/<li class="lr-item[\s\S]*?<\/li>/g) ?? [];
+
+const truth = (id: number, rev: number, words: string, question: string | null = null): Truth => ({
+	id,
+	game_id: 1,
+	origin_plan_id: 9,
+	question,
+	text: words,
+	created_at: '',
+	rev,
+});
+
+/*
+ * Seek Answers' truths (owner's ruling, 2026-12-13): after the rumors, under a "N truths" heading
+ * so none reads as hearsay, an answer as its question and its answer. No entry repeats the word
+ * and none has a byline.
+ */
+describe('truths on the Rumors tab', () => {
+	const truths = [
+		truth(1, 6, 'The holdfast is empty.'),
+		truth(2, 8, 'Nobody. They were paid in promises.', 'Who paid the garrison last winter?'),
+	];
+	const drawn = (over: Record<string, unknown> = {}) =>
+		draw({ kind: 'rumors', rumors: [rumor(1, 5)], truths, ...over });
+
+	it('follow the rumors under their own heading, each its words alone', () => {
+		const html = drawn();
+		const [first, declared, answered] = items(html);
+		expect(text(first!)).toContain('Rumor number 1');
+		expect(text(declared!)).toBe('The holdfast is empty.');
+		expect(text(answered!)).toBe('Who paid the garrison last winter? — Nobody. They were paid in promises.');
+		const all = text(html);
+		expect(all.indexOf('2 truths')).toBeGreaterThan(all.indexOf('Rumor number 1'));
+		expect(all.indexOf('2 truths')).toBeLessThan(all.indexOf('The holdfast is empty.'));
+	});
+
+	it('wear the "new" dot above the marker the list opened with, at the end of the words', () => {
+		const [, seen, fresh] = items(drawn({ seenRumors: 6 }));
+		expect(seen).not.toContain('new-dot');
+		expect(fresh.indexOf('new-dot')).toBeGreaterThan(fresh.indexOf('paid in promises'));
+	});
+
+	it('cannot be edited, even by the writer of the rumor above them', () => {
+		const [own, declared, answered] = items(drawn({ currentPlayerID: 2 }));
+		expect(own).toContain('lr-edit');
+		expect(declared + answered).not.toContain('<button');
+	});
+
+	it('are listed with no rumors, and draw nothing when there are none', () => {
+		expect(text(draw({ kind: 'rumors', truths }))).toContain('No rumors yet. 2 truths');
+		expect(text(drawn({ truths: [] }))).not.toMatch(/truth/i);
+	});
+
+	it('stay off the Laws tab', () => {
+		expect(text(draw({ truths }))).not.toContain('holdfast');
+	});
+});
 
 describe('the "new" dot', () => {
 	const laws = [law(1, 3), law(2, 7), law(3, 9)];

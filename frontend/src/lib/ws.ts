@@ -127,6 +127,7 @@ export const EventTypes = {
 	LawEnacted: 'law.enacted',
 	LawUpdated: 'law.updated',
 	TreatyAgreed: 'treaty.agreed',
+	TruthDeclared: 'truth.declared',
 	RumorCreated: 'rumor.created',
 	RumorUpdated: 'rumor.updated',
 	RumorTakeConsentRequested: 'rumor.take_consent_requested',

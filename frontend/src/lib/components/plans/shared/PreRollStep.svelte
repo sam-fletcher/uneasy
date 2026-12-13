@@ -23,14 +23,15 @@
 	export interface PreRollField {
 		key: string;
 		label: string;
-		placeholder: string;
+		/** Left out where the label already says what to type. */
+		placeholder?: string;
 		/** The prep-time sketch this field starts from, when the prompt asks for the
 		 *  same thing. May arrive late (a kept secret is fetched). */
 		draft?: string | null;
 		rows?: number;
 		max: number;
-		/** The words become a law or a rumor on the record, so the "Laws, rumors and tones" link
-		 *  goes under the field. */
+		/** The words become a law, a rumor or a truth on the record, so the "Laws, rumors and
+		 *  tones" link goes under the field. */
 		onRecord?: boolean;
 		/** Set to false to leave out the line saying the field starts from the preparation note
 		 *  (the step's own prompt says so instead). */
@@ -45,8 +46,8 @@
 
 	interface Props {
 		title: string;
-		/** The rulebook's pre-roll wording. */
-		prompt: string;
+		/** The rulebook's pre-roll wording, unless the fields' labels say it between them. */
+		prompt?: string;
 		fields: PreRollField[];
 		/** Whether the viewer performs the step. */
 		canAct: boolean;
@@ -96,7 +97,7 @@
 {#if canAct}
 	<div class="pre-roll plan-form">
 		<p class="choices-header">{title}</p>
-		<p class="choices-note">{prompt}</p>
+		{#if prompt}<p class="choices-note">{prompt}</p>{/if}
 		{#snippet field(f: PreRollField)}
 			<label class="form-label">
 				<span class="form-label-text">{f.label}</span>

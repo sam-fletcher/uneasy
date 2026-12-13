@@ -330,6 +330,23 @@ export interface Rumor {
 	rev: number;
 }
 
+/** A truth known to the table: what a Seek Answers preparer learned before the roll,
+ *  a declared truth, or a truthful answer with its question (owner's ruling,
+ *  2026-12-13). The Rumors tab lists them after the rumors, in a group of their own.
+ *  Public and never edited. */
+export interface Truth {
+	id: number;
+	game_id: number;
+	origin_plan_id: number;
+	/** The question answered; null unless this is a truthful answer. */
+	question: string | null;
+	/** The declared truth, or the answer. */
+	text: string;
+	created_at: string;
+	/** See Law.rev. Compared with the rumors marker. */
+	rev: number;
+}
+
 /** The viewer's own "new" markers: the highest `rev` of each list they have
  *  seen. Private to them — mirrors `last_read_post_id` for chat. */
 export interface LawsRumorsSeen {

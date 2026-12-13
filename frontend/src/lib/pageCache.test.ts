@@ -24,6 +24,7 @@ function snap(overrides: Partial<TableSnapshot> = {}): TableSnapshot {
 		laws: [],
 		treaties: [],
 		rumors: [],
+		truths: [],
 		members: [],
 		playerActivity: [],
 		secrets: [],
