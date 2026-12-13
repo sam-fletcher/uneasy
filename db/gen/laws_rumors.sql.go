@@ -118,6 +118,12 @@ ack AS (
         AND l.rev > COALESCE(
           (SELECT s.rumors_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
     )
+    AND NOT EXISTS (
+      SELECT 1 FROM truths t
+      WHERE t.game_id = p.game_id
+        AND t.rev > COALESCE(
+          (SELECT s.rumors_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
+    )
   ON CONFLICT (player_id) DO UPDATE
     SET rumors_seen_rev = GREATEST(player_laws_rumors_seen.rumors_seen_rev, EXCLUDED.rumors_seen_rev)
 )
@@ -144,6 +150,7 @@ type CreateRumorParams struct {
 // hides its source (source_player_id is the public attribution and may be NULL
 // for a hidden one; writer_id is never stored). See CreateLaw for how the
 // writer's marker follows the rumor, and why that is part of this statement.
+// An unseen truth counts as unseen here: it shares the marker (migration 083).
 func (q *Queries) CreateRumor(ctx context.Context, arg CreateRumorParams) (Rumor, error) {
 	row := q.db.QueryRow(ctx, createRumor,
 		arg.GameID,
@@ -166,6 +173,78 @@ func (q *Queries) CreateRumor(ctx context.Context, arg CreateRumorParams) (Rumor
 		&i.CreatedAt,
 		&i.DisplayOrder,
 		&i.Rev,
+	)
+	return i, err
+}
+
+const createTruth = `-- name: CreateTruth :one
+
+WITH new_rev AS (
+  SELECT nextval('laws_rumors_rev_seq') AS rev
+),
+ack AS (
+  INSERT INTO player_laws_rumors_seen (player_id, rumors_seen_rev)
+  SELECT p.id, new_rev.rev
+  FROM players p, new_rev
+  WHERE p.id = $5::BIGINT
+    AND p.game_id = $1::BIGINT
+    AND NOT EXISTS (
+      SELECT 1 FROM rumors l
+      WHERE l.game_id = p.game_id AND l.is_active
+        AND l.rev > COALESCE(
+          (SELECT s.rumors_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM truths t
+      WHERE t.game_id = p.game_id
+        AND t.rev > COALESCE(
+          (SELECT s.rumors_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
+    )
+  ON CONFLICT (player_id) DO UPDATE
+    SET rumors_seen_rev = GREATEST(player_laws_rumors_seen.rumors_seen_rev, EXCLUDED.rumors_seen_rev)
+)
+INSERT INTO truths (game_id, origin_plan_id, question, text, author_id, rev)
+SELECT $1::BIGINT, $2::BIGINT,
+       $3::TEXT, $4::TEXT, $5::BIGINT, new_rev.rev
+FROM new_rev
+RETURNING id, game_id, origin_plan_id, question, text, author_id, rev, created_at
+`
+
+type CreateTruthParams struct {
+	GameID       int64   `db:"game_id" json:"game_id"`
+	OriginPlanID int64   `db:"origin_plan_id" json:"origin_plan_id"`
+	Question     *string `db:"question" json:"question"`
+	Text         string  `db:"text" json:"text"`
+	AuthorID     *int64  `db:"author_id" json:"author_id"`
+}
+
+// ── Truths ───────────────────────────────────────────────────────────
+// A Seek Answers truth (migration 083): what the preparer learned before the
+// roll, a declared truth, or a truthful answer with its question. Listed on the Rumors tab under the rumors, so it draws from
+// the same sequence and counts against the same marker.
+//
+// author_id is whoever typed it: the preparer, a Make Demands winner declaring in
+// their stead, or the answering player. It is stored, though nothing shows it, and
+// their marker follows the truth, as a rumor writer's does in CreateRumor. The
+// asker of a question did not type the answer, so it is new to them.
+func (q *Queries) CreateTruth(ctx context.Context, arg CreateTruthParams) (Truth, error) {
+	row := q.db.QueryRow(ctx, createTruth,
+		arg.GameID,
+		arg.OriginPlanID,
+		arg.Question,
+		arg.Text,
+		arg.AuthorID,
+	)
+	var i Truth
+	err := row.Scan(
+		&i.ID,
+		&i.GameID,
+		&i.OriginPlanID,
+		&i.Question,
+		&i.Text,
+		&i.AuthorID,
+		&i.Rev,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -324,6 +403,40 @@ func (q *Queries) ListRumors(ctx context.Context, gameID int64) ([]Rumor, error)
 	return items, nil
 }
 
+const listTruths = `-- name: ListTruths :many
+SELECT id, game_id, origin_plan_id, question, text, author_id, rev, created_at FROM truths WHERE game_id = $1 ORDER BY rev ASC
+`
+
+// A game's truths, oldest first. Public to the whole table.
+func (q *Queries) ListTruths(ctx context.Context, gameID int64) ([]Truth, error) {
+	rows, err := q.db.Query(ctx, listTruths, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Truth{}
+	for rows.Next() {
+		var i Truth
+		if err := rows.Scan(
+			&i.ID,
+			&i.GameID,
+			&i.OriginPlanID,
+			&i.Question,
+			&i.Text,
+			&i.AuthorID,
+			&i.Rev,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markLawsSeen = `-- name: MarkLawsSeen :one
 INSERT INTO player_laws_rumors_seen (player_id, laws_seen_rev)
 VALUES (
@@ -398,7 +511,11 @@ VALUES (
   $1,
   LEAST(
     $2::BIGINT,
-    COALESCE((SELECT max(rev) FROM rumors WHERE game_id = $3 AND is_active), 0)
+    GREATEST(
+      COALESCE((SELECT max(r.rev) FROM rumors r WHERE r.game_id = $3 AND r.is_active), 0),
+      -- Truths share the Rumors tab and its marker (migration 083).
+      COALESCE((SELECT max(t.rev) FROM truths t WHERE t.game_id = $3), 0)
+    )
   )
 )
 ON CONFLICT (player_id) DO UPDATE
@@ -412,7 +529,7 @@ type MarkRumorsSeenParams struct {
 	GameID       int64 `db:"game_id" json:"game_id"`
 }
 
-// MarkLawsSeen for rumors.
+// MarkLawsSeen for rumors: clamped to the game's newest rumor or truth rev.
 func (q *Queries) MarkRumorsSeen(ctx context.Context, arg MarkRumorsSeenParams) (int64, error) {
 	row := q.db.QueryRow(ctx, markRumorsSeen, arg.PlayerID, arg.RequestedRev, arg.GameID)
 	var rumors_seen_rev int64
@@ -517,6 +634,12 @@ ack AS (
       SELECT 1 FROM rumors l
       WHERE l.game_id = p.game_id AND l.is_active AND l.id <> target.id
         AND l.rev > COALESCE(
+          (SELECT s.rumors_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM truths t
+      WHERE t.game_id = p.game_id
+        AND t.rev > COALESCE(
           (SELECT s.rumors_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
     )
   ON CONFLICT (player_id) DO UPDATE

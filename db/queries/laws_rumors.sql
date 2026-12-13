@@ -107,6 +107,7 @@ SELECT * FROM laws WHERE id = $1;
 -- hides its source (source_player_id is the public attribution and may be NULL
 -- for a hidden one; writer_id is never stored). See CreateLaw for how the
 -- writer's marker follows the rumor, and why that is part of this statement.
+-- An unseen truth counts as unseen here: it shares the marker (migration 083).
 WITH new_rev AS (
   SELECT nextval('laws_rumors_rev_seq') AS rev
 ),
@@ -120,6 +121,12 @@ ack AS (
       SELECT 1 FROM rumors l
       WHERE l.game_id = p.game_id AND l.is_active
         AND l.rev > COALESCE(
+          (SELECT s.rumors_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM truths t
+      WHERE t.game_id = p.game_id
+        AND t.rev > COALESCE(
           (SELECT s.rumors_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
     )
   ON CONFLICT (player_id) DO UPDATE
@@ -165,6 +172,12 @@ ack AS (
         AND l.rev > COALESCE(
           (SELECT s.rumors_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
     )
+    AND NOT EXISTS (
+      SELECT 1 FROM truths t
+      WHERE t.game_id = p.game_id
+        AND t.rev > COALESCE(
+          (SELECT s.rumors_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
+    )
   ON CONFLICT (player_id) DO UPDATE
     SET rumors_seen_rev = GREATEST(player_laws_rumors_seen.rumors_seen_rev, EXCLUDED.rumors_seen_rev)
 )
@@ -173,6 +186,51 @@ SET text = sqlc.arg(text)::TEXT,
     rev = (SELECT rev FROM new_rev)
 WHERE id = sqlc.arg(id)::BIGINT
 RETURNING *;
+
+-- ── Truths ───────────────────────────────────────────────────────────
+
+-- name: CreateTruth :one
+-- A Seek Answers truth (migration 083): what the preparer learned before the
+-- roll, a declared truth, or a truthful answer with its question. Listed on the Rumors tab under the rumors, so it draws from
+-- the same sequence and counts against the same marker.
+--
+-- author_id is whoever typed it: the preparer, a Make Demands winner declaring in
+-- their stead, or the answering player. It is stored, though nothing shows it, and
+-- their marker follows the truth, as a rumor writer's does in CreateRumor. The
+-- asker of a question did not type the answer, so it is new to them.
+WITH new_rev AS (
+  SELECT nextval('laws_rumors_rev_seq') AS rev
+),
+ack AS (
+  INSERT INTO player_laws_rumors_seen (player_id, rumors_seen_rev)
+  SELECT p.id, new_rev.rev
+  FROM players p, new_rev
+  WHERE p.id = sqlc.narg(author_id)::BIGINT
+    AND p.game_id = sqlc.arg(game_id)::BIGINT
+    AND NOT EXISTS (
+      SELECT 1 FROM rumors l
+      WHERE l.game_id = p.game_id AND l.is_active
+        AND l.rev > COALESCE(
+          (SELECT s.rumors_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM truths t
+      WHERE t.game_id = p.game_id
+        AND t.rev > COALESCE(
+          (SELECT s.rumors_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
+    )
+  ON CONFLICT (player_id) DO UPDATE
+    SET rumors_seen_rev = GREATEST(player_laws_rumors_seen.rumors_seen_rev, EXCLUDED.rumors_seen_rev)
+)
+INSERT INTO truths (game_id, origin_plan_id, question, text, author_id, rev)
+SELECT sqlc.arg(game_id)::BIGINT, sqlc.arg(origin_plan_id)::BIGINT,
+       sqlc.narg(question)::TEXT, sqlc.arg(text)::TEXT, sqlc.narg(author_id)::BIGINT, new_rev.rev
+FROM new_rev
+RETURNING *;
+
+-- name: ListTruths :many
+-- A game's truths, oldest first. Public to the whole table.
+SELECT * FROM truths WHERE game_id = $1 ORDER BY rev ASC;
 
 -- ── "New" markers (migration 058) ────────────────────────────────────
 
@@ -215,13 +273,17 @@ ON CONFLICT (player_id) DO UPDATE
 RETURNING laws_seen_rev;
 
 -- name: MarkRumorsSeen :one
--- MarkLawsSeen for rumors.
+-- MarkLawsSeen for rumors: clamped to the game's newest rumor or truth rev.
 INSERT INTO player_laws_rumors_seen (player_id, rumors_seen_rev)
 VALUES (
   sqlc.arg(player_id),
   LEAST(
     sqlc.arg(requested_rev)::BIGINT,
-    COALESCE((SELECT max(rev) FROM rumors WHERE game_id = sqlc.arg(game_id) AND is_active), 0)
+    GREATEST(
+      COALESCE((SELECT max(r.rev) FROM rumors r WHERE r.game_id = sqlc.arg(game_id) AND r.is_active), 0),
+      -- Truths share the Rumors tab and its marker (migration 083).
+      COALESCE((SELECT max(t.rev) FROM truths t WHERE t.game_id = sqlc.arg(game_id)), 0)
+    )
   )
 )
 ON CONFLICT (player_id) DO UPDATE

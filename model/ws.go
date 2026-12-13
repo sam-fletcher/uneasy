@@ -86,6 +86,7 @@ const (
 	EventLawEnacted            = "law.enacted"             // PD: law created
 	EventLawUpdated            = "law.updated"             // law text/addendum edited
 	EventTreatyAgreed          = "treaty.agreed"           // Make War: peace terms accepted by all, kept as a treaty
+	EventTruthDeclared         = "truth.declared"          // SA: a truth declared, or a question answered
 	EventDecreeCouncilJoined   = "decree.council_joined"   // PD: player joined council
 	EventDecreeCouncilDeclined = "decree.council_declined" // PD: player declined to join
 	EventDecreeDebateStarted   = "decree.debate_started"   // PD: preparer opened the debate
@@ -511,6 +512,11 @@ type LawUpdatedPayload struct {
 // TreatyAgreedPayload is for EventTreatyAgreed. Public to the whole table.
 type TreatyAgreedPayload struct {
 	Treaty any `json:"treaty"` // dbgen.ListTreatiesRow
+}
+
+// TruthDeclaredPayload is for EventTruthDeclared. Public to the whole table.
+type TruthDeclaredPayload struct {
+	Truth any `json:"truth"` // dbgen.Truth
 }
 
 // RumorUpdatedPayload is for EventRumorUpdated (author edits).

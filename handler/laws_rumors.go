@@ -20,6 +20,11 @@ package handler
 // row carries a rev drawn from the same sequence, compared with the same
 // laws marker. They are read-only (no edit route exists), and public.
 //
+// Truths (migration 083). The Rumors tab also lists Seek Answers' declared
+// truths and truthful answers, and they count toward its "new" dot the same way,
+// against the rumors marker. Only Seek Answers writes them; they are read-only
+// and public.
+//
 // Hidden sources: the markers live in their own table, never on players (whose
 // rows every player receives), and the rumor row stores no editor. The only
 // thing a rumor's author or editor changes is their own marker row, which only
@@ -50,33 +55,42 @@ import (
 
 // ── Laws ──────────────────────────────────────────────────────────────────────
 
-// ListLaws handles GET /api/tables/{id}/laws.
+// ListLaws handles GET /api/tables/{id}/laws. Treaties are listed with the
+// laws: the Laws tab shows both, under one marker (migration 061).
 func ListLaws(s *db.Store) http.HandlerFunc {
+	return listRecordTab(s, "laws", s.Q.ListLaws, "treaties", s.Q.ListTreaties,
+		func(m dbgen.GetLawsRumorsSeenRow) int64 { return m.LawsSeenRev })
+}
+
+// listRecordTab serves one Public Record tab: its own list under key, the list
+// shown after it under extraKey, and the viewer's marker for the two together.
+func listRecordTab[E, X any](
+	s *db.Store,
+	key string, list func(context.Context, int64) ([]E, error),
+	extraKey string, extraList func(context.Context, int64) ([]X, error),
+	seenRev func(dbgen.GetLawsRumorsSeenRow) int64,
+) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		gameID, player, ok := parseGamePlayer(w, r, s.Q)
 		if !ok {
 			return
 		}
-		laws, err := s.Q.ListLaws(r.Context(), gameID)
+		entries, err := list(r.Context(), gameID)
 		if err != nil {
-			respondInternalErr(w, r, "could not list laws", err)
+			respondInternalErr(w, r, "could not list "+key, err)
 			return
 		}
-		// Treaties are listed with the laws: the Laws tab shows both, under one
-		// marker (migration 061).
-		treaties, err := s.Q.ListTreaties(r.Context(), gameID)
+		extra, err := extraList(r.Context(), gameID)
 		if err != nil {
-			respondInternalErr(w, r, "could not list treaties", err)
+			respondInternalErr(w, r, "could not list "+extraKey, err)
 			return
 		}
 		seen, err := s.Q.GetLawsRumorsSeen(r.Context(), player.ID)
 		if err != nil {
-			respondInternalErr(w, r, "could not load laws marker", err)
+			respondInternalErr(w, r, "could not load "+key+" marker", err)
 			return
 		}
-		respond(w, http.StatusOK, map[string]any{
-			"laws": laws, "treaties": treaties, "seen_rev": seen.LawsSeenRev,
-		})
+		respond(w, http.StatusOK, map[string]any{key: entries, extraKey: extra, "seen_rev": seenRev(seen)})
 	}
 }
 
@@ -175,25 +189,11 @@ func canEditLaw(ctx context.Context, q *dbgen.Queries, law *dbgen.Law, playerID 
 
 // ── Rumors ────────────────────────────────────────────────────────────────────
 
-// ListRumors handles GET /api/tables/{id}/rumors.
+// ListRumors handles GET /api/tables/{id}/rumors. Truths are listed with the
+// rumors: the Rumors tab shows both, under one marker (migration 083).
 func ListRumors(s *db.Store) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		gameID, player, ok := parseGamePlayer(w, r, s.Q)
-		if !ok {
-			return
-		}
-		rumors, err := s.Q.ListRumors(r.Context(), gameID)
-		if err != nil {
-			respondInternalErr(w, r, "could not list rumors", err)
-			return
-		}
-		seen, err := s.Q.GetLawsRumorsSeen(r.Context(), player.ID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load rumors marker", err)
-			return
-		}
-		respond(w, http.StatusOK, map[string]any{"rumors": rumors, "seen_rev": seen.RumorsSeenRev})
-	}
+	return listRecordTab(s, "rumors", s.Q.ListRumors, "truths", s.Q.ListTruths,
+		func(m dbgen.GetLawsRumorsSeenRow) int64 { return m.RumorsSeenRev })
 }
 
 // UpdateRumor handles PATCH /api/rumors/{rumorId}.
@@ -285,7 +285,8 @@ func MarkLawsSeen(s *db.Store) http.HandlerFunc {
 	})
 }
 
-// MarkRumorsSeen handles PUT /api/tables/{id}/seen/rumors. See MarkLawsSeen.
+// MarkRumorsSeen handles PUT /api/tables/{id}/seen/rumors. See MarkLawsSeen;
+// it is clamped to the game's newest rumor or truth.
 func MarkRumorsSeen(s *db.Store) http.HandlerFunc {
 	return markSeen(s, func(ctx context.Context, q *dbgen.Queries, gameID, playerID, rev int64) (int64, error) {
 		return q.MarkRumorsSeen(ctx, dbgen.MarkRumorsSeenParams{PlayerID: playerID, RequestedRev: rev, GameID: gameID})

@@ -73,11 +73,11 @@ func openPreRollRoll(
 //
 // Errors are swallowed, so the step goes ahead without its words on the record. Whether
 // anything else keeps the text depends on the plan: Spread Propaganda and Spread Rumors
-// store it in resolution_data, Seek Answers and Make Demands keep only a done flag. For
-// those a failed post is a lost narration, which is a gap for a caller outside a
-// transaction. Inside one (Make Demands' demand-narrate) a failed insert aborts the
-// transaction, so the next statement fails and the whole step rolls back: the words and
-// the roll go together or not at all.
+// store it in resolution_data, Seek Answers what was learned as a truth (migration 083), Make Demands
+// keeps only a done flag. For that one a failed post is a lost narration, which is a gap
+// for a caller outside a transaction. Inside one (demand-narrate, seek-cast-roll) a
+// failed insert aborts the transaction, so the next statement fails and the whole step
+// rolls back: the words and the roll go together or not at all.
 func postPlanNarration(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, authorID int64, body string) {
 	post, err := deps.Q.CreatePlayerMessage(ctx, dbgen.CreatePlayerMessageParams{
 		GameID:    plan.GameID,

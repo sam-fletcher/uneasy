@@ -68,15 +68,27 @@ func saDestroyAllResources(t *testing.T, h *planLifecycle) {
 	}
 }
 
+// saResearch and saLearned are what saCastRoll's preparer types in the pre-roll's two
+// fields, and saCastPost the one post made of them. What was learned is a truth, so
+// every Seek Answers cast through it starts with that one on the record.
+const (
+	saResearch = "I cross-referenced the ledgers."
+	saLearned  = "The seal was forged."
+	saCastPost = saResearch + "\n\n" + saLearned
+)
+
+// saCast is the cast route's body for them.
+func saCast() map[string]any {
+	return map[string]any{"research": saResearch, "learned": saLearned}
+}
+
 // saCastRoll drives POST /api/plans/{planId}/seek-cast-roll as the preparer: it posts
 // the pre-roll narration, closes the pre-roll step, and creates the dice roll.
 // Asserts 200 and returns the roll.
 func saCastRoll(t *testing.T, h *planLifecycle, planID int64) *dbgen.DiceRoll {
 	t.Helper()
 	path := "/api/plans/" + strconv.FormatInt(planID, 10) + "/seek-cast-roll"
-	code, body := h.post(h.preparerIdxFor(planID), path, map[string]any{
-		"narration": "I cross-referenced the ledgers, and learned the seal was forged.",
-	})
+	code, body := h.post(h.preparerIdxFor(planID), path, saCast())
 	require.Equalf(t, http.StatusOK, code, "cast-roll: %v", body)
 	rollBlob, _ := json.Marshal(body["roll"])
 	var roll dbgen.DiceRoll
@@ -461,14 +473,13 @@ func TestSeekAnswers_PreRoll_OpensWithoutRoll(t *testing.T) {
 	require.NotNil(t, rd.SeekAnswers)
 	assert.False(t, rd.SeekAnswers.PreRollDone, "pre-roll should still be open")
 
-	const narration = "I retraced my sources, and learned the envoy never arrived."
 	path := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/seek-cast-roll"
-	code, body := h.post(preparerIdx, path, map[string]any{"narration": narration})
+	code, body := h.post(preparerIdx, path, saCast())
 	require.Equalf(t, http.StatusOK, code, "cast-roll: %v", body)
 	require.NotNil(t, body["roll"], "cast-roll should return the created roll")
 
-	// pre_roll_done flipped, the roll now exists, and the narration is logged as
-	// the preparer's own post.
+	// pre_roll_done flipped, the roll now exists, and both fields are logged as the
+	// preparer's own post, research first.
 	rd = loadResolutionData(mustGetPlan(t, h, plan.ID).ResolutionData)
 	assert.True(t, rd.SeekAnswers.PreRollDone, "pre-roll should be closed after casting")
 	_, rollErr = h.q.GetDiceRollByPlanID(context.Background(), &plan.ID)
@@ -478,14 +489,14 @@ func TestSeekAnswers_PreRoll_OpensWithoutRoll(t *testing.T) {
 	require.NoError(t, err)
 	logged := false
 	for _, p := range posts {
-		if p.Body == narration && p.AuthorID != nil && *p.AuthorID == plan.PreparerID {
+		if p.Body == saCastPost && p.AuthorID != nil && *p.AuthorID == plan.PreparerID {
 			logged = true
 		}
 	}
 	assert.True(t, logged, "the preparer's pre-roll narration should be logged as their post")
 }
 
-// TestSeekAnswers_PreRoll_Guards proves cast-roll requires the narration, is
+// TestSeekAnswers_PreRoll_Guards proves cast-roll requires both fields, is
 // preparer-only, and rejects a second cast.
 func TestSeekAnswers_PreRoll_Guards(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
@@ -504,20 +515,27 @@ func TestSeekAnswers_PreRoll_Guards(t *testing.T) {
 
 	path := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/seek-cast-roll"
 
-	// Empty narration is rejected.
-	code, body := h.post(preparerIdx, path, map[string]any{"narration": "   "})
-	require.Equalf(t, http.StatusBadRequest, code, "empty narration must 400: %v", body)
+	// Either field left empty is rejected, as is nothing at all.
+	for name, words := range map[string]map[string]any{
+		"nothing":          {},
+		"no research":      {"learned": saLearned},
+		"nothing learned":  {"research": saResearch, "learned": "   "},
+		"an old tab blank": {"narration": "   "},
+	} {
+		code, body := h.post(preparerIdx, path, words)
+		require.Equalf(t, http.StatusBadRequest, code, "%s must 400: %v", name, body)
+	}
 
 	// Only the preparer may cast.
-	code, body = h.post(otherIdx, path, map[string]any{"narration": "not mine to cast"})
+	code, body := h.post(otherIdx, path, saCast())
 	require.Equalf(t, http.StatusForbidden, code, "non-preparer cast must 403: %v", body)
 
 	// First real cast succeeds.
-	code, body = h.post(preparerIdx, path, map[string]any{"narration": "methods restated; I learned X."})
+	code, body = h.post(preparerIdx, path, saCast())
 	require.Equalf(t, http.StatusOK, code, "first cast: %v", body)
 
 	// A second cast is rejected.
-	code, body = h.post(preparerIdx, path, map[string]any{"narration": "again"})
+	code, body = h.post(preparerIdx, path, saCast())
 	require.Equalf(t, http.StatusConflict, code, "second cast must 409: %v", body)
 }
 

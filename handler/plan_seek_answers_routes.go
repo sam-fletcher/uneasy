@@ -24,12 +24,14 @@ import (
 // global path namespace across plan types.)
 //
 // The pre-roll narration step: the preparer restates their research methods and
-// describes one thing they've learned so far. This route posts that narration as
-// the preparer's own scene post (anchored to the plan row), computes difficulty,
-// closes the pre-roll, and casts the dice. The narration is required — it is the
-// whole of the Seek Answers pre-roll.
+// describes one thing they've learned so far, typed apart. This route posts both as
+// the preparer's own scene post (anchored to the plan row), records what was learned
+// as a truth (listed on the Rumors tab; the research is only narration), computes
+// difficulty, closes the pre-roll, and casts the dice, all under the plan's row lock.
+// Both are required — they are the whole of the Seek Answers pre-roll.
 //
-// Request body: {"narration": "..."}
+// Request body: {"research": "...", "learned": "..."}, or {"narration": "..."} from a
+// tab that loaded before the two were split (see preRollWords).
 func saCastRollHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := saRequirePreparerResolving(w, r, deps.Q)
@@ -37,70 +39,94 @@ func saCastRollHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		var body struct {
-			Narration string `json:"narration"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			respondErr(w, http.StatusBadRequest, "invalid JSON")
-			return
-		}
-		narration, ok := textField(w, "narration", body.Narration, maxLongTextLen)
+		post, learned, ok := preRollWords(w, r)
 		if !ok {
-			return
-		}
-		if narration == "" {
-			respondErr(w, http.StatusBadRequest,
-				"restate your methods and describe one thing you've learned before casting")
 			return
 		}
 
 		ctx := r.Context()
+		var roll *dbgen.DiceRoll
+		var truth dbgen.Truth
+		err := saUpdateLocked(ctx, deps, plan.ID, func(tx *PlanDeps, resData *ResolutionData) error {
+			sa := resData.EnsureSeekAnswers()
+			if sa.PreRollDone {
+				return httpErr(http.StatusConflict, "the dice have already been cast")
+			}
+			difficulty, err := saHandler{}.ComputeDifficulty(ctx, tx.Q, plan, resData)
+			if err != nil {
+				return fmt.Errorf("could not compute difficulty: %w", err)
+			}
+			if roll, err = openPreRollRoll(ctx, tx, plan, difficulty); err != nil {
+				return fmt.Errorf("could not create dice roll: %w", err)
+			}
+			sa.PreRollDone = true
 
-		resData := loadResolutionData(plan.ResolutionData)
-		sa := resData.EnsureSeekAnswers()
-		if sa.PreRollDone {
-			respondErr(w, http.StatusConflict, "the dice have already been cast")
-			return
-		}
-		// Guard against a duplicate roll if cast-roll is somehow called twice
-		// before PreRollDone lands.
-		if existing, rErr := deps.Q.GetDiceRollByPlanID(ctx, &plan.ID); rErr == nil && existing.ID != 0 {
-			respondErr(w, http.StatusConflict, "a roll has already been created for this plan")
-			return
-		}
-
-		game, err := deps.Q.GetGameByID(ctx, plan.GameID)
+			// The preparer's own scene post, anchored to the plan row (the same shape
+			// Chronicle Histories uses for its scene).
+			postPlanNarration(ctx, tx, plan, player.ID, post)
+			// What they learned is a truth known to the table, so it is listed with the
+			// declared ones; how they researched it is not (owner's rulings, 2026-12-13).
+			if truth, err = tx.Q.CreateTruth(ctx, dbgen.CreateTruthParams{
+				GameID:       plan.GameID,
+				OriginPlanID: plan.ID,
+				Text:         learned,
+				// Only the preparer can cast, so this is them.
+				AuthorID: &player.ID,
+			}); err != nil {
+				return fmt.Errorf("could not record what was learned: %w", err)
+			}
+			return nil
+		})
 		if err != nil {
-			respondInternalErr(w, r, "could not load game", err)
-			return
-		}
-		difficulty, err := saHandler{}.ComputeDifficulty(ctx, deps.Q, plan, &resData)
-		if err != nil {
-			respondInternalErr(w, r, "could not compute difficulty", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
 
-		roll, err := createPlanRoll(ctx, deps.Q, deps.Manager, &game, plan, difficulty, plan.PreparerID)
-		if err != nil {
-			respondInternalErr(w, r, "could not create dice roll", err)
-			return
-		}
-
-		sa.PreRollDone = true
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not close pre-roll step", err)
-			return
-		}
-
-		// Log the preparer's pre-roll narration as their own scene post, anchored
-		// to the plan row (the same shape Chronicle Histories uses for its scene).
-		postPlanNarration(ctx, deps, plan, player.ID, narration)
-
+		broadcastEvent(deps.Manager, plan.GameID, model.EventTruthDeclared, model.TruthDeclaredPayload{Truth: truth})
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id": plan.ID,
 			"roll":    roll,
 		})
 	}
+}
+
+// preRollWords reads the cast route's body into the preparer's post (the research, then
+// what was learned) and the truth (what was learned). It has written the refusal when ok
+// is false.
+func preRollWords(w http.ResponseWriter, r *http.Request) (post, learned string, ok bool) {
+	var body struct {
+		Research string `json:"research"`
+		Learned  string `json:"learned"`
+		// The single field of a tab opened before the two were split, still running across
+		// the deploy. Its text can't be told apart, so it is the post and the truth whole,
+		// as it was then and as the backfill of older ones keeps it (migration 083).
+		Narration string `json:"narration"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		respondErr(w, http.StatusBadRequest, "invalid JSON")
+		return "", "", false
+	}
+	research, ok := textField(w, "research", body.Research, maxLongTextLen)
+	if !ok {
+		return "", "", false
+	}
+	learned, ok = textField(w, "learned", body.Learned, maxLongTextLen)
+	if !ok {
+		return "", "", false
+	}
+	whole, ok := textField(w, "narration", body.Narration, maxLongTextLen)
+	if !ok {
+		return "", "", false
+	}
+	if research == "" && learned == "" && whole != "" {
+		return whole, whole, true
+	}
+	if research == "" || learned == "" {
+		respondErr(w, http.StatusBadRequest,
+			"restate your methods and describe one thing you've learned before casting")
+		return "", "", false
+	}
+	return research + "\n\n" + learned, learned, true
 }
 
 // ── Break Resource ────────────────────────────────────────────────────────────
@@ -371,7 +397,7 @@ func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 // Request body: {"step": "break_resource" | "reveal_secret" | "mar_penalty"}
 func saForfeitStepHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		plan, ok := saRequireActorIdle(w, r, deps.Q)
+		plan, _, ok := saRequireActorIdle(w, r, deps.Q)
 		if !ok {
 			return
 		}
@@ -528,12 +554,13 @@ func saEligibleRevealTargetCount(ctx context.Context, deps *PlanDeps, plan *dbge
 // saDeclareTruthHandler handles POST /api/plans/:planId/declare-truth.
 //
 // The make-list option "Declare something true about the world." Narrative: the
-// preparer records the truth, which is logged at Default severity. (The "no
-// contradictions" constraint is social, enforced at the table.)
+// preparer records the truth, which is logged at Default severity and listed on
+// the Public Record's Rumors tab among the truths (owner's ruling, 2026-12-13).
+// (The "no contradictions" constraint is social, enforced at the table.)
 // Request body: {"text": "..."}
 func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		plan, ok := saRequireActorIdle(w, r, deps.Q)
+		plan, player, ok := saRequireActorIdle(w, r, deps.Q)
 		if !ok {
 			return
 		}
@@ -554,22 +581,38 @@ func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		sa := resData.EnsureSeekAnswers()
-		if int(sa.DeclareTruthDone) >= pickedChoiceCount(&resData, "declare_truth") {
-			respondErr(w, http.StatusConflict, "declare-truth already completed for this plan")
+		var truth dbgen.Truth
+		err := saUpdateLocked(ctx, deps, plan.ID, func(tx *PlanDeps, resData *ResolutionData) error {
+			sa := resData.EnsureSeekAnswers()
+			if sa.PendingQuestion != nil {
+				return httpErr(http.StatusConflict, saQuestionOutMsg)
+			}
+			if int(sa.DeclareTruthDone) >= pickedChoiceCount(resData, "declare_truth") {
+				return httpErr(http.StatusConflict, "declare-truth already completed for this plan")
+			}
+			var err error
+			if truth, err = tx.Q.CreateTruth(ctx, dbgen.CreateTruthParams{
+				GameID:       plan.GameID,
+				OriginPlanID: plan.ID,
+				Text:         text,
+				// Whoever typed it, a Make Demands stand-in included: editing, if it
+				// comes, is for their typos (owner's ruling, 2026-12-13).
+				AuthorID: &player.ID,
+			}); err != nil {
+				return fmt.Errorf("could not record declared truth: %w", err)
+			}
+			sa.DeclareTruthDone++
+			sa.DeclaredTruths = append(sa.DeclaredTruths, text)
+			return nil
+		})
+		if err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
 
 		saLog(ctx, deps, plan, model.SeverityDefault,
 			fmt.Sprintf("%s declared a truth: %s", demandActor(ctx, deps.Q, plan, plan.PreparerID), curlyQuote(text)))
-
-		sa.DeclareTruthDone++
-		sa.DeclaredTruths = append(sa.DeclaredTruths, text)
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not record declared truth", err)
-			return
-		}
+		broadcastEvent(deps.Manager, plan.GameID, model.EventTruthDeclared, model.TruthDeclaredPayload{Truth: truth})
 		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID})
 	}
 }
@@ -585,7 +628,7 @@ func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 // Request body: {"target_id": N, "question": "..."}
 func saAskQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		plan, ok := saRequireActorResolving(w, r, deps.Q)
+		plan, _, ok := saRequireActorResolving(w, r, deps.Q)
 		if !ok {
 			return
 		}
@@ -617,49 +660,46 @@ func saAskQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		resData := loadResolutionData(plan.ResolutionData)
-		sa := resData.EnsureSeekAnswers()
-		if sa.PendingQuestion != nil {
-			respondErr(w, http.StatusConflict, "resolve the pending question before asking another")
-			return
-		}
-		if int(sa.AskQuestionDone) >= pickedChoiceCount(&resData, "ask_question") {
-			respondErr(w, http.StatusConflict, "ask-question already completed for this plan")
-			return
-		}
-
-		// After a veto the book has the preparer "ask another in its stead" — another
-		// question, to the same player. Other targets stay open until a veto lands.
-		if v := sa.CurrentAskVetoedTargetID; v != 0 && body.TargetID != v {
-			respondErr(w, http.StatusUnprocessableEntity,
-				"your question was vetoed — ask that same player another question")
-			return
-		}
-
-		// The target may veto only the FIRST formulation, and only if they
-		// outrank the preparer on knowledge (lower rank number = higher status).
-		vetoable := false
-		if sa.CurrentAskVetoedTargetID == 0 {
-			targetRank, tErr := playerRankInCategory(ctx, deps.Q, plan.GameID, body.TargetID, model.CategoryKnowledge)
-			preparerRank, pErr := playerRankInCategory(
-				ctx,
-				deps.Q,
-				plan.GameID,
-				plan.PreparerID,
-				model.CategoryKnowledge,
-			)
-			if tErr == nil && pErr == nil && targetRank < preparerRank {
-				vetoable = true
+		var vetoable bool
+		err = saUpdateLocked(ctx, deps, plan.ID, func(tx *PlanDeps, resData *ResolutionData) error {
+			sa := resData.EnsureSeekAnswers()
+			if sa.PendingQuestion != nil {
+				return httpErr(http.StatusConflict, "resolve the pending question before asking another")
 			}
-		}
+			if int(sa.AskQuestionDone) >= pickedChoiceCount(resData, "ask_question") {
+				return httpErr(http.StatusConflict, "ask-question already completed for this plan")
+			}
 
-		sa.PendingQuestion = &gamepkg.SeekAnswersQuestion{
-			TargetID: body.TargetID,
-			Question: question,
-			Vetoable: vetoable,
-		}
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not record question", err)
+			// After a veto the book has the preparer "ask another in its stead" — another
+			// question, to the same player. Other targets stay open until a veto lands.
+			if v := sa.CurrentAskVetoedTargetID; v != 0 && body.TargetID != v {
+				return httpErr(http.StatusUnprocessableEntity,
+					"your question was vetoed — ask that same player another question")
+			}
+
+			// The target may veto only the FIRST formulation, and only if they
+			// outrank the preparer on knowledge (lower rank number = higher status).
+			if sa.CurrentAskVetoedTargetID == 0 {
+				targetRank, tErr := playerRankInCategory(ctx, tx.Q, plan.GameID, body.TargetID, model.CategoryKnowledge)
+				preparerRank, pErr := playerRankInCategory(
+					ctx,
+					tx.Q,
+					plan.GameID,
+					plan.PreparerID,
+					model.CategoryKnowledge,
+				)
+				vetoable = tErr == nil && pErr == nil && targetRank < preparerRank
+			}
+
+			sa.PendingQuestion = &gamepkg.SeekAnswersQuestion{
+				TargetID: body.TargetID,
+				Question: question,
+				Vetoable: vetoable,
+			}
+			return nil
+		})
+		if err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
 		// The question text lives in the plan's resolution_data, which the target
@@ -684,19 +724,25 @@ func saVetoQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		sa := resData.SeekAnswers
-		if sa == nil || sa.PendingQuestion == nil {
-			respondErr(w, http.StatusConflict, "no question is awaiting a response")
-			return
-		}
-		q := sa.PendingQuestion
-		if player.ID != q.TargetID {
-			respondErr(w, http.StatusForbidden, "only the player being asked may veto")
-			return
-		}
-		if !q.Vetoable {
-			respondErr(w, http.StatusConflict, "this question cannot be vetoed")
+		var q gamepkg.SeekAnswersQuestion
+		err := saUpdateLocked(ctx, deps, plan.ID, func(_ *PlanDeps, resData *ResolutionData) error {
+			sa := resData.SeekAnswers
+			if sa == nil || sa.PendingQuestion == nil {
+				return httpErr(http.StatusConflict, "no question is awaiting a response")
+			}
+			q = *sa.PendingQuestion
+			if player.ID != q.TargetID {
+				return httpErr(http.StatusForbidden, "only the player being asked may veto")
+			}
+			if !q.Vetoable {
+				return httpErr(http.StatusConflict, "this question cannot be vetoed")
+			}
+			sa.PendingQuestion = nil
+			sa.CurrentAskVetoedTargetID = q.TargetID
+			return nil
+		})
+		if err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
 
@@ -707,13 +753,6 @@ func saVetoQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 			playerDisplayName(ctx, deps.Q, player.ID), playerDisplayName(ctx, deps.Q, plan.PreparerID),
 			curlyQuote(q.Question),
 		))
-
-		sa.PendingQuestion = nil
-		sa.CurrentAskVetoedTargetID = q.TargetID
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not record veto", err)
-			return
-		}
 		// Clearing the pending question changes the preparer's panel (back to the
 		// ask form). Nudge non-actors to refetch the plan, since broadcastRowState
 		// alone won't refresh resolution_data on their clients.
@@ -727,7 +766,8 @@ func saVetoQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 // saAnswerQuestionHandler handles POST /api/plans/:planId/answer-question.
 //
 // The target answers the open question truthfully; the question and answer are
-// logged at Default severity and the ask-question pick is marked complete.
+// logged at Default severity, listed on the Rumors tab as a truth, and the
+// ask-question pick is marked complete.
 // Request body: {"answer": "..."}
 func saAnswerQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -752,34 +792,47 @@ func saAnswerQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		sa := resData.SeekAnswers
-		if sa == nil || sa.PendingQuestion == nil {
-			respondErr(w, http.StatusConflict, "no question is awaiting an answer")
-			return
-		}
-		q := sa.PendingQuestion
-		if player.ID != q.TargetID {
-			respondErr(w, http.StatusForbidden, "only the player being asked may answer")
+		var q gamepkg.SeekAnswersQuestion
+		var truth dbgen.Truth
+		err := saUpdateLocked(ctx, deps, plan.ID, func(tx *PlanDeps, resData *ResolutionData) error {
+			sa := resData.SeekAnswers
+			if sa == nil || sa.PendingQuestion == nil {
+				return httpErr(http.StatusConflict, "no question is awaiting an answer")
+			}
+			q = *sa.PendingQuestion
+			if player.ID != q.TargetID {
+				return httpErr(http.StatusForbidden, "only the player being asked may answer")
+			}
+			var err error
+			// The answerer wrote it, so it is new to the asker.
+			if truth, err = tx.Q.CreateTruth(ctx, dbgen.CreateTruthParams{
+				GameID:       plan.GameID,
+				OriginPlanID: plan.ID,
+				Question:     &q.Question,
+				Text:         answer,
+				AuthorID:     &player.ID,
+			}); err != nil {
+				return fmt.Errorf("could not record answer: %w", err)
+			}
+			sa.AnsweredQuestions = append(sa.AnsweredQuestions, gamepkg.SeekAnswersAnsweredQuestion{
+				TargetID: q.TargetID,
+				Question: q.Question,
+				Answer:   answer,
+			})
+			sa.PendingQuestion = nil
+			sa.CurrentAskVetoedTargetID = 0
+			sa.AskQuestionDone++
+			return nil
+		})
+		if err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
 
 		saLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf("%s asked %s: %s — they answered: %s",
 			demandActor(ctx, deps.Q, plan, plan.PreparerID), playerDisplayName(ctx, deps.Q, player.ID),
 			curlyQuote(q.Question), curlyQuote(answer)))
-
-		sa.AnsweredQuestions = append(sa.AnsweredQuestions, gamepkg.SeekAnswersAnsweredQuestion{
-			TargetID: q.TargetID,
-			Question: q.Question,
-			Answer:   answer,
-		})
-		sa.PendingQuestion = nil
-		sa.CurrentAskVetoedTargetID = 0
-		sa.AskQuestionDone++
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not record answer", err)
-			return
-		}
+		broadcastEvent(deps.Manager, plan.GameID, model.EventTruthDeclared, model.TruthDeclaredPayload{Truth: truth})
 		// The answer advances the preparer's sub-flow (ask_question_done++, pending
 		// cleared). Nudge non-actors to refetch the plan, since broadcastRowState
 		// alone won't refresh resolution_data on their clients.
@@ -788,6 +841,32 @@ func saAnswerQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID})
 	}
+}
+
+// saUpdateLocked runs change on the plan's state under its row lock and saves it
+// in the same transaction. change decides from the locked copy, so two requests
+// on one plan run one after the other and the second sees what the first did: a
+// pick can't be spent twice, a question can't be both answered and vetoed, a
+// question asked can't save over a truth declared beside it, the dice can't be
+// cast twice, and a refused request leaves no truth on the record. It gets only tx, never the
+// outer deps (broadcast_after_commit_test.go).
+func saUpdateLocked(
+	ctx context.Context, deps *PlanDeps, planID int64, change func(tx *PlanDeps, resData *ResolutionData) error,
+) error {
+	return deps.InTx(ctx, func(tx *PlanDeps) error {
+		plan, err := tx.Q.LockPlanForUpdate(ctx, planID)
+		if err != nil {
+			return fmt.Errorf("lock plan: %w", err)
+		}
+		if plan.Status != model.PlanResolving {
+			return httpErr(http.StatusConflict, "plan is not in resolving status")
+		}
+		resData := loadResolutionData(plan.ResolutionData)
+		if err := change(tx, &resData); err != nil {
+			return err
+		}
+		return saveResolutionData(ctx, tx.Q, planID, resData)
+	})
 }
 
 // saRequireResolving loads the plan + caller and checks it's a Seek Answers plan
@@ -836,16 +915,18 @@ func saRequirePreparerResolving(
 // via saRequirePreparerResolving.
 func saRequireActorResolving(
 	w http.ResponseWriter, r *http.Request, q *dbgen.Queries,
-) (*dbgen.Plan, bool) {
+) (*dbgen.Plan, *dbgen.Player, bool) {
 	plan, player, ok := saRequireResolving(w, r, q)
 	if !ok {
-		return nil, false
+		return nil, nil, false
 	}
 	if !requireResolutionActor(w, r.Context(), q, plan, player.ID) {
-		return nil, false
+		return nil, nil, false
 	}
-	return plan, true
+	return plan, player, true
 }
+
+const saQuestionOutMsg = "a question is out: wait until it is answered or vetoed before doing anything else"
 
 // saRefuseWhileQuestionOut answers 409 and reports true while a question is out.
 // A question pauses the plan until it is answered or vetoed (RULINGS, Seek
@@ -855,8 +936,7 @@ func saRequireActorResolving(
 func saRefuseWhileQuestionOut(w http.ResponseWriter, plan *dbgen.Plan) bool {
 	resData := loadPlanResolutionData(plan)
 	if sa := resData.SeekAnswers; sa != nil && sa.PendingQuestion != nil {
-		respondErr(w, http.StatusConflict,
-			"a question is out: wait until it is answered or vetoed before doing anything else")
+		respondErr(w, http.StatusConflict, saQuestionOutMsg)
 		return true
 	}
 	return false
@@ -874,13 +954,13 @@ func saRequireActorIdleOrRefuse(
 // for the make-list routes that must wait while a question is out.
 func saRequireActorIdle(
 	w http.ResponseWriter, r *http.Request, q *dbgen.Queries,
-) (*dbgen.Plan, bool) {
-	plan, ok := saRequireActorResolving(w, r, q)
+) (*dbgen.Plan, *dbgen.Player, bool) {
+	plan, player, ok := saRequireActorResolving(w, r, q)
 	if !ok {
-		return nil, false
+		return nil, nil, false
 	}
 	if saRefuseWhileQuestionOut(w, plan) {
-		return nil, false
+		return nil, nil, false
 	}
-	return plan, true
+	return plan, player, true
 }

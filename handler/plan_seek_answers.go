@@ -25,7 +25,7 @@ package handler
 // assets equal to (difficulty - result); the preparer chooses which ones.
 //
 // Extra routes:
-//   POST /api/plans/:planId/seek-cast-roll   {"narration": "..."}
+//   POST /api/plans/:planId/seek-cast-roll   {"research": "...", "learned": "..."}
 //   POST /api/plans/:planId/break-resource   {"asset_id": N, "marginalia_id": M}
 //   POST /api/plans/:planId/reveal-secret    {"asset_id": N}
 import (
