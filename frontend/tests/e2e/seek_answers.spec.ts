@@ -1,5 +1,13 @@
-import { test, expect, request as pwRequest, type APIRequestContext, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, stepHeading } from './helpers';
+import {
+	test,
+	expect,
+	request as pwRequest,
+	type APIRequestContext,
+	type BrowserContext,
+	type Locator,
+	type Page,
+} from './fixtures';
+import { cleanupGameAfterEach, expectHeading, openRecordTab, stepHeading } from './helpers';
 import { E2E } from './baseUrl';
 import * as sa from './helpers/seek_answers';
 import * as H from './helpers/make_demands';
@@ -149,7 +157,7 @@ test('seek answers: ask → veto → re-ask → answer each reach the other side
 
 	// ── Pre-roll: alice restates her methods and casts the dice ──────────────
 	const castRes = await aliceCtx.request.post(`/api/plans/${planID}/seek-cast-roll`, {
-		data: { narration: 'I cross-referenced the ledgers and the seal looks forged.' },
+		data: { research: 'I cross-referenced the ledgers.', learned: 'The seal looks forged.' },
 	});
 	expect(castRes.ok(), `cast-roll failed: ${await castRes.text()}`).toBeTruthy();
 	const { roll: castRoll } = (await castRes.json()) as { roll: RollRow };
@@ -295,7 +303,7 @@ test('seek answers pre-roll: preparer narrates, others wait, the Buffet is previ
 
 	// ── Pre-roll: no dice yet. The preparer is asked, and the button says it opens the roll.
 	// Everyone else sees her screen as a copy (the heading says whose move it is), and how hard the roll is. ──
-	await expect(alice.page.getByText('What you learned')).toBeVisible({ timeout: 10_000 });
+	await expect(sa.methodsField(alice.page)).toBeVisible({ timeout: 10_000 });
 	await expect(alice.page.getByRole('button', { name: 'Post & open the roll', exact: true })).toBeDisabled();
 	await expect(alice.page.getByRole('button', { name: 'Submit', exact: true })).toHaveCount(0);
 	for (const p of [alice, bob, carol]) {
@@ -303,13 +311,21 @@ test('seek answers pre-roll: preparer narrates, others wait, the Buffet is previ
 	}
 	for (const p of [bob, carol]) {
 		await expect(stepHeading(p.page)).toHaveText('Waiting on alice. Describe what was learned', { timeout: 10_000 });
-		// The actor's own form: the text box empty (resolution has no live drafts) and the button greyed out.
-		await expect(p.page.getByPlaceholder('Where you have been looking')).toHaveValue('');
+		// The actor's own form, greyed. The boxes are empty here because this seeded plan has no
+		// preparation note and resolution has no live drafts.
+		await expect(sa.methodsField(p.page)).toHaveValue('');
+		await expect(sa.learnedField(p.page)).toHaveValue('');
 		await expect(p.page.getByRole('button', { name: 'Post & open the roll', exact: true })).toBeDisabled();
 	}
 
+	// Both fields are needed: the research alone leaves the button shut.
+	await sa.methodsField(alice.page).fill('Through the account books.');
+	await expect(alice.page.getByRole('button', { name: 'Post & open the roll', exact: true })).toBeDisabled();
+
 	// Only the preparer may cast the dice.
-	const forged = await bob.ctx.request.post(`/api/plans/${t.planID}/seek-cast-roll`, { data: { narration: 'x' } });
+	const forged = await bob.ctx.request.post(`/api/plans/${t.planID}/seek-cast-roll`, {
+		data: { research: 'x', learned: 'y' },
+	});
 	expect(forged.status(), 'only the preparer may cast').toBe(403);
 
 	// ── The Buffet: collapsed by default, open to the bystander before any dice ──
@@ -335,7 +351,7 @@ test('seek answers pre-roll: preparer narrates, others wait, the Buffet is previ
 	const roll = await sa.castFromUI(t, MESSAGE);
 	expect(roll.result, 'dice are cast but not yet rolled out').toBeNull();
 	for (const p of [alice, bob, carol]) {
-		await expect(p.page.getByText('What you learned')).toHaveCount(0, { timeout: 10_000 });
+		await expect(sa.methodsField(p.page)).toHaveCount(0, { timeout: 10_000 });
 	}
 	await expect
 		.poll(async () => (await (await bob.ctx.request.get(`/api/tables/${t.gameID}/posts`)).text()).includes(MESSAGE), {
@@ -343,7 +359,9 @@ test('seek answers pre-roll: preparer narrates, others wait, the Buffet is previ
 		})
 		.toBe(true);
 	// A second cast is refused once the dice exist.
-	const again = await alice.ctx.request.post(`/api/plans/${t.planID}/seek-cast-roll`, { data: { narration: 'again' } });
+	const again = await alice.ctx.request.post(`/api/plans/${t.planID}/seek-cast-roll`, {
+		data: { research: 'again', learned: 'again' },
+	});
 	expect(again.status()).toBe(409);
 });
 
@@ -642,6 +660,77 @@ test('seek answers make: a question and its answer are told to the whole table, 
 		.toBe(true);
 });
 
+// Owner's ruling, 2026-12-13: a truth known to the table, what the preparer learned before the roll
+// included, is listed on the Public Record's Rumors tab under its own heading, and lights that
+// tab's dot for everyone but whoever wrote it.
+test('seek answers make: a truth and an answer join the Rumors tab live, new to everyone but the writer', async ({
+	browser,
+}) => {
+	const t = await sa.setUp(browser, track, openContexts, [0, 1, 2]);
+	const { alice, bob, carol } = t;
+	await sa.openTables(t);
+	// What the preparer learns is a truth too, so that field, and not the research's, carries the
+	// record's link.
+	const record = alice.page.locator('.pre-roll [data-record-peek]');
+	await expect(record).toHaveCount(1, { timeout: 10_000 });
+	const top = async (l: Locator) => (await l.boundingBox())!.y;
+	expect(await top(record)).toBeGreaterThan(await top(sa.learnedField(alice.page)));
+	const roll = await sa.castFromUI(t, MESSAGE);
+	await sa.forceRoll(alice.ctx.request, roll.id, { outcome: 'make', result: 2 });
+	await expect(alice.page.getByText('choose exactly 2')).toBeVisible({ timeout: 10_000 });
+	const commit = await alice.ctx.request.post(`/api/plans/${t.planID}/make-choice`, {
+		data: { result: 'make', choices: ['declare_truth', 'ask_question'] },
+	});
+	expect(commit.ok(), `commit: ${await commit.text()}`).toBeTruthy();
+
+	const chipDot = (page: Page) =>
+		page
+			.getByRole('navigation', { name: 'Public Record' })
+			.getByRole('button', { name: /Rumors/ })
+			.getByRole('img', { name: 'new rumors' });
+	const entries = (page: Page) => page.locator('.laws-rumors .lr-item');
+	const truths = (page: Page) => page.locator('.laws-rumors section[aria-label="Truths"] .lr-item');
+	// Everyone reads the seeded rumor first, so any dot from here on is a truth's.
+	for (const p of [alice, bob, carol]) {
+		await openRecordTab(p.page, 'Rumors');
+		await expect(entries(p.page).first()).toBeVisible();
+		await openRecordTab(p.page, 'Events');
+		await expect(chipDot(p.page)).toHaveCount(0);
+	}
+
+	// Alice hears her own truth and asks for her marker again, which has moved with it.
+	const reread = alice.page.waitForResponse((r) => r.url().endsWith('/rumors') && r.request().method() === 'GET');
+	const dt = await alice.ctx.request.post(`/api/plans/${t.planID}/declare-truth`, {
+		data: { text: 'The seal is warm.' },
+	});
+	expect(dt.ok(), `declare-truth: ${await dt.text()}`).toBeTruthy();
+	await expect(chipDot(carol.page)).toBeVisible({ timeout: 10_000 });
+	await reread;
+	await expect(chipDot(alice.page)).toHaveCount(0);
+	await openRecordTab(carol.page, 'Rumors');
+	await expect(truths(carol.page)).toHaveText([MESSAGE, 'The seal is warm.']);
+	await expect(truths(carol.page).last().getByRole('img', { name: 'new' })).toBeVisible();
+	await openRecordTab(carol.page, 'Events');
+	await expect(chipDot(carol.page)).toHaveCount(0);
+
+	const ask = await alice.ctx.request.post(`/api/plans/${t.planID}/ask-question`, {
+		data: { target_id: t.ids.bob, question: 'Who paid for the forged seal?' },
+	});
+	expect(ask.ok(), `ask: ${await ask.text()}`).toBeTruthy();
+	const ans = await bob.ctx.request.post(`/api/plans/${t.planID}/answer-question`, {
+		data: { answer: 'The treasurer.' },
+	});
+	expect(ans.ok(), `answer: ${await ans.text()}`).toBeTruthy();
+	// The answer is new to the asker.
+	await expect(chipDot(alice.page)).toBeVisible({ timeout: 10_000 });
+	await openRecordTab(alice.page, 'Rumors');
+	await expect(entries(alice.page).last()).toContainText('Who paid for the forged seal? — The treasurer.');
+	// It survives a reload: the state load carries the truths too.
+	await carol.page.reload();
+	await openRecordTab(carol.page, 'Rumors');
+	await expect(truths(carol.page)).toHaveCount(3);
+});
+
 test('seek answers make: a pick with no valid target is carried by the forfeit hatch, and the plan resolves', async ({
 	browser,
 }) => {
@@ -757,7 +846,8 @@ test('seek answers under perform_steps: the preparer sees the picker greyed out,
 	await H.completeDemand(f);
 	await H.startTarget(f);
 	const cast = await H.call(f.api.alice, 'post', `/api/plans/${f.targetID}/seek-cast-roll`, {
-		narration: 'I read the ledgers.',
+		research: 'By candlelight.',
+		learned: 'I read the ledgers.',
 	});
 	await H.call(f.api.alice, 'post', `/api/rolls/${cast.roll.id}/skip-vote`);
 	await H.call(f.api.alice, 'post', '/api/dev/force-roll', { roll_id: cast.roll.id, result: 2 });

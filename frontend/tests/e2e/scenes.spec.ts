@@ -456,7 +456,7 @@ test("the follow-up scene after a plan offers the plan's prompt as its idea, and
 	try {
 		const api = t.alice.ctx.request;
 		const cast = await api.post(`/api/plans/${t.planID}/seek-cast-roll`, {
-			data: { narration: 'I read the ledgers by candlelight.' },
+			data: { research: 'By candlelight.', learned: 'I read the ledgers by candlelight.' },
 		});
 		expect(cast.ok(), `cast: ${await cast.text()}`).toBeTruthy();
 		const roll = (await cast.json()).roll as sa.RollRow;

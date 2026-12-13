@@ -25,6 +25,7 @@ import type {
 	Law,
 	Rumor,
 	Treaty,
+	Truth,
 	Secret,
 	ChatPost,
 	SceneEntry,
@@ -84,6 +85,7 @@ export interface WSContext {
 	laws: Law[];
 	treaties: Treaty[];
 	rumors: Rumor[];
+	truths: Truth[];
 	/** Until when a secret written now can be revised ("Row 3"), as the server says it;
 	 *  null when it states no limit. */
 	secretRevisableUntil: string | null;
@@ -719,6 +721,16 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 				const idx = ctx.treaties.findIndex((t) => t.id === treaty.id);
 				ctx.treaties =
 					idx >= 0 ? ctx.treaties.map((t) => (t.id === treaty.id ? treaty : t)) : [...ctx.treaties, treaty];
+			}
+			break;
+		}
+		case EventTypes.TruthDeclared: {
+			// A declared truth or a truthful answer, listed on the Rumors tab. Public;
+			// replacing by id keeps a replay harmless.
+			const { truth } = msg.payload as { truth: Truth };
+			if (truth) {
+				const idx = ctx.truths.findIndex((t) => t.id === truth.id);
+				ctx.truths = idx >= 0 ? ctx.truths.map((t) => (t.id === truth.id ? truth : t)) : [...ctx.truths, truth];
 			}
 			break;
 		}

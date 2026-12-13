@@ -608,6 +608,17 @@ type ToneTopic struct {
 	Rev    int64                 `db:"rev" json:"rev"`
 }
 
+type Truth struct {
+	ID           int64              `db:"id" json:"id"`
+	GameID       int64              `db:"game_id" json:"game_id"`
+	OriginPlanID int64              `db:"origin_plan_id" json:"origin_plan_id"`
+	Question     *string            `db:"question" json:"question"`
+	Text         string             `db:"text" json:"text"`
+	AuthorID     *int64             `db:"author_id" json:"-"`
+	Rev          int64              `db:"rev" json:"rev"`
+	CreatedAt    pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
 type War struct {
 	ID           int64              `db:"id" json:"id"`
 	GameID       int64              `db:"game_id" json:"game_id"`

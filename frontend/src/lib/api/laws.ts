@@ -1,5 +1,5 @@
 import { apiFetch } from './client';
-import type { Law, LawsRumorsSeen, Rumor, Treaty } from './types';
+import type { Law, LawsRumorsSeen, Rumor, Treaty, Truth } from './types';
 
 export function listLaws(gameID: number): Promise<{ laws: Law[]; treaties: Treaty[]; seen_rev: number }> {
 	return apiFetch(`/tables/${gameID}/laws`);
@@ -12,7 +12,7 @@ export function updateLaw(lawID: number, patch: { text: string; addendum?: strin
 	});
 }
 
-export function listRumors(gameID: number): Promise<{ rumors: Rumor[]; seen_rev: number }> {
+export function listRumors(gameID: number): Promise<{ rumors: Rumor[]; truths: Truth[]; seen_rev: number }> {
 	return apiFetch(`/tables/${gameID}/rumors`);
 }
 

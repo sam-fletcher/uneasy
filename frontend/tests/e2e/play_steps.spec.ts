@@ -125,7 +125,7 @@ test('a roll open before its plan panel loads keeps the draft when it moves into
 
 	// The roll is open and past the vote, over the API, before bob's page loads.
 	const cast = await alice.ctx.request.post(`/api/plans/${t.planID}/seek-cast-roll`, {
-		data: { narration: 'I have learned the holdfast sits on an old smugglers road.' },
+		data: { research: 'Old maps.', learned: 'I have learned the holdfast sits on an old smugglers road.' },
 	});
 	expect(cast.ok(), await cast.text()).toBeTruthy();
 	const { roll } = await cast.json();
@@ -138,7 +138,7 @@ test('a roll open before its plan panel loads keeps the draft when it moves into
 	await bob.page.route('**/_app/immutable/**/*.js', async (route) => {
 		const res = await route.fetch();
 		const body = await res.text();
-		if (body.includes('What you learned')) await gate;
+		if (body.includes('Restate your methods of research')) await gate;
 		await route.fulfill({ response: res, body });
 	});
 	await bob.page.goto(`/table/${t.gameID}`);

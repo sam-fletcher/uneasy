@@ -628,7 +628,7 @@ async function resolveSeekAnswers(api: APIRequestContext, planID: number): Promi
 	const resolve = await api.post(`/api/plans/${planID}/resolve`);
 	expect(resolve.ok(), `resolve failed: ${await resolve.text()}`).toBeTruthy();
 	const cast = await api.post(`/api/plans/${planID}/seek-cast-roll`, {
-		data: { narration: 'I read the harbour ledgers by candlelight.' },
+		data: { research: 'By candlelight.', learned: 'I read the harbour ledgers by candlelight.' },
 	});
 	expect(cast.ok(), `cast failed: ${await cast.text()}`).toBeTruthy();
 	const { roll } = (await cast.json()) as { roll: { id: number } };

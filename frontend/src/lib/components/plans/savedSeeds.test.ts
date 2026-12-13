@@ -5,6 +5,7 @@ import { SAVED_OWNER_KEY, savedKey, writeSaved } from '#lib/savedText.svelte.js'
 import Amend from './decree/Amend.svelte';
 import Arrival from './introductions/Arrival.svelte';
 import NamePeers from './introductions/NamePeers.svelte';
+import SeekPreRoll from './seek/PreRoll.svelte';
 import PreRollStep from './shared/PreRollStep.svelte';
 
 /*
@@ -114,5 +115,36 @@ describe('the pre-roll fields', () => {
 	it.each(['null', '{"narration":5}', 'not json'])('falls back to the sketch on a saved %s', (stored) => {
 		save('plan:9:preroll', stored);
 		expect(preRoll({})).toMatch(/<textarea[^>]*>Sketched<\/textarea>/);
+	});
+});
+
+// Seek Answers' research field asks for what the preparation note already says, so it starts
+// from the note (owner, 2026-12-13). What was learned is new, and starts blank.
+describe('the Seek Answers pre-roll', () => {
+	const preRoll = (preparation_notes: string | null) => {
+		const body = draw(SeekPreRoll, {
+			ctx: {},
+			plan: { id: 9, preparation_notes },
+			scene: { isPreparer: true },
+		});
+		return [...body.matchAll(/<textarea[^>]*>([^<]*)<\/textarea>/g)].map((m) => m[1]);
+	};
+
+	it('opens the research on the preparation note, and what was learned blank', () => {
+		expect(preRoll('Old ledgers.')).toEqual(['Old ledgers.', '']);
+	});
+
+	it('keeps what the player has typed over the note', () => {
+		save('plan:9:preroll', JSON.stringify({ narration: 'The harbour books.' }));
+		expect(preRoll('Old ledgers.')).toEqual(['The harbour books.', '']);
+	});
+
+	it('stays empty once the player has cleared it', () => {
+		save('plan:9:preroll', JSON.stringify({ narration: '' }));
+		expect(preRoll('Old ledgers.')).toEqual(['', '']);
+	});
+
+	it('starts empty with no note', () => {
+		expect(preRoll(null)).toEqual(['', '']);
 	});
 });

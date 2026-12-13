@@ -62,6 +62,10 @@ sql:
             go_type:
               import: "uneasy/model"
               type: "FeedbackKind"
+          # A truth's author is stored for later and shown nowhere (owner,
+          # 2026-12-13), and truths rows are served straight to the client.
+          - column: "truths.author_id"
+            go_struct_tag: 'json:"-"'
           # scene_posts.system_data is served straight to the client (REST
           # + WS) as part of the raw dbgen struct. []byte marshals to a
           # base64 string; json.RawMessage marshals through as the object it

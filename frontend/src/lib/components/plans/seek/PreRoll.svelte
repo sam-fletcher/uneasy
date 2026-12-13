@@ -3,7 +3,11 @@
 
   OnResolve opens the plan with no roll; the preparer writes their pre-roll narration
   and casts via cast-roll, which posts it and creates the dice. The step is the shared
-  PreRollStep, so its button says it opens the roll. The narration is the preparer's
+  PreRollStep, so its button says it opens the roll. It asks in two fields, the research
+  and then what was learned, and only the second is a truth on the Public Record (owner,
+  2026-12-13). The research field starts from the preparation note ("Research methods and
+  topics", `plans.preparation_notes`, on the plan every player already receives), since it
+  asks for the same thing; what was learned starts blank. The narration is the preparer's
   own; only they get the form, and everyone else reads the open step's heading for
   whose move it is.
 -->
@@ -32,12 +36,13 @@
 
 	let preRollBusy = $state(false);
 	async function submitPreRoll(p: Plan, values: Record<string, string>, sent: () => void) {
-		const narration = (values.narration ?? '').trim();
-		if (preRollBusy || !narration) return;
+		const research = (values.narration ?? '').trim();
+		const learned = (values.learned ?? '').trim();
+		if (preRollBusy || !research || !learned) return;
 		preRollBusy = true;
 		error = '';
 		try {
-			const res = await castSeekAnswersRoll(p.id, narration);
+			const res = await castSeekAnswersRoll(p.id, research, learned);
 			sent();
 			if (res.roll) onRollCreated(res.roll);
 			onPlansChanged();
@@ -50,14 +55,26 @@
 </script>
 
 <PreRollStep
-	title="What you learned"
-	prompt="Restate your methods of research, then describe one thing that you've learned while researching."
+	title="Your research"
 	fields={[
 		{
+			// The key the single field saved under, so words half-typed across the
+			// deploy that split it are still here.
 			key: 'narration',
-			label: 'Your research',
-			placeholder: 'Where you have been looking, and what turned up.',
-			rows: 4,
+			// The two labels are the halves of the book's pre-roll line (owner, 2026-12-13).
+			label: 'Restate your methods of research',
+			// Offered back from the preparation (owner, 2026-12-13): PreRollStep shows it
+			// until the player types, marked as a sketch, and their own saved words win.
+			draft: plan.preparation_notes,
+			rows: 3,
+			max: TEXT_LIMITS.LONG_TEXT,
+		},
+		{
+			key: 'learned',
+			label: "Describe one thing you've learned while researching",
+			// The words join the Rumors tab as a truth (owner, 2026-12-13).
+			onRecord: true,
+			rows: 3,
 			max: TEXT_LIMITS.LONG_TEXT,
 		},
 	]}

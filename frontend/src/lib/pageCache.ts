@@ -23,6 +23,7 @@ import type {
 	Law,
 	Rumor,
 	Treaty,
+	Truth,
 	ChatPost,
 	RecordRow,
 	PresenceMember,
@@ -70,6 +71,7 @@ export interface TableSnapshot {
 	laws: Law[];
 	treaties: Treaty[];
 	rumors: Rumor[];
+	truths: Truth[];
 	members: PresenceMember[];
 	playerActivity: PlayerActivity[];
 	secrets: Secret[];

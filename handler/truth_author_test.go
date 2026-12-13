@@ -1,0 +1,31 @@
+package handler
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	dbgen "uneasy/db/gen"
+	"uneasy/model"
+)
+
+// A truth has no byline: its author is stored for later and leaves the server nowhere
+// (owner, 2026-12-13). GET /state, GET /rumors and truth.declared all marshal the row
+// itself, so the row's own tags are what keep it in.
+func TestATruthNeverCarriesItsAuthorOut(t *testing.T) {
+	author := int64(987654)
+	truth := dbgen.Truth{ID: 1, Text: "The hold is empty.", AuthorID: &author}
+
+	for name, sent := range map[string]any{
+		"listed":    []dbgen.Truth{truth},
+		"broadcast": model.TruthDeclaredPayload{Truth: truth},
+	} {
+		raw, err := json.Marshal(sent)
+		require.NoError(t, err)
+		assert.Contains(t, string(raw), "The hold is empty.", name)
+		assert.NotContains(t, string(raw), "author", name)
+		assert.NotContains(t, string(raw), "987654", name)
+	}
+}

@@ -9,5 +9,6 @@ the scene (this goes to the chat)".
 It is left without the "Laws, rumors and tones" link, as a roll's narration.
 If what it says binds later play, it should get the link.
 
-A sibling of [seek-preroll-learned-truth](seek-preroll-learned-truth.md),
-about the Seek Answers pre-roll's "one thing you've learned".
+The Seek Answers pre-roll is the nearest case: the owner ruled (2026-12-13)
+that its "one thing you've learned" is a truth, listed on the Rumors tab, with
+the link under its field.

@@ -14,6 +14,11 @@ blob and both pass the guard ("this step has not run yet"), so a step can apply 
 write is lost. Whether any of them does harm depends on the route's side effects (an asset broken or
 leveraged before the save, a die minted); none has been reproduced.
 
+**Locked since:** Seek Answers' `seek-cast-roll`, `declare-truth`, `ask-question`, `answer-question` and
+`veto-question` (`saUpdateLocked`), because each truth is now a row of its own (migration 083). Its
+`break-resource`, `reveal-secret` and forfeit routes are still unlocked: one of them racing a declare could save
+over the plan's copy of the truth, leaving it on the Rumors tab while the plan counts the pick as unspent.
+
 **The fix, if the owner wants it:** a small helper (`withLockedPlan(ctx, deps, planID, func(q, locked) error)`
 over `deps.InTx` and `LockPlanForUpdate`) so each route is a few lines to convert, and a static test beside
 `TestPlanStateSavedThroughOnePath` that fails a `saveResolutionData` call outside such a transaction unless

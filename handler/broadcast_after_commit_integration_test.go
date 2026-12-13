@@ -524,6 +524,73 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				}
 			},
 		},
+		{
+			// The pre-roll: the post, the roll, what was learned and the closed step
+			// are one transaction.
+			name: "seek_answers seek-cast-roll", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				plan, prepIdx := saOpenPreRoll(t, h)
+				return heldRoute{
+					idx: prepIdx, path: saPath(plan.ID, "seek-cast-roll"), okCode: http.StatusOK, plan: true,
+					body:      saCast(),
+					unchanged: func(t *testing.T) { saRequireNothingLearned(t, h, plan.ID) },
+				}
+			},
+		},
+		{
+			// A declared truth: the truth row, the writer's marker and the plan's done
+			// count are one transaction, and the truth's log line and event follow it.
+			name: "seek_answers declare-truth", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				plan, prepIdx, _ := saPrepareToRoll(t, h, "make", 1)
+				h.makeChoice(plan.ID, "make", []string{"declare_truth"})
+				return heldRoute{
+					idx: prepIdx, path: saPath(plan.ID, "declare-truth"), okCode: http.StatusOK, plan: true,
+					body:      map[string]any{"text": "The crown is bankrupt."},
+					unchanged: func(t *testing.T) { saRequireNoTruth(t, h, plan.ID) },
+				}
+			},
+		},
+		{
+			name: "seek_answers ask-question", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				plan, prepIdx, _ := saPrepareToRoll(t, h, "make", 1)
+				h.makeChoice(plan.ID, "make", []string{"ask_question"})
+				targetID := h.tg.Players[(prepIdx+1)%len(h.tg.Players)].ID
+				return heldRoute{
+					idx: prepIdx, path: saPath(plan.ID, "ask-question"), okCode: http.StatusOK, plan: true,
+					body: map[string]any{"target_id": targetID, "question": "Who paid the garrison?"},
+					unchanged: func(t *testing.T) {
+						rd := loadResolutionData(mustGetPlan(t, h, plan.ID).ResolutionData)
+						require.Nil(t, rd.SeekAnswers.PendingQuestion, "the rolled-back question was saved")
+					},
+				}
+			},
+		},
+		{
+			name: "seek_answers answer-question", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				plan, targetIdx := saAskedQuestion(t, h)
+				return heldRoute{
+					idx: targetIdx, path: saPath(plan.ID, "answer-question"), okCode: http.StatusOK, plan: true,
+					body:      map[string]any{"answer": "Nobody."},
+					unchanged: func(t *testing.T) { saRequireNoTruth(t, h, plan.ID) },
+				}
+			},
+		},
+		{
+			name: "seek_answers veto-question", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				plan, targetIdx := saAskedQuestion(t, h)
+				return heldRoute{
+					idx: targetIdx, path: saPath(plan.ID, "veto-question"), okCode: http.StatusOK, plan: true,
+					unchanged: func(t *testing.T) {
+						rd := loadResolutionData(mustGetPlan(t, h, plan.ID).ResolutionData)
+						require.NotNil(t, rd.SeekAnswers.PendingQuestion, "the rolled-back veto cleared the question")
+					},
+				}
+			},
+		},
 	}
 	// Recorded from origin/main before the change (BROADCAST_BASELINE=1).
 	const (
@@ -539,6 +606,14 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		"clandestinely_liaise redelay-reveal": {model.EventRevealSubmitted, model.EventRevealComplete,
 			model.EventPlanPrepared, post, post, model.EventLiaisePhaseChanged, model.EventPlanResolved, post, post,
 			model.EventSceneEnded, rowState},
+		// The single pick is spent, so the plan resolves itself after the handler returns.
+		"seek_answers seek-cast-roll": {model.EventRollCreated, model.EventScenePostCreated, model.EventTruthDeclared,
+			rowState},
+		"seek_answers declare-truth": {post, model.EventTruthDeclared, model.EventPlanResolved, post, rowState},
+		"seek_answers answer-question": {post, model.EventTruthDeclared, model.EventPlanChoiceApplied, rowState,
+			model.EventPlanResolved, post, rowState},
+		"seek_answers veto-question": {post, model.EventPlanChoiceApplied, rowState},
+		"seek_answers ask-question":  {model.EventPlanChoiceApplied, rowState},
 		"reveals submit (delay face)": {model.EventRevealSubmitted, model.EventRevealComplete, model.EventPlanPrepared,
 			post, model.EventFocusChanged, post, model.EventRowAdvanced, post, rowState, rowState},
 		"make_introductions introductions-mar broken_journey": {model.EventAssetCreated, post, torn, grant, post,

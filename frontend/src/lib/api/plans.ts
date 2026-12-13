@@ -258,13 +258,18 @@ type PlanEcho = { plan_id: number } & Record<string, unknown>;
 
 /**
  * Seek Answers — the pre-roll narration step: the preparer restates their
- * research methods and describes one thing they've learned so far. The server
- * posts that narration as the preparer's scene post and casts the dice.
+ * research methods and describes one thing they've learned so far, in two fields.
+ * The server posts both as the preparer's scene post, records what was learned as
+ * a truth, and casts the dice.
  */
-export function castSeekAnswersRoll(planID: number, narration: string): Promise<{ plan_id: number; roll?: DiceRoll }> {
+export function castSeekAnswersRoll(
+	planID: number,
+	research: string,
+	learned: string,
+): Promise<{ plan_id: number; roll?: DiceRoll }> {
 	return apiFetch(`/plans/${planID}/seek-cast-roll`, {
 		method: 'POST',
-		body: JSON.stringify({ narration }),
+		body: JSON.stringify({ research, learned }),
 	});
 }
 

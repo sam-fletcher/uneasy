@@ -111,6 +111,27 @@ describe('treaty.agreed', () => {
 	});
 });
 
+describe('truth.declared', () => {
+	const truth = (id: number, text: string, question: string | null = null) => ({
+		id,
+		game_id: 1,
+		origin_plan_id: 9,
+		question,
+		text,
+		rev: 12 + id,
+		created_at: '',
+	});
+
+	it('adds the truth to the Rumors tab without a reload, and a replay changes nothing', () => {
+		const ctx = makeCtx({ truths: [] });
+		handleWSMessage(ctx, { type: EventTypes.TruthDeclared, payload: { truth: truth(3, 'The hold is empty.') } });
+		handleWSMessage(ctx, { type: EventTypes.TruthDeclared, payload: { truth: truth(3, 'The hold is empty.') } });
+		expect(ctx.truths.map((t) => t.id)).toEqual([3]);
+		handleWSMessage(ctx, { type: EventTypes.TruthDeclared, payload: { truth: truth(4, 'Nobody.', 'Who paid?') } });
+		expect(ctx.truths.map((t) => t.text)).toEqual(['The hold is empty.', 'Nobody.']);
+	});
+});
+
 describe('plan.prepared record sync', () => {
 	it('adds the prepared plan to its record row without a reload', () => {
 		const ctx = makeCtx();

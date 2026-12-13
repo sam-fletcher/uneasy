@@ -113,6 +113,7 @@
 		void record?.laws().length;
 		void record?.treaties().length;
 		void record?.rumors().length;
+		void record?.truths().length;
 		void record?.toneTopics().map((t) => t.status);
 		// Untracked: measuring reads and writes where the card is, and must not re-run itself.
 		untrack(measure);
@@ -245,6 +246,7 @@
 					laws={record.laws()}
 					treaties={record.treaties()}
 					rumors={record.rumors()}
+					truths={record.truths()}
 					toneTopics={record.toneTopics()}
 					tonesLocked={record.tonesLocked()}
 					assets={record.assets()}

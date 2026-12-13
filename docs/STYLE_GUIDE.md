@@ -562,6 +562,11 @@ for controls, and a record is read, not pressed. `PublicRecord.svelte` and
   name (`WarName`: the barbute and the red the war carries everywhere) and "Agreed by" with each
   player who agreed (shape and name). It has **no Edit button**: everyone agreed to those words.
   It counts toward the Laws tab's "new" dot and draws its own dot as a law does.
+- **Truths** are a group of their own below the rumors, shown only when the table has one, under
+  "1 truth". The heading is the only mark: no entry repeats TRUTH there (the "Laws, rumors and
+  tones" card, which has no such heading, marks each one). A truth is its words alone, a question
+  before its answer in `--color-text-secondary`, with **no byline and no Edit button**. It counts
+  toward the Rumors tab's "new" dot and draws its own dot as a rumor does.
 
 ## Typography
 
@@ -690,8 +695,9 @@ with `assetMark(id, name)` (0 for a name with no asset yet), the post carries th
 
 **The "Laws, rumors and tones" link** (DECISIONS "Laws, rumors and tones while writing", owner,
 2026-12-12) goes under every field that states a new fact later play has to keep to: a law or
-treaty, a rumor, a marginalia, a Seek Answers truth or answer, a scene's situation. Not a name, a
-secret, a question, chat, a roll's narration or a scene's record line. `RecordField` places it.
+treaty, a rumor, a marginalia, a Seek Answers truth or answer (what the preparer learned before the
+roll included), a scene's situation. Not a name, a secret, a question, chat, any other roll's
+narration or a scene's record line. `RecordField` places it.
 
 - **It reads as a pressable name** (the same underline and states), in `--color-text-secondary` at
   `--text-label`, upright, since italic means an asset.

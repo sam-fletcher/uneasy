@@ -263,6 +263,9 @@ type gameStateReads struct {
 	// Agreed peace terms, which the Laws tab shows under the laws (migration 061).
 	treaties   []dbgen.ListTreatiesRow
 	treatiesOK bool
+	// Seek Answers' truths, which the Rumors tab shows under the rumors (migration 083).
+	truths     []dbgen.Truth
+	truthsOK   bool
 	rankings   []dbgen.Ranking
 	rankingsOK bool
 	// The plan tokens the Rankings sheet's After board is projected from.
@@ -343,6 +346,12 @@ func loadGameStateReads(ctx context.Context, q *dbgen.Queries, game dbgen.Game, 
 		var e error
 		out.treaties, e = q.ListTreaties(ctx, gameID)
 		out.treatiesOK = e == nil
+	})
+	// Truths ride with the rumors in the same way.
+	run(func() {
+		var e error
+		out.truths, e = q.ListTruths(ctx, gameID)
+		out.truthsOK = e == nil
 	})
 	// How far the viewer has read each list, for the "new" dots. Best-effort:
 	// without it the client shows nothing as new rather than everything.
@@ -443,6 +452,9 @@ func GetGameState(s *db.Store) http.HandlerFunc {
 		}
 		if reads.treatiesOK {
 			result["treaties"] = reads.treaties
+		}
+		if reads.truthsOK {
+			result["truths"] = reads.truths
 		}
 		if reads.seenOK {
 			// "rankings" is the last rank update seen (null: none), the podium's

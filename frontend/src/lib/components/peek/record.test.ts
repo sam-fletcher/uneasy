@@ -7,7 +7,7 @@ import RecordField from '#lib/components/shared/RecordField.svelte';
 import RecordLink from '#lib/components/shared/RecordLink.svelte';
 import { PEEK_DATA_KEY, PEEK_LAYER_KEY } from '#lib/assetPeek.svelte.js';
 import { text } from '#lib/testing/html.js';
-import type { Asset, Law, Player, Rumor, ToneTopic, ToneTopicStatus, Treaty } from '#lib/api/index.js';
+import type { Asset, Law, Player, Rumor, ToneTopic, ToneTopicStatus, Treaty, Truth } from '#lib/api/index.js';
 
 /*
  * The "Laws, rumors and tones" link and the card it opens (DECISIONS "Screen anatomy" > "Laws,
@@ -23,6 +23,7 @@ const law = (id: number, words: string, addendum: string | null = null) =>
 const treaty = (id: number, terms: string) => ({ id, terms, agreed_by: [7] }) as unknown as Treaty;
 const rumor = (id: number, words: string, over: Partial<Rumor> = {}) =>
 	({ id, text: words, target_asset_id: null, source_player_id: null, ...over }) as Rumor;
+const truth = (id: number, words: string, question: string | null = null) => ({ id, text: words, question }) as Truth;
 const tone = (id: number, topic: string, status: ToneTopicStatus, mine: ToneTopicStatus = 'default') =>
 	({ id, game_id: 1, topic, status, my_status: mine }) as ToneTopic;
 
@@ -33,6 +34,7 @@ const full = {
 		rumor(1, 'Was won at cards.', { target_asset_id: 1, source_player_id: 7 }),
 		rumor(2, 'Two columns for every tax.'),
 	],
+	truths: [truth(1, 'The hold is empty.'), truth(2, 'Nobody.', 'Who paid?')],
 	toneTopics: [
 		tone(1, 'Duels', 'include', 'never'),
 		tone(2, 'Betrayal', 'include'),
@@ -61,6 +63,7 @@ describe('the card', () => {
 			'Laws 1 No private armies. 2 Send one child to court …but not the heir ' +
 				'3 Treaty The ford belongs to neither side. ' +
 				'Rumors 1 About Harrow Keep : Was won at cards. 2 Two columns for every tax. ' +
+				'3 Truth The hold is empty. 4 Truth Who paid? — Nobody. ' +
 				'Tones Include Duels · Betrayal Never Harm to children',
 		);
 	});
@@ -94,8 +97,16 @@ describe('the card', () => {
 	});
 
 	it('says so for each empty section', () => {
-		const words = text(card({ laws: [], treaties: [], rumors: [], toneTopics: [tone(3, 'Plague', 'avoid_detail')] }));
+		const words = text(
+			card({ laws: [], treaties: [], rumors: [], truths: [], toneTopics: [tone(3, 'Plague', 'avoid_detail')] }),
+		);
 		expect(words).toBe('Laws No laws yet. Rumors No rumors yet. Tones No tones set yet.');
+	});
+
+	it('lists a truth where there are no rumors, without saying there are none', () => {
+		const words = text(card({ rumors: [] }));
+		expect(words).toContain('Rumors 1 Truth The hold is empty.');
+		expect(words).not.toContain('No rumors yet.');
 	});
 });
 
