@@ -37,6 +37,7 @@
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { useSavedTextOwner } from '#lib/savedText.svelte.js';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	let {
 		plan,
@@ -228,15 +229,17 @@
 			</div>
 
 			{#if draft.picked === 'rumor_about_you'}
-				<label class="form-label">
-					The rumor about <InControl>{@render them()}</InControl>
-					<textarea
-						rows={2}
-						bind:value={draft.rumor}
-						class="form-textarea"
-						maxlength={TEXT_LIMITS.LONG_TEXT}
-						placeholder="What does the rumor say?"></textarea>
-				</label>
+				<RecordField>
+					<label class="form-label">
+						The rumor about <InControl>{@render them()}</InControl>
+						<textarea
+							rows={2}
+							bind:value={draft.rumor}
+							class="form-textarea"
+							maxlength={TEXT_LIMITS.LONG_TEXT}
+							placeholder="What does the rumor say?"></textarea>
+					</label>
+				</RecordField>
 			{:else if draft.picked === 'accept_duels'}
 				<p class="choices-note muted">
 					{@render subject()} must accept any duel challenge for the rest of the event.

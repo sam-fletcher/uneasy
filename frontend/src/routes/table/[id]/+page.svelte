@@ -819,9 +819,18 @@
 	// the hidden ("struck eye") remainder. Backed by the live `secrets` state.
 	provideSecretCounts(() => secrets);
 
-	// What an asset's name in text opens (the peek): every name below this page reads from here,
-	// and the page draws the card for those that are not in a sheet.
-	provideAssetPeek({ assets: () => assets, players: () => players, secrets: () => secrets });
+	// What a peek opens (an asset's name, or the "Laws, rumors and tones" link): everything below
+	// this page reads from here, and the page draws the card for those that are not in a sheet.
+	provideAssetPeek({
+		assets: () => assets,
+		players: () => players,
+		secrets: () => secrets,
+		laws: () => laws,
+		treaties: () => treaties,
+		rumors: () => rumors,
+		toneTopics: () => toneTopics,
+		tonesLocked: () => tonesLocked,
+	});
 	const peekLayer = provideAssetPeekLayer();
 
 	// Publish the line-of-succession crown lookup to the same asset-card + retinue

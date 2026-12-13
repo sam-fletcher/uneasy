@@ -14,6 +14,7 @@
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
 	import { useSavedPlanText } from '#lib/savedText.svelte.js';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	let {
 		ctx,
@@ -73,14 +74,16 @@
 		<Chip selected={addendumConnector === 'and'} onclick={() => (addendumConnector = 'and')}>and</Chip>
 		<Chip selected={addendumConnector === 'but'} onclick={() => (addendumConnector = 'but')}>but</Chip>
 	</div>
-	<label class="form-label">
-		<textarea
-			rows={2}
-			bind:value={addendum.value}
-			class="form-textarea"
-			maxlength={TEXT_LIMITS.LONG_TEXT}
-			placeholder="a simple phrase."></textarea>
-	</label>
+	<RecordField>
+		<label class="form-label">
+			<textarea
+				rows={2}
+				bind:value={addendum.value}
+				class="form-textarea"
+				maxlength={TEXT_LIMITS.LONG_TEXT}
+				placeholder="a simple phrase."></textarea>
+		</label>
+	</RecordField>
 	<button
 		class="action-btn primary"
 		onclick={() => submitAddendum(plan)}

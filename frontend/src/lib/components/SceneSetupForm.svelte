@@ -73,6 +73,7 @@
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import AssetCardSelectable from './AssetCardSelectable.svelte';
 	import CharCounter from './CharCounter.svelte';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import RerollButton from '#lib/components/shared/RerollButton.svelte';
@@ -639,16 +640,21 @@
 	     watcher's copy the grey one, as the typed place and time do. -->
 	<div class="group">
 		<h3 class="choices-header">The situation</h3>
-		<textarea
-			rows={4}
-			aria-label="The situation"
-			placeholder="What is happening as the scene opens?"
-			value={displaySituation}
-			oninput={(e) => (situation.value = (e.target as HTMLTextAreaElement).value)}
-			maxlength={TEXT_LIMITS.NARRATIVE}
-			class:selected={hasSituation && !readOnly}
-			class:theirs={hasSituation && readOnly}></textarea>
-		<CharCounter value={displaySituation} max={TEXT_LIMITS.NARRATIVE} warnWithin={50} />
+		<RecordField>
+			<textarea
+				rows={4}
+				aria-label="The situation"
+				placeholder="What is happening as the scene opens?"
+				value={displaySituation}
+				oninput={(e) => (situation.value = (e.target as HTMLTextAreaElement).value)}
+				maxlength={TEXT_LIMITS.NARRATIVE}
+				class:selected={hasSituation && !readOnly}
+				class:theirs={hasSituation && readOnly}></textarea>
+			<!-- Near the cap the counter is the field's small line: it takes the left of the link's. -->
+			{#snippet hint()}
+				<CharCounter value={displaySituation} max={TEXT_LIMITS.NARRATIVE} warnWithin={50} />
+			{/snippet}
+		</RecordField>
 	</div>
 
 	{#if error}<ErrorText message={error} />{/if}

@@ -22,7 +22,7 @@ Shared components.
 | padding, margin, gap | `--space-1` … `--space-6` | `scaleTokens.test.ts` |
 | corner radius | `--radius-piece`, `-control`, `-chip`, `-sheet`, `-dot` | `scaleTokens.test.ts` |
 | widths, heights, breakpoints | `--layout-*` and see **Layout widths** below | `layoutTokens.test.ts` |
-| touch target | `--size-tap` (44px): the smallest a pressable thing may be. The one exemption is an asset's name in text that opens its peek (see **Inline text**) | `tapTarget.test.ts`, for the shared recipes |
+| touch target | `--size-tap` (44px): the smallest a pressable thing may be. The exceptions are an asset's name in text and the "Laws, rumors and tones" link (see **Inline text**), and the "?" marks (see **Help marks**) | `tapTarget.test.ts`, for the shared recipes |
 
 A token's name describes its job rather than its pixels, so tuning a value
 means editing `app.css` and nothing else.
@@ -307,7 +307,7 @@ or to mean "a quieter player".
   - border hover: `color-mix(in srgb, <border> 75%, white)`; a control's is the
     token `--color-border-control-hover`
 - `rgba(0,0,0,…)` / `rgba(255,255,255,…)` washes are fine: they're opacity
-  effects (shadows, scrims), not palette. Only sheets and the asset peek cast shadows.
+  effects (shadows, scrims), not palette. Only sheets and the peeks cast shadows.
 
 ## Type, gaps and corners
 
@@ -668,7 +668,8 @@ with `assetMark(id, name)` (0 for a name with no asset yet), the post carries th
   under a mouse, and the name lifts onto the raised surface while pressed or while its card is open
   (`.asset-press` in `inlineText.css`). On a sheet, which is already raised, it takes the
   raised-twice fill (the sheet sets `--asset-lift`).
-- **Its hit area is the words.** It is the one exemption from the 44px tap minimum: padding would
+- **Its hit area is the words.** It is an exception to the 44px tap minimum, as the "?" marks and
+  the "Laws, rumors and tones" link below are: padding would
   cover the lines above and below.
 - **Inside a control it stays plain**, and the press belongs to the control. `Chip`, `OptionCard` and
   a chat span's header say so for everything they hold; a raw `<button>` or `<label>` passes
@@ -686,6 +687,20 @@ with `assetMark(id, name)` (0 for a name with no asset yet), the post carries th
   scrolls away. Every surface that can hold a name and covers the page renders its own `PeekLayer`,
   so the card stays inside it: `RetinueSheet` does it for every sheet, and a dialog built on
   `modalShell.css` alone must do it itself.
+
+**The "Laws, rumors and tones" link** (DECISIONS "Laws, rumors and tones while writing", owner,
+2026-12-12) goes under every field that states a new fact later play has to keep to: a law or
+treaty, a rumor, a marginalia, a Seek Answers truth or answer, a scene's situation. Not a name, a
+secret, a question, chat, a roll's narration or a scene's record line. `RecordField` places it.
+
+- **It reads as a pressable name** (the same underline and states), in `--color-text-secondary` at
+  `--text-label`, upright, since italic means an asset.
+- **Under its field at the right,** sharing the hint's line. It moves left (`left`) when at the right
+  it would sit beside or directly above another control or another line of small text; where a
+  control runs the whole width below, it stays right.
+- **Its tap box hangs down from the words,** 24px tall, taking no room and covering no other control.
+- **It opens `peek/RecordCard`** in the same `PeekLayer`, placed and closed as an asset's card is, one
+  peek at a time across both. Reading it marks nothing as seen.
 
 **A quote in the action log.** The log body is server-written markup (`**asset**`, `@@id|name@@`), so a
 player's quoted words are fenced with two invisible characters, and `renderLogBody` shows what lies
@@ -815,8 +830,9 @@ Rules:
 ## Layout & interaction
 
 - **Mobile-first.** Design and verify at a narrow viewport (360px) before
-  desktop. Tap targets ≥ 44px (`min-height: var(--size-tap)` on buttons and rows); the one
-  exemption is a pressable asset name (see **Inline text**).
+  desktop. Tap targets ≥ 44px (`min-height: var(--size-tap)` on buttons and rows); the
+  exceptions are a pressable asset name and the "Laws, rumors and tones" link (see **Inline
+  text**), and the "?" marks (see **Help marks**).
 - The panes are tabs below 744px and columns above it (see **Layout widths**).
   Which pane you picked is kept only for the visit and is never a history entry,
   so Back leaves the table; only sheets are dismissed by Back.

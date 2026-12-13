@@ -9,6 +9,7 @@
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
 	import { useSavedPlanText } from '#lib/savedText.svelte.js';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	let {
 		ctx,
@@ -68,14 +69,16 @@
 {#if scene.myAmendTurn}
 	<div class="plan-form">
 		<p class="ft-prompt">Rewrite the law's text. The next council member amends your version.</p>
-		<label class="form-label">
-			<textarea
-				rows={3}
-				bind:value={amend.value}
-				class="form-textarea"
-				maxlength={TEXT_LIMITS.LONG_TEXT}
-				placeholder="The amended law…"></textarea>
-		</label>
+		<RecordField>
+			<label class="form-label">
+				<textarea
+					rows={3}
+					bind:value={amend.value}
+					class="form-textarea"
+					maxlength={TEXT_LIMITS.LONG_TEXT}
+					placeholder="The amended law…"></textarea>
+			</label>
+		</RecordField>
 		<div class="form-actions">
 			<button class="action-btn primary" onclick={() => submitAmend(plan)} disabled={amendBusy || !amend.value.trim()}>
 				{amendBusy ? '…' : 'Submit amendment'}

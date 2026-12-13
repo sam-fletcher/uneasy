@@ -40,6 +40,7 @@
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { useSavedTextOwner } from '#lib/savedText.svelte.js';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	let {
 		plan,
@@ -248,10 +249,13 @@
 			{/each}
 		</FormField>
 		{#if draft.picked === 'spread_rumor'}
-			<label class="form-label">
-				Rumor text
-				<textarea rows={2} bind:value={draft.rumor} class="form-textarea" maxlength={TEXT_LIMITS.LONG_TEXT}></textarea>
-			</label>
+			<RecordField>
+				<label class="form-label">
+					Rumor text
+					<textarea rows={2} bind:value={draft.rumor} class="form-textarea" maxlength={TEXT_LIMITS.LONG_TEXT}
+					></textarea>
+				</label>
+			</RecordField>
 		{:else if draft.picked === 'introduce_peer'}
 			<AssetCreationForm
 				gameID={plan.game_id}

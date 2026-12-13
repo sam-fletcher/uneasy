@@ -25,6 +25,7 @@
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import { untrack } from 'svelte';
 	import { useSavedText } from '#lib/savedText.svelte.js';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	export type BattleSubmission =
 		| { kind: 'peace'; terms: string }
@@ -230,15 +231,17 @@
 		/>
 	{/if}
 {:else}
-	<label class="form-label">
-		Peace terms
-		<textarea
-			rows={3}
-			bind:value={peaceTerms.value}
-			class="form-textarea"
-			maxlength={TEXT_LIMITS.NARRATIVE}
-			placeholder="Describe the terms you propose…"></textarea>
-	</label>
+	<RecordField>
+		<label class="form-label">
+			Peace terms
+			<textarea
+				rows={3}
+				bind:value={peaceTerms.value}
+				class="form-textarea"
+				maxlength={TEXT_LIMITS.NARRATIVE}
+				placeholder="Describe the terms you propose…"></textarea>
+		</label>
+	</RecordField>
 {/if}
 
 {#if allowSurrender}

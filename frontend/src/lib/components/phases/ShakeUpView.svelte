@@ -112,6 +112,7 @@
 		splitMove,
 	} from '#lib/shakeUpReact.js';
 	import { useSavedText } from '#lib/savedText.svelte.js';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	interface Props {
 		gameID: string;
@@ -976,15 +977,17 @@
 										</div>
 									{/if}
 								</FormField>
-								<label class="form-label">
-									<span class="form-label-text">Marginalia text (optional — defaults to the title name):</span>
-									<input
-										type="text"
-										maxlength={TEXT_LIMITS.NAME}
-										placeholder="e.g. crowned at the Midwinter Accord"
-										bind:value={titleFlavor.value}
-									/>
-								</label>
+								<RecordField>
+									<label class="form-label">
+										<span class="form-label-text">Marginalia text (optional — defaults to the title name):</span>
+										<input
+											type="text"
+											maxlength={TEXT_LIMITS.NAME}
+											placeholder="e.g. crowned at the Midwinter Accord"
+											bind:value={titleFlavor.value}
+										/>
+									</label>
+								</RecordField>
 							{/if}
 						{/if}
 						<button class="action-btn primary" disabled={!announceReady || busy} onclick={announce}>

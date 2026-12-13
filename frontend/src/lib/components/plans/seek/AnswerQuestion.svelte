@@ -6,6 +6,7 @@
 <script lang="ts">
 	import Quote from '#lib/components/shared/Quote.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 	import { vetoQuestion, answerQuestion, type Plan } from '#lib/api/index.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
@@ -69,15 +70,17 @@
 	<p class="choices-header">A question for you</p>
 	<p class="ft-prompt"><PlayerName {players} id={plan.preparer_id} /> asks:</p>
 	<p class="q-quote"><Quote text={pendingQuestion.question} /></p>
-	<label class="form-label">
-		Your truthful answer
-		<textarea
-			rows={3}
-			bind:value={drafts.answerText}
-			class="form-textarea"
-			maxlength={TEXT_LIMITS.NARRATIVE}
-			placeholder="Answer the question…"></textarea>
-	</label>
+	<RecordField>
+		<label class="form-label">
+			Your truthful answer
+			<textarea
+				rows={3}
+				bind:value={drafts.answerText}
+				class="form-textarea"
+				maxlength={TEXT_LIMITS.NARRATIVE}
+				placeholder="Answer the question…"></textarea>
+		</label>
+	</RecordField>
 	<div class="form-actions start">
 		<button
 			class="action-btn primary"

@@ -71,6 +71,7 @@
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { dismissOnBack } from '#lib/dismissOnBack.svelte.js';
 	import { provideSheetHost } from '#lib/sheetHost.js';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	// This sheet covers the whole screen, whatever column it was opened from: a "?" in it opens
 	// Help over the screen too, so Help covers the sheet under it instead of a column beside it.
@@ -115,6 +116,8 @@
 		onStale,
 		onSubmitted,
 	}: Props = $props();
+
+	const uid = $props.id();
 
 	// The parent only mounts this while a claim is open, so being mounted *is*
 	// the open state. Back cancels the claim — the same thing the × and the
@@ -323,25 +326,35 @@
 									heading={false}
 								/>
 							{:else if step.kind === 'marginalia' && claim.isTitles}
-								<label class="field">
-									<textarea
-										rows="1"
-										bind:value={claim.marginaliaText}
-										placeholder={choice.name}
-										maxlength={TEXT_LIMITS.MARGINALIA}></textarea>
-									<span class="hint">Adds 1 marginalia to your main character.</span>
-								</label>
+								<RecordField left>
+									<label class="field">
+										<textarea
+											rows="1"
+											bind:value={claim.marginaliaText}
+											placeholder={choice.name}
+											maxlength={TEXT_LIMITS.MARGINALIA}
+											aria-describedby="{uid}-title-hint"></textarea>
+									</label>
+									{#snippet hint()}
+										<span class="hint" id="{uid}-title-hint">Adds 1 marginalia to your main character.</span>
+									{/snippet}
+								</RecordField>
 							{:else if step.kind === 'marginalia' && claim.isLawsRumors}
-								<label class="field">
-									<textarea
-										rows="2"
-										bind:value={claim.lawOrRumorText}
-										placeholder={claim.isLaw ? 'Describe the law' : 'Describe the rumor'}
-										maxlength={TEXT_LIMITS.LONG_TEXT}></textarea>
-									<span class="hint">
-										Whatever you write can only be disputed by another {claim.isLaw ? 'law' : 'rumor'}.
-									</span>
-								</label>
+								<RecordField left>
+									<label class="field">
+										<textarea
+											rows="2"
+											bind:value={claim.lawOrRumorText}
+											placeholder={claim.isLaw ? 'Describe the law' : 'Describe the rumor'}
+											maxlength={TEXT_LIMITS.LONG_TEXT}
+											aria-describedby="{uid}-law-rumor-hint"></textarea>
+									</label>
+									{#snippet hint()}
+										<span class="hint" id="{uid}-law-rumor-hint">
+											Whatever you write can only be disputed by another {claim.isLaw ? 'law' : 'rumor'}.
+										</span>
+									{/snippet}
+								</RecordField>
 							{:else if step.kind === 'card' && cardSlot && step.outcome === 'take'}
 								<!-- The question is filled in for this pair. No suggestions and no reroll: no
 								     prewritten line can answer why this tile takes that asset, and the owner wants

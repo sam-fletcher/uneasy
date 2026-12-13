@@ -57,6 +57,7 @@
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import WarName from '#lib/components/plans/war/WarName.svelte';
 	import { sendingAll, useSavedText } from '#lib/savedText.svelte.js';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	interface Props {
 		/** Which list the pane is showing. */
@@ -265,22 +266,28 @@
 	<button class="action-btn secondary lr-edit" {onclick}>Edit</button>
 {/snippet}
 
+{#snippet editText(label: string)}
+	<textarea rows={3} bind:value={draftText.value} class="lr-field" maxlength={TEXT_LIMITS.LONG_TEXT} aria-label={label}
+	></textarea>
+{/snippet}
+
 {#snippet editForm(withAddendum: boolean, save: () => void | Promise<void>)}
-	<textarea
-		rows={3}
-		bind:value={draftText.value}
-		class="lr-field"
-		maxlength={TEXT_LIMITS.LONG_TEXT}
-		aria-label={withAddendum ? 'Law text' : 'Rumor text'}></textarea>
+	<!-- One link to a form: under the rumor, or under a law's last field, since the words and
+	     their addendum are one law. -->
 	{#if withAddendum}
-		<input
-			type="text"
-			bind:value={draftAddendum.value}
-			class="lr-field"
-			placeholder="Addendum (but/and …)"
-			aria-label="Addendum"
-			maxlength={TEXT_LIMITS.LONG_TEXT}
-		/>
+		{@render editText('Law text')}
+		<RecordField>
+			<input
+				type="text"
+				bind:value={draftAddendum.value}
+				class="lr-field"
+				placeholder="Addendum (but/and …)"
+				aria-label="Addendum"
+				maxlength={TEXT_LIMITS.LONG_TEXT}
+			/>
+		</RecordField>
+	{:else}
+		<RecordField>{@render editText('Rumor text')}</RecordField>
 	{/if}
 	<div class="lr-row">
 		<button class="action-btn primary" onclick={save} disabled={saving || !draftText.value.trim()}>

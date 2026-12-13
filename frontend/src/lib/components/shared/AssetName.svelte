@@ -73,7 +73,7 @@
 
 	function press(keyboard: boolean) {
 		if (!el || layer == null || asset == null) return;
-		togglePeek({ assetID: asset.id, layer, anchor: el, id: peekID, keyboard });
+		togglePeek({ kind: 'asset', assetID: asset.id, layer, anchor: el, id: peekID, keyboard });
 	}
 
 	// The name goes (its step moves on, its line becomes a button, or the whole name is
