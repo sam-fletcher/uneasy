@@ -376,6 +376,7 @@ SELECT
   pn.first_waiting_at,
   pn.due_at,
   pn.last_one,
+  pn.muted,
   ARRAY(
     SELECT o.display_name FROM players o
     WHERE o.game_id = pn.game_id AND o.id <> pn.player_id
@@ -397,8 +398,7 @@ JOIN games g ON g.id = pn.game_id
 JOIN players p ON p.id = pn.player_id
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN push_subscriptions ps ON ps.account_id = a.id
-WHERE NOT pn.muted
-  AND g.phase <> 'ended'
+WHERE g.phase <> 'ended'
   AND (
     a.id = ANY($1::BIGINT[])
     OR a.id IN (
@@ -426,6 +426,7 @@ type ListNotificationWaitsRow struct {
 	FirstWaitingAt   pgtype.Timestamptz `db:"first_waiting_at" json:"first_waiting_at"`
 	DueAt            pgtype.Timestamptz `db:"due_at" json:"due_at"`
 	LastOne          bool               `db:"last_one" json:"last_one"`
+	Muted            bool               `db:"muted" json:"muted"`
 	Tablemates       []string           `db:"tablemates" json:"tablemates"`
 	AccountID        int64              `db:"account_id" json:"account_id"`
 	NotificationsOn  bool               `db:"notifications_on" json:"notifications_on"`
@@ -446,8 +447,10 @@ type ListNotificationWaitsRow struct {
 // still gets one row per wait (subscription fields NULL) via the LEFT JOIN, so
 // its ladders still move on.
 //
-// Muted waits and ended games are never listed. Archived tables come back, and
-// the caller drops them (ListGamesWithActivity is the one definition of
+// Ended games are never listed. A muted wait comes back flagged: it is never
+// listed in a push, reminded or a reason for one, but its table is still waiting
+// on the player, so the app-icon badge counts it. Archived tables come back too,
+// and the caller drops them (ListGamesWithActivity is the one definition of
 // archived). A row whose step has reached steps has had its last reminder: it is
 // listed but never due, and stays until the player acts or the game ends, which
 // is what lets ListPlayerActivityByGame report the state. Quiet hours are not
@@ -473,6 +476,7 @@ func (q *Queries) ListNotificationWaits(ctx context.Context, arg ListNotificatio
 			&i.FirstWaitingAt,
 			&i.DueAt,
 			&i.LastOne,
+			&i.Muted,
 			&i.Tablemates,
 			&i.AccountID,
 			&i.NotificationsOn,

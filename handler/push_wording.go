@@ -36,13 +36,17 @@ const lastOneFromStep = 3
 
 // pushPayload is the JSON body of every push message this server sends. The
 // service worker reads title/body directly into showNotification, tag so a
-// repeat ping replaces rather than stacks, and url as the deep link for
-// notificationclick. A worker from an older build reads the same four fields.
+// repeat ping replaces rather than stacks, url as the deep link for
+// notificationclick, and badge as the number on the installed app's icon. A
+// worker from an older build ignores badge; a payload without one (an older
+// server's) leaves the icon as it was.
 type pushPayload struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`
 	Tag   string `json:"tag"`
 	URL   string `json:"url"`
+	// Badge is always sent, 0 included: 0 clears the icon.
+	Badge int `json:"badge"`
 }
 
 // pushTable is what one push has to say about one table: a move the game is
@@ -123,9 +127,13 @@ func composePush(tables []pushTable) pushPayload {
 	return p
 }
 
-// encodePush is composePush as it goes on the wire.
-func encodePush(tables []pushTable) ([]byte, error) {
-	return json.Marshal(composePush(tables))
+// encodePush is composePush as it goes on the wire, with the number for the app
+// icon (accountWaits.badge), which the listed tables alone can't give: a muted
+// table counts but isn't listed.
+func encodePush(tables []pushTable, badge int) ([]byte, error) {
+	p := composePush(tables)
+	p.Badge = badge
+	return json.Marshal(p)
 }
 
 // reminderTitleAndBody words a push that is a reminder. With one waiting table

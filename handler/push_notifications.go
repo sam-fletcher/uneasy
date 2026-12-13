@@ -215,8 +215,17 @@ type accountWaits struct {
 	zone            *time.Location
 	// lastMoved and lastActive give the usual hour (usualHour).
 	lastMoved, lastActive pgtype.Timestamptz
-	waits                 []dbgen.ListNotificationWaitsRow // one per wait, longest first
+	waits                 []dbgen.ListNotificationWaitsRow // one per unmuted wait, longest first
+	mutedWaits            int                              // the waits the bell silenced
 	subs                  []dueSub
+}
+
+// badge is the number for the app icon: every table where it is this account's
+// move, muted ones included (the bell silences reminders, but the game is still
+// waiting). Ended games and archived tables never reach a, so this matches the
+// profile's "Waiting on you".
+func (a *accountWaits) badge() int {
+	return len(a.waits) + a.mutedWaits
 }
 
 type dueSub struct {
@@ -245,7 +254,12 @@ func groupByAccount(rows []dbgen.ListNotificationWaitsRow) []*accountWaits {
 		}
 		if !seenWait[row.PlayerID] {
 			seenWait[row.PlayerID] = true
-			a.waits = append(a.waits, row)
+			// A muted wait is only counted: it is never listed, reminded or skipped.
+			if row.Muted {
+				a.mutedWaits++
+			} else {
+				a.waits = append(a.waits, row)
+			}
 		}
 		if row.SubscriptionID != nil && !seenSub[*row.SubscriptionID] {
 			seenSub[*row.SubscriptionID] = true
@@ -478,7 +492,7 @@ func sendAccount(
 	if len(a.subs) == 0 {
 		return
 	}
-	payload, err := encodePush(pushTables(ctx, store.Q, logger, a.waits, counts, skip, pings, slot))
+	payload, err := encodePush(pushTables(ctx, store.Q, logger, a.waits, counts, skip, pings, slot), a.badge())
 	if err != nil {
 		logger.ErrorContext(ctx, "notification tick: encode payload failed", "err", err, "account_id", a.accountID)
 		return

@@ -2,8 +2,8 @@
 
 package handler
 
-// push_archived_integration_test.go — the notification tick and archived tables
-// (owner, 2026-12-12).
+// push_archived_integration_test.go — the notification tick and archived tables,
+// and the app-icon count each push carries (owner, 2026-12-12).
 
 import (
 	"context"
@@ -58,6 +58,7 @@ func TestNotificationTick_AnArchivedTableIsNeitherRemindedNorListed(t *testing.T
 	assert.Equal(t, "game-"+itoa(g.tg.Game.ID), got[0].payload.Tag, "the live table only")
 	assert.Contains(t, got[0].payload.Body, g.tg.Players[1].DisplayName)
 	assert.NotContains(t, got[0].payload.Body, b.Players[1].DisplayName)
+	assert.Equal(t, 1, got[0].payload.Badge)
 	assert.EqualValues(t, 1, g.row().Step, "the live table moves on")
 	assert.Equal(t, before, g.rowOf(bSeat.ID), "the archived wait is left exactly as it was")
 }
@@ -119,6 +120,51 @@ func TestNotificationTick_ARevivedTableCarriesOnItsLadder(t *testing.T) {
 	assert.Equal(t, []string{"Tue 14 10:45"}, g.walk("14 10:45", "14 10:45"))
 	assert.EqualValues(t, 2, g.row().Step)
 	assert.Equal(t, "Uneasy — still your move", g.sent.all()[1].payload.Title)
+}
+
+// The count on the app icon: every table waiting on the player, muted ones
+// included; archived and ended ones not.
+func TestNotificationTick_TheBadgeCountsMutedButNotArchivedOrEndedTables(t *testing.T) {
+	g := newLadderGame(t)
+	_, mutedSeat := g.secondTable()
+	archivedTable, _ := g.secondTable()
+	ended, _ := g.secondTable()
+	g.secondTable()
+	g.tick(g.at("13 10:15"))
+	g.exec(`UPDATE pending_notifications SET muted = TRUE WHERE player_id = $1`, mutedSeat.ID)
+	g.archive(archivedTable)
+	require.NoError(t, g.q.SetGamePhase(context.Background(),
+		dbgen.SetGamePhaseParams{ID: ended.Game.ID, Phase: model.PhaseEnded}))
+
+	g.tick(g.at("13 11:15"))
+
+	require.Len(t, g.sent.all(), 1)
+	got := g.sent.all()[0].payload
+	assert.Equal(t, "Uneasy — your move at 2 tables", got.Title, "the listing leaves the muted one out")
+	assert.Equal(t, 3, got.Badge)
+	assert.EqualValues(t, 0, g.rowOf(mutedSeat.ID).Step, "a muted wait is counted, not reminded")
+}
+
+// A push sent only for a ping carries the count too, here a muted table's.
+func TestPingTick_ThePushCarriesTheBadge(t *testing.T) {
+	ps := newPingScene(t, 2)
+	ctx := context.Background()
+	sent := ps.pingTick(t, 1)
+	_, out := ps.say(0, map[string]any{"body": tokP(ps.pid(1))})
+	ps.age(t, idOf(out))
+	store := db.NewStore(ps.pool)
+	require.NoError(t, ps.q.UpsertPendingNotification(ctx, dbgen.UpsertPendingNotificationParams{
+		GameID: ps.tg.Game.ID, PlayerID: ps.pid(1),
+		Slot: slotTime(time.Now()), DueAt: slotTime(time.Now().Add(-time.Hour)),
+	}))
+	_, err := ps.pool.Exec(ctx, `UPDATE pending_notifications SET muted = TRUE WHERE player_id = $1`, ps.pid(1))
+	require.NoError(t, err)
+
+	sendDueNotifications(ctx, store, slog.Default(), noUse, time.Now())
+
+	require.Len(t, sent.all(), 1)
+	assert.Equal(t, mentionTitle, sent.all()[0].payload.Title)
+	assert.Equal(t, 1, sent.all()[0].payload.Badge)
 }
 
 // A ping on an archived table is stamped and never sent, so it can't turn up

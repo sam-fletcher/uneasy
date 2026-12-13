@@ -36,6 +36,15 @@ export function isYourMove(t: MyTable): boolean {
 }
 
 /**
+ * The number for the app icon (appBadge.ts): the tables waiting on this viewer,
+ * muted ones included. The push carries the server's count of the same set
+ * (accountWaits.badge in handler/push_notifications.go).
+ */
+export function yourMoveCount(tables: MyTable[]): number {
+	return tables.filter(isYourMove).length;
+}
+
+/**
  * The groups, in display order, with an empty group left out entirely
  * (an empty heading would only be noise).
  *

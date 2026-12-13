@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { groupTables, isYourMove } from './tableGroups';
+import { groupTables, isYourMove, yourMoveCount } from './tableGroups';
 import type { MyTable } from '#lib/api/index.js';
 
 function table(id: number, over: Partial<MyTable> = {}): MyTable {
@@ -101,5 +101,21 @@ describe('groupTables', () => {
 
 	it('counts a wait that includes you among others as your move', () => {
 		expect(isYourMove(table(1, { waiting_on_player_ids: [999, 101] }))).toBe(true);
+	});
+});
+
+describe('yourMoveCount', () => {
+	it('counts the tables waiting on you, muted ones included, and no others', () => {
+		const tables = [
+			yours(1),
+			yours(2, { reminder_muted: true }),
+			yours(3, { reminder_exhausted: true }),
+			theirs(4),
+			finished(5),
+			yours(6, { phase: 'ended' }),
+			archived(7),
+		];
+		expect(yourMoveCount(tables)).toBe(3);
+		expect(yourMoveCount([theirs(1), archived(2)])).toBe(0);
 	});
 });

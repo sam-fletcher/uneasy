@@ -168,9 +168,10 @@ func TestPush_PingsFromTwoTables(t *testing.T) {
 	assert.Equal(t, "tables", got.Tag)
 }
 
-// The service worker, old builds included, reads exactly these four strings.
+// Service workers, old builds included, read the four strings; a new one also
+// reads badge. A worker from before badge ignores it.
 func TestPush_PayloadShape(t *testing.T) {
-	raw, err := encodePush([]pushTable{waiting(42, pushMove{waited: hour, count: 1, reminded: true}, "wren")})
+	raw, err := encodePush([]pushTable{waiting(42, pushMove{waited: hour, count: 1, reminded: true}, "wren")}, 3)
 	require.NoError(t, err)
 
 	var fields map[string]any
@@ -180,7 +181,16 @@ func TestPush_PayloadShape(t *testing.T) {
 		"body":  "Waiting on you for an hour at the table with wren",
 		"tag":   "game-42",
 		"url":   "/table/42",
+		"badge": float64(3),
 	}, fields)
+}
+
+// Nothing waiting is a number too: 0 is what clears the icon.
+func TestPush_PayloadCarriesAZeroBadge(t *testing.T) {
+	raw, err := encodePush([]pushTable{pingedBy(1, "otto", "otto")}, 0)
+	require.NoError(t, err)
+
+	assert.Contains(t, string(raw), `"badge":0`)
 }
 
 func TestWaitedFor(t *testing.T) {
