@@ -690,3 +690,182 @@ test('chat: a name in "With …" under a scene opens its card', async ({ browser
 	await expect(peek(page).locator('[data-peek-title]')).toContainText('Lady Wren');
 	await expect(peek(page)).toContainText('a quiet watcher');
 });
+
+// The "Laws, rumors and tones" link under a writing field (DECISIONS "Laws, rumors and tones while
+// writing", owner, 2026-12-12): a second kind of card on the same peek.
+
+const link = (root: Page | Locator) => root.locator('[data-record-peek]');
+
+test('the link: one peek at a time with a name, every way out keeps the sheet and the words', async ({ browser }) => {
+	test.setTimeout(90000);
+	const { page, sheet, step, box } = await takeSheet(browser);
+	const seen: string[] = [];
+	page.on('request', (r) => {
+		if (r.url().includes('/seen/')) seen.push(r.url());
+	});
+	const record = link(step);
+	const stillTyped = async () => {
+		await expect(peek(page)).toHaveCount(0);
+		await expect(sheet).toBeVisible();
+		await expect(box).toHaveValue('The pass was theirs to sell');
+	};
+	const open = async () => {
+		await record.click();
+		await expect(peek(page)).toHaveAccessibleName('Laws, rumors and tones');
+		await expect(record).toHaveAttribute('aria-expanded', 'true');
+	};
+
+	await open();
+	await expect(peek(page).getByRole('heading')).toHaveText(['Laws', 'Rumors', 'Tones · not locked yet']);
+	await record.click();
+	await stillTyped();
+
+	await open();
+	await page.keyboard.press('Escape');
+	await stillTyped();
+
+	await open();
+	await page.goBack();
+	await stillTyped();
+
+	await open();
+	await sheet.locator('#claim-modal-heading').click();
+	await stillTyped();
+
+	// One peek at a time, both ways: the link's card gives way to a name's, and back.
+	// The hint's name: its card opens below the line the link is on, so both can be pressed.
+	const name = names(step.locator('.hint'));
+	await open();
+	await peek(page).press('Escape');
+	await name.click();
+	await expect(peek(page)).toHaveCount(1);
+	await record.click();
+	await expect(peek(page)).toHaveCount(1);
+	await expect(record).toHaveAttribute('aria-expanded', 'true');
+	await expect(name).toHaveAttribute('aria-expanded', 'false');
+
+	// Reading it marks nothing seen.
+	expect(seen).toEqual([]);
+});
+
+test('a law another player wrote and a tone they set are in the card, with no one’s name on them', async ({
+	browser,
+}) => {
+	test.setTimeout(90000);
+	const { gameID, seats } = await openPrologue(browser, track, PHONE);
+	const sheets = await (await seats.alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
+	const of = (type: string): Tile[] => sheets.sheets.find((s: { type: string }) => s.type === type).choices;
+	const law = of('laws_rumors')[0]!;
+	const mine = of('titles').find((t) => !shares(t, law))!;
+
+	const { page } = seats.alice;
+	await page.goto(`/table/${gameID}`);
+	await page.getByRole('button', { name: /^Titles/ }).click();
+	await page.locator(`[data-tile-key="titles::${mine.id}"]`).click();
+	await page.getByRole('button', { name: 'Claim this tile' }).click();
+	const step = page.locator('.modal-sheet .step.disclosure').filter({ hasText: "main character's title" });
+	await step.getByRole('button').first().click();
+	await link(step).click();
+	await expect(peek(page)).toContainText('No tones set yet.');
+
+	// Both arrive while the card is open.
+	await claimTile(seats.bob.ctx.request, gameID, seats.bob.id, 'laws_rumors', law.name, law.id);
+	const { topics } = await (await seats.bob.ctx.request.get(`/api/tables/${gameID}/tone`)).json();
+	const put = await seats.bob.ctx.request.put(`/api/tables/${gameID}/tone/${topics[0].id}`, {
+		data: { status: 'never' },
+	});
+	expect(put.ok(), await put.text()).toBeTruthy();
+
+	await expect(peek(page)).toContainText('No one sits before the crown does.');
+	await expect(peek(page)).toContainText(topics[0].topic);
+	await expect(peek(page)).not.toContainText('bob');
+});
+
+/** A table on the row where alice's Spread Rumors resolves, its rumor still to be stated. */
+async function rumorToState(browser: Browser) {
+	const fixture = await pwRequest.newContext({ baseURL: E2E });
+	const seeded = await (
+		await fixture.post('/api/dev/seed', {
+			data: { phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 1 },
+		})
+	).json();
+	await fixture.dispose();
+	const gameID = seeded.game_id as number;
+	track(gameID);
+	const open = async (username: string, viewport: { width: number; height: number }) => {
+		const ctx = await browser.newContext({ baseURL: E2E, viewport });
+		await ctx.request.post(`/api/dev/login?username=${username}`);
+		return { ctx, page: await ctx.newPage() };
+	};
+	// 667 less a phone's keyboard.
+	const alice = await open('alice', { width: 375, height: 407 });
+	const bob = await open('bob', PHONE);
+	const req = alice.ctx.request;
+	const scene = await req.post(`/api/tables/${gameID}/scenes`, {
+		data: { situation: 'A quiet moment.', location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [] },
+	});
+	expect(scene.ok(), await scene.text()).toBeTruthy();
+	await req.post(`/api/tables/${gameID}/end-scene`, { data: { record_line: 'It passes.' } });
+	const { assets } = await (await req.get(`/api/tables/${gameID}/assets`)).json();
+	const target = assets.find((a: { owner_id: number }) => a.owner_id === seeded.players[1].id);
+	const prep = await req.post(`/api/tables/${gameID}/prepare-plan`, {
+		data: { plan_type: 'spread_rumors', preparation_notes: 'A debt was never paid.', target_asset_id: target.id },
+	});
+	expect(prep.ok(), await prep.text()).toBeTruthy();
+	const planID = (await prep.json()).plan.id;
+	await req.post('/api/dev/advance-row', { data: { plan_id: planID } });
+	await alice.page.goto(`/table/${gameID}`);
+	await bob.page.goto(`/table/${gameID}`);
+	return { alice: alice.page, bob: bob.page };
+}
+
+test('with the keyboard up the card opens above the link and the field keeps the caret', async ({ browser }) => {
+	const { alice, bob } = await rumorToState(browser);
+	await expect(alice.getByText('You can edit your draft.')).toBeVisible();
+	await expect(alice.getByText('Starts from your preparation note')).toHaveCount(0);
+
+	const box = alice.getByRole('textbox', { name: 'The rumor' });
+	const record = link(alice);
+	await box.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+	await box.click();
+
+	// The tap box: 24px from the top of the words, taking no room and covering no control.
+	const hit = await record.evaluate((el) => {
+		const r = el.getBoundingClientRect();
+		const x = r.left + r.width / 2;
+		const next = document.querySelectorAll('.pre-roll textarea')[1]!.closest('label')!;
+		return {
+			low: document.elementFromPoint(x, r.top + 23) === el,
+			words: r.height,
+			toNext: next.getBoundingClientRect().top - r.top,
+		};
+	});
+	expect(hit.low).toBe(true);
+	expect(hit.words).toBeLessThan(20);
+	expect(hit.toNext).toBeGreaterThanOrEqual(24);
+
+	await record.click();
+	await expect(peek(alice)).toBeVisible();
+	await expect(box).toBeFocused();
+	await expect
+		.poll(async () => {
+			const card = (await peek(alice).boundingBox())!;
+			return card.y + card.height <= (await record.boundingBox())!.y;
+		})
+		.toBe(true);
+	await alice.keyboard.type(' Twice.');
+	await expect(peek(alice)).toBeVisible();
+	await record.click();
+	await expect(peek(alice)).toHaveCount(0);
+	await expect(box).toBeFocused();
+
+	// A watcher's copy: the link only reads, so it still opens.
+	await link(bob).click();
+	await expect(peek(bob)).toHaveAccessibleName('Laws, rumors and tones');
+
+	// The step moves on under the watcher: the link goes, and its card with it.
+	await alice.getByRole('textbox', { name: 'How you are spreading it' }).fill('Over supper.');
+	await alice.getByRole('button', { name: 'Post & open the roll' }).click();
+	await expect(link(bob)).toHaveCount(0);
+	await expect(peek(bob)).toHaveCount(0);
+});

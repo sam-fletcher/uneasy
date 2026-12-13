@@ -29,12 +29,19 @@
 		draft?: string | null;
 		rows?: number;
 		max: number;
+		/** The words become a law or a rumor on the record, so the "Laws, rumors and tones" link
+		 *  goes under the field. */
+		onRecord?: boolean;
+		/** Set to false to leave out the line saying the field starts from the preparation note
+		 *  (the step's own prompt says so instead). */
+		draftLine?: boolean;
 	}
 </script>
 
 <script lang="ts">
 	import '../planPanel.css';
 	import { SavedJson, stringRecord, useSavedPlanText } from '#lib/savedText.svelte.js';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	interface Props {
 		title: string;
@@ -90,7 +97,7 @@
 	<div class="pre-roll plan-form">
 		<p class="choices-header">{title}</p>
 		<p class="choices-note">{prompt}</p>
-		{#each fields as f (f.key)}
+		{#snippet field(f: PreRollField)}
 			<label class="form-label">
 				<span class="form-label-text">{f.label}</span>
 				<textarea
@@ -101,7 +108,14 @@
 					value={values[f.key] ?? ''}
 					oninput={(e) => typeInto(f.key, e.currentTarget.value)}></textarea>
 			</label>
-			{#if f.draft && saved[f.key] === undefined}
+		{/snippet}
+		{#each fields as f (f.key)}
+			{#if f.onRecord}
+				<RecordField>{@render field(f)}</RecordField>
+			{:else}
+				{@render field(f)}
+			{/if}
+			{#if f.draftLine !== false && f.draft && saved[f.key] === undefined}
 				<p class="choices-note muted">
 					Starts from your preparation note, which was only a sketch — change whatever the last few rows have changed.
 				</p>

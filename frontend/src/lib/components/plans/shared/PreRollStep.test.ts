@@ -45,6 +45,15 @@ describe('PreRollStep', () => {
 		expect(body).toContain('Starts from your preparation note');
 	});
 
+	// Spread Rumors' rumor: its prompt says "You can edit your draft." instead, so the "Laws, rumors
+	// and tones" link sits alone under the box (owner, 2026-12-12).
+	it('leaves the sketch line out where a field asks, and still starts from the sketch', () => {
+		const sketched = [{ ...fields[0], draft: 'The duke owes money', draftLine: false }, fields[1]];
+		const { body } = render(PreRollStep, { props: { ...props, fields: sketched, canAct: true } });
+		expect(body).toMatch(/<textarea[^>]*>The duke owes money<\/textarea>/);
+		expect(body).not.toContain('Starts from your preparation note');
+	});
+
 	it('gives everyone else no form, and no waiting line (the heading says who)', () => {
 		const { body } = render(PreRollStep, { props: { ...props, canAct: false } });
 		expect(body).not.toContain('<textarea');
