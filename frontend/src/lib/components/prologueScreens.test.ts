@@ -402,48 +402,67 @@ describe('the Rankings row: a link to the title bar’s sheet', () => {
 });
 
 describe('the help', () => {
-	it('says what a claim gives (make, take or no asset), and keeps its two scoring lines', () => {
-		const t = text(html(PrologueHelp));
-		expect(t).toContain('Make, take or no asset.');
-		expect(t).toContain('Besides its own asset, each tile is linked to two more');
-		expect(t).toContain('if another player has held it since an earlier round');
-		expect(t).toContain('Each track has its own score, and the highest score on a track ranks first.');
-		expect(t).toContain(
-			`A linked asset taken from you takes its score with it, but you score ${POINTS_VALUES.takenFrom} on every track for it.`,
-		);
-		expect(t).not.toMatch(/\bcosts?\b/);
-		// True for every linked (card) asset, one the player took included: room is kept through round 3.
-		expect(t).toContain('though a linked asset keeps room for the marginalia a take may write.');
-		// The screens say "marginalia", never "note" (owner ruling).
-		expect(t).not.toMatch(/\bnotes?\b/i);
-		// Closing's two hard gates.
-		expect(t).toContain('your main character needs a name and every asset at least one marginalia.');
+	// The owner's wording of 2026-12-12 (DECISIONS "Points replace ANY: the screens").
+	it('reads as four gold lead-ins, then an aside on writing', () => {
+		const out = html(PrologueHelp);
+		const leads = [...out.matchAll(/<p[^>]*>\s*<strong[^>]*>([^<]+)<\/strong>/g)].map((m) => m[1]);
+		expect(leads).toEqual([
+			'Three rounds:',
+			'Three assets:',
+			'Three possibilities:',
+			'Three ranks:',
+			'Write as you go:',
+		]);
 	});
 
-	it('explains no number a screen shows, and leaves lateness, ties and a peer’s track to the screens', () => {
+	it('says what claiming a shared asset can do, and keeps the scoring line', () => {
+		const t = text(html(PrologueHelp));
+		expect(t).toContain('Each tile gives you its own asset, which no other tile can take');
+		expect(t).toContain('Make it, if nobody has claimed it before.');
+		expect(t).toContain('Take it, if another player has held it since an earlier round.');
+		expect(t).toMatch(/No asset ?, if it's yours already or new this round\./);
+		// What you claim, not what you own: a slot with no asset scores too (owner, 2026-12-12).
+		expect(t).toContain('Each ranking track is scored on its own, based on what you claim over the three rounds.');
+		expect(t).toContain('A shared asset taken from you takes its score with it');
+		// Shared, never linked (owner, 2026-12-11).
+		expect(t).not.toMatch(/\blinked\b/i);
+		expect(t).not.toMatch(/\bcosts?\b/);
+		// The screens say "marginalia", never "note" (owner ruling).
+		expect(t).not.toMatch(/\bnotes?\b/i);
+		// The gaps are filled in Closing, which is still the Prologue ("Prologue · Closing").
+		expect(t).toContain("You'll have time after the rounds to fill any gaps.");
+		expect(t).not.toMatch(/after the Prologue/i);
+	});
+
+	it('explains no number a screen shows, and leaves lateness and ties to the screens', () => {
 		const t = text(html(PrologueHelp));
 		// The one number it names is the values file's takenFrom; no other two-digit number (the faces, the
 		// slot values, the lateness) is in it: the tiles and the board show those.
 		expect(t.replace(String(POINTS_VALUES.takenFrom), '')).not.toMatch(/\d{2}\b/);
-		expect(t).not.toMatch(/late|tie|level|break|any track|serves|pick/i);
+		// Word starts, so "possibilities" is no tie.
+		expect(t).not.toMatch(/\blate|\bti(e|ed|es)\b|level|break|any track|serves/i);
 		expect(t).not.toMatch(/\bspend|wild|set-aside|weight|ladder/i);
-		expect(t).not.toMatch(/\bANY\b/);
 		expect(t).not.toMatch(/\bcards?\b/i);
 	});
 
 	it('names the one number it does, from the values file rather than from its own text', () => {
-		expect(text(html(PrologueHelp))).toContain(`you score ${POINTS_VALUES.takenFrom} on every track for it.`);
+		expect(text(html(PrologueHelp))).toContain(`compensates you with ${POINTS_VALUES.takenFrom} on every track.`);
 		const tweaked = { ...POINTS_VALUES, takenFrom: POINTS_VALUES.takenFrom + 3 };
 		expect(text(html(PrologueHelp, { values: tweaked }))).toContain(
-			`you score ${tweaked.takenFrom} on every track for it.`,
+			`compensates you with ${tweaked.takenFrom} on every track.`,
 		);
 	});
 
-	it('draws every track code in the tiles’ code styling, never plain capitals', () => {
+	it('gives the peer a legend row: its track is whichever of the three its holder picks', () => {
+		const t = text(html(PrologueHelp));
+		expect(t).toMatch(/Peer\s*ANY\s*of the three, your choice/);
+	});
+
+	it('draws every code (POW, KNO, EST, ANY) in the tiles’ code styling, never plain capitals', () => {
 		const out = html(PrologueHelp);
-		const codes = (out.match(/\b(POW|KNO|EST)\b/g) ?? []).length;
-		const styled = (out.match(/class="track-code[^"]*"[^>]*>(POW|KNO|EST)</g) ?? []).length;
-		expect(codes).toBeGreaterThan(0);
+		const codes = (out.match(/\b(POW|KNO|EST|ANY)\b/g) ?? []).length;
+		const styled = (out.match(/class="track-code[^"]*"[^>]*>(POW|KNO|EST|ANY)</g) ?? []).length;
+		expect(codes).toBe(4);
 		expect(styled).toBe(codes);
 	});
 });
