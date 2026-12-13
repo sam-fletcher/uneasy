@@ -134,6 +134,7 @@ export const EventTypes = {
 
 	// Secrets
 	SecretCreated: 'secret.created',
+	SecretRevised: 'secret.revised',
 	SecretVisibilityGrant: 'secret.visibility_grant',
 
 	// Shake-Up (Phase 4c)

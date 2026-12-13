@@ -38,6 +38,9 @@
 	// The draft to start the "rumor" field from. A kept-secret rumor's draft lives in
 	// a Secret, not the (blanked) public note; the preparer, its author, can read it
 	// through the ordinary grant-checked secrets endpoint. Nobody else ever sees it.
+	// Fetched once per plan. A revision of the secret (secret.revised) changes only this
+	// starting text, so one made while the field is open needn't reach it (owner, 2026-12-12):
+	// the preparer states the rumor here anyway.
 	let secretDraft = $state<string | null>(null);
 	$effect(() => {
 		const holder = srData.secret_asset_id;

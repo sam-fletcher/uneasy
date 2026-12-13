@@ -353,6 +353,9 @@ export interface Secret {
 	is_revealed: boolean;
 	revealed_at: string | null;
 	created_at: string;
+	/** True on your own secret while you may still revise it, as the server rules it: you
+	 *  can't tell from here whether anyone else has learned it. Sent with the visible secrets. */
+	revisable?: boolean;
 }
 
 /**

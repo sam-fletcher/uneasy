@@ -58,6 +58,14 @@ export function writeSecret(assetID: number, text: string): Promise<{ secret: Se
 	});
 }
 
+/** Revise a secret you wrote. The server refuses (409, with the reason) once it has locked. */
+export function reviseSecret(assetID: number, secretID: number, text: string): Promise<{ secret: Secret }> {
+	return apiFetch(`/assets/${assetID}/secrets/${secretID}`, {
+		method: 'PUT',
+		body: JSON.stringify({ text }),
+	});
+}
+
 export function getSecrets(assetID: number): Promise<{ secrets: Secret[] }> {
 	return apiFetch(`/assets/${assetID}/secrets`);
 }
