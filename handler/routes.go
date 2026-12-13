@@ -214,6 +214,7 @@ func Mount(r chi.Router, cfg RouteConfig) {
 				r.Put("/marginalia/{pos}", UpdateMarginalia(store, manager))
 				r.Post("/secrets", WriteSecret(store, manager))
 				r.Get("/secrets", GetSecrets(store))
+				r.Put("/secrets/{secretId}", ReviseSecret(store, manager))
 			})
 
 			// Laws & rumors (long-form narrative records written by players)

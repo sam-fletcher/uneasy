@@ -84,7 +84,7 @@ func GetLiaiseLookMarks(s *db.Store) http.HandlerFunc {
 func liaiseLookMarks(
 	seat int64,
 	totals []dbgen.CountSecretsByGameRow,
-	readable []dbgen.Secret,
+	readable []dbgen.ListVisibleSecretsByGameRow,
 ) liaiseLookMarksResponse {
 	known := map[int64]int64{}
 	for _, sec := range readable {

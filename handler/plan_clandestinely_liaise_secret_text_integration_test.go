@@ -322,7 +322,7 @@ func TestLiaise_KeepSecret_AStandInsWordsAreTheirsAndThePreparers(t *testing.T) 
 		"the winner's words are what is stored, headed with the preparer's meeting, not the winner")
 	assert.Equal(t, winnerID, secrets[0].AuthorID, "authored by the winner who typed it, like a hidden source")
 
-	readable := func(idx int) []dbgen.Secret {
+	readable := func(idx int) []dbgen.ListVisibleSecretsRow {
 		rows, err := h.q.ListVisibleSecrets(ctx, dbgen.ListVisibleSecretsParams{
 			AssetID: preparerMC, PlayerID: h.tg.Players[idx].ID,
 		})

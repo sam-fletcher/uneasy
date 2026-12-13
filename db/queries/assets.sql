@@ -288,9 +288,44 @@ SELECT count(*) FROM marginalia WHERE asset_id = $1;
 -- ── Secrets ──────────────────────────────────────────────────────────
 
 -- name: CreateSecret :one
-INSERT INTO secrets (asset_id, author_id, text)
-VALUES ($1, $2, $3)
+-- written_row is read here, from the asset's game, not passed by the caller:
+-- some callers have no game row to hand and some run inside a plan's
+-- transaction, and one statement can't straddle a row advance. The lobby and the
+-- Prologue (row 0) count as row 1 (migration 082).
+INSERT INTO secrets (asset_id, author_id, text, written_row)
+SELECT a.id, sqlc.arg(author_id)::BIGINT, sqlc.arg(text)::TEXT, GREATEST(g.current_row, 1)
+FROM assets a
+JOIN games g ON g.id = a.game_id
+WHERE a.id = sqlc.arg(asset_id)::BIGINT
 RETURNING *;
+
+-- name: LockSecretOnAsset :one
+-- The first half of a revision, inside its transaction. FOR UPDATE, because a
+-- grant's foreign-key check holds FOR KEY SHARE on this row until it commits: a
+-- revision waits for a grant in flight, and its UPDATE (a new statement, so a new
+-- snapshot) then sees it. A grant that starts later waits for the revision.
+SELECT * FROM secrets
+WHERE id = sqlc.arg(id) AND asset_id = sqlc.arg(asset_id)
+FOR UPDATE;
+
+-- name: ReviseSecret :one
+-- Every condition is in this WHERE, through revisable_secrets (migration 082).
+-- No row means the writer may not revise it now.
+UPDATE secrets
+SET text = sqlc.arg(text)
+WHERE secrets.id = sqlc.arg(id)
+  AND secrets.author_id = sqlc.arg(author_id)
+  AND secrets.id IN (SELECT r.id FROM revisable_secrets r)
+RETURNING *;
+
+-- name: SecretHasOtherReaders :one
+-- Whether anyone but its writer can read this secret. Only words a refusal; the
+-- rule itself is revisable_secrets.
+SELECT EXISTS (
+  SELECT 1 FROM secret_visibility v
+  JOIN secrets s ON s.id = v.secret_id
+  WHERE v.secret_id = sqlc.arg(secret_id) AND v.player_id <> s.author_id
+);
 
 -- name: ListSecretsByAsset :many
 SELECT s.* FROM secrets s
@@ -299,17 +334,24 @@ ORDER BY s.created_at ASC;
 
 -- name: ListVisibleSecrets :many
 -- Secrets the player can see: authored by them, or with a visibility row.
-SELECT s.* FROM secrets s
-LEFT JOIN secret_visibility sv ON s.id = sv.secret_id AND sv.player_id = $2
-WHERE s.asset_id = $1 AND (s.author_id = $2 OR sv.player_id IS NOT NULL)
+-- revisable is true only on the player's own, while they may still revise it: the
+-- client can't work it out, since it can't see who else has learned a secret.
+SELECT s.*,
+  (s.author_id = sqlc.arg(player_id) AND EXISTS (SELECT 1 FROM revisable_secrets r WHERE r.id = s.id))::BOOLEAN AS revisable
+FROM secrets s
+LEFT JOIN secret_visibility sv ON s.id = sv.secret_id AND sv.player_id = sqlc.arg(player_id)
+WHERE s.asset_id = sqlc.arg(asset_id) AND (s.author_id = sqlc.arg(player_id) OR sv.player_id IS NOT NULL)
 ORDER BY s.created_at ASC;
 
 -- name: ListVisibleSecretsByGame :many
--- All secrets in this game that the given player can see.
-SELECT s.* FROM secrets s
+-- All secrets in this game that the given player can see, with revisable as in
+-- ListVisibleSecrets.
+SELECT s.*,
+  (s.author_id = sqlc.arg(player_id) AND EXISTS (SELECT 1 FROM revisable_secrets r WHERE r.id = s.id))::BOOLEAN AS revisable
+FROM secrets s
 JOIN assets a ON s.asset_id = a.id
-LEFT JOIN secret_visibility sv ON s.id = sv.secret_id AND sv.player_id = $2
-WHERE a.game_id = $1 AND (s.author_id = $2 OR sv.player_id IS NOT NULL)
+LEFT JOIN secret_visibility sv ON s.id = sv.secret_id AND sv.player_id = sqlc.arg(player_id)
+WHERE a.game_id = sqlc.arg(game_id) AND (s.author_id = sqlc.arg(player_id) OR sv.player_id IS NOT NULL)
 ORDER BY s.created_at ASC;
 
 -- name: AddSecretVisibility :exec

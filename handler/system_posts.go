@@ -996,6 +996,24 @@ func EmitSecretWritten(
 		model.SeverityDefault, body, n.Row, n.PlanID, nil, data)
 }
 
+// EmitSecretRevised writes the Trace secret.revised post: who revised a secret on
+// which asset, never the text (owner, 2026-12-12). Trace, with the marginalia
+// edits, and "revised" so it isn't read as one.
+func EmitSecretRevised(
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	asset dbgen.Asset,
+	authorID int64,
+	rowNumber *int16,
+) {
+	body := fmt.Sprintf("%s revised a secret on %s",
+		playerDisplayName(ctx, q, authorID), assetMark(asset.ID, asset.Name))
+	EmitSystemPost(ctx, q, manager, asset.GameID, "secret.revised",
+		model.SeverityTrace, body, rowNumber, nil, nil,
+		map[string]any{"asset_id": asset.ID, "author_id": authorID})
+}
+
 // EmitMainCharacterChanged writes the Default asset.main_character post for a
 // promotion (isMainCharacter true) or demotion (false).
 func EmitMainCharacterChanged(
