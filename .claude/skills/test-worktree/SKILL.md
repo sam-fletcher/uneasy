@@ -52,23 +52,51 @@ doesn't catch what it breaks elsewhere (the `handler` package alone takes about 
 ## Serving the worktree (for e2e, plandriver, shot.mjs, a browser)
 
 `make build` builds the frontend and embeds it in `./server`, so you need no
-Vite. Pick a port nobody else is using (8100–8199; not 8080/8090). Run the
-server in the background so it outlives the command:
+Vite.
+
+**Pick a random free port, never a fixed one.** Other sessions serve their
+worktrees at the same time, from the same range (8100–8199; 8080 and 8090 are
+the containers). Two sessions that copied one example port collided: one ran its
+e2e specs against the other's server and database, and the other's integration
+run failed ten tests. If the port is taken, `./server` logs "address already in
+use" and exits, yet `curl` on that port still answers, from the other server.
+
+```bash
+python3 -c 'import random, socket
+for p in random.sample(range(8100, 8200), 100):
+    s = socket.socket()
+    try:
+        s.bind(("", p)); s.close(); print(p); break
+    except OSError:
+        pass'
+```
+
+A shell variable doesn't survive to your next command, so write the number it
+prints into each command below in place of `<port>`. Run the server in the
+background so it outlives the command:
 
 ```bash
 make build
-UNEASY_DEV=1 PORT=8192 \
+UNEASY_DEV=1 PORT=<port> \
   DATABASE_URL="postgres://uneasy:uneasy@localhost:5432/$DB?sslmode=disable" \
   ./server
 ```
 
+**Check that the server on that port is yours** before trusting any result
+from it. Its log must not say "address already in use", and the listener's
+working directory must be your worktree:
+
+```bash
+lsof -p "$(lsof -nP -iTCP:<port> -sTCP:LISTEN -t)" | awk '$4=="cwd"{print $9}'
+```
+
 Then point every tool at it:
 
-- **e2e:** `cd frontend && E2E_BASE_URL=http://localhost:8192 caffeinate -i npx playwright test [spec]`.
+- **e2e:** `cd frontend && E2E_BASE_URL=http://localhost:<port> caffeinate -i npx playwright test [spec]`.
   `caffeinate -i` (built into macOS) keeps the Mac from idle-sleeping while the run lasts: a
   sleep mid-run times tests out, and one PR lost about six hours to it.
-- **plandriver:** `go run ./cmd/plandriver setup <plan> -base http://localhost:8192`
-- **shot.mjs:** `node tests/shot.mjs --base http://localhost:8192 --game <id> --as <player>`
+- **plandriver:** `go run ./cmd/plandriver setup <plan> -base http://localhost:<port>`
+- **shot.mjs:** `node tests/shot.mjs --base http://localhost:<port> --game <id> --as <player>`
 
 Every spec, helper and the Playwright config take their base URL from
 `E2E_BASE_URL` (via `frontend/tests/e2e/baseUrl.ts`), defaulting to `:8090`. A new
@@ -81,8 +109,9 @@ throws something uncaught or logs an unexpected `console.error` won't fail it
 also honours `E2E_BASE_URL`, but its fallback stays the dev server `:8080`;
 `--base` overrides both.
 
-Stop the server and drop the database when you finish. Never leave a server
-running on a port another session might pick.
+Stop the server and drop the database when you finish. Stop it by the PID you
+just checked, never by name: `pkill -f ./server` stops every session's server.
+Never leave a server running on a port another session might pick.
 
 ## Reporting
 
