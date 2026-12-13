@@ -917,6 +917,7 @@ Reuse before writing new CSS — these live in
 | `TableRoster.svelte` | who's at the table, as plain lines: the seat's shape, **You** for the current player, a clock on whoever the game waits on (bright gold on you), an arrow when the row is tappable — and no role tags, see **Roles are named, not worn** below. Caller owns the heading, the count and per-row `trailing` content |
 | `ErrorText.svelte` | **the** way an error reaches the screen — see **Errors** below |
 | `HelpDisclosure.svelte` | **the** explainer row: the deep-gold "?" at the start, the title in main text, a caret, and the body below. A `ChecklistRow` with the help glyph. "What can happen?", the Prologue's help rows, the scene-setup help, and the Shake-Up intro are all this one component — see **Local help** below |
+| `PlayerChipPicture.svelte` | a picture of a player-row chip (shape and name, no marks), for Help's sentence that a retinue opens from the player's name. A span, not a control: no pointer, read as an image. The Prologue's help pictures the viewer's own seat; Help pictures its made-up "You" |
 | `EyeMark.svelte` | the secret's eye: open for one you can read, struck for those hidden from you. The asset card's corner count and the peek share it |
 | `InControl.svelte` | wraps a control's contents so an asset's name inside stays plain (see **Inline text**) |
 | `PieceNumber.svelte` | one number on a game piece's numbered line: faint, the large figure that matters (orange, or white for a cost nobody is moving), or ringed. The difficulty piece and the Shake-Up's cost line both draw their figures with it |
@@ -971,7 +972,9 @@ more; `/dev/styleguide` shows every state.
   button: the touch floor has no exceptions.
 - **Chips** (`chip.css`, `Chip.svelte`). A chip is a control, so it has a neutral
   border and a raised fill; something that can't be pressed (a status, a label)
-  must not be drawn in that shape. **Selected is a 2px bright gold border and
+  must not be drawn in that shape. The one exception is `PlayerChipPicture`, Help's
+  picture of a player-row chip: it shows the control it points at, as Help's other
+  examples are the app's own components drawn inert (owner, 2026-12-12). **Selected is a 2px bright gold border and
   bright gold text, with no fill**, and stays that way on hover. The second
   pixel is an inset shadow, so choosing a chip never moves or resizes it. A
   chosen chip that is locked keeps its gold border and takes faint text. A
@@ -1305,9 +1308,8 @@ screen right above the control it is about, collapsed by default.
 
 Reach for a disclosure when a step needs rules a new player can't infer from
 the controls, and those rules would otherwise push the controls themselves
-off the first screen. Live in three places today: the prologue's choosing and
-ANY-spending steps (`prologue/PrologueHelp.svelte` holds both bodies) and
-scene setup.
+off the first screen. Live in two places today: the prologue's choosing step
+(`prologue/PrologueHelp.svelte`) and scene setup.
 
 `HelpDisclosure` is a `ChecklistRow` (`action="expand"`, `glyph="help"`), so the
 row, its caret, the closing line that moves under the body and the lack of any

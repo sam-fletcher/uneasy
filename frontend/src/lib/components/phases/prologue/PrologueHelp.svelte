@@ -2,7 +2,9 @@
   The body of the Prologue's local help disclosure, "How the Prologue works", on the choosing screen
   in all three rounds, for the claimants and for a watcher's copy alike. What the Prologue is for, then
   four short rules (rounds, assets, what a claim can do with a shared asset, ranks), a legend of which
-  asset counts toward which track, and an aside on writing.
+  asset counts toward which track, an aside on writing, and a last line pointing at the player row with a
+  picture of the viewer's own chip (the one line kept for the app, not the choice of a tile: a playtester
+  never found their retinue).
 
   WORDING: the owner's, 2026-12-12 (DECISIONS "Points replace ANY: the screens", the help's second
   rewrite). It replaced the rewrite of 2026-12-10 after an audit for brevity: a player should get the gist by
@@ -34,9 +36,12 @@
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
 	import { SUIT_MEANINGS, assetTypeFor } from '#lib/prologue/choosing.js';
 	import { POINTS_VALUES, type PointsValues } from '#lib/prologue/pointsValues.js';
+	import PlayerChipPicture from '#lib/components/shared/PlayerChipPicture.svelte';
+	import type { Player } from '#lib/api/index.js';
 
-	// The values the one number is read from: the shipped file's, or a test's.
-	let { values = POINTS_VALUES }: { values?: PointsValues } = $props();
+	// The values the one number is read from: the shipped file's, or a test's. `you` is the real viewer's
+	// seat (never a copied player's), so the chip pictured is the one in their own row.
+	let { values = POINTS_VALUES, you = null }: { values?: PointsValues; you?: Player | null } = $props();
 </script>
 
 <p class="prologue-lede">In the prologue we flesh out our characters and the world they inhabit.</p>
@@ -91,6 +96,15 @@
 	<strong>Write as you go:</strong> Name your main character and add marginalia whenever ideas come. You'll have time after
 	the rounds to fill any gaps.
 </p>
+
+<!-- The way to a retinue, pictured (owner, 2026-12-12): a playtester didn't realise the chips were tappable,
+     so couldn't find their main character to name it. Help's Assets tab says the same, in the same words.
+     No viewer (a table opened by someone not seated), no chip to point at. -->
+{#if you}
+	<p class="prologue-subtext">
+		Access every player's retinue from their name: <PlayerChipPicture player={you} name="You" />
+	</p>
+{/if}
 
 <style>
 	/* Sized for a help body, not for a page opening: at the heading size inside a
