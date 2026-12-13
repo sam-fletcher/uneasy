@@ -106,6 +106,7 @@
 	import StarMark from '#lib/components/shared/StarMark.svelte';
 	import ToneMark from '#lib/components/shared/ToneMark.svelte';
 	import { useSavedText } from '#lib/savedText.svelte.js';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	let {
 		playerId,
@@ -818,24 +819,26 @@
 					<!-- The note being edited, in place of its line. -->
 					{#snippet noteEditor(_m: Marginalium)}
 						<div class="editor">
-							<textarea
-								class="editor-input"
-								placeholder="Write a marginalia…"
-								bind:value={draftText.value}
-								disabled={saving}
-								rows={3}
-								maxlength={TEXT_LIMITS.MARGINALIA}
-								onkeydown={(e) => {
-									if (e.key === 'Escape') {
-										e.preventDefault();
-										e.stopPropagation();
-										cancelEdit();
-									} else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-										e.preventDefault();
-										void saveEdit(asset); /* catches its own errors */
-									}
-								}}
-								use:focusOnMount></textarea>
+							<RecordField left>
+								<textarea
+									class="editor-input"
+									placeholder="Write a marginalia…"
+									bind:value={draftText.value}
+									disabled={saving}
+									rows={3}
+									maxlength={TEXT_LIMITS.MARGINALIA}
+									onkeydown={(e) => {
+										if (e.key === 'Escape') {
+											e.preventDefault();
+											e.stopPropagation();
+											cancelEdit();
+										} else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+											e.preventDefault();
+											void saveEdit(asset); /* catches its own errors */
+										}
+									}}
+									use:focusOnMount></textarea>
+							</RecordField>
 							{#if editedNoteLost(asset)}
 								<!-- Torn (or destroyed) under you: the words stay in the field,
 								     so copy them before you cancel. -->
@@ -867,16 +870,18 @@
 						{#if editedHere && editingNoteID == null}
 							<li class="card-line editing">
 								<div class="editor">
-									<SuggestionPicker
-										suggestions={addSuggestions}
-										bind:value={draftText.value}
-										loading={suggestionsLoading}
-										placeholder="Write a marginalia…"
-										multiline
-										onReroll={() => rerollAddSuggestions(asset)}
-										rerolling={addRerolling}
-										disabled={saving}
-									/>
+									<RecordField left>
+										<SuggestionPicker
+											suggestions={addSuggestions}
+											bind:value={draftText.value}
+											loading={suggestionsLoading}
+											placeholder="Write a marginalia…"
+											multiline
+											onReroll={() => rerollAddSuggestions(asset)}
+											rerolling={addRerolling}
+											disabled={saving}
+										/>
+									</RecordField>
 									{#if editedNoteLost(asset) || asset.is_destroyed}
 										<Notice tone="danger" live>
 											{#snippet mark()}<LogMark family="tear" />{/snippet}

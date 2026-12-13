@@ -30,6 +30,7 @@
 	import MainCharacterNote from '../shared/MainCharacterNote.svelte';
 	import { clStateOf, type Seats } from './shared';
 	import { useSavedPlanText } from '#lib/savedText.svelte.js';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	let {
 		ctx,
@@ -315,12 +316,14 @@
 					<p class="choices-note muted">Peers with no untorn note can't be updated or broken.</p>
 				{/if}
 				{#if isUpdate && shareMargID != null}
-					<textarea
-						rows={2}
-						class="form-textarea"
-						bind:value={shareUpdateText.value}
-						placeholder="The rewritten marginalia…"
-						maxlength={TEXT_LIMITS.MARGINALIA}></textarea>
+					<RecordField>
+						<textarea
+							rows={2}
+							class="form-textarea"
+							bind:value={shareUpdateText.value}
+							placeholder="The rewritten marginalia…"
+							maxlength={TEXT_LIMITS.MARGINALIA}></textarea>
+					</RecordField>
 				{/if}
 			{/if}
 		{:else if shareChoiceKey && SHARE_NEEDS_PICKER.has(shareChoiceKey)}

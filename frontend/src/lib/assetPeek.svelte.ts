@@ -1,10 +1,12 @@
-// assetPeek.svelte.ts — the one open asset peek, and what reaches the names that open it.
+// assetPeek.svelte.ts — the one open peek, and what reaches the names and links that open it.
 //
-// An asset peek is a small read-only card anchored to a name in text (DECISIONS "Asset peeks").
-// Three things travel by context:
+// A peek is a small read-only card anchored to words in text: an asset's name (DECISIONS "Asset
+// peeks"), or the "Laws, rumors and tones" link under a writing field (DECISIONS "Laws, rumors
+// and tones while writing", owner, 2026-12-12). Three things travel by context:
 //
-//   the data      the table's assets, players and readable secrets. Where there is none (the
-//                 landing page, a component test), no name presses.
+//   the data      the table's assets, players, readable secrets, laws, treaties, rumors and
+//                 tones. Where there is none (the landing page, a component test), no name
+//                 presses and no link is drawn.
 //   the layer     where the card is drawn. A sheet over the table draws its own, so the card is
 //                 inside the dialog's subtree (a screen reader treats anything outside an
 //                 aria-modal dialog as not there) and above its scrim.
@@ -16,7 +18,7 @@
 // goes through closePeek().
 
 import { getContext, setContext, untrack } from 'svelte';
-import type { Asset, Player, Secret } from './api';
+import type { Asset, Law, Player, Rumor, Secret, ToneTopic, Treaty } from './api';
 import { isTextEntryTarget } from './sheetEscape';
 
 export interface PeekData {
@@ -24,6 +26,12 @@ export interface PeekData {
 	players: () => Player[];
 	/** The secrets this viewer can read (the server sends no others). */
 	secrets: () => Secret[];
+	laws: () => Law[];
+	treaties: () => Treaty[];
+	rumors: () => Rumor[];
+	toneTopics: () => ToneTopic[];
+	/** True once the Main Event has begun. */
+	tonesLocked: () => boolean;
 }
 
 const DATA = Symbol('peekData');
@@ -63,16 +71,18 @@ export function useNameInControl(): (() => boolean) | undefined {
 	return getContext<(() => boolean) | undefined>(CONTROL);
 }
 
-export interface OpenPeek {
-	assetID: number;
+/** What the card shows: one asset, or the table's laws, rumors and tones. */
+export type PeekSubject = { kind: 'asset'; assetID: number } | { kind: 'record' };
+
+export type OpenPeek = PeekSubject & {
 	layer: symbol;
-	/** The name that was pressed. */
+	/** The name or link that was pressed. */
 	anchor: HTMLElement;
-	/** The card's element id: the name's aria-controls, and how closing finds it. */
+	/** The card's element id: the anchor's aria-controls, and how closing finds it. */
 	id: string;
 	/** Opened from the keyboard, so focus moves into the card (to read and scroll it). */
 	keyboard: boolean;
-}
+};
 
 let current = $state.raw<OpenPeek | null>(null);
 
@@ -80,13 +90,13 @@ export function openedPeek(): OpenPeek | null {
 	return current;
 }
 
-/** A press on a name: the same name again closes; another name moves the card to it. */
+/** A press on a name or link: the same one again closes; another moves the card to it. */
 export function togglePeek(next: OpenPeek): void {
 	if (untrack(() => current)?.anchor === next.anchor) closePeek();
 	else current = next;
 }
 
-/** The one way a peek closes. A focus that was in the card goes back to its name; a focus
+/** The one way a peek closes. A focus that was in the card goes back to its anchor; a focus
  *  elsewhere (the field the player tapped) is left alone. */
 export function closePeek(): void {
 	const was = untrack(() => current);

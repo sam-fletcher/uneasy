@@ -26,6 +26,7 @@
 	import FormField from '../FormField.svelte';
 	import Checkbox from '#lib/components/shared/Checkbox.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	let { ctx }: { ctx: PlanContext } = $props();
 
@@ -254,17 +255,19 @@
 				{/if}
 			</p>
 		{:else}
-			<label class="form-label">
-				Rumor
-				<textarea
-					rows={3}
-					bind:value={prepNotes.value}
-					class="form-textarea"
-					maxlength={TEXT_LIMITS.NARRATIVE}
-					placeholder={prepKeepSecret
-						? 'Write the rumor — only you will see it until you spread it.'
-						: 'What are people starting to say? You can leave it until the roll.'}></textarea>
-			</label>
+			<RecordField>
+				<label class="form-label">
+					Rumor
+					<textarea
+						rows={3}
+						bind:value={prepNotes.value}
+						class="form-textarea"
+						maxlength={TEXT_LIMITS.NARRATIVE}
+						placeholder={prepKeepSecret
+							? 'Write the rumor — only you will see it until you spread it.'
+							: 'What are people starting to say? You can leave it until the roll.'}></textarea>
+				</label>
+			</RecordField>
 		{/if}
 
 		<Checkbox

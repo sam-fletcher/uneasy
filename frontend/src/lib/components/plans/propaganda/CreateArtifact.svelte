@@ -8,6 +8,7 @@
 <script lang="ts">
 	import { createArtifact, type Plan } from '#lib/api/index.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 	import AssetCreationForm from '../../AssetCreationForm.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
@@ -77,16 +78,18 @@
 		Describe the changes that come from this, and create an artifact that embodies the shift in society. The artifact
 		goes to {#if recipientID === ctx.currentPlayerID}you{:else}<PlayerName {players} id={recipientID} />{/if}.
 	</p>
-	<label class="form-label">
-		<span class="form-label-text">The changes society undergoes</span>
-		<textarea
-			rows={3}
-			bind:value={changesText.value}
-			class="form-textarea"
-			maxlength={TEXT_LIMITS.LONG_TEXT}
-			disabled={nameBusy}
-			placeholder="How is the realm different now?"></textarea>
-	</label>
+	<RecordField>
+		<label class="form-label">
+			<span class="form-label-text">The changes society undergoes</span>
+			<textarea
+				rows={3}
+				bind:value={changesText.value}
+				class="form-textarea"
+				maxlength={TEXT_LIMITS.LONG_TEXT}
+				disabled={nameBusy}
+				placeholder="How is the realm different now?"></textarea>
+		</label>
+	</RecordField>
 	<AssetCreationForm
 		{gameID}
 		assetType="artifact"

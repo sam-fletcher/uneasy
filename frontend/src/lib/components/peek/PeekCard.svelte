@@ -15,6 +15,7 @@
   rest scrolls, so you always see whose asset it is.
 -->
 <script lang="ts">
+	import './peekCard.css';
 	import '#lib/components/shared/statusText.css';
 	import type { Asset, Player, Secret } from '#lib/api/index.js';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
@@ -96,29 +97,6 @@
 </div>
 
 <style>
-	/* A card is a game piece. It casts the sheet's shadow (the style guide's "only sheets
-	   cast shadows" names this too): it floats over the text it is about. The type is reset
-	   in full, since a peek can be drawn inside any surface. */
-	.peek-card {
-		display: flex;
-		flex-direction: column;
-		overflow: hidden;
-		background: var(--color-surface);
-		border: 1px solid var(--color-border-piece);
-		border-radius: var(--radius-piece);
-		box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-		color: var(--color-text);
-		font-size: var(--text-small);
-		font-style: normal;
-		font-weight: 400;
-		line-height: 1.45;
-		letter-spacing: normal;
-		text-align: left;
-		text-transform: none;
-		white-space: normal;
-		overflow-wrap: anywhere;
-	}
-
 	/* The retinue card's own title line: the owner's shape and the type glyph, the name
 	   centred in the room between, then the marks. */
 	.title {

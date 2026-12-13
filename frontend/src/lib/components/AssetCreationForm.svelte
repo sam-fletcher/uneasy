@@ -23,6 +23,7 @@
 	import SuggestionPicker from './SuggestionPicker.svelte';
 	import HelpMark from './HelpMark.svelte';
 	import '#lib/components/shared/subHeading.css';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	interface Props {
 		gameID: number | string;
@@ -173,17 +174,19 @@
 			<p class="acf-label">{marginaliaLabel}</p>
 			<HelpMark tab="assets" topic="assets" width={56} height={28} />
 		</div>
-		<SuggestionPicker
-			suggestions={marginaliaSuggestions}
-			bind:value={marginalia}
-			loading={marginaliaSuggLoading}
-			placeholder={marginaliaPlaceholder}
-			maxlength={TEXT_LIMITS.MARGINALIA}
-			multiline
-			onReroll={rerollMarginalia}
-			rerolling={marginaliaRerolling}
-			{disabled}
-		/>
+		<RecordField left>
+			<SuggestionPicker
+				suggestions={marginaliaSuggestions}
+				bind:value={marginalia}
+				loading={marginaliaSuggLoading}
+				placeholder={marginaliaPlaceholder}
+				maxlength={TEXT_LIMITS.MARGINALIA}
+				multiline
+				onReroll={rerollMarginalia}
+				rerolling={marginaliaRerolling}
+				{disabled}
+			/>
+		</RecordField>
 	</section>
 </div>
 

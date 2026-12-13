@@ -1,8 +1,8 @@
 <!--
-  PeekLayer.svelte — draws the open asset peek for the surface it sits in, and owns every way
-  it closes (DECISIONS "Asset peeks"): a tap outside, the name again, Escape, the phone's
-  Back, the name scrolling away, and whatever unmounts either end. All of them go through
-  closePeek().
+  PeekLayer.svelte — draws the open peek for the surface it sits in (an asset's card, or the
+  laws, rumors and tones), and owns every way it closes (DECISIONS "Asset peeks"): a tap
+  outside, its name or link again, Escape, the phone's Back, the anchor scrolling away, and
+  whatever unmounts either end. All of them go through closePeek().
 
   The table page renders one, and each sheet over it renders its own inside its dialog. A peek
   is not a sheet: it opens over one without closing it, so the claim sheet keeps the typing.
@@ -20,6 +20,7 @@
 	import { useSecretCounts } from '#lib/secretCountsContext.js';
 	import { isTextEntryTarget, openSheets } from '#lib/sheetEscape.js';
 	import PeekCard from './PeekCard.svelte';
+	import RecordCard from './RecordCard.svelte';
 
 	interface Props {
 		layer: symbol;
@@ -36,8 +37,14 @@
 	const counts = useSecretCounts();
 
 	const open = $derived(openedPeek()?.layer === layer ? openedPeek() : null);
-	const asset = $derived(open ? data?.assets().find((a) => a.id === open.assetID) : undefined);
-	const shown = $derived(open != null && asset != null);
+	const asset = $derived.by(() => {
+		if (open?.kind !== 'asset') return undefined;
+		const id = open.assetID;
+		return data?.assets().find((a) => a.id === id);
+	});
+	/** The table's lists, when the open card is the laws, rumors and tones. */
+	const record = $derived(open?.kind === 'record' ? data : undefined);
+	const shown = $derived(asset != null || record != null);
 	const owner = $derived(asset ? (data?.players().find((p) => p.id === asset.owner_id) ?? null) : null);
 	const secrets = $derived(
 		asset && counts
@@ -68,14 +75,14 @@
 			: { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
 		const layoutWidth = document.documentElement.clientWidth;
 		// The width first: the height depends on it. Then the card with nothing capping it: its
-		// title line, the whole of its body, and its two border lines.
+		// title line (an asset's card has one), the whole of its body, and its two border lines.
 		el.style.width = `${peekWidth(layoutWidth)}px`;
 		const title = el.querySelector<HTMLElement>('[data-peek-title]');
 		const body = el.querySelector<HTMLElement>('[data-peek-body]');
-		if (!title || !body) return;
+		if (!body) return;
 		const next = placePeek({
 			rects,
-			height: title.offsetHeight + body.scrollHeight + 2,
+			height: (title?.offsetHeight ?? 0) + body.scrollHeight + 2,
 			view,
 			layoutWidth,
 		});
@@ -94,14 +101,19 @@
 		}
 	}
 
-	// Measure after each render of a new name or new contents, and again when the card's own size
+	// Measure after each render of a new anchor or new contents, and again when the card's own size
 	// changes (the title's face arriving).
 	$effect(() => {
 		const el = pop;
-		if (!el || !open || !asset) return;
-		// Read for the dependency: a note torn or a secret learned while the card is open.
-		void asset.marginalia.length;
+		if (!el || !open || !shown) return;
+		// Read for the dependency: a note torn, a secret learned or a law written while the card is
+		// open.
+		void asset?.marginalia.length;
 		void secrets.length;
+		void record?.laws().length;
+		void record?.treaties().length;
+		void record?.rumors().length;
+		void record?.toneTopics().map((t) => t.status);
 		// Untracked: measuring reads and writes where the card is, and must not re-run itself.
 		untrack(measure);
 		const sizes = new ResizeObserver(() => measure());
@@ -110,7 +122,7 @@
 	});
 
 	$effect(() => {
-		if (open && !asset) closePeek();
+		if (open?.kind === 'asset' && !asset) closePeek();
 	});
 
 	dismissOnBack(() => shown, closePeek);
@@ -134,8 +146,8 @@
 
 	function onPointerDown(e: PointerEvent) {
 		const target = e.target as Element | null;
-		// A press on a name is that name's: it closes this card or moves it (togglePeek).
-		if (!target || pop?.contains(target) || target.closest('[data-asset-peek]')) return;
+		// A press on a name or link is its own: it closes this card or moves it (togglePeek).
+		if (!target || pop?.contains(target) || target.closest('[data-asset-peek], [data-record-peek]')) return;
 		const onScrim = target === scrim?.();
 		closePeek();
 		// A tap on a sheet's scrim, with a card open, is for the card: the sheet stays, as it does
@@ -204,7 +216,7 @@
 	});
 </script>
 
-{#if open && asset}
+{#if open && shown}
 	{#key open.id}
 		<!-- A press inside the card must not take the keyboard away from a field being typed in. -->
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -214,7 +226,7 @@
 			class="asset-peek"
 			class:placed={current != null}
 			role="group"
-			aria-label={asset.name}
+			aria-label={asset?.name ?? 'Laws, rumors and tones'}
 			tabindex="-1"
 			onmousedown={(e) => {
 				if (isTextEntryTarget(document.activeElement)) e.preventDefault();
@@ -226,7 +238,20 @@
 				style:left={current ? `${current.arrowX}px` : undefined}
 				aria-hidden="true"
 			></span>
-			<PeekCard {asset} {owner} {secrets} {hidden} maxHeight={current?.maxHeight ?? null} />
+			{#if asset}
+				<PeekCard {asset} {owner} {secrets} {hidden} maxHeight={current?.maxHeight ?? null} />
+			{:else if record}
+				<RecordCard
+					laws={record.laws()}
+					treaties={record.treaties()}
+					rumors={record.rumors()}
+					toneTopics={record.toneTopics()}
+					tonesLocked={record.tonesLocked()}
+					assets={record.assets()}
+					players={record.players()}
+					maxHeight={current?.maxHeight ?? null}
+				/>
+			{/if}
 		</div>
 	{/key}
 {/if}

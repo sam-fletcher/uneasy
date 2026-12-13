@@ -22,6 +22,7 @@
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import LockMark from '#lib/components/shared/LockMark.svelte';
 	import { PEER_MARGINALIA_PLACEHOLDER, PEER_TRACKS, padlockLine, peerTrackLabel } from '#lib/prologue/peerTrack.js';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	interface Props {
 		/** The peer's name: the asset a take takes, or what the claimer has typed for the new one
@@ -60,22 +61,26 @@
 	</span>
 	{#if made && track}
 		<!-- Not a <label>: a name pressed inside one would also focus the box (DECISIONS "Asset peeks"). -->
-		<div class="field">
-			<span class="prompt" id="{uid}-question">
-				How does {#if name}<AssetName {name} />{:else}your new peer{/if}{' '}serve you in {peerTrackLabel(track)}?
-			</span>
-			<textarea
-				rows="2"
-				bind:value={note}
-				placeholder={PEER_MARGINALIA_PLACEHOLDER[track]}
-				{disabled}
-				maxlength={TEXT_LIMITS.MARGINALIA}
-				aria-labelledby="{uid}-question"
-				aria-describedby="{uid}-hint"></textarea>
-			<span class="hint" id="{uid}-hint">
-				Adds 1 marginalia to {#if name}<AssetName {name} />{:else}your new peer{/if}.
-			</span>
-		</div>
+		<RecordField left>
+			<div class="field">
+				<span class="prompt" id="{uid}-question">
+					How does {#if name}<AssetName {name} />{:else}your new peer{/if}{' '}serve you in {peerTrackLabel(track)}?
+				</span>
+				<textarea
+					rows="2"
+					bind:value={note}
+					placeholder={PEER_MARGINALIA_PLACEHOLDER[track]}
+					{disabled}
+					maxlength={TEXT_LIMITS.MARGINALIA}
+					aria-labelledby="{uid}-question"
+					aria-describedby="{uid}-hint"></textarea>
+			</div>
+			{#snippet hint()}
+				<span class="hint" id="{uid}-hint">
+					Adds 1 marginalia to {#if name}<AssetName {name} />{:else}your new peer{/if}.
+				</span>
+			{/snippet}
+		</RecordField>
 	{/if}
 </div>
 

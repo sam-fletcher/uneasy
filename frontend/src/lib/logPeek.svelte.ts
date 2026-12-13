@@ -16,7 +16,7 @@ export function logPeek(node: HTMLElement, layer: symbol | undefined) {
 		if (layer == null) return;
 		// The same name again keeps its id, so togglePeek closes it.
 		const id = el.getAttribute('aria-controls') ?? `log-asset-peek-${++pressed}`;
-		togglePeek({ assetID: Number(el.dataset.assetId), layer, anchor: el, id, keyboard });
+		togglePeek({ kind: 'asset', assetID: Number(el.dataset.assetId), layer, anchor: el, id, keyboard });
 	}
 
 	// Taken on the way down, so the line the name is in never sees the press.

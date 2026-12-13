@@ -13,6 +13,7 @@
 	import type { Taken } from '#lib/prologue/claimSheet.svelte.js';
 	import type { takeQuestionTile } from '#lib/prologue/takeQuestion.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	interface Props {
 		/** The tile as the question names it (prologue/takeQuestion.ts). */
@@ -30,23 +31,27 @@
 	const uid = $props.id();
 </script>
 
-<div class="field">
-	<span class="note-prompt" id="{uid}-question">
-		Why does {#if tile.frame}{tile.frame}{' '}{/if}<span class="note-tile">{tile.tile}</span> let you take
-		{#if asset}<AssetName name={asset.name} id={asset.id} />{:else}it{/if}
-		{#if holder}from <PlayerName player={holder} label />{/if}?
-	</span>
-	<textarea
-		rows="2"
-		bind:value={note}
-		{disabled}
-		maxlength={TEXT_LIMITS.MARGINALIA}
-		aria-labelledby="{uid}-question"
-		aria-describedby={asset ? `${uid}-hint` : undefined}></textarea>
-	{#if asset}
-		<span class="hint" id="{uid}-hint">Adds 1 marginalia to <AssetName name={asset.name} id={asset.id} />.</span>
-	{/if}
-</div>
+<RecordField left>
+	<div class="field">
+		<span class="note-prompt" id="{uid}-question">
+			Why does {#if tile.frame}{tile.frame}{' '}{/if}<span class="note-tile">{tile.tile}</span> let you take
+			{#if asset}<AssetName name={asset.name} id={asset.id} />{:else}it{/if}
+			{#if holder}from <PlayerName player={holder} label />{/if}?
+		</span>
+		<textarea
+			rows="2"
+			bind:value={note}
+			{disabled}
+			maxlength={TEXT_LIMITS.MARGINALIA}
+			aria-labelledby="{uid}-question"
+			aria-describedby={asset ? `${uid}-hint` : undefined}></textarea>
+	</div>
+	{#snippet hint()}
+		{#if asset}
+			<span class="hint" id="{uid}-hint">Adds 1 marginalia to <AssetName name={asset.name} id={asset.id} />.</span>
+		{/if}
+	{/snippet}
+</RecordField>
 
 <style>
 	/* What app.css gives a <label>, which this would be if it held no name to press. */

@@ -14,6 +14,7 @@
 	import type { RumorScene } from './shared';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import { useSavedPlanText } from '#lib/savedText.svelte.js';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	let {
 		ctx,
@@ -62,17 +63,21 @@
 			Describe the rumor that spreads about <AssetName name={scene.mcName} id={scene.mcAsset?.id} />,
 			<PlayerName {players} id={plan.preparer_id} />'s main character, instead.
 		</p>
-		<label class="form-label">
-			<span class="form-label-text">The rumor that spreads instead</span>
-			<textarea
-				rows={3}
-				bind:value={counterText.value}
-				class="form-textarea"
-				maxlength={TEXT_LIMITS.NARRATIVE}
-				disabled={counterBusy}
-				placeholder="What is the court whispering about them now?"></textarea>
-		</label>
-		<p class="choices-note muted">The table reads this before you choose what it does.</p>
+		<RecordField>
+			<label class="form-label">
+				<span class="form-label-text">The rumor that spreads instead</span>
+				<textarea
+					rows={3}
+					bind:value={counterText.value}
+					class="form-textarea"
+					maxlength={TEXT_LIMITS.NARRATIVE}
+					disabled={counterBusy}
+					placeholder="What is the court whispering about them now?"></textarea>
+			</label>
+			{#snippet hint()}
+				<p class="choices-note muted">The table reads this before you choose what it does.</p>
+			{/snippet}
+		</RecordField>
 		<button
 			class="action-btn primary"
 			onclick={() => submitCounterRumor(plan)}

@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import { declareTruth, type Plan } from '#lib/api/index.js';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
 	import { LAST_STEP_TEXT as lastText, type SeekScene } from './shared';
@@ -51,15 +52,17 @@
 	<p class="choices-header">Declare something true</p>
 	<p class="choices-note">{scene.dtRemaining} remaining.</p>
 	<p class="choices-note">It can't contradict any truth already known to the table.</p>
-	<label class="form-label">
-		The truth you declare
-		<textarea
-			rows={2}
-			bind:value={drafts.dtText}
-			class="form-textarea"
-			maxlength={TEXT_LIMITS.NARRATIVE}
-			placeholder="Declare something true about the world…"></textarea>
-	</label>
+	<RecordField>
+		<label class="form-label">
+			The truth you declare
+			<textarea
+				rows={2}
+				bind:value={drafts.dtText}
+				class="form-textarea"
+				maxlength={TEXT_LIMITS.NARRATIVE}
+				placeholder="Declare something true about the world…"></textarea>
+		</label>
+	</RecordField>
 	{#if canSubflow}
 		<button
 			class="action-btn primary"

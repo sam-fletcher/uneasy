@@ -12,6 +12,7 @@
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
 	import { useSavedPlanText } from '#lib/savedText.svelte.js';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	let {
 		ctx,
@@ -58,14 +59,16 @@
 			<p class="choices-header">The decree</p>
 			<p class="ft-prompt">Decide the text of the law you're proposing, then open the debate.</p>
 		</div>
-		<label class="form-label">
-			<textarea
-				rows={4}
-				bind:value={debate.value}
-				class="form-textarea"
-				maxlength={TEXT_LIMITS.LONG_TEXT}
-				placeholder="The decree's text…"></textarea>
-		</label>
+		<RecordField>
+			<label class="form-label">
+				<textarea
+					rows={4}
+					bind:value={debate.value}
+					class="form-textarea"
+					maxlength={TEXT_LIMITS.LONG_TEXT}
+					placeholder="The decree's text…"></textarea>
+			</label>
+		</RecordField>
 		<button
 			class="action-btn primary"
 			onclick={() => submitStartDebate(plan)}

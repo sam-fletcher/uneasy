@@ -8,6 +8,7 @@
 	import type { PlanContext } from '../types';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	let { ctx }: { ctx: PlanContext } = $props();
 
@@ -72,16 +73,18 @@
 <fieldset class="plan-form-fieldset">
 	<div class="plan-form">
 		{#if prepError}<ErrorText message={prepError} variant="panel" />{/if}
-		<label class="form-label">
-			Decree
-			<textarea
-				rows={3}
-				bind:value={prepNotes.value}
-				class="form-textarea"
-				maxlength={TEXT_LIMITS.NARRATIVE}
-				placeholder="What law are you drafting?"
-				required></textarea>
-		</label>
+		<RecordField>
+			<label class="form-label">
+				Decree
+				<textarea
+					rows={3}
+					bind:value={prepNotes.value}
+					class="form-textarea"
+					maxlength={TEXT_LIMITS.NARRATIVE}
+					placeholder="What law are you drafting?"
+					required></textarea>
+			</label>
+		</RecordField>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">
 			<button class="action-btn primary" onclick={submitPrep} disabled={prepBusy || !prepNotes.value.trim()}>

@@ -19,6 +19,7 @@
 	import type { PlanContext } from '../types';
 	import { MI_MAR_OPTIONS, type IntroductionsScene } from './shared';
 	import { sendingAll, useSavedPlanText } from '#lib/savedText.svelte.js';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	let {
 		ctx,
@@ -165,14 +166,16 @@
 			disabled={marBusy}
 		/>
 		<FormField label="What the journey cost them (arrives torn)">
-			<SuggestionPicker
-				suggestions={[]}
-				bind:value={marJourneyText.value}
-				placeholder="The mark of an arduous journey…"
-				maxlength={TEXT_LIMITS.MARGINALIA}
-				multiline
-				disabled={marBusy}
-			/>
+			<RecordField>
+				<SuggestionPicker
+					suggestions={[]}
+					bind:value={marJourneyText.value}
+					placeholder="The mark of an arduous journey…"
+					maxlength={TEXT_LIMITS.MARGINALIA}
+					multiline
+					disabled={marBusy}
+				/>
+			</RecordField>
 		</FormField>
 	{/if}
 	<button class="action-btn primary" onclick={() => submitMar(d.id)} disabled={marBusy || !marReady}>

@@ -144,9 +144,16 @@ function normalise(html: string): string {
  *  so a copy draws a line where the text box is (hidden information, R16Hidden). Take that one
  *  place out of both sides and the rest must still match. */
 function withoutRumorText(html: string): string {
-	return html
-		.replace(/<label class="form-label[^"]*">\s*Rumor\s*<textarea[\s\S]*?<\/textarea>\s*<\/label>/g, '')
-		.replace(/<p class="form-hint[^"]*">[\s\S]*?<\/p>/g, '');
+	return (
+		html
+			.replace(/<!--[\s\S]*?-->/g, '')
+			// The preparer's box comes wrapped in the field that carries the "Laws, rumors and tones" link.
+			.replace(
+				/<div class="record-field[^"]*">\s*<label class="form-label[^"]*">\s*Rumor\s*<textarea[\s\S]*?<\/label>\s*<div class="record-line[^"]*">\s*<\/div>\s*<\/div>/g,
+				'',
+			)
+			.replace(/<p class="form-hint[^"]*">[\s\S]*?<\/p>/g, '')
+	);
 }
 
 describe('a watcher’s copy of each preparation form is the preparer’s own screen', () => {

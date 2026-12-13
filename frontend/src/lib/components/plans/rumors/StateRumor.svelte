@@ -85,9 +85,12 @@
 	}
 </script>
 
+<!-- "You can edit your draft." stands in for the shared step's line about the preparation
+     note, so the link sits alone under the rumor (owner, 2026-12-12, DECISIONS "Laws, rumors
+     and tones while writing", board LR5-02). -->
 <PreRollStep
 	title="Spread the rumor"
-	prompt="State the rumor you plan to spread and explain how you're spreading it."
+	prompt="State the rumor you plan to spread and explain how you're spreading it. You can edit your draft."
 	fields={[
 		{
 			key: 'rumor',
@@ -96,6 +99,8 @@
 			draft: rumorDraft,
 			rows: 3,
 			max: TEXT_LIMITS.NARRATIVE,
+			onRecord: true,
+			draftLine: false,
 		},
 		{
 			key: 'how',
