@@ -217,9 +217,18 @@ describe('Help: Assets', () => {
 	it("opens on the retinue, in the owner's words, and no longer on the old sentence", () => {
 		const t = text(body);
 		expect(t).toContain(
-			"In most roleplaying games you play one character. Here you also play everything around them: the people who serve them, and the places and things they hold. Each is an asset, and together they're your retinue. There are four types:",
+			"In most roleplaying games you play one character. Here you also play everything around them: the people who serve them, and the places and things they hold. Each is an asset, and together they're your retinue. Access every player's retinue from their name: You There are four types of asset:",
 		);
 		expect(t).not.toContain('Everything your character controls is an asset');
+	});
+	// A playtester never found their retinue (owner, 2026-12-12): the sentence ends on a picture of the chip.
+	it('points at the player row with a picture of the You chip, which is not a control', () => {
+		const chip = body.match(/<span [^>]*chip-picture[^>]*>/)?.[0] ?? '';
+		expect(chip).toContain('role="img"');
+		expect(chip).toContain('aria-label="the You chip"');
+		const para = body.slice(body.indexOf('your retinue.'), body.indexOf('There are four types'));
+		expect(para).toContain('chip-picture');
+		expect(para).not.toMatch(/<button/);
 	});
 	it('keeps the two marginalia paragraphs', () => {
 		const t = text(body);

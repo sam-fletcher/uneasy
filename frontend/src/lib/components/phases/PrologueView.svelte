@@ -695,7 +695,7 @@
 
 				<div class="row-list">
 					<HelpDisclosure title="How the Prologue works" id="prologue-help-body">
-						<PrologueHelp />
+						<PrologueHelp you={players.find((p) => p.id === currentPlayerID) ?? null} />
 					</HelpDisclosure>
 
 					<RankingsRow onOpen={onOpenRankings} />

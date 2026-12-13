@@ -6,6 +6,8 @@
     - Help explains the game, not the app. No sentence says what a button or a mark
       on screen does: the marks explain themselves, and the one legend (the asset card's)
       is the game's own words for what the mark stands for.
+      One exception (owner, 2026-12-12): the Assets tab says a retinue opens from the
+      player's name, with a picture of the chip, because a playtester never found theirs.
     - Help's examples are the app's own components fed made-up data, never drawings of
       them: DifficultyPiece, the asset card, DieTile, LogMark. The data is in
       helpExamples.ts, shaped as each real caller shapes it. A made-up player is
@@ -31,6 +33,7 @@
 	import FinishedStep from './plans/shared/FinishedStep.svelte';
 	import DieMark from './shared/DieMark.svelte';
 	import PlayerName from './shared/PlayerName.svelte';
+	import PlayerChipPicture from './shared/PlayerChipPicture.svelte';
 	import StarMark from './shared/StarMark.svelte';
 	import type { Asset } from '#lib/api/index.js';
 	import { playerColor } from '#lib/playerColor.js';
@@ -327,9 +330,10 @@
 		{#if active === 'assets'}
 			<p>
 				In most roleplaying games you play one character. Here you also play everything around them: the people who
-				serve them, and the places and things they hold. Each is an asset, and together they're your retinue. There are
-				four types:
+				serve them, and the places and things they hold. Each is an asset, and together they're your retinue. Access
+				every player's retinue from their name: <PlayerChipPicture player={YOU} name="You" />
 			</p>
+			<p>There are four types of asset:</p>
 
 			<ul class="type-list">
 				{#each assetTypes as t (t.id)}

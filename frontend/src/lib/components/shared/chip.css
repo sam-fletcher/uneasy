@@ -5,7 +5,9 @@
 
    A chip is a CONTROL: it has a neutral border and a raised fill because a
    player can press it, so anything that can't be pressed (a status, a label)
-   must not be drawn in this shape. A status word is plain small text; a
+   must not be drawn in this shape. One exception: PlayerChipPicture, Help's
+   picture of a player-row chip, which shows the very control it points at
+   (owner, 2026-12-12). A status word is plain small text; a
    notice is a mark and coloured text.
 
    SELECTED is a 2px bright gold border and bright gold text, and nothing is

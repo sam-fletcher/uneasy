@@ -10,6 +10,7 @@ import TileSlot from './phases/prologue/TileSlot.svelte';
 import StandingsRecap from './shared/StandingsRecap.svelte';
 import { declarations, styleOf } from './shared/cssTestKit';
 import { POINTS_VALUES } from '#lib/prologue/pointsValues.js';
+import { playerColor } from '#lib/playerColor.js';
 import type { Asset, Law, Player, Ranking, Rumor } from '#lib/api/index.js';
 
 /*
@@ -451,6 +452,17 @@ describe('the help', () => {
 		expect(text(html(PrologueHelp, { values: tweaked }))).toContain(
 			`compensates you with ${tweaked.takenFrom} on every track.`,
 		);
+	});
+
+	// A playtester never found their retinue (owner, 2026-12-12): the help ends on a picture of the viewer's chip.
+	it("ends by pointing at the viewer's own chip, and says nothing of it with no viewer", () => {
+		const out = html(PrologueHelp, { you: carol });
+		expect(text(out)).toContain("Access every player's retinue from their name: You");
+		const chip = out.match(/<span [^>]*chip-picture[^>]*>/)?.[0] ?? '';
+		expect(chip).toContain('role="img"');
+		// The viewer's own colour, as on their chip in the row.
+		expect(out).toContain(playerColor(carol));
+		expect(text(html(PrologueHelp))).not.toContain('Access every');
 	});
 
 	it('gives the peer a legend row: its track is whichever of the three its holder picks', () => {
