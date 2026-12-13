@@ -36,6 +36,12 @@
   three columns every chip normally fits without scrolling. Your own chip reads
   "You" (it costs less width than any name and can't be mistaken for another).
 
+  At five players each chip's side padding drops from 12px to 8px (owner, 2026-12-12). Measured
+  at 375px with five ordinary names, the row overflowed by 101px; 8px padding takes 40px of
+  that, the one saving worth its cost. The 8px gap between chips stays (narrower crowds them
+  and invites mis-taps), and so does the 8px screen gutter (it lines the row up with the
+  columns). Five names still scroll on a 375px phone; on a 430px one they nearly fit.
+
   Ranks and the bright-gold ring that used to be here are gone: the clock says
   whose move it is, and the ranks are in the retinue.
 -->
@@ -79,6 +85,8 @@
 	// A few px of tolerance absorbs sub-pixel rounding between scrollWidth and
 	// clientWidth, so the fade doesn't flicker on for a row that in fact fits.
 	const FADE_SLOP_PX = 4;
+	// From this many players the chips take the narrower padding (header comment).
+	const CROWDED_AT = 5;
 	let rowEl = $state<HTMLElement | null>(null);
 	let fadeLeft = $state(false);
 	let fadeRight = $state(false);
@@ -125,7 +133,13 @@
 </script>
 
 <div class="player-row" class:fade-left={fadeLeft} class:fade-right={fadeRight}>
-	<nav class="players" aria-label="Players" bind:this={rowEl} onscroll={updateFade}>
+	<nav
+		class="players"
+		class:crowded={players.length >= CROWDED_AT}
+		aria-label="Players"
+		bind:this={rowEl}
+		onscroll={updateFade}
+	>
 		{#each players as player (player.id)}
 			{@const isMe = player.id === currentPlayerID}
 			{@const waiting = waitingPlayerIDs.has(player.id)}
@@ -230,6 +244,13 @@
 		   shape sits from the name. ChipClock's window covers the gap and the chip's
 		   right padding. CornerMark is absolutely placed, so the gap never reaches it. */
 		gap: var(--space-1);
+	}
+
+	/* Five players: 8px side padding, not 12. ChipClock reads --row-chip-pad, so its
+	   window still ends at the chip's inner edge. */
+	.players.crowded .row-chip {
+		--row-chip-pad: var(--space-2);
+		padding-inline: var(--row-chip-pad);
 	}
 
 	/* Names shorten to a set width: a scrolled name is one gesture away, and the

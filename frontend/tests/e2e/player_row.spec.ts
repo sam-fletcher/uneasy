@@ -9,6 +9,8 @@ import { E2E } from './baseUrl';
 // either.
 
 const PHONE = { width: 375, height: 812 };
+/** Five names long enough that their chips overflow a phone. */
+const LONG_NAMES = ['alexandra', 'benedict', 'caroline', 'dominic', 'evangeline'];
 
 const track = cleanupGameAfterEach();
 
@@ -68,11 +70,13 @@ test('the chips are centred on a phone, where they used to start at the left', a
 });
 
 test('an overflowing row opens with your own chip in the middle, in seat order', async ({ browser }) => {
-	// Five chips overflow a phone. carol is the third seat, so the row scrolls
-	// toward her middle; the scroll stops at the row's end, where the trailing
-	// padding is, so she can sit a few pixels off centre (as far as scrolling allows).
-	const names = ['alice', 'bob', 'carol', 'dan', 'eve'];
-	const { ctx, page } = await openRow(browser, PHONE, names, 'carol');
+	// Five chips with these names overflow a phone. (Five short names, such as
+	// alice to eve, now fit: a five-player row's chips take 8px side padding.)
+	// caroline is the third seat, so the row scrolls until her chip's middle is the
+	// row's middle. If the scroll reaches the row's end first, she can sit a few
+	// pixels off centre (as far as scrolling allows); with these names it doesn't.
+	const names = LONG_NAMES;
+	const { ctx, page } = await openRow(browser, PHONE, names, 'caroline');
 	try {
 		// The scroll happens after the first paint, so wait for it rather than read once.
 		await expect
@@ -90,9 +94,10 @@ test('an overflowing row opens with your own chip in the middle, in seat order',
 		expect(g.atStart).toBe(false);
 		expect(Math.abs(g.youOffset ?? Infinity)).toBeLessThan(4);
 		expect(g.order).toEqual(names);
-		// Clipped on the left, so the left fade shows; the right end is in view, so none.
+		expect(g.atEnd).toBe(false);
+		// Clipped on both sides of her, so both fades show.
 		await expect(page.locator('.player-row')).toHaveClass(/fade-left/);
-		await expect(page.locator('.player-row')).not.toHaveClass(/fade-right/);
+		await expect(page.locator('.player-row')).toHaveClass(/fade-right/);
 	} finally {
 		await ctx.close();
 	}
@@ -101,14 +106,32 @@ test('an overflowing row opens with your own chip in the middle, in seat order',
 test('an overflowing row opens at the start when you are the first seat', async ({ browser }) => {
 	// Centring is as far as scrolling allows: the first chip cannot move past the
 	// start, so the row stays at its left end and the fade shows on the right only.
-	const names = ['alice', 'bob', 'carol', 'dan', 'eve'];
-	const { ctx, page } = await openRow(browser, PHONE, names, 'alice');
+	const names = LONG_NAMES;
+	const { ctx, page } = await openRow(browser, PHONE, names, 'alexandra');
 	try {
 		const g = await rowGeometry(page);
 		expect(g.overflows).toBe(true);
 		expect(g.leftGap).toBeLessThan(12);
 		await expect(page.locator('.player-row')).not.toHaveClass(/fade-left/);
 		await expect(page.locator('.player-row')).toHaveClass(/fade-right/);
+	} finally {
+		await ctx.close();
+	}
+});
+
+test('an overflowing row opens at the end when you are the last seat', async ({ browser }) => {
+	// The mirror of the first seat: the last chip cannot move past the row's end, so
+	// the row scrolls as far as it goes and the fade shows on the left only.
+	const names = LONG_NAMES;
+	const { ctx, page } = await openRow(browser, PHONE, names, 'evangeline');
+	try {
+		// The scroll happens after the first paint, so wait for it rather than read once.
+		await expect.poll(async () => (await rowGeometry(page)).atEnd, { timeout: 5000 }).toBe(true);
+		const g = await rowGeometry(page);
+		expect(g.overflows).toBe(true);
+		expect(g.rightGap).toBeLessThan(12);
+		await expect(page.locator('.player-row')).toHaveClass(/fade-left/);
+		await expect(page.locator('.player-row')).not.toHaveClass(/fade-right/);
 	} finally {
 		await ctx.close();
 	}
