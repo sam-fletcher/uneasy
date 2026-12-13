@@ -1,35 +1,33 @@
 <!-- PrologueHelp.svelte
   The body of the Prologue's local help disclosure, "How the Prologue works", on the choosing screen
-  in all three rounds, for the claimants and for a watcher's copy alike. What the Prologue is for, how a
-  round runs, what a claim gives you (make, take or no asset), what counts toward the rankings, and what
-  happens when the rounds end.
+  in all three rounds, for the claimants and for a watcher's copy alike. What the Prologue is for, then
+  four short rules (rounds, assets, what a claim can do with a shared asset, ranks), a legend of which
+  asset counts toward which track, and an aside on writing.
 
-  WHAT GOES IN (the rewrite of 2026-12-10, for the simultaneous rounds; the assessment is in
-  docs/work/notes/prologue-help-a6993b.md; then the points board, owner, 2026-12-10: DECISIONS, "Points
-  replace ANY: the screens", Q11 and Q20). A line stays only if a player would choose a tile differently or
-  with more confidence having read it (DECISIONS "No text explains a procedure the app walks a player
-  through"). So nothing about the claim sheet's steps, the marginalia room kept on card assets beyond one
-  short clause (the blocked "+" says why at the moment it matters) or where a button is (Help explains the
-  game, not the app). The help keeps TWO scoring lines: each track has its own score and the highest ranks
-  first, and a linked asset taken from you scores you the takenFrom value on every track (RULINGS "Points
-  replace the ANY bidding", 2026-12-11; it replaced the cost per asset). The number is read from the values
-  file (pointsValues.ts), so tuning it edits this line too. It explains no number a screen already shows, and
-  never mentions lateness (a rule that works best unwatched: explaining it draws attention to it). Ties are
-  explained where they happen, by the line under the board, and a peer's track where it is picked, on the
-  claim sheet. The two ledes set the scene and stay as they were. Each paragraph opens on a gold lead-in, as
-  "How preparing a plan works" does (PrepareHelp, the owner's wording of 2026-12-01), so the body reads as a
-  few named rules, never a wall of text.
+  WORDING: the owner's, 2026-12-12 (DECISIONS "Points replace ANY: the screens", the help's second
+  rewrite). It replaced the rewrite of 2026-12-10 after an audit for brevity: a player should get the gist by
+  scanning. So each paragraph opens on a gold lead-in that names its rule ("Three rounds:", "Three
+  assets:"), and reading the gold alone is the outline; gold stays on the lead-ins only, never on words
+  inside a sentence, where it would compete with them. A line stays only if a player would choose a tile
+  differently or with more confidence having read it (DECISIONS "No text explains a procedure the app
+  walks a player through"), so nothing the screens already say: the status line says to claim from any
+  category, the claim sheet asks for a take's marginalia, the blocked "+" says why room is kept, and
+  Closing asks for the main character's name and every asset's marginalia when they are due. It explains
+  no number a screen shows bar the one below, and never mentions lateness (a rule that works best
+  unwatched). The tie rule stays with the line under the board.
+
+  The one number is what a player taken from scores on every track (RULINGS "Points replace the ANY
+  bidding", 2026-12-11), read from the values file (pointsValues.ts), so tuning it edits this line too.
 
   The rules it states are house rules (DECISIONS "Simultaneous Prologue rounds", the server's
-  game/prologue_slots.go and game/prologue_points.go): three rounds, first come first served; make, take or
-  no asset per linked asset; takes only from earlier rounds, with a marginalia; the tile's own asset unlinked, so
-  never takeable (RULINGS "Prologue"; the asset is created with no card); the rankings set by points when the
-  last claim lands.
+  game/prologue_slots.go and game/prologue_points.go): three rounds; make, take or no asset per shared
+  asset; takes only from earlier rounds; the tile's own asset has no card, so is never takeable (RULINGS
+  "Prologue"); a peer's track picked by whoever gains it (RULINGS "Prologue", 2026-12-10), which is why
+  the legend's peer row reads "your choice".
 
-  WORDING (owner, 2026-12-10). POW, KNO and EST are game symbols, always in the code styling the tile slots
-  use (.track-code), never plain capitals in a sentence. "Rank" means only a position on a track. "Linked" is
-  the app's word for the two assets a tile brings besides its own, which other tiles share: it is the one idea
-  a player needs to see why what they make can be taken.
+  POW, KNO, EST and ANY are game symbols, always in the code styling the tile slots use (.track-code),
+  never plain capitals in a sentence. "Rank" means only a position on a track. A tile's two card assets
+  are "shared", never "linked" (owner, 2026-12-11: players should never need the word).
 -->
 <script lang="ts">
 	import '#lib/components/shared/trackCode.css';
@@ -39,52 +37,42 @@
 
 	// The values the one number is read from: the shipped file's, or a test's.
 	let { values = POINTS_VALUES }: { values?: PointsValues } = $props();
-
-	// The peer's row is left out of the legend: its track is picked on the claim sheet, which says so there.
-	const LEGEND = SUIT_MEANINGS.filter((m) => m.track);
 </script>
 
-<p class="prologue-lede">
-	We start the game with the prologue, where we flesh out our characters and the world they inhabit.
-</p>
+<p class="prologue-lede">In the prologue we flesh out our characters and the world they inhabit.</p>
 <p class="prologue-lede">
 	One round you might decide your character is the monarch, and then the next you might say that they hail from a castle
-	on the coast.
+	on the coast. Or maybe you'd rather establish three laws.
 </p>
+<p class="prologue-subtext"><strong>Three rounds:</strong> Each round, everyone claims one tile.</p>
 <p class="prologue-subtext">
-	<strong>Three rounds.</strong> Each round, everyone claims one tile at once: first come, first served. Every category is
-	open, in any mix: if you want three titles, claim three titles. The next round opens once everyone has claimed.
+	<strong>Three assets:</strong> Each tile gives you its own asset, which no other tile can take, and two assets that some
+	other tiles share.
 </p>
-<p class="prologue-subtext">
-	<strong>Make, take or no asset.</strong> Besides its own asset, each tile is linked to two more, and other tiles share those
-	links. The tile shows what each link gives you:
-</p>
+<p class="prologue-subtext"><strong>Three possibilities:</strong> Claiming a shared asset lets you:</p>
 <ul class="prologue-subtext outcomes">
-	<li><strong>Make</strong> the asset, if nobody holds it yet.</li>
-	<li>
-		<strong class="take-color">Take</strong> it, if another player has held it since an earlier round. You write a marginalia
-		on it saying why this tile let you.
-	</li>
-	<li><strong>No asset</strong> instead, if you hold it already or it was made or taken this round.</li>
+	<li><strong>Make</strong> it, if nobody has claimed it before.</li>
+	<li><strong class="take-color">Take</strong> it, if another player has held it since an earlier round.</li>
+	<li><strong>No asset</strong>, if it's yours already or new this round.</li>
 </ul>
 <p class="prologue-subtext">
-	<strong>What counts.</strong> Each track has its own score, and the highest score on a track ranks first. No tile can
-	take your tile's own asset. A linked asset taken from you takes its score with it, but you score {values.takenFrom}
-	on every track for it.
+	<strong>Three ranks:</strong> Each ranking track is scored on its own, based on what you claim over the three rounds.
+	A shared asset taken from you takes its score with it, but compensates you with {values.takenFrom} on every track.
 </p>
 
 <!-- Type → code → track, in the same icons and codes the tiles use, so the legend teaches the tile
      rather than a third notation (Round 2, §2e; the owner kept it in this disclosure, Round 2 ruling
-     9). Its first column names the asset, not the act: a take counts as well as a make. -->
+     9). Its first column names the asset, not the act: a take counts as well as a make. The peer row
+     came back on 2026-12-12 (owner): its track is whichever of the three its holder picks. -->
 <table class="legend">
 	<thead>
 		<tr>
-			<th scope="col">Linked asset</th>
+			<th scope="col">Shared asset</th>
 			<th scope="col">Counts toward</th>
 		</tr>
 	</thead>
 	<tbody>
-		{#each LEGEND as m (m.suit)}
+		{#each SUIT_MEANINGS as m (m.suit)}
 			<tr>
 				<th scope="row">
 					<AssetTypeIcon type={assetTypeFor(m.suit)} size={14} />
@@ -92,7 +80,7 @@
 				</th>
 				<td>
 					<span class="track-code">{m.code}</span>
-					{m.track}
+					{m.track ?? 'of the three, your choice'}
 				</td>
 			</tr>
 		{/each}
@@ -100,19 +88,8 @@
 </table>
 
 <p class="prologue-subtext">
-	<strong>When the rounds end.</strong> The last claim sets all three rankings at once, and then you get ready for the Main
-	Event.
-</p>
-<!-- An aside, so last. The book's "add them whenever you have an idea"; it is also what
-     a player does while the others claim (the "While you wait" row below a copy). The
-     room-kept clause keeps it true for card assets, capped during the rounds (DECISIONS
-     "Simultaneous Prologue rounds"; docs/work/questions/prologue-help-room-kept-line.md).
-     The last sentence is Closing's two hard gates (RULINGS "Prologue";
-     handler/prologue_closing.go); the small-game extra peer is left to Closing to ask. -->
-<p class="prologue-subtext">
-	Name your main character and add marginalia whenever ideas come, between claims too, though a linked asset keeps room
-	for the marginalia a take may write. Before the Main Event, your main character needs a name and every asset at least
-	one marginalia.
+	<strong>Write as you go:</strong> Name your main character and add marginalia whenever ideas come. You'll have time after
+	the rounds to fill any gaps.
 </p>
 
 <style>
@@ -184,9 +161,9 @@
 		letter-spacing: 0.06em;
 		color: var(--color-text-secondary);
 		padding-bottom: var(--space-1);
-		/* The peer row's "You choose where, when the rounds end" is the widest cell in the
+		/* The peer row's "ANY of the three, your choice" is the widest cell in the
 		   table by some way; without this the squeeze lands on the headings. Let the
-		   long note wrap instead — it's a sentence, they're labels. */
+		   long note wrap instead — it's a phrase, they're labels. */
 		white-space: nowrap;
 	}
 	/* The icon rides in the row header beside its own word, which is what the
