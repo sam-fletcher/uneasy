@@ -41,6 +41,7 @@
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import LogMark from '#lib/components/LogMark.svelte';
+	import HelpMark from '#lib/components/HelpMark.svelte';
 	import type { Player, ProjectedRankings, Ranking } from '#lib/api/index.js';
 	import CornerMark from '#lib/components/shared/CornerMark.svelte';
 	import { marksOf } from '#lib/projectedRankings.js';
@@ -150,7 +151,14 @@
 
 <RetinueSheet {open} onClose={() => (open = false)}>
 	<div class="rankings-sheet">
-		<h3 class="sheet-title">Rankings</h3>
+		<!-- The title and its "?" (owner, 2026-12-13; DECISIONS, "Concepts where they're met"): what the
+		     ranks are and what they do is Help's Rankings tab. In every phase and for every seat, since the
+		     sheet is the same for everyone. Beside the heading, not in it, so its words stay the title,
+		     as on "Your Retinue". 44×44: the title is 44px tall and alone on its line. -->
+		<div class="title-line">
+			<h3 class="sheet-title">Rankings</h3>
+			<HelpMark tab="rankings" topic="the rankings" />
+		</div>
 		{#if prologue}
 			<!-- The Prologue: one board, drawn for the real viewer (currentPlayerID, never a copy's player). -->
 			{#if prologueBoard === 'live'}
@@ -240,6 +248,19 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
+	}
+	/* The title and its "?": one run. The run, not the title, keeps clear of the close button and
+	   keeps the title's space below, so the board sits where it did before the mark. */
+	.title-line {
+		display: flex;
+		align-items: center;
+		min-width: 0;
+		margin-bottom: var(--space-2);
+		padding-right: calc(var(--space-5) * 2);
+	}
+	.title-line .sheet-title {
+		padding-right: 0;
+		margin-bottom: 0;
 	}
 	.warning-room {
 		visibility: hidden;

@@ -377,6 +377,38 @@ test('the retinue: a mark on your own title, one on an open card with its count,
 	}
 });
 
+test('the Rankings sheet: a mark beside its title, 44×44, and Help over it on Rankings', async ({ browser }) => {
+	const g = await seedMainEvent(['hm_erin', 'hm_finn']);
+	const { ctx, page } = await playerPage(browser, 'hm_erin', g.game_id);
+	try {
+		await page.getByRole('button', { name: /^Rankings/ }).click();
+		const sheet = page.getByRole('dialog').filter({ has: page.locator('.rankings-sheet') });
+		await expect(sheet).toBeVisible();
+		await settle(sheet);
+		// Beside the title, the full 44×44, clear of the close button, and the line no taller than the title.
+		await expectBox(sheet.locator('.title-line'), { w: 44, h: 44 });
+		expect(await height(sheet.locator('.title-line'))).toBeCloseTo(44, 0);
+		await shot(page, 'help-marks-rankings-sheet');
+
+		const reopen = async () => {
+			await sheet.locator('.title-line').getByRole('button', { name: 'Help: the rankings' }).click();
+			await expect(helpSheet(page)).toBeVisible();
+			await settle(helpSheet(page));
+			await expect(helpTab(page)).toHaveText('Rankings');
+		};
+		await reopen();
+		await shot(page, 'help-marks-over-rankings');
+		await page.keyboard.press('Escape');
+		await expect(helpSheet(page)).toHaveCount(0);
+		await closeHelpEachWay(page, reopen, async () => expect(sheet).toBeVisible());
+		// The sheet's own Escape still works, alone.
+		await page.keyboard.press('Escape');
+		await expect(sheet).toHaveCount(0);
+	} finally {
+		await ctx.close();
+	}
+});
+
 test("on two columns, Help over a retinue covers the retinue's column", async ({ browser }) => {
 	const g = await seedMainEvent(['hm_cara', 'hm_dan']);
 	const { ctx, page } = await playerPage(browser, 'hm_cara', g.game_id, { width: 900, height: 800 });

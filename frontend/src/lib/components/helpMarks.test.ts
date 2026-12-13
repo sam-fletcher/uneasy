@@ -10,10 +10,11 @@ import HelpMark, { MARK_MIN_HEIGHT, MARK_MIN_WIDTH } from './HelpMark.svelte';
 import RetinueSheet from './RetinueSheet.svelte';
 import RetinueView from './RetinueView.svelte';
 import ChoiceStatus from './phases/prologue/ChoiceStatus.svelte';
+import RankingsSheet from './table/RankingsSheet.svelte';
 import { answerHelpRing, HELP_TABS, helpPanel, openHelp } from '#lib/helpPanel.svelte.js';
 import { declarations, styleOf } from './shared/cssTestKit';
 import { text } from '#lib/testing/html.js';
-import type { Asset, Marginalium, Player } from '#lib/api/index.js';
+import type { Asset, Marginalium, Player, ProjectedRankings, Ranking } from '#lib/api/index.js';
 
 /*
  * The small "?" marks that open Help at the tab that explains the idea (the "Concepts where they're
@@ -272,6 +273,59 @@ describe("mark 4: the retinue's title", () => {
 	it("draws one mark for your own title and one for each open card's heading, none for the closed ones", () => {
 		// Cards are shut until opened: the render holds the title's mark alone.
 		expect(marks(retinue({ playerId: 2, viewerPlayerId: 2 }))).toEqual(['Help: assets']);
+	});
+});
+
+// The owner's, 2026-12-13 (DECISIONS, "Concepts where they're met"): the sheet the podium opens.
+describe("mark 5: the Rankings sheet's title", () => {
+	const ranking = (id: number, category: Ranking['category'], rank: number, player_id: number | null): Ranking => ({
+		id,
+		game_id: 1,
+		player_id,
+		category,
+		rank,
+	});
+	const now: Ranking[] = (['power', 'knowledge', 'esteem'] as const).flatMap((c, i) => [
+		ranking(i * 10 + 1, c, 1, null),
+		ranking(i * 10 + 2, c, 2, 1),
+		ranking(i * 10 + 3, c, 3, 2),
+		ranking(i * 10 + 4, c, 4, null),
+	]);
+	const projected: ProjectedRankings = { after_row: 4, rankings: now, moves: [] };
+	const prologue = {
+		live: {
+			ranked: { power: [1, 2], knowledge: [2, 1], esteem: [1, 2] },
+			points: new Map([1, 2].map((id) => [id, { power: 0, knowledge: 0, esteem: 0 }])),
+			sealed: [],
+		},
+		scores: null,
+	};
+	const sheet = (props: Record<string, unknown>) =>
+		html(RankingsSheet, { players, rankings: now, projected: null, currentPlayerID: 1, open: true, ...props });
+
+	it('is beside "Rankings" in every phase, and goes to Rankings: the Prologue, a row with an update ahead, and after', () => {
+		for (const body of [sheet({ rankings: [], prologue }), sheet({ projected }), sheet({})]) {
+			expect(marks(body)).toEqual(['Help: the rankings']);
+			expect(body).toMatch(
+				/class="title-line[^"]*"[^>]*><h3 class="sheet-title[^"]*">Rankings<\/h3>[\s\S]*?Help: the rankings/,
+			);
+		}
+		expect(read('table/RankingsSheet.svelte')).toMatch(/<HelpMark tab="rankings"/);
+	});
+
+	it("is the same for every seat, a spectator's too: the sheet takes no viewer to decide it", () => {
+		expect(marks(sheet({ currentPlayerID: 2 }))).toEqual(['Help: the rankings']);
+		expect(marks(sheet({ currentPlayerID: null }))).toEqual(['Help: the rankings']);
+	});
+
+	it("sits beside the heading, not in it, so the heading stays the title's words", () => {
+		const h3 = sheet({}).match(/<h3 class="sheet-title[\s\S]*?<\/h3>/)![0];
+		expect(h3).not.toContain('Help:');
+	});
+
+	it('is 44×44: the title is alone on its line', () => {
+		expect(sheet({})).toContain('--mark-w: 44px');
+		expect(sheet({})).toContain('--mark-h: 44px');
 	});
 });
 
