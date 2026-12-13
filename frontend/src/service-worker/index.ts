@@ -3,10 +3,13 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 
+import { receivePush, type PushPayload } from '#lib/pushReceived.js';
+
 // Push-only service worker (adr/NOTIFICATIONS_PLAN.md Session 4). No fetch
 // handler and no asset caching on purpose — this app is a live multiplayer
 // game; a stale-cache bug here would be worse than the offline support it'd
-// buy. Its only job is to show a push notification and route the click.
+// buy. Its only job is to show a push notification (and set the app-icon badge
+// from it) and route the click.
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 
@@ -23,14 +26,7 @@ sw.addEventListener('activate', (event) => {
 	event.waitUntil(sw.clients.claim());
 });
 
-interface PushPayload {
-	title: string;
-	body: string;
-	tag: string;
-	url: string;
-}
-
-// Matches handler/push_notifications.go's pushPayload struct exactly.
+// The fields are lib/pushReceived.ts's PushPayload.
 function parsePayload(event: PushEvent): PushPayload | null {
 	if (!event.data) return null;
 	try {
@@ -44,31 +40,7 @@ sw.addEventListener('push', (event) => {
 	const payload = parsePayload(event);
 	if (!payload) return;
 
-	event.waitUntil(
-		(async () => {
-			const clientsList = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
-			// Don't interrupt a player who already has this table open and
-			// focused in front of them — they don't need a system notification
-			// to tell them what they're already looking at.
-			const alreadyFocused = clientsList.some((c) => {
-				const clientPath = new URL(c.url).pathname;
-				return clientPath === payload.url && (c as WindowClient).focused;
-			});
-			if (alreadyFocused) return;
-
-			// `renotify` is supported by Chromium but missing from TypeScript's
-			// DOM typings (6.0 dropped it), so the type adds it back.
-			const options: NotificationOptions & { renotify?: boolean } = {
-				body: payload.body,
-				tag: payload.tag,
-				// Repeat pings for the same table replace the old one instead of
-				// stacking (settled decisions table, adr/NOTIFICATIONS_PLAN.md).
-				renotify: true,
-				data: { url: payload.url },
-			};
-			await sw.registration.showNotification(payload.title, options);
-		})(),
-	);
+	event.waitUntil(receivePush(payload, sw, sw.navigator));
 });
 
 sw.addEventListener('notificationclick', (event) => {

@@ -312,8 +312,8 @@ func loadWaitStates(
 	return out, firstErr
 }
 
-// loadGames reads the games for ListMyTables by id, and which of them are
-// ARCHIVED.
+// loadGames reads games by id, and which of them are ARCHIVED: for ListMyTables
+// and for the push tick.
 func loadGames(
 	ctx context.Context,
 	q *dbgen.Queries,

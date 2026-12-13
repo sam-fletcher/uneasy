@@ -5,7 +5,8 @@ package handler
 // set for every non-ended game (plus any ended game with leftover rows), then
 // sends each account at most one push for what has come due across its tables,
 // moving each wait it reminds up its ladder (reminder_ladder.go) and pruning
-// dead subscriptions. The words are in push_wording.go.
+// dead subscriptions. Archived tables are left out of all of it. The words are
+// in push_wording.go.
 //
 // NOT notify.go — that's the unrelated Discord webhook for feedback/reset-
 // request submissions (adr/FEEDBACK_AND_RESET_PLAN.md). This file's sole
@@ -214,8 +215,17 @@ type accountWaits struct {
 	zone            *time.Location
 	// lastMoved and lastActive give the usual hour (usualHour).
 	lastMoved, lastActive pgtype.Timestamptz
-	waits                 []dbgen.ListNotificationWaitsRow // one per wait, longest first
+	waits                 []dbgen.ListNotificationWaitsRow // one per unmuted wait, longest first
+	mutedWaits            int                              // the waits the bell silenced
 	subs                  []dueSub
+}
+
+// badge is the number for the app icon: every table where it is this account's
+// move, muted ones included (the bell silences reminders, but the game is still
+// waiting). Ended games and archived tables never reach a, so this matches the
+// profile's "Waiting on you".
+func (a *accountWaits) badge() int {
+	return len(a.waits) + a.mutedWaits
 }
 
 type dueSub struct {
@@ -244,7 +254,12 @@ func groupByAccount(rows []dbgen.ListNotificationWaitsRow) []*accountWaits {
 		}
 		if !seenWait[row.PlayerID] {
 			seenWait[row.PlayerID] = true
-			a.waits = append(a.waits, row)
+			// A muted wait is only counted: it is never listed, reminded or skipped.
+			if row.Muted {
+				a.mutedWaits++
+			} else {
+				a.waits = append(a.waits, row)
+			}
 		}
 		if row.SubscriptionID != nil && !seenSub[*row.SubscriptionID] {
 			seenSub[*row.SubscriptionID] = true
@@ -356,6 +371,11 @@ func usualHour(lastMoved, lastActive pgtype.Timestamptz, slot time.Time) time.Ti
 // counts as sent and nothing goes for it. A page's report landing mid-tick may
 // or may not be seen; the next tick has it.
 //
+// An archived table is left out altogether (owner, 2026-12-12: never listed in a
+// push). Its wait stays as it is, neither advanced nor deleted, so the ladder
+// carries on from there if the table comes back to life. Its pings are claimed
+// and never sent, so that one can't turn up after that.
+//
 // An account in its quiet hours is left exactly as it was, so the first tick
 // from 08:00 finds the same rows still due. A wait that has had its last
 // reminder is never due again: its row sits until the player acts or the game
@@ -369,15 +389,26 @@ func sendDueNotifications(
 	// The pings are listed first, so that their accounts' waits are read too,
 	// and claimed only once those are in hand: a failed read sends nothing and
 	// marks nothing.
-	claim, skipPings, pinged := listDuePings(ctx, store, logger, used, slot)
+	found := listDuePings(ctx, store, logger, used, slot)
 	rows, err := store.Q.ListNotificationWaits(ctx, dbgen.ListNotificationWaitsParams{
-		Slot: slotTime(slot), Steps: reminderSteps, PingAccountIds: pinged,
+		Slot: slotTime(slot), Steps: reminderSteps, PingAccountIds: found.accountIDs,
 	})
 	if err != nil {
 		logger.ErrorContext(ctx, "notification tick: list waits failed", "err", err)
 		return
 	}
-	pings := claimDuePings(ctx, store, logger, claim, skipPings)
+	archived, err := archivedTables(ctx, store.Q, rows, found.seatGames)
+	if err != nil {
+		logger.ErrorContext(ctx, "notification tick: read archived tables failed", "err", err)
+		return
+	}
+	rows = slices.DeleteFunc(rows, func(r dbgen.ListNotificationWaitsRow) bool { return archived[r.GameID] })
+	for playerID, gameID := range found.seatGames {
+		if archived[gameID] {
+			found.skip[playerID] = true
+		}
+	}
+	pings := claimDuePings(ctx, store, logger, found.claim, found.skip)
 	for _, a := range groupByAccount(rows) {
 		sendAccount(ctx, store, logger, used, a, pings[a.accountID], slot)
 		delete(pings, a.accountID)
@@ -396,6 +427,24 @@ func sendDueNotifications(
 		}
 		sendAccount(ctx, store, logger, used, a, pings[accountID], slot)
 	}
+}
+
+// archivedTables reports which of the tables this tick might push about, those
+// of the listed waits and pings (seatGames), are archived. One statement for the
+// whole tick, and none when there is nothing to push about.
+func archivedTables(
+	ctx context.Context, q *dbgen.Queries,
+	waits []dbgen.ListNotificationWaitsRow, seatGames map[int64]int64,
+) (map[int64]bool, error) {
+	gameIDs := slices.Collect(maps.Values(seatGames))
+	for _, w := range waits {
+		gameIDs = append(gameIDs, w.GameID)
+	}
+	if len(gameIDs) == 0 {
+		return nil, nil
+	}
+	_, archived, err := loadGames(ctx, q, gameIDs)
+	return archived, err
 }
 
 // sendAccount sends one account's push for this tick, if it has one: its pings,
@@ -443,7 +492,7 @@ func sendAccount(
 	if len(a.subs) == 0 {
 		return
 	}
-	payload, err := encodePush(pushTables(ctx, store.Q, logger, a.waits, counts, skip, pings, slot))
+	payload, err := encodePush(pushTables(ctx, store.Q, logger, a.waits, counts, skip, pings, slot), a.badge())
 	if err != nil {
 		logger.ErrorContext(ctx, "notification tick: encode payload failed", "err", err, "account_id", a.accountID)
 		return
@@ -519,6 +568,17 @@ type pingGroup struct {
 	sceneID *int64
 }
 
+// duePings is what listDuePings found.
+type duePings struct {
+	claim dbgen.ClaimDueMentionsParams
+	// skip is the players whose pings are claimed and never sent.
+	skip map[int64]bool
+	// seatGames is the game of every player with a ping in claim.
+	seatGames map[int64]int64
+	// accountIDs are those with a ping to send, unless its table proves archived.
+	accountIDs []int64
+}
+
 // listDuePings lists every ping due at slot, and whose they are. The pings of
 // anyone in their quiet hours are decided here, before the claim stamps
 // announced_at, so a held one is still unannounced in the morning. A failed list
@@ -529,26 +589,27 @@ type pingGroup struct {
 // once, and this was it.
 func listDuePings(
 	ctx context.Context, store *db.Store, logger *slog.Logger, used TableUse, slot time.Time,
-) (claim dbgen.ClaimDueMentionsParams, skip map[int64]bool, accountIDs []int64) {
-	skip = make(map[int64]bool)
-	claim.Slot = slotTime(slot)
+) duePings {
+	out := duePings{skip: make(map[int64]bool), seatGames: make(map[int64]int64)}
+	out.claim.Slot = slotTime(slot)
 	found, err := store.Q.ListDueMentions(ctx, slotTime(slot.Add(-pingHold)))
 	if err != nil {
 		logger.ErrorContext(ctx, "notification tick: list due mentions failed", "err", err)
-		return claim, skip, nil
+		return out
 	}
 	for _, d := range found {
 		if !inQuietHours(slot, loadZone(d.TimeZone)) {
-			claim.PostIds = append(claim.PostIds, d.PostID)
-			claim.PlayerIds = append(claim.PlayerIds, d.PlayerID)
+			out.claim.PostIds = append(out.claim.PostIds, d.PostID)
+			out.claim.PlayerIds = append(out.claim.PlayerIds, d.PlayerID)
+			out.seatGames[d.PlayerID] = d.GameID
 			if usedLately(used, d.PlayerID, d.LastActiveAt, slot) {
-				skip[d.PlayerID] = true
+				out.skip[d.PlayerID] = true
 				continue
 			}
-			accountIDs = append(accountIDs, d.AccountID)
+			out.accountIDs = append(out.accountIDs, d.AccountID)
 		}
 	}
-	return claim, skip, accountIDs
+	return out
 }
 
 // claimDuePings claims the listed pings and groups them by account, then by

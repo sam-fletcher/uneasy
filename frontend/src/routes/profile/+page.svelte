@@ -21,7 +21,8 @@
 		type Passkey,
 	} from '#lib/api/index.js';
 	import { addPasskey, passkeysSupported, passkeyErrorMessage, passkeyLine, cancelledByPlayer } from '#lib/passkey.js';
-	import { groupTables } from '#lib/tableGroups.js';
+	import { groupTables, yourMoveCount } from '#lib/tableGroups.js';
+	import { setBadge } from '#lib/appBadge.js';
 	import { joinCodeFrom } from '#lib/joinLink.js';
 	import TableRow from '#lib/components/profile/TableRow.svelte';
 	import ArchivedTables from '#lib/components/profile/ArchivedTables.svelte';
@@ -175,6 +176,8 @@
 			if (!res) throw new Error('Could not load your tables.');
 			tables = res.tables;
 			writeProfileSnapshot({ account: acct, tables: res.tables });
+			// Only from the fetched list: the cached one painted above may be old.
+			void setBadge(yourMoveCount(res.tables));
 			// A failed read keeps the row's current state; without the catch it is an unhandled rejection.
 			void getPushState()
 				.then((s) => {

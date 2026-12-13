@@ -83,6 +83,7 @@ func TestNotificationTick_TwoTablesShareTheirPushes(t *testing.T) {
 		Body:  "Waiting on you for an hour at the table with " + a.Players[1].DisplayName,
 		Tag:   "game-" + itoa(a.Game.ID),
 		URL:   "/table/" + itoa(a.Game.ID),
+		Badge: 1,
 	}, monday[0].payload, "one table: its own tag and link")
 
 	g.focus(b, bSeat)
@@ -97,8 +98,9 @@ func TestNotificationTick_TwoTablesShareTheirPushes(t *testing.T) {
 		Title: "Uneasy — your move at 2 tables",
 		Body: "Waiting a day with " + a.Players[1].DisplayName +
 			" · an hour with " + b.Players[1].DisplayName,
-		Tag: "tables",
-		URL: "/profile",
+		Tag:   "tables",
+		URL:   "/profile",
+		Badge: 2,
 	}, got[0].payload, "B's first reminder lists both")
 	assert.Equal(t,
 		"Waiting a day with "+a.Players[1].DisplayName+" · 10 hours with "+b.Players[1].DisplayName,

@@ -95,10 +95,14 @@ DELETE FROM pending_notifications WHERE player_id = $1;
 -- still gets one row per wait (subscription fields NULL) via the LEFT JOIN, so
 -- its ladders still move on.
 --
--- Muted waits and ended games are never listed. A row whose step has reached
--- steps has had its last reminder: it is listed but never due, and stays until
--- the player acts or the game ends, which is what lets ListPlayerActivityByGame
--- report the state. Quiet hours are not applied here.
+-- Ended games are never listed. A muted wait comes back flagged: it is never
+-- listed in a push, reminded or a reason for one, but its table is still waiting
+-- on the player, so the app-icon badge counts it. Archived tables come back too,
+-- and the caller drops them (ListGamesWithActivity is the one definition of
+-- archived). A row whose step has reached steps has had its last reminder: it is
+-- listed but never due, and stays until the player acts or the game ends, which
+-- is what lets ListPlayerActivityByGame report the state. Quiet hours are not
+-- applied here.
 --
 -- tablemates is the push's wording, in seat order (GetPlayersByGame).
 -- last_moved_at and last_active_at feed the usual hour of the later steps.
@@ -111,6 +115,7 @@ SELECT
   pn.first_waiting_at,
   pn.due_at,
   pn.last_one,
+  pn.muted,
   ARRAY(
     SELECT o.display_name FROM players o
     WHERE o.game_id = pn.game_id AND o.id <> pn.player_id
@@ -132,8 +137,7 @@ JOIN games g ON g.id = pn.game_id
 JOIN players p ON p.id = pn.player_id
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN push_subscriptions ps ON ps.account_id = a.id
-WHERE NOT pn.muted
-  AND g.phase <> 'ended'
+WHERE g.phase <> 'ended'
   AND (
     a.id = ANY(sqlc.arg(ping_account_ids)::BIGINT[])
     OR a.id IN (
@@ -268,12 +272,13 @@ ORDER BY pn.game_id;
 -- It only lists: the caller drops the targets who are in their quiet hours, then
 -- ClaimDueMentions stamps the rest, so a held ping is left exactly as it was.
 -- last_active_at is one of the two things that say a target used that table in
--- the last hour; such a ping is claimed too, and never sent.
+-- the last hour; such a ping is claimed too, and never sent. So is a ping on an
+-- archived table, which the caller finds from game_id.
 --
 -- A row read before it is due is simply not selected, and is never re-armed:
 -- once `post_id <= last_read_post_id` it stays out for good unless "Unread from
 -- here" moves the marker back, which re-arms it on purpose.
-SELECT pm.post_id, pm.player_id, a.id AS account_id, a.time_zone, p.last_active_at
+SELECT pm.post_id, pm.player_id, p.game_id, a.id AS account_id, a.time_zone, p.last_active_at
 FROM post_mentions pm
 JOIN scene_posts sp ON sp.id = pm.post_id
 JOIN players p ON p.id = pm.player_id

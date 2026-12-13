@@ -152,6 +152,45 @@ test('archived tables sit in a shut group that opens, and stays open over a refe
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 });
 
+// The number on the installed app's icon. The OS draws it, so what a test can see
+// is the call: the Badging API is stubbed to record what the page asks for.
+test('the app-icon badge is the number of tables waiting on you', async ({ page }) => {
+	await page.addInitScript(() => {
+		const w = window as unknown as { __badge: (number | 'cleared')[] };
+		w.__badge = [];
+		Object.defineProperties(navigator, {
+			setAppBadge: { value: async (n: number) => void w.__badge.push(n) },
+			clearAppBadge: { value: async () => void w.__badge.push('cleared') },
+		});
+	});
+	const badge = () => page.evaluate(() => (window as unknown as { __badge: (number | 'cleared')[] }).__badge);
+
+	const { me, other } = names();
+	const first = await seedRow6([me, other]);
+	await seedRow6([me, other]);
+	await seedRow6([other, me]);
+	const quiet = await seedRow6([me, other]);
+	let allQuiet = false;
+	await page.route('**/api/accounts/me/tables', async (route) => {
+		const res = await route.fetch();
+		const json = await res.json();
+		for (const t of json.tables) {
+			if (t.game_id === quiet.id || allQuiet) t.archived = true;
+			// A silenced table is still waiting on you.
+			if (t.game_id === first.id) t.reminder_muted = true;
+		}
+		await route.fulfill({ response: res, json });
+	});
+	await devLogin(page.context().request, me);
+
+	await page.goto('/profile');
+	await expect.poll(badge).toEqual([2]);
+
+	allQuiet = true;
+	await page.reload();
+	await expect.poll(badge).toEqual(['cleared']);
+});
+
 test("a row says the table's title and its players, and shows no join code", async ({ page }) => {
 	const { me, other } = names();
 	const { mine, done } = await openProfile(page, me, other);
