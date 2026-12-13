@@ -300,7 +300,7 @@ func (q *Queries) GetPendingNotification(ctx context.Context, playerID int64) (P
 }
 
 const listDueMentions = `-- name: ListDueMentions :many
-SELECT pm.post_id, pm.player_id, a.id AS account_id, a.time_zone, p.last_active_at
+SELECT pm.post_id, pm.player_id, p.game_id, a.id AS account_id, a.time_zone, p.last_active_at
 FROM post_mentions pm
 JOIN scene_posts sp ON sp.id = pm.post_id
 JOIN players p ON p.id = pm.player_id
@@ -317,6 +317,7 @@ ORDER BY pm.post_id, pm.player_id
 type ListDueMentionsRow struct {
 	PostID       int64              `db:"post_id" json:"post_id"`
 	PlayerID     int64              `db:"player_id" json:"player_id"`
+	GameID       int64              `db:"game_id" json:"game_id"`
 	AccountID    int64              `db:"account_id" json:"account_id"`
 	TimeZone     *string            `db:"time_zone" json:"time_zone"`
 	LastActiveAt pgtype.Timestamptz `db:"last_active_at" json:"last_active_at"`
@@ -334,7 +335,8 @@ type ListDueMentionsRow struct {
 // It only lists: the caller drops the targets who are in their quiet hours, then
 // ClaimDueMentions stamps the rest, so a held ping is left exactly as it was.
 // last_active_at is one of the two things that say a target used that table in
-// the last hour; such a ping is claimed too, and never sent.
+// the last hour; such a ping is claimed too, and never sent. So is a ping on an
+// archived table, which the caller finds from game_id.
 //
 // A row read before it is due is simply not selected, and is never re-armed:
 // once `post_id <= last_read_post_id` it stays out for good unless "Unread from
@@ -351,6 +353,7 @@ func (q *Queries) ListDueMentions(ctx context.Context, dueBefore pgtype.Timestam
 		if err := rows.Scan(
 			&i.PostID,
 			&i.PlayerID,
+			&i.GameID,
 			&i.AccountID,
 			&i.TimeZone,
 			&i.LastActiveAt,
@@ -443,10 +446,12 @@ type ListNotificationWaitsRow struct {
 // still gets one row per wait (subscription fields NULL) via the LEFT JOIN, so
 // its ladders still move on.
 //
-// Muted waits and ended games are never listed. A row whose step has reached
-// steps has had its last reminder: it is listed but never due, and stays until
-// the player acts or the game ends, which is what lets ListPlayerActivityByGame
-// report the state. Quiet hours are not applied here.
+// Muted waits and ended games are never listed. Archived tables come back, and
+// the caller drops them (ListGamesWithActivity is the one definition of
+// archived). A row whose step has reached steps has had its last reminder: it is
+// listed but never due, and stays until the player acts or the game ends, which
+// is what lets ListPlayerActivityByGame report the state. Quiet hours are not
+// applied here.
 //
 // tablemates is the push's wording, in seat order (GetPlayersByGame).
 // last_moved_at and last_active_at feed the usual hour of the later steps.
