@@ -214,8 +214,10 @@
 		padding: 0 var(--space-1);
 		text-align: center;
 	}
+	/* Full width, like the roll's. A width, not a stretch: the Play pane's centring margins would
+	   cancel a stretch (shared/actionButton.css). */
 	.join-main {
-		align-self: stretch;
+		width: 100%;
 	}
 	/* One payment per opponent, each its own form. */
 	.join-pay {

@@ -194,7 +194,9 @@
 {#snippet owner()}{#if amHost}Your{:else}<PlayerName {players} id={plan.preparer_id} />'s{/if}{/snippet}
 
 {#if total > 0}
-	<div class="choices-section">
+	<!-- The global centring rule reads data-step-part (shared/actionButton.css): the button
+	     here waits for a pick, but the Make above it is already only part of the step. -->
+	<div class="choices-section" data-step-part>
 		<p class="choices-header">{@render owner()} Mar</p>
 		<p class="ft-prompt">
 			<PlayerName {players} id={insisterID} /> insists {@render them()} take{amHost ? '' : 's'} a Mar.

@@ -1777,8 +1777,9 @@
 			head={nameColumns ? playHead : undefined}
 			foot={playFoot}
 		>
+			<!-- play-steps: a step's final main button is centred (shared/actionButton.css). -->
 			<div
-				class="phase-column"
+				class="phase-column play-steps"
 				use:copyPresence={(now) => {
 					copy = now;
 				}}

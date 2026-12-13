@@ -944,7 +944,7 @@
 													{#if !expClaim && isScreenTurn}
 														<button
 															type="button"
-															class="action-btn primary detail-claim-btn"
+															class="action-btn primary"
 															onclick={() => openClaimModal(sheet, expChoice)}
 														>
 															Claim this tile
@@ -1278,8 +1278,5 @@
 		font-size: var(--text-label);
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
-	}
-	.detail-claim-btn {
-		align-self: flex-start;
 	}
 </style>

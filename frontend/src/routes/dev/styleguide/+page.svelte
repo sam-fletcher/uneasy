@@ -791,6 +791,24 @@
 					<button class="action-btn secondary">Keep the current target</button>
 				</div>
 			</Cell>
+			<Cell
+				label="a Play step's final main button is centred · inside .play-steps, the Play pane's container; nothing on the button asks for it"
+			>
+				<div class="play-steps sg-col sg-beside">
+					<input placeholder="What did you find?" aria-label="What did you find?" />
+					<button class="action-btn primary">Declare truth</button>
+				</div>
+			</Cell>
+			<Cell label="stacked parts of one step · the earlier button keeps its place, the last one is centred">
+				<div class="play-steps sg-col sg-beside">
+					<div class="plan-form">
+						<button class="action-btn primary">Break resource</button>
+					</div>
+					<div class="plan-form">
+						<button class="action-btn primary">Declare truth</button>
+					</div>
+				</div>
+			</Cell>
 		</div>
 		<p class="note">
 			Hover lifts the main button's gold and lightens the secondary's border. Focus draws a 2px bright gold ring, offset

@@ -420,6 +420,8 @@
 
 	/* ── Inviting ─────────────────────────────────────────────────────────── */
 	.verdict-actions {
+		/* The whole line, so a lone Start (a full table) can sit in its middle. */
+		align-self: stretch;
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2);

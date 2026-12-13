@@ -275,6 +275,7 @@
 		     would take it. The copy above is the first waiting player's screen, drawn as a participant, so it
 		     has no way in of its own. -->
 		{#if viewerMayJoin && war && plan}
+			<!-- The global centring rule reads .own-moves (shared/actionButton.css): rename both. -->
 			<div data-watching="off" class="own-moves">
 				<!-- "While you wait", then the join's own step as the game would word it were it waiting on the
 				     viewer (owner, 2026-12-03). "Your move" read as the game waiting on them. -->
