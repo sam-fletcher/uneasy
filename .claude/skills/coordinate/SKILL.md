@@ -31,9 +31,11 @@ and at the start of the session:
    branch.
 2. **Start what's unblocked.** Run `make tracker` and `gh pr list`. Start each
    item that is on `main`, waits on nothing, and touches no files a running
-   session touches (§2). An item that needs an unmerged PR's code starts
-   **stacked** on it once that PR has passed your review (§2); until then it
-   waits.
+   session touches (§2). An item that needs an unmerged PR's code is rarely
+   blocked through and through: start it now from `main` on everything that
+   doesn't need that code (§2, "Blocked only where it can't be written").
+   Only what truly can't be written waits, stacked on the PR once it passes
+   your review, or in a standby session (§2).
 3. **Tell the owner what follows.** For each PR waiting on them, say what its
    merge unblocks. For a design PR, that's: merge, then its build items start.
 
@@ -56,6 +58,19 @@ design PR.
 - **The item is on `main` first.** A brief that exists only on an unmerged
   branch gets edited by two PRs at once, and the session builds from a copy
   that may still change.
+- **Blocked only where it can't be written.** Before holding an item behind
+  an unmerged PR, ask what in it can't be built without that PR's code. A
+  merge conflict to resolve later, or a check to re-run once the other PR
+  lands, is not a block. Start the item from `main` on the rest, and put the
+  dependent part in its brief as a last step ("once #n merges, rebase onto
+  `origin/main` and add …"). Name the files the other session touches, so
+  the conflict stays small. An item file's `after:` line records the order
+  the board expected, not a hard block: check it like any other. The reason
+  (2026-12-13): `truths-on-rumors` and `centre-main-buttons` were held
+  behind record-peek (#471) as the owner went to bed. Only the truths'
+  line in the peek card needed #471, and the centring needed nothing but a
+  re-check. When #471 passed review overnight, the start was refused (an
+  event turn, below), and both waited as cards until morning.
 - **Stacked: an item waiting on an unmerged PR starts once that PR passes
   your review.** It gets a **new session** of its own, like any item: the
   prerequisite's session keeps its own PR and fixes only that. Cut the new
@@ -143,6 +158,29 @@ design PR.
   `start_session` with `user_asked` there: propose each piece as a card
   (`own_initiative`) in one call, and tell the owner it's one click. Four
   calls were refused across two such turns before this was written down.
+  No setting changes this. Plan around it:
+  - **Start everything on the owner's turn.** Each time the owner writes,
+    and above all before they leave ("I'm going to bed"), start every item
+    they want built that can start (the bullet above on what's really
+    blocked). A turn straight after the owner's can sometimes still start,
+    but a reviewer's or a session's message arriving in between breaks that.
+    Don't count on it.
+  - **Standby sessions for real blocks.** For an item that truly must wait
+    on a review you'll do while the owner is away, start it on the owner's
+    turn with a short brief: "you will receive your task from the
+    coordinator; until then, do nothing." When the blocker clears, send it
+    the full brief with `SendMessage` to its `local_…` id. Messages reach a
+    session that is already running on any turn: a review's findings reached
+    a build session on an event turn and started its turn (2026-12-13). The
+    session starts at `main` as of when it began, so its brief says to fetch
+    and rebase first. Tell the owner which standby sessions you left and
+    what each waits on. Start one only when the owner wants the work; it is
+    a session of theirs, idle, not a way round their say.
+  - **A card can't carry a base branch.** `source_branch` and `branch_name`
+    are dropped from an `own_initiative` card, so the session starts from
+    `main`. A stacked card's brief must move its still-empty branch itself
+    (`git reset --hard origin/<base>` before its first commit), and check
+    that the base PR is still open first.
 - **Design boards:** one session per board, a topic made of related tracker
   questions, run as the private folder's design README describes. Each ends
   in a PR that deletes the answered questions and adds build items. You
