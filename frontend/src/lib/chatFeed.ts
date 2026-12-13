@@ -137,6 +137,10 @@ const CODE_MARK_OVERRIDES: Record<string, string> = {
 	'prologue.slot_any': 'no_asset',
 	'plan.make_war': 'war',
 	'asset.refreshed': 'roll',
+	// A join is a line about the table seating someone (2026-12-12). The lobby family has no
+	// mark of its own, and the mark set is owner-approved and closed, so it takes the quotation
+	// marks of the scene family for now: a stopgap until the owner picks a shape.
+	'lobby.joined': 'scene',
 };
 
 export function markForCode(code: string | null): string | null {

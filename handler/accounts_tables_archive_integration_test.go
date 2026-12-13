@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -104,6 +105,26 @@ func TestListMyTablesArchived(t *testing.T) {
 
 		assert.True(t, listed(t, lobby(t, 31)).Archived)
 		assert.False(t, listed(t, lobby(t, 29)).Archived)
+	})
+
+	// The invite case behind the join log line (owner, 2026-12-12): a friend who
+	// follows an old lobby link joins, and the join is a post, so the table is back
+	// on the list rather than hidden in Archived.
+	t.Run("a join keeps a lobby from archiving", func(t *testing.T) {
+		tg := madeDaysAgo(t, 31)
+		require.NoError(t, q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{ID: tg.Game.ID, Phase: model.PhaseLobby}))
+		require.True(t, listed(t, tg).Archived)
+
+		newcomer, err := q.CreateAccount(ctx, dbgen.CreateAccountParams{
+			Username: "joiner-" + randSuffix(), PasswordHash: "x",
+		})
+		require.NoError(t, err)
+		req := httptest.NewRequest(http.MethodPost, "/api/tables/join",
+			strings.NewReader(`{"join_code":"`+tg.Game.JoinCode+`"}`))
+		w := serveAs(t, q, newcomer.ID, JoinTable(store, hub.NewManager()), req)
+		require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+
+		assert.False(t, listed(t, tg).Archived)
 	})
 
 	t.Run("an ended game is never archived", func(t *testing.T) {

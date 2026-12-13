@@ -1064,6 +1064,12 @@ describe('markForCode', () => {
 		expect(markForCode('prologue.round_ended')).toBe('ranking');
 	});
 
+	it('gives a join line a mark, since an unmarked family draws nothing', () => {
+		// The lobby family has no LogMark of its own, and an unknown family renders as a blank:
+		// the join line must map to a real mark, not fall through to `lobby`.
+		expect(markForCode('lobby.joined')).toBe('scene');
+	});
+
 	it("gives a claim's ANY line the no-asset dash, not a family mark", () => {
 		// The panel draws NoAssetGlyph for it (a slot that brings no asset), as an asset line
 		// draws its asset's type icon; LogMark has no such family.
