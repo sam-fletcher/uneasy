@@ -138,7 +138,7 @@ func TestSendDueNotifications_SendsAndAdvances(t *testing.T) {
 		`UPDATE pending_notifications SET due_at = now() - interval '1 minute' WHERE player_id = $1`, waitee.ID)
 	require.NoError(t, execErr)
 
-	sendDueNotifications(ctx, store, slog.Default(), time.Now())
+	sendDueNotifications(ctx, store, slog.Default(), noUse, time.Now())
 
 	assert.Equal(t, 1, hits, "the relay received exactly one push")
 	after, err := q.GetPendingNotification(ctx, waitee.ID)
@@ -183,7 +183,7 @@ func TestSendDueNotifications_PrunesOn410(t *testing.T) {
 		`UPDATE pending_notifications SET due_at = now() - interval '1 minute' WHERE player_id = $1`, waitee.ID)
 	require.NoError(t, execErr)
 
-	sendDueNotifications(ctx, store, slog.Default(), time.Now())
+	sendDueNotifications(ctx, store, slog.Default(), noUse, time.Now())
 
 	subs, err := q.ListPushSubscriptionsByAccount(ctx, waitee.AccountID)
 	require.NoError(t, err)
@@ -244,7 +244,7 @@ func TestRunNotificationTick_EndedGameWithLeftoverRowGetsCleared(t *testing.T) {
 	require.NoError(t, execErr)
 	require.NoError(t, q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{ID: tg.Game.ID, Phase: "ended"}))
 
-	RunNotificationTick(ctx, store, slog.Default(), time.Now())
+	RunNotificationTick(ctx, store, slog.Default(), noUse, time.Now())
 
 	assert.Equal(t, 0, hits, "an ended game's leftover due row must never be sent")
 	_, err = q.GetPendingNotification(ctx, waitee.ID)
@@ -271,7 +271,7 @@ func TestSendDueNotifications_SwitchedOffClearsAndSendsNothing(t *testing.T) {
 
 	setNotifications(t, q, waitee.AccountID, false)
 
-	sendDueNotifications(ctx, store, slog.Default(), time.Now())
+	sendDueNotifications(ctx, store, slog.Default(), noUse, time.Now())
 
 	assert.Empty(t, sent.all(), "off means off: nothing goes")
 	_, err := q.GetPendingNotification(ctx, waitee.ID)
@@ -301,7 +301,7 @@ func TestSendDueNotifications_NothingAfterTheLastReminder(t *testing.T) {
 	before, err := q.GetPendingNotification(ctx, waitee.ID)
 	require.NoError(t, err)
 
-	sendDueNotifications(ctx, store, slog.Default(), time.Now())
+	sendDueNotifications(ctx, store, slog.Default(), noUse, time.Now())
 
 	assert.Empty(t, sent.all())
 	after, err := q.GetPendingNotification(ctx, waitee.ID)
@@ -388,7 +388,7 @@ func TestSendDueNotifications_MutedWaitIsNeverSent(t *testing.T) {
 		`UPDATE pending_notifications SET due_at = now() - interval '1 minute' WHERE player_id = $1`, waitee.ID)
 	require.NoError(t, execErr)
 
-	sendDueNotifications(ctx, store, slog.Default(), time.Now())
+	sendDueNotifications(ctx, store, slog.Default(), noUse, time.Now())
 	assert.Equal(t, 0, hits, "a muted wait sends nothing")
 
 	// Un-muting resumes it, without needing the timer rebuilt.
@@ -396,7 +396,7 @@ func TestSendDueNotifications_MutedWaitIsNeverSent(t *testing.T) {
 		PlayerID: waitee.ID, Muted: false,
 	})
 	require.NoError(t, err)
-	sendDueNotifications(ctx, store, slog.Default(), time.Now())
+	sendDueNotifications(ctx, store, slog.Default(), noUse, time.Now())
 	assert.Equal(t, 1, hits, "un-muting resumes the same wait's reminders")
 }
 

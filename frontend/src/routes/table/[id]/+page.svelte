@@ -155,6 +155,7 @@
 	import { provideSuccession } from '#lib/successionContext.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { atRiskForPhase, typingIndicatorLabel, typingNames, type TypingWho } from '#lib/tableHeader.js';
+	import { trackTableUse, type TableUse } from '#lib/tableUse.js';
 	import { scenePeerAssets } from '#lib/chatMentions.js';
 
 	const gameID = $derived(page.params.id as string);
@@ -880,6 +881,9 @@
 
 	// ── WebSocket ─────────────────────────────────────────────────────────────
 	let disconnect: (() => void) | null = null;
+	// Reports input to the server over the socket, so a reminder for a table in
+	// use is skipped (tableUse.ts).
+	let tableUse: TableUse | null = null;
 
 	// Whether the connection is down is not drawn here: the strip lives at the
 	// very top of the screen, in +layout.svelte, and reads it from
@@ -1404,8 +1408,9 @@
 
 	// ── Activity heartbeat ────────────────────────────────────────────────────
 	// Tells the server this player has the table on screen, which is what the
-	// Retinue header's "last here 3h ago" reads. Only foreground events fire it
-	// — mount and tab-becomes-visible — because the whole point is to mean
+	// Retinue header's "last here 3h ago" reads, and what a turn reminder falls
+	// back on to skip a table in use. Only foreground events fire it — a load in a
+	// visible tab, and a tab becoming visible — because the whole point is to mean
 	// something a socket connection doesn't: a tab left open on a phone in a
 	// drawer stays connected for days, and would otherwise report as present.
 	//
@@ -1446,6 +1451,8 @@
 	});
 
 	onMount(async () => {
+		// Before the first await: opening the table is itself use.
+		tableUse = trackTableUse();
 		try {
 			// Paint last-known state before touching the network. The load below
 			// runs regardless and overwrites all of it — this only decides
@@ -1469,6 +1476,7 @@
 			// front of every table load.
 			mePromise = getMe();
 			const conn = createConnection(gameID, handOff.receive, loadGameState, {
+				onOpen: (send) => tableUse?.connected(send),
 				onStatus: (status) => setConnectionDown(status === 'down'),
 				onForeground: () => {
 					void rereadSeenMarkers();
@@ -1518,8 +1526,9 @@
 
 			// After the seat is confirmed, not before: the endpoint 403s for a
 			// non-member, and someone being bounced to /profile has no activity
-			// at this table to record.
-			pingActivity();
+			// at this table to record. Only in a visible tab: a browser restoring its
+			// tabs loads the background ones too, and nobody has seen those.
+			if (document.visibilityState === 'visible') pingActivity();
 		} catch (e) {
 			loadError = e instanceof Error ? e.message : 'Could not load table.';
 		} finally {
@@ -1538,6 +1547,7 @@
 		clearTimeout(markerRereads.laws);
 		clearTimeout(markerRereads.rumors);
 		disconnect?.();
+		tableUse?.stop();
 		handOff.destroy();
 		clearConnection();
 		typingTimeouts.forEach(clearTimeout);

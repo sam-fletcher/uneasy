@@ -607,7 +607,7 @@ func setNotifications(t *testing.T, q *dbgen.Queries, accountID int64, on bool) 
 
 func (ps *pingScene) tick(t *testing.T) {
 	t.Helper()
-	sendDueNotifications(context.Background(), db.NewStore(ps.pool), slog.Default(), time.Now())
+	sendDueNotifications(context.Background(), db.NewStore(ps.pool), slog.Default(), noUse, time.Now())
 }
 
 // age makes every mention of the post fall due.

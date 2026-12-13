@@ -18,32 +18,45 @@ WITH moves AS (
          unnest($3::INT[]) AS from_step,
          unnest($4::INT[]) AS to_step,
          unnest($5::timestamptz[]) AS due_at,
-         unnest($6::BOOLEAN[]) AS rides
+         unnest($6::BOOLEAN[]) AS rides,
+         unnest($7::BOOLEAN[]) AS skipped
 ),
 owed AS (
   UPDATE pending_notifications pn
   SET step = m.to_step,
       due_at = m.due_at,
-      last_sent_at = COALESCE($7::timestamptz, pn.last_sent_at)
+      last_sent_at = CASE WHEN m.skipped THEN pn.last_sent_at
+                          ELSE COALESCE($8::timestamptz, pn.last_sent_at)
+                     END
   FROM moves m
   WHERE NOT m.rides
     AND pn.player_id = m.player_id
     AND pn.first_waiting_at = m.first_waiting_at
     AND pn.step = m.from_step
-  RETURNING pn.player_id
+  RETURNING pn.player_id, m.skipped
 ),
 riding AS (
   UPDATE pending_notifications pn
   SET step = m.to_step,
       due_at = m.due_at,
-      last_sent_at = COALESCE($7::timestamptz, pn.last_sent_at)
+      last_sent_at = CASE WHEN m.skipped THEN pn.last_sent_at
+                          ELSE COALESCE($8::timestamptz, pn.last_sent_at)
+                     END
   FROM moves m
   WHERE m.rides
-    AND ($8::BOOLEAN OR EXISTS (SELECT 1 FROM owed))
+    AND ($9::BOOLEAN OR EXISTS (SELECT 1 FROM owed WHERE NOT owed.skipped))
     AND pn.player_id = m.player_id
     AND pn.first_waiting_at = m.first_waiting_at
     AND pn.step = m.from_step
-  RETURNING pn.player_id
+  RETURNING pn.player_id, m.skipped
+),
+counted AS (
+  INSERT INTO notification_stats (name, count)
+  SELECT 'reminder_skipped_used', count(*)
+  FROM (SELECT skipped FROM owed UNION ALL SELECT skipped FROM riding) AS moved
+  WHERE moved.skipped
+  HAVING count(*) > 0
+  ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.count
 )
 SELECT player_id FROM owed
 UNION ALL
@@ -57,6 +70,7 @@ type AdvancePendingNotificationsParams struct {
 	ToSteps      []int32              `db:"to_steps" json:"to_steps"`
 	DueAts       []pgtype.Timestamptz `db:"due_ats" json:"due_ats"`
 	Rides        []bool               `db:"rides" json:"rides"`
+	Skips        []bool               `db:"skips" json:"skips"`
 	SentAt       pgtype.Timestamptz   `db:"sent_at" json:"sent_at"`
 	Pinged       bool                 `db:"pinged" json:"pinged"`
 }
@@ -69,11 +83,17 @@ type AdvancePendingNotificationsParams struct {
 // and was re-made at the same step in between.
 //
 // rides[i] marks a ride-along: it moves only with a push that is going anyway,
-// for a due wait this statement moved or for a ping (pinged). Otherwise the tick
-// that took the due wait would leave this one a reminder sent alone.
+// for a due wait this statement moved and did not skip, or for a ping (pinged).
+// Otherwise the tick that took the due wait would leave this one a reminder sent
+// alone.
 //
 // sent_at is when the push goes (NULL leaves last_sent_at as it was: there is no
 // device to send to).
+//
+// skips[i] marks a wait, due or riding, whose player used the table in the last
+// hour: it counts as sent, but no reminder goes for it, so it keeps its
+// last_sent_at, lets no ride-along move, and is counted here as
+// reminder_skipped_used.
 func (q *Queries) AdvancePendingNotifications(ctx context.Context, arg AdvancePendingNotificationsParams) ([]int64, error) {
 	rows, err := q.db.Query(ctx, advancePendingNotifications,
 		arg.PlayerIds,
@@ -82,6 +102,7 @@ func (q *Queries) AdvancePendingNotifications(ctx context.Context, arg AdvancePe
 		arg.ToSteps,
 		arg.DueAts,
 		arg.Rides,
+		arg.Skips,
 		arg.SentAt,
 		arg.Pinged,
 	)
@@ -225,7 +246,8 @@ type DeleteDepartedPendingNotificationsParams struct {
 //
 // Each wait that ends is also counted by the reminder it ended after, in this
 // statement so that it is counted by whichever tick deleted it and no other.
-// _no_push marks a wait whose reminders had no device to go to.
+// _no_push marks a wait for which no push ever went: its reminders had no device
+// to go to, or were skipped because the table was in use.
 func (q *Queries) DeleteDepartedPendingNotifications(ctx context.Context, arg DeleteDepartedPendingNotificationsParams) error {
 	_, err := q.db.Exec(ctx, deleteDepartedPendingNotifications, arg.Slot, arg.GameID, arg.PlayerIds)
 	return err
@@ -278,7 +300,7 @@ func (q *Queries) GetPendingNotification(ctx context.Context, playerID int64) (P
 }
 
 const listDueMentions = `-- name: ListDueMentions :many
-SELECT pm.post_id, pm.player_id, a.id AS account_id, a.time_zone
+SELECT pm.post_id, pm.player_id, a.id AS account_id, a.time_zone, p.last_active_at
 FROM post_mentions pm
 JOIN scene_posts sp ON sp.id = pm.post_id
 JOIN players p ON p.id = pm.player_id
@@ -293,10 +315,11 @@ ORDER BY pm.post_id, pm.player_id
 `
 
 type ListDueMentionsRow struct {
-	PostID    int64   `db:"post_id" json:"post_id"`
-	PlayerID  int64   `db:"player_id" json:"player_id"`
-	AccountID int64   `db:"account_id" json:"account_id"`
-	TimeZone  *string `db:"time_zone" json:"time_zone"`
+	PostID       int64              `db:"post_id" json:"post_id"`
+	PlayerID     int64              `db:"player_id" json:"player_id"`
+	AccountID    int64              `db:"account_id" json:"account_id"`
+	TimeZone     *string            `db:"time_zone" json:"time_zone"`
+	LastActiveAt pgtype.Timestamptz `db:"last_active_at" json:"last_active_at"`
 }
 
 // The pings ready to remind (owner, 2026-12-05: a ping reminds ONCE and gets
@@ -310,6 +333,8 @@ type ListDueMentionsRow struct {
 //
 // It only lists: the caller drops the targets who are in their quiet hours, then
 // ClaimDueMentions stamps the rest, so a held ping is left exactly as it was.
+// last_active_at is one of the two things that say a target used that table in
+// the last hour; such a ping is claimed too, and never sent.
 //
 // A row read before it is due is simply not selected, and is never re-armed:
 // once `post_id <= last_read_post_id` it stays out for good unless "Unread from
@@ -328,6 +353,7 @@ func (q *Queries) ListDueMentions(ctx context.Context, dueBefore pgtype.Timestam
 			&i.PlayerID,
 			&i.AccountID,
 			&i.TimeZone,
+			&i.LastActiveAt,
 		); err != nil {
 			return nil, err
 		}
@@ -358,6 +384,7 @@ SELECT
   a.last_moved_at,
   (SELECT max(other.last_active_at) FROM players other WHERE other.account_id = a.id)::timestamptz
     AS last_active_at,
+  p.last_active_at AS seat_last_active_at,
   ps.id AS subscription_id,
   ps.endpoint,
   ps.p256dh,
@@ -390,22 +417,23 @@ type ListNotificationWaitsParams struct {
 }
 
 type ListNotificationWaitsRow struct {
-	PlayerID        int64              `db:"player_id" json:"player_id"`
-	GameID          int64              `db:"game_id" json:"game_id"`
-	Step            int16              `db:"step" json:"step"`
-	FirstWaitingAt  pgtype.Timestamptz `db:"first_waiting_at" json:"first_waiting_at"`
-	DueAt           pgtype.Timestamptz `db:"due_at" json:"due_at"`
-	LastOne         bool               `db:"last_one" json:"last_one"`
-	Tablemates      []string           `db:"tablemates" json:"tablemates"`
-	AccountID       int64              `db:"account_id" json:"account_id"`
-	NotificationsOn bool               `db:"notifications_on" json:"notifications_on"`
-	TimeZone        *string            `db:"time_zone" json:"time_zone"`
-	LastMovedAt     pgtype.Timestamptz `db:"last_moved_at" json:"last_moved_at"`
-	LastActiveAt    pgtype.Timestamptz `db:"last_active_at" json:"last_active_at"`
-	SubscriptionID  *int64             `db:"subscription_id" json:"subscription_id"`
-	Endpoint        *string            `db:"endpoint" json:"endpoint"`
-	P256dh          *string            `db:"p256dh" json:"p256dh"`
-	Auth            *string            `db:"auth" json:"auth"`
+	PlayerID         int64              `db:"player_id" json:"player_id"`
+	GameID           int64              `db:"game_id" json:"game_id"`
+	Step             int16              `db:"step" json:"step"`
+	FirstWaitingAt   pgtype.Timestamptz `db:"first_waiting_at" json:"first_waiting_at"`
+	DueAt            pgtype.Timestamptz `db:"due_at" json:"due_at"`
+	LastOne          bool               `db:"last_one" json:"last_one"`
+	Tablemates       []string           `db:"tablemates" json:"tablemates"`
+	AccountID        int64              `db:"account_id" json:"account_id"`
+	NotificationsOn  bool               `db:"notifications_on" json:"notifications_on"`
+	TimeZone         *string            `db:"time_zone" json:"time_zone"`
+	LastMovedAt      pgtype.Timestamptz `db:"last_moved_at" json:"last_moved_at"`
+	LastActiveAt     pgtype.Timestamptz `db:"last_active_at" json:"last_active_at"`
+	SeatLastActiveAt pgtype.Timestamptz `db:"seat_last_active_at" json:"seat_last_active_at"`
+	SubscriptionID   *int64             `db:"subscription_id" json:"subscription_id"`
+	Endpoint         *string            `db:"endpoint" json:"endpoint"`
+	P256dh           *string            `db:"p256dh" json:"p256dh"`
+	Auth             *string            `db:"auth" json:"auth"`
 }
 
 // Every wait of every account this tick may push to, one row per (wait,
@@ -422,6 +450,8 @@ type ListNotificationWaitsRow struct {
 //
 // tablemates is the push's wording, in seat order (GetPlayersByGame).
 // last_moved_at and last_active_at feed the usual hour of the later steps.
+// seat_last_active_at is the same column for this wait's table alone: the
+// fallback for whether the player used that table in the last hour.
 func (q *Queries) ListNotificationWaits(ctx context.Context, arg ListNotificationWaitsParams) ([]ListNotificationWaitsRow, error) {
 	rows, err := q.db.Query(ctx, listNotificationWaits, arg.PingAccountIds, arg.Slot, arg.Steps)
 	if err != nil {
@@ -444,6 +474,7 @@ func (q *Queries) ListNotificationWaits(ctx context.Context, arg ListNotificatio
 			&i.TimeZone,
 			&i.LastMovedAt,
 			&i.LastActiveAt,
+			&i.SeatLastActiveAt,
 			&i.SubscriptionID,
 			&i.Endpoint,
 			&i.P256dh,

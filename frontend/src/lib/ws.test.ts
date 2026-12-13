@@ -264,6 +264,29 @@ async function openAndSettle() {
 	await vi.advanceTimersByTimeAsync(0);
 }
 
+describe('createConnection onOpen', () => {
+	it('hands a sender on every open, which says whether the socket took the frame', async () => {
+		const senders: Array<(msg: object) => boolean> = [];
+		const conn = createConnection(
+			7,
+			() => {},
+			async () => true,
+			{ onOpen: (send) => senders.push(send) },
+		);
+		latestSocket().open();
+		expect(senders).toHaveLength(1);
+		expect(senders[0]!({ type: 'table.used' })).toBe(true);
+
+		latestSocket().fail();
+		expect(senders[0]!({ type: 'table.used' })).toBe(false);
+
+		await vi.advanceTimersByTimeAsync(1_000);
+		latestSocket().open();
+		expect(senders).toHaveLength(2);
+		conn.disconnect();
+	});
+});
+
 describe('createConnection status: the notice threshold', () => {
 	it('sits between "two retries have had their chance" and "still news to a player"', () => {
 		// After a drop the retries fire at 1s and 3s (1s, then 2s of backoff), and a

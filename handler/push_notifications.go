@@ -30,6 +30,7 @@ import (
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
+	"uneasy/hub"
 )
 
 // vapidPublicKey, vapidPrivateKey, and vapidSubject are set once at startup
@@ -147,7 +148,9 @@ func tablematesOf(ctx context.Context, q *dbgen.Queries, logger *slog.Logger, ga
 // cmd/server/main.go. slot is the time the tick was scheduled for
 // (NextNotificationSlot). Exported so that goroutine (and tests) can drive it
 // directly.
-func RunNotificationTick(ctx context.Context, store *db.Store, logger *slog.Logger, slot time.Time) {
+func RunNotificationTick(
+	ctx context.Context, store *db.Store, logger *slog.Logger, used TableUse, slot time.Time,
+) {
 	gameIDs, err := store.Q.ListGamesNeedingNotificationReconcile(ctx)
 	if err != nil {
 		logger.ErrorContext(ctx, "notification tick: list games failed", "err", err)
@@ -158,7 +161,7 @@ func RunNotificationTick(ctx context.Context, store *db.Store, logger *slog.Logg
 			logger.ErrorContext(ctx, "notification tick: reconcile failed", "game_id", gameID, "err", err)
 		}
 	}
-	sendDueNotifications(ctx, store, logger, slot)
+	sendDueNotifications(ctx, store, logger, used, slot)
 }
 
 // slotTime is a tick's slot as a query parameter.
@@ -261,13 +264,59 @@ func due(w dbgen.ListNotificationWaitsRow, by time.Time) bool {
 	return int(w.Step) < reminderSteps && !w.DueAt.Time.After(by)
 }
 
-// remindable is which of an account's waits this push reminds: those due, and
-// any other falling due within rideAlongWindow, if there is a push for it to
-// ride. A first reminder never rides: it goes on time, not early.
-func (a *accountWaits) remindable(slot time.Time, pinged bool) []dbgen.ListNotificationWaitsRow {
+// TableUse says when a player (one seat at one table) last used that table, or
+// the zero time when nothing is remembered. The hub is it: what its pages have
+// reported since the server started.
+type TableUse interface {
+	LastUsed(playerID int64) time.Time
+}
+
+// tableUseWindow: any reminder or ping for a player who used that table within
+// it is skipped (owner, 2026-12-12). Every reminder falls at least an hour after
+// its wait began, so this only reaches someone who used the table after it became
+// their move. It is how long the hub remembers a use, so the two cannot differ.
+const tableUseWindow = hub.UsedMemory
+
+// usedLately reports whether playerID used their table within tableUseWindow of
+// slot. lastActive is players.last_active_at, which outlives a deploy and hears
+// from a page too old to report its input; it is written at most once an hour,
+// so it can only miss a use, which errs toward sending.
+func usedLately(used TableUse, playerID int64, lastActive pgtype.Timestamptz, slot time.Time) bool {
+	since := slot.Add(-tableUseWindow)
+	return used.LastUsed(playerID).After(since) || lastActive.Valid && lastActive.Time.After(since)
+}
+
+// mayRide reports whether a wait not yet due falls due soon enough to go with a
+// push at slot instead (rideAlongWindow). A first reminder never does: it goes on
+// time, not early.
+func mayRide(w dbgen.ListNotificationWaitsRow, slot time.Time) bool {
+	return w.Step > 0 && !due(w, slot) && due(w, slot.Add(rideAlongWindow))
+}
+
+// skippable is which of an account's waits get no reminder this tick because the
+// player used that table in the last hour, by player: those due, and those that
+// would ride along, since a ride-along is that table's reminder too.
+func (a *accountWaits) skippable(used TableUse, slot time.Time) map[int64]bool {
+	out := make(map[int64]bool)
+	for _, w := range a.waits {
+		if (due(w, slot) || mayRide(w, slot)) && usedLately(used, w.PlayerID, w.SeatLastActiveAt, slot) {
+			out[w.PlayerID] = true
+		}
+	}
+	return out
+}
+
+// remindable is which of an account's waits move with this push: those due and
+// not skipped, and, if there is a push for them to ride, any that may ride along.
+// A skipped wait is no push, so it gives nothing to ride on; a skipped ride-along
+// is still among those returned, to count along with the push it would have
+// joined.
+func (a *accountWaits) remindable(
+	slot time.Time, pinged bool, skip map[int64]bool,
+) []dbgen.ListNotificationWaitsRow {
 	var out []dbgen.ListNotificationWaitsRow
 	for _, w := range a.waits {
-		if due(w, slot) {
+		if due(w, slot) && !skip[w.PlayerID] {
 			out = append(out, w)
 		}
 	}
@@ -275,7 +324,7 @@ func (a *accountWaits) remindable(slot time.Time, pinged bool) []dbgen.ListNotif
 		return out
 	}
 	for _, w := range a.waits {
-		if w.Step > 0 && !due(w, slot) && due(w, slot.Add(rideAlongWindow)) {
+		if mayRide(w, slot) {
 			out = append(out, w)
 		}
 	}
@@ -303,6 +352,10 @@ func usualHour(lastMoved, lastActive pgtype.Timestamptz, slot time.Time) time.Ti
 // so a failed or subscription-less send still counts (or it would fire again
 // every tick) and an overlapping tick finds nothing left to send.
 //
+// A wait or a ping for a table the player used in the last hour is skipped: it
+// counts as sent and nothing goes for it. A page's report landing mid-tick may
+// or may not be seen; the next tick has it.
+//
 // An account in its quiet hours is left exactly as it was, so the first tick
 // from 08:00 finds the same rows still due. A wait that has had its last
 // reminder is never due again: its row sits until the player acts or the game
@@ -310,11 +363,13 @@ func usualHour(lastMoved, lastActive pgtype.Timestamptz, slot time.Time) time.Ti
 //
 // A player who moves after this tick's reconcile is still listed: the row is
 // cleared, and counted, at the next one.
-func sendDueNotifications(ctx context.Context, store *db.Store, logger *slog.Logger, slot time.Time) {
+func sendDueNotifications(
+	ctx context.Context, store *db.Store, logger *slog.Logger, used TableUse, slot time.Time,
+) {
 	// The pings are listed first, so that their accounts' waits are read too,
 	// and claimed only once those are in hand: a failed read sends nothing and
 	// marks nothing.
-	claim, pinged := listDuePings(ctx, store, logger, slot)
+	claim, skipPings, pinged := listDuePings(ctx, store, logger, used, slot)
 	rows, err := store.Q.ListNotificationWaits(ctx, dbgen.ListNotificationWaitsParams{
 		Slot: slotTime(slot), Steps: reminderSteps, PingAccountIds: pinged,
 	})
@@ -322,9 +377,9 @@ func sendDueNotifications(ctx context.Context, store *db.Store, logger *slog.Log
 		logger.ErrorContext(ctx, "notification tick: list waits failed", "err", err)
 		return
 	}
-	pings := claimDuePings(ctx, store, logger, claim)
+	pings := claimDuePings(ctx, store, logger, claim, skipPings)
 	for _, a := range groupByAccount(rows) {
-		sendAccount(ctx, store, logger, a, pings[a.accountID], slot)
+		sendAccount(ctx, store, logger, used, a, pings[a.accountID], slot)
 		delete(pings, a.accountID)
 	}
 	// Accounts pinged with no wait to list: their devices weren't read above.
@@ -339,14 +394,16 @@ func sendDueNotifications(ctx context.Context, store *db.Store, logger *slog.Log
 		for _, sub := range subs {
 			a.subs = append(a.subs, dueSub{id: sub.ID, endpoint: sub.Endpoint, p256dh: sub.P256dh, auth: sub.Auth})
 		}
-		sendAccount(ctx, store, logger, a, pings[accountID], slot)
+		sendAccount(ctx, store, logger, used, a, pings[accountID], slot)
 	}
 }
 
 // sendAccount sends one account's push for this tick, if it has one: its pings,
-// and every waiting table, with the reminded ones moved up their ladders.
+// and every waiting table, with the reminded ones moved up their ladders. A
+// skipped wait moves up too, and its table is still listed in a push that goes
+// for something else.
 func sendAccount(
-	ctx context.Context, store *db.Store, logger *slog.Logger,
+	ctx context.Context, store *db.Store, logger *slog.Logger, used TableUse,
 	a *accountWaits, pings []*pingGroup, slot time.Time,
 ) {
 	if !a.notificationsOn {
@@ -365,21 +422,28 @@ func sendAccount(
 	if inQuietHours(slot, a.zone) {
 		return // their pings were held back too: same zone, same slot
 	}
-	remind := a.remindable(slot, len(pings) > 0)
-	reminded := advanceWaits(ctx, store, logger, a, remind, len(pings) > 0, slot)
-	if len(reminded) == 0 && len(pings) == 0 {
-		return // nothing due, or another tick took it
+	skip := a.skippable(used, slot)
+	remind := a.remindable(slot, len(pings) > 0, skip)
+	counts := advanceWaits(ctx, store, logger, a, remind, skip, len(pings) > 0, slot)
+	reminded := 0
+	for playerID := range counts {
+		if !skip[playerID] {
+			reminded++
+		}
+	}
+	if reminded == 0 && len(pings) == 0 {
+		return // nothing due, or all of it skipped, or another tick took it
 	}
 	if vapidPublicKey == "" || vapidPrivateKey == "" {
 		logger.InfoContext(ctx, "push notification (VAPID keys unset)",
 			"account_id", a.accountID, "subscriptions", len(a.subs),
-			"waiting_tables", len(a.waits), "reminded", len(reminded), "pinged_tables", len(pings))
+			"waiting_tables", len(a.waits), "reminded", reminded, "pinged_tables", len(pings))
 		return
 	}
 	if len(a.subs) == 0 {
 		return
 	}
-	payload, err := encodePush(pushTables(ctx, store.Q, logger, a.waits, reminded, pings, slot))
+	payload, err := encodePush(pushTables(ctx, store.Q, logger, a.waits, counts, skip, pings, slot))
 	if err != nil {
 		logger.ErrorContext(ctx, "notification tick: encode payload failed", "err", err, "account_id", a.accountID)
 		return
@@ -391,7 +455,8 @@ func sendAccount(
 // the order they started waiting, then any table that only pinged.
 func pushTables(
 	ctx context.Context, q *dbgen.Queries, logger *slog.Logger,
-	waits []dbgen.ListNotificationWaitsRow, reminded map[int64]int, pings []*pingGroup, slot time.Time,
+	waits []dbgen.ListNotificationWaitsRow, counts map[int64]int, skip map[int64]bool,
+	pings []*pingGroup, slot time.Time,
 ) []pushTable {
 	pinged := make(map[int64]*pingGroup, len(pings))
 	for _, p := range pings {
@@ -399,14 +464,14 @@ func pushTables(
 	}
 	tables := make([]pushTable, 0, len(waits)+len(pings))
 	for _, w := range waits {
-		count, ok := reminded[w.PlayerID]
-		if !ok {
+		count, moved := counts[w.PlayerID]
+		if !moved {
 			count = int(w.Step)
 		}
 		t := pushTable{gameID: w.GameID, others: w.Tablemates, move: &pushMove{
 			waited:   slot.Sub(w.FirstWaitingAt.Time),
 			count:    count,
-			reminded: ok,
+			reminded: moved && !skip[w.PlayerID],
 			lastOne:  w.LastOne,
 		}}
 		if p := pinged[w.PlayerID]; p != nil {
@@ -458,29 +523,40 @@ type pingGroup struct {
 // anyone in their quiet hours are decided here, before the claim stamps
 // announced_at, so a held one is still unannounced in the morning. A failed list
 // sends nothing: nothing was marked, so the next tick finds them again.
+//
+// The pings of a player who used that table in the last hour are claimed with
+// the rest and named in skip, so they are stamped and never sent: a ping happens
+// once, and this was it.
 func listDuePings(
-	ctx context.Context, store *db.Store, logger *slog.Logger, slot time.Time,
-) (claim dbgen.ClaimDueMentionsParams, accountIDs []int64) {
+	ctx context.Context, store *db.Store, logger *slog.Logger, used TableUse, slot time.Time,
+) (claim dbgen.ClaimDueMentionsParams, skip map[int64]bool, accountIDs []int64) {
+	skip = make(map[int64]bool)
 	claim.Slot = slotTime(slot)
 	found, err := store.Q.ListDueMentions(ctx, slotTime(slot.Add(-pingHold)))
 	if err != nil {
 		logger.ErrorContext(ctx, "notification tick: list due mentions failed", "err", err)
-		return claim, nil
+		return claim, skip, nil
 	}
 	for _, d := range found {
 		if !inQuietHours(slot, loadZone(d.TimeZone)) {
 			claim.PostIds = append(claim.PostIds, d.PostID)
 			claim.PlayerIds = append(claim.PlayerIds, d.PlayerID)
+			if usedLately(used, d.PlayerID, d.LastActiveAt, slot) {
+				skip[d.PlayerID] = true
+				continue
+			}
 			accountIDs = append(accountIDs, d.AccountID)
 		}
 	}
-	return claim, accountIDs
+	return claim, skip, accountIDs
 }
 
 // claimDuePings claims the listed pings and groups them by account, then by
-// player. A failed claim is logged and sends nothing: nothing was marked.
+// player, leaving out the players in skip. A failed claim is logged and sends
+// nothing: nothing was marked.
 func claimDuePings(
-	ctx context.Context, store *db.Store, logger *slog.Logger, claim dbgen.ClaimDueMentionsParams,
+	ctx context.Context, store *db.Store, logger *slog.Logger,
+	claim dbgen.ClaimDueMentionsParams, skip map[int64]bool,
 ) map[int64][]*pingGroup {
 	out := make(map[int64][]*pingGroup)
 	if len(claim.PostIds) == 0 {
@@ -498,7 +574,7 @@ func claimDuePings(
 		// author. A row with neither (some other system post) makes no push, so a
 		// group never reaches mentionBody with nobody to name.
 		isScene := r.SystemCode != nil && *r.SystemCode == sceneStartedCode && r.SceneID != nil
-		if !isScene && (r.AuthorID == nil || r.AuthorName == nil) {
+		if skip[r.PlayerID] || !isScene && (r.AuthorID == nil || r.AuthorName == nil) {
 			continue
 		}
 		g, ok := byPlayer[r.PlayerID]
@@ -565,15 +641,23 @@ func sendPush(ctx context.Context, endpoint, p256dh, auth string, payload []byte
 	return resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone, nil
 }
 
-// advanceWaits moves each wait up its ladder, in one statement, and returns the
-// reminder count of those it moved: the waits this tick may remind about. The
-// ones not yet due are ride-alongs, moved only if a due wait was or pinged.
-// last_sent_at, which the retinue's "Reminded …" line dates from, is set only if
-// there is a device to send to.
+// advanceWaits moves waits up their ladders, in one statement: those in remind,
+// and the skipped due ones, which count as sent. It returns the reminder count of
+// each it moved. The ones in remind not yet due are ride-alongs, moved only if a
+// due one was reminded about or pinged, skipped or not. last_sent_at, which the
+// retinue's "Reminded …" line dates from, is set only where a push is really
+// going: not for a skipped wait, and not with no device to send to.
 func advanceWaits(
 	ctx context.Context, store *db.Store, logger *slog.Logger,
-	a *accountWaits, waits []dbgen.ListNotificationWaitsRow, pinged bool, slot time.Time,
+	a *accountWaits, remind []dbgen.ListNotificationWaitsRow, skip map[int64]bool,
+	pinged bool, slot time.Time,
 ) map[int64]int {
+	waits := slices.Clone(remind)
+	for _, w := range a.waits {
+		if skip[w.PlayerID] && due(w, slot) {
+			waits = append(waits, w)
+		}
+	}
 	if len(waits) == 0 {
 		return nil
 	}
@@ -594,6 +678,7 @@ func advanceWaits(
 		params.PlayerIds = append(params.PlayerIds, row.PlayerID)
 		params.WaitingSince = append(params.WaitingSince, row.FirstWaitingAt)
 		params.Rides = append(params.Rides, !due(row, slot))
+		params.Skips = append(params.Skips, skip[row.PlayerID])
 		params.FromSteps = append(params.FromSteps, int32(row.Step))
 		params.ToSteps = append(params.ToSteps, int32(sent))
 		params.DueAts = append(params.DueAts, slotTime(nextDue))

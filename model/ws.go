@@ -187,7 +187,16 @@ const (
 	CmdTypingStop       = "typing.stop"
 	CmdSceneSetupDraft  = "scene_setup.draft"
 	CmdPreparePlanDraft = "prepare_plan.draft"
+	// CmdTableUsed says the player has been using the table, so that a turn
+	// reminder for it is skipped. Nothing is relayed or answered.
+	CmdTableUsed = "table.used"
 )
+
+// TableUsedPayload is CmdTableUsed's body: how long before sending the use was,
+// 0 for just now. A pointer so that a missing age is not read as 0.
+type TableUsedPayload struct {
+	SecondsAgo *int64 `json:"seconds_ago"`
+}
 
 // ── Message envelope ─────────────────────────────────────────────────────────
 

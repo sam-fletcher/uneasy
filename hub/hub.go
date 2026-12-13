@@ -67,6 +67,9 @@ type Manager struct {
 	// Maintained by each hub's run() goroutine on the register / unregister /
 	// force-drop paths, read by HTTP handlers via IsAccountOnline.
 	presence map[int64]int
+	// lastUsed is when each player last used their table (table_use.go). Guarded
+	// by mu, like presence.
+	lastUsed map[int64]time.Time
 	// hold is set only on the stand-in a Held hands out (see held.go): its hubs keep
 	// what they are sent instead of delivering it.
 	hold *Held
@@ -74,7 +77,11 @@ type Manager struct {
 
 // NewManager returns a ready Manager.
 func NewManager() *Manager {
-	return &Manager{hubs: make(map[int64]*Hub), presence: make(map[int64]int)}
+	return &Manager{
+		hubs:     make(map[int64]*Hub),
+		presence: make(map[int64]int),
+		lastUsed: make(map[int64]time.Time),
+	}
 }
 
 // IsAccountOnline reports whether the account has at least one live WebSocket
@@ -356,6 +363,9 @@ type Client struct {
 	player dbgen.Player
 	send   chan []byte
 	log    *slog.Logger
+	// usedTakenAt is when this client's last report of use was taken. Only
+	// readPump touches it.
+	usedTakenAt time.Time
 }
 
 // NewClient constructs a Client. Call hub.Register(c) before calling c.Run().
@@ -446,7 +456,11 @@ func (c *Client) handleCommand(data []byte) {
 		return
 	}
 
+	// An unknown type falls through the switch and is ignored: during a deploy an
+	// old server hears from new pages, and the reverse.
 	switch cmd.Type {
+	case model.CmdTableUsed:
+		c.handleTableUsed(data)
 	case model.CmdTypingStart:
 		// The payload is optional ({"type":"typing.start"} still works): it
 		// only names the peer being written as. Relayed unchecked — it is
