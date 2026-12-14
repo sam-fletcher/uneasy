@@ -16,7 +16,7 @@ private and lives outside the repo (see the private CLAUDE.md).
 |---|---|---|
 | [next/](next/) | piece of work still to do | `title`, `order`; optional `after:` or `blocked:` naming another file (once that file is deleted, `make tracker` shows the pointer as done) |
 | [questions/](questions/) | question waiting on the owner | `title`, `checked` (see below) |
-| [coord/](coord/) | coordinator's hand-over, until the next coordinator reads it | none |
+| `coord/` | coordinator's hand-over on one topic, until the next coordinator on that topic takes it over; named `<date>-<topic>.md`. Often empty, and then absent: git keeps no empty folder | `title`, naming the topic |
 
 **Questions say what was checked.** Before you file one, read the rulings,
 design principles, decisions and ADR or style-guide files it touches, then
@@ -63,9 +63,10 @@ after its PR merged, and its sections repeated the PR body, so the PR body
 is now the record (the `pr` skill gives its sections). What a session
 noticed and didn't fix becomes an item in `next/`, so it gets picked up.
 
-A coordinator's hand-over is different: the next coordinator reads it. It
-goes in `coord/<date>.md`, and the next coordinator's hand-over PR deletes
-it (the `coordinate` skill).
+A coordinator's hand-over is different: the next coordinator on the same
+topic reads it. It goes in `coord/<date>-<topic>.md` with the topic in its
+`title`, and `make tracker` lists the waiting ones. When to write one, who
+reads it and who deletes it: the `coordinate` skill, §5.
 
 To read an old note, including the ones deleted when notes were retired:
 

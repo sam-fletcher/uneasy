@@ -213,11 +213,12 @@ bite:
 		{ echo "usage: make bite FILE=<path> FROM=<text, once> TO=<text> TEST=<shell command>" >&2; exit 2; }
 	@python3 scripts/bite.py "$$BITE_FILE" "$$BITE_FROM" "$$BITE_TO" "$$BITE_TEST"
 
-# The tests for docs/work/ tooling (the tracker and pr-precheck), and for the
+# The tests for docs/work/ tooling (the tracker's hand-over checks and pr-precheck), and for the
 # scripts/ tools: the integration database guard, the bite check, pr_images, pr_shots
 # and the docs check.
 test-tooling:
 	python3 docs/work/test_pr_precheck.py
+	python3 docs/work/test_tracker.py
 	python3 scripts/test_check_test_database_url.py
 	python3 scripts/test_bite.py
 	python3 scripts/test_pr_images.py

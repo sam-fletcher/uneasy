@@ -5,10 +5,18 @@ description: "The coordinating session's working agreement — keep the queue mo
 
 # Coordinating
 
-The coordinating session runs in the main checkout. It plans, starts one
+A coordinating session runs in the main checkout. It plans, starts one
 session per independent piece of work, and reviews each draft PR
 (`review-pr`) before marking it ready; the owner merges. It writes no
 product code. Its own setup PRs (skills, tracker items, tooling) are fine.
+
+**Several coordinators may run at once, each scoped to a topic or feature**
+(the owner, 2026-12-08 and 2026-12-13): the only reason for one coordinator was
+to avoid clashes, so check for clashes instead. Your topic is the one your
+brief or the owner gave you. Before starting an item, check that no other
+coordinator's session or open PR touches its files or the item itself
+(`list_sessions`, `gh pr list`). Review and act only on PRs from sessions you
+started, or that the owner hands you.
 
 A work session's record is its PR body (the `pr` skill). If
 `docs/work/notes/` turns up on `main` (a PR opened before notes were retired
@@ -17,8 +25,10 @@ still has it.
 
 ## 1. The loop
 
-**At the start of the session,** read every hand-over in
-`docs/work/coord/`: each is a previous coordinator's state of the queue (§5).
+**At the start of the session,** take over your topic's hand-over, if one is
+waiting: `make tracker` lists them by title. Read only your own topic's, or one
+the owner points you at. The others belong to coordinators on other topics, and
+read on their own they are unrelated state (§5).
 
 Run this after every session report, `sync_main` merge notice and review,
 and at the start of the session:
@@ -283,12 +293,22 @@ session only checks the ones it's told about:
 
 ## 5. Handing over
 
-When the owner is about to end the session, write
-`docs/work/coord/<date>.md` in a setup PR (`<date>-<word>.md` for a second
-one that day; `make tracker-check` holds the folder to those names). It
-holds what's in flight (each PR and session, and what it waits on), what's
-held and why, and any lessons the next coordinator needs that aren't yet in
-this skill. The same
-PR deletes the hand-overs you read at the start: yours carries forward what
-in them is still true, and git history keeps the rest. So the folder holds
-only hand-overs no coordinator has picked up yet.
+When the owner is about to end the session, write a hand-over **only if work
+on your topic is left in flight**: an open PR, a session still working or
+waiting, or an item held for a reason its tracker file doesn't say. Work that
+is finished, or fully described by tracker items, needs none: the tracker and
+`gh pr list` already say it, and a hand-over nobody needs still costs the next
+coordinator a read.
+
+- **Name it `docs/work/coord/<date>-<topic>.md`,** with front matter whose
+  `title` names the topic (`title: "Notifications: the push redesign"`), so the
+  next coordinator on that topic finds it in `make tracker`.
+  `make tracker-check` holds the folder to that shape.
+- **It holds** what's in flight on your topic (each PR and session, and what
+  it waits on), what's held and why, and any lessons the next coordinator
+  needs that aren't yet in this skill.
+- **The same setup PR deletes only the hand-overs you took over** at the
+  start: yours carries forward what in them is still true, and git history
+  keeps the rest. Leave every other one, even if you read it: deleting another
+  topic's hand-over loses it before anyone on that topic has read it. So the
+  folder holds only hand-overs no coordinator has taken over yet.

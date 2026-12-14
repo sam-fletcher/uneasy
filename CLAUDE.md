@@ -24,8 +24,8 @@ than guessing — the `grilling` skill shows how to ask.
   outside `app.css` fail the unit suite.
 - **Active work** — [docs/work/](docs/work/): the tracker (one file per
   item in `next/`, per owner question in `questions/`; `make tracker` prints
-  it) and the coordinator's hand-over in `coord/`. They live in the repo so that progress
-  lands in the same PR as the code it describes.
+  it) and coordinators' hand-overs, one per topic, in `coord/`. They live in
+  the repo so that progress lands in the same PR as the code it describes.
 - **The owner's design record** — read before any design call or change of
   behaviour; each folder's README has one line per file saying when to read it:
   - **Design principles**, before deciding anything about design:
@@ -76,10 +76,12 @@ than guessing — the `grilling` skill shows how to ask.
 
 ## Coordinating sessions
 
-- **One coordinating session**, in the main checkout, plans, starts one
-  session per independent piece of work, and reviews each draft PR
-  (`review-pr`) before marking it ready for the owner. It follows the
-  `coordinate` skill and writes no product code.
+- **Coordinating sessions**, in the main checkout, plan, start one session
+  per independent piece of work, and review each draft PR (`review-pr`)
+  before marking it ready for the owner. Several may run at once, each scoped
+  to a topic or feature; each checks that no other coordinator's sessions or
+  PRs touch the same files first. They follow the `coordinate` skill and
+  write no product code.
 - **`retro`** looks back at a finished session and proposes changes to
   this setup, when the owner asks for one.
 - **Design sessions run one design board each** with the owner: a topic made of
