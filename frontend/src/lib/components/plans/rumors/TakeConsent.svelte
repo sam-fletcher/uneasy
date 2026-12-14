@@ -39,7 +39,7 @@
 	// riposting). On a make they are the preparer's gain, so a Make Demands keep_assets winner
 	// receives them and a perform_steps stand-in who asked only asks on that player's behalf
 	// (mirrors the server's AssetRecipientForPlan in srCommitTakeConsent). Sources, in the
-	// private rulings file: a stand-in replaces the preparer one-to-one, and keep_assets gives
+	// rulings file: a stand-in replaces the preparer one-to-one, and keep_assets gives
 	// its winner what the preparer would gain (Make Demands); a stand-in makes the choices while
 	// the outcome stays the preparer's (design principle 9). Read off the stored request, as
 	// the server does, not off the live roll.

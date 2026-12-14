@@ -2,7 +2,7 @@
   The "how to play" reference, rendered in the header ? panel (HelpButton). The
   lobby's "Skim the basic rules" row opens that panel.
 
-  TWO RULES (owner, 2026-12-03/04; the private DECISIONS "The Help panel"):
+  TWO RULES (owner, 2026-12-03/04; the DECISIONS "The Help panel"):
     - Help explains the game, not the app. No sentence says what a button or a mark
       on screen does: the marks explain themselves, and the one legend (the asset card's)
       is the game's own words for what the mark stands for.

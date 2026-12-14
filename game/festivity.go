@@ -216,7 +216,7 @@ func (s *FestivityResolutionData) RemainingHostMakes(guests []int64) int {
 //
 // The host's earned makes are deliberately NOT a condition: the owner ruled
 // (2026-11-03) that the host may end the event with spoils unclaimed, since
-// passing them up can be a political act (DESIGN_PRINCIPLES.md principle 6). The
+// passing them up can be a political act (design principle 6). The
 // asymmetry is the point — a mar is a debt to a guest and still blocks.
 func (s *FestivityResolutionData) EventEndable(guests []int64) bool {
 	return s.AllGuestsResolved(guests) &&

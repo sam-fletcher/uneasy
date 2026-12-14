@@ -7,7 +7,7 @@ package handler
 // public to take from your propaganda…", "State the rumor you plan to spread and
 // explain how you're spreading it"). It is a gate for a reason, not for staging:
 // the other players read it to decide whether to help or interfere, so it has to
-// be on the table BEFORE the roll opens (DESIGN_PRINCIPLES.md principle 1), and it
+// be on the table BEFORE the roll opens (design principle 1), and it
 // is the commitment moment for what the prepare-time note only sketched
 // (principle 2).
 //

@@ -275,7 +275,7 @@ func (mdHandler) AutoApplyChoiceOnRoll() bool {
 // Both ends are fixed by then — the last draft pick is forced and a deferred
 // counter leaves nothing to answer — so the demander's "Complete plan" click only
 // agreed to what the server had checked, and on a mar it fell on the player who had
-// just lost (DESIGN_PRINCIPLES.md principle 3).
+// just lost (design principle 3).
 func (mdHandler) AutoCompleteAfterChoice(_ *dbgen.Plan, _ *ResolutionData) bool {
 	return true
 }

@@ -1,6 +1,6 @@
 <!-- shared/DifficultyPiece.svelte
   How hard a roll is, and what sets it: two labelled lines (round 20, 2026-12-02; the
-  boards R20-90 to R20-95, ruled in the private decisions file under "Difficulty without
+  boards R20-90 to R20-95, ruled in the decisions file under "Difficulty without
   status"). It replaces the old meter in every plan that rolls, and opens inside a chosen
   row of the target pickers.
 

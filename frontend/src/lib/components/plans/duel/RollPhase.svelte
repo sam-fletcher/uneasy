@@ -116,7 +116,7 @@
 	// budget covers every stake the loser put up, "take all" is the one legal
 	// answer, and when it's zero there is nothing to take — the server settles
 	// both the moment the roll lands (pduelResolveClaim), so no picker here.
-	// DESIGN_PRINCIPLES.md principle 3: if you can't name the decision, it
+	// design principle 3: if you can't name the decision, it
 	// isn't a step.
 	const claimIsAChoice = $derived(effectiveTake > 0 && effectiveTake < loserStakeAssets.length);
 	// A mar's opponent may spare the loser, so with anything to take they decide

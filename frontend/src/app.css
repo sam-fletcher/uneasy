@@ -52,7 +52,7 @@
 }
 
 :root {
-	/* ── Tier 1: primitive ramps (adr/009-design-tokens.md) ────────────────
+	/* ── Tier 1: primitive ramps (docs/decisions/adr-009-design-tokens.md) ──
 	   The ONLY place colour hexes may appear, app-wide. Components never
 	   reference these directly when a semantic --color-* token fits the
 	   role. To add a colour, pick an existing step; a genuinely new step

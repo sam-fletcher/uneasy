@@ -3,7 +3,7 @@
   share: the preparer says what they are about to do (the rulebook's pre-roll), the
   server posts it for the table, and only then is the roll opened.
 
-  Why it is a step at all (DESIGN_PRINCIPLES.md 1–2): the other players read this
+  Why it is a step at all (design principles 1–2): the other players read this
   to decide whether to help or interfere, so it must be on the record first; and
   the preparation note was a SKETCH written rows ago, so this is where the player
   commits to what actually goes out.

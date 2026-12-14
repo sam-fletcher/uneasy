@@ -1,6 +1,6 @@
 // rankingsSheet.ts — the rules of the Rankings sheet that aren't drawing.
 //
-// Ruled in round 15 of the design boards (private decisions file, "Screen
+// Ruled in round 15 of the design boards (decisions file, "Screen
 // anatomy" → "Rankings"): a podium button in the title bar opens one sheet; while
 // a ranking update is ahead it has two chips, "Now" and "After row N"; from row
 // 13 it is the Now board alone. In the Prologue it is the live board alone (see podiumShown).

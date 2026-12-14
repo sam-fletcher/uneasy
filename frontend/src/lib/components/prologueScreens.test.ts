@@ -14,7 +14,7 @@ import { playerColor } from '#lib/playerColor.js';
 import type { Asset, Law, Player, Ranking, Rumor } from '#lib/api/index.js';
 
 /*
- * The Prologue's screens, drawn to the Round 8 boards (the private decisions file,
+ * The Prologue's screens, drawn to the Round 8 boards (the decisions file,
  * "Screens outside a plan"). What a player sees is checked by what the components
  * emit, rendered through svelte/server (no DOM); the rules that live only in a
  * stylesheet are checked in the stylesheet, read with comments stripped. The

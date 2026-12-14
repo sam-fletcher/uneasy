@@ -17,7 +17,7 @@
   the one heading above this view ("Gather the table" while one seat is filled,
   then "Start the Prologue"), so what is left here is one sentence, the host's
   button, and the table and the optional things under it (Round 8, "Screens
-  outside a plan" in the private decisions file).
+  outside a plan" in the decisions file).
 
   Nothing here is framed. Each section is set apart by its small label and the gap
   around it, the seats are plain lines and the checklist rows are the house
@@ -88,7 +88,7 @@
 	// ── Inviting ──────────────────────────────────────────────────────────────
 	// What's shared is the bare join link (lib/joinLink.ts), with no sentence:
 	// the link preview makes the pitch and the sender's own words persuade
-	// (owner, 2026-12-04, private DECISIONS "Sharing"). A phone opens its own
+	// (owner, 2026-12-04, DECISIONS "Sharing"). A phone opens its own
 	// share sheet, which is what inviting means there. Anywhere else the link is
 	// copied: desktop browsers have navigator.share too, but a laptop user
 	// expects a copy, so a coarse pointer is the test.

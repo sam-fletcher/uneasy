@@ -212,7 +212,7 @@ func (pduelHandler) AutoApplyChoiceOnRoll() bool {
 // click. Once the stakes are claimed and leveraged the done view offers no
 // decision and no information the action log doesn't already carry, and the
 // click landed on the PREPARER — who, on a mar, is the player who just lost the
-// duel and has nothing left to say about it (DESIGN_PRINCIPLES.md principle 3).
+// duel and has nothing left to say about it (design principle 3).
 func (pduelHandler) AutoCompleteAfterChoice(_ *dbgen.Plan, resData *ResolutionData) bool {
 	return resData.Duel != nil && resData.Duel.Phase == duelPhaseDone
 }
@@ -469,7 +469,7 @@ func (pduelHandler) ApplyChoice(
 		claimed = ": " + joinWithAnd(takenNames)
 	}
 	if spared {
-		// Mercy is a public act (DESIGN_PRINCIPLES.md principle 6), so the log
+		// Mercy is a public act (design principle 6), so the log
 		// says so rather than reporting a take of zero.
 		pduelLog(ctx, deps, plan, model.SeverityImportant, fmt.Sprintf(
 			"%s won the duel and spared %s, taking none of the staked assets; all staked assets are leveraged.",

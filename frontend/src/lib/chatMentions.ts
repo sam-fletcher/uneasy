@@ -1,5 +1,5 @@
 // chatMentions.ts — chat pings and a peer's Says / Does voice, the pure half
-// (owner, 2026-12-05; rulings in the private decisions file under "Chat and the
+// (owner, 2026-12-05; rulings in the decisions file under "Chat and the
 // action log": "Pings" and "Speaking in a scene, and the message box").
 //
 // Three jobs, none touching the DOM, so each can be tested on its own:

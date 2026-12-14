@@ -1,7 +1,7 @@
 //go:build integration
 
 // handler/gate_removal_integration_test.go — the cross-cutting gate-removal pass
-// (adr/audit/FINDINGS.md, Tier 4; DESIGN_PRINCIPLES.md principle 3).
+// (adr/audit/FINDINGS.md, Tier 4; design principle 3).
 //
 // The rule under test: a step that asks nothing the server could not work out
 // for itself must not be a "Waiting On" gate. Most removals are pinned where the

@@ -36,7 +36,7 @@
 //   - shake_up*.go — the Shake-Up phase: round/roller lifecycle
 //     (shake_up.go), roll open/finalize (shake_up_rolls.go), the
 //     announce/adjust/pass/commit "pay or abandon" spend flow
-//     (shake_up_pay_abandon.go, see adr/008-shake-up-spend-commitment.md),
+//     (shake_up_pay_abandon.go, see docs/decisions/adr-008-shake-up-spend-commitment.md),
 //     and take/break/bump/claim-title effects (shake_up_effects.go).
 //   - monarch.go, wars.go, laws_rumors.go, reveals.go, ranking.go,
 //     rankings.go, endgame.go, tone.go — later-game and cross-plan

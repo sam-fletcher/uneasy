@@ -1,5 +1,5 @@
 <!-- shared/CostLine.svelte
-  The Shake-Up's cost line (round 21, 2026-12-03; the private decisions file, "Reacting to a
+  The Shake-Up's cost line (round 21, 2026-12-03; the decisions file, "Reacting to a
   Shake-Up spend"; boards R21-150 to R21-155). One 1px track in the control-border colour,
   numbered underneath, no label (the heading above it says CHANGE THE COST). The numbers count the
   EXTRA the spender still has to pay, so a fresh spend's centre reads 0 and a counteract runs to

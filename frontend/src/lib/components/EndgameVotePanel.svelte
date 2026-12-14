@@ -26,7 +26,7 @@
 
   The panel draws no heading and no list of who is still to vote: the step's
   heading ("How will the game end?") and its who-line, above it, are both of those
-  (Round 8, "Screens outside a plan" in the private decisions file: say it once).
+  (Round 8, "Screens outside a plan" in the decisions file: say it once).
 -->
 <script lang="ts">
 	import '#lib/components/shared/statusText.css';

@@ -6,7 +6,7 @@
   lives in the address rather than in storage, so it survives switching between
   Log in and Sign up, a wrong password, a cancelled passkey and a reload.
 
-  No confirm step (owner, 2026-12-04, private DECISIONS "Sharing"): the server
+  No confirm step (owner, 2026-12-04, DECISIONS "Sharing"): the server
   takes joins only in the lobby (handler/tables.go JoinTable), so an old link
   can't seat anyone in a game under way, and a fresh table is cheap. Opening a
   link to a table you already sit at just opens it: the join is idempotent. -->

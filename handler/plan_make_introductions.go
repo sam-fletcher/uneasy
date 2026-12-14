@@ -221,7 +221,7 @@ func (miHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
 // ForcedChoice: Make Introductions never asks for a post-roll pick. The make has
 // the one option ("peers arrive — add marginalia to each", paid by the arrival
 // forms that follow) and the mar is resolved per peer afterwards, so applying the
-// roll's outcome is an acknowledgement and nothing else (DESIGN_PRINCIPLES.md
+// roll's outcome is an acknowledgement and nothing else (design
 // principle 3). Both outcomes therefore apply the moment the dice land.
 func (miHandler) ForcedChoice(result string, _, _ int16) ([]string, bool) {
 	if result == makeOutcome {
