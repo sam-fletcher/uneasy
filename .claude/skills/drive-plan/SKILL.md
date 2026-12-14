@@ -88,8 +88,7 @@ go run ./cmd/plandriver cleanup <game_id> [-base URL]
 - Exchange Courtiers needs **both** `target_player_id` and `target_asset_id`.
 - A seeded retinue holds one peer — the main character — so peer-targeting
   plans hit the main-character-replacement gate unless you add a peer.
-- `force-roll` overwrites **every** die face. On a Propose Duel final roll it
-  discards the dice staked under the assets — force a duel by choosing its
-  bouts instead.
+- `force-roll` overwrites **every** die face, and can't reach a Propose Duel's
+  final roll (`DevForceRoll` says why): choose a duel's bouts instead.
 - `force-roll` refuses what can't happen: a mar at difficulty 1, or a result
   above the actor's dice count.

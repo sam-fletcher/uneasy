@@ -35,7 +35,7 @@ Common commands:
 ```bash
 make test               # fast Go unit tests
 make test-integration   # needs Postgres; see "Test database" below
-make test-frontend-unit # Vitest unit tests for pure-TS lib/* modules
+make test-frontend-unit # Vitest: lib/* modules, and components rendered to HTML
 make test-e2e           # Playwright end-to-end; needs the dev stack up
 make vet                # go vet, both with and without the integration tag
 make check-frontend     # svelte-check, ESLint and the Prettier check on the frontend
@@ -59,6 +59,27 @@ client predicts or displays) gets one shared JSON file of test cases, in
 comment saying "mirrored in X, add it there too": a case added to one side
 and forgotten on the other passes both suites and the two copies drift apart,
 whereas a shared file puts every case through both implementations.
+
+**A Svelte component can be unit-tested with no extra library.**
+`render` from `svelte/server`, with `createRawSnippet` from `svelte` for any
+snippet props, renders a component to an HTML string inside plain Vitest
+(`ChecklistRow.test.ts` is the model). Put the test beside the component:
+Vitest picks up `*.test.ts` under `src/lib` and `src/routes`. It checks markup
+(elements, aria attributes, which branch drew, where a snippet landed), but a
+server render runs no handlers and no effects, so a click and what it calls
+belong in an e2e spec.
+
+**`make vet` rewrites pointer helpers.** It runs `go fix`, whose `newexpr` fix
+marks a helper that returns a pointer to a local (`func ptr[T any](v T) *T {
+return &v }`, or `x := e; return &x`) as `//go:fix inline`, rewrites every
+call to `new(expr)`, and leaves the helper unused, which the linter then fails.
+Write `new(expr)` at the call instead; reverting by hand only lasts until the
+next `make check-fast`.
+
+**CI timings drift, so measure several runs.** The `integration` job is the
+long pole of a PR's CI (`ci.yml` says why). `gh run view <id> --json jobs`
+gives each step's time; compare a step across several runs, never two single
+runs, because the same step varies by minutes on GitHub's runners.
 
 ## Linting the frontend
 
@@ -119,6 +140,11 @@ the statement, with the reason after a second `--`:
 -- squawk-ignore ban-drop-column -- <why this drop is safe>
 ALTER TABLE ... DROP COLUMN ...;
 ```
+
+**A view pins the columns it reads.** Postgres refuses to drop or retype a
+column a view depends on, and squawk can't see it: the migration simply fails
+when the server starts. A migration that changes a column `revisable_secrets`
+(migration 082) reads drops the view and recreates it in the same migration.
 
 Locally a migration is compared with `origin/main`, so an uncommitted new file
 is checked too; set `MIGRATIONS_BASE` to compare with another commit. CI

@@ -115,9 +115,9 @@ chip with no meaning colour. The one main button names what it commits ("Commit 
 is "Roll").
 
 **A watcher's copy is muted as a whole, by one switch.** See ["A watcher's copy"](../colour.md#a-watchers-copy) under
-Text. `.resolve-mirror` still blocks pointer events and leaves each control's own disabled
-look to say "not yours"; the mute (30% grey, 80% opacity) comes from the switch on the step's
-container, never from a panel's own styles.
+Text. The copy draws the actor's own controls, and `copyGuard` (`lib/copyGuard.ts`) makes
+them do nothing for the viewer; the mute (30% grey, 80% opacity) comes from the switch on the
+step's container, never from a panel's own styles.
 
 **Groups in a step.** With no boxes, a group is a group because of the space around it, so
 the gap between groups has to be visibly bigger than the gap between a group's own lines:

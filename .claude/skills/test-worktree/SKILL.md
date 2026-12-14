@@ -36,7 +36,11 @@ docker exec uneasy-db-1 psql -U uneasy -d postgres -c "DROP DATABASE $DB WITH (F
 ```
 
 Migrations apply themselves when the server starts and when the integration
-harness connects, so a fresh empty database is fine.
+harness connects, so a fresh empty database is fine. golang-migrate records
+only a version number, so **after rewriting a migration this branch has
+already run**, drop and recreate every private database you used: each still
+says it is at that version and keeps the old schema, and the failures look like
+a bug in the code (`\d <table>` shows the old shape).
 
 ## Integration suite on a private database
 

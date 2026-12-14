@@ -60,7 +60,7 @@ Rules:
   edge. So do the title bar, the player chips and a watcher's ping row above them,
   and the Public Record's lists. Each pads its sides by `--layout-gutter`, so the
   trial's outcome is one line in `app.css`; a new screen reaches for the same
-  token. It is not the gap between columns in the table above, which stays 8px
+  token, and adds its file to the gutter guard in `lobbyShakeupEnd.test.ts`. It is not the gap between columns in the table above, which stays 8px
   whatever this becomes. The title bar is the exception in how it gets there (owner,
   2026-12-11): it has no side padding. Home and Help are 44px tap boxes that run to
   the screen's edge, and each pins its 20px icon `--layout-gutter` in, so the icons
