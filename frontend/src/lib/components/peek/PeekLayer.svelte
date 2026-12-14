@@ -1,6 +1,6 @@
 <!--
-  PeekLayer.svelte — draws the open peek for the surface it sits in (an asset's card, or the
-  laws, rumors and tones), and owns every way it closes (DECISIONS "Asset peeks"): a tap
+  PeekLayer.svelte — draws the open peek for the surface it sits in (an asset's card, the
+  laws, rumors and tones, or a track's plans), and owns every way it closes (DECISIONS "Asset peeks"): a tap
   outside, its name or link again, Escape, the phone's Back, the anchor scrolling away, and
   whatever unmounts either end. All of them go through closePeek().
 
@@ -21,6 +21,8 @@
 	import { isTextEntryTarget, openSheets } from '#lib/sheetEscape.js';
 	import PeekCard from './PeekCard.svelte';
 	import RecordCard from './RecordCard.svelte';
+	import TrackCard from './TrackCard.svelte';
+	import { TRACK_LABEL } from '#lib/planRows.js';
 
 	interface Props {
 		layer: symbol;
@@ -44,7 +46,9 @@
 	});
 	/** The table's lists, when the open card is the laws, rumors and tones. */
 	const record = $derived(open?.kind === 'record' ? data : undefined);
-	const shown = $derived(asset != null || record != null);
+	/** The track whose plans the open card lists: it needs none of the table's data. */
+	const track = $derived(open?.kind === 'track' ? open.track : undefined);
+	const shown = $derived(asset != null || record != null || track != null);
 	const owner = $derived(asset ? (data?.players().find((p) => p.id === asset.owner_id) ?? null) : null);
 	const secrets = $derived(
 		asset && counts
@@ -74,9 +78,18 @@
 			? { left: vv.offsetLeft, top: vv.offsetTop, width: vv.width, height: vv.height }
 			: { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
 		const layoutWidth = document.documentElement.clientWidth;
+		// A track's card is drawn to its contents (four short names) and opens above its heading,
+		// so the board under it stays in view (owner, 2026-12-14). Every other card spans the
+		// column and opens below.
+		const snug = at.kind === 'track';
 		// The width first: the height depends on it. Then the card with nothing capping it: its
 		// title line (an asset's card has one), the whole of its body, and its two border lines.
-		el.style.width = `${peekWidth(layoutWidth)}px`;
+		let width = peekWidth(layoutWidth);
+		if (snug) {
+			el.style.width = 'max-content';
+			width = Math.min(width, Math.ceil(el.getBoundingClientRect().width));
+		}
+		el.style.width = `${width}px`;
 		const title = el.querySelector<HTMLElement>('[data-peek-title]');
 		const body = el.querySelector<HTMLElement>('[data-peek-body]');
 		if (!body) return;
@@ -85,6 +98,8 @@
 			height: (title?.offsetHeight ?? 0) + body.scrollHeight + 2,
 			view,
 			layoutWidth,
+			width,
+			prefer: snug ? 'above' : 'below',
 		});
 		el.style.left = '0px';
 		el.style.top = '0px';
@@ -148,7 +163,8 @@
 	function onPointerDown(e: PointerEvent) {
 		const target = e.target as Element | null;
 		// A press on a name or link is its own: it closes this card or moves it (togglePeek).
-		if (!target || pop?.contains(target) || target.closest('[data-asset-peek], [data-record-peek]')) return;
+		if (!target || pop?.contains(target) || target.closest('[data-asset-peek], [data-record-peek], [data-track-peek]'))
+			return;
 		const onScrim = target === scrim?.();
 		closePeek();
 		// A tap on a sheet's scrim, with a card open, is for the card: the sheet stays, as it does
@@ -227,7 +243,7 @@
 			class="asset-peek"
 			class:placed={current != null}
 			role="group"
-			aria-label={asset?.name ?? 'Laws, rumors and tones'}
+			aria-label={asset?.name ?? (track ? `${TRACK_LABEL[track]} plans` : 'Laws, rumors and tones')}
 			tabindex="-1"
 			onmousedown={(e) => {
 				if (isTextEntryTarget(document.activeElement)) e.preventDefault();
@@ -253,6 +269,8 @@
 					players={record.players()}
 					maxHeight={current?.maxHeight ?? null}
 				/>
+			{:else if track}
+				<TrackCard {track} maxHeight={current?.maxHeight ?? null} />
 			{/if}
 		</div>
 	{/key}

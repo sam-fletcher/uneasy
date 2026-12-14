@@ -49,7 +49,7 @@ test('row 3: the podium opens Now, After row 4 adds the warning under a board th
 	await expect(sheet.getByRole('heading', { name: 'Rankings' })).toBeVisible();
 	const chips = sheet.getByRole('navigation', { name: 'Which board' }).getByRole('button');
 	await expect(chips).toHaveText(['Now', 'After row 4']);
-	await expect(sheet.getByRole('button', { name: 'Now' })).toHaveAttribute('aria-current', 'page');
+	await expect(sheet.getByRole('button', { name: 'Now', exact: true })).toHaveAttribute('aria-current', 'page');
 	await expect(sheet.getByText('This can change if anyone prepares')).toBeHidden();
 
 	const board = sheet.locator('.board-grid');
@@ -65,7 +65,7 @@ test('row 3: the podium opens Now, After row 4 adds the warning under a board th
 	// Reopening starts on Now again.
 	await page.keyboard.press('Escape');
 	await podium.click();
-	await expect(sheet.getByRole('button', { name: 'Now' })).toHaveAttribute('aria-current', 'page');
+	await expect(sheet.getByRole('button', { name: 'Now', exact: true })).toHaveAttribute('aria-current', 'page');
 	await ctx.close();
 });
 
@@ -81,6 +81,50 @@ test('row 13: the same podium, and Now alone with no chips', async ({ browser })
 	await expect(sheet.locator('.board-grid')).toBeVisible();
 	await expect(sheet.getByRole('navigation', { name: 'Which board' })).toHaveCount(0);
 	await expect(sheet.getByText('This can change')).toHaveCount(0);
+	await ctx.close();
+});
+
+// A track's heading opens the card of its plans (owner, 2026-12-14): a peek, so it opens over the
+// sheet and closes on its own, leaving the sheet open. At 360px, the narrowest phone, where a "?"
+// beside KNOWLEDGE would not have fitted its column.
+test("a track's heading opens its plans, and the card closes without the sheet", async ({ browser }) => {
+	const { ctx, page } = await openTable(
+		browser,
+		{ phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 3 },
+		{ width: 360, height: 740 },
+	);
+	await podiumOf(page).click();
+	const sheet = page.getByRole('dialog');
+	await animationsDone(page);
+	const knowledge = sheet.getByRole('button', { name: 'Knowledge plans' });
+	// The tap box is 44px tall: it reaches 12px below the heading's hairline, over the rank-1 row.
+	// A tap 10px below the hairline, at the column's edge, is the heading's.
+	const head = (await knowledge.locator('xpath=ancestor::header').boundingBox())!;
+	await page.mouse.click(head.x + 4, head.y + head.height + 10);
+	const card = page.getByRole('group', { name: 'Knowledge plans' });
+	await expect(card.getByRole('listitem')).toHaveText([
+		'Make Introductions',
+		'Seek Answers',
+		'Chronicle Histories',
+		'Clandestinely Liaise',
+	]);
+	await expect(knowledge).toHaveAttribute('aria-expanded', 'true');
+	// Above its heading, so the board stays in view, and drawn to its four names rather than
+	// across the column (owner, 2026-12-14).
+	await animationsDone(page);
+	const cardBox = (await card.boundingBox())!;
+	const headBox = (await knowledge.boundingBox())!;
+	expect(cardBox.y + cardBox.height, 'the card ends above its heading').toBeLessThan(headBox.y);
+	expect(cardBox.width, 'the card is narrower than the column').toBeLessThan(250);
+
+	// Another heading moves the card; Escape closes the card and not the sheet.
+	await sheet.getByRole('button', { name: 'Esteem plans' }).click();
+	await expect(page.getByRole('group', { name: 'Esteem plans' }).getByRole('listitem').first()).toHaveText(
+		'Spread Propaganda',
+	);
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('group', { name: /plans$/ })).toHaveCount(0);
+	await expect(sheet.getByRole('heading', { name: 'Rankings' })).toBeVisible();
 	await ctx.close();
 });
 

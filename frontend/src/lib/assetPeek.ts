@@ -60,7 +60,9 @@ export interface PeekPlacement {
 
 /**
  * Where the card goes: below the name, above it when there is no room below, and on the side
- * with more room (capped, scrolling) when it fits neither.
+ * with more room (capped, scrolling) when it fits neither. A card may prefer above instead, and
+ * then goes below only when above has no room: a track's card on the Rankings sheet does, so the
+ * board under its heading stays in view (owner, 2026-12-14).
  *
  * `rects` are the name's line boxes (`getClientRects()`): a name that wraps has two, and the
  * card points at the line nearest to it, the last one from below and the first from above.
@@ -71,8 +73,12 @@ export function placePeek(input: {
 	height: number;
 	view: VisibleBox;
 	layoutWidth: number;
+	/** The side tried first. Below unless the card says otherwise. */
+	prefer?: 'below' | 'above';
+	/** A card narrower than the usual width (`peekWidth`), drawn to its contents. */
+	width?: number;
 }): PeekPlacement {
-	const { rects, height, view, layoutWidth } = input;
+	const { rects, height, view, layoutWidth, prefer = 'below' } = input;
 	const under = rects[rects.length - 1]!;
 	const over = rects[0]!;
 
@@ -81,8 +87,10 @@ export function placePeek(input: {
 
 	let side: 'below' | 'above';
 	let maxHeight: number | null = null;
-	if (height <= roomBelow) side = 'below';
-	else if (height <= roomAbove) side = 'above';
+	const [first, second] = prefer === 'below' ? (['below', 'above'] as const) : (['above', 'below'] as const);
+	const room = { below: roomBelow, above: roomAbove };
+	if (height <= room[first]) side = first;
+	else if (height <= room[second]) side = second;
 	else {
 		side = roomBelow >= roomAbove ? 'below' : 'above';
 		maxHeight = Math.max(PEEK_MIN_HEIGHT_PX, Math.floor(side === 'below' ? roomBelow : roomAbove));
@@ -91,7 +99,7 @@ export function placePeek(input: {
 	const anchor = side === 'below' ? under : over;
 	const top = side === 'below' ? anchor.bottom + PEEK_OFFSET_PX : anchor.top - PEEK_OFFSET_PX - (maxHeight ?? height);
 
-	const width = peekWidth(layoutWidth);
+	const width = Math.min(input.width ?? Infinity, peekWidth(layoutWidth));
 	const centre = (anchor.left + anchor.right) / 2;
 	const minLeft = view.left + GUTTER_PX;
 	const maxLeft = Math.max(minLeft, view.left + view.width - GUTTER_PX - width);

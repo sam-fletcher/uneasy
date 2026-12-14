@@ -26,6 +26,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import LockMark from '#lib/components/shared/LockMark.svelte';
 	import RankMark from '#lib/components/plans/RankMark.svelte';
+	import TrackPeekLink from '#lib/components/peek/TrackPeekLink.svelte';
 	import { markKey, type RankMarks } from '#lib/projectedRankings.js';
 	import { moveName } from '#lib/rankingsSheet.js';
 	import '#lib/components/shared/trackCode.css';
@@ -64,9 +65,20 @@
 		// piece, so a piece is the same size whether or not it carries one and the board doesn't move when
 		// the sheet flips between Now and After. Null (the default) draws no mark and reserves nothing.
 		marks?: RankMarks | null;
+		// The Rankings sheet's board: each track's heading presses, opening the card of its plans
+		// (TrackPeekLink; owner, 2026-12-14). Elsewhere the headings are plain labels.
+		plansPeek?: boolean;
 	}
 
-	let { players, rankings, currentPlayerID = null, live = null, scores = null, marks = null }: Props = $props();
+	let {
+		players,
+		rankings,
+		currentPlayerID = null,
+		live = null,
+		scores = null,
+		marks = null,
+		plansPeek = false,
+	}: Props = $props();
 
 	const TRACKS: { id: PrologueTrack; label: string }[] = POINT_TRACKS.map((id) => ({ id, label: labelForTrack(id) }));
 
@@ -186,7 +198,9 @@
 		{#each columns as c (c.t.id)}
 			<section class="column" aria-label={c.t.label}>
 				<header class="col-head">
-					<span class="col-label">{c.t.label}</span>
+					<span class="col-label">
+						{#if plansPeek}<TrackPeekLink track={c.t.id as RankingCategory} label={c.t.label} />{:else}{c.t.label}{/if}
+					</span>
 				</header>
 				{#each c.rows as row (row.rank)}
 					<div class="rank-row" data-track-row={row.playerID != null ? `${c.t.id}:${row.playerID}` : undefined}>
@@ -297,14 +311,14 @@
 		grid-column: 4;
 	}
 
-	/* The header row: small capitals over a hairline. The live track alone is
-	   deep gold with a 2px gold underline; the rest are faint, and a settled one
-	   carries a tick so "done" doesn't rest on colour alone. */
+	/* The header row: small capitals over a hairline, faint. On the Rankings sheet
+	   they press and are deep gold (TrackPeekLink), the colour of a heading's words. */
 	.col-head {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		justify-content: flex-end;
+		position: relative;
 		padding-bottom: var(--space-1);
 		border-bottom: 1px solid var(--color-border);
 	}
