@@ -125,21 +125,7 @@ and keep behaviour consistent. Use `make test`, `make test-integration`,
 `make check`, `make check-fast`, `make sqlc`, `make build`. Fall back to raw
 `go test` / `golangci-lint` / `sqlc` only when no make target fits.
 
-## Bash allowlist conventions (`.claude/settings.json`)
+## Bash allowlist
 
-- Use the prefix form: `Bash(cmd subcmd:*)`, not `Bash(cmd subcmd *)`.
-- Match the command family, not specific flags or test names.
-  `Bash(go test:*)` covers any go test invocation — don't enumerate per-test
-  entries.
-- Read-only utilities (`grep`, `sort`, `ls`, `find`, `head`, `tail`, `echo`)
-  are safe to allow broadly with `:*`.
-- Anything that mutates external state (deploys, DB writes outside the test
-  DSN) stays out of the allowlist so it prompts. The commit-to-PR flow is
-  the exception — `git commit`, `git fetch`, `git rebase`, `git push` and
-  `gh pr create/ready/edit/comment` — because the guard hook blocks what
-  in it could reach `main` (a merge, a push to `main`, a commit made on
-  `main`, or a merge smuggled in through `rebase --exec` or
-  `--upload-pack`), branch protection backs it up, and the owner still
-  merges.
-- Per-machine entries go in `.claude/settings.local.json`, which is
-  gitignored.
+Before editing the permissions allowlist in `.claude/settings.json`, read
+[.claude/settings-allowlist.md](.claude/settings-allowlist.md).
