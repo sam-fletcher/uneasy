@@ -314,3 +314,34 @@ describe("the Prologue's Rankings sheet", () => {
 		expect(out).not.toMatch(/data-points|chip-num/);
 	});
 });
+
+// ── A track's heading opens the card of its plans (owner, 2026-12-14) ─────────────────────────────
+// The card itself is peek/track.test.ts; here, that every board the sheet draws asks for it.
+describe("the sheet's track headings", () => {
+	const headings = (out: string) => out.match(/data-track-peek/g) ?? [];
+	const open = { players, currentPlayerID: 1, open: true };
+
+	it('press on every board: Now with no update ahead, Now with one ahead, and the Prologue', () => {
+		const projected: ProjectedRankings = { after_row: 4, rankings: now, moves: [] };
+		const level = { power: 0, knowledge: 0, esteem: 0 };
+		const live = {
+			ranked: { power: [1, 2, 3], knowledge: [2, 1, 3], esteem: [1, 2, 3] },
+			points: new Map([1, 2, 3].map((id) => [id, level])),
+			sealed: [],
+		};
+		const boards = [
+			html(RankingsSheet, { ...open, rankings: now, projected: null }),
+			html(RankingsSheet, { ...open, rankings: now, projected }),
+			html(RankingsSheet, { ...open, rankings: [], projected: null, prologue: { live, scores: null } }),
+			html(RankingsSheet, { ...open, rankings: now, projected: null, prologue: { live: null, scores: null } }),
+		];
+		for (const out of boards) expect(headings(out)).toHaveLength(3);
+	});
+
+	it("press on the After board too: the sheet's After board is drawn with the same headings", () => {
+		const src = read('table', 'RankingsSheet.svelte');
+		const boards = src.match(/<TrackBoard\b[^>]*>/g) ?? [];
+		expect(boards.length).toBeGreaterThan(0);
+		for (const b of boards) expect(b).toContain('plansPeek');
+	});
+});

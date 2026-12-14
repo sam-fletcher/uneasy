@@ -162,11 +162,11 @@
 		{#if prologue}
 			<!-- The Prologue: one board, drawn for the real viewer (currentPlayerID, never a copy's player). -->
 			{#if prologueBoard === 'live'}
-				<TrackBoard {players} {rankings} {currentPlayerID} live={prologue.live} />
+				<TrackBoard plansPeek {players} {rankings} {currentPlayerID} live={prologue.live} />
 			{:else if prologueBoard === 'final'}
-				<TrackBoard {players} {rankings} {currentPlayerID} scores={prologue.scores} />
+				<TrackBoard plansPeek {players} {rankings} {currentPlayerID} scores={prologue.scores} />
 			{:else}
-				<TrackBoard {players} {rankings} {currentPlayerID} />
+				<TrackBoard plansPeek {players} {rankings} {currentPlayerID} />
 			{/if}
 		{:else}
 			{#if projected}
@@ -185,11 +185,11 @@
 				</nav>
 			{/if}
 			{#if projected && tab === 'after'}
-				<TrackBoard {players} rankings={afterRankings} {currentPlayerID} marks={afterMarks} />
+				<TrackBoard plansPeek {players} rankings={afterRankings} {currentPlayerID} marks={afterMarks} />
 				<!-- Below the board, and only here. -->
 				<Notice tone="warning">{afterWarning(projected.after_row)}</Notice>
 			{:else}
-				<TrackBoard {players} {rankings} {currentPlayerID} marks={projected ? noMarks : null} />
+				<TrackBoard plansPeek {players} {rankings} {currentPlayerID} marks={projected ? noMarks : null} />
 				{#if projected}
 					<!-- Nothing shows under Now, but the sheet is anchored to the bottom of
 				     the column, so a sheet a notice shorter would sit lower and the

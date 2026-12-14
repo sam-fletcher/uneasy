@@ -1,8 +1,9 @@
 // assetPeek.svelte.ts — the one open peek, and what reaches the names and links that open it.
 //
 // A peek is a small read-only card anchored to words in text: an asset's name (DECISIONS "Asset
-// peeks"), or the "Laws, rumors and tones" link under a writing field (DECISIONS "Laws, rumors
-// and tones while writing", owner, 2026-12-12). Three things travel by context:
+// peeks"), the "Laws, rumors and tones" link under a writing field (DECISIONS "Laws, rumors
+// and tones while writing", owner, 2026-12-12), or a track's heading on the Rankings sheet, which
+// lists that track's plans (owner, 2026-12-14). Three things travel by context:
 //
 //   the data      the table's assets, players, readable secrets, laws, treaties, rumors,
 //                 truths and tones. Where there is none (the landing page, a component test), no name
@@ -18,7 +19,7 @@
 // goes through closePeek().
 
 import { getContext, setContext, untrack } from 'svelte';
-import type { Asset, Law, Player, Rumor, Secret, ToneTopic, Treaty, Truth } from './api';
+import type { Asset, Law, Player, RankingCategory, Rumor, Secret, ToneTopic, Treaty, Truth } from './api';
 import { isTextEntryTarget } from './sheetEscape';
 
 export interface PeekData {
@@ -72,8 +73,9 @@ export function useNameInControl(): (() => boolean) | undefined {
 	return getContext<(() => boolean) | undefined>(CONTROL);
 }
 
-/** What the card shows: one asset, or the table's laws, rumors and tones. */
-export type PeekSubject = { kind: 'asset'; assetID: number } | { kind: 'record' };
+/** What the card shows: one asset, the table's laws, rumors and tones, or one track's plans. */
+export type PeekSubject =
+	{ kind: 'asset'; assetID: number } | { kind: 'record' } | { kind: 'track'; track: RankingCategory };
 
 export type OpenPeek = PeekSubject & {
 	layer: symbol;

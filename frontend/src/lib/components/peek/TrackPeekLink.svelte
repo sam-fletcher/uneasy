@@ -1,0 +1,82 @@
+<!--
+  TrackPeekLink.svelte — a track's name at the head of its column on the Rankings sheet, which
+  opens the card of that track's plans (TrackCard; owner, 2026-12-14). It is the board's column
+  label, pressable: the same dotted underline and states as a pressable asset name
+  (inlineText.css), in the label's own faint capitals. A "?" was weighed first and doesn't fit:
+  at 360px KNOWLEDGE leaves about 9px of its 99px column, and the "?" needs 20.
+
+  The words are only as tall as the label, so the tap box is drawn by `::after` against the
+  column's head (the nearest positioned box): the column's whole width, and 32px tall from the
+  head's bottom up into the empty space over the board. It covers no other control and grows
+  nothing.
+
+  With no layer to draw a card in (a component test, a board with no sheet) it is the plain label.
+-->
+<script lang="ts">
+	import '#lib/components/shared/inlineText.css';
+	import type { RankingCategory } from '#lib/api/index.js';
+	import {
+		closePeek,
+		nameClick,
+		nameKeyDown,
+		nameMouseDown,
+		openedPeek,
+		togglePeek,
+		useAssetPeekLayer,
+	} from '#lib/assetPeek.svelte.js';
+
+	const { track, label }: { track: RankingCategory; label: string } = $props();
+
+	const layer = useAssetPeekLayer();
+
+	const uid = $props.id();
+	const peekID = `${uid}-peek`;
+	let el = $state<HTMLElement>();
+	const expanded = $derived(el != null && openedPeek()?.anchor === el);
+
+	function press(keyboard: boolean) {
+		if (!el || layer == null) return;
+		togglePeek({ kind: 'track', track, layer, anchor: el, id: peekID, keyboard });
+	}
+
+	// The board goes (its sheet closes) with the card open.
+	$effect(() => {
+		const node = el;
+		if (!node) return;
+		return () => {
+			if (openedPeek()?.anchor === node) closePeek();
+		};
+	});
+</script>
+
+{#if layer != null}
+	<span
+		bind:this={el}
+		class="track-link"
+		class:open={expanded}
+		role="button"
+		tabindex="0"
+		data-track-peek
+		aria-expanded={expanded}
+		aria-controls={expanded ? peekID : undefined}
+		aria-label="{label} plans"
+		onclick={(e) => nameClick(e, press)}
+		onkeydown={(e) => nameKeyDown(e, press)}
+		onmousedown={nameMouseDown}
+	>
+		{label}
+	</span>
+{:else}
+	{label}
+{/if}
+
+<style>
+	.track-link::after {
+		content: '';
+		position: absolute;
+		right: 0;
+		bottom: 0;
+		left: 0;
+		height: 32px;
+	}
+</style>

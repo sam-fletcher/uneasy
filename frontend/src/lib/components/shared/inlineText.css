@@ -96,9 +96,11 @@
    lines above and below (so are the "?" marks and the link below).
 
    THE "LAWS, RUMORS AND TONES" LINK (RecordLink.svelte) wears the same underline and states
-   (owner, 2026-12-12). */
+   (owner, 2026-12-12), and so does A TRACK'S HEADING on the Rankings sheet (TrackPeekLink.svelte,
+   owner, 2026-12-14). */
 .asset-press,
-.record-link {
+.record-link,
+.track-link {
 	text-decoration: underline dotted 1px color-mix(in srgb, currentColor 50%, transparent);
 	text-underline-offset: 3px;
 	border-radius: var(--radius-chip);
@@ -110,7 +112,8 @@
 /* A mouse over it: the dots go solid. */
 @media (hover: hover) {
 	.asset-press:hover,
-	.record-link:hover {
+	.record-link:hover,
+	.track-link:hover {
 		text-decoration-style: solid;
 		text-decoration-color: currentColor;
 	}
@@ -121,14 +124,17 @@
 .asset-press:active,
 .asset-press.open,
 .record-link:active,
-.record-link.open {
+.record-link.open,
+.track-link:active,
+.track-link.open {
 	background: var(--asset-lift, var(--color-surface));
 	box-shadow: 0 0 0 3px var(--asset-lift, var(--color-surface));
 	text-decoration-style: solid;
 	text-decoration-color: currentColor;
 }
 .asset-press:focus-visible,
-.record-link:focus-visible {
+.record-link:focus-visible,
+.track-link:focus-visible {
 	outline: 2px solid var(--color-you);
 	outline-offset: 2px;
 }
