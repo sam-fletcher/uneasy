@@ -1,6 +1,6 @@
 ---
 title: "Should a truth have an Edit button, as a rumor does, and who may use it?"
-checked: "Read the private decisions file's truths ruling (2026-12-13): an Edit button is wanted but not ruled, with who may edit and what an edit posts left open. Its record-entry ruling gives your own laws and rumors an Edit button and says nothing of truths. The rulings file and design principles have nothing on editing a truth."
+checked: "Read the decisions file's truths ruling (2026-12-13): an Edit button is wanted but not ruled, with who may edit and what an edit posts left open. Its record-entry ruling gives your own laws and rumors an Edit button and says nothing of truths. The rulings file and design principles have nothing on editing a truth."
 ---
 
 A rumor can be edited by its source or by the preparer of the plan that made

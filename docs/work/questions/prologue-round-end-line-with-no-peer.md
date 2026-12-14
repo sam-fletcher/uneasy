@@ -1,6 +1,6 @@
 ---
 title: "Should a Prologue round that gained no peer still post its end line?"
-checked: "Private RULINGS, 'Points replace the ANY bidding' and the rulings after it, and DECISIONS, 'Points replace ANY: the screens' (Q8): they say one log line at the round's end, with the podium mark, says where each new peer serves. None says what a round with no new peer posts, so it is open."
+checked: "RULINGS, 'Points replace the ANY bidding' and the rulings after it, and DECISIONS, 'Points replace ANY: the screens' (Q8): they say one log line at the round's end, with the podium mark, says where each new peer serves. None says what a round with no new peer posts, so it is open."
 ---
 
 The round-end line ("Round 2 is over. *Lady Joan* serves carol in Power.") exists to reveal the

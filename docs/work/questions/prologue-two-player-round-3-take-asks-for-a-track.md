@@ -1,6 +1,6 @@
 ---
 title: "At two players, should a round-3 take of a peer still ask its taker for a track?"
-checked: "The private rulings, 'Points replace the ANY bidding' and the three after it: they fix the rule that a round-3 take scores nothing for its taker at two players, and that a peer's track is picked by whoever gains it. They do not say whether the pick is still asked for when the peer can score nothing. The private decisions file, 'Points replace ANY: the screens': it draws the peer-track chips on the claim sheet for every make and take, with no two-player exception. The peer-track item's note (PR #426) built the chips as ruled. None of these settles it, because the rule that makes the pick pointless (the two-player zero) came in the ranking item, after the chips."
+checked: "The rulings, 'Points replace the ANY bidding' and the three after it: they fix the rule that a round-3 take scores nothing for its taker at two players, and that a peer's track is picked by whoever gains it. They do not say whether the pick is still asked for when the peer can score nothing. The decisions file, 'Points replace ANY: the screens': it draws the peer-track chips on the claim sheet for every make and take, with no two-player exception. The peer-track item's note (PR #426) built the chips as ruled. None of these settles it, because the rule that makes the pick pointless (the two-player zero) came in the ranking item, after the chips."
 ---
 
 At two players, a peer taken in round 3 scores nothing for its taker (the ruling), so the track the

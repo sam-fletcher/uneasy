@@ -1,6 +1,6 @@
 ---
 title: "Which moments become shareable cards, and how are they made?"
-checked: "The private decisions file: Sharing (2026-12-03) settles the link preview only and defers this; Deferred designs, 'Shareable moments', lists the owner's three candidates. The design principles say nothing on sharing. None picks a moment, a format or a source."
+checked: "The decisions file: Sharing (2026-12-03) settles the link preview only and defers this; Deferred designs, 'Shareable moments', lists the owner's three candidates. The design principles say nothing on sharing. None picks a moment, a format or a source."
 ---
 
 After the link preview (`frontend/scripts/og-image/`), the next way for an

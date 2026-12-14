@@ -1,6 +1,6 @@
 ---
 title: "Should a plain preparation note keep its line breaks?"
-checked: "Read the owner's 2026-12-03 ruling that a player's words keep their line breaks wherever their whole text is shown (private DECISIONS, 'A player's words keep their line breaks'). It does not say whether a note that fits on one row should wrap. The Shake-Up words item scoped the change to an opened line, so nothing settles this case."
+checked: "Read the owner's 2026-12-03 ruling that a player's words keep their line breaks wherever their whole text is shown (DECISIONS, 'A player's words keep their line breaks'). It does not say whether a note that fits on one row should wrap. The Shake-Up words item scoped the change to an opened line, so nothing settles this case."
 ---
 
 A preparation note that fits on one row is a plain line: it presses nothing, and its one-line form runs its breaks together, so the breaks are never drawn. An opened note (a cut line) keeps its breaks now.

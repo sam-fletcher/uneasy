@@ -4,7 +4,7 @@ order: 160
 after: next/notifications-ladder.md
 ---
 
-Approved 2026-12-12 as a follow-up that doesn't block the rest (private DECISIONS, Notifications, "The reminder
+Approved 2026-12-12 as a follow-up that doesn't block the rest (DECISIONS, Notifications, "The reminder
 design").
 
 A Profile control: pause all reminders and pings until a chosen date, or "until I'm back". The table sees *Away until

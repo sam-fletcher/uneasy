@@ -1,6 +1,6 @@
 ---
 title: "Where a centred button sits under both ends of a field, the \"Laws, rumors and tones\" link is above it either way. Leave it at the right?"
-checked: "Read the private decisions file's 'Laws, rumors and tones while writing' (the link moves left when at the right it would sit beside or above a control) and the style guide's entry. Neither covers a control that reaches under both ends."
+checked: "Read the decisions file's 'Laws, rumors and tones while writing' (the link moves left when at the right it would sit beside or above a control) and the style guide's entry. Neither covers a control that reaches under both ends."
 ---
 
 The link moves left to keep clear of a button under its field. A centred button

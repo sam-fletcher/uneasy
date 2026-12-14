@@ -1,6 +1,6 @@
 ---
 title: "How does a roll's result arrive: the dice, the Make or Mar, the difficulty?"
-checked: "The private decisions file, Screen anatomy > Colour ('A choice wears no meaning colour…': the drama goes to the animation pass, the Make/Mar reveal and war first) and Screen anatomy > Motion (2026-12-11: general motion rules, with the roll's reveal set aside for a board of its own)."
+checked: "The decisions file, Screen anatomy > Colour ('A choice wears no meaning colour…': the drama goes to the animation pass, the Make/Mar reveal and war first) and Screen anatomy > Motion (2026-12-11: general motion rules, with the roll's reveal set aside for a board of its own)."
 ---
 
 A set piece, so it gets a design board of its own rather than a line in a general pass. The Colour ruling took

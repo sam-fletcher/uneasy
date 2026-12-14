@@ -1,6 +1,6 @@
 ---
 title: "A centred button can jump sideways because another player acted, while you are reaching for it. Is that acceptable?"
-checked: "Read the private decisions file's 'A Play step's final main button is centred' and its Motion rules, which include 'nothing jumps and nothing crosses'. Neither says whether a button may change its place when the game moves on."
+checked: "Read the decisions file's 'A Play step's final main button is centred' and its Motion rules, which include 'nothing jumps and nothing crosses'. Neither says whether a button may change its place when the game moves on."
 ---
 
 Whether a button is centred depends on what else is on the screen, and another

@@ -1,6 +1,6 @@
 ---
 title: "How does your own screen turn into the faded copy when you stop blocking, most visibly after your own Prologue claim?"
-checked: "The private decisions file, Screen anatomy > Several players acting (the 2026-12-08 Watching block: the copy starts at once after your own claim; how a copy looks, since tuned to 30% grey by #429) and Screen anatomy > Motion (2026-12-11: the chip clock and the who-line are ruled; this switch was set aside). The general motion rules there apply to it but don't decide it."
+checked: "The decisions file, Screen anatomy > Several players acting (the 2026-12-08 Watching block: the copy starts at once after your own claim; how a copy looks, since tuned to 30% grey by #429) and Screen anatomy > Motion (2026-12-11: the chip clock and the who-line are ruled; this switch was set aside). The general motion rules there apply to it but don't decide it."
 ---
 
 Set aside by the owner on the Motion board (2026-12-11), not answered: the board narrowed to the chip clock and the

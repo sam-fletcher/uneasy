@@ -1,6 +1,6 @@
 ---
 title: "Is Chronicle Histories' \"Set the scene\" a fact later play must keep to?"
-checked: "Read the private decisions file's 'Laws, rumors and tones while writing' field test (it picks a scene's situation and leaves out a roll's narration; a pre-roll scene from the past reads as both), the rules summary for Chronicle Histories, and the rulings file's Chronicle Histories section. None says whether the past scene binds later play."
+checked: "Read the decisions file's 'Laws, rumors and tones while writing' field test (it picks a scene's situation and leaves out a roll's narration; a pre-roll scene from the past reads as both), the rules summary for Chronicle Histories, and the rulings file's Chronicle Histories section. None says whether the past scene binds later play."
 ---
 
 Before the roll, the preparer sets a scene from the past. The field is "Set
