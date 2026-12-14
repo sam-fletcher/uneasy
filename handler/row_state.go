@@ -26,12 +26,16 @@ import (
 //  4. Outstanding battle cost     → AwaitBattleCost            (rulebook step 1)
 //  5. Plan resolving              → PlanResolving              (step 2, active)
 //     5x. Player owes a replacement main character → AwaitMainCharacterChoice
+//     5.5. Follow-scene turn for a plan that just resolved on this row
+//     → SceneSetting / SceneActive / PostSceneAction (followSceneGate)
 //  6. Plan pending on current row → PlanPending                (step 2, queued)
 //  7. Open delay-reveal plan      → AwaitDelayReveal           (Make War / CL)
 //     7.5. Explosive Finale row 13 → FinaleRowComplete         (the row is over)
 //  8. Focus player has a started, not-yet-ended turn-scene → SceneActive (step 4)
 //  9. Focus player's turn-scene has ended_at set → PostSceneAction      (step 5)
 //  10. Default                    → SceneSetting                        (step 3)
+//
+// The inline comments in rowStateFromReads carry these same numbers.
 //
 // Note on the roll gate: an open interactive roll (Shake-Up rolls are a
 // separate mechanic, excluded by GetOpenRollByGame) blocks everything below
@@ -130,12 +134,12 @@ func rowStateFromReads(
 
 	plans := reads.plans
 
-	// 4. Plan currently resolving.
+	// 5. Plan currently resolving.
 	if rs, ok := planResolvingGate(ctx, q, plans); ok {
 		return rs, nil
 	}
 
-	// 4.x. Replacement main character owed. A take/trade/payment (or a fatal
+	// 5x. Replacement main character owed. A take/trade/payment (or a fatal
 	// break) may have left a player with no main character. Every player must
 	// always have exactly one, so the table pauses here until each such player
 	// picks a replacement. Placed below the active plan-resolution gates above
@@ -146,7 +150,7 @@ func rowStateFromReads(
 		return rs, nil
 	}
 
-	// 4.5. Follow-scene turn for a plan that just resolved on this row.
+	// 5.5. Follow-scene turn for a plan that just resolved on this row.
 	// When two plans share a row, the rulebook inserts a full focus-player
 	// turn between them — set the scene (using the resolved plan's follow-on
 	// prompt), roleplay, prepare/refresh, pass focus — before the next plan
@@ -160,7 +164,7 @@ func rowStateFromReads(
 		return rs, nil
 	}
 
-	// 5. Plan pending on the current row. A brief pre-kickoff/recovery state;
+	// 6. Plan pending on the current row. A brief pre-kickoff/recovery state;
 	// same actor as resolution — the preparer owns it.
 	if top := topPendingPlanOnRow(plans, game.CurrentRow); top != nil {
 		id := top.ID
@@ -171,7 +175,7 @@ func rowStateFromReads(
 		}, nil
 	}
 
-	// 6. Open delay-reveal plan (Make War or Clandestinely Liaise).
+	// 7. Open delay-reveal plan (Make War or Clandestinely Liaise).
 	// The kind is the same for both — the client picks the right panel
 	// from the plan's type via RowState.PlanID.
 	if dr := openDelayRevealPlan(plans); dr != nil {
@@ -183,7 +187,7 @@ func rowStateFromReads(
 		return model.RowState{Kind: model.RowStateAwaitDelayReveal, PlanID: &id, ActingPlayerIDs: ids}, nil
 	}
 
-	// 6.5. Explosive Finale, row 13 — no turns and no scenes. Every gate above
+	// 7.5. Explosive Finale, row 13 — no turns and no scenes. Every gate above
 	// has stood down, so nothing is left to resolve and the row is over. The
 	// three turn-scene states below are deliberately unreachable here;
 	// broadcastRowState turns this kind into the advance that lands in the
@@ -192,7 +196,7 @@ func rowStateFromReads(
 		return model.RowState{Kind: model.RowStateFinaleRowComplete}, nil
 	}
 
-	// 7/8/9. Turn-scene state for the focus player.
+	// 8/9/10. Turn-scene state for the focus player.
 	if game.FocusPlayerID == nil {
 		// No focus player set yet in main_event — treat as scene_setting
 		// so clients render the most permissive empty state.
@@ -200,11 +204,11 @@ func rowStateFromReads(
 	}
 	turnScene := reads.turnScene
 	if turnScene == nil {
-		// 9. No turn-scene yet for this row & focus player.
+		// 10. No turn-scene yet for this row & focus player.
 		return model.RowState{Kind: model.RowStateSceneSetting, ActingPlayerIDs: focusActingIDs(game)}, nil
 	}
 	if !turnScene.EndedAt.Valid {
-		// 7. Turn-scene started and still running.
+		// 8. Turn-scene started and still running.
 		id := turnScene.ID
 		return model.RowState{
 			Kind:            model.RowStateSceneActive,
@@ -212,7 +216,7 @@ func rowStateFromReads(
 			ActingPlayerIDs: focusActingIDs(game),
 		}, nil
 	}
-	// 8. Turn-scene ended → focus player is in post-scene action step.
+	// 9. Turn-scene ended → focus player is in post-scene action step.
 	return model.RowState{Kind: model.RowStatePostSceneAction, ActingPlayerIDs: focusActingIDs(game)}, nil
 }
 

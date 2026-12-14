@@ -71,7 +71,7 @@
 	const TRACKS: { id: PrologueTrack; label: string }[] = POINT_TRACKS.map((id) => ({ id, label: labelForTrack(id) }));
 
 	/** The literal rank slots, 1–5 at every player count. Dummy tokens hold some of them
-	 *  (reference_dummy_ranks), which is exactly why the gutter keeps drawing a numeral for a row
+	 *  (DummyRanks, game/prologue_rankings.go), which is exactly why the gutter keeps drawing a numeral for a row
 	 *  nobody occupies. */
 	const RANKS = [1, 2, 3, 4, 5];
 

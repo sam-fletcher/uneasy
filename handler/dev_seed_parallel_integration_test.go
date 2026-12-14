@@ -1,8 +1,8 @@
 //go:build integration
 
-// handler/dev_seed_parallel_integration_test.go — the Playwright suite runs
-// several workers at once, and each seeds a game for the same cast
-// (alice, bob, …). Account get-or-create must therefore survive concurrent
+// handler/dev_seed_parallel_integration_test.go — two Playwright runs (or a
+// run with more than one worker) can seed games for the same cast (alice,
+// bob, …) at once. Account get-or-create must therefore survive concurrent
 // callers: a lookup-then-insert let two of them both miss the lookup, and the
 // loser died on the accounts_username_lower unique index.
 package handler

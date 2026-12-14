@@ -75,8 +75,8 @@
 	<Panel {ctx} {plan} {mode} />
 {:else if failed}
 	<!-- The chunk could not be fetched — nearly always a stale tab across a
-	     redeploy, where the hashed asset no longer exists (see
-	     reference_stale_tab_after_redeploy). A reload fixes it. -->
+	     redeploy, where the hashed asset no longer exists (see "A tab left
+	     open across a deploy" in docs/OPERATIONS.md). A reload fixes it. -->
 	<div class="plan-form">
 		<p class="form-hint">This plan's panel could not be loaded. Refresh the page to try again.</p>
 	</div>

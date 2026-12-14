@@ -8,9 +8,10 @@ package handler
 // Algorithm per rulebook §"Updating Rankings" (resolution order confirmed by
 // the designer):
 //
-//  1. Process categories in display order: Power, then Knowledge, then Esteem.
-//     The three sheets are independent, so the order only matters for a
-//     consistent action log.
+//  1. Process each category's sheet. The three sheets are independent, so
+//     the order doesn't change the result (applyRankingSwaps ranges over a
+//     map); the action log narrates them in display order, Power, then
+//     Knowledge, then Esteem (rankingCategoryOrder).
 //  2. Within a sheet, resolve every *token* one-by-one — NOT one per player.
 //     Start at the bottom-most plan of the sheet and move up; within a plan,
 //     start at the bottom-most token (the first player to have prepared it) and

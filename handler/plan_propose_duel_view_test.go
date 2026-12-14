@@ -32,10 +32,6 @@ const (
 
 // declaredBout is a bout as it stands after bout-declare: the declarer's die is
 // on the row, the responder has not answered, nothing is resolved.
-//
-// (Built in steps rather than as one returned literal on purpose: `go fix`
-// treats a single-return helper as a trivial wrapper and inlines it at every
-// call site, which would scatter this fixture through the file.)
 func declaredBout() dbgen.DuelBout {
 	b := dbgen.DuelBout{
 		ID: 1, PlanID: 7, BoutNumber: 1,

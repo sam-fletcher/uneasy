@@ -90,9 +90,9 @@ func DevDeleteGame(s *db.Store) http.HandlerFunc {
 // Sets current_row directly. The generic half of "jump to a plan's resolution":
 // seed a main_event game, prepare a plan through the real UI (so its bespoke
 // prep state is captured faithfully), then call this to skip the intervening
-// rows and land on the plan's row. The plan stays pending — resolution kickoff
-// lives in the row-advance path, which a direct row-set bypasses — so you click
-// "resolve" in the UI, exercising that trigger too.
+// rows and land on the plan's row. The broadcastRowState that follows kicks a
+// pending plan on that row off at once, so the plan is already resolving when
+// this returns: a separate resolve call then answers 409.
 //
 // # Advance (game_id + advance_to)
 //
@@ -620,9 +620,12 @@ func devWriteForcedFaces(
 // is the resolved roll.
 //
 // Caveat: it overwrites every face on the roll, including faces another flow
-// pre-set deliberately — Propose Duel's bout dice are tucked under staked
-// assets before the roll, so forcing a duel's final roll discards that
-// pairing. Force duel outcomes by picking the bouts instead.
+// pre-set deliberately. It cannot reach a Propose Duel's final roll at all:
+// pduelResolveFinalRoll creates that roll and finalizes it inside the request
+// that answers the last bout, so by the time anyone could force it the roll is
+// resolved and this answers 409. Steer a duel through its bouts instead (in an
+// integration test, pin the stake dice: pinDuelDice). This is the one full
+// statement of that fact; the docs point here.
 //
 // Mounted only when UNEASY_DEV=1.
 func DevForceRoll(s *db.Store, manager *hub.Manager) http.HandlerFunc {
@@ -653,8 +656,11 @@ func DevForceRoll(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 		if roll.IsShakeUp {
-			respondErr(w, http.StatusConflict,
-				"shake-up rolls grant tokens rather than make/mar; force them with an explicit result")
+			respondErr(
+				w,
+				http.StatusConflict,
+				"shake-up rolls grant tokens rather than make/mar and can't be forced; ready them as the roller instead (POST /api/rolls/{id}/ready)",
+			)
 			return
 		}
 
