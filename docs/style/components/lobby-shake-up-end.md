@@ -23,8 +23,10 @@ they hold almost no recipes of their own. What they decide:
   Event draws its own heading inside its own 8px padding, so the ending vote, which
   sits in it, has no side padding of its own and shares that heading's edge. That is
   the one screen gutter: see ["Layout widths"](../layout-widths.md).
-- **A screen is ordered by its decision.** The Shake-Up runs "About the Shake-Up" (shut), the
-  act track, "What can happen?" (shut, even in the first act), then the step with its main button.
+- **A screen is ordered by its decision.** The Shake-Up runs the act track, then its one
+  explainer, "About the Shake-Up" (shut, with "What can happen?" as a sub-heading inside it),
+  then the step with its main button ("Reacting to a Shake-Up spend" in
+  [screen anatomy](../../decisions/screen-anatomy/reacting-to-a-shake-up-spend.md)).
   The step's token rows: the roll lists the pools as counts; choosing and reacting draw TOKENS FOR
   <act> as pips, so the 1-token cost shows as a going pip on the chooser's row. The lobby's one sentence and its buttons
   come before the table and the optional things.

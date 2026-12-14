@@ -26,8 +26,7 @@ weak information. Presence still reaches a screen reader through the row's
 state words, and `RetinueView` still shows it **with a word beside it** —
 which is the form to reuse if it ever comes back to the pills ("last seen
 2 days ago" beats a dot, needs no legend, and cannot be mistaken for a
-player colour). Do not reach for a green ring again: `--color-success` sits
-ΔE 6.0 from player-3's jade, right on the near-duplicate bar.
+player colour).
 
 **At-risk is red ink** on an asset card's count and caret and on the open card's
 "Add a marginalia" line (it has no box now), and a red rim + red-300 ink where it is a box, as on
@@ -86,23 +85,5 @@ card's type glyph, open eye or note count. The two never fall on the same door: 
 own chip, where both can apply, the red badge shows. The clock is drawn on chips,
 rosters and the profile, never on the Play tab.
 
-**Player colours** (categorical, owned by `lib/playerColor.ts`; reference
-block in `app.css`, sync enforced by `designTokens.test.ts`) are jewel
-tones balanced to a 5.2–7.0 contrast band on the page bg — legible as
-small byline text, no player louder than another. Spend them sparingly:
-in chat a message colours its **byline only** (never byline + rule), a
-**system-log body colours the player names inside it** (vivid — the log
-reports what a player did, not what a character said; see the `@@id|name@@` mark
-convention under [Typography](../../STYLE_GUIDE.md#typography)), and
-**a peer's name in a scene is italic in its owner's full colour** — the way a
-peer's name reads on a card or a log line, since a peer is loud in the story.
-Table-talk is the aside: inside a scene its name is a faint tint of the speaker's
-colour (`color-mix`, 35%, into `--color-text-faint`), so the colour still says who
-without competing with the peers. **A peer's colour is always its owning
-retinue's**, never the player currently roleplaying it (scene present
-lists, IC bylines, the persona picker); the byline's faint `(name)` tag is
-what identifies a borrower. Grey (`--player-unknown`) means "a player you
-can't see or can't find" (a hidden source, or an id that matches nobody),
-drawn upright with no shape — it is never used for table-talk speech, which
-keeps the speaker's own colour, and never means "a quieter player." Where a
-name is drawn, `<PlayerName>` does it: see ["Inline text"](../inline-text.md).
+**Player colours**, how they are spent and what grey means: see
+[Colour](../colour.md), "Player colours".

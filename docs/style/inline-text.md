@@ -61,7 +61,9 @@ with `assetMark(id, name)` (0 for a name with no asset yet), the post carries th
 `system_data.asset_refs` with the body unchanged, `renderLogBody` draws the same span, and the feed's
 `use:logPeek` handles it. Lines written before the ids stay plain.
 
-- **It looks pressable**: a faint dotted underline in the text's own colour. The line goes solid
+- **It looks pressable**: a dotted underline in the text's own colour at half strength
+  (not the faint text colour, which the ruling turned down:
+  [Asset peeks](../decisions/screen-anatomy/asset-peeks.md)). The line goes solid
   under a mouse, and the name lifts onto the raised surface while pressed or while its card is open
   (`.asset-press` in `inlineText.css`). On a sheet, which is already raised, it takes the
   raised-twice fill (the sheet sets `--asset-lift`).
