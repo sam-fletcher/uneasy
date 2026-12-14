@@ -15,9 +15,11 @@ than guessing — the `grilling` skill shows how to ask.
   dev stack, test layout, the `/api/dev/*` shortcuts, and the plan-testing
   tools (`POST /api/dev/force-roll`, `cmd/plandriver`, `frontend/tests/shot.mjs`).
   [README.md](README.md) is the public pitch, licence and quick start.
-- **Visual language** — [docs/STYLE_GUIDE.md](docs/STYLE_GUIDE.md): colour
-  tokens, typography, interaction-state recipes, shared components. Colour
-  literals outside `app.css` fail the unit suite.
+- **Visual language** — [docs/STYLE_GUIDE.md](docs/STYLE_GUIDE.md): tokens,
+  type scale, gaps, typography, layout and interaction, then a pointer to the
+  file under [docs/style/](docs/style/) for each subject (colour, inline text,
+  widths, motion, errors, recipes, each component and screen). Colour literals
+  outside `app.css` fail the unit suite.
 - **Active work** — [docs/work/](docs/work/): the tracker (one file per
   item in `next/`, per owner question in `questions/`; `make tracker` prints
   it) and each session's hand-over note. They live in the repo so that progress

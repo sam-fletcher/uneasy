@@ -21,7 +21,7 @@
   only supplies the markup and the role. Render it inside an {#if}: an empty
   live region is fine, but the surrounding layout gap usually isn't.
 
-  The look is a danger notice (docs/STYLE_GUIDE.md "Notices"): the danger mark
+  The look is a danger notice (docs/style/components/recipes.md "Notices"): the danger mark
   beside the words, in the danger colour. The words say what went wrong, so the
   colour is never the only signal.
 -->

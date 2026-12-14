@@ -3,7 +3,7 @@ import { render } from 'svelte/server';
 import ErrorText from './ErrorText.svelte';
 
 /*
- * ErrorText is the one way an error reaches the screen (docs/STYLE_GUIDE.md
+ * ErrorText is the one way an error reaches the screen (docs/style/errors.md
  * "Errors"). Its contract is its markup: role="alert", so a screen reader
  * announces an error that was inserted after an action, and the danger mark
  * beside the words, so the message reads as a notice and not only as red text.

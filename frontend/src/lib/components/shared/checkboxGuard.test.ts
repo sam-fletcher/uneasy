@@ -5,7 +5,7 @@ import { declarations, stripComments } from './cssTestKit';
 
 /*
  * There are no plain browser checkboxes or radios in the app: a tick-box is the
- * one the asset cards draw, through <Checkbox> (docs/STYLE_GUIDE.md
+ * one the asset cards draw, through <Checkbox> (docs/style/components/recipes.md
  * "Checkboxes"). The native box was a different size in every place that used
  * it, took the browser's blue, and was stretched across the whole row by the
  * global text-field rule until a surrender checkbox's words fell off the phone.

@@ -20,7 +20,7 @@
   bar names the stage ("Prologue · Round 2"), so nothing in here says the
   stage or whose move it is again. Each screen is ordered by its decision: the
   board and the rules (as shut disclosures) first, then the choice and its main
-  button (docs/STYLE_GUIDE.md, "The Prologue").
+  button (docs/style/components/prologue.md, "The Prologue").
 -->
 <script lang="ts">
 	import InControl from '#lib/components/shared/InControl.svelte';

@@ -1,6 +1,6 @@
 ---
 title: "May the homepage's drawing of paper notecards keep its italic handwriting and its shadows?"
-checked: "The private decisions file: Screen anatomy's inline-text rulings ('Italic means an asset and nothing else', with exceptions only for an asset's own card title and text fields) and its shadow rule; docs/STYLE_GUIDE.md 'Only sheets cast shadows' and its note that a component goes straight to a palette primitive only for a true one-off. Sharing's poster entry (2026-12-07) draws the cards with italic notes and shadows, but the poster is an image outside the app, which those rules don't cover. None says whether a drawing inside the app may break them."
+checked: "The private decisions file: Screen anatomy's inline-text rulings ('Italic means an asset and nothing else', with exceptions only for an asset's own card title and text fields) and its shadow rule; docs/style/colour.md 'Only sheets cast shadows' and its note that a component goes straight to a palette primitive only for a true one-off. Sharing's poster entry (2026-12-07) draws the cards with italic notes and shadows, but the poster is an image outside the app, which those rules don't cover. None says whether a drawing inside the app may break them."
 ---
 
 The homepage now shows a version of the share poster below the sign-in form

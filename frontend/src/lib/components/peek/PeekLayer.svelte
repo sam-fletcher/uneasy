@@ -308,7 +308,7 @@
 			opacity: 1;
 		}
 	}
-	/* The feedback stays, as a linear fade (docs/STYLE_GUIDE.md "Motion"). */
+	/* The feedback stays, as a linear fade (docs/style/motion.md "Motion"). */
 	@media (prefers-reduced-motion: reduce) {
 		.asset-peek.placed {
 			animation: peek-in 120ms linear;

@@ -292,7 +292,7 @@
 
 	/* With no column to cover, from two columns up a sheet is a centred dialog
 	   rather than a bottom sheet stretched across a wide window. Like every
-	   content column it caps at 440 (docs/STYLE_GUIDE.md "Layout widths"). */
+	   content column it caps at 440 (docs/style/layout-widths.md "Layout widths"). */
 	@media (min-width: 744px) {
 		.scope:not(.hosted) .sheet {
 			left: 50%;
@@ -334,7 +334,7 @@
 		}
 	}
 
-	/* Reduced motion (docs/STYLE_GUIDE.md "Motion & the deck"): all three of
+	/* Reduced motion (docs/style/motion.md "Motion & the deck"): all three of
 	   these are entrance motion, and the sheet arriving is the feedback — it
 	   opens either way, it just doesn't travel to get there. Killing the
 	   animation is enough on every layout: the bottom sheet has no transform

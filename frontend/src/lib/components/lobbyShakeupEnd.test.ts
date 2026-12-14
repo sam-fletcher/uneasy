@@ -542,7 +542,7 @@ describe('the four screens, as styled', () => {
 		}
 	});
 
-	// The screen gutter (docs/STYLE_GUIDE.md "Layout widths", owner 2026-12-09): every screen of
+	// The screen gutter (docs/style/layout-widths.md "Layout widths", owner 2026-12-09): every screen of
 	// the play column sits 8px from the sides, the Main Event and the four phases the page
 	// heads alike, and so do the title bar, the player chips and the ping row above them. The
 	// heading and each view's content share that one left edge. Each names --layout-gutter, so

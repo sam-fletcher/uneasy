@@ -946,7 +946,7 @@
 	/* Narrow columns (small phones; any record-phase column): claw back a few
 	   px from the meta cluster's gaps so more of the name survives before it
 	   wraps. Icon sizes are untouched — legibility of the glyphs is a hard
-	   requirement. Container query, not viewport (docs/STYLE_GUIDE.md
+	   requirement. Container query, not viewport (docs/style/layout-widths.md
 	   "Layout widths"). */
 	@container column (max-width: 400px) {
 		.meta {

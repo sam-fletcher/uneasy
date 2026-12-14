@@ -261,7 +261,7 @@
 		height: 0;
 	}
 
-	/* 8px from the sides: the table page's one screen gutter (docs/STYLE_GUIDE.md
+	/* 8px from the sides: the table page's one screen gutter (docs/style/layout-widths.md
 	   "Layout widths"), the same as the Laws and Rumors lists beside it. */
 	.row-list {
 		list-style: none;

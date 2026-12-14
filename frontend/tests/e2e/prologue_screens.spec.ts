@@ -136,7 +136,7 @@ test('the tile grids: two columns and one tile height, at the narrowest and the 
 	// which is all this asserts.
 	const { gameID, seats } = await openSeeded(browser, { round: 2, claims: 0 });
 	const page = seats.bob.page;
-	// 360 is the narrowest phone in the 360–440 band (STYLE_GUIDE: every layout promise holds
+	// 360 is the narrowest phone in the 360–440 band (docs/style/layout-widths.md: every layout promise holds
 	// there); 456 puts the play column at its 440 cap.
 	for (const width of [360, 456]) {
 		await page.setViewportSize({ width, height: 900 });
@@ -207,7 +207,7 @@ test('the tile grids below 360 only reflow: at 320 nothing scrolls sideways and 
 }) => {
 	const { gameID, seats } = await openSeeded(browser, { round: 2, claims: 0 });
 	const page = seats.bob.page;
-	// 320 is WCAG 1.4.10's reflow width. Below 360 a tile may wrap or stand taller (STYLE_GUIDE,
+	// 320 is WCAG 1.4.10's reflow width. Below 360 a tile may wrap or stand taller (docs/style/layout-widths.md,
 	// "Design and verify at 360 first"), so this asserts only that nothing overflows: no tile
 	// heights here.
 	await page.setViewportSize({ width: 320, height: 900 });

@@ -274,7 +274,7 @@ test('Join is grey until a code is typed, and creating a table is the secondary 
 	await expect(join).toHaveClass(/primary/);
 	await expect(page.getByRole('button', { name: 'Create a new table' })).toHaveClass(/secondary/);
 	// Join and Send feedback are the page's two main buttons: each is where the eye should go
-	// (STYLE_GUIDE, "A main button marks where we want the eye to go").
+	// (docs/style/components/pages-outside-a-game.md, "A main button marks where we want the eye to go").
 	await expect(page.locator('button.action-btn.primary')).toHaveText(['Join', 'Send feedback']);
 });
 

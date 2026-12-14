@@ -6,7 +6,7 @@
   the players as data and assumes nothing about the Prologue: no cards, no
   commitments, no step.
 
-  WHAT IT SHOWS, top to bottom (docs/STYLE_GUIDE.md, "The Prologue"):
+  WHAT IT SHOWS, top to bottom (docs/style/components/prologue.md, "The Prologue"):
     1. The track board: every player at their real place, the dummies' ranks left
        empty so nothing is renumbered and no line has to explain it. At the closing it
        carries each player's number and, only when two are level, one generic line

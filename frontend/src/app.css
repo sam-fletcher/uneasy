@@ -183,7 +183,7 @@
 	--color-danger-muted: var(--red-500);
 	--color-tone-include: var(--green-500); /* tone-setting "include" swatch/tile fill */
 	--color-tone-avoid: var(--gold-450); /* tone-setting "avoid detail" swatch/tile fill */
-	/* warning text on dark grounds (orange = the warning family, ruling 1); also the BRIGHT step a warning border takes when its element is interactive — see "Meaning colours" in docs/STYLE_GUIDE.md */
+	/* warning text on dark grounds (orange = the warning family, ruling 1); also the BRIGHT step a warning border takes when its element is interactive — see "Meaning colours" in docs/style/colour.md */
 	--color-warning: var(--orange-400);
 	--color-warning-border: var(--orange-600); /* warning badge/panel border, on DARK grounds */
 
@@ -264,7 +264,7 @@
 	--layout-column-head: 52px; /* a column's name bar: the same height as Chat's header, so the three line up */
 	--layout-tab-bar: 56px; /* the pane tabs at the foot */
 	/* The table page's one screen gutter: every screen, bar and list inside a column pads
-	   its sides by this. On trial in production (docs/STYLE_GUIDE.md "Layout widths"), so
+	   its sides by this. On trial in production (docs/style/layout-widths.md "Layout widths"), so
 	   it is named once. Not the gap between columns (GUTTER_PX in lib/breakpoints.ts),
 	   which the breakpoints are device widths of and the group widths are built from:
 	   that one stays put if this changes. */

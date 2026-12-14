@@ -1,6 +1,6 @@
 <!--
   HelpMark.svelte — a small "?" beside an idea, which opens Help at the tab that
-  explains it (the "Concepts where they're met" board, docs/STYLE_GUIDE.md "Help
+  explains it (the "Concepts where they're met" board, docs/style/components/recipes.md "Help
   marks"). The words stay in one place, Help; each tap shows where that place is.
 
   It is the house HelpGlyph (16px, deep gold, drawn in HelpGlyph's own colour

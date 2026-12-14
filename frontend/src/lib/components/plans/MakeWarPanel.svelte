@@ -182,7 +182,7 @@
 		<!-- The casus belli is what every step of the war is about, for as long as it lasts, and the
 		     step heading is drawn above this panel by the page. So it is the centred quote under a
 		     small label, like the decree and the rumor, never a finished line (which sits above
-		     the heading): owner ruling, 2026-11-30 (docs/STYLE_GUIDE.md "Play steps"). -->
+		     the heading): owner ruling, 2026-11-30 (docs/style/components/play-steps.md "Play steps"). -->
 		{#if notes}
 			<QuotedText text={notes}>
 				{#snippet label()}<PlayerName {players} id={plan.preparer_id} />'s casus belli{/snippet}

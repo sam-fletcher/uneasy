@@ -35,7 +35,7 @@ var quoteFenceStripper = strings.NewReplacer(quoteOpen, "", quoteClose, "", asse
 // dropped, and one newline at the very end is trimmed so no stray line falls
 // before the closing mark. Quoting with %q would instead give straight marks,
 // \" for a typed mark, and a literal \n (see the house style for "Inline text"
-// in docs/STYLE_GUIDE.md).
+// in docs/style/inline-text.md).
 //
 // Use it only for a log body. Anything else a player reads (a secret's text, a
 // panel) takes plainCurlyQuote, because nothing there knows the fences.

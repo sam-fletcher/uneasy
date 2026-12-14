@@ -47,7 +47,7 @@
    always reachable past an on-screen keyboard. From two columns up it reverts
    to the ordinary centered-card geometry — same three-part layout, just
    repositioned, and capped at 440 like every content column
-   (docs/STYLE_GUIDE.md "Layout widths").
+   (docs/style/layout-widths.md "Layout widths").
    A dialog built on this shell draws its own asset peeks: call
    provideAssetPeekLayer() and render <PeekLayer> inside the dialog box, with its
    scrim, or a name's card opens under it.

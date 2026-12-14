@@ -14,7 +14,7 @@
 
   Like the update banner it stands on the raised grey (`--color-surface`), the
   sheet's ground, with a 1px line under it; a notice inside the game takes no
-  ground (docs/STYLE_GUIDE.md "Notices"). Its words are a warning Notice (a mark
+  ground (docs/style/components/recipes.md "Notices"). Its words are a warning Notice (a mark
   and orange words) with the house secondary button beside it. Warning rather
   than danger because nothing is lost: the table is catching up the moment the
   connection returns. The words carry the meaning and the colour only repeats

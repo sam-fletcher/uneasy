@@ -4,7 +4,7 @@ order: 69
 ---
 
 The Round 6 piece built the set piece (`plans/shared/SetPiece.svelte`, `AssetName setPiece`, the "Play steps"
-section of `docs/STYLE_GUIDE.md`) and used it for Clandestinely Liaise's meeting and Propose Duel's pairing. The
+guide, `docs/style/components/play-steps.md`) and used it for Clandestinely Liaise's meeting and Propose Duel's pairing. The
 owner named two more places that may earn it, to be looked at once the look is settled:
 
 - **Make War's declaration:** who declares war on whom. It pairs players rather than peers, so `SetPiece`'s

@@ -1,7 +1,7 @@
 <!--
   CornerMark.svelte — the notification mark on a door's top-right corner.
 
-  Two marks, after the two patterns players already know (docs/STYLE_GUIDE.md "Marks"):
+  Two marks, after the two patterns players already know (docs/style/components/player-row.md "Marks"):
 
       tone="act"   the red badge, like an app icon's: something behind this door
                    needs YOU to act, and it stays until you do. Your move, on Play;

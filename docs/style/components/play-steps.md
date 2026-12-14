@@ -1,0 +1,136 @@
+# Play steps
+
+The Play pane reads as the steps of whatever is happening, in order. Finished
+steps are one line each; only the open step is expanded, and it starts with a
+heading that states the current ask. Nobody presses a plan as a whole, so it has
+no box and no tint: it is a run of lines, a heading and some space. The pieces,
+all on `/dev/styleguide` under "Play steps":
+
+| piece | what it is |
+|---|---|
+| `shared/StepHeading.svelte` | the open step's heading, in two lines: the **step alone**, capitalised, in deep gold at heading size, under a **who-line** at 14px. The one place the ask is stated in words |
+| `lib/stepHeading.ts` | the wording, pure and tested. It reads the same derivation as the clocks on the player row (`lib/waitingOn.ts`), so the two can't disagree |
+| `plans/shared/SetPiece.svelte`, `plans/shared/QuotedText.svelte` | the two centred pieces of an open step: the set piece (two named pieces face to face) and the player-written text the step is about. Both are described below |
+| `lib/plans/stepLabel.ts`, `lib/plans/stepLabels/*` | what each plan calls the step it is on: one pure function per plan, registered in `plans/registry.ts` and read by `waitingOn.ts` through the row state's `plan_id`. The server knows only that a plan is resolving; the plan's own data says which step. A plan that can't tell says "the next step" |
+| `plans/shared/FinishedStep.svelte` | a step that is over, **always as one line** with its mark; it never wraps. A line that does not fit is cut with an ellipsis and opens on tap, in place, to the whole text (the row stops cutting and wraps; then its `detail` opens beneath, if any); one that fits and has nothing more to say presses nothing. A pressable line is a disclosure row: the caret flips and the closing line moves under what opened. Whether it is cut is measured where it renders, so a line can be a button on a phone and plain on a desktop |
+| `plans/shared/DieTile.svelte` | one die: a 44px game piece whose edge is its owner's colour. The die mark before it is rolled, its face after; cancelled and repeated dice are dashed, never faded. With `status` (the duel's bouts only) it is the 32px tile whose edge is its state, and `call` puts a `CallArrow` in place of the face |
+| `plans/SimultaneousRevealInput.svelte`, `plans/RevealedFaces.svelte` | a die-face reveal (Liaise's delay and parting, Make War's delay). The picker's faces are `Chip`s in the SHAPE of a die tile (`--size-tap` square, `--radius-piece`, the numeral at body size, weight 600), not a `DieTile` inside a chip: that is wider than the tile, and six no longer fit one row at 375px. They carry no player colour (a choice is no one's die yet). Revealing no die is not a face: the parting adds a separate "Part ways" text chip under the dice (0 on the wire). Once revealed, each face is a real `DieTile` edged in its player's colour, and a part-ways is the words "parted ways" with no tile. No pips anywhere but `DieMark` |
+| `shared/CallArrow.svelte` | the up or down arrow of a bout's call, drawn as SVG: on the opener's die, before its word, and in the sentence "hal calls ↑ higher with …" |
+| `plans/shared/stepFrame.ts` | the context `PlanPanel` gives the plan's card, so the roll slots in between the finished steps and the open one |
+| `plans/shared/CompleteButton.svelte` | **the** press that completes a plan (the preparer's Complete, or a Chronicle Histories actor's `Wrap the scene`): one busy flag (the label reads `…` while the call is out), and a failure lands in the panel's error line. Takes `label` and `disabled`; nothing else copies the busy-and-error wrapper |
+| `plans/shared/headingSlot.ts` | who draws the heading. The page draws it at the top by default, so no state is left without one; a card, the preparation step or an open roll **claims** it while it draws it in its own open step |
+| `lib/rollDraft.svelte.ts` | the side and the dice a player has picked on the open roll but not sent, keyed by roll, so they survive the roll moving between the page and a plan's card |
+| `plans/ResolvingCard.svelte` | the plan's frame. All twelve panels wrap their body in it |
+
+**The order is decided once**, in `ResolvingCard`: who prepared the plan, what
+they wrote, the roll (open it is the open step and carries the heading; resolved
+it is one finished line that opens to show the dice), then the heading, then the
+panel's own body. A panel never draws its own heading, box or "Resolving" badge.
+
+**The step heading is two lines** (Round 6). The line above is the **who-line**, at 14px: **"Your move"**
+in bright gold when the game waits on you (the nudge, so it takes the colour that means you;
+the heading itself stays deep gold), or faint **"Waiting on"** followed by each owed player's
+shape and name in their colour. At most two names, then "and others". When you are one of
+several owed it names one other, then "and others": **"Your move · also ◆ alice and others"**
+(one name only, so the line fits 375px; owner ruling, 2026-12-11). Under it, the heading is
+the step label alone: **"Aid or interfere"**. It reads aloud as "Waiting on alice and bob.
+The delay reveal." A heading has to be readable at a glance, and a long "Waiting on alice, bob
+and 2 others — aid or interfere" wrapped to two lines.
+
+**A step's label** (`stepLabel` in `waitingOn.ts`; a plan's own steps come from its function in
+`lib/plans/stepLabels/`) is a lower-case phrase that names the step; the heading capitalises
+it. It never has to finish a sentence, so it can say anything a step could be called, but it
+still never speaks to the reader ("what have you learned?" fails for a watcher, since every
+viewer reads the same words), and never names the plan: the title bar and the first finished
+line already do. When several things are owed at once and no one of them is the step, it
+names what they share ("carry out the picks").
+
+**Say it once.** The who-line says who the game is waiting on and the heading says what for,
+and the roll is a step with its own heading, so a panel prints no "otto is resolving…", "Dice
+roll in progress…" or "Waiting for otto to …" under it, and a sub-step's title that is the
+heading's own words ("Enact the law", "Things We Share") is left out. A line that says more
+than the heading does (it names the asset: "Asking sol to give up Dame Orr") stays. A role is
+said once, beside the name ("alice · signatory"); a picker's label names what it lists and
+never repeats the sentence above it. `plans/headingSaysIt.test.ts` holds the first two.
+
+**Sub-headings and labels.** A sub-heading names one part of the step: **12px, uppercase,
+letter-spaced, deep gold** (`.choices-header`). It is named once, with no colon, question mark,
+count or separator ("The decree", not "Proposed decree being debated:"); a count is a plain
+sentence under it ("2 remaining."). The sentences under it stay at body size, because
+players read them to act. A **field's prompt is a label, not a heading**: 14px, secondary
+(`.picker-label`, or the label `FormField` and `CardPicker` print, with no colon added). Sub-steps
+are separated by space and these labels, never by a rule. `plans/subHeadings.test.ts` fails a
+sub-heading written the old way.
+
+**A set piece** stages the moment the game brings two named pieces face to face: Clandestinely
+Liaise's meeting and Propose Duel's pairing (`plans/shared/SetPiece.svelte`). It is centred: the
+scene in quotes at body size, each player's name in their colour, the peers in italic deep gold at
+18px (`<AssetName setPiece>`), the connector ("meets", "faces") a small faint uppercase label,
+and 24px around it. It bends three rules on purpose (centring is otherwise for structural
+boundaries, deep gold for headings, 18px for the step heading), which is why it stays rare. It
+carries no difficulty line: the difficulty piece shows that. Make War's declaration and Make Introductions'
+newcomer are candidates, not built.
+
+**A set piece shows in its own step only.** Later steps carry what it settled as plain text in the
+finished line of the step that settled it, drawn by `ResolvingCard` (its `finished` snippet): Propose
+Duel's bouts and final roll show "Stakes set: alice's *Ser Ott* faces bob's *Dame Orr*" among the
+finished lines (names through `<PlayerName>` and `<AssetName>`, no set-piece styling). Finished
+lines are where what an earlier step settled is carried (owner ruling, 2026-11-25).
+
+**Player-written text the step is about is centred** (`plans/shared/QuotedText.svelte`): the
+decree in debate, the rumor, the law being written, and Make War's casus belli ("alice's casus belli": it is what every step of the war is about, for as long as it lasts, so it is never a finished line). A small deep-gold label names it and the
+player, whose name is in their colour ("alice proposes", "The rumor"); under it the words are
+16px main text in their own quotation marks, at most 320px wide. A finished step keeps it to one
+line; text being typed stays left-aligned in its field.
+
+**Finished lines sit above the open step's heading, never under it** (owner ruling, 2026-11-30). What an
+open step is about goes in a quote (above); what it has settled goes in a finished line before the
+heading. So Make Demands' draft draws no line per pick: its cards say what is taken, and "N of 4 picked"
+keeps the count.
+
+**What was fixed at preparation is in the preparation line**, drawn by `ResolvingCard` with its
+`against` snippet: "bob prepared Make Demands against alice's Seek Answers (row 5)". It is a
+finished line like the rest (one line, no wrap): at 375px it is cut with an ellipsis and opens on
+tap to the whole of it. The open step carries no "Targeting:" or "vs" lead line of its own, and
+still says everything a player needs to act.
+
+**A finished step is always one line** (owner ruling, 2026-11-30): plans like the duel pile up five
+or more of them, and a line each keeps them a list you can scan. A line that does not fit is cut
+with an ellipsis and **opens on tap, in place**: the same row stops cutting and wraps to show the
+whole text, and the `detail`, if there is one, opens beneath it. The words are drawn once: a second
+copy in an opened body would show the first half twice and be read twice by a screen reader. (The
+coordinator chose in place over a repeated body; the owner may overrule it.) A line that fits and has
+nothing more to say presses nothing, so only the cut lines and the ones with a detail carry a
+chevron. The cut is measured on the device (`lineFit.ts`, the text's `scrollWidth` against its
+`clientWidth` as one line, re-checked on resize), not guessed from the length of the words. If the
+window grows until an open line fits, it closes and becomes plain, and focus it held moves to the
+line's own step. A caller therefore never passes a `detail` that only repeats its line: a long note is
+one line that opens to itself, and a `detail` is for more than the line says (the dice of a roll,
+the sentence a tie adds). `tests/e2e/finished_lines.spec.ts` holds the rule.
+
+**A pending roll** splits its dice into **For** and **Against** (labelled only when
+there is an Against), and a choice in it (aid or interfere, easier or harder) is a
+chip with no meaning colour. The one main button names what it commits ("Commit aid",
+"Commit and roll"), and the way through with nothing committed is "Pass" (the roller's
+is "Roll").
+
+**A watcher's copy is muted as a whole, by one switch.** See ["A watcher's copy"](../colour.md#a-watchers-copy) under
+Text. `.resolve-mirror` still blocks pointer events and leaves each control's own disabled
+look to say "not yours"; the mute (30% grey, 80% opacity) comes from the switch on the step's
+container, never from a panel's own styles.
+
+**Groups in a step.** With no boxes, a group is a group because of the space around it, so
+the gap between groups has to be visibly bigger than the gap between a group's own lines:
+**24px (`--space-5`) between groups, 12px (`--space-3`) inside one.** `ResolvingCard` puts the
+panel's body in a `.step-groups` column once, so every panel's groups are 24px apart; the
+frame's own parts (the finished lines, the roll, the heading) keep the frame's 12px. A panel
+that nests groups inside one of its own (the festivity's body, the duel's setup, the demand
+overlay) wraps them in `.step-groups` too. A line that belongs to a group goes inside it: a
+line left outside, next to the group it belongs to, now sits 24px away from it.
+
+**What a player presses in a step is a shared piece:** a choice among a few words is a `Chip`
+(`PlayerChips` is a row of them, each a player's shape and their name in their colour: the
+colour is on the name, never on the chip); an option with a sentence is an `OptionCard`; the
+buttons are `.action-btn`s in a `.step-actions` row; a warning is a `Notice`. `planPanel.css`
+holds what is left: the frame, the groups, the forms and the preparation rows, and
+`plans/sharedRecipes.test.ts` fails on a panel that writes one of these out again.

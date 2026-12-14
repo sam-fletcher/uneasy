@@ -176,7 +176,7 @@
 	}
 
 	/* Always one column. The phase column is phone-width at every viewport
-	   (docs/STYLE_GUIDE.md "Layout widths"), so two endings side by side would be
+	   (docs/style/layout-widths.md "Layout widths"), so two endings side by side would be
 	   cramped everywhere rather than roomy anywhere. Each ending is its chip and
 	   its two paragraphs; the gap between endings is wider than the gap inside
 	   one, so the spacing shows which words belong to which chip. */

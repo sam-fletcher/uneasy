@@ -19,7 +19,7 @@
   peers show on their own box as a grey lock and "+N" after the number (N the peer's face) (summed when several go to one
   track), and every other player's show as one short line each under the board, never on the boxes.
 
-  Drawn to the Round 8 boards (docs/STYLE_GUIDE.md, "The Prologue"): a player is a shape and a name in a
+  Drawn to the Round 8 boards (docs/style/components/prologue.md, "The Prologue"): a player is a shape and a name in a
   bordered piece. The board has no ↑↓ arrows of its own; the Rankings sheet's After board passes `marks`.
 -->
 <script lang="ts">

@@ -455,7 +455,7 @@
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
 	}
-	/* Reduced motion (docs/STYLE_GUIDE.md "Motion & the deck"): drop the
+	/* Reduced motion (docs/style/motion.md "Motion & the deck"): drop the
 	   press-down squish, keep the colour fade — the background *is* the tone's
 	   status, so it is feedback, not motion. */
 	@media (prefers-reduced-motion: reduce) {
