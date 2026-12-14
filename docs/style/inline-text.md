@@ -102,6 +102,17 @@ narration or a scene's record line. `RecordField` places it.
 - **It opens `peek/RecordCard`** in the same `PeekLayer`, placed and closed as an asset's card is, one
   peek at a time across both. Reading it marks nothing as seen.
 
+**A track's heading on the Rankings sheet** (DECISIONS "Concepts where they're met", owner,
+2026-12-14): POWER, KNOWLEDGE and ESTEEM over the board's columns press, and open `peek/TrackCard`,
+the four plans that track's rank governs, in the plan sheet's order. Only the sheet's board asks for
+it (`TrackBoard`'s `plansPeek`); the Prologue's screens and the end screen keep plain labels.
+
+- **It reads as a pressable name** (`.track-link`: the same underline and states), in the heading's
+  own faint capitals.
+- **Its tap box is the column's width and 32px tall,** hanging up from the heading's hairline into
+  the blank space over the board: it covers no other control (it stops 3px short of the Now/After
+  chips) and grows nothing.
+
 **A quote in the action log.** The log body is server-written markup (`**asset**`, `@@id|name@@`), so a
 player's quoted words are fenced with two invisible characters, and `renderLogBody` shows what lies
 between the fences exactly as typed. `curlyQuote` in `handler/log_quotes.go` writes the curly marks and
