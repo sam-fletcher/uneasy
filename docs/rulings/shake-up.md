@@ -1,6 +1,6 @@
 # Shake-Up
 
-ADR-008 is the source of truth. This is the short form.
+This file is the current word on the Shake-Up. [ADR-008](../decisions/adr-008-shake-up-spend-commitment.md) holds the original reasoning, but parts of it are superseded: reacting to a spend became sealed rounds on 2026-12-03 (below). Where the two disagree, this file wins.
 
 - **Tokens are the count of distinct uncancelled faces (1–6), not the sum.** They come only from step-1 rolls. "Collect your tokens" from the sheets is physical housekeeping. [ADR-008 §4]
 - **Rolls are real server dice, solo, in reverse rank order.** Later rollers seeing earlier results is intended. [ADR-008 §4, PHASE4_SPEC]

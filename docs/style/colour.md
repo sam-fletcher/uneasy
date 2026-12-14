@@ -259,7 +259,7 @@ log reports what a player did, not what a character said; see the
 `player-name` convention under [Typography](../STYLE_GUIDE.md#typography)), and **a peer's name in a scene is
 italic in its owner's full colour**, the way a peer's name reads everywhere else.
 Inside a scene the story is the point, so peers are loud; table-talk is the aside and
-is quieter (see [Typography](../STYLE_GUIDE.md#typography) and "Messages"). **A peer's colour is always its owning
+is quieter (see [Typography](../STYLE_GUIDE.md#typography) and [The chat feed](components/chat-feed.md)). **A peer's colour is always its owning
 retinue's**, never the player currently roleplaying it; the byline's faint `(name)`
 tag identifies a borrower. Grey (`--player-unknown`)
 means "a player you can't see or can't find": a hidden source, or an id that

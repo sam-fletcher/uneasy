@@ -3,7 +3,7 @@
   its words in the middle. Centring is reserved for these: it is how a reader
   tells "a boundary" from "something somebody said".
 
-  Three weights, one meaning each (docs/style/components/chat-feed.md "Chat"):
+  Three weights, one meaning each (docs/style/components/chat-feed.md "The chat feed"):
 
       day      faint, small        the calendar day changed ("Yesterday")
       unread   main parchment      where the new messages start ("4 new"); the

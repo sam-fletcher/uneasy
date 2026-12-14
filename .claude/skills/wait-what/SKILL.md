@@ -1,6 +1,6 @@
 ---
 name: wait-what
-description: "That last message didn't land: re-explain it in plain words."
+description: "Re-explain Claude's last message in plain words, shorter, with each web term explained once. Type /wait-what when a message didn't land: jargon you don't know, too long, or the point unclear."
 disable-model-invocation: true
 ---
 
