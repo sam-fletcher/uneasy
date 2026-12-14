@@ -25,13 +25,17 @@ keeps the work faithful to the game and the owner's rulings.
 - `CLAUDE.md`, [docs/work/README.md](../../../docs/work/README.md) and the
   item file your brief came from in `docs/work/next/` (`make tracker` lists
   them all).
-- The design principles (private; path in the private CLAUDE.md) before any
-  design call. Decisions the owner has already ruled on aren't yours to
-  re-open — check memory, the principles, and the rulings and decisions
-  files (same place) before proposing one.
-- The rulings file's section for the plan or phase you're touching.
-- The decisions file's **"Recurring bug shapes"** list (same place): the
-  mistakes reviews keep finding. Check your change against it before you
+- The design principles
+  ([docs/design-principles/](../../../docs/design-principles/README.md))
+  before any design call. Decisions the owner has already ruled on aren't
+  yours to re-open — check memory, the principles, the rulings
+  ([docs/rulings/](../../../docs/rulings/README.md)) and the decisions
+  ([docs/decisions/](../../../docs/decisions/README.md)) before proposing
+  one.
+- The rulings file for the plan or phase you're touching.
+- The **"Recurring bug shapes"** list
+  ([docs/decisions/recurring-bug-shapes.md](../../../docs/decisions/recurring-bug-shapes.md)):
+  the mistakes reviews keep finding. Check your change against it before you
   report.
 - The rules for the plan or phase you're touching. **Ambiguous rule → read
   the rulebook page first** (the book is the final word over the rules

@@ -24,10 +24,23 @@ than guessing — the `grilling` skill shows how to ask.
   item in `next/`, per owner question in `questions/`; `make tracker` prints
   it) and the coordinator's hand-over in `coord/`. They live in the repo so that progress
   lands in the same PR as the code it describes.
-- **Game rules, design principles and historical ADRs are private** and live
-  outside this repo. The private CLAUDE.md in the folder above the main
-  checkout says where; it is loaded automatically, because every checkout
-  and worktree sits beneath it.
+- **The owner's design record** — read before any design call or change of
+  behaviour; each folder's README has one line per file saying when to read it:
+  - **Design principles**, before deciding anything about design:
+    [docs/design-principles/](docs/design-principles/README.md).
+  - **Rulings**, before changing how a plan, phase or game rule behaves:
+    [docs/rulings/](docs/rulings/README.md), one file per area and per plan.
+  - **Decisions**, before changing direction in UX, visuals, architecture,
+    hosting or tests, and for the recurring bug shapes:
+    [docs/decisions/](docs/decisions/README.md), with Screen anatomy and
+    ADRs 006–009.
+
+  Code cites them by name: `RULINGS, Make War`, `DECISIONS "Asset peeks"`,
+  `ADR-008`, "design principle 3".
+- **Game rules and the rulebook are private** and live outside this repo, with
+  the historical archive (`adr/archive/`) and the design boards' tools. The
+  private CLAUDE.md in the folder above the main checkout says where; it is
+  loaded automatically, because every checkout and worktree sits beneath it.
 
 ## Git and GitHub
 

@@ -14,8 +14,9 @@ instead of asking again.
 
 Before asking anything:
 
-- The **design principles**, the **rulings** and the **decisions** (private;
-  paths in the private `CLAUDE.md`) and the memory index. A question one of
+- The **design principles**, the **rulings** and the **decisions**
+  (`docs/design-principles/`, `docs/rulings/`, `docs/decisions/`; each
+  README says which file to read) and the memory index. A question one of
   these already answers is a **fact**: state it with the principle's number
   or the ruling, don't ask it. If the case sits badly with a principle,
   *that* is a question worth asking. A ruling answers only the case it
@@ -83,8 +84,8 @@ back. Don't act on any ruling before that confirmation.
 ## 4. Record the rulings
 
 Rulings — on design *and* on how the app reads a rule — live in the
-private design principles and rulings files. Follow the shape each already
-uses. Show the owner the wording first when it says more than the question
+design principles and rulings (`docs/design-principles/`, `docs/rulings/`),
+so they land in your branch's PR. Follow the shape each already uses. Show the owner the wording first when it says more than the question
 they answered: a new principle, a reading that generalises, or a reason they
 haven't seen. When they accepted a recommendation that already carried its
 wording, record it without another turn: for something that simple, the
@@ -105,19 +106,19 @@ rules", precisely. The same session recorded a glyph choice and a
 - **A new principle, or an amendment to one** → the tension, the
   resolution, and the test to apply next time.
 - **A case a principle settled** → a dated *Worked case* paragraph under
-  that principle: what the rule says (page cited), what was ruled, and why.
+  that principle's file: what the rule says (page cited), what was ruled, and why.
 - **A rules-optional choice ("may") the app makes compulsory**, or the
-  reverse → a row in the file's register under principle 6, as well as its
-  worked case.
-- **A tension left unresolved** → the file's "Open tensions" section.
+  reverse → a row in principle 6's register, as well as its worked case.
+- **A tension left unresolved** → `docs/design-principles/open-tensions.md`.
 - **Every ruling on the game** → one line and the owner's reason in the
-  rulings file, in the most general section it's true of (a plan's section
+  rulings, in the most general file it's true of (a plan's file
   points to it rather than restating it), naming the principle if one
   covers it. A ruling with no wider lesson goes there alone. A reason that
   is itself a way of reading the book goes in only once the owner has
   ruled on that reading. Mark how the app happens to work `[as built]`.
-- **A decision about UX, visuals or architecture** → the decisions file,
-  with the alternatives that lost.
+- **A decision about UX, visuals or architecture** → the decisions file for
+  its area (a Screen anatomy block is a file of its own), with the
+  alternatives that lost.
 
 Memory gets at most a one-line pointer to the principle, so future
 sessions find it. Elsewhere:
@@ -128,4 +129,5 @@ sessions find it. Elsewhere:
   PR body.
 
 The repo is public: in the tracker and PRs, paraphrase rulings, keep
-rulebook quotes short, and never copy text from the private files.
+rulebook quotes short (a sentence or two, with the page), and never copy text
+from the private rules files.

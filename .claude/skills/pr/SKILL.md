@@ -193,7 +193,7 @@ a question or item the PR adds that this section doesn't name.
 
 **This repo is public.** Before creating, read the body once more for:
 rulebook text reproduced at length; anything from the private
-folder (rules files, design principles, ADRs, private notes); real player
+folder (rules files, the archive, private notes); real player
 names or emails in screenshots. Dev-seeded games only.
 
 ```bash

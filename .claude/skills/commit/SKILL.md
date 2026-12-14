@@ -12,8 +12,8 @@ commit (PRs merge with a merge commit), so `git blame` leads any future
 reader from a line straight to its message.
 
 **Write for someone who has only this public repo, months from now.** They
-can't see this conversation, the private rules folder, the design
-principles or your memory. Every line must make sense to them.
+can't see this conversation, the private rules folder or your memory. Every
+line must make sense to them.
 
 ## 1. Checkpoint freely; push only verified work
 
