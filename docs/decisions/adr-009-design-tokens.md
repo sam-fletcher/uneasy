@@ -30,7 +30,7 @@
 > bg-vs-sunken step) remain open by choice; each is a one-line alias or
 > primitive change. Q3–Q5 were resolved in PR 2 as proposed (gold focus
 > ring; war chips mapped onto ramps; violet sanctioned). Optional
-> `/dev/styleguide` route not built.
+> `/dev/styleguide` route not built (it was later, in #78).
 >
 > **Rev 2 (2026-07-15):** a post-migration audit plus design rulings
 > resolved Q1 (warm *borders* only, via gold-850) and Q2 (keep), and

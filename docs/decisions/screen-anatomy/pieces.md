@@ -1,6 +1,6 @@
 # Pieces
 
-Ruled by the owner on 2026-11-10, from the first round of mockups on the private canvas (linked under "Still open"). Not built yet.
+Ruled by the owner on 2026-11-10, from the first round of mockups on the private canvas (linked under "Still open"). Built in #78 and #80.
 
 - **Player shapes, in seat order: Lavender diamond, Peridot triangle, Rose square, Sapphire drop, Turquoise gem.** Chosen one by one for how well each reads, not as a themed set: the owner judged that players wouldn't notice a theme (gem cuts, heraldic charges). Seats 1 to 3, at almost every table, get the three crispest shapes; the drop, the shape nearest the round status dot at 10px, goes to seat 4; the gem, the most detailed, goes last. Blue with a drop of water is a happy pairing. The owner ruled out the crescent, hexagon, billet, marquise and chevron by eye. Left out of the rest: the inverted triangle and the pile (seat 2's triangle flipped), the lozenge (a narrower diamond) and the emerald cut (near the square at 12px). Shapes are sized to look equally heavy, so the square is drawn slightly smaller; the screens keep tuning that.
 - **The waiting glyph is the clock.** The hourglass says "waiting" better but didn't read as an hourglass at 16px; the clock reads most clearly. No clock mark existed elsewhere, since deadlines appear only as words, so a future deadline mark can't be a clock. Also rejected: a candle.

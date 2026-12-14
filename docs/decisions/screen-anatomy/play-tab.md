@@ -1,6 +1,6 @@
 # Play tab
 
-Ruled by the owner on 2026-11-10, from the second round of mockups (your move, waiting on otto, a war band, and the war's panel). Not built yet.
+Ruled by the owner on 2026-11-10, from the second round of mockups (your move, waiting on otto, a war band, and the war's panel). Built in #86 (the Play pane) and #89 (the war band and panel).
 
 - **The player row never wraps; it scrolls sideways.** It's one line, scrolled by touch, with no scrollbar and a fade on whichever edge has more, and each name shortens to fit within a set width. That's how the table page already works, and it was built when Home and Help still shared the line, so with the full width it scrolls less. Rejected: wrapping onto a second line at five players (about 52px more, on the screen that matters most).
   - **At five players the row's chips take 8px side padding, not 12** (owner, 2026-12-12). Measured at 375px with five ordinary names (Margaret, Theo, Rosalind, Ben, Alexander, your clock showing), the row overflowed by 101px; 8px padding takes 40px of that, and five short names (alice to eve) now fit outright. The clock's window follows the padding (`--row-chip-pad`). Rejected: the gap between chips 8px → 4–6px (8–16px more; crowds the bordered chips and invites mis-taps), and the 8px edge gutter → 4px (8px, only at the scroll's ends, and the row stops lining up with the columns). Even with all three cuts (64px), five ordinary names still scroll on a 375px phone.

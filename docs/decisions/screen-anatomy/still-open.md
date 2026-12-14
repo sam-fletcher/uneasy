@@ -1,6 +1,6 @@
 # Still open
 
-- **The migration is split into pieces** (2026-11-11), tracked as `redesign-*` items in the repo's tracker. How it runs:
+- **The migration is split into pieces** (2026-11-11), tracked as `redesign-*` items in the repo's tracker. **Done:** the last piece merged in #163 (2026-11-30), and no file still carries the `tokens: not migrated` marker. How it ran:
   - **The live app may look mixed while it runs.** `main` deploys itself, so each piece goes live when merged. The palette moves everywhere in the first piece; the layout changes screen by screen. Between the shell and the Play pieces, the Waiting On bar and the way into wars sit at the top of Play as stopgaps. The Main Event table page finishes first. Rejected: one long branch merged at the end, which means weeks of conflicts and no player sees anything until it's done.
   - **Screens that were never mocked up are migrated by the rulings.** Each PR has before-and-after screenshots at 375px, and a question file for anything the rulings don't settle. The Prologue is the exception: its track codes were left for mockups, so it gets one more short round before its piece. The canvas is private to the owner: https://claude.ai/artifact/VAhtWKwgmmLWmu3NspP45x.
   - **`/dev/styleguide` ships to the live site, linked from nowhere,** so the owner can check the pieces on a real phone. It holds no game data and nothing private.

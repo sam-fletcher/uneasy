@@ -1,6 +1,6 @@
 # Foundations
 
-Ruled by the owner on 2026-11-09, in two rounds. Not built yet. Pixel values, shades and radii are starting points that the mockups tune; what's ruled is the number of steps and the job of each.
+Ruled by the owner on 2026-11-09, in two rounds. Built in #75 (the tokens and the guard test) and the redesign pieces after it. Pixel values, shades and radii are starting points that the mockups tune; what's ruled is the number of steps and the job of each.
 
 - **Five text sizes, each with a job.** Label 12 (timestamps, uppercase labels); small 14 (secondary lines, log lines, chip names, tab labels, finished steps); body 16 (chat, step text, every input); heading 18 (the open step's heading, sheet titles, the title bar); title 22 (page titles). The hero keeps its display size. Nothing goes below 12px: a serif's fine strokes break up at 10px on a phone. Body is 16 because iPhone Safari zooms the whole page when an input under 16px is focused, which is why the chat input already was. A sixth size needs a reason. Before: about 40 sizes in 401 declarations, the ten commonest between 11 and 16px, some under half a pixel apart, the smallest 9.6px.
 - **Six gaps: 4, 8, 12, 16, 24, 32.** Grouping by closeness only reads if the gaps are visibly different, and that grouping is what lets boxes go. Before: about 40 lengths, the common ones 4, 4.8, 5.6, 6.4, 8 and 9.6px.

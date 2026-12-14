@@ -1,6 +1,6 @@
 # Screen anatomy
 
-Ruled by the owner on 2026-11-08, in an interview that began from three complaints: the header's second row, the Waiting On bar, and the play area during plan resolution. **None of this is built yet.** The table page still has the two-row header, the Waiting On bar, the rail and the chat strip. Work on the table page should move toward what's below, not away from it.
+Ruled by the owner on 2026-11-08, in an interview that began from three complaints: the header's second row, the Waiting On bar, and the play area during plan resolution. **Built** in the redesign pieces, PRs #75 to #163 (2026-11-11 to 2026-11-30): the two-row header, the Waiting On bar, the rail and the chat strip are gone. Blocks ruled later say where they were built.
 
 One file per block, in the order they were ruled. A code comment citing `DECISIONS "<block>"` or `DECISIONS, Screen anatomy, "<block>"` means the file of that name here.
 

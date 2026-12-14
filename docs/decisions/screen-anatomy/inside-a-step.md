@@ -1,6 +1,6 @@
 # Inside a step
 
-Ruled by the owner on 2026-11-24, from the sixth round of mockups (sub-headings in Propose Decree and Liaise, the set piece, facts about a plan, quoted text, and the step heading) and a second pass. Not built yet. This settles the open questions on lines between sub-steps, a lead line's gap from its group, and the step heading's wording.
+Ruled by the owner on 2026-11-24, from the sixth round of mockups (sub-headings in Propose Decree and Liaise, the set piece, facts about a plan, quoted text, and the step heading) and a second pass. Built in #126 (the inline-text components) and #127. This settles the open questions on lines between sub-steps, a lead line's gap from its group, and the step heading's wording.
 
 - **A sub-heading is a small deep-gold label: 12px, uppercase, letter-spaced.** It names one part of the step. The sentences under it stay at body size, because players read them to act. It uses the label size for its documented job, so there's no sixth size. Rejected: the sentences dropping to 14px secondary (it shrinks the text that matters), and the sub-heading in deep gold at 16px (too close to the step heading).
 - **A field's prompt is a label (14px, secondary), not a heading:** "Rows until you meet again" (it said "…, or 0 to part ways" until "Part ways" became its own choice, 2026-12-05). One class was doing three jobs.

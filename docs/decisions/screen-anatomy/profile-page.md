@@ -1,6 +1,6 @@
 # Profile page
 
-Ruled by the owner on 2026-11-11, from the fifth round of mockups (the profile page on a phone, with its list of tables). Not built yet. This settles the "profile table cards" item that was left open on 2026-11-08.
+Ruled by the owner on 2026-11-11, from the fifth round of mockups (the profile page on a phone, with its list of tables). Built in #79. This settles the "profile table cards" item that was left open on 2026-11-08.
 
 - **Each table is a tappable row with a caret, with lines between rows and no card box.** The page's sections lose their boxes too. Both apply Foundations: a box marks a thing you can touch, a tappable row is marked by its caret, and sections get a heading and space.
 - **A row's first line is the table's own title,** the same words its title bar shows: "Row 6 · Seek Answers", "Row 6 · Scene", "Prologue · Asset Creation", "Lobby", "Game over". It says what you'll find when you open the table, in the words you'll see there. Cost: the server must send each table's row and plan, and the Prologue's step, since today the list sends only the phase. Rejected: the phase alone in small capitals ("MAIN EVENT"), which needs no server change but says much less, and today's violet badge (violet is retired, and a bordered badge is a chip shape on something inert).

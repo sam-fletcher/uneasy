@@ -1,6 +1,6 @@
 # Colour
 
-Ruled by the owner on 2026-11-09 and 2026-11-10, in five rounds that began from a list of the concepts players must recognise, ranked by how often and how urgently. Not built yet. Hex values are starting points that the mockups tune; what's ruled is each colour's job and the rule behind it.
+Ruled by the owner on 2026-11-09 and 2026-11-10, in five rounds that began from a list of the concepts players must recognise, ranked by how often and how urgently. Built in #75 (the palette) and #78 (the player shapes and the house marks). Hex values are starting points that the mockups tune; what's ruled is each colour's job and the rule behind it.
 
 - **Who a colour points at:** bright gold is you, a player's colour is them, no colour is the rules, and deep gold is the game itself. Each meaning colour has one meaning: red, something is lost or could be; orange, careful; green, it worked, or someone's online; blue, something to gain, or information. **Amended 2026-12-01:** red also means, as a badge, something needs you; blue also means new since you looked (Marks). The concept list behind this was accepted in broad strokes, as rules that generalise rather than a complete inventory.
 - **Colour is never the only signal.** Every meaning colour comes with a word, and every player colour with a shape. It's a check the mockups run, not a headline rule (WCAG "use of colour"). It's also why two known colour-blind near-matches are tolerated: Lavender against the take blue (ΔE 4.6), and Peridot against the bright gold and the warning orange (about 7.5).

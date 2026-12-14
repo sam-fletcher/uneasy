@@ -1,6 +1,6 @@
 # Screens outside a plan
 
-Ruled by the owner on 2026-11-27 and 2026-11-28, from the eighth round of mockups and a second pass: the lobby, the Prologue's stages, the Shake-Up, the ending vote and the end. Not built yet. No real game had passed Row 1, so nothing here retrains a player.
+Ruled by the owner on 2026-11-27 and 2026-11-28, from the eighth round of mockups and a second pass: the lobby, the Prologue's stages, the Shake-Up, the ending vote and the end. Built in #151 (the Prologue) and #152 (the lobby, the Shake-Up, the ending vote and the end). No real game had passed Row 1, so nothing here retrains a player.
 
 - **Every Play screen opens with the step heading, in every phase:** the who-line, then one heading, as a plan step does. A screen draws no heading of its own. Only when the game waits on nobody (the end) is there no who-line, and the heading then names what the screen shows. This extends the 2026-11-24 step heading to every screen, so "is it my move?" is answered in the same place everywhere. It replaces the stopgap that stacked two headings on each of these screens. **The test:** a Play screen has one deep-gold 18px line. If a second appears, one of them goes.
 - **The headings are short phrases that read the same to whoever is owed them and whoever watches:**

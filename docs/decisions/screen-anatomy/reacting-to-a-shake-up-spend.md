@@ -1,6 +1,6 @@
 # Reacting to a Shake-Up spend
 
-Ruled by the owner on 2026-12-03, in round 21 of the mockups (canvas page `r21`; row 0 is the reaction as built, rows 13–15 the chosen screens, `R21-130` to `R21-154`). The rules behind it (sealed rounds, counteracts at the ends, who pays) are in the rulings file under "Shake-Up" and in ADR-008's 2026-12-03 amendment. Not built yet: the repo's tracker carries it as `shakeup-sealed-rounds` and `shakeup-react-screen`.
+Ruled by the owner on 2026-12-03, in round 21 of the mockups (canvas page `r21`; row 0 is the reaction as built, rows 13–15 the chosen screens, `R21-130` to `R21-154`). The rules behind it (sealed rounds, counteracts at the ends, who pays) are in the rulings file under "Shake-Up" and in ADR-008's 2026-12-03 amendment. Built in #281.
 
 - **The headings:** "React to the choice" for every reactor, "Pay or abandon the choice" for the spender. These replace "React to the spend" and "Commit the spend" in the list of step headings above.
 - **The order:** About the Shake-Up (shut), the act track, What can happen? (shut, since it's specific to each act; the two explainers became one under the act track on 2026-12-04, below), then three gold sub-headings: THE CHOICE (the announcement and its card), TOKENS FOR ESTEEM (the act's name), CHANGE THE COST. The spender's last section is THE EXTRA COST. The choice comes under the heading that names it, and the tokens sit right above the line that spends them, so tokens, line, stepper and button fit one screen-height once scrolled to (`R21-143`, `R21-150`).

@@ -17,7 +17,7 @@
 > complete).
 
 > **Amended 2026-12-03 (owner, design board r21): reacting is sealed rounds.**
-> Not built yet (the repo tracker's `shakeup-sealed-rounds`). It changes §1,
+> Built in #281. It changes §1,
 > §2's gate and §4 ruling 5; the rest stands.
 >
 > - **§4 ruling 5 is replaced.** Reactors no longer adjust one token at a time

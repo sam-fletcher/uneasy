@@ -1,6 +1,6 @@
 # The blue dot on changed assets
 
-Ruled by the owner on 2026-12-05, on the same canvas, page `p2` (row 0 as built: alice tore bob's note and learned his secret, bob added a note, and nothing said so). Nothing marked a change to an asset: a secret learned by a take, a break or a plan only turned a struck eye into an open one on the shut card. Not built yet.
+Ruled by the owner on 2026-12-05, on the same canvas, page `p2` (row 0 as built: alice tore bob's note and learned his secret, bob added a note, and nothing said so). Nothing marked a change to an asset: a secret learned by a take, a break or a plan only turned a struck eye into an open one on the shut card. Built in #304.
 
 - **Three layers, each the blue "new" dot: the retinue's chip, the shut card, and the changed line inside it.** The dot goes on the chip of whichever retinue now holds the changed asset: after a break, the other player's chip; after a take, your own. Opening the retinue clears the chip's dot; the cards keep theirs, as the Public Record tab clears when its sub-tab opens while each new law keeps its own.
 - **What lights it: an added note, a tear (the one that destroys an asset included), a learned secret, and an asset newly in a retinue** (created, taken, introduced). Not edits, and never your own changes ("What you write or edit yourself is never new to you"). A tear is the change a player most needs to see on their own asset.
