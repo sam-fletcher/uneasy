@@ -946,7 +946,7 @@ func srCommitTakeConsent(
 	// whoever receives what the preparer gains: a resolved Make Demands keep_assets
 	// winner, else the preparer. That holds whoever asks, because on a make the
 	// asker is whoever acts for the preparer, and a perform_steps stand-in asks on
-	// the preparer's behalf, not for themselves. Sources, in the private rulings
+	// the preparer's behalf, not for themselves. Sources, in the rulings
 	// file: a stand-in replaces the preparer one-to-one, and keep_assets gives its
 	// winner what the preparer would gain (Make Demands); and a stand-in makes the
 	// choices while the plan, and so its outcome, stays the preparer's (design

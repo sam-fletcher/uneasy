@@ -19,7 +19,7 @@ package handler
 //
 // What this does NOT do is let a player re-aim a target that is still valid.
 // That is a different, voluntary power which would put a gate on every plan
-// (adr/DESIGN_PRINCIPLES.md principle 3); it is an open question for the owner.
+// (design principle 3); it is an open question for the owner.
 //
 // Shape, shared by every plan that opts in (TargetReAimer):
 //

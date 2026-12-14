@@ -273,7 +273,7 @@ func (saHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
 // (CanComplete holds it until every committed pick is performed or forfeited).
 // Seek Answers has no embedded scene to play out, and the follow scene is a separate step
 // after resolution, so the preparer's "Complete plan" click only agreed to what the
-// server had already checked (DESIGN_PRINCIPLES.md principle 3). Every extra route
+// server had already checked (design principle 3). Every extra route
 // is wrapped (withAutoComplete), since the last step can be any of them.
 func (saHandler) AutoCompleteAfterChoice(_ *dbgen.Plan, _ *ResolutionData) bool {
 	return true

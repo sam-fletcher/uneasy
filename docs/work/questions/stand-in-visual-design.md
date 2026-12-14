@@ -1,6 +1,6 @@
 ---
 title: "How does the screen show that a Make Demands winner has taken over part of someone else's plan?"
-checked: "Decisions, round 16: stand-ins need nothing special in a watcher's copy, because the stand-in is the one in \"Waiting on\". That settles whose copy it is, not how the take-over looks. Decisions, \"Make Demands in the log\": the log line names the demander and the preparer's character; it covers the log, not the plan screen. Design principle 9 (private): it says which steps go to the winner and which facts stay the preparer's, not how either is drawn. DemandBanner.svelte draws the demand as plain sentences by design (\"plain rules, so no box and no colour\"). No board has drawn the stand-in: the owner raised it on 2026-12-08 as never designed."
+checked: "Decisions, round 16: stand-ins need nothing special in a watcher's copy, because the stand-in is the one in \"Waiting on\". That settles whose copy it is, not how the take-over looks. Decisions, \"Make Demands in the log\": the log line names the demander and the preparer's character; it covers the log, not the plan screen. Design principle 9: it says which steps go to the winner and which facts stay the preparer's, not how either is drawn. DemandBanner.svelte draws the demand as plain sentences by design (\"plain rules, so no box and no colour\"). No board has drawn the stand-in: the owner raised it on 2026-12-08 as never designed."
 ---
 
 Raised by the owner on 2026-12-08. A Make Demands winner can take control of parts of another

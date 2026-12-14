@@ -206,7 +206,7 @@ func (spHandler) ApplyChoice(
 	}
 
 	// "Keep your head down" is capped at one pick, a deliberate deviation from the
-	// book's repeatable options (DESIGN_PRINCIPLES.md principle 7: the table's
+	// book's repeatable options (design principle 7: the table's
 	// disapproval is what keeps a repeat in check, and online it is far weaker).
 	// The picker enforces it too, but a hand-made request must not repeat it. This
 	// runs before anything is applied, so a rejected request leaves no effect and
@@ -374,7 +374,7 @@ func (spHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
 // (CanComplete holds it until every committed pick is performed or forfeited).
 // Spread Propaganda has no embedded scene to play out, and the follow scene is a separate step
 // after resolution, so the preparer's "Complete plan" click only agreed to what the
-// server had already checked (DESIGN_PRINCIPLES.md principle 3). Every extra route
+// server had already checked (design principle 3). Every extra route
 // is wrapped (withAutoComplete), since the last step can be any of them.
 func (spHandler) AutoCompleteAfterChoice(_ *dbgen.Plan, _ *ResolutionData) bool {
 	return true

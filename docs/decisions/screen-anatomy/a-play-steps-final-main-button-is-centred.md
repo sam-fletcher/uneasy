@@ -1,0 +1,3 @@
+# A Play step's final main button is centred (owner, 2026-12-12)
+
+Raised on the Laws, rumors and tones board, where the link moves away from the button below it: a lone main button sat at the right on the claim sheet, at the left on the plans' steps, centred in the Shake-Up and full width on the roll. The owner, on seeing Seek Answers' and the scene's steps (`LR6-01`, `LR6-11`): the screens look better with it centred. **The rule:** the button that finishes a step in the Play pane sits centred under the step. Exceptions are where the button belongs to a part of the step rather than the whole, such as the asset creation panel's; the builder lists any they find for the owner. The step button row (a main button with its way out) is unchanged. Built in #474.

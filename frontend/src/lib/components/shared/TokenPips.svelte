@@ -1,5 +1,5 @@
 <!-- shared/TokenPips.svelte
-  Each player's tokens for the act as a row of pips (round 21, 2026-12-03; the private decisions
+  Each player's tokens for the act as a row of pips (round 21, 2026-12-03; the decisions
   file, "Reacting to a Shake-Up spend"). The row is the player's name (their shape, "You" on the
   screen player's own row, the waiting clock beside it) and then every token they had for the spend,
   emptying from the right:

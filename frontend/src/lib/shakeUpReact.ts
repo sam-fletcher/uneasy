@@ -1,7 +1,7 @@
 // shakeUpReact.ts
 // The Shake-Up's reaction and pay screens, as data. Pure (no Svelte, no state), so what the screen
 // draws is unit-tested through numbers and not through markup. Ruled on design board r21
-// (2026-12-03): the private decisions file, "Reacting to a Shake-Up spend".
+// (2026-12-03): the decisions file, "Reacting to a Shake-Up spend".
 //
 // The server is authoritative. `splitMove` mirrors game.SplitShakeUpMove so the screen can say,
 // before a pick is sent, what the stepper's number would do; the server then does the same sum

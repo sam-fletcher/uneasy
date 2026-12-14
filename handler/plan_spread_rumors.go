@@ -407,7 +407,7 @@ func srLeverageSubject(
 
 // srLogGloat posts option (e): "Reveal yourself as the source of the rumor. Relish
 // in its glory." It is an expressive beat with no mechanical effect — it does NOT
-// touch attribution (DESIGN_PRINCIPLES.md principle 5; FINDINGS Q1) — so the log
+// touch attribution (design principle 5; FINDINGS Q1) — so the log
 // line is the whole of what it does, and is written to be conspicuous. The gloater
 // is named as a player: the players always know. If the same batch also hides the
 // source, the gloating happens where the court can't see it.
@@ -524,7 +524,7 @@ func (srHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
 // (CanComplete holds it until every committed pick is performed or forfeited).
 // Spread Rumors has no embedded scene to play out, and the follow scene is a separate step
 // after resolution, so the preparer's "Complete plan" click only agreed to what the
-// server had already checked (DESIGN_PRINCIPLES.md principle 3). Every extra route
+// server had already checked (design principle 3). Every extra route
 // is wrapped (withAutoComplete), since the last step can be any of them.
 func (srHandler) AutoCompleteAfterChoice(_ *dbgen.Plan, _ *ResolutionData) bool {
 	return true

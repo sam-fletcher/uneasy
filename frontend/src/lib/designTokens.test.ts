@@ -8,7 +8,7 @@ import { join, relative } from 'node:path';
  * --color-* token or, for one-offs with no role, a primitive step.
  *
  * If this test fails: find the right token in src/app.css (primitives are
- * listed as ramps; adr/009-design-tokens.md has the full map). A genuinely
+ * listed as ramps; docs/decisions/adr-009-design-tokens.md has the full map). A genuinely
  * new colour means adding a primitive step there — never a literal here.
  */
 

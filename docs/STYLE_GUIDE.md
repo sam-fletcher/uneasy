@@ -1,7 +1,7 @@
 # Style guide
 
 The living reference for Uneasy's visual language. Decision history lives
-in `adr/009-design-tokens.md` (colour architecture) and the git log; this
+in `docs/decisions/adr-009-design-tokens.md` (colour architecture) and the git log; this
 file is what you consult while building.
 
 Every screen is on the tokens below, and guard tests hold it there: a colour

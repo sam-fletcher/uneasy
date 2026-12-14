@@ -14,7 +14,7 @@
       spent on both sides), and the spender commits — once the window has
       closed — to lock in the final cost and trigger the mechanical effect.
 
-  Headings (Round 8, "Screens outside a plan" in the private decisions file):
+  Headings (Round 8, "Screens outside a plan" in the decisions file):
   the screen draws none. The table page draws the who-line and the one heading
   above it ("Roll for tokens", "Spend a token", "React to the choice", "Pay or
   abandon the choice"), so the step's own headings, "Shake-Up" and "Your tokens: N"
@@ -27,7 +27,7 @@
   spender ("Reacting to a Shake-Up spend" in the decisions file; boards R21-150 to
   R21-155). The token rows (pip rows; step 1's roll lists counts) are the screens' before and after the spend.
 
-  One screen for everyone (round 16, "Several players acting" in the private decisions
+  One screen for everyone (round 16, "Several players acting" in the decisions
   file): the player the game waits on sees their own live screen; every other player sees a
   grey, inert copy of the FIRST waiting player's screen, drawn AS that player (their tokens, their
   words, "you" included). `screenPlayerID` is the player the screen is drawn as: the viewer

@@ -1,6 +1,6 @@
 ---
 title: "How should the chat line read when one claim has two slots with no asset?"
-checked: "Private DECISIONS, 'Points replace ANY: the screens' (Q3): it fixes the one-slot line, 'alice gained no asset, and 16 on every track'. RULINGS says each such slot scores 16 or 8. Neither says how a claim with two such slots, or the 8-point case, reads."
+checked: "DECISIONS, 'Points replace ANY: the screens' (Q3): it fixes the one-slot line, 'alice gained no asset, and 16 on every track'. RULINGS says each such slot scores 16 or 8. Neither says how a claim with two such slots, or the 8-point case, reads."
 ---
 
 The build keeps one line per claim, as the ANY line was, with the points summed:

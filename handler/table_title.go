@@ -83,7 +83,7 @@ func titlePlan(game *dbgen.Game, plans []dbgen.Plan, recent *dbgen.Plan, scenes 
 // titleScene reports whether a Main Event row's title says "Scene" instead of
 // a plan's name: the row state is scene_setting or scene_active, the focus
 // player's turn-scene being set up or played out. That includes a plan's own
-// follow-scene (owner, "Screens outside a plan" in the private decisions file,
+// follow-scene (owner, "Screens outside a plan" in the decisions file,
 // 2026-12-07).
 //
 // The plan's name holds only while the plan is resolving, and no scene ever

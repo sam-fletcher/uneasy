@@ -1,7 +1,7 @@
 package handler
 
 // asset_news.go — the blue "new" dot on changed assets (owner, 2026-12-05; the
-// private DECISIONS file, Screen anatomy, "The blue dot on changed assets").
+// DECISIONS file, Screen anatomy, "The blue dot on changed assets").
 //
 // A change to an asset is recorded as one asset_news row (migration 069) where
 // it happens, and each player's client asks for the changes it hasn't looked at.

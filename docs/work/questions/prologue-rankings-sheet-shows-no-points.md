@@ -1,6 +1,6 @@
 ---
 title: "Should the Rankings sheet and the end screen show the Prologue's scores and tie lines?"
-checked: "The private decisions file, 'Points replace ANY: the screens', and the ranking item's brief: both say the closing's final board and the Rankings sheet should read the same as the live board. The rulings, 'Points replace the ANY bidding': the points are a Prologue device that sets the first ranks, with nothing said about them after it. No ruling says what a number or a tie line means once Main Event plans have moved the ranks."
+checked: "The decisions file, 'Points replace ANY: the screens', and the ranking item's brief: both say the closing's final board and the Rankings sheet should read the same as the live board. The rulings, 'Points replace the ANY bidding': the points are a Prologue device that sets the first ranks, with nothing said about them after it. No ruling says what a number or a tie line means once Main Event plans have moved the ranks."
 ---
 
 The brief for the ranking item said the closing's final board and the Rankings sheet should read

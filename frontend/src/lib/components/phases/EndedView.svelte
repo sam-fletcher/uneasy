@@ -11,7 +11,7 @@
   and a player at rank 2 keeps a 2 even where a dummy holds the 1 (the board
   leaves the dummies' ranks empty). Assets are shown because they measure how a
   player did as much as ranks do. (Round 8, "Screens outside a plan" in the
-  private decisions file.)
+  decisions file.)
 -->
 <script lang="ts">
 	import StandingsRecap from '#lib/components/shared/StandingsRecap.svelte';

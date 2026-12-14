@@ -93,7 +93,7 @@ function prologueStepName(step: PrologueRankingStep | null, round: number | unde
  * title reads "Row 6 · Scene" instead (owner, 2026-12-07, superseding the
  * 2026-11-27 ruling that a scene keeps the row's "Row 6"). The plan's name holds
  * only while the plan resolves (the row state is never a scene then); in the
- * post-scene step it comes back. The owner ruled the wording of these titles (the private
+ * post-scene step it comes back. The owner ruled the wording of these titles (the
  * decisions file, "Screens outside a plan", 2026-11-27 and 2026-11-28; the
  * Prologue's first step renamed 2026-12-07): "Lobby", "Prologue ·
  * Round 2", "Prologue · Closing", "Row 6 · Seek Answers", "Row 7 · Ending

@@ -1,6 +1,6 @@
 ---
 title: "Should chat messages take reactions (a quick +1 or emoji without a post)?"
-checked: "The private decisions file, Chat and the action log: 'Editing a chat message' (2026-12-05) defers reactions as their own question, and 'Pings' says only a ping reminds among non-turn events. Notifications says notifications exist to unblock a game. None says whether reactions exist, which ones, or how they look."
+checked: "The decisions file, Chat and the action log: 'Editing a chat message' (2026-12-05) defers reactions as their own question, and 'Pings' says only a ping reminds among non-turn events. Notifications says notifications exist to unblock a game. None says whether reactions exist, which ones, or how they look."
 ---
 
 Deferred by the owner on the chat pings and editing board (2026-12-05), not rejected. A

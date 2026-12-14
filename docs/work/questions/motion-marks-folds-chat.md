@@ -1,6 +1,6 @@
 ---
 title: "Do the red badge and blue dot, a finished step folding shut, and an arriving chat message move?"
-checked: "The private decisions file, Screen anatomy > Motion (2026-12-11): the general motion rules (motion only for a change made while watching, each part at its own pace, a flourish only for the viewer, nothing jumps or crosses, reduced motion as 120 ms fades) apply, but the owner set these three pieces aside to keep the board to the chip clock and the who-line."
+checked: "The decisions file, Screen anatomy > Motion (2026-12-11): the general motion rules (motion only for a change made while watching, each part at its own pace, a flourish only for the viewer, nothing jumps or crosses, reduced motion as 120 ms fades) apply, but the owner set these three pieces aside to keep the board to the chip clock and the who-line."
 ---
 
 Set aside by the owner on the Motion board (2026-12-11), not rejected. Each snaps in one frame today. Pass 1

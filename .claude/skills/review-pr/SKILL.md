@@ -110,10 +110,11 @@ partial; what the diff does that wasn't asked for (scope creep — the
 session should have noted it, not fixed it); what looks done but done
 wrong. Quote the brief for each."
 
-**Rules and design.** Pass it the private paths: the rules files for each
+**Rules and design.** Pass it the paths: the private rules files for each
 plan or phase the diff touches, the rulebook (read pages as images with
 the render script; the book is the final word where files disagree), the
-design principles, the rulings and decisions files, and the memory index,
+READMEs of `docs/design-principles/`, `docs/rulings/` and `docs/decisions/`
+(each says which file covers what), and the memory index,
 which together hold the owner's past rulings — without them the reviewer
 will flag a ruled deviation as a mistake. "Where does the change
 depart from the rules as written, or simplify them? Where did the session

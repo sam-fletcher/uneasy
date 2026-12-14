@@ -1,5 +1,5 @@
 // chatEdit.ts — editing your latest chat message, copying a message, and what
-// "as shown" means for both (owner, 2026-12-05; rulings in the private decisions
+// "as shown" means for both (owner, 2026-12-05; rulings in the decisions
 // file under "Chat and the action log": "Editing a chat message"). The pure half:
 // no DOM, so each rule can be tested on its own.
 //

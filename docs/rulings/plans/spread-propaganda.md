@@ -1,0 +1,8 @@
+# Spread Propaganda
+
+- **On a mar, "keep your head down" and counter-propaganda are each capped at one.** This is a deliberate deviation (principles 6 and 7).
+- **Counter-propaganda: the top interferer states a message and rolls, or declines** (principle 6 register).
+- **A declined counter-propaganda still spends the preparer's pick.** The pick gives the top interferer the chance to roll ("They may make a roll now", p.58), and declining is their choice. [as built; confirmed by the owner 2026-11-26]
+- **Counter-propaganda comes after the preparer's other mar steps (owner, 2026-11-30).** The book lists the chosen options in no order. Its "They may make a roll now" (p.58) is read as at once rather than after a plan's delay, not as before everything else. The counter is a whole roll with its own aid and interference, so it waits until the preparer's own steps are done: one plan on screen at a time, and the flop lands before the rival answers it. See "The game waits on one step at a time". Built in PR #188 (2026-12-01).
+- **A mar short of targets is done once every valid pick is made (owner, 2026-12-02).** With fewer valid picks than the budget (one peer, a budget of four), submitting them all ends the step. It follows from every depletable pick having a forfeit route and pickers capping at live targets (Plans in general); Seek Answers doesn't carry a shortfall forward either. [as built, confirmed]
+- **A tie for the top interferer goes to the better esteem rank, then the lower player id, and the picker says so (owner, 2026-12-02).** A table can track rank (principle 7), and it adds no step (principle 3). [as built, confirmed]

@@ -1,6 +1,6 @@
 ---
 title: "Main buttons move to the middle and outline buttons stay. Is that right where the two are related?"
-checked: "Read the private decisions file's 'A Play step's final main button is centred' (main buttons; a main button with its way out is unchanged) and 'The square buttons'. Neither covers a way out that sits on its own line, or a row that is sometimes one button."
+checked: "Read the decisions file's 'A Play step's final main button is centred' (main buttons; a main button with its way out is unchanged) and 'The square buttons'. Neither covers a way out that sits on its own line, or a row that is sometimes one button."
 ---
 
 Built by the rule as written. Five places to look at:

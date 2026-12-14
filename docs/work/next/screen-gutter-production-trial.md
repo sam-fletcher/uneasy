@@ -17,7 +17,7 @@ the convention and was chosen knowingly. The owner will use the live app for a
 while and say whether anything feels too close to the edge. Nothing to build
 until then.
 
-If it does, the options that were weighed are in the private decisions file
+If it does, the options that were weighed are in the decisions file
 under "One screen gutter" (words at 16px with boxes at 8px; 16px for
 everything). Either one means measuring the Main Event first: its plan panels'
 one-line and one-height promises were measured against a 344px box.

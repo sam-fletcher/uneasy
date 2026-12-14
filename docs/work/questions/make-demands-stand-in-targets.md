@@ -1,6 +1,6 @@
 ---
 title: "Whom may a Make Demands stand-in aim a step at: themselves, the preparer, or anyone the preparer could?"
-checked: "Rulings, Make Demands (private): a perform-steps winner makes the preparer's choices and steps, and what a step uncovers goes to the preparer (principle 9). Neither says whether the winner's targets are judged from the preparer's seat or their own. The owner looked at the Seek Answers cases on 2026-12-13 and wanted them thought through together, across plans, rather than ruled one at a time."
+checked: "Rulings, Make Demands: a perform-steps winner makes the preparer's choices and steps, and what a step uncovers goes to the preparer (principle 9). Neither says whether the winner's targets are judged from the preparer's seat or their own. The owner looked at the Seek Answers cases on 2026-12-13 and wanted them thought through together, across plans, rather than ruled one at a time."
 ---
 
 A Make Demands winner who performs a plan's steps picks targets on the

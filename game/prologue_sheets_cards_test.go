@@ -9,7 +9,7 @@ import "testing"
 // tile takes at most one asset any other tile made.
 //
 // Laws & Rumors departs from its printed cards on purpose (three tiles); the
-// reasoning is in the private rulings file, section "Prologue".
+// reasoning is in the rulings file, section "Prologue".
 
 // cardKey names a card for comparison, e.g. "HJ" for the jack of hearts.
 func cardKey(c Card) string { return string(c.Suit) + c.Value }

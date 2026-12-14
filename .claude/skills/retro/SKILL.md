@@ -61,7 +61,7 @@ instruction only works if it's read and followed:
    `writing-for-agents`.
 4. **Memory**: a fact the session needed that memory lacked or had wrong; a
    correction the owner gave that should hold in future sessions. A
-   correction about game *design* belongs in the design principles instead
+   correction about game *design* belongs in `docs/design-principles/` instead
    — propose it there, or a `grilling` session if it's unsettled.
 5. **`CLAUDE.md`** (public, or the private one): only a pointer to where
    something lives. Everything in it is loaded every turn, so it also earns
@@ -90,6 +90,6 @@ Don't make the changes in the retro. The owner picks; each accepted change
 becomes either a quick edit (memory, a skill line) or a new item file in
 `docs/work/next/`.
 
-Transcripts quote the private rules and design principles, and the tracker,
-skills and CLAUDE.md are public: anything you write there paraphrases, and
-points at no private file.
+Transcripts quote the private rules, and the tracker, skills and CLAUDE.md
+are public: anything you write there paraphrases the rules, and points at no
+private file.

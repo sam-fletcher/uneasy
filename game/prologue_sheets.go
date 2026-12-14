@@ -225,7 +225,7 @@ var hailingFromSheet = []PrologueChoice{
 // representing the benefit your character gains from the law/rumor. Card
 // pairs transcribed from PROLOGUE_CARDS.md. No rulebook descriptions.
 // True Rumor, Old Rumor and Fresh Rumor depart from the printed sheet on
-// purpose, so no two tiles share both cards; see the private rulings, "Prologue".
+// purpose, so no two tiles share both cards; see the rulings, "Prologue".
 //
 
 var lawsRumorsSheet = []PrologueChoice{

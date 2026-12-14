@@ -1,6 +1,6 @@
 ---
 title: "Should the Prologue say why a take in round 3 of a two-player game is worth +0?"
-checked: "The private rulings, 'Points replace the ANY bidding' (the values: a take in round 3 at two players scores nothing) and the decisions file 'Points replace ANY: the screens' (Q2: a slot's number is what that slot alone scores, 0 for that take). The help is ruled to explain no number a screen already shows (Q11). Neither says whether the 0 itself is explained anywhere. None settles it."
+checked: "The rulings, 'Points replace the ANY bidding' (the values: a take in round 3 at two players scores nothing) and the decisions file 'Points replace ANY: the screens' (Q2: a slot's number is what that slot alone scores, 0 for that take). The help is ruled to explain no number a screen already shows (Q11). Neither says whether the 0 itself is explained anywhere. None settles it."
 ---
 
 At two players, a take in round 3 scores nothing. An opened tile draws that as "+0 POWER" (or

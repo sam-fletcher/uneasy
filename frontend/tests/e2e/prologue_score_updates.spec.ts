@@ -3,7 +3,7 @@ import { animationsDone, cleanupGameAfterEach, openPane, tableTitle } from './he
 import { claimTile, claimTurns, openPrologue, seatPlayers, seedPrologueLastClaim } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
 
-// "Prologue score updates" (owner, 2026-12-11; private DECISIONS, Screen anatomy), at 375px: the tile's own
+// "Prologue score updates" (owner, 2026-12-11; DECISIONS, Screen anatomy), at 375px: the tile's own
 // asset is a row in the opened tile, a claimed tile reads "held by", the live board has no tie line, and
 // the podium is in the title bar from the first round with a sheet that is the live board for the REAL
 // viewer, whoever's copy the Play pane draws. The claims are made over the API: the subject is the screens.

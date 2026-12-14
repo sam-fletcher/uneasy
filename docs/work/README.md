@@ -4,9 +4,11 @@ What's next and what's waiting on the owner, kept in the repo so progress
 lands in the same PR as the code it describes. `make tracker` prints the
 whole picture.
 
-Rulings, decisions and older history — the 12-plan UX audit's findings and
-the hand-over notes up to 2026-10-30 — are private and live outside the repo
-(see the private CLAUDE.md).
+Settled work lives elsewhere: rulings in [docs/rulings/](../rulings/README.md),
+decisions in [docs/decisions/](../decisions/README.md), design principles in
+[docs/design-principles/](../design-principles/README.md). Older history — the
+12-plan UX audit's findings and the hand-over notes up to 2026-10-30 — is
+private and lives outside the repo (see the private CLAUDE.md).
 
 ## One file per entry
 
@@ -17,7 +19,7 @@ the hand-over notes up to 2026-10-30 — are private and live outside the repo
 | [coord/](coord/) | coordinator's hand-over, until the next coordinator reads it | none |
 
 **Questions say what was checked.** Before you file one, read the rulings,
-design principles, decisions and ADR or style-guide sections it touches, then
+design principles, decisions and ADR or style-guide files it touches, then
 write in `checked:` what you read and why none of it settles the question.
 `make tracker-check` (part of `make check-fast`) fails a question without it.
 The question files already on `main` when this rule landed are frozen in

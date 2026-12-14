@@ -17,7 +17,7 @@ skill, also read [SKILL-MECHANICS.md](SKILL-MECHANICS.md).
 | `CLAUDE.md` (repo) and the private `CLAUDE.md` above it | A skill's body (behind its description) |
 | `MEMORY.md`, the memory index (one line per memory) | A memory file (behind its index line) |
 | Every model-invoked skill's `description` | `docs/DEVELOPMENT.md`, `docs/STYLE_GUIDE.md` and `docs/style/`, the tracker, notes |
-| Hook output (`sync_main.sh` runs on every prompt) | Design principles, rules files, `adr/` (private) |
+| Hook output (`sync_main.sh` runs on every prompt) | `docs/design-principles/`, `docs/rulings/`, `docs/decisions/`; rules files and `adr/archive/` (private) |
 
 A brief to a work session or a subagent is read the same way: it is the
 whole of what a fresh context knows.
@@ -120,9 +120,10 @@ owner merges".
 
 - **One home per meaning.** Here: workflow overview in `CLAUDE.md`;
   house rules in `work-session` §3; commands in `docs/DEVELOPMENT.md`;
-  visual rules in `docs/STYLE_GUIDE.md` and `docs/style/`; work state in the tracker; design
-  rulings in the private design principles; facts the repo can't show in
-  memory. Elsewhere, point. Two copies drift apart (the workflow docs
+  visual rules in `docs/STYLE_GUIDE.md` and `docs/style/`; work state in
+  the tracker; design rulings in `docs/design-principles/`, `docs/rulings/`
+  and `docs/decisions/`; facts the repo can't show in memory. Elsewhere,
+  point. Two copies drift apart (the workflow docs
   needed a whole commit, 11e622e, just to agree with each other again),
   and a meaning said twice reads as more important than it is.
 - **Leave lookups to the environment.** The Makefile, `--help`, the file

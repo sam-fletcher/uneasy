@@ -1,5 +1,5 @@
 <!-- phases/shakeup/ReactControls.svelte
-  What a reactor presses (round 21, 2026-12-03; the private decisions file, "Reacting to a Shake-Up
+  What a reactor presses (round 21, 2026-12-03; the decisions file, "Reacting to a Shake-Up
   spend"; boards R21-150 to R21-155): one -/+ row and the main button under the cost line.
 
     The row   the number sits on the same vertical axis as the line's centre and the button; the

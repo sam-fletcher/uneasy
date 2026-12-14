@@ -1,6 +1,6 @@
 ---
 title: "Should a war have more than two sides, and should joining a side need its members' consent?"
-checked: "Private rulings (Make War) and decisions (Screen anatomy, Out-of-turn actions, 2026-11-30) read: round 13 settled when an outsider joins, not which side or with whose agreement. Rulebook pp.49 and 68 read."
+checked: "Rulings (Make War) and decisions (Screen anatomy, Out-of-turn actions, 2026-11-30) read: round 13 settled when an outsider joins, not which side or with whose agreement. Rulebook pp.49 and 68 read."
 ---
 
 Raised by the round-13 design board (2026-11-30), and left out of it on purpose.
