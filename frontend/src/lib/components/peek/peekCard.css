@@ -1,5 +1,5 @@
-/* The shell both peek cards wear (PeekCard for an asset, RecordCard for the laws, rumors and
-   tones). A card is a game piece. It casts the sheet's shadow (the style guide's "only sheets
+/* The shell every peek card wears (PeekCard for an asset, RecordCard for the laws, rumors and
+   tones, TrackCard for a track's plans). A card is a game piece. It casts the sheet's shadow (the style guide's "only sheets
    cast shadows" names this too): it floats over the text it is about. The type is reset in
    full, since a peek can be drawn inside any surface. */
 .peek-card {

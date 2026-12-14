@@ -9,9 +9,11 @@
   20.
 
   The words are only as tall as the label, so the tap box is drawn by `::after` against the
-  column's head (the nearest positioned box): the column's whole width, and 32px tall from the
-  head's bottom up into the empty space over the board. It covers no other control and grows
-  nothing.
+  column's head (the nearest positioned box): the column's whole width, and the full 44px tall. It
+  can't grow up past the blank space over the board (the Now/After chips are just above), so it
+  hangs 32px up from the head's bottom and 12px down over the top of the rank-1 row, whose pieces
+  are not controls. It is stacked above that row, so a tap there reaches the heading. It covers no
+  other control and grows nothing.
 
   With no layer to draw a card in (a component test, a board with no sheet) it is the plain label.
 -->
@@ -80,9 +82,10 @@
 	.track-link::after {
 		content: '';
 		position: absolute;
+		z-index: 1;
 		right: 0;
-		bottom: 0;
+		bottom: calc(-1 * var(--space-3));
 		left: 0;
-		height: 32px;
+		height: var(--size-tap);
 	}
 </style>

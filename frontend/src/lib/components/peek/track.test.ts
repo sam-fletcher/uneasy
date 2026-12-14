@@ -56,6 +56,15 @@ describe("the board's headings", () => {
 	});
 });
 
+describe("the heading's tap box", () => {
+	it("is the full 44px tall, stacked above the rank-1 row it hangs over, so a tap there is the heading's", () => {
+		const css = declarations(styleOf(readFileSync(join(__dirname, 'TrackPeekLink.svelte'), 'utf8')));
+		const box = (prop: string) => css.find((d) => d.selector === '.track-link::after' && d.prop === prop)?.value;
+		expect(box('height')).toBe('var(--size-tap)');
+		expect(box('z-index')).toBe('1');
+	});
+});
+
 describe("the heading's colour", () => {
 	it('is deep gold where it presses, so its dots can be seen; the plain label stays faint', () => {
 		const css = (file: string) => declarations(styleOf(readFileSync(join(__dirname, file), 'utf8')));

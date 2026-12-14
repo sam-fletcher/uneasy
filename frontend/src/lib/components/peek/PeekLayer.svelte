@@ -270,7 +270,7 @@
 					maxHeight={current?.maxHeight ?? null}
 				/>
 			{:else if track}
-				<TrackCard {track} />
+				<TrackCard {track} maxHeight={current?.maxHeight ?? null} />
 			{/if}
 		</div>
 	{/key}

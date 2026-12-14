@@ -97,7 +97,10 @@ test("a track's heading opens its plans, and the card closes without the sheet",
 	const sheet = page.getByRole('dialog');
 	await animationsDone(page);
 	const knowledge = sheet.getByRole('button', { name: 'Knowledge plans' });
-	await knowledge.click();
+	// The tap box is 44px tall: it reaches 12px below the heading's hairline, over the rank-1 row.
+	// A tap 10px below the hairline, at the column's edge, is the heading's.
+	const head = (await knowledge.locator('xpath=ancestor::header').boundingBox())!;
+	await page.mouse.click(head.x + 4, head.y + head.height + 10);
 	const card = page.getByRole('group', { name: 'Knowledge plans' });
 	await expect(card.getByRole('listitem')).toHaveText([
 		'Make Introductions',

@@ -19,13 +19,17 @@
 	import { PLAN_SHORT, TRACK_ORDER } from '#lib/components/plans/shared.js';
 	import { TRACK_LABEL } from '#lib/planRows.js';
 
-	const { track }: { track: RankingCategory } = $props();
+	/** `maxHeight`: where PeekLayer caps the card when it fits neither above nor below its heading
+	 *  (a short landscape phone); it then scrolls, so it never runs over the heading. */
+	const { track, maxHeight = null }: { track: RankingCategory; maxHeight?: number | null } = $props();
 
 	const uid = $props.id();
 </script>
 
-<div class="peek-card track-card">
-	<div class="body" data-peek-body>
+<div class="peek-card track-card" style:max-height={maxHeight == null ? undefined : `${maxHeight}px`}>
+	<!-- Keyboard-scrollable only when it has something to scroll to. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div class="body" data-peek-body tabindex={maxHeight == null ? undefined : 0}>
 		<section aria-labelledby="{uid}-head">
 			<h3 class="head" id="{uid}-head">{TRACK_LABEL[track]} plans</h3>
 			<ul class="plans">
@@ -39,7 +43,14 @@
 
 <style>
 	.body {
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 		padding: 0 var(--space-3) var(--space-3);
+	}
+	.body:focus-visible {
+		outline: 2px solid var(--color-you);
+		outline-offset: -2px;
 	}
 	/* The record card's heading: the label voice in deep gold over a hairline. */
 	.head {

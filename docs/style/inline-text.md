@@ -112,9 +112,10 @@ it (`TrackBoard`'s `plansPeek`); the Prologue's screens and the end screen keep 
   were hard to see.
 - **The card is drawn to its contents and opens above** the heading, so the board stays in view
   (`placePeek`'s `prefer` and `width`). It falls back to below only when above has no room.
-- **Its tap box is the column's width and 32px tall,** hanging up from the heading's hairline into
-  the blank space over the board: it covers no other control (it stops 3px short of the Now/After
-  chips) and grows nothing.
+- **Its tap box is the column's width and the full 44px tall:** 32px up from the heading's hairline
+  into the blank space over the board (it stops just short of the Now/After chips) and 12px down
+  over the top of the rank-1 row, stacked above it, whose pieces are not controls. It covers no
+  other control and grows nothing.
 
 **A quote in the action log.** The log body is server-written markup (`**asset**`, `@@id|name@@`), so a
 player's quoted words are fenced with two invisible characters, and `renderLogBody` shows what lies
