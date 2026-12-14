@@ -16,7 +16,7 @@ These predicted most of the audit's findings, so check for them first.
 - **A table that belongs to a game cascades every foreign key,** not only the one to `games`. Postgres checks a NO ACTION key as the cascade walks, not at the end, so one leftover edge can fail a game's delete depending on the order it visits rows (migration 041).
 - **A nested child and a resolving parent:** a "first resolving plan" picker chooses the parent. Festivity's nested duel never showed for this reason. [notes/festivity-rulings]
 - **Any window where someone other than the preparer chooses needs its own waitee,** and it can last days. [PLAN_RESOLUTION_TECH_DEBT]
-- **A literal rank-1 lookup breaks when rank 1 is a dummy.** Tokens swap with the nearest real player above. [PROLOGUE_RANKING_UI, UNIT_TEST_TASK]
+- **A literal rank-1 lookup breaks when rank 1 is a dummy.** Tokens swap with the nearest real player above (RULINGS, Plans in general, "Rankings"). [PROLOGUE_RANKING_UI, UNIT_TEST_TASK]
 - **Rank versus status:** difficulty uses rank when the subject is the actor and status (6 minus rank) when it's the target. They give opposite results. [UNIT_TEST_TASK]
 - **Raw effect helpers post nothing.** `breakMarginalia` and friends broadcast but don't log, so the caller must. The log fails in three shapes: no post, a post missing the public part, or a role where a name belongs. [notes/pass-log-completeness]
 - **A scan must visit everything that still holds a timer,** or games that ended mid-wait ping forever. [NOTIFICATIONS]
