@@ -106,6 +106,13 @@ test("a track's heading opens its plans, and the card closes without the sheet",
 		'Clandestinely Liaise',
 	]);
 	await expect(knowledge).toHaveAttribute('aria-expanded', 'true');
+	// Above its heading, so the board stays in view, and drawn to its four names rather than
+	// across the column (owner, 2026-12-14).
+	await animationsDone(page);
+	const cardBox = (await card.boundingBox())!;
+	const headBox = (await knowledge.boundingBox())!;
+	expect(cardBox.y + cardBox.height, 'the card ends above its heading').toBeLessThan(headBox.y);
+	expect(cardBox.width, 'the card is narrower than the column').toBeLessThan(250);
 
 	// Another heading moves the card; Escape closes the card and not the sheet.
 	await sheet.getByRole('button', { name: 'Esteem plans' }).click();

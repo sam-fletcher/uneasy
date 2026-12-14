@@ -311,9 +311,8 @@
 		grid-column: 4;
 	}
 
-	/* The header row: small capitals over a hairline. The live track alone is
-	   deep gold with a 2px gold underline; the rest are faint, and a settled one
-	   carries a tick so "done" doesn't rest on colour alone. */
+	/* The header row: small capitals over a hairline, faint. On the Rankings sheet
+	   they press and are deep gold (TrackPeekLink), the colour of a heading's words. */
 	.col-head {
 		display: flex;
 		flex-direction: column;

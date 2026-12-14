@@ -4,6 +4,9 @@ import TrackCard from './TrackCard.svelte';
 import TrackBoard from '#lib/components/phases/prologue/TrackBoard.svelte';
 import { PEEK_LAYER_KEY } from '#lib/assetPeek.svelte.js';
 import { text } from '#lib/testing/html.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { declarations, styleOf } from '../shared/cssTestKit';
 import type { Player } from '#lib/api/index.js';
 
 /*
@@ -50,5 +53,15 @@ describe("the board's headings", () => {
 		const out = board({ plansPeek: true }, new Map());
 		expect(presses(out)).toHaveLength(0);
 		expect(text(out)).toContain('Knowledge');
+	});
+});
+
+describe("the heading's colour", () => {
+	it('is deep gold where it presses, so its dots can be seen; the plain label stays faint', () => {
+		const css = (file: string) => declarations(styleOf(readFileSync(join(__dirname, file), 'utf8')));
+		const colour = (file: string, selector: string) =>
+			css(file).find((d) => d.selector === selector && d.prop === 'color')?.value;
+		expect(colour('TrackPeekLink.svelte', '.track-link')).toBe('var(--color-text-gold)');
+		expect(colour('../phases/prologue/TrackBoard.svelte', '.col-label')).toBe('var(--color-text-faint)');
 	});
 });

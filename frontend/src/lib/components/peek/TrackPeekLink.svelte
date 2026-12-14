@@ -2,8 +2,11 @@
   TrackPeekLink.svelte — a track's name at the head of its column on the Rankings sheet, which
   opens the card of that track's plans (TrackCard; owner, 2026-12-14). It is the board's column
   label, pressable: the same dotted underline and states as a pressable asset name
-  (inlineText.css), in the label's own faint capitals. A "?" was weighed first and doesn't fit:
-  at 360px KNOWLEDGE leaves about 9px of its 99px column, and the "?" needs 20.
+  (inlineText.css), in the label's capitals. Deep gold, the colour of a heading's words
+  (docs/style/colour.md; the plan sheet's track names are deep gold too), where the plain label is
+  faint: faint dots under faint capitals were hard to see (owner, 2026-12-14). A "?" was weighed
+  first and doesn't fit: at 360px KNOWLEDGE leaves about 9px of its 99px column, and the "?" needs
+  20.
 
   The words are only as tall as the label, so the tap box is drawn by `::after` against the
   column's head (the nearest positioned box): the column's whole width, and 32px tall from the
@@ -71,6 +74,9 @@
 {/if}
 
 <style>
+	.track-link {
+		color: var(--color-text-gold);
+	}
 	.track-link::after {
 		content: '';
 		position: absolute;

@@ -72,6 +72,27 @@ describe('placePeek', () => {
 		expect(p.top + 150).toBe(420 - PEEK_OFFSET_PX);
 	});
 
+	it('opens above when the card prefers it, and below only when above has no room', () => {
+		const p = placePeek({ rects: [word(500)], height: 150, view: PHONE, layoutWidth: 375, prefer: 'above' });
+		expect(p.side).toBe('above');
+		expect(p.top + 150).toBe(500 - PEEK_OFFSET_PX);
+		// Room below and above alike: a card that prefers above still goes above.
+		expect(placePeek({ rects: [word(300)], height: 150, view: PHONE, layoutWidth: 375, prefer: 'above' }).side).toBe(
+			'above',
+		);
+		const high = placePeek({ rects: [word(60)], height: 150, view: PHONE, layoutWidth: 375, prefer: 'above' });
+		expect(high.side).toBe('below');
+		expect(high.maxHeight).toBeNull();
+	});
+
+	it("draws a narrow card at its own width, centred on the name, never wider than the column's", () => {
+		const p = placePeek({ rects: [word(500, 140, 90)], height: 150, view: PHONE, layoutWidth: 375, width: 180 });
+		expect(p.width).toBe(180);
+		expect(p.left).toBe(185 - 90);
+		expect(p.arrowX).toBe(90);
+		expect(placePeek({ rects: [word(500)], height: 150, view: PHONE, layoutWidth: 375, width: 900 }).width).toBe(359);
+	});
+
 	it('spans the phone with 8px gutters, the arrow at the name', () => {
 		const p = place([word(100, 300, 60)], 100);
 		expect(p.left).toBe(8);

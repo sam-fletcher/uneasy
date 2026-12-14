@@ -107,8 +107,11 @@ narration or a scene's record line. `RecordField` places it.
 the four plans that track's rank governs, in the plan sheet's order. Only the sheet's board asks for
 it (`TrackBoard`'s `plansPeek`); the Prologue's screens and the end screen keep plain labels.
 
-- **It reads as a pressable name** (`.track-link`: the same underline and states), in the heading's
-  own faint capitals.
+- **It reads as a pressable name** (`.track-link`: the same underline and states), in deep gold,
+  the colour of a heading's words, where the plain label is faint: faint dots under faint capitals
+  were hard to see.
+- **The card is drawn to its contents and opens above** the heading, so the board stays in view
+  (`placePeek`'s `prefer` and `width`). It falls back to below only when above has no room.
 - **Its tap box is the column's width and 32px tall,** hanging up from the heading's hairline into
   the blank space over the board: it covers no other control (it stops 3px short of the Now/After
   chips) and grows nothing.

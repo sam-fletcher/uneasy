@@ -78,9 +78,18 @@
 			? { left: vv.offsetLeft, top: vv.offsetTop, width: vv.width, height: vv.height }
 			: { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
 		const layoutWidth = document.documentElement.clientWidth;
+		// A track's card is drawn to its contents (four short names) and opens above its heading,
+		// so the board under it stays in view (owner, 2026-12-14). Every other card spans the
+		// column and opens below.
+		const snug = at.kind === 'track';
 		// The width first: the height depends on it. Then the card with nothing capping it: its
 		// title line (an asset's card has one), the whole of its body, and its two border lines.
-		el.style.width = `${peekWidth(layoutWidth)}px`;
+		let width = peekWidth(layoutWidth);
+		if (snug) {
+			el.style.width = 'max-content';
+			width = Math.min(width, Math.ceil(el.getBoundingClientRect().width));
+		}
+		el.style.width = `${width}px`;
 		const title = el.querySelector<HTMLElement>('[data-peek-title]');
 		const body = el.querySelector<HTMLElement>('[data-peek-body]');
 		if (!body) return;
@@ -89,6 +98,8 @@
 			height: (title?.offsetHeight ?? 0) + body.scrollHeight + 2,
 			view,
 			layoutWidth,
+			width,
+			prefer: snug ? 'above' : 'below',
 		});
 		el.style.left = '0px';
 		el.style.top = '0px';
