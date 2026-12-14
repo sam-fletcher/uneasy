@@ -1,0 +1,10 @@
+# Choosing the ending
+
+- **The ending is chosen by table vote at the row 7→8 boundary.** The book triggers the choice on the first overflow, which would interrupt whoever thought it was their turn. Row 8 is the deadline because the longest fixed delay is Host Festivity's 6: 7+6 fits, 8+6 is the first overflow. A mid-row gate was rejected, because it would fire at different moments depending on the board. [ENDGAME Rulings, "Why row 8"]
+- **It's a vote, not a facilitator decree, and votes are public.** The book frames it as a group conversation. [ENDGAME]
+- **Tie-break, applied automatically:** the highest count wins; on a tie, the tied option the facilitator voted for wins; otherwise the option that asks least of the table, in the order smooth landing, explosive finale, long campaign. Long Campaign isn't built, so today's ballot has two options and the third clause can't fire. It's an administrative rule about the table's time, not an in-fiction one. Rejected: letting the lowest-status player decide, because it mustn't compensate a loser or depend on game state; and a manual facilitator tie-break, which would add a stall. [ENDGAME §2]
+- **No way to close the vote early.** Every seated player must vote. A facilitator `close` route was rejected: it would decide for a non-responder, and could dress a unilateral ending as a tally. [ENDGAME §2, FACILITATOR_POWERS_AUDIT]
+- **`SetEndgameMode` stays facilitator-only as a broken-state backstop.** Nothing on the normal path should need it. [FACILITATOR_POWERS_AUDIT]
+- **While the vote is open, every plan preparation is refused.** The check reads the vote flag, not `current_row`, which stays 7 throughout. [ENDGAME §3]
+- **The vote check runs last in `rowAdvanceBlockReason`.** Reordering it lets a vote open over an unresolved reveal or claim. [ENDGAME S1]
+- **No Public Record indicator and no Help section for the ending.** It's table admin, and the vote panel is the first contact, so the panel explains itself in full. Don't re-add a Help section when Long Campaign lands. [ENDGAME §7]

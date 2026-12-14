@@ -1,0 +1,55 @@
+# Recurring bug shapes
+
+These predicted most of the audit's findings, so check for them first.
+
+**Server and rules**
+
+- **One path hardened, its sibling forgotten.** The duel masked stake dice but not bout rows. The roll-scoped leverage route skipped a check its sibling had. When you fix a route, check every sibling touching the same data. [FINDINGS, SHAKEUP_OVERHAUL]
+- **Two readers of one rule drift.** Make them call one function, as `planOverflowOutcome` does. [ENDGAME]
+- **A guard on a route the UI never calls leaves the bug in place.** Liaise's redelay goes through the generic reveal route. [notes/plan-soft-locks]
+- **A completion gate must never read a column written only by the act it gates.** That deadlocked Make Demands. [MAKE_DEMANDS_AUDIT D1]
+- **A plan with no post-roll pick must opt into `AutoApplyChoiceOnRoll`,** or its outcome is never recorded. [MAKE_DEMANDS_AUDIT D8]
+- **Don't assume a plan has a roll.** Most target types create theirs later or never, and one plan can carry many. [MAKE_DEMANDS_AUDIT D2]
+- **A window that holds a roll needs three parts:** a persisted decided flag, a row kind naming the chooser, and an unready seed. [MAKE_DEMANDS_AUDIT D5]
+- **A branch that finishes a step by writing NULL without advancing strands the game.** [PROLOGUE_CLOSING]
+- **A nested child and a resolving parent:** a "first resolving plan" picker chooses the parent. Festivity's nested duel never showed for this reason. [notes/festivity-rulings]
+- **Any window where someone other than the preparer chooses needs its own waitee,** and it can last days. [PLAN_RESOLUTION_TECH_DEBT]
+- **A literal rank-1 lookup breaks when rank 1 is a dummy.** Tokens swap with the nearest real player above. [PROLOGUE_RANKING_UI, UNIT_TEST_TASK]
+- **Rank versus status:** difficulty uses rank when the subject is the actor and status (6 minus rank) when it's the target. They give opposite results. [UNIT_TEST_TASK]
+- **Raw effect helpers post nothing.** `breakMarginalia` and friends broadcast but don't log, so the caller must. The log fails in three shapes: no post, a post missing the public part, or a role where a name belongs. [notes/pass-log-completeness]
+- **A scan must visit everything that still holds a timer,** or games that ended mid-wait ping forever. [NOTIFICATIONS]
+- **pgx encodes a nil slice as NULL, and `NULL != ALL(...)` is never true.** Pass an empty non-nil slice. [NOTIFICATIONS]
+- **In a PATCH body, JSON null and a missing field both decode to nil.** [NOTIFICATIONS]
+- **Comments drift from guards.** Trust the guard. Plan bodies drift from status blocks too. [FACILITATOR_POWERS_AUDIT, LAYOUT_WIDTHS]
+
+**Client**
+
+- **A slow fetch can land after the WebSocket patch and roll the panel back.** Fixed with a per-plan sequence number. [notes/e2e-main-fixes]
+- **A changed vote is a second broadcast for one player,** so merge by player id. [ENDGAME]
+- **An effect that reads and writes the same state re-triggers and aborts.** Seed under `untrack`. [DRAFT_PEERS]
+- **Svelte trims whitespace at `{#if}` and `{#each}` boundaries.** "difficultyby 3" came from this; a guard test covers same-line cases. [notes/panel-polish]
+- **A prop named `state` breaks every `$state` rune in the file.** [LOBBY, memory]
+- **`{@html}` output carries no scoping class,** so styles need `:global` under a scoped parent. [CHAT_VISUAL_HIERARCHY S4]
+- **A hover fill sticks after a tap.** Wrap hover in a hover-capable media query. [COLOR_ROLES]
+- **A banner that sets a fill must set its ink.** Only looking at 375px caught 1.1:1 contrast. [MAKE_DEMANDS_AUDIT D6]
+- **The global dark-theme rule styles `input`, not `textarea`.** [FEEDBACK_AND_RESET]
+- **Unicode symbols used as marks come from whichever font carries them,** so marks ship as SVG. [LOG_MARKS]
+- **A draft in a `CardPicker` needs a synthetic id from its random id, never its list position,** or another guest's claim re-points a pending pick. [memory]
+- **`playerColor(undefined)` returns a real player's colour.** Only `playerColorByID` greys an unowned card. [memory]
+- **State moved into a child that an `{#if}` can unmount is lost when it unmounts.** A draft, a pick or typed text belongs at the level that stays mounted for the whole step. It hit #81, #84, #86, #89 and #115; #119's review checked it move by move. [retro 2026-11-23]
+- **Copy that names who acts or who receives forgets the Make Demands stand-in and the keep-assets winner.** "You" to a stand-in, "goes to the preparer" when a keep-assets winner receives it. It hit #107, #111, #114, #115 and #118, once twice in one panel. Render every such line with both. [retro 2026-11-23]
+- **A test named for one viewer renders another,** so it passes on the old code. Check the rendered viewer, not the test's title. [#111, retro 2026-11-23]
+- **Internal option keys must never reach the UI or log.** A display table is the only route from key to words. [READONLY_TIERS_ROUND2]
+
+**Tests**
+
+- **A fixture that breaks an invariant can pass for the wrong reason.** About 259 plan tests ran with a second main character per player. [notes/seed-one-mc]
+- **A seed that skips the real endpoint tests the state, not the path.** The old Shake-Up roll route failed on every call and no test noticed. Mount every route a plan exposes. [SHAKEUP_OVERHAUL, MAKE_DEMANDS_AUDIT]
+- **Every authority gate needs a reject test and an allow test.** [FACILITATOR_POWERS_AUDIT]
+- **Test a hidden-information mask on the HTTP response the other seat receives,** not only on the view function. [notes/duel-hidden-info]
+- **A one-on-one fixture hides multi-party paths.** A 2v2 test caught surrendered opponents still being charged. [TESTABILITY]
+- **Seeds stay direct database writes that mirror the real transitions.** Playing forward is reserved for one or two reality-check journeys. Snapshots drift from the schema. [TESTABILITY]
+- **A dev shortcut that sets state directly skips side effects.** Use the dev advance mode, which runs the production loop. It bypasses the ending-vote gate, so finale tests must set the mode. [FACILITATOR_POWERS_AUDIT, ENDGAME]
+- **Forcing dice overwrites pre-set faces.** Force a duel by choosing the bouts instead. [PLAN_UX_AUDIT]
+- **An e2e spec that finds an element by its copy breaks when the copy changes.** Renaming a label is a test change. [LOBBY]
+- **Check a port's database before a setup run.** One session wrote into a sibling's. [notes/festivity-rulings]
