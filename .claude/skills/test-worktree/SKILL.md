@@ -105,7 +105,7 @@ test `main` against a private server (`grep -rn 8090 frontend/tests` should
 find only `baseUrl.ts`). It must import `test` from `./fixtures` too, not from
 `@playwright/test`, or a page that shows the table's error-boundary fallback,
 throws something uncaught or logs an unexpected `console.error` won't fail it
-(a unit test enforces this; `docs/DEVELOPMENT.md` has the rest). `shot.mjs`
+(a unit test enforces this; `docs/development/e2e-tests.md` has the rest). `shot.mjs`
 also honours `E2E_BASE_URL`, but its fallback stays the dev server `:8080`;
 `--base` overrides both.
 

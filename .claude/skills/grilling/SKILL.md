@@ -120,8 +120,9 @@ rules", precisely. The same session recorded a glyph choice and a
   its area (a Screen anatomy block is a file of its own), with the
   alternatives that lost.
 
-Memory gets at most a one-line pointer to the principle, so future
-sessions find it. Elsewhere:
+Memory gets at most a one-line pointer to the principle or ruling's file,
+so future sessions find it, and never a copy of the ruling: two copies drift
+apart. Elsewhere:
 
 - **Anything still waiting on the owner** → a file of its own in
   `docs/work/questions/`. An answered question's file is deleted.

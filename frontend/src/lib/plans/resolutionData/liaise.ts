@@ -21,7 +21,8 @@ export interface LiaiseResolutionData {
 	kept_secrets?: KeptSecret[];
 	/** Participants who have submitted their Things We Share choice. Mirrors
 	 *  kept_secrets — server-authoritative so the panel doesn't re-prompt on
-	 *  refresh and the WaitingOnBar can name who still owes a pick. */
+	 *  refresh and the server's row state can name who still owes a pick (the
+	 *  who-line and the chips' clocks, through waitingOn.ts). */
 	share_submitter_ids?: number[];
 }
 

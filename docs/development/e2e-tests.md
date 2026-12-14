@@ -1,0 +1,166 @@
+# End-to-end tests (Playwright)
+
+`make test-e2e` drives a real Chromium browser against a dedicated Go
+server (`server-e2e` in `docker-compose.yml`) listening on port 8090 and
+bound to the `uneasy_test` database. Your manual testing session on
+`:8080` uses the dev `uneasy` database and is completely untouched —
+E2E specs can seed and delete games (`/api/dev/seed`, `/api/dev/delete-game`)
+freely without disturbing it.
+
+**First-time setup** (one-time, after `npm ci`):
+
+```bash
+cd frontend
+npx playwright install chromium   # ~90MB browser binary, not in node_modules
+```
+
+**Running:**
+
+```bash
+docker compose up -d          # stack must be running
+make test-e2e
+```
+
+Specs live in `frontend/tests/e2e/`. Playwright config:
+`frontend/playwright.config.ts`.
+
+**A page that breaks without the spec noticing fails its test.** A spec can
+keep passing over a half-drawn table, so
+[`fixtures.ts`](../../frontend/tests/e2e/fixtures.ts) listens to every page and
+fails the test, naming the page and the stack, for any of three things:
+
+- **The error boundary's fallback.** The table page's `<svelte:boundary>` logs
+  what it catches as `[uneasy:boundary]`. A unit test requires every boundary
+  to log through `logBoundaryError`, so a new one can't go unheard.
+- **An exception nothing caught** (an event handler, an `$effect`, a promise
+  nobody awaited). Always a failure; there is no allow-list for it.
+- **A `console.error` that is not on the allow-list.** Chrome logs one for every
+  4xx/5xx a page's own fetch gets, so the few specs that fake a server failure or
+  cut the socket on purpose are named in
+  [`allowedConsoleErrors.ts`](../../frontend/tests/e2e/allowedConsoleErrors.ts),
+  each with its spec, a pattern for the line and a reason. When a test fails on
+  one you didn't expect, look at what logged it first. Add an entry only if the
+  app is meant to log it, and keep it narrow: `make check-fast` fails when the
+  list passes ten, names a spec that is gone, or points at a finished tracker
+  item.
+
+Delete a game through `deleteGame` (`helpers.ts`), not a raw request. Once a
+test deletes its game, its still-open pages get 403s and 404s from a table that
+no longer exists, and `deleteGame` tells the guard to stop counting console
+errors from then on. A delete in the middle of a test, after closing its pages
+(a helper that reseeds a game), passes `{ pagesOpen: false }` so the rest of the
+test is still checked.
+
+The guard covers the `page` fixture and every context made with
+`browser.newContext()` or `browser.newPage()` inside a test or its
+`beforeEach`/`afterEach` hooks, and runs on its own for every test. It does not
+cover a page opened in `beforeAll`/`afterAll`, which run outside any one test
+(no spec uses them today; if one does, give the guard a worker-scoped listener
+or open the pages inside a test). Import `test` from it, never from
+`@playwright/test`: `import { test, expect } from './fixtures'` (`'../fixtures'`
+in `helpers/`; it re-exports the rest of Playwright, so one import line does
+for everything). The unit suite (`src/lib/e2eFixtures.test.ts`, part of
+`make check-fast`) fails a file that imports `test` from Playwright directly.
+
+**Waiting in a spec: no `page.waitForTimeout`.** A fixed sleep is slow when it
+is long and flaky when it is short, so ask what the spec is really waiting for:
+
+- *A timer in the page* (a debounce, a long-press hold, the reconnect back-off,
+  the 6s "Connection lost" notice, the two-second gap `ws.ts` puts between
+  foreground reads): install Playwright's fake clock **before** `goto`
+  (`await page.clock.install()`) and move it with `page.clock.runFor(ms)` or
+  `fastForward(ms)`. Install it only in the specs that move time, and never
+  `pauseAt`: left running, time also flows by itself, so loading and reconnecting
+  behave as in life. It fakes the *page's* time only. The server and a refused
+  socket are real, so after a `runFor`, wait on something visible (a socket
+  closed, a title changed), never on a sleep. Each browser context has its own
+  clock.
+- *Something that should appear:* a web-first assertion
+  (`expect(...).toBeVisible()`), or `animationsDone(page)` for a CSS
+  animation or transition.
+- *Something that should NOT happen:* prefer a signal over a time. A socket
+  delivers in order, so `serverHasCaughtUp(frames, author, gameID)`
+  (`helpers.ts`; the frames come from `watchFrames(page)` before the first
+  `goto`) has the server say something later and waits for it: whatever it
+  pushed earlier has arrived. `afterTwoFrames(page)` covers the page acting on
+  an answer it was just handed. Where neither fits, a short real wait is fine,
+  with a comment saying what it proves.
+
+**Preflight.** Before any spec runs, `frontend/tests/e2e/globalSetup.ts`
+fetches the base URL once. A healthy app passes silently. If the app is
+unreachable, hangs for 15s, or returns a non-2xx status, the whole run stops
+within about a second with one message (the status, the first line of the
+response, and what to try), instead of ~150 specs each timing out at 30s. It
+reads the same `E2E_BASE_URL` as the specs, so it checks a worktree's own
+server when you point at one.
+
+Note: `make test-integration` and `make test-e2e` both target
+`uneasy_test`, so don't run them concurrently. `make check` runs them
+sequentially, which is fine.
+
+**`make test-e2e` cannot validate a worktree branch.** Both `server-e2e` and
+`frontend` bind-mount `.` — the *main* checkout — into the container, so they
+serve whatever is in your primary working tree regardless of which worktree
+you run the command from. Run it from a branch in `.claude/worktrees/` and you
+will be testing `main`'s code against your branch's specs, which either passes
+for the wrong reason or fails for one. The Go integration tests have no such
+problem: they exercise the handlers in-process, so they do test your branch.
+
+To run e2e against a worktree, serve it yourself from its own binary and a
+scratch database (never `uneasy_test`); every spec and `playwright.config.ts` read
+`E2E_BASE_URL` (default `http://localhost:8090`, set in
+`frontend/tests/e2e/baseUrl.ts`). The step-by-step recipe lives in one place, the
+`test-worktree` skill (`.claude/skills/test-worktree/SKILL.md`).
+
+## The nightly run on GitHub Actions
+
+CI (`ci.yml`) gates pull requests on `make check-fast` and the integration
+suite, run as parallel jobs (`lint`, `integration`). A third job, `check`,
+passes only when both did: it is the one status branch protection requires, so
+a new CI job joins its `needs` list and the repository settings stay as they
+are. CI does not run Playwright, so
+[.github/workflows/e2e-nightly.yml](../../.github/workflows/e2e-nightly.yml) runs
+the whole e2e suite once a night (06:17 UTC) against the latest commit on
+`main`. It never blocks a merge, and `main` is already live by the time it
+runs: its job is to catch a stale spec or a bad merge within a day rather
+than whenever someone next runs `make test-e2e` by hand. It stays nightly only
+(owner, 2026-11-26): every failed night from 2026-11-09 to 2026-11-26 was the
+runner image or a test timing race, so a gate on every PR would have blocked
+good PRs and caught no bug.
+
+The job does what the worktree recipe above does, on a clean runner: `make
+build` (the production binary with the frontend embedded, so no Vite), starts
+`./server` on `:8090` against a throwaway Postgres container, waits for it to
+answer, installs Chromium, then runs `npm run test:e2e` with `CI=true`. The
+suite runs serially with **no retries**, deliberately: for the first weeks the
+point is to see how flaky it really is, and a retry would hide that.
+
+**What a failure looks like.** The run goes red on the Actions tab. A
+*scheduled* failure also opens one GitHub issue, "Nightly e2e run failed on
+main", labelled `nightly-e2e`, with the run link, the commit, the step that
+failed, the failing spec names and a compare link from the last passing
+night. Later failures comment on that same issue rather than opening more,
+and the first passing night closes it. Manual runs and the PR self-test never
+open or close issues.
+
+**Reading the artifacts.** On a failure the run page's *Artifacts* section
+(kept 14 days) has `e2e-failure`, containing:
+
+- `frontend/test-results/<spec>/trace.zip`, one per failed spec. Unzip the
+  artifact and, from `frontend/`, run `npx playwright show-trace <trace.zip>`
+  to step through the page, the network calls and the console as the test saw
+  them.
+- `frontend/test-results/report.json`, Playwright's JSON report (the source of
+  the spec names in the issue).
+- `server.log`, the Go server's output for the whole run.
+
+**Reproducing it locally.** Check out the commit named in the issue in a
+worktree and follow the `test-worktree` recipe (private database, `make
+build`, your own server, `E2E_BASE_URL`), running just the failing spec.
+That is the same server, binary and browser the nightly used, minus the
+runner. Add `CI=true` to get the same reporters.
+
+**Running it by hand.** Actions tab → *e2e-nightly* → *Run workflow* (pick a
+branch), or `gh workflow run e2e-nightly.yml --ref <branch>`. Editing the
+workflow file in a PR also runs it once on that PR, as a self-test.
+

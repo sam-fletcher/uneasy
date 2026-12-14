@@ -90,7 +90,7 @@ export function nameWarInTakeover(
  * the "ended, claims open" group), and a repeat is not harmless: the play area
  * renders each war's plan in a keyed {#each}, and a duplicate key throws,
  * which trips the page's error boundary and freezes the whole table region —
- * the waiting-on bar included — until a reload. Where a war repeats, the later
+ * the open step's heading included — until a reload. Where a war repeats, the later
  * entry wins: it was read later, so it is the fresher of the two.
  */
 export function dedupeWars(wars: WarStateResponse[]): WarStateResponse[] {
@@ -116,7 +116,7 @@ export function warGateActive(rowState: RowState | null | undefined): boolean {
  *
  * Returns [] when no gate is open, and also while `wars` is still in flight —
  * the caller then renders its normal play area, which is already gated and
- * carries the WaitingOnBar, rather than a placeholder.
+ * carries the open step's heading and who-line, rather than a placeholder.
  */
 export function warGatePlans(rowState: RowState | null | undefined, wars: WarStateResponse[], plans: Plan[]): Plan[] {
 	if (!warGateActive(rowState)) return [];

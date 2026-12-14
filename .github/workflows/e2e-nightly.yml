@@ -17,7 +17,7 @@
 #
 # What it does: build the real production binary (frontend embedded, no Vite),
 # start it against a throwaway Postgres, then drive it with Chromium. See
-# "End-to-end tests (Playwright)" in docs/DEVELOPMENT.md for reading a failure.
+# docs/development/e2e-tests.md for reading a failure.
 name: e2e-nightly
 
 on:
@@ -282,7 +282,7 @@ jobs:
               echo "No failing spec names found: the run failed outside the specs (build, server start, browser install, a timeout) or left no report. Open the run for the log."
             fi
             echo
-            echo "Traces, the JSON report and the server log are attached to the run for 14 days (**Artifacts**, at the bottom of the run page). Open a trace with \`npx playwright show-trace <trace.zip>\`; docs/DEVELOPMENT.md explains how to reproduce a failure locally."
+            echo "Traces, the JSON report and the server log are attached to the run for 14 days (**Artifacts**, at the bottom of the run page). Open a trace with \`npx playwright show-trace <trace.zip>\`; docs/development/e2e-tests.md explains how to reproduce a failure locally."
           } > body.md
 
           # ── File it: one issue, new comments for later failures. ──

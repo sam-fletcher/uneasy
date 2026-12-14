@@ -2,7 +2,9 @@
 
 Ruled by the owner on 2026-11-08, in an interview that began from three complaints: the header's second row, the Waiting On bar, and the play area during plan resolution. **Built** in the redesign pieces, PRs #75 to #163 (2026-11-11 to 2026-11-30): the two-row header, the Waiting On bar, the rail and the chat strip are gone. Blocks ruled later say where they were built.
 
-One file per block, in the order they were ruled. A code comment citing `DECISIONS "<block>"` or `DECISIONS, Screen anatomy, "<block>"` means the file of that name here.
+One file per block, in the order they were ruled.
+
+**One home per meaning.** A block here holds the owner's ruling: what was chosen, including any pace, size or colour the owner chose, its reason and the alternatives that lost. [docs/style/](../../style/) and the [style guide](../../STYLE_GUIDE.md) hold how it is built, and cite the block for the owner's values rather than restating them. Where a block mentions a value it didn't itself choose, it links to docs/style/ instead of restating it. Two copies drift apart: the clock's colours were once written six ways. A ruling's text stays as ruled; a later change gets a dated note beside it. When a block and the code disagree, the code says what's built; if the code departs from the ruling, file a question in [docs/work/questions/](../../work/questions/) rather than editing either. A code comment citing `DECISIONS "<block>"` or `DECISIONS, Screen anatomy, "<block>"` means the file of that name here.
 
 Paths starting `archive/` or `design/`, and a bracketed source such as `[PLANNING]`, name files in the owner's private folder (`adr/archive/`, `design/`), not in this repo. The rules files and the rulebook are private too: the private `CLAUDE.md` above the main checkout says where they are.
 

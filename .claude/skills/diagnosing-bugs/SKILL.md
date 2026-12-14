@@ -48,7 +48,7 @@ the bug — they get slower and flakier going down:
    WebSocket handlers, stores), or a component rendered with
    `svelte/server`'s `render()`. `make test-frontend-unit`.
 4. **curl against your own server**, using the dev endpoints: `/api/dev/seed`,
-   `advance-row`, `force-roll` (`docs/DEVELOPMENT.md`, "Dev testing workflow").
+   `advance-row`, `force-roll` (`docs/development/dev-testing-workflow.md`).
 5. **`cmd/plandriver`** to put a plan in the state, then **`shot.mjs
    --text-only`** as the player who saw the bug, asserting on the text
    (the `drive-plan` skill).

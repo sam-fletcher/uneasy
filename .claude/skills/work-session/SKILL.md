@@ -25,6 +25,11 @@ keeps the work faithful to the game and the owner's rulings.
 - `CLAUDE.md`, [docs/work/README.md](../../../docs/work/README.md) and the
   item file your brief came from in `docs/work/next/` (`make tracker` lists
   them all).
+- **Search the tracker for your topic** before you design anything:
+  `git grep -n -i <word> -- docs/work/next docs/work/questions`, with a word or
+  two from your brief. An item may already design your fix, or a question may
+  hold it for the owner: a session fixing a double-tap bug once missed the item
+  that had already designed it.
 - The design principles
   ([docs/design-principles/](../../../docs/design-principles/README.md))
   before any design call. Decisions the owner has already ruled on aren't
@@ -90,7 +95,8 @@ Each has burned this project before; the memory index has the detail.
   that delivers the server's own echo between two taps. Put that logic in a
   plain `lib/*.ts` module whose inputs are the request and the echo, never the
   view: component tests can only render, so a race in a view goes untested (for
-  example `lib/prologue/commitSync.ts`, once the Prologue branch is merged).
+  example `lib/toneWrites.ts`, a tone tile tapped several times while its writes
+  are in flight, and the echoes its tests deliver between taps).
   A race test asserts only the invariant, never which order happened: that is
   flaky on a slow runner. Pin each order with its own deterministic test.
 - **Server-authoritative sub-flows:** done-state lives in `resolution_data`

@@ -1,7 +1,7 @@
 .PHONY: build frontend frontend-install server placeholder clean \
         test test-integration test-integration-run test-frontend-unit test-e2e \
         vet check-frontend check sqlc deadcode lint-install lint-check test-hooks \
-        tracker tracker-check pr-precheck pr-shots bite test-tooling points-values \
+        tracker tracker-check docs-check pr-precheck pr-shots bite test-tooling points-values \
         tools-install tools-check lint-repo lint-migrations zizmor-online vulncheck fix
 
 # Full build: compile the frontend and produce a single Go binary that
@@ -175,6 +175,12 @@ tracker:
 tracker-check:
 	python3 docs/work/tracker.py --check
 
+# docs/ stays findable: every file in an indexed folder has a line in its index,
+# every relative link resolves (heading anchors too), and no Markdown file is
+# over 25 KB. The rules and their reasons are in the script's docstring.
+docs-check:
+	python3 scripts/check_docs.py
+
 # review-pr section 2's mechanical pre-checks for one PR: CI, freshness, the
 # public-repo search, the tracker files and e2e coverage. Exits 1 only for a
 # personal absolute path in the PR. `make pr-precheck N=<n>`.
@@ -207,14 +213,17 @@ bite:
 		{ echo "usage: make bite FILE=<path> FROM=<text, once> TO=<text> TEST=<shell command>" >&2; exit 2; }
 	@python3 scripts/bite.py "$$BITE_FILE" "$$BITE_FROM" "$$BITE_TO" "$$BITE_TEST"
 
-# The tests for docs/work/ tooling (the tracker and pr-precheck), and for the
-# scripts/ tools: the integration database guard, the bite check, pr_images and pr_shots.
+# The tests for docs/work/ tooling (the tracker's hand-over checks and pr-precheck), and for the
+# scripts/ tools: the integration database guard, the bite check, pr_images, pr_shots
+# and the docs check.
 test-tooling:
 	python3 docs/work/test_pr_precheck.py
+	python3 docs/work/test_tracker.py
 	python3 scripts/test_check_test_database_url.py
 	python3 scripts/test_bite.py
 	python3 scripts/test_pr_images.py
 	python3 scripts/test_pr_shots.py
+	python3 scripts/test_check_docs.py
 
 # Playwright end-to-end tests. Drives a real browser against the server-e2e
 # container on :8090, which is bound to uneasy_test — never the dev DB.
@@ -227,7 +236,7 @@ test-e2e: frontend-install
 
 check: check-fast test-integration test-e2e
 
-check-fast: $(FRONTEND_BUILT) vet deadcode test check-frontend test-frontend-unit test-hooks test-tooling tracker-check lint-repo
+check-fast: $(FRONTEND_BUILT) vet deadcode test check-frontend test-frontend-unit test-hooks test-tooling tracker-check docs-check lint-repo
 
 # Regenerate sqlc bindings after touching db/queries/*.sql or migrations.
 sqlc:

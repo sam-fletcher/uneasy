@@ -29,8 +29,9 @@ more; `/dev/styleguide` shows every state.
      for good, nothing to change.
 
   A button with no variant is a bug: the browser draws its own light-grey one.
-  44px tall at least; the corner is `--radius-control`. There is no smaller
-  button: the touch floor has no exceptions.
+  44px tall at least; the corner is `--radius-control`. The "?" help marks are
+  the only smaller buttons (see **Help marks** below, and the touch target in the
+  [style guide](../../STYLE_GUIDE.md)).
 - **Chips** (`chip.css`, `Chip.svelte`). A chip is a control, so it has a neutral
   border and a raised fill; something that can't be pressed (a status, a label)
   must not be drawn in that shape. The one exception is `PlayerChipPicture`, Help's

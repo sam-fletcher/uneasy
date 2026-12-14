@@ -55,8 +55,8 @@ scene"), so neither draws one.
   everyone but the focus player as a copy of theirs: the same pieces in the same words, with the
   Public Record field empty and disabled and End Scene greyed out and doing nothing (the card
   disclosures still open). The setup form mirrors the focus player's
-  draft with every control disabled, and each control draws its own disabled look; its heading
-  and form sit in the watcher's-copy switch (Text above). The Begin Scene button is drawn, greyed
-  out. The help row is not disabled.
+  draft, its controls drawn as the focus player sees them and dimmed only by the copy's fade,
+  with `copyGuard` stopping a tap (see [Colour](../colour.md), on a copy's buttons); its heading
+  and form sit in the watcher's-copy switch (Text above). The help row still opens.
 - **The page scrolls them.** Neither panel is a scroller of its own, and neither pads
   itself beyond the space that keeps its last control off the tab bar.

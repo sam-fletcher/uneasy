@@ -12,10 +12,11 @@ each fact gets **one** channel, and it is the same channel on every surface:
 | **ready / not ready** | words in the row's trailing slot, never colour |
 
 There is no gold border, no glow and no ring: the clock is the one way to say the
-game is waiting on someone, and bright gold on it is reserved for you. A row where
-everyone glowed would be shouting at you about other people's business, which is
-why only your own clock is gold. A player's colour only ever identifies that
-player; a selection and "you" are shown some other way.
+game is waiting on someone. Why only your own clock is gold, and where the clock
+appears: the rulings [The header](../../decisions/screen-anatomy/the-header.md) and
+[Marks](../../decisions/screen-anatomy/marks.md). A player's colour only ever
+identifies that player; a selection and "you" are shown some other way
+([Colour](../../decisions/screen-anatomy/colour.md)).
 
 **Online presence is not drawn on a player row.** It was a green ring on the
 lobby seat and the profile pill; it was removed in the same pass. It put a
@@ -25,8 +26,7 @@ weak information. Presence still reaches a screen reader through the row's
 state words, and `RetinueView` still shows it **with a word beside it** —
 which is the form to reuse if it ever comes back to the pills ("last seen
 2 days ago" beats a dot, needs no legend, and cannot be mistaken for a
-player colour). Do not reach for a green ring again: `--color-success` sits
-ΔE 6.0 from player-3's jade, right on the near-duplicate bar.
+player colour).
 
 **At-risk is red ink** on an asset card's count and caret and on the open card's
 "Add a marginalia" line (it has no box now), and a red rim + red-300 ink where it is a box, as on
@@ -38,10 +38,9 @@ red badge (`CornerMark tone="act"`, `--color-danger`) on **your own** chip only:
 notification is about you, and nobody else can act on it from there. The retinue is
 where the count lives, because it is where a player can act on it.
 
-**Marks: a red badge for what needs you, a blue dot for what's new.** Two
-notification marks, after the two patterns players already know (an app icon's red
-badge, Mail's blue unread dot). **The test:** if looking clears it, it's the blue dot;
-if only acting clears it, it's the red badge.
+**Marks: a red badge for what needs you, a blue dot for what's new.** The
+ruling, its test (does looking clear it, or only acting?) and what lost:
+[Marks](../../decisions/screen-anatomy/marks.md). As built:
 
 | mark | colour | means | where |
 |---|---|---|---|
@@ -73,8 +72,8 @@ picker never wears it (`AssetCardSelectable`'s `newMarks` and `newNoteIDs` are o
 only `RetinueView` passes them). Changes before the Main Event light nothing.
 
 On a door's **label** (a tab, a column name, a sub-tab, a chip, a shut chat span) both
-are the same drawing on the label's top-right corner: a 10px dot ringed in the page
-colour, from one component (`CornerMark`, which `NewDot corner` wraps), so the
+are the same drawing on the label's top-right corner: the corner dot the
+[Marks](../../decisions/screen-anatomy/marks.md) ruling drew, from one component (`CornerMark`, which `NewDot corner` wraps), so the
 placement can't drift between the chip, the tabs and the sub-tabs. It adds no width.
 **Beside words, or on an entry that is itself new**, the blue dot stays inline (8px,
 `NewDot`), **at the end of what is new, at the right of its first line, never before it**
@@ -83,30 +82,8 @@ placement can't drift between the chip, the tabs and the sub-tabs. It adds no wi
 thing has a **mark** of its own, the dot goes on the mark instead, as a smaller corner dot
 (8px, `NewDot corner small`, ringed in `--corner-ring`, the surface under it): a shut asset
 card's type glyph, open eye or note count. The two never fall on the same door: on your
-own chip, where both can apply, the red badge shows. The gold clock stays on chips,
-rosters and the profile, where it answers "who is the game waiting on?"; it leaves
-the Play tab, whose badge answers "where do I go?". The status dots are new (blue),
-needs you (the red badge) and online (green). Two players are blue (Sapphire,
-Turquoise); they are shapes, never circles, and ΔE 15+ from the dot, but if playtesters
-confuse them with it, reopen the ruling.
+own chip, where both can apply, the red badge shows. The clock is drawn on chips,
+rosters and the profile, never on the Play tab.
 
-**Player colours** (categorical, owned by `lib/playerColor.ts`; reference
-block in `app.css`, sync enforced by `designTokens.test.ts`) are jewel
-tones balanced to a 5.2–7.0 contrast band on the page bg — legible as
-small byline text, no player louder than another. Spend them sparingly:
-in chat a message colours its **byline only** (never byline + rule), a
-**system-log body colours the player names inside it** (vivid — the log
-reports what a player did, not what a character said; see the `@@id|name@@` mark
-convention under [Typography](../../STYLE_GUIDE.md#typography)), and
-**a peer's name in a scene is italic in its owner's full colour** — the way a
-peer's name reads on a card or a log line, since a peer is loud in the story.
-Table-talk is the aside: inside a scene its name is a faint tint of the speaker's
-colour (`color-mix`, 35%, into `--color-text-faint`), so the colour still says who
-without competing with the peers. **A peer's colour is always its owning
-retinue's**, never the player currently roleplaying it (scene present
-lists, IC bylines, the persona picker); the byline's faint `(name)` tag is
-what identifies a borrower. Grey (`--player-unknown`) means "a player you
-can't see or can't find" (a hidden source, or an id that matches nobody),
-drawn upright with no shape — it is never used for table-talk speech, which
-keeps the speaker's own colour, and never means "a quieter player." Where a
-name is drawn, `<PlayerName>` does it: see ["Inline text"](../inline-text.md).
+**Player colours**, how they are spent and what grey means: see
+[Colour](../colour.md), "Player colours".

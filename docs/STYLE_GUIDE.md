@@ -12,6 +12,16 @@ fails the unit suite.
 shared piece in each state, from the real components, with each value read
 from the browser, so it can't drift from the app. See [The styleguide](style/components/styleguide-page.md).
 
+**One home per meaning.** This file and `docs/style/` hold how things are
+built: tokens, components, recipes, and the details no ruling chose. The
+owner's ruling behind one, with any pace, size or colour the owner chose, its
+reason and the alternatives that lost, lives in
+[docs/decisions/screen-anatomy/](decisions/screen-anatomy/README.md): cite it
+rather than restating it. The token tables below are the exception, because
+they mirror `app.css` and unit tests hold them there. Two copies drift apart,
+and once they disagree nobody knows which is current. Where this guide and the
+code disagree, the code says what's built.
+
 This file holds the rules every frontend change needs: tokens, the type scale,
 gaps and corners, typography, and layout and interaction. Everything about one
 part of the app is in its own file under `docs/style/`, one file per subject so

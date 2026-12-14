@@ -5,7 +5,7 @@
 # and is the one status that branch protection requires (see its comment).
 # Playwright e2e is not here yet — it needs a running server, and runs locally via
 # `make test-e2e` (or against a worktree with E2E_BASE_URL; see
-# docs/DEVELOPMENT.md).
+# docs/development/e2e-tests.md).
 name: ci
 
 on:
@@ -44,13 +44,14 @@ jobs:
       # because branch protection requires `check` to pass: a workflow skipped
       # by `paths-ignore` never reports, and the PR would wait on it forever.
       #
-      # Not everything is skipped: the tracker check reads docs/work, and some
-      # frontend unit tests read docs/ too (the style guide, and the tracker items
-      # e2e specs name), so the fast path runs both (in this job; the
-      # integration job has nothing to do). Anything outside docs/, or any
-      # non-Markdown file inside it (tracker.py), takes the full run, and so does
-      # every push to main. --no-renames lists both sides of a move, so a file
-      # moved out of the code into docs/ can't pass as docs-only.
+      # Not everything is skipped: the tracker check reads docs/work, the docs
+      # check reads all of docs/, and some frontend unit tests read docs/ too
+      # (the style guide, and the tracker items e2e specs name), so the fast
+      # path runs all three (in this job; the integration job has nothing to
+      # do). Anything outside docs/, or any non-Markdown file inside it
+      # (tracker.py), takes the full run, and so does every push to main.
+      # --no-renames lists both sides of a move, so a file moved out of the code
+      # into docs/ can't pass as docs-only.
       #
       # This step is repeated, word for word, in the integration job: each job
       # works it out for itself, so neither waits on a third job to start.
@@ -77,9 +78,9 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Docs checks (the tracker, and the unit tests that read docs/)
+      - name: Docs checks (the tracker, the docs' indexes, links and sizes, and the unit tests that read docs/)
         if: steps.scope.outputs.docs_only == 'true'
-        run: make tracker-check test-frontend-unit
+        run: make tracker-check docs-check test-frontend-unit
 
       # Pinned linter, from the project's own release binaries (see Makefile).
       - run: make lint-install

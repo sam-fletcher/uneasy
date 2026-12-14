@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Print the work tracker, or check that its files are well formed.
 
-The tracker is one file per item (docs/work/next/) and one per open owner
-question (docs/work/questions/), so parallel PRs never edit the same file.
-This script assembles the overview a single TRACKER.md used to give.
+The tracker is one file per item (docs/work/next/), one per open owner
+question (docs/work/questions/) and one per coordinator hand-over waiting to be
+taken over (docs/work/coord/), so parallel PRs never edit the same file. This
+script assembles the overview a single TRACKER.md used to give.
 
     python3 docs/work/tracker.py          # print it (make tracker)
     python3 docs/work/tracker.py --check  # fail on a malformed file (make check-fast)
@@ -18,12 +19,16 @@ import sys
 
 WORK = pathlib.Path(__file__).resolve().parent
 
-# coord/ holds coordinator hand-overs only, named by date (a word may follow,
-# for two on one day). The check matters because notes/ was retired by a branch
-# that moved its coordinator files to coord/: git's directory-rename detection
-# then moves a note that a later PR adds to notes/ into coord/, silently, where
-# the next coordinator would read it as a hand-over.
-COORD_NAME = re.compile(r"\d{4}-\d{2}-\d{2}(-[a-z0-9-]+)?\.md")
+# coord/ holds coordinator hand-overs only, one per topic, named
+# <date>-<topic>.md with a `title` naming the topic. Several coordinators run at
+# once, each on its own topic, so a coordinator finds its own hand-over by the
+# topic in the name and title, and leaves the others for theirs.
+#
+# The name check also matters because notes/ was retired by a branch that moved
+# its coordinator files to coord/: git's directory-rename detection then moves a
+# note that a later PR adds to notes/ into coord/, silently, where a coordinator
+# would read it as a hand-over.
+COORD_NAME = re.compile(r"\d{4}-\d{2}-\d{2}-[a-z0-9]+(-[a-z0-9]+)*\.md")
 
 # Question files already on origin/main when the `checked:` rule landed. They
 # predate the rule, so they are exempt from `checked:` (they still need a
@@ -171,6 +176,7 @@ def main():
     questions, p2 = load("questions", ("title", "checked"),
                          legacy=LEGACY_QUESTIONS, legacy_exempt=("checked",))
     problems = p1 + p2
+    handovers = []
     if (WORK / "TRACKER.md").exists():
         problems.append(
             "TRACKER.md is back: the tracker is one file per item now "
@@ -180,10 +186,19 @@ def main():
     for path in sorted(coord.iterdir()) if coord.is_dir() else ():
         if not COORD_NAME.fullmatch(path.name):
             problems.append(
-                f"coord/{path.name} is not a coordinator hand-over (coord/<date>.md). "
+                f"coord/{path.name} is not a coordinator hand-over "
+                "(coord/<date>-<topic>.md, the topic in a word or a few, hyphenated). "
                 "A work session's hand-over note is retired: put what it says in the "
                 "PR body (the pr skill), and delete the file."
             )
+            continue
+        fields = front_matter(path)
+        if not fields or not fields.get("title"):
+            problems.append(
+                f"coord/{path.name}: missing 'title' (front matter naming the topic, "
+                "so the coordinator on that topic finds it in make tracker)")
+            continue
+        handovers.append((f"coord/{path.name}", fields))
 
     if "--check" in sys.argv:
         for p in problems:
@@ -205,6 +220,12 @@ def main():
     for rel, f in questions:
         print(f"  - {f.get('title', rel)}")
         print(f"    {rel}")
+    print("\nCoordinator hand-overs waiting (read only your own topic's):")
+    for rel, f in handovers:
+        print(f"  - {f['title']}")
+        print(f"    {rel}")
+    if not handovers:
+        print("  none")
     print("\nIn flight: gh pr list")
     for p in problems:
         print(f"\ntracker: {p}", file=sys.stderr)

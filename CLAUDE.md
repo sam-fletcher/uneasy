@@ -11,9 +11,11 @@ than guessing — the `grilling` skill shows how to ask.
 
 ## Where to find things
 
-- **Dev workflow** — [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): setup, the
-  dev stack, test layout, the `/api/dev/*` shortcuts, and the plan-testing
-  tools (`POST /api/dev/force-roll`, `cmd/plandriver`, `frontend/tests/shot.mjs`).
+- **Dev workflow** — [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): setup and
+  the dev stack, then a pointer to the file under
+  [docs/development/](docs/development/) for each subject (test layout, e2e,
+  the `/api/dev/*` shortcuts and the plan-testing tools: `POST
+  /api/dev/force-roll`, `cmd/plandriver`, `frontend/tests/shot.mjs`).
   [README.md](README.md) is the public pitch, licence and quick start.
 - **Visual language** — [docs/STYLE_GUIDE.md](docs/STYLE_GUIDE.md): tokens,
   type scale, gaps, typography, layout and interaction, then a pointer to the
@@ -22,8 +24,8 @@ than guessing — the `grilling` skill shows how to ask.
   outside `app.css` fail the unit suite.
 - **Active work** — [docs/work/](docs/work/): the tracker (one file per
   item in `next/`, per owner question in `questions/`; `make tracker` prints
-  it) and the coordinator's hand-over in `coord/`. They live in the repo so that progress
-  lands in the same PR as the code it describes.
+  it) and coordinators' hand-overs, one per topic, in `coord/`. They live in
+  the repo so that progress lands in the same PR as the code it describes.
 - **The owner's design record** — read before any design call or change of
   behaviour; each folder's README has one line per file saying when to read it:
   - **Design principles**, before deciding anything about design:
@@ -74,10 +76,12 @@ than guessing — the `grilling` skill shows how to ask.
 
 ## Coordinating sessions
 
-- **One coordinating session**, in the main checkout, plans, starts one
-  session per independent piece of work, and reviews each draft PR
-  (`review-pr`) before marking it ready for the owner. It follows the
-  `coordinate` skill and writes no product code.
+- **Coordinating sessions**, in the main checkout, plan, start one session
+  per independent piece of work, and review each draft PR (`review-pr`)
+  before marking it ready for the owner. Several may run at once, each scoped
+  to a topic or feature; each checks that no other coordinator's sessions or
+  PRs touch the same files first. They follow the `coordinate` skill and
+  write no product code.
 - **`retro`** looks back at a finished session and proposes changes to
   this setup, when the owner asks for one.
 - **Design sessions run one design board each** with the owner: a topic made of
@@ -94,9 +98,16 @@ than guessing — the `grilling` skill shows how to ask.
   it didn't fix, or owner question, on its own branch**, so all of it merges
   with its code and can't drift from it. Its PR body is its record and
   names each new file (the `pr` skill).
-- **No file that every PR edits.** Parallel PRs editing one shared file (a
-  numbered list, an index, a table) conflict on every merge. Give each entry
-  its own file, and generate any overview instead of committing it.
+- **Shared lists stay merge-safe.** The reason is merge conflicts: when
+  every PR rewrites the same lines, any two parallel PRs conflict, and each
+  merge sends the rest back to rebase.
+  - **A list that PRs renumber, count or rewrite** is one file per entry,
+    and any overview is generated (the tracker: `make tracker`).
+  - **A list that PRs only add a line to** stays one hand-written file,
+    guarded by a check. The index READMEs are the case: their "when to read
+    it" lines need judgement a generator can't supply, and agents read them in
+    place. Two PRs adding a line in the same spot conflict; keep both lines.
+    `make docs-check` fails a file with no line in its index.
 
 ## Testing from a worktree
 
@@ -114,21 +125,7 @@ and keep behaviour consistent. Use `make test`, `make test-integration`,
 `make check`, `make check-fast`, `make sqlc`, `make build`. Fall back to raw
 `go test` / `golangci-lint` / `sqlc` only when no make target fits.
 
-## Bash allowlist conventions (`.claude/settings.json`)
+## Bash allowlist
 
-- Use the prefix form: `Bash(cmd subcmd:*)`, not `Bash(cmd subcmd *)`.
-- Match the command family, not specific flags or test names.
-  `Bash(go test:*)` covers any go test invocation — don't enumerate per-test
-  entries.
-- Read-only utilities (`grep`, `sort`, `ls`, `find`, `head`, `tail`, `echo`)
-  are safe to allow broadly with `:*`.
-- Anything that mutates external state (deploys, DB writes outside the test
-  DSN) stays out of the allowlist so it prompts. The commit-to-PR flow is
-  the exception — `git commit`, `git fetch`, `git rebase`, `git push` and
-  `gh pr create/ready/edit/comment` — because the guard hook blocks what
-  in it could reach `main` (a merge, a push to `main`, a commit made on
-  `main`, or a merge smuggled in through `rebase --exec` or
-  `--upload-pack`), branch protection backs it up, and the owner still
-  merges.
-- Per-machine entries go in `.claude/settings.local.json`, which is
-  gitignored.
+Before editing the permissions allowlist in `.claude/settings.json`, read
+[.claude/settings-allowlist.md](.claude/settings-allowlist.md).
