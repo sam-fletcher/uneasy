@@ -3,7 +3,7 @@
   them. The frame is a title bar (Home, the table's title, Help) and the player
   row, both as wide as the column group below them, above three panes: the Public Record, Play and Chat.
   A wide window shows the panes as columns and a narrow one swaps them with
-  tabs (see lib/breakpoints.ts and docs/STYLE_GUIDE.md "Layout widths"). The data and the
+  tabs (see lib/breakpoints.ts and docs/style/layout-widths.md "Layout widths"). The data and the
   live updates live here; the pieces of the frame are in lib/components/table/.
 -->
 <script lang="ts">
@@ -2082,7 +2082,7 @@
 
 	/* The panes. A column is drawn at phone width, between 360 and 440: columns
 	   share spare room equally up to the top of that band, and past it the group
-	   is centred (docs/STYLE_GUIDE.md "Layout widths"). The gaps between columns
+	   is centred (docs/style/layout-widths.md "Layout widths"). The gaps between columns
 	   are --space-2, and there is no padding outside the outer two: the group's
 	   box is exactly the columns and gaps, so the title bar above and the player
 	   row sit over the same box. The breakpoints in lib/breakpoints.ts are device
@@ -2147,7 +2147,7 @@
 	/* The play column's content. The open step's heading (outside the main
 	   event) sits above the phase view in it, so it shares the column's width and not the other panes'.
 	   A named query container: components inside adapt to the COLUMN's width via
-	   @container column (…), never to the viewport (docs/STYLE_GUIDE.md "Layout
+	   @container column (…), never to the viewport (docs/style/layout-widths.md "Layout
 	   widths"). */
 	.phase-column {
 		flex: 1;
@@ -2162,7 +2162,7 @@
 	   end. Each of those pads its content 8px from the sides, so the heading takes
 	   the same 8px and shares a left edge with the first line under it. The Main
 	   Event draws its own heading, inside its own 8px padding: every screen of the
-	   play column has the same 8px screen gutter (docs/STYLE_GUIDE.md "Layout
+	   play column has the same 8px screen gutter (docs/style/layout-widths.md "Layout
 	   widths"). */
 	.phase-heading {
 		flex: none;

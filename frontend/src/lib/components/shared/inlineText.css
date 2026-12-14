@@ -2,7 +2,7 @@
    owns it (PlayerName, AssetName, Quote), and this sheet is where the look
    lives, so the log's server-written marks (logMarkup.ts) can use the same
    classes as the components. Import for the side effect; each component does.
-   The exceptions table is in docs/STYLE_GUIDE.md ("Inline text").
+   The exceptions table is in docs/style/inline-text.md ("Inline text").
 
    PLAYER NAME. The name is in the player's colour everywhere in text. The
    colour arrives as a custom property rather than as `color`, so a control can

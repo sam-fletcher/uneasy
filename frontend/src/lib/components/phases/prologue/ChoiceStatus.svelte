@@ -6,7 +6,7 @@
   that said whose turn it was ("bob is choosing", "Your turn") and held the one
   thing to do next; the step heading above it ("Waiting on bob" / "Your move", then
   "Choose a tile") now says both, and a fact is stated in words in one place
-  (docs/STYLE_GUIDE.md, "The Prologue"). What is left is the instruction and the one
+  (docs/style/components/prologue.md, "The Prologue"). What is left is the instruction and the one
   fact the heading doesn't carry: yours. The round is the title bar's ("Prologue ·
   Round 2"), and the table's count of tiles chosen is not shown anywhere (owner,
   2026-12-09), so this line carries neither.

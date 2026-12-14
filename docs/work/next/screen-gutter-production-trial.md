@@ -6,7 +6,7 @@ order: 320
 On 2026-12-09 the owner ruled one screen gutter for the whole table page: 8px
 from each side on the Main Event, the lobby, Prologue, Shake-Up and end, and on
 the title bar, the player chips and a watcher's ping row above them, and the
-Public Record (see "Layout widths" in `docs/STYLE_GUIDE.md`). Before that the
+Public Record (see "Layout widths" in `docs/style/layout-widths.md`). Before that the
 Main Event sat 8px in, the other four screens, the chips, the ping row and the
 Public Record's lists 16px, and the title bar 4px, with no recorded reason. Every
 one of them now pads its sides by `--layout-gutter` in `app.css`, so a different

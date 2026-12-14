@@ -572,7 +572,7 @@
 		font-size: var(--text-label);
 		color: var(--color-accent);
 	}
-	/* Reduced motion (docs/STYLE_GUIDE.md "Motion & the deck"): the label still
+	/* Reduced motion (docs/style/motion.md "Motion & the deck"): the label still
 	   docks to the top of the field in the accent colour — that is what tells
 	   you the field is live and what it wants — it simply appears there rather
 	   than sliding and shrinking on the way. The colour is bundled in with the

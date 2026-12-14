@@ -121,8 +121,8 @@ and does the change follow them? Cite the page or principle." Its findings
 quote private material, so they stay in this conversation.
 
 **House rules.** Pass it the `work-session` §3 list, `docs/STYLE_GUIDE.md`
-for UI changes, and this smell list. "Check every house rule against the
-diff. Is each fix pinned by a test that would fail without it? Flag these
+and the `docs/style/` files its pointers name for UI changes, and this
+smell list. "Check every house rule against the diff. Is each fix pinned by a test that would fail without it? Flag these
 smells as judgement calls, never must-fixes: a name that doesn't say what
 it holds; the same logic in two places; a function reaching into another
 type's data more than its own; the same few parameters always travelling

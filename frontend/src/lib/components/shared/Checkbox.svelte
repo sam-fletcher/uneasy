@@ -9,7 +9,7 @@
   chat's "Hide edits"), and a choice among a few words is a <Chip>. The
   look is `checkbox.css` (read its header for the rules: the asset card's box,
   ticked = the gold border and a tick, locked = a hairline and faint words);
-  docs/STYLE_GUIDE.md has the recipe.
+  docs/style/components/recipes.md has the recipe.
 
       label        the words beside the box
       description  what ticking it does, in secondary text under the words, in

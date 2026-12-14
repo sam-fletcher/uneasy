@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 /*
- * Layout width system guard (docs/STYLE_GUIDE.md "Layout widths"). The system
+ * Layout width system guard (docs/style/layout-widths.md "Layout widths"). The system
  * has exactly two viewport breakpoints, where two and then three phone-width
  * columns fit (744 and 1112), and everything else adapts to its COLUMN via
  * @container or fluid CSS.
@@ -12,7 +12,7 @@ import { join, relative } from 'node:path';
  * component. Ask "how wide is my column?" instead of "how wide is the
  * window?": use `@container column (…)` against the play column, or make
  * the layout fluid. A genuinely new breakpoint or container threshold is a
- * STYLE_GUIDE change first, then this allowlist.
+ * docs/style/layout-widths.md change first, then this allowlist.
  */
 
 const SRC = join(__dirname, '..');
@@ -147,7 +147,7 @@ describe('layout width tokens', () => {
 
 	/*
 	 * The table shell's box IS the viewport as far as the width system is
-	 * concerned: every derivation in the STYLE_GUIDE table measures from the
+	 * concerned: every derivation in the docs/style/layout-widths.md table measures from the
 	 * raw viewport (the 744 breakpoint is the iPad mini's width). main.full-bleed wraps
 	 * the whole table route, so anything it takes horizontally comes straight
 	 * out of the columns — and it takes it silently, because the shell's own

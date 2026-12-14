@@ -2,7 +2,7 @@
   PaneMarks.svelte — the mark a pane's tab or column name carries, on the label's
   top-right corner. Render it inside the label's `position: relative` span.
 
-  Two marks, each with one meaning (docs/STYLE_GUIDE.md "Marks"):
+  Two marks, each with one meaning (docs/style/components/player-row.md "Marks"):
       the red badge   on Play: it is YOUR move. It stays until you act. Only ever
                       you: someone is almost always on the clock, so lighting it
                       for anyone would say nothing. (The gold clock that used to

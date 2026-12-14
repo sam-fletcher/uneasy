@@ -5,7 +5,7 @@
   character, <=3p create an extra peer, then ready up. All-ready auto-advances
   to the main event.
 
-  ORDERED BY THE DECISION (docs/STYLE_GUIDE.md, "The Prologue"). A
+  ORDERED BY THE DECISION (docs/style/components/prologue.md, "The Prologue"). A
   screen asks one thing, so it runs: what you need in order to decide, then the
   choice and its main button, then anything that doesn't bear on it. Here that is
   the one sentence that says what is outstanding, the checklist of things to

@@ -38,7 +38,7 @@
 	/* One of the two strips about the app rather than the game (the other is
 	   the connection warning, table/ConnectionNotice.svelte). Both stand on the
 	   raised grey, the sheet's ground; a notice inside the game takes no ground
-	   (docs/STYLE_GUIDE.md "Notices"). */
+	   (docs/style/components/recipes.md "Notices"). */
 	.update-banner {
 		display: flex;
 		flex-wrap: wrap;

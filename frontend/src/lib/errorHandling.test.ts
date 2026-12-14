@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 // Guard test in the shape of designTokens.test.ts / layoutTokens.test.ts: the
-// conventions in docs/STYLE_GUIDE.md "Errors" that a reviewer would otherwise
+// conventions in docs/style/errors.md "Errors" that a reviewer would otherwise
 // have to catch by eye. Source-text checks, deliberately — a parser would be a
 // dependency for very little extra precision. See adr/ERROR_HANDLING_PLAN.md.
 
@@ -31,7 +31,7 @@ describe('errors render through ErrorText', () => {
 			.filter(([, src]) => /class="(error-text|res-error)[^"]*"/.test(src))
 			.map(([path]) => path);
 
-		expect(offenders, 'render these through <ErrorText> — see STYLE_GUIDE "Errors"').toEqual([]);
+		expect(offenders, 'render these through <ErrorText> — see docs/style/errors.md "Errors"').toEqual([]);
 	});
 });
 

@@ -1,7 +1,7 @@
 <!--
 	ChatPanel.svelte — the unified game-wide chat surface.
 
-	Layout: the panel fills the column the page gives it (docs/STYLE_GUIDE.md
+	Layout: the panel fills the column the page gives it (docs/style/layout-widths.md
 	"Layout widths"). On a phone that column is one pane among three, shown when
 	its tab is chosen; from two columns up it is docked on the right. The page
 	owns which, and says whether the pane is on screen through `visible`. The
@@ -1605,7 +1605,7 @@
 	        never moves focus off the textarea — otherwise the button ends up
 	        focused, then goes disabled as the box empties, and focus falls to <body>.
 	     The keyboard still opens only when the box is tapped, never on arrival
-	     (docs/STYLE_GUIDE.md; the chat design ruling): nothing here focuses the box. -->
+	     (docs/style/components/chat-feed.md; the chat design ruling): nothing here focuses the box. -->
 	<div class="compose">
 		{#if currentPlayerID != null && (personae.length > 1 || claimable.length > 0)}
 			{@const selfPlayer = playerByID(currentPlayerID)}
@@ -2085,7 +2085,7 @@
 	/* Inside a scene, table-talk is the aside, so it is quieter: a smaller name in
 	   a 35% tint of the player's colour into faint (5.4–6.8:1 on the page for every
 	   seat colour), and words in secondary text at the small size. The tint is a
-	   recipe, not a hex (docs/STYLE_GUIDE.md). */
+	   recipe, not a hex (docs/style/components/chat-feed.md). */
 	.message.table-talk .msg-author {
 		font-size: var(--text-label);
 		color: color-mix(in srgb, var(--player-color, var(--color-accent)) 35%, var(--color-text-faint));

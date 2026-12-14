@@ -301,7 +301,7 @@
 		<!-- The rules live in the Help panel (the header's "?"), so this is an
 		     arrow, not a caret: it opens a panel elsewhere, like Tones below.
 		     It keeps the deep-gold "?" because it opens the panel that "?"
-		     opens (STYLE_GUIDE "Local help"). The subtitle teaches where Help
+		     opens (docs/style/components/local-help.md). The subtitle teaches where Help
 		     lives. It used to inline the whole HelpContent in a disclosure. -->
 		<ChecklistRow
 			title="Skim the basic rules"

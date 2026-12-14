@@ -30,7 +30,7 @@ export const TEXT_LIMITS = {
 	// unluckiest breaks, not the luckiest. 50 sits just under it.
 	//
 	// Desktop doesn't relax this: the column band caps at 440
-	// (docs/STYLE_GUIDE.md "Layout widths"), so the phone is the binding
+	// (docs/style/layout-widths.md "Layout widths"), so the phone is the binding
 	// case. For scale, the longest name in PROLOGUE_CARDS.md is 34 characters.
 	NAME: 50,
 	// 160, read off the same expanded card, where marginalia wrap freely

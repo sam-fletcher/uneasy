@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { stripComments } from './cssTestKit';
 
 /*
- * Every square button is one of five looks (docs/STYLE_GUIDE.md "Buttons"): main
+ * Every square button is one of five looks (docs/style/components/recipes.md "Buttons"): main
  * (`.primary`), secondary (`.secondary`), greyed out (`:disabled`, or the
  * `.submitted` lock), and done (`.done-btn.active`, always on top of one of the
  * first two). `.action-btn` on its own draws NOTHING of the five: the browser

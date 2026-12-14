@@ -4,7 +4,7 @@
   Means one thing everywhere: new since you last looked, and it clears when you
   look. It is `--color-highlight` (blue), the colour of Mail's unread dot. The
   other half of the pair is the red badge (CornerMark tone="act"), which says
-  something needs YOU and stays until you act (docs/STYLE_GUIDE.md "Marks").
+  something needs YOU and stays until you act (docs/style/components/player-row.md "Marks").
 
   Two places, one dot:
       corner   on a door's label: the Chat and Public Record tabs and column

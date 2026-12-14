@@ -717,7 +717,7 @@
 {/if}
 
 <style>
-	/* One phone-width column at every window width (docs/STYLE_GUIDE.md "Layout
+	/* One phone-width column at every window width (docs/style/layout-widths.md "Layout
 	   widths": the column cap is 440, and extra width becomes centring margin).
 	   The gutter is ours, not main's (main.flush in +layout.svelte): inside the
 	   cap, so the column measures a true 440 at that viewport. There are no

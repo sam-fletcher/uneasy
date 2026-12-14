@@ -207,7 +207,7 @@
 		font-family: inherit;
 		width: 100%;
 	}
-	/* Focus is bright gold, the colour of "you" (docs/STYLE_GUIDE.md "Focus"). */
+	/* Focus is bright gold, the colour of "you" (docs/style/components/recipes.md "Focus"). */
 	:global(input:focus) {
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
@@ -282,7 +282,7 @@
 	}
 	/* Table route: immersive game UI fills the viewport edge-to-edge.
 	   Horizontal padding here must stay ZERO — the layout width system
-	   (docs/STYLE_GUIDE.md "Layout widths") derives every column from the
+	   (docs/style/layout-widths.md "Layout widths") derives every column from the
 	   raw viewport, so any gutter on this box is subtracted from the phase
 	   column: a 0.2rem one used to leave the record-phase content 293.6px
 	   on a 360 phone instead of the 300px floor components rely on, and put

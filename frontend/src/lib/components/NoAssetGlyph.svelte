@@ -9,7 +9,7 @@
 	that it stands out as a different kind of thing and reads as "nothing here". The dashed
 	square had also read as an open slot to fill, because the house draws empty places for a
 	piece (an empty marginalia slot) that way. So the dash means "nothing", and the dashed
-	outline stays the family for "an empty space to fill" (STYLE_GUIDE).
+	outline stays the family for "an empty space to fill" (docs/style/components/prologue.md).
 
 	Same idiom as AssetTypeIcon: 24×24 viewBox, stroke=currentColor, stroke-width 2, round
 	caps. One horizontal stroke, shorter than Tabler's `minus` (M5 12h14), so it sits in the

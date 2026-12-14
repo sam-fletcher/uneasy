@@ -1,5 +1,5 @@
 // The two viewport breakpoints of the layout width system
-// (docs/STYLE_GUIDE.md "Layout widths"). Every matchMedia in the app composes
+// (docs/style/layout-widths.md "Layout widths"). Every matchMedia in the app composes
 // from these constants. CSS `@media` can't read variables, so the same literals
 // also appear in the few stylesheets that need one (the sheet, the modal
 // shell); layoutTokens.test.ts keeps every occurrence in sync.
