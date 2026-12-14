@@ -132,12 +132,11 @@ func assertNoStoredTags(t *testing.T, pool *pgxpool.Pool) {
 // swaps in a fresh file for every table, index and TOAST relation and syncs
 // them at commit: 130-270 ms a test on the dev container, against 3 ms for
 // the DELETEs, and it was most of the handler package's six to nine minutes
-// (1,200 tests, one reset each). Measurements: docs/work/notes/
-// nifty-bassi-d8983a.md. Deleting a table's rows in an arbitrary
-// order would trip the foreign keys, so the transaction runs with
-// session_replication_role = replica, which skips FK enforcement (and every
-// trigger) for the whole database being emptied anyway; setval(…, 1, false)
-// is what RESTART IDENTITY did. The role must be a superuser to set that
+// (1,200 tests, one reset each). Measurements: PR #344. Deleting a
+// table's rows in an arbitrary order would trip the foreign keys, so the
+// transaction runs with session_replication_role = replica, which skips FK
+// enforcement (and every trigger) for the whole database being emptied
+// anyway; setval(…, 1, false) is what RESTART IDENTITY did. The role must be a superuser to set that
 // parameter, and the test fails with a message saying so if it is not.
 //
 // DELETE no longer gives the physical row order TRUNCATE did: a freshly

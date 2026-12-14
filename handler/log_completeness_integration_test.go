@@ -18,8 +18,7 @@
 //     target", "the host"), which is what turns a name into a link.
 //
 // Plans whose Tier 5 item turned out to be fixed already (Make War's rejected
-// peace, delay-reveal and cost-of-battle anchoring) keep their existing tests;
-// see the hand-over note's verdict table.
+// peace, delay-reveal and cost-of-battle anchoring) keep their existing tests.
 
 package handler
 

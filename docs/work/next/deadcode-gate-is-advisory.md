@@ -3,7 +3,7 @@ title: "`make deadcode` never fails, and its comment describes flags it doesn't 
 order: 310
 ---
 
-Found while chasing the flake in `notes/blissful-kapitsa-921feb.md`.
+Found while chasing a CI flake ([#390](https://github.com/sam-fletcher/uneasy/pull/390)).
 
 `make deadcode` runs `deadcode ./...` and prints what it finds, but the tool
 exits 0 whatever it prints, so `make check-fast` cannot fail on it. CI shows
