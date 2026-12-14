@@ -22,7 +22,7 @@ than guessing — the `grilling` skill shows how to ask.
   outside `app.css` fail the unit suite.
 - **Active work** — [docs/work/](docs/work/): the tracker (one file per
   item in `next/`, per owner question in `questions/`; `make tracker` prints
-  it) and each session's hand-over note. They live in the repo so that progress
+  it) and the coordinator's hand-over in `coord/`. They live in the repo so that progress
   lands in the same PR as the code it describes.
 - **Game rules, design principles and historical ADRs are private** and live
   outside this repo. The private CLAUDE.md in the folder above the main
@@ -74,15 +74,13 @@ than guessing — the `grilling` skill shows how to ask.
 - **Each work session gets its own worktree and branch.** No session starts
   sessions of its own — work fans out one level, never two.
 - **Work sessions follow the `work-session` skill** (in `.claude/skills/`):
-  start-up check, house rules, verification bar, tracker and note, git.
+  start-up check, house rules, verification bar, tracker, git.
   `test-worktree` and `drive-plan` cover how to verify.
 - **Each work session deletes or edits its own item file in
-  [docs/work/next/](docs/work/next/), adds a file per new item or owner
-  question, and writes its hand-over note to
-  `docs/work/notes/<branch>.md` (the branch name without `claude/`) on its
-  own branch**, so all of it merges with its code and can't drift from it.
-  Open questions for the owner go in the note *and* a file in
-  `docs/work/questions/`.
+  [docs/work/next/](docs/work/next/), and adds a file per new item, finding
+  it didn't fix, or owner question, on its own branch**, so all of it merges
+  with its code and can't drift from it. Its PR body is its record and
+  names each new file (the `pr` skill).
 - **No file that every PR edits.** Parallel PRs editing one shared file (a
   numbered list, an index, a table) conflict on every merge. Give each entry
   its own file, and generate any overview instead of committing it.

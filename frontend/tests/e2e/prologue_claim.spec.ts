@@ -19,7 +19,7 @@ const track = cleanupGameAfterEach();
 // page asks GET /seen/assets about 300ms after an asset event, debounced so one
 // burst makes one read. The event can't say who a learned secret is news to
 // without leaking it, so the page asks; see frontend/src/lib/assetNewsState.svelte.ts
-// and docs/work/notes/asset-new-dot-c674f3.md (the #304 build). The read is
+// and PR #304, which built it. The read is
 // counted apart. The server records no news before the Main Event, so the
 // Prologue makes none: a claim must make zero.
 const ASSET_NEWS_READ = /\/seen\/assets$/;

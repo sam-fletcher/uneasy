@@ -140,22 +140,20 @@ On your branch, alongside the code:
 - **A question file says what you checked.** Look for the answer in the
   rulings, principles, decisions, ADRs and style guide before filing: about
   one question in three filed in November was already answered there.
-- **Hand-over note:** `docs/work/notes/<branch-name>.md`, where
-  `<branch-name>` is the last part of your branch's name
-  (`claude/checkbox-width-af6bae` → `checkbox-width-af6bae`). Not the
-  worktree's folder name: the app reuses old worktree folders, so a
-  folder's name can already have another session's note. If the file
-  already exists on `main`, it isn't yours: pick another name. The note
-  has these sections: *What changed and why* · *How it was verified* (say what did
-  **not** run against your code) · *Behaviour changes to look at before
-  merging* · *Open questions for the owner* · *Noticed, not fixed*.
+- **Something you noticed and didn't fix** (out of scope, or too big for
+  this PR) gets its own new item in `docs/work/next/`, written so a session
+  can start from it. A finding too small for an item is fixed here, if it's
+  in scope, or dropped. Only a file in the tracker gets picked up again.
+- **The PR body is the record** of what changed, how it was verified,
+  behaviour changes and open questions. The `pr` skill says where each goes,
+  and it names each new item and question file.
 
 ## 6. Git
 
 - Work only on your branch; the owner merges. Never commit to, merge into
   or push `main`, and never enable auto-merge.
 - Once §4 passes, commit with the `commit` skill — logical commits whose
-  messages keep the reason, the tracker and note last.
+  messages keep the reason, the tracker files last.
 - `git fetch origin && git rebase origin/main`. If `main` moved, re-run
   `make check-fast` on the rebased branch, plus `make test-integration` if
   main's new commits touched Go code.
@@ -174,7 +172,7 @@ database: if the review sends the PR back, it still holds the games your
 screenshots used, and restarting the server against it takes seconds.
 A server left running holds a port another session may pick.
 
-Your final message mirrors the note, in short: what changed, what was
+Your final message mirrors the PR body, in short: what changed, what was
 verified against your code (and what wasn't), behaviour changes, open
-questions, and the draft PR's URL. Be plain about anything unfinished or
-unverified.
+questions, items filed, and the draft PR's URL. Be plain about anything
+unfinished or unverified.

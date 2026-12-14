@@ -18,14 +18,18 @@ and feel.
   item it came from). It's the spec this PR is judged against. If there is none — the
   owner asked you to review a PR from elsewhere — skip the Brief axis and
   say so in the review.
-- The hand-over note in the diff (`docs/work/notes/<branch>.md`, the branch
-  name without `claude/`; the tracker check fails a note in a subfolder).
+- **The PR body.** It is the session's whole record: the `pr` skill's
+  template says which section holds what (verification detail sits in
+  Evidence's `<details>` block; findings filed and open questions in For the
+  owner). A PR opened before notes were retired may still carry a
+  `docs/work/notes/<branch>.md`; read it as part of the body.
 
 ## 2. Pre-checks
 
 Run `make pr-precheck N=<n>` first. It prints the mechanical checks, one
-labelled section each: CI, up to date, public repo, tracker, and e2e
-coverage (the specs that mention each changed component). Read every
+labelled section each: CI, up to date, public repo, tracker, e2e
+coverage (the specs that mention each changed component), and the new
+question and item files the body names. Read every
 section:
 
 - **CI:** pending is not a failure; rerun later rather than sending it back.
@@ -54,12 +58,10 @@ Then the judgement checks:
   after, and says what wasn't verified.
 - **Commits** follow the `commit` skill: logical, and real decisions carry
   their reason.
-- **Tracker and hand-over note:** the item's file in `docs/work/next/` is
-  deleted or updated, each owner question has its own file in
-  `docs/work/questions/`, the note exists, and the PR edits no other
-  entry's file and no other session's note (that would bring back the
-  shared-file conflicts, or overwrite another session's record). (A
-  coordinator's own setup PR has no work session, so no note.) Read its
+- **Tracker:** the item's file in `docs/work/next/` is deleted or updated,
+  each owner question and each finding the session didn't fix has its own
+  file, For the owner names every one, and the PR edits no other entry's
+  file (that would bring back the shared-file conflicts). Read its
   FLAG lines: an edit to another entry's file is fine only when this PR's
   own change made that entry false, and the review says so. A `finished
   item` line is the item the PR completes and needs no check; a delete

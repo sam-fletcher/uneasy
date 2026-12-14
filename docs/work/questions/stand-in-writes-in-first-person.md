@@ -3,7 +3,7 @@ title: "When a stand-in writes text for the preparer's character, does the promp
 checked: "Design principle 9 (private): it separates choices and steps, which go to the winner, from facts about whose plan it is, which stay with the preparer; it says how to treat a stand-in's choices but nothing on how a prompt for typed text reads. Rulings, Make Demands: the 2026-12-06 Liaise-secret and hide-source rulings settle who can read what a stand-in writes, not what the prompt says. Decisions, \"Make Demands in the log\": the log prefix names the demander and the preparer's character, and leaves what a step creates on the board as the preparer's; it covers the log, not screen prompts. Decisions, round 16: a copy keeps the actor's own words, and a viewer-neutral twin of each \"you\" line was rejected as over-engineering. None of these says how a prompt for text the stand-in authors reads, so it is the owner's call."
 ---
 
-Found in the "you" audit (`notes/dazzling-proskuriakova-fdc894.md`). Where a stand-in *writes* something
+Found in the "you" audit ([#383](https://github.com/sam-fletcher/uneasy/pull/383)). Where a stand-in *writes* something
 that becomes the preparer's character's words, the prompt is second person to whoever is typing, which is the
 stand-in. Nothing is wrong about who can read it. The question is whether "you" there should name the stand-in
 (the author of the words) or the preparer (whose character speaks, and who owns what the step leaves on the board).

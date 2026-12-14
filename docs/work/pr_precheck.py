@@ -28,7 +28,7 @@ REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 E2E_DIR = pathlib.PurePosixPath("frontend/tests/e2e")
 SRC_PREFIX = "frontend/src/"
 WORK_PREFIX = "docs/work/"
-ENTRY_FOLDERS = {"next": "an item", "questions": "a question", "notes": "a note"}
+ENTRY_FOLDERS = {"next": "an item", "questions": "a question"}
 VIEW_FIELDS = "number,title,state,body,headRefName,headRefOid,baseRefName,commits,mergeCommit"
 CHECK_FIELDS = "name,bucket,link"
 SHOW_CHARS = 160
@@ -108,65 +108,78 @@ def added_lines(diff_text):
 
 
 def names_item(stem, text):
-    """True when the note or commits name an item: every significant word of its
-    slug appears in `text` as a word or word prefix. Notes name an item by its
+    """True when the PR body or commits name an item: every significant word of its
+    slug appears in `text` as a word or word prefix. They name an item by its
     title ("Gate prepare-plan and refresh-assets"), not its slug."""
     words = [w for w in re.split(r"[-_]", stem) if w and w not in SLUG_STOP_WORDS]
     return bool(words) and all(
         re.search(r"(?<!\w)" + re.escape(w), text, re.IGNORECASE) for w in words)
 
 
-OPEN_QUESTIONS_HEADING = re.compile(r"^##\s+open questions\b.*$", re.IGNORECASE | re.MULTILINE)
+FOR_OWNER_HEADING = re.compile(r"^##\s+for the owner\b.*$", re.IGNORECASE | re.MULTILINE)
 NEXT_HEADING = re.compile(r"^##\s", re.MULTILINE)
-QUESTION_FILE = re.compile(r"`(?:docs/work/questions/)?([\w.-]+\.md)`")
+QUESTION_PATH = re.compile(r"questions/([\w.-]+\.md)")
+LINKED_FOLDERS = ("next", "questions")
 
 
-def open_questions_section(note):
-    """The text under the note's "Open questions" heading, or None if it has none."""
-    heading = OPEN_QUESTIONS_HEADING.search(note)
+def for_owner_section(body):
+    """The text under the body's "For the owner" heading, or None if it has none."""
+    heading = FOR_OWNER_HEADING.search(body)
     if not heading:
         return None
-    rest = note[heading.end():]
+    rest = body[heading.end():]
     after = NEXT_HEADING.search(rest)
     return (rest[:after.start()] if after else rest).strip()
 
 
-def open_questions_lines(note, question_files):
-    """(lines, flagged) for the note's "Open questions" section. It is fine when it
-    says "None", or names question files that exist on the branch. Anything else is
-    flagged: a question the note raises but the owner's list never gets, or a file
-    the note names that is not there. `question_files` are the file names in
-    docs/work/questions/ at the PR's head."""
-    if not note:
-        return ["  no hand-over note on the branch: nothing to check"], 0
-    section = open_questions_section(note)
-    if section is None:
-        return ['  FLAG: the note has no "Open questions" section; it says "None" '
-                "or names the files in docs/work/questions/"], 1
-    if re.match(r"\W*none\b", section, re.IGNORECASE):
-        return ['  none: the note says there are no open questions'], 0
-    named = []
-    for name in QUESTION_FILE.findall(section):
-        if name not in named:
-            named.append(name)
-    if not named:
-        return ["  FLAG: the open questions name no file in docs/work/questions/; "
-                "each question is a file there, or the section says \"None\""], 1
+def names_file(name, text):
+    """True when `text` names the file `name` (`slug.md`), bare or in a path."""
+    return re.search(r"(?<![\w.-])" + re.escape(name), text) is not None
+
+
+def named_entries_lines(body, note, files, question_files):
+    """(lines, flagged) for the tracker files the PR adds. The body's For the owner
+    section names each new item (a finding the session didn't fix, or a build) and
+    each new question (pr skill), and each question it names is on the branch or
+    is one the PR deletes (an answered question, which a design PR names).
+
+    `note` is the hand-over note of a PR opened before notes were retired: its text
+    counts as the body's, so such a PR is judged the same with or without one.
+    `files` are the PR's (status, path) pairs; `question_files` are the file names
+    in docs/work/questions/ at the PR's head."""
+    section = for_owner_section(body)
     lines, flagged = [], 0
-    for name in named:
-        if name in question_files:
-            lines.append(f"  ok      {name}")
+    if section is None:
+        flagged += 1
+        lines.append('  FLAG: the body has no "For the owner" section; it names each '
+                     "new item and question (pr skill)")
+    text = "\n".join([section or "", note])
+    added = sorted(path for status, path in files
+                   if status == "A" and path.startswith(WORK_PREFIX)
+                   and len(path.split("/")) == 4 and path.split("/")[2] in LINKED_FOLDERS)
+    for path in added:
+        name = pathlib.PurePosixPath(path).name
+        if names_file(name, text):
+            lines.append(f"  named   {path}")
         else:
             flagged += 1
-            lines.append(f"  FLAG: {name} is named in the note but is not in "
-                         "docs/work/questions/ on the branch")
+            lines.append(f"  FLAG: {path} is new but For the owner does not name it")
+    deleted = {pathlib.PurePosixPath(path).name for status, path in files
+               if status == "D" and path.startswith(WORK_PREFIX + "questions/")}
+    for name in dict.fromkeys(QUESTION_PATH.findall(text)):
+        if name not in question_files and name not in deleted:
+            flagged += 1
+            lines.append(f"  FLAG: questions/{name} is named but is not in "
+                         "docs/work/questions/ on the branch, and the PR does not delete it")
+    if not lines:
+        lines.append("  no new item or question files")
     return lines, flagged
 
 
 def tracker_entries(files, finished_text):
     """Lines for the docs/work/ files a PR touches. An edit to an entry is always
-    flagged. A delete is flagged unless it is an item that the branch's note or
-    commit messages (`finished_text`) name: that is the item the PR finishes."""
+    flagged. A delete is flagged unless it is an item that the PR body or commit
+    messages (`finished_text`) name: that is the item the PR finishes."""
     lines, flagged = [], 0
     for status, path in sorted(files, key=lambda f: f[1]):
         if not path.startswith(WORK_PREFIX):
@@ -182,7 +195,7 @@ def tracker_entries(files, finished_text):
         elif status == "D":
             stem = pathlib.PurePosixPath(path).stem
             if entry == "an item" and names_item(stem, finished_text):
-                lines.append(f"  deleted {path}  finished item (named by the note or commits)")
+                lines.append(f"  deleted {path}  finished item (named by the body or commits)")
             else:
                 flagged += 1
                 lines.append(f"  deleted {path}  FLAG: {entry} this branch did not "
@@ -366,7 +379,8 @@ def head_specs(head_oid):
 
 
 def head_note(head_branch, head_oid):
-    """The branch's hand-over note at the PR's head, or '' if it has none."""
+    """The branch's hand-over note at the PR's head, or '' if it has none. Notes are
+    retired (the PR body is the record); a PR opened before that may carry one."""
     path = f"docs/work/notes/{head_branch.split('/')[-1]}.md"
     if not run_ok(["git", "ls-tree", "--name-only", head_oid, "--", path], "git ls-tree").strip():
         return ""
@@ -456,8 +470,9 @@ def load_fixture(path):
 # ---------- rendering ----------
 
 def finished_text(data):
-    """What the branch says about the work it finished: its note and commits."""
-    messages = [data.get("note", "")]
+    """What the branch says about the work it finished: its body, commits and (on a
+    PR opened before notes were retired) its hand-over note."""
+    messages = [data.get("body", ""), data.get("note", "")]
     messages += [c.get("headline", "") + "\n" + (c.get("body") or "") for c in data["commits"]]
     return "\n".join(messages)
 
@@ -557,9 +572,10 @@ def render(data):
         lines.append(f"  ({skipped} unit-test file(s) skipped)")
     lines.append("")
 
-    lines.append("== 6. Open questions (the hand-over note) ==")
-    question_lines, question_flags = open_questions_lines(
-        data.get("note", ""), data.get("questions", []))
+    lines.append("== 6. New items and questions (the body's For the owner) ==")
+    question_lines, question_flags = named_entries_lines(
+        data.get("body", ""), data.get("note", ""), diff_files(data["diff"]),
+        data.get("questions", []))
     lines.extend(question_lines)
     if question_flags:
         lines.append(f"  {question_flags} flagged")

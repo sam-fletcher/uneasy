@@ -31,10 +31,8 @@ Run `git diff --cached --stat` before each commit and read it: an earlier
 `git rm` or `git mv` is already in the index and rides into whatever you
 commit next.
 
-The tracker files (`docs/work/next/`, `docs/work/questions/`) and hand-over
-note go in their own last commit
-(`Tracker and hand-over note: <piece>`, or `Tracker: <piece>` when there's
-no note), so the code commits read cleanly.
+The tracker files (`docs/work/next/`, `docs/work/questions/`) go in their
+own last commit (`Tracker: <piece>`), so the code commits read cleanly.
 
 ## 3. Write the message
 

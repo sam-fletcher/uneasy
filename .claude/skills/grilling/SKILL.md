@@ -125,7 +125,7 @@ sessions find it. Elsewhere:
 - **Anything still waiting on the owner** → a file of its own in
   `docs/work/questions/`. An answered question's file is deleted.
 - **What the current piece of work should now do** → its brief, or its
-  hand-over note.
+  PR body.
 
-The repo is public: in the tracker, notes and PRs, paraphrase rulings, keep
+The repo is public: in the tracker and PRs, paraphrase rulings, keep
 rulebook quotes short, and never copy text from the private files.

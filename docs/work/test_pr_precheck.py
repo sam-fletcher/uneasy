@@ -37,7 +37,8 @@ def pr(**overrides):
     data = {
         "number": 999, "title": "Fixture", "state": "OPEN",
         "head": "claude/fixture", "head_oid": "a" * 40, "base": "main",
-        "body": "## Why\n\nA plain body.\n", "commits": [], "note": "",
+        "body": "## Why\n\nA plain body.\n\n## For the owner\n\nNo open questions.\n",
+        "commits": [], "note": "",
         "diff": "", "checks": [{"name": "check", "bucket": "pass", "link": ""}],
         "behind": 0, "specs": {},
     }
@@ -102,12 +103,21 @@ class TrackerFiles(unittest.TestCase):
         ], "")
         self.assertEqual(flagged, 1)
         text = "\n".join(lines)
-        self.assertIn("added   docs/work/notes/mine.md", text)
+        # Notes are retired: one an older PR adds is listed, never flagged.
+        self.assertIn("A  docs/work/notes/mine.md", text)
         self.assertIn("edited  docs/work/questions/someone-elses.md  FLAG", text)
         self.assertIn("M  docs/work/README.md", text)
         self.assertNotIn("frontend/src", text)
 
-    def test_deleted_item_named_by_the_note_is_a_finished_item_not_a_flag(self):
+    def test_deleting_leftover_notes_or_a_read_coord_hand_over_is_not_flagged(self):
+        lines, flagged = pc.tracker_entries([
+            ("D", "docs/work/notes/old.md"),
+            ("D", "docs/work/coord/2026-12-06.md"),
+        ], "")
+        self.assertEqual(flagged, 0)
+        self.assertIn("D  docs/work/coord/2026-12-06.md", "\n".join(lines))
+
+    def test_deleted_item_named_by_the_body_is_a_finished_item_not_a_flag(self):
         note = "Finishes `gate-prepare-plan` and leaves the rest."
         lines, flagged = pc.tracker_entries([
             ("D", "docs/work/next/gate-prepare-plan.md"),
@@ -310,55 +320,98 @@ class Report(unittest.TestCase):
         self.assertIn("    frontend/src/lib/Solo.svelte", text)
 
 
-def note_with(questions_body):
-    return ("# Note\n\n## What changed and why\n\nStuff.\n\n"
-            f"## Open questions for the owner\n\n{questions_body}\n\n"
-            "## Noticed, not fixed\n\n- Nothing.\n")
+def body_with(for_owner):
+    return ("## Why\n\nStuff.\n\n## Evidence\n\nTests.\n\n"
+            f"## For the owner\n\n{for_owner}\n\n## Merge danger\n\nNone.\n")
 
 
-class OpenQuestions(unittest.TestCase):
-    def check(self, note, files=()):
-        return pc.open_questions_lines(note, list(files))
+def added(*paths):
+    return [("A", path) for path in paths]
 
-    def test_none_is_clean(self):
-        for body in ("None.", "None outstanding from this PR.", "- None raised by this change."):
-            lines, flagged = self.check(note_with(body))
-            self.assertEqual(flagged, 0, msg=body)
 
-    def test_named_files_that_exist_are_clean(self):
-        note = note_with("- `docs/work/questions/a-question.md`: which one?\n- `other.md`: and this?")
-        lines, flagged = self.check(note, ["a-question.md", "other.md"])
+class NamedEntries(unittest.TestCase):
+    """Section 6: the body's For the owner names every new item and question."""
+
+    def check(self, body, files=(), questions=(), note=""):
+        return pc.named_entries_lines(body, note, list(files), list(questions))
+
+    def test_every_new_file_named_is_clean(self):
+        body = body_with("- Question: `docs/work/questions/which-one.md` — which one?\n"
+                         "- Filed: `docs/work/next/stray-gap.md`, the gap left")
+        lines, flagged = self.check(body, added("docs/work/questions/which-one.md",
+                                                "docs/work/next/stray-gap.md"), ["which-one.md"])
         self.assertEqual(flagged, 0)
-        self.assertIn("ok      a-question.md", "\n".join(lines))
+        self.assertIn("named   docs/work/next/stray-gap.md", "\n".join(lines))
 
-    def test_a_named_file_missing_from_the_branch_is_flagged(self):
-        lines, flagged = self.check(note_with("- `gone.md`: what now?"), ["a-question.md"])
+    def test_a_new_item_or_question_not_named_is_flagged(self):
+        lines, flagged = self.check(body_with("No open questions."),
+                                    added("docs/work/next/lost.md", "docs/work/questions/q.md"),
+                                    ["q.md"])
+        self.assertEqual(flagged, 2)
+        self.assertIn("FLAG: docs/work/next/lost.md is new", "\n".join(lines))
+
+    def test_a_name_elsewhere_in_the_body_does_not_count(self):
+        body = "## Why\n\nFiles `docs/work/next/x.md`.\n\n" + body_with("None.")
+        self.assertEqual(self.check(body, added("docs/work/next/x.md"))[1], 1)
+
+    def test_a_name_inside_a_longer_name_does_not_count(self):
+        body = body_with("- Filed: `docs/work/next/big-x.md`")
+        self.assertEqual(self.check(body, added("docs/work/next/x.md"))[1], 1)
+
+    def test_a_named_question_missing_from_the_branch_is_flagged(self):
+        lines, flagged = self.check(body_with("- [`gone.md`](docs/work/questions/gone.md)"),
+                                    questions=["other.md"])
         self.assertEqual(flagged, 1)
-        self.assertIn("FLAG: gone.md is named in the note", "\n".join(lines))
+        self.assertIn("FLAG: questions/gone.md is named", "\n".join(lines))
 
-    def test_prose_with_no_file_is_flagged(self):
-        lines, flagged = self.check(note_with("- Should the badge be red? Kept as built."))
+    def test_an_answered_question_the_pr_deletes_may_be_named(self):
+        # A design PR deletes the questions it answers and says so in For the owner.
+        body = body_with("- Answered: `docs/work/questions/settled.md`\n"
+                         "- Still open: `docs/work/questions/nowhere.md`")
+        lines, flagged = self.check(body, [("D", "docs/work/questions/settled.md")])
         self.assertEqual(flagged, 1)
-        self.assertIn("name no file", "\n".join(lines))
+        text = "\n".join(lines)
+        self.assertNotIn("settled.md", text)
+        self.assertIn("FLAG: questions/nowhere.md is named", text)
 
-    def test_a_note_without_the_section_is_flagged(self):
-        lines, flagged = self.check("# Note\n\n## Noticed, not fixed\n\n- x\n")
+    def test_a_body_without_the_section_is_flagged(self):
+        lines, flagged = self.check("## Why\n\nStuff.\n")
         self.assertEqual(flagged, 1)
-        self.assertIn('no "Open questions" section', "\n".join(lines))
+        self.assertIn('no "For the owner" section', "\n".join(lines))
 
-    def test_no_note_is_not_flagged(self):
-        self.assertEqual(self.check("")[1], 0)
+    def test_nothing_added_and_nothing_linked_is_clean(self):
+        lines, flagged = self.check(body_with("No open questions."))
+        self.assertEqual((lines, flagged), (["  no new item or question files"], 0))
 
-    def test_the_section_stops_at_the_next_heading(self):
-        # "Noticed, not fixed" names a file; that is not an open question.
-        note = note_with("None.") + "\nSee `elsewhere.md`.\n"
-        self.assertEqual(self.check(note)[1], 0)
+    def test_only_next_and_questions_need_links(self):
+        files = added("docs/work/coord/2026-12-14.md", "docs/work/notes/mine.md",
+                      "docs/work/next/sub/x.md", "frontend/src/x.ts")
+        self.assertEqual(self.check(body_with("None."), files)[1], 0)
+
+    def test_an_older_pr_with_a_note_is_judged_by_body_and_note_together(self):
+        # PRs opened before notes were retired name their files in the note.
+        note = ("## Open questions for the owner\n\n- `docs/work/questions/q.md`\n\n"
+                "## Noticed, not fixed\n\n- filed as `docs/work/next/later.md`\n")
+        files = added("docs/work/notes/mine.md", "docs/work/questions/q.md",
+                      "docs/work/next/later.md")
+        lines, flagged = self.check(body_with("See the note."), files, ["q.md"], note=note)
+        self.assertEqual(flagged, 0, msg=lines)
+
+    def test_the_same_pr_with_or_without_a_note_reports_alike(self):
+        body = body_with("- Question: [`q.md`](docs/work/questions/q.md)")
+        files = added("docs/work/questions/q.md")
+        without = self.check(body, files, ["q.md"])
+        with_note = self.check(body, files + added("docs/work/notes/mine.md"), ["q.md"],
+                               note="## What changed and why\n\nStuff.\n")
+        self.assertEqual(without, with_note)
+        self.assertEqual(without[1], 0)
 
     def test_the_report_has_the_section(self):
-        lines, failed = pc.render(pr(note=note_with("- `gone.md`: ?"), questions=["x.md"]))
+        lines, failed = pc.render(pr(
+            diff=diff_for("docs/work/next/lost.md", "@@ -0,0 +1 @@", "+x", new=True)))
         text = "\n".join(lines)
-        self.assertIn("== 6. Open questions", text)
-        self.assertIn("FLAG: gone.md", text)
+        self.assertIn("== 6. New items and questions", text)
+        self.assertIn("FLAG: docs/work/next/lost.md is new", text)
         self.assertFalse(failed)
 
 
