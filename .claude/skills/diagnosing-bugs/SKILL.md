@@ -146,7 +146,7 @@ mounts pprof.
 
 1. Turn the shrunk repro into a test at the seam where the bug actually
    happens. If the only available seam is too shallow to reproduce it
-   honestly, say so in your hand-over note — that's a finding, not a reason
+   honestly, say so in the PR's Evidence — that's a finding, not a reason
    to write a weaker test.
 2. Watch it fail, apply the fix, watch it pass.
 3. Undo the fix and watch it fail again (the `work-session` "prove it bites"
@@ -158,5 +158,5 @@ mounts pprof.
 - `grep -rn "DEBUG-a4f2"` finds nothing.
 - Scratch scripts and throwaway games are deleted.
 - The cause — which hypothesis was right, and why — goes in the PR's
-  Why section and the hand-over note, so the next session learns it. If it's
+  Why section, so the next session learns it. If it's
   a new kind of bug, add it to the list in step 4.

@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
 
       # A pull request that changes only Markdown under docs/ (tracker items,
-      # owner questions, hand-over notes, the guides) skips the Go build, the
+      # owner questions, coordinator hand-overs, the guides) skips the Go build, the
       # linter and the integration suite, which can't be affected by it and take
       # most of the run. Both jobs still run and report, and so does `check`,
       # because branch protection requires `check` to pass: a workflow skipped

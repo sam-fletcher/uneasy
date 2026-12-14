@@ -14,7 +14,7 @@ the hand-over notes up to 2026-10-30 — are private and live outside the repo
 |---|---|---|
 | [next/](next/) | piece of work still to do | `title`, `order`; optional `after:` or `blocked:` naming another file (once that file is deleted, `make tracker` shows the pointer as done) |
 | [questions/](questions/) | question waiting on the owner | `title`, `checked` (see below) |
-| [notes/](notes/) | work session's hand-over note | none |
+| [coord/](coord/) | coordinator's hand-over, until the next coordinator reads it | none |
 
 **Questions say what was checked.** Before you file one, read the rulings,
 design principles, decisions and ADR or style-guide sections it touches, then
@@ -52,6 +52,26 @@ the same lines.
 
 The repo is public: keep rulebook quotes short (`CLAUDE.md` has the rule),
 and copy nothing in from the private folder.
+
+## A work session's record is its PR
+
+Work sessions used to commit a hand-over note to `notes/`. Nothing read one
+after its PR merged, and its sections repeated the PR body, so the PR body
+is now the record (the `pr` skill gives its sections). What a session
+noticed and didn't fix becomes an item in `next/`, so it gets picked up.
+
+A coordinator's hand-over is different: the next coordinator reads it. It
+goes in `coord/<date>.md`, and the next coordinator's hand-over PR deletes
+it (the `coordinate` skill).
+
+To read an old note, including the ones deleted when notes were retired:
+
+```sh
+git log --all --oneline -- docs/work/notes/<name>.md   # the first line listed deleted it
+git show <deleting commit>^:docs/work/notes/<name>.md
+```
+
+Or open the merged PR of the branch it was named after.
 
 ## Never audited
 

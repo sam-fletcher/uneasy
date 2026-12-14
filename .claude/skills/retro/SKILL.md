@@ -20,8 +20,8 @@ one.
   `-claude-worktrees-` plus the worktree's folder name. Transcripts are
   long: have a general-purpose subagent read it in full and return the
   moments listed below, with quotes, rather than reading it whole yourself.
-- **What it produced:** its PR (body, commits, review comments), its
-  hand-over note, and the tracker.
+- **What it produced:** its PR (body, commits, review comments) and the
+  tracker files it added.
 
 Moments to find:
 

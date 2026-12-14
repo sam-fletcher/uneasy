@@ -10,7 +10,15 @@ session per independent piece of work, and reviews each draft PR
 (`review-pr`) before marking it ready; the owner merges. It writes no
 product code. Its own setup PRs (skills, tracker items, tooling) are fine.
 
+A work session's record is its PR body (the `pr` skill). If
+`docs/work/notes/` turns up on `main` (a PR opened before notes were retired
+merged its note), delete the folder in your next setup PR; the note's PR
+still has it.
+
 ## 1. The loop
+
+**At the start of the session,** read every hand-over in
+`docs/work/coord/`: each is a previous coordinator's state of the queue (§5).
 
 Run this after every session report, `sync_main` merge notice and review,
 and at the start of the session:
@@ -76,7 +84,7 @@ design PR.
   prerequisite's session keeps its own PR and fixes only that. Cut the new
   session's worktree from the PR's branch (`source_branch`) and tell it to open
   its draft PR with `--base` set to that branch, so the diff shows only its own
-  commits. Two sessions keep two reviews, two hand-over notes and two contexts
+  commits. Two sessions keep two reviews, two PRs and two contexts
   apart, and a review's findings go back to the session that wrote the code.
   The reason for stacking at all: the owner shouldn't pace the queue, and a
   reviewed branch is stable enough to build on. Before the review passes, the
@@ -194,7 +202,7 @@ session only checks the ones it's told about:
 
 - **Facts about the code, checked.** Every claim about how the code
   behaves now (a button's name, what a field starts with, where a flag
-  lives, which component handles a case, a note's path) cites a
+  lives, which component handles a case, a file's path) cites a
   `file:line` you read for this brief, or says "check this". Game text you
   write into a brief is checked against the rules before it goes out. In
   one session six briefs carried a wrong claim. One was a sentence about
@@ -276,6 +284,9 @@ session only checks the ones it's told about:
 ## 5. Handing over
 
 When the owner is about to end the session, write
-`docs/work/notes/coord-<date>.md` in a setup PR. It holds what's in flight
+`docs/work/coord/<date>.md` in a setup PR. It holds what's in flight
 (each PR and session, and what it waits on), what's held and why, and any
-lessons the next coordinator needs that aren't yet in this skill.
+lessons the next coordinator needs that aren't yet in this skill. The same
+PR deletes the hand-overs you read at the start: yours carries forward what
+in them is still true, and git history keeps the rest. So the folder holds
+only hand-overs no coordinator has picked up yet.
