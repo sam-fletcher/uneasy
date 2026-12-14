@@ -2,7 +2,7 @@
 # request per ecosystem and cadence; majors stay ungrouped, one pull request
 # each. Node and Postgres majors, and Go releases from the golang image, are
 # ignored below on purpose: each is pinned in several places that must move
-# together, and a person moves it (docs/DEVELOPMENT.md, "Dependency updates").
+# together, and a person moves it (docs/development/dependencies.md, "Dependency updates").
 #
 # Every ecosystem waits seven days after a release before proposing it. A
 # compromised release is usually pulled within days; the wait lets that happen

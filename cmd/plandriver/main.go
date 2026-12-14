@@ -18,7 +18,7 @@
 // Without -force, Make Demands is left at its narration. setup says which you got.
 //
 // Dev-only: needs UNEASY_DEV=1 on the target server, which docker-compose
-// already sets for :8080. See docs/DEVELOPMENT.md.
+// already sets for :8080. See docs/development/dev-testing-workflow.md.
 package main
 
 import (

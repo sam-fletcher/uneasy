@@ -11,9 +11,11 @@ than guessing — the `grilling` skill shows how to ask.
 
 ## Where to find things
 
-- **Dev workflow** — [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): setup, the
-  dev stack, test layout, the `/api/dev/*` shortcuts, and the plan-testing
-  tools (`POST /api/dev/force-roll`, `cmd/plandriver`, `frontend/tests/shot.mjs`).
+- **Dev workflow** — [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): setup and
+  the dev stack, then a pointer to the file under
+  [docs/development/](docs/development/) for each subject (test layout, e2e,
+  the `/api/dev/*` shortcuts and the plan-testing tools: `POST
+  /api/dev/force-roll`, `cmd/plandriver`, `frontend/tests/shot.mjs`).
   [README.md](README.md) is the public pitch, licence and quick start.
 - **Visual language** — [docs/STYLE_GUIDE.md](docs/STYLE_GUIDE.md): tokens,
   type scale, gaps, typography, layout and interaction, then a pointer to the

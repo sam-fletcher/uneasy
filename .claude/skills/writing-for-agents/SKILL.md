@@ -16,7 +16,7 @@ skill, also read [SKILL-MECHANICS.md](SKILL-MECHANICS.md).
 |---|---|
 | `CLAUDE.md` (repo) and the private `CLAUDE.md` above it | A skill's body (behind its description) |
 | `MEMORY.md`, the memory index (one line per memory) | A memory file (behind its index line) |
-| Every model-invoked skill's `description` | `docs/DEVELOPMENT.md`, `docs/STYLE_GUIDE.md` and `docs/style/`, the tracker, notes |
+| Every model-invoked skill's `description` | `docs/DEVELOPMENT.md` and `docs/development/`, `docs/STYLE_GUIDE.md` and `docs/style/`, the tracker, coordinator hand-overs |
 | Hook output (`sync_main.sh` runs on every prompt) | `docs/design-principles/`, `docs/rulings/`, `docs/decisions/`; rules files and `adr/archive/` (private) |
 
 A brief to a work session or a subagent is read the same way: it is the
@@ -119,7 +119,7 @@ owner merges".
 ## Pruning
 
 - **One home per meaning.** Here: workflow overview in `CLAUDE.md`;
-  house rules in `work-session` §3; commands in `docs/DEVELOPMENT.md`;
+  house rules in `work-session` §3; commands in `docs/DEVELOPMENT.md` and `docs/development/`;
   visual rules in `docs/STYLE_GUIDE.md` and `docs/style/`; work state in
   the tracker; design rulings in `docs/design-principles/`, `docs/rulings/`
   and `docs/decisions/`; facts the repo can't show in memory. Elsewhere,
