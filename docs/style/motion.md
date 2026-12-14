@@ -10,32 +10,33 @@ arrives instead of travelling. For the part CSS can't reach, ask
 `lib/reducedMotion.ts` (`scrollBehavior()` for `scrollIntoView`); never
 hard-code `behavior: 'smooth'`.
 
-**When something moves** (owner, 2026-12-11, the Motion board):
+**When something moves.** The rules are the owner's, with the paces and
+durations the owner chose, their reasons and what lost:
+[Motion](../decisions/screen-anatomy/motion.md), "General rules". A new moving
+piece takes its timings from there. Here is how each rule is built:
 
-- **Only for a change made while the player is watching.** The first load, a
-  reconnect and a tab coming back show the state as it is, still; so does
-  anything that happened while the tab was hidden. Every change a WebSocket
-  event brings while the table is on screen moves, a phase change included.
-  `lib/motion/watchGate.ts` answers this for the table page (`useTableMotion()`);
-  a new moving piece asks it rather than deciding for itself. A re-read of the
-  table that the player is watching passes `'live'` to `loadGameState`; any
-  other read arrives still. A newly mounted piece arrives still.
-- **Each part at its own pace.** A mark (a clock, a badge) 150–200 ms, a line
-  of words 200–250 ms, a flourish up to about half a second. Ease out for
-  what arrives, ease in for what leaves.
-- **Cause before effect.** The mark that says who moves first; the words follow
-  300 ms after it (`wordsDelay()`).
-- **A flourish only for the viewer.** Bounce or ring only when the change is
-  about them; changes about others slide or fade.
-- **Nothing jumps and nothing crosses.** A row makes room before something
-  arrives and closes after it leaves; a moving mark stays inside its own
-  container.
-- **Reduced motion keeps the feedback as 120 ms linear fades.** No slide,
-  bounce, turn or growth.
+| rule | as built |
+|---|---|
+| only while watching | `lib/motion/watchGate.ts` answers it for the table page (`useTableMotion()`); a new moving piece asks it rather than deciding for itself. The first load, a reconnect and a tab coming back arrive still, and so does anything that happened while the tab was hidden. Every change a WebSocket event brings while the table is on screen moves, a phase change included. A re-read of the table that the player is watching passes `'live'` to `loadGameState`; any other read arrives still. A newly mounted piece arrives still |
+| each part at its own pace | the ruling's paces, with `ease-out` for what arrives and `ease-in` for what leaves |
+| cause before effect | `WORDS_FOLLOW_MS` in `watchGate.ts` holds the ruling's delay between the mark and the words, read through `wordsDelay()` |
+| a flourish only for the viewer | the bounce on your own chip's clock (`ChipClock`); changes about others slide or fade |
+| nothing jumps, nothing crosses | a chip opens before its clock arrives and closes after it leaves (`ChipClock`); a moving mark stays inside its own container |
+| reduced motion | the ruling's fades, `linear`; no slide, bounce, turn or growth |
 
 The pieces so far: the chips' clock (`table/ChipClock.svelte`) and words that
 turn over like a ledger line (`shared/LedgerTurn.svelte`: the step heading's
-who-line and label, and the table's title).
+who-line and label, and the table's title). Each has its own timings in a
+comment at its top.
+
+**Not built yet, and waiting on the owner:** the roll's reveal (the dice, the
+Make or Mar) gets a design board of its own
+([question](../work/questions/motion-roll-reveal.md)); so do your own screen
+turning into a watcher's copy
+([question](../work/questions/motion-own-claim-to-copy.md)), and the red badge,
+the blue dot, a step folding shut and an arriving chat message
+([question](../work/questions/motion-marks-folds-chat.md)). Each arrives in one
+frame today. Don't animate one before its question is answered.
 
 **No playing cards.** Suits and card faces were retired from the game UI on
 2026-08-04 (`adr/PROLOGUE_UX_ROUND2_PLAN.md`, decision 1 + the Session 3
