@@ -181,6 +181,33 @@ send it over — prefer `resetlink` whenever it's working. Tell the player
 their new password out-of-band and have them change it immediately from
 their profile page.
 
+## Rolling back a deploy
+
+Roll forward, never back past a migration. A migration applies when the server
+starts and a redeploy of an older build never runs its down file, so the old
+code meets the new schema; and a schema change lands in one step, with the code
+reading only the new shape ([Hosting and operations](decisions/hosting-and-operations.md)).
+The sharpest case is migration 067: once any account signs in by passkey alone,
+its `password_hash` is NULL, and a build from before 067 can't read that row,
+so those players are locked out. To undo a bad change, revert it in a new PR.
+
+## A tab left open across a deploy
+
+A player who kept the table open while a new build deployed can see two things:
+
+- **Unstyled or broken panels**, with a console error like `Refused to apply
+  style from '…/_app/immutable/assets/….css' because its MIME type
+  ('text/html')…`. The tab asks for the old build's hashed files, which are
+  gone, and the SPA fallback answers any unknown path with `index.html` and a
+  200, so a missing asset never 404s. To confirm, fetch the asset with `curl -sI`
+  and compare its `content-length` with `/`'s: equal means it was the fallback.
+- **A "Failed to fetch" banner**: the first request after the tab comes back
+  reused a connection the deploy closed.
+
+A reload fixes both, and SvelteKit offers one itself when it notices the new
+build (`vite.config.ts` says how). `/_app/version.json` on the live site gives
+the running build's time in milliseconds, to date the last deploy.
+
 ## Moderation
 
 If someone posts something awful: delete the game (see above) if it's

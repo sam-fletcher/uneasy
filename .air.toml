@@ -9,6 +9,9 @@ tmp_dir = ".air_tmp"
   cmd = "go build -o .air_tmp/server ./cmd/server"
   bin = ".air_tmp/server"
   delay = 500         # ms to wait after a file change before rebuilding
+  # db/migrations is excluded, and .sql isn't watched: an edited migration is
+  # embedded only when the server is rebuilt, so `docker compose restart server`
+  # after editing one.
   exclude_dir = ["frontend", ".air_tmp", ".air_tmp_e2e", "db/migrations", "cmd/server/frontend_dist"]
   # json too: game/*_examples.json are //go:embed-ed, so their contents are
   # baked into the binary at compile time. Watching only "go" meant editing a

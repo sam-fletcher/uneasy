@@ -303,7 +303,9 @@ func Mount(r chi.Router, cfg RouteConfig) {
 				// other (the symptom: one plan's request hitting another's handler).
 				// Guard against it at startup: seed with the core per-plan routes and
 				// panic on any collision so the conflict surfaces at boot, not in a
-				// confusing 4xx mid-game.
+				// confusing 4xx mid-game. Prefix a new plan-specific key with the
+				// plan's initials (seek-cast-roll, sp-cast-roll, sr-cast-roll):
+				// Chronicle Histories already holds the bare cast-roll.
 				deps := &PlanDeps{Store: store, Manager: manager}
 				const coreRouteOwner = "core" // not a plan; the shared per-plan routes
 				routeOwner := map[string]string{

@@ -219,7 +219,7 @@ Each phase is independently shippable with tests.
   `games.throne_established BOOLEAN NOT NULL DEFAULT FALSE`. Run `make sqlc`.
 - `SUCCESSION_ORDER` constant (the predefined list) in `game/`.
 - `currentMonarch(ctx, q, gameID)` helper returning `(monarchAssetID,
-  monarchOwnerID, ok)` with the gate + `is_torn`/`is_destroyed` filters.
+  monarchOwnerID, ok, err)` with the gate + `is_torn`/`is_destroyed` filters.
 - Unit tests for the computation (gate off, gate on, deposition cascade,
   interregnum, destroyed-but-untorn exclusion, hoarding).
 

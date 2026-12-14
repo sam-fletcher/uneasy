@@ -1,16 +1,22 @@
 // Component-side half of the Back-button overlay dismissal described in
 // overlayHistory.ts. Call it once, at component init, from anything that
-// renders a surface covering the screen on mobile:
+// covers the screen: RetinueSheet (so every sheet), the Prologue's claim modal
+// and an asset peek.
 //
-//     dismissOnBack(() => open, onClose);                 // always modal
-//     dismissOnBack(() => expanded, close, () => !wide);  // overlay on phones,
-//                                                         // docked column above
+//     dismissOnBack(() => open, onClose);
 //
-// `enabled` is what keeps the docked layouts out of it: the chat panel and the
-// Public Record stop being overlays past their dock breakpoints (790 / 1070 —
-// #lib/breakpoints), where there is no overlay to dismiss and Back should go
-// on meaning "leave the page". Crossing a breakpoint while open releases the
-// entry, which is the right answer in both directions.
+// `isOpen` is the single source of truth: every close path, whatever the
+// button, must flip the state it reads. A close that goes around it leaves
+// the history entry behind, and Back then does nothing visible.
+//
+// Only surfaces that cover content take an entry. An expandable in place (a
+// disclosure, the secrets toggle, a Shake-Up spend) never does: Back would
+// then undo one small UI state at a time and take many presses to leave the
+// page.
+//
+// `enabled` turns the entry off while a surface isn't an overlay (no caller
+// passes it today; chat and the Public Record are panes, not overlays).
+// Crossing from enabled to disabled while open releases the entry.
 
 import { pushState } from '$app/navigation';
 import { page } from '$app/state';

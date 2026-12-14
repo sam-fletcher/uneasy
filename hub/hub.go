@@ -505,7 +505,12 @@ func (c *Client) handleCommand(data []byte) {
 		// plan card. Like the scene-setup draft this is a UI hint, not a
 		// state change; PlayerID is stamped from the authenticated client.
 		// A draft goes to every client, so it must never carry text that could
-		// become a secret: see redactPreparePlanDraft.
+		// become a secret: see redactPreparePlanDraft. The relay checks nothing
+		// else about the sender (not the focus player, not the plan's state), so
+		// for any other box that holds a secret's text (Clandestinely Liaise's
+		// Secrets We Keep) the guard is the client never putting it in a draft,
+		// and the e2e that listens to every socket's frames
+		// (clandestinely_liaise_secret_text.spec.ts).
 		var msg struct {
 			Payload model.PreparePlanDraftPayload `json:"payload"`
 		}

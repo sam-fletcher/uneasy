@@ -265,7 +265,7 @@ func (mwHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
 // war broke out on, so the Public Record's row-jump landed on the declaration
 // however many rows ago it was. logRow also keeps a post off a row that cannot
 // hold one — the prologue (0) and the Shake-Up (14), where an anchored post is
-// silently dropped by the FK (reference_log_row_anchor). An unanchored post
+// silently dropped by the FK (see logRow). An unanchored post
 // still reaches the feed; it just isn't a jump target, which is right when no
 // row exists.
 func mwLog(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, game dbgen.Game, severity int32, body string) {

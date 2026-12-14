@@ -15,7 +15,12 @@ package handler
 // word leaves it on offer, one who submits it verbatim burns it, and one who
 // independently types the same string burns it too. Destroyed assets and torn
 // marginalia stay burnt: they were in the fiction, and re-introducing them is
-// the degenerate move this filter exists to prevent.
+// the degenerate move this filter exists to prevent. A draft (Make
+// Introductions' peers, held in resolution_data until they arrive) is not
+// persisted content and burns nothing. Repeats once a pool is spent are fine,
+// so there is no exhaustion state and no `exclude` parameter. `used` spans the
+// whole game while a pool is keyed by type, so a string in two type pools
+// would burn in both: keep pool strings unique across types.
 //
 // The whole unused pool comes back in one response, shuffled — see
 // pickUnusedSuggestions. An empty array is a legitimate answer for a game that

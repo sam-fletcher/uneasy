@@ -3,6 +3,23 @@
 Reuse before writing new CSS — these live in
 `frontend/src/lib/components/shared/`:
 
+**A class name can pick up a rule nobody wrote for it.** Both ways below have
+rendered wrong with every unit test and e2e passing; only a screenshot caught
+them. Grep a class name (`git grep -n "\.name" -- '*.css' '*.svelte'`) before
+you give it to a new element, and when something draws with styling you didn't
+write, look for a same-named rule in its own component first, then here.
+
+- **The `.css` files here are global.** A component's scoped class with the
+  same name still gets the global rule wherever its own CSS doesn't override
+  it: Svelte's hash class doesn't stop the global selector matching. A 10px dot
+  named `.corner-badge` came out a 16px oval from `cornerBadge.css`'s
+  `min-width` and padding.
+- **Svelte scopes a rule to the component, not to the element.** Two unrelated
+  uses of one class name in one file share its rules, so keep placeholder prose
+  off the one-word names a state also wants (`.empty`, `.done`, `.active`,
+  `.small`): an italic `.empty` for "No assets yet." once slanted every empty
+  marginalia slot's "+".
+
 | file | what it is |
 |---|---|
 | `actionButton.css` | **the** button: main (a deep-gold fill), secondary (a deep-gold outline), greyed out; and the step's button row (`.step-actions`); see [Recipes](recipes.md). `buttonVariantGuard.test.ts` fails any `.action-btn` with no variant |

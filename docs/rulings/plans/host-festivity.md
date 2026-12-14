@@ -1,7 +1,7 @@
 # Host Festivity
 
 - **The host doesn't roll.** Rolling was strictly worse than opting out, so the host is pre-recorded with their own outcome. This departs from the book, at the owner's direction.
-- **The event is phaseless: open while the plan is resolving.** Guests act in any order. The one ordering rule is that a guest's roll and choice finish before the next starts, and the server enforces it. (Memory: `project_host_festivity_overhaul`.)
+- **The event is phaseless: open while the plan is resolving.** Guests act in any order. The one ordering rule is that a guest's roll and choice finish before the next starts, and the server enforces it.
 - **Extra makes are the host's spoils,** a counted resource taken any time during the event, not debts to particular guests. **Extra mars are the guest's IOU.**
 - **Mars that are decisions about the host's own assets (break-self, disagreement) are the host's to settle.**
 - **The host may spend an earned make on a duel challenge.** The make is spent whether or not the target accepts, and the host stays the challenger even when a stand-in picks the target. Leaving duels off the host's list was an implementation artefact. [FINDINGS Q9]

@@ -86,6 +86,25 @@ is long and flaky when it is short, so ask what the spec is really waiting for:
   an answer it was just handed. Where neither fits, a short real wait is fine,
   with a comment saying what it proves.
 
+**Finding and pressing elements:**
+
+- *Text by regex reads the raw DOM text.* Svelte keeps a template's line breaks
+  and tabs inside a text node, so `getByText(/calling higher/)` misses text the
+  screen shows as "calling higher". The string form, `getByText('calling
+  higher')`, normalises whitespace; in a regex, write `\s+` for a space.
+- *A player chip is found by its exact name:* `getByRole('button', { name: 'dave',
+  exact: true })`. Its retinue button's label also contains the name ("View
+  dave's retinue…"), so `{ name: /dave/ }` matches two.
+- *A click on a disabled button waits until the test times out.* A stepper's
+  "More" button is disabled once its quota is full, so a mar of result 1 picks
+  once.
+
+**Rapid writes need latency to test.** A local request takes a few
+milliseconds, so two writes in flight never overlap on your machine and a race
+between them can't show. An e2e for overlapping writes delays the route
+(`page.route` with a delay) and asserts the sequence of values the page goes
+through, as `tone_coalescing.spec.ts` does.
+
 **Preflight.** Before any spec runs, `frontend/tests/e2e/globalSetup.ts`
 fetches the base URL once. A healthy app passes silently. If the app is
 unreachable, hangs for 15s, or returns a non-2xx status, the whole run stops
@@ -97,6 +116,12 @@ server when you point at one.
 Note: `make test-integration` and `make test-e2e` both target
 `uneasy_test`, so don't run them concurrently. `make check` runs them
 sequentially, which is fine.
+
+**One Playwright run at a time per checkout,** or give the second its own
+`--output <dir>`. Every run writes to `frontend/test-results/` and clears it
+when it starts, so a second run deletes the first one's traces, and the first
+then fails whichever test was in flight with `ENOENT … traces/resources/…`. A
+lone ENOENT on a trace file is this, not a bug: run that spec again by itself.
 
 **`make test-e2e` cannot validate a worktree branch.** Both `server-e2e` and
 `frontend` bind-mount `.` — the *main* checkout — into the container, so they
@@ -153,6 +178,13 @@ open or close issues.
 - `frontend/test-results/report.json`, Playwright's JSON report (the source of
   the spec names in the issue).
 - `server.log`, the Go server's output for the whole run.
+
+**Text is wider on the Linux runner.** It lays text out about 1.4px wider than
+macOS, so a line with a few pixels to spare at 360px passes locally and wraps at
+night. To check a tight line, run the Linux Playwright image whose tag matches
+`@playwright/test` in `frontend/package.json` against your server through a
+forwarder on the container's own `localhost`: `host.docker.internal` is not a
+secure origin, so the passkey specs fail there.
 
 **Reproducing it locally.** Check out the commit named in the issue in a
 worktree and follow the `test-worktree` recipe (private database, `make

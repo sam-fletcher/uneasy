@@ -57,13 +57,20 @@ echo 'export PATH="$PATH:$(go env GOPATH)/bin"' >> ~/.zshrc
 docker compose up
 ```
 
-This starts three services:
-- **db** — Postgres on port 5432
+This starts four services (containers are named `uneasy-<service>-1`):
+- **db** — Postgres on port 5432 (user and database `uneasy`)
 - **server** — Go API on port 8080 (with Air hot-reload)
+- **server-e2e** — the same server on port 8090, on the `uneasy_test` database,
+  for Playwright ([End-to-end tests](development/e2e-tests.md))
 - **frontend** — Vite dev server on port 5173 (with HMR)
 
 Open http://localhost:8080. The Go server proxies all non-API requests to Vite,
-so you get a single origin with hot module replacement on the frontend.
+so you get a single origin with hot module replacement on the frontend. Vite's
+own `:5173` has no `/api`, so a page opened there can't sign in or load a table.
+
+`docker compose logs server` shows the Go side (builds, migrations, request
+errors) and `docker compose logs frontend` Vite's; `docker compose restart
+server` rebuilds the Go server when Air didn't.
 
 **The `frontend` container keeps its own `.svelte-kit/`.** `./frontend` is
 bind-mounted into the container, so without care the container and your host
@@ -103,6 +110,13 @@ go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
 
 make sqlc      # regenerates db/gen/ from queries + migrations
 ```
+
+`make sqlc` touches no database: it reads the migrations only to learn the
+schema. The server applies migrations itself when it starts (`db/migrate.go`);
+they are embedded in the binary at build time, so a running server sees only
+the migrations it was built with. Air doesn't watch `db/migrations`, so after
+editing one, `docker compose restart server`. A migration that fails stops
+the server, with the error in its log.
 
 ## Tuning the Prologue points
 

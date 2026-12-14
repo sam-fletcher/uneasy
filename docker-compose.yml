@@ -48,8 +48,9 @@ services:
 
   # ── Go API server bound to uneasy_test DB (for Playwright E2E) ──────────────
   # Mirrors `server` but points at the uneasy_test database on port 8090, so
-  # automated tests can /api/dev/reset freely without touching the dev DB on
-  # 8080. The uneasy_test database must already exist — see README.
+  # automated tests can seed and delete games freely without touching the dev
+  # DB on 8080. The uneasy_test database must already exist — see
+  # docs/development/testing.md, "Test database".
   server-e2e:
     build:
       context: .

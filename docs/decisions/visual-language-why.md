@@ -30,7 +30,7 @@
 
 **Prologue screens**
 
-- **Suits are retired from the UI.** A suit only aliased two facts the UI can state directly: asset type and track. Tracks are POW, KNO, EST and ANY; value is a 1–4 weight. [PROLOGUE_UX_ROUND2 1–2]
+- **Suits are retired from the UI.** A suit only aliased two facts the UI can state directly: asset type and track. Tracks are POW, KNO, EST and ANY; value is shown as points since 2026-12-10 ([The Prologue: points replace ANY](prologue-points-replace-any-the-screens.md)). [PROLOGUE_UX_ROUND2 1–2]
 - **Three vocabularies at three layers, on purpose:** the API says `heart`, the code says `wild`, the screen says `ANY`. Don't "fix" this. A grep for ANY finds labels, not machinery. [PROLOGUE_UX_ROUND3 2]
 - **ANY is an English word, so prose needs rewording** ("a card marked ANY"), while chips don't. [PROLOGUE_UX_ROUND3 3]
 - **"Card" stays, "playing card" goes.** [PROLOGUE_UX_ROUND3 9]
@@ -51,5 +51,5 @@
 - **The lobby and the closing stage share a grammar but not collapse behaviour.** Lobby items are optional, so hiding them is free. A hidden closing blocker is a stuck table. [LOBBY R4]
 - **Gold on rosters follows the waiting set.** The closing recap isn't gold, because it's a review. [LOBBY] **Superseded 2026-11-10:** rosters follow the player row: everyone the game waits on gets the waiting glyph, gold only on you (Screen anatomy, Colour). The closing recap stays plain.
 - **Free-text caps come from measuring the rendered UI:** usernames 20, names 50, marginalia 160 (the most that fits four lines on a phone card). Example-pool entries fit one line at 34 characters. [PUBLIC_LAUNCH, POOL_CANDIDATES]
-- **Ineligible cards are `aria-disabled`, not `disabled`,** so a tap can show the reason on touch. [memory]
+- **Ineligible cards are `aria-disabled`, not `disabled`,** so a tap can show the reason on touch. [as built]
 - **Picker vocabulary:** a player is `PlayerChips`, an asset is `CardPicker`, a marginalium is `CardPicker` in marginalia mode, a small enum is a chip row. A third panel writing its own picker is the drift the form sweep removed. [FORM_SWEEP]

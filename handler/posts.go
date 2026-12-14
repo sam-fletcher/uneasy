@@ -37,7 +37,8 @@ const (
 	// intervening history in one allocation (measured: 42% of all server
 	// allocations under load). When the cap truncates, has_more_after=true
 	// tells the client to re-window instead of merging (chatFeed.ts
-	// reconnectResync).
+	// reconnectResync). The chat is the one thing in a game that grows
+	// without bound, so every query that lists posts takes a LIMIT.
 	catchUpCap = 500
 	// editedOverlapSeconds is how far before the client's last server_time the
 	// edited-since query looks. An edit's edited_at is its transaction's start, so

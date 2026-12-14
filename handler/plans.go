@@ -89,7 +89,10 @@ func createPlanRoll(
 
 // ── ListPlans ─────────────────────────────────────────────────────────────────
 
-// ListPlans handles GET /api/tables/:id/plans.
+// ListPlans handles GET /api/tables/:id/plans. Every seated player gets every
+// plan row whole, preparation_notes and resolution_data included, so neither
+// may hold hidden text: a secret's text goes in a Secret (secrets.go), whose
+// queries redact per viewer.
 func ListPlans(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		gameID, _, ok := parseGamePlayer(w, r, s.Q)

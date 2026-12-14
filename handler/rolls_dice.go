@@ -128,7 +128,7 @@ func calculateRollResult(
 // outcome — the result (distinct faces) is a token grant, not a check — so
 // they resolve with outcome=NULL and skip the plan-oriented follow-up
 // (applyAutoChoiceOnRoll, the roll.resolved chat post, RowState) in favor of
-// finalizeShakeUpRoll (handler/shake_up.go), which grants tokens and advances
+// finalizeShakeUpRoll (handler/shake_up_rolls.go), which grants tokens and advances
 // the roller/step.
 func finalizeRoll(
 	ctx context.Context,

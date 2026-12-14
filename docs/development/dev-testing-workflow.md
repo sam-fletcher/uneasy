@@ -8,7 +8,7 @@ few shortcuts that make this painless:
 |---|---|
 | `POST /api/dev/login?username=foo` | Find or create the account `foo`, open a session, set the cookie. No code required. |
 | `POST /api/dev/seed` | Create a game in a given phase (`main_event` / `shake_up` / `prologue_closing`) with named players, each holding one asset of every type. `prologue_closing` parks the game at the prologue's "The Stage is Set" step with no Public Record board yet (so an all-ready advance runs cleanly). Every seeded game (the Prologue's middle, below, excepted) also gets one sample law + rumor so the laws/rumors UI isn't blank — pass a `"laws"`/`"rumors"` array to override (`[]` for none). See the `DevSeed` doc comment for the body shape. **The middle of the Prologue:** `prologue_choosing` (`"round"` 1–3, default 1; `"claims"` 0 to players−1, default 1: the claims already made in that round, so the game is mid-round; earlier rounds are complete) and `prologue_last_claim` (round 3 with one claim left: that claim ranks the three tracks by points inside its own transaction and the game goes straight to the closing, whose scores `GET …/prologue/closing-state` serves). Both take `"players"` (2–5) and nothing else. They reach the state by running the real claim route over a fixed pick list (`devProloguePicks` in `handler/dev_prologue.go`; players claim in seat order), not by writing rows, so a rule change flows through the seed. Log in as each seated player with `/api/dev/login`. |
-| `POST /api/dev/advance-row` | Jump a game's `current_row` — `{"plan_id":N}` (to that plan's row) or `{"game_id":N,"row":R}`. Lands you on a prepared plan's resolution row without clicking through the rows between. |
+| `POST /api/dev/advance-row` | Jump a game's `current_row` — `{"plan_id":N}` (to that plan's row) or `{"game_id":N,"row":R}`. Lands you on a prepared plan's resolution row without clicking through the rows between; a pending plan there starts resolving at once. With `{"game_id":N,"advance_to":R}` it runs the real row advance instead, but skips the play-state gates, so it never opens the row 7 → 8 ending vote: for that, seed at row 7, play and end a scene, then pass focus (`ending_vote.spec.ts`). |
 | `POST /api/dev/force-roll` | `{"roll_id":N,"outcome":"mar"}` (or `"make"`, or an exact `"result":K`) — force an open dice roll to a chosen outcome and resolve it through the real path. The dice are genuinely random, so without this the **mar** branch of every rolled plan — half of its resolution UI — can't be reached on demand. |
 | `POST /api/dev/crown` | `{"game_id":N,"player_id":N}` — seat a monarch at a seeded table the way the Prologue's title claim does: a new peer ("The Crown") owned by that player, bearing the monarch title, with the throne-established gate tripped. Broadcast live and posted to the log. For testing a table with a reigning monarch (Propose Decree's signatory and council). |
 | `POST /api/dev/take-asset` | `{"asset_id":N,"player_id":N}` — move an asset to a player the way a plan's take does (secret visibility, `asset.taken` log line, main-character gate). Players have no raw take route. |
@@ -22,10 +22,12 @@ it: it pre-sets the die faces (`rollAndCancelDice` keeps a face that is
 already set — the same hook Propose Duel's bout dice use), then runs the real
 stage machine, so `roll.resolved`, the chat post, `applyAutoChoiceOnRoll` and
 the row-state recompute all fire and a watching browser updates live. It
-refuses what it can't deliver: a mar at difficulty 1, or a result above the
-actor's dice count. Note that it overwrites *every* face on the roll — forcing
-a Propose Duel final roll discards the dice tucked under the staked assets, so
-force a duel by picking its bouts instead.
+refuses what it can't deliver: a mar at difficulty 1, a result above the
+actor's dice count, a roll already resolved, or a Shake-Up roll (ready that as
+its roller instead, `POST /api/rolls/{id}/ready` with `{"is_ready":true}`). Note
+that it overwrites *every* face on the roll, and that it can't reach a Propose
+Duel's final roll (`DevForceRoll` in `handler/dev.go` says why): pick a duel's
+bouts instead.
 
 **In a Playwright spec**, `frontend/tests/e2e/helpers/prologue_claim.ts` is the one place a spec gets into the Prologue. `seedPrologueChoosing(names, {round, claims})` and `seedPrologueLastClaim(names)` (round 3 with one claim left: that claim ranks the tracks by points and the game goes straight to the closing) wrap the two seeds, and `seatPlayers` gives each seated player a logged-in browser context. For a table whose picks the spec chooses, `openPrologue` makes one the way players do and `claimTurns(gameID, seats, count, picks?)` claims in turn. It keeps its place on each seat (`Seat.claimed`), so a second call carries on rather than re-picking a claimed tile. `claimTile` is one claim, and `expectedOutcomes` reads the make/take/ANY rule from `src/lib/prologue/choosing.ts` (`slotOutcome`), so the browser side has one copy of it. Prefer them to a new claim driver. A few specs keep an inline claim on purpose, because they assert on its exact texts or timing (`prologue_slots.spec.ts`, `prologue_claim.spec.ts`); a spec that does not should use the helper. `claimTile` does not advance `Seat.claimed`, so a spec that mixes it with a later `claimTurns` starts that call from the wrong place in the pick list.
 
@@ -52,6 +54,11 @@ The two easiest ways are shown below — pick whichever you prefer.
 Each browser profile (Chrome incognito window, Firefox container tab, or
 a different browser entirely) is its own cookie jar, so each can hold a
 different player's session.
+
+To check live sync between two players, use a Playwright spec with one browser
+context per player. To check how a state draws for each player, it is faster
+to drive the state over the API with curl, one cookie jar per player, and shoot
+each player's view with `shot.mjs` (below).
 
 **Option A — from the browser's DevTools console (recommended).**
 This is the most convenient way, because the cookie the server sets in
@@ -140,6 +147,42 @@ A few things it encodes so you don't rediscover them:
 - A dev-seeded retinue holds exactly one peer — the main character — so
   peer-targeting plans trip the MC-replacement gate unless you add one. The
   tool warns when it has had to fall back to an MC.
+
+## Shots of many plan states, before and after
+
+To show that a change draws nothing new (a refactor, a split panel), or what a
+layout change does across many plans, shoot the same games with both builds:
+
+- **Two builds, one database.** Build `main` (or the branch's start) and the
+  branch, run both servers on different ports against **one** private database
+  (the `test-worktree` skill), and seed through one of them only. Two databases
+  give two different games, with different dice, ids and text; one gives shots
+  you can compare byte for byte. A live preparation mirror needs a fresh game
+  per run, because drafts are never stored.
+- **A throwaway spec does the driving.** Write `frontend/tests/e2e/zz_shots.spec.ts`
+  on the e2e helpers (`seedHFGame`, `seedMD`, `seedDuel`, `seedLiaise`,
+  `rolledCH`, …), with a `snap(page, label)` per state, and run it once per
+  build with `E2E_BASE_URL` pointing at each server; a mode switch (seed, then
+  snap) and a list of the seeded games keep the two runs on the same games. The
+  other plans' pre-roll and make or mar states come from `cmd/plandriver setup`,
+  the plan's own cast-roll route and `force-roll`. Move the spec out of
+  `tests/e2e/` before your final full e2e run, and stage files by name.
+- **The Play pane scrolls inside the shell,** so `fullPage: true` cuts it at the
+  tab bar. In `snap`, find the scrolling ancestor of `.plan-panel`, grow the
+  viewport by its `scrollHeight - clientHeight`, shoot, then restore it.
+- **Compare markup as well as pixels.** The Play pane's HTML, with the
+  `svelte-*` hash classes and comments stripped, is the stronger proof. Mask the
+  header (the top 115px at 375px) in a pixel compare: the player strip's edge
+  fade can differ between two shots of the same build.
+- **Measure gaps instead of eyeing them.** In the same `snap`, list consecutive
+  sibling sections (`.choices-section`, `.plan-form`, …) with
+  `next.top - prev.bottom`.
+- **A Play-pane check misses global CSS.** When a change moves a rule from a
+  component's `<style>` into a shared `.css` file, grep the class across
+  `frontend/src` and shoot the other screens that use it (see
+  [Shared components](../style/components/README.md)).
+- **A contact sheet needs no image tools:** an HTML page of `<img>` pairs,
+  screenshotted with Chromium as a JPEG, keeps a PR attachment small.
 
 ## The styleguide (`/dev/styleguide`)
 
