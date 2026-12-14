@@ -1,8 +1,8 @@
 // Back-button dismissal for full-screen overlays.
 //
-// Every surface that covers the screen on mobile — the chat sheet, the Public
-// Record, all eight RetinueSheets, the prologue's claim modal — holds a
-// history entry while it's open, so the Android/iOS Back gesture closes it.
+// Every surface that covers the screen — every RetinueSheet, the prologue's
+// claim modal, an asset peek — holds a history entry while it's open, so the
+// Android/iOS Back gesture closes it.
 // Without this, Back on /table/[id] unmounts the whole game shell: it drops
 // the WebSocket, the scroll position and any half-typed message, which is the
 // opposite of what "dismiss the thing covering my screen" should do. It
@@ -25,9 +25,7 @@
 //
 // Batching into a microtask is what makes hand-offs free. When one surface
 // closes and another opens in the same click — HelpButton's Help → Feedback
-// swap, or opening a header panel while the chat sheet is up, which the table
-// page does deliberately to keep one full-screen surface at a time — the
-// owner count never changes, so no history churn happens at all and Back
+// swap — the owner count never changes, so no history churn happens at all and Back
 // still returns to the table instead of reopening what was just dismissed.
 // Doing it eagerly instead would push before the pending back() had landed
 // and leave the two counts permanently out of step.
@@ -167,8 +165,8 @@ export function createOverlayHistory(
 
 			// A drop we asked for is a close that already happened, not a
 			// dismissal to act on. Without this an overlay opened in the gap
-			// between release() and the pop landing — tapping a header panel
-			// straight after closing the chat sheet — would be closed again by
+			// between release() and the pop landing — opening one sheet
+			// straight after closing another — would be closed again by
 			// the previous overlay's own back(). Re-syncing below re-pushes for
 			// it instead.
 			const wasOurs = backPending;

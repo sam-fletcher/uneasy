@@ -6,7 +6,8 @@
   This is a compact summary, not a re-narration — the blow-by-blow already
   lives in the chat action log. One verdict line per player; the host is never
   shown as "waiting" (they don't roll). Order is stable (roster order, host
-  last) so the record doesn't reshuffle as the evening unfolds.
+  last) so the record doesn't reshuffle as the evening unfolds. Not called
+  "Gossip": that reads as spreading a rumor, which is a plan of its own.
 -->
 <script lang="ts">
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';

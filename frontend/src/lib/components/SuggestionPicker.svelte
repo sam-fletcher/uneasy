@@ -7,7 +7,12 @@
 
   Used wherever a player authors asset text from scratch (Prologue claims,
   Retinue marginalia, peer/asset naming) — see asset_suggestions.go for the
-  matching type-keyed example pools.
+  matching type-keyed example pools. The reroll lives inside the picker
+  because the callers have no common place beside their submit button: the
+  asset form stacks two pickers under one button, Make Introductions loops
+  one per peer over one submit, and the festivity forms draw their button
+  outside the branch that holds the picker. A reroll swaps only the example
+  and never touches the field, so it can't destroy the player's own words.
 
   The example row is a fixed height and never wraps, so spamming reroll can't
   jump the panel under the player's thumb. The endpoint hands back the whole

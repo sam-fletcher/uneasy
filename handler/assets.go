@@ -198,6 +198,8 @@ func ListAssets(s *db.Store) http.HandlerFunc {
 		result := make([]assetWithMarginalia, 0, len(assets))
 		for _, a := range assets {
 			marginalia := marginaliaByAsset[a.ID]
+			// An asset with no marginalia has no map key, and a nil slice
+			// serializes as JSON null, which the Retinue can't draw.
 			if marginalia == nil {
 				marginalia = []dbgen.Marginalium{}
 			}

@@ -221,7 +221,11 @@ func seedDuelToBoutsRanked(
 
 // pinDuelDice overwrites the hidden die under every stake each side has put up,
 // making the bouts' outcome deterministic. Call it after seedDuelToBouts and
-// before any bout is declared.
+// before any bout is declared. It is the only way to steer a duel: forcing
+// can't reach the final roll (DevForceRoll says why), and h.forceRoll would
+// only rewrite a roll the duel has already acted on.
+// runDuelBouts always declares "high", so prep 6 / target 1 sweeps the bouts
+// to a make, and 1 / 6 to a mar.
 func pinDuelDice(t *testing.T, h *planLifecycle, planID int64, prepIdx, targIdx int, prepDie, targDie int16) {
 	t.Helper()
 	for idx, die := range map[int]int16{prepIdx: prepDie, targIdx: targDie} {

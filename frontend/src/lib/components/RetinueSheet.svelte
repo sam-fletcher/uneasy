@@ -95,8 +95,8 @@
 
 	// Back is the phone spelling of the Escape above, and every sheet in the
 	// app comes through here — Tones, the war's panel, a player's retinue,
-	// Help and its feedback form. Unlike the chat panel and the Public Record
-	// these are dialogs at every width, so they take part on desktop too.
+	// Help and its feedback form. They are dialogs at every width, so they
+	// take part on desktop too.
 	dismissOnBack(
 		() => open,
 		() => onClose(),

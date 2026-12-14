@@ -113,7 +113,8 @@ func WithRumor(text string) Option {
 // position 1. Opt in when the fixture must satisfy the prologue closing gate
 // (which refuses Ready while any owned asset is blank) or when a break/tear
 // flow needs something to target. Leaving it off keeps all four slots free,
-// which is what most tests want.
+// which is what most tests want. Never make it the default: a blank asset is
+// destroyed by a single break, so break and tear flows take other branches.
 func WithStartingMarginalia() Option {
 	return func(c *seedConfig) { c.startingMarginalia = true }
 }

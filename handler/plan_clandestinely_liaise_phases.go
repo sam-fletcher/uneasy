@@ -146,7 +146,8 @@ func clAdvanceLiaiseInTx(ctx context.Context, q *dbgen.Queries, planID int64) (L
 // peer is still found: its name is still what the meeting was with.
 //
 // The name is the OTHER player's, never the holder's: an earlier version named the
-// holder, which made every secret say the holder met themself. Plain, not marked up:
+// holder, which made every secret say the holder met themself. Secrets stored by
+// that version keep their old line; nothing rewrites them. Plain, not marked up:
 // secret text is read on the asset's underside, not in the chat log, so it must not
 // carry log markup. The panel previews this same line (liaiseSecretHeader in
 // lib/plans/liaiseSecret.ts); keep the two in step.

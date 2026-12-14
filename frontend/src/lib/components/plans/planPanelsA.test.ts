@@ -27,7 +27,10 @@ const PANELS = [
 
 // A panel that has been split into a frame and one component per step keeps the steps in a
 // folder beside it (`rumors/` for Spread Rumors, `seek/` for Seek Answers). The rules are
-// about what the panel draws, so a panel's source is the frame and every step.
+// about what the panel draws, so a panel's source is the frame and every step. A split
+// panel missing from this map passes every rule vacuously, since its frame no longer
+// holds the markup: add its folder here in the PR that splits it, then break one step file
+// per rule (`make bite`) and watch each rule go red.
 const STEP_FOLDERS: Record<string, string> = {
 	'SpreadRumorsPanel.svelte': 'rumors',
 	'SeekAnswersPanel.svelte': 'seek',

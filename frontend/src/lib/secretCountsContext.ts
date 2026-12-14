@@ -33,7 +33,9 @@ export function provideSecretCounts(getSecrets: () => Secret[]): void {
 
 /** Consume the lookup at an asset-card seam. Undefined when no provider is
  *  mounted (e.g. isolated tests / stories) — seams treat that as "no secret
- *  data", so the eyes simply don't render. */
+ *  data", so the eyes simply don't render. Call it in the component's script:
+ *  `getContext` throws from a template `{@const}`, so pass the lookup into
+ *  any helper the template calls. */
 export function useSecretCounts(): SecretCounts | undefined {
 	return getContext<SecretCounts>(KEY);
 }
