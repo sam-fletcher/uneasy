@@ -9,7 +9,8 @@
   player votes, and there is NO facilitator control of any kind here. No close,
   no force, no skip, no timeout. A non-responder stalls the game, which is
   intended (adr/FACILITATOR_POWERS_AUDIT.md); the pressure comes from the
-  Waiting On bar and the notification system, not from a button.
+  clocks on the player chips, the who-line and the notification system, not
+  from a button.
 
   Plain on purpose: no frame, no tint, and no colour that carries a meaning.
   The panel is one step, set out by its heading and the gaps between its parts.

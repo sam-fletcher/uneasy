@@ -7,9 +7,9 @@
    lib/components/plans/ — that tree already has its own global .muted rule
    (plans/planPanel.css) with a different look (faint), loaded the
    same unscoped way. Reusing the bare name here would race it for the same
-   class on any page where both stylesheets end up loaded (see the workaround
-   in WaitingOnBar.svelte). Keep the two namespaces distinct instead of
-   fighting over one. */
+   class on any page where both stylesheets end up loaded, which once forced a
+   workaround in a component since retired. Keep the two namespaces distinct
+   instead of fighting over one. */
 
 .muted-text {
 	color: var(--color-text-secondary);

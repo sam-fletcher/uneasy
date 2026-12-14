@@ -39,7 +39,7 @@
 	const activePayerID = $derived(war.outstanding_costs[0]?.payer_id ?? null);
 	// Proposing peace is the proposer's cost-of-battle choice for the row, so
 	// while terms are on the table the war waits on the VOTE, not on a payment —
-	// the server names the voters in the Waiting On bar to match. Without this
+	// the server names the voters as the ones it waits on, to match. Without this
 	// the pointer kept saying "waiting on <proposer> to pay" and the proposer
 	// kept a payment form open beside their own proposal.
 	const peaceOnTable = $derived(war.open_proposal != null);
