@@ -1,0 +1,112 @@
+# The chat feed
+
+One chronology, no threads. What each thing in it looks like is decided by what it
+*is* (the [shared recipes](recipes.md) supply the pieces); the files are
+`components/ChatPanel.svelte` and, beside it, `components/chat/`.
+
+- **Dividers are centred, in three weights** (`chat/FeedDivider.svelte`). The day
+  ("Yesterday") is faint and 12px. Where the new messages start is main parchment,
+  and its words carry the count ("4 new"), because the Chat tab shows no number.
+  A row boundary is deep gold at 14px, the game's own colour. Centring is only for
+  boundaries; nothing a player said is ever centred.
+- **A message** is a byline over a full-width body. The byline is the one place it
+  spends player colour, with that player's shape (12px, the floor) beside the name.
+  A character wears its owning retinue's colour and shape. In a scene the story is
+  the point, so a peer's name is italic in its owner's full colour, and table-talk
+  is the aside: a 12px name in a 35% tint of the speaker's colour, and words at 14px
+  in secondary text. Outside a scene table-talk is the conversation again, in full
+  colour and size. Neither has a ground behind it: a ground would be a box around
+  something nobody touches.
+- **A log line** is 14px secondary text behind a 16px family mark (`LogMark`),
+  centred on the row. Important lines are deep gold, with no rule beside them (a
+  rule would collide with a span's own); minor ones are faint. **War's lines wear
+  the barbute in war red** in place of the flag (`markForCode` sends `plan.make_war`
+  to the `war` family), and a Make War plan's header does too. **An asset line
+  wears its asset's type icon** (see [Log marks](log-marks.md)).
+- **A row's time is a floating chip** (owner, 2026-12-12): every log line, ranking headline and
+  message, on every device, shown on hover or tap. It is raised over the row's top-right edge,
+  wholly above the row, so it takes no room, moves no word and covers none of its own row's (it may
+  cover the end of the row above). One recipe, `.time-chip` in `ChatPanel.svelte`: the raised fill,
+  a `--color-border` hairline, fully round, 24px high, faint 12px, no shadow. A message's chip also
+  holds its "⋯". Hidden, it is clipped to nothing (not `display: none`), so it can't be pressed but
+  Tab reaches the "⋯". On a mouse it stays 300ms after the pointer leaves, so a move to the "⋯"
+  through the row above gets there. A tap on a row at the feed's top edge moves the feed just
+  enough to show the chip.
+- **A plan's resolution, and a scene, fold** (`chat/SpanHeader.svelte`): one header
+  row, the only part drawn as a control (a `tapRow.css` disclosure row with a caret), and its
+  lines indented behind a thin `--color-border` rule, never a card. Open, the
+  line under the header moves to the foot of the span. The header
+  carries the family mark, the name, the preparer's shape (plans only), a status
+  word and the caret. The status word is "Resolving" while it runs; once it ends,
+  Make (green) or Mar (red), or "Fell through" / "No effect" in plain text; Make War
+  and Clandestinely Liaise show none, since the book gives them neither
+  (`#lib/chatView.ts`). The plan's closing sentence stays under the rule even when
+  the span is folded, so a shut span still says what comes next. A folded span with
+  something unread carries the blue dot, on the name's corner. A scene in progress is locked open: its
+  header is disabled, says "Live" and has no caret.
+- **Header and composer.** The header is one line: the Hide edits switch
+  on the left (it hides the Trace tier, which is edits to existing text and
+  no-op notices) and Tones on the right, each half the width. Tones is a
+  mark, the word, the bare count of set tones and a › (the same row as Laws
+  and Rumors in the closing recap), because it opens a sheet. There is no heading
+  on a phone (the tab names the pane) and the column's name comes first in
+  columns. The composer is one line, 44px, the height of Send: a box that grows with
+  its text to five lines and then scrolls, with an @ inside its right edge (a 44px tap
+  area, secondary text). Beside it is Send, a 44px square with a paper-plane mark, the
+  house main button (deep gold, greyed out until there is text, so it never spends
+  the deep gold on nothing). Above them is the speaker's name, with no label, only
+  **when there is a voice to choose**: its accessible name still says "Speaking as".
+  The keyboard opens only when the box is tapped: nothing here ever calls `focus()`
+  on arrival.
+- **A peer's words in the box are framed in grey, and a ping is a name in the box.**
+  Says draws a grey “ before your words and a grey ” right after the last one (a grey
+  “…” while empty, none once you type your own); Does opens with the peer's name in
+  grey. The frame is a transparent textarea over a copy of the same text in a layer
+  with the same font, padding and wrapping (`.ghost`), and the textarea's `text-indent`
+  is the opening mark's measured width. A picked @name is plain text in the box and
+  becomes its id token only on send (`chatMentions.ts`); the feed draws a token as the
+  current name (`MentionedText`), never as HTML.
+- **A message has a sheet, and your latest can be edited in place** (owner, 2026-12-05).
+  A long-press (about 500ms, still within 10px; touch and pen only) on a player message
+  opens `chat/MessageSheet`, the house sheet (`RetinueSheet`); a mouse and a keyboard reach
+  the same sheet by the "⋯" in the message's time chip (its 44px tap area reaches up from the
+  chip), seen on hover or keyboard focus and never on a touch screen. Its title is "Your message · 9:40" or the speaker's
+  name, then the message as drawn, then Edit (your own latest only), Copy text and Unread
+  from here, each a 44px row. `-webkit-touch-callout: none` stops the browser's own menu,
+  text selection is off only while a touch is held (`data-pressing`), and the tap that
+  ends a long-press is swallowed so it can't also toggle the time (`lib/longPress.ts`).
+  **Editing happens on the message**: it becomes the box's own field (`chat/ComposerField`,
+  shared with the message box, so the @ list and a peer's grey Says / Does frame work in
+  it) under a small "EDITING" label, with Cancel (the secondary look) and Save (the main
+  one); ↑ in an empty box starts it, Enter saves, Escape cancels. The persona is never
+  shown as a choice. "(edited)" follows the words, faint and 12px, for everyone.
+  **Unread from here** assigns the marker the rewind route returns and holds the feed's
+  own read reports. Only the reader ends the hold: a scroll of more than 120px from where
+  they were, a jump from the Public Record, or leaving the pane (the Chat tab's `visible`
+  going false). The app's own scrolls (following a new post, a send, loading older posts)
+  move the reference point by what they scroll, so a new message never ends it.
+- **The blue dot on Chat clears once the new messages have been on screen.** Opening
+  the chat with unread lands on the "N new" divider (a quarter of the way down), not
+  at the bottom, so the reader starts where the new messages start. The
+  read marker moves two seconds after the pane is on screen, the window is visible
+  and the reader is within 150px of the newest line, and it moves only as far as the
+  newest post that was on screen when that was decided. Leaving the pane (a tab
+  switch, navigating away) sends a report already pending and nothing else: it never
+  marks an unread run as read. The tab and the column name both read the marker, so
+  they clear together.
+- **The Tones sheet has two shapes.** Before the Main Event it is the grid of tiles
+  you set tones on. Once tones lock it lists only the topics someone set, grouped
+  Include, Avoid detail, Never (a swatch and a word each), with one line counting
+  the rest (`#lib/toneGroups.ts`).
+- **Each player keeps their own setting, and the tile shows the strictest.** A tile
+  someone else holds above your own setting (the floor, everyone else's strictest,
+  isn't No opinion and is stricter than yours) wears the floor arrow in its top
+  corner; your own tiles, ties and ones you've raised above someone's lower
+  setting carry none. The key gains a
+  line under the swatches (the arrow on a grey chip, "Someone raised it · you can
+  only raise further"), and the swatches are joined by `›`. A tap that finds
+  nothing higher (someone else's Never over yours) wiggles the tile and lights
+  that line for a moment, with no sentence; reduced motion keeps the light and
+  drops the wiggle. Two Nevers are a tie: a tap clears yours and the arrow
+  appears, so the next tap wiggles.
+  The wording and the mark are the owner's (DECISIONS, "Shared tones").
