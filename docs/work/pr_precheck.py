@@ -50,7 +50,6 @@ PERSONAL_PATH = re.compile(re.escape("/" + "Users" + "/"))
 PUBLIC_TERMS = (
     ("personal path", PERSONAL_PATH),
     ("_RULES", re.compile(r"_RULES")),
-    ("DESIGN_PRINCIPLES", re.compile(r"DESIGN_PRINCIPLES")),
     ("adr/", re.compile(r"(?<![\w.-])adr/")),
 )
 
@@ -531,7 +530,7 @@ def render(data):
     lines.append("== 3. Public repo ==")
     hits = public_hits(data)
     if not hits:
-        lines.append("  no hits for personal path, _RULES, DESIGN_PRINCIPLES or adr/")
+        lines.append("  no hits for personal path, _RULES or adr/")
     for term, where, text, start, end in hits:
         if term == "personal path":
             failed = True

@@ -268,9 +268,9 @@ class Window(unittest.TestCase):
 
     def test_the_report_shows_the_term_of_a_clipped_hit(self):
         diff = diff_for("docs/work/questions/q.md", "@@ -0,0 +1 @@",
-                        "+" + "p" * 300 + " DESIGN_PRINCIPLES", new=True)
+                        "+" + "p" * 300 + " _RULES", new=True)
         lines, failed = pc.render(pr(diff=diff))
-        hit = [line for line in lines if "DESIGN_PRINCIPLES" in line and "[" in line]
+        hit = [line for line in lines if "_RULES" in line and "[" in line]
         self.assertEqual(len(hit), 1)
         self.assertFalse(failed)
 
