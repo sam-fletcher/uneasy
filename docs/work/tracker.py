@@ -13,9 +13,17 @@ filing it, except the files frozen in LEGACY_QUESTIONS.
 """
 
 import pathlib
+import re
 import sys
 
 WORK = pathlib.Path(__file__).resolve().parent
+
+# coord/ holds coordinator hand-overs only, named by date (a word may follow,
+# for two on one day). The check matters because notes/ was retired by a branch
+# that moved its coordinator files to coord/: git's directory-rename detection
+# then moves a note that a later PR adds to notes/ into coord/, silently, where
+# the next coordinator would read it as a hand-over.
+COORD_NAME = re.compile(r"\d{4}-\d{2}-\d{2}(-[a-z0-9-]+)?\.md")
 
 # Question files already on origin/main when the `checked:` rule landed. They
 # predate the rule, so they are exempt from `checked:` (they still need a
@@ -168,6 +176,14 @@ def main():
             "TRACKER.md is back: the tracker is one file per item now "
             "(see docs/work/README.md). Move its entries into next/ or questions/."
         )
+    coord = WORK / "coord"
+    for path in sorted(coord.iterdir()) if coord.is_dir() else ():
+        if not COORD_NAME.fullmatch(path.name):
+            problems.append(
+                f"coord/{path.name} is not a coordinator hand-over (coord/<date>.md). "
+                "A work session's hand-over note is retired: put what it says in the "
+                "PR body (the pr skill), and delete the file."
+            )
 
     if "--check" in sys.argv:
         for p in problems:

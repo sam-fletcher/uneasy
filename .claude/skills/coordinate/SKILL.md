@@ -284,9 +284,11 @@ session only checks the ones it's told about:
 ## 5. Handing over
 
 When the owner is about to end the session, write
-`docs/work/coord/<date>.md` in a setup PR. It holds what's in flight
-(each PR and session, and what it waits on), what's held and why, and any
-lessons the next coordinator needs that aren't yet in this skill. The same
+`docs/work/coord/<date>.md` in a setup PR (`<date>-<word>.md` for a second
+one that day; `make tracker-check` holds the folder to those names). It
+holds what's in flight (each PR and session, and what it waits on), what's
+held and why, and any lessons the next coordinator needs that aren't yet in
+this skill. The same
 PR deletes the hand-overs you read at the start: yours carries forward what
 in them is still true, and git history keeps the rest. So the folder holds
 only hand-overs no coordinator has picked up yet.
