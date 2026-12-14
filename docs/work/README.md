@@ -48,8 +48,9 @@ the same lines.
   (or the coordinator's next setup PR).
 - **No "in progress" entries.** Open PRs are the list of work in flight
   (`gh pr list`).
-- **No shared index file.** Anything every PR would edit belongs in this
-  script's output, not in a committed file. `make check-fast` fails if
+- **The overview is generated.** Anything every PR would rewrite belongs in
+  this script's output, not in a committed file (`CLAUDE.md`, "Shared lists
+  stay merge-safe"). `make check-fast` fails if
   `TRACKER.md` comes back or a file's front matter is malformed.
 
 The repo is public: keep rulebook quotes short (`CLAUDE.md` has the rule),

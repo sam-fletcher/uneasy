@@ -96,9 +96,16 @@ than guessing — the `grilling` skill shows how to ask.
   it didn't fix, or owner question, on its own branch**, so all of it merges
   with its code and can't drift from it. Its PR body is its record and
   names each new file (the `pr` skill).
-- **No file that every PR edits.** Parallel PRs editing one shared file (a
-  numbered list, an index, a table) conflict on every merge. Give each entry
-  its own file, and generate any overview instead of committing it.
+- **Shared lists stay merge-safe.** The reason is merge conflicts: when
+  every PR rewrites the same lines, any two parallel PRs conflict, and each
+  merge sends the rest back to rebase.
+  - **A list that PRs renumber, count or rewrite** is one file per entry,
+    and any overview is generated (the tracker: `make tracker`).
+  - **A list that PRs only add a line to** stays one hand-written file,
+    guarded by a check. The index READMEs are the case: their "when to read
+    it" lines need judgement a generator can't supply, and agents read them in
+    place. Two PRs adding a line in the same spot conflict; keep both lines.
+    `make docs-check` fails a file with no line in its index.
 
 ## Testing from a worktree
 
