@@ -537,13 +537,47 @@
 	let feedEl = $state<HTMLElement | null>(null);
 	const NEAR_BOTTOM_PX = 150;
 	let stickToBottom = $state(true);
-	// Baseline post id captured the moment the reader leaves the bottom; the
-	// pill counts everything newer than it. Null while stuck to the bottom
-	// (no pill to show).
-	let bottomBaselineID = $state<number | null>(null);
-	const pendingNewCount = $derived(
-		bottomBaselineID == null ? 0 : visiblePosts.filter((p) => p.id > bottomBaselineID!).length,
-	);
+	// The newest post the reader has really had on screen: its foot was inside the feed
+	// when they looked, wherever they have scrolled since. One value for everything that
+	// asks "has this been seen?": the read marker is reported up to it (never to the newest
+	// post, which may be below the fold), the "N new below" chip counts what is newer, and
+	// the feed follows the tail only while nothing is newer. See noteSeen.
+	let seenUpTo = $state(0);
+	// The newest post when the feed first landed on the unread divider. The run up to it is
+	// the backlog the divider already counts ("4 new"); the chip is for what arrives after.
+	let backlogEnd = $state(0);
+	const pendingNewCount = $derived(visiblePosts.filter((p) => p.id > Math.max(seenUpTo, backlogEnd)).length);
+
+	/** Moves `seenUpTo` on to the newest post whose every older post has had its foot on screen.
+	 *  A post nobody can see drawn (a hidden edit, one inside a collapsed group) neither
+	 *  blocks that nor counts as unseen: it is seen when the post drawn before it is. A post
+	 *  taller than the feed counts once its foot is reached. A pane that is not shown is still
+	 *  laid out (ShellColumn hides it with `visibility`), so posts the feed follows there count
+	 *  as seen, as they did before; only a feed with no box at all (no height) is skipped. */
+	function noteSeen() {
+		if (!feedEl || feedEl.clientHeight === 0) return;
+		const foot = feedEl.getBoundingClientRect().bottom + 1;
+		// By id, not by the order in the page: a plan's header is drawn above the posts it
+		// folds in, though its own post is newer than them.
+		let firstUnseen = Infinity;
+		for (const el of feedEl.querySelectorAll('[data-post-id]')) {
+			const id = Number(el.getAttribute('data-post-id'));
+			if (id > seenUpTo && id < firstUnseen && el.getBoundingClientRect().bottom > foot) firstUnseen = id;
+		}
+		for (let i = posts.length - 1; i >= 0; i--) {
+			if (posts[i].id < firstUnseen) {
+				seenUpTo = Math.max(seenUpTo, posts[i].id);
+				return;
+			}
+		}
+	}
+	/** A post is drawn that the reader has not had on screen. */
+	function unseenBelow(): boolean {
+		return (visiblePosts[visiblePosts.length - 1]?.id ?? 0) > seenUpTo;
+	}
+	function nearFoot(): boolean {
+		return !!feedEl && isNearBottom(feedEl.scrollTop, feedEl.scrollHeight, feedEl.clientHeight, NEAR_BOTTOM_PX);
+	}
 
 	// Every scroll the APP makes goes through here: following the tail as a post
 	// arrives, landing on the divider, restoring the place after older posts load, a
@@ -557,10 +591,29 @@
 	}
 
 	function scrollToBottomNow() {
+		const jumping = jumpSettling;
+		// The jump is over: an older page that lands now must not scroll back to its
+		// post (the settling itself ends on `scrollend`, or its timer where there is none).
+		jumpTarget = null;
 		stickToBottom = true;
-		bottomBaselineID = null;
-		void tick().then(() => {
-			if (feedEl) setFeedScrollTop(feedEl.scrollHeight);
+		void tick().then(async () => {
+			if (!feedEl) return;
+			if (jumping) {
+				// A jump's smooth scroll is still running. Chrome lets it take one more
+				// step after a write made in the same frame as the one that cancels it, so
+				// Return to now, tapped early in a jump, stopped 78, 26 or 11px short
+				// (the animation's last step, less the later the tap). The same
+				// frame-late write ends up at the foot: measured on a bare scroller too.
+				feedEl.scrollTo({ top: feedEl.scrollTop, behavior: 'instant' });
+				await new Promise((r) => requestAnimationFrame(r));
+				if (!feedEl) return;
+			}
+			setFeedScrollTop(feedEl.scrollHeight);
+			// A feed that already fits whole has nowhere to scroll: the write changes nothing, no
+			// scroll event follows, and nothing else would say what is on screen. The read hold
+			// still decides whether it is reported (scheduleReadReport).
+			noteSeen();
+			scheduleReadReport();
 		});
 	}
 
@@ -581,6 +634,20 @@
 	async function loadOlder() {
 		// One at a time: a second call would return at once and be read as a success.
 		if (!feedEl || feed.loadingOlder) return;
+		// A post near the top of the feed: older posts go in above it, and how far IT
+		// moves is how far to shift the reader. The feed's whole height would also count a
+		// live post arriving at the foot, or a group opening below, while the page was out.
+		// The second one, not the first: the first may lose its byline when the page
+		// brings an earlier post of the same speaker, which shortens it, and everything
+		// under it moves with that.
+		const shown = feedEl.querySelectorAll('[data-post-id]');
+		const anchor = (shown[1] ?? shown[0])?.getAttribute('data-post-id') ?? null;
+		const anchorOffset = () => {
+			const el = anchor == null ? null : feedEl?.querySelector(`[data-post-id="${anchor}"]`);
+			if (!feedEl || !el) return null;
+			return el.getBoundingClientRect().top - feedEl.getBoundingClientRect().top + feedEl.scrollTop;
+		};
+		const oldAnchorOffset = anchorOffset();
 		const oldScrollHeight = feedEl.scrollHeight;
 		const oldest = feed.posts[0]?.id ?? null;
 		try {
@@ -595,7 +662,20 @@
 		await tick();
 		// Held from where the reader is NOW: they may have scrolled on, or a jump to a
 		// post already loaded may have taken them elsewhere, while the page was out.
-		if (feedEl) setFeedScrollTop(feedEl.scrollTop + (feedEl.scrollHeight - oldScrollHeight));
+		if (!feedEl) return;
+		const newAnchorOffset = anchorOffset();
+		const moved =
+			oldAnchorOffset != null && newAnchorOffset != null
+				? newAnchorOffset - oldAnchorOffset
+				: feedEl.scrollHeight - oldScrollHeight;
+		setFeedScrollTop(feedEl.scrollTop + moved);
+		// Writing scrollTop ended the smooth scroll of a jump that was under way, and
+		// the older posts moved its target: scroll to it again.
+		if (jumpSettling && jumpTarget != null) {
+			const target = feedEl.querySelector(`[data-post-id="${jumpTarget}"]`);
+			target?.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
+			startJumpSettle();
+		}
 	}
 
 	// One-shot: on the first render where the panel is actually visible and
@@ -623,29 +703,82 @@
 				if (divider) {
 					setFeedScrollTop(Math.max(0, divider.offsetTop - feedEl.clientHeight * 0.25));
 					stickToBottom = false;
-					bottomBaselineID = posts[posts.length - 1]?.id ?? 0;
+					backlogEnd = posts[posts.length - 1]?.id ?? 0;
 				} else {
 					setFeedScrollTop(feedEl.scrollHeight);
 					stickToBottom = true;
 				}
+				// Nothing may scroll (a feed that fits whole), so no scroll event will say what is on screen.
+				noteSeen();
 			});
 			return;
 		}
-		if (stickToBottom) {
-			void tick().then(() => {
-				if (feedEl) setFeedScrollTop(feedEl.scrollHeight);
-			});
-		}
+		// Read untracked: this follows posts, and must not run again because following
+		// resumed (the jump settling), which would scroll a reader who has stayed put.
+		const follow = untrack(() => stickToBottom);
+		void tick().then(() => {
+			if (!feedEl) return;
+			if (follow) setFeedScrollTop(feedEl.scrollHeight);
+			// A post can arrive on screen with nothing scrolling (a feed with room below, or one
+			// folded into a scene's line), so it is looked for here, not only when the reader scrolls.
+			noteSeen();
+			scheduleReadReport();
+		});
 	});
 
+	// While a jump from the Public Record is still scrolling, the reader is not
+	// following the tail, though the first stretch of a jump from the foot is still
+	// "near the bottom" and would say so: a post arriving as it scrolls would carry the
+	// feed to the foot and cancel it. `scrollend` ends it, or a timer where the jump had
+	// nowhere to scroll (the post was already in view) and no `scrollend` comes.
+	let jumpSettling = false;
+	// The post the jump is taking the reader to, until it has settled.
+	let jumpTarget: number | null = null;
+	let jumpSettleTimer: ReturnType<typeof setTimeout> | null = null;
+	const JUMP_SETTLE_MS = 1200;
+	function startJumpSettle() {
+		jumpSettling = true;
+		if (jumpSettleTimer) clearTimeout(jumpSettleTimer);
+		jumpSettleTimer = setTimeout(endJumpSettle, JUMP_SETTLE_MS);
+	}
+	function endJumpSettle() {
+		if (!jumpSettling) return;
+		jumpSettling = false;
+		jumpTarget = null;
+		if (jumpSettleTimer) clearTimeout(jumpSettleTimer);
+		jumpSettleTimer = null;
+		// Nothing scrolls here: the reader is where the jump, or their own hand, left them.
+		// Near the foot with every post seen they follow from the next post on; near it with
+		// one below the fold that they have not, they do not: the "N new below" chip says so,
+		// and the read marker stops at what they saw (see noteReaderPlace).
+		noteReaderPlace();
+		scheduleReadReport();
+	}
+	onDestroy(() => {
+		if (jumpSettleTimer) clearTimeout(jumpSettleTimer);
+	});
+
+	/** Whether the reader is following the tail: at the foot, with nothing below that they have not seen. */
+	function noteReaderPlace() {
+		stickToBottom = nearFoot() && !unseenBelow();
+	}
+
+	let lastScrollTop = 0;
 	function onScroll() {
 		if (!feedEl) return;
-		const near = isNearBottom(feedEl.scrollTop, feedEl.scrollHeight, feedEl.clientHeight, NEAR_BOTTOM_PX);
-		stickToBottom = near;
-		if (near) {
-			bottomBaselineID = null;
-		} else if (bottomBaselineID == null) {
-			bottomBaselineID = posts[posts.length - 1]?.id ?? 0;
+		const towardFoot = feedEl.scrollTop > lastScrollTop;
+		lastScrollTop = feedEl.scrollTop;
+		noteSeen();
+		if (!jumpSettling) {
+			// The reader has scrolled towards the foot and come within reach of it, with a post
+			// below that they have not seen: carry the feed to the foot, so that post is on screen
+			// when it is marked read. Only a scroll towards the foot does: a nudge away from it
+			// (after a jump settled near the foot) must not pull the reader back down.
+			if (towardFoot && nearFoot() && unseenBelow()) {
+				setFeedScrollTop(feedEl.scrollHeight);
+				noteSeen();
+			}
+			noteReaderPlace();
 		}
 		// A reader who has scrolled well away from where "Unread from here" left them
 		// is reading again: the hold ends (see holdReadReports).
@@ -659,15 +792,17 @@
 	// ── Read-marker reporting (Phase 2d) ───────────────────────────────────────
 	// Mark read when the panel is visible, the tab/window is visible, and the
 	// reader is scrolled near the bottom — debounced so a burst of arrivals
-	// doesn't fire a request per post. Conservative by design: reading halfway
+	// doesn't fire a request per post — up to the newest post they have had on
+	// screen (`seenUpTo`), which near the bottom is not always the newest post:
+	// one can wait below the fold. Conservative by design: reading halfway
 	// through a long unread run then leaving keeps the marker at the old
 	// position (see #lib/chatFeed's reportReadMarker for the history-mode
 	// guard — this never advances the marker while browsing a jumped-to
 	// window that may be discontiguous with the true unread span).
 	//
-	// A report covers only what was on screen when it was SCHEDULED: scheduling
+	// A report covers only what was seen when it was SCHEDULED: scheduling
 	// is the one place the guards above are checked, so `readReportUpTo` is the
-	// newest post the reader could see at that moment. Later arrivals reschedule
+	// newest post the reader had on screen at that moment. Later arrivals reschedule
 	// (and raise it) only while the guards still hold. Leaving early (a tab
 	// switch, navigating away) flushes a report that is already pending and does
 	// nothing otherwise: it never reports the newest post just because the pane
@@ -701,9 +836,9 @@
 		if (readHold) return;
 		if (feed.mode !== 'live' || !visible) return;
 		if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-		if (!feedEl || !isNearBottom(feedEl.scrollTop, feedEl.scrollHeight, feedEl.clientHeight, NEAR_BOTTOM_PX)) return;
+		if (!nearFoot()) return;
 		if (readReportTimer) clearTimeout(readReportTimer);
-		readReportUpTo = posts[posts.length - 1]?.id ?? 0;
+		readReportUpTo = seenUpTo;
 		readReportTimer = setTimeout(() => {
 			readReportTimer = null;
 			void reportReadMarker(feed, readReportUpTo);
@@ -745,6 +880,12 @@
 			// It replaced the window, or at least got through: an older failure to
 			// return is no longer news.
 			toNow.error = '';
+			// The reader is leaving the tail: a post arriving as the jump scrolls must not
+			// carry the feed back to it. Once the scroll has settled, where it ended says if
+			// they are near the bottom after all.
+			stickToBottom = false;
+			startJumpSettle();
+			jumpTarget = targetID;
 			// A collapsed scene/plan container hides its inner posts entirely
 			// (not just visually) — expand them first so the target actually
 			// exists in the DOM by the time we query for it below.
@@ -1589,7 +1730,7 @@
 	{/snippet}
 
 	<div class="feed-wrap">
-		<div class="feed" bind:this={feedEl} onscroll={onScroll} use:logPeek={peekLayer}>
+		<div class="feed" bind:this={feedEl} onscroll={onScroll} onscrollend={endJumpSettle} use:logPeek={peekLayer}>
 			{#if feed.hasMoreBefore && olderFailedAt != null && olderFailedAt === posts[0]?.id}
 				<div class="older-retry">
 					<Chip compact onclick={() => void loadOlder()}>

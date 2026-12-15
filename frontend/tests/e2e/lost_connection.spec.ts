@@ -523,6 +523,50 @@ test('older posts that answer after the reader has scrolled on hold the place th
 	await ctx.close();
 });
 
+// The reader's place is held by how far the posts under it moved, not by how much
+// the whole feed grew: a live post arriving at the foot, or a group opening below
+// them, while the page was out, would otherwise shift them by that much too.
+test('older posts that answer after live posts arrived below hold the place by what went in above', async ({
+	browser,
+}) => {
+	const { ctx, page, feed } = await longHistory(browser);
+	const gameID = Number(page.url().split('/').pop());
+	await hold(page, /\/posts\?before=/);
+	await feed.evaluate((el) => {
+		el.scrollTop = 0;
+		el.dispatchEvent(new Event('scroll'));
+	});
+	await expect.poll(() => held(page)).toBe(1);
+	const mark = await feed.evaluate((el) => {
+		const box = el.getBoundingClientRect();
+		const post = [...el.querySelectorAll('[data-post-id]')].find((p) => p.getBoundingClientRect().top - box.top > 100)!;
+		return { id: post.getAttribute('data-post-id'), y: Math.round(post.getBoundingClientRect().top - box.top) };
+	});
+
+	// Posts arrive at the foot, far from where the reader is, while the page is out.
+	const bobCtx = await playerContext(browser, 'bob');
+	await send(bobCtx.request, gameID, 'while-out', 10);
+	await expect(feed.getByText('while-out-9')).toBeAttached();
+	await bobCtx.close();
+
+	const late = page.waitForResponse(/\/posts\?before=/);
+	await releaseFirst(page);
+	await late;
+	await expect(feed.getByText('filler-0')).toHaveCount(1);
+	await expect
+		.poll(() =>
+			feed.evaluate(
+				(el, id) =>
+					Math.round(
+						el.querySelector(`[data-post-id="${id}"]`)!.getBoundingClientRect().top - el.getBoundingClientRect().top,
+					),
+				mark.id,
+			),
+		)
+		.toBeCloseTo(mark.y, -1);
+	await ctx.close();
+});
+
 test('Return to now says it is loading while it is out, and a second tap asks nothing more', async ({ browser }) => {
 	const { ctx, page, chat, record } = await longHistory(browser);
 	await openPane(page, 'Public Record');
