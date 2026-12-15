@@ -27,6 +27,7 @@
 	import './planPanel.css';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
 	import { TABLE_RESYNCED, WAR_EVENTS } from '#lib/ws.js';
+	import { retryOnce } from '#lib/retryOnce.js';
 	import { ApiError, getWarState, type WarStateResponse, type WarParticipantInfo } from '#lib/api/index.js';
 	import { warCanExist, warPanelHidden } from '#lib/warGate.js';
 	import { useSettledInPlay } from './war/sheetContext';
@@ -88,15 +89,12 @@
 	const preparerSlotSpent = $derived(plan ? finaleSlotSpent(ctx.plans, plan.preparer_id) : false);
 
 	const warReads = inSendOrder(useLandRead());
-	// A failed read is asked again once, a moment later; after that the next war event, step change or resync
-	// reads it anyway.
-	let retry: ReturnType<typeof setTimeout> | undefined;
-	function askAgain() {
-		clearTimeout(retry);
-		retry = setTimeout(() => void refreshWar(), 3000);
-	}
-	onDestroy(() => clearTimeout(retry));
-	async function refreshWar() {
+	// A failed read is asked again once, a moment later, counted from the last success or the last outside
+	// reason to read (lib/retryOnce); after that the next war event, step change or resync reads it anyway.
+	const retry = retryOnce(() => void refreshWar(true), 3000);
+	onDestroy(() => retry.destroy());
+	async function refreshWar(isRetry = false) {
+		if (!isRetry) retry.fresh();
 		if (!plan) return;
 		// Don't ask for a war that cannot exist yet: the server's 404 is the right
 		// answer, but the browser prints a console error for every 4xx, so a normal
@@ -117,6 +115,7 @@
 				apply: () => {
 					war = next;
 					warError = '';
+					retry.succeeded();
 				},
 			});
 		} catch (e) {
@@ -135,7 +134,7 @@
 					// Any other failure keeps the war on screen (a re-read that fails must not blank the panel
 					// or the viewer's pick drawn from it), says so, and asks again.
 					warError = e instanceof Error ? e.message : 'Could not load war state';
-					askAgain();
+					retry.failed();
 				},
 			});
 		}
