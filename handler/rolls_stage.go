@@ -41,21 +41,46 @@ func seedRollParticipants(
 	gameID, rollID, actorID int64,
 	planID *int64,
 ) error {
+	seeds, err := rollParticipantSeeds(ctx, q, gameID, actorID, planID)
+	if err != nil {
+		return err
+	}
+	return insertRollParticipants(ctx, q, rollID, seeds)
+}
+
+// rollParticipantSeed is one player's row on a new roll.
+type rollParticipantSeed struct {
+	playerID int64
+	intent   *string
+	ready    bool
+}
+
+// rollParticipantSeeds reads everything the roll's participants are built from and
+// writes nothing. createPlanRoll calls it before its first insert: a read that
+// failed after the roll was made would leave a roll with no participants, which
+// nothing ever resolves, and the retry would be told the dice are already cast.
+func rollParticipantSeeds(
+	ctx context.Context,
+	q *dbgen.Queries,
+	gameID, actorID int64,
+	planID *int64,
+) ([]rollParticipantSeed, error) {
 	players, err := q.GetPlayersByGame(ctx, gameID)
 	if err != nil {
-		return fmt.Errorf("load players: %w", err)
+		return nil, fmt.Errorf("load players: %w", err)
 	}
 	demandBlockers := map[int64]bool{}
 	if planID != nil {
 		plan, err := q.GetPlanByID(ctx, *planID)
 		if err != nil {
-			return fmt.Errorf("load the roll's plan: %w", err)
+			return nil, fmt.Errorf("load the roll's plan: %w", err)
 		}
-		if demandBlockers, err = pendingDemandRollBlockers(ctx, q, &plan); err != nil {
-			return fmt.Errorf("check who holds the roll: %w", err)
+		if demandBlockers, err = pendingDemandRollBlockersForNewRoll(ctx, q, &plan); err != nil {
+			return nil, fmt.Errorf("check who holds the roll: %w", err)
 		}
 	}
 	aid := intentAid
+	seeds := make([]rollParticipantSeed, 0, len(players))
 	for _, p := range players {
 		var intent *string
 		if p.ID == actorID {
@@ -63,18 +88,23 @@ func seedRollParticipants(
 		}
 		canCommit, err := playerCanCommit(ctx, q, gameID, p.ID)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		ready := !canCommit
-		if demandBlockers[p.ID] {
-			// Blocks the roll until they finalize their demand decision.
-			ready = false
-		}
+		// A Make Demands winner who has not finalized blocks the roll until they do.
+		seeds = append(seeds, rollParticipantSeed{
+			playerID: p.ID, intent: intent, ready: !canCommit && !demandBlockers[p.ID],
+		})
+	}
+	return seeds, nil
+}
+
+func insertRollParticipants(ctx context.Context, q *dbgen.Queries, rollID int64, seeds []rollParticipantSeed) error {
+	for _, s := range seeds {
 		if err := q.CreateRollParticipant(ctx, dbgen.CreateRollParticipantParams{
 			RollID:   rollID,
-			PlayerID: p.ID,
-			Intent:   intent,
-			IsReady:  ready,
+			PlayerID: s.playerID,
+			Intent:   s.intent,
+			IsReady:  s.ready,
 		}); err != nil {
 			return fmt.Errorf("create participant: %w", err)
 		}
@@ -152,9 +182,14 @@ func runAutoReadySweep(
 	}
 	// A Make Demands pre-roll option winner who hasn't finalized stays unready
 	// even with no own dice — their pending decision blocks the roll.
+	// The sweep runs after the die or the decision that prompted it has been saved, so
+	// a failed read here must not fail that request. Leave the player unready: they
+	// can still press Ready, which is the safe side.
 	blockers, err := rollDemandBlockersPending(ctx, q, roll)
 	if err != nil {
-		return err
+		logFailure(ctx, "could not check who holds the roll; leaving the player unready", err,
+			"roll_id", roll.ID, "player_id", playerID)
+		return nil
 	}
 	if blockers[playerID] {
 		return nil
@@ -275,23 +310,10 @@ func advanceToLeverage(
 	manager *hub.Manager,
 	roll *dbgen.DiceRoll,
 ) error {
-	if err := q.SetDiceRollStage(ctx, dbgen.SetDiceRollStageParams{
-		ID: roll.ID, Stage: stageLeverage,
-	}); err != nil {
-		return err
-	}
-	roll.Stage = stageLeverage
-	broadcastEvent(manager, roll.GameID, model.EventRollStageChanged, model.RollStageChangedPayload{
-		RollID: roll.ID, Stage: stageLeverage,
-	})
-	// The acting set changes to "unready participants" (covers both SkipVote
-	// and Vote's final-vote path, which both funnel through here). Redundant
-	// with finalizeRoll's broadcast if the skip-leverage short-circuit below
-	// immediately resolves the roll — harmless.
-	broadcastRowState(ctx, q, manager, roll.GameID)
-
-	// Skip-leverage short-circuit: if nobody has anything to commit, force
-	// everyone ready, emit a Trace chat log, and resolve immediately.
+	// Every read comes before the stage is saved: a read that failed after it would
+	// answer 500 with the stage already moved on, and the retry would find the roll
+	// past the vote and be refused. Skip-leverage short-circuit: if nobody has
+	// anything to commit, force everyone ready, emit a Trace chat log, and resolve.
 	participants, err := q.ListParticipantsByRoll(ctx, roll.ID)
 	if err != nil {
 		return err
@@ -313,8 +335,24 @@ func advanceToLeverage(
 	if err != nil {
 		return err
 	}
-	demandBlockersPending := len(demandBlockers) > 0
-	if !anyCanCommit && !demandBlockersPending {
+	skipLeverage := !anyCanCommit && len(demandBlockers) == 0
+
+	if err := q.SetDiceRollStage(ctx, dbgen.SetDiceRollStageParams{
+		ID: roll.ID, Stage: stageLeverage,
+	}); err != nil {
+		return err
+	}
+	roll.Stage = stageLeverage
+	broadcastEvent(manager, roll.GameID, model.EventRollStageChanged, model.RollStageChangedPayload{
+		RollID: roll.ID, Stage: stageLeverage,
+	})
+	// The acting set changes to "unready participants" (covers both SkipVote
+	// and Vote's final-vote path, which both funnel through here). Redundant
+	// with finalizeRoll's broadcast if the skip-leverage short-circuit below
+	// immediately resolves the roll — harmless.
+	broadcastRowState(ctx, q, manager, roll.GameID)
+
+	if skipLeverage {
 		if err := q.SetAllParticipantsReady(ctx, roll.ID); err != nil {
 			return err
 		}

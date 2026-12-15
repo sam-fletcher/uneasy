@@ -347,6 +347,42 @@ func pendingDemandRollBlockers(ctx context.Context, q *dbgen.Queries, plan *dbge
 	return blockers, nil
 }
 
+// pendingDemandRollBlockersForNewRoll is pendingDemandRollBlockers for a roll about to be
+// made: the roll the gate asks about does not exist yet, so "its roll is still open" is
+// true by construction and is not read. createPlanRoll asks it before its first insert,
+// so no read can fail after the roll is made and leave it without participants.
+func pendingDemandRollBlockersForNewRoll(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan,
+) (map[int64]bool, error) {
+	blockers := map[int64]bool{}
+	rd := loadPlanResolutionData(plan)
+	if mdTargetHasPreparerRoll(plan.PlanType) {
+		id, err := pendingDemandWinner(ctx, q, plan, game.DemandOptionControlLeverage, rd.DemandLeverageFinalized)
+		if err != nil {
+			return nil, err
+		}
+		if id != 0 {
+			blockers[id] = true
+		}
+	}
+	if demandCanRetarget(plan.PlanType) {
+		var id int64
+		var err error
+		if demandAimSettlesFirst(plan.PlanType) {
+			id, err = pendingDemandRetargetChooser(ctx, q, plan) // holds the plan, not a roll
+		} else {
+			id, err = pendingDemandWinner(ctx, q, plan, game.DemandOptionKeepOrChangeTarget, rd.DemandRetargetFinalized)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if id != 0 {
+			blockers[id] = true
+		}
+	}
+	return blockers, nil
+}
+
 // mdTargetHasPreparerRoll reports whether a demand target of this plan type
 // resolves through a dice roll of the target *preparer's* own — the thing the
 // two pre-roll demand options (control_leverage, keep_or_change_target) attach

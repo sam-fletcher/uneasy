@@ -16,6 +16,7 @@ import (
 
 	dbgen "uneasy/db/gen"
 	"uneasy/game"
+	"uneasy/model"
 )
 
 // planRollIsMar read as "not a mar" made the preparer of a failed rumor the one who
@@ -172,4 +173,145 @@ func TestFailedRead_ACounterDoesNotStartBeforeItsParentIsDone(t *testing.T) {
 
 		assert.Equal(t, 0, h.rollCount(childID), "no roll")
 	})
+}
+
+// ── Reads that fail after a write must not strand the plan ─────────────────────
+
+// A cast whose participant reads fail must leave no roll behind: a roll with no
+// participants is never resolved, and the retry would be told the dice are cast.
+func TestFailedRead_ACastThatFailsCanBeCastAgain(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	plan, prepIdx := spPrepared(t, h)
+	h.jumpToRow(*plan.RowNumber)
+	require.Nil(t, h.resolve(plan.ID))
+	path := spPath(plan.ID, "sp-cast-roll")
+	body := map[string]any{"narration": "A new creed."}
+
+	h.postFailingAnyBody(prepIdx, "GetPlansTargeting", 0, path, body)
+
+	assert.Zero(t, h.rollCount(plan.ID), "no roll was left behind")
+	code, resp := h.post(prepIdx, path, body)
+	require.Equalf(t, http.StatusOK, code, "the retry casts: %v", resp)
+	assert.Equal(t, 1, h.rollCount(plan.ID))
+	assert.Equal(t, len(h.tg.Players), h.count(
+		`SELECT count(*) FROM dice_roll_participants rp JOIN dice_rolls r ON r.id = rp.roll_id WHERE r.plan_id = $1`,
+		plan.ID), "every player is on the roll")
+}
+
+// The leverage stage is saved only once everything it needs has been read: a failed
+// read must leave the roll at its vote, so the retry still works.
+func TestFailedRead_AFailedAdvanceLeavesTheVoteOpen(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	plan, prepIdx, roll := spResolving(t, h)
+	require.NotNil(t, roll)
+	path := rollPath(roll.ID, "skip-vote")
+
+	h.postFailingAnyBody(prepIdx, "ListParticipantsByRoll", 0, path, nil)
+
+	got, err := h.q.GetDiceRollByID(t.Context(), roll.ID)
+	require.NoError(t, err)
+	assert.Equal(t, stageDecideVote, got.Stage, "the stage did not move")
+	code, resp := h.post(prepIdx, path, nil)
+	require.Equalf(t, http.StatusOK, code, "the retry skips the vote: %v", resp)
+	_ = plan
+}
+
+// The auto-ready sweep runs after the die or decision that prompted it is saved, so a
+// failed read in it must not fail that request, and must not ready a winner who still
+// owes a decision.
+func TestFailedRead_TheAutoReadySweepLeavesAHoldingWinnerUnready(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	_, roll, _, winnerIdx, _ := setupDemandPreRollWindow(t, h, game.DemandOptionControlLeverage)
+	winnerID := h.tg.Players[winnerIdx].ID
+	broken := dbgen.New(&failingQuery{pool: h.pool, name: "GetPlansTargeting"})
+
+	err := runAutoReadySweep(t.Context(), broken, h.manager, &roll, winnerID)
+
+	require.NoError(t, err, "the request that saved the decision is not failed")
+	part, err := h.q.GetParticipant(t.Context(), dbgen.GetParticipantParams{RollID: roll.ID, PlayerID: winnerID})
+	require.NoError(t, err)
+	assert.False(t, part.IsReady, "still unready: they can press Ready")
+}
+
+// A winner who holds the roll is found through the roll's own read as well.
+func TestFailedRead_AWinnerHoldingTheRollIsNotReadiedWhenTheRollCannotBeRead(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	_, roll, _, winnerIdx, _ := setupDemandPreRollWindow(t, h, game.DemandOptionControlLeverage)
+	path := rollPath(roll.ID, "ready")
+	body := map[string]any{"is_ready": true}
+
+	h.postFailingAnyBody(winnerIdx, "GetDiceRollByPlanID", 0, path, body)
+
+	part, err := h.q.GetParticipant(t.Context(), dbgen.GetParticipantParams{
+		RollID: roll.ID, PlayerID: h.tg.Players[winnerIdx].ID,
+	})
+	require.NoError(t, err)
+	assert.False(t, part.IsReady, "still unready")
+}
+
+// A duel's aim is closed by a stake; a failed read of the stakes is neither "locked"
+// nor "open": the winner's retarget answers 500 and nothing is settled.
+func TestFailedRead_AnUnreadableStakeDoesNotSettleTheAim(t *testing.T) {
+	h := newPlanLifecycle(t, 5)
+	prepIdx := h.focusPlayerIdx()
+	targIdx := (prepIdx + 1) % 5
+	winnerIdx := (prepIdx + 2) % 5
+	planID, _ := seedDuelResolving(t, h, targIdx, winnerIdx)
+	path := demandRetargetPath(planID)
+	body := map[string]any{"keep": true}
+
+	h.postFailingAnyBody(winnerIdx, "ListDuelStakesByPlan", 0, path, body)
+
+	assert.False(t, h.resolutionData(planID).DemandRetargetFinalized, "the aim is not settled")
+	code, resp := h.post(winnerIdx, path, body)
+	require.Equalf(t, http.StatusOK, code, "the retry keeps: %v", resp)
+}
+
+// A Chronicle's mar-choice is for a marred roll; a roll that cannot be read is not a
+// roll that is not a mar.
+func TestFailedRead_AChroniclesMarChoiceIsNotRefusedAsNotAMar(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	notes := "the lost charter"
+	plan := h.prepare(PreparePlanRequest{PlanType: model.PlanChronicleHistories, PreparationNotes: &notes})
+	preparerIdx := h.preparerIdxFor(plan.ID)
+	saPinKnowledgeRank(t, h, plan.PreparerID, 3)
+	h.jumpToRow(*plan.RowNumber)
+	require.Nil(t, h.resolve(plan.ID))
+	roll := chCastRoll(t, h, plan.ID)
+	h.forceRoll(roll.ID, makeOutcome, roll.Difficulty+1)
+	path := "/api/plans/" + itoa(plan.ID) + "/mar-choice"
+	body := map[string]any{"choice": "echo_present"}
+	code, resp := h.post(preparerIdx, path, body)
+	require.Equalf(t, http.StatusConflict, code, "not a mar: %v", resp)
+
+	h.postFailingAnyBody(preparerIdx, "GetDiceRollByPlanID", 0, path, body)
+}
+
+// The target asset's owner chooses a Spread Rumors mar; a failed read of the asset is
+// not "not the owner".
+func TestFailedRead_ATargetsOwnerIsNotRefusedAsNotTheOwner(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	plan, _, actorIdx, _, _ := srMar(t, h)
+	h.post(actorIdx, srPath(plan.ID, "sr-counter-rumor"), map[string]any{"text": "A second set of books."})
+	path := srPath(plan.ID, "make-choice")
+	body := map[string]any{"result": marOutcome, "choices": []string{"leverage_target"}}
+
+	h.postFailingAnyBody(actorIdx, "GetAssetByID", 1, path, body)
+
+	rd := h.resolutionData(plan.ID)
+	assert.False(t, rd.ChoicesCommitted(), "nothing was chosen")
+}
+
+// Declining an open counter reads whether it has rolled; a failed read is not "no roll".
+func TestFailedRead_AnOpenCounterIsNotDeclinedOnAFailedRead(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	_, child, idx := spCounterPropToPreRoll(t, h)
+	path := spPath(child.ID, "sp-decline-counter")
+
+	h.postFailingAnyBody(idx, "GetDiceRollByPlanID", 1, path, nil)
+
+	assert.False(t, loadResolutionData(mustPlan(t, h, child.ID).ResolutionData).SpreadPropaganda.CounterDeclined,
+		"not declined")
+	code, resp := h.post(idx, path, nil)
+	require.Equalf(t, http.StatusOK, code, "the retry declines: %v", resp)
 }
