@@ -18,11 +18,18 @@ Seek Answers' ask-question:
 `vetoable = tErr == nil && pErr == nil && targetRank < preparerRank`: a failed
 read reads as "not vetoable" and the next write in the transaction fails).
 From reading, [asset_effects.go](../../../handler/asset_effects.go) has the same
-shape twice in `breakAsset`: `_ = q.GrantSecretVisibilityForAsset(...)` and
-`destroyedRows, _ := q.DestroyIfAllMarginaliaTorn(...)`. The same grant is
-dropped in `grantSecretsOnTakeWrites` (`_ = q.GrantSecretVisibilityForAsset(...)`),
-which its comment says Make War calls inside its transaction. `planRollIsMar`
-had it too; #511 fixes that one, so it is left out here.
+shape in `breakAssetWrites` (`_ = q.GrantSecretVisibilityForAsset(...)` and
+`destroyedRows, _ := q.DestroyIfAllMarginaliaTorn(...)`), and in the take's
+writes: `updated, _ := q.GetAssetByID(...)` in `takeAssetWrites`, then
+`grantSecretsOnTakeWrites`, whose own `_ = q.GrantSecretVisibilityForAsset(...)`
+is dropped too. Those take writes are not only Make War's: `takeAssetEffect` wraps
+both for the common case (its comment says so), so the dropped grant is shared by
+every take. Another: the
+Shake-Up's bump-a-rank effect ([shake_up_effects.go](../../../handler/shake_up_effects.go),
+`updated, _ := q.ListRankingsByGame(...)`) runs inside the commit's transaction
+(`applyShakeUpEffect` is called from `shakeUpCommitInTx`, under `inTx`), and the
+statement after it (the log post) is the one that fails. `planRollIsMar` had it too; #511 fixes that one, so it is
+left out here.
 
 This is the same family as
 [failed-read-checks-let-writes-through.md](failed-read-checks-let-writes-through.md)
