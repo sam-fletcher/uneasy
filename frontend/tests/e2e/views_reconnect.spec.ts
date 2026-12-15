@@ -433,6 +433,46 @@ test('a chat message sent while the socket was down is in the sleeper’s chat o
 	await Promise.all([aliceCtx.close(), bobCtx.close()]);
 });
 
+test('an older read that answers after the ending’s failed reads does not cancel the retry that is owed', async ({
+	browser,
+}) => {
+	// alice accepts peace and the read that event asks for is answered late. bob accepts last: the war ends,
+	// and the reads that asks for fail. Then the older answer lands (the war, with one vote in): its success
+	// must not settle a debt the newest reads left, or the ended war stays on screen until something else reads.
+	let held!: Awaited<ReturnType<typeof holdReads>>;
+	const { g, pages, proposePeace } = await warTable(browser, true, async (page, who) => {
+		if (who === 'bob') held = await holdReads(page, /\/wars$/);
+	});
+	const bob = pages[1];
+	const band = bob.getByRole('button', { name: /war on/ });
+	await band.first().click();
+	await expect(bob.getByRole('dialog')).toBeVisible();
+	await proposePeace();
+	await expect(stepHeading(bob)).toContainText('Vote on the peace proposal', { timeout: 15_000 });
+	const proposalID = (await warState(g)).open_proposal!.id;
+	const vote = async (who: 'alice' | 'bob') => {
+		const res = await g.ctx[who].request.post(`/api/plans/${g.planID}/vote-peace`, {
+			data: { proposal_id: proposalID, accepted: true },
+		});
+		expect(res.ok(), `${who} accepts: ${await res.text()}`).toBeTruthy();
+	};
+
+	held.arm(true);
+	await vote('alice');
+	await expect.poll(() => held.held(), { timeout: 15_000 }).toBeGreaterThan(0);
+	held.arm(false);
+	await failNext(bob, 50); // every read the ending asks for fails
+	await vote('bob');
+	await expect.poll(() => bob.evaluate(() => window.__failLeft), { timeout: 15_000 }).toBeLessThan(50);
+	await afterTwoFrames(bob);
+	while (held.held() > 0) held.release(); // the older answer lands: the war, as it stood with one vote in
+	await afterTwoFrames(bob);
+	await failNext(bob, 0); // the server is back
+	await bob.clock.runFor(4000); // the retry
+	await expect(band, 'the ended war stayed on screen').toHaveCount(0, { timeout: 15_000 });
+	await expect(bob.getByRole('dialog')).toHaveCount(0);
+});
+
 test('a failed resync read does not discard the row read that answers after it', async ({ browser }) => {
 	// Two reads of the wars go out when the phone wakes: the row effect's (the row moved while it was away),
 	// then the resync's. The first is answered late; the second fails. The late answer is the only good one,

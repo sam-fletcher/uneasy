@@ -181,20 +181,24 @@
 	// counted from the last success or the last outside reason to read. A phone that wakes is when a read is
 	// likeliest to fail, and the band was drawn from a list that was right a moment ago: a band emptied by a
 	// failed read would also close its sheet. The same rule as the page's other lists ("a failed read assigns
-	// nothing, never []").
+	// nothing, never []"). The retry is owed until the newest read sent has succeeded, as in lib/refresher
+	// (latestOnly): an older read may still land its list, but its answer neither settles the debt nor adds
+	// to it, since the newest read's outcome is the one that says whether the page has the war as it stands.
 	const retry = retryOnce(() => void refreshWars(true), 3000);
 	onDestroy(() => retry.destroy());
+	let readsSent = 0;
 	async function refreshWars(isRetry = false) {
 		if (!isRetry) retry.fresh();
+		const mine = ++readsSent;
 		const landRead = warReads();
 		const data = await listWars(game.id).catch(() => null);
 		if (!data) {
 			// Not landed: a place in the hand-off's send order would make an older read that answers after it
-			// (the row's, held up) a stale answer and drop it, and its success cancel the retry.
-			retry.failed();
+			// (the row's, held up) a stale answer and drop it.
+			if (mine === readsSent) retry.failed();
 			return;
 		}
-		retry.succeeded();
+		if (mine === readsSent) retry.succeeded();
 		const next = dedupeWars(data.wars);
 		// The list drops a war that has ended with nothing left to take: its panel goes with it,
 		// which may have to wait for the row state (lib/handOff).

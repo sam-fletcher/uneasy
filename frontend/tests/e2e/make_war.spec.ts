@@ -975,8 +975,10 @@ test('the war band: a war that ends takes an open sheet with it, and a failed re
 	await carol.route(wars, (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' }));
 	// Bob, who is the one paying, loses the list too.
 	await bob.route(wars, (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' }));
+	const failedList = carol.waitForResponse((r) => /\/wars$/.test(r.url()) && r.status() === 500);
 	const propose = await g.ctx.bob.request.post(`/api/plans/${g.planID}/propose-peace`, { data: { terms: 'A pause.' } });
 	expect(propose.status()).toBe(200);
+	await failedList; // the read the event asked for has failed: look now
 	await afterTwoFrames(carol);
 	await expect(sheet, 'a failed list closed the sheet').toBeVisible();
 	await expect(band(), 'a failed list took the band').toBeVisible();
@@ -986,10 +988,12 @@ test('the war band: a war that ends takes an open sheet with it, and a failed re
 
 	// The next fetch succeeds and lists the war as it now stands: the sheet is still the one open.
 	await carol.unroute(wars);
+	const goodList = carol.waitForResponse((r) => /\/wars$/.test(r.url()) && r.request().method() === 'GET' && r.ok());
 	const reject = await g.ctx.alice.request.post(`/api/plans/${g.planID}/vote-peace`, {
 		data: { proposal_id: await proposal(), accepted: false },
 	});
 	expect(reject.status()).toBe(200);
+	await goodList; // the list is on the page: look now, not before
 	await afterTwoFrames(carol);
 	await expect(band()).toBeVisible();
 	await expect(sheet).toBeVisible();
