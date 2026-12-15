@@ -51,10 +51,14 @@
 	/* The mark is centred on the first line however many lines the words take,
 	   as in Notice: its box is exactly one line tall. The colour and size come
 	   from the classes above, so each caller keeps the look it had. */
+	/* The words start beside the mark, however the parent centres its text: a
+	   wrapped message in a centred page otherwise sits in the middle of a wide
+	   box, away from its mark (the join page). */
 	.error-notice {
 		display: flex;
 		align-items: flex-start;
 		gap: var(--space-2);
+		text-align: start;
 	}
 	.error-mark {
 		display: flex;

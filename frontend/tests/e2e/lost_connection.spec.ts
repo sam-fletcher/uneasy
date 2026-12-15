@@ -202,9 +202,12 @@ test('a table whose account check failed asks again, and fills in without a relo
 	page.on('request', (r) => {
 		if (r.url().endsWith(`/api/tables/${game.id}/activity`)) reports++;
 	});
-	await flakyConnection(page, ME);
+	// The first table read fails too, so there is no game to draw: the page must not
+	// name a phase it doesn't know, under the error.
+	await flakyConnection(page, new RegExp(`${ME.source}|/api/tables/\\d+/state$`));
 	await page.goto(`/table/${game.id}`);
 	await expect(page.getByText(OFFLINE)).toBeVisible();
+	await expect(page.getByText('Unknown phase.')).toHaveCount(0);
 
 	// Nothing is tapped or reloaded: the connection's own next try asks who this is.
 	await restore(page);

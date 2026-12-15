@@ -11,6 +11,7 @@ import { E2E } from './baseUrl';
 // at-risk count in the retinue, and the 44px touch floor on its controls.
 
 const track = cleanupGameAfterEach();
+const PHONE_SHEET = { width: 375, height: 812 };
 
 /** What `var(token)` resolves to, as the browser's own colour string. */
 async function resolve(page: Page, token: string): Promise<string> {
@@ -604,3 +605,53 @@ for (const phase of ['prologue_choosing', 'prologue_closing'] as const) {
 		}
 	});
 }
+
+// Reduced motion has to win over each entrance a sheet has. From two columns up a
+// sheet with no column to cover is a centred dialog, whose `pop-in` comes from
+// `.scope:not(.hosted) .sheet`: more specific than the plain `.sheet` reset, so only
+// a reset that matches it stops it (RetinueSheet.svelte, the reduced-motion block).
+// A retinue on the table page is always hosted by a column, so the centred case is
+// read on the landing page's Help sheet, which is the same component. Read the
+// computed animation-name, not the source: a stylesheet check can't see that it wins.
+test('reduced motion: a sheet arrives still, as a centred dialog and as a phone sheet', async ({ browser }) => {
+	const read = (dialog: Locator) =>
+		dialog.evaluate((el) => {
+			const scope = el.closest('.scope');
+			return {
+				hosted: scope?.classList.contains('hosted') ?? null,
+				sheet: getComputedStyle(el).animationName,
+				backdrop: getComputedStyle(scope?.querySelector('.backdrop') ?? el).animationName,
+			};
+		});
+
+	// Signed in, so the landing page's account check is answered (a logged-out 401 is an allow-listed error elsewhere).
+	const wide = await browser.newContext({
+		baseURL: E2E,
+		viewport: { width: 900, height: 700 },
+		reducedMotion: 'reduce',
+	});
+	await wide.request.post('/api/dev/login?username=rm_alice');
+	const home = await wide.newPage();
+	await home.goto('/');
+	await home.getByRole('button', { name: 'How to play & feedback' }).click();
+	const help = home.getByRole('dialog');
+	await expect(help.locator('.sheet-title').first()).toBeVisible();
+	const centred = await read(help);
+	expect(centred.hosted, 'the landing page has no column: the sheet is the centred dialog').toBe(false);
+	expect(centred.sheet, 'the centred dialog arrives still').toBe('none');
+	expect(centred.backdrop, 'its backdrop arrives still').toBe('none');
+	await wide.close();
+
+	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE_SHEET, reducedMotion: 'reduce' });
+	await ctx.request.post('/api/dev/login?username=rm_alice');
+	const page = await ctx.newPage();
+	const g = await seed(['rm_alice', 'rm_bob']);
+	await page.goto(`/table/${g.game_id}`);
+	await page.getByRole('button', { name: /^View rm_alice's retinue/ }).click();
+	const sheet = page.getByRole('dialog');
+	await expect(sheet.locator('.sheet-title')).toBeVisible();
+	const phone = await read(sheet);
+	expect(phone.sheet, 'the phone sheet arrives still').toBe('none');
+	expect(phone.backdrop, 'its backdrop arrives still').toBe('none');
+	await ctx.close();
+});
