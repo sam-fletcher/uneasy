@@ -31,6 +31,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 
 	"uneasy/db"
@@ -629,7 +630,7 @@ func createPlanInTx(
 			RowNumber: targetRow,
 			RowOrder:  rowOrder,
 		}); err != nil {
-			return dbgen.Plan{}, nil, httpErr(http.StatusInternalServerError, "could not shift row order: "+err.Error())
+			return dbgen.Plan{}, nil, fmt.Errorf("could not shift row order: %w", err)
 		}
 	}
 
@@ -651,12 +652,12 @@ func createPlanInTx(
 		IsFinaleBonus: finaleBonus,
 	})
 	if err != nil {
-		return dbgen.Plan{}, nil, httpErr(http.StatusInternalServerError, "could not create plan: "+err.Error())
+		return dbgen.Plan{}, nil, fmt.Errorf("could not create plan: %w", err)
 	}
 
 	if body.PlanType == model.PlanMakeIntroductions {
 		if err = miStoreResData(ctx, q, plan.ID, body.PeerCount); err != nil {
-			return dbgen.Plan{}, nil, httpErr(http.StatusInternalServerError, "could not save plan data")
+			return dbgen.Plan{}, nil, failedErr(ctx, "could not save plan data", err)
 		}
 	}
 
@@ -664,7 +665,7 @@ func createPlanInTx(
 		resData := loadResolutionData(plan.ResolutionData)
 		resData.EnsureMakeWar().EnemyPlayerIDs = body.EnemyPlayerIDs
 		if err = saveResolutionData(ctx, q, plan.ID, resData); err != nil {
-			return dbgen.Plan{}, nil, httpErr(http.StatusInternalServerError, "could not save war enemies")
+			return dbgen.Plan{}, nil, failedErr(ctx, "could not save war enemies", err)
 		}
 		if refreshed, err := q.GetPlanByID(ctx, plan.ID); err == nil {
 			plan = refreshed
@@ -681,7 +682,7 @@ func createPlanInTx(
 		ld.PreparerPeerID = body.PreparerPeerID
 		ld.PartnerPeerID = body.PartnerPeerID
 		if err = saveResolutionData(ctx, q, plan.ID, resData); err != nil {
-			return dbgen.Plan{}, nil, httpErr(http.StatusInternalServerError, "could not save liaise meeting peers")
+			return dbgen.Plan{}, nil, failedErr(ctx, "could not save liaise meeting peers", err)
 		}
 		if refreshed, err := q.GetPlanByID(ctx, plan.ID); err == nil {
 			plan = refreshed
@@ -692,7 +693,7 @@ func createPlanInTx(
 		resData := loadResolutionData(plan.ResolutionData)
 		resData.EnsureDuel().DuelType = body.DuelType
 		if err = saveResolutionData(ctx, q, plan.ID, resData); err != nil {
-			return dbgen.Plan{}, nil, httpErr(http.StatusInternalServerError, "could not save duel type")
+			return dbgen.Plan{}, nil, failedErr(ctx, "could not save duel type", err)
 		}
 		if refreshed, err := q.GetPlanByID(ctx, plan.ID); err == nil {
 			plan = refreshed
@@ -713,7 +714,7 @@ func createPlanInTx(
 			ID:             plan.ID,
 			TargetedPlanID: body.TargetPlanID,
 		}); err != nil {
-			return dbgen.Plan{}, nil, httpErr(http.StatusInternalServerError, "could not persist demand target")
+			return dbgen.Plan{}, nil, failedErr(ctx, "could not persist demand target", err)
 		}
 		if refreshed, gErr := q.GetPlanByID(ctx, plan.ID); gErr == nil {
 			plan = refreshed
@@ -724,7 +725,7 @@ func createPlanInTx(
 	if preparer, ok := h.(OnPreparer); ok {
 		deps := &PlanDeps{Store: s.WithQ(q), Manager: manager}
 		if err := preparer.OnPrepare(ctx, deps, &plan); err != nil {
-			return dbgen.Plan{}, nil, httpErr(http.StatusInternalServerError, "could not initialise plan: "+err.Error())
+			return dbgen.Plan{}, nil, fmt.Errorf("could not initialise plan: %w", err)
 		}
 		// OnPrepare writes additional resolution_data directly to the DB (e.g.
 		// liaise partner_id + delay_reveal_id, make_war delay_reveal_id) without
@@ -742,7 +743,7 @@ func createPlanInTx(
 		PlayerID: player.ID,
 		PlanID:   plan.ID,
 	}); err != nil {
-		return dbgen.Plan{}, nil, httpErr(http.StatusInternalServerError, "could not prepare the plan")
+		return dbgen.Plan{}, nil, failedErr(ctx, "could not prepare the plan", err)
 	}
 	return plan, stashed, nil
 }

@@ -19,7 +19,10 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -515,6 +518,62 @@ func TestShakeUpEffect_ClaimTitle_AlreadyClaimedRejected(t *testing.T) {
 	err = applyShakeUpEffectGuarded(t, ctx, q, manager, gameID, spend, 1)
 	require.Error(t, err, "claiming an already-claimed title must be rejected")
 	assert.Equal(t, 0, marginaliaCountOf(t, q, p1mc), "the target peer must be left untouched")
+}
+
+// refusalOf reads what a player would be told when err comes back from a route:
+// the status and the words, through respondHTTPErr.
+func refusalOf(t *testing.T, err error) (int, string) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	respondHTTPErr(rec, httptest.NewRequest(http.MethodPost, "/api/x", nil), err)
+	var body map[string]string
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	return rec.Code, body["error"]
+}
+
+// TestShakeUpEffect_ClaimTitle_RefusalsReachThePlayer pins that a claim that can no
+// longer land at commit says why. The peer's slots can fill while the spend is open
+// (AddMarginalia has no phase check), and before the 500s stopped carrying text the
+// reason rode a 500; it is a refusal, so it is a 409 with its words, on every retry.
+func TestShakeUpEffect_ClaimTitle_RefusalsReachThePlayer(t *testing.T) {
+	pool := openTestDB(t)
+	q := dbgen.New(pool)
+	ctx := context.Background()
+	manager := hub.NewManager()
+
+	seeded := newShakeUpGame(t, q, 2)
+	gameID := seeded.Game.ID
+	claimer := seeded.Players[0]
+	mcID, err := findMainCharacter(ctx, q, claimer.ID)
+	require.NoError(t, err)
+	for pos := int16(1); pos <= gamepkg.MaxMarginalia; pos++ {
+		_, err = q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{AssetID: mcID, Position: pos, Text: "a note"})
+		require.NoError(t, err)
+	}
+
+	titleID := gamepkg.TitleSpymaster
+	spend := &dbgen.ShakeUpSpend{
+		OptionKey: gamepkg.ShakeUpOptClaimTitle, PlayerID: claimer.ID, TargetAssetID: &mcID, TargetTitleID: &titleID,
+	}
+	for range 2 { // every retry reads the same
+		err = applyShakeUpEffectGuarded(t, ctx, q, manager, gameID, spend, 1)
+		require.Error(t, err)
+		status, words := refusalOf(t, err)
+		assert.Equal(t, http.StatusConflict, status)
+		assert.Equal(t, "that peer has no free marginalia slot for a title", words)
+	}
+
+	// A title taken in the meantime reads as it does at announce.
+	other, err := findMainCharacter(ctx, q, seeded.Players[1].ID)
+	require.NoError(t, err)
+	_, err = q.CreateTitleMarginalia(ctx, dbgen.CreateTitleMarginaliaParams{
+		AssetID: other, Position: 1, Text: "The Spymaster", Title: &titleID,
+	})
+	require.NoError(t, err)
+	err = applyShakeUpEffectGuarded(t, ctx, q, manager, gameID, spend, 1)
+	status, words := refusalOf(t, err)
+	assert.Equal(t, http.StatusConflict, status)
+	assert.Equal(t, "that title has already been claimed", words)
 }
 
 // TestShakeUpBumpRank_SkipsDummy pins the dummy-skip fix: a bump climbs PAST a

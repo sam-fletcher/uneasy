@@ -360,7 +360,7 @@ func resolveBreakTarget(
 	if marginaliaID == 0 {
 		blank, err := assetIsBlank(ctx, q, asset.ID)
 		if err != nil {
-			return nil, httpErr(http.StatusInternalServerError, "could not inspect the asset's marginalia")
+			return nil, failedErr(ctx, "could not inspect the asset's marginalia", err)
 		}
 		if !blank {
 			return nil, httpErr(http.StatusBadRequest, "marginalia_id is required")

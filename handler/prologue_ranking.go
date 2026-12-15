@@ -135,12 +135,12 @@ func insertExtraPeerWithTitle(
 		Name:      peerText,
 	})
 	if err != nil {
-		return dbgen.Asset{}, dbgen.Marginalium{}, errors.New("could not create extra peer")
+		return dbgen.Asset{}, dbgen.Marginalium{}, fmt.Errorf("could not create extra peer: %w", err)
 	}
 	if _, err := q.InsertExtraPeer(ctx, dbgen.InsertExtraPeerParams{
 		GameID: gameID, PlayerID: playerID, TileID: choice.ID, AssetID: asset.ID,
 	}); err != nil {
-		return dbgen.Asset{}, dbgen.Marginalium{}, errors.New("could not record extra peer")
+		return dbgen.Asset{}, dbgen.Marginalium{}, fmt.Errorf("could not record extra peer: %w", err)
 	}
 	titleID := choice.ID
 	text := choice.Name
@@ -154,11 +154,11 @@ func insertExtraPeerWithTitle(
 		Title:    &titleID,
 	})
 	if err != nil {
-		return dbgen.Asset{}, dbgen.Marginalium{}, errors.New("could not stamp extra peer title")
+		return dbgen.Asset{}, dbgen.Marginalium{}, fmt.Errorf("could not stamp extra peer title: %w", err)
 	}
 	if titleID == gamepkg.TitleMonarch {
 		if err := q.EstablishThrone(ctx, gameID); err != nil {
-			return dbgen.Asset{}, dbgen.Marginalium{}, errors.New("could not establish the throne")
+			return dbgen.Asset{}, dbgen.Marginalium{}, fmt.Errorf("could not establish the throne: %w", err)
 		}
 	}
 	return asset, marg, nil
@@ -298,7 +298,7 @@ func CreateExtraPeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return iErr
 		})
 		if err != nil {
-			respondErr(w, http.StatusInternalServerError, err.Error())
+			respondHTTPErr(w, r, err)
 			return
 		}
 		broadcastEvent(

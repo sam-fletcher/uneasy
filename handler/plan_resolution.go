@@ -274,7 +274,7 @@ func MakeChoice(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		h, supported := GetHandler(plan.PlanType)
 		if !supported {
-			respondErr(w, http.StatusInternalServerError, "no handler for this plan type")
+			respondInternalErr(w, r, "no handler for this plan type", fmt.Errorf("plan %d: %q", plan.ID, plan.PlanType))
 			return
 		}
 
@@ -429,7 +429,7 @@ func CompletePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		h, supported := GetHandler(plan.PlanType)
 		if !supported {
-			respondErr(w, http.StatusInternalServerError, "no handler for this plan type")
+			respondInternalErr(w, r, "no handler for this plan type", fmt.Errorf("plan %d: %q", plan.ID, plan.PlanType))
 			return
 		}
 

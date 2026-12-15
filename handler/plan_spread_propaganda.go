@@ -233,7 +233,10 @@ func (spHandler) ApplyChoice(
 			return err
 		}
 		if reason != "" {
-			return errors.New(reason)
+			// A refusal written for the player, not a failure: a stale client picked an
+			// option the board has since closed. It rode a 500's text before, which
+			// serverFailedMsg now keeps from the player.
+			return httpErr(http.StatusConflict, reason)
 		}
 	}
 
@@ -576,7 +579,7 @@ func applyCoOpt(
 		return err
 	}
 	if reason != "" {
-		return errors.New(reason)
+		return httpErr(http.StatusConflict, reason)
 	}
 
 	topCount := interferers[0].DiceCount

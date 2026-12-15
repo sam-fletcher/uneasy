@@ -480,7 +480,7 @@ func mwValidateJoinPayments(
 			torn[m.ID] = true
 			all, err := q.ListMarginaliaByAsset(ctx, asset.ID)
 			if err != nil {
-				return http.StatusInternalServerError, "could not load marginalia"
+				return failedStatus(ctx, "could not load marginalia", err), "could not load marginalia"
 			}
 			intact := 0
 			for _, other := range all {
@@ -498,7 +498,7 @@ func mwValidateJoinPayments(
 			ids := []int64{p.AssetID1, p.AssetID2}
 			rows, err := q.ListAssetsByIDs(ctx, ids)
 			if err != nil {
-				return http.StatusInternalServerError, "could not load assets"
+				return failedStatus(ctx, "could not load assets", err), "could not load assets"
 			}
 			byID := make(map[int64]dbgen.Asset, len(rows))
 			for _, a := range rows {

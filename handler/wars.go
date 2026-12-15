@@ -153,7 +153,7 @@ func GetWarState(s *db.Store) http.HandlerFunc {
 			if errors.Is(err, pgx.ErrNoRows) {
 				respondErr(w, http.StatusNotFound, "no war exists yet for this plan")
 			} else {
-				respondErr(w, http.StatusInternalServerError, "could not load war")
+				respondInternalErr(w, r, "could not load war", err)
 			}
 			return
 		}

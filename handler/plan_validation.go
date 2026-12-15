@@ -124,7 +124,7 @@ func validatePlanPreparation(
 	board, err := loadEligibilityBoard(ctx, q, game.ID)
 	if err != nil {
 		return preparePlanValidation{
-			Status: http.StatusInternalServerError,
+			Status: failedStatus(ctx, "could not check eligibility", err),
 			ErrMsg: "could not check eligibility",
 		}
 	}
@@ -261,7 +261,7 @@ func validatePlanPreparation(
 	hasPeers, err := playerHasPeers(ctx, q, game.ID, player.ID)
 	if err != nil {
 		return preparePlanValidation{
-			Status: http.StatusInternalServerError,
+			Status: failedStatus(ctx, "could not check peer assets", err),
 			ErrMsg: "could not check peer assets",
 		}
 	}

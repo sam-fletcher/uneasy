@@ -524,7 +524,7 @@ func TestSpreadPropaganda_Mar_CounterProp_RefusedCleanlyWhenNobodyInterfered(t *
 	code, body := h.post(preparerIdx, spPath(plan.ID, "make-choice"), map[string]any{
 		"result": "mar", "choices": []string{spOptLayLow, spOptCounterProp},
 	})
-	require.NotEqualf(t, http.StatusOK, code, "co-opt with no interferer cannot succeed: %v", body)
+	require.Equalf(t, http.StatusConflict, code, "co-opt with no interferer is a refusal, not a failure: %v", body)
 	msg, _ := body["error"].(string)
 	assert.Contains(t, msg, "Nobody interfered", "the reason is written for a player")
 	assert.NotContains(t, msg, "interference dice", "no backend jargon leaks")

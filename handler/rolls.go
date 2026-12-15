@@ -38,6 +38,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -366,7 +367,7 @@ func CreateRoll(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 					IsInterference:   false,
 					LeveragedAssetID: nil,
 				}); dErr != nil {
-					return errors.New("could not create base dice")
+					return fmt.Errorf("could not create base dice: %w", dErr)
 				}
 			}
 			return seedRollParticipants(ctx, q, gameID, roll.ID, body.ActorID, body.PlanID)
@@ -376,7 +377,7 @@ func CreateRoll(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				respondErr(w, http.StatusConflict, openRollBusyMsg)
 				return
 			}
-			respondErr(w, http.StatusInternalServerError, err.Error())
+			respondHTTPErr(w, r, err)
 			return
 		}
 
