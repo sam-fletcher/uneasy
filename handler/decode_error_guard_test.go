@@ -34,20 +34,36 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// isDecodeCall reports whether e is a call whose failure the caller must act on: a
-// method named Decode, or decodeOptionalBody.
-func isDecodeCall(e ast.Expr) bool {
+// isMethodDecode reports whether e is a call to a method named Decode: a decoder
+// reading a request body.
+func isMethodDecode(e ast.Expr) bool {
 	call, ok := e.(*ast.CallExpr)
 	if !ok {
 		return false
 	}
-	switch fun := call.Fun.(type) {
-	case *ast.SelectorExpr:
-		return fun.Sel.Name == "Decode"
-	case *ast.Ident:
-		return fun.Name == "decodeOptionalBody"
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	return ok && sel.Sel.Name == "Decode"
+}
+
+// optionalBodyHelper is the helper that decodes a body that may be absent
+// (handler/helpers.go). The guard looks for it by name, so a rename of it would
+// make its callers invisible: blindSpots fails the guard when none is found.
+const optionalBodyHelper = "decodeOptionalBody"
+
+// isOptionalBodyCall reports whether e is a call to optionalBodyHelper.
+func isOptionalBodyCall(e ast.Expr) bool {
+	call, ok := e.(*ast.CallExpr)
+	if !ok {
+		return false
 	}
-	return false
+	id, ok := call.Fun.(*ast.Ident)
+	return ok && id.Name == optionalBodyHelper
+}
+
+// isDecodeCall reports whether e is a call whose failure the caller must act on: a
+// method named Decode, or the optional-body helper.
+func isDecodeCall(e ast.Expr) bool {
+	return isMethodDecode(e) || isOptionalBodyCall(e)
 }
 
 func isBlank(e ast.Expr) bool {
@@ -127,13 +143,13 @@ func droppedDecodeErrors(fset *token.FileSet, file string, body *ast.BlockStmt) 
 	return out
 }
 
-// decodeCallsIn counts the Decode calls in the sources, so a guard that finds nothing
+// callsIn counts the calls in the sources that match, so a guard that finds nothing
 // can say whether that is because nothing is wrong or because it looked at nothing.
-func decodeCallsIn(files map[string]*ast.File) int {
+func callsIn(files map[string]*ast.File, match func(ast.Expr) bool) int {
 	n := 0
 	for _, f := range files {
 		ast.Inspect(f, func(node ast.Node) bool {
-			if call, ok := node.(*ast.CallExpr); ok && isDecodeCall(call) {
+			if call, ok := node.(*ast.CallExpr); ok && match(call) {
 				n++
 			}
 			return true
@@ -142,9 +158,25 @@ func decodeCallsIn(files map[string]*ast.File) int {
 	return n
 }
 
+// blindSpots says where the guard would pass whatever the code did: it counts the two
+// kinds of call it checks separately, because the ordinary Decode calls are many and
+// would keep one total positive after the helper was renamed (its callers then
+// unseen). Each kind must be found at least once.
+func blindSpots(files map[string]*ast.File) []string {
+	var out []string
+	if callsIn(files, isMethodDecode) == 0 {
+		out = append(out, "no call to a method named Decode: the guard is looking at the wrong code")
+	}
+	if callsIn(files, isOptionalBodyCall) == 0 {
+		out = append(out, "no call to "+optionalBodyHelper+": it was renamed or moved, and its callers are no "+
+			"longer checked. Rename optionalBodyHelper with it")
+	}
+	return out
+}
+
 func TestRequestBodiesThatFailToDecodeAreRefused(t *testing.T) {
 	fset, files := sources(t)
-	require.Positive(t, decodeCallsIn(files), "the guard found no body being decoded: it is looking at the wrong code")
+	require.Empty(t, blindSpots(files))
 	var offenders []string
 	for name, f := range files {
 		for _, d := range f.Decls {
@@ -212,5 +244,31 @@ func TestDecodeErrorGuardSeesTheShape(t *testing.T) {
 func TestDecodeErrorGuardNeedsSource(t *testing.T) {
 	_, _, err := parseSources(t.TempDir())
 	require.ErrorContains(t, err, "no source to check")
-	assert.Zero(t, decodeCallsIn(map[string]*ast.File{}))
+	assert.Len(t, blindSpots(map[string]*ast.File{}), 2, "with nothing to read, both kinds are missing")
+}
+
+// A rename of the helper must not slip past the guard: the ordinary Decode calls stay
+// in the sources, so a single total would still be positive while the helper's callers,
+// each dropping its result, went unseen.
+func TestDecodeErrorGuardNoticesARenamedHelper(t *testing.T) {
+	parse := func(src string) map[string]*ast.File {
+		f, err := parser.ParseFile(token.NewFileSet(), "x.go", src, 0)
+		require.NoError(t, err)
+		return map[string]*ast.File{"x.go": f}
+	}
+	const decoder = "func a() { _ = json.NewDecoder(r.Body).Decode(&b) }\n"
+
+	assert.Empty(t, blindSpots(parse("package p\n"+decoder+"func b() { decodeOptionalBody(w, r, &b) }")),
+		"both kinds present: nothing to report")
+
+	renamed := parse("package p\n" + decoder + "func b() { readOptionalBody(w, r, &b) }")
+	require.Len(t, blindSpots(renamed), 1, "the helper's rename leaves the Decode calls positive and is still reported")
+	assert.Contains(t, blindSpots(renamed)[0], optionalBodyHelper)
+	// ...and the dropped result the rename hid is invisible to the per-call check, which is
+	// why the count has to exist.
+	assert.Empty(t, droppedDecodeErrors(token.NewFileSet(), "x.go", renamed["x.go"].Decls[1].(*ast.FuncDecl).Body))
+
+	noDecoder := parse("package p\nfunc b() { decodeOptionalBody(w, r, &b) }")
+	require.Len(t, blindSpots(noDecoder), 1)
+	assert.Contains(t, blindSpots(noDecoder)[0], "Decode")
 }
