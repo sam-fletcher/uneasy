@@ -408,8 +408,8 @@ func materializeDraftPeer(
 // grant is idempotent (a no-op if already visible). Every change of hands calls
 // it with announceSecretGrant: takeAssetEffect wraps both for the common case,
 // and a site with its own transfer event (Make War's war.seized) calls both
-// itself inside its transaction. Skipping it is the bug class that left new
-// owners unable to read the secrets of assets they had just taken.
+// itself inside its transaction (db/transfer_asset_grant_test.go fails a
+// function that transfers without it).
 func grantSecretsOnTakeWrites(ctx context.Context, q *dbgen.Queries, assetID, newOwnerID int64) {
 	_ = q.GrantSecretVisibilityForAsset(ctx, dbgen.GrantSecretVisibilityForAssetParams{
 		AssetID:  assetID,
