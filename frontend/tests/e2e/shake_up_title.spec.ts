@@ -242,13 +242,9 @@ async function holdSnapshots(page: Page) {
 	return release;
 }
 
-// The server titles the marginalia and broadcasts it a moment before the spend's own refetch shows
-// the spend committed. In that gap nothing may say the claim failed ("can no longer carry the title"),
-// the field must not double the title, and the list must stay as it was. The refetch is held for a
-// second and a half, as a phone's would be.
-test('a claim that has landed but whose refetch is slow: no failure notice, the field and list as they were', async ({
-	browser,
-}) => {
+/** A claim announced on a peer with three marginalia, a fourth added while it was open, the cost settled
+ *  and the fourth picked: the spender's field open on its prefill. */
+async function pickedFourth(browser: import('@playwright/test').Browser) {
 	const g = await openPowerSpend(browser, 3);
 	const { spenderPage: spender, otherPage: other } = g;
 	await fillClaimForm(g);
@@ -257,35 +253,55 @@ test('a claim that has landed but whose refetch is slow: no failure notice, the 
 	await expect(spender.locator('.spend-panel')).toBeVisible();
 	await addNote(g.spenderCtx.request, g.peer.id, 'a fourth, added while it was open');
 	await otherLetsItStand(g);
-
 	await tiles(spender).nth(3).click();
-	const words = 'Ears in every wall — a fourth, added while it was open';
-	await expect(field(spender)).toHaveValue(words);
+	const prefill = 'Ears in every wall — a fourth, added while it was open';
+	await expect(field(spender)).toHaveValue(prefill);
 	await expect(tiles(other)).toHaveCount(4);
+	return { g, spender, other, prefill };
+}
 
-	const releaseSpender = await holdSnapshots(spender);
-	const releaseOther = await holdSnapshots(other);
-	await spender.getByRole('button', { name: 'Commit' }).click();
-	// The claim lands on the server and its broadcast reaches both screens; the refetches are held.
-	await expect.poll(async () => (await titledPeer(g)).marginalia[3].title).toBe('spymaster');
-	await spender.waitForTimeout(600);
+// The server titles the marginalia and broadcasts it a moment before the spend's own refetch shows
+// the spend committed. In that gap nothing may say the claim failed ("can no longer carry the title"),
+// the field must not double the title or fall back to the prefill, and the list must stay as it was.
+// The refetch is held for a second and a half, as a phone's would be.
+for (const typed of [false, true]) {
+	test(`a claim that has landed but whose refetch is slow (${typed ? 'words typed first' : 'field untouched'}): no failure notice, the field and list as they were`, async ({
+		browser,
+	}) => {
+		const { g, spender, other, prefill } = await pickedFourth(browser);
+		const words = typed ? 'Words I typed myself — The Spymaster' : prefill;
+		if (typed) await field(spender).fill(words);
 
-	for (const [who, page] of [
-		['the spender', spender],
-		['the other player', other],
-	] as const) {
-		await expect(page.getByText(/can\s+no\s+longer\s+carry/), `${who}: no failure notice`).toHaveCount(0);
-		await expect(tiles(page), `${who}: the list is as it was`).toHaveCount(4);
-	}
-	await expect(field(spender), 'the field is not doubled').toHaveValue(words);
-	await expect(spender.getByRole('button', { name: 'Commit' }), 'nothing more can be sent').toBeDisabled();
+		const releaseSpender = await holdSnapshots(spender);
+		const releaseOther = await holdSnapshots(other);
+		await spender.getByRole('button', { name: 'Commit' }).click();
+		// The claim lands on the server and its broadcast reaches both screens; the refetches are held.
+		await expect.poll(async () => (await titledPeer(g)).marginalia[3].title).toBe('spymaster');
+		await spender.waitForTimeout(600);
 
-	releaseSpender();
-	releaseOther();
-	await expect(spender.locator('.spend-panel')).toHaveCount(0);
-	await expect(other.locator('.spend-panel')).toHaveCount(0);
-	await g.close();
-});
+		for (const [who, page] of [
+			['the spender', spender],
+			['the other player', other],
+		] as const) {
+			await expect(page.getByText(/can\s+no\s+longer\s+carry/), `${who}: no failure notice`).toHaveCount(0);
+			await expect(tiles(page), `${who}: the list is as it was`).toHaveCount(4);
+		}
+		await expect(field(spender), 'the field keeps what was sent').toHaveValue(words);
+		await expect(spender.getByRole('button', { name: 'Commit' }), 'nothing more can be sent').toBeDisabled();
+		expect((await titledPeer(g)).marginalia[3].text, 'what the server holds is what was sent').toBe(words);
+
+		releaseSpender();
+		releaseOther();
+		await expect(spender.locator('.spend-panel')).toHaveCount(0);
+		await expect(other.locator('.spend-panel')).toHaveCount(0);
+		// The saved copy went with the accepted commit: a reload, or the next claim, brings no old words back.
+		const saved = await spender.evaluate(() =>
+			Object.keys(window.localStorage).filter((k) => k.includes('shakeup:titlenote')),
+		);
+		expect(saved).toEqual([]);
+		await g.close();
+	});
+}
 
 // The same gap for a claim that takes the last free slot: the peer is full for a moment, which must
 // not make the picker appear for a spend that never asked for one.

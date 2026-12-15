@@ -568,12 +568,18 @@
 		actionError = '';
 		try {
 			const sent = titleNoteText.sending();
+			const words = titleNoteText.value;
 			await shakeUpCommit(
 				gameID,
 				openSpend.spend.id,
 				intent,
-				carrying && pickedNoteID !== '' ? { marginaliaID: pickedNoteID, text: titleNoteText.value.trim() } : undefined,
+				carrying && pickedNoteID !== '' ? { marginaliaID: pickedNoteID, text: words.trim() } : undefined,
 			);
+			// Accepted: the saved copy goes (a reload, or the next claim on this peer, must not bring
+			// old words back), but the field keeps what was sent on screen until the spend closes. Left to
+			// itself it would fall back to the prefill for as long as the refetch takes, as if other
+			// words had been sent.
+			if (carrying && pickedNoteID !== '') sentWords = { spendID: openSpend.spend.id, text: words };
 			sent();
 		} catch (e) {
 			actionError = e instanceof Error ? e.message : 'Could not commit.';
@@ -732,6 +738,9 @@
 			pickedNoteID = '';
 		}
 	});
+	// The words the accepted commit sent, kept in the field until the spend closes (see commit()).
+	let sentWords = $state<{ spendID: number; text: string } | null>(null);
+	const wordsSent = $derived(sentWords != null && sentWords.spendID === openSpend?.spend.id ? sentWords.text : null);
 	const shownNoteID = $derived(copy ? '' : pickedNoteID);
 	const pickedNote = $derived(
 		shownNoteID === '' ? null : (claimPeer?.marginalia.find((m) => m.id === shownNoteID) ?? null),
@@ -757,7 +766,7 @@
 		titleNoteWait({
 			needsNote: titleNeedsNote,
 			picked: pickedNote,
-			landed: pickedNote != null && bearsSpendTitle(pickedNote),
+			landed: wordsSent != null || (pickedNote != null && bearsSpendTitle(pickedNote)),
 			pickedID: shownNoteID,
 			text: titleNoteText.value,
 		}),
@@ -981,8 +990,9 @@
 											<textarea
 												class="title-note-input"
 												aria-label="The marginalia as it will read"
-												bind:value={titleNoteText.value}
-												disabled={busy}
+												value={wordsSent ?? titleNoteText.value}
+												oninput={(e) => (titleNoteText.value = e.currentTarget.value)}
+												disabled={busy || wordsSent != null}
 												rows={3}></textarea>
 										</RecordField>
 										{#if titleNoteBlock === 'lost'}
