@@ -42,9 +42,10 @@ describe('canBearTitle', () => {
 });
 
 describe('notePrefill', () => {
-	it('puts the new title after the words the marginalia has', () => {
-		expect(notePrefill('Reads every letter', 'The Spymaster')).toBe('Reads every letter — The Spymaster');
-		expect(notePrefill('Reads every letter  ', 'The Spymaster')).toBe('Reads every letter — The Spymaster');
+	it('puts the title first, then the words the marginalia has, with its own capitals', () => {
+		expect(notePrefill('Ser Ott, loyal to a fault', 'The Spymaster')).toBe('The Spymaster — Ser Ott, loyal to a fault');
+		expect(notePrefill('Reads every letter', 'The Spymaster')).toBe('The Spymaster — Reads every letter');
+		expect(notePrefill('Reads every letter  ', 'The Spymaster')).toBe('The Spymaster — Reads every letter');
 	});
 });
 
@@ -52,7 +53,7 @@ describe('titleWords', () => {
 	it("is the player's own wording for the title when they gave one", () => {
 		expect(titleWords('  Ears in every wall ', 'The Spymaster')).toBe('Ears in every wall');
 		expect(notePrefill('a fourth', titleWords('Ears in every wall', 'The Spymaster'))).toBe(
-			'a fourth — Ears in every wall',
+			'Ears in every wall — a fourth',
 		);
 	});
 	it('is the title name when there is none, or it only repeats the name', () => {

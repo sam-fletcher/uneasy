@@ -28,10 +28,10 @@ import (
 	"uneasy/model"
 )
 
-// titleSpend is an open claim_title spend on one of the spender's ordinary peers (not their main
-// character: whether a main character may bear a title is not yet ruled, and these tests don't
-// depend on it), which carries `notes` ordinary marginalia, with nobody left to react (so it can
-// be committed at once).
+// titleSpend is an open claim_title spend on one of the spender's ordinary peers, which carries
+// `notes` ordinary marginalia, with nobody left to react (so it can be committed at once). The
+// main character may bear a title too (owner, 2026-12-15); TestShakeUpClaimTitle_AMainCharacter...
+// claims on it.
 type titleSpend struct {
 	h          *shakeUpSpendHarness
 	spenderIdx int
@@ -68,7 +68,6 @@ func newTitleBoard(t *testing.T, notes int, titleID string) *titleSpend {
 		Name:      "Vessa the Quiet",
 	})
 	require.NoError(t, err)
-	require.False(t, peer.IsMainCharacter, "an ordinary peer: the main character's title is another ruling")
 	s := &titleSpend{h: h, spenderIdx: idx, spenderID: spender.ID, peerID: peer.ID, titleID: titleID}
 	for pos := 1; pos <= notes; pos++ {
 		s.addNote(t, fmt.Sprintf("note %d", pos))
@@ -549,4 +548,48 @@ func TestShakeUpClaimTitle_TheTitledMarginaliaIsNewsToTheOthersOnly(t *testing.T
 	}
 	assert.True(t, hasNote(newsFor(s.h.seeded.Players[1-s.spenderIdx].ID)), "another player sees the claim as new")
 	assert.False(t, hasNote(newsFor(s.spenderID)), "the spender never gets a dot for their own change")
+}
+
+// The main character may bear a claimed title (owner, 2026-12-15), on a free slot and, when its
+// four are full, on the marginalia the spender picks.
+func TestShakeUpClaimTitle_AMainCharacterMayBearIt(t *testing.T) {
+	onMainCharacter := func(t *testing.T, notes int) *titleSpend {
+		s := newTitleBoard(t, 0, gamepkg.TitleSpymaster)
+		mc, err := findMainCharacter(context.Background(), s.h.q, s.spenderID)
+		require.NoError(t, err)
+		s.peerID = mc
+		ms := s.notes(t)
+		for len(ms) < notes {
+			s.addNote(t, fmt.Sprintf("the main character's marginalia %d", len(ms)+1))
+			ms = s.notes(t)
+		}
+		status, body := s.announceClaim(t)
+		require.Equal(t, http.StatusOK, status, body)
+		s.spendID = asInt64(t, asMap(t, body, "spend")["id"])
+		return s
+	}
+	t.Run("on a free slot", func(t *testing.T) {
+		s := onMainCharacter(t, 2)
+		before := s.notes(t)
+		status, body := s.commit(t, "", nil)
+		require.Equal(t, http.StatusOK, status, body)
+		after := s.notes(t)
+		require.Len(t, after, len(before)+1, "a new marginalia in the free slot")
+		require.NotNil(t, after[len(after)-1].Title)
+		assert.Equal(t, gamepkg.TitleSpymaster, *after[len(after)-1].Title)
+	})
+	t.Run("on a full one, onto the picked marginalia", func(t *testing.T) {
+		s := onMainCharacter(t, int(gamepkg.MaxMarginalia))
+		before := s.notes(t)
+		require.Len(t, before, int(gamepkg.MaxMarginalia))
+		status, body := s.commit(t, "", pickNote(before[1], "The Spymaster — the main character's marginalia 2"))
+		require.Equal(t, http.StatusOK, status, body)
+		after := s.notes(t)
+		require.Len(t, after, len(before))
+		require.NotNil(t, after[1].Title)
+		assert.Equal(t, gamepkg.TitleSpymaster, *after[1].Title)
+		mc, err := s.h.q.GetAssetByID(context.Background(), s.peerID)
+		require.NoError(t, err)
+		assert.True(t, mc.IsMainCharacter, "setup: it is the main character")
+	})
 }

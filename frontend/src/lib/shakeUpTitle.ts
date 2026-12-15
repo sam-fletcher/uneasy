@@ -42,11 +42,12 @@ export function titleWords(flavor: string | null | undefined, titleName: string)
 	return f === '' || f === titleName ? titleName : f;
 }
 
-/** What the field opens with once a marginalia is picked: the words it has, and the title's words
- *  after them. The player rewrites it freely, so adding the title and replacing the words are the
- *  one control. */
+/** What the field opens with once a marginalia is picked: the title's words first, then the words
+ *  the marginalia has ("The Spymaster — Proud to a fault"; owner, 2026-12-15). The marginalia keeps
+ *  its own capitals: lowercasing its first letter would spoil one that opens with a name. The player
+ *  rewrites it freely, so adding the title and replacing the words are the one control. */
 export function notePrefill(noteText: string, words: string): string {
-	return `${noteText.trimEnd()} — ${words}`;
+	return `${words} — ${noteText.trimEnd()}`;
 }
 
 /** Where the words typed for one spend's pick are saved. Per spend and per marginalia, so a second
