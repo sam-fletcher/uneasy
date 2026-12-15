@@ -1,0 +1,186 @@
+//go:build integration
+
+package handler
+
+// One player's own requests on a plan used to overlap: each read resolution_data
+// with no lock, changed its own field and saved the whole blob, so the later save
+// dropped the other's step (and a double tap spent twice). These tests park every
+// request at the plan row (holdPlanLock) and release them together, so they
+// overlap whatever the scheduler does, and then read what the table is left with.
+
+import (
+	"context"
+	"net/http"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	dbgen "uneasy/db/gen"
+)
+
+// raceHeld sends calls one at a time while a test-held lock parks each at the
+// plan row, waits until every one is parked, releases the lock, and returns
+// their results in call order.
+func raceHeld(t *testing.T, h *planLifecycle, planID int64, calls ...func() (int, map[string]any)) []raceResult {
+	t.Helper()
+	release := holdPlanLock(t, h, planID)
+	order := make([]chan raceResult, len(calls))
+	for i, call := range calls {
+		order[i] = make(chan raceResult, 1)
+		go func() {
+			code, body := call()
+			order[i] <- raceResult{code, body}
+		}()
+		waitForBlockedWriters(t, h, i+1) // this one is parked before the next is sent
+	}
+	release()
+	out := make([]raceResult, len(calls))
+	for i := range calls {
+		out[i] = <-order[i]
+	}
+	return out
+}
+
+func srCall(h *planLifecycle, playerIdx int, planID int64, route string, body any) func() (int, map[string]any) {
+	return func() (int, map[string]any) {
+		return postConcurrently(h, playerIdx, "/api/plans/"+itoa(planID)+"/"+route, body)
+	}
+}
+
+// srMarWithBothSteps is a Spread Rumors mar whose actor picked "break the preparer's
+// main character" and "hide yourself as the source", with two marginalia on that
+// character and a peer of the actor's to shelter the secret.
+func srMarWithBothSteps(
+	t *testing.T,
+	h *planLifecycle,
+) (planID int64, actorIdx int, marginalia []int64, shelter int64) {
+	t.Helper()
+	ctx := context.Background()
+	plan, prepIdx, actorIdx, _, _ := srMar(t, h)
+	mc := h.mainCharacterID(prepIdx)
+	for i, text := range []string{"a spotless name", "a loyal house"} {
+		m, err := h.q.CreateMarginalia(
+			ctx,
+			dbgen.CreateMarginaliaParams{AssetID: mc, Position: int16(i + 1), Text: text},
+		)
+		require.NoError(t, err)
+		marginalia = append(marginalia, m.ID)
+	}
+	h.post(actorIdx, srPath(plan.ID, "sr-counter-rumor"),
+		map[string]any{"text": "Her accuser keeps a second set of books."})
+	h.makeChoiceAs(actorIdx, plan.ID, marOutcome, []string{"break_target", "hide_source"})
+	return plan.ID, actorIdx, marginalia, h.seedPeer(actorIdx, "Cassius")
+}
+
+// The reported case (spread_rumors.spec.ts "mar: break and hide land…"): the actor
+// taps Tear and Hide at once. Both steps must be on the record, or the plan never
+// reads as finished.
+func TestRoutesLock_SpreadRumors_BreakAndHideTogether_BothLand(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	planID, actorIdx, margs, shelter := srMarWithBothSteps(t, h)
+
+	res := raceHeld(t, h, planID,
+		srCall(h, actorIdx, planID, "break-target", map[string]any{"marginalia_id": margs[0]}),
+		srCall(h, actorIdx, planID, "hide-source", map[string]any{"secret_asset_id": shelter}),
+	)
+
+	require.Equalf(t, http.StatusOK, res[0].code, "break-target: %v", res[0].body)
+	require.Equalf(t, http.StatusOK, res[1].code, "hide-source: %v", res[1].body)
+	sr := h.resolutionData(planID).SpreadRumors
+	require.NotNil(t, sr)
+	assert.Equal(t, 1, sr.BreakTargetDone, "the break is on the record")
+	assert.Equal(t, 1, sr.HideSourceDone, "the hide is on the record")
+	plan := planOf(t, h, planID)
+	rd := loadResolutionData(plan.ResolutionData)
+	assert.NoError(t, (srHandler{}).CanComplete(plan, &rd), "nothing is owed, so the plan can finish")
+}
+
+// A double tap on Tear: one break lands, the other is refused and tears nothing.
+func TestRoutesLock_SpreadRumors_BreakTwiceAtOnce_TearsOnce(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	planID, actorIdx, margs, _ := srMarWithBothSteps(t, h)
+
+	res := raceHeld(t, h, planID,
+		srCall(h, actorIdx, planID, "break-target", map[string]any{"marginalia_id": margs[0]}),
+		srCall(h, actorIdx, planID, "break-target", map[string]any{"marginalia_id": margs[1]}),
+	)
+
+	succeeded, refused := countCodes(res[0].code, res[1].code)
+	assert.Equalf(t, 1, succeeded, "one break lands: %v", res)
+	assert.Equalf(t, 1, refused, "the other is refused: %v", res)
+	torn := h.count(`SELECT count(*) FROM marginalia WHERE id = ANY($1) AND is_torn`, margs)
+	assert.Equal(t, 1, torn, "one marginalia torn")
+}
+
+// saMakeWithPicks is a Seek Answers make whose preparer picked `picks`, with two
+// resources of another player's (two marginalia each) to break or learn from.
+func saMakeWithPicks(
+	t *testing.T,
+	h *planLifecycle,
+	picks ...string,
+) (planID int64, prepIdx int, res []int64, margs [][]int64) {
+	t.Helper()
+	plan, prepIdx, _ := saPrepareToRoll(t, h, "make", 3)
+	otherIdx := (prepIdx + 1) % len(h.tg.Players)
+	for _, name := range []string{"tome A", "tome B"} {
+		id, ms := saSeedResource(t, h, otherIdx, name, 2)
+		res = append(res, id)
+		margs = append(margs, ms)
+	}
+	h.makeChoice(plan.ID, "make", picks)
+	return plan.ID, prepIdx, res, margs
+}
+
+// Break a resource and learn a secret at once: both picks must be on the record.
+func TestRoutesLock_SeekAnswers_BreakAndRevealTogether_BothLand(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	planID, prepIdx, res, margs := saMakeWithPicks(t, h, "break_resource", "reveal_secret")
+
+	out := raceHeld(t, h, planID,
+		srCall(h, prepIdx, planID, "break-resource", map[string]any{"asset_id": res[0], "marginalia_id": margs[0][0]}),
+		srCall(h, prepIdx, planID, "reveal-secret", map[string]any{"asset_id": res[1]}),
+	)
+
+	require.Equalf(t, http.StatusOK, out[0].code, "break-resource: %v", out[0].body)
+	require.Equalf(t, http.StatusOK, out[1].code, "reveal-secret: %v", out[1].body)
+	sa := h.resolutionData(planID).SeekAnswers
+	require.NotNil(t, sa)
+	assert.Equal(t, int16(1), sa.BreakResourceDone, "the break is on the record")
+	assert.Equal(t, int16(1), sa.RevealSecretDone, "the reveal is on the record")
+}
+
+// A double tap on Tear with one break picked: one lands, the other is refused.
+func TestRoutesLock_SeekAnswers_BreakTwiceAtOnce_BreaksOnce(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	planID, prepIdx, res, margs := saMakeWithPicks(t, h, "break_resource")
+
+	out := raceHeld(t, h, planID,
+		srCall(h, prepIdx, planID, "break-resource", map[string]any{"asset_id": res[0], "marginalia_id": margs[0][0]}),
+		srCall(h, prepIdx, planID, "break-resource", map[string]any{"asset_id": res[1], "marginalia_id": margs[1][0]}),
+	)
+
+	succeeded, refused := countCodes(out[0].code, out[1].code)
+	assert.Equalf(t, 1, succeeded, "one break lands: %v", out)
+	assert.Equalf(t, 1, refused, "the other is refused: %v", out)
+	torn := h.count(`SELECT count(*) FROM marginalia WHERE id = ANY($1) AND is_torn`, append(margs[0], margs[1]...))
+	assert.Equal(t, 1, torn, "one marginalia torn")
+}
+
+// A double tap on Reveal with one reveal picked: one lands and shows one asset.
+func TestRoutesLock_SeekAnswers_RevealTwiceAtOnce_RevealsOnce(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	planID, prepIdx, res, _ := saMakeWithPicks(t, h, "reveal_secret")
+
+	out := raceHeld(t, h, planID,
+		srCall(h, prepIdx, planID, "reveal-secret", map[string]any{"asset_id": res[0]}),
+		srCall(h, prepIdx, planID, "reveal-secret", map[string]any{"asset_id": res[1]}),
+	)
+
+	succeeded, refused := countCodes(out[0].code, out[1].code)
+	assert.Equalf(t, 1, succeeded, "one reveal lands: %v", out)
+	assert.Equalf(t, 1, refused, "the other is refused: %v", out)
+	sa := h.resolutionData(planID).SeekAnswers
+	require.NotNil(t, sa)
+	assert.Len(t, sa.RevealedAssetIDs, 1, "one asset revealed")
+}
