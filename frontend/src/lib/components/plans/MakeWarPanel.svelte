@@ -173,6 +173,8 @@
 	const viewerSeats = $derived(viewerView.viewerSeats);
 	const viewerVote = $derived(viewerView.viewerVote);
 	const viewerMayJoin = $derived(viewerView.mayJoin);
+	// Whose copy this is, null on the viewer's own screen: what the copy part of the panel is keyed on.
+	const copyOfKey = $derived(ctx.copy ? ctx.currentPlayerID : null);
 
 	// Nothing to show once the plan has resolved and the war has ended, unless
 	// a surrender claim is still open (see warPanelHidden).
@@ -202,96 +204,102 @@
 	<PrepForm {ctx} />
 {:else if plan && !shouldHide}
 	<div class="plan-panel resolving">
-		<!-- The casus belli is what every step of the war is about, for as long as it lasts, and the
+		<!-- A copy is drawn fresh when whose copy it is changes (the first payer pays, the next is drawn): a
+		     copy keeps nothing of the last payer. The viewer's own move below the copy is outside this, so
+		     it stays through the change with its pick and its half-filled payment (it re-checks them
+		     itself: WarJoin). A live screen's key never changes. -->
+		{#key copyOfKey}
+			<!-- The casus belli is what every step of the war is about, for as long as it lasts, and the
 		     step heading is drawn above this panel by the page. So it is the centred quote under a
 		     small label, like the decree and the rumor, never a finished line (which sits above
 		     the heading): owner ruling, 2026-11-30 (docs/style/components/play-steps.md "Play steps"). -->
-		{#if notes}
-			<QuotedText text={notes}>
-				{#snippet label()}<PlayerName {players} id={plan.preparer_id} />'s casus belli{/snippet}
-			</QuotedText>
-		{/if}
-		{#if warError}<ErrorText message={warError} variant="panel" />{/if}
-		{#if actionError}<ErrorText message={actionError} variant="panel" />{/if}
+			{#if notes}
+				<QuotedText text={notes}>
+					{#snippet label()}<PlayerName {players} id={plan.preparer_id} />'s casus belli{/snippet}
+				</QuotedText>
+			{/if}
+			{#if warError}<ErrorText message={warError} variant="panel" />{/if}
+			{#if actionError}<ErrorText message={actionError} variant="panel" />{/if}
 
-		{#if war && delayRevealID != null && plan.row_number == null && war.status === 'active'}
-			<DelayReveal
-				{delayRevealID}
-				{currentPlayerID}
-				{amParticipant}
-				{revealParticipants}
-				currentRow={ctx.currentRow}
-				endingMode={ctx.endingMode}
-				slotSpent={preparerSlotSpent}
-				{players}
-				preparerID={plan.preparer_id}
-				{viewerSeats}
-			/>
-		{/if}
+			{#if war && delayRevealID != null && plan.row_number == null && war.status === 'active'}
+				<DelayReveal
+					{delayRevealID}
+					{currentPlayerID}
+					{amParticipant}
+					{revealParticipants}
+					currentRow={ctx.currentRow}
+					endingMode={ctx.endingMode}
+					slotSpent={preparerSlotSpent}
+					{players}
+					preparerID={plan.preparer_id}
+					{viewerSeats}
+				/>
+			{/if}
 
-		<!-- Order is by what the viewer has to DO, not by what the war is. The
+			<!-- Order is by what the viewer has to DO, not by what the war is. The
 		     panel is the whole play area while a cost of battle or surrender
 		     claim blocks the row, and on a phone the Sides block alone is most of a
 		     screen — Accept / Reject and the payment form used to sit below it, out
 		     of sight. Sides (review, joining) goes last. -->
-		{#if pointToPlay}
-			<p class="holds-row">This war is holding up the row. Close this sheet to settle it in the play area.</p>
-		{/if}
+			{#if pointToPlay}
+				<p class="holds-row">This war is holding up the row. Close this sheet to settle it in the play area.</p>
+			{/if}
 
-		{#if proposal && !pointToPlay}
-			<PeaceFlow
-				{proposal}
-				planID={plan.id}
-				{players}
-				{currentPlayerID}
-				{amFullParticipant}
-				waitsOnOlder={war?.waits_on_older_war ?? false}
-				onChanged={refreshWar}
-				setError={setActionError}
-			/>
-		{/if}
+			{#if proposal && !pointToPlay}
+				<PeaceFlow
+					{proposal}
+					planID={plan.id}
+					{players}
+					{currentPlayerID}
+					{amFullParticipant}
+					waitsOnOlder={war?.waits_on_older_war ?? false}
+					onChanged={refreshWar}
+					setError={setActionError}
+				/>
+			{/if}
 
-		{#if viewerVote && !pointToPlay}
-			<OwnSettled>You voted: {viewerVote.accepted ? 'accept' : 'reject'}.</OwnSettled>
-		{/if}
+			{#if viewerVote && !pointToPlay}
+				<OwnSettled>You voted: {viewerVote.accepted ? 'accept' : 'reject'}.</OwnSettled>
+			{/if}
 
-		{#if myClaims.length > 0 && !pointToPlay}
-			<SurrenderClaims
-				claims={myClaims}
-				planID={plan.id}
-				{players}
-				{assets}
-				onChanged={refreshWar}
-				setError={setActionError}
-			/>
-		{/if}
+			{#if myClaims.length > 0 && !pointToPlay}
+				<SurrenderClaims
+					claims={myClaims}
+					planID={plan.id}
+					{players}
+					{assets}
+					onChanged={refreshWar}
+					setError={setActionError}
+				/>
+			{/if}
 
-		{#if war}
-			<CostOfBattle
-				{war}
-				planID={plan.id}
-				{players}
-				{assets}
-				{currentPlayerID}
-				{amFullParticipant}
-				settledInPlay={pointToPlay}
-				onChanged={refreshWar}
-				setError={setActionError}
-			/>
+			{#if war}
+				<CostOfBattle
+					{war}
+					planID={plan.id}
+					{players}
+					{assets}
+					{currentPlayerID}
+					{amFullParticipant}
+					settledInPlay={pointToPlay}
+					onChanged={refreshWar}
+					setError={setActionError}
+				/>
 
-			<WarStatus
-				{war}
-				{plan}
-				{players}
-				{assets}
-				{currentPlayerID}
-				{amParticipant}
-				begun={plan.row_number != null}
-				settledInPlay={pointToPlay}
-				onChanged={refreshWar}
-				setError={setActionError}
-			/>
-		{/if}
+				<WarStatus
+					{war}
+					{plan}
+					{players}
+					{assets}
+					{currentPlayerID}
+					{amParticipant}
+					begun={plan.row_number != null}
+					settledInPlay={pointToPlay}
+					onChanged={refreshWar}
+					setError={setActionError}
+				/>
+			{/if}
+		{/key}
 
 		<!-- The viewer's own optional move, BELOW the whole copy under its own "While you wait" heading, live and in normal
 		     colours (round 16, "an optional move of your own"): the way into the war, only while the server

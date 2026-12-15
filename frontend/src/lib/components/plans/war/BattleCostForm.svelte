@@ -138,6 +138,18 @@
 		untrack(() => onChange?.(s));
 	});
 
+	// What is picked must still be on offer: a note torn, or an asset leveraged or taken, since it was picked
+	// (a joiner's payment waits while the play area moves on, and the server answers a stale one with a
+	// 409). The pick is dropped, so the form shows what is really picked.
+	$effect(() => {
+		const note = marginaliaID;
+		if (note != null && !marginaliaAssets.some((a) => a.marginalia.some((m) => m.id === note && !m.is_torn))) {
+			marginaliaID = null;
+		}
+		const kept = leverageIDs.filter((id) => unleveraged.some((a) => a.id === id));
+		if (kept.length !== leverageIDs.length) leverageIDs = kept;
+	});
+
 	function reset() {
 		marginaliaID = null;
 		leverageIDs = [];

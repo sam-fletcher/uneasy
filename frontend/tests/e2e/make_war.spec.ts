@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './fixtures';
 import { afterTwoFrames, cleanupGameAfterEach, stepHeading, expectWaitingOn, waitingOnNames } from './helpers';
 import { expectFadeSound } from './helpers/fadeAudit';
+import { slowRowState } from './helpers/stepFrames';
 import {
 	seedWarGame,
 	runScene,
@@ -1137,6 +1138,137 @@ test('cost of battle: an outsider joins and pays in one tap, and the opponent wh
 	await expect(bob.locator('.owed-line', { hasText: 'carol' })).toBeVisible();
 	await expect(carol.getByRole('button', { name: 'Join alice', exact: true })).toHaveCount(0);
 	await expect(alice.locator('.side[data-side="1"]')).toContainText('carol');
+});
+
+// The play area draws a war's cost of battle as a copy of the first player the game waits on, and draws it
+// fresh when that player changes (a copy keeps nothing of the last payer). The outsider's own move, the Join
+// chips and the payment under them, sits in the same panel but is the viewer's, not the copy's: it must
+// outlast the change. The row state that moves the copy is held back until after carol's taps, as it is when
+// she taps just as bob pays.
+test('cost of battle: an outsider’s Join pick and payment survive the payer changing, the copy is drawn fresh', async ({
+	browser,
+}) => {
+	const g = await game(browser);
+	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } }); // alice v bob, carol outside, row 5
+	expect(await frontPayer(g)).toBe('bob');
+
+	const carol = await g.ctx.carol.newPage();
+	const held = await slowRowState(carol, 2500);
+	await carol.goto(`/table/${g.gameID}`);
+	await expect(carol.getByText('To pay this row, in order')).toBeVisible();
+
+	// carol picks a side and a payment, sending nothing.
+	await carol.getByRole('button', { name: 'Join alice', exact: true }).click();
+	const pay = carol.getByRole('group', { name: 'Your payment against bob' });
+	await pay.locator('.card', { hasText: "carol's holding" }).locator('.m-tap').click();
+	const button = carol.getByRole('button', { name: 'Join alice’s side' });
+	await expect(button).toBeEnabled();
+
+	// What is drawn now, marked, to see later whether it is the same element or a new one.
+	await carol.evaluate(() => {
+		for (const sel of ['.own-moves', '.join-pay', '.owed']) document.querySelector(sel)?.setAttribute('data-was', '1');
+	});
+
+	// bob pays; the row state that moves the copy to alice is on its way, held.
+	const arrives = held();
+	const paid = await g.ctx.bob.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+		data: {
+			opponent_id: g.ids.alice,
+			choice: 'break_asset',
+			marginalia_id: (await assetNamed(g, "bob's holding")).marginalia[0].id,
+		},
+	});
+	expect(paid.status(), await paid.text()).toBe(200);
+	await arrives;
+	await expect(stepHeading(carol)).toContainText('bob');
+
+	// The copy moves to alice.
+	await expect(stepHeading(carol)).toContainText('alice', { timeout: 10_000 });
+	await afterTwoFrames(carol);
+
+	// The viewer's own move is the one that was there: same pick, same payment, the same elements.
+	await expect(
+		carol.getByText('Joining now is this row’s cost of battle, paid against each opponent: now bob.'),
+	).toBeVisible();
+	await expect(button, 'the payment stays picked').toBeEnabled();
+	expect(await carol.locator('.own-moves[data-was], .join-pay[data-was]').count()).toBe(2);
+	// The copy of the payer's own screen is drawn fresh.
+	expect(await carol.locator('.owed[data-was]').count()).toBe(0);
+	await expect(carol.locator('.owed')).toBeVisible();
+});
+
+// The pick outlasts the war moving under it, so what the war did meanwhile is checked: a pick that is no
+// longer allowed goes, and the line says what joining costs now.
+test('cost of battle: an outsider’s payment is dropped when its note is torn, the pick stays', async ({ browser }) => {
+	const g = await game(browser);
+	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
+	const carol = await g.ctx.carol.newPage();
+	await carol.goto(`/table/${g.gameID}`);
+
+	await carol.getByRole('button', { name: 'Join alice', exact: true }).click();
+	const pay = carol.getByRole('group', { name: 'Your payment against bob' });
+	await pay.locator('.card', { hasText: "carol's holding" }).locator('.m-tap').click();
+	const button = carol.getByRole('button', { name: 'Join alice’s side' });
+	await expect(button).toBeEnabled();
+
+	// The note she picked is torn by something else, before she presses.
+	const torn = await g.ctx.carol.request.post('/api/dev/tear-marginalia', {
+		data: { asset_id: (await assetNamed(g, "carol's holding")).id, position: 1, player_id: g.ids.carol },
+	});
+	expect(torn.ok(), await torn.text()).toBeTruthy();
+	await expect(button, 'the torn note is no longer a payment').toBeDisabled();
+	await expect(pay.locator('.card', { hasText: "carol's holding" })).toHaveCount(0);
+	await expect(
+		carol.getByText('Joining now is this row’s cost of battle, paid against each opponent: now bob.'),
+	).toBeVisible();
+
+	// She pays with another note instead.
+	await pay.locator('.card', { hasText: "carol's artifact" }).locator('.m-tap').click();
+	await expect(button).toBeEnabled();
+	await button.click();
+	await expect
+		.poll(async () => (await warState(g)).participants.map((p) => [p.player_id, p.side]))
+		.toContainEqual([g.ids.carol, 1]);
+	expect((await assetNamed(g, "carol's artifact")).marginalia[0].is_torn).toBe(true);
+});
+
+test('cost of battle: the row moving on takes an outsider’s pick; it does not come back when the cost next falls due', async ({
+	browser,
+}) => {
+	const g = await game(browser);
+	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
+	const carol = await g.ctx.carol.newPage();
+	await carol.goto(`/table/${g.gameID}`);
+
+	await carol.getByRole('button', { name: 'Join alice', exact: true }).click();
+	await carol
+		.getByRole('group', { name: 'Your payment against bob' })
+		.locator('.card', { hasText: "carol's holding" })
+		.locator('.m-tap')
+		.click();
+	await expect(carol.getByRole('button', { name: 'Join alice’s side' })).toBeEnabled();
+
+	// Both costs are paid and the row moves on: the war's takeover, and the pick in it, are gone.
+	const pay = async (who: Who, against: Who, asset: string) => {
+		const res = await g.ctx[who].request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+			data: {
+				opponent_id: g.ids[against],
+				choice: 'break_asset',
+				marginalia_id: (await assetNamed(g, asset)).marginalia[0].id,
+			},
+		});
+		expect(res.status(), await res.text()).toBe(200);
+	};
+	await pay('bob', 'alice', "bob's holding");
+	await pay('alice', 'bob', "alice's holding");
+	await expect(carol.getByText('To pay this row, in order')).toHaveCount(0);
+	await expect(carol.getByText('Joining now is this row’s cost of battle')).toHaveCount(0);
+
+	// The cost falls due again: carol is offered the way in from the start, not with last row's pick.
+	await advanceTo(g, 6);
+	await expect(carol.getByText('To pay this row, in order')).toBeVisible();
+	await expect(carol.getByRole('button', { name: 'Choose an option' })).toBeDisabled();
+	await expect(carol.getByRole('group', { name: 'Your payment against bob' })).toHaveCount(0);
 });
 
 // The window includes an open peace proposal. The joiner then votes with the rest,

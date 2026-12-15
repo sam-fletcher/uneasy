@@ -201,16 +201,37 @@ describe('the war and delay-reveal takeovers are a copy of the first waitee', ()
 		expect(page).toMatch(/<WarBands [^>]*ctx=\{warCtx\}/);
 	});
 
-	it('wraps both takeovers in the switch and the guard, keyed on whose copy it is', () => {
-		expect(
-			page.match(
-				/<div data-watching=\{takeoverCopy\} use:copyGuard=\{takeoverCopy\}>\s*(?:<!--[\s\S]*?-->\s*)?\{#key takeoverCopyOf\}/g,
-			),
-		).toHaveLength(2);
+	it('wraps both takeovers in the switch and the guard', () => {
+		expect(page.match(/<div data-watching=\{takeoverCopy\} use:copyGuard=\{takeoverCopy\}>/g)).toHaveLength(2);
 		// …and no takeover panel is handed the viewer's own context any more.
 		const takeovers = page.slice(page.indexOf('{:else if warGateTakeover}'), page.indexOf('{:else if activeScene'));
 		expect(takeovers).not.toContain('ctx={warCtx}');
 		expect(takeovers.match(/ctx=\{takeoverCtx\}/g)).toHaveLength(3);
+	});
+});
+
+// A war's copy is drawn fresh when whose copy it is changes, but the viewer's own move beside it (the Join
+// pick and its half-made payment) is not: the war's takeovers are not keyed on the page, and the panel keys
+// only its copy part. The Liaise takeover has no move of the viewer's, so the page still keys it.
+describe("a war's copy is keyed on whose copy it is, and the viewer's own move is outside the key", () => {
+	const src = (rel: string) => readFileSync(join(__dirname, '..', rel), 'utf8');
+
+	it('MakeWarPanel keys the copy part and leaves .own-moves after the key', () => {
+		const panel = src('plans/MakeWarPanel.svelte');
+		expect(panel).toMatch(/const copyOfKey = \$derived\(ctx\.copy \? ctx\.currentPlayerID : null\)/);
+		const keyed = panel.slice(panel.indexOf('{#key copyOfKey}'), panel.indexOf('{/key}'));
+		expect(keyed).toContain('<DelayReveal');
+		expect(keyed).toContain('<WarStatus');
+		expect(keyed).not.toContain('<WarJoin');
+		expect(panel.indexOf('{/key}')).toBeLessThan(panel.indexOf('class="own-moves"'));
+	});
+
+	it("the page keys no war panel on whose copy it is (that would rebuild the viewer's Join pick)", () => {
+		const page = src('phases/MainEventView.svelte');
+		const takeovers = page.slice(page.indexOf('{:else if warGateTakeover}'), page.indexOf('{:else if activeScene'));
+		expect(takeovers.match(/\{#key takeoverCopyOf\}/g)).toHaveLength(1);
+		const key = takeovers.indexOf('{#key takeoverCopyOf}');
+		expect(takeovers.slice(key, takeovers.indexOf('{/key}', key))).toContain('planType="clandestinely_liaise"');
 	});
 });
 

@@ -647,40 +647,43 @@
 					whole play area, not a card under one.
 				-->
 				<div data-watching={takeoverCopy} use:copyGuard={takeoverCopy}>
-					<!-- Keyed on whose copy it is, so when the first payer pays and the copy moves to the next, the
-				     step is drawn fresh (as ResolvingCard does). -->
-					{#key takeoverCopyOf}
-						{#each warGateWarPlans as p (p.id)}
-							<div class="war-area">
-								<!-- One band above one panel already names the war. Name it here
+					<!-- Not keyed on whose copy it is: when the first payer pays and the copy moves to the next, the
+				     panel draws its copy fresh itself and leaves the viewer's own move (the Join pick) alone
+				     (MakeWarPanel's copyOfKey). -->
+					{#each warGateWarPlans as p (p.id)}
+						<div class="war-area">
+							<!-- One band above one panel already names the war. Name it here
 						     when two owe at once, or when its band is gone (a war that
 						     has just ended and left a surrender claim). -->
-								{#if nameWarInTakeover(p.id, takeoverPlanIDs, bandPlanIDs)}
-									<WarName plan={p} {players} />
-								{/if}
-								<LazyPlanPanel planType="make_war" ctx={takeoverCtx} plan={p} mode="resolve" />
-							</div>
-						{/each}
-					{/key}
+							{#if nameWarInTakeover(p.id, takeoverPlanIDs, bandPlanIDs)}
+								<WarName plan={p} {players} />
+							{/if}
+							<LazyPlanPanel planType="make_war" ctx={takeoverCtx} plan={p} mode="resolve" />
+						</div>
+					{/each}
 				</div>
 			{:else if delayRevealActive && delayRevealPlan}
 				<div data-watching={takeoverCopy} use:copyGuard={takeoverCopy}>
-					{#key takeoverCopyOf}
-						{#if delayRevealPlan.plan_type === 'make_war'}
-							<div class="war-area">
-								<!-- No band yet: the war has no row until this vote closes. -->
-								<WarName plan={delayRevealPlan} {players} />
-								<LazyPlanPanel planType="make_war" ctx={takeoverCtx} plan={delayRevealPlan} mode="delayReveal" />
-							</div>
-						{:else if delayRevealPlan.plan_type === 'clandestinely_liaise'}
+					{#if delayRevealPlan.plan_type === 'make_war'}
+						<!-- Not keyed: the war's panel draws its copy fresh itself and leaves the viewer's own move
+						     (the Join pick) alone when whose copy it is changes (MakeWarPanel's copyOfKey). -->
+						<div class="war-area">
+							<!-- No band yet: the war has no row until this vote closes. -->
+							<WarName plan={delayRevealPlan} {players} />
+							<LazyPlanPanel planType="make_war" ctx={takeoverCtx} plan={delayRevealPlan} mode="delayReveal" />
+						</div>
+					{:else if delayRevealPlan.plan_type === 'clandestinely_liaise'}
+						<!-- Keyed on whose copy it is, so when the first voter votes and the copy moves to the next,
+						     the step is drawn fresh (as ResolvingCard does). -->
+						{#key takeoverCopyOf}
 							<LazyPlanPanel
 								planType="clandestinely_liaise"
 								ctx={takeoverCtx}
 								plan={delayRevealPlan}
 								mode="delayReveal"
 							/>
-						{/if}
-					{/key}
+						{/key}
+					{/if}
 				</div>
 			{:else if activeScene && activeScene.kind === 'turn'}
 				<div data-watching={playCopy} use:copyGuard={playCopy}>
