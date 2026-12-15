@@ -907,7 +907,13 @@ func ecRiposteBreakHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		// The peer must survive the break so it can still pass to the target, so
 		// refuse to tear its last intact marginalia (which would destroy it).
-		if intact, cErr := deps.Q.CountIntactMarginalia(ctx, asset.ID); cErr == nil && intact <= 1 {
+		// A failed count is not "enough left": it would let the break destroy the peer.
+		intact, err := deps.Q.CountIntactMarginalia(ctx, asset.ID)
+		if err != nil {
+			respondInternalErr(w, r, "could not count the peer's marginalia", err)
+			return
+		}
+		if intact <= 1 {
 			respondErr(w, http.StatusConflict,
 				"cannot break the peer's last marginalia — it must survive to be surrendered")
 			return
@@ -1045,7 +1051,7 @@ func (ecHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 		// until they submit (which advances the phase out of roll). The pre-roll
 		// window and a made roll are the preparer's, so they ride the generic
 		// case (planRollIsMar is false until the roll resolves as mar).
-		if planRollIsMar(ctx, q, plan) {
+		if planRollIsMarShown(ctx, q, plan) {
 			return blockTarget, true
 		}
 		return model.RowState{}, false

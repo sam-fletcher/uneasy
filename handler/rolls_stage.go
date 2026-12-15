@@ -48,8 +48,11 @@ func seedRollParticipants(
 	demandBlockers := map[int64]bool{}
 	if planID != nil {
 		plan, err := q.GetPlanByID(ctx, *planID)
-		if err == nil {
-			demandBlockers = pendingDemandRollBlockers(ctx, q, &plan)
+		if err != nil {
+			return fmt.Errorf("load the roll's plan: %w", err)
+		}
+		if demandBlockers, err = pendingDemandRollBlockers(ctx, q, &plan); err != nil {
+			return fmt.Errorf("check who holds the roll: %w", err)
 		}
 	}
 	aid := intentAid
@@ -83,13 +86,18 @@ func seedRollParticipants(
 // (control_leverage, keep_or_change_target) who still owe a decision on this
 // roll's plan. Used by the auto-ready sweep and the skip-leverage short-circuit
 // to keep those winners blocking the roll until they finalize.
-func rollDemandBlockersPending(ctx context.Context, q *dbgen.Queries, roll *dbgen.DiceRoll) map[int64]bool {
+//
+// A failed read is an error, never "nobody holds it": the sweeps would ready a winner
+// who owes a decision, and the roll would resolve without it.
+func rollDemandBlockersPending(
+	ctx context.Context, q *dbgen.Queries, roll *dbgen.DiceRoll,
+) (map[int64]bool, error) {
 	if roll.PlanID == nil {
-		return nil
+		return nil, nil
 	}
 	plan, err := q.GetPlanByID(ctx, *roll.PlanID)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	return pendingDemandRollBlockers(ctx, q, &plan)
 }
@@ -144,7 +152,11 @@ func runAutoReadySweep(
 	}
 	// A Make Demands pre-roll option winner who hasn't finalized stays unready
 	// even with no own dice — their pending decision blocks the roll.
-	if rollDemandBlockersPending(ctx, q, roll)[playerID] {
+	blockers, err := rollDemandBlockersPending(ctx, q, roll)
+	if err != nil {
+		return err
+	}
+	if blockers[playerID] {
 		return nil
 	}
 	if err := q.SetParticipantReady(ctx, dbgen.SetParticipantReadyParams{
@@ -297,7 +309,11 @@ func advanceToLeverage(
 	}
 	// A pending demand option winner still has a decision to make even when
 	// nobody can commit dice, so the roll must not short-circuit past them.
-	demandBlockersPending := len(rollDemandBlockersPending(ctx, q, roll)) > 0
+	demandBlockers, err := rollDemandBlockersPending(ctx, q, roll)
+	if err != nil {
+		return err
+	}
+	demandBlockersPending := len(demandBlockers) > 0
 	if !anyCanCommit && !demandBlockersPending {
 		if err := q.SetAllParticipantsReady(ctx, roll.ID); err != nil {
 			return err

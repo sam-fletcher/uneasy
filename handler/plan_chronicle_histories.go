@@ -652,7 +652,12 @@ func chMarChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 
 		// Mar choices are only valid on a marred roll. The roll's outcome is fixed
 		// before any choice can be made, so this one read can stay outside the lock.
-		if !planRollIsMar(ctx, deps.Q, plan) {
+		isMar, err := planRollIsMar(ctx, deps.Q, plan)
+		if err != nil {
+			respondInternalErr(w, r, "could not read the roll", err)
+			return
+		}
+		if !isMar {
 			respondErr(w, http.StatusConflict, "mar-choice is only valid when the plan rolled a mar")
 			return
 		}
@@ -683,7 +688,7 @@ func chMarChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 		// see the other's recorded choice and effect, and neither save can erase the
 		// other. The announcements and the log line wait for the commit.
 		var res chMarChoiceResult
-		err := deps.InTx(ctx, func(tx *PlanDeps) error {
+		err = deps.InTx(ctx, func(tx *PlanDeps) error {
 			var inErr error
 			res, inErr = chMarChoiceInTx(ctx, tx.Q, plan.ID, player.ID, marEffectInput{
 				choice: body.Choice, assetID: body.AssetID, marginaliaID: body.MarginaliaID,
@@ -933,7 +938,7 @@ func chStandInWrapper(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) i
 // plan_resolving case (the preparer completes).
 func (chHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (model.RowState, bool) {
 	resData := loadPlanResolutionData(plan)
-	if !planRollIsMar(ctx, q, plan) {
+	if !planRollIsMarShown(ctx, q, plan) {
 		// The make path is a run of make-steps; a perform_steps winner drives them
 		// all (and the preparer is refused), so name the winner until the budget is
 		// spent. Otherwise the preparer's, and the generic case names them.

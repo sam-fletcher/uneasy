@@ -267,7 +267,12 @@ func srAuthorizeActor(
 	plan *dbgen.Plan,
 	player *dbgen.Player,
 ) (onMar bool, ok bool) {
-	if !planRollIsMar(ctx, q, plan) {
+	isMar, err := planRollIsMar(ctx, q, plan)
+	if err != nil {
+		respondLookup(ctx, w, err, http.StatusConflict, "could not read the roll")
+		return false, false
+	}
+	if !isMar {
 		if acts, err := actsForPreparer(ctx, q, plan, player.ID); err != nil || !acts {
 			respondLookup(ctx, w, err,
 				http.StatusForbidden,

@@ -759,7 +759,7 @@ func (pduelHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan
 		// target, not the preparer. A made roll is claimed by the preparer, so it
 		// rides the generic case. planRollIsMar is false until the roll resolves,
 		// so the pre-roll window (preparer owns the roll) also stays generic.
-		if plan.TargetPlayerID != nil && planRollIsMar(ctx, q, plan) {
+		if plan.TargetPlayerID != nil && planRollIsMarShown(ctx, q, plan) {
 			return model.RowState{
 				Kind:            model.RowStatePlanResolving,
 				ActingPlayerIDs: []int64{*plan.TargetPlayerID},

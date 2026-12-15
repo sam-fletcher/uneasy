@@ -41,6 +41,8 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/jackc/pgx/v5"
+
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
 	"uneasy/model"
@@ -151,7 +153,12 @@ func spCastRollHandler(deps *PlanDeps) http.HandlerFunc {
 
 		ctx := r.Context()
 		resData := loadResolutionData(plan.ResolutionData)
-		if spCounterWaitsOnParent(ctx, deps.Q, &resData) {
+		waits, err := spCounterWaitsOnParent(ctx, deps.Q, &resData)
+		if err != nil {
+			respondInternalErr(w, r, "could not check the parent plan", err)
+			return
+		}
+		if waits {
 			respondErr(w, http.StatusConflict, spCounterWaitMsg)
 			return
 		}
@@ -342,8 +349,8 @@ func (spHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 	// after its parent so normally sorts after it (row_order). Were it ever asked first,
 	// the generic case would name the interferer before their turn, so a counter still
 	// waiting on its parent names the parent's actor here too.
-	if spCounterAwaitsInterferer(ctx, q, plan, &resData) {
-		if parent, parentData := spCounterParent(ctx, q, &resData); parent != nil {
+	if spCounterAwaitsInterfererShown(ctx, q, plan, &resData) {
+		if parent, parentData, err := spCounterParent(ctx, q, &resData); err == nil && parent != nil {
 			if actor := spOwedStepActor(ctx, q, parent, parentData); actor != 0 {
 				return model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{actor}}, true
 			}
@@ -1071,18 +1078,27 @@ func spEligibleSelfBreaks(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan)
 // declined. The roll's existence is the authority for "rolled", as in
 // requirePreRollOpen. It is the single source of truth for this wait, shared by
 // ResolvingWaitees and the decline route.
+//
+// A failed read of the roll is an error, never "no roll yet": that would let the
+// interferer decline a plan that has rolled. spCounterAwaitsInterfererShown is the
+// best-effort twin for the Waiting On bar.
 func spCounterAwaitsInterferer(
 	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, resData *ResolutionData,
-) bool {
+) (bool, error) {
 	sp := resData.SpreadPropaganda
 	if plan.Status != model.PlanResolving || sp == nil || sp.OriginalPlanID == nil ||
 		sp.PreRollDone || sp.CounterDeclined {
-		return false
+		return false, nil
 	}
-	if existing, err := q.GetDiceRollByPlanID(ctx, &plan.ID); err == nil && existing.ID != 0 {
-		return false
-	}
-	return true
+	rolled, err := planHasRoll(ctx, q, plan.ID)
+	return !rolled && err == nil, err
+}
+
+func spCounterAwaitsInterfererShown(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, resData *ResolutionData,
+) bool {
+	awaits, err := spCounterAwaitsInterferer(ctx, q, plan, resData)
+	return err == nil && awaits
 }
 
 // spCounterWaitMsg is the 409 for a counter-propaganda cast or decline made while
@@ -1111,11 +1127,21 @@ func spDeclineCounterHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		ctx := r.Context()
 		resData := loadResolutionData(plan.ResolutionData)
-		if !spCounterAwaitsInterferer(ctx, deps.Q, plan, &resData) {
+		awaits, err := spCounterAwaitsInterferer(ctx, deps.Q, plan, &resData)
+		if err != nil {
+			respondInternalErr(w, r, "could not check the counter-propaganda", err)
+			return
+		}
+		if !awaits {
 			respondErr(w, http.StatusConflict, "there is no counter-propaganda to decline")
 			return
 		}
-		if spCounterWaitsOnParent(ctx, deps.Q, &resData) {
+		waits, err := spCounterWaitsOnParent(ctx, deps.Q, &resData)
+		if err != nil {
+			respondInternalErr(w, r, "could not check the parent plan", err)
+			return
+		}
+		if waits {
 			respondErr(w, http.StatusConflict, spCounterWaitMsg)
 			return
 		}
@@ -1161,20 +1187,25 @@ func spOwedStepActor(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, re
 }
 
 // spCounterParent loads the parent of a counter-propaganda plan (mar option d)
-// and its resolution data. nil when plan is not a counter or the parent is gone.
+// and its resolution data. nil when plan is not a counter or the parent is gone; a
+// failed read is an error, never "gone", which would stop the counter waiting for the
+// parent's steps.
 func spCounterParent(
 	ctx context.Context, q *dbgen.Queries, resData *ResolutionData,
-) (*dbgen.Plan, *ResolutionData) {
+) (*dbgen.Plan, *ResolutionData, error) {
 	sp := resData.SpreadPropaganda
 	if sp == nil || sp.OriginalPlanID == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	pp, err := q.GetPlanByID(ctx, *sp.OriginalPlanID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, nil
+	}
 	if err != nil {
-		return nil, nil
+		return nil, nil, err
 	}
 	pd := loadPlanResolutionData(&pp)
-	return &pp, &pd
+	return &pp, &pd, nil
 }
 
 // spCounterWaitsOnParent reports whether a counter-propaganda plan must still
@@ -1183,9 +1214,19 @@ func spCounterParent(
 // (RULINGS, Spread Propaganda; the game waits on one step at a time), so the
 // interferer's cast and decline are refused until the parent has performed or
 // forfeited them all. The parent exists from the commit but its picks come first.
-func spCounterWaitsOnParent(ctx context.Context, q *dbgen.Queries, resData *ResolutionData) bool {
-	parent, parentData := spCounterParent(ctx, q, resData)
-	return parent != nil && spOwedStepActor(ctx, q, parent, parentData) != 0
+// A failed read is an error, never "no wait": sp-cast-roll would stop waiting for the
+// parent. spCounterWaitsOnParentShown is the best-effort twin for the Waiting On bar.
+func spCounterWaitsOnParent(ctx context.Context, q *dbgen.Queries, resData *ResolutionData) (bool, error) {
+	parent, parentData, err := spCounterParent(ctx, q, resData)
+	if err != nil || parent == nil {
+		return false, err
+	}
+	return spOwedStepActor(ctx, q, parent, parentData) != 0, nil
+}
+
+func spCounterWaitsOnParentShown(ctx context.Context, q *dbgen.Queries, resData *ResolutionData) bool {
+	waits, err := spCounterWaitsOnParent(ctx, q, resData)
+	return err == nil && waits
 }
 
 // spCounterWaitees names who the table waits on while a counter-propaganda plan
@@ -1200,8 +1241,8 @@ func spCounterWaitees(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, r
 		return nil
 	}
 	switch {
-	case spCounterAwaitsInterferer(ctx, q, plan, resData):
-		if spCounterWaitsOnParent(ctx, q, resData) {
+	case spCounterAwaitsInterfererShown(ctx, q, plan, resData):
+		if spCounterWaitsOnParentShown(ctx, q, resData) {
 			return nil
 		}
 		return []int64{plan.PreparerID}
@@ -1211,7 +1252,7 @@ func spCounterWaitees(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, r
 			return nil
 		}
 		cd := loadPlanResolutionData(&child)
-		if !spCounterAwaitsInterferer(ctx, q, &child, &cd) || spCounterWaitsOnParent(ctx, q, &cd) {
+		if !spCounterAwaitsInterfererShown(ctx, q, &child, &cd) || spCounterWaitsOnParentShown(ctx, q, &cd) {
 			return nil
 		}
 		return []int64{child.PreparerID}

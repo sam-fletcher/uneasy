@@ -13,6 +13,7 @@ import (
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	dbgen "uneasy/db/gen"
 	"uneasy/game"
@@ -181,29 +182,38 @@ func requireResolutionActor(
 //   - Propose Duel target — picks which staked assets to claim from the preparer.
 //   - Exchange Courtiers target — chooses fair_trade / riposte / forfeit.
 //   - Spread Rumors target-asset owner — drives the counter-rumor options.
+//
+// A failed read is an error, never "not the target": that answer lets the preparer
+// choose a mar that is the target's to choose.
 func marChoiceTargetRole(
 	ctx context.Context,
 	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	player *dbgen.Player,
-) bool {
-	if plan.PlanType == model.PlanProposeDuel &&
-		plan.TargetPlayerID != nil && *plan.TargetPlayerID == player.ID &&
-		planRollIsMar(ctx, q, plan) {
-		return true
-	}
-	if plan.PlanType == model.PlanExchangeCourtiers &&
-		plan.TargetPlayerID != nil && *plan.TargetPlayerID == player.ID &&
-		planRollIsMar(ctx, q, plan) {
-		return true
-	}
-	if plan.PlanType == model.PlanSpreadRumors && plan.TargetAssetID != nil {
-		if asset, err := q.GetAssetByID(ctx, *plan.TargetAssetID); err == nil &&
-			asset.OwnerID == player.ID && planRollIsMar(ctx, q, plan) {
-			return true
+) (bool, error) {
+	var isTarget bool
+	switch plan.PlanType { //nolint:exhaustive // only the target-driven-mar plans have a target role
+	case model.PlanProposeDuel, model.PlanExchangeCourtiers:
+		isTarget = plan.TargetPlayerID != nil && *plan.TargetPlayerID == player.ID
+	case model.PlanSpreadRumors:
+		if plan.TargetAssetID == nil {
+			return false, nil
 		}
+		asset, err := q.GetAssetByID(ctx, *plan.TargetAssetID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		isTarget = asset.OwnerID == player.ID
+	default:
+		return false, nil
 	}
-	return false
+	if !isTarget {
+		return false, nil
+	}
+	return planRollIsMar(ctx, q, plan)
 }
 
 // planMarIsTargetDriven reports whether the plan's *mar* outcome is resolved by
@@ -239,8 +249,14 @@ func makeChoiceAuthorized(
 	plan *dbgen.Plan,
 	player *dbgen.Player,
 ) (bool, error) {
-	if planMarIsTargetDriven(plan) && planRollIsMar(ctx, q, plan) {
-		return marChoiceTargetRole(ctx, q, plan, player), nil
+	if planMarIsTargetDriven(plan) {
+		isMar, err := planRollIsMar(ctx, q, plan)
+		if err != nil {
+			return false, err
+		}
+		if isMar {
+			return marChoiceTargetRole(ctx, q, plan, player)
+		}
 	}
 	return actsForPreparer(ctx, q, plan, player.ID)
 }
@@ -323,14 +339,25 @@ func enforceChoiceBudget(
 	return true
 }
 
-// planRollIsMar returns true if plan has a resolved dice roll whose outcome
-// is mar.
-func planRollIsMar(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) bool {
+// planRollIsMar reports whether plan has a resolved dice roll whose outcome is mar. No
+// roll is "not a mar"; a failed read is an error, never "not a mar": that answer would
+// let the preparer do the target's mar steps and count a mar self-flaw as a make-list pick.
+func planRollIsMar(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (bool, error) {
 	roll, err := q.GetDiceRollByPlanID(ctx, &plan.ID)
-	if err != nil {
-		return false
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
 	}
-	return roll.Outcome != nil && *roll.Outcome == marOutcome
+	if err != nil {
+		return false, err
+	}
+	return roll.Outcome != nil && *roll.Outcome == marOutcome, nil
+}
+
+// planRollIsMarShown is planRollIsMar for what a player is shown (the Waiting On bar),
+// where a failed read answers "not a mar": a best-effort line, and nothing is written.
+func planRollIsMarShown(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) bool {
+	isMar, err := planRollIsMar(ctx, q, plan)
+	return err == nil && isMar
 }
 
 // requirePlanForExtraRoute combines requirePlanAccess + requirePlanType +

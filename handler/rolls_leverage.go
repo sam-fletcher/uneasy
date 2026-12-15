@@ -260,10 +260,17 @@ func SetReady(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// before they decide. Their ready would resolve it with the decision
 		// unmade, so refuse it until the decision is stored; the finalizing
 		// route (demand-leverage / demand-retarget) readies them itself.
-		if body.IsReady && rollDemandBlockersPending(ctx, s.Q, roll)[player.ID] {
-			respondErr(w, http.StatusConflict,
-				"you hold this roll as a Make Demands winner: make your demand decision first")
-			return
+		if body.IsReady {
+			blockers, err := rollDemandBlockersPending(ctx, s.Q, roll)
+			if err != nil {
+				respondInternalErr(w, r, "could not check who holds the roll", err)
+				return
+			}
+			if blockers[player.ID] {
+				respondErr(w, http.StatusConflict,
+					"you hold this roll as a Make Demands winner: make your demand decision first")
+				return
+			}
 		}
 		if !body.IsReady {
 			can, err := playerCanCommit(ctx, s.Q, roll.GameID, player.ID)
