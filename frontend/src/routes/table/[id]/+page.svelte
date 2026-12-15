@@ -130,7 +130,7 @@
 	import { tableLayout } from '#lib/tableLayout.svelte.js';
 	import { provideSheetHost } from '#lib/sheetHost.js';
 	import { createTableMotion, provideTableMotion } from '#lib/motion/tableMotion.js';
-	import { provideLandRead } from '#lib/handOffContext.js';
+	import { provideLandRead, provideReadAhead } from '#lib/handOffContext.js';
 	import { createHandOff } from '#lib/handOff.js';
 	import type { LoadReason } from '#lib/motion/watchGate.js';
 	import { hasNewEntries, seenThrough, type Revisioned } from '#lib/lawsRumorsSeen.js';
@@ -1102,6 +1102,7 @@
 			viewerID: currentPlayerID,
 		}),
 		apply: applyWSMessage,
+		readAhead: (next) => readAhead.current?.(next) ?? null,
 		newStep: () => newSteps++,
 		after: (ms, fn) => {
 			const timer = setTimeout(fn, ms);
@@ -1109,6 +1110,9 @@
 		},
 	});
 	provideLandRead(handOff.read);
+	// Filled by the Main Event's view with what a row state needs read before it is drawn (the wars of a
+	// war's hold), for the gate above and for the page's own resync.
+	const readAhead = provideReadAhead();
 
 	// ── Data loading ──────────────────────────────────────────────────────────
 	// Flips true the first time loadGameState completes. Past that point the
@@ -1362,7 +1366,10 @@
 				// As the reads of the plans and the scene go out, so that one sent before them cannot
 				// land on top of what they say.
 				const landResync = startResync(wsCtx, handOff.flush);
-				const [recordData, , plansData, tokensData, sceneData, bankedData] = await Promise.all([
+				// A war's hold needs the wars read as well (a tab that was away comes back to one): they are
+				// put on the page with the row state, so it opens drawn whole (lib/handOff.ts, `readAhead`).
+				const warsAhead = (data.row_state && readAhead.current?.(data.row_state)) || null;
+				const [recordData, , plansData, tokensData, sceneData, bankedData, writeWars] = await Promise.all([
 					getFullRecord(gameID),
 					// Installs the roll itself, guarded against the live roll events
 					// and fetches it races — see syncActiveRoll.
@@ -1371,9 +1378,11 @@
 					listPlanTokens(gameID).catch(() => ({ tokens: [] as PlanToken[] })),
 					getActiveScene(gameID).catch(() => null),
 					listBankedDice(gameID).catch(() => ({ dice: [] as BankedDie[] })),
+					warsAhead,
 				]);
 				recordRows = recordData.rows;
 				planTokens = tokensData.tokens;
+				writeWars?.();
 				rowState = data.row_state ?? null;
 				bankedDice = bankedData.dice;
 				// Last: it writes the plans and the scene, then lets go of anything still waiting.

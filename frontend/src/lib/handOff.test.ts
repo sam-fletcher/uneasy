@@ -374,10 +374,209 @@ describe('createHandOff: a read', () => {
 		expect(other.applied).toEqual(['read']);
 	});
 
+	it('a row state naming another claim of the war that ended is the old step’s, and does not release the read', () => {
+		// Two claimants: the first one's take sent a row state naming the other's claim, and it was still on
+		// its way when the other's own read found the war over.
+		const p = page({ plans: [], rowState: row('await_surrender_claim', { claim_id: 8 }) });
+		p.read({ endsWar: war(2, 8, 9) });
+		p.handOff.receive(msg(EventTypes.RowStateChanged, { row_state: row('await_surrender_claim', { claim_id: 9 }) }));
+		expect(p.applied, 'held for the row state of the next step').toEqual([]);
+		p.handOff.receive(next);
+		expect(p.applied).toEqual(['read', EventTypes.RowStateChanged, EventTypes.RowStateChanged]);
+
+		// Nor does one naming the war itself (it held the row for its cost, and then for its claims).
+		const cost = page({ plans: [], rowState: row('await_battle_cost', { war_id: 2 }) });
+		cost.read({ endsWar: war(2, 8) });
+		cost.handOff.receive(msg(EventTypes.RowStateChanged, { row_state: row('await_surrender_claim', { claim_id: 8 }) }));
+		expect(cost.applied).toEqual([]);
+
+		// A claim of another war is no part of it.
+		const other = page({ plans: [], rowState: row('await_surrender_claim', { claim_id: 8 }) });
+		other.read({ endsWar: war(2, 8) });
+		other.handOff.receive(
+			msg(EventTypes.RowStateChanged, { row_state: row('await_surrender_claim', { claim_id: 5 }) }),
+		);
+		expect(other.applied).toEqual(['read', EventTypes.RowStateChanged]);
+	});
+
 	it('nothing waits outside the Main Event', () => {
 		const p = page({ phase: 'shake_up' });
 		p.read(gone);
 		expect(p.applied).toEqual(['read']);
+	});
+});
+
+// A delay vote closes in several messages ahead of its row state: the faces turned up, the plan given its row. Until
+// the row state says what comes next, the table is on the vote.
+describe('a delay vote closing', () => {
+	const voting = { rowState: row('await_delay_reveal', { plan_id: 4 }), plans: [plan(4, 'pending')] };
+	const placed = msg(EventTypes.PlanPrepared, { plan: { id: 4, row_number: 6 } });
+
+	it('the plan being given its row takes the vote away; another plan’s preparation does not', () => {
+		expect(takesStepAway(placed, view(voting))).toBe(true);
+		expect(takesStepAway(msg(EventTypes.PlanPrepared, { plan: { id: 5, row_number: 6 } }), view(voting))).toBe(false);
+		// Declared with no row yet (a re-broadcast of the plan as it stood) is no placement.
+		expect(takesStepAway(msg(EventTypes.PlanPrepared, { plan: { id: 4, row_number: null } }), view(voting))).toBe(
+			false,
+		);
+		expect(takesStepAway(placed, view({ ...voting, rowState: row('plan_resolving', { plan_id: 4 }) }))).toBe(false);
+	});
+
+	it('a read that finds the vote closed waits for the row state; one that finds it open does not', () => {
+		const applied: string[] = [];
+		const state = view(voting);
+		const handOff = createHandOff({
+			view: () => state,
+			apply: (m) => applied.push(m.type),
+			after: () => () => {},
+		});
+		handOff.read({ endsVote: 4, apply: () => applied.push('faces') });
+		expect(applied).toEqual([]);
+		// The row state of the same vote with one face fewer to wait for, sent earlier, is the vote's own.
+		handOff.receive(msg(EventTypes.RowStateChanged, { row_state: row('await_delay_reveal', { plan_id: 4 }) }));
+		expect(applied).toEqual([]);
+		handOff.receive(msg(EventTypes.RowStateChanged, { row_state: row('scene_setting') }));
+		expect(applied).toEqual(['faces', EventTypes.RowStateChanged, EventTypes.RowStateChanged]);
+
+		const open = createHandOff({ view: () => state, apply: () => {}, after: () => () => {} });
+		open.read({ apply: () => applied.push('still open') });
+		expect(applied.at(-1)).toBe('still open');
+	});
+
+	it('a vote read when no vote is on screen has nothing to wait for', () => {
+		const handOff = createHandOff({
+			view: () => view({ rowState: row('liaise_resolving', { plan_id: 4 }) }),
+			apply: () => {},
+			after: () => () => {},
+		});
+		const applied: string[] = [];
+		handOff.read({ endsVote: 4, apply: () => applied.push('faces') });
+		expect(applied).toEqual(['faces']);
+	});
+});
+
+// A row state that opens a war's hold draws the war's panel from reads the page makes apart: the page reads them
+// first, and the old step stays until they are in.
+describe('createHandOff: a row state read ahead', () => {
+	const hold = msg(EventTypes.RowStateChanged, { row_state: row('await_battle_cost', { war_id: 2 }) });
+	const calm = msg(EventTypes.RowStateChanged, { row_state: row('scene_setting') });
+
+	/** A page on its preparation step. `readAhead` is asked once per row state; answer each by hand. */
+	function page(wanted: (rs: RowState) => boolean = (rs) => rs.kind === 'await_battle_cost') {
+		const applied: string[] = [];
+		const asked: RowState[] = [];
+		const answers: Array<(write: (() => void) | null) => void> = [];
+		const failures: Array<() => void> = [];
+		let cap: (() => void) | null = null;
+		const handOff = createHandOff({
+			view: () => view({ rowState: row('post_scene_action'), plans: [] }),
+			apply: (m) => applied.push(m.type),
+			after: (_ms, fn) => {
+				cap = fn;
+				return () => (cap = null);
+			},
+			readAhead: (rs) => {
+				if (!wanted(rs)) return null;
+				asked.push(rs);
+				return new Promise((resolve, reject) => {
+					answers.push(resolve);
+					failures.push(() => reject(new Error('down')));
+				});
+			},
+		});
+		return { handOff, applied, asked, answers, failures, cap: () => cap };
+	}
+	const settled = () => new Promise<void>((r) => setTimeout(r, 0));
+
+	it('holds the row state, and what came before it, until the read is in, then applies the read with them', async () => {
+		const p = page();
+		p.handOff.receive(msg(EventTypes.FocusChanged));
+		p.handOff.receive(hold);
+		expect(p.asked).toHaveLength(1);
+		expect(p.applied).toEqual([]);
+		p.answers[0](() => p.applied.push('wars'));
+		await settled();
+		expect(p.applied).toEqual(['wars', EventTypes.FocusChanged, EventTypes.RowStateChanged]);
+		expect(p.cap(), 'the cap is called off').toBeNull();
+	});
+
+	it('a row state that needs no read goes straight through, as before', () => {
+		const p = page();
+		p.handOff.receive(calm);
+		expect(p.asked).toEqual([]);
+		expect(p.applied).toEqual([EventTypes.RowStateChanged]);
+	});
+
+	it('lets go when the read fails, with nothing written', async () => {
+		const p = page();
+		p.handOff.receive(hold);
+		p.failures[0]();
+		await settled();
+		expect(p.applied).toEqual([EventTypes.RowStateChanged]);
+	});
+
+	it('lets go at the cap when the read never answers, and a late answer then writes nothing', async () => {
+		const p = page();
+		p.handOff.receive(hold);
+		expect(p.applied).toEqual([]);
+		p.cap()!();
+		expect(p.applied).toEqual([EventTypes.RowStateChanged]);
+		p.answers[0](() => p.applied.push('wars'));
+		await settled();
+		expect(p.applied).toEqual([EventTypes.RowStateChanged]);
+	});
+
+	it('a newer row state that needs no read ends the wait, and the older read is dropped', async () => {
+		const p = page();
+		p.handOff.receive(hold);
+		p.handOff.receive(calm);
+		expect(p.applied).toEqual([EventTypes.RowStateChanged, EventTypes.RowStateChanged]);
+		p.answers[0](() => p.applied.push('wars'));
+		await settled();
+		expect(p.applied).toHaveLength(2);
+	});
+
+	it('a newer row state that needs its own read waits for that one, not the older', async () => {
+		const p = page();
+		p.handOff.receive(hold);
+		p.handOff.receive(msg(EventTypes.RowStateChanged, { row_state: row('await_battle_cost', { war_id: 3 }) }));
+		expect(p.asked).toHaveLength(2);
+		p.answers[0](() => p.applied.push('older wars'));
+		await settled();
+		expect(p.applied, 'the older answer is not the wait').toEqual([]);
+		p.answers[1](() => p.applied.push('newer wars'));
+		await settled();
+		expect(p.applied).toEqual(['newer wars', EventTypes.RowStateChanged, EventTypes.RowStateChanged]);
+	});
+
+	it('chat passes while it waits, and a flush from outside lets go at once', async () => {
+		const p = page();
+		p.handOff.receive(hold);
+		p.handOff.receive(post);
+		expect(p.applied).toEqual([EventTypes.ScenePostCreated]);
+		p.handOff.flush();
+		expect(p.applied).toEqual([EventTypes.ScenePostCreated, EventTypes.RowStateChanged]);
+		p.answers[0](() => p.applied.push('wars'));
+		await settled();
+		expect(p.applied).toHaveLength(2);
+	});
+
+	it('a row state that a held read says is the old step’s is not asked about', () => {
+		const p = page();
+		const applied: string[] = [];
+		const handOff = createHandOff({
+			view: () => view({ rowState: row('await_battle_cost', { war_id: 2 }), plans: [] }),
+			apply: (m) => applied.push(m.type),
+			after: () => () => {},
+			readAhead: (rs) => {
+				p.asked.push(rs);
+				return new Promise(() => {});
+			},
+		});
+		handOff.read({ endsWar: war(2), apply: () => applied.push('read') });
+		handOff.receive(hold);
+		expect(p.asked).toEqual([]);
+		expect(applied).toEqual([]);
 	});
 });
 

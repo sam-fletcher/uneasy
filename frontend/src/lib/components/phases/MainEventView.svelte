@@ -12,7 +12,8 @@
 	import '#lib/components/shared/modalShell.css';
 	import '#lib/components/shared/statusText.css';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { useLandRead } from '#lib/handOffContext.js';
+	import { useLandRead, useReadAhead } from '#lib/handOffContext.js';
+	import { loadPanel, loadedPanel } from '#lib/components/plans/registry.js';
 	import { inSendOrder } from '#lib/handOff.js';
 	import { WAR_EVENTS } from '#lib/ws.js';
 	import {
@@ -22,6 +23,7 @@
 		peaceVoteLabel,
 		warGateActive,
 		warGatePlans,
+		warsDraw,
 	} from '#lib/warGate.js';
 	// Both panels go through LazyPlanPanel rather than being imported directly:
 	// they are two of the heaviest in the app and render only in narrow
@@ -167,6 +169,10 @@
 	// is blocked on unpaid battle costs or open surrender claims (the server
 	// returns a 409/`advance_blocked` field; we surface the same up-front).
 	let wars = $state<WarStateResponse[]>([]);
+	// The last list that loaded. The war's panel in the play area is drawn from this, not from `wars`: a
+	// failed list empties the band and closes its sheet (below), but it says nothing of a war that is
+	// holding the row, whose panel must not go with it.
+	let gateWars = $state<WarStateResponse[]>([]);
 	const warReads = inSendOrder(useLandRead());
 	async function refreshWars() {
 		const landRead = warReads();
@@ -179,12 +185,46 @@
 		const next = dedupeWars(data.wars);
 		// The list drops a war that has ended with nothing left to take: its panel goes with it,
 		// which may have to wait for the row state (lib/handOff).
-		const gone = wars.filter((w) => !next.some((n) => n.war_id === w.war_id));
+		const gone = gateWars.filter((w) => !next.some((n) => n.war_id === w.war_id));
 		const holding = gone.find(
 			(w) => w.war_id === rowState?.war_id || w.open_claims.some((c) => c.id === rowState?.claim_id),
 		);
-		landRead({ endsWar: holding, apply: () => (wars = next) });
+		landRead({
+			endsWar: holding,
+			apply: () => {
+				wars = next;
+				gateWars = next;
+			},
+		});
 	}
+	// A row state that opens a war's hold falls on a row the list on the page was read before, so it knows
+	// nothing of the cost or the claim: the hand-off gate holds the row state until this has read the wars
+	// and the panel's chunk (which a first war panel would otherwise fetch on screen, under "Loading…"),
+	// and puts them on the page in the same frame. A read that fails lets the gate go, and the row change
+	// reads them again.
+	useReadAhead((next) => {
+		if (!warGateActive(next)) return null;
+		const needsWars = !warsDraw(next, gateWars);
+		const needsPanel = loadedPanel('make_war') === undefined;
+		if (!needsWars && !needsPanel) return null;
+		const landRead = warReads();
+		const panel = needsPanel ? loadPanel('make_war').catch(() => null) : null;
+		const read = needsWars ? listWars(game.id) : null;
+		return Promise.all([read, panel]).then(
+			([data]) => {
+				if (!data) return null;
+				const list = dedupeWars(data.wars);
+				return () =>
+					landRead({
+						apply: () => {
+							wars = list;
+							gateWars = list;
+						},
+					});
+			},
+			() => null,
+		);
+	});
 	function onWarEvent() {
 		void refreshWars(); /* catches its own errors */
 	}
@@ -225,7 +265,7 @@
 		});
 		// A peace vote is the same row state as a payment, so it carries the same
 		// label; say what is actually being asked (lib/warGate.ts).
-		const peace = peaceVoteLabel(rowState, wars);
+		const peace = peaceVoteLabel(rowState, gateWars);
 		return peace ? { ...state, stepLabel: peace } : state;
 	});
 	$effect(() => {
@@ -341,7 +381,7 @@
 	// payment was shown an empty play area and left to find the header chip.
 	// The derivation is unit-tested in #lib/warGate.
 	const warGate = $derived(warGateActive(rowState));
-	const warGateWarPlans = $derived(warGatePlans(rowState, wars, plans));
+	const warGateWarPlans = $derived(warGatePlans(rowState, gateWars, plans));
 	const warGateTakeover = $derived(warGate && warGateWarPlans.length > 0);
 	const takeoverPlanIDs = $derived(warGateWarPlans.map((p) => p.id));
 
@@ -495,6 +535,7 @@
 		currentRow: game.current_row,
 		endingMode: game.ending_mode,
 		plans,
+		wars: gateWars,
 		assets,
 		players,
 		rankings,

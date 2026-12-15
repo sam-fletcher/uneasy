@@ -80,3 +80,20 @@ export const REGISTRY: Record<PlanType, PlanRegistryEntry> = {
 		stepLabel: clandestinelyLiaiseStepLabel,
 	},
 };
+
+const loaded = new Map<PlanType, Component<PlanPanelProps>>();
+
+/** A panel's component once its chunk has been fetched, else undefined. A panel mounted after that draws in
+ *  its first frame: `load()` on a chunk already in hand still answers a task later, and that frame showed
+ *  "Loading…" in the panel's place. */
+export function loadedPanel(type: PlanType): Component<PlanPanelProps> | undefined {
+	return loaded.get(type);
+}
+
+/** Fetches a panel's chunk and remembers it (see `loadedPanel`). The table page asks for one ahead of
+ *  the hand-off that will show it. */
+export async function loadPanel(type: PlanType): Promise<Component<PlanPanelProps>> {
+	const panel = await REGISTRY[type].load();
+	loaded.set(type, panel);
+	return panel;
+}

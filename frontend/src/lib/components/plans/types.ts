@@ -8,7 +8,7 @@
 // script body keeps reading bare names (gameID, assets, …) — the contract
 // only changes the top of each file, not its internals.
 
-import type { Plan, Asset, Player, Ranking, DiceRoll } from '#lib/api/index.js';
+import type { Plan, Asset, Player, Ranking, DiceRoll, WarStateResponse } from '#lib/api/index.js';
 
 // 'prep' — preparation form (post-scene action).
 // 'resolve' — currently resolving plan (also reused for read-only views
@@ -28,6 +28,9 @@ export interface PlanContext {
 	 *  (adr/ENDGAME_VOTE_AND_FINALE_PLAN.md §5). */
 	endingMode: string | null;
 	plans: Plan[];
+	/** The wars the table page has read (the last list that loaded), so a war's panel opens drawn whole
+	 *  and then reads its own war to bring it up to date. Absent in a hand-built context. */
+	wars?: WarStateResponse[];
 	assets: Asset[];
 	players: Player[];
 	rankings: Ranking[];

@@ -952,7 +952,7 @@ test('the war band: a war that ends takes an open sheet with it, and a failed re
 }) => {
 	const g = await game(browser);
 	await warAtCostRow(g); // alice v bob, carol outside; bob pays first at row 5
-	const { carol } = await openAll(g);
+	const { carol, bob } = await openAll(g);
 	const band = () => warBand(carol, 'alice’s war on bob');
 	const sheet = carol.getByRole('dialog');
 	const wars = '**/api/tables/*/wars';
@@ -964,10 +964,18 @@ test('the war band: a war that ends takes an open sheet with it, and a failed re
 	// The war list fails to load (a 5xx, or a redeploy) just as a war event arrives:
 	// the band and the sheet go.
 	await carol.route(wars, (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' }));
+	// Bob, who is the one paying, loses the list too.
+	await bob.route(wars, (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' }));
 	const propose = await g.ctx.bob.request.post(`/api/plans/${g.planID}/propose-peace`, { data: { terms: 'A pause.' } });
 	expect(propose.status()).toBe(200);
 	await expect(sheet).toHaveCount(0);
 	await expect(band()).toHaveCount(0);
+	// The war still holds the row, so its panel stays in the play area, drawn from the last list that
+	// loaded and named on its own now that its band is gone. A list that fails says nothing of the war.
+	await afterTwoFrames(carol);
+	await expect(carol.locator('.war-area .war-sides'), 'the war holding the row went with the list').toBeVisible();
+	await expect(carol.locator('.war-area')).toContainText('alice’s war on bob');
+	await expect(bob.locator('.war-area .war-sides'), 'the payer’s panel went with the list').toBeVisible();
 
 	// The next fetch succeeds and lists the same war again. The sheet must stay shut.
 	await carol.unroute(wars);

@@ -12,6 +12,7 @@ import {
 	warGateActive,
 	warGatePlans,
 	warPanelHidden,
+	warsDraw,
 } from './warGate';
 import type { Plan, RowState, WarStateResponse } from '#lib/api/index.js';
 
@@ -110,6 +111,36 @@ describe('warGatePlans', () => {
 
 	it('drops a war whose origin plan is not in the plan list', () => {
 		expect(warGatePlans(rs('await_battle_cost'), [war(7, { outstanding_costs: owes })], [])).toEqual([]);
+	});
+});
+
+describe('warsDraw', () => {
+	const cost = (warID: number): RowState => ({ kind: 'await_battle_cost', war_id: warID }) as RowState;
+	const claim = (claimID: number): RowState => ({ kind: 'await_surrender_claim', claim_id: claimID }) as RowState;
+
+	it('a cost of battle is drawn once the war that owes it now is on the page', () => {
+		// war(7) has war_id 70.
+		expect(warsDraw(cost(70), [war(7, { outstanding_costs: owes })])).toBe(true);
+		// Read on the war's own row, or after the last payment: nothing owed, so nothing to draw.
+		expect(warsDraw(cost(70), [war(7)])).toBe(false);
+		expect(warsDraw(cost(70), [])).toBe(false);
+		// Another war's cost, or this one waiting behind an older war, is not what the row state names.
+		expect(warsDraw(cost(70), [war(8, { outstanding_costs: owes })])).toBe(false);
+		expect(warsDraw(cost(70), [war(7, { outstanding_costs: owes, waits_on_older_war: true })])).toBe(false);
+		expect(warsDraw(cost(70), [war(7, { status: 'ended', outstanding_costs: owes })])).toBe(false);
+	});
+
+	it('a claim is drawn once the war that holds it is on the page', () => {
+		const held = war(7, { status: 'ended', open_claims: [{ id: 8 }] as WarStateResponse['open_claims'] });
+		expect(warsDraw(claim(8), [held])).toBe(true);
+		expect(warsDraw(claim(9), [held])).toBe(false);
+		expect(warsDraw(claim(8), [])).toBe(false);
+	});
+
+	it('any other row state asks nothing of the wars', () => {
+		for (const kind of ['scene_setting', 'plan_resolving', 'await_delay_reveal', 'post_scene_action']) {
+			expect(warsDraw(rs(kind), [])).toBe(true);
+		}
 	});
 });
 
@@ -296,7 +327,8 @@ describe('MainEventView war-gate wiring', () => {
 
 	it('derives the takeover from the shared helpers', () => {
 		expect(src).toMatch(/warGateActive\(rowState\)/);
-		expect(src).toMatch(/warGatePlans\(rowState, wars, plans\)/);
+		// From the last list that loaded, so a list that fails takes the band and not the war's panel.
+		expect(src).toMatch(/warGatePlans\(rowState, gateWars, plans\)/);
 		expect(src).toMatch(/activeWarPlans\(plans, wars\)/);
 	});
 });

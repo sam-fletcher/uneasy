@@ -22,6 +22,7 @@
   page's (MainEventView), so there is exactly one.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import './planPanel.css';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
@@ -63,7 +64,12 @@
 	const isWarView = $derived(mode !== 'prep');
 
 	// ── War-mode state ───────────────────────────────────────────────────────
-	let war = $state<WarStateResponse | null>(null);
+	// Starts from the page's own list of wars when it holds this one: the panel is drawn whole in the frame
+	// it opens in, where a first read of its own would leave the casus belli alone on screen until it
+	// answers. That read still runs, and brings it up to date.
+	let war = $state<WarStateResponse | null>(
+		untrack(() => ctx.wars?.find((w) => w.origin_plan_id === plan?.id) ?? null),
+	);
 	let warError = $state('');
 	let actionError = $state('');
 

@@ -15,7 +15,13 @@ import {
 	warAtCostRow,
 	warState,
 	assetNamed,
+	runScene as runWarScene,
+	frontPayer,
+	declareWar,
+	revealFaces,
+	WHO,
 	closeContextsAfterEach as closeWarContexts,
+	type WarGame,
 } from './helpers/make_war';
 
 // A step hands over in two socket messages, and the play area must not show the half of it: every
@@ -268,6 +274,218 @@ for (const { late, socket } of SOCKETS) {
 		expectOneChange(taken, 'card', 'setup', 'spoils');
 	});
 }
+
+/** A war's row reached, and the turn on it played as far as its last step: whoever holds the focus is
+ *  preparing, and ending that turn moves the record on to the war's first cost of battle. */
+async function warTurnEnd(g: WarGame) {
+	await runWarScene(g);
+	await declareWar(g);
+	await revealFaces(g, { alice: 2, bob: 2 });
+	const own = await g.ctx.alice.request.post('/api/dev/advance-row', { data: { plan_id: g.planID } });
+	expect(own.ok(), await own.text()).toBeTruthy();
+	const { game } = await (await g.ctx.alice.request.get(`/api/tables/${g.gameID}`)).json();
+	const focus = WHO.find((n) => g.ids[n] === game.focus_player_id)!;
+	const scene = await g.ctx[focus].request.post(`/api/tables/${g.gameID}/scenes`, {
+		data: {
+			situation: 'Swords are drawn.',
+			location_custom: 'The Marches',
+			time_elapsed: 'days',
+			present_peer_ids: [],
+		},
+	});
+	expect(scene.ok(), await scene.text()).toBeTruthy();
+	const end = await g.ctx[focus].request.post(`/api/tables/${g.gameID}/end-scene`, {
+		data: { record_line: 'The Marches are armed.' },
+	});
+	expect(end.ok(), await end.text()).toBeTruthy();
+	return focus;
+}
+
+// The other direction: a row state that opens a war's hold draws the war's panel, from wars the page
+// reads apart from the row state. The old step stays until they are in.
+for (const { late, socket } of SOCKETS) {
+	test(`a war's cost falling due: the preparing, then the whole war, at every seat${socket}`, async ({ browser }) => {
+		const g = await seedWarGame(browser, PHONE);
+		track(g.gameID);
+		const focus = await warTurnEnd(g);
+		const table = await openSlowed(g, { late });
+		await table.pages[focus].getByText('Refresh 0 assets', { exact: true }).click();
+
+		const opened = await handOff(
+			table,
+			'war-opens',
+			() => table.pages[focus].getByRole('button', { name: 'Refresh 0 Assets', exact: true }).click(),
+			async () => {
+				for (const n of SEATS) await expect(table.pages[n].locator('.war-area .war-sides')).toBeVisible();
+			},
+		);
+		for (const n of SEATS) {
+			const steps = changes(opened[n], (f) => `${f.step}${f.war ? ` ${f.war}` : ''}`);
+			expect.soft(steps, `${n}: the step on screen`).toEqual(['prep', 'card sides']);
+		}
+	});
+}
+
+// A tab that was away (a phone asleep, the socket gone) comes back to a war's hold through the page's own resync, not
+// through the gate's messages: the same frames, the same order.
+test("a tab that was away comes back to a war's cost: the preparing it left, then the whole war", async ({
+	browser,
+}) => {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	const focus = await warTurnEnd(g);
+	const away = WHO.find((n) => n !== focus)!;
+	const page = await g.ctx[away].newPage();
+	let down = false;
+	let live: { close: () => Promise<void> } | null = null;
+	await page.routeWebSocket(/\/ws$/, (socket) => {
+		if (down) {
+			void socket.close();
+			return;
+		}
+		socket.connectToServer();
+		live = socket;
+	});
+	// The wars arrive well after the resync's other reads (a round trip in production, and a busy phone).
+	await page.route(/\/api\/tables\/\d+\/wars$/, async (route) => {
+		await new Promise((r) => setTimeout(r, 1200));
+		await route.fallback();
+	});
+	await page.goto(`/table/${g.gameID}`);
+	await expect(page.locator('.prep-section')).toBeVisible();
+	down = true;
+	await live!.close();
+
+	// The turn ends while the tab is away.
+	const pass = await g.ctx[focus].request.post(`/api/tables/${g.gameID}/refresh-assets`, { data: { asset_ids: [] } });
+	expect(pass.ok(), await pass.text()).toBeTruthy();
+	await expect(page.locator('.prep-section')).toBeVisible();
+
+	await recordFrames(page);
+	down = false;
+	await expect(page.locator('.war-area .war-sides')).toBeVisible({ timeout: 15_000 });
+	await page.waitForTimeout(1000);
+	// The step it left asks the server what it offers again on the reconnect: still that step.
+	const steps = changes(await framesOf(page), (f) => `${f.step.replace('(loading)', '')}${f.war ? ` ${f.war}` : ''}`);
+	expect(steps, `${away}: the step on screen`).toEqual(['prep', 'card sides']);
+});
+
+// A war that ends with two claims open: each claimant takes theirs, and the last take ends the war's hold. The
+// second claimant can tap while the first one's row state, which names their own claim, is still on its way:
+// the socket lags the requests by more than a round trip, so their own read of the war answers first.
+test('two claimants taking their spoils inside one socket lag: the war, then the next step', async ({ browser }) => {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	// alice alone on side 1, bob and carol on side 2: when alice's turn to pay comes she surrenders.
+	await warAtCostRow(g, { joins: [['carol', 2]], faces: { alice: 2, bob: 3, carol: 1 } });
+	const spare = ['holding', 'resource', 'artifact'];
+	for (let guard = 0; guard < 6 && (await frontPayer(g)) !== 'alice'; guard++) {
+		const cost = (await warState(g)).outstanding_costs[0];
+		const who = (['bob', 'carol'] as const).find((w) => g.ids[w] === cost.payer_id)!;
+		const a = await assetNamed(g, `${who}'s ${spare.shift()}`);
+		const res = await g.ctx[who].request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+			data: { opponent_id: cost.opponent_id, choice: 'break_asset', marginalia_id: a.marginalia[0].id },
+		});
+		expect(res.ok(), await res.text()).toBeTruthy();
+	}
+	const sur = await g.ctx.alice.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+		data: {
+			opponent_id: g.ids.bob,
+			choice: 'break_asset',
+			surrender: true,
+			marginalia_id: (await assetNamed(g, "alice's holding")).marginalia[0].id,
+		},
+	});
+	expect(sur.ok(), await sur.text()).toBeTruthy();
+	const { claims, named } = await (async () => {
+		const { row_state: rowState } = await (await g.ctx.alice.request.get(`/api/tables/${g.gameID}/state`)).json();
+		const claims = (await warState(g)).open_claims;
+		return { claims, named: claims.find((c) => c.id === rowState.claim_id)! };
+	})();
+	expect(claims, 'bob and carol each hold a claim').toHaveLength(2);
+	// The row state names the first claimant's claim. They take first, so the row state that follows names the
+	// other's, who is the one at the browser: its page is told of the first take only after its own.
+	const firstWho = WHO.find((n) => g.ids[n] === named.claimant_id)!;
+	const lastWho = WHO.find((n) => n !== 'alice' && n !== firstWho)!;
+	const page = await g.ctx[lastWho].newPage();
+	await slowRowState(page, 0, { late: 1000 });
+	await page.goto(`/table/${g.gameID}`);
+	await page.locator('.card', { hasText: "alice's artifact" }).getByRole('checkbox').click();
+	const take = page.getByRole('button', { name: 'Take', exact: true });
+	await expect(take).toBeEnabled();
+	await painted(page);
+	await recordFrames(page);
+
+	const first = await g.ctx[firstWho].request.post(`/api/plans/${g.planID}/take-surrender-asset`, {
+		data: { surrendered_id: g.ids.alice, asset_id: (await assetNamed(g, "alice's resource")).id },
+	});
+	expect(first.ok(), await first.text()).toBeTruthy();
+	await take.click();
+	await expect(page.locator('.war-area')).toHaveCount(0);
+	await page.waitForTimeout(2000);
+	const steps = changes(await framesOf(page), (f) => `${f.step}${f.war ? ` ${f.war}` : ''}`);
+	expect(steps, `${lastWho}: the step on screen`).toEqual(['card sides', 'setup']);
+});
+
+// A delay vote's last face closes it: the war gets its row and the turn passes on.
+for (const { late, socket } of SOCKETS) {
+	test(`the last face of a war's delay vote: the vote, then the next step, at every seat${socket}`, async ({
+		browser,
+	}) => {
+		const g = await seedWarGame(browser, PHONE);
+		track(g.gameID);
+		await runWarScene(g);
+		await declareWar(g);
+		await revealFaces(g, { alice: 2 });
+		const table = await openSlowed(g, { late });
+		const { bob } = table.pages;
+		for (const n of SEATS) await expect(table.pages[n].locator('.war-area .war-sides')).toBeVisible();
+		await bob.getByRole('button', { name: 'Pick 2', exact: true }).click();
+
+		const closed = await handOff(
+			table,
+			'delay-closes',
+			() => bob.getByRole('button', { name: 'Submit', exact: true }).click(),
+			async () => {
+				for (const n of SEATS) await expect(table.pages[n].locator('.war-area')).toHaveCount(0);
+			},
+		);
+		for (const n of SEATS) {
+			const steps = changes(closed[n], (f) => `${f.step}${f.war ? ` ${f.war}` : ''}`);
+			expect.soft(steps, `${n}: the step on screen`).toEqual(['card vote+sides', 'setup']);
+		}
+	});
+}
+
+// A delay that lands past row 13 never happens: the plan falls through and the declarer keeps the turn.
+test('a war’s delay vote that falls through: the vote, then the declarer’s turn again, at every seat', async ({
+	browser,
+}) => {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	const row = await g.ctx.alice.request.post('/api/dev/advance-row', { data: { game_id: g.gameID, row: 9 } });
+	expect(row.ok(), await row.text()).toBeTruthy();
+	await runWarScene(g);
+	await declareWar(g);
+	await revealFaces(g, { alice: 6 });
+	const table = await openSlowed(g);
+	const { bob } = table.pages;
+	for (const n of SEATS) await expect(table.pages[n].locator('.war-area .war-sides')).toBeVisible();
+	await bob.getByRole('button', { name: 'Pick 6', exact: true }).click();
+
+	const closed = await handOff(
+		table,
+		'delay-falls-through',
+		() => bob.getByRole('button', { name: 'Submit', exact: true }).click(),
+		async () => {
+			for (const n of SEATS) await expect(table.pages[n].locator('.war-area')).toHaveCount(0);
+		},
+	);
+	for (const n of SEATS) {
+		const steps = changes(closed[n], (f) => `${f.step.replace('(loading)', '')}${f.war ? ` ${f.war}` : ''}`);
+		expect.soft(steps, `${n}: the step on screen`).toEqual(['card vote+sides', 'prep']);
+	}
+});
 
 // One plan resolving and the next starting can land in the same hand-off (a Make Demands, then the plan it
 // targets). The next plan's card must be its own, not the last one's handed new data. The second plan is stood
