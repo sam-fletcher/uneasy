@@ -449,7 +449,7 @@ func validatePlayerCanChoose(
 ) (*prologueTurns, error) {
 	turns, err := loadPrologueTurns(ctx, q, gameID)
 	if err != nil {
-		return nil, httpErr(http.StatusInternalServerError, "could not compute turn order")
+		return nil, failedErr(ctx, "could not compute turn order", err)
 	}
 	// Three claims each, and nothing left to claim once everyone has.
 	if turns.takenBy(playerID) >= prologueRounds {
@@ -466,7 +466,7 @@ func validatePlayerCanChoose(
 		GameID: gameID, SheetType: sheetType, TileID: tileID,
 	})
 	if err != nil {
-		return nil, httpErr(http.StatusInternalServerError, "could not check claim status")
+		return nil, failedErr(ctx, "could not check claim status", err)
 	}
 	if claimed {
 		return nil, httpErr(http.StatusConflict, "that tile has already been claimed")
@@ -518,12 +518,12 @@ func addTitleMarginalium(ctx context.Context, q *dbgen.Queries, manager *hub.Man
 ) error {
 	mainCharID, err := findMainCharacter(ctx, q, playerID)
 	if err != nil {
-		return httpErr(http.StatusInternalServerError, err.Error())
+		return fmt.Errorf("title: %w", err)
 	}
 
 	pos, err := findOpenMarginaliaPosition(ctx, q, mainCharID)
 	if err != nil {
-		return httpErr(http.StatusInternalServerError, err.Error())
+		return fmt.Errorf("title: %w", err)
 	}
 	if pos == 0 {
 		return httpErr(http.StatusConflict, "main character has no open marginalia slots")
@@ -536,13 +536,13 @@ func addTitleMarginalium(ctx context.Context, q *dbgen.Queries, manager *hub.Man
 		Title:    &titleID,
 	})
 	if err != nil {
-		return httpErr(http.StatusInternalServerError, "could not add title marginalia")
+		return failedErr(ctx, "could not add title marginalia", err)
 	}
 
 	// Establishing the monarchy is the one-way gate the succession hinges on.
 	if titleID == gamepkg.TitleMonarch {
 		if err := q.EstablishThrone(ctx, gameID); err != nil {
-			return httpErr(http.StatusInternalServerError, "could not establish the throne")
+			return failedErr(ctx, "could not establish the throne", err)
 		}
 	}
 
@@ -583,7 +583,7 @@ func addLawOrRumor(
 			WriterID:    &pid,
 		})
 		if err != nil {
-			return httpErr(http.StatusInternalServerError, "could not record law")
+			return failedErr(ctx, "could not record law", err)
 		}
 		broadcastEvent(manager, gameID, model.EventLawEnacted, model.LawEnactedPayload{Law: law})
 		EmitLawEnacted(ctx, q, manager, gameID, law)
@@ -595,7 +595,7 @@ func addLawOrRumor(
 			WriterID:       &pid,
 		})
 		if err != nil {
-			return httpErr(http.StatusInternalServerError, "could not record rumor")
+			return failedErr(ctx, "could not record rumor", err)
 		}
 		broadcastEvent(manager, gameID, model.EventRumorCreated, model.RumorCreatedPayload{Rumor: rumor})
 		EmitRumorCreated(ctx, q, manager, gameID, rumor)
@@ -834,7 +834,7 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 		TileID:     choice.ID,
 	})
 	if err != nil {
-		return res, httpErr(http.StatusInternalServerError, "could not record choice")
+		return res, failedErr(ctx, "could not record choice", err)
 	}
 	res.ClaimID = claimRow.ID
 
@@ -848,7 +848,7 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 		Name:      body.AssetText,
 	}, body.AssetMarginalia)
 	if err != nil {
-		return res, httpErr(http.StatusInternalServerError, "could not create choice asset")
+		return res, failedErr(ctx, "could not create choice asset", err)
 	}
 	// The sheet asset reaches every client over the socket, like the card
 	// assets below do. It used to be logged but never broadcast, so other
@@ -893,7 +893,7 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 			slot,
 		)
 		if err != nil {
-			return res, httpErr(http.StatusInternalServerError, err.Error())
+			return res, fmt.Errorf("apply the %s slot: %w", slot.Outcome, err)
 		}
 		if applied.Card == nil { // ANY changes no card
 			anys = append(anys, slot)
@@ -979,7 +979,7 @@ func planClaimSlots(
 			}
 		case errors.Is(err, pgx.ErrNoRows):
 		default:
-			return nil, httpErr(http.StatusInternalServerError, "could not read the card's hand")
+			return nil, failedErr(ctx, "could not read the card's hand", err)
 		}
 		outcome := gamepkg.ClaimSlotOutcome(held, claimerID, round)
 		if expected[key] != outcome {
@@ -1006,12 +1006,12 @@ func planClaimSlots(
 				GameID: gameID, LinkedCardSuit: new(string(card.Suit)), LinkedCardValue: &card.Value,
 			})
 			if err != nil {
-				return nil, httpErr(http.StatusInternalServerError, "could not read the asset to take")
+				return nil, failedErr(ctx, "could not read the asset to take", err)
 			}
 			slot.Taken = asset
 			slot.NotePos, err = findOpenMarginaliaPosition(ctx, q, asset.ID)
 			if err != nil {
-				return nil, httpErr(http.StatusInternalServerError, err.Error())
+				return nil, fmt.Errorf("place the take's note: %w", err)
 			}
 			if slot.NotePos != 0 {
 				if notes[key] == "" {

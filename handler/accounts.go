@@ -84,7 +84,7 @@ func CreateAccount(s *db.Store) http.HandlerFunc {
 			respondErr(w, http.StatusConflict, "username taken")
 			return
 		} else if !errors.Is(err, pgx.ErrNoRows) {
-			respondErr(w, http.StatusInternalServerError, "could not check username")
+			respondInternalErr(w, r, "could not check username", err)
 			return
 		}
 
@@ -536,7 +536,7 @@ func updateAccountFields(ctx context.Context, q *dbgen.Queries, acct *appMiddlew
 			ID:       acct.ID,
 			Username: *newUsername,
 		}); err != nil {
-			return httpErr(http.StatusInternalServerError, "could not update username")
+			return failedErr(ctx, "could not update username", err)
 		}
 		// players.display_name is a snapshot taken at join time, so propagate
 		// the rename to every seat this account holds across in-progress games.
@@ -544,7 +544,7 @@ func updateAccountFields(ctx context.Context, q *dbgen.Queries, acct *appMiddlew
 			AccountID:   acct.ID,
 			DisplayName: *newUsername,
 		}); err != nil {
-			return httpErr(http.StatusInternalServerError, "could not update player names")
+			return failedErr(ctx, "could not update player names", err)
 		}
 	}
 	if newEmail != nil {
@@ -556,7 +556,7 @@ func updateAccountFields(ctx context.Context, q *dbgen.Queries, acct *appMiddlew
 			ID:    acct.ID,
 			Email: emailPtr,
 		}); err != nil {
-			return httpErr(http.StatusInternalServerError, "could not update email")
+			return failedErr(ctx, "could not update email", err)
 		}
 	}
 	if newPasswordHash != nil {
@@ -564,7 +564,7 @@ func updateAccountFields(ctx context.Context, q *dbgen.Queries, acct *appMiddlew
 			ID:           acct.ID,
 			PasswordHash: *newPasswordHash,
 		}); err != nil {
-			return httpErr(http.StatusInternalServerError, "could not update password")
+			return failedErr(ctx, "could not update password", err)
 		}
 	}
 	if notificationsOn != nil {
@@ -572,7 +572,7 @@ func updateAccountFields(ctx context.Context, q *dbgen.Queries, acct *appMiddlew
 			ID:              acct.ID,
 			NotificationsOn: *notificationsOn,
 		}); err != nil {
-			return httpErr(http.StatusInternalServerError, "could not update notifications")
+			return failedErr(ctx, "could not update notifications", err)
 		}
 	}
 	return nil

@@ -217,7 +217,7 @@ func validateAndProcessScenePeers(
 	// a second per peer after the insert to name them in the log).
 	rows, err := q.ListAssetsByIDs(ctx, ids)
 	if err != nil {
-		return nil, http.StatusInternalServerError, "could not load present peers"
+		return nil, failedStatus(ctx, "could not load present peers", err), "could not load present peers"
 	}
 	byID := make(map[int64]dbgen.Asset, len(rows))
 	for _, a := range rows {
@@ -307,7 +307,7 @@ func validateSceneTiming(
 	case err == nil:
 		recent = &r0
 	case !errors.Is(err, pgx.ErrNoRows):
-		statusCode, errMsg = lookupStatus(ctx, err, http.StatusInternalServerError, "could not check resolved plans")
+		statusCode, errMsg = readFailedStatus(ctx, "resolved plans", err)
 		return nil, statusCode, errMsg
 	}
 
@@ -317,7 +317,7 @@ func validateSceneTiming(
 			RowNumber: new(currentRow),
 		})
 		if err != nil {
-			return nil, http.StatusInternalServerError, "could not check pending plans"
+			return nil, failedStatus(ctx, "could not check pending plans", err), "could not check pending plans"
 		}
 		if len(pending) > 0 {
 			return nil, http.StatusConflict, "resolve pending plans on this row before setting a scene"
@@ -361,12 +361,12 @@ func requireSceneSituation(w http.ResponseWriter, raw string) (string, bool) {
 // races past the active-scene check; scenes_one_active_per_game (migration 026) is
 // what actually holds, so the loser reads as the same 409 the check gives, never a
 // 500. Before this, it was a 500.
-func respondCreateSceneErr(w http.ResponseWriter, err error) {
+func respondCreateSceneErr(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, errSceneAlreadyActive) {
 		respondErr(w, http.StatusConflict, errSceneAlreadyActive.Error())
 		return
 	}
-	respondErr(w, http.StatusInternalServerError, err.Error())
+	respondHTTPErr(w, r, err)
 }
 
 // errSceneAlreadyActive is the 409 for a scene started while one is active, whether
@@ -520,7 +520,7 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				if isUniqueViolation(cErr, "scenes_one_active_per_game") {
 					return errSceneAlreadyActive
 				}
-				return errors.New("could not create scene")
+				return fmt.Errorf("could not create scene: %w", cErr)
 			}
 			scene = sc
 			if len(peers) > 0 {
@@ -538,13 +538,13 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 					PeerAssetIds:        peerIDs,
 					ControllerPlayerIds: controllers,
 				}); iErr != nil {
-					return errors.New("could not record scene peers")
+					return fmt.Errorf("could not record scene peers: %w", iErr)
 				}
 			}
 			return nil
 		})
 		if err != nil {
-			respondCreateSceneErr(w, err)
+			respondCreateSceneErr(w, r, err)
 			return
 		}
 

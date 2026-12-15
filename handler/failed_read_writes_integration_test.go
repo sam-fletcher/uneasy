@@ -34,9 +34,10 @@ func (h *planLifecycle) postFailing(playerIdx int, query string, nth int, path s
 	assert.JSONEq(h.t, failedReadBody, rec.Body.String())
 }
 
-// postFailingAnyBody is postFailing for a route whose 500 still carries its own
-// message (respondInternalErr with the error text, a separate item): it checks
-// the status alone.
+// postFailingAnyBody is postFailing for a route whose 500 says words of its own
+// (respondInternalErr's "could not apply consented choices") rather than the
+// server's: it checks the status, and that the failed read's text is nowhere in
+// the body.
 func (h *planLifecycle) postFailingAnyBody(
 	playerIdx int, query string, nth int, path string, body any,
 ) *httptest.ResponseRecorder {
@@ -58,6 +59,7 @@ func (h *planLifecycle) postFailingAnyBody(
 
 	require.Truef(h.t, broken.ran, "%s never failed, so this tests nothing: %s", query, rec.Body)
 	assert.Equalf(h.t, http.StatusInternalServerError, rec.Code, "%s failed: %s", query, rec.Body)
+	assert.NotContains(h.t, rec.Body.String(), errReadFailed.Error(), "a 500 never carries the error's text")
 	return rec
 }
 

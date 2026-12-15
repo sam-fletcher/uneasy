@@ -81,6 +81,12 @@ func httpErr(status int, msg string) *httpError {
 	return &httpError{Status: status, Msg: msg}
 }
 
+// serverFailedMsg is what a player reads for a failure nobody wrote words for: the
+// client's own words for a 500 (messageForStatus, frontend/src/lib/api/client.ts).
+// The error goes to the log, never into the body: a driver's error can name the
+// database, its user and its host.
+const serverFailedMsg = "The server had a problem. Try again in a moment."
+
 // logFailure logs why a request is answering 500. A cancelled request (the player
 // closed the tab or moved on) fails whatever query it was running, and is nothing
 // to look into, so it logs at debug.
@@ -92,33 +98,48 @@ func logFailure(ctx context.Context, msg string, err error, attrs ...any) {
 	loggerFromContext(ctx).Log(ctx, level, msg, append([]any{"err", err}, attrs...)...)
 }
 
+// failedStatus logs why a request is failing and returns its 500, for code that
+// hands a status and a message back to be written. msg is what the player reads,
+// so it is a sentence written here, never the error's text.
+//
+// A 500 is named here and in read_failed.go alone (server_error_guard_test.go):
+// every one goes through respondInternalErr, respondHTTPErr, lookupStatus,
+// failedStatus or failedErr, so each logs its cause and none carries it.
+func failedStatus(ctx context.Context, msg string, err error) int {
+	logFailure(ctx, msg, err)
+	return http.StatusInternalServerError
+}
+
+// failedErr is failedStatus for code that returns its answer, inside InTx. Its
+// text is msg alone, so it is safe where a caller puts err.Error() in a 4xx.
+func failedErr(ctx context.Context, msg string, err error) error {
+	return httpErr(failedStatus(ctx, msg, err), msg)
+}
+
 // respondHTTPErr writes the response from err. If err (or anything in its
 // chain via errors.As) is a *httpError, the status and message come from it;
-// otherwise the response is 500 with err.Error() as the message.
+// otherwise the cause is logged and the response is 500 with serverFailedMsg.
 func respondHTTPErr(w http.ResponseWriter, r *http.Request, err error) {
 	if he, ok := errors.AsType[*httpError](err); ok {
 		respondErr(w, he.Status, he.Msg)
 		return
 	}
-	logFailure(r.Context(), "internal handler error", err)
-	respondErr(w, http.StatusInternalServerError, err.Error())
+	respondErr(w, failedStatus(r.Context(), "internal handler error", err), serverFailedMsg)
 }
 
-// respondInternalErr writes a 500 response with both a user-facing message
-// and the underlying error's text, and logs the full error server-side.
-// Use at sites that previously swallowed the cause:
+// respondInternalErr writes a 500 response with a user-facing message, and logs
+// the error that caused it. msg is a literal: the error's text is for the log.
 //
 //	if _, err := q.CreatePlan(...); err != nil {
 //	    respondInternalErr(w, r, "could not create plan", err)
 //	    return
 //	}
 //
-// Response body: {"error": "could not create plan: <err.Error()>"}
+// Response body: {"error": "could not create plan"}
 // Server log: level=ERROR msg="could not create plan" err=<err.Error()>
 //
 // For 4xx errors (validation, conflict, etc.) keep using respondErr — the
 // caller-facing message is the whole point and there is no err to log.
 func respondInternalErr(w http.ResponseWriter, r *http.Request, msg string, err error) {
-	logFailure(r.Context(), msg, err)
-	respondErr(w, http.StatusInternalServerError, msg+": "+err.Error())
+	respondErr(w, failedStatus(r.Context(), msg, err), msg)
 }

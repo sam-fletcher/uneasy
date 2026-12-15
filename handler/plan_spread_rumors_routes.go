@@ -227,13 +227,13 @@ func stashSecretRumor(
 	}
 	secret, err := createSecret(ctx, q, secretAsset.ID, preparerID, rumorText)
 	if err != nil {
-		return nil, httpErr(http.StatusInternalServerError, "could not stash secret rumor")
+		return nil, failedErr(ctx, "could not stash secret rumor", err)
 	}
 	if err := setPlanPreparationNotes(ctx, q, dbgen.SetPlanPreparationNotesParams{
 		ID:               plan.ID,
 		PreparationNotes: nil,
 	}); err != nil {
-		return nil, httpErr(http.StatusInternalServerError, "could not clear secret rumor note")
+		return nil, failedErr(ctx, "could not clear secret rumor note", err)
 	}
 	resData := loadResolutionData(plan.ResolutionData)
 	sr := resData.EnsureSpreadRumors()
@@ -241,7 +241,7 @@ func stashSecretRumor(
 	sr.SecretAssetID = &secretAsset.ID
 	sr.SecretID = &secret.ID
 	if err := saveResolutionData(ctx, q, plan.ID, resData); err != nil {
-		return nil, httpErr(http.StatusInternalServerError, "could not save secret rumor state")
+		return nil, failedErr(ctx, "could not save secret rumor state", err)
 	}
 	if refreshed, err := q.GetPlanByID(ctx, plan.ID); err == nil {
 		*plan = refreshed

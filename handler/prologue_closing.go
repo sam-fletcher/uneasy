@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -151,7 +152,7 @@ func ClosingReady(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			if sErr := tx.Q.SetClosingReady(ctx, dbgen.SetClosingReadyParams{
 				GameID: gameID, PlayerID: player.ID, Ready: body.Ready,
 			}); sErr != nil {
-				return errors.New("could not save readiness")
+				return fmt.Errorf("could not save readiness: %w", sErr)
 			}
 			if body.Ready {
 				return maybeAdvanceFromClosing(ctx, tx.Q, tx.Manager, gameID)
@@ -159,7 +160,7 @@ func ClosingReady(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return nil
 		})
 		if err != nil {
-			respondErr(w, http.StatusInternalServerError, err.Error())
+			respondHTTPErr(w, r, err)
 			return
 		}
 

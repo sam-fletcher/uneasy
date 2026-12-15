@@ -233,7 +233,10 @@ func (spHandler) ApplyChoice(
 			return err
 		}
 		if reason != "" {
-			return errors.New(reason)
+			// A refusal written for the player, not a failure: a stale client picked an
+			// option the board has since closed. It rode a 500's text before, which
+			// serverFailedMsg now keeps from the player.
+			return httpErr(http.StatusConflict, reason)
 		}
 	}
 
@@ -576,7 +579,7 @@ func applyCoOpt(
 		return err
 	}
 	if reason != "" {
-		return errors.New(reason)
+		return httpErr(http.StatusConflict, reason)
 	}
 
 	topCount := interferers[0].DiceCount
@@ -884,7 +887,7 @@ func spBreakSelfHandler(deps *PlanDeps) http.HandlerFunc {
 
 		by, err := breakerFor(ctx, deps.Q, plan, player.ID)
 		if err != nil {
-			respondLookup(ctx, w, err, http.StatusInternalServerError, "could not check who breaks")
+			respondReadFailed(ctx, w, "who breaks", err)
 			return
 		}
 		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, by)

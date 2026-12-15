@@ -40,7 +40,7 @@ func mdDraftChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		if plan.TargetedPlanID == nil {
-			respondErr(w, http.StatusInternalServerError, "demand has no targeted plan")
+			respondInternalErr(w, r, "demand has no targeted plan", fmt.Errorf("plan %d has none", plan.ID))
 			return
 		}
 
@@ -81,7 +81,7 @@ func mdDraftChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 
 		first, second, err := mdDraftPickers(ctx, deps.Q, plan.GameID, plan.PreparerID, target.PreparerID)
 		if err != nil {
-			respondErr(w, http.StatusInternalServerError, err.Error())
+			respondHTTPErr(w, r, err)
 			return
 		}
 		expected := first
@@ -182,7 +182,7 @@ func mdCounterDemandHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		if plan.TargetedPlanID == nil {
-			respondErr(w, http.StatusInternalServerError, "demand has no targeted plan")
+			respondInternalErr(w, r, "demand has no targeted plan", fmt.Errorf("plan %d has none", plan.ID))
 			return
 		}
 
@@ -387,7 +387,7 @@ func synthesizeCounterDemand(
 	}
 	existing, err := deps.Q.GetPlansTargeting(ctx, &target.ID)
 	if err != nil {
-		return nil, "could not check existing demands", http.StatusInternalServerError
+		return nil, "could not check existing demands", failedStatus(ctx, "could not check existing demands", err)
 	}
 	if mdAlreadyDemanded(existing) {
 		return nil, "another demand already targets that plan", http.StatusConflict
@@ -409,7 +409,7 @@ func synthesizeCounterDemand(
 		RowNumber: new(row),
 		RowOrder:  rowOrder,
 	}); err != nil {
-		return nil, "could not shift row order: " + err.Error(), http.StatusInternalServerError
+		return nil, "could not shift row order", failedStatus(ctx, "could not shift row order", err)
 	}
 
 	plan, err := deps.Q.CreatePlan(ctx, dbgen.CreatePlanParams{
@@ -422,14 +422,22 @@ func synthesizeCounterDemand(
 		PreparedAtRow: game.CurrentRow,
 	})
 	if err != nil {
-		return nil, "could not create counter-demand plan: " + err.Error(), http.StatusInternalServerError
+		return nil, "could not create counter-demand plan", failedStatus(
+			ctx,
+			"could not create counter-demand plan",
+			err,
+		)
 	}
 	err = setPlanTargetedPlan(ctx, deps.Q, dbgen.SetPlanTargetedPlanParams{
 		ID:             plan.ID,
 		TargetedPlanID: &target.ID,
 	})
 	if err != nil {
-		return nil, "could not persist counter-demand target: " + err.Error(), http.StatusInternalServerError
+		return nil, "could not persist counter-demand target", failedStatus(
+			ctx,
+			"could not persist counter-demand target",
+			err,
+		)
 	}
 	refreshed, err := deps.Q.GetPlanByID(ctx, plan.ID)
 	if err == nil {

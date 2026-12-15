@@ -14,7 +14,9 @@ package hub
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
+	"net"
 	"sync"
 	"time"
 
@@ -420,9 +422,7 @@ func (c *Client) writePump(ctx context.Context) {
 		case msg, ok := <-c.send:
 			if !ok {
 				// Hub closed the channel — shut down cleanly.
-				if err := c.conn.Close(websocket.StatusNormalClosure, ""); err != nil {
-					c.log.ErrorContext(ctx, "writePump: close connection", "error", err)
-				}
+				c.closeConn(ctx)
 				return
 			}
 			if err := c.conn.Write(ctx, websocket.MessageText, msg); err != nil {
@@ -439,12 +439,30 @@ func (c *Client) writePump(ctx context.Context) {
 				return
 			}
 		case <-ctx.Done():
-			if err := c.conn.Close(websocket.StatusNormalClosure, ""); err != nil {
-				c.log.ErrorContext(ctx, "writePump: close connection", "error", err)
-			}
+			c.closeConn(ctx)
 			return
 		}
 	}
+}
+
+// closeConn closes the connection with a normal closure and logs why it could not,
+// unless the player had already gone. A closed tab leaves readPump to see the close
+// frame first, so by the time this runs there is nothing left to close: the library
+// answers net.ErrClosed, or the peer's own close status when its close frame
+// crossed ours. Both are an ordinary disconnect, matched on the error and never on
+// its text. Anything else (a connection that broke under us, a write that timed out)
+// is still an error.
+func (c *Client) closeConn(ctx context.Context) {
+	err := c.conn.Close(websocket.StatusNormalClosure, "")
+	if err != nil && !alreadyClosed(err) {
+		c.log.ErrorContext(ctx, "writePump: close connection", "error", err)
+	}
+}
+
+// alreadyClosed reports whether err from Conn.Close says the connection had
+// already closed: net.ErrClosed, or the status of a close frame the peer sent.
+func alreadyClosed(err error) bool {
+	return errors.Is(err, net.ErrClosed) || websocket.CloseStatus(err) != -1
 }
 
 // handleCommand processes a message sent from the client (e.g. typing.start).

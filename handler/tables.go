@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -72,7 +73,7 @@ func CreateTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		err = inTx(ctx, s, manager, func(tx *PlanDeps) error {
 			g, gErr := tx.Q.CreateGame(ctx, code)
 			if gErr != nil {
-				return errors.New("could not create table")
+				return fmt.Errorf("could not create table: %w", gErr)
 			}
 			game = g
 
@@ -83,14 +84,14 @@ func CreateTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				IsFacilitator: true,
 			})
 			if pErr != nil {
-				return errors.New("could not create player")
+				return fmt.Errorf("could not create player: %w", pErr)
 			}
 			player = p
 
 			if sErr := tx.Q.SetPlayerSeatOrder(ctx, dbgen.SetPlayerSeatOrderParams{
 				ID: player.ID, SeatOrder: &seat,
 			}); sErr != nil {
-				return errors.New("could not set seat order")
+				return fmt.Errorf("could not set seat order: %w", sErr)
 			}
 			player.SeatOrder = &seat
 
@@ -98,20 +99,20 @@ func CreateTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				FacilitatorID: &player.ID,
 				ID:            game.ID,
 			}); fErr != nil {
-				return errors.New("could not set facilitator")
+				return fmt.Errorf("could not set facilitator: %w", fErr)
 			}
 			game.FacilitatorID = &player.ID
 
 			if tErr := db.SeedDefaultToneTopics(ctx, tx.Q, game.ID); tErr != nil {
-				return errors.New("could not seed tone topics")
+				return fmt.Errorf("could not seed tone topics: %w", tErr)
 			}
 			if mcErr := createMainCharacterPeer(ctx, tx.Q, tx.Manager, game.ID, player); mcErr != nil {
-				return errors.New("could not create main character")
+				return fmt.Errorf("could not create main character: %w", mcErr)
 			}
 			return nil
 		})
 		if err != nil {
-			respondErr(w, http.StatusInternalServerError, err.Error())
+			respondHTTPErr(w, r, err)
 			return
 		}
 
@@ -167,7 +168,7 @@ func JoinTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
-			respondErr(w, http.StatusInternalServerError, "could not check membership")
+			respondInternalErr(w, r, "could not check membership", err)
 			return
 		}
 
@@ -200,7 +201,7 @@ func JoinTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return jErr
 		})
 		if err != nil {
-			respondErr(w, http.StatusInternalServerError, err.Error())
+			respondHTTPErr(w, r, err)
 			return
 		}
 
@@ -223,12 +224,12 @@ func seatJoiner(
 		IsFacilitator: false,
 	})
 	if err != nil {
-		return dbgen.Player{}, errors.New("could not join table")
+		return dbgen.Player{}, fmt.Errorf("could not join table: %w", err)
 	}
 	if sErr := tx.Q.SetPlayerSeatOrder(ctx, dbgen.SetPlayerSeatOrderParams{
 		ID: player.ID, SeatOrder: &seat,
 	}); sErr != nil {
-		return player, errors.New("could not set seat order")
+		return player, fmt.Errorf("could not set seat order: %w", sErr)
 	}
 	player.SeatOrder = &seat
 
@@ -239,7 +240,7 @@ func seatJoiner(
 	}
 
 	if mcErr := createMainCharacterPeer(ctx, tx.Q, tx.Manager, game.ID, player); mcErr != nil {
-		return player, errors.New("could not create main character")
+		return player, fmt.Errorf("could not create main character: %w", mcErr)
 	}
 	return player, postJoinLine(ctx, tx, game, player)
 }
@@ -252,7 +253,7 @@ func seatJoiner(
 func postJoinLine(ctx context.Context, tx *PlanDeps, game dbgen.Game, player dbgen.Player) error {
 	hadPosts, err := tx.Q.GamePostExistsAfter(ctx, dbgen.GamePostExistsAfterParams{GameID: game.ID, ID: 0})
 	if err != nil {
-		return errors.New("could not read the table's feed")
+		return fmt.Errorf("could not read the table's feed: %w", err)
 	}
 	post, posted := writeSystemPost(ctx, tx.Q, game.ID, "lobby.joined", model.SeverityDefault,
 		playerDisplayName(ctx, tx.Q, player.ID)+" joined the table",
@@ -260,9 +261,9 @@ func postJoinLine(ctx context.Context, tx *PlanDeps, game dbgen.Game, player dbg
 	if !posted {
 		// writeSystemPost has warned about the insert. Here the join itself fails: a
 		// failed insert has already aborted this transaction, so the seat goes too.
-		loggerFromContext(ctx).ErrorContext(ctx, "join rolled back: its log line could not be written",
-			"game_id", game.ID, "player_id", player.ID)
-		return errors.New("could not post the join")
+		// The route logs the failure once, from this error.
+		return fmt.Errorf("join rolled back: its log line could not be written (game %d, player %d)",
+			game.ID, player.ID)
 	}
 	// Written like any post: a joiner who was up to date (the table had no post before
 	// theirs) leaves it with nothing unread. Anyone else keeps the marker where a new
@@ -271,9 +272,8 @@ func postJoinLine(ctx context.Context, tx *PlanDeps, game dbgen.Game, player dbg
 		if _, mErr := tx.Q.UpdateReadMarker(ctx, dbgen.UpdateReadMarkerParams{
 			RequestedID: post.ID, GameID: game.ID, PlayerID: player.ID,
 		}); mErr != nil {
-			loggerFromContext(ctx).ErrorContext(ctx, "join rolled back: could not mark the join read",
-				"game_id", game.ID, "player_id", player.ID, "err", mErr)
-			return errors.New("could not mark the join read")
+			return fmt.Errorf("join rolled back: could not mark the join read (game %d, player %d): %w",
+				game.ID, player.ID, mErr)
 		}
 	}
 	broadcastSystemPost(tx.Manager, game.ID, post)

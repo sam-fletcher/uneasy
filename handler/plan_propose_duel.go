@@ -429,7 +429,7 @@ func (pduelHandler) ApplyChoice(
 				fmt.Sprintf("asset %d is not one of the losing side's staked assets", assetID))
 		}
 		if _, err := deps.Q.GetAssetByID(ctx, assetID); err != nil {
-			return fmt.Errorf("asset %d not found", assetID)
+			return fmt.Errorf("asset %d not found: %w", assetID, err)
 		}
 		claim = append(claim, assetID)
 	}

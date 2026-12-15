@@ -445,7 +445,7 @@ func mdApplyRetarget(
 	ctx := r.Context()
 	targetHandler, ok := GetHandler(plan.PlanType)
 	if !ok {
-		respondErr(w, http.StatusInternalServerError, "no handler for target plan type")
+		respondInternalErr(w, r, "no handler for target plan type", fmt.Errorf("plan %d: %q", plan.ID, plan.PlanType))
 		return false
 	}
 	game, err := deps.Q.GetGameByID(ctx, plan.GameID)

@@ -370,7 +370,7 @@ func ReplaceMainCharacterWithNewPeer(s *db.Store, manager *hub.Manager) http.Han
 
 		asset, marginalia, err := createConscriptedMainCharacter(ctx, s, gameID, player.ID, name, margs)
 		if err != nil {
-			respondErr(w, http.StatusInternalServerError, err.Error())
+			respondHTTPErr(w, r, err)
 			return
 		}
 
@@ -471,7 +471,7 @@ func createConscriptedMainCharacter(
 			IsMainCharacter: true,
 		})
 		if caErr != nil {
-			return errors.New("could not create main character")
+			return fmt.Errorf("could not create main character: %w", caErr)
 		}
 		marginalia = make([]dbgen.Marginalium, 0, len(margs))
 		for i, text := range margs {
@@ -479,19 +479,19 @@ func createConscriptedMainCharacter(
 				AssetID: asset.ID, Position: int16(i + 1), Text: text,
 			})
 			if mErr != nil {
-				return errors.New("could not create marginalia")
+				return fmt.Errorf("could not create marginalia: %w", mErr)
 			}
 			marginalia = append(marginalia, m)
 		}
 		// The new main character is news to everyone but its creator, the owner
 		// (asset_news.go).
 		if nErr := recordAssetNews(ctx, q, asset.ID, newsArrived, nil, &ownerID); nErr != nil {
-			return errors.New("could not create main character")
+			return fmt.Errorf("could not create main character: %w", nErr)
 		}
 		if lErr := q.LeverageAllPlayerAssets(ctx, dbgen.LeverageAllPlayerAssetsParams{
 			OwnerID: ownerID, GameID: gameID,
 		}); lErr != nil {
-			return errors.New("could not leverage assets")
+			return fmt.Errorf("could not leverage assets: %w", lErr)
 		}
 		// Leveraged along with the rest, so the asset returned is as it now stands.
 		asset.IsLeveraged = true

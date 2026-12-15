@@ -305,7 +305,7 @@ func mwLoadWar(
 		if errors.Is(err, pgx.ErrNoRows) {
 			respondErr(w, http.StatusNotFound, "no war exists for this plan")
 		} else {
-			respondErr(w, http.StatusInternalServerError, "could not load war")
+			respondErr(w, failedStatus(ctx, "could not load war", err), "could not load war")
 		}
 		return dbgen.War{}, false
 	}

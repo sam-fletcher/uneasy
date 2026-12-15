@@ -90,16 +90,16 @@ func shakeUpTakeAsset(
 		return fmt.Errorf("asset not found: %w", err)
 	}
 	if asset.GameID != gameID {
-		return errors.New("target asset belongs to another game")
+		return httpErr(http.StatusConflict, "target asset belongs to another game")
 	}
 	if asset.AssetType != want {
-		return fmt.Errorf("target must be a %s asset", want)
+		return httpErr(http.StatusConflict, fmt.Sprintf("target must be a %s asset", want))
 	}
 	if asset.IsDestroyed {
-		return errors.New("asset is destroyed")
+		return httpErr(http.StatusConflict, "asset is destroyed")
 	}
 	if asset.OwnerID == spend.PlayerID {
-		return errors.New("cannot take your own asset")
+		return httpErr(http.StatusConflict, "cannot take your own asset")
 	}
 	oldOwner := asset.OwnerID
 	if _, err = takeAssetEffect(ctx, q, manager, gameID, asset.ID, oldOwner, spend.PlayerID); err != nil {
@@ -148,7 +148,11 @@ func validateShakeUpBreakTarget(
 	if targetMarginaliaID == nil {
 		blank, err := assetIsBlank(ctx, q, *targetAssetID)
 		if err != nil {
-			respondErr(w, http.StatusInternalServerError, "could not inspect the target asset")
+			respondErr(
+				w,
+				failedStatus(ctx, "could not inspect the target asset", err),
+				"could not inspect the target asset",
+			)
 			return false
 		}
 		if !blank {
@@ -239,13 +243,13 @@ func shakeUpBreakAsset(
 		return fmt.Errorf("asset not found: %w", err)
 	}
 	if asset.GameID != gameID {
-		return errors.New("target asset belongs to another game")
+		return httpErr(http.StatusConflict, "target asset belongs to another game")
 	}
 	if asset.AssetType != want {
-		return fmt.Errorf("target must be a %s asset", want)
+		return httpErr(http.StatusConflict, fmt.Sprintf("target must be a %s asset", want))
 	}
 	if asset.IsDestroyed {
-		return errors.New("asset is already destroyed")
+		return httpErr(http.StatusConflict, "asset is already destroyed")
 	}
 	var marginaliaID int64
 	if spend.TargetMarginaliaID != nil {
@@ -484,7 +488,7 @@ func shakeUpClaimTitle(
 	titleID := *spend.TargetTitleID
 	choice := gamepkg.TitleChoiceByID(titleID)
 	if choice == nil {
-		return errors.New("unknown title")
+		return httpErr(http.StatusConflict, "unknown title")
 	}
 	// Re-check uniqueness at commit: another player may have claimed this title
 	// while the spend was open.
@@ -493,7 +497,7 @@ func shakeUpClaimTitle(
 		return err
 	}
 	if claimed {
-		return errors.New("that title has already been claimed")
+		return httpErr(http.StatusConflict, "that title has already been claimed")
 	}
 	if spend.TargetAssetID == nil {
 		return errors.New("target_asset_id required")
@@ -503,14 +507,14 @@ func shakeUpClaimTitle(
 		return fmt.Errorf("asset not found: %w", err)
 	}
 	if asset.OwnerID != spend.PlayerID || asset.AssetType != model.AssetPeer || asset.IsDestroyed {
-		return errors.New("the title must be stamped on one of your own peers")
+		return httpErr(http.StatusConflict, "the title must be stamped on one of your own peers")
 	}
 	pos, err := findOpenMarginaliaPosition(ctx, q, asset.ID)
 	if err != nil {
 		return fmt.Errorf("inspect marginalia: %w", err)
 	}
 	if pos == 0 {
-		return errors.New("that peer has no free marginalia slot for a title")
+		return httpErr(http.StatusConflict, "that peer has no free marginalia slot for a title")
 	}
 
 	// The marginalia text is the player's freeform flavor; the title id is the
