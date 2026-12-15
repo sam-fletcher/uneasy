@@ -116,6 +116,30 @@ export function warsDraw(rowState: RowState, wars: readonly WarStateResponse[]):
 	return true;
 }
 
+/**
+ * Is `a` provably a later read of the same war than `b`? Only what can never go back is compared, in the
+ * order it can change: the game's row, then the war having ended, then the costs paid this row (they are
+ * only added to within a row), then the claims still open (only taken from, and only after the war has
+ * ended). A later read is never lower in the first of these that differs, so one that is higher there is
+ * the later of the two; where they agree (a peace vote, a join) nothing here can tell, and the answer is no.
+ *
+ * Two copies of a war come from separate reads, and either can be the older: the page's list of wars, read
+ * with the row state, and the panel's own read, which may still be on its way when the step moves.
+ */
+export function warIsLater(a: WarStateResponse, b: WarStateResponse): boolean {
+	const progress = (w: WarStateResponse) => [
+		w.current_row,
+		w.status === 'ended' ? 1 : 0,
+		w.battle_costs.length,
+		-w.open_claims.length,
+	];
+	const [pa, pb] = [progress(a), progress(b)];
+	for (let i = 0; i < pa.length; i++) {
+		if (pa[i] !== pb[i]) return pa[i] > pb[i];
+	}
+	return false;
+}
+
 /** Is the row currently blocked on a Make War obligation? */
 export function warGateActive(rowState: RowState | null | undefined): boolean {
 	return rowState != null && WAR_GATE_KINDS.has(rowState.kind);

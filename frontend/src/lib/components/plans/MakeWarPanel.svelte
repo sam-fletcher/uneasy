@@ -29,7 +29,7 @@
 	import { TABLE_RESYNCED, WAR_EVENTS } from '#lib/ws.js';
 	import { retryOnce } from '#lib/retryOnce.js';
 	import { ApiError, getWarState, type WarStateResponse, type WarParticipantInfo } from '#lib/api/index.js';
-	import { warCanExist, warPanelHidden } from '#lib/warGate.js';
+	import { warCanExist, warIsLater, warPanelHidden } from '#lib/warGate.js';
 	import { useSettledInPlay } from './war/sheetContext';
 	import { useLandRead } from '#lib/handOffContext.js';
 	import { inSendOrder } from '#lib/handOff.js';
@@ -146,9 +146,11 @@
 	// What the remount of the whole panel used to do when whose copy it is changed, now that only the copy
 	// part is rebuilt (copyOfKey): the war is read again. A socket that was away replays no events, so a
 	// returning tab's panel only learns the step moved from this (and from the page's resync, below);
-	// without it the next payer got "Your move" with no form. The war is kept, not emptied or taken from
-	// the page's list (which can be the older of the two), so the viewer's own move, drawn from it, keeps
-	// its pick. Whose copy it is also clears the copy's last error.
+	// without it the next payer got "Your move" with no form. The war is kept, not emptied, so the viewer's
+	// own move, drawn from it, keeps its pick. The page's list, read with the row state that moved the step,
+	// is used when it is provably the later of the two (warIsLater): the panel's own read is still on its
+	// way, and until it lands the heading would stand over the old war, with no Take button. Not otherwise:
+	// the list can be the older. Whose copy it is also clears the copy's last error.
 	let seenCopyOf = untrack(() => copyOfKey);
 	$effect.pre(() => {
 		const now = copyOfKey;
@@ -156,6 +158,8 @@
 		seenCopyOf = now;
 		untrack(() => {
 			actionError = '';
+			const pageWar = ctx.wars?.find((w) => w.origin_plan_id === plan?.id);
+			if (pageWar && war && warIsLater(pageWar, war)) war = pageWar;
 			void refreshWar(); // catches its own errors
 		});
 	});

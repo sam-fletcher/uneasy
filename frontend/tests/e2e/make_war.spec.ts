@@ -1698,3 +1698,68 @@ test('cost of battle: joining during an open peace proposal makes the joiner a v
 	).toEqual([g.ids.bob]);
 	await expect(carol.getByRole('button', { name: 'Accept' })).toBeVisible();
 });
+
+// A watcher's tab that sleeps through the step moving on wakes to a page whose resync reads the list of wars with
+// the new step in it, and lands it with the row state. The panel's own read follows, and can be slower than the
+// page's: the heading must not stand over the old war until it lands (it once did, with the claim in the page's
+// list and not in the panel's war). Every frame from the wake is read, with the panel's read held back.
+async function framesOfWake(page: Page) {
+	await page.evaluate(() => {
+		const w = window as unknown as { __wake: string[] };
+		w.__wake = [];
+		const has = (name: string) =>
+			[...document.querySelectorAll('.plan-panel button')].some((b) => (b.textContent ?? '').trim() === name);
+		const tick = () => {
+			const heading = document.querySelector('.step-heading')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+			const form = document.querySelector('[role="group"][aria-label="Your cost of battle"]') !== null;
+			w.__wake.push(`${heading} | take:${has('Take')} form:${form}`);
+			requestAnimationFrame(tick);
+		};
+		requestAnimationFrame(tick);
+	});
+	return async () => [...new Set(await page.evaluate(() => (window as unknown as { __wake: string[] }).__wake))];
+}
+
+async function wakeAfter(
+	browser: Parameters<typeof seedWarGame>[0],
+	pays: { surrender: boolean },
+): Promise<{ alice: Page; seen: () => Promise<string[]> }> {
+	const g = await game(browser);
+	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
+	expect(await frontPayer(g)).toBe('bob');
+	const alice = await g.ctx.alice.newPage();
+	const socket = await sleepySocket(alice);
+	await alice.goto(`/table/${g.gameID}`);
+	await expect(stepHeading(alice)).toContainText('bob');
+	await expect(alice.locator('.owed-line')).toHaveCount(2);
+	// The panel's own read is slower than the page's.
+	await alice.route(/\/api\/plans\/\d+\/war-state$/, async (route) => {
+		await new Promise((r) => setTimeout(r, 600));
+		await route.fallback().catch(() => {});
+	});
+	const seen = await framesOfWake(alice);
+	socket.sleep();
+	const res = await g.ctx.bob.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+		data: {
+			opponent_id: g.ids.alice,
+			choice: 'break_asset',
+			marginalia_id: (await assetNamed(g, "bob's holding")).marginalia[0].id,
+			surrender: pays.surrender,
+		},
+	});
+	expect(res.status(), await res.text()).toBe(200);
+	await alice.waitForTimeout(300);
+	await socket.wake();
+	return { alice, seen };
+}
+
+test('a watcher waking to the spoils of war gets the Take button in the first frame of the new step', async ({
+	browser,
+}) => {
+	const { alice, seen } = await wakeAfter(browser, { surrender: true });
+	await expect(alice.getByRole('button', { name: 'Take', exact: true })).toBeVisible({ timeout: 10_000 });
+	await alice.waitForTimeout(1000);
+	const frames = await seen();
+	const bare = frames.filter((f) => /spoils/i.test(f) && f.includes('take:false'));
+	expect(bare, `frames:\n${frames.join('\n')}`).toEqual([]);
+});
