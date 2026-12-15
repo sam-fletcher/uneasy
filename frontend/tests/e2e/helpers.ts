@@ -44,6 +44,37 @@ export function cleanupGameAfterEach(): (gameId: number) => void {
 	};
 }
 
+/**
+ * Waits until the table page has drawn from its first load, whatever the phase or the
+ * viewer. Call it before any check that something is ABSENT: "no such section" is true
+ * of a page that has drawn nothing yet, so it passes for nothing (the parting spec
+ * passed that way until a quick page drew the section it denied).
+ *
+ * Two steps, both needed:
+ *  1. A seat in the player row. It is on every table page at every width and in every
+ *     phase (lobby, Prologue, Main Event, Shake-Up, ended) and is filled from the first
+ *     load, never before it: the page is client-drawn, so until then the row is empty.
+ *     This is the proof the page has mounted at all.
+ *  2. "Loading…" gone. The page shows it until the whole first load has landed (the
+ *     game, then the plans, the record, the roll and the chat), and a full navigation
+ *     starts with no snapshot to draw from (`#lib/pageCache` holds one only for a
+ *     client-side return to a table). Absent is meaningful here because step 1 showed
+ *     the page is up: it would still be on screen if the load were not done.
+ *
+ * It is not for a table that is meant to fail to load (a refused or held fetch, a seat
+ * that does not exist): use `page.goto` there.
+ */
+export async function tableDrawn(page: Page): Promise<void> {
+	await expect(page.getByRole('navigation', { name: 'Players' }).getByRole('button').first()).toBeVisible();
+	await expect(page.locator('.center-message', { hasText: 'Loading…' })).toHaveCount(0);
+}
+
+/** `page.goto` to a table, then `tableDrawn`. */
+export async function openTable(page: Page, gameID: number): Promise<void> {
+	await page.goto(`/table/${gameID}`);
+	await tableDrawn(page);
+}
+
 /** The table page's three panes, by the names on their tabs. */
 export type Pane = 'Public Record' | 'Play' | 'Chat';
 
