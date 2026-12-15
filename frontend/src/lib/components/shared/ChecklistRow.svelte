@@ -75,10 +75,7 @@
 		children?: Snippet;
 	}
 
-	// `state` is destructured to another name deliberately: a variable called
-	// `state` in scope turns every `$state(…)` below into a store
-	// subscription on it, and the component fails at render with
-	// "store_get is not a function".
+	// Renamed: a binding called `state` fails `npm run check` (store_rune_conflict).
 	const {
 		title,
 		subtitle,

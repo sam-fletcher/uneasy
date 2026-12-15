@@ -32,7 +32,7 @@ These predicted most of the audit's findings, so check for them first.
 - **A WebSocket message carries no sender id,** so a client can't tell its own echo from another player's edit, and rapid optimistic writes replay themselves. Coalesce writes of a whole value and ignore your own echoes while a write is in flight, remembering what you sent so another player's edit still earns one catch-up fetch, as `lib/toneWrites.ts` does; on an error, resync from the server rather than rolling back.
 - **An effect that reads and writes the same state re-triggers and aborts.** Seed under `untrack`. [DRAFT_PEERS]
 - **Svelte trims whitespace at `{#if}` and `{#each}` boundaries.** "difficultyby 3" came from this; a guard test covers same-line cases. [notes/panel-polish]
-- **A prop named `state` breaks every `$state` rune in the file.** [LOBBY]
+- **A prop named `state` breaks every `$state` rune in the file.** `npm run check` fails it (`store_rune_conflict`). [LOBBY]
 - **`{@html}` output carries no scoping class,** so styles need `:global` under a scoped parent. [CHAT_VISUAL_HIERARCHY S4]
 - **A hover fill sticks after a tap.** Wrap hover in a hover-capable media query. [COLOR_ROLES]
 - **A banner that sets a fill must set its ink.** Only looking at 375px caught 1.1:1 contrast. [MAKE_DEMANDS_AUDIT D6]
