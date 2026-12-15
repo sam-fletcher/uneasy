@@ -7,6 +7,7 @@ import ExchangeCourtiersPanel from './ExchangeCourtiersPanel.svelte';
 import MakeIntroductionsPanel from './MakeIntroductionsPanel.svelte';
 import ProposeDecreePanel from './ProposeDecreePanel.svelte';
 import type { PlanContext } from './types';
+import { stepFoldersImported } from './stepFolderKit';
 import { text as htmlText } from '#lib/testing/html.js';
 
 // The five panels of the second batch (Clandestinely Liaise, Propose Decree,
@@ -54,6 +55,14 @@ function markupOf(file: string): string {
 		.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
 		.replace(/<!--[\s\S]*?-->/g, '');
 }
+
+describe('the five panels are read along with their step folders', () => {
+	it.each(PANELS)('%s', (file) => {
+		const frame = readFileSync(join(HERE, file), 'utf8');
+		const listed = STEP_FOLDERS[file] ? [STEP_FOLDERS[file]] : [];
+		expect(stepFoldersImported(frame), 'STEP_FOLDERS is out of date').toEqual(listed);
+	});
+});
 
 describe('the five panels draw no legacy chip or warning markup', () => {
 	it.each(PANELS)('%s', (file) => {
