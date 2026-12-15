@@ -94,24 +94,33 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   switch, navigating away) sends a report already pending and nothing else: it never
   marks an unread run as read. The tab and the column name both read the marker, so
   they clear together.
+- **The chat keeps one value for "has this been seen?": the newest post whose foot has been
+  on screen.** The read report goes up to it (never to the newest post, which may be below the
+  fold), the "N new below" chip counts what is newer, and the feed follows the tail only while
+  nothing is newer and the reader is within 150px of the foot. A post nobody can see drawn (an
+  edit "Hide edits" hides, one inside a folded scene or plan) neither blocks it nor counts as
+  unseen: it is seen when the post drawn before it is, as the folded group's header is. A post
+  taller than the feed counts once its foot is reached. The run of unread posts the feed first
+  landed on is the divider's "N new", not the chip's: the chip is for what arrives after. Scrolling
+  towards the foot, to within 150px of it, with a post below that has not been seen carries the
+  feed the rest of the way, so it is on screen when it is marked read; a scroll away from the foot
+  never does.
 - **A jump from the Public Record puts its post on screen, and the feed stops following the tail
   until the jump has settled.** Whatever the reader was doing (following new posts, scrolled up),
   and whether the post was loaded or the jump fetched a window around it, the post ends in view
   (`chat_jump_lands.spec.ts` waits for the scroll to settle and asserts the post is inside the
   feed, which `toBeVisible()` does not). While the jump scrolls the feed is not "near the bottom"
-  however the first stretch of a jump from the foot reads, and nothing is marked read: a post that
-  arrives meanwhile is not followed. When the scroll has settled (`scrollend`, or 1.2s) nothing
-  scrolls the reader: where the jump or their own hand left them is where they stay. Near the foot
-  they follow the tail again from the next post on, and what arrived is read up to once they are
-  there; a post that arrived below the fold waits under them with its "N new below" chip, unread,
-  until they go down to it: scrolling by hand back to within 150px of the foot (outside a
-  settling) turns following on and carries the feed the rest of the way, so what was below is on
-  screen when it is marked read. A send, the chip and Return to now end the jump's claim on the
-  feed: an older page that lands after them does not scroll back to its post. Return to now,
-  tapped while a jump is still scrolling, writes its scroll a frame after cancelling the jump's:
-  Chrome lets a smooth scroll take one more step after a write made in the same frame. Older
-  posts that land mid-jump scroll to the post again, and hold the reader's place by how far the
-  post under them moved, never by the feed's whole height.
+  however the first stretch of a jump from the foot reads: a post that arrives meanwhile is not
+  followed, which would cancel the jump. When the scroll has settled (`scrollend`, or 1.2s)
+  nothing scrolls the reader: where the jump or their own hand left them is where they stay.
+  Near the foot with everything seen they follow the tail again from the next post on; near it
+  with a post below the fold they have not seen, they do not, and it waits under them with its
+  chip, unread, until they go down to it. A send, the chip and Return to now end the jump's claim
+  on the feed: an older page that lands after them does not scroll back to its post. Return to
+  now, tapped while a jump is still scrolling, writes its scroll a frame after cancelling the
+  jump's: Chrome lets a smooth scroll take one more step after a write made in the same frame.
+  Older posts that land mid-jump scroll to the post again, and hold the reader's place by how far
+  the post under them moved, never by the feed's whole height.
 - **The Tones sheet has two shapes.** Before the Main Event it is the grid of tiles
   you set tones on. Once tones lock it lists only the topics someone set, grouped
   Include, Avoid detail, Never (a swatch and a word each), with one line counting
