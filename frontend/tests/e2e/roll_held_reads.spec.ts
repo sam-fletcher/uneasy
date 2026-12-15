@@ -17,6 +17,7 @@ test.afterEach(async () => {
 	for (const c of opened.splice(0)) await c.close().catch(() => {});
 });
 
+const ASSETS = /\/api\/tables\/\d+\/assets$/;
 const LINE = 'carol · interfere · no dice left';
 const region = (p: Page) => p.getByRole('region', { name: 'Dice roll' });
 const words = (text: string) => text.replace(/\s+/g, ' ');
@@ -68,7 +69,7 @@ test("a read of the assets that the roller's page gets after carol's leverage ev
 	const t = await sa.setUp(browser, track, opened, [0, 1, 2]);
 	const { alice } = t;
 	// Alice's cast makes her page read the assets again (refreshPlans), and carol's leverage follows at once.
-	const assets = await holdAnswers(alice.page, /\/api\/tables\/\d+\/assets$/);
+	const assets = await holdAnswers(alice.page, ASSETS);
 	await sa.openTables(t);
 	await expect(sa.methodsField(alice.page)).toBeVisible({ timeout: 10_000 });
 	assets.state.held = true;
@@ -82,6 +83,73 @@ test("a read of the assets that the roller's page gets after carol's leverage ev
 	// Read once, not retried: a page that put the old list back and fixed it later would still be wrong.
 	expect(words(await region(alice.page).innerText())).toContain(LINE);
 });
+
+// The page applies the assets answer in the tick it assigns it, after its other reads: the plans, the
+// plan tokens, the secrets. An event that comes between the answer landing and that assignment still
+// counts. Each order: the assets answer lands, carol's leverage runs, then ONE other read is let through.
+for (const [name, url] of [
+	['plan tokens', /\/plan-tokens$/],
+	['plans', /\/api\/tables\/\d+\/plans$/],
+] as const) {
+	test(`refreshPlans: the assets answer lands, then carol's leverage, then the ${name} read does not undo it`, async ({
+		browser,
+	}) => {
+		const t = await sa.setUp(browser, track, opened, [0, 1, 2]);
+		const { alice } = t;
+		const other = await holdAnswers(alice.page, url);
+		await sa.openTables(t);
+		await expect(sa.methodsField(alice.page)).toBeVisible({ timeout: 10_000 });
+		await sa.methodsField(alice.page).fill('I have been through the account books.');
+		await sa.learnedField(alice.page).fill('I have learned the holdfast sits on an old smugglers road.');
+		other.state.held = true;
+		const assetsIn = alice.page.waitForResponse((r) => ASSETS.test(r.url()));
+		await alice.page.getByRole('button', { name: 'Post & open the roll', exact: true }).click();
+		await assetsIn;
+		await expect(region(alice.page)).toBeVisible({ timeout: 10_000 });
+		await flush(alice.page);
+		const roll = await sa.activeRoll(alice.ctx.request, t.gameID);
+		other.state.held = false;
+		expect(other.state.count, 'refreshPlans read it, and that read is held').toBeGreaterThan(0);
+		await carolLeveragesEverything(t, roll.id);
+		await expect(region(alice.page)).toContainText(LINE);
+
+		await other.release();
+		expect(words(await region(alice.page).innerText())).toContain(LINE);
+	});
+}
+
+for (const [name, url] of [
+	['visible secrets', /\/secrets\/visible$/],
+	['assets', ASSETS],
+] as const) {
+	test(`a resync while a phase change is heard: the ${name} read landing after carol's leverage does not undo it`, async ({
+		browser,
+	}) => {
+		const t = await sa.setUp(browser, track, opened, [0, 1, 2]);
+		const { alice } = t;
+		// A phase.changed frame fed to alice's socket makes her page run loadGameState('live') with events live.
+		let push: ((message: string) => void) | null = null;
+		await alice.page.routeWebSocket(/\/ws$/, (ws) => {
+			ws.connectToServer();
+			push = (m) => ws.send(m);
+		});
+		const read = await holdAnswers(alice.page, url);
+		await sa.openTables(t);
+		const roll = await sa.castFromUI(t, 'I have learned the holdfast sits on an old smugglers road.');
+		await flush(alice.page);
+		read.state.held = true;
+		const stateIn = alice.page.waitForResponse((r) => /\/state$/.test(r.url()));
+		push!(JSON.stringify({ type: 'phase.changed', payload: { phase: 'main_event' } }));
+		await stateIn;
+		await expect.poll(() => read.state.count).toBeGreaterThan(0);
+		read.state.held = false;
+		await carolLeveragesEverything(t, roll.id);
+		await expect(region(alice.page)).toContainText(LINE);
+
+		await read.release();
+		expect(words(await region(alice.page).innerText())).toContain(LINE);
+	});
+}
 
 test("the answer to alice's cast, reaching her page after the roll's events, does not put the roll back as it was cast", async ({
 	browser,
