@@ -1232,6 +1232,177 @@ test('cost of battle: an outsider’s payment is dropped when its note is torn, 
 	expect((await assetNamed(g, "carol's artifact")).marginalia[0].is_torn).toBe(true);
 });
 
+/** One of this page's cost-of-battle payments, by API: `who` breaks `asset`'s note against `against`. */
+async function payBreak(g: WarGame, who: Who, against: Who, asset: string) {
+	const res = await g.ctx[who].request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+		data: {
+			opponent_id: g.ids[against],
+			choice: 'break_asset',
+			marginalia_id: (await assetNamed(g, asset)).marginalia[0].id,
+		},
+	});
+	expect(res.status(), await res.text()).toBe(200);
+}
+
+/** A page whose socket goes deaf (a phone asleep: nothing arrives, nothing is replayed), then reconnects. */
+async function sleepySocket(page: Page) {
+	let deaf = false;
+	let current: { close: (o: { code: number; reason: string }) => Promise<void> } | null = null;
+	await page.routeWebSocket(/\/ws$/, (socket) => {
+		current = socket;
+		const server = socket.connectToServer();
+		server.onMessage((m) => {
+			if (!deaf) socket.send(m);
+		});
+		socket.onMessage((m) => server.send(m));
+	});
+	return {
+		sleep: () => {
+			deaf = true;
+		},
+		wake: async () => {
+			deaf = false;
+			await current!.close({ code: 1001, reason: 'woke' });
+		},
+	};
+}
+
+// The war panel holds its own copy of the war, and re-reads it on a war event. A tab that was away has none
+// to replay, so what moves the step under it must make the panel read again: it was the remount of the
+// whole panel that did, until only the copy part was rebuilt.
+test('cost of battle: a payer whose tab slept through the last payment gets their form on waking', async ({
+	browser,
+}) => {
+	const g = await game(browser);
+	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
+	expect(await frontPayer(g)).toBe('bob');
+	const alice = await g.ctx.alice.newPage();
+	const socket = await sleepySocket(alice);
+	await alice.goto(`/table/${g.gameID}`);
+	await expect(stepHeading(alice)).toContainText('bob');
+	await expect(alice.locator('.owed-line')).toHaveCount(2);
+
+	socket.sleep();
+	await payBreak(g, 'bob', 'alice', "bob's holding");
+	await alice.waitForTimeout(500);
+	await socket.wake();
+
+	await expect(stepHeading(alice)).not.toContainText('bob', { timeout: 15_000 });
+	await expect(alice.getByRole('group', { name: 'Your cost of battle' })).toBeVisible({ timeout: 10_000 });
+	await expect(alice.locator('.owed-line')).toHaveCount(1);
+});
+
+test('cost of battle: an outsider’s pick survives her tab waking to a payer who has changed', async ({ browser }) => {
+	const g = await game(browser);
+	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
+	const carol = await g.ctx.carol.newPage();
+	const socket = await sleepySocket(carol);
+	await carol.goto(`/table/${g.gameID}`);
+	await carol.getByRole('button', { name: 'Join alice', exact: true }).click();
+	await carol
+		.getByRole('group', { name: 'Your payment against bob' })
+		.locator('.card', { hasText: "carol's holding" })
+		.locator('.m-tap')
+		.click();
+	await expect(carol.getByRole('button', { name: 'Join alice’s side' })).toBeEnabled();
+
+	socket.sleep();
+	await payBreak(g, 'bob', 'alice', "bob's holding");
+	await carol.waitForTimeout(500);
+	await socket.wake();
+
+	await expect(stepHeading(carol)).toContainText('alice', { timeout: 15_000 });
+	await afterTwoFrames(carol);
+	await expect(carol.getByRole('button', { name: 'Join alice’s side' })).toBeEnabled();
+});
+
+// What one player's panel said belongs to that player's step, not to the next payer's copy.
+test('cost of battle: a payment whose answer was lost leaves no error in the next payer’s copy', async ({
+	browser,
+}) => {
+	const g = await game(browser);
+	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
+	const bob = await g.ctx.bob.newPage();
+	await bob.goto(`/table/${g.gameID}`);
+	// The server takes the payment; the answer never reaches bob.
+	await bob.route(/pay-battle-cost/, async (route) => {
+		await route.fetch();
+		await route.abort();
+	});
+	const form = costForm(bob);
+	await form.getByRole('button', { name: 'alice', exact: true }).click();
+	await tearMarginalia(bob, "bob's holding");
+	await form.getByRole('button', { name: 'Pay cost' }).click();
+	await expect(stepHeading(bob)).toContainText('alice', { timeout: 10_000 });
+	await afterTwoFrames(bob);
+	await expect(bob.locator('.plan-panel').getByRole('alert')).toHaveCount(0);
+});
+
+test('cost of battle: an outsider’s refused Join shows beside her move, and not in the next payer’s copy', async ({
+	browser,
+}) => {
+	const g = await game(browser);
+	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
+	const carol = await g.ctx.carol.newPage();
+	await carol.goto(`/table/${g.gameID}`);
+	await carol.route(/join-war/, (route) =>
+		route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'REFUSED BY TEST' }) }),
+	);
+	await carol.getByRole('button', { name: 'Join alice', exact: true }).click();
+	await carol
+		.getByRole('group', { name: 'Your payment against bob' })
+		.locator('.card', { hasText: "carol's holding" })
+		.locator('.m-tap')
+		.click();
+	await carol.getByRole('button', { name: 'Join alice’s side' }).click();
+	const refused = carol.getByText('REFUSED BY TEST');
+	await expect(refused).toBeVisible();
+	// It is drawn with her own move: outside the copy, which is greyed and inert.
+	expect(await refused.evaluate((e) => e.closest('.own-moves') != null)).toBe(true);
+
+	await payBreak(g, 'bob', 'alice', "bob's holding");
+	await expect(stepHeading(carol)).toContainText('alice', { timeout: 10_000 });
+	await afterTwoFrames(carol);
+	// Still her own, in normal colours: the nearest copy switch around it is her move's own "off".
+	expect(await refused.evaluate((e) => e.closest('[data-watching]')?.getAttribute('data-watching'))).toBe('off');
+	await expect(refused).toHaveCount(1); // hers, beside her move, until she acts again
+});
+
+test('cost of battle: a picked asset that is leveraged elsewhere drops out of an outsider’s leverage payment', async ({
+	browser,
+}) => {
+	const g = await game(browser);
+	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
+	const carol = await g.ctx.carol.newPage();
+	await carol.goto(`/table/${g.gameID}`);
+	await carol.getByRole('button', { name: 'Join alice', exact: true }).click();
+	const pay = carol.getByRole('group', { name: 'Your payment against bob' });
+	await pay.getByRole('button', { name: 'Leverage two' }).click();
+	for (const name of ["carol's holding", "carol's artifact"]) {
+		await pay.locator('.card', { hasText: name }).getByRole('checkbox').first().click();
+	}
+	const button = carol.getByRole('button', { name: 'Join alice’s side' });
+	await expect(button).toBeEnabled();
+
+	// Something unrelated changing assets keeps the payment.
+	const torn = await g.ctx.alice.request.post('/api/dev/tear-marginalia', {
+		data: { asset_id: (await assetNamed(g, "alice's resource")).id, position: 1, player_id: g.ids.alice },
+	});
+	expect(torn.ok(), await torn.text()).toBeTruthy();
+	await carol.waitForTimeout(1500);
+	await expect(button).toBeEnabled();
+
+	// One of the two is leveraged for something else: the payment is no longer one the server takes.
+	const leveraged = await g.ctx.carol.request.post(
+		`/api/dev/assets/${(await assetNamed(g, "carol's artifact")).id}/leverage`,
+	);
+	expect(leveraged.ok(), await leveraged.text()).toBeTruthy();
+	await expect(button).toBeDisabled();
+	await expect(pay.locator('.card', { hasText: "carol's artifact" })).toHaveCount(0);
+});
+
+// Pins what the row moving on does (the takeover goes with the pick); it passes with or without the key's
+// move, so it is not this change's evidence.
 test('cost of battle: the row moving on takes an outsider’s pick; it does not come back when the cost next falls due', async ({
 	browser,
 }) => {

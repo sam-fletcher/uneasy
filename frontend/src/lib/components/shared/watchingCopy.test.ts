@@ -226,6 +226,8 @@ describe("a war's copy is keyed on whose copy it is, and the viewer's own move i
 		expect(panel.indexOf('{/key}')).toBeLessThan(panel.indexOf('class="own-moves"'));
 	});
 
+	// A scan for one spelling: `{#key takeoverCtx.currentPlayerID}` would get past it. The e2e spec "an
+	// outsider’s Join pick and payment survive the payer changing" (make_war.spec.ts) is the real guard.
 	it("the page keys no war panel on whose copy it is (that would rebuild the viewer's Join pick)", () => {
 		const page = src('phases/MainEventView.svelte');
 		const takeovers = page.slice(page.indexOf('{:else if warGateTakeover}'), page.indexOf('{:else if activeScene'));

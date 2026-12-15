@@ -71,7 +71,11 @@
 		untrack(() => ctx.wars?.find((w) => w.origin_plan_id === plan?.id) ?? null),
 	);
 	let warError = $state('');
+	// What the panel's own controls report (a payment, a peace vote, a claim), drawn in the copy part and
+	// cleared when the copy moves on, as the remount used to. The viewer's own move reports apart
+	// (`ownError`), beside that move, so a refused Join is never drawn inside the next payer's copy.
 	let actionError = $state('');
+	let ownError = $state('');
 
 	const planMW = $derived(plan ? (parseResolutionData(plan).make_war ?? {}) : {});
 	const delayRevealID = $derived(planMW.delay_reveal_id ?? null);
@@ -125,6 +129,29 @@
 		}
 	}
 
+	// Whose copy this is, null on the viewer's own screen: what the copy part of the panel is keyed on.
+	const copyOfKey = $derived(ctx.copy ? ctx.currentPlayerID : null);
+
+	// What the remount of the whole panel used to do when whose copy it is changed, now that only the copy
+	// part is rebuilt (copyOfKey): the war is read again, from the page's own list first. A socket that was
+	// away replays no events, so a returning tab's panel only learns the step moved from this; without
+	// it the next payer got "Your move" with no form. `$effect.pre`, so the list lands in the frame the copy
+	// is rebuilt in, never bob's war under alice's heading. The war is kept (not emptied) when the page
+	// holds none, so the viewer's own move, drawn from it, keeps its pick. Whose copy it is also clears
+	// the copy's last error.
+	let seenCopyOf = untrack(() => copyOfKey);
+	$effect.pre(() => {
+		const now = copyOfKey;
+		if (now === seenCopyOf) return;
+		seenCopyOf = now;
+		untrack(() => {
+			actionError = '';
+			const held = ctx.wars?.find((w) => w.origin_plan_id === plan?.id);
+			if (held) war = held;
+			void refreshWar(); // catches its own errors
+		});
+	});
+
 	useWindowEvents(WAR_EVENTS, () => {
 		void refreshWar(); /* catches its own errors */
 	});
@@ -173,15 +200,19 @@
 	const viewerSeats = $derived(viewerView.viewerSeats);
 	const viewerVote = $derived(viewerView.viewerVote);
 	const viewerMayJoin = $derived(viewerView.mayJoin);
-	// Whose copy this is, null on the viewer's own screen: what the copy part of the panel is keyed on.
-	const copyOfKey = $derived(ctx.copy ? ctx.currentPlayerID : null);
 
 	// Nothing to show once the plan has resolved and the war has ended, unless
 	// a surrender claim is still open (see warPanelHidden).
 	const shouldHide = $derived(isWarView && warPanelHidden(plan, war));
 
-	const setActionError = (msg: string) => {
-		actionError = msg;
+	// A report from a control of the copy, kept only while that copy is the one drawn: the answer to a payment
+	// can arrive after the step has moved on (the server sends the row state first), from a control that is
+	// gone, and must not be drawn in the next payer's copy.
+	const reportFor = (copyOf: number | null) => (msg: string) => {
+		if (copyOf === copyOfKey) actionError = msg;
+	};
+	const setOwnError = (msg: string) => {
+		ownError = msg;
 	};
 
 	// In a war's sheet while the play area is settling this war (a cost, a vote or a
@@ -254,7 +285,7 @@
 					{amFullParticipant}
 					waitsOnOlder={war?.waits_on_older_war ?? false}
 					onChanged={refreshWar}
-					setError={setActionError}
+					setError={reportFor(copyOfKey)}
 				/>
 			{/if}
 
@@ -269,7 +300,7 @@
 					{players}
 					{assets}
 					onChanged={refreshWar}
-					setError={setActionError}
+					setError={reportFor(copyOfKey)}
 				/>
 			{/if}
 
@@ -283,7 +314,7 @@
 					{amFullParticipant}
 					settledInPlay={pointToPlay}
 					onChanged={refreshWar}
-					setError={setActionError}
+					setError={reportFor(copyOfKey)}
 				/>
 
 				<WarStatus
@@ -296,7 +327,7 @@
 					begun={plan.row_number != null}
 					settledInPlay={pointToPlay}
 					onChanged={refreshWar}
-					setError={setActionError}
+					setError={reportFor(copyOfKey)}
 				/>
 			{/if}
 		{/key}
@@ -319,8 +350,9 @@
 					currentPlayerID={viewerID}
 					begun={plan.row_number != null}
 					onChanged={refreshWar}
-					setError={setActionError}
+					setError={setOwnError}
 				/>
+				{#if ownError}<ErrorText message={ownError} variant="panel" />{/if}
 			</div>
 		{/if}
 	</div>

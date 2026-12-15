@@ -170,6 +170,9 @@
 			await onSubmit(current);
 			sent?.();
 			reset();
+		} catch {
+			// The parent's handler has already said what went wrong (it throws so that the form is not reset): the
+			// form keeps what was picked. Left uncaught it was a rejection nothing handled.
 		} finally {
 			busy = false;
 		}
