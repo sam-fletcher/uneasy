@@ -286,6 +286,13 @@ points-values:
 # a finding. Move it into a _test.go file (as reminderBodyFor was), or delete
 # it if nothing needs it. Don't add -test to silence a finding: that hides
 # every dead helper that still has a lingering test.
+#
+# Two limits. It sees only the files this platform builds (GOOS, GOARCH and
+# build tags), so code behind another platform's tag is never checked. And a
+# package that only tests import (a shared test-helper package, say) has all
+# its functions flagged, and "move it into a _test.go file" cannot work for it,
+# because a _test.go file is not importable by another package's tests. That
+# case has no answer here yet: stop and ask, rather than add -test.
 deadcode:
 	@out=$$(go run golang.org/x/tools/cmd/deadcode@v0.53.0 ./...) || { \
 		echo "deadcode: the tool failed to run, so nothing was checked"; exit 1; }; \

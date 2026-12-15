@@ -167,7 +167,7 @@ test('a two-round spend: announce, sealed picks, a pick taken back, a second rou
 		await expect(page.locator('.spend-phrase')).toContainText('announced: Take a peer asset');
 	}
 	await expect(stepHeading(spender)).toHaveText(/^Waiting\s+on\s+.*\.\s+React\s+to\s+the\s+choice$/);
-	await expectHeading(reactA, /^Your move.*\. React to the choice$/);
+	await expectHeading(reactA, /^Your\s+move.*\.\s+React\s+to\s+the\s+choice$/);
 
 	// The reactor's sections, in the decided order, and no "round" until a second one opens.
 	const subs = await reactA.locator('.spend-panel .sub-heading').allTextContents();

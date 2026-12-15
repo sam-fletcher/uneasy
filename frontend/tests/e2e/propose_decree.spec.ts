@@ -406,7 +406,7 @@ test('mar: the council amends lowest power first, one at a time; the law is enac
 
 	// Lowest power first: carol (rank 2), then bob (rank 1). The preparer doesn't amend.
 	await expect.poll(async () => (await decreeState(g, planID)).amendment_order).toEqual([g.ids.carol, g.ids.bob]);
-	await expectHeading(carol, /^Your move(?: · also .+)?\. Amend the law$/);
+	await expectHeading(carol, /^Your\s+move(?:\s+·\s+also\s+.+)?\.\s+Amend\s+the\s+law$/);
 	// The others see carol's own amend screen as a copy, her button greyed out.
 	await expect(alice.getByRole('button', { name: 'Submit amendment' })).toBeDisabled();
 	await expect(bob.getByRole('button', { name: 'Submit amendment' })).toBeDisabled();

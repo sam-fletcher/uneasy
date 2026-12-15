@@ -21,8 +21,38 @@ const SPACE = String.raw`/ |\\x20|\\u0020|\\u\{20\}|\\040/i`;
 // Playwright, so a space in it is fine.
 const OWN_USE =
 	':not(:matches(MemberExpression > .object, CallExpression[callee.property.name=/^(replace|replaceAll|match|matchAll|split|search|test|exec)$/] > .arguments))';
+// Likewise the text a string method looks for: new RegExp(name.replace(' ', '\\s+')) is
+// already right, and its ' ' is not part of the pattern.
+const LOOKED_FOR =
+	':not(CallExpression[callee.property.name=/^(replace|replaceAll|split|includes|indexOf|startsWith|endsWith)$/] > .arguments:first-child)';
 const REGEX_LITERAL = `Literal[regex.pattern=${SPACE}]${OWN_USE}`;
 const REGEXP_CALL = `:matches(NewExpression, CallExpression)[callee.name="RegExp"]${OWN_USE}`;
+const SPACED_TEXT = `:matches(Literal[value=${SPACE}]${LOOKED_FOR}, TemplateElement[value.raw=${SPACE}])`;
+
+// Where a reader's pattern can be: its arguments (or a filter's value), never what comes
+// before the call. expect(page.getByRole('button', { name: /Pay now/ })).toHaveText('Pay now')
+// holds a spaced regex, but in the role name, which Playwright normalises.
+// `inside` is the compound selector of the node, `rest` what must follow it.
+/**
+ * @param {string} reader
+ * @param {string} field
+ * @param {string} inside
+ * @param {string} [rest]
+ */
+const within = (reader, field, inside, rest = '') => [
+	`${reader} > ${inside}.${field}${rest}`,
+	`${reader} > .${field} ${inside}${rest}`,
+];
+const READERS = [
+	{
+		field: 'arguments',
+		reader: `CallExpression:matches([callee.property.name=${RAW_TEXT_READERS}], [callee.property.value=${RAW_TEXT_READERS}], [callee.name=/^expectHeading$/])`,
+	},
+	{
+		field: 'value',
+		reader: `Property:matches([key.name=${RAW_TEXT_FILTERS}], [key.value=${RAW_TEXT_FILTERS}])`,
+	},
+];
 
 export default ts.config(
 	// Generated or vendored output: none of it is ours to lint.
@@ -98,31 +128,33 @@ export default ts.config(
 	//
 	// A "reader" is a call or filter that matches a regex against raw text:
 	// getByText, getByLabel, toHaveText, toContainText (also through a quoted
-	// ['name']), and the hasText and hasNotText filters (also with a quoted key).
-	// A spaced pattern anywhere inside a reader fails: a regex literal, or a
-	// RegExp(...) with or without `new`, whose first argument holds a space in a
-	// string, a template or a concatenation, in an array or a ternary.
+	// ['name']), the helper expectHeading (it hands its pattern to toHaveText), and
+	// the hasText and hasNotText filters (also with a quoted key). A spaced pattern
+	// anywhere in a reader's arguments, or a filter's value, fails: a regex literal,
+	// or a RegExp(...) with or without `new`, whose first argument holds a space in
+	// a string, a template or a concatenation, in an array or a ternary. What comes
+	// before the call is not looked at: a role name ahead of .toHaveText( is
+	// normalised by Playwright, so a spaced regex there is fine.
 	//
-	// NOT covered: a pattern held in a variable and passed by name, and a regex
-	// built from another regex's .source.
+	// NOT covered: a pattern held in a variable and passed by name; a regex built
+	// from another regex's .source; toMatch on a string read with textContent() or
+	// allTextContents() (it is plain JS on raw text, and the same spec lines match
+	// API bodies with spaces on purpose, so it stays a call for the author); and a
+	// new helper that wraps one of the readers (add its name to the list above).
 	{
 		files: ['tests/e2e/**/*.ts'],
 		rules: {
 			'no-restricted-syntax': [
 				'error',
-				...[
-					`CallExpression:matches([callee.property.name=${RAW_TEXT_READERS}], [callee.property.value=${RAW_TEXT_READERS}])`,
-					`Property:matches([key.name=${RAW_TEXT_FILTERS}], [key.value=${RAW_TEXT_FILTERS}])`,
-				]
-					.flatMap((reader) => [
-						`${reader} ${REGEX_LITERAL}`,
-						`${reader} ${REGEXP_CALL} > Literal.arguments:first-child[value=${SPACE}]`,
-						`${reader} ${REGEXP_CALL} > .arguments:first-child :matches(Literal[value=${SPACE}], TemplateElement[value.raw=${SPACE}])`,
-					])
-					.map((selector) => ({
-						selector,
-						message: 'A regex reads the raw DOM text, line breaks included: write \\s+ for a space.',
-					})),
+				...READERS.flatMap(({ field, reader }) => [
+					...within(reader, field, REGEX_LITERAL),
+					// The pattern is a RegExp(...) call: its first argument holds the space.
+					...within(reader, field, REGEXP_CALL, ' > Literal.arguments:first-child[value=' + SPACE + ']'),
+					...within(reader, field, REGEXP_CALL, ` > .arguments:first-child ${SPACED_TEXT}`),
+				]).map((selector) => ({
+					selector,
+					message: 'A regex reads the raw DOM text, line breaks included: write \\s+ for a space.',
+				})),
 			],
 		},
 	},

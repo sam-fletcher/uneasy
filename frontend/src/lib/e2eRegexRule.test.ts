@@ -59,6 +59,7 @@ describe('the e2e regex rule', () => {
 			['getByText', (p) => `page.getByText(${p})`],
 			['getByLabel', (p) => `page.getByLabel(${p})`],
 			['a quoted getByText', (p) => `page['getByText'](${p})`],
+			['expectHeading', (p) => `await expectHeading(page, ${p})`],
 			['toHaveText', (p) => `await expect(loc).toHaveText(${p})`],
 			['toHaveText with options', (p) => `await expect(loc).toHaveText(${p}, { timeout: 1 })`],
 			['toContainText', (p) => `await expect(loc).toContainText(${p})`],
@@ -111,6 +112,8 @@ describe('the e2e regex rule', () => {
 			'new RegExp(name)',
 			"new RegExp(name, 'a b')", // a flags string is not a pattern
 			"x.replace(/^(a|b) /, '')", // the spec's own string handling, never sent to Playwright
+			"new RegExp(name.replace(' ', '\\\\s+'))", // the space is what is looked for, not the pattern
+			"new RegExp(name.split(' ').join('\\\\s+'))",
 			"x.replace(new RegExp('a b'), '')",
 			"/a b/.test(x) ? 'a' : 'b'",
 		];
@@ -121,6 +124,19 @@ describe('the e2e regex rule', () => {
 				});
 			}
 		}
+
+		// Before the call is not the call's pattern: a role name is normalised by Playwright.
+		it('does not look at what comes before the reader', () => {
+			expect(caught("await expect(page.getByRole('button', { name: /Pay now/ })).toHaveText('Pay now')")).toBe(0);
+			expect(caught("await expect(page.getByRole('button', { name: /Pay now/ })).toContainText(/Pay\\s+now/)")).toBe(0);
+			expect(caught("page.getByRole('button', { name: /Pay now/ }).getByText('Pay now')")).toBe(0);
+			expect(caught("page.getByRole('button', { name: new RegExp('Pay now') }).getByText(/pay/)")).toBe(0);
+			expect(caught("page.getByRole('row', { name: /Pay now/ }).filter({ hasText: 'x' })")).toBe(0);
+			expect(caught("page.getByRole('row', { name: /Pay now/ }).getByLabel('x')")).toBe(0);
+			// ...but the same call with a spaced pattern of its own is caught.
+			expect(caught("await expect(page.getByRole('button', { name: /Pay now/ })).toHaveText(/Pay now/)")).toBe(1);
+			expect(caught("page.getByRole('button', { name: /Pay now/ }).getByText(/Pay now/)")).toBe(1);
+		});
 
 		it('leaves a spaced regex outside a reader alone', () => {
 			expect(caught('const re = /a b/; expect(re.test(x)).toBe(true)')).toBe(0);

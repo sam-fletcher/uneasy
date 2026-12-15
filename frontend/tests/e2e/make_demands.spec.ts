@@ -98,7 +98,7 @@ test('the narration comes before the roll: bob says why, alice and carol watch h
 
 	// No roll yet, and the table waits on the demander alone.
 	expect((await H.call(f.api.alice, 'get', `/api/tables/${f.gameID}/rolls/active`)).roll).toBeNull();
-	await expectHeading(pages.bob, /^Your move\. State the demand$/);
+	await expectHeading(pages.bob, /^Your\s+move\.\s+State\s+the\s+demand$/);
 	await expectHeading(pages.alice, 'Waiting on bob. State the demand');
 	await expectHeading(pages.carol, 'Waiting on bob. State the demand');
 	for (const n of H.PLAYERS) await expectWaitingOn(pages[n], ['bob'], n);
@@ -190,7 +190,7 @@ test('the draft: duds are greyed with a reason while a live option remains, and 
 	const second = first === 'alice' ? 'bob' : 'alice';
 	const [pick, other] = [pages[first], pages[second]];
 
-	await expectHeading(pick, /^Your move(?: · also .+)?\. Draft pick$/);
+	await expectHeading(pick, /^Your\s+move(?:\s+·\s+also\s+.+)?\.\s+Draft\s+pick$/);
 	await expectHeading(other, `Waiting on ${first}. Draft pick`);
 	await expectHeading(pages.carol, `Waiting on ${first}. Draft pick`);
 	// Everyone who is not picking sees the picker's own screen as a copy: the same four cards and the
@@ -239,7 +239,7 @@ test('the draft: duds are greyed with a reason while a live option remains, and 
 	await expect(card(pages.carol, 'Control leverage')).toContainText(`Taken by ${first}`);
 
 	// The second picker takes the other live option; now only duds remain.
-	await expectHeading(other, /^Your move(?: · also .+)?\. Draft pick$/);
+	await expectHeading(other, /^Your\s+move(?:\s+·\s+also\s+.+)?\.\s+Draft\s+pick$/);
 	await card(other, 'Perform steps').click();
 	await other.getByRole('button', { name: 'Pick option' }).click();
 	await expect.poll(async () => (await draftOf(f)).length).toBe(2);

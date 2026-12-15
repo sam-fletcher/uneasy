@@ -340,7 +340,7 @@ test('mar: each peer gets a different fate, and the people who owe marginalia ar
 	await expect(alice.getByText('(1 remaining):')).toBeVisible({ timeout: 10_000 });
 	// One step at a time (owner, 2026-12-02): alice still has a fate to settle, so the table waits
 	// on her alone, even though bob is already named to write the first peer. Bob has no form yet.
-	await expectHeading(alice, /^Your move\. Settle each newcomer$/);
+	await expectHeading(alice, /^Your\s+move\.\s+Settle\s+each\s+newcomer$/);
 	await expectHeading(bob, 'Waiting on alice. Settle each newcomer');
 	await expectHeading(carol, 'Waiting on alice. Settle each newcomer');
 	await expect(bob.getByPlaceholder('A description, a function, a fun fact, or something more poetic…')).toHaveCount(0);
@@ -382,7 +382,7 @@ test('mar: each peer gets a different fate, and the people who owe marginalia ar
 	// The wait moves from the preparer to the two authors (alice no longer owes a step).
 	await expectWaitingOn(alice, ['bob', 'carol'], 'alice');
 	await expectHeading(alice, 'Waiting on bob and carol. Describe a newcomer');
-	await expectHeading(bob, /^Your move(?: · also .+)?\. Describe a newcomer$/);
+	await expectHeading(bob, /^Your\s+move(?:\s+·\s+also\s+.+)?\.\s+Describe\s+a\s+newcomer$/);
 	await expectNoGates(alice);
 
 	// Bob and carol are each asked for the marginalia they owe; alice is not.

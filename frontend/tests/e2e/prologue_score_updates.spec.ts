@@ -220,7 +220,7 @@ test('a claimed tile reads "held by", and no board line says who is level while 
 	await expect(detail).toContainText('Claimed by alice');
 	const text = (await detail.locator('.detail-card-text').allTextContents()).join(' | ');
 	expect(text).toMatch(/held by\s+alice/i);
-	expect(text).not.toMatch(/now held/i);
+	expect(text).not.toMatch(/now\s+held/i);
 	// A claimed tile draws its own-asset row with the track word and no number, as its card rows do.
 	const own = detail.locator('.detail-card-row').first();
 	await expect(own.locator('.detail-track')).toHaveText('ESTEEM');

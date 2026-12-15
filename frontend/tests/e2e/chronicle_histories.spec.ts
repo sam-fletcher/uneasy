@@ -402,7 +402,7 @@ test('mar: every player, the preparer included, chooses exactly one; the plan wa
 	await pickMarginalia(bob, "bob's artifact", 'a second, kept note');
 	await bob.getByRole('button', { name: 'Submit choice' }).click();
 	// Bob is done: he now sees the first player still owed, as a copy.
-	await expectHeading(bob, /^Waiting on /);
+	await expectHeading(bob, /^Waiting\s+on\s+/);
 	// The others see it live, no reload.
 	await expect(alice.getByText('bob: broke')).toBeVisible();
 	await expect(alice.getByText('1 of 3 have chosen.')).toBeVisible();
@@ -416,7 +416,7 @@ test('mar: every player, the preparer included, chooses exactly one; the plan wa
 	// Carol picks a narrative option; alice (the preparer) chooses too.
 	await chooseOption(carol, OPT.echo);
 	await carol.getByRole('button', { name: 'Submit choice' }).click();
-	await expectHeading(carol, /^(Waiting on |Your move)/);
+	await expectHeading(carol, /^(Waiting\s+on\s+|Your\s+move)/);
 	await expect(alice.getByText('2 of 3 have chosen.')).toBeVisible();
 	await expectStatus(await g.ctx.alice.request.post(`/api/plans/${planID}/complete`), 409);
 	await chooseOption(alice, OPT.control);
@@ -469,7 +469,7 @@ test("mar: a depleted artifact is gone from the next chooser's picker, and make-
 	await pickMarginalia(bob, "carol's artifact", marg.text);
 	await bob.getByRole('button', { name: 'Submit choice' }).click();
 	// Bob is done: he now sees the first player still owed, as a copy.
-	await expectHeading(bob, /^Waiting on /);
+	await expectHeading(bob, /^Waiting\s+on\s+/);
 
 	// Carol's own picker no longer offers it.
 	await carol.reload();
@@ -508,7 +508,7 @@ test("mar: a depleted artifact is gone from the next chooser's picker, and make-
 		carol.getByRole('button', { name: 'Submit choice' }).click(),
 	]);
 	expect(submit.status(), await submit.text()).toBe(200);
-	await expectHeading(carol, /^(Waiting on |Your move)/);
+	await expectHeading(carol, /^(Waiting\s+on\s+|Your\s+move)/);
 	const d = await chronicleData(g, planID);
 	expect(d.invoked_artifact_ids).toContain(aliceArt.id);
 	expect(d.steps?.find((x) => x.option === 'invoke_another')?.asset_id).toBe(aliceArt.id);

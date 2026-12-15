@@ -19,9 +19,9 @@ Exit status:
   0  TEST passed on the unbroken file and failed on the broken one: it bites;
   1  TEST passed on both: the test does not bite;
   2  the broken run never happened: bad arguments, FILE unreadable, FROM not
-     found exactly once, or TEST failed on the unbroken file; or TEST's
-     processes could not be stopped (they may still be running, and the broken
-     run's result is not reported).
+     found exactly once, or TEST failed on the unbroken file; or the broken
+     run could not be judged: TEST was ended by a signal, or its processes
+     could not be stopped (they may still be running).
 The file is restored on every path, including an interrupt (SIGINT, SIGTERM,
 SIGHUP), a TEST that cannot start and one that cannot be stopped. TEST runs in a shell, from the current
 directory, with its output left on the terminal.
@@ -52,6 +52,14 @@ def break_file(original, old, new):
     return original.replace(old, new)
 
 
+def _ended_by_signal(code):
+    """Whether TEST's exit status says a signal ended it, rather than a failed check:
+    negative when the shell itself was killed, 128 + the signal number (up to 159)
+    when the shell reports a command that was (a `kill -9`, the OOM killer, a crash).
+    A test that was killed has not shown that it fails on the broken file."""
+    return code < 0 or 129 <= code <= 159
+
+
 def _raise_on_signal(signum, _frame):
     raise KeyboardInterrupt(f"signal {signum}")
 
@@ -79,11 +87,16 @@ def _group_running(pgid):
         return True
     if listing.returncode != 0:
         return True
+    rows = 0
     for line in listing.stdout.splitlines():
         fields = line.split()
-        if len(fields) == 2 and fields[0] == str(pgid) and not fields[1].startswith("Z"):
+        if len(fields) != 2:
+            continue
+        rows += 1
+        if fields[0] == str(pgid) and not fields[1].startswith("Z"):
             return True
-    return False
+    # A listing with no rows at all is not a listing: ps cannot even see itself.
+    return rows == 0
 
 
 def _signal_group(pgid, sig):
@@ -162,6 +175,10 @@ def bite(path, old, new, command):
         if child is not None:
             stop(child)
 
+    if _ended_by_signal(code):
+        print(f"bite: TEST was ended by a signal (exit {code}) with the file broken, not by "
+              "failing: the result cannot be judged", file=sys.stderr, flush=True)
+        return REFUSED
     if code == 0:
         print("bite: the test PASSED with the file broken: it does not bite", flush=True)
         return DOES_NOT_BITE

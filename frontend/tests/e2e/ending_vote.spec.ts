@@ -48,7 +48,7 @@ test('the ending vote is two chips, the pick is bright gold, and the last vote c
 	await expect(panel(bob)).toBeVisible();
 	await expect(tableTitle(alice)).toContainText('Ending vote');
 	// One heading, the step's: the panel draws none, and no line repeats who is still to vote.
-	await expectHeading(alice, /^Your move · also \w+ and others\. How will the game end\?$/);
+	await expectHeading(alice, /^Your\s+move\s+·\s+also\s+\w+\s+and\s+others\.\s+How\s+will\s+the\s+game\s+end\?$/);
 	await expect(panel(alice).locator('h2, h3')).toHaveCount(0);
 	await expect(alice.getByText('Still waiting on')).toHaveCount(0);
 
@@ -92,7 +92,7 @@ test('the ending vote is two chips, the pick is bright gold, and the last vote c
 	await expect(explosive(bob)).toHaveAttribute('aria-pressed', 'false');
 	await expect(mode(bob, 'Explosive Finale')).not.toContainText('Your vote');
 	// Bob still owes a vote, and the who-line says so (alice, who has voted, is no longer named).
-	await expectHeading(bob, /^Your move · also \w+\. How will the game end\?$/);
+	await expectHeading(bob, /^Your\s+move\s+·\s+also\s+\w+\.\s+How\s+will\s+the\s+game\s+end\?$/);
 
 	// Alice may change her mind: the pick moves, and so does the tally.
 	await smooth(alice).click();
