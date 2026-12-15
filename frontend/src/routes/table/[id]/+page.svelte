@@ -131,7 +131,7 @@
 	import { provideSheetHost } from '#lib/sheetHost.js';
 	import { createTableMotion, provideTableMotion } from '#lib/motion/tableMotion.js';
 	import { provideLandRead, provideReadAhead } from '#lib/handOffContext.js';
-	import { createHandOff } from '#lib/handOff.js';
+	import { createHandOff, HAND_OFF_MAX_MS, within } from '#lib/handOff.js';
 	import type { LoadReason } from '#lib/motion/watchGate.js';
 	import { hasNewEntries, seenThrough, type Revisioned } from '#lib/lawsRumorsSeen.js';
 	import {
@@ -1093,6 +1093,10 @@
 	// Every socket message goes through here, and every read of the plans, the scene or the wars:
 	// one that would take the step on screen away waits for the row state that brings the next, so
 	// the two are drawn in one frame (#lib/handOff).
+	const handOffTimer = (ms: number, fn: () => void) => {
+		const timer = setTimeout(fn, ms);
+		return () => clearTimeout(timer);
+	};
 	const handOff = createHandOff({
 		view: () => ({
 			phase: game?.phase ?? null,
@@ -1104,10 +1108,7 @@
 		apply: applyWSMessage,
 		readAhead: (next) => readAhead.current?.(next) ?? null,
 		newStep: () => newSteps++,
-		after: (ms, fn) => {
-			const timer = setTimeout(fn, ms);
-			return () => clearTimeout(timer);
-		},
+		after: handOffTimer,
 	});
 	provideLandRead(handOff.read);
 	// Filled by the Main Event's view with what a row state needs read before it is drawn (the wars of a
@@ -1251,8 +1252,9 @@
 	async function loadGameState(why: LoadReason = 'catch-up'): Promise<boolean> {
 		const landed = motion.gate.load(why);
 		// Anything still held is older than what this read brings, so it goes first: applied after,
-		// it would put the older state back. After the gate, so a catch-up's flush arrives still.
-		handOff.flush();
+		// it would put the older state back. (What waits for a read ahead is dropped instead: this read
+		// brings the row state and the wars with it.) After the gate, so a catch-up's flush arrives still.
+		handOff.supersede();
 		try {
 			// One parallel round in place of four sequential ones. These fetches
 			// are mutually independent; the old code awaited them in series only
@@ -1368,7 +1370,9 @@
 				const landResync = startResync(wsCtx, handOff.flush);
 				// A war's hold needs the wars read as well (a tab that was away comes back to one): they are
 				// put on the page with the row state, so it opens drawn whole (lib/handOff.ts, `readAhead`).
-				const warsAhead = (data.row_state && readAhead.current?.(data.row_state)) || null;
+				// Waited for no longer than a hand-off waits: the other reads here must not be held up by it.
+				const warsRead = data.row_state && readAhead.current?.(data.row_state);
+				const warsAhead = warsRead ? within(warsRead, HAND_OFF_MAX_MS, handOffTimer) : null;
 				const [recordData, , plansData, tokensData, sceneData, bankedData, writeWars] = await Promise.all([
 					getFullRecord(gameID),
 					// Installs the roll itself, guarded against the live roll events

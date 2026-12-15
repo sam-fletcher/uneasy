@@ -16,6 +16,7 @@ import {
 	warState,
 	assetNamed,
 	runScene as runWarScene,
+	joinWar,
 	frontPayer,
 	declareWar,
 	revealFaces,
@@ -370,6 +371,95 @@ test("a tab that was away comes back to a war's cost: the preparing it left, the
 	expect(steps, `${away}: the step on screen`).toEqual(['prep', 'card sides']);
 });
 
+// The wars of a returning tab are read ahead, and a read that is slow or never answers holds nothing for longer than
+// the cap: the table moves on without them, and they fill in when they come.
+test('a tab that was away, the wars read slow: it moves on within the cap, and the war fills in when it comes', async ({
+	browser,
+}) => {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	const focus = await warTurnEnd(g);
+	const away = WHO.find((n) => n !== focus)!;
+	const page = await g.ctx[away].newPage();
+	let down = false;
+	let slow = false;
+	let asked = 0;
+	let live: { close: () => Promise<void> } | null = null;
+	await page.routeWebSocket(/\/ws$/, (socket) => {
+		if (down) {
+			void socket.close();
+			return;
+		}
+		socket.connectToServer();
+		live = socket;
+	});
+	const SLOW_MS = 6000;
+	await page.route(/\/api\/tables\/\d+\/wars$/, async (route) => {
+		if (slow) {
+			asked ||= Date.now();
+			await new Promise((r) => setTimeout(r, SLOW_MS));
+		}
+		await route.fallback();
+	});
+	await page.goto(`/table/${g.gameID}`);
+	await expect(page.locator('.prep-section')).toBeVisible();
+	down = true;
+	await live!.close();
+	const pass = await g.ctx[focus].request.post(`/api/tables/${g.gameID}/refresh-assets`, { data: { asset_ids: [] } });
+	expect(pass.ok(), await pass.text()).toBeTruthy();
+
+	slow = true;
+	down = false;
+	const heading = page.locator('.step-heading .step-label');
+	await expect(heading).toContainText('cost of battle', { timeout: 20_000 });
+	const movedOn = Date.now() - asked;
+	// The cap is 3s; the resync's other reads and a busy machine add to it, never the whole 6s.
+	expect(movedOn, 'the old step stayed up past the cap').toBeLessThan(5000);
+	await expect(page.locator('.war-area .war-sides')).toBeVisible({ timeout: 20_000 });
+	const filled = Date.now() - asked;
+	expect(filled, 'the late answer was thrown away and read again').toBeLessThan(SLOW_MS + 2500);
+});
+
+// The socket drops while the table waits for the wars: the resync that follows brings the row state and the wars
+// itself, so the step on screen stays until it lands.
+test('the socket drops while the wars are awaited: the preparing, then the whole war', async ({ browser }) => {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	const focus = await warTurnEnd(g);
+	const away = WHO.find((n) => n !== focus)!;
+	const page = await g.ctx[away].newPage();
+	let armed = false;
+	await page.routeWebSocket(/\/ws$/, (socket) => {
+		const server = socket.connectToServer();
+		socket.onMessage((m) => server.send(m));
+		server.onMessage((m) => {
+			socket.send(m);
+			if (armed && String(m).includes('"row_state.changed"')) {
+				armed = false;
+				setTimeout(() => void socket.close(), 50);
+			}
+		});
+	});
+	let asked = 0;
+	await page.route(/\/api\/tables\/\d+\/wars$/, async (route) => {
+		// Only the first read after the turn ends is slow: the one the table waits on when the socket goes.
+		if (armed === false && asked++ === 0) await new Promise((r) => setTimeout(r, 4000));
+		await route.fallback();
+	});
+	await page.goto(`/table/${g.gameID}`);
+	await expect(page.locator('.prep-section')).toBeVisible();
+	asked = 1; // the mount's own read is over
+	armed = true;
+	await recordFrames(page);
+	asked = 0;
+	const pass = await g.ctx[focus].request.post(`/api/tables/${g.gameID}/refresh-assets`, { data: { asset_ids: [] } });
+	expect(pass.ok(), await pass.text()).toBeTruthy();
+	await expect(page.locator('.war-area .war-sides')).toBeVisible({ timeout: 20_000 });
+	await page.waitForTimeout(1000);
+	const steps = changes(await framesOf(page), (f) => `${f.step.replace('(loading)', '')}${f.war ? ` ${f.war}` : ''}`);
+	expect(steps, `${away}: the step on screen`).toEqual(['prep', 'card sides']);
+});
+
 // A war that ends with two claims open: each claimant takes theirs, and the last take ends the war's hold. The
 // second claimant can tap while the first one's row state, which names their own claim, is still on its way:
 // the socket lags the requests by more than a round trip, so their own read of the war answers first.
@@ -456,6 +546,27 @@ for (const { late, socket } of SOCKETS) {
 		}
 	});
 }
+
+// A voter who is not the last has nothing to wait out: their face stays lit under "Submitted", as it does after a reload.
+test('a delay vote with a face still owed: the voter’s own face stays lit once it is in', async ({ browser }) => {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	await runWarScene(g);
+	await declareWar(g);
+	await joinWar(g, 'carol', 1);
+	await revealFaces(g, { alice: 2 });
+	const bob = await g.ctx.bob.newPage();
+	// The row state that says the game now waits on carol is behind his own answer by a second and a half.
+	await slowRowState(bob, 0, { late: 1500 });
+	await bob.goto(`/table/${g.gameID}`);
+	await bob.getByRole('button', { name: 'Pick 3', exact: true }).click();
+	await bob.getByRole('button', { name: 'Submit', exact: true }).click();
+	await expect(bob.getByRole('button', { name: 'Submitted' })).toBeVisible();
+	await expect(bob.getByRole('button', { name: 'Pick 3', exact: true })).toHaveAttribute('aria-pressed', 'true');
+	await bob.waitForTimeout(800);
+	await expect(bob.getByRole('button', { name: 'Submitted' })).toBeVisible();
+	await expect(bob.getByRole('button', { name: 'Pick 3', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
 
 // A delay that lands past row 13 never happens: the plan falls through and the declarer keeps the turn.
 test('a war’s delay vote that falls through: the vote, then the declarer’s turn again, at every seat', async ({

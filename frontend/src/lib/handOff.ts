@@ -192,8 +192,41 @@ export interface HandOff {
 	read: (read: StepRead) => void;
 	/** Applies whatever is held, now. */
 	flush: () => void;
+	/** A resync is about to read the whole table: what is held for a read ahead is dropped, since the
+	 *  resync brings the row state and the read with it; anything else held is applied, as `flush`. */
+	supersede: () => void;
 	/** The page is going: forget what is held. */
 	destroy: () => void;
+}
+
+/**
+ * For a caller with other reads to wait for as well (the page's resync): `read`'s write if it answers
+ * within `ms`, else null, so a read that never answers holds nothing up. A write that comes later is
+ * still made, once the page has what it was waiting for.
+ */
+export function within(
+	read: Promise<(() => void) | null>,
+	ms: number,
+	after: HandOffDeps['after'],
+): Promise<(() => void) | null> {
+	return new Promise((resolve) => {
+		let late = false;
+		const cancel = after(ms, () => {
+			late = true;
+			resolve(null);
+		});
+		read.then(
+			(write) => {
+				cancel();
+				if (late) write?.();
+				else resolve(write);
+			},
+			() => {
+				cancel();
+				resolve(null);
+			},
+		);
+	});
 }
 
 /**
@@ -233,8 +266,11 @@ interface Held {
 export function createHandOff(deps: HandOffDeps): HandOff {
 	let queue: Held[] = [];
 	let cancel: (() => void) | null = null;
-	/** Which read ahead the hand-off is waiting for: only the latest counts, and none once it lets go. */
+	/** Which read ahead the hand-off is waiting for: only the latest lets it go, and none once it has. */
 	let waitingFor = 0;
+	/** Whether the hand-off is waiting for a read ahead, as opposed to a row state. */
+	let waiting = false;
+	let destroyed = false;
 
 	function take(): Held[] {
 		const taken = queue;
@@ -242,6 +278,7 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 		cancel?.();
 		cancel = null;
 		waitingFor++;
+		waiting = false;
 		return taken;
 	}
 
@@ -272,11 +309,13 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 	 *
 	 *  Not every kind can be early like that. A claim can: two claimants, and the second one's own
 	 *  read answers before the row state the first one's take sent, which names the second's claim
-	 *  (the `claims` of a step are all of a war's). `await_dice_roll` cannot, and is deliberately not
-	 *  named: it carries only a roll id, and for it to be sent ahead of a change a read saw, the tap
-	 *  that made the change would have to come from a screen showing the roll's outcome, and no tap's
-	 *  answer carries it: it arrives by the socket, behind the row state, or by a resync, which lets go
-	 *  of everything held. */
+	 *  (the `claims` of a step are all of a war's). `await_dice_roll` is not named, and was never seen
+	 *  early: it carries only a roll id, so it names nothing a held read takes away. For it to be sent
+	 *  ahead of a change a read saw, a tap would have to be made from a screen already showing the
+	 *  roll's outcome, while the row state behind it is on its way. No answer to a tap carries an
+	 *  outcome, but a roll read or a resync can bring one (a festivity host's End needs none on
+	 *  screen), so this is unproven, not impossible. If it is ever seen, name the roll on screen in
+	 *  the step (`roll_id`) as the claims are. */
 	function releases(msg: WSMessage): boolean {
 		if (!RELEASES.has(msg.type)) return false;
 		if (msg.type === EventTypes.PhaseChanged) return true;
@@ -285,17 +324,22 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 	}
 
 	/** Lets go when the read the row state waits for has answered, with what it read written first. A
-	 *  read that failed writes nothing: the page reads again once the row has changed. */
+	 *  read that failed writes nothing: the page reads again once the row has changed.
+	 *
+	 *  An answer that comes after the hand-off has let go (the cap, a newer row state) is still written:
+	 *  it is what the screen is waiting for, and the page's own send order (`inSendOrder`) drops it if a
+	 *  newer one is already on the page. It lets nothing go. */
 	function waitFor(read: Promise<(() => void) | null>) {
 		const mine = ++waitingFor;
+		waiting = true;
 		const land = (write: (() => void) | null) => {
-			if (mine !== waitingFor) return;
+			if (destroyed) return;
 			try {
 				write?.();
 			} catch (e) {
 				console.error('[uneasy] could not write what was read ahead', e);
 			}
-			flush();
+			if (mine === waitingFor) flush();
 		};
 		read.then(land, () => land(null));
 	}
@@ -324,7 +368,14 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 			else read.apply();
 		},
 		flush,
+		supersede() {
+			// What waits for a read ahead is older than a resync, which reads the wars itself and brings
+			// the row state: applied first, it would put the new step up without them.
+			if (waiting) take();
+			else flush();
+		},
 		destroy() {
+			destroyed = true;
 			take();
 		},
 	};

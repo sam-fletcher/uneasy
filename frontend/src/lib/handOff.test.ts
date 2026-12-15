@@ -4,6 +4,7 @@ import {
 	HAND_OFF_MAX_MS,
 	inSendOrder,
 	takesStepAway,
+	within,
 	type HandOffView,
 	type StepRead,
 } from './handOff.js';
@@ -515,25 +516,53 @@ describe('createHandOff: a row state read ahead', () => {
 		expect(p.applied).toEqual([EventTypes.RowStateChanged]);
 	});
 
-	it('lets go at the cap when the read never answers, and a late answer then writes nothing', async () => {
+	it('lets go at the cap when the read never answers, and a late answer is still written', async () => {
 		const p = page();
 		p.handOff.receive(hold);
 		expect(p.applied).toEqual([]);
 		p.cap()!();
 		expect(p.applied).toEqual([EventTypes.RowStateChanged]);
+		// The screen is waiting for it: written when it comes, though it lets nothing go.
 		p.answers[0](() => p.applied.push('wars'));
 		await settled();
-		expect(p.applied).toEqual([EventTypes.RowStateChanged]);
+		expect(p.applied).toEqual([EventTypes.RowStateChanged, 'wars']);
 	});
 
-	it('a newer row state that needs no read ends the wait, and the older read is dropped', async () => {
+	it('a late answer is not written once the page is gone', async () => {
+		const p = page();
+		p.handOff.receive(hold);
+		p.handOff.destroy();
+		p.answers[0](() => p.applied.push('wars'));
+		await settled();
+		expect(p.applied).toEqual([]);
+	});
+
+	it('a resync drops what waits for a read ahead, since it brings the row state and the read; anything else it flushes', async () => {
+		const p = page();
+		p.handOff.receive(msg(EventTypes.FocusChanged));
+		p.handOff.receive(hold);
+		p.handOff.supersede();
+		expect(p.applied, 'nothing is put on screen without the wars').toEqual([]);
+		expect(p.cap(), 'the cap is called off').toBeNull();
+		p.answers[0](() => p.applied.push('wars'));
+		await settled();
+		expect(p.applied, 'the late answer is still written, and lets nothing go').toEqual(['wars']);
+
+		// Held for a row state, not for a read: flushed, as before.
+		const plain = harness();
+		plain.handOff.receive(resolved);
+		plain.handOff.supersede();
+		expect(plain.applied).toEqual([EventTypes.PlanResolved]);
+	});
+
+	it('a newer row state that needs no read ends the wait; the older read is still written when it answers', async () => {
 		const p = page();
 		p.handOff.receive(hold);
 		p.handOff.receive(calm);
 		expect(p.applied).toEqual([EventTypes.RowStateChanged, EventTypes.RowStateChanged]);
 		p.answers[0](() => p.applied.push('wars'));
 		await settled();
-		expect(p.applied).toHaveLength(2);
+		expect(p.applied).toEqual([EventTypes.RowStateChanged, EventTypes.RowStateChanged, 'wars']);
 	});
 
 	it('a newer row state that needs its own read waits for that one, not the older', async () => {
@@ -543,10 +572,10 @@ describe('createHandOff: a row state read ahead', () => {
 		expect(p.asked).toHaveLength(2);
 		p.answers[0](() => p.applied.push('older wars'));
 		await settled();
-		expect(p.applied, 'the older answer is not the wait').toEqual([]);
+		expect(p.applied, 'the older answer is written but is not the wait').toEqual(['older wars']);
 		p.answers[1](() => p.applied.push('newer wars'));
 		await settled();
-		expect(p.applied).toEqual(['newer wars', EventTypes.RowStateChanged, EventTypes.RowStateChanged]);
+		expect(p.applied).toEqual(['older wars', 'newer wars', EventTypes.RowStateChanged, EventTypes.RowStateChanged]);
 	});
 
 	it('chat passes while it waits, and a flush from outside lets go at once', async () => {
@@ -558,7 +587,38 @@ describe('createHandOff: a row state read ahead', () => {
 		expect(p.applied).toEqual([EventTypes.ScenePostCreated, EventTypes.RowStateChanged]);
 		p.answers[0](() => p.applied.push('wars'));
 		await settled();
-		expect(p.applied).toHaveLength(2);
+		expect(p.applied).toEqual([EventTypes.ScenePostCreated, EventTypes.RowStateChanged, 'wars']);
+	});
+
+	it('within: the read’s write if it answers in time; nothing from one that does not, and its write still made late', async () => {
+		const timers: Array<{ ms: number; fn: () => void; cancelled: boolean }> = [];
+		const after = (ms: number, fn: () => void) => {
+			const t = { ms, fn, cancelled: false };
+			timers.push(t);
+			return () => (t.cancelled = true);
+		};
+		const wrote: string[] = [];
+
+		let answer!: (w: (() => void) | null) => void;
+		const inTime = within(new Promise((r) => (answer = r)), 3000, after);
+		answer(() => wrote.push('in time'));
+		const write = await inTime;
+		write!();
+		expect(wrote).toEqual(['in time']);
+		expect(timers[0].cancelled, 'the timer is called off').toBe(true);
+
+		let slow!: (w: (() => void) | null) => void;
+		const late = within(new Promise((r) => (slow = r)), 3000, after);
+		timers[1].fn();
+		expect(await late, 'nothing held up').toBeNull();
+		slow(() => wrote.push('late'));
+		await settled();
+		expect(wrote).toEqual(['in time', 'late']);
+
+		let fail!: () => void;
+		const failed = within(new Promise((_, reject) => (fail = () => reject(new Error('down')))), 3000, after);
+		fail();
+		expect(await failed).toBeNull();
 	});
 
 	it('a row state that a held read says is the old step’s is not asked about', () => {

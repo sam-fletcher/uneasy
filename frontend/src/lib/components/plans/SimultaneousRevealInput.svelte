@@ -156,8 +156,9 @@
 			// the busy button.
 			await refresh();
 			// A viewer holding several seats still has another face to give: start
-			// the next pick clean rather than carrying the last one over.
-			picked = null;
+			// the next pick clean rather than carrying the last one over. One who is done keeps theirs
+			// lit under "Submitted" (the refresh restores it from the server's answer, as on a reload).
+			if (mySubmission == null) picked = null;
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Failed to submit';
 		} finally {
