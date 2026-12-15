@@ -416,7 +416,7 @@ func TestShakeUpTakeTarget_OwnAssetRejectedAtCommit(t *testing.T) {
 		PlayerID:      playerID,
 		TargetAssetID: &ownPeer.ID,
 	}
-	err = applyShakeUpEffect(ctx, q, manager, gameID, spend, 1)
+	err = applyShakeUpEffect(ctx, q, manager, gameID, spend, 1, nil)
 	require.Error(t, err, "taking your own asset must be rejected even at commit time")
 
 	got, err := q.GetAssetByID(ctx, ownPeer.ID)
