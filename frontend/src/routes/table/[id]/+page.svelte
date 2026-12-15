@@ -45,13 +45,16 @@
 	import { clearConnection, publishConnection, setConnectionDown } from '#lib/connectionStatus.svelte.js';
 	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '#lib/pageCache.js';
 	import { provideSavedTextOwner, pruneSaved, type TableProgress } from '#lib/savedText.svelte.js';
-	import { createAssetReads } from '#lib/assetReads.js';
 	import { logBoundaryError } from '#lib/boundaryError.js';
 	import { reportRenderCrash } from '#lib/renderCrash.js';
 	import {
 		handleWSMessage as runWSMessage,
 		syncActiveRoll,
 		castRollAnswer,
+		tableReads,
+		startListRead,
+		readEndgame,
+		markWrites,
 		readPlans,
 		readActiveScene,
 		startResync,
@@ -177,9 +180,6 @@
 	let projectedRankings = $state<ProjectedRankings | null>(null);
 	const projectedGuard = createLatestWins();
 	let assets = $state<Asset[]>([]);
-	// Whole-list reads of `assets`, kept from putting an asset back over what the socket said since
-	// (#lib/assetReads). Each read takes a ticket as it goes out and lands it in the tick that assigns.
-	const assetReads = createAssetReads();
 	let laws = $state<Law[]>([]);
 	// Agreed peace terms, listed under the laws (migration 061).
 	let treaties = $state<Treaty[]>([]);
@@ -962,8 +962,6 @@
 			return assets;
 		},
 		set assets(v) {
-			// The socket's own write: a read of the whole list still out may predate it (#lib/assetReads).
-			assetReads.wrote(assets, v);
 			assets = v;
 		},
 		get laws() {
@@ -1088,6 +1086,8 @@
 			typingWho = v;
 		},
 	};
+	// The socket's writes to these lists say so to their reads; a read's own assignment does not (#lib/listReads).
+	markWrites(wsCtx, ['assets', 'recordRows']);
 
 	function applyWSMessage(msg: WSMessage) {
 		runWSMessage(wsCtx, msg);
@@ -1286,7 +1286,10 @@
 			// out (a plan prepared, an update landing) outranks it: see
 			// #lib/projectedRankings.
 			const projectedSeq = projectedGuard.next();
-			const assetTicket = assetReads.send();
+			// Each list a read replaces whole takes a ticket as its read goes out, and lands it where it
+			// assigns, so what changed the list since is not undone (#lib/listReads).
+			const landAssets = startListRead(wsCtx, 'assets');
+			const landSecrets = startListRead(wsCtx, 'secrets');
 			const [data, assetData, secretData] = await Promise.all([
 				getGameState(gameID),
 				listAssets(gameID),
@@ -1365,10 +1368,10 @@
 			// original assignment order matters: a derived that reads assets and
 			// secrets together must never observe one updated without the other —
 			// that is the shape of the asset.taken bug that froze reactivity.
-			assets = assetReads.land(assetTicket, assetData.assets, assets) ?? assets;
+			landAssets(assetData.assets);
 			// null means the secrets fetch failed and was tolerated; leave whatever
 			// is already on screen rather than blanking it.
-			if (secretData) secrets = secretData.secrets;
+			landSecrets(secretData?.secrets ?? null);
 
 			// Public record, plans, active roll, and active scene only matter
 			// in main_event.
@@ -1381,22 +1384,26 @@
 				// Waited for no longer than a hand-off waits: the other reads here must not be held up by it.
 				const warsRead = data.row_state && readAhead.current?.(data.row_state);
 				const warsAhead = warsRead ? within(warsRead, HAND_OFF_MAX_MS, handOffTimer) : null;
+				const landRecord = startListRead(wsCtx, 'recordRows');
+				const landTokens = startListRead(wsCtx, 'planTokens');
+				const landBanked = startListRead(wsCtx, 'bankedDice');
 				const [recordData, , plansData, tokensData, sceneData, bankedData, writeWars] = await Promise.all([
 					getFullRecord(gameID),
 					// Installs the roll itself, guarded against the live roll events
 					// and fetches it races — see syncActiveRoll.
 					syncActiveRoll(wsCtx, getActiveRollForGame(gameID)),
 					listPlans(gameID),
-					listPlanTokens(gameID).catch(() => ({ tokens: [] as PlanToken[] })),
+					listPlanTokens(gameID).catch(() => null),
 					getActiveScene(gameID).catch(() => null),
-					listBankedDice(gameID).catch(() => ({ dice: [] as BankedDie[] })),
+					listBankedDice(gameID).catch(() => null),
 					warsAhead,
 				]);
-				recordRows = recordData.rows;
-				planTokens = tokensData.tokens;
+				landRecord(recordData.rows);
+				// A failed read of either assigns nothing: it must not wipe the list (#lib/listReads).
+				landTokens(tokensData?.tokens ?? null);
 				writeWars?.();
 				rowState = data.row_state ?? null;
-				bankedDice = bankedData.dice;
+				landBanked(bankedData?.dice ?? null);
 				// Last: it writes the plans and the scene, then lets go of anything still waiting.
 				landResync(plansData.plans, sceneData);
 			} else if (data.game.phase === 'shake_up' || data.game.phase === 'ended') {
@@ -1415,11 +1422,11 @@
 				// that is already on screen). Failing here keeps what the page holds,
 				// and the connection tries the whole load again, as it does for the
 				// plans in the Main Event above.
-				const [, endRecord] = await Promise.all([
-					syncActiveRoll(wsCtx, getActiveRollForGame(gameID), { votes: false }),
-					getFullRecord(gameID).catch(() => null) /* tolerate; the sidebar just shows what's already loaded */,
-				]);
-				if (endRecord) recordRows = endRecord.rows;
+				await readEndgame(
+					wsCtx,
+					() => syncActiveRoll(wsCtx, getActiveRollForGame(gameID), { votes: false }),
+					() => getFullRecord(gameID),
+				);
 			}
 
 			// Every loadGameState after the first (a reconnect, a tab made visible again, a phase change,
@@ -1619,20 +1626,16 @@
 			// them here means the actor's own screen (retinue, peer lists) reflects
 			// the change even if the socket is momentarily down — plans alone left
 			// it stale until a reload.
-			// The assets come on their own: the plans and the tokens don't wait for them, nor they for
-			// those, and the answer is judged in the tick that assigns it (#lib/assetReads). A failed
-			// read assigns nothing.
-			const assetTicket = assetReads.send();
+			// The assets come on their own: the plans don't wait for them, and the answer is judged in the
+			// tick that assigns it (#lib/listReads). The tokens come with the plans, so the prepare
+			// screen's eligibility key changes once, not twice. A failed read assigns nothing.
+			const landAssets = startListRead(wsCtx, 'assets');
 			void listAssets(gameID)
-				.then((d) => {
-					assets = assetReads.land(assetTicket, d.assets, assets) ?? assets;
-				})
+				.then((d) => landAssets(d.assets))
 				.catch(() => {});
-			const [landPlans, tokensData] = await Promise.all([
-				readPlans(wsCtx),
-				listPlanTokens(gameID).catch(() => ({ tokens: planTokens })),
-			]);
-			planTokens = tokensData.tokens;
+			const landTokens = startListRead(wsCtx, 'planTokens');
+			const [landPlans, tokensData] = await Promise.all([readPlans(wsCtx), listPlanTokens(gameID).catch(() => null)]);
+			landTokens(tokensData?.tokens ?? null);
 			// Last, and by the gate: the list may have to wait for the row state, and the
 			// tokens don't (#lib/handOff).
 			landPlans();
@@ -1926,7 +1929,14 @@
 							bind:activeRollDice
 							bind:activeRollVotes
 							bind:activeRollParticipants
-							bind:bankedDice
+							bind:bankedDice={
+								() => bankedDice,
+								(v) => {
+									// The dice panel's own write after a spend: a read sent before it must not bring the die back.
+									tableReads(wsCtx).bankedDice.wrote(bankedDice, v);
+									bankedDice = v;
+								}
+							}
 							{plans}
 							{planTokens}
 							onPlansChanged={refreshPlans}

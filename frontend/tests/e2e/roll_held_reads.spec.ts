@@ -151,6 +151,65 @@ for (const [name, url] of [
 	});
 }
 
+/** Holds each answer to requests matching `url` while armed, in a queue; `releaseNext` lets the oldest through and waits for the page to have it. */
+async function holdQueue(page: Page, url: RegExp) {
+	const waiting: (() => void)[] = [];
+	let armed = false;
+	await page.route(url, async (route) => {
+		if (!armed) return route.continue();
+		const answer = await route.fetch(); // the server has answered; the page hasn't heard
+		await new Promise<void>((open) => waiting.push(open));
+		await route.fulfill({ response: answer });
+	});
+	return {
+		arm: (on: boolean) => (armed = on),
+		held: () => waiting.length,
+		async releaseNext(page: Page) {
+			const landed = page.waitForResponse((r) => url.test(r.url()));
+			waiting.shift()!();
+			await landed;
+			await flush(page);
+		},
+	};
+}
+
+// Two overlapping loads of the page, landing in order, the newer one holding a change that no event told the
+// page of (the socket missed it: this is what a resync is for). The older answer's own assignment must not
+// count as a change, or the newer answer keeps the older one's copies of every asset.
+test("two overlapping resyncs landing in order: the newer one's change that no event sent is on screen", async ({
+	browser,
+}) => {
+	const t = await sa.setUp(browser, track, opened, [0, 1, 2]);
+	const { alice } = t;
+	let push: ((message: string) => void) | null = null;
+	let hear = true;
+	await alice.page.routeWebSocket(/\/ws$/, (ws) => {
+		const server = ws.connectToServer();
+		server.onMessage((m) => {
+			if (hear) ws.send(m);
+		});
+		push = (m) => ws.send(m);
+	});
+	const assets = await holdQueue(alice.page, ASSETS);
+	await sa.openTables(t);
+	const roll = await sa.castFromUI(t, 'I have learned the holdfast sits on an old smugglers road.');
+	await flush(alice.page);
+	const phase = JSON.stringify({ type: 'phase.changed', payload: { phase: 'main_event' } });
+
+	assets.arm(true);
+	push!(phase); // load A: its assets are answered as they stand now, and held
+	await expect.poll(() => assets.held()).toBe(1);
+	hear = false; // from here the page hears no event
+	await carolLeveragesEverything(t, roll.id);
+	push!(phase); // load B: its assets are answered after carol's leverage, and held
+	await expect.poll(() => assets.held()).toBe(2);
+	assets.arm(false);
+
+	await assets.releaseNext(alice.page); // A lands
+	await assets.releaseNext(alice.page); // B lands
+	await expect(region(alice.page)).toContainText(LINE);
+});
+
 test("the answer to alice's cast, reaching her page after the roll's events, does not put the roll back as it was cast", async ({
 	browser,
 }) => {

@@ -4,6 +4,7 @@
 // $state runes, so assignments here stay reactive in the component.
 
 import { EventTypes, type WSMessage } from '#lib/ws.js';
+import { createTableReads, type MarkedReads, type ReadRule } from '#lib/listReads.js';
 import type { LoadReason } from '#lib/motion/watchGate.js';
 import type { StepRead } from '#lib/handOff.js';
 import {
@@ -134,11 +135,95 @@ function establishThroneIfMonarch(ctx: WSContext, marginalia: Marginalium[]) {
 
 /** The secrets this viewer can read, each with whether they may still revise it. */
 export function refetchSecrets(ctx: WSContext) {
+	const land = startListRead(ctx, 'secrets');
 	getVisibleSecrets(ctx.gameID)
-		.then((d) => {
-			ctx.secrets = d.secrets;
-		})
+		.then((d) => land(d.secrets))
 		.catch(() => {});
+}
+
+/** The viewer's unspent banked dice, read again. The page's own spend patches the list too, and two
+ *  reads can answer in either order: see `lib/listReads.ts`. */
+function refreshBankedDice(ctx: WSContext) {
+	const land = startListRead(ctx, 'bankedDice');
+	listBankedDice(ctx.gameID)
+		.then((d) => land(d.dice))
+		.catch(() => {});
+}
+
+type ReadList = 'assets' | 'secrets' | 'bankedDice' | 'planTokens' | 'recordRows';
+
+/**
+ * A read of one of the page's whole lists is going out: take its ticket now, and call the function
+ * returned with the answer, in the tick that assigns it. The answer is merged with what is on screen
+ * by that list's rule (`lib/listReads.ts`) and assigned; `null` is a read that failed (or was
+ * tolerated as failed) and assigns nothing, so a failed read never wipes a list and never outranks an
+ * older good one. The first load of a list that fails stays at the list it started with, empty.
+ */
+export function startListRead<K extends ReadList>(ctx: WSContext, list: K): (answer: WSContext[K] | null) => void {
+	const rule = tableReads(ctx)[list] as unknown as ReadRule<WSContext[K][number]>;
+	const ticket = rule.send(ctx[list]);
+	return (answer) => {
+		if (!answer) return;
+		const next = rule.land(ticket, answer, ctx[list]);
+		// A read's own assignment is not a change, whatever setter it goes through.
+		if (next) rule.assigning(() => (ctx[list] = next as WSContext[K]));
+	};
+}
+
+/**
+ * The endgame's two reads of a load: the roll, which must succeed (a failure goes to the caller), and
+ * the Public Record, which is tolerated. Its rows are frozen from here on, but a Main Event load still
+ * out can land after this one, so the record's answer takes a ticket as the reads go out, like any
+ * other, and an older load's rows cannot put a Row 13 plan back to pending.
+ */
+export async function readEndgame(
+	ctx: WSContext,
+	readRoll: () => Promise<unknown>,
+	readRecord: () => Promise<{ rows: RecordRow[] }>,
+): Promise<void> {
+	const land = startListRead(ctx, 'recordRows');
+	const [, record] = await Promise.all([
+		readRoll(),
+		readRecord().catch(() => null) /* the sidebar keeps what it has */,
+	]);
+	land(record?.rows ?? null);
+}
+
+/**
+ * Make every write to these lists on `ctx` say so to the list's reads (`wrote`): the socket's handlers
+ * write `ctx.assets = ...` and the like, so a read still out may predate the write. A read's own
+ * assignment goes through `startListRead`, which mutes it. The page calls this once for its context and
+ * the tests call it for theirs, so the two cannot differ. Works on a plain property or an accessor.
+ */
+export function markWrites(ctx: WSContext, lists: ('assets' | 'recordRows')[]) {
+	for (const list of lists) {
+		const rule = tableReads(ctx)[list] as unknown as MarkedReads<unknown>;
+		const was = Object.getOwnPropertyDescriptor(ctx, list)!;
+		let held = was.value;
+		const read = was.get ?? (() => held);
+		const write = was.set ?? ((v: unknown) => (held = v));
+		Object.defineProperty(ctx, list, {
+			configurable: true,
+			enumerable: true,
+			get: read,
+			set(v) {
+				rule.wrote(read() as unknown[], v as unknown[]);
+				write(v);
+			},
+		});
+	}
+}
+
+/** The page's whole-list reads, each judged against what changed the list since it went out. One set
+ *  per table page, shared by the socket's refetches and the page's own loads. */
+const tableReadSets = new WeakMap<WSContext, ReturnType<typeof createTableReads>>();
+export function tableReads(ctx: WSContext) {
+	let reads = tableReadSets.get(ctx);
+	if (!reads) {
+		reads = createTableReads();
+		tableReadSets.set(ctx, reads);
+	}
+	return reads;
 }
 
 export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
@@ -458,11 +543,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 				}
 				// Banked-die spend or asset leverage may have changed our
 				// unspent-banked list; refresh.
-				listBankedDice(ctx.gameID)
-					.then((d) => {
-						ctx.bankedDice = d.dice;
-					})
-					.catch(() => {});
+				refreshBankedDice(ctx);
 			}
 			break;
 		}
@@ -682,11 +763,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// Joining the council mints an ephemeral 'decree' banked die for the
 			// roll. Refresh the unspent-banked list so the +1 die shows up the
 			// moment the roll opens, rather than only after a manual page refresh.
-			listBankedDice(ctx.gameID)
-				.then((d) => {
-					ctx.bankedDice = d.dice;
-				})
-				.catch(() => {});
+			refreshBankedDice(ctx);
 			window.dispatchEvent(new CustomEvent(`uneasy:${msg.type}`, { detail: msg.payload }));
 			break;
 		}
@@ -875,10 +952,9 @@ function upsertPlanIntoRecord(ctx: WSContext, plan: Plan) {
  * Best-effort: a failed fetch is harmless because the next resync refills them.
  */
 function refreshPlanTokens(ctx: WSContext) {
+	const land = startListRead(ctx, 'planTokens');
 	listPlanTokens(ctx.gameID)
-		.then((d) => {
-			ctx.planTokens = d.tokens;
-		})
+		.then((d) => land(d.tokens))
 		.catch(() => {
 			/* ignore — resync keeps us in sync */
 		});

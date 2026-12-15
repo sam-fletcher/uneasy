@@ -1,46 +1,44 @@
 ---
-title: "Guard the page's other whole-list reads against answering out of order"
+title: "Guard the page's game-state lists and the record row merge against answering out of order"
 order: 322
 ---
 
-The roll footer's one missed line came from `assets` (fixed, `lib/assetReads.ts`):
-the page replaces a list wholesale from an HTTP read while the socket patches it
-one entry at a time, and a read the server answered before an event can land
-after it. The same shape is left in the page's other lists, worst first. For
-each, build the red check the way `tests/e2e/roll_held_reads.spec.ts` does (hold
-the answer with `route`, change the list over the socket or the API, release),
-then give it the same rule: take a ticket as the read goes out, and in the tick
-that assigns the answer keep the screen's copy of whatever the socket changed
-since, with the newest-started read winning (`createAssetReads` is keyed by an
-asset's `id` and typed to `Asset`; make it generic when the second user arrives).
-Judge the answer where it is assigned, not where it lands.
+The roll footer's one missed line came from `assets`, and the same shape was then
+closed for the page's other whole-list reads (`lib/listReads.ts`: assets, visible
+secrets, banked dice, plan tokens, the public record's rows, with the one limit below): a list is replaced
+wholesale from an HTTP read while something else changes it entry by entry, and a
+read the server answered before a change can land after it. One group is left,
+and it is the one that needs a measurement first.
 
-1. **Banked dice** (`bankedDice`): three writers, none ordered: `roll.leverage_added`
-   and `decree.council_joined` in `ws-handlers.ts` each re-read on an event, and
-   the page's resync reads them too. Two commits in quick succession send two
-   overlapping reads and the older answer can land last, so a spent die reads as
-   unspent. The viewer's own row of the roll's list and the grey copy of a player
-   with no dice left both read it (`canAddDice`, `rollFooter.ts`). The newest-started
-   read wins (`lib/latestOnly.ts` already holds the rule). Needs a player holding
-   a banked die (Clandestinely Liaise's leverage partner, or a decree council seat).
-   `DiceRollPanel.svelte` also writes `bankedDice` after a spend.
-2. **The public record's rows** (`recordRows`): `getFullRecord` in `loadGameState`
-   replaces them, while `scene.entry_created` and the plan upserts patch them. A
-   resync (reconnect, tab made visible) that overlaps a new entry loses it until
-   the next resync.
-3. **Plan tokens** (`planTokens`): `refreshPlanTokens` (on each `plan.prepared`) and
-   `refreshPlans`/`loadGameState` all replace them; two overlapping reads can land
-   in either order.
-3b. **Visible secrets** (`secrets`): `loadGameState` replaces them from
-   `getVisibleSecrets` while events grant sight of an asset's secrets and
-   `refetchSecrets` re-reads them; same two ways to land out of order.
-4. **Laws, rumors, treaties, truths, players, the game** come in one `getGameState`
-   read in `loadGameState`, and events patch each (`law.*`, `rumor.*`, `treaty.agreed`,
-   `truth.declared`, `player.joined`, `phase.changed`...). Guarding that one read
-   means counting every one of those writes, and the game's own fields change often;
-   check how often a resync overlaps one before deciding between the same guard and
-   a per-list merge.
+**Laws, rumors, treaties, truths, players and the game** come in one `getGameState`
+read in `loadGameState`, and events patch each of them (`law.*`, `rumor.*`,
+`treaty.agreed`, `truth.declared`, `player.joined`, `phase.changed`...). Assigned as
+they stand, an older read puts an entry back as it was. Before choosing a fix:
 
-Not in scope there: the Prologue's own asset read in `PrologueView.svelte`
-(`onClaimSubmitted`), which only runs against a server that predates the claim
-reply carrying its cards.
+- Count the writers of each list (every `ctx.laws =`, `ctx.rumors =`, `ctx.treaties =`,
+  `ctx.truths =`, `ctx.players =`, `ctx.game =` in `ws-handlers.ts`, and any child that
+  writes one through a binding), and say which ones replace an entry and which only add.
+- `game` changes often (focus, row, phase, the Shake-Up's step), and `phase.changed`
+  already asks for a whole reload with `loadGameState('live')`; check which `game`
+  fields a stale read could put back that the next event would not correct.
+- Then give each list that can show a player something wrong the same rule as the
+  others: take a ticket as the read goes out, keep the screen's copy of whatever
+  changed since in the tick that assigns the answer (`createTableReads` has the list per
+  key; add one per list). A list that cannot be made to show something wrong is left
+  alone, and the reason written next to its read.
+
+Build the red check the way `tests/e2e/roll_held_reads.spec.ts` does (hold the answer
+with `route`, change the list over the socket or the API, release).
+
+**A record row an event changed** keeps the screen's whole row when a load lands
+(`createTableReads().recordRows`, a marked list keyed by `row_number`), so an entry or
+plan only the answer has, in a row an event also touched during the read, stays missing
+until the next resync, and a plan the answer updated stays old if an event touched
+anything else in the row. Only the unbuffered loads (a phase change, the closing) are
+exposed; a reconnect buffers events until its load lands (`ws.ts`). Mark the entry or plan
+the event changed, not the row: key the marking by `row:entry id` and `row:plan id`, merge
+the row from the two, and keep the plans' `row_order`.
+
+Not in scope: the Prologue's own asset read in `PrologueView.svelte`
+(`onClaimSubmitted`), which only runs against a server that predates the claim reply
+carrying its cards.
