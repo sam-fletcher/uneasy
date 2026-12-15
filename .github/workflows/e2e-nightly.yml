@@ -136,14 +136,15 @@ jobs:
       # `npm run test:e2e` is what `make test-e2e` runs. CI=true switches on the
       # CI reporters in playwright.config.ts (a JSON report next to the traces).
       #
-      # Serial (one worker) and no retries, as in the local config. Retries stay
-      # at 0 on purpose for the first weeks: a retry hides a flaky spec behind a
-      # pass, and the point of these first nightly runs is to find out how
-      # flaky the suite really is. Turn them on later if it proves needed.
+      # One worker here, two locally (frontend/playwright.config.ts says why),
+      # and no retries. Retries stay at 0 on purpose for the first weeks: a
+      # retry hides a flaky spec behind a pass, and the point of these first
+      # nightly runs is to find out how flaky the suite really is. Turn them on
+      # later if it proves needed.
       #
-      # The step's own timeout (a healthy run takes about 4 minutes) means a
-      # hung browser fails the step, so the artifacts below still upload and
-      # the report job still hears about it.
+      # The step's own timeout (well above a healthy run) means a hung browser
+      # fails the step, so the artifacts below still upload and the report job
+      # still hears about it.
       - name: Run the Playwright suite
         working-directory: frontend
         timeout-minutes: 25

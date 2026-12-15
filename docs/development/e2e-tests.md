@@ -24,6 +24,25 @@ make test-e2e
 Specs live in `frontend/tests/e2e/`. Playwright config:
 `frontend/playwright.config.ts`.
 
+**Specs run side by side** on your machine: two workers locally, one on
+GitHub (`frontend/playwright.config.ts`), against one server and one database.
+A new spec has to hold up beside any other:
+
+- *Seed your own game,* and act only on it.
+- *Account names are shared.* `alice`, `bob` and the rest sit at other specs'
+  tables at the same time, so anything listed per account (the profile's
+  tables, its badge) includes theirs. Assert on your own game's row, or make
+  up fresh names (`profile_tables.spec.ts`).
+- *The sign-in rate limit is one bucket for the whole run:* ten calls a minute
+  per IP, of which `passkeys.spec.ts` and `join_link.spec.ts` use eight.
+- *A busier machine widens every gap.* Before acting on a page, wait for
+  something only the state you mean can show. A player waiting on someone
+  else sees a copy of that player's screen, with the same words and cards, and
+  a press on a copy does nothing.
+- *Let a page finish loading before the API moves the game on.* A request the
+  page had out for the old state can then be refused, and the guard fails the
+  test on the console line (`openTable` in `table_shell.spec.ts`).
+
 **A page that breaks without the spec noticing fails its test.** A spec can
 keep passing over a half-drawn table, so
 [`fixtures.ts`](../../frontend/tests/e2e/fixtures.ts) listens to every page and
