@@ -45,6 +45,7 @@ package handler
 // outcome for CompletePlan to read.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -165,7 +166,7 @@ func (miHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 		// The winner takes over only once the roll has landed (or for a delayed
 		// traveller's own plan); naming and rolling stay with the preparer.
 		if mi.DelayedArrival || mi.MakePending || mi.MarPending {
-			if winner := performStepsWinner(ctx, q, plan); winner != 0 {
+			if winner := performStepsWinnerShown(ctx, q, plan); winner != 0 {
 				actor = winner
 			}
 		}
@@ -381,8 +382,8 @@ func finalizePeersHandler(deps *PlanDeps) http.HandlerFunc {
 				fmt.Sprintf("expected %d peers named, got %d", mi.PeerCount, len(mi.Drafts)))
 			return
 		}
-		if _, err := deps.Q.GetDiceRollByPlanID(ctx, &plan.ID); err == nil {
-			respondErr(w, http.StatusConflict, "plan roll already exists")
+		if rolled, err := planHasRoll(ctx, deps.Q, plan.ID); err != nil || rolled {
+			respondLookup(ctx, w, err, http.StatusConflict, "plan roll already exists")
 			return
 		}
 
@@ -497,22 +498,16 @@ func introductionsArrivalHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		arriving := *draft
-		if name != "" {
-			arriving.Name = name
-		}
+		arriving.Name = cmp.Or(name, arriving.Name)
 		arriving.Marginalia = margText
 
 		var asset dbgen.Asset
 		err = deps.InTx(ctx, func(tx *PlanDeps) error {
-			a, _, mErr := materializeDraftPeer(
-				ctx,
-				tx.Q,
-				tx.Manager,
-				plan.GameID,
-				arriving,
-				recipient,
-				miCreditedBreaker(ctx, tx.Q, plan, arriving.CreatorID, player.ID),
-			)
+			credit, cErr := miCreditedBreaker(ctx, tx.Q, plan, arriving.CreatorID, player.ID)
+			if cErr != nil {
+				return cErr
+			}
+			a, _, mErr := materializeDraftPeer(ctx, tx.Q, tx.Manager, plan.GameID, arriving, recipient, credit)
 			if mErr != nil {
 				return mErr
 			}
@@ -931,15 +926,11 @@ func applyMIBrokenJourney(
 	arriving := req.draft
 	arriving.Marginalia = req.text
 
-	a, written, mErr := materializeDraftPeer(
-		ctx,
-		q,
-		manager,
-		plan.GameID,
-		arriving,
-		recipient,
-		miCreditedBreaker(ctx, q, plan, arriving.CreatorID, req.actorID),
-	)
+	credit, err := miCreditedBreaker(ctx, q, plan, arriving.CreatorID, req.actorID)
+	if err != nil {
+		return err
+	}
+	a, written, mErr := materializeDraftPeer(ctx, q, manager, plan.GameID, arriving, recipient, credit)
 	if mErr != nil {
 		return mErr
 	}
@@ -957,7 +948,10 @@ func applyMIBrokenJourney(
 	// The journey's tear is the preparer's character's when a perform-steps winner brought
 	// the peer in for them (the "created" line above says so too): torn_by is the
 	// preparer, and the winner is who chose it.
-	by := breakerFor(ctx, q, plan, req.actorID)
+	by, err := breakerFor(ctx, q, plan, req.actorID)
+	if err != nil {
+		return err
+	}
 	destroyed, bErr := breakAssetWrites(ctx, q, &a, &m, by)
 	if bErr != nil {
 		return bErr
@@ -1158,10 +1152,12 @@ func miMarginaliaInTx(
 // preparer and a Make Demands winner performed the arrival in their place, the line
 // reads "At bob's demand, alice created …" (demand_log.go). A peer another player
 // writes into being is that player's own act, so no prefix.
-func miCreditedBreaker(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, creatorID, actorID int64) breaker {
+func miCreditedBreaker(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, creatorID, actorID int64,
+) (breaker, error) {
 	if creatorID == plan.PreparerID {
-		by := breakerFor(ctx, q, plan, actorID)
-		return breaker{Player: creatorID, ChosenBy: by.ChosenBy}
+		by, err := breakerFor(ctx, q, plan, actorID)
+		return breaker{Player: creatorID, ChosenBy: by.ChosenBy}, err
 	}
-	return ownBreak(creatorID)
+	return ownBreak(creatorID), nil
 }

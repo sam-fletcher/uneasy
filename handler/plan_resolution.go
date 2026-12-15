@@ -229,8 +229,8 @@ func MakeChoice(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// locks out the preparer). A perform_steps winner does NOT inherit a
 		// target-driven mar, and a few plans hand the mar to their target/victim
 		// regardless — makeChoiceAuthorized encodes both carve-outs.
-		if !makeChoiceAuthorized(r.Context(), s.Q, plan, player) {
-			respondErr(w, http.StatusForbidden, "only the plan's preparer can do this")
+		if may, err := makeChoiceAuthorized(r.Context(), s.Q, plan, player); err != nil || !may {
+			respondLookup(r.Context(), w, err, http.StatusForbidden, "only the plan's preparer can do this")
 			return
 		}
 		if plan.Status != model.PlanResolving {

@@ -40,13 +40,26 @@ func demandPrefix(ctx context.Context, q *dbgen.Queries, demanderID int64) strin
 // stands in for the preparer one-to-one, so any other seat (a Liaise partner, a
 // target) acts in their own role even when the winner happens to hold it. A winner
 // who is the preparer changes nothing.
-func demandedSeat(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, seatID int64) int64 {
+//
+// A failed read is an error: a caller that records the break as the stand-in's
+// returns it. demandedSeatShown is for a line that only says who.
+func demandedSeat(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, seatID int64) (int64, error) {
 	if seatID != plan.PreparerID {
-		return 0
+		return 0, nil
 	}
-	winner := performStepsWinner(ctx, q, plan)
-	if winner == 0 || winner == plan.PreparerID {
-		return 0
+	winner, err := performStepsWinner(ctx, q, plan)
+	if err != nil || winner == plan.PreparerID {
+		return 0, err
+	}
+	return winner, nil
+}
+
+// demandedSeatShown is demandedSeat for a log line: a failed read is logged and
+// names no stand-in.
+func demandedSeatShown(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, seatID int64) int64 {
+	winner, err := demandedSeat(ctx, q, plan, seatID)
+	if err != nil {
+		logFailure(ctx, "read failed", err, "otherwise", "no stand-in named")
 	}
 	return winner
 }
@@ -61,7 +74,7 @@ func demandClause(ctx context.Context, q *dbgen.Queries, demanderID int64) strin
 // preparer's seat act. It is the sentence's first words, so it starts the body.
 func demandActor(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, seatID int64) string {
 	name := playerDisplayName(ctx, q, seatID)
-	if winner := demandedSeat(ctx, q, plan, seatID); winner != 0 {
+	if winner := demandedSeatShown(ctx, q, plan, seatID); winner != 0 {
 		return demandPrefix(ctx, q, winner) + name
 	}
 	return name

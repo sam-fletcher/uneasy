@@ -251,9 +251,8 @@ func srAuthorizeActor(
 	player *dbgen.Player,
 ) (onMar bool, ok bool) {
 	if !planRollIsMar(ctx, q, plan) {
-		if !actsForPreparer(ctx, q, plan, player.ID) {
-			respondErr(
-				w,
+		if acts, err := actsForPreparer(ctx, q, plan, player.ID); err != nil || !acts {
+			respondLookup(ctx, w, err,
 				http.StatusForbidden,
 				"only the plan's preparer (or a demand's perform-steps winner) can do this",
 			)
@@ -503,7 +502,10 @@ func srBreakTargetHandler(deps *PlanDeps) http.HandlerFunc {
 		// owner in their own role: no stand-in is involved.
 		by := ownBreak(player.ID)
 		if !onMar {
-			by = breakerFor(ctx, deps.Q, plan, player.ID)
+			if by, err = breakerFor(ctx, deps.Q, plan, player.ID); err != nil {
+				respondLookup(ctx, w, err, http.StatusInternalServerError, "could not check who breaks")
+				return
+			}
 		}
 		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, by)
 		if err != nil {
@@ -525,14 +527,9 @@ func srBreakTargetHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		// marginalia_id echoes 0 for a blank asset — nothing was torn.
-		var tornID int64
-		if m != nil {
-			tornID = m.ID
-		}
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":       plan.ID,
-			"marginalia_id": tornID,
+			"marginalia_id": tornMarginaliaID(m),
 			"destroyed":     destroyed,
 		})
 	}
@@ -938,9 +935,8 @@ func srCommitTakeConsent(
 	for i, opt := range req.Choices {
 		resData.MakeMarChoices[i] = Choice{Option: opt}
 	}
-	if err := (srHandler{}).ApplyChoice(ctx, deps, plan, &resData, req.Choices, req.Result); err != nil {
-		return fmt.Errorf("apply choices: %w", err)
-	}
+	// Who receives the assets is worked out before ApplyChoice writes the rumor: a failed
+	// read here must refuse with nothing written, not leave a rumor a retry would repeat.
 	// The aggressor receives the assets on a mar: the target-asset owner's riposte
 	// stays with them. On a make the take is the preparer's own gain, so it goes to
 	// whoever receives what the preparer gains: a resolved Make Demands keep_assets
@@ -952,11 +948,20 @@ func srCommitTakeConsent(
 	// choices while the plan, and so its outcome, stays the preparer's (design
 	// principle 9).
 	recipient := req.RequestedBy
-	if req.Result == makeOutcome && actsForPreparer(ctx, deps.Q, plan, req.RequestedBy) {
-		var rerr error
-		if recipient, rerr = AssetRecipientForPlan(ctx, deps.Q, plan); rerr != nil {
-			return fmt.Errorf("resolve asset recipient: %w", rerr)
+	if req.Result == makeOutcome {
+		acts, aerr := actsForPreparer(ctx, deps.Q, plan, req.RequestedBy)
+		if aerr != nil {
+			return fmt.Errorf("check who acts for the preparer: %w", aerr)
 		}
+		if acts {
+			var rerr error
+			if recipient, rerr = AssetRecipientForPlan(ctx, deps.Q, plan); rerr != nil {
+				return fmt.Errorf("resolve asset recipient: %w", rerr)
+			}
+		}
+	}
+	if err := (srHandler{}).ApplyChoice(ctx, deps, plan, &resData, req.Choices, req.Result); err != nil {
+		return fmt.Errorf("apply choices: %w", err)
 	}
 	taken := make([]rumorTake, 0, len(req.AssetIDs))
 	var takeErr error
@@ -1182,7 +1187,7 @@ func srHideSourceHandler(deps *PlanDeps) http.HandlerFunc {
 		// own role.
 		by := ownBreak(player.ID)
 		if !onMar {
-			by = breakerFor(ctx, deps.Q, plan, player.ID)
+			by = breakerShown(ctx, deps.Q, plan, player.ID)
 		}
 		announceSecret(ctx, deps.Q, deps.Manager, secretAsset, player.ID,
 			secretNotice{Row: plan.RowNumber, PlanID: &plan.ID, By: by})

@@ -8,7 +8,10 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+
+	"github.com/jackc/pgx/v5"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -397,8 +400,8 @@ func validateLeverageAsset(
 			return dbgen.Asset{}, false
 		}
 	}
-	if leverageBlockedByDemandWinner(ctx, q, roll, player, asset) {
-		respondErr(w, http.StatusForbidden,
+	if blocked, err := leverageBlockedByDemandWinner(ctx, q, roll, player, asset); err != nil || blocked {
+		respondLookup(ctx, w, err, http.StatusForbidden,
 			"a demand's control_leverage winner has taken over leverage of your assets on this roll")
 		return dbgen.Asset{}, false
 	}
@@ -452,26 +455,29 @@ func leverageBlockedByDemandWinner(
 	roll *dbgen.DiceRoll,
 	player *dbgen.Player,
 	asset dbgen.Asset,
-) bool {
+) (bool, error) {
 	if roll.PlanID == nil {
-		return false
+		return false, nil
 	}
 	plan, err := q.GetPlanByID(ctx, *roll.PlanID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
 	if err != nil {
-		return false
+		return false, err
 	}
 	if player.ID != plan.PreparerID || asset.OwnerID != plan.PreparerID {
-		return false
+		return false, nil
 	}
 	if !mdTargetHasPreparerRoll(plan.PlanType) {
-		return false
+		return false, nil
 	}
 	_, winners, err := DemandWinnersForTargetPlan(ctx, q, &plan)
 	if err != nil {
-		return false
+		return false, err
 	}
 	winnerID, hasWinner := winners[gamepkg.DemandOptionControlLeverage]
-	return hasWinner && winnerID != 0 && winnerID != plan.PreparerID
+	return hasWinner && winnerID != 0 && winnerID != plan.PreparerID, nil
 }
 
 // ── ListBankedDice / UseBankedDie ────────────────────────────────────────────

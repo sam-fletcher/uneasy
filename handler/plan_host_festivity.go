@@ -692,7 +692,7 @@ func (hfHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 		}, true
 	}
 	stepActor := plan.PreparerID
-	if winner := performStepsWinner(ctx, q, plan); winner != 0 {
+	if winner := performStepsWinnerShown(ctx, q, plan); winner != 0 {
 		stepActor = winner
 	}
 	// An insisted mar pauses the event until the host has chosen it, so it is the
@@ -757,8 +757,8 @@ func hfEndEventHandler(deps *PlanDeps) http.HandlerFunc {
 // halfway, leaves the festivity as it was.
 func hfEndEventInTx(ctx context.Context, tx *hfTx, playerID int64) error {
 	plan, state, q := tx.plan, tx.state, tx.deps.Q
-	if !actsForPreparer(ctx, q, plan, playerID) {
-		return httpErr(
+	if acts, err := actsForPreparer(ctx, q, plan, playerID); err != nil || !acts {
+		return lookupErr(ctx, err,
 			http.StatusForbidden,
 			"only the plan's preparer (or a demand's perform-steps winner) can do this",
 		)

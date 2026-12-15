@@ -193,8 +193,8 @@ type hfResolveHostMarBody struct {
 // inflict one mar. It returns the insistences still waiting.
 func hfResolveHostMarInTx(ctx context.Context, tx *hfTx, playerID int64, body hfResolveHostMarBody) ([]int64, error) {
 	plan, state, q := tx.plan, tx.state, tx.deps.Q
-	if !actsForPreparer(ctx, q, plan, playerID) {
-		return nil, httpErr(
+	if acts, err := actsForPreparer(ctx, q, plan, playerID); err != nil || !acts {
+		return nil, lookupErr(ctx, err,
 			http.StatusForbidden,
 			"only the plan's preparer (or a demand's perform-steps winner) can do this",
 		)
@@ -347,8 +347,8 @@ type hfHostChose struct {
 // make spends it once; the option's effect and the spent make commit together.
 func hfHostChoiceInTx(ctx context.Context, tx *hfTx, playerID int64, body hfHostChoiceBody) (hfHostChose, error) {
 	plan, state, q := tx.plan, tx.state, tx.deps.Q
-	if !actsForPreparer(ctx, q, plan, playerID) {
-		return hfHostChose{}, httpErr(
+	if acts, err := actsForPreparer(ctx, q, plan, playerID); err != nil || !acts {
+		return hfHostChose{}, lookupErr(ctx, err,
 			http.StatusForbidden,
 			"only the plan's preparer (or a demand's perform-steps winner) can do this",
 		)

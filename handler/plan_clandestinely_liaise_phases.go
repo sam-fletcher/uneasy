@@ -296,7 +296,7 @@ func clKeepSecretHandler(deps *PlanDeps) http.HandlerFunc {
 		// seat (the demander can also be the partner, writing their own).
 		by := ownBreak(player.ID)
 		if res.seat == plan.PreparerID {
-			by = breakerFor(ctx, deps.Q, plan, player.ID)
+			by = breakerShown(ctx, deps.Q, plan, player.ID)
 		}
 		announceSecret(ctx, deps.Q, deps.Manager, res.asset, player.ID,
 			secretNotice{Row: plan.RowNumber, PlanID: &plan.ID, By: by})
@@ -675,7 +675,7 @@ func clShareChoiceInTx(
 // clStandInAdvancer returns the Make Demands winner of the perform option who
 // presses "advance" for this liaison, or 0 when the preparer does.
 func clStandInAdvancer(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) int64 {
-	if winner := performStepsWinner(ctx, q, plan); winner != plan.PreparerID {
+	if winner := performStepsWinnerShown(ctx, q, plan); winner != plan.PreparerID {
 		return winner
 	}
 	return 0

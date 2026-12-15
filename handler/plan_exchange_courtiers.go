@@ -449,7 +449,7 @@ func ecRiposteChoiceLine(
 		return fmt.Sprintf("%s chose a riposte — %s can't be broken first, so it can only be surrendered intact.",
 			target, peer)
 	}
-	if winner := performStepsWinner(ctx, deps.Q, plan); winner != 0 && winner != plan.PreparerID {
+	if winner := performStepsWinnerShown(ctx, deps.Q, plan); winner != 0 && winner != plan.PreparerID {
 		return fmt.Sprintf("%s chose a riposte — %s%s may break %s before %s takes it.",
 			target, demandClause(ctx, deps.Q, winner), playerDisplayName(ctx, deps.Q, plan.PreparerID),
 			peer, target)
@@ -913,14 +913,12 @@ func ecRiposteBreakHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		destroyed, err := breakMarginalia(
-			ctx,
-			deps.Q,
-			deps.Manager,
-			&asset,
-			&m,
-			breakerFor(ctx, deps.Q, plan, player.ID),
-		)
+		by, err := breakerFor(ctx, deps.Q, plan, player.ID)
+		if err != nil {
+			respondLookup(ctx, w, err, http.StatusInternalServerError, "could not check who breaks")
+			return
+		}
+		destroyed, err := breakMarginalia(ctx, deps.Q, deps.Manager, &asset, &m, by)
 		if err != nil {
 			respondInternalErr(w, r, "could not break peer", err)
 			return
@@ -1055,7 +1053,7 @@ func (ecHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 		// The preparer must break or surrender the requested peer; the row waits
 		// on them (generic), not the target. A Make Demands perform-steps winner
 		// takes that decision over, and the preparer is refused it, so name them.
-		if winner := performStepsWinner(ctx, q, plan); winner != 0 && winner != plan.PreparerID {
+		if winner := performStepsWinnerShown(ctx, q, plan); winner != 0 && winner != plan.PreparerID {
 			return model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{winner}}, true
 		}
 		return model.RowState{}, false

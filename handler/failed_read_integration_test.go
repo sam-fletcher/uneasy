@@ -28,11 +28,14 @@ import (
 	appMiddleware "uneasy/middleware"
 )
 
-// failingQuery is the pool with one sqlc query broken, and remembers that it ran.
+// failingQuery is the pool with one sqlc query broken, and remembers that it
+// failed it. It breaks every run of the query, or with nth set the nth run alone.
+// A transaction begun from it is the pool's own, so only reads outside one fail.
 type failingQuery struct {
-	pool *pgxpool.Pool
-	name string
-	ran  bool
+	pool      *pgxpool.Pool
+	name      string
+	nth, runs int
+	ran       bool
 }
 
 var errReadFailed = errors.New("failingQuery: the database did not answer")
@@ -41,9 +44,15 @@ func (f *failingQuery) breaks(sql string) bool {
 	if !strings.Contains(sql, "-- name: "+f.name+" ") {
 		return false
 	}
+	f.runs++
+	if f.nth != 0 && f.runs != f.nth {
+		return false
+	}
 	f.ran = true
 	return true
 }
+
+func (f *failingQuery) Begin(ctx context.Context) (pgx.Tx, error) { return f.pool.Begin(ctx) }
 
 func (f *failingQuery) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 	if f.breaks(sql) {

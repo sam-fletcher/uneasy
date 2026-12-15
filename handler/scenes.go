@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -291,15 +292,23 @@ func validateSceneTiming(
 				"another, and then the Shake-Up begins"
 	}
 
-	if _, err := q.GetResolvingPlanForGame(ctx, gameID); err == nil {
-		return nil, http.StatusConflict, "resolve the active plan before setting a scene"
+	if _, err := q.GetResolvingPlanForGame(ctx, gameID); !errors.Is(err, pgx.ErrNoRows) {
+		// A resolving plan was found (409), or the read failed (500).
+		statusCode, errMsg = lookupStatus(ctx, err,
+			http.StatusConflict, "resolve the active plan before setting a scene")
+		return nil, statusCode, errMsg
 	}
 
-	if r0, err := q.GetMostRecentResolvedPlanOnRow(ctx, dbgen.GetMostRecentResolvedPlanOnRowParams{
+	r0, err := q.GetMostRecentResolvedPlanOnRow(ctx, dbgen.GetMostRecentResolvedPlanOnRowParams{
 		GameID:    gameID,
 		RowNumber: new(currentRow),
-	}); err == nil {
+	})
+	switch {
+	case err == nil:
 		recent = &r0
+	case !errors.Is(err, pgx.ErrNoRows):
+		statusCode, errMsg = lookupStatus(ctx, err, http.StatusInternalServerError, "could not check resolved plans")
+		return nil, statusCode, errMsg
 	}
 
 	if recent == nil {
@@ -316,11 +325,14 @@ func validateSceneTiming(
 		return nil, 0, ""
 	}
 
-	if scenes, err := q.ListScenesForRow(ctx, dbgen.ListScenesForRowParams{
+	scenes, err := q.ListScenesForRow(ctx, dbgen.ListScenesForRowParams{
 		GameID:    gameID,
 		RowNumber: currentRow,
-	}); err == nil && findFollowScene(scenes, recent.ID) != nil {
-		return nil, http.StatusConflict, "the follow-scene for the last resolved plan has already been set"
+	})
+	if err != nil || findFollowScene(scenes, recent.ID) != nil {
+		statusCode, errMsg = lookupStatus(ctx, err,
+			http.StatusConflict, "the follow-scene for the last resolved plan has already been set")
+		return nil, statusCode, errMsg
 	}
 
 	return recent, 0, ""

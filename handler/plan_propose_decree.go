@@ -387,7 +387,7 @@ func pdEnactLaw(
 		// the preparer's character's: a stand-in who enacts makes it at their demand.
 		resource := fmt.Sprintf("A new resource, %s, was created, with marginalia: %s.",
 			assetMark(*pd.ResourceAssetID, resourceName), curlyQuote(resourceMarg))
-		if winner := demandedSeat(ctx, deps.Q, plan, plan.PreparerID); winner != 0 {
+		if winner := demandedSeatShown(ctx, deps.Q, plan, plan.PreparerID); winner != 0 {
 			resource = fmt.Sprintf("%s created a new resource, %s, with marginalia: %s.",
 				demandActor(ctx, deps.Q, plan, plan.PreparerID),
 				assetMark(*pd.ResourceAssetID, resourceName), curlyQuote(resourceMarg))
@@ -562,7 +562,7 @@ func (pdHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 	// stepActor is who plays the preparer's slot after the roll: the preparer, or
 	// the perform_steps winner who has taken it over.
 	stepActor := plan.PreparerID
-	if winner := performStepsWinner(ctx, q, plan); winner != 0 {
+	if winner := performStepsWinnerShown(ctx, q, plan); winner != 0 {
 		stepActor = winner
 	}
 

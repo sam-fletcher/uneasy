@@ -22,6 +22,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/jackc/pgx/v5"
+
 	dbgen "uneasy/db/gen"
 	"uneasy/model"
 )
@@ -45,11 +47,21 @@ func requirePreRollOpen(
 	}
 	// The roll's existence is the authority — it also covers plans that rolled
 	// before the step existed, which carry no flag.
-	if existing, err := q.GetDiceRollByPlanID(r.Context(), &plan.ID); err == nil && existing.ID != 0 {
-		respondErr(w, http.StatusConflict, "the dice have already been cast")
+	if rolled, err := planHasRoll(r.Context(), q, plan.ID); err != nil || rolled {
+		respondLookup(r.Context(), w, err, http.StatusConflict, "the dice have already been cast")
 		return nil, nil, false
 	}
 	return plan, player, true
+}
+
+// planHasRoll reports whether planID's dice have been cast. A failed read is an
+// error, never "no": a second roll is what it would let through.
+func planHasRoll(ctx context.Context, q *dbgen.Queries, planID int64) (bool, error) {
+	_, err := q.GetDiceRollByPlanID(ctx, &planID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // openPreRollRoll creates the plan's roll once its pre-roll narration is in.

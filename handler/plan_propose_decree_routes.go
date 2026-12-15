@@ -507,9 +507,8 @@ func pdCallRollHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		// Verify there's no existing roll for this plan.
-		existingRoll, rollErr := deps.Q.GetDiceRollByPlanID(ctx, &plan.ID)
-		if rollErr == nil && existingRoll.ID != 0 {
-			respondErr(w, http.StatusConflict, "a roll has already been created for this plan")
+		if rolled, rollErr := planHasRoll(ctx, deps.Q, plan.ID); rollErr != nil || rolled {
+			respondLookup(ctx, w, rollErr, http.StatusConflict, "a roll has already been created for this plan")
 			return
 		}
 
@@ -737,12 +736,15 @@ func pdSetAddendumHandler(deps *PlanDeps) http.HandlerFunc {
 		// third party's.
 		sigIsPreparer := pd.SignatoryID != nil && *pd.SignatoryID == plan.PreparerID
 		authorized := pd.SignatoryID != nil && *pd.SignatoryID == player.ID
+		var readErr error
 		if sigIsPreparer {
-			authorized = actsForPreparer(ctx, deps.Q, plan, player.ID)
+			authorized, readErr = actsForPreparer(ctx, deps.Q, plan, player.ID)
 		}
-		if !authorized {
-			respondErr(
+		if readErr != nil || !authorized {
+			respondLookup(
+				ctx,
 				w,
+				readErr,
 				http.StatusForbidden,
 				"only the current signatory (or, when they are the preparer, a demand's perform-steps winner) may set the addendum",
 			)

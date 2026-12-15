@@ -303,7 +303,7 @@ func (saHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 		}, true
 	}
 	actor := plan.PreparerID
-	if winner := performStepsWinner(ctx, q, plan); winner != 0 {
+	if winner := performStepsWinnerShown(ctx, q, plan); winner != 0 {
 		actor = winner
 	}
 	if actor != plan.PreparerID && saActorStillOwes(plan, &resData) {
