@@ -189,7 +189,7 @@ export function shakeUpWithdraw(
 // regardless). The server stays authoritative on affordability: a "pay" it
 // can't afford is rejected (409), never capped.
 //
-// `titleNote` is sent only for a claim_title spend on a peer whose four slots are all taken (owner,
+// `titleNote` is sent only for a claim_title spend on a peer whose four slots are full (owner,
 // 2026-12-15): the marginalia the spender picked to carry the title, and the words it will read. A
 // peer with a free slot sends none, and the server refuses a pick for it.
 export function shakeUpCommit(

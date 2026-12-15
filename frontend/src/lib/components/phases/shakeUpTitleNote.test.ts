@@ -4,10 +4,10 @@ import ShakeUpView from './ShakeUpView.svelte';
 import type { Asset, Game, Player, Ranking, ShakeUpSnapshot, ShakeUpSpend } from '#lib/api/index.js';
 import { text as words } from '#lib/testing/html.js';
 
-// The spender's pay screen for a claimed title (owner, 2026-12-15): a peer whose four marginalia are
-// all taken carries the title on one the spender picks and rewrites, asked beside Commit or Pay when
+// The spender's pay screen for a claimed title (owner, 2026-12-15): a peer with all four marginalia
+// full takes the title onto one the spender picks and rewrites, asked beside Commit or Pay when
 // the cost is settled. A server render runs no effects, so what is pinned is the markup for each
-// viewer and each board; what typing and pressing do belongs to the browser (tests/e2e/shake_up.spec.ts)
+// viewer and each board; what typing and pressing do belongs to the browser (tests/e2e/shake_up_title.spec.ts)
 // and the rules for the pick to lib/shakeUpTitle.test.ts.
 
 vi.stubGlobal('window', { addEventListener: () => {}, removeEventListener: () => {} });
@@ -129,11 +129,11 @@ const button = (html: string, label: string): string => {
 };
 const isDisabled = (html: string, label: string) => /\sdisabled(=|\s|>)/.test(button(html, label));
 
-describe('a claimed title on a peer whose four slots are taken', () => {
+describe('a claimed title on a peer whose four slots are full', () => {
 	const html = draw(settled(0), ALICE, FULL);
 
 	it('asks which marginalia carries it, beside Commit', () => {
-		expect(words(html)).toContain('The marginalia that carries the title');
+		expect(words(html)).toContain('Marginalia to carry The Spymaster');
 	});
 
 	it('offers the intact ones with no title, and not the torn one', () => {
@@ -155,7 +155,7 @@ describe('a claimed title on a peer whose four slots are taken', () => {
 describe('the same claim with a free slot', () => {
 	it('asks nothing: the title takes a new marginalia, and Commit is ready', () => {
 		const html = draw(settled(0), ALICE, FULL.slice(0, 3));
-		expect(words(html)).not.toContain('carries the title');
+		expect(words(html)).not.toContain('Marginalia to carry');
 		expect(isDisabled(html, 'Commit')).toBe(false);
 	});
 });
@@ -188,7 +188,7 @@ describe("a watcher's copy", () => {
 	it('draws the picker on the spender’s screen, greyed, with nothing picked and no field', () => {
 		const copy = html.slice(html.indexOf('<div data-watching='));
 		expect(copy).toMatch(/<div data-watching="true">/);
-		expect(words(copy)).toContain('The marginalia that carries the title');
+		expect(words(copy)).toContain('Marginalia to carry The Spymaster');
 		expect(copy).not.toContain('aria-pressed="true"');
 		expect(copy).not.toContain('title-note-input');
 		expect(isDisabled(html, 'Commit')).toBe(true);

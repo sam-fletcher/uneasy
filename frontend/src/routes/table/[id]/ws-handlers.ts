@@ -502,7 +502,15 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			const { asset_id, marginalia } = msg.payload as { asset_id: number; marginalia: Marginalium };
 			ctx.assets = ctx.assets.map((a) => {
 				if (a.id !== asset_id) return a;
-				return { ...a, marginalia: a.marginalia.map((m) => (m.id === marginalia.id ? marginalia : m)) };
+				// A title is immutable once stamped, so an update that carries none is older than the
+				// stamp (a text edit and a Shake-Up claim of the same marginalia can broadcast in either
+				// order): the held title stays.
+				return {
+					...a,
+					marginalia: a.marginalia.map((m) =>
+						m.id === marginalia.id ? { ...marginalia, title: marginalia.title ?? m.title } : m,
+					),
+				};
 			});
 			// A Shake-Up title stamped on a peer's existing marginalia arrives as an update, not an add,
 			// so the monarch's claim establishes the throne here too (ADR-007).

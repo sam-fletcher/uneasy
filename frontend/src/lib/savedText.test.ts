@@ -289,6 +289,67 @@ describe('text edited from something that has changed since', () => {
 	});
 });
 
+describe('text kept whatever it was edited from (keepWords)', () => {
+	let base: string;
+	beforeEach(() => (base = 'a fourth — The Spymaster'));
+	const open = (scope = 'shakeup:titlenote:50:7') =>
+		new SavedText(
+			() => savedKey(ME, scope),
+			() => base,
+			{ keepWords: true },
+		);
+
+	it('offers the typed words after the starting words changed and the field was opened afresh', () => {
+		open().value = 'Ears in every wall — The Spymaster';
+		base = 'a fourth, reworded — The Spymaster';
+		expect(open().value).toBe('Ears in every wall — The Spymaster');
+	});
+
+	it('still follows the starting words while nothing has been typed', () => {
+		const field = open();
+		expect(field.value).toBe('a fourth — The Spymaster');
+		base = 'a fourth, reworded — The Spymaster';
+		expect(field.value).toBe('a fourth, reworded — The Spymaster');
+	});
+
+	it('keeps the words when the player switches to another field and back', () => {
+		const first = new SavedText(
+			() => savedKey(ME, 'shakeup:titlenote:50:7'),
+			() => base,
+			{ keepWords: true },
+		);
+		const at = { scope: 'shakeup:titlenote:50:7' };
+		const field = new SavedText(
+			() => savedKey(ME, at.scope),
+			() => base,
+			{ keepWords: true },
+		);
+		field.value = 'my words';
+		at.scope = 'shakeup:titlenote:50:8';
+		expect(field.value).toBe('a fourth — The Spymaster');
+		at.scope = 'shakeup:titlenote:50:7';
+		base = 'edited in the retinue — The Spymaster';
+		expect(field.value).toBe('my words');
+		expect(first.value).toBe('my words');
+	});
+
+	it("never opens one spend's field with another's words", () => {
+		open('shakeup:titlenote:50:7').value = 'the first claim’s words';
+		expect(open('shakeup:titlenote:51:7').value).toBe('a fourth — The Spymaster');
+	});
+
+	it('the default drops them, as before, once the words they came from changed', () => {
+		const plain = () =>
+			new SavedText(
+				() => savedKey(ME, 'shakeup:titlenote:50:7'),
+				() => base,
+			);
+		plain().value = 'my words';
+		base = 'edited in the retinue — The Spymaster';
+		expect(plain().value).toBe('edited in the retinue — The Spymaster');
+	});
+});
+
 describe('SavedJson', () => {
 	const list = () => new SavedJson(movable('plan:3:peers').field, stringList, []);
 

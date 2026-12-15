@@ -175,9 +175,20 @@ export function pruneSaved(table?: TableProgress): void {
 
 // ── The bound string ────────────────────────────────────────────────────────
 
+export interface SavedTextOptions {
+	/** Offer the saved words whatever the initial text is by then. The default drops them once the
+	 *  text they were edited from has changed, because saving them would silently undo that change
+	 *  (a law amended meanwhile). A field whose initial text is only a starting point the player
+	 *  rewrites (the Shake-Up's marginalia for a claimed title, opened with another's words and the
+	 *  title) keeps them: they are the player's, and nothing is undone, since the field is
+	 *  rewritten whole. An untouched field still follows the initial text. */
+	keepWords?: boolean;
+}
+
 export class SavedText {
 	readonly #key: () => string | null;
 	readonly #initial: () => string;
+	readonly #keepWords: boolean;
 	/** What this holder last set, and under which key. A null text means "nothing of the
 	 *  player's own": the field shows `initial`. `base` is what the text was edited from. */
 	#held = $state.raw<{ key: string | null; text: string | null; base: string } | null>(null);
@@ -188,9 +199,10 @@ export class SavedText {
 	 * @param initial What the field shows before the player has typed (a current name to
 	 *                rename, a law to amend). Text equal to it is not saved.
 	 */
-	constructor(key: () => string | null, initial: () => string = () => '') {
+	constructor(key: () => string | null, initial: () => string = () => '', opts: SavedTextOptions = {}) {
 		this.#key = key;
 		this.#initial = initial;
+		this.#keepWords = opts.keepWords ?? false;
 	}
 
 	get value(): string {
@@ -200,7 +212,7 @@ export class SavedText {
 		// is offered again only against the text it was written from (readSaved).
 		if (held && held.key === key) return held.text ?? this.#initial();
 		const initial = this.#initial();
-		return readSaved(key, initial) ?? initial;
+		return readSaved(key, this.#keepWords ? '' : initial) ?? initial;
 	}
 
 	set value(next: string) {
@@ -209,7 +221,7 @@ export class SavedText {
 		// an effect that reads what it writes never settles.
 		const held = untrack(() => this.#held);
 		const initial = this.#initial();
-		const base = held && held.key === key && held.text != null ? held.base : initial;
+		const base = this.#keepWords ? '' : held && held.key === key && held.text != null ? held.base : initial;
 		const text = next === initial ? null : next;
 		this.#held = { key, text, base };
 		writeSaved(key, text, base);
@@ -325,9 +337,9 @@ export function useSavedTextOwner(): () => SavedTextOwner | null {
 }
 
 /** A field's saved text. Call during component setup. */
-export function useSavedText(scope: () => string | null, initial?: () => string): SavedText {
+export function useSavedText(scope: () => string | null, initial?: () => string, opts?: SavedTextOptions): SavedText {
 	const owner = useSavedTextOwner();
-	return new SavedText(() => savedKey(owner(), scope()), initial);
+	return new SavedText(() => savedKey(owner(), scope()), initial, opts);
 }
 
 /** A preparation form's box: this row's, this plan's. Not saved on a watcher's copy, whose

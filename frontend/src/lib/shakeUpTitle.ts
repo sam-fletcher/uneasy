@@ -1,11 +1,12 @@
 // shakeUpTitle.ts
 // A Shake-Up "Claim a new title" and the peer that bears it, as data (pure: no Svelte, no state).
 //
-// Owner, 2026-12-15: a peer whose four marginalia are all taken still takes the title, onto one
+// Owner, 2026-12-15: a peer with all four marginalia full still takes the title, onto one
 // of its marginalia, which the spender picks and rewrites ("let the player edit an existing note
 // to add the title"; the Prologue already lets a character hold several titles). Mirrors the
 // server's titleRoom (handler/shake_up_effects.go), which decides at the announce and again at
-// commit; the screen only decides what to draw and what to wait for.
+// commit; the screen only decides what to draw and what to wait for. Both read
+// game/testdata/title_room_cases.json (handler/title_room_test.go is the server's side).
 
 import { MAX_MARGINALIA } from '#lib/prologue/marginaliaCap.js';
 import { TEXT_LIMITS } from '#lib/textLimits.js';
@@ -22,7 +23,7 @@ export function plainNote(m: NoteLike): boolean {
 	return !m.is_torn && m.title == null;
 }
 
-/** Whether all four slots are taken: a torn marginalia keeps its slot, so a peer with a torn note
+/** Whether all four slots are full: a torn marginalia keeps its slot, so a peer with a torn note
  *  has no free slot either. */
 export function peerIsFull(peer: { marginalia: unknown[] }): boolean {
 	return peer.marginalia.length >= MAX_MARGINALIA;
@@ -33,11 +34,25 @@ export function canBearTitle(peer: { marginalia: NoteLike[] }): boolean {
 	return !peerIsFull(peer) || peer.marginalia.some(plainNote);
 }
 
-/** What the field opens with once a marginalia is picked: the words it has, and the new title
+/** The words that stand for the title in the field: the player's own wording for it, given when they
+ *  announced the claim ("Ears in every wall"), or the title's name when they gave none or it only
+ *  repeats the name. Mirrors the server's titleFlavorText. */
+export function titleWords(flavor: string | null | undefined, titleName: string): string {
+	const f = (flavor ?? '').trim();
+	return f === '' || f === titleName ? titleName : f;
+}
+
+/** What the field opens with once a marginalia is picked: the words it has, and the title's words
  *  after them. The player rewrites it freely, so adding the title and replacing the words are the
  *  one control. */
-export function notePrefill(noteText: string, titleName: string): string {
-	return `${noteText.trimEnd()} — ${titleName}`;
+export function notePrefill(noteText: string, words: string): string {
+	return `${noteText.trimEnd()} — ${words}`;
+}
+
+/** Where the words typed for one spend's pick are saved. Per spend and per marginalia, so a second
+ *  claim, or another pick, never opens with the first one's words. */
+export function titleNoteScope(spendID: number, marginaliaID: number): string {
+	return `shakeup:titlenote:${spendID}:${marginaliaID}`;
 }
 
 /** Why the Commit / Pay button waits, or null when it need not. `needsNote` is whether the peer is
