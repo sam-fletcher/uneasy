@@ -5,15 +5,14 @@ more; `/dev/styleguide` shows every state.
 
 - **Buttons** (`actionButton.css`, `doneButton.css`). Five looks, and every square
   button is one of them. **Filled is the step's next move; an outline is anything
-  else you can press** (owner, 2026-12-04).
+  else you can press.** The ruling, with what lost: [The square
+  buttons](../../decisions/screen-anatomy/the-square-buttons.md).
   1. **Main**: a deep-gold fill with dark ink. One per step, the only filled button.
   2. **Secondary**: no fill, a 1px deep-gold border (`--color-accent`), deep-gold
      words (`--color-text-gold`). Pass, Skip vote,
-     Cancel, Edit. Hover lightens the border to `--color-accent-hover`. It is
-     deliberately not a field's box: a text field and an option card keep the
-     raised fill and the neutral control border, so a gold outline reads as a
-     button and nothing else. Your own picks keep their 2px bright-gold frame,
-     brighter and thicker.
+     Cancel, Edit. Hover lightens the border to `--color-accent-hover`. It must not
+     look like a field or an option card (raised fill, grey border): a gold outline
+     means a button and nothing else.
   3. **Greyed out**: a button that can't be pressed yet. Raised-twice surface,
      faint text, no border, never an opacity of its own (a watcher's copy is faded as a whole, below). That is how Send reads before there is
      text, and Join before there is a code. A watcher's copy draws its buttons as the actor sees them, so a
@@ -22,9 +21,7 @@ more; `/dev/styleguide` shows every state.
   4. **Done**: done, but you can still change it. `.done-btn.active` on an
      `.action-btn`: no fill, a 1px `--color-success` border, the words and the ✓
      in the same green, written "Ready ✓ (tap to undo)" (or what a tap does).
-     Quieter than a filled button on purpose, so it reads as a state you can
-     change, not the next move. Gold outline is a way out; green outline is
-     changing what you've done.
+     Gold outline is a way out; green outline is changing what you've done.
   5. **Submitted** (`.action-btn.submitted`): greyed out with a green tick. Done
      for good, nothing to change.
 
@@ -146,15 +143,13 @@ more; `/dev/styleguide` shows every state.
   notice inside the game sits inside a step, so it is a group and gets no box or
   tint. Pass a house mark of the noun as `mark` when one fits better than the
   tone's default. The two strips about the app, not the game, are the exception:
-  they stand on the raised grey (`--color-surface`, "raised" meaning the layer
-  above the panes), at the very top of the screen, in `+layout.svelte`. The
-  **connection warning** (`table/ConnectionNotice.svelte`) comes first: a warning
-  `Notice` with a "Try now" button, shown while the table's live connection is
-  down. It is at the top because a dropped connection is about the whole app
-  rather than one pane, and under the player row it implied the chips were still
-  live. "Try now" is always live (no "Trying…" state): "Reconnecting…" already
-  says an attempt is running. The **update banner** (`UpdateBanner.svelte`) is
-  under it. A 1px `--color-border` line separates the two and closes the last.
+  they stand on the raised grey (`--color-surface`), at the very top of the screen,
+  in `+layout.svelte`. The **connection warning** (`table/ConnectionNotice.svelte`)
+  comes first: a warning `Notice` with a "Try now" button, shown while the table's
+  live connection is down. "Try now" is always live (no "Trying…" state). The
+  **update banner** (`UpdateBanner.svelte`) is under it. A 1px `--color-border`
+  line separates the two and closes the last. Why they sit and look so: [The shell
+  and the unread dots](../../decisions/screen-anatomy/the-shell-and-the-unread-dots.md).
 - **Sheets** (`RetinueSheet.svelte`, `modalShell.css`). A raised surface, rounded
   on its top corners, with a scrim and a soft shadow: the layer that floats
   above the panes, so it casts a shadow (the only other thing that does is the small

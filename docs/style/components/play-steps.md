@@ -27,15 +27,15 @@ they wrote, the roll (open it is the open step and carries the heading; resolved
 it is one finished line that opens to show the dice), then the heading, then the
 panel's own body. A panel never draws its own heading, box or "Resolving" badge.
 
-**The step heading is two lines** (Round 6). The line above is the **who-line**, at 14px: **"Your move"**
+**The step heading is two lines.** The line above is the **who-line**, at 14px: **"Your move"**
 in bright gold when the game waits on you (the nudge, so it takes the colour that means you;
 the heading itself stays deep gold), or faint **"Waiting on"** followed by each owed player's
 shape and name in their colour. At most two names, then "and others". When you are one of
-several owed it names one other, then "and others": **"Your move · also ◆ alice and others"**
-(one name only, so the line fits 375px; owner ruling, 2026-12-11). Under it, the heading is
-the step label alone: **"Aid or interfere"**. It reads aloud as "Waiting on alice and bob.
-The delay reveal." A heading has to be readable at a glance, and a long "Waiting on alice, bob
-and 2 others — aid or interfere" wrapped to two lines.
+several owed it names one other, then "and others": **"Your move · also ◆ alice and others"**.
+Under it, the heading is the step label alone: **"Aid or interfere"**. It reads aloud as
+"Waiting on alice and bob. The delay reveal." The rulings, with what lost: [Inside a
+step](../../decisions/screen-anatomy/inside-a-step.md) and [Tighter names and the title bar's
+edge](../../decisions/screen-anatomy/tighter-names-and-the-title-bars-edge.md).
 
 **A step's label** (`stepLabel` in `waitingOn.ts`; a plan's own steps come from its function in
 `lib/plans/stepLabels/`) is a lower-case phrase that names the step; the heading capitalises
@@ -66,27 +66,26 @@ sub-heading written the old way.
 Liaise's meeting and Propose Duel's pairing (`plans/shared/SetPiece.svelte`). It is centred: the
 scene in quotes at body size, each player's name in their colour, the peers in italic deep gold at
 18px (`<AssetName setPiece>`), the connector ("meets", "faces") a small faint uppercase label,
-and 24px around it. It bends three rules on purpose (centring is otherwise for structural
-boundaries, deep gold for headings, 18px for the step heading), which is why it stays rare. It
-carries no difficulty line: the difficulty piece shows that. Make War's declaration and Make Introductions'
-newcomer are candidates, not built.
+and 24px around it. It bends three of a step's rules on purpose (centring, deep gold and the
+18px size), so keep it rare ([Inside a step](../../decisions/screen-anatomy/inside-a-step.md), "A set piece"). It
+carries no difficulty line: the difficulty piece shows that. Make War's declaration and Make
+Introductions' newcomer are candidates, not built.
 
 **A set piece shows in its own step only.** Later steps carry what it settled as plain text in the
 finished line of the step that settled it, drawn by `ResolvingCard` (its `finished` snippet): Propose
 Duel's bouts and final roll show "Stakes set: alice's *Ser Ott* faces bob's *Dame Orr*" among the
-finished lines (names through `<PlayerName>` and `<AssetName>`, no set-piece styling). Finished
-lines are where what an earlier step settled is carried (owner ruling, 2026-11-25).
+finished lines (names through `<PlayerName>` and `<AssetName>`, no set-piece styling).
 
 **Player-written text the step is about is centred** (`plans/shared/QuotedText.svelte`): the
-decree in debate, the rumor, the law being written, and Make War's casus belli ("alice's casus belli": it is what every step of the war is about, for as long as it lasts, so it is never a finished line). A small deep-gold label names it and the
+decree in debate, the rumor, the law being written, and Make War's casus belli ("alice's casus belli", which is never a finished line: [Finished lines that run long](../../decisions/screen-anatomy/finished-lines-that-run-long.md)). A small deep-gold label names it and the
 player, whose name is in their colour ("alice proposes", "The rumor"); under it the words are
 16px main text in their own quotation marks, at most 320px wide. A finished step keeps it to one
 line; text being typed stays left-aligned in its field.
 
-**Finished lines sit above the open step's heading, never under it** (owner ruling, 2026-11-30). What an
-open step is about goes in a quote (above); what it has settled goes in a finished line before the
-heading. So Make Demands' draft draws no line per pick: its cards say what is taken, and "N of 4 picked"
-keeps the count.
+**Finished lines sit above the open step's heading, never under it** ([Finished lines that run long](../../decisions/screen-anatomy/finished-lines-that-run-long.md)).
+What an open step is about goes in a quote (above); what it has settled goes in a finished line before
+the heading. So Make Demands'
+draft draws no line per pick: its cards say what is taken, and "N of 4 picked" keeps the count.
 
 **What was fixed at preparation is in the preparation line**, drawn by `ResolvingCard` with its
 `against` snippet: "bob prepared Make Demands against alice's Seek Answers (row 5)". It is a
@@ -94,19 +93,16 @@ finished line like the rest (one line, no wrap): at 375px it is cut with an elli
 tap to the whole of it. The open step carries no "Targeting:" or "vs" lead line of its own, and
 still says everything a player needs to act.
 
-**A finished step is always one line** (owner ruling, 2026-11-30): plans like the duel pile up five
-or more of them, and a line each keeps them a list you can scan. A line that does not fit is cut
-with an ellipsis and **opens on tap, in place**: the same row stops cutting and wraps to show the
-whole text, and the `detail`, if there is one, opens beneath it. The words are drawn once: a second
-copy in an opened body would show the first half twice and be read twice by a screen reader. (The
-coordinator chose in place over a repeated body; the owner may overrule it.) A line that fits and has
-nothing more to say presses nothing, so only the cut lines and the ones with a detail carry a
-chevron. The cut is measured on the device (`lineFit.ts`, the text's `scrollWidth` against its
-`clientWidth` as one line, re-checked on resize), not guessed from the length of the words. If the
-window grows until an open line fits, it closes and becomes plain, and focus it held moves to the
-line's own step. A caller therefore never passes a `detail` that only repeats its line: a long note is
-one line that opens to itself, and a `detail` is for more than the line says (the dice of a roll,
-the sentence a tie adds). `tests/e2e/finished_lines.spec.ts` holds the rule.
+**A finished step is always one line** (the `FinishedStep` row above). The cut is measured on the
+device (`lineFit.ts`, the text's `scrollWidth` against its `clientWidth` as one line, re-checked on
+resize), not guessed from the length of the words. If the window grows until an open line fits, it
+closes and becomes plain, and focus it held moves to the line's own step. A caller therefore never
+passes a `detail` that only repeats its line: a long note is one line that opens to itself, and a
+`detail` is for more than the line says (the dice of a roll, the sentence a tie adds).
+`tests/e2e/finished_lines.spec.ts` holds the rule. The rulings, with their reasons and what lost:
+[Finished lines that run long](../../decisions/screen-anatomy/finished-lines-that-run-long.md) and,
+for the preparation line and finished lines carrying what was settled, [Inside a
+step](../../decisions/screen-anatomy/inside-a-step.md).
 
 **A pending roll** splits its dice into **For** and **Against** (labelled only when
 there is an Against), and a choice in it (aid or interfere, easier or harder) is a

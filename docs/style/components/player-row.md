@@ -18,15 +18,11 @@ appears: the rulings [The header](../../decisions/screen-anatomy/the-header.md) 
 identifies that player; a selection and "you" are shown some other way
 ([Colour](../../decisions/screen-anatomy/colour.md)).
 
-**Online presence is not drawn on a player row.** It was a green ring on the
-lobby seat and the profile pill; it was removed in the same pass. It put a
-second colour channel on an element that already carries an identity colour
-and a status colour, and turns here are days apart, so "online right now" is
-weak information. Presence still reaches a screen reader through the row's
-state words, and `RetinueView` still shows it **with a word beside it** —
-which is the form to reuse if it ever comes back to the pills ("last seen
-2 days ago" beats a dot, needs no legend, and cannot be mistaken for a
-player colour).
+**Online presence is not drawn on a player row** (owner, 2026-08-16; the reason
+is in the header comment of [`TableRoster.svelte`](../../../frontend/src/lib/components/shared/TableRoster.svelte)).
+A screen reader still hears it in a lobby seat's state words, and `RetinueView`
+shows it **with a word beside it**. If it comes back to the rows, it comes back as
+words ("last seen 2 days ago"), never a dot or a second colour.
 
 **At-risk is red ink** on an asset card's count and caret and on the open card's
 "Add a marginalia" line (it has no box now), and a red rim + red-300 ink where it is a box, as on
@@ -47,17 +43,18 @@ ruling, its test (does looking clear it, or only acting?) and what lost:
 | **red badge** | `--color-danger` | something behind this door needs you to act; it stays until you do | Play's tab and column name while it is your move; your own player chip while one of your assets is needlessly at risk; Chat's tab and column name, in the blue dot's place, while an unread message pings you (owner, 2026-12-05; `panes.ts` `paneMarksFor`, `chatFeed.ts` `hasUnreadMention`). Chat's is the one that clears on reading rather than on acting: you can't act on a ping, only read it. The ping itself is marked on the message, always, and adds nothing to the header's waiting marks |
 | **blue dot** | `--color-highlight` | something is new since you looked; it clears when you look | the Chat and Public Record tabs and column names, the Laws and Rumors sub-tabs, a shut chat span, the Tones row in the chat header, a law or rumor you haven't seen, a profile row with unread chat, a player chip whose retinue changed, the mark that changed on a shut asset card in a retinue, a new line in an open one |
 
-**The Tones row's dot is the one dot that does not roll up** (owner, 2026-12-04). It
+**The Tones row's dot is the one dot that does not roll up.** It
 lights on the header row's label when someone changes a tone (a tile cycled, or a
 topic added) and clears when the player opens the Tones sheet; a change made while
 the sheet is open leaves nothing behind, and a player's own change never lights their
-own dot. Laws and Rumors roll their dots up to the Public Record tab, but this one stays
-on its row: the Chat tab's and column name's dot mean new messages only, so on a phone
-it is visible only while the Chat pane is open. Only the header row wears it, not the
-lobby's "Adjust the tone of the game" row or the closing stage's "Tones: last chance"
-row, and the lock at the Main Event is not an event that lights it. It says "something
-changed", never who or what: tones are anonymous (migration 068's marker is a bare
-counter in the private marker table).
+own dot. It stays on its row, off the Chat tab and column name (their dot means new
+messages only), so on a phone it is seen only while the Chat pane is open. Only the
+header row wears it, not the lobby's "Adjust the tone of the game" row or the closing
+stage's "Tones: last chance" row, and the lock at the Main Event does not light it. It
+says "something changed", never who or what: migration 068's marker is a bare counter
+in the private marker table. The ruling, with its limits and reasons: [Public Record
+and Chat](../../decisions/screen-anatomy/public-record-and-chat.md), "The Tones row in
+the chat header carries the blue dot".
 
 **The changed-asset dot has three layers** (owner, 2026-12-05; `#lib/assetNews`). It lights
 for a note added, a note torn (the tear that destroys the asset included), a secret the
