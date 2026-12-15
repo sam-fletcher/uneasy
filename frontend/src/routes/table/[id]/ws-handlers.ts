@@ -124,7 +124,8 @@ export interface WSContext {
 // flag never flips back (ADR-007). The backend sets it in the same path that
 // adds the monarch-title marginalia, but emits no game-state event — so clients
 // learn of it from that marginalia arriving (MarginaliaAdded for a main-character
-// claim, or AssetCreated for an extra-peer claim). Flipping it here keeps the
+// claim, MarginaliaUpdated for a Shake-Up title put on a note already there, or
+// AssetCreated for an extra-peer claim). Flipping it here keeps the
 // crown UI live without a refetch; monotonic, so re-seeing the title is a no-op.
 function establishThroneIfMonarch(ctx: WSContext, marginalia: Marginalium[]) {
 	if (!ctx.game || ctx.game.throne_established) return;
@@ -503,6 +504,9 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 				if (a.id !== asset_id) return a;
 				return { ...a, marginalia: a.marginalia.map((m) => (m.id === marginalia.id ? marginalia : m)) };
 			});
+			// A Shake-Up title stamped on a peer's existing marginalia arrives as an update, not an add,
+			// so the monarch's claim establishes the throne here too (ADR-007).
+			establishThroneIfMonarch(ctx, [marginalia]);
 			break;
 		}
 		case EventTypes.MarginaliaTorn: {

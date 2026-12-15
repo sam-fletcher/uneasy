@@ -83,7 +83,14 @@
 	import FormField from '../plans/FormField.svelte';
 	import BuffetTabs, { type BuffetTab } from '../plans/shared/BuffetTabs.svelte';
 	import { isBlankAsset } from '#lib/assetRisk.js';
-	import { MAX_MARGINALIA } from '#lib/prologue/marginaliaCap.js';
+	import {
+		canBearTitle,
+		charactersOver,
+		notePrefill as prefillOf,
+		peerIsFull,
+		plainNote,
+		titleNoteWait,
+	} from '#lib/shakeUpTitle.js';
 	import { playerColor, playerColorByID } from '#lib/playerColor.js';
 	import { shakeUpWaitingOn, type WaitingOnState } from '#lib/waitingOn.js';
 	import { stepHeading } from '#lib/stepHeading.js';
@@ -154,6 +161,7 @@
 	let claimableTitles = $state<ClaimableTitle[]>([]);
 	let openSpend = $state<{
 		spend: ShakeUpSpend;
+		title_name: string | null;
 		round: number;
 		round_open: boolean;
 		extra: number;
@@ -416,20 +424,21 @@
 		pickedMarginaliaID = '';
 	}
 
-	// My own peers with a free marginalia slot (positions 1–4; torn marginalia
-	// still occupy their slot) — the only valid recipients of a new title.
+	// My own peers that can take a title (owner, 2026-12-15): one with a free marginalia slot
+	// (positions 1–4; torn marginalia still occupy their slot), or a full one with an intact
+	// marginalia that bears no title yet, which the title is then written onto. The server's
+	// titleRoom is the same test.
 	const titleablePeers = $derived(
 		assets.filter(
-			(a) =>
-				a.owner_id === screenPlayerID &&
-				a.asset_type === 'peer' &&
-				!a.is_destroyed &&
-				a.marginalia.length < MAX_MARGINALIA,
+			(a) => a.owner_id === screenPlayerID && a.asset_type === 'peer' && !a.is_destroyed && canBearTitle(a),
 		),
 	);
 	// Intact (un-torn) marginalia on the chosen asset — the breakable choices.
 	const pickedAsset = $derived(pickedAssetID === '' ? null : (assets.find((a) => a.id === pickedAssetID) ?? null));
 	const breakableMarginalia = $derived((pickedAsset?.marginalia ?? []).filter((m) => !m.is_torn));
+	// The peer to bear a title has all four slots taken: no new marginalia, so no text to write
+	// yet. The title goes onto one of its marginalia when the cost is settled (the pay screen).
+	const pickedPeerFull = $derived(isClaimTitle && pickedAsset != null && peerIsFull(pickedAsset));
 	// A blank asset names no marginalia because it has none: the break destroys
 	// it outright (adr/DRAFT_PEERS_AND_BLANK_ASSETS_PLAN.md, D3), and the announce
 	// omits target_marginalia_id. Since the last tear always destroys, a live
@@ -467,7 +476,8 @@
 			if (isClaimTitle) {
 				body.target_title_id = pickedTitleID;
 				body.target_asset_id = pickedAssetID as number;
-				if (titleFlavor.value.trim()) body.title_flavor = titleFlavor.value.trim();
+				// A full peer's words are written when the cost is settled, onto the marginalia picked then.
+				if (!pickedPeerFull && titleFlavor.value.trim()) body.title_flavor = titleFlavor.value.trim();
 			}
 			const sent = titleFlavor.sending();
 			await shakeUpSpend(gameID, body);
@@ -548,10 +558,21 @@
 	async function commit(intent?: 'pay' | 'abandon') {
 		// Only the spender commits; a copy of their screen never does (the belt over copyGuard).
 		if (copy || !openSpend || busy) return;
+		// A claimed title on a peer with all four slots taken goes on the marginalia picked below, worded
+		// as typed. An abandon needs neither, and never waits on them.
+		const carrying = intent !== 'abandon' && titleNeedsNote;
+		if (carrying && !titleNoteReady) return;
 		busy = true;
 		actionError = '';
 		try {
-			await shakeUpCommit(gameID, openSpend.spend.id, intent);
+			const sent = titleNoteText.sending();
+			await shakeUpCommit(
+				gameID,
+				openSpend.spend.id,
+				intent,
+				carrying && pickedNoteID !== '' ? { marginaliaID: pickedNoteID, text: titleNoteText.value.trim() } : undefined,
+			);
+			sent();
 		} catch (e) {
 			actionError = e instanceof Error ? e.message : 'Could not commit.';
 		} finally {
@@ -663,6 +684,53 @@
 		if (!spend || spend.spend.target_asset_id == null) return undefined;
 		return assets.find((a) => a.id === spend.spend.target_asset_id);
 	});
+
+	// ── A claimed title on a peer whose four slots are taken ─────────────────
+	// Owner, 2026-12-15: the spender picks one of the peer's marginalia and rewrites it to carry the
+	// title ("let the player edit an existing note to add the title"; the Prologue already lets a
+	// character hold several titles). It is asked when the cost is settled, beside Commit or Pay, and
+	// only if the peer has no free slot at that moment, so one place covers a peer that was full at the
+	// announce and one that filled up while the spend was open (a note added in the retinue).
+	// The retinue's own editor is tied to its card's state (which asset and note it edits, its
+	// suggestions), so this field is built from the same parts: RecordField and useSavedText.
+	const claimPeer = $derived(openSpend?.spend.option_key === 'claim_title' ? spendTargetAsset : undefined);
+	const titleNeedsNote = $derived(claimPeer != null && peerIsFull(claimPeer));
+	const pickableNotes = $derived(claimPeer?.marginalia.filter(plainNote) ?? []);
+	// The spender's own pick; a copy draws none (it is drawn as the spender, who has picked nothing yet).
+	let pickedNoteID = $state<number | ''>('');
+	let pickedNoteKey = '';
+	$effect(() => {
+		const key = `${openSpend?.spend.id}`;
+		if (key !== pickedNoteKey) {
+			pickedNoteKey = key;
+			pickedNoteID = '';
+		}
+	});
+	const shownNoteID = $derived(copy ? '' : pickedNoteID);
+	const pickedNote = $derived(
+		shownNoteID === '' ? null : (claimPeer?.marginalia.find((m) => m.id === shownNoteID) ?? null),
+	);
+	// What the field opens with: the marginalia as it reads, and the title already in it. An untouched
+	// field follows the marginalia if it is edited meanwhile; typed words are kept (useSavedText).
+	const notePrefill = $derived(pickedNote ? prefillOf(pickedNote.text, openSpend?.title_name ?? 'the title') : '');
+	const titleNoteText = useSavedText(
+		() =>
+			currentPlayerID === screenPlayerID && !copy && openSpend && pickedNoteID !== ''
+				? `shakeup:titlenote:${openSpend.spend.id}:${pickedNoteID}`
+				: null,
+		() => notePrefill,
+	);
+	// What the Commit / Pay button waits on. 'lost': torn or titled since it was picked, so the words
+	// stay in the field and the button waits.
+	const titleNoteBlock = $derived(
+		titleNoteWait({
+			needsNote: titleNeedsNote,
+			picked: pickedNote,
+			pickedID: shownNoteID,
+			text: titleNoteText.value,
+		}),
+	);
+	const titleNoteReady = $derived(titleNoteBlock == null);
 </script>
 
 <div class="shake-up">
@@ -847,19 +915,72 @@
 						<div class="part cost">
 							<h3 class="sub-heading">The extra cost</h3>
 							<CostLine model={payModel} label={lineWords} {colourOf} {spenderColour} ownColour={colourOf(null)} />
+							{#snippet titleNotePicker()}
+								<!-- The peer to bear the title has all four slots taken (owner, 2026-12-15): pick the marginalia
+								     that carries it and rewrite it as it should read. Torn ones can't carry it, and neither can one
+								     that already bears a title (a marginalia holds one). A copy draws it greyed, nothing picked. -->
+								<div class="title-note">
+									<h4 class="title-note-heading">The marginalia that carries the title</h4>
+									{#if pickableNotes.length === 0 && pickedNote == null}
+										<Notice tone="danger">
+											None of {claimPeer?.name ?? 'this peer'}'s marginalia can carry a title now (each is torn or
+											already titled).
+										</Notice>
+									{:else}
+										<div class="su-notes" role="group" aria-label="Marginalia to carry the title">
+											{#each pickableNotes as m (m.id)}
+												{@const picked = shownNoteID === m.id}
+												<button
+													type="button"
+													class="m-tile su-note"
+													class:picked
+													aria-pressed={picked}
+													disabled={busy}
+													onclick={() => (pickedNoteID = picked ? '' : m.id)}
+												>
+													<span class="su-note-text">{m.text}</span>
+													{#if picked}<span class="su-tick"><ToneMark tone="success" size={14} /></span>{/if}
+												</button>
+											{/each}
+										</div>
+									{/if}
+									{#if pickedNote}
+										<RecordField left>
+											<textarea
+												class="title-note-input"
+												aria-label="The marginalia as it will read"
+												bind:value={titleNoteText.value}
+												disabled={busy}
+												rows={3}></textarea>
+										</RecordField>
+										{#if titleNoteBlock === 'lost'}
+											<Notice tone="danger" live>
+												This marginalia can no longer carry the title (it was torn or titled meanwhile). Your words are
+												still here: choose another.
+											</Notice>
+										{:else if titleNoteBlock === 'long'}
+											<ErrorText
+												message={`${charactersOver(titleNoteText.value)} characters over the ${TEXT_LIMITS.MARGINALIA} limit: shorten it to continue.`}
+											/>
+										{/if}
+									{/if}
+								</div>
+							{/snippet}
 							{#if !commitReady}
 								<!-- Nothing to say: who the table is waiting on is the who-line's. -->
 							{:else if extra === 0}
+								{#if titleNeedsNote}{@render titleNotePicker()}{/if}
 								<div class="pay-buttons">
-									<button class="action-btn primary" disabled={busy} onclick={() => commit()}>
+									<button class="action-btn primary" disabled={busy || !titleNoteReady} onclick={() => commit()}>
 										{busy ? '…' : 'Commit'}
 									</button>
 								</div>
 							{:else if affordable}
 								<!-- ADR-008: the cost was raised and the spender can afford it: Pay or Abandon is
-							     their real choice, not a forced completion. -->
+							     their real choice, not a forced completion. Abandon never waits on the marginalia. -->
+								{#if titleNeedsNote}{@render titleNotePicker()}{/if}
 								<div class="pay-buttons">
-									<button class="action-btn primary" disabled={busy} onclick={() => commit('pay')}>
+									<button class="action-btn primary" disabled={busy || !titleNoteReady} onclick={() => commit('pay')}>
 										{busy ? '…' : `Pay ${extra} more`}
 									</button>
 									<button class="action-btn secondary" disabled={busy} onclick={() => commit('abandon')}>
@@ -959,9 +1080,11 @@
 								{/if}
 							</FormField>
 							{#if pickedTitleID !== ''}
-								<FormField label="Peer to bear the title (must have a free marginalia slot)">
+								<FormField label="Peer to bear the title">
 									{#if titleablePeers.length === 0}
-										<p class="muted-text">You have no peer with a free marginalia slot.</p>
+										<p class="muted-text">
+											You have no peer that can bear a title: each has four marginalia, all torn or already titled.
+										</p>
 									{:else}
 										<div class="su-peer-cards">
 											{#each titleablePeers as a (a.id)}
@@ -977,17 +1100,26 @@
 										</div>
 									{/if}
 								</FormField>
-								<RecordField>
-									<label class="form-label">
-										<span class="form-label-text">Marginalia text (optional — defaults to the title name):</span>
-										<input
-											type="text"
-											maxlength={TEXT_LIMITS.NAME}
-											placeholder="e.g. crowned at the Midwinter Accord"
-											bind:value={titleFlavor.value}
-										/>
-									</label>
-								</RecordField>
+								{#if pickedPeerFull}
+									<!-- All four taken: no new marginalia, so nothing to write yet. The title goes onto one of
+									     them, and the spender picks which and rewrites it when the cost is settled (owner, 2026-12-15). -->
+									<p class="muted-text">
+										This peer's marginalia are all taken. The title will be added to one of them when the cost is
+										settled.
+									</p>
+								{:else}
+									<RecordField>
+										<label class="form-label">
+											<span class="form-label-text">Marginalia text (optional — defaults to the title name):</span>
+											<input
+												type="text"
+												maxlength={TEXT_LIMITS.NAME}
+												placeholder="e.g. crowned at the Midwinter Accord"
+												bind:value={titleFlavor.value}
+											/>
+										</label>
+									</RecordField>
+								{/if}
 							{/if}
 						{/if}
 						<button class="action-btn primary" disabled={!announceReady || busy} onclick={announce}>
@@ -1239,6 +1371,38 @@
 		letter-spacing: 0.1em;
 		text-transform: uppercase;
 		color: var(--color-text-faint);
+	}
+	/* The marginalia a claimed title goes onto, when the peer has none free: the tiles to pick from,
+	   then the field that rewrites the one picked (the retinue's editor look: a raised control,
+	   16px type so iOS doesn't zoom). */
+	.title-note {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+	}
+	.title-note-heading {
+		margin: 0;
+		font-size: var(--text-small);
+		font-weight: 600;
+		color: var(--color-text-secondary);
+	}
+	.title-note-input {
+		width: 100%;
+		box-sizing: border-box;
+		min-height: 84px;
+		padding: var(--space-2) var(--space-3);
+		font-family: inherit;
+		font-size: var(--text-body);
+		line-height: 1.4;
+		color: var(--color-text);
+		background: var(--color-surface-2);
+		border: 1px solid var(--color-border-control);
+		border-radius: var(--radius-control);
+		resize: vertical;
+	}
+	.title-note-input:focus {
+		outline: 2px solid var(--color-you);
+		outline-offset: 2px;
 	}
 	/* Pay and Abandon, centred under the line. */
 	.pay-buttons {

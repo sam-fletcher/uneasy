@@ -191,6 +191,7 @@ function spendStep(o: {
 		options: OPTIONS as never,
 		open_spend: {
 			spend: spendBy(o.spender),
+			title_name: null,
 			round: o.round ?? 1,
 			round_open: pending.length > 0,
 			extra: o.extra ?? 0,

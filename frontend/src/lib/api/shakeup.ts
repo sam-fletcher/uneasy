@@ -88,6 +88,9 @@ export type ShakeUpSnapshot = {
 	claimable_titles?: ClaimableTitle[];
 	open_spend?: {
 		spend: ShakeUpSpend;
+		// A claim_title spend's title, by name, so the pay screen can write it into the marginalia
+		// the spender picks to carry it. null for every other option.
+		title_name: string | null;
 		// The reaction round the spend is in (1-based). While the window is open it is the round
 		// being picked; once it has closed it is the last round, which is in `rounds`.
 		round: number;
@@ -185,13 +188,22 @@ export function shakeUpWithdraw(
 // effect. Ignored when the cost was never raised (the spend auto-commits
 // regardless). The server stays authoritative on affordability: a "pay" it
 // can't afford is rejected (409), never capped.
+//
+// `titleNote` is sent only for a claim_title spend on a peer whose four slots are all taken (owner,
+// 2026-12-15): the marginalia the spender picked to carry the title, and the words it will read. A
+// peer with a free slot sends none, and the server refuses a pick for it.
 export function shakeUpCommit(
 	gameID: string | number,
 	spendID: number,
 	intent?: 'pay' | 'abandon',
+	titleNote?: { marginaliaID: number; text: string },
 ): Promise<{ spend_id: number; final_cost: number; outcome: 'committed' | 'abandoned'; forced: boolean }> {
 	return apiFetch(`/tables/${gameID}/shake-up/commit`, {
 		method: 'POST',
-		body: JSON.stringify({ spend_id: spendID, intent }),
+		body: JSON.stringify({
+			spend_id: spendID,
+			intent,
+			...(titleNote ? { title_marginalia_id: titleNote.marginaliaID, title_marginalia_text: titleNote.text } : {}),
+		}),
 	});
 }
