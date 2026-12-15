@@ -299,6 +299,8 @@ session only checks the ones it's told about:
     resolution): back to the work session that wrote it.
   - The reason is cost: a fresh Haiku helper is cheaper than messaging a
     session whose context is full.
+  - Then `review-pr` §5 says whether a reviewer reads the result. If one
+    does, the PR is a draft until it has (`gh pr ready <n> --undo`).
 
 ## 5. Handing over
 
