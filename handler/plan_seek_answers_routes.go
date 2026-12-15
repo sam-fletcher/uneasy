@@ -47,7 +47,7 @@ func saCastRollHandler(deps *PlanDeps) http.HandlerFunc {
 		ctx := r.Context()
 		var roll *dbgen.DiceRoll
 		var truth dbgen.Truth
-		err := saUpdateLocked(ctx, deps, plan.ID, func(tx *PlanDeps, resData *ResolutionData) error {
+		err := updatePlanLocked(ctx, deps, plan.ID, func(tx *PlanDeps, _ *dbgen.Plan, resData *ResolutionData) error {
 			sa := resData.EnsureSeekAnswers()
 			if sa.PreRollDone {
 				return httpErr(http.StatusConflict, "the dice have already been cast")
@@ -174,104 +174,123 @@ func saBreakResourceHandler(deps *PlanDeps) http.HandlerFunc {
 
 		ctx := r.Context()
 
-		asset, err := deps.Q.GetAssetByID(ctx, body.AssetID)
-		if err != nil {
-			respondLookup(r.Context(), w, err, http.StatusNotFound, "asset not found")
-			return
-		}
-		if asset.GameID != plan.GameID {
-			respondErr(w, http.StatusBadRequest, "asset does not belong to this game")
-			return
-		}
-		if asset.AssetType != model.AssetResource {
-			respondErr(w, http.StatusBadRequest, "target asset must be a resource")
-			return
-		}
-		if asset.IsDestroyed {
-			respondErr(w, http.StatusConflict, "asset is already destroyed")
-			return
-		}
-
-		// nil m = a blank resource, flawed out of existence rather than torn.
-		m, err := resolveBreakTarget(ctx, deps.Q, &asset, body.MarginaliaID)
+		// The whole step runs under the plan's lock (updatePlanLocked): the tear, its
+		// lines and the count land together, and a second tap waits and finds the pick spent.
+		var out saBreakResourceOutcome
+		err := updatePlanLocked(
+			ctx,
+			deps,
+			plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				var err error
+				out, err = saBreakResourceLocked(ctx, tx, locked, resData, player.ID, body.AssetID, body.MarginaliaID)
+				return err
+			},
+		)
 		if err != nil {
 			respondHTTPErr(w, r, err)
 			return
 		}
 
-		resData := loadResolutionData(plan.ResolutionData)
-		sa := resData.EnsureSeekAnswers()
-
-		// "Describe a flaw in any resource asset that has been overlooked until
-		// now" — each resource may be flawed at most once per resolution.
-		if slices.Contains(sa.FlawedResourceIDs, asset.ID) {
-			respondErr(w, http.StatusConflict, "this resource has already been flawed in this plan")
-			return
-		}
-
-		// A flaw on the preparer's own resource on a mar discharges the self-flaw
-		// penalty; every other flaw — make-list breaks on a make, and breaks on
-		// ANOTHER player's resource on a mar — is one of the "choose options from
-		// the make list equal to your result" picks (the rules give those on a mar
-		// too). So the make-list cap applies to both makes and mar foreign breaks.
-		isMar := planRollIsMar(ctx, deps.Q, plan)
-		isPenalty := isMar && asset.OwnerID == plan.PreparerID
-
-		// Server-authoritative completion: a flaw can't run more times than it was
-		// owed — the self-flaw penalty is capped at the required count, a make-list
-		// break (incl. a mar foreign break) at the picked count. Closes both the
-		// duplicate-on-refresh window and the rules gap where a mar foreign break
-		// was unbounded by the result.
-		switch {
-		case isPenalty:
-			if sa.MarSelfFlawsApplied >= sa.MarSelfFlawsRequired {
-				respondErr(w, http.StatusConflict, "all required self-flaws have already been applied")
-				return
-			}
-		default:
-			if int(sa.BreakResourceDone) >= pickedChoiceCount(&resData, saStepBreakResource) {
-				respondErr(w, http.StatusConflict, "break-resource already completed for this plan")
-				return
-			}
-		}
-
-		// Break = tear one marginalia (auto-destroy if it was the last), or
-		// destroy a blank resource outright — the canonical effect, shared with
-		// every other plan.
-		by, err := breakerFor(ctx, deps.Q, plan, player.ID)
-		if err != nil {
-			respondLookup(ctx, w, err, http.StatusInternalServerError, "could not check who breaks")
-			return
-		}
-		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, by)
-		if err != nil {
-			respondInternalErr(w, r, "could not break resource", err)
-			return
-		}
-
-		sa.FlawedResourceIDs = append(sa.FlawedResourceIDs, asset.ID)
-		switch {
-		case isPenalty:
-			sa.MarSelfFlawsApplied++
-		default:
-			sa.BreakResourceDone++
-		}
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not save flaw state", err)
-			return
-		}
-
-		saLog(ctx, deps, plan, breakSeverity(asset.OwnerID, by.ChosenBy), fmt.Sprintf("%s %s %s.%s",
-			breakerActor(ctx, deps.Q, by), breakVerb(destroyed), assetMark(asset.ID, asset.Name),
-			brokenAssetDetail(ctx, deps.Q, asset.OwnerID, m, destroyed)))
-
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":       plan.ID,
-			"asset_id":      asset.ID,
-			"marginalia_id": tornMarginaliaID(m),
-			"destroyed":     destroyed,
+			"asset_id":      out.asset.ID,
+			"marginalia_id": tornMarginaliaID(out.m),
+			"destroyed":     out.destroyed,
 		})
 	}
+}
+
+// saBreakResourceOutcome is what a break-resource leaves for the response.
+type saBreakResourceOutcome struct {
+	asset     dbgen.Asset
+	m         *dbgen.Marginalium
+	destroyed bool
+}
+
+// saBreakResourceLocked is the break-resource step, run inside updatePlanLocked: every
+// guard is checked against the locked plan, so a second tap finds the pick spent.
+func saBreakResourceLocked(
+	ctx context.Context, tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData,
+	actorID, assetID, marginaliaID int64,
+) (saBreakResourceOutcome, error) {
+	var out saBreakResourceOutcome
+	if err := saQuestionOutErr(resData); err != nil {
+		return out, err
+	}
+	var err error
+	if out.asset, err = tx.Q.GetAssetByID(ctx, assetID); err != nil {
+		return out, lookupErr(ctx, err, http.StatusNotFound, "asset not found")
+	}
+	if out.asset.GameID != locked.GameID {
+		return out, httpErr(http.StatusBadRequest, "asset does not belong to this game")
+	}
+	if out.asset.AssetType != model.AssetResource {
+		return out, httpErr(http.StatusBadRequest, "target asset must be a resource")
+	}
+	if out.asset.IsDestroyed {
+		return out, httpErr(http.StatusConflict, "asset is already destroyed")
+	}
+
+	// nil m = a blank resource, flawed out of existence rather than torn.
+	if out.m, err = resolveBreakTarget(ctx, tx.Q, &out.asset, marginaliaID); err != nil {
+		return out, err
+	}
+
+	sa := resData.EnsureSeekAnswers()
+
+	// "Describe a flaw in any resource asset that has been overlooked until
+	// now" — each resource may be flawed at most once per resolution.
+	if slices.Contains(sa.FlawedResourceIDs, out.asset.ID) {
+		return out, httpErr(http.StatusConflict, "this resource has already been flawed in this plan")
+	}
+
+	// A flaw on the preparer's own resource on a mar discharges the self-flaw
+	// penalty; every other flaw — make-list breaks on a make, and breaks on
+	// ANOTHER player's resource on a mar — is one of the "choose options from
+	// the make list equal to your result" picks (the rules give those on a mar
+	// too). So the make-list cap applies to both makes and mar foreign breaks.
+	isMar := planRollIsMar(ctx, tx.Q, locked)
+	isPenalty := isMar && out.asset.OwnerID == locked.PreparerID
+
+	// Server-authoritative completion: a flaw can't run more times than it was
+	// owed — the self-flaw penalty is capped at the required count, a make-list
+	// break (incl. a mar foreign break) at the picked count. Closes both the
+	// duplicate-on-refresh window and the rules gap where a mar foreign break
+	// was unbounded by the result.
+	switch {
+	case isPenalty:
+		if sa.MarSelfFlawsApplied >= sa.MarSelfFlawsRequired {
+			return out, httpErr(http.StatusConflict, "all required self-flaws have already been applied")
+		}
+	default:
+		if int(sa.BreakResourceDone) >= pickedChoiceCount(resData, saStepBreakResource) {
+			return out, httpErr(http.StatusConflict, "break-resource already completed for this plan")
+		}
+	}
+
+	// Break = tear one marginalia (auto-destroy if it was the last), or
+	// destroy a blank resource outright — the canonical effect, shared with
+	// every other plan.
+	by, err := breakerFor(ctx, tx.Q, locked, actorID)
+	if err != nil {
+		return out, fmt.Errorf("could not check who breaks: %w", err)
+	}
+	if out.destroyed, err = breakAsset(ctx, tx.Q, tx.Manager, &out.asset, out.m, by); err != nil {
+		return out, fmt.Errorf("could not break resource: %w", err)
+	}
+
+	sa.FlawedResourceIDs = append(sa.FlawedResourceIDs, out.asset.ID)
+	if isPenalty {
+		sa.MarSelfFlawsApplied++
+	} else {
+		sa.BreakResourceDone++
+	}
+
+	saLog(ctx, tx, locked, breakSeverity(out.asset.OwnerID, by.ChosenBy), fmt.Sprintf("%s %s %s.%s",
+		breakerActor(ctx, tx.Q, by), breakVerb(out.destroyed), assetMark(out.asset.ID, out.asset.Name),
+		brokenAssetDetail(ctx, tx.Q, out.asset.OwnerID, out.m, out.destroyed)))
+	return out, nil
 }
 
 // ── Reveal Secret ─────────────────────────────────────────────────────────────
@@ -315,62 +334,65 @@ func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 
 		ctx := r.Context()
 
-		asset, err := deps.Q.GetAssetByID(ctx, body.AssetID)
+		// Under the plan's lock (updatePlanLocked), so a second tap finds the pick spent.
+		var learner int64
+		err := updatePlanLocked(
+			ctx,
+			deps,
+			plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				if err := saQuestionOutErr(resData); err != nil {
+					return err
+				}
+				asset, err := tx.Q.GetAssetByID(ctx, body.AssetID)
+				if err != nil {
+					return lookupErr(ctx, err, http.StatusNotFound, "asset not found")
+				}
+				if asset.GameID != locked.GameID {
+					return httpErr(http.StatusBadRequest, "asset does not belong to this game")
+				}
+				// "Ask a PLAYER to show you the underside of a specific one of THEIR
+				// assets" — the target is someone else's asset, never your own.
+				if asset.OwnerID == locked.PreparerID {
+					return httpErr(http.StatusBadRequest, "reveal-secret targets another player's asset")
+				}
+
+				// Server-authoritative completion: a stale client (re-prompted after a
+				// refresh) must not reveal more assets than the picked reveal-secret count.
+				sa := resData.EnsureSeekAnswers()
+				if int(sa.RevealSecretDone) >= pickedChoiceCount(resData, saStepRevealSecret) {
+					return httpErr(http.StatusConflict, "reveal-secret already completed for this plan")
+				}
+
+				by, err := breakerFor(ctx, tx.Q, locked, player.ID)
+				if err != nil {
+					return fmt.Errorf("could not check who breaks: %w", err)
+				}
+				learner = by.Player
+				if err := tx.Q.GrantSecretVisibilityForAsset(ctx, dbgen.GrantSecretVisibilityForAssetParams{
+					AssetID:  body.AssetID,
+					PlayerID: learner,
+				}); err != nil {
+					return fmt.Errorf("could not grant secret visibility: %w", err)
+				}
+
+				sa.RevealSecretDone++
+				sa.RevealedAssetIDs = append(sa.RevealedAssetIDs, asset.ID)
+
+				// Log the fact (not the content) so the action log records what happened —
+				// every other make-list step logs, and this one previously didn't. The
+				// existence of an asset's secrets is public; only their text stays gated.
+				saLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf("%s learned the secrets of %s.",
+					breakerActor(ctx, tx.Q, by), assetMark(asset.ID, asset.Name)))
+				broadcastEvent(tx.Manager, locked.GameID, model.EventSecretVisibilityGrant,
+					model.SecretVisibilityGrantPayload{AssetID: body.AssetID, PlayerID: learner})
+				return nil
+			},
+		)
 		if err != nil {
-			respondLookup(r.Context(), w, err, http.StatusNotFound, "asset not found")
+			respondHTTPErr(w, r, err)
 			return
 		}
-		if asset.GameID != plan.GameID {
-			respondErr(w, http.StatusBadRequest, "asset does not belong to this game")
-			return
-		}
-		// "Ask a PLAYER to show you the underside of a specific one of THEIR
-		// assets" — the target is someone else's asset, never your own.
-		if asset.OwnerID == plan.PreparerID {
-			respondErr(w, http.StatusBadRequest, "reveal-secret targets another player's asset")
-			return
-		}
-
-		// Server-authoritative completion: a stale client (re-prompted after a
-		// refresh) must not reveal more assets than the picked reveal-secret count.
-		resData := loadResolutionData(plan.ResolutionData)
-		sa := resData.EnsureSeekAnswers()
-		if int(sa.RevealSecretDone) >= pickedChoiceCount(&resData, saStepRevealSecret) {
-			respondErr(w, http.StatusConflict, "reveal-secret already completed for this plan")
-			return
-		}
-
-		by, err := breakerFor(ctx, deps.Q, plan, player.ID)
-		if err != nil {
-			respondLookup(ctx, w, err, http.StatusInternalServerError, "could not check who breaks")
-			return
-		}
-		learner := by.Player
-		if err := deps.Q.GrantSecretVisibilityForAsset(ctx, dbgen.GrantSecretVisibilityForAssetParams{
-			AssetID:  body.AssetID,
-			PlayerID: learner,
-		}); err != nil {
-			respondInternalErr(w, r, "could not grant secret visibility", err)
-			return
-		}
-
-		sa.RevealSecretDone++
-		sa.RevealedAssetIDs = append(sa.RevealedAssetIDs, asset.ID)
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not record reveal-secret progress", err)
-			return
-		}
-
-		// Log the fact (not the content) so the action log records what happened —
-		// every other make-list step logs, and this one previously didn't. The
-		// existence of an asset's secrets is public; only their text stays gated.
-		saLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf("%s learned the secrets of %s.",
-			breakerActor(ctx, deps.Q, by), assetMark(asset.ID, asset.Name)))
-
-		broadcastEvent(deps.Manager, plan.GameID, model.EventSecretVisibilityGrant, model.SecretVisibilityGrantPayload{
-			AssetID:  body.AssetID,
-			PlayerID: learner,
-		})
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":  plan.ID,
@@ -413,71 +435,84 @@ func saForfeitStepHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		sa := resData.EnsureSeekAnswers()
-		isMar := planRollIsMar(ctx, deps.Q, plan)
 
-		var remaining, eligible int
+		// Under the plan's lock (updatePlanLocked): the counts and the discharge are
+		// read and written together, so a forfeit can't race the pick it would skip.
+		var remaining int
 		var noun string
-		var err error
-		switch body.Step {
-		case saStepBreakResource:
-			remaining = pickedChoiceCount(&resData, saStepBreakResource) - int(sa.BreakResourceDone)
-			eligible, err = saEligibleBreakTargetCount(ctx, deps, plan, sa, isMar)
-			noun = "resource to break"
-		case saStepRevealSecret:
-			remaining = pickedChoiceCount(&resData, saStepRevealSecret) - int(sa.RevealSecretDone)
-			eligible, err = saEligibleRevealTargetCount(ctx, deps, plan)
-			noun = "asset whose secrets to learn"
-		case saStepMarPenalty:
-			remaining = int(sa.MarSelfFlawsRequired - sa.MarSelfFlawsApplied)
-			var own []int64
-			own, err = saEligibleOwnResources(ctx, deps, plan.GameID, plan.PreparerID, sa.FlawedResourceIDs)
-			eligible = len(own)
-			noun = "own resource to break"
-		default:
-			respondErr(w, http.StatusBadRequest, "step must be break_resource, reveal_secret, or mar_penalty")
-			return
-		}
+		err := updatePlanLocked(
+			ctx,
+			deps,
+			plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				if err := saQuestionOutErr(resData); err != nil {
+					return err
+				}
+				sa := resData.EnsureSeekAnswers()
+				isMar := planRollIsMar(ctx, tx.Q, locked)
+
+				var eligible int
+				var err error
+				switch body.Step {
+				case saStepBreakResource:
+					remaining = pickedChoiceCount(resData, saStepBreakResource) - int(sa.BreakResourceDone)
+					eligible, err = saEligibleBreakTargetCount(ctx, tx, locked, sa, isMar)
+					noun = "resource to break"
+				case saStepRevealSecret:
+					remaining = pickedChoiceCount(resData, saStepRevealSecret) - int(sa.RevealSecretDone)
+					eligible, err = saEligibleRevealTargetCount(ctx, tx, locked)
+					noun = "asset whose secrets to learn"
+				case saStepMarPenalty:
+					remaining = int(sa.MarSelfFlawsRequired - sa.MarSelfFlawsApplied)
+					var own []int64
+					own, err = saEligibleOwnResources(ctx, tx, locked.GameID, locked.PreparerID, sa.FlawedResourceIDs)
+					eligible = len(own)
+					noun = "own resource to break"
+				default:
+					return httpErr(http.StatusBadRequest, "step must be break_resource, reveal_secret, or mar_penalty")
+				}
+				if err != nil {
+					return fmt.Errorf("could not count eligible targets: %w", err)
+				}
+				if remaining <= 0 {
+					return httpErr(http.StatusConflict, "no remaining picks to forfeit for this step")
+				}
+				if eligible > 0 {
+					return httpErr(
+						http.StatusConflict,
+						"valid targets remain — complete the step instead of forfeiting",
+					)
+				}
+
+				switch body.Step {
+				case saStepBreakResource:
+					sa.BreakResourceDone += int16(remaining)
+				case saStepRevealSecret:
+					sa.RevealSecretDone += int16(remaining)
+				case saStepMarPenalty:
+					sa.MarSelfFlawsApplied += int16(remaining)
+				}
+
+				picks := "picks"
+				if remaining == 1 {
+					picks = "pick"
+				}
+				saLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf(
+					"%s had no eligible %s — %d %s forfeited.",
+					demandActor(ctx, tx.Q, locked, locked.PreparerID), noun, remaining, picks))
+
+				// The forfeit advances the preparer's sub-flow (a done-counter jumps), which
+				// lives in resolution_data. Nudge non-actors to refetch the plan, since
+				// broadcastRowState alone won't refresh resolution_data on their clients.
+				broadcastEvent(tx.Manager, locked.GameID, model.EventPlanChoiceApplied,
+					model.PlanChoiceAppliedPayload{PlanID: locked.ID})
+				return nil
+			},
+		)
 		if err != nil {
-			respondInternalErr(w, r, "could not count eligible targets", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
-		if remaining <= 0 {
-			respondErr(w, http.StatusConflict, "no remaining picks to forfeit for this step")
-			return
-		}
-		if eligible > 0 {
-			respondErr(w, http.StatusConflict, "valid targets remain — complete the step instead of forfeiting")
-			return
-		}
-
-		switch body.Step {
-		case saStepBreakResource:
-			sa.BreakResourceDone += int16(remaining)
-		case saStepRevealSecret:
-			sa.RevealSecretDone += int16(remaining)
-		case saStepMarPenalty:
-			sa.MarSelfFlawsApplied += int16(remaining)
-		}
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not record forfeit", err)
-			return
-		}
-
-		picks := "picks"
-		if remaining == 1 {
-			picks = "pick"
-		}
-		saLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-			"%s had no eligible %s — %d %s forfeited.",
-			demandActor(ctx, deps.Q, plan, plan.PreparerID), noun, remaining, picks))
-
-		// The forfeit advances the preparer's sub-flow (a done-counter jumps), which
-		// lives in resolution_data. Nudge non-actors to refetch the plan, since
-		// broadcastRowState alone won't refresh resolution_data on their clients.
-		broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied,
-			model.PlanChoiceAppliedPayload{PlanID: plan.ID})
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "step": body.Step, "forfeited": remaining})
 	}
@@ -585,7 +620,7 @@ func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 
 		ctx := r.Context()
 		var truth dbgen.Truth
-		err := saUpdateLocked(ctx, deps, plan.ID, func(tx *PlanDeps, resData *ResolutionData) error {
+		err := updatePlanLocked(ctx, deps, plan.ID, func(tx *PlanDeps, _ *dbgen.Plan, resData *ResolutionData) error {
 			sa := resData.EnsureSeekAnswers()
 			if sa.PendingQuestion != nil {
 				return httpErr(http.StatusConflict, saQuestionOutMsg)
@@ -664,7 +699,7 @@ func saAskQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		var vetoable bool
-		err = saUpdateLocked(ctx, deps, plan.ID, func(tx *PlanDeps, resData *ResolutionData) error {
+		err = updatePlanLocked(ctx, deps, plan.ID, func(tx *PlanDeps, _ *dbgen.Plan, resData *ResolutionData) error {
 			sa := resData.EnsureSeekAnswers()
 			if sa.PendingQuestion != nil {
 				return httpErr(http.StatusConflict, "resolve the pending question before asking another")
@@ -728,7 +763,7 @@ func saVetoQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		ctx := r.Context()
 		var q gamepkg.SeekAnswersQuestion
-		err := saUpdateLocked(ctx, deps, plan.ID, func(_ *PlanDeps, resData *ResolutionData) error {
+		err := updatePlanLocked(ctx, deps, plan.ID, func(_ *PlanDeps, _ *dbgen.Plan, resData *ResolutionData) error {
 			sa := resData.SeekAnswers
 			if sa == nil || sa.PendingQuestion == nil {
 				return httpErr(http.StatusConflict, "no question is awaiting a response")
@@ -797,7 +832,7 @@ func saAnswerQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 		ctx := r.Context()
 		var q gamepkg.SeekAnswersQuestion
 		var truth dbgen.Truth
-		err := saUpdateLocked(ctx, deps, plan.ID, func(tx *PlanDeps, resData *ResolutionData) error {
+		err := updatePlanLocked(ctx, deps, plan.ID, func(tx *PlanDeps, _ *dbgen.Plan, resData *ResolutionData) error {
 			sa := resData.SeekAnswers
 			if sa == nil || sa.PendingQuestion == nil {
 				return httpErr(http.StatusConflict, "no question is awaiting an answer")
@@ -844,32 +879,6 @@ func saAnswerQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID})
 	}
-}
-
-// saUpdateLocked runs change on the plan's state under its row lock and saves it
-// in the same transaction. change decides from the locked copy, so two requests
-// on one plan run one after the other and the second sees what the first did: a
-// pick can't be spent twice, a question can't be both answered and vetoed, a
-// question asked can't save over a truth declared beside it, the dice can't be
-// cast twice, and a refused request leaves no truth on the record. It gets only tx, never the
-// outer deps (broadcast_after_commit_test.go).
-func saUpdateLocked(
-	ctx context.Context, deps *PlanDeps, planID int64, change func(tx *PlanDeps, resData *ResolutionData) error,
-) error {
-	return deps.InTx(ctx, func(tx *PlanDeps) error {
-		plan, err := tx.Q.LockPlanForUpdate(ctx, planID)
-		if err != nil {
-			return fmt.Errorf("lock plan: %w", err)
-		}
-		if plan.Status != model.PlanResolving {
-			return httpErr(http.StatusConflict, "plan is not in resolving status")
-		}
-		resData := loadResolutionData(plan.ResolutionData)
-		if err := change(tx, &resData); err != nil {
-			return err
-		}
-		return saveResolutionData(ctx, tx.Q, planID, resData)
-	})
 }
 
 // saRequireResolving loads the plan + caller and checks it's a Seek Answers plan
@@ -931,11 +940,22 @@ func saRequireActorResolving(
 
 const saQuestionOutMsg = "a question is out: wait until it is answered or vetoed before doing anything else"
 
-// saRefuseWhileQuestionOut answers 409 and reports true while a question is out.
-// A question pauses the plan until it is answered or vetoed (RULINGS, Seek
-// Answers; "the game waits on one step at a time"): a declared truth may not
-// contradict what the table knows, and an answer owed is about to be known, so
-// the actor's other picks wait for it and Waiting On names the target alone.
+// saQuestionOutErr is the 409 while a question is out. A question pauses the plan until
+// it is answered or vetoed (RULINGS, Seek Answers; "the game waits on one step at a
+// time"): a declared truth may not contradict what the table knows, and an answer owed
+// is about to be known, so the actor's other picks wait for it and Waiting On names the
+// target alone.
+func saQuestionOutErr(resData *ResolutionData) error {
+	if sa := resData.SeekAnswers; sa != nil && sa.PendingQuestion != nil {
+		return httpErr(http.StatusConflict, saQuestionOutMsg)
+	}
+	return nil
+}
+
+// saRefuseWhileQuestionOut answers 409 and reports true while a question is out, for a
+// request not yet under the plan's lock. A route that changes the plan repeats it on the
+// locked row with saQuestionOutErr: a question asked while this request waited for
+// the lock must still stop it.
 func saRefuseWhileQuestionOut(w http.ResponseWriter, plan *dbgen.Plan) bool {
 	resData := loadPlanResolutionData(plan)
 	if sa := resData.SeekAnswers; sa != nil && sa.PendingQuestion != nil {

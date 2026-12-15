@@ -591,6 +591,99 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				}
 			},
 		},
+		{
+			// A tear of another player's resource: the tear, its lines and the pick's
+			// done count are one transaction, under the plan's lock.
+			name: "seek_answers break-resource", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, prepIdx, res, margs := saMakeWithPicks(t, h, "break_resource", "reveal_secret")
+				return heldRoute{
+					idx: prepIdx, path: saPath(planID, "break-resource"), okCode: http.StatusOK, plan: true,
+					body: map[string]any{"asset_id": res[0], "marginalia_id": margs[0][0]},
+					unchanged: func(t *testing.T) {
+						require.False(t, marginaliaTorn(t, h, margs[0][0]), "the rolled-back tear happened")
+						sa := h.resolutionData(planID).SeekAnswers
+						require.Zero(t, sa.BreakResourceDone, "the rolled-back break was counted")
+					},
+				}
+			},
+		},
+		{
+			name: "seek_answers reveal-secret", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, prepIdx, res, _ := saMakeWithPicks(t, h, "reveal_secret", "break_resource")
+				return heldRoute{
+					idx: prepIdx, path: saPath(planID, "reveal-secret"), okCode: http.StatusOK, plan: true,
+					body: map[string]any{"asset_id": res[0]},
+					unchanged: func(t *testing.T) {
+						sa := h.resolutionData(planID).SeekAnswers
+						require.Zero(t, sa.RevealSecretDone, "the rolled-back reveal was counted")
+						require.Empty(t, sa.RevealedAssetIDs, "the rolled-back reveal was recorded")
+					},
+				}
+			},
+		},
+		{
+			name: "seek_answers forfeit-step", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				plan, prepIdx, _ := saPrepareToRoll(t, h, "make", 2)
+				saDestroyAllResources(t, h)
+				h.makeChoice(plan.ID, "make", []string{"break_resource", "reveal_secret"})
+				return heldRoute{
+					idx: prepIdx, path: saPath(plan.ID, "seek-forfeit-step"), okCode: http.StatusOK, plan: true,
+					body: map[string]any{"step": "break_resource"},
+					unchanged: func(t *testing.T) {
+						sa := h.resolutionData(plan.ID).SeekAnswers
+						require.Zero(t, sa.BreakResourceDone, "the rolled-back forfeit was counted")
+					},
+				}
+			},
+		},
+		{
+			name: "spread_rumors break-target", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, actorIdx, margs, _ := srMarWithBothSteps(t, h)
+				return heldRoute{
+					idx: actorIdx, path: srPath(planID, "break-target"), okCode: http.StatusOK, plan: true,
+					body: map[string]any{"marginalia_id": margs[0]},
+					unchanged: func(t *testing.T) {
+						require.False(t, marginaliaTorn(t, h, margs[0]), "the rolled-back tear happened")
+						require.Zero(t, h.resolutionData(planID).SpreadRumors.BreakTargetDone,
+							"the rolled-back break was counted")
+					},
+				}
+			},
+		},
+		{
+			name: "spread_rumors forfeit-step", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, actorIdx, _ := srMarWithSkippableBreak(t, h)
+				return heldRoute{
+					idx: actorIdx, path: srPath(planID, "sr-forfeit-step"), okCode: http.StatusOK, plan: true,
+					body: map[string]any{"step": "break_target"},
+					unchanged: func(t *testing.T) {
+						require.Equal(t, 1, h.resolutionData(planID).SpreadRumors.BreakTargetDone,
+							"the rolled-back forfeit was counted")
+					},
+				}
+			},
+		},
+		{
+			name: "spread_rumors hide-source", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, actorIdx, _, shelter := srMarWithBothSteps(t, h)
+				return heldRoute{
+					idx: actorIdx, path: srPath(planID, "hide-source"), okCode: http.StatusOK, plan: true,
+					body: map[string]any{"secret_asset_id": shelter},
+					unchanged: func(t *testing.T) {
+						sr := h.resolutionData(planID).SpreadRumors
+						require.Zero(t, sr.HideSourceDone, "the rolled-back hide was counted")
+						require.Zero(t, h.count(`SELECT count(*) FROM secrets WHERE asset_id = $1`, shelter),
+							"the rolled-back hide stored a secret")
+					},
+				}
+			},
+		},
 	}
 	// Recorded from origin/main before the change (BROADCAST_BASELINE=1).
 	const (
@@ -612,8 +705,14 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		"seek_answers declare-truth": {post, model.EventTruthDeclared, model.EventPlanResolved, post, rowState},
 		"seek_answers answer-question": {post, model.EventTruthDeclared, model.EventPlanChoiceApplied, rowState,
 			model.EventPlanResolved, post, rowState},
-		"seek_answers veto-question": {post, model.EventPlanChoiceApplied, rowState},
-		"seek_answers ask-question":  {model.EventPlanChoiceApplied, rowState},
+		"seek_answers veto-question":  {post, model.EventPlanChoiceApplied, rowState},
+		"seek_answers ask-question":   {model.EventPlanChoiceApplied, rowState},
+		"seek_answers break-resource": {torn, grant, post, rowState},
+		"seek_answers reveal-secret":  {post, grant, rowState},
+		"seek_answers forfeit-step":   {post, model.EventPlanChoiceApplied, rowState},
+		"spread_rumors break-target":  {torn, grant, post, rowState},
+		"spread_rumors forfeit-step":  {post, model.EventPlanChoiceApplied, rowState},
+		"spread_rumors hide-source":   {model.EventSecretCreated, post, post, rowState},
 		"reveals submit (delay face)": {model.EventRevealSubmitted, model.EventRevealComplete, model.EventPlanPrepared,
 			post, model.EventFocusChanged, post, model.EventRowAdvanced, post, rowState, rowState},
 		"make_introductions introductions-mar broken_journey": {model.EventAssetCreated, post, torn, grant, post,

@@ -39,6 +39,8 @@ interface Opts {
 	unchosenHostMars?: number[];
 	pendingChallenge?: unknown;
 	pendingDuelPlanID?: number | null;
+	/** The table's other plans: a nested duel is one of them, with the status the server holds for it. */
+	otherPlans?: { id: number; plan_type: string; status: string }[];
 }
 
 function draw({
@@ -50,6 +52,7 @@ function draw({
 	unchosenHostMars = [],
 	pendingChallenge = null,
 	pendingDuelPlanID = null,
+	otherPlans = [],
 }: Opts): string {
 	const plan = {
 		id: 5,
@@ -73,7 +76,7 @@ function draw({
 			gameID: 1,
 			currentRow: 5,
 			endingMode: null,
-			plans: [plan] as never,
+			plans: [plan, ...otherPlans] as never,
 			assets: [],
 			players: PLAYERS as never,
 			rankings: [],
@@ -128,6 +131,16 @@ describe('End the event, for the host, once it is endable', () => {
 			'End the event',
 		);
 		expect(draw({ viewer: HOST, pendingDuelPlanID: 77 })).not.toContain('End the event');
+		const underway = [{ id: 77, plan_type: 'propose_duel', status: 'resolving' }];
+		expect(draw({ viewer: HOST, pendingDuelPlanID: 77, otherPlans: underway })).not.toContain('End the event');
+	});
+
+	it('is drawn when the duel it names has resolved: a festivity the duel never freed must still end', () => {
+		// The server stored the duel's result, and the refresh that clears the festivity's pending duel
+		// never ran (the server stopped between the two). The server ignores a resolved duel; so must the panel.
+		const resolved = [{ id: 77, plan_type: 'propose_duel', status: 'resolved' }];
+		const html = draw({ viewer: HOST, pendingDuelPlanID: 77, otherPlans: resolved });
+		expect(endButton(html)).not.toBeNull();
 	});
 
 	it("is never drawn on a guest's own live screen", () => {

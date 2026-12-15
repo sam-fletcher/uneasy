@@ -197,6 +197,19 @@ func setPlanResolvingIfPending(ctx context.Context, q *dbgen.Queries, planID int
 	return true, nil
 }
 
+// setPlanResultIfResolving closes a plan only if it is still resolving, and reports
+// whether this call did. It notes the change only then, like setPlanResolvingIfPending.
+func setPlanResultIfResolving(
+	ctx context.Context, q *dbgen.Queries, arg dbgen.SetPlanResultIfResolvingParams,
+) (bool, error) {
+	n, err := q.SetPlanResultIfResolving(ctx, arg)
+	if err != nil || n == 0 {
+		return false, err
+	}
+	notePlanChanged(ctx, arg.ID)
+	return true, nil
+}
+
 func setPlanResult(ctx context.Context, q *dbgen.Queries, arg dbgen.SetPlanResultParams) error {
 	err := q.SetPlanResult(ctx, arg)
 	if err == nil {

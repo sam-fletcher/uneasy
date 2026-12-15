@@ -59,6 +59,12 @@ var heldSiteCovered = map[string][]string{
 	"plan_seek_answers_routes.go:saAskQuestionHandler":    {"seek_answers ask-question"},
 	"plan_seek_answers_routes.go:saAnswerQuestionHandler": {"seek_answers answer-question"},
 	"plan_seek_answers_routes.go:saVetoQuestionHandler":   {"seek_answers veto-question"},
+	"plan_seek_answers_routes.go:saBreakResourceHandler":  {"seek_answers break-resource"},
+	"plan_seek_answers_routes.go:saRevealSecretHandler":   {"seek_answers reveal-secret"},
+	"plan_seek_answers_routes.go:saForfeitStepHandler":    {"seek_answers forfeit-step"},
+	"plan_spread_rumors_routes.go:srBreakTargetHandler":   {"spread_rumors break-target"},
+	"plan_spread_rumors_routes.go:srForfeitStepHandler":   {"spread_rumors forfeit-step"},
+	"plan_spread_rumors_routes.go:srHideSourceHandler":    {"spread_rumors hide-source"},
 }
 
 // heldSiteExempt are sites that need no case, each with the reason. Never a route that
@@ -69,8 +75,8 @@ var heldSiteExempt = map[string]string{
 		"route runs in. Its callers are the sites",
 	"turn.go:commitStepFive": "a wrapper (heldWrappers): step five's transaction, for Pass Focus and Refresh Assets. " +
 		"Its callers are the sites",
-	"plan_seek_answers_routes.go:saUpdateLocked": "a wrapper (heldWrappers): Seek Answers' transaction for " +
-		"cast, declare, ask, answer and veto. Its callers are the sites",
+	"plan_lock.go:updatePlanLocked": "a wrapper (heldWrappers): the plan-row-locked transaction for the routes " +
+		"one player can overlap with themselves. Its callers are the sites",
 }
 
 // heldSiteNotYetCovered are the sites that predate this guard and have no case yet. The reason
@@ -109,7 +115,6 @@ var heldSiteNotYetCovered = []string{
 	"plan_propose_duel_setup.go:pduelElectChampionHandler",
 	"plan_propose_duel_setup.go:pduelSelectStakesHandler",
 	"plan_spread_propaganda.go:spCreateArtifactHandler",
-	"plan_spread_rumors_routes.go:srStoreSourceSecret",
 	"prologue_closing.go:ClosingReady",
 	"shake_up_pay_abandon.go:ShakeUpAnnounce",
 	"shake_up_pay_abandon.go:ShakeUpCommit",
@@ -123,15 +128,15 @@ var heldSiteNotYetCovered = []string{
 // assert.Equal, not LessOrEqual, so the list can only shrink: whoever deletes a line must also
 // lower this, and nobody can put a new site on the list without raising it in the same diff,
 // where a reviewer sees it.
-const heldSiteNotYetCoveredCount = 32
+const heldSiteNotYetCoveredCount = 31
 
 // heldWrappers are functions that open a held transaction on their callers' behalf, so the
 // call to inTx sits in the wrapper and the routes sit one level up. Without this a new Host
-// Festivity route that calls hfRunLocked, or a new caller of commitStepFive or saUpdateLocked, adds no
+// Festivity route that calls hfRunLocked, or a new caller of commitStepFive or updatePlanLocked, adds no
 // site and the guard stays silent. Each caller of a wrapper is a site of its own, and the wrapper's own
 // site is exempt (its callers are what the table must drive). Wrappers one level deep only: a
 // wrapper called through another helper is not seen, so add the helper here too.
-var heldWrappers = map[string]bool{"hfRunLocked": true, "commitStepFive": true, "saUpdateLocked": true}
+var heldWrappers = map[string]bool{"hfRunLocked": true, "commitStepFive": true, "updatePlanLocked": true}
 
 // calleeName is the name a call expression calls, or "" for anything but a plain or
 // selector call.

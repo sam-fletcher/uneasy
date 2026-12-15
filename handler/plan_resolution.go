@@ -459,8 +459,13 @@ func CompletePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			wrapLine = fmt.Sprintf("%s wrapped the scene.", demandActor(ctx, s.Q, plan, plan.PreparerID))
 		}
 
-		if err := finalizePlanResolution(ctx, s.Q, manager, plan, resultStr); err != nil {
+		closed, err := finalizePlanResolution(ctx, s.Q, manager, plan, resultStr)
+		if err != nil {
 			respondInternalErr(w, r, "could not complete plan", err)
+			return
+		}
+		if !closed {
+			respondErr(w, http.StatusConflict, "plan is not in resolving status")
 			return
 		}
 
@@ -497,14 +502,40 @@ func planResultString(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) s
 // resolution events — the shared tail of the explicit CompletePlan endpoint and
 // the auto-completion paths (see maybeAutoComplete). Assumes CanComplete has
 // already passed and resultStr is non-empty ("make"/"mar"/"cancelled").
+//
+// It reports whether this call closed the plan. Two requests that each land the last
+// step of a plan both get here, and the plan row decides which: the close is a
+// conditional update (still resolving), so the loser announces nothing.
 func finalizePlanResolution(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan *dbgen.Plan, resultStr string,
-) error {
-	if err := resolvePlan(ctx, q, manager, plan, resultStr); err != nil {
-		return err
+) (bool, error) {
+	closed, err := setPlanResultIfResolving(ctx, q, dbgen.SetPlanResultIfResolvingParams{
+		ID: plan.ID, Result: storedPlanResult(resultStr),
+	})
+	if err != nil || !closed {
+		return false, err
 	}
+	// The conditional update was the one store, so a retry that finds the plan
+	// resolved cannot be the one to announce it: whatever the announcement misses is
+	// missed. The announcement is owed whether or not the request is still there, so
+	// it and the row state after it run on a context that outlives it
+	// (announceStoredResolution). What no context saves, a server stopped between the
+	// store and the announcement, leaves a resolved plan unannounced; a festivity the
+	// duel was nested in is then left naming a duel that has resolved, which the
+	// festivity's own checks and its panel ignore (hfNestedDuelInProgress).
+	ctx = context.WithoutCancel(ctx)
+	announceStoredResolution(ctx, q, manager, plan, resultStr)
 	broadcastRowState(ctx, q, manager, plan.GameID)
-	return nil
+	return true, nil
+}
+
+// storedPlanResult is the value the plan's result column takes for an outcome: a fizzled
+// plan keeps NULL (the column only admits make/mar).
+func storedPlanResult(result string) *string {
+	if result == fizzledOutcome {
+		return nil
+	}
+	return &result
 }
 
 // resolvePlan is the one way a plan closes with a result: it stores the result,
@@ -518,16 +549,33 @@ func finalizePlanResolution(
 func resolvePlan(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan *dbgen.Plan, result string,
 ) error {
-	var stored *string
-	if result != fizzledOutcome {
-		stored = &result
-	}
-	if err := setPlanResult(ctx, q, dbgen.SetPlanResultParams{ID: plan.ID, Result: stored}); err != nil {
+	if err := setPlanResult(
+		ctx,
+		q,
+		dbgen.SetPlanResultParams{ID: plan.ID, Result: storedPlanResult(result)},
+	); err != nil {
 		return err
 	}
-	// The result is stored, so the plan is resolved whatever happens next: a
-	// failed reload must not skip the announcement, or the table would hold a
-	// resolved plan nobody was told about. Announce with the plan as we have it.
+	announceStoredResolution(ctx, q, manager, plan, result)
+	return nil
+}
+
+// announceStoredResolution is the tail of every close, after the result is stored:
+// reload the plan into *plan and announce the resolution. The result is stored, so
+// the plan is resolved whatever happens next: a failed reload must not skip the
+// announcement, or the table would hold a resolved plan nobody was told about.
+// Announce with the plan as we have it.
+//
+// It runs on a context that outlives the request, as reveals.go does for its focus
+// pass: the result is stored, so the announcement is owed to the table whether or not
+// the player who closed the plan is still connected. A phone that drops just after the
+// store cancels the request's context, and the reload, the festivity a duel was nested
+// in (left naming a duel that has resolved, with nothing to end the event) and the
+// "resolved" line would all fail on it.
+func announceStoredResolution(
+	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan *dbgen.Plan, result string,
+) {
+	ctx = context.WithoutCancel(ctx)
 	refreshed, err := q.GetPlanByID(ctx, plan.ID)
 	if err != nil {
 		loggerFromContext(ctx).WarnContext(ctx,
@@ -537,7 +585,6 @@ func resolvePlan(
 	}
 	*plan = refreshed
 	announcePlanResolved(ctx, q, manager, refreshed, result)
-	return nil
 }
 
 // announcePlanResolved tells the clients and the action log that a plan has
@@ -549,6 +596,9 @@ func resolvePlan(
 func announcePlanResolved(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan dbgen.Plan, result string,
 ) {
+	// Owed to the table whatever became of the request (see announceStoredResolution);
+	// the callers that store the result themselves reach it directly.
+	ctx = context.WithoutCancel(ctx)
 	eventResult := result
 	if result == fizzledOutcome {
 		eventResult = ""
@@ -593,10 +643,7 @@ func maybeAutoComplete(
 	if h.CanComplete(plan, resData) != nil {
 		return false, nil //nolint:nilerr // not-ready sub-step, not an error
 	}
-	if err := finalizePlanResolution(ctx, q, manager, plan, resultStr); err != nil {
-		return false, err
-	}
-	return true, nil
+	return finalizePlanResolution(ctx, q, manager, plan, resultStr)
 }
 
 // autoCompleteIfDone is the tail of a plan's terminal sub-step route: it reloads
@@ -604,7 +651,13 @@ func maybeAutoComplete(
 // handler opts into auto-completion and nothing is still owed. A no-op for a plan
 // that isn't resolving, has no roll outcome or stored result yet, or still owes a
 // step.
+//
+// It runs on a context that outlives the request: the step that called it has
+// committed, so the plan is finished whether or not the player is still connected, and
+// a phone that drops just then would otherwise leave it waiting for a Complete nothing
+// owes.
 func autoCompleteIfDone(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, planID int64) error {
+	ctx = context.WithoutCancel(ctx)
 	plan, err := q.GetPlanByID(ctx, planID)
 	if err != nil {
 		return err

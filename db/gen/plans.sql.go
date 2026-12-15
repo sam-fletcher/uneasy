@@ -695,6 +695,26 @@ func (q *Queries) SetPlanResult(ctx context.Context, arg SetPlanResultParams) er
 	return err
 }
 
+const setPlanResultIfResolving = `-- name: SetPlanResultIfResolving :execrows
+UPDATE plans SET result = $2, resolved_at = now(), status = 'resolved' WHERE id = $1 AND status = 'resolving'
+`
+
+type SetPlanResultIfResolvingParams struct {
+	ID     int64   `db:"id" json:"id"`
+	Result *string `db:"result" json:"result"`
+}
+
+// Closes a plan only if it is still resolving, and says whether this call did: two
+// requests that each land the last step of a plan both try to close it, and only
+// the first may announce it.
+func (q *Queries) SetPlanResultIfResolving(ctx context.Context, arg SetPlanResultIfResolvingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setPlanResultIfResolving, arg.ID, arg.Result)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setPlanRowAndOrder = `-- name: SetPlanRowAndOrder :exec
 UPDATE plans SET row_number = $2, row_order = $3 WHERE id = $1
 `
