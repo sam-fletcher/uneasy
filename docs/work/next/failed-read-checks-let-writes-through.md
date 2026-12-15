@@ -15,40 +15,23 @@ fix as there: give the helper an `error`, pass it to `respondLookup`,
 [failed_read_writes_integration_test.go](../../../handler/failed_read_writes_integration_test.go),
 with `nth` to fail one run of a query).
 
-Checked in the code, worst first (the review's order):
+Fixed since: `planRollIsMar` (strict, with `planRollIsMarShown` for the Waiting On bar) and its callers,
+`marChoiceTargetRole`, `ecRiposteBreakHandler`, `mwProposePeaceHandler`, the Make Demands holds
+(`pendingDemandWinner`, `pendingDemandChooser`, `pendingControlLeverageChooser`,
+`pendingDemandRetargetChooser`, `demandAimLocked`, `pendingDemandRollBlockers`,
+`rollDemandBlockersPending`; the bar uses the `...Shown` twins) and Spread Propaganda's counter wait
+(`spCounterParent`, `spCounterWaitsOnParent`, `spCounterAwaitsInterferer`). Their tests are in
+[failed_read_more_integration_test.go](../../../handler/failed_read_more_integration_test.go). A read inside a
+held transaction cannot be broken by `postFailing` (the transaction is the pool's own), so
+Seek Answers' mar self-flaw count is covered by the code, not a test; and
+`spCounterAwaitsInterferer`'s roll read is unreachable in play (`PreRollDone` is set first), so it has none.
 
-- **`planRollIsMar`** ([plan_access.go](../../../handler/plan_access.go))
-  answers "not a mar" on a failed read. Callers that act on it: `srAuthorizeActor`
-  lets the preparer do the target's mar steps; `makeChoiceAuthorized` lets the
-  preparer choose a mar that is the target's to choose; `saBreakResourceHandler`
-  counts a mar self-flaw as one of the make-list picks. `marChoiceTargetRole`
-  has the same shape for its `GetAssetByID`.
-- **`ecRiposteBreakHandler`**
-  ([plan_exchange_courtiers.go](../../../handler/plan_exchange_courtiers.go)): a
-  failed `CountIntactMarginalia` skips "cannot break the peer's last
-  marginalia", so the peer meant to survive is destroyed.
-- **`mwProposePeaceHandler`**
-  ([plan_make_war_peace.go](../../../handler/plan_make_war_peace.go)): a failed
-  `GetOpenPeaceProposal` lets a second open proposal in; no unique index stops
-  it.
+Still to do, left because another session owns the file:
+
 - **Pass focus and Refresh Assets.** `requirePassFocusOpen` and `RefreshAssets`
   ([turn.go](../../../handler/turn.go)) both skip "your delay reveal is still
   open" when `ListPlansByGame` fails, and the pass or refresh goes ahead, which
   spends the turn the reveal still owes.
-- **Make Demands holds on a roll.** `pendingDemandWinner`, `pendingDemandChooser`,
-  `demandAimLocked`, `pendingDemandRetargetChooser` and
-  `pendingControlLeverageChooser`
-  ([demands.go](../../../handler/demands.go)) answer 0: `requireDemandAimSettled`
-  then lets a Propose Duel or Clandestinely Liaise take its first step before
-  the winner has settled the aim, and `rollDemandBlockersPending` and
-  `seedRollParticipants` ([rolls_stage.go](../../../handler/rolls_stage.go)) stop
-  holding the roll for the winner who owes a decision. The same helpers feed
-  the Waiting On bar, where a best-effort answer is right; split them the way
-  `performStepsWinner` and `performStepsWinnerShown` are.
-- **Spread Propaganda's counter wait.** `spCounterParent`,
-  `spCounterWaitsOnParent` and `spCounterAwaitsInterferer`
-  ([plan_spread_propaganda.go](../../../handler/plan_spread_propaganda.go)): on a
-  failed read `sp-cast-roll` no longer waits for the parent plan.
 
 Not checked for what they gate; look before fixing:
 
