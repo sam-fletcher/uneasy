@@ -45,9 +45,10 @@ they hold almost no recipes of their own. What they decide:
   second pixel an inset shadow, so picking never moves it) and the success tick
   in bright gold.
 - **The marginalia that carries a claimed title is picked the same way, then worded.** When
-  the peer has all four slots taken, the settled cost asks which of its marginalia carries
+  the peer has no free slot, the settled cost asks which of its marginalia carries
   the title: the same `.m-tile` pieces (only intact ones with no title), then a field under
-  them holding the picked one's words and the title, with the 160 limit said in words. It
+  them holding the picked one's words and the title's words, with the 160 limit said in words,
+  headed with the title's name ("Marginalia to carry The Spymaster"). It
   sits above Commit or Pay, which wait on it; Abandon never does (owner, 2026-12-15, RULINGS,
   Shake-Up). The logic is `lib/shakeUpTitle.ts`.
 - **Buttons that act on the spot have no main one.** Raise, Lower and Let it
