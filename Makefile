@@ -1,6 +1,6 @@
 .PHONY: build frontend frontend-install server placeholder clean \
         test test-integration test-integration-run test-frontend-unit test-e2e \
-        vet check-frontend check sqlc deadcode lint-install lint-check test-hooks \
+        vet check-frontend check sqlc deadcode lint-install lint-check test-hooks test-race \
         tracker tracker-check docs-check pr-precheck pr-shots bite test-tooling points-values \
         tools-install tools-check lint-repo lint-migrations zizmor-online vulncheck fix
 
@@ -237,6 +237,15 @@ test-e2e: frontend-install
 check: check-fast test-integration test-e2e
 
 check-fast: $(FRONTEND_BUILT) vet deadcode test check-frontend test-frontend-unit test-hooks test-tooling tracker-check docs-check lint-repo
+
+# The hub is shared by every socket's goroutine and the notification tick, and
+# its tests only catch an unlocked read under the race detector. Just ./hub/...:
+# it is seconds, where the whole suite under -race would not be. Its own line in
+# check-fast, so CI's lint job runs it.
+test-race:
+	go test -count=1 -race ./hub/...
+
+check-fast: test-race
 
 # Regenerate sqlc bindings after touching db/queries/*.sql or migrations.
 sqlc:

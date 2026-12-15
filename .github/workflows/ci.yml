@@ -21,8 +21,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # `make check-fast` (build, vet, lint, unit tests, tracker) plus the online
-  # audits. Needs no database.
+  # `make check-fast` (build, vet, lint, unit tests, the hub's under -race,
+  # tracker) plus the online audits. Needs no database.
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 30
