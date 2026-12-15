@@ -173,52 +173,38 @@
 	// surrender claim, which keeps the row gated) so the row header can warn when row advance
 	// is blocked on unpaid battle costs or open surrender claims (the server
 	// returns a 409/`advance_blocked` field; we surface the same up-front).
+	// The last list that loaded: a read that fails lands nothing (below), so this is never emptied by one. The
+	// band, its sheet and the war's panel in the play area are all drawn from it.
 	let wars = $state<WarStateResponse[]>([]);
-	// The last list that loaded. The war's panel in the play area is drawn from this, not from `wars`: a
-	// failed list empties the band and closes its sheet (below), but it says nothing of a war that is
-	// holding the row, whose panel must not go with it.
-	let gateWars = $state<WarStateResponse[]>([]);
 	const warReads = inSendOrder(useLandRead());
-	// A failed read of the list after a resync is asked again once, a moment later (lib/retryOnce), counted
-	// from the last success or the last outside reason to read; and it leaves the band and the sheet as they
-	// were. A waking phone is when a read is likeliest to fail, and its band was drawn from a list that
-	// was right a moment ago. `keep` is the resync's own wish: any other failed read empties them (below).
-	let keepOnFailure = false;
-	const retry = retryOnce(() => void refreshWars(keepOnFailure, true), 3000);
+	// Every read of the list that fails lands nothing and is asked again once, a moment later (lib/retryOnce),
+	// counted from the last success or the last outside reason to read. A phone that wakes is when a read is
+	// likeliest to fail, and the band was drawn from a list that was right a moment ago: a band emptied by a
+	// failed read would also close its sheet. The same rule as the page's other lists ("a failed read assigns
+	// nothing, never []").
+	const retry = retryOnce(() => void refreshWars(true), 3000);
 	onDestroy(() => retry.destroy());
-	async function refreshWars(keep = false, isRetry = false) {
-		if (!isRetry) {
-			keepOnFailure = keep;
-			retry.fresh();
-		}
+	async function refreshWars(isRetry = false) {
+		if (!isRetry) retry.fresh();
 		const landRead = warReads();
 		const data = await listWars(game.id).catch(() => null);
 		if (!data) {
-			// By default a failed list empties the band, and closes its sheet for good (lib/warGate, keepOpenWar).
-			// One that keeps them brought nothing, so it is not landed: a place in the hand-off's send order would
-			// make an older read that answers after it (the row's, held up) a stale answer and drop it, and its
-			// success cancel the retry.
-			if (keep) {
-				retry.failed();
-				return;
-			}
-			landRead({ apply: () => (wars = []) });
+			// Not landed: a place in the hand-off's send order would make an older read that answers after it
+			// (the row's, held up) a stale answer and drop it, and its success cancel the retry.
+			retry.failed();
 			return;
 		}
 		retry.succeeded();
 		const next = dedupeWars(data.wars);
 		// The list drops a war that has ended with nothing left to take: its panel goes with it,
 		// which may have to wait for the row state (lib/handOff).
-		const gone = gateWars.filter((w) => !next.some((n) => n.war_id === w.war_id));
+		const gone = wars.filter((w) => !next.some((n) => n.war_id === w.war_id));
 		const holding = gone.find(
 			(w) => w.war_id === rowState?.war_id || w.open_claims.some((c) => c.id === rowState?.claim_id),
 		);
 		landRead({
 			endsWar: holding,
-			apply: () => {
-				wars = next;
-				gateWars = next;
-			},
+			apply: () => (wars = next),
 		});
 	}
 	// A row state that opens a war's hold falls on a row the list on the page was read before, so it knows
@@ -228,7 +214,7 @@
 	// reads them again.
 	useReadAhead((next) => {
 		if (!warGateActive(next)) return null;
-		const needsWars = !warsDraw(next, gateWars);
+		const needsWars = !warsDraw(next, wars);
 		const needsPanel = loadedPanel('make_war') === undefined;
 		if (!needsWars && !needsPanel) return null;
 		const landRead = warReads();
@@ -240,10 +226,7 @@
 				const list = dedupeWars(data.wars);
 				return () =>
 					landRead({
-						apply: () => {
-							wars = list;
-							gateWars = list;
-						},
+						apply: () => (wars = list),
 					});
 			},
 			() => null,
@@ -258,7 +241,7 @@
 	// the same read as the events, so it keeps to the hand-off's rules (`inSendOrder`, `endsWar`) next to the
 	// page's own read-ahead on the same resync.
 	useWindowEvents([TABLE_RESYNCED], () => {
-		void refreshWars(true); /* catches its own errors */
+		void refreshWars(); /* catches its own errors */
 	});
 	// Refresh when the row changes — outstanding-cost computation is per-row.
 	// This effect also covers the initial mount, so there is no onMount fetch
@@ -297,7 +280,7 @@
 		});
 		// A peace vote is the same row state as a payment, so it carries the same
 		// label; say what is actually being asked (lib/warGate.ts).
-		const peace = peaceVoteLabel(rowState, gateWars);
+		const peace = peaceVoteLabel(rowState, wars);
 		return peace ? { ...state, stepLabel: peace } : state;
 	});
 	$effect(() => {
@@ -413,7 +396,7 @@
 	// payment was shown an empty play area and left to find the header chip.
 	// The derivation is unit-tested in #lib/warGate.
 	const warGate = $derived(warGateActive(rowState));
-	const warGateWarPlans = $derived(warGatePlans(rowState, gateWars, plans));
+	const warGateWarPlans = $derived(warGatePlans(rowState, wars, plans));
 	const warGateTakeover = $derived(warGate && warGateWarPlans.length > 0);
 	const takeoverPlanIDs = $derived(warGateWarPlans.map((p) => p.id));
 
@@ -566,7 +549,7 @@
 		currentRow: game.current_row,
 		endingMode: game.ending_mode,
 		plans,
-		wars: gateWars,
+		wars,
 		assets,
 		players,
 		rankings,

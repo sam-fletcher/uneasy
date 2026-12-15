@@ -956,7 +956,7 @@ test('the war band: while a cost is owed the sheet points to the play area inste
 	await expect(alice.getByRole('dialog')).toHaveCount(0);
 });
 
-test('the war band: a war that ends takes an open sheet with it, and a failed refresh never reopens it', async ({
+test('the war band: a war that ends takes an open sheet with it, and a failed refresh leaves the band and sheet as they were', async ({
 	browser,
 }) => {
 	const g = await game(browser);
@@ -970,35 +970,31 @@ test('the war band: a war that ends takes an open sheet with it, and a failed re
 	await band().click();
 	await expect(sheet).toBeVisible();
 
-	// The war list fails to load (a 5xx, or a redeploy) just as a war event arrives:
-	// the band and the sheet go.
+	// The war list fails to load (a 5xx, or a redeploy) just as a war event arrives: the read lands nothing,
+	// so the band and the sheet stay as the last list that loaded drew them.
 	await carol.route(wars, (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' }));
 	// Bob, who is the one paying, loses the list too.
 	await bob.route(wars, (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' }));
 	const propose = await g.ctx.bob.request.post(`/api/plans/${g.planID}/propose-peace`, { data: { terms: 'A pause.' } });
 	expect(propose.status()).toBe(200);
-	await expect(sheet).toHaveCount(0);
-	await expect(band()).toHaveCount(0);
-	// The war still holds the row, so its panel stays in the play area, drawn from the last list that
-	// loaded and named on its own now that its band is gone. A list that fails says nothing of the war.
 	await afterTwoFrames(carol);
+	await expect(sheet, 'a failed list closed the sheet').toBeVisible();
+	await expect(band(), 'a failed list took the band').toBeVisible();
+	// The war still holds the row, so its panel is in the play area, drawn from the same list.
 	await expect(carol.locator('.war-area .war-sides'), 'the war holding the row went with the list').toBeVisible();
-	await expect(carol.locator('.war-area')).toContainText('alice’s war on bob');
 	await expect(bob.locator('.war-area .war-sides'), 'the payer’s panel went with the list').toBeVisible();
 
-	// The next fetch succeeds and lists the same war again. The sheet must stay shut.
+	// The next fetch succeeds and lists the war as it now stands: the sheet is still the one open.
 	await carol.unroute(wars);
 	const reject = await g.ctx.alice.request.post(`/api/plans/${g.planID}/vote-peace`, {
 		data: { proposal_id: await proposal(), accepted: false },
 	});
 	expect(reject.status()).toBe(200);
-	await expect(band()).toBeVisible(); // the list has landed: this is the fetch whose answer might have reopened it
-	await afterTwoFrames(carol); // and the page has acted on it
-	await expect(sheet, 'the sheet reopened by itself').toHaveCount(0);
+	await afterTwoFrames(carol);
+	await expect(band()).toBeVisible();
+	await expect(sheet).toBeVisible();
 
 	// And a war that really ends, under an open sheet, closes it and its band for good.
-	await band().click();
-	await expect(sheet).toBeVisible();
 	const again = await g.ctx.bob.request.post(`/api/plans/${g.planID}/propose-peace`, {
 		data: { terms: 'A white peace.' },
 	});

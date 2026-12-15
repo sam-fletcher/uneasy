@@ -67,6 +67,57 @@ test('a vote cast while the socket was down shows in the ending vote once it is 
 	await Promise.all([aliceCtx.close(), bobCtx.close(), carolCtx.close()]);
 });
 
+/** A three-player table at the ending vote, and bob's page on it, whose reads of the ballot the spec can fail. */
+async function endingVoteTable(browser: import('@playwright/test').Browser) {
+	const seeded = await seedGame({ phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 7 });
+	track(seeded.game_id);
+	const id = seeded.game_id;
+	const [aliceCtx, bobCtx, carolCtx] = await Promise.all(
+		['alice', 'bob', 'carol'].map((n) => playerContext(browser, n)),
+	);
+	const scene = await aliceCtx.request.post(`/api/tables/${id}/scenes`, {
+		data: { situation: 'A quiet moment.', location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [] },
+	});
+	expect(scene.status(), `scene: ${await scene.text()}`).toBe(201);
+	const end = await aliceCtx.request.post(`/api/tables/${id}/end-scene`, {
+		data: { record_line: 'The scene closes.' },
+	});
+	expect(end.ok(), `end-scene: ${await end.text()}`).toBeTruthy();
+	expect((await aliceCtx.request.post(`/api/tables/${id}/pass-focus`)).ok()).toBeTruthy();
+	const bob = await bobCtx.newPage();
+	await bob.clock.install();
+	await watchSockets(bob);
+	await failableReads(bob, /\/ending-vote$/);
+	await bob.goto(`/table/${id}`);
+	await expect.poll(() => openSockets(bob)).toBe(1);
+	const standing = bob.locator('.endgame-vote .standing');
+	await expect(standing).toContainText('0 of 3 votes in');
+	return { id, bob, standing, carolCtx };
+}
+
+test('a read of the ending vote that fails after a reconnect is asked again by itself', async ({ browser }) => {
+	const { id, bob, standing, carolCtx } = await endingVoteTable(browser);
+	await cutSocket(bob);
+	const cast = await carolCtx.request.post(`/api/tables/${id}/ending-vote`, { data: { mode: 'explosive_finale' } });
+	expect(cast.ok(), 'carol votes').toBeTruthy();
+	await failNext(bob, 1); // the resync's read fails; the retry a few seconds on finds the vote
+	await bringBack(bob);
+	await expect(standing).toContainText('1 of 3 votes in', { timeout: 15_000 });
+});
+
+test('a read of the ending vote that fails once a ballot is on screen shows no error beside the viewer’s vote', async ({
+	browser,
+}) => {
+	const { bob, standing } = await endingVoteTable(browser);
+	await failNext(bob, 4); // every read the vote asks for fails: its own, and the one its event asks for
+	await bob.getByRole('button', { name: 'Explosive Finale' }).click();
+	await expect(standing).toContainText('1 of 3 votes in');
+	await expect(bob.locator('.mode', { hasText: 'Explosive Finale' })).toContainText('Your vote');
+	await expect.poll(() => bob.evaluate(() => window.__failLeft)).toBeLessThanOrEqual(2);
+	await afterTwoFrames(bob);
+	await expect(bob.locator('.endgame-vote')).not.toContainText(/Could\s+not\s+reach/);
+});
+
 test('a slow read after a reconnect does not erase the votes cast while it was out', async ({ browser }) => {
 	const seeded = await seedGame({ phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 7 });
 	track(seeded.game_id);
@@ -201,6 +252,88 @@ test('a read of the wars that fails after a reconnect leaves the band as it was'
 	await bringBack(bob);
 	await expect.poll(() => bob.evaluate(() => window.__failLeft), { timeout: 15_000 }).toBe(0);
 	await expect(band.first()).toBeVisible();
+});
+
+test('a war event’s read that fails leaves the band and its open sheet, and its retry lands', async ({ browser }) => {
+	const { pages, proposePeace } = await warTable(browser, true);
+	const bob = pages[1];
+	const band = bob.getByRole('button', { name: /war on/ });
+	await band.first().click();
+	await expect(bob.getByRole('dialog')).toBeVisible();
+	await failNext(bob, 1); // the read the peace proposal's event asks for fails
+	await proposePeace();
+	await expect.poll(() => bob.evaluate(() => window.__failLeft)).toBe(0);
+	await afterTwoFrames(bob);
+	await expect(band.first(), 'a failed read took the band').toBeVisible();
+	await expect(bob.getByRole('dialog'), 'a failed read closed the sheet').toBeVisible();
+	await bob.clock.runFor(4000); // the retry reads the proposal
+	await expect(stepHeading(bob)).toContainText('Vote on the peace proposal', { timeout: 15_000 });
+	await expect(bob.getByRole('dialog')).toBeVisible();
+});
+
+test('a war event’s read and its retry that both fail leave the band and its open sheet as they were', async ({
+	browser,
+}) => {
+	const { pages, proposePeace } = await warTable(browser, true);
+	const bob = pages[1];
+	await bob
+		.getByRole('button', { name: /war on/ })
+		.first()
+		.click();
+	await expect(bob.getByRole('dialog')).toBeVisible();
+	await failNext(bob, 2);
+	await proposePeace();
+	await bob.clock.runFor(4000);
+	await expect.poll(() => bob.evaluate(() => window.__failLeft)).toBe(0);
+	await afterTwoFrames(bob);
+	await expect(bob.getByRole('button', { name: /war on/ }).first()).toBeVisible();
+	await expect(bob.getByRole('dialog')).toBeVisible();
+});
+
+test('a resync read that fails slowly, after an event’s read has landed, does not empty the band when its retry fails', async ({
+	browser,
+}) => {
+	const { pages, proposePeace } = await warTable(browser, false, async (page, who) => {
+		if (who !== 'bob') return;
+		await page.addInitScript(() => {
+			const w = window as unknown as { __warsArmed: boolean; __warsCalls: number; __failFirst?: () => void };
+			w.__warsArmed = false;
+			w.__warsCalls = 0;
+			const real = window.fetch.bind(window);
+			window.fetch = (input, init) => {
+				const url = input instanceof Request ? input.url : String(input);
+				if (w.__warsArmed && /\/wars$/.test(url)) {
+					const n = ++w.__warsCalls;
+					// The resync's read is answered late, and with a failure; the event's goes through; the retry fails.
+					if (n === 1)
+						return new Promise((_, reject) => void (w.__failFirst = () => reject(new TypeError('Failed to fetch'))));
+					if (n >= 3) return Promise.reject(new TypeError('Failed to fetch'));
+				}
+				return real(input, init);
+			};
+		});
+	});
+	const bob = pages[1];
+	const band = bob.getByRole('button', { name: /war on/ });
+	await band.first().click();
+	await expect(bob.getByRole('dialog')).toBeVisible();
+
+	await cutSocket(bob);
+	await bob.evaluate(() => {
+		(window as unknown as { __warsArmed: boolean }).__warsArmed = true;
+	});
+	await bringBack(bob);
+	await expect.poll(() => bob.evaluate(() => (window as unknown as { __warsCalls: number }).__warsCalls)).toBe(1);
+	await expect.poll(() => openSockets(bob)).toBe(1);
+	await proposePeace(); // an event: its read goes through and lands
+	await expect(stepHeading(bob)).toContainText('Vote on the peace proposal', { timeout: 15_000 });
+
+	await bob.evaluate(() => (window as unknown as { __failFirst: () => void }).__failFirst()); // the slow one fails now
+	await bob.clock.runFor(4000); // and its retry, which fails too
+	await expect.poll(() => bob.evaluate(() => (window as unknown as { __warsCalls: number }).__warsCalls)).toBe(3);
+	await afterTwoFrames(bob);
+	await expect(band.first(), 'the failed retry took the band').toBeVisible();
+	await expect(bob.getByRole('dialog'), 'the failed retry closed the sheet').toBeVisible();
 });
 
 test('a read of the wars that fails after a reconnect is asked again by itself', async ({ browser }) => {

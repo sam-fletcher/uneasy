@@ -62,9 +62,9 @@ export function peaceVoteLabel(rowState: RowState | null | undefined, wars: WarS
 /**
  * Which war's sheet stays open when the live wars change. The one that was open,
  * if its war is still live; otherwise none. The caller stores the result, so a war
- * that drops out of the list (it ended, or the list failed to load and came back
- * empty) closes its sheet for good: a later good list that holds the same war must
- * not open it again unasked.
+ * that drops out of the list (it ended) closes its sheet for good: a later good
+ * list that holds the same war must not open it again unasked. A read of the list
+ * that fails never reaches here: the page keeps the last list that loaded.
  */
 export function keepOpenWar(openID: number | null, livePlanIDs: readonly number[]): number | null {
 	return openID != null && livePlanIDs.includes(openID) ? openID : null;

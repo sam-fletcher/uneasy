@@ -237,8 +237,8 @@ describe('peaceVoteLabel', () => {
 });
 
 // The sheet that is open is stored as a plan id. When its war leaves the list the
-// id must be cleared, not just hidden: a failed war fetch empties the list (and
-// closes the sheet), and the next good fetch brings the same war back.
+// id must be cleared, not just hidden: a later list that holds the same war must
+// not bring the sheet back.
 describe('keepOpenWar', () => {
 	it('keeps the open sheet while its war is live, and shows none when none is open', () => {
 		expect(keepOpenWar(7, [7, 8])).toBe(7);
@@ -252,7 +252,7 @@ describe('keepOpenWar', () => {
 
 	it('does not reopen it when the war comes back: the stored id was cleared', () => {
 		let open: number | null = 7;
-		open = keepOpenWar(open, []); // the war list failed to load and came back empty
+		open = keepOpenWar(open, []); // the war left the list
 		open = keepOpenWar(open, [7]); // the next fetch lists the war again
 		expect(open).toBeNull();
 	});
@@ -328,8 +328,8 @@ describe('MainEventView war-gate wiring', () => {
 
 	it('derives the takeover from the shared helpers', () => {
 		expect(src).toMatch(/warGateActive\(rowState\)/);
-		// From the last list that loaded, so a list that fails takes the band and not the war's panel.
-		expect(src).toMatch(/warGatePlans\(rowState, gateWars, plans\)/);
+		// From the last list that loaded: a read that fails lands nothing, so there is one list.
+		expect(src).toMatch(/warGatePlans\(rowState, wars, plans\)/);
 		expect(src).toMatch(/activeWarPlans\(plans, wars\)/);
 	});
 });

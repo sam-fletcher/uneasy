@@ -7,8 +7,9 @@
   Which sheet is open is this component's own state, since nothing else on the
   page needs it. It is stored as a plan id and looked up in the live list, so a
   war that ends under an open sheet closes it. The id is also cleared then (see
-  `keepOpenWar`): the war list is emptied whenever its fetch fails, and the next
-  good fetch would otherwise find the id again and reopen the sheet unasked.
+  `keepOpenWar`), so a war that is listed again later does not reopen the sheet
+  unasked. A read of the war list that fails changes nothing here: the page keeps
+  the last list that loaded (MainEventView).
 
   `plans` is the live wars' plans (lib/warGate.ts activeWarPlans); `wars` is the
   game's war states, for the sheet's lede; `takeoverPlanIDs` are the wars the play

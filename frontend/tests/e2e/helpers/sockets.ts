@@ -79,7 +79,8 @@ export async function failableReads(page: Page, urlPattern: RegExp): Promise<voi
 		const real = window.fetch.bind(window);
 		window.fetch = (input, init) => {
 			const url = input instanceof Request ? input.url : String(input);
-			if (window.__failLeft > 0 && new RegExp(source).test(url)) {
+			const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+			if (method === 'GET' && window.__failLeft > 0 && new RegExp(source).test(url)) {
 				window.__failLeft--;
 				return Promise.reject(new TypeError('Failed to fetch'));
 			}
