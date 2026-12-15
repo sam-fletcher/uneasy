@@ -10,9 +10,12 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
+
+	"github.com/jackc/pgx/v5"
 
 	dbgen "uneasy/db/gen"
 	"uneasy/game"
@@ -116,12 +119,24 @@ func pendingPerformStepsChooser(ctx context.Context, q *dbgen.Queries, plan *dbg
 // finalized; the target plan's roll is no longer open (the window has closed);
 // or the target plan type has no preparer-owned roll at all, where the option
 // is inert and must not touch someone else's roll (mdTargetHasPreparerRoll).
-func pendingControlLeverageChooser(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) int64 {
+//
+// A failed read is an error, never 0: 0 lets the roll resolve before the winner has
+// decided. pendingControlLeverageChooserShown is the best-effort twin for the Waiting
+// On bar, which names nobody on a failed read and writes nothing.
+func pendingControlLeverageChooser(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (int64, error) {
 	if !mdTargetHasPreparerRoll(plan.PlanType) {
-		return 0
+		return 0, nil
 	}
 	return pendingDemandChooser(ctx, q, plan, game.DemandOptionControlLeverage,
 		loadPlanResolutionData(plan).DemandLeverageFinalized)
+}
+
+func pendingControlLeverageChooserShown(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) int64 {
+	id, err := pendingControlLeverageChooser(ctx, q, plan)
+	if err != nil {
+		return 0
+	}
+	return id
 }
 
 // demandRetargetPlans is the one list of plan types a keep_or_change_target
@@ -167,24 +182,36 @@ func demandAimSettlesFirst(t model.PlanType) bool {
 // demand; the Make Demands winner is the preparer (no handoff — they re-aim their own plan
 // directly, or do nothing, which means keep); they have already finalized; or
 // the hold is over (the roll is no longer open).
-func pendingDemandRetargetChooser(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) int64 {
+//
+// A failed read is an error, never 0 (see pendingControlLeverageChooser);
+// pendingDemandRetargetChooserShown is the best-effort twin for the Waiting On bar.
+func pendingDemandRetargetChooser(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (int64, error) {
 	if !demandCanRetarget(plan.PlanType) {
-		return 0
+		return 0, nil
 	}
 	finalized := loadPlanResolutionData(plan).DemandRetargetFinalized
 	if demandAimSettlesFirst(plan.PlanType) {
 		if plan.Status != model.PlanResolving {
-			return 0
+			return 0, nil
 		}
 		// A plan already under way (a game that was mid-duel when this shipped) is
 		// held up by nobody: the route is closed, so waiting would be a deadlock.
 		rd := loadPlanResolutionData(plan)
-		if demandAimLocked(ctx, q, plan, &rd) {
-			return 0
+		locked, err := demandAimLocked(ctx, q, plan, &rd)
+		if err != nil || locked {
+			return 0, err
 		}
 		return pendingDemandWinner(ctx, q, plan, game.DemandOptionKeepOrChangeTarget, finalized)
 	}
 	return pendingDemandChooser(ctx, q, plan, game.DemandOptionKeepOrChangeTarget, finalized)
+}
+
+func pendingDemandRetargetChooserShown(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) int64 {
+	id, err := pendingDemandRetargetChooser(ctx, q, plan)
+	if err != nil {
+		return 0
+	}
+	return id
 }
 
 // requireDemandAimSettled writes a 409 and returns false while a Make Demands
@@ -195,7 +222,12 @@ func requireDemandAimSettled(w http.ResponseWriter, r *http.Request, q *dbgen.Qu
 	if !demandAimSettlesFirst(plan.PlanType) {
 		return true
 	}
-	if pendingDemandRetargetChooser(r.Context(), q, plan) == 0 {
+	chooser, err := pendingDemandRetargetChooser(r.Context(), q, plan)
+	if err != nil {
+		respondInternalErr(w, r, "could not check the Make Demands aim", err)
+		return false
+	}
+	if chooser == 0 {
 		return true
 	}
 	respondErr(w, http.StatusConflict, "the Make Demands winner has not yet settled where this plan is aimed")
@@ -209,25 +241,28 @@ func requireDemandAimSettled(w http.ResponseWriter, r *http.Request, q *dbgen.Qu
 // exists from preparation, the phase is set in OnResolve), so an empty phase
 // means "not begun". For a duel a stake already laid also locks it, even though
 // the duel stays in setup until both sides have staked and champion election is
-// optional: re-aiming then would strand that stake. On a database error it
-// answers "locked", the safe side for a one-way change.
-func demandAimLocked(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, resData *ResolutionData) bool {
+// optional: re-aiming then would strand that stake. A failed read of the stakes is an
+// error: "not locked" would let the aim change under a stake, and "locked" would let
+// requireDemandAimSettled skip the winner's hold.
+func demandAimLocked(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, resData *ResolutionData,
+) (bool, error) {
 	switch plan.PlanType { //nolint:exhaustive // only the two aim-first plans lock
 	case model.PlanProposeDuel:
 		d := resData.Duel
 		if d == nil {
-			return false
+			return false, nil
 		}
 		if (d.Phase != "" && d.Phase != duelPhaseSetup) || d.PreparerChampionDeclared || d.TargetChampionDeclared {
-			return true
+			return true, nil
 		}
 		stakes, err := q.ListDuelStakesByPlan(ctx, plan.ID)
-		return err != nil || len(stakes) > 0
+		return len(stakes) > 0, err
 	case model.PlanClandestinelyLiaise:
 		l := resData.Liaise
-		return l != nil && l.Phase != "" && l.Phase != LiaiseTogetherAtLast
+		return l != nil && l.Phase != "" && l.Phase != LiaiseTogetherAtLast, nil
 	default:
-		return false
+		return false, nil
 	}
 }
 
@@ -241,18 +276,24 @@ func pendingDemandChooser(
 	plan *dbgen.Plan,
 	option string,
 	finalized bool,
-) int64 {
-	winnerID := pendingDemandWinner(ctx, q, plan, option, finalized)
-	if winnerID == 0 {
-		return 0
+) (int64, error) {
+	winnerID, err := pendingDemandWinner(ctx, q, plan, option, finalized)
+	if err != nil || winnerID == 0 {
+		return 0, err
 	}
 	// Only while the target plan's roll is still open: the winner can act only
 	// during the pre-roll window, and once the roll resolves the gate is moot.
 	roll, err := q.GetDiceRollByPlanID(ctx, &plan.ID)
-	if err != nil || !rollIsOpen(&roll) {
-		return 0
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
 	}
-	return winnerID
+	if err != nil {
+		return 0, err
+	}
+	if !rollIsOpen(&roll) {
+		return 0, nil
+	}
+	return winnerID, nil
 }
 
 // pendingDemandWinner is the roll-independent half of pendingDemandChooser: the
@@ -264,16 +305,16 @@ func pendingDemandWinner(
 	plan *dbgen.Plan,
 	option string,
 	finalized bool,
-) int64 {
+) (int64, error) {
 	_, winners, err := DemandWinnersForTargetPlan(ctx, q, plan)
 	if err != nil || winners == nil {
-		return 0
+		return 0, err
 	}
 	winnerID := winners[option]
 	if winnerID == 0 || winnerID == plan.PreparerID || finalized {
-		return 0
+		return 0, nil
 	}
-	return winnerID
+	return winnerID, nil
 }
 
 // pendingDemandRollBlockers returns every Make Demands option winner who still
@@ -284,15 +325,62 @@ func pendingDemandWinner(
 // The roll's stage machine only needs the set, not which option each blocker
 // holds — seedRollParticipants seeds them unready, runAutoReadySweep refuses to
 // auto-ready them, and advanceToLeverage refuses to short-circuit past them.
-func pendingDemandRollBlockers(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) map[int64]bool {
+//
+// A failed read is an error, never "nobody": that would let the roll resolve before
+// the winner has decided.
+func pendingDemandRollBlockers(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (map[int64]bool, error) {
 	blockers := map[int64]bool{}
-	if id := pendingControlLeverageChooser(ctx, q, plan); id != 0 {
-		blockers[id] = true
+	leverage, err := pendingControlLeverageChooser(ctx, q, plan)
+	if err != nil {
+		return nil, err
 	}
-	if id := pendingDemandRetargetChooser(ctx, q, plan); id != 0 {
-		blockers[id] = true
+	if leverage != 0 {
+		blockers[leverage] = true
 	}
-	return blockers
+	retarget, err := pendingDemandRetargetChooser(ctx, q, plan)
+	if err != nil {
+		return nil, err
+	}
+	if retarget != 0 {
+		blockers[retarget] = true
+	}
+	return blockers, nil
+}
+
+// pendingDemandRollBlockersForNewRoll is pendingDemandRollBlockers for a roll about to be
+// made: the roll the gate asks about does not exist yet, so "its roll is still open" is
+// true by construction and is not read. createPlanRoll asks it before its first insert,
+// so no read can fail after the roll is made and leave it without participants.
+func pendingDemandRollBlockersForNewRoll(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan,
+) (map[int64]bool, error) {
+	blockers := map[int64]bool{}
+	rd := loadPlanResolutionData(plan)
+	if mdTargetHasPreparerRoll(plan.PlanType) {
+		id, err := pendingDemandWinner(ctx, q, plan, game.DemandOptionControlLeverage, rd.DemandLeverageFinalized)
+		if err != nil {
+			return nil, err
+		}
+		if id != 0 {
+			blockers[id] = true
+		}
+	}
+	if demandCanRetarget(plan.PlanType) {
+		var id int64
+		var err error
+		if demandAimSettlesFirst(plan.PlanType) {
+			id, err = pendingDemandRetargetChooser(ctx, q, plan) // holds the plan, not a roll
+		} else {
+			id, err = pendingDemandWinner(ctx, q, plan, game.DemandOptionKeepOrChangeTarget, rd.DemandRetargetFinalized)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if id != 0 {
+			blockers[id] = true
+		}
+	}
+	return blockers, nil
 }
 
 // mdTargetHasPreparerRoll reports whether a demand target of this plan type

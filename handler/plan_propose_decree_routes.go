@@ -481,64 +481,76 @@ func pdCallRollHandler(deps *PlanDeps) http.HandlerFunc {
 
 		ctx := r.Context()
 
-		resData := loadResolutionData(plan.ResolutionData)
-		pd := resData.ProposeDecree
-		if pd == nil || pd.SignatoryID == nil || *pd.SignatoryID != player.ID {
-			respondErr(w, http.StatusForbidden, "only the current signatory may call the roll")
+		// Every guard is checked here for an early answer and again on the locked row,
+		// where the roll, its dice and participants and the log line are one transaction
+		// (castPlanRoll): a failure leaves the debate as it was, and the retry rolls.
+		callGuards := func(
+			tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData,
+		) error {
+			pd := resData.ProposeDecree
+			if pd == nil || pd.SignatoryID == nil || *pd.SignatoryID != player.ID {
+				return httpErr(http.StatusForbidden, "only the current signatory may call the roll")
+			}
+			// The debate must be open before it can be closed: the preparer finalizes
+			// the decree's text and opens discussion (start-debate) first.
+			if !pd.DebateStarted {
+				return httpErr(http.StatusConflict,
+					"the preparer must open the debate before the roll can be called")
+			}
+			// The council meeting must conclude first: every eligible player has to
+			// join or decline before the signatory may close discussion and roll.
+			pending, perr := pdPendingDeciders(ctx, tx.Q, locked, pd)
+			if perr != nil {
+				return fmt.Errorf("could not check council decisions: %w", perr)
+			}
+			if len(pending) > 0 {
+				return httpErr(http.StatusConflict,
+					"every eligible player must join or decline before the roll can be called")
+			}
+			return nil
+		}
+		early := loadResolutionData(plan.ResolutionData)
+		if err := callGuards(deps, plan, &early); err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
-
-		// The debate must be open before it can be closed: the preparer finalizes
-		// the decree's text and opens discussion (start-debate) first.
-		if !pd.DebateStarted {
-			respondErr(w, http.StatusConflict, "the preparer must open the debate before the roll can be called")
-			return
-		}
-
-		// The council meeting must conclude first: every eligible player has to
-		// join or decline before the signatory may close discussion and roll.
-		if pending, perr := pdPendingDeciders(ctx, deps.Q, plan, pd); perr != nil {
-			respondInternalErr(w, r, "could not check council decisions", perr)
-			return
-		} else if len(pending) > 0 {
-			respondErr(w, http.StatusConflict,
-				"every eligible player must join or decline before the roll can be called")
-			return
-		}
-
-		// Verify there's no existing roll for this plan.
 		if rolled, rollErr := planHasRoll(ctx, deps.Q, plan.ID); rollErr != nil || rolled {
 			respondLookup(ctx, w, rollErr, http.StatusConflict, "a roll has already been created for this plan")
 			return
 		}
 
-		game, err := deps.Q.GetGameByID(ctx, plan.GameID)
+		roll, err := castPlanRoll(ctx, deps, plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) (*dbgen.DiceRoll, error) {
+				if err := callGuards(tx, locked, resData); err != nil {
+					return nil, err
+				}
+				g, err := tx.Q.GetGameByID(ctx, locked.GameID)
+				if err != nil {
+					return nil, fmt.Errorf("could not load game: %w", err)
+				}
+				difficulty, err := pdHandler{}.ComputeDifficulty(ctx, tx.Q, locked, resData)
+				if err != nil {
+					return nil, fmt.Errorf("could not compute difficulty: %w", err)
+				}
+				// The preparer is the actor; the roll uses preparer's dice.
+				roll, err := createPlanRoll(ctx, tx.Q, tx.Manager, &g, locked, difficulty, locked.PreparerID)
+				if err != nil {
+					return nil, fmt.Errorf("could not create dice roll: %w", err)
+				}
+				pdLog(
+					ctx,
+					tx,
+					locked,
+					model.SeverityDefault,
+					fmt.Sprintf("%s declared the debate over and calls for the dice roll.",
+						playerDisplayName(ctx, tx.Q, player.ID)),
+				)
+				return roll, nil
+			})
 		if err != nil {
-			respondInternalErr(w, r, "could not load game", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
-
-		difficulty, err := pdHandler{}.ComputeDifficulty(ctx, deps.Q, plan, &resData)
-		if err != nil {
-			respondInternalErr(w, r, "could not compute difficulty", err)
-			return
-		}
-
-		// The preparer is the actor; the roll uses preparer's dice.
-		roll, err := createPlanRoll(ctx, deps.Q, deps.Manager, &game, plan, difficulty, plan.PreparerID)
-		if err != nil {
-			respondInternalErr(w, r, "could not create dice roll", err)
-			return
-		}
-
-		pdLog(
-			ctx,
-			deps,
-			plan,
-			model.SeverityDefault,
-			fmt.Sprintf("%s declared the debate over and calls for the dice roll.",
-				playerDisplayName(ctx, deps.Q, player.ID)),
-		)
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id": plan.ID,

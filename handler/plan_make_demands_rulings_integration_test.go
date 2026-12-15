@@ -143,7 +143,7 @@ func TestMakeDemandsRulings_PreparerWinnerIsNeverHeldAndDoingNothingKeeps(t *tes
 	require.NoError(t, err)
 	assert.Zero(
 		t,
-		pendingDemandRetargetChooser(t.Context(), h.q, &plan),
+		pendingDemandRetargetChooserShown(t.Context(), h.q, &plan),
 		"a preparer winner is never made to wait on themselves",
 	)
 
@@ -182,7 +182,9 @@ func TestMakeDemandsRulings_PreparerWinnerDoesNotHoldARoll(t *testing.T) {
 
 	p, err := h.q.GetPlanByID(ctx, plan.ID)
 	require.NoError(t, err)
-	assert.Empty(t, pendingDemandRollBlockers(ctx, h.q, &p), "no hold on the roll for a preparer winner")
+	blockers, err := pendingDemandRollBlockers(ctx, h.q, &p)
+	require.NoError(t, err)
+	assert.Empty(t, blockers, "no hold on the roll for a preparer winner")
 }
 
 // On every plan outside the four with a "who", the option is a plain dud: no
@@ -291,7 +293,11 @@ func TestMakeDemandsRulings_DuelUnderWayIsNotHeldHostage(t *testing.T) {
 	})
 	plan, err := h.q.GetPlanByID(t.Context(), planID)
 	require.NoError(t, err)
-	assert.Zero(t, pendingDemandRetargetChooser(t.Context(), h.q, &plan), "a duel in its bouts waits on nobody's aim")
+	assert.Zero(
+		t,
+		pendingDemandRetargetChooserShown(t.Context(), h.q, &plan),
+		"a duel in its bouts waits on nobody's aim",
+	)
 	runDuelBouts(t, h, planID, prepIdx, targIdx) // play continues
 }
 
@@ -304,7 +310,7 @@ func TestMakeDemandsRulings_LiaisonUnderWayIsNotHeldHostage(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(
 		t,
-		pendingDemandRetargetChooser(t.Context(), h.q, &plan),
+		pendingDemandRetargetChooserShown(t.Context(), h.q, &plan),
 		"a liaison past its first step waits on nobody's aim",
 	)
 	clKeepSecret(t, h, m.plan.ID, 0) // play continues

@@ -408,7 +408,12 @@ func mdRetargetOpen(
 	}
 	if demandAimSettlesFirst(plan.PlanType) {
 		rd := loadResolutionData(plan.ResolutionData)
-		if demandAimLocked(ctx, q, plan, &rd) || (rd.DemandRetargetFinalized && winnerID != plan.PreparerID) {
+		locked, err := demandAimLocked(ctx, q, plan, &rd)
+		if err != nil {
+			respondLookup(ctx, w, err, http.StatusConflict, "could not check the plan's aim")
+			return false
+		}
+		if locked || (rd.DemandRetargetFinalized && winnerID != plan.PreparerID) {
 			respondErr(w, http.StatusConflict, "this plan's aim is already settled")
 			return false
 		}

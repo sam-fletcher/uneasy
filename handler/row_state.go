@@ -613,14 +613,14 @@ func planResolvingGate(ctx context.Context, q *dbgen.Queries, plans []dbgen.Plan
 		// and it is what the leverage winner sizes their commitment against. When
 		// both are outstanding the roll's own AwaitDiceRoll gate (top of the chain)
 		// names them both anyway — both are seeded unready on it.
-		if chooser := pendingDemandRetargetChooser(ctx, q, plan); chooser != 0 {
+		if chooser := pendingDemandRetargetChooserShown(ctx, q, plan); chooser != 0 {
 			return model.RowState{
 				Kind:            model.RowStateAwaitDemandRetarget,
 				PlanID:          &id,
 				ActingPlayerIDs: []int64{chooser},
 			}, true
 		}
-		if chooser := pendingControlLeverageChooser(ctx, q, plan); chooser != 0 {
+		if chooser := pendingControlLeverageChooserShown(ctx, q, plan); chooser != 0 {
 			return model.RowState{
 				Kind:            model.RowStateAwaitDemandLeverage,
 				PlanID:          &id,

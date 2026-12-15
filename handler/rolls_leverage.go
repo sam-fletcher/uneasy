@@ -71,7 +71,12 @@ func SkipVote(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondErr(w, http.StatusForbidden, "only the actor can skip the difficulty vote")
 			return
 		}
-		if err := advanceToLeverage(r.Context(), w, r, s.Q, manager, roll); err != nil {
+		lp, err := planLeverageAdvance(r.Context(), s.Q, roll)
+		if err != nil {
+			respondInternalErr(w, r, "could not check who can commit", err)
+			return
+		}
+		if err := advanceToLeverage(r.Context(), w, r, s.Q, manager, roll, lp); err != nil {
 			respondInternalErr(w, r, "could not advance to leverage", err)
 			return
 		}
@@ -110,6 +115,14 @@ func Vote(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
+		// A vote that completes the ballot saves it, the adjusted difficulty and the
+		// result line, then advances; the advance's reads are made now, before the first
+		// write, so a failed read leaves the roll at its vote and the retry works.
+		last, err := readLastVote(ctx, s.Q, roll, player.ID, body.Vote)
+		if err != nil {
+			respondInternalErr(w, r, "could not check the ballot", err)
+			return
+		}
 		if err := s.Q.CreateDifficultyVote(ctx, dbgen.CreateDifficultyVoteParams{
 			RollID: roll.ID, PlayerID: player.ID, Vote: body.Vote,
 		}); err != nil {
@@ -122,26 +135,32 @@ func Vote(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			RollID: roll.ID, PlayerID: player.ID,
 		})
 
-		allPlayers, err := s.Q.GetPlayersByGame(ctx, roll.GameID)
-		if err != nil {
-			respond(w, http.StatusOK, map[string]any{"vote": body.Vote})
-			return
-		}
-		summary, err := s.Q.SumVotesByRoll(ctx, roll.ID)
-		if err != nil {
-			respond(w, http.StatusOK, map[string]any{"vote": body.Vote})
-			return
-		}
-		if summary.VoteCount < int64(len(allPlayers)) {
-			// This voter drops out of the "players minus voters" acting set.
-			broadcastRowState(ctx, s.Q, manager, roll.GameID)
-			respond(w, http.StatusOK, map[string]any{"vote": body.Vote})
-			return
+		// Known from before the write when this vote completes the ballot; otherwise
+		// read the tally now, which also catches a last vote landing at the same moment
+		// as this one.
+		if last == nil {
+			allPlayers, err := s.Q.GetPlayersByGame(ctx, roll.GameID)
+			if err != nil {
+				respond(w, http.StatusOK, map[string]any{"vote": body.Vote})
+				return
+			}
+			summary, err := s.Q.SumVotesByRoll(ctx, roll.ID)
+			if err != nil {
+				respond(w, http.StatusOK, map[string]any{"vote": body.Vote})
+				return
+			}
+			if summary.VoteCount < int64(len(allPlayers)) {
+				// This voter drops out of the "players minus voters" acting set.
+				broadcastRowState(ctx, s.Q, manager, roll.GameID)
+				respond(w, http.StatusOK, map[string]any{"vote": body.Vote})
+				return
+			}
+			last = &lastVote{sum: summary.VoteSum}
 		}
 
 		// All votes in — compute, reveal, advance.
 		// Votes sum in int64; clamping before the narrowing keeps it safe.
-		adj := int16(gamepkg.ClampDifficulty(int64(roll.Difficulty) + summary.VoteSum))
+		adj := int16(gamepkg.ClampDifficulty(int64(roll.Difficulty) + last.sum))
 		if err = s.Q.SetDiceRollAdjustedDifficulty(ctx, dbgen.SetDiceRollAdjustedDifficultyParams{
 			ID: roll.ID, AdjustedDifficulty: &adj,
 		}); err != nil {
@@ -165,7 +184,15 @@ func Vote(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		})
 		EmitDifficultyVoteResolved(ctx, s.Q, manager, roll, allVotes, adj)
 
-		if err := advanceToLeverage(ctx, w, r, s.Q, manager, roll); err != nil {
+		if last.plan == nil { // the ballot filled in under another vote landing at the same moment
+			read, err := planLeverageAdvance(ctx, s.Q, roll)
+			if err != nil {
+				respondInternalErr(w, r, "could not check who can commit", err)
+				return
+			}
+			last.plan = &read
+		}
+		if err := advanceToLeverage(ctx, w, r, s.Q, manager, roll, *last.plan); err != nil {
 			respondInternalErr(w, r, "could not advance to leverage", err)
 			return
 		}
@@ -174,6 +201,44 @@ func Vote(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			"adjusted_difficulty": adj,
 		})
 	}
+}
+
+// lastVote is what a vote that completes the ballot needs, read before it is saved.
+type lastVote struct {
+	plan *leveragePlan // nil when read after the write (see Vote)
+	sum  int64         // the whole ballot's votes, this one included
+}
+
+// readLastVote reads, before voterID's vote (of value vote) is saved, what the vote needs if it is the
+// one that completes the ballot (the tally and what entering the leverage stage will
+// do), and nil when it is not. The vote, the adjusted difficulty and the result line are
+// then written with no read left that could fail after them.
+func readLastVote(
+	ctx context.Context, q *dbgen.Queries, roll *dbgen.DiceRoll, voterID int64, vote int16,
+) (*lastVote, error) {
+	players, err := q.GetPlayersByGame(ctx, roll.GameID)
+	if err != nil {
+		return nil, err
+	}
+	votes, err := q.ListVotesByRoll(ctx, roll.ID)
+	if err != nil {
+		return nil, err
+	}
+	others, sum := 0, int64(vote)
+	for _, v := range votes {
+		if v.PlayerID != voterID {
+			others++
+			sum += int64(v.Vote)
+		}
+	}
+	if others+1 < len(players) {
+		return nil, nil
+	}
+	lp, err := planLeverageAdvance(ctx, q, roll)
+	if err != nil {
+		return nil, err
+	}
+	return &lastVote{plan: &lp, sum: sum}, nil
 }
 
 // ── SetIntent ────────────────────────────────────────────────────────────────
@@ -260,10 +325,17 @@ func SetReady(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// before they decide. Their ready would resolve it with the decision
 		// unmade, so refuse it until the decision is stored; the finalizing
 		// route (demand-leverage / demand-retarget) readies them itself.
-		if body.IsReady && rollDemandBlockersPending(ctx, s.Q, roll)[player.ID] {
-			respondErr(w, http.StatusConflict,
-				"you hold this roll as a Make Demands winner: make your demand decision first")
-			return
+		if body.IsReady {
+			blockers, err := rollDemandBlockersPending(ctx, s.Q, roll)
+			if err != nil {
+				respondInternalErr(w, r, "could not check who holds the roll", err)
+				return
+			}
+			if blockers[player.ID] {
+				respondErr(w, http.StatusConflict,
+					"you hold this roll as a Make Demands winner: make your demand decision first")
+				return
+			}
 		}
 		if !body.IsReady {
 			can, err := playerCanCommit(ctx, s.Q, roll.GameID, player.ID)

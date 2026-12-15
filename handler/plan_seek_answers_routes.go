@@ -250,7 +250,10 @@ func saBreakResourceLocked(
 	// ANOTHER player's resource on a mar — is one of the "choose options from
 	// the make list equal to your result" picks (the rules give those on a mar
 	// too). So the make-list cap applies to both makes and mar foreign breaks.
-	isMar := planRollIsMar(ctx, tx.Q, locked)
+	isMar, err := planRollIsMar(ctx, tx.Q, locked)
+	if err != nil {
+		return out, fmt.Errorf("could not read the roll: %w", err)
+	}
 	isPenalty := isMar && out.asset.OwnerID == locked.PreparerID
 
 	// Server-authoritative completion: a flaw can't run more times than it was
@@ -449,10 +452,12 @@ func saForfeitStepHandler(deps *PlanDeps) http.HandlerFunc {
 					return err
 				}
 				sa := resData.EnsureSeekAnswers()
-				isMar := planRollIsMar(ctx, tx.Q, locked)
+				isMar, err := planRollIsMar(ctx, tx.Q, locked)
+				if err != nil {
+					return fmt.Errorf("could not read the roll: %w", err)
+				}
 
 				var eligible int
-				var err error
 				switch body.Step {
 				case saStepBreakResource:
 					remaining = pickedChoiceCount(resData, saStepBreakResource) - int(sa.BreakResourceDone)

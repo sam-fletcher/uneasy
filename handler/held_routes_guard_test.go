@@ -62,6 +62,12 @@ var heldSiteCovered = map[string][]string{
 	"plan_seek_answers_routes.go:saBreakResourceHandler":  {"seek_answers break-resource"},
 	"plan_seek_answers_routes.go:saRevealSecretHandler":   {"seek_answers reveal-secret"},
 	"plan_seek_answers_routes.go:saForfeitStepHandler":    {"seek_answers forfeit-step"},
+	"plan_spread_propaganda.go:spCastRollHandler":         {"cast spread_propaganda sp-cast-roll"},
+	"plan_spread_rumors_routes.go:srCastRollHandler":      {"cast spread_rumors sr-cast-roll"},
+	"plan_chronicle_histories.go:chCastRollHandler":       {"cast chronicle_histories cast-roll"},
+	"plan_make_introductions.go:finalizePeersHandler":     {"cast make_introductions finalize-peers"},
+	"plan_propose_decree_routes.go:pdCallRollHandler":     {"cast propose_decree call-roll"},
+	"plan_exchange_courtiers.go:declineFairTrade":         {"cast exchange_courtiers fair-trade decline"},
 	"plan_spread_rumors_routes.go:srBreakTargetHandler":   {"spread_rumors break-target"},
 	"plan_spread_rumors_routes.go:srForfeitStepHandler":   {"spread_rumors forfeit-step"},
 	"plan_spread_rumors_routes.go:srHideSourceHandler":    {"spread_rumors hide-source"},
@@ -75,6 +81,8 @@ var heldSiteExempt = map[string]string{
 		"route runs in. Its callers are the sites",
 	"turn.go:commitStepFive": "a wrapper (heldWrappers): step five's transaction, for Pass Focus and Refresh Assets. " +
 		"Its callers are the sites",
+	"plan_preroll.go:castPlanRoll": "a wrapper (heldWrappers): the cast of a plan's roll, in updatePlanLocked's " +
+		"transaction. Its callers are the sites",
 	"plan_lock.go:updatePlanLocked": "a wrapper (heldWrappers): the plan-row-locked transaction for the routes " +
 		"one player can overlap with themselves. Its callers are the sites",
 }
@@ -136,7 +144,9 @@ const heldSiteNotYetCoveredCount = 31
 // site and the guard stays silent. Each caller of a wrapper is a site of its own, and the wrapper's own
 // site is exempt (its callers are what the table must drive). Wrappers one level deep only: a
 // wrapper called through another helper is not seen, so add the helper here too.
-var heldWrappers = map[string]bool{"hfRunLocked": true, "commitStepFive": true, "updatePlanLocked": true}
+var heldWrappers = map[string]bool{
+	"hfRunLocked": true, "commitStepFive": true, "updatePlanLocked": true, "castPlanRoll": true,
+}
 
 // calleeName is the name a call expression calls, or "" for anything but a plain or
 // selector call.

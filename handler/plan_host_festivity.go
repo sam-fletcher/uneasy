@@ -340,9 +340,10 @@ func hfGuestRollHandler(deps *PlanDeps) http.HandlerFunc {
 
 		ctx := r.Context()
 		var roll *dbgen.DiceRoll
+		var lp leveragePlan
 		err := hfRunLocked(ctx, deps, plan.ID, func(tx *hfTx) error {
 			var inErr error
-			roll, inErr = hfGuestRollInTx(ctx, tx, player.ID, body.Action)
+			roll, lp, inErr = hfGuestRollInTx(ctx, tx, player.ID, body.Action)
 			return inErr
 		})
 		if err != nil {
@@ -378,7 +379,7 @@ func hfGuestRollHandler(deps *PlanDeps) http.HandlerFunc {
 		// so if this step fails the roll is left there for its own routes to carry on.
 		// The resolution data above is already persisted, so an immediate
 		// auto-resolve sees GuestRollIDs. Mirrors the SkipVote path.
-		if err := advanceToLeverage(ctx, w, r, deps.Q, deps.Manager, roll); err != nil {
+		if err := advanceToLeverage(ctx, w, r, deps.Q, deps.Manager, roll, lp); err != nil {
 			respondInternalErr(w, r, "could not advance to leverage", err)
 			return
 		}
@@ -390,29 +391,34 @@ func hfGuestRollHandler(deps *PlanDeps) http.HandlerFunc {
 // opt-out returns a nil roll. A roll returns the new roll, whose dice,
 // participants and recorded id are written with the festivity state, so a roll
 // that loses the one-open-roll index (a 409) leaves nothing behind.
-func hfGuestRollInTx(ctx context.Context, tx *hfTx, playerID int64, action string) (*dbgen.DiceRoll, error) {
+func hfGuestRollInTx(
+	ctx context.Context,
+	tx *hfTx,
+	playerID int64,
+	action string,
+) (*dbgen.DiceRoll, leveragePlan, error) {
 	plan, state, q := tx.plan, tx.state, tx.deps.Q
 	if err := tx.requireResolving("the festivity is over"); err != nil {
-		return nil, err
+		return nil, leveragePlan{}, err
 	}
 	if err := hfRefusePaused(ctx, q, state); err != nil {
-		return nil, err
+		return nil, leveragePlan{}, err
 	}
 	// Every player at the table is a guest, so no membership check is needed.
 	roster, err := hfRoster(ctx, q, plan.GameID)
 	if err != nil {
-		return nil, fmt.Errorf("could not load roster: %w", err)
+		return nil, leveragePlan{}, fmt.Errorf("could not load roster: %w", err)
 	}
 	// A roll-and-choice already in flight blocks any new action.
 	if err := hfRefuseActiveRoll(state, roster, playerID); err != nil {
-		return nil, err
+		return nil, leveragePlan{}, err
 	}
 	if err := hfRefuseMarOwed(state, roster, playerID); err != nil {
-		return nil, err
+		return nil, leveragePlan{}, err
 	}
 	key := strconv.FormatInt(playerID, 10)
 	if _, acted := state.Outcomes[key]; acted {
-		return nil, httpErr(http.StatusConflict, "you have already rolled or opted out")
+		return nil, leveragePlan{}, httpErr(http.StatusConflict, "you have already rolled or opted out")
 	}
 
 	if action == hfActionOptOut {
@@ -421,7 +427,7 @@ func hfGuestRollInTx(ctx context.Context, tx *hfTx, playerID int64, action strin
 		}
 		state.Outcomes[key] = gamepkg.FestivityOutcomeOptOut
 		if err := tx.save(ctx); err != nil {
-			return nil, fmt.Errorf("could not save opt-out: %w", err)
+			return nil, leveragePlan{}, fmt.Errorf("could not save opt-out: %w", err)
 		}
 		// Opting out is announced aloud at the table, and it is what earns the
 		// host a make (rules: a make "for each guest that either rolled a mar
@@ -429,24 +435,24 @@ func hfGuestRollInTx(ctx context.Context, tx *hfTx, playerID int64, action strin
 		hfLog(ctx, tx.deps, plan, model.SeverityDefault, fmt.Sprintf(
 			"%s opted out of rolling — %s earns a make.",
 			playerDisplayName(ctx, q, playerID), playerDisplayName(ctx, q, plan.PreparerID)))
-		return nil, nil
+		return nil, leveragePlan{}, nil
 	}
 
 	// action == "roll": create a dice roll for the guest. One in-flight
 	// interactive roll per game (friendly pre-check; uq_one_open_roll_per_game
 	// is the atomic backstop on the CreateDiceRoll below).
 	if open, err := gameHasOpenRoll(ctx, q, plan.GameID); err != nil {
-		return nil, fmt.Errorf("could not check for an in-progress roll: %w", err)
+		return nil, leveragePlan{}, fmt.Errorf("could not check for an in-progress roll: %w", err)
 	} else if open {
-		return nil, httpErr(http.StatusConflict, openRollBusyMsg)
+		return nil, leveragePlan{}, httpErr(http.StatusConflict, openRollBusyMsg)
 	}
 	game, err := q.GetGameByID(ctx, plan.GameID)
 	if err != nil {
-		return nil, fmt.Errorf("could not load game: %w", err)
+		return nil, leveragePlan{}, fmt.Errorf("could not load game: %w", err)
 	}
 	difficulty, err := hfHandler{}.ComputeDifficulty(ctx, q, plan, &tx.resData)
 	if err != nil {
-		return nil, fmt.Errorf("could not compute difficulty: %w", err)
+		return nil, leveragePlan{}, fmt.Errorf("could not compute difficulty: %w", err)
 	}
 	// Festivity rolls skip the difficulty-vote step entirely to keep the
 	// event moving — the guest goes straight to leverage, exactly as if
@@ -463,9 +469,9 @@ func hfGuestRollInTx(ctx context.Context, tx *hfTx, playerID int64, action strin
 	})
 	if err != nil {
 		if isUniqueViolation(err, openRollConstraint) {
-			return nil, httpErr(http.StatusConflict, openRollBusyMsg)
+			return nil, leveragePlan{}, httpErr(http.StatusConflict, openRollBusyMsg)
 		}
-		return nil, fmt.Errorf("could not create roll: %w", err)
+		return nil, leveragePlan{}, fmt.Errorf("could not create roll: %w", err)
 	}
 	for range 2 {
 		if _, err := q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
@@ -474,20 +480,27 @@ func hfGuestRollInTx(ctx context.Context, tx *hfTx, playerID int64, action strin
 			IsInterference:   false,
 			LeveragedAssetID: nil,
 		}); err != nil {
-			return nil, fmt.Errorf("could not create base dice: %w", err)
+			return nil, leveragePlan{}, fmt.Errorf("could not create base dice: %w", err)
 		}
 	}
 	if err := seedRollParticipants(ctx, q, plan.GameID, roll.ID, playerID, new(plan.ID)); err != nil {
-		return nil, fmt.Errorf("could not seed participants: %w", err)
+		return nil, leveragePlan{}, fmt.Errorf("could not seed participants: %w", err)
+	}
+	// What entering the leverage stage will do is read here, inside the transaction: a
+	// read that failed after the commit would answer 500 with the roll already made, and
+	// the retry would be refused.
+	lp, err := planLeverageAdvance(ctx, q, &roll)
+	if err != nil {
+		return nil, leveragePlan{}, fmt.Errorf("could not check who can commit: %w", err)
 	}
 	if state.GuestRollIDs == nil {
 		state.GuestRollIDs = map[string]int64{}
 	}
 	state.GuestRollIDs[key] = roll.ID
 	if err := tx.save(ctx); err != nil {
-		return nil, fmt.Errorf("could not save guest roll id: %w", err)
+		return nil, leveragePlan{}, fmt.Errorf("could not save guest roll id: %w", err)
 	}
-	return &roll, nil
+	return &roll, lp, nil
 }
 
 // ── guest-choice ─────────────────────────────────────────────────────────────

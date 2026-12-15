@@ -685,6 +685,25 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			},
 		},
 	}
+	// The casts of the plans that open their roll after a narration or a decision: the plan's
+	// state, the narration or log line, and the roll with its dice and participants are one
+	// transaction (castPlanRoll), so a rollback leaves the plan as it was and announces nothing.
+	for _, cc := range castCases() {
+		cases = append(cases, heldRouteCase{
+			name: "cast " + cc.name, players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, idx, path, body, _ := cc.setup(t, h)
+				state := h.planStateText(planID)
+				return heldRoute{
+					idx: idx, path: path, body: body, okCode: cc.okCode, plan: true,
+					unchanged: func(t *testing.T) {
+						require.Zero(t, h.rollCount(planID), "the rolled-back cast made a roll")
+						require.Equal(t, state, h.planStateText(planID), "the rolled-back cast changed the plan")
+					},
+				}
+			},
+		})
+	}
 	// Recorded from origin/main before the change (BROADCAST_BASELINE=1).
 	const (
 		torn, grant, destroyed = model.EventMarginaliaTorn, model.EventSecretVisibilityGrant, model.EventAssetDestroyed
@@ -702,7 +721,21 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		// The single pick is spent, so the plan resolves itself after the handler returns.
 		"seek_answers seek-cast-roll": {model.EventRollCreated, model.EventScenePostCreated, model.EventTruthDeclared,
 			rowState},
-		"seek_answers declare-truth": {post, model.EventTruthDeclared, model.EventPlanResolved, post, rowState},
+		// The casts: the narration or line and the roll's event, in the order each route always
+		// sent them (the post first for the two that say it before the roll exists).
+		"cast spread_propaganda sp-cast-roll":        {post, model.EventRollCreated, rowState},
+		"cast spread_rumors sr-cast-roll":            {post, model.EventRollCreated, rowState},
+		"cast chronicle_histories cast-roll":         {model.EventRollCreated, post, rowState},
+		"cast make_introductions finalize-peers":     {model.EventRollCreated, post, rowState},
+		"cast propose_decree call-roll":              {model.EventRollCreated, post, rowState},
+		"cast exchange_courtiers fair-trade decline": {post, model.EventRollCreated, rowState},
+		"seek_answers declare-truth": {
+			post,
+			model.EventTruthDeclared,
+			model.EventPlanResolved,
+			post,
+			rowState,
+		},
 		"seek_answers answer-question": {post, model.EventTruthDeclared, model.EventPlanChoiceApplied, rowState,
 			model.EventPlanResolved, post, rowState},
 		"seek_answers veto-question":  {post, model.EventPlanChoiceApplied, rowState},

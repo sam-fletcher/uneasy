@@ -62,8 +62,13 @@ func mwProposePeaceHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, http.StatusConflict, "war is no longer active")
 			return
 		}
+		// No open proposal is the way forward; a failed read is not "none": no unique
+		// index would stop a second open one.
 		if _, err := deps.Q.GetOpenPeaceProposal(ctx, war.ID); err == nil {
 			respondErr(w, http.StatusConflict, "an open peace proposal already exists for this war")
+			return
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			respondInternalErr(w, r, "could not check for an open peace proposal", err)
 			return
 		}
 

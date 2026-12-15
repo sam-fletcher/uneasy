@@ -60,6 +60,12 @@ func createPlanRoll(
 	difficulty int16,
 	actorID int64,
 ) (*dbgen.DiceRoll, error) {
+	// Every read first (rollParticipantSeeds): a roll made and then left without its
+	// participants is never resolved, and a retry would be told the dice are cast.
+	seeds, err := rollParticipantSeeds(ctx, q, game.ID, actorID, new(plan.ID))
+	if err != nil {
+		return nil, err
+	}
 	roll, err := q.CreateDiceRoll(ctx, dbgen.CreateDiceRollParams{
 		GameID:     game.ID,
 		PlanID:     new(plan.ID),
@@ -81,7 +87,7 @@ func createPlanRoll(
 			return nil, err
 		}
 	}
-	if err := seedRollParticipants(ctx, q, game.ID, roll.ID, actorID, new(plan.ID)); err != nil {
+	if err := insertRollParticipants(ctx, q, roll.ID, seeds); err != nil {
 		return nil, err
 	}
 	broadcastEvent(manager, game.ID, model.EventRollCreated, model.RollCreatedPayload{Roll: roll})
