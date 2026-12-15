@@ -75,6 +75,12 @@ export async function visitTable(page: Page, gameID: number): Promise<void> {
 	await tableDrawn(page);
 }
 
+/** `page.reload()` on a table, then `tableDrawn`: a reload is an open like any other. */
+export async function reloadTable(page: Page): Promise<void> {
+	await page.reload();
+	await tableDrawn(page);
+}
+
 /** The table page's three panes, by the names on their tabs. */
 export type Pane = 'Public Record' | 'Play' | 'Chat';
 

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, waitingOnNames, visitTable } from './helpers';
+import { cleanupGameAfterEach, expectHeading, waitingOnNames, visitTable, reloadTable } from './helpers';
 import { expectRollOpen } from './helpers/roll_open';
 import {
 	seedCHGame,
@@ -370,7 +370,7 @@ test('make: breaking the last marginalia destroys the artifact, and a torn line 
 	await expect(alice.getByRole('button', { name: 'Wrap the scene' })).toBeVisible();
 	expect((await chronicleData(g, planID)).invoked_artifact_ids).toContain(unInvoked.id);
 	// Everyone reads the scene's list; a destroyed relic stays on it as history.
-	await bob.reload();
+	await reloadTable(bob);
 	await expect(bob.getByText('Invoked artifacts')).toBeVisible();
 	await expect(bob.getByText("carol's artifact (carol)")).toBeVisible();
 });
@@ -472,7 +472,7 @@ test("mar: a depleted artifact is gone from the next chooser's picker, and make-
 	await expectHeading(bob, /^Waiting\s+on\s+/);
 
 	// Carol's own picker no longer offers it.
-	await carol.reload();
+	await reloadTable(carol);
 	await expect(carol.getByText('bob: broke')).toBeVisible();
 	await chooseOption(carol, OPT.break);
 	await expect(carol.locator('.card', { hasText: "bob's artifact" })).toBeVisible();

@@ -742,6 +742,7 @@ test('surrender: a side with an ally left keeps the war going and the surrendere
 
 	const { alice, bob, carol } = await openAll(g);
 	await expect(bob.getByText('Spoils of war', { exact: true })).toBeVisible();
+	await expectWaitingOn(alice, ['bob'], 'alice'); // alice's page has the step first
 	await expect(alice.getByText("bob is choosing one of carol's assets to take.")).toHaveCount(0); // war still active: no ended-war note
 	await expect(carol.getByText('surrendered, row 5')).toBeVisible();
 	await expectWaitingOn(alice, ['bob'], 'alice');

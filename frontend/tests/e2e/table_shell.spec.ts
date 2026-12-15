@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane, tableTitle, visitTable } from './helpers';
+import { cleanupGameAfterEach, openPane, tableTitle, visitTable, reloadTable, tableDrawn } from './helpers';
 import { E2E } from './baseUrl';
 import { seedWarGame, runScene, declareWar, revealFaces, closeContextsAfterEach } from './helpers/make_war';
 import { playTurnScene } from './helpers/turn_scene';
@@ -92,7 +92,7 @@ test('phone: opens on Play, with Home, the title and Help above three tabs', asy
 	await expect(recordChips(page).locator('[aria-current="page"]')).toContainText('Events');
 
 	// Which pane you picked is only kept for the visit: a reload starts on Play.
-	await page.reload();
+	await reloadTable(page);
 	await expect(paneTabs(page).locator('[aria-current="page"]')).toContainText('Play');
 
 	await ctx.close();
@@ -127,6 +127,7 @@ test('the clock sits on whoever the game waits on, gold on you, and the red badg
 	await bobCtx.request.post('/api/dev/login?username=bob');
 	const bobPage = await bobCtx.newPage();
 	await bobPage.goto(page.url());
+	await tableDrawn(bobPage);
 	await expect(tableTitle(bobPage)).toHaveText(/^Row\s+\d+/);
 	await expect(bobPage.getByRole('button', { name: /View alice's retinue/ })).toHaveAccessibleName(/their move/);
 	await expect(paneTabs(bobPage).getByRole('img', { name: 'your move' })).toHaveCount(0);
@@ -164,7 +165,7 @@ test('Laws and Rumors: the dot lights the chip and the tab above it, and opening
 	await expect(recordTab.getByRole('img')).toHaveCount(0);
 
 	// It is the server that remembers, not this tab.
-	await page.reload();
+	await reloadTable(page);
 	await expect(paneTabs(page).getByRole('button', { name: /Public Record/ })).toBeVisible();
 	await expect(paneTabs(page).getByRole('img', { name: 'new laws or rumors' })).toHaveCount(0);
 
@@ -230,7 +231,7 @@ test('phone: a plan line in the Public Record opens Chat at that point', async (
 		data: { plan_type: 'host_festivity', preparation_notes: 'a grand ball' },
 	});
 	expect(prep.ok(), `prepare-plan failed: ${await prep.text()}`).toBeTruthy();
-	await page.reload();
+	await reloadTable(page);
 	await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 
 	await openPane(page, 'Public Record');

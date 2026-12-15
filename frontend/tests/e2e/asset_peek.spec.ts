@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type Browser, type Locator, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane, visitTable } from './helpers';
+import { cleanupGameAfterEach, openPane, visitTable, reloadTable } from './helpers';
 import { E2E } from './baseUrl';
 import { claimTile, openPrologue } from './helpers/prologue_claim';
 import {
@@ -537,7 +537,7 @@ test("chat: hovering a message shows its time without moving the message's words
 			expect(res.ok(), await res.text()).toBeTruthy();
 		}
 	}
-	await page.reload();
+	await reloadTable(page);
 	const messages = chat.locator('.message');
 	await expect(messages.filter({ hasText: `${words.join(' ')}.` })).toHaveCount(2);
 

@@ -1,5 +1,5 @@
 import { test, expect, type Browser } from './fixtures';
-import { cleanupGameAfterEach, openPane, visitTable } from './helpers';
+import { cleanupGameAfterEach, openPane, visitTable, reloadTable } from './helpers';
 import { E2E } from './baseUrl';
 import { claimTile, completePeerSteps, openPrologue as openFreshPrologue } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
@@ -427,7 +427,7 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 	const full = await addNote('A fourth, too soon');
 	expect(full.status()).toBe(409);
 	expect(await full.text()).toContain('opens when the rounds end');
-	await page.reload();
+	await reloadTable(page);
 	retinue = await openRetinue();
 	await retinue.locator(`#asset-card-${card.id}`).getByRole('button').first().click();
 	await expect(retinue.locator(`#asset-card-${card.id} .card-line.add.blocked`)).toContainText(

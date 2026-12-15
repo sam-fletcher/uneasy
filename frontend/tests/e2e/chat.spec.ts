@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type APIRequestContext } from './fixtures';
-import { afterTwoFrames, cleanupGameAfterEach, openPane, visitTable } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, openPane, visitTable, reloadTable } from './helpers';
 import { E2E } from './baseUrl';
 import { playTurnScene } from './helpers/turn_scene';
 
@@ -461,7 +461,7 @@ test('scene container: single chronology, collapses once ended and read, expands
 	const afterBody = 'the scene is over now';
 	await bobCtx.request.post(`/api/tables/${tableId}/posts`, { data: { body: afterBody } });
 
-	await alicePage.reload();
+	await reloadTable(alicePage);
 	await openPane(alicePage, 'Chat');
 	const chat2 = alicePage.locator('[aria-label="Chat"]');
 	const header2 = chat2.locator('.scene-header');
@@ -529,7 +529,7 @@ test('scene container renders in the always-open desktop chat column', async ({ 
 	const markerID = await newestPostID(aliceCtx.request, tableId);
 	await aliceCtx.request.put(`/api/tables/${tableId}/read-marker`, { data: { last_read_post_id: markerID } });
 
-	await alicePage.reload();
+	await reloadTable(alicePage);
 	const header2 = aliceChat.locator('.scene-header');
 	await expect(header2).not.toBeDisabled();
 	await expect(aliceChat.getByText('quiet down at the docks')).toHaveCount(0);

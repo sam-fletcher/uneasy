@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, stepHeading, visitTable } from './helpers';
+import { cleanupGameAfterEach, expectHeading, reloadTable, stepHeading, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import { expectRollOpen } from './helpers/roll_open';
 
@@ -302,8 +302,7 @@ test('spread propaganda mar: pre-roll, Buffet, capped stepper picks, break-yours
 	// The break itself is public: the table is told an asset was torn, never what
 	// was written under it.
 	expect(bobSees, 'the break is logged for the table').toContain('broke their own');
-	await bob.page.reload();
-	await bob.page.waitForLoadState('networkidle');
+	await reloadTable(bob.page); // not networkidle: it can return before the table has drawn
 	expect((await bob.page.content()).includes(SECRET), "secret text rendered in a bystander's page").toBe(false);
 });
 

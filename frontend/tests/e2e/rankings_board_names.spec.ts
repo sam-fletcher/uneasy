@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from './fixtures';
-import { cleanupGameAfterEach, tableTitle, visitTable } from './helpers';
+import { cleanupGameAfterEach, tableTitle, visitTable, reloadTable } from './helpers';
 import { PHONE, playerContext, playShakeUpToEnd, seedGame } from './helpers/endgame';
 import { claimTile, seatPlayers, seedPrologueLastClaim } from './helpers/prologue_claim';
 
@@ -48,7 +48,7 @@ test("the Prologue's live board and its closing name each player in their colour
 	const sheets = await (await seats.alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
 	const last = Object.values(seats).find((s) => s.id === sheets.current_player_id)!;
 	await claimTile(last.ctx.request, gameID, last.id, 'titles', 'The Heretic', 'last');
-	await page.reload();
+	await reloadTable(page);
 	await expect(tableTitle(page)).toHaveText('Prologue · Closing');
 	await expectColouredNames(recap(page), "the closing's recap");
 	await podium(page).click();

@@ -6,6 +6,7 @@ import {
 	tableTitle,
 	watchFrames,
 	visitTable,
+	reloadTable,
 } from './helpers';
 import { E2E } from './baseUrl';
 import { closeContextsAfterEach } from './helpers/make_war';
@@ -250,9 +251,9 @@ test('the dot lights for every seat when the row-4 update lands, and opening cle
 	await expect(litPodium(bob.page)).toBeVisible();
 
 	// And it holds across a reload: the marker is on the server.
-	await alice.reload();
+	await reloadTable(alice);
 	await expect(darkPodium(alice)).toBeVisible();
-	await bob.page.reload();
+	await reloadTable(bob.page);
 	await expect(litPodium(bob.page)).toBeVisible();
 	for (const c of contexts) await c.close();
 });
@@ -304,7 +305,7 @@ test('an update that lands while the sheet is open never lights the dot', async 
 	await page.keyboard.press('Escape');
 	await expect(darkPodium(page)).toBeVisible();
 	// The server agrees: a reload keeps it dark.
-	await page.reload();
+	await reloadTable(page);
 	await expect(darkPodium(page)).toBeVisible();
 	await ctx.close();
 });
@@ -372,7 +373,7 @@ test('a marker that loads after the sheet is open never leaves the dot lit when 
 	await page.keyboard.press('Escape');
 	await expect(darkPodium(page)).toBeVisible();
 	// The server agrees: it was reported, not just hidden locally.
-	await page.reload();
+	await reloadTable(page);
 	await expect(darkPodium(page)).toBeVisible();
 	await ctx.close();
 });

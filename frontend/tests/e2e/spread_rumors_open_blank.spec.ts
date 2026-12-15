@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { cleanupGameAfterEach, visitTable } from './helpers';
+import { cleanupGameAfterEach, visitTable, reloadTable } from './helpers';
 import { seedWarGame, runScene, closeContextsAfterEach } from './helpers/make_war';
 
 // An open rumor may be left unwritten at preparation (book p.59: the text is asked for then only
@@ -72,8 +72,8 @@ test('an open rumor is prepared blank and stated at the pre-roll; a secret one s
 	// Fast-forward to its resolution: the pre-roll opens with the rumor field empty.
 	const adv = await g.ctx.alice.request.post('/api/dev/advance-row', { data: { plan_id: plan.id } });
 	expect(adv.ok(), `advance-row failed: ${await adv.text()}`).toBeTruthy();
-	await alice.reload();
-	await carol.reload();
+	await reloadTable(alice);
+	await reloadTable(carol);
 	const rumorField = alice.getByRole('textbox', { name: 'The rumor', exact: true });
 	const how = alice.getByRole('textbox', { name: 'How you are spreading it', exact: true });
 	const cast = alice.getByRole('button', { name: 'Post & open the roll' });

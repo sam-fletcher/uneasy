@@ -7,7 +7,7 @@ import {
 	type Locator,
 	type Page,
 } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, openRecordTab, stepHeading, visitTable } from './helpers';
+import { cleanupGameAfterEach, expectHeading, openRecordTab, stepHeading, visitTable, reloadTable } from './helpers';
 import { E2E } from './baseUrl';
 import * as sa from './helpers/seek_answers';
 import * as H from './helpers/make_demands';
@@ -542,7 +542,7 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 	expect(carolFrames.join('\n').includes(SECRET), 'secret text broadcast to a bystander').toBe(false);
 	expect(carolSees.includes(SECRET), 'secret text reached a bystander').toBe(false);
 	expect(carolSees, "the secret's existence is public").toContain('"secret_count":1');
-	await carol.page.reload();
+	await reloadTable(carol.page);
 	// The reloaded Where picker lists the asset that carries the secret: its glyph before the
 	// name, then its intact-note count ("1"). The picker passes no known-secret count, so it
 	// draws no secret eye; existence is checked on the secrets API above.
@@ -733,7 +733,7 @@ test('seek answers make: a truth and an answer join the Rumors tab live, new to 
 	await openRecordTab(alice.page, 'Rumors');
 	await expect(entries(alice.page).last()).toContainText('Who paid for the forged seal? — The treasurer.');
 	// It survives a reload: the state load carries the truths too.
-	await carol.page.reload();
+	await reloadTable(carol.page);
 	await openRecordTab(carol.page, 'Rumors');
 	await expect(truths(carol.page)).toHaveCount(3);
 	await expect(carol.page.locator('.laws-rumors section[aria-label="Truths"] .lr-group-count')).toHaveText('3');

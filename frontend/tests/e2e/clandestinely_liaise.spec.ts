@@ -259,8 +259,12 @@ test('prep: bad meeting peers are refused, then the delay reveal is shared with 
 	await expect(pages.alice.locator('[aria-pressed="true"]')).toHaveCount(1); // only the locked one
 	// The delay-reveal takeover: bob's copy is faded and alice's own locked ballot, inside it, is not.
 	await expectFadeSound(pages.alice);
-	// Nobody else is shown alice's face.
+	// Nobody else is shown alice's face. Carol's page first has to be on the state after alice's submit (the
+	// who-line drops her), or "nothing shown" is true of a page that has not heard yet; then no ballot of any
+	// kind is locked or picked on it.
+	await expect(stepHeading(pages.carol)).toHaveText(/^Waiting\s+on\s+bob\.\s+The\s+delay\s+reveal$/);
 	await expect(pages.carol.getByRole('group', { name: 'Your locked ballot' })).toHaveCount(0);
+	await expect(pages.carol.locator('[aria-pressed="true"]')).toHaveCount(0);
 	expect((await fetchPlan(g)).row_number, 'no row until both faces are in').toBeNull();
 
 	// Bob's face completes the reveal: delay = ceil((2 + 5) / 2) = 4 rows ahead.
@@ -417,6 +421,9 @@ test('secret meeting: the secret text never reaches a bystander, even written af
 	expect(await logText(g, 'carol'), 'action log').not.toContain(SECRET_MARKER);
 	expect(JSON.stringify(await fetchPlans(g, 'carol')), 'plans').not.toContain(SECRET_MARKER);
 	expect(carolFrames.join('\n'), 'WebSocket frames').not.toContain(SECRET_MARKER);
+	// Carol's page has to have reached the state where the leak would show: both shares are in, so the
+	// plan is at the parting. Until then "no marker on the page" is true of a page that has not caught up.
+	await expect(stepHeading(carol)).toHaveText(/^Waiting\s+on\s+.*\.\s+The\s+parting$/);
 	await expect(carol.locator('body')).not.toContainText(SECRET_MARKER);
 });
 

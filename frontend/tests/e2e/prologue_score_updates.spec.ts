@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from './fixtures';
-import { animationsDone, cleanupGameAfterEach, openPane, tableTitle, visitTable } from './helpers';
+import { animationsDone, cleanupGameAfterEach, openPane, tableTitle, visitTable, reloadTable } from './helpers';
 import { claimTile, claimTurns, openPrologue, seatPlayers, seedPrologueLastClaim } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
 
@@ -260,7 +260,7 @@ test('the closing: the podium stays, and its sheet is the final board with the o
 	const sheets = await (await alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
 	const last = Object.values(seats).find((s) => s.id === sheets.current_player_id)!;
 	await claimTile(last.ctx.request, gameID, last.id, 'titles', 'The Heretic', 'last');
-	await alice.page.reload();
+	await reloadTable(alice.page);
 	await expect(tableTitle(alice.page)).toHaveText('Prologue · Closing');
 	await expect(podiumOf(alice.page)).toBeVisible();
 	await podiumOf(alice.page).click();

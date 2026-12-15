@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type Page, type Locator } from './fixtures';
-import { cleanupGameAfterEach, visitTable } from './helpers';
+import { cleanupGameAfterEach, visitTable, reloadTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // The retinue and the game pieces, in a real browser.
@@ -179,7 +179,7 @@ test('the swap is pick, then commit: picking a note tears nothing, the main butt
 		expect(
 			(await api.post(`/api/assets/${mc.id}/marginalia`, { data: { text: 'Loyal, for now.' } })).ok(),
 		).toBeTruthy();
-		await page.reload();
+		await reloadTable(page);
 
 		const sheet = await openRetinue(page, 'ret_ivy');
 		const agathe = sheet.locator('.card', { hasText: 'Sister Agathe' });
@@ -257,7 +257,7 @@ test('a selected card is a bright gold border and a tick, with no fill, and does
 			(await fixture.post('/api/dev/take-asset', { data: { asset_id: mc.id, player_id: fay } })).ok(),
 		).toBeTruthy();
 		await fixture.dispose();
-		await page.reload();
+		await reloadTable(page);
 
 		const panel = page.locator('.mc-choice');
 		const card = panel.locator('.card', { hasText: 'Captain Vell' });
@@ -315,7 +315,7 @@ test('conscripting a character: no preview card, the form is headed in gold, the
 			(await fixture.post('/api/dev/take-asset', { data: { asset_id: mc.id, player_id: hal } })).ok(),
 		).toBeTruthy();
 		await fixture.dispose();
-		await page.reload();
+		await reloadTable(page);
 
 		const panel = page.locator('.mc-choice');
 
@@ -369,7 +369,7 @@ test('a note is edited in place and saved; a break that tears it keeps the field
 		const api = ctx.request;
 		const mc = (await assetsOf(api, g.game_id)).find((a) => a.owner_id === kim && a.is_main_character)!;
 		expect((await api.post(`/api/assets/${mc.id}/marginalia`, { data: { text: 'Second note.' } })).ok()).toBeTruthy();
-		await page.reload();
+		await reloadTable(page);
 		const sheet = await openRetinue(page, 'ret_kim');
 		const card = sheet.locator('.card', { hasText: mc.name });
 		await card.locator('button.header').click();
@@ -523,7 +523,7 @@ test('the swap and an open field do not mix; a swap whose main character is dest
 		).toBeTruthy();
 		const mc = (await assetsOf(api, g.game_id)).find((a) => a.owner_id === quin && a.is_main_character)!;
 		expect((await api.post(`/api/assets/${mc.id}/marginalia`, { data: { text: 'A second note.' } })).ok()).toBeTruthy();
-		await page.reload();
+		await reloadTable(page);
 		const sheet = await openRetinue(page, 'ret_quin');
 		const mcCard = sheet.locator('.card', { hasText: mc.name });
 		const agathe = sheet.locator('.card', { hasText: 'Sister Agathe' });
@@ -567,7 +567,7 @@ test('outside the swap window "Make main character" states the rule in the foot'
 				})
 			).ok(),
 		).toBeTruthy();
-		await page.reload();
+		await reloadTable(page);
 		const sheet = await openRetinue(page, 'ret_sol');
 		const agathe = sheet.locator('.card', { hasText: 'Sister Agathe' });
 		await agathe.locator('button.header').click();
@@ -593,7 +593,7 @@ for (const phase of ['prologue_choosing', 'prologue_closing'] as const) {
 					})
 				).ok(),
 			).toBeTruthy();
-			await page.reload();
+			await reloadTable(page);
 			const sheet = await openRetinue(page, 'ret_uma');
 			const agathe = sheet.locator('.card', { hasText: 'Sister Agathe' });
 			await agathe.locator('button.header').click();

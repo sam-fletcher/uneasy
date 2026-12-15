@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, tableTitle, visitTable } from './helpers';
+import { cleanupGameAfterEach, expectHeading, tableTitle, visitTable, reloadTable } from './helpers';
 import {
 	claimTile,
 	claimTurns,
@@ -79,7 +79,7 @@ test('prologue_last_claim: round 3 with one claim left, and that claim ranks the
 	await claimTile(last.ctx.request, gameID, last.id, 'hailing_from', 'The River Delta', 'last');
 	const after = await (await alice.ctx.request.get(`/api/tables/${gameID}`)).json();
 	expect(after.game.prologue_ranking_step).toBe('closing');
-	await alice.page.reload();
+	await reloadTable(alice.page);
 	await expect(tableTitle(alice.page)).toHaveText('Prologue · Closing');
 	await shot(alice.page, 'seed-last-claim-closing-alice');
 	for (const s of Object.values(seats)) await s.ctx.close();

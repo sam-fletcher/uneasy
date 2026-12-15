@@ -144,6 +144,10 @@ test('the meeting is written, not defaulted: both boxes start empty, the prepare
 		expect((await logBodies(g, who)).join('\n'), `the log, as ${who} reads it`).not.toContain(SECRET_MARKER);
 		expect(JSON.stringify(await liaiseData(g, who)), `the plan, as ${who} reads it`).not.toContain(SECRET_MARKER);
 	}
+	// Both pages the checks below read have to be on the state after both secrets were kept (Things We
+	// Share), or "the words are not on the page" is true of a page that has not heard yet.
+	await expect(section(bob, 'Things we share')).toBeVisible({ timeout: 10_000 });
+	await expect(stepHeading(carol)).toHaveText(/^Waiting\s+on\s+.*\.\s+Things\s+we\s+share$/);
 	await expect(carol.locator('body')).not.toContainText(SECRET_MARKER);
 	await expect(bob.locator('body')).not.toContainText(ALICE_SECRET);
 });

@@ -161,6 +161,9 @@ test('the reaction window: a copy for the spender, a picked reactor keeps their 
 	await expect(pingRow(spender)).toBeVisible();
 	await expect(a.getByRole('button', { name: 'Increase the move by 1' })).toBeDisabled();
 	// The spender's copy moves on to reactB's screen: reactA's pick is on none of it.
+	// The who-line drops reactA first: until it does, the copy may not have moved, and "nothing of reactA's
+	// is shown" would be true of a page that has not heard of the pick.
+	await expect(stepHeading(spender)).toContainText(`Waiting on ${reactB}.`);
 	await expect(spender.locator('[data-watching="true"] .react-controls')).toBeVisible();
 	await expect(spender.getByText('Ready ✓')).toHaveCount(0);
 	await expect(spender.getByText('You picked')).toHaveCount(0);
@@ -170,6 +173,8 @@ test('the reaction window: a copy for the spender, a picked reactor keeps their 
 	expect(sp0.picked_ids).toHaveLength(1);
 
 	// reactB watches nothing of reactA's pick either: their own screen is live and shows no "Ready".
+	// (reactB's own who-line stops naming reactA once the pick has reached their page.)
+	await expect(stepHeading(g.pages[reactB])).toHaveText(/^Your\s+move\.\s/);
 	await expect(g.pages[reactB].getByText('Ready ✓')).toHaveCount(0);
 	await expect(g.pages[reactB].locator('.shake-up [data-watching="true"]')).toHaveCount(0);
 
