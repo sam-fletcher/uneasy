@@ -34,12 +34,13 @@
 	import type { EndgameMode, EndingVoteEntry, Player } from '#lib/api/index.js';
 	import { castEndingVote, getEndingVote } from '#lib/api/index.js';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { EventTypes } from '#lib/ws.js';
+	import { refresher } from '#lib/refresher.js';
+	import { EventTypes, TABLE_RESYNCED } from '#lib/ws.js';
 	import { ENDING_MODES, applyVoteCast, endingModeLabel, summariseEndingVote } from '#lib/endgameVote.js';
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 
 	interface Props {
 		gameID: number;
@@ -68,28 +69,44 @@
 	};
 
 	// ── The ballot ────────────────────────────────────────────────────────────
-	// Fetched once, then kept live by endgame.vote_cast broadcasts. Merging is
-	// keyed by player_id because the vote is an upsert: a changed vote replaces
-	// that player's entry rather than adding a second one.
+	// Fetched on mount, after a resync and after every vote event, and patched at once by the event too.
+	// Merging is keyed by player_id because the vote is an upsert: a changed vote replaces that player's
+	// entry rather than adding a second one. Only the newest read lands (lib/refresher.ts, lib/latestOnly.ts):
+	// an event sends no read of its own, so each one asks for a new read, and a slower older answer (a resync's,
+	// held up while others voted) is dropped instead of putting the ballot back. A failed read assigns nothing
+	// and is asked once more.
 	let votes = $state<EndingVoteEntry[]>([]);
+	// True once a ballot is on screen (a read landed, or a vote did): after that a failed read says nothing,
+	// since an error beside "Your vote" reads as if the vote had failed. It is for the empty first screen.
+	let loaded = $state(false);
 	let loadError = $state('');
 	let actionError = $state('');
 	let busy = $state(false);
 
-	async function load() {
-		try {
-			const state = await getEndingVote(gameID);
+	const reads = refresher(
+		() => getEndingVote(gameID),
+		(state) => {
 			votes = state.votes;
+			loaded = true;
 			loadError = '';
-		} catch (e) {
+		},
+		(e) => {
 			loadError = e instanceof Error ? e.message : 'Could not load the vote.';
-		}
-	}
-	onMount(load);
+		},
+	);
+	onDestroy(reads.destroy);
+	const refresh = reads.refresh;
+	onMount(refresh);
 
+	// The page's resync too: a vote cast while the socket was away was never broadcast to this phone.
+	useWindowEvents([TABLE_RESYNCED], () => void refresh());
 	useWindowEvents([EventTypes.EndgameVoteCast], (e) => {
 		const cast = (e as CustomEvent<EndingVoteEntry>).detail;
-		if (cast?.player_id != null) votes = applyVoteCast(votes, cast);
+		if (cast?.player_id != null) {
+			votes = applyVoteCast(votes, cast);
+			loaded = true;
+		}
+		void refresh(); // what the event does not say: a vote made while this phone was between sockets
 	});
 
 	const summary = $derived(summariseEndingVote({ votes, players, currentPlayerID }));
@@ -107,12 +124,17 @@
 		actionError = '';
 		try {
 			const state = await castEndingVote(gameID, mode);
-			// The route answers with the whole ballot, so a client that missed a
-			// broadcast catches up here. The last vote also resolves the game's
-			// ending mode and completes the deferred row advance server-side; the
+			// The route answers with the whole ballot as it was when this vote was cast, which another
+			// vote's event may have moved on from: only the viewer's own entry is theirs to apply from it
+			// (nobody else changes it), and the read after it catches the rest up. The last vote also
+			// resolves the game's ending mode and completes the deferred row advance server-side; the
 			// row_state.changed that follows swaps this panel away.
-			votes = state.votes;
-			loadError = '';
+			const mine = state.votes.find((v) => v.player_id === currentPlayerID);
+			if (mine) {
+				votes = applyVoteCast(votes, mine);
+				loaded = true;
+			}
+			void refresh();
 		} catch (e) {
 			actionError = e instanceof Error ? e.message : 'Could not record your vote.';
 		} finally {
@@ -149,7 +171,7 @@
 	</div>
 
 	{#if actionError}<ErrorText message={actionError} />{/if}
-	{#if loadError}<ErrorText message={loadError} />{/if}
+	{#if loadError && !loaded}<ErrorText message={loadError} />{/if}
 
 	<!-- Where the vote stands and the rule for a tie, apart from the two endings
 	     above it. Who still owes a vote is the who-line's, so it isn't repeated. -->

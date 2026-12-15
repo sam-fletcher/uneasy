@@ -67,7 +67,7 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 	{
 		spec: 'make_war.spec.ts',
 		test: [
-			'a failed refresh never reopens it',
+			'a failed refresh leaves the band and sheet as they were',
 			'a payment whose answer was lost',
 			'refused Join shows beside her move',
 			'an error shown on the payer’s own screen',
@@ -77,7 +77,7 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 		match:
 			/status of 500 .* @ \S+\/api\/tables\/\d+\/wars$|status of 500 .* @ \S+\/api\/plans\/\d+\/war-state$|status of 409 .* @ \S+\/api\/plans\/\d+\/join-war$|^Failed to load resource: net::ERR_FAILED @ \S+\/api\/plans\/\d+\/pay-battle-cost$/,
 		reason:
-			"The specs fulfil GET /wars or /war-state with a 500 (a failed refresh never reopens a closed war sheet; an older list and a failed re-read leave the panel's war alone), POST /join-war with a 409, and abort POST /pay-battle-cost (an error belongs to the player's own step, not the next payer's copy). Each test accepts the others' lines too: the list is at its cap.",
+			"The specs fulfil GET /wars or /war-state with a 500 (a failed refresh leaves the war band and sheet as they were; an older list and a failed re-read leave the panel's war alone), POST /join-war with a 409, and abort POST /pay-battle-cost (an error belongs to the player's own step, not the next payer's copy). Each test accepts the others' lines too: the list is at its cap.",
 	},
 	{
 		spec: 'plan_rows.spec.ts',
@@ -87,9 +87,10 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 			'The spec fulfils GET /plan-eligibility with a 500 to check that Refresh stays and Try again loads the rows.',
 	},
 	{
-		spec: 'connection_notice.spec.ts',
+		spec: ['connection_notice.spec.ts', 'shake_up_reconnect.spec.ts', 'views_reconnect.spec.ts'],
 		match: /^WebSocket connection to 'wss:\/\/127\.0\.0\.1:\d+\/' failed: .*ERR_CONNECTION_REFUSED/,
-		reason: 'The spec points the page at a dead port to make the socket drop, and the page retries it.',
+		reason:
+			'The specs point the page at a dead port to make the socket drop, and the page retries it (whether a retry falls inside the quiet window depends on timing).',
 	},
 	{
 		spec: 'connection_notice.spec.ts',
