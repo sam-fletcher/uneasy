@@ -91,6 +91,10 @@ export interface Frame {
 	copy: boolean;
 	/** The "Ping me when it's my move" row is drawn. */
 	ping: boolean;
+	/** What a war's takeover holds: 'vote' (the delay vote's tiles), 'reveal' (its faces turned up),
+	 *  'sides' (the war itself) and 'loading', joined by '+'; 'bare' with none of them, and '' with no
+	 *  takeover. */
+	war: string;
 }
 
 /** Records, for every painted frame from now on, what the play column shows. */
@@ -110,6 +114,13 @@ export async function recordFrames(page: Page) {
 			if (prep) steps.push(prep.textContent?.includes('Checking eligibility') ? 'prep(loading)' : 'prep');
 			if (column.querySelector('.plan-panel.resolving')) steps.push('card');
 			const label = column.querySelector('.step-heading .step-label');
+			const area = column.querySelector('.war-area');
+			const war: string[] = [];
+			if (area?.querySelector('.face-row')) war.push('vote');
+			if (area && [...area.querySelectorAll('.choices-header')].some((el) => text(el) === 'The reveal'))
+				war.push('reveal');
+			if (area?.querySelector('.war-sides')) war.push('sides');
+			if (area && /Loading/.test(text(area))) war.push('loading');
 			frames.push({
 				step: steps.join('+') || 'none',
 				faded: label?.closest('[data-watching="true"]') != null,
@@ -118,6 +129,7 @@ export async function recordFrames(page: Page) {
 				title: text(document.querySelector('.title-bar .title .layer.current')),
 				copy: column.querySelector('[data-watching="true"]') !== null,
 				ping: column.querySelector('a[href="/profile#notifications"]') !== null,
+				war: area ? war.join('+') || 'bare' : '',
 			});
 			requestAnimationFrame(tick);
 		};

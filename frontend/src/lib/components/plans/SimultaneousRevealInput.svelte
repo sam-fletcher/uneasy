@@ -13,6 +13,7 @@
 	import { submitReveal, type Player, type SimultaneousReveal } from '#lib/api/index.js';
 	import { loadReveal } from './revealLoad';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
+	import { useLandRead } from '#lib/handOffContext.js';
 	import { REVEAL_EVENTS } from '#lib/ws.js';
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import ToneMark from '#lib/components/shared/ToneMark.svelte';
@@ -117,16 +118,29 @@
 	});
 	const waitingOn = $derived(participants.filter((p) => !submittedIDs.has(p.player_id)));
 
+	const landRead = useLandRead();
+
+	/** Reads the reveal, and resolves once it is on the page. A delay vote found closed is a step the row
+	 *  state is about to take away (the plan has its row, the turn passes on), so the faces turned up wait
+	 *  for it with everything else of the hand-off (lib/handOff.ts, `endsVote`): the vote stays as it was. */
 	async function refresh() {
 		try {
 			const loaded = await loadReveal(revealID);
 			if (loaded == null) return;
-			reveal = loaded;
-			// Restore the local highlight after a reload: the server returns the
-			// viewer's own face even before completion, so re-seed `picked` from it.
-			if (viewerSeats === undefined && picked == null && mySubmission?.face != null) {
-				picked = mySubmission.face;
-			}
+			await new Promise<void>((landed) =>
+				landRead({
+					endsVote: loaded.is_complete && loaded.plan_id != null ? loaded.plan_id : undefined,
+					apply: () => {
+						reveal = loaded;
+						// Restore the local highlight after a reload: the server returns the
+						// viewer's own face even before completion, so re-seed `picked` from it.
+						if (viewerSeats === undefined && picked == null && mySubmission?.face != null) {
+							picked = mySubmission.face;
+						}
+						landed();
+					},
+				}),
+			);
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Failed to load reveal';
 		}
@@ -138,10 +152,13 @@
 		error = '';
 		try {
 			await submitReveal(revealID, picked);
-			// A viewer holding several seats still has another face to give: start
-			// the next pick clean rather than carrying the last one over.
-			picked = null;
+			// Until the reveal is on the page (it may wait for the row state), the pick stays as it was, under
+			// the busy button.
 			await refresh();
+			// A viewer holding several seats still has another face to give: start
+			// the next pick clean rather than carrying the last one over. One who is done keeps theirs
+			// lit under "Submitted" (the refresh restores it from the server's answer, as on a reload).
+			if (mySubmission == null) picked = null;
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Failed to submit';
 		} finally {

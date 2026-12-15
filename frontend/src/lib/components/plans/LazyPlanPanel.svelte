@@ -2,10 +2,10 @@
      Pairs with registry.ts, whose entries are dynamic imports rather than
      component references (see the note there for why). -->
 <script lang="ts">
-	import type { Component } from 'svelte';
+	import { untrack, type Component } from 'svelte';
 	import type { PlanType, Plan } from '#lib/api/index.js';
 	import type { PlanContext, PlanMode, PlanPanelProps } from './types';
-	import { REGISTRY } from './registry';
+	import { REGISTRY, loadPanel, loadedPanel } from './registry';
 	import ReAimPanel from './ReAimPanel.svelte';
 	import { parseResolutionData } from './shared';
 	import { provideScreenPlayer } from '#lib/screenPlayerContext.js';
@@ -24,7 +24,8 @@
 	// `ctx.currentPlayerID`.
 	provideScreenPlayer(() => ctx.currentPlayerID);
 
-	let Comp = $state<Component<PlanPanelProps> | null>(null);
+	// Starts as the panel when its chunk is already in hand, so it is drawn in its first frame.
+	let Comp = $state<Component<PlanPanelProps> | null>(untrack(() => loadedPanel(planType) ?? null));
 	let failed = $state(false);
 
 	// Keyed on planType so switching plans loads the new panel. The token guard
@@ -41,10 +42,14 @@
 			return;
 		}
 		failed = false;
+		const ready = loadedPanel(wanted);
+		if (ready) {
+			Comp = ready;
+			return;
+		}
 		// Keep the previous panel on screen while the next one loads rather than
 		// blanking: swapping straight to a spinner reads as the panel closing.
-		entry
-			.load()
+		loadPanel(wanted)
 			.then((c) => {
 				if (mine === token) Comp = c;
 			})

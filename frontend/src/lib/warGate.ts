@@ -99,6 +99,23 @@ export function dedupeWars(wars: WarStateResponse[]): WarStateResponse[] {
 	return [...byPlan.values()];
 }
 
+/**
+ * Do these wars hold what this row state names, so that the war's panel can be drawn from them? The cost
+ * of battle names the war that owes it now; a claim is named by its id. Any other row state asks nothing
+ * of the wars. The hand-off gate asks this of a row state about to be applied (lib/handOff.ts, `readAhead`),
+ * and reads the wars first when the answer is no: the row state falls on a row after the war's own, where
+ * the list on the page, read before, knows nothing of the cost or the claim.
+ */
+export function warsDraw(rowState: RowState, wars: readonly WarStateResponse[]): boolean {
+	if (rowState.kind === 'await_surrender_claim') {
+		return wars.some((w) => w.open_claims.some((c) => c.id === rowState.claim_id));
+	}
+	if (rowState.kind === 'await_battle_cost') {
+		return wars.some((w) => w.war_id === rowState.war_id && owesNow(w));
+	}
+	return true;
+}
+
 /** Is the row currently blocked on a Make War obligation? */
 export function warGateActive(rowState: RowState | null | undefined): boolean {
 	return rowState != null && WAR_GATE_KINDS.has(rowState.kind);

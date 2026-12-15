@@ -18,6 +18,11 @@
 // reads of the plans, the scene and the wars come through here as well (`read`), and one that would
 // draw another step than the row state on screen speaks for waits in the same queue.
 //
+// The other direction is held too: a row state that opens a war's hold (`await_battle_cost`, a surrender
+// claim) draws the war's panel from the wars the page reads apart from the row state, so the page reads them
+// first (`readAhead`), and the old step stays until they are in. Whatever a hand-off waits for, it lets go in
+// the end: when the read fails, and at the cap.
+//
 // Pure (no Svelte, no DOM; timers are passed in) so the order of things is unit-tested.
 
 import type { Plan, RowState, WarStateResponse } from '#lib/api/index.js';
@@ -48,22 +53,26 @@ export interface HandOffView {
 }
 
 /** A read's answer on its way to the page: what it would draw the step from, and the write. A read
- *  of the plans gives `plans` (the whole list as it would be), one of the scene `turnSceneID`, and
- *  one that finds a war over with nothing left to take, `endsWar`: that war as the screen has it. */
+ *  of the plans gives `plans` (the whole list as it would be), one of the scene `turnSceneID`, one
+ *  that finds a war over with nothing left to take, `endsWar` (that war as the screen has it), and
+ *  one that finds a plan's delay vote closed, `endsVote` (the plan's id): its faces turned up. */
 export interface StepRead {
 	plans?: Plan[];
 	turnSceneID?: number | null;
 	endsWar?: Pick<WarStateResponse, 'war_id' | 'open_claims'>;
+	endsVote?: number;
 	apply: () => void;
 }
 
-/** A plan's card, a turn scene, and what holds the row for a war (the war's cost of battle, or a
- *  claim on a side that surrendered), or which of them is named. */
+/** A plan's card, a turn scene, what holds the row for a war (the war's cost of battle, or the claims on
+ *  a side that surrendered: every claim the war has, since the row state names one at a time), and a
+ *  plan's delay vote, or which of them is named. */
 interface Step {
 	card: number | null;
 	turnSceneID: number | null;
 	war: number | null;
-	claim: number | null;
+	claims: number[];
+	vote: number | null;
 }
 
 /** Whether the row state speaks of any of them. */
@@ -72,7 +81,8 @@ function names(rowState: RowState | null | undefined, step: Step): boolean {
 		(step.card != null && rowState?.plan_id === step.card) ||
 		(step.turnSceneID != null && rowState?.scene_id === step.turnSceneID) ||
 		(step.war != null && rowState?.war_id === step.war) ||
-		(step.claim != null && rowState?.claim_id === step.claim)
+		(rowState?.claim_id != null && step.claims.includes(rowState.claim_id)) ||
+		(step.vote != null && rowState?.kind === 'await_delay_reveal' && rowState.plan_id === step.vote)
 	);
 }
 
@@ -86,19 +96,29 @@ function leftBy(read: StepRead, view: HandOffView): Step | null {
 	const nextCard = read.plans ? cardOf(read.plans) : card;
 	const scene = view.turnSceneID;
 	const nextScene = read.turnSceneID === undefined ? scene : read.turnSceneID;
-	// A war's panel is the whole step only while the row is held for that war.
+	// A war's panel is the whole step only while the row is held for that war, by its cost or by one of
+	// its claims. Then any row state still naming the war or one of its claims is the old step's.
 	const over = read.endsWar;
-	const war = over && view.rowState?.war_id === over.war_id ? over.war_id : null;
-	const claim = over?.open_claims.find((c) => c.id === view.rowState?.claim_id)?.id ?? null;
-	if (card === nextCard && scene === nextScene && war === null && claim === null) return null;
+	const holds =
+		over != null &&
+		(view.rowState?.war_id === over.war_id || over.open_claims.some((c) => c.id === view.rowState?.claim_id));
+	const war = holds ? over.war_id : null;
+	const claims = holds ? over.open_claims.map((c) => c.id) : [];
+	// A delay vote is the step only while the row waits on it.
+	const vote =
+		read.endsVote != null && view.rowState?.kind === 'await_delay_reveal' && view.rowState.plan_id === read.endsVote
+			? read.endsVote
+			: null;
+	if (card === nextCard && scene === nextScene && war === null && vote === null) return null;
 	const arriving = {
 		card: card === nextCard ? null : nextCard,
 		turnSceneID: scene === nextScene ? null : nextScene,
 		war: null,
-		claim: null,
+		claims: [],
+		vote: null,
 	};
 	if (names(view.rowState, arriving)) return null;
-	return { card: card === nextCard ? null : card, turnSceneID: scene === nextScene ? null : scene, war, claim };
+	return { card: card === nextCard ? null : card, turnSceneID: scene === nextScene ? null : scene, war, claims, vote };
 }
 
 /** True when applying `msg` on its own would leave the step on screen half handed over: gone, or
@@ -112,9 +132,17 @@ export function takesStepAway(msg: WSMessage, view: HandOffView): boolean {
 			return view.turnSceneID != null && payload.scene_id === view.turnSceneID;
 		case EventTypes.PlanResolved:
 			return view.plans.some((p) => p.id === payload.plan_id && p.status === 'resolving');
+		// The last face of a delay vote gives the plan its row: the vote's panel is gone with it, though
+		// the row state is not yet the next step's.
+		case EventTypes.PlanPrepared: {
+			if (view.rowState?.kind === 'await_delay_reveal') {
+				const placed = payload.plan as { id?: number; row_number?: number | null } | undefined;
+				if (placed && placed.id === view.rowState.plan_id && placed.row_number != null) return true;
+			}
+			return view.rowState?.kind === 'post_scene_action';
+		}
 		// The focus player's step 5 ends their turn. Each of these comes ahead of the row state:
 		// the focus passing redraws the preparation as the NEXT player's, who is not preparing.
-		case EventTypes.PlanPrepared:
 		case EventTypes.AssetRefreshed:
 		case EventTypes.FocusChanged:
 			return view.rowState?.kind === 'post_scene_action';
@@ -150,6 +178,10 @@ export interface HandOffDeps {
 	newStep?: () => void;
 	/** Runs `fn` after `ms`; returns how to cancel it. */
 	after: (ms: number, fn: () => void) => () => void;
+	/** What the page must read before it can draw this row state: the wars of a war's hold. Starts the
+	 *  read and answers with the write that puts it on the page, or null when it failed; returns null
+	 *  when the page can draw it as it is. The row state is held meanwhile, and let go at the cap. */
+	readAhead?: (rowState: RowState) => Promise<(() => void) | null> | null;
 }
 
 export interface HandOff {
@@ -160,8 +192,41 @@ export interface HandOff {
 	read: (read: StepRead) => void;
 	/** Applies whatever is held, now. */
 	flush: () => void;
+	/** A resync is about to read the whole table: what is held for a read ahead is dropped, since the
+	 *  resync brings the row state and the read with it; anything else held is applied, as `flush`. */
+	supersede: () => void;
 	/** The page is going: forget what is held. */
 	destroy: () => void;
+}
+
+/**
+ * For a caller with other reads to wait for as well (the page's resync): `read`'s write if it answers
+ * within `ms`, else null, so a read that never answers holds nothing up. A write that comes later is
+ * still made, once the page has what it was waiting for.
+ */
+export function within(
+	read: Promise<(() => void) | null>,
+	ms: number,
+	after: HandOffDeps['after'],
+): Promise<(() => void) | null> {
+	return new Promise((resolve) => {
+		let late = false;
+		const cancel = after(ms, () => {
+			late = true;
+			resolve(null);
+		});
+		read.then(
+			(write) => {
+				cancel();
+				if (late) write?.();
+				else resolve(write);
+			},
+			() => {
+				cancel();
+				resolve(null);
+			},
+		);
+	});
 }
 
 /**
@@ -201,12 +266,19 @@ interface Held {
 export function createHandOff(deps: HandOffDeps): HandOff {
 	let queue: Held[] = [];
 	let cancel: (() => void) | null = null;
+	/** Which read ahead the hand-off is waiting for: only the latest lets it go, and none once it has. */
+	let waitingFor = 0;
+	/** Whether the hand-off is waiting for a read ahead, as opposed to a row state. */
+	let waiting = false;
+	let destroyed = false;
 
 	function take(): Held[] {
 		const taken = queue;
 		queue = [];
 		cancel?.();
 		cancel = null;
+		waitingFor++;
+		waiting = false;
 		return taken;
 	}
 
@@ -233,7 +305,17 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 	}
 
 	/** Whether this message ends the wait. A row state sent before the change a held read saw (still
-	 *  on its way when the read landed) names what the read takes away, and does not. */
+	 *  on its way when the read landed) names what the read takes away, and does not.
+	 *
+	 *  Not every kind can be early like that. A claim can: two claimants, and the second one's own
+	 *  read answers before the row state the first one's take sent, which names the second's claim
+	 *  (the `claims` of a step are all of a war's). `await_dice_roll` is not named, and was never seen
+	 *  early: it carries only a roll id, so it names nothing a held read takes away. For it to be sent
+	 *  ahead of a change a read saw, a tap would have to be made from a screen already showing the
+	 *  roll's outcome, while the row state behind it is on its way. No answer to a tap carries an
+	 *  outcome, but a roll read or a resync can bring one (a festivity host's End needs none on
+	 *  screen), so this is unproven, not impossible. If it is ever seen, name the roll on screen in
+	 *  the step (`roll_id`) as the claims are. */
 	function releases(msg: WSMessage): boolean {
 		if (!RELEASES.has(msg.type)) return false;
 		if (msg.type === EventTypes.PhaseChanged) return true;
@@ -241,14 +323,44 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 		return !queue.some((h) => h.left && names(rowState, h.left));
 	}
 
+	/** Lets go when the read the row state waits for has answered, with what it read written first. A
+	 *  read that failed writes nothing: the page reads again once the row has changed.
+	 *
+	 *  An answer that comes after the hand-off has let go (the cap, a newer row state) is still written:
+	 *  it is what the screen is waiting for, and the page's own send order (`inSendOrder`) drops it if a
+	 *  newer one is already on the page. It lets nothing go. */
+	function waitFor(read: Promise<(() => void) | null>) {
+		const mine = ++waitingFor;
+		waiting = true;
+		const land = (write: (() => void) | null) => {
+			if (destroyed) return;
+			try {
+				write?.();
+			} catch (e) {
+				console.error('[uneasy] could not write what was read ahead', e);
+			}
+			if (mine === waitingFor) flush();
+		};
+		read.then(land, () => land(null));
+	}
+
 	return {
 		receive(msg) {
-			if (PASSES.has(msg.type) || (queue.length === 0 && !takesStepAway(msg, deps.view()))) {
+			if (PASSES.has(msg.type)) {
+				deps.apply(msg);
+				return;
+			}
+			const releasing = releases(msg);
+			const rowState = (msg.payload as { row_state?: RowState } | undefined)?.row_state;
+			const ahead =
+				releasing && msg.type === EventTypes.RowStateChanged && rowState ? (deps.readAhead?.(rowState) ?? null) : null;
+			if (!ahead && queue.length === 0 && !takesStepAway(msg, deps.view())) {
 				deps.apply(msg);
 				return;
 			}
 			hold({ type: msg.type, apply: () => deps.apply(msg) });
-			if (releases(msg)) flush();
+			if (ahead) waitFor(ahead);
+			else if (releasing) flush();
 		},
 		read(read) {
 			const left = leftBy(read, deps.view());
@@ -256,7 +368,14 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 			else read.apply();
 		},
 		flush,
+		supersede() {
+			// What waits for a read ahead is older than a resync, which reads the wars itself and brings
+			// the row state: applied first, it would put the new step up without them.
+			if (waiting) take();
+			else flush();
+		},
 		destroy() {
+			destroyed = true;
 			take();
 		},
 	};
