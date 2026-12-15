@@ -823,7 +823,7 @@ test('the draft draws no finished line for its picks, at 0, 2 and 4 picks', asyn
 	for (const page of [pages[first], pages[second], pages.carol]) {
 		await expect(draft(page)).toContainText('2 of 4 picked.');
 		await expect(draft(page).locator('.done-step')).toHaveCount(0);
-		await expect(draft(page)).not.toContainText(/ picked (Control leverage|Perform steps)/);
+		await expect(draft(page)).not.toContainText(/\s+picked\s+(Control\s+leverage|Perform\s+steps)/);
 	}
 	// Every page keeps the four cards, the taken ones greyed and disabled, saying who took them (ruled
 	// 2026-12-02). The next picker is first, so each page is first's screen or a copy of it: first's pick

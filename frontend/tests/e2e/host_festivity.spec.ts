@@ -597,7 +597,7 @@ test("a duel the festivity spawns does not show the festivity guest's roll befor
 
 	// The duel is on screen for carol (its stakes step) and no roll is drawn on it.
 	await expect(carol.getByText('The stakes', { exact: false }).first()).toBeVisible();
-	await expect(carol.getByText(/Rolled (MAR|MAKE)/i)).toHaveCount(0);
+	await expect(carol.getByText(/Rolled\s+(MAR|MAKE)/i)).toHaveCount(0);
 	await expect(carol.locator('.die-tile')).toHaveCount(0);
 });
 

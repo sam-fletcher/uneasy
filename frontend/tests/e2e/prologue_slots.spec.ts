@@ -149,7 +149,7 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await expect(noAsset).toContainText('nothing to take');
 	// A card alice holds is no asset to claim: it scores the held value on every track (points.ts).
 	await expect(noAsset.locator('.detail-track')).toHaveText(new RegExp(`\\+${V.noAssetSlot.held} ALL TRACKS`, 'i'));
-	await expect(detail).not.toContainText(/wild|an ANY/i);
+	await expect(detail).not.toContainText(/wild|an\s+ANY/i);
 	await detail.scrollIntoViewIfNeeded();
 	await shot(page, 'picker-detail');
 
@@ -164,7 +164,7 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await expect(anyRow).toHaveCount(1);
 	await expect(anyRow).toContainText('Nothing to take');
 	await expect(anyRow).toContainText('You already hold');
-	await expect(anyRow).not.toContainText(/wild|an ANY/i);
+	await expect(anyRow).not.toContainText(/wild|an\s+ANY/i);
 	await expect(anyRow.locator('input, textarea')).toHaveCount(0);
 	await expect(anyRow.locator('.no-asset-glyph')).toHaveCount(1);
 	await shot(page, 'claim-sheet-make-any');
@@ -218,7 +218,7 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await sheet.getByPlaceholder(/A description, a function/).fill('Grinds nothing now');
 	// A blocked Claim stays tappable, to say what is missing (aria-disabled, so the tap is forced).
 	await page.getByRole('button', { name: /^Claim \(/ }).click({ force: true });
-	await expect(sheet.getByText(/^Still need: .*bob's/)).toBeVisible(); // the note is required
+	await expect(sheet.getByText(/^Still\s+need:\s+.*bob's/)).toBeVisible(); // the note is required
 	await sheet.locator('.step.disclosure').nth(1).getByRole('button').first().click();
 	await sheet.getByRole('textbox', { name: /^Why does .* let you take/ }).fill('The mill-wheel was theirs to sell');
 	await completePeerSteps(sheet);
@@ -229,7 +229,7 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	const lines = page.locator('.feed');
 	// The slot alice already holds scores the held value on every track (the owner's wording, 2026-12-10).
 	await expect(lines).toContainText(`gained no asset, and ${V.noAssetSlot.held} on every track`);
-	await expect(lines).not.toContainText(/wild|gained ANY/);
+	await expect(lines).not.toContainText(/wild|gained\s+ANY/);
 	await expect(lines.locator('[data-code="prologue.slot_any"] .no-asset-glyph')).toHaveCount(1);
 	const text = (await lines.innerText()).replace(/\s+/g, ' ');
 	const at = (s: string) => text.lastIndexOf(s);
@@ -357,7 +357,7 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 	await expect(takeStep.getByRole('button', { name: /another|reroll|shuffle/i })).toHaveCount(0);
 	// Claim waits for the note (and the make's name): tapping it says what is missing.
 	await page.getByRole('button', { name: /^Claim \(/ }).click({ force: true });
-	await expect(sheet.getByText(/^Still need: .*bob's/)).toBeVisible();
+	await expect(sheet.getByText(/^Still\s+need:\s+.*bob's/)).toBeVisible();
 	await expect(page.getByRole('button', { name: /^Claim \(/ })).toHaveAttribute('aria-disabled', 'true');
 	await shot(page, 'claim-sheet-take-note');
 	await note.fill('The pass was theirs to sell');

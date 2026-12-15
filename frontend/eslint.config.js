@@ -79,6 +79,32 @@ export default ts.config(
 		rules: { '@typescript-eslint/no-explicit-any': 'off' },
 	},
 
+	// Playwright matches a regex against the raw DOM text, where Svelte keeps a
+	// template's line breaks. A literal space then misses text the screen shows,
+	// and a toHaveCount(0) passes for nothing. Write \s+, or pass a string, which
+	// has its whitespace normalised.
+	//
+	// Covered: getByText, and the hasText and hasNotText filters. NOT covered,
+	// though they read raw text too: toHaveText, toContainText and getByLabel
+	// (next/e2e-regex-rule-matchers.md), and a regex held in a variable.
+	{
+		files: ['tests/e2e/**/*.ts'],
+		rules: {
+			'no-restricted-syntax': [
+				'error',
+				...["CallExpression[callee.property.name='getByText']", 'Property[key.name=/^has(Not)?Text$/]']
+					.flatMap((reader) => [
+						`${reader} > Literal[regex.pattern=/ /]`,
+						`${reader} > NewExpression[callee.name='RegExp'] > :first-child:matches([value=/ /], :has(TemplateElement[value.raw=/ /]))`,
+					])
+					.map((selector) => ({
+						selector,
+						message: 'A regex reads the raw DOM text, line breaks included: write \\s+ for a space.',
+					})),
+			],
+		},
+	},
+
 	// The *Probe.svelte stand-ins take the props of the component they replace,
 	// whether or not they draw them, so the real component's callers type-check.
 	{

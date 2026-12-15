@@ -72,7 +72,7 @@ test('choosing: one heading, the status line, the rules above the categories', a
 	await expectHeading(bob.page, 'Your move · also carol. Choose a tile');
 	await expectHeading(alice.page, 'Waiting on bob and carol. Choose a tile');
 	await expect(headings(bob.page)).toHaveCount(1);
-	await expect(bob.page.getByText(/is choosing|Your turn/)).toHaveCount(0);
+	await expect(bob.page.getByText(/is\s+choosing|Your\s+turn/)).toHaveCount(0);
 
 	// One height in every state: the mover's line and the watcher's copy of it sit in the same box,
 	// so nothing under it moves when the round turns over.
@@ -83,7 +83,7 @@ test('choosing: one heading, the status line, the rules above the categories', a
 	// bar has it) and no count of tiles chosen. A watcher's is a grey copy of it, so it reads the same.
 	for (const p of [bob.page, alice.page]) {
 		await expect(p.locator('.status-line')).toHaveText('Claim one tile from any category.');
-		await expect(p.getByText(/Round \d of 3|tiles chosen/)).toHaveCount(0);
+		await expect(p.getByText(/Round\s+\d\s+of\s+3|tiles\s+chosen/)).toHaveCount(0);
 	}
 	// On one line at 375px, level with the three pips beside it: one line of the type, and the pips
 	// centred on it.
@@ -252,7 +252,7 @@ test('the last claim ranks by points: straight to the closing, whose board draws
 	await expect(tableTitle(bob.page)).toHaveText('Prologue · Closing');
 	await expect(stepHeading(bob.page)).toContainText('Get ready for the Main Event');
 	await expect(headings(bob.page)).toHaveCount(1);
-	await expect(bob.page.getByText(/Spend ANY|ranking$/)).toHaveCount(0);
+	await expect(bob.page.getByText(/Spend\s+ANY|ranking$/)).toHaveCount(0);
 
 	// The kept scores come from the server, never from this screen's guess: the same nine numbers as the
 	// closing state, each drawn from 100.
@@ -290,7 +290,7 @@ test('closing: the ask first, the recap under "I\'m ready", and Laws and Rumors 
 	await expect(headings(page)).toHaveCount(1);
 	// The one sentence says what is outstanding; the old title, lede and ready roster are gone.
 	await expect(page.getByText('One thing left before you can ready up: your court needs an extra peer.')).toBeVisible();
-	await expect(page.getByText(/The Stage is Set\.|Ready roster/)).toHaveCount(0);
+	await expect(page.getByText(/The\s+Stage\s+is\s+Set\.|Ready\s+roster/)).toHaveCount(0);
 
 	// The recap is an overview of the Main Event, so it sits under the main button.
 	const ready = page.getByRole('button', { name: "I'm ready" });

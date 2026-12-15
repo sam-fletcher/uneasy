@@ -245,7 +245,7 @@ test('seek answers: ask → veto → re-ask → answer each reach the other side
 	// ── Leg 2: bob vetoes. Alice must be re-prompted to ask again, live. ─────
 	await vetoBtn.click();
 	const reaskForm = planForm(alice, 'Ask a player a question');
-	await expect(reaskForm.getByText(/Your last question was vetoed/)).toBeVisible({ timeout: 10_000 });
+	await expect(reaskForm.getByText(/Your\s+last\s+question\s+was\s+vetoed/)).toBeVisible({ timeout: 10_000 });
 
 	// ── Leg 3: alice re-asks. The new question reaches bob live, and because
 	//    the first formulation was already vetoed, this one is NOT vetoable. ──
