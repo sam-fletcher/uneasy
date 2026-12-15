@@ -887,7 +887,7 @@ func spBreakSelfHandler(deps *PlanDeps) http.HandlerFunc {
 
 		by, err := breakerFor(ctx, deps.Q, plan, player.ID)
 		if err != nil {
-			respondLookup(ctx, w, err, http.StatusInternalServerError, "could not check who breaks")
+			respondReadFailed(ctx, w, "who breaks", err)
 			return
 		}
 		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, by)

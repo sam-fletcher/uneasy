@@ -569,7 +569,7 @@ func chMakeStepHandler(deps *PlanDeps) http.HandlerFunc {
 		// drives them breaks as the preparer's character (breakerFor).
 		by, err := breakerFor(ctx, deps.Q, plan, player.ID)
 		if err != nil {
-			respondLookup(ctx, w, err, http.StatusInternalServerError, "could not check who breaks")
+			respondReadFailed(ctx, w, "who breaks", err)
 			return
 		}
 		effect, err := chApplyMarEffect(ctx, deps.Q, plan, ch, by,

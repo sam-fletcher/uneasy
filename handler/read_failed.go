@@ -38,6 +38,12 @@ func lookupErr(ctx context.Context, err error, status int, msg string) error {
 // list, a count, or a lookup whose empty answer is part of the answer. `what` is
 // for the log, since a connection error doesn't say which read it was.
 func respondReadFailed(ctx context.Context, w http.ResponseWriter, what string, err error) {
+	status, msg := readFailedStatus(ctx, what, err)
+	respondErr(w, status, msg)
+}
+
+// readFailedStatus is respondReadFailed for code that returns its answer.
+func readFailedStatus(ctx context.Context, what string, err error) (int, string) {
 	logFailure(ctx, "read failed", err, "reading", what)
-	respondErr(w, http.StatusInternalServerError, readFailedMsg)
+	return http.StatusInternalServerError, serverFailedMsg
 }

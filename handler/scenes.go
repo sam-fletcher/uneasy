@@ -307,7 +307,7 @@ func validateSceneTiming(
 	case err == nil:
 		recent = &r0
 	case !errors.Is(err, pgx.ErrNoRows):
-		statusCode, errMsg = lookupStatus(ctx, err, http.StatusInternalServerError, "could not check resolved plans")
+		statusCode, errMsg = readFailedStatus(ctx, "resolved plans", err)
 		return nil, statusCode, errMsg
 	}
 

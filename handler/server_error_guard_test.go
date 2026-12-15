@@ -337,7 +337,8 @@ func TestServerErrorGuardSeesTheShape(t *testing.T) {
 			`w.WriteHeader(failedStatus(ctx, "m", err)); w.Write([]byte(err.Error()))`, 1,
 		},
 		"failedStatus in a literal kept in a variable": {
-			`v := preparePlanValidation{Status: failedStatus(ctx, "m", err), ErrMsg: "m"}; v.ErrMsg = err.Error(); return v`, 1,
+			`v := preparePlanValidation{Status: failedStatus(ctx, "m", err), ErrMsg: "m"}; v.ErrMsg = err.Error(); return v`,
+			1,
 		},
 		"failedStatus in a returned address": {
 			`return &preparePlanValidation{Status: failedStatus(ctx, "m", err), ErrMsg: "m"}`, 0,
