@@ -39,7 +39,7 @@ async function addNote(request: APIRequestContext, assetID: number, text: string
 }
 
 /** A two-player Shake-Up in the Power act, in the spending step, with an ordinary peer of the spender's
- *  (not their main character: whether a main character may bear a title is not yet ruled) carrying
+ *  (a main character may bear a title too, owner 2026-12-15: the integration tests claim on both) carrying
  *  `notes` marginalia in all. The spender is whoever the server says announces first. */
 async function openPowerSpend(browser: import('@playwright/test').Browser, notes: number) {
 	const seeded = await seedGame({
@@ -145,11 +145,11 @@ test('a claim whose peer filled up while it was open: pick a marginalia, word it
 	await expect(other.locator('.title-note .su-note[aria-pressed="true"]')).toHaveCount(0);
 	await expect(other.locator('.title-note textarea')).toHaveCount(0);
 
-	// Pick the fourth: its words open in a field, with the new title already in them.
+	// Pick the fourth: the field opens with the title, then the marginalia's words.
 	await tiles(spender).nth(3).click();
 	await expect(tiles(spender).nth(3)).toHaveAttribute('aria-pressed', 'true');
-	// ...and the title in the player's own words from the announce, not the bare name.
-	await expect(field(spender)).toHaveValue('a fourth, added while it was open — Ears in every wall');
+	// ...the title first, in the player's own words from the announce, not the bare name.
+	await expect(field(spender)).toHaveValue('Ears in every wall — a fourth, added while it was open');
 	await expect(commit).toBeEnabled();
 	await expect(other.locator('.title-note textarea'), 'a copy never shows what the spender typed').toHaveCount(0);
 	await spender.screenshot({ path: 'test-results/title-picker-editing.png' });
@@ -167,7 +167,7 @@ test('a claim whose peer filled up while it was open: pick a marginalia, word it
 	await expect(field(spender)).toHaveValue('Keeps the realm’s secrets — The Spymaster');
 	// Another pick and back again keeps them too.
 	await tiles(spender).nth(0).click();
-	await expect(field(spender)).toHaveValue('old marginalia 1 — Ears in every wall');
+	await expect(field(spender)).toHaveValue('Ears in every wall — old marginalia 1');
 	await tiles(spender).nth(3).click();
 	await expect(field(spender)).toHaveValue('Keeps the realm’s secrets — The Spymaster');
 
@@ -216,7 +216,7 @@ test('a claim announced on a peer that is already full: no words asked yet, the 
 	// Abandoning was never held up by the pick; committing is, until one is chosen.
 	await expect(spender.getByRole('button', { name: 'Commit' })).toBeDisabled();
 	await tiles(spender).nth(0).click();
-	await expect(field(spender)).toHaveValue('' + (await tiles(spender).nth(0).innerText()).trim() + ' — The Spymaster');
+	await expect(field(spender)).toHaveValue('The Spymaster — ' + (await tiles(spender).nth(0).innerText()).trim());
 	await spender.getByRole('button', { name: 'Commit' }).click();
 	await expect(spender.locator('.spend-panel')).toHaveCount(0);
 	const after = await titledPeer(g);
