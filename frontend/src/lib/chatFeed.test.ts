@@ -1520,6 +1520,24 @@ describe('reportReadMarker', () => {
 		await reportReadMarker(ctx, 999);
 		expect(updateReadMarker).toHaveBeenCalledWith(1, 42);
 	});
+
+	// The panel fires this with `void`, so a rejection would be an error nothing
+	// catches: a dropped connection, a redeploy, a table just deleted.
+	it('a failed request does not throw or move the marker, and the next report sends it again', async () => {
+		vi.mocked(updateReadMarker).mockRejectedValueOnce(new Error('Failed to fetch'));
+		vi.mocked(updateReadMarker).mockResolvedValue({ last_read_post_id: 42 });
+		const ctx = makeCtx({ posts: [makePost({ id: 42 })], lastReadPostID: 10 });
+
+		await expect(reportReadMarker(ctx)).resolves.toBeUndefined();
+		expect(ctx.lastReadPostID).toBe(10);
+
+		await reportReadMarker(ctx);
+		expect(vi.mocked(updateReadMarker).mock.calls).toEqual([
+			[1, 42],
+			[1, 42],
+		]);
+		expect(ctx.lastReadPostID).toBe(42);
+	});
 });
 
 describe('replacePost (an edited message)', () => {

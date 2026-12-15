@@ -902,7 +902,16 @@ export async function reportReadMarker(ctx: ChatFeedContext, upTo?: number): Pro
 	const target = upTo == null ? newest : Math.min(newest, upTo);
 	if (target <= ctx.lastReadPostID) return;
 	const rewindsAtSend = rewinds;
-	const { last_read_post_id } = await updateReadMarker(ctx.gameID, target);
+	let result: Awaited<ReturnType<typeof updateReadMarker>>;
+	try {
+		result = await updateReadMarker(ctx.gameID, target);
+	} catch {
+		// Background bookkeeping the panel fires without waiting, so nothing else
+		// would catch this (a dropped connection, a redeploy). The player asked for
+		// nothing, so there is nothing to tell them: the marker stays where it was,
+		// which makes the next report send it again.
+		return;
+	}
 	if (rewinds !== rewindsAtSend) return;
-	ctx.lastReadPostID = last_read_post_id;
+	ctx.lastReadPostID = result.last_read_post_id;
 }
