@@ -81,9 +81,11 @@ reviewer per axis once used 270–455K tokens a PR), so:
   itself, not a reviewer subagent (about 250K tokens, and no more found on
   such PRs). Always send a reviewer, whatever the size, for a PR that changes
   what agents read as instructions (`CLAUDE.md`, a skill, an index README),
-  removes or moves docs, or writes copy that states game rules: the mistake is
-  usually in a file the diff doesn't show, and the coordinator who wrote the
-  brief shares its blind spot. §2 and §4 still apply in full.
+  removes or moves docs, writes copy that states game rules, or adds a check or
+  changes what one catches (not an allow-list entry with its reason): the
+  mistake is usually in a file the diff doesn't show or an input nobody tried,
+  and the coordinator who wrote the brief shares its blind spot. §2 and §4
+  still apply in full.
 - **Default: one reviewer subagent covering all four axes,** on Opus at
   medium effort (`model: opus`, `effort: medium`).
 - **Split in two** when the diff is over about 1,500 lines or writes copy
@@ -110,7 +112,8 @@ below, plus what to look hardest at for this PR. Tell it it is read-only:
 it reads the branch with `git show origin/<branch>:<path>` and `git diff
 origin/main...origin/<branch>`, and never checks a branch out in the main
 checkout (the git guard refuses it; the dev containers serve that
-checkout, and a reviewer once detached its HEAD). Ask for under 600 words,
+checkout, and a reviewer once detached its HEAD). A `git archive` copy in the
+scratchpad is fine to run and break. Ask for under 600 words,
 per axis, sorting findings into **must fix** and **judgement call**.
 
 **Brief.** Pass it the brief. "What the brief asked for that is missing or
@@ -152,8 +155,10 @@ unmounts, effects on the wrong dependency, callers broken by a changed
 shape, and what a tab left open on old code does with the new server.
 For a new check, guard or limit (a test helper, a hook, a ratchet, a
 script's verdict): is it shown failing on empty input and on a real
-violation? Four tooling PRs in one week passed on input that should have
-failed.
+violation? Then try to get past it: write the violation several other ways in a
+scratchpad copy, and check that its comment and docs claim no more than it
+catches. Four tooling PRs in one week passed on input that should have failed,
+and trying this on #489 and #490 found all four of their must-fixes.
 
 ## 4. Check the evidence
 

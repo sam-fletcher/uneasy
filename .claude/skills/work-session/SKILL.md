@@ -123,6 +123,13 @@ All of these, against **your** code (the `test-worktree` skill shows how):
    wording ruling (a word players must never see) checks the rendered text,
    never the source file: a ban on the source once pushed a build to copy a
    shared style under new names to get past it.
+
+   **A new check, guard or limit** (a lint rule, a source scan, a hook): give
+   it empty input, then write the violation each way a later session might by
+   accident (another syntax, through a JOIN or a helper, a method passed as a
+   value). Each one fails, or the check's comment names it as not covered.
+   #489 and #490 showed violations failing, and a reviewer still got others
+   past them.
 4. **UI changes:** look at 375px, before and after, at each screen that
    changed: the actor's, and any other player's own live screen (the
    `drive-plan` skill). A watcher's copy is drawn from the actor's screen
