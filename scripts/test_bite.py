@@ -7,18 +7,23 @@ child process, and checks the exit status and that the file's bytes are back as
 they were. TEST commands here pass on the unbroken file, as bite.py requires.
 """
 
+import io
 import os
 import pathlib
 import signal
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 import unittest
+from unittest import mock
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent
 SCRIPT = SCRIPTS / "bite.py"
 REPO = SCRIPTS.parent
+sys.path.insert(0, str(SCRIPTS))
+import bite  # noqa: E402  (after the path tweak, to test stop() directly)
 ORIGINAL = b"alpha\nbeta = 1\ngamma\n"
 
 
@@ -134,6 +139,21 @@ class Restores(BiteCase):
         proc.communicate(timeout=30)
         self.assertRestored()
 
+    def assertJudgedNothing(self, command):
+        proc = self.start("beta = 1", "beta = 2", command)
+        _, err = proc.communicate(timeout=30)
+        self.assertEqual(proc.returncode, 2, msg=err)
+        self.assertIn("cannot be judged", err)
+        self.assertRestored()
+
+    def test_a_test_killed_from_outside_is_not_a_test_that_bites(self):
+        # The shell itself is killed (-9), and the file is the broken one at that moment.
+        self.assertJudgedNothing(f"if grep -q 'beta = 2' {self.file}; then kill -9 $$; fi")
+
+    def test_a_command_killed_inside_the_test_is_not_a_test_that_bites(self):
+        # The shell reports a command that a signal ended as 128 + the signal number.
+        self.assertJudgedNothing(f"if grep -q 'beta = 2' {self.file}; then sh -c 'kill -9 $$'; fi")
+
     def test_the_file_mode_survives(self):
         os.chmod(self.file, 0o755)
         self.run_bite("beta = 1", "beta = 2", self.holds("beta = 1"))
@@ -173,6 +193,143 @@ class Refuses(BiteCase):
                               capture_output=True, text=True)
         self.assertEqual(proc.returncode, 2)
         self.assertIn("usage", proc.stderr)
+
+
+class Unreaped:
+    """Stands in for the Popen of a test command that has already ended: stop() only
+    needs its pid (the process group) and a wait() that returns."""
+
+    def __init__(self, pid):
+        self.pid = pid
+
+    def wait(self, timeout=None):
+        return 0
+
+
+class StoppingAGroup(unittest.TestCase):
+    """stop() signals the test command's process group after it ends. A group whose
+    only members have finished but not been reaped (zombies) makes macOS's killpg
+    raise PermissionError, not ProcessLookupError. It happened with a TEST that
+    started the app's server in the background and killed it in an EXIT trap
+    without waiting for it. A PermissionError for a group that is still running
+    must not pass as stopped."""
+
+    def setUp(self):
+        self.helpers = []
+        self.addCleanup(self.reap_helpers)
+
+    def reap_helpers(self):
+        for helper in self.helpers:
+            helper.kill()
+            helper.wait()
+            helper.stdout.close()
+
+    def helper(self, code):
+        proc = subprocess.Popen([sys.executable, "-c", textwrap.dedent(code)],
+                                stdout=subprocess.PIPE, text=True, start_new_session=True)
+        self.helpers.append(proc)
+        return proc
+
+    def state(self, pid):
+        out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)],
+                             capture_output=True, text=True).stdout.strip()
+        return out
+
+    def test_a_group_of_unreaped_zombies_counts_as_stopped(self):
+        # The helper forks a child that leads a group of its own and exits at once;
+        # the helper never waits for it, so the group holds one zombie, as the item
+        # describes, and nothing else.
+        proc = self.helper("""
+            import os, time
+            pid = os.fork()
+            if pid == 0:
+                os.setpgid(0, 0)
+                os._exit(0)
+            print(pid, flush=True)
+            time.sleep(60)
+        """)
+        zombie = int(proc.stdout.readline())
+        for _ in range(100):
+            if self.state(zombie).startswith("Z"):
+                break
+            time.sleep(0.05)
+        self.assertTrue(self.state(zombie).startswith("Z"), "the helper's child never became a zombie")
+        bite.stop(Unreaped(zombie))  # raised PermissionError on macOS
+
+    def test_a_group_that_is_gone_counts_as_stopped(self):
+        done = subprocess.Popen(["true"], start_new_session=True)
+        done.wait()
+        bite.stop(done)
+
+    def test_a_refused_signal_to_a_group_still_running_is_not_stopped(self):
+        # The group is alive; killpg is made to say "not permitted", which is what
+        # it says for a group we may not signal. stop() must not report it stopped.
+        proc = self.helper("import time; time.sleep(60)")  # leads its own group
+        with mock.patch.object(bite.os, "killpg", side_effect=PermissionError(1, "Operation not permitted")):
+            with self.assertRaises(bite.CouldNotStop):
+                bite.stop(Unreaped(proc.pid))
+
+    def test_a_group_that_ps_cannot_list_is_not_called_stopped(self):
+        # With ps failing there is no proof the group is gone, so a refused signal stands.
+        refused = mock.patch.object(bite.os, "killpg", side_effect=PermissionError(1, "Operation not permitted"))
+        for failure in (subprocess.CompletedProcess(["ps"], 1, "", "boom"), OSError("no ps")):
+            ps = mock.patch.object(bite.subprocess, "run",
+                                   **({"side_effect": failure} if isinstance(failure, OSError)
+                                      else {"return_value": failure}))
+            with self.subTest(failure=failure), refused, ps, self.assertRaises(bite.CouldNotStop):
+                bite.stop(Unreaped(12345))
+
+    def refuse_after_the_baseline(self):
+        """killpg: fine for the baseline run's stop, refused for the broken run's, which
+        is the one that comes after the file was changed."""
+        calls = []
+
+        def killpg(_pgid, _sig):
+            calls.append(1)
+            if len(calls) == 1:
+                raise ProcessLookupError()
+            raise PermissionError(1, "Operation not permitted")
+
+        return mock.patch.object(bite.os, "killpg", side_effect=killpg)
+
+    def target(self):
+        target = pathlib.Path(tempfile.mkdtemp()) / "t.txt"
+        self.addCleanup(target.unlink, missing_ok=True)
+        target.write_bytes(ORIGINAL)
+        return target
+
+    def test_the_file_is_restored_when_the_test_cannot_be_stopped(self):
+        # The broken run happens, then its group cannot be stopped. restore() runs
+        # before stop(), so the file is back although bite raised.
+        target = self.target()
+        proc = self.helper("import time; time.sleep(60)")  # leads its own group
+        broken_seen = []
+
+        def start(_command):
+            broken_seen.append(target.read_bytes())
+            return Unreaped(proc.pid)
+
+        with mock.patch.object(bite, "start", side_effect=start), self.refuse_after_the_baseline(), \
+                self.assertRaises(bite.CouldNotStop):
+            bite.bite(str(target), "beta = 1", "beta = 2", "true")
+        self.assertEqual(broken_seen, [ORIGINAL, ORIGINAL.replace(b"beta = 1", b"beta = 2")])
+        self.assertEqual(target.read_bytes(), ORIGINAL)
+
+    def test_a_test_that_cannot_be_stopped_exits_2_and_says_so(self):
+        target = self.target()
+        proc = self.helper("import time; time.sleep(60)")
+        with mock.patch.object(bite, "start", side_effect=lambda _c: Unreaped(proc.pid)), \
+                self.refuse_after_the_baseline(), mock.patch.object(sys, "stderr", new=io.StringIO()) as err:
+            code = bite.main([str(target), "beta = 1", "beta = 2", "true"])
+        self.assertEqual(code, 2)
+        self.assertIn("could not stop", err.getvalue())
+        self.assertEqual(target.read_bytes(), ORIGINAL)
+
+    def test_a_listing_with_no_rows_is_not_proof_of_a_stopped_group(self):
+        refused = mock.patch.object(bite.os, "killpg", side_effect=PermissionError(1, "Operation not permitted"))
+        empty = mock.patch.object(bite.subprocess, "run", return_value=subprocess.CompletedProcess(["ps"], 0, "", ""))
+        with refused, empty, self.assertRaises(bite.CouldNotStop):
+            bite.stop(Unreaped(12345))
 
 
 class ThroughMake(BiteCase):

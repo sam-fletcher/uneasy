@@ -323,7 +323,7 @@ test('conscripting a character: no preview card, the form is headed in gold, the
 		// the new piece, in deep gold, and nothing around the form is boxed.
 		await expect(panel.locator('.acf-preview')).toHaveCount(0);
 		const heading = panel.locator('.acf-heading');
-		await expect(heading).toHaveText(/New peer/i);
+		await expect(heading).toHaveText(/New\s+peer/i);
 		expect((await paint(heading)).color).toBe(await resolve(page, '--color-text-gold'));
 		expect((await paint(panel.locator('.acf'))).borderWidth).toBe('0px');
 

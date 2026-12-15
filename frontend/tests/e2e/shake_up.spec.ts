@@ -166,8 +166,8 @@ test('a two-round spend: announce, sealed picks, a pick taken back, a second rou
 		await expect(page.locator('.spend-panel')).toBeVisible();
 		await expect(page.locator('.spend-phrase')).toContainText('announced: Take a peer asset');
 	}
-	await expect(stepHeading(spender)).toHaveText(/^Waiting on .*\. React to the choice$/);
-	await expectHeading(reactA, /^Your move.*\. React to the choice$/);
+	await expect(stepHeading(spender)).toHaveText(/^Waiting\s+on\s+.*\.\s+React\s+to\s+the\s+choice$/);
+	await expectHeading(reactA, /^Your\s+move.*\.\s+React\s+to\s+the\s+choice$/);
 
 	// The reactor's sections, in the decided order, and no "round" until a second one opens.
 	const subs = await reactA.locator('.spend-panel .sub-heading').allTextContents();
@@ -220,7 +220,7 @@ test('a two-round spend: announce, sealed picks, a pick taken back, a second rou
 	await expect(more(reactA)).toBeDisabled();
 	await expect(reactA.locator('.react-controls .picked')).toHaveText('You picked: raise by 2.');
 	await expect(liveLine(reactA)).toHaveAttribute('data-moves', 'solid:0..2');
-	await expect(stepHeading(reactA)).toHaveText(/^Waiting on .*\. React to the choice$/);
+	await expect(stepHeading(reactA)).toHaveText(/^Waiting\s+on\s+.*\.\s+React\s+to\s+the\s+choice$/);
 	// The done button is a green OUTLINE (owner, 2026-12-04): no fill, a green border, green words.
 	// (polled: the button's colour transitions in)
 	const green = await resolveToken(reactA, '--color-success');
@@ -282,7 +282,7 @@ test('a two-round spend: announce, sealed picks, a pick taken back, a second rou
 	const pay = spender.getByRole('button', { name: 'Pay 1 more' });
 	await expect(pay).toBeVisible();
 	await expect(spender.getByRole('button', { name: 'Abandon' })).toBeVisible();
-	await expect(stepHeading(spender)).toHaveText(/^Your move\. Pay or abandon the choice$/);
+	await expect(stepHeading(spender)).toHaveText(/^Your\s+move\.\s+Pay\s+or\s+abandon\s+the\s+choice$/);
 	const payLine = spender.locator('.cost-line[data-kind="pay"]');
 	await expect(payLine).toHaveAttribute('data-lo', '0');
 	await expect(payLine).toHaveAttribute('data-hi', '2');

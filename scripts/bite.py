@@ -19,9 +19,11 @@ Exit status:
   0  TEST passed on the unbroken file and failed on the broken one: it bites;
   1  TEST passed on both: the test does not bite;
   2  the broken run never happened: bad arguments, FILE unreadable, FROM not
-     found exactly once, or TEST failed on the unbroken file.
+     found exactly once, or TEST failed on the unbroken file; or the broken
+     run could not be judged: TEST was ended by a signal, or its processes
+     could not be stopped (they may still be running).
 The file is restored on every path, including an interrupt (SIGINT, SIGTERM,
-SIGHUP) and a TEST that cannot start. TEST runs in a shell, from the current
+SIGHUP), a TEST that cannot start and one that cannot be stopped. TEST runs in a shell, from the current
 directory, with its output left on the terminal.
 """
 
@@ -50,6 +52,14 @@ def break_file(original, old, new):
     return original.replace(old, new)
 
 
+def _ended_by_signal(code):
+    """Whether TEST's exit status says a signal ended it, rather than a failed check:
+    negative when the shell itself was killed, 128 + the signal number (up to 159)
+    when the shell reports a command that was (a `kill -9`, the OOM killer, a crash).
+    A test that was killed has not shown that it fails on the broken file."""
+    return code < 0 or 129 <= code <= 159
+
+
 def _raise_on_signal(signum, _frame):
     raise KeyboardInterrupt(f"signal {signum}")
 
@@ -61,20 +71,60 @@ def start(command):
     return subprocess.Popen(command, shell=True, start_new_session=True)
 
 
-def stop(child):
-    """Stop the child's process group, if anything in it is still running: ask, give
-    it a few seconds, then insist."""
+class CouldNotStop(Exception):
+    """TEST's process group may still be running: the signal was refused and a
+    member is alive. Not the same as a finished group, so it is never ignored."""
+
+
+def _group_running(pgid):
+    """Whether any process in group `pgid` is alive. A finished process that has not
+    been reaped (a zombie, state Z) does not count. If `ps` cannot say, assume
+    something is running: a group is only called stopped when that is shown."""
     try:
-        os.killpg(child.pid, signal.SIGTERM)
+        listing = subprocess.run(["ps", "-axo", "pgid=,stat="], capture_output=True,
+                                 text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return True
+    if listing.returncode != 0:
+        return True
+    rows = 0
+    for line in listing.stdout.splitlines():
+        fields = line.split()
+        if len(fields) != 2:
+            continue
+        rows += 1
+        if fields[0] == str(pgid) and not fields[1].startswith("Z"):
+            return True
+    # A listing with no rows at all is not a listing: ps cannot even see itself.
+    return rows == 0
+
+
+def _signal_group(pgid, sig):
+    """Send `sig` to group `pgid`. Nothing to signal is fine. On macOS killpg raises
+    PermissionError, not ProcessLookupError, for a group whose members have all
+    finished but not been reaped (seen when TEST started the app's server in the
+    background and killed it in an EXIT trap without waiting for it); that is
+    fine too. The same error for a group with a live member means it could not be
+    stopped, and raises CouldNotStop."""
+    try:
+        os.killpg(pgid, sig)
     except ProcessLookupError:
         pass
+    except PermissionError as err:
+        if _group_running(pgid):
+            raise CouldNotStop(f"not permitted to signal process group {pgid}, and a process "
+                               "in it is still running") from err
+
+
+def stop(child):
+    """Stop the child's process group, if anything in it is still running: ask, give
+    it a few seconds, then insist. Raises CouldNotStop if the group is running and
+    cannot be signalled."""
+    _signal_group(child.pid, signal.SIGTERM)
     try:
         child.wait(timeout=5)
     except subprocess.TimeoutExpired:
-        try:
-            os.killpg(child.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        _signal_group(child.pid, signal.SIGKILL)
         child.wait()
 
 
@@ -125,6 +175,10 @@ def bite(path, old, new, command):
         if child is not None:
             stop(child)
 
+    if _ended_by_signal(code):
+        print(f"bite: TEST was ended by a signal (exit {code}) with the file broken, not by "
+              "failing: the result cannot be judged", file=sys.stderr, flush=True)
+        return REFUSED
     if code == 0:
         print("bite: the test PASSED with the file broken: it does not bite", flush=True)
         return DOES_NOT_BITE
@@ -142,6 +196,9 @@ def main(argv=None):
         return bite(*args)
     except Refused as err:
         print(f"bite: refused: {err}", file=sys.stderr)
+        return REFUSED
+    except CouldNotStop as err:
+        print(f"bite: could not stop the test: {err}", file=sys.stderr)
         return REFUSED
     except KeyboardInterrupt:
         print("bite: interrupted", file=sys.stderr)

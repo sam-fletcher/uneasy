@@ -51,7 +51,7 @@ async function openTable(page: Page, ctxRequest: Page['request']) {
 	const { game_id } = await seed.json();
 	track(game_id);
 	await page.goto(`/table/${game_id}`);
-	await expect(tableTitle(page)).toHaveText(/^Row \d+/);
+	await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 }
 
 test('a sheet closes when swiped down, and the touch rules hold', async ({ browser }) => {

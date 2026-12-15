@@ -46,8 +46,8 @@ test('seeded main_event game renders the main-event view for both players', asyn
 	await Promise.all([alicePage.goto(`/table/${game_id}`), bobPage.goto(`/table/${game_id}`)]);
 
 	// Both clients land directly in main_event — no lobby pass-through.
-	await expect(tableTitle(alicePage)).toHaveText(/^Row \d+/);
-	await expect(tableTitle(bobPage)).toHaveText(/^Row \d+/);
+	await expect(tableTitle(alicePage)).toHaveText(/^Row\s+\d+/);
+	await expect(tableTitle(bobPage)).toHaveText(/^Row\s+\d+/);
 
 	// MainEventView mounts on both sides.
 	await expect(alicePage.locator('.main-event-view')).toBeVisible();

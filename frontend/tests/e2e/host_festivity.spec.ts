@@ -433,9 +433,12 @@ test('an insisted mar pauses the event: nobody else rolls, opts out, insists or 
 	});
 	expect(settle.status(), await settle.text()).toBe(200);
 	await expect(dave.getByRole('button', { name: 'Roll', exact: true })).toBeEnabled();
-	await expect(stepHeading(bob)).toHaveText(/^Waiting on (carol and dave|dave and carol)\. The festivity$/, {
-		timeout: 10_000,
-	});
+	await expect(stepHeading(bob)).toHaveText(
+		/^Waiting\s+on\s+(carol\s+and\s+dave|dave\s+and\s+carol)\.\s+The\s+festivity$/,
+		{
+			timeout: 10_000,
+		},
+	);
 	expect((await act(g, 'dave', planID, 'guest-roll', { action: 'opt_out' })).status()).toBe(200);
 });
 

@@ -102,7 +102,7 @@ test('the meeting is written, not defaulted: both boxes start empty, the prepare
 
 	await keep(aliceSec).click();
 	// Alice is no longer owed, so she watches bob's own screen (a copy: greyed, buttons doing nothing).
-	await expect(stepHeading(alice)).toHaveText(/^Waiting on /);
+	await expect(stepHeading(alice)).toHaveText(/^Waiting\s+on\s+/);
 	for (const who of ['bob', 'carol'] as const) {
 		await expect
 			.poll(() => frames[who].some((f) => f.includes('liaise.keep_secret_submitted')), {

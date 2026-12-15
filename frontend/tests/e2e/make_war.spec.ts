@@ -297,7 +297,9 @@ test('cost of battle: owed per opponent, shown in the play area to everyone, and
 		'alice against bob',
 	]);
 	// The payer is told it is their turn and given the form; the rest are told who.
-	await expect(stepHeading(pages.carol)).toContainText(/^Your move(?: · also .+)?\. Pay the cost of battle$/);
+	await expect(stepHeading(pages.carol)).toContainText(
+		/^Your\s+move(?:\s+·\s+also\s+.+)?\.\s+Pay\s+the\s+cost\s+of\s+battle$/,
+	);
 	await expect(costForm(pages.carol)).toBeVisible();
 	await expectWaitingOn(pages.carol, ['carol'], 'carol');
 	for (const who of ['alice', 'bob'] as Who[]) {
@@ -364,7 +366,7 @@ test('cost of battle: paying by breaking tears the marginalia, hands the turn on
 	await expect.poll(async () => (await assetNamed(g, "carol's holding")).marginalia[0].is_torn).toBe(true);
 	// She is now clear, so the next payer is bob, and everyone is told.
 	await expect.poll(() => frontPayer(g)).toBe('bob');
-	await expect(stepHeading(bob)).toContainText(/^Your move(?: · also .+)?\. Pay the cost of battle$/);
+	await expect(stepHeading(bob)).toContainText(/^Your\s+move(?:\s+·\s+also\s+.+)?\.\s+Pay\s+the\s+cost\s+of\s+battle$/);
 	await expect(stepHeading(alice)).toContainText('Waiting on bob. Pay the cost of battle');
 	await expect(stepHeading(carol)).toContainText('Waiting on bob. Pay the cost of battle');
 	await expectWaitingOn(alice, ['bob'], 'alice');
@@ -421,7 +423,7 @@ test('cost of battle: leverage two pays it, and once every cost is paid the row 
 		asset_id_2: await leverage("bob's resource"),
 	});
 	expect(await frontPayer(g)).toBe('bob');
-	await expect(stepHeading(bob)).toContainText(/^Your move(?: · also .+)?\. Pay the cost of battle$/);
+	await expect(stepHeading(bob)).toContainText(/^Your\s+move(?:\s+·\s+also\s+.+)?\.\s+Pay\s+the\s+cost\s+of\s+battle$/);
 	await pay('bob', {
 		opponent_id: g.ids.carol,
 		choice: 'break_asset',
@@ -471,7 +473,9 @@ test('peace: the bar names the voters, a rejection is announced and returns the 
 	}
 	// The heading says what is asked, a vote and not a payment, to the voters and
 	// to the proposer alike (the row state is still "pay the cost of battle").
-	await expect(stepHeading(alice)).toContainText(/^Your move(?: · also .+)?\. Vote on the peace proposal$/);
+	await expect(stepHeading(alice)).toContainText(
+		/^Your\s+move(?:\s+·\s+also\s+.+)?\.\s+Vote\s+on\s+the\s+peace\s+proposal$/,
+	);
 	await expect(stepHeading(carol)).toContainText('Vote on the peace proposal');
 	await expect(stepHeading(carol)).not.toContainText('Pay the cost of battle');
 	// Each voter sees themselves as "You" and the other by name.
@@ -497,7 +501,9 @@ test('peace: the bar names the voters, a rejection is announced and returns the 
 	expect((await warState(g)).status).toBe('active');
 	await expectLogged(g, 'rejected');
 	// The gate is back with the payer.
-	await expect(stepHeading(carol)).toContainText(/^Your move(?: · also .+)?\. Pay the cost of battle$/);
+	await expect(stepHeading(carol)).toContainText(
+		/^Your\s+move(?:\s+·\s+also\s+.+)?\.\s+Pay\s+the\s+cost\s+of\s+battle$/,
+	);
 	await expectWaitingOn(alice, ['carol'], 'alice');
 });
 

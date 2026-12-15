@@ -64,7 +64,7 @@ async function device(
 
 async function open(page: Page, gameID: number) {
 	await page.goto(`/table/${gameID}`);
-	await expect(tableTitle(page)).toHaveText(/^Row \d+/);
+	await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 }
 
 /** Opens the table on the phone and waits out the page's own one-shot look at

@@ -62,7 +62,7 @@ test('the heading carries no number, and an opened Titles tile leads with its ow
 	const first = alice.page.locator('.choice-detail .detail-card-row').first();
 	await expect(first).toContainText('An artifact no claim can take');
 	await expect(first).not.toContainText(/\b(you|your|yours)\b/i);
-	await expect(first.locator('.detail-track')).toHaveText(/^\+\d+ ESTEEM$/);
+	await expect(first.locator('.detail-track')).toHaveText(/^\+\d+\s+ESTEEM$/);
 	await shot(alice.page, 'score-updates-own-row');
 	for (const s of Object.values(seats)) await s.ctx.close();
 });
@@ -220,13 +220,13 @@ test('a claimed tile reads "held by", and no board line says who is level while 
 	await expect(detail).toContainText('Claimed by alice');
 	const text = (await detail.locator('.detail-card-text').allTextContents()).join(' | ');
 	expect(text).toMatch(/held by\s+alice/i);
-	expect(text).not.toMatch(/now held/i);
+	expect(text).not.toMatch(/now\s+held/i);
 	// A claimed tile draws its own-asset row with the track word and no number, as its card rows do.
 	const own = detail.locator('.detail-card-row').first();
 	await expect(own.locator('.detail-track')).toHaveText('ESTEEM');
 	// It names the asset the claim made and who owns it; the card rows say "held by" (a held asset can still
 	// change hands, an owned one can't).
-	await expect(own.locator('.detail-card-text')).toHaveText(/The Monarch Holdfast a\s+—\s+owned by\s+alice/);
+	await expect(own.locator('.detail-card-text')).toHaveText(/The\s+Monarch\s+Holdfast\s+a\s+—\s+owned\s+by\s+alice/);
 	await expect(own.locator('.detail-card-text')).not.toContainText(/held\s+by/i);
 	await shot(bob.page, 'score-updates-held-by');
 
