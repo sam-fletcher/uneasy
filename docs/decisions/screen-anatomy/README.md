@@ -53,4 +53,5 @@ Paths starting `archive/` or `design/`, and a bracketed source such as `[PLANNIN
 - The "Laws, rumors and tones" link beside a writing field → [Laws, rumors and tones while writing (owner, 2026-12-12)](laws-rumors-and-tones-while-writing.md)
 - Where a Play step's finishing main button sits → [A Play step's final main button is centred (owner, 2026-12-12)](a-play-steps-final-main-button-is-centred.md)
 - Showing Seek Answers' truths on the Public Record → [Seek Answers' truths join the Rumors tab (owner, 2026-12-13)](seek-answers-truths-join-the-rumors-tab.md)
+- Touching a Prologue claim's step order, step titles or opening sentence; a new asset's name placeholder; the headings and "?" on the Public Record's tabs; the Prologue's row; or any words saying what laws and rumors are, Help's included → [Laws and rumors explained (owner, 2026-12-15)](laws-and-rumors-explained.md)
 - What these rulings left open: a one-line war entry cost, the animation pass → [Still open](still-open.md)
