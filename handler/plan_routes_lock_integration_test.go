@@ -329,3 +329,33 @@ func TestFinalizePlanResolution_SecondCloseAnnouncesNothing(t *testing.T) {
 	require.NoError(t, autoCompleteIfDone(context.Background(), h.q, h.manager, planID))
 	assert.Len(t, h.logBodies("plan.resolved.mar"), 1, "announced once")
 }
+
+// The close is one store: the conditional update commits the result, and what follows
+// (the reload, the festivity refresh, the log line) cannot undo it. So a close whose
+// later reads fail still announces, once, and a retry (which finds the plan resolved)
+// announces nothing more. The plain SetPlanResult must not be written a second time:
+// were it to fail, the plan would be resolved and nobody told.
+func TestFinalizePlanResolution_LaterQueriesFailStillAnnounces(t *testing.T) {
+	for _, query := range []string{"GetPlanByID", "SetPlanResult"} {
+		t.Run(query, func(t *testing.T) {
+			h := newPlanLifecycle(t, 3)
+			planID, actorIdx, margs, _ := srMarWithBothSteps(t, h)
+			code, body := h.post(actorIdx, srPath(planID, "break-target"), map[string]any{"marginalia_id": margs[0]})
+			require.Equalf(t, http.StatusOK, code, "break-target: %v", body)
+			plan := planOf(t, h, planID)
+			require.Equal(t, model.PlanResolving, plan.Status, "hide-source is still owed")
+			broken := dbgen.New(&failingQuery{pool: h.pool, name: query})
+
+			closed, err := finalizePlanResolution(context.Background(), broken, h.manager, plan, marOutcome)
+
+			require.NoError(t, err)
+			assert.True(t, closed)
+			assert.Equal(t, model.PlanResolved, planOf(t, h, planID).Status, "stored")
+			assert.Len(t, h.logBodies("plan.resolved.mar"), 1, "announced once")
+			closed, err = finalizePlanResolution(context.Background(), h.q, h.manager, plan, marOutcome)
+			require.NoError(t, err)
+			assert.False(t, closed, "a retry finds it resolved")
+			assert.Len(t, h.logBodies("plan.resolved.mar"), 1, "and announces nothing more")
+		})
+	}
+}

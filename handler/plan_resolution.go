@@ -509,18 +509,15 @@ func planResultString(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) s
 func finalizePlanResolution(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan *dbgen.Plan, resultStr string,
 ) (bool, error) {
-	n, err := q.SetPlanResultIfResolving(ctx, dbgen.SetPlanResultIfResolvingParams{
+	closed, err := setPlanResultIfResolving(ctx, q, dbgen.SetPlanResultIfResolvingParams{
 		ID: plan.ID, Result: storedPlanResult(resultStr),
 	})
-	if err != nil {
+	if err != nil || !closed {
 		return false, err
 	}
-	if n == 0 {
-		return false, nil
-	}
-	if err := resolvePlan(ctx, q, manager, plan, resultStr); err != nil {
-		return true, err
-	}
+	// The conditional update was the one store: nothing after it can fail the close,
+	// so a retry that finds the plan resolved cannot be the one to announce it.
+	announceStoredResolution(ctx, q, manager, plan, resultStr)
 	broadcastRowState(ctx, q, manager, plan.GameID)
 	return true, nil
 }
@@ -552,9 +549,18 @@ func resolvePlan(
 	); err != nil {
 		return err
 	}
-	// The result is stored, so the plan is resolved whatever happens next: a
-	// failed reload must not skip the announcement, or the table would hold a
-	// resolved plan nobody was told about. Announce with the plan as we have it.
+	announceStoredResolution(ctx, q, manager, plan, result)
+	return nil
+}
+
+// announceStoredResolution is the tail of every close, after the result is stored:
+// reload the plan into *plan and announce the resolution. The result is stored, so
+// the plan is resolved whatever happens next: a failed reload must not skip the
+// announcement, or the table would hold a resolved plan nobody was told about.
+// Announce with the plan as we have it.
+func announceStoredResolution(
+	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan *dbgen.Plan, result string,
+) {
 	refreshed, err := q.GetPlanByID(ctx, plan.ID)
 	if err != nil {
 		loggerFromContext(ctx).WarnContext(ctx,
@@ -564,7 +570,6 @@ func resolvePlan(
 	}
 	*plan = refreshed
 	announcePlanResolved(ctx, q, manager, refreshed, result)
-	return nil
 }
 
 // announcePlanResolved tells the clients and the action log that a plan has

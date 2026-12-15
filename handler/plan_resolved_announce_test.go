@@ -24,6 +24,12 @@ var setPlanResultAllowed = map[string]string{
 		"liaison finishes in one commit, then calls announcePlanResolved after it",
 }
 
+// setPlanResultCalls are the ways to store a plan's result: the query and its wrapper, for
+// the plain store and the conditional one finalizePlanResolution closes with.
+var setPlanResultCalls = []string{
+	".SetPlanResult(", "setPlanResult(", ".SetPlanResultIfResolving(", "setPlanResultIfResolving(",
+}
+
 func TestPlansResolveThroughResolvePlan(t *testing.T) {
 	entries, err := os.ReadDir(".")
 	if err != nil {
@@ -41,7 +47,10 @@ func TestPlansResolveThroughResolvePlan(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}
-		direct := strings.Contains(string(src), ".SetPlanResult(") || strings.Contains(string(src), "setPlanResult(")
+		direct := false
+		for _, call := range setPlanResultCalls {
+			direct = direct || strings.Contains(string(src), call)
+		}
 		assert.False(t, direct,
 			"%s calls SetPlanResult directly; close the plan with resolvePlan so the event and the log line go with it",
 			name)
