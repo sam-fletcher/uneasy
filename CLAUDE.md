@@ -101,8 +101,9 @@ than guessing — the `grilling` skill shows how to ask.
   start-up check, house rules, verification bar, tracker, git.
   `test-worktree` and `drive-plan` cover how to verify.
 - **Each work session deletes or edits its own item file in
-  [docs/work/next/](docs/work/next/), and adds a file per new item, finding
-  it didn't fix, or owner question, on its own branch**, so all of it merges
+  [docs/work/next/](docs/work/next/), and adds a file per new item, per
+  unfixed finding that earns one ([docs/work/README.md](docs/work/README.md)),
+  and per owner question, on its own branch**, so all of it merges
   with its code and can't drift from it. Its PR body is its record and
   names each new file (the `pr` skill).
 - **Shared lists stay merge-safe.** The reason is merge conflicts: when

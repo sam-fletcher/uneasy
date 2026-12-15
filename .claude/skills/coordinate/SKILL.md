@@ -35,8 +35,8 @@ and at the start of the session:
 
 0. **Read every report first.** List the linked sessions
    (`list_sessions {"linked": true}`). Handle each idle one whose last
-   report you haven't acted on: review its draft PR, answer its question or
-   pass it to the owner. A session's message queues while you're busy and
+   report you haven't acted on: review its draft PR, answer its approach or
+   question, or pass it to the owner. A session's message queues while you're busy and
    can arrive as a note you skim past. The owner had to point one out three
    times in one session (a board's message about its PR, a review request,
    three sessions left idle). A session that stops at a limit its brief set
@@ -57,6 +57,11 @@ and at the start of the session:
    doesn't need that code (§2, "Blocked only where it can't be written").
    Only what truly can't be written waits, stacked on the PR once it passes
    your review, or in a standby session (§2).
+   **Except items found by the PRs now open,** in review or by their sessions.
+   Don't start one until those PRs have merged, unless it loses or leaks
+   something or leaves a game stuck. Then offer the owner the list. Following
+   each finding as it came took the tracker from 19 items to 36 in three days
+   and had eleven PRs open at once, several stacked.
 3. **Tell the owner what follows.** For each PR waiting on them, say what its
    merge unblocks. For a design PR, that's: merge, then its build items start.
 
@@ -250,6 +255,17 @@ session only checks the ones it's told about:
   (owner, 2026-12-02: watcher shots were crowding out before/after.)
 - **The reading of any rule**, settled in the brief rather than left to the
   session, with the ruling cited by name.
+- **The cause, not the case.** Before writing a brief for a fault, look for the
+  same shape in the recurring bug shapes and the last few merged PRs. The second
+  time, say so in the brief. The third time, brief one piece on the cause: nine
+  PRs (#494 to #519) each taught one more screen which of two answers was newer.
+- **The approach first,** for anything that turns on timing or several players at
+  once (owner, 2026-12-15): which of two answers is newer, two taps, a request cut
+  off, a step that must change in one frame. Ask the session to stop before the
+  code and message you its approach (`work-session` §1). Read it against the code,
+  and send it to an Opus reviewer when it adds a mechanism or changes one that
+  others use. Then tell the session to build.
+  #508 and #509 each found their approach only after two or more reviews.
 - **The size, when the ruling sounds small.** If the owner's change sounds
   like a few lines but the brief won't be, tell the owner the likely size
   and why before starting it: a value written in several places, a stored

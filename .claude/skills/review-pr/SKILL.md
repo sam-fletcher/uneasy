@@ -59,7 +59,7 @@ Then the judgement checks:
 - **Commits** follow the `commit` skill: logical, and real decisions carry
   their reason.
 - **Tracker:** the item's file in `docs/work/next/` is deleted or updated,
-  each owner question and each finding the session didn't fix has its own
+  each owner question and each finding that earns an item has its own
   file, For the owner names every one, and the PR edits no other entry's
   file (that would bring back the shared-file conflicts). Read its
   FLAG lines: an edit to another entry's file is fine only when this PR's
@@ -114,7 +114,31 @@ origin/main...origin/<branch>`, and never checks a branch out in the main
 checkout (the git guard refuses it; the dev containers serve that
 checkout, and a reviewer once detached its HEAD). A `git archive` copy in the
 scratchpad is fine to run and break. Ask for under 600 words,
-per axis, sorting findings into **must fix** and **judgement call**.
+per axis, sorting findings into **must fix** and **judgement call** by the bar
+below, and saying for each whether `main` does it too.
+
+**The bar.** Give it to every reviewer. A finding is a **must fix** when:
+
+- the PR misses its brief, or breaks a game rule, a ruling, or a house or
+  public-repo rule;
+- it makes something worse than `main`, in a way a player would notice in
+  ordinary play. A phone that slept, one bad connection (slow answers and failed
+  requests together), two taps and two players at once are all ordinary; two
+  unrelated failures at the same moment are not;
+- it loses, leaks or wrongly changes something (a move, a secret, typed words),
+  or leaves a game stuck, however rarely;
+- a fix has neither a test that fails without it nor a stated reason it can't
+  have one, or a check the PR adds or changes passes on what it claims to catch,
+  written as someone might by accident;
+- text it adds or changes is false (a comment, a doc, copy), or contradicts
+  another instruction.
+
+Everything else is a **judgement call**, and so is a fault `main` already has,
+unless the PR claims to fix it. A judgement call alone never sends a PR back.
+§5 says where each one goes, so none is lost.
+
+The reason: from #503 to #519 each reviewer drew this line alone, and the owner
+asked for one (2026-12-15).
 
 **Brief.** Pass it the brief. "What the brief asked for that is missing or
 partial; what the diff does that wasn't asked for (scope creep — the
@@ -189,7 +213,13 @@ Report the axes **side by side**, not merged into one ranking, then:
   confirms the reviewer's claim. A reviewer once claimed a watcher problem
   in a round that has no watcher, and the session spent a round trip
   disproving it.
-- **Any must-fix** → send the findings to the work session that wrote it,
+- **A must-fix in the third read, in the same mechanism earlier rounds fixed** →
+  don't send it back as one more fix. The approach is probably wrong, not the
+  details: ask the session for a simpler one first (`coordinate` §3, "The
+  approach first"). #508's fourth round replaced four special cases with one
+  value.
+- **Any must-fix** → send the findings to the work session that wrote it, and
+  only those judgement calls that are worth another read,
   paraphrasing anything private: `SendMessage` to the session id you got
   when you started it. Its context survives its final report. It fixes,
   tidies its history, force-pushes and reports back; then the next bullet.
@@ -197,7 +227,8 @@ Report the axes **side by side**, not merged into one ranking, then:
   reviewer, every time** (owner, 2026-12-15), whoever found the fault and
   however late the round. `SendMessage` the same reviewer, whose context
   survives too, with the diff since the head it read, what the fix claims,
-  and the ways it might fail. (No reviewer yet, or it can't be resumed: start
+  and the ways it might fail. Ask about that diff and what it could break, not
+  for another sweep of the whole PR. (No reviewer yet, or it can't be resumed: start
   one on that diff.) Read alone only what can't change behaviour: wording,
   docs, comments and added tests that §3 wouldn't send to a reviewer,
   import-only conflicts, and a rebase `git range-diff` shows unchanged. Any
@@ -219,7 +250,10 @@ Report the axes **side by side**, not merged into one ranking, then:
   ```
 
   The comment is public: per axis, one line on what was checked and the
-  verdict, plus the judgement calls worth the owner's eye. Paraphrase
+  verdict, plus every judgement call, a line each, those worth the owner's eye
+  first. One that earns an item ([docs/work/README.md](../../../docs/work/README.md),
+  "What earns an item") is filed by the session if the PR is going back anyway,
+  and otherwise by you, in your next setup PR; the line names the file. Paraphrase
   rules findings; never cite the private files. (GitHub won't let the
   account that opened a PR approve it, and every session uses the owner's
   account, so a comment stands in for an approval.)

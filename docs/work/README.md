@@ -56,12 +56,32 @@ the same lines.
 The repo is public: keep rulebook quotes short (`CLAUDE.md` has the rule),
 and copy nothing in from the private folder.
 
+## What earns an item
+
+A finding gets a file in `next/` when at least one of these is true:
+
+- a player could realistically meet it. Phones that sleep, slow connections, two
+  taps and two players at once are all ordinary play;
+- it can lose, leak or wrongly change something, or leave a game stuck, however
+  rarely;
+- it would mislead the next person to work there: a check that can't fail, a
+  comment that says the wrong thing.
+
+Search `next/` first: if an item already covers the same cause, don't file a
+second. A finding that earns no file gets a line in the PR that found it, naming
+the item that covers it if there is one.
+
+The reason: in three days in December 2026 the list went from 19 items to 36,
+many of them found by reading the code, not by anyone playing. A list that long
+hides what matters.
+
 ## A work session's record is its PR
 
 Work sessions used to commit a hand-over note to `notes/`. Nothing read one
 after its PR merged, and its sections repeated the PR body, so the PR body
 is now the record (the `pr` skill gives its sections). What a session
-noticed and didn't fix becomes an item in `next/`, so it gets picked up.
+noticed and didn't fix becomes an item in `next/` if it earns one (above), so it
+gets picked up.
 
 A coordinator's hand-over is different: the next coordinator on the same
 topic reads it. It goes in `coord/<date>-<topic>.md` with the topic in its
