@@ -1,8 +1,8 @@
 # Motion & the deck
 
 **Reduced motion.** Every animation and transition needs a
-`@media (prefers-reduced-motion: reduce)` guard, written in the same file as
-the keyframes so the two can't drift. The rule the guards follow
+`@media (prefers-reduced-motion: reduce)` guard in the same file
+(`reducedMotionGuard.test.ts` fails a file without one). The rule the guards follow
 (`adr/PROLOGUE_UX_ROUND2_PLAN.md` §3c, owner's ruling 2026-08-04): `reduce`
 removes **motion**, not **feedback**. A guarded interaction still scrolls to
 its target, still changes state, still shows its confirmation — it just
