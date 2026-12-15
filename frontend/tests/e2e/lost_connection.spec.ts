@@ -1,6 +1,6 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type Browser, type Page } from './fixtures';
 import { afterTwoFrames, cleanupGameAfterEach, openPane } from './helpers';
-import { playerContext } from './helpers/endgame';
+import { playerContext, seedGame } from './helpers/endgame';
 import { playTurnScene } from './helpers/turn_scene';
 import { E2E } from './baseUrl';
 
@@ -216,6 +216,33 @@ test('a table whose account check failed asks again, and fills in without a relo
 	await page.getByRole('button', { name: /Turn on notifications/ }).click();
 	await page.getByRole('button', { name: 'Enable notifications' }).click();
 	await expect.poll(() => page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBe(1);
+
+	await aliceCtx.close();
+});
+
+// The Shake-Up turns on its open roll. The table's load used to swallow a failed read of it
+// and go on, so a first load with that one read failing drew a Shake-Up with no roll, said
+// nothing and never asked again (the roll events only patch a roll that is on screen). Now
+// the failed read fails the load, which the connection tries again by itself.
+test('a Shake-Up table whose roll read failed asks again, and brings the roll without a reload', async ({
+	browser,
+}) => {
+	const seeded = await seedGame({ phase: 'shake_up', players: ['alice', 'bob', 'carol'] });
+	track(seeded.game_id);
+	const aliceCtx = await playerContext(browser, 'alice');
+	const page = await aliceCtx.newPage();
+	const roll = page.getByRole('region', { name: 'Dice roll' });
+
+	await flakyConnection(page, /\/rolls\/active/);
+	await page.goto(`/table/${seeded.game_id}`);
+	await expect.poll(() => dropped(page)).toBeGreaterThan(0);
+	await expect(page.getByText(OFFLINE)).toBeVisible();
+	await expect(roll).toHaveCount(0);
+
+	// Nothing is tapped or reloaded: the connection's own next try reads it again.
+	await restore(page);
+	await expect(roll).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByText(OFFLINE)).toHaveCount(0);
 
 	await aliceCtx.close();
 });

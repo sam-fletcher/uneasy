@@ -1387,14 +1387,15 @@
 				// DiceRollPanel a literal empty votes array.
 				// Parallel for the same reason as the round above: these two are
 				// independent, and serialising them cost an extra ~390ms hop in the
-				// endgame. Each stays individually tolerated, so one failing still
-				// leaves the other's result on screen.
+				// endgame. The record is tolerated, so its failing still leaves the
+				// roll on screen. The roll is not: it is what the Shake-Up turns on,
+				// and a failed read of it that was swallowed left a first load with no
+				// roll, nothing said and no second try (the events only patch a roll
+				// that is already on screen). Failing here keeps what the page holds,
+				// and the connection tries the whole load again, as it does for the
+				// plans in the Main Event above.
 				const [, endRecord] = await Promise.all([
-					syncActiveRoll(
-						wsCtx,
-						getActiveRollForGame(gameID).catch(() => null),
-						{ votes: false },
-					) /* tolerate; RollCreated/RollResolved WS events keep this in sync */,
+					syncActiveRoll(wsCtx, getActiveRollForGame(gameID), { votes: false }),
 					getFullRecord(gameID).catch(() => null) /* tolerate; the sidebar just shows what's already loaded */,
 				]);
 				if (endRecord) recordRows = endRecord.rows;

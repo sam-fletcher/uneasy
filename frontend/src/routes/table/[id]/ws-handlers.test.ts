@@ -3,6 +3,8 @@ import {
 	handleWSMessage,
 	readActiveScene,
 	readPlans,
+	ROLL_FETCH_TRIES,
+	ROLL_RETRY_MS,
 	startResync,
 	syncActiveRoll,
 	type WSContext,
@@ -909,14 +911,53 @@ describe('asset.taken', () => {
 	});
 });
 
+describe('asset.updated', () => {
+	const notes = [{ id: 5, text: 'a note', is_torn: false }];
+	const held = { id: 1, name: 'Old name', is_leveraged: false, marginalia: notes, secret_count: 2 };
+
+	it('replaces what it knows of an asset the server sent whole', () => {
+		const ctx = makeCtx({ assets: [held] as never });
+		const fresh = [{ id: 5, text: 'a note', is_torn: true }];
+		handleWSMessage(ctx, {
+			type: EventTypes.AssetUpdated,
+			payload: { asset: { ...held, name: 'New name', marginalia: fresh, secret_count: 3 } },
+		});
+		expect(ctx.assets[0]).toMatchObject({ name: 'New name', marginalia: fresh, secret_count: 3 });
+	});
+
+	// After a change it had saved, the server could not read the asset's marginalia or secret
+	// count, so it sent the bare row (handler/assets.go, loadAssetEnriched). Taking that as the
+	// whole asset would blank its notes and its secrets on every screen with nothing said.
+	it('keeps its own marginalia and secret count when the row came without them', () => {
+		const ctx = makeCtx({ assets: [held] as never });
+		handleWSMessage(ctx, {
+			type: EventTypes.AssetUpdated,
+			payload: { asset: { id: 1, name: 'New name', is_leveraged: true } },
+		});
+		expect(ctx.assets[0]).toMatchObject({ name: 'New name', is_leveraged: true, marginalia: notes, secret_count: 2 });
+	});
+
+	it('leaves the other assets alone', () => {
+		const other = { ...held, id: 2, name: 'Other' };
+		const ctx = makeCtx({ assets: [held, other] as never });
+		handleWSMessage(ctx, { type: EventTypes.AssetUpdated, payload: { asset: { id: 1, name: 'New name' } } });
+		expect(ctx.assets[1]).toBe(other);
+	});
+});
+
 describe('active roll fetch ordering', () => {
 	type RollDetail = Awaited<ReturnType<typeof getRoll>>;
-	const flush = () => new Promise((r) => setTimeout(r, 0));
+	// Timers are faked for the whole describe: a roll fetch that fails asks again after a wait
+	// (ROLL_RETRY_MS), and a real timer left from one test would fire in a later one and take
+	// its mocked answers. Restoring real timers drops whatever a test left waiting.
+	const flush = () => vi.advanceTimersByTimeAsync(0);
 	// demand.leverage_set also announces itself on window; vitest runs in node.
 	beforeEach(() => {
+		vi.useFakeTimers();
 		vi.stubGlobal('window', { dispatchEvent: vi.fn() });
 	});
 	afterEach(() => {
+		vi.useRealTimers();
 		vi.unstubAllGlobals();
 	});
 
@@ -1098,14 +1139,51 @@ describe('active roll fetch ordering', () => {
 		expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1, 2]);
 	});
 
-	it('a failed fetch falls back to the event payload, unless something newer has landed', async () => {
+	// The server answers a roll whole or not at all, so one failed ask leaves its dice, votes and
+	// participants missing together, and nothing else brings them: ask again.
+	it('a failed fetch is asked again, and leaves the screen as it was until an answer lands', async () => {
 		const ctx = makeCtx();
 		getRollMock.mockRejectedValueOnce(new Error('offline'));
+		getRollMock.mockResolvedValueOnce(detail(makeRoll(), { dice: [makeDie(1), makeDie(2)] }));
 		handleWSMessage(ctx, created(makeRoll()));
 		await flush();
+		expect(ctx.activeRoll?.id).toBeUndefined();
+
+		await vi.advanceTimersByTimeAsync(ROLL_RETRY_MS);
+		expect(getRollMock).toHaveBeenCalledTimes(2);
+		expect(ctx.activeRoll?.id).toBe(9);
+		expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1, 2]);
+	});
+
+	it('gives up after ROLL_FETCH_TRIES asks and shows the roll as announced', async () => {
+		const ctx = makeCtx();
+		getRollMock.mockRejectedValue(new Error('offline'));
+		handleWSMessage(ctx, created(makeRoll()));
+		await vi.advanceTimersByTimeAsync(ROLL_RETRY_MS * ROLL_FETCH_TRIES);
+		expect(getRollMock).toHaveBeenCalledTimes(ROLL_FETCH_TRIES);
 		expect(ctx.activeRoll?.id).toBe(9);
 		expect(ctx.activeRollDice).toEqual([]);
 
+		await vi.advanceTimersByTimeAsync(ROLL_RETRY_MS * 5);
+		expect(getRollMock).toHaveBeenCalledTimes(ROLL_FETCH_TRIES);
+	});
+
+	it('an event for the roll while it waits takes over, and the wait asks nothing more', async () => {
+		const ctx = makeCtx();
+		getRollMock.mockRejectedValueOnce(new Error('offline'));
+		getRollMock.mockResolvedValue(detail(makeRoll(), { dice: [makeDie(1), makeDie(2)] }));
+		handleWSMessage(ctx, created(makeRoll()));
+		await flush();
+		handleWSMessage(ctx, { type: EventTypes.RollLeverageAdded, payload: { roll_id: 9, die: makeDie(2) } });
+		await flush();
+		expect(getRollMock).toHaveBeenCalledTimes(2);
+		expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1, 2]);
+
+		await vi.advanceTimersByTimeAsync(ROLL_RETRY_MS * 5);
+		expect(getRollMock).toHaveBeenCalledTimes(2);
+	});
+
+	it('a failed fetch falls back to the event payload only when nothing newer has landed', async () => {
 		// Now the same failure racing a resolution: the fallback is the
 		// unresolved roll, so it must not overwrite the resolved one.
 		const raced = makeCtx();
@@ -1119,7 +1197,7 @@ describe('active roll fetch ordering', () => {
 		handleWSMessage(raced, created(makeRoll()));
 		handleWSMessage(raced, resolved(resolvedRoll(), [makeDie(1)]));
 		failStale(new Error('offline'));
-		await flush();
+		await vi.advanceTimersByTimeAsync(ROLL_RETRY_MS * ROLL_FETCH_TRIES);
 		expect(raced.activeRoll?.outcome).toBe('make');
 	});
 
@@ -1302,19 +1380,6 @@ describe('active roll fetch ordering', () => {
 			await cleared.done;
 			expect(ctx.activeRoll).toBeNull();
 			expect(ctx.activeRollVotes).toBe(ballot);
-		});
-
-		it('a read that failed and was tolerated (null) changes nothing, and spares a fetch out', async () => {
-			const ctx = makeCtx();
-			const landFetch = holdFirstFetch(detail(makeRoll(), { dice: [makeDie(1)] }));
-			handleWSMessage(ctx, created(makeRoll()));
-
-			await syncActiveRoll(ctx, Promise.resolve(null));
-			landFetch(detail(makeRoll(), { dice: [makeDie(1)] }));
-			await flush();
-
-			expect(ctx.activeRoll?.id).toBe(9);
-			expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1]);
 		});
 
 		it('a read that throws rejects, changes nothing, and spares a fetch out', async () => {

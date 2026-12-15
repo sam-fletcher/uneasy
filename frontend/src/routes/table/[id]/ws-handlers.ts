@@ -345,8 +345,12 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			break;
 		}
 		case EventTypes.AssetUpdated: {
-			const asset = msg.payload.asset as Asset;
-			ctx.assets = ctx.assets.map((a) => (a.id === asset.id ? asset : a));
+			// Merged over the asset held, like asset.taken below. The server sends it whole,
+			// but when it could not read the asset's marginalia or secret count after a change
+			// it had saved, it sends the bare row, and the client keeps its own notes and count
+			// (handler/assets.go, loadAssetEnriched). Replacing would drop them from the screen.
+			const asset = msg.payload.asset as Partial<Asset> & { id: number };
+			ctx.assets = ctx.assets.map((a) => (a.id === asset.id ? { ...a, ...asset } : a));
 			break;
 		}
 		case EventTypes.AssetTaken: {
@@ -1107,21 +1111,20 @@ function takeNumber(state: RollFetchState): number {
  *
  * An answer that applies takes a number itself, which drops a fetch still out;
  * otherwise a fetch for a roll this answer just cleared would put it straight
- * back. A read that fails costs nothing: it rejects (a tolerated read passes a
- * promise that resolves null, which leaves the screen alone), and a fetch
- * still out is untouched. Shake-up rolls never reach the voting stage, so the
+ * back. A read that fails costs nothing: it rejects, and a fetch still out is
+ * untouched. Shake-up rolls never reach the voting stage, so the
  * endgame resync passes `votes: false` to leave the ballot as it is.
  */
 export async function syncActiveRoll(
 	ctx: WSContext,
-	read: Promise<ActiveRollPayload | null>,
+	read: Promise<ActiveRollPayload>,
 	{ votes = true }: { votes?: boolean } = {},
 ): Promise<void> {
 	const state = rollFetchState(ctx);
 	const seq = state.seq;
 	const gen = ++state.resyncGen;
 	state.resyncPending = true;
-	let data: ActiveRollPayload | null;
+	let data: ActiveRollPayload;
 	try {
 		data = await read;
 	} finally {
@@ -1129,7 +1132,7 @@ export async function syncActiveRoll(
 		// over the flag.
 		if (state.resyncGen === gen) state.resyncPending = false;
 	}
-	if (!data || state.resyncGen !== gen || state.seq !== seq) return;
+	if (state.resyncGen !== gen || state.seq !== seq) return;
 	takeNumber(state);
 	if (data.roll) {
 		ctx.activeRoll = data.roll;
@@ -1146,10 +1149,19 @@ export async function syncActiveRoll(
 	}
 }
 
+/** How many times a roll's fetch is asked in all, and how long it waits between asks. */
+export const ROLL_FETCH_TRIES = 3;
+export const ROLL_RETRY_MS = 1500;
+
 /**
  * Fetches `roll` and installs the answer, unless something newer has started
- * since. `roll` is also what to show if the fetch fails and the screen is
- * empty of it: the roll as it was announced.
+ * since. A fetch that fails is asked again after a short wait, up to
+ * ROLL_FETCH_TRIES in all, and only while it is still the latest: the server
+ * answers a roll whole or not at all (its dice, votes and participants come
+ * together), so one failed ask leaves all three missing, and nothing else would
+ * bring them. The screen is left as it is until an answer lands. After the last
+ * failure, `roll` is what to show if the screen is empty of it: the roll as it
+ * was announced.
  */
 function fetchRoll(ctx: WSContext, roll: DiceRoll) {
 	const state = rollFetchState(ctx);
@@ -1161,24 +1173,36 @@ function fetchRoll(ctx: WSContext, roll: DiceRoll) {
 		state.inFlight = null;
 		return true;
 	};
-	getRoll(roll.id)
-		.then((data) => {
-			if (!claimLatest()) return;
-			ctx.activeRoll = data.roll;
-			ctx.activeRollDice = data.dice;
-			ctx.activeRollVotes = data.votes;
-			ctx.activeRollParticipants = data.participants;
-		})
-		.catch(() => {
-			if (!claimLatest()) return;
-			// A resolution that got here first has already put the roll on screen;
-			// the announced roll predates it, so only fill an empty screen.
-			if (ctx.activeRoll?.id === roll.id) return;
-			ctx.activeRoll = roll;
-			ctx.activeRollDice = [];
-			ctx.activeRollVotes = [];
-			ctx.activeRollParticipants = [];
-		});
+	const ask = (left: number) => {
+		getRoll(roll.id)
+			.then((data) => {
+				if (!claimLatest()) return;
+				ctx.activeRoll = data.roll;
+				ctx.activeRollDice = data.dice;
+				ctx.activeRollVotes = data.votes;
+				ctx.activeRollParticipants = data.participants;
+			})
+			.catch(() => {
+				if (state.seq !== seq) return;
+				if (left > 1) {
+					// Still marked in flight, so an event for this roll in the meantime
+					// supersedes the wait with a fetch of its own.
+					setTimeout(() => {
+						if (state.seq === seq) ask(left - 1);
+					}, ROLL_RETRY_MS);
+					return;
+				}
+				if (!claimLatest()) return;
+				// A resolution that got here first has already put the roll on screen;
+				// the announced roll predates it, so only fill an empty screen.
+				if (ctx.activeRoll?.id === roll.id) return;
+				ctx.activeRoll = roll;
+				ctx.activeRollDice = [];
+				ctx.activeRollVotes = [];
+				ctx.activeRollParticipants = [];
+			});
+	};
+	ask(ROLL_FETCH_TRIES);
 }
 
 /**
