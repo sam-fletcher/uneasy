@@ -582,6 +582,20 @@
 	async function loadOlder() {
 		// One at a time: a second call would return at once and be read as a success.
 		if (!feedEl || feed.loadingOlder) return;
+		// A post near the top of the feed: older posts go in above it, and how far IT
+		// moves is how far to shift the reader. The feed's whole height would also count a
+		// live post arriving at the foot, or a group opening below, while the page was out.
+		// The second one, not the first: the first may lose its byline when the page
+		// brings an earlier post of the same speaker, which shortens it, and everything
+		// under it moves with that.
+		const shown = feedEl.querySelectorAll('[data-post-id]');
+		const anchor = (shown[1] ?? shown[0])?.getAttribute('data-post-id') ?? null;
+		const anchorOffset = () => {
+			const el = anchor == null ? null : feedEl?.querySelector(`[data-post-id="${anchor}"]`);
+			if (!feedEl || !el) return null;
+			return el.getBoundingClientRect().top - feedEl.getBoundingClientRect().top + feedEl.scrollTop;
+		};
+		const oldAnchorOffset = anchorOffset();
 		const oldScrollHeight = feedEl.scrollHeight;
 		const oldest = feed.posts[0]?.id ?? null;
 		try {
@@ -596,7 +610,13 @@
 		await tick();
 		// Held from where the reader is NOW: they may have scrolled on, or a jump to a
 		// post already loaded may have taken them elsewhere, while the page was out.
-		if (feedEl) setFeedScrollTop(feedEl.scrollTop + (feedEl.scrollHeight - oldScrollHeight));
+		if (!feedEl) return;
+		const newAnchorOffset = anchorOffset();
+		const moved =
+			oldAnchorOffset != null && newAnchorOffset != null
+				? newAnchorOffset - oldAnchorOffset
+				: feedEl.scrollHeight - oldScrollHeight;
+		setFeedScrollTop(feedEl.scrollTop + moved);
 	}
 
 	// One-shot: on the first render where the panel is actually visible and
