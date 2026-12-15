@@ -41,6 +41,7 @@
 		type ScenePeerView,
 	} from '#lib/api/index.js';
 	import { claimablePeers, controlledPeers } from '#lib/controlledPeers.js';
+	import { Attempt } from '#lib/attempt.svelte.js';
 	import { parseAssetRefs, renderLogBody } from '#lib/logMarkup.js';
 	import { useAssetPeekLayer } from '#lib/assetPeek.svelte.js';
 	import { logPeek } from '#lib/logPeek.svelte.js';
@@ -563,16 +564,41 @@
 		});
 	}
 
-	async function handleReturnToNow() {
-		await returnToNow(feed);
-		scrollToBottomNow();
-	}
+	// A failed fetch leaves the history window as it was, and says so under it.
+	const toNow = new Attempt(
+		async () => {
+			await returnToNow(feed);
+			scrollToBottomNow();
+		},
+		'Could not return to now.',
+		'action',
+	);
+	// The message is about leaving a window the player may since have left without
+	// that button: a resync can take the chat live by itself. (A jump's new window
+	// clears it too, in the jump effect below.)
+	$effect(() => {
+		if (feed.mode === 'live' && toNow.error) toNow.error = '';
+	});
+
+	// The oldest post held when loading the ones before it last failed. Nothing
+	// says so: the next scroll near the top asks again. A reader already at the
+	// very top has no scroll left to make, so the feed offers a button there while
+	// that post is still the oldest one.
+	let olderFailedAt = $state<number | null>(null);
 
 	async function loadOlder() {
-		if (!feedEl) return;
+		// One at a time: a second call would return at once and be read as a success.
+		if (!feedEl || feed.loadingOlder) return;
 		const oldScrollHeight = feedEl.scrollHeight;
 		const oldScrollTop = feedEl.scrollTop;
-		await fetchOlderPage(feed);
+		const oldest = feed.posts[0]?.id ?? null;
+		try {
+			await fetchOlderPage(feed);
+		} catch {
+			// Quiet: a scroll, or the button above, asks again.
+			olderFailedAt = oldest;
+			return;
+		}
 		await tick();
 		if (feedEl) setFeedScrollTop(oldScrollTop + (feedEl.scrollHeight - oldScrollHeight));
 	}
@@ -721,6 +747,9 @@
 		untrack(() => {
 			// A jump from the Public Record is the reader going somewhere: new reading.
 			readHold = false;
+			// It replaced the window, or at least got through: an older failure to
+			// return is no longer news.
+			toNow.error = '';
 			// A collapsed scene/plan container hides its inner posts entirely
 			// (not just visually) — expand them first so the target actually
 			// exists in the DOM by the time we query for it below.
@@ -1566,6 +1595,13 @@
 
 	<div class="feed-wrap">
 		<div class="feed" bind:this={feedEl} onscroll={onScroll} use:logPeek={peekLayer}>
+			{#if feed.hasMoreBefore && olderFailedAt != null && olderFailedAt === posts[0]?.id}
+				<div class="older-retry">
+					<Chip compact onclick={() => void loadOlder()}>
+						{feed.loadingOlder ? 'Loading…' : 'Load older messages'}
+					</Chip>
+				</div>
+			{/if}
 			{#if visiblePosts.length === 0}
 				<p class="empty">
 					{posts.length === 0 ? 'No messages yet. Say something.' : 'No events match the current filter.'}
@@ -1582,7 +1618,9 @@
 		     a different font. -->
 		{#if feed.mode === 'history'}
 			<div class="feed-jump">
-				<Chip compact class="return-to-now" onclick={handleReturnToNow}>Return to now</Chip>
+				<Chip compact class="return-to-now" onclick={() => void toNow.run()}>
+					{toNow.busy ? 'Loading…' : 'Return to now'}
+				</Chip>
 			</div>
 		{:else if pendingNewCount > 0}
 			<div class="feed-jump">
@@ -1593,6 +1631,7 @@
 
 	<div class="typing" aria-live="polite">{typingLabel}</div>
 
+	{#if toNow.error}<ErrorText message={toNow.error} extra="error" />{/if}
 	{#if error}<ErrorText message={error} extra="error" />{/if}
 
 	<!-- Focus must survive a send, so you can fire off several messages in a
@@ -1917,6 +1956,13 @@
 		transform: translateX(-50%);
 		z-index: 5;
 		white-space: nowrap;
+	}
+
+	/* "Load older messages", at the top of the feed after a load that failed. */
+	.older-retry {
+		display: flex;
+		justify-content: center;
+		flex-shrink: 0;
 	}
 
 	/* ── Messages ─────────────────────────────────────────────────────────── */

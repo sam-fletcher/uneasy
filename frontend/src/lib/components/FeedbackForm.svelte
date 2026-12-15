@@ -15,6 +15,7 @@
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
+	import { Attempt } from '#lib/attempt.svelte.js';
 
 	let { gameId, route, phase }: { gameId?: string; route?: string; phase?: string } = $props();
 
@@ -25,10 +26,14 @@
 	let submitted = $state(false);
 	let error = $state('');
 
-	onMount(async () => {
-		const me = await getMe();
-		loggedIn = me !== null;
-	});
+	const account = new Attempt(
+		async () => {
+			loggedIn = (await getMe()) !== null;
+		},
+		'Could not check whether you are logged in.',
+		'load',
+	);
+	onMount(() => void account.run());
 
 	async function submit() {
 		if (!body.trim() || submitting) return;
@@ -52,7 +57,12 @@
 </script>
 
 <div class="feedback-form">
-	{#if loggedIn === null}
+	{#if loggedIn === null && account.error}
+		<ErrorText message={account.error} />
+		<button class="action-btn primary" type="button" onclick={() => void account.run()} disabled={account.busy}>
+			{account.busy ? 'Trying…' : 'Try again'}
+		</button>
+	{:else if loggedIn === null}
 		<p class="muted-text">Loading…</p>
 	{:else if !loggedIn}
 		<p class="muted-text">Log in to send feedback.</p>
