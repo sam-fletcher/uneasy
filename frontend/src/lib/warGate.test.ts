@@ -12,6 +12,7 @@ import {
 	warIsLater,
 	warGateActive,
 	warGatePlans,
+	warOnScreen,
 	warPanelHidden,
 	warsDraw,
 } from './warGate';
@@ -418,5 +419,26 @@ describe('warIsLater', () => {
 		expect(warIsLater(a, b)).toBe(false);
 		expect(warIsLater(b, a)).toBe(false);
 		expect(warIsLater(a, a)).toBe(false);
+	});
+});
+
+describe('warOnScreen', () => {
+	const claim = (id: number) => ({ id }) as WarStateResponse['open_claims'][number];
+	const ids = (w: { open_claims: { id: number }[] }) => w.open_claims.map((c) => c.id);
+
+	it('joins the claims the panel holds with those the page’s list holds for the same war', () => {
+		// The panel read after the first claimant's take (claim 8 gone); the page's list was read before it.
+		const panel = war(2, { open_claims: [claim(9)] });
+		const page = war(2, { open_claims: [claim(8), claim(9)] });
+		const joined = warOnScreen(panel, [page]);
+		expect(joined.war_id).toBe(panel.war_id);
+		expect(ids(joined)).toEqual([9, 8]);
+	});
+
+	it('takes nothing from another war’s claims, nor from a list that has none', () => {
+		const panel = war(2, { open_claims: [claim(9)] });
+		expect(ids(warOnScreen(panel, [war(3, { open_claims: [claim(7)] })]))).toEqual([9]);
+		expect(ids(warOnScreen(panel, []))).toEqual([9]);
+		expect(ids(warOnScreen(panel, undefined))).toEqual([9]);
 	});
 });

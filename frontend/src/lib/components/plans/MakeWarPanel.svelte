@@ -29,7 +29,7 @@
 	import { TABLE_RESYNCED, WAR_EVENTS } from '#lib/ws.js';
 	import { retryOnce } from '#lib/retryOnce.js';
 	import { ApiError, getWarState, type WarStateResponse, type WarParticipantInfo } from '#lib/api/index.js';
-	import { warCanExist, warIsLater, warPanelHidden } from '#lib/warGate.js';
+	import { warCanExist, warIsLater, warOnScreen, warPanelHidden } from '#lib/warGate.js';
 	import { useSettledInPlay } from './war/sheetContext';
 	import { useLandRead } from '#lib/handOffContext.js';
 	import { inSendOrder } from '#lib/handOff.js';
@@ -117,7 +117,7 @@
 			// (lib/handOff).
 			const hides = war != null && !warPanelHidden(plan, war) && warPanelHidden(plan, next);
 			landRead({
-				endsWar: hides ? war! : undefined,
+				endsWar: hides ? warOnScreen(war!, ctx.wars) : undefined,
 				apply: () => {
 					// Held for the row state, a read can be overtaken by a swap while it waits.
 					if (sentAt !== swaps) return;

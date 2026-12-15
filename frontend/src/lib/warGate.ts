@@ -146,6 +146,23 @@ export function warIsLater(a: WarStateResponse, b: WarStateResponse): boolean {
 	return false;
 }
 
+/**
+ * A war as the screen has it, for the hand-off gate to judge a read that ends it: the claims its own panel
+ * holds, and those the page's list of wars holds for it. They can differ. The panel reads its war on
+ * mounting, the page reads the list on loading, and a take that lands between the two leaves the panel
+ * without the claim while the row state read before it still names it. A read that then ends the war
+ * would not be held for that row state (lib/handOff, `holds`), and the war's area would be drawn bare
+ * until the row state came. Neither list is fresher in the claims it has lost, so the claims are joined.
+ */
+export function warOnScreen(
+	war: WarStateResponse,
+	pageWars: readonly WarStateResponse[] | undefined,
+): Pick<WarStateResponse, 'war_id' | 'open_claims'> {
+	const own = war.open_claims;
+	const page = pageWars?.find((w) => w.war_id === war.war_id)?.open_claims ?? [];
+	return { war_id: war.war_id, open_claims: [...own, ...page.filter((c) => !own.some((o) => o.id === c.id))] };
+}
+
 /** Is the row currently blocked on a Make War obligation? */
 export function warGateActive(rowState: RowState | null | undefined): boolean {
 	return rowState != null && WAR_GATE_KINDS.has(rowState.kind);
