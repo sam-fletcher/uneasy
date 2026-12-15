@@ -22,11 +22,11 @@
   page's (MainEventView), so there is exactly one.
 -->
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import './planPanel.css';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { WAR_EVENTS } from '#lib/ws.js';
+	import { TABLE_RESYNCED, WAR_EVENTS } from '#lib/ws.js';
 	import { ApiError, getWarState, type WarStateResponse, type WarParticipantInfo } from '#lib/api/index.js';
 	import { warCanExist, warPanelHidden } from '#lib/warGate.js';
 	import { useSettledInPlay } from './war/sheetContext';
@@ -88,6 +88,14 @@
 	const preparerSlotSpent = $derived(plan ? finaleSlotSpent(ctx.plans, plan.preparer_id) : false);
 
 	const warReads = inSendOrder(useLandRead());
+	// A failed read is asked again once, a moment later; after that the next war event, step change or resync
+	// reads it anyway.
+	let retry: ReturnType<typeof setTimeout> | undefined;
+	function askAgain() {
+		clearTimeout(retry);
+		retry = setTimeout(() => void refreshWar(), 3000);
+	}
+	onDestroy(() => clearTimeout(retry));
 	async function refreshWar() {
 		if (!plan) return;
 		// Don't ask for a war that cannot exist yet: the server's 404 is the right
@@ -120,10 +128,14 @@
 					// two wordings for it (plan_make_war.go, wars.go). A third that
 					// didn't happen to contain "no war" would have started showing a
 					// spurious error here.
-					if (!(e instanceof ApiError && e.status === 404)) {
-						warError = e instanceof Error ? e.message : 'Could not load war state';
+					if (e instanceof ApiError && e.status === 404) {
+						war = null;
+						return;
 					}
-					war = null;
+					// Any other failure keeps the war on screen (a re-read that fails must not blank the panel
+					// or the viewer's pick drawn from it), says so, and asks again.
+					warError = e instanceof Error ? e.message : 'Could not load war state';
+					askAgain();
 				},
 			});
 		}
@@ -133,12 +145,11 @@
 	const copyOfKey = $derived(ctx.copy ? ctx.currentPlayerID : null);
 
 	// What the remount of the whole panel used to do when whose copy it is changed, now that only the copy
-	// part is rebuilt (copyOfKey): the war is read again, from the page's own list first. A socket that was
-	// away replays no events, so a returning tab's panel only learns the step moved from this; without
-	// it the next payer got "Your move" with no form. `$effect.pre`, so the list lands in the frame the copy
-	// is rebuilt in, never bob's war under alice's heading. The war is kept (not emptied) when the page
-	// holds none, so the viewer's own move, drawn from it, keeps its pick. Whose copy it is also clears
-	// the copy's last error.
+	// part is rebuilt (copyOfKey): the war is read again. A socket that was away replays no events, so a
+	// returning tab's panel only learns the step moved from this (and from the page's resync, below);
+	// without it the next payer got "Your move" with no form. The war is kept, not emptied or taken from
+	// the page's list (which can be the older of the two), so the viewer's own move, drawn from it, keeps
+	// its pick. Whose copy it is also clears the copy's last error.
 	let seenCopyOf = untrack(() => copyOfKey);
 	$effect.pre(() => {
 		const now = copyOfKey;
@@ -146,13 +157,13 @@
 		seenCopyOf = now;
 		untrack(() => {
 			actionError = '';
-			const held = ctx.wars?.find((w) => w.origin_plan_id === plan?.id);
-			if (held) war = held;
 			void refreshWar(); // catches its own errors
 		});
 	});
 
-	useWindowEvents(WAR_EVENTS, () => {
+	// The page's resync too: the same player may still be the one waited on while the war changed under
+	// them (a peace vote now theirs, a join they never heard of), which no change of copy tells the panel.
+	useWindowEvents([...WAR_EVENTS, TABLE_RESYNCED], () => {
 		void refreshWar(); /* catches its own errors */
 	});
 

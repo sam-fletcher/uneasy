@@ -41,7 +41,7 @@
 		type RowState,
 		type Account,
 	} from '#lib/api/index.js';
-	import { createConnection, type WSMessage } from '#lib/ws.js';
+	import { announceResync, createConnection, type WSMessage } from '#lib/ws.js';
 	import { clearConnection, publishConnection, setConnectionDown } from '#lib/connectionStatus.svelte.js';
 	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '#lib/pageCache.js';
 	import { provideSavedTextOwner, pruneSaved, type TableProgress } from '#lib/savedText.svelte.js';
@@ -1436,6 +1436,8 @@
 			// too, and nobody has seen those.
 			if (!wasLoaded && currentPlayerID !== null && document.visibilityState === 'visible') pingActivity();
 			if (wasLoaded && data.game.phase === 'prologue') prologue.events.resync();
+			// Panels that hold state of their own read it again (a war's panel), for the same reason.
+			if (wasLoaded) announceResync();
 			// Written on success only, so a failed refresh never overwrites a
 			// good snapshot with a partial one.
 			writeTableSnapshot(gameID, captureSnapshot());

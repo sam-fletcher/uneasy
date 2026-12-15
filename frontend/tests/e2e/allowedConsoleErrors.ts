@@ -70,11 +70,14 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 			'a failed refresh never reopens it',
 			'a payment whose answer was lost',
 			'refused Join shows beside her move',
+			'an error shown on the payer’s own screen',
+			'an older page list does not wipe',
+			'a failed re-read keeps the war',
 		],
 		match:
-			/status of 500 .* @ \S+\/api\/tables\/\d+\/wars$|status of 409 .* @ \S+\/api\/plans\/\d+\/join-war$|^Failed to load resource: net::ERR_FAILED @ \S+\/api\/plans\/\d+\/pay-battle-cost$/,
+			/status of 500 .* @ \S+\/api\/tables\/\d+\/wars$|status of 500 .* @ \S+\/api\/plans\/\d+\/war-state$|status of 409 .* @ \S+\/api\/plans\/\d+\/join-war$|^Failed to load resource: net::ERR_FAILED @ \S+\/api\/plans\/\d+\/pay-battle-cost$/,
 		reason:
-			"The specs fulfil GET /wars with a 500 (a failed refresh never reopens a closed war sheet), POST /join-war with a 409 and abort the answer to POST /pay-battle-cost after the server took it (an error belongs to the player's own step, not the next payer's copy).",
+			"The specs fulfil GET /wars or /war-state with a 500 (a failed refresh never reopens a closed war sheet; an older list and a failed re-read leave the panel's war alone), POST /join-war with a 409, and abort POST /pay-battle-cost (an error belongs to the player's own step, not the next payer's copy). Each test accepts the others' lines too: the list is at its cap.",
 	},
 	{
 		spec: 'plan_rows.spec.ts',
