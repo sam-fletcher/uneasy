@@ -94,15 +94,16 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   switch, navigating away) sends a report already pending and nothing else: it never
   marks an unread run as read. The tab and the column name both read the marker, so
   they clear together.
-- **A jump from the Public Record puts its post on screen, and the feed stops following the tail.**
-  Whatever the reader was doing (following new posts, scrolled up), and whether the post
-  was loaded or the jump fetched a window around it, the post ends in view
-  (`chat_jump_lands.spec.ts` asserts `toBeInViewport()`, which `toBeVisible()` does not).
-  The feed follows only a post that ARRIVES at the tail of the live window
-  (`tailArrived`): a window a jump put there, older posts loading above, and an edit are
-  not arrivals. While the jump scrolls, the feed is not "near the bottom" however the first
-  stretch of a jump from the foot reads; where it ends decides. Older posts hold the
-  reader's place by how far the post under them moved, never by the feed's whole height.
+- **A jump from the Public Record puts its post on screen, and the feed stops following the tail
+  until the jump has settled.** Whatever the reader was doing (following new posts, scrolled up),
+  and whether the post was loaded or the jump fetched a window around it, the post ends in view
+  (`chat_jump_lands.spec.ts` waits for the scroll to settle and asserts the post is inside the
+  feed, which `toBeVisible()` does not). While the jump scrolls the feed is not "near the bottom"
+  however the first stretch of a jump from the foot reads, and nothing is marked read: a post that
+  arrives meanwhile is caught up with, and then marked read, once the scroll has settled near the
+  foot (`scrollend`, or 1.2s). A send, the "N new below" chip and Return to now end it at once.
+  Older posts that land mid-jump scroll to the post again, and hold the reader's place by how far
+  the post under them moved, never by the feed's whole height.
 - **The Tones sheet has two shapes.** Before the Main Event it is the grid of tiles
   you set tones on. Once tones lock it lists only the topics someone set, grouped
   Include, Avoid detail, Never (a swatch and a word each), with one line counting

@@ -66,7 +66,6 @@
 		rewindMarkerTo,
 		parseSceneStartedData,
 		sceneRecordLine,
-		tailArrived,
 	} from '#lib/chatFeed.js';
 	import { copyTextOf, editablePostID, namesForEdit } from '#lib/chatEdit.js';
 	import { longPress } from '#lib/longPress.js';
@@ -558,6 +557,8 @@
 	}
 
 	function scrollToBottomNow() {
+		jumpSettling = false;
+		jumpTarget = null;
 		stickToBottom = true;
 		bottomBaselineID = null;
 		void tick().then(() => {
@@ -617,6 +618,13 @@
 				? newAnchorOffset - oldAnchorOffset
 				: feedEl.scrollHeight - oldScrollHeight;
 		setFeedScrollTop(feedEl.scrollTop + moved);
+		// Writing scrollTop ended the smooth scroll of a jump that was under way, and
+		// the older posts moved its target: scroll to it again.
+		if (jumpSettling && jumpTarget != null) {
+			const target = feedEl.querySelector(`[data-post-id="${jumpTarget}"]`);
+			target?.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
+			startJumpSettle();
+		}
 	}
 
 	// One-shot: on the first render where the panel is actually visible and
@@ -632,14 +640,9 @@
 	// read marker moved two seconds later: the new messages cleared without ever
 	// having been on screen.
 	let didInitialScroll = false;
-	// The newest post the feed has followed. Plain, like `didInitialScroll`: nothing renders from it.
-	let tailSeen = 0;
 	$effect(() => {
 		void posts.length;
 		if (!feedEl) return;
-		// Followed only when a post ARRIVES at the tail (see tailArrived).
-		const arrived = tailArrived(tailSeen, posts, feed.mode);
-		tailSeen = posts[posts.length - 1]?.id ?? 0;
 		if (!didInitialScroll) {
 			if (!visible || posts.length === 0) return;
 			didInitialScroll = true;
@@ -657,18 +660,25 @@
 			});
 			return;
 		}
-		if (stickToBottom && arrived) {
+		if (stickToBottom) {
 			void tick().then(() => {
-				if (feedEl) setFeedScrollTop(feedEl.scrollHeight);
+				// Asked again here: a jump that began since turned following off, and
+				// its scroll to its post must not be carried to the foot.
+				if (feedEl && stickToBottom) setFeedScrollTop(feedEl.scrollHeight);
 			});
 		}
 	});
 
 	// While a jump from the Public Record is still scrolling, the reader is not
 	// following the tail, though the first stretch of a jump from the foot is still
-	// "near the bottom" and would say so. `scrollend` ends it, or a timer where the
-	// jump had nowhere to scroll (the post was already in view) and no `scrollend` comes.
+	// "near the bottom" and would say so, and nothing is marked read: a post that
+	// arrives meanwhile may end below the fold. `scrollend` ends it, or a timer where
+	// the jump had nowhere to scroll (the post was already in view) and no `scrollend`
+	// comes. Anything that scrolls the reader itself (a send, the "N new below" chip,
+	// Return to now) ends it too: it has taken the reader somewhere else.
 	let jumpSettling = false;
+	// The post the jump is taking the reader to, until it has settled.
+	let jumpTarget: number | null = null;
 	let jumpSettleTimer: ReturnType<typeof setTimeout> | null = null;
 	const JUMP_SETTLE_MS = 1200;
 	function startJumpSettle() {
@@ -679,9 +689,15 @@
 	function endJumpSettle() {
 		if (!jumpSettling) return;
 		jumpSettling = false;
+		jumpTarget = null;
 		if (jumpSettleTimer) clearTimeout(jumpSettleTimer);
 		jumpSettleTimer = null;
 		noteReaderPlace();
+		// Near the foot of the live window: whatever arrived during the jump, which
+		// the follow above held off, is caught up with, so it is on screen when it is
+		// marked read, not below the fold with no pill.
+		if (stickToBottom && feed.mode === 'live') setFeedScrollTop(feedEl!.scrollHeight);
+		scheduleReadReport();
 	}
 	onDestroy(() => {
 		if (jumpSettleTimer) clearTimeout(jumpSettleTimer);
@@ -753,7 +769,7 @@
 	let readReportTimer: ReturnType<typeof setTimeout> | null = null;
 	let readReportUpTo = 0;
 	function scheduleReadReport() {
-		if (readHold) return;
+		if (readHold || jumpSettling) return;
 		if (feed.mode !== 'live' || !visible) return;
 		if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
 		if (!feedEl || !isNearBottom(feedEl.scrollTop, feedEl.scrollHeight, feedEl.clientHeight, NEAR_BOTTOM_PX)) return;
@@ -806,6 +822,7 @@
 			stickToBottom = false;
 			bottomBaselineID ??= posts[posts.length - 1]?.id ?? 0;
 			startJumpSettle();
+			jumpTarget = targetID;
 			// A collapsed scene/plan container hides its inner posts entirely
 			// (not just visually) — expand them first so the target actually
 			// exists in the DOM by the time we query for it below.

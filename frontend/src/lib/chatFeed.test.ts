@@ -16,7 +16,6 @@ import {
 	mergeAppend,
 	mergePrepend,
 	isNearBottom,
-	tailArrived,
 	loadInitialWindow,
 	fetchOlderPage,
 	appendLivePost,
@@ -1196,26 +1195,6 @@ describe('isNearBottom', () => {
 	});
 	it('is false beyond the threshold', () => {
 		expect(isNearBottom(700, 1000, 100, 150)).toBe(false); // gap = 200
-	});
-});
-
-describe('tailArrived: when the feed follows the tail', () => {
-	const posts = (...ids: number[]) => ids.map((id) => makePost({ id }));
-	it('is true for a newer post at the tail of the live window', () => {
-		expect(tailArrived(5, posts(3, 4, 5, 6), 'live')).toBe(true);
-	});
-	it('is true for a live window reloaded with newer posts', () => {
-		expect(tailArrived(5, posts(900, 901), 'live')).toBe(true);
-	});
-	it('is false when older posts are added above, or a post is edited', () => {
-		expect(tailArrived(5, posts(1, 2, 3, 4, 5), 'live')).toBe(false);
-	});
-	it('is false for a window a jump put there, even one that ends on newer posts', () => {
-		expect(tailArrived(5, posts(40, 41, 600), 'history')).toBe(false);
-	});
-	it('is false for a window that ends on older posts, or none', () => {
-		expect(tailArrived(500, posts(40, 41), 'live')).toBe(false);
-		expect(tailArrived(0, [], 'live')).toBe(false);
 	});
 });
 

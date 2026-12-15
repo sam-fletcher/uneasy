@@ -664,18 +664,6 @@ export function buildFeedItems(
 	return top;
 }
 
-// ── Pure: has a post arrived at the tail ───────────────────────────────────
-
-/** Whether the live window has a post newer than `seenTail`, the newest id the feed
- *  has already followed. The feed follows the tail only for this. A window put there
- *  by a jump is the reader going somewhere (history mode, or a different slice of
- *  the game), older posts loading above leave the newest where it was, and an edit
- *  changes no id: none of them is a post arriving, and following them carried the
- *  feed to the foot of the new window a moment after a jump had scrolled to its post. */
-export function tailArrived(seenTail: number, posts: ChatPost[], mode: FeedMode): boolean {
-	return mode === 'live' && (posts[posts.length - 1]?.id ?? 0) > seenTail;
-}
-
 // ── Pure: window merge (dedup by id; WS delivery + resync overlap) ────────
 
 export function mergeAppend(existing: ChatPost[], incoming: ChatPost[]): ChatPost[] {

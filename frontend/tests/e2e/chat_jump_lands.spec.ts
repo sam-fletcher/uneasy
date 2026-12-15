@@ -1,4 +1,12 @@
-import { test, expect, request as pwRequest, type APIRequestContext, type Browser, type Page } from './fixtures';
+import {
+	test,
+	expect,
+	request as pwRequest,
+	type APIRequestContext,
+	type Browser,
+	type BrowserContext,
+	type Page,
+} from './fixtures';
 import { cleanupGameAfterEach, openPane } from './helpers';
 import { playerContext } from './helpers/endgame';
 import { playTurnScene } from './helpers/turn_scene';
@@ -28,11 +36,10 @@ async function send(api: APIRequestContext, tableId: number, prefix: string, cou
 	}
 }
 
-/** A table with a turn scene and a prepared plan far enough behind Alice's read
- *  marker that neither is in the window a fresh load fetches, opened as alice. */
 /** Lets a test keep the socket's messages back and hand them over at a moment it
- *  chooses: `__wsHold = true` queues them, `__wsRelease()` delivers the queue. Call
- *  before the page loads. */
+ *  chooses: `__wsHold = true` queues them, `__wsRelease()` delivers the queue. The same
+ *  for requests: `__fetchHold = "regex"` queues the ones whose URL matches,
+ *  `__fetchRelease()` sends them. Call before the page loads. */
 async function holdableSockets(page: Page) {
 	await page.addInitScript(() => {
 		const w = window as unknown as { __wsHold: boolean; __wsQueue: (() => void)[]; __wsRelease: () => void };
@@ -41,6 +48,25 @@ async function holdableSockets(page: Page) {
 		w.__wsRelease = () => {
 			w.__wsHold = false;
 			for (const deliver of w.__wsQueue.splice(0)) deliver();
+		};
+		const f = window as unknown as {
+			__fetchHold: string | null;
+			__fetchQueue: (() => void)[];
+			__fetchRelease: () => void;
+		};
+		f.__fetchHold = null;
+		f.__fetchQueue = [];
+		f.__fetchRelease = () => {
+			f.__fetchHold = null;
+			for (const send of f.__fetchQueue.splice(0)) send();
+		};
+		const realFetch = window.fetch.bind(window);
+		window.fetch = (input, init) => {
+			const url = input instanceof Request ? input.url : String(input);
+			if (f.__fetchHold && new RegExp(f.__fetchHold).test(url)) {
+				return new Promise((done) => f.__fetchQueue.push(() => done(realFetch(input, init))));
+			}
+			return realFetch(input, init);
 		};
 		const Real = window.WebSocket;
 		const onmessage = Object.getOwnPropertyDescriptor(Real.prototype, 'onmessage')!;
@@ -65,6 +91,8 @@ async function holdableSockets(page: Page) {
 	});
 }
 
+/** A table with a turn scene and a prepared plan far enough behind Alice's read
+ *  marker that neither is in the window a fresh load fetches, opened as alice. */
 async function longHistory(
 	browser: Browser,
 	viewport: { width: number; height: number },
@@ -121,6 +149,46 @@ const scrollFeedTo = (feed: ReturnType<Page['locator']>, top: number | 'end') =>
 // Far from the top, so that older posts are not asked for (their page would hold the plan).
 const scrolledUp = (feed: ReturnType<Page['locator']>) => scrollFeedTo(feed, 1500);
 
+/** Waits until the feed has stopped scrolling (a smooth scroll moves it every frame). */
+const settled = (feed: ReturnType<Page['locator']>) =>
+	feed.evaluate(
+		(el) =>
+			new Promise<void>((done) => {
+				let last = -1;
+				let still = 0;
+				const frame = () => {
+					if (el.scrollTop === last) {
+						if (++still >= 20) return done();
+					} else {
+						still = 0;
+						last = el.scrollTop;
+					}
+					requestAnimationFrame(frame);
+				};
+				frame();
+			}),
+	);
+/** The post is wholly inside the feed once its scroll has settled. `toBeInViewport()` holds at
+ *  the first glimpse of any part of a post, so it passes mid-scroll, and for a post whose foot
+ *  is cut off. */
+async function expectLanded(feed: ReturnType<Page['locator']>, post: ReturnType<Page['locator']>) {
+	await settled(feed);
+	await expect
+		.poll(() =>
+			post.evaluate((el) => {
+				const box = el.closest('.feed')!.getBoundingClientRect();
+				const at = el.getBoundingClientRect();
+				return at.top >= box.top - 1 && at.bottom <= box.bottom + 1;
+			}),
+		)
+		.toBe(true);
+}
+const read = async (ctx: BrowserContext, gameID: number) => {
+	const body = await (await ctx.request.get(`/api/tables/${gameID}/posts`)).json();
+	return { marker: body.last_read_post_id as number, newest: body.posts[body.posts.length - 1].id as number };
+};
+const LONG = (lines: number) => Array.from({ length: lines }, (_, i) => `long line ${i}`).join('\n');
+
 for (const [layout, viewport] of LAYOUTS) {
 	test(`${layout}: a plan outside the window lands in view, from a chat following the tail`, async ({ browser }) => {
 		const { ctx, page, chat, record, feed } = await longHistory(browser, viewport);
@@ -128,12 +196,12 @@ for (const [layout, viewport] of LAYOUTS) {
 		await planLine(record).click();
 		await expect(chat.locator('.return-to-now')).toBeVisible();
 		await expect(planPost(feed)).toBeVisible();
-		await expect(planPost(feed)).toBeInViewport();
+		await expectLanded(feed, planPost(feed));
 
 		// And the way back is the newest post.
 		await chat.locator('.return-to-now').click();
 		await expect(chat.locator('.return-to-now')).toHaveCount(0);
-		await expect(feed.getByText('newmsg-119')).toBeInViewport();
+		await expectLanded(feed, feed.getByText('newmsg-119'));
 		await ctx.close();
 	});
 }
@@ -145,7 +213,7 @@ for (const [layout, viewport] of [LAYOUTS[0], LAYOUTS[2]]) {
 		await openPane(page, 'Public Record');
 		await planLine(record).click();
 		await expect(chat.locator('.return-to-now')).toBeVisible();
-		await expect(planPost(feed)).toBeInViewport();
+		await expectLanded(feed, planPost(feed));
 		await ctx.close();
 	});
 
@@ -154,7 +222,7 @@ for (const [layout, viewport] of [LAYOUTS[0], LAYOUTS[2]]) {
 		await openPane(page, 'Public Record');
 		await sceneLine(record).click();
 		await expect(chat.locator('.return-to-now')).toBeVisible();
-		await expect(scenePost(feed)).toBeInViewport();
+		await expectLanded(feed, scenePost(feed));
 		await ctx.close();
 	});
 
@@ -168,31 +236,31 @@ for (const [layout, viewport] of [LAYOUTS[0], LAYOUTS[2]]) {
 		// Following the tail, with the plan's post a screen above it.
 		await scrollFeedTo(feed, 'end');
 		await send(bobCtx.request, gameID, 'after-plan', 40);
-		await expect(feed.getByText('after-plan-39')).toBeInViewport();
+		await expectLanded(feed, feed.getByText('after-plan-39'));
 		await expect(planPost(feed)).not.toBeInViewport();
 		await openPane(page, 'Public Record');
 		await planLine(record).click();
-		await expect(planPost(feed)).toBeInViewport();
+		await expectLanded(feed, planPost(feed));
 		await expect(chat.locator('.return-to-now')).toHaveCount(0);
 
 		await scrollFeedTo(feed, 'end');
 		await expect(planPost(feed)).not.toBeInViewport();
 		await openPane(page, 'Public Record');
 		await planLine(record).click();
-		await expect(planPost(feed)).toBeInViewport();
+		await expectLanded(feed, planPost(feed));
 		await ctx.close();
 		await bobCtx.close();
 	});
 }
 
-test('phone: two jumps in a row land on the second, whichever answers last', async ({ browser }) => {
+test('phone: a second jump, from the record again, lands on its post', async ({ browser }) => {
 	const { ctx, page, chat, record, feed } = await longHistory(browser, PHONE);
 	await openPane(page, 'Public Record');
 	await planLine(record).click();
-	await expect(planPost(feed)).toBeInViewport();
+	await expectLanded(feed, planPost(feed));
 	await openPane(page, 'Public Record');
 	await sceneLine(record).click();
-	await expect(scenePost(feed)).toBeInViewport();
+	await expectLanded(feed, scenePost(feed));
 	await expect(chat.locator('.return-to-now')).toBeVisible();
 	await ctx.close();
 });
@@ -202,7 +270,7 @@ test('three columns: two taps without waiting land on the second', async ({ brow
 	await planLine(record).click();
 	await sceneLine(record).click();
 	await expect(chat.locator('.return-to-now')).toBeVisible();
-	await expect(scenePost(feed)).toBeInViewport();
+	await expectLanded(feed, scenePost(feed));
 	await ctx.close();
 });
 
@@ -218,7 +286,7 @@ test('three columns: a live post arriving while a jump is still scrolling leaves
 	});
 	await scrollFeedTo(feed, 'end');
 	await send(bobCtx.request, gameID, 'after-plan', 40);
-	await expect(feed.getByText('after-plan-39')).toBeInViewport();
+	await expectLanded(feed, feed.getByText('after-plan-39'));
 	await expect(planPost(feed)).not.toBeInViewport();
 
 	// Held until the feed has scrolled 20px up: still near the foot, so a reader there is
@@ -238,7 +306,7 @@ test('three columns: a live post arriving while a jump is still scrolling leaves
 	await planLine(record).click();
 	await expect(feed.getByText('arrived-0')).toBeAttached();
 	await page.waitForTimeout(1500);
-	await expect(planPost(feed)).toBeInViewport();
+	await expectLanded(feed, planPost(feed));
 	await ctx.close();
 	await bobCtx.close();
 });
@@ -247,7 +315,7 @@ test('phone: a post arriving while the reader follows the tail is still followed
 	const { ctx, bobCtx, gameID, feed } = await longHistory(browser, PHONE);
 	await scrollFeedTo(feed, 'end');
 	await send(bobCtx.request, gameID, 'arrived', 1);
-	await expect(feed.getByText('arrived-0')).toBeInViewport();
+	await expectLanded(feed, feed.getByText('arrived-0'));
 	await ctx.close();
 	await bobCtx.close();
 });
@@ -261,8 +329,125 @@ test('phone: a jump to history moves nothing the reader has not read', async ({ 
 	const before = await marker();
 	await openPane(page, 'Public Record');
 	await planLine(record).click();
-	await expect(planPost(feed)).toBeInViewport();
+	await expectLanded(feed, planPost(feed));
 	await page.waitForTimeout(3000); // past the 2s report debounce
 	expect(await marker()).toBe(before);
 	await ctx.close();
+});
+
+// The follow that a jump must not provoke still follows an edit that makes the last post taller.
+for (const [who, lines] of [
+	["another player's", 10],
+	['your own', 20],
+] as const) {
+	test(`phone: ${who} edit of the last post, at the foot, is followed`, async ({ browser }) => {
+		const { ctx, bobCtx, gameID, feed } = await longHistory(browser, PHONE);
+		const author = who === 'your own' ? ctx : bobCtx;
+		await scrollFeedTo(feed, 'end');
+		const made = await author.request.post(`/api/tables/${gameID}/posts`, { data: { body: 'edit-me' } });
+		const id = ((await made.json()) as { post?: { id: number }; id?: number }).post?.id ?? (await made.json()).id;
+		await expectLanded(feed, feed.getByText('edit-me'));
+
+		const edited = await author.request.patch(`/api/tables/${gameID}/posts/${id}`, { data: { body: LONG(lines) } });
+		expect(edited.ok(), `edit failed: ${await edited.text()}`).toBeTruthy();
+		await expectLanded(feed, feed.getByText(`long line ${lines - 1}`));
+		await ctx.close();
+		await bobCtx.close();
+	});
+}
+
+// What the reader has not seen is not marked read because the app scrolled.
+test('three columns: a post that arrives as a jump from the foot begins is not marked read, and has its pill', async ({
+	browser,
+}) => {
+	const { ctx, bobCtx, gameID, page, record, feed } = await longHistory(browser, THREE, {
+		planLate: true,
+		holdableSocket: true,
+	});
+	await scrollFeedTo(feed, 'end');
+	await send(bobCtx.request, gameID, 'after-plan', 40);
+	await expectLanded(feed, feed.getByText('after-plan-39'));
+	await page.waitForTimeout(2600); // past the 2s report debounce: the marker is at the foot
+	const before = await read(ctx, gameID);
+
+	await page.evaluate(() => {
+		const w = window as unknown as { __wsHold: boolean; __wsRelease: () => void };
+		const el = document.querySelector('[data-pane="chat"] .feed') as HTMLElement;
+		const start = el.scrollTop;
+		w.__wsHold = true;
+		el.addEventListener('scroll', function release() {
+			if (el.scrollTop > start - 20) return;
+			el.removeEventListener('scroll', release);
+			w.__wsRelease();
+		});
+	});
+	await send(bobCtx.request, gameID, 'unseen-post', 1);
+	await planLine(record).click();
+	await expect(feed.getByText('unseen-post-0')).toBeAttached();
+	await expectLanded(feed, planPost(feed));
+	await expect(page.getByRole('button', { name: /1 new below/ })).toBeVisible();
+	await page.waitForTimeout(3500);
+	const after = await read(ctx, gameID);
+	expect(after.newest).toBeGreaterThan(before.newest);
+	expect(after.marker).toBe(before.marker);
+	await ctx.close();
+	await bobCtx.close();
+});
+
+test('three columns: a post that arrives just after a jump to a post already in view, at the foot, is caught up with and read', async ({
+	browser,
+}) => {
+	const { ctx, bobCtx, gameID, page, record, feed } = await longHistory(browser, THREE, { planLate: true });
+	await scrollFeedTo(feed, 'end');
+	await expectLanded(feed, planPost(feed));
+	await page.waitForTimeout(2600);
+
+	await planLine(record).click(); // nothing to scroll: no scrollend comes, the timer ends the jump
+	const posted = await bobCtx.request.post(`/api/tables/${gameID}/posts`, { data: { body: LONG(4) } });
+	expect(posted.ok()).toBeTruthy();
+	await expect(feed.getByText('long line 3')).toBeAttached();
+	await expectLanded(feed, feed.getByText('long line 3'));
+	await expect
+		.poll(async () => (await read(ctx, gameID)).marker, { timeout: 8000 })
+		.toBe((await read(ctx, gameID)).newest);
+	await ctx.close();
+	await bobCtx.close();
+});
+
+// A jump is still scrolling when Return to now is tapped: the reader ends on the newest line.
+test('three columns: Return to now, tapped as another jump begins to scroll, ends on the newest post', async ({
+	browser,
+}) => {
+	const { ctx, chat, record, feed } = await longHistory(browser, THREE);
+	await planLine(record).click();
+	await expect(chat.locator('.return-to-now')).toBeVisible();
+	await expectLanded(feed, planPost(feed));
+	await sceneLine(record).click(); // already loaded: a smooth scroll, no request
+	await feed.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+	await chat.locator('.return-to-now').click();
+	await expect(chat.locator('.return-to-now')).toHaveCount(0);
+	await expectLanded(feed, feed.getByText('newmsg-119'));
+	await ctx.close();
+});
+
+// An older page lands while a jump is scrolling: writing the scroll position to hold the
+// reader's place ends the jump's own scroll, and the post it was going to is somewhere else.
+test('three columns: older posts that land while a jump is scrolling do not cancel it', async ({ browser }) => {
+	const { ctx, bobCtx, gameID, page, record, feed } = await longHistory(browser, THREE, {
+		planLate: true,
+		holdableSocket: true,
+	});
+	await send(bobCtx.request, gameID, 'after-plan', 40);
+	await page.evaluate(() => ((window as unknown as { __fetchHold: string }).__fetchHold = 'posts\\?before='));
+	await scrollFeedTo(feed, 0);
+	await expect
+		.poll(() => page.evaluate(() => (window as unknown as { __fetchQueue: unknown[] }).__fetchQueue.length))
+		.toBe(1);
+
+	await planLine(record).click();
+	await page.waitForTimeout(100);
+	await page.evaluate(() => (window as unknown as { __fetchRelease: () => void }).__fetchRelease());
+	await expectLanded(feed, planPost(feed));
+	await ctx.close();
+	await bobCtx.close();
 });
