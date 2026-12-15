@@ -555,6 +555,19 @@ describe('createHandOff: a row state read ahead', () => {
 		expect(plain.applied).toEqual([EventTypes.PlanResolved]);
 	});
 
+	it('once a read ahead has answered, a resync flushes what waits for a row state: it is no longer waiting for a read', async () => {
+		const p = page();
+		p.handOff.receive(hold);
+		p.answers[0](() => p.applied.push('wars'));
+		await settled();
+		expect(p.applied).toEqual(['wars', EventTypes.RowStateChanged]);
+		// Held now for a row state, not for a read.
+		p.handOff.receive(msg(EventTypes.FocusChanged));
+		expect(p.applied).toHaveLength(2);
+		p.handOff.supersede();
+		expect(p.applied.slice(2), 'applied, not dropped').toEqual([EventTypes.FocusChanged]);
+	});
+
 	it('a newer row state that needs no read ends the wait; the older read is still written when it answers', async () => {
 		const p = page();
 		p.handOff.receive(hold);
