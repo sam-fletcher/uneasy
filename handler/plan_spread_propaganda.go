@@ -162,24 +162,35 @@ func spCastRollHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, http.StatusConflict, spCounterWaitMsg)
 			return
 		}
-		difficulty, err := spHandler{}.ComputeDifficulty(ctx, deps.Q, plan, &resData)
+		// The post, the roll and the closed step are one transaction (castPlanRoll); the
+		// checks above are early answers, and the parent's are made again on the locked row.
+		roll, err := castPlanRoll(ctx, deps, plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, data *ResolutionData) (*dbgen.DiceRoll, error) {
+				waits, err := spCounterWaitsOnParent(ctx, tx.Q, data)
+				if err != nil {
+					return nil, fmt.Errorf("could not check the parent plan: %w", err)
+				}
+				if waits {
+					return nil, httpErr(http.StatusConflict, spCounterWaitMsg)
+				}
+				difficulty, err := spHandler{}.ComputeDifficulty(ctx, tx.Q, locked, data)
+				if err != nil {
+					return nil, fmt.Errorf("could not compute difficulty: %w", err)
+				}
+				// Post BEFORE the roll exists: the narration is what the table reads to decide
+				// whether to help or interfere, so it must be on the record first.
+				postPlanNarration(ctx, tx, locked, player.ID, narration)
+				roll, err := openPreRollRoll(ctx, tx, locked, difficulty)
+				if err != nil {
+					return nil, fmt.Errorf("could not create dice roll: %w", err)
+				}
+				sp := data.EnsureSpreadPropaganda()
+				sp.PreRollDone = true
+				sp.PreRollText = narration
+				return roll, nil
+			})
 		if err != nil {
-			respondInternalErr(w, r, "could not compute difficulty", err)
-			return
-		}
-		// Post BEFORE the roll exists: the narration is what the table reads to decide
-		// whether to help or interfere, so it must be on the record first.
-		postPlanNarration(ctx, deps, plan, player.ID, narration)
-		roll, err := openPreRollRoll(ctx, deps, plan, difficulty)
-		if err != nil {
-			respondInternalErr(w, r, "could not create dice roll", err)
-			return
-		}
-		sp := resData.EnsureSpreadPropaganda()
-		sp.PreRollDone = true
-		sp.PreRollText = narration
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not close pre-roll step", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
 

@@ -299,30 +299,25 @@ func maybeAutoResolve(
 	return finalizeRoll(ctx, w, r, q, manager, roll)
 }
 
-// advanceToLeverage sets stage='leverage', broadcasts the stage change,
-// runs the skip-leverage short-circuit if no one can commit anything,
-// then runs maybeAutoResolve.
-func advanceToLeverage(
-	ctx context.Context,
-	w http.ResponseWriter,
-	r *http.Request,
-	q *dbgen.Queries,
-	manager *hub.Manager,
-	roll *dbgen.DiceRoll,
-) error {
-	// Every read comes before the stage is saved: a read that failed after it would
-	// answer 500 with the stage already moved on, and the retry would find the roll
-	// past the vote and be refused. Skip-leverage short-circuit: if nobody has
-	// anything to commit, force everyone ready, emit a Trace chat log, and resolve.
+// leveragePlan is what entering the leverage stage will do, read before anything is
+// written: whether nobody has anything to commit (and no demand winner owes a decision),
+// so the roll skips the stage and resolves.
+type leveragePlan struct{ skip bool }
+
+// planLeverageAdvance reads what advanceToLeverage needs. Callers that have already
+// written something this request (the last vote, a new roll) call it BEFORE their first
+// write, or inside the transaction that holds it: a read that failed after the write
+// would answer 500 with the write in, and the retry would meet the state it left.
+func planLeverageAdvance(ctx context.Context, q *dbgen.Queries, roll *dbgen.DiceRoll) (leveragePlan, error) {
 	participants, err := q.ListParticipantsByRoll(ctx, roll.ID)
 	if err != nil {
-		return err
+		return leveragePlan{}, err
 	}
 	anyCanCommit := false
 	for _, p := range participants {
 		can, err := playerCanCommit(ctx, q, roll.GameID, p.PlayerID)
 		if err != nil {
-			return err
+			return leveragePlan{}, err
 		}
 		if can {
 			anyCanCommit = true
@@ -333,10 +328,23 @@ func advanceToLeverage(
 	// nobody can commit dice, so the roll must not short-circuit past them.
 	demandBlockers, err := rollDemandBlockersPending(ctx, q, roll)
 	if err != nil {
-		return err
+		return leveragePlan{}, err
 	}
-	skipLeverage := !anyCanCommit && len(demandBlockers) == 0
+	return leveragePlan{skip: !anyCanCommit && len(demandBlockers) == 0}, nil
+}
 
+// advanceToLeverage sets stage='leverage', broadcasts the stage change, runs the
+// skip-leverage short-circuit lp says to (force everyone ready, emit a Trace chat
+// log, resolve), then runs maybeAutoResolve. lp comes from planLeverageAdvance.
+func advanceToLeverage(
+	ctx context.Context,
+	w http.ResponseWriter,
+	r *http.Request,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	roll *dbgen.DiceRoll,
+	lp leveragePlan,
+) error {
 	if err := q.SetDiceRollStage(ctx, dbgen.SetDiceRollStageParams{
 		ID: roll.ID, Stage: stageLeverage,
 	}); err != nil {
@@ -352,7 +360,7 @@ func advanceToLeverage(
 	// immediately resolves the roll — harmless.
 	broadcastRowState(ctx, q, manager, roll.GameID)
 
-	if skipLeverage {
+	if lp.skip {
 		if err := q.SetAllParticipantsReady(ctx, roll.ID); err != nil {
 			return err
 		}

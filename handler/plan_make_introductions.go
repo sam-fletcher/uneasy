@@ -375,32 +375,38 @@ func finalizePeersHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		mi := resData.EnsureMakeIntroductions()
-		if int16(len(mi.Drafts)) != mi.PeerCount {
-			respondErr(w, http.StatusConflict,
-				fmt.Sprintf("expected %d peers named, got %d", mi.PeerCount, len(mi.Drafts)))
-			return
-		}
+		// An early answer for a cast already made; castPlanRoll asks again on the locked row.
 		if rolled, err := planHasRoll(ctx, deps.Q, plan.ID); err != nil || rolled {
 			respondLookup(ctx, w, err, http.StatusConflict, "plan roll already exists")
 			return
 		}
-
-		g, err := deps.Q.GetGameByID(ctx, plan.GameID)
+		// The roll, its dice and participants and the line naming the peers are one
+		// transaction (castPlanRoll), so a failure leaves the plan as it was.
+		roll, err := castPlanRoll(ctx, deps, plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) (*dbgen.DiceRoll, error) {
+				mi := resData.EnsureMakeIntroductions()
+				if int16(len(mi.Drafts)) != mi.PeerCount {
+					return nil, httpErr(http.StatusConflict,
+						fmt.Sprintf("expected %d peers named, got %d", mi.PeerCount, len(mi.Drafts)))
+				}
+				g, err := tx.Q.GetGameByID(ctx, locked.GameID)
+				if err != nil {
+					return nil, fmt.Errorf("could not load game: %w", err)
+				}
+				difficulty := gamepkg.MakeIntroductionsDifficulty(*resData)
+				roll, err := createPlanRoll(ctx, tx.Q, tx.Manager, &g, locked, difficulty, locked.PreparerID)
+				if err != nil {
+					return nil, fmt.Errorf("could not create dice roll: %w", err)
+				}
+				miLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf(
+					"%s sent word ahead of %s.",
+					playerDisplayName(ctx, tx.Q, player.ID), miDraftList(mi.Drafts)))
+				return roll, nil
+			})
 		if err != nil {
-			respondInternalErr(w, r, "could not load game", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
-		difficulty := gamepkg.MakeIntroductionsDifficulty(resData)
-		roll, err := createPlanRoll(ctx, deps.Q, deps.Manager, &g, plan, difficulty, plan.PreparerID)
-		if err != nil {
-			respondInternalErr(w, r, "could not create dice roll", err)
-			return
-		}
-		miLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-			"%s sent word ahead of %s.",
-			playerDisplayName(ctx, deps.Q, player.ID), miDraftList(mi.Drafts)))
 		respond(w, http.StatusCreated, map[string]any{"plan_id": plan.ID, "roll": roll})
 	}
 }

@@ -692,7 +692,10 @@ func DevForceRoll(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		if roll.Stage == stageLeverage {
 			err = maybeAutoResolve(ctx, w, r, s.Q, manager, &roll)
 		} else {
-			err = advanceToLeverage(ctx, w, r, s.Q, manager, &roll)
+			var lp leveragePlan
+			if lp, err = planLeverageAdvance(ctx, s.Q, &roll); err == nil {
+				err = advanceToLeverage(ctx, w, r, s.Q, manager, &roll, lp)
+			}
 		}
 		if err != nil {
 			respondInternalErr(w, r, "could not resolve roll", err)

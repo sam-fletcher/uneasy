@@ -64,6 +64,38 @@ func planHasRoll(ctx context.Context, q *dbgen.Queries, planID int64) (bool, err
 	return err == nil, err
 }
 
+// castPlanRoll runs a plan's cast in ONE transaction under the plan's row lock: whatever
+// cast writes (the plan's own state, the narration, the roll with its dice and
+// participants) lands together or not at all, and the events and posts it makes are held
+// until the commit (tx.go). So a failed read or insert leaves nothing behind (no roll
+// without participants, no closed step without a roll, no narration on the table twice
+// after a retry), and a second cast on the locked row is refused. cast runs on the locked
+// plan and its state; it returns the roll it made and saves nothing itself (updatePlanLocked
+// saves resData).
+func castPlanRoll(
+	ctx context.Context,
+	deps *PlanDeps,
+	planID int64,
+	cast func(tx *PlanDeps, plan *dbgen.Plan, resData *ResolutionData) (*dbgen.DiceRoll, error),
+) (*dbgen.DiceRoll, error) {
+	var roll *dbgen.DiceRoll
+	err := updatePlanLocked(ctx, deps, planID, func(tx *PlanDeps, plan *dbgen.Plan, resData *ResolutionData) error {
+		// The roll's existence is the authority, as in requirePreRollOpen.
+		if rolled, err := planHasRoll(ctx, tx.Q, plan.ID); err != nil {
+			return err
+		} else if rolled {
+			return httpErr(http.StatusConflict, "the dice have already been cast")
+		}
+		var err error
+		roll, err = cast(tx, plan, resData)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return roll, nil
+}
+
 // openPreRollRoll creates the plan's roll once its pre-roll narration is in.
 func openPreRollRoll(
 	ctx context.Context,

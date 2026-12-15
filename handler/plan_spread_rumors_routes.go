@@ -338,32 +338,34 @@ func srCastRollHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		difficulty, err := srHandler{}.ComputeDifficulty(ctx, deps.Q, plan, &resData)
+		// The post, the roll and the closed step are one transaction (castPlanRoll).
+		roll, err := castPlanRoll(ctx, deps, plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, data *ResolutionData) (*dbgen.DiceRoll, error) {
+				difficulty, err := srHandler{}.ComputeDifficulty(ctx, tx.Q, locked, data)
+				if err != nil {
+					return nil, fmt.Errorf("could not compute difficulty: %w", err)
+				}
+				// Post BEFORE the roll exists: the narration is what the table reads to decide
+				// whether to help or interfere, so it must be on the record first.
+				postPlanNarration(
+					ctx,
+					tx,
+					locked,
+					player.ID,
+					fmt.Sprintf("The rumor: %s\n\nHow it's spreading: %s", rumor, how),
+				)
+				roll, err := openPreRollRoll(ctx, tx, locked, difficulty)
+				if err != nil {
+					return nil, fmt.Errorf("could not create dice roll: %w", err)
+				}
+				sr := data.EnsureSpreadRumors()
+				sr.PreRollDone = true
+				sr.RumorText = rumor
+				sr.HowSpread = how
+				return roll, nil
+			})
 		if err != nil {
-			respondInternalErr(w, r, "could not compute difficulty", err)
-			return
-		}
-		// Post BEFORE the roll exists: the narration is what the table reads to decide
-		// whether to help or interfere, so it must be on the record first.
-		postPlanNarration(
-			ctx,
-			deps,
-			plan,
-			player.ID,
-			fmt.Sprintf("The rumor: %s\n\nHow it's spreading: %s", rumor, how),
-		)
-		roll, err := openPreRollRoll(ctx, deps, plan, difficulty)
-		if err != nil {
-			respondInternalErr(w, r, "could not create dice roll", err)
-			return
-		}
-		sr := resData.EnsureSpreadRumors()
-		sr.PreRollDone = true
-		sr.RumorText = rumor
-		sr.HowSpread = how
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not close pre-roll step", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
 

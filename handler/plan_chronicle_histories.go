@@ -375,21 +375,14 @@ func chCastRollHandler(deps *PlanDeps) http.HandlerFunc {
 		body.Scene = scene
 
 		resData := loadResolutionData(plan.ResolutionData)
-		ch := resData.EnsureChronicleHistories()
-		if ch.InvokePhaseClosed {
+		if resData.EnsureChronicleHistories().InvokePhaseClosed {
 			respondErr(w, http.StatusConflict, "the dice have already been cast")
 			return
 		}
 
-		// Guard against a duplicate roll if cast-roll is somehow called twice
-		// before InvokePhaseClosed lands.
-		if rolled, rollErr := planHasRoll(ctx, deps.Q, plan.ID); rollErr != nil || rolled {
-			respondLookup(ctx, w, rollErr, http.StatusConflict, "a roll has already been created for this plan")
-			return
-		}
-
-		// Validate and record the invoked artifacts (deduped). Each must be a live
-		// artifact in this game (409 if destroyed, as invoke_another does).
+		// Validate the invoked artifacts (deduped). Each must be a live artifact in this
+		// game (409 if destroyed, as invoke_another does). These reads come before the
+		// transaction, so a failed one changes nothing.
 		//
 		// The whole candidate list is fetched in one query rather than a
 		// GetAssetByID per id: artifact_ids comes off the request body, so the
@@ -411,7 +404,6 @@ func chCastRollHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, status, msg)
 			return
 		}
-		ch.InvokedArtifactIDs = invoked
 
 		game, err := deps.Q.GetGameByID(ctx, plan.GameID)
 		if err != nil {
@@ -419,43 +411,39 @@ func chCastRollHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		// Close the invoke phase so the difficulty we compute is final.
-		ch.InvokePhaseClosed = true
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not close invoke phase", err)
-			return
-		}
-
-		difficulty, err := chHandler{}.ComputeDifficulty(ctx, deps.Q, plan, &resData)
-		if err != nil {
-			respondInternalErr(w, r, "could not compute difficulty", err)
-			return
-		}
-
-		roll, err := createPlanRoll(ctx, deps.Q, deps.Manager, &game, plan, difficulty, plan.PreparerID)
-		if err != nil {
-			respondInternalErr(w, r, "could not create dice roll", err)
-			return
-		}
-
-		// Log the preparer's scene as their own narration, anchored to the plan
-		// row (replaces the old OnResolve pre-roll system message).
-		if body.Scene != "" {
-			post, perr := deps.Q.CreatePlayerMessage(ctx, dbgen.CreatePlayerMessageParams{
-				GameID:    plan.GameID,
-				AuthorID:  &player.ID,
-				Body:      body.Scene,
-				RowNumber: plan.RowNumber,
-				PlanID:    &plan.ID,
-			})
-			if perr == nil {
-				if h, ok := deps.Manager.Get(plan.GameID); ok {
-					h.BroadcastEvent(model.EventScenePostCreated, model.ScenePostCreatedPayload{Post: post})
+		// Closing the invoke phase, the difficulty, the roll with its dice and
+		// participants, the scene and the invoked line are one transaction
+		// (castPlanRoll): a failure anywhere leaves the phase open and the table with
+		// nothing, and the retry casts.
+		roll, err := castPlanRoll(ctx, deps, plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, data *ResolutionData) (*dbgen.DiceRoll, error) {
+				ch := data.EnsureChronicleHistories()
+				if ch.InvokePhaseClosed {
+					return nil, httpErr(http.StatusConflict, "the dice have already been cast")
 				}
-			}
+				// Close the invoke phase so the difficulty we compute is final.
+				ch.InvokedArtifactIDs = invoked
+				ch.InvokePhaseClosed = true
+				difficulty, err := chHandler{}.ComputeDifficulty(ctx, tx.Q, locked, data)
+				if err != nil {
+					return nil, fmt.Errorf("could not compute difficulty: %w", err)
+				}
+				roll, err := createPlanRoll(ctx, tx.Q, tx.Manager, &game, locked, difficulty, locked.PreparerID)
+				if err != nil {
+					return nil, fmt.Errorf("could not create dice roll: %w", err)
+				}
+				// Log the preparer's scene as their own narration, anchored to the plan
+				// row (replaces the old OnResolve pre-roll system message).
+				if body.Scene != "" {
+					postPlanNarration(ctx, tx, locked, player.ID, body.Scene)
+				}
+				chLogInvoked(ctx, tx, locked, invoked, assetByID)
+				return roll, nil
+			})
+		if err != nil {
+			respondHTTPErr(w, r, err)
+			return
 		}
-
-		chLogInvoked(ctx, deps, plan, invoked, assetByID)
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id": plan.ID,

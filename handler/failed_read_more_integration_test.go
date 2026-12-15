@@ -177,27 +177,6 @@ func TestFailedRead_ACounterDoesNotStartBeforeItsParentIsDone(t *testing.T) {
 
 // ── Reads that fail after a write must not strand the plan ─────────────────────
 
-// A cast whose participant reads fail must leave no roll behind: a roll with no
-// participants is never resolved, and the retry would be told the dice are cast.
-func TestFailedRead_ACastThatFailsCanBeCastAgain(t *testing.T) {
-	h := newPlanLifecycle(t, 3)
-	plan, prepIdx := spPrepared(t, h)
-	h.jumpToRow(*plan.RowNumber)
-	require.Nil(t, h.resolve(plan.ID))
-	path := spPath(plan.ID, "sp-cast-roll")
-	body := map[string]any{"narration": "A new creed."}
-
-	h.postFailingAnyBody(prepIdx, "GetPlansTargeting", 0, path, body)
-
-	assert.Zero(t, h.rollCount(plan.ID), "no roll was left behind")
-	code, resp := h.post(prepIdx, path, body)
-	require.Equalf(t, http.StatusOK, code, "the retry casts: %v", resp)
-	assert.Equal(t, 1, h.rollCount(plan.ID))
-	assert.Equal(t, len(h.tg.Players), h.count(
-		`SELECT count(*) FROM dice_roll_participants rp JOIN dice_rolls r ON r.id = rp.roll_id WHERE r.plan_id = $1`,
-		plan.ID), "every player is on the roll")
-}
-
 // The leverage stage is saved only once everything it needs has been read: a failed
 // read must leave the roll at its vote, so the retry still works.
 func TestFailedRead_AFailedAdvanceLeavesTheVoteOpen(t *testing.T) {

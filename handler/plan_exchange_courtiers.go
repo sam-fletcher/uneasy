@@ -205,7 +205,7 @@ func (ecHandler) CanComplete(_ *dbgen.Plan, resData *ResolutionData) error {
 
 func (ecHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
-		"fair-trade":    fairTradeHandler(deps.Q, deps.Manager),
+		"fair-trade":    fairTradeHandler(deps),
 		"messy-break":   messyBreakHandler(deps.Q, deps.Manager),
 		"riposte-break": ecRiposteBreakHandler(deps),
 	}
@@ -489,7 +489,8 @@ func ecGivePeerToTarget(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, a
 //
 // Per the rules the target "indicates a peer in your [the preparer's] retinue
 // that would serve as a fair trade"; accepting swaps it for the targeted peer.
-func fairTradeHandler(q *dbgen.Queries, manager *hub.Manager) http.HandlerFunc {
+func fairTradeHandler(deps *PlanDeps) http.HandlerFunc {
+	q, manager := deps.Q, deps.Manager
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := requirePlanAccess(w, r, q)
 		if !ok {
@@ -528,7 +529,7 @@ func fairTradeHandler(q *dbgen.Queries, manager *hub.Manager) http.HandlerFunc {
 		case "accept":
 			acceptFairTrade(r, ctx, w, q, &resData, plan, player, manager, game)
 		case "decline":
-			declineFairTrade(r, ctx, w, q, &resData, plan, player, manager, game)
+			declineFairTrade(r, ctx, w, deps, plan, player)
 		default:
 			respondErr(w, http.StatusBadRequest, "action must be 'offer', 'accept', or 'decline'")
 		}
@@ -664,52 +665,56 @@ func acceptFairTrade(
 
 func declineFairTrade(
 	r *http.Request,
-	ctx context.Context, w http.ResponseWriter, q *dbgen.Queries,
-	resData *ResolutionData, plan *dbgen.Plan, player *dbgen.Player,
-	manager *hub.Manager, game dbgen.Game,
+	ctx context.Context, w http.ResponseWriter, deps *PlanDeps,
+	plan *dbgen.Plan, player *dbgen.Player,
 ) {
 	if player.ID != plan.PreparerID {
 		respondErr(w, http.StatusForbidden, "only the preparer can accept or decline")
 		return
 	}
-	ec := resData.EnsureExchangeCourtiers()
-	// The target must name a peer before the roll (the rules' pre-roll step), so
-	// forfeit/riposte have a peer to take. The only exception is a preparer with
-	// no peers to request — then the roll proceeds with nothing to surrender.
-	if ec.FairTradeAssetID == nil {
-		peers, err := q.CountPeerAssets(ctx, dbgen.CountPeerAssetsParams{
-			GameID: plan.GameID, OwnerID: plan.PreparerID,
+	// The decision, the line, the difficulty and the roll with its dice and participants
+	// are one transaction (castPlanRoll): a failure leaves the offer open, and the retry
+	// declines it, with the line posted once.
+	roll, err := castPlanRoll(ctx, deps, plan.ID,
+		func(tx *PlanDeps, locked *dbgen.Plan, data *ResolutionData) (*dbgen.DiceRoll, error) {
+			ec := data.EnsureExchangeCourtiers()
+			// The target must name a peer before the roll (the rules' pre-roll step), so
+			// forfeit/riposte have a peer to take. The only exception is a preparer with
+			// no peers to request — then the roll proceeds with nothing to surrender.
+			if ec.FairTradeAssetID == nil {
+				peers, err := tx.Q.CountPeerAssets(ctx, dbgen.CountPeerAssetsParams{
+					GameID: locked.GameID, OwnerID: locked.PreparerID,
+				})
+				if err != nil {
+					return nil, fmt.Errorf("could not count preparer peers: %w", err)
+				}
+				if peers > 0 {
+					return nil, httpErr(http.StatusConflict,
+						"the target must propose a fair trade before you can roll")
+				}
+			}
+			declined := false
+			ec.FairTradeAccepted = &declined
+			ec.Phase = gamepkg.ECPhaseRoll // declined → dice roll + post-roll choice
+			ecLogQ(ctx, tx.Q, tx.Manager, locked, model.SeverityDefault, fmt.Sprintf(
+				"%s declined the fair trade — it comes down to the dice.",
+				playerDisplayName(ctx, tx.Q, player.ID)))
+			difficulty, err := ecHandler{}.ComputeDifficulty(ctx, tx.Q, locked, data)
+			if err != nil {
+				return nil, fmt.Errorf("could not compute difficulty: %w", err)
+			}
+			g, err := tx.Q.GetGameByID(ctx, locked.GameID)
+			if err != nil {
+				return nil, fmt.Errorf("could not load game: %w", err)
+			}
+			roll, err := createPlanRoll(ctx, tx.Q, tx.Manager, &g, locked, difficulty, player.ID)
+			if err != nil {
+				return nil, fmt.Errorf("could not create dice roll: %w", err)
+			}
+			return roll, nil
 		})
-		if err != nil {
-			respondInternalErr(w, r, "could not count preparer peers", err)
-			return
-		}
-		if peers > 0 {
-			respondErr(w, http.StatusConflict,
-				"the target must propose a fair trade before you can roll")
-			return
-		}
-	}
-	declined := false
-	ec.FairTradeAccepted = &declined
-	ec.Phase = gamepkg.ECPhaseRoll // declined → dice roll + post-roll choice
-	if err := saveResolutionData(ctx, q, plan.ID, *resData); err != nil {
-		respondInternalErr(w, r, "could not save decision", err)
-		return
-	}
-	ecLogQ(ctx, q, manager, plan, model.SeverityDefault, fmt.Sprintf(
-		"%s declined the fair trade — it comes down to the dice.",
-		playerDisplayName(ctx, q, player.ID)))
-
-	h := ecHandler{}
-	difficulty, err := h.ComputeDifficulty(ctx, q, plan, resData)
 	if err != nil {
-		respondInternalErr(w, r, "could not compute difficulty", err)
-		return
-	}
-	roll, err := createPlanRoll(ctx, q, manager, &game, plan, difficulty, player.ID)
-	if err != nil {
-		respondInternalErr(w, r, "could not create dice roll", err)
+		respondHTTPErr(w, r, err)
 		return
 	}
 	respond(w, http.StatusOK, map[string]any{
