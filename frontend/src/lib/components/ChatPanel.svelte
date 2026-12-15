@@ -66,6 +66,7 @@
 		rewindMarkerTo,
 		parseSceneStartedData,
 		sceneRecordLine,
+		tailArrived,
 	} from '#lib/chatFeed.js';
 	import { copyTextOf, editablePostID, namesForEdit } from '#lib/chatEdit.js';
 	import { longPress } from '#lib/longPress.js';
@@ -611,9 +612,14 @@
 	// read marker moved two seconds later: the new messages cleared without ever
 	// having been on screen.
 	let didInitialScroll = false;
+	// The newest post the feed has followed. Plain, like `didInitialScroll`: nothing renders from it.
+	let tailSeen = 0;
 	$effect(() => {
 		void posts.length;
 		if (!feedEl) return;
+		// Followed only when a post ARRIVES at the tail (see tailArrived).
+		const arrived = tailArrived(tailSeen, posts, feed.mode);
+		tailSeen = posts[posts.length - 1]?.id ?? 0;
 		if (!didInitialScroll) {
 			if (!visible || posts.length === 0) return;
 			didInitialScroll = true;
@@ -631,14 +637,38 @@
 			});
 			return;
 		}
-		if (stickToBottom) {
+		if (stickToBottom && arrived) {
 			void tick().then(() => {
 				if (feedEl) setFeedScrollTop(feedEl.scrollHeight);
 			});
 		}
 	});
 
-	function onScroll() {
+	// While a jump from the Public Record is still scrolling, the reader is not
+	// following the tail, though the first stretch of a jump from the foot is still
+	// "near the bottom" and would say so. `scrollend` ends it, or a timer where the
+	// jump had nowhere to scroll (the post was already in view) and no `scrollend` comes.
+	let jumpSettling = false;
+	let jumpSettleTimer: ReturnType<typeof setTimeout> | null = null;
+	const JUMP_SETTLE_MS = 1200;
+	function startJumpSettle() {
+		jumpSettling = true;
+		if (jumpSettleTimer) clearTimeout(jumpSettleTimer);
+		jumpSettleTimer = setTimeout(endJumpSettle, JUMP_SETTLE_MS);
+	}
+	function endJumpSettle() {
+		if (!jumpSettling) return;
+		jumpSettling = false;
+		if (jumpSettleTimer) clearTimeout(jumpSettleTimer);
+		jumpSettleTimer = null;
+		noteReaderPlace();
+	}
+	onDestroy(() => {
+		if (jumpSettleTimer) clearTimeout(jumpSettleTimer);
+	});
+
+	/** Whether the reader is following the tail, and what the "N new below" pill counts from. */
+	function noteReaderPlace() {
 		if (!feedEl) return;
 		const near = isNearBottom(feedEl.scrollTop, feedEl.scrollHeight, feedEl.clientHeight, NEAR_BOTTOM_PX);
 		stickToBottom = near;
@@ -647,6 +677,11 @@
 		} else if (bottomBaselineID == null) {
 			bottomBaselineID = posts[posts.length - 1]?.id ?? 0;
 		}
+	}
+
+	function onScroll() {
+		if (!feedEl) return;
+		if (!jumpSettling) noteReaderPlace();
 		// A reader who has scrolled well away from where "Unread from here" left them
 		// is reading again: the hold ends (see holdReadReports).
 		if (readHold && Math.abs(feedEl.scrollTop - holdScrollTop) > HOLD_RELEASE_PX) readHold = false;
@@ -745,6 +780,12 @@
 			// It replaced the window, or at least got through: an older failure to
 			// return is no longer news.
 			toNow.error = '';
+			// The reader is leaving the tail: a post arriving as the jump scrolls must not
+			// carry the feed back to it. Once the scroll has settled, where it ended says if
+			// they are near the bottom after all.
+			stickToBottom = false;
+			bottomBaselineID ??= posts[posts.length - 1]?.id ?? 0;
+			startJumpSettle();
 			// A collapsed scene/plan container hides its inner posts entirely
 			// (not just visually) — expand them first so the target actually
 			// exists in the DOM by the time we query for it below.
@@ -1589,7 +1630,7 @@
 	{/snippet}
 
 	<div class="feed-wrap">
-		<div class="feed" bind:this={feedEl} onscroll={onScroll} use:logPeek={peekLayer}>
+		<div class="feed" bind:this={feedEl} onscroll={onScroll} onscrollend={endJumpSettle} use:logPeek={peekLayer}>
 			{#if feed.hasMoreBefore && olderFailedAt != null && olderFailedAt === posts[0]?.id}
 				<div class="older-retry">
 					<Chip compact onclick={() => void loadOlder()}>
