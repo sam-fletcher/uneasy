@@ -246,8 +246,12 @@ func StartPrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 const gameStateFanOut = 4
 
 // gameStateReads is the phase-dependent half of a state load. Every field is
-// optional except players: the rest are best-effort, and a failure costs the
-// one thing it feeds rather than the whole table.
+// optional except players and the row state: the rest are best-effort, and a
+// failure costs the one thing it feeds rather than the whole table. The client
+// keeps what it holds for a field the answer leaves out. It can't for the row
+// state, which it takes as the whole truth (an absent one is "no step"): see
+// rowStateErr. Only the errors computeRowStateForGame returns count: planResolvingGate
+// drops its helpers' errors and names the preparer instead (filed).
 type gameStateReads struct {
 	players    []dbgen.Player
 	playersErr error
@@ -278,6 +282,11 @@ type gameStateReads struct {
 
 	rowState   model.RowState
 	rowStateOK bool
+	// A row state that couldn't be computed fails the load. Every main-event screen is
+	// drawn from it (the step, who must act), and leaving it out blanks them: the page
+	// assigns `row_state ?? null`. A 500 keeps what the player has and retries. Not every
+	// failed read reaches here: planResolvingGate drops its helpers' errors (filed).
+	rowStateErr error
 
 	// The open Prologue round and who still has to claim in it (the choosing is
 	// played in rounds, everyone claiming at once), in the shape the turn event
@@ -390,8 +399,12 @@ func loadGameStateReads(ctx context.Context, q *dbgen.Queries, game dbgen.Game, 
 func (out *gameStateReads) loadPhaseSpecific(ctx context.Context, q *dbgen.Queries, game dbgen.Game) {
 	switch {
 	case game.Phase == model.PhasePrologue && game.PrologueRankingStep == nil:
+		// Best-effort, unlike the row state below: the client keeps the round it
+		// holds when the field is absent, and the Prologue's own sheets read, made
+		// when it opens, carries the same round state.
 		turns, err := loadPrologueTurns(ctx, q, game.ID)
 		if err != nil {
+			logFailure(ctx, "state load without the prologue round", err, "game_id", game.ID)
 			return
 		}
 		out.prologueRound = turns.turnMarker()
@@ -406,6 +419,7 @@ func (out *gameStateReads) loadPhaseSpecific(ctx context.Context, q *dbgen.Queri
 	case game.Phase == model.PhaseMainEvent && game.CurrentRow > 0:
 		rs, err := computeRowStateForGame(ctx, q, game)
 		if err != nil {
+			out.rowStateErr = err
 			return
 		}
 		out.rowState, out.rowStateOK = rs, true
@@ -429,6 +443,10 @@ func GetGameState(s *db.Store) http.HandlerFunc {
 		reads := loadGameStateReads(ctx, s.Q, game, viewer.ID)
 		if reads.playersErr != nil {
 			respondInternalErr(w, r, "could not load members", reads.playersErr)
+			return
+		}
+		if reads.rowStateErr != nil {
+			respondReadFailed(ctx, w, "the row state", reads.rowStateErr)
 			return
 		}
 

@@ -36,18 +36,35 @@ type assetWithMarginalia struct {
 	SecretCount int64 `json:"secret_count"`
 }
 
-// loadAssetEnriched fetches an asset and its marginalia in two queries.
-func loadAssetEnriched(r *http.Request, q *dbgen.Queries, assetID int64) (assetWithMarginalia, error) {
-	asset, err := q.GetAssetByID(r.Context(), assetID)
+// loadAssetEnriched reads an asset, with its marginalia and secret count, to
+// announce after a write has committed. Every caller is past its write, so a
+// read that fails must not answer as though the write had failed, and an empty
+// list of marginalia or a zero count must not stand in for one that couldn't be
+// read: the client would show it as the truth. If either can't be read it
+// answers the bare row, which has no marginalia or secret_count keys. The client
+// merges asset.updated over the asset it holds (ws-handlers.ts), so it keeps its
+// own. The error is for the row itself, which is all there is to announce.
+func loadAssetEnriched(r *http.Request, q *dbgen.Queries, assetID int64) (any, error) {
+	ctx := r.Context()
+	asset, err := q.GetAssetByID(ctx, assetID)
 	if err != nil {
-		return assetWithMarginalia{}, err
+		return nil, err
 	}
-	marginalia, err := q.ListMarginaliaByAsset(r.Context(), assetID)
-	if err != nil || marginalia == nil {
+	marginalia, err := q.ListMarginaliaByAsset(ctx, assetID)
+	if err != nil {
+		logFailure(ctx, "announcing an asset without its marginalia", err, "asset_id", assetID)
+		return asset, nil
+	}
+	// Total secret count (existence) — public.
+	secretCount, err := q.CountSecretsByAsset(ctx, assetID)
+	if err != nil {
+		logFailure(ctx, "announcing an asset without its secret count", err, "asset_id", assetID)
+		return asset, nil
+	}
+	// A nil slice serializes as JSON null, which the Retinue can't draw.
+	if marginalia == nil {
 		marginalia = []dbgen.Marginalium{}
 	}
-	// Total secret count (existence) — public; tolerate errors as zero.
-	secretCount, _ := q.CountSecretsByAsset(r.Context(), assetID)
 	return assetWithMarginalia{Asset: asset, Marginalia: marginalia, SecretCount: secretCount}, nil
 }
 
@@ -179,7 +196,11 @@ func ListAssets(s *db.Store) http.HandlerFunc {
 
 		// Total secret count per asset (existence), in one query. Content stays
 		// gated by secret_visibility; only the count is public.
-		secretCounts, _ := s.Q.CountSecretsByGame(r.Context(), gameID)
+		secretCounts, err := s.Q.CountSecretsByGame(r.Context(), gameID)
+		if err != nil {
+			respondReadFailed(r.Context(), w, "secret counts of assets", err)
+			return
+		}
 		secretCountByAsset := make(map[int64]int64, len(secretCounts))
 		for _, c := range secretCounts {
 			secretCountByAsset[c.AssetID] = c.SecretCount
@@ -189,7 +210,11 @@ func ListAssets(s *db.Store) http.HandlerFunc {
 		// above. This was a per-asset ListMarginaliaByAsset call — 20 extra
 		// round trips in a five-player game, on the table-load path, growing
 		// with every asset the game creates.
-		margRows, _ := s.Q.ListMarginaliaByGame(r.Context(), gameID)
+		margRows, err := s.Q.ListMarginaliaByGame(r.Context(), gameID)
+		if err != nil {
+			respondReadFailed(r.Context(), w, "marginalia of assets", err)
+			return
+		}
 		marginaliaByAsset := make(map[int64][]dbgen.Marginalium, len(assets))
 		for _, m := range margRows {
 			marginaliaByAsset[m.AssetID] = append(marginaliaByAsset[m.AssetID], m)
@@ -356,8 +381,10 @@ func ReplaceMainCharacterWithNewPeer(s *db.Store, manager *hub.Manager) http.Han
 		// Clears the replacement-choice gate now that the player has an MC again.
 		broadcastRowState(ctx, s.Q, manager, gameID)
 
-		enriched, _ := loadAssetEnriched(r, s.Q, asset.ID)
-		respond(w, http.StatusCreated, map[string]any{"asset": enriched})
+		// The asset as the transaction left it: no read to fail after the write.
+		respond(w, http.StatusCreated, map[string]any{
+			"asset": assetWithMarginalia{Asset: asset, Marginalia: marginalia},
+		})
 	}
 }
 
@@ -466,6 +493,8 @@ func createConscriptedMainCharacter(
 		}); lErr != nil {
 			return errors.New("could not leverage assets")
 		}
+		// Leveraged along with the rest, so the asset returned is as it now stands.
+		asset.IsLeveraged = true
 		return nil
 	})
 	return asset, marginalia, err
@@ -481,9 +510,11 @@ func broadcastConscription(
 ) {
 	ctx := r.Context()
 	if h, ok := manager.Get(gameID); ok {
-		if e, err := loadAssetEnriched(r, q, asset.ID); err == nil {
-			h.BroadcastEvent(model.EventAssetCreated, model.AssetPayload{Asset: e})
-		}
+		// Made by this request, so there is nothing to read back: the asset, its
+		// notes, and no secrets yet.
+		h.BroadcastEvent(model.EventAssetCreated, model.AssetPayload{
+			Asset: assetWithMarginalia{Asset: asset, Marginalia: marginalia},
+		})
 		for i := range owned {
 			a := &owned[i]
 			if a.GameID != gameID || a.IsDestroyed {
