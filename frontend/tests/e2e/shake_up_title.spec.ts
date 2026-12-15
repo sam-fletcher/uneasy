@@ -2,7 +2,7 @@ import { test, expect, type APIRequestContext, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading } from './helpers';
 import { playerContext, seedGame } from './helpers/endgame';
 
-// "Claim a new title" on a peer whose four marginalia are all taken (owner, 2026-12-15): the title
+// "Claim a new title" on a peer whose four marginalia are full (owner, 2026-12-15): the title
 // goes onto one of the marginalia, which the spender picks and rewrites when the cost is settled.
 //
 // The first spec plays the case that used to stick a spend for good: the claim is announced on a peer
@@ -38,7 +38,8 @@ async function addNote(request: APIRequestContext, assetID: number, text: string
 	expect(res.ok(), `adding a marginalia: ${res.status()} ${await res.text()}`).toBeTruthy();
 }
 
-/** A two-player Shake-Up in the Power act, in the spending step, with the spender's first peer carrying
+/** A two-player Shake-Up in the Power act, in the spending step, with an ordinary peer of the spender's
+ *  (not their main character: whether a main character may bear a title is not yet ruled) carrying
  *  `notes` marginalia in all. The spender is whoever the server says announces first. */
 async function openPowerSpend(browser: import('@playwright/test').Browser, notes: number) {
 	const seeded = await seedGame({
@@ -57,9 +58,13 @@ async function openPowerSpend(browser: import('@playwright/test').Browser, notes
 	const other = seeded.players.find((p) => p.id !== st.current_actor)!;
 	const spenderCtx = ctxs[spender.display_name];
 
-	const peer = (await peersOf(spenderCtx.request, seeded.game_id, spender.id))[0];
-	for (let i = peer.marginalia.length; i < notes; i++)
-		await addNote(spenderCtx.request, peer.id, `old marginalia ${i + 1}`);
+	const made = await spenderCtx.request.post(`/api/dev/tables/${seeded.game_id}/assets`, {
+		data: { asset_type: 'peer', name: 'Vessa the Quiet', is_main_character: false, marginalia: ['old marginalia 1'] },
+	});
+	expect(made.ok(), await made.text()).toBeTruthy();
+	const peerID = (await made.json()).asset.id as number;
+	for (let i = 1; i < notes; i++) await addNote(spenderCtx.request, peerID, `old marginalia ${i + 1}`);
+	const peer = (await peersOf(spenderCtx.request, seeded.game_id, spender.id)).find((a) => a.id === peerID)!;
 
 	const pages: Record<string, Page> = {};
 	for (const n of Object.keys(ctxs)) {
@@ -98,6 +103,7 @@ async function otherLetsItStand(g: Game) {
 	await expectHeading(g.spenderPage, /^Your\s+move\.\s+Pay\s+or\s+abandon\s+the\s+choice$/);
 }
 
+const chip = (p: Page, name: string) => p.getByRole('button', { name: new RegExp(`^View ${name}'s retinue`) });
 const picker = (p: Page) => p.locator('.title-note');
 const tiles = (p: Page) => picker(p).locator('.su-note');
 const field = (p: Page) => picker(p).getByRole('textbox', { name: 'The marginalia as it will read' });
@@ -111,8 +117,9 @@ test('a claim whose peer filled up while it was open: pick a marginalia, word it
 	const g = await openPowerSpend(browser, 3);
 	const { spenderPage: spender, otherPage: other } = g;
 	await fillClaimForm(g);
-	await expect(spender.getByText("This peer's marginalia are all taken")).toHaveCount(0);
+	await expect(spender.getByText("This peer's marginalia are full")).toHaveCount(0);
 	await expect(spender.getByText(/Marginalia\s+text\s+\(optional/)).toBeVisible(); // a free slot: the words are asked now
+	await spender.getByRole('textbox', { name: /Marginalia\s+text/ }).fill('Ears in every wall');
 	await spender.getByRole('button', { name: /^Announce/ }).click();
 
 	// A fourth marginalia is added while the spend is open (the retinue has no phase check): today's stuck case.
@@ -121,7 +128,7 @@ test('a claim whose peer filled up while it was open: pick a marginalia, word it
 	await otherLetsItStand(g);
 
 	// The cost is settled: the spender picks which marginalia carries the title.
-	await expect(picker(spender).getByRole('heading', { name: 'The marginalia that carries the title' })).toBeVisible();
+	await expect(picker(spender).getByRole('heading', { name: 'Marginalia to carry The Spymaster' })).toBeVisible();
 	await expect(tiles(spender)).toHaveCount(4);
 	const commit = spender.getByRole('button', { name: 'Commit' });
 	await expect(commit, 'nothing picked: Commit waits').toBeDisabled();
@@ -132,21 +139,35 @@ test('a claim whose peer filled up while it was open: pick a marginalia, word it
 
 	// The other player's copy is the spender's screen, greyed, with nothing picked and no field.
 	await expect(other.locator('[data-watching="true"] .title-note')).toBeVisible();
+	await expect(
+		other.locator('.title-note').getByRole('heading', { name: 'Marginalia to carry The Spymaster' }),
+	).toBeVisible();
 	await expect(other.locator('.title-note .su-note[aria-pressed="true"]')).toHaveCount(0);
 	await expect(other.locator('.title-note textarea')).toHaveCount(0);
 
 	// Pick the fourth: its words open in a field, with the new title already in them.
 	await tiles(spender).nth(3).click();
 	await expect(tiles(spender).nth(3)).toHaveAttribute('aria-pressed', 'true');
-	await expect(field(spender)).toHaveValue('a fourth, added while it was open — The Spymaster');
+	// ...and the title in the player's own words from the announce, not the bare name.
+	await expect(field(spender)).toHaveValue('a fourth, added while it was open — Ears in every wall');
 	await expect(commit).toBeEnabled();
 	await expect(other.locator('.title-note textarea'), 'a copy never shows what the spender typed').toHaveCount(0);
 	await spender.screenshot({ path: 'test-results/title-picker-editing.png' });
 
-	// What is typed is kept: leave and come back, and the words are still in the field.
+	// What is typed is kept, whatever happens to the marginalia meanwhile: the spender edits the same
+	// one in the retinue, reloads, and picks it again: their words, not the new prefill.
 	await field(spender).fill('Keeps the realm’s secrets — The Spymaster');
+	const edit = await g.spenderCtx.request.put(`/api/assets/${g.peer.id}/marginalia/4`, {
+		data: { text: 'a fourth, reworded in the retinue' },
+	});
+	expect(edit.ok(), await edit.text()).toBeTruthy();
 	await spender.reload();
 	await expect(tiles(spender)).toHaveCount(4);
+	await tiles(spender).nth(3).click();
+	await expect(field(spender)).toHaveValue('Keeps the realm’s secrets — The Spymaster');
+	// Another pick and back again keeps them too.
+	await tiles(spender).nth(0).click();
+	await expect(field(spender)).toHaveValue('old marginalia 1 — Ears in every wall');
 	await tiles(spender).nth(3).click();
 	await expect(field(spender)).toHaveValue('Keeps the realm’s secrets — The Spymaster');
 
@@ -165,6 +186,14 @@ test('a claim whose peer filled up while it was open: pick a marginalia, word it
 	expect(after.marginalia[3]).toMatchObject({ text: 'Keeps the realm’s secrets — The Spymaster', title: 'spymaster' });
 	expect(after.marginalia.filter((m) => m.title != null)).toHaveLength(1);
 
+	// The other player's screen has the new words and the dot with no reload: the table is told of a
+	// title put on a marginalia it already holds as an update, not as an addition it would ignore.
+	await chip(other, g.spender.display_name).click();
+	const sheet = other.getByRole('dialog');
+	await sheet.getByRole('button', { name: /Vessa\s+the\s+Quiet/ }).click();
+	await expect(sheet.locator('li.card-line', { hasText: 'Keeps the realm’s secrets — The Spymaster' })).toBeVisible();
+	await sheet.getByRole('button', { name: 'Close' }).click();
+
 	// One log line for the claim, quoting the words, and no separate "edited" line.
 	await expect(spender.getByText(/to\s+claim\s+the\s+title/)).toHaveCount(1);
 	await expect(spender.locator('.log-quote', { hasText: 'Keeps the realm’s secrets — The Spymaster' })).toHaveCount(1);
@@ -178,7 +207,7 @@ test('a claim announced on a peer that is already full: no words asked yet, the 
 	const g = await openPowerSpend(browser, 4);
 	const { spenderPage: spender } = g;
 	await fillClaimForm(g);
-	await expect(spender.getByText("This peer's marginalia are all taken")).toBeVisible();
+	await expect(spender.getByText("This peer's marginalia are full")).toBeVisible();
 	await expect(spender.getByText(/Marginalia\s+text\s+\(optional/)).toHaveCount(0);
 	await spender.screenshot({ path: 'test-results/title-claim-form-full.png' });
 	await spender.getByRole('button', { name: /^Announce/ }).click();
