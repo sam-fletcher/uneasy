@@ -222,3 +222,70 @@ func TestMovesOutliveTheConnection_AReadStillStopsWhenTheClientGoes(t *testing.T
 	require.ErrorIs(t, ctxErr, context.Canceled, "ended by the client going")
 	assert.Less(t, time.Duration(m.ended.Load()), 4*time.Second, "promptly, not at the deadline")
 }
+
+// sendHalfABody writes a request whose body is cut short (the headers promise all of it, the
+// socket carries the first part and then closes) and waits for the handler to finish. It is
+// what a phone leaves behind when it drops mid-send.
+func sendHalfABody(t *testing.T, h *planLifecycle, playerIdx int, path, body string, sent int) int {
+	t.Helper()
+	finished := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer close(finished)
+		h.router.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+	require.NoError(t, err)
+	_, err = fmt.Fprintf(conn,
+		"POST %s HTTP/1.1\r\nHost: uneasy\r\nCookie: player_token=%s\r\nContent-Type: application/json\r\n"+
+			"Content-Length: %d\r\nConnection: close\r\n\r\n%s",
+		path, h.tokens[playerIdx], len(body), body[:sent])
+	require.NoError(t, err)
+	require.NoError(t, conn.Close())
+	select {
+	case <-finished:
+	case <-time.After(15 * time.Second):
+		t.Fatal("the request never finished")
+	}
+	return sent
+}
+
+// Half a body is not an empty one. cast-roll takes an optional body (no invocations is valid),
+// and used to read any decode error as "none": a request cut off partway through its artifacts
+// and scene cast the dice with neither, and the retry was told the dice were already cast.
+func TestMovesOutliveTheConnection_HalfABodyDoesNotCastTheDice(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	notes := "the lost charter"
+	plan := h.prepare(PreparePlanRequest{PlanType: model.PlanChronicleHistories, PreparationNotes: &notes})
+	saPinKnowledgeRank(t, h, plan.PreparerID, 2)
+	h.jumpToRow(*plan.RowNumber)
+	require.Nil(t, h.resolve(plan.ID))
+	path := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/cast-roll"
+	body := `{"artifact_ids":[],"scene":"The charter was last seen at the old mill, where the river bends."}`
+
+	sendHalfABody(t, h, h.preparerIdxFor(plan.ID), path, body, 40)
+
+	_, err := h.q.GetDiceRollByPlanID(context.Background(), &plan.ID)
+	require.Error(t, err, "no dice were cast from half a request")
+	assert.False(
+		t,
+		h.resolutionData(plan.ID).ChronicleHistories.InvokePhaseClosed,
+		"and the invoke phase is still open",
+	)
+	roll := chCastRoll(t, h, plan.ID)
+	assert.NotNil(t, roll, "so the player's retry casts them")
+}
+
+// An empty body is still "no invocations": only a body that was cut off is refused.
+func TestMovesOutliveTheConnection_NoBodyStillCastsTheDice(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	notes := "the lost charter"
+	plan := h.prepare(PreparePlanRequest{PlanType: model.PlanChronicleHistories, PreparationNotes: &notes})
+	saPinKnowledgeRank(t, h, plan.PreparerID, 2)
+	h.jumpToRow(*plan.RowNumber)
+	require.Nil(t, h.resolve(plan.ID))
+
+	code, body := h.post(h.preparerIdxFor(plan.ID), "/api/plans/"+strconv.FormatInt(plan.ID, 10)+"/cast-roll", nil)
+
+	require.Equalf(t, http.StatusOK, code, "cast-roll with no body: %v", body)
+}

@@ -876,7 +876,10 @@ func ecRiposteBreakHandler(deps *PlanDeps) http.HandlerFunc {
 			Action       string `json:"action"`
 			MarginaliaID int64  `json:"marginalia_id"`
 		}
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		// An empty body (io.EOF) reads as none; half a body is refused, not read as a skip or a pick.
+		if !decodeOptionalBody(w, r, &body) {
+			return
+		}
 		ctx := r.Context()
 
 		// Skip: the preparer surrenders the requested peer intact.

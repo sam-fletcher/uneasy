@@ -1,7 +1,10 @@
 package handler
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -183,4 +186,17 @@ func requireAccount(w http.ResponseWriter, r *http.Request) (*appMiddleware.Acco
 	}
 	respondLookup(r.Context(), w, appMiddleware.SessionErr(r.Context()), http.StatusUnauthorized, "log in first")
 	return nil, false
+}
+
+// decodeOptionalBody reads a JSON request body that may be absent into v. An empty body
+// (io.EOF) leaves v as it was; any other decode error is refused with 400 and false is
+// returned. Half a body is not an empty one: a phone that drops mid-send leaves one, and
+// reading it as "no body" ran the move without what the player had put in it. A guard
+// (TestRequestBodiesThatFailToDecodeAreRefused) fails a decode whose error is thrown away.
+func decodeOptionalBody(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(r.Body).Decode(v); err != nil && !errors.Is(err, io.EOF) {
+		respondErr(w, http.StatusBadRequest, "invalid JSON")
+		return false
+	}
+	return true
 }
