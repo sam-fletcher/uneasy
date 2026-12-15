@@ -14,7 +14,7 @@
 	import { loadReveal } from './revealLoad';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
 	import { useLandRead } from '#lib/handOffContext.js';
-	import { REVEAL_EVENTS } from '#lib/ws.js';
+	import { REVEAL_EVENTS, TABLE_RESYNCED } from '#lib/ws.js';
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import ToneMark from '#lib/components/shared/ToneMark.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
@@ -172,6 +172,8 @@
 	}
 
 	useWindowEvents(REVEAL_EVENTS, onRevealEvent);
+	// The page's resync too: a face handed in while the socket was away was never broadcast to this phone.
+	useWindowEvents([TABLE_RESYNCED], () => void refresh());
 	onMount(refresh);
 </script>
 

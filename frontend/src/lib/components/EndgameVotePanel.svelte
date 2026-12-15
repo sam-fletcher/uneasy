@@ -34,7 +34,7 @@
 	import type { EndgameMode, EndingVoteEntry, Player } from '#lib/api/index.js';
 	import { castEndingVote, getEndingVote } from '#lib/api/index.js';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { EventTypes } from '#lib/ws.js';
+	import { EventTypes, TABLE_RESYNCED } from '#lib/ws.js';
 	import { ENDING_MODES, applyVoteCast, endingModeLabel, summariseEndingVote } from '#lib/endgameVote.js';
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
@@ -68,7 +68,7 @@
 	};
 
 	// ── The ballot ────────────────────────────────────────────────────────────
-	// Fetched once, then kept live by endgame.vote_cast broadcasts. Merging is
+	// Fetched on mount and after a resync, kept live by endgame.vote_cast broadcasts. Merging is
 	// keyed by player_id because the vote is an upsert: a changed vote replaces
 	// that player's entry rather than adding a second one.
 	let votes = $state<EndingVoteEntry[]>([]);
@@ -87,6 +87,8 @@
 	}
 	onMount(load);
 
+	// The page's resync too: a vote cast while the socket was away was never broadcast to this phone.
+	useWindowEvents([TABLE_RESYNCED], () => void load());
 	useWindowEvents([EventTypes.EndgameVoteCast], (e) => {
 		const cast = (e as CustomEvent<EndingVoteEntry>).detail;
 		if (cast?.player_id != null) votes = applyVoteCast(votes, cast);
