@@ -93,6 +93,10 @@
 	// reason to read (lib/retryOnce); after that the next war event, step change or resync reads it anyway.
 	const retry = retryOnce(() => void refreshWar(true), 3000);
 	onDestroy(() => retry.destroy());
+	// How many times the page's war has been put on screen in place of this panel's own (below). A read sent
+	// before that is older than what is drawn, and is dropped when it answers, whatever it answers: a
+	// failure of it too, which would put up an error over a war that is drawn right.
+	let swaps = 0;
 	async function refreshWar(isRetry = false) {
 		if (!isRetry) retry.fresh();
 		if (!plan) return;
@@ -105,22 +109,28 @@
 			return;
 		}
 		const landRead = warReads();
+		const sentAt = swaps;
 		try {
 			const next = await getWarState(plan.id);
+			if (sentAt !== swaps) return;
 			// A read that ends the war hides this panel, which may have to wait for the row state
 			// (lib/handOff).
 			const hides = war != null && !warPanelHidden(plan, war) && warPanelHidden(plan, next);
 			landRead({
 				endsWar: hides ? war! : undefined,
 				apply: () => {
+					// Held for the row state, a read can be overtaken by a swap while it waits.
+					if (sentAt !== swaps) return;
 					war = next;
 					warError = '';
 					retry.succeeded();
 				},
 			});
 		} catch (e) {
+			if (sentAt !== swaps) return;
 			landRead({
 				apply: () => {
+					if (sentAt !== swaps) return;
 					// 404 just means the war row hasn't been created yet — fine.
 					// Checked on the status, not the message: this used to test
 					// /no war/i against the server's prose, and the server already has
@@ -159,7 +169,10 @@
 		untrack(() => {
 			actionError = '';
 			const pageWar = ctx.wars?.find((w) => w.origin_plan_id === plan?.id);
-			if (pageWar && war && warIsLater(pageWar, war)) war = pageWar;
+			if (pageWar && war && warIsLater(pageWar, war)) {
+				war = pageWar;
+				swaps++;
+			}
 			void refreshWar(); // catches its own errors
 		});
 	});

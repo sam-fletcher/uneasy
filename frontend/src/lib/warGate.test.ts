@@ -398,6 +398,15 @@ describe('warIsLater', () => {
 		).toBe(false);
 	});
 
+	it('can be wrong about claims alone: one that returns at the same cost count looks like an older read', () => {
+		// Known, and corrected by the panel's own read after the swap (see the comment on warIsLater): a claim
+		// on a player with no assets is hidden, and comes back when they gain one.
+		const ended = { status: 'ended' as const, battle_costs: [cost(1)] };
+		const earlier = at({ ...ended, open_claims: [claim(8)] });
+		const later = at({ ...ended, open_claims: [claim(8), claim(9)] });
+		expect(warIsLater(earlier, later), 'the read with fewer claims looks later').toBe(true);
+	});
+
 	it('goes by the row first: a new row has no costs yet, and is still the later', () => {
 		expect(warIsLater(at({ current_row: 6 }), at({ battle_costs: [cost(1), cost(2)] }))).toBe(true);
 		expect(warIsLater(at({ battle_costs: [cost(1)] }), at({ current_row: 6 }))).toBe(false);

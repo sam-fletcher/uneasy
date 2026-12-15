@@ -1705,25 +1705,35 @@ test('cost of battle: joining during an open peace proposal makes the joiner a v
 // list and not in the panel's war). Every frame from the wake is read, with the panel's read held back.
 async function framesOfWake(page: Page) {
 	await page.evaluate(() => {
-		const w = window as unknown as { __wake: string[] };
+		const w = window as unknown as { __wake: string[]; __takes: boolean[] };
 		w.__wake = [];
+		w.__takes = [];
 		const has = (name: string) =>
 			[...document.querySelectorAll('.plan-panel button')].some((b) => (b.textContent ?? '').trim() === name);
 		const tick = () => {
 			const heading = document.querySelector('.step-heading')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 			const form = document.querySelector('[role="group"][aria-label="Your cost of battle"]') !== null;
 			w.__wake.push(`${heading} | take:${has('Take')} form:${form}`);
+			w.__takes.push(has('Take'));
 			requestAnimationFrame(tick);
 		};
 		requestAnimationFrame(tick);
 	});
-	return async () => [...new Set(await page.evaluate(() => (window as unknown as { __wake: string[] }).__wake))];
+	return {
+		seen: async () => [...new Set(await page.evaluate(() => (window as unknown as { __wake: string[] }).__wake))],
+		takes: () => page.evaluate(() => (window as unknown as { __takes: boolean[] }).__takes),
+	};
 }
 
-async function wakeAfter(
+/**
+ * Bob surrenders while alice watches his copy (her tab asleep through it, or live). The panel's reads of the war
+ * are slow. With `held`, one read of hers is already out before the surrender, answered by the server then and
+ * delivered `first` ms later: an older answer than the page's own list, which lands first.
+ */
+async function watchSurrender(
 	browser: Parameters<typeof seedWarGame>[0],
-	pays: { surrender: boolean },
-): Promise<{ alice: Page; seen: () => Promise<string[]> }> {
+	{ wake, held }: { wake: boolean; held?: { first: number; later: number } },
+) {
 	const g = await game(browser);
 	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
 	expect(await frontPayer(g)).toBe('bob');
@@ -1732,34 +1742,60 @@ async function wakeAfter(
 	await alice.goto(`/table/${g.gameID}`);
 	await expect(stepHeading(alice)).toContainText('bob');
 	await expect(alice.locator('.owed-line')).toHaveCount(2);
-	// The panel's own read is slower than the page's.
+	let reads = 0;
 	await alice.route(/\/api\/plans\/\d+\/war-state$/, async (route) => {
-		await new Promise((r) => setTimeout(r, 600));
-		await route.fallback().catch(() => {});
+		if (!held) {
+			await new Promise((r) => setTimeout(r, 600));
+			await route.fallback().catch(() => {});
+			return;
+		}
+		const response = await route.fetch();
+		await new Promise((r) => setTimeout(r, reads++ === 0 ? held.first : held.later));
+		await route.fulfill({ response }).catch(() => {});
 	});
-	const seen = await framesOfWake(alice);
-	socket.sleep();
+	const frames = await framesOfWake(alice);
+	if (held) await alice.evaluate(() => window.dispatchEvent(new CustomEvent('uneasy:war.battle_cost_paid')));
+	if (wake) socket.sleep();
 	const res = await g.ctx.bob.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
 		data: {
 			opponent_id: g.ids.alice,
 			choice: 'break_asset',
 			marginalia_id: (await assetNamed(g, "bob's holding")).marginalia[0].id,
-			surrender: pays.surrender,
+			surrender: true,
 		},
 	});
 	expect(res.status(), await res.text()).toBe(200);
-	await alice.waitForTimeout(300);
-	await socket.wake();
-	return { alice, seen };
+	if (wake) {
+		await alice.waitForTimeout(300);
+		await socket.wake();
+	}
+	return { alice, ...frames };
 }
 
 test('a watcher waking to the spoils of war gets the Take button in the first frame of the new step', async ({
 	browser,
 }) => {
-	const { alice, seen } = await wakeAfter(browser, { surrender: true });
+	const { alice, seen } = await watchSurrender(browser, { wake: true });
 	await expect(alice.getByRole('button', { name: 'Take', exact: true })).toBeVisible({ timeout: 10_000 });
 	await alice.waitForTimeout(1000);
 	const frames = await seen();
 	const bare = frames.filter((f) => /spoils/i.test(f) && f.includes('take:false'));
 	expect(bare, `frames:\n${frames.join('\n')}`).toEqual([]);
 });
+
+// The panel's own reads land in the order they were sent unless the page has put a later war on screen since: a
+// read sent before that is older than what is drawn, and must not put the cost list back.
+for (const wake of [false, true]) {
+	test(`a read of the war sent before the page's later war went up does not take it down again${wake ? ', after a wake' : ''}`, async ({
+		browser,
+	}) => {
+		const { alice, takes } = await watchSurrender(browser, { wake, held: { first: 2200, later: 2500 } });
+		await expect(alice.getByRole('button', { name: 'Take', exact: true })).toBeVisible({ timeout: 10_000 });
+		// Past both the held read and the one sent after the surrender.
+		await alice.waitForTimeout(4000);
+		const drawn = await takes();
+		const first = drawn.indexOf(true);
+		const gone = drawn.slice(first).filter((t) => !t).length;
+		expect(gone, `frames with the Take button gone after it first showed: ${gone}`).toBe(0);
+	});
+}
