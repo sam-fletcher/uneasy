@@ -567,20 +567,25 @@
 		busy = true;
 		actionError = '';
 		try {
-			const sent = titleNoteText.sending();
+			// Everything the answer's handling needs is taken before the await: the commit's own broadcast
+			// can arrive, and the spend's refetch land, before its answer does, by which time `openSpend`
+			// is null (or the next spend) and the pick has been cleared.
+			const spendID = openSpend.spend.id;
+			const noteID = carrying && pickedNoteID !== '' ? pickedNoteID : null;
 			const words = titleNoteText.value;
+			const sent = titleNoteText.sending();
 			await shakeUpCommit(
 				gameID,
-				openSpend.spend.id,
+				spendID,
 				intent,
-				carrying && pickedNoteID !== '' ? { marginaliaID: pickedNoteID, text: words.trim() } : undefined,
+				noteID != null ? { marginaliaID: noteID, text: words.trim() } : undefined,
 			);
-			// Accepted: the saved copy goes (a reload, or the next claim on this peer, must not bring
-			// old words back), but the field keeps what was sent on screen until the spend closes. Left to
-			// itself it would fall back to the prefill for as long as the refetch takes, as if other
-			// words had been sent.
-			if (carrying && pickedNoteID !== '') sentWords = { spendID: openSpend.spend.id, text: words };
+			// Accepted: the saved copy goes first, so nothing after it can stop that (a reload, or the
+			// next claim on this peer, must not bring old words back), and the field keeps what was sent
+			// on screen until the spend closes. Left to itself it would fall back to the prefill for as
+			// long as the refetch takes, as if other words had been sent.
 			sent();
+			if (noteID != null) sentWords = { spendID, text: words };
 		} catch (e) {
 			actionError = e instanceof Error ? e.message : 'Could not commit.';
 		} finally {

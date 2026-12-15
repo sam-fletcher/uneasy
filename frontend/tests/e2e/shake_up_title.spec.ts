@@ -305,6 +305,75 @@ for (const typed of [false, true]) {
 
 // The same gap for a claim that takes the last free slot: the peer is full for a moment, which must
 // not make the picker appear for a spend that never asked for one.
+// The commit's own broadcast can arrive, and the spend's refetch land, before the commit's answer
+// does. Handling the answer must not read the spend that is gone by then (it threw "Cannot read
+// properties of null", showed it as an error after a claim that worked, and never dropped the saved copy).
+test('a commit whose answer arrives after its broadcast and the refetch: no error, and the saved words are dropped', async ({
+	browser,
+}) => {
+	const { g, spender } = await pickedFourth(browser);
+	await field(spender).fill('Words I typed myself — The Spymaster');
+	const saved = () =>
+		spender.evaluate(() => Object.keys(window.localStorage).filter((k) => k.includes('shakeup:titlenote')));
+	expect(await saved(), 'typed words are saved while the spend is open').toHaveLength(1);
+
+	let release!: () => void;
+	const gate = new Promise<void>((resolve) => (release = resolve));
+	await spender.route(/\/api\/tables\/\d+\/shake-up\/commit$/, async (route) => {
+		const response = await route.fetch(); // the server takes the commit now
+		await gate; // ...and the answer reaches the page only after the broadcast and the refetch have
+		await route.fulfill({ response });
+	});
+	await spender.getByRole('button', { name: 'Commit' }).click();
+	await expect(spender.locator('.spend-panel'), 'the broadcast and refetch closed the spend first').toHaveCount(0);
+	release();
+	await spender.waitForTimeout(500);
+	await expect(spender.getByText(/Cannot\s+read\s+properties/)).toHaveCount(0);
+	await expect(spender.locator('[role="alert"]'), 'no error is shown for a claim that worked').toHaveCount(0);
+	expect(await saved(), 'the saved copy went with the accepted commit').toEqual([]);
+	expect((await titledPeer(g)).marginalia[3].text).toBe('Words I typed myself — The Spymaster');
+	await g.close();
+});
+
+// A commit the server refuses after the player has typed: the field is theirs again, with their words.
+test('a refused commit: the error is shown, the field is editable again with the typed words, and they survive a reload', async ({
+	browser,
+}) => {
+	const { g, spender } = await pickedFourth(browser);
+	const words = 'Words I typed myself — The Spymaster';
+	await field(spender).fill(words);
+	// The refusal is faked in the page, not on the network: Chrome logs a red console.error for every 4xx
+	// a real fetch gets, and the allow-list (tests/e2e/allowedConsoleErrors.ts) is not for growing.
+	await spender.evaluate(() => {
+		const real = window.fetch.bind(window);
+		(window as unknown as { realFetch: typeof fetch }).realFetch = real;
+		window.fetch = (input, init) =>
+			String(input instanceof Request ? input.url : input).endsWith('/shake-up/commit')
+				? Promise.resolve(
+						new Response(JSON.stringify({ error: 'refused for the spec' }), {
+							status: 409,
+							headers: { 'Content-Type': 'application/json' },
+						}),
+					)
+				: real(input, init);
+	});
+	await spender.getByRole('button', { name: 'Commit' }).click();
+	await expect(spender.getByText('refused for the spec')).toBeVisible();
+	await expect(field(spender)).toBeEnabled();
+	await expect(field(spender)).toHaveValue(words);
+	await expect(spender.getByRole('button', { name: 'Commit' })).toBeEnabled();
+	await field(spender).fill(`${words}!`); // still theirs to edit
+	await expect(field(spender)).toHaveValue(`${words}!`);
+	await spender.evaluate(() => {
+		window.fetch = (window as unknown as { realFetch: typeof fetch }).realFetch;
+	});
+
+	await spender.reload();
+	await tiles(spender).nth(3).click();
+	await expect(field(spender)).toHaveValue(`${words}!`);
+	await g.close();
+});
+
 test('a claim that fills the last slot, with a slow refetch: no picker appears for it', async ({ browser }) => {
 	const g = await openPowerSpend(browser, 3);
 	const { spenderPage: spender, otherPage: other } = g;
