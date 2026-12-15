@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
-	github.com/coder/websocket v1.8.15
+	github.com/coder/websocket v1.8.16
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/go-chi/httprate v0.16.1
 	github.com/go-webauthn/webauthn v0.18.2
