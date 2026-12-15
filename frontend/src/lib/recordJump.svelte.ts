@@ -7,13 +7,10 @@
 
 import type { AnchorRequest } from '#lib/api/index.js';
 import { ApiError } from '#lib/api/client.js';
-import { enterHistoryMode, resolveAnchor, type ChatFeedContext } from '#lib/chatFeed.js';
+import { chooseWindow, enterHistoryMode, resolveAnchor, type ChatFeedContext } from '#lib/chatFeed.js';
 
 export class RecordJump {
 	error = $state('');
-	// Which tap is the newest: the player meant to go where they last tapped, so
-	// an earlier jump that answers late moves nothing and reports nothing.
-	private taps = 0;
 
 	constructor(
 		private readonly feed: ChatFeedContext,
@@ -21,17 +18,18 @@ export class RecordJump {
 	) {}
 
 	async to(req: AnchorRequest): Promise<void> {
-		const tap = ++this.taps;
-		const superseded = () => tap !== this.taps;
+		// Taken at the tap: a later jump, or "Return to now", and this one moves
+		// nothing and reports nothing, however late it answers.
+		const choice = chooseWindow(this.feed);
 		this.error = '';
 		try {
 			const resolved = await resolveAnchor(this.feed, req);
-			if (!resolved || superseded()) return;
-			if (!resolved.inWindow) await enterHistoryMode(this.feed, resolved.postID, superseded);
-			if (superseded()) return;
+			if (!resolved || choice.aborted) return;
+			if (!resolved.inWindow) await enterHistoryMode(this.feed, resolved.postID, choice);
+			if (choice.aborted) return;
 			this.arrive(resolved.postID);
 		} catch (e) {
-			if (!superseded()) this.error = e instanceof ApiError ? e.message : 'Could not open that in the chat.';
+			if (!choice.aborted) this.error = e instanceof ApiError ? e.message : 'Could not open that in the chat.';
 		}
 	}
 }

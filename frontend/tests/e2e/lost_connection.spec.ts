@@ -76,6 +76,10 @@ const release = (page: Page, answer?: object) =>
 		for (const done of w.__held.splice(0)) done(a);
 	}, answer);
 
+/** Lets the oldest held request through to the server, and keeps holding. */
+const releaseFirst = (page: Page) =>
+	page.evaluate(() => (window as unknown as Switches).__held.splice(0, 1).forEach((done) => done()));
+
 const ME = /\/api\/accounts\/me$/;
 const OFFLINE = 'Could not reach the server — check your connection and try again.';
 
@@ -234,7 +238,7 @@ async function send(api: APIRequestContext, tableId: number, prefix: string, cou
 
 /** A table with a turn scene and a prepared plan far enough behind Alice's read
  *  marker that neither is in the window a fresh load fetches. */
-async function longHistory(browser: Browser) {
+async function longHistory(browser: Browser, fillers = 40) {
 	const reset = await pwRequest.newContext({ baseURL: E2E });
 	const seeded = await reset.post('/api/dev/seed', { data: { phase: 'main_event', players: ['alice', 'bob'] } });
 	const gameID: number = (await seeded.json()).game_id;
@@ -249,7 +253,7 @@ async function longHistory(browser: Browser) {
 	});
 	expect(prep.ok(), `prepare-plan failed: ${await prep.text()}`).toBeTruthy();
 
-	await send(bobCtx.request, gameID, 'filler', 40);
+	await send(bobCtx.request, gameID, 'filler', fillers);
 	const { posts } = await (await aliceCtx.request.get(`/api/tables/${gameID}/posts`)).json();
 	await aliceCtx.request.put(`/api/tables/${gameID}/read-marker`, {
 		data: { last_read_post_id: posts[posts.length - 1].id },
@@ -326,10 +330,9 @@ test('a failed Return to now says so under the chat, and can be tapped again', a
 });
 
 /** A table in history mode, on the plan's post, with one Return to now failed. */
-async function failedReturn(browser: Browser, meanwhile?: (page: Page) => Promise<void>) {
+async function failedReturn(browser: Browser) {
 	const table = await longHistory(browser);
 	const { page, record, chat } = table;
-	await meanwhile?.(page);
 	await openPane(page, 'Public Record');
 	await record.getByRole('button', { name: /^Host Festivity by alice/ }).click();
 	const back = chat.locator('.return-to-now');
@@ -350,27 +353,146 @@ test("a failed Return to now's message goes when a jump lands somewhere", async 
 	await ctx.close();
 });
 
-// A resync asked for while the chat was live can answer after a jump. One with
-// more to send than it may loads the window afresh, which goes live with no
-// Return to now left to tap.
-test("a failed Return to now's message goes when a resync takes the chat live", async ({ browser }) => {
-	const { ctx, page, chat, record, back } = await failedReturn(browser, async (page) => {
-		await hold(page, /\/posts\?after=/);
-		await page.evaluate(() => {
-			for (const s of (window as unknown as Switches).__sockets) s.close();
-		});
-		await expect.poll(() => held(page)).toBeGreaterThan(0);
+// A catch-up asked for while the chat was live can answer after a jump. One with
+// more to send than it may loads the window afresh, which used to replace the
+// slice the player had jumped to with the live window. It must leave it alone, and
+// what it was after must still turn up when the player returns to now.
+test('a catch-up that answers after a jump leaves the window jumped to, and Return to now brings the rest', async ({
+	browser,
+}) => {
+	const { ctx, page, chat, record, feed } = await longHistory(browser);
+	await hold(page, /\/posts\?after=/);
+	await page.evaluate(() => {
+		for (const s of (window as unknown as Switches).__sockets) s.close();
 	});
+	await expect.poll(() => held(page)).toBeGreaterThan(0);
+	const gameID = Number(page.url().split('/').pop());
+	await send(ctx.request, gameID, 'while-away', 1);
 
-	await release(page, { posts: [], has_more_before: false, has_more_after: true, last_read_post_id: 0 });
-	await expect(back).toHaveCount(0);
-	await expect(chat.getByRole('alert')).toHaveCount(0);
-
-	// Cleared, not hidden: the next window of history doesn't bring it back.
 	await openPane(page, 'Public Record');
 	await record.getByRole('button', { name: /^Host Festivity by alice/ }).click();
+	const back = chat.locator('.return-to-now');
 	await expect(back).toBeVisible();
-	await expect(chat.getByRole('alert')).toHaveCount(0);
+
+	// The table's own load goes on to read the plans once the chat's catch-up has
+	// settled, whether it landed or was dropped: that is the sign to wait for.
+	const settled = page.waitForResponse(/\/api\/tables\/\d+\/plans$/);
+	await release(page, { posts: [], has_more_before: false, has_more_after: true, last_read_post_id: 0 });
+	await settled;
+	await afterTwoFrames(page);
+	await expect(back).toBeVisible();
+	await expect(feed.getByText('alice prepared Host Festivity')).toBeVisible();
+
+	await back.click();
+	await expect(back).toHaveCount(0);
+	await expect(feed.getByText('while-away-0')).toBeVisible();
+	await ctx.close();
+});
+
+// "Return to now" is out, slowly, and the player taps a line in the Public Record
+// instead. That is where they meant to go: the chip stops saying it is loading,
+// the late window changes nothing, and the chip works again.
+test('a Return to now that answers after a jump lands nowhere, and its chip is not stuck', async ({ browser }) => {
+	const { ctx, page, chat, record, feed } = await longHistory(browser);
+	await openPane(page, 'Public Record');
+	await record.getByRole('button', { name: /^Host Festivity by alice/ }).click();
+	const back = chat.locator('.return-to-now');
+	await expect(back).toHaveText('Return to now');
+
+	await hold(page, /\/api\/tables\/\d+\/posts$/);
+	await back.click();
+	await expect(back).toHaveText('Loading…');
+	await expect.poll(() => held(page)).toBe(1);
+
+	await openPane(page, 'Public Record');
+	await record.getByRole('button', { name: /^Scene by alice/ }).click();
+	await expect(feed.getByText('The Orangery', { exact: false }).first()).toBeVisible();
+	await expect(back).toHaveText('Return to now');
+
+	const late = page.waitForResponse(/\/api\/tables\/\d+\/posts$/);
+	await release(page);
+	await late;
+	await afterTwoFrames(page);
+	await expect(back).toBeVisible();
+	await expect(feed.getByText('newmsg-119')).toHaveCount(0);
+	await expect(feed.getByText('The Orangery', { exact: false }).first()).toBeInViewport();
+
+	// Tapped again, it asks again, and lands.
+	await back.click();
+	await expect(back).toHaveCount(0);
+	await expect(feed.getByText('newmsg-119')).toBeVisible();
+	await ctx.close();
+});
+
+// Older posts were being asked for when the player jumped from the Public Record:
+// that page is for the window they left, so it must not be put above the one they
+// landed on, nor move it.
+test('older posts that answer after a jump are not added to the window jumped to', async ({ browser }) => {
+	// Far enough between the plan and the live window that the late page holds posts
+	// the jumped-to window does not.
+	const { ctx, page, chat, record, feed } = await longHistory(browser, 150);
+	await hold(page, /\/posts\?before=/);
+	await feed.evaluate((el) => {
+		el.scrollTop = 0;
+		el.dispatchEvent(new Event('scroll'));
+	});
+	await expect.poll(() => held(page)).toBe(1);
+
+	await openPane(page, 'Public Record');
+	await record.getByRole('button', { name: /^Host Festivity by alice/ }).click();
+	await expect(chat.locator('.return-to-now')).toBeVisible();
+	const landed = feed.getByText('alice prepared Host Festivity');
+	await expect(landed).toBeVisible();
+	await expect(landed).toBeInViewport();
+	const firstPost = () => feed.locator('[data-post-id]').first().getAttribute('data-post-id');
+	const first = await firstPost();
+
+	const late = page.waitForResponse(/\/posts\?before=/);
+	await releaseFirst(page);
+	await late;
+	await afterTwoFrames(page);
+	expect(await firstPost()).toBe(first);
+	await expect(landed).toBeInViewport();
+	await ctx.close();
+});
+
+// The reader keeps reading while older posts are on their way. Those posts go in
+// above, and the reader's place is the one they have when they arrive, not the
+// one they had when they were asked for: a jump to a post already loaded is the
+// same move as this scroll.
+test('older posts that answer after the reader has scrolled on hold the place they are at now', async ({ browser }) => {
+	const { ctx, page, feed } = await longHistory(browser);
+	await hold(page, /\/posts\?before=/);
+	await feed.evaluate((el) => {
+		el.scrollTop = 0;
+		el.dispatchEvent(new Event('scroll'));
+	});
+	await expect.poll(() => held(page)).toBe(1);
+
+	// Then they read on, down the feed.
+	await feed.evaluate((el) => (el.scrollTop = 600));
+	await afterTwoFrames(page);
+	const mark = await feed.evaluate((el) => {
+		const box = el.getBoundingClientRect();
+		const post = [...el.querySelectorAll('[data-post-id]')].find((p) => p.getBoundingClientRect().top - box.top > 100)!;
+		return { id: post.getAttribute('data-post-id'), y: Math.round(post.getBoundingClientRect().top - box.top) };
+	});
+
+	const late = page.waitForResponse(/\/posts\?before=/);
+	await releaseFirst(page);
+	await late;
+	await expect(feed.getByText('filler-0')).toHaveCount(1);
+	await expect
+		.poll(() =>
+			feed.evaluate(
+				(el, id) =>
+					Math.round(
+						el.querySelector(`[data-post-id="${id}"]`)!.getBoundingClientRect().top - el.getBoundingClientRect().top,
+					),
+				mark.id,
+			),
+		)
+		.toBeCloseTo(mark.y, -1);
 	await ctx.close();
 });
 

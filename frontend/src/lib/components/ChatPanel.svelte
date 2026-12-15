@@ -567,19 +567,11 @@
 	// A failed fetch leaves the history window as it was, and says so under it.
 	const toNow = new Attempt(
 		async () => {
-			await returnToNow(feed);
-			scrollToBottomNow();
+			if (await returnToNow(feed)) scrollToBottomNow();
 		},
 		'Could not return to now.',
 		'action',
 	);
-	// The message is about leaving a window the player may since have left without
-	// that button: a resync can take the chat live by itself. (A jump's new window
-	// clears it too, in the jump effect below.)
-	$effect(() => {
-		if (feed.mode === 'live' && toNow.error) toNow.error = '';
-	});
-
 	// The oldest post held when loading the ones before it last failed. Nothing
 	// says so: the next scroll near the top asks again. A reader already at the
 	// very top has no scroll left to make, so the feed offers a button there while
@@ -590,17 +582,20 @@
 		// One at a time: a second call would return at once and be read as a success.
 		if (!feedEl || feed.loadingOlder) return;
 		const oldScrollHeight = feedEl.scrollHeight;
-		const oldScrollTop = feedEl.scrollTop;
 		const oldest = feed.posts[0]?.id ?? null;
 		try {
-			await fetchOlderPage(feed);
+			// False: nothing was added, so there is no place to hold. A jump may have
+			// replaced the window meanwhile, and scrolled it where it wants.
+			if (!(await fetchOlderPage(feed))) return;
 		} catch {
 			// Quiet: a scroll, or the button above, asks again.
 			olderFailedAt = oldest;
 			return;
 		}
 		await tick();
-		if (feedEl) setFeedScrollTop(oldScrollTop + (feedEl.scrollHeight - oldScrollHeight));
+		// Held from where the reader is NOW: they may have scrolled on, or a jump to a
+		// post already loaded may have taken them elsewhere, while the page was out.
+		if (feedEl) setFeedScrollTop(feedEl.scrollTop + (feedEl.scrollHeight - oldScrollHeight));
 	}
 
 	// One-shot: on the first render where the panel is actually visible and
@@ -1927,6 +1922,10 @@
 	.feed {
 		flex: 1;
 		overflow-y: auto;
+		/* loadOlder holds the reader's place itself when older posts go in above them.
+		   Chrome would hold it too, so the shift would be made twice; Safari never
+		   does, so it is made here, the same in every browser. */
+		overflow-anchor: none;
 		padding: var(--space-2) var(--space-4);
 		display: flex;
 		flex-direction: column;

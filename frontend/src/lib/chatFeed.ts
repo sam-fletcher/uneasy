@@ -717,37 +717,108 @@ function adoptNewerCopies(ctx: ChatFeedContext, copies: ChatPost[]): void {
 	if (changed) ctx.posts = next;
 }
 
+// ── Which window is on screen ──────────────────────────────────────────────
+// A jump from the Public Record, "Return to now" and a long catch-up each
+// replace the window, and a request sent for the old one can answer afterwards.
+// So every write after an `await` first asks one of two questions. A request
+// that REPLACES the window asks "is my tap still the latest?" (`chooseWindow`):
+// the player meant to go where they last tapped, whichever answers first. A
+// request that ADDS to the window asks "is it still on screen?" (`watchWindow`):
+// a tap that has not landed, or that fails, leaves the old window in use.
+
+interface WindowState {
+	/** How many windows have been put on screen. */
+	shown: number;
+	/** The player's latest choice of window; aborted by their next one. */
+	choice: AbortController;
+}
+
+// Kept beside the context rather than in it: nothing renders from either, and a
+// table that is left must not overtake the requests of the next one.
+const windowStates = new WeakMap<ChatFeedContext, WindowState>();
+
+function windowState(ctx: ChatFeedContext): WindowState {
+	let state = windowStates.get(ctx);
+	if (!state) {
+		state = { shown: 0, choice: new AbortController() };
+		windowStates.set(ctx, state);
+	}
+	return state;
+}
+
+/** Call when the player taps for a window. The signal stays unaborted until
+ *  their next such tap; every earlier one's is aborted now. */
+export function chooseWindow(ctx: ChatFeedContext): AbortSignal {
+	const state = windowState(ctx);
+	state.choice.abort();
+	state.choice = new AbortController();
+	return state.choice.signal;
+}
+
+/** Call before a request that adds to the window; the answer is only for it
+ *  while this still says true. */
+function watchWindow(ctx: ChatFeedContext): () => boolean {
+	const state = windowState(ctx);
+	const shown = state.shown;
+	return () => state.shown === shown;
+}
+
+/** Call as a new window is put on screen. */
+function noteNewWindow(ctx: ChatFeedContext): void {
+	windowState(ctx).shown++;
+	// An older page still out belongs to the window that has just gone.
+	ctx.loadingOlder = false;
+}
+
 // ── Orchestration ──────────────────────────────────────────────────────────
 
-/** The server's initial catch-up window. Enters (or re-enters) live mode. */
-export async function loadInitialWindow(ctx: ChatFeedContext): Promise<void> {
-	const result = await listGamePosts(ctx.gameID);
-	// A live edit that arrived while this was in flight is newer than the copy
-	// the server read before it; keep it.
-	const held = new Map(ctx.posts.map((p) => [p.id, p]));
-	ctx.posts = result.posts.map((p) => {
-		const mine = held.get(p.id);
-		return mine && isNewerCopy(mine, p) ? mine : p;
+/** `fetched` posts for a window about to replace `held`. A live edit that arrived
+ *  while the request was out is newer than the copy the server read before it;
+ *  keep it. */
+function keepLiveEdits(held: ChatPost[], fetched: ChatPost[]): ChatPost[] {
+	const mine = new Map(held.map((p) => [p.id, p]));
+	return fetched.map((p) => {
+		const live = mine.get(p.id);
+		return live && isNewerCopy(live, p) ? live : p;
 	});
+}
+
+/** The server's initial catch-up window. Enters (or re-enters) live mode.
+ *  `wanted` is asked once it has arrived; false drops it, and returns false. */
+export async function loadInitialWindow(ctx: ChatFeedContext, wanted: () => boolean = () => true): Promise<boolean> {
+	const result = await listGamePosts(ctx.gameID);
+	if (!wanted()) return false;
+	noteNewWindow(ctx);
+	ctx.posts = keepLiveEdits(ctx.posts, result.posts);
 	ctx.syncedAt = result.server_time ?? null;
 	ctx.hasMoreBefore = result.has_more_before;
 	ctx.hasMoreAfter = false;
 	ctx.lastReadPostID = result.last_read_post_id;
 	ctx.initialReadMarker = result.last_read_post_id;
 	ctx.mode = 'live';
+	return true;
 }
 
-/** Scroll-up pagination: fetches one older page and prepends it. */
-export async function fetchOlderPage(ctx: ChatFeedContext): Promise<void> {
-	if (ctx.loadingOlder || !ctx.hasMoreBefore || ctx.posts.length === 0) return;
+/** Scroll-up pagination: fetches one older page and prepends it. True when it
+ *  did, which is when the caller has a place in the feed to hold. A page whose
+ *  window has been replaced is dropped, its failure included. */
+export async function fetchOlderPage(ctx: ChatFeedContext): Promise<boolean> {
+	if (ctx.loadingOlder || !ctx.hasMoreBefore || ctx.posts.length === 0) return false;
 	ctx.loadingOlder = true;
+	const sameWindow = watchWindow(ctx);
 	try {
 		const oldestID = ctx.posts[0].id;
 		const result = await listGamePosts(ctx.gameID, { beforeID: oldestID, limit: PAGE_LIMIT });
+		if (!sameWindow()) return false;
 		ctx.posts = mergePrepend(ctx.posts, result.posts);
 		ctx.hasMoreBefore = result.has_more_before;
+		return true;
+	} catch (e) {
+		if (!sameWindow()) return false;
+		throw e;
 	} finally {
-		ctx.loadingOlder = false;
+		// The flag is the new window's once there is one.
+		if (sameWindow()) ctx.loadingOlder = false;
 	}
 }
 
@@ -813,11 +884,18 @@ export async function rewindMarkerTo(ctx: ChatFeedContext, postID: number): Prom
  * the copy held (`isNewerCopy`), so an edit event that arrives live while this
  * request is out is never overwritten by the older copy the server read first.
  * Too many edits to send re-windows, as too many new posts do.
+ *
+ * If the window is replaced while a request is out, the answer is dropped and
+ * the new window is caught up instead: it may have been read before the posts
+ * this one was after. A history window needs none: "Return to now" fetches the
+ * newest posts, unless that return was already out when the connection came back
+ * (nothing catches a live window up after one; docs/work/next/chat-live-window-holes.md).
  */
 export async function reconnectResync(ctx: ChatFeedContext): Promise<void> {
 	if (ctx.mode === 'history') return;
+	const sameWindow = watchWindow(ctx);
 	if (ctx.posts.length === 0) {
-		await loadInitialWindow(ctx);
+		if (!(await loadInitialWindow(ctx, sameWindow))) await reconnectResync(ctx);
 		return;
 	}
 	const newestID = ctx.posts[ctx.posts.length - 1].id;
@@ -826,11 +904,12 @@ export async function reconnectResync(ctx: ChatFeedContext): Promise<void> {
 		editedSince: ctx.syncedAt ?? EDITED_SINCE_EVER,
 		editedFrom: ctx.posts[0].id,
 	});
+	if (!sameWindow()) return reconnectResync(ctx);
 	if (result.has_more_after || result.edited_has_more) {
 		// The gap exceeded the server's catch-up cap, so this response is
 		// truncated — merging it would leave a hole between the window and
 		// "now". Re-window from scratch instead, exactly like a first load.
-		await loadInitialWindow(ctx);
+		if (!(await loadInitialWindow(ctx, sameWindow))) await reconnectResync(ctx);
 		return;
 	}
 	// The window may have changed while the request was out (live posts and
@@ -842,25 +921,32 @@ export async function reconnectResync(ctx: ChatFeedContext): Promise<void> {
 	ctx.syncedAt = result.server_time ?? ctx.syncedAt;
 }
 
-/** Enters history mode with a window centred on `anchorPostID`. `superseded` is
- *  asked once the window has arrived: true means the player has since tapped for
- *  somewhere else, so this one is dropped. */
+/** Enters history mode with a window centred on `anchorPostID`, unless the
+ *  player has since tapped for another: `choice` is this tap's `chooseWindow`. */
 export async function enterHistoryMode(
 	ctx: ChatFeedContext,
 	anchorPostID: number,
-	superseded: () => boolean = () => false,
+	choice: AbortSignal = chooseWindow(ctx),
 ): Promise<void> {
 	const result = await listGamePosts(ctx.gameID, { aroundID: anchorPostID });
-	if (superseded()) return;
-	ctx.posts = result.posts;
+	if (choice.aborted) return;
+	noteNewWindow(ctx);
+	ctx.posts = keepLiveEdits(ctx.posts, result.posts);
 	ctx.hasMoreBefore = result.has_more_before;
 	ctx.hasMoreAfter = result.has_more_after;
 	ctx.mode = 'history';
 }
 
-/** "Return to now": refetches the initial window and re-enters live mode. */
-export async function returnToNow(ctx: ChatFeedContext): Promise<void> {
-	await loadInitialWindow(ctx);
+/**
+ * "Return to now": refetches the initial window and re-enters live mode. True
+ * when it landed. If the player taps for somewhere else first, it resolves false
+ * at once, so nothing goes on saying "Loading…" for a window nobody wants, and
+ * whatever the request answers later, a failure included, is ignored.
+ */
+export function returnToNow(ctx: ChatFeedContext): Promise<boolean> {
+	const choice = chooseWindow(ctx);
+	const overtaken = new Promise<boolean>((done) => choice.addEventListener('abort', () => done(false)));
+	return Promise.race([loadInitialWindow(ctx, () => !choice.aborted), overtaken]);
 }
 
 function matchesAnchor(post: ChatPost, req: AnchorRequest): boolean {
