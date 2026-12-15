@@ -505,7 +505,13 @@ func chMakeStepHandler(deps *PlanDeps) http.HandlerFunc {
 		// Make steps are only valid on a made roll; capture the result as the budget.
 		roll, rollErr := deps.Q.GetDiceRollByPlanID(ctx, &plan.ID)
 		if rollErr != nil || roll.Outcome == nil || *roll.Outcome != makeOutcome {
-			respondErr(w, http.StatusConflict, "make-step is only valid when the plan rolled a make")
+			respondLookup(
+				r.Context(),
+				w,
+				rollErr,
+				http.StatusConflict,
+				"make-step is only valid when the plan rolled a make",
+			)
 			return
 		}
 		if roll.Result == nil || *roll.Result < 1 {
@@ -825,11 +831,11 @@ func chApplyMarEffect(
 		}
 		artifact, err := q.GetAssetByID(ctx, *in.assetID)
 		if err != nil {
-			return eff, httpErr(http.StatusNotFound, "artifact not found")
+			return eff, lookupErr(ctx, err, http.StatusNotFound, "artifact not found")
 		}
 		m, err := q.GetMarginaliaByID(ctx, *in.marginaliaID)
 		if err != nil {
-			return eff, httpErr(http.StatusNotFound, "marginalia not found")
+			return eff, lookupErr(ctx, err, http.StatusNotFound, "marginalia not found")
 		}
 		if m.AssetID != *in.assetID {
 			return eff, httpErr(http.StatusBadRequest, "marginalia does not belong to the specified artifact")
@@ -848,7 +854,7 @@ func chApplyMarEffect(
 		}
 		asset, err := q.GetAssetByID(ctx, *in.assetID)
 		if err != nil || asset.GameID != plan.GameID || asset.AssetType != model.AssetArtifact {
-			return eff, httpErr(http.StatusBadRequest, "asset must be an artifact in this game")
+			return eff, lookupErr(ctx, err, http.StatusBadRequest, "asset must be an artifact in this game")
 		}
 		if asset.IsDestroyed {
 			return eff, httpErr(http.StatusConflict, "that artifact has been destroyed and cannot be invoked")

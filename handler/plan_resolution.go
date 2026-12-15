@@ -217,7 +217,7 @@ func MakeChoice(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 		game, err := s.Q.GetGameByID(r.Context(), plan.GameID)
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "table not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "table not found")
 			return
 		}
 		if game.Phase != model.PhaseMainEvent {

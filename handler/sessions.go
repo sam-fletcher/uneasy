@@ -32,7 +32,7 @@ func CreateSession(s *db.Store) http.HandlerFunc {
 		ctx := r.Context()
 		account, err := s.Q.GetAccountByUsername(ctx, body.Username)
 		if err != nil {
-			respondErr(w, http.StatusUnauthorized, "incorrect username or password")
+			respondLookup(r.Context(), w, err, http.StatusUnauthorized, "incorrect username or password")
 			return
 		}
 		// An account made with a passkey has no password to check. Saying so

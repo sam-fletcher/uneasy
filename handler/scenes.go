@@ -73,7 +73,7 @@ func validateSpeakingAs(
 
 	asset, err := q.GetAssetByID(ctx, assetID)
 	if err != nil {
-		return http.StatusBadRequest, "speak-as asset not found"
+		return lookupStatus(ctx, err, http.StatusBadRequest, "speak-as asset not found")
 	}
 	if asset.GameID != gameID {
 		return http.StatusBadRequest, "speak-as asset is not part of this game"
@@ -666,7 +666,7 @@ func validateSceneHolding(
 ) (int, string) {
 	holding, err := q.GetAssetByID(ctx, holdingID)
 	if err != nil {
-		return http.StatusBadRequest, "holding not found"
+		return lookupStatus(ctx, err, http.StatusBadRequest, "holding not found")
 	}
 	if holding.GameID != gameID {
 		return http.StatusBadRequest, "holding is not part of this game"
@@ -831,7 +831,7 @@ func ClaimScenePeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		ctx := r.Context()
 		scene, err := s.Q.GetSceneByID(ctx, sceneID)
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "scene not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "scene not found")
 			return
 		}
 		if scene.GameID != gameID {
@@ -850,7 +850,7 @@ func ClaimScenePeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// The peer must belong to the focus player and be in the scene.
 		asset, err := s.Q.GetAssetByID(ctx, body.PeerAssetID)
 		if err != nil {
-			respondErr(w, http.StatusBadRequest, "peer not found")
+			respondLookup(r.Context(), w, err, http.StatusBadRequest, "peer not found")
 			return
 		}
 		if asset.OwnerID != scene.FocusPlayerID {
@@ -878,7 +878,7 @@ func ClaimScenePeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			)
 			switch {
 			case spErr != nil:
-				respondErr(w, http.StatusNotFound, "that character is not in this scene")
+				respondLookup(ctx, w, spErr, http.StatusNotFound, "that character is not in this scene")
 			case sp.ControllerPlayerID != nil && *sp.ControllerPlayerID == player.ID:
 				// A double tap by the same player: already theirs, and already announced.
 				respond(w, http.StatusOK, map[string]any{

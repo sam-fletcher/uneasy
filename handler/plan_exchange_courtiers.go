@@ -551,7 +551,7 @@ func offerFairTrade(
 	}
 	asset, err := q.GetAssetByID(ctx, *offeredAssetID)
 	if err != nil {
-		respondErr(w, http.StatusNotFound, "offered asset not found")
+		respondLookup(r.Context(), w, err, http.StatusNotFound, "offered asset not found")
 		return
 	}
 	// The rules have the target indicate a peer in the *preparer's* retinue to
@@ -768,7 +768,7 @@ func messyBreakHandler(q *dbgen.Queries, manager *hub.Manager) http.HandlerFunc 
 
 		m, err := q.GetMarginaliaByID(ctx, body.MarginaliaID)
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "marginalia not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "marginalia not found")
 			return
 		}
 		if m.IsTorn {
@@ -778,7 +778,7 @@ func messyBreakHandler(q *dbgen.Queries, manager *hub.Manager) http.HandlerFunc 
 
 		asset, err := q.GetAssetByID(ctx, m.AssetID)
 		if err != nil || asset.GameID != plan.GameID {
-			respondErr(w, http.StatusBadRequest, "marginalia does not belong to this game")
+			respondLookup(r.Context(), w, err, http.StatusBadRequest, "marginalia does not belong to this game")
 			return
 		}
 		if asset.OwnerID != plan.PreparerID {
@@ -887,7 +887,7 @@ func ecRiposteBreakHandler(deps *PlanDeps) http.HandlerFunc {
 
 		m, err := deps.Q.GetMarginaliaByID(ctx, body.MarginaliaID)
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "marginalia not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "marginalia not found")
 			return
 		}
 		if m.IsTorn {
@@ -902,7 +902,7 @@ func ecRiposteBreakHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		asset, err := deps.Q.GetAssetByID(ctx, requestedID)
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "asset not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "asset not found")
 			return
 		}
 		// The peer must survive the break so it can still pass to the target, so

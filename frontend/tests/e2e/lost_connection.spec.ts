@@ -176,6 +176,50 @@ test('the feedback form says the account check failed, and Try again brings it',
 	await ctx.close();
 });
 
+test('a table whose account check failed asks again, and fills in without a reload', async ({ browser }) => {
+	const aliceCtx = await playerContext(browser, 'alice');
+	const { game } = await (await aliceCtx.request.post('/api/tables')).json();
+	track(game.id);
+
+	const page = await aliceCtx.newPage();
+	// The repaired table must work, not only draw: what the page does once it knows
+	// who you are is checked below. A headless browser has no permission prompt and
+	// the server here may have no push key, so both are stood in.
+	await page.addInitScript(() => {
+		const w = window as unknown as { __asked: number };
+		w.__asked = 0;
+		Object.defineProperty(Notification, 'permission', { get: () => 'default' });
+		Notification.requestPermission = () => {
+			w.__asked++;
+			return Promise.resolve('denied');
+		};
+	});
+	await page.route('**/api/accounts/me', async (route) => {
+		const res = await route.fetch();
+		await route.fulfill({ response: res, json: { ...(await res.json()), vapid_public_key: 'a-push-key' } });
+	});
+	let reports = 0;
+	page.on('request', (r) => {
+		if (r.url().endsWith(`/api/tables/${game.id}/activity`)) reports++;
+	});
+	await flakyConnection(page, ME);
+	await page.goto(`/table/${game.id}`);
+	await expect(page.getByText(OFFLINE)).toBeVisible();
+
+	// Nothing is tapped or reloaded: the connection's own next try asks who this is.
+	await restore(page);
+	await expect(page.getByRole('button', { name: 'Start Prologue' })).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByText(OFFLINE)).toHaveCount(0);
+
+	// Opening the table is reported as use, and the notifications button has its key.
+	await expect.poll(() => reports).toBeGreaterThan(0);
+	await page.getByRole('button', { name: /Turn on notifications/ }).click();
+	await page.getByRole('button', { name: 'Enable notifications' }).click();
+	await expect.poll(() => page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBe(1);
+
+	await aliceCtx.close();
+});
+
 // ── The chat ──────────────────────────────────────────────────────────────────
 
 async function send(api: APIRequestContext, tableId: number, prefix: string, count: number) {

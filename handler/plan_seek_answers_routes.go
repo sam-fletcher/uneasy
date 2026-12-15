@@ -176,7 +176,7 @@ func saBreakResourceHandler(deps *PlanDeps) http.HandlerFunc {
 
 		asset, err := deps.Q.GetAssetByID(ctx, body.AssetID)
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "asset not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "asset not found")
 			return
 		}
 		if asset.GameID != plan.GameID {
@@ -318,7 +318,7 @@ func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 
 		asset, err := deps.Q.GetAssetByID(ctx, body.AssetID)
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "asset not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "asset not found")
 			return
 		}
 		if asset.GameID != plan.GameID {
@@ -656,7 +656,7 @@ func saAskQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 		ctx := r.Context()
 		target, err := deps.Q.GetPlayerByID(ctx, body.TargetID)
 		if err != nil || target.GameID != plan.GameID {
-			respondErr(w, http.StatusBadRequest, "target must be a player at this table")
+			respondLookup(r.Context(), w, err, http.StatusBadRequest, "target must be a player at this table")
 			return
 		}
 

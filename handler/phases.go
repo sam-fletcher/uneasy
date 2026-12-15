@@ -26,7 +26,7 @@ func requireFacilitator(w http.ResponseWriter, r *http.Request, q *dbgen.Queries
 
 	game, err := q.GetGameByID(r.Context(), gameID)
 	if err != nil {
-		respondErr(w, http.StatusNotFound, "table not found")
+		respondLookup(r.Context(), w, err, http.StatusNotFound, "table not found")
 		return nil, false
 	}
 

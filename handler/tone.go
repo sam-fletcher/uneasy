@@ -230,7 +230,7 @@ func AddToneTopic(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		ctx := r.Context()
 		game, err := s.Q.GetGameByID(ctx, gameID)
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "table not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "table not found")
 			return
 		}
 		if tonesLocked(game.Phase) {

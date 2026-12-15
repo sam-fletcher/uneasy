@@ -282,7 +282,7 @@ func pdJoinCouncilInTx(
 
 	asset, err := q.GetAssetByID(ctx, assetID)
 	if err != nil {
-		return pdJoinOutcome{}, httpErr(http.StatusNotFound, fmt.Sprintf("asset %d not found", assetID))
+		return pdJoinOutcome{}, lookupErr(ctx, err, http.StatusNotFound, fmt.Sprintf("asset %d not found", assetID))
 	}
 	if asset.GameID != locked.GameID {
 		return pdJoinOutcome{}, httpErr(http.StatusBadRequest, "asset does not belong to this game")

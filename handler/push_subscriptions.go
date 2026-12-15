@@ -12,7 +12,6 @@ import (
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
-	appMiddleware "uneasy/middleware"
 )
 
 // Length caps for a PushSubscription's fields. endpoint URLs from real push
@@ -34,9 +33,8 @@ const (
 // constraint.
 func CreatePushSubscription(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		acct := appMiddleware.AccountFromContext(r.Context())
-		if acct == nil {
-			respondErr(w, http.StatusUnauthorized, "log in first")
+		acct, ok := requireAccount(w, r)
+		if !ok {
 			return
 		}
 
@@ -102,9 +100,8 @@ func CreatePushSubscription(s *db.Store) http.HandlerFunc {
 // not an error — a device that's already unsubscribed shouldn't see a 404.
 func DeletePushSubscription(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		acct := appMiddleware.AccountFromContext(r.Context())
-		if acct == nil {
-			respondErr(w, http.StatusUnauthorized, "log in first")
+		acct, ok := requireAccount(w, r)
+		if !ok {
 			return
 		}
 

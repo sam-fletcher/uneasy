@@ -10,7 +10,6 @@ import (
 
 	"uneasy/db"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 )
 
 // broadcastEvent sends an event to all subscribers of gameID, if a hub exists
@@ -51,14 +50,8 @@ func WebSocket(s *db.Store, manager *hub.Manager, originPatterns []string) http.
 			return
 		}
 
-		account := appMiddleware.AccountFromContext(r.Context())
-		if account == nil {
-			http.Error(w, "log in first", http.StatusUnauthorized)
-			return
-		}
-		player := appMiddleware.LoadPlayer(r.Context(), s.Q, account.ID, gameID)
-		if player == nil {
-			http.Error(w, "not a member of this table", http.StatusForbidden)
+		player, ok := requirePlayerInGame(w, r, s.Q, gameID)
+		if !ok {
 			return
 		}
 

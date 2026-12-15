@@ -133,7 +133,7 @@ func pduelDeclareInTx(
 
 	stake, err := q.GetDuelStake(ctx, stakeID)
 	if err != nil {
-		return pduelDeclared{}, httpErr(http.StatusNotFound, "stake not found")
+		return pduelDeclared{}, lookupErr(ctx, err, http.StatusNotFound, "stake not found")
 	}
 	if stake.PlanID != plan.ID || stake.PlayerID != seat {
 		return pduelDeclared{}, httpErr(http.StatusForbidden, "that stake is not yours")
@@ -283,7 +283,7 @@ func pduelRespondInTx(
 
 	latest, err := q.GetLatestDuelBout(ctx, plan.ID)
 	if err != nil {
-		return pduelResponded{}, httpErr(http.StatusConflict, "no bout in progress")
+		return pduelResponded{}, lookupErr(ctx, err, http.StatusConflict, "no bout in progress")
 	}
 	if latest.ResolvedAt.Valid {
 		return pduelResponded{}, httpErr(http.StatusConflict, "most recent bout is already resolved")
@@ -294,7 +294,7 @@ func pduelRespondInTx(
 
 	respStake, err := q.GetDuelStake(ctx, stakeID)
 	if err != nil {
-		return pduelResponded{}, httpErr(http.StatusNotFound, "stake not found")
+		return pduelResponded{}, lookupErr(ctx, err, http.StatusNotFound, "stake not found")
 	}
 	if respStake.PlanID != plan.ID || respStake.PlayerID != seat {
 		return pduelResponded{}, httpErr(http.StatusForbidden, "that stake is not yours")

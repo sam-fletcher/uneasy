@@ -114,7 +114,12 @@ func clAdvanceLiaiseInTx(ctx context.Context, q *dbgen.Queries, planID int64) (L
 		// Both players must have submitted share-choice before advancing.
 		count, cErr := q.CountLiaiseChoicesByPlan(ctx, plan.ID)
 		if cErr != nil || count < 2 {
-			return "", httpErr(http.StatusConflict, "both players must submit share-choice before advancing")
+			return "", lookupErr(
+				ctx,
+				cErr,
+				http.StatusConflict,
+				"both players must submit share-choice before advancing",
+			)
 		}
 		nextPhase = LiaiseWhenWillISeeYouAgain
 
@@ -379,7 +384,7 @@ func clKeepSecretInTx(
 
 	asset, err := q.GetAssetByID(ctx, assetID)
 	if err != nil {
-		return clKeepSecretResult{}, httpErr(http.StatusNotFound, "asset not found")
+		return clKeepSecretResult{}, lookupErr(ctx, err, http.StatusNotFound, "asset not found")
 	}
 	if asset.GameID != plan.GameID {
 		return clKeepSecretResult{}, httpErr(http.StatusBadRequest, "asset does not belong to this game")

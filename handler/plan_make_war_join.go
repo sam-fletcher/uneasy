@@ -465,11 +465,11 @@ func mwValidateJoinPayments(
 		case gamepkg.WarCostBreakAsset:
 			m, err := q.GetMarginaliaByID(ctx, p.MarginaliaID)
 			if err != nil {
-				return http.StatusNotFound, msgMarginaliaNotFound
+				return lookupStatus(ctx, err, http.StatusNotFound, msgMarginaliaNotFound)
 			}
 			asset, err := q.GetAssetByID(ctx, m.AssetID)
 			if err != nil || asset.OwnerID != playerID {
-				return http.StatusForbidden, "marginalia must belong to an asset you own"
+				return lookupStatus(ctx, err, http.StatusForbidden, "marginalia must belong to an asset you own")
 			}
 			if asset.IsDestroyed || destroyed[asset.ID] {
 				return http.StatusConflict, "asset is already destroyed"

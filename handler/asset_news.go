@@ -149,7 +149,7 @@ func MarkAssetSeen(s *db.Store) http.HandlerFunc {
 		ctx := r.Context()
 		asset, err := s.Q.GetAssetByID(ctx, assetID)
 		if err != nil || asset.GameID != gameID {
-			respondErr(w, http.StatusNotFound, "asset not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "asset not found")
 			return
 		}
 		if err := s.Q.MarkAssetSeen(ctx, dbgen.MarkAssetSeenParams{
@@ -185,7 +185,7 @@ func MarkRetinueSeen(s *db.Store) http.HandlerFunc {
 		ctx := r.Context()
 		owner, err := s.Q.GetPlayerByID(ctx, ownerID)
 		if err != nil || owner.GameID != gameID {
-			respondErr(w, http.StatusNotFound, "player not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "player not found")
 			return
 		}
 		if err := s.Q.MarkRetinueSeen(ctx, dbgen.MarkRetinueSeenParams{

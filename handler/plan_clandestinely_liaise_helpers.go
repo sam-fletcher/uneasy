@@ -143,7 +143,12 @@ func clSubmitRedelayInTx(
 	if resubmitRefused {
 		entry, eErr := q.GetRevealEntry(ctx, dbgen.GetRevealEntryParams{RevealID: revealID, PlayerID: seat})
 		if eErr != nil {
-			return clRedelayResult{}, httpErr(http.StatusForbidden, "you are not a participant in this reveal")
+			return clRedelayResult{}, lookupErr(
+				ctx,
+				eErr,
+				http.StatusForbidden,
+				"you are not a participant in this reveal",
+			)
 		}
 		if entry.RevealedAt.Valid {
 			return clRedelayResult{}, httpErr(http.StatusConflict, "you have already submitted your reveal")
@@ -564,7 +569,7 @@ func clValidateShareTarget(
 	}
 	asset, err := q.GetAssetByID(ctx, *targetAssetID)
 	if err != nil {
-		return http.StatusNotFound, "target asset not found"
+		return lookupStatus(ctx, err, http.StatusNotFound, "target asset not found")
 	}
 	if asset.GameID != plan.GameID {
 		return http.StatusBadRequest, "target asset does not belong to this game"
@@ -596,7 +601,7 @@ func clValidateShareTarget(
 		}
 		m, err := q.GetMarginaliaByID(ctx, *targetMargID)
 		if err != nil {
-			return http.StatusNotFound, "marginalia not found"
+			return lookupStatus(ctx, err, http.StatusNotFound, "marginalia not found")
 		}
 		if m.AssetID != *targetAssetID {
 			return http.StatusBadRequest, "marginalia does not belong to the target peer"

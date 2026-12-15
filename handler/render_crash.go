@@ -18,7 +18,6 @@ import (
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
-	appMiddleware "uneasy/middleware"
 )
 
 // renderCrashRateLimit caps reports per account within the
@@ -46,9 +45,8 @@ const (
 // tab has no account to file against, so it gets 401 and nothing is stored.
 func CreateRenderCrashReport(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		acct := appMiddleware.AccountFromContext(r.Context())
-		if acct == nil {
-			respondErr(w, http.StatusUnauthorized, "log in first")
+		acct, ok := requireAccount(w, r)
+		if !ok {
 			return
 		}
 

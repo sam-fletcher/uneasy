@@ -342,7 +342,7 @@ func resolveBreakTarget(
 	}
 	m, err := q.GetMarginaliaByID(ctx, marginaliaID)
 	if err != nil {
-		return nil, httpErr(http.StatusNotFound, "marginalia not found")
+		return nil, lookupErr(ctx, err, http.StatusNotFound, "marginalia not found")
 	}
 	if m.AssetID != asset.ID {
 		return nil, httpErr(http.StatusBadRequest, "marginalia does not belong to the specified asset")

@@ -129,7 +129,7 @@ func Mount(r chi.Router, cfg RouteConfig) {
 			r.Delete("/push-subscriptions", DeletePushSubscription(store))
 
 			// Feedback & password-reset intake (adr/FEEDBACK_AND_RESET_PLAN.md).
-			// CreateFeedback is session-authed (checks AccountFromContext itself,
+			// CreateFeedback is session-authed (calls requireAccount itself,
 			// like GetMe/UpdateMe above); the reset-request endpoint is logged-out
 			// by design — the requester is precisely the person who can't log in —
 			// so it shares the credential endpoints' IP rate limit instead.

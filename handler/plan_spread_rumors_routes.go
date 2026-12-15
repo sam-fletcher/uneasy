@@ -202,7 +202,7 @@ func stashSecretRumor(
 	}
 	secretAsset, err := q.GetAssetByID(ctx, secretAssetID)
 	if err != nil || secretAsset.GameID != gameID || secretAsset.OwnerID != preparerID || secretAsset.IsDestroyed {
-		return nil, httpErr(http.StatusBadRequest, "secret asset must be one of your own intact assets")
+		return nil, lookupErr(ctx, err, http.StatusBadRequest, "secret asset must be one of your own intact assets")
 	}
 	rumorText := ""
 	if plan.PreparationNotes != nil {
@@ -263,7 +263,7 @@ func srAuthorizeActor(
 	}
 	isActor, err := srIsMarActor(ctx, q, plan, player.ID)
 	if err != nil {
-		respondErr(w, http.StatusNotFound, "target asset not found")
+		respondLookup(ctx, w, err, http.StatusNotFound, "target asset not found")
 		return false, false
 	}
 	if !isActor {
@@ -483,7 +483,7 @@ func srBreakTargetHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		asset, err := deps.Q.GetAssetByID(ctx, *targetID)
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "asset not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "asset not found")
 			return
 		}
 		if asset.IsDestroyed {
@@ -654,7 +654,7 @@ func srBuildTakeConsentRequest(
 		}
 		targetAsset, err := deps.Q.GetAssetByID(ctx, *plan.TargetAssetID)
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "target asset not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "target asset not found")
 			return nil, false
 		}
 		victimID = targetAsset.OwnerID
@@ -670,7 +670,7 @@ func srBuildTakeConsentRequest(
 		seen[aid] = true
 		asset, err := deps.Q.GetAssetByID(ctx, aid)
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "asset not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "asset not found")
 			return nil, false
 		}
 		if asset.GameID != plan.GameID || asset.OwnerID != victimID {
@@ -1051,7 +1051,7 @@ func srShelteringAsset(
 ) (dbgen.Asset, bool) {
 	asset, err := q.GetAssetByID(ctx, assetID)
 	if err != nil {
-		respondErr(w, http.StatusNotFound, "secret asset not found")
+		respondLookup(ctx, w, err, http.StatusNotFound, "secret asset not found")
 		return asset, false
 	}
 	if asset.OwnerID != shelterOwner || asset.GameID != plan.GameID {

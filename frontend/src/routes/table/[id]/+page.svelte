@@ -1120,7 +1120,7 @@
 	// do, and would widen a chip under a scroll already set).
 	let tableSettled = $state(false);
 
-	// Set once in onMount, before the socket opens, so every resync can match
+	// Set by askAccount when the account check answers, so every resync can match
 	// us against the roster it just fetched. Not $state: only currentPlayerID,
 	// derived from it below, is ever rendered.
 	let me: Account | null = null;
@@ -1132,6 +1132,25 @@
 	// would leave the seat unresolved and bounce the player to /profile.
 	// Not $state: awaited, never rendered.
 	let mePromise: Promise<Account | null> | null = null;
+
+	// A check that failed is forgotten, so the next resync asks again. Held on
+	// to, it would fail that resync and every one after it, and the table would
+	// stay unfilled until a reload. Whatever only needs the account is set here,
+	// so a later try sets it as the first would have.
+	function askAccount(): Promise<Account | null> {
+		const asked = getMe().then((account) => {
+			if (account) {
+				me = account;
+				vapidPublicKey = account.vapid_public_key;
+			}
+			return account;
+		});
+		mePromise = asked;
+		asked.catch(() => {
+			if (mePromise === asked) mePromise = null;
+		});
+		return asked;
+	}
 
 	// ── Snapshot (stale-while-revalidate) ────────────────────────────────────
 	// captureSnapshot/applySnapshot are exact mirrors; every field one writes
@@ -1320,15 +1339,10 @@
 			// they were sitting at even after a later resync succeeded.
 			// Assign-only, never clear: a mid-game roster that somehow omits us
 			// is not a reason to pull the seat out from under a live session.
-			// Resolved from the in-flight promise rather than the `me` binding, so
-			// a resync that beats getMe home waits for it instead of reading null
-			// and silently losing the seat. Falls back to `me` for any caller that
-			// reaches here without onMount having started the fetch; in practice
-			// mePromise is always set, since the connection driving this resync is
-			// created right after it. Captured into a local either way so the null
-			// check narrows below — TS won't narrow a mutable outer binding across
-			// a closure.
-			const account = mePromise ? await mePromise : me;
+			// Until onMount has `me`, wait on the check in flight: a resync that
+			// beats getMe home must not read null and silently lose the seat.
+			// With none in flight, because that check failed, ask again.
+			const account = me ?? (await (mePromise ?? askAccount()));
 			const seat = account ? data.players.find((p) => p.account_id === account.id) : undefined;
 			if (seat) currentPlayerID = seat.id;
 
@@ -1394,6 +1408,11 @@
 			const wasLoaded = gameStateLoaded;
 			gameStateLoaded = true;
 			tableSettled = true;
+			// Opening the table is use, reported once it has loaded with a seat
+			// (the endpoint 403s a non-member), whichever try that took. Only in a
+			// visible tab: a browser restoring its tabs loads the background ones
+			// too, and nobody has seen those.
+			if (!wasLoaded && currentPlayerID !== null && document.visibilityState === 'visible') pingActivity();
 			if (wasLoaded && data.game.phase === 'prologue') prologue.events.resync();
 			// Written on success only, so a failed refresh never overwrites a
 			// good snapshot with a partial one.
@@ -1497,7 +1516,7 @@
 			// carries the session cookie and needs nothing from the account object
 			// — so they run concurrently, saving one ~390ms round trip off the
 			// front of every table load.
-			mePromise = getMe();
+			const asked = askAccount();
 			const conn = createConnection(gameID, handOff.receive, loadGameState, {
 				onOpen: (send) => tableUse?.connected(send),
 				onStatus: (status) => setConnectionDown(status === 'down'),
@@ -1509,8 +1528,7 @@
 			disconnect = conn.disconnect;
 			publishConnection(() => void conn.retryNow());
 
-			me = await mePromise;
-			if (!me) {
+			if (!(await asked)) {
 				// Stop the socket retrying against a page we are leaving. Opening it
 				// before the auth check is what buys the overlap; the server rejects
 				// the upgrade for a signed-out visitor, and without this the backoff
@@ -1519,10 +1537,6 @@
 				void goto(resolve(`/?next=/table/${gameID}`)); // navigation: nothing follows it
 				return;
 			}
-			// Independent of the roster — a table we end up staying on after a
-			// failed first load still has its push key.
-			vapidPublicKey = me.vapid_public_key;
-
 			// createConnection (above) runs loadGameState on every (re)connect —
 			// including this initial one — and buffers any events that arrive
 			// during the fetch so we never miss a transition. Await `ready` so the
@@ -1544,14 +1558,7 @@
 
 			if (currentPlayerID === null) {
 				void goto(resolve('/profile')); // navigation: nothing follows it
-				return;
 			}
-
-			// After the seat is confirmed, not before: the endpoint 403s for a
-			// non-member, and someone being bounced to /profile has no activity
-			// at this table to record. Only in a visible tab: a browser restoring its
-			// tabs loads the background ones too, and nobody has seen those.
-			if (document.visibilityState === 'visible') pingActivity();
 		} catch (e) {
 			loadError = e instanceof Error ? e.message : 'Could not load table.';
 		} finally {

@@ -74,7 +74,7 @@ func requirePrologueStep(w http.ResponseWriter, game *dbgen.Game, want string) b
 func loadGameForPrologue(w http.ResponseWriter, ctx context.Context, q *dbgen.Queries, gameID int64) *dbgen.Game {
 	game, err := q.GetGameByID(ctx, gameID)
 	if err != nil {
-		respondErr(w, http.StatusNotFound, "table not found")
+		respondLookup(ctx, w, err, http.StatusNotFound, "table not found")
 		return nil
 	}
 	return &game

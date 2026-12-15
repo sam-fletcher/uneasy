@@ -107,7 +107,7 @@ func UpdateLaw(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		ctx := r.Context()
 		law, err := s.Q.GetLawByID(ctx, lawID)
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "law not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "law not found")
 			return
 		}
 		player, ok := requirePlayerInGame(w, r, s.Q, law.GameID)
@@ -208,7 +208,7 @@ func UpdateRumor(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		ctx := r.Context()
 		rumor, err := s.Q.GetRumorByID(ctx, rumorID)
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "rumor not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "rumor not found")
 			return
 		}
 		player, ok := requirePlayerInGame(w, r, s.Q, rumor.GameID)

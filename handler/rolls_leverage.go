@@ -365,7 +365,7 @@ func validateLeverageAsset(
 ) (dbgen.Asset, bool) {
 	asset, err := q.GetAssetByID(ctx, assetID)
 	if err != nil {
-		respondErr(w, http.StatusNotFound, "asset not found")
+		respondLookup(r.Context(), w, err, http.StatusNotFound, "asset not found")
 		return dbgen.Asset{}, false
 	}
 	if asset.OwnerID != player.ID {
@@ -420,7 +420,7 @@ func commitGate(
 		RollID: roll.ID, PlayerID: player.ID,
 	})
 	if err != nil {
-		respondErr(w, http.StatusForbidden, "not a participant in this roll")
+		respondLookup(r.Context(), w, err, http.StatusForbidden, "not a participant in this roll")
 		return false, false
 	}
 	if part.IsReady {
@@ -563,7 +563,7 @@ func validateBankedDie(
 ) bool {
 	banked, err := q.GetBankedDie(ctx, bankedDieID)
 	if err != nil {
-		respondErr(w, http.StatusNotFound, "banked die not found")
+		respondLookup(ctx, w, err, http.StatusNotFound, "banked die not found")
 		return false
 	}
 	if banked.PlayerID != player.ID {

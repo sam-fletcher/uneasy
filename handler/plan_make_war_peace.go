@@ -175,7 +175,7 @@ func mwVotePeaceHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		prop, err := deps.Q.GetPeaceProposal(ctx, body.ProposalID)
 		if err != nil || prop.WarID != war.ID {
-			respondErr(w, http.StatusNotFound, "peace proposal not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "peace proposal not found")
 			return
 		}
 		if prop.Status != gamepkg.PeaceOpen {
@@ -195,7 +195,7 @@ func mwVotePeaceHandler(deps *PlanDeps) http.HandlerFunc {
 			WarID: war.ID, PlayerID: player.ID,
 		})
 		if err != nil {
-			respondErr(w, http.StatusForbidden, "you are not a participant in this war")
+			respondLookup(r.Context(), w, err, http.StatusForbidden, "you are not a participant in this war")
 			return
 		}
 		if part.SurrenderedAtRow != nil {

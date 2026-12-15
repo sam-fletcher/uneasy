@@ -306,7 +306,7 @@ func submitDelayFaceInTx(
 	// Verify this player is a registered participant who has not yet submitted.
 	entry, err := q.GetRevealEntry(ctx, dbgen.GetRevealEntryParams{RevealID: revealID, PlayerID: callerID})
 	if err != nil {
-		return delayFaceResult{}, httpErr(http.StatusForbidden, "you are not a participant in this reveal")
+		return delayFaceResult{}, lookupErr(ctx, err, http.StatusForbidden, "you are not a participant in this reveal")
 	}
 	if entry.RevealedAt.Valid {
 		return delayFaceResult{}, httpErr(http.StatusConflict, "you have already submitted your reveal")
@@ -553,7 +553,7 @@ func requireRevealAccess(
 	}
 	reveal, err := q.GetSimultaneousReveal(r.Context(), revealID)
 	if err != nil {
-		respondErr(w, http.StatusNotFound, "reveal not found")
+		respondLookup(r.Context(), w, err, http.StatusNotFound, "reveal not found")
 		return nil, nil, false
 	}
 	player, ok := requirePlayerInGame(w, r, q, reveal.GameID)

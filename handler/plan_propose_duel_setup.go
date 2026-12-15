@@ -122,7 +122,7 @@ func pduelElectChampionInTx(
 	if assetID != nil {
 		asset, getErr := q.GetAssetByID(ctx, *assetID)
 		if getErr != nil {
-			return false, httpErr(http.StatusNotFound, "asset not found")
+			return false, lookupErr(ctx, getErr, http.StatusNotFound, "asset not found")
 		}
 		if asset.GameID != plan.GameID || asset.OwnerID != seat {
 			return false, httpErr(http.StatusForbidden, "you do not own this asset")
