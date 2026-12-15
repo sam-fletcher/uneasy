@@ -135,6 +135,40 @@ async function longHistory(
 	return { ctx: aliceCtx, bobCtx, gameID, page, chat, record, feed };
 }
 
+/** A small table: a turn scene, a prepared plan and `after` posts from bob, all read, opened as
+ *  alice with the chat at its foot. A landscape phone, or any wide screen with little to
+ *  read, shows a feed this short. */
+async function shortTable(browser: Browser, viewport: { width: number; height: number }, after: number) {
+	const reset = await pwRequest.newContext({ baseURL: E2E });
+	const seeded = await reset.post('/api/dev/seed', { data: { phase: 'main_event', players: ['alice', 'bob'] } });
+	const gameID: number = (await seeded.json()).game_id;
+	track(gameID);
+	await reset.dispose();
+	const aliceCtx = await playerContext(browser, 'alice', { viewport });
+	const bobCtx = await playerContext(browser, 'bob');
+	await playTurnScene(aliceCtx.request, gameID);
+	const prep = await aliceCtx.request.post(`/api/tables/${gameID}/prepare-plan`, {
+		data: { plan_type: 'host_festivity', preparation_notes: 'a grand ball' },
+	});
+	expect(prep.ok(), `prepare-plan failed: ${await prep.text()}`).toBeTruthy();
+	await send(bobCtx.request, gameID, 'after', after);
+	const { posts } = await (await aliceCtx.request.get(`/api/tables/${gameID}/posts`)).json();
+	await aliceCtx.request.put(`/api/tables/${gameID}/read-marker`, {
+		data: { last_read_post_id: posts[posts.length - 1].id },
+	});
+	const page = await aliceCtx.newPage();
+	await page.goto(`/table/${gameID}`);
+	const chat = page.locator('[data-pane="chat"]');
+	const record = page.locator('[data-pane="record"]');
+	const feed = chat.locator('.feed');
+	await openPane(page, 'Chat');
+	if (after > 0) await expect(feed.getByText(`after-${after - 1}`)).toBeVisible();
+	return { ctx: aliceCtx, bobCtx, gameID, page, chat, record, feed };
+}
+/** How far the feed is from its foot, in px. */
+const gapBelow = (feed: ReturnType<Page['locator']>) =>
+	feed.evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+
 const planLine = (record: ReturnType<Page['locator']>) =>
 	record.getByRole('button', { name: /^Host Festivity by alice/ });
 const planPost = (feed: ReturnType<Page['locator']>) => feed.getByText('alice prepared Host Festivity');
@@ -394,22 +428,126 @@ test('three columns: a post that arrives as a jump from the foot begins is not m
 	await bobCtx.close();
 });
 
-test('three columns: a post that arrives just after a jump to a post already in view, at the foot, is caught up with and read', async ({
+// A jump to a post that is already in view moves nothing. A post that arrives just after,
+// below the fold, is waiting under the reader, with its pill, and unread; it is not
+// scrolled to, which pushed the post the reader had jumped to out of view.
+test('three columns: a post that arrives just after a jump to a post in view, at the foot, waits below, unread', async ({
 	browser,
 }) => {
 	const { ctx, bobCtx, gameID, page, record, feed } = await longHistory(browser, THREE, { planLate: true });
 	await scrollFeedTo(feed, 'end');
 	await expectLanded(feed, planPost(feed));
-	await page.waitForTimeout(2600);
+	await page.waitForTimeout(2600); // the marker is at the foot
+	const before = await read(ctx, gameID);
+	const at = await gapBelow(feed);
 
 	await planLine(record).click(); // nothing to scroll: no scrollend comes, the timer ends the jump
-	const posted = await bobCtx.request.post(`/api/tables/${gameID}/posts`, { data: { body: LONG(4) } });
-	expect(posted.ok()).toBeTruthy();
-	await expect(feed.getByText('long line 3')).toBeAttached();
-	await expectLanded(feed, feed.getByText('long line 3'));
+	await send(bobCtx.request, gameID, 'below', 1);
+	await expect(feed.getByText('below-0')).toBeAttached();
+	await page.waitForTimeout(1600); // past the end of the jump
+	await expect(page.getByRole('button', { name: /1 new below/ })).toBeVisible();
+	expect(await gapBelow(feed)).toBeGreaterThan(at); // the reader stayed, the post is below
+	await expect(planPost(feed)).toBeInViewport();
+	await page.waitForTimeout(2600); // past the 2s report debounce
+	const after = await read(ctx, gameID);
+	expect(after.newest).toBeGreaterThan(before.newest);
+	expect(after.marker).toBe(before.marker);
+
+	// Going down to it reads it.
+	await page.getByRole('button', { name: /1 new below/ }).click();
+	await expectLanded(feed, feed.getByText('below-0'));
+	await expect.poll(async () => (await read(ctx, gameID)).marker, { timeout: 8000 }).toBe(after.newest);
+	await ctx.close();
+	await bobCtx.close();
+});
+
+// The reader's own scroll, soon after a jump to a post in view at the foot, stays: the app
+// used to scroll them back to the foot when the jump's settling ended.
+for (const up of [60, 120]) {
+	test(`three columns: scrolling ${up}px up just after a jump to a post in view, at the foot, is not undone`, async ({
+		browser,
+	}) => {
+		const { ctx, page, record, feed } = await longHistory(browser, THREE, { planLate: true });
+		await scrollFeedTo(feed, 'end');
+		await expectLanded(feed, planPost(feed));
+		await planLine(record).click();
+		await feed.hover();
+		await page.waitForTimeout(200);
+		await page.mouse.wheel(0, -up);
+		await page.waitForTimeout(1800); // past the end of the jump
+		expect(await gapBelow(feed)).toBeGreaterThanOrEqual(up - 5);
+		await ctx.close();
+	});
+}
+
+// A short feed: the jump's post is in view before and after, whatever follows it.
+for (const [name, viewport, after] of [
+	['844x390', { width: 844, height: 390 }, 5],
+	['667x375', { width: 667, height: 375 }, 2],
+] as const) {
+	test(`${name}: a plan with ${after} posts after it is still in view once the jump has settled`, async ({
+		browser,
+	}) => {
+		const { ctx, bobCtx, page, record, feed } = await shortTable(browser, viewport, after);
+		await openPane(page, 'Public Record');
+		await planLine(record).click();
+		await page.waitForTimeout(1600); // past the end of the jump
+		await expectLanded(feed, planPost(feed));
+		await ctx.close();
+		await bobCtx.close();
+	});
+}
+
+// A feed too short to scroll: a post that arrives while a jump settles is on screen, and the
+// reader who then sends is read up to it: nothing scrolls, so nothing but the end of the
+// settling reports it.
+test('three columns: in a feed too short to scroll, a post that arrives as a jump settles is read', async ({
+	browser,
+}) => {
+	const { ctx, bobCtx, gameID, chat, record, feed } = await shortTable(browser, THREE, 0);
+	expect(await feed.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+	await planLine(record).click();
+	await send(bobCtx.request, gameID, 'late', 1);
+	await expect(feed.getByText('late-0')).toBeVisible();
+	await chat.getByPlaceholder('Write a message…').fill('mine');
+	await chat.getByRole('button', { name: 'Send' }).click();
+	await expect(feed.getByText('mine', { exact: true })).toBeVisible();
 	await expect
 		.poll(async () => (await read(ctx, gameID)).marker, { timeout: 8000 })
 		.toBe((await read(ctx, gameID)).newest);
+	await ctx.close();
+	await bobCtx.close();
+});
+
+// A jump from the "New messages" divider to a post at the foot of the window: the scroll is
+// the reader going there, and they are read up to it once they have arrived.
+test('three columns: a jump from the unread divider to a post at the foot reads up to it', async ({ browser }) => {
+	const { ctx, gameID, record, feed } = await longHistory(browser, THREE, { planLate: true });
+	const before = await read(ctx, gameID);
+	expect(before.marker).toBeLessThan(before.newest);
+	await planLine(record).click();
+	await expectLanded(feed, planPost(feed));
+	await expect.poll(async () => (await read(ctx, gameID)).marker, { timeout: 8000 }).toBe(before.newest);
+	await ctx.close();
+});
+
+// The reader takes the scroll into their own hands mid-jump and reaches the foot: a post that
+// arrives then is followed. Only the end of the scroll says the jump is over (a timer is
+// the fallback, later).
+test('three columns: a reader who scrolls to the foot themselves, mid-jump, still follows the tail', async ({
+	browser,
+}) => {
+	const { ctx, bobCtx, gameID, page, record, feed } = await longHistory(browser, THREE, { planLate: true });
+	await scrollFeedTo(feed, 'end');
+	await send(bobCtx.request, gameID, 'after-plan', 40);
+	await expectLanded(feed, feed.getByText('after-plan-39'));
+	await planLine(record).click();
+	await feed.hover();
+	await page.waitForTimeout(150);
+	await page.mouse.wheel(0, 10000);
+	await page.waitForTimeout(300);
+	await send(bobCtx.request, gameID, 'arrived', 1);
+	await expectLanded(feed, feed.getByText('arrived-0'));
 	await ctx.close();
 	await bobCtx.close();
 });
@@ -429,6 +567,25 @@ test('three columns: Return to now, tapped as another jump begins to scroll, end
 	await expectLanded(feed, feed.getByText('newmsg-119'));
 	await ctx.close();
 });
+
+// Return to now, tapped as soon as the chip is there, while the jump's smooth scroll has hardly
+// begun: the scroll must end at the foot. A smooth scroll still running took one more step after
+// the write that cancels it, 78, 26 and 11px short at these three moments.
+for (const ms of [0, 50, 100]) {
+	test(`phone: Return to now, tapped ${ms}ms after the chip appears, ends at the foot`, async ({ browser }) => {
+		const { ctx, page, chat, record, feed } = await longHistory(browser, PHONE);
+		await openPane(page, 'Public Record');
+		await planLine(record).click();
+		await expect(chat.locator('.return-to-now')).toBeVisible();
+		await page.waitForTimeout(ms);
+		await chat.locator('.return-to-now').click();
+		await expect(chat.locator('.return-to-now')).toHaveCount(0);
+		await settled(feed);
+		expect(await gapBelow(feed)).toBe(0);
+		await expectLanded(feed, feed.getByText('newmsg-119'));
+		await ctx.close();
+	});
+}
 
 // An older page lands while a jump is scrolling: writing the scroll position to hold the
 // reader's place ends the jump's own scroll, and the post it was going to is somewhere else.

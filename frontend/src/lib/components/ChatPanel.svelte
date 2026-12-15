@@ -557,12 +557,22 @@
 	}
 
 	function scrollToBottomNow() {
-		jumpSettling = false;
-		jumpTarget = null;
+		const jumping = jumpSettling;
 		stickToBottom = true;
 		bottomBaselineID = null;
-		void tick().then(() => {
-			if (feedEl) setFeedScrollTop(feedEl.scrollHeight);
+		void tick().then(async () => {
+			if (!feedEl) return;
+			if (jumping) {
+				// A jump's smooth scroll is still running. Chrome lets it take one more
+				// step after a write made in the same frame as the one that cancels it, so
+				// Return to now, tapped early in a jump, stopped 78, 26 or 11px short
+				// (the animation's last step, less the later the tap). The same
+				// frame-late write ends up at the foot: measured on a bare scroller too.
+				feedEl.scrollTo({ top: feedEl.scrollTop, behavior: 'instant' });
+				await new Promise((r) => requestAnimationFrame(r));
+				if (!feedEl) return;
+			}
+			setFeedScrollTop(feedEl.scrollHeight);
 		});
 	}
 
@@ -660,11 +670,11 @@
 			});
 			return;
 		}
-		if (stickToBottom) {
+		// Read untracked: this follows posts, and must not run again because following
+		// resumed (the jump settling), which would scroll a reader who has stayed put.
+		if (untrack(() => stickToBottom)) {
 			void tick().then(() => {
-				// Asked again here: a jump that began since turned following off, and
-				// its scroll to its post must not be carried to the foot.
-				if (feedEl && stickToBottom) setFeedScrollTop(feedEl.scrollHeight);
+				if (feedEl) setFeedScrollTop(feedEl.scrollHeight);
 			});
 		}
 	});
@@ -674,11 +684,12 @@
 	// "near the bottom" and would say so, and nothing is marked read: a post that
 	// arrives meanwhile may end below the fold. `scrollend` ends it, or a timer where
 	// the jump had nowhere to scroll (the post was already in view) and no `scrollend`
-	// comes. Anything that scrolls the reader itself (a send, the "N new below" chip,
-	// Return to now) ends it too: it has taken the reader somewhere else.
+	// comes. Nothing scrolls the reader when it ends (see endJumpSettle).
 	let jumpSettling = false;
 	// The post the jump is taking the reader to, until it has settled.
 	let jumpTarget: number | null = null;
+	// The newest post when the jump began: a newer one has arrived below the reader since.
+	let jumpTail = 0;
 	let jumpSettleTimer: ReturnType<typeof setTimeout> | null = null;
 	const JUMP_SETTLE_MS = 1200;
 	function startJumpSettle() {
@@ -693,11 +704,25 @@
 		if (jumpSettleTimer) clearTimeout(jumpSettleTimer);
 		jumpSettleTimer = null;
 		noteReaderPlace();
-		// Near the foot of the live window: whatever arrived during the jump, which
-		// the follow above held off, is caught up with, so it is on screen when it is
-		// marked read, not below the fold with no pill.
-		if (stickToBottom && feed.mode === 'live') setFeedScrollTop(feedEl!.scrollHeight);
+		// Nothing scrolls here: the reader is where the jump, or their own hand, left
+		// them (scrolling them to the foot undid a reader who had scrolled up, and
+		// pushed the jumped-to post off a short feed). Near the foot they follow again
+		// from the next post on. A post that arrived meanwhile and is below the fold
+		// they have not seen: the "N new below" chip says so, and it is not reported
+		// read until they scroll down to it.
+		const newest = posts[posts.length - 1]?.id ?? 0;
+		if (stickToBottom && newest > jumpTail && !onScreen(newest)) {
+			stickToBottom = false;
+			bottomBaselineID = jumpTail;
+			return;
+		}
 		scheduleReadReport();
+	}
+	/** Whether a post is wholly inside the feed's visible part. */
+	function onScreen(id: number): boolean {
+		const el = feedEl?.querySelector(`[data-post-id="${id}"]`);
+		if (!feedEl || !el) return false;
+		return el.getBoundingClientRect().bottom <= feedEl.getBoundingClientRect().bottom + 1;
 	}
 	onDestroy(() => {
 		if (jumpSettleTimer) clearTimeout(jumpSettleTimer);
@@ -823,6 +848,7 @@
 			bottomBaselineID ??= posts[posts.length - 1]?.id ?? 0;
 			startJumpSettle();
 			jumpTarget = targetID;
+			jumpTail = posts[posts.length - 1]?.id ?? 0;
 			// A collapsed scene/plan container hides its inner posts entirely
 			// (not just visually) — expand them first so the target actually
 			// exists in the DOM by the time we query for it below.
