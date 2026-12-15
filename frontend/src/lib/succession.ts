@@ -9,11 +9,12 @@
 // marginalia.title; the game carries throne_established), so the crowns follow
 // ADR-006's "show rich state to all" principle without a round trip.
 //
-// Keep SUCCESSION_ORDER in sync with game/succession.go (the on-disk contract).
+// SUCCESSION_ORDER is game.SuccessionOrder's copy: both suites check theirs
+// against game/testdata/succession_cases.json.
 
 import type { Asset } from './api';
 
-// Throne-line title ids, earliest = highest claim. Mirrors game.SuccessionOrder.
+// Throne-line title ids, earliest = highest claim.
 // A title not in this list never confers a place in the succession.
 export const SUCCESSION_ORDER = ['monarch', 'true_heir', 'favored_heir', 'claimant', 'consort', 'general'] as const;
 

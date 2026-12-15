@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import type { Asset, Marginalium } from './api';
-import { computeCrowns } from './succession';
+import { computeCrowns, SUCCESSION_ORDER } from './succession';
 
 let nextMarginaliaID = 1;
 
@@ -110,5 +111,43 @@ describe('computeCrowns', () => {
 		const marks = computeCrowns([asset([mon, heir])], true);
 		expect(marks.get(mon.id)).toEqual({ role: 'monarch' });
 		expect(marks.get(heir.id)).toEqual({ role: 'successor', ordinal: 1 });
+	});
+});
+
+// The line of succession is computed on both sides (the server decides who
+// reigns, this module draws the crowns), so one file of cases holds the order
+// for both: game/succession_shared_test.go is the Go half.
+const shared: {
+	order: string[];
+	cases: { name: string; titles: string[]; line: string[] }[];
+} = JSON.parse(readFileSync(new URL('../../../game/testdata/succession_cases.json', import.meta.url), 'utf8'));
+
+describe('the shared succession cases', () => {
+	it('has an order and cases to check', () => {
+		expect(shared.order.length).toBeGreaterThan(0);
+		expect(shared.cases.length).toBeGreaterThan(0);
+	});
+
+	it('lists the same titles in the same order as the server', () => {
+		expect([...SUCCESSION_ORDER]).toEqual(shared.order);
+	});
+
+	it.each(shared.cases)('$name', ({ titles, line }) => {
+		const notes = titles.map((title) => marginalia(title));
+		const marks = computeCrowns(
+			notes.map((note) => asset([note])),
+			true,
+		);
+
+		const crowned = notes
+			.flatMap((note) => {
+				const mark = marks.get(note.id);
+				return mark ? [{ title: note.title, place: mark.ordinal ?? 0 }] : [];
+			})
+			.sort((a, b) => a.place - b.place)
+			.map((c) => c.title);
+
+		// The general is never drawn as a successor, only as a reigning monarch.
+		expect(crowned).toEqual(line.filter((title, i) => i === 0 || title !== 'general'));
 	});
 });
