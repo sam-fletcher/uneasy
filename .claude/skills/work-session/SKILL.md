@@ -29,7 +29,9 @@ keeps the work faithful to the game and the owner's rulings.
   `git grep -n -i <word> -- docs/work/next docs/work/questions`, with a word or
   two from your brief. An item may already design your fix, or a question may
   hold it for the owner: a session fixing a double-tap bug once missed the item
-  that had already designed it.
+  that had already designed it. Then search PRs for your item's file name
+  (`gh pr list --state all --search <slug>`): a later case of the same cause is
+  noted in the PR that found it, not filed twice.
 - The design principles
   ([docs/design-principles/](../../../docs/design-principles/README.md))
   before any design call. Decisions the owner has already ruled on aren't
@@ -48,6 +50,10 @@ keeps the work faithful to the game and the owner's rulings.
   interpretation and build it.
 - **Fixing a bug** whose cause isn't obvious from one read: follow the
   `diagnosing-bugs` skill before changing code.
+- **Your brief asks for the approach first:** before any product code, write
+  under 40 lines: the rule your change follows, in a sentence; where it lives;
+  each order or overlap it must survive; which existing helper it uses, and
+  which it replaces. Then message the coordinator and stop until you hear back.
 - **Code that looks wrong or odd** may be deliberate. Read its history
   (`git log --format='%h %s%n%b' -- <file>`, or `git blame` on the lines)
   before changing it.
@@ -165,9 +171,11 @@ On your branch, alongside the code:
   rulings, principles, decisions, ADRs and style guide before filing: about
   one question in three filed in November was already answered there.
 - **Something you noticed and didn't fix** (out of scope, or too big for
-  this PR) gets its own new item in `docs/work/next/`, written so a session
-  can start from it. A finding too small for an item is fixed here, if it's
-  in scope, or dropped. Only a file in the tracker gets picked up again.
+  this PR) gets its own new item in `docs/work/next/` if it earns one
+  ([docs/work/README.md](../../../docs/work/README.md), "What earns an item"),
+  written so a session can start from it. One that doesn't is fixed here, if
+  it's in scope, or dropped, with a line in the PR's verification record. Only a
+  file in the tracker gets picked up again.
 - **The PR body is the record** of what changed, how it was verified,
   behaviour changes and open questions. The `pr` skill says where each goes,
   and it names each new item and question file.

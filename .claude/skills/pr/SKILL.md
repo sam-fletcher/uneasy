@@ -181,9 +181,10 @@ One line each, behaviour changes first:
 - **Behaviour changes** worth a look before merging.
 - **Open questions**, each naming its own file in `docs/work/questions/`
   (`work-session` §5). Or write "No open questions."
-- **Findings filed:** anything you noticed and didn't fix, each naming its
-  own new item in `docs/work/next/` (`work-session` §5). A finding with no
-  item gets lost once the PR merges. Several go on one "Filed:" line.
+- **Findings filed:** what you noticed, didn't fix, and thought earned an item
+  (`work-session` §5), each naming its file in `docs/work/next/`. Several go on
+  one "Filed:" line. A finding that earned none goes in the verification record,
+  in a line.
 
 Write each as a path in backticks, not a Markdown link: a relative link in
 a PR body points under the PR's own URL and 404s. `make pr-precheck` flags
