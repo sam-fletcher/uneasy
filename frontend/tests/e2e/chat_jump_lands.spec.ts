@@ -96,7 +96,11 @@ async function holdableSockets(page: Page) {
 async function longHistory(
 	browser: Browser,
 	viewport: { width: number; height: number },
-	{ planLate = false, holdableSocket = false }: { planLate?: boolean; holdableSocket?: boolean } = {},
+	{
+		planLate = false,
+		holdableSocket = false,
+		noScrollend = false,
+	}: { planLate?: boolean; holdableSocket?: boolean; noScrollend?: boolean } = {},
 ) {
 	const reset = await pwRequest.newContext({ baseURL: E2E });
 	const seeded = await reset.post('/api/dev/seed', { data: { phase: 'main_event', players: ['alice', 'bob'] } });
@@ -126,6 +130,9 @@ async function longHistory(
 
 	const page = await aliceCtx.newPage();
 	if (holdableSocket) await holdableSockets(page);
+	// A browser without `scrollend` (Safari, Firefox before 109): the 1.2s timer ends a jump.
+	if (noScrollend)
+		await page.addInitScript(() => window.addEventListener('scrollend', (e) => e.stopImmediatePropagation(), true));
 	await page.goto(`/table/${gameID}`);
 	const chat = page.locator('[data-pane="chat"]');
 	const record = page.locator('[data-pane="record"]');
@@ -571,9 +578,18 @@ test('three columns: Return to now, tapped as another jump begins to scroll, end
 // Return to now, tapped as soon as the chip is there, while the jump's smooth scroll has hardly
 // begun: the scroll must end at the foot. A smooth scroll still running took one more step after
 // the write that cancels it, 78, 26 and 11px short at these three moments.
-for (const ms of [0, 50, 100]) {
-	test(`phone: Return to now, tapped ${ms}ms after the chip appears, ends at the foot`, async ({ browser }) => {
-		const { ctx, page, chat, record, feed } = await longHistory(browser, PHONE);
+for (const [ms, noScrollend] of [
+	[0, false],
+	[50, false],
+	[100, false],
+	[0, true],
+	[50, true],
+	[100, true],
+] as const) {
+	test(`phone: Return to now, tapped ${ms}ms after the chip appears${noScrollend ? ', with no scrollend' : ''}, ends at the foot`, async ({
+		browser,
+	}) => {
+		const { ctx, page, chat, record, feed } = await longHistory(browser, PHONE, { noScrollend });
 		await openPane(page, 'Public Record');
 		await planLine(record).click();
 		await expect(chat.locator('.return-to-now')).toBeVisible();
@@ -586,6 +602,84 @@ for (const ms of [0, 50, 100]) {
 		await ctx.close();
 	});
 }
+
+// An older page that was loading when the reader sent a message, or tapped Return to now or the
+// "N new below" chip: the jump is over, and the page must not scroll back to its post. Without
+// `scrollend` the jump's settling is still running when the page lands.
+test('three columns: an older page that lands after a send does not scroll back to the jump', async ({ browser }) => {
+	const { ctx, bobCtx, gameID, page, chat, record, feed } = await longHistory(browser, THREE, {
+		planLate: true,
+		holdableSocket: true,
+		noScrollend: true,
+	});
+	await send(bobCtx.request, gameID, 'after-plan', 40);
+	await page.evaluate(() => ((window as unknown as { __fetchHold: string }).__fetchHold = 'posts\\?before='));
+	await scrollFeedTo(feed, 0);
+	await expect
+		.poll(() => page.evaluate(() => (window as unknown as { __fetchQueue: unknown[] }).__fetchQueue.length))
+		.toBe(1);
+	await planLine(record).click();
+	await page.waitForTimeout(100);
+	await chat.getByPlaceholder('Write a message…').fill('mine');
+	await chat.getByRole('button', { name: 'Send' }).click();
+	await expect(feed.getByText('mine', { exact: true })).toBeVisible();
+	await page.evaluate(() => (window as unknown as { __fetchRelease: () => void }).__fetchRelease());
+	await page.waitForTimeout(1800); // past the end of the jump's settling
+	await expectLanded(feed, feed.getByText('mine', { exact: true }));
+	expect(await gapBelow(feed)).toBe(0);
+	await ctx.close();
+	await bobCtx.close();
+});
+
+// A second jump begun while the first is settling: what arrived since the first began is
+// still below the reader, unseen.
+test('three columns: a second jump, while the first settles, keeps the pill for a post that arrived meanwhile', async ({
+	browser,
+}) => {
+	const { ctx, bobCtx, gameID, page, record, feed } = await longHistory(browser, THREE, { planLate: true });
+	await scrollFeedTo(feed, 'end');
+	await expectLanded(feed, planPost(feed));
+	await page.waitForTimeout(2600);
+	const before = await read(ctx, gameID);
+	await planLine(record).click();
+	// 12 lines: the second jump scrolls down to centre the plan and still leaves this post's
+	// foot ~95px below the fold, within the 150px that counts as "near the bottom".
+	const posted = await bobCtx.request.post(`/api/tables/${gameID}/posts`, { data: { body: LONG(12) } });
+	expect(posted.ok()).toBeTruthy();
+	await expect(feed.getByText('long line 11')).toBeAttached();
+	await planLine(record).click();
+	await page.waitForTimeout(1600); // past the end of the second jump
+	await expect(page.getByRole('button', { name: /1 new below/ })).toBeVisible();
+	await page.waitForTimeout(2600);
+	expect((await read(ctx, gameID)).marker).toBe(before.marker);
+	await ctx.close();
+	await bobCtx.close();
+});
+
+// Reading on by hand: scrolling back to within reach of the foot carries the feed to it, so a
+// post that was below the fold is on screen when it is marked read.
+test('phone: scrolling by hand to within reach of the foot brings the unseen post into view before it is read', async ({
+	browser,
+}) => {
+	const { ctx, bobCtx, gameID, page, feed } = await longHistory(browser, PHONE);
+	await scrollFeedTo(feed, 'end');
+	await page.waitForTimeout(2600);
+	await feed.evaluate((el) => {
+		el.scrollTop = el.scrollHeight - el.clientHeight - 700;
+	});
+	await send(bobCtx.request, gameID, 'unseen', 1);
+	await bobCtx.request.post(`/api/tables/${gameID}/posts`, { data: { body: LONG(8) } });
+	await expect(feed.getByText('long line 7')).toBeAttached();
+	await expect(page.getByRole('button', { name: /new below/ })).toBeVisible();
+	const before = await read(ctx, gameID);
+	await feed.evaluate((el) => {
+		el.scrollTop = el.scrollHeight - el.clientHeight - 130;
+	});
+	await expectLanded(feed, feed.getByText('long line 7'));
+	await expect.poll(async () => (await read(ctx, gameID)).marker, { timeout: 8000 }).toBeGreaterThan(before.marker);
+	await ctx.close();
+	await bobCtx.close();
+});
 
 // An older page lands while a jump is scrolling: writing the scroll position to hold the
 // reader's place ends the jump's own scroll, and the post it was going to is somewhere else.

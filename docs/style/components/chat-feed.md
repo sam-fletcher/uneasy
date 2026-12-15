@@ -104,10 +104,14 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   scrolls the reader: where the jump or their own hand left them is where they stay. Near the foot
   they follow the tail again from the next post on, and what arrived is read up to once they are
   there; a post that arrived below the fold waits under them with its "N new below" chip, unread,
-  until they go down to it. Return to now, tapped while a jump is still scrolling, writes its scroll
-  a frame after cancelling the jump's: Chrome lets a smooth scroll take one more step after a write
-  made in the same frame. Older posts that land mid-jump scroll to the post again, and hold the reader's place by how far
-  the post under them moved, never by the feed's whole height.
+  until they go down to it: scrolling by hand back to within 150px of the foot (outside a
+  settling) turns following on and carries the feed the rest of the way, so what was below is on
+  screen when it is marked read. A send, the chip and Return to now end the jump's claim on the
+  feed: an older page that lands after them does not scroll back to its post. Return to now,
+  tapped while a jump is still scrolling, writes its scroll a frame after cancelling the jump's:
+  Chrome lets a smooth scroll take one more step after a write made in the same frame. Older
+  posts that land mid-jump scroll to the post again, and hold the reader's place by how far the
+  post under them moved, never by the feed's whole height.
 - **The Tones sheet has two shapes.** Before the Main Event it is the grid of tiles
   you set tones on. Once tones lock it lists only the topics someone set, grouped
   Include, Avoid detail, Never (a swatch and a word each), with one line counting

@@ -558,6 +558,9 @@
 
 	function scrollToBottomNow() {
 		const jumping = jumpSettling;
+		// The jump is over: an older page that lands now must not scroll back to its
+		// post (the settling itself ends on `scrollend`, or its timer where there is none).
+		jumpTarget = null;
 		stickToBottom = true;
 		bottomBaselineID = null;
 		void tick().then(async () => {
@@ -742,7 +745,15 @@
 
 	function onScroll() {
 		if (!feedEl) return;
-		if (!jumpSettling) noteReaderPlace();
+		if (!jumpSettling) {
+			const was = stickToBottom;
+			noteReaderPlace();
+			// The reader has scrolled back to within reach of the foot: follow from here, and
+			// carry the feed to it, so what is below (the "N new below" post) is on screen
+			// when it is marked read. Not when the settling of a jump ends: it turned
+			// following on without scrolling, and a nudge after it must not pull the reader.
+			if (!was && stickToBottom) setFeedScrollTop(feedEl.scrollHeight);
+		}
 		// A reader who has scrolled well away from where "Unread from here" left them
 		// is reading again: the hold ends (see holdReadReports).
 		if (readHold && Math.abs(feedEl.scrollTop - holdScrollTop) > HOLD_RELEASE_PX) readHold = false;
@@ -846,9 +857,11 @@
 			// they are near the bottom after all.
 			stickToBottom = false;
 			bottomBaselineID ??= posts[posts.length - 1]?.id ?? 0;
+			// A jump begun while another is settling keeps the first's tail: what arrived since
+			// is still unseen.
+			if (!jumpSettling) jumpTail = posts[posts.length - 1]?.id ?? 0;
 			startJumpSettle();
 			jumpTarget = targetID;
-			jumpTail = posts[posts.length - 1]?.id ?? 0;
 			// A collapsed scene/plan container hides its inner posts entirely
 			// (not just visually) — expand them first so the target actually
 			// exists in the DOM by the time we query for it below.
