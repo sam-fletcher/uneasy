@@ -459,8 +459,13 @@
 		activeRoll?.plan_id != null && activeRoll.outcome != null ? (activeRoll.outcome as 'make' | 'mar') : null,
 	);
 
-	/** Called by PlanPanel when it creates a plan-linked dice roll. */
+	/** Called by PlanPanel when it creates a plan-linked dice roll, with the roll as the request's answer
+	 *  announced it. The socket announces every roll too (roll.created, which fetches it), and the two
+	 *  don't keep order: a roll already on screen is fresher than this answer (its stage, dice and
+	 *  participants came from the socket's fetch and the events since), so the answer must not put it
+	 *  back as it was cast: a roller's page went back to the vote, with nobody on the roll, for good. */
 	function onPlanRollCreated(roll: DiceRoll) {
+		if (activeRoll?.id === roll.id) return;
 		activeRoll = roll;
 		activeRollDice = [];
 		activeRollVotes = [];
