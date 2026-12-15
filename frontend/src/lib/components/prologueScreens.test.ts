@@ -514,7 +514,10 @@ describe('the standings recap (shared with the end screen)', () => {
 		expect(out).toContain('rank 1, unclaimed');
 		expect(out).toContain('rank 5, unclaimed');
 		// Three real players at 2, 3 and 4: nobody is printed a 1.
-		expect(out).not.toMatch(/rank 1<\/span>\s*<div class="chip/);
+		// Svelte leaves comments between the numeral and the piece, so both patterns step over them.
+		const pieceAt = (rank: number) => new RegExp(`rank ${rank}</span>(?:\\s|<!--.*?-->)*<div class="rank-piece`);
+		expect(out).toMatch(pieceAt(2));
+		expect(out).not.toMatch(pieceAt(1));
 	});
 
 	it('a row with nothing to open is a plain line: no button, no ›', () => {

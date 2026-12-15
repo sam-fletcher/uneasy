@@ -66,6 +66,9 @@
 /* A card that can't be picked is faint throughout: its "Owned by <name>" line included. */
 .card.disabled .owner-label .player-name,
 .war-band .player-name,
+/* A piece on the rankings board (TrackBoard): its shape carries the colour, its name is plain.
+   Unruled: docs/work/questions/rank-piece-name-colour.md. */
+.rank-piece .player-name,
 .chip .player-name:not(.fixed),
 .chip.unavailable .player-name {
 	color: inherit;
