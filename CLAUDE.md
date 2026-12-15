@@ -71,7 +71,8 @@ than guessing — the `grilling` skill shows how to ask.
   `gh pr merge` and any push to `main`; branch protection on
   `main` requires a PR with passing CI.
 - CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs
-  `make check-fast` and the integration suite on every PR.
+  `make check-fast` and the integration suite on every PR, and builds and
+  starts the production image.
 - PRs merge with a merge commit, so branch commits stay in `main`'s
   history. Commit messages carry the reason for each change (the `commit`
   skill); tidy and force-push your own branch freely before it merges.

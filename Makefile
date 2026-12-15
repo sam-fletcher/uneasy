@@ -2,7 +2,7 @@
         test test-integration test-integration-run test-frontend-unit test-e2e \
         vet check-frontend check sqlc deadcode lint-install lint-check test-hooks test-race \
         tracker tracker-check docs-check pr-precheck pr-shots bite test-tooling points-values \
-        tools-install tools-check lint-repo lint-migrations zizmor-online vulncheck fix
+        tools-install tools-check lint-repo lint-migrations zizmor-online vulncheck image-check fix
 
 # Full build: compile the frontend and produce a single Go binary that
 # embeds it. Output: ./server
@@ -352,7 +352,7 @@ tools-check:
 #               (unpinned actions, credentials left on disk, template
 #               injection, a Dependabot cooldown), offline here; CI also
 #               runs it online (zizmor-online below).
-#   shellcheck  the shell scripts under .claude/hooks.
+#   shellcheck  the shell scripts under .claude/hooks and scripts.
 #   ruff        the Python outside the app (hooks, tracker, scripts); rules in
 #               ruff.toml. Lint only: there is deliberately no `ruff format`.
 #   squawk      the Postgres migrations this change adds or edits, rules in
@@ -360,7 +360,7 @@ tools-check:
 lint-repo: tools-check lint-migrations
 	$(ACTIONLINT) -shellcheck=$(SHELLCHECK) -pyflakes=
 	$(ZIZMOR) --offline .github
-	$(SHELLCHECK) .claude/hooks/*.sh
+	$(SHELLCHECK) .claude/hooks/*.sh scripts/*.sh
 	$(RUFF) check .claude/hooks docs/work scripts
 
 # squawk checks the migrations this checkout adds or changes, against
@@ -396,6 +396,13 @@ zizmor-online: tools-check
 # CI runs it as its own step.
 vulncheck:
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+
+# Build the production image and start it on an empty database (the script says
+# what it looks for). Needs Docker and takes a minute or more on a cold cache, so
+# it is not part of check-fast; CI runs it as its own job. Run it after changing
+# the Dockerfile, or a version it pins.
+image-check:
+	scripts/check_image.sh
 
 # Every autofix the linters above have, so one command replaces fixing their
 # findings by hand. Go's own fixers run in `make vet`. Extend this as linters

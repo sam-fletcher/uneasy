@@ -14,7 +14,10 @@ version-update pull requests, so upgrades don't wait for a sweep:
 - Commit messages read `deps(<ecosystem>): …`.
 
 Dependabot's pull requests get the same CI as any other, with a read-only token
-and no secrets. `ci.yml` uses no secrets, so nothing is missing for them.
+and no secrets. `ci.yml` uses no secrets, so nothing is missing for them. Its
+`image` job builds the production `Dockerfile` and starts the result on an empty
+database (`make image-check`), so a base-image bump is tested too.
+`Dockerfile.dev` is not built there.
 
 **Stays manual.** Dependabot ignores these on purpose:
 
