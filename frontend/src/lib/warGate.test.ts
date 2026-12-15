@@ -9,6 +9,7 @@ import {
 	PEACE_VOTE_LABEL,
 	peaceVoteLabel,
 	warCanExist,
+	warIsLater,
 	warGateActive,
 	warGatePlans,
 	warPanelHidden,
@@ -369,5 +370,53 @@ describe('warCanExist', () => {
 
 	it('is true once the war id is on the plan', () => {
 		expect(warCanExist(withData({ war_id: 7 }))).toBe(true);
+	});
+});
+
+describe('warIsLater', () => {
+	const claim = (id: number) => ({ id }) as WarStateResponse['open_claims'][number];
+	const cost = (id: number) => ({ id }) as WarStateResponse['battle_costs'][number];
+	const at = (over: Partial<WarStateResponse>) =>
+		war(1, { current_row: 5, status: 'active', battle_costs: [], open_claims: [], ...over });
+
+	it('is the war that has ended, over one still active', () => {
+		// A wake to the spoils: the page's list has the claim, the panel's war still has the cost list.
+		const page = at({ status: 'ended', open_claims: [claim(8)] });
+		const panel = at({ battle_costs: [cost(1)] });
+		expect(warIsLater(page, panel)).toBe(true);
+		expect(warIsLater(panel, page)).toBe(false);
+	});
+
+	it('is the war with more costs paid this row, then the one with fewer claims left', () => {
+		expect(warIsLater(at({ battle_costs: [cost(1), cost(2)] }), at({ battle_costs: [cost(1)] }))).toBe(true);
+		const ended = { status: 'ended' as const, battle_costs: [cost(1)] };
+		expect(
+			warIsLater(at({ ...ended, open_claims: [claim(9)] }), at({ ...ended, open_claims: [claim(8), claim(9)] })),
+		).toBe(true);
+		expect(
+			warIsLater(at({ ...ended, open_claims: [claim(8), claim(9)] }), at({ ...ended, open_claims: [claim(9)] })),
+		).toBe(false);
+	});
+
+	it('can be wrong about claims alone: one that returns at the same cost count looks like an older read', () => {
+		// Known, and corrected by the panel's own read after the swap (see the comment on warIsLater): a claim
+		// on a player with no assets is hidden, and comes back when they gain one.
+		const ended = { status: 'ended' as const, battle_costs: [cost(1)] };
+		const earlier = at({ ...ended, open_claims: [claim(8)] });
+		const later = at({ ...ended, open_claims: [claim(8), claim(9)] });
+		expect(warIsLater(earlier, later), 'the read with fewer claims looks later').toBe(true);
+	});
+
+	it('goes by the row first: a new row has no costs yet, and is still the later', () => {
+		expect(warIsLater(at({ current_row: 6 }), at({ battle_costs: [cost(1), cost(2)] }))).toBe(true);
+		expect(warIsLater(at({ battle_costs: [cost(1)] }), at({ current_row: 6 }))).toBe(false);
+	});
+
+	it('cannot tell two reads that agree on all of it (a peace vote, a join), and says no both ways', () => {
+		const a = at({ battle_costs: [cost(1)], open_proposal: null });
+		const b = at({ battle_costs: [cost(2)], open_proposal: { id: 4 } as WarStateResponse['open_proposal'] });
+		expect(warIsLater(a, b)).toBe(false);
+		expect(warIsLater(b, a)).toBe(false);
+		expect(warIsLater(a, a)).toBe(false);
 	});
 });

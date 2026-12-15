@@ -22,13 +22,14 @@
   page's (MainEventView), so there is exactly one.
 -->
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import './planPanel.css';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { WAR_EVENTS } from '#lib/ws.js';
+	import { TABLE_RESYNCED, WAR_EVENTS } from '#lib/ws.js';
+	import { retryOnce } from '#lib/retryOnce.js';
 	import { ApiError, getWarState, type WarStateResponse, type WarParticipantInfo } from '#lib/api/index.js';
-	import { warCanExist, warPanelHidden } from '#lib/warGate.js';
+	import { warCanExist, warIsLater, warPanelHidden } from '#lib/warGate.js';
 	import { useSettledInPlay } from './war/sheetContext';
 	import { useLandRead } from '#lib/handOffContext.js';
 	import { inSendOrder } from '#lib/handOff.js';
@@ -71,7 +72,11 @@
 		untrack(() => ctx.wars?.find((w) => w.origin_plan_id === plan?.id) ?? null),
 	);
 	let warError = $state('');
+	// What the panel's own controls report (a payment, a peace vote, a claim), drawn in the copy part and
+	// cleared when the copy moves on, as the remount used to. The viewer's own move reports apart
+	// (`ownError`), beside that move, so a refused Join is never drawn inside the next payer's copy.
 	let actionError = $state('');
+	let ownError = $state('');
 
 	const planMW = $derived(plan ? (parseResolutionData(plan).make_war ?? {}) : {});
 	const delayRevealID = $derived(planMW.delay_reveal_id ?? null);
@@ -84,7 +89,16 @@
 	const preparerSlotSpent = $derived(plan ? finaleSlotSpent(ctx.plans, plan.preparer_id) : false);
 
 	const warReads = inSendOrder(useLandRead());
-	async function refreshWar() {
+	// A failed read is asked again once, a moment later, counted from the last success or the last outside
+	// reason to read (lib/retryOnce); after that the next war event, step change or resync reads it anyway.
+	const retry = retryOnce(() => void refreshWar(true), 3000);
+	onDestroy(() => retry.destroy());
+	// How many times the page's war has been put on screen in place of this panel's own (below). A read sent
+	// before that is older than what is drawn, and is dropped when it answers, whatever it answers: a
+	// failure of it too, which would put up an error over a war that is drawn right.
+	let swaps = 0;
+	async function refreshWar(isRetry = false) {
+		if (!isRetry) retry.fresh();
 		if (!plan) return;
 		// Don't ask for a war that cannot exist yet: the server's 404 is the right
 		// answer, but the browser prints a console error for every 4xx, so a normal
@@ -95,37 +109,77 @@
 			return;
 		}
 		const landRead = warReads();
+		const sentAt = swaps;
 		try {
 			const next = await getWarState(plan.id);
+			if (sentAt !== swaps) return;
 			// A read that ends the war hides this panel, which may have to wait for the row state
 			// (lib/handOff).
 			const hides = war != null && !warPanelHidden(plan, war) && warPanelHidden(plan, next);
 			landRead({
 				endsWar: hides ? war! : undefined,
 				apply: () => {
+					// Held for the row state, a read can be overtaken by a swap while it waits.
+					if (sentAt !== swaps) return;
 					war = next;
 					warError = '';
+					retry.succeeded();
 				},
 			});
 		} catch (e) {
+			if (sentAt !== swaps) return;
 			landRead({
 				apply: () => {
+					if (sentAt !== swaps) return;
 					// 404 just means the war row hasn't been created yet — fine.
 					// Checked on the status, not the message: this used to test
 					// /no war/i against the server's prose, and the server already has
 					// two wordings for it (plan_make_war.go, wars.go). A third that
 					// didn't happen to contain "no war" would have started showing a
 					// spurious error here.
-					if (!(e instanceof ApiError && e.status === 404)) {
-						warError = e instanceof Error ? e.message : 'Could not load war state';
+					if (e instanceof ApiError && e.status === 404) {
+						war = null;
+						return;
 					}
-					war = null;
+					// Any other failure keeps the war on screen (a re-read that fails must not blank the panel
+					// or the viewer's pick drawn from it), says so, and asks again.
+					warError = e instanceof Error ? e.message : 'Could not load war state';
+					retry.failed();
 				},
 			});
 		}
 	}
 
-	useWindowEvents(WAR_EVENTS, () => {
+	// Whose copy this is, null on the viewer's own screen: what the copy part of the panel is keyed on.
+	const copyOfKey = $derived(ctx.copy ? ctx.currentPlayerID : null);
+
+	// What the remount of the whole panel used to do when whose copy it is changed, now that only the copy
+	// part is rebuilt (copyOfKey): the war is read again. A socket that was away replays no events, so a
+	// returning tab's panel only learns the step moved from this (and from the page's resync, below);
+	// without it the next payer got "Your move" with no form. The war is kept, not emptied, so the viewer's
+	// own move, drawn from it, keeps its pick. The page's list, read with the row state that moved the step,
+	// is used when it is provably the later of the two (warIsLater): the panel's own read is still on its
+	// way, and until it lands the heading would stand over the old war, with no Take button. Not otherwise:
+	// the list can be the older. Whose copy it is also clears the copy's last error.
+	let seenCopyOf = untrack(() => copyOfKey);
+	$effect.pre(() => {
+		const now = copyOfKey;
+		if (now === seenCopyOf) return;
+		seenCopyOf = now;
+		untrack(() => {
+			actionError = '';
+			const pageWar = ctx.wars?.find((w) => w.origin_plan_id === plan?.id);
+			if (pageWar && war && warIsLater(pageWar, war)) {
+				war = pageWar;
+				swaps++;
+			}
+			void refreshWar(); // catches its own errors
+		});
+	});
+
+	// The page's resync too: the same player may still be the one waited on while the war changed under
+	// them (a peace vote now theirs, a join they never heard of), which no change of copy tells the panel.
+	useWindowEvents([...WAR_EVENTS, TABLE_RESYNCED], () => {
 		void refreshWar(); /* catches its own errors */
 	});
 
@@ -178,8 +232,14 @@
 	// a surrender claim is still open (see warPanelHidden).
 	const shouldHide = $derived(isWarView && warPanelHidden(plan, war));
 
-	const setActionError = (msg: string) => {
-		actionError = msg;
+	// A report from a control of the copy, kept only while that copy is the one drawn: the answer to a payment
+	// can arrive after the step has moved on (the server sends the row state first), from a control that is
+	// gone, and must not be drawn in the next payer's copy.
+	const reportFor = (copyOf: number | null) => (msg: string) => {
+		if (copyOf === copyOfKey) actionError = msg;
+	};
+	const setOwnError = (msg: string) => {
+		ownError = msg;
 	};
 
 	// In a war's sheet while the play area is settling this war (a cost, a vote or a
@@ -202,96 +262,102 @@
 	<PrepForm {ctx} />
 {:else if plan && !shouldHide}
 	<div class="plan-panel resolving">
-		<!-- The casus belli is what every step of the war is about, for as long as it lasts, and the
+		<!-- A copy is drawn fresh when whose copy it is changes (the first payer pays, the next is drawn): a
+		     copy keeps nothing of the last payer. The viewer's own move below the copy is outside this, so
+		     it stays through the change with its pick and its half-filled payment (it re-checks them
+		     itself: WarJoin). A live screen's key never changes. -->
+		{#key copyOfKey}
+			<!-- The casus belli is what every step of the war is about, for as long as it lasts, and the
 		     step heading is drawn above this panel by the page. So it is the centred quote under a
 		     small label, like the decree and the rumor, never a finished line (which sits above
 		     the heading): owner ruling, 2026-11-30 (docs/style/components/play-steps.md "Play steps"). -->
-		{#if notes}
-			<QuotedText text={notes}>
-				{#snippet label()}<PlayerName {players} id={plan.preparer_id} />'s casus belli{/snippet}
-			</QuotedText>
-		{/if}
-		{#if warError}<ErrorText message={warError} variant="panel" />{/if}
-		{#if actionError}<ErrorText message={actionError} variant="panel" />{/if}
+			{#if notes}
+				<QuotedText text={notes}>
+					{#snippet label()}<PlayerName {players} id={plan.preparer_id} />'s casus belli{/snippet}
+				</QuotedText>
+			{/if}
+			{#if warError}<ErrorText message={warError} variant="panel" />{/if}
+			{#if actionError}<ErrorText message={actionError} variant="panel" />{/if}
 
-		{#if war && delayRevealID != null && plan.row_number == null && war.status === 'active'}
-			<DelayReveal
-				{delayRevealID}
-				{currentPlayerID}
-				{amParticipant}
-				{revealParticipants}
-				currentRow={ctx.currentRow}
-				endingMode={ctx.endingMode}
-				slotSpent={preparerSlotSpent}
-				{players}
-				preparerID={plan.preparer_id}
-				{viewerSeats}
-			/>
-		{/if}
+			{#if war && delayRevealID != null && plan.row_number == null && war.status === 'active'}
+				<DelayReveal
+					{delayRevealID}
+					{currentPlayerID}
+					{amParticipant}
+					{revealParticipants}
+					currentRow={ctx.currentRow}
+					endingMode={ctx.endingMode}
+					slotSpent={preparerSlotSpent}
+					{players}
+					preparerID={plan.preparer_id}
+					{viewerSeats}
+				/>
+			{/if}
 
-		<!-- Order is by what the viewer has to DO, not by what the war is. The
+			<!-- Order is by what the viewer has to DO, not by what the war is. The
 		     panel is the whole play area while a cost of battle or surrender
 		     claim blocks the row, and on a phone the Sides block alone is most of a
 		     screen — Accept / Reject and the payment form used to sit below it, out
 		     of sight. Sides (review, joining) goes last. -->
-		{#if pointToPlay}
-			<p class="holds-row">This war is holding up the row. Close this sheet to settle it in the play area.</p>
-		{/if}
+			{#if pointToPlay}
+				<p class="holds-row">This war is holding up the row. Close this sheet to settle it in the play area.</p>
+			{/if}
 
-		{#if proposal && !pointToPlay}
-			<PeaceFlow
-				{proposal}
-				planID={plan.id}
-				{players}
-				{currentPlayerID}
-				{amFullParticipant}
-				waitsOnOlder={war?.waits_on_older_war ?? false}
-				onChanged={refreshWar}
-				setError={setActionError}
-			/>
-		{/if}
+			{#if proposal && !pointToPlay}
+				<PeaceFlow
+					{proposal}
+					planID={plan.id}
+					{players}
+					{currentPlayerID}
+					{amFullParticipant}
+					waitsOnOlder={war?.waits_on_older_war ?? false}
+					onChanged={refreshWar}
+					setError={reportFor(copyOfKey)}
+				/>
+			{/if}
 
-		{#if viewerVote && !pointToPlay}
-			<OwnSettled>You voted: {viewerVote.accepted ? 'accept' : 'reject'}.</OwnSettled>
-		{/if}
+			{#if viewerVote && !pointToPlay}
+				<OwnSettled>You voted: {viewerVote.accepted ? 'accept' : 'reject'}.</OwnSettled>
+			{/if}
 
-		{#if myClaims.length > 0 && !pointToPlay}
-			<SurrenderClaims
-				claims={myClaims}
-				planID={plan.id}
-				{players}
-				{assets}
-				onChanged={refreshWar}
-				setError={setActionError}
-			/>
-		{/if}
+			{#if myClaims.length > 0 && !pointToPlay}
+				<SurrenderClaims
+					claims={myClaims}
+					planID={plan.id}
+					{players}
+					{assets}
+					onChanged={refreshWar}
+					setError={reportFor(copyOfKey)}
+				/>
+			{/if}
 
-		{#if war}
-			<CostOfBattle
-				{war}
-				planID={plan.id}
-				{players}
-				{assets}
-				{currentPlayerID}
-				{amFullParticipant}
-				settledInPlay={pointToPlay}
-				onChanged={refreshWar}
-				setError={setActionError}
-			/>
+			{#if war}
+				<CostOfBattle
+					{war}
+					planID={plan.id}
+					{players}
+					{assets}
+					{currentPlayerID}
+					{amFullParticipant}
+					settledInPlay={pointToPlay}
+					onChanged={refreshWar}
+					setError={reportFor(copyOfKey)}
+				/>
 
-			<WarStatus
-				{war}
-				{plan}
-				{players}
-				{assets}
-				{currentPlayerID}
-				{amParticipant}
-				begun={plan.row_number != null}
-				settledInPlay={pointToPlay}
-				onChanged={refreshWar}
-				setError={setActionError}
-			/>
-		{/if}
+				<WarStatus
+					{war}
+					{plan}
+					{players}
+					{assets}
+					{currentPlayerID}
+					{amParticipant}
+					begun={plan.row_number != null}
+					settledInPlay={pointToPlay}
+					onChanged={refreshWar}
+					setError={reportFor(copyOfKey)}
+				/>
+			{/if}
+		{/key}
 
 		<!-- The viewer's own optional move, BELOW the whole copy under its own "While you wait" heading, live and in normal
 		     colours (round 16, "an optional move of your own"): the way into the war, only while the server
@@ -311,8 +377,9 @@
 					currentPlayerID={viewerID}
 					begun={plan.row_number != null}
 					onChanged={refreshWar}
-					setError={setActionError}
+					setError={setOwnError}
 				/>
+				{#if ownError}<ErrorText message={ownError} variant="panel" />{/if}
 			</div>
 		{/if}
 	</div>

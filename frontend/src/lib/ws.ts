@@ -183,6 +183,13 @@ export const EventTypes = {
 	RollReadyChanged: 'roll.ready_changed',
 } as const;
 
+/** Told by the page after it has re-read the table (a reconnect, a tab made visible again): the events missed
+ *  while the socket was away are not replayed, so a panel that holds state of its own reads it again. */
+export const TABLE_RESYNCED = 'table.resynced';
+export function announceResync() {
+	window.dispatchEvent(new CustomEvent(`uneasy:${TABLE_RESYNCED}`));
+}
+
 // Grouped event names (without the `uneasy:` prefix) for window-event
 // subscriptions. Pair with `useWindowEvents` from #lib/useWindowEvents.
 export const WAR_EVENTS = [
