@@ -20,3 +20,4 @@ One list, so a rules-fidelity review can see them together. Each is explained ab
 - Compulsory "may"s and their status are in principle 6's register.
 - Three Laws & Rumors tiles (Fresh Rumor, True Rumor, Old Rumor) carry different cards from the printed sheet, so no two tiles share both cards.
 - Two Hailing From tiles have new names (owner, 2026-12-08): "Somewhere Lush" is "In the Woods" and "Somewhere Inland" is "Underground". The printed list had no forest, and both printed names gave no picture of the place. "A Place Far Away" keeps the short form of "Somewhere Far Away", which wraps at 360 (DECISIONS, the Prologue's tile grids).
+- A law's words have no effect on the rules or the dice: the app stores them as text, and the players are told laws "affect your characters but not any dice". The book lets a decree change the game's rules (p. 68); a table that wants one plays it out themselves (owner, 2026-12-15; DECISIONS, "Laws and rumors explained").
