@@ -365,9 +365,13 @@ func chCastRollHandler(deps *PlanDeps) http.HandlerFunc {
 			ArtifactIDs []int64 `json:"artifact_ids"`
 			Scene       string  `json:"scene"`
 		}
-		// The body is optional (a scene with no invocations is valid); ignore a
-		// decode error so an empty body resolves to the zero struct.
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		// The body is optional (a scene with no invocations is valid): an empty one
+		// (io.EOF) resolves to the zero struct, and any other decode error is refused,
+		// because half a body is not an empty one (a cut-off request must not cast the
+		// dice without its artifacts and scene).
+		if !decodeOptionalBody(w, r, &body) {
+			return
+		}
 		scene, ok := textField(w, "scene", body.Scene, maxLongTextLen)
 		if !ok {
 			return

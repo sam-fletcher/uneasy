@@ -901,8 +901,11 @@ func pdEnactLawHandler(deps *PlanDeps) http.HandlerFunc {
 			ResourceName       string   `json:"resource_name"`
 			ResourceMarginalia []string `json:"resource_marginalia"`
 		}
-		// A body is optional on a mar (no asset); required on a make.
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		// A body is optional on a mar (no asset); required on a make. An empty one (io.EOF)
+		// reads as none; half a body is refused, not read as a mar's missing asset.
+		if !decodeOptionalBody(w, r, &body) {
+			return
+		}
 		resourceName, ok := textField(w, "resource_name", body.ResourceName, maxAssetNameLen)
 		if !ok {
 			return
