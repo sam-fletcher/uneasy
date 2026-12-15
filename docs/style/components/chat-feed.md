@@ -104,7 +104,10 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   landed on is the divider's "N new", not the chip's: the chip is for what arrives after. Scrolling
   towards the foot, to within 150px of it, with a post below that has not been seen carries the
   feed the rest of the way, so it is on screen when it is marked read; a scroll away from the foot
-  never does.
+  never does. The chip, tapped, writes the foot and then looks again: a feed that has come to fit
+  whole (the keyboard closed, the phone turned) has nowhere to scroll, so no scroll event would
+  say what is on screen. A pane that is not shown is still laid out, so posts followed there count
+  as seen, as they always did.
 - **A jump from the Public Record puts its post on screen, and the feed stops following the tail
   until the jump has settled.** Whatever the reader was doing (following new posts, scrolled up),
   and whether the post was loaded or the jump fetched a window around it, the post ends in view

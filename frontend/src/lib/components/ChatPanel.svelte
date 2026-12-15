@@ -551,8 +551,9 @@
 	/** Moves `seenUpTo` on to the newest post whose every older post has had its foot on screen.
 	 *  A post nobody can see drawn (a hidden edit, one inside a collapsed group) neither
 	 *  blocks that nor counts as unseen: it is seen when the post drawn before it is. A post
-	 *  taller than the feed counts once its foot is reached. A pane that is not drawn has no
-	 *  geometry to say anything about. */
+	 *  taller than the feed counts once its foot is reached. A pane that is not shown is still
+	 *  laid out (ShellColumn hides it with `visibility`), so posts the feed follows there count
+	 *  as seen, as they did before; only a feed with no box at all (no height) is skipped. */
 	function noteSeen() {
 		if (!feedEl || feedEl.clientHeight === 0) return;
 		const foot = feedEl.getBoundingClientRect().bottom + 1;
@@ -608,6 +609,11 @@
 				if (!feedEl) return;
 			}
 			setFeedScrollTop(feedEl.scrollHeight);
+			// A feed that already fits whole has nowhere to scroll: the write changes nothing, no
+			// scroll event follows, and nothing else would say what is on screen. The read hold
+			// still decides whether it is reported (scheduleReadReport).
+			noteSeen();
+			scheduleReadReport();
 		});
 	}
 

@@ -1007,7 +1007,8 @@ test('three columns: unread posts that fit on the screen are read once the chat 
 });
 
 // A post that arrived while the chat was another tab: what is on screen when the reader
-// comes back is what they have seen. (A pane that is not drawn has nothing on screen.)
+// comes back is what they have seen. (A pane that is not shown is still laid out, so the feed
+// followed the post there and counted it; this guards that it is still read.)
 test('phone: a post that arrived while the chat was another tab is read when the reader comes back to it', async ({
 	browser,
 }) => {
@@ -1020,6 +1021,34 @@ test('phone: a post that arrived while the chat was another tab is read when the
 	expect(before.marker).toBeLessThan(before.newest);
 	await openPane(page, 'Chat');
 	await expect(feed.getByText('while-away-0')).toBeVisible();
+	await expect.poll(async () => (await read(ctx, gameID)).marker, { timeout: 8000 }).toBe(before.newest);
+	await ctx.close();
+	await bobCtx.close();
+});
+
+// A short chat, the reader scrolled up, a post arrives: the chip says so. Then the whole feed
+// fits (the keyboard closes, the phone turns): nothing scrolls, so no scroll event says what is
+// on screen now. The chip is still there, and tapping it must read the post: it was a tap that
+// wrote a scrollTop that did not change.
+test('844x390: the "new below" chip, tapped once the whole feed fits, reads the post it names', async ({ browser }) => {
+	const { ctx, bobCtx, gameID, page, feed } = await shortTable(browser, LAND, 8);
+	await page.waitForTimeout(2600);
+	await scrollFeedTo(feed, 0);
+	const room = await gapBelow(feed);
+	expect(room, 'far enough from the foot that the reader is not following').toBeGreaterThan(150);
+	await send(bobCtx.request, gameID, 'late', 1);
+	await expect(feed.getByText('late-0')).toBeAttached();
+	await expect(page.getByRole('button', { name: /1 new below/ })).toBeVisible();
+	const before = await read(ctx, gameID);
+
+	await page.setViewportSize({ width: LAND.width, height: 1600 });
+	await expect.poll(() => feed.evaluate((el) => el.scrollHeight <= el.clientHeight), 'the whole feed fits').toBe(true);
+	await expect(
+		page.getByRole('button', { name: /1 new below/ }),
+		'nothing scrolled: the chip is still there',
+	).toBeVisible();
+	await page.getByRole('button', { name: /1 new below/ }).click();
+	await expect(page.getByRole('button', { name: /new below/ })).toHaveCount(0);
 	await expect.poll(async () => (await read(ctx, gameID)).marker, { timeout: 8000 }).toBe(before.newest);
 	await ctx.close();
 	await bobCtx.close();
