@@ -13,13 +13,13 @@ nothing shows page B has caught up (or ever showed the thing that should now be
 gone).
 
 **Count.** `git grep -n -E 'toHaveCount\(0\)|not\.toBeVisible\(|toBeHidden\(|not\.toContainText\(|not\.toHaveText\(|not\.toBeAttached\(' -- frontend/tests/e2e`
-finds about 620 lines in 62 files.
+finds about 690 lines in 68 files (the first tally, at the PR's first version, was 620 in 62; the rest landed on `main` since).
 
 **Not read** (everything not named in the PR's tally): `chat`, `retinue_pieces`,
 `asset_peek`, `table_shell`, `host_festivity`, `chronicle_histories`, `scenes`,
 `plan_rows`, `help_marks`, `finished_lines`, `rankings_sheet`, `tones_*`,
 `seen_across_devices`, `lost_connection`, `connection_notice`, `prologue_copy`,
-`seek_answers`, the rest of `propose_decree` (its carol check was fixed in the
+`seek_answers`, `chat_jump_lands`, `shake_up_title`, `shake_up_reconnect`, `views_reconnect` (added to `main` after the tally), the rest of `propose_decree` (its carol check was fixed in the
 PR) and the rest of `make_war`, `make_demands`, `propose_duel` and `shake_up`
 outside the lines the PR names.
 
