@@ -763,8 +763,9 @@ test('a law another player wrote and a tone they set are in the card, with no on
 	await page.getByRole('button', { name: /^Titles/ }).click();
 	await page.locator(`[data-tile-key="titles::${mine.id}"]`).click();
 	await page.getByRole('button', { name: 'Claim this tile' }).click();
+	// The title is the first step of its sheet, so it is the one that opens (a press would shut it).
 	const step = page.locator('.modal-sheet .step.disclosure').filter({ hasText: "main character's title" });
-	await step.getByRole('button').first().click();
+	await expect(step.getByRole('button').first()).toHaveAttribute('aria-expanded', 'true');
 	await link(step).click();
 	await expect(peek(page)).toContainText('No tones set yet.');
 

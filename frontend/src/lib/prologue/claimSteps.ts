@@ -64,17 +64,12 @@ export interface ClaimStep {
 }
 
 export function deriveClaimSteps(input: ClaimStepsInput): ClaimStep[] {
-	const steps: ClaimStep[] = [
-		{
-			key: 'asset',
-			kind: 'asset',
-			title: input.assetTitle,
-			complete: !!input.assetText.trim() && !!input.assetMarginalia.trim(),
-			summary: input.assetText.trim(),
-			outcome: 'make',
-		},
-	];
+	const steps: ClaimStep[] = [];
 
+	// What the player claims comes first (a title, a law, a rumor), then the asset it gives them:
+	// the printed sheets run in that order (pp. 34–35), and the law's words stay in view above the
+	// resource they grant (DECISIONS, Screen anatomy, "Laws and rumors explained"). The steps can
+	// still be opened in any order. Hailing From has no such step, so its asset is first.
 	if (input.marginalia) {
 		steps.push({
 			key: 'marginalia',
@@ -85,6 +80,15 @@ export function deriveClaimSteps(input: ClaimStepsInput): ClaimStep[] {
 			outcome: 'make',
 		});
 	}
+
+	steps.push({
+		key: 'asset',
+		kind: 'asset',
+		title: input.assetTitle,
+		complete: !!input.assetText.trim() && !!input.assetMarginalia.trim(),
+		summary: input.assetText.trim(),
+		outcome: 'make',
+	});
 
 	for (const c of input.cards) {
 		const written = c.outcome === 'make' ? c.text : c.outcome === 'take' && c.needsNote ? (c.note ?? '') : null;

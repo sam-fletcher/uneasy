@@ -35,6 +35,7 @@ import type { PrologueClaimOutcome } from './claimApply.js';
 import { assetTypeLabel, expectedOutcomes, isLawTile, slotOutcome, takenAsset, type SlotOutcome } from './choosing.js';
 import { deriveClaimSteps, toggleStep, type ClaimStep } from './claimSteps.js';
 import { gainsPeer, writesPeerMarginalia } from './peerTrack.js';
+import { LAW_WORDS, RUMOR_WORDS } from '#lib/lawsRumorsWords.js';
 
 type Choice = PrologueSheet['choices'][number];
 
@@ -130,6 +131,31 @@ function typedClaim(data: unknown): TypedClaim | null {
 	return { assetText, assetMarginalia, marginaliaText, lawOrRumorText, cards };
 }
 
+/** Words that start with a vowel letter but a consonant sound, so they take "a" ("a useless law", "a
+ *  unique rumor", "a utopian law", "a one-sided law"), and words that start with a silent h, which
+ *  take "an" ("an honest rumor"). The article follows the sound. "un-" as a prefix is a vowel sound
+ *  ("an unimportant law", "an unyielding one"), so only the "uni-" words that sound like "you" are
+ *  listed. Most names need neither list; a renamed tile that needs another word gets a wrong article,
+ *  and tileStepTitle's test is where to add it. */
+const A_BEFORE_VOWEL = /^(us[aeiou]|ut[eio]|uku|ubi|ur[aio]|uni[cfloqstv]|eu|one\b|once\b)/;
+const AN_BEFORE_CONSONANT = /^(hour|honest|honou?r|heir)/;
+
+/** The first step of a law or rumor sheet, named after its tile: "A popular law", "An old rumor".
+ *  The article is worked out from the name, never listed per tile, since tile names may change
+ *  ("An ancient law", but "A useless law"). The owner's: a law or rumor isn't necessarily new in
+ *  the fiction (DECISIONS, Screen anatomy, "Laws and rumors explained"). */
+export function tileStepTitle(tileName: string): string {
+	const name = tileName.trim().toLowerCase();
+	const an = AN_BEFORE_CONSONANT.test(name) || (/^[aeiou]/.test(name) && !A_BEFORE_VOWEL.test(name));
+	return `${an ? 'An' : 'A'} ${name}`;
+}
+
+/** What a Hailing From sheet opens with: it brings back the book's "describe the region" step
+ *  (p. 35) without a field for it (the same ruling). The tile does not carry it: its tiles are
+ *  drawn without a description. */
+export const HAILING_FROM_OPENING =
+	'Your character hails from here. Give them a holding that shows what the region is like.';
+
 export function cardKey(slot: { suit: string; value: string }): string {
 	return `${slot.suit}::${slot.value}`;
 }
@@ -187,7 +213,7 @@ export class ClaimSheet {
 			this.isTitles
 				? { title: "Your main character's title", text: this.marginaliaText }
 				: this.isLawsRumors
-					? { title: `A new ${this.isLaw ? 'law' : 'rumor'}`, text: this.lawOrRumorText }
+					? { title: tileStepTitle(this.#inputs.choice.name), text: this.lawOrRumorText }
 					: null,
 		);
 
@@ -204,7 +230,7 @@ export class ClaimSheet {
 		// the code column, where ranks are shown (owner, 2026-12-10).
 		this.steps = $derived(
 			deriveClaimSteps({
-				assetTitle: `Your new ${this.#inputs.sheet.choice_asset_type}`,
+				assetTitle: this.#assetTitle(),
 				assetText: this.assetText,
 				assetMarginalia: this.assetMarginalia,
 				marginalia: this.#marginaliaStep,
@@ -230,6 +256,16 @@ export class ClaimSheet {
 			}),
 		);
 
+		this.opening = $derived(
+			this.isTitles
+				? this.#inputs.choice.description
+				: this.isLawsRumors
+					? this.isLaw
+						? LAW_WORDS
+						: RUMOR_WORDS
+					: HAILING_FROM_OPENING,
+		);
+
 		this.doneCount = $derived(this.steps.filter((s) => s.complete).length);
 		this.ready = $derived(this.steps.length > 0 && this.doneCount === this.steps.length);
 
@@ -246,8 +282,20 @@ export class ClaimSheet {
 	readonly choiceAssetType: AssetType;
 	readonly #marginaliaStep: { title: string; text: string } | null;
 	readonly steps: ClaimStep[];
+	/** The sentence the sheet opens with, saying what is being claimed. A title keeps the book's
+	 *  own words (its tile's description); the others are the sheet's own, never the tile's, which
+	 *  the ruling keeps clear of them. */
+	readonly opening: string | undefined;
 	readonly doneCount: number;
 	readonly ready: boolean;
+
+	/** The asset step's title: what the claim gives the player. A title or a law or rumor names the
+	 *  asset by its type, after the thing claimed ("The artifact it gives you"); Hailing From's only
+	 *  step names the holding by where it is. */
+	#assetTitle(): string {
+		if (!this.isTitles && !this.isLawsRumors) return 'A holding in your homeland';
+		return `The ${this.#inputs.sheet.choice_asset_type.toLowerCase()} it gives you`;
+	}
 
 	/** Everything the steps are derived from, as one string. */
 	#draft(): string {
@@ -437,8 +485,10 @@ export class ClaimSheet {
 		// takes is dropped like any other.
 		this.#restore();
 		this.#reconcileNotes();
-		// The asset step is always first and always starts incomplete.
-		this.openStepKey = 'asset';
+		// The first step opens: what is claimed (a title, a law or rumor), or on Hailing From the
+		// holding. A draft restored just above may have finished some steps, and the first can be
+		// one of them: it opens anyway. Nothing auto-advances (ClaimChoiceModal's header).
+		this.openStepKey = this.steps[0]?.key ?? 'asset';
 		this.#seededFor = choiceID;
 	}
 

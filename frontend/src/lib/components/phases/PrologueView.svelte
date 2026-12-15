@@ -55,6 +55,7 @@
 	import ClosingStage from './prologue/ClosingStage.svelte';
 	import TileSlot from './prologue/TileSlot.svelte';
 	import ChoiceStatus from './prologue/ChoiceStatus.svelte';
+	import { SHEET_DESCRIPTIONS } from '#lib/prologue/sheetDescriptions.js';
 	import { prologueCopyOf } from '#lib/prologue/claimGate.js';
 	import RankingsRow from './prologue/RankingsRow.svelte';
 	import PrologueHelp from './prologue/PrologueHelp.svelte';
@@ -424,15 +425,8 @@
 	// "ANY n in hand" line now carries for the viewer.)
 
 	// ── Choosing accordion (PROLOGUE_CHOOSING_REDESIGN_PLAN.md S1) ───────────
-	// Character-facing panel copy, keyed by the stable sheet type rather than
-	// the presentational display_name.
-	const SHEET_DESCRIPTIONS: Record<PrologueSheetType, string> = {
-		titles:
-			'Who are you at court? Claim a station and gain an artifact of office. The title goes on your main character.',
-		hailing_from: 'Where do you come from? Describe your homeland and gain a holding there.',
-		laws_rumors:
-			'What do people whisper, or decree? Put a law or rumor on the public record and gain the resource it grants you.',
-	};
+	// The category lines are in lib/prologue/sheetDescriptions.ts, keyed by the stable sheet type rather
+	// than the presentational display_name.
 
 	// Empty on first load (all three panels collapsed); plain component state
 	// so it survives the WS-triggered reload() calls, which only replace data.

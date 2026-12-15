@@ -50,7 +50,7 @@ describe('deriveClaimSteps', () => {
 		expect(filledStep.summary).toBe('No taxation without song.');
 	});
 
-	it('places asset, marginalia, and card steps in that order', () => {
+	it('places marginalia, asset, and card steps in that order: what is claimed, then what it gives', () => {
 		const steps = deriveClaimSteps(
 			baseInput({
 				marginalia: { title: 'A title', text: '' },
@@ -60,7 +60,7 @@ describe('deriveClaimSteps', () => {
 				],
 			}),
 		);
-		expect(steps.map((s) => s.key)).toEqual(['asset', 'marginalia', 'card:H::K', 'card:D::A']);
+		expect(steps.map((s) => s.key)).toEqual(['marginalia', 'asset', 'card:H::K', 'card:D::A']);
 	});
 
 	it('a fresh (make) card step is complete only once text is entered', () => {

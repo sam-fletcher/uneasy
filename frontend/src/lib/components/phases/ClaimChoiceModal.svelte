@@ -1,9 +1,10 @@
 <!--
   Step-ledger claim modal for a Prologue choice (Session 3 of
-  adr/PROLOGUE_CHOOSING_REDESIGN_PLAN.md). The player drafts:
-    1. The sheet-derived asset's text (blank; placeholder hints only).
-    2. (titles) A title marginalia for their main character.
-    2. (laws_rumors) A public-record entry.
+  adr/PROLOGUE_CHOOSING_REDESIGN_PLAN.md). The player drafts, in this order (the sheet's steps can be opened in any order):
+    1. (titles) A title marginalia for their main character.
+    1. (laws_rumors) A public-record entry: the law or rumor, named after its tile.
+    2. The sheet-derived asset the claim gives them (blank; placeholder hints only). It is the
+       first step on Hailing From, which has no step 1: "A holding in your homeland".
     3. For each card, by what the claim would do with it (choosing.ts, slotOutcome):
          make — a multiple-choice picker (3 unused examples + Custom);
          take — a step of its own: another player holds it, and the taker writes why this tile lets
@@ -66,6 +67,7 @@
 	import NoAssetGlyph from '#lib/components/NoAssetGlyph.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import { ALL_CODE, assetTypeFor, assetTypeLabel, stealPreview, trackCode } from '#lib/prologue/choosing.js';
+	import { assetNamePlaceholder } from '#lib/assetNamePlaceholder.js';
 	import { ClaimSheet, cardStepKey } from '#lib/prologue/claimSheet.svelte.js';
 	import { takeQuestionTile } from '#lib/prologue/takeQuestion.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
@@ -209,8 +211,10 @@
 	<div class="modal-sheet-scroll">
 		{#if claim.error}<ErrorText message={claim.error} />{/if}
 
-		{#if choice.description}
-			<p class="choice-desc">{choice.description}</p>
+		<!-- Every sheet says what is being claimed: a title in the book's own words, the others in the
+		     sheet's own (claim.opening). Not the tile's description, which the tiles draw too. -->
+		{#if claim.opening}
+			<p class="choice-desc">{claim.opening}</p>
 		{/if}
 
 		<div class="step-ledger">
@@ -388,7 +392,7 @@
 									suggestions={cardSlot.suggestions}
 									bind:value={cardSlot.text}
 									loading={claim.loadingSuggestions}
-									placeholder={`Name your ${assetTypeLabel(cardSlot.suit)}`}
+									placeholder={assetNamePlaceholder(assetTypeLabel(cardSlot.suit))}
 									maxlength={TEXT_LIMITS.NAME}
 									onReroll={() => claim.reroll(cardSlot)}
 									rerolling={claim.rerollingSlotKey === cardStepKey(cardSlot.suit, cardSlot.value)}

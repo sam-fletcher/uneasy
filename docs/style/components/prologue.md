@@ -62,6 +62,19 @@ Round 8 boards. What they decide:
   (`LogMark family="ranking"`, 16px, the glyph the Rankings row wears), then the
   weight, then the track ("ANY TRACK" for a slot ANY); and the chat reads "gained
   ANY, with no asset" (or "gained 2 ANY, with no assets").
+- **The claim sheet says what you claim before the asset it gives you** (owner, 2026-12-15, DECISIONS,
+  Screen anatomy, "Laws and rumors explained"; the "Name the new … asset…" wording for an asset that goes
+  to another player is the design session's call there, not ruled on). A law or rumor is written first, in a step
+  named after its tile ("A popular law", "An old rumor"; the article follows the name), then "The
+  resource it gives you"; a title is added to the main character ("Your main character's title"),
+  then "The artifact it gives you". Hailing From has one step before its cards, "A holding in your
+  homeland". The card steps keep "Your new holding" and the like. The first step opens, and the steps
+  can be opened in any order. Every sheet opens with one sentence under its title saying what is
+  claimed: a title's is the book's own, the others are the sheet's own (`ClaimSheet.opening`), never
+  the tile's description, which the tiles would then draw twice. Every box that names a new asset says
+  its type, "Name your new resource asset…" (`assetNamePlaceholder`), or "Name the new resource
+  asset…" where the asset goes to another player (Propose Decree's resource, Spread Propaganda's artifact and
+  the peer Host Festivity's host introduces: decided from the plan's recipient, `planActors`).
 - **Every tile is one height.** The grid is two columns at every width, so each
   name and both slots fit on one line from 360 to 440. The two slots sit in equal
   halves, so the codes line up in columns down the grid. A claimed tile says
