@@ -12,6 +12,8 @@
 	import '#lib/components/shared/modalShell.css';
 	import '#lib/components/shared/statusText.css';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
+	import { useLandRead } from '#lib/handOffContext.js';
+	import { inSendOrder } from '#lib/handOff.js';
 	import { WAR_EVENTS } from '#lib/ws.js';
 	import {
 		activeWarPlans,
@@ -165,13 +167,23 @@
 	// is blocked on unpaid battle costs or open surrender claims (the server
 	// returns a 409/`advance_blocked` field; we surface the same up-front).
 	let wars = $state<WarStateResponse[]>([]);
+	const warReads = inSendOrder(useLandRead());
 	async function refreshWars() {
-		try {
-			const data = await listWars(game.id);
-			wars = dedupeWars(data.wars);
-		} catch {
-			wars = [];
+		const landRead = warReads();
+		const data = await listWars(game.id).catch(() => null);
+		// A failed list empties the band, and closes its sheet for good (lib/warGate, keepOpenWar).
+		if (!data) {
+			landRead({ apply: () => (wars = []) });
+			return;
 		}
+		const next = dedupeWars(data.wars);
+		// The list drops a war that has ended with nothing left to take: its panel goes with it,
+		// which may have to wait for the row state (lib/handOff).
+		const gone = wars.filter((w) => !next.some((n) => n.war_id === w.war_id));
+		const holding = gone.find(
+			(w) => w.war_id === rowState?.war_id || w.open_claims.some((c) => c.id === rowState?.claim_id),
+		);
+		landRead({ endsWar: holding, apply: () => (wars = next) });
 	}
 	function onWarEvent() {
 		void refreshWars(); /* catches its own errors */

@@ -27,6 +27,7 @@ These predicted most of the audit's findings, so check for them first.
 **Client**
 
 - **A slow fetch can land after the WebSocket patch and roll the panel back.** Fixed with a per-plan sequence number. [notes/e2e-main-fixes]
+- **A fetch can also land before the socket says the same thing, and take a step away alone:** the two are separate connections. A read that writes what the step on screen is drawn from (plans, the turn scene, the wars) goes through the hand-off gate (`lib/handOff.ts`, `read`), never straight to the page.
 - **A changed vote is a second broadcast for one player,** so merge by player id. [ENDGAME]
 - **An optimistic append of something the server also broadcasts must dedup by id.** Otherwise the echo makes two rows with one id, the keyed `{#each}` throws `each_key_duplicate`, and that block freezes until a reload (DiceRollPanel's `addDie`). For per-item events, append with a dedup rather than refetching the list: overlapping refetches overwrite each other.
 - **A WebSocket message carries no sender id,** so a client can't tell its own echo from another player's edit, and rapid optimistic writes replay themselves. Coalesce writes of a whole value and ignore your own echoes while a write is in flight, remembering what you sent so another player's edit still earns one catch-up fetch, as `lib/toneWrites.ts` does; on an error, resync from the server rather than rolling back.

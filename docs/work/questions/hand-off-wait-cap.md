@@ -5,7 +5,8 @@ checked: "Design principles, decisions (the Motion rulings included), rulings, A
 
 The page keeps the step on screen until the message bringing the next one
 arrives (`frontend/src/lib/handOff.ts`). `HAND_OFF_MAX_MS` is 3 s, chosen
-without a ruling.
+without a ruling. The player's own reads after a tap wait the same way, so
+with the socket down their step changes only when the 3 s run out.
 
 - **Past 3 s** the held messages are applied anyway, and you get the old
   blank frame until the row state lands.
