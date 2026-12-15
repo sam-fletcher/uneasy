@@ -574,9 +574,15 @@ func RefreshAssets(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 // actually transitioned into rather than assuming; falls back to
 // model.PhaseShakeUp (the only transition advanceRowInner performs today) if
 // the reload fails.
+//
+// That fallback is the right answer, not a guess, and it stays an answer rather
+// than a 500: both callers ask after the advance has committed, so a 500 would say
+// the move failed when it hadn't, and the phase in the answer is the one the
+// advance made. The failure is logged, which is how it is seen.
 func currentGamePhase(ctx context.Context, q *dbgen.Queries, gameID int64) model.GamePhase {
 	game, err := q.GetGameByID(ctx, gameID)
 	if err != nil {
+		logFailure(ctx, "answering the phase an advance reached without reading it", err, "game_id", gameID)
 		return model.PhaseShakeUp
 	}
 	return game.Phase

@@ -43,6 +43,7 @@ import (
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -139,95 +140,113 @@ func redactVotesForViewer(
 
 // ── GetActiveRollForGame ─────────────────────────────────────────────────────
 
+// noRoll is the answer when there is nothing to show: no roll, so no dice, votes
+// or participants either.
+var noRoll = map[string]any{
+	"roll":         nil,
+	"dice":         []dbgen.DiceRollDice{},
+	"votes":        []voteView{},
+	"participants": []dbgen.DiceRollParticipant{},
+}
+
+// currentRoll is the roll the table is looking at, nil when there is none. A read
+// that fails is an error, never "no roll": the client replaces what it shows with
+// the answer, so that would make a roll in play vanish.
+func currentRoll(ctx context.Context, q *dbgen.Queries, game *dbgen.Game) (*dbgen.DiceRoll, error) {
+	// During the Shake-Up, "the active roll" is the open shake-up roll (if
+	// any) — a direct, indexed lookup, rather than the interactive-roll scan
+	// below (which only ever tracks is_shake_up=FALSE rolls and would need a
+	// plan lookup per candidate that's meaningless once plans no longer exist).
+	if game.Phase == model.PhaseShakeUp {
+		roll, err := q.GetOpenShakeUpRollByGame(ctx, game.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		return &roll, nil
+	}
+
+	rolls, err := q.ListDiceRollsByGame(ctx, game.ID)
+	if err != nil {
+		return nil, err
+	}
+	// 1) The latest still-open roll, if any.
+	for _, roll := range slices.Backward(rolls) {
+		if roll.Result == nil {
+			return new(roll), nil
+		}
+	}
+	// 2) Otherwise, a resolved roll whose plan is still being resolved. Its
+	//    make/mar outcome drives the plan's option picker, and once the roll
+	//    has resolved this endpoint is the only place a reloading client can
+	//    recover that outcome — without it the resolution UI goes blank
+	//    (every branch keys off the roll outcome) until choices are applied.
+	plans, err := q.ListPlansByGame(ctx, game.ID)
+	if err != nil {
+		return nil, err
+	}
+	resolving := make(map[int64]bool, len(plans))
+	for _, plan := range plans {
+		resolving[plan.ID] = plan.Status == model.PlanResolving
+	}
+	for _, roll := range slices.Backward(rolls) {
+		if roll.PlanID != nil && resolving[*roll.PlanID] {
+			return new(roll), nil
+		}
+	}
+	return nil, nil
+}
+
+// respondRoll answers a roll with its dice, votes and participants. Each is a
+// list the client takes as the whole truth, so one that can't be read fails the
+// request instead of answering empty.
+func respondRoll(ctx context.Context, w http.ResponseWriter, q *dbgen.Queries, roll *dbgen.DiceRoll, viewerID int64) {
+	dice, err := q.ListDiceByRoll(ctx, roll.ID)
+	if err != nil {
+		respondReadFailed(ctx, w, "dice of a roll", err)
+		return
+	}
+	votes, err := q.ListVotesByRoll(ctx, roll.ID)
+	if err != nil {
+		respondReadFailed(ctx, w, "votes of a roll", err)
+		return
+	}
+	parts, err := q.ListParticipantsByRoll(ctx, roll.ID)
+	if err != nil {
+		respondReadFailed(ctx, w, "participants of a roll", err)
+		return
+	}
+	respond(w, http.StatusOK, map[string]any{
+		"roll":         roll,
+		"dice":         dice,
+		"votes":        redactVotesForViewer(votes, roll.Stage, viewerID),
+		"participants": parts,
+	})
+}
+
 // GetActiveRollForGame handles GET /api/tables/:id/rolls/active.
 func GetActiveRollForGame(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		gameID, player, ok := parseGamePlayer(w, r, s.Q)
+		// The game comes with the seat, in one read, so there is no second read
+		// of it to fail and fall through to the wrong phase's rule.
+		game, player, ok := parseGamePlayerGame(w, r, s.Q)
 		if !ok {
 			return
 		}
-
 		ctx := r.Context()
 
-		// During the Shake-Up, "the active roll" is the open shake-up roll (if
-		// any) — a direct, indexed lookup, rather than the interactive-roll scan
-		// below (which only ever tracks is_shake_up=FALSE rolls and would need a
-		// plan lookup per candidate that's meaningless once plans no longer exist).
-		if game, gerr := s.Q.GetGameByID(ctx, gameID); gerr == nil && game.Phase == model.PhaseShakeUp {
-			active, aerr := s.Q.GetOpenShakeUpRollByGame(ctx, gameID)
-			if aerr != nil {
-				respond(w, http.StatusOK, map[string]any{
-					"roll":         nil,
-					"dice":         []dbgen.DiceRollDice{},
-					"votes":        []voteView{},
-					"participants": []dbgen.DiceRollParticipant{},
-				})
-				return
-			}
-			dice, _ := s.Q.ListDiceByRoll(ctx, active.ID)
-			parts, _ := s.Q.ListParticipantsByRoll(ctx, active.ID)
-			respond(w, http.StatusOK, map[string]any{
-				"roll":         active,
-				"dice":         dice,
-				"votes":        []voteView{},
-				"participants": parts,
-			})
-			return
-		}
-
-		rolls, err := s.Q.ListDiceRollsByGame(ctx, gameID)
+		roll, err := currentRoll(ctx, s.Q, &game)
 		if err != nil {
-			respond(w, http.StatusOK, map[string]any{
-				"roll": nil, "dice": []any{}, "votes": []any{}, "participants": []any{},
-			})
+			respondReadFailed(ctx, w, "the active roll", err)
 			return
 		}
-
-		var active *dbgen.DiceRoll
-		// 1) The latest still-open roll, if any.
-		for _, roll := range slices.Backward(rolls) {
-			if roll.Result == nil {
-				active = new(roll)
-				break
-			}
-		}
-		// 2) Otherwise, a resolved roll whose plan is still being resolved. Its
-		//    make/mar outcome drives the plan's option picker, and once the roll
-		//    has resolved this endpoint is the only place a reloading client can
-		//    recover that outcome — without it the resolution UI goes blank
-		//    (every branch keys off the roll outcome) until choices are applied.
-		if active == nil {
-			for _, roll := range slices.Backward(rolls) {
-				if roll.PlanID == nil {
-					continue
-				}
-				plan, err := s.Q.GetPlanByID(ctx, *roll.PlanID)
-				if err == nil && plan.Status == model.PlanResolving {
-					active = new(roll)
-					break
-				}
-			}
-		}
-		if active == nil {
-			respond(w, http.StatusOK, map[string]any{
-				"roll":         nil,
-				"dice":         []dbgen.DiceRollDice{},
-				"votes":        []voteView{},
-				"participants": []dbgen.DiceRollParticipant{},
-			})
+		if roll == nil {
+			respond(w, http.StatusOK, noRoll)
 			return
 		}
-
-		dice, _ := s.Q.ListDiceByRoll(ctx, active.ID)
-		votes, _ := s.Q.ListVotesByRoll(ctx, active.ID)
-		parts, _ := s.Q.ListParticipantsByRoll(ctx, active.ID)
-
-		respond(w, http.StatusOK, map[string]any{
-			"roll":         active,
-			"dice":         dice,
-			"votes":        redactVotesForViewer(votes, active.Stage, player.ID),
-			"participants": parts,
-		})
+		respondRoll(ctx, w, s.Q, roll, player.ID)
 	}
 }
 
@@ -378,15 +397,6 @@ func GetRoll(s *db.Store) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		ctx := r.Context()
-		dice, _ := s.Q.ListDiceByRoll(ctx, roll.ID)
-		votes, _ := s.Q.ListVotesByRoll(ctx, roll.ID)
-		parts, _ := s.Q.ListParticipantsByRoll(ctx, roll.ID)
-		respond(w, http.StatusOK, map[string]any{
-			"roll":         roll,
-			"dice":         dice,
-			"votes":        redactVotesForViewer(votes, roll.Stage, player.ID),
-			"participants": parts,
-		})
+		respondRoll(r.Context(), w, s.Q, roll, player.ID)
 	}
 }

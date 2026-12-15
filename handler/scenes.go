@@ -35,9 +35,9 @@ import (
 func loadActiveScene(ctx context.Context, q *dbgen.Queries, gameID int64) (*dbgen.Scene, error) {
 	scene, err := q.GetActiveScene(ctx, gameID)
 	if err != nil {
-		// pgx returns a "no rows" error when there's no active scene; we
-		// treat that as a non-error "no active scene" return value.
-		if strings.Contains(err.Error(), "no rows") {
+		// pgx returns ErrNoRows when there's no active scene; we treat that as
+		// a non-error "no active scene" return value.
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
 		return nil, err

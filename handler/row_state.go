@@ -2,9 +2,11 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
-	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
@@ -482,11 +484,12 @@ func oldestWarID[V any](m map[int64]V) (int64, bool) {
 	return slices.Min(slices.Collect(maps.Keys(m))), true
 }
 
+// isNoRows reports whether err is pgx's "no such row". Matched by identity, not
+// by the words in its text, so a wrapped one still matches and an error that
+// merely mentions "no rows" does not. Anything else, nil included, is not "no
+// such row": a failed read must not be read as an empty one (read_failed.go).
 func isNoRows(err error) bool {
-	// pgx returns a sentinel error for empty result sets; match it the
-	// same way loadActiveScene does (avoid importing pgx here so this
-	// stays usable in tests without a live driver).
-	return err != nil && strings.Contains(err.Error(), "no rows")
+	return errors.Is(err, pgx.ErrNoRows)
 }
 
 // broadcastRowState recomputes the RowState for a game and sends a
