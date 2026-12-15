@@ -13,7 +13,7 @@ These predicted most of the audit's findings, so check for them first.
 - **A window that holds a roll needs three parts:** a persisted decided flag, a row kind naming the chooser, and an unready seed. [MAKE_DEMANDS_AUDIT D5]
 - **A branch that finishes a step by writing NULL without advancing strands the game.** [PROLOGUE_CLOSING]
 - **A new gate flag in `resolution_data` is false on every plan already past that gate when it deploys,** so those plans are stuck in front of a step they finished. Derive the gate from durable signals too: the plan's roll exists, or its choices are committed (Seek Answers' `pre_roll_done`, `seek/shared.ts`).
-- **A table that belongs to a game cascades every foreign key,** not only the one to `games`. Postgres checks a NO ACTION key as the cascade walks, not at the end, so one leftover edge can fail a game's delete depending on the order it visits rows (migration 041).
+- **A table that belongs to a game cascades every foreign key,** not only the one to `games`: `TestGameOwnedForeignKeys_Cascade` fails on one that doesn't.
 - **A nested child and a resolving parent:** a "first resolving plan" picker chooses the parent. Festivity's nested duel never showed for this reason. [notes/festivity-rulings]
 - **Any window where someone other than the preparer chooses needs its own waitee,** and it can last days. [PLAN_RESOLUTION_TECH_DEBT]
 - **A literal rank-1 lookup breaks when rank 1 is a dummy.** Tokens swap with the nearest real player above (RULINGS, Plans in general, "Rankings"). [PROLOGUE_RANKING_UI, UNIT_TEST_TASK]
