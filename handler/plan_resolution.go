@@ -459,8 +459,13 @@ func CompletePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			wrapLine = fmt.Sprintf("%s wrapped the scene.", demandActor(ctx, s.Q, plan, plan.PreparerID))
 		}
 
-		if err := finalizePlanResolution(ctx, s.Q, manager, plan, resultStr); err != nil {
+		closed, err := finalizePlanResolution(ctx, s.Q, manager, plan, resultStr)
+		if err != nil {
 			respondInternalErr(w, r, "could not complete plan", err)
+			return
+		}
+		if !closed {
+			respondErr(w, http.StatusConflict, "plan is not in resolving status")
 			return
 		}
 
@@ -497,14 +502,36 @@ func planResultString(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) s
 // resolution events — the shared tail of the explicit CompletePlan endpoint and
 // the auto-completion paths (see maybeAutoComplete). Assumes CanComplete has
 // already passed and resultStr is non-empty ("make"/"mar"/"cancelled").
+//
+// It reports whether this call closed the plan. Two requests that each land the last
+// step of a plan both get here, and the plan row decides which: the close is a
+// conditional update (still resolving), so the loser announces nothing.
 func finalizePlanResolution(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan *dbgen.Plan, resultStr string,
-) error {
+) (bool, error) {
+	n, err := q.SetPlanResultIfResolving(ctx, dbgen.SetPlanResultIfResolvingParams{
+		ID: plan.ID, Result: storedPlanResult(resultStr),
+	})
+	if err != nil {
+		return false, err
+	}
+	if n == 0 {
+		return false, nil
+	}
 	if err := resolvePlan(ctx, q, manager, plan, resultStr); err != nil {
-		return err
+		return true, err
 	}
 	broadcastRowState(ctx, q, manager, plan.GameID)
-	return nil
+	return true, nil
+}
+
+// storedPlanResult is the value the plan's result column takes for an outcome: a fizzled
+// plan keeps NULL (the column only admits make/mar).
+func storedPlanResult(result string) *string {
+	if result == fizzledOutcome {
+		return nil
+	}
+	return &result
 }
 
 // resolvePlan is the one way a plan closes with a result: it stores the result,
@@ -518,11 +545,11 @@ func finalizePlanResolution(
 func resolvePlan(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan *dbgen.Plan, result string,
 ) error {
-	var stored *string
-	if result != fizzledOutcome {
-		stored = &result
-	}
-	if err := setPlanResult(ctx, q, dbgen.SetPlanResultParams{ID: plan.ID, Result: stored}); err != nil {
+	if err := setPlanResult(
+		ctx,
+		q,
+		dbgen.SetPlanResultParams{ID: plan.ID, Result: storedPlanResult(result)},
+	); err != nil {
 		return err
 	}
 	// The result is stored, so the plan is resolved whatever happens next: a
@@ -593,10 +620,7 @@ func maybeAutoComplete(
 	if h.CanComplete(plan, resData) != nil {
 		return false, nil //nolint:nilerr // not-ready sub-step, not an error
 	}
-	if err := finalizePlanResolution(ctx, q, manager, plan, resultStr); err != nil {
-		return false, err
-	}
-	return true, nil
+	return finalizePlanResolution(ctx, q, manager, plan, resultStr)
 }
 
 // autoCompleteIfDone is the tail of a plan's terminal sub-step route: it reloads

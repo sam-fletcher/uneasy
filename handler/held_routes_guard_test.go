@@ -63,6 +63,7 @@ var heldSiteCovered = map[string][]string{
 	"plan_seek_answers_routes.go:saRevealSecretHandler":   {"seek_answers reveal-secret"},
 	"plan_seek_answers_routes.go:saForfeitStepHandler":    {"seek_answers forfeit-step"},
 	"plan_spread_rumors_routes.go:srBreakTargetHandler":   {"spread_rumors break-target"},
+	"plan_spread_rumors_routes.go:srForfeitStepHandler":   {"spread_rumors forfeit-step"},
 	"plan_spread_rumors_routes.go:srHideSourceHandler":    {"spread_rumors hide-source"},
 }
 

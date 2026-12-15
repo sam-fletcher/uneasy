@@ -655,6 +655,20 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			},
 		},
 		{
+			name: "spread_rumors forfeit-step", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, actorIdx, _ := srMarWithSkippableBreak(t, h)
+				return heldRoute{
+					idx: actorIdx, path: srPath(planID, "sr-forfeit-step"), okCode: http.StatusOK, plan: true,
+					body: map[string]any{"step": "break_target"},
+					unchanged: func(t *testing.T) {
+						require.Equal(t, 1, h.resolutionData(planID).SpreadRumors.BreakTargetDone,
+							"the rolled-back forfeit was counted")
+					},
+				}
+			},
+		},
+		{
 			name: "spread_rumors hide-source", players: 3,
 			setup: func(t *testing.T, h *planLifecycle) heldRoute {
 				planID, actorIdx, _, shelter := srMarWithBothSteps(t, h)
@@ -697,6 +711,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		"seek_answers reveal-secret":  {post, grant, rowState},
 		"seek_answers forfeit-step":   {post, model.EventPlanChoiceApplied, rowState},
 		"spread_rumors break-target":  {torn, grant, post, rowState},
+		"spread_rumors forfeit-step":  {post, model.EventPlanChoiceApplied, rowState},
 		"spread_rumors hide-source":   {model.EventSecretCreated, post, post, rowState},
 		"reveals submit (delay face)": {model.EventRevealSubmitted, model.EventRevealComplete, model.EventPlanPrepared,
 			post, model.EventFocusChanged, post, model.EventRowAdvanced, post, rowState, rowState},

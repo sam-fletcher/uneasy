@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	dbgen "uneasy/db/gen"
+	"uneasy/model"
 )
 
 // raceHeld sends calls one at a time while a test-held lock parks each at the
@@ -183,4 +184,148 @@ func TestRoutesLock_SeekAnswers_RevealTwiceAtOnce_RevealsOnce(t *testing.T) {
 	sa := h.resolutionData(planID).SeekAnswers
 	require.NotNil(t, sa)
 	assert.Len(t, sa.RevealedAssetIDs, 1, "one asset revealed")
+}
+
+// srMarWithSkippableBreak is a Spread Rumors mar whose actor picked two breaks and a
+// hide on a main character with one marginalia. The first break destroys it, so the
+// second break has no target: Skip (sr-forfeit-step) and Hide are then both on screen.
+func srMarWithSkippableBreak(t *testing.T, h *planLifecycle) (planID int64, actorIdx int, shelter int64) {
+	t.Helper()
+	ctx := context.Background()
+	plan, prepIdx, actorIdx, _, _ := srMar(t, h)
+	m, err := h.q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{
+		AssetID: h.mainCharacterID(prepIdx), Position: 1, Text: "a spotless name",
+	})
+	require.NoError(t, err)
+	h.post(actorIdx, srPath(plan.ID, "sr-counter-rumor"),
+		map[string]any{"text": "Her accuser keeps a second set of books."})
+	h.makeChoiceAs(actorIdx, plan.ID, marOutcome, []string{"break_target", "break_target", "hide_source"})
+	code, body := h.post(actorIdx, srPath(plan.ID, "break-target"), map[string]any{"marginalia_id": m.ID})
+	require.Equalf(t, http.StatusOK, code, "the first break: %v", body)
+	return plan.ID, actorIdx, h.seedPeer(actorIdx, "Cassius")
+}
+
+// Hide beside Skip (both on screen with separate busy flags): both land, the plan closes
+// once, and the secret is stored once. Skip used to save its stale copy over Hide's step.
+func TestRoutesLock_SpreadRumors_HideBesideSkip_BothLand(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	planID, actorIdx, shelter := srMarWithSkippableBreak(t, h)
+
+	res := raceHeld(t, h, planID,
+		srCall(h, actorIdx, planID, "hide-source", map[string]any{"secret_asset_id": shelter}),
+		srCall(h, actorIdx, planID, "sr-forfeit-step", map[string]any{"step": "break_target"}),
+	)
+
+	require.Equalf(t, http.StatusOK, res[0].code, "hide-source: %v", res[0].body)
+	require.Equalf(t, http.StatusOK, res[1].code, "sr-forfeit-step: %v", res[1].body)
+	sr := h.resolutionData(planID).SpreadRumors
+	require.NotNil(t, sr)
+	assert.Equal(t, 1, sr.HideSourceDone, "the hide is on the record")
+	assert.Equal(t, 2, sr.BreakTargetDone, "the skipped break is on the record")
+	assert.Equal(t, 1, h.count(`SELECT count(*) FROM secrets WHERE asset_id = $1`, shelter), "one secret stored")
+}
+
+// Hide twice with one hide picked: one secret, the other refused.
+func TestRoutesLock_SpreadRumors_HideTwiceAtOnce_StoresOnce(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	planID, actorIdx, _, shelter := srMarWithBothSteps(t, h)
+	other := h.seedPeer(actorIdx, "Livia")
+
+	res := raceHeld(t, h, planID,
+		srCall(h, actorIdx, planID, "hide-source", map[string]any{"secret_asset_id": shelter}),
+		srCall(h, actorIdx, planID, "hide-source", map[string]any{"secret_asset_id": other}),
+	)
+
+	succeeded, refused := countCodes(res[0].code, res[1].code)
+	assert.Equalf(t, 1, succeeded, "one hide lands: %v", res)
+	assert.Equalf(t, 1, refused, "the other is refused: %v", res)
+	stored := h.count(`SELECT count(*) FROM secrets WHERE asset_id = ANY($1)`, []int64{shelter, other})
+	assert.Equal(t, 1, stored, "one secret stored")
+	assert.Equal(t, 1, h.resolutionData(planID).SpreadRumors.HideSourceDone)
+}
+
+// Seek Answers' Skip tapped twice: one forfeit, one refusal, and one line.
+func TestRoutesLock_SeekAnswers_ForfeitTwiceAtOnce_ForfeitsOnce(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	plan, prepIdx, _ := saPrepareToRoll(t, h, "make", 3)
+	saDestroyAllResources(t, h)
+	h.makeChoice(plan.ID, "make", []string{"break_resource", "reveal_secret"})
+
+	forfeit := srCall(h, prepIdx, plan.ID, "seek-forfeit-step", map[string]any{"step": "break_resource"})
+	res := raceHeld(t, h, plan.ID, forfeit, forfeit)
+
+	succeeded, refused := countCodes(res[0].code, res[1].code)
+	assert.Equalf(t, 1, succeeded, "one forfeit lands: %v", res)
+	assert.Equalf(t, 1, refused, "the other is refused: %v", res)
+	assert.Equal(t, int16(1), h.resolutionData(plan.ID).SeekAnswers.BreakResourceDone, "forfeited once")
+	assert.Equal(t, 1, h.count(`SELECT count(*) FROM scene_posts WHERE body LIKE '%forfeited.'`), "one line")
+}
+
+// A question asked while a make-list request waits for the lock still stops it: the
+// pause is checked on the locked row, not only before the wait.
+func TestRoutesLock_SeekAnswers_QuestionBesideBreakOrReveal_StopsThem(t *testing.T) {
+	for _, tc := range []struct {
+		name, route string
+		body        func(res int64, marg int64) map[string]any
+	}{
+		{"break", "break-resource", func(res, marg int64) map[string]any {
+			return map[string]any{"asset_id": res, "marginalia_id": marg}
+		}},
+		{"reveal", "reveal-secret", func(res, _ int64) map[string]any { return map[string]any{"asset_id": res} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newPlanLifecycle(t, 3)
+			planID, prepIdx, res, margs := saMakeWithPicks(t, h, "break_resource", "reveal_secret", "ask_question")
+			targetID := h.tg.Players[(prepIdx+1)%len(h.tg.Players)].ID
+
+			out := raceHeld(t, h, planID,
+				srCall(h, prepIdx, planID, "ask-question",
+					map[string]any{"target_id": targetID, "question": "Who paid the garrison?"}),
+				srCall(h, prepIdx, planID, tc.route, tc.body(res[0], margs[0][0])),
+			)
+
+			require.Equalf(t, http.StatusOK, out[0].code, "ask-question: %v", out[0].body)
+			assert.Equalf(
+				t,
+				http.StatusConflict,
+				out[1].code,
+				"%s while the question is out: %v",
+				tc.route,
+				out[1].body,
+			)
+			sa := h.resolutionData(planID).SeekAnswers
+			assert.Zero(t, sa.BreakResourceDone+sa.RevealSecretDone, "nothing was spent")
+			assert.Zero(
+				t,
+				h.count(`SELECT count(*) FROM marginalia WHERE id = ANY($1) AND is_torn`, margs[0]),
+				"nothing torn",
+			)
+		})
+	}
+}
+
+// The plan closes once however many requests reach for it: the second finds it already
+// resolved, says so, and announces nothing.
+func TestFinalizePlanResolution_SecondCloseAnnouncesNothing(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	planID, actorIdx, margs, shelter := srMarWithBothSteps(t, h)
+	for _, c := range []struct {
+		route string
+		body  map[string]any
+	}{
+		{"break-target", map[string]any{"marginalia_id": margs[0]}},
+		{"hide-source", map[string]any{"secret_asset_id": shelter}},
+	} {
+		code, body := h.post(actorIdx, srPath(planID, c.route), c.body)
+		require.Equalf(t, http.StatusOK, code, "%s: %v", c.route, body)
+	}
+	// The routes' own auto-complete has already closed it; a late second one must not
+	// announce again.
+	plan := planOf(t, h, planID)
+	require.Equal(t, model.PlanResolved, plan.Status)
+	closed, err := finalizePlanResolution(context.Background(), h.q, h.manager, plan, marOutcome)
+	require.NoError(t, err)
+	assert.False(t, closed, "already resolved: not closed again")
+	require.NoError(t, autoCompleteIfDone(context.Background(), h.q, h.manager, planID))
+	assert.Len(t, h.logBodies("plan.resolved.mar"), 1, "announced once")
 }

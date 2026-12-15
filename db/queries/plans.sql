@@ -62,6 +62,12 @@ UPDATE plans SET status = 'resolving' WHERE id = $1 AND status = 'pending';
 -- name: SetPlanResult :exec
 UPDATE plans SET result = $2, resolved_at = now(), status = 'resolved' WHERE id = $1;
 
+-- name: SetPlanResultIfResolving :execrows
+-- Closes a plan only if it is still resolving, and says whether this call did: two
+-- requests that each land the last step of a plan both try to close it, and only
+-- the first may announce it.
+UPDATE plans SET result = $2, resolved_at = now(), status = 'resolved' WHERE id = $1 AND status = 'resolving';
+
 -- name: CountPlansOnRow :one
 SELECT count(*) FROM plans WHERE game_id = $1 AND row_number = $2;
 

@@ -53,67 +53,84 @@ func srForfeitStepHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		resData := loadResolutionData(plan.ResolutionData)
-		sr := resData.EnsureSpreadRumors()
-
-		var remaining, eligible int
-		var noun string
-		var err error
-		switch body.Step {
-		case srOptBreakTarget:
-			remaining = pickedChoiceCount(&resData, srOptBreakTarget) - sr.BreakTargetDone
-			eligible, err = srEligibleBreakTargets(ctx, deps, plan, onMar)
-			noun = "marginalia to tear"
-		case srOptHideSource:
-			remaining = pickedChoiceCount(&resData, srOptHideSource) - sr.HideSourceDone
-			// Whose assets can shelter it: the preparer's for a stand-in on a make.
-			shelterOwner := player.ID
-			if !onMar {
-				shelterOwner = plan.PreparerID
-			}
-			eligible, err = srEligibleHideAssets(ctx, deps, plan, shelterOwner)
-			noun = "asset to hide the source under"
-		default:
-			respondErr(w, http.StatusBadRequest, "step must be break_target or hide_source")
-			return
-		}
+		// Under the plan's lock (updatePlanLocked), so the counts and the discharge are
+		// read and written together and can't race a pick that is landing.
+		var remaining int
+		err := updatePlanLocked(
+			ctx,
+			deps,
+			plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				var err error
+				remaining, err = srForfeitLocked(ctx, tx, locked, resData, player, onMar, body.Step)
+				return err
+			},
+		)
 		if err != nil {
-			respondInternalErr(w, r, "could not count eligible targets", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
-		if remaining <= 0 {
-			respondErr(w, http.StatusConflict, "no remaining picks to forfeit for this step")
-			return
-		}
-		if eligible > 0 {
-			respondErr(w, http.StatusConflict, "valid targets remain — complete the step instead of forfeiting")
-			return
-		}
-
-		switch body.Step {
-		case srOptBreakTarget:
-			sr.BreakTargetDone += remaining
-		case srOptHideSource:
-			sr.HideSourceDone += remaining
-		}
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not record forfeit", err)
-			return
-		}
-
-		picks := "picks"
-		if remaining == 1 {
-			picks = "pick"
-		}
-		srLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-			"%s had no eligible %s — %d %s forfeited.",
-			srStepActor(ctx, deps.Q, plan, player, onMar), noun, remaining, picks))
-
-		broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied,
-			model.PlanChoiceAppliedPayload{PlanID: plan.ID})
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "step": body.Step, "forfeited": remaining})
 	}
+}
+
+// srForfeitLocked discharges the remaining picks of one step that has no valid target
+// left, inside updatePlanLocked, and returns how many it discharged.
+func srForfeitLocked(
+	ctx context.Context, tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData,
+	player *dbgen.Player, onMar bool, step string,
+) (int, error) {
+	sr := resData.EnsureSpreadRumors()
+
+	var remaining, eligible int
+	var noun string
+	var err error
+	switch step {
+	case srOptBreakTarget:
+		remaining = pickedChoiceCount(resData, srOptBreakTarget) - sr.BreakTargetDone
+		eligible, err = srEligibleBreakTargets(ctx, tx, locked, onMar)
+		noun = "marginalia to tear"
+	case srOptHideSource:
+		remaining = pickedChoiceCount(resData, srOptHideSource) - sr.HideSourceDone
+		// Whose assets can shelter it: the preparer's for a stand-in on a make.
+		shelterOwner := player.ID
+		if !onMar {
+			shelterOwner = locked.PreparerID
+		}
+		eligible, err = srEligibleHideAssets(ctx, tx, locked, shelterOwner)
+		noun = "asset to hide the source under"
+	default:
+		return 0, httpErr(http.StatusBadRequest, "step must be break_target or hide_source")
+	}
+	if err != nil {
+		return 0, fmt.Errorf("could not count eligible targets: %w", err)
+	}
+	if remaining <= 0 {
+		return 0, httpErr(http.StatusConflict, "no remaining picks to forfeit for this step")
+	}
+	if eligible > 0 {
+		return 0, httpErr(http.StatusConflict, "valid targets remain — complete the step instead of forfeiting")
+	}
+
+	switch step {
+	case srOptBreakTarget:
+		sr.BreakTargetDone += remaining
+	case srOptHideSource:
+		sr.HideSourceDone += remaining
+	}
+
+	picks := "picks"
+	if remaining == 1 {
+		picks = "pick"
+	}
+	srLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf(
+		"%s had no eligible %s — %d %s forfeited.",
+		srStepActor(ctx, tx.Q, locked, player, onMar), noun, remaining, picks))
+
+	broadcastEvent(tx.Manager, locked.GameID, model.EventPlanChoiceApplied,
+		model.PlanChoiceAppliedPayload{PlanID: locked.ID})
+	return remaining, nil
 }
 
 // srEligibleBreakTargets counts the breaks the actor could still perform with a
@@ -1068,25 +1085,22 @@ func announceRumorTake(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, t 
 
 // srShelteringAsset loads the asset a hidden source's secret will sit under and
 // checks it belongs to shelterOwner (the caller, or the preparer when a Make
-// Demands winner stands in). It writes the error and reports false otherwise.
+// Demands winner stands in), as an error for the caller to answer with.
 func srShelteringAsset(
-	ctx context.Context, w http.ResponseWriter, q *dbgen.Queries,
-	plan *dbgen.Plan, callerID, shelterOwner, assetID int64,
-) (dbgen.Asset, bool) {
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, callerID, shelterOwner, assetID int64,
+) (dbgen.Asset, error) {
 	asset, err := q.GetAssetByID(ctx, assetID)
 	if err != nil {
-		respondLookup(ctx, w, err, http.StatusNotFound, "secret asset not found")
-		return asset, false
+		return asset, lookupErr(ctx, err, http.StatusNotFound, "secret asset not found")
 	}
 	if asset.OwnerID != shelterOwner || asset.GameID != plan.GameID {
 		msg := "secret asset must be your own asset in this game"
 		if shelterOwner != callerID {
 			msg = "secret asset must be one of the preparer's assets"
 		}
-		respondErr(w, http.StatusForbidden, msg)
-		return asset, false
+		return asset, httpErr(http.StatusForbidden, msg)
 	}
-	return asset, true
+	return asset, nil
 }
 
 // srSourceSecretText is the secret hide-source stores. By default it records the rumor
@@ -1166,73 +1180,48 @@ func srHideSourceHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		body.SecretText = secretTextField
 
-		secretAsset, ok := srShelteringAsset(ctx, w, deps.Q, plan, player.ID, shelterOwner, body.SecretAssetID)
-		if !ok {
-			return
-		}
-
-		// Hiding the source, storing the secret and recording the completion land
-		// together under the plan's lock (updatePlanLocked): a failed save must not
-		// leave a secret behind for a retry to duplicate, and a second tap waits and
-		// finds the pick spent. The announcement waits for the commit.
+		// Hiding the source, storing the secret, recording the completion and the lines
+		// that announce them land together under the plan's lock (updatePlanLocked): a
+		// failed save must not leave a secret behind for a retry to duplicate, a second
+		// tap waits and finds the pick spent, and an overlapping step's lines can't come
+		// out of order. The sheltering asset is read on the locked row too. The events
+		// are held until the commit.
 		var rumorID int64
-		err := updatePlanLocked(ctx, deps, plan.ID, func(tx *PlanDeps, _ *dbgen.Plan, resData *ResolutionData) error {
-			sr := resData.SpreadRumors
-			if sr == nil || sr.RumorID == nil {
-				return httpErr(http.StatusConflict, "rumor has not been created yet; call make-choice first")
-			}
-			// Server-authoritative completion: a stale client (re-prompted after a
-			// refresh) must not write more source-secrets than were picked.
-			if sr.HideSourceDone >= pickedChoiceCount(resData, srOptHideSource) {
-				return httpErr(http.StatusConflict, "hide-source already completed for this plan")
-			}
-			rumorID = *sr.RumorID
-
-			secretText, err := srSourceSecretText(ctx, tx.Q, rumorID, body.SecretText, shelterOwner, player.ID)
-			if err != nil {
+		var secretAsset dbgen.Asset
+		err := updatePlanLocked(
+			ctx,
+			deps,
+			plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				var err error
+				if secretAsset, err = srShelteringAsset(
+					ctx,
+					tx.Q,
+					locked,
+					player.ID,
+					shelterOwner,
+					body.SecretAssetID,
+				); err != nil {
+					return err
+				}
+				rumorID, err = srHideSourceLocked(
+					ctx,
+					tx,
+					locked,
+					resData,
+					player,
+					onMar,
+					shelterOwner,
+					secretAsset,
+					body.SecretText,
+				)
 				return err
-			}
-
-			sr.SourceHidden = true
-			sr.HideSourceDone++
-			sr.HideSourceAssetIDs = append(sr.HideSourceAssetIDs, secretAsset.ID)
-			return srStoreSourceSecret(ctx, tx, rumorID, secretAsset, player.ID, shelterOwner, secretText)
-		})
+			},
+		)
 		if err != nil {
 			respondHTTPErr(w, r, err)
 			return
 		}
-		// The event carries the typist (the stored author); the line names the
-		// preparer's character behind the demander's prefix when a Make Demands
-		// winner hid it for them. On a mar the actor is the asset's owner in their
-		// own role.
-		by := ownBreak(player.ID)
-		if !onMar {
-			by = breakerShown(ctx, deps.Q, plan, player.ID)
-		}
-		announceSecret(ctx, deps.Q, deps.Manager, secretAsset, player.ID,
-			secretNotice{Row: plan.RowNumber, PlanID: &plan.ID, By: by})
-		if shelterOwner != player.ID {
-			broadcastEvent(
-				deps.Manager,
-				plan.GameID,
-				model.EventSecretVisibilityGrant,
-				model.SecretVisibilityGrantPayload{
-					AssetID:  secretAsset.ID,
-					PlayerID: shelterOwner,
-				},
-			)
-		}
-
-		// The dramatic-irony pair: EmitRumorCreated carries the character-level
-		// "unknown source" record, and this is its player-level counterpart. The
-		// fiction hides the spreader from the characters, never from the players,
-		// so the table sees the gap between what it knows and what the characters
-		// do. The secret line above already names the sheltering asset; this one
-		// says what the hiding means. Secret text never appears.
-		srLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-			"%s hid themselves as the source — no one at court knows the rumor came from them.",
-			breakerActor(ctx, deps.Q, by)))
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":         plan.ID,
@@ -1240,6 +1229,69 @@ func srHideSourceHandler(deps *PlanDeps) http.HandlerFunc {
 			"secret_asset_id": body.SecretAssetID,
 		})
 	}
+}
+
+// srHideSourceLocked is the hide-source step, run inside updatePlanLocked: the guards on
+// the locked row, the secret, the counter and the lines that announce them.
+func srHideSourceLocked(
+	ctx context.Context, tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData,
+	player *dbgen.Player, onMar bool, shelterOwner int64, secretAsset dbgen.Asset, typedText string,
+) (int64, error) {
+	sr := resData.SpreadRumors
+	if sr == nil || sr.RumorID == nil {
+		return 0, httpErr(http.StatusConflict, "rumor has not been created yet; call make-choice first")
+	}
+	// Server-authoritative completion: a stale client (re-prompted after a
+	// refresh) must not write more source-secrets than were picked.
+	if sr.HideSourceDone >= pickedChoiceCount(resData, srOptHideSource) {
+		return 0, httpErr(http.StatusConflict, "hide-source already completed for this plan")
+	}
+	rumorID := *sr.RumorID
+
+	secretText, err := srSourceSecretText(ctx, tx.Q, rumorID, typedText, shelterOwner, player.ID)
+	if err != nil {
+		return 0, err
+	}
+
+	sr.SourceHidden = true
+	sr.HideSourceDone++
+	sr.HideSourceAssetIDs = append(sr.HideSourceAssetIDs, secretAsset.ID)
+	if err := srStoreSourceSecret(ctx, tx, rumorID, secretAsset, player.ID, shelterOwner, secretText); err != nil {
+		return 0, err
+	}
+
+	// The event carries the typist (the stored author); the line names the
+	// preparer's character behind the demander's prefix when a Make Demands
+	// winner hid it for them. On a mar the actor is the asset's owner in their
+	// own role.
+	by := ownBreak(player.ID)
+	if !onMar {
+		by = breakerShown(ctx, tx.Q, locked, player.ID)
+	}
+	announceSecret(ctx, tx.Q, tx.Manager, secretAsset, player.ID,
+		secretNotice{Row: locked.RowNumber, PlanID: &locked.ID, By: by})
+	if shelterOwner != player.ID {
+		broadcastEvent(
+			tx.Manager,
+			locked.GameID,
+			model.EventSecretVisibilityGrant,
+			model.SecretVisibilityGrantPayload{
+				AssetID:  secretAsset.ID,
+				PlayerID: shelterOwner,
+			},
+		)
+	}
+
+	// The dramatic-irony pair: EmitRumorCreated carries the character-level
+	// "unknown source" record, and this is its player-level counterpart. The
+	// fiction hides the spreader from the characters, never from the players,
+	// so the table sees the gap between what it knows and what the characters
+	// do. The secret line above already names the sheltering asset; this one
+	// says what the hiding means. Secret text never appears.
+	srLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf(
+		"%s hid themselves as the source — no one at court knows the rumor came from them.",
+		breakerActor(ctx, tx.Q, by)))
+	return rumorID, nil
 }
 
 // srStoreSourceSecret hides the rumor's source and stores the secret under

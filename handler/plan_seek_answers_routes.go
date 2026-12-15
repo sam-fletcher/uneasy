@@ -215,6 +215,9 @@ func saBreakResourceLocked(
 	actorID, assetID, marginaliaID int64,
 ) (saBreakResourceOutcome, error) {
 	var out saBreakResourceOutcome
+	if err := saQuestionOutErr(resData); err != nil {
+		return out, err
+	}
 	var err error
 	if out.asset, err = tx.Q.GetAssetByID(ctx, assetID); err != nil {
 		return out, lookupErr(ctx, err, http.StatusNotFound, "asset not found")
@@ -338,6 +341,9 @@ func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 			deps,
 			plan.ID,
 			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				if err := saQuestionOutErr(resData); err != nil {
+					return err
+				}
 				asset, err := tx.Q.GetAssetByID(ctx, body.AssetID)
 				if err != nil {
 					return lookupErr(ctx, err, http.StatusNotFound, "asset not found")
@@ -439,6 +445,9 @@ func saForfeitStepHandler(deps *PlanDeps) http.HandlerFunc {
 			deps,
 			plan.ID,
 			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				if err := saQuestionOutErr(resData); err != nil {
+					return err
+				}
 				sa := resData.EnsureSeekAnswers()
 				isMar := planRollIsMar(ctx, tx.Q, locked)
 
@@ -931,11 +940,22 @@ func saRequireActorResolving(
 
 const saQuestionOutMsg = "a question is out: wait until it is answered or vetoed before doing anything else"
 
-// saRefuseWhileQuestionOut answers 409 and reports true while a question is out.
-// A question pauses the plan until it is answered or vetoed (RULINGS, Seek
-// Answers; "the game waits on one step at a time"): a declared truth may not
-// contradict what the table knows, and an answer owed is about to be known, so
-// the actor's other picks wait for it and Waiting On names the target alone.
+// saQuestionOutErr is the 409 while a question is out. A question pauses the plan until
+// it is answered or vetoed (RULINGS, Seek Answers; "the game waits on one step at a
+// time"): a declared truth may not contradict what the table knows, and an answer owed
+// is about to be known, so the actor's other picks wait for it and Waiting On names the
+// target alone.
+func saQuestionOutErr(resData *ResolutionData) error {
+	if sa := resData.SeekAnswers; sa != nil && sa.PendingQuestion != nil {
+		return httpErr(http.StatusConflict, saQuestionOutMsg)
+	}
+	return nil
+}
+
+// saRefuseWhileQuestionOut answers 409 and reports true while a question is out, for a
+// request not yet under the plan's lock. A route that changes the plan repeats it on the
+// locked row with saQuestionOutErr: a question asked while this request waited for
+// the lock must still stop it.
 func saRefuseWhileQuestionOut(w http.ResponseWriter, plan *dbgen.Plan) bool {
 	resData := loadPlanResolutionData(plan)
 	if sa := resData.SeekAnswers; sa != nil && sa.PendingQuestion != nil {

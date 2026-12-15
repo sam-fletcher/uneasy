@@ -529,7 +529,7 @@ func introductionsArrivalHandler(deps *PlanDeps) http.HandlerFunc {
 			// CompletePlan to read and could never be completed by hand — it would
 			// sit resolving and hold the row. The arrival is its whole content, so
 			// finish it here: nothing is left to decide.
-			if err := finalizePlanResolution(ctx, deps.Q, deps.Manager, plan, makeOutcome); err != nil {
+			if _, err := finalizePlanResolution(ctx, deps.Q, deps.Manager, plan, makeOutcome); err != nil {
 				respondInternalErr(w, r, "could not close the arrival", err)
 				return
 			}
