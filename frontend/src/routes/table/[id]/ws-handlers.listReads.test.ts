@@ -196,6 +196,22 @@ describe('readEndgame: the endgame record takes a ticket like every other read',
 		expect(ctx.recordRows).toEqual([row(13, 'resolved')]);
 	});
 
+	it('takes its ticket as its reads go out: a read sent while they are out outranks it, however they land', async () => {
+		const ctx = makeCtx({ recordRows: [row(13, 'pending')] });
+		let answerRecord!: (v: { rows: RecordRow[] }) => void;
+		const endgame = readEndgame(
+			ctx,
+			async () => {},
+			() => new Promise((resolve) => (answerRecord = resolve)),
+		);
+		// Sent after the endgame's reads, answered before them.
+		startListRead(ctx, 'recordRows')([row(13, 'resolved')]);
+		answerRecord({ rows: [row(13, 'pending')] });
+		await endgame;
+		// A ticket taken only once the reads were back would be the newest, and the older answer would win.
+		expect(ctx.recordRows).toEqual([row(13, 'resolved')]);
+	});
+
 	it('a failed record read leaves the rows on screen, and a failed roll read goes to the caller', async () => {
 		const ctx = makeCtx({ recordRows: [row(13, 'pending')] });
 		await readEndgame(

@@ -460,6 +460,202 @@ test('the socket drops while the wars are awaited: the preparing, then the whole
 	expect(steps, `${away}: the step on screen`).toEqual(['prep', 'card sides']);
 });
 
+// Two resyncs out at once, finishing in the wrong order. A tab comes back to a cost of battle and its resync waits on
+// a slow read; the socket drops again, both costs are paid, and the second resync lands the next step first. The
+// first, landing last, must not put "Pay the cost of battle" back over it (with no war panel: nothing there
+// drew it): the newest resync to land wins (lib/resyncOrder).
+test('two resyncs landing in the wrong order: the newer one’s step stays', async ({ browser }) => {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	const focus = await warTurnEnd(g);
+	const away = WHO.find((n) => n !== focus && n !== 'carol')!;
+	const page = await g.ctx[away].newPage();
+	let down = false;
+	let live: { close: () => Promise<void> } | null = null;
+	await page.routeWebSocket(/\/ws$/, (socket) => {
+		if (down) {
+			// Refused while the table is away: nothing reaches the page and nothing it sends is heard.
+			void socket.close();
+			return;
+		}
+		const server = socket.connectToServer();
+		socket.onMessage((m) => server.send(m));
+		server.onMessage((m) => socket.send(m));
+		live = socket;
+	});
+	// The first resync's read of the plans is the slow one, so it lands last.
+	let slowPlans = false;
+	let plansHeld = 0;
+	await page.route(/\/api\/tables\/\d+\/plans$/, async (route) => {
+		if (slowPlans && plansHeld++ === 0) await new Promise((r) => setTimeout(r, 7000));
+		await route.fallback();
+	});
+	await page.goto(`/table/${g.gameID}`);
+	await expect(page.locator('.prep-section')).toBeVisible();
+
+	// The turn ends while the table is away: the cost of battle is the row it comes back to.
+	down = true;
+	await live!.close();
+	const pass = await g.ctx[focus].request.post(`/api/tables/${g.gameID}/refresh-assets`, { data: { asset_ids: [] } });
+	expect(pass.ok(), await pass.text()).toBeTruthy();
+	slowPlans = true;
+	down = false;
+	await expect.poll(() => plansHeld, { timeout: 20_000 }).toBeGreaterThan(0);
+
+	// While the first resync waits: both costs are paid, and the socket drops again.
+	await payBothCosts(g);
+	await live!.close();
+
+	// The second resync lands the next step; the first, landing last, leaves it.
+	const heading = page.locator('.step-heading .step-label');
+	await expect(heading).not.toContainText('cost of battle', { timeout: 20_000 });
+	await page.waitForTimeout(8500);
+	await expect(heading, `${away}: the step the first resync read is back`).not.toContainText('cost of battle');
+	await expect(page.locator('.war-area')).toHaveCount(0);
+});
+
+/** Both costs of battle of the war's first cost row, paid by whoever owes them in turn. */
+async function payBothCosts(g: WarGame) {
+	for (let guard = 0; guard < 4; guard++) {
+		const costs = (await warState(g)).outstanding_costs;
+		if (costs.length === 0) break;
+		const who = WHO.find((n) => g.ids[n] === costs[0].payer_id)!;
+		const res = await g.ctx[who].request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+			data: {
+				opponent_id: costs[0].opponent_id,
+				choice: 'break_asset',
+				marginalia_id: (await assetNamed(g, `${who}'s holding`)).marginalia[0].id,
+			},
+		});
+		expect(res.ok(), await res.text()).toBeTruthy();
+	}
+	expect((await warState(g)).outstanding_costs, 'both costs are paid').toHaveLength(0);
+}
+
+/**
+ * A tab at the war's preparing step whose socket the test drops and lets back at will, for the resync specs: each
+ * time it is let back the page resyncs. Nothing the table does while it is down reaches the page.
+ */
+async function resyncRig(browser: Browser) {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	const focus = await warTurnEnd(g);
+	const away = WHO.find((n) => n !== focus && n !== 'carol')!;
+	const page = await g.ctx[away].newPage();
+	let down = false;
+	let live: { close: () => Promise<void>; send: (m: string) => void } | null = null;
+	await page.routeWebSocket(/\/ws$/, (socket) => {
+		if (down) {
+			void socket.close();
+			return;
+		}
+		const server = socket.connectToServer();
+		socket.onMessage((m) => server.send(m));
+		server.onMessage((m) => socket.send(m));
+		live = socket;
+	});
+	return {
+		g,
+		focus,
+		away,
+		page,
+		/** Drops the socket, and refuses it until `back`. */
+		async drop() {
+			down = true;
+			await live!.close();
+		},
+		/** Lets the socket back: the page resyncs. */
+		back() {
+			down = false;
+		},
+		/** Says something to the page over the socket that is up, as the server would. */
+		say(type: string, payload: Record<string, unknown>) {
+			live!.send(JSON.stringify({ type, payload }));
+		},
+		/** Drops the socket that is up, which reconnects at once. */
+		async blip() {
+			await live!.close();
+		},
+		/** The turn ends: the record moves on to the war's first cost of battle, at the next row. */
+		async endTurn() {
+			const res = await g.ctx[focus].request.post(`/api/tables/${g.gameID}/refresh-assets`, {
+				data: { asset_ids: [] },
+			});
+			expect(res.ok(), await res.text()).toBeTruthy();
+		},
+	};
+}
+
+/** Holds back the answer to the first request of `url` the page makes after `armed()` turns true: the server reads
+ *  it at once, and the page is given the (older) answer `ms` later. Returns how many it has held. */
+async function holdFirstAnswer(page: Page, url: RegExp, ms: number, armed: () => boolean) {
+	const held = { n: 0 };
+	await page.route(url, async (route) => {
+		if (!armed() || held.n++ > 0) return route.fallback();
+		const response = await route.fetch();
+		await new Promise((r) => setTimeout(r, ms));
+		await route.fulfill({ response }).catch(() => {});
+	});
+	return held;
+}
+
+// The page's wiring of lib/resyncOrder, each case on a real page (the rule itself is in resyncOrder.test.ts).
+//
+// A live row state that comes while a load waits outranks what the load read before it. A reconnect's load buffers
+// the socket's events until it lands (lib/ws), so this is the load of a phase change, which does not: it reads
+// the preparing step, its plans are slow, the turn ends and the socket says the cost of battle is here. The load,
+// landing last, must not put the preparing step back.
+test('a live row state that arrives while a phase change’s load waits is not undone when it lands', async ({
+	browser,
+}) => {
+	const rig = await resyncRig(browser);
+	const { page, g } = rig;
+	let armed = false;
+	let plansHeld = 0;
+	await page.route(/\/api\/tables\/\d+\/plans$/, async (route) => {
+		if (armed && plansHeld++ === 0) await new Promise((r) => setTimeout(r, 7000));
+		await route.fallback();
+	});
+	await page.goto(`/table/${g.gameID}`);
+	await expect(page.locator('.prep-section')).toBeVisible();
+
+	armed = true;
+	rig.say('phase.changed', { phase: 'main_event' }); // the page reads the table again, unbuffered
+	await expect.poll(() => plansHeld, { timeout: 20_000 }).toBeGreaterThan(0);
+	// The load has read the preparing step and waits on its plans. The turn ends, and the socket says so.
+	await rig.endTurn();
+	const heading = page.locator('.step-heading .step-label');
+	await expect(heading).toContainText('cost of battle', { timeout: 20_000 });
+	await page.waitForTimeout(8500);
+	await expect(heading, `${rig.away}: the load put the step it read back`).toContainText('cost of battle');
+	await expect(page.locator('.prep-section')).toHaveCount(0);
+});
+
+// The first answer of a resync that lands after a newer one's must not put its game back: a resync reads the
+// preparing step at row 3, is held, the turn ends (row 4), the socket drops again and the second resync lands
+// row 4. The first lands last, and the row stays 4.
+test('the game of an older resync that lands last is not written over the newer one’s', async ({ browser }) => {
+	const rig = await resyncRig(browser);
+	const { page } = rig;
+	let armed = false;
+	const held = await holdFirstAnswer(page, /\/api\/tables\/\d+\/state$/, 7000, () => armed);
+	await page.goto(`/table/${rig.g.gameID}`);
+	await expect(page.locator('.prep-section')).toBeVisible();
+	const title = page.locator('.title-bar .title');
+	await expect(title).toContainText('Row 3');
+
+	await rig.drop();
+	armed = true;
+	rig.back();
+	// The first resync reads row 3 now, and its answer is held. The turn ends, and a second resync lands row 4.
+	await expect.poll(() => held.n, { timeout: 20_000 }).toBeGreaterThan(0);
+	await rig.endTurn();
+	await rig.blip();
+	await expect(title).toContainText('Row 4', { timeout: 20_000 });
+	await page.waitForTimeout(8500);
+	await expect(title, `${rig.away}: the older resync's game is back`).toContainText('Row 4');
+});
+
 // A war that ends with two claims open: each claimant takes theirs, and the last take ends the war's hold. The
 // second claimant can tap while the first one's row state, which names their own claim, is still on its way:
 // the socket lags the requests by more than a round trip, so their own read of the war answers first.

@@ -45,6 +45,7 @@
 	import { clearConnection, publishConnection, setConnectionDown } from '#lib/connectionStatus.svelte.js';
 	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '#lib/pageCache.js';
 	import { provideSavedTextOwner, pruneSaved, type TableProgress } from '#lib/savedText.svelte.js';
+	import { createResyncOrder } from '#lib/resyncOrder.js';
 	import { logBoundaryError } from '#lib/boundaryError.js';
 	import { reportRenderCrash } from '#lib/renderCrash.js';
 	import {
@@ -901,6 +902,9 @@
 	// Each accessor is backed by a $state rune above, so the dispatcher's
 	// assignments stay reactive here. typingMap/typingTimeouts are shared by
 	// reference (mutated in place).
+	// Which of two resyncs out at once may write what: the newest to have landed wins, and a live row state
+	// outranks a resync sent before it (#lib/resyncOrder).
+	const resyncOrder = createResyncOrder();
 	const wsCtx: WSContext = {
 		get gameID() {
 			return gameID;
@@ -1011,6 +1015,8 @@
 			return rowState;
 		},
 		set rowState(v) {
+			// The socket's own write: a resync still out read the row state before it (#lib/resyncOrder).
+			resyncOrder.rowWritten();
 			rowState = v;
 		},
 		get activeScene() {
@@ -1262,6 +1268,7 @@
 		// it would put the older state back. (What waits for a read ahead is dropped instead: this read
 		// brings the row state and the wars with it.) After the gate, so a catch-up's flush arrives still.
 		handOff.supersede();
+		const ticket = resyncOrder.send();
 		try {
 			// One parallel round in place of four sequential ones. These fetches
 			// are mutually independent; the old code awaited them in series only
@@ -1306,30 +1313,34 @@
 				}),
 			]);
 
-			game = data.game;
-			secretRevisableUntil = data.secret_revisable_until ?? null;
+			// The fields this answer brings are written only if no newer resync has written theirs already: two
+			// can finish in the wrong order, and the older would put its game, roster and laws back
+			// (#lib/resyncOrder). Judged against the newest that landed, so a newer one that fails changes nothing.
+			const newest = resyncOrder.landRound(ticket);
+			if (newest) game = data.game;
+			if (newest) secretRevisableUntil = data.secret_revisable_until ?? null;
 			// Newer by claims_made than what a turn event already told us, or the first we hold.
 			if (data.prologue_round_state) prologue.rounds.apply(data.prologue_round_state);
 			// The asset dots (#lib/assetNewsState). Read once the phase is known, so
 			// a load or a PhaseChanged into the Main Event asks, and the Prologue
 			// does not. Best effort and never rejects, so it is not awaited.
 			void assetNews.refresh();
-			players = data.players;
-			if (data.tone_topics) toneTopics = data.tone_topics;
-			if (data.rankings) rankings = data.rankings;
+			if (newest) players = data.players;
+			if (newest && data.tone_topics) toneTopics = data.tone_topics;
+			if (newest && data.rankings) rankings = data.rankings;
 			// undefined = that read failed or the server predates the field: keep
 			// what we have. null = no update is ahead.
 			adoptProjected(projectedGuard, projectedSeq, data.projected_rankings, (board) => {
 				projectedRankings = board;
 			});
-			if (data.laws) laws = data.laws;
-			if (data.treaties) treaties = data.treaties;
-			if (data.rumors) rumors = data.rumors;
-			if (data.truths) truths = data.truths;
+			if (newest && data.laws) laws = data.laws;
+			if (newest && data.treaties) treaties = data.treaties;
+			if (newest && data.rumors) rumors = data.rumors;
+			if (newest && data.truths) truths = data.truths;
 			// Assign-only, for the same reason as player_activity below: the
 			// payload is best-effort, and a resync that lost that one query
 			// shouldn't blank the dots.
-			if (data.laws_rumors_seen) {
+			if (newest && data.laws_rumors_seen) {
 				lawsSeenRev = data.laws_rumors_seen.laws;
 				rumorsSeenRev = data.laws_rumors_seen.rumors;
 				// Forward only: this read may have been in flight while the sheet
@@ -1339,15 +1350,20 @@
 				// Same, for the Tones row's dot (migration 068).
 				tonesSeenRev = advanceTonesMarker(tonesSeenRev, data.laws_rumors_seen.tones);
 			}
-			members = data.players.map((p) => ({
-				id: p.id,
-				display_name: p.display_name,
-				online: false,
-			}));
+			if (newest) {
+				members = data.players.map((p) => ({
+					id: p.id,
+					display_name: p.display_name,
+					online: false,
+				}));
+			}
 			// Assign-only: the payload is best-effort server-side, and a resync
 			// that lost the one query shouldn't blank a header line that was
 			// already correct.
-			if (data.player_activity) playerActivity = data.player_activity;
+			if (newest && data.player_activity) playerActivity = data.player_activity;
+			// A phase with no row state (the endgame, a row not begun) answers "none": an older resync that is
+			// still waiting must not write its row state over that.
+			if (newest && !(data.game.phase === 'main_event' && data.game.current_row > 0)) resyncOrder.landNoRow(ticket);
 
 			// Resolve our seat from whichever roster just arrived, rather than
 			// only from the one onMount happened to see. A first load that
@@ -1402,7 +1418,9 @@
 				// A failed read of either assigns nothing: it must not wipe the list (#lib/listReads).
 				landTokens(tokensData?.tokens ?? null);
 				writeWars?.();
-				rowState = data.row_state ?? null;
+				// Not over a newer resync's, nor over a live row state that came after this read went out
+				// (#lib/resyncOrder): the wait for the wars above is what lets them overtake it.
+				if (resyncOrder.landRow(ticket)) rowState = data.row_state ?? null;
 				landBanked(bankedData?.dice ?? null);
 				// Last: it writes the plans and the scene, then lets go of anything still waiting.
 				landResync(plansData.plans, sceneData);

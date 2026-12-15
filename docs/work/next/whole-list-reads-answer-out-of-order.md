@@ -42,3 +42,11 @@ the row from the two, and keep the plans' `row_order`.
 Not in scope: the Prologue's own asset read in `PrologueView.svelte`
 (`onClaimSubmitted`), which only runs against a server that predates the claim reply
 carrying its cards.
+
+**After #518** (`lib/resyncOrder.ts`): the `game`, the players, the laws and the rest of the first round
+are now written only by the newest resync to have landed, which closes this item for two resyncs out at
+once. It does not cover a LIVE load (the one a `phase.changed` starts, which the socket does not buffer
+events for) meeting an event: the reviewer injected a `phase.changed` during a load outside a reconnect, and the
+page kept the new step but showed "Row 3" where the row was 4. `main` puts the whole old step back, so this
+is milder, but it is a mix that did not exist before. The event writes `game` (`ctx.game = { ...game, phase }`)
+and the load's older `game` lands over it; `rowState` is guarded against this, `game` is not.
