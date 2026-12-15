@@ -39,7 +39,10 @@ and at the start of the session:
    pass it to the owner. A session's message queues while you're busy and
    can arrive as a note you skim past. The owner had to point one out three
    times in one session (a board's message about its PR, a review request,
-   three sessions left idle).
+   three sessions left idle). A session that stops at a limit its brief set
+   (say, "about 40 findings") is asking a question, so answer it in the same
+   turn: the integration-lint session stopped at 40 with 71 left, most from
+   one rule.
 1. **Act on merge notices.** A merged design PR makes its build items
    startable. A merged work PR finishes its piece. `sync_main` also reports
    PRs merged into a branch other than `main` (a shared branch, below).
@@ -149,7 +152,7 @@ design PR.
   brief make essentially the same PR?* If so, it's settled. Size, area and
   "changes behaviour" don't decide it. Settle what you can while writing the
   brief, so more goes to Haiku, and when torn, pick Haiku: every PR still
-  gets an Opus review. The reason is the 5-hour usage limit, which has
+  gets a review. The reason is the 5-hour usage limit, which has
   stalled this project repeatedly.
 - **High or extra-high, for open work.** Count the brief's hard parts:
   1. both the server and the client change;
@@ -256,6 +259,12 @@ session only checks the ones it's told about:
   The owner then asked why every rule existed twice, and a values file
   came out of the answer.
 
+- **Report back to the coordinator.** Give the session the coordinator's
+  `local_…` id (the `startedBy` field of `list_sessions {"linked": true}`);
+  `work-session` §7 says when to message it. A quiet finish leaves the PR
+  unreviewed, because the app continues an idle coordinator only once every
+  session it started has stopped working.
+
 **Done when** each bullet is either in the brief or plainly doesn't apply.
 
 ## 4. After a review
@@ -281,7 +290,7 @@ session only checks the ones it's told about:
 - **Merge conflicts** come to you from the owner, so you always know where
   each branch stands. Look at the conflicting hunks first (`git merge-tree`
   or a trial rebase).
-  - **Easy** (tracker or note files, imports, hunks that don't overlap in
+  - **Easy** (tracker files, imports, hunks that don't overlap in
     meaning): a Haiku 5.5 subagent at high effort, working in that PR's own
     worktree so the session's branch moves too. It rebases onto `origin/main`,
     resolves, runs `make check-fast` and force-pushes, only while that session
