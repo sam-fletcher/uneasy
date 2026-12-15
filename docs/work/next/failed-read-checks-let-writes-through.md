@@ -26,13 +26,19 @@ held transaction cannot be broken by `postFailing` (the transaction is the pool'
 Seek Answers' mar self-flaw count is covered by the code, not a test. That is the one read left untested.
 
 A failed read answers 500 only before the request's first write, or inside its transaction (see
-[recurring-bug-shapes.md](../../decisions/recurring-bug-shapes.md)). A roll's participants are read before the
-roll is inserted (`rollParticipantSeeds`), the leverage stage is saved after the reads that decide what follows
-it, and the auto-ready sweep, which runs after the die or the decision is saved, logs a failed read and leaves
-the player unready rather than failing that request. Still open: the last vote of the difficulty vote saves the
-vote and the adjusted difficulty before `advanceToLeverage`, so a failed read there answers 500 with the vote
-in; a retry is refused ("already voted") and the actor skips nothing. Reading what the advance needs before the
-vote is saved would close it.
+[recurring-bug-shapes.md](../../decisions/recurring-bug-shapes.md)). The casts of the roll-opening plans
+(Spread Propaganda, Spread Rumors, Seek Answers, Chronicle Histories, Make Introductions, Propose Decree, Exchange
+Courtiers' decline, Make Demands' narration) now write the plan's state, the narration or line and the roll with its
+dice and participants in one transaction (`castPlanRoll`, or `updatePlanLocked` directly), so a failure anywhere
+leaves the plan as it was and the retry posts its line once. The last vote and a skipped vote read what the advance
+needs (`planLeverageAdvance`) before the first write; a festivity guest's roll reads it inside the festivity's
+transaction. The auto-ready sweep, which runs after a die or decision is saved, logs a failed read and leaves the
+player unready.
+
+Still open, and the roll's own: once a roll is at its leverage stage, `maybeAutoResolve` and `finalizeRoll` read and
+write to resolve it, and a failure there answers 500 with the stage saved. For a roll that skipped its leverage stage
+(nobody could commit, so everyone is ready) the Ready button is disabled, so nothing but a later write to the roll
+resolves it. Resolving a roll in one transaction, or letting a ready player press Ready again, would close it.
 
 Still to do, left because another session owns the file:
 
