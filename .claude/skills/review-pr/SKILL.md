@@ -192,7 +192,22 @@ Report the axes **side by side**, not merged into one ranking, then:
 - **Any must-fix** → send the findings to the work session that wrote it,
   paraphrasing anything private: `SendMessage` to the session id you got
   when you started it. Its context survives its final report. It fixes,
-  tidies its history, force-pushes and reports back; review what changed.
+  tidies its history, force-pushes and reports back; then the next bullet.
+- **A fix that changes how something works goes back to an independent
+  reviewer, every time** (owner, 2026-12-15), whoever found the fault and
+  however late the round. `SendMessage` the same reviewer, whose context
+  survives too, with the diff since the head it read, what the fix claims,
+  and the ways it might fail. (No reviewer yet, or it can't be resumed: start
+  one on that diff.) Read alone only what can't change behaviour: wording,
+  docs, comments and added tests that §3 wouldn't send to a reviewer,
+  import-only conflicts, and a rebase `git range-diff` shows unchanged. Any
+  other conflict in product code counts as a change, whoever resolved it. The
+  PR isn't ready until a reviewer has read its last behaviour change, and
+  your comment names that head.
+
+  The reason: you asked for the fix, so you share its blind spot. The
+  coordinator alone had passed the last rounds of #507, #509 and #510; sent
+  back, each turned up a fault.
 - **Questions only the owner can answer** → the PR's *For the owner*
   section and a file in `docs/work/questions/`.
 - **Clean, or judgement calls only** → post a short review on the PR and
