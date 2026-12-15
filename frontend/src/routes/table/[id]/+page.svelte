@@ -1939,7 +1939,9 @@
 							onOpenLaws={() => showRecordTab('laws')}
 							onOpenRumors={() => showRecordTab('rumors')}
 						/>
-					{:else}
+					{:else if game}
+						<!-- A game whose phase this page doesn't know. With no game at all (a
+						     first load that failed) there is nothing to draw: the error above says why. -->
 						<div class="center-message">Unknown phase.</div>
 					{/if}
 
