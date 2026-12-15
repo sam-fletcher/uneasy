@@ -1,5 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { handleWSMessage, supersedePlanFetch, syncActiveRoll, type WSContext } from './ws-handlers';
+import {
+	handleWSMessage,
+	readActiveScene,
+	readPlans,
+	startResync,
+	syncActiveRoll,
+	type WSContext,
+} from './ws-handlers';
+import { createHandOff, type StepRead } from '#lib/handOff.js';
 import { EventTypes } from '#lib/ws.js';
 import { tableTitle } from '#lib/tableTitle.js';
 import type { ToneTopic } from '#lib/api/index.js';
@@ -9,7 +17,9 @@ import { createLatestWins } from '#lib/projectedRankings.js';
 import { createPrologueTable } from '#lib/prologue/table.svelte.js';
 import {
 	getActiveRollForGame,
+	getActiveScene,
 	getPlan,
+	listPlans,
 	getRoll,
 	getRankings,
 	getVisibleSecrets,
@@ -21,11 +31,13 @@ import {
 	type RecordRow,
 } from '#lib/api/index.js';
 
-// Only getPlan, getRoll, getRankings and getActiveRollForGame are stubbed; the rest of the
-// client is never reached by these tests.
+// Only the reads these handlers make are stubbed; the rest of the client is never reached
+// by these tests.
 vi.mock('#lib/api/index.js', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/api/index.js')>()),
 	getPlan: vi.fn(),
+	listPlans: vi.fn(),
+	getActiveScene: vi.fn(),
 	getRoll: vi.fn(),
 	getActiveRollForGame: vi.fn(),
 	getRankings: vi.fn(),
@@ -33,12 +45,18 @@ vi.mock('#lib/api/index.js', async (importOriginal) => ({
 }));
 const getRankingsMock = vi.mocked(getRankings);
 const getPlanMock = vi.mocked(getPlan);
+const listPlansMock = vi.mocked(listPlans);
+const getActiveSceneMock = vi.mocked(getActiveScene);
 const getRollMock = vi.mocked(getRoll);
 const getActiveRollMock = vi.mocked(getActiveRollForGame);
 const getVisibleSecretsMock = vi.mocked(getVisibleSecrets);
 beforeEach(() => {
 	getPlanMock.mockReset();
 	getPlanMock.mockRejectedValue(new Error('unstubbed'));
+	listPlansMock.mockReset();
+	listPlansMock.mockRejectedValue(new Error('unstubbed'));
+	getActiveSceneMock.mockReset();
+	getActiveSceneMock.mockRejectedValue(new Error('unstubbed'));
 	getRollMock.mockReset();
 	getRollMock.mockRejectedValue(new Error('unstubbed'));
 	getActiveRollMock.mockReset();
@@ -86,6 +104,8 @@ function makeCtx(over: Partial<WSContext> = {}): WSContext {
 		projectedRankings: null,
 		projectedGuard: createLatestWins(),
 		prologue: createPrologueTable(),
+		// No gate: a read goes straight onto the page.
+		landRead: (read: StepRead) => read.apply(),
 		...over,
 	} as unknown as WSContext;
 }
@@ -293,27 +313,6 @@ describe('single-plan refetch ordering', () => {
 		expect(ctx.plans.find((p) => p.id === 42)?.status).toBe('resolved');
 	});
 
-	// A held plan.resolved (lib/handOff) has not been applied yet, so its own newer fetch has not
-	// started: without this the older one lands and takes the card off the screen alone.
-	it('a superseded refetch is dropped before the event that outdates it is applied', async () => {
-		const resolving = makePlan({ id: 42, status: 'resolving' });
-		const ctx = makeCtx({ plans: [resolving] });
-		let landStale!: (d: Awaited<ReturnType<typeof getPlan>>) => void;
-		getPlanMock.mockImplementationOnce(
-			() =>
-				new Promise((res) => {
-					landStale = res;
-				}),
-		);
-
-		handleWSMessage(ctx, { type: EventTypes.PlanUpdated, payload: { plan_id: 42 } });
-		supersedePlanFetch(42);
-		landStale(detail(makePlan({ id: 42, status: 'resolved', result: 'make' })));
-		await flush();
-
-		expect(ctx.plans.find((p) => p.id === 42)?.status).toBe('resolving');
-	});
-
 	it('the newest fetch wins when responses arrive out of order', async () => {
 		const ctx = makeCtx({ plans: [makePlan({ id: 42, status: 'resolving' })] });
 		const older = makePlan({ id: 42, status: 'resolving', preparation_notes: 'older' });
@@ -346,6 +345,376 @@ describe('single-plan refetch ordering', () => {
 
 		expect(getPlanMock).toHaveBeenCalledWith(42);
 		expect(ctx.plans.find((p) => p.id === 42)?.preparation_notes).toBe('fresh');
+	});
+});
+
+// The page's reads go to the hand-off gate (lib/handOff), which may hold one until the row state
+// comes. Its own orders are tested there; here, that what the handlers give it cannot go backwards.
+describe('reads through the hand-off gate', () => {
+	const tick = () => new Promise((r) => setTimeout(r, 0));
+	const list = (...plans: Plan[]) => ({ plans }) as Awaited<ReturnType<typeof listPlans>>;
+	const scene = (id: number) =>
+		({ scene: { id, kind: 'turn' }, peers: [] }) as unknown as Awaited<ReturnType<typeof getActiveScene>>;
+	const resolving = () => makePlan({ id: 42, status: 'resolving' });
+	const resolved = () => makePlan({ id: 42, status: 'resolved', result: 'make' });
+	beforeEach(() => {
+		vi.stubGlobal('window', { dispatchEvent: vi.fn() });
+	});
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	/** A ctx whose reads and messages pass through a real gate, on a resolving plan's card. */
+	function gated(over: Partial<WSContext> = {}) {
+		const ctx = makeCtx({ plans: [resolving()], ...over });
+		const caps: Array<() => void> = [];
+		const handOff = createHandOff({
+			view: () => ({
+				phase: 'main_event',
+				rowState: ctx.rowState ?? null,
+				turnSceneID: ctx.activeScene?.id ?? null,
+				plans: ctx.plans,
+				viewerID: 1,
+			}),
+			apply: (m) => handleWSMessage(ctx, m),
+			after: (_ms, fn) => {
+				caps.push(fn);
+				return () => {};
+			},
+		});
+		ctx.landRead = handOff.read;
+		/** Lets every wait run out, so nothing is left held to hide a stale write. */
+		const runOut = () => caps.splice(0).forEach((fn) => fn());
+		return { ctx, handOff, runOut };
+	}
+	const rowState = { type: EventTypes.RowStateChanged, payload: { row_state: { kind: 'scene_setting' } } };
+
+	it('a list read that answers before plan.resolved keeps the card until the row state', async () => {
+		const { ctx, handOff } = gated();
+		listPlansMock.mockResolvedValue(list(resolved()));
+
+		(await readPlans(ctx))();
+		expect(ctx.plans[0].status).toBe('resolving');
+		handOff.receive({ type: EventTypes.PlanResolved, payload: { plan_id: 42, result: 'make' } });
+		handOff.receive(rowState);
+		expect(ctx.plans[0].status).toBe('resolved');
+		expect(ctx.rowState?.kind).toBe('scene_setting');
+	});
+
+	it('a single-plan refetch the same: plan.updated’s answer cannot take the card early', async () => {
+		const { ctx, handOff } = gated();
+		getPlanMock.mockResolvedValueOnce({ plan: resolved() } as Awaited<ReturnType<typeof getPlan>>);
+
+		handOff.receive({ type: EventTypes.PlanUpdated, payload: { plan_id: 42 } });
+		await tick();
+		expect(ctx.plans[0].status).toBe('resolving');
+		handOff.receive({ type: EventTypes.PlanResolved, payload: { plan_id: 42, result: 'make' } });
+		handOff.receive(rowState);
+		expect(ctx.plans[0].status).toBe('resolved');
+	});
+
+	it('a list read sent before plan.resolved cannot bring the card back', async () => {
+		const { ctx, handOff, runOut } = gated();
+		let land!: (d: Awaited<ReturnType<typeof listPlans>>) => void;
+		listPlansMock.mockImplementationOnce(() => new Promise((res) => (land = res)));
+
+		const read = readPlans(ctx);
+		handOff.receive({ type: EventTypes.PlanResolved, payload: { plan_id: 42, result: 'make' } });
+		handOff.receive(rowState);
+		land(list(resolving()));
+		(await read)();
+		runOut();
+
+		expect(ctx.plans[0].status).toBe('resolved');
+	});
+
+	it('a list read keeps a plan the socket added after it was sent', async () => {
+		const { ctx, handOff } = gated();
+		let land!: (d: Awaited<ReturnType<typeof listPlans>>) => void;
+		listPlansMock.mockImplementationOnce(() => new Promise((res) => (land = res)));
+
+		const read = readPlans(ctx);
+		handOff.receive({ type: EventTypes.PlanPrepared, payload: { plan: makePlan({ id: 43 }) } });
+		land(list(resolving()));
+		(await read)();
+
+		expect(ctx.plans.map((p) => p.id)).toEqual([42, 43]);
+	});
+
+	it('a list read sent before plan.resolving cannot put the plan back to waiting', async () => {
+		const pending = makePlan({ id: 42, status: 'pending' });
+		const { ctx, handOff, runOut } = gated({ plans: [pending] });
+		let land!: (d: Awaited<ReturnType<typeof listPlans>>) => void;
+		listPlansMock.mockImplementationOnce(() => new Promise((res) => (land = res)));
+
+		const read = readPlans(ctx);
+		handOff.receive({ type: EventTypes.PlanResolving, payload: { plan: resolving() } });
+		land(list(pending));
+		(await read)();
+		runOut();
+
+		expect(ctx.plans[0].status).toBe('resolving');
+	});
+
+	it('an older list read landing after a newer one is dropped', async () => {
+		const { ctx } = gated();
+		const noted = (notes: string) => makePlan({ id: 42, status: 'resolving', preparation_notes: notes });
+		let land!: (d: Awaited<ReturnType<typeof listPlans>>) => void;
+		listPlansMock.mockImplementationOnce(() => new Promise((res) => (land = res)));
+		listPlansMock.mockResolvedValueOnce(list(noted('newer')));
+
+		const older = readPlans(ctx);
+		(await readPlans(ctx))();
+		land(list(noted('older')));
+		(await older)();
+
+		expect(ctx.plans[0].preparation_notes).toBe('newer');
+	});
+
+	it('a scene read sent before scene.ended cannot bring the scene back', async () => {
+		const { ctx, handOff, runOut } = gated({ plans: [], activeScene: { id: 9, kind: 'turn' } as never });
+		let land!: (d: Awaited<ReturnType<typeof getActiveScene>>) => void;
+		getActiveSceneMock.mockImplementationOnce(() => new Promise((res) => (land = res)));
+
+		const read = readActiveScene(ctx);
+		handOff.receive({ type: EventTypes.SceneEnded, payload: { scene_id: 9 } });
+		handOff.receive(rowState);
+		land(scene(9));
+		await read;
+		// Nor does it start a wait that the next message would sit behind.
+		handOff.receive({ type: EventTypes.PlanPrepared, payload: { plan: makePlan({ id: 43 }) } });
+		expect(ctx.plans).toHaveLength(1);
+		runOut();
+
+		expect(ctx.activeScene).toBeNull();
+	});
+
+	it('a held scene read is dropped when a newer one has answered', async () => {
+		const { ctx, runOut } = gated({ plans: [], activeScene: null });
+		getActiveSceneMock.mockResolvedValueOnce(scene(9));
+		getActiveSceneMock.mockResolvedValueOnce({ scene: null, peers: [] });
+
+		await readActiveScene(ctx); // would draw a scene: held
+		await readActiveScene(ctx); // says what is on screen: applied
+		runOut();
+
+		expect(ctx.activeScene).toBeNull();
+	});
+
+	it('a scene read sent before scene.started cannot take the new scene away', async () => {
+		const { ctx, handOff, runOut } = gated({ plans: [], activeScene: null });
+		let land!: (d: Awaited<ReturnType<typeof getActiveScene>>) => void;
+		getActiveSceneMock.mockImplementationOnce(() => new Promise((res) => (land = res)));
+
+		const read = readActiveScene(ctx);
+		handOff.receive({ type: EventTypes.SceneStarted, payload: { scene: { id: 9, kind: 'turn' }, peers: [] } });
+		land({ scene: null, peers: [] });
+		await read;
+		runOut();
+
+		expect(ctx.activeScene?.id).toBe(9);
+	});
+
+	it('a scene read sent before a peer was claimed cannot undo the claim', async () => {
+		const peer = (controller: number | null) => ({ peer_asset_id: 5, controller_player_id: controller });
+		const { ctx, handOff } = gated({
+			plans: [],
+			activeScene: { id: 9, kind: 'turn' } as never,
+			activeScenePeers: [peer(null)] as never,
+		});
+		let land!: (d: Awaited<ReturnType<typeof getActiveScene>>) => void;
+		getActiveSceneMock.mockImplementationOnce(() => new Promise((res) => (land = res)));
+
+		const read = readActiveScene(ctx);
+		handOff.receive({
+			type: EventTypes.ScenePeerClaimed,
+			payload: { scene_id: 9, peer_asset_id: 5, controller_id: 2 },
+		});
+		land({ scene: { id: 9, kind: 'turn' }, peers: [peer(null)] } as never);
+		await read;
+
+		expect(ctx.activeScenePeers[0].controller_player_id).toBe(2);
+	});
+
+	// A second plan appearing on the screen waits like a card leaving it.
+	const nested = (status: Plan['status']) => makePlan({ id: 77, status });
+	const detail = (plan: Plan) => ({ plan }) as Awaited<ReturnType<typeof getPlan>>;
+
+	it('a held single-plan read is dropped when a newer one has answered', async () => {
+		const { ctx, handOff, runOut } = gated({ plans: [] });
+		getPlanMock.mockResolvedValueOnce(detail(nested('resolving'))); // would draw a card: waits
+		getPlanMock.mockResolvedValueOnce(detail(nested('resolved'))); // draws none: applied
+
+		handOff.receive({ type: EventTypes.PlanUpdated, payload: { plan_id: 77 } });
+		await tick();
+		// Straight to the handler: through the gate it would wait behind the first.
+		handleWSMessage(ctx, { type: EventTypes.PlanUpdated, payload: { plan_id: 77 } });
+		await tick();
+		runOut();
+
+		expect(ctx.plans.map((p) => p.status)).toEqual(['resolved']);
+	});
+
+	it('an older single-plan answer arriving late starts no wait', async () => {
+		const { ctx, handOff } = gated();
+		let land!: (d: Awaited<ReturnType<typeof getPlan>>) => void;
+		getPlanMock.mockImplementationOnce(() => new Promise((res) => (land = res)));
+		getPlanMock.mockResolvedValueOnce(detail(resolving()));
+
+		handOff.receive({ type: EventTypes.PlanUpdated, payload: { plan_id: 42 } });
+		handOff.receive({ type: EventTypes.PlanUpdated, payload: { plan_id: 42 } });
+		await tick();
+		land(detail(resolved()));
+		await tick();
+		handOff.receive({ type: EventTypes.PlanPrepared, payload: { plan: makePlan({ id: 43 }) } });
+
+		expect(ctx.plans.map((p) => p.id)).toEqual([42, 43]);
+	});
+
+	it('a held list read is dropped when a newer one has applied', async () => {
+		const { ctx, runOut } = gated({ plans: [] });
+		listPlansMock.mockResolvedValueOnce(list(nested('resolving'))); // would draw a card: waits
+		listPlansMock.mockResolvedValueOnce(list(nested('resolved'))); // draws none: applied
+
+		(await readPlans(ctx))();
+		(await readPlans(ctx))();
+		runOut();
+
+		expect(ctx.plans.map((p) => p.status)).toEqual(['resolved']);
+	});
+
+	it('an older list arriving late starts no wait', async () => {
+		const { ctx, handOff } = gated();
+		let land!: (d: Awaited<ReturnType<typeof listPlans>>) => void;
+		listPlansMock.mockImplementationOnce(() => new Promise((res) => (land = res)));
+		listPlansMock.mockResolvedValueOnce(list(resolving()));
+
+		const older = readPlans(ctx);
+		(await readPlans(ctx))();
+		land(list(resolved())); // would take the card
+		(await older)();
+		handOff.receive({ type: EventTypes.PlanPrepared, payload: { plan: makePlan({ id: 43 }) } });
+
+		expect(ctx.plans.map((p) => p.id)).toEqual([42, 43]);
+	});
+
+	it('a scene read that fails leaves the scene on screen', async () => {
+		const open = { id: 9, kind: 'turn' } as never;
+		const { ctx } = gated({ plans: [], activeScene: open });
+
+		await readActiveScene(ctx);
+
+		expect(ctx.activeScene).toBe(open);
+	});
+
+	// The page's resync writes the plans and the scene itself, so it must tell the guards: a read
+	// sent before its own would otherwise be held as if it brought something new, and applied late.
+	describe('a resync', () => {
+		const later = <T>() => {
+			let land!: (d: T) => void;
+			const promise = new Promise<T>((res) => (land = res));
+			return { promise, land };
+		};
+		const noScene = { scene: null, peers: [] };
+
+		it('drops a list read sent before it, which would bring a finished card back', async () => {
+			const { ctx, handOff, runOut } = gated();
+			const stale = later<Awaited<ReturnType<typeof listPlans>>>();
+			listPlansMock.mockReturnValueOnce(stale.promise);
+
+			const read = readPlans(ctx);
+			startResync(ctx, handOff.flush)([resolved()], noScene);
+			stale.land(list(resolving()));
+			(await read)();
+			runOut();
+
+			expect(ctx.plans[0].status).toBe('resolved');
+		});
+
+		it('drops a single-plan read sent before it', async () => {
+			const { ctx, handOff, runOut } = gated();
+			const stale = later<Awaited<ReturnType<typeof getPlan>>>();
+			getPlanMock.mockReturnValueOnce(stale.promise);
+
+			handOff.receive({ type: EventTypes.PlanUpdated, payload: { plan_id: 42 } });
+			startResync(ctx, handOff.flush)([resolved()], noScene);
+			stale.land({ plan: resolving() } as Awaited<ReturnType<typeof getPlan>>);
+			await tick();
+			runOut();
+
+			expect(ctx.plans[0].status).toBe('resolved');
+		});
+
+		it('drops a scene read sent before it', async () => {
+			const { ctx, handOff, runOut } = gated({ plans: [], activeScene: null });
+			const stale = later<Awaited<ReturnType<typeof getActiveScene>>>();
+			getActiveSceneMock.mockReturnValueOnce(stale.promise);
+
+			const read = readActiveScene(ctx);
+			startResync(ctx, handOff.flush)([], noScene);
+			stale.land(scene(9));
+			await read;
+			runOut();
+
+			expect(ctx.activeScene).toBeNull();
+		});
+
+		it('leaves a list read sent after its own to land on top, waiting or not', async () => {
+			const { ctx, handOff } = gated();
+			listPlansMock.mockResolvedValueOnce(list(resolved()));
+
+			const land = startResync(ctx, handOff.flush);
+			(await readPlans(ctx))(); // would take the card: waits
+			land([resolving()], noScene);
+
+			// Applied with the resync, not left for the cap.
+			expect(ctx.plans[0].status).toBe('resolved');
+		});
+
+		it('keeps a list that landed after its own reads went out', async () => {
+			const { ctx, handOff } = gated();
+			const noted = (notes: string) => makePlan({ id: 42, status: 'resolving', preparation_notes: notes });
+			listPlansMock.mockResolvedValueOnce(list(noted('newer')));
+
+			const land = startResync(ctx, handOff.flush);
+			(await readPlans(ctx))();
+			land([noted('older')], noScene);
+
+			expect(ctx.plans[0].preparation_notes).toBe('newer');
+		});
+
+		it('keeps a single plan read after its own reads went out', async () => {
+			const { ctx, handOff } = gated();
+			const noted = (notes: string) => makePlan({ id: 42, status: 'resolving', preparation_notes: notes });
+			getPlanMock.mockResolvedValueOnce({ plan: noted('newer') } as Awaited<ReturnType<typeof getPlan>>);
+
+			const land = startResync(ctx, handOff.flush);
+			handOff.receive({ type: EventTypes.PlanUpdated, payload: { plan_id: 42 } });
+			await tick();
+			land([noted('older')], noScene);
+
+			expect(ctx.plans[0].preparation_notes).toBe('newer');
+		});
+
+		it('keeps a scene that ended after its own reads went out', () => {
+			const { ctx, handOff } = gated({ plans: [], activeScene: { id: 9, kind: 'turn' } as never });
+
+			const land = startResync(ctx, handOff.flush);
+			handOff.receive({ type: EventTypes.SceneEnded, payload: { scene_id: 9 } });
+			handOff.receive(rowState);
+			land([], { scene: { id: 9, kind: 'turn' } as never, peers: [] });
+
+			expect(ctx.activeScene).toBeNull();
+		});
+
+		it('leaves the scene on screen when its own scene read failed', () => {
+			const open = { id: 9, kind: 'turn' } as never;
+			const { ctx, handOff } = gated({ plans: [], activeScene: open });
+
+			startResync(ctx, handOff.flush)([], null);
+
+			expect(ctx.activeScene).toBe(open);
+		});
 	});
 });
 

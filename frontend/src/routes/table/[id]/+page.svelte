@@ -41,7 +41,7 @@
 		type RowState,
 		type Account,
 	} from '#lib/api/index.js';
-	import { createConnection, EventTypes, type WSMessage } from '#lib/ws.js';
+	import { createConnection, type WSMessage } from '#lib/ws.js';
 	import { clearConnection, publishConnection, setConnectionDown } from '#lib/connectionStatus.svelte.js';
 	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '#lib/pageCache.js';
 	import { provideSavedTextOwner, pruneSaved, type TableProgress } from '#lib/savedText.svelte.js';
@@ -49,8 +49,10 @@
 	import { reportRenderCrash } from '#lib/renderCrash.js';
 	import {
 		handleWSMessage as runWSMessage,
-		supersedePlanFetch,
 		syncActiveRoll,
+		readPlans,
+		readActiveScene,
+		startResync,
 		refreshProjectedRankings,
 		refetchSecrets,
 		type WSContext,
@@ -128,6 +130,7 @@
 	import { tableLayout } from '#lib/tableLayout.svelte.js';
 	import { provideSheetHost } from '#lib/sheetHost.js';
 	import { createTableMotion, provideTableMotion } from '#lib/motion/tableMotion.js';
+	import { provideLandRead } from '#lib/handOffContext.js';
 	import { createHandOff } from '#lib/handOff.js';
 	import type { LoadReason } from '#lib/motion/watchGate.js';
 	import { hasNewEntries, seenThrough, type Revisioned } from '#lib/lawsRumorsSeen.js';
@@ -344,14 +347,7 @@
 			activeScenePeers = [];
 			return;
 		}
-		try {
-			const data = await getActiveScene(gameID);
-			activeScene = data.scene;
-			activeScenePeers = data.peers;
-		} catch {
-			activeScene = null;
-			activeScenePeers = [];
-		}
+		await readActiveScene(wsCtx);
 	}
 
 	// ── Dice roll state ───────────────────────────────────────────────────────
@@ -905,6 +901,7 @@
 			return gameID;
 		},
 		loadGameState,
+		landRead: (read) => handOff.read(read),
 		typingMap,
 		typingTimeouts,
 		get game() {
@@ -1093,25 +1090,25 @@
 	// Counts the hand-offs that replaced the step: the Main Event opens each new one at its top.
 	let newSteps = $state(0);
 
-	// Every socket message goes through here: one that would take the step on screen away waits for
-	// the row state that brings the next, so the two are drawn in one frame (#lib/handOff).
+	// Every socket message goes through here, and every read of the plans, the scene or the wars:
+	// one that would take the step on screen away waits for the row state that brings the next, so
+	// the two are drawn in one frame (#lib/handOff).
 	const handOff = createHandOff({
 		view: () => ({
 			phase: game?.phase ?? null,
-			rowKind: rowState?.kind ?? null,
+			rowState,
 			turnSceneID: activeScene?.kind === 'turn' ? activeScene.id : null,
-			isResolving: (planID) => plans.some((p) => p.id === planID && p.status === 'resolving'),
+			plans,
+			viewerID: currentPlayerID,
 		}),
 		apply: applyWSMessage,
-		held: (msg) => {
-			if (msg.type === EventTypes.PlanResolved) supersedePlanFetch(msg.payload.plan_id as number);
-		},
 		newStep: () => newSteps++,
 		after: (ms, fn) => {
 			const timer = setTimeout(fn, ms);
 			return () => clearTimeout(timer);
 		},
 	});
+	provideLandRead(handOff.read);
 
 	// ── Data loading ──────────────────────────────────────────────────────────
 	// Flips true the first time loadGameState completes. Past that point the
@@ -1348,6 +1345,9 @@
 			// Public record, plans, active roll, and active scene only matter
 			// in main_event.
 			if (data.game.phase === 'main_event' && data.game.current_row > 0) {
+				// As the reads of the plans and the scene go out, so that one sent before them cannot
+				// land on top of what they say.
+				const landResync = startResync(wsCtx, handOff.flush);
 				const [recordData, , plansData, tokensData, sceneData, bankedData] = await Promise.all([
 					getFullRecord(gameID),
 					// Installs the roll itself, guarded against the live roll events
@@ -1355,16 +1355,15 @@
 					syncActiveRoll(wsCtx, getActiveRollForGame(gameID)),
 					listPlans(gameID),
 					listPlanTokens(gameID).catch(() => ({ tokens: [] as PlanToken[] })),
-					getActiveScene(gameID).catch(() => ({ scene: null, peers: [] as ScenePeerView[] })),
+					getActiveScene(gameID).catch(() => null),
 					listBankedDice(gameID).catch(() => ({ dice: [] as BankedDie[] })),
 				]);
 				recordRows = recordData.rows;
-				plans = plansData.plans;
 				planTokens = tokensData.tokens;
-				activeScene = sceneData.scene;
-				activeScenePeers = sceneData.peers;
 				rowState = data.row_state ?? null;
 				bankedDice = bankedData.dice;
+				// Last: it writes the plans and the scene, then lets go of anything still waiting.
+				landResync(plansData.plans, sceneData);
 			} else if (data.game.phase === 'shake_up' || data.game.phase === 'ended') {
 				// The endgame has no plans/scene, just the current shake-up roll
 				// (getActiveRollForGame is shake-up-aware) and the now-static Public
@@ -1591,14 +1590,16 @@
 			// them here means the actor's own screen (retinue, peer lists) reflects
 			// the change even if the socket is momentarily down — plans alone left
 			// it stale until a reload.
-			const [data, tokensData, assetData] = await Promise.all([
-				listPlans(gameID),
+			const [landPlans, tokensData, assetData] = await Promise.all([
+				readPlans(wsCtx),
 				listPlanTokens(gameID).catch(() => ({ tokens: planTokens })),
 				listAssets(gameID).catch(() => ({ assets })),
 			]);
-			plans = data.plans;
 			planTokens = tokensData.tokens;
 			assets = assetData.assets;
+			// Last, and by the gate: the list may have to wait for the row state, and the
+			// tokens and assets don't (#lib/handOff).
+			landPlans();
 		} catch {
 			/* ignore — WS events will keep us in sync */
 		}

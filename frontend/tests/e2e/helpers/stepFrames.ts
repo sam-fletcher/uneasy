@@ -20,6 +20,10 @@ export interface SocketMessage {
  * are not answered while a row state is held either. Its reads go out `READ_MS` late, like a round trip to
  * production: a refetch then reads the server after the change, and can land in the middle of the hand-off.
  *
+ * `late` delays every message by that long, as a socket that has stalled for more than a round trip does
+ * (the socket and the requests are separate connections): this page's requests and reads are then answered
+ * before the messages that say the same thing.
+ *
  * `rewrite` says what this page is sent for each of the server's messages (itself, unless said otherwise), for
  * an order the server produces that the spec's own route does not.
  *
@@ -29,7 +33,7 @@ export interface SocketMessage {
 export async function slowRowState(
 	page: Page,
 	ms: number | (() => number),
-	rewrite: (msg: SocketMessage) => SocketMessage[] = (msg) => [msg],
+	{ rewrite = (msg) => [msg], late = 0 }: { rewrite?: (msg: SocketMessage) => SocketMessage[]; late?: number } = {},
 ) {
 	const waiting: Array<() => void> = [];
 	// Resolved once no row state is on its way through.
@@ -37,21 +41,23 @@ export async function slowRowState(
 	await page.routeWebSocket(/\/ws$/, (socket) => {
 		const server = socket.connectToServer();
 		let queue = Promise.resolve();
-		server.onMessage((message) => {
-			const parsed = JSON.parse(String(message)) as SocketMessage;
-			const isRowState = parsed.type === 'row_state.changed';
-			// Noted as it arrives, not when its turn comes: an answer already in hand waits for it too.
-			let done = () => {};
-			if (isRowState) delivered = new Promise((resolve) => (done = resolve));
-			queue = queue.then(async () => {
-				if (isRowState) {
-					for (const resolve of waiting.splice(0)) resolve();
-					await new Promise((r) => setTimeout(r, typeof ms === 'function' ? ms() : ms));
-				}
-				for (const out of rewrite(parsed)) socket.send(JSON.stringify(out));
-				done();
-			});
-		});
+		server.onMessage((message) =>
+			setTimeout(() => {
+				const parsed = JSON.parse(String(message)) as SocketMessage;
+				const isRowState = parsed.type === 'row_state.changed';
+				// Noted as it arrives, not when its turn comes: an answer already in hand waits for it too.
+				let done = () => {};
+				if (isRowState) delivered = new Promise((resolve) => (done = resolve));
+				queue = queue.then(async () => {
+					if (isRowState) {
+						for (const resolve of waiting.splice(0)) resolve();
+						await new Promise((r) => setTimeout(r, typeof ms === 'function' ? ms() : ms));
+					}
+					for (const out of rewrite(parsed)) socket.send(JSON.stringify(out));
+					done();
+				});
+			}, late),
+		);
 	});
 	await page.route(/\/api\//, async (route) => {
 		if (route.request().method() !== 'POST') {

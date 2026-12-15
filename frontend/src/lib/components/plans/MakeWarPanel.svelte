@@ -29,6 +29,8 @@
 	import { ApiError, getWarState, type WarStateResponse, type WarParticipantInfo } from '#lib/api/index.js';
 	import { warCanExist, warPanelHidden } from '#lib/warGate.js';
 	import { useSettledInPlay } from './war/sheetContext';
+	import { useLandRead } from '#lib/handOffContext.js';
+	import { inSendOrder } from '#lib/handOff.js';
 	import { parseResolutionData, finaleSlotSpent } from './shared';
 	import QuotedText from './shared/QuotedText.svelte';
 	import OwnSettled from './shared/OwnSettled.svelte';
@@ -75,6 +77,7 @@
 	// collapse onto row 13 spends theirs, whoever else submitted a high face.
 	const preparerSlotSpent = $derived(plan ? finaleSlotSpent(ctx.plans, plan.preparer_id) : false);
 
+	const warReads = inSendOrder(useLandRead());
 	async function refreshWar() {
 		if (!plan) return;
 		// Don't ask for a war that cannot exist yet: the server's 404 is the right
@@ -85,20 +88,34 @@
 			warError = '';
 			return;
 		}
+		const landRead = warReads();
 		try {
-			war = await getWarState(plan.id);
-			warError = '';
+			const next = await getWarState(plan.id);
+			// A read that ends the war hides this panel, which may have to wait for the row state
+			// (lib/handOff).
+			const hides = war != null && !warPanelHidden(plan, war) && warPanelHidden(plan, next);
+			landRead({
+				endsWar: hides ? war! : undefined,
+				apply: () => {
+					war = next;
+					warError = '';
+				},
+			});
 		} catch (e) {
-			// 404 just means the war row hasn't been created yet — fine.
-			// Checked on the status, not the message: this used to test
-			// /no war/i against the server's prose, and the server already has
-			// two wordings for it (plan_make_war.go, wars.go). A third that
-			// didn't happen to contain "no war" would have started showing a
-			// spurious error here.
-			if (!(e instanceof ApiError && e.status === 404)) {
-				warError = e instanceof Error ? e.message : 'Could not load war state';
-			}
-			war = null;
+			landRead({
+				apply: () => {
+					// 404 just means the war row hasn't been created yet — fine.
+					// Checked on the status, not the message: this used to test
+					// /no war/i against the server's prose, and the server already has
+					// two wordings for it (plan_make_war.go, wars.go). A third that
+					// didn't happen to contain "no war" would have started showing a
+					// spurious error here.
+					if (!(e instanceof ApiError && e.status === 404)) {
+						warError = e instanceof Error ? e.message : 'Could not load war state';
+					}
+					war = null;
+				},
+			});
 		}
 	}
 

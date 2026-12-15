@@ -5,6 +5,7 @@
 
 import { EventTypes, type WSMessage } from '#lib/ws.js';
 import type { LoadReason } from '#lib/motion/watchGate.js';
+import type { StepRead } from '#lib/handOff.js';
 import {
 	getRoll,
 	listBankedDice,
@@ -12,6 +13,7 @@ import {
 	getPlan,
 	listPlans,
 	listPlanTokens,
+	getActiveScene,
 	getRankings,
 } from '#lib/api/index.js';
 import type {
@@ -61,6 +63,9 @@ export interface WSContext {
 	readonly gameID: string;
 	/** The page's resync; it swallows its own failures, so callers need not wait on it. */
 	loadGameState: (why?: LoadReason) => void | Promise<unknown>;
+	/** Where a read's answer about the plans or the scene goes: it may have to wait for the row
+	 *  state (#lib/handOff). */
+	landRead: (read: StepRead) => void;
 	game: Game | null;
 	players: Player[];
 	members: PresenceMember[];
@@ -266,6 +271,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			break;
 		}
 		case EventTypes.SceneEnded: {
+			sceneSeq++;
 			// activeScene is content state (which scene is showing); rowState
 			// is step state. Both need to update — the latter via
 			// RowStateChanged, which arrives separately.
@@ -274,6 +280,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			break;
 		}
 		case EventTypes.SceneStarted: {
+			sceneSeq++;
 			const scene = msg.payload.scene as Scene;
 			const peers = msg.payload.peers as ScenePeerView[];
 			ctx.activeScene = scene;
@@ -300,6 +307,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 				controller_id: number;
 			};
 			if (ctx.activeScene && ctx.activeScene.id === scene_id) {
+				sceneSeq++;
 				ctx.activeScenePeers = ctx.activeScenePeers.map((p) =>
 					p.peer_asset_id === peer_asset_id ? { ...p, controller_player_id: controller_id } : p,
 				);
@@ -547,6 +555,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		// Plan events
 		case EventTypes.PlanPrepared: {
 			const prepared = msg.payload.plan as Plan;
+			nextPlanSeq(prepared.id);
 			const idx = ctx.plans.findIndex((p) => p.id === prepared.id);
 			ctx.plans = idx >= 0 ? ctx.plans.map((p) => (p.id === prepared.id ? prepared : p)) : [...ctx.plans, prepared];
 			// Mirror the plan onto the public record so its chip appears
@@ -907,23 +916,23 @@ function nextPlanSeq(planID: number): number {
 	return seq;
 }
 
-/**
- * Drops any refetch of this plan still out. For a `plan.resolved` the page is holding until its row
- * state arrives (#lib/handOff): an earlier fetch that lands meanwhile would read the plan resolved
- * and take its card off the screen alone. The held event fetches it again when it is applied.
- */
-export function supersedePlanFetch(planID: number) {
-	nextPlanSeq(planID);
-}
-
 function refreshPlan(ctx: WSContext, planID: number) {
 	const seq = nextPlanSeq(planID);
 	getPlan(planID)
 		.then((detail) => {
 			if (planSeq.get(planID) !== seq) return;
 			const next = detail.plan;
-			const idx = ctx.plans.findIndex((p) => p.id === planID);
-			ctx.plans = idx >= 0 ? ctx.plans.map((p) => (p.id === planID ? next : p)) : [...ctx.plans, next];
+			const patched = () =>
+				ctx.plans.some((p) => p.id === planID)
+					? ctx.plans.map((p) => (p.id === planID ? next : p))
+					: [...ctx.plans, next];
+			ctx.landRead({
+				plans: patched(),
+				// Asked again: it may have waited, and something newer spoken for the plan since.
+				apply: () => {
+					if (planSeq.get(planID) === seq) ctx.plans = patched();
+				},
+			});
 		})
 		.catch(() => {
 			// A dropped single-plan refetch would otherwise leave this client stuck
@@ -932,6 +941,81 @@ function refreshPlan(ctx: WSContext, planID: number) {
 			// plans reload (the same path a manual refresh takes) so we self-heal.
 			refreshAllPlans(ctx);
 		});
+}
+
+// The same guard for the whole list: an older list must not land over a newer one.
+let planListSent = 0;
+let planListApplied = 0;
+
+/** The list as read, except for the plans something newer has spoken for since it was asked for. */
+function mergePlans(current: Plan[], read: Plan[], since: ReadonlyMap<number, number>): Plan[] {
+	const newer = (p: Plan) => planSeq.get(p.id) !== since.get(p.id);
+	const merged = read.map((p) => (newer(p) ? (current.find((c) => c.id === p.id) ?? p) : p));
+	// A plan the socket added after the read was sent is not in it.
+	return [...merged, ...current.filter((c) => newer(c) && !read.some((p) => p.id === c.id))];
+}
+
+/**
+ * Reads the plan list and resolves to the step that puts it on the page, so a caller with other
+ * reads of its own can write them all in one go. Rejects if the read fails.
+ */
+export async function readPlans(ctx: WSContext): Promise<() => void> {
+	const sent = ++planListSent;
+	const since = new Map(planSeq);
+	const { plans } = await listPlans(ctx.gameID);
+	return () => {
+		const merged = () => mergePlans(ctx.plans, plans, since);
+		if (sent < planListApplied) return;
+		ctx.landRead({
+			plans: merged(),
+			apply: () => {
+				if (sent < planListApplied) return;
+				planListApplied = sent;
+				ctx.plans = merged();
+			},
+		});
+	};
+}
+
+// Latest-wins for the scene: a read sent before the scene ended or started must not undo it.
+let sceneSeq = 0;
+
+/** Reads the scene in play and puts it on the page. A read that fails leaves the screen alone. */
+export async function readActiveScene(ctx: WSContext): Promise<void> {
+	const seq = ++sceneSeq;
+	const data = await getActiveScene(ctx.gameID).catch(() => null);
+	if (!data || seq !== sceneSeq) return;
+	ctx.landRead({
+		turnSceneID: data.scene?.kind === 'turn' ? data.scene.id : null,
+		apply: () => {
+			if (seq !== sceneSeq) return;
+			ctx.activeScene = data.scene;
+			ctx.activeScenePeers = data.peers;
+		},
+	});
+}
+
+/**
+ * The page's resync reads the plans and the scene itself: call this as its reads go out. Every read
+ * sent before is older than what they will say, and is dropped. The returned step writes their answer
+ * and then applies whatever is still waiting, in one frame. A read sent since is newer than the
+ * resync's: whether it has landed, is waiting or is still out, it stands. A `scene` of null is a read
+ * that failed, and leaves the screen's.
+ */
+export function startResync(ctx: WSContext, flush: () => void) {
+	const sent = ++planListSent;
+	planListApplied = sent;
+	for (const planID of planSeq.keys()) nextPlanSeq(planID);
+	const since = new Map(planSeq);
+	const sceneAsked = ++sceneSeq;
+	return (plans: Plan[], scene: { scene: Scene | null; peers: ScenePeerView[] } | null) => {
+		if (planListApplied === sent) ctx.plans = mergePlans(ctx.plans, plans, since);
+		if (scene && sceneAsked === sceneSeq) {
+			ctx.activeScene = scene.scene;
+			ctx.activeScenePeers = scene.peers;
+		}
+		flush();
+	};
 }
 
 // Latest-wins guard for the active roll's fetch — the same shape as planSeq
@@ -1126,9 +1210,7 @@ function dropRollFetchOfPlan(ctx: WSContext, planID: number) {
 }
 
 function refreshAllPlans(ctx: WSContext) {
-	listPlans(ctx.gameID)
-		.then((data) => {
-			ctx.plans = data.plans;
-		})
+	readPlans(ctx)
+		.then((land) => land())
 		.catch(() => {});
 }
