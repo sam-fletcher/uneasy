@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading } from './helpers';
+import { cleanupGameAfterEach, expectHeading, visitTable } from './helpers';
 import { shot } from './helpers/fadeAudit';
 import { changes, framesOf, painted, recordFrames, slowRowState, type Frame } from './helpers/stepFrames';
 import {
@@ -60,7 +60,7 @@ async function openSlowed(
 	for (const n of SEATS) {
 		pages[n] = await g.ctx[n].newPage();
 		held[n] = await slowRowState(pages[n], GAP_MS, socket);
-		await pages[n].goto(`/table/${g.gameID}`);
+		await visitTable(pages[n], g.gameID);
 	}
 	return { pages, held };
 }
@@ -820,7 +820,7 @@ test('the next plan resolving in the same hand-off gets a card of its own', asyn
 			];
 		},
 	});
-	await carol.goto(`/table/${g.gameID}`);
+	await visitTable(carol, g.gameID);
 	// The card carries everything its panel holds: mark it, and the next plan's must not be the marked one.
 	const card = carol.locator('.plan-panel');
 	await card.evaluate((el) => el.setAttribute('data-first-plan', ''));

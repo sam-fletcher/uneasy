@@ -1,5 +1,12 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, openRecordTab, expectWaitingOn, stepHeading } from './helpers';
+import {
+	cleanupGameAfterEach,
+	expectHeading,
+	openRecordTab,
+	expectWaitingOn,
+	stepHeading,
+	visitTable,
+} from './helpers';
 import { expectRollOpen } from './helpers/roll_open';
 import {
 	seedPD,
@@ -104,7 +111,7 @@ test('preparation: the decree is written in the plan form and must not be blank'
 	expect(ended.ok(), await ended.text()).toBeTruthy();
 
 	const alice = await g.ctx.alice.newPage();
-	await alice.goto(`/table/${g.gameID}`);
+	await visitTable(alice, g.gameID);
 	await alice.getByText('Propose Decree', { exact: true }).click();
 
 	const prepare = alice.getByRole('button', { name: 'Prepare Propose Decree' });

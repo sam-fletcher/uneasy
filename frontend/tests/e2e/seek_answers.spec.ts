@@ -7,7 +7,7 @@ import {
 	type Locator,
 	type Page,
 } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, openRecordTab, stepHeading } from './helpers';
+import { cleanupGameAfterEach, expectHeading, openRecordTab, stepHeading, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import * as sa from './helpers/seek_answers';
 import * as H from './helpers/make_demands';
@@ -220,7 +220,7 @@ test('seek answers: ask → veto → re-ask → answer each reach the other side
 	// ── Open both players' tables; the resolving Seek Answers panel renders ───
 	const alice = await aliceCtx.newPage();
 	const bob = await bobCtx.newPage();
-	await Promise.all([alice.goto(`/table/${game_id}`), bob.goto(`/table/${game_id}`)]);
+	await Promise.all([visitTable(alice, game_id), visitTable(bob, game_id)]);
 
 	// Alice sees the ask form; bob waits on her.
 	const askForm = planForm(alice, 'Ask a player a question');

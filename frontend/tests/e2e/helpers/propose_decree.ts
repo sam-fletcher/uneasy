@@ -8,6 +8,7 @@ import {
 	type Page,
 } from '../fixtures';
 import { E2E } from '../baseUrl';
+import { visitTable } from '../helpers';
 
 // Setup shared by the Propose Decree specs: a three-player main-event game where
 // alice prepares the decree. Where she sits on the power track decides who is
@@ -109,7 +110,7 @@ export async function openAll(g: PDGame): Promise<Record<Who, Page>> {
 	const out = {} as Record<Who, Page>;
 	for (const n of NAMES) {
 		out[n] = await g.ctx[n].newPage();
-		await out[n].goto(`/table/${g.gameID}`);
+		await visitTable(out[n], g.gameID);
 	}
 	return out;
 }

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, tableTitle } from './helpers';
+import { cleanupGameAfterEach, tableTitle, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // The asset-news read (the blue dot, GET /seen/assets) is skipped in the Prologue,
@@ -43,7 +43,7 @@ test('the first Main Event row reads the news on the live phase change, not the 
 	const alicePage = await aliceCtx.newPage();
 	// Listen before the first load, so the page-load read is counted too.
 	const newsReads = countNewsReads(alicePage, gameID);
-	await alicePage.goto(`/table/${gameID}`);
+	await visitTable(alicePage, gameID);
 	await expect(tableTitle(alicePage)).toHaveText('Prologue · Closing');
 	// Let the page settle: its load and any resync must not have asked.
 	await alicePage.waitForTimeout(500);

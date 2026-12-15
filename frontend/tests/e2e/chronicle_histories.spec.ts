@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, waitingOnNames } from './helpers';
+import { cleanupGameAfterEach, expectHeading, waitingOnNames, visitTable } from './helpers';
 import { expectRollOpen } from './helpers/roll_open';
 import {
 	seedCHGame,
@@ -86,7 +86,7 @@ test('preparation: only the historical problem is asked, and it is required', as
 	track(g.gameID);
 	await runScene(g);
 	const alice = await g.ctx.alice.newPage();
-	await alice.goto(`/table/${g.gameID}`);
+	await visitTable(alice, g.gameID);
 
 	await alice.getByText('Chronicle Histories', { exact: true }).click();
 	const prepare = alice.getByRole('button', { name: 'Prepare Chronicle Histories' });
@@ -590,7 +590,7 @@ test("another player's mar choice reaches open panels and the clocks without a r
 test("the Buffet's Mar tab says every player chooses, the preparer included", async ({ browser }) => {
 	const { g } = await resolvingGame(browser, PHONE);
 	const alice = await g.ctx.alice.newPage();
-	await alice.goto(`/table/${g.gameID}`);
+	await visitTable(alice, g.gameID);
 	await alice.getByText('What can happen').click();
 	await alice.getByRole('tab', { name: 'Mar', exact: true }).click();
 	await expect(alice.getByText('Every player, the preparer included, chooses one of these instead')).toBeVisible();
@@ -600,7 +600,7 @@ test("the Buffet's Mar tab says every player chooses, the preparer included", as
 test('the Buffet words the take-control option as the player whose character it is deciding', async ({ browser }) => {
 	const { g } = await resolvingGame(browser, PHONE);
 	const alice = await g.ctx.alice.newPage();
-	await alice.goto(`/table/${g.gameID}`);
+	await visitTable(alice, g.gameID);
 	await alice.getByText('What can happen').click();
 	await expect(alice.getByText("decides how they act; if you can't agree, drop this option").first()).toBeVisible();
 	await expect(alice.getByText("requires that player's consent")).toHaveCount(0);

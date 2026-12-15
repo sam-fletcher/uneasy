@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, tableTitle } from './helpers';
+import { cleanupGameAfterEach, expectHeading, tableTitle, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import { claimTile, expectedOutcomes } from './helpers/prologue_claim';
 
@@ -49,7 +49,7 @@ test('a claim lands live on both screens with zero follow-up fetches', async ({ 
 
 	const alicePage = await aliceCtx.newPage();
 	const bobPage = await bobCtx.newPage();
-	await Promise.all([alicePage.goto(`/table/${game.id}`), bobPage.goto(`/table/${game.id}`)]);
+	await Promise.all([visitTable(alicePage, game.id), visitTable(bobPage, game.id)]);
 	await expect(tableTitle(alicePage)).toHaveText(/^Prologue/);
 	await expect(tableTitle(bobPage)).toHaveText(/^Prologue/);
 

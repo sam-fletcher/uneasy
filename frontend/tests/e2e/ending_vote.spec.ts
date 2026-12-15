@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, tableTitle } from './helpers';
+import { cleanupGameAfterEach, expectHeading, tableTitle, visitTable } from './helpers';
 import { paint, playerContext, resolveToken, seedGame } from './helpers/endgame';
 
 // The row 7 → 8 ending vote, read at phone width as the players see it.
@@ -41,7 +41,7 @@ test('the ending vote is two chips, the pick is bright gold, and the last vote c
 
 	const alice = await aliceCtx.newPage();
 	const bob = await bobCtx.newPage();
-	await Promise.all([alice.goto(`/table/${id}`), bob.goto(`/table/${id}`)]);
+	await Promise.all([visitTable(alice, id), visitTable(bob, id)]);
 
 	const panel = (page: typeof alice) => page.locator('.endgame-vote');
 	await expect(panel(alice)).toBeVisible();

@@ -1,5 +1,6 @@
 import { test, expect, request as pwRequest, type Browser, type BrowserContext, type Page } from '../fixtures';
 import { E2E } from '../baseUrl';
+import { visitTable } from '../helpers';
 
 // Setup shared by the Chronicle Histories specs: a three-player main-event game
 // where alice prepares and bob and carol are the other chroniclers' audience.
@@ -149,7 +150,7 @@ export async function openAll(g: CHGame): Promise<Record<Who, Page>> {
 	const out = {} as Record<Who, Page>;
 	for (const n of WHO) {
 		out[n] = await g.ctx[n].newPage();
-		await out[n].goto(`/table/${g.gameID}`);
+		await visitTable(out[n], g.gameID);
 	}
 	return out;
 }

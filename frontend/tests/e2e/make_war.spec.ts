@@ -1,6 +1,13 @@
 import { test, expect, request as pwRequest, type BrowserContext, type Page } from './fixtures';
 import { E2E } from './baseUrl';
-import { afterTwoFrames, cleanupGameAfterEach, stepHeading, expectWaitingOn, waitingOnNames } from './helpers';
+import {
+	afterTwoFrames,
+	cleanupGameAfterEach,
+	stepHeading,
+	expectWaitingOn,
+	waitingOnNames,
+	visitTable,
+} from './helpers';
 import { expectFadeSound } from './helpers/fadeAudit';
 import { slowRowState } from './helpers/stepFrames';
 import {
@@ -94,7 +101,7 @@ test('declaring war: enemies and a casus belli are both required, and the declar
 	const g = await game(browser);
 	await runScene(g);
 	const alice = await g.ctx.alice.newPage();
-	await alice.goto(`/table/${g.gameID}`);
+	await visitTable(alice, g.gameID);
 
 	await alice.getByText('Make War', { exact: true }).click();
 	const prepare = alice.getByRole('button', { name: 'Prepare Make War' });

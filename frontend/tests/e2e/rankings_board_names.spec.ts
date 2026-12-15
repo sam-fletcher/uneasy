@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from './fixtures';
-import { cleanupGameAfterEach, tableTitle } from './helpers';
+import { cleanupGameAfterEach, tableTitle, visitTable } from './helpers';
 import { PHONE, playerContext, playShakeUpToEnd, seedGame } from './helpers/endgame';
 import { claimTile, seatPlayers, seedPrologueLastClaim } from './helpers/prologue_claim';
 
@@ -41,7 +41,7 @@ test("the Prologue's live board and its closing name each player in their colour
 	track(gameID);
 	const seats = await seatPlayers(browser, players, PHONE);
 	const { page } = seats.alice;
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	await podium(page).click();
 	await expectColouredNames(page.getByRole('dialog'), 'the sheet, mid-round');
 
@@ -62,7 +62,7 @@ test("the main event's Now and After boards name each player in their colour", a
 	track(gameID);
 	const ctx = await playerContext(browser, 'alice');
 	const page = await ctx.newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	await podium(page).click();
 	const sheet = page.getByRole('dialog');
 	await expectColouredNames(sheet, 'Now');
@@ -86,7 +86,7 @@ test('the end screen names each player in their colour', async ({ browser }) => 
 	await playShakeUpToEnd((n) => ctxs[n].request, seeded.game_id, seeded.players);
 
 	const page = await ctxs.alice.newPage();
-	await page.goto(`/table/${seeded.game_id}`);
+	await visitTable(page, seeded.game_id);
 	await expect(tableTitle(page)).toHaveText('Game over');
 	await expectColouredNames(recap(page), 'the end screen');
 	for (const ctx of Object.values(ctxs)) await ctx.close();

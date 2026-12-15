@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane, tableTitle } from './helpers';
+import { cleanupGameAfterEach, openPane, tableTitle, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import { seedWarGame, runScene, declareWar, revealFaces, closeContextsAfterEach } from './helpers/make_war';
 import { playTurnScene } from './helpers/turn_scene';
@@ -41,7 +41,7 @@ async function openTable(browser: Browser, viewport: { width: number; height: nu
 	// Alice has the focus, so the Play pane asks for her scene ideas. Wait for that answer: a test that moves
 	// the turn on through the API while it is still out gets a 403 back, and the guard fails it.
 	const ideas = page.waitForResponse('**/scene-ideas');
-	await page.goto(`/table/${tableId}`);
+	await visitTable(page, tableId);
 	await ideas;
 	await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 	return { ctx, page, tableId: tableId as number };
@@ -178,7 +178,7 @@ test('Laws: an edit is new to everyone but the editor, live', async ({ browser }
 	const bobCtx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
 	await bobCtx.request.post('/api/dev/login?username=bob');
 	const bobPage = await bobCtx.newPage();
-	await bobPage.goto(`/table/${tableId}`);
+	await visitTable(bobPage, tableId);
 	await expect(tableTitle(bobPage)).toHaveText(/^Row\s+\d+/);
 	await openPane(bobPage, 'Public Record');
 	await recordChips(bobPage).getByRole('button', { name: /Laws/ }).click();
@@ -330,7 +330,7 @@ test('phone: a sheet opens even when the pane it belongs to is another tab', asy
 	const { game } = await (await ctx.request.post('/api/tables')).json();
 	track(game.id);
 	const page = await ctx.newPage();
-	await page.goto(`/table/${game.id}`);
+	await visitTable(page, game.id);
 	await expect(tableTitle(page)).toHaveText('Lobby');
 	await expect(chatColumn(page)).toBeHidden();
 
@@ -359,7 +359,7 @@ for (const [name, viewport] of [
 		await revealFaces(g, { alice: 2, bob: 3 });
 
 		const page = await g.ctx.alice.newPage();
-		await page.goto(`/table/${g.gameID}`);
+		await visitTable(page, g.gameID);
 		await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 
 		// The old header button is gone; the band is inside Play, above the plan.

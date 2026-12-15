@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, visitTable } from './helpers';
 import { seedWarGame, runScene, closeContextsAfterEach } from './helpers/make_war';
 
 // An open rumor may be left unwritten at preparation (book p.59: the text is asked for then only
@@ -22,8 +22,8 @@ test('an open rumor is prepared blank and stated at the pre-roll; a secret one s
 
 	const alice = await g.ctx.alice.newPage();
 	const carol = await g.ctx.carol.newPage();
-	await alice.goto(`/table/${g.gameID}`);
-	await carol.goto(`/table/${g.gameID}`);
+	await visitTable(alice, g.gameID);
+	await visitTable(carol, g.gameID);
 
 	await alice.getByText('Spread Rumors', { exact: true }).click();
 	await alice.getByRole('button', { name: 'bob', exact: true }).first().click();

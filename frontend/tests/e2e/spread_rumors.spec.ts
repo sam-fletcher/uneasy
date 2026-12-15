@@ -7,7 +7,7 @@ import {
 	type BrowserContext,
 	type Page,
 } from './fixtures';
-import { cleanupGameAfterEach, expectHeading } from './helpers';
+import { cleanupGameAfterEach, expectHeading, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import { expectRollOpen } from './helpers/roll_open';
 import { playTurnScene } from './helpers/turn_scene';
@@ -161,7 +161,7 @@ async function forceRoll(ctx: APIRequestContext, rollID: number, outcome: 'make'
 
 async function view(ctx: BrowserContext, gameID: number): Promise<Page> {
 	const page = await ctx.newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	return page;
 }
 

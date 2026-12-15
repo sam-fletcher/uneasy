@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from './fixtures';
-import { animationsDone, cleanupGameAfterEach, openPane, tableTitle } from './helpers';
+import { animationsDone, cleanupGameAfterEach, openPane, tableTitle, visitTable } from './helpers';
 import { claimTile, claimTurns, openPrologue, seatPlayers, seedPrologueLastClaim } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
 
@@ -52,7 +52,7 @@ test('the heading carries no number, and an opened Titles tile leads with its ow
 }) => {
 	const { gameID, seats } = await openPrologue(browser, track, PHONE);
 	const { alice } = seats;
-	await alice.page.goto(`/table/${gameID}`);
+	await visitTable(alice.page, gameID);
 	const titles = alice.page.getByRole('button', { name: /^Titles/ });
 	await expect(titles).toBeVisible();
 	await expect(titles).not.toContainText(/\+\d/);
@@ -70,7 +70,7 @@ test('the heading carries no number, and an opened Titles tile leads with its ow
 test('the longest own row fits on one line at 375px beside the podium and its number', async ({ browser }) => {
 	const { gameID, seats } = await openPrologue(browser, track, PHONE);
 	const { alice } = seats;
-	await alice.page.goto(`/table/${gameID}`);
+	await visitTable(alice.page, gameID);
 	for (const [sheet, word] of [
 		['Titles', 'An artifact no claim can take'],
 		['Hailing From', 'A holding no claim can take'],
@@ -104,7 +104,7 @@ test("right after alice's claim: the podium is unfaded beside bob's copy, and it
 }) => {
 	const { gameID, seats } = await openPrologue(browser, track, PHONE);
 	const { alice, bob } = seats;
-	await Promise.all([alice.page.goto(`/table/${gameID}`), bob.page.goto(`/table/${gameID}`)]);
+	await Promise.all([visitTable(alice.page, gameID), visitTable(bob.page, gameID)]);
 	await expect(tableTitle(alice.page)).toHaveText('Prologue · Round 1');
 	// From the first round, before anyone has claimed: the podium is there, and the sheet is a board.
 	await expect(podiumOf(alice.page)).toBeVisible();
@@ -158,7 +158,7 @@ test("right after alice's claim: the podium is unfaded beside bob's copy, and it
 test("a claim's broadcast lands while the sheet is open: the board updates in place", async ({ browser }) => {
 	const { gameID, seats } = await openPrologue(browser, track, PHONE);
 	const { alice, bob } = seats;
-	await Promise.all([alice.page.goto(`/table/${gameID}`), bob.page.goto(`/table/${gameID}`)]);
+	await Promise.all([visitTable(alice.page, gameID), visitTable(bob.page, gameID)]);
 	await expect(tableTitle(bob.page)).toHaveText('Prologue · Round 1');
 	// Opening the sheet asks the server for a fresh board (a dropped socket would have left a stale one).
 	// The page's own load is done once the categories have drawn.
@@ -182,7 +182,7 @@ test("a round ends while the sheet is open: it follows the new round and shows t
 }) => {
 	const { gameID, seats } = await openPrologue(browser, track, PHONE);
 	const { alice, bob } = seats;
-	await Promise.all([alice.page.goto(`/table/${gameID}`), bob.page.goto(`/table/${gameID}`)]);
+	await Promise.all([visitTable(alice.page, gameID), visitTable(bob.page, gameID)]);
 	await expect(tableTitle(bob.page)).toHaveText('Prologue · Round 1');
 	await podiumOf(bob.page).click();
 	const sheet = sheetOf(bob.page);
@@ -211,7 +211,7 @@ test('a claimed tile reads "held by", and no board line says who is level while 
 	const { gameID, seats } = await openPrologue(browser, track, PHONE);
 	const { alice, bob } = seats;
 	const reads = cardsReads(bob.page, gameID);
-	await Promise.all([alice.page.goto(`/table/${gameID}`), bob.page.goto(`/table/${gameID}`)]);
+	await Promise.all([visitTable(alice.page, gameID), visitTable(bob.page, gameID)]);
 	await claimTile(alice.ctx.request, gameID, alice.id, 'titles', 'The Monarch', 'a');
 
 	await bob.page.getByRole('button', { name: /^Titles/ }).click();
@@ -256,7 +256,7 @@ test('the closing: the podium stays, and its sheet is the final board with the o
 	track(gameID);
 	const seats = await seatPlayers(browser, players, PHONE);
 	const { alice } = seats;
-	await alice.page.goto(`/table/${gameID}`);
+	await visitTable(alice.page, gameID);
 	const sheets = await (await alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
 	const last = Object.values(seats).find((s) => s.id === sheets.current_player_id)!;
 	await claimTile(last.ctx.request, gameID, last.id, 'titles', 'The Heretic', 'last');

@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, tableTitle } from './helpers';
+import { cleanupGameAfterEach, expectHeading, tableTitle, visitTable } from './helpers';
 import { paint, playerContext } from './helpers/endgame';
 
 // The lobby, at phone width, for the host and a guest.
@@ -23,7 +23,7 @@ test('the lobby: a verdict with no frame, and an Invite button that is filled un
 	const link = new RegExp(`/join/${game.join_code}$`);
 
 	const alice = await aliceCtx.newPage();
-	await alice.goto(`/table/${game.id}`);
+	await visitTable(alice, game.id);
 	await expect(tableTitle(alice)).toHaveText('Lobby');
 
 	// Alone, the host can only invite: Invite is the filled button, first, and
@@ -66,7 +66,7 @@ test('the lobby: a verdict with no frame, and an Invite button that is filled un
 			(window as unknown as { shared: ShareData[] }).shared.push(data ?? {});
 		};
 	});
-	await bob.goto(`/table/${game.id}`);
+	await visitTable(bob, game.id);
 	await expectHeading(bob, 'Waiting on alice. Start the Prologue');
 	await expect(bob.getByText('No one can join once it starts, so chase up anyone missing.')).toBeVisible();
 	await expect(bob.locator('.lobby .action-btn.primary')).toHaveCount(0);

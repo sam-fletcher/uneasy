@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // The preparation step is twelve disclosure rows plus a Refresh row. Refresh is the
@@ -57,8 +57,8 @@ test('Refresh is a row: pick a leveraged asset, refresh it, and focus moves on',
 
 	const alice = await aliceCtx.newPage();
 	const bob = await bobCtx.newPage();
-	await alice.goto(`/table/${gameID}`);
-	await bob.goto(`/table/${gameID}`);
+	await visitTable(alice, gameID);
+	await visitTable(bob, gameID);
 
 	// The row counts the most that could be refreshed, for the focus player and a watcher alike.
 	const aliceRow = alice.locator('#plan-row-refresh');
@@ -120,7 +120,7 @@ test('a failed eligibility load still leaves Refresh, and Try again loads the ro
 	await page.route('**/plan-eligibility', (route) =>
 		fail ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }) : route.continue(),
 	);
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 
 	await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
 	await expect(page.getByRole('button', { name: /^Refresh \d asset/ })).toBeVisible();
@@ -170,7 +170,7 @@ test('row 3: the help row is shut above the plans, and the › row is gone', asy
 	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
 	await ctx.request.post('/api/dev/login?username=alice');
 	const page = await ctx.newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 
 	const help = page.getByRole('button', { name: HELP });
 	await expect(help).toBeVisible();
@@ -192,7 +192,7 @@ test('a watcher can open the help row too', async ({ browser }) => {
 	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
 	await ctx.request.post('/api/dev/login?username=bob');
 	const page = await ctx.newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 
 	await page.getByRole('button', { name: HELP }).click();
 	await expect(page.locator('#prep-help-body').getByText('Prepare or refresh.')).toBeVisible();
@@ -204,7 +204,7 @@ test('row 13: no help row', async ({ browser }) => {
 	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
 	await ctx.request.post('/api/dev/login?username=alice');
 	const page = await ctx.newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 
 	await expect(page.getByRole('button', { name: /^Spread Rumors/ })).toBeVisible();
 	await expect(page.getByRole('button', { name: HELP })).toHaveCount(0);

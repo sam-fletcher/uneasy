@@ -1,5 +1,13 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
-import { afterTwoFrames, cleanupGameAfterEach, openPane, openTones, tableTitle, watchFrames } from './helpers';
+import {
+	afterTwoFrames,
+	cleanupGameAfterEach,
+	openPane,
+	openTones,
+	tableTitle,
+	watchFrames,
+	visitTable,
+} from './helpers';
 import { E2E } from './baseUrl';
 
 // The blue dot on the Tones row of the chat header (migration 068). When one
@@ -53,7 +61,7 @@ async function setup(browser: Browser) {
 	const alice = await aliceCtx.newPage();
 	const aliceFrames = watchFrames(alice);
 	const bob = await bobCtx.newPage();
-	await Promise.all([alice.goto(`/table/${game.id}`), bob.goto(`/table/${game.id}`)]);
+	await Promise.all([visitTable(alice, game.id), visitTable(bob, game.id)]);
 	await Promise.all([expect(tableTitle(alice)).toBeVisible(), expect(tableTitle(bob)).toBeVisible()]);
 	return { gameID: game.id as number, alice, aliceFrames, bob };
 }

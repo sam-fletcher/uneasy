@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type Browser, type Page } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import * as MD from './helpers/make_demands';
 import { playTurnScene } from './helpers/turn_scene';
@@ -82,7 +82,7 @@ test('spread rumors: a rumor whose subject was destroyed pauses for the preparer
 	const pa = await pageAs(browser, gameID, 'alice');
 	const pb = await pageAs(browser, gameID, 'bob');
 	const pc = await pageAs(browser, gameID, 'carol');
-	for (const p of [pa, pb, pc]) await p.goto(`/table/${gameID}`);
+	for (const p of [pa, pb, pc]) await visitTable(p, gameID);
 
 	// The preparer is told what happened and asked for a new subject; nothing else is offered.
 	const panel = pa.locator('.reaim');
@@ -150,7 +150,7 @@ test('make demands: the demand offers the plans it can still be aimed at, picked
 				});
 			}
 		});
-		await p.goto(`/table/${f.gameID}`);
+		await visitTable(p, f.gameID);
 		return p;
 	};
 

@@ -1,5 +1,5 @@
 import { test, expect, type APIResponse, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading } from './helpers';
+import { cleanupGameAfterEach, expectHeading, visitTable } from './helpers';
 import {
 	seedECGame,
 	runScene,
@@ -74,7 +74,7 @@ test('preparation: the target peer is picked from the target player', async ({ b
 	track(g.gameID);
 	await runScene(g);
 	const alice = await g.ctx.alice.newPage();
-	await alice.goto(`/table/${g.gameID}`);
+	await visitTable(alice, g.gameID);
 
 	await alice.getByText('Exchange Courtiers', { exact: true }).click();
 

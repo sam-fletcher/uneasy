@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { cleanupGameAfterEach, stepHeading } from './helpers';
+import { cleanupGameAfterEach, stepHeading, visitTable } from './helpers';
 import { playerContext, seedGame } from './helpers/endgame';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 
@@ -35,7 +35,7 @@ test('a main-character choice is a faded copy for everyone but the player who mu
 	const pages = Object.fromEntries(
 		await Promise.all(Object.entries(ctx).map(async ([n, c]) => [n, await c.newPage()] as const)),
 	);
-	await Promise.all(Object.values(pages).map((p) => p.goto(`/table/${seeded.game_id}`)));
+	await Promise.all(Object.values(pages).map((p) => visitTable(p, seeded.game_id)));
 
 	await expect(stepHeading(pages.alice)).toContainText('Your move');
 	await expect(stepHeading(pages.bob)).toContainText('Waiting on alice');

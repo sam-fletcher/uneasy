@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { cleanupGameAfterEach, tableTitle } from './helpers';
+import { cleanupGameAfterEach, tableTitle, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // The disclosure standard in a real browser: what a render can't show is a press.
@@ -23,7 +23,7 @@ test('the Prologue: a claim step and a category row open and shut, and the Ranki
 	await ctx.request.post(`/api/tables/${game.id}/start-prologue`);
 
 	const page = await ctx.newPage();
-	await page.goto(`/table/${game.id}`);
+	await visitTable(page, game.id);
 	await expect(tableTitle(page)).toHaveText(/^Prologue/);
 
 	// The Rankings row is a link, not a disclosure: it opens the title bar's sheet, over the page.
@@ -87,7 +87,7 @@ test('a claim step keeps its reroll position and what was typed when another ste
 	await ctx.request.post(`/api/tables/${game.id}/start-prologue`);
 
 	const page = await ctx.newPage();
-	await page.goto(`/table/${game.id}`);
+	await visitTable(page, game.id);
 	await expect(tableTitle(page)).toHaveText(/^Prologue/);
 
 	const sheets = await (await ctx.request.get(`/api/tables/${game.id}/prologue/sheets`)).json();

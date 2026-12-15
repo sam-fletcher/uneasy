@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, stepHeading, tableTitle } from './helpers';
+import { cleanupGameAfterEach, expectHeading, stepHeading, tableTitle, visitTable } from './helpers';
 import { claimTile, claimTurns, openPrologue as openTable, openSeededChoosing } from './helpers/prologue_claim';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 
@@ -38,7 +38,7 @@ test('choosing: the chooser has their own live screen, everyone else a grey iner
 	const { gameID, seats } = await openSeeded(browser, { round: 2, claims: 1 });
 	// alice has claimed and watches the first of them (bob); bob and carol each have their own live screen.
 	const { alice, bob, carol } = seats;
-	await Promise.all(Object.values(seats).map((s) => s.page.goto(`/table/${gameID}`)));
+	await Promise.all(Object.values(seats).map((s) => visitTable(s.page, gameID)));
 	await expectHeading(bob.page, 'Your move · also carol. Choose a tile');
 	await expectHeading(carol.page, 'Your move · also bob. Choose a tile');
 	await expectHeading(alice.page, 'Waiting on bob and carol. Choose a tile');
@@ -117,7 +117,7 @@ test('choosing: the chooser has their own live screen, everyone else a grey iner
 async function openClaimForm(browser: Browser) {
 	const { gameID, seats } = await openSeeded(browser, { round: 2, claims: 1 });
 	const { bob } = seats;
-	await Promise.all(Object.values(seats).map((s) => s.page.goto(`/table/${gameID}`)));
+	await Promise.all(Object.values(seats).map((s) => visitTable(s.page, gameID)));
 	await expectHeading(bob.page, 'Your move · also carol. Choose a tile');
 	const sheets = await (await bob.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
 	const sheet = sheets.sheets.find((s: { type: string }) => s.type === 'hailing_from');
@@ -220,7 +220,7 @@ test('choosing: a watcher follows the round as claims land', async ({ browser })
 	const { gameID, seats } = await openPrologue(browser);
 	await claimTurns(gameID, seats, 3);
 	const { alice, bob, carol } = seats;
-	await Promise.all(Object.values(seats).map((s) => s.page.goto(`/table/${gameID}`)));
+	await Promise.all(Object.values(seats).map((s) => visitTable(s.page, gameID)));
 	// Round 1 is over: round 2 is open to all three at once, and nobody watches.
 	for (const s of [alice, bob, carol]) await expect(stepHeading(s.page)).toContainText('Your move');
 	// The round is the title bar's, and the status line holds no round and no count.

@@ -8,7 +8,7 @@ import {
 	type Page,
 } from '../fixtures';
 import { E2E } from '../baseUrl';
-import { deleteGame } from '../helpers';
+import { deleteGame, visitTable } from '../helpers';
 import { playTurnScene } from './turn_scene';
 
 // Setup shared by the Make Demands specs. Three players: alice prepares the
@@ -229,7 +229,7 @@ export async function openPages(
 		disposables.push({ dispose: () => c.close() });
 		await c.request.post(`/api/dev/login?username=${n}`);
 		pages[n] = await c.newPage();
-		await pages[n].goto(`/table/${f.gameID}`);
+		await visitTable(pages[n], f.gameID);
 	}
 	return pages;
 }

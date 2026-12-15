@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, visitTable } from './helpers';
 import { seedWarGame, runScene, closeContextsAfterEach } from './helpers/make_war';
 
 // Spread Rumors preparation: a rumor's text is never streamed to the table as it is typed.
@@ -41,8 +41,8 @@ test("a rumor's text is never sent to a watcher: typed first, ticked after, or u
 			if (s.includes('"prepare_plan.draft"')) drafts.push(s);
 		}),
 	);
-	await alice.goto(`/table/${g.gameID}`);
-	await carol.goto(`/table/${g.gameID}`);
+	await visitTable(alice, g.gameID);
+	await visitTable(carol, g.gameID);
 
 	await alice.getByText('Spread Rumors', { exact: true }).click();
 	await alice.getByRole('button', { name: 'bob', exact: true }).first().click();

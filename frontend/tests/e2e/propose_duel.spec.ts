@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type BrowserContext, type Locator, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, stepHeading } from './helpers';
+import { cleanupGameAfterEach, expectHeading, stepHeading, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import {
 	cleanupDuelsAfterEach,
@@ -156,7 +156,7 @@ test('propose duel: setup → staking → bouts → final roll → settles itsel
 	// ── Open both players' tables; the resolving duel panel auto-renders ─────
 	const alice = await aliceCtx.newPage();
 	const bob = await bobCtx.newPage();
-	await Promise.all([alice.goto(`/table/${game_id}`), bob.goto(`/table/${game_id}`)]);
+	await Promise.all([visitTable(alice, game_id), visitTable(bob, game_id)]);
 
 	// Setup phase: each duellist commits their single staked peer. Alice's
 	// stake stays hidden from bob until he also commits, then → bouts.

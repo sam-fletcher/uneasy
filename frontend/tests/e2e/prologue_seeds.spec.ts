@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, tableTitle } from './helpers';
+import { cleanupGameAfterEach, expectHeading, tableTitle, visitTable } from './helpers';
 import {
 	claimTile,
 	claimTurns,
@@ -24,7 +24,7 @@ test('prologue_choosing: round 2, one claim in, and the claims carry on from the
 	track(gameID);
 	const seats = await seatPlayers(browser, players, PHONE);
 	const { alice, bob, carol } = seats;
-	await Promise.all(Object.values(seats).map((s) => s.page.goto(`/table/${gameID}`)));
+	await Promise.all(Object.values(seats).map((s) => visitTable(s.page, gameID)));
 
 	// Round 1 is done and alice has claimed in round 2: bob and carol still owe their claim, at once.
 	await expect(tableTitle(bob.page)).toHaveText('Prologue · Round 2');
@@ -52,7 +52,7 @@ test('prologue_choosing: the default is round 1 with one claim in', async ({ bro
 	const { gameID, players } = await seedPrologueChoosing(['alice', 'bob']);
 	track(gameID);
 	const seats = await seatPlayers(browser, players, PHONE);
-	await Promise.all(Object.values(seats).map((s) => s.page.goto(`/table/${gameID}`)));
+	await Promise.all(Object.values(seats).map((s) => visitTable(s.page, gameID)));
 	await expect(tableTitle(seats.bob.page)).toHaveText('Prologue · Round 1');
 	await expectHeading(seats.bob.page, 'Your move. Choose a tile');
 	await expectHeading(seats.alice.page, 'Waiting on bob. Choose a tile');
@@ -68,7 +68,7 @@ test('prologue_last_claim: round 3 with one claim left, and that claim ranks the
 	const { alice, bob } = seats;
 	const before = await (await alice.ctx.request.get(`/api/tables/${gameID}`)).json();
 	expect(before.game.prologue_ranking_step).toBeNull();
-	await Promise.all(Object.values(seats).map((s) => s.page.goto(`/table/${gameID}`)));
+	await Promise.all(Object.values(seats).map((s) => visitTable(s.page, gameID)));
 	await expect(tableTitle(alice.page)).toHaveText('Prologue · Round 3');
 	await shot(alice.page, 'seed-last-claim-alice');
 	await shot(bob.page, 'seed-last-claim-bob');

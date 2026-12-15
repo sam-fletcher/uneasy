@@ -1,6 +1,6 @@
 import { test, expect, request as pwRequest, type Browser, type Locator, type Page } from './fixtures';
 import { E2E } from './baseUrl';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, visitTable } from './helpers';
 import { openSeededChoosing, seatPlayers, seedPrologueChoosing } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
 
@@ -128,7 +128,7 @@ async function playerPage(browser: Browser, name: string, gameID: number, viewpo
 	const ctx = await browser.newContext({ baseURL: E2E, viewport });
 	await ctx.request.post(`/api/dev/login?username=${name}`);
 	const page = await ctx.newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	return { ctx, page };
 }
 
@@ -143,7 +143,7 @@ async function openRetinue(page: Page, name: string) {
 test('the choosing screen: the mark is beside the instruction, 44×44, and opens Rankings', async ({ browser }) => {
 	const { gameID, seats } = await openSeededChoosing(browser, track, PHONE, { round: 2, claims: 1 });
 	const { alice, bob } = seats;
-	await Promise.all([alice.page.goto(`/table/${gameID}`), bob.page.goto(`/table/${gameID}`)]);
+	await Promise.all([visitTable(alice.page, gameID), visitTable(bob.page, gameID)]);
 	const status = bob.page.locator('.choice-status');
 	await expect(status).toContainText('Claim one tile from any category.');
 
@@ -210,7 +210,7 @@ test('the claim sheet: Help opens over it, on Assets, and closing Help leaves th
 	const { gameID, seats } = await openSeededChoosing(browser, track, PHONE, { round: 2, claims: 1 });
 	const { bob } = seats;
 	const page = bob.page;
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	await expect(page.locator('.choice-status')).toContainText('Claim one tile from any category.');
 
 	const claim = await openClaimSheet(page);
@@ -274,7 +274,7 @@ test('a real double tap on a mark is never two Helps, and leaves the history lev
 }) => {
 	const { gameID, seats } = await openSeededChoosing(browser, track, PHONE, { round: 2, claims: 1 });
 	const page = seats.bob.page;
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	const claim = await openClaimSheet(page);
 
 	// The second tap may land on Help's scrim and close it, or before it is drawn: which is not the point.
@@ -298,7 +298,7 @@ test('on two columns, Help over the claim sheet covers the whole screen, as the 
 	track(gameID);
 	const seats = await seatPlayers(browser, players, { width: 900, height: 800 });
 	const page = seats.bob.page;
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	const claim = await openClaimSheet(page);
 	await claim.getByRole('button', { name: 'Help: assets' }).first().click();
 	await expect(helpSheet(page)).toBeVisible();
@@ -324,7 +324,7 @@ test('the Closing\'s title form, "The title, in your words", has the mark too', 
 	const { game_id: gameID } = await res.json();
 	track(gameID);
 	const page = await ctx.newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 
 	await page.locator('.title-chip').first().click();
 	const label = page.locator('.acf-label-row', { hasText: 'The title, in your words' });
@@ -465,7 +465,7 @@ test('the lobby\'s "Skim the basic rules" row opens Help on its first tab, not a
 	const { game } = await (await ctx.request.post('/api/tables')).json();
 	track(game.id);
 	const page = await ctx.newPage();
-	await page.goto(`/table/${game.id}`);
+	await visitTable(page, game.id);
 	await page.getByRole('button', { name: /Skim the basic rules/ }).click();
 	await expect(helpSheet(page)).toBeVisible();
 	await expect(helpTab(page)).toHaveText('Goal');

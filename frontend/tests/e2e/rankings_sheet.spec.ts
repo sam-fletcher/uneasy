@@ -1,5 +1,12 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
-import { animationsDone, cleanupGameAfterEach, serverHasCaughtUp, tableTitle, watchFrames } from './helpers';
+import {
+	animationsDone,
+	cleanupGameAfterEach,
+	serverHasCaughtUp,
+	tableTitle,
+	watchFrames,
+	visitTable,
+} from './helpers';
 import { E2E } from './baseUrl';
 import { closeContextsAfterEach } from './helpers/make_war';
 
@@ -28,7 +35,7 @@ async function openTable(browser: Browser, body: Record<string, unknown>, viewpo
 	const { game_id: tableId } = await seed.json();
 	track(tableId);
 	const page = await ctx.newPage();
-	await page.goto(`/table/${tableId}`);
+	await visitTable(page, tableId);
 	await expect(tableTitle(page)).toHaveText(/\S/);
 	return { ctx, page };
 }
@@ -183,7 +190,7 @@ async function deviceFor(browser: Browser, tableId: number, as: string) {
 	expect((await ctx.request.post(`/api/dev/login?username=${as}`)).ok()).toBeTruthy();
 	const page = await ctx.newPage();
 	const frames = watchFrames(page);
-	await page.goto(`/table/${tableId}`);
+	await visitTable(page, tableId);
 	await expect(tableTitle(page)).toHaveText(/\S/);
 	return { ctx, page, frames };
 }

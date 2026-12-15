@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane, openRecordTab, tableTitle } from './helpers';
+import { cleanupGameAfterEach, openPane, openRecordTab, tableTitle, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // The Public Record pane's contents: the Events list (a line per plan or scene,
@@ -24,7 +24,7 @@ async function openTable(browser: Browser, seed: Seed, as = 'alice') {
 	const tableId = body.game_id as number;
 	track(tableId);
 	const page = await ctx.newPage();
-	await page.goto(`/table/${tableId}`);
+	await visitTable(page, tableId);
 	await expect(tableTitle(page)).not.toHaveText('');
 	return { ctx, page, tableId, players: body.players as { id: number; display_name: string }[] };
 }
@@ -292,7 +292,7 @@ test('Laws: your own edit is not new to you, and only the writer gets Edit', asy
 	const bobCtx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
 	expect((await bobCtx.request.post('/api/dev/login?username=bob')).ok()).toBeTruthy();
 	const bobPage = await bobCtx.newPage();
-	await bobPage.goto(`/table/${tableId}`);
+	await visitTable(bobPage, tableId);
 	await expect(tableTitle(bobPage)).not.toHaveText('');
 	await openRecordTab(bobPage, 'Laws');
 	const bobEntry = bobPage.locator('.laws-rumors .lr-item').first();

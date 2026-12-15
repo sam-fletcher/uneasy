@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type Browser, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane, stepHeading } from './helpers';
+import { cleanupGameAfterEach, openPane, stepHeading, visitTable } from './helpers';
 import * as sa from './helpers/seek_answers';
 import { E2E } from './baseUrl';
 import { expectFadeSound, fadeOf } from './helpers/fadeAudit';
@@ -101,7 +101,7 @@ test('scene setup: the focus player fills it in; a watcher sees the same form, m
 	browser,
 }) => {
 	const t = await setUp(browser);
-	await Promise.all([t.alice, t.bob].map((s) => s.page.goto(`/table/${t.gameID}`)));
+	await Promise.all([t.alice, t.bob].map((s) => visitTable(s.page, t.gameID)));
 	const { alice, bob } = t;
 
 	// ── The step ──────────────────────────────────────────────────────────────
@@ -217,7 +217,7 @@ test('the opening scene asks for a time in words, not chips', async ({ browser }
 	await fixture.dispose();
 
 	const alice = await seat(browser, 'alice');
-	await alice.page.goto(`/table/${gameID}`);
+	await visitTable(alice.page, gameID);
 	await expect(form(alice.page)).toBeVisible({ timeout: 10_000 });
 	await expect(form(alice.page).locator('.chips .chip')).toHaveCount(0);
 	const when = alice.page.getByLabel('When the scene opens');
@@ -245,7 +245,7 @@ test('the opening scene asks for a time in words, not chips', async ({ browser }
 
 test('an open row rerolls its idea, and a watcher sees each one the focus player lands on', async ({ browser }) => {
 	const t = await setUp(browser);
-	await Promise.all([t.alice, t.bob].map((s) => s.page.goto(`/table/${t.gameID}`)));
+	await Promise.all([t.alice, t.bob].map((s) => visitTable(s.page, t.gameID)));
 	const shown = (s: Seat) => form(s.page).locator('.idea:not(.ghost)');
 	await expect(shown(t.alice)).toContainText('Set a scene', { timeout: 10_000 });
 	const reroll = form(t.alice.page).getByRole('button', { name: 'Another scene idea' });
@@ -299,7 +299,7 @@ test('scene details: everyone reads the scene as a sentence of cards; the focus 
 	const t = await setUp(browser);
 	const { alice, bob, carol } = t;
 	await startScene(t);
-	await Promise.all([alice, bob, carol].map((s) => s.page.goto(`/table/${t.gameID}`)));
+	await Promise.all([alice, bob, carol].map((s) => visitTable(s.page, t.gameID)));
 
 	// ── The scene, as alice (focus) ──────────────────────────────────────────
 	await expect(stepHeading(alice.page)).toContainText('Your move', { timeout: 10_000 });
@@ -381,7 +381,7 @@ test('claiming in chat: the speaker list offers the peers nobody plays; the pick
 	const t = await setUp(browser);
 	const { alice, bob, carol } = t;
 	await startScene(t);
-	await Promise.all([alice, bob, carol].map((s) => s.page.goto(`/table/${t.gameID}`)));
+	await Promise.all([alice, bob, carol].map((s) => visitTable(s.page, t.gameID)));
 	for (const s of [alice, bob, carol]) await openPane(s.page, 'Chat');
 
 	// The focus player can't claim: her list has no such part (she may not even have a list).
@@ -420,7 +420,7 @@ test('claiming in chat: when two players claim the same peer, the one who loses 
 	const t = await setUp(browser);
 	const { alice, bob, carol } = t;
 	const { vell, sceneID } = await startScene(t);
-	await Promise.all([alice, bob, carol].map((s) => s.page.goto(`/table/${t.gameID}`)));
+	await Promise.all([alice, bob, carol].map((s) => visitTable(s.page, t.gameID)));
 	await openPane(carol.page, 'Chat');
 	const carolChat = chatOf(carol.page);
 

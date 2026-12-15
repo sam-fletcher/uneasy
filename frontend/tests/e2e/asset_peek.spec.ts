@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type Browser, type Locator, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane } from './helpers';
+import { cleanupGameAfterEach, openPane, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import { claimTile, openPrologue } from './helpers/prologue_claim';
 import {
@@ -53,7 +53,7 @@ async function takeSheet(browser: Browser, viewport = PHONE) {
 		await claimTile(seats[n].ctx.request, gameID, seats[n].id, 'hailing_from', t[n].name, t[n].id);
 	}
 	const { page } = seats.alice;
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	await page.getByRole('button', { name: /^Hailing From/ }).click();
 	await page.locator(`[data-tile-key="hailing_from::${t.take.id}"]`).click();
 	await page.getByRole('button', { name: 'Claim this tile' }).click();
@@ -227,7 +227,7 @@ async function sceneChat(browser: Browser, notes = 1) {
 	await say({ body: `Ask <@a:${wrenID}> about it.` });
 
 	const page = await ctx.newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	await openPane(page, 'Chat');
 	const chat = page.locator('[aria-label="Chat"]');
 	const message = (text: string) => chat.locator('.message').filter({ hasText: text });
@@ -602,7 +602,7 @@ test('a phone: a tap shows a whole chip, on a row at the top edge of the feed to
 	const phone = await browser.newContext({ baseURL: E2E, viewport: PHONE, hasTouch: true, isMobile: true });
 	await phone.request.post('/api/dev/login?username=alice');
 	const page = await phone.newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	await openPane(page, 'Chat');
 	const chat = page.locator('[aria-label="Chat"]');
 	const rows = {
@@ -759,7 +759,7 @@ test('a law another player wrote and a tone they set are in the card, with no on
 	const mine = of('titles').find((t) => !shares(t, law))!;
 
 	const { page } = seats.alice;
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	await page.getByRole('button', { name: /^Titles/ }).click();
 	await page.locator(`[data-tile-key="titles::${mine.id}"]`).click();
 	await page.getByRole('button', { name: 'Claim this tile' }).click();
@@ -815,8 +815,8 @@ async function rumorToState(browser: Browser) {
 	expect(prep.ok(), await prep.text()).toBeTruthy();
 	const planID = (await prep.json()).plan.id;
 	await req.post('/api/dev/advance-row', { data: { plan_id: planID } });
-	await alice.page.goto(`/table/${gameID}`);
-	await bob.page.goto(`/table/${gameID}`);
+	await visitTable(alice.page, gameID);
+	await visitTable(bob.page, gameID);
 	return { alice: alice.page, bob: bob.page };
 }
 

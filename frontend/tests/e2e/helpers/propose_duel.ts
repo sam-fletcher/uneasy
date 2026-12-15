@@ -8,7 +8,7 @@ import {
 	type Page,
 } from '../fixtures';
 import { E2E } from '../baseUrl';
-import { deleteGame } from '../helpers';
+import { deleteGame, visitTable } from '../helpers';
 import { playTurnScene } from './turn_scene';
 
 // Setup shared by the Propose Duel specs: a five-player main-event game where
@@ -203,7 +203,7 @@ export async function duelLog(g: Duel, who: Who): Promise<string[]> {
 
 export async function openTable(g: Duel, who: Who): Promise<Page> {
 	const page = await g.ctx[who].newPage();
-	await page.goto(`/table/${g.gameID}`);
+	await visitTable(page, g.gameID);
 	return page;
 }
 
@@ -302,7 +302,7 @@ export async function assetsOf(g: Duel): Promise<{ name: string; owner_id: numbe
 export async function openTableWithFrames(g: Duel, who: Who, frames: string[]): Promise<Page> {
 	const page = await g.ctx[who].newPage();
 	page.on('websocket', (ws) => ws.on('framereceived', (f) => frames.push(String(f.payload))));
-	await page.goto(`/table/${g.gameID}`);
+	await visitTable(page, g.gameID);
 	return page;
 }
 

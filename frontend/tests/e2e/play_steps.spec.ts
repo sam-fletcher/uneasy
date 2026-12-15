@@ -1,5 +1,5 @@
 import { test, expect, type BrowserContext, type Locator } from './fixtures';
-import { cleanupGameAfterEach, stepHeading, expectWaitingOn } from './helpers';
+import { cleanupGameAfterEach, stepHeading, expectWaitingOn, visitTable } from './helpers';
 import * as sa from './helpers/seek_answers';
 
 // The Play pane reads as a plan's steps, in order: finished steps are one line
@@ -141,7 +141,7 @@ test('a roll open before its plan panel loads keeps the draft when it moves into
 		if (body.includes('Restate your methods of research')) await gate;
 		await route.fulfill({ response: res, body });
 	});
-	await bob.page.goto(`/table/${t.gameID}`);
+	await visitTable(bob.page, t.gameID);
 
 	// Before the card: the roll draws itself, with the one heading.
 	const region = bob.page.getByRole('region', { name: 'Dice roll' });

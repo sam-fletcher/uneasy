@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, stepHeading } from './helpers';
+import { cleanupGameAfterEach, stepHeading, visitTable } from './helpers';
 import { playerContext, seedGame } from './helpers/endgame';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 import { pingRow, pingRowLevel } from './helpers/pingRow';
@@ -59,7 +59,7 @@ async function open(browser: import('@playwright/test').Browser, step: 'spending
 	for (const n of Object.keys(ctxs)) {
 		pages[n] = await ctxs[n].newPage();
 		writes[n] = recordWrites(pages[n]);
-		await pages[n].goto(`/table/${seeded.game_id}`);
+		await visitTable(pages[n], seeded.game_id);
 	}
 	const state = async () => (await ctxs.alice.request.get(`/api/tables/${seeded.game_id}/shake-up`)).json();
 	return {

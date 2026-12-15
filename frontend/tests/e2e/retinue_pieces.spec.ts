@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type Page, type Locator } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // The retinue and the game pieces, in a real browser.
@@ -54,7 +54,7 @@ async function playerPage(browser: import('@playwright/test').Browser, name: str
 	const ctx = await browser.newContext({ baseURL: E2E, viewport: { width: 375, height: 1400 } });
 	await ctx.request.post(`/api/dev/login?username=${name}`);
 	const page = await ctx.newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	return { ctx, page };
 }
 

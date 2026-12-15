@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest } from './fixtures';
-import { cleanupGameAfterEach, tableTitle } from './helpers';
+import { cleanupGameAfterEach, tableTitle, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // First main_event spec, exercising the new /api/dev/seed fixture path.
@@ -43,7 +43,7 @@ test('seeded main_event game renders the main-event view for both players', asyn
 
 	const alicePage = await aliceCtx.newPage();
 	const bobPage = await bobCtx.newPage();
-	await Promise.all([alicePage.goto(`/table/${game_id}`), bobPage.goto(`/table/${game_id}`)]);
+	await Promise.all([visitTable(alicePage, game_id), visitTable(bobPage, game_id)]);
 
 	// Both clients land directly in main_event — no lobby pass-through.
 	await expect(tableTitle(alicePage)).toHaveText(/^Row\s+\d+/);

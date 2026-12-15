@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type Browser, type BrowserContext } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import { expectFadeSound, shot } from './helpers/fadeAudit';
 
@@ -46,8 +46,8 @@ test("a watcher's copy of scene setup mirrors the focus player and never emits a
 
 	const alice = await seat(browser, 'alice');
 	const bob = await seat(browser, 'bob');
-	await alice.page.goto(`/table/${gameID}`);
-	await bob.page.goto(`/table/${gameID}`);
+	await visitTable(alice.page, gameID);
+	await visitTable(bob.page, gameID);
 	const drafts = (p: typeof alice.page) => p.evaluate(() => (window as unknown as { __drafts: number }).__drafts);
 
 	// alice fills in the form; bob sees it, drawn as hers.

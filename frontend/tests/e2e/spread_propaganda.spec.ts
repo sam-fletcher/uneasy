@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, stepHeading } from './helpers';
+import { cleanupGameAfterEach, expectHeading, stepHeading, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import { expectRollOpen } from './helpers/roll_open';
 
@@ -109,7 +109,7 @@ async function setUp(
 }
 
 async function openTables(t: Table) {
-	await Promise.all([t.alice.page.goto(`/table/${t.gameID}`), t.bob.page.goto(`/table/${t.gameID}`)]);
+	await Promise.all([visitTable(t.alice.page, t.gameID), visitTable(t.bob.page, t.gameID)]);
 }
 
 async function activeRoll(api: APIRequestContext, gameID: number): Promise<RollRow> {

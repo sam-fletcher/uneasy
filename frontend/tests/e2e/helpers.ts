@@ -70,7 +70,7 @@ export async function tableDrawn(page: Page): Promise<void> {
 }
 
 /** `page.goto` to a table, then `tableDrawn`. */
-export async function openTable(page: Page, gameID: number): Promise<void> {
+export async function visitTable(page: Page, gameID: number): Promise<void> {
 	await page.goto(`/table/${gameID}`);
 	await tableDrawn(page);
 }

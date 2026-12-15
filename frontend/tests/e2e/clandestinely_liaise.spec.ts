@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type BrowserContext, type Locator, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectWaitingOn, stepHeading } from './helpers';
+import { cleanupGameAfterEach, expectWaitingOn, stepHeading, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import { expectFadeSound } from './helpers/fadeAudit';
 import * as H from './helpers/make_demands';
@@ -146,7 +146,7 @@ test('clandestinely liaise: secrets-we-keep hand-off reaches the preparer live',
 	// ── Open both players' tables; the resolving liaise panel auto-renders ───
 	const alice = await aliceCtx.newPage();
 	const bob = await bobCtx.newPage();
-	await Promise.all([alice.goto(`/table/${game_id}`), bob.goto(`/table/${game_id}`)]);
+	await Promise.all([visitTable(alice, game_id), visitTable(bob, game_id)]);
 
 	// Both land in the Secrets We Keep phase.
 	await expect(section(alice, 'Secrets we keep')).toBeVisible({ timeout: 10_000 });

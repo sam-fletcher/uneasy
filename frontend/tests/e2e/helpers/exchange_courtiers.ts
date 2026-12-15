@@ -1,6 +1,7 @@
 import { test, expect, request as pwRequest, type Browser, type BrowserContext, type Page } from '../fixtures';
 import { E2E } from '../baseUrl';
 import { expectRollOpen } from './roll_open';
+import { visitTable } from '../helpers';
 
 // Setup shared by the Exchange Courtiers specs: a three-player main-event game
 // where alice prepares, bob is the target and carol is a bystander. Everyone
@@ -125,7 +126,7 @@ export async function openAll(g: ECGame): Promise<Record<'alice' | 'bob' | 'caro
 	const out = {} as Record<'alice' | 'bob' | 'carol', Page>;
 	for (const n of ['alice', 'bob', 'carol'] as const) {
 		out[n] = await g.ctx[n].newPage();
-		await out[n].goto(`/table/${g.gameID}`);
+		await visitTable(out[n], g.gameID);
 	}
 	g.pages = out;
 	return out;

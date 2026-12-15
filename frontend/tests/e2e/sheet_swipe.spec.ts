@@ -1,5 +1,5 @@
 import { test, expect, type Page, type CDPSession } from './fixtures';
-import { animationsDone, cleanupGameAfterEach, openTones, tableTitle } from './helpers';
+import { animationsDone, cleanupGameAfterEach, openTones, tableTitle, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // Swipe a bottom sheet down to dismiss it (#lib/sheetSwipe, drawn by
@@ -50,7 +50,7 @@ async function openTable(page: Page, ctxRequest: Page['request']) {
 	expect(seed.ok()).toBeTruthy();
 	const { game_id } = await seed.json();
 	track(game_id);
-	await page.goto(`/table/${game_id}`);
+	await visitTable(page, game_id);
 	await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 }
 
@@ -111,7 +111,7 @@ test('a scrolled long sheet scrolls back up first, and closes only from the top'
 	const { game } = await (await ctx.request.post('/api/tables')).json();
 	track(game.id);
 	const page = await ctx.newPage();
-	await page.goto(`/table/${game.id}`);
+	await visitTable(page, game.id);
 	const cdp = await ctx.newCDPSession(page);
 	const dialog = page.getByRole('dialog');
 

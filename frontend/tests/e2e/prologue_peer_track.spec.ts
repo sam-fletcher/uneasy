@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane } from './helpers';
+import { cleanupGameAfterEach, openPane, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import { claimTile } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
@@ -58,7 +58,7 @@ test('a peer’s track: the sheet asks, the claimer sees it, everyone else learn
 	const over = (who: number, sheetType: string, name: string, n: string) =>
 		claimTile(ctxs[who].request, gameID, ids[who], sheetType, name, n);
 	const page = await ctxs[0].newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 
 	// ── Round 1: alice makes a peer (the K of hearts) and a resource through In the Capital.
 	const sheet = await openClaim(page, 'capital');
@@ -135,7 +135,7 @@ test('a take of a peer, a two-heart tile, and a slot with no asset (ALL)', async
 	await over(2, 'In the Mountains', 'carol0');
 
 	const page = await ctxs[1].newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	// A slot with no asset reads ALL on the tile: alice's picker for The Frozen Lands would, and for bob it
 	// is the K of diamonds that alice made in round 1, so a take. Bob looks at A Place Far Away instead:
 	// the K of hearts is a take, the Q of hearts a make, and both are peers.
@@ -181,7 +181,7 @@ test('a take of a peer, a two-heart tile, and a slot with no asset (ALL)', async
 
 	// Alice looks at The Frozen Lands: she holds the K of diamonds, so that slot has no asset and reads ALL.
 	const alice = await ctxs[0].newPage();
-	await alice.goto(`/table/${gameID}`);
+	await visitTable(alice, gameID);
 	await alice.getByRole('button', { name: /^Hailing From/ }).click();
 	const frozen = alice.locator('[data-tile-key="hailing_from::frozen_lands"]');
 	await expect(frozen.locator('.tile-slot').filter({ hasText: 'ALL' })).toHaveCount(1);

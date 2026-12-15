@@ -9,6 +9,7 @@ import {
 } from '../fixtures';
 import { E2E } from '../baseUrl';
 import { playTurnScene } from './turn_scene';
+import { visitTable } from '../helpers';
 
 // Setup shared by the Host Festivity specs: a four-player main-event game where
 // alice hosts and bob, carol and dave are guests.
@@ -98,7 +99,7 @@ export async function openPages(g: HFGame, who: readonly Name[] = NAMES): Promis
 	const out = {} as Record<Name, Page>;
 	for (const n of who) {
 		out[n] = await g.ctx[n].newPage();
-		await out[n].goto(`/table/${g.gameID}`);
+		await visitTable(out[n], g.gameID);
 	}
 	return out;
 }
