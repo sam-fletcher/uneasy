@@ -24,6 +24,14 @@ of it is on `main` too.
   choice and the close want to be one transaction, or the close to be repeatable from the row state: a plan
   whose choice is committed and whose `CanComplete` passes closes itself at the next request that touches it.
 
+- **A cast saves "cast" before it creates the roll.** Chronicle Histories' `cast-roll`
+  ([handler/plan_chronicle_histories.go](../../../handler/plan_chronicle_histories.go)) saves the closed invoke phase
+  ("the dice have been cast"), then validates and creates the roll. Stopped between the two, the plan says the dice are
+  cast and has no roll, and the retry gets 409 "the dice have already been cast". #511 (`castPlanRoll`) makes each of
+  the six casts one transaction (Chronicle, Spread Propaganda, Spread Rumors, Make Introductions' `finalize-peers`,
+  Propose Decree's `call-roll`, Exchange Courtiers' decline of a fair trade), so once it merges this case is closed
+  for them. Until then it is open.
+
 Test it by cancelling the context between the two steps (a `queryHook` that cancels after the named query, as in
 `close_survives_dropped_request_integration_test.go`): a dropped connection no longer does, but a stopped server
 does exactly this.
