@@ -357,7 +357,8 @@ func synthesizeCounterDemand(
 ) (*dbgen.Plan, string, int) {
 	target, err := deps.Q.GetPlanByID(ctx, targetPlanID)
 	if err != nil {
-		return nil, "target plan not found", http.StatusBadRequest
+		status, msg := lookupStatus(ctx, err, http.StatusBadRequest, "target plan not found")
+		return nil, msg, status
 	}
 	if target.GameID != game.ID {
 		return nil, "target plan is not in this game", http.StatusBadRequest

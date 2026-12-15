@@ -80,7 +80,7 @@ func requireRollAccess(
 	}
 	roll, err := q.GetDiceRollByID(r.Context(), rollID)
 	if err != nil {
-		respondErr(w, http.StatusNotFound, "roll not found")
+		respondLookup(r.Context(), w, err, http.StatusNotFound, "roll not found")
 		return nil, nil, false
 	}
 	player, ok := requirePlayerInGame(w, r, q, roll.GameID)
@@ -246,13 +246,13 @@ func validateActorContext(
 ) bool {
 	actor, err := q.GetPlayerByID(ctx, actorID)
 	if err != nil || actor.GameID != gameID {
-		respondErr(w, http.StatusBadRequest, "actor is not a member of this table")
+		respondLookup(ctx, w, err, http.StatusBadRequest, "actor is not a member of this table")
 		return false
 	}
 	if sceneID != nil {
 		scene, err := q.GetSceneByID(ctx, *sceneID)
 		if err != nil || scene.GameID != gameID {
-			respondErr(w, http.StatusBadRequest, "scene not found")
+			respondLookup(ctx, w, err, http.StatusBadRequest, "scene not found")
 			return false
 		}
 		if scene.FocusPlayerID != actorID {
@@ -263,7 +263,7 @@ func validateActorContext(
 	if planID != nil {
 		plan, err := q.GetPlanByID(ctx, *planID)
 		if err != nil || plan.GameID != gameID {
-			respondErr(w, http.StatusBadRequest, "plan not found")
+			respondLookup(ctx, w, err, http.StatusBadRequest, "plan not found")
 			return false
 		}
 		if plan.PreparerID != actorID {

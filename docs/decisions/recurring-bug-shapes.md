@@ -6,6 +6,7 @@ These predicted most of the audit's findings, so check for them first.
 
 - **One path hardened, its sibling forgotten.** The duel masked stake dice but not bout rows. The roll-scoped leverage route skipped a check its sibling had. When you fix a route, check every sibling touching the same data. [FINDINGS, SHAKEUP_OVERHAUL]
 - **Two readers of one rule drift.** Make them call one function, as `planOverflowOutcome` does. [ENDGAME]
+- **A failed read answered as "no such row".** `if err != nil` after a query, then 404, 403 or "signed out": the client treats it as an ordinary answer and says nothing. Only `pgx.ErrNoRows` means no row; pass the error to `respondLookup`, `lookupStatus` or `lookupErr` (`handler/read_failed.go`). `failed_read_guard_test.go` catches the common forms, not a dropped error or a helper that answers false.
 - **A guard on a route the UI never calls leaves the bug in place.** Liaise's redelay goes through the generic reveal route. [notes/plan-soft-locks]
 - **A completion gate must never read a column written only by the act it gates.** That deadlocked Make Demands. The common case is `plans.result`: `SetPlanResult` writes it in the same statement that marks the plan resolved, so it is nil for every check that runs while a plan resolves. Read the roll, or the outcome the plan keeps in its `resolution_data`. [MAKE_DEMANDS_AUDIT D1]
 - **A plan with no post-roll pick must opt into `AutoApplyChoiceOnRoll`,** or its outcome is never recorded. [MAKE_DEMANDS_AUDIT D8]

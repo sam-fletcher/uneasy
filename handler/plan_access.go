@@ -32,7 +32,7 @@ func requirePlanAccess(
 	}
 	plan, err := q.GetPlanByID(r.Context(), planID)
 	if err != nil {
-		respondErr(w, http.StatusNotFound, "plan not found")
+		respondLookup(r.Context(), w, err, http.StatusNotFound, "plan not found")
 		return nil, nil, false
 	}
 	player, ok := requirePlayerInGame(w, r, q, plan.GameID)
@@ -87,7 +87,7 @@ func requirePlanPreparerOrStandIn(
 	}
 	game, err := q.GetGameByID(r.Context(), plan.GameID)
 	if err != nil {
-		respondErr(w, http.StatusNotFound, "table not found")
+		respondLookup(r.Context(), w, err, http.StatusNotFound, "table not found")
 		return nil, nil, false
 	}
 	if game.Phase != model.PhaseMainEvent {

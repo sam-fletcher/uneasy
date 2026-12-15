@@ -202,7 +202,11 @@ func UpdateMarginalia(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		ctx := r.Context()
 
-		existing, _ := s.Q.ListMarginaliaByAsset(ctx, asset.ID)
+		existing, err := s.Q.ListMarginaliaByAsset(ctx, asset.ID)
+		if err != nil {
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "no marginalia at this position")
+			return
+		}
 		m := marginaliaByPosition(existing, int16(pos))
 		if m == nil {
 			respondErr(w, http.StatusNotFound, "no marginalia at this position")

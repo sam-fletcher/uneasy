@@ -621,7 +621,7 @@ func createPlanInTx(
 	if body.PlanType == model.PlanMakeDemands && body.TargetPlanID != nil && targetRow != nil {
 		target, err := q.GetPlanByID(ctx, *body.TargetPlanID)
 		if err != nil {
-			return dbgen.Plan{}, nil, httpErr(http.StatusBadRequest, "demand target not found")
+			return dbgen.Plan{}, nil, lookupErr(ctx, err, http.StatusBadRequest, "demand target not found")
 		}
 		rowOrder = target.RowOrder
 		if err := q.ShiftRowOrderAtOrAfter(ctx, dbgen.ShiftRowOrderAtOrAfterParams{

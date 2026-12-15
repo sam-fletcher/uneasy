@@ -159,7 +159,7 @@ func validateShakeUpBreakTarget(
 	}
 	m, err := q.GetMarginaliaByID(ctx, *targetMarginaliaID)
 	if err != nil {
-		respondErr(w, http.StatusBadRequest, "target marginalia not found")
+		respondLookup(ctx, w, err, http.StatusBadRequest, "target marginalia not found")
 		return false
 	}
 	if m.AssetID != *targetAssetID {
@@ -190,7 +190,7 @@ func validateShakeUpTakeTarget(
 ) bool {
 	asset, err := q.GetAssetByID(ctx, *targetAssetID)
 	if err != nil {
-		respondErr(w, http.StatusBadRequest, "target asset not found")
+		respondLookup(ctx, w, err, http.StatusBadRequest, "target asset not found")
 		return false
 	}
 	if asset.GameID != gameID {
@@ -426,7 +426,7 @@ func validateShakeUpClaimTitle(
 	}
 	asset, err := q.GetAssetByID(ctx, *targetAssetID)
 	if err != nil {
-		respondErr(w, http.StatusBadRequest, "target asset not found")
+		respondLookup(ctx, w, err, http.StatusBadRequest, "target asset not found")
 		return false
 	}
 	if asset.OwnerID != playerID {

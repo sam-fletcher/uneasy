@@ -61,7 +61,7 @@ func requireAssetAccess(w http.ResponseWriter, r *http.Request, q *dbgen.Queries
 	}
 	asset, err := q.GetAssetByID(r.Context(), assetID)
 	if err != nil {
-		respondErr(w, http.StatusNotFound, "asset not found")
+		respondLookup(r.Context(), w, err, http.StatusNotFound, "asset not found")
 		return nil, nil, false
 	}
 	player, ok := requirePlayerInGame(w, r, q, asset.GameID)

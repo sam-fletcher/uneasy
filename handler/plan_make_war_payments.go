@@ -389,12 +389,12 @@ func mwApplyBreakAsset(
 ) (a1, a2 *int64, ok bool) {
 	m, err := deps.Q.GetMarginaliaByID(ctx, marginaliaID)
 	if err != nil {
-		respondErr(w, http.StatusNotFound, "marginalia not found")
+		respondLookup(r.Context(), w, err, http.StatusNotFound, "marginalia not found")
 		return nil, nil, false
 	}
 	asset, err := deps.Q.GetAssetByID(ctx, m.AssetID)
 	if err != nil || asset.OwnerID != player.ID {
-		respondErr(w, http.StatusForbidden, "marginalia must belong to an asset you own")
+		respondLookup(r.Context(), w, err, http.StatusForbidden, "marginalia must belong to an asset you own")
 		return nil, nil, false
 	}
 	if asset.IsDestroyed {
@@ -513,7 +513,13 @@ func mwTakeSurrenderAssetHandler(deps *PlanDeps) http.HandlerFunc {
 			WarID: war.ID, SurrenderedID: body.SurrenderedID, ClaimantID: player.ID,
 		})
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "no open surrender claim for you against that player")
+			respondLookup(
+				r.Context(),
+				w,
+				err,
+				http.StatusNotFound,
+				"no open surrender claim for you against that player",
+			)
 			return
 		}
 		if claim.FulfilledAt.Valid {
@@ -523,7 +529,7 @@ func mwTakeSurrenderAssetHandler(deps *PlanDeps) http.HandlerFunc {
 
 		asset, err := deps.Q.GetAssetByID(ctx, body.AssetID)
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "asset not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "asset not found")
 			return
 		}
 		if asset.OwnerID != body.SurrenderedID {

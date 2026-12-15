@@ -75,7 +75,7 @@ func mdDemandLeverageHandler(deps *PlanDeps) http.HandlerFunc {
 
 		roll, err := deps.Q.GetDiceRollByPlanID(ctx, &plan.ID)
 		if err != nil {
-			respondErr(w, http.StatusConflict, "target plan has no open roll")
+			respondLookup(r.Context(), w, err, http.StatusConflict, "target plan has no open roll")
 			return
 		}
 		if !rollIsOpen(&roll) {

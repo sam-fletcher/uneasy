@@ -735,7 +735,7 @@ func spGivePeerHandler(deps *PlanDeps) http.HandlerFunc {
 
 		asset, err := deps.Q.GetAssetByID(ctx, body.PeerAssetID)
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "peer asset not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "peer asset not found")
 			return
 		}
 		if asset.GameID != plan.GameID || asset.OwnerID != plan.PreparerID {
@@ -760,7 +760,7 @@ func spGivePeerHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		recipient, err := deps.Q.GetPlayerByID(ctx, body.ToPlayerID)
 		if err != nil || recipient.GameID != plan.GameID {
-			respondErr(w, http.StatusBadRequest, "recipient must be a player at this table")
+			respondLookup(r.Context(), w, err, http.StatusBadRequest, "recipient must be a player at this table")
 			return
 		}
 
@@ -852,7 +852,7 @@ func spBreakSelfHandler(deps *PlanDeps) http.HandlerFunc {
 		if body.AssetID == 0 {
 			m, mErr := deps.Q.GetMarginaliaByID(ctx, body.MarginaliaID)
 			if mErr != nil {
-				respondErr(w, http.StatusNotFound, "marginalia not found")
+				respondLookup(r.Context(), w, mErr, http.StatusNotFound, "marginalia not found")
 				return
 			}
 			body.AssetID = m.AssetID
@@ -860,7 +860,7 @@ func spBreakSelfHandler(deps *PlanDeps) http.HandlerFunc {
 
 		asset, err := deps.Q.GetAssetByID(ctx, body.AssetID)
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "asset not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "asset not found")
 			return
 		}
 		if asset.GameID != plan.GameID || asset.OwnerID != plan.PreparerID {
