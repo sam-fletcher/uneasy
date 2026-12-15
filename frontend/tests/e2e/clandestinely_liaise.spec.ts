@@ -656,11 +656,37 @@ test('parting: one player revealing 0 cancels the follow-up for both', async ({ 
 	const g = await seedLiaise(browser, 'redelay');
 	track(g.gameID);
 	const { carol } = await openAll(g);
-	await expect(section(carol, 'When will I see you again?')).toHaveCount(0); // a bystander is shown no reveal
+	// The heading first: it proves the page has drawn the step. A bystander is shown the reveal as a
+	// watcher's copy (the six faces and "Part ways", none picked, Submit off), never as a live picker
+	// and never with anyone's face. Asked before the page draws, "no such section" passes for nothing.
 	await expect(stepHeading(carol)).toHaveText(/^Waiting\s+on\s+.*\.\s+The\s+parting$/, { timeout: 10_000 });
+	const parting = section(carol, 'When will I see you again?');
+	const revealID = (await liaiseData(g)).redelay_reveal_id as number;
+	expect(revealID, 'redelay_reveal_id missing from resolution_data').toBeTruthy();
+	const expectNothingShownToCarol = async (why: string) => {
+		await expect(parting, why).toBeVisible();
+		await expect(
+			parting.locator('xpath=ancestor-or-self::*[@data-watching="true"]').first(),
+			`${why}: a copy`,
+		).toBeAttached();
+		await expect(parting.locator('[aria-pressed="true"]'), `${why}: no face picked`).toHaveCount(0);
+		await expect(parting.getByRole('button', { name: 'Submit' }), `${why}: Submit off`).toBeDisabled();
+		// What carol can fetch: no face in the reveal, and none in the plan.
+		const res = await g.ctx.carol.request.get(`/api/reveals/${revealID}`);
+		expect(res.ok(), `GET reveal failed: ${await res.text()}`).toBeTruthy();
+		const entries = ((await res.json()) as { entries: { face: number | null }[] }).entries;
+		expect(
+			entries.map((e) => e.face),
+			`${why}: faces in the reveal carol fetches`,
+		).toEqual(entries.map(() => null));
+		expect(JSON.stringify(await liaiseData(g, 'carol')), `${why}: the plan carol fetches`).not.toMatch(/"face"/);
+	};
+	await expectNothingShownToCarol('before anyone has submitted');
 
 	await post(g, 'alice', `/api/plans/${g.planID}/redelay-reveal`, { face: 3 }, 200);
 	expect((await fetchPlan(g, 'carol')).status, 'one face in: still open').toBe('resolving');
+	await expect(parting.getByText('1 of 2 submitted')).toBeVisible();
+	await expectNothingShownToCarol('after alice submitted a 3');
 	await post(g, 'bob', `/api/plans/${g.planID}/redelay-reveal`, { face: 0 }, 200);
 
 	await expect.poll(async () => (await fetchPlan(g, 'carol')).status, { timeout: 10_000 }).toBe('resolved');
