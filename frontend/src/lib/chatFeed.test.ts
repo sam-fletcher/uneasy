@@ -22,6 +22,7 @@ import {
 	reconnectResync,
 	enterHistoryMode,
 	returnToNow,
+	chooseWindow,
 	resolveAnchor,
 	reportReadMarker,
 	replacePost,
@@ -1219,13 +1220,13 @@ describe('loadInitialWindow', () => {
 describe('fetchOlderPage', () => {
 	it('does nothing when there is no more before', async () => {
 		const ctx = makeCtx({ posts: [makePost({ id: 5 })], hasMoreBefore: false });
-		await fetchOlderPage(ctx);
+		await expect(fetchOlderPage(ctx)).resolves.toBe(false);
 		expect(listGamePosts).not.toHaveBeenCalled();
 	});
 
 	it('does nothing while already loading', async () => {
 		const ctx = makeCtx({ posts: [makePost({ id: 5 })], hasMoreBefore: true, loadingOlder: true });
-		await fetchOlderPage(ctx);
+		await expect(fetchOlderPage(ctx)).resolves.toBe(false);
 		expect(listGamePosts).not.toHaveBeenCalled();
 	});
 
@@ -1237,7 +1238,8 @@ describe('fetchOlderPage', () => {
 			last_read_post_id: 0,
 		});
 		const ctx = makeCtx({ posts: [makePost({ id: 5 })], hasMoreBefore: true });
-		await fetchOlderPage(ctx);
+		// True is what tells the panel to hold the reader's place.
+		await expect(fetchOlderPage(ctx)).resolves.toBe(true);
 		expect(ctx.posts.map((p) => p.id)).toEqual([3, 4, 5]);
 		expect(ctx.hasMoreBefore).toBe(false);
 		expect(ctx.loadingOlder).toBe(false);
@@ -1444,7 +1446,9 @@ describe('enterHistoryMode / returnToNow', () => {
 			last_read_post_id: 100,
 		});
 		const ctx = makeCtx({ mode: 'live', posts: [makePost({ id: 500 })] });
-		await enterHistoryMode(ctx, 41, () => true);
+		const choice = chooseWindow(ctx);
+		chooseWindow(ctx);
+		await enterHistoryMode(ctx, 41, choice);
 		expect(ctx.mode).toBe('live');
 		expect(ctx.posts.map((p) => p.id)).toEqual([500]);
 	});
@@ -1469,6 +1473,267 @@ describe('enterHistoryMode / returnToNow', () => {
 		await returnToNow(ctx);
 		expect(ctx.mode).toBe('live');
 		expect(ctx.posts.map((p) => p.id)).toEqual([500]);
+	});
+});
+
+// A jump, "Return to now" and a long catch-up all replace the window. Each test
+// below answers the request for the OLD window last.
+describe('a late answer for a window that has been replaced', () => {
+	const page = (ids: number[], over: Partial<Awaited<ReturnType<typeof listGamePosts>>> = {}) => ({
+		posts: ids.map((id) => makePost({ id })),
+		has_more_before: false,
+		has_more_after: false,
+		last_read_post_id: 0,
+		...over,
+	});
+	/** Keeps every request out until the test answers it, in the order they were made. */
+	function heldRequests() {
+		const out: { answer: (w: ReturnType<typeof page>) => void; fail: (e: unknown) => void }[] = [];
+		vi.mocked(listGamePosts).mockImplementation(() => new Promise((answer, fail) => out.push({ answer, fail })));
+		return out;
+	}
+	const ids = (ctx: ChatFeedContext) => ctx.posts.map((p) => p.id);
+	const offline = () => new ApiError('offline', 0);
+
+	/** A live window of posts 500 and 501, with older ones to page to. */
+	const live = () => makeCtx({ posts: [makePost({ id: 500 }), makePost({ id: 501 })], hasMoreBefore: true });
+	/** The two ways a player replaces it. */
+	const replacements = [
+		['a jump', (ctx: ChatFeedContext) => enterHistoryMode(ctx, 41), [40, 41]],
+		['Return to now', (ctx: ChatFeedContext) => returnToNow(ctx), [900, 901]],
+	] as const;
+
+	describe.each(replacements)('after %s', (_, replace, shown) => {
+		async function swapWindow(ctx: ChatFeedContext, out: ReturnType<typeof heldRequests>) {
+			const done = replace(ctx);
+			out[out.length - 1].answer(page([...shown], { has_more_before: true }));
+			await done;
+		}
+
+		it('drops an older page asked for before it', async () => {
+			const out = heldRequests();
+			const ctx = live();
+			const older = fetchOlderPage(ctx);
+			await swapWindow(ctx, out);
+			out[0].answer(page([498, 499]));
+			await expect(older).resolves.toBe(false);
+			expect(ids(ctx)).toEqual(shown);
+			expect(ctx.hasMoreBefore).toBe(true);
+		});
+
+		it('reports nothing when that older page fails', async () => {
+			const out = heldRequests();
+			const ctx = live();
+			const older = fetchOlderPage(ctx);
+			await swapWindow(ctx, out);
+			out[0].fail(offline());
+			await expect(older).resolves.toBe(false);
+		});
+
+		it('lets the new window load its own older page at once, and keeps it loading', async () => {
+			const out = heldRequests();
+			const ctx = live();
+			const older = fetchOlderPage(ctx);
+			await swapWindow(ctx, out);
+			expect(ctx.loadingOlder).toBe(false);
+			const next = fetchOlderPage(ctx);
+			expect(ctx.loadingOlder).toBe(true);
+			// The old request answering leaves the new one's flag alone.
+			out[0].answer(page([498, 499]));
+			await older;
+			expect(ctx.loadingOlder).toBe(true);
+			out[2].answer(page([30]));
+			await next;
+			expect(ids(ctx)).toEqual([30, ...shown]);
+			expect(ctx.loadingOlder).toBe(false);
+		});
+	});
+
+	it('a catch-up asked for before a jump adds nothing to the history window', async () => {
+		const out = heldRequests();
+		const ctx = live();
+		const resync = reconnectResync(ctx);
+		const jump = enterHistoryMode(ctx, 41);
+		out[1].answer(page([40, 41]));
+		await jump;
+		out[0].answer(page([502], { server_time: '2026-12-06T10:00:00.000000Z' }));
+		await resync;
+		expect(ids(ctx)).toEqual([40, 41]);
+		expect(ctx.syncedAt).toBeNull();
+		expect(out).toHaveLength(2);
+
+		// What arrived while the connection was down turns up on the way back.
+		const back = returnToNow(ctx);
+		out[2].answer(page([500, 501, 502]));
+		await back;
+		expect(ids(ctx)).toEqual([500, 501, 502]);
+	});
+
+	it.each([{ has_more_after: true }, { edited_has_more: true }])(
+		'a truncated catch-up (%o) asked for before a jump does not reload over it',
+		async (truncated) => {
+			const out = heldRequests();
+			const ctx = live();
+			const resync = reconnectResync(ctx);
+			const jump = enterHistoryMode(ctx, 41);
+			out[1].answer(page([40, 41]));
+			await jump;
+			out[0].answer(page([502], truncated));
+			await resync;
+			expect(out).toHaveLength(2);
+			expect(ctx.mode).toBe('history');
+			expect(ids(ctx)).toEqual([40, 41]);
+		},
+	);
+
+	it('the reload a truncated catch-up asked for does not land over a later jump', async () => {
+		const out = heldRequests();
+		const ctx = live();
+		const resync = reconnectResync(ctx);
+		out[0].answer(page([502], { has_more_after: true }));
+		await vi.waitFor(() => expect(out).toHaveLength(2));
+		const jump = enterHistoryMode(ctx, 41);
+		out[2].answer(page([40, 41]));
+		await jump;
+		out[1].answer(page([900, 901]));
+		await resync;
+		expect(ctx.mode).toBe('history');
+		expect(ids(ctx)).toEqual([40, 41]);
+	});
+
+	it('a first load does not land over a jump made while it was out', async () => {
+		const out = heldRequests();
+		const ctx = makeCtx();
+		const first = reconnectResync(ctx);
+		const jump = enterHistoryMode(ctx, 41);
+		out[1].answer(page([40, 41]));
+		await jump;
+		out[0].answer(page([900, 901]));
+		await first;
+		expect(ctx.mode).toBe('history');
+		expect(ids(ctx)).toEqual([40, 41]);
+	});
+
+	// The new window may have been read before the posts this catch-up was for, so
+	// dropping the answer alone would leave them out until the next post hid the hole.
+	it('a catch-up that outlives its live window asks again for the one that replaced it', async () => {
+		const out = heldRequests();
+		const ctx = live();
+		const resync = reconnectResync(ctx);
+		const jump = enterHistoryMode(ctx, 41);
+		out[1].answer(page([40, 41]));
+		await jump;
+		const back = returnToNow(ctx);
+		out[2].answer(page([500, 501]));
+		await back;
+		out[0].answer(page([502]));
+		await vi.waitFor(() => expect(out).toHaveLength(4));
+		expect(listGamePosts).toHaveBeenLastCalledWith(1, expect.objectContaining({ afterID: 501 }));
+		out[3].answer(page([502]));
+		await resync;
+		expect(ids(ctx)).toEqual([500, 501, 502]);
+	});
+
+	// A tap that has not landed has replaced nothing: until a window is shown (and
+	// if the tap fails, for good) the request for the old one is still the player's.
+	describe('while a jump is still out', () => {
+		it('an older page lands, and the flag clears', async () => {
+			const out = heldRequests();
+			const ctx = live();
+			const older = fetchOlderPage(ctx);
+			const jump = enterHistoryMode(ctx, 41);
+			out[0].answer(page([498, 499]));
+			await expect(older).resolves.toBe(true);
+			expect(ids(ctx)).toEqual([498, 499, 500, 501]);
+			expect(ctx.loadingOlder).toBe(false);
+			out[1].answer(page([40, 41]));
+			await jump;
+			expect(ids(ctx)).toEqual([40, 41]);
+		});
+
+		it('a catch-up lands', async () => {
+			const out = heldRequests();
+			const ctx = live();
+			const resync = reconnectResync(ctx);
+			const jump = enterHistoryMode(ctx, 41);
+			out[0].answer(page([502], { server_time: '2026-12-06T10:00:00.000000Z' }));
+			await resync;
+			expect(ids(ctx)).toEqual([500, 501, 502]);
+			expect(ctx.syncedAt).toBe('2026-12-06T10:00:00.000000Z');
+			expect(out).toHaveLength(2);
+			out[1].answer(page([40, 41]));
+			await jump;
+		});
+
+		it('an older page lands when the jump fails, and the flag clears', async () => {
+			const out = heldRequests();
+			const ctx = live();
+			const older = fetchOlderPage(ctx);
+			const jump = enterHistoryMode(ctx, 41);
+			out[1].fail(offline());
+			await expect(jump).rejects.toThrow('offline');
+			out[0].answer(page([498, 499]));
+			await expect(older).resolves.toBe(true);
+			expect(ids(ctx)).toEqual([498, 499, 500, 501]);
+			expect(ctx.loadingOlder).toBe(false);
+			expect(ctx.mode).toBe('live');
+		});
+	});
+
+	// Each reload was dropped for a window that replaced it, and each asks again.
+	it('a first load dropped for a jump asks again, so a return that replaced it is caught up', async () => {
+		const out = heldRequests();
+		const ctx = makeCtx();
+		const first = reconnectResync(ctx);
+		const jump = enterHistoryMode(ctx, 41);
+		out[1].answer(page([40, 41]));
+		await jump;
+		const back = returnToNow(ctx);
+		out[2].answer(page([500, 501]));
+		await back;
+		out[0].answer(page([900]));
+		await vi.waitFor(() => expect(out).toHaveLength(4));
+		expect(listGamePosts).toHaveBeenLastCalledWith(1, expect.objectContaining({ afterID: 501 }));
+		out[3].answer(page([502]));
+		await first;
+		expect(ids(ctx)).toEqual([500, 501, 502]);
+	});
+
+	it('a truncated reload dropped for a return asks again', async () => {
+		const out = heldRequests();
+		const ctx = live();
+		const resync = reconnectResync(ctx);
+		out[0].answer(page([502], { has_more_after: true }));
+		await vi.waitFor(() => expect(out).toHaveLength(2));
+		const jump = enterHistoryMode(ctx, 41);
+		out[2].answer(page([40, 41]));
+		await jump;
+		const back = returnToNow(ctx);
+		out[3].answer(page([700, 701]));
+		await back;
+		out[1].answer(page([900, 901]));
+		await vi.waitFor(() => expect(out).toHaveLength(5));
+		expect(listGamePosts).toHaveBeenLastCalledWith(1, expect.objectContaining({ afterID: 701 }));
+		out[4].answer(page([702]));
+		await resync;
+		expect(ids(ctx)).toEqual([700, 701, 702]);
+	});
+
+	// An edit that arrived live while a window was out is newer than the copy the
+	// server read before it, in a jumped-to slice as in the live window.
+	it('a jump keeps an edit that arrived while it was out', async () => {
+		const T1 = '2026-12-06T10:05:00.000000Z';
+		const T2 = '2026-12-06T10:09:00.000000Z';
+		const out = heldRequests();
+		const ctx = makeCtx({ posts: [makePost({ id: 41, body: 'old' })] });
+		const jump = enterHistoryMode(ctx, 41);
+		replacePost(ctx, makePost({ id: 41, body: 'second edit', edited_at: T2 }));
+		out[0].answer({
+			...page([40]),
+			posts: [makePost({ id: 40 }), makePost({ id: 41, body: 'first edit', edited_at: T1 })],
+		});
+		await jump;
+		expect(ctx.posts.map((p) => p.body)).toEqual(['x', 'second edit']);
 	});
 });
 

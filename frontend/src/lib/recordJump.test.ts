@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ChatPost, PostWindow } from '#lib/api/index.js';
 import { ApiError, OFFLINE_MESSAGE } from '#lib/api/client.js';
-import type { ChatFeedContext } from './chatFeed';
+import { returnToNow, type ChatFeedContext } from './chatFeed';
 import { RecordJump } from './recordJump.svelte.js';
 
 vi.mock('#lib/api/index.js', () => ({
@@ -133,5 +133,117 @@ describe('a jump from the Public Record', () => {
 		await older;
 
 		expect(jump.error).toBe('');
+	});
+});
+
+// "Return to now" and a jump each replace the window, so the player's later tap
+// wins whichever of the two answers first.
+describe('a jump and "Return to now"', () => {
+	const PAST = 9;
+	const NOW = 600;
+
+	/** A history window with both requests held: `answer.jump()` and `answer.back()`. */
+	function held() {
+		const table = setup();
+		table.ctx.mode = 'history';
+		const answer = { jump: () => {}, back: () => {}, failBack: () => {} };
+		vi.mocked(getPostAnchor).mockResolvedValue({ post_id: PAST });
+		vi.mocked(listGamePosts).mockImplementation(
+			(_, opts) =>
+				new Promise((ok, no) => {
+					if (opts?.aroundID) answer.jump = () => ok(around(PAST));
+					else {
+						answer.back = () => ok({ ...around(NOW), has_more_after: false });
+						answer.failBack = () => no(offline());
+					}
+				}),
+		);
+		const requests = (n: number) => vi.waitFor(() => expect(listGamePosts).toHaveBeenCalledTimes(n));
+		const ids = () => table.ctx.posts.map((p) => p.id);
+		return { ...table, answer, requests, ids };
+	}
+
+	it.each(['the jump answers first', 'the return answers first'])(
+		'jumps when the jump was tapped second and %s',
+		async (order) => {
+			const { ctx, arrive, jump, answer, requests, ids } = held();
+			const back = returnToNow(ctx);
+			const jumped = jump.to(plan(1));
+			await requests(2);
+			if (order === 'the jump answers first') {
+				answer.jump();
+				await jumped;
+				answer.back();
+			} else {
+				answer.back();
+				await back;
+				answer.jump();
+			}
+			await Promise.all([back, jumped]);
+			expect(ids()).toEqual([PAST]);
+			expect(ctx.mode).toBe('history');
+			expect(arrive).toHaveBeenCalledExactlyOnceWith(PAST);
+		},
+	);
+
+	it.each(['the return answers first', 'the jump answers first'])(
+		'returns when "Return to now" was tapped second and %s',
+		async (order) => {
+			const { ctx, arrive, jump, answer, requests, ids } = held();
+			const jumped = jump.to(plan(1));
+			await requests(1);
+			const back = returnToNow(ctx);
+			if (order === 'the return answers first') {
+				answer.back();
+				await back;
+				answer.jump();
+			} else {
+				answer.jump();
+				await jumped;
+				answer.back();
+			}
+			await Promise.all([back, jumped]);
+			expect(ids()).toEqual([NOW]);
+			expect(ctx.mode).toBe('live');
+			expect(arrive).not.toHaveBeenCalled();
+		},
+	);
+
+	// A jump to a post already loaded makes no request, and still has to win.
+	it('stays on a post already loaded when it is tapped while a return is out', async () => {
+		const { ctx, arrive, jump, answer, ids } = held();
+		ctx.posts = [{ id: 40, system_code: 'plan.prepared', plan_id: 1 } as ChatPost];
+		const back = returnToNow(ctx);
+		await jump.to(plan(1));
+		answer.back();
+		await back;
+		expect(ids()).toEqual([40]);
+		expect(arrive).toHaveBeenCalledExactlyOnceWith(40);
+	});
+
+	// The chip's "Loading…" lasts as long as this promise, so a return nobody is
+	// waiting on must not hold it (or the next tap) until it answers.
+	it('lets go of a return as soon as a jump overtakes it, and says whether it landed', async () => {
+		const { ctx, jump, answer, requests } = held();
+		let landed: unknown = 'still out';
+		void returnToNow(ctx).then((l) => (landed = l));
+		void jump.to(plan(1));
+		await requests(2);
+		expect(landed).toBe(false);
+
+		const again = returnToNow(ctx);
+		answer.back();
+		await expect(again).resolves.toBe(true);
+	});
+
+	it('does not fail a return that a jump has overtaken', async () => {
+		const { ctx, jump, answer, requests } = held();
+		const back = returnToNow(ctx);
+		const jumped = jump.to(plan(1));
+		await requests(2);
+		answer.failBack();
+		await expect(back).resolves.toBe(false);
+		answer.jump();
+		await jumped;
 	});
 });
