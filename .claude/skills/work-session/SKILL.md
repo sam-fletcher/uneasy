@@ -133,9 +133,9 @@ All of these, against **your** code (the `test-worktree` skill shows how):
 5. **e2e:** run any spec covering what you touched against your own server.
 
 Run each suite in the **foreground**, with the Bash `timeout` at its 600000
-maximum, and stay in the turn until it finishes. Every time you end a turn
-the coordinator wakes up and runs its whole loop. A turn that ends on
-"waiting on tests" spends that wake-up on nothing. Background a run only if
+maximum, and stay in the turn until it finishes. A turn that ends on
+"waiting on tests" can wake the coordinator with nothing to review, and gives
+it a note to read either way. Background a run only if
 it could pass 10 minutes (the full e2e suite on one worker comes close).
 Long-lived servers still go in the background (`test-worktree`).
 
@@ -186,3 +186,9 @@ Your final message mirrors the PR body, in short: what changed, what was
 verified against your code (and what wasn't), behaviour changes, open
 questions, items filed, and the draft PR's URL. Be plain about anything
 unfinished or unverified.
+
+If the brief gives a coordinator's `local_…` id, also `SendMessage` it a line
+or two each time you stop: the draft PR is open, a sent-back PR is fixed and
+pushed, verification failed, or you have a question. The app continues an idle
+coordinator only once every session it started has stopped, so that message is
+how it learns you are done.
