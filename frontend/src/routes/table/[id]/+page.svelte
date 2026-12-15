@@ -45,6 +45,7 @@
 	import { clearConnection, publishConnection, setConnectionDown } from '#lib/connectionStatus.svelte.js';
 	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '#lib/pageCache.js';
 	import { provideSavedTextOwner, pruneSaved, type TableProgress } from '#lib/savedText.svelte.js';
+	import { createAssetReads } from '#lib/assetReads.js';
 	import { logBoundaryError } from '#lib/boundaryError.js';
 	import { reportRenderCrash } from '#lib/renderCrash.js';
 	import {
@@ -175,6 +176,8 @@
 	let projectedRankings = $state<ProjectedRankings | null>(null);
 	const projectedGuard = createLatestWins();
 	let assets = $state<Asset[]>([]);
+	// Whole-list reads of `assets`, kept from landing on top of the socket's newer events (#lib/assetReads).
+	const assetReads = createAssetReads();
 	let laws = $state<Law[]>([]);
 	// Agreed peace terms, listed under the laws (migration 061).
 	let treaties = $state<Treaty[]>([]);
@@ -957,6 +960,8 @@
 			return assets;
 		},
 		set assets(v) {
+			// The socket's own write: a read of the whole list still out may predate it (#lib/assetReads).
+			assetReads.touch();
 			assets = v;
 		},
 		get laws() {
@@ -1275,7 +1280,7 @@
 			const projectedSeq = projectedGuard.next();
 			const [data, assetData, secretData] = await Promise.all([
 				getGameState(gameID),
-				listAssets(gameID),
+				assetReads.read(() => listAssets(gameID)),
 				getVisibleSecrets(gameID).catch(() => null),
 				// Chat is available in every phase, so it resyncs unconditionally.
 				// reconnectResync (Chat Overhaul Phase 2b) does the right thing for
@@ -1600,7 +1605,7 @@
 			const [landPlans, tokensData, assetData] = await Promise.all([
 				readPlans(wsCtx),
 				listPlanTokens(gameID).catch(() => ({ tokens: planTokens })),
-				listAssets(gameID).catch(() => ({ assets })),
+				assetReads.read(() => listAssets(gameID)).catch(() => ({ assets })),
 			]);
 			planTokens = tokensData.tokens;
 			assets = assetData.assets;
