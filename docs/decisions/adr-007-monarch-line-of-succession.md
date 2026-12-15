@@ -233,7 +233,11 @@ Each phase is independently shippable with tests.
   — ✅ DONE (2026-06-28). `shakeUpClaimTitle` now stamps a **marginalia-only**
   title (no artifact, no playing cards) onto one of the claimer's own **peers**
   with a free marginalia slot, through the shared `CreateTitleMarginalia` +
-  `EstablishThrone` path; it trips `throne_established` iff the title is `monarch`.
+  `EstablishThrone` path (**amended 2026-12-15, owner:** a peer whose four slots are
+  all taken takes it too, onto one of its intact untitled marginalia, which the
+  spender rewrites; `SetMarginaliaTitle` sets the words and the title together, and
+  is the one other way a title lands: still not through the text-Update path,
+  RULINGS, Shake-Up); it trips `throne_established` iff the title is `monarch`.
   Title choice + flavor ride on new `shake_up_spends.target_title_id` /
   `title_flavor` columns (migration 038). Uniqueness is game-wide across ALL claim
   sites — `ListClaimedTitleIDsByGame` counts Prologue, extra-peer, and prior
