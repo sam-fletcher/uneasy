@@ -16,10 +16,10 @@ Before asking anything:
 
 - The **design principles**, the **rulings** and the **decisions**
   (`docs/design-principles/`, `docs/rulings/`, `docs/decisions/`; each
-  README says which file to read) and the memory index. A question one of
-  these already answers is a **fact**: state it with the principle's number
-  or the ruling, don't ask it. If the case sits badly with a principle,
-  *that* is a question worth asking. A ruling answers only the case it
+  README says which file to read). A question one of these already answers is
+  a **fact**: state it with the principle's number or the ruling, don't ask
+  it. If the case sits badly with a principle, *that* is a question worth
+  asking. A ruling answers only the case it
   names: one that merely resembles yours shapes your recommendation, but
   doesn't settle the question. Only a principle extends, through its test.
 - For a **game rule**, the rules files, then the rulebook page itself
@@ -120,9 +120,7 @@ rules", precisely. The same session recorded a glyph choice and a
   its area (a Screen anatomy block is a file of its own), with the
   alternatives that lost.
 
-Memory gets at most a one-line pointer to the principle or ruling's file,
-so future sessions find it, and never a copy of the ruling: two copies drift
-apart. Elsewhere:
+What isn't a ruling goes elsewhere:
 
 - **Anything still waiting on the owner** → a file of its own in
   `docs/work/questions/`. An answered question's file is deleted.

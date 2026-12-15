@@ -261,7 +261,7 @@ session only checks the ones it's told about:
 ## 4. After a review
 
 - **Report an outcome only after its call has returned.** Never send the
-  summary box, a memory edit or a PR comment that says what an action did
+  summary box, a hand-over or a PR comment that says what an action did
   in the same message as the action. Read its result first: `gh pr ready`
   can be refused by auto mode, and once the box and the memory both said a
   PR was ready when it was still a draft.

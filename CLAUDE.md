@@ -39,6 +39,12 @@ than guessing — the `grilling` skill shows how to ask.
 
   Code cites them by name: `RULINGS, Make War`, `DECISIONS "Asset peeks"`,
   `ADR-008`, "design principle 3".
+- **Claude's memory** holds the owner's working preferences and the quirks of
+  this machine and the desktop app. A fact about the code, the game, testing or
+  production goes in the repo: a comment at the code, or the doc above for its
+  subject (a mistake that recurs, in the recurring bug shapes; anything that
+  can't be public, in the private folder). Memory is unversioned, unreviewed
+  and invisible to cloud sessions, so it goes stale unseen.
 - **Game rules and the rulebook are private** and live outside this repo, with
   the historical archive (`adr/archive/`) and the design boards' tools. The
   private CLAUDE.md in the folder above the main checkout says where; it is

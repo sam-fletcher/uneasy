@@ -44,8 +44,8 @@ fire it — the distinct situations it covers. Because it is always loaded:
 - Cut what the material says about itself; the pointer only routes.
 
 A `MEMORY.md` line is a pointer like any other: the hook (what the
-memory is about) earns its place, and the outcome of finished work
-belongs in the memory file, not the index line.
+memory is about) earns its place, and the detail belongs in the memory
+file, not the index line.
 
 ## Steps and reference
 
@@ -122,10 +122,13 @@ owner merges".
   house rules in `work-session` §3; commands in `docs/DEVELOPMENT.md` and `docs/development/`;
   visual rules in `docs/STYLE_GUIDE.md` and `docs/style/`; work state in
   the tracker; design rulings in `docs/design-principles/`, `docs/rulings/`
-  and `docs/decisions/`; facts the repo can't show in memory. Elsewhere,
-  point. Two copies drift apart (the workflow docs
-  needed a whole commit, 11e622e, just to agree with each other again),
-  and a meaning said twice reads as more important than it is.
+  and `docs/decisions/`; a trap in the code in a comment at the code it
+  guards; a mistake that recurs across the code in
+  `docs/decisions/recurring-bug-shapes.md`; the owner's working preferences
+  and the quirks of this machine and the desktop app in memory. Elsewhere,
+  point. Two copies drift apart (the workflow docs needed a whole commit,
+  11e622e, just to agree with each other again), and a meaning said twice
+  reads as more important than it is.
 - **Leave lookups to the environment.** The Makefile, `--help`, the file
   tree and the code are already the truth; restating them is a cache that
   goes stale. Write down what looking can't reveal: the reason behind a
