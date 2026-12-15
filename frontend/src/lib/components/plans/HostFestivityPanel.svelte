@@ -79,6 +79,8 @@
 	// resolution_data.
 	const fest = $derived.by<FestRes>(() => {
 		const f = parseResolutionData(plan).festivity ?? {};
+		const stillPausedOn = (duelID: number | null) =>
+			duelID != null && plans.find((p) => p.id === duelID)?.status === 'resolved' ? null : duelID;
 		return {
 			guests: players.map((p) => p.id),
 			outcomes: f.outcomes ?? {},
@@ -90,7 +92,11 @@
 			hostMarInsists: f.host_mar_insists ?? [],
 			unchosenHostMars: f.unchosen_host_mars ?? [],
 			acceptDuels: f.accept_duels ?? [],
-			pendingDuelPlanID: f.pending_duel_plan_id ?? null,
+			// A duel that has resolved no longer pauses the table, whatever the festivity still
+			// names: the server ignores it (hfRefusePaused clears it on the next request), and a
+			// festivity the duel's hand-off never reached (hfFestivityAfterDuel) would otherwise
+			// hide End with nobody able to clear it.
+			pendingDuelPlanID: stillPausedOn(f.pending_duel_plan_id ?? null),
 			pendingChallenge: f.pending_challenge ?? null,
 			centeredAssetIDs: f.centered_asset_ids ?? [],
 			centeredDrafts: f.centered_drafts ?? [],
