@@ -764,7 +764,7 @@
 				label="the secondary beside a field and an option card: they keep the raised fill and grey border, so only the button is gold"
 			>
 				<div class="sg-col sg-beside">
-					<input placeholder="Name your peer" aria-label="Name your peer" />
+					<input placeholder="Name your new peer asset…" aria-label="Name your new peer asset" />
 					<OptionCard title="An option card" description="A choice with a sentence under it." />
 					<button class="action-btn secondary">Skip vote</button>
 				</div>

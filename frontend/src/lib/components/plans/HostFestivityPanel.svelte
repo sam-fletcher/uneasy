@@ -27,7 +27,7 @@
 	import { endFestivity, getRoll, type DiceRoll } from '#lib/api/index.js';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
-	import { parseResolutionData, resolutionActorID } from './shared';
+	import { parseResolutionData, planActors, resolutionActorID } from './shared';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import { whileYouWaitHeading } from '#lib/stepHeading.js';
 	import { FESTIVITY_LABEL } from '#lib/plans/stepLabels/host_festivity.js';
@@ -154,6 +154,10 @@
 			isHost: plan != null && id === plan.preparer_id,
 			/** The viewer's own controls, not a watcher's copy of someone's: what they type is saved. */
 			live: own || !ctx.copy,
+			/** The introduced peer goes to someone other than `id`, the player these moves are worked
+			 *  out for (not `currentPlayerID`: below a copy that is the watched player, not the viewer),
+			 *  so its naming box reads "the new peer asset…", not "your". */
+			peerForOther: plan != null && planActors(plan, plans).recipientID !== id,
 			stepActor,
 			blocked,
 			makes: isResolving && stepActor && hostMakesLeft > 0 && !fest.pendingChallenge && !(own && blocked),
@@ -264,6 +268,7 @@
 			{players}
 			{assets}
 			amHost={m.isHost}
+			peerForOther={m.peerForOther}
 			saveTyped={m.live}
 			blockedByOtherRoll={m.blocked}
 			{activeRollerID}

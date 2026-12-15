@@ -61,7 +61,7 @@ below it.
 | `--text-label` | 12 | timestamps, uppercase labels, **a sub-heading inside a step** (deep gold, uppercase, letter-spaced) |
 | `--text-small` | 14 | secondary lines, log lines, chip names, tab labels, finished steps, **a field's prompt**, the who-line above a step heading |
 | `--text-body` | 16 | chat, step text, **every input** |
-| `--text-heading` | 18 | the open step's heading, sheet titles, the title bar, and the peers of a set piece |
+| `--text-heading` | 18 | the open step's heading, sheet titles, the title bar, the peers of a set piece, and the Public Record's three tab headings |
 | `--text-title` | 22 | page titles, and the name on an asset's peek |
 | `--text-display` | fluid | the landing page's cover title only, in `--font-display`: the one documented exception |
 

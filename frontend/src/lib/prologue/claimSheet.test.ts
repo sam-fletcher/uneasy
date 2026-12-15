@@ -444,7 +444,7 @@ describe('the Claim button before the sheet is ready', () => {
 	it('sends nothing and says which steps are missing', () => {
 		const r = blocked();
 		expect(r.bodies).toEqual([]);
-		expect(r.sheet.claimBlockedReason).toMatch(/^Still need: Your new Holding, /);
+		expect(r.sheet.claimBlockedReason).toMatch(/^Still need: A holding in your homeland, Your new holding, /);
 	});
 
 	it('keeps saying it while the draft stands', () => {

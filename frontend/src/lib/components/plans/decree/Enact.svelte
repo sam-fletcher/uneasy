@@ -82,6 +82,7 @@
 			bind:name={resourceName.value}
 			bind:marginalia={resourceMarginalia.value}
 			disabled={enactBusy}
+			forOther={scene.recipientID !== currentPlayerID}
 		/>
 	{/if}
 	<button

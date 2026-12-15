@@ -29,10 +29,19 @@
   one): what a Seek Answers preparer learned before the roll, declared truths and
   truthful answers (owner's ruling, 2026-12-13). A rumor can be disputed by
   another; a truth can't be contradicted at all, so it must never read as
-  hearsay: the group's "N truths" heading says which they are, and no entry
+  hearsay: the group's "Truths" sub-heading says which they are, and no entry
   repeats it. An answer is shown as its question and its answer. No byline (a
   truth mustn't be read through who wrote it) and no Edit button. They count
   toward the Rumors tab's "new" dot like a rumor does.
+
+  Each list starts with its heading and the "?" that opens Help at its Public Record tab
+  (RecordHeading, the same on all three tabs), the list's total beside it: "Laws 2". The
+  treaties and the truths are headed "Treaties" and "Truths", gold sub-headings with their own total
+  beside them, as the tab headings have (owner, 2026-12-15, at PR 502's review: a truth could look like
+  a part of Rumors, and must never read as hearsay). An
+  EMPTY list says "No laws yet." and then what laws are (lawsRumorsWords.ts); the words about
+  rumors stay with "No rumors yet.", clear of the truths' own heading, since a truth must never
+  read as hearsay (DECISIONS, Screen anatomy, "Laws and rumors explained").
 
   A blue "new" dot starts an entry you haven't seen. The server keeps, per player
   and per list, the highest revision seen, and an edit draws a new revision, so an
@@ -46,6 +55,7 @@
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/statusText.css';
+	import '#lib/components/shared/subHeading.css';
 	import { untrack } from 'svelte';
 	import {
 		updateLaw,
@@ -68,6 +78,8 @@
 	import WarName from '#lib/components/plans/war/WarName.svelte';
 	import { sendingAll, useSavedText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
+	import RecordHeading from '#lib/components/RecordHeading.svelte';
+	import { LAW_WORDS, RUMOR_WORDS } from '#lib/lawsRumorsWords.js';
 
 	interface Props {
 		/** Which list the pane is showing. */
@@ -256,8 +268,6 @@
 			saving = false;
 		}
 	}
-
-	const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 </script>
 
 <!-- A name in a byline: the player's shape and then the name in their colour
@@ -316,9 +326,11 @@
 	{#if kind === 'laws'}
 		<section class="lr-section" aria-label="Laws">
 			{#if laws.length === 0}
+				<RecordHeading title="Laws" />
 				<p class="muted-text lr-empty">No laws yet.</p>
+				<p class="muted-text lr-words">{LAW_WORDS}</p>
 			{:else}
-				<p class="lr-count">{plural(laws.length, 'law', 'laws')}</p>
+				<RecordHeading title="Laws" count={laws.length} />
 				<ul class="lr-list">
 					{#each laws as law (law.id)}
 						{@const proposerID = preparerOf(law.origin_plan_id)}
@@ -352,7 +364,10 @@
 			<!-- A group of its own, so a treaty never reads as a law. Plain entries, as
 			     laws are, and no Edit button: everyone agreed to these words. -->
 			<section class="lr-section" aria-label="Treaties">
-				<p class="lr-count">{plural(treaties.length, 'treaty', 'treaties')}</p>
+				<div class="lr-group">
+					<h4 class="sub-heading">Treaties</h4>
+					<span class="lr-group-count">{treaties.length}</span>
+				</div>
 				<ul class="lr-list">
 					{#each treaties as treaty (treaty.id)}
 						{@const warPlan = warPlanOf(treaty)}
@@ -385,9 +400,11 @@
 	{:else}
 		<section class="lr-section" aria-label="Rumors">
 			{#if rumors.length === 0}
+				<RecordHeading title="Rumors" />
 				<p class="muted-text lr-empty">No rumors yet.</p>
+				<p class="muted-text lr-words">{RUMOR_WORDS}</p>
 			{:else}
-				<p class="lr-count">{plural(rumors.length, 'rumor', 'rumors')}</p>
+				<RecordHeading title="Rumors" count={rumors.length} />
 				<ul class="lr-list">
 					{#each rumors as rumor (rumor.id)}
 						{@const hidden = rumor.source_player_id == null}
@@ -434,7 +451,10 @@
 			<!-- A group of its own, so a truth never reads as hearsay; its heading is the
 			     only mark, and there is no byline (owner, 2026-12-13). Plain entries. -->
 			<section class="lr-section" aria-label="Truths">
-				<p class="lr-count">{plural(truths.length, 'truth', 'truths')}</p>
+				<div class="lr-group">
+					<h4 class="sub-heading">Truths</h4>
+					<span class="lr-group-count">{truths.length}</span>
+				</div>
 				<ul class="lr-list">
 					{#each truths as truth (truth.id)}
 						<li class="lr-item lr-truth">
@@ -461,14 +481,27 @@
 		   screen gutter, the same edge as the Events list. */
 	}
 	.lr-empty {
-		padding: var(--space-3) 0;
+		padding: var(--space-1) 0 0;
+	}
+	/* What the list is for, under "No laws yet." */
+	.lr-words {
+		margin: var(--space-2) 0 0;
 	}
 
-	/* The list's own total ("2 laws"). Totals live here, never on a tab. */
-	.lr-count {
-		margin: 0;
+	/* The treaties' and the truths' own heading: the sub-heading recipe, then the group's total beside it,
+	   as RecordHeading draws the laws' and rumors' ("Truths 2"): a plain number in the secondary colour
+	   at the label size (12px, so it is no bigger than the heading it sits beside), on the heading's
+	   baseline, and outside the h4 so it takes none of the recipe's gold or letter-spacing. No "?".
+	   Above it, room enough to read as a group apart from the last entry of the list over it. */
+	.lr-group {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-2);
+		padding-top: var(--space-3);
+	}
+	.lr-group-count {
 		font-size: var(--text-label);
-		color: var(--color-text-faint);
+		color: var(--color-text-secondary);
 	}
 	.lr-list {
 		list-style: none;

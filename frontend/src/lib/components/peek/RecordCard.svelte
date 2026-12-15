@@ -12,7 +12,7 @@
       ■ INCLUDE topic · topic
       ■ NEVER topic
 
-  Truths follow the rumors, each marked TRUTH (owner, 2026-12-13): the card has no "N truths"
+  Truths follow the rumors, each marked TRUTH (owner, 2026-12-13): the card has no "Truths"
   heading as the Rumors tab does, and a truth, which can't be contradicted, must never read as
   hearsay.
 

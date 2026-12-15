@@ -342,7 +342,7 @@ test('spread propaganda make: no Apply gate, the artifact + changes are one step
 	const CHANGES = "Guilds close their doors to the crown's tax collectors.";
 	await alice.page.getByPlaceholder('How is the realm different now?').fill(CHANGES);
 	await expect(create).toBeDisabled();
-	await alice.page.getByPlaceholder('Name your new asset…').fill('The Closed Doors');
+	await alice.page.getByPlaceholder('Name your new artifact asset…').fill('The Closed Doors');
 	await expect(create).toBeDisabled();
 	await alice.page
 		.getByPlaceholder('A description, a function, a fun fact', { exact: false })

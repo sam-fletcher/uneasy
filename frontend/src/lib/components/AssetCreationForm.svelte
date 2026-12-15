@@ -22,6 +22,7 @@
 	import AssetTypeIcon from './AssetTypeIcon.svelte';
 	import SuggestionPicker from './SuggestionPicker.svelte';
 	import HelpMark from './HelpMark.svelte';
+	import { assetNamePlaceholder } from '#lib/assetNamePlaceholder.js';
 	import '#lib/components/shared/subHeading.css';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 
@@ -35,11 +36,15 @@
 		 *  words (the Closing's "The title, in your words") passes them. */
 		nameLabel?: string;
 		marginaliaLabel?: string;
-		/** Field placeholders. Worth overriding where the marginalia slot has a
+		/** The marginalia's placeholder. The name's is never passed: it always says the asset's type
+		 *  (assetNamePlaceholder). Worth overriding where the marginalia slot has a
 		 *  specific job — the Prologue's extra peer writes a claimed title into
 		 *  it, not a free note — so the generic prompt would misdescribe it. */
-		namePlaceholder?: string;
 		marginaliaPlaceholder?: string;
+		/** The asset goes to another player (Propose Decree's resource, Spread Propaganda's artifact
+		 *  and Host Festivity's introduced peer, when the plan's assets go elsewhere): the default
+		 *  placeholder says "the", not "your". */
+		forOther?: boolean;
 		/** A name already decided: drawn as text, not as a field, and submitted as is. */
 		fixedName?: string;
 
@@ -54,8 +59,8 @@
 		disabled = false,
 		nameLabel = 'Name',
 		marginaliaLabel = 'First marginalia',
-		namePlaceholder = 'Name your new asset…',
 		marginaliaPlaceholder = 'A description, a function, a fun fact, or something more poetic…',
+		forOther = false,
 		fixedName = undefined,
 		heading = true,
 	}: Props = $props();
@@ -155,7 +160,7 @@
 				suggestions={nameSuggestions}
 				bind:value={name}
 				loading={nameSuggLoading}
-				placeholder={namePlaceholder}
+				placeholder={assetNamePlaceholder(assetType, forOther)}
 				maxlength={TEXT_LIMITS.NAME}
 				onReroll={rerollNames}
 				rerolling={nameRerolling}

@@ -44,7 +44,7 @@ test('the claim sheet keeps what was typed when it is closed, and after a reload
 		await page.getByRole('button', { name: 'Claim this tile' }).click();
 		await expect(sheet).toBeVisible();
 	};
-	const assetName = sheet.getByPlaceholder('Name your new asset…');
+	const assetName = sheet.getByPlaceholder('Name your new holding asset…');
 	const takeStep = sheet.locator('.step.disclosure').filter({ has: page.locator('.note-prompt') });
 	const takeBox = takeStep.getByRole('textbox').first();
 
@@ -86,7 +86,7 @@ test('the claim sheet keeps what was typed when it is closed, and after a reload
 		if ((await header.getAttribute('aria-expanded')) !== 'true') await header.click();
 		const marginalia = step.getByPlaceholder(/A description, a function/);
 		if ((await marginalia.count()) > 0) await marginalia.fill('Gulls on every post');
-		const made = step.getByPlaceholder(/^Name your (holding|artifact|resource|peer)$/);
+		const made = step.getByPlaceholder(/^Name your new (holding|artifact|resource|peer) asset…$/);
 		if ((await made.count()) > 0) await made.fill('The Customs House');
 	}
 	await expect.poll(async () => (await storedKeys(page)).length).toBe(1);
@@ -138,7 +138,7 @@ test('a new peer’s name and title survive a reload; a custom tone sent without
 
 	const page = alice.page;
 	await page.goto(`/table/${gameID}`);
-	const peerName = page.getByPlaceholder('Name your peer…');
+	const peerName = page.getByPlaceholder('Name your new peer asset…');
 	const wording = page.getByPlaceholder('How does this title sit on them?');
 	const title = page.locator('.title-chip').first();
 	await title.click();

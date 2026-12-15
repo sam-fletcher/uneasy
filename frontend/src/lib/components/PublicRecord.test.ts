@@ -12,8 +12,8 @@ import type { GamePhase, Plan, Player, RecordRow, SceneEntry } from '#lib/api/in
  *   - what is tappable (a plan or scene line, and nothing else);
  *   - the one status word on a plan line, and that a war or liaison never wears
  *     Make, whatever the server stored;
- *   - the current row's mark, the burst on the Shake-Up row, the note a table
- *     sees before play starts.
+ *   - the current row's mark, the burst on the Shake-Up row, the Prologue's row above row 1 and
+ *     the heading with its "?" (DECISIONS, Screen anatomy, "Laws and rumors explained").
  */
 
 const SOURCE = readFileSync(join(__dirname, 'PublicRecord.svelte'), 'utf8');
@@ -90,6 +90,8 @@ const count = (html: string, name: string) => html.match(cls(name))?.length ?? 0
 
 /** The `<button>` elements of the markup. */
 const buttons = (html: string) => html.match(/<button[\s\S]*?<\/button>/g) ?? [];
+/** The lines: the buttons that open Chat. The heading's "?" is a button too, and is not a line. */
+const lineButtons = (html: string) => buttons(html).filter((b) => /class="tap-row/.test(b));
 /** A line's status word: the text of its `.status-word`, and the class it wears. */
 function statusWords(html: string): { text: string; cls: string }[] {
 	return [...html.matchAll(/<span class="status-word([^"]*)">([^<]*)<\/span>/g)].map((m) => ({
@@ -106,15 +108,20 @@ describe('what can be tapped', () => {
 		row(3),
 	];
 
-	it('is a plan line or a scene line: one button each, and nothing else', () => {
+	it('is a plan line or a scene line: one button each, and the heading\'s "?", and nothing else', () => {
 		const html = draw(rows);
-		expect(buttons(html)).toHaveLength(2);
+		expect(lineButtons(html)).toHaveLength(2);
+		const others = buttons(html).filter((b) => !/class="tap-row/.test(b));
+		expect(others).toHaveLength(1);
+		expect(others[0]).toContain('aria-label="Help: the Public Record"');
 	});
 
 	it('leaves a row number and an empty row inert', () => {
 		const html = draw(rows);
 		// Every number is plain text beside the lines, never inside a button.
 		for (const b of buttons(html)) expect(b).not.toMatch(/class="row-num/);
+		// Nor is the Prologue's row, which is no line either.
+		expect(html.match(/<li class="prologue-row[\s\S]*?<\/li>/)?.[0]).not.toContain('<button');
 		expect(html).not.toMatch(/aria-label="Jump to row/);
 		// Row 3 is empty: its number, and no line at all.
 		const blocks = html.match(/<li class="record-row[\s\S]*?<\/li>/g) ?? [];
@@ -126,7 +133,7 @@ describe('what can be tapped', () => {
 
 	it('draws a line as a tapRow ending in the arrow, since it opens Chat', () => {
 		const html = draw(rows);
-		for (const b of buttons(html)) {
+		for (const b of lineButtons(html)) {
 			expect(b).toMatch(/class="tap-row line/);
 			expect(b).toContain('data-kind="arrow"');
 			// The caret means "expands in place": a line opens somewhere else.
@@ -142,14 +149,14 @@ describe('what can be tapped', () => {
 
 	it("draws the preparer's shape on a plan line and the author's on a scene line", () => {
 		const html = draw(rows);
-		const [planLine, sceneLine] = buttons(html);
+		const [planLine, sceneLine] = lineButtons(html);
 		expect(planLine).toContain('data-shape="diamond"'); // Ash, seat 1
 		expect(sceneLine).toContain('data-shape="square"'); // otto, seat 3
 	});
 
 	it('draws a scene with the house scene mark and drops the "Scene:" word', () => {
 		const html = draw(rows);
-		const sceneLine = buttons(html)[1];
+		const sceneLine = lineButtons(html)[1];
 		expect(sceneLine).toContain('scene-mark');
 		expect(sceneLine).toContain('A quiet word in the stables');
 		expect(sceneLine).not.toMatch(/>\s*Scene:/);
@@ -219,7 +226,8 @@ describe('the current row', () => {
 	it('is marked on exactly one row', () => {
 		const html = draw(rows, { currentRow: 6 });
 		expect(html.match(/data-state="current"/g)).toHaveLength(1);
-		expect(html.match(/data-state="past"/g)).toHaveLength(5);
+		// The Prologue's row, then rows 1 to 5.
+		expect(html.match(/data-state="past"/g)).toHaveLength(6);
 		// 7 to 13, and the Shake-Up row after them.
 		expect(html.match(/data-state="future"/g)).toHaveLength(8);
 	});
@@ -292,23 +300,82 @@ describe('the Shake-Up row', () => {
 	});
 });
 
-describe('before play starts', () => {
-	for (const phase of ['lobby', 'prologue'] as const) {
-		it(`says when play starts, over the thirteen blank rows (${phase})`, () => {
-			const html = draw([], { phase, currentRow: 0 });
-			expect(html).toContain('Play starts when the Prologue ends');
-			expect(count(html, 'record-row')).toBe(13);
-			// A blank list has nothing to tap.
-			expect(buttons(html)).toHaveLength(0);
-			expect(html).not.toContain('data-state="current"');
-		});
-	}
+describe('the Prologue row', () => {
+	const prologueRow = (html: string) =>
+		html.match(/<li class="prologue-row[^"]*" data-state="\w+">[\s\S]*?<\/li>/)?.[0] ?? '';
 
-	for (const phase of ['main_event', 'shake_up', 'ended'] as const) {
-		it(`says nothing of the kind once play has started (${phase})`, () => {
-			expect(draw([], { phase })).not.toContain('Play starts');
-		});
-	}
+	it('stands above row 1, with the sunrise mark and the words "The Prologue"', () => {
+		const html = draw([]);
+		const at = html.indexOf('class="prologue-row');
+		expect(at).toBeGreaterThan(-1);
+		expect(at).toBeLessThan(html.indexOf('class="record-row'));
+		expect(prologueRow(html)).toContain('The Prologue');
+		// LogMark's prologue family: the horizon and the sun's rays.
+		expect(prologueRow(html)).toContain('M2.5 19.5h19');
+		expect(prologueRow(html)).toContain('M6 19.5a6 6 0 0 1 12 0');
+	});
+
+	it('follows the game: faint in the lobby, current while it is played, past after', () => {
+		const state = (phase: GamePhase) =>
+			draw([], { phase, currentRow: 0 }).match(/class="prologue-row[^"]*" data-state="(\w+)"/)?.[1];
+		expect(state('lobby')).toBe('future');
+		expect(state('prologue')).toBe('current');
+		for (const phase of ['main_event', 'shake_up', 'ended'] as const) expect(state(phase)).toBe('past');
+	});
+
+	// The scroll-into-view effect looks for the current row, so in the Prologue it lands here, and
+	// before it nothing is current.
+	it('is the only current row in the Prologue, and none is current in the lobby', () => {
+		expect(draw([], { phase: 'prologue', currentRow: 0 }).match(/data-state="current"/g)).toHaveLength(1);
+		expect(draw([], { phase: 'lobby', currentRow: 0 })).not.toContain('data-state="current"');
+	});
+
+	it('replaces the line that said when play starts, in every phase', () => {
+		for (const phase of ['lobby', 'prologue', 'main_event', 'shake_up', 'ended'] as const) {
+			const html = draw([], { phase });
+			expect(html).not.toContain('Play starts');
+			expect(count(html, 'record-row')).toBe(13);
+		}
+	});
+
+	it('has nothing to tap on a blank list but the heading\'s "?"', () => {
+		for (const phase of ['lobby', 'prologue'] as const) {
+			expect(lineButtons(draw([], { phase, currentRow: 0 }))).toHaveLength(0);
+		}
+	});
+});
+
+describe('the two edge rows share their mark', () => {
+	// The Prologue's sunrise and the Shake-Up's burst are painted by one rule, in the row's own colour, so
+	// each turns gold with its label while its row is current. `.row-num` paints faint, which neither may
+	// inherit (a mark that stayed faint beside a gold label was the fault).
+	it('draws both marks in a .edge-mark, which takes the row colour', () => {
+		const html = draw([]);
+		const marks = html.match(/class="row-num edge-mark/g) ?? [];
+		expect(marks).toHaveLength(2);
+		const css = declarations(styleOf(SOURCE));
+		const color = css.find((d) => d.selector === '.edge-mark' && d.prop === 'color')?.value;
+		expect(color).toBe('inherit');
+		// ...and the row colour is gold while current, for both rows.
+		const gold = css.find(
+			(d) => d.prop === 'color' && d.value === 'var(--color-accent)' && d.selector.includes('.prologue-row'),
+		);
+		expect(gold?.selector).toMatch(
+			/\.prologue-row\[data-state='current'\][\s\S]*\.shakeup-row\[data-state='current'\]/,
+		);
+		// The two old names for one thing are gone.
+		expect(SOURCE).not.toContain('prologue-mark');
+		expect(SOURCE).not.toContain('shakeup-mark');
+	});
+});
+
+describe('the heading', () => {
+	it('is "Events", with the "?" that opens Help at its Public Record tab, above the Prologue row', () => {
+		const html = draw([]);
+		expect(html.match(/<h3[^>]*>([^<]*)</)?.[1]).toBe('Events');
+		expect(html).toContain('aria-label="Help: the Public Record"');
+		expect(html.indexOf('Events')).toBeLessThan(html.indexOf('class="prologue-row'));
+	});
 });
 
 describe('the list around the lines', () => {
@@ -348,7 +415,8 @@ describe('the stylesheet', () => {
 		const heights = decls.filter((d) => /^(min-)?height$/.test(d.prop) && d.value === 'var(--size-tap)');
 		const selectors = heights.map((d) => d.selector);
 		expect(selectors).toContain('.row-num.with-lines');
-		expect(selectors).toContain('.shakeup-row');
+		// Both edge rows (the Prologue's and the Shake-Up's) share one rule.
+		expect(selectors.join(' ')).toMatch(/\.prologue-row[\s\S]*\.shakeup-row/);
 		// A line is a tapRow, whose own recipe holds the 44px (tapRow.css); this
 		// file only strips its padding and rule, and must not shrink it.
 		const shrunk = decls.filter((d) => d.selector === '.line' && /^(min-)?height$/.test(d.prop));

@@ -41,4 +41,24 @@ describe('AssetCreationForm', () => {
 		// The fields themselves are still there.
 		expect(body).toMatch(nameInput);
 	});
+
+	// Every box that names a new asset says its type, in the owner's words (DECISIONS, Screen anatomy,
+	// "Laws and rumors explained"), the Closing's extra peer included.
+	describe('the name box placeholder', () => {
+		const placeholder = (props: Record<string, unknown>) =>
+			markup(props).match(/<input[^>]*placeholder="([^"]*)"/)?.[1];
+
+		it.each([
+			['peer', 'Name your new peer asset…'],
+			['holding', 'Name your new holding asset…'],
+			['artifact', 'Name your new artifact asset…'],
+			['resource', 'Name your new resource asset…'],
+		])('names the %s type', (assetType, want) => {
+			expect(placeholder({ assetType })).toBe(want);
+		});
+
+		it('says "the" where the asset goes to someone else', () => {
+			expect(placeholder({ assetType: 'resource', forOther: true })).toBe('Name the new resource asset…');
+		});
+	});
 });

@@ -390,7 +390,6 @@
 							disabled={creatingExtra}
 							nameLabel="Name"
 							marginaliaLabel="The title, in your words"
-							namePlaceholder="Name your peer…"
 							marginaliaPlaceholder="How does this title sit on them?"
 						/>
 						<button

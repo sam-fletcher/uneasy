@@ -48,6 +48,7 @@
 		players,
 		assets,
 		amHost,
+		peerForOther = false,
 		saveTyped = false,
 		blockedByOtherRoll,
 		activeRollerID,
@@ -59,6 +60,10 @@
 		assets: Asset[];
 		/** Whether the viewer is the host; false for a perform-steps winner. */
 		amHost: boolean;
+		/** The peer the host introduces goes to someone else: the keep-assets winner of a made Make
+		 *  Demands (the server's hfAssetOwnerFor, from the plan's recipient). The name box then says
+		 *  "the", not "your". */
+		peerForOther?: boolean;
 		/** True while a guest's roll-and-choice is in progress: the server refuses a
 		 *  make until it concludes, so the picker waits too. */
 		blockedByOtherRoll: boolean;
@@ -263,6 +268,7 @@
 				bind:name={draft.peerName}
 				bind:marginalia={draft.peerMarginalia}
 				disabled={hostPickerBusy}
+				forOther={peerForOther}
 			/>
 		{:else if draft.picked === 'take_center_peer'}
 			<CardPicker

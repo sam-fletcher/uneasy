@@ -4,6 +4,16 @@ What the pane shows once a chip is chosen. Both lists are plain text between hai
 for controls, and a record is read, not pressed. `PublicRecord.svelte` and
 `LawsRumors.svelte`; the pure rules are in `lib/recordLines.ts`.
 
+**The heading** (`RecordHeading.svelte`) starts each of the three tabs: "Events", "Laws" or "Rumors"
+as written, in sentence case at `--text-heading` (18px, weight 400, `--color-text-gold`), like a step's
+heading in the Play pane, then the list's total where it has one ("Laws 2", `--text-small`,
+`--color-text-secondary`), then the small gold "?" (`HelpMark`, 44×44), which opens Help at its Public
+Record tab, the same for all three. It is 44px tall on every tab and sits at the top of the list's own
+scroller with no padding above it, so switching tabs never moves it. It scrolls away with its list. **These
+three are the exception to "a screen has one 18px heading"** (the table page's): the size follows the
+owner's signed-off drawing, not the sub-heading recipe the first build used. The words it points at are
+`lib/lawsRumorsWords.ts`, the owner's (DECISIONS, Screen anatomy, "Laws and rumors explained").
+
 **Events**
 
 - **A row is its number and its lines.** The number is faint and does nothing; an empty row is
@@ -26,14 +36,21 @@ for controls, and a record is read, not pressed. `PublicRecord.svelte` and
   (`LogMark` `shake_up`), faint until the Shake-Up is under way; its three E / K / P pips appear only
   then. A pip is a 20px square with a piece's corner (`--radius-piece`), not a circle: done is filled,
   the act in play is outlined in gold, the rest are quiet.
-- **Before play** (the lobby, tone setting, the Prologue) the same thirteen blank rows show, with
-  one line saying when play starts.
+- **The Prologue's row** stands above row 1, as the Shake-Up's stands below row 13, in every phase:
+  the sunrise mark (`LogMark` `prologue`) and "The Prologue". Both edge rows paint their mark in the
+  row's own colour, so it is current (deep gold mark and label, with the 2px bar) while the Prologue is being played and faint before (the lobby, which gets no special
+  treatment) and after. A hairline closes it, as it closes a row. It does nothing when tapped.
+- **Before play** (the lobby, tone setting, the Prologue) the same thirteen blank rows show. Nothing
+  says when play starts: the Prologue's row above them is the cue.
 
 **Laws and Rumors**
 
 - **An entry** is text at body size with its bylines under it, a hairline (`--color-border`)
-  between entries, and no card. The list's own total ("2 laws") is faint 12px text at its top;
-  totals never go on a tab.
+  between entries, and no card. The list's own total sits beside its heading ("Laws 2", `--text-small`,
+  `--color-text-secondary`); totals never go on a tab. An **empty** list says "No laws yet." and under it what laws are
+  (`LAW_WORDS`: "Laws are part of the story you're telling, and are up to the Monarch to enforce. …"), and "No rumors yet." the same for
+  rumors (`RUMOR_WORDS`). The words stay with the empty line, clear of the truths' own heading, so a
+  truth never reads as hearsay; a list that has entries says nothing of the kind.
 - **A byline** is a faint label, then the player's shape and name in their colour ("Proposed
   by", "Signed by", "Spread by"). A hidden source reads "Unknown" in the unknown-player grey, upright, with **no**
   shape (see ["Inline text"](../inline-text.md)). A rumor's "About" line, above its text, names the asset, in italics
@@ -46,13 +63,13 @@ for controls, and a record is read, not pressed. `PublicRecord.svelte` and
 - **Edit** is the house secondary button (`action-btn secondary`, 44px), shown only on an entry
   you wrote.
 - **Treaties** are a group of their own below the laws, shown only when the table has one, so a
-  treaty never reads as a law a decree could amend. Its total is "1 treaty", like the laws'. A
+  treaty never reads as a law a decree could amend. Its heading is the gold sub-heading "Treaties" (`shared/subHeading.css`, an `h4` under the tab's heading) with its own total beside it ("Treaties 1": a plain number outside the `h4`, in `--color-text-secondary` at the label size, 12px where the tab headings' total is 14px, so it is no bigger than the heading it sits beside, on the heading's baseline) and no "?", as the laws' total sits beside the tab's own heading ("Laws 2"). A
   treaty is a plain entry like a law: the agreed terms, then two bylines, "Ending" with the war's
   name (`WarName`: the barbute and the red the war carries everywhere) and "Agreed by" with each
   player who agreed (shape and name). It has **no Edit button**: everyone agreed to those words.
   It counts toward the Laws tab's "new" dot and draws its own dot as a law does.
 - **Truths** are a group of their own below the rumors, shown only when the table has one, under
-  "1 truth". The heading is the only mark: no entry repeats TRUTH there (the "Laws, rumors and
+  the gold sub-heading "Truths", with its own total beside it, drawn as the treaties' is, and no "?" (owner, 2026-12-15: the faint count line let truths look like a part of Rumors). The heading is the only mark: no entry repeats TRUTH there (the "Laws, rumors and
   tones" card, which has no such heading, marks each one). A truth is its words alone, a question
   before its answer in `--color-text-secondary`, with **no byline and no Edit button**. It counts
   toward the Rumors tab's "new" dot and draws its own dot as a rumor does.

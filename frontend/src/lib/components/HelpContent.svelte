@@ -36,6 +36,7 @@
 	import PlayerChipPicture from './shared/PlayerChipPicture.svelte';
 	import StarMark from './shared/StarMark.svelte';
 	import type { Asset } from '#lib/api/index.js';
+	import { LAWS_AND_RUMORS_WORDS } from '#lib/lawsRumorsWords.js';
 	import { playerColor } from '#lib/playerColor.js';
 	import {
 		ALICE,
@@ -179,8 +180,11 @@
 				     isn't rendered. -->
 				<figure
 					class="diagram-record"
-					aria-label="The 13 rows of the Public Record, played top to bottom, with a ranking mark after rows 4, 8 and 12 and the Shake-Up after the last row."
+					aria-label="The Public Record: the Prologue, then the 13 rows played top to bottom, with a ranking mark after rows 4, 8 and 12 and the Shake-Up after the last row."
 				>
+					<!-- The Prologue's row above row 1, as PublicRecord draws it, with its own caption as the
+					     Shake-Up has below. -->
+					<figcaption class="rec-cap rec-cap-top">The Prologue</figcaption>
 					<svg class="rec-defs" width="0" height="0" aria-hidden="true" focusable="false">
 						<defs>
 							<pattern id="help-engrailed" width="10" height="6" patternUnits="userSpaceOnUse">
@@ -194,6 +198,9 @@
 						</defs>
 					</svg>
 					<ol class="rec" aria-hidden="true">
+						<li class="rec-row rec-prologue">
+							<span class="rec-num rec-sun"><LogMark family="prologue" /></span><span class="rec-line"></span>
+						</li>
 						{#each RECORD_ROWS as n (n)}
 							<li class="rec-row"><span class="rec-num">{n}</span><span class="rec-line"></span></li>
 							{#if RANKING_AFTER.has(n)}
@@ -215,15 +222,19 @@
 					<figcaption class="rec-cap">The Shake-Up</figcaption>
 				</figure>
 				<div class="record-text">
-					<p>
-						This is the Public Record, the game's timeline after the Prologue. It will fill up with events as you play,
-						and your laws and rumors will be added alongside it.
-					</p>
+					<p>This is the Public Record, the game's timeline. It will fill up with events as you play.</p>
 					<p>We step down it row by row, setting a scene on each and preparing plans that resolve on later rows.</p>
 					<p>
 						Rankings change at each <span class="podium-inline"><LogMark family="ranking" /></span> and in the Shake-Up, the
 						game's last act.
 					</p>
+					<!-- The owner's words (2026-12-15): Help's three sentences for laws and rumors
+					     together (lawsRumorsWords.ts). The empty Laws and Rumors tabs and the claim sheets
+					     word it as two sentences of their own, one for each (LAW_WORDS, RUMOR_WORDS). "Not any
+					     dice" is a DELIBERATE DEPARTURE from the book, which lets a decree change the
+					     game's rules: RULINGS, "Deliberate departures from the book", and DECISIONS,
+					     "Laws and rumors explained". Read both before editing these words. -->
+					<p>{LAWS_AND_RUMORS_WORDS}</p>
 				</div>
 			</div>
 			<!-- Deliberately no endgame-mode section here (owner ruling,
@@ -585,21 +596,28 @@
 		height: 16px;
 		color: var(--color-accent);
 	}
-	/* The Shake-Up's burst takes the number's place on a dashed deep-gold line. */
+	/* The Shake-Up's burst takes the number's place on a dashed deep-gold line; the Prologue's sunrise
+	   does the same above row 1, on the same 2px dashed deep-gold line (the owner's drawing). */
 	.rec-shake {
 		margin-top: var(--space-1);
 	}
+	.rec-prologue {
+		margin-bottom: var(--space-1);
+	}
+	.rec-sun,
 	.rec-burst {
 		display: flex;
 		justify-content: flex-end;
 		height: 16px;
 		color: var(--color-accent);
 	}
+	.rec-sun :global(svg),
 	.rec-burst :global(svg) {
 		width: 16px;
 		height: 16px;
 	}
-	.rec-shake .rec-line {
+	.rec-shake .rec-line,
+	.rec-prologue .rec-line {
 		border-top: 2px dashed var(--color-accent);
 	}
 	.rec-cap {
@@ -607,6 +625,10 @@
 		text-align: right;
 		font-size: var(--text-small);
 		color: var(--color-accent);
+	}
+	/* After .rec-cap, which it must beat: the Prologue's caption sits above the list, not below it. */
+	.rec-cap.rec-cap-top {
+		margin: 0 0 var(--space-1);
 	}
 	.record-text {
 		flex: 1 1 auto;

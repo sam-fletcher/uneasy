@@ -56,7 +56,7 @@ never repeats the sentence above it. `plans/headingSaysIt.test.ts` holds the fir
 **Sub-headings and labels.** A sub-heading names one part of the step: **12px, uppercase,
 letter-spaced, deep gold** (`.choices-header`). It is named once, with no colon, question mark,
 count or separator ("The decree", not "Proposed decree being debated:"); a count is a plain
-sentence under it ("2 remaining."). The sentences under it stay at body size, because
+sentence under it ("2 remaining."). **There are two exceptions.** The Public Record's "Treaties" and "Truths" (`LawsRumors.svelte`) title a list, not a part of a step, and the owner asked for their totals beside them like the tab's own headings ("Truths 2"), so each carries a plain number in a span outside the sub-heading (public-record-lists). An open asset card's "Marginalia 1/4" (`AssetCardSelectable.svelte`) carries its count too, because it says marginalia are limited ([Concepts, where they're met](../../decisions/screen-anatomy/concepts-where-theyre-met.md)). The sentences under it stay at body size, because
 players read them to act. A **field's prompt is a label, not a heading**: 14px, secondary
 (`.picker-label`, or the label `FormField` and `CardPicker` print, with no colon added). Sub-steps
 are separated by space and these labels, never by a rule. `plans/subHeadings.test.ts` fails a
