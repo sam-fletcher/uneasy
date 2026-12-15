@@ -13,7 +13,3 @@ same number, so the update did not cause it.
 Say nothing when the connection was already closed (`net.ErrClosed`, if the
 library's error still unwraps to it; check), in both places `writePump` closes
 with `StatusNormalClosure`, and keep the error for anything else.
-
-In the same log, `could not load posts` and three like it are ERROR lines for a
-request the player cancelled (`context canceled`). `respondInternalErr`
-(`handler/respond.go`) is the shared place that could quiet those too.
