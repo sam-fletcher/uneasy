@@ -61,7 +61,7 @@ test("alice sees bob's added note, then the secret she learns by tearing his not
 	expect(mc, "bob's main character").toBeTruthy();
 
 	await alice.page.goto(`/table/${gameID}`);
-	await expect(tableTitle(alice.page)).toHaveText(/^Row \d+/);
+	await expect(tableTitle(alice.page)).toHaveText(/^Row\s+\d+/);
 	// A seeded board is nothing new: no chip wears the dot.
 	await expect(chip(alice.page, 'bob')).not.toHaveAccessibleName(/something new/);
 
@@ -137,7 +137,7 @@ test("alice sees bob's added note, then the secret she learns by tearing his not
 	// marks never sit on one door, so the red one shows; the card inside has the
 	// blue on the mark that changed.
 	await bob.page.goto(`/table/${gameID}`);
-	await expect(tableTitle(bob.page)).toHaveText(/^Row \d+/);
+	await expect(tableTitle(bob.page)).toHaveText(/^Row\s+\d+/);
 	await expect(chip(bob.page, 'bob')).toHaveAccessibleName(/some assets need marginalia/);
 	await expect(chip(bob.page, 'bob')).not.toHaveAccessibleName(/something new/);
 	await chip(bob.page, 'bob').click();

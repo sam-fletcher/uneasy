@@ -131,6 +131,6 @@ test('returning to a page you just left paints from the snapshot, not the networ
 	// still run and the socket must still come up, or the table would be frozen
 	// at whatever it looked like a minute ago.
 	await settled();
-	await expect(tableTitle(page)).toHaveText(/^Row \d+/);
+	await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 	await ctx.close();
 });

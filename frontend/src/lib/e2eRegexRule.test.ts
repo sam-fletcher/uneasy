@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ESLint, Linter } from 'eslint';
@@ -6,7 +6,7 @@ import ts from 'typescript-eslint';
 
 /*
  * eslint.config.js fails a regex with a literal space in an e2e spec's getByText,
- * hasText or hasNotText. A config block whose `files` glob stops matching (the specs move,
+ * getByLabel, toHaveText, toContainText, hasText or hasNotText. A config block whose `files` glob stops matching (the specs move,
  * a pattern is mistyped) says nothing at all, so this asks ESLint which rules
  * each file under tests/e2e really gets, and runs them on made-up lines.
  */
@@ -32,8 +32,11 @@ describe('the e2e regex rule', () => {
 		expect(without).toEqual([]);
 	});
 
-	it('catches a literal space and passes the two ways round it', async () => {
-		const rule = (await ruleFor(FILES[0]))!;
+	describe('on made-up lines', () => {
+		let rule: Linter.RuleEntry;
+		beforeAll(async () => {
+			rule = (await ruleFor(FILES[0]))!;
+		});
 		const caught = (code: string) =>
 			new Linter().verify(
 				code,
@@ -47,16 +50,85 @@ describe('the e2e regex rule', () => {
 				{ filename: 'a.ts' },
 			).length;
 
-		expect(caught('page.getByText(/a b/)')).toBe(1);
-		expect(caught("page.getByText(new RegExp('a b'))")).toBe(1);
-		expect(caught('page.getByText(new RegExp(`a ${name}`, "i"))')).toBe(1);
-		expect(caught('page.locator("p").filter({ hasText: /a b/ })')).toBe(1);
-		expect(caught('page.locator("p", { hasNotText: /a b/ })')).toBe(1);
-		expect(caught("page.locator('p').filter({ hasText: new RegExp('a b') })")).toBe(1);
-		expect(caught('page.locator("p", { hasNotText: new RegExp(`a ${name}`) })')).toBe(1);
+		it('passes nothing at all', () => {
+			expect(caught('')).toBe(0);
+		});
 
-		expect(caught('page.getByText(/a\\s+b/)')).toBe(0);
-		expect(caught("page.getByText('a b')")).toBe(0);
-		expect(caught("page.getByText(new RegExp('a', 'i'))")).toBe(0);
+		// Every reader, with a spaced pattern written each way a spec might write it.
+		const readers: [string, (pattern: string) => string][] = [
+			['getByText', (p) => `page.getByText(${p})`],
+			['getByLabel', (p) => `page.getByLabel(${p})`],
+			['a quoted getByText', (p) => `page['getByText'](${p})`],
+			['toHaveText', (p) => `await expect(loc).toHaveText(${p})`],
+			['toHaveText with options', (p) => `await expect(loc).toHaveText(${p}, { timeout: 1 })`],
+			['toContainText', (p) => `await expect(loc).toContainText(${p})`],
+			['not.toContainText', (p) => `await expect(loc).not.toContainText(${p})`],
+			['not.toHaveText', (p) => `await expect(loc).not.toHaveText(${p})`],
+			['an array of patterns', (p) => `await expect(loc).toHaveText([${p}, /c/])`],
+			['hasText', (p) => `page.locator('p').filter({ hasText: ${p} })`],
+			['hasNotText', (p) => `page.locator('p', { hasNotText: ${p} })`],
+			['a quoted hasText key', (p) => `page.locator('p', { 'hasText': ${p} })`],
+			['a quoted hasNotText key', (p) => `page.locator('p').filter({ "hasNotText": ${p} })`],
+		];
+		const spaced = [
+			'/a b/',
+			'/a b/i',
+			'/a\\x20b/',
+			'/a\\u0020b/',
+			'/a[ ]b/',
+			"new RegExp('a\\\\x20b')",
+			"new RegExp('a b')",
+			"RegExp('a b')",
+			"new RegExp('a b', 'i')",
+			'new RegExp(`a ${name}`)',
+			'new RegExp(`a${name} b`, "i")',
+			"new RegExp('a ' + name)",
+			"new RegExp(name + ' b')",
+			"new RegExp(prefix + ('a b'))",
+			"new RegExp(['a', 'b'].join(' '))",
+			'flag ? /a b/ : /c/',
+			'flag ? /c/ : /a b/',
+			"flag ? new RegExp('a b') : /c/",
+			'(flag ? /c/ : /a b/)',
+			'name || /a b/',
+		];
+		for (const [name, write] of readers) {
+			for (const pattern of spaced) {
+				it(`fails ${pattern} in ${name}`, () => {
+					expect(caught(write(pattern))).toBeGreaterThan(0);
+				});
+			}
+		}
+
+		const fine = [
+			'/a\\s+b/',
+			'/a\\sb/',
+			"'a b'",
+			'`a ${name}`',
+			"new RegExp('a', 'i')",
+			"new RegExp('a\\\\s+b')",
+			"RegExp('a\\\\s+b', 'i')",
+			'new RegExp(name)',
+			"new RegExp(name, 'a b')", // a flags string is not a pattern
+			"x.replace(/^(a|b) /, '')", // the spec's own string handling, never sent to Playwright
+			"x.replace(new RegExp('a b'), '')",
+			"/a b/.test(x) ? 'a' : 'b'",
+		];
+		for (const [name, write] of readers) {
+			for (const pattern of fine) {
+				it(`passes ${pattern} in ${name}`, () => {
+					expect(caught(write(pattern))).toBe(0);
+				});
+			}
+		}
+
+		it('leaves a spaced regex outside a reader alone', () => {
+			expect(caught('const re = /a b/; expect(re.test(x)).toBe(true)')).toBe(0);
+			expect(caught("page.getByRole('button', { name: 'a b' })")).toBe(0);
+		});
+
+		it('does not cover a pattern held in a variable (the rule says so)', () => {
+			expect(caught('const re = /a b/; page.getByText(re)')).toBe(0);
+		});
 	});
 });

@@ -472,7 +472,7 @@ test('scene container: single chronology, collapses once ended and read, expands
 	// Collapsed by default (ended + fully read): inner posts aren't rendered, and the scene is
 	// folded to the line it was ended with.
 	await expect(chat2.locator('.scene-summary')).toContainText(recordLine);
-	await expect(chat2.locator('.scene-summary .scene-count')).toHaveText(/· \d+ messages?/);
+	await expect(chat2.locator('.scene-summary .scene-count')).toHaveText(/·\s+\d+\s+messages?/);
 	await expect(chat2.locator('.scene-opening')).toHaveCount(0);
 	await expect(chat2.getByText(icBody)).toHaveCount(0);
 	await expect(chat2.getByText(ttBody)).toHaveCount(0);

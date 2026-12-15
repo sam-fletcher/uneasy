@@ -45,7 +45,7 @@ test('a table loaded in a hidden tab records nothing until it is shown', async (
 
 	await page.goto(`/table/${tableId}`);
 	// The page draws once its first load is over, past where it would report.
-	await expect(tableTitle(page)).toHaveText(/^Row \d+/);
+	await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 	await page.waitForLoadState('networkidle');
 
 	shown = true;

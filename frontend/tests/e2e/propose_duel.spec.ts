@@ -336,7 +336,7 @@ test('setup: who duels, blind stakes, what a bystander sees', async ({ browser }
 	await expect(alice.getByText('Alice Peer 1 fights for you.')).toBeVisible();
 	await logHas(g, 'bob', 'elects Alice Peer 1 as their champion');
 	await expect(bob.locator('.set-piece')).toContainText('Alice Peer 1');
-	await expect(carol.locator('.set-piece')).toContainText(/Alice Peer 1 faces bob's/);
+	await expect(carol.locator('.set-piece')).toContainText(/Alice\s+Peer\s+1\s+faces\s+bob's/);
 	expect(bodies(await duelLog(g, 'bob'), 'champion')).toHaveLength(1);
 
 	// Stake limits, as exact statuses. Bob is last on the track: two stakes at most.
@@ -352,7 +352,7 @@ test('setup: who duels, blind stakes, what a bystander sees', async ({ browser }
 	await aStake.locator('.card', { hasText: 'Alice Peer 2' }).getByRole('checkbox').click();
 	await aStake.getByRole('button', { name: 'Commit 1 stake' }).click();
 	// Alice is done, so she watches the first duellist still owed (a copy); the heading says so.
-	await expect(stepHeading(alice)).toHaveText(/^Waiting on /);
+	await expect(stepHeading(alice)).toHaveText(/^Waiting\s+on\s+/);
 	expect((await duelState(g, 'bob')).stakes, "bob must not see alice's stakes yet").toHaveLength(0);
 	expect((await duelState(g, 'carol')).stakes, 'a bystander sees no stakes in setup').toHaveLength(0);
 	expect(bodies(await duelLog(g, 'bob'), 'on the line'), 'the stake log waits for both').toHaveLength(0);

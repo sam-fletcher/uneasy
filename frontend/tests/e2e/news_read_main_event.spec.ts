@@ -55,7 +55,7 @@ test('the first Main Event row reads the news on the live phase change, not the 
 		const ready = await ctx.request.post(`/api/tables/${gameID}/prologue/closing-ready`, { data: { ready: true } });
 		expect(ready.ok(), 'closing-ready').toBeTruthy();
 	}
-	await expect(tableTitle(alicePage)).toHaveText(/^Row \d+/);
+	await expect(tableTitle(alicePage)).toHaveText(/^Row\s+\d+/);
 
 	// The page asked on the change: its first row's news is read.
 	await expect

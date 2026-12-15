@@ -62,7 +62,7 @@ test('phone Back dismisses sheets instead of leaving the table', async ({ browse
 	// navigation is exactly what these entries are protecting against.
 	await page.goto('/profile');
 	await page.goto(`/table/${tableId}`);
-	await expect(tableTitle(page)).toHaveText(/^Row \d+/);
+	await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 	expect(await overlayDepth(page)).toBe(0);
 
 	// ── 0. A tab is not an overlay ───────────────────────────────────────────
@@ -95,7 +95,7 @@ test('phone Back dismisses sheets instead of leaving the table', async ({ browse
 	await page.goBack();
 	await expect(page).toHaveURL(/\/profile$/);
 	await page.goForward();
-	await expect(tableTitle(page)).toHaveText(/^Row \d+/);
+	await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 
 	// ── 3. A hand-off costs no extra entry ───────────────────────────────────
 	// Help's "Send feedback" closes Help and opens the feedback sheet in one

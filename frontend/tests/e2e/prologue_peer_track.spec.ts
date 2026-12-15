@@ -116,7 +116,7 @@ test('a peer’s track: the sheet asks, the claimer sees it, everyone else learn
 	await over(1, 'hailing_from', 'The Plains', 'bob1');
 	await over(2, 'hailing_from', 'In the Woods', 'carol1');
 	await expect(feed).toContainText('Round 1 is over.');
-	await expect(feed).toContainText(/Brother Aldric serves .*alice.* in Esteem/);
+	await expect(feed).toContainText(/Brother\s+Aldric\s+serves\s+.*alice.*\s+in\s+Esteem/);
 	await expect(feed.locator('[data-code="prologue.round_ended"]')).toHaveCount(1);
 	expect(row(await cardsOf(ctxs[1], gameID), 'H', 'K')!.peer_track, 'public once the round has ended').toBe('esteem');
 	await feed.locator('[data-code="prologue.round_ended"]').scrollIntoViewIfNeeded();
@@ -197,7 +197,7 @@ test('a take of a peer, a two-heart tile, and a slot with no asset (ALL)', async
 	// The no-asset slot scores the held value on every track, and the claim's own lines name no track.
 	await expect(feed).toContainText(`gained no asset, and ${V.noAssetSlot.held} on every track`);
 	await expect(feed).toContainText('Round 2 is over.');
-	await expect(feed).toContainText(/Lady Joan serves .*bob.* in Knowledge/);
+	await expect(feed).toContainText(/Lady\s+Joan\s+serves\s+.*bob.*\s+in\s+Knowledge/);
 	await expect(feed).not.toContainText('gained ANY');
 	await feed.getByText('gained no asset').last().scrollIntoViewIfNeeded();
 	await shot(page, 'log-no-asset');

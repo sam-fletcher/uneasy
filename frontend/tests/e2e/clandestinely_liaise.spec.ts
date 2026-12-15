@@ -157,7 +157,7 @@ test('clandestinely liaise: secrets-we-keep hand-off reaches the preparer live',
 	await keepSecretInPanel(alice, 'Alice Confidant', ALICE_SECRET);
 	// Alice is no longer owed: she watches the first player still owed (bob), a copy of his own screen,
 	// his button drawn greyed out and doing nothing (round 16).
-	await expect(stepHeading(alice)).toHaveText(/^Waiting on /);
+	await expect(stepHeading(alice)).toHaveText(/^Waiting\s+on\s+/);
 	await expect(section(alice, 'Secrets we keep').getByRole('button', { name: 'Keep this secret' })).toBeDisabled();
 
 	// Partner (bob) submits SECOND. With both secrets in, the server auto-advances
@@ -223,7 +223,9 @@ test('prep: bad meeting peers are refused, then the delay reveal is shared with 
 	// The pair settle the time; everyone can read who is meeting whom.
 	await expect(pages.alice.getByText('Pick a die face to set the delay')).toBeVisible({ timeout: 10_000 });
 	await expect(pages.bob.getByText('Pick a die face to set the delay')).toBeVisible();
-	await expect(stepHeading(pages.carol)).toHaveText(/^Waiting on (alice and bob|bob and alice)\. The delay reveal$/);
+	await expect(stepHeading(pages.carol)).toHaveText(
+		/^Waiting\s+on\s+(alice\s+and\s+bob|bob\s+and\s+alice)\.\s+The\s+delay\s+reveal$/,
+	);
 	// Both players owe the face, so each reads the other beside "Your move".
 	await expect(stepHeading(pages.alice)).toHaveText('Your move · also bob. The delay reveal');
 	await expect(stepHeading(pages.bob)).toHaveText('Your move · also alice. The delay reveal');
@@ -311,13 +313,13 @@ test('secret meeting: the secret text never reaches a bystander, even written af
 	expect(assets.find((a) => a.id === aliceConfidant)!.secret_count).toBe(0);
 
 	// Positive first: the bystander's table is live, and the heading says what the pair is on.
-	await expect(stepHeading(carol)).toHaveText(/^Waiting on .*\. Secrets we keep$/, { timeout: 10_000 });
+	await expect(stepHeading(carol)).toHaveText(/^Waiting\s+on\s+.*\.\s+Secrets\s+we\s+keep$/, { timeout: 10_000 });
 	await expect(section(alice, 'Secrets we keep')).toBeVisible();
 	const framesBefore = carolFrames.length;
 
 	// Alice nominates her Confidant (written while carol's page is open).
 	await keepSecretInPanel(alice, 'Alice Confidant', ALICE_SECRET);
-	await expect(stepHeading(alice)).toHaveText(/^Waiting on /);
+	await expect(stepHeading(alice)).toHaveText(/^Waiting\s+on\s+/);
 	await expect(section(alice, 'Secrets we keep').getByRole('button', { name: 'Keep this secret' })).toBeDisabled();
 
 	// What is public: that she wrote a secret, on which asset, and that the asset now bears one.
@@ -384,7 +386,7 @@ test('secret meeting: the secret text never reaches a bystander, even written af
 	await keepSecretInPanel(bob, 'Bob Confidant', BOB_SECRET);
 	await expect(section(alice, 'Things we share')).toBeVisible({ timeout: 10_000 });
 	await expect(section(bob, 'Things we share')).toBeVisible();
-	await expect(stepHeading(carol)).toHaveText(/^Waiting on .*\. Things we share$/);
+	await expect(stepHeading(carol)).toHaveText(/^Waiting\s+on\s+.*\.\s+Things\s+we\s+share$/);
 	for (const site of ['list', 'one', 'record'] as const) {
 		expect(await pickAt(site, 'carol'), `${site}: still public once the phase moves on`).toBe(aliceConfidant);
 	}
@@ -428,7 +430,7 @@ test('outcomes: break and gift land, both parting 0 resolves a make, and the bys
 	expect(artifact.owner_id).toBe(g.ids.alice);
 
 	// The bystander watches: the heading says what the pair is on.
-	await expect(stepHeading(carol)).toHaveText(/^Waiting on .*\. Things we share$/, { timeout: 10_000 });
+	await expect(stepHeading(carol)).toHaveText(/^Waiting\s+on\s+.*\.\s+Things\s+we\s+share$/, { timeout: 10_000 });
 	// …and sees the first pair member's own screen, the button drawn greyed out and doing nothing.
 	await expect(carol.getByRole('button', { name: 'Submit share choice' })).toBeDisabled();
 	await expect(section(alice, 'Things we share')).toBeVisible();
@@ -442,7 +444,7 @@ test('outcomes: break and gift land, both parting 0 resolves a make, and the bys
 	await pickNote(aliceShare, 'break', 'Bob Confidant');
 	await expect(aliceShare.locator('.notice')).toBeVisible();
 	await submitShare(aliceShare);
-	await expect(stepHeading(alice)).toHaveText(/^Waiting on /); // done: she watches the next player's screen
+	await expect(stepHeading(alice)).toHaveText(/^Waiting\s+on\s+/); // done: she watches the next player's screen
 	await expectWaitingOn(bob, ['bob'], 'bob');
 	await expectWaitingOn(carol, ['bob'], 'carol');
 	// Nothing is applied until both picks are in.
@@ -463,7 +465,7 @@ test('outcomes: break and gift land, both parting 0 resolves a make, and the bys
 	expect((await asset(g, artifact.id, 'carol')).owner_id, 'the gift changed hands').toBe(g.ids.bob);
 	expect((await asset(g, g.peers.alice, 'carol')).is_destroyed, "alice's own Confidant is untouched").toBe(false);
 	await expectLogged(g, 'from their partner as a gift.', 'carol');
-	await expect(stepHeading(carol)).toHaveText(/^Waiting on .*\. The parting$/);
+	await expect(stepHeading(carol)).toHaveText(/^Waiting\s+on\s+.*\.\s+The\s+parting$/);
 
 	// Both reveal 0: no follow-up, and the plan resolves as a make by itself.
 	for (const page of [alice, bob]) {
@@ -527,7 +529,7 @@ test('outcomes: update rewrites the chosen peer, and a parting delay schedules t
 	const g = await seedLiaise(browser, 'share');
 	track(g.gameID);
 	const { alice, carol } = await openAll(g);
-	await expect(stepHeading(carol)).toHaveText(/^Waiting on .*\. Things we share$/, { timeout: 10_000 });
+	await expect(stepHeading(carol)).toHaveText(/^Waiting\s+on\s+.*\.\s+Things\s+we\s+share$/, { timeout: 10_000 });
 
 	const aliceShare = await chooseShare(alice, "Update partner's peer");
 	await pickNote(aliceShare, 'update', 'Bob Confidant');
@@ -655,7 +657,7 @@ test('parting: one player revealing 0 cancels the follow-up for both', async ({ 
 	track(g.gameID);
 	const { carol } = await openAll(g);
 	await expect(section(carol, 'When will I see you again?')).toHaveCount(0); // a bystander is shown no reveal
-	await expect(stepHeading(carol)).toHaveText(/^Waiting on .*\. The parting$/, { timeout: 10_000 });
+	await expect(stepHeading(carol)).toHaveText(/^Waiting\s+on\s+.*\.\s+The\s+parting$/, { timeout: 10_000 });
 
 	await post(g, 'alice', `/api/plans/${g.planID}/redelay-reveal`, { face: 3 }, 200);
 	expect((await fetchPlan(g, 'carol')).status, 'one face in: still open').toBe('resolving');

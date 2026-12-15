@@ -625,7 +625,7 @@ test('seek answers make: a question and its answer are told to the whole table, 
 	// alice's declared truth waits behind his answer (RULINGS, Seek Answers).
 	await expect(stepHeading(carol.page)).toHaveText('Waiting on bob. Answer the question', { timeout: 10_000 });
 	await expect(stepHeading(alice.page)).toHaveText('Waiting on bob. Answer the question');
-	await expect(stepHeading(bob.page)).toHaveText(/^Your move(?: · also .+)?\. Answer the question$/);
+	await expect(stepHeading(bob.page)).toHaveText(/^Your\s+move(?:\s+·\s+also\s+.+)?\.\s+Answer\s+the\s+question$/);
 	await expect(alice.page.getByPlaceholder('Declare something true about the world…')).toHaveCount(0);
 	const early = await alice.ctx.request.post(`/api/plans/${t.planID}/declare-truth`, {
 		data: { text: 'The seal is warm.' },

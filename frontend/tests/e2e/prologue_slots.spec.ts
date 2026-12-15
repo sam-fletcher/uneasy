@@ -141,14 +141,16 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	// The tile's own asset leads as a row of its own (prologue_score_updates.spec.ts); these are the card rows after it.
 	const rows = detail.locator('.detail-card-row');
 	await expect(rows).toHaveCount(3);
-	await expect(rows.first()).toContainText(/An? (artifact|holding|resource) no claim can take/);
+	await expect(rows.first()).toContainText(/An?\s+(artifact|holding|resource)\s+no\s+claim\s+can\s+take/);
 	await expect(rows.locator('.detail-podium')).toHaveCount(3);
 	const noAsset = rows.filter({ has: page.locator('.no-asset-glyph') });
 	await expect(noAsset).toHaveCount(1);
 	await expect(noAsset).toContainText('You already hold');
 	await expect(noAsset).toContainText('nothing to take');
 	// A card alice holds is no asset to claim: it scores the held value on every track (points.ts).
-	await expect(noAsset.locator('.detail-track')).toHaveText(new RegExp(`\\+${V.noAssetSlot.held} ALL TRACKS`, 'i'));
+	await expect(noAsset.locator('.detail-track')).toHaveText(
+		new RegExp(`\\+${V.noAssetSlot.held}\\s+ALL\\s+TRACKS`, 'i'),
+	);
 	await expect(detail).not.toContainText(/wild|an\s+ANY/i);
 	await detail.scrollIntoViewIfNeeded();
 	await shot(page, 'picker-detail');

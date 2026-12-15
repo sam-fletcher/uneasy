@@ -110,7 +110,9 @@ is long and flaky when it is short, so ask what the spec is really waiting for:
 - *Text by regex reads the raw DOM text,* line breaks included: write `\s+` for a
   space, or pass a string. That goes for `getByText`, `hasText`, `hasNotText`,
   `toHaveText`, `toContainText` and `getByLabel`. Lint fails a literal space in
-  the first three only.
+  all six, in a regex literal or a `RegExp(...)` (with or without `new`, built
+  from a string, template or concatenation, in an array or a ternary). It cannot
+  see a pattern held in a variable, so write `\s+` there yourself.
 - *A player chip is found by its exact name:* `getByRole('button', { name: 'dave',
   exact: true })`. Its retinue button's label also contains the name ("View
   dave's retinue…"), so `{ name: /dave/ }` matches two.

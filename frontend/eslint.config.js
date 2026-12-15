@@ -12,6 +12,18 @@ import svelte from 'eslint-plugin-svelte';
 import globals from 'globals';
 import ts from 'typescript-eslint';
 
+// Selector pieces for the e2e regex rule below.
+const RAW_TEXT_READERS = '/^(getByText|getByLabel|toHaveText|toContainText)$/';
+const RAW_TEXT_FILTERS = '/^has(Not)?Text$/';
+// A space, or an escape that means one (a pattern holding \x20 or \u0020 is still a space).
+const SPACE = String.raw`/ |\\x20|\\u0020|\\u\{20\}|\\040/i`;
+// A pattern the test's own code uses (str.replace(/a b/, ''), /a b/.test(x)) never reaches
+// Playwright, so a space in it is fine.
+const OWN_USE =
+	':not(:matches(MemberExpression > .object, CallExpression[callee.property.name=/^(replace|replaceAll|match|matchAll|split|search|test|exec)$/] > .arguments))';
+const REGEX_LITERAL = `Literal[regex.pattern=${SPACE}]${OWN_USE}`;
+const REGEXP_CALL = `:matches(NewExpression, CallExpression)[callee.name="RegExp"]${OWN_USE}`;
+
 export default ts.config(
 	// Generated or vendored output: none of it is ours to lint.
 	{
@@ -81,21 +93,31 @@ export default ts.config(
 
 	// Playwright matches a regex against the raw DOM text, where Svelte keeps a
 	// template's line breaks. A literal space then misses text the screen shows,
-	// and a toHaveCount(0) passes for nothing. Write \s+, or pass a string, which
-	// has its whitespace normalised.
+	// and a toHaveCount(0) passes for nothing (and a not.toContainText too). Write
+	// \s+, or pass a string, which has its whitespace normalised.
 	//
-	// Covered: getByText, and the hasText and hasNotText filters. NOT covered,
-	// though they read raw text too: toHaveText, toContainText and getByLabel
-	// (next/e2e-regex-rule-matchers.md), and a regex held in a variable.
+	// A "reader" is a call or filter that matches a regex against raw text:
+	// getByText, getByLabel, toHaveText, toContainText (also through a quoted
+	// ['name']), and the hasText and hasNotText filters (also with a quoted key).
+	// A spaced pattern anywhere inside a reader fails: a regex literal, or a
+	// RegExp(...) with or without `new`, whose first argument holds a space in a
+	// string, a template or a concatenation, in an array or a ternary.
+	//
+	// NOT covered: a pattern held in a variable and passed by name, and a regex
+	// built from another regex's .source.
 	{
 		files: ['tests/e2e/**/*.ts'],
 		rules: {
 			'no-restricted-syntax': [
 				'error',
-				...["CallExpression[callee.property.name='getByText']", 'Property[key.name=/^has(Not)?Text$/]']
+				...[
+					`CallExpression:matches([callee.property.name=${RAW_TEXT_READERS}], [callee.property.value=${RAW_TEXT_READERS}])`,
+					`Property:matches([key.name=${RAW_TEXT_FILTERS}], [key.value=${RAW_TEXT_FILTERS}])`,
+				]
 					.flatMap((reader) => [
-						`${reader} > Literal[regex.pattern=/ /]`,
-						`${reader} > NewExpression[callee.name='RegExp'] > :first-child:matches([value=/ /], :has(TemplateElement[value.raw=/ /]))`,
+						`${reader} ${REGEX_LITERAL}`,
+						`${reader} ${REGEXP_CALL} > Literal.arguments:first-child[value=${SPACE}]`,
+						`${reader} ${REGEXP_CALL} > .arguments:first-child :matches(Literal[value=${SPACE}], TemplateElement[value.raw=${SPACE}])`,
 					])
 					.map((selector) => ({
 						selector,

@@ -293,7 +293,7 @@ test('an update that lands while the sheet is open never lights the dot', async 
 	// The row 8 -> 9 advance runs the second update under the open sheet.
 	const advance = await ctx.request.post('/api/dev/advance-row', { data: { game_id: tableId, advance_to: 9 } });
 	expect(advance.ok()).toBeTruthy();
-	await expect(tableTitle(page)).toHaveText(/Row 9/);
+	await expect(tableTitle(page)).toHaveText(/Row\s+9/);
 	await page.keyboard.press('Escape');
 	await expect(darkPodium(page)).toBeVisible();
 	// The server agrees: a reload keeps it dark.

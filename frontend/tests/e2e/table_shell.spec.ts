@@ -43,7 +43,7 @@ async function openTable(browser: Browser, viewport: { width: number; height: nu
 	const ideas = page.waitForResponse('**/scene-ideas');
 	await page.goto(`/table/${tableId}`);
 	await ideas;
-	await expect(tableTitle(page)).toHaveText(/^Row \d+/);
+	await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 	return { ctx, page, tableId: tableId as number };
 }
 
@@ -127,7 +127,7 @@ test('the clock sits on whoever the game waits on, gold on you, and the red badg
 	await bobCtx.request.post('/api/dev/login?username=bob');
 	const bobPage = await bobCtx.newPage();
 	await bobPage.goto(page.url());
-	await expect(tableTitle(bobPage)).toHaveText(/^Row \d+/);
+	await expect(tableTitle(bobPage)).toHaveText(/^Row\s+\d+/);
 	await expect(bobPage.getByRole('button', { name: /View alice's retinue/ })).toHaveAccessibleName(/their move/);
 	await expect(paneTabs(bobPage).getByRole('img', { name: 'your move' })).toHaveCount(0);
 
@@ -179,7 +179,7 @@ test('Laws: an edit is new to everyone but the editor, live', async ({ browser }
 	await bobCtx.request.post('/api/dev/login?username=bob');
 	const bobPage = await bobCtx.newPage();
 	await bobPage.goto(`/table/${tableId}`);
-	await expect(tableTitle(bobPage)).toHaveText(/^Row \d+/);
+	await expect(tableTitle(bobPage)).toHaveText(/^Row\s+\d+/);
 	await openPane(bobPage, 'Public Record');
 	await recordChips(bobPage).getByRole('button', { name: /Laws/ }).click();
 	await expect(recordChips(bobPage).getByRole('button', { name: /Laws/ }).getByRole('img')).toHaveCount(0);
@@ -231,7 +231,7 @@ test('phone: a plan line in the Public Record opens Chat at that point', async (
 	});
 	expect(prep.ok(), `prepare-plan failed: ${await prep.text()}`).toBeTruthy();
 	await page.reload();
-	await expect(tableTitle(page)).toHaveText(/^Row \d+/);
+	await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 
 	await openPane(page, 'Public Record');
 	await page.getByRole('button', { name: /^Host Festivity by alice/ }).click();
@@ -360,7 +360,7 @@ for (const [name, viewport] of [
 
 		const page = await g.ctx.alice.newPage();
 		await page.goto(`/table/${g.gameID}`);
-		await expect(tableTitle(page)).toHaveText(/^Row \d+/);
+		await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 
 		// The old header button is gone; the band is inside Play, above the plan.
 		const play = playColumn(page);
