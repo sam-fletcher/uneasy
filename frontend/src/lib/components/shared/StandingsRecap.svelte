@@ -11,18 +11,19 @@
        empty so nothing is renumbered and no line has to explain it. At the closing it
        carries each player's number and, only when two are level, one generic line
        ("Ties go to whoever finished claiming first."); the game names no winner.
-    2. A row per player, in seat order: the player's shape and name, their assets
-       counted by type (the four type icons, each with a number), and a › that
-       opens their retinue. Assets are shown because they measure how a player did
-       as much as ranks do.
-    3. Laws and Rumors as two › rows side by side, each with its log mark (the
+    2. Laws and Rumors as two › rows side by side, each with its log mark (the
        scales, the speech bubbles) and a count, each opening its tab on the Public
        Record. They carry no "new" dot of their own: a new law or rumor already
        marks the tab. Half a row (about 160px) holds the mark, word, count and
        arrow, and each half keeps its own line, so the pair reads as two rows of a
        list, not as tabs. Laws and rumors have narrative weight but no mechanical
        weight, so they have power only if players remember them; that is why they
-       are here and not a block of their own text.
+       are here and not a block of their own text. They sit between the board and the player
+       rows (owner, 2026-12-15).
+    3. A row per player, in seat order: the player's shape and name, their assets
+       counted by type (the four type icons, each with a number), and a › that
+       opens their retinue. Assets are shown because they measure how a player did
+       as much as ranks do.
 
   Every row that opens something is a › row (RowMark kind="arrow"): it opens
   ELSEWHERE (a sheet, another pane), so it takes the arrow and never a caret
@@ -122,24 +123,6 @@
 	<TrackBoard {players} {rankings} {currentPlayerID} {scores} />
 
 	<div class="recap-list">
-		{#each rows as { player, tally } (player.id)}
-			{#if onOpenRetinue}
-				<button
-					type="button"
-					class="tap-row recap-row"
-					aria-label={rowLabel(player, tally?.counts)}
-					onclick={() => onOpenRetinue(player.id)}
-				>
-					<InControl>{@render playerContent(player, tally)}</InControl>
-					<RowMark kind="arrow" />
-				</button>
-			{:else}
-				<div class="tap-row recap-row">
-					{@render playerContent(player, tally)}
-				</div>
-			{/if}
-		{/each}
-
 		<div class="record-pair">
 			{#if onOpenLaws}
 				<button type="button" class="tap-row record-row" onclick={onOpenLaws}>
@@ -158,6 +141,24 @@
 				<div class="tap-row record-row">{@render recordContent('rumor', 'Rumors', rumors.length)}</div>
 			{/if}
 		</div>
+
+		{#each rows as { player, tally } (player.id)}
+			{#if onOpenRetinue}
+				<button
+					type="button"
+					class="tap-row recap-row"
+					aria-label={rowLabel(player, tally?.counts)}
+					onclick={() => onOpenRetinue(player.id)}
+				>
+					<InControl>{@render playerContent(player, tally)}</InControl>
+					<RowMark kind="arrow" />
+				</button>
+			{:else}
+				<div class="tap-row recap-row">
+					{@render playerContent(player, tally)}
+				</div>
+			{/if}
+		{/each}
 	</div>
 </section>
 
