@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { handleWSMessage, type WSContext } from './ws-handlers';
+import { handleWSMessage, tableReads, type WSContext } from './ws-handlers';
 import { EventTypes } from '#lib/ws.js';
 import {
 	getVisibleSecrets,
@@ -104,7 +104,10 @@ describe('banked dice', () => {
 		const landRead = held<{ dice: BankedDie[] }>(diceMock);
 		handleWSMessage(ctx, leverageAdded); // asks for the list; the server answers before the spend
 		// DiceRollPanel's own write after the spend
-		ctx.bankedDice = ctx.bankedDice.map((d) => (d.id === 1 ? { ...d, used_at: 'now' } : d));
+		// (the page's bind setter says so to the list's reads)
+		const spent = ctx.bankedDice.map((d) => (d.id === 1 ? { ...d, used_at: 'now' } : d));
+		tableReads(ctx).bankedDice.wrote(ctx.bankedDice, spent);
+		ctx.bankedDice = spent;
 		landRead({ dice: [die(1), die(2)] });
 		await flush();
 		expect(ctx.bankedDice.map((d) => `${d.id}:${d.used_at ?? 'unspent'}`)).toEqual(['1:now', '2:unspent']);

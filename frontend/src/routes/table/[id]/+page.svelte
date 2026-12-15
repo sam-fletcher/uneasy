@@ -959,6 +959,8 @@
 			return assets;
 		},
 		set assets(v) {
+			// The socket's own write: a read of the whole list still out may predate it (#lib/listReads).
+			tableReads(wsCtx).assets.wrote(assets, v);
 			assets = v;
 		},
 		get laws() {
@@ -1002,6 +1004,8 @@
 			return recordRows;
 		},
 		set recordRows(v) {
+			// Events patch the rows; a load still out may predate the patch (#lib/listReads).
+			tableReads(wsCtx).recordRows.wrote(recordRows, v);
 			recordRows = v;
 		},
 		get rowState() {
@@ -1930,7 +1934,14 @@
 							bind:activeRollDice
 							bind:activeRollVotes
 							bind:activeRollParticipants
-							bind:bankedDice
+							bind:bankedDice={
+								() => bankedDice,
+								(v) => {
+									// The dice panel's own write after a spend: a read sent before it must not bring the die back.
+									tableReads(wsCtx).bankedDice.wrote(bankedDice, v);
+									bankedDice = v;
+								}
+							}
 							{plans}
 							{planTokens}
 							onPlansChanged={refreshPlans}
