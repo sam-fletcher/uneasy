@@ -6,59 +6,118 @@ order: 160
 Found by the plan-write-races session ([#233](https://github.com/sam-fletcher/uneasy/pull/233)); reproduced
 on `spread_rumors.spec.ts` "mar: break and hide land…", which failed 5 runs of 25.
 
-**The bug.** A route that reads `resolution_data`, changes its own field and saves the whole blob drops
-whatever another request of the same player saved in between. Two taps on different steps (break and hide
-on Spread Rumors) lose one step's counter, so the plan can never complete. A double tap on one step passes
-the "not yet done" guard twice and spends twice (a second marginalia torn, on the same asset).
+**The bug.** A route that reads `resolution_data`, checks a guard on that copy, changes its own field and
+saves the whole blob drops whatever another request of the same player saved in between, and applies its
+effects twice. Two taps on different steps (break and hide on Spread Rumors) lose one step's counter, so the
+plan can never complete. A double tap on one step passes the "not yet done" guard twice and spends twice (a
+second marginalia torn, on the same asset).
 
-**Locked since** (`updatePlanLocked`, [handler/plan_lock.go](../../../handler/plan_lock.go): the plan row
-first, the guards re-checked on the locked row, everything through `tx`): Seek Answers' every route
-(`seek-cast-roll`, `declare-truth`, `ask-question`, `answer-question`, `veto-question`, `break-resource`,
-`reveal-secret`, `seek-forfeit-step`) and Spread Rumors' `break-target`, `hide-source` and `sr-forfeit-step`, and every cast that opens a plan's roll:
-Spread Propaganda's `sp-cast-roll`, Spread Rumors' `sr-cast-roll`, Chronicle's `cast-roll`, Make Introductions'
-`finalize-peers`, Propose Decree's `call-roll` and Exchange Courtiers' fair-trade decline (`castPlanRoll`,
-[handler/plan_preroll.go](../../../handler/plan_preroll.go): the plan's state, the narration or line and the roll
-with its dice and participants in one transaction).
-A converted route re-checks its guards on the locked row, Seek Answers' open-question pause included, and
-its lines and events are held until the commit. Host Festivity,
-Liaise, Propose Duel and Decree's `InTx` routes, `chMarChoiceInTx`, `miMarOutcomeInTx`,
-`miMarginaliaInTx` and `mdNarrateHandler` were already locked.
+**The rule.** A move decides nothing until it holds the plan's row lock; it re-checks on the locked row,
+writes the state, its effects and (from PR 2) the close through `tx`, and announces only after the commit.
+The one helper is `updatePlanLocked` ([handler/plan_lock.go](../../../handler/plan_lock.go)).
+`castPlanRoll` stays as its thin wrapper for the casts, and `hfRunLocked` stays as Host Festivity's: it is
+correct, and folding it would fix nothing. `InTx` is the transaction primitive under both.
 
-**Still unlocked**, in the order to convert them (each: move the guards and the saves inside
-`updatePlanLocked`, pass `tx` to everything, add a `raceHeld` test in
-`plan_routes_lock_integration_test.go` and a case in the held-route table):
+## What is locked
 
-1. Routes that spend something on a double tap or an overlap:
-   - Spread Rumors: `sr-counter-rumor`, the take-consent routes and `srCommitTakeConsent`,
-     `stashSecretRumor`. These come before the options are committed, so no panel shows one beside a
-     converted step: only a second tab or device, or a reload, can overlap them.
-   - Spread Propaganda: `spBreakSelfHandler`, `spGivePeerHandler`, `spCreateArtifactHandler` (already a
-     transaction, but takes no plan lock), `spForfeitStepHandler`, `spDeclineCounterHandler`,
-     `applyCoOpt`.
-   - Exchange Courtiers: `messyBreakHandler`, `ecRiposteBreakHandler`, `ecRiposteSurrender`, and the fair-trade
-     offer and accept.
-   - Make Demands: `mdDemandLeverageHandler`, `mdDemandRetargetHandler`, `mdDraftChoiceHandler`,
-     `mdCounterDemandHandler`.
-   - Chronicle: `chMakeStepHandler`. `MakeChoice` and `applyAutoChoiceOnRoll`
-     (check how `CompletePlan` resolves the plan from inside the lock before nesting).
-2. Narrative routes (a text and a counter): Propose Decree's `pdStartDebateHandler`, `pdAmendDecreeHandler`,
-   `pdSkipAmendHandler`, `pdSetAddendumHandler`, `pdEnactLawHandler`; Make Introductions' `createPeerHandler`,
-   `miStoreResData`, `scheduleDelayedArrival`; the re-aim helpers. Lower harm, but the same lost-update shape.
+- **Locked before this item's plan:** Seek Answers' every route, Spread Rumors' `break-target`,
+  `hide-source` and `sr-forfeit-step`, Host Festivity, Liaise, Propose Duel, Decree's joins, `chMarChoiceInTx`,
+  `miMarOutcomeInTx`, `miMarginaliaInTx`, `mdNarrateHandler`.
+- **The casts (#511):** `castPlanRoll` makes the roll, its dice, the narration and the plan's state one
+  transaction for Chronicle `cast-roll`, `sr-cast-roll`, `sp-cast-roll`, `seek-cast-roll`, Courtiers' decline of
+  a fair trade, Decree `call-roll` and Make Introductions `finalize-peers`; `planLeverageAdvance` is locked too.
+  Drop these from any older list of this item.
+- **A plan's choice is made once (PR 1, `claude/a-choice-is-made-once`):** `make-choice` on every plan, and
+  the consented take (`respond-take-consent` whole: agree, refuse, lapse; and the self-consent commit
+  `srCommitTakeConsent`), run `ApplyChoice` and the save in `updatePlanLocked`, re-check on the locked row and
+  refuse a choice already made with a 409 (`errChoiceAlreadyMade`). A make-choice is also refused while a take
+  request waits for its owner, and an Agree on a plan whose choice is already made lapses the request, so a game
+  left in that state frees the row. The refusal still closes a plan that owes nothing (`autoCompleteIfDone`), so a retry
+  heals a server stop between the save and the close. A duel counts as made only when its phase is `done`: an
+  empty claim sets `ChoiceSubmitted` with nothing decided. `broadcast_after_commit_test.go` now also refuses a
+  captured `*Queries`, `*Store` or pool inside a transaction closure.
 
-Each unlocked read of `planRollIsMar` before a lock is the same shape: it should be read on the locked row.
+## What was reproduced, and what was only read
 
-**Static test, not yet written:** beside `TestPlanStateSavedThroughOnePath`, fail a `saveResolutionData` call
-outside `updatePlanLocked` or a plan-locked transaction unless the route is listed with a reason. Show it
-failing on a real violation and on empty input, as `work-session` §4 asks of a new guard.
+Reproduced (two requests parked on the plan row, on #511 + #516 code, then again as the failing tests of PR 1,
+which pass on the change and fail on the code before it):
 
-**Client side, nothing to change:** Tear, Hide, Reveal and Skip already return early on a busy flag of their
-own (`btBusy`, `hsBusy`, `brBusy`, `rsBusy`), so one tab can't double-tap one control. What overlaps is two
-different forms on screen at once (Hide beside Skip, Tear beside Reveal), a second tab or device, or a reload,
-so the guard has to be the server's.
+- Duel: different claims at once gave the winner three stakes on a budget of two; the same claim logs "won the
+  duel" twice.
+- Exchange Courtiers: forfeit and fair trade at once both applied; a later choice is accepted while the messy
+  break or riposte is owed, and a messy then legal choice leaves phase `done` with the break still owed.
+- Spread Rumors (mar): two rumors on the record, and a later repeat adds a third. The consented take: agreed to
+  twice, or agreed to after the choice was made another way.
+- Spread Propaganda (mar): two counter-propaganda plans.
+- Seek Answers: the log line twice, and later picks replace the first.
+- Reproduced by the reviewer, covered by PR 1's tests: a choice made while a take request is open stranded the
+  victim (every Agree answered 409); a refusal and an agreement sent together both answered 200 and the asset
+  was taken; an agreement followed by a stale refusal wiped the choice while the asset and rumor stayed.
+- Reproduced by the reviewer only, not in PR 1's tests: Chronicle overwrites the stored picks; Make
+  Introductions already refuses a second choice.
 
-**Closing a plan:** two requests that each land the last step both reached `autoCompleteIfDone`, both read the
-plan as resolving and both closed it ("resolved" posted twice). `finalizePlanResolution` now closes with a
-conditional update (`SetPlanResultIfResolving`) and says whether it did, so the loser announces nothing. The
-other closers (`resolvePlan` called directly by Host Festivity, Make War, the fizzled re-aims, Liaise and
-Exchange Courtiers' own `setPlanResult`) still close unconditionally; each is inside a locked or single-actor
-step today, so none is known to double-close.
+Only read in the code, never reproduced: every harm below for a route not yet moved, whether a unique index
+already stops a second roll (`resolve`) or a second plan (`prepare`), and what `counter-demand`'s row shifting
+locks.
+
+## What is still unlocked, in the order to do it
+
+My own survey (an AST pass for which routes reach a lock wrapper from their own file) is approximate: redo it
+with `go/types` at the start of each PR, because a route can lock through another file's helper.
+
+1. **Closing in the same transaction (PR 2).** `updatePlanLocked` closes the plan after the change
+   (`SetPlanResultIfResolving` through `tx`, the "resolved" line inserted inside). That removes the gap between
+   a saved choice and its close: `withAutoComplete`, `autoCompleteIfDone`'s second step, the last duel bout's
+   two saves, `finalizeRoll` → `applyAutoChoiceOnRoll`, `CompletePlan`, Make War's tally. `autoCompleteIfDone`
+   stays, as the repair for plans already stranded at the deploy. This covers both parts the note
+   [moves-stranded-by-a-stopped-server.md](moves-stranded-by-a-stopped-server.md) leaves open (the last bout's roll, and the close of a plan that
+   closes itself after its choice). The announce splits: store and log inside, the
+   festivity clear and `broadcastRowState` after the commit (`announcePlanResolved` opens `q.InTx`, which inside a
+   move would take the festivity's lock while the duel's is held). `broadcastRowState` can start the next
+   plan, so check the wording of the "Next: …" line, which is worked out after the festivity clears today.
+2. **Spread Propaganda and Spread Rumors.** Propaganda: `break-self`, `give-peer`, `sp-forfeit-step`,
+   `sp-decline-counter`, `create-artifact` (a transaction with no plan lock), `applyCoOpt`. Rumors:
+   `sr-counter-rumor`, `request-take-consent`, `respond-take-consent`'s refuse and lapse paths,
+   `stashSecretRumor`. A double tap spends twice: a second marginalia torn, a peer given twice, a step forfeited
+   twice.
+3. **Exchange Courtiers and Chronicle `make-step`:** `messy-break`, `riposte-break` and `ecRiposteSurrender`,
+   fair-trade offer and accept (accept swaps both assets).
+4. **Make Demands:** `demand-leverage`, `demand-retarget`, `draft-choice`, `counter-demand`.
+   `counter-demand` moves other plans' rows (`ShiftRowOrderAtOrAfter`), so it is the one move that needs more
+   than one lock in a transaction, with a written lock order.
+5. **Propose Decree** (`start-debate`, `amend-decree`, `skip-amend`, `set-addendum`, `enact-law`) and Make
+   Introductions' `create-peer` and re-aim helpers: lost text and counters, and `enact-law` creates a law.
+6. **Make War** `propose-peace` and `vote-peace` (they write their own tables, not `resolution_data`, so a check
+   on `saveResolutionData` never sees them; votes are upserts, but two last votes can both tally and both
+   close), `reaim` and `PreparePlan`.
+
+Each unlocked read of `planRollIsMar` before a lock is the same shape: read it on the locked row.
+
+## Decisions
+
+- **No `lockedPlan` type and no renames.** A static test keyed by function lists the callers still allowed to
+  call `saveResolutionData` (and the closers, `setPlanResult`, `resolvePlan`, `finalizePlanResolution`) outside a
+  locked move, each with a reason. It fails on a new caller and on an entry that no longer calls, so the list
+  only shrinks. Show it failing on a real violation, on empty input, on a renamed helper and on a method value
+  (`work-session` §4). Not yet written; it comes with the PR that first removes an entry.
+- **"One plan lock per transaction"**, with one stated exception: `counter-demand`. A move that changes a second
+  plan (a duel's festivity, a demand's target) does it in a second transaction after the first commits, driven by
+  a durable marker saved in the first (`pending_duel_plan_id`) and an idempotent repair. If two plan locks are
+  ever needed, take them in ascending plan id.
+- **`startPlanResolution` stays as it is:** the owner declined making it atomic.
+- **`lock_timeout` is not part of this item:** it has its own item, with its own traps
+  (`abandoned-moves-hold-the-database-pool.md`).
+- **Left alone:** the `PlanHandler` and `ApplyChoice` signatures, the routes already locked, the client busy
+  flags (Tear, Hide, Reveal and Skip return early on a flag of their own, so what overlaps is two different
+  forms, a second tab or a reload; the guard has to be the server's), `finalizePlanResolution`'s conditional
+  close (a backstop until the closers move), the early unlocked checks that only answer sooner, and Make War's
+  war-lock paths.
+
+## Closing a plan, today
+
+Two requests that each land the last step both reached `autoCompleteIfDone`, both read the plan as resolving
+and both closed it ("resolved" posted twice). `finalizePlanResolution` now closes with a conditional update
+(`SetPlanResultIfResolving`) and says whether it did, so the loser announces nothing. The other closers
+(`resolvePlan` called directly by Host Festivity, Make War, the fizzled re-aims, Liaise and Exchange
+Courtiers' own `setPlanResult`) still close unconditionally; each is inside a locked or single-actor step today,
+so none is known to double-close.
