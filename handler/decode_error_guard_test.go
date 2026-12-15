@@ -10,9 +10,13 @@ package handler
 //
 // It reads the source of this package and fails on a call to a Decode method whose
 // error is dropped:
-//   - `_ = dec.Decode(&v)`, and `_, _ =` forms;
-//   - `dec.Decode(&v)` as a statement;
+//   - `_ = dec.Decode(&v)`;
+//   - `dec.Decode(&v)` as a statement, or under `go` or `defer`;
 //   - `err := dec.Decode(&v)` whose name is then used only as `_ = err`.
+//
+// decodeOptionalBody (helpers.go) answers 400 itself and reports false, so a call whose
+// result is dropped answers 400 and then carries on with the move. The same three shapes
+// fail for it.
 //
 // It does NOT see: a decode error that is checked and then ignored in the branch
 // (`if err != nil { }`), one handed to a helper that drops it, an error kept in a
@@ -30,14 +34,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// isDecodeCall reports whether e is a call of a method named Decode.
+// isDecodeCall reports whether e is a call whose failure the caller must act on: a
+// method named Decode, or decodeOptionalBody.
 func isDecodeCall(e ast.Expr) bool {
 	call, ok := e.(*ast.CallExpr)
 	if !ok {
 		return false
 	}
-	sel, ok := call.Fun.(*ast.SelectorExpr)
-	return ok && sel.Sel.Name == "Decode"
+	switch fun := call.Fun.(type) {
+	case *ast.SelectorExpr:
+		return fun.Sel.Name == "Decode"
+	case *ast.Ident:
+		return fun.Name == "decodeOptionalBody"
+	}
+	return false
 }
 
 func isBlank(e ast.Expr) bool {
@@ -89,6 +99,14 @@ func droppedDecodeErrors(fset *token.FileSet, file string, body *ast.BlockStmt) 
 		switch s := n.(type) {
 		case *ast.ExprStmt:
 			if isDecodeCall(s.X) {
+				report(s.Pos())
+			}
+		case *ast.GoStmt:
+			if isDecodeCall(s.Call) {
+				report(s.Pos())
+			}
+		case *ast.DeferStmt:
+			if isDecodeCall(s.Call) {
 				report(s.Pos())
 			}
 		case *ast.AssignStmt:
@@ -162,6 +180,20 @@ func TestDecodeErrorGuardSeesTheShape(t *testing.T) {
 		"named and used":   {`err := json.NewDecoder(r.Body).Decode(&b); if err != nil { return }`, 0},
 		"named and passed": {`err := json.NewDecoder(r.Body).Decode(&b); fail(err)`, 0},
 		"not a decoder":    {`_ = parse(x)`, 0},
+		"under go":         {`go json.NewDecoder(r.Body).Decode(&b)`, 1},
+		"under defer":      {`defer json.NewDecoder(r.Body).Decode(&b)`, 1},
+
+		"helper, result ignored":      {`decodeOptionalBody(w, r, &b)`, 1},
+		"helper, blank":               {`_ = decodeOptionalBody(w, r, &b)`, 1},
+		"helper, named then blank":    {`ok := decodeOptionalBody(w, r, &b); _ = ok`, 1},
+		"helper, assigned again":      {`var ok bool; ok = decodeOptionalBody(w, r, &b); _ = ok`, 1},
+		"helper, under defer":         {`defer decodeOptionalBody(w, r, &b)`, 1},
+		"helper, in a closure":        {`f := func() { decodeOptionalBody(w, r, &b) }; f()`, 1},
+		"helper, in a branch":         {`if x { decodeOptionalBody(w, r, &b) }`, 1},
+		"helper, checked":             {`if !decodeOptionalBody(w, r, &b) { return }`, 0},
+		"helper, named and checked":   {`ok := decodeOptionalBody(w, r, &b); if !ok { return }`, 0},
+		"helper, returned":            {`return decodeOptionalBody(w, r, &b)`, 0},
+		"helper, in a condition list": {`if x && !decodeOptionalBody(w, r, &b) { return }`, 0},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
