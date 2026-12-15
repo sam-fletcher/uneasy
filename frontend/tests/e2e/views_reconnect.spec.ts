@@ -476,8 +476,9 @@ test('an older read that answers after the ending’s failed reads does not canc
 
 test('a failed resync read does not discard the row read that answers after it', async ({ browser }) => {
 	// Two reads of the wars go out when the phone wakes: the row effect's (the row moved while it was away),
-	// then the resync's. The first is answered late; the second fails. The late answer is the only good one,
-	// and it says the war is over: a failed read that took a place in the send order made it a stale answer.
+	// then the resync's. The first is answered late; every read after it fails, the retry too, so the late
+	// answer is the only good one and it says the war is over: a failed read that took a place in the send
+	// order made it a stale answer, and nothing else could take the band down.
 	let held!: Awaited<ReturnType<typeof holdReads>>;
 	const { g, pages, proposePeace } = await warTable(browser, false, async (page, who) => {
 		if (who !== 'bob') return; // bob is the phone that sleeps
@@ -489,7 +490,7 @@ test('a failed resync read does not discard the row read that answers after it',
 			const real = window.fetch.bind(window);
 			window.fetch = (input, init) => {
 				const url = input instanceof Request ? input.url : String(input);
-				if (w.__warsArmed && /\/wars$/.test(url) && ++w.__warsAsked === 2) {
+				if (w.__warsArmed && /\/wars$/.test(url) && ++w.__warsAsked >= 2) {
 					return Promise.reject(new TypeError('Failed to fetch'));
 				}
 				return real(input, init);
@@ -520,7 +521,7 @@ test('a failed resync read does not discard the row read that answers after it',
 	await expect.poll(() => held.held(), { timeout: 15_000 }).toBe(1); // the row effect's read, answered and held
 	await expect
 		.poll(() => bob.evaluate(() => (window as unknown as { __warsAsked: number }).__warsAsked), { timeout: 15_000 })
-		.toBe(2); // the resync's read, failed
+		.toBeGreaterThanOrEqual(2); // the resync's read, failed
 	held.arm(false);
 	held.release();
 	await expect(band).toHaveCount(0, { timeout: 15_000 }); // the ended war goes with the late answer
