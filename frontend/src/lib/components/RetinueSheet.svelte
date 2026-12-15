@@ -341,11 +341,14 @@
 	   of its own to fall back to, and the centred dialog already holds its
 	   `translate(-50%, 50%)` statically, so neither lands off-position.
 
-	   After the breakpoint block on purpose — same specificity, so source
-	   order is what lets this override `pop-in`. */
+	   `pop-in` is set by `.scope:not(.hosted) .sheet`, which is (0,3,0): more
+	   specific than a bare `.sheet` (0,1,0), so a reset on `.sheet` alone loses
+	   to it whatever the source order. The reset therefore names that selector
+	   too, at the same specificity, and sits after the breakpoint block. */
 	@media (prefers-reduced-motion: reduce) {
 		.backdrop,
-		.sheet {
+		.sheet,
+		.scope:not(.hosted) .sheet {
 			animation: none;
 		}
 	}
