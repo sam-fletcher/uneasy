@@ -78,9 +78,9 @@ names and shapes keep their hue (70% of it) and their lightness, which is what c
 players tell players apart by. A typed answer is a word like any other. The two numbers are the
 levers if the look is tuned later.
 
-**The accepted cost:** at 80% opacity the faintest text sits at about 4.2:1 on the page and 3.9:1 on
-a card, under the usual 4.5 floor ("Three text shades"); main (9.2) and secondary (6.2) stay well
-clear. The owner took it for an inactive screen. Don't "fix" it by re-pointing faint text.
+**Faint text in a copy falls under the 4.5 floor** (the figures are under [Text](#text) above).
+The owner accepted that, so leave faint text as it is: [Several players
+acting](../decisions/screen-anatomy/several-players-acting.md), "Watching and handing off".
 
 - **Which boxes fade: the topmost ones that hold nothing of the viewer's own.** `[data-watching]` is
   `display: contents`, on which a filter does nothing, so the fade goes on the container's
@@ -148,16 +148,17 @@ clear. The owner took it for an inactive screen. Don't "fix" it by re-pointing f
 - **A viewer's own optional move inside a copy** (the host's earned makes while guests owe, and ending
   a festivity once it is endable) is not part of the copy: wrap it in `<div data-watching="off">`,
   which keeps it out of the fade.
-- **A copy's buttons are drawn as the actor sees them, and only the fade dims them** (owner,
-  2026-12-08, amending round 16's "drawn, greyed out"). A main button is deep gold, a chip, option card
-  or checkbox keeps its own look, all under the same fade as the words; they are never dropped and do
-  nothing (`copyGuard`). So nothing re-styles a control for being in a copy: no rule is keyed on
+- **A copy's buttons are drawn as the actor sees them, and only the fade dims them.** A main button is
+  deep gold, and a chip, option card or checkbox keeps its own look; none is dropped, and none does
+  anything (`copyGuard`). So nothing re-styles a control for being in a copy: no rule is keyed on
   `[data-watching='true']`, and the disabled looks leave out `[data-copy-inert]` (the guard's mark, set so
   assistive tech hears "disabled"). A control the actor's own screen also draws locked (a Pay button with
   nothing picked yet) is locked for real, and keeps the locked look in the copy. Two tests hold this:
   `watchingCopy.test.ts` (no stylesheet keys a rule on a copy or on the guard's mark, and a guarded chip, card,
   button and checkbox look as an unguarded one) and the e2e audit. Anything that only reads (a disclosure,
-  an asset card's sheet) still opens.
+  an asset card's sheet) still opens. The ruling: [Several players
+  acting](../decisions/screen-anatomy/several-players-acting.md), "A copy's buttons are drawn as the actor
+  sees them".
 - **The container adds no box** (`display: contents`), so wrapping a step in it moves nothing. For
   that reason put the attribute on a wrapper, never on an element that has its own layout.
 - **`--color-text-gold` and `--color-theirs`** were made tokens of their own so the old grey switch

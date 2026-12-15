@@ -182,8 +182,9 @@ It reads `<style>` blocks and style attributes: `style="…"`, `style={…}` and
   over `disabled`, so mobile users can discover *why* (see Make Demands
   eligibility).
 - **A chevron down expands here; a chevron right takes you somewhere.** The mark
-  on the right of a row states what tapping it does
-  (`adr/LOBBY_AND_CHECKLIST_PLAN.md` D1, reworked in Round 7, 2026-11-25):
+  on the right of a row states what tapping it does ([Inside a
+  step](decisions/screen-anatomy/inside-a-step.md), "Disclosures and rows that open
+  elsewhere"):
 
   | mark | meaning | examples |
   |---|---|---|
@@ -191,19 +192,13 @@ It reads `<style>` blocks and style attributes: `style="…"`, `style={…}` and
   | `›` arrow: a chevron pointing right | opens a panel elsewhere | the Help panel (the lobby's rules row, which keeps the "?"), tones, a Public Record line, a war |
   | none | nothing to do | a completed item |
 
-  Tones are the case that produced the rule: they live in a sheet, so there
-  is nothing to inline and a caret would be a lie. Both marks are one stroked
-  chevron (`M6 9l6 6 6-6` for the caret, rotated for the arrow's `›`), so they
-  differ by direction alone: down and up mean *here*, right means
-  *elsewhere*. The first caret was a filled triangle that turned right when
-  shut, which pointed the way `›` does and blurred the two. Both are **20px in
-  secondary text**, because the mark is the only thing that says a row can be
-  pressed. They are drawn by `shared/RowMark.svelte` (from paths, not typed
-  characters, which came from a different font on every platform).
-  `shared/ChecklistRow.svelte` picks the mark from its `action` prop, so use
-  it rather than hand-rolling a row. A tappable row has **no box**: it is a
-  44px line marked by its caret or arrow, with a thin rule beneath (see
-  [Recipes](style/components/recipes.md)).
+  Tones open a sheet, so their row takes `›`. Both marks are a stroked chevron,
+  and direction is what tells them apart: down and up mean *here*, right means
+  *elsewhere*. Both are **20px in secondary text**, drawn by
+  `shared/RowMark.svelte`. `shared/ChecklistRow.svelte` picks the mark from its
+  `action` prop, so use it rather than hand-rolling a row. A tappable row has
+  **no box**: it is a 44px line marked by its caret or arrow, with a thin rule
+  beneath (see [Recipes](style/components/recipes.md)).
 
 - **A disclosure is a row, alone or in a list, with no box and no fill** (at
   rest or open). Its closing line sits under the row while it is shut and
