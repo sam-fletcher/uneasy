@@ -1,0 +1,17 @@
+{
+ "order": ["monarch", "true_heir", "favored_heir", "claimant", "consort", "general"],
+ "cases": [
+  {
+   "name": "every title at once: the six in the line, in order, and nothing else",
+   "titles": ["lawyer", "general", "claimant", "paramour", "true_heir", "spymaster", "consort", "visiting_royal", "monarch", "heretic", "favored_heir", "absolver"],
+   "line": ["monarch", "true_heir", "favored_heir", "claimant", "consort", "general"]
+  },
+  {"name": "monarch over true heir", "titles": ["true_heir", "monarch"], "line": ["monarch", "true_heir"]},
+  {"name": "true heir over favored heir", "titles": ["favored_heir", "true_heir"], "line": ["true_heir", "favored_heir"]},
+  {"name": "favored heir over claimant", "titles": ["claimant", "favored_heir"], "line": ["favored_heir", "claimant"]},
+  {"name": "claimant over consort", "titles": ["consort", "claimant"], "line": ["claimant", "consort"]},
+  {"name": "consort over general", "titles": ["general", "consort"], "line": ["consort", "general"]},
+  {"name": "the general alone reigns", "titles": ["general"], "line": ["general"]},
+  {"name": "no title in the line: the throne is vacant", "titles": ["paramour", "lawyer"], "line": []}
+ ]
+}

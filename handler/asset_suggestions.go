@@ -20,7 +20,7 @@ package handler
 // persisted content and burns nothing. Repeats once a pool is spent are fine,
 // so there is no exhaustion state and no `exclude` parameter. `used` spans the
 // whole game while a pool is keyed by type, so a string in two type pools
-// would burn in both: keep pool strings unique across types.
+// would burn in both (game/examples_length_test.go fails one).
 //
 // The whole unused pool comes back in one response, shuffled — see
 // pickUnusedSuggestions. An empty array is a legitimate answer for a game that
@@ -36,9 +36,9 @@ import (
 	"uneasy/model"
 )
 
-// normForDedup lowercases and trims so "Impenetrable" and " impenetrable "
-// count as the same example.
-func normForDedup(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+// normForDedup is game.NormalizeExample, which the test that keeps pool
+// strings unique reads too.
+func normForDedup(s string) string { return gamepkg.NormalizeExample(s) }
 
 // pickUnusedSuggestions returns every pool entry not present in used (compared
 // case-insensitively, trimmed), shuffled for variety.

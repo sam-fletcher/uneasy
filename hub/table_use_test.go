@@ -148,7 +148,7 @@ func TestTableUsedOutlivesTheHub(t *testing.T) {
 	})
 }
 
-// Hub goroutines write while the tick reads; run with -race.
+// Hub goroutines write while the tick reads; `make test-race` runs this with -race.
 func TestTableUsedIsSafeToShare(t *testing.T) {
 	m := NewManager()
 	var wg sync.WaitGroup

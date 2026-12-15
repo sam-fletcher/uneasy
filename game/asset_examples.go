@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 //go:embed asset_examples.json
@@ -22,3 +23,8 @@ func mustLoadAssetExamples() map[string][]string {
 	}
 	return out
 }
+
+// NormalizeExample is what makes two strings the same example: a suggestion
+// is withheld once something in play normalizes to it, so "Impenetrable" and
+// " impenetrable " are one.
+func NormalizeExample(s string) string { return strings.ToLower(strings.TrimSpace(s)) }

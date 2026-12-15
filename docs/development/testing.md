@@ -35,6 +35,7 @@ Common commands:
 ```bash
 make test               # fast Go unit tests
 make test-integration   # needs Postgres; see "Test database" below
+make test-race          # the hub's tests under -race (part of check-fast)
 make test-frontend-unit # Vitest: lib/* modules, and components rendered to HTML
 make test-e2e           # Playwright end-to-end; needs the dev stack up
 make vet                # go vet, both with and without the integration tag

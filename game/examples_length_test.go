@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // maxExampleLen bounds every suggestion string in both example pools.
@@ -29,6 +30,33 @@ func TestExamplePoolsFitOneLine(t *testing.T) {
 				n := len([]rune(s))
 				assert.LessOrEqual(t, n, maxExampleLen, "%s/%s: %q is %d chars, over the %d-char one-line budget",
 					pool, assetType, s, n, maxExampleLen)
+			}
+		}
+	}
+}
+
+// TestExampleStringsAreUniqueAcrossAssetTypes fails a string that is in two
+// pools of one kind. What is already in play is read across the whole game
+// while a pool is per asset type, so using the string once would withdraw it
+// from both (handler/asset_suggestions.go). Names and marginalia are read
+// apart, so the two kinds may share a string.
+func TestExampleStringsAreUniqueAcrossAssetTypes(t *testing.T) {
+	kinds := map[string]map[string][]string{
+		"name":       AssetExamples,
+		"marginalia": MarginaliaExamples,
+	}
+	for kind, byType := range kinds {
+		seenIn := map[string]string{}
+		for _, assetType := range []string{"peer", "holding", "artifact", "resource"} {
+			require.NotEmptyf(t, byType[assetType], "no %s examples for %s", kind, assetType)
+		}
+		for assetType, examples := range byType {
+			for _, s := range examples {
+				key := NormalizeExample(s)
+				other, seen := seenIn[key]
+				assert.Falsef(t, seen, "%s example %q is in both the %s and the %s pool",
+					kind, s, other, assetType)
+				seenIn[key] = assetType
 			}
 		}
 	}
