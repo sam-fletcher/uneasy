@@ -8,6 +8,7 @@ import (
 	"go/types"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,7 +19,8 @@ import (
 )
 
 // The structural guard for "broadcast after commit" (tx.go): nothing a
-// transaction runs may announce through a Manager that is not held.
+// transaction runs may announce through a Manager that is not held, and nothing it runs
+// may reach the database except through the transaction it was handed.
 //
 // The effect helpers write a row and broadcast it in one function. Inside a
 // transaction they are safe only when the Manager they are handed is the
@@ -42,6 +44,19 @@ import (
 //
 // And it fails when a transaction is handed a method value whose receiver can reach
 // a Manager (deps.InTx(ctx, d.runStep)): the method could use d's.
+//
+// The same walk refuses a closure that uses a *dbgen.Queries, a *db.Store or a pool from
+// outside itself, or any variable that holds one (a handler struct with a store field: h.load(ctx),
+// helper(ctx, h), the method value h.step), at any link of a selector chain (q, s.Q, h.store.Q). A
+// query on that connection is not in the transaction: it does not see the transaction's
+// own writes, it commits on its own whatever the transaction does, and one that takes a
+// lock (a FOR UPDATE, a write to a row the transaction holds) waits for a transaction
+// that is waiting for it. A plan's move (updatePlanLocked) holds the plan row for its
+// whole body, so one pool query on that row is a deadlock that only a statement timeout
+// ends. The closure's own tx / tq parameter is the only database handle it may use
+// (store.WithQ(q), which only wraps the transaction's queries, is the one exception). A handle
+// reached through a call or an index (getQ(h).X, arr[0].X) is refused too: the walk reads the
+// type of each link, not only the variable it starts from.
 //
 // What it cannot see, so it does not claim to be airtight:
 //
@@ -107,6 +122,69 @@ func isQueries(t types.Type) bool {
 	}
 	n, ok := p.Elem().(*types.Named)
 	return ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "uneasy/db/gen" && n.Obj().Name() == "Queries"
+}
+
+// isDatabaseHandle reports whether t is a handle on the database a transaction's code must
+// not use from outside: a *dbgen.Queries, a *db.Store (whose embedded Queries is the pool's),
+// or a pgx pool.
+func isDatabaseHandle(t types.Type) bool {
+	if p, ok := t.(*types.Pointer); ok {
+		t = p.Elem()
+	}
+	n, ok := t.(*types.Named)
+	if !ok || n.Obj().Pkg() == nil {
+		return false
+	}
+	switch n.Obj().Pkg().Path() + "." + n.Obj().Name() {
+	case "uneasy/db/gen.Queries", "uneasy/db.Store", "github.com/jackc/pgx/v5/pgxpool.Pool":
+		return true
+	}
+	return false
+}
+
+// reachesDatabase reports whether a value of type t can reach a database handle: it is one, or
+// holds one in a field (embedded or not), a pointer, a map, a slice, an array or a channel, at
+// any depth. A handler struct that holds only a store reaches it, so h.load(ctx), helper(ctx, h)
+// and the method value h.step are refused the way h.store.Q.X is. Interfaces and funcs are
+// opaque to it (see the guard's comment).
+func reachesDatabase(t types.Type, seen map[types.Type]bool) bool {
+	if seen[t] {
+		return false
+	}
+	seen[t] = true
+	if isDatabaseHandle(t) {
+		return true
+	}
+	switch u := t.Underlying().(type) {
+	case *types.Pointer:
+		return reachesDatabase(u.Elem(), seen)
+	case *types.Slice:
+		return reachesDatabase(u.Elem(), seen)
+	case *types.Array:
+		return reachesDatabase(u.Elem(), seen)
+	case *types.Chan:
+		return reachesDatabase(u.Elem(), seen)
+	case *types.Map:
+		return reachesDatabase(u.Key(), seen) || reachesDatabase(u.Elem(), seen)
+	case *types.Struct:
+		for field := range u.Fields() {
+			if reachesDatabase(field.Type(), seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// buildsTransactionDeps reports whether chain[i], a database handle, is used only as
+// the receiver of WithQ: the one call that wraps the transaction's queries in a copy of
+// the outer store (tx.go's PlanDeps). It runs no query itself.
+func buildsTransactionDeps(chain []ast.Expr, i int) bool {
+	if i+1 >= len(chain) {
+		return false
+	}
+	sel, ok := chain[i+1].(*ast.SelectorExpr)
+	return ok && sel.Sel.Name == "WithQ"
 }
 
 // handedATransaction reports whether a function type's parameters make it a
@@ -201,6 +279,9 @@ func checkCallbacks(call *ast.CallExpr, info *types.Info, report func(ast.Node, 
 		if reachesManager(selection.Recv(), map[types.Type]bool{}) {
 			report(arg, "method value "+types.ExprString(arg)+" handed a transaction; its receiver reaches a Manager")
 		}
+		if reachesDatabase(selection.Recv(), map[types.Type]bool{}) {
+			report(arg, "method value "+types.ExprString(arg)+" handed a transaction; its receiver reaches the database")
+		}
 	}
 }
 
@@ -225,10 +306,19 @@ func checkClosure(lit *ast.FuncLit, info *types.Info, report func(ast.Node, stri
 			if chain == nil {
 				chain = []ast.Expr{m}
 			}
-			for _, prefix := range chain {
-				if t := info.TypeOf(prefix); t != nil && reachesManager(t, map[types.Type]bool{}) {
+			for i, prefix := range chain {
+				t := info.TypeOf(prefix)
+				if t == nil {
+					continue
+				}
+				if reachesManager(t, map[types.Type]bool{}) {
 					report(m, types.ExprString(chain[len(chain)-1])+" reaches a Manager through "+
 						types.ExprString(prefix)+", from outside the transaction")
+					break
+				}
+				if reachesDatabase(t, map[types.Type]bool{}) && !buildsTransactionDeps(chain, i) {
+					report(m, types.ExprString(chain[len(chain)-1])+" reaches the database through "+
+						types.ExprString(prefix)+", from outside the transaction: use the transaction's own")
 					break
 				}
 			}
@@ -304,6 +394,7 @@ const guardFixture = `package fixture
 import (
 	"context"
 
+	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	"uneasy/hub"
 )
@@ -326,7 +417,14 @@ func broadcast(m *hub.Manager) {
 	}
 }
 
-func shapes(ctx context.Context, d *deps, r registry, m *hub.Manager) {
+type handler struct{ store *db.Store }
+
+func (h handler) load(ctx context.Context)          {}
+func (h handler) step(tq *dbgen.Queries) error      { return nil }
+func getQ(h handler) *dbgen.Queries                 { return h.store.Q }
+func helper(ctx context.Context, h handler)         {}
+
+func shapes(ctx context.Context, d *deps, r registry, m *hub.Manager, q *dbgen.Queries, s *db.Store, h handler, arr []*dbgen.Queries) {
 	_ = d.InTx(ctx, func(tx *deps) error {
 		if h, ok := d.Manager.Get(1); ok { // leak
 			h.BroadcastEvent("x", nil)
@@ -355,9 +453,43 @@ func shapes(ctx context.Context, d *deps, r registry, m *hub.Manager) {
 		_ = d.Q // leak
 		return nil
 	})
+	_ = q.InTx(ctx, func(tq *dbgen.Queries) error {
+		_, _ = q.GetPlanByID(ctx, 1) // leak
+		return nil
+	})
+	_ = s.InTx(ctx, func(tq *dbgen.Queries) error {
+		_, _ = s.Q.GetPlanByID(ctx, 1) // leak
+		return nil
+	})
+	_ = s.InTx(ctx, func(tq *dbgen.Queries) error {
+		_, _ = h.store.Q.GetPlanByID(ctx, 1) // leak
+		return nil
+	})
 
-	// Let through: the transaction's own deps, a nested transaction on them, and a
-	// function value that is itself handed a transaction.
+	_ = s.InTx(ctx, func(tq *dbgen.Queries) error {
+		h.load(ctx) // leak
+		return nil
+	})
+	_ = s.InTx(ctx, func(tq *dbgen.Queries) error {
+		helper(ctx, h) // leak
+		return nil
+	})
+	_ = s.InTx(ctx, h.step) // leak
+	_ = s.InTx(ctx, func(tq *dbgen.Queries) error {
+		_, _ = getQ(h).GetPlanByID(ctx, 1) // leak
+		return nil
+	})
+	_ = s.InTx(ctx, func(tq *dbgen.Queries) error {
+		_, _ = arr[0].GetPlanByID(ctx, 1) // leak
+		return nil
+	})
+
+	// Let through: the transaction's own deps and queries, a nested transaction on
+	// them, and a function value that is itself handed a transaction.
+	_ = s.InTx(ctx, func(tq *dbgen.Queries) error {
+		_, err := tq.GetPlanByID(ctx, 1)
+		return err
+	})
 	run := func(tx *deps) error { broadcast(tx.Manager); return nil }
 	_ = d.InTx(ctx, func(tx *deps) error {
 		broadcast(tx.Manager)
@@ -389,5 +521,6 @@ func TestTransactionGuardRefusesEachShape(t *testing.T) {
 		got = append(got, line)
 	}
 	sort.Ints(got)
+	got = slices.Compact(got) // a line can be refused for two reasons (a method value on a deps struct)
 	assert.Equal(t, want, got, "the guard named these:\n%s", strings.Join(leaks, "\n"))
 }
