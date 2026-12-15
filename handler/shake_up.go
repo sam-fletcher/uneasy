@@ -225,7 +225,7 @@ func openShakeUpSnapshot(
 		}
 	}
 	// A claim_title spend names its title, so the spender's pay screen can write it into the note
-	// they pick to carry it (a peer whose four slots are taken) without searching a list that
+	// they pick to carry it (a peer whose four slots are full) without searching a list that
 	// holds only the titles still unclaimed.
 	var titleName *string
 	if open.TargetTitleID != nil {

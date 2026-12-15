@@ -1440,8 +1440,9 @@ func (q *Queries) UpdateAssetName(ctx context.Context, arg UpdateAssetNameParams
 	return err
 }
 
-const updateMarginaliaText = `-- name: UpdateMarginaliaText :exec
+const updateMarginaliaText = `-- name: UpdateMarginaliaText :one
 UPDATE marginalia SET text = $2 WHERE id = $1
+RETURNING id, asset_id, position, text, is_torn, torn_at, torn_by_id, title
 `
 
 type UpdateMarginaliaTextParams struct {
@@ -1449,7 +1450,21 @@ type UpdateMarginaliaTextParams struct {
 	Text string `db:"text" json:"text"`
 }
 
-func (q *Queries) UpdateMarginaliaText(ctx context.Context, arg UpdateMarginaliaTextParams) error {
-	_, err := q.db.Exec(ctx, updateMarginaliaText, arg.ID, arg.Text)
-	return err
+// Returns the row as it stands after the write, so a caller broadcasts what the table now
+// holds. Broadcasting the row it read before the write could send `title: null` after a
+// Shake-Up claim titled the same marginalia in between, and the crown would vanish until a reload.
+func (q *Queries) UpdateMarginaliaText(ctx context.Context, arg UpdateMarginaliaTextParams) (Marginalium, error) {
+	row := q.db.QueryRow(ctx, updateMarginaliaText, arg.ID, arg.Text)
+	var i Marginalium
+	err := row.Scan(
+		&i.ID,
+		&i.AssetID,
+		&i.Position,
+		&i.Text,
+		&i.IsTorn,
+		&i.TornAt,
+		&i.TornByID,
+		&i.Title,
+	)
+	return i, err
 }

@@ -217,14 +217,17 @@ func UpdateMarginalia(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		if err := s.Q.UpdateMarginaliaText(ctx, dbgen.UpdateMarginaliaTextParams{
+		// The row after the write, not the one read above: a Shake-Up claim may have put a title
+		// on this marginalia in between, and the broadcast must not take it away.
+		updated, err := s.Q.UpdateMarginaliaText(ctx, dbgen.UpdateMarginaliaTextParams{
 			ID:   m.ID,
 			Text: body.Text,
-		}); err != nil {
+		})
+		if err != nil {
 			respondInternalErr(w, r, "could not update marginalia", err)
 			return
 		}
-		m.Text = body.Text
+		m = &updated
 
 		if h, ok := manager.Get(asset.GameID); ok {
 			h.BroadcastEvent(model.EventMarginaliaUpdated, model.MarginaliaPayload{

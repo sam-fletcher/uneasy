@@ -564,7 +564,7 @@ func TestShakeUpEffect_ClaimTitle_RefusalsReachThePlayer(t *testing.T) {
 		assert.Equal(t, http.StatusConflict, status)
 		assert.Equal(
 			t,
-			"that peer's marginalia are all taken: reload the page to choose which one carries the title",
+			"that peer's marginalia are full: reload the page to choose which one carries the title",
 			words,
 		)
 	}

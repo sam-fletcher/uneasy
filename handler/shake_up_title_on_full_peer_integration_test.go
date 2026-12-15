@@ -1,7 +1,7 @@
 //go:build integration
 
 // handler/shake_up_title_on_full_peer_integration_test.go — "Claim a new title" on a peer whose
-// four marginalia slots are all taken (owner, 2026-12-15): the spender picks one of its marginalia
+// four marginalia slots are full (owner, 2026-12-15): the spender picks one of its marginalia
 // when the cost is settled, rewrites it, and the title is stamped on it. Driven through the real
 // announce / pick / commit routes, so the tokens, the rollback and the log are the routes' own.
 //
@@ -12,6 +12,7 @@ package handler
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
 	"strings"
@@ -23,11 +24,14 @@ import (
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
 	"uneasy/gametest"
+	"uneasy/hub"
 	"uneasy/model"
 )
 
-// titleSpend is an open claim_title spend on the spender's main character, which carries
-// `notes` ordinary marginalia, with nobody left to react (so it can be committed at once).
+// titleSpend is an open claim_title spend on one of the spender's ordinary peers (not their main
+// character: whether a main character may bear a title is not yet ruled, and these tests don't
+// depend on it), which carries `notes` ordinary marginalia, with nobody left to react (so it can
+// be committed at once).
 type titleSpend struct {
 	h          *shakeUpSpendHarness
 	spenderIdx int
@@ -37,8 +41,8 @@ type titleSpend struct {
 	titleID    string
 }
 
-// newTitleBoard seeds a 2-player Shake-Up and fills the spender's main character with `notes`
-// ordinary marginalia, with no spend announced yet. The spender holds 5 tokens and the other
+// newTitleBoard seeds a 2-player Shake-Up, gives the spender an ordinary peer and fills it with
+// `notes` marginalia, with no spend announced yet. The spender holds 5 tokens and the other
 // player none, so no reaction is pending until a test gives them one.
 func newTitleBoard(t *testing.T, notes int, titleID string) *titleSpend {
 	t.Helper()
@@ -56,9 +60,16 @@ func newTitleBoard(t *testing.T, notes int, titleID string) *titleSpend {
 	_, err := h.q.AddShakeUpTokens(ctx, dbgen.AddShakeUpTokensParams{ID: spender.ID, ShakeUpTokens: 5})
 	require.NoError(t, err)
 
-	peerID, err := findMainCharacter(ctx, h.q, spender.ID)
+	peer, err := h.q.CreateAsset(ctx, dbgen.CreateAssetParams{
+		GameID:    h.gameID(),
+		OwnerID:   spender.ID,
+		CreatorID: spender.ID,
+		AssetType: model.AssetPeer,
+		Name:      "Vessa the Quiet",
+	})
 	require.NoError(t, err)
-	s := &titleSpend{h: h, spenderIdx: idx, spenderID: spender.ID, peerID: peerID, titleID: titleID}
+	require.False(t, peer.IsMainCharacter, "an ordinary peer: the main character's title is another ruling")
+	s := &titleSpend{h: h, spenderIdx: idx, spenderID: spender.ID, peerID: peer.ID, titleID: titleID}
 	for pos := 1; pos <= notes; pos++ {
 		s.addNote(t, fmt.Sprintf("note %d", pos))
 	}
@@ -286,6 +297,68 @@ func TestShakeUpClaimTitle_AbandonNeedsNoPick(t *testing.T) {
 	assert.Equal(t, before, s.notes(t))
 }
 
+// The limit counts characters, as the field's counter does, not bytes: 160 two-byte characters
+// are 320 bytes and fit; one more does not.
+func TestShakeUpClaimTitle_TheLimitCountsCharactersNotBytes(t *testing.T) {
+	s := newTitleSpend(t, int(gamepkg.MaxMarginalia), gamepkg.TitleSpymaster)
+	before := s.notes(t)
+	tokens := s.tokens(t)
+	status, body := s.commit(t, "", pickNote(before[0], strings.Repeat("é", maxMarginaliaLen+1)))
+	assert.Contains(t, refusal(t, status, body, http.StatusBadRequest), "at most 160 characters (this one is 161)")
+	s.requireUntouched(t, tokens, before)
+
+	fits := strings.Repeat("é", maxMarginaliaLen)
+	require.Greater(t, len(fits), maxMarginaliaLen, "setup: more bytes than the limit")
+	status, body = s.commit(t, "", pickNote(before[0], fits))
+	require.Equal(t, http.StatusOK, status, body)
+	assert.Equal(t, fits, s.notes(t)[0].Text)
+}
+
+// marginaliaFrame is a marginalia.added / marginalia.updated payload as a client reads it.
+type marginaliaFrame struct {
+	AssetID    int64             `json:"asset_id"`
+	Marginalia dbgen.Marginalium `json:"marginalia"`
+}
+
+// The table is told through marginalia.updated, carrying the new words and the title: the client
+// ignores an "added" marginalia whose id it already holds, so a wrong event type here leaves every
+// screen on the old words with no crown until a reload.
+func TestShakeUpClaimTitle_TellsTheTableThroughAnUpdateCarryingTheTitle(t *testing.T) {
+	s := newTitleSpend(t, int(gamepkg.MaxMarginalia), gamepkg.TitleMonarch)
+	other := s.h.seeded.Players[1-s.spenderIdx]
+	hb := s.h.manager.GetOrCreate(s.h.gameID())
+	watcher := hub.NewClient(hb, nil, other, slog.Default())
+	require.True(t, hb.Register(watcher))
+	drain := func() []string {
+		var out []string
+		for {
+			select {
+			case msg := <-watcher.Outbox():
+				out = append(out, string(msg))
+			default:
+				return out
+			}
+		}
+	}
+	drain()
+
+	picked := s.notes(t)[1]
+	status, body := s.commit(t, "", pickNote(picked, "Rules in all but name — The Monarch"))
+	require.Equal(t, http.StatusOK, status, body)
+
+	frames := drain()
+	for _, p := range payloadsOf[marginaliaFrame](t, frames, model.EventMarginaliaAdded) {
+		assert.NotEqual(t, picked.ID, p.Marginalia.ID, "an existing marginalia is not announced as added")
+	}
+	updates := payloadsOf[marginaliaFrame](t, frames, model.EventMarginaliaUpdated)
+	require.Len(t, updates, 1, "one update for the marginalia that took the title")
+	assert.Equal(t, s.peerID, updates[0].AssetID)
+	assert.Equal(t, picked.ID, updates[0].Marginalia.ID)
+	assert.Equal(t, "Rules in all but name — The Monarch", updates[0].Marginalia.Text)
+	require.NotNil(t, updates[0].Marginalia.Title)
+	assert.Equal(t, gamepkg.TitleMonarch, *updates[0].Marginalia.Title)
+}
+
 // What a pick may not be, each refused with the spend left open and nothing charged.
 func TestShakeUpClaimTitle_RefusedPicks(t *testing.T) {
 	long := strings.Repeat("x", maxMarginaliaLen+1)
@@ -427,15 +500,22 @@ func TestShakeUpClaimTitle_NothingElseChangesAnOpenSpendsPeer(t *testing.T) {
 	ctx := context.Background()
 	before := s.notes(t)
 
-	// The swap: promoting another peer tears one of the old main character's marginalia.
-	spare, err := s.h.q.CreateAsset(ctx, dbgen.CreateAssetParams{
-		GameID: s.h.gameID(), OwnerID: s.spenderID, CreatorID: s.spenderID, AssetType: model.AssetPeer, Name: "A spare",
-	})
+	// The swap: promoting this peer would tear one of the old main character's marginalia and change
+	// what the peer is.
+	oldMC, err := findMainCharacter(ctx, s.h.q, s.spenderID)
 	require.NoError(t, err)
-	status, body := s.h.do(t, s.spenderIdx, "PUT", fmt.Sprintf("/api/assets/%d", spare.ID),
+	oldMCNotes, err := s.h.q.ListMarginaliaByAsset(ctx, oldMC)
+	require.NoError(t, err)
+	status, body := s.h.do(t, s.spenderIdx, "PUT", fmt.Sprintf("/api/assets/%d", s.peerID),
 		map[string]any{"is_main_character": true, "tear_position": 1})
 	assert.Equal(t, mainCharacterSwapClosedMessage, refusal(t, status, body, http.StatusConflict))
-	assert.Equal(t, before, s.notes(t), "the swap tore nothing")
+	assert.Equal(t, before, s.notes(t), "the swap changed nothing on the peer")
+	afterMCNotes, err := s.h.q.ListMarginaliaByAsset(ctx, oldMC)
+	require.NoError(t, err)
+	assert.Equal(t, oldMCNotes, afterMCNotes, "the swap tore nothing of the old main character's")
+	peer, err := s.h.q.GetAssetByID(ctx, s.peerID)
+	require.NoError(t, err)
+	assert.False(t, peer.IsMainCharacter)
 
 	// Another player's marginalia on it: only the owner adds.
 	other := 1 - s.spenderIdx

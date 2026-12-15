@@ -276,8 +276,12 @@ JOIN assets a ON a.id = m.asset_id
 WHERE a.game_id = $1
   AND m.title IS NOT NULL;
 
--- name: UpdateMarginaliaText :exec
-UPDATE marginalia SET text = $2 WHERE id = $1;
+-- name: UpdateMarginaliaText :one
+-- Returns the row as it stands after the write, so a caller broadcasts what the table now
+-- holds. Broadcasting the row it read before the write could send `title: null` after a
+-- Shake-Up claim titled the same marginalia in between, and the crown would vanish until a reload.
+UPDATE marginalia SET text = $2 WHERE id = $1
+RETURNING *;
 
 -- name: TearMarginalia :execrows
 -- Tearing is one-shot — a torn marginalia cannot be torn again. The

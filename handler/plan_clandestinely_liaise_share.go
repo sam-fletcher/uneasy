@@ -135,13 +135,14 @@ func applyUpdatePeer(
 		noop(&asset, gone)
 		return nil
 	}
-	if err := q.UpdateMarginaliaText(ctx, dbgen.UpdateMarginaliaTextParams{
+	updated, err := q.UpdateMarginaliaText(ctx, dbgen.UpdateMarginaliaTextParams{
 		ID:   m.ID,
 		Text: newText,
-	}); err != nil {
+	})
+	if err != nil {
 		return fmt.Errorf("could not update partner's peer marginalia: %w", err)
 	}
-	m.Text = newText
+	m = updated
 	post.add(func(ctx context.Context, deps *PlanDeps) {
 		broadcastEvent(deps.Manager, planCopy.GameID, model.EventMarginaliaUpdated, model.MarginaliaPayload{
 			AssetID:    asset.ID,

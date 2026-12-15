@@ -281,7 +281,7 @@ func lockOpenShakeUpSpend(ctx context.Context, q *dbgen.Queries, gameID, spendID
 // capped. Every token a reactor's pick spent stays burned either way (no
 // refunds). Advances the category if everyone is now at zero tokens.
 //
-// A claim_title spend on a peer whose four slots are all taken also needs title_marginalia_id and
+// A claim_title spend on a peer whose four slots are full also needs title_marginalia_id and
 // title_marginalia_text: the note the spender picked to carry the title, and the words it will
 // read (owner, 2026-12-15). The pick is made here, when the cost is settled, because the peer
 // may have filled up while the spend was open. It is ignored by an abandon, and refused for any

@@ -460,11 +460,11 @@ func validateShakeUpClaimTitle(
 }
 
 // titleRoom is where a claimed title could go on one peer (owner, 2026-12-15): into a free
-// slot as a new marginalia, or, when all four slots are taken, onto one of the intact notes
+// slot as a new marginalia, or, when all four slots are full, onto one of the intact notes
 // that bears no title yet, which the claimer rewrites to carry it. A torn note keeps its
 // slot, so it neither frees one nor can carry the title.
 type titleRoom struct {
-	freePos int16               // the first unused position, 0 when all four are taken
+	freePos int16               // the first unused position, 0 when all four are full
 	plain   []dbgen.Marginalium // intact notes with no title: the ones a full peer may pick from
 }
 
@@ -476,6 +476,12 @@ func titleRoomOf(ctx context.Context, q *dbgen.Queries, assetID int64) (titleRoo
 	if err != nil {
 		return titleRoom{}, fmt.Errorf("could not load marginalia: %w", err)
 	}
+	return titleRoomOfNotes(notes), nil
+}
+
+// titleRoomOfNotes is titleRoomOf's decision on the marginalia already loaded. The screen makes the
+// same decision live (frontend lib/shakeUpTitle.ts), so both read game/testdata/title_room_cases.json.
+func titleRoomOfNotes(notes []dbgen.Marginalium) titleRoom {
 	used := map[int16]bool{}
 	room := titleRoom{}
 	for _, m := range notes {
@@ -490,11 +496,11 @@ func titleRoomOf(ctx context.Context, q *dbgen.Queries, assetID int64) (titleRoo
 			break
 		}
 	}
-	return room, nil
+	return room
 }
 
 // titleNote is the marginalia a spender picked to carry a title on a peer whose four slots
-// are all taken, and the words it should read once it does: the commit's own input, since the
+// are full, and the words it should read once it does: the commit's own input, since the
 // pick is made when the cost is settled, not at the announce.
 type titleNote struct {
 	marginaliaID int64
@@ -523,7 +529,7 @@ func titleFlavorText(flavor *string, titleName string) string {
 // all pick it up. No artifact and no playing cards are created — the role lives
 // on the marginalia.
 //
-// A peer with a free slot gets a new marginalia. A peer whose four slots are taken needs
+// A peer with a free slot gets a new marginalia. A peer whose four slots are full needs
 // `note`, the one the spender picked to carry the title (stampTitle).
 func shakeUpClaimTitle(
 	ctx context.Context,
@@ -609,7 +615,7 @@ func shakeUpClaimTitle(
 }
 
 // stampTitle writes the claimed title onto the peer: a new marginalia in the free slot, or, on a
-// peer whose four slots are taken, onto the note the spender picked, rewritten to the words they
+// peer whose four slots are full, onto the note the spender picked, rewritten to the words they
 // settled on (owner, 2026-12-15: "let the player edit an existing note to add the title"; the
 // Prologue already lets a character hold several titles). onExisting says which, for the event.
 //
@@ -655,7 +661,7 @@ func stampTitle(
 		}
 	case note == nil:
 		return m, false, httpErr(http.StatusConflict,
-			"that peer's marginalia are all taken: reload the page to choose which one carries the title")
+			"that peer's marginalia are full: reload the page to choose which one carries the title")
 	default:
 		text := strings.TrimSpace(note.text)
 		if text == "" {
