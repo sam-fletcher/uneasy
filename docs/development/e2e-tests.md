@@ -110,12 +110,14 @@ reload it** (`helpers.ts`), never a plain `goto` or `reload`. A plain one return
 when the page has loaded, not when the table has drawn, and a check that
 something is *absent* is true of a page that has drawn nothing yet, so it passes
 for nothing. The helpers return once the player row is up, "Loading…" is gone and
-none of the page's `/api` reads is in flight (checked across two frames, so a
-read a view starts on mounting is waited out). They cannot see a read that
+none of the page's `/api` reads or `/_app/` loads (its own code, which a plan's
+panel loads on demand) is in flight (checked across two frames, so a read a view
+starts on mounting is waited out). They cannot see a read that
 starts later than that, such as a timer's, or anything drawn from a socket
 message: a check after one waits for that message itself. A spec that holds,
-fails or slows a read on purpose, fakes the page's clock, or opens a page that
-is not a table keeps `goto`, and the lint rule (`eslint.config.js`, unit-tested
+fails or slows a table's opening reads on purpose, pauses the page's clock
+(`clock.install()` alone leaves the frames running, and is fine), or opens a
+page that is not a table keeps `goto`, and the lint rule (`eslint.config.js`, unit-tested
 in `src/lib/e2eRegexRule.test.ts`) makes it say why in its disable comment. The
 rule also fails a `goto` whose address it cannot read (a variable, a call), since
 that is how a table's address slips past. `table_drawn.spec.ts` holds each read

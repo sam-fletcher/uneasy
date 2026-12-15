@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type Browser, type Page } from './fixtures';
-import { afterTwoFrames, cleanupGameAfterEach, openPane } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, openPane, visitTable } from './helpers';
 import { playerContext, seedGame } from './helpers/endgame';
 import { playTurnScene } from './helpers/turn_scene';
 import { E2E } from './baseUrl';
@@ -242,7 +242,7 @@ test('a Shake-Up table whose roll read failed asks again, and brings the roll wi
 	const roll = page.getByRole('region', { name: 'Dice roll' });
 
 	await flakyConnection(page, /\/rolls\/active/);
-	// eslint-disable-next-line no-restricted-syntax -- a read is made to fail on purpose, so the table is not meant to finish drawing
+	// eslint-disable-next-line no-restricted-syntax -- the table's rolls read is made to fail at opening, so it is not meant to finish drawing
 	await page.goto(`/table/${seeded.game_id}`);
 	await expect.poll(() => dropped(page)).toBeGreaterThan(0);
 	await expect(page.getByText(OFFLINE)).toBeVisible();
@@ -292,8 +292,7 @@ async function longHistory(browser: Browser, fillers = 40) {
 
 	const page = await aliceCtx.newPage();
 	await flakyConnection(page);
-	// eslint-disable-next-line no-restricted-syntax -- a read is made to fail on purpose, so the table is not meant to finish drawing
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	// By element, not by role: a phone hides the pane that isn't showing, which
 	// takes it out of the role tree and would make every "not there" pass.
 	const chat = page.locator('[data-pane="chat"]');

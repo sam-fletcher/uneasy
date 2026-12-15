@@ -44,17 +44,18 @@ export function cleanupGameAfterEach(): (gameId: number) => void {
 	};
 }
 
-/** The `/api` GETs each page has started and not yet seen finish. See `tableDrawn`. */
+/** The `/api` GETs and `/_app/` loads (the page's own code) each page has started and not yet seen finish. See
+ *  `tableDrawn`. */
 const readsInFlight = new WeakMap<Page, Set<Request>>();
 
-/** Starts counting this page's `/api` reads (once). It must run before the navigation, or the
+/** Starts counting this page's reads and code loads (once). It must run before the navigation, or the
  *  reads that navigation starts are not counted. */
 function trackReads(page: Page): Set<Request> {
 	const known = readsInFlight.get(page);
 	if (known) return known;
 	const open = new Set<Request>();
 	readsInFlight.set(page, open);
-	const isRead = (r: Request) => r.method() === 'GET' && new URL(r.url()).pathname.startsWith('/api/');
+	const isRead = (r: Request) => r.method() === 'GET' && /^\/(api|_app)\//.test(new URL(r.url()).pathname);
 	page.on('request', (r) => {
 		if (isRead(r)) open.add(r);
 	});
@@ -77,21 +78,24 @@ function trackReads(page: Page): Set<Request> {
  *  2. "Loading…" gone: the first load (the game, the plans, the record, the roll, the
  *     chat) has landed. A full navigation starts with no snapshot to draw from
  *     (`#lib/pageCache` holds one only for a client-side return to a table).
- *  3. No `/api` read in flight, across two frames. The phase views read more once they
- *     mount (the Prologue's tiles, a war's cost form, the Shake-Up's leverage), after
- *     "Loading…" has gone, so steps 1 and 2 alone return while they are still drawing.
+ *  3. No `/api` read and no `/_app/` load (the page's own code) in flight, across two
+ *     frames. The phase views read more once they mount (the Prologue's tiles, a war's
+ *     cost form, the Shake-Up's leverage), after "Loading…" has gone, and a plan's panel
+ *     is code loaded on demand (`LazyPlanPanel`), so steps 1 and 2 alone return while
+ *     they are still drawing.
  *     A read that starts on mount starts within a frame or two of the one that caused it,
  *     so each time none is in flight the page gets two frames and is looked at again: a
  *     read that chains another is waited out. Not `networkidle`, which waits 500ms of
  *     quiet on every open. The two frames cost about 30ms; what it waits on is the reads.
  *
- * What it cannot see: a read that starts later than two frames after the last one ended
- * (a timer, a retry), and anything drawn from the socket rather than a read. A spec that
+ * What it cannot see: a read or load that starts later than two frames after the last one
+ * ended (a timer, a retry), and anything drawn from the socket rather than a read. A spec that
  * checks something absent after a socket message waits for that message itself.
  *
  * It is not for a table that is meant to fail to load or to be slow (a refused, failed
- * or held read, a seat that does not exist): a read held on purpose never finishes, so
- * this would wait for it. Use `page.goto` there, and say why beside it.
+ * or held read at opening, a seat that does not exist, a paused page clock, which stops
+ * the frames): a read held on purpose never finishes, so this would wait for it. Use
+ * `page.goto` there, and say why beside it.
  */
 export async function tableDrawn(page: Page): Promise<void> {
 	const reads = trackReads(page);

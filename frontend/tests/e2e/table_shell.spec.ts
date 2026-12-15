@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane, tableTitle, visitTable, reloadTable, tableDrawn } from './helpers';
+import { cleanupGameAfterEach, openPane, tableTitle, visitTable, reloadTable } from './helpers';
 import { E2E } from './baseUrl';
 import { seedWarGame, runScene, declareWar, revealFaces, closeContextsAfterEach } from './helpers/make_war';
 import { playTurnScene } from './helpers/turn_scene';
@@ -101,7 +101,7 @@ test('phone: opens on Play, with Home, the title and Help above three tabs', asy
 test('the clock sits on whoever the game waits on, gold on you, and the red badge marks Play only for you', async ({
 	browser,
 }) => {
-	const { ctx, page } = await openTable(browser, PHONE);
+	const { ctx, page, tableId } = await openTable(browser, PHONE);
 
 	// alice is on the move in the seeded table: her own chip says so, bob's does
 	// not, and so does Play's tab.
@@ -126,9 +126,7 @@ test('the clock sits on whoever the game waits on, gold on you, and the red badg
 	const bobCtx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
 	await bobCtx.request.post('/api/dev/login?username=bob');
 	const bobPage = await bobCtx.newPage();
-	// eslint-disable-next-line no-restricted-syntax -- the address is alice's open table, not one built from a game id; tableDrawn follows
-	await bobPage.goto(page.url());
-	await tableDrawn(bobPage);
+	await visitTable(bobPage, tableId);
 	await expect(tableTitle(bobPage)).toHaveText(/^Row\s+\d+/);
 	await expect(bobPage.getByRole('button', { name: /View alice's retinue/ })).toHaveAccessibleName(/their move/);
 	await expect(paneTabs(bobPage).getByRole('img', { name: 'your move' })).toHaveCount(0);

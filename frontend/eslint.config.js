@@ -60,6 +60,11 @@ const READERS = [
 // concatenation; and when it is built where the rule cannot read it (a variable, a call, a
 // condition, a template that opens with an expression other than the base URL, E2E) it is taken to be one, because that is
 // the way a table address slips past. A plain string or template to another page is fine.
+// It is good enough against accident, and can be got round on purpose. Not caught: the call
+// through an alias (const go = page.goto.bind(page)) or `.call` / `.apply`; an address that
+// is built from the base URL and a path (`${E2E}${path}`), which is let through because
+// `${E2E}/...` is how a spec names another page; and a table opened by setting `location`
+// inside page.evaluate. Not covered either: a page.goto('/') followed by a click into a table.
 const GOTO = 'CallExpression:matches([callee.property.name="goto"], [callee.property.value="goto"])';
 const TABLE_PATH = String.raw`/\/table\//`;
 const TABLE_VISITS = [

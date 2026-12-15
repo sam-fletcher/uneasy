@@ -84,6 +84,8 @@ test('shake-up and ended: drawn when visitTable returns, at every width', async 
 /** An /api read as the spec names it: ids are stars, the query is dropped. */
 const readKey = (url: string) => new URL(url).pathname.replace(/\d+/g, '*');
 const isApiRead = (method: string, url: string) => method === 'GET' && new URL(url).pathname.startsWith('/api/');
+/** The page's own code, loaded on demand (`LazyPlanPanel`): what the helper counts besides the reads. */
+const isCodeLoad = (method: string, url: string) => method === 'GET' && new URL(url).pathname.startsWith('/_app/');
 
 /** The reads the table makes when `who` opens it: what a spec's `visitTable` has to wait for. */
 async function readsOnOpening(browser: Parameters<typeof playerContext>[0], who: string, gameID: number) {
@@ -112,13 +114,27 @@ async function waitsForEachRead(
 	who: string,
 	gameID: number,
 	open: (page: Page, gameID: number) => Promise<void>,
-	{ reads, before }: { reads?: string[]; before?: (page: Page, gameID: number) => Promise<void> } = {},
+	{
+		reads,
+		before,
+		freshPage = false,
+	}: {
+		reads?: string[];
+		before?: (page: Page, gameID: number) => Promise<void>;
+		/** A new browser context for each hold: held code is cached once it has loaded, so it is asked for once. */
+		freshPage?: boolean;
+	} = {},
 ) {
 	const held = reads ?? (await readsOnOpening(browser, who, gameID));
 	expect(held.length, 'the table makes reads').toBeGreaterThan(0);
-	const ctx = await playerContext(browser, who);
-	const page = await ctx.newPage();
+	let ctx = await playerContext(browser, who);
+	let page = await ctx.newPage();
 	for (const key of held) {
+		if (freshPage) {
+			await ctx.close();
+			ctx = await playerContext(browser, who);
+			page = await ctx.newPage();
+		}
 		await before?.(page, gameID); // before the hold, so a reload has a table to reload
 		let release!: () => void;
 		const hold = new Promise<void>((resolve) => (release = resolve));
@@ -126,7 +142,8 @@ async function waitsForEachRead(
 		await page.route(
 			(url) => readKey(url.href) === key,
 			async (route) => {
-				if (!isApiRead(route.request().method(), route.request().url())) return route.fallback();
+				const [method, url] = [route.request().method(), route.request().url()];
+				if (!isApiRead(method, url) && !isCodeLoad(method, url)) return route.fallback();
 				caught = true;
 				await hold;
 				await route.fallback();
@@ -178,6 +195,35 @@ test('a war at its cost row: visitTable waits for the wars and the war-state', a
 	for (const key of ['/api/tables/*/wars', '/api/plans/*/war-state'])
 		expect(reads, `a war's table reads ${key}`).toContain(key);
 	await waitsForEachRead(browser, 'bob', g.gameID, visitTable, { reads });
+});
+
+// A plan's panel is code the page loads when the plan first draws (`LazyPlanPanel`), so a table can be
+// drawn but for the panel itself: "Loading…" in it and no form. The helper counts those loads too. What a
+// war's table loads beyond a Main Event table with no war is the war panel's own code.
+test("a war at its cost row: visitTable waits for the war panel's own code", async ({ browser }) => {
+	const quiet = await seedGame({ phase: 'main_event', players: ['alice', 'bob', 'carol'] });
+	track(quiet.game_id);
+	const g = await seedWarGame(browser);
+	track(g.gameID);
+	await warAtCostRow(g);
+	const codeOf = async (who: string, gameID: number) => {
+		const ctx = await playerContext(browser, who);
+		const page = await ctx.newPage();
+		const loaded = new Set<string>();
+		page.on('request', (r) => {
+			if (isCodeLoad(r.method(), r.url())) loaded.add(new URL(r.url()).pathname);
+		});
+		await visitTable(page, gameID);
+		await ctx.close();
+		return loaded;
+	};
+	const withoutWar = await codeOf('bob', quiet.game_id);
+	const chunks = [...(await codeOf('bob', g.gameID))].filter((p) => !withoutWar.has(p));
+	expect(chunks.length, "a war's table loads code a table without a war does not").toBeGreaterThan(0);
+	await waitsForEachRead(browser, 'bob', g.gameID, visitTable, {
+		reads: chunks.map((p) => readKey(`http://x${p}`)),
+		freshPage: true,
+	});
 });
 
 test('shake-up: visitTable waits for each read the table makes', async ({ browser }) => {

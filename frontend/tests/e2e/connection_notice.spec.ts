@@ -1,6 +1,6 @@
 import { test, expect, type BrowserContext, type Page } from './fixtures';
 import { createServer } from 'node:net';
-import { cleanupGameAfterEach, openPane, tableTitle } from './helpers';
+import { cleanupGameAfterEach, openPane, tableTitle, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // The table says so when its live connection drops, and takes the notice away
@@ -145,8 +145,7 @@ async function setUp(browser: import('@playwright/test').Browser, width = 1280) 
 	const page = await bob.newPage();
 	await page.clock.install(); // before the page loads, so every timer it arms is on it
 	await watchSockets(page);
-	// eslint-disable-next-line no-restricted-syntax -- the page clock is installed, which fakes the frames tableDrawn waits on
-	await page.goto(`/table/${seed.game_id}`);
+	await visitTable(page, seed.game_id);
 	await expect(tableTitle(page)).toHaveText('Row 1 · Scene');
 	await expect.poll(() => openSockets(page)).toBe(1);
 	return { page, alice, gameID: seed.game_id as number };
