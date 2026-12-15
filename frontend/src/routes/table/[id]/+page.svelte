@@ -53,6 +53,7 @@
 		castRollAnswer,
 		tableReads,
 		startListRead,
+		markWrites,
 		readPlans,
 		readActiveScene,
 		startResync,
@@ -960,8 +961,6 @@
 			return assets;
 		},
 		set assets(v) {
-			// The socket's own write: a read of the whole list still out may predate it (#lib/listReads).
-			tableReads(wsCtx).assets.wrote(assets, v);
 			assets = v;
 		},
 		get laws() {
@@ -1005,8 +1004,6 @@
 			return recordRows;
 		},
 		set recordRows(v) {
-			// Events patch the rows; a load still out may predate the patch (#lib/listReads).
-			tableReads(wsCtx).recordRows.wrote(recordRows, v);
 			recordRows = v;
 		},
 		get rowState() {
@@ -1088,6 +1085,8 @@
 			typingWho = v;
 		},
 	};
+	// The socket's writes to these lists say so to their reads; a read's own assignment does not (#lib/listReads).
+	markWrites(wsCtx, ['assets', 'recordRows']);
 
 	function applyWSMessage(msg: WSMessage) {
 		runWSMessage(wsCtx, msg);

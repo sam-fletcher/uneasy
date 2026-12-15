@@ -4,7 +4,7 @@
 // $state runes, so assignments here stay reactive in the component.
 
 import { EventTypes, type WSMessage } from '#lib/ws.js';
-import { createTableReads, type ReadRule } from '#lib/listReads.js';
+import { createTableReads, type MarkedReads, type ReadRule } from '#lib/listReads.js';
 import type { LoadReason } from '#lib/motion/watchGate.js';
 import type { StepRead } from '#lib/handOff.js';
 import {
@@ -165,8 +165,34 @@ export function startListRead<K extends ReadList>(ctx: WSContext, list: K): (ans
 	return (answer) => {
 		if (!answer) return;
 		const next = rule.land(ticket, answer, ctx[list]);
-		if (next) ctx[list] = next as WSContext[K];
+		// A read's own assignment is not a change, whatever setter it goes through.
+		if (next) rule.assigning(() => (ctx[list] = next as WSContext[K]));
 	};
+}
+
+/**
+ * Make every write to these lists on `ctx` say so to the list's reads (`wrote`): the socket's handlers
+ * write `ctx.assets = ...` and the like, so a read still out may predate the write. A read's own
+ * assignment goes through `startListRead`, which mutes it. The page calls this once for its context and
+ * the tests call it for theirs, so the two cannot differ. Works on a plain property or an accessor.
+ */
+export function markWrites(ctx: WSContext, lists: ('assets' | 'recordRows')[]) {
+	for (const list of lists) {
+		const rule = tableReads(ctx)[list] as unknown as MarkedReads<unknown>;
+		const was = Object.getOwnPropertyDescriptor(ctx, list)!;
+		let held = was.value;
+		const read = was.get ?? (() => held);
+		const write = was.set ?? ((v: unknown) => (held = v));
+		Object.defineProperty(ctx, list, {
+			configurable: true,
+			enumerable: true,
+			get: read,
+			set(v) {
+				rule.wrote(read() as unknown[], v as unknown[]);
+				write(v);
+			},
+		});
+	}
 }
 
 /** The page's whole-list reads, each judged against what changed the list since it went out. One set

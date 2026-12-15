@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Asset, BankedDie, PlanToken, RecordRow, Secret } from '#lib/api/index.js';
 import { createMarkedReads, createNewestReads, createTableReads, type ReadRule } from './listReads';
+import { markWrites, startListRead, tableReads, type WSContext } from '../routes/table/[id]/ws-handlers';
 
 // Each case plays the order of sends, changes and landings by hand, so the order is pinned rather than
 // hoped for (no timers, no network). The enumeration at the end plays every order of two reads and one
@@ -149,31 +150,17 @@ describe('the table page lists', () => {
 		expect(next.map((a) => `${a.id}:${a.is_leveraged}`)).toEqual(['1:true', '2:false', '9:false']);
 	});
 
-	it("record rows: an event for one entry of a row keeps the screen's entries and still takes the ones only the answer has", () => {
+	it("record rows: a row an event changed keeps the screen's whole row, and the other rows come from the answer", () => {
 		const t = createTableReads();
-		const entry = (id: number) => ({ id, text: `e${id}` }) as unknown as RecordRow['entries'][number];
-		const row = (entries: RecordRow['entries']) => ({ row_number: 3, entries, plans: [] }) as RecordRow;
-		let screen = [row([entry(1)])];
+		const row = (n: number, text: string) =>
+			({ row_number: n, entries: [{ id: n, text }], plans: [] }) as unknown as RecordRow;
+		let screen = [row(3, 'old'), row(4, 'old')];
 		const ticket = t.recordRows.send(screen);
-		const patched = screen.map((r) => ({ ...r, entries: [...r.entries, entry(2)] })); // scene.entry_created
+		const patched = [row(3, 'event'), screen[1]];
 		t.recordRows.wrote(screen, patched);
 		screen = patched;
-		// the answer predates entry 2 and has an entry 3 no event told the page of
-		const next = t.recordRows.land(ticket, [row([entry(1), entry(3)])], screen)!;
-		expect(next[0].entries.map((e) => e.id)).toEqual([1, 3, 2]);
-	});
-
-	it('record rows: an event for an entry already held still rebuilds the row, and keeps the answer-only ones', () => {
-		const t = createTableReads();
-		const entry = (id: number) => ({ id }) as unknown as RecordRow['entries'][number];
-		const row = (entries: RecordRow['entries']) => ({ row_number: 3, entries, plans: [] }) as RecordRow;
-		let screen = [row([entry(1)])];
-		const ticket = t.recordRows.send(screen);
-		const rebuilt = screen.map((r) => ({ ...r, entries: [...r.entries] }));
-		t.recordRows.wrote(screen, rebuilt);
-		screen = rebuilt;
-		const next = t.recordRows.land(ticket, [row([entry(1), entry(3)])], screen)!;
-		expect(next[0].entries.map((e) => e.id)).toEqual([1, 3]);
+		const next = t.recordRows.land(ticket, [row(3, 'answer'), row(4, 'answer')], screen)!;
+		expect(next.map((r) => (r.entries[0] as unknown as { text: string }).text)).toEqual(['event', 'answer']);
 	});
 
 	it('banked dice: a read sent before a spend does not bring the die back', () => {
@@ -284,39 +271,93 @@ const ORDER_RULES = (steps: Step[]): [Step, Step][] =>
 
 type MarkedReads = ReadRule<Item> & { wrote: (before: readonly Item[], after: readonly Item[]) => void };
 
+/** What the page does with a list: a read goes out, its answer is assigned, a change is written. */
+interface Driver {
+	send(): unknown;
+	land(handle: unknown, answer: Item[]): void;
+	patch(change: (screen: Item[]) => Item[]): void;
+	screen(): Item[];
+}
+/** The bare rule: the test says `wrote` itself. */
+function bareDriver(make: () => MarkedReads, initial: Item[]): Driver {
+	const rule = make();
+	let screen = clone(initial);
+	return {
+		send: () => rule.send(screen),
+		land(handle, answer) {
+			screen = rule.land(handle as number, answer, screen) ?? screen;
+		},
+		patch(change) {
+			const next = change(screen);
+			rule.wrote(screen, next);
+			screen = next;
+		},
+		screen: () => screen,
+	};
+}
 /**
- * Plays every order for a rule whose patches are said to it, and returns each order that ends wrong.
+ * The page's own path: a context whose writes to `assets` say so as the page's do (`markWrites`), reads
+ * assigned through `startListRead`. The banked dice's spend is said by the page's binding, so it is said
+ * here, and not by the context.
+ */
+function contextDriver(list: 'assets' | 'bankedDice', initial: Item[]): Driver {
+	const ctx = { assets: [], bankedDice: [], secrets: [], planTokens: [], recordRows: [] } as unknown as WSContext;
+	const lists = ctx as unknown as Record<string, Item[]>;
+	lists[list] = clone(initial);
+	markWrites(ctx, ['assets']);
+	return {
+		send: () => startListRead(ctx, list),
+		land: (handle, answer) => (handle as (a: never) => void)(answer as never),
+		patch(change) {
+			const before = lists[list];
+			const next = change(before);
+			if (list === 'bankedDice') (tableReads(ctx).bankedDice as unknown as MarkedReads).wrote(before, next);
+			lists[list] = next;
+		},
+		screen: () => lists[list],
+	};
+}
+
+/**
+ * Plays every order for a list, and returns each order that ends wrong.
  * `followUp`: the change also asks for the list again (a read C, sent after the change reached the
  * server, answered with it), as every spend, grant and ranking update does.
  */
-function failuresWithPatch(make: () => MarkedReads, model: Model, followUp: boolean): string[] {
+function failuresWithPatch(
+	make: (initial: Item[]) => Driver,
+	model: Model,
+	followUp: boolean,
+	/** False: the change is one no event or patch told the page of (the socket missed it, or it is what a resync is for): only a read can bring it. */
+	heard = true,
+): string[] {
 	const failures: string[] = [];
-	const steps: Step[] = followUp ? ['sA', 'sB', 'sC', 'lA', 'lB', 'lC', 'E'] : ['sA', 'sB', 'lA', 'lB', 'E'];
+	const steps: Step[] = !heard
+		? ['sA', 'sB', 'lA', 'lB']
+		: followUp
+			? ['sA', 'sB', 'sC', 'lA', 'lB', 'lC', 'E']
+			: ['sA', 'sB', 'lA', 'lB', 'E'];
 	for (const order of orders(steps, ORDER_RULES(steps))) {
 		for (const aAfter of [false, true]) {
 			for (const bAfter of [false, true]) {
-				const eAt = order.indexOf('E');
+				// B is sent last and answered with the change: it is the newest word on the server.
+				if (!heard && !bAfter) continue;
+				const eAt = heard ? order.indexOf('E') : -1;
 				// A change that reached the page before a read went out is in that read's answer.
-				if (order.indexOf('sA') > eAt && !aAfter) continue;
-				if (order.indexOf('sB') > eAt && !bAfter) continue;
-				const rule = make();
-				let screen = clone(model.before);
-				const tickets: Record<string, number> = {};
+				if (heard && order.indexOf('sA') > eAt && !aAfter) continue;
+				if (heard && order.indexOf('sB') > eAt && !bAfter) continue;
+				const page = make(model.before);
+				const handles: Record<string, unknown> = {};
 				for (const step of order) {
-					if (step === 'sA' || step === 'sB' || step === 'sC') tickets[step] = rule.send(screen);
-					else if (step === 'E') {
-						const next = model.patch(screen);
-						rule.wrote(screen, next);
-						screen = next;
-					} else {
+					if (step === 'sA' || step === 'sB' || step === 'sC') handles[step] = page.send();
+					else if (step === 'E') page.patch(model.patch);
+					else {
 						const read = step === 'lA' ? 'sA' : step === 'lB' ? 'sB' : 'sC';
 						const holdsChange = step === 'lC' || (step === 'lA' ? aAfter : bAfter);
-						const answer = clone(holdsChange ? model.after : model.before);
-						screen = rule.land(tickets[read], answer, screen) ?? screen;
+						page.land(handles[read], clone(holdsChange ? model.after : model.before));
 					}
 				}
 				const want = model.visible(model.after).join(' ');
-				const got = model.visible(screen).join(' ');
+				const got = model.visible(page.screen()).join(' ');
 				if (got !== want)
 					failures.push(
 						`${order.join(' ')} | A ${aAfter ? 'holds the change' : 'old'}, B ${bAfter ? 'holds the change' : 'old'} → ${got}`,
@@ -333,7 +374,7 @@ describe("every order of two reads and one change ends with the server's last wo
 		const added = name.includes('added');
 		if (!goes) {
 			it(`marked reads that keep screen-only entries, for ${name}`, () => {
-				expect(failuresWithPatch(() => marked('keep'), model, false)).toEqual([]);
+				expect(failuresWithPatch((i) => bareDriver(() => marked('keep'), i), model, false)).toEqual([]);
 			});
 		}
 		// A list whose entries go (the banked dice) is patched only by a spend. Its other changes reach it
@@ -342,17 +383,51 @@ describe("every order of two reads and one change ends with the server's last wo
 		// answer still out can take the change back: the read that follows heals it.
 		if (!goes && !added) {
 			it(`marked reads that drop unchanged screen-only entries, for ${name}`, () => {
-				expect(failuresWithPatch(() => marked('changed'), model, false)).toEqual([]);
+				expect(failuresWithPatch((i) => bareDriver(() => marked('changed'), i), model, false)).toEqual([]);
 			});
 		}
 		it(`marked reads that drop unchanged screen-only entries, with the change's own read after it, for ${name}`, () => {
-			expect(failuresWithPatch(() => marked('changed'), model, true)).toEqual([]);
+			expect(failuresWithPatch((i) => bareDriver(() => marked('changed'), i), model, true)).toEqual([]);
 		});
 		if (!goes) {
 			it(`marked reads that keep screen-only entries, with the change's own read after it, for ${name}`, () => {
-				expect(failuresWithPatch(() => marked('keep'), model, true)).toEqual([]);
+				expect(failuresWithPatch((i) => bareDriver(() => marked('keep'), i), model, true)).toEqual([]);
 			});
 		}
+	}
+
+	// The same orders through the page's own path: the context's setters say `wrote` for the socket's
+	// writes (markWrites), a read assigns through startListRead. A read's own assignment must not count as
+	// a change: it did, and the newer of two overlapping reads then kept the older one's copies.
+	for (const [name, model] of Object.entries(MODELS)) {
+		if (!name.includes('stops listing')) {
+			it(`through the context, assets, for ${name}`, () => {
+				expect(failuresWithPatch((i) => contextDriver('assets', i), model, false)).toEqual([]);
+				expect(failuresWithPatch((i) => contextDriver('assets', i), model, true)).toEqual([]);
+			});
+		}
+		it(`through the context, banked dice, with the spend's own read after it, for ${name}`, () => {
+			expect(failuresWithPatch((i) => contextDriver('bankedDice', i), model, true)).toEqual([]);
+		});
+	}
+
+	// A change no event told the page of (the socket missed it; it is what a resync, or refreshPlans, reads
+	// for): only a read can bring it, so the newest read's answer must be what the screen ends with, even
+	// after an older read landed first. A read's own assignment counted as a change made the newer answer
+	// keep the older one's copies.
+	for (const [name, model] of Object.entries(MODELS)) {
+		const goes = name.includes('stops listing');
+		if (!goes) {
+			it(`an unheard change, bare marked reads that keep screen-only entries, for ${name}`, () => {
+				expect(failuresWithPatch((i) => bareDriver(() => marked('keep'), i), model, false, false)).toEqual([]);
+			});
+			it(`an unheard change, through the context, assets, for ${name}`, () => {
+				expect(failuresWithPatch((i) => contextDriver('assets', i), model, false, false)).toEqual([]);
+			});
+		}
+		it(`an unheard change, through the context, banked dice, for ${name}`, () => {
+			expect(failuresWithPatch((i) => contextDriver('bankedDice', i), model, false, false)).toEqual([]);
+		});
 	}
 
 	// A list only reads write: the change's event asks for the list again, a third read sent after it.
