@@ -343,10 +343,12 @@ func TestFailedRead_ADecreesResolvedRollIsNotCalledAgain(t *testing.T) {
 	assert.Equal(t, 1, h.rollCount(plan.ID), "no second roll")
 }
 
-// The take is applied in several writes outside a transaction, so a read it needs
-// has to be made before the first: after a failure, the retry must find the request
-// still pending and write the rumor once.
-func TestFailedRead_AConsentedTakeWritesNoRumorWhenItsRecipientCannotBeRead(t *testing.T) {
+// The consented take is one transaction (srCommitTakeConsent), so a failure anywhere in it, after
+// every one of its effects has run, leaves nothing: no rumor, no asset moved, the request still
+// pending. The retry then writes the rumor once. (A failed read inside the transaction cannot be
+// injected here: failingQuery wraps the pool, and the transaction's own queries bypass it. The
+// rollback after the last effect is the strongest failure there is.)
+func TestConsentedTake_AFailureAfterItsEffectsLeavesNothingAndTheRetryWritesTheRumorOnce(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	plan, _, victimIdx, loot := srTakeRequest(t, h)
 	path := planPath(plan.ID, "respond-take-consent")
@@ -354,12 +356,17 @@ func TestFailedRead_AConsentedTakeWritesNoRumorWhenItsRecipientCannotBeRead(t *t
 	rumors := func() int { return h.count(`SELECT count(*) FROM rumors WHERE game_id = $1`, h.tg.Game.ID) }
 	before := rumors()
 
-	h.postFailingAnyBody(victimIdx, "GetPlansTargeting", 0, path, agree)
+	fail := func() error { return errForcedRollback }
+	failTxAfterCallback.Store(&fail)
+	code, _ := h.post(victimIdx, path, agree)
+	failTxAfterCallback.Store(nil)
+	require.Equal(t, http.StatusInternalServerError, code, "the failure is reported")
 
 	assert.Equal(t, before, rumors(), "no rumor written")
 	asset, err := h.q.GetAssetByID(context.Background(), loot)
 	require.NoError(t, err)
 	assert.Equal(t, h.tg.Players[victimIdx].ID, asset.OwnerID, "nothing taken")
+	assert.NotNil(t, h.resolutionData(plan.ID).SpreadRumors.PendingTakeConsent, "the request is still pending")
 
 	code, body := h.post(victimIdx, path, agree)
 	require.Equalf(t, http.StatusOK, code, "the retry: %v", body)

@@ -280,7 +280,10 @@ func checkCallbacks(call *ast.CallExpr, info *types.Info, report func(ast.Node, 
 			report(arg, "method value "+types.ExprString(arg)+" handed a transaction; its receiver reaches a Manager")
 		}
 		if reachesDatabase(selection.Recv(), map[types.Type]bool{}) {
-			report(arg, "method value "+types.ExprString(arg)+" handed a transaction; its receiver reaches the database")
+			report(
+				arg,
+				"method value "+types.ExprString(arg)+" handed a transaction; its receiver reaches the database",
+			)
 		}
 	}
 }

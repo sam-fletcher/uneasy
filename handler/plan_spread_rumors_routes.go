@@ -767,8 +767,8 @@ func srRequestTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 
 		// Self-consent: taking from yourself needs no one else's agreement.
 		if req.VictimID == player.ID {
-			if err := srCommitTakeConsent(ctx, deps, plan, req, nil); err != nil {
-				respondInternalErr(w, r, "could not apply choices", err)
+			if err := srCommitTakeConsent(ctx, deps, plan, player, onMar, req); err != nil {
+				respondChoiceErr(w, r, deps, plan.ID, err)
 				return
 			}
 			broadcastEvent(deps.Manager, plan.GameID, model.EventRumorTakeConsentResolved,
@@ -778,20 +778,28 @@ func srRequestTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		resData := loadResolutionData(plan.ResolutionData)
-		sr := resData.EnsureSpreadRumors()
-		sr.PendingTakeConsent = req
-		sr.TakeAssetDenied = false
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not save consent request", err)
+		// Asking is a move in its own right, made under the plan's lock like the answer to it
+		// and the choice: a request that lands just after a choice used to save the state it had
+		// read before the choice, wiping it, and the victim's Agree then wrote a second rumor.
+		err := updatePlanLocked(ctx, deps, plan.ID, func(tx *PlanDeps, locked *dbgen.Plan, rd *ResolutionData) error {
+			if err := srRecheckTakeRequest(ctx, tx, locked, rd, player, onMar, req); err != nil {
+				return err
+			}
+			sr := rd.EnsureSpreadRumors()
+			sr.PendingTakeConsent = req
+			sr.TakeAssetDenied = false
+			// Without a post a refused grab left no trace at either level, and the victim's
+			// consent had nothing to answer.
+			srLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf(
+				"%s asked %s's consent to take %s.",
+				srRequesterActor(ctx, tx.Q, locked, req), playerDisplayName(ctx, tx.Q, req.VictimID),
+				srAssetList(ctx, tx.Q, req.AssetIDs)))
+			return nil
+		})
+		if err != nil {
+			respondChoiceErr(w, r, deps, plan.ID, err)
 			return
 		}
-		// Asking is a move in its own right: without a post a refused grab left no
-		// trace at either level, and the victim's consent had nothing to answer.
-		srLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-			"%s asked %s's consent to take %s.",
-			srRequesterActor(ctx, deps.Q, plan, req), playerDisplayName(ctx, deps.Q, req.VictimID),
-			srAssetList(ctx, deps.Q, req.AssetIDs)))
 		broadcastEvent(deps.Manager, plan.GameID, model.EventRumorTakeConsentRequested,
 			model.RumorTakeConsentPayload{PlanID: plan.ID})
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
@@ -840,73 +848,111 @@ func srRespondTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		if !body.Agree {
-			sr.PendingTakeConsent = nil
-			sr.TakeAssetDenied = true
-			if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-				respondInternalErr(w, r, "could not save consent response", err)
-				return
+		// Everything below is decided on the locked row, not on the copy read above: the victim's
+		// answer, the aggressor's own change of mind, a make-choice and a second answer all
+		// land on one plan, and each must see what the one before it did. Before, a refusal and
+		// an agreement sent together both answered 200 (the log said "refused", then the asset
+		// was taken), and an agreement followed by a stale refusal saved the state it had read
+		// before the choice, wiping the choice while the asset and the rumor stayed.
+		var outcome takeAnswer
+		var stale []int64
+		err := updatePlanLocked(ctx, deps, plan.ID, func(tx *PlanDeps, locked *dbgen.Plan, rd *ResolutionData) error {
+			sr := rd.SpreadRumors
+			if sr == nil || sr.PendingTakeConsent == nil {
+				return httpErr(http.StatusConflict, "no pending take-asset consent request")
 			}
-			srLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-				"%s refused %s's request to take %s.",
-				playerDisplayName(ctx, deps.Q, player.ID), srRequesterName(ctx, deps.Q, plan, req),
-				srAssetList(ctx, deps.Q, req.AssetIDs)))
-			broadcastEvent(deps.Manager, plan.GameID, model.EventRumorTakeConsentResolved,
-				model.RumorTakeConsentPayload{PlanID: plan.ID})
-			broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
-			respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "agreed": false})
-			return
-		}
-
-		// The board may have changed since the request was stashed. The victim agreed to
-		// give up these assets as they stood; if any has since moved or been destroyed
-		// the consent no longer describes anything, so drop the request and let the
-		// aggressor pick again (the option is not flagged denied — nobody refused).
-		stale, staleErr := srStaleTakeAssets(ctx, deps.Q, plan, req)
-		if staleErr != nil {
-			respondInternalErr(w, r, "could not re-check the requested assets", staleErr)
-			return
-		}
-		if len(stale) > 0 {
-			sr.PendingTakeConsent = nil
-			if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-				respondInternalErr(w, r, "could not save consent response", err)
-				return
+			req := sr.PendingTakeConsent
+			if player.ID != req.VictimID {
+				return httpErr(http.StatusForbidden, "only the asset owner may respond to this consent request")
 			}
-			srLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-				"%s's request to take %s lapsed: %s no longer %s's to give. They can choose again.",
-				srRequesterName(ctx, deps.Q, plan, req), srAssetListOr(ctx, deps.Q, req.AssetIDs, "assets"),
-				srAssetListOr(ctx, deps.Q, stale, "an asset"), playerDisplayName(ctx, deps.Q, req.VictimID)))
-			broadcastEvent(deps.Manager, plan.GameID, model.EventRumorTakeConsentResolved,
-				model.RumorTakeConsentPayload{PlanID: plan.ID})
-			broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
-			respondErr(
-				w,
-				http.StatusConflict,
-				"an asset in this request has changed hands or been destroyed since it was made; the request has lapsed",
-			)
-			return
-		}
-
-		// The consent is announced by srCommitTakeConsent once the transfer has
-		// gone through (and still ahead of the "took" line it licenses): posted
-		// here, before the commit, a failed commit would leave a "consented" line
-		// for a take that never happened.
-		announceConsent := func() {
-			srLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-				"%s consented to %s's request.",
-				playerDisplayName(ctx, deps.Q, player.ID), srRequesterName(ctx, deps.Q, plan, req)))
-		}
-		if err := srCommitTakeConsent(ctx, deps, plan, req, announceConsent); err != nil {
-			respondInternalErr(w, r, "could not apply consented choices", err)
+			if !body.Agree {
+				sr.PendingTakeConsent = nil
+				if !choiceAlreadyMade(srHandler{}, rd) {
+					sr.TakeAssetDenied = true // a made choice has nothing left to deny
+				}
+				srLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf(
+					"%s refused %s's request to take %s.",
+					playerDisplayName(ctx, tx.Q, player.ID), srRequesterName(ctx, tx.Q, locked, req),
+					srAssetList(ctx, tx.Q, req.AssetIDs)))
+				outcome = takeRefused
+				return nil
+			}
+			// The plan's options were chosen while the request was open (a game that was in this
+			// state when this change deployed: the choice recorded and a request still open): the request
+			// lapses, so it stops holding the row, and the choice stands.
+			if choiceAlreadyMade(srHandler{}, rd) {
+				sr.PendingTakeConsent = nil
+				srLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf(
+					"%s's request to take %s lapsed: the plan's options were already chosen.",
+					srRequesterName(ctx, tx.Q, locked, req), srAssetListOr(ctx, tx.Q, req.AssetIDs, "assets")))
+				outcome = takeLapsedChosen
+				return nil
+			}
+			// The board may have changed since the request was stashed. The victim agreed to
+			// give up these assets as they stood; if any has since moved or been destroyed
+			// the consent no longer describes anything, so drop the request and let the
+			// aggressor pick again (the option is not flagged denied — nobody refused).
+			var staleErr error
+			if stale, staleErr = srStaleTakeAssets(ctx, tx.Q, locked, req); staleErr != nil {
+				return fmt.Errorf("re-check the requested assets: %w", staleErr)
+			}
+			if len(stale) > 0 {
+				sr.PendingTakeConsent = nil
+				srLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf(
+					"%s's request to take %s lapsed: %s no longer %s's to give. They can choose again.",
+					srRequesterName(ctx, tx.Q, locked, req), srAssetListOr(ctx, tx.Q, req.AssetIDs, "assets"),
+					srAssetListOr(ctx, tx.Q, stale, "an asset"), playerDisplayName(ctx, tx.Q, req.VictimID)))
+				outcome = takeLapsedStale
+				return nil
+			}
+			// The consent is announced once the transfer has gone through (and still ahead of
+			// the "took" line it licenses).
+			announceConsent := func(tx *PlanDeps) {
+				srLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf(
+					"%s consented to %s's request.",
+					playerDisplayName(ctx, tx.Q, player.ID), srRequesterName(ctx, tx.Q, locked, req)))
+			}
+			outcome = takeAgreed
+			return srApplyTake(ctx, tx, locked, rd, req, announceConsent)
+		})
+		if err != nil {
+			respondChoiceErr(w, r, deps, plan.ID, err)
 			return
 		}
 		broadcastEvent(deps.Manager, plan.GameID, model.EventRumorTakeConsentResolved,
 			model.RumorTakeConsentPayload{PlanID: plan.ID})
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
-		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "agreed": true})
+		switch outcome {
+		case takeRefused:
+			respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "agreed": false})
+		case takeLapsedStale:
+			respondErr(
+				w,
+				http.StatusConflict,
+				"an asset in this request has changed hands or been destroyed since it was made; the request has lapsed",
+			)
+		case takeLapsedChosen:
+			// The plan may owe nothing and be waiting to close: the lapse frees it.
+			if cerr := autoCompleteIfDone(ctx, deps.Q, deps.Manager, plan.ID); cerr != nil {
+				respondInternalErr(w, r, "could not auto-complete plan", cerr)
+				return
+			}
+			respondHTTPErr(w, r, errChoiceAlreadyMade)
+		case takeAgreed:
+			respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "agreed": true})
+		}
 	}
 }
+
+// takeAnswer is how a victim's answer to a take request ended, on the locked row.
+type takeAnswer int
+
+const (
+	takeAgreed       takeAnswer = iota // the take was committed
+	takeRefused                        // the victim refused; the option is flagged denied
+	takeLapsedStale                    // an asset has moved or been destroyed; nobody refused
+	takeLapsedChosen                   // the plan's options were chosen while the request was open
+)
 
 // srStaleTakeAssets returns the ids in a stashed take request that can no longer
 // be taken: destroyed, gone, or no longer owned by the victim the request named.
@@ -953,27 +999,92 @@ func srAssetListOr(ctx context.Context, q *dbgen.Queries, ids []int64, fallback 
 	return fallback
 }
 
-// srCommitTakeConsent applies an agreed-to (or self-consented) take: it records
-// the make/mar choices and runs srHandler.ApplyChoice exactly as MakeChoice
-// would (creating the rumor row and applying inline leverage/reveal effects),
-// then transfers each named asset to the aggressor and marks the take resolved.
-// Clears the pending request. Mirrors the commit half of MakeChoice so the two
-// paths stay in sync.
-//
-// announceConsent, when non-nil, is called once the assets have changed hands
-// and before the "took" lines are posted: the victim's "consented" line reads
-// ahead of the take it licenses, but is never posted for a take in which nothing
-// moved. If a transfer fails part-way, the assets that did move are announced
-// (consent first) before the error is returned. A self-consented take has no one
-// else's consent to announce and passes nil.
+// srCommitTakeConsent commits a self-consented take (the aggressor taking from themselves needs
+// no one else's agreement): under the plan's row lock, refusing a choice already made
+// (errChoiceAlreadyMade), then srApplyTake. It is one transaction, so a transfer that fails
+// part-way leaves no asset moved.
 func srCommitTakeConsent(
 	ctx context.Context,
 	deps *PlanDeps,
 	plan *dbgen.Plan,
+	player *dbgen.Player,
+	onMar bool,
 	req *gamepkg.TakeConsentRequest,
-	announceConsent func(),
 ) error {
-	resData := loadResolutionData(plan.ResolutionData)
+	return updatePlanLocked(ctx, deps, plan.ID, func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+		if err := srRecheckTakeRequest(ctx, tx, locked, resData, player, onMar, req); err != nil {
+			return err
+		}
+		return srApplyTake(ctx, tx, locked, resData, req, nil)
+	})
+}
+
+// srRecheckTakeRequest re-decides, on the locked plan, what the take-request route decided before
+// taking the lock, because another request can change each of them in between: the options are not
+// already chosen or taken, no earlier request is still open (a second one would replace it, and the
+// victim's Agree meant for the first would give away the second), the counter-rumor is written on a
+// mar, the asker may still act (a Make Demands stand-in or the target asset's owner can change), and
+// every asset named is still the victim's.
+func srRecheckTakeRequest(
+	ctx context.Context,
+	tx *PlanDeps,
+	locked *dbgen.Plan,
+	rd *ResolutionData,
+	player *dbgen.Player,
+	onMar bool,
+	req *gamepkg.TakeConsentRequest,
+) error {
+	if choiceAlreadyMade(srHandler{}, rd) || (rd.SpreadRumors != nil && rd.SpreadRumors.TakeResolved) {
+		return errChoiceAlreadyMade
+	}
+	if rd.SpreadRumors != nil && rd.SpreadRumors.PendingTakeConsent != nil {
+		return errTakeConsentOpen
+	}
+	if onMar && (rd.SpreadRumors == nil || rd.SpreadRumors.CounterRumorText == "") {
+		return httpErr(http.StatusConflict, "write the counter-rumor before choosing options")
+	}
+	var acts bool
+	var err error
+	if onMar {
+		acts, err = srIsMarActor(ctx, tx.Q, locked, player.ID)
+	} else {
+		acts, err = actsForPreparer(ctx, tx.Q, locked, player.ID)
+	}
+	if err != nil {
+		return fmt.Errorf("re-check who may ask: %w", err)
+	}
+	if !acts {
+		return httpErr(http.StatusForbidden, "you can no longer ask for this take")
+	}
+	stale, err := srStaleTakeAssets(ctx, tx.Q, locked, req)
+	if err != nil {
+		return fmt.Errorf("re-check the requested assets: %w", err)
+	}
+	if len(stale) > 0 {
+		return httpErr(http.StatusConflict, "an asset in this request has changed hands or been destroyed")
+	}
+	return nil
+}
+
+// srApplyTake applies an agreed-to (or self-consented) take on the locked plan: it records the
+// make/mar choices and runs srHandler.ApplyChoice exactly as MakeChoice would (creating the
+// rumor row and applying inline leverage/reveal effects), then transfers each named asset to the
+// aggressor and marks the take resolved. Clears the pending request. Mirrors the commit half of
+// MakeChoice so the two paths stay in sync. The caller holds the plan's lock and has already
+// refused a choice made and a request no longer open.
+//
+// announceConsent, when non-nil, is called once the assets have changed hands and before the
+// "took" lines are posted: the victim's "consented" line reads ahead of the take it licenses. A
+// self-consented take has no one else's consent to announce and passes nil. It is handed the
+// transaction's deps and must post through them.
+func srApplyTake(
+	ctx context.Context,
+	tx *PlanDeps,
+	locked *dbgen.Plan,
+	resData *ResolutionData,
+	req *gamepkg.TakeConsentRequest,
+	announceConsent func(tx *PlanDeps),
+) error {
 	resData.MakeMarChoices = make([]Choice, len(req.Choices))
 	for i, opt := range req.Choices {
 		resData.MakeMarChoices[i] = Choice{Option: opt}
@@ -992,54 +1103,40 @@ func srCommitTakeConsent(
 	// principle 9).
 	recipient := req.RequestedBy
 	if req.Result == makeOutcome {
-		acts, aerr := actsForPreparer(ctx, deps.Q, plan, req.RequestedBy)
+		acts, aerr := actsForPreparer(ctx, tx.Q, locked, req.RequestedBy)
 		if aerr != nil {
 			return fmt.Errorf("check who acts for the preparer: %w", aerr)
 		}
 		if acts {
 			var rerr error
-			if recipient, rerr = AssetRecipientForPlan(ctx, deps.Q, plan); rerr != nil {
+			if recipient, rerr = AssetRecipientForPlan(ctx, tx.Q, locked); rerr != nil {
 				return fmt.Errorf("resolve asset recipient: %w", rerr)
 			}
 		}
 	}
-	if err := (srHandler{}).ApplyChoice(ctx, deps, plan, &resData, req.Choices, req.Result); err != nil {
+	if err := (srHandler{}).ApplyChoice(ctx, tx, locked, resData, req.Choices, req.Result); err != nil {
 		return fmt.Errorf("apply choices: %w", err)
 	}
 	taken := make([]rumorTake, 0, len(req.AssetIDs))
-	var takeErr error
 	for _, aid := range req.AssetIDs {
-		t, err := takeRumorAsset(ctx, deps, plan, aid, recipient)
+		t, err := takeRumorAsset(ctx, tx, locked, aid, recipient)
 		if err != nil {
-			takeErr = err
-			break
+			return err
 		}
 		taken = append(taken, t)
 	}
-	// Announce what actually moved: the whole take, or the part of it that went
-	// through before a failure. An asset that has changed hands has already been
-	// broadcast as taken, so the log must say so even though the take didn't
-	// finish — a retry then finds the asset no longer the victim's and lapses,
-	// and without these lines it would never be logged at all. Nothing moved,
-	// nothing to announce.
 	if len(taken) > 0 {
 		if announceConsent != nil {
-			announceConsent()
+			announceConsent(tx)
 		}
 		for _, t := range taken {
-			announceRumorTake(ctx, deps, plan, t, recipient)
+			announceRumorTake(ctx, tx, locked, t, recipient)
 		}
-	}
-	if takeErr != nil {
-		return takeErr
 	}
 	sr := resData.EnsureSpreadRumors()
 	sr.TakeResolved = true
 	sr.TakenAssetIDs = append(sr.TakenAssetIDs, req.AssetIDs...)
 	sr.PendingTakeConsent = nil
-	if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-		return fmt.Errorf("save resolution data: %w", err)
-	}
 	return nil
 }
 

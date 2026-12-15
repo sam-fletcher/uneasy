@@ -514,11 +514,11 @@ func TestLog_SpreadRumors_FailedTransferLeavesNoConsentLine(t *testing.T) {
 	assert.Equal(t, h.tg.Players[victimIdx].ID, owner.OwnerID, "the asset never moved")
 }
 
-// A take of two assets whose second transfer fails has still moved the first:
-// it was broadcast as taken and now belongs to the aggressor. The log must say so
-// (with the consent that licensed it), because a retry finds that asset no longer
-// the victim's and lapses, so nothing else would ever record it.
-func TestLog_SpreadRumors_PartialTakeLogsWhatMoved(t *testing.T) {
+// A take of two assets whose second transfer fails moves neither: the take is one transaction
+// (srCommitTakeConsent), so nothing changes hands, nothing is logged as taken, and no consent is
+// announced for a take that did not happen. The request is still pending, so once the transfer
+// can go through the victim's retry takes both, with the consent line reading first.
+func TestLog_SpreadRumors_PartialTakeMovesAndLogsNothingUntilTheRetry(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	ctx := context.Background()
 
@@ -545,27 +545,37 @@ func TestLog_SpreadRumors_PartialTakeLogsWhatMoved(t *testing.T) {
 	code, body = h.post(victimIdx, planPath(plan.ID, "respond-take-consent"), map[string]any{"agree": true})
 	require.Equalf(t, http.StatusInternalServerError, code, "the second transfer fails: %v", body)
 
-	moved, err := h.q.GetAssetByID(ctx, first)
+	stillTheirs, err := h.q.GetAssetByID(ctx, first)
 	require.NoError(t, err)
-	require.Equal(t, h.tg.Players[prepIdx].ID, moved.OwnerID, "the first asset did change hands")
+	require.Equal(t, h.tg.Players[victimIdx].ID, stillTheirs.OwnerID, "the first asset did not change hands")
+	for _, b := range allLogBodies(t, h) {
+		assert.NotContains(t, b, "consented to", "no consent line for a take that did not happen")
+		assert.NotContains(t, b, "took **Crown Jewels**")
+	}
+	require.NotNil(t, h.resolutionData(plan.ID).SpreadRumors.PendingTakeConsent, "the request is still pending")
 
-	bodies := allLogBodies(t, h)
-	consent, took, tookSecond := -1, -1, -1
-	for i, b := range bodies {
+	// The transfer can go through now.
+	_, err = h.pool.Exec(ctx, `DROP TRIGGER IF EXISTS test_refuse_transfer ON assets`)
+	require.NoError(t, err)
+	code, body = h.post(victimIdx, planPath(plan.ID, "respond-take-consent"), map[string]any{"agree": true})
+	require.Equalf(t, http.StatusOK, code, "the retry takes both: %v", body)
+	for _, id := range []int64{first, second} {
+		moved, err := h.q.GetAssetByID(ctx, id)
+		require.NoError(t, err)
+		require.Equal(t, h.tg.Players[prepIdx].ID, moved.OwnerID, "both assets changed hands")
+	}
+	consent, took := -1, -1
+	for i, b := range allLogBodies(t, h) {
 		if strings.Contains(b, "consented to") {
 			consent = i
 		}
 		if strings.Contains(b, "took **Crown Jewels**") {
 			took = i
 		}
-		if strings.Contains(b, "took **Royal Seal**") {
-			tookSecond = i
-		}
 	}
-	require.NotEqual(t, -1, took, "the asset that moved is in the log")
+	require.NotEqual(t, -1, took, "the take is in the log")
 	require.NotEqual(t, -1, consent, "and so is the consent that licensed it")
 	assert.Less(t, consent, took, "consent still reads first")
-	assert.Equal(t, -1, tookSecond, "the asset that did not move is not logged as taken")
 }
 
 // ── Host Festivity ───────────────────────────────────────────────────────────
