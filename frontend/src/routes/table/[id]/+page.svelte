@@ -39,7 +39,6 @@
 		type SceneSetupDraft,
 		type PreparePlanDraft,
 		type RowState,
-		type AnchorRequest,
 		type Account,
 	} from '#lib/api/index.js';
 	import { createConnection, EventTypes, type WSMessage } from '#lib/ws.js';
@@ -56,14 +55,7 @@
 		refetchSecrets,
 		type WSContext,
 	} from './ws-handlers';
-	import {
-		reconnectResync,
-		resolveAnchor,
-		enterHistoryMode,
-		countUnread,
-		hasUnreadMention,
-		type ChatFeedContext,
-	} from '#lib/chatFeed.js';
+	import { reconnectResync, countUnread, hasUnreadMention, type ChatFeedContext } from '#lib/chatFeed.js';
 	import {
 		applyToneView,
 		cycleToneStatus,
@@ -156,6 +148,7 @@
 	import PeekLayer from '#lib/components/peek/PeekLayer.svelte';
 	import { provideSuccession } from '#lib/successionContext.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { RecordJump } from '#lib/recordJump.svelte.js';
 	import { atRiskForPhase, typingIndicatorLabel, typingNames, type TypingWho } from '#lib/tableHeader.js';
 	import { trackTableUse, type TableUse } from '#lib/tableUse.js';
 	import { scenePeerAssets } from '#lib/chatMentions.js';
@@ -865,7 +858,8 @@
 	// which scrolls there (on a phone, jumpTo switches to the Chat tab first). If the
 	// anchor wasn't already loaded, this also switches the feed into history
 	// mode via an around-fetch — ChatPanel's "Return to now" button gets the
-	// player back to the live tail afterward.
+	// player back to the live tail afterward. #lib/recordJump makes the jump,
+	// and holds what to say in the record when it fails.
 	let chatJumpRequest = $state<{ postID: number; key: number } | null>(null);
 	let jumpKey = 0;
 	function jumpTo(postID: number) {
@@ -874,12 +868,7 @@
 		if (layoutMode === 'phone') activePane = 'chat';
 		chatJumpRequest = { postID, key: ++jumpKey };
 	}
-	async function jumpToAnchor(req: AnchorRequest) {
-		const resolved = await resolveAnchor(chatFeed, req);
-		if (!resolved) return;
-		if (!resolved.inWindow) await enterHistoryMode(chatFeed, resolved.postID);
-		jumpTo(resolved.postID);
-	}
+	const recordJump = new RecordJump(chatFeed, jumpTo);
 	function jumpToPlan(planID: number, status: Plan['status']) {
 		// A plan chip lives at the plan's *resolution* row (plan.RowNumber), not
 		// the row it was prepared on (prepared_at_row, which the record never
@@ -889,11 +878,11 @@
 		// (adr/CHAT_VISUAL_HIERARCHY_PLAN.md S3). A pending plan has no
 		// plan.resolving post yet; plan.prepared is all there is to jump to.
 		const code = status === 'pending' ? 'plan.prepared' : 'plan.resolving';
-		void jumpToAnchor({ code, planID });
+		void recordJump.to({ code, planID }); // reports its own failure
 	}
 	function jumpToScene(rowNumber: number) {
 		// SceneEntry doesn't carry scene_id — anchor by row's first scene.started.
-		void jumpToAnchor({ code: 'scene.started', row: rowNumber });
+		void recordJump.to({ code: 'scene.started', row: rowNumber }); // reports its own failure
 	}
 
 	// ── WebSocket ─────────────────────────────────────────────────────────────
@@ -2038,6 +2027,10 @@
 
 {#snippet recordFoot()}
 	{#if paneShown.record}
+		<!-- Pinned over the chips, so it shows wherever the list is scrolled to. -->
+		{#if recordTab === 'events' && recordJump.error}
+			<ErrorText message={recordJump.error} extra="error" />
+		{/if}
 		<RecordTabs current={recordTab} {lawsNew} {rumorsNew} onSelect={(tab) => (recordTab = tab)} />
 		{#if tabPanes.length > 0}
 			<PaneTabs panes={tabPanes} current={tabCurrent} marks={paneMarks} onSelect={selectPane} />

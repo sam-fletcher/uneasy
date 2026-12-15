@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ChatPost } from '#lib/api/index.js';
+import { ApiError } from '#lib/api/client.js';
 import { SEVERITY } from '#lib/severity.js';
 import {
 	isUnreadPost,
@@ -1435,6 +1436,28 @@ describe('enterHistoryMode / returnToNow', () => {
 		expect(ctx.hasMoreAfter).toBe(true);
 	});
 
+	it('leaves the window alone when a later tap has superseded this one by the time it answers', async () => {
+		vi.mocked(listGamePosts).mockResolvedValue({
+			posts: [makePost({ id: 41 })],
+			has_more_before: true,
+			has_more_after: true,
+			last_read_post_id: 100,
+		});
+		const ctx = makeCtx({ mode: 'live', posts: [makePost({ id: 500 })] });
+		await enterHistoryMode(ctx, 41, () => true);
+		expect(ctx.mode).toBe('live');
+		expect(ctx.posts.map((p) => p.id)).toEqual([500]);
+	});
+
+	it('a failed return or jump leaves the window and mode as they were', async () => {
+		vi.mocked(listGamePosts).mockRejectedValue(new ApiError('offline', 0));
+		const ctx = makeCtx({ mode: 'history', posts: [makePost({ id: 40 })], hasMoreBefore: true, hasMoreAfter: true });
+		const before = { ...ctx };
+		await expect(returnToNow(ctx)).rejects.toThrow('offline');
+		await expect(enterHistoryMode(ctx, 7)).rejects.toThrow('offline');
+		expect(ctx).toEqual(before);
+	});
+
 	it('returnToNow refetches the initial window and re-enters live mode', async () => {
 		vi.mocked(listGamePosts).mockResolvedValue({
 			posts: [makePost({ id: 500 })],
@@ -1468,10 +1491,21 @@ describe('resolveAnchor', () => {
 	});
 
 	it('returns null when nothing anchors the request', async () => {
-		vi.mocked(getPostAnchor).mockRejectedValue(new Error('HTTP 404'));
+		vi.mocked(getPostAnchor).mockRejectedValue(new ApiError('no matching post', 404));
 		const ctx = makeCtx({ posts: [] });
 		const result = await resolveAnchor(ctx, { code: 'row.advanced', row: 1 });
 		expect(result).toBeNull();
+	});
+
+	// Only "there is no such post" is null. A lookup that failed has to reach the
+	// tap that made it, or the tap does nothing without a word.
+	it.each([
+		['the server could not be reached', new ApiError('offline', 0)],
+		['the server had a problem', new ApiError('broken', 502)],
+	])('throws when %s', async (_, failure) => {
+		vi.mocked(getPostAnchor).mockRejectedValue(failure);
+		const ctx = makeCtx({ posts: [] });
+		await expect(resolveAnchor(ctx, { code: 'row.advanced', row: 1 })).rejects.toBe(failure);
 	});
 });
 

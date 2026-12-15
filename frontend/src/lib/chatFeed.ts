@@ -12,6 +12,7 @@
 
 import { listGamePosts, getPostAnchor, updateReadMarker, rewindReadMarker } from '#lib/api/index.js';
 import type { Asset, ChatPost, AnchorRequest } from '#lib/api/index.js';
+import { ApiError } from '#lib/api/client.js';
 import { SEVERITY } from '#lib/severity.js';
 
 export type FeedMode = 'live' | 'history';
@@ -841,9 +842,16 @@ export async function reconnectResync(ctx: ChatFeedContext): Promise<void> {
 	ctx.syncedAt = result.server_time ?? ctx.syncedAt;
 }
 
-/** Enters history mode with a window centred on `anchorPostID`. */
-export async function enterHistoryMode(ctx: ChatFeedContext, anchorPostID: number): Promise<void> {
+/** Enters history mode with a window centred on `anchorPostID`. `superseded` is
+ *  asked once the window has arrived: true means the player has since tapped for
+ *  somewhere else, so this one is dropped. */
+export async function enterHistoryMode(
+	ctx: ChatFeedContext,
+	anchorPostID: number,
+	superseded: () => boolean = () => false,
+): Promise<void> {
 	const result = await listGamePosts(ctx.gameID, { aroundID: anchorPostID });
+	if (superseded()) return;
 	ctx.posts = result.posts;
 	ctx.hasMoreBefore = result.has_more_before;
 	ctx.hasMoreAfter = result.has_more_after;
@@ -865,9 +873,9 @@ function matchesAnchor(post: ChatPost, req: AnchorRequest): boolean {
 /**
  * Resolves a Public Record jump gesture to a post id (Phase 2e): checks the
  * loaded window first (cheap fast path), then falls back to the Phase 1d
- * anchor endpoint. Returns null if nothing anchors the request at all (the
- * caller decides what "no anchor" means — e.g. row 1 has no row.advanced
- * post, so jumpToRow(1) falls back to the very first post instead).
+ * anchor endpoint. Returns null if nothing anchors the request at all, which
+ * that endpoint says with a 404; a lookup that failed for any other reason
+ * throws, so the tap that made it can say so.
  */
 export async function resolveAnchor(
 	ctx: ChatFeedContext,
@@ -878,8 +886,9 @@ export async function resolveAnchor(
 	try {
 		const { post_id } = await getPostAnchor(ctx.gameID, req);
 		return { postID: post_id, inWindow: false };
-	} catch {
-		return null;
+	} catch (e) {
+		if (e instanceof ApiError && e.status === 404) return null;
+		throw e;
 	}
 }
 
