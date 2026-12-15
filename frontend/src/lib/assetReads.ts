@@ -16,7 +16,9 @@
 //  - an asset the socket has changed since the read went out keeps the screen's copy: the event is the
 //    server's word on it, and the answer may predate it;
 //  - every other asset comes from the answer, which is the only place that can say what no event did;
-//  - an asset only the screen has (a peer made by an event) stays if the socket changed it since.
+//  - an asset only the screen has stays: assets are never removed (a destroyed one stays, flagged), so
+//    one the answer lacks is newer than the read, whether an event brought it or the page appended it
+//    itself (the Prologue's closing does, and its event then finds it held and changes nothing).
 //
 // So nothing is read again, nothing waits, and a failed read changes nothing. Two reads in flight:
 // the one that went out last wins, whichever lands last (an older answer landing after a newer one
@@ -27,7 +29,7 @@ import type { Asset } from '#lib/api/index.js';
 
 export interface AssetReads {
 	/** The socket (any writer that is not a read) replaced the list `before` with `after`: every asset
-	 *  that is new, gone or no longer the same object counts as changed just now. */
+	 *  that is new or no longer the same object counts as changed just now. */
 	wrote(before: Asset[], after: Asset[]): void;
 	/** A read of the whole list is going out. Keep the ticket, and give it to `land`. */
 	send(): number;
@@ -46,8 +48,6 @@ export function createAssetReads(): AssetReads {
 			clock++;
 			const was = new Map(before.map((a) => [a.id, a]));
 			for (const a of after) if (was.get(a.id) !== a) changedAt.set(a.id, clock);
-			const now = new Set(after.map((a) => a.id));
-			for (const id of was.keys()) if (!now.has(id)) changedAt.set(id, clock);
 		},
 		send() {
 			return ++clock;
@@ -59,7 +59,7 @@ export function createAssetReads(): AssetReads {
 			const held = new Map(onScreen.map((a) => [a.id, a]));
 			const merged = answer.map((a) => (since(a.id) ? (held.get(a.id) ?? a) : a));
 			const read = new Set(answer.map((a) => a.id));
-			for (const a of onScreen) if (!read.has(a.id) && since(a.id)) merged.push(a);
+			for (const a of onScreen) if (!read.has(a.id)) merged.push(a);
 			return merged;
 		},
 	};

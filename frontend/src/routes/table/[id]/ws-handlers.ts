@@ -1135,6 +1135,7 @@ export async function syncActiveRoll(
 	if (!data || state.resyncGen !== gen || state.seq !== seq) return;
 	takeNumber(state);
 	if (data.roll) {
+		state.announced.add(data.roll.id); // as far as castRollAnswer goes, the server told us of it
 		ctx.activeRoll = data.roll;
 		ctx.activeRollDice = data.dice;
 		if (votes) ctx.activeRollVotes = data.votes;
@@ -1205,24 +1206,32 @@ function supersedeRollFetch(ctx: WSContext, rollID: number) {
  * socket announces every roll too, with roll.created and the events after it, and the two
  * connections don't keep order, so the answer can reach the page after the socket's roll has been
  * fetched, patched, resolved and even cleared. It is the older word then: putting it on screen
- * reset the roller's page to the vote with nobody on the roll, for good. So an answer for a roll
- * the socket has announced, or one already on screen, is dropped.
+ * reset the roller's page to the vote with nobody on the roll, for good.
  *
- * An answer that comes first (the socket is late, or down) is what it always was: the roll goes
- * on screen at once, as cast, so the caster's first paint doesn't wait on the socket. It now
- * also fetches the rest (dice, votes, participants), which a page with no socket event never
- * had; and marks the roll announced, so a roll.created that arrives after it is only a
- * second fetch.
+ * So the answer is put on screen, as cast, only while nothing newer says anything about the roll:
+ *  - the roll is already on screen: the socket's copy is fresher, leave it;
+ *  - the socket announced it (roll.created, or a resync brought it) and its fetch has landed or been
+ *    dropped: whatever it showed since is the newer word, even when that was nothing (the roll was
+ *    resolved and cleared), so drop the answer;
+ *  - the socket announced it and its fetch is still out: nothing is on screen yet, and the caster
+ *    would keep seeing the step before until the fetch lands (seconds, on a slow line, or with
+ *    retries). Show the answer now; the fetch, which is still the latest, overwrites it;
+ *  - the socket has not spoken (late, or down): show it now and fetch the rest, which a page with
+ *    no socket event never had; roll.created arriving after that is only a second fetch.
  */
 export function castRollAnswer(ctx: WSContext, roll: DiceRoll): void {
 	const state = rollFetchState(ctx);
-	if (state.announced.has(roll.id) || ctx.activeRoll?.id === roll.id) return;
-	state.announced.add(roll.id);
+	if (ctx.activeRoll?.id === roll.id) return;
+	const fetchOut = state.inFlight?.id === roll.id;
+	if (state.announced.has(roll.id) && !fetchOut) return;
 	ctx.activeRoll = roll;
 	ctx.activeRollDice = [];
 	ctx.activeRollVotes = [];
 	ctx.activeRollParticipants = [];
-	fetchRoll(ctx, roll);
+	if (!fetchOut) {
+		state.announced.add(roll.id);
+		fetchRoll(ctx, roll);
+	}
 }
 
 /**

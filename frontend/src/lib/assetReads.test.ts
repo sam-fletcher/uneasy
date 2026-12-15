@@ -49,12 +49,13 @@ describe('assetReads', () => {
 		expect(flags(reads.land(t, [asset(1), asset(2, true), asset(3)], screen))).toEqual(['1:lev', '2:lev', '3:free']);
 	});
 
-	it('keeps an asset only the screen has when the socket brought it after the read went out', () => {
+	it('keeps an asset only the screen has, whether the socket brought it or the page appended it itself', () => {
 		const reads = createAssetReads();
 		let screen = [asset(1)];
 		const t = reads.send();
 		screen = socketSets(reads, screen, asset(7)); // a peer made by an event
-		expect(flags(reads.land(t, [asset(1)], screen))).toEqual(['1:free', '7:free']);
+		screen = [...screen, asset(8)]; // a peer the page appended itself (the Prologue's closing): no write noticed
+		expect(flags(reads.land(t, [asset(1)], screen))).toEqual(['1:free', '7:free', '8:free']);
 	});
 
 	it('decides in the tick that assigns: an event between the answer landing and the assignment still counts', () => {

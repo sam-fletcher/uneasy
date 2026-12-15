@@ -172,3 +172,24 @@ test("the answer to alice's cast, reaching her page after the roll's events, doe
 	await cast.release();
 	expect(words(await region(alice.page).innerText())).toContain(LINE);
 });
+
+test('a cast whose roll fetch is slow still shows the caster their roll at once, from the answer', async ({
+	browser,
+}) => {
+	const t = await sa.setUp(browser, track, opened, [0, 1, 2]);
+	const { alice } = t;
+	// roll.created reaches her page first and starts the fetch; the fetch is held, and the cast's own answer comes through.
+	const fetchRoll = await holdAnswers(alice.page, /\/api\/rolls\/\d+$/);
+	await sa.openTables(t);
+	await expect(sa.methodsField(alice.page)).toBeVisible({ timeout: 10_000 });
+	fetchRoll.state.held = true;
+	await sa.methodsField(alice.page).fill('I have been through the account books.');
+	await sa.learnedField(alice.page).fill('I have learned the holdfast sits on an old smugglers road.');
+	await alice.page.getByRole('button', { name: 'Post & open the roll', exact: true }).click();
+	await expect.poll(() => fetchRoll.state.count).toBeGreaterThan(0);
+	// Not on the fetch, which is still held: the answer to her own cast puts the roll up.
+	await expect(region(alice.page)).toBeVisible({ timeout: 5_000 });
+
+	await fetchRoll.release();
+	await expect(region(alice.page)).toContainText('alice');
+});

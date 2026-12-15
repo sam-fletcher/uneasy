@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { castRollAnswer, handleWSMessage, type WSContext } from './ws-handlers';
+import { castRollAnswer, handleWSMessage, syncActiveRoll, type WSContext } from './ws-handlers';
 import { EventTypes } from '#lib/ws.js';
 import { getRoll, type DiceRoll, type DiceRollDie } from '#lib/api/index.js';
 
@@ -51,7 +51,7 @@ const participants = [
 ] as RollDetail['participants'];
 
 function makeCtx(): WSContext {
-	return { assets: [], bankedDice: [], gameID: 1 } as unknown as WSContext;
+	return { assets: [], bankedDice: [], plans: [], recordRows: [], gameID: 1 } as unknown as WSContext;
 }
 const created = (roll: DiceRoll) => ({ type: EventTypes.RollCreated, payload: { roll } });
 
@@ -93,6 +93,96 @@ describe("castRollAnswer: the cast's own answer against the socket's word on the
 		castRollAnswer(ctx, makeRoll({ id: 9 }));
 		await flush();
 		expect(ctx.activeRoll?.id).toBe(10);
+	});
+
+	// roll.created, then the answer, then the fetch: the order on a normal connection. The caster must
+	// not keep the step before until the fetch lands.
+	function holdFetch(then: RollDetail) {
+		let land!: () => void;
+		getRollMock.mockImplementationOnce(() => new Promise((res) => (land = () => res(then))));
+		return () => land();
+	}
+
+	it('roll.created, then the answer, then the fetch: on screen when the answer lands, and the fetch overwrites it', async () => {
+		const ctx = makeCtx();
+		const landFetch = holdFetch(detail(makeRoll({ stage: 'leverage' }), { dice: [die(1)], participants }));
+		handleWSMessage(ctx, created(makeRoll()));
+		expect(ctx.activeRoll).toBeUndefined(); // the fetch is out, nothing yet
+		castRollAnswer(ctx, makeRoll());
+		expect(ctx.activeRoll?.id).toBe(9); // no wait for the fetch
+		expect(getRollMock).toHaveBeenCalledTimes(1); // the answer asks for nothing more
+		landFetch();
+		await flush();
+		expect(ctx.activeRoll?.stage).toBe('leverage');
+		expect(ctx.activeRollParticipants).toHaveLength(2);
+	});
+
+	it('roll.created, the answer, then roll.resolved: the roll stays resolved, and a second answer cannot undo it', async () => {
+		const ctx = makeCtx();
+		const landFetch = holdFetch(detail(makeRoll(), { participants }));
+		getRollMock.mockResolvedValue(
+			detail(makeRoll({ outcome: 'make', result: 5, stage: 'resolved' }), { dice: [die(1)], participants }),
+		);
+		handleWSMessage(ctx, created(makeRoll()));
+		castRollAnswer(ctx, makeRoll());
+		handleWSMessage(ctx, {
+			type: EventTypes.RollResolved,
+			payload: { roll: makeRoll({ outcome: 'make', result: 5, stage: 'resolved' }), dice: [die(1)] },
+		});
+		landFetch(); // the fetch read before the resolution: stale, dropped
+		await flush();
+		castRollAnswer(ctx, makeRoll());
+		expect(ctx.activeRoll?.outcome).toBe('make');
+		expect(ctx.activeRollDice.map((d) => d.id)).toEqual([1]);
+	});
+
+	it('roll.created, the fetch landed, the roll cleared, then the answer: it stays cleared', async () => {
+		const ctx = makeCtx();
+		getRollMock.mockResolvedValue(detail(makeRoll(), { participants }));
+		handleWSMessage(ctx, created(makeRoll()));
+		await flush();
+		ctx.activeRoll = null;
+		castRollAnswer(ctx, makeRoll());
+		expect(ctx.activeRoll).toBeNull();
+	});
+
+	it('roll.created, the fetch dropped by the plan finishing, then the answer: nothing comes back', async () => {
+		const ctx = makeCtx();
+		holdFetch(detail(makeRoll(), { participants }));
+		handleWSMessage(ctx, created(makeRoll({ plan_id: 4 })));
+		handleWSMessage(ctx, { type: EventTypes.PlanResolved, payload: { plan_id: 4, result: 'make' } });
+		castRollAnswer(ctx, makeRoll({ plan_id: 4 }));
+		expect(ctx.activeRoll ?? null).toBeNull();
+	});
+
+	it('a roll a page resync brought, then cleared: a late answer does not bring it back', async () => {
+		const ctx = makeCtx();
+		await syncActiveRoll(ctx, Promise.resolve({ roll: makeRoll(), dice: [], votes: [], participants } as never));
+		expect(ctx.activeRoll?.id).toBe(9);
+		ctx.activeRoll = null;
+		castRollAnswer(ctx, makeRoll());
+		expect(ctx.activeRoll).toBeNull();
+		expect(getRollMock).not.toHaveBeenCalled();
+	});
+
+	it('a roll already on screen is left alone, whatever announced it', () => {
+		const ctx = makeCtx();
+		ctx.activeRoll = makeRoll({ stage: 'leverage' });
+		ctx.activeRollParticipants = participants;
+		castRollAnswer(ctx, makeRoll());
+		expect(ctx.activeRoll?.stage).toBe('leverage');
+		expect(ctx.activeRollParticipants).toHaveLength(2);
+		expect(getRollMock).not.toHaveBeenCalled();
+	});
+
+	it('an answer that came first is remembered: after the roll is cleared, a second answer for it brings nothing back', async () => {
+		const ctx = makeCtx();
+		getRollMock.mockResolvedValue(detail(makeRoll(), { participants }));
+		castRollAnswer(ctx, makeRoll());
+		await flush();
+		ctx.activeRoll = null;
+		castRollAnswer(ctx, makeRoll());
+		expect(ctx.activeRoll).toBeNull();
 	});
 
 	it('answer first (the socket is late): on screen at once, as cast, then filled by a fetch', async () => {
