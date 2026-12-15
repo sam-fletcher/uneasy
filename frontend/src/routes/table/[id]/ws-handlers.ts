@@ -434,6 +434,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		// Dice roll events
 		case EventTypes.RollCreated: {
 			const roll = msg.payload.roll as DiceRoll;
+			rollFetchState(ctx).announced.add(roll.id);
 			// Fetch full details (includes dice + participants) so we're in sync.
 			fetchRoll(ctx, roll);
 			// A plan-linked roll may have been cast in the same request that mutated
@@ -1065,12 +1066,14 @@ interface RollFetchState {
 	resyncGen: number;
 	/** The newest resync is still out: no answer, failure or newer number yet. */
 	resyncPending: boolean;
+	/** Rolls the socket has announced (roll.created), or a cast's answer has brought: see `castRollAnswer`. */
+	announced: Set<number>;
 }
 const rollFetchStates = new WeakMap<WSContext, RollFetchState>();
 function rollFetchState(ctx: WSContext): RollFetchState {
 	let state = rollFetchStates.get(ctx);
 	if (!state) {
-		state = { seq: 0, inFlight: null, resyncGen: 0, resyncPending: false };
+		state = { seq: 0, inFlight: null, resyncGen: 0, resyncPending: false, announced: new Set() };
 		rollFetchStates.set(ctx, state);
 	}
 	return state;
@@ -1135,6 +1138,7 @@ export async function syncActiveRoll(
 	if (state.resyncGen !== gen || state.seq !== seq) return;
 	takeNumber(state);
 	if (data.roll) {
+		state.announced.add(data.roll.id); // as far as castRollAnswer goes, the server told us of it
 		ctx.activeRoll = data.roll;
 		ctx.activeRollDice = data.dice;
 		if (votes) ctx.activeRollVotes = data.votes;
@@ -1219,6 +1223,39 @@ function supersedeRollFetch(ctx: WSContext, rollID: number) {
 	const state = rollFetchState(ctx);
 	if (state.inFlight?.id === rollID) fetchRoll(ctx, state.inFlight);
 	else if (state.resyncPending && ctx.activeRoll?.id === rollID) fetchRoll(ctx, ctx.activeRoll);
+}
+
+/**
+ * The answer to a cast (the request that opens a plan's roll), with the roll as it was cast. The
+ * socket announces every roll too, with roll.created and the events after it, and the two
+ * connections don't keep order, so the answer can reach the page after the socket's roll has been
+ * fetched, patched, resolved and even cleared. It is the older word then: putting it on screen
+ * reset the roller's page to the vote with nobody on the roll, for good.
+ *
+ * So the answer is put on screen, as cast, only while nothing newer says anything about the roll:
+ *  - the roll is already on screen: the socket's copy is fresher, leave it;
+ *  - the socket announced it (roll.created, or a resync brought it) and its fetch has landed or been
+ *    dropped: whatever it showed since is the newer word, even when that was nothing (the roll was
+ *    resolved and cleared), so drop the answer;
+ *  - the socket announced it and its fetch is still out: nothing is on screen yet, and the caster
+ *    would keep seeing the step before until the fetch lands (seconds, on a slow line, or with
+ *    retries). Show the answer now; the fetch, which is still the latest, overwrites it;
+ *  - the socket has not spoken (late, or down): show it now and fetch the rest, which a page with
+ *    no socket event never had; roll.created arriving after that is only a second fetch.
+ */
+export function castRollAnswer(ctx: WSContext, roll: DiceRoll): void {
+	const state = rollFetchState(ctx);
+	if (ctx.activeRoll?.id === roll.id) return;
+	const fetchOut = state.inFlight?.id === roll.id;
+	if (state.announced.has(roll.id) && !fetchOut) return;
+	ctx.activeRoll = roll;
+	ctx.activeRollDice = [];
+	ctx.activeRollVotes = [];
+	ctx.activeRollParticipants = [];
+	if (!fetchOut) {
+		state.announced.add(roll.id);
+		fetchRoll(ctx, roll);
+	}
 }
 
 /**

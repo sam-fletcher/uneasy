@@ -45,11 +45,13 @@
 	import { clearConnection, publishConnection, setConnectionDown } from '#lib/connectionStatus.svelte.js';
 	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '#lib/pageCache.js';
 	import { provideSavedTextOwner, pruneSaved, type TableProgress } from '#lib/savedText.svelte.js';
+	import { createAssetReads } from '#lib/assetReads.js';
 	import { logBoundaryError } from '#lib/boundaryError.js';
 	import { reportRenderCrash } from '#lib/renderCrash.js';
 	import {
 		handleWSMessage as runWSMessage,
 		syncActiveRoll,
+		castRollAnswer,
 		readPlans,
 		readActiveScene,
 		startResync,
@@ -175,6 +177,9 @@
 	let projectedRankings = $state<ProjectedRankings | null>(null);
 	const projectedGuard = createLatestWins();
 	let assets = $state<Asset[]>([]);
+	// Whole-list reads of `assets`, kept from putting an asset back over what the socket said since
+	// (#lib/assetReads). Each read takes a ticket as it goes out and lands it in the tick that assigns.
+	const assetReads = createAssetReads();
 	let laws = $state<Law[]>([]);
 	// Agreed peace terms, listed under the laws (migration 061).
 	let treaties = $state<Treaty[]>([]);
@@ -957,6 +962,8 @@
 			return assets;
 		},
 		set assets(v) {
+			// The socket's own write: a read of the whole list still out may predate it (#lib/assetReads).
+			assetReads.wrote(assets, v);
 			assets = v;
 		},
 		get laws() {
@@ -1273,6 +1280,7 @@
 			// out (a plan prepared, an update landing) outranks it: see
 			// #lib/projectedRankings.
 			const projectedSeq = projectedGuard.next();
+			const assetTicket = assetReads.send();
 			const [data, assetData, secretData] = await Promise.all([
 				getGameState(gameID),
 				listAssets(gameID),
@@ -1351,7 +1359,7 @@
 			// original assignment order matters: a derived that reads assets and
 			// secrets together must never observe one updated without the other —
 			// that is the shape of the asset.taken bug that froze reactivity.
-			assets = assetData.assets;
+			assets = assetReads.land(assetTicket, assetData.assets, assets) ?? assets;
 			// null means the secrets fetch failed and was tolerated; leave whatever
 			// is already on screen rather than blanking it.
 			if (secretData) secrets = secretData.secrets;
@@ -1598,15 +1606,22 @@
 			// them here means the actor's own screen (retinue, peer lists) reflects
 			// the change even if the socket is momentarily down — plans alone left
 			// it stale until a reload.
-			const [landPlans, tokensData, assetData] = await Promise.all([
+			// The assets come on their own: the plans and the tokens don't wait for them, nor they for
+			// those, and the answer is judged in the tick that assigns it (#lib/assetReads). A failed
+			// read assigns nothing.
+			const assetTicket = assetReads.send();
+			void listAssets(gameID)
+				.then((d) => {
+					assets = assetReads.land(assetTicket, d.assets, assets) ?? assets;
+				})
+				.catch(() => {});
+			const [landPlans, tokensData] = await Promise.all([
 				readPlans(wsCtx),
 				listPlanTokens(gameID).catch(() => ({ tokens: planTokens })),
-				listAssets(gameID).catch(() => ({ assets })),
 			]);
 			planTokens = tokensData.tokens;
-			assets = assetData.assets;
 			// Last, and by the gate: the list may have to wait for the row state, and the
-			// tokens and assets don't (#lib/handOff).
+			// tokens don't (#lib/handOff).
 			landPlans();
 		} catch {
 			/* ignore — WS events will keep us in sync */
@@ -1902,6 +1917,7 @@
 							{plans}
 							{planTokens}
 							onPlansChanged={refreshPlans}
+							onRollCast={(roll) => castRollAnswer(wsCtx, roll)}
 							{activeScene}
 							{activeScenePeers}
 							{sceneSetupDraft}

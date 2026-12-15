@@ -49,6 +49,7 @@ function view(rowState: RowState | null, currentPlayerID: number | null = 2, pla
 			plans,
 			planTokens: [],
 			onPlansChanged: () => {},
+			onRollCast: () => {},
 			waitingOn: { waitees: [] },
 		},
 	});
