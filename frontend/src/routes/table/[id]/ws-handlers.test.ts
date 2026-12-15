@@ -103,6 +103,10 @@ function makeCtx(over: Partial<WSContext> = {}): WSContext {
 		preparePlanDraft: { foo: 'bar' },
 		toneWrites: new Map(),
 		refreshTone: () => {},
+		// The lists a refetch reads the screen's copy of before it asks.
+		secrets: [],
+		bankedDice: [],
+		planTokens: [],
 		projectedRankings: null,
 		projectedGuard: createLatestWins(),
 		prologue: createPrologueTable(),

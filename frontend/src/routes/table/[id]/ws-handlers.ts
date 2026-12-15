@@ -4,6 +4,7 @@
 // $state runes, so assignments here stay reactive in the component.
 
 import { EventTypes, type WSMessage } from '#lib/ws.js';
+import { createTableReads } from '#lib/listReads.js';
 import type { LoadReason } from '#lib/motion/watchGate.js';
 import type { StepRead } from '#lib/handOff.js';
 import {
@@ -134,11 +135,39 @@ function establishThroneIfMonarch(ctx: WSContext, marginalia: Marginalium[]) {
 
 /** The secrets this viewer can read, each with whether they may still revise it. */
 export function refetchSecrets(ctx: WSContext) {
+	const reads = tableReads(ctx).secrets;
+	const ticket = reads.send(ctx.secrets);
 	getVisibleSecrets(ctx.gameID)
 		.then((d) => {
-			ctx.secrets = d.secrets;
+			const next = reads.land(ticket, d.secrets, ctx.secrets);
+			if (next) ctx.secrets = next;
 		})
 		.catch(() => {});
+}
+
+/** The viewer's unspent banked dice, read again. The page's own spend patches the list too, and two
+ *  reads can answer in either order: see `lib/listReads.ts`. */
+function refreshBankedDice(ctx: WSContext) {
+	const reads = tableReads(ctx).bankedDice;
+	const ticket = reads.send(ctx.bankedDice);
+	listBankedDice(ctx.gameID)
+		.then((d) => {
+			const next = reads.land(ticket, d.dice, ctx.bankedDice);
+			if (next) ctx.bankedDice = next;
+		})
+		.catch(() => {});
+}
+
+/** The page's whole-list reads, each judged against what changed the list since it went out. One set
+ *  per table page, shared by the socket's refetches and the page's own loads. */
+const tableReadSets = new WeakMap<WSContext, ReturnType<typeof createTableReads>>();
+export function tableReads(ctx: WSContext) {
+	let reads = tableReadSets.get(ctx);
+	if (!reads) {
+		reads = createTableReads();
+		tableReadSets.set(ctx, reads);
+	}
+	return reads;
 }
 
 export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
@@ -458,11 +487,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 				}
 				// Banked-die spend or asset leverage may have changed our
 				// unspent-banked list; refresh.
-				listBankedDice(ctx.gameID)
-					.then((d) => {
-						ctx.bankedDice = d.dice;
-					})
-					.catch(() => {});
+				refreshBankedDice(ctx);
 			}
 			break;
 		}
@@ -682,11 +707,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			// Joining the council mints an ephemeral 'decree' banked die for the
 			// roll. Refresh the unspent-banked list so the +1 die shows up the
 			// moment the roll opens, rather than only after a manual page refresh.
-			listBankedDice(ctx.gameID)
-				.then((d) => {
-					ctx.bankedDice = d.dice;
-				})
-				.catch(() => {});
+			refreshBankedDice(ctx);
 			window.dispatchEvent(new CustomEvent(`uneasy:${msg.type}`, { detail: msg.payload }));
 			break;
 		}
@@ -875,9 +896,12 @@ function upsertPlanIntoRecord(ctx: WSContext, plan: Plan) {
  * Best-effort: a failed fetch is harmless because the next resync refills them.
  */
 function refreshPlanTokens(ctx: WSContext) {
+	const reads = tableReads(ctx).planTokens;
+	const ticket = reads.send(ctx.planTokens);
 	listPlanTokens(ctx.gameID)
 		.then((d) => {
-			ctx.planTokens = d.tokens;
+			const next = reads.land(ticket, d.tokens, ctx.planTokens);
+			if (next) ctx.planTokens = next;
 		})
 		.catch(() => {
 			/* ignore — resync keeps us in sync */
