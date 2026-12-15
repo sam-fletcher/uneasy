@@ -51,6 +51,7 @@
 	import {
 		handleWSMessage as runWSMessage,
 		syncActiveRoll,
+		castRollAnswer,
 		readPlans,
 		readActiveScene,
 		startResync,
@@ -1906,6 +1907,7 @@
 							{plans}
 							{planTokens}
 							onPlansChanged={refreshPlans}
+							onRollCast={(roll) => castRollAnswer(wsCtx, roll)}
 							{activeScene}
 							{activeScenePeers}
 							{sceneSetupDraft}

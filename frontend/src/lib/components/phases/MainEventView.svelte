@@ -99,6 +99,9 @@
 		 * plans back down. The parent owns plan state; this component never writes it.
 		 */
 		onPlansChanged: () => void;
+		/** The answer to a plan's cast, carrying the roll it opened: the parent puts it on screen, or
+		 *  drops it when the socket has already brought that roll. */
+		onRollCast: (roll: DiceRoll) => void;
 		/**
 		 * Active scene + present peers, owned and refreshed by the parent.
 		 * Null between scenes; null while not in main_event.
@@ -142,6 +145,7 @@
 		plans,
 		planTokens,
 		onPlansChanged,
+		onRollCast,
 		activeScene = null,
 		activeScenePeers = [],
 		sceneSetupDraft = null,
@@ -460,16 +464,10 @@
 	);
 
 	/** Called by PlanPanel when it creates a plan-linked dice roll, with the roll as the request's answer
-	 *  announced it. The socket announces every roll too (roll.created, which fetches it), and the two
-	 *  don't keep order: a roll already on screen is fresher than this answer (its stage, dice and
-	 *  participants came from the socket's fetch and the events since), so the answer must not put it
-	 *  back as it was cast: a roller's page went back to the vote, with nobody on the roll, for good. */
+	 *  announced it. The page decides what the answer is worth against the socket's own word on the
+	 *  roll (`castRollAnswer`, in ws-handlers.ts). */
 	function onPlanRollCreated(roll: DiceRoll) {
-		if (activeRoll?.id === roll.id) return;
-		activeRoll = roll;
-		activeRollDice = [];
-		activeRollVotes = [];
-		activeRollParticipants = [];
+		onRollCast(roll);
 	}
 
 	/**

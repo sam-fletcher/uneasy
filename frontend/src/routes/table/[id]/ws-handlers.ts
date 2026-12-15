@@ -430,6 +430,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		// Dice roll events
 		case EventTypes.RollCreated: {
 			const roll = msg.payload.roll as DiceRoll;
+			rollFetchState(ctx).announced.add(roll.id);
 			// Fetch full details (includes dice + participants) so we're in sync.
 			fetchRoll(ctx, roll);
 			// A plan-linked roll may have been cast in the same request that mutated
@@ -1061,12 +1062,14 @@ interface RollFetchState {
 	resyncGen: number;
 	/** The newest resync is still out: no answer, failure or newer number yet. */
 	resyncPending: boolean;
+	/** Rolls the socket has announced (roll.created), or a cast's answer has brought: see `castRollAnswer`. */
+	announced: Set<number>;
 }
 const rollFetchStates = new WeakMap<WSContext, RollFetchState>();
 function rollFetchState(ctx: WSContext): RollFetchState {
 	let state = rollFetchStates.get(ctx);
 	if (!state) {
-		state = { seq: 0, inFlight: null, resyncGen: 0, resyncPending: false };
+		state = { seq: 0, inFlight: null, resyncGen: 0, resyncPending: false, announced: new Set() };
 		rollFetchStates.set(ctx, state);
 	}
 	return state;
@@ -1195,6 +1198,31 @@ function supersedeRollFetch(ctx: WSContext, rollID: number) {
 	const state = rollFetchState(ctx);
 	if (state.inFlight?.id === rollID) fetchRoll(ctx, state.inFlight);
 	else if (state.resyncPending && ctx.activeRoll?.id === rollID) fetchRoll(ctx, ctx.activeRoll);
+}
+
+/**
+ * The answer to a cast (the request that opens a plan's roll), with the roll as it was cast. The
+ * socket announces every roll too, with roll.created and the events after it, and the two
+ * connections don't keep order, so the answer can reach the page after the socket's roll has been
+ * fetched, patched, resolved and even cleared. It is the older word then: putting it on screen
+ * reset the roller's page to the vote with nobody on the roll, for good. So an answer for a roll
+ * the socket has announced, or one already on screen, is dropped.
+ *
+ * An answer that comes first (the socket is late, or down) is what it always was: the roll goes
+ * on screen at once, as cast, so the caster's first paint doesn't wait on the socket. It now
+ * also fetches the rest (dice, votes, participants), which a page with no socket event never
+ * had; and marks the roll announced, so a roll.created that arrives after it is only a
+ * second fetch.
+ */
+export function castRollAnswer(ctx: WSContext, roll: DiceRoll): void {
+	const state = rollFetchState(ctx);
+	if (state.announced.has(roll.id) || ctx.activeRoll?.id === roll.id) return;
+	state.announced.add(roll.id);
+	ctx.activeRoll = roll;
+	ctx.activeRollDice = [];
+	ctx.activeRollVotes = [];
+	ctx.activeRollParticipants = [];
+	fetchRoll(ctx, roll);
 }
 
 /**

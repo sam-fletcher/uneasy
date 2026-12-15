@@ -90,6 +90,7 @@ function draw(viewer: number, sceneSetupDraft: SceneSetupDraft | null = null): s
 			plans: [],
 			planTokens: [],
 			onPlansChanged: () => {},
+			onRollCast: () => {},
 			waitingOn: { waitees: [] },
 			sceneSetupDraft,
 		},
