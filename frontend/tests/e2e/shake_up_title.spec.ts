@@ -287,6 +287,7 @@ for (const typed of [false, true]) {
 			await expect(tiles(page), `${who}: the list is as it was`).toHaveCount(4);
 		}
 		await expect(field(spender), 'the field keeps what was sent').toHaveValue(words);
+		await expect(field(spender), 'and is locked until the spend closes').toBeDisabled();
 		await expect(spender.getByRole('button', { name: 'Commit' }), 'nothing more can be sent').toBeDisabled();
 		expect((await titledPeer(g)).marginalia[3].text, 'what the server holds is what was sent').toBe(words);
 
@@ -303,8 +304,6 @@ for (const typed of [false, true]) {
 	});
 }
 
-// The same gap for a claim that takes the last free slot: the peer is full for a moment, which must
-// not make the picker appear for a spend that never asked for one.
 // The commit's own broadcast can arrive, and the spend's refetch land, before the commit's answer
 // does. Handling the answer must not read the spend that is gone by then (it threw "Cannot read
 // properties of null", showed it as an error after a claim that worked, and never dropped the saved copy).
@@ -332,6 +331,81 @@ test('a commit whose answer arrives after its broadcast and the refetch: no erro
 	await expect(spender.locator('[role="alert"]'), 'no error is shown for a claim that worked').toHaveCount(0);
 	expect(await saved(), 'the saved copy went with the accepted commit').toEqual([]);
 	expect((await titledPeer(g)).marginalia[3].text).toBe('Words I typed myself — The Spymaster');
+	await g.close();
+});
+
+// The commit's answer can come before its broadcast too (a late socket): then the marginalia does not
+// bear the spend's title yet, so the screen leans on having sent the words: the button waits and the
+// field keeps them, locked, until the spend closes.
+test('a commit answered before its broadcast: the words are kept and locked, and nothing more can be sent', async ({
+	browser,
+}) => {
+	const { g, spender } = await pickedFourth(browser);
+	let holding = false;
+	const held: string[] = [];
+	let toPage!: (m: string | Buffer) => void;
+	await spender.routeWebSocket(/\/ws$/, (ws) => {
+		const server = ws.connectToServer();
+		toPage = (m) => ws.send(m);
+		server.onMessage((m) => (holding ? held.push(String(m)) : ws.send(m)));
+		ws.onMessage((m) => server.send(m));
+	});
+	await spender.reload(); // the socket now goes through the route
+	await tiles(spender).nth(3).click();
+	const words = 'Words I typed myself — The Spymaster';
+	await field(spender).fill(words);
+
+	holding = true;
+	await spender.getByRole('button', { name: 'Commit' }).click();
+	await expect.poll(async () => (await titledPeer(g)).marginalia[3].title).toBe('spymaster');
+	await spender.waitForTimeout(600);
+	await expect(field(spender), 'the field keeps what was sent').toHaveValue(words);
+	await expect(field(spender), 'and is locked').toBeDisabled();
+	await expect(spender.getByRole('button', { name: 'Commit' }), 'nothing more can be sent').toBeDisabled();
+	await expect(spender.getByText(/can\s+no\s+longer\s+carry/)).toHaveCount(0);
+
+	holding = false;
+	for (const m of held) toPage(m);
+	await expect(spender.locator('.spend-panel')).toHaveCount(0);
+	await g.close();
+});
+
+// What was sent belongs to the spend it was sent for. The same player claims again once the turn comes
+// round, on the same peer (now full, one marginalia titled): the second spend's field opens on its own
+// prefill and is theirs to edit, not locked on the first claim's words.
+test("a second claim by the same player does not open on the first one's sent words", async ({ browser }) => {
+	const { g, spender, other } = await pickedFourth(browser);
+	const first = 'Words I typed myself — The Spymaster';
+	await field(spender).fill(first);
+	await spender.getByRole('button', { name: 'Commit' }).click();
+	await expect(spender.locator('.spend-panel')).toHaveCount(0);
+
+	// The other player takes their turn with a cheap spend, which the first lets stand.
+	await other.getByRole('button', { name: 'Bump up a rank on esteem' }).click();
+	await other.getByRole('button', { name: /^Announce/ }).click();
+	await expect(spender.locator('.react-controls .main .action-btn')).toHaveText('Let it stand');
+	await spender.locator('.react-controls .main .action-btn').click();
+	await expectHeading(other, /^Your\s+move\.\s+Pay\s+or\s+abandon\s+the\s+choice$/);
+	await other.getByRole('button', { name: 'Commit' }).click();
+
+	// The turn is back: a second claim on the same peer, which now has one titled marginalia and three plain.
+	await spender.getByRole('button', { name: 'Claim a new title' }).click();
+	await spender.getByRole('button', { name: /^The Lawyer/ }).click();
+	await spender
+		.getByRole('button', { name: new RegExp(`^Peer ${g.peer.name}`) })
+		.getByRole('checkbox')
+		.click();
+	await spender.getByRole('button', { name: /^Announce/ }).click();
+	await expect(other.locator('.react-controls .main .action-btn')).toHaveText('Let it stand');
+	await other.locator('.react-controls .main .action-btn').click();
+	await expectHeading(spender, /^Your\s+move\.\s+Pay\s+or\s+abandon\s+the\s+choice$/);
+
+	await expect(picker(spender).getByRole('heading', { name: 'Marginalia to carry The Lawyer' })).toBeVisible();
+	await expect(tiles(spender), 'the titled marginalia is not offered').toHaveCount(3);
+	await tiles(spender).nth(0).click();
+	await expect(field(spender)).toHaveValue('The Lawyer — old marginalia 1');
+	await expect(field(spender), 'theirs to edit: not locked on the first claim').toBeEnabled();
+	await expect(spender.getByRole('button', { name: 'Commit' })).toBeEnabled();
 	await g.close();
 });
 
@@ -374,6 +448,8 @@ test('a refused commit: the error is shown, the field is editable again with the
 	await g.close();
 });
 
+// The same gap for a claim that takes the last free slot: the peer is full for a moment, which must
+// not make the picker appear for a spend that never asked for one.
 test('a claim that fills the last slot, with a slow refetch: no picker appears for it', async ({ browser }) => {
 	const g = await openPowerSpend(browser, 3);
 	const { spenderPage: spender, otherPage: other } = g;
