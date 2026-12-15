@@ -71,6 +71,9 @@ export function createNewestReads<T>(): ReadRule<T> {
 export function createMarkedReads<T>(
 	keyOf: (entry: T) => string | number,
 	screenOnly: 'keep' | 'changed',
+	/** How an entry changed since and also in the answer comes out: the screen's copy unless this says
+	 *  how to combine the two (a record row holds entries of its own, which the answer may add to). */
+	combine: (screen: T, answer: T) => T = (screen) => screen,
 ): MarkedReads<T> {
 	// One clock for sends and changes, so "changed after the read went out" is a comparison.
 	let clock = 0;
@@ -100,7 +103,7 @@ export function createMarkedReads<T>(
 				const key = keyOf(entry);
 				read.add(key);
 				if (!since(key)) merged.push(entry);
-				else if (held.has(key)) merged.push(held.get(key) as T); // changed since: the screen's copy, or gone from it
+				else if (held.has(key)) merged.push(combine(held.get(key) as T, entry)); // changed since: the screen's, or gone from it
 			}
 			for (const entry of onScreen) {
 				const key = keyOf(entry);
@@ -111,11 +114,21 @@ export function createMarkedReads<T>(
 	};
 }
 
+/** A record row an event changed: the screen's copy of each entry and plan, plus those only the answer has. */
+function combineRow(screen: RecordRow, answer: RecordRow): RecordRow {
+	const union = <E extends { id: number }>(held: E[], read: E[]): E[] => {
+		const heldById = new Map(held.map((e) => [e.id, e] as const));
+		const readIds = new Set(read.map((e) => e.id));
+		return [...read.map((e) => heldById.get(e.id) ?? e), ...held.filter((e) => !readIds.has(e.id))];
+	};
+	return { ...screen, entries: union(screen.entries, answer.entries), plans: union(screen.plans, answer.plans) };
+}
+
 /** The table page's lists that a read replaces whole, each with the rule its writers need. */
 export function createTableReads() {
 	return {
 		assets: createMarkedReads<Asset>((a) => a.id, 'keep'),
-		recordRows: createMarkedReads<RecordRow>((r) => r.row_number, 'keep'),
+		recordRows: createMarkedReads<RecordRow>((r) => r.row_number, 'keep', combineRow),
 		bankedDice: createMarkedReads<BankedDie>((d) => d.id, 'changed'),
 		secrets: createNewestReads<Secret>(),
 		planTokens: createNewestReads<PlanToken>(),

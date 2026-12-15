@@ -4,7 +4,7 @@
 // $state runes, so assignments here stay reactive in the component.
 
 import { EventTypes, type WSMessage } from '#lib/ws.js';
-import { createTableReads } from '#lib/listReads.js';
+import { createTableReads, type ReadRule } from '#lib/listReads.js';
 import type { LoadReason } from '#lib/motion/watchGate.js';
 import type { StepRead } from '#lib/handOff.js';
 import {
@@ -135,27 +135,38 @@ function establishThroneIfMonarch(ctx: WSContext, marginalia: Marginalium[]) {
 
 /** The secrets this viewer can read, each with whether they may still revise it. */
 export function refetchSecrets(ctx: WSContext) {
-	const reads = tableReads(ctx).secrets;
-	const ticket = reads.send(ctx.secrets);
+	const land = startListRead(ctx, 'secrets');
 	getVisibleSecrets(ctx.gameID)
-		.then((d) => {
-			const next = reads.land(ticket, d.secrets, ctx.secrets);
-			if (next) ctx.secrets = next;
-		})
+		.then((d) => land(d.secrets))
 		.catch(() => {});
 }
 
 /** The viewer's unspent banked dice, read again. The page's own spend patches the list too, and two
  *  reads can answer in either order: see `lib/listReads.ts`. */
 function refreshBankedDice(ctx: WSContext) {
-	const reads = tableReads(ctx).bankedDice;
-	const ticket = reads.send(ctx.bankedDice);
+	const land = startListRead(ctx, 'bankedDice');
 	listBankedDice(ctx.gameID)
-		.then((d) => {
-			const next = reads.land(ticket, d.dice, ctx.bankedDice);
-			if (next) ctx.bankedDice = next;
-		})
+		.then((d) => land(d.dice))
 		.catch(() => {});
+}
+
+type ReadList = 'assets' | 'secrets' | 'bankedDice' | 'planTokens' | 'recordRows';
+
+/**
+ * A read of one of the page's whole lists is going out: take its ticket now, and call the function
+ * returned with the answer, in the tick that assigns it. The answer is merged with what is on screen
+ * by that list's rule (`lib/listReads.ts`) and assigned; `null` is a read that failed (or was
+ * tolerated as failed) and assigns nothing, so a failed read never wipes a list and never outranks an
+ * older good one. The first load of a list that fails stays at the list it started with, empty.
+ */
+export function startListRead<K extends ReadList>(ctx: WSContext, list: K): (answer: WSContext[K] | null) => void {
+	const rule = tableReads(ctx)[list] as unknown as ReadRule<WSContext[K][number]>;
+	const ticket = rule.send(ctx[list]);
+	return (answer) => {
+		if (!answer) return;
+		const next = rule.land(ticket, answer, ctx[list]);
+		if (next) ctx[list] = next as WSContext[K];
+	};
 }
 
 /** The page's whole-list reads, each judged against what changed the list since it went out. One set
@@ -896,13 +907,9 @@ function upsertPlanIntoRecord(ctx: WSContext, plan: Plan) {
  * Best-effort: a failed fetch is harmless because the next resync refills them.
  */
 function refreshPlanTokens(ctx: WSContext) {
-	const reads = tableReads(ctx).planTokens;
-	const ticket = reads.send(ctx.planTokens);
+	const land = startListRead(ctx, 'planTokens');
 	listPlanTokens(ctx.gameID)
-		.then((d) => {
-			const next = reads.land(ticket, d.tokens, ctx.planTokens);
-			if (next) ctx.planTokens = next;
-		})
+		.then((d) => land(d.tokens))
 		.catch(() => {
 			/* ignore — resync keeps us in sync */
 		});

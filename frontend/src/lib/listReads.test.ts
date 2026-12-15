@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Asset, BankedDie, PlanToken, Secret } from '#lib/api/index.js';
+import type { Asset, BankedDie, PlanToken, RecordRow, Secret } from '#lib/api/index.js';
 import { createMarkedReads, createNewestReads, createTableReads, type ReadRule } from './listReads';
 
 // Each case plays the order of sends, changes and landings by hand, so the order is pinned rather than
@@ -147,6 +147,33 @@ describe('the table page lists', () => {
 		screen = [...leveraged, asset(9, false)]; // the Prologue closing appends a peer itself
 		const next = t.assets.land(ticket, [asset(1, false), asset(2, false)], screen)!;
 		expect(next.map((a) => `${a.id}:${a.is_leveraged}`)).toEqual(['1:true', '2:false', '9:false']);
+	});
+
+	it("record rows: an event for one entry of a row keeps the screen's entries and still takes the ones only the answer has", () => {
+		const t = createTableReads();
+		const entry = (id: number) => ({ id, text: `e${id}` }) as unknown as RecordRow['entries'][number];
+		const row = (entries: RecordRow['entries']) => ({ row_number: 3, entries, plans: [] }) as RecordRow;
+		let screen = [row([entry(1)])];
+		const ticket = t.recordRows.send(screen);
+		const patched = screen.map((r) => ({ ...r, entries: [...r.entries, entry(2)] })); // scene.entry_created
+		t.recordRows.wrote(screen, patched);
+		screen = patched;
+		// the answer predates entry 2 and has an entry 3 no event told the page of
+		const next = t.recordRows.land(ticket, [row([entry(1), entry(3)])], screen)!;
+		expect(next[0].entries.map((e) => e.id)).toEqual([1, 3, 2]);
+	});
+
+	it('record rows: an event for an entry already held still rebuilds the row, and keeps the answer-only ones', () => {
+		const t = createTableReads();
+		const entry = (id: number) => ({ id }) as unknown as RecordRow['entries'][number];
+		const row = (entries: RecordRow['entries']) => ({ row_number: 3, entries, plans: [] }) as RecordRow;
+		let screen = [row([entry(1)])];
+		const ticket = t.recordRows.send(screen);
+		const rebuilt = screen.map((r) => ({ ...r, entries: [...r.entries] }));
+		t.recordRows.wrote(screen, rebuilt);
+		screen = rebuilt;
+		const next = t.recordRows.land(ticket, [row([entry(1), entry(3)])], screen)!;
+		expect(next[0].entries.map((e) => e.id)).toEqual([1, 3]);
 	});
 
 	it('banked dice: a read sent before a spend does not bring the die back', () => {

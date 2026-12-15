@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { handleWSMessage, tableReads, type WSContext } from './ws-handlers';
+import { handleWSMessage, startListRead, tableReads, type WSContext } from './ws-handlers';
 import { EventTypes } from '#lib/ws.js';
 import {
 	getVisibleSecrets,
@@ -141,5 +141,40 @@ describe('plan tokens', () => {
 		landOlder({ tokens: [token('seek_answers', 1)] });
 		await flush();
 		expect(ctx.planTokens).toEqual([]);
+	});
+});
+
+describe('startListRead: the ticket and the assignment, in the plain context', () => {
+	it('a failed read assigns nothing: it does not wipe the list, and does not outrank an older good read', () => {
+		const ctx = makeCtx({ planTokens: [token('seek_answers', 1)], bankedDice: [die(1)] });
+		const older = startListRead(ctx, 'planTokens');
+		const failed = startListRead(ctx, 'planTokens');
+		failed(null); // the newer read failed
+		expect(ctx.planTokens).toEqual([token('seek_answers', 1)]);
+		older([token('seek_answers', 1), token('spread_rumors', 2)]); // the older, good one still lands
+		expect(ctx.planTokens.map((t) => t.player_id)).toEqual([1, 2]);
+		startListRead(ctx, 'bankedDice')(null);
+		expect(ctx.bankedDice.map((d) => d.id)).toEqual([1]);
+	});
+
+	it('a first load whose read failed ends with the list it started with', () => {
+		const ctx = makeCtx();
+		startListRead(ctx, 'bankedDice')(null);
+		startListRead(ctx, 'planTokens')(null);
+		expect(ctx.bankedDice).toEqual([]);
+		expect(ctx.planTokens).toEqual([]);
+	});
+
+	it('two overlapping reads landing in the normal order with a change between their answers: the newer wins', () => {
+		const ctx = makeCtx({ bankedDice: [die(1), die(2)] });
+		const reads = tableReads(ctx).bankedDice;
+		const landA = startListRead(ctx, 'bankedDice');
+		const landB = startListRead(ctx, 'bankedDice');
+		landA([die(1), die(2)]); // answered before the spend
+		const spent = ctx.bankedDice.map((d) => (d.id === 1 ? { ...d, used_at: 'now' } : d));
+		reads.wrote(ctx.bankedDice, spent); // the spend, said by the page's binding
+		ctx.bankedDice = spent;
+		landB([die(2)]); // answered after it: the server no longer lists die 1
+		expect(ctx.bankedDice.map((d) => `${d.id}:${d.used_at ?? 'unspent'}`)).toEqual(['2:unspent', '1:now']);
 	});
 });
