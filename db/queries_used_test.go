@@ -24,8 +24,9 @@ var sqlcQueryName = regexp.MustCompile(`(?m)^-- name: (\w+) :`)
 // and `make deadcode` is blind to them even with -generated: PoolBacked
 // reflects over *dbgen.Queries, and RTA then treats every exported method on
 // it as reachable. A Sept 2026 audit found 22 orphans that way — 14 of them
-// had never had a caller at all. As with deadcode's -test, a test counts as a
-// caller: an integration test that asserts through a query is a real use.
+// had never had a caller at all. Unlike `make deadcode`, which counts only
+// production callers, a test counts as a caller here: an integration test that
+// asserts through a query is a real use.
 //
 // "Called" means a call expression whose selector is the query name
 // (`q.GetX(...)`), so a mention in a comment or a string can't keep a dead

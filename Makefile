@@ -257,18 +257,29 @@ sqlc:
 points-values:
 	go test ./game -run TestPointsValues_theClientsCopyIsTheValuesFile -count=1 -args -update-points-values
 
-# Whole-program dead-code report (functions unreachable from main). Catches
-# genuinely dead *exported* helpers that golangci-lint's `unused` can't —
-# `unused` never flags exported identifiers in importable packages, which is
-# how 8 dead Load*Data parsers once hid in game/.
+# Whole-program dead-code gate: fails when any function is unreachable from
+# main. Catches genuinely dead *exported* helpers that golangci-lint's `unused`
+# can't (`unused` never flags exported identifiers in importable packages,
+# which is how 8 dead Load*Data parsers once hid in game/).
 #
-# Flags: `-test` treats test functions as roots so production helpers exercised
-# only by tests aren't false-flagged (e.g. LoadMakeWarData, used solely by a
-# Make War integration test); `-tags integration` compiles the integration-
-# tagged test files so those callers are visible. Trade-off: with `-test`, a
-# truly dead helper that still has a lingering test will NOT be reported.
+# The tool exits 0 whatever it finds, so this target fails on its own when it
+# prints anything on stdout, and also when the tool itself fails to run (a
+# broken build, no network for the pinned module): a gate that can't run must
+# not read as a pass.
+#
+# Strict form: it runs without `-test` and without `-tags integration`, so
+# only production code counts as a caller. A function that only tests call is
+# a finding. Move it into a _test.go file (as reminderBodyFor was), or delete
+# it if nothing needs it. Don't add -test to silence a finding: that hides
+# every dead helper that still has a lingering test.
 deadcode:
-	go run golang.org/x/tools/cmd/deadcode@v0.53.0 ./...
+	@out=$$(go run golang.org/x/tools/cmd/deadcode@v0.53.0 ./...) || { \
+		echo "deadcode: the tool failed to run, so nothing was checked"; exit 1; }; \
+	if [ -n "$$out" ]; then \
+		echo "$$out"; \
+		echo "deadcode: the functions above are unreachable from main. Delete them, or move a test-only helper into a _test.go file."; \
+		exit 1; \
+	fi
 
 # ---------------------------------------------------------------------------
 # Repo-tooling linters and checks (workflows, shell, Python, vulnerabilities).
