@@ -87,6 +87,9 @@ describe('titleNoteWait', () => {
 		expect(titleNoteWait({ ...base, picked: note(true) })).toBe('lost');
 		expect(titleNoteWait({ ...base, picked: note(false, 'true_heir') })).toBe('lost');
 		expect(titleNoteWait({ ...base, picked: null })).toBe('lost');
+		// The spend's own title on the picked marginalia: the claim landed, nothing is lost.
+		expect(titleNoteWait({ ...base, picked: note(false, 'spymaster'), landed: true })).toBe('landed');
+		expect(titleNoteWait({ ...base, picked: note(true), landed: false })).toBe('lost');
 	});
 	it('waits on words: not empty, at most the limit', () => {
 		expect(titleNoteWait({ ...base, text: '   ' })).toBe('empty');

@@ -58,16 +58,20 @@ export function titleNoteScope(spendID: number, marginaliaID: number): string {
 
 /** Why the Commit / Pay button waits, or null when it need not. `needsNote` is whether the peer is
  *  full, so the title goes on a picked marginalia; a peer with a free slot waits on nothing. */
-export type TitleNoteWait = 'pick' | 'lost' | 'empty' | 'long' | null;
+export type TitleNoteWait = 'pick' | 'lost' | 'landed' | 'empty' | 'long' | null;
 
 export function titleNoteWait(o: {
 	needsNote: boolean;
 	picked: NoteLike | null;
+	/** The picked marginalia already bears this spend's own title: the claim has landed and the
+	 *  spend's refetch is still on its way, so nothing is wrong and nothing more can be sent. */
+	landed?: boolean;
 	pickedID: number | '';
 	text: string;
 }): TitleNoteWait {
 	if (!o.needsNote) return null;
 	if (o.pickedID === '') return 'pick';
+	if (o.landed) return 'landed';
 	// Picked, then torn or titled meanwhile (or gone): the words stay in the field and the button waits.
 	if (o.picked == null || !plainNote(o.picked)) return 'lost';
 	const length = [...o.text.trim()].length;

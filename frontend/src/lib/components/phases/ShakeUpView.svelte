@@ -696,8 +696,32 @@
 	// The retinue's own editor is tied to its card's state (which asset and note it edits, its
 	// suggestions), so this field is built from the same parts: RecordField and useSavedText.
 	const claimPeer = $derived(openSpend?.spend.option_key === 'claim_title' ? spendTargetAsset : undefined);
-	const titleNeedsNote = $derived(claimPeer != null && peerIsFull(claimPeer));
-	const pickableNotes = $derived(claimPeer?.marginalia.filter(plainNote) ?? []);
+	// The spend's own title on one of the peer's marginalia means the claim has LANDED, not that it
+	// failed: the server titles it and broadcasts marginalia.updated (or .added) a moment before the
+	// spend's own refetch shows it committed. Until the spend closes the picker is kept as it was
+	// (what it asked, which marginalia, the words in the field), the notice stays away, and the
+	// buttons wait; nothing here reads the landing as "torn or titled meanwhile".
+	const spendTitleID = $derived(openSpend?.spend.target_title_id ?? null);
+	const bearsSpendTitle = (m: { title?: string | null }) => spendTitleID != null && m.title === spendTitleID;
+	const claimLanded = $derived(claimPeer?.marginalia.some(bearsSpendTitle) ?? false);
+	// What the picker asked, and the picked marginalia's words, as they were before the claim landed.
+	let askedBeforeLanding = $state<boolean | null>(null);
+	let pickedBeforeLanding = $state<{ id: number; text: string } | null>(null);
+	$effect(() => {
+		if (claimLanded) return;
+		askedBeforeLanding = claimPeer != null && peerIsFull(claimPeer);
+		const m = pickedNoteID === '' ? null : claimPeer?.marginalia.find((x) => x.id === pickedNoteID);
+		pickedBeforeLanding = m ? { id: m.id, text: m.text } : null;
+	});
+	const titleNeedsNote = $derived(
+		claimLanded && askedBeforeLanding != null ? askedBeforeLanding : claimPeer != null && peerIsFull(claimPeer),
+	);
+	const pickableNotes = $derived(
+		claimPeer?.marginalia.filter((m) => plainNote(m) || (claimLanded && bearsSpendTitle(m))) ?? [],
+	);
+	/** A tile's words: the picked marginalia keeps its pre-claim words while the claim lands. */
+	const tileText = (m: { id: number; text: string; title?: string | null }) =>
+		bearsSpendTitle(m) && pickedBeforeLanding?.id === m.id ? pickedBeforeLanding.text : m.text;
 	// The spender's own pick; a copy draws none (it is drawn as the spender, who has picked nothing yet).
 	let pickedNoteID = $state<number | ''>('');
 	let pickedNoteKey = '';
@@ -713,11 +737,11 @@
 		shownNoteID === '' ? null : (claimPeer?.marginalia.find((m) => m.id === shownNoteID) ?? null),
 	);
 	const titleName = $derived(openSpend?.title_name ?? 'the title');
-	// What the field opens with: the marginalia as it reads, and the title's words after it (the
-	// player's own wording from the announce, else the title's name). An untouched field follows the
+	// What the field opens with: the title's words first (the player's own wording from the announce,
+	// else the title's name), then the marginalia as it reads. An untouched field follows the
 	// marginalia if it is edited meanwhile; typed words are kept, whatever it has become (keepWords).
 	const notePrefill = $derived(
-		pickedNote ? prefillOf(pickedNote.text, titleWords(openSpend?.spend.title_flavor, titleName)) : '',
+		pickedNote ? prefillOf(tileText(pickedNote), titleWords(openSpend?.spend.title_flavor, titleName)) : '',
 	);
 	const titleNoteText = useSavedText(
 		() =>
@@ -728,11 +752,12 @@
 		{ keepWords: true },
 	);
 	// What the Commit / Pay button waits on. 'lost': torn or titled since it was picked, so the words
-	// stay in the field and the button waits.
+	// stay in the field and the button waits. 'landed': the claim is already in (see above).
 	const titleNoteBlock = $derived(
 		titleNoteWait({
 			needsNote: titleNeedsNote,
 			picked: pickedNote,
+			landed: pickedNote != null && bearsSpendTitle(pickedNote),
 			pickedID: shownNoteID,
 			text: titleNoteText.value,
 		}),
@@ -945,7 +970,7 @@
 													disabled={busy}
 													onclick={() => (pickedNoteID = picked ? '' : m.id)}
 												>
-													<span class="su-note-text">{m.text}</span>
+													<span class="su-note-text">{tileText(m)}</span>
 													{#if picked}<span class="su-tick"><ToneMark tone="success" size={14} /></span>{/if}
 												</button>
 											{/each}
@@ -964,6 +989,9 @@
 											<Notice tone="danger" live>
 												This marginalia can no longer carry the title (it was torn or titled meanwhile). Choose another.
 											</Notice>
+										{:else if titleNoteBlock === 'empty'}
+											<!-- A cleared field stays cleared (it is the player's own text), so say why Commit waits. -->
+											<ErrorText message="Write what this marginalia should say to continue." />
 										{:else if titleNoteBlock === 'long'}
 											<ErrorText
 												message={`${charactersOver(titleNoteText.value)} characters over the ${TEXT_LIMITS.MARGINALIA} limit: shorten it to continue.`}

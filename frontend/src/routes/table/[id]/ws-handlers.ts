@@ -504,13 +504,13 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 				if (a.id !== asset_id) return a;
 				// A title is immutable once stamped, so an update that carries none is older than the
 				// stamp (a text edit and a Shake-Up claim of the same marginalia can broadcast in either
-				// order): the held title stays.
-				return {
-					...a,
-					marginalia: a.marginalia.map((m) =>
-						m.id === marginalia.id ? { ...marginalia, title: marginalia.title ?? m.title } : m,
-					),
-				};
+				// order). It is ignored whole, words included: the stamp's own broadcast carried the
+				// claim's final words, and an older update would put the earlier ones back. Everything
+				// else an update carries (the position, the torn flag, the title) is unchanged by an
+				// edit, and a tear has its own event.
+				const held = a.marginalia.find((m) => m.id === marginalia.id);
+				if (held?.title != null && marginalia.title == null) return a;
+				return { ...a, marginalia: a.marginalia.map((m) => (m.id === marginalia.id ? marginalia : m)) };
 			});
 			// A Shake-Up title stamped on a peer's existing marginalia arrives as an update, not an add,
 			// so the monarch's claim establishes the throne here too (ADR-007).

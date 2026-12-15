@@ -175,7 +175,12 @@ test('a claim whose peer filled up while it was open: pick a marginalia, word it
 	await field(spender).fill('x'.repeat(165));
 	await expect(picker(spender)).toContainText('5 characters over the 160 limit');
 	await expect(commit).toBeDisabled();
+	// Cleared: the field stays cleared (it is theirs), the button waits and says why.
+	await field(spender).fill('');
+	await expect(picker(spender)).toContainText('Write what this marginalia should say to continue.');
+	await expect(commit).toBeDisabled();
 	await field(spender).fill('Keeps the realm’s secrets — The Spymaster');
+	await expect(picker(spender)).not.toContainText('Write what this marginalia should say');
 	await expect(commit).toBeEnabled();
 
 	// One tap commits: the spend closes and the marginalia now bears the title, worded as typed.
@@ -222,5 +227,86 @@ test('a claim announced on a peer that is already full: no words asked yet, the 
 	const after = await titledPeer(g);
 	expect(after.marginalia).toHaveLength(4);
 	expect(after.marginalia[0].title).toBe('spymaster');
+	await g.close();
+});
+
+/** Holds every GET of the Shake-Up snapshot on `page` until `release()`, as a slow phone would. */
+async function holdSnapshots(page: Page) {
+	let release!: () => void;
+	const gate = new Promise<void>((resolve) => (release = resolve));
+	await page.route(/\/api\/tables\/\d+\/shake-up$/, async (route) => {
+		if (route.request().method() !== 'GET') return route.continue();
+		await gate;
+		await route.continue();
+	});
+	return release;
+}
+
+// The server titles the marginalia and broadcasts it a moment before the spend's own refetch shows
+// the spend committed. In that gap nothing may say the claim failed ("can no longer carry the title"),
+// the field must not double the title, and the list must stay as it was. The refetch is held for a
+// second and a half, as a phone's would be.
+test('a claim that has landed but whose refetch is slow: no failure notice, the field and list as they were', async ({
+	browser,
+}) => {
+	const g = await openPowerSpend(browser, 3);
+	const { spenderPage: spender, otherPage: other } = g;
+	await fillClaimForm(g);
+	await spender.getByRole('textbox', { name: /Marginalia\s+text/ }).fill('Ears in every wall');
+	await spender.getByRole('button', { name: /^Announce/ }).click();
+	await expect(spender.locator('.spend-panel')).toBeVisible();
+	await addNote(g.spenderCtx.request, g.peer.id, 'a fourth, added while it was open');
+	await otherLetsItStand(g);
+
+	await tiles(spender).nth(3).click();
+	const words = 'Ears in every wall — a fourth, added while it was open';
+	await expect(field(spender)).toHaveValue(words);
+	await expect(tiles(other)).toHaveCount(4);
+
+	const releaseSpender = await holdSnapshots(spender);
+	const releaseOther = await holdSnapshots(other);
+	await spender.getByRole('button', { name: 'Commit' }).click();
+	// The claim lands on the server and its broadcast reaches both screens; the refetches are held.
+	await expect.poll(async () => (await titledPeer(g)).marginalia[3].title).toBe('spymaster');
+	await spender.waitForTimeout(600);
+
+	for (const [who, page] of [
+		['the spender', spender],
+		['the other player', other],
+	] as const) {
+		await expect(page.getByText(/can\s+no\s+longer\s+carry/), `${who}: no failure notice`).toHaveCount(0);
+		await expect(tiles(page), `${who}: the list is as it was`).toHaveCount(4);
+	}
+	await expect(field(spender), 'the field is not doubled').toHaveValue(words);
+	await expect(spender.getByRole('button', { name: 'Commit' }), 'nothing more can be sent').toBeDisabled();
+
+	releaseSpender();
+	releaseOther();
+	await expect(spender.locator('.spend-panel')).toHaveCount(0);
+	await expect(other.locator('.spend-panel')).toHaveCount(0);
+	await g.close();
+});
+
+// The same gap for a claim that takes the last free slot: the peer is full for a moment, which must
+// not make the picker appear for a spend that never asked for one.
+test('a claim that fills the last slot, with a slow refetch: no picker appears for it', async ({ browser }) => {
+	const g = await openPowerSpend(browser, 3);
+	const { spenderPage: spender, otherPage: other } = g;
+	await fillClaimForm(g);
+	await spender.getByRole('button', { name: /^Announce/ }).click();
+	await otherLetsItStand(g);
+	await expect(picker(spender)).toHaveCount(0);
+
+	const releaseSpender = await holdSnapshots(spender);
+	const releaseOther = await holdSnapshots(other);
+	await spender.getByRole('button', { name: 'Commit' }).click();
+	await expect.poll(async () => (await titledPeer(g)).marginalia.length).toBe(4);
+	await spender.waitForTimeout(600);
+	await expect(picker(spender)).toHaveCount(0);
+	await expect(picker(other)).toHaveCount(0);
+
+	releaseSpender();
+	releaseOther();
+	await expect(spender.locator('.spend-panel')).toHaveCount(0);
 	await g.close();
 });

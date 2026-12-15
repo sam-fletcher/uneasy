@@ -906,14 +906,14 @@ describe('marginalia.updated', () => {
 
 	// A text edit and a Shake-Up claim of one marginalia can broadcast in either order; the title,
 	// once stamped, is never taken away by a later-arriving update that predates it.
-	it('keeps a title the marginalia already has when a stale update carries none', () => {
+	it('ignores a stale update that carries no title for a marginalia that has one, words included', () => {
 		const titled = { id: 1, marginalia: [note({ id: 5, title: 'monarch', text: 'The Monarch' })] };
 		const ctx = makeCtx({ assets: [titled] as never, game: game(true) });
 		handleWSMessage(ctx, {
 			type: EventTypes.MarginaliaUpdated,
 			payload: { asset_id: 1, marginalia: note({ id: 5, text: 'edited meanwhile', title: null }) },
 		});
-		expect(ctx.assets[0].marginalia[0]).toMatchObject({ text: 'edited meanwhile', title: 'monarch' });
+		expect(ctx.assets[0].marginalia[0]).toMatchObject({ text: 'The Monarch', title: 'monarch' });
 	});
 
 	it('leaves the throne alone for a title outside the line, and for a plain edit', () => {
