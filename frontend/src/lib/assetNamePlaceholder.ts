@@ -4,8 +4,9 @@
 // rumors explained"). One function, so no box words it its own way.
 
 /** `type` is the asset's type in any case ("resource", "Holding"). `forOther` is for a box naming
- *  an asset that goes to someone else (Propose Decree's resource or Spread Propaganda's artifact
- *  when the plan's assets go to another player): "your" would be wrong there. */
+ *  an asset that goes to someone else (Propose Decree's resource, Spread Propaganda's artifact or
+ *  Host Festivity's introduced peer, when the plan's assets go to another player): "your" would be
+ *  wrong there. */
 export function assetNamePlaceholder(type: string, forOther = false): string {
 	return `Name ${forOther ? 'the' : 'your'} new ${type.toLowerCase()} asset…`;
 }

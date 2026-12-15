@@ -96,6 +96,7 @@
 		bind:name={artifactName.value}
 		bind:marginalia={artifactMarginalia.value}
 		disabled={nameBusy}
+		forOther={recipientID !== ctx.currentPlayerID}
 	/>
 	<button
 		class="action-btn primary"

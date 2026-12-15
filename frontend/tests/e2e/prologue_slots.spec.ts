@@ -172,10 +172,14 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await shot(page, 'claim-sheet-make-any');
 
 	// Everything typed so far: the tile's own asset, and the make's name.
-	await sheet.getByPlaceholder('Name your new asset…').fill('The Salt Road');
+	await sheet.getByPlaceholder('Name your new holding asset…').fill('The Salt Road');
 	await sheet.getByPlaceholder(/A description, a function/).fill('Worn smooth by carts');
 	await sheet.locator('.step.disclosure').nth(1).getByRole('button').first().click();
-	const makeName = sheet.getByPlaceholder(/^Name your (holding|resource|artifact|peer)$/);
+	// The make's own step: the tile's asset (a holding here) is named in a box worded the same way.
+	const makeName = sheet
+		.locator('.step.disclosure')
+		.nth(1)
+		.getByPlaceholder(/^Name your new (holding|resource|artifact|peer) asset…$/);
 	await makeName.fill('Granary of Hale');
 
 	// ── Stale, through the real path: carol (her own browser) claims the other tile that carries W while
@@ -197,7 +201,7 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	// The sheet now shows the table as it is: the make has become ANY. Nothing typed is gone.
 	await expect(sheet.locator('.step.disclosure')).toHaveCount(1);
 	await expect(sheet.locator('.step.take')).toHaveCount(2);
-	await expect(sheet.getByPlaceholder('Name your new asset…')).toHaveValue('The Salt Road');
+	await expect(sheet.getByPlaceholder('Name your new holding asset…')).toHaveValue('The Salt Road');
 	await expect(sheet.getByPlaceholder(/A description, a function/)).toHaveValue('Worn smooth by carts');
 	await shot(page, 'stale-refusal');
 	expect((await (await ctxs[0].request.get(`/api/tables/${gameID}/prologue/sheets`)).json()).claims).toHaveLength(4);
@@ -216,7 +220,7 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	// The ANY is a plain row; the take is a step of its own, which asks for the taker's note.
 	await expect(sheet.locator('.step.take')).toHaveCount(1);
 	await expect(sheet.locator('.step.disclosure')).toHaveCount(2);
-	await sheet.getByPlaceholder('Name your new asset…').fill('The Old Mill');
+	await sheet.getByPlaceholder('Name your new holding asset…').fill('The Old Mill');
 	await sheet.getByPlaceholder(/A description, a function/).fill('Grinds nothing now');
 	// A blocked Claim stays tappable, to say what is missing (aria-disabled, so the tap is forced).
 	await page.getByRole('button', { name: /^Claim \(/ }).click({ force: true });
@@ -343,7 +347,7 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 	// The asset, the take (a step of its own now) and the make; no plain row.
 	await expect(sheet.locator('.step.disclosure')).toHaveCount(3);
 	await expect(sheet.locator('.step.take')).toHaveCount(0);
-	await sheet.getByPlaceholder('Name your new asset…').fill('The Salt Road');
+	await sheet.getByPlaceholder('Name your new holding asset…').fill('The Salt Road');
 	await sheet.getByPlaceholder(/A description, a function/).fill('Worn smooth by carts');
 	const takeStep = sheet.locator('.step.disclosure').filter({ hasText: "bob's" });
 	await takeStep.getByRole('button').first().click();
@@ -364,7 +368,10 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 	await shot(page, 'claim-sheet-take-note');
 	await note.fill('The pass was theirs to sell');
 	await sheet.locator('.step.disclosure').last().getByRole('button').first().click();
-	const makeName = sheet.getByPlaceholder(/^Name your (holding|resource|artifact|peer)$/);
+	const makeName = sheet
+		.locator('.step.disclosure')
+		.last()
+		.getByPlaceholder(/^Name your new (holding|resource|artifact|peer) asset…$/);
 	await makeName.fill('Granary of Hale');
 
 	// ── Stale, through the real path: carol claims the other tile that carries W. The sheet does not follow
@@ -513,13 +520,13 @@ test('a sheet whose tile was claimed by someone else says so and turns Claim off
 
 	const modal = alice.page.locator('.modal-sheet');
 	await expect(modal).toBeVisible();
-	await modal.getByPlaceholder('Name your new asset…').fill('The Salt Road');
+	await modal.getByPlaceholder('Name your new holding asset…').fill('The Salt Road');
 	await modal.getByPlaceholder(/A description, a function/).fill('Worn smooth by carts');
 	const steps = modal.locator('.step.disclosure');
 	for (let i = 1; i < (await steps.count()); i++) {
 		const step = steps.nth(i);
 		await step.getByRole('button').first().click();
-		const name = step.getByPlaceholder(/^Name your (holding|resource|artifact|peer)$/);
+		const name = step.getByPlaceholder(/^Name your new (holding|resource|artifact|peer) asset…$/);
 		if ((await name.count()) > 0) await name.fill(`Granary ${i}`);
 	}
 	await completePeerSteps(modal);

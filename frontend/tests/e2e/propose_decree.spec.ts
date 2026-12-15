@@ -324,7 +324,7 @@ test("make: the signatory's addendum, then the preparer names the resource; the 
 	expect((await act(g, 'alice', planID, 'enact-law', { resource_name: 'Salt Tax' })).status()).toBe(400);
 	expect(await lawCount(g)).toBe(1);
 
-	await alice.getByPlaceholder('Name your new asset…').fill('The Salt Tax');
+	await alice.getByPlaceholder('Name your new resource asset…').fill('The Salt Tax');
 	await alice
 		.getByPlaceholder('A description, a function, a fun fact, or something more poetic…')
 		.fill('Hated by the guilds');

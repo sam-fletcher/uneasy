@@ -45,7 +45,7 @@ async function openClaim(page: Page, tileID: string) {
 	await page.getByRole('button', { name: 'Claim this tile' }).click();
 	const sheet = page.locator('.modal-sheet');
 	await expect(sheet).toBeVisible();
-	await sheet.getByPlaceholder('Name your new asset…').fill('The Old Port');
+	await sheet.getByPlaceholder('Name your new holding asset…').fill('The Old Port');
 	await sheet.getByPlaceholder(/A description, a function/).fill('Gulls on every post');
 	return sheet;
 }
@@ -65,7 +65,7 @@ test('a peer’s track: the sheet asks, the claimer sees it, everyone else learn
 	const peerStep = sheet.locator('.step.disclosure').filter({ has: page.locator('.peer-pick') });
 	await expect(peerStep).toHaveCount(1);
 	await peerStep.locator('.step-header').click();
-	await peerStep.getByPlaceholder(/^Name your peer$/).fill('Brother Aldric');
+	await peerStep.getByPlaceholder(/^Name your new peer asset…$/).fill('Brother Aldric');
 	// Before a pick: the sentence and three chips, the padlock line, and no marginalia box.
 	await expect(peerStep.locator('.peer-pick')).toContainText('Brother Aldric serves you in…');
 	await expect(peerStep.getByRole('button', { name: /^(Power|Knowledge|Esteem)$/ })).toHaveCount(3);
@@ -94,7 +94,7 @@ test('a peer’s track: the sheet asks, the claimer sees it, everyone else learn
 	await rest.last().locator('.step-header').click();
 	await rest
 		.last()
-		.getByPlaceholder(/^Name your resource$/)
+		.getByPlaceholder(/^Name your new resource asset…$/)
 		.fill('The Customs House');
 	await expect(page.getByRole('button', { name: /^Claim \(3 of 3 done\)/ })).toHaveAttribute('aria-disabled', 'false');
 	await page.getByRole('button', { name: /^Claim \(/ }).click();
@@ -145,7 +145,7 @@ test('a take of a peer, a two-heart tile, and a slot with no asset (ALL)', async
 	await page.locator('[data-tile-key="hailing_from::far_away"]').click();
 	await page.getByRole('button', { name: 'Claim this tile' }).click();
 	const sheet = page.locator('.modal-sheet');
-	await sheet.getByPlaceholder('Name your new asset…').fill('Beyond the Pass');
+	await sheet.getByPlaceholder('Name your new holding asset…').fill('Beyond the Pass');
 	await sheet.getByPlaceholder(/A description, a function/).fill('Far from everyone');
 	const peers = sheet.locator('.step.disclosure').filter({ has: page.locator('.peer-pick') });
 	await expect(peers, 'two peer steps').toHaveCount(2);
@@ -167,7 +167,7 @@ test('a take of a peer, a two-heart tile, and a slot with no asset (ALL)', async
 	// The made peer next.
 	const made = peers.last();
 	await made.locator('.step-header').click();
-	await made.getByPlaceholder(/^Name your peer$/).fill('Lady Joan');
+	await made.getByPlaceholder(/^Name your new peer asset…$/).fill('Lady Joan');
 	await made.getByRole('button', { name: 'Knowledge', exact: true }).click();
 	await expect(made.getByRole('textbox', { name: /^How does/ })).toHaveAttribute(
 		'placeholder',

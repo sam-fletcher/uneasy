@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import type { Component } from 'svelte';
 import ExchangeCourtiersPanel from './ExchangeCourtiersPanel.svelte';
@@ -25,6 +25,7 @@ import { MAKE_OPTIONS, planActors, resolutionActorID } from './shared';
 import { NAME, PLAYERS, SEAT, SEATS, textOf, withDemand, type Seat } from './standInFixture';
 import type { PlanContext } from './types';
 import { copyContext } from '#lib/plans/copyContext.js';
+import { hostMakeDraft } from '#lib/festivityDraft.svelte.js';
 import { SECRET_COUNTS_KEY } from '#lib/secretCountsContext.js';
 
 // Lines that name who acts or who receives, from every seat, with a Make Demands that
@@ -220,6 +221,9 @@ describe('Exchange Courtiers, a make', () => {
 	});
 });
 
+/** The placeholder of the box that names the new asset, from the raw markup. */
+const namePlaceholder = (html: string) => html.match(/placeholder="(Name (?:your|the) new [a-z]+ asset…)"/)?.[1];
+
 describe('Propose Decree, the resource the law creates', () => {
 	const enact = (seat: Seat, demand: Parameters<typeof withDemand>[1] | boolean) =>
 		panel(
@@ -252,6 +256,40 @@ describe('Propose Decree, the resource the law creates', () => {
 		expect(enact(SEAT.standIn, { keepAssets: SEAT.preparer })).toContain(
 			`Name the resource it creates for ${NAME[SEAT.preparer]}.`,
 		);
+	});
+
+	// The box that names the resource says whose it is: "your" only where the player is the one who gets
+	// it, and "the" where it goes to someone else (DECISIONS, Screen anatomy, "Laws and rumors explained").
+	describe('the naming box', () => {
+		const html = (seat: Seat, demand: Parameters<typeof withDemand>[1] | boolean) =>
+			panelHTML(
+				ProposeDecreePanel,
+				'propose_decree',
+				{
+					propose_decree: {
+						signatory_id: SEAT.other,
+						signatory_player_ids: [SEAT.preparer, SEAT.other],
+						debate_started: true,
+						outcome: 'make',
+						addendum_placed: true,
+					},
+				},
+				seat,
+				{ ...made('make'), demand },
+			);
+
+		it('says "your new resource asset" to the preparer, who gets the resource', () => {
+			expect(namePlaceholder(html(SEAT.preparer, false))).toBe('Name your new resource asset…');
+		});
+
+		it('says "the new resource asset" to a stand-in naming one that goes to someone else', () => {
+			expect(namePlaceholder(html(SEAT.standIn, {}))).toBe('Name the new resource asset…');
+			expect(namePlaceholder(html(SEAT.standIn, { keepAssets: SEAT.preparer }))).toBe('Name the new resource asset…');
+		});
+
+		it('says "your" to a stand-in who also keeps the assets', () => {
+			expect(namePlaceholder(html(SEAT.standIn, { keepAssets: SEAT.standIn }))).toBe('Name your new resource asset…');
+		});
 	});
 
 	it.each([SEAT.preparer, SEAT.keeper, SEAT.other] as const)(
@@ -346,6 +384,76 @@ describe("Host Festivity, who drives the host's steps", () => {
 			{ demand: true },
 		);
 		expect(t).toContain('Propose a duel — Nothing to stake, so no duel can be called.');
+	});
+});
+
+describe('Host Festivity, the peer the host introduces', () => {
+	beforeAll(() => vi.stubGlobal('window', { addEventListener: () => {}, removeEventListener: () => {} }));
+	afterEach(() => {
+		hostMakeDraft.picked = null;
+	});
+
+	// The host has earned one make and is introducing a peer. The server gives that peer to the plan's
+	// asset recipient (hfAssetOwnerFor), which a made Make Demands moves to its keep-assets winner.
+	const html = (seat: Seat, demand: Parameters<typeof withDemand>[1] | boolean) => {
+		hostMakeDraft.picked = 'introduce_peer';
+		return panelHTML(
+			HostFestivityPanel,
+			'host_festivity',
+			{
+				festivity: {
+					outcomes: { [SEAT.preparer]: 'host', [SEAT.standIn]: 'make', [SEAT.keeper]: 'make', [SEAT.other]: 'make' },
+				},
+			},
+			seat,
+			{ demand },
+		);
+	};
+
+	it('says "your" to a host whose peer is theirs', () => {
+		expect(namePlaceholder(html(SEAT.preparer, false))).toBe('Name your new peer asset…');
+	});
+
+	it('says "the" to a stand-in naming a peer for the keep-assets winner', () => {
+		expect(namePlaceholder(html(SEAT.standIn, true))).toBe('Name the new peer asset…');
+	});
+
+	it('says "your" to a stand-in who also keeps the assets', () => {
+		expect(namePlaceholder(html(SEAT.standIn, { keepAssets: SEAT.standIn }))).toBe('Name your new peer asset…');
+	});
+
+	// Below a watcher's copy, "While you wait" draws the VIEWER's own moves, but the context's
+	// currentPlayerID is the watched player. The word must follow the viewer: the one these moves are
+	// worked out for. `watched` is a guest still to act, whose screen the copy is of.
+	const copyHtml = (viewer: Seat, demand: Parameters<typeof withDemand>[1] | boolean, watched: Seat) => {
+		hostMakeDraft.picked = 'introduce_peer';
+		const outcomes: Record<number, string> = {
+			[SEAT.preparer]: 'host',
+			[SEAT.standIn]: 'make',
+			[SEAT.keeper]: 'make',
+			[SEAT.other]: 'make',
+		};
+		delete outcomes[watched];
+		return panelHTML(HostFestivityPanel, 'host_festivity', { festivity: { outcomes } }, viewer, {
+			demand,
+			copyOf: watched,
+		});
+	};
+
+	it('says "your" to the plain host in their own moves below a copy of a guest', () => {
+		const h = copyHtml(SEAT.preparer, false, SEAT.other);
+		expect(h).toContain('While you wait');
+		expect(namePlaceholder(h)).toBe('Name your new peer asset…');
+	});
+
+	it('says "your" to a stand-in who keeps the assets, below a copy of a guest', () => {
+		const h = copyHtml(SEAT.standIn, { keepAssets: SEAT.standIn }, SEAT.other);
+		expect(namePlaceholder(h)).toBe('Name your new peer asset…');
+	});
+
+	it('says "the" to a stand-in below a copy of the keep-assets winner', () => {
+		const h = copyHtml(SEAT.standIn, true, SEAT.keeper);
+		expect(namePlaceholder(h)).toBe('Name the new peer asset…');
 	});
 });
 
@@ -1048,6 +1156,32 @@ describe('Spread Propaganda, the artifact a make creates', () => {
 		const t = make(SEAT.preparer, false);
 		expect(t).toContain('Your message sets society ablaze');
 		expect(t).toContain('The artifact goes to you.');
+	});
+
+	describe('the naming box', () => {
+		const html = (seat: Seat, demand: Parameters<typeof withDemand>[1] | boolean) =>
+			panelHTML(
+				SpreadPropagandaPanel,
+				'spread_propaganda',
+				{
+					spread_propaganda: { pre_roll_done: true, artifact_required: true },
+					make_mar_choices: [{ option: 'create_artifact' }],
+				},
+				seat,
+				{ demand, ...made('make') },
+			);
+
+		it('says "your new artifact asset" to the preparer, who gets the artifact', () => {
+			expect(namePlaceholder(html(SEAT.preparer, false))).toBe('Name your new artifact asset…');
+		});
+
+		it('says "the new artifact asset" to a stand-in naming one that goes to someone else', () => {
+			expect(namePlaceholder(html(SEAT.standIn, true))).toBe('Name the new artifact asset…');
+		});
+
+		it('says "your" to a stand-in who also keeps the assets', () => {
+			expect(namePlaceholder(html(SEAT.standIn, { keepAssets: SEAT.standIn }))).toBe('Name your new artifact asset…');
+		});
 	});
 
 	it.each([SEAT.preparer, SEAT.keeper, SEAT.other] as const)(
