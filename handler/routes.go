@@ -83,6 +83,10 @@ func Mount(r chi.Router, cfg RouteConfig) {
 		// Everything else: short-lived HTTP requests under a request timeout
 		// so a misbehaving client can't tie up a goroutine indefinitely.
 		r.Group(func(r chi.Router) {
+			// A move runs to its end when the player's connection goes: it is cut loose from the
+			// client here, and the timeout below sets its deadline on what is left, so it still
+			// stops at the usual limit. Reads keep the client's own context.
+			r.Use(appMiddleware.MovesOutliveTheConnection)
 			if cfg.RequestTimeout > 0 {
 				r.Use(chimiddleware.Timeout(cfg.RequestTimeout))
 			}

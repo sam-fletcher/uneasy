@@ -35,18 +35,24 @@ type queryHook struct {
 	pool          *pgxpool.Pool
 	name          string
 	before, after func()
+	// beforeCtx is before with the context the query was sent on, for a test that
+	// waits to see whether the request is still there.
+	beforeCtx func(ctx context.Context)
 }
 
 func (q *queryHook) named(sql string) bool { return strings.Contains(sql, "-- name: "+q.name+" ") }
 
 // hooked runs the hooks around one call of the named query: before now, after when the
 // caller's function returns. It returns the function that does the after.
-func (q *queryHook) hooked(sql string) (after func()) {
+func (q *queryHook) hooked(ctx context.Context, sql string) (after func()) {
 	if !q.named(sql) {
 		return func() {}
 	}
 	if q.before != nil {
 		q.before()
+	}
+	if q.beforeCtx != nil {
+		q.beforeCtx(ctx)
 	}
 	if q.after == nil {
 		return func() {}
@@ -57,17 +63,19 @@ func (q *queryHook) hooked(sql string) (after func()) {
 func (q *queryHook) Begin(ctx context.Context) (pgx.Tx, error) { return q.pool.Begin(ctx) }
 
 func (q *queryHook) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
-	defer q.hooked(sql)()
+	defer q.hooked(ctx, sql)()
 	return q.pool.Exec(ctx, sql, args...)
 }
 
-// Query is not hooked: the queries these tests wrap are writes.
+// Query runs the before hooks only: the rows are the caller's to close, so there is no
+// moment after.
 func (q *queryHook) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	_ = q.hooked(ctx, sql)
 	return q.pool.Query(ctx, sql, args...)
 }
 
 func (q *queryHook) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
-	defer q.hooked(sql)()
+	defer q.hooked(ctx, sql)()
 	return q.pool.QueryRow(ctx, sql, args...)
 }
 
