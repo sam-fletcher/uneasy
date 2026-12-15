@@ -352,7 +352,7 @@ test("a tab that was away comes back to a war's cost: the preparing it left, the
 		await new Promise((r) => setTimeout(r, 1200));
 		await route.fallback();
 	});
-	await page.goto(`/table/${g.gameID}`);
+	await visitTable(page, g.gameID);
 	await expect(page.locator('.prep-section')).toBeVisible();
 	down = true;
 	await live!.close();
@@ -401,7 +401,7 @@ test('a tab that was away, the wars read slow: it moves on within the cap, and t
 		}
 		await route.fallback();
 	});
-	await page.goto(`/table/${g.gameID}`);
+	await visitTable(page, g.gameID);
 	await expect(page.locator('.prep-section')).toBeVisible();
 	down = true;
 	await live!.close();
@@ -446,7 +446,7 @@ test('the socket drops while the wars are awaited: the preparing, then the whole
 		if (armed === false && asked++ === 0) await new Promise((r) => setTimeout(r, 4000));
 		await route.fallback();
 	});
-	await page.goto(`/table/${g.gameID}`);
+	await visitTable(page, g.gameID);
 	await expect(page.locator('.prep-section')).toBeVisible();
 	asked = 1; // the mount's own read is over
 	armed = true;
@@ -695,6 +695,8 @@ test('two claimants taking their spoils inside one socket lag: the war, then the
 	const lastWho = WHO.find((n) => n !== 'alice' && n !== firstWho)!;
 	const page = await g.ctx[lastWho].newPage();
 	await slowRowState(page, 0, { late: 1000 });
+	// A plain goto, not visitTable: this take comes within a moment of the first draw, while the socket's lag is
+	// still delivering the load-time messages, and a frame with an empty war area then shows (docs/work/next/step-handoff-bare-war-frame.md).
 	await page.goto(`/table/${g.gameID}`);
 	await page.locator('.card', { hasText: "alice's artifact" }).getByRole('checkbox').click();
 	const take = page.getByRole('button', { name: 'Take', exact: true });
@@ -754,7 +756,7 @@ test('a delay vote with a face still owed: the voter’s own face stays lit once
 	const bob = await g.ctx.bob.newPage();
 	// The row state that says the game now waits on carol is behind his own answer by a second and a half.
 	await slowRowState(bob, 0, { late: 1500 });
-	await bob.goto(`/table/${g.gameID}`);
+	await visitTable(bob, g.gameID);
 	await bob.getByRole('button', { name: 'Pick 3', exact: true }).click();
 	await bob.getByRole('button', { name: 'Submit', exact: true }).click();
 	await expect(bob.getByRole('button', { name: 'Submitted' })).toBeVisible();

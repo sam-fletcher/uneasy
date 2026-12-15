@@ -646,7 +646,7 @@ test('reduced motion: a sheet arrives still, as a centred dialog and as a phone 
 	await ctx.request.post('/api/dev/login?username=rm_alice');
 	const page = await ctx.newPage();
 	const g = await seed(['rm_alice', 'rm_bob']);
-	await page.goto(`/table/${g.game_id}`);
+	await visitTable(page, g.game_id);
 	await page.getByRole('button', { name: /^View rm_alice's retinue/ }).click();
 	const sheet = page.getByRole('dialog');
 	await expect(sheet.locator('.sheet-title')).toBeVisible();
