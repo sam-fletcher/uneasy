@@ -48,12 +48,26 @@ func AssetRecipientForPlan(
 // demand (so the preparer performs their own steps as usual). The winner may
 // itself be the preparer (if they won the draft), in which case authority is
 // unchanged.
-func performStepsWinner(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) int64 {
+//
+// A failed read is an error: 0 would let the preparer act in the stand-in's place.
+// Whatever decides who may act, or writes who did, answers it (lookupErr).
+func performStepsWinner(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (int64, error) {
 	_, winners, err := DemandWinnersForTargetPlan(ctx, q, plan)
-	if err != nil || winners == nil {
-		return 0
+	if err != nil {
+		return 0, err
 	}
-	return winners[game.DemandOptionPerformSteps]
+	return winners[game.DemandOptionPerformSteps], nil
+}
+
+// performStepsWinnerShown is performStepsWinner for the Waiting On bar and the
+// log, which only say who: a failed read is logged and names no stand-in. Never
+// use it to decide who may act.
+func performStepsWinnerShown(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) int64 {
+	winner, err := performStepsWinner(ctx, q, plan)
+	if err != nil {
+		logFailure(ctx, "read failed", err, "otherwise", "no stand-in named")
+	}
+	return winner
 }
 
 // pendingPerformStepsChooser returns the "perform_steps" demand winner who owes
@@ -67,7 +81,7 @@ func performStepsWinner(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan)
 // actual chooser instead. Once they submit (MakeMarChoices populated) the
 // preparer completes, so this returns ok=false and the bar falls back to them.
 func pendingPerformStepsChooser(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (int64, bool) {
-	winnerID := performStepsWinner(ctx, q, plan)
+	winnerID := performStepsWinnerShown(ctx, q, plan)
 	if winnerID == 0 || winnerID == plan.PreparerID {
 		return 0, false
 	}

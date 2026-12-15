@@ -250,7 +250,7 @@ func chDistinctMarChoosers(resData *ResolutionData) int16 {
 // the line says they made the preparer's character shape it.
 func chLogSuccess(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan) {
 	clause := ""
-	if winner := demandedSeat(ctx, deps.Q, plan, plan.PreparerID); winner != 0 {
+	if winner := demandedSeatShown(ctx, deps.Q, plan, plan.PreparerID); winner != 0 {
 		clause = demandClause(ctx, deps.Q, winner)
 	}
 	chLog(ctx, deps, plan, model.SeverityImportant, fmt.Sprintf(
@@ -383,9 +383,8 @@ func chCastRollHandler(deps *PlanDeps) http.HandlerFunc {
 
 		// Guard against a duplicate roll if cast-roll is somehow called twice
 		// before InvokePhaseClosed lands.
-		existingRoll, rollErr := deps.Q.GetDiceRollByPlanID(ctx, &plan.ID)
-		if rollErr == nil && existingRoll.ID != 0 {
-			respondErr(w, http.StatusConflict, "a roll has already been created for this plan")
+		if rolled, rollErr := planHasRoll(ctx, deps.Q, plan.ID); rollErr != nil || rolled {
+			respondLookup(ctx, w, rollErr, http.StatusConflict, "a roll has already been created for this plan")
 			return
 		}
 
@@ -568,7 +567,12 @@ func chMakeStepHandler(deps *PlanDeps) http.HandlerFunc {
 		// same helper as the mar path.
 		// The make path is the preparer's own steps, so a perform-steps winner who
 		// drives them breaks as the preparer's character (breakerFor).
-		effect, err := chApplyMarEffect(ctx, deps.Q, plan, ch, breakerFor(ctx, deps.Q, plan, player.ID),
+		by, err := breakerFor(ctx, deps.Q, plan, player.ID)
+		if err != nil {
+			respondLookup(ctx, w, err, http.StatusInternalServerError, "could not check who breaks")
+			return
+		}
+		effect, err := chApplyMarEffect(ctx, deps.Q, plan, ch, by,
 			marEffectInput{choice: body.Option, assetID: body.AssetID, marginaliaID: body.MarginaliaID})
 		if err != nil {
 			respondHTTPErr(w, r, err)
@@ -915,7 +919,7 @@ func chNarrativeChoicePhrase(option string) string {
 // stands in for the preparer on this plan (and so presses "Wrap the scene"), or 0
 // when there is none and the preparer wraps it themselves.
 func chStandInWrapper(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) int64 {
-	if winner := performStepsWinner(ctx, q, plan); winner != plan.PreparerID {
+	if winner := performStepsWinnerShown(ctx, q, plan); winner != plan.PreparerID {
 		return winner
 	}
 	return 0

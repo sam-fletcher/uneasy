@@ -46,8 +46,8 @@ func GetLiaiseLookMarks(s *db.Store) http.HandlerFunc {
 			return
 		}
 		ctx := r.Context()
-		if !actsForPreparer(ctx, s.Q, plan, player.ID) {
-			respondErr(w, http.StatusForbidden,
+		if acts, err := actsForPreparer(ctx, s.Q, plan, player.ID); err != nil || !acts {
+			respondLookup(ctx, w, err, http.StatusForbidden,
 				"only whoever fills the preparer's seat can ask which secrets the preparer already reads")
 			return
 		}

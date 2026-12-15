@@ -199,7 +199,11 @@ func applyBreakPeer(
 	// preparer's in the story and the stand-in's choice (see breaker). The seat comes
 	// from the stored choice, not from who clicked, so this does not use breakerFor.
 	by := ownBreak(choice.PlayerID)
-	if winner := demandedSeat(ctx, q, plan, choice.PlayerID); winner != 0 {
+	winner, err := demandedSeat(ctx, q, plan, choice.PlayerID)
+	if err != nil {
+		return fmt.Errorf("break_peer: who made the choice: %w", err)
+	}
+	if winner != 0 {
 		by = breaker{Player: choice.PlayerID, ChosenBy: winner}
 	}
 	destroyed, err := breakAssetWrites(ctx, q, &asset, &m, by)
@@ -311,7 +315,7 @@ func applyTakeGift(
 		if recipient == choice.PlayerID {
 			clLog(ctx, deps, &planCopy, model.SeverityImportant, fmt.Sprintf("%s took %s from their partner as a gift.",
 				demandActor(ctx, deps.Q, &planCopy, choice.PlayerID), assetMark(asset.ID, asset.Name)))
-		} else if standIn := demandedSeat(ctx, deps.Q, &planCopy, choice.PlayerID); standIn != 0 {
+		} else if standIn := demandedSeatShown(ctx, deps.Q, &planCopy, choice.PlayerID); standIn != 0 {
 			// The perform-steps winner made the take in the preparer's seat, and the gift
 			// went to a keep-assets winner. Name both players; "their" would be ambiguous.
 			line := fmt.Sprintf("%s took %s as a gift", demandActor(ctx, deps.Q, &planCopy, choice.PlayerID),

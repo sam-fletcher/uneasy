@@ -111,11 +111,29 @@ func ownBreak(playerID int64) breaker { return breaker{Player: playerID, ChosenB
 // off the plan (performStepsWinner), never inferred from who clicked: every caller
 // has already refused anyone else (requireResolutionActor, actsForPreparer).
 // A winner who is the preparer changes nothing.
-func breakerFor(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, actorID int64) breaker {
-	if winner := performStepsWinner(ctx, q, plan); winner != 0 && winner != plan.PreparerID && winner == actorID {
-		return breaker{Player: plan.PreparerID, ChosenBy: winner}
+//
+// A failed read answers the actor's own break and the error, which a caller about
+// to write the break returns: it would credit the tear, and reveal the secrets, to
+// the stand-in.
+func breakerFor(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, actorID int64) (breaker, error) {
+	winner, err := performStepsWinner(ctx, q, plan)
+	if err != nil {
+		return ownBreak(actorID), err
 	}
-	return ownBreak(actorID)
+	if winner != 0 && winner != plan.PreparerID && winner == actorID {
+		return breaker{Player: plan.PreparerID, ChosenBy: winner}, nil
+	}
+	return ownBreak(actorID), nil
+}
+
+// breakerShown is breakerFor for announcing an effect already committed, when
+// there is nothing left to refuse: a failed read is logged and names the actor.
+func breakerShown(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, actorID int64) breaker {
+	by, err := breakerFor(ctx, q, plan, actorID)
+	if err != nil {
+		logFailure(ctx, "read failed", err, "otherwise", "the line names the actor")
+	}
+	return by
 }
 
 // breakMarginalia performs the canonical "break an asset" effect: tear one
@@ -316,6 +334,15 @@ func assetIsBreakable(ctx context.Context, q *dbgen.Queries, assetID int64) (boo
 		return false, err
 	}
 	return intact > 0, nil
+}
+
+// tornMarginaliaID is what a break route echoes as marginalia_id: 0 for a blank
+// asset, where nothing was torn.
+func tornMarginaliaID(m *dbgen.Marginalium) int64 {
+	if m == nil {
+		return 0
+	}
+	return m.ID
 }
 
 // resolveBreakTarget turns a request's optional marginalia id into the argument

@@ -409,15 +409,19 @@ func clSeatsFor(
 	plan *dbgen.Plan,
 	ld *LiaiseResolutionData,
 	playerID int64,
-) []int64 {
+) ([]int64, error) {
 	var seats []int64
 	if ld.PartnerID != nil && *ld.PartnerID == playerID {
 		seats = append(seats, playerID)
 	}
-	if actsForPreparer(ctx, q, plan, playerID) {
+	acts, err := actsForPreparer(ctx, q, plan, playerID)
+	if err != nil {
+		return nil, err
+	}
+	if acts {
 		seats = append(seats, plan.PreparerID)
 	}
-	return seats
+	return seats, nil
 }
 
 // clSeatsOrErr is clSeatsFor as a guard: an *httpError 403, naming step, when the
@@ -430,9 +434,9 @@ func clSeatsOrErr(
 	playerID int64,
 	step string,
 ) ([]int64, error) {
-	seats := clSeatsFor(ctx, q, plan, ld, playerID)
-	if len(seats) == 0 {
-		return nil, httpErr(http.StatusForbidden,
+	seats, err := clSeatsFor(ctx, q, plan, ld, playerID)
+	if err != nil || len(seats) == 0 {
+		return nil, lookupErr(ctx, err, http.StatusForbidden,
 			"only the partner, and whoever holds the preparer's slot, may submit "+step)
 	}
 	return seats, nil
@@ -453,7 +457,7 @@ func clOpenSeat(seats []int64, submitted map[int64]bool) int64 {
 // clPreparerSeatHolder is whoever fills the preparer's seat right now: the
 // perform_steps winner if a demand handed it over, else the preparer.
 func clPreparerSeatHolder(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) int64 {
-	if winner := performStepsWinner(ctx, q, plan); winner != 0 {
+	if winner := performStepsWinnerShown(ctx, q, plan); winner != 0 {
 		return winner
 	}
 	return plan.PreparerID
@@ -480,7 +484,13 @@ func clRevealSeatsFor(
 		return nil
 	}
 	resData := loadResolutionData(plan.ResolutionData)
-	return clSeatsFor(ctx, q, &plan, resData.EnsureLiaise(), viewerID)
+	// Its one caller decides which faces the viewer sees early, so a failed read
+	// shows none.
+	seats, err := clSeatsFor(ctx, q, &plan, resData.EnsureLiaise(), viewerID)
+	if err != nil {
+		logFailure(ctx, "read failed", err, "otherwise", "no seat held")
+	}
+	return seats
 }
 
 // clShareSeat picks the seat a Things We Share submission is for. Every option

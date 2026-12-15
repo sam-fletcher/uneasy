@@ -35,12 +35,14 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -233,8 +235,15 @@ func ReAimOwedGuard(s *db.Store) func(http.Handler) http.Handler {
 				return
 			}
 			plan, err := s.Q.GetPlanByID(r.Context(), planID)
-			if err == nil && plan.Status == model.PlanResolving &&
-				loadResolutionData(plan.ResolutionData).ReAim.ReAimOwed() {
+			if errors.Is(err, pgx.ErrNoRows) {
+				next.ServeHTTP(w, r) // the route's own handler reports the missing plan
+				return
+			}
+			if err != nil {
+				respondLookup(r.Context(), w, err, http.StatusNotFound, "plan not found")
+				return
+			}
+			if plan.Status == model.PlanResolving && loadResolutionData(plan.ResolutionData).ReAim.ReAimOwed() {
 				respondErr(w, http.StatusConflict,
 					"this plan's target is gone — its preparer must choose a new one first")
 				return

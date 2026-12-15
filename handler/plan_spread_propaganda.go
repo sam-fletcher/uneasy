@@ -490,7 +490,7 @@ func spCreateArtifactHandler(deps *PlanDeps) http.HandlerFunc {
 		// What the preparer says stays their post. A perform-steps winner's words are the
 		// preparer's character's at the demander's demand, so they are a log line, with the
 		// text in curly quotes exactly as typed (a player post would carry the winner's byline).
-		if winner := demandedSeat(ctx, deps.Q, plan, plan.PreparerID); winner != 0 {
+		if winner := demandedSeatShown(ctx, deps.Q, plan, plan.PreparerID); winner != 0 {
 			spLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf("%s described the changes society undergoes: %s",
 				demandActor(ctx, deps.Q, plan, plan.PreparerID), curlyQuote(narration)))
 		} else {
@@ -882,7 +882,11 @@ func spBreakSelfHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		by := breakerFor(ctx, deps.Q, plan, player.ID)
+		by, err := breakerFor(ctx, deps.Q, plan, player.ID)
+		if err != nil {
+			respondLookup(ctx, w, err, http.StatusInternalServerError, "could not check who breaks")
+			return
+		}
 		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, by)
 		if err != nil {
 			respondInternalErr(w, r, "could not break asset", err)
@@ -1150,7 +1154,7 @@ func spOwedStepActor(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, re
 	if plan.Status != model.PlanResolving || (spHandler{}).CanComplete(plan, resData) == nil {
 		return 0
 	}
-	if w := performStepsWinner(ctx, q, plan); w != 0 {
+	if w := performStepsWinnerShown(ctx, q, plan); w != 0 {
 		return w
 	}
 	return plan.PreparerID

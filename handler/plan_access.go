@@ -100,8 +100,8 @@ func requirePlanPreparerOrStandIn(
 	// 9). Only those routes ask for this: the perform option is post-roll, so
 	// starting the plan stays the preparer's.
 	if standInFor != "" && plan.PlanType == standInFor {
-		if !actsForPreparer(r.Context(), q, plan, player.ID) {
-			respondErr(w, http.StatusForbidden,
+		if acts, err := actsForPreparer(r.Context(), q, plan, player.ID); err != nil || !acts {
+			respondLookup(r.Context(), w, err, http.StatusForbidden,
 				"only the plan's preparer (or the Make Demands winner standing in for them) can do this")
 			return nil, nil, false
 		}
@@ -143,11 +143,15 @@ func requirePlanResolving(w http.ResponseWriter, plan *dbgen.Plan) bool {
 // when the preparer wins (or there's no demand) the preparer keeps it. This is
 // the single source of truth for "who resolves this plan", shared by the
 // standard make-choice path and the per-plan make-resolution routes.
-func actsForPreparer(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, playerID int64) bool {
-	if winner := performStepsWinner(ctx, q, plan); winner != 0 {
-		return playerID == winner
+func actsForPreparer(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, playerID int64) (bool, error) {
+	winner, err := performStepsWinner(ctx, q, plan)
+	if err != nil {
+		return false, err
 	}
-	return playerID == plan.PreparerID
+	if winner != 0 {
+		return playerID == winner, nil
+	}
+	return playerID == plan.PreparerID, nil
 }
 
 // requireResolutionActor is the route guard form of actsForPreparer: it writes a
@@ -161,8 +165,9 @@ func requireResolutionActor(
 	plan *dbgen.Plan,
 	playerID int64,
 ) bool {
-	if !actsForPreparer(ctx, q, plan, playerID) {
-		respondErr(w, http.StatusForbidden, "only the plan's preparer (or a demand's perform-steps winner) can do this")
+	if acts, err := actsForPreparer(ctx, q, plan, playerID); err != nil || !acts {
+		respondLookup(ctx, w, err, http.StatusForbidden,
+			"only the plan's preparer (or a demand's perform-steps winner) can do this")
 		return false
 	}
 	return true
@@ -228,9 +233,14 @@ func planMarIsTargetDriven(plan *dbgen.Plan) bool {
 //   - Everywhere else the plan's resolution actor drives it — normally the
 //     preparer, but a Make Demands perform_steps win transfers that to the winner
 //     (locking out the preparer); see actsForPreparer.
-func makeChoiceAuthorized(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, player *dbgen.Player) bool {
+func makeChoiceAuthorized(
+	ctx context.Context,
+	q *dbgen.Queries,
+	plan *dbgen.Plan,
+	player *dbgen.Player,
+) (bool, error) {
 	if planMarIsTargetDriven(plan) && planRollIsMar(ctx, q, plan) {
-		return marChoiceTargetRole(ctx, q, plan, player)
+		return marChoiceTargetRole(ctx, q, plan, player), nil
 	}
 	return actsForPreparer(ctx, q, plan, player.ID)
 }
@@ -254,7 +264,7 @@ func performStepsStillOwed(
 	resData *ResolutionData,
 	canComplete func(*dbgen.Plan, *ResolutionData) error,
 ) (winner int64, owed bool) {
-	winner = performStepsWinner(ctx, q, plan)
+	winner = performStepsWinnerShown(ctx, q, plan)
 	if winner == 0 || winner == plan.PreparerID || !resData.ChoicesCommitted() {
 		return 0, false
 	}

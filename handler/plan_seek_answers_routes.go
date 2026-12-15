@@ -238,7 +238,11 @@ func saBreakResourceHandler(deps *PlanDeps) http.HandlerFunc {
 		// Break = tear one marginalia (auto-destroy if it was the last), or
 		// destroy a blank resource outright — the canonical effect, shared with
 		// every other plan.
-		by := breakerFor(ctx, deps.Q, plan, player.ID)
+		by, err := breakerFor(ctx, deps.Q, plan, player.ID)
+		if err != nil {
+			respondLookup(ctx, w, err, http.StatusInternalServerError, "could not check who breaks")
+			return
+		}
 		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, by)
 		if err != nil {
 			respondInternalErr(w, r, "could not break resource", err)
@@ -261,15 +265,10 @@ func saBreakResourceHandler(deps *PlanDeps) http.HandlerFunc {
 			breakerActor(ctx, deps.Q, by), breakVerb(destroyed), assetMark(asset.ID, asset.Name),
 			brokenAssetDetail(ctx, deps.Q, asset.OwnerID, m, destroyed)))
 
-		// marginalia_id echoes 0 for a blank resource — nothing was torn.
-		var tornID int64
-		if m != nil {
-			tornID = m.ID
-		}
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":       plan.ID,
 			"asset_id":      asset.ID,
-			"marginalia_id": tornID,
+			"marginalia_id": tornMarginaliaID(m),
 			"destroyed":     destroyed,
 		})
 	}
@@ -341,7 +340,11 @@ func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		by := breakerFor(ctx, deps.Q, plan, player.ID)
+		by, err := breakerFor(ctx, deps.Q, plan, player.ID)
+		if err != nil {
+			respondLookup(ctx, w, err, http.StatusInternalServerError, "could not check who breaks")
+			return
+		}
 		learner := by.Player
 		if err := deps.Q.GrantSecretVisibilityForAsset(ctx, dbgen.GrantSecretVisibilityForAssetParams{
 			AssetID:  body.AssetID,
