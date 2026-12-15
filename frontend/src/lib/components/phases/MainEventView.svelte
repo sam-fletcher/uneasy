@@ -195,9 +195,14 @@
 		const data = await listWars(game.id).catch(() => null);
 		if (!data) {
 			// By default a failed list empties the band, and closes its sheet for good (lib/warGate, keepOpenWar).
-			// Still landed (a no-op when it keeps them), so that it takes its place in the hand-off's send order.
-			landRead({ apply: () => (keep ? undefined : (wars = [])) });
-			if (keep) retry.failed();
+			// One that keeps them brought nothing, so it is not landed: a place in the hand-off's send order would
+			// make an older read that answers after it (the row's, held up) a stale answer and drop it, and its
+			// success cancel the retry.
+			if (keep) {
+				retry.failed();
+				return;
+			}
+			landRead({ apply: () => (wars = []) });
 			return;
 		}
 		retry.succeeded();
