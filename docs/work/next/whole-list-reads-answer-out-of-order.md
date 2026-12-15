@@ -9,8 +9,11 @@ one entry at a time, and a read the server answered before an event can land
 after it. The same shape is left in the page's other lists, worst first. For
 each, build the red check the way `tests/e2e/roll_held_reads.spec.ts` does (hold
 the answer with `route`, change the list over the socket or the API, release),
-then give it the same guard (`createAssetReads` is list-agnostic apart from its
-type; make it generic when the second user arrives).
+then give it the same rule: take a ticket as the read goes out, and in the tick
+that assigns the answer keep the screen's copy of whatever the socket changed
+since, with the newest-started read winning (`createAssetReads` is keyed by an
+asset's `id` and typed to `Asset`; make it generic when the second user arrives).
+Judge the answer where it is assigned, not where it lands.
 
 1. **Banked dice** (`bankedDice`): three writers, none ordered: `roll.leverage_added`
    and `decree.council_joined` in `ws-handlers.ts` each re-read on an event, and
@@ -28,6 +31,9 @@ type; make it generic when the second user arrives).
 3. **Plan tokens** (`planTokens`): `refreshPlanTokens` (on each `plan.prepared`) and
    `refreshPlans`/`loadGameState` all replace them; two overlapping reads can land
    in either order.
+3b. **Visible secrets** (`secrets`): `loadGameState` replaces them from
+   `getVisibleSecrets` while events grant sight of an asset's secrets and
+   `refetchSecrets` re-reads them; same two ways to land out of order.
 4. **Laws, rumors, treaties, truths, players, the game** come in one `getGameState`
    read in `loadGameState`, and events patch each (`law.*`, `rumor.*`, `treaty.agreed`,
    `truth.declared`, `player.joined`, `phase.changed`...). Guarding that one read
