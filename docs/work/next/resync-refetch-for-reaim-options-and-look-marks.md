@@ -15,7 +15,6 @@ so each needs its red spec first (cut the socket for real, `frontend/tests/e2e/h
   `SECRET_READ_EVENTS`. A grant made while away leaves a mark wrong; the list is never shortened, only
   marked, so it is cosmetic. Add `TABLE_RESYNCED` to the names its effect listens for.
 
-Also left as they are: `EndgameVotePanel` and `SimultaneousRevealInput` read on `TABLE_RESYNCED` now, but an
-answer that predates a vote or a face landing after the event that brought it can still put the older
-tally back (the shape of `docs/work/next/whole-list-reads-answer-out-of-order.md`); give them
-`lib/latestOnly` if a spec ever shows it.
+Also left as it is: `SimultaneousRevealInput` reads on `TABLE_RESYNCED` and its events, but its read is not
+newest-only (it waits for the hand-off), so a reveal answered out of order can still show an older count; give
+it `lib/latestOnly` if a spec ever shows it. (`EndgameVotePanel` is newest-only now.)
