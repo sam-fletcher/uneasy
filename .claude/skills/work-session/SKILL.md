@@ -139,6 +139,12 @@ All of these, against **your** code (the `test-worktree` skill shows how):
    every phase: plan resolution, preparation and the Refresh row (PlanPanel's
    `screenCopyOf`), scene setup and the Shake-Up.
 5. **e2e:** run any spec covering what you touched against your own server.
+6. **Changing a written rule** (in `CLAUDE.md`, a skill, a doc or a ruling):
+   search the whole repo for other places that state the old one, in other
+   words as well as the ones you changed. Fix each one your change makes false:
+   that's in scope, dated history aside. List the searches in the PR's
+   Evidence. Earlier versions of #486 and #487 each left another file stating
+   the rule they replaced.
 
 Run each suite in the **foreground**, with the Bash `timeout` at its 600000
 maximum, and stay in the turn until it finishes. A turn that ends on
