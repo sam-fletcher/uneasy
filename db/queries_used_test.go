@@ -54,10 +54,40 @@ func TestEverySQLCQueryIsCalled(t *testing.T) {
 	}
 
 	called := map[string]bool{}
+	scanned := eachGoFile(t, func(_ string, file *ast.File) {
+		ast.Inspect(file, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
+					called[sel.Sel.Name] = true
+				}
+			}
+			return true
+		})
+	})
+	if scanned == 0 {
+		t.Fatal("no .go files scanned — is the test running from db/?")
+	}
+
+	var dead []string
+	for name := range definedIn {
+		if !called[name] {
+			dead = append(dead, name+" (queries/"+definedIn[name]+")")
+		}
+	}
+	sort.Strings(dead)
+	assert.Empty(t, dead, "sqlc queries with no caller outside db/gen — "+
+		"delete each one's block and run `make sqlc`")
+}
+
+// eachGoFile parses every Go file in the module outside the generated package
+// and the frontend, hands each to fn with its path, and returns how many there
+// were. Build tags are ignored on purpose: integration-tagged files count too.
+func eachGoFile(t *testing.T, fn func(path string, file *ast.File)) int {
+	t.Helper()
 	fset := token.NewFileSet()
 	scanned := 0
 	root := ".."
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -75,38 +105,15 @@ func TestEverySQLCQueryIsCalled(t *testing.T) {
 			return nil
 		}
 		scanned++
-		// Build tags are ignored on purpose: integration-tagged tests are
-		// callers too.
 		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
 		if err != nil {
 			return err
 		}
-		ast.Inspect(file, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
-				called[sel.Sel.Name] = true
-			}
-			return true
-		})
+		fn(path, file)
 		return nil
 	})
 	if err != nil {
 		t.Fatalf("walk module: %v", err)
 	}
-	if scanned == 0 {
-		t.Fatal("no .go files scanned — is the test running from db/?")
-	}
-
-	var dead []string
-	for name := range definedIn {
-		if !called[name] {
-			dead = append(dead, name+" (queries/"+definedIn[name]+")")
-		}
-	}
-	sort.Strings(dead)
-	assert.Empty(t, dead, "sqlc queries with no caller outside db/gen — "+
-		"delete each one's block and run `make sqlc`")
+	return scanned
 }
