@@ -16,6 +16,7 @@ import { playerColor } from '#lib/playerColor.js';
 import { pieceIn } from './plans/pieceTestKit';
 import { declarations, styleOf } from './shared/cssTestKit';
 import { text as htmlText } from '#lib/testing/html.js';
+import { LAWS_AND_RUMORS_WORDS } from '#lib/lawsRumorsWords.js';
 
 /*
  * Help (round 19, 2026-12-03/04). It explains the game, not the app, and its examples are
@@ -92,11 +93,35 @@ describe('Help: Public Record', () => {
 		expect(order.join(' ')).toBe('1 2 3 4 R 5 6 7 8 R 9 10 11 12 R 13');
 		expect(body).toContain('rec-burst');
 	});
+	it('draws the Prologue as a row above row 1, with its own caption, as the Shake-Up has below', () => {
+		expect(body).toContain('rec-prologue');
+		expect(body.indexOf('rec-prologue')).toBeLessThan(body.indexOf('rec-num'));
+		// The sunrise mark, as the record draws it.
+		expect(body).toContain('M6 19.5a6 6 0 0 1 12 0');
+		expect(text(body)).toContain('The Prologue');
+		expect(body).toMatch(/aria-label="The Public Record: the Prologue, then the 13 rows/);
+	});
+	it('draws the Prologue’s line as the Shake-Up’s: 2px dashed deep gold', () => {
+		const css = declarations(styleOf(SOURCE));
+		const line = css.find((d) => d.prop === 'border-top' && d.selector.includes('.rec-prologue .rec-line'));
+		expect(line?.value).toBe('2px dashed var(--color-accent)');
+		expect(line?.selector).toContain('.rec-shake .rec-line');
+	});
+	it('lets the Prologue’s caption above the list beat the caption rule below it', () => {
+		const css = declarations(styleOf(SOURCE));
+		const margin = css.find((d) => d.selector === '.rec-cap.rec-cap-top' && d.prop === 'margin');
+		expect(margin?.value).toBe('0 0 var(--space-1)');
+	});
+	it("says the owner's words about laws and rumors, once, and no longer in the first paragraph", () => {
+		const t = text(body);
+		expect(t).toContain(LAWS_AND_RUMORS_WORDS);
+		expect(t.split(LAWS_AND_RUMORS_WORDS)).toHaveLength(2);
+		expect(t).not.toContain('your laws and rumors will be added alongside it');
+		expect(t).not.toContain('after the Prologue');
+	});
 	it("says the owner's three sentences", () => {
 		const t = text(body);
-		expect(t).toContain(
-			"This is the Public Record, the game's timeline after the Prologue. It will fill up with events as you play, and your laws and rumors will be added alongside it.",
-		);
+		expect(t).toContain("This is the Public Record, the game's timeline. It will fill up with events as you play.");
 		expect(t).toContain(
 			'We step down it row by row, setting a scene on each and preparing plans that resolve on later rows.',
 		);
