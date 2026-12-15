@@ -16,6 +16,7 @@
 	import { scrollBehavior } from '#lib/reducedMotion.js';
 	import { safeNext } from '#lib/safeNext.js';
 	import { isJoinPath } from '#lib/joinLink.js';
+	import { Attempt } from '#lib/attempt.svelte.js';
 	import {
 		passkeysSupported,
 		devicePasskeyAvailable,
@@ -60,19 +61,27 @@
 	// asking for an account, since the friend came for a game, not a form.
 	const invited = isJoinPath(page.url.searchParams.get('next'));
 
-	onMount(async () => {
-		// Detected alongside the session check, so the form appears once, in its
-		// final shape, rather than gaining a button a moment later.
-		const [me, deviceKeeps] = await Promise.all([getMe(), devicePasskeyAvailable()]);
-		if (me) {
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- dest() is the ?next= path, already checked by safeNext to be a page of this site; it is a runtime value, not a route id
-			void goto(dest(), { replace: true }); // navigation: nothing follows it
-		} else {
-			passkeyLogin = passkeysSupported();
-			passkeySignup = deviceKeeps;
-			formReady = true;
-		}
-	});
+	// The session check: whether to send the player on or show the form. If it
+	// fails, the page says so where the form would be rather than showing it,
+	// since a signed-in player would think they had been signed out.
+	const session = new Attempt(
+		async () => {
+			// Detected alongside the session check, so the form appears once, in its
+			// final shape, rather than gaining a button a moment later.
+			const [me, deviceKeeps] = await Promise.all([getMe(), devicePasskeyAvailable()]);
+			if (me) {
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- dest() is the ?next= path, already checked by safeNext to be a page of this site; it is a runtime value, not a route id
+				void goto(dest(), { replace: true }); // navigation: nothing follows it
+			} else {
+				passkeyLogin = passkeysSupported();
+				passkeySignup = deviceKeeps;
+				formReady = true;
+			}
+		},
+		'Could not check whether you are logged in.',
+		'load',
+	);
+	onMount(() => void session.run());
 
 	function setMode(next: Mode) {
 		if (mode === next || loading) return;
@@ -83,14 +92,25 @@
 	// The pitch's "Sign up free": back up to the form, on Sign up. Focus goes to
 	// the Sign up tab rather than the name field, so a phone's keyboard
 	// doesn't open over the form before the player has seen it.
-	let entryForm = $state<HTMLFormElement>();
+	// `entry` is the form, or the notice standing in for it.
+	let entry = $state<HTMLElement>();
 	let signupTab = $state<HTMLButtonElement>();
 	async function startSignUp() {
 		setMode('signup');
+		if (formReady) return showEntry();
+		// With no form yet (the session check failed) this tap tries the check
+		// again: up to the notice while it does, and on to the form if it gets through.
+		const retried = session.run();
+		await showEntry();
+		await retried;
+		if (formReady) await showEntry();
+	}
+
+	async function showEntry() {
 		// Sign up's form is shorter than Log in's: wait for it to draw, so the
 		// scroll centres the form the player will see.
 		await tick();
-		entryForm?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
+		entry?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
 		signupTab?.focus({ preventScroll: true });
 	}
 
@@ -256,7 +276,7 @@
 		{#if formReady}
 			<form
 				class="entry"
-				bind:this={entryForm}
+				bind:this={entry}
 				onsubmit={(e) => {
 					e.preventDefault();
 					void submit(); /* catches its own errors */
@@ -383,11 +403,19 @@
 					</p>
 				{/if}
 			</form>
+		{:else if session.error}
+			<div class="entry" bind:this={entry}>
+				<ErrorText message={session.error} />
+				<button class="action-btn primary" type="button" onclick={() => void session.run()} disabled={session.busy}>
+					{session.busy ? 'Trying…' : 'Try again'}
+				</button>
+			</div>
 		{/if}
 	</div>
 
-	<!-- With the form, so a signed-in visitor being sent on never sees it flash. -->
-	{#if formReady}
+	<!-- With the form, so a signed-in visitor being sent on never sees it flash;
+	     and with a failed check, since it says nothing about the account. -->
+	{#if formReady || session.error}
 		<HomePitch onSignUp={startSignUp} />
 	{/if}
 
