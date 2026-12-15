@@ -81,17 +81,26 @@ func httpErr(status int, msg string) *httpError {
 	return &httpError{Status: status, Msg: msg}
 }
 
+// logFailure logs why a request is answering 500. A cancelled request (the player
+// closed the tab or moved on) fails whatever query it was running, and is nothing
+// to look into, so it logs at debug.
+func logFailure(ctx context.Context, msg string, err error, attrs ...any) {
+	level := slog.LevelError
+	if errors.Is(err, context.Canceled) {
+		level = slog.LevelDebug
+	}
+	loggerFromContext(ctx).Log(ctx, level, msg, append([]any{"err", err}, attrs...)...)
+}
+
 // respondHTTPErr writes the response from err. If err (or anything in its
 // chain via errors.As) is a *httpError, the status and message come from it;
 // otherwise the response is 500 with err.Error() as the message.
 func respondHTTPErr(w http.ResponseWriter, r *http.Request, err error) {
-	ctx := r.Context()
-	logger := loggerFromContext(ctx)
 	if he, ok := errors.AsType[*httpError](err); ok {
 		respondErr(w, he.Status, he.Msg)
 		return
 	}
-	logger.ErrorContext(ctx, "internal handler error", "err", err)
+	logFailure(r.Context(), "internal handler error", err)
 	respondErr(w, http.StatusInternalServerError, err.Error())
 }
 
@@ -110,8 +119,6 @@ func respondHTTPErr(w http.ResponseWriter, r *http.Request, err error) {
 // For 4xx errors (validation, conflict, etc.) keep using respondErr — the
 // caller-facing message is the whole point and there is no err to log.
 func respondInternalErr(w http.ResponseWriter, r *http.Request, msg string, err error) {
-	ctx := r.Context()
-	logger := loggerFromContext(ctx)
-	logger.ErrorContext(ctx, msg, "err", err)
+	logFailure(r.Context(), msg, err)
 	respondErr(w, http.StatusInternalServerError, msg+": "+err.Error())
 }

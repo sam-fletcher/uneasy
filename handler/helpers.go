@@ -143,9 +143,8 @@ func parseGamePlayerGame(w http.ResponseWriter, r *http.Request, q *dbgen.Querie
 		respondErr(w, http.StatusBadRequest, "invalid table id")
 		return dbgen.Game{}, nil, false
 	}
-	account := appMiddleware.AccountFromContext(r.Context())
-	if account == nil {
-		respondErr(w, http.StatusUnauthorized, "log in first")
+	account, ok := requireAccount(w, r)
+	if !ok {
 		return dbgen.Game{}, nil, false
 	}
 	row, err := q.GetPlayerAndGameByAccount(r.Context(), dbgen.GetPlayerAndGameByAccountParams{
@@ -153,7 +152,7 @@ func parseGamePlayerGame(w http.ResponseWriter, r *http.Request, q *dbgen.Querie
 		GameID:    gameID,
 	})
 	if err != nil {
-		respondErr(w, http.StatusForbidden, "not a member of this table")
+		respondLookup(r.Context(), w, err, http.StatusForbidden, "not a member of this table")
 		return dbgen.Game{}, nil, false
 	}
 	return row.Game, &row.Player, true
@@ -163,15 +162,25 @@ func parseGamePlayerGame(w http.ResponseWriter, r *http.Request, q *dbgen.Querie
 // or writes 401/403 and returns ok=false. Use when the gameID has already
 // been resolved from a sub-resource (asset, plan, roll, ...).
 func requirePlayerInGame(w http.ResponseWriter, r *http.Request, q *dbgen.Queries, gameID int64) (*dbgen.Player, bool) {
-	account := appMiddleware.AccountFromContext(r.Context())
-	if account == nil {
-		respondErr(w, http.StatusUnauthorized, "log in first")
+	account, ok := requireAccount(w, r)
+	if !ok {
 		return nil, false
 	}
-	player := appMiddleware.LoadPlayer(r.Context(), q, account.ID, gameID)
-	if player == nil {
-		respondErr(w, http.StatusForbidden, "not a member of this table")
+	player, err := appMiddleware.LoadPlayer(r.Context(), q, account.ID, gameID)
+	if err != nil {
+		respondLookup(r.Context(), w, err, http.StatusForbidden, "not a member of this table")
 		return nil, false
 	}
 	return player, true
+}
+
+// requireAccount returns the signed-in account. Without one it answers and
+// returns ok=false: 401 when nobody is signed in, 500 when the session couldn't
+// be read, so a signed-in player is never told to log in again for that.
+func requireAccount(w http.ResponseWriter, r *http.Request) (*appMiddleware.Account, bool) {
+	if account := appMiddleware.AccountFromContext(r.Context()); account != nil {
+		return account, true
+	}
+	respondLookup(r.Context(), w, appMiddleware.SessionErr(r.Context()), http.StatusUnauthorized, "log in first")
+	return nil, false
 }

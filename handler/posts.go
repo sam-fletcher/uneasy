@@ -432,7 +432,7 @@ func GetPostAnchor(s *db.Store) http.HandlerFunc {
 			return
 		}
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "no matching post")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "no matching post")
 			return
 		}
 		respond(w, http.StatusOK, map[string]any{"post_id": postID})
@@ -629,7 +629,7 @@ func EditPlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		if err != nil || existing.GameID != gameID || existing.SystemCode != nil ||
 			existing.PlanID != nil || existing.RowNumber != nil ||
 			existing.AuthorID == nil || *existing.AuthorID != player.ID {
-			respondErr(w, http.StatusNotFound, "no such message of yours")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "no such message of yours")
 			return
 		}
 		voice, msg := parseVoice(body.Voice, existing.SpeakingAsAssetID != nil)
@@ -716,7 +716,7 @@ func RewindReadMarker(s *db.Store) http.HandlerFunc {
 		ctx := r.Context()
 		post, err := s.Q.GetScenePostByID(ctx, body.PostID)
 		if err != nil || post.GameID != gameID {
-			respondErr(w, http.StatusNotFound, "no such post in this game")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "no such post in this game")
 			return
 		}
 		marker, err := s.Q.RewindReadMarker(ctx, dbgen.RewindReadMarkerParams{

@@ -532,9 +532,8 @@ func registeringUser(r *http.Request, q *dbgen.Queries, acct *appMiddleware.Acco
 // adding a passkey to the signed-in account. No body.
 func BeginPasskeyRegistration(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		acct := appMiddleware.AccountFromContext(r.Context())
-		if acct == nil {
-			respondErr(w, http.StatusUnauthorized, "log in first")
+		acct, ok := requireAccount(w, r)
+		if !ok {
 			return
 		}
 		user, err := registeringUser(r, s.Q, acct)
@@ -551,9 +550,8 @@ func BeginPasskeyRegistration(s *db.Store) http.HandlerFunc {
 // passkey as GET /api/passkeys lists it.
 func FinishPasskeyRegistration(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		acct := appMiddleware.AccountFromContext(r.Context())
-		if acct == nil {
-			respondErr(w, http.StatusUnauthorized, "log in first")
+		acct, ok := requireAccount(w, r)
+		if !ok {
 			return
 		}
 		cred, _, ok := finishRegistration(w, r, ceremonyRegister, acct.ID)
@@ -708,9 +706,8 @@ func passkeyResponse(p *dbgen.Passkey) map[string]any {
 // oldest first.
 func ListPasskeys(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		acct := appMiddleware.AccountFromContext(r.Context())
-		if acct == nil {
-			respondErr(w, http.StatusUnauthorized, "log in first")
+		acct, ok := requireAccount(w, r)
+		if !ok {
 			return
 		}
 		rows, err := s.Q.ListPasskeysByAccount(r.Context(), acct.ID)
@@ -734,9 +731,8 @@ func ListPasskeys(s *db.Store) http.HandlerFunc {
 // can't each see the other's passkey still there.
 func DeletePasskey(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		acct := appMiddleware.AccountFromContext(r.Context())
-		if acct == nil {
-			respondErr(w, http.StatusUnauthorized, "log in first")
+		acct, ok := requireAccount(w, r)
+		if !ok {
 			return
 		}
 		id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)

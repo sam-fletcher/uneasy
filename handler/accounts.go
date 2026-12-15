@@ -116,9 +116,8 @@ func CreateAccount(s *db.Store) http.HandlerFunc {
 // GetMe handles GET /api/accounts/me.
 func GetMe() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		acct := appMiddleware.AccountFromContext(r.Context())
-		if acct == nil {
-			respondErr(w, http.StatusUnauthorized, "log in first")
+		acct, ok := requireAccount(w, r)
+		if !ok {
 			return
 		}
 		respond(w, http.StatusOK, map[string]any{
@@ -145,9 +144,8 @@ func GetMe() http.HandlerFunc {
 // the key. notifications_on wins if both are sent.
 func UpdateMe(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		acct := appMiddleware.AccountFromContext(r.Context())
-		if acct == nil {
-			respondErr(w, http.StatusUnauthorized, "log in first")
+		acct, ok := requireAccount(w, r)
+		if !ok {
 			return
 		}
 
@@ -368,9 +366,8 @@ func loadGames(
 // so both clear themselves once the table moves past this player.
 func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		acct := appMiddleware.AccountFromContext(r.Context())
-		if acct == nil {
-			respondErr(w, http.StatusUnauthorized, "log in first")
+		acct, ok := requireAccount(w, r)
+		if !ok {
 			return
 		}
 		rows, err := s.Q.ListPlayersByAccount(r.Context(), acct.ID)

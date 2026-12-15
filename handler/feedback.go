@@ -15,7 +15,6 @@ import (
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -33,9 +32,8 @@ const feedbackRateLimit = 5
 // FeedbackNotifier); main passes NotifyDiscord.
 func CreateFeedback(s *db.Store, notify FeedbackNotifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		acct := appMiddleware.AccountFromContext(r.Context())
-		if acct == nil {
-			respondErr(w, http.StatusUnauthorized, "log in first")
+		acct, ok := requireAccount(w, r)
+		if !ok {
 			return
 		}
 

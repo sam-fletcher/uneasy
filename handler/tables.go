@@ -12,7 +12,6 @@ import (
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	"uneasy/hub"
-	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
 
@@ -54,9 +53,8 @@ func createMainCharacterPeer(
 // Requires a logged-in session.
 func CreateTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		acct := appMiddleware.AccountFromContext(r.Context())
-		if acct == nil {
-			respondErr(w, http.StatusUnauthorized, "log in first")
+		acct, ok := requireAccount(w, r)
+		if !ok {
 			return
 		}
 
@@ -133,9 +131,8 @@ func CreateTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 // phase, or is at the hard-coded 5-player cap.
 func JoinTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		acct := appMiddleware.AccountFromContext(r.Context())
-		if acct == nil {
-			respondErr(w, http.StatusUnauthorized, "log in first")
+		acct, ok := requireAccount(w, r)
+		if !ok {
 			return
 		}
 
@@ -156,7 +153,7 @@ func JoinTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		game, err := s.Q.GetGameByJoinCode(ctx, body.JoinCode)
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "join code not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "join code not found")
 			return
 		}
 
@@ -295,7 +292,7 @@ func GetTable(s *db.Store) http.HandlerFunc {
 
 		game, err := s.Q.GetGameByID(ctx, gameID)
 		if err != nil {
-			respondErr(w, http.StatusNotFound, "table not found")
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "table not found")
 			return
 		}
 

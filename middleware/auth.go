@@ -3,8 +3,11 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	dbgen "uneasy/db/gen"
 )
@@ -12,7 +15,8 @@ import (
 type contextKey string
 
 const (
-	accountKey contextKey = "account"
+	accountKey    contextKey = "account"
+	sessionErrKey contextKey = "session-error"
 )
 
 // Account is the request-scoped view of the logged-in account, hydrated
@@ -53,8 +57,9 @@ const SessionCookie = "player_token"
 // EnsureSession reads the SessionCookie cookie on every request. If a valid
 // session exists, the associated account is stored in the request context
 // and last_seen is bumped (at most once per sessionTouchInterval). Never
-// rejects requests — handlers gate access explicitly via AccountFromContext /
-// LoadPlayer.
+// rejects requests, so a public route answers even when the database doesn't:
+// handlers gate access themselves (handler's requireAccount), and a session that
+// couldn't be read is kept for them in SessionErr.
 func EnsureSession(q *dbgen.Queries) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -66,7 +71,8 @@ func EnsureSession(q *dbgen.Queries) func(http.Handler) http.Handler {
 
 			ctx := r.Context()
 			row, err := q.GetSessionWithAccount(ctx, cookie.Value)
-			if err == nil {
+			switch {
+			case err == nil:
 				// GetSessionWithAccount already returned last_seen, so the
 				// staleness check needs no extra round trip. A zero/invalid
 				// timestamp reads as infinitely stale and writes, which is the
@@ -82,6 +88,9 @@ func EnsureSession(q *dbgen.Queries) func(http.Handler) http.Handler {
 					TimeZone:        row.TimeZone,
 					HasPassword:     row.PasswordHash != nil,
 				})
+			case !errors.Is(err, pgx.ErrNoRows):
+				// Not "no such session": the player may well be signed in.
+				ctx = context.WithValue(ctx, sessionErrKey, err)
 			}
 
 			next.ServeHTTP(w, r.WithContext(ctx))
@@ -95,17 +104,24 @@ func AccountFromContext(ctx context.Context) *Account {
 	return v
 }
 
-// LoadPlayer returns the player row for the given account at the given
-// game, or nil if the account is not seated at that table.
-func LoadPlayer(ctx context.Context, q *dbgen.Queries, accountID, gameID int64) *dbgen.Player {
+// SessionErr returns why EnsureSession couldn't read the request's session. It
+// is nil when the read worked, including when it found no session.
+func SessionErr(ctx context.Context) error {
+	err, _ := ctx.Value(sessionErrKey).(error)
+	return err
+}
+
+// LoadPlayer returns the player row for the given account at the given game.
+// The error is pgx.ErrNoRows when the account is not seated at that table.
+func LoadPlayer(ctx context.Context, q *dbgen.Queries, accountID, gameID int64) (*dbgen.Player, error) {
 	p, err := q.GetPlayerByAccountAndGame(ctx, dbgen.GetPlayerByAccountAndGameParams{
 		AccountID: accountID,
 		GameID:    gameID,
 	})
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	return &p
+	return &p, nil
 }
 
 // RawTokenFromRequest extracts the raw cookie value from the request.
