@@ -89,7 +89,8 @@ before probing — they often know something that re-orders it — but keep
 going if they're away.
 
 Where bugs have hidden in this project before — check these against the
-symptom first:
+symptom first, then the
+[recurring bug shapes](../../../docs/decisions/recurring-bug-shapes.md):
 
 - **The game stalls: nobody can act.** The most damaging kind, because a
   stalled game can't be rescued from the UI — there's deliberately no
@@ -158,5 +159,7 @@ mounts pprof.
 - `grep -rn "DEBUG-a4f2"` finds nothing.
 - Scratch scripts and throwaway games are deleted.
 - The cause — which hypothesis was right, and why — goes in the PR's
-  Why section, so the next session learns it. If it's
-  a new kind of bug, add it to the list in step 4.
+  Why section, so the next session learns it. A new kind of mistake also
+  goes in the
+  [recurring bug shapes](../../../docs/decisions/recurring-bug-shapes.md),
+  where sessions building and reviewing code check for it too.
