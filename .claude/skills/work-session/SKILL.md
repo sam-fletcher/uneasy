@@ -55,8 +55,8 @@ keeps the work faithful to the game and the owner's rulings.
 ## 2. Stay in scope
 
 Change only what your brief covers. Another session may be editing other
-files right now. If you find something wrong outside your scope, write it
-under "Noticed, not fixed" in your note — don't fix it.
+files right now. If you find something wrong outside your scope, don't fix
+it: file it as §5 says.
 
 **Don't start sessions.** Work fans out one level, from the coordinator.
 
