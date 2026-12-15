@@ -33,7 +33,7 @@ keeps the work faithful to the game and the owner's rulings.
 - The design principles
   ([docs/design-principles/](../../../docs/design-principles/README.md))
   before any design call. Decisions the owner has already ruled on aren't
-  yours to re-open — check memory, the principles, the rulings
+  yours to re-open — check the principles, the rulings
   ([docs/rulings/](../../../docs/rulings/README.md)) and the decisions
   ([docs/decisions/](../../../docs/decisions/README.md)) before proposing
   one.
@@ -55,14 +55,15 @@ keeps the work faithful to the game and the owner's rulings.
 ## 2. Stay in scope
 
 Change only what your brief covers. Another session may be editing other
-files right now. If you find something wrong outside your scope, write it
-under "Noticed, not fixed" in your note — don't fix it.
+files right now. If you find something wrong outside your scope, don't fix
+it: file it as §5 says.
 
 **Don't start sessions.** Work fans out one level, from the coordinator.
 
 ## 3. House rules most often broken
 
-Each has burned this project before; the memory index has the detail.
+Each has burned this project before; the recurring bug shapes (§1) and the
+comments at the code have the detail.
 
 - **Rules fidelity:** implement the plan's rules as written, not simplified.
   **When you change what the app says or does about a rule** (new copy that

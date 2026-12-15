@@ -60,7 +60,8 @@ Fix the duel leaking the declarer's die; announce the call
 Where the reason comes from:
 
 - **Authoritative:** the owner's brief, the owner's rulings (design
-  principles, memory), the rulebook, an existing test or invariant.
+  principles, rulings, decisions), the rulebook, an existing test or
+  invariant.
 - **Your own call** is not yet the owner's intent. Say so honestly in the
   body ("Not ruled on by the owner: chose X over Y because …"), and list the
   same call under *For the owner* in the PR and in a `docs/work/questions/` file, so the owner

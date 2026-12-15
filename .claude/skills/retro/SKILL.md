@@ -59,16 +59,21 @@ instruction only works if it's read and followed:
    whose wording didn't fire when it should have, or a procedure sessions
    keep improvising that deserves a skill of its own. Word the change by
    `writing-for-agents`.
-4. **Memory**: a fact the session needed that memory lacked or had wrong; a
-   correction the owner gave that should hold in future sessions. A
-   correction about game *design* belongs in `docs/design-principles/` instead
-   — propose it there, or a `grilling` session if it's unsettled.
+4. **A fact or a correction written down**: one the session needed and
+   lacked, or had wrong. A fact about the code or the game goes in the repo
+   (`CLAUDE.md`, "Where to find things", says where). The owner's personal
+   preference about how to work, or a quirk of this machine or the desktop
+   app, goes in memory; a rule every session must follow is a skill change
+   (3), which cloud sessions see too. A correction about game *design* belongs
+   in `docs/design-principles/` — propose it there, or a `grilling` session if
+   it's unsettled.
 5. **`CLAUDE.md`** (public, or the private one): only a pointer to where
    something lives. Everything in it is loaded every turn, so it also earns
    findings the other way — lines that change nothing (the session would
    behave the same without them) or that belong in a skill.
 6. **The workflow**: a coordinator brief missing what the session needed,
-   sessions colliding on files, the tracker or note drifting from the code.
+   sessions colliding on files, the tracker or a coordinator's hand-over
+   drifting from the code.
 
 ## 3. Report
 
@@ -87,8 +92,8 @@ Leave out findings with no clear fix, and anything you would only "keep an
 eye on".
 
 Don't make the changes in the retro. The owner picks; each accepted change
-becomes either a quick edit (memory, a skill line) or a new item file in
-`docs/work/next/`.
+becomes either a quick edit (a code comment, a doc or skill line, a memory)
+or a new item file in `docs/work/next/`.
 
 Transcripts quote the private rules, and the tracker, skills and CLAUDE.md
 are public: anything you write there paraphrases the rules, and points at no

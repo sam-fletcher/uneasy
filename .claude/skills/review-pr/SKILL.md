@@ -122,9 +122,9 @@ wrong. Quote the brief for each."
 plan or phase the diff touches, the rulebook (read pages as images with
 the render script; the book is the final word where files disagree), the
 READMEs of `docs/design-principles/`, `docs/rulings/` and `docs/decisions/`
-(each says which file covers what), and the memory index,
-which together hold the owner's past rulings — without them the reviewer
-will flag a ruled deviation as a mistake. "Where does the change
+(each says which file covers what), which together hold the owner's past
+rulings — without them the reviewer will flag a ruled deviation as a
+mistake. "Where does the change
 depart from the rules as written, or simplify them? Where did the session
 interpret a rule the owner hasn't ruled on, or stretch a ruling past the
 case it names? Which design principles apply,
