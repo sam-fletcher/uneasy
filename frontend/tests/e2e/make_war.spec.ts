@@ -743,7 +743,14 @@ test('surrender: a side with an ally left keeps the war going and the surrendere
 	const { alice, bob, carol } = await openAll(g);
 	await expect(bob.getByText('Spoils of war', { exact: true })).toBeVisible();
 	await expectWaitingOn(alice, ['bob'], 'alice'); // alice's page has the step first
-	await expect(alice.getByText("bob is choosing one of carol's assets to take.")).toHaveCount(0); // war still active: no ended-war note
+	// The ended-war note names another player's claim, and the step above is drawn as bob (the claimant), whose own
+	// claim it leaves out: alice's step can't show it either way. Her war sheet is drawn as herself, so check there.
+	await alice.getByRole('button', { name: /war on/ }).click();
+	const sheet = alice.getByRole('dialog');
+	await expect(sheet.getByText(/^Under\s+way\s+since\s+row/)).toBeVisible();
+	await expect(sheet.getByText("bob is choosing one of carol's assets to take.")).toHaveCount(0); // war still active: no ended-war note
+	await alice.goBack();
+	await expect(alice.getByRole('dialog')).toHaveCount(0);
 	await expect(carol.getByText('surrendered, row 5')).toBeVisible();
 	await expectWaitingOn(alice, ['bob'], 'alice');
 });

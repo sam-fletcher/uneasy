@@ -7,7 +7,7 @@ The PR that added `visitTable` (`frontend/tests/e2e/helpers.ts`) read the
 absence checks that guard hidden information, plus the ones the scan below
 flagged on a player's page. The rest were not read one by one. `visitTable` and
 `reloadTable` already cover the "page never drew" shape for every table a spec
-opens. What is left is the other shape: an absence check on page B, straight
+opens (and a lint rule keeps a new spec from using a plain `goto`). What is left is the other shape: an absence check on page B, straight
 after the spec waited for something on page A, or right after an action, where
 nothing shows page B has caught up (or ever showed the thing that should now be
 gone).
@@ -18,9 +18,10 @@ finds about 620 lines in 62 files.
 **Not read** (everything not named in the PR's tally): `chat`, `retinue_pieces`,
 `asset_peek`, `table_shell`, `host_festivity`, `chronicle_histories`, `scenes`,
 `plan_rows`, `help_marks`, `finished_lines`, `rankings_sheet`, `tones_*`,
-`seen_across_devices`, `lost_connection`, `connection_notice` and the rest of
-`make_war`, `make_demands`, `propose_duel` and `shake_up` outside the lines the
-PR names.
+`seen_across_devices`, `lost_connection`, `connection_notice`, `prologue_copy`,
+`seek_answers`, the rest of `propose_decree` (its carol check was fixed in the
+PR) and the rest of `make_war`, `make_demands`, `propose_duel` and `shake_up`
+outside the lines the PR names.
 
 **What to look for in each.** One of these, and fix only those:
 - page B is asserted absent but the last positive wait in the test was on page A;
