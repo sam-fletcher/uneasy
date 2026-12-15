@@ -98,6 +98,9 @@
 	import { stepHeading } from '#lib/stepHeading.js';
 	import { copyGuard } from '#lib/copyGuard.js';
 	import { latestOnly } from '#lib/latestOnly.js';
+	import { retryOnce } from '#lib/retryOnce.js';
+	import { useWindowEvents } from '#lib/useWindowEvents.js';
+	import { SHAKE_UP_EVENTS, TABLE_RESYNCED } from '#lib/ws.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import HelpDisclosure from '#lib/components/shared/HelpDisclosure.svelte';
@@ -202,52 +205,37 @@
 
 	// Only the newest refresh may land (lib/latestOnly.ts): a pick's own refresh and a WebSocket
 	// event's can be in flight together, and an older GET answering last would put the previous
-	// round's snapshot back over the newer one.
-	const refresh = latestOnly(
+	// round's snapshot back over the newer one. A failed one assigns nothing (the last snapshot stays).
+	const read = latestOnly(
 		() => getShakeUp(gameID),
 		(data) => {
 			apply(data);
 			// Cleared on success, not on entry, so a failed refresh leaves the
 			// last message up rather than blanking it mid-flight.
 			loadError = '';
+			retry.succeeded();
 		},
 		(e) => {
 			loadError = e instanceof Error ? e.message : 'Could not load shake-up state.';
+			retry.failed();
 		},
 	);
+	// A failed read is asked again once, a moment later (lib/retryOnce): a spender left on a frozen
+	// screen has the next event or resync to read it anyway, but nothing says one is coming.
+	const retry = retryOnce(() => void read(), 3000);
+	onDestroy(() => retry.destroy());
+	// Every reason to read but the retry itself: the budget is whole again.
+	function refresh() {
+		retry.fresh();
+		return read();
+	}
 
 	onMount(refresh);
 
-	function onShakeUpEvent() {
+	// The nine Shake-Up events, and the page's resync: the socket replays nothing after a reconnect,
+	// so a phone that slept through a move would show the old step until somebody moved again.
+	useWindowEvents([...SHAKE_UP_EVENTS, TABLE_RESYNCED], () => {
 		void refresh(); /* catches its own errors */
-	}
-	onMount(() => {
-		for (const t of [
-			'shake_up.step_changed',
-			'shake_up.rolled',
-			'shake_up.spend_opened',
-			'shake_up.picked',
-			'shake_up.pick_withdrawn',
-			'shake_up.round_resolved',
-			'shake_up.spend_committed',
-			'shake_up.spend_abandoned',
-			'shake_up.ended',
-		])
-			window.addEventListener(`uneasy:${t}`, onShakeUpEvent);
-	});
-	onDestroy(() => {
-		for (const t of [
-			'shake_up.step_changed',
-			'shake_up.rolled',
-			'shake_up.spend_opened',
-			'shake_up.picked',
-			'shake_up.pick_withdrawn',
-			'shake_up.round_resolved',
-			'shake_up.spend_committed',
-			'shake_up.spend_abandoned',
-			'shake_up.ended',
-		])
-			window.removeEventListener(`uneasy:${t}`, onShakeUpEvent);
 	});
 
 	// ── Waiting-on derivation ────────────────────────────────────────────────

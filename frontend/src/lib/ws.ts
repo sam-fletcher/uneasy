@@ -192,6 +192,18 @@ export function announceResync() {
 
 // Grouped event names (without the `uneasy:` prefix) for window-event
 // subscriptions. Pair with `useWindowEvents` from #lib/useWindowEvents.
+/** Every change the Shake-Up screen's own snapshot (tokens, options, the open spend, whose turn) shows. */
+export const SHAKE_UP_EVENTS = [
+	'shake_up.step_changed',
+	'shake_up.rolled',
+	'shake_up.spend_opened',
+	'shake_up.picked',
+	'shake_up.pick_withdrawn',
+	'shake_up.round_resolved',
+	'shake_up.spend_committed',
+	'shake_up.spend_abandoned',
+	'shake_up.ended',
+];
 export const WAR_EVENTS = [
 	'war.declared',
 	'war.player_joined',

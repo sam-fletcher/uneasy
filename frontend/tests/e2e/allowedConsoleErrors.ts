@@ -87,9 +87,10 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 			'The spec fulfils GET /plan-eligibility with a 500 to check that Refresh stays and Try again loads the rows.',
 	},
 	{
-		spec: 'connection_notice.spec.ts',
+		spec: ['connection_notice.spec.ts', 'shake_up_reconnect.spec.ts', 'views_reconnect.spec.ts'],
 		match: /^WebSocket connection to 'wss:\/\/127\.0\.0\.1:\d+\/' failed: .*ERR_CONNECTION_REFUSED/,
-		reason: 'The spec points the page at a dead port to make the socket drop, and the page retries it.',
+		reason:
+			'The specs point the page at a dead port to make the socket drop, and the page retries it (whether a retry falls inside the quiet window depends on timing).',
 	},
 	{
 		spec: 'connection_notice.spec.ts',

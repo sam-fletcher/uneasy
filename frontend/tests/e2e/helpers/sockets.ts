@@ -1,0 +1,95 @@
+import { createServer } from 'node:net';
+import type { Page } from '@playwright/test';
+
+// Cutting a page's live socket for real, and bringing it back, the way connection_notice.spec.ts and
+// prologue_reconnect.spec.ts do (their headers say why Playwright's setOffline does not): an init script
+// wraps WebSocket so the spec can close the page's sockets and point the reconnects at a port nothing
+// listens on. ws.ts, the page and the server are untouched. The page's timers run on Playwright's fake
+// clock, so the reconnect backoff costs no real seconds: install the clock before the page loads.
+
+interface SocketControl {
+	sockets: WebSocket[];
+	blocked: boolean;
+}
+declare global {
+	interface Window {
+		__sockets: SocketControl;
+	}
+}
+
+async function deadPort(): Promise<number> {
+	const server = createServer();
+	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+	const port = (server.address() as { port: number }).port;
+	await new Promise<void>((resolve) => server.close(() => resolve()));
+	return port;
+}
+
+/** Install on a fresh page, after `page.clock.install()` and before `goto`. */
+export async function watchSockets(page: Page): Promise<void> {
+	const port = await deadPort();
+	await page.addInitScript((dead: number) => {
+		const Real = window.WebSocket;
+		const control: SocketControl = { sockets: [], blocked: false };
+		window.__sockets = control;
+		window.WebSocket = new Proxy(Real, {
+			construct(target, args: [string | URL, (string | string[])?]) {
+				const [url, protocols] = args;
+				const socket = new target(control.blocked ? `wss://127.0.0.1:${dead}/` : url, protocols);
+				control.sockets.push(socket);
+				return socket;
+			},
+		});
+	}, port);
+}
+
+export const openSockets = (page: Page) =>
+	page.evaluate(() => window.__sockets.sockets.filter((s) => s.readyState === WebSocket.OPEN).length);
+
+/** The page's socket goes away, and every reconnect fails until `bringBack`. Waits until it is closed. */
+export async function cutSocket(page: Page): Promise<void> {
+	await page.evaluate(() => {
+		window.__sockets.blocked = true;
+		for (const s of window.__sockets.sockets) s.close();
+	});
+	for (let i = 0; i < 100 && (await openSockets(page)) > 0; i++) await page.waitForTimeout(50);
+}
+
+/** The connection returns; the page's own retry finds it (the fake clock runs the backoff at once). */
+export async function bringBack(page: Page): Promise<void> {
+	await page.evaluate(() => {
+		window.__sockets.blocked = false;
+	});
+	await page.clock.runFor(30_000);
+}
+
+// Making a read fail the way a dropped connection does, from inside the page: `fetch` rejects as it does
+// with no network. Cutting the request at the browser instead makes Chrome log a console.error the
+// fixtures would need an allow-list line for (lost_connection.spec.ts says the same).
+declare global {
+	interface Window {
+		__failLeft: number;
+	}
+}
+
+/** Install on a fresh page before `goto`. Requests whose URL matches `urlPattern` fail while `failNext` has some left. */
+export async function failableReads(page: Page, urlPattern: RegExp): Promise<void> {
+	await page.addInitScript((source) => {
+		window.__failLeft = 0;
+		const real = window.fetch.bind(window);
+		window.fetch = (input, init) => {
+			const url = input instanceof Request ? input.url : String(input);
+			if (window.__failLeft > 0 && new RegExp(source).test(url)) {
+				window.__failLeft--;
+				return Promise.reject(new TypeError('Failed to fetch'));
+			}
+			return real(input, init);
+		};
+	}, urlPattern.source);
+}
+
+/** The next `count` matching reads fail; the ones after succeed. */
+export const failNext = (page: Page, count: number) =>
+	page.evaluate((n) => {
+		window.__failLeft = n;
+	}, count);
