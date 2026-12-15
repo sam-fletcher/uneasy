@@ -251,7 +251,10 @@ test('the draft: duds are greyed with a reason while a live option remains, and 
 	await card(pick, 'Keep assets').click();
 	await pick.getByRole('button', { name: 'Pick option' }).click();
 
-	// The final pick is forced: the second picker takes the last card, dud or not.
+	// The final pick is forced: the second picker takes the last card, dud or not. Until the third pick
+	// reaches them their screen is a copy of the first picker's, with the same note and cards, and a press on
+	// a copy picks nothing. The count says it has arrived (the heading can still read "Your move" over a copy).
+	await expect(other.getByText('3 of 4 picked.')).toBeVisible();
 	await expect(other.getByText("None of what's left does anything against this plan — pick whichever.")).toBeVisible();
 	await expect(card(other, 'Keep or change target')).toHaveAttribute('aria-disabled', 'false');
 	await card(other, 'Keep or change target').click();

@@ -150,8 +150,8 @@ Run each suite in the **foreground**, with the Bash `timeout` at its 600000
 maximum, and stay in the turn until it finishes. A turn that ends on
 "waiting on tests" can wake the coordinator with nothing to review, and gives
 it a note to read either way. Background a run only if
-it could pass 10 minutes (the full e2e suite on one worker comes close).
-Long-lived servers still go in the background (`test-worktree`).
+it could pass 10 minutes (the full e2e suite takes over 5, so only on a busy
+machine). Long-lived servers still go in the background (`test-worktree`).
 
 ## 5. Record
 
