@@ -165,6 +165,34 @@ test('the choosing screen: the mark is beside the instruction, 44×44, and opens
 	for (const s of Object.values(seats)) await s.ctx.close();
 });
 
+test('the Public Record: each tab’s heading has a 44px "?" that covers nothing and opens Help on its Public Record tab', async ({
+	browser,
+}) => {
+	const game = await seedMainEvent(['alice', 'bob']);
+	const { ctx, page } = await playerPage(browser, 'alice', game.game_id);
+	await page
+		.getByRole('navigation', { name: 'Panes' })
+		.getByRole('button', { name: /Public Record/ })
+		.click();
+	const column = page.getByRole('complementary', { name: 'Public Record' });
+	for (const tab of ['Events', 'Laws', 'Rumors']) {
+		await page
+			.getByRole('navigation', { name: 'Public Record' })
+			.getByRole('button', { name: new RegExp(tab) })
+			.click();
+		const heading = column.locator('.record-heading');
+		await expect(heading.getByRole('heading', { name: tab })).toBeVisible();
+		await expectBox(heading, { w: 44, h: 44 });
+		await heading.getByRole('button', { name: 'Help: the Public Record' }).click();
+		await expect(helpSheet(page)).toBeVisible();
+		await expect(helpTab(page)).toHaveText('Public Record');
+		await shot(page, `help-marks-record-${tab.toLowerCase()}`);
+		await helpSheet(page).getByRole('button', { name: 'Close' }).click();
+		await expect(helpSheet(page)).toHaveCount(0);
+	}
+	await ctx.close();
+});
+
 /** Opens the claim sheet of the first free tile of Hailing From, whose claim makes an asset: its form
  *  has the marginalia field. */
 async function openClaimSheet(page: Page) {

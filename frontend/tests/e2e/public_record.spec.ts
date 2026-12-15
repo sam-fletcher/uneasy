@@ -30,7 +30,8 @@ async function openTable(browser: Browser, seed: Seed, as = 'alice') {
 }
 
 const record = (page: Page) => page.getByRole('complementary', { name: 'Public Record' });
-const lines = (page: Page) => record(page).locator('.row-list button');
+/** The lines: the tap rows that open Chat. The heading's "?" is a button too, and is not a line. */
+const lines = (page: Page) => record(page).locator('.row-list .tap-row');
 
 async function planID(page: Page, tableId: number, type: string): Promise<number> {
 	const res = await page.request.get(`/api/tables/${tableId}/plans`);
@@ -50,7 +51,7 @@ test('Events: a plan is a 44px line that opens Chat; a row number and an empty r
 	});
 	await openPane(page, 'Public Record');
 
-	// One line per plan, and nothing else in the list is a button.
+	// One line per plan, and nothing else in the list opens Chat.
 	await expect(lines(page)).toHaveCount(2);
 	for (const line of await lines(page).all()) {
 		const box = await line.boundingBox();
@@ -138,17 +139,29 @@ test('Events: the plan being played says "Resolving", and no other line says any
 	await ctx.close();
 });
 
-test('Events: in the Prologue the record shows thirteen blank rows and says when play starts', async ({ browser }) => {
+test('Events: in the Prologue the record shows thirteen blank rows under the Prologue’s own row', async ({
+	browser,
+}) => {
 	const { ctx, page } = await openTable(browser, {
 		phase: 'prologue_closing',
 		players: ['alice', 'bob'],
 	});
 	await openPane(page, 'Public Record');
 
-	await expect(record(page).getByText('Play starts when the Prologue ends')).toBeVisible();
+	// The row that said when play starts is gone: the Prologue has a row of its own above row 1, and it
+	// is the current one while the Prologue is played.
+	await expect(record(page).getByText('Play starts')).toHaveCount(0);
+	const prologue = record(page).locator('.prologue-row');
+	await expect(prologue).toHaveText('The Prologue');
+	await expect(prologue).toHaveAttribute('data-state', 'current');
+	expect(await prologue.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe('none');
+	expect(await prologue.locator('svg').count()).toBe(1);
+	const rowOne = record(page).locator('.record-row').first();
+	expect((await prologue.boundingBox())!.y).toBeLessThan((await rowOne.boundingBox())!.y);
+
 	await expect(record(page).locator('.record-row')).toHaveCount(13);
 	await expect(lines(page)).toHaveCount(0);
-	// Nothing is current before play starts, and the Shake-Up row is drawn with the
+	// None of the thirteen is current before play starts, and the Shake-Up row is drawn with the
 	// house burst, not a typed star.
 	await expect(record(page).locator('.record-row[data-state="current"]')).toHaveCount(0);
 	await expect(record(page).locator('.shakeup-row .burst svg')).toHaveCount(1);
@@ -157,11 +170,64 @@ test('Events: in the Prologue the record shows thirteen blank rows and says when
 	await ctx.close();
 });
 
-test('Events: once play has started the note is gone', async ({ browser }) => {
+test('Events: once play has started the Prologue’s row stays, faint, and nothing says when play starts', async ({
+	browser,
+}) => {
 	const { ctx, page } = await openTable(browser, { phase: 'main_event', players: ['alice', 'bob'] });
 	await openPane(page, 'Public Record');
 	await expect(record(page).locator('.record-row')).toHaveCount(13);
 	await expect(record(page).getByText('Play starts')).toHaveCount(0);
+	const prologue = record(page).locator('.prologue-row');
+	await expect(prologue).toHaveAttribute('data-state', 'past');
+	expect(await prologue.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none');
+	await ctx.close();
+});
+
+test('Events, Laws and Rumors: each tab starts with its heading, at the same place, and its "?" opens Help at the Public Record', async ({
+	browser,
+}) => {
+	const { ctx, page } = await openTable(browser, { phase: 'main_event', players: ['alice', 'bob'] });
+	await openPane(page, 'Public Record');
+	const tops: number[] = [];
+	for (const tab of ['Events', 'Laws', 'Rumors'] as const) {
+		await openRecordTab(page, tab);
+		const heading = record(page).locator('.record-heading');
+		await expect(heading.getByRole('heading', { name: tab })).toBeVisible();
+		const box = (await heading.boundingBox())!;
+		expect(box.height, 'the 44px the "?" fills').toBeGreaterThanOrEqual(44);
+		tops.push(box.y);
+		await heading.getByRole('button', { name: 'Help: the Public Record' }).click();
+		const help = page.getByRole('dialog').filter({ has: page.getByText('How to play', { exact: true }) });
+		await expect(help.locator('nav.tabs [aria-pressed="true"]')).toHaveText('Public Record');
+		await expect(help).toContainText("Laws and rumors in the Public Record are part of the story you're telling.");
+		await help.getByRole('button', { name: 'Close' }).click();
+		await expect(help).toHaveCount(0);
+	}
+	// The heading doesn't jump as you switch tabs.
+	expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+	await ctx.close();
+});
+
+test('Laws and Rumors: an empty tab says what they are, in the short form for its own', async ({ browser }) => {
+	const { ctx, page } = await openTable(browser, {
+		phase: 'main_event',
+		players: ['alice', 'bob'],
+		laws: [],
+		rumors: [],
+	});
+	await openRecordTab(page, 'Laws');
+	const lr = page.locator('.laws-rumors');
+	await expect(lr).toContainText('No laws yet.');
+	await expect(lr).toContainText(
+		"Laws are part of the story you're telling, and are up to the Monarch to enforce. They affect your characters but not any dice.",
+	);
+	await expect(lr).not.toContainText('Rumors are part');
+	await openRecordTab(page, 'Rumors');
+	await expect(lr).toContainText('No rumors yet.');
+	await expect(lr).toContainText(
+		"Rumors are part of the story you're telling, and may or may not be true. They affect your characters but not any dice.",
+	);
+	await expect(lr).not.toContainText('Laws are part');
 	await ctx.close();
 });
 
@@ -264,8 +330,9 @@ test('Rumors: plain entries, a name beside its shape, and no cards', async ({ br
 	expect(style.left).toBe('0px');
 	expect(style.bottom).toBe('1px');
 
-	// The list's own total is in words.
-	await expect(page.locator('.laws-rumors')).toContainText('1 rumor');
+	// The list's own total sits beside its heading.
+	await expect(page.locator('.laws-rumors .record-heading')).toContainText('Rumors');
+	await expect(page.locator('.laws-rumors .record-heading .count')).toHaveText('1');
 
 	await ctx.close();
 });

@@ -27,8 +27,11 @@
   What a line says about its plan (the status word) is decided in
   #lib/recordLines, where a test pins it.
 
-  The Prologue (and the lobby before it) shows the same thirteen blank rows and a
-  line saying when play starts.
+  The Prologue (and the lobby before it) shows the same thirteen blank rows. The list starts with
+  its heading, "Events" with the "?" that opens Help at this tab (RecordHeading), and a row for
+  the Prologue stands above row 1, as the Shake-Up's stands below row 13: its sunrise mark and
+  "The Prologue", gold with the bar while the Prologue is being played and faint before and after
+  (DECISIONS, Screen anatomy, "Laws and rumors explained").
 -->
 <script lang="ts">
 	import '#lib/components/shared/tapRow.css';
@@ -42,11 +45,12 @@
 	import LogMark from '#lib/components/LogMark.svelte';
 	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
+	import RecordHeading from '#lib/components/RecordHeading.svelte';
 
 	interface Props {
 		rows: RecordRow[];
 		currentRow: number;
-		/** Drives the Shake-Up row's state (future/current/past) and the "play starts" note. */
+		/** Drives the Prologue's and the Shake-Up's rows (future/current/past). */
 		phase: GamePhase;
 		/** Current shake-up category, if phase is 'shake_up'; fills the pips. */
 		shakeUpCategory: string | null;
@@ -69,9 +73,13 @@
 	const TOTAL_ROWS = 13;
 	const ENGRAILED_AFTER = new Set([4, 8, 12]);
 
-	// Before the Main Event there is nothing to read here yet, so the list says
-	// when play starts instead of looking broken.
-	const beforePlay = $derived(phase === 'lobby' || phase === 'prologue');
+	// ── The Prologue row ──────────────────────────────────────────────────────
+	// Above row 1, in every phase: current while the Prologue is played, past once it is over,
+	// and not yet in the lobby. The same vocabulary as rowState(), so the scroll-into-view effect
+	// below, which looks for [data-state="current"], lands here during the Prologue.
+	const prologueRowState = $derived<'past' | 'current' | 'future'>(
+		phase === 'lobby' ? 'future' : phase === 'prologue' ? 'current' : 'past',
+	);
 
 	// ── The Shake-Up row ──────────────────────────────────────────────────────
 	const SHAKEUP_CATEGORIES = ['esteem', 'knowledge', 'power'] as const;
@@ -157,11 +165,12 @@
 	</svg>
 
 	<ol class="row-list" bind:this={rowListEl}>
-		{#if beforePlay}
-			<li class="starts-note">
-				<p class="muted-text">Play starts when the Prologue ends. Each row fills in as the game reaches it.</p>
-			</li>
-		{/if}
+		<li class="heading-item"><RecordHeading title="Events" /></li>
+
+		<li class="prologue-row" data-state={prologueRowState}>
+			<span class="row-num edge-mark"><span class="sun"><LogMark family="prologue" /></span></span>
+			<span class="edge-label">The Prologue</span>
+		</li>
 
 		<!-- Keyed by position: a fixed run of rows 1..N, never reordered. -->
 		{#each Array(TOTAL_ROWS) as _, i (i)}
@@ -228,8 +237,8 @@
 		{/each}
 
 		<li class="shakeup-row" data-state={shakeUpRowState}>
-			<span class="row-num shakeup-mark"><span class="burst"><LogMark family="shake_up" /></span></span>
-			<span class="shakeup-label">The Shake-Up</span>
+			<span class="row-num edge-mark"><span class="burst"><LogMark family="shake_up" /></span></span>
+			<span class="edge-label">The Shake-Up</span>
 			{#if showPips}
 				<span class="shakeup-pips" role="group" aria-label="Esteem, Knowledge, Power">
 					{#each SHAKEUP_CATEGORIES as cat (cat)}
@@ -271,8 +280,10 @@
 		flex: 1;
 	}
 
-	.starts-note {
-		padding: var(--space-3) 0 var(--space-2);
+	/* The heading shares its height and left edge with Laws and Rumors (RecordHeading). */
+	.heading-item {
+		display: flex;
+		flex-direction: column;
 	}
 
 	/* ── A row ─────────────────────────────────────────────────────────────── */
@@ -285,6 +296,7 @@
 		border-bottom: 1px solid var(--color-border-quiet);
 	}
 	.record-row[data-state='current'],
+	.prologue-row[data-state='current'],
 	.shakeup-row[data-state='current'] {
 		box-shadow: inset 2px 0 0 var(--color-accent);
 	}
@@ -396,7 +408,10 @@
 	/* ── The Shake-Up row ───────────────────────────────────────────────────── */
 
 	/* The house burst, not a typed star: a typed symbol falls back to a different
-	   font on every platform. Faint until the Shake-Up is under way. */
+	   font on every platform. Faint until the Shake-Up is under way. The Prologue's row above
+	   row 1 is the same row with the sunrise: faint until the Prologue is played, and again once
+	   it is over. A hairline closes it, as it closes every row; the Shake-Up's has none. */
+	.prologue-row,
 	.shakeup-row {
 		display: flex;
 		align-items: center;
@@ -404,17 +419,26 @@
 		min-height: var(--size-tap);
 		color: var(--color-text-faint);
 	}
-	.shakeup-mark {
-		height: auto;
+	.prologue-row {
+		border-bottom: 1px solid var(--color-border-quiet);
 	}
-	.burst {
+	/* The mark of both edge rows (the Prologue's sunrise, the Shake-Up's burst): in the row's own colour,
+	   so it turns gold with its label while the row is current. `.row-num` paints a number faint, which a
+	   mark must not inherit. */
+	.edge-mark {
+		height: auto;
+		color: inherit;
+	}
+	.burst,
+	.sun {
 		display: flex;
 		width: 16px;
 		height: 16px;
 	}
-	.shakeup-label {
+	.edge-label {
 		font-size: var(--text-small);
 	}
+	.prologue-row[data-state='current'],
 	.shakeup-row[data-state='current'] {
 		color: var(--color-accent);
 	}

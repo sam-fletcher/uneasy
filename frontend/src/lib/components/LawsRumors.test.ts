@@ -6,6 +6,7 @@ import LawsRumors from './LawsRumors.svelte';
 import { declarations, styleOf } from './shared/cssTestKit';
 import type { Asset, Law, Plan, Player, Rumor, Treaty, Truth } from '#lib/api/index.js';
 import { text } from '#lib/testing/html.js';
+import { LAW_WORDS, LAWS_AND_RUMORS_WORDS, RUMOR_WORDS } from '#lib/lawsRumorsWords.js';
 
 /*
  * The Laws and Rumors lists, rendered through svelte/server (no jsdom). Pinned:
@@ -99,10 +100,23 @@ const truth = (id: number, rev: number, words: string, question: string | null =
 });
 
 /*
- * Seek Answers' truths (owner's ruling, 2026-12-13): after the rumors, under a "N truths" heading
- * so none reads as hearsay, an answer as its question and its answer. No entry repeats the word
- * and none has a byline.
+ * Seek Answers' truths (owner's ruling, 2026-12-13): after the rumors, under a "Truths" gold
+ * sub-heading with its own total beside it (owner, 2026-12-15; it was a faint "N truths" line) so none
+ * reads as hearsay, an answer as its question and its answer. No entry repeats the word and none has a
+ * byline.
  */
+// The element of a group's heading: found by its own tag, so a "Truth" or "Treaty" elsewhere in the
+// markup (an aria-label, an entry's words) cannot stand in for it.
+const groupHeading = (html: string, word: string) =>
+	html.search(new RegExp(`<h4 class="sub-heading[^"]*">${word}</h4>`));
+// The group's total, in its own span right after the heading, never inside the h4 (so it takes none of
+// the recipe's gold or letter-spacing).
+const groupCount = (html: string, word: string) =>
+	html.match(
+		new RegExp(`<h4 class="sub-heading[^"]*">${word}</h4>\\s*<span class="lr-group-count[^"]*">(\\d+)</span>`),
+	)?.[1];
+const h4s = (html: string) => (html.match(/<h4[^>]*>[^<]*<\/h4>/g) ?? []).map((h) => text(h));
+
 describe('truths on the Rumors tab', () => {
 	const truths = [
 		truth(1, 6, 'The holdfast is empty.'),
@@ -117,9 +131,24 @@ describe('truths on the Rumors tab', () => {
 		expect(text(first!)).toContain('Rumor number 1');
 		expect(text(declared!)).toBe('The holdfast is empty.');
 		expect(text(answered!)).toBe('Who paid the garrison last winter? — Nobody. They were paid in promises.');
-		const all = text(html);
-		expect(all.indexOf('2 truths')).toBeGreaterThan(all.indexOf('Rumor number 1'));
-		expect(all.indexOf('2 truths')).toBeLessThan(all.indexOf('The holdfast is empty.'));
+		const heading = groupHeading(html, 'Truths');
+		expect(heading).toBeGreaterThan(html.indexOf('Rumor number 1'));
+		expect(heading).toBeLessThan(html.indexOf('The holdfast is empty.'));
+		// The rumors' own heading is above them, and a truth's is the group's.
+		expect(text(html).indexOf('Rumors 1')).toBeLessThan(text(html).indexOf('Rumor number 1'));
+	});
+
+	it('are headed by a gold sub-heading with their own total beside it, and no "?"', () => {
+		// One rumor and two truths, so neither total can pass for the other.
+		const html = drawn();
+		// One h4, written "Truths": the recipe (shared/subHeading.css) does the capitals and the colour.
+		expect(h4s(html)).toEqual(['Truths']);
+		expect(groupCount(html, 'Truths')).toBe('2');
+		expect(text(html)).toContain('Truths 2');
+		// The Rumors heading keeps its own total.
+		expect(text(html)).toContain('Rumors 1');
+		// Only the list's own heading carries the "?" (Rumors), not the group.
+		expect(html.match(/Help: the Public Record/g)).toHaveLength(1);
 	});
 
 	it('wear the "new" dot above the marker the list opened with, at the end of the words', () => {
@@ -135,7 +164,14 @@ describe('truths on the Rumors tab', () => {
 	});
 
 	it('are listed with no rumors, and draw nothing when there are none', () => {
-		expect(text(draw({ kind: 'rumors', truths }))).toContain('No rumors yet. 2 truths');
+		// The words about rumors stay with "No rumors yet.", clear of the truths' own heading: a truth must
+		// never read as hearsay.
+		const t = text(draw({ kind: 'rumors', truths }));
+		expect(t).toContain(`No rumors yet. ${RUMOR_WORDS} Truths`);
+		expect(t.indexOf(RUMOR_WORDS)).toBeLessThan(t.indexOf('Truths'));
+		expect(text(draw({ kind: 'rumors', truths: [truth(3, 1, 'x')], rumors: [rumor(1, 1)] }))).not.toContain(
+			RUMOR_WORDS,
+		);
 		expect(text(drawn({ truths: [] }))).not.toMatch(/truth/i);
 	});
 
@@ -348,18 +384,43 @@ describe('Edit', () => {
 });
 
 describe('what the list says', () => {
-	it('shows its own total, in words, and only for the list on screen', () => {
+	it('shows its own total beside its heading, and only for the list on screen', () => {
 		const html = draw({ laws: [law(1, 1), law(2, 2)], rumors: [rumor(1, 1)] });
-		expect(html).toContain('2 laws');
+		expect(text(html)).toContain('Laws 2');
 		expect(html).toContain('Law number 1');
 		expect(html).not.toContain('Rumor number 1');
-		expect(draw({ kind: 'rumors', laws: [law(1, 1)], rumors: [rumor(1, 1)] })).toContain('1 rumor<');
-		expect(draw({ laws: [law(1, 1)] })).toContain('1 law<');
+		expect(text(draw({ kind: 'rumors', laws: [law(1, 1)], rumors: [rumor(1, 1)] }))).toContain('Rumors 1');
+		expect(text(draw({ laws: [law(1, 1)] }))).toContain('Laws 1');
+		// The old faint line is gone.
+		expect(text(html)).not.toContain('2 laws');
 	});
 
-	it('says so when there is nothing yet', () => {
-		expect(draw()).toContain('No laws yet.');
-		expect(draw({ kind: 'rumors' })).toContain('No rumors yet.');
+	it('says so when there is nothing yet, and then what the list is for', () => {
+		expect(text(draw())).toContain(`No laws yet. ${LAW_WORDS}`);
+		expect(text(draw({ kind: 'rumors' }))).toContain(`No rumors yet. ${RUMOR_WORDS}`);
+	});
+
+	it('says what they are only on an empty list, in the short form for the one in question', () => {
+		expect(text(draw({ laws: [law(1, 1)] }))).not.toContain(LAW_WORDS);
+		expect(text(draw())).not.toContain(RUMOR_WORDS);
+		expect(text(draw({ kind: 'rumors' }))).not.toContain(LAW_WORDS);
+		// Help's words for both are never on a tab.
+		expect(text(draw())).not.toContain(LAWS_AND_RUMORS_WORDS);
+	});
+
+	// Each tab starts with a heading and the "?" that opens Help at its Public Record tab, the same
+	// three words as on Events, so the tabs start at the same height.
+	it('starts each tab with a heading and a "?" that opens Help', () => {
+		for (const [kind, title] of [
+			['laws', 'Laws'],
+			['rumors', 'Rumors'],
+		] as const) {
+			for (const html of [draw({ kind }), draw({ kind, laws: [law(1, 1)], rumors: [rumor(1, 1)] })]) {
+				expect(html.match(/<h3[^>]*>([^<]*)</)?.[1]).toBe(title);
+				expect(html).toContain('aria-label="Help: the Public Record"');
+				expect(html.indexOf('<h3')).toBeLessThan(html.search(/lr-(empty|list)/));
+			}
+		}
 	});
 
 	it("puts a law's addendum under its text, in italics, after an ellipsis", () => {
@@ -393,12 +454,17 @@ describe('Treaties', () => {
 		const none = draw({ laws: [law(1, 1)], treaties: [], plans: [warPlan()] });
 		expect(none).not.toContain('aria-label="Treaties"');
 
-		const html = draw({ laws: [law(1, 1)], treaties: [treaty(1, 2)], plans: [warPlan()] });
+		// One law and two treaties, so neither total can pass for the other.
+		const html = draw({ laws: [law(1, 1)], treaties: [treaty(1, 2), treaty(2, 3)], plans: [warPlan()] });
 		expect(html).toContain('aria-label="Treaties"');
 		expect(html.indexOf('aria-label="Laws"')).toBeLessThan(html.indexOf('aria-label="Treaties"'));
-		expect(html).toContain('1 treaty');
+		expect(groupHeading(html, 'Treaties')).toBeGreaterThan(html.indexOf('aria-label="Treaties"'));
+		expect(h4s(html)).toEqual(['Treaties']);
+		expect(groupCount(html, 'Treaties')).toBe('2');
+		expect(text(html)).toContain('Treaties 2');
+		expect(html.match(/Help: the Public Record/g)).toHaveLength(1);
 		// Kept apart from the laws: the law count and entries are the laws' own.
-		expect(html).toContain('1 law<');
+		expect(text(html)).toContain('Laws 1');
 	});
 
 	it('shows the group even when there are no laws', () => {

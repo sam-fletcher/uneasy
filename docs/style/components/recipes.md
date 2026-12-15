@@ -168,11 +168,11 @@ more; `/dev/styleguide` shows every state.
   control, the glyph centred in it: 44×44 where the row has room (the choosing
   screen's line, a retinue's title, the Rankings sheet's title), 56×28 and 56×24 where it sits between two controls (the
   asset form's marginalia label, an open card's MARGINALIA heading). The box hangs
-  out of the row, so adding a mark never changes a row's height. Five places have
+  out of the row, so adding a mark never changes a row's height. Eight places have
   one: "Claim one tile from any category." (Rankings), the Rankings sheet's title in
   every phase (Rankings), the asset form's marginalia
-  label whatever its words (Assets), an open retinue card's MARGINALIA heading
-  (Assets, with the count "1/4" beside it) and your own retinue's title (Assets; another player's has none, where it would push their presence onto a second line).
+  label whatever its words (Assets), an open retinue card's MARGINALIA
+  heading (Assets, with the count "1/4" beside it), your own retinue's title (Assets; another player's has none, where it would push their presence onto a second line), and the headings of the Public Record's three tabs, "Events", "Laws" and "Rumors" (`RecordHeading`, 44×44, all three opening Help at its Public Record tab: the owner's choice, 2026-12-15; the words are in one place, as every other small "?" beside a heading opens Help).
 - **Marks** (`PlayerShape`, `ClockMark`, `BarbuteMark`, `DieMark`, `NewDot`,
   `CornerMark`). One component each, so a mark is drawn once. The clock, barbute
   and die are `LogMark` families that the component wraps. The new dot means "new

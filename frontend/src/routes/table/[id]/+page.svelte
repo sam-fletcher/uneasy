@@ -2202,12 +2202,14 @@
 		padding: var(--space-4) var(--layout-gutter) 0;
 	}
 
-	/* Laws and Rumors: plain lists that scroll inside the column. */
+	/* Laws and Rumors: plain lists that scroll inside the column. No padding above: each starts with
+	   its heading, which is the 44px the Events list starts with (RecordHeading), so the heading
+	   doesn't jump as you switch tabs. */
 	.record-list {
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
-		padding: var(--space-3) var(--layout-gutter);
+		padding: 0 var(--layout-gutter) var(--space-3);
 	}
 
 	/* :global — see ChatPanel; the element belongs to ErrorText now. */

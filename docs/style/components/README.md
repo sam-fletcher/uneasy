@@ -35,7 +35,7 @@ same-named rule in its own component first, then here.
 | `DieMark.svelte` | the die, in place of the 🎲 emoji; the Refresh heading's mark on the plan page, and the mark of a refresh line in the log (`LogMark` `roll`) |
 | `NewDot.svelte` | the blue "new since you looked" dot: inline beside words, or `corner` on a door's label |
 | `CornerMark.svelte` | the notification mark on a label's top-right corner: the red badge (`act`, needs you) or the blue dot (`new`). The one placement the chip, the tabs and the sub-tabs share |
-| `subHeading.css` | the sub-heading: a small deep-gold label, 12px uppercase letter-spaced, that names one part of a screen or step ("The table", "Token pools"). One recipe; a screen's one 18px heading is the table page's |
+| `subHeading.css` | the sub-heading: a small deep-gold label, 12px uppercase letter-spaced, that names one part of a screen or step ("The table", "Token pools"). One recipe; a screen's one 18px heading is the table page's, and the Public Record's three tab headings (`RecordHeading`) are the documented exception |
 | `choicePip.css` | the prologue choice pip: a tile in miniature (12 by 8, a piece's corner), deep gold while held and hollow once spent, with two homes (the status line ↔ the category header). Never round: a filled circle is a status dot |
 | `cornerBadge.css` | corner count badge on a glyph that is itself a count of secrets |
 | `jumpPulse.css` | the "you landed here" accent flash after the app scrolls the reader somewhere (chat jump, prologue ranking jump). Carries its own reduced-motion guard |

@@ -560,7 +560,9 @@ describe('the four screens, as styled', () => {
 		expect(
 			lists.map((d) => d.value),
 			'the Laws and Rumors list pads its sides by the gutter',
-		).toEqual(['var(--space-3) var(--layout-gutter)']);
+		).toEqual(['0 var(--layout-gutter) var(--space-3)']);
+		// No padding above: each list starts with its 44px heading (RecordHeading), the height the Events list
+		// starts with, so the heading doesn't jump as you switch tabs.
 		// ...and nothing inside it adds to that: the list used to pad 8px more to match the Events list's old 16.
 		const lawsRumors = declarations(styleOf(read('LawsRumors.svelte'))).filter(
 			(d) => d.selector === '.laws-rumors' && /^padding/.test(d.prop),

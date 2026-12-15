@@ -709,6 +709,13 @@ test('seek answers make: a truth and an answer join the Rumors tab live, new to 
 	await expect(chipDot(alice.page)).toHaveCount(0);
 	await openRecordTab(carol.page, 'Rumors');
 	await expect(truths(carol.page)).toHaveText([MESSAGE, 'The seal is warm.']);
+	// The group is headed by a gold sub-heading with its own total beside it and no "?" (the capitals are
+	// the recipe's). One rumor and two truths, so neither total can pass for the other.
+	const heading = carol.page.locator('.laws-rumors section[aria-label="Truths"] h4.sub-heading');
+	await expect(heading).toHaveText('Truths');
+	await expect(heading).toHaveCSS('text-transform', 'uppercase');
+	await expect(carol.page.locator('.laws-rumors section[aria-label="Truths"] .lr-group-count')).toHaveText('2');
+	await expect(carol.page.locator('.laws-rumors section[aria-label="Rumors"] .record-heading .count')).toHaveText('1');
 	await expect(truths(carol.page).last().getByRole('img', { name: 'new' })).toBeVisible();
 	await openRecordTab(carol.page, 'Events');
 	await expect(chipDot(carol.page)).toHaveCount(0);
@@ -729,6 +736,7 @@ test('seek answers make: a truth and an answer join the Rumors tab live, new to 
 	await carol.page.reload();
 	await openRecordTab(carol.page, 'Rumors');
 	await expect(truths(carol.page)).toHaveCount(3);
+	await expect(carol.page.locator('.laws-rumors section[aria-label="Truths"] .lr-group-count')).toHaveText('3');
 });
 
 test('seek answers make: a pick with no valid target is carried by the forfeit hatch, and the plan resolves', async ({
