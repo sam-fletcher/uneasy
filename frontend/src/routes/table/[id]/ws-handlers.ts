@@ -171,6 +171,25 @@ export function startListRead<K extends ReadList>(ctx: WSContext, list: K): (ans
 }
 
 /**
+ * The endgame's two reads of a load: the roll, which must succeed (a failure goes to the caller), and
+ * the Public Record, which is tolerated. Its rows are frozen from here on, but a Main Event load still
+ * out can land after this one, so the record's answer takes a ticket as the reads go out, like any
+ * other, and an older load's rows cannot put a Row 13 plan back to pending.
+ */
+export async function readEndgame(
+	ctx: WSContext,
+	readRoll: () => Promise<unknown>,
+	readRecord: () => Promise<{ rows: RecordRow[] }>,
+): Promise<void> {
+	const land = startListRead(ctx, 'recordRows');
+	const [, record] = await Promise.all([
+		readRoll(),
+		readRecord().catch(() => null) /* the sidebar keeps what it has */,
+	]);
+	land(record?.rows ?? null);
+}
+
+/**
  * Make every write to these lists on `ctx` say so to the list's reads (`wrote`): the socket's handlers
  * write `ctx.assets = ...` and the like, so a read still out may predate the write. A read's own
  * assignment goes through `startListRead`, which mutes it. The page calls this once for its context and

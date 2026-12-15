@@ -53,6 +53,7 @@
 		castRollAnswer,
 		tableReads,
 		startListRead,
+		readEndgame,
 		markWrites,
 		readPlans,
 		readActiveScene,
@@ -1421,11 +1422,11 @@
 				// that is already on screen). Failing here keeps what the page holds,
 				// and the connection tries the whole load again, as it does for the
 				// plans in the Main Event above.
-				const [, endRecord] = await Promise.all([
-					syncActiveRoll(wsCtx, getActiveRollForGame(gameID), { votes: false }),
-					getFullRecord(gameID).catch(() => null) /* tolerate; the sidebar just shows what's already loaded */,
-				]);
-				if (endRecord) recordRows = endRecord.rows;
+				await readEndgame(
+					wsCtx,
+					() => syncActiveRoll(wsCtx, getActiveRollForGame(gameID), { votes: false }),
+					() => getFullRecord(gameID),
+				);
 			}
 
 			// Every loadGameState after the first (a reconnect, a tab made visible again, a phase change,

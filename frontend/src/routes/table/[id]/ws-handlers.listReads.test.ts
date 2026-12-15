@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { handleWSMessage, startListRead, tableReads, type WSContext } from './ws-handlers';
+import { handleWSMessage, readEndgame, startListRead, tableReads, type WSContext } from './ws-handlers';
 import { EventTypes } from '#lib/ws.js';
 import {
 	getVisibleSecrets,
@@ -9,6 +9,7 @@ import {
 	type DiceRoll,
 	type DiceRollDie,
 	type PlanToken,
+	type RecordRow,
 	type Secret,
 } from '#lib/api/index.js';
 
@@ -176,5 +177,44 @@ describe('startListRead: the ticket and the assignment, in the plain context', (
 		ctx.bankedDice = spent;
 		landB([die(2)]); // answered after it: the server no longer lists die 1
 		expect(ctx.bankedDice.map((d) => `${d.id}:${d.used_at ?? 'unspent'}`)).toEqual(['2:unspent', '1:now']);
+	});
+});
+
+describe('readEndgame: the endgame record takes a ticket like every other read', () => {
+	const row = (n: number, status: string) =>
+		({ row_number: n, entries: [], plans: [{ id: n, status }] }) as unknown as RecordRow;
+
+	it('an older Main Event load landing after it does not put the rows back', async () => {
+		const ctx = makeCtx({ recordRows: [row(13, 'pending')] });
+		const olderLoad = startListRead(ctx, 'recordRows'); // a load sent before the phase changed, still out
+		await readEndgame(
+			ctx,
+			async () => {},
+			async () => ({ rows: [row(13, 'resolved')] }),
+		);
+		olderLoad([row(13, 'pending')]); // its answer arrives last
+		expect(ctx.recordRows).toEqual([row(13, 'resolved')]);
+	});
+
+	it('a failed record read leaves the rows on screen, and a failed roll read goes to the caller', async () => {
+		const ctx = makeCtx({ recordRows: [row(13, 'pending')] });
+		await readEndgame(
+			ctx,
+			async () => {},
+			async () => {
+				throw new Error('down');
+			},
+		);
+		expect(ctx.recordRows).toEqual([row(13, 'pending')]);
+		await expect(
+			readEndgame(
+				ctx,
+				async () => {
+					throw new Error('roll');
+				},
+				async () => ({ rows: [] }),
+			),
+		).rejects.toThrow('roll');
+		expect(ctx.recordRows).toEqual([row(13, 'pending')]);
 	});
 });
