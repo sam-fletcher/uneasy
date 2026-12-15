@@ -35,10 +35,20 @@ needs (`planLeverageAdvance`) before the first write; a festivity guest's roll r
 transaction. The auto-ready sweep, which runs after a die or decision is saved, logs a failed read and leaves the
 player unready.
 
-Still open, and the roll's own: once a roll is at its leverage stage, `maybeAutoResolve` and `finalizeRoll` read and
-write to resolve it, and a failure there answers 500 with the stage saved. For a roll that skipped its leverage stage
-(nobody could commit, so everyone is ready) the Ready button is disabled, so nothing but a later write to the roll
-resolves it. Resolving a roll in one transaction, or letting a ready player press Ready again, would close it.
+Still open, all of it on `main` too, and all of it the roll's own:
+
+- **Resolving a roll.** Once a roll is at its leverage stage, `maybeAutoResolve` and `finalizeRoll` read and write
+  to resolve it, and a failure there answers 500 with the stage saved. Any roll whose last Ready or last die fails to
+  resolve sticks like this if nobody has dice left: every participant is ready and nothing is left to press. A roll
+  that skipped its leverage stage is the common case, not the only one.
+- **The last vote's own writes.** If `SetDiceRollAdjustedDifficulty` or the stage save fails after the vote is in, the
+  roll stays at `voting` with every vote in, and the UI has disabled both vote buttons for a player who has voted.
+  The server takes a repeat vote (votes are upserts) and moves on; only the UI blocks it. The reads are made first,
+  so this is a failed write, not a failed read.
+- **The likely fix for both is in the UI.** The server already accepts a repeat Ready and resolves the roll, and a
+  repeat vote. Offer Ready again when everyone is ready and the roll is unresolved, and the vote buttons again
+  while the roll is at `voting` with every vote in. The alternative is to put the last vote, or the whole
+  resolution, in one transaction; `finalizeRoll` makes dice and posts of its own, which makes that larger.
 
 Still to do, left because another session owns the file:
 
