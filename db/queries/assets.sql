@@ -179,12 +179,26 @@ VALUES ($1, $2, $3)
 RETURNING *;
 
 -- name: CreateTitleMarginalia :one
--- Like CreateMarginalia but stamps the canonical title id (ADR-007). Used only
--- by the title-claim paths (Prologue, and later Shake Up). The title is
--- immutable after claim: UpdateMarginaliaText only touches text, so there is no
--- path to relabel an ordinary note into a title.
+-- Like CreateMarginalia but stamps the canonical title id (ADR-007). Used by the
+-- title-claim paths: the Prologue's, and the Shake-Up's on a peer with a free slot.
+-- The title is immutable after claim: UpdateMarginaliaText only touches text, so
+-- an ordinary edit can never relabel a note into a title. The one other way a title
+-- lands is SetMarginaliaTitle, below.
 INSERT INTO marginalia (asset_id, position, text, title)
 VALUES ($1, $2, $3, $4)
+RETURNING *;
+
+-- name: SetMarginaliaTitle :one
+-- The Shake-Up's "Claim a new title" on a peer whose four slots are all taken: the
+-- claimer picks one of its notes and it becomes the title's (owner, 2026-12-15). Sets
+-- the words and the title together, and only on a note that is on this asset, intact
+-- and bears no title yet. `marginalia.title` holds ONE title id, and overwriting it
+-- would erase an older claim (ListClaimedTitleIDsByGame and the crown both read it).
+-- No row means the note has changed since it was picked (torn, titled, or not this
+-- asset's): the caller answers 409 and the transaction rolls back.
+UPDATE marginalia
+SET text = $3, title = $4
+WHERE id = $1 AND asset_id = $2 AND is_torn = FALSE AND title IS NULL
 RETURNING *;
 
 -- name: ListMarginaliaByAsset :many
@@ -262,8 +276,12 @@ JOIN assets a ON a.id = m.asset_id
 WHERE a.game_id = $1
   AND m.title IS NOT NULL;
 
--- name: UpdateMarginaliaText :exec
-UPDATE marginalia SET text = $2 WHERE id = $1;
+-- name: UpdateMarginaliaText :one
+-- Returns the row as it stands after the write, so a caller broadcasts what the table now
+-- holds. Broadcasting the row it read before the write could send `title: null` after a
+-- Shake-Up claim titled the same marginalia in between, and the crown would vanish until a reload.
+UPDATE marginalia SET text = $2 WHERE id = $1
+RETURNING *;
 
 -- name: TearMarginalia :execrows
 -- Tearing is one-shot — a torn marginalia cannot be torn again. The

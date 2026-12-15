@@ -38,6 +38,9 @@ func SeedShakeUp(ctx context.Context, q *dbgen.Queries, usernames []string, opts
 	}
 
 	cat := gamepkg.ShakeUpCategoryEsteem
+	if cfg.shakeUpCategory != nil {
+		cat = *cfg.shakeUpCategory
+	}
 	step := gamepkg.ShakeUpStepRolling
 	if cfg.shakeUpStep != nil {
 		step = *cfg.shakeUpStep

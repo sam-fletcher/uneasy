@@ -228,7 +228,9 @@ truth. Do not re-litigate.
 9. "Break" tears **one chosen marginalia** via the canonical break path
    (secret reveal, log post, destroy-if-last) — never a whole-asset destroy.
 10. "Claim a new title" stamps a marginalia-only title on one of the
-    claimer's own peers; game-wide title uniqueness across all claim sites;
+    claimer's own peers, in a free marginalia slot or, when all four are full, onto one of its marginalia that the spender picks and rewrites
+    when the cost is settled (owner, 2026-12-15, RULINGS, Shake-Up);
+    game-wide title uniqueness across all claim sites;
     a monarch claim trips `throne_established` (ADR-007).
 11. **Architecture:** the Shake-Up is its own phase with relational state
     (`shake_up_spends`, `shake_up_cost_adjustments`,

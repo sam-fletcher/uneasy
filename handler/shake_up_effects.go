@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
 	"uneasy/hub"
@@ -25,7 +27,11 @@ func applyShakeUpEffect(
 	gameID int64,
 	spend *dbgen.ShakeUpSpend,
 	finalCost int16,
+	note *titleNote,
 ) error {
+	if note != nil && spend.OptionKey != gamepkg.ShakeUpOptClaimTitle {
+		return httpErr(http.StatusBadRequest, "only a claimed title takes a marginalia to carry it")
+	}
 	info, err := gamepkg.ShakeUpOption(spend.OptionKey)
 	if err != nil {
 		return err
@@ -40,7 +46,7 @@ func applyShakeUpEffect(
 	case gamepkg.ShakeUpOptBumpEsteem, gamepkg.ShakeUpOptBumpKnowledge, gamepkg.ShakeUpOptBumpPower:
 		return shakeUpBumpRank(ctx, q, manager, gameID, spend, info.BumpsTrack, finalCost)
 	case gamepkg.ShakeUpOptClaimTitle:
-		return shakeUpClaimTitle(ctx, q, manager, gameID, spend, finalCost)
+		return shakeUpClaimTitle(ctx, q, manager, gameID, spend, finalCost, note)
 	}
 	return errors.New("no applier for option")
 }
@@ -127,7 +133,11 @@ func shakeUpTakeAsset(
 	return nil
 }
 
-// validateShakeUpBreakTarget checks an announce-time break target: a marginalia
+// validateShakeUpBreakTarget checks an announce-time break target: the asset must
+// exist, belong to this game, be the option's asset type and not be destroyed (the
+// same checks as a take: shakeUpBreakAsset refuses a spend that fails any of them
+// at commit, and at the base cost a spend can only be committed, so one let through
+// here would hold the game's single open spend for good); a marginalia
 // must be named, exist, belong to the named asset, and still be intact — unless
 // the asset is blank, which names no marginalia because there are none, and
 // where the break destroys the asset outright (D3). It writes the error response
@@ -138,11 +148,29 @@ func validateShakeUpBreakTarget(
 	ctx context.Context,
 	w http.ResponseWriter,
 	q *dbgen.Queries,
+	gameID int64,
 	info gamepkg.ShakeUpOptionInfo,
 	targetAssetID, targetMarginaliaID *int64,
 ) bool {
 	if targetAssetID == nil {
 		respondErr(w, http.StatusBadRequest, "target_asset_id required for "+info.Key)
+		return false
+	}
+	asset, err := q.GetAssetByID(ctx, *targetAssetID)
+	if err != nil {
+		respondLookup(ctx, w, err, http.StatusBadRequest, "target asset not found")
+		return false
+	}
+	if asset.GameID != gameID {
+		respondErr(w, http.StatusBadRequest, "target asset belongs to another game")
+		return false
+	}
+	if want := expectedBreakType(info.Key); asset.AssetType != want {
+		respondErr(w, http.StatusBadRequest, fmt.Sprintf("target must be a %s asset", want))
+		return false
+	}
+	if asset.IsDestroyed {
+		respondErr(w, http.StatusConflict, "asset is destroyed")
 		return false
 	}
 	if targetMarginaliaID == nil {
@@ -400,7 +428,7 @@ func shakeUpTitleAlreadyClaimed(ctx context.Context, q *dbgen.Queries, gameID in
 
 // validateShakeUpClaimTitle checks an announce-time claim-title spend: the chosen
 // title must be a real, game-wide-unclaimed title, and the receiving asset must
-// be one of the claimer's own peers with a free marginalia slot. It writes the
+// be one of the claimer's own peers with a free marginalia slot, or a note to put it on. It writes the
 // error response and returns false on any failure. shakeUpClaimTitle re-checks
 // authoritatively at commit (another claim could land while this spend is open).
 func validateShakeUpClaimTitle(
@@ -441,16 +469,64 @@ func validateShakeUpClaimTitle(
 		respondErr(w, http.StatusBadRequest, "the title must be stamped on one of your peers")
 		return false
 	}
-	pos, err := findOpenMarginaliaPosition(ctx, q, asset.ID)
+	room, err := titleRoomOf(ctx, q, asset.ID)
 	if err != nil {
 		respondInternalErr(w, nil, "could not inspect marginalia", err)
 		return false
 	}
-	if pos == 0 {
-		respondErr(w, http.StatusConflict, "that peer has no free marginalia slot for a title")
+	if !room.canBear() {
+		respondErr(w, http.StatusConflict, "that peer has no marginalia that can carry a title")
 		return false
 	}
 	return true
+}
+
+// titleRoom is where a claimed title could go on one peer (owner, 2026-12-15): into a free
+// slot as a new marginalia, or, when all four slots are full, onto one of the intact notes
+// that bears no title yet, which the claimer rewrites to carry it. A torn note keeps its
+// slot, so it neither frees one nor can carry the title.
+type titleRoom struct {
+	freePos int16               // the first unused position, 0 when all four are full
+	plain   []dbgen.Marginalium // intact notes with no title: the ones a full peer may pick from
+}
+
+// canBear is whether the peer can take a title at all: a free slot, or a note to put it on.
+func (r titleRoom) canBear() bool { return r.freePos != 0 || len(r.plain) > 0 }
+
+func titleRoomOf(ctx context.Context, q *dbgen.Queries, assetID int64) (titleRoom, error) {
+	notes, err := q.ListMarginaliaByAsset(ctx, assetID)
+	if err != nil {
+		return titleRoom{}, fmt.Errorf("could not load marginalia: %w", err)
+	}
+	return titleRoomOfNotes(notes), nil
+}
+
+// titleRoomOfNotes is titleRoomOf's decision on the marginalia already loaded. The screen makes the
+// same decision live (frontend lib/shakeUpTitle.ts), so both read game/testdata/title_room_cases.json.
+func titleRoomOfNotes(notes []dbgen.Marginalium) titleRoom {
+	used := map[int16]bool{}
+	room := titleRoom{}
+	for _, m := range notes {
+		used[m.Position] = true
+		if !m.IsTorn && m.Title == nil {
+			room.plain = append(room.plain, m)
+		}
+	}
+	for p := int16(1); p <= gamepkg.MaxMarginalia; p++ {
+		if !used[p] {
+			room.freePos = p
+			break
+		}
+	}
+	return room
+}
+
+// titleNote is the marginalia a spender picked to carry a title on a peer whose four slots
+// are full, and the words it should read once it does: the commit's own input, since the
+// pick is made when the cost is settled, not at the announce.
+type titleNote struct {
+	marginaliaID int64
+	text         string
 }
 
 // titleFlavorText returns the player's freeform marginalia wording for a claimed
@@ -474,6 +550,9 @@ func titleFlavorText(flavor *string, titleName string) string {
 // gate when it's the monarch, and currentMonarch / Propose Decree / the crown UI
 // all pick it up. No artifact and no playing cards are created — the role lives
 // on the marginalia.
+//
+// A peer with a free slot gets a new marginalia. A peer whose four slots are full needs
+// `note`, the one the spender picked to carry the title (stampTitle).
 func shakeUpClaimTitle(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -481,6 +560,7 @@ func shakeUpClaimTitle(
 	gameID int64,
 	spend *dbgen.ShakeUpSpend,
 	finalCost int16,
+	note *titleNote,
 ) error {
 	if spend.TargetTitleID == nil {
 		return errors.New("target_title_id required")
@@ -509,32 +589,13 @@ func shakeUpClaimTitle(
 	if asset.OwnerID != spend.PlayerID || asset.AssetType != model.AssetPeer || asset.IsDestroyed {
 		return httpErr(http.StatusConflict, "the title must be stamped on one of your own peers")
 	}
-	pos, err := findOpenMarginaliaPosition(ctx, q, asset.ID)
+	room, err := titleRoomOf(ctx, q, asset.ID)
 	if err != nil {
 		return fmt.Errorf("inspect marginalia: %w", err)
 	}
-	if pos == 0 {
-		return httpErr(http.StatusConflict, "that peer has no free marginalia slot for a title")
-	}
-
-	// The marginalia text is the player's freeform flavor; the title id is the
-	// immutable role. Default to the title's display name when no flavor is given.
-	text := choice.Name
-	if flavor := titleFlavorText(spend.TitleFlavor, choice.Name); flavor != "" {
-		text = flavor
-	}
-	m, err := q.CreateTitleMarginalia(ctx, dbgen.CreateTitleMarginaliaParams{
-		AssetID:  asset.ID,
-		Position: pos,
-		Text:     text,
-		Title:    &titleID,
-	})
+	m, onExisting, err := stampTitle(ctx, q, spend, asset.ID, choice, room, note)
 	if err != nil {
-		return fmt.Errorf("create title marginalia: %w", err)
-	}
-	// A title stamped on a peer is a note added: news to all but the spender.
-	if err = recordAssetNews(ctx, q, asset.ID, newsNoteAdded, &m.ID, &spend.PlayerID); err != nil {
-		return fmt.Errorf("record the title's note: %w", err)
+		return err
 	}
 
 	// Claiming the monarch title trips the one-way throne gate the succession
@@ -548,7 +609,11 @@ func shakeUpClaimTitle(
 	// Broadcast the new marginalia so connected clients update the peer's card and
 	// flip throne_established live (ws-handlers' establishThroneIfMonarch) — that's
 	// what lights up the Phase D crown UI without a refresh.
-	broadcastEvent(manager, gameID, model.EventMarginaliaAdded, model.MarginaliaPayload{
+	event := model.EventMarginaliaAdded
+	if onExisting {
+		event = model.EventMarginaliaUpdated
+	}
+	broadcastEvent(manager, gameID, event, model.MarginaliaPayload{
 		AssetID:    asset.ID,
 		Marginalia: m,
 	})
@@ -557,8 +622,8 @@ func shakeUpClaimTitle(
 	body := fmt.Sprintf("%s spent %d token(s) to claim the title %s on %s",
 		spender, finalCost, assetMark(0, choice.Name), assetMark(asset.ID, asset.Name))
 	// The marginalia text is public record (the peer's card shows it), so the
-	// line carries it whenever it says more than the title's own name.
-	if flavor := titleFlavorText(spend.TitleFlavor, choice.Name); flavor != "" {
+	// line carries it, as it finally reads, whenever it says more than the title's own name.
+	if flavor := titleFlavorText(&m.Text, choice.Name); flavor != "" {
 		body += ": " + curlyQuote(flavor)
 	}
 	EmitShakeUpCommitted(ctx, q, manager, gameID, spend, finalCost, body,
@@ -569,4 +634,82 @@ func shakeUpClaimTitle(
 			"marginalia_id": m.ID,
 		})
 	return nil
+}
+
+// stampTitle writes the claimed title onto the peer: a new marginalia in the free slot, or, on a
+// peer whose four slots are full, onto the note the spender picked, rewritten to the words they
+// settled on (owner, 2026-12-15: "let the player edit an existing note to add the title"; the
+// Prologue already lets a character hold several titles). onExisting says which, for the event.
+//
+// Refused, each a 409 the spender reads, rolling the whole commit back (the tokens too):
+//   - a pick sent for a peer that has a free slot: the client drew the picker from a peer that
+//     was full, and a full peer never frees a slot (a torn note keeps its place), so this is a
+//     stale screen, and the title goes where the server says;
+//   - no pick for a full peer: a tab that predates the picker, or one that drew the peer with
+//     a free slot before a note was added. Reload shows the picker.
+//
+// A title is news to every player but the spender, as a title stamped on a new note was
+// (asset_news.go: a Shake-Up title is the spender's note added). On an existing note it is
+// recorded the same way, so the claim lights the same dot whichever way it landed.
+func stampTitle(
+	ctx context.Context,
+	q *dbgen.Queries,
+	spend *dbgen.ShakeUpSpend,
+	assetID int64,
+	choice *gamepkg.PrologueChoice,
+	room titleRoom,
+	note *titleNote,
+) (m dbgen.Marginalium, onExisting bool, err error) {
+	titleID := choice.ID
+	switch {
+	case room.freePos != 0 && note != nil:
+		return m, false, httpErr(http.StatusConflict,
+			"that peer has a free marginalia slot, so the title takes a new one: reload the page")
+	case room.freePos != 0:
+		// The marginalia text is the player's freeform flavor; the title id is the
+		// immutable role. Default to the title's display name when no flavor is given.
+		text := choice.Name
+		if flavor := titleFlavorText(spend.TitleFlavor, choice.Name); flavor != "" {
+			text = flavor
+		}
+		m, err = q.CreateTitleMarginalia(ctx, dbgen.CreateTitleMarginaliaParams{
+			AssetID:  assetID,
+			Position: room.freePos,
+			Text:     text,
+			Title:    &titleID,
+		})
+		if err != nil {
+			return m, false, fmt.Errorf("create title marginalia: %w", err)
+		}
+	case note == nil:
+		return m, false, httpErr(http.StatusConflict,
+			"that peer's marginalia are full: reload the page to choose which one carries the title")
+	default:
+		text := strings.TrimSpace(note.text)
+		if text == "" {
+			return m, false, httpErr(http.StatusBadRequest, "write the marginalia that will carry the title")
+		}
+		if n := len([]rune(text)); n > maxMarginaliaLen {
+			return m, false, httpErr(http.StatusBadRequest,
+				fmt.Sprintf("the marginalia must be at most %d characters (this one is %d)", maxMarginaliaLen, n))
+		}
+		m, err = q.SetMarginaliaTitle(ctx, dbgen.SetMarginaliaTitleParams{
+			ID: note.marginaliaID, AssetID: assetID, Text: text, Title: &titleID,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return m, false, httpErr(
+				http.StatusConflict,
+				"that marginalia can no longer carry the title (it was torn, already bears a title, or is not on that peer): choose another",
+			)
+		}
+		if err != nil {
+			return m, false, fmt.Errorf("set the title on the marginalia: %w", err)
+		}
+		onExisting = true
+	}
+	// A title stamped on a peer is a note added: news to all but the spender.
+	if err = recordAssetNews(ctx, q, assetID, newsNoteAdded, &m.ID, &spend.PlayerID); err != nil {
+		return m, onExisting, fmt.Errorf("record the title's note: %w", err)
+	}
+	return m, onExisting, nil
 }

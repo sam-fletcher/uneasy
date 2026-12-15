@@ -301,10 +301,11 @@ type CreateTitleMarginaliaParams struct {
 	Title    *string `db:"title" json:"title"`
 }
 
-// Like CreateMarginalia but stamps the canonical title id (ADR-007). Used only
-// by the title-claim paths (Prologue, and later Shake Up). The title is
-// immutable after claim: UpdateMarginaliaText only touches text, so there is no
-// path to relabel an ordinary note into a title.
+// Like CreateMarginalia but stamps the canonical title id (ADR-007). Used by the
+// title-claim paths: the Prologue's, and the Shake-Up's on a peer with a free slot.
+// The title is immutable after claim: UpdateMarginaliaText only touches text, so
+// an ordinary edit can never relabel a note into a title. The one other way a title
+// lands is SetMarginaliaTitle, below.
 func (q *Queries) CreateTitleMarginalia(ctx context.Context, arg CreateTitleMarginaliaParams) (Marginalium, error) {
 	row := q.db.QueryRow(ctx, createTitleMarginalia,
 		arg.AssetID,
@@ -1336,6 +1337,48 @@ func (q *Queries) SetMainCharacter(ctx context.Context, arg SetMainCharacterPara
 	return err
 }
 
+const setMarginaliaTitle = `-- name: SetMarginaliaTitle :one
+UPDATE marginalia
+SET text = $3, title = $4
+WHERE id = $1 AND asset_id = $2 AND is_torn = FALSE AND title IS NULL
+RETURNING id, asset_id, position, text, is_torn, torn_at, torn_by_id, title
+`
+
+type SetMarginaliaTitleParams struct {
+	ID      int64   `db:"id" json:"id"`
+	AssetID int64   `db:"asset_id" json:"asset_id"`
+	Text    string  `db:"text" json:"text"`
+	Title   *string `db:"title" json:"title"`
+}
+
+// The Shake-Up's "Claim a new title" on a peer whose four slots are all taken: the
+// claimer picks one of its notes and it becomes the title's (owner, 2026-12-15). Sets
+// the words and the title together, and only on a note that is on this asset, intact
+// and bears no title yet. `marginalia.title` holds ONE title id, and overwriting it
+// would erase an older claim (ListClaimedTitleIDsByGame and the crown both read it).
+// No row means the note has changed since it was picked (torn, titled, or not this
+// asset's): the caller answers 409 and the transaction rolls back.
+func (q *Queries) SetMarginaliaTitle(ctx context.Context, arg SetMarginaliaTitleParams) (Marginalium, error) {
+	row := q.db.QueryRow(ctx, setMarginaliaTitle,
+		arg.ID,
+		arg.AssetID,
+		arg.Text,
+		arg.Title,
+	)
+	var i Marginalium
+	err := row.Scan(
+		&i.ID,
+		&i.AssetID,
+		&i.Position,
+		&i.Text,
+		&i.IsTorn,
+		&i.TornAt,
+		&i.TornByID,
+		&i.Title,
+	)
+	return i, err
+}
+
 const tearMarginalia = `-- name: TearMarginalia :execrows
 UPDATE marginalia
 SET is_torn = TRUE, torn_at = now(), torn_by_id = $2
@@ -1397,8 +1440,9 @@ func (q *Queries) UpdateAssetName(ctx context.Context, arg UpdateAssetNameParams
 	return err
 }
 
-const updateMarginaliaText = `-- name: UpdateMarginaliaText :exec
+const updateMarginaliaText = `-- name: UpdateMarginaliaText :one
 UPDATE marginalia SET text = $2 WHERE id = $1
+RETURNING id, asset_id, position, text, is_torn, torn_at, torn_by_id, title
 `
 
 type UpdateMarginaliaTextParams struct {
@@ -1406,7 +1450,21 @@ type UpdateMarginaliaTextParams struct {
 	Text string `db:"text" json:"text"`
 }
 
-func (q *Queries) UpdateMarginaliaText(ctx context.Context, arg UpdateMarginaliaTextParams) error {
-	_, err := q.db.Exec(ctx, updateMarginaliaText, arg.ID, arg.Text)
-	return err
+// Returns the row as it stands after the write, so a caller broadcasts what the table now
+// holds. Broadcasting the row it read before the write could send `title: null` after a
+// Shake-Up claim titled the same marginalia in between, and the crown would vanish until a reload.
+func (q *Queries) UpdateMarginaliaText(ctx context.Context, arg UpdateMarginaliaTextParams) (Marginalium, error) {
+	row := q.db.QueryRow(ctx, updateMarginaliaText, arg.ID, arg.Text)
+	var i Marginalium
+	err := row.Scan(
+		&i.ID,
+		&i.AssetID,
+		&i.Position,
+		&i.Text,
+		&i.IsTorn,
+		&i.TornAt,
+		&i.TornByID,
+		&i.Title,
+	)
+	return i, err
 }

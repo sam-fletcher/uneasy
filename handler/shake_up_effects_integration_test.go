@@ -63,7 +63,7 @@ func applyShakeUpEffectGuarded(
 ) error {
 	t.Helper()
 	return guardEffect(t, "applyShakeUpEffect "+spend.OptionKey, func() error {
-		return applyShakeUpEffect(ctx, q, manager, gameID, spend, cost)
+		return applyShakeUpEffect(ctx, q, manager, gameID, spend, cost, nil)
 	})
 }
 
@@ -535,6 +535,8 @@ func refusalOf(t *testing.T, err error) (int, string) {
 // longer land at commit says why. The peer's slots can fill while the spend is open
 // (AddMarginalia has no phase check), and before the 500s stopped carrying text the
 // reason rode a 500; it is a refusal, so it is a 409 with its words, on every retry.
+// With no marginalia picked to carry the title the words say to reload, which shows the
+// picker (shake_up_title_on_full_peer_integration_test.go).
 func TestShakeUpEffect_ClaimTitle_RefusalsReachThePlayer(t *testing.T) {
 	pool := openTestDB(t)
 	q := dbgen.New(pool)
@@ -560,7 +562,11 @@ func TestShakeUpEffect_ClaimTitle_RefusalsReachThePlayer(t *testing.T) {
 		require.Error(t, err)
 		status, words := refusalOf(t, err)
 		assert.Equal(t, http.StatusConflict, status)
-		assert.Equal(t, "that peer has no free marginalia slot for a title", words)
+		assert.Equal(
+			t,
+			"that peer's marginalia are full: reload the page to choose which one carries the title",
+			words,
+		)
 	}
 
 	// A title taken in the meantime reads as it does at announce.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -273,6 +274,7 @@ func shakeUpStepFromName(name string) (int16, bool) {
 //	  ],
 //	  "shake_up_tokens": 5,             // optional (shake_up only)
 //	  "shake_up_step": "spending",      // optional (shake_up only): rolling|spending
+//	  "shake_up_category": "power",     // optional (shake_up only): esteem|knowledge|power; default esteem
 //	  "round": 2,                       // optional (prologue_choosing only): open round 1–3, default 1
 //	  "claims": 1,                      // optional (prologue_choosing only): claims already made in
 //	                                    //   that round, 0 to players-1, default 1 (mid-round)
@@ -322,6 +324,8 @@ type devSeedRequest struct {
 	Plans         []devSeedPlanReq `json:"plans"`
 	ShakeUpTokens *int16           `json:"shake_up_tokens"`
 	ShakeUpStep   *string          `json:"shake_up_step"`
+	// shake_up only: the act to start in, default esteem.
+	ShakeUpCategory *string `json:"shake_up_category"`
 	// prologue_choosing only: the open round and the claims already made in it.
 	Round  *int `json:"round"`
 	Claims *int `json:"claims"`
@@ -363,6 +367,15 @@ func devSeedOptions(body *devSeedRequest) ([]gametest.Option, string) {
 			return nil, "unknown shake_up_step: " + *body.ShakeUpStep
 		}
 		opts = append(opts, gametest.WithShakeUpStep(step))
+	}
+	if body.ShakeUpCategory != nil {
+		if !slices.Contains(
+			[]string{gamepkg.ShakeUpCategoryEsteem, gamepkg.ShakeUpCategoryKnowledge, gamepkg.ShakeUpCategoryPower},
+			*body.ShakeUpCategory,
+		) {
+			return nil, "unknown shake_up_category: " + *body.ShakeUpCategory
+		}
+		opts = append(opts, gametest.WithShakeUpCategory(*body.ShakeUpCategory))
 	}
 	// Populate the laws/rumors UI by default; an explicit array overrides
 	// (pass [] for none).

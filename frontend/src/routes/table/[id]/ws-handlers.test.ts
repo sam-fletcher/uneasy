@@ -871,6 +871,62 @@ describe('the other prologue events', () => {
 	});
 });
 
+describe('marginalia.updated', () => {
+	const note = (over: Record<string, unknown> = {}) => ({
+		id: 5,
+		asset_id: 1,
+		position: 2,
+		text: 'a note',
+		is_torn: false,
+		title: null,
+		...over,
+	});
+	const peer = () => ({ id: 1, marginalia: [note({ id: 4, position: 1 }), note()] });
+	const game = (established: boolean) => ({ throne_established: established }) as WSContext['game'];
+
+	it('replaces the marginalia where it stands', () => {
+		const ctx = makeCtx({ assets: [peer()] as never, game: game(false) });
+		handleWSMessage(ctx, {
+			type: EventTypes.MarginaliaUpdated,
+			payload: { asset_id: 1, marginalia: note({ text: 'rewritten' }) },
+		});
+		expect(ctx.assets[0].marginalia.map((m) => m.text)).toEqual(['a note', 'rewritten']);
+	});
+
+	// A Shake-Up title stamped on a marginalia the peer already had arrives as an update, not an add
+	// (owner, 2026-12-15): without this the monarch's crown would wait for a reload.
+	it('establishes the throne when the marginalia now bears the monarch title', () => {
+		const ctx = makeCtx({ assets: [peer()] as never, game: game(false) });
+		handleWSMessage(ctx, {
+			type: EventTypes.MarginaliaUpdated,
+			payload: { asset_id: 1, marginalia: note({ text: 'The Monarch', title: 'monarch' }) },
+		});
+		expect(ctx.game?.throne_established).toBe(true);
+	});
+
+	// A text edit and a Shake-Up claim of one marginalia can broadcast in either order; the title,
+	// once stamped, is never taken away by a later-arriving update that predates it.
+	it('ignores a stale update that carries no title for a marginalia that has one, words included', () => {
+		const titled = { id: 1, marginalia: [note({ id: 5, title: 'monarch', text: 'The Monarch' })] };
+		const ctx = makeCtx({ assets: [titled] as never, game: game(true) });
+		handleWSMessage(ctx, {
+			type: EventTypes.MarginaliaUpdated,
+			payload: { asset_id: 1, marginalia: note({ id: 5, text: 'edited meanwhile', title: null }) },
+		});
+		expect(ctx.assets[0].marginalia[0]).toMatchObject({ text: 'The Monarch', title: 'monarch' });
+	});
+
+	it('leaves the throne alone for a title outside the line, and for a plain edit', () => {
+		const ctx = makeCtx({ assets: [peer()] as never, game: game(false) });
+		handleWSMessage(ctx, {
+			type: EventTypes.MarginaliaUpdated,
+			payload: { asset_id: 1, marginalia: note({ title: 'spymaster' }) },
+		});
+		handleWSMessage(ctx, { type: EventTypes.MarginaliaUpdated, payload: { asset_id: 1, marginalia: note() } });
+		expect(ctx.game?.throne_established).toBe(false);
+	});
+});
+
 describe('asset.taken', () => {
 	// The take payload is a raw asset row: an owner and a name, no marginalia or secret count.
 	const row = (id: number, ownerID: number) => ({ id, name: `a${id}`, owner_id: ownerID });

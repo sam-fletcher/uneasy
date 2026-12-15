@@ -57,7 +57,7 @@ func validateShakeUpAnnounceTarget(
 	// Break options tear one marginalia (the canonical break), so the breaker
 	// must name which one.
 	if info.NeedsMarginalia &&
-		!validateShakeUpBreakTarget(ctx, w, q, info, body.TargetAssetID, body.TargetMarginaliaID) {
+		!validateShakeUpBreakTarget(ctx, w, q, gameID, info, body.TargetAssetID, body.TargetMarginaliaID) {
 		return false
 	}
 	// Take options must target another player's asset of the right type.
@@ -271,7 +271,7 @@ func lockOpenShakeUpSpend(ctx context.Context, q *dbgen.Queries, gameID, spendID
 
 // ShakeUpCommit handles POST /api/tables/{id}/shake-up/commit.
 //
-// Body: {"spend_id", "intent"?}. Caller must be the spender. ADR-008 "pay or
+// Body: {"spend_id", "intent"?, "title_marginalia_id"?, "title_marginalia_text"?}. Caller must be the spender. ADR-008 "pay or
 // abandon": if the cost was never raised (extra == 0), the spend
 // auto-resolves exactly as before and `intent` is ignored. If it was raised,
 // the spender must name an intent — "pay" (charge the extra tokens, apply
@@ -280,6 +280,12 @@ func lockOpenShakeUpSpend(ctx context.Context, q *dbgen.Queries, gameID, spendID
 // a "pay" that the spender can't actually afford is rejected (409), never
 // capped. Every token a reactor's pick spent stays burned either way (no
 // refunds). Advances the category if everyone is now at zero tokens.
+//
+// A claim_title spend on a peer whose four slots are full also needs title_marginalia_id and
+// title_marginalia_text: the note the spender picked to carry the title, and the words it will
+// read (owner, 2026-12-15). The pick is made here, when the cost is settled, because the peer
+// may have filled up while the spend was open. It is ignored by an abandon, and refused for any
+// other option and for a peer that still has a free slot.
 //
 // One transaction under the spend's row lock, the lock pick and withdraw take: the gate check
 // and the payment are read and written under it, so a late pick can't land between them.
@@ -292,16 +298,26 @@ func ShakeUpCommit(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		var body struct {
 			SpendID int64  `json:"spend_id"`
 			Intent  string `json:"intent"` // "pay" or "abandon"; required only when the cost was raised
+			// A full peer's title goes on one of its notes, worded as the spender settled.
+			TitleMarginaliaID   *int64 `json:"title_marginalia_id"`
+			TitleMarginaliaText string `json:"title_marginalia_text"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
+			return
+		}
+		var note *titleNote
+		if body.TitleMarginaliaID != nil {
+			note = &titleNote{marginaliaID: *body.TitleMarginaliaID, text: body.TitleMarginaliaText}
+		} else if body.TitleMarginaliaText != "" {
+			respondErr(w, http.StatusBadRequest, "title_marginalia_text needs title_marginalia_id")
 			return
 		}
 		ctx := r.Context()
 		var res shakeUpCommitResult
 		err := inTx(ctx, s, manager, func(tx *PlanDeps) error {
 			var inErr error
-			res, inErr = shakeUpCommitInTx(ctx, tx, gameID, player.ID, body.SpendID, body.Intent)
+			res, inErr = shakeUpCommitInTx(ctx, tx, gameID, player.ID, body.SpendID, body.Intent, note)
 			return inErr
 		})
 		if err != nil {
@@ -326,7 +342,7 @@ type shakeUpCommitResult struct {
 // *httpError and rolls back, so a payment that was charged and then failed to apply never
 // stands.
 func shakeUpCommitInTx(
-	ctx context.Context, tx *PlanDeps, gameID, playerID, spendID int64, intent string,
+	ctx context.Context, tx *PlanDeps, gameID, playerID, spendID int64, intent string, note *titleNote,
 ) (shakeUpCommitResult, error) {
 	q := tx.Q
 	none := shakeUpCommitResult{}
@@ -371,7 +387,7 @@ func shakeUpCommitInTx(
 		// Cost unchanged (or net-lowered back to the floor): the purchase
 		// completes automatically, exactly as before. The chooser may not
 		// back out.
-		if err = shakeUpCommitAndApply(ctx, q, tx.Manager, gameID, &spend, finalCost); err != nil {
+		if err = shakeUpCommitAndApply(ctx, q, tx.Manager, gameID, &spend, finalCost, note); err != nil {
 			return none, err
 		}
 	case intent == "pay":
@@ -385,7 +401,7 @@ func shakeUpCommitInTx(
 		}); err != nil {
 			return none, fmt.Errorf("deduct raised cost: %w", err)
 		}
-		if err = shakeUpCommitAndApply(ctx, q, tx.Manager, gameID, &spend, finalCost); err != nil {
+		if err = shakeUpCommitAndApply(ctx, q, tx.Manager, gameID, &spend, finalCost, note); err != nil {
 			return none, err
 		}
 	case intent == "abandon":
@@ -418,13 +434,14 @@ func shakeUpCommitAndApply(
 	gameID int64,
 	spend *dbgen.ShakeUpSpend,
 	finalCost int16,
+	note *titleNote,
 ) error {
 	if err := q.CommitShakeUpSpend(ctx, dbgen.CommitShakeUpSpendParams{
 		ID: spend.ID, FinalCost: &finalCost,
 	}); err != nil {
 		return fmt.Errorf("could not commit spend: %w", err)
 	}
-	if err := applyShakeUpEffect(ctx, q, manager, gameID, spend, finalCost); err != nil {
+	if err := applyShakeUpEffect(ctx, q, manager, gameID, spend, finalCost, note); err != nil {
 		return err
 	}
 	broadcastEvent(manager, gameID, model.EventShakeUpSpendCommitted, model.ShakeUpSpendCommittedPayload{

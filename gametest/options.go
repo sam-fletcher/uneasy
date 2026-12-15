@@ -48,6 +48,9 @@ type seedConfig struct {
 	// Shake-up-only knobs (ignored by SeedMainEvent).
 	shakeUpTokens int16  // per-player grant; 0 => none (mirrors BeginShakeUp)
 	shakeUpStep   *int16 // nil => rolling (step 1)
+	// nil => the first act, esteem. A spend's options belong to one act, so a test that needs
+	// "Claim a new title" (Power) asks for it.
+	shakeUpCategory *string
 }
 
 // Option mutates a seedConfig. Pass any number to a Seed* function.
@@ -130,6 +133,12 @@ func WithShakeUpTokens(n int16) Option {
 // game.ShakeUpStepSpending). Only meaningful for SeedShakeUp.
 func WithShakeUpStep(step int16) Option {
 	return func(c *seedConfig) { c.shakeUpStep = &step }
+}
+
+// WithShakeUpCategory starts the shake-up in the named act (game.ShakeUpCategoryEsteem,
+// ...Knowledge or ...Power) instead of the first. Only meaningful for SeedShakeUp.
+func WithShakeUpCategory(category string) Option {
+	return func(c *seedConfig) { c.shakeUpCategory = &category }
 }
 
 // applyOptions builds a seedConfig from the per-phase default row plus opts.

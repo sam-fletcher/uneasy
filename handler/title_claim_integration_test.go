@@ -165,9 +165,10 @@ func TestUpdateMarginaliaText_PreservesTitle(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	require.NoError(t, q.UpdateMarginaliaText(ctx, dbgen.UpdateMarginaliaTextParams{
+	_, err = q.UpdateMarginaliaText(ctx, dbgen.UpdateMarginaliaTextParams{
 		ID: m.ID, Text: "Royal spouse, but ambitious",
-	}))
+	})
+	require.NoError(t, err)
 
 	updated, err := q.GetMarginaliaByID(ctx, m.ID)
 	require.NoError(t, err)

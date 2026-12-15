@@ -235,7 +235,7 @@ func TestUpdateMarginalia_ModifyText(t *testing.T) {
 	require.NoError(t, err)
 
 	// Update text
-	err = q.UpdateMarginaliaText(ctx, dbgen.UpdateMarginaliaTextParams{
+	_, err = q.UpdateMarginaliaText(ctx, dbgen.UpdateMarginaliaTextParams{
 		ID:   m.ID,
 		Text: "Modified text",
 	})

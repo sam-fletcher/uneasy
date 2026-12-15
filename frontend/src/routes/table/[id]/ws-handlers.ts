@@ -124,7 +124,8 @@ export interface WSContext {
 // flag never flips back (ADR-007). The backend sets it in the same path that
 // adds the monarch-title marginalia, but emits no game-state event — so clients
 // learn of it from that marginalia arriving (MarginaliaAdded for a main-character
-// claim, or AssetCreated for an extra-peer claim). Flipping it here keeps the
+// claim, MarginaliaUpdated for a Shake-Up title put on a note already there, or
+// AssetCreated for an extra-peer claim). Flipping it here keeps the
 // crown UI live without a refetch; monotonic, so re-seeing the title is a no-op.
 function establishThroneIfMonarch(ctx: WSContext, marginalia: Marginalium[]) {
 	if (!ctx.game || ctx.game.throne_established) return;
@@ -501,8 +502,19 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			const { asset_id, marginalia } = msg.payload as { asset_id: number; marginalia: Marginalium };
 			ctx.assets = ctx.assets.map((a) => {
 				if (a.id !== asset_id) return a;
+				// A title is immutable once stamped, so an update that carries none is older than the
+				// stamp (a text edit and a Shake-Up claim of the same marginalia can broadcast in either
+				// order). It is ignored whole, words included: the stamp's own broadcast carried the
+				// claim's final words, and an older update would put the earlier ones back. Everything
+				// else an update carries (the position, the torn flag, the title) is unchanged by an
+				// edit, and a tear has its own event.
+				const held = a.marginalia.find((m) => m.id === marginalia.id);
+				if (held?.title != null && marginalia.title == null) return a;
 				return { ...a, marginalia: a.marginalia.map((m) => (m.id === marginalia.id ? marginalia : m)) };
 			});
+			// A Shake-Up title stamped on a peer's existing marginalia arrives as an update, not an add,
+			// so the monarch's claim establishes the throne here too (ADR-007).
+			establishThroneIfMonarch(ctx, [marginalia]);
 			break;
 		}
 		case EventTypes.MarginaliaTorn: {

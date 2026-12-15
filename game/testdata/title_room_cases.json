@@ -1,0 +1,15 @@
+{
+  "_comment": "Where a claimed title can go on one peer (Shake-Up, owner 2026-12-15). Read by handler/title_room_test.go (titleRoomOfNotes) and frontend/src/lib/shakeUpTitle.test.ts (canBearTitle, peerIsFull, plainNote). A marginalia is {position, torn, title}. free_pos is the first unused position (0 when all four are used; a torn marginalia keeps its position). plain is the positions of the intact marginalia that bear no title: the ones a full peer's title may go onto. can_bear is free_pos != 0 or plain not empty.",
+  "cases": [
+    {"name": "no marginalia", "notes": [], "free_pos": 1, "plain": [], "can_bear": true},
+    {"name": "three plain", "notes": [{"position": 1}, {"position": 2}, {"position": 3}], "free_pos": 4, "plain": [1, 2, 3], "can_bear": true},
+    {"name": "a gap in the positions", "notes": [{"position": 1}, {"position": 3}], "free_pos": 2, "plain": [1, 3], "can_bear": true},
+    {"name": "three with one torn: the torn one's slot is not free", "notes": [{"position": 1, "torn": true}, {"position": 2}, {"position": 3}], "free_pos": 4, "plain": [2, 3], "can_bear": true},
+    {"name": "four plain", "notes": [{"position": 1}, {"position": 2}, {"position": 3}, {"position": 4}], "free_pos": 0, "plain": [1, 2, 3, 4], "can_bear": true},
+    {"name": "four, one torn: full, the torn one cannot carry it", "notes": [{"position": 1}, {"position": 2, "torn": true}, {"position": 3}, {"position": 4}], "free_pos": 0, "plain": [1, 3, 4], "can_bear": true},
+    {"name": "four, one titled: full, the titled one cannot carry a second", "notes": [{"position": 1, "title": "monarch"}, {"position": 2}, {"position": 3}, {"position": 4}], "free_pos": 0, "plain": [2, 3, 4], "can_bear": true},
+    {"name": "four, one plain left", "notes": [{"position": 1, "title": "monarch"}, {"position": 2, "torn": true}, {"position": 3, "torn": true}, {"position": 4}], "free_pos": 0, "plain": [4], "can_bear": true},
+    {"name": "four, a torn one that bore a title", "notes": [{"position": 1, "torn": true, "title": "monarch"}, {"position": 2}, {"position": 3, "title": "spymaster"}, {"position": 4, "torn": true}], "free_pos": 0, "plain": [2], "can_bear": true},
+    {"name": "four, every one torn or titled", "notes": [{"position": 1, "torn": true}, {"position": 2, "title": "monarch"}, {"position": 3, "torn": true}, {"position": 4, "title": "true_heir"}], "free_pos": 0, "plain": [], "can_bear": false}
+  ]
+}

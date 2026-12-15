@@ -44,6 +44,16 @@ they hold almost no recipes of their own. What they decide:
   game-piece selected state on an `.m-tile` button: the bright gold border (the
   second pixel an inset shadow, so picking never moves it) and the success tick
   in bright gold.
+- **The marginalia that carries a claimed title is picked the same way, then worded.** When
+  the peer has no free slot, the settled cost asks which of its marginalia carries
+  the title: the same `.m-tile` pieces (only intact ones with no title), then a field under
+  them holding the title first and then the picked one's words ("The Spymaster — Proud to a fault"), with the 160 limit said in words,
+  headed with the title's name ("Marginalia to carry The Spymaster"). It
+  sits above Commit or Pay, which wait on it; Abandon never does (owner, 2026-12-15, RULINGS,
+  Shake-Up). The logic is `lib/shakeUpTitle.ts`. The moment the claim lands (the server titles
+  the marginalia a beat before the spend's refetch shows it committed) the picker stays exactly as
+  it was, the buttons wait, and no notice says the pick was lost: the spend's own title on the
+  picked marginalia means success. A cleared field says why Commit waits.
 - **Buttons that act on the spot have no main one.** Raise, Lower and Let it
   stand each do their work when pressed, so all three are secondary buttons on one
   line, stretched to one height. Their labels never change (a pressed "Let it stand" greys
