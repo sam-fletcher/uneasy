@@ -128,10 +128,24 @@ GOLANGCI_VERSION ?= v2.15.0
 # some other build of the linter that happens to be installed.
 GOBIN_DIR := $(shell go env GOPATH)/bin
 GOLANGCI  := $(GOBIN_DIR)/golangci-lint
+GOLANGCI_INSTALL_URL ?= https://golangci-lint.run/install.sh
 
+# The install script asks GitHub's API for the tag before downloading, and that
+# answers HTTP 429 now and then on a shared CI runner (PR #504's lint job failed
+# there once, before any check ran). So it retries, waiting longer each time,
+# and fails only when every attempt has. The script is saved to a file first and
+# run only if curl succeeded: piped, a failed curl hands `sh` empty input, which
+# exits 0 with nothing installed. An attempt counts as good only when the
+# installed linter then reports the pinned version (lint-check).
 lint-install:
-	curl -sSfL https://golangci-lint.run/install.sh \
-		| sh -s -- -b $(GOBIN_DIR) $(GOLANGCI_VERSION)
+	@script=$$(mktemp) && trap 'rm -f "$$script"' EXIT && \
+	for attempt in 1 2 3 4; do \
+		if curl -sSfL -o "$$script" $(GOLANGCI_INSTALL_URL) \
+			&& sh "$$script" -b $(GOBIN_DIR) $(GOLANGCI_VERSION) \
+			&& $(MAKE) --no-print-directory lint-check; then exit 0; fi; \
+		echo "lint-install: attempt $$attempt of 4 failed"; \
+		[ $$attempt -lt 4 ] && sleep $$((attempt * 20)); \
+	done; exit 1
 
 # Offline guard: fail early and legibly when the installed linter has drifted
 # from the pin, rather than letting it surface as puzzling lint differences or
