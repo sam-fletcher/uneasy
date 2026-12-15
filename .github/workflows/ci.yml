@@ -1,8 +1,9 @@
 # The pre-merge gate: the same `make check-fast` and integration suite that
-# run locally, on every pull request and on every push to main. They run as two
-# parallel jobs, `lint` and `integration`, so a run takes as long as the slower
-# one (integration) rather than the sum. A third job, `check`, waits for both
-# and is the one status that branch protection requires (see its comment).
+# run locally, on every pull request and on every push to main, and the production
+# image, built and started. They run as three parallel jobs, `lint`, `integration`
+# and `image`, so a run takes as long as the slowest (integration) rather than the
+# sum. A fourth job, `check`, waits for them all and is the one status that branch
+# protection requires (see its comment).
 # Playwright e2e is not here yet — it needs a running server, and runs locally via
 # `make test-e2e` (or against a worktree with E2E_BASE_URL; see
 # docs/development/e2e-tests.md).
@@ -39,23 +40,24 @@ jobs:
 
       # A pull request that changes only Markdown under docs/ (tracker items,
       # owner questions, coordinator hand-overs, the guides) skips the Go build, the
-      # linter and the integration suite, which can't be affected by it and take
-      # most of the run. Both jobs still run and report, and so does `check`,
-      # because branch protection requires `check` to pass: a workflow skipped
-      # by `paths-ignore` never reports, and the PR would wait on it forever.
+      # linter, the integration suite and the production image, which can't be
+      # affected by it and take most of the run. Every job still runs and
+      # reports, `check` included, because branch protection requires `check` to
+      # pass: a workflow skipped by `paths-ignore` never reports, and the PR
+      # would wait on it forever.
       #
       # Not everything is skipped: the tracker check reads docs/work, the docs
       # check reads all of docs/, and some frontend unit tests read docs/ too
       # (the style guide, and the tracker items e2e specs name), so the fast
-      # path runs all three (in this job; the integration job has nothing to
+      # path runs all three (in this job; the others have nothing to
       # do). Anything outside docs/, or any non-Markdown file inside it
       # (tracker.py), takes the full run, and so does every push to main.
       # --no-renames lists both sides of a move, so a file moved out of the code
       # into docs/ can't pass as docs-only.
       #
-      # This step is repeated, word for word, in the integration job: each job
-      # works it out for itself, so neither waits on a third job to start.
-      # Change both together.
+      # This step is repeated in the integration and image jobs, the same but for
+      # the line it prints: each job works it out for itself, so none waits on
+      # another to start. Change them together.
       - name: Docs-only change?
         id: scope
         if: github.event_name == 'pull_request'
@@ -163,7 +165,7 @@ jobs:
           persist-credentials: false
 
       # The same step as in `lint`, repeated so this job needn't wait for it.
-      # The explanation is there. Change both together.
+      # The explanation is there. Change them together.
       - name: Docs-only change?
         id: scope
         if: github.event_name == 'pull_request'
@@ -198,25 +200,60 @@ jobs:
         env:
           TEST_DATABASE_URL: postgres://uneasy:uneasy@localhost:5432/uneasy_test?sslmode=disable
 
-  # The one status branch protection requires. It reports once `lint` and
-  # `integration` have, and fails unless both passed, so the required check
+  # The production image, built from the Dockerfile and started on an empty
+  # database. The other jobs run the same code on the runner's own Go and Node, so
+  # without this a pull request that bumps a base image passes without its change
+  # ever being built (Dependabot's alpine 3.25 did). It runs on every code change,
+  # not only on the Dockerfile's: the image is built from nearly the whole
+  # repository, and a new Go version in go.mod or a new npm package can stop it
+  # building too. It finishes well before `integration`, so it adds no waiting.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # The same step as in `lint`, repeated so this job needn't wait for it.
+      # The explanation is there. Change them together.
+      - name: Docs-only change?
+        id: scope
+        if: github.event_name == 'pull_request'
+        run: |
+          changed=$(git diff --no-renames --name-only HEAD^1 HEAD)
+          printf '%s\n' "$changed"
+          if [ -n "$changed" ] && ! grep -qvE '^docs/.*\.md$' <<<"$changed"; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+            echo "Only Markdown under docs/ changed: nothing to build."
+          fi
+
+      - run: make image-check
+        if: steps.scope.outputs.docs_only != 'true'
+
+  # The one status branch protection requires. It reports once the jobs it
+  # `needs` have, and fails unless all of them passed, so the required check
   # stays a single, stable name whatever jobs sit behind it: adding a job means
   # adding it to `needs` here, not editing the repository's settings. `always()`
   # matters: without it a failed job would leave this one skipped, and a
   # skipped required check counts as passing.
   check:
-    needs: [lint, integration]
+    needs: [lint, integration, image]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # Reads nothing: no checkout, no API calls.
     permissions: {}
     steps:
-      - name: Both jobs passed?
+      - name: Every job passed?
         env:
           LINT: ${{ needs.lint.result }}
           INTEGRATION: ${{ needs.integration.result }}
+          IMAGE: ${{ needs.image.result }}
         run: |
           echo "lint: $LINT"
           echo "integration: $INTEGRATION"
-          [ "$LINT" = success ] && [ "$INTEGRATION" = success ]
+          echo "image: $IMAGE"
+          [ "$LINT" = success ] && [ "$INTEGRATION" = success ] && [ "$IMAGE" = success ]

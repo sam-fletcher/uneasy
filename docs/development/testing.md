@@ -45,6 +45,7 @@ make lint-repo          # just the actionlint, zizmor, shellcheck, ruff and squa
 make lint-migrations    # squawk on the migrations this change adds or edits (part of lint-repo)
 make fix                # apply the repo linters' autofixes (ruff, zizmor, eslint, prettier); `make vet` fixes Go
 make vulncheck          # govulncheck; needs the network, so not in check-fast (CI runs it)
+make image-check        # build the production image and start it; needs Docker, so not in check-fast (CI runs it)
 make pr-precheck N=<n>  # review-pr's mechanical pre-checks for one PR
 make pr-shots N=<n>     # download every screenshot in a PR body to a new directory, one line each
 make bite FILE= FROM= TO= TEST=  # break FILE (literal swap, once), run TEST, restore: a new test must fail
