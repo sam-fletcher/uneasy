@@ -38,7 +38,11 @@ async function openTable(browser: Browser, viewport: { width: number; height: nu
 	const { game_id: tableId } = await seed.json();
 	track(tableId);
 	const page = await ctx.newPage();
+	// Alice has the focus, so the Play pane asks for her scene ideas. Wait for that answer: a test that moves
+	// the turn on through the API while it is still out gets a 403 back, and the guard fails it.
+	const ideas = page.waitForResponse('**/scene-ideas');
 	await page.goto(`/table/${tableId}`);
+	await ideas;
 	await expect(tableTitle(page)).toHaveText(/^Row \d+/);
 	return { ctx, page, tableId: tableId as number };
 }
