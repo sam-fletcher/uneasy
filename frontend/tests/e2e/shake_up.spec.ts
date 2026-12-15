@@ -338,7 +338,7 @@ test('a tab still on round 1 taps its pick after round 2 opened: refused, and it
 	// It taps Let it stand for round 1. The server refuses it, and the screen shows the server's round 2.
 	await a.unroute('**/api/tables/*/shake-up');
 	await a.locator('.react-controls .main .action-btn').click();
-	await expect(a.getByText(/already resolved/)).toBeVisible();
+	await expect(a.getByText(/already\s+resolved/)).toBeVisible();
 	await expect(a.locator('.round-label')).toHaveText(['Round 1', 'Round 2']);
 	await expect(a.locator('.react-controls .main .action-btn')).toHaveText('Let it stand');
 	await g.close();

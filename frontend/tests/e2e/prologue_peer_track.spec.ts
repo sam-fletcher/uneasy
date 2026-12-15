@@ -77,7 +77,7 @@ test('a peer’s track: the sheet asks, the claimer sees it, everyone else learn
 	await shot(page, 'peer-make-before-pick');
 	// The claim is not ready: the peer has no track, and tapping Claim says so.
 	await page.getByRole('button', { name: /^Claim \(/ }).click({ force: true });
-	await expect(sheet.getByText(/^Still need: /)).toBeVisible();
+	await expect(sheet.getByText(/^Still\s+need:\s+/)).toBeVisible();
 	// A pick: the box appears with that track's placeholder, and its question names the track.
 	await peerStep.getByRole('button', { name: 'Esteem', exact: true }).click();
 	const box = peerStep.getByRole('textbox', { name: /^How does/ });
@@ -109,7 +109,7 @@ test('a peer’s track: the sheet asks, the claimer sees it, everyone else learn
 	await openPane(page, 'Chat');
 	const feed = page.locator('.feed');
 	await expect(feed).toContainText('Brother Aldric');
-	await expect(feed).not.toContainText(/serves .* in Esteem/);
+	await expect(feed).not.toContainText(/serves\s+.*\s+in\s+Esteem/);
 	await shot(page, 'log-after-peer-claim');
 
 	// ── The round's last claim reveals every pick made in it, in one line.

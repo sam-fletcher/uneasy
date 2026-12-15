@@ -233,7 +233,7 @@ test('unread chat shows as "N unread" on the row it belongs to, and no other', a
 	const finishedRow = page.locator(`a[href="/table/${done.id}"]`);
 	await expect(finishedRow).toContainText('2 unread');
 	await expect(finishedRow).toContainText('Game over');
-	await expect(page.locator(`a[href="/table/${theirs.id}"]`)).not.toContainText(/\d+ unread/);
+	await expect(page.locator(`a[href="/table/${theirs.id}"]`)).not.toContainText(/\d+\s+unread/);
 });
 
 test('the whole row opens the table, but its bell only silences reminders', async ({ page }) => {

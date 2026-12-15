@@ -227,7 +227,7 @@ test('a claimed tile reads "held by", and no board line says who is level while 
 	// It names the asset the claim made and who owns it; the card rows say "held by" (a held asset can still
 	// change hands, an owned one can't).
 	await expect(own.locator('.detail-card-text')).toHaveText(/The Monarch Holdfast a\s+—\s+owned by\s+alice/);
-	await expect(own.locator('.detail-card-text')).not.toContainText(/held by/i);
+	await expect(own.locator('.detail-card-text')).not.toContainText(/held\s+by/i);
 	await shot(bob.page, 'score-updates-held-by');
 
 	// bob and carol are level at the base while alice has claimed: the board draws no tie line, in any round.
@@ -235,7 +235,7 @@ test('a claimed tile reads "held by", and no board line says who is level while 
 	const sheet = sheetOf(bob.page);
 	await expect(sheet.locator('.track-board')).toBeVisible();
 	await expect(sheet.locator('.note.tie')).toHaveCount(0);
-	await expect(sheet).not.toContainText(/level on|Ties go/);
+	await expect(sheet).not.toContainText(/level\s+on|Ties\s+go/);
 
 	// The Play pane's "Rankings ›" row opens the very same sheet, and asks for a fresh board as it does.
 	const numbers = await allNumbers(sheet);
@@ -277,7 +277,7 @@ test('the closing: the podium stays, and its sheet is the final board with the o
 	expect(hasTie, 'the seeded closing no longer has a tie: pick another last claim').toBe(true);
 	await expect(sheet.locator('.note.tie')).toHaveCount(1);
 	await expect(sheet).toContainText('Ties go to whoever finished claiming first.');
-	await expect(sheet).not.toContainText(/are level on/);
+	await expect(sheet).not.toContainText(/are\s+level\s+on/);
 	await animationsDone(alice.page);
 	await shot(alice.page, 'score-updates-closing-sheet');
 	for (const s of Object.values(seats)) await s.ctx.close();

@@ -40,8 +40,7 @@
 		holder?: Pick<Player, 'display_name' | 'token_color' | 'seat_order'> | null;
 	}
 
-	// `state` is destructured to another name: a variable called `state` in scope
-	// turns every `$state(…)` rune into a store subscription.
+	// Renamed: a binding called `state` fails `npm run check` (store_rune_conflict).
 	const { suit, state: hold, holder = null }: Props = $props();
 </script>
 

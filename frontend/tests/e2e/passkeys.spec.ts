@@ -62,7 +62,7 @@ test.describe('passkeys', () => {
 
 		// No password, one passkey, and that passkey can't be removed.
 		await expect(page.getByText('Not set')).toBeVisible();
-		await expect(page.getByText(/^Added /)).toHaveCount(1);
+		await expect(page.getByText(/^Added\s+/)).toHaveCount(1);
 		await expect(page.getByRole('button', { name: 'Remove passkey' })).toHaveAttribute('aria-disabled', 'true');
 		await expect(page.getByText('This is your only way to log in. Add a password before removing it.')).toBeVisible();
 
@@ -73,7 +73,7 @@ test.describe('passkeys', () => {
 		await page.getByRole('button', { name: 'Log in with a passkey' }).click();
 		await page.waitForURL('**/profile');
 		await expect(page.getByText(name, { exact: true })).toBeVisible();
-		await expect(page.getByText(/last used today/)).toBeVisible();
+		await expect(page.getByText(/last\s+used\s+today/)).toBeVisible();
 	});
 
 	test('a device that already holds the passkey says so, and a password frees the last one', async ({ page }) => {

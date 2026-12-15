@@ -34,7 +34,7 @@ test('surrender: tapping the words ticks it; the explanation is on screen; peace
 
 	const surrender = bob.getByRole('checkbox', { name: 'Surrender after this payment' });
 	const explanation = bob.getByText(
-		/After this payment you surrender: each opponent who hasn't surrendered takes one asset/,
+		/After\s+this\s+payment\s+you\s+surrender:\s+each\s+opponent\s+who\s+hasn't\s+surrendered\s+takes\s+one\s+asset/,
 	);
 	const reason = bob.getByText("Doesn't apply when proposing peace.");
 
@@ -94,7 +94,7 @@ test("keep it secret: the preparer ticks it by its words; a watcher's copy shows
 
 	const aliceBox = alice.getByRole('checkbox', { name: 'Keep it secret for now' });
 	await expect(aliceBox).not.toBeChecked();
-	await expect(alice.getByText(/Others won't see the text until you spread it/)).toBeVisible();
+	await expect(alice.getByText(/Others\s+won't\s+see\s+the\s+text\s+until\s+you\s+spread\s+it/)).toBeVisible();
 	await alice.getByText('Keep it secret for now').click();
 	await expect(aliceBox).toBeChecked();
 	await expect(alice.getByText('Hide the rumor under', { exact: true })).toBeVisible();

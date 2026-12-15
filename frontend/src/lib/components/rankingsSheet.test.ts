@@ -47,8 +47,8 @@ const marks = marksOf([
 	{ player_id: 2, category: 'power', mark: 'down', shift: 1 },
 	{ player_id: 3, category: 'knowledge', mark: 'up', shift: 2 },
 ]);
-// A piece is `class="chip …"`: not chip-head or chip-name.
-const pieces = (out: string) => out.match(/class="chip(?: [^"]*)?"/g) ?? [];
+// A piece is `class="rank-piece …"`.
+const pieces = (out: string) => out.match(/class="rank-piece(?: [^"]*)?"/g) ?? [];
 const board = (m: ReturnType<typeof marksOf> | null) =>
 	html(TrackBoard, { players, rankings: now, currentPlayerID: 1, marks: m });
 

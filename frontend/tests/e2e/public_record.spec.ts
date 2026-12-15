@@ -107,7 +107,7 @@ test('Events: a war the server stored as "make" is not shown as a Make', async (
 	const line = lines(page).filter({ hasText: 'Make War' });
 	await expect(line).toHaveCount(1);
 	await expect(line.locator('.status-word')).toHaveCount(0);
-	await expect(line).not.toContainText(/\bMake\b(?! War)/);
+	await expect(line).not.toContainText(/\bMake\b(?!\s+War)/);
 
 	await ctx.close();
 });

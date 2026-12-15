@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { stepFoldersImported } from './stepFolderKit';
 
 /*
  * The four panels of plan panels A (Spread Rumors, Seek Answers, Spread
@@ -27,10 +28,7 @@ const PANELS = [
 
 // A panel that has been split into a frame and one component per step keeps the steps in a
 // folder beside it (`rumors/` for Spread Rumors, `seek/` for Seek Answers). The rules are
-// about what the panel draws, so a panel's source is the frame and every step. A split
-// panel missing from this map passes every rule vacuously, since its frame no longer
-// holds the markup: add its folder here in the PR that splits it, then break one step file
-// per rule (`make bite`) and watch each rule go red.
+// about what the panel draws, so a panel's source is the frame and every step.
 const STEP_FOLDERS: Record<string, string> = {
 	'SpreadRumorsPanel.svelte': 'rumors',
 	'SeekAnswersPanel.svelte': 'seek',
@@ -53,6 +51,12 @@ const ownStyle = (s: string) => [...s.matchAll(/<style>([\s\S]*?)<\/style>/g)].m
 
 describe.each(PANELS)('%s', (name) => {
 	const s = source(name);
+
+	it('is read along with the step folder it imports', () => {
+		const frame = readFileSync(join(__dirname, name), 'utf8');
+		const listed = STEP_FOLDERS[name] ? [STEP_FOLDERS[name]] : [];
+		expect(stepFoldersImported(frame), 'STEP_FOLDERS is out of date').toEqual(listed);
+	});
 
 	it('has no tokens: not migrated marker', () => {
 		expect(s).not.toContain('tokens: not migrated');

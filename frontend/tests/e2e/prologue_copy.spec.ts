@@ -89,7 +89,7 @@ test('choosing: the chooser has their own live screen, everyone else a grey iner
 	await expect(bob.page.getByText('While you wait')).toHaveCount(0);
 	await expect(nudge).toBeVisible();
 	await expect(nudge.locator('xpath=ancestor::*[@data-watching][1]')).toHaveAttribute('data-watching', 'off');
-	await expect(copyOf(alice.page).getByText(/need marginalia/)).toHaveCount(0);
+	await expect(copyOf(alice.page).getByText(/need\s+marginalia/)).toHaveCount(0);
 	expect(await fadeOf(nudge), "the watcher's own row is never faded").toEqual(LIVE);
 
 	// Pressing the grey button does nothing: no claim sheet opens.
@@ -152,7 +152,7 @@ test('choosing: your own claim goes straight to the copy, with no hold on your o
 	// his own, no "Claimed …" line. A short timeout, so a hold would fail it.
 	const copies = bob.page.locator('.prologue-view [data-watching="true"]');
 	await expect(copies).toHaveCount(1, { timeout: 3000 });
-	await expect(bob.page.getByText(/^Claimed Near the Enemy/)).toHaveCount(0);
+	await expect(bob.page.getByText(/^Claimed\s+Near\s+the\s+Enemy/)).toHaveCount(0);
 	expect(await fadeOf(headingText(bob.page))).toEqual(FADED);
 	await expect(alice.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(1);
 	await shot(bob.page, 'own-claim-copy');
@@ -225,7 +225,7 @@ test('choosing: a watcher follows the round as claims land', async ({ browser })
 	for (const s of [alice, bob, carol]) await expect(stepHeading(s.page)).toContainText('Your move');
 	// The round is the title bar's, and the status line holds no round and no count.
 	for (const s of [alice, bob, carol]) await expect(tableTitle(s.page)).toHaveText('Prologue · Round 2');
-	await expect(alice.page.getByText(/Round \d of 3|tiles chosen/)).toHaveCount(0);
+	await expect(alice.page.getByText(/Round\s+\d\s+of\s+3|tiles\s+chosen/)).toHaveCount(0);
 	await expect(alice.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(0);
 
 	// alice claims first: she is a watcher now, of bob (the first still owed); bob and carol are still live.

@@ -88,10 +88,10 @@ is long and flaky when it is short, so ask what the spec is really waiting for:
 
 **Finding and pressing elements:**
 
-- *Text by regex reads the raw DOM text.* Svelte keeps a template's line breaks
-  and tabs inside a text node, so `getByText(/calling higher/)` misses text the
-  screen shows as "calling higher". The string form, `getByText('calling
-  higher')`, normalises whitespace; in a regex, write `\s+` for a space.
+- *Text by regex reads the raw DOM text,* line breaks included: write `\s+` for a
+  space, or pass a string. That goes for `getByText`, `hasText`, `hasNotText`,
+  `toHaveText`, `toContainText` and `getByLabel`. Lint fails a literal space in
+  the first three only.
 - *A player chip is found by its exact name:* `getByRole('button', { name: 'dave',
   exact: true })`. Its retinue button's label also contains the name ("View
   dave's retinue…"), so `{ name: /dave/ }` matches two.

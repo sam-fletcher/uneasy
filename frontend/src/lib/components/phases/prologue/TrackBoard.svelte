@@ -213,7 +213,7 @@
 							{@const move = marks?.get(markKey(c.t.id as RankingCategory, pid))}
 							{@const pts = pointsOf(pid, c.t.id)}
 							{@const sealedHere = pid === currentPlayerID ? (ownSealed[c.t.id] ?? 0) : 0}
-							<div class="chip" class:marked={marks != null}>
+							<div class="rank-piece" class:marked={marks != null}>
 								{#if move}
 									<!-- Secondary ink, at the piece's right edge, out of the flow so
 									     it moves nothing. Named by RankMark, never a bare arrow. -->
@@ -375,8 +375,10 @@
 
 	/* The player in a slot is a game piece, and keeps its box (a piece's warm
 	   border, a piece's corner). */
-	.chip {
+	.rank-piece {
 		flex: 1;
+		/* One height whether or not the piece carries a number. */
+		min-height: var(--size-tap);
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -391,10 +393,10 @@
 	/* The After board's arrow lives in a strip at the right edge (the 20px mark and
 	   a 4px gap each side of it), on every piece of the board, so the name has the
 	   same room whether or not its piece moves. */
-	.chip {
+	.rank-piece {
 		position: relative;
 	}
-	.chip.marked {
+	.rank-piece.marked {
 		padding-right: var(--space-5);
 	}
 	.move-mark {

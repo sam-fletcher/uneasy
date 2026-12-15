@@ -29,6 +29,7 @@
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/doneButton.css';
 	import '#lib/components/shared/statusText.css';
+	import '#lib/components/shared/subHeading.css';
 	import { createExtraPeer, updateAsset, setClosingReady } from '#lib/api/index.js';
 	import type {
 		Player,
@@ -514,16 +515,6 @@
 	.checklist {
 		display: flex;
 		flex-direction: column;
-	}
-
-	/* A sub-heading: a small deep-gold label (12px, uppercase, letter-spaced) that
-	   names one part of the screen. */
-	.sub-heading {
-		margin: 0;
-		color: var(--color-text-gold);
-		font-size: var(--text-label);
-		text-transform: uppercase;
-		letter-spacing: 0.1em;
 	}
 
 	/* ── Blocker bodies ───────────────────────────────────────────────────── */
