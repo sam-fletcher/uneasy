@@ -311,11 +311,11 @@ func TestValidateShakeUpBreakTarget_AllowsBlankAssetWithoutMarginalia(t *testing
 	require.NoError(t, err)
 
 	w := httptest.NewRecorder()
-	assert.True(t, validateShakeUpBreakTarget(ctx, w, q, info, &blank.ID, nil),
+	assert.True(t, validateShakeUpBreakTarget(ctx, w, q, seeded.Game.ID, info, &blank.ID, nil),
 		"a blank target needs no marginalia id")
 
 	w = httptest.NewRecorder()
-	assert.False(t, validateShakeUpBreakTarget(ctx, w, q, info, &written.ID, nil),
+	assert.False(t, validateShakeUpBreakTarget(ctx, w, q, seeded.Game.ID, info, &written.ID, nil),
 		"an asset with notes must still name the marginalia to tear")
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 }

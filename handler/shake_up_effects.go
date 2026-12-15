@@ -133,7 +133,11 @@ func shakeUpTakeAsset(
 	return nil
 }
 
-// validateShakeUpBreakTarget checks an announce-time break target: a marginalia
+// validateShakeUpBreakTarget checks an announce-time break target: the asset must
+// exist, belong to this game, be the option's asset type and not be destroyed (the
+// same checks as a take: shakeUpBreakAsset refuses a spend that fails any of them
+// at commit, and at the base cost a spend can only be committed, so one let through
+// here would hold the game's single open spend for good); a marginalia
 // must be named, exist, belong to the named asset, and still be intact — unless
 // the asset is blank, which names no marginalia because there are none, and
 // where the break destroys the asset outright (D3). It writes the error response
@@ -144,11 +148,29 @@ func validateShakeUpBreakTarget(
 	ctx context.Context,
 	w http.ResponseWriter,
 	q *dbgen.Queries,
+	gameID int64,
 	info gamepkg.ShakeUpOptionInfo,
 	targetAssetID, targetMarginaliaID *int64,
 ) bool {
 	if targetAssetID == nil {
 		respondErr(w, http.StatusBadRequest, "target_asset_id required for "+info.Key)
+		return false
+	}
+	asset, err := q.GetAssetByID(ctx, *targetAssetID)
+	if err != nil {
+		respondLookup(ctx, w, err, http.StatusBadRequest, "target asset not found")
+		return false
+	}
+	if asset.GameID != gameID {
+		respondErr(w, http.StatusBadRequest, "target asset belongs to another game")
+		return false
+	}
+	if want := expectedBreakType(info.Key); asset.AssetType != want {
+		respondErr(w, http.StatusBadRequest, fmt.Sprintf("target must be a %s asset", want))
+		return false
+	}
+	if asset.IsDestroyed {
+		respondErr(w, http.StatusConflict, "asset is destroyed")
 		return false
 	}
 	if targetMarginaliaID == nil {

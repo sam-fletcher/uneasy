@@ -57,7 +57,7 @@ func validateShakeUpAnnounceTarget(
 	// Break options tear one marginalia (the canonical break), so the breaker
 	// must name which one.
 	if info.NeedsMarginalia &&
-		!validateShakeUpBreakTarget(ctx, w, q, info, body.TargetAssetID, body.TargetMarginaliaID) {
+		!validateShakeUpBreakTarget(ctx, w, q, gameID, info, body.TargetAssetID, body.TargetMarginaliaID) {
 		return false
 	}
 	// Take options must target another player's asset of the right type.
