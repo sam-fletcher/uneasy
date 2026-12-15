@@ -34,6 +34,7 @@
 	import type { EndgameMode, EndingVoteEntry, Player } from '#lib/api/index.js';
 	import { castEndingVote, getEndingVote } from '#lib/api/index.js';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
+	import { latestOnly } from '#lib/latestOnly.js';
 	import { EventTypes, TABLE_RESYNCED } from '#lib/ws.js';
 	import { ENDING_MODES, applyVoteCast, endingModeLabel, summariseEndingVote } from '#lib/endgameVote.js';
 	import Chip from '#lib/components/shared/Chip.svelte';
@@ -68,30 +69,34 @@
 	};
 
 	// ── The ballot ────────────────────────────────────────────────────────────
-	// Fetched on mount and after a resync, kept live by endgame.vote_cast broadcasts. Merging is
-	// keyed by player_id because the vote is an upsert: a changed vote replaces
-	// that player's entry rather than adding a second one.
+	// Fetched on mount, after a resync and after every vote event, and patched at once by the event too.
+	// Merging is keyed by player_id because the vote is an upsert: a changed vote replaces that player's
+	// entry rather than adding a second one. Only the newest read lands (lib/latestOnly.ts): an event
+	// sends no read of its own, so each one asks for a new read, and a slower older answer (a resync's, held
+	// up while others voted) is dropped instead of putting the ballot back.
 	let votes = $state<EndingVoteEntry[]>([]);
 	let loadError = $state('');
 	let actionError = $state('');
 	let busy = $state(false);
 
-	async function load() {
-		try {
-			const state = await getEndingVote(gameID);
+	const refresh = latestOnly(
+		() => getEndingVote(gameID),
+		(state) => {
 			votes = state.votes;
 			loadError = '';
-		} catch (e) {
+		},
+		(e) => {
 			loadError = e instanceof Error ? e.message : 'Could not load the vote.';
-		}
-	}
-	onMount(load);
+		},
+	);
+	onMount(refresh);
 
 	// The page's resync too: a vote cast while the socket was away was never broadcast to this phone.
-	useWindowEvents([TABLE_RESYNCED], () => void load());
+	useWindowEvents([TABLE_RESYNCED], () => void refresh());
 	useWindowEvents([EventTypes.EndgameVoteCast], (e) => {
 		const cast = (e as CustomEvent<EndingVoteEntry>).detail;
 		if (cast?.player_id != null) votes = applyVoteCast(votes, cast);
+		void refresh(); // what the event does not say: a vote made while this phone was between sockets
 	});
 
 	const summary = $derived(summariseEndingVote({ votes, players, currentPlayerID }));
@@ -109,12 +114,14 @@
 		actionError = '';
 		try {
 			const state = await castEndingVote(gameID, mode);
-			// The route answers with the whole ballot, so a client that missed a
-			// broadcast catches up here. The last vote also resolves the game's
-			// ending mode and completes the deferred row advance server-side; the
+			// The route answers with the whole ballot as it was when this vote was cast, which another
+			// vote's event may have moved on from: only the viewer's own entry is theirs to apply from it
+			// (nobody else changes it), and the read after it catches the rest up. The last vote also
+			// resolves the game's ending mode and completes the deferred row advance server-side; the
 			// row_state.changed that follows swaps this panel away.
-			votes = state.votes;
-			loadError = '';
+			const mine = state.votes.find((v) => v.player_id === currentPlayerID);
+			if (mine) votes = applyVoteCast(votes, mine);
+			void refresh();
 		} catch (e) {
 			actionError = e instanceof Error ? e.message : 'Could not record your vote.';
 		} finally {

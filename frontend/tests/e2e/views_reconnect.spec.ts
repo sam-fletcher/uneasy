@@ -1,8 +1,16 @@
 import { test, expect, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, openPane, stepHeading } from './helpers';
 import { PHONE, playerContext, seedGame } from './helpers/endgame';
-import { closeContextsAfterEach, declareWar, revealFaces, runScene, seedWarGame } from './helpers/make_war';
-import { bringBack, cutSocket, openSockets, watchSockets } from './helpers/sockets';
+import {
+	closeContextsAfterEach,
+	declareWar,
+	revealFaces,
+	runScene,
+	seedWarGame,
+	warAtCostRow,
+	type WarGame,
+} from './helpers/make_war';
+import { bringBack, cutSocket, failableReads, failNext, holdReads, openSockets, watchSockets } from './helpers/sockets';
 
 // A phone that slept through a move must show it once the socket is back, without a reload. The socket
 // replays nothing after a reconnect: the table page reads its own data again and announces it
@@ -57,6 +65,54 @@ test('a vote cast while the socket was down shows in the ending vote once it is 
 	await Promise.all([aliceCtx.close(), bobCtx.close(), carolCtx.close()]);
 });
 
+test('a slow read after a reconnect does not erase the votes cast while it was out', async ({ browser }) => {
+	const seeded = await seedGame({ phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 7 });
+	track(seeded.game_id);
+	const id = seeded.game_id;
+	const [aliceCtx, bobCtx, carolCtx] = await Promise.all(
+		['alice', 'bob', 'carol'].map((n) => playerContext(browser, n)),
+	);
+	const scene = await aliceCtx.request.post(`/api/tables/${id}/scenes`, {
+		data: { situation: 'A quiet moment.', location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [] },
+	});
+	expect(scene.status(), `scene: ${await scene.text()}`).toBe(201);
+	const end = await aliceCtx.request.post(`/api/tables/${id}/end-scene`, {
+		data: { record_line: 'The scene closes.' },
+	});
+	expect(end.ok(), `end-scene: ${await end.text()}`).toBeTruthy();
+	expect((await aliceCtx.request.post(`/api/tables/${id}/pass-focus`)).ok()).toBeTruthy();
+
+	const bob = await bobCtx.newPage();
+	await bob.clock.install();
+	await watchSockets(bob);
+	const held = await holdReads(bob, /\/ending-vote$/);
+	await bob.goto(`/table/${id}`);
+	await expect.poll(() => openSockets(bob)).toBe(1);
+	const standing = bob.locator('.endgame-vote .standing');
+	await expect(standing).toContainText('0 of 3 votes in');
+
+	// The phone wakes: the resync's read of the ballot is answered (no votes yet) and held up on the way.
+	await cutSocket(bob);
+	held.arm(true);
+	await bringBack(bob);
+	await expect.poll(() => held.held(), { timeout: 15_000 }).toBe(1);
+	held.arm(false);
+
+	// Meanwhile carol votes (an event, with the socket back) and bob votes (his own answer).
+	const cast = await carolCtx.request.post(`/api/tables/${id}/ending-vote`, { data: { mode: 'explosive_finale' } });
+	expect(cast.ok(), 'carol votes').toBeTruthy();
+	await bob.getByRole('button', { name: 'Explosive Finale' }).click();
+	await expect(standing).toContainText('2 of 3 votes in');
+
+	// The old answer arrives last: it must not put the ballot back to nobody's votes.
+	held.release();
+	await bob.waitForTimeout(500);
+	await expect(standing).toContainText('2 of 3 votes in');
+	await expect(bob.locator('.mode', { hasText: 'Explosive Finale' })).toContainText('Your vote');
+
+	await Promise.all([aliceCtx.close(), bobCtx.close(), carolCtx.close()]);
+});
+
 test('a face handed in while the socket was down shows in the delay vote once it is back', async ({ browser }) => {
 	const g = await seedWarGame(browser, PHONE);
 	track(g.gameID);
@@ -73,4 +129,158 @@ test('a face handed in while the socket was down shows in the delay vote once it
 
 	await bringBack(bob);
 	await expect(count).toBeVisible({ timeout: 15_000 });
+});
+
+// ── The wars ──────────────────────────────────────────────────────────────────
+// The Main Event reads the wars when the row changes and on a war event, and a reconnect that finds the row
+// where it was read nothing. A peace proposed while the phones slept left all three drawing "Pay the cost of
+// battle" where a fresh page says "Vote on the peace proposal".
+
+/** alice and carol against bob, the cost of battle owed (carol pays first); every seat on a page whose socket can be cut. */
+async function warTable(browser: import('@playwright/test').Browser, failReads = false) {
+	const g: WarGame = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	await warAtCostRow(g, { joins: [['carol', 1]], faces: { alice: 2, bob: 3, carol: 1 } });
+	const pages: Page[] = [];
+	for (const n of ['alice', 'bob', 'carol'] as const) {
+		const page = await g.ctx[n].newPage();
+		await page.clock.install();
+		await watchSockets(page);
+		if (failReads) await failableReads(page, /\/wars$/);
+		await page.goto(`/table/${g.gameID}`);
+		await expect.poll(() => openSockets(page)).toBe(1);
+		await expect(stepHeading(page)).toContainText('Pay the cost of battle');
+		pages.push(page);
+	}
+	/** carol, who pays first, proposes peace over the API, which no sleeping page hears. */
+	const proposePeace = async () => {
+		const res = await g.ctx.carol.request.post(`/api/plans/${g.planID}/propose-peace`, { data: { terms: 'A pause.' } });
+		expect(res.ok(), `propose-peace: ${await res.text()}`).toBeTruthy();
+	};
+	return { g, pages, proposePeace };
+}
+
+test('a peace proposed while the sockets were down shows as the vote on every phone once they are back', async ({
+	browser,
+}) => {
+	const { pages, proposePeace } = await warTable(browser);
+	for (const p of pages) await cutSocket(p);
+	await proposePeace();
+	for (const p of pages) await expect(stepHeading(p)).toContainText('Pay the cost of battle'); // nothing could reach them
+	for (const p of pages) await bringBack(p);
+	for (const p of pages) {
+		await expect(stepHeading(p)).toContainText('Vote on the peace proposal', { timeout: 15_000 });
+		await expect(stepHeading(p)).not.toContainText('Pay the cost of battle');
+	}
+});
+
+test('a read of the wars that fails after a reconnect leaves the band as it was', async ({ browser }) => {
+	const { pages } = await warTable(browser, true);
+	const bob = pages[1];
+	const band = bob.getByRole('button', { name: /war on/ });
+	await expect(band.first()).toBeVisible();
+	await cutSocket(bob);
+	// The resync's read of the wars fails, and so does the retry that follows it.
+	await failNext(bob, 2);
+	await bringBack(bob);
+	await expect.poll(() => bob.evaluate(() => window.__failLeft), { timeout: 15_000 }).toBe(0);
+	await expect(band.first()).toBeVisible();
+});
+
+test('a read of the wars that fails after a reconnect is asked again by itself', async ({ browser }) => {
+	const { pages, proposePeace } = await warTable(browser, true);
+	const bob = pages[1];
+	await cutSocket(bob);
+	await proposePeace();
+	await failNext(bob, 1); // the resync's read fails; the retry a few seconds on finds the proposal
+	await bringBack(bob);
+	await expect(stepHeading(bob)).toContainText('Vote on the peace proposal', { timeout: 15_000 });
+});
+
+test('a read of the delay vote that fails after a reconnect is asked again, and its message goes once one succeeds', async ({
+	browser,
+}) => {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	await runScene(g);
+	await declareWar(g);
+	const page = await g.ctx.bob.newPage();
+	await page.clock.install();
+	await watchSockets(page);
+	await failableReads(page, /\/reveals\/\d+$/);
+	await page.goto(`/table/${g.gameID}`);
+	await expect.poll(() => openSockets(page)).toBe(1);
+	await expect(page.getByRole('button', { name: 'Pick 2' })).toBeVisible({ timeout: 10_000 });
+
+	await cutSocket(page);
+	await revealFaces(g, { alice: 2 });
+	await failNext(page, 1); // the resync's read fails; the retry a few seconds on finds alice's face
+	await bringBack(page);
+	await expect(page.getByText('1 of 2 submitted.')).toBeVisible({ timeout: 15_000 });
+	await expect(page.getByText(/Could\s+not\s+reach\s+the\s+server/)).toHaveCount(0);
+});
+
+// ── Views that are current after a reconnect, pinned ─────────────────────────────
+// Each reads again after a reconnect by something other than a listener of its own (the page's resync
+// reassigns what they draw from). A change that leaves the row, the step and the plan as they were is
+// the one that would show a gap, so these make that change over the API while the phone is quiet.
+
+test("a leverage die added to another player's roll while the socket was down shows on the sleeper's roll once it is back", async ({
+	browser,
+}) => {
+	const seeded = await seedGame({ phase: 'shake_up', players: ['alice', 'bob', 'carol'] });
+	track(seeded.game_id);
+	const name = (id: number) => seeded.players.find((p) => p.id === id)!.display_name;
+	const ctxs = Object.fromEntries(
+		await Promise.all(['alice', 'bob', 'carol'].map(async (n) => [n, await playerContext(browser, n)] as const)),
+	);
+	const st = await (await ctxs.alice.request.get(`/api/tables/${seeded.game_id}/shake-up`)).json();
+	const roller = name(st.current_roller_id);
+	const watcher = Object.keys(ctxs).find((n) => n !== roller)!;
+	const page = await sleeper(ctxs[watcher], seeded.game_id);
+	const roll = page.getByRole('region', { name: 'Dice roll' });
+	await expect(roll).toBeVisible({ timeout: 10_000 });
+	const before = await roll.innerHTML(); // the markup, not the text: a leveraged asset's mark is in it
+
+	await cutSocket(page);
+	// The roller spends an asset's leverage on the open roll: a die is added, and no step or plan moves.
+	const assets = (await (await ctxs[roller].request.get(`/api/tables/${seeded.game_id}/assets`)).json()).assets as {
+		id: number;
+		owner_id: number;
+		is_leveraged: boolean;
+		is_destroyed: boolean;
+	}[];
+	const mine = assets.find((a) => a.owner_id === st.current_roller_id && !a.is_leveraged && !a.is_destroyed)!;
+	const lev = await ctxs[roller].request.post(`/api/rolls/${st.open_roll_id}/leverage`, {
+		data: { asset_id: mine.id },
+	});
+	expect(lev.ok(), `leverage: ${await lev.text()}`).toBeTruthy();
+	expect(await roll.innerHTML()).toBe(before); // nothing could reach it
+
+	await bringBack(page);
+	// A page loaded fresh now is the standard: the woken one must come to draw the same.
+	const freshPage = await ctxs[watcher].newPage();
+	await freshPage.goto(`/table/${seeded.game_id}`);
+	const freshRoll = freshPage.getByRole('region', { name: 'Dice roll' });
+	await expect(freshRoll).toBeVisible({ timeout: 10_000 });
+	const standard = await freshRoll.innerHTML();
+	expect(standard, 'the leverage is in the markup').not.toBe(before);
+	await expect.poll(() => roll.innerHTML(), { timeout: 15_000 }).toBe(standard);
+	await Promise.all(Object.values(ctxs).map((c) => c.close()));
+});
+
+test('a chat message sent while the socket was down is in the sleeper’s chat once it is back', async ({ browser }) => {
+	const seeded = await seedGame({ phase: 'shake_up', players: ['alice', 'bob', 'carol'] });
+	track(seeded.game_id);
+	const [aliceCtx, bobCtx] = await Promise.all(['alice', 'bob'].map((n) => playerContext(browser, n)));
+	const bob = await sleeper(bobCtx, seeded.game_id);
+	await cutSocket(bob);
+	const sent = await aliceCtx.request.post(`/api/tables/${seeded.game_id}/posts`, {
+		data: { body: 'While you were away, the carriage turned back.' },
+	});
+	expect(sent.ok(), `post: ${await sent.text()}`).toBeTruthy();
+	await bringBack(bob);
+	await openPane(bob, 'Chat');
+	await expect(bob.getByText('While you were away, the carriage turned back.')).toBeVisible({ timeout: 15_000 });
+	await Promise.all([aliceCtx.close(), bobCtx.close()]);
 });

@@ -9,12 +9,13 @@
 -->
 <script lang="ts">
 	import './planPanel.css';
-	import { onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import { submitReveal, type Player, type SimultaneousReveal } from '#lib/api/index.js';
 	import { loadReveal } from './revealLoad';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
 	import { useLandRead } from '#lib/handOffContext.js';
 	import { REVEAL_EVENTS, TABLE_RESYNCED } from '#lib/ws.js';
+	import { retryOnce } from '#lib/retryOnce.js';
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import ToneMark from '#lib/components/shared/ToneMark.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
@@ -93,6 +94,9 @@
 		),
 	);
 	let busy = $state(false);
+	// Two lifetimes: what a failed read says goes when a read succeeds; what a failed submit says stays
+	// until the player acts again.
+	let loadError = $state('');
 	let error = $state('');
 
 	/** The wire value for "revealed no die". */
@@ -123,7 +127,7 @@
 	/** Reads the reveal, and resolves once it is on the page. A delay vote found closed is a step the row
 	 *  state is about to take away (the plan has its row, the turn passes on), so the faces turned up wait
 	 *  for it with everything else of the hand-off (lib/handOff.ts, `endsVote`): the vote stays as it was. */
-	async function refresh() {
+	async function read() {
 		try {
 			const loaded = await loadReveal(revealID);
 			if (loaded == null) return;
@@ -141,9 +145,20 @@
 					},
 				}),
 			);
+			loadError = '';
+			retry.succeeded();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Failed to load reveal';
+			loadError = e instanceof Error ? e.message : 'Failed to load reveal';
+			retry.failed();
 		}
+	}
+	// A failed read is asked again once, a moment later (lib/retryOnce); every outside reason to read (an
+	// event, a resync, the player's own submit) makes that budget whole again.
+	const retry = retryOnce(() => void read(), 3000);
+	onDestroy(() => retry.destroy());
+	function refresh() {
+		retry.fresh();
+		return read();
 	}
 
 	async function submit() {
@@ -255,6 +270,7 @@
 		{/if}
 	{/if}
 
+	{#if loadError}<ErrorText message={loadError} />{/if}
 	{#if error}<ErrorText message={error} />{/if}
 </div>
 

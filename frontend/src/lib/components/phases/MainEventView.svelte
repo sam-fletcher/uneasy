@@ -15,7 +15,8 @@
 	import { useLandRead, useReadAhead } from '#lib/handOffContext.js';
 	import { loadPanel, loadedPanel } from '#lib/components/plans/registry.js';
 	import { inSendOrder } from '#lib/handOff.js';
-	import { WAR_EVENTS } from '#lib/ws.js';
+	import { TABLE_RESYNCED, WAR_EVENTS } from '#lib/ws.js';
+	import { retryOnce } from '#lib/retryOnce.js';
 	import {
 		activeWarPlans,
 		dedupeWars,
@@ -67,7 +68,7 @@
 	import EndgameVotePanel from '#lib/components/EndgameVotePanel.svelte';
 	import { mainEventWaitingOn, type WaitingOnState } from '#lib/waitingOn.js';
 	import { rollCopyOf } from '#lib/rollFooter.js';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { stepHeading } from '#lib/stepHeading.js';
 	import { copyGuard } from '#lib/copyGuard.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
@@ -178,14 +179,28 @@
 	// holding the row, whose panel must not go with it.
 	let gateWars = $state<WarStateResponse[]>([]);
 	const warReads = inSendOrder(useLandRead());
-	async function refreshWars() {
+	// A failed read of the list after a resync is asked again once, a moment later (lib/retryOnce), counted
+	// from the last success or the last outside reason to read; and it leaves the band and the sheet as they
+	// were. A waking phone is when a read is likeliest to fail, and its band was drawn from a list that
+	// was right a moment ago. `keep` is the resync's own wish: any other failed read empties them (below).
+	let keepOnFailure = false;
+	const retry = retryOnce(() => void refreshWars(keepOnFailure, true), 3000);
+	onDestroy(() => retry.destroy());
+	async function refreshWars(keep = false, isRetry = false) {
+		if (!isRetry) {
+			keepOnFailure = keep;
+			retry.fresh();
+		}
 		const landRead = warReads();
 		const data = await listWars(game.id).catch(() => null);
-		// A failed list empties the band, and closes its sheet for good (lib/warGate, keepOpenWar).
 		if (!data) {
-			landRead({ apply: () => (wars = []) });
+			// By default a failed list empties the band, and closes its sheet for good (lib/warGate, keepOpenWar).
+			// Still landed (a no-op when it keeps them), so that it takes its place in the hand-off's send order.
+			landRead({ apply: () => (keep ? undefined : (wars = [])) });
+			if (keep) retry.failed();
 			return;
 		}
+		retry.succeeded();
 		const next = dedupeWars(data.wars);
 		// The list drops a war that has ended with nothing left to take: its panel goes with it,
 		// which may have to wait for the row state (lib/handOff).
@@ -233,6 +248,13 @@
 		void refreshWars(); /* catches its own errors */
 	}
 	useWindowEvents(WAR_EVENTS, onWarEvent);
+	// The page's resync too: a war's proposal, join or surrender made while the socket was away was never
+	// broadcast to this phone, and nothing else here reads the wars again when the row has not moved. Through
+	// the same read as the events, so it keeps to the hand-off's rules (`inSendOrder`, `endsWar`) next to the
+	// page's own read-ahead on the same resync.
+	useWindowEvents([TABLE_RESYNCED], () => {
+		void refreshWars(true); /* catches its own errors */
+	});
 	// Refresh when the row changes — outstanding-cost computation is per-row.
 	// This effect also covers the initial mount, so there is no onMount fetch
 	// beside it; having both meant every table load fetched /wars twice.
@@ -240,8 +262,9 @@
 	// Guarded on the row *value* rather than just re-running: `game` is
 	// reassigned wholesale on every resync (see the table page's loadGameState),
 	// so an unguarded effect refetches on every reconnect — including the one a
-	// phone fires each time it wakes — even when the row never moved. War
-	// events still force an unguarded refresh through onWarEvent above.
+	// phone fires each time it wakes — even when the row never moved. So a reconnect
+	// does not read the wars here: the war events do, and so does the page's resync
+	// (TABLE_RESYNCED above), which is what finds a change made while the socket was away.
 	let lastWarsRow = -1;
 	$effect(() => {
 		// Both reads stay outside the early returns so the effect's dependencies

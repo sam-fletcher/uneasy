@@ -93,3 +93,25 @@ export const failNext = (page: Page, count: number) =>
 	page.evaluate((n) => {
 		window.__failLeft = n;
 	}, count);
+
+/**
+ * Holds the answers to matching GETs back, the way roll_held_reads.spec.ts does: the server answers when the
+ * request is made, and the page hears the answer only when `release` lets it, so the answer is older than
+ * whatever happens meanwhile. Not armed until `arm(true)`; POSTs are never held.
+ */
+export async function holdReads(page: Page, urlPattern: RegExp) {
+	const waiting: (() => void)[] = [];
+	let armed = false;
+	await page.route(urlPattern, async (route) => {
+		if (!armed || route.request().method() !== 'GET') return route.continue();
+		const answer = await route.fetch();
+		await new Promise<void>((open) => waiting.push(open));
+		await route.fulfill({ response: answer });
+	});
+	return {
+		arm: (on: boolean) => (armed = on),
+		held: () => waiting.length,
+		/** Lets the oldest held answer through. */
+		release: () => waiting.shift()?.(),
+	};
+}
