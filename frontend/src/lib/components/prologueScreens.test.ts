@@ -547,6 +547,21 @@ describe('the standings recap (shared with the end screen)', () => {
 		expect(css.find((d) => d.selector === '.record-pair' && d.prop === 'display')?.value).toBe('flex');
 		expect(css.find((d) => d.selector === '.record-row' && d.prop === 'flex')?.value).toBe('1');
 	});
+
+	it('Laws and Rumors sit between the board and the player rows', () => {
+		const out = html(StandingsRecap, {
+			...props,
+			onOpenRetinue: () => {},
+			onOpenLaws: () => {},
+			onOpenRumors: () => {},
+		});
+		const board = out.indexOf('rank 1, unclaimed');
+		const record = out.indexOf('record-pair');
+		const firstPlayer = out.indexOf('View your retinue');
+		expect(board).toBeGreaterThan(-1);
+		expect(record).toBeGreaterThan(board);
+		expect(firstPlayer).toBeGreaterThan(record);
+	});
 });
 
 describe('one heading per screen, and the screen is ordered by its decision', () => {

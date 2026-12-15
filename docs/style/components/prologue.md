@@ -105,8 +105,9 @@ Round 8 boards. What they decide:
   2026-12-11). A claimed tile's row names the asset the claim made and "— owned by alice", no number;
   its card rows read "— held by alice" (a held asset can still change hands, an owned one can't). The
   category heading names the tracks its cards feed and carries no number.
-- **The recap is shared.** `shared/StandingsRecap.svelte`: a board, a row per
-  player with their assets by type and a ›, and Laws and Rumors as two › rows.
+- **The recap is shared.** `shared/StandingsRecap.svelte`: a board, Laws and Rumors
+  as two › rows (between the board and the players, owner 2026-12-15), then a row per player with their
+  assets by type and a ›.
 
 `prologueScreens.test.ts` checks what these emit, and that no screen draws a
 heading; `tests/e2e/prologue_screens.spec.ts` reads the painted result.
