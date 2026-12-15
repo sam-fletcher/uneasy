@@ -1,5 +1,6 @@
-import { test, expect } from './fixtures';
-import { afterTwoFrames, cleanupGameAfterEach, visitTable } from './helpers';
+import { test, expect, type Page } from './fixtures';
+import { afterTwoFrames, cleanupGameAfterEach, reloadTable, visitTable } from './helpers';
+import { closeContextsAfterEach, seedWarGame, warAtCostRow } from './helpers/make_war';
 import { playShakeUpToEnd, playerContext, seedGame } from './helpers/endgame';
 import { seedPrologueChoosing } from './helpers/prologue_claim';
 
@@ -7,11 +8,14 @@ import { seedPrologueChoosing } from './helpers/prologue_claim';
 // something is ABSENT: "no such section" is true of a page that has drawn nothing yet. These
 // specs show it holds where it is used and that it waits when it must.
 //
-// The landmark has to exist for every phase and every width a spec opens, or `visitTable` would
-// time out where the table is perfectly fine. And it has to be the first load, not anything
-// earlier, or an absence check straight after it would still pass for nothing.
+// It has to return for every phase and every width a spec opens, or it would time out where the
+// table is perfectly fine. And it has to wait for every read the table makes, not only the first
+// load: the phase views read more once they mount (the Prologue's tiles, a war's cost form, the
+// Shake-Up's leverage), so an absence check straight after a first-load wait still passes for
+// nothing. The hold tests below hold each read in turn and show `visitTable` waits for it.
 
 const track = cleanupGameAfterEach();
+closeContextsAfterEach();
 
 const WIDTHS = [375, 900, 1400]; // phone, two columns, three columns (lib/breakpoints)
 
@@ -77,46 +81,119 @@ test('shake-up and ended: drawn when visitTable returns, at every width', async 
 	await drawnAtEveryWidth(browser, 'carol', seeded.game_id, 'ended');
 });
 
-// Two reads the page makes at first load, in this order: the game and its players (the player row
-// fills), then the plans (the open step's heading draws). Holding either one shows `visitTable` waits
-// for it: holding the first shows the player row is a landmark, holding the second shows it is not
-// enough alone and that "Loading…" gone is what covers the rest.
-for (const [held, why] of [
-	['state', 'the game and its players'],
-	['plans', 'the plans, after the player row has filled'],
-] as const) {
-	test(`it waits for the first load: ${why} are held, and an absence check right after it cannot pass early`, async ({
-		browser,
-	}) => {
-		const seeded = await seedGame({ phase: 'main_event', players: ['alice', 'bob', 'carol'] });
-		track(seeded.game_id);
-		const ctx = await playerContext(browser, 'alice');
-		const page = await ctx.newPage();
+/** An /api read as the spec names it: ids are stars, the query is dropped. */
+const readKey = (url: string) => new URL(url).pathname.replace(/\d+/g, '*');
+const isApiRead = (method: string, url: string) => method === 'GET' && new URL(url).pathname.startsWith('/api/');
 
+/** The reads the table makes when `who` opens it: what a spec's `visitTable` has to wait for. */
+async function readsOnOpening(browser: Parameters<typeof playerContext>[0], who: string, gameID: number) {
+	const ctx = await playerContext(browser, who);
+	const page = await ctx.newPage();
+	const keys = new Set<string>();
+	page.on('request', (r) => {
+		if (isApiRead(r.method(), r.url())) keys.add(readKey(r.url()));
+	});
+	await visitTable(page, gameID);
+	await ctx.close();
+	// Not held: the account read (without it nothing draws at all, so holding it proves nothing about the
+	// phase), and /laws and /rumors, which a table with laws or rumors reads again for its "seen" markers
+	// after a 500ms beat (routes/table/[id]/+page.svelte). A timer starts that read, not a mount, and it
+	// only moves a dot, so visitTable (which sees what starts within two frames) leaves it be.
+	return [...keys].filter((k) => k !== '/api/accounts/me' && !/\/(laws|rumors)$/.test(k)).sort();
+}
+
+/**
+ * Holds each of the table's reads in turn, and shows `open` (visitTable or reloadTable) has not
+ * returned while it is held, and has once it is released. A read that starts on mount is held
+ * only after the page asks for it, so the check is made once the hold has caught a request.
+ */
+async function waitsForEachRead(
+	browser: Parameters<typeof playerContext>[0],
+	who: string,
+	gameID: number,
+	open: (page: Page, gameID: number) => Promise<void>,
+	{ reads, before }: { reads?: string[]; before?: (page: Page, gameID: number) => Promise<void> } = {},
+) {
+	const held = reads ?? (await readsOnOpening(browser, who, gameID));
+	expect(held.length, 'the table makes reads').toBeGreaterThan(0);
+	const ctx = await playerContext(browser, who);
+	const page = await ctx.newPage();
+	for (const key of held) {
+		await before?.(page, gameID); // before the hold, so a reload has a table to reload
 		let release!: () => void;
 		const hold = new Promise<void>((resolve) => (release = resolve));
-		await page.route(`**/api/tables/*/${held}`, async (route) => {
-			await hold;
-			await route.continue();
-		});
+		let caught = false;
+		await page.route(
+			(url) => readKey(url.href) === key,
+			async (route) => {
+				if (!isApiRead(route.request().method(), route.request().url())) return route.fallback();
+				caught = true;
+				await hold;
+				await route.fallback();
+			},
+		);
 		let opened = false;
-		const opening = visitTable(page, seeded.game_id).then(() => (opened = true));
-		await expect(page.locator('.center-message', { hasText: 'Loading…' })).toBeVisible();
-		// With only the plans held the player row has filled already, so the row alone proves nothing.
-		if (held === 'plans')
-			await expect(page.getByRole('navigation', { name: 'Players' }).getByRole('button').first()).toBeVisible();
-		await afterTwoFrames(page); // whatever visitTable was about to do has had its chance
-
-		// This is the check that used to pass early: the step's heading is "absent", and it is, because
-		// the table has drawn nothing. A plain `goto` would have handed the spec over right here.
-		await expect(page.locator('.step-heading')).toHaveCount(0);
-		expect(opened, `visitTable has not returned while ${why} are held`).toBe(false);
-
+		const opening = open(page, gameID).then(() => (opened = true));
+		await expect.poll(() => caught, { message: `${key} was asked for` }).toBe(true);
+		await afterTwoFrames(page); // whatever `open` was about to do has had its chance
+		expect(opened, `${key} is held: the open has not returned`).toBe(false);
 		release();
 		await opening;
-		expect(
-			await page.locator('.step-heading').count(),
-			'the heading is on the page as visitTable returns',
-		).toBeGreaterThan(0);
-	});
+		await page.unroute((url) => readKey(url.href) === key).catch(() => {});
+	}
+	await ctx.close();
 }
+
+// Each phase's reads, held one at a time. The first-load ones (the game, the plans) are held too: they are
+// what the table's "Loading…" waits for. The ones the Prologue, a war and the Shake-Up make on mounting are
+// what `visitTable` used to return before.
+
+test('lobby: visitTable waits for each read the table makes', async ({ browser }) => {
+	const host = await playerContext(browser, 'alice');
+	const { game } = await (await host.request.post('/api/tables')).json();
+	track(game.id);
+	await waitsForEachRead(browser, 'alice', game.id, visitTable);
+});
+
+test('prologue: visitTable waits for each read, mid-round and closing', async ({ browser }) => {
+	const choosing = await seedPrologueChoosing(['alice', 'bob', 'carol'], { round: 2, claims: 1 });
+	track(choosing.gameID);
+	await waitsForEachRead(browser, 'bob', choosing.gameID, visitTable);
+	const closing = await seedGame({ phase: 'prologue_closing', players: ['alice', 'bob', 'carol'] });
+	track(closing.game_id);
+	await waitsForEachRead(browser, 'carol', closing.game_id, visitTable);
+});
+
+test('main event: visitTable waits for each read the table makes', async ({ browser }) => {
+	const seeded = await seedGame({ phase: 'main_event', players: ['alice', 'bob', 'carol'] });
+	track(seeded.game_id);
+	await waitsForEachRead(browser, 'alice', seeded.game_id, visitTable);
+});
+
+test('a war at its cost row: visitTable waits for the wars and the war-state', async ({ browser }) => {
+	const g = await seedWarGame(browser);
+	track(g.gameID);
+	await warAtCostRow(g);
+	const reads = await readsOnOpening(browser, 'bob', g.gameID);
+	for (const key of ['/api/tables/*/wars', '/api/plans/*/war-state'])
+		expect(reads, `a war's table reads ${key}`).toContain(key);
+	await waitsForEachRead(browser, 'bob', g.gameID, visitTable, { reads });
+});
+
+test('shake-up: visitTable waits for each read the table makes', async ({ browser }) => {
+	const seeded = await seedGame({ phase: 'shake_up', players: ['alice', 'bob', 'carol'] });
+	track(seeded.game_id);
+	await waitsForEachRead(browser, 'bob', seeded.game_id, visitTable);
+});
+
+// A reload is an open like any other: the same holds, through reloadTable.
+test('reloadTable waits for each read as well', async ({ browser }) => {
+	const choosing = await seedPrologueChoosing(['alice', 'bob', 'carol'], { round: 2, claims: 1 });
+	track(choosing.gameID);
+	const reads = (await readsOnOpening(browser, 'bob', choosing.gameID)).filter((k) => k.includes('/prologue/'));
+	expect(reads.length, 'the Prologue has reads of its own').toBeGreaterThan(0);
+	await waitsForEachRead(browser, 'bob', choosing.gameID, (page) => reloadTable(page), {
+		reads,
+		before: visitTable,
+	});
+});

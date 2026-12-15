@@ -1,4 +1,4 @@
-import { test, expect, tableDeleted, type APIRequestContext, type Page } from './fixtures';
+import { test, expect, tableDeleted, type APIRequestContext, type Page, type Request } from './fixtures';
 import { THREE_COLUMN_PX, TWO_COLUMN_PX } from '../../src/lib/breakpoints';
 
 /**
@@ -44,39 +44,83 @@ export function cleanupGameAfterEach(): (gameId: number) => void {
 	};
 }
 
+/** The `/api` GETs each page has started and not yet seen finish. See `tableDrawn`. */
+const readsInFlight = new WeakMap<Page, Set<Request>>();
+
+/** Starts counting this page's `/api` reads (once). It must run before the navigation, or the
+ *  reads that navigation starts are not counted. */
+function trackReads(page: Page): Set<Request> {
+	const known = readsInFlight.get(page);
+	if (known) return known;
+	const open = new Set<Request>();
+	readsInFlight.set(page, open);
+	const isRead = (r: Request) => r.method() === 'GET' && new URL(r.url()).pathname.startsWith('/api/');
+	page.on('request', (r) => {
+		if (isRead(r)) open.add(r);
+	});
+	const done = (r: Request) => void open.delete(r);
+	page.on('requestfinished', done);
+	page.on('requestfailed', done);
+	return open;
+}
+
 /**
- * Waits until the table page has drawn from its first load, whatever the phase or the
- * viewer. Call it before any check that something is ABSENT: "no such section" is true
- * of a page that has drawn nothing yet, so it passes for nothing (the parting spec
- * passed that way until a quick page drew the section it denied).
+ * Waits until the table page has drawn: it is up, and every read it has made is answered.
+ * Call it (or `visitTable`) before any check that something is ABSENT: "no such section"
+ * is true of a page that has drawn nothing yet, so it passes for nothing (the parting
+ * spec passed that way until a quick page drew the section it denied).
  *
- * Two steps, both needed:
+ * Three steps, each needed:
  *  1. A seat in the player row. It is on every table page at every width and in every
- *     phase (lobby, Prologue, Main Event, Shake-Up, ended) and is filled from the first
- *     load, never before it: the page is client-drawn, so until then the row is empty.
- *     This is the proof the page has mounted at all.
- *  2. "Loading…" gone. The page shows it until the whole first load has landed (the
- *     game, then the plans, the record, the roll and the chat), and a full navigation
- *     starts with no snapshot to draw from (`#lib/pageCache` holds one only for a
- *     client-side return to a table). Absent is meaningful here because step 1 showed
- *     the page is up: it would still be on screen if the load were not done.
+ *     phase, and is filled from the first load, never before it: the page is client-drawn,
+ *     so until then the row is empty. This is the proof the page has mounted at all.
+ *  2. "Loading…" gone: the first load (the game, the plans, the record, the roll, the
+ *     chat) has landed. A full navigation starts with no snapshot to draw from
+ *     (`#lib/pageCache` holds one only for a client-side return to a table).
+ *  3. No `/api` read in flight, across two frames. The phase views read more once they
+ *     mount (the Prologue's tiles, a war's cost form, the Shake-Up's leverage), after
+ *     "Loading…" has gone, so steps 1 and 2 alone return while they are still drawing.
+ *     A read that starts on mount starts within a frame or two of the one that caused it,
+ *     so each time none is in flight the page gets two frames and is looked at again: a
+ *     read that chains another is waited out. Not `networkidle`, which waits 500ms of
+ *     quiet on every open. The two frames cost about 30ms; what it waits on is the reads.
  *
- * It is not for a table that is meant to fail to load (a refused or held fetch, a seat
- * that does not exist): use `page.goto` there.
+ * What it cannot see: a read that starts later than two frames after the last one ended
+ * (a timer, a retry), and anything drawn from the socket rather than a read. A spec that
+ * checks something absent after a socket message waits for that message itself.
+ *
+ * It is not for a table that is meant to fail to load or to be slow (a refused, failed
+ * or held read, a seat that does not exist): a read held on purpose never finishes, so
+ * this would wait for it. Use `page.goto` there, and say why beside it.
  */
 export async function tableDrawn(page: Page): Promise<void> {
+	const reads = trackReads(page);
 	await expect(page.getByRole('navigation', { name: 'Players' }).getByRole('button').first()).toBeVisible();
 	await expect(page.locator('.center-message', { hasText: 'Loading…' })).toHaveCount(0);
+	await expect
+		.poll(
+			async () => {
+				if (reads.size > 0) return false;
+				await afterTwoFrames(page);
+				return reads.size === 0;
+			},
+			{ message: 'the table has made reads that are not answered yet' },
+		)
+		.toBe(true);
 }
 
 /** `page.goto` to a table, then `tableDrawn`. */
 export async function visitTable(page: Page, gameID: number): Promise<void> {
+	trackReads(page);
+	// eslint-disable-next-line no-restricted-syntax -- this is visitTable
 	await page.goto(`/table/${gameID}`);
 	await tableDrawn(page);
 }
 
 /** `page.reload()` on a table, then `tableDrawn`: a reload is an open like any other. */
 export async function reloadTable(page: Page): Promise<void> {
+	trackReads(page);
+	// eslint-disable-next-line no-restricted-syntax -- this is reloadTable
 	await page.reload();
 	await tableDrawn(page);
 }

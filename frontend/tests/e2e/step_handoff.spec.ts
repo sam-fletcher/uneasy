@@ -695,9 +695,7 @@ test('two claimants taking their spoils inside one socket lag: the war, then the
 	const lastWho = WHO.find((n) => n !== 'alice' && n !== firstWho)!;
 	const page = await g.ctx[lastWho].newPage();
 	await slowRowState(page, 0, { late: 1000 });
-	// A plain goto, not visitTable: this take comes within a moment of the first draw, while the socket's lag is
-	// still delivering the load-time messages, and a frame with an empty war area then shows (docs/work/next/step-handoff-bare-war-frame.md).
-	await page.goto(`/table/${g.gameID}`);
+	await visitTable(page, g.gameID);
 	await page.locator('.card', { hasText: "alice's artifact" }).getByRole('checkbox').click();
 	const take = page.getByRole('button', { name: 'Take', exact: true });
 	await expect(take).toBeEnabled();
