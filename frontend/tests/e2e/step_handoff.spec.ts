@@ -490,7 +490,7 @@ test('two resyncs landing in the wrong order: the newer one’s step stays', asy
 		if (slowPlans && plansHeld++ === 0) await new Promise((r) => setTimeout(r, 7000));
 		await route.fallback();
 	});
-	await page.goto(`/table/${g.gameID}`);
+	await visitTable(page, g.gameID);
 	await expect(page.locator('.prep-section')).toBeVisible();
 
 	// The turn ends while the table is away: the cost of battle is the row it comes back to.
@@ -616,7 +616,7 @@ test('a live row state that arrives while a phase change’s load waits is not u
 		if (armed && plansHeld++ === 0) await new Promise((r) => setTimeout(r, 7000));
 		await route.fallback();
 	});
-	await page.goto(`/table/${g.gameID}`);
+	await visitTable(page, g.gameID);
 	await expect(page.locator('.prep-section')).toBeVisible();
 
 	armed = true;
@@ -639,7 +639,7 @@ test('the game of an older resync that lands last is not written over the newer 
 	const { page } = rig;
 	let armed = false;
 	const held = await holdFirstAnswer(page, /\/api\/tables\/\d+\/state$/, 7000, () => armed);
-	await page.goto(`/table/${rig.g.gameID}`);
+	await visitTable(page, rig.g.gameID);
 	await expect(page.locator('.prep-section')).toBeVisible();
 	const title = page.locator('.title-bar .title');
 	await expect(title).toContainText('Row 3');

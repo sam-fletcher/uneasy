@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, stepHeading } from './helpers';
+import { cleanupGameAfterEach, stepHeading, visitTable } from './helpers';
 import { playerContext, seedGame } from './helpers/endgame';
 import { bringBack, cutSocket, failableReads, failNext, openSockets, watchSockets } from './helpers/sockets';
 
@@ -29,7 +29,7 @@ async function rollingTable(browser: import('@playwright/test').Browser, failRea
 		await pages[n].clock.install();
 		await watchSockets(pages[n]);
 		if (failReads) await failableReads(pages[n], /\/shake-up$/);
-		await pages[n].goto(`/table/${seeded.game_id}`);
+		await visitTable(pages[n], seeded.game_id);
 		await expect.poll(() => openSockets(pages[n])).toBe(1);
 		await expect(pages[n].getByRole('button', { name: /retinue/ }).first()).toBeVisible();
 	}
@@ -96,7 +96,7 @@ test('a reactor’s unsent move survives the refresh the reconnect brings', asyn
 	const page = await ctxs[reactA].newPage();
 	await page.clock.install();
 	await watchSockets(page);
-	await page.goto(`/table/${seeded.game_id}`);
+	await visitTable(page, seeded.game_id);
 	await expect.poll(() => openSockets(page)).toBe(1);
 
 	// The spender announces (an option that needs no target); reactA hears it live and sets a move, unsent.

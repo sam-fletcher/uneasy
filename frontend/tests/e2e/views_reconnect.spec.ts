@@ -1,5 +1,5 @@
 import { test, expect, type BrowserContext, type Page } from './fixtures';
-import { afterTwoFrames, cleanupGameAfterEach, openPane, stepHeading } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, openPane, stepHeading, visitTable } from './helpers';
 import { PHONE, playerContext, seedGame } from './helpers/endgame';
 import {
 	closeContextsAfterEach,
@@ -28,7 +28,7 @@ async function sleeper(ctx: BrowserContext, gameID: number): Promise<Page> {
 	const page = await ctx.newPage();
 	await page.clock.install();
 	await watchSockets(page);
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	await expect.poll(() => openSockets(page)).toBe(1);
 	return page;
 }
@@ -88,7 +88,7 @@ async function endingVoteTable(browser: import('@playwright/test').Browser) {
 	await bob.clock.install();
 	await watchSockets(bob);
 	await failableReads(bob, /\/ending-vote$/);
-	await bob.goto(`/table/${id}`);
+	await visitTable(bob, id);
 	await expect.poll(() => openSockets(bob)).toBe(1);
 	const standing = bob.locator('.endgame-vote .standing');
 	await expect(standing).toContainText('0 of 3 votes in');
@@ -139,7 +139,7 @@ test('a slow read after a reconnect does not erase the votes cast while it was o
 	await bob.clock.install();
 	await watchSockets(bob);
 	const held = await holdReads(bob, /\/ending-vote$/);
-	await bob.goto(`/table/${id}`);
+	await visitTable(bob, id);
 	await expect.poll(() => openSockets(bob)).toBe(1);
 	const standing = bob.locator('.endgame-vote .standing');
 	await expect(standing).toContainText('0 of 3 votes in');
@@ -214,7 +214,7 @@ async function warTable(
 		await watchSockets(page);
 		if (failReads) await failableReads(page, /\/wars$/);
 		await prepare?.(page, n);
-		await page.goto(`/table/${g.gameID}`);
+		await visitTable(page, g.gameID);
 		await expect.poll(() => openSockets(page)).toBe(1);
 		await expect(stepHeading(page)).toContainText('Pay the cost of battle');
 		pages.push(page);
@@ -358,7 +358,7 @@ test('a read of the delay vote that fails after a reconnect is asked again, and 
 	await page.clock.install();
 	await watchSockets(page);
 	await failableReads(page, /\/reveals\/\d+$/);
-	await page.goto(`/table/${g.gameID}`);
+	await visitTable(page, g.gameID);
 	await expect.poll(() => openSockets(page)).toBe(1);
 	await expect(page.getByRole('button', { name: 'Pick 2' })).toBeVisible({ timeout: 10_000 });
 
@@ -411,7 +411,7 @@ test("a leverage die added to another player's roll while the socket was down is
 	await bringBack(page);
 	// A page loaded fresh now is the standard: the woken one must come to draw the same dice.
 	const freshPage = await ctxs[watcher].newPage();
-	await freshPage.goto(`/table/${seeded.game_id}`);
+	await visitTable(freshPage, seeded.game_id);
 	const freshDice = freshPage.getByRole('region', { name: 'Dice roll' }).locator('.die-tile');
 	await expect(freshDice).toHaveCount(before + 1, { timeout: 10_000 }); // the leverage die is on the roll
 	await expect(dice).toHaveCount(before + 1, { timeout: 15_000 });
