@@ -857,9 +857,10 @@
 			// they are near the bottom after all.
 			stickToBottom = false;
 			bottomBaselineID ??= posts[posts.length - 1]?.id ?? 0;
-			// A jump begun while another is settling keeps the first's tail: what arrived since
-			// is still unseen.
-			if (!jumpSettling) jumpTail = posts[posts.length - 1]?.id ?? 0;
+			// What the pill counts from is the newest post the reader had seen (a jump begun
+			// while another settles, or with the pill already up, keeps it): anything newer
+			// is unseen when the jump settles.
+			jumpTail = bottomBaselineID ?? 0;
 			startJumpSettle();
 			jumpTarget = targetID;
 			// A collapsed scene/plan container hides its inner posts entirely
