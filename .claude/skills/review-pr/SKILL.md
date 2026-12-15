@@ -76,6 +76,14 @@ Review on four axes, reported separately, because a PR can do exactly what
 the brief asked and still get a rule wrong. Usage limits are a real cost (a
 reviewer per axis once used 270–455K tokens a PR), so:
 
+- **Small settled code builds: review inline.** Under about 150 lines with
+  no logic change, the coordinator reads the diff and opens every screenshot
+  itself, not a reviewer subagent (about 250K tokens, and no more found on
+  such PRs). Always send a reviewer, whatever the size, for a PR that changes
+  what agents read as instructions (`CLAUDE.md`, a skill, an index README),
+  removes or moves docs, or writes copy that states game rules: the mistake is
+  usually in a file the diff doesn't show, and the coordinator who wrote the
+  brief shares its blind spot. §2 and §4 still apply in full.
 - **Default: one reviewer subagent covering all four axes,** on Opus at
   medium effort (`model: opus`, `effort: medium`).
 - **Split in two** when the diff is over about 1,500 lines or writes copy
