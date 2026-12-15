@@ -34,7 +34,6 @@ The log is the same table: `renderLogBody` emits the components' classes (`.play
 | Warning or notice, faint text | Keeps its colour: who is at risk matters most. The warning's colour stays on its own words | Italic, in the text's colour |
 | Inside the filled main button | The button's dark ink (a player colour fails contrast on gold) | Italic, the button's ink |
 | Inside a choice chip | The chip's colour, whatever state it is in | Italic, the chip's colour |
-| On a piece of the rankings board (`TrackBoard`) | The text's colour, its shape carrying the hue ([unruled](../work/questions/rank-piece-name-colour.md)) | n/a |
 | Inside a player chip (`PlayerChips`) | Keeps the player's colour: the chip is the player, and its border shows the pick | n/a |
 | Inside a greyed-out control (a disabled button, or a chip that can't be picked: `.unavailable`) | Faint, with everything else in it, a player chip's shape included | Faint |
 | Read-only mirror of someone else's step (its chips are `disabled` for the browser, but not `.unavailable`) | As above for where it sits, under the copy's fade (below): a player chip's name and shape keep their hue | As above |
