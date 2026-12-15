@@ -1,0 +1,197 @@
+import { test, expect, type APIRequestContext, type Page } from './fixtures';
+import { cleanupGameAfterEach, expectHeading } from './helpers';
+import { playerContext, seedGame } from './helpers/endgame';
+
+// "Claim a new title" on a peer whose four marginalia are all taken (owner, 2026-12-15): the title
+// goes onto one of the marginalia, which the spender picks and rewrites when the cost is settled.
+//
+// The first spec plays the case that used to stick a spend for good: the claim is announced on a peer
+// with room, a fourth marginalia is added while it is open, and the cost is settled with the
+// peer full. The second announces on a peer that is already full. Both read at phone width, as the
+// spender, and as the other player, whose copy of the spender's screen is greyed.
+
+const track = cleanupGameAfterEach();
+
+interface Marginalia {
+	id: number;
+	text: string;
+	is_torn: boolean;
+	title: string | null;
+}
+interface PeerRow {
+	id: number;
+	name: string;
+	owner_id: number;
+	asset_type: string;
+	marginalia: Marginalia[];
+}
+
+async function peersOf(request: APIRequestContext, gameID: number, ownerID: number): Promise<PeerRow[]> {
+	const res = await request.get(`/api/tables/${gameID}/assets`);
+	expect(res.ok()).toBeTruthy();
+	const all = ((await res.json()) as { assets: PeerRow[] }).assets;
+	return all.filter((a) => a.owner_id === ownerID && a.asset_type === 'peer');
+}
+
+async function addNote(request: APIRequestContext, assetID: number, text: string) {
+	const res = await request.post(`/api/assets/${assetID}/marginalia`, { data: { text } });
+	expect(res.ok(), `adding a marginalia: ${res.status()} ${await res.text()}`).toBeTruthy();
+}
+
+/** A two-player Shake-Up in the Power act, in the spending step, with the spender's first peer carrying
+ *  `notes` marginalia in all. The spender is whoever the server says announces first. */
+async function openPowerSpend(browser: import('@playwright/test').Browser, notes: number) {
+	const seeded = await seedGame({
+		phase: 'shake_up',
+		players: ['alice', 'bob'],
+		shake_up_tokens: 3,
+		shake_up_step: 'spending',
+		shake_up_category: 'power',
+	});
+	track(seeded.game_id);
+	const ctxs = Object.fromEntries(
+		await Promise.all(['alice', 'bob'].map(async (n) => [n, await playerContext(browser, n)] as const)),
+	);
+	const st = await (await ctxs.alice.request.get(`/api/tables/${seeded.game_id}/shake-up`)).json();
+	const spender = seeded.players.find((p) => p.id === st.current_actor)!;
+	const other = seeded.players.find((p) => p.id !== st.current_actor)!;
+	const spenderCtx = ctxs[spender.display_name];
+
+	const peer = (await peersOf(spenderCtx.request, seeded.game_id, spender.id))[0];
+	for (let i = peer.marginalia.length; i < notes; i++)
+		await addNote(spenderCtx.request, peer.id, `old marginalia ${i + 1}`);
+
+	const pages: Record<string, Page> = {};
+	for (const n of Object.keys(ctxs)) {
+		pages[n] = await ctxs[n].newPage();
+		await pages[n].goto(`/table/${seeded.game_id}`);
+	}
+	return {
+		id: seeded.game_id,
+		spender,
+		other,
+		peer,
+		spenderCtx,
+		spenderPage: pages[spender.display_name],
+		otherPage: pages[other.display_name],
+		close: () => Promise.all(Object.values(ctxs).map((c) => c.close())),
+	};
+}
+
+type Game = Awaited<ReturnType<typeof openPowerSpend>>;
+
+/** The spender announces "Claim a new title": the Spymaster, on `peer`. Returns the claim form for a look first. */
+async function fillClaimForm(g: Game) {
+	const page = g.spenderPage;
+	await page.getByRole('button', { name: 'Claim a new title' }).click();
+	await page.getByRole('button', { name: /^The Spymaster/ }).click();
+	await page
+		.getByRole('button', { name: new RegExp(`^Peer ${g.peer.name}`) })
+		.getByRole('checkbox')
+		.click();
+}
+
+/** The other player lets it stand; the window closes and the cost is the spender's to settle. */
+async function otherLetsItStand(g: Game) {
+	await expect(g.otherPage.locator('.react-controls .main .action-btn')).toHaveText('Let it stand');
+	await g.otherPage.locator('.react-controls .main .action-btn').click();
+	await expectHeading(g.spenderPage, /^Your\s+move\.\s+Pay\s+or\s+abandon\s+the\s+choice$/);
+}
+
+const picker = (p: Page) => p.locator('.title-note');
+const tiles = (p: Page) => picker(p).locator('.su-note');
+const field = (p: Page) => picker(p).getByRole('textbox', { name: 'The marginalia as it will read' });
+
+async function titledPeer(g: Game): Promise<PeerRow> {
+	return (await peersOf(g.spenderCtx.request, g.id, g.spender.id)).find((a) => a.id === g.peer.id)!;
+}
+
+test('a claim whose peer filled up while it was open: pick a marginalia, word it, commit', async ({ browser }) => {
+	// Three marginalia at the announce: the peer has room, as it always did.
+	const g = await openPowerSpend(browser, 3);
+	const { spenderPage: spender, otherPage: other } = g;
+	await fillClaimForm(g);
+	await expect(spender.getByText("This peer's marginalia are all taken")).toHaveCount(0);
+	await expect(spender.getByText(/Marginalia\s+text\s+\(optional/)).toBeVisible(); // a free slot: the words are asked now
+	await spender.getByRole('button', { name: /^Announce/ }).click();
+
+	// A fourth marginalia is added while the spend is open (the retinue has no phase check): today's stuck case.
+	await expect(spender.locator('.spend-panel')).toBeVisible();
+	await addNote(g.spenderCtx.request, g.peer.id, 'a fourth, added while it was open');
+	await otherLetsItStand(g);
+
+	// The cost is settled: the spender picks which marginalia carries the title.
+	await expect(picker(spender).getByRole('heading', { name: 'The marginalia that carries the title' })).toBeVisible();
+	await expect(tiles(spender)).toHaveCount(4);
+	const commit = spender.getByRole('button', { name: 'Commit' });
+	await expect(commit, 'nothing picked: Commit waits').toBeDisabled();
+	await expect(field(spender)).toHaveCount(0);
+	// Words say "marginalia", never "note".
+	await expect(picker(spender)).not.toContainText(/\bnotes?\b/i);
+	await spender.screenshot({ path: 'test-results/title-picker-settled.png' });
+
+	// The other player's copy is the spender's screen, greyed, with nothing picked and no field.
+	await expect(other.locator('[data-watching="true"] .title-note')).toBeVisible();
+	await expect(other.locator('.title-note .su-note[aria-pressed="true"]')).toHaveCount(0);
+	await expect(other.locator('.title-note textarea')).toHaveCount(0);
+
+	// Pick the fourth: its words open in a field, with the new title already in them.
+	await tiles(spender).nth(3).click();
+	await expect(tiles(spender).nth(3)).toHaveAttribute('aria-pressed', 'true');
+	await expect(field(spender)).toHaveValue('a fourth, added while it was open — The Spymaster');
+	await expect(commit).toBeEnabled();
+	await expect(other.locator('.title-note textarea'), 'a copy never shows what the spender typed').toHaveCount(0);
+	await spender.screenshot({ path: 'test-results/title-picker-editing.png' });
+
+	// What is typed is kept: leave and come back, and the words are still in the field.
+	await field(spender).fill('Keeps the realm’s secrets — The Spymaster');
+	await spender.reload();
+	await expect(tiles(spender)).toHaveCount(4);
+	await tiles(spender).nth(3).click();
+	await expect(field(spender)).toHaveValue('Keeps the realm’s secrets — The Spymaster');
+
+	// Too long: the field says so and the button waits.
+	await field(spender).fill('x'.repeat(165));
+	await expect(picker(spender)).toContainText('5 characters over the 160 limit');
+	await expect(commit).toBeDisabled();
+	await field(spender).fill('Keeps the realm’s secrets — The Spymaster');
+	await expect(commit).toBeEnabled();
+
+	// One tap commits: the spend closes and the marginalia now bears the title, worded as typed.
+	await commit.dblclick();
+	await expect(spender.locator('.spend-panel')).toHaveCount(0);
+	const after = await titledPeer(g);
+	expect(after.marginalia).toHaveLength(4);
+	expect(after.marginalia[3]).toMatchObject({ text: 'Keeps the realm’s secrets — The Spymaster', title: 'spymaster' });
+	expect(after.marginalia.filter((m) => m.title != null)).toHaveLength(1);
+
+	// One log line for the claim, quoting the words, and no separate "edited" line.
+	await expect(spender.getByText(/to\s+claim\s+the\s+title/)).toHaveCount(1);
+	await expect(spender.locator('.log-quote', { hasText: 'Keeps the realm’s secrets — The Spymaster' })).toHaveCount(1);
+	await expect(spender.getByText(/edited/i)).toHaveCount(0);
+	await g.close();
+});
+
+test('a claim announced on a peer that is already full: no words asked yet, the pick comes when the cost is settled', async ({
+	browser,
+}) => {
+	const g = await openPowerSpend(browser, 4);
+	const { spenderPage: spender } = g;
+	await fillClaimForm(g);
+	await expect(spender.getByText("This peer's marginalia are all taken")).toBeVisible();
+	await expect(spender.getByText(/Marginalia\s+text\s+\(optional/)).toHaveCount(0);
+	await spender.screenshot({ path: 'test-results/title-claim-form-full.png' });
+	await spender.getByRole('button', { name: /^Announce/ }).click();
+	await otherLetsItStand(g);
+
+	// Abandoning was never held up by the pick; committing is, until one is chosen.
+	await expect(spender.getByRole('button', { name: 'Commit' })).toBeDisabled();
+	await tiles(spender).nth(0).click();
+	await expect(field(spender)).toHaveValue('' + (await tiles(spender).nth(0).innerText()).trim() + ' — The Spymaster');
+	await spender.getByRole('button', { name: 'Commit' }).click();
+	await expect(spender.locator('.spend-panel')).toHaveCount(0);
+	const after = await titledPeer(g);
+	expect(after.marginalia).toHaveLength(4);
+	expect(after.marginalia[0].title).toBe('spymaster');
+	await g.close();
+});
