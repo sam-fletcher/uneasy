@@ -209,6 +209,7 @@ test('a table whose account check failed asks again, and fills in without a relo
 	// The first table read fails too, so there is no game to draw: the page must not
 	// name a phase it doesn't know, under the error.
 	await flakyConnection(page, new RegExp(`${ME.source}|/api/tables/\\d+/state$`));
+	// eslint-disable-next-line no-restricted-syntax -- the table's first read is made to fail, so it never draws
 	await page.goto(`/table/${game.id}`);
 	await expect(page.getByText(OFFLINE)).toBeVisible();
 	await expect(page.getByText('Unknown phase.')).toHaveCount(0);
@@ -241,6 +242,7 @@ test('a Shake-Up table whose roll read failed asks again, and brings the roll wi
 	const roll = page.getByRole('region', { name: 'Dice roll' });
 
 	await flakyConnection(page, /\/rolls\/active/);
+	// eslint-disable-next-line no-restricted-syntax -- a read is made to fail on purpose, so the table is not meant to finish drawing
 	await page.goto(`/table/${seeded.game_id}`);
 	await expect.poll(() => dropped(page)).toBeGreaterThan(0);
 	await expect(page.getByText(OFFLINE)).toBeVisible();
@@ -290,6 +292,7 @@ async function longHistory(browser: Browser, fillers = 40) {
 
 	const page = await aliceCtx.newPage();
 	await flakyConnection(page);
+	// eslint-disable-next-line no-restricted-syntax -- a read is made to fail on purpose, so the table is not meant to finish drawing
 	await page.goto(`/table/${gameID}`);
 	// By element, not by role: a phone hides the pane that isn't showing, which
 	// takes it out of the role tree and would make every "not there" pass.

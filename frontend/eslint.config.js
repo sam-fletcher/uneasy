@@ -54,6 +54,27 @@ const READERS = [
 	},
 ];
 
+// Opening a table in an e2e spec. A plain goto or reload returns when the page has loaded, not when the
+// table has drawn, so a check that something is ABSENT passes for nothing (helpers.ts, `tableDrawn`).
+// A goto is a table's when its address says /table/ anywhere, in a string, a template or a
+// concatenation; and when it is built where the rule cannot read it (a variable, a call, a
+// condition, a template that opens with an expression other than the base URL, E2E) it is taken to be one, because that is
+// the way a table address slips past. A plain string or template to another page is fine.
+const GOTO = 'CallExpression:matches([callee.property.name="goto"], [callee.property.value="goto"])';
+const TABLE_PATH = String.raw`/\/table\//`;
+const TABLE_VISITS = [
+	`${GOTO} > Literal.arguments:first-child[value=${TABLE_PATH}]`,
+	`${GOTO} > .arguments:first-child :matches(Literal[value=${TABLE_PATH}], TemplateElement[value.raw=${TABLE_PATH}])`,
+	`${GOTO} > :matches(Identifier, MemberExpression, CallExpression, AwaitExpression, ConditionalExpression, LogicalExpression, BinaryExpression, TSAsExpression, TSNonNullExpression).arguments:first-child`,
+	`${GOTO} > TemplateLiteral.arguments:first-child[quasis.0.value.raw=""]:not([expressions.0.name="E2E"])`,
+	// A reload of the page (not window.location.reload() inside a page.evaluate).
+	'CallExpression[callee.property.name="reload"]:not([callee.object.name="location"]):not([callee.object.property.name="location"])',
+].map((selector) => ({
+	selector,
+	message:
+		'Open a table with visitTable (reloadTable to reload it) from helpers.ts: they wait until the table has drawn. A plain goto or reload is for a table meant to fail or be slow, or for a page that is not a table: say which in the disable comment.',
+}));
+
 export default ts.config(
 	// Generated or vendored output: none of it is ours to lint.
 	{
@@ -155,6 +176,7 @@ export default ts.config(
 					selector,
 					message: 'A regex reads the raw DOM text, line breaks included: write \\s+ for a space.',
 				})),
+				...TABLE_VISITS,
 			],
 		},
 	},

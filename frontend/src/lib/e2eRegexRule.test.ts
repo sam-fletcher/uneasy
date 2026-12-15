@@ -146,5 +146,57 @@ describe('the e2e regex rule', () => {
 		it('does not cover a pattern held in a variable (the rule says so)', () => {
 			expect(caught('const re = /a b/; page.getByText(re)')).toBe(0);
 		});
+
+		// Opening a table: visitTable and reloadTable wait until it has drawn, a plain goto or reload does not.
+		describe('opening a table', () => {
+			// Every way a spec might write the address of a table. Each is one violation.
+			const tableGotos: [string, string][] = [
+				['a template', 'await page.goto(`/table/${id}`)'],
+				['a template, after a base', 'await page.goto(`${base}/table/${id}`)'],
+				['a template, after the base URL and more', 'await page.goto(`${E2E}/table/${id}`)'],
+				['a string', "await page.goto('/table/12')"],
+				['a double-quoted string', 'await page.goto("/table/12")'],
+				['a concatenation', "await page.goto('/table/' + id)"],
+				['a concatenation, ahead of the id', "await page.goto(prefix + '/table/' + id)"],
+				['a variable', 'const url = `/table/${id}`; await page.goto(url)'],
+				['a property', 'await page.goto(game.url)'],
+				['a call', 'await page.goto(tableUrl(id))'],
+				["the page's own address", 'await bobPage.goto(page.url())'],
+				['a condition', "await page.goto(ok ? '/' : other)"],
+				['a cast', 'await page.goto(url as string)'],
+				['a template that is only a variable', 'await page.goto(`${url}`)'],
+				['a quoted method name', "await page['goto'](`/table/${id}`)"],
+				['with options', 'await page.goto(`/table/${id}`, { waitUntil: "commit" })'],
+				['on another seat', 'await seats.bob.page.goto(`/table/${id}`)'],
+				['in a Promise.all', 'await Promise.all([a.goto(`/table/${id}`), b.goto(`/table/${id}`)])'],
+			];
+			for (const [name, code] of tableGotos) {
+				it(`fails goto to ${name}`, () => {
+					expect(caught(code)).toBeGreaterThan(0);
+				});
+			}
+			it('fails a reload of the page', () => {
+				expect(caught('await page.reload()')).toBe(1);
+				expect(caught("await page.reload({ waitUntil: 'commit' })")).toBe(1);
+				expect(caught('await bob.page.reload()')).toBe(1);
+			});
+
+			it('passes nothing at all', () => {
+				expect(caught('')).toBe(0);
+			});
+			it('passes the pages that are not a table', () => {
+				expect(caught("await page.goto('/')")).toBe(0);
+				expect(caught("await page.goto('/profile')")).toBe(0);
+				expect(caught('await page.goto(`/join/${code}`)')).toBe(0);
+				expect(caught('await page.goto(`${E2E}/?mode=signup`)')).toBe(0);
+				expect(caught('await page.goto(`${E2E}/`)')).toBe(0);
+			});
+			it('passes the helpers, and a reload inside the page', () => {
+				expect(caught('await visitTable(page, id)')).toBe(0);
+				expect(caught('await reloadTable(page)')).toBe(0);
+				expect(caught('await page.evaluate(() => window.location.reload())')).toBe(0);
+				expect(caught('await page.evaluate(() => location.reload())')).toBe(0);
+			});
+		});
 	});
 });

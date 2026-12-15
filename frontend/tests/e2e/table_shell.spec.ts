@@ -126,6 +126,7 @@ test('the clock sits on whoever the game waits on, gold on you, and the red badg
 	const bobCtx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
 	await bobCtx.request.post('/api/dev/login?username=bob');
 	const bobPage = await bobCtx.newPage();
+	// eslint-disable-next-line no-restricted-syntax -- the address is alice's open table, not one built from a game id; tableDrawn follows
 	await bobPage.goto(page.url());
 	await tableDrawn(bobPage);
 	await expect(tableTitle(bobPage)).toHaveText(/^Row\s+\d+/);

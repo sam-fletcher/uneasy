@@ -145,6 +145,7 @@ async function setUp(browser: import('@playwright/test').Browser, width = 1280) 
 	const page = await bob.newPage();
 	await page.clock.install(); // before the page loads, so every timer it arms is on it
 	await watchSockets(page);
+	// eslint-disable-next-line no-restricted-syntax -- the page clock is installed, which fakes the frames tableDrawn waits on
 	await page.goto(`/table/${seed.game_id}`);
 	await expect(tableTitle(page)).toHaveText('Row 1 · Scene');
 	await expect.poll(() => openSockets(page)).toBe(1);

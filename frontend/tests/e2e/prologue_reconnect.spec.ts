@@ -58,6 +58,7 @@ test("a claim made while the socket was down shows on the sleeper's tiles once i
 	const { alice, bob } = seats;
 	await bob.page.clock.install();
 	await watchSockets(bob.page);
+	// eslint-disable-next-line no-restricted-syntax -- the page clock is installed, which fakes the frames tableDrawn waits on
 	await bob.page.goto(`/table/${gameID}`);
 	await expect.poll(() => openSockets(bob.page)).toBe(1);
 
