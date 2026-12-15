@@ -290,7 +290,7 @@ test('a war event’s read and its retry that both fail leave the band and its o
 	await expect(bob.getByRole('dialog')).toBeVisible();
 });
 
-test('a resync read that fails slowly, after an event’s read has landed, does not empty the band when its retry fails', async ({
+test('a resync read that fails slowly, after an event’s read has landed, leaves the band and sheet and asks nothing more', async ({
 	browser,
 }) => {
 	const { pages, proposePeace } = await warTable(browser, false, async (page, who) => {
@@ -304,7 +304,7 @@ test('a resync read that fails slowly, after an event’s read has landed, does 
 				const url = input instanceof Request ? input.url : String(input);
 				if (w.__warsArmed && /\/wars$/.test(url)) {
 					const n = ++w.__warsCalls;
-					// The resync's read is answered late, and with a failure; the event's goes through; the retry fails.
+					// The resync's read is answered late, and with a failure; the event's goes through; any later one fails.
 					if (n === 1)
 						return new Promise((_, reject) => void (w.__failFirst = () => reject(new TypeError('Failed to fetch'))));
 					if (n >= 3) return Promise.reject(new TypeError('Failed to fetch'));
@@ -329,11 +329,12 @@ test('a resync read that fails slowly, after an event’s read has landed, does 
 	await expect(stepHeading(bob)).toContainText('Vote on the peace proposal', { timeout: 15_000 });
 
 	await bob.evaluate(() => (window as unknown as { __failFirst: () => void }).__failFirst()); // the slow one fails now
-	await bob.clock.runFor(4000); // and its retry, which fails too
-	await expect.poll(() => bob.evaluate(() => (window as unknown as { __warsCalls: number }).__warsCalls)).toBe(3);
+	await bob.clock.runFor(4000); // a retry would fall due here, and fail
 	await afterTwoFrames(bob);
-	await expect(band.first(), 'the failed retry took the band').toBeVisible();
-	await expect(bob.getByRole('dialog'), 'the failed retry closed the sheet').toBeVisible();
+	// The newest read (the event's) succeeded, so the older one's failure owes nothing: no retry was asked.
+	expect(await bob.evaluate(() => (window as unknown as { __warsCalls: number }).__warsCalls)).toBe(2);
+	await expect(band.first(), 'the older failed read took the band').toBeVisible();
+	await expect(bob.getByRole('dialog'), 'the older failed read closed the sheet').toBeVisible();
 });
 
 test('a read of the wars that fails after a reconnect is asked again by itself', async ({ browser }) => {
