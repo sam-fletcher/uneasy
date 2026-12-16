@@ -76,6 +76,7 @@ const props = (currentPlayerID: number | null, war = ended, over: Record<string,
 	amParticipant: currentPlayerID !== 3,
 	begun: true,
 	onChanged: noop,
+	onRefused: noop,
 	setError: noop,
 	...over,
 });
@@ -250,6 +251,7 @@ describe('CostOfBattle while an older war pays first', () => {
 				currentPlayerID: 1,
 				amFullParticipant: true,
 				onChanged: noop,
+				onRefused: noop,
 				setError: noop,
 			},
 		}).body;

@@ -1003,6 +1003,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		})
 	}
 	cases = append(cases, decreeHeldCases()...)
+	cases = append(cases, warHeldCases()...)
+	cases = append(cases, reaimHeldCases()...)
 	// Recorded from origin/main before the change (BROADCAST_BASELINE=1).
 	const (
 		torn, grant, destroyed = model.EventMarginaliaTorn, model.EventSecretVisibilityGrant, model.EventAssetDestroyed
@@ -1156,6 +1158,14 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			model.EventFocusChanged, post, model.EventRowAdvanced, post, rowState},
 		"prepare-plan (a war)": {model.EventPlanPrepared, post, rowState},
 	}
+	want["make_war propose-peace"] = []string{model.EventWarPeaceProposed, post, rowState}
+	want["make_war vote-peace (reject)"] = []string{model.EventWarPeaceVote, post, rowState}
+	// The treaty is read and sent after the commit, so it follows the closing line it used to
+	// precede.
+	want["make_war vote-peace (the last accept)"] = []string{model.EventWarPeaceVote, post, model.EventWarEnded,
+		post, model.EventTreatyAgreed, rowState}
+	want["make_war take-surrender-asset"] = []string{grant, model.EventWarAssetSeized, post, rowState}
+	want["exchange_courtiers reaim"] = []string{post, model.EventPlanChoiceApplied, rowState}
 	cases = append(cases, makeDemandsHeldCases()...)
 	cases = append(cases, prepareHeldCases()...)
 	// Every site heldSiteCovered credits to a case must have that case here.

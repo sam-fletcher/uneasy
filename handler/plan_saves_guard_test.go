@@ -20,8 +20,7 @@ import (
 // lock, two requests both pass the same "not done yet" guard and spend twice, and the
 // later save drops the earlier one's step. A move therefore runs inside updatePlanLocked,
 // which saves for it: its own code has no save to call. This list names every function
-// that saves state anyway, with why that is safe or which step of
-// docs/work/next/plan-state-routes-double-tap-unlocked.md moves it, so it only shrinks:
+// that saves state anyway, with why that is safe, so it only shrinks:
 //
 //   - a function that saves and is not listed fails: a new route belongs in updatePlanLocked;
 //   - a listed function that no longer saves fails: delete the entry.
@@ -49,9 +48,8 @@ type saveEntry struct {
 	why     string
 }
 
-func locked(why string) saveEntry  { return saveEntry{why: "under a plan lock: " + why} }
-func step(n, why string) saveEntry { return saveEntry{why: "step " + n + ": " + why} }
-func once(why string) saveEntry    { return saveEntry{why: "one writer: " + why} }
+func locked(why string) saveEntry { return saveEntry{why: "under a plan lock: " + why} }
+func once(why string) saveEntry   { return saveEntry{why: "one writer: " + why} }
 
 // savesAllowed is keyed by "Func" or "Type.Method".
 var savesAllowed = map[string]saveEntry{
@@ -81,6 +79,7 @@ var savesAllowed = map[string]saveEntry{
 
 	// ── under a plan lock of their own ──
 	"applyAutoChoiceOnRoll":   locked("locks the plan in the roll's transaction"),
+	"applyReAim":              locked("the re-aim's transaction (reaimInTx)"),
 	"chMarChoiceInTx":         locked("its own transaction"),
 	"clFinishRedelayInTx":     locked("its own transaction"),
 	"clAdvanceLiaiseInTx":     locked("its own transaction"),
@@ -99,8 +98,6 @@ var savesAllowed = map[string]saveEntry{
 	"pduelSelectStakesInTx":   locked("its own transaction"),
 
 	// ── not yet moved ──
-	"applyReAim":       step("6", "the re-aim"),
-	"restoreReAimOwed": step("6", "the re-aim's undo"),
 }
 
 // saverScan is savers' state: the names to find and what each unit was found to use.
@@ -264,7 +261,7 @@ func TestSavesGuard_SeesEveryWayRound(t *testing.T) {
 		requireOne(t, got, "route saves plan state (keepState)")
 	})
 	t.Run("a listed function that stopped saving must leave the list", func(t *testing.T) {
-		requireOne(t, problemsFor(t, "func route() {}", map[string]saveEntry{"route": step("2", "x")}),
+		requireOne(t, problemsFor(t, "func route() {}", map[string]saveEntry{"route": once("x")}),
 			"no longer saves")
 	})
 	t.Run("a declaration is not a save", func(t *testing.T) {

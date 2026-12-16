@@ -288,9 +288,9 @@ func TestMakeWarHTTP_PeaceVoteRefusedOnceTheWarHasEnded(t *testing.T) {
 	assert.False(t, anyContains(posts, "agreed to peace terms"))
 }
 
-// Two final accepts can race: the second finds the proposal already accepted.
-// mwAgreePeace then reports it before it ends the war or says anything, so the
-// war is ended and announced once, and the handler turns it into a 409.
+// AcceptPeaceProposal only accepts an open proposal. Reached a second time (the
+// war's lock keeps the vote route from it), mwAgreePeace reports that before it
+// ends the war or says anything.
 func TestMakeWarHTTP_PeaceSecondFinalAcceptChangesNothing(t *testing.T) {
 	h := newPlanLifecycle(t, 5)
 	ctx := context.Background()

@@ -8,6 +8,7 @@
 	import { takeSurrenderAsset, type Asset, type Player, type WarStateResponse } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { isRefusal } from '#lib/plans/stepError.js';
 
 	type Claim = WarStateResponse['open_claims'][number];
 
@@ -17,6 +18,7 @@
 		players,
 		assets,
 		onChanged,
+		onRefused,
 		setError,
 	}: {
 		claims: Claim[];
@@ -24,6 +26,8 @@
 		players: Player[];
 		assets: Asset[];
 		onChanged: () => Promise<void> | void;
+		/** The server turned a take down: read the war and the assets again. */
+		onRefused: () => void;
 		setError: (msg: string) => void;
 	} = $props();
 
@@ -34,9 +38,16 @@
 		return assets.filter((a) => a.owner_id === surrenderedID && !a.is_destroyed);
 	}
 
+	// The pick, while it is still theirs to lose: an asset another claimant took, or one destroyed
+	// since, is not offered and so is not picked.
+	function pickedFor(claimID: number, surrenderedID: number): number | null {
+		const id = claimAssetByClaim[claimID] ?? null;
+		return targetAssetsFor(surrenderedID).some((a) => a.id === id) ? id : null;
+	}
+
 	async function submitClaim(claimID: number, surrenderedID: number) {
 		if (claimBusy) return;
-		const assetID = claimAssetByClaim[claimID];
+		const assetID = pickedFor(claimID, surrenderedID);
 		if (assetID == null) return;
 		claimBusy = true;
 		setError('');
@@ -46,6 +57,7 @@
 			await onChanged();
 		} catch (e) {
 			setError(e instanceof Error ? e.message : 'Could not take the asset.');
+			if (isRefusal(e)) onRefused();
 		} finally {
 			claimBusy = false;
 		}
@@ -56,7 +68,7 @@
 	<p class="choices-header">Spoils of war</p>
 	{#each claims as c (c.id)}
 		{@const claimable = targetAssetsFor(c.surrendered_id)}
-		{@const picked = claimAssetByClaim[c.id]}
+		{@const picked = pickedFor(c.id, c.surrendered_id)}
 		<div class="plan-form">
 			{#snippet pickLabel()}<PlayerName {players} id={c.surrendered_id} /> surrendered. Pick one of their assets to take{/snippet}
 			<CardPicker
@@ -64,13 +76,13 @@
 				items={claimable}
 				{players}
 				emptyMessage="No assets left to take."
-				selected={picked ?? null}
+				selected={picked}
 				onSelect={(id) => (claimAssetByClaim = { ...claimAssetByClaim, [c.id]: id })}
 			/>
 			<button
 				class="action-btn primary"
 				onclick={() => submitClaim(c.id, c.surrendered_id)}
-				disabled={claimBusy || claimAssetByClaim[c.id] == null}
+				disabled={claimBusy || picked == null}
 			>
 				{claimBusy ? '…' : 'Take'}
 			</button>

@@ -118,7 +118,10 @@ var closersAllowed = map[string]closerEntry{
 	// ── closes that are one step by design, or belong to another mechanism ──
 	"hfEndEventInTx":      {[]string{"resolvePlan"}, "already inside Host Festivity's own transaction"},
 	"mwHandler.OnResolve": {[]string{"resolvePlan"}, "Make War resolves at kickoff, which the owner left as it is"},
-	"reaimHoldAtResolve":  {[]string{"resolvePlan"}, "a fizzled re-aim closes at kickoff (startPlanResolution)"},
+	"reaimHoldAtResolve": {
+		[]string{"resolvePlan"},
+		"a fizzled re-aim closes at kickoff (startPlanResolution) or in the re-aim's transaction",
+	},
 	"clFinishRedelayInTx": {
 		[]string{"setPlanResult", "announcePlanResolved"},
 		"already inside Liaise's transaction; announces after",

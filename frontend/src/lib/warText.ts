@@ -199,3 +199,13 @@ export function joinPaymentsClash(payments: (BattleSubmission | null)[]): boolea
 	}
 	return false;
 }
+
+/** Whether the proposal on the table is the viewer's own with these words: the terms saved from
+ *  the box that sent it are then spent, even if the answer never arrived (lib/savedText). */
+export function draftIsOnTheTable(
+	proposal: WarStateResponse['open_proposal'],
+	viewerID: number | null,
+	draft: string,
+): boolean {
+	return proposal != null && proposal.proposer_id === viewerID && proposal.terms === draft.trim();
+}

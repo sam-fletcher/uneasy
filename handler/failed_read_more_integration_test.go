@@ -133,7 +133,12 @@ func TestFailedRead_ASecondPeaceProposalIsNotOpened(t *testing.T) {
 	code, resp = h.post(prepIdx, path, body)
 	require.Equalf(t, http.StatusConflict, code, "a proposal is already open: %v", resp)
 
-	h.postFailingAnyBody(prepIdx, "GetOpenPeaceProposal", 0, path, body)
+	// The read runs in the proposal's transaction, which failingQuery does not reach.
+	stop := newStopAt(h, "GetOpenPeaceProposal", true, true)
+	stop.armed.Store(true)
+	code, resp = postVia(t, h, stoppedRouter(h, stop), prepIdx, path, body)
+	require.Equalf(t, int32(1), stop.hits.Load(), "the read never failed, so this tests nothing: %v", resp)
+	assert.Equalf(t, http.StatusInternalServerError, code, "the read failed: %v", resp)
 
 	assert.Equal(t, 1, h.count(`SELECT count(*) FROM war_peace_proposals`), "still one proposal")
 }

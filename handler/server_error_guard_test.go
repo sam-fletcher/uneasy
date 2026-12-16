@@ -80,7 +80,6 @@ var wordsAllowed = map[string]string{
 	"laws_rumors.go:\"could not list \" + key":               "key is the tab's own name, given by ListLaws and ListRumors",
 	"laws_rumors.go:\"could not list \" + extraKey":          "extraKey is the tab's own name, given by ListLaws and ListRumors",
 	"laws_rumors.go:\"could not load \" + key + \" marker\"": "key is the tab's own name",
-	"plan_make_war_peace.go:errMsg":                          "mwPeaceTally's own literals, set beside the error they come with",
 }
 
 // isWritten reports whether e is text or a value written where it stands: a

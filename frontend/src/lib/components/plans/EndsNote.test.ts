@@ -314,6 +314,7 @@ describe('Make War lines', () => {
 				currentPlayerID: OTHER,
 				amFullParticipant: true,
 				onChanged: () => {},
+				onRefused: () => {},
 				setError: () => {},
 			},
 		}).body;
@@ -332,6 +333,7 @@ describe('Make War lines', () => {
 				players,
 				assets: [],
 				onChanged: () => {},
+				onRefused: () => {},
 				setError: () => {},
 			},
 		}).body;

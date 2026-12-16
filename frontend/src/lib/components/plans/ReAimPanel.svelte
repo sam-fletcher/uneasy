@@ -34,6 +34,7 @@
 	import FormField from './FormField.svelte';
 	import ReAimPlanCard from './ReAimPlanCard.svelte';
 	import { PLAN_SHORT, parseResolutionData } from './shared';
+	import { isRefusal } from '#lib/plans/stepError.js';
 
 	interface Props {
 		plan: Plan;
@@ -58,8 +59,13 @@
 	let token = 0;
 	$effect(() => {
 		const id = plan.id;
-		const mine = ++token;
 		loaded = false;
+		loadOptions(id);
+	});
+
+	/** Asks what may be aimed at now. What is drawn stays until the answer lands. */
+	function loadOptions(id: number) {
+		const mine = ++token;
 		loadError = '';
 		getReAim(id)
 			.then((info) => {
@@ -72,7 +78,7 @@
 				if (mine !== token) return;
 				loadError = e instanceof Error ? e.message : 'Could not load the choices.';
 			});
-	});
+	}
 
 	// ── Selection ─────────────────────────────────────────────────────────────
 	// One selected option at a time; the picker for each plan type narrows it.
@@ -119,6 +125,11 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not re-aim the plan.';
+			// Turned down: the pick is gone, or the plan is no longer paused.
+			if (isRefusal(e)) {
+				onPlansChanged();
+				loadOptions(plan.id);
+			}
 		} finally {
 			busy = false;
 		}

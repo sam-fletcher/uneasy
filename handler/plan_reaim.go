@@ -302,8 +302,8 @@ func GetReAim(s *db.Store) http.HandlerFunc {
 // choice must match one of the plan's current ReAimOptions — the server never
 // trusts the picker's idea of "valid". On success the plan is retargeted, the
 // owed state cleared, the change logged, and the plan's OnResolve re-run so it
-// carries on exactly as if it had just been kicked off (a roll is created, the
-// fair-trade step opens, …).
+// carries on exactly as if it had just been kicked off (the fair-trade step opens,
+// …), all in one transaction under the plan's lock (reaimInTx).
 func ReAim(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, re, ok := requireReAimPlan(w, r, s.Q)
@@ -319,9 +319,8 @@ func ReAim(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondErr(w, http.StatusForbidden, "only the plan's preparer can choose its new target")
 			return
 		}
-		resData := loadResolutionData(plan.ResolutionData)
-		if !resData.ReAim.ReAimOwed() {
-			respondErr(w, http.StatusConflict, "this plan's target still stands — nothing to re-aim")
+		if !loadResolutionData(plan.ResolutionData).ReAim.ReAimOwed() {
+			respondErr(w, http.StatusConflict, reaimNotOwedMsg)
 			return
 		}
 
@@ -343,28 +342,17 @@ func ReAim(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			}
 		}
 		if picked == nil {
-			respondErr(w, http.StatusBadRequest, "that is not a valid new target for this plan")
+			respondErr(w, http.StatusBadRequest, reaimBadPickMsg)
 			return
 		}
 
-		deps := &PlanDeps{Store: s, Manager: manager}
-		if err := applyReAim(ctx, deps, plan, re, *picked, &resData); err != nil {
-			respondInternalErr(w, r, "could not re-aim the plan", err)
-			return
-		}
-
-		// Carry on from the top. The aim stands now, so this falls through
-		// reaimHoldAtResolve and does whatever kickoff would have done.
-		h, _ := GetHandler(plan.PlanType)
-		roll, err := h.OnResolve(ctx, deps, plan)
-		if err != nil {
-			// The target is already changed and the pause lifted; put the pause back
-			// so the preparer can retry rather than strand a plan with no roll.
-			if restoreErr := restoreReAimOwed(ctx, s.Q, plan); restoreErr != nil {
-				loggerFromContext(ctx).ErrorContext(ctx, "re-aim: could not restore pause",
-					"plan_id", plan.ID, "err", restoreErr)
-			}
-			respondInternalErr(w, r, "could not resume the plan after re-aiming", err)
+		var roll *dbgen.DiceRoll
+		if err := inTx(ctx, s, manager, func(tx *PlanDeps) error {
+			var err error
+			roll, err = reaimInTx(ctx, tx, plan.ID, re, *picked)
+			return err
+		}); err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
 		broadcastEvent(ctx, manager, plan.GameID, model.EventPlanChoiceApplied,
@@ -379,9 +367,61 @@ func ReAim(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	}
 }
 
+// reaimInTx aims the plan at picked and resumes it, under the plan's lock: a second
+// request waits, then finds nothing left to re-aim. tx is the transaction's deps.
+//
+// The lock is taken here rather than through updatePlanLocked, whose own save
+// afterwards would overwrite whatever the resumed kickoff wrote.
+func reaimInTx(
+	ctx context.Context, tx *PlanDeps, planID int64, re TargetReAimer, picked ReAimOption,
+) (*dbgen.DiceRoll, error) {
+	plan, err := tx.Q.LockPlanForUpdate(ctx, planID)
+	if err != nil {
+		return nil, fmt.Errorf("lock plan: %w", err)
+	}
+	if plan.Status != model.PlanResolving {
+		return nil, errPlanNotResolving
+	}
+	resData := loadResolutionData(plan.ResolutionData)
+	if !resData.ReAim.ReAimOwed() {
+		return nil, httpErr(http.StatusConflict, reaimNotOwedMsg)
+	}
+	// A picked asset is held still, so the kickoff's check of the new aim reads it as
+	// it will be committed. A picked plan is not locked: one plan lock per transaction.
+	if picked.TargetAssetID != nil {
+		if _, err := tx.Q.LockAssetsByIDs(ctx, []int64{*picked.TargetAssetID}); err != nil {
+			return nil, failedErr(ctx, "could not re-aim the plan", err)
+		}
+	}
+	if err := applyReAim(ctx, tx, &plan, re, picked, &resData); err != nil {
+		return nil, failedErr(ctx, "could not re-aim the plan", err)
+	}
+
+	// Carry on from the top. The aim stands, so this falls through reaimHoldAtResolve
+	// and does whatever kickoff would have done.
+	h, _ := GetHandler(plan.PlanType)
+	roll, err := h.OnResolve(ctx, tx, &plan)
+	if err != nil {
+		return nil, failedErr(ctx, "could not resume the plan after re-aiming", err)
+	}
+	// The pick went stale while this request waited, and the kickoff paused the plan
+	// again: rolled back, so it stays as it was. With nothing left to aim at the
+	// kickoff closes the plan instead, and that stands: a plan rolled back to its
+	// pause would have an empty picker for good.
+	if loadResolutionData(plan.ResolutionData).ReAim.ReAimOwed() {
+		return nil, httpErr(http.StatusBadRequest, reaimBadPickMsg)
+	}
+	return roll, nil
+}
+
+const (
+	reaimNotOwedMsg = "this plan's target still stands — nothing to re-aim"
+	reaimBadPickMsg = "that is not a valid new target for this plan"
+)
+
 // applyReAim writes the chosen aim onto the plan, clears the owed state, and logs
-// the change. plan is refreshed in place so the caller's OnResolve sees the new
-// aim.
+// the change, in the re-aim's transaction (deps). plan is refreshed in place so the
+// caller's OnResolve sees the new aim.
 func applyReAim(
 	ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, re TargetReAimer,
 	picked ReAimOption, resData *ResolutionData,
@@ -413,14 +453,4 @@ func applyReAim(
 		playerDisplayName(ctx, deps.Q, before.PreparerID), planLabel(plan.PlanType),
 		re.DescribeAim(ctx, deps.Q, plan, picked)))
 	return nil
-}
-
-// restoreReAimOwed re-raises the pause after a failed resume (see ReAim).
-func restoreReAimOwed(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) error {
-	resData := loadResolutionData(plan.ResolutionData)
-	resData.EnsureReAim().Owed = true
-	if resData.ReAim.Reason == "" {
-		resData.ReAim.Reason = "The plan could not resume after its target was changed."
-	}
-	return saveResolutionData(ctx, q, plan.ID, resData)
 }
