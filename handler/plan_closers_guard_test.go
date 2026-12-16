@@ -96,7 +96,7 @@ var closersAllowed = map[string]closerEntry{
 	"announceStoredResolution": {[]string{"announcePlanResolved"}, "the announcement after a stored close"},
 	"maybeAutoComplete": {
 		[]string{"finalizePlanResolution"},
-		"the close as a step of its own: Exchange Courtiers and Propose Decree's routes (steps 3 and 5)",
+		"the close as a step of its own: Propose Decree's routes (step 5)",
 	},
 	"autoCompleteIfDone": {
 		[]string{"maybeAutoComplete"},
@@ -135,12 +135,6 @@ var closersAllowed = map[string]closerEntry{
 	"respondChoiceErr": {
 		[]string{"autoCompleteIfDone"},
 		"repairs a stranded plan when its choice is refused as already made",
-	},
-	"ecAutoCompleteAfterRiposte": {[]string{"maybeAutoComplete"}, "step 3: Exchange Courtiers' riposte"},
-	"messyBreakHandler":          {[]string{"maybeAutoComplete"}, "step 3: Exchange Courtiers' messy break"},
-	"acceptFairTrade": {
-		[]string{"setPlanResult", "announcePlanResolved"},
-		"step 3: Exchange Courtiers' fair trade",
 	},
 	"pdEnactLawHandler": {[]string{"maybeAutoComplete"}, "step 5: Propose Decree's enact-law"},
 	"introductionsArrivalHandler": {

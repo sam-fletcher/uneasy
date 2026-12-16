@@ -98,12 +98,6 @@ var savesAllowed = map[string]saveEntry{
 	"pduelSelectStakesInTx":   locked("its own transaction"),
 
 	// ── not yet moved ──
-	"chMakeStepHandler":              step("3", "Chronicle Histories' make steps"),
-	"offerFairTrade":                 step("3", "Exchange Courtiers' offer"),
-	"acceptFairTrade":                step("3", "Exchange Courtiers' accept"),
-	"messyBreakHandler":              step("3", "Exchange Courtiers' messy break"),
-	"ecRiposteBreakHandler":          step("3", "Exchange Courtiers' riposte break"),
-	"ecRiposteSurrender":             step("3", "Exchange Courtiers' riposte surrender"),
 	"mdDraftChoiceHandler":           step("4", "Make Demands' draft"),
 	"mdCounterDemandHandler":         step("4", "Make Demands' counter-demand"),
 	"consumePendingCounterDemandFor": step("4", "Make Demands' held counter-demand"),

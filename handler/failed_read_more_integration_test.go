@@ -90,8 +90,8 @@ func TestFailedRead_AWinnerHoldingTheRollIsNotReadied(t *testing.T) {
 	assert.False(t, part.IsReady, "still unready")
 }
 
-// The peer meant to survive a riposte break is destroyed when its marginalia are
-// not counted.
+// A riposte break may not destroy the peer it then hands over, so a marginalia count
+// that fails is the move's failure, never "none left" or "enough left".
 func TestFailedRead_ARiposteDoesNotBreakThePeerItMustSurrender(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	plan, prepIdx, targetIdx, _, requested := ecToMarWithRequest(t, h)
@@ -106,7 +106,12 @@ func TestFailedRead_ARiposteDoesNotBreakThePeerItMustSurrender(t *testing.T) {
 	code, resp = h.post(prepIdx, path, body)
 	require.Equalf(t, http.StatusConflict, code, "its last marginalia is not breakable: %v", resp)
 
-	h.postFailingAnyBody(prepIdx, "CountIntactMarginalia", 0, path, body)
+	// The count runs in the riposte's transaction, which failingQuery does not reach.
+	stop := newStopAt(h, "CountIntactMarginalia", true, true)
+	stop.armed.Store(true)
+	code, resp = postVia(t, h, stoppedRouter(h, stop), prepIdx, path, body)
+	require.Equalf(t, int32(1), stop.hits.Load(), "the count never failed, so this tests nothing: %v", resp)
+	assert.Equalf(t, http.StatusInternalServerError, code, "the count failed: %v", resp)
 
 	torn, err := h.q.GetMarginaliaByID(t.Context(), marg.ID)
 	require.NoError(t, err)

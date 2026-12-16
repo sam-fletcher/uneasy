@@ -1184,6 +1184,35 @@ func (q *Queries) ListVisibleSecretsByGame(ctx context.Context, arg ListVisibleS
 	return items, nil
 }
 
+const lockAssetOfMarginalia = `-- name: LockAssetOfMarginalia :one
+SELECT id, game_id, owner_id, creator_id, asset_type, name, is_main_character, is_leveraged, is_destroyed, created_at, destroyed_at, linked_card_suit, linked_card_value FROM assets
+WHERE id = (SELECT asset_id FROM marginalia WHERE marginalia.id = $1)
+FOR NO KEY UPDATE
+`
+
+// LockAssetsByIDs for the one asset a note is written on, found in the same query: a move
+// that is given a note's id takes its asset's lock first, then reads the note under it.
+func (q *Queries) LockAssetOfMarginalia(ctx context.Context, marginaliaID int64) (Asset, error) {
+	row := q.db.QueryRow(ctx, lockAssetOfMarginalia, marginaliaID)
+	var i Asset
+	err := row.Scan(
+		&i.ID,
+		&i.GameID,
+		&i.OwnerID,
+		&i.CreatorID,
+		&i.AssetType,
+		&i.Name,
+		&i.IsMainCharacter,
+		&i.IsLeveraged,
+		&i.IsDestroyed,
+		&i.CreatedAt,
+		&i.DestroyedAt,
+		&i.LinkedCardSuit,
+		&i.LinkedCardValue,
+	)
+	return i, err
+}
+
 const lockAssetsByIDs = `-- name: LockAssetsByIDs :many
 SELECT id, game_id, owner_id, creator_id, asset_type, name, is_main_character, is_leveraged, is_destroyed, created_at, destroyed_at, linked_card_suit, linked_card_value FROM assets WHERE id = ANY($1::BIGINT[]) ORDER BY id FOR NO KEY UPDATE
 `
