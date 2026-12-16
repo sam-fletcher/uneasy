@@ -150,6 +150,7 @@ func newOutbox(h *Hub, limit time.Duration) *outbox {
 // released: telling it takes the Manager's lock, walks the stack and logs.
 func (o *outbox) add(req *Request, entries []entry) {
 	switch o.addHeld(req, entries) {
+	case notStray:
 	case strayNoRequest:
 		o.hub.noteStray(true)
 	case strayEnded:
