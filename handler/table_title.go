@@ -37,7 +37,7 @@ import (
 //     the duel it spawned gives way to the duel (planSuspendedByNested, the rule
 //     the waiting-on set and the play area use). The first in order if several.
 //  2. Otherwise, while a resolved plan's follow-scene turn is still being played
-//     (followSceneGate, ComputeRowState's step 4.5, which runs before "plan
+//     (followSceneGate, ComputeRowState's step 7, which runs before "plan
 //     pending"), that resolved plan. With two plans on a row the table stays on
 //     the first until its setter has passed focus, and only then moves to the second.
 //  3. Otherwise the next plan waiting on the row: the lowest row_order
@@ -51,7 +51,9 @@ import (
 //
 // A plan still waiting on its delay reveal (row_number NULL: Make War,
 // Clandestinely Liaise) is on no row yet and is never named; a plan that fell
-// through (cancelled) never is either.
+// through (cancelled) never is either. While that reveal is open the pick is
+// made as if it weren't: a fresh row has no plan to name, and a turn that
+// follows a resolved plan still names that plan.
 func titlePlan(game *dbgen.Game, plans []dbgen.Plan, recent *dbgen.Plan, scenes []dbgen.Scene) *model.PlanType {
 	var resolving []dbgen.Plan
 	for _, p := range plans {
