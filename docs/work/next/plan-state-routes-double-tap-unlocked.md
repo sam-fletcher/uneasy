@@ -95,9 +95,11 @@ asset and then changes it takes the lock and reads the row from it.
   `fair-trade` (offer, accept, decline), `messy-break`, `riposte-break` and `make-step` are each one transaction
   under the plan lock, the close included. Peers are locked after the plan row, in id order (`LockAssetsByIDs`), and
   `breakAssetWrites` now locks the asset before it tears a note, so the converted moves take the plan, then assets
-  by id, then marginalia. One move is a known exception, read and not run: Propose Duel still leverages its stakes
-  in the order they were staked (`handler/plan_propose_duel.go`, "Leverage every staked asset"), so it could in
-  principle deadlock against a move that locks by id. `lockAndUpdatePlan` takes how to close (`closeRule`): when nothing is owed, never (a cast), or a named
+  by id, then marginalia. The festivity wind-down and the liaison's share reveal, which move several assets in the
+  order players chose, lock them all by id first. One move is a known exception, read and not run: Propose Duel
+  still leverages its stakes in the order they were staked (`handler/plan_propose_duel.go`, "Leverage every staked
+  asset"), so it could in principle deadlock against a move that locks by id. `lockAndUpdatePlan` takes how to
+  close (`closeRule`): when nothing is owed, never (a cast), or a named
   outcome for a move with no roll to read it from (accepting a fair trade). `closeIfDone` takes only "no roll" as
   none; any other failed read of the roll fails the move.
 
