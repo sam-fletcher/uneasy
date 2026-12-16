@@ -40,7 +40,7 @@ func createMainCharacterPeer(
 		return err
 	}
 	if h, ok := manager.Get(gameID); ok {
-		h.SendEvent(ctx, 
+		h.SendEvent(ctx,
 			model.EventAssetCreated,
 			model.AssetPayload{Asset: assetWithMarginalia{Asset: asset, Marginalia: []dbgen.Marginalium{}}},
 		)

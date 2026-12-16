@@ -354,7 +354,7 @@ func hfGuestRollHandler(deps *PlanDeps) http.HandlerFunc {
 		// Committed. From here a failure leaves the festivity saved (the opt-out, or
 		// the roll and its id) and the table to learn of it on its next fetch.
 		if roll == nil {
-			broadcastEvent(ctx, 
+			broadcastEvent(ctx,
 				deps.Manager,
 				plan.GameID,
 				model.EventFestivityGuestRolled,

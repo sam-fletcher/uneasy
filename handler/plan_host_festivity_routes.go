@@ -34,7 +34,7 @@ func hfInsistHostMarHandler(deps *PlanDeps) http.HandlerFunc {
 			respondHTTPErr(w, r, err)
 			return
 		}
-		broadcastEvent(ctx, 
+		broadcastEvent(ctx,
 			deps.Manager,
 			plan.GameID,
 			model.EventFestivityInsistHostMar,
@@ -518,7 +518,7 @@ func hfOpenChallengeInTx(
 // hfAnnounceChallenge tells the table a challenge was issued, after the
 // transaction that recorded it has committed.
 func hfAnnounceChallenge(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, c *hfChallengeOpened) {
-	broadcastEvent(ctx, 
+	broadcastEvent(ctx,
 		deps.Manager,
 		plan.GameID,
 		model.EventFestivityChallengeIssued,
@@ -712,7 +712,7 @@ func hfRespondChallengeHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		if resp.duelPlan == nil {
-			broadcastEvent(ctx, 
+			broadcastEvent(ctx,
 				deps.Manager,
 				plan.GameID,
 				model.EventFestivityChallengeDeclined,

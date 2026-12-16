@@ -132,7 +132,7 @@ func TestSceneStartPing_BroadcastAndFeedFetchCarryTheMention(t *testing.T) {
 	ps := startPingTable(t, 3)
 	watcher := connectGameWS(t, ps.router, ps.tg.Game.ID, ps.tokens[1])
 	_, post := ps.begin(t, ps.peer(t, 1, "Ser Ott"))
-	ps.manager.GetOrCreate(ps.tg.Game.ID).BroadcastEvent(markerEvent, nil)
+	ps.manager.GetOrCreate(ps.tg.Game.ID).SendChat(context.Background(), markerEvent, nil)
 
 	var live *model.WSMessage
 	for _, m := range watcher.framesUntilMarker(t) {

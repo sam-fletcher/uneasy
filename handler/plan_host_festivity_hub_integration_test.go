@@ -125,7 +125,7 @@ func (c *wsClient) framesUntilMarker(t *testing.T) []model.WSMessage {
 
 func sendMarker(h *planLifecycle) {
 	hub := h.manager.GetOrCreate(h.tg.Game.ID)
-	hub.BroadcastEvent(markerEvent, nil)
+	hub.SendChat(context.Background(), markerEvent, nil)
 }
 
 // A failed end-event rolls back its first arrival, its lapse log row and its

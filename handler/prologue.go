@@ -1172,7 +1172,7 @@ func makeCardAsset(
 	if err != nil {
 		return dbgen.PlayerCard{}, fmt.Errorf("record card hand: %w", err)
 	}
-	broadcastEvent(ctx, 
+	broadcastEvent(ctx,
 		manager,
 		gameID,
 		model.EventAssetCreated,

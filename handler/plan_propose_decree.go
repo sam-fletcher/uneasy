@@ -491,7 +491,7 @@ func pdCreateLawAsset(
 
 	pd.ResourceAssetID = &asset.ID
 
-	broadcastEvent(ctx, 
+	broadcastEvent(ctx,
 		deps.Manager,
 		plan.GameID,
 		model.EventAssetCreated,

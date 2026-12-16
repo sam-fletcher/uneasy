@@ -301,7 +301,7 @@ func CreateExtraPeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondHTTPErr(w, r, err)
 			return
 		}
-		broadcastEvent(ctx, 
+		broadcastEvent(ctx,
 			manager,
 			gameID,
 			model.EventAssetCreated,
