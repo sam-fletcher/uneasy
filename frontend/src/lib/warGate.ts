@@ -43,6 +43,20 @@ function owesNow(w: WarStateResponse): boolean {
 }
 
 /**
+ * Whether the viewer's own spoils to take are all in wars other than the ones leaving the page, so that
+ * their leaving takes no picker from them and they keep their place (lib/handOff, `keepsPlace`).
+ */
+export function choosesElsewhere(
+	leaving: readonly WarStateResponse[],
+	wars: readonly WarStateResponse[],
+	viewerID: number | null,
+): boolean {
+	const mine = (w: WarStateResponse) => w.open_claims.some((c) => c.claimant_id === viewerID);
+	const left = new Set(leaving.map((w) => w.war_id));
+	return !leaving.some(mine) && wars.some((w) => !left.has(w.war_id) && mine(w));
+}
+
+/**
  * The step label to use in place of "pay the cost of battle" when that is not what
  * the table is doing.
  *

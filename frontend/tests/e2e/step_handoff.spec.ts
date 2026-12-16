@@ -751,12 +751,9 @@ for (const afterFirstTake of [false, true]) {
 	});
 }
 
-// A surrender ends the cost of battle's form and opens the claimants' spoils: no picker was open, so the war's
-// step opens at its top. With two wars at once the other war's payment form is below, and a page left where the
-// payer's form was looks at that one instead of the spoils.
-test('a surrender with two wars opens the spoils at their top, at every seat (375x667)', async ({ browser }) => {
-	const g = await seedWarGame(browser, { width: 375, height: 667 });
-	track(g.gameID);
+/** Two wars on bob at once, carol's declared first (the older, which holds the row first) and alice's, with the
+ *  row past both so that each owes its cost of battle. Returns their plan ids. */
+async function twoWarsOnBob(g: WarGame) {
 	const pass = async (who: (typeof WHO)[number]) => {
 		const res = await g.ctx[who].request.post(`/api/tables/${g.gameID}/refresh-assets`, { data: { asset_ids: [] } });
 		expect(res.ok(), await res.text()).toBeTruthy();
@@ -807,6 +804,16 @@ test('a surrender with two wars opens the spoils at their top, at every seat (37
 		expect(own.ok(), await own.text()).toBeTruthy();
 	}
 	await advanceTo(g, 8);
+	return { carols, alices };
+}
+
+// A surrender ends the cost of battle's form and opens the claimants' spoils: no picker was open, so the war's
+// step opens at its top. With two wars at once the other war's payment form is below, and a page left where the
+// payer's form was looks at that one instead of the spoils.
+test('a surrender with two wars opens the spoils at their top, at every seat (375x667)', async ({ browser }) => {
+	const g = await seedWarGame(browser, { width: 375, height: 667 });
+	track(g.gameID);
+	const { carols, alices } = await twoWarsOnBob(g);
 
 	// The war holding the row, and whose turn it is to pay in it.
 	const rowState = async () =>
@@ -908,6 +915,54 @@ test('a claimant choosing spoils keeps their place when the other claimant takes
 	await page.waitForTimeout(1500);
 	await painted(page);
 	expect(await panel.evaluate((el) => Math.round(el.scrollTop)), 'still where they were reading').toBe(scrolled);
+});
+
+// With two wars, the first war's last claim takes that war off the page. A claimant whose own picker is in the
+// other war is still choosing, and nothing of theirs has gone.
+test('a claimant choosing in the other war keeps their place when the first war ends (375x667)', async ({
+	browser,
+}) => {
+	const g = await seedWarGame(browser, { width: 375, height: 667 });
+	track(g.gameID);
+	const { carols, alices } = await twoWarsOnBob(g);
+	const surrender = async (planID: number, data: Record<string, unknown>) => {
+		const res = await g.ctx.bob.request.post(`/api/plans/${planID}/pay-battle-cost`, {
+			data: { surrender: true, ...data },
+		});
+		expect(res.ok(), await res.text()).toBeTruthy();
+	};
+	await surrender(carols, {
+		opponent_id: g.ids.carol,
+		choice: 'break_asset',
+		marginalia_id: (await assetNamed(g, "bob's holding")).marginalia[0].id,
+	});
+	await surrender(alices, {
+		opponent_id: g.ids.alice,
+		choice: 'leverage_two',
+		asset_id_1: (await assetNamed(g, "bob's resource")).id,
+		asset_id_2: (await assetNamed(g, "bob's artifact")).id,
+	});
+
+	const page = await g.ctx.alice.newPage();
+	await visitTable(page, g.gameID);
+	const pick = page.locator('.card', { hasText: "bob's artifact" }).getByRole('checkbox');
+	await pick.click();
+	// Read down to the end of the step. The war that leaves is above this one, so a page left alone moves up
+	// with its own picker.
+	const panel = page.locator('.scene-panel');
+	await panel.evaluate((el) => (el.scrollTop = el.scrollHeight));
+	await painted(page);
+	const at = (await pick.boundingBox())!.y;
+
+	const take = await g.ctx.carol.request.post(`/api/plans/${carols}/take-surrender-asset`, {
+		data: { surrendered_id: g.ids.bob, asset_id: (await assetNamed(g, "bob's resource")).id },
+	});
+	expect(take.ok(), await take.text()).toBeTruthy();
+	await expect(page.locator('.war-area')).toHaveCount(1);
+	await page.waitForTimeout(1500);
+	await painted(page);
+	expect((await pick.boundingBox())!.y, 'the card they ticked is where it was').toBeCloseTo(at, 0);
+	await expect(pick).toBeChecked();
 });
 
 // The move's own frame opens the next step at its top. The war it ended is read again after that, and however

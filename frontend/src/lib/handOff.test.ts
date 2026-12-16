@@ -481,8 +481,25 @@ describe('createHandOff: a read', () => {
 		expect(p.newSteps()).toBe(1);
 	});
 
-	it('nothing waits outside the Main Event', () => {
+	it('a claimant choosing in a war that stays keeps their place, whichever way round the war read lands', () => {
+		// The read lands first and is held for the row state.
+		const before = page({ plans: [], rowState: row('await_surrender_claim', { claim_id: 8 }) });
+		before.read({ endsWar: war(2, 8), dropsClaims: [8], keepsPlace: true });
+		before.handOff.receive([
+			msg(EventTypes.RowStateChanged, { row_state: row('await_surrender_claim', { claim_id: 5 }) }),
+		]);
+		expect(before.applied).toEqual(['read', EventTypes.RowStateChanged]);
+		expect(before.newSteps()).toBe(0);
+		// The row state lands first.
+		const after = page({ plans: [], rowState: row('await_surrender_claim', { claim_id: 8 }) });
+		after.handOff.receive([
+			msg(EventTypes.RowStateChanged, { row_state: row('await_surrender_claim', { claim_id: 5 }) }),
+		]);
+		after.read({ dropsClaims: [8], keepsPlace: true });
+		expect(after.newSteps()).toBe(0);
+	});
 
+	it('nothing waits outside the Main Event', () => {
 		const p = page({ phase: 'shake_up' });
 		p.read(gone);
 		expect(p.applied).toEqual(['read']);

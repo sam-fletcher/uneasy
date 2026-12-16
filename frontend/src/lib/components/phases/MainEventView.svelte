@@ -25,6 +25,7 @@
 		warGateActive,
 		warGatePlans,
 		warsDraw,
+		choosesElsewhere,
 	} from '#lib/warGate.js';
 	// Both panels go through LazyPlanPanel rather than being imported directly:
 	// they are two of the heaviest in the app and render only in narrow
@@ -209,6 +210,7 @@
 		landRead({
 			endsWar: holding,
 			dropsClaims: gone.flatMap((w) => w.open_claims.map((c) => c.id)),
+			keepsPlace: choosesElsewhere(gone, next, currentPlayerID),
 			apply: () => (wars = next),
 		});
 	}

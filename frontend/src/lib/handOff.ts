@@ -58,13 +58,15 @@ export interface HandOffView {
  *  one that finds a plan's delay vote closed, `endsVote` (the plan's id): its faces turned up. One
  *  that drops a war gives the claims it still showed open, `dropsClaims`: if the row had been held on one,
  *  that war's pickers leave, though the row state now names the next claim (another war's), which by itself
- *  reads as the same panel. */
+ *  reads as the same panel. `keepsPlace`: the viewer's own pickers are in a war that stays, so nothing of
+ *  theirs leaves and the page does not move them. */
 export interface StepRead {
 	plans?: Plan[];
 	turnSceneID?: number | null;
 	endsWar?: Pick<WarStateResponse, 'war_id' | 'open_claims'>;
 	endsVote?: number;
 	dropsClaims?: number[];
+	keepsPlace?: boolean;
 	apply: () => void;
 }
 
@@ -295,6 +297,7 @@ interface Held {
 	type?: string;
 	/** What a held read takes away: a row state that still names it is the old step's. */
 	left?: Step;
+	keepsPlace?: boolean;
 }
 
 export function createHandOff(deps: HandOffDeps): HandOff {
@@ -346,7 +349,7 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 		// A read that was held was held because it takes a step away: a war that has ended goes with its panel,
 		// though the row state that follows may name a claim again (the other war's), which by itself reads as
 		// the same panel.
-		const tookAway = run.some((held) => held.left);
+		const tookAway = run.some((held) => held.left && !held.keepsPlace);
 		if (!choosing && (tookAway || stepHasGone(before, deps.view()))) openNewStep();
 	}
 
@@ -433,13 +436,13 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 		},
 		read(read) {
 			const left = leftBy(read, deps.view());
-			if (left) hold({ left, apply: read.apply });
+			if (left) hold({ left, apply: read.apply, keepsPlace: read.keepsPlace });
 			else {
 				read.apply();
 				// It lands after the move's frame, so nothing else says this step has gone. A war the row was not
 				// held on takes nothing from anyone choosing in the one it is.
-				if (claimLeft != null && read.dropsClaims?.includes(claimLeft) && deps.view().phase === 'main_event')
-					openNewStep();
+				const dropped = claimLeft != null && !!read.dropsClaims?.includes(claimLeft);
+				if (dropped && !read.keepsPlace && deps.view().phase === 'main_event') openNewStep();
 			}
 		},
 		flush,
