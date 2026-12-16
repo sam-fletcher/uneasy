@@ -808,10 +808,10 @@ type turnPass struct {
 // written. The conditional move is the last check: a call that still finds the marker
 // elsewhere rolls its write back.
 //
-// Nothing here posts to the log or broadcasts, so a refused call leaves none of it
-// behind. The caller makes those for the call that commits. write is handed the
-// transaction's deps: anything it announces (a plan's OnPrepare may) is held until
-// the commit.
+// commitStepFive itself posts and broadcasts nothing: the pass's line and events
+// follow the commit (finishFocusPass). write is handed the transaction's deps, so
+// the lines it posts commit with the move and what it announces is held until the
+// commit: a refused or failed call leaves none of either.
 func commitStepFive(
 	r *http.Request,
 	s *db.Store,

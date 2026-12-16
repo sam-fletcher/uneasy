@@ -42,7 +42,8 @@ type secretNotice struct {
 // store the secret in a transaction together with their own state (Spread
 // Rumors' stash and hide-source, Liaise keep-secret): announcing before the
 // commit would announce a secret a failed save then rolls back, and a retry
-// would write it twice. Call announceSecret after the commit.
+// would write it twice. Call announceSecret after the commit, or inside an InTx
+// on its held Manager, which sends nothing until then.
 // The plain write-secret route stores through writeSecretOnce.
 func createSecret(
 	ctx context.Context, q *dbgen.Queries, assetID, authorID int64, text string,

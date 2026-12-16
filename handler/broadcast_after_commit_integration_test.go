@@ -1149,8 +1149,15 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			post, model.EventPlanResolved, post, rowState},
 		"make_demands demand-leverage": {demandEventLeverageSet, post, rowState},
 		"make_demands demand-retarget": {demandEventRetargeted, post, rowState},
+		// Preparing a plan: the plan and its line, the secret it stored and its line, then the pass.
+		"prepare-plan": {model.EventPlanPrepared, post, model.EventFocusChanged, post, model.EventRowAdvanced, post,
+			rowState},
+		"prepare-plan (a secret rumor)": {model.EventPlanPrepared, post, model.EventSecretCreated, post,
+			model.EventFocusChanged, post, model.EventRowAdvanced, post, rowState},
+		"prepare-plan (a war)": {model.EventPlanPrepared, post, rowState},
 	}
 	cases = append(cases, makeDemandsHeldCases()...)
+	cases = append(cases, prepareHeldCases()...)
 	// Every site heldSiteCovered credits to a case must have that case here.
 	names := map[string]bool{}
 	for _, c := range cases {

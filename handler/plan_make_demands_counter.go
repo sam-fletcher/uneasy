@@ -491,7 +491,7 @@ var errCounterAnswered = errors.New("the held counter-demand has already been an
 // target of a marred demand takes their free counter on it. It returns the prepared plan
 // as it now stands (the counter moved it down its row) and the counter, or plan unchanged
 // and nil (pending may be nil: nothing is held). Nothing here is announced; the caller does
-// that after the commit.
+// that in the same transaction, after the prepared plan's own line.
 //
 // It never fails the preparation. Its writes are a savepoint of tx, so a failure undoes
 // them alone and leaves the row open. That holds only for an error that is returned: a
