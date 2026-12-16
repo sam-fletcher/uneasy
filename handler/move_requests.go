@@ -18,7 +18,8 @@ import (
 // player who sees an error and taps again would send a second copy of a move whose first copy
 // landed. The page sends an Idempotency-Key header: a uuid made at the first try of an unsent
 // draft and kept for it (frontend lib/savedText's sendKey). A route that opts in claims the key
-// as the first statement of its transaction (claimMove):
+// in its transaction before it counts, checks or writes anything of the move's own (claimMove;
+// on the capped marginalia path that is after the game lock and the asset read):
 //
 //   - the key is free: this copy is the move, and records its row (recordMove) before the commit.
 //   - the key is taken: the insert waited for the first copy's transaction (the primary key
@@ -60,7 +61,8 @@ func moveKey(w http.ResponseWriter, r *http.Request) (*pgtype.UUID, bool) {
 	return &key, true
 }
 
-// claimMove is the first statement of a keyed move's transaction. It returns the id of the
+// claimMove opens a keyed move's transaction, after any lock the route takes and before it
+// counts, checks or writes anything of the move's own. It returns the id of the
 // row the first copy made and true when this copy is a repeat, and the route must answer with
 // that row and stop. With no key it claims nothing and the move goes ahead.
 func claimMove(

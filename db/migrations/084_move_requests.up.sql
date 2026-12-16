@@ -4,8 +4,9 @@
 -- Since a move now runs to its end when the player's connection drops, a player who sees an
 -- error and taps again used to land it twice: the first copy had finished, the second made a
 -- second row. The page sends an Idempotency-Key header (a uuid it makes at the first try and
--- keeps for that unsent draft). The route's transaction claims the id here before it does
--- anything else, so:
+-- keeps for that unsent draft). The route's transaction claims the id here before it counts,
+-- checks or writes anything of the move's own (after the lock the route takes, where it takes
+-- one), so:
 --
 --   * a copy that finds the id taken waits for the first copy's transaction (the primary key
 --     makes it) and then answers with the row the first one made, announcing nothing;
