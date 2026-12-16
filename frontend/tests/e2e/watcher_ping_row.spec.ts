@@ -217,18 +217,17 @@ async function recordFrames(page: Page) {
 
 const framesOf = (page: Page) => page.evaluate(() => (window as unknown as { __frames: Frame[] }).__frames);
 
-/** A watcher through a hand-off: the frames with no copy were reached, and the row was in every one. */
+/** A watcher through a hand-off: the row was in every frame the watcher saw of it, and frames were painted. */
 async function expectRowHeld(page: Page, who: string) {
 	const frames = await framesOf(page);
-	expect(
-		frames.some((f) => !f.copy && !f.own),
-		`${who}: a frame was painted between the two messages`,
-	).toBe(true);
+	expect(frames.length, `${who}: frames were painted`).toBeGreaterThan(0);
 	expect(frames.filter((f) => !f.own && !f.row).length, `${who}: frames without the row`).toBe(0);
 }
 
-// A hand-off's two messages are normally drawn together (lib/handOff.ts, step_handoff.spec.ts). A row state
-// slower than that wait is what still leaves a frame with no copy.
+// A move arrives as one frame and is drawn together (ADR-010, lib/handOff.ts, step_handoff.spec.ts), so the screen
+// is never between a hand-off's two messages. This test used to hold the row state past the page's wait, which left
+// a frame with no copy to prove the row stayed through it; there is no such frame now. What it still proves is the
+// row's: a slow server leaves it on screen throughout, and it goes at once when the move is the watcher's own.
 test('the row stays through a hand-off too slow to draw as one, and leaves at once when it is your move', async ({
 	browser,
 }) => {

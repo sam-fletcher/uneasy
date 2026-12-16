@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, visitTable } from './helpers';
+import { cleanupGameAfterEach, expectHeading, openPane, visitTable } from './helpers';
 import { shot } from './helpers/fadeAudit';
 import { changes, framesOf, painted, recordFrames, slowRowState, type Frame } from './helpers/stepFrames';
 import {
@@ -339,7 +339,7 @@ test("a tab that was away comes back to a war's cost: the preparing it left, the
 	const page = await g.ctx[away].newPage();
 	let down = false;
 	let live: { close: () => Promise<void> } | null = null;
-	await page.routeWebSocket(/\/ws$/, (socket) => {
+	await page.routeWebSocket(/\/ws(\?.*)?$/, (socket) => {
 		if (down) {
 			void socket.close();
 			return;
@@ -385,7 +385,7 @@ test('a tab that was away, the wars read slow: it moves on within the cap, and t
 	let slow = false;
 	let asked = 0;
 	let live: { close: () => Promise<void> } | null = null;
-	await page.routeWebSocket(/\/ws$/, (socket) => {
+	await page.routeWebSocket(/\/ws(\?.*)?$/, (socket) => {
 		if (down) {
 			void socket.close();
 			return;
@@ -429,7 +429,7 @@ test('the socket drops while the wars are awaited: the preparing, then the whole
 	const away = WHO.find((n) => n !== focus)!;
 	const page = await g.ctx[away].newPage();
 	let armed = false;
-	await page.routeWebSocket(/\/ws$/, (socket) => {
+	await page.routeWebSocket(/\/ws(\?.*)?$/, (socket) => {
 		const server = socket.connectToServer();
 		socket.onMessage((m) => server.send(m));
 		server.onMessage((m) => {
@@ -472,7 +472,7 @@ test('two resyncs landing in the wrong order: the newer one’s step stays', asy
 	const page = await g.ctx[away].newPage();
 	let down = false;
 	let live: { close: () => Promise<void> } | null = null;
-	await page.routeWebSocket(/\/ws$/, (socket) => {
+	await page.routeWebSocket(/\/ws(\?.*)?$/, (socket) => {
 		if (down) {
 			// Refused while the table is away: nothing reaches the page and nothing it sends is heard.
 			void socket.close();
@@ -544,7 +544,7 @@ async function resyncRig(browser: Browser) {
 	const page = await g.ctx[away].newPage();
 	let down = false;
 	let live: { close: () => Promise<void>; send: (m: string) => void } | null = null;
-	await page.routeWebSocket(/\/ws$/, (socket) => {
+	await page.routeWebSocket(/\/ws(\?.*)?$/, (socket) => {
 		if (down) {
 			void socket.close();
 			return;
@@ -870,3 +870,60 @@ test('the next plan resolving in the same hand-off gets a card of its own', asyn
 	await expect(card).toBeVisible();
 	await expect(card).not.toHaveAttribute('data-first-plan');
 });
+
+// A post made while a move is on its way is never lost, and with the socket cut as well. Chat goes out behind
+// whatever the server holds for the move, in the order it was made, so the post arrives with or after the move
+// (hub/outbox.go); and a page whose socket drops in that gap reads the table afresh, the post and the step with it.
+for (const cut of [false, true]) {
+	test(`a post made in the middle of a slow move arrives once, and loses nothing${cut ? ', with the socket cut' : ''}`, async ({
+		browser,
+	}) => {
+		const g = await seedECGame(browser, { viewport: PHONE });
+		track(g.gameID);
+		await g.ctx.alice.request.post(`/api/tables/${g.gameID}/scenes`, {
+			data: {
+				situation: 'A quiet moment before the storm.',
+				location_custom: 'The Orangery',
+				time_elapsed: 'days',
+				present_peer_ids: [],
+			},
+		});
+		// Sockets are kept by the page so the test can cut them, as a phone going under a bridge does.
+		await g.ctx.bob.addInitScript(() => {
+			const w = window as unknown as { __sockets: WebSocket[] };
+			w.__sockets = [];
+			window.WebSocket = new Proxy(window.WebSocket, {
+				construct(target, args: [string | URL, (string | string[])?]) {
+					const socket = new target(...args);
+					w.__sockets.push(socket);
+					return socket;
+				},
+			});
+		});
+		const bob = await g.ctx.bob.newPage();
+		const held = await slowRowState(bob, GAP_MS);
+		await visitTable(bob, g.gameID);
+		await expect(bob.locator('.scene-details')).toBeVisible();
+		await openPane(bob, 'Chat');
+		const said = bob.locator('[aria-label="Chat"] .message').filter({ hasText: 'said in the middle of the move' });
+
+		const between = held();
+		const ended = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/end-scene`, {
+			data: { record_line: 'The scene closes.' },
+		});
+		expect(ended.ok(), await ended.text()).toBeTruthy();
+		await between;
+		const said1 = await g.ctx.carol.request.post(`/api/tables/${g.gameID}/posts`, {
+			data: { body: 'said in the middle of the move' },
+		});
+		expect(said1.ok(), await said1.text()).toBeTruthy();
+		if (cut)
+			await bob.evaluate(() => (window as unknown as { __sockets: WebSocket[] }).__sockets.forEach((s) => s.close()));
+
+		await expect(said).toHaveCount(1);
+		await openPane(bob, 'Play');
+		await expect(bob.locator('.prep-section')).toBeVisible();
+		await bob.waitForTimeout(GAP_MS * 2);
+		await expect(said, 'once, not doubled by the catch-up').toHaveCount(1);
+	});
+}

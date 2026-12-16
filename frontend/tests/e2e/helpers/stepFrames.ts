@@ -14,6 +14,11 @@ export interface SocketMessage {
 	payload: Record<string, unknown>;
 }
 
+/** A move's messages as one frame, as the server sends them to a page that asks (`?batch=1`). */
+function isBatch(msg: SocketMessage): msg is SocketMessage & { payload: { events: SocketMessage[] } } {
+	return msg.type === 'table.batch' && Array.isArray(msg.payload.events);
+}
+
 /**
  * Passes this page's socket messages on in order, holding each `row_state.changed` back by `ms`. Call before
  * the page loads. A server answers a request only after it has sent the row state, so this page's own POSTs
@@ -38,13 +43,15 @@ export async function slowRowState(
 	const waiting: Array<() => void> = [];
 	// Resolved once no row state is on its way through.
 	let delivered = Promise.resolve();
-	await page.routeWebSocket(/\/ws$/, (socket) => {
+	await page.routeWebSocket(/\/ws(\?.*)?$/, (socket) => {
 		const server = socket.connectToServer();
 		let queue = Promise.resolve();
 		server.onMessage((message) =>
 			setTimeout(() => {
 				const parsed = JSON.parse(String(message)) as SocketMessage;
-				const isRowState = parsed.type === 'row_state.changed';
+				// A move arrives as one `table.batch` frame (ADR-010); a plain one is a frame of one.
+				const events = isBatch(parsed) ? parsed.payload.events : [parsed];
+				const isRowState = events.some((e) => e.type === 'row_state.changed');
 				// Noted as it arrives, not when its turn comes: an answer already in hand waits for it too.
 				let done = () => {};
 				if (isRowState) delivered = new Promise((resolve) => (done = resolve));
@@ -53,7 +60,11 @@ export async function slowRowState(
 						for (const resolve of waiting.splice(0)) resolve();
 						await new Promise((r) => setTimeout(r, typeof ms === 'function' ? ms() : ms));
 					}
-					for (const out of rewrite(parsed)) socket.send(JSON.stringify(out));
+					// The frame goes on whole: a batch stays one frame, so a move is never split by the proxy.
+					const out = events.flatMap(rewrite);
+					if (isBatch(parsed) && out.length > 0)
+						socket.send(JSON.stringify({ ...parsed, payload: { ...parsed.payload, events: out } }));
+					else for (const msg of out) socket.send(JSON.stringify(msg));
 					done();
 				});
 			}, late),
