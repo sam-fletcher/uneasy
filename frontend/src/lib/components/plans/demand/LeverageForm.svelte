@@ -14,6 +14,7 @@
   the roll open.
 -->
 <script lang="ts">
+	import { isRefusal } from '#lib/plans/stepError.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { demandLeverage, type Plan, type Player, type Asset } from '#lib/api/index.js';
@@ -65,9 +66,11 @@
 			await demandLeverage(plan.id, sent);
 			selectedLeverageIDs = [];
 		} catch (e) {
-			refusedPicks = sent;
 			leverageError = e instanceof Error ? e.message : 'Could not leverage assets.';
-			onPlansChanged();
+			if (isRefusal(e)) {
+				refusedPicks = sent;
+				onPlansChanged();
+			}
 		} finally {
 			leverageBusy = false;
 		}

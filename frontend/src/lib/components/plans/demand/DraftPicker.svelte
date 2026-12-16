@@ -7,6 +7,7 @@
   are taken, who holds which.
 -->
 <script lang="ts">
+	import { isRefusal } from '#lib/plans/stepError.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import OptionCard from '#lib/components/shared/OptionCard.svelte';
@@ -61,7 +62,7 @@
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not record draft pick.';
 			// A refusal can mean this page missed a pick, so read the draft again.
-			onPlansChanged();
+			if (isRefusal(e)) onPlansChanged();
 		} finally {
 			draftBusy = false;
 		}

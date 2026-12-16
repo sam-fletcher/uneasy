@@ -5,6 +5,7 @@
   plan's first step) is held open until one of them lands (see demandRetarget's doc).
 -->
 <script lang="ts">
+	import { isRefusal } from '#lib/plans/stepError.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { demandRetarget, type Plan, type Player, type Asset } from '#lib/api/index.js';
@@ -119,7 +120,7 @@
 		} catch (e) {
 			retargetError = e instanceof Error ? e.message : 'Could not settle this plan’s target.';
 			// A refusal can mean this page missed the move that settled the aim.
-			onPlansChanged();
+			if (isRefusal(e)) onPlansChanged();
 		} finally {
 			retargetBusy = false;
 		}
