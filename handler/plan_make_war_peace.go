@@ -7,11 +7,8 @@ package handler
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
-
-	"github.com/jackc/pgx/v5"
 
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
@@ -58,80 +55,96 @@ func mwProposePeaceHandler(deps *PlanDeps) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		if war.Status != warStatusActive {
-			respondErr(w, http.StatusConflict, "war is no longer active")
+		// One transaction under the war's lock, so two proposals, or a proposal and the
+		// payment it stands in for, run one after the other.
+		var proposalID int64
+		if err := deps.InTx(ctx, func(tx *PlanDeps) error {
+			var err error
+			proposalID, err = mwProposePeaceInTx(ctx, tx, plan, player, war.ID, body.Terms)
+			return err
+		}); err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
-		// No open proposal is the way forward; a failed read is not "none": no unique
-		// index would stop a second open one.
-		if _, err := deps.Q.GetOpenPeaceProposal(ctx, war.ID); err == nil {
-			respondErr(w, http.StatusConflict, "an open peace proposal already exists for this war")
-			return
-		} else if !errors.Is(err, pgx.ErrNoRows) {
-			respondInternalErr(w, r, "could not check for an open peace proposal", err)
-			return
-		}
-
-		game, err := deps.Q.GetGameByID(ctx, plan.GameID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load game", err)
-			return
-		}
-		snap, err := mwSnapshotWar(ctx, deps.Q, war)
-		if err != nil {
-			respondInternalErr(w, r, "could not load war participants", err)
-			return
-		}
-		ranks, err := mwPowerRanks(ctx, deps.Q, plan.GameID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load rankings", err)
-			return
-		}
-		missing, err := mwOutstandingCostsForWar(ctx, deps.Q, snap, ranks, game.CurrentRow)
-		if err != nil {
-			respondInternalErr(w, r, "could not compute outstanding costs", err)
-			return
-		}
-		if mwRefuseWhileOlderWarOwes(w, r, deps, war, game.CurrentRow) {
-			return
-		}
-		if len(missing) == 0 || missing[0].PayerID != player.ID {
-			respondErr(w, http.StatusConflict,
-				"only the active participant whose turn it is to pay cost of battle may propose peace")
-			return
-		}
-
-		prop, err := deps.Q.CreatePeaceProposal(ctx, dbgen.CreatePeaceProposalParams{
-			WarID:      war.ID,
-			ProposerID: player.ID,
-			Terms:      body.Terms,
-		})
-		if err != nil {
-			respondInternalErr(w, r, "could not create peace proposal", err)
-			return
-		}
-
-		_ = deps.Q.UpsertPeaceVote(ctx, dbgen.UpsertPeaceVoteParams{
-			ProposalID: prop.ID,
-			PlayerID:   player.ID,
-			Accepted:   true,
-		})
-
-		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventWarPeaceProposed, model.WarPeaceProposedPayload{
-			WarID: war.ID, ProposalID: prop.ID,
-			ProposerID: player.ID, Terms: body.Terms,
-		})
-		mwLog(ctx, deps, plan, game, model.SeverityDefault,
-			mwPeaceProposedBody(playerMark(player.ID, player.DisplayName), body.Terms))
 		// An open proposal swaps who the cost-of-battle gate waits on — from the
 		// payers to the voters (mwBattleCostWaitees) — so the bar must be
 		// recomputed now, not at the next unrelated transition.
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{
-			"proposal_id": prop.ID,
+			"proposal_id": proposalID,
 			"war_id":      war.ID,
 		})
 	}
+}
+
+// mwProposePeaceInTx makes player's proposal under the war's lock: the checks, the
+// proposal, the proposer's own accept and the line. tx is the transaction's deps.
+func mwProposePeaceInTx(
+	ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, player *dbgen.Player, warID int64, terms string,
+) (int64, error) {
+	q := tx.Q
+	war, err := q.LockWarForPayment(ctx, warID)
+	if err != nil {
+		return 0, fmt.Errorf("lock war: %w", err)
+	}
+	if war.Status != warStatusActive {
+		return 0, httpErr(http.StatusConflict, mwWarOverMsg)
+	}
+	// No open proposal is the way forward; a failed read is not "none": no unique
+	// index would stop a second open one.
+	if _, err := q.GetOpenPeaceProposal(ctx, war.ID); err == nil {
+		return 0, httpErr(http.StatusConflict, "an open peace proposal already exists for this war")
+	} else if !isNoRows(err) {
+		return 0, failedErr(ctx, "could not check for an open peace proposal", err)
+	}
+
+	game, err := q.GetGameByID(ctx, plan.GameID)
+	if err != nil {
+		return 0, failedErr(ctx, "could not load game", err)
+	}
+	snap, err := mwSnapshotWar(ctx, q, war)
+	if err != nil {
+		return 0, failedErr(ctx, "could not load war participants", err)
+	}
+	ranks, err := mwPowerRanks(ctx, q, plan.GameID)
+	if err != nil {
+		return 0, failedErr(ctx, "could not load rankings", err)
+	}
+	missing, err := mwOutstandingCostsForWar(ctx, q, snap, ranks, game.CurrentRow)
+	if err != nil {
+		return 0, failedErr(ctx, "could not compute outstanding costs", err)
+	}
+	if err := mwRefuseWhileOlderWarOwes(ctx, q, war, game.CurrentRow); err != nil {
+		return 0, err
+	}
+	if len(missing) == 0 || missing[0].PayerID != player.ID {
+		return 0, httpErr(http.StatusConflict,
+			"only the active participant whose turn it is to pay cost of battle may propose peace")
+	}
+
+	prop, err := q.CreatePeaceProposal(ctx, dbgen.CreatePeaceProposalParams{
+		WarID:      war.ID,
+		ProposerID: player.ID,
+		Terms:      terms,
+	})
+	if err != nil {
+		return 0, failedErr(ctx, "could not create peace proposal", err)
+	}
+	if err := q.UpsertPeaceVote(ctx, dbgen.UpsertPeaceVoteParams{
+		ProposalID: prop.ID,
+		PlayerID:   player.ID,
+		Accepted:   true,
+	}); err != nil {
+		return 0, failedErr(ctx, "could not create peace proposal", err)
+	}
+
+	broadcastEvent(ctx, tx.Manager, plan.GameID, model.EventWarPeaceProposed, model.WarPeaceProposedPayload{
+		WarID: war.ID, ProposalID: prop.ID,
+		ProposerID: player.ID, Terms: terms,
+	})
+	mwLog(ctx, tx, plan, game, model.SeverityDefault,
+		mwPeaceProposedBody(playerMark(player.ID, player.DisplayName), terms))
+	return prop.ID, nil
 }
 
 // mwVotePeaceHandler handles POST /api/plans/:planId/vote-peace.
@@ -141,8 +154,6 @@ func mwProposePeaceHandler(deps *PlanDeps) http.HandlerFunc {
 // Any active participant may vote. A single "reject" closes the proposal; the
 // proposer must then pay their cost with break_asset or leverage_two. Once
 // every active participant has voted accept, the war ends with reason=peace.
-//
-//nolint:funlen // peace-vote tally and surrender bookkeeping
 func mwVotePeaceHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := requirePlanAccess(w, r, deps.Q)
@@ -165,157 +176,167 @@ func mwVotePeaceHandler(deps *PlanDeps) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		// A war that has ended can't be made peace in: a proposal left open when a
-		// surrender emptied a side would otherwise be accepted later, write a treaty
-		// for a war already over, and overwrite its end reason. Propose and pay
-		// check this too.
-		if war.Status != warStatusActive {
-			respondErr(w, http.StatusConflict, "war is no longer active")
+		// One transaction under the war's lock: the vote, what it decides and the war's
+		// end. Another vote, a surrender or a payment waits, then sees what this did.
+		var out mwVoteOutcome
+		if err := deps.InTx(ctx, func(tx *PlanDeps) error {
+			var err error
+			out, err = mwVotePeaceInTx(ctx, tx, plan, player, war.ID, body.ProposalID, body.Accepted)
+			return err
+		}); err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
-		game, err := deps.Q.GetGameByID(ctx, plan.GameID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load game", err)
-			return
+		// Read and sent after the commit: a failed read must not undo the accept.
+		if out.status == gamepkg.PeaceAccepted {
+			broadcastTreaty(ctx, deps, plan.GameID, body.ProposalID)
 		}
-		prop, err := deps.Q.GetPeaceProposal(ctx, body.ProposalID)
-		if err != nil || prop.WarID != war.ID {
-			respondLookup(r.Context(), w, err, http.StatusNotFound, "peace proposal not found")
-			return
-		}
-		if prop.Status != gamepkg.PeaceOpen {
-			respondErr(w, http.StatusConflict, "proposal is already resolved")
-			return
-		}
-
-		// A proposal left open in a younger war while an older one pays is not voted on
-		// yet: the game waits on one war at a time, and Waiting On names only the older
-		// war (mwBattleCostWaitees), so a vote here would be nobody's turn. Its voters are
-		// named, and may vote, once the older war is settled.
-		if mwRefuseWhileOlderWarOwes(w, r, deps, war, game.CurrentRow) {
-			return
-		}
-
-		part, err := deps.Q.GetWarParticipant(ctx, dbgen.GetWarParticipantParams{
-			WarID: war.ID, PlayerID: player.ID,
-		})
-		if err != nil {
-			respondLookup(r.Context(), w, err, http.StatusForbidden, "you are not a participant in this war")
-			return
-		}
-		if part.SurrenderedAtRow != nil {
-			respondErr(w, http.StatusForbidden, "surrendered players cannot vote on peace")
-			return
-		}
-
-		// Read before the upsert: a player who has already accepted (the proposer
-		// does, when they propose) may press Accept again, and that must not post a
-		// second "accepted" line.
-		alreadyAccepted, err := mwHasAcceptedPeace(ctx, deps.Q, prop.ID, player.ID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load votes", err)
-			return
-		}
-
-		err = deps.Q.UpsertPeaceVote(ctx, dbgen.UpsertPeaceVoteParams{
-			ProposalID: prop.ID,
-			PlayerID:   player.ID,
-			Accepted:   body.Accepted,
-		})
-		if err != nil {
-			respondInternalErr(w, r, "could not record vote", err)
-			return
-		}
-		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventWarPeaceVote, model.WarPeaceVotePayload{
-			WarID: war.ID, ProposalID: prop.ID,
-			PlayerID: player.ID, Accepted: body.Accepted,
-		})
-
-		// Both branches below log a line that names the proposer.
-		proposer := playerDisplayName(ctx, deps.Q, prop.ProposerID)
-
-		if !body.Accepted {
-			_ = deps.Q.SetPeaceProposalStatus(ctx, dbgen.SetPeaceProposalStatusParams{
-				ID:     prop.ID,
-				Status: gamepkg.PeaceRejected,
-			})
-			// Without this a rejection was silent: the proposal just vanished
-			// from the war panel and the proposer, who still owes the cost,
-			// was never told why. Names both so the log reads as an exchange.
-			mwLog(ctx, deps, plan, game, model.SeverityDefault, fmt.Sprintf(
-				"%s rejected %s's peace terms — the cost of battle still has to be paid.",
-				playerMark(player.ID, player.DisplayName), proposer))
-			// The gate goes back to naming the outstanding payers.
-			broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
-			respond(w, http.StatusOK, map[string]any{
-				"proposal_id": prop.ID,
-				"status":      gamepkg.PeaceRejected,
-			})
-			return
-		}
-
-		// The other half of the rejection line above: a returning player can only
-		// see who has agreed so far, and why peace arrives when it does, if each
-		// acceptance is logged too. Logged for the last accepter as well, so the
-		// run of lines ends on who closed it, ahead of "the war is over".
-		if !alreadyAccepted {
-			mwLog(ctx, deps, plan, game, model.SeverityDefault, fmt.Sprintf(
-				"%s accepted %s's peace terms.",
-				playerMark(player.ID, player.DisplayName), proposer))
-		}
-
-		unanimous, awaiting, errMsg, err := mwPeaceTally(ctx, deps.Q, war.ID, prop.ID)
-		if err != nil {
-			respondInternalErr(w, r, errMsg, err)
-			return
-		}
-		if !unanimous {
-			// This voter drops out of the Waiting On set.
-			broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
-			respond(w, http.StatusOK, map[string]any{
-				"proposal_id": prop.ID,
-				"status":      gamepkg.PeaceOpen,
-				"awaiting":    awaiting,
-			})
-			return
-		}
-
-		if err = mwAgreePeace(ctx, deps, plan, game, war, prop); err != nil {
-			// Two final accepts can race: both tally unanimous, one wins the accept
-			// and the other finds the proposal no longer open. That is a conflict,
-			// not a fault, and the war has been ended once by the winner.
-			if errors.Is(err, pgx.ErrNoRows) {
-				respondErr(w, http.StatusConflict, "proposal is already resolved")
-				return
-			}
-			respondInternalErr(w, r, "could not accept peace proposal", err)
-			return
-		}
-		// Ending the war may clear an AwaitBattleCost gate on future rows.
+		// A vote changes who the gate waits on; ending the war may clear it.
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
-		respond(w, http.StatusOK, map[string]any{
-			"proposal_id": prop.ID,
-			"status":      gamepkg.PeaceAccepted,
-			"war_ended":   true,
-		})
+		resp := map[string]any{"proposal_id": body.ProposalID, "status": out.status}
+		switch out.status {
+		case gamepkg.PeaceOpen:
+			resp["awaiting"] = out.awaiting
+		case gamepkg.PeaceAccepted:
+			resp["war_ended"] = true
+		}
+		respond(w, http.StatusOK, resp)
 	}
 }
 
+// mwVoteOutcome is what a vote left: the proposal's status and, while it is still
+// open, how many have yet to accept.
+type mwVoteOutcome struct {
+	status   string
+	awaiting int64
+}
+
+// mwVotePeaceInTx casts player's vote under the war's lock and applies what it
+// decides. tx is the transaction's deps.
+func mwVotePeaceInTx(
+	ctx context.Context,
+	tx *PlanDeps,
+	plan *dbgen.Plan,
+	player *dbgen.Player,
+	warID, proposalID int64,
+	accepted bool,
+) (mwVoteOutcome, error) {
+	var none mwVoteOutcome
+	q := tx.Q
+	war, err := q.LockWarForPayment(ctx, warID)
+	if err != nil {
+		return none, fmt.Errorf("lock war: %w", err)
+	}
+	prop, err := q.GetPeaceProposal(ctx, proposalID)
+	if err != nil || prop.WarID != war.ID {
+		return none, lookupErr(ctx, err, http.StatusNotFound, "peace proposal not found")
+	}
+	// Ahead of the war's status, so a second tap of the accept that ended the war is
+	// told its proposal is resolved.
+	if prop.Status != gamepkg.PeaceOpen {
+		return none, httpErr(http.StatusConflict, "proposal is already resolved")
+	}
+	// A war that has ended can't be made peace in: a proposal left open when a
+	// surrender emptied a side would otherwise be accepted later, write a treaty
+	// for a war already over, and overwrite its end reason.
+	if war.Status != warStatusActive {
+		return none, httpErr(http.StatusConflict, mwWarOverMsg)
+	}
+	game, err := q.GetGameByID(ctx, plan.GameID)
+	if err != nil {
+		return none, failedErr(ctx, "could not load game", err)
+	}
+	// A proposal left open in a younger war while an older one pays is not voted on
+	// yet: the game waits on one war at a time, and Waiting On names only the older
+	// war (mwBattleCostWaitees), so a vote here would be nobody's turn. Its voters are
+	// named, and may vote, once the older war is settled.
+	if err := mwRefuseWhileOlderWarOwes(ctx, q, war, game.CurrentRow); err != nil {
+		return none, err
+	}
+
+	part, err := q.GetWarParticipant(ctx, dbgen.GetWarParticipantParams{WarID: war.ID, PlayerID: player.ID})
+	if err != nil {
+		return none, lookupErr(ctx, err, http.StatusForbidden, "you are not a participant in this war")
+	}
+	if part.SurrenderedAtRow != nil {
+		return none, httpErr(http.StatusForbidden, "surrendered players cannot vote on peace")
+	}
+
+	// Read before the upsert: a player who has already accepted (the proposer
+	// does, when they propose) may press Accept again, and that must not post a
+	// second "accepted" line. It still runs the tally below.
+	alreadyAccepted, err := mwHasAcceptedPeace(ctx, q, prop.ID, player.ID)
+	if err != nil {
+		return none, failedErr(ctx, "could not load votes", err)
+	}
+	if err := q.UpsertPeaceVote(ctx, dbgen.UpsertPeaceVoteParams{
+		ProposalID: prop.ID,
+		PlayerID:   player.ID,
+		Accepted:   accepted,
+	}); err != nil {
+		return none, failedErr(ctx, "could not record vote", err)
+	}
+	broadcastEvent(ctx, tx.Manager, plan.GameID, model.EventWarPeaceVote, model.WarPeaceVotePayload{
+		WarID: war.ID, ProposalID: prop.ID,
+		PlayerID: player.ID, Accepted: accepted,
+	})
+
+	// Both branches below log a line that names the proposer.
+	proposer := playerDisplayName(ctx, q, prop.ProposerID)
+
+	if !accepted {
+		if err := q.SetPeaceProposalStatus(ctx, dbgen.SetPeaceProposalStatusParams{
+			ID:     prop.ID,
+			Status: gamepkg.PeaceRejected,
+		}); err != nil {
+			return none, failedErr(ctx, "could not record vote", err)
+		}
+		// Without this a rejection was silent: the proposal just vanished
+		// from the war panel and the proposer, who still owes the cost,
+		// was never told why. Names both so the log reads as an exchange.
+		mwLog(ctx, tx, plan, game, model.SeverityDefault, fmt.Sprintf(
+			"%s rejected %s's peace terms — the cost of battle still has to be paid.",
+			playerMark(player.ID, player.DisplayName), proposer))
+		return mwVoteOutcome{status: gamepkg.PeaceRejected}, nil
+	}
+
+	// The other half of the rejection line above: a returning player can only
+	// see who has agreed so far, and why peace arrives when it does, if each
+	// acceptance is logged too. Logged for the last accepter as well, so the
+	// run of lines ends on who closed it, ahead of "the war is over".
+	if !alreadyAccepted {
+		mwLog(ctx, tx, plan, game, model.SeverityDefault, fmt.Sprintf(
+			"%s accepted %s's peace terms.",
+			playerMark(player.ID, player.DisplayName), proposer))
+	}
+
+	unanimous, awaiting, err := mwPeaceTally(ctx, q, war.ID, prop.ID)
+	if err != nil {
+		return none, failedErr(ctx, "could not count the votes", err)
+	}
+	if !unanimous {
+		return mwVoteOutcome{status: gamepkg.PeaceOpen, awaiting: awaiting}, nil
+	}
+	if err := mwAgreePeace(ctx, tx, plan, game, war, prop); err != nil {
+		return none, failedErr(ctx, "could not accept peace proposal", err)
+	}
+	return mwVoteOutcome{status: gamepkg.PeaceAccepted}, nil
+}
+
 // mwPeaceTally reads the active participants and the votes and reports whether
-// every active participant has accepted, and if not who is still awaited. On a
-// read failure it returns the message to answer with.
+// every active participant has accepted, and if not who is still awaited.
 func mwPeaceTally(
 	ctx context.Context,
 	q *dbgen.Queries,
 	warID, proposalID int64,
-) (unanimous bool, awaiting int64, errMsg string, err error) {
+) (unanimous bool, awaiting int64, err error) {
 	active, err := q.ListActiveWarParticipants(ctx, warID)
 	if err != nil {
-		return false, 0, "could not load active participants", err
+		return false, 0, fmt.Errorf("load active participants: %w", err)
 	}
 	votes, err := q.ListPeaceVotes(ctx, proposalID)
 	if err != nil {
-		return false, 0, "could not load votes", err
+		return false, 0, fmt.Errorf("load votes: %w", err)
 	}
 	accepted := map[int64]bool{}
 	for _, v := range votes {
@@ -328,37 +349,36 @@ func mwPeaceTally(
 		activeIDs[i] = a.PlayerID
 	}
 	unanimous, awaiting = gamepkg.PeaceTally(activeIDs, accepted)
-	return unanimous, awaiting, "", nil
+	return unanimous, awaiting, nil
 }
 
 // mwAgreePeace is the last accept of a peace proposal: the proposal becomes a
 // treaty, the war ends, and the table is told. The only place a proposal is
-// accepted.
+// accepted. deps is the vote's transaction; the treaty itself is sent after the
+// commit (broadcastTreaty).
 //
 // AcceptPeaceProposal draws the rev that lights the Laws tab's "new" dot (migration
-// 061). It is not best-effort like the calls around it: without the rev there is
-// no treaty, and the war must not end with its terms unkept. It returns
-// pgx.ErrNoRows when the proposal is no longer open (another accept got there
-// first), before it ends the war or says anything.
+// 061). Without the rev there is no treaty. It returns pgx.ErrNoRows when the
+// proposal is no longer open, before it ends the war or says anything.
 func mwAgreePeace(
 	ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, game dbgen.Game, war dbgen.War, prop dbgen.WarPeaceProposal,
 ) error {
 	if _, err := deps.Q.AcceptPeaceProposal(ctx, prop.ID); err != nil {
 		return err
 	}
-	_ = deps.Q.EndWar(ctx, dbgen.EndWarParams{
+	if err := deps.Q.EndWar(ctx, dbgen.EndWarParams{
 		ID:         war.ID,
 		EndReason:  new(gamepkg.WarEndPeace),
 		EndedAtRow: &game.CurrentRow,
-	})
+	}); err != nil {
+		return err
+	}
 	broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventWarEnded, model.WarEndedPayload{
 		WarID: war.ID, Reason: gamepkg.WarEndPeace, RowNumber: game.CurrentRow,
 	})
-	// Peace terms are public record: every player at the table gets the treaty,
-	// and the closing line quotes the terms so the log keeps them too, in curly
-	// marks (curlyQuote). Terms stay words:
+	// Peace terms are public record: the closing line quotes them so the log keeps
+	// them too, in curly marks (curlyQuote). Terms stay words:
 	// nothing here carries them out.
-	broadcastTreaty(ctx, deps, plan.GameID, prop.ID)
 	mwLog(ctx, deps, plan, game, model.SeverityImportant, fmt.Sprintf(
 		"All active participants agreed to peace terms: %s — the war is over.", curlyQuote(prop.Terms)))
 	return nil
@@ -379,8 +399,8 @@ func mwHasAcceptedPeace(ctx context.Context, q *dbgen.Queries, proposalID, playe
 	return false, nil
 }
 
-// broadcastTreaty sends the table the treaty a just-accepted proposal became, so
-// the Laws tab shows it (and its "new" dot lights) without a reload. Best effort:
+// broadcastTreaty sends the table the treaty a just-accepted proposal became (peace
+// terms are public record), so the Laws tab shows it (and its "new" dot lights) without a reload. Best effort:
 // a missed frame is repaired by the next state load, which carries every treaty.
 func broadcastTreaty(ctx context.Context, deps *PlanDeps, gameID, proposalID int64) {
 	treaties, err := deps.Q.ListTreaties(ctx, gameID)

@@ -387,14 +387,21 @@ func mwApplyBreakAsset(
 	w http.ResponseWriter,
 	r *http.Request,
 ) (a1, a2 *int64, ok bool) {
+	// The asset's lock first, then the note and the asset as they stand under it: the
+	// war's lock doesn't stop another war's payment, or a plan, moving or tearing them
+	// while this one waits.
+	asset, err := deps.Q.LockAssetOfMarginalia(ctx, marginaliaID)
+	if err != nil {
+		respondLookup(r.Context(), w, err, http.StatusNotFound, "marginalia not found")
+		return nil, nil, false
+	}
 	m, err := deps.Q.GetMarginaliaByID(ctx, marginaliaID)
 	if err != nil {
 		respondLookup(r.Context(), w, err, http.StatusNotFound, "marginalia not found")
 		return nil, nil, false
 	}
-	asset, err := deps.Q.GetAssetByID(ctx, m.AssetID)
-	if err != nil || asset.OwnerID != player.ID {
-		respondLookup(r.Context(), w, err, http.StatusForbidden, "marginalia must belong to an asset you own")
+	if asset.OwnerID != player.ID {
+		respondErr(w, http.StatusForbidden, "marginalia must belong to an asset you own")
 		return nil, nil, false
 	}
 	if asset.IsDestroyed {
@@ -407,12 +414,13 @@ func mwApplyBreakAsset(
 	}
 	// Canonical tear + auto-destroy (also grants secret visibility to the
 	// tearer, like every other break in the codebase).
-	destroyed, err := breakMarginalia(ctx, deps.Q, deps.Manager, &asset, &m, ownBreak(player.ID))
+	destroyed, err := breakLockedAssetWrites(ctx, deps.Q, &asset, &m, ownBreak(player.ID))
 	if err != nil {
 		respondInternalErr(w, r, "could not tear marginalia", err)
 		return nil, nil, false
 	}
-	// breakMarginalia doesn't log the tear itself — emit the canonical
+	announceBreak(ctx, deps.Q, deps.Manager, &asset, &m, ownBreak(player.ID), destroyed)
+	// Neither logs the tear itself — emit the canonical
 	// marginalia.torn post so the war break shows in the action log (it owns the
 	// asset, so the prompt invites them to re-describe what they damaged).
 	if g, gErr := deps.Q.GetGameByID(ctx, asset.GameID); gErr == nil {
@@ -434,10 +442,9 @@ func mwApplyLeverageTwo(
 		return nil, nil, false
 	}
 	ids := []int64{assetID1In, assetID2In}
-	// Both assets in one query — the validation loop below used to spend a
-	// GetAssetByID on each, and a payment route is already several round trips
-	// deep before it gets here.
-	rows, err := deps.Q.ListAssetsByIDs(ctx, ids)
+	// Both assets in one query, under their locks, so one leveraged by another move
+	// while this payment waited is seen as spent.
+	rows, err := deps.Q.LockAssetsByIDs(ctx, ids)
 	if err != nil {
 		respondInternalErr(w, r, "could not load assets", err)
 		return nil, nil, false
@@ -504,86 +511,97 @@ func mwTakeSurrenderAssetHandler(deps *PlanDeps) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		game, err := deps.Q.GetGameByID(ctx, plan.GameID)
+		// The line names players, who cannot change under a war: read before the lock.
+		players, err := deps.Q.GetPlayersByGame(ctx, plan.GameID)
 		if err != nil {
-			respondInternalErr(w, r, "could not load game", err)
+			respondReadFailed(ctx, w, "could not load the players", err)
 			return
 		}
-		claim, err := deps.Q.GetSurrenderClaim(ctx, dbgen.GetSurrenderClaimParams{
-			WarID: war.ID, SurrenderedID: body.SurrenderedID, ClaimantID: player.ID,
-		})
-		if err != nil {
-			respondLookup(
-				r.Context(),
-				w,
-				err,
-				http.StatusNotFound,
-				"no open surrender claim for you against that player",
-			)
-			return
-		}
-		if claim.FulfilledAt.Valid {
-			respondErr(w, http.StatusConflict, "claim already fulfilled")
-			return
-		}
+		ctx = withKnownPlayers(ctx, players...)
 
-		asset, err := deps.Q.GetAssetByID(ctx, body.AssetID)
-		if err != nil {
-			respondLookup(r.Context(), w, err, http.StatusNotFound, "asset not found")
-			return
-		}
-		if asset.OwnerID != body.SurrenderedID {
-			respondErr(w, http.StatusForbidden, "asset does not belong to the surrendered player")
-			return
-		}
-		if asset.IsDestroyed {
-			respondErr(w, http.StatusConflict, "asset is destroyed")
-			return
-		}
-
-		// The move, its news record, the secrets it teaches and the claim's
-		// fulfilment commit together: a failure part-way would leave the asset moved
-		// and the claim open, and a retry refused ("does not belong to the
-		// surrendered player").
+		// The claim, the asset's move and its line are one commit under the war's lock
+		// and then the asset's: a claim takes one asset, and an asset goes to one
+		// claimant.
 		if err := deps.InTx(ctx, func(tx *PlanDeps) error {
-			if err := tx.Q.TransferAsset(ctx, dbgen.TransferAssetParams{
-				ID: asset.ID, OwnerID: player.ID,
-			}); err != nil {
-				return err
-			}
-			// Newly in the claimant's retinue: news to them too (asset_news.go).
-			if err := recordAssetNews(ctx, tx.Q, asset.ID, newsArrived, nil, nil); err != nil {
-				return err
-			}
-			// Seizing the asset lets the claimant learn its secrets (the war.seized
-			// event below is bespoke, so grant + broadcast the visibility directly
-			// rather than through takeAssetEffect's asset.taken path).
-			grantSecretsOnTakeWrites(ctx, tx.Q, asset.ID, player.ID)
-			announceSecretGrant(ctx, tx.Manager, plan.GameID, asset.ID, player.ID)
-			if err := tx.Q.FulfillSurrenderClaim(ctx, dbgen.FulfillSurrenderClaimParams{
-				ID: claim.ID, AssetID: &asset.ID,
-			}); err != nil {
-				return err
-			}
-			broadcastEvent(ctx, tx.Manager, plan.GameID, model.EventWarAssetSeized, model.WarAssetSeizedPayload{
-				WarID: war.ID, SurrenderedID: body.SurrenderedID,
-				ClaimantID: player.ID, AssetID: asset.ID,
-			})
-			return nil
+			return mwTakeSurrenderInTx(ctx, tx, plan, player, war.ID, body.SurrenderedID, body.AssetID)
 		}); err != nil {
-			respondInternalErr(w, r, "could not seize the asset", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
-		mwLog(ctx, deps, plan, game, model.SeverityDefault, fmt.Sprintf(
-			"%s seized %s from %s after their surrender.%s",
-			playerMark(player.ID, player.DisplayName), assetMark(asset.ID, asset.Name),
-			playerDisplayName(ctx, deps.Q, body.SurrenderedID),
-			mainCharacterNote(ctx, deps.Q, asset.IsMainCharacter, body.SurrenderedID)))
 		// Fulfilling a surrender claim clears the AwaitSurrenderClaim gate.
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{
 			"war_id":   war.ID,
-			"asset_id": asset.ID,
+			"asset_id": body.AssetID,
 		})
 	}
+}
+
+// mwTakeSurrenderInTx fills player's claim on surrenderedID with assetID. tx is the
+// transaction's deps.
+func mwTakeSurrenderInTx(
+	ctx context.Context,
+	tx *PlanDeps,
+	plan *dbgen.Plan,
+	player *dbgen.Player,
+	warID, surrenderedID, assetID int64,
+) error {
+	q := tx.Q
+	// No check of the war's status: a claim outlives the war its surrender ended.
+	if _, err := q.LockWarForPayment(ctx, warID); err != nil {
+		return fmt.Errorf("lock war: %w", err)
+	}
+	game, err := q.GetGameByID(ctx, plan.GameID)
+	if err != nil {
+		return failedErr(ctx, "could not load game", err)
+	}
+	claim, err := q.GetSurrenderClaim(ctx, dbgen.GetSurrenderClaimParams{
+		WarID: warID, SurrenderedID: surrenderedID, ClaimantID: player.ID,
+	})
+	if err != nil {
+		return lookupErr(ctx, err, http.StatusNotFound, "no open surrender claim for you against that player")
+	}
+	if claim.FulfilledAt.Valid {
+		return httpErr(http.StatusConflict, "claim already fulfilled")
+	}
+
+	assets, err := q.LockAssetsByIDs(ctx, []int64{assetID})
+	if err != nil {
+		return failedErr(ctx, "could not seize the asset", err)
+	}
+	if len(assets) == 0 {
+		return httpErr(http.StatusNotFound, "asset not found")
+	}
+	asset := assets[0]
+	if asset.OwnerID != surrenderedID {
+		return httpErr(http.StatusForbidden, "asset does not belong to the surrendered player")
+	}
+	if asset.IsDestroyed {
+		return httpErr(http.StatusConflict, "asset is destroyed")
+	}
+
+	if _, err := takeLockedAssetWrites(ctx, q, asset, player.ID); err != nil {
+		return failedErr(ctx, "could not seize the asset", err)
+	}
+	// Seizing the asset lets the claimant learn its secrets (the war.seized event
+	// below is bespoke, so the visibility is broadcast directly rather than through
+	// takeAssetEffect's asset.taken path).
+	announceSecretGrant(ctx, tx.Manager, plan.GameID, asset.ID, player.ID)
+	if err := q.FulfillSurrenderClaim(ctx, dbgen.FulfillSurrenderClaimParams{
+		ID: claim.ID, AssetID: &asset.ID,
+	}); err != nil {
+		return failedErr(ctx, "could not seize the asset", err)
+	}
+	broadcastEvent(ctx, tx.Manager, plan.GameID, model.EventWarAssetSeized, model.WarAssetSeizedPayload{
+		WarID: warID, SurrenderedID: surrenderedID,
+		ClaimantID: player.ID, AssetID: asset.ID,
+	})
+	// asset is the row as it stood before the move, so the note on a main character
+	// is about the surrendered player's.
+	mwLog(ctx, tx, plan, game, model.SeverityDefault, fmt.Sprintf(
+		"%s seized %s from %s after their surrender.%s",
+		playerMark(player.ID, player.DisplayName), assetMark(asset.ID, asset.Name),
+		playerDisplayName(ctx, q, surrenderedID),
+		mainCharacterNote(ctx, q, asset.IsMainCharacter, surrenderedID)))
+	return nil
 }

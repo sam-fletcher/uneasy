@@ -54,6 +54,10 @@ var heldSiteCovered = map[string][]string{
 	"plan_make_introductions.go:introductionsMarginaliaHandler": {"make_introductions introductions-marginalia"},
 	"plan_make_war_join.go:mwJoinHandler":                       {"make_war join-war"},
 	"plan_make_war_payments.go:mwPayBattleCostHandler":          {"make_war pay-battle-cost"},
+	"plan_make_war_payments.go:mwTakeSurrenderAssetHandler":     {"make_war take-surrender-asset"},
+	"plan_make_war_peace.go:mwProposePeaceHandler":              {"make_war propose-peace"},
+	"plan_make_war_peace.go:mwVotePeaceHandler": {
+		"make_war vote-peace (reject)", "make_war vote-peace (the last accept)"},
 	"prologue.go:ChoosePrologue": {"prologue choose (a take)", "prologue choose (a make and ANY)",
 		"prologue choose (the last claim enters ranking)"},
 	"plans.go:PreparePlan": {
@@ -158,7 +162,6 @@ var heldSiteNotYetCovered = []string{
 	"plan_clandestinely_liaise_phases.go:clKeepSecretHandler",
 	"plan_make_demands_narration.go:mdNarrateHandler",
 	"plan_make_war_join.go:mwJoinDuringDelayVote",
-	"plan_make_war_payments.go:mwTakeSurrenderAssetHandler",
 	"plan_propose_decree_routes.go:pdDeclineCouncilHandler",
 	"plan_propose_decree_routes.go:pdJoinCouncilHandler",
 	"plan_propose_duel_bouts.go:pduelBoutDeclareHandler",
@@ -178,7 +181,7 @@ var heldSiteNotYetCovered = []string{
 // assert.Equal, not LessOrEqual, so the list can only shrink: whoever deletes a line must also
 // lower this, and nobody can put a new site on the list without raising it in the same diff,
 // where a reviewer sees it.
-const heldSiteNotYetCoveredCount = 28
+const heldSiteNotYetCoveredCount = 27
 
 // heldWrappers are functions that open a held transaction on their callers' behalf, so the
 // call to inTx sits in the wrapper and the routes sit one level up. Without this a new Host

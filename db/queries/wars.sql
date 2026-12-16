@@ -62,8 +62,9 @@ ON CONFLICT DO NOTHING;
 -- Serialises a join with every other writer of the war's cost ledger. Inserting a
 -- war_battle_costs or war_participants row takes a KEY SHARE lock on its war, which
 -- conflicts with this FOR UPDATE, so a payment that is mid-flight finishes before the
--- join reads the ledger, and a payment that starts after waits for the join.
-SELECT id FROM wars WHERE id = $1 FOR UPDATE;
+-- join reads the ledger, and a payment that starts after waits for the join. Returns the
+-- war as it stands under the lock: it may have ended while the join waited.
+SELECT * FROM wars WHERE id = $1 FOR UPDATE;
 
 -- name: LockWarForPayment :one
 -- Returns the war as it stands under the lock. Serialises a cost-of-battle payment with the

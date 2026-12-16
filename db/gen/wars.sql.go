@@ -772,18 +772,28 @@ func (q *Queries) ListWarParticipants(ctx context.Context, warID int64) ([]WarPa
 }
 
 const lockWarForJoin = `-- name: LockWarForJoin :one
-SELECT id FROM wars WHERE id = $1 FOR UPDATE
+SELECT id, game_id, origin_plan_id, status, started_at_row, ended_at_row, end_reason, created_at FROM wars WHERE id = $1 FOR UPDATE
 `
 
 // Serialises a join with every other writer of the war's cost ledger. Inserting a
 // war_battle_costs or war_participants row takes a KEY SHARE lock on its war, which
 // conflicts with this FOR UPDATE, so a payment that is mid-flight finishes before the
-// join reads the ledger, and a payment that starts after waits for the join.
-func (q *Queries) LockWarForJoin(ctx context.Context, id int64) (int64, error) {
+// join reads the ledger, and a payment that starts after waits for the join. Returns the
+// war as it stands under the lock: it may have ended while the join waited.
+func (q *Queries) LockWarForJoin(ctx context.Context, id int64) (War, error) {
 	row := q.db.QueryRow(ctx, lockWarForJoin, id)
-	var id_2 int64
-	err := row.Scan(&id_2)
-	return id_2, err
+	var i War
+	err := row.Scan(
+		&i.ID,
+		&i.GameID,
+		&i.OriginPlanID,
+		&i.Status,
+		&i.StartedAtRow,
+		&i.EndedAtRow,
+		&i.EndReason,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const lockWarForPayment = `-- name: LockWarForPayment :one

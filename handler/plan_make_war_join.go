@@ -212,8 +212,13 @@ func mwJoinInTx(
 	given []mwJoinPayment,
 ) (payments []mwJoinPayment, game dbgen.Game, err error) {
 	q := deps.Q
-	if _, err := q.LockWarForJoin(ctx, war.ID); err != nil {
+	// The war as it stands under the lock: it may have ended while this call waited.
+	war, err = q.LockWarForJoin(ctx, war.ID)
+	if err != nil {
 		return nil, dbgen.Game{}, fmt.Errorf("lock war: %w", err)
+	}
+	if war.Status != warStatusActive {
+		return nil, dbgen.Game{}, mwJoinRefusalError{http.StatusConflict, mwWarOverMsg}
 	}
 	g, err := q.GetGameByID(ctx, plan.GameID)
 	if err != nil {

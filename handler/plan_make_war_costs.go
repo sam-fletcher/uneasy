@@ -217,24 +217,25 @@ func mwWaitsOnOlderWar(ctx context.Context, q *dbgen.Queries, war dbgen.War, row
 	return mwEarlierWarOwesCosts(ctx, q, war, row)
 }
 
-// mwRefuseWhileOlderWarOwes answers the request and reports true when an older war still
-// owes its cost of battle on `row` (the payment, proposal or vote must wait), or when the
-// check itself failed.
-func mwRefuseWhileOlderWarOwes(w http.ResponseWriter, r *http.Request, deps *PlanDeps, war dbgen.War, row int16) bool {
-	earlier, err := mwEarlierWarOwesCosts(r.Context(), deps.Q, war, row)
+// mwRefuseWhileOlderWarOwes is the refusal, as an error ready to answer with, while
+// an older war still owes its cost of battle on row; nil once it is settled.
+func mwRefuseWhileOlderWarOwes(ctx context.Context, q *dbgen.Queries, war dbgen.War, row int16) error {
+	earlier, err := mwEarlierWarOwesCosts(ctx, q, war, row)
 	if err != nil {
-		respondInternalErr(w, r, "could not check the older war's costs", err)
-		return true
+		return failedErr(ctx, "could not check the older war's costs", err)
 	}
 	if earlier {
-		respondErr(w, http.StatusConflict, mwEarlierWarMsg)
+		return httpErr(http.StatusConflict, mwEarlierWarMsg)
 	}
-	return earlier
+	return nil
 }
 
 // mwEarlierWarMsg is the 409 for a payer or proposer in a younger war while an
 // older war's cost of battle is still owed.
 const mwEarlierWarMsg = "the older war pays its cost of battle first: wait until it is settled"
+
+// mwWarOverMsg is the 409 for a move in a war that has ended.
+const mwWarOverMsg = "war is no longer active"
 
 // mwPeaceAwaitees returns the active participants who still owe a vote on this
 // war's open peace proposal, and whether a proposal is open at all. No open
