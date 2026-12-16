@@ -133,10 +133,11 @@ the trial's; these are worse at the top end, and are the ones to go by.
 | Moves, normal pace | 270 / 335ms | 280 / 431ms |
 | Chat, frantic | 187 / 234ms | 299 / 1320ms |
 | Moves, frantic | 286 / 416ms | 338 / 1776ms |
-| A chat post sent during an accepted trade | 205 / 228ms | 417 / 891ms |
+| A chat post sent during an accepted trade (median / 90th percentile) | 191 / 216ms | 469 / 886ms |
 
-The first four rows are four players, the moves renames and ready toggles. The last is three players and eight
-posts spread across the trade, which took about a second.
+The first four rows are four players, the moves renames and ready toggles. The last is 64 posts spread across a
+trade that took about a second: the longest was 996ms, and no post took longer than its trade, nor did 40 more
+with another player also moving (longest 1122ms).
 
 ## What the player who taps feels on the live site
 
