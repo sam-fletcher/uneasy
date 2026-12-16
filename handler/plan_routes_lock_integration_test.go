@@ -24,14 +24,8 @@ import (
 // raceHeld sends calls one at a time while a test-held lock parks each at the
 // plan row, waits until every one is parked, releases the lock, and returns
 // their results in call order.
-//
-// Each parked call holds a connection, as do the lock and the query that counts the
-// parked: a pool with fewer (pgx's default is max(4, CPUs), 4 on CI) would hang the run
-// with no test named, so it fails here instead.
 func raceHeld(t *testing.T, h *planLifecycle, planID int64, calls ...func() (int, map[string]any)) []raceResult {
 	t.Helper()
-	require.LessOrEqualf(t, len(calls)+2, int(h.pool.Config().MaxConns),
-		"%d parked calls need a bigger pool: newPlanLifecycleOn with a higher MaxConns", len(calls))
 	release := holdPlanLock(t, h, planID)
 	order := make([]chan raceResult, len(calls))
 	for i, call := range calls {

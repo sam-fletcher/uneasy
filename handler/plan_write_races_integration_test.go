@@ -281,15 +281,28 @@ func holdPlanLock(t *testing.T, h *planLifecycle, planID int64) (release func())
 
 // waitForBlockedWriters waits until n statements are waiting on a lock, then
 // returns. The server cannot be asked "has this request reached its write", so
-// the test asks the database who is queued.
+// the test asks the database who is queued: in this database only, as another
+// suite on the same Postgres server has waiters of its own.
 func waitForBlockedWriters(t *testing.T, h *planLifecycle, n int) {
 	t.Helper()
 	ctx := context.Background()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
+		// A deadline of its own: with every pool connection held by the lock and the parked
+		// requests, the count would wait for one for ever.
 		var waiting int
-		require.NoError(t, h.pool.QueryRow(ctx,
-			"SELECT count(*) FROM pg_locks WHERE NOT granted AND locktype IN ('transactionid','tuple')").Scan(&waiting))
+		qctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		err := h.pool.QueryRow(qctx, `SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a USING (pid)
+			WHERE a.datname = current_database() AND NOT l.granted AND l.locktype IN ('transactionid','tuple')`,
+		).Scan(&waiting)
+		cancel()
+		require.NoErrorf(
+			t,
+			err,
+			"could not count the queued statements; if no connection was free, the pool (%d) is too small for %d parked",
+			h.pool.Config().MaxConns,
+			n,
+		)
 		if waiting >= n {
 			return
 		}
