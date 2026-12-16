@@ -33,8 +33,22 @@
 	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
-	let pickedOption = $state<DemandOption | null>(null);
+	let tappedOption = $state<DemandOption | null>(null);
 	let draftBusy = $state(false);
+	// A tapped option someone else has since taken is no longer a pick.
+	const pickedOption = $derived(
+		scene.draftCards.some((c) => c.option === tappedOption && c.takenBy == null) ? tappedOption : null,
+	);
+
+	// A refusal's reason stays through the reread it starts, until the next tap or until the
+	// viewer's own turn comes round again. The real viewer's turn, not the screen's: once the
+	// turn has passed, this screen is drawn as a copy of the next picker's.
+	const myTurn = $derived(scene.nextPickerID != null && scene.nextPickerID === (ctx.viewerID ?? currentPlayerID));
+	let wasMyTurn: boolean | null = null;
+	$effect(() => {
+		if (myTurn && wasMyTurn === false) error = '';
+		wasMyTurn = myTurn;
+	});
 
 	async function submitDraftPick() {
 		if (pickedOption == null || draftBusy) return;
@@ -42,10 +56,12 @@
 		error = '';
 		try {
 			await draftChoice(plan.id, pickedOption);
-			pickedOption = null;
+			tappedOption = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not record draft pick.';
+			// A refusal can mean this page missed a pick, so read the draft again.
+			onPlansChanged();
 		} finally {
 			draftBusy = false;
 		}
@@ -93,7 +109,8 @@
 							selected={pickedOption === opt}
 							aria-disabled={v.disabled}
 							onclick={() => {
-								pickedOption = pickAfterTap(pickedOption, v);
+								error = '';
+								tappedOption = pickAfterTap(pickedOption, v);
 							}}
 						/>
 					{/if}

@@ -111,6 +111,8 @@
 		 *  inside a plan panel: the plan root's screen player is used. Pass it where
 		 *  the picker sits outside one (the main-event and shake-up pages). */
 		viewerID?: number | null;
+		/** A card that is shown but can't be picked, drawn disabled. Say why with `ownerLabel`. */
+		unavailable?: (a: Asset) => boolean;
 	}
 
 	let {
@@ -136,6 +138,7 @@
 		readOnly = false,
 		theirs,
 		viewerID,
+		unavailable,
 	}: Props = $props();
 
 	// Whose own cards these are: the explicit viewer, else the plan root's screen
@@ -238,7 +241,7 @@
 						selectable
 						selected={multi ? isPickedMulti(a) : isPickedSingle(a)}
 						theirs={theirs ?? readOnly}
-						disabled={readOnly || disabledMulti(a)}
+						disabled={readOnly || disabledMulti(a) || unavailable?.(a)}
 						onToggle={() => handleToggle(a)}
 					/>
 				{/if}

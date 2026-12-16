@@ -73,6 +73,7 @@ function overlay(o: {
 			players,
 			assets: [],
 			currentPlayerID: o.viewer,
+			onPlansChanged: () => {},
 		},
 		context: new Map([[ACTIVE_ROLL_KEY, () => roll]]),
 	}).body;
@@ -114,6 +115,14 @@ describe('TargetPlanDemandOverlay forms', () => {
 		const body = overlay({ viewer: 3, retargetFinalized: true });
 		expect(body).not.toContain('the roll waits until they say');
 		expect(overlay({ viewer: 3 })).toContain('the roll waits until they say');
+	});
+
+	it('replaces the leverage picker with a note once the decision is in (book p.67)', () => {
+		const body = overlay({ viewer: BOB, resolution: '{"demand_leverage_finalized":true}' });
+		expect(body).toContain('Your leverage decision is in');
+		expect(body).not.toContain(LEVERAGE);
+		expect(body).not.toContain('Pick any number of assets');
+		expect(body).not.toContain('Submitting settles your leverage');
 	});
 
 	it('drops both forms once the dice have landed', () => {
@@ -281,6 +290,7 @@ describe('TargetPlanDemandOverlay liaison re-aim', () => {
 				players: four,
 				assets: assets as never,
 				currentPlayerID: viewer,
+				onPlansChanged: () => {},
 			},
 			context: new Map([[ACTIVE_ROLL_KEY, () => null]]),
 		}).body;
@@ -381,6 +391,7 @@ describe('TargetPlanDemandOverlay perform-steps banner', () => {
 				players: four,
 				assets: [],
 				currentPlayerID: viewer,
+				onPlansChanged: () => {},
 			},
 			context: new Map([[ACTIVE_ROLL_KEY, () => null]]),
 		}).body;

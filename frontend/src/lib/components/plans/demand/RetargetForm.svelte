@@ -21,11 +21,14 @@
 		players,
 		assets,
 		scene,
+		onPlansChanged,
 	}: {
 		plan: Plan;
 		players: Player[];
 		assets: Asset[];
 		scene: OverlayScene;
+		/** Reads the plans and assets again, for a page a refusal shows to be out of date. */
+		onPlansChanged: () => void;
 	} = $props();
 
 	let retargetPlayerID = $state<number | null>(null);
@@ -73,7 +76,15 @@
 		retargetPlayerID == null ? [] : assets.filter((a) => a.owner_id === retargetPlayerID && !a.is_destroyed),
 	);
 
+	// A picked card can leave (destroyed, or moved to someone else), and what is sent is what the
+	// picker still shows. With no player chosen there is no picker, and the plan's own asset stands.
+	const pickedAssetID = $derived(
+		retargetPlayerID == null || retargetCandidateAssets.some((a) => a.id === retargetAssetID) ? retargetAssetID : null,
+	);
+	const pickedPeerID = $derived(retargetPeers.some((a) => a.id === retargetPeerID) ? retargetPeerID : null);
+
 	function selectRetargetPlayer(p: Player) {
+		retargetError = '';
 		if (retargetPlayerID === p.id) {
 			retargetPlayerID = null;
 			retargetAssetID = null;
@@ -102,11 +113,13 @@
 				keep
 					? { keep: true }
 					: isLiaise
-						? { target_player_id: retargetPlayerID, partner_peer_id: retargetPeerID }
-						: { target_player_id: retargetPlayerID, target_asset_id: retargetAssetID },
+						? { target_player_id: retargetPlayerID, partner_peer_id: pickedPeerID }
+						: { target_player_id: retargetPlayerID, target_asset_id: pickedAssetID },
 			);
 		} catch (e) {
 			retargetError = e instanceof Error ? e.message : 'Could not settle this plan’s target.';
+			// A refusal can mean this page missed the move that settled the aim.
+			onPlansChanged();
 		} finally {
 			retargetBusy = false;
 		}
@@ -161,7 +174,7 @@
 				items={retargetPeers}
 				{players}
 				emptyMessage="This player has no peer to bring."
-				selected={retargetPeerID}
+				selected={pickedPeerID}
 				onSelect={(id) => (retargetPeerID = id)}
 			/>
 		{/if}
@@ -171,7 +184,7 @@
 			items={retargetCandidateAssets}
 			{players}
 			emptyMessage="This player has no intact assets."
-			selected={retargetAssetID}
+			selected={pickedAssetID}
 			onSelect={(id) => (retargetAssetID = id)}
 		/>
 	{/if}
@@ -181,7 +194,7 @@
 			class="action-btn primary"
 			onclick={() => submitRetarget(false)}
 			disabled={retargetBusy ||
-				(isLiaise && (liaiseReaimBlocked != null || retargetPlayerID == null || retargetPeerID == null))}
+				(isLiaise && (liaiseReaimBlocked != null || retargetPlayerID == null || pickedPeerID == null))}
 		>
 			{retargetBusy ? '…' : 'Re-aim this plan'}
 		</button>

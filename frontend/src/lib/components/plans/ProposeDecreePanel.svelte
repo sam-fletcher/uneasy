@@ -71,7 +71,7 @@
 	{@const scene = decreeScene(ctx, plan)}
 
 	<ResolvingCard {plan} {players} error={resError}>
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
+		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 
 		<!-- Before the dice land (the council meeting, and the roll itself): how hard the
 		     roll is, and what a make or a mar of the law does. After, the law-writing

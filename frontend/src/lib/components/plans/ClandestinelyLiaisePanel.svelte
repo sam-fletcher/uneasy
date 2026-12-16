@@ -57,7 +57,7 @@
 	     from the player the screen is drawn as). -->
 	{@const mine = ctx.copy ? liaiseSeats({ ...ctx, currentPlayerID: viewerOf(ctx) }, plan, clState) : null}
 	<ResolvingCard {plan} {players} error={resError}>
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
+		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 		{#if aimSettler != null}
 			<p class="ft-prompt muted">
 				<PlayerName {players} id={aimSettler} />, the Make Demands winner, is settling who

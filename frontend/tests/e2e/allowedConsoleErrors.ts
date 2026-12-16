@@ -37,11 +37,17 @@ export interface AllowedConsoleError {
 
 export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 	{
-		spec: 'scenes.spec.ts',
-		test: 'two players claim the same peer',
-		match: /status of 409 .* @ \S+\/api\/tables\/\d+\/scenes\/\d+\/claim-peer$/,
+		spec: ['scenes.spec.ts', 'make_demands.spec.ts'],
+		test: [
+			'two players claim the same peer',
+			'a pick refused on a page that missed the last one',
+			'a leveraged asset cannot be picked',
+			'a refused leverage does not turn the button into a final none',
+		],
+		match:
+			/status of 409 .* @ \S+\/api\/(tables\/\d+\/scenes\/\d+\/claim-peer|plans\/\d+\/(draft-choice|demand-leverage))$/,
 		reason:
-			"The spec lets bob claim a peer between carol's tap and the server reading it, so carol's claim is the 409, to check the refusal shows as a line and her box stays as it was.",
+			'Each spec lets another request land between a page and its tap, so the tap is refused with a 409, to check the page shows why (and, for Make Demands, reads again). One entry for both specs, because the list is at its cap.',
 	},
 	{
 		spec: 'shake_up.spec.ts',

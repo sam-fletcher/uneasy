@@ -8,7 +8,7 @@ import {
 	type Page,
 } from '../fixtures';
 import { E2E } from '../baseUrl';
-import { deleteGame, visitTable } from '../helpers';
+import { deleteGame, reloadTable, visitTable } from '../helpers';
 import { playTurnScene } from './turn_scene';
 
 // Setup shared by the Make Demands specs. Three players: alice prepares the
@@ -153,14 +153,19 @@ export async function narrateDemand(f: MDFixture, narration = 'Hand it over: I w
 	if (!res.ok()) expect(await res.text()).toContain('already been narrated');
 }
 
-/** Say the narration, skip the difficulty vote, leverage bob's assets, and force the demand's roll. */
-export async function rollDemand(f: MDFixture, outcome: 'make' | 'mar') {
+/**
+ * Say the narration, skip the difficulty vote, leverage bob's assets, and force the demand's roll.
+ * `aliceSpends` are assets of alice's she throws in against it, which stay leveraged afterwards.
+ */
+export async function rollDemand(f: MDFixture, outcome: 'make' | 'mar', aliceSpends: number[] = []) {
 	await narrateDemand(f);
 	const { roll } = await call(f.api.alice, 'get', `/api/tables/${f.gameID}/rolls/active`);
 	await call(f.api.bob, 'post', `/api/rolls/${roll.id}/skip-vote`);
 	const { assets } = await call(f.api.bob, 'get', `/api/tables/${f.gameID}/assets`);
 	const mine = (assets as { id: number; owner_id: number }[]).filter((a) => a.owner_id === f.ids.bob);
 	for (const a of mine.slice(0, 3)) await call(f.api.bob, 'post', `/api/rolls/${roll.id}/leverage`, { asset_id: a.id });
+	if (aliceSpends.length > 0) await call(f.api.alice, 'post', `/api/rolls/${roll.id}/intent`, { intent: 'interfere' });
+	for (const id of aliceSpends) await call(f.api.alice, 'post', `/api/rolls/${roll.id}/leverage`, { asset_id: id });
 	await call(f.api.alice, 'post', '/api/dev/force-roll', { roll_id: roll.id, outcome });
 }
 
@@ -265,4 +270,31 @@ export async function postsText(f: MDFixture): Promise<string> {
 	await ok(res, 'GET posts');
 	const { posts } = (await res.json()) as { posts: { body: string }[] };
 	return posts.map((p) => p.body.replace(/@@\d+\|([^@]+)@@/g, '$1')).join('\n');
+}
+
+/**
+ * A page whose socket can go deaf (a phone asleep: nothing arrives, nothing is replayed) and later
+ * reconnect. It reloads the page, since a route only takes the sockets opened after it.
+ */
+export async function sleepySocket(page: Page) {
+	let deaf = false;
+	let current: { close: (o: { code: number; reason: string }) => Promise<void> } | null = null;
+	await page.routeWebSocket(/\/ws(\?.*)?$/, (socket) => {
+		current = socket;
+		const server = socket.connectToServer();
+		server.onMessage((m) => {
+			if (!deaf) socket.send(m);
+		});
+		socket.onMessage((m) => server.send(m));
+	});
+	await reloadTable(page);
+	return {
+		sleep: () => {
+			deaf = true;
+		},
+		wake: async () => {
+			deaf = false;
+			await current!.close({ code: 1001, reason: 'woke' });
+		},
+	};
 }

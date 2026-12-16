@@ -151,6 +151,42 @@ test('a double tap on the narration posts it once and opens one roll', async () 
 	expect(((await H.postsText(f)).match(/Twice-tapped words/g) ?? []).length).toBe(1);
 });
 
+test('a pick refused on a page that missed the last one reads the draft again and keeps the reason until the next turn', async ({
+	browser,
+}) => {
+	const f = await H.seedMD({ target: 'seek_answers' });
+	await H.prepareDemand(f);
+	await H.reachRow(f);
+	await H.rollDemand(f, 'make');
+	const pages = await H.openPages(browser, f);
+	const first = await H.firstPicker(f);
+	const second = first === 'alice' ? 'bob' : 'alice';
+	const page = pages[first];
+	const socket = await H.sleepySocket(page);
+	const pick = page.getByRole('button', { name: 'Pick option' });
+	await card(page, 'Perform steps').click();
+	await expect(pick).toBeEnabled();
+
+	// The same player picks from somewhere else while this page is asleep.
+	socket.sleep();
+	await H.call(f.api[first], 'post', `/api/plans/${f.demandID}/draft-choice`, { option: 'keep_assets' });
+	await pick.click();
+
+	const why = page.getByRole('alert').filter({ hasText: 'it is not your turn to pick' });
+	await expect(why).toBeVisible();
+	await expect(page.getByText('1 of 4 picked.')).toBeVisible();
+
+	// Awake, it draws the other player's turn, with the reason still up.
+	await socket.wake();
+	await expect(card(page, 'Keep assets')).toBeDisabled();
+	await expect(why).toBeVisible();
+
+	// The other player picks: the turn is this one's again, and the old refusal goes.
+	await H.call(f.api[second], 'post', `/api/plans/${f.demandID}/draft-choice`, { option: 'control_leverage' });
+	await expect(page.getByText('2 of 4 picked.')).toBeVisible();
+	await expect(why).toHaveCount(0);
+});
+
 test('the demands roll: the actor may skip the vote, everyone else waits on them', async ({ browser }) => {
 	const f = await H.seedMD();
 	await H.prepareDemand(f);
@@ -284,10 +320,10 @@ async function draftOf(f: H.MDFixture): Promise<[string, string][]> {
  * options are drafted before the duds), the demand is done and
  * alice has cast her roll. Returns the open roll's id, at the leverage stage.
  */
-async function leverageHeld(f: H.MDFixture): Promise<number> {
+async function leverageHeld(f: H.MDFixture, aliceSpends: number[] = []): Promise<number> {
 	await H.prepareDemand(f);
 	await H.reachRow(f);
-	await H.rollDemand(f, 'make');
+	await H.rollDemand(f, 'make', aliceSpends);
 	await H.draftWants(f, {
 		bob: ['control_leverage', 'keep_assets'],
 		alice: ['perform_steps', 'keep_or_change_target'],
@@ -360,6 +396,72 @@ test('control leverage: "leverage none" is offered to the winner alone and is a 
 	}[];
 	expect(after.filter((a) => a.owner_id === f.ids.alice && a.is_leveraged)).toEqual([]);
 	await expect.poll(() => H.postsText(f)).toContain('bob leveraged none of their assets');
+});
+
+// The decision is made once (book p.67), and only a non-leveraged asset gives a die (p.19). A page
+// that missed the decision is refused, reads again and finds no form left to send.
+test('control leverage: a leveraged asset cannot be picked, and a page that missed the decision reads it on the refusal', async ({
+	browser,
+}) => {
+	const f = await H.seedMD({ target: 'seek_answers' });
+	const spent = await H.assetOf(f.api.alice, f.gameID, f.ids.alice);
+	await leverageHeld(f, [spent]);
+	const { bob } = await H.openPages(browser, f);
+	const socket = await H.sleepySocket(bob);
+
+	const spentCard = bob.locator('.demand-form').getByRole('checkbox', { disabled: true });
+	await expect(spentCard).toHaveCount(1);
+	await expect(spentCard).toBeDisabled();
+	const none = bob.getByRole('button', { name: 'Leverage none — let the roll fail' });
+	await expect(none).toBeEnabled();
+
+	socket.sleep();
+	const { assets } = await H.call(f.api.alice, 'get', `/api/tables/${f.gameID}/assets`);
+	const free = (assets as { id: number; owner_id: number }[]).find(
+		(a) => a.owner_id === f.ids.alice && a.id !== spent,
+	)!;
+	await H.call(f.api.bob, 'post', `/api/plans/${f.targetID}/demand-leverage`, { asset_ids: [free.id] });
+
+	// The page has heard none of it, so it still offers "none", which is no longer the decision.
+	await none.click();
+	await expect(bob.getByRole('alert')).toContainText('already settled');
+	await expect(bob.getByText('Your leverage decision is in')).toBeVisible();
+	await expect(none).toHaveCount(0);
+	await expect(spentCard).toHaveCount(0);
+});
+
+// A refusal can drop the pick it refused, which leaves "Leverage none" under the finger that was
+// on "Leverage 1 asset". That is the other final decision (book p.67), so it waits for a choice.
+test('control leverage: a refused leverage does not turn the button into a final none', async ({ browser }) => {
+	const f = await H.seedMD({ target: 'seek_answers' });
+	await leverageHeld(f);
+	const { bob } = await H.openPages(browser, f);
+	const socket = await H.sleepySocket(bob);
+	const { assets } = await H.call(f.api.alice, 'get', `/api/tables/${f.gameID}/assets`);
+	const picked = (assets as { id: number; owner_id: number; name: string }[]).find((a) => a.owner_id === f.ids.alice)!;
+	// The picker's checkbox has no name of its own, so find the card by what it says.
+	const card = bob.locator('.demand-form .card').filter({ hasText: picked.name }).getByRole('checkbox');
+
+	await card.click();
+	socket.sleep();
+	await H.call(f.api.alice, 'post', `/api/dev/assets/${picked.id}/leverage`);
+	await bob.getByRole('button', { name: 'Leverage 1 asset' }).click();
+
+	await expect(bob.getByRole('alert')).toContainText('already leveraged');
+	await expect(card).toBeDisabled();
+	const none = bob.getByRole('button', { name: 'Leverage none — let the roll fail' });
+	await expect(none).toBeDisabled();
+	expect(await decisionStored(f, 'demand_leverage_finalized')).toBe(false);
+
+	// Touching a choice makes "none" the player's own again.
+	const other = bob.locator('.demand-form').getByRole('checkbox', { disabled: false }).first();
+	await other.click();
+	await other.click();
+	await expect(none).toBeEnabled();
+	await none.click();
+	await expect.poll(() => decisionStored(f, 'demand_leverage_finalized')).toBe(true);
+	await socket.wake();
+	await expect(bob.getByText('Your leverage decision is in')).toBeVisible();
 });
 
 // A winner holding the roll resolves it with their Ready if the server lets them, and so skips the
@@ -742,10 +844,40 @@ test('overlay: once the dice have landed, the retarget form is gone — the serv
 	await expect.poll(() => decisionStored(f, 'demand_retarget_finalized')).toBe(true);
 	for (const n of H.PLAYERS) await H.call(f.api[n], 'post', `/api/rolls/${rollID}/ready`, { is_ready: true });
 	await expect.poll(async () => (await rollOf(f)).result).not.toBeNull();
-	const late = await f.api.bob.post(`/api/plans/${f.targetID}/demand-retarget`, { data: { keep: true } });
+	// "Keep" again is only a repeat of the stored call; a new aim is refused.
+	const repeat = await f.api.bob.post(`/api/plans/${f.targetID}/demand-retarget`, { data: { keep: true } });
+	expect(repeat.status()).toBe(200);
+	const late = await f.api.bob.post(`/api/plans/${f.targetID}/demand-retarget`, {
+		data: { target_asset_id: await H.assetOf(f.api.bob, f.gameID, f.ids.carol) },
+	});
 	expect(late.status()).toBe(409);
 	await expect(bob.getByRole('button', { name: 'Re-aim this plan' })).toHaveCount(0);
 	await expect(bob.getByText('You may still adjust it until the plan resolves.')).toHaveCount(0);
+});
+
+// A pick whose card has left the picker must leave the send too, or every tap is refused alike.
+test('keep or change target: a picked asset that changes hands is not sent with the re-aim', async ({ browser }) => {
+	const f = await H.seedMD({ target: 'spread_rumors' });
+	await retargetHeld(f);
+	const { bob } = await H.openPages(browser, f);
+	const holding = await assetNamed(f, "carol's holding");
+	const form = bob.locator('.demand-form');
+	const card = form.locator('.card').filter({ hasText: "carol's holding" });
+	await form.getByRole('button', { name: 'carol' }).click();
+	await card.getByRole('checkbox').click();
+	await expect(card.getByRole('checkbox')).toBeChecked();
+
+	await H.call(f.api.alice, 'post', '/api/dev/take-asset', { asset_id: holding, player_id: f.ids.alice });
+	await expect(card).toHaveCount(0);
+
+	// Answered here, not by the server: what matters is what the page sends.
+	let sent: unknown;
+	await bob.route('**/demand-retarget', async (route) => {
+		sent = route.request().postDataJSON();
+		await route.fulfill({ json: {} });
+	});
+	await bob.getByRole('button', { name: 'Re-aim this plan' }).click();
+	await expect.poll(() => sent).toEqual({ target_player_id: f.ids.carol, target_asset_id: null });
 });
 
 // ── Server rules ──────────────────────────────────────────────────────────────

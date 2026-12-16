@@ -520,6 +520,7 @@ describe("the demand overlay's banner", () => {
 					players: PLAYERS as never,
 					assets: [],
 					currentPlayerID: seat,
+					onPlansChanged: () => {},
 				},
 				context: new Map([[ACTIVE_ROLL_KEY, () => null]]),
 			}).body,

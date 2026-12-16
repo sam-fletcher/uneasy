@@ -78,7 +78,7 @@
 	{@const scene = seekScene(ctx, plan, (id) => secretCounts?.known(id) ?? 0)}
 
 	<ResolvingCard {plan} {players} error={resError}>
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
+		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 		<!-- How hard the roll is, for everyone, until the dice land. -->
 		{#if diceNotYetLanded(plan, ctx)}
 			<PlanDifficulty {plan} {ctx} />

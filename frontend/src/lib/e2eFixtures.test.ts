@@ -160,15 +160,14 @@ describe('the console.error allow-list', () => {
 	});
 
 	it('names, where an entry is scoped to one test, a test the spec still has', () => {
-		const gone = ALLOWED_CONSOLE_ERRORS.filter(
-			(a) =>
-				a.test !== undefined &&
-				[a.spec].flat().some((s) => [a.test].flat().some((t) => !readFileSync(join(E2E, s), 'utf8').includes(t!))),
+		// An entry for several specs names tests from any of them, so a title need only be in one.
+		const gone = ALLOWED_CONSOLE_ERRORS.flatMap((a) =>
+			[a.test ?? []]
+				.flat()
+				.filter((t) => ![a.spec].flat().some((s) => readFileSync(join(E2E, s), 'utf8').includes(t)))
+				.map((t) => `${a.spec}: "${t}"`),
 		);
-		expect(
-			gone.map((a) => `${a.spec}: "${a.test}"`),
-			'a renamed test leaves its entry allowing nothing',
-		).toEqual([]);
+		expect(gone, 'a renamed test leaves its entry allowing nothing').toEqual([]);
 	});
 
 	it('points every bug entry at a tracker item that still exists', () => {

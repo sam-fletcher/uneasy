@@ -183,7 +183,15 @@
 			/>{#if duelRes.duelType === 'arms' || duelRes.duelType === 'wits'}{' '}· {duelRes.duelType === 'wits'
 					? 'a trial of wits'
 					: 'a duel of arms'}{/if}{/snippet}
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} ownStakeLaid={myStakes.length > 0} />
+		<TargetPlanDemandOverlay
+			{plan}
+			{plans}
+			{players}
+			{assets}
+			{currentPlayerID}
+			onPlansChanged={ctx.onPlansChanged}
+			ownStakeLaid={myStakes.length > 0}
+		/>
 
 		<!-- The pairing is a set piece of the setup step: who faces whom, by the peers who
 		     fight. It is drawn once, before the stakes; later steps name who they mean. The
