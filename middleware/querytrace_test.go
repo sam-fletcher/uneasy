@@ -29,11 +29,9 @@ func TestQueryTracerDelayHoldsStatementsTogether(t *testing.T) {
 	var wg sync.WaitGroup
 	start = time.Now()
 	for range 4 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			tracer.TraceQueryStart(ctx, nil, pgxStart())
-		}()
+		})
 	}
 	wg.Wait()
 	if took := time.Since(start); took > 3*delay {

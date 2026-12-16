@@ -85,6 +85,9 @@ type Manager struct {
 	outboxLimit time.Duration
 	// onStray, when set, hears of every send with no request behind it (outbox.go). Guarded by mu.
 	onStray func(site string)
+	// log is where the hub reports what it cannot otherwise say: a stray send, a queue that
+	// overflowed. Discarded until SetLogger.
+	log *slog.Logger
 }
 
 // NewManager returns a ready Manager.
@@ -95,8 +98,13 @@ func NewManager() *Manager {
 		lastUsed: make(map[int64]time.Time),
 
 		outboxLimit: OutboxLimit,
+		log:         slog.New(slog.DiscardHandler),
 	}
 }
+
+// SetLogger says where the hubs report a stray send or an overflowing queue. Call it before the
+// first hub is made; the default discards them.
+func (m *Manager) SetLogger(l *slog.Logger) { m.log = l }
 
 // IsAccountOnline reports whether the account has at least one live WebSocket
 // connection to any table. "Online" therefore means "has a table open right
@@ -144,7 +152,7 @@ func (m *Manager) noteStray(noRequest bool) {
 		fn(site)
 		return
 	}
-	slog.Warn("hub: a move's message was sent outside its request", "site", site)
+	m.log.Warn("hub: a move's message was sent outside its request", "site", site)
 }
 
 // strayCaller is the first frame outside this package's own code: the code that sent.
@@ -300,7 +308,7 @@ func (h *Hub) run() {
 		case <-h.overflow:
 			// The hub could not keep up with what was sent to it, and a frame set was lost. Every
 			// page that missed it must read again, so they are all dropped: each reconnects.
-			slog.Warn("hub: broadcast queue overflowed, dropping every client", "table_id", h.tableID)
+			h.manager.log.Warn("hub: broadcast queue overflowed, dropping every client", "table_id", h.tableID)
 			for client := range h.clients {
 				client.close()
 				delete(h.clients, client)

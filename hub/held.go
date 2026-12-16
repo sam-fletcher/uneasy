@@ -26,8 +26,9 @@ type Held struct {
 }
 
 type heldEvent struct {
-	tableID int64
 	entry
+
+	tableID int64
 }
 
 // Hold returns a Held that delivers to m's hubs when released.

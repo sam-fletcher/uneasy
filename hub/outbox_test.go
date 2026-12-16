@@ -510,13 +510,11 @@ func TestOutboxReleaseAddsAllItsEventsTogether(t *testing.T) {
 		}
 		var wg sync.WaitGroup
 		other, otherReq := WithRequest(context.Background())
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for range 5 {
 				tb.say(other, "noise")
 			}
-		}()
+		})
 		held.Release(ctx)
 		wg.Wait()
 		req.Leave()

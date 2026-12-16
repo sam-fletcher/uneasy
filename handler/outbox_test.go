@@ -150,17 +150,17 @@ func TestJoinOutboxLeavesHoweverTheRequestEnds(t *testing.T) {
 			h.SendEvent(req.Context(), "first", nil)
 			close(spoke)
 			<-gone // the client goes now; the move goes on
-			require.NoError(t, req.Context().Err(), "a move must outlive its client")
+			if err := req.Context().Err(); err != nil {
+				t.Errorf("a move must outlive its client, its context ended: %v", err)
+			}
 			h.SendEvent(req.Context(), "after.the.drop", nil)
 		})
 		clientCtx, drop := context.WithCancel(context.Background())
 		defer drop()
 		var wg sync.WaitGroup
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(clientCtx, http.MethodPost, "/x", nil))
-		}()
+		})
 		<-spoke
 		drop()
 		close(gone)

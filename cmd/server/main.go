@@ -216,6 +216,7 @@ func runServer(
 	go expireSessionsDaily(logger, store)
 
 	manager := hub.NewManager()
+	manager.SetLogger(logger)
 	go notifyTicker(logger, store, manager, newBackupWatch(logger, store))
 
 	// A game parked mid-ranking across a deploy may sit on a track nobody can act on now.
