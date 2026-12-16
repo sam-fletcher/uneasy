@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -33,9 +34,14 @@ import (
 //
 // It reads identifiers, not calls, so the ways round a call are caught too: a method value
 // (f := deps.Q.SetPlanResult), a function value (close := setPlanResult), a closure inside the
-// function, and a renamed wrapper (the wrapper itself uses a closer, so it must be listed). What
-// it cannot see is a closer reached through an interface value or a func-valued field; there is
-// none (the handlers are plain functions).
+// function, a renamed wrapper (the wrapper itself uses a closer, so it must be listed), a handler
+// written inside a package-level var (a map or slice of them: listed as "var <name>"), and a close
+// written as a status change: setPlanStatus or SetPlanStatus beside model.PlanResolved or the string
+// "resolved" in the same function or var, or a raw "UPDATE plans ... status = 'resolved'" statement.
+// What it cannot see is a closer reached through an interface value or a func-valued field (there
+// is none: the handlers are plain functions), and a status that arrives in a variable from another
+// function, so a function that only passes a resolved status through to setPlanStatus is not seen
+// (the status is chosen where it is named, and that place is scanned).
 
 // closerNames are the identifiers that close a plan, or announce that one closed.
 var closerNames = []string{
@@ -45,6 +51,14 @@ var closerNames = []string{
 	"announcePlanResolved", "announceStoredResolution",
 	"closeInTx", "closeIfDone",
 }
+
+// The closes that are not one name but a combination, reported under these names.
+const (
+	closeByStatus = "setPlanStatus(PlanResolved)" // setPlanStatus / SetPlanStatus with the resolved status
+	closeByRawSQL = "UPDATE plans SET status = 'resolved'"
+)
+
+var rawResolveSQL = regexp.MustCompile(`(?is)update\s+plans\b.*\bstatus\s*=\s*'resolved'`)
 
 // closerEntry is one function allowed to use closers, and the reason.
 type closerEntry struct {
@@ -150,38 +164,104 @@ var closersAllowed = map[string]closerEntry{
 	},
 }
 
-// closerUses returns, for each top-level function in the parsed files, the closer names
-// it uses. A function's name is "Func" or "Type.Method"; closures count for the function that
-// holds them. The declaration of a closer is not a use of it.
+// closerUses returns, for each unit of the parsed files, the closer names it uses. A unit is a
+// top-level function ("Func" or "Type.Method", closures counting for the function that holds
+// them) or a package-level var ("var name": a table of handlers lives there, outside any function).
+// The declaration of a closer is not a use of it.
 func closerUses(fset *token.FileSet, files map[string]*ast.File) map[string]map[string]bool {
-	watched := map[string]bool{}
+	c := &closerScan{watched: map[string]bool{}, out: map[string]map[string]bool{}}
 	for _, n := range closerNames {
-		watched[n] = true
+		c.watched[n] = true
 	}
-	out := map[string]map[string]bool{}
 	for _, f := range files {
 		for _, d := range f.Decls {
-			fd, ok := d.(*ast.FuncDecl)
-			if !ok || fd.Body == nil {
-				continue
-			}
-			name := fd.Name.Name
-			if fd.Recv != nil && len(fd.Recv.List) == 1 {
-				name = receiverName(fd.Recv.List[0].Type) + "." + name
-			}
-			ast.Inspect(fd.Body, func(n ast.Node) bool {
-				if id, ok := n.(*ast.Ident); ok && watched[id.Name] {
-					if out[name] == nil {
-						out[name] = map[string]bool{}
-					}
-					out[name][id.Name] = true
-				}
-				return true
-			})
+			c.decl(d)
 		}
 	}
 	_ = fset
-	return out
+	return c.out
+}
+
+// closerScan is closerUses' state: the names to find and what each unit was found to use.
+type closerScan struct {
+	watched map[string]bool
+	out     map[string]map[string]bool
+}
+
+func (c *closerScan) add(unit, name string) {
+	if c.out[unit] == nil {
+		c.out[unit] = map[string]bool{}
+	}
+	c.out[unit][name] = true
+}
+
+// decl scans a top-level function, or each package-level var that has a value.
+func (c *closerScan) decl(d ast.Decl) {
+	switch d := d.(type) {
+	case *ast.FuncDecl:
+		if d.Body == nil {
+			return
+		}
+		name := d.Name.Name
+		if d.Recv != nil && len(d.Recv.List) == 1 {
+			name = receiverName(d.Recv.List[0].Type) + "." + name
+		}
+		c.scan(name, d.Body)
+	case *ast.GenDecl:
+		if d.Tok != token.VAR {
+			return
+		}
+		for _, spec := range d.Specs {
+			if vs, ok := spec.(*ast.ValueSpec); ok && len(vs.Values) > 0 {
+				c.scan("var "+valueSpecNames(vs), valueNodes(vs)...)
+			}
+		}
+	}
+}
+
+func valueSpecNames(vs *ast.ValueSpec) string {
+	names := make([]string, 0, len(vs.Names))
+	for _, n := range vs.Names {
+		names = append(names, n.Name)
+	}
+	return strings.Join(names, ", ")
+}
+
+func valueNodes(vs *ast.ValueSpec) []ast.Node {
+	nodes := make([]ast.Node, 0, len(vs.Values))
+	for _, v := range vs.Values {
+		nodes = append(nodes, v)
+	}
+	return nodes
+}
+
+// scan records what one unit uses. A close written as a status change is a pair of things in the
+// same unit (the writer and the resolved status), so those are collected across the whole unit.
+func (c *closerScan) scan(unit string, nodes ...ast.Node) {
+	var setsStatus, namesResolved bool
+	for _, root := range nodes {
+		ast.Inspect(root, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.Ident:
+				if c.watched[x.Name] {
+					c.add(unit, x.Name)
+				}
+				setsStatus = setsStatus || x.Name == "setPlanStatus" || x.Name == "SetPlanStatus"
+				namesResolved = namesResolved || x.Name == "PlanResolved"
+			case *ast.BasicLit:
+				if x.Kind == token.STRING {
+					namesResolved = namesResolved || x.Value == `"resolved"`
+					if rawResolveSQL.MatchString(x.Value) {
+						c.add(unit, closeByRawSQL)
+					}
+				}
+			}
+			return true
+		})
+	}
+	if setsStatus && namesResolved {
+		c.add(unit, closeByStatus)
+	}
 }
 
 func receiverName(e ast.Expr) string {
@@ -321,6 +401,46 @@ func TestClosersGuard_SeesEveryWayRound(t *testing.T) {
 		)
 		require.Len(t, got, 1)
 		assert.Contains(t, got[0], "SetPlanResultIfResolving")
+	})
+	t.Run("a status change to resolved in a new function", func(t *testing.T) {
+		got := problemsFor(t, map[string]string{"a.go": head +
+			"func finishItMyself() { setPlanStatus(ctx, q, dbgen.SetPlanStatusParams{ID: 1, Status: model.PlanResolved}) }"}, nil)
+		require.Len(t, got, 1)
+		assert.Contains(t, got[0], "finishItMyself uses "+closeByStatus)
+	})
+	t.Run("the same through the raw query, and with the status as a string", func(t *testing.T) {
+		got := problemsFor(t, map[string]string{"a.go": head +
+			"func a() { q.SetPlanStatus(ctx, p{Status: \"resolved\"}) }"}, nil)
+		require.Len(t, got, 1)
+		assert.Contains(t, got[0], "a uses "+closeByStatus)
+	})
+	t.Run("a raw UPDATE that resolves a plan", func(t *testing.T) {
+		got := problemsFor(t, map[string]string{"a.go": head +
+			"func b() { pool.Exec(ctx, `UPDATE plans SET status = 'resolved' WHERE id = $1`, id) }"}, nil)
+		require.Len(t, got, 1)
+		assert.Contains(t, got[0], "b uses "+closeByRawSQL)
+	})
+	t.Run("a status that is only compared, or only set to something else, is no close", func(t *testing.T) {
+		assert.Empty(t, problemsFor(t, map[string]string{"a.go": head +
+			"func c() { if p.Status == model.PlanResolved { return } }\n" +
+			"func d() { setPlanStatus(ctx, q, dbgen.SetPlanStatusParams{ID: 1, Status: model.PlanCancelled}) }"}, nil))
+	})
+	t.Run("a handler inside a package-level var", func(t *testing.T) {
+		got := problemsFor(t, map[string]string{"a.go": head +
+			"var handlers = map[string]func(){\n\t\"x\": func() { resolvePlan() },\n}"}, nil)
+		require.Len(t, got, 1)
+		assert.Contains(t, got[0], "var handlers uses resolvePlan")
+	})
+	t.Run("a package-level var that names a closer as a value", func(t *testing.T) {
+		got := problemsFor(t, map[string]string{"a.go": head + "var closeIt = setPlanResult"}, nil)
+		require.Len(t, got, 1)
+		assert.Contains(t, got[0], "var closeIt uses setPlanResult")
+	})
+	t.Run("a package-level var that closes by status", func(t *testing.T) {
+		got := problemsFor(t, map[string]string{"a.go": head +
+			"var steps = []func(){func() { setPlanStatus(ctx, q, dbgen.SetPlanStatusParams{Status: model.PlanResolved}) }}"}, nil)
+		require.Len(t, got, 1)
+		assert.Contains(t, got[0], "var steps uses "+closeByStatus)
 	})
 	t.Run("a listed caller that stopped calling must leave the list", func(t *testing.T) {
 		got := problemsFor(t, map[string]string{"a.go": head + "func route() {}"},
