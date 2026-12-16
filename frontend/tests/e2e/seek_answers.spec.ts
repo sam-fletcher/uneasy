@@ -589,7 +589,7 @@ test('seek answers mar: a zero-pick commit is a committed choice, so the wait mo
 		.toMatchObject({ ids: [aliceID] });
 
 	// Discharging the penalty is then the last thing owed, and the plan resolves on it. That
-	// only happens because the commit counts (autoCompleteIfDone refuses an uncommitted plan).
+	// only happens because the commit counts (a plan whose choice is not committed is never closed).
 	const assets = await sa.listAssets(alice.ctx.request, t.gameID);
 	const mine = assets.find((a) => a.asset_type === 'resource' && a.name.startsWith('alice'))!;
 	const pen = await alice.ctx.request.post(`/api/plans/${t.planID}/break-resource`, {

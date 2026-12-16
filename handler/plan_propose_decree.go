@@ -226,8 +226,8 @@ func pdHighestPowerMember(ctx context.Context, q *dbgen.Queries, gameID int64, c
 // ApplyChoice records the roll's outcome and opens the law-writing sub-flow. It
 // does NOT enact the law: per the rules the decree "goes into effect WITH the
 // signatory's addendum", so the law row (and, on a make, the resource asset) are
-// created later, when the addendum is placed (pdEnactLaw, called from
-// set-addendum). On a mar this step computes the amendment order; the council
+// created later, once the addendum is placed (pdEnactLaw, called from
+// enact-law). On a mar this step computes the amendment order; the council
 // then rewrites the body before the addendum is placed and the law takes effect.
 func (pdHandler) ApplyChoice(
 	ctx context.Context,
@@ -316,12 +316,39 @@ func (pdHandler) ApplyChoice(
 	return nil
 }
 
+// pdDemand is what a resolved Make Demands took from the preparer on this decree. It is read
+// once, before the plan's lock: a demand only targets a pending plan, and plans resolve one at
+// a time, so it can't change while the decree resolves.
+type pdDemand struct {
+	standIn   int64 // the perform_steps winner, 0 for none
+	recipient int64 // who the decree's gains go to: the keep_assets winner, else the preparer
+}
+
+// pdReadDemand reads pdDemand. A failed read is an error, never "no demand": that would let the
+// preparer do the stand-in's steps, or take what a keep_assets winner won.
+func pdReadDemand(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (pdDemand, error) {
+	_, winners, err := DemandWinnersForTargetPlan(ctx, q, plan)
+	if err != nil {
+		return pdDemand{}, err
+	}
+	return pdDemand{standIn: winners[gamepkg.DemandOptionPerformSteps], recipient: assetRecipient(plan, winners)}, nil
+}
+
+// demander is who made the preparer's seat act: the stand-in, unless that is the preparer
+// (who then acts on their own, and the log says nothing of a demand). demandedSeat, read once.
+func (d pdDemand) demander(plan *dbgen.Plan) int64 {
+	if d.standIn == plan.PreparerID {
+		return 0
+	}
+	return d.standIn
+}
+
 // pdEnactLaw puts the decree into effect: it creates the law row with the final
 // body and the signatory's composed addendum, and — on a make — creates the
 // resource asset under the preparer-authored resourceName and its one required
-// marginalia (one transaction, no placeholder). This is the LAST writing step,
-// called from enact-law, so the law goes under Laws already carrying its
-// addendum (and, on a mar, the council's amendments), as the rules require.
+// marginalia (no placeholder). This is the LAST writing step, called from
+// enact-law inside its transaction, so the law goes under Laws already carrying
+// its addendum (and, on a mar, the council's amendments), as the rules require.
 // Sets pd.LawID; the caller saves resolution_data. resourceName/resourceMarg
 // are ignored on a mar (no asset).
 func pdEnactLaw(
@@ -329,6 +356,7 @@ func pdEnactLaw(
 	deps *PlanDeps,
 	plan *dbgen.Plan,
 	resData *ResolutionData,
+	demand pdDemand,
 	resourceName, resourceMarg string,
 ) error {
 	pd := resData.EnsureProposeDecree()
@@ -361,7 +389,7 @@ func pdEnactLaw(
 	pd.LawID = &law.ID
 
 	if pd.Outcome == makeOutcome {
-		if err = pdCreateLawAsset(ctx, deps, plan, resData, resourceName, resourceMarg); err != nil {
+		if err = pdCreateLawAsset(ctx, deps, plan, resData, demand.recipient, resourceName, resourceMarg); err != nil {
 			return err
 		}
 	}
@@ -387,9 +415,9 @@ func pdEnactLaw(
 		// the preparer's character's: a stand-in who enacts makes it at their demand.
 		resource := fmt.Sprintf("A new resource, %s, was created, with marginalia: %s.",
 			assetMark(*pd.ResourceAssetID, resourceName), curlyQuote(resourceMarg))
-		if winner := demandedSeatShown(ctx, deps.Q, plan, plan.PreparerID); winner != 0 {
+		if winner := demand.demander(plan); winner != 0 {
 			resource = fmt.Sprintf("%s created a new resource, %s, with marginalia: %s.",
-				demandActor(ctx, deps.Q, plan, plan.PreparerID),
+				demandPrefix(ctx, deps.Q, winner)+playerDisplayName(ctx, deps.Q, plan.PreparerID),
 				assetMark(*pd.ResourceAssetID, resourceName), curlyQuote(resourceMarg))
 		}
 		pdLog(
@@ -447,44 +475,34 @@ func pdLog(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, severity int32
 }
 
 // pdCreateLawAsset creates the resource asset that accompanies a made law, under
-// the preparer-authored name. Owner is the recipient determined by
-// AssetRecipientForPlan — the preparer by default (the rule grants "what YOU
-// gain" to the decree's proposer), or a keep_assets Make Demands winner if one
-// has taken over. NOT the signatory: the signatory signs the law into being, but
-// the worldly resource belongs to the player who drafted and resolved the decree.
+// the preparer-authored name. ownerID is the decree's recipient (pdDemand) — the
+// preparer by default (the rule grants "what YOU gain" to the decree's proposer),
+// or a keep_assets Make Demands winner if one has taken over. NOT the signatory:
+// the signatory signs the law into being, but the worldly resource belongs to the
+// player who drafted and resolved the decree.
 //
 // The name is authored by the preparer at enactment with the final law text in
 // view (deliberately NOT derived from the law wording — the resource represents
 // the law's worldly consequence the preparer narrates). Created with its one
 // required marginalia in the same call, so the asset never exists unnamed or
-// blank.
+// blank. deps is the move's transaction.
 func pdCreateLawAsset(
 	ctx context.Context,
 	deps *PlanDeps,
 	plan *dbgen.Plan,
 	resData *ResolutionData,
+	ownerID int64,
 	name, margText string,
 ) error {
 	pd := resData.EnsureProposeDecree()
 
-	ownerID, err := AssetRecipientForPlan(ctx, deps.Q, plan)
-	if err != nil {
-		return fmt.Errorf("resolve asset recipient: %w", err)
-	}
-
-	var asset dbgen.Asset
-	var marginalia []dbgen.Marginalium
-	err = deps.InTx(ctx, func(tx *PlanDeps) error {
-		var caErr error
-		asset, marginalia, caErr = createAssetWithFirstMarginalia(ctx, tx.Q, dbgen.CreateAssetParams{
-			GameID:    plan.GameID,
-			OwnerID:   ownerID,
-			CreatorID: plan.PreparerID,
-			AssetType: model.AssetResource,
-			Name:      name,
-		}, margText)
-		return caErr
-	})
+	asset, marginalia, err := createAssetWithFirstMarginalia(ctx, deps.Q, dbgen.CreateAssetParams{
+		GameID:    plan.GameID,
+		OwnerID:   ownerID,
+		CreatorID: plan.PreparerID,
+		AssetType: model.AssetResource,
+		Name:      name,
+	}, margText)
 	if err != nil {
 		return fmt.Errorf("could not create law resource asset: %w", err)
 	}

@@ -99,13 +99,8 @@ var savesAllowed = map[string]saveEntry{
 	"pduelSelectStakesInTx":   locked("its own transaction"),
 
 	// ── not yet moved ──
-	"pdStartDebateHandler": step("5", "Propose Decree's start-debate"),
-	"pdAmendDecreeHandler": step("5", "Propose Decree's amend"),
-	"pdSkipAmendHandler":   step("5", "Propose Decree's skip"),
-	"pdSetAddendumHandler": step("5", "Propose Decree's addendum"),
-	"pdEnactLawHandler":    step("5", "Propose Decree's enact-law"),
-	"applyReAim":           step("6", "the re-aim"),
-	"restoreReAimOwed":     step("6", "the re-aim's undo"),
+	"applyReAim":       step("6", "the re-aim"),
+	"restoreReAimOwed": step("6", "the re-aim's undo"),
 }
 
 // saverScan is savers' state: the names to find and what each unit was found to use.

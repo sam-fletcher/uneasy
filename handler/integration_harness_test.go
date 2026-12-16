@@ -131,7 +131,17 @@ func openTestDB(t *testing.T) *pgxpool.Pool {
 		t.Skipf("set %s to run integration tests", testDBURLEnv)
 	}
 	harnessOnce.Do(func() {
-		pool, err := pgxpool.New(context.Background(), url)
+		cfg, err := pgxpool.ParseConfig(url)
+		if err != nil {
+			errHarness = fmt.Errorf("parse config: %w", err)
+			return
+		}
+		// Set, not pgx's default of max(4, CPUs): 4 on CI's runner, more on a developer's Mac.
+		// A test that holds a row and parks several requests behind it needs a connection for
+		// each, for the lock and for the query that counts them, so at 4 it hung on CI alone.
+		// Set here and not in the URL: the migrations read the URL and refuse pool_max_conns.
+		cfg.MaxConns = 16
+		pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
 		if err != nil {
 			errHarness = fmt.Errorf("connect: %w", err)
 			return

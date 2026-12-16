@@ -142,3 +142,21 @@ export function decreeScene(ctx: PlanContext, plan: Plan) {
 }
 
 export type DecreeScene = ReturnType<typeof decreeScene>;
+
+/**
+ * A name for the step in front of the viewer, which the panel keeps a refusal's line with:
+ * it changes when the table has moved on from what the request was sent at (a new step,
+ * another amender, or the viewer's own council decision made).
+ */
+export function decreeStep(planID: number, scene: DecreeScene, viewerID: number | null): string {
+	const at = (step: string) => `${planID}:${step}`;
+	if (!scene.councilClosed) {
+		if (!scene.debateStarted) return at('debate');
+		const decided = viewerID != null && (scene.council.includes(viewerID) || scene.declined.includes(viewerID));
+		return at(`council:${decided}`);
+	}
+	if (!scene.outcomeApplied) return at('roll');
+	if (!scene.amendmentsDone) return at(`amend:${scene.nextAmender}`);
+	if (!scene.addendumPlaced) return at('addendum');
+	return at(scene.lawEnacted ? 'done' : 'enact');
+}

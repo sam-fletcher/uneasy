@@ -8,44 +8,50 @@
 	import CardPicker from '../CardPicker.svelte';
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
+	import { isRefusal } from '#lib/plans/stepError.js';
 
 	let {
 		ctx,
 		plan,
 		scene,
-		error = $bindable(''),
+		reportFor,
 	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: DecreeScene;
-		/** The panel's error line (ResolvingCard draws it). */
-		error?: string;
+		/** Writes the panel's error line, for the step the request was sent from. */
+		reportFor: () => (text: string) => void;
 	} = $props();
 
 	const players = $derived(ctx.players);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
-	let selectedAssetIDs = $state<number[]>([]);
+	let pickedIDs = $state<number[]>([]);
+	// A pick whose card has gone (leveraged or destroyed since) is dropped: kept, it would hold the
+	// one seat with no card to show for it, every other card shut and Join still lit.
+	const selectedAssetIDs = $derived(pickedIDs.filter((id) => scene.myUnleveragedAssets.some((a) => a.id === id)));
 	let joinBusy = $state(false);
 	// A different plan starts with nothing picked.
 	let lastPlanID = $state<number | null>(null);
 	$effect(() => {
 		if (plan.id !== lastPlanID) {
 			lastPlanID = plan.id;
-			selectedAssetIDs = [];
+			pickedIDs = [];
 		}
 	});
 
 	async function submitJoin(p: Plan) {
 		if (joinBusy || selectedAssetIDs.length !== 1) return;
 		joinBusy = true;
-		error = '';
+		const report = reportFor();
+		report('');
 		try {
 			await joinCouncil(p.id, selectedAssetIDs);
-			selectedAssetIDs = [];
+			pickedIDs = [];
 			onPlansChanged();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not join council.';
+			report(e instanceof Error ? e.message : 'Could not join council.');
+			if (isRefusal(e)) onPlansChanged();
 		} finally {
 			joinBusy = false;
 		}
@@ -54,13 +60,15 @@
 	async function submitDecline(p: Plan) {
 		if (joinBusy) return;
 		joinBusy = true;
-		error = '';
+		const report = reportFor();
+		report('');
 		try {
 			await declineCouncil(p.id);
-			selectedAssetIDs = [];
+			pickedIDs = [];
 			onPlansChanged();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not decline.';
+			report(e instanceof Error ? e.message : 'Could not decline.');
+			if (isRefusal(e)) onPlansChanged();
 		} finally {
 			joinBusy = false;
 		}
@@ -82,7 +90,7 @@
 		multi
 		max={1}
 		selectedMulti={selectedAssetIDs}
-		onSelectMulti={(ids) => (selectedAssetIDs = ids)}
+		onSelectMulti={(ids) => (pickedIDs = ids)}
 	/>
 	<div class="form-actions">
 		{#if scene.myUnleveragedAssets.length > 0}

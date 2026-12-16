@@ -131,16 +131,8 @@ func calculateRollResult(
 // ready, the row waits on nobody, and nothing else would run it, so the page offers
 // "Try the roll again" (lib/rollRetry.ts), which sends that ready again.
 //
-// On `main` the same failure left the roll differently, and a failure after the
-// result was stored stranded it differently: the roll was RESOLVED with its outcome
-// applied to nothing (or applied, the plan never closed), the failed ready answered
-// 500 or 200, and the preparer's make-choice or the retry of a refused choice
-// (autoCompleteIfDone) repaired it. That repair was a button a player could press; the
-// open roll this leaves is not, which is why the retry button exists. A failure before
-// the result was stored (the dice, the roll's own save) stuck `main` the same way, and
-// so did the skipped-leverage path. The lock is taken before any write, so two
-// requests that land the last "ready" at once settle it once: the second finds the
-// roll resolved and says nothing.
+// The lock is taken before any write, so two requests that land the last "ready" at
+// once settle it once: the second finds the roll resolved and says nothing.
 //
 // Shake-up rolls (roll.IsShakeUp) have no difficulty and no make/mar
 // outcome — the result (distinct faces) is a token grant, not a check — so

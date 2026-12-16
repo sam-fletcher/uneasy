@@ -12,6 +12,7 @@ import {
 	seedPD,
 	prepareDecree,
 	resolveDecree,
+	pickCard,
 	resolvingDecree,
 	openAll,
 	act,
@@ -66,11 +67,6 @@ const debated = (page: Page) =>
 	page
 		.locator('.quoted-text', { has: page.locator('.choices-header', { hasText: 'proposes' }) })
 		.locator('.quoted-body');
-
-/** Tick a card in a CardPicker (assets are chosen by checkbox). */
-async function pickCard(page: Page, name: string) {
-	await page.locator('.card', { hasText: name }).getByRole('checkbox').click();
-}
 
 async function resolving(browser: Parameters<typeof seedPD>[0], opts: Parameters<typeof resolvingDecree>[1] = {}) {
 	const r = await resolvingDecree(browser, opts);
@@ -242,9 +238,13 @@ test('council: text is finalized first, lower-ranked players join or decline, th
 	expect((await act(g, 'alice', planID, 'join-council', { asset_ids: [spare.id] })).status()).toBe(409);
 	expect((await act(g, 'alice', planID, 'decline-council')).status()).toBe(409);
 
+	// Wait for the page's own answer before calling again: a second call that got there first would roll,
+	// and the page's click would be the one refused, with a console error.
+	const called = alice.waitForResponse((r) => r.url().endsWith(`/plans/${planID}/call-roll`));
 	await endDebate.click();
+	expect((await called).status()).toBe(200);
 	// The roll is called: a second call is refused.
-	await expect.poll(async () => (await act(g, 'alice', planID, 'call-roll')).status()).toBe(409);
+	expect((await act(g, 'alice', planID, 'call-roll')).status()).toBe(409);
 
 	await expectLog(alice, [
 		'opened the council debate on the proposed decree',

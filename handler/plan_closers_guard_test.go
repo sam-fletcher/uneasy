@@ -20,17 +20,14 @@ import (
 //
 // A plan that finishes because of a move closes in that move's own transaction (closeIfDone,
 // reached from updatePlanLocked, applyAutoChoiceOnRoll and the duel's last bout). The other
-// way to close one is a step of its own after the move (autoCompleteIfDone,
-// finalizePlanResolution, maybeAutoComplete, resolvePlan, setPlanResult), which a server that
-// stops between the two strands: the plan finished, resolving, with nobody able to finish it.
-// Those callers are being moved onto the lock one plan at a time
-// (docs/work/next/plan-state-routes-double-tap-unlocked.md), so this list names each one that
-// is left, with the reason, and only shrinks:
+// way to close one is a step of its own after the move (resolvePlan, setPlanResult), which a
+// server that stops between the two strands: the plan finished, resolving, with nobody able to
+// finish it. No player's move closes that way: the callers left are the closes that are one step
+// by design, or belong to another mechanism. This list names each, with the reason:
 //
 //   - a function that uses a closer and is not listed fails: a new caller is a new step that
 //     can be stranded;
-//   - a listed function that no longer uses the closer it is listed for fails: delete the entry
-//     (that is the point: the list is the work still to do).
+//   - a listed function that no longer uses the closer it is listed for fails: delete the entry.
 //
 // It reads identifiers, not calls, so the ways round a call are caught too: a method value
 // (f := deps.Q.SetPlanResult), a function value (close := setPlanResult), a closure inside the
@@ -50,7 +47,7 @@ import (
 var closerNames = []string{
 	"setPlanResult", "setPlanResultIfResolving", // plan_announce.go, over the raw queries
 	"SetPlanResult", "SetPlanResultIfResolving", // the raw queries
-	"resolvePlan", "finalizePlanResolution", "maybeAutoComplete", "autoCompleteIfDone",
+	"resolvePlan",
 	"announcePlanResolved", "announceStoredResolution",
 	"closeInTx", "closeIfDone", "closeCompletedInTx", "storeCloseInTx",
 }
@@ -69,8 +66,7 @@ type closerEntry struct {
 	why  string
 }
 
-// closersAllowed is keyed by "Func" or "Type.Method". Reasons that start "step N" are the
-// plan-state-routes item's step that moves the caller onto the lock.
+// closersAllowed is keyed by "Func" or "Type.Method".
 var closersAllowed = map[string]closerEntry{
 	// ── the closers themselves ──
 	"setPlanResult": {
@@ -85,23 +81,11 @@ var closersAllowed = map[string]closerEntry{
 		[]string{"setPlanResultIfResolving"},
 		"the close inside a move's transaction: the one caller of the conditional store",
 	},
-	"finalizePlanResolution": {
-		[]string{"setPlanResultIfResolving", "announceStoredResolution"},
-		"the close as a step of its own, for the callers below that are not yet one transaction",
-	},
 	"resolvePlan": {
 		[]string{"setPlanResult", "announceStoredResolution"},
 		"the unconditional close, for the callers below",
 	},
 	"announceStoredResolution": {[]string{"announcePlanResolved"}, "the announcement after a stored close"},
-	"maybeAutoComplete": {
-		[]string{"finalizePlanResolution"},
-		"the close as a step of its own: Propose Decree's routes (step 5)",
-	},
-	"autoCompleteIfDone": {
-		[]string{"maybeAutoComplete"},
-		"the repair for a plan stranded before closes moved into the move, and the close after a route not yet locked",
-	},
 
 	// ── inside a move's transaction ──
 	"lockAndUpdatePlan": {
@@ -130,13 +114,6 @@ var closersAllowed = map[string]closerEntry{
 		[]string{"closeInTx"},
 		"the outcome a plan records when the dice land, inside the roll's transaction",
 	},
-
-	// ── after the move, not yet one transaction with it ──
-	"respondChoiceErr": {
-		[]string{"autoCompleteIfDone"},
-		"repairs a stranded plan when its choice is refused as already made",
-	},
-	"pdEnactLawHandler": {[]string{"maybeAutoComplete"}, "step 5: Propose Decree's enact-law"},
 
 	// ── closes that are one step by design, or belong to another mechanism ──
 	"hfEndEventInTx":      {[]string{"resolvePlan"}, "already inside Host Festivity's own transaction"},
@@ -357,21 +334,21 @@ func TestClosersGuard_SeesEveryWayRound(t *testing.T) {
 	t.Run("a caller inside a closure", func(t *testing.T) {
 		got := problemsFor(
 			t,
-			map[string]string{"a.go": head + "func r() { f := func() { autoCompleteIfDone() }; f() }"},
+			map[string]string{"a.go": head + "func r() { f := func() { closeIfDone() }; f() }"},
 			nil,
 		)
 		assert.Len(t, got, 1)
 	})
 	t.Run("a method of a type", func(t *testing.T) {
-		got := problemsFor(t, map[string]string{"a.go": head + "func (h *T) Do() { maybeAutoComplete() }"}, nil)
+		got := problemsFor(t, map[string]string{"a.go": head + "func (h *T) Do() { closeInTx() }"}, nil)
 		require.Len(t, got, 1)
-		assert.Contains(t, got[0], "T.Do uses maybeAutoComplete")
+		assert.Contains(t, got[0], "T.Do uses closeInTx")
 	})
 	t.Run("a renamed helper that wraps a closer is itself a caller", func(t *testing.T) {
 		got := problemsFor(t, map[string]string{"a.go": head +
-			"func closeItQuietly() { finalizePlanResolution() }\nfunc route() { closeItQuietly() }"}, nil)
+			"func closeItQuietly() { storeCloseInTx() }\nfunc route() { closeItQuietly() }"}, nil)
 		require.Len(t, got, 1)
-		assert.Contains(t, got[0], "closeItQuietly uses finalizePlanResolution")
+		assert.Contains(t, got[0], "closeItQuietly uses storeCloseInTx")
 	})
 	t.Run("a function value", func(t *testing.T) {
 		got := problemsFor(

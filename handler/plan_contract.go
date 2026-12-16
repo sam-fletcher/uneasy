@@ -155,9 +155,9 @@ type ResolvingWaitees interface {
 // (or a post-choice sub-step) leaves the plan mechanically finished, the plan
 // resolves itself instead of waiting for the preparer to click "Complete".
 //
-// The make-choice flow and a plan's terminal sub-step routes call it via
-// maybeAutoComplete, which only finalizes when CanComplete also passes (no
-// sub-step still owed) — so returning true at a non-terminal moment is safe.
+// The make-choice flow and every locked move ask it through closeIfDone, which
+// only closes when CanComplete also passes (no sub-step still owed) — so returning
+// true at a non-terminal moment is safe.
 //
 // Exchange Courtiers uses it: its ending view offers no decision and no
 // information the action log doesn't already carry, so the extra click was pure

@@ -130,17 +130,6 @@ func TestClose_ADroppedRequestStillFreesTheFestivityPausedOnTheDuel(t *testing.T
 		{"resolvePlan", "SetPlanResult", func(ctx context.Context, h *planLifecycle, q *dbgen.Queries, duel *dbgen.Plan) error {
 			return resolvePlan(ctx, q, h.manager, duel, marOutcome)
 		}},
-		{
-			"finalizePlanResolution",
-			"SetPlanResultIfResolving",
-			func(ctx context.Context, h *planLifecycle, q *dbgen.Queries, duel *dbgen.Plan) error {
-				closed, err := finalizePlanResolution(ctx, q, h.manager, duel, marOutcome)
-				if err == nil {
-					assert.True(t, closed, "this call closed it")
-				}
-				return err
-			},
-		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newPlanLifecycle(t, 4)

@@ -20,23 +20,22 @@ sees and one who has gone never does.
 
 **It does not mean the request wrote nothing.** `lock_timeout` rolls back the transaction that waited, not the
 writes the request already made outside one. A lock taken after a first, autocommitted write fails with the write
-standing: `hfClearPendingDuel` ([handler/plan_host_festivity_availability.go](../../../handler/plan_host_festivity_availability.go))
-locks the festivity after the duel's result is stored (now `handOffFromDuel`, after the duel's own close has
-committed; before PR 2a of `plan-state-routes-double-tap-unlocked.md` it ran from `announcePlanResolved`), and its
-failure is only logged, so a timeout there leaves a resolved duel and a festivity
-still naming it (harmless now: the panel and the server ignore a resolved duel, but nobody is told). The same goes
-for every close that still follows a saved choice in a step of its own (`maybeAutoComplete`, `autoCompleteIfDone`:
-their lock wait, or a plain `UPDATE` of a row another transaction holds, comes after the choice committed; the
-routes moved onto the lock close inside it, `plan_closers_guard_test.go` lists those left), and for any plain `UPDATE`/`INSERT`
-that waits on a row lock mid-transaction, which `lock_timeout` also covers. I read where every `Lock*` call in
-`handler/` sits (most are inside an `…InTx` helper that locks first; the delay-vote join, marginalia, step five, tone and
-the shake-up spend I read in place, the rest by their names) and found `hfClearPendingDuel` the only lock taken after a
-request's first write; the
-closes wait on the plan row through their own statements, not a `Lock*` call. Treat a timeout as "this statement's
-transaction rolled back", never as "nothing happened", and put a lock before the first write. Pick the value above how long any
-legitimate holder keeps a plan row (a move is milliseconds; a few seconds is generous) and well below 30 s. It does not
-help a move that is waiting on something other than a row lock (a slow query), and it makes a rare burst of real taps
-answer "busy" where it used to wait, so the answer needs a client message ("try again", not an error page).
+standing: `hfClearPendingDuel`
+([handler/plan_host_festivity_availability.go](../../../handler/plan_host_festivity_availability.go)) locks the
+festivity after the duel's result is stored (now `handOffFromDuel`, after the duel's own close has committed;
+before PR 2a of `plan-state-routes-double-tap-unlocked.md` it ran from `announcePlanResolved`), and its failure is
+only logged, so a timeout there leaves a resolved duel and a festivity still naming it (harmless now: the panel and
+the server ignore a resolved duel, but nobody is told). The same goes for any plain `UPDATE`/`INSERT` that waits on
+a row lock mid-transaction, which `lock_timeout` also covers. I read where every `Lock*` call in `handler/` sits
+(most are inside an `…InTx` helper that locks first; the delay-vote join, marginalia, step five, tone and the
+shake-up spend I read in place, the rest by their names) and found `hfClearPendingDuel` the only lock taken after a
+request's first write; a close inside a move's transaction waits on no new row, since the move already holds the
+plan's; only `resolvePlan`'s callers close through a statement that can wait on the plan row without a `Lock*`
+call. Treat a timeout as "this statement's transaction rolled back", never as "nothing happened", and put a lock
+before the first write. Pick the value above how long any legitimate holder keeps a plan row (a move is
+milliseconds; a few seconds is generous) and well below 30 s. It does not help a move that is waiting on something
+other than a row lock (a slow query), and it makes a rare burst of real taps answer "busy" where it used to wait,
+so the answer needs a client message ("try again", not an error page).
 
 Other ways to look at: a second, smaller pool for abandoned work (more moving parts), or raising the pool (hides it).
 

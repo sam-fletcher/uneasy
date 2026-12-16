@@ -574,39 +574,6 @@ func TestCloseInOneTransaction_AStopJustAfterTheCommitLeavesTheFestivityToFreeIt
 	assert.Nil(t, hfChallengeState(t, h, fest).PendingDuelPlanID, "and the festivity is free")
 }
 
-// ── a plan the old code left stranded ────────────────────────────────────────
-
-// A game that was mid-plan when this deployed can hold a plan stranded as the old code left it: its choice
-// saved and the plan still resolving. autoCompleteIfDone stays as the repair: the retry of the choice,
-// refused as already made, closes it.
-func TestCloseInOneTransaction_APlanStrandedByTheOldCodeStillCloses(t *testing.T) {
-	h := newPlanLifecycle(t, 5)
-	prepIdx0 := h.focusPlayerIdx()
-	targIdx := (prepIdx0 + 1) % 5
-	prepA := h.seedPeer(prepIdx0, "Preparer stake")
-	targPeer := h.seedPeer(targIdx, "Target stake")
-	planID, _ := seedDuelToRollPinned(t, h, targIdx,
-		[]int64{prepA}, []int64{targPeer}, targetSweepsPrep, targetSweepsTarg)
-	claim := map[string]any{"result": "mar", "choices": []string{strconv.FormatInt(prepA, 10)}}
-	path := "/api/plans/" + strconv.FormatInt(planID, 10) + "/make-choice"
-	code, body := h.post(targIdx, path, claim)
-	require.Equalf(t, http.StatusOK, code, "%v", body)
-
-	// What the old code left when the server stopped between the choice and the close.
-	_, err := h.pool.Exec(context.Background(),
-		`UPDATE plans SET status = 'resolving', result = NULL, resolved_at = NULL WHERE id = $1`, planID)
-	require.NoError(t, err)
-	status, _ := planStatusOf(t, h, planID)
-	require.Equal(t, model.PlanResolving, status)
-	require.True(t, committed(h, planID))
-
-	code, _ = h.post(targIdx, path, claim)
-	assert.Equal(t, http.StatusConflict, code, "the retry is refused: the choice was made")
-	status, result := planStatusOf(t, h, planID)
-	assert.Equal(t, model.PlanResolved, status, "and it closed the plan")
-	assert.Equal(t, "mar", result)
-}
-
 // ── what the table reads ─────────────────────────────────────────────────────
 
 // The action log reads as it always has: a step's own line comes before the plan's "resolved" line, and the

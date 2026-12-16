@@ -192,6 +192,11 @@ export async function assets(g: PDGame, who: Who = 'alice'): Promise<AssetRow[]>
 	return ((await res.json()) as { assets: AssetRow[] }).assets;
 }
 
+/** Tick a card in a CardPicker (assets are chosen by checkbox). */
+export async function pickCard(page: Page, name: string) {
+	await page.locator('.card', { hasText: name }).getByRole('checkbox').click();
+}
+
 /** An un-leveraged peer that `who` can offer to join the council. */
 export async function spareAsset(g: PDGame, who: Who): Promise<AssetRow> {
 	const mine = (await assets(g, who)).filter((a) => a.owner_id === g.ids[who] && !a.is_leveraged && !a.is_destroyed);
