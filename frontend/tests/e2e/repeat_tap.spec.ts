@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type Browser, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane } from './helpers';
+import { cleanupGameAfterEach, openPane, reloadTable, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // A player whose answer was lost taps again, and the move lands once. A move runs to its end on
@@ -119,7 +119,7 @@ async function playerPage(browser: Browser, name: string, gameID: number, blind:
 	await ctx.request.post(`/api/dev/login?username=${name}`);
 	const page = await ctx.newPage();
 	await flakyAnswers(page, blind);
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	return { ctx, page };
 }
 
@@ -201,7 +201,7 @@ test('a marginalia whose answer was lost is the same request after a reload, and
 		await expect(card.getByText(OFFLINE)).toBeVisible();
 
 		// The phone reloads the page: the words come back with the request id they were sent under.
-		await page.reload();
+		await reloadTable(page);
 		card = await openFirstCard(page, 'rt_cara');
 		await card.getByRole('button', { name: 'Add a marginalia' }).click();
 		await expect(card.locator('textarea')).toHaveValue('A debt to the harbourmaster');
@@ -400,7 +400,7 @@ test('a message sent again after the player changed who speaks is a new message,
 			},
 		});
 		expect(scene.ok(), await scene.text()).toBeTruthy();
-		await page.reload();
+		await reloadTable(page);
 		await openPane(page, 'Chat');
 		const chat = page.locator('[aria-label="Chat"]');
 		const box = chat.getByPlaceholder('Write a message…');
