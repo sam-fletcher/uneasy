@@ -155,7 +155,7 @@ func isEngrailedLine(oldRow, newRow int16) bool {
 // has no turns, so the row that ends it is ended by broadcastRowState
 // (finaleTerminalAdvance in finale.go), not by an HTTP handler.
 //
-// h may be nil when no clients are connected — all h.BroadcastEvent calls
+// h may be nil when no clients are connected — all h.SendEvent calls
 // are guarded by the nil check.
 // Focus is NOT changed here — whoever holds it going in keeps it.
 func advanceRowInner(

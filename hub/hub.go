@@ -289,7 +289,7 @@ func (h *Hub) run() {
 		case client := <-h.unregister:
 			if _, ok := h.clients[client]; ok {
 				delete(h.clients, client)
-				close(client.send)
+				client.close()
 				h.manager.presenceDec(client.player.AccountID)
 				if h.dieIfEmpty() {
 					return
@@ -302,7 +302,7 @@ func (h *Hub) run() {
 			// page that missed it must read again, so they are all dropped: each reconnects.
 			slog.Warn("hub: broadcast queue overflowed, dropping every client", "table_id", h.tableID)
 			for client := range h.clients {
-				close(client.send)
+				client.close()
 				delete(h.clients, client)
 				h.manager.presenceDec(client.player.AccountID)
 			}
@@ -313,11 +313,9 @@ func (h *Hub) run() {
 		case fs := <-h.broadcast:
 			dropped := false
 			for client := range h.clients {
-				select {
-				case client.send <- fs.forClient(client):
-				default:
+				if !client.deliver(fs.forClient(client)) {
 					// Client's send buffer is full — drop it.
-					close(client.send)
+					client.close()
 					delete(h.clients, client)
 					h.manager.presenceDec(client.player.AccountID)
 					dropped = true
@@ -460,10 +458,7 @@ func (h *Hub) Unregister(c *Client) {
 // clients, so an empty table costs no heartbeat at all.
 func (h *Hub) pushHeartbeat() {
 	for c := range h.clients {
-		select {
-		case c.send <- heartbeatSet:
-		default:
-		}
+		c.deliver(heartbeatSet)
 	}
 }
 
@@ -486,10 +481,7 @@ func (h *Hub) pushPresence() {
 		return
 	}
 	for c := range h.clients {
-		select {
-		case c.send <- [][]byte{msg}:
-		default:
-		}
+		c.deliver([][]byte{msg})
 	}
 }
 
@@ -508,8 +500,10 @@ type Client struct {
 	// "batch=1"). Set before Register, read only by the hub's run loop.
 	batched bool
 	log     *slog.Logger
-	flat    chan []byte
-	flatOne sync.Once
+	// mu guards flat and closed: the hub's loop delivers while a test starts reading Outbox.
+	mu     sync.Mutex
+	flat   chan []byte
+	closed bool
 	// usedTakenAt is when this client's last report of use was taken. Only
 	// readPump touches it.
 	usedTakenAt time.Time
@@ -530,21 +524,67 @@ func NewClient(h *Hub, conn *websocket.Conn, player dbgen.Player, logger *slog.L
 // before Register.
 func (c *Client) SetBatched(batched bool) { c.batched = batched }
 
+// deliver queues a set of frames for the client's browser, and reports whether there was room. Only
+// the hub's run loop calls it.
+func (c *Client) deliver(set [][]byte) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.flat != nil {
+		for _, msg := range set {
+			select {
+			case c.flat <- msg:
+			default:
+				return false
+			}
+		}
+		return true
+	}
+	select {
+	case c.send <- set:
+		return true
+	default:
+		return false
+	}
+}
+
+// close ends the client's queue: the write pump (or a test reading Outbox) sees it closed.
+func (c *Client) close() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.closed = true
+	close(c.send)
+	if c.flat != nil {
+		close(c.flat)
+	}
+}
+
 // Outbox exposes the frames queued for this client's browser, one at a time. Tests that
 // register a client without a connection read broadcasts from it; production
-// code never does (writePump owns the channel). It must be the only reader of the client's queue.
+// code never does (writePump owns the channel). The first call moves what is already queued
+// across, in order, and from then on the hub writes frames straight to it. It must be the only
+// reader of the client's queue.
 func (c *Client) Outbox() <-chan []byte {
-	c.flatOne.Do(func() {
-		c.flat = make(chan []byte, messageBufferSize)
-		go func() {
-			defer close(c.flat)
-			for set := range c.send {
-				for _, msg := range set {
-					c.flat <- msg
-				}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.flat != nil {
+		return c.flat
+	}
+	c.flat = make(chan []byte, messageBufferSize)
+	for {
+		select {
+		case set, ok := <-c.send:
+			if !ok {
+				close(c.flat)
+				return c.flat
 			}
-		}()
-	})
+			for _, msg := range set {
+				c.flat <- msg
+			}
+			continue
+		default:
+		}
+		break
+	}
 	return c.flat
 }
 

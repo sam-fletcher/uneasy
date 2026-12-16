@@ -46,7 +46,7 @@ func (m *Manager) Hold() *Held {
 
 // Manager is the stand-in to hand to code that broadcasts. It has no hubs of its
 // own: Get answers for any table with a proxy hub that keeps what it is sent.
-// The proxy is for broadcasting only: Broadcast and BroadcastEvent are safe, and
+// The proxy is for broadcasting only: Send and SendEvent are safe, and
 // every other Hub method (Register, Unregister) is not, because the proxy has no
 // run loop or channels and would block forever. GetOrCreate on the stand-in hands
 // back the real hub, so a client can never be registered on a proxy.

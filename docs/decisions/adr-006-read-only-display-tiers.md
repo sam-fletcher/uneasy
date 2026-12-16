@@ -69,8 +69,8 @@ final choice is made.
     dispatches `uneasy:prepare_plan_draft` (debounced per panel).
   - `ws.ts` forwards it as a `prepare_plan.draft` socket message.
   - `hub.go handleCommand` (`CmdPreparePlanDraft`) stamps `PlayerID` and
-    `BroadcastEvent`s it — explicitly *"a UI hint, not a state change"*: no
-    validation, no DB write.
+    relays it to every client past the outbox (`broadcastNowEvent`, ADR-010) —
+    explicitly *"a UI hint, not a state change"*: no validation, no DB write.
   - `ws-handlers.ts` sets `ctx.preparePlanDraft`; non-focus viewers render from
     `prepDraft` (guarded by `plan_type` so a stale card can't leak). Since PR #254
     (2026-12-02) the form is drawn through `copyContext` as the focus player's own
