@@ -22,7 +22,8 @@
 	import '#lib/components/shared/statusText.css';
 	import '#lib/components/shared/trackCode.css';
 	import { trackCode, trackLabel } from '#lib/prologue/choosing.js';
-	import { PLAN_SHORT, TRACK_ORDER } from './plans/shared';
+	import { TRACK_ORDER } from './plans/shared';
+	import PlanPeekLink from './peek/PlanPeekLink.svelte';
 	import Chip from './shared/Chip.svelte';
 	import LogMark from './LogMark.svelte';
 	import CrownGlyph from './CrownGlyph.svelte';
@@ -113,11 +114,11 @@
 		{ suit: 'S', meaning: 'The realm admires you.' },
 	];
 
-	// The twelve plans, grouped by category, for the Plans-tab reference grid.
-	// Names come from the canonical PLAN_SHORT and the order from TRACK_ORDER —
-	// the same two the in-game plan sheet reads — so the help can't drift from
-	// what a player sees when they prepare.
-	const planGroups: { category: string; plans: string[] }[] = (
+	// The twelve plans, grouped by category, for the Plans-tab reference grid. The order comes
+	// from TRACK_ORDER, which the in-game plan sheet reads too, and each name is drawn by
+	// PlanPeekLink (PLAN_SHORT), so the help can't drift from what a player sees when they
+	// prepare. A name opens its plan's summary.
+	const planGroups = (
 		[
 			['Power', 'power'],
 			['Knowledge', 'knowledge'],
@@ -125,7 +126,7 @@
 		] as const
 	).map(([category, track]) => ({
 		category,
-		plans: TRACK_ORDER[track].map((pt) => PLAN_SHORT[pt]),
+		plans: TRACK_ORDER[track],
 	}));
 </script>
 
@@ -268,8 +269,11 @@
 			<div class="plan-grid">
 				{#each planGroups as group, gi (group.category)}
 					<h5 class="plan-cat" style:grid-column={gi + 1} style:grid-row={1}>{group.category}</h5>
-					{#each group.plans as name, pi (name)}
-						<span class="plan-item" style:grid-column={gi + 1} style:grid-row={pi + 2}>{name}</span>
+					{#each group.plans as pt, pi (pt)}
+						<span class="plan-item" style:grid-column={gi + 1} style:grid-row={pi + 2}>
+							<!-- One block in the flex cell, so the name keeps its own width. -->
+							<span><PlanPeekLink planType={pt} /></span>
+						</span>
 					{/each}
 				{/each}
 			</div>
@@ -719,7 +723,9 @@
 		display: grid;
 		grid-template-columns: repeat(3, 1fr);
 		grid-template-rows: auto;
-		gap: var(--space-2);
+		/* Each name's tap box takes half of each gap (PlanPeekLink), and 12px between the rows
+		   is what brings a one-line name's box past 44px without making its cell taller. */
+		gap: var(--space-3) var(--space-2);
 		margin-top: var(--space-2);
 	}
 	.plan-cat {
@@ -730,11 +736,12 @@
 		text-align: center;
 		color: var(--color-accent);
 	}
-	/* Names only (owner ruling): the one-line descriptions turned the tab into
-	   a wall of text new players skipped, and PlanPanel already shows each
-	   description on the card at the moment of choosing. Each name sits on a
-	   thin rule, so the twelve read as a grid, not twelve paragraphs. */
+	/* Names only (owner ruling): descriptions here were a wall of text new players skipped. A
+	   plan's summary opens from its name instead (PlanPeekLink), and the preparation page shows
+	   it at the moment of choosing. Each name sits on a thin rule, so the twelve read as a grid,
+	   not twelve paragraphs. The cell is positioned: the name's tap box fills it. */
 	.plan-item {
+		position: relative;
 		display: flex;
 		align-items: center;
 		justify-content: center;

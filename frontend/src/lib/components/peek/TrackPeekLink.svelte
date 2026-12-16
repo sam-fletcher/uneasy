@@ -20,54 +20,22 @@
 <script lang="ts">
 	import '#lib/components/shared/inlineText.css';
 	import type { RankingCategory } from '#lib/api/index.js';
-	import {
-		closePeek,
-		nameClick,
-		nameKeyDown,
-		nameMouseDown,
-		openedPeek,
-		togglePeek,
-		useAssetPeekLayer,
-	} from '#lib/assetPeek.svelte.js';
+	import { usePeekAnchor } from '#lib/peekAnchor.svelte.js';
 
 	const { track, label }: { track: RankingCategory; label: string } = $props();
 
-	const layer = useAssetPeekLayer();
-
 	const uid = $props.id();
-	const peekID = `${uid}-peek`;
-	let el = $state<HTMLElement>();
-	const expanded = $derived(el != null && openedPeek()?.anchor === el);
-
-	function press(keyboard: boolean) {
-		if (!el || layer == null) return;
-		togglePeek({ kind: 'track', track, layer, anchor: el, id: peekID, keyboard });
-	}
-
-	// The board goes (its sheet closes) with the card open.
-	$effect(() => {
-		const node = el;
-		if (!node) return;
-		return () => {
-			if (openedPeek()?.anchor === node) closePeek();
-		};
-	});
+	const link = usePeekAnchor(() => ({ kind: 'track', track }), `${uid}-peek`);
 </script>
 
-{#if layer != null}
+{#if link.drawn}
 	<span
-		bind:this={el}
+		bind:this={link.el}
 		class="track-link"
-		class:open={expanded}
-		role="button"
-		tabindex="0"
+		class:open={link.expanded}
 		data-track-peek
-		aria-expanded={expanded}
-		aria-controls={expanded ? peekID : undefined}
 		aria-label="{label} plans"
-		onclick={(e) => nameClick(e, press)}
-		onkeydown={(e) => nameKeyDown(e, press)}
-		onmousedown={nameMouseDown}
+		{...link.attrs}
 	>
 		{label}
 	</span>

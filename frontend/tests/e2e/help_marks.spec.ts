@@ -3,6 +3,7 @@ import { E2E } from './baseUrl';
 import { cleanupGameAfterEach, visitTable } from './helpers';
 import { openSeededChoosing, seatPlayers, seedPrologueChoosing } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
+import { PLAN_SUMMARIES } from '../../src/lib/planSummaries';
 
 // The small "?" marks that open Help at the tab that explains the idea, in a real browser: where each
 // one is, how big its tap box is and what it overlaps (the unit suite, helpMarks.test.ts, cannot measure),
@@ -470,5 +471,186 @@ test('the lobby\'s "Skim the basic rules" row opens Help on its first tab, not a
 	await expect(helpSheet(page)).toBeVisible();
 	await expect(helpTab(page)).toHaveText('Goal');
 	await expect(helpSheet(page).locator('.body')).not.toBeEmpty();
+	await ctx.close();
+});
+
+// ── Help's plan names ─────────────────────────────────────────────────────────
+// Each name in the Plans tab opens its plan's summary (DECISIONS "Plan summaries"). The card is
+// a peek over the Help sheet, so it closes alone. The words are lib/planSummaries.ts's.
+
+/** The plan types with the names Help prints, in the words file's order (the grid's columns). */
+const PLAN_NAMES: [keyof typeof PLAN_SUMMARIES, string][] = [
+	['make_demands', 'Make Demands'],
+	['propose_decree', 'Propose Decree'],
+	['exchange_courtiers', 'Exchange Courtiers'],
+	['make_war', 'Make War'],
+	['make_introductions', 'Make Introductions'],
+	['seek_answers', 'Seek Answers'],
+	['chronicle_histories', 'Chronicle Histories'],
+	['clandestinely_liaise', 'Clandestinely Liaise'],
+	['spread_propaganda', 'Spread Propaganda'],
+	['spread_rumors', 'Spread Rumors'],
+	['propose_duel', 'Propose Duel'],
+	['host_festivity', 'Host Festivity'],
+];
+
+const planName = (page: Page, name: string) => helpSheet(page).getByRole('button', { name, exact: true });
+const planCard = (page: Page) => page.locator('.asset-peek');
+
+async function openPlansTab(page: Page) {
+	await page.getByRole('button', { name: 'How to play & feedback' }).click();
+	await expect(helpSheet(page)).toBeVisible();
+	await settle(helpSheet(page));
+	await helpSheet(page).getByRole('button', { name: 'Plans', exact: true }).click();
+}
+
+/** What a finger gets at each name: the tallest run of points over its cell's middle that the name
+ *  takes, and whether its cell's own corners go to it. */
+function tapBoxes(page: Page) {
+	return helpSheet(page).evaluate((sheet) => {
+		return [...sheet.querySelectorAll<HTMLElement>('[data-plan-peek]')].map((link) => {
+			const cell = link.closest('.plan-item')!.getBoundingClientRect();
+			const x = cell.left + cell.width / 2;
+			const hits = (px: number, py: number) => document.elementFromPoint(px, py) === link;
+			let top = cell.top + cell.height / 2;
+			let bottom = top;
+			while (hits(x, top - 0.25)) top -= 0.25;
+			while (hits(x, bottom + 0.25)) bottom += 0.25;
+			const corners = [
+				[cell.left + 0.5, cell.top + 0.5],
+				[cell.right - 0.5, cell.top + 0.5],
+				[cell.left + 0.5, cell.bottom - 0.5],
+				[cell.right - 0.5, cell.bottom - 0.5],
+			];
+			return {
+				name: link.textContent!.trim(),
+				height: bottom - top,
+				wholeCell: corners.every(([px, py]) => hits(px, py)),
+			};
+		});
+	});
+}
+
+/** Every pair of name boxes that overlap, and every name box that covers a column's heading. The
+ *  boxes are worked out from the `::after` that draws them: a hit test only sees the one on top, so
+ *  it can't tell an overlap from a neighbour. */
+function tapBoxOverlaps(page: Page) {
+	return helpSheet(page).evaluate((sheet) => {
+		const boxes = [...sheet.querySelectorAll<HTMLElement>('[data-plan-peek]')].map((link) => {
+			const cell = link.closest('.plan-item')!.getBoundingClientRect();
+			const after = getComputedStyle(link, '::after');
+			const left = cell.left + parseFloat(after.left);
+			const top = cell.top + parseFloat(after.top);
+			return {
+				name: link.textContent!.trim(),
+				left,
+				top,
+				right: left + parseFloat(after.width),
+				bottom: top + parseFloat(after.height),
+			};
+		});
+		const headings = [...sheet.querySelectorAll('.plan-cat')].map((h) => {
+			const r = h.getBoundingClientRect();
+			return { name: h.textContent!.trim(), left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+		});
+		const meet = (a: (typeof boxes)[number], b: (typeof boxes)[number]) =>
+			Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.05 &&
+			Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.05;
+		return boxes.flatMap((a, i) =>
+			[...boxes.slice(i + 1), ...headings].filter((b) => meet(a, b)).map((b) => `${a.name} / ${b.name}`),
+		);
+	});
+}
+
+test('Help on the landing page: every plan’s name opens its own card, and its whole cell presses', async ({
+	browser,
+}) => {
+	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	const page = await ctx.newPage();
+	await page.goto('/');
+	await openPlansTab(page);
+
+	for (const [plan, name] of PLAN_NAMES) {
+		await planName(page, name).click();
+		await expect(planCard(page)).toHaveCount(1);
+		await expect(page.getByRole('group', { name, exact: true })).toBeVisible();
+		await expect(planCard(page)).toContainText(PLAN_SUMMARIES[plan].fiction);
+		await expect(planCard(page)).toContainText(PLAN_SUMMARIES[plan].involves);
+		for (const line of PLAN_SUMMARIES[plan].outcomes) await expect(planCard(page)).toContainText(line.text);
+		// The same name again closes it (and leaves the next one uncovered).
+		await planName(page, name).click();
+		await expect(planCard(page)).toHaveCount(0);
+	}
+
+	// Overlaps first: two boxes that meet also take each other's corners, and this names them.
+	expect(await tapBoxOverlaps(page), 'no name’s box meets another’s, or a heading').toEqual([]);
+	const boxes = await tapBoxes(page);
+	expect(boxes).toHaveLength(12);
+	for (const box of boxes) {
+		expect(box.wholeCell, `${box.name}: the cell’s corners press it`).toBe(true);
+		expect(box.height, `${box.name}: tap box height`).toBeGreaterThanOrEqual(44);
+	}
+	await ctx.close();
+});
+
+test('a plan’s card opens over Help: Escape, Back and a tap outside close the card alone', async ({ browser }) => {
+	const { game_id: gameID } = await seedMainEvent(['alice', 'bob', 'carol']);
+	const { ctx, page } = await playerPage(browser, 'alice', gameID);
+	await openPlansTab(page);
+	const name = planName(page, 'Spread Rumors');
+
+	const openCard = async () => {
+		await name.click();
+		await expect(planCard(page)).toBeVisible();
+		await expect(name).toHaveAttribute('aria-expanded', 'true');
+	};
+	const onlyTheCardGone = async () => {
+		await expect(planCard(page)).toHaveCount(0);
+		await expect(name).toHaveAttribute('aria-expanded', 'false');
+		await expect(helpSheet(page)).toBeVisible();
+	};
+
+	await openCard();
+	await page.keyboard.press('Escape');
+	await onlyTheCardGone();
+
+	await openCard();
+	await page.goBack();
+	await onlyTheCardGone();
+
+	await openCard();
+	await helpSheet(page).getByRole('heading', { name: 'How to play' }).click();
+	await onlyTheCardGone();
+
+	// Another name moves the card: one peek at a time.
+	await openCard();
+	await planName(page, 'Make War').click();
+	await expect(page.getByRole('group', { name: 'Make War', exact: true })).toBeVisible();
+	await expect(planCard(page)).toHaveCount(1);
+	await expect(name).toHaveAttribute('aria-expanded', 'false');
+
+	// Another tab takes its name away, and the card with it.
+	await helpSheet(page).getByRole('button', { name: 'Dice', exact: true }).click();
+	await expect(planCard(page)).toHaveCount(0);
+	await expect(helpSheet(page)).toBeVisible();
+	await ctx.close();
+});
+
+test('a plan’s card stays on a short screen, its name in view', async ({ browser }) => {
+	const ctx = await browser.newContext({ baseURL: E2E, viewport: { width: 375, height: 667 } });
+	const page = await ctx.newPage();
+	await page.goto('/');
+	await openPlansTab(page);
+	for (const [, name] of PLAN_NAMES) {
+		await planName(page, name).scrollIntoViewIfNeeded();
+		await planName(page, name).click();
+		await expect(planCard(page)).toBeVisible();
+		const box = (await planCard(page).boundingBox())!;
+		expect(box.y, `${name}: top`).toBeGreaterThanOrEqual(0);
+		expect(box.y + box.height, `${name}: bottom`).toBeLessThanOrEqual(667);
+		await expect(planCard(page).locator('[data-peek-title]')).toBeInViewport();
+		await page.keyboard.press('Escape');
+		await expect(planCard(page)).toHaveCount(0);
+	}
 	await ctx.close();
 });

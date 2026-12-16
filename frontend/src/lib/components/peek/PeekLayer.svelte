@@ -1,8 +1,8 @@
 <!--
   PeekLayer.svelte — draws the open peek for the surface it sits in (an asset's card, the
-  laws, rumors and tones, or a track's plans), and owns every way it closes (DECISIONS "Asset peeks"): a tap
-  outside, its name or link again, Escape, the phone's Back, the anchor scrolling away, and
-  whatever unmounts either end. All of them go through closePeek().
+  laws, rumors and tones, a track's plans or one plan's summary), and owns every way it closes
+  (DECISIONS "Asset peeks"): a tap outside, its name or link again, Escape, the phone's Back, the
+  anchor scrolling away, and whatever unmounts either end. All of them go through closePeek().
 
   The table page renders one, and each sheet over it renders its own inside its dialog. A peek
   is not a sheet: it opens over one without closing it, so the claim sheet keeps the typing.
@@ -22,6 +22,8 @@
 	import PeekCard from './PeekCard.svelte';
 	import RecordCard from './RecordCard.svelte';
 	import TrackCard from './TrackCard.svelte';
+	import PlanCard from './PlanCard.svelte';
+	import { PLAN_SHORT } from '#lib/components/plans/shared.js';
 	import { TRACK_LABEL } from '#lib/planRows.js';
 
 	interface Props {
@@ -48,7 +50,9 @@
 	const record = $derived(open?.kind === 'record' ? data : undefined);
 	/** The track whose plans the open card lists: it needs none of the table's data. */
 	const track = $derived(open?.kind === 'track' ? open.track : undefined);
-	const shown = $derived(asset != null || record != null || track != null);
+	/** The plan whose summary the open card is: it needs none of the table's data either. */
+	const plan = $derived(open?.kind === 'plan' ? open.planType : undefined);
+	const shown = $derived(asset != null || record != null || track != null || plan != null);
 	const owner = $derived(asset ? (data?.players().find((p) => p.id === asset.owner_id) ?? null) : null);
 	const secrets = $derived(
 		asset && counts
@@ -163,7 +167,11 @@
 	function onPointerDown(e: PointerEvent) {
 		const target = e.target as Element | null;
 		// A press on a name or link is its own: it closes this card or moves it (togglePeek).
-		if (!target || pop?.contains(target) || target.closest('[data-asset-peek], [data-record-peek], [data-track-peek]'))
+		if (
+			!target ||
+			pop?.contains(target) ||
+			target.closest('[data-asset-peek], [data-record-peek], [data-track-peek], [data-plan-peek]')
+		)
 			return;
 		const onScrim = target === scrim?.();
 		closePeek();
@@ -243,7 +251,8 @@
 			class="asset-peek"
 			class:placed={current != null}
 			role="group"
-			aria-label={asset?.name ?? (track ? `${TRACK_LABEL[track]} plans` : 'Laws, rumors and tones')}
+			aria-label={asset?.name ??
+				(plan ? PLAN_SHORT[plan] : track ? `${TRACK_LABEL[track]} plans` : 'Laws, rumors and tones')}
 			tabindex="-1"
 			onmousedown={(e) => {
 				if (isTextEntryTarget(document.activeElement)) e.preventDefault();
@@ -271,6 +280,8 @@
 				/>
 			{:else if track}
 				<TrackCard {track} maxHeight={current?.maxHeight ?? null} />
+			{:else if plan}
+				<PlanCard planType={plan} maxHeight={current?.maxHeight ?? null} />
 			{/if}
 		</div>
 	{/key}
