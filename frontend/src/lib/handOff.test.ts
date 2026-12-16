@@ -97,9 +97,10 @@ describe('stepHasGone', () => {
 		expect(gone(claim, { plans: [], rowState: row('scene_setting') })).toBe(true);
 		// Every claimant's picker stays while another takes theirs: the row state then names the next claim.
 		expect(gone(claim, { plans: [], rowState: row('await_surrender_claim', { claim_id: 9 }) })).toBe(false);
-		// And the war's cost and its claims are one panel.
+		// A claim followed by the war's cost keeps the panel; a cost followed by a claim opens the spoils at
+		// their top, since the payer's form is spent and no picker was open.
 		expect(gone(claim, { plans: [], rowState: row('await_battle_cost', { war_id: 2 }) })).toBe(false);
-		expect(gone(war, { plans: [], rowState: row('await_surrender_claim', { claim_id: 8 }) })).toBe(false);
+		expect(gone(war, { plans: [], rowState: row('await_surrender_claim', { claim_id: 8 }) })).toBe(true);
 		expect(gone(war, { plans: [], rowState: row('await_battle_cost', { war_id: 3 }) }), 'another war').toBe(true);
 		const vote = { plans: [plan(4, 'pending')], rowState: row('await_delay_reveal', { plan_id: 4 }) };
 		expect(gone(vote, { ...vote, rowState: row('scene_setting') })).toBe(true);
@@ -431,6 +432,35 @@ describe('createHandOff: a read', () => {
 			msg(EventTypes.RowStateChanged, { row_state: row('await_surrender_claim', { claim_id: 5 }) }),
 		]);
 		expect(other.applied).toEqual(['read', EventTypes.RowStateChanged]);
+	});
+
+	it('a war read held and let go by the next claim is a new step: that claim is the other war’s', () => {
+		// The claim the row state names is taken, its war ends, and the row state names a claim of another war:
+		// claim to claim reads as one panel, but this one is leaving.
+		const p = page({ plans: [], rowState: row('await_surrender_claim', { claim_id: 8 }) });
+		p.read({ endsWar: war(2, 8) });
+		p.handOff.receive([msg(EventTypes.RowStateChanged, { row_state: row('await_surrender_claim', { claim_id: 5 }) })]);
+		expect(p.applied).toEqual(['read', EventTypes.RowStateChanged]);
+		expect(p.newSteps()).toBe(1);
+		// With no war ending, the next claim keeps the claimants' place.
+		const same = page({ plans: [], rowState: row('await_surrender_claim', { claim_id: 8 }) });
+		same.handOff.receive([
+			msg(EventTypes.RowStateChanged, { row_state: row('await_surrender_claim', { claim_id: 5 }) }),
+		]);
+		expect(same.newSteps()).toBe(0);
+	});
+
+	it('a war read that lands after the frame, dropping the war the row was held on, is a new step', () => {
+		// The row state has already moved to the other war's claim, which reads as the same panel.
+		const p = page({ plans: [], rowState: row('await_surrender_claim', { claim_id: 8 }) });
+		p.handOff.receive([msg(EventTypes.RowStateChanged, { row_state: row('await_surrender_claim', { claim_id: 5 }) })]);
+		expect(p.newSteps()).toBe(0);
+		p.read({ dropsClaims: [9] });
+		p.read({});
+		expect(p.newSteps(), 'another war leaving takes nothing from anyone choosing').toBe(0);
+		p.read({ dropsClaims: [8] });
+		expect(p.applied).toEqual([EventTypes.RowStateChanged, 'read', 'read', 'read']);
+		expect(p.newSteps()).toBe(1);
 	});
 
 	it('nothing waits outside the Main Event', () => {

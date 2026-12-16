@@ -55,12 +55,16 @@ export interface HandOffView {
 /** A read's answer on its way to the page: what it would draw the step from, and the write. A read
  *  of the plans gives `plans` (the whole list as it would be), one of the scene `turnSceneID`, one
  *  that finds a war over with nothing left to take, `endsWar` (that war as the screen has it), and
- *  one that finds a plan's delay vote closed, `endsVote` (the plan's id): its faces turned up. */
+ *  one that finds a plan's delay vote closed, `endsVote` (the plan's id): its faces turned up. One
+ *  that drops a war gives the claims it still showed open, `dropsClaims`: if the row had been held on one,
+ *  that war's pickers leave, though the row state now names the next claim (another war's), which by itself
+ *  reads as the same panel. */
 export interface StepRead {
 	plans?: Plan[];
 	turnSceneID?: number | null;
 	endsWar?: Pick<WarStateResponse, 'war_id' | 'open_claims'>;
 	endsVote?: number;
+	dropsClaims?: number[];
 	apply: () => void;
 }
 
@@ -156,10 +160,13 @@ function onScreen(view: HandOffView): OnScreen | null {
  *
  *   - a card: it is keyed by the plan, so every form in it goes with it. Gone when it is another.
  *   - a turn scene: the scene's forms go with it, for everyone.
- *   - a war: its panel is one panel for the cost and for the claims on a surrender, and every
- *     claimant's picker stays while another claimant takes theirs (the row state then names the
- *     next claim). So cost to claim, and claim to claim, are the same panel; it is gone when the
- *     row is held for neither, or for another war's cost.
+ *   - a war: while claimants take their spoils their pickers stay, so claim to claim is the same
+ *     panel (the row state then names the next claim), and so is a claim followed by the war's
+ *     cost. A cost followed by a claim is not: the surrender that opens the claim ends the payer's
+ *     form and no picker was open, and with two wars the other war's payment form is below, so the
+ *     spoils open at their top. Gone too when the row is held for neither, or for another war's
+ *     cost. The next claim can also be another war's, which only the war read can tell: see
+ *     `dropsClaims`.
  *   - a delay vote: the tiles go once the row has left it; while it still waits on someone (a face
  *     fewer owed) it is the same vote.
  *   - step 5: the focus player's preparation, and the watchers' copy of it, go when the row leaves it.
@@ -174,6 +181,7 @@ export function stepHasGone(before: HandOffView, after: HandOffView): boolean {
 		(was.card != null && was.card !== now.card) ||
 		(was.scene != null && was.scene !== now.scene) ||
 		(warPanel(was) && !warPanel(now)) ||
+		(was.war != null && now.claim) ||
 		(was.war != null && now.war != null && was.war !== now.war) ||
 		(was.vote != null && was.vote !== now.vote) ||
 		(was.afterScene && !now.afterScene)
@@ -297,6 +305,8 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 	/** Whether the hand-off is waiting for a read ahead, as opposed to a row state. */
 	let waiting = false;
 	let destroyed = false;
+	/** The claim the row was held on before the last run moved it. */
+	let claimLeft: number | undefined;
 
 	function take(): Held[] {
 		const taken = queue;
@@ -331,7 +341,13 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 		// conscripted: decided by the step that was on screen, not by the first message of the frame (Make
 		// Introductions' last arrival, Propose Decree and others open with `asset.created` too).
 		const choosing = before.rowState?.kind === 'await_main_character_choice';
-		if (!choosing && stepHasGone(before, deps.view())) deps.newStep?.();
+		if (before.rowState?.claim_id !== deps.view().rowState?.claim_id)
+			claimLeft = before.rowState?.claim_id ?? undefined;
+		// A read that was held was held because it takes a step away: a war that has ended goes with its panel,
+		// though the row state that follows may name a claim again (the other war's), which by itself reads as
+		// the same panel.
+		const tookAway = run.some((held) => held.left);
+		if (!choosing && (tookAway || stepHasGone(before, deps.view()))) deps.newStep?.();
 	}
 
 	function hold(held: Held) {
@@ -411,7 +427,13 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 		read(read) {
 			const left = leftBy(read, deps.view());
 			if (left) hold({ left, apply: read.apply });
-			else read.apply();
+			else {
+				read.apply();
+				// It lands after the move's frame, so nothing else says this step has gone. A war the row was not
+				// held on takes nothing from anyone choosing in the one it is.
+				if (claimLeft != null && read.dropsClaims?.includes(claimLeft) && deps.view().phase === 'main_event')
+					deps.newStep?.();
+			}
 		},
 		flush,
 		supersede() {

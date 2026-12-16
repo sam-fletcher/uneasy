@@ -15,6 +15,7 @@ import {
 	warAtCostRow,
 	warState,
 	assetNamed,
+	advanceTo,
 	runScene as runWarScene,
 	joinWar,
 	frontPayer,
@@ -749,6 +750,108 @@ for (const afterFirstTake of [false, true]) {
 		expect(steps, `${lastWho}: the step on screen`).toEqual(['card sides', 'setup']);
 	});
 }
+
+// A surrender ends the cost of battle's form and opens the claimants' spoils: no picker was open, so the war's
+// step opens at its top. With two wars at once the other war's payment form is below, and a page left where the
+// payer's form was looks at that one instead of the spoils.
+test('a surrender with two wars opens the spoils at their top, at every seat (375x667)', async ({ browser }) => {
+	const g = await seedWarGame(browser, { width: 375, height: 667 });
+	track(g.gameID);
+	const pass = async (who: (typeof WHO)[number]) => {
+		const res = await g.ctx[who].request.post(`/api/tables/${g.gameID}/refresh-assets`, { data: { asset_ids: [] } });
+		expect(res.ok(), await res.text()).toBeTruthy();
+	};
+	const scene = async (who: (typeof WHO)[number]) => {
+		const open = await g.ctx[who].request.post(`/api/tables/${g.gameID}/scenes`, {
+			data: {
+				situation: 'A quiet moment before the storm.',
+				location_custom: 'The Orangery',
+				time_elapsed: 'days',
+				present_peer_ids: [],
+			},
+		});
+		expect(open.ok(), await open.text()).toBeTruthy();
+		const end = await g.ctx[who].request.post(`/api/tables/${g.gameID}/end-scene`, {
+			data: { record_line: 'The scene closes.' },
+		});
+		expect(end.ok(), await end.text()).toBeTruthy();
+	};
+	/** `who` declares war on bob, and both vote `face` on its delay. */
+	const declare = async (who: (typeof WHO)[number], face: number) => {
+		const res = await g.ctx[who].request.post(`/api/tables/${g.gameID}/prepare-plan`, {
+			data: { plan_type: 'make_war', enemy_player_ids: [g.ids.bob], preparation_notes: 'Insulted once too often.' },
+		});
+		expect(res.ok(), await res.text()).toBeTruthy();
+		const { plan } = await res.json();
+		const rd = typeof plan.resolution_data === 'string' ? JSON.parse(plan.resolution_data) : plan.resolution_data;
+		for (const name of [who, 'bob'] as const) {
+			const r = await g.ctx[name].request.post(`/api/reveals/${rd.make_war.delay_reveal_id}/submit`, {
+				data: { face },
+			});
+			expect(r.ok(), await r.text()).toBeTruthy();
+		}
+		return plan.id as number;
+	};
+	// A second Make War can only be declared by someone who outranks the first declarer, so carol (the lowest)
+	// declares first and alice (the highest) second, with the focus passed round to each in turn.
+	await scene('alice');
+	await pass('alice');
+	await scene('bob');
+	await pass('bob');
+	await scene('carol');
+	const carols = await declare('carol', 3);
+	await scene('alice');
+	const alices = await declare('alice', 2);
+	for (const planID of [carols, alices]) {
+		const own = await g.ctx.alice.request.post('/api/dev/advance-row', { data: { plan_id: planID } });
+		expect(own.ok(), await own.text()).toBeTruthy();
+	}
+	await advanceTo(g, 8);
+
+	// The war holding the row, and whose turn it is to pay in it.
+	const rowState = async () =>
+		(await (await g.ctx.alice.request.get(`/api/tables/${g.gameID}/state`)).json()).row_state;
+	expect((await rowState()).kind).toBe('await_battle_cost');
+	const warID = (await rowState()).war_id;
+	let cost = null;
+	for (const planID of [carols, alices]) {
+		g.planID = planID;
+		const war = await warState(g);
+		if (war.war_id === warID) cost = war.outstanding_costs[0];
+		if (cost) break;
+	}
+	expect(cost, 'the war holding the row owes a cost').not.toBeNull();
+	const payer = WHO.find((n) => g.ids[n] === cost!.payer_id)!;
+
+	const pages = {} as Record<(typeof WHO)[number], Page>;
+	for (const n of WHO) {
+		pages[n] = await g.ctx[n].newPage();
+		await visitTable(pages[n], g.gameID);
+		const top = await pages[n].locator('.scene-panel').evaluate((el) => {
+			el.scrollTop = el.scrollHeight;
+			return Math.round(el.scrollTop);
+		});
+		expect(top, `${n}: the cost step is longer than the screen`).toBeGreaterThan(50);
+	}
+
+	const sur = await g.ctx[payer].request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+		data: {
+			opponent_id: cost!.opponent_id,
+			choice: 'break_asset',
+			surrender: true,
+			marginalia_id: (await assetNamed(g, `${payer}'s holding`)).marginalia[0].id,
+		},
+	});
+	expect(sur.ok(), await sur.text()).toBeTruthy();
+	expect((await rowState()).kind).toBe('await_surrender_claim');
+	for (const n of WHO) {
+		await expect
+			.poll(() => pages[n].locator('.scene-panel').evaluate((el) => Math.round(el.scrollTop)), {
+				message: `${n}: the spoils at their top`,
+			})
+			.toBe(0);
+	}
+});
 
 // Every claimant's picker stays on screen while another claimant takes theirs: the row state then names the next
 // claim, and nobody's place is thrown away. The page once counted a new claim as a new step and opened the war's

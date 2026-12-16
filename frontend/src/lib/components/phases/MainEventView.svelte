@@ -208,6 +208,7 @@
 		);
 		landRead({
 			endsWar: holding,
+			dropsClaims: gone.flatMap((w) => w.open_claims.map((c) => c.id)),
 			apply: () => (wars = next),
 		});
 	}

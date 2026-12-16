@@ -118,6 +118,7 @@
 			const hides = war != null && !warPanelHidden(plan, war) && warPanelHidden(plan, next);
 			landRead({
 				endsWar: hides ? warOnScreen(war!, ctx.wars) : undefined,
+				dropsClaims: hides ? war!.open_claims.map((c) => c.id) : undefined,
 				apply: () => {
 					// Held for the row state, a read can be overtaken by a swap while it waits.
 					if (sentAt !== swaps) return;
