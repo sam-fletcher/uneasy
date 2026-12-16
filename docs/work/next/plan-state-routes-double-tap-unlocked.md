@@ -22,7 +22,8 @@ correct, and folding it would fix nothing. `InTx` is the transaction primitive u
 
 - **Locked before this item's plan:** Seek Answers' every route, Spread Rumors' `break-target`,
   `hide-source` and `sr-forfeit-step`, Host Festivity, Liaise, Propose Duel, Decree's joins, `chMarChoiceInTx`,
-  `miMarOutcomeInTx`, `miMarginaliaInTx`, `mdNarrateHandler`.
+  `introductions-mar` and `introductions-marginalia` (then `miMarOutcomeInTx` and `miMarginaliaInTx`; now
+  `updatePlanLockedClosing` moves, PR 2b), `mdNarrateHandler`.
 - **The casts (#511):** `castPlanRoll` makes the roll, its dice, the narration and the plan's state one
   transaction for Chronicle `cast-roll`, `sr-cast-roll`, `sp-cast-roll`, `seek-cast-roll`, Courtiers' decline of
   a fair trade, Decree `call-roll` and Make Introductions `finalize-peers`; `planLeverageAdvance` is locked too.
@@ -72,8 +73,9 @@ correct, and folding it would fix nothing. `InTx` is the transaction primitive u
   (only an Explosive Finale's row 13 starts a plan straight off a close). `autoCompleteIfDone` stays, as the repair for
   plans already stranded. **Left of step 1:** `withAutoComplete` and `maybeAutoComplete`'s callers, which are steps 2
   to 5 (the allowlist says which step each belongs to). **A Make Introductions plan already stranded by the old code
-  stays stranded**, on `main` and after this PR: a repeated mar outcome or marginalia is refused ("already
-  resolved", "already written") before anything could repair it, and its panel has no Complete button
+  stays stranded** (and one the arrival route strands, until step 5): on `main` and after this PR a repeated mar
+  outcome, marginalia or arrival is refused ("already resolved", "already written", "already arrived") before
+  anything could repair it, and its panel has no Complete button
   (`POST /complete` would close it, but nothing on the page sends it). A repair was not built.
 
 ## What was reproduced, and what was only read
