@@ -1,6 +1,13 @@
 import { test, expect, type Page } from './fixtures';
 import { cleanupGameAfterEach, visitTable } from './helpers';
-import { actOK, closeContextsAfterEach, forceAndSettle, resolvingDecree } from './helpers/propose_decree';
+import {
+	actOK,
+	closeContextsAfterEach,
+	forceAndSettle,
+	pickCard,
+	resolvingDecree,
+	spareAsset,
+} from './helpers/propose_decree';
 
 // What a decree's page does when the server says no. A refusal (a 4xx) may be news the page missed, so it
 // reads the plan again; its line stays while the step it was about is in front, and goes when that step does.
@@ -123,4 +130,63 @@ test('a refusal’s line goes when the amender changes', async ({ browser }) => 
 	await actOK(g, 'carol', planID, 'skip-amend');
 	await expect(submit).toBeDisabled();
 	await expect(carol.getByText('not just yet')).toHaveCount(0);
+});
+
+/** A decree with its debate open, bob and carol each still to decide, and an asset picked on bob's page. */
+async function bobPicking(browser: Parameters<typeof resolvingDecree>[0]) {
+	const { g, planID } = await resolvingDecree(browser, { viewport: PHONE });
+	track(g.gameID);
+	await actOK(g, 'alice', planID, 'start-debate', { text: 'No private armies within the capital.' });
+	const bob = await g.ctx.bob.newPage();
+	await visitTable(bob, g.gameID);
+	const spare = await spareAsset(g, 'bob');
+	await pickCard(bob, spare.name);
+	const join = bob.getByRole('button', { name: 'Join', exact: true });
+	await expect(join).toBeEnabled();
+	return { g, planID, bob, join };
+}
+
+test('a picked asset stays while the decision is still owed, through a refusal and another’s decision', async ({
+	browser,
+}) => {
+	const { g, planID, bob, join } = await bobPicking(browser);
+	const picked = bob.locator('.select-tap[aria-checked="true"]');
+	await expect(picked).toHaveCount(1);
+
+	await answerNext(bob, 'join-council', 409, 'not just yet');
+	const reread = bob.waitForResponse((r) => isPlansRead(r.url()));
+	await join.click();
+	await reread;
+	await expect(bob.getByText('not just yet')).toBeVisible();
+	await expect(picked).toHaveCount(1);
+	await expect(join).toBeEnabled();
+
+	await actOK(g, 'carol', planID, 'decline-council');
+	await expect(bob.locator('.choices-note', { hasText: 'Declined' })).toBeVisible();
+	await expect(picked).toHaveCount(1);
+	await expect(join).toBeEnabled();
+});
+
+test('the addendum’s chosen connector and words stay through a refusal', async ({ browser }) => {
+	const { g, planID } = await resolvingDecree(browser, { powerOrder: 'alice-last', viewport: PHONE });
+	track(g.gameID);
+	await actOK(g, 'alice', planID, 'start-debate', { text: 'No private armies within the capital.' });
+	const { roll } = await actOK(g, 'bob', planID, 'call-roll');
+	await forceAndSettle(g, planID, roll.id, 'mar');
+	await actOK(g, 'carol', planID, 'skip-amend');
+	await actOK(g, 'bob', planID, 'skip-amend');
+	const bob = await g.ctx.bob.newPage(); // the signatory
+	await visitTable(bob, g.gameID);
+	const but = bob.getByRole('button', { name: 'but', exact: true });
+	const words = bob.getByPlaceholder('a simple phrase.');
+	await but.click();
+	await words.fill('the city watch keeps its pikes.');
+
+	await answerNext(bob, 'set-addendum', 409, 'not just yet');
+	const reread = bob.waitForResponse((r) => isPlansRead(r.url()));
+	await bob.getByRole('button', { name: 'Place addendum' }).click();
+	await reread;
+	await expect(bob.getByText('not just yet')).toBeVisible();
+	await expect(but).toHaveAttribute('aria-pressed', 'true');
+	await expect(words).toHaveValue('the city watch keeps its pikes.');
 });

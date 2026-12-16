@@ -12,6 +12,7 @@ import {
 	seedPD,
 	prepareDecree,
 	resolveDecree,
+	pickCard,
 	resolvingDecree,
 	openAll,
 	act,
@@ -66,11 +67,6 @@ const debated = (page: Page) =>
 	page
 		.locator('.quoted-text', { has: page.locator('.choices-header', { hasText: 'proposes' }) })
 		.locator('.quoted-body');
-
-/** Tick a card in a CardPicker (assets are chosen by checkbox). */
-async function pickCard(page: Page, name: string) {
-	await page.locator('.card', { hasText: name }).getByRole('checkbox').click();
-}
 
 async function resolving(browser: Parameters<typeof seedPD>[0], opts: Parameters<typeof resolvingDecree>[1] = {}) {
 	const r = await resolvingDecree(browser, opts);
