@@ -70,12 +70,17 @@ func requireFocusPlayer(w http.ResponseWriter, r *http.Request, q *dbgen.Queries
 
 // rawNextFocusPlayer returns the raw next player by join order, wrapping around.
 // It does not check whether the player is eligible to hold focus (has peers).
+// Only "no rows" means there is nobody later: any other failed read is returned,
+// or the marker would go to the first seat instead.
 func rawNextFocusPlayer(r *http.Request, q *dbgen.Queries, gameID, currentFocusID int64) (*dbgen.Player, error) {
 	next, err := q.GetNextFocusPlayer(r.Context(), dbgen.GetNextFocusPlayerParams{
 		GameID: gameID,
 		ID:     currentFocusID,
 	})
 	if err != nil {
+		if !isNoRows(err) {
+			return nil, err
+		}
 		// No later-joined player — wrap to the first.
 		first, err2 := q.GetFirstFocusPlayer(r.Context(), gameID)
 		if err2 != nil {
@@ -701,6 +706,9 @@ func finishFocusPass(
 
 	newRow, ended, advanced, err := advanceRowFromRead(ctx, s.Q, manager, h, game)
 	if err != nil {
+		// focus.changed has gone out, so the page still needs the state that goes
+		// with it. The next turn's end tries the advance again.
+		broadcastRowState(ctx, s.Q, manager, game.ID)
 		return fmt.Errorf("advance row: %w", err)
 	}
 	if !advanced {
@@ -808,10 +816,10 @@ type turnPass struct {
 // written. The conditional move is the last check: a call that still finds the marker
 // elsewhere rolls its write back.
 //
-// Nothing here posts to the log or broadcasts, so a refused call leaves none of it
-// behind. The caller makes those for the call that commits. write is handed the
-// transaction's deps: anything it announces (a plan's OnPrepare may) is held until
-// the commit.
+// commitStepFive itself posts and broadcasts nothing: the pass's line and events
+// follow the commit (finishFocusPass). write is handed the transaction's deps, so
+// the lines it posts commit with the move and what it announces is held until the
+// commit: a refused or failed call leaves none of either.
 func commitStepFive(
 	r *http.Request,
 	s *db.Store,
@@ -1024,6 +1032,7 @@ func PassFocus(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		if err != nil {
 			// Row advance failed after focus already moved — not ideal, but
 			// focus.changed was already broadcast so respond with what we have.
+			broadcastRowState(ctx, s.Q, manager, game.ID)
 			body := focusPassBody(next)
 			body["advance_error"] = "could not advance the row; it will retry when the next turn ends"
 			respond(w, http.StatusOK, body)

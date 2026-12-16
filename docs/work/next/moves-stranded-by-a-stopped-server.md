@@ -1,5 +1,5 @@
 ---
-title: "A server stopped just after a move commits can leave the next plan waiting to start"
+title: "A server stopped just after a commit can leave the next plan waiting, or a turn's end half done"
 order: 342
 ---
 
@@ -19,3 +19,7 @@ Loading the page computes the row state (`handler/phases.go`) but broadcasts not
 calls `/resolve`, so a table whose next plan is pending waits until some other action broadcasts the row state
 (leveraging an asset, a chat nudge). The explosive finale's last row (its terminal advance, in
 `broadcastRowState`) is the same. A repair would be a kickoff on page load or a periodic sweep: not built.
+
+**A turn's end.** Preparing a plan or refreshing moves the focus marker in its own transaction; the pass's log
+line and the row advance follow it (`finishFocusPass`, [handler/turn.go](../../../handler/turn.go)). A stop
+between leaves the focus passed, no line for it and the row not advanced, until the next turn ends.

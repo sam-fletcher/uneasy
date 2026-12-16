@@ -467,51 +467,32 @@ func PreparePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		meta := validation.Meta
 		// validation.TargetRow is nil for plans whose row is decided by a
 		// post-prep simultaneous reveal (Make War, Clandestinely Liaise).
-		// For these the row-count query is meaningless and row_number stays
-		// NULL until the reveal closes (see applyMakeWarDelayResult /
-		// reveals.go); row_order will be fixed up at that point.
+		// row_number stays NULL until the reveal closes (see
+		// applyMakeWarDelayResult / reveals.go); row_order is fixed up then.
 		targetRow := validation.TargetRow
 
-		var count int64
-		if targetRow != nil {
-			c, err := s.Q.CountPlansOnRow(ctx, dbgen.CountPlansOnRowParams{
-				GameID:    game.ID,
-				RowNumber: targetRow,
-			})
-			if err == nil {
-				count = c
-			}
-		}
-
 		var plan dbgen.Plan
-		var stashed *dbgen.Asset // the asset holding a Spread Rumors secret rumor
 		// A counter-demand deferred to "the next plan you prepare" is answered by this one.
 		pending, counter := pendingCounterDemandFor(ctx, s.Q, player.ID), (*heldCounter)(nil)
-		// The plan and the focus pass commit together (commitStepFive): a second
-		// step-5 call from the same holder is refused, and writes no plan.
+		// The plan, the lines that tell the table of it and the focus marker commit
+		// together (commitStepFive): a preparation that fails or is stopped leaves
+		// none of them, and a second step-5 call from the same holder is refused.
 		pass, err := commitStepFive(r, s, manager, game, player, func(tx *PlanDeps) (bool, error) {
-			var passes bool
-			var txErr error
-			plan, stashed, passes, txErr = createPlanForTurn(
-				ctx, tx.Q, tx.Store, game, player, &body, meta, targetRow, count, validation.FinaleBonus, tx.Manager)
-			if txErr == nil {
-				plan, counter = answerPendingCounterDemand(ctx, tx, game, pending, plan)
+			prepared, stashed, passes, txErr := createPlanForTurn(
+				ctx, tx.Q, tx.Store, game, player, &body, meta, targetRow, validation.FinaleBonus, tx.Manager)
+			if txErr != nil {
+				return false, txErr
 			}
-			return passes, txErr
+			// First: the counter moves the prepared plan down its row.
+			plan, counter = answerPendingCounterDemand(ctx, tx, game, pending, prepared)
+			announcePreparation(ctx, tx, plan, stashed, counter)
+			return passes, nil
 		})
 		if err != nil {
 			respondHTTPErr(w, r, err)
 			return
 		}
 
-		broadcastEvent(ctx, manager, game.ID, model.EventPlanPrepared, model.PlanPayload{Plan: plan})
-		EmitPlanPrepared(ctx, s.Q, manager, plan)
-		// The stash created its secret inside the transaction; announce it now
-		// that it has committed.
-		if stashed != nil {
-			announceSecret(ctx, s.Q, manager, *stashed, player.ID,
-				secretNotice{Row: plan.RowNumber, PlanID: &plan.ID})
-		}
 		// Only when the turn holds open. A pass broadcasts the row state itself,
 		// after its pending-plan check: broadcastRowState auto-kicks-off a pending
 		// plan, which would hide that plan from the check and let the row advance
@@ -520,7 +501,6 @@ func PreparePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			broadcastRowState(ctx, s.Q, manager, game.ID)
 		}
 
-		counter.announce(ctx, &PlanDeps{Store: s, Manager: manager})
 		// Preparing a plan is the focus player's step-5 action; the pass (moved
 		// inside commitStepFive) is finished here so the prepare button is a
 		// one-click commit rather than requiring a separate Pass Focus press. The
@@ -534,6 +514,26 @@ func PreparePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 		respond(w, http.StatusCreated, resp)
 	}
+}
+
+// announcePreparation tells the table of a preparation, inside its transaction (tx):
+// the lines commit with the plan, and every event waits for the commit. stashed is the
+// asset a secret Spread Rumors was hidden on, counter the held counter-demand the
+// plan answered; either may be nil.
+func announcePreparation(
+	ctx context.Context,
+	tx *PlanDeps,
+	plan dbgen.Plan,
+	stashed *dbgen.Asset,
+	counter *heldCounter,
+) {
+	broadcastEvent(ctx, tx.Manager, plan.GameID, model.EventPlanPrepared, model.PlanPayload{Plan: plan})
+	EmitPlanPrepared(ctx, tx.Q, tx.Manager, plan)
+	if stashed != nil {
+		announceSecret(ctx, tx.Q, tx.Manager, *stashed, plan.PreparerID,
+			secretNotice{Row: plan.RowNumber, PlanID: &plan.ID})
+	}
+	counter.announce(ctx, tx)
 }
 
 // finishPrepareTurn finishes a committed prepare-plan's turn: the focus pass that
@@ -579,16 +579,55 @@ func createPlanForTurn(
 	body *PreparePlanRequest,
 	meta PlanMetadata,
 	targetRow *int16,
-	count int64,
 	finaleBonus bool,
 	manager *hub.Manager,
 ) (dbgen.Plan, *dbgen.Asset, bool, error) {
-	plan, stashed, err := createPlanInTx(ctx, q, s, game, player, body, meta, targetRow, count, finaleBonus, manager)
+	plan, stashed, err := createPlanInTx(ctx, q, s, game, player, body, meta, targetRow, finaleBonus, manager)
 	if err != nil {
 		return dbgen.Plan{}, nil, false, err
 	}
 	holdsTurn := hasOpenDelayReveal(&plan) && isDelayRevealPlanType(plan.PlanType)
 	return plan, stashed, !holdsTurn, nil
+}
+
+// takeRowOrder is the place on targetRow of the plan being prepared, under the game's
+// lock (commitStepFive). A plan is appended to its row: no reveal can be placing one
+// meanwhile, since preparing opens only when nothing else is waiting on the table. A
+// count that fails is not a count of none. targetRow nil (a delay reveal still to
+// come) has no place yet.
+//
+// Make Demands is the exception: it slots in immediately *before* its target so it
+// resolves first, taking the target's row_order and shifting the target and any later
+// plans on that row up by one (see game.DemandPlacement).
+func takeRowOrder(
+	ctx context.Context,
+	q *dbgen.Queries,
+	game *dbgen.Game,
+	body *PreparePlanRequest,
+	targetRow *int16,
+) (int16, error) {
+	if targetRow == nil {
+		return 0, nil
+	}
+	if body.PlanType == model.PlanMakeDemands && body.TargetPlanID != nil {
+		target, err := q.GetPlanByID(ctx, *body.TargetPlanID)
+		if err != nil {
+			return 0, lookupErr(ctx, err, http.StatusBadRequest, "demand target not found")
+		}
+		if err := q.ShiftRowOrderAtOrAfter(ctx, dbgen.ShiftRowOrderAtOrAfterParams{
+			GameID:    game.ID,
+			RowNumber: targetRow,
+			RowOrder:  target.RowOrder,
+		}); err != nil {
+			return 0, fmt.Errorf("could not shift row order: %w", err)
+		}
+		return target.RowOrder, nil
+	}
+	count, err := q.CountPlansOnRow(ctx, dbgen.CountPlansOnRowParams{GameID: game.ID, RowNumber: targetRow})
+	if err != nil {
+		return 0, failedErr(ctx, "could not prepare the plan", err)
+	}
+	return int16(count), nil
 }
 
 // createPlanInTx handles the database transaction for plan creation, including
@@ -606,7 +645,7 @@ func createPlanForTurn(
 // each branch is a sibling stash block (war enemies, liaise peers, duel type,
 // demand target, secret rumor) and splitting the sequence obscures the order.
 //
-//nolint:funlen,gocognit // a flat per-plan-type dispatch of ordered prep steps;
+//nolint:funlen // a flat per-plan-type dispatch of ordered prep steps;
 func createPlanInTx(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -616,29 +655,13 @@ func createPlanInTx(
 	body *PreparePlanRequest,
 	meta PlanMetadata,
 	targetRow *int16,
-	count int64,
 	finaleBonus bool,
 	manager *hub.Manager,
 ) (dbgen.Plan, *dbgen.Asset, error) {
 	var stashed *dbgen.Asset
-	rowOrder := int16(count)
-	// Make Demands is an exception: instead of appending to the target's row,
-	// it slots in immediately *before* the target so it resolves first. Take
-	// the target's row_order, then shift the target and any later plans on
-	// that row up by one. (See game.DemandPlacement.)
-	if body.PlanType == model.PlanMakeDemands && body.TargetPlanID != nil && targetRow != nil {
-		target, err := q.GetPlanByID(ctx, *body.TargetPlanID)
-		if err != nil {
-			return dbgen.Plan{}, nil, lookupErr(ctx, err, http.StatusBadRequest, "demand target not found")
-		}
-		rowOrder = target.RowOrder
-		if err := q.ShiftRowOrderAtOrAfter(ctx, dbgen.ShiftRowOrderAtOrAfterParams{
-			GameID:    game.ID,
-			RowNumber: targetRow,
-			RowOrder:  rowOrder,
-		}); err != nil {
-			return dbgen.Plan{}, nil, fmt.Errorf("could not shift row order: %w", err)
-		}
+	rowOrder, err := takeRowOrder(ctx, q, game, body, targetRow)
+	if err != nil {
+		return dbgen.Plan{}, nil, err
 	}
 
 	plan, err := q.CreatePlan(ctx, dbgen.CreatePlanParams{
@@ -674,8 +697,8 @@ func createPlanInTx(
 		if err = saveResolutionData(ctx, q, plan.ID, resData); err != nil {
 			return dbgen.Plan{}, nil, failedErr(ctx, "could not save war enemies", err)
 		}
-		if refreshed, err := q.GetPlanByID(ctx, plan.ID); err == nil {
-			plan = refreshed
+		if err = reloadPlan(ctx, q, &plan); err != nil {
+			return dbgen.Plan{}, nil, err
 		}
 	}
 
@@ -691,8 +714,8 @@ func createPlanInTx(
 		if err = saveResolutionData(ctx, q, plan.ID, resData); err != nil {
 			return dbgen.Plan{}, nil, failedErr(ctx, "could not save liaise meeting peers", err)
 		}
-		if refreshed, err := q.GetPlanByID(ctx, plan.ID); err == nil {
-			plan = refreshed
+		if err = reloadPlan(ctx, q, &plan); err != nil {
+			return dbgen.Plan{}, nil, err
 		}
 	}
 
@@ -702,8 +725,8 @@ func createPlanInTx(
 		if err = saveResolutionData(ctx, q, plan.ID, resData); err != nil {
 			return dbgen.Plan{}, nil, failedErr(ctx, "could not save duel type", err)
 		}
-		if refreshed, err := q.GetPlanByID(ctx, plan.ID); err == nil {
-			plan = refreshed
+		if err = reloadPlan(ctx, q, &plan); err != nil {
+			return dbgen.Plan{}, nil, err
 		}
 	}
 
@@ -723,8 +746,8 @@ func createPlanInTx(
 		}); err != nil {
 			return dbgen.Plan{}, nil, failedErr(ctx, "could not persist demand target", err)
 		}
-		if refreshed, gErr := q.GetPlanByID(ctx, plan.ID); gErr == nil {
-			plan = refreshed
+		if err = reloadPlan(ctx, q, &plan); err != nil {
+			return dbgen.Plan{}, nil, err
 		}
 	}
 
@@ -739,8 +762,8 @@ func createPlanInTx(
 		// touching the in-memory struct. Refresh so the plan.prepared broadcast
 		// carries the complete resolution_data — otherwise non-preparer clients,
 		// which rely solely on that event, render with the fields missing.
-		if refreshed, err := q.GetPlanByID(ctx, plan.ID); err == nil {
-			plan = refreshed
+		if err = reloadPlan(ctx, q, &plan); err != nil {
+			return dbgen.Plan{}, nil, err
 		}
 	}
 
@@ -753,4 +776,16 @@ func createPlanInTx(
 		return dbgen.Plan{}, nil, failedErr(ctx, "could not prepare the plan", err)
 	}
 	return plan, stashed, nil
+}
+
+// reloadPlan reads plan back after a step of its preparation has written to it. The
+// answer, the plan.prepared event and the log line are made from this copy, so a
+// failed read fails the preparation.
+func reloadPlan(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) error {
+	refreshed, err := q.GetPlanByID(ctx, plan.ID)
+	if err != nil {
+		return failedErr(ctx, "could not prepare the plan", err)
+	}
+	*plan = refreshed
+	return nil
 }

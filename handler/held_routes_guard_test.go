@@ -56,6 +56,8 @@ var heldSiteCovered = map[string][]string{
 	"plan_make_war_payments.go:mwPayBattleCostHandler":          {"make_war pay-battle-cost"},
 	"prologue.go:ChoosePrologue": {"prologue choose (a take)", "prologue choose (a make and ANY)",
 		"prologue choose (the last claim enters ranking)"},
+	"plans.go:PreparePlan": {
+		"prepare-plan", "prepare-plan (a secret rumor)", "prepare-plan (a war)"},
 	"reveals.go:submitDelayFace":                          {"reveals submit (delay face)"},
 	"plan_seek_answers_routes.go:saCastRollHandler":       {"seek_answers seek-cast-roll"},
 	"plan_seek_answers_routes.go:saDeclareTruthHandler":   {"seek_answers declare-truth"},
@@ -109,7 +111,7 @@ var heldSiteCovered = map[string][]string{
 // simply has not been given a case: that is heldSiteNotYetCovered.
 var heldSiteExempt = map[string]string{
 	"plan_make_demands_counter.go:answerPendingCounterDemand": "a savepoint of PreparePlan's transaction: it only " +
-		"writes rows and announces nothing, and its caller announces after the commit",
+		"writes rows and announces nothing, and its caller (PreparePlan) announces, held",
 	"prologue_ranking.go:SettleParkedRankings": "runs once at server start, not in a request; every event it makes is held like any other",
 	"plan_host_festivity_lock.go:hfRunLocked": "a wrapper (heldWrappers): the one transaction every Host Festivity " +
 		"route runs in. Its callers are the sites",
@@ -150,7 +152,6 @@ var heldSiteNotYetCovered = []string{
 	"plan_host_festivity_routes.go:hfInsistHostMarHandler",
 	"plan_host_festivity_routes.go:hfResolveHostMarHandler",
 	"plan_host_festivity_routes.go:hfRespondChallengeHandler",
-	"plans.go:PreparePlan",
 	"turn.go:RefreshAssets",
 	"plan_chronicle_histories.go:chMarChoiceHandler",
 	"plan_clandestinely_liaise_phases.go:clAdvanceLiaiseHandler",
@@ -177,7 +178,7 @@ var heldSiteNotYetCovered = []string{
 // assert.Equal, not LessOrEqual, so the list can only shrink: whoever deletes a line must also
 // lower this, and nobody can put a new site on the list without raising it in the same diff,
 // where a reviewer sees it.
-const heldSiteNotYetCoveredCount = 29
+const heldSiteNotYetCoveredCount = 28
 
 // heldWrappers are functions that open a held transaction on their callers' behalf, so the
 // call to inTx sits in the wrapper and the routes sit one level up. Without this a new Host

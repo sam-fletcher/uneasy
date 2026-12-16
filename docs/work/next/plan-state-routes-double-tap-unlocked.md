@@ -99,6 +99,15 @@ asset and then changes it takes the lock and reads the row from it.
   outcome for a move with no roll to read it from (accepting a fair trade). `closeIfDone` takes only "no roll" as
   none; any other failed read of the roll fails the move.
 
+- **Preparing a plan (step 6, first half, `claude/war-reaim-prepare-one-save-5a6a6d`):** the plan, what its
+  type stores, the lines that tell the table of it (its own, a hidden secret's, a held counter-demand's) and
+  the focus marker are one transaction under the game's lock (`commitStepFive`); every event waits for the
+  commit, in the order it was always sent. The place on the row is counted under that lock and a failed count
+  fails the move. A plan that cannot be read back, or a failed read of the next player, fails it too (only "no
+  rows" means none). A failed row advance after a turn's end still sends the row state, on all three routes.
+  The pass's own line and the row advance still follow the commit. A second preparation is refused by the
+  re-check under that lock: the marker moved, or the row state closed, as it is while a delay reveal is open.
+
 ## What was reproduced, and what was only read
 
 Reproduced (two requests parked on the plan row, on #511 + #516 code, then again as the failing tests of PR 1,
@@ -118,9 +127,8 @@ which pass on the change and fail on the code before it):
 - Reproduced by the reviewer only, not in PR 1's tests: Chronicle overwrites the stored picks; Make
   Introductions already refuses a second choice.
 
-Only read in the code, never reproduced: every harm below for a route not yet moved, whether a unique index
-already stops a second roll (`resolve`) or a second plan (`prepare`), and what `counter-demand`'s row shifting
-locks.
+Only read in the code, never reproduced: every harm below for a route not yet moved, and whether a unique index
+already stops a second roll (`resolve`).
 
 ## What is still unlocked, in the order to do it
 
@@ -153,7 +161,7 @@ are listed in `plan_saves_guard_test.go`, each with its step.
    closes the plan.
 6. **Make War** `propose-peace` and `vote-peace` (they write their own tables, not `resolution_data`, so a check
    on `saveResolutionData` never sees them; votes are upserts, but two last votes can both tally and both
-   close), `reaim` and `PreparePlan`.
+   close) and `reaim`. `PreparePlan` is done (above).
 
 Each unlocked read of `planRollIsMar` before a lock is the same shape: read it on the locked row.
 

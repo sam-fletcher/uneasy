@@ -59,6 +59,10 @@ var errServerStopped = errors.New("the server stopped here")
 // can stop a move at its first write, then its second, and so on.
 const anyWrite = "*"
 
+// anyStatement matches every statement, for a sweep that stops a move at each in turn
+// (with pass).
+const anyStatement = "**"
+
 var writeStatement = regexp.MustCompile(`(?m)^\s*(INSERT INTO|UPDATE|DELETE FROM)\b`)
 
 // stopAt is a database on which the named query fails once armed: what a server that
@@ -85,6 +89,8 @@ type stopAt struct {
 	pass  atomic.Int32
 	armed atomic.Bool
 	hits  atomic.Int32
+	// once stops one statement only: what the move runs after it goes through.
+	once bool
 }
 
 func newStopAt(h *planLifecycle, query string, onTx, onPool bool) *stopAt {
@@ -96,7 +102,10 @@ func (s *stopAt) stops(sql string, inTx bool) error {
 	if s.query == anyWrite {
 		matches = writeStatement.MatchString(sql)
 	}
-	if !s.armed.Load() || !matches {
+	if s.query == anyStatement {
+		matches = true
+	}
+	if !s.armed.Load() || !matches || (s.once && s.hits.Load() > 0) {
 		return nil
 	}
 	if (inTx && !s.onTx) || (!inTx && !s.onPool) {
