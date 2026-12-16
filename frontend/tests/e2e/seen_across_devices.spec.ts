@@ -7,6 +7,7 @@ import {
 	serverHasCaughtUp,
 	tableTitle,
 	watchFrames,
+	visitTable,
 } from './helpers';
 import { E2E } from './baseUrl';
 
@@ -63,7 +64,7 @@ async function device(
 }
 
 async function open(page: Page, gameID: number) {
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 }
 

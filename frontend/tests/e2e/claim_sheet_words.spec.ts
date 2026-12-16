@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, reloadTable, visitTable } from './helpers';
 import { openPrologue } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
 
@@ -36,7 +36,7 @@ test('a law, a rumor, a title and a homeland: the claim first and open, the asse
 	test.setTimeout(120000);
 	const { gameID, seats } = await openPrologue(browser, track, PHONE);
 	const page = seats.alice.page;
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	const { sheets } = await (await seats.alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
 	const named = (type: string) => sheets.find((s: { type: string }) => s.type === type);
 	const lr = named('laws_rumors');
@@ -117,7 +117,7 @@ test('a claim draft written before the steps were reordered still loads, its wor
 	const { gameID, seats } = await openPrologue(browser, track, PHONE);
 	const alice = seats.alice;
 	const page = alice.page;
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	const { sheets, round } = await (await alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
 	const lr = sheets.find((s: { type: string }) => s.type === 'laws_rumors');
 
@@ -135,7 +135,7 @@ test('a claim draft written before the steps were reordered still loads, its wor
 		([k, v]) => window.localStorage.setItem(k, JSON.stringify({ v, t: Date.now() })),
 		[key, JSON.stringify(draft)],
 	);
-	await page.reload();
+	await reloadTable(page);
 
 	const sheet = await openClaim(page, lr.display_name, 'laws_rumors', 'popular_law');
 	// The law's words are in the law's step (the first, and open), and the resource's in its own.

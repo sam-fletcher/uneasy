@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane, openRecordTab, tableTitle } from './helpers';
+import { cleanupGameAfterEach, openPane, openRecordTab, tableTitle, visitTable, reloadTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // The Public Record pane's contents: the Events list (a line per plan or scene,
@@ -24,7 +24,7 @@ async function openTable(browser: Browser, seed: Seed, as = 'alice') {
 	const tableId = body.game_id as number;
 	track(tableId);
 	const page = await ctx.newPage();
-	await page.goto(`/table/${tableId}`);
+	await visitTable(page, tableId);
 	await expect(tableTitle(page)).not.toHaveText('');
 	return { ctx, page, tableId, players: body.players as { id: number; display_name: string }[] };
 }
@@ -103,7 +103,7 @@ test('Events: a war the server stored as "make" is not shown as a Make', async (
 	expect(row.result).toBe('make');
 
 	// The record shows the war and nothing about how it fared.
-	await page.reload();
+	await reloadTable(page);
 	await openPane(page, 'Public Record');
 	const line = lines(page).filter({ hasText: 'Make War' });
 	await expect(line).toHaveCount(1);
@@ -127,7 +127,7 @@ test('Events: the plan being played says "Resolving", and no other line says any
 	const seek = await planID(page, tableId, 'seek_answers');
 	expect((await page.request.post(`/api/plans/${seek}/resolve`)).ok()).toBeTruthy();
 
-	await page.reload();
+	await reloadTable(page);
 	await openPane(page, 'Public Record');
 	const words = record(page).locator('.status-word');
 	await expect(words).toHaveCount(1);
@@ -257,7 +257,7 @@ test('Laws: an entry you have not seen starts with the dot, which stays while yo
 	await expect(page.locator('.laws-rumors .lr-item').first().getByRole('img', { name: 'new' })).toHaveCount(0);
 
 	// It is the server that remembers: a reload comes back with no dot anywhere.
-	await page.reload();
+	await reloadTable(page);
 	await openRecordTab(page, 'Laws');
 	await expect(page.locator('.laws-rumors .lr-item').first()).toBeVisible();
 	await expect(page.locator('.laws-rumors').getByRole('img', { name: 'new' })).toHaveCount(0);
@@ -292,7 +292,7 @@ test('Laws: your own edit is not new to you, and only the writer gets Edit', asy
 	const bobCtx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
 	expect((await bobCtx.request.post('/api/dev/login?username=bob')).ok()).toBeTruthy();
 	const bobPage = await bobCtx.newPage();
-	await bobPage.goto(`/table/${tableId}`);
+	await visitTable(bobPage, tableId);
 	await expect(tableTitle(bobPage)).not.toHaveText('');
 	await openRecordTab(bobPage, 'Laws');
 	const bobEntry = bobPage.locator('.laws-rumors .lr-item').first();

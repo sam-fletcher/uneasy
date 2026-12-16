@@ -1,5 +1,14 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
-import { afterTwoFrames, cleanupGameAfterEach, openPane, openTones, tableTitle, watchFrames } from './helpers';
+import {
+	afterTwoFrames,
+	cleanupGameAfterEach,
+	openPane,
+	openTones,
+	tableTitle,
+	watchFrames,
+	visitTable,
+	reloadTable,
+} from './helpers';
 import { E2E } from './baseUrl';
 
 // The blue dot on the Tones row of the chat header (migration 068). When one
@@ -53,7 +62,7 @@ async function setup(browser: Browser) {
 	const alice = await aliceCtx.newPage();
 	const aliceFrames = watchFrames(alice);
 	const bob = await bobCtx.newPage();
-	await Promise.all([alice.goto(`/table/${game.id}`), bob.goto(`/table/${game.id}`)]);
+	await Promise.all([visitTable(alice, game.id), visitTable(bob, game.id)]);
 	await Promise.all([expect(tableTitle(alice)).toBeVisible(), expect(tableTitle(bob)).toBeVisible()]);
 	return { gameID: game.id as number, alice, aliceFrames, bob };
 }
@@ -82,12 +91,12 @@ test("another player's tone change lights the Tones row, not the Chat tab, and o
 	// Bob's own change did not light his own dot, not now and not after a reload.
 	await sheet(bob).getByRole('button', { name: 'Close' }).click();
 	await expect(tonesDot(bob)).toHaveCount(0);
-	await bob.reload();
+	await reloadTable(bob);
 	await expect(tableTitle(bob)).toBeVisible();
 	await expect(tonesDot(bob)).toHaveCount(0);
 
 	// The dot is the server's, not a page's: a reload keeps it lit until she looks.
-	await alice.reload();
+	await reloadTable(alice);
 	await expect(tableTitle(alice)).toBeVisible();
 	await openPane(alice, 'Chat');
 	await expect(tonesDot(alice)).toBeVisible();
@@ -99,7 +108,7 @@ test("another player's tone change lights the Tones row, not the Chat tab, and o
 	await sheet(alice).getByRole('button', { name: 'Close' }).click();
 	await expect(tonesDot(alice)).toHaveCount(0);
 
-	await alice.reload();
+	await reloadTable(alice);
 	await expect(tableTitle(alice)).toBeVisible();
 	await openPane(alice, 'Chat');
 	await expect(tonesRow(alice)).toBeVisible();
@@ -121,7 +130,7 @@ test('a tone that changes while the sheet is open leaves no dot behind, and a ch
 
 	await sheet(alice).getByRole('button', { name: 'Close' }).click();
 	await expect(tonesDot(alice)).toHaveCount(0);
-	await alice.reload();
+	await reloadTable(alice);
 	await expect(tableTitle(alice)).toBeVisible();
 	await openPane(alice, 'Chat');
 	await expect(tonesRow(alice)).toBeVisible();
@@ -142,7 +151,7 @@ test("Alice's own change lights nobody but the other player, and her own dot sta
 	await expect(tonesDot(alice)).toHaveCount(0);
 
 	await expect(tonesDot(bob)).toBeVisible();
-	await alice.reload();
+	await reloadTable(alice);
 	await expect(tableTitle(alice)).toBeVisible();
 	await openPane(alice, 'Chat');
 	await expect(tonesRow(alice)).toBeVisible();
@@ -184,7 +193,7 @@ test("Alice adds a topic and closes the sheet before the answer comes back: her 
 	await expect.poll(toneEvents, { message: "alice's copy of the tone event" }).toBeGreaterThan(toneEventsBefore);
 	await afterTwoFrames(alice);
 	await expect(tonesDot(alice)).toHaveCount(0);
-	await alice.reload();
+	await reloadTable(alice);
 	await expect(tableTitle(alice)).toBeVisible();
 	await openPane(alice, 'Chat');
 	await expect(tonesRow(alice)).toBeVisible();

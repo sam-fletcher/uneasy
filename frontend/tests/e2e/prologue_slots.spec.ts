@@ -1,5 +1,5 @@
 import { test, expect, type Browser } from './fixtures';
-import { cleanupGameAfterEach, openPane } from './helpers';
+import { cleanupGameAfterEach, openPane, visitTable, reloadTable } from './helpers';
 import { E2E } from './baseUrl';
 import { claimTile, completePeerSteps, openPrologue as openFreshPrologue } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
@@ -100,7 +100,7 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	expect((await (await ctxs[0].request.get(`/api/tables/${gameID}/prologue/sheets`)).json()).round).toBe(2);
 
 	const page = await ctxs[0].newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	await page.getByRole('button', { name: /^Hailing From/ }).click();
 	const tile = (x: Tile) => page.locator(`[data-tile-key="hailing_from::${x.id}"]`);
 	await expect(tile(t.take)).toBeVisible();
@@ -312,7 +312,7 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 	expect(await refused.text()).toContain('Room kept for the story of a take: opens in round 3');
 
 	const page = await ctxs[0].newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	const openRetinue = async () => {
 		await page.getByRole('button', { name: /^View alice's retinue/ }).click();
 		const dialog = page.getByRole('dialog');
@@ -427,7 +427,7 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 	const full = await addNote('A fourth, too soon');
 	expect(full.status()).toBe(409);
 	expect(await full.text()).toContain('opens when the rounds end');
-	await page.reload();
+	await reloadTable(page);
 	retinue = await openRetinue();
 	await retinue.locator(`#asset-card-${card.id}`).getByRole('button').first().click();
 	await expect(retinue.locator(`#asset-card-${card.id} .card-line.add.blocked`)).toContainText(
@@ -479,7 +479,7 @@ for (const [target, button] of [
 		await claimOver(2, 'hailing_from', t.carols);
 
 		const page = await ctxs[0].newPage();
-		await page.goto(`/table/${gameID}`);
+		await visitTable(page, gameID);
 		await page.getByRole('button', { name: button }).click();
 		await page.locator(`[data-tile-key="${target}::${t.take.id}"]`).click();
 		await page.getByRole('button', { name: 'Claim this tile' }).click();
@@ -508,7 +508,7 @@ test('a sheet whose tile was claimed by someone else says so and turns Claim off
 	const { gameID, seats } = await openFreshPrologue(browser, track, PHONE, ['alice', 'bob']);
 	const alice = seats.alice;
 	const bob = seats.bob;
-	await alice.page.goto(`/table/${gameID}`);
+	await visitTable(alice.page, gameID);
 
 	const sheets = await (await alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
 	const sheet = sheets.sheets.find((s: { type: string }) => s.type === 'hailing_from');

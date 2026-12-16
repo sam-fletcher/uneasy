@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures';
 import { E2E } from './baseUrl';
-import { cleanupGameAfterEach, tableTitle } from './helpers';
+import { cleanupGameAfterEach, tableTitle, visitTable } from './helpers';
 
 // Opening a table counts as using it, and a skip of turn reminders reads it
 // ("last here" too). That needs the tab on screen: a browser restoring its tabs
@@ -43,7 +43,7 @@ test('a table loaded in a hidden tab records nothing until it is shown', async (
 		}),
 	);
 
-	await page.goto(`/table/${tableId}`);
+	await visitTable(page, tableId);
 	// The page draws once its first load is over, past where it would report.
 	await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 	await page.waitForLoadState('networkidle');

@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from './fixtures';
 import { E2E } from './baseUrl';
-import { cleanupGameAfterEach, expectHeading, openPane, stepHeading, tableTitle } from './helpers';
+import { cleanupGameAfterEach, expectHeading, openPane, stepHeading, tableTitle, visitTable } from './helpers';
 import {
 	claimTile,
 	claimTurns,
@@ -54,7 +54,7 @@ test("the profile list's row for a table in the Prologue names the open round", 
 	await claimTurns(gameID, seats, 3);
 	await openProfile();
 	await expect(row).toContainText('Prologue · Round 2');
-	await bob.page.goto(`/table/${gameID}`);
+	await visitTable(bob.page, gameID);
 	await expect(tableTitle(bob.page)).toHaveText('Prologue · Round 2');
 
 	for (const s of Object.values(seats)) await s.ctx.close();
@@ -64,7 +64,7 @@ test('choosing: one heading, the status line, the rules above the categories', a
 	// Round 1 made by the seed, and alice's first claim of round 2: bob and carol still owe a claim.
 	const { gameID, seats } = await openSeeded(browser, { round: 2, claims: 1 });
 	const { alice, bob } = seats;
-	await Promise.all([alice.page.goto(`/table/${gameID}`), bob.page.goto(`/table/${gameID}`)]);
+	await Promise.all([visitTable(alice.page, gameID), visitTable(bob.page, gameID)]);
 	// The title bar names the round, not the stage (the profile list's row is the next test).
 	await expect(tableTitle(bob.page)).toHaveText('Prologue · Round 2');
 
@@ -140,7 +140,7 @@ test('the tile grids: two columns and one tile height, at the narrowest and the 
 	// there); 456 puts the play column at its 440 cap.
 	for (const width of [360, 456]) {
 		await page.setViewportSize({ width, height: 900 });
-		await page.goto(`/table/${gameID}`);
+		await visitTable(page, gameID);
 		const headers = page.locator('.sheet-header');
 		await expect(headers).toHaveCount(3);
 		for (let i = 0; i < 3; i++) await headers.nth(i).click();
@@ -211,7 +211,7 @@ test('the tile grids below 360 only reflow: at 320 nothing scrolls sideways and 
 	// "Design and verify at 360 first"), so this asserts only that nothing overflows: no tile
 	// heights here.
 	await page.setViewportSize({ width: 320, height: 900 });
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	const headers = page.locator('.sheet-header');
 	await expect(headers).toHaveCount(3);
 	for (let i = 0; i < 3; i++) await headers.nth(i).click();
@@ -241,7 +241,7 @@ test('the last claim ranks by points: straight to the closing, whose board draws
 	track(gameID);
 	const seats = await seatPlayers(browser, players, PHONE);
 	const { alice, bob } = seats;
-	await Promise.all([alice.page.goto(`/table/${gameID}`), bob.page.goto(`/table/${gameID}`)]);
+	await Promise.all([visitTable(alice.page, gameID), visitTable(bob.page, gameID)]);
 	await expect(tableTitle(alice.page)).toHaveText('Prologue · Round 3');
 
 	// No declare, no spend: the claim ranks all three tracks and the game is at the closing.
@@ -283,7 +283,7 @@ test('closing: the ask first, the recap under "I\'m ready", and Laws and Rumors 
 	const { game_id: gameID } = await res.json();
 	track(gameID);
 	const page = await ctx.newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 
 	await expect(tableTitle(page)).toHaveText('Prologue · Closing');
 	await expect(stepHeading(page)).toContainText('Get ready for the Main Event');

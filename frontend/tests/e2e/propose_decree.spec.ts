@@ -1,5 +1,12 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, openRecordTab, expectWaitingOn, stepHeading } from './helpers';
+import {
+	cleanupGameAfterEach,
+	expectHeading,
+	openRecordTab,
+	expectWaitingOn,
+	stepHeading,
+	visitTable,
+} from './helpers';
 import { expectRollOpen } from './helpers/roll_open';
 import {
 	seedPD,
@@ -104,7 +111,7 @@ test('preparation: the decree is written in the plan form and must not be blank'
 	expect(ended.ok(), await ended.text()).toBeTruthy();
 
 	const alice = await g.ctx.alice.newPage();
-	await alice.goto(`/table/${g.gameID}`);
+	await visitTable(alice, g.gameID);
 	await alice.getByText('Propose Decree', { exact: true }).click();
 
 	const prepare = alice.getByRole('button', { name: 'Prepare Propose Decree' });
@@ -486,9 +493,11 @@ test('monarch: the crown-bearer signs and sits on the council even at the lowest
 
 	await actOK(g, 'alice', planID, 'start-debate', { text: LAW });
 	await expect(bob.getByText('Join the council')).toBeVisible();
-	// Not drawn before everyone has decided: the server refuses it until then (round 16).
-	await expect(carol.getByRole('button', { name: 'End the debate' })).toHaveCount(0);
+	// Not drawn before everyone has decided: the server refuses it until then (round 16). Each page is
+	// waited on first (its heading names bob), or its absence is true of a page that has not caught up.
 	await expect(stepHeading(carol)).toContainText('bob');
+	await expect(carol.getByRole('button', { name: 'End the debate' })).toHaveCount(0);
+	await expect(stepHeading(alice)).toContainText('bob');
 	await expect(alice.getByRole('button', { name: 'End the debate' })).toHaveCount(0);
 	await bob.getByRole('button', { name: 'Decline' }).click();
 	expect((await act(g, 'alice', planID, 'call-roll')).status()).toBe(403);

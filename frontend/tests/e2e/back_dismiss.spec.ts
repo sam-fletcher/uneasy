@@ -1,5 +1,5 @@
 import { test, expect, type APIRequestContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane, tableTitle } from './helpers';
+import { cleanupGameAfterEach, openPane, tableTitle, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // Phone Back closes the sheet on top instead of leaving the table
@@ -61,7 +61,7 @@ test('phone Back dismisses sheets instead of leaving the table', async ({ browse
 	// Land on /profile first so the table has somewhere to go back *to* — that
 	// navigation is exactly what these entries are protecting against.
 	await page.goto('/profile');
-	await page.goto(`/table/${tableId}`);
+	await visitTable(page, tableId);
 	await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 	expect(await overlayDepth(page)).toBe(0);
 

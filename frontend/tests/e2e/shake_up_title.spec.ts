@@ -1,5 +1,5 @@
 import { test, expect, type APIRequestContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading } from './helpers';
+import { cleanupGameAfterEach, expectHeading, reloadTable, visitTable } from './helpers';
 import { playerContext, seedGame } from './helpers/endgame';
 
 // "Claim a new title" on a peer whose four marginalia are full (owner, 2026-12-15): the title
@@ -69,7 +69,7 @@ async function openPowerSpend(browser: import('@playwright/test').Browser, notes
 	const pages: Record<string, Page> = {};
 	for (const n of Object.keys(ctxs)) {
 		pages[n] = await ctxs[n].newPage();
-		await pages[n].goto(`/table/${seeded.game_id}`);
+		await visitTable(pages[n], seeded.game_id);
 	}
 	return {
 		id: seeded.game_id,
@@ -161,7 +161,7 @@ test('a claim whose peer filled up while it was open: pick a marginalia, word it
 		data: { text: 'a fourth, reworded in the retinue' },
 	});
 	expect(edit.ok(), await edit.text()).toBeTruthy();
-	await spender.reload();
+	await reloadTable(spender);
 	await expect(tiles(spender)).toHaveCount(4);
 	await tiles(spender).nth(3).click();
 	await expect(field(spender)).toHaveValue('Keeps the realm’s secrets — The Spymaster');
@@ -350,7 +350,7 @@ test('a commit answered before its broadcast: the words are kept and locked, and
 		server.onMessage((m) => (holding ? held.push(String(m)) : ws.send(m)));
 		ws.onMessage((m) => server.send(m));
 	});
-	await spender.reload(); // the socket now goes through the route
+	await reloadTable(spender); // the socket now goes through the route
 	await tiles(spender).nth(3).click();
 	const words = 'Words I typed myself — The Spymaster';
 	await field(spender).fill(words);
@@ -442,7 +442,7 @@ test('a refused commit: the error is shown, the field is editable again with the
 		window.fetch = (window as unknown as { realFetch: typeof fetch }).realFetch;
 	});
 
-	await spender.reload();
+	await reloadTable(spender);
 	await tiles(spender).nth(3).click();
 	await expect(field(spender)).toHaveValue(`${words}!`);
 	await g.close();

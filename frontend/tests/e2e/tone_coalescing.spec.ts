@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { afterTwoFrames, cleanupGameAfterEach, openTones, watchFrames } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, openTones, watchFrames, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // Regression cover for the tone-tile write path (#lib/toneWrites.ts).
@@ -67,7 +67,7 @@ test('rapid tone taps coalesce and never replay the cycle', async ({ browser }) 
 		await route.continue();
 	});
 
-	await page.goto(`/table/${game.id}`);
+	await visitTable(page, game.id);
 	await openTones(page);
 
 	const tile = page.locator('.tone-tile').first();
@@ -123,7 +123,7 @@ test("another player's tone edit still lands live", async ({ browser }) => {
 	await bobCtx.request.post('/api/tables/join', { data: { join_code: game.join_code } });
 
 	const alicePage = await aliceCtx.newPage();
-	await alicePage.goto(`/table/${game.id}`);
+	await visitTable(alicePage, game.id);
 	await openTones(alicePage);
 
 	const tile = alicePage.locator('.tone-tile').first();

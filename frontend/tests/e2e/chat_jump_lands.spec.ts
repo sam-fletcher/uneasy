@@ -7,7 +7,7 @@ import {
 	type BrowserContext,
 	type Page,
 } from './fixtures';
-import { cleanupGameAfterEach, openPane } from './helpers';
+import { cleanupGameAfterEach, openPane, reloadTable, visitTable } from './helpers';
 import { playerContext } from './helpers/endgame';
 import { playTurnScene } from './helpers/turn_scene';
 import { E2E } from './baseUrl';
@@ -133,7 +133,7 @@ async function longHistory(
 	// A browser without `scrollend` (Safari, Firefox before 109): the 1.2s timer ends a jump.
 	if (noScrollend)
 		await page.addInitScript(() => window.addEventListener('scrollend', (e) => e.stopImmediatePropagation(), true));
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	const chat = page.locator('[data-pane="chat"]');
 	const record = page.locator('[data-pane="record"]');
 	const feed = chat.locator('.feed');
@@ -165,7 +165,7 @@ async function shortTable(browser: Browser, viewport: { width: number; height: n
 		data: { last_read_post_id: posts[posts.length - 1].id },
 	});
 	const page = await aliceCtx.newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	const chat = page.locator('[data-pane="chat"]');
 	const record = page.locator('[data-pane="record"]');
 	const feed = chat.locator('.feed');
@@ -868,7 +868,7 @@ test('844x390: a jump from the unread divider to a post near the foot leaves the
 }) => {
 	const { ctx, bobCtx, gameID, page, record, feed } = await longHistory(browser, LAND, { planLate: true });
 	await send(bobCtx.request, gameID, 'after', 4);
-	await page.reload();
+	await reloadTable(page);
 	await openPane(page, 'Chat');
 	await expect(feed.getByText('after-3')).toBeAttached();
 	await page.waitForTimeout(2600);
@@ -947,7 +947,7 @@ test('phone: the post that ends a scene, folded into one line, is read at the fo
 	await reset.dispose();
 	const aliceCtx = await playerContext(browser, 'alice', { viewport: PHONE });
 	const page = await aliceCtx.newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	const feed = page.locator('[data-pane="chat"] .feed');
 	await openPane(page, 'Chat');
 	await page.waitForTimeout(500);
@@ -996,7 +996,7 @@ test('three columns: unread posts that fit on the screen are read once the chat 
 	const before = await read(aliceCtx, gameID);
 	expect(before.marker).toBeLessThan(before.newest);
 	const page = await aliceCtx.newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	const feed = page.locator('[data-pane="chat"] .feed');
 	await openPane(page, 'Chat');
 	await expect(feed.getByText('short-2')).toBeVisible();

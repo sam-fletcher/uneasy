@@ -148,6 +148,7 @@ test('archived tables sit in a shut group that opens, and stays open over a refe
 	await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
 	// Shut again on the next visit: nothing is remembered.
+	// eslint-disable-next-line no-restricted-syntax -- the profile page, not a table
 	await page.reload();
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 });
@@ -187,6 +188,7 @@ test('the app-icon badge is the number of tables waiting on you', async ({ page 
 	await expect.poll(badge).toEqual([2]);
 
 	allQuiet = true;
+	// eslint-disable-next-line no-restricted-syntax -- the profile page, not a table
 	await page.reload();
 	await expect.poll(badge).toEqual(['cleared']);
 });
@@ -228,6 +230,7 @@ test('unread chat shows as "N unread" on the row it belongs to, and no other', a
 	}
 	await otherCtx.close();
 
+	// eslint-disable-next-line no-restricted-syntax -- the profile page, not a table
 	await page.reload();
 	await expect(page.locator(`a[href="/table/${mine.id}"]`)).toContainText('2 unread');
 	const finishedRow = page.locator(`a[href="/table/${done.id}"]`);

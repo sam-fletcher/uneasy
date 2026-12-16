@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // The player row under the title bar (PlayerRow.svelte), checked in a real
@@ -27,7 +27,7 @@ async function openRow(browser: Browser, viewport: { width: number; height: numb
 	const { game_id: tableId } = await seed.json();
 	track(tableId);
 	const page = await ctx.newPage();
-	await page.goto(`/table/${tableId}`);
+	await visitTable(page, tableId);
 	await expect(page.locator('nav[aria-label="Players"] [data-player-id]').first()).toBeVisible();
 	return { ctx, page };
 }

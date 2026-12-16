@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, stepHeading } from './helpers';
+import { cleanupGameAfterEach, expectHeading, stepHeading, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import { expectRollOpen } from './helpers/roll_open';
 
@@ -109,7 +109,7 @@ async function setUp(
 }
 
 async function openTables(t: Table) {
-	await Promise.all([t.alice.page.goto(`/table/${t.gameID}`), t.bob.page.goto(`/table/${t.gameID}`)]);
+	await Promise.all([visitTable(t.alice.page, t.gameID), visitTable(t.bob.page, t.gameID)]);
 }
 
 async function activeRoll(api: APIRequestContext, gameID: number): Promise<RollRow> {
@@ -191,6 +191,18 @@ test('spread propaganda mar: pre-roll, Buffet, capped stepper picks, break-yours
 	await expect(alice.page.getByText('Spread your message')).toBeVisible({ timeout: 10_000 });
 	await expectHeading(bob.page, 'Waiting on alice. State the message');
 	await expect(bob.page.locator('.pre-roll')).toHaveCount(1); // alice's own step, as a copy
+
+	// ── What bob's page draws of the secret, while its holding is alive ──
+	// His retinue view of alice's holding says a secret exists and not what it says. This is the check on
+	// the page: a destroyed asset draws no secrets at all (RetinueView), so after the break it would pass
+	// whatever bob had been sent.
+	await bob.page.getByRole('button', { name: /^View alice's retinue/ }).click();
+	const retinue = bob.page.getByRole('dialog');
+	await retinue.getByText(holding.name).first().click();
+	await expect(retinue.getByText('1 secret, hidden from you')).toBeVisible();
+	expect((await bob.page.content()).includes(SECRET), "secret text rendered in a bystander's page").toBe(false);
+	await bob.page.goBack(); // the phone's spelling of the sheet's close button
+	await expect(bob.page.getByRole('dialog')).toHaveCount(0);
 
 	// The server refuses a choice before the dice are cast.
 	const early = await alice.ctx.request.post(`/api/plans/${t.planID}/make-choice`, {
@@ -302,9 +314,7 @@ test('spread propaganda mar: pre-roll, Buffet, capped stepper picks, break-yours
 	// The break itself is public: the table is told an asset was torn, never what
 	// was written under it.
 	expect(bobSees, 'the break is logged for the table').toContain('broke their own');
-	await bob.page.reload();
-	await bob.page.waitForLoadState('networkidle');
-	expect((await bob.page.content()).includes(SECRET), "secret text rendered in a bystander's page").toBe(false);
+	// (The page's own check is above, while the holding was alive.)
 });
 
 test('spread propaganda make: no Apply gate, the artifact + changes are one step, the others wait on it', async ({

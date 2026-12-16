@@ -820,6 +820,7 @@ test('the draft draws no finished line for its picks, at 0, 2 and 4 picks', asyn
 
 	await expect(draft(pages[first])).toContainText('0 of 4 picked.');
 	await expect(draft(pages[first]).locator('.done-step')).toHaveCount(0);
+	await expect(draft(pages.carol)).toContainText('0 of 4 picked.'); // her page has drawn the draft first
 	await expect(draft(pages.carol).locator('.done-step')).toHaveCount(0);
 
 	await H.draftWants(f, { alice: [...wants.alice], bob: [...wants.bob] }, 2);
@@ -846,6 +847,7 @@ test('the draft draws no finished line for its picks, at 0, 2 and 4 picks', asyn
 	await H.call(f.api[first], 'post', `/api/plans/${f.demandID}/draft-choice`, { option: wants[first][1] });
 	await H.call(f.api[second], 'post', `/api/plans/${f.demandID}/draft-choice`, { option: wants[second][1] });
 	for (const page of [pages[first], pages[second], pages.carol]) {
+		await expect(stepHeading(page)).not.toContainText('Draft pick'); // the step has moved on, so there is a page to read
 		await expect(page.locator('.done-step', { hasText: ' picked ' })).toHaveCount(0);
 	}
 });

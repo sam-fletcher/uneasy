@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // Resilience specs for the asynchronous play-by-post model: players close
@@ -28,7 +28,7 @@ async function setupAliceAndBob(browser: Browser) {
 
 	const alicePage = await aliceCtx.newPage();
 	const bobPage = await bobCtx.newPage();
-	await Promise.all([alicePage.goto(`/table/${game.id}`), bobPage.goto(`/table/${game.id}`)]);
+	await Promise.all([visitTable(alicePage, game.id), visitTable(bobPage, game.id)]);
 	return { aliceCtx, bobCtx, alicePage, bobPage, gameID: game.id };
 }
 
@@ -50,7 +50,7 @@ test('reload preserves chat history and re-subscribes to live updates', async ({
 
 	// Bob refreshes — full page nav, fresh WebSocket subscription, fresh
 	// history fetch from /api/tables/{id}/posts.
-	await bobPage.goto(`/table/${gameID}`);
+	await visitTable(bobPage, gameID);
 
 	const bobChat = bobPage.getByRole('complementary', { name: 'Chat' });
 	await expect(bobChat).toBeVisible();

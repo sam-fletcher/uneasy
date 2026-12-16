@@ -141,6 +141,7 @@ test('a roll open before its plan panel loads keeps the draft when it moves into
 		if (body.includes('Restate your methods of research')) await gate;
 		await route.fulfill({ response: res, body });
 	});
+	// eslint-disable-next-line no-restricted-syntax -- the panel's code is held until this spec releases it, so the table is not meant to finish drawing (visitTable waits for it)
 	await bob.page.goto(`/table/${t.gameID}`);
 
 	// Before the card: the roll draws itself, with the one heading.

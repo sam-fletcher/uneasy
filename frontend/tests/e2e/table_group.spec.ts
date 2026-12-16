@@ -1,5 +1,5 @@
 import { test, expect, type Browser } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // The column group (owner, 2026-12-11): the title bar and the player row are as
@@ -34,7 +34,7 @@ async function openTable(browser: Browser, width: number) {
 	const { game_id: tableId } = await seed.json();
 	track(tableId);
 	const page = await ctx.newPage();
-	await page.goto(`/table/${tableId}`);
+	await visitTable(page, tableId);
 	await expect(page.locator('.title-bar .home')).toBeVisible();
 	return { ctx, page };
 }

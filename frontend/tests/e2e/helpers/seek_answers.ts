@@ -8,6 +8,7 @@ import {
 } from '@playwright/test';
 import { E2E } from '../baseUrl';
 import { expectRollOpen } from './roll_open';
+import { visitTable } from '../helpers';
 
 // Shared setup for the Seek Answers regression specs: a three-player main event
 // with alice's Seek Answers on the current row, one browser context per player
@@ -91,7 +92,7 @@ export async function setUp(
 }
 
 export async function openTables(t: Table) {
-	await Promise.all([t.alice, t.bob, t.carol].map((p) => p.page.goto(`/table/${t.gameID}`)));
+	await Promise.all([t.alice, t.bob, t.carol].map((p) => visitTable(p.page, t.gameID)));
 }
 
 export async function activeRoll(api: APIRequestContext, gameID: number): Promise<RollRow> {

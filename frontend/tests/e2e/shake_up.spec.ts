@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, stepHeading, tableTitle } from './helpers';
+import { cleanupGameAfterEach, expectHeading, stepHeading, tableTitle, visitTable } from './helpers';
 import { paint, playShakeUpToEnd, playerContext, resolveToken, seedGame } from './helpers/endgame';
 
 // The Shake-Up and the end of the game, read at phone width.
@@ -40,7 +40,7 @@ test('the seeded Shake-Up board loads for every seat, with no error fallback', a
 	const rollerOnTheClock = new RegExp(`View ${rollerName}'s retinue( \\(you\\))? — (your|their) move`);
 	for (const name of Object.keys(ctxs)) {
 		const page = await ctxs[name].newPage();
-		await page.goto(`/table/${seeded.game_id}`);
+		await visitTable(page, seeded.game_id);
 		await expect(tableTitle(page), `${name} sees the Shake-Up`).toContainText('Shake-Up');
 		// The Players bar names the roller only once the view has fetched the
 		// Shake-Up state, so that is the sign the board has drawn. If the view threw
@@ -73,7 +73,7 @@ async function openShakeUp(browser: import('@playwright/test').Browser, tokens: 
 	const pages: Record<string, Page> = {};
 	for (const n of Object.keys(ctxs)) {
 		pages[n] = await ctxs[n].newPage();
-		await pages[n].goto(`/table/${seeded.game_id}`);
+		await visitTable(pages[n], seeded.game_id);
 	}
 	const close = () => Promise.all(Object.values(ctxs).map((c) => c.close()));
 	return { id: seeded.game_id, pages, ctxs, spenderName, reactorNames, close };
@@ -389,7 +389,7 @@ test('the ended screen is "Final standings": one heading, no who-line, and the r
 	// Mid-game the seeded retinues hold assets one tear from destruction, so the chips carry the
 	// red at-risk badge. That is what makes the assertion after the end bite.
 	const during = await ctxs.alice.newPage();
-	await during.goto(`/table/${seeded.game_id}`);
+	await visitTable(during, seeded.game_id);
 	await expect(
 		during.getByRole('navigation', { name: 'Players' }).locator('.corner-mark[data-tone="act"]'),
 	).not.toHaveCount(0);
@@ -398,7 +398,7 @@ test('the ended screen is "Final standings": one heading, no who-line, and the r
 	await playShakeUpToEnd((n) => ctxs[n].request, seeded.game_id, seeded.players);
 
 	const page = await ctxs.alice.newPage();
-	await page.goto(`/table/${seeded.game_id}`);
+	await visitTable(page, seeded.game_id);
 	await expect(tableTitle(page)).toHaveText('Game over');
 
 	// One heading, the table page's, with no who-line (nobody is owed anything), and

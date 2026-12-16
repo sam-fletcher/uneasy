@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { cleanupGameAfterEach, expectHeading } from './helpers';
+import { cleanupGameAfterEach, expectHeading, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // Second multi-context spec: alice is already on the table page when bob
@@ -42,7 +42,7 @@ test("bob joining is reflected on alice's open table page", async ({ browser }) 
 	// (proxy for "WebSocket subscription is live"). Before bob joins her
 	// own name is the only member shown.
 	const alicePage = await aliceCtx.newPage();
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 	// The member chip is a button with aria-label "View {name}'s retinue".
 	// Scoping to that role avoids matching the join code or other places
 	// where the username might appear.

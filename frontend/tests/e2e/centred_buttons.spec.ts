@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type BrowserContext, type Locator } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, visitTable } from './helpers';
 import { playerContext } from './helpers/endgame';
 import { closeContextsAfterEach, openAll, seedWarGame, warAtCostRow } from './helpers/make_war';
 import * as sa from './helpers/seek_answers';
@@ -61,7 +61,7 @@ test("a scene's Begin Scene and End Scene are centred", async ({ browser }) => {
 	opened.push(ctx);
 	expect((await ctx.request.post('/api/dev/login?username=alice')).ok()).toBeTruthy();
 	const page = await ctx.newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 
 	await expectCentred(page.getByRole('button', { name: 'Begin Scene' }));
 
@@ -109,7 +109,7 @@ test('the lobby: Start stays beside Invite, and is centred once the table is ful
 	};
 	await join('bob');
 	const page = await aliceCtx.newPage();
-	await page.goto(`/table/${game.id}`);
+	await visitTable(page, game.id);
 	const start = page.getByRole('button', { name: 'Start Prologue' });
 
 	// A hand-made row: the main button with a second one beside it.
@@ -151,7 +151,7 @@ test('the claim sheet’s buttons stay where they are, a lone one included', asy
 	expect(started.ok(), `start prologue: ${await started.text()}`).toBeTruthy();
 
 	const page = await alice!.newPage();
-	await page.goto(`/table/${game.id}`);
+	await visitTable(page, game.id);
 	await page.getByRole('button', { name: /^Hailing From/ }).click();
 	await page.locator('[data-tile-key^="hailing_from::"]').first().click();
 	await page.getByRole('button', { name: 'Claim this tile' }).click();

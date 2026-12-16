@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, expectWaitingOn, stepHeading } from './helpers';
+import { cleanupGameAfterEach, expectHeading, expectWaitingOn, stepHeading, visitTable } from './helpers';
 import { expectRollOpen } from './helpers/roll_open';
 import { E2E } from './baseUrl';
 import { playTurnScene } from './helpers/turn_scene';
@@ -162,7 +162,7 @@ async function openPages(browser: import('@playwright/test').Browser, f: Fixture
 		opened.push(closer(c));
 		await c.request.post(`/api/dev/login?username=${n}`);
 		pages[n] = await c.newPage();
-		await pages[n].goto(`/table/${f.gameID}`);
+		await visitTable(pages[n], f.gameID);
 	}
 	return pages;
 }

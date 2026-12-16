@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, openTones, tableTitle } from './helpers';
+import { cleanupGameAfterEach, openTones, tableTitle, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // "Anyone can raise a tone; only the player who raised it can lower it"
@@ -35,13 +35,13 @@ async function setup(browser: Browser) {
 	expect(join.ok(), 'bob joins by code').toBeTruthy();
 
 	const alice = await aliceCtx.newPage();
-	await alice.goto(`/table/${game.id}`);
+	await visitTable(alice, game.id);
 	await expect(tableTitle(alice)).toBeVisible();
 	await openTones(alice);
 	/** Bob's own page, for the specs where both players tap. */
 	const openBob = async () => {
 		const bob = await bobCtx.newPage();
-		await bob.goto(`/table/${game.id}`);
+		await visitTable(bob, game.id);
 		await expect(tableTitle(bob)).toBeVisible();
 		await openTones(bob);
 		return bob;

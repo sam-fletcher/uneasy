@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type APIRequestContext } from './fixtures';
-import { afterTwoFrames, cleanupGameAfterEach, openPane } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, openPane, visitTable, reloadTable } from './helpers';
 import { E2E } from './baseUrl';
 import { playTurnScene } from './helpers/turn_scene';
 
@@ -86,7 +86,7 @@ test('alice sends a chat message; bob sees it live', async ({ browser }) => {
 	// so each carries the right session cookie.
 	const alicePage = await aliceCtx.newPage();
 	const bobPage = await bobCtx.newPage();
-	await Promise.all([alicePage.goto(`/table/${tableId}`), bobPage.goto(`/table/${tableId}`)]);
+	await Promise.all([visitTable(alicePage, tableId), visitTable(bobPage, tableId)]);
 
 	// The chat panel is rendered with aria-label="Chat" on desktop. Wait for
 	// bob's panel to mount and his WebSocket subscription to be live before
@@ -133,7 +133,7 @@ test('catch-up: messages sent while away light the Chat tab and show the "N new"
 	// screen, so there is no closed state to put a dot on. See feedback_mobile_first.
 	const alicePage = await aliceCtx.newPage();
 	await alicePage.setViewportSize({ width: 390, height: 844 });
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 
 	const chatTab = alicePage.getByRole('navigation', { name: 'Panes' }).getByRole('button', { name: 'Chat' });
 	await expect(chatTab.getByRole('img', { name: 'new messages' })).toBeVisible();
@@ -183,7 +183,7 @@ test('scroll-up pagination: older posts outside the initial window load on deman
 	await sendMessages(bobCtx.request, tableId, 'newmsg', 120);
 
 	const alicePage = await aliceCtx.newPage();
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 	const aliceChat = alicePage.getByRole('complementary', { name: 'Chat' });
 	await expect(aliceChat).toBeVisible();
 	const feed = aliceChat.locator('.feed');
@@ -219,7 +219,7 @@ test('scrolled away from the bottom is not yanked back when a new message arrive
 	await sendMessages(bobCtx.request, tableId, 'seed', 40);
 
 	const alicePage = await aliceCtx.newPage();
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 	const aliceChat = alicePage.getByRole('complementary', { name: 'Chat' });
 	await expect(aliceChat).toBeVisible();
 	const feed = aliceChat.locator('.feed');
@@ -289,7 +289,7 @@ test('hide edits switch: hides a Trace rename post, keeps a Default take post vi
 	expect(takeRes.ok(), `take failed: ${await takeRes.text()}`).toBeTruthy();
 
 	const alicePage = await aliceCtx.newPage();
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 	const aliceChat = alicePage.getByRole('complementary', { name: 'Chat' });
 	await expect(aliceChat).toBeVisible();
 	const feed = aliceChat.locator('.feed');
@@ -344,7 +344,7 @@ test('jumping to a plan outside the loaded window enters history mode; Return to
 	// Default Playwright viewport (1280x720) is three columns (from 1112px), so
 	// the Public Record is a column beside the chat and needs no tap to open.
 	const alicePage = await aliceCtx.newPage();
-	await alicePage.goto(`/table/${gameID}`);
+	await visitTable(alicePage, gameID);
 	const aliceChat = alicePage.getByRole('complementary', { name: 'Chat' });
 	await expect(aliceChat).toBeVisible();
 	await expect(aliceChat.getByText('alice prepared Host Festivity')).toHaveCount(0);
@@ -416,7 +416,7 @@ test('scene container: single chronology, collapses once ended and read, expands
 
 	const alicePage = await aliceCtx.newPage();
 	await alicePage.setViewportSize({ width: 390, height: 844 }); // mobile-first
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 	await openPane(alicePage, 'Chat');
 	const chat = alicePage.locator('[aria-label="Chat"]');
 	await expect(chat).toBeVisible();
@@ -461,7 +461,7 @@ test('scene container: single chronology, collapses once ended and read, expands
 	const afterBody = 'the scene is over now';
 	await bobCtx.request.post(`/api/tables/${tableId}/posts`, { data: { body: afterBody } });
 
-	await alicePage.reload();
+	await reloadTable(alicePage);
 	await openPane(alicePage, 'Chat');
 	const chat2 = alicePage.locator('[aria-label="Chat"]');
 	const header2 = chat2.locator('.scene-header');
@@ -516,7 +516,7 @@ test('scene container renders in the always-open desktop chat column', async ({ 
 	// Default Playwright viewport (1280x720) is three columns; the chat is
 	// docked on the right, with no tab to tap.
 	const alicePage = await aliceCtx.newPage();
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 	const aliceChat = alicePage.getByRole('complementary', { name: 'Chat' });
 	await expect(aliceChat).toBeVisible();
 
@@ -529,7 +529,7 @@ test('scene container renders in the always-open desktop chat column', async ({ 
 	const markerID = await newestPostID(aliceCtx.request, tableId);
 	await aliceCtx.request.put(`/api/tables/${tableId}/read-marker`, { data: { last_read_post_id: markerID } });
 
-	await alicePage.reload();
+	await reloadTable(alicePage);
 	const header2 = aliceChat.locator('.scene-header');
 	await expect(header2).not.toBeDisabled();
 	await expect(aliceChat.getByText('quiet down at the docks')).toHaveCount(0);
@@ -597,7 +597,7 @@ test("plan-scene: a festivity renders both players' in-character posts inside on
 
 	const alicePage = await aliceCtx.newPage();
 	await alicePage.setViewportSize({ width: 390, height: 844 }); // mobile-first
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 	await openPane(alicePage, 'Chat');
 	const chat = alicePage.locator('[aria-label="Chat"]');
 	await expect(chat).toBeVisible();
@@ -681,7 +681,7 @@ test("a plan's resolution is a header row that folds: name, preparer's shape, st
 
 	const alicePage = await aliceCtx.newPage();
 	await alicePage.setViewportSize({ width: 375, height: 812 }); // mobile-first
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 	await openPane(alicePage, 'Chat');
 	const chat = alicePage.locator('[aria-label="Chat"]');
 
@@ -734,7 +734,7 @@ test('the dot on the Chat column name clears once new messages have been seen', 
 
 	const alicePage = await aliceCtx.newPage();
 	await alicePage.setViewportSize({ width: 1280, height: 800 }); // three columns
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 	const chat = alicePage.getByRole('complementary', { name: 'Chat' });
 	// The column name carries the same blue dot as the tab would, and no number.
 	const name = chat.locator('.pane-name');
@@ -786,7 +786,7 @@ test('switching tabs does not mark unread chat as read; reaching the bottom does
 	await alicePage.clock.install(); // before the page loads, so the read-report wait is on it
 	const reports = countReadReports(alicePage);
 	await alicePage.setViewportSize({ width: 375, height: 812 });
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 	const tabs = alicePage.getByRole('navigation', { name: 'Panes' });
 	const chatTab = tabs.getByRole('button', { name: 'Chat' });
 	await expect(chatTab.getByRole('img', { name: 'new messages' })).toBeVisible();
@@ -851,7 +851,7 @@ test('the "Speaking as" list closes on Escape and on a tap outside', async ({ br
 
 	const alicePage = await aliceCtx.newPage();
 	await alicePage.setViewportSize({ width: 375, height: 812 });
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 	await openPane(alicePage, 'Chat');
 	const chat = alicePage.locator('[aria-label="Chat"]');
 	const picker = chat.getByRole('button', { name: /Speaking as/ });
@@ -917,7 +917,7 @@ test('a non-focus player who controls a peer in the scene gets the "Speaking as"
 
 	const bobPage = await bobCtx.newPage();
 	await bobPage.setViewportSize({ width: 375, height: 812 });
-	await bobPage.goto(`/table/${tableId}`);
+	await visitTable(bobPage, tableId);
 	await openPane(bobPage, 'Chat');
 	const chat = bobPage.locator('[aria-label="Chat"]');
 	const picker = chat.getByRole('button', { name: /Speaking as/ });
@@ -955,7 +955,7 @@ test('Send is greyed out until there is text, and the keyboard never opens on it
 	await devLogin(aliceCtx.request, 'alice');
 	const alicePage = await aliceCtx.newPage();
 	await alicePage.setViewportSize({ width: 375, height: 812 }); // mobile-first
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 	await openPane(alicePage, 'Chat');
 	const chat = alicePage.locator('[aria-label="Chat"]');
 	const box = chat.getByPlaceholder('Write a message…');
@@ -1012,7 +1012,7 @@ test('composer keeps focus after sending, via Enter and via the Send button', as
 
 	const alicePage = await aliceCtx.newPage();
 	await alicePage.setViewportSize({ width: 390, height: 844 }); // mobile-first
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 	await openPane(alicePage, 'Chat');
 	const chat = alicePage.locator('[aria-label="Chat"]');
 	await expect(chat).toBeVisible();
@@ -1066,7 +1066,7 @@ test('a failed send restores the text, but never clobbers a draft typed while in
 		});
 	});
 
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 	await openPane(alicePage, 'Chat');
 	const chat = alicePage.locator('[aria-label="Chat"]');
 	await expect(chat).toBeVisible();
@@ -1151,13 +1151,13 @@ test('alice pings bob from the @ list: bob gets the red dot and the marked post'
 
 	const bobPage = await bobCtx.newPage();
 	await bobPage.setViewportSize({ width: 375, height: 812 });
-	await bobPage.goto(`/table/${tableId}`); // opens on Play: the Chat tab is what carries the dot
+	await visitTable(bobPage, tableId); // opens on Play: the Chat tab is what carries the dot
 	const chatTab = bobPage.locator('.pane-tab[data-pane="chat"]');
 	await expect(chatTab).toBeVisible();
 
 	const alicePage = await aliceCtx.newPage();
 	await alicePage.setViewportSize({ width: 375, height: 812 });
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 	await openPane(alicePage, 'Chat');
 	const chat = alicePage.locator('[aria-label="Chat"]');
 	const box = chat.getByPlaceholder('Write a message…');
@@ -1212,13 +1212,13 @@ test("a peer's Says and Does posts render as drawn, and the typing line names th
 	const { tableId, aliceCtx, bobCtx, aliceMC } = await seedPeerScene(browser);
 	const bobPage = await bobCtx.newPage();
 	await bobPage.setViewportSize({ width: 375, height: 812 });
-	await bobPage.goto(`/table/${tableId}`);
+	await visitTable(bobPage, tableId);
 	await openPane(bobPage, 'Chat');
 	const bobChat = bobPage.locator('[aria-label="Chat"]');
 
 	const alicePage = await aliceCtx.newPage();
 	await alicePage.setViewportSize({ width: 375, height: 812 });
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 	await openPane(alicePage, 'Chat');
 	const chat = alicePage.locator('[aria-label="Chat"]');
 	const box = chat.getByPlaceholder('Write a message…');
@@ -1270,7 +1270,7 @@ test("the @ list as a peer names the scene's other peers and greys out one nobod
 	const { tableId, aliceCtx, bobCtx, bobMC, aliceMC } = await seedPeerScene(browser);
 	const alicePage = await aliceCtx.newPage();
 	await alicePage.setViewportSize({ width: 375, height: 812 });
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 	await openPane(alicePage, 'Chat');
 	const chat = alicePage.locator('[aria-label="Chat"]');
 	const box = chat.getByPlaceholder('Write a message…');
@@ -1325,7 +1325,7 @@ test('Escape closes the @ list only for that "@": a send, or the "@" going away,
 	await devLogin(aliceCtx.request, 'alice');
 	const page = await aliceCtx.newPage();
 	await page.setViewportSize({ width: 375, height: 812 });
-	await page.goto(`/table/${tableId}`);
+	await visitTable(page, tableId);
 	await openPane(page, 'Chat');
 	const chat = page.locator('[aria-label="Chat"]');
 	const box = chat.getByPlaceholder('Write a message…');
@@ -1386,7 +1386,7 @@ async function chatPage(
 	if (clock) await page.clock.install();
 	const reports = countReadReports(page);
 	await page.setViewportSize({ width: 375, height: 812 });
-	await page.goto(`/table/${tableId}`);
+	await visitTable(page, tableId);
 	await openPane(page, 'Chat');
 	return { ctx, page, chat: page.locator('[aria-label="Chat"]'), reports };
 }
@@ -1781,13 +1781,13 @@ test("editing a peer's Says: the persona stays, the voice may change, the grey f
 	const { tableId, aliceCtx, bobCtx, aliceMC } = await seedPeerScene(browser);
 	const alicePage = await aliceCtx.newPage();
 	await alicePage.setViewportSize({ width: 375, height: 812 });
-	await alicePage.goto(`/table/${tableId}`);
+	await visitTable(alicePage, tableId);
 	await openPane(alicePage, 'Chat');
 	const chat = alicePage.locator('[aria-label="Chat"]');
 	const box = chat.getByPlaceholder('Write a message…');
 	const bobPage = await bobCtx.newPage();
 	await bobPage.setViewportSize({ width: 375, height: 812 });
-	await bobPage.goto(`/table/${tableId}`);
+	await visitTable(bobPage, tableId);
 	await openPane(bobPage, 'Chat');
 	const bobChat = bobPage.locator('[aria-label="Chat"]');
 

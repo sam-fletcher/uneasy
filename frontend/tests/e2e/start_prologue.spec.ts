@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { cleanupGameAfterEach, tableTitle } from './helpers';
+import { cleanupGameAfterEach, tableTitle, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // First game-flow spec: lobby → prologue transition driven by the
@@ -29,7 +29,7 @@ test('facilitator starts prologue; non-facilitator sees the phase change live', 
 
 	const alicePage = await aliceCtx.newPage();
 	const bobPage = await bobCtx.newPage();
-	await Promise.all([alicePage.goto(`/table/${game.id}`), bobPage.goto(`/table/${game.id}`)]);
+	await Promise.all([visitTable(alicePage, game.id), visitTable(bobPage, game.id)]);
 
 	// Sanity: both clients render the lobby. The title bar says so.
 	await expect(tableTitle(alicePage)).toHaveText('Lobby');

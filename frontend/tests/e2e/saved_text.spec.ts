@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, openTones } from './helpers';
+import { cleanupGameAfterEach, openTones, visitTable, reloadTable } from './helpers';
 import {
 	claimTile,
 	completePeerSteps,
@@ -33,7 +33,7 @@ test('the claim sheet keeps what was typed when it is closed, and after a reload
 	await over(carol, 'In the Mountains');
 
 	const page = bob.page;
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	const sheet = page.locator('.modal-sheet');
 	const openClaim = async (tile: string) => {
 		const grid = page.getByRole('button', { name: /^Hailing From/ });
@@ -70,7 +70,7 @@ test('the claim sheet keeps what was typed when it is closed, and after a reload
 	await expect(assetName).toHaveValue('');
 	await close.click();
 
-	await page.reload();
+	await reloadTable(page);
 	await openClaim('far_away');
 	await expect(assetName).toHaveValue('The Old Port');
 	await takeStep.locator('.step-header').click();
@@ -102,14 +102,14 @@ test('a preparation note survives a reload, stays on its own plan, and is forgot
 	track(g.gameID);
 	await runScene(g);
 	const alice = await g.ctx.alice.newPage();
-	await alice.goto(`/table/${g.gameID}`);
+	await visitTable(alice, g.gameID);
 
 	const row = (name: string) => alice.getByText(name, { exact: true });
 	const notes = alice.getByPlaceholder('How are you planning to take them into your retinue?');
 	await row('Exchange Courtiers').click();
 	await notes.fill('Sweet words and a better stipend.');
 
-	await alice.reload();
+	await reloadTable(alice);
 	await row('Exchange Courtiers').click();
 	await expect(notes).toHaveValue('Sweet words and a better stipend.');
 	await notes.scrollIntoViewIfNeeded();
@@ -137,7 +137,7 @@ test('a new peer’s name and title survive a reload; a custom tone sent without
 	await claimTile(last.ctx.request, gameID, last.id, 'hailing_from', 'The River Delta', 'last');
 
 	const page = alice.page;
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	const peerName = page.getByPlaceholder('Name your new peer asset…');
 	const wording = page.getByPlaceholder('How does this title sit on them?');
 	const title = page.locator('.title-chip').first();
@@ -147,7 +147,7 @@ test('a new peer’s name and title survive a reload; a custom tone sent without
 	await peerName.fill('Old Tamsin');
 	await wording.fill('Heretic in all but name');
 
-	await page.reload();
+	await reloadTable(page);
 	await title.click();
 	await expect(peerName).toHaveValue('Old Tamsin');
 	await expect(wording).toHaveValue('Heretic in all but name');
@@ -164,7 +164,7 @@ test('a new peer’s name and title survive a reload; a custom tone sent without
 	const topic = page.getByPlaceholder('Add a custom topic…');
 	await openTones(page);
 	await topic.fill('Drowning');
-	await page.reload();
+	await reloadTable(page);
 	await openTones(page);
 	await expect(topic).toHaveValue('Drowning');
 	await page.getByRole('button', { name: 'Add', exact: true }).click();

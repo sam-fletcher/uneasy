@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading } from './helpers';
+import { cleanupGameAfterEach, expectHeading, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import { claimTile } from './helpers/prologue_claim';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
@@ -94,7 +94,7 @@ test("the Prologue's choosing copy: a watcher with push off or blocked gets the 
 	] as const) {
 		await claimTile(ctx.request, gameID, who, 'hailing_from', tile.name, tile.id);
 	}
-	await Promise.all(pages.map((p) => p.goto(`/table/${gameID}`)));
+	await Promise.all(pages.map((p) => visitTable(p, gameID)));
 
 	// Whoever the game waits on is the chooser; the two who have claimed watch.
 	const sheets = await (await ctxs[0].request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
@@ -154,7 +154,7 @@ test('where the browser can do no push at all, the Profile has nothing to offer:
 		bob: 'unsupported',
 		carol: 'unsupported',
 	});
-	await Promise.all(pages.map((p) => p.goto(`/table/${gameID}`)));
+	await Promise.all(pages.map((p) => visitTable(p, gameID)));
 	await expect(pages[0].locator('[data-watching]').first()).toBeAttached();
 	await pages[0].waitForTimeout(500);
 	for (const p of pages) await expect(row(p)).toHaveCount(0);
@@ -171,7 +171,7 @@ test('a main-event copy: bob watches alice prepare a plan; alice, the actor, get
 	const alice = await g.ctx.alice.newPage();
 	const bob = await g.ctx.bob.newPage();
 	const carol = await g.ctx.carol.newPage();
-	for (const p of [alice, bob, carol]) await p.goto(`/table/${g.gameID}`);
+	for (const p of [alice, bob, carol]) await visitTable(p, g.gameID);
 
 	await alice.getByText('Exchange Courtiers', { exact: true }).click();
 	const bobsCopy = bob.getByRole('button', { name: /Exchange Courtiers/ }).first();
@@ -240,7 +240,7 @@ test('the row stays through a hand-off too slow to draw as one, and leaves at on
 	let gap = 0;
 	for (const p of [bob, carol]) {
 		await slowRowState(p, () => gap);
-		await p.goto(`/table/${g.gameID}`);
+		await visitTable(p, g.gameID);
 	}
 	const post = async (path: string, data: unknown) => {
 		const res = await g.ctx.alice.request.post(path, { data });

@@ -1,6 +1,13 @@
 import { test, expect, request as pwRequest, type BrowserContext, type Page } from './fixtures';
 import { E2E } from './baseUrl';
-import { afterTwoFrames, cleanupGameAfterEach, stepHeading, expectWaitingOn, waitingOnNames } from './helpers';
+import {
+	afterTwoFrames,
+	cleanupGameAfterEach,
+	stepHeading,
+	expectWaitingOn,
+	waitingOnNames,
+	visitTable,
+} from './helpers';
 import { expectFadeSound } from './helpers/fadeAudit';
 import { slowRowState } from './helpers/stepFrames';
 import {
@@ -94,7 +101,7 @@ test('declaring war: enemies and a casus belli are both required, and the declar
 	const g = await game(browser);
 	await runScene(g);
 	const alice = await g.ctx.alice.newPage();
-	await alice.goto(`/table/${g.gameID}`);
+	await visitTable(alice, g.gameID);
 
 	await alice.getByText('Make War', { exact: true }).click();
 	const prepare = alice.getByRole('button', { name: 'Prepare Make War' });
@@ -735,7 +742,15 @@ test('surrender: a side with an ally left keeps the war going and the surrendere
 
 	const { alice, bob, carol } = await openAll(g);
 	await expect(bob.getByText('Spoils of war', { exact: true })).toBeVisible();
-	await expect(alice.getByText("bob is choosing one of carol's assets to take.")).toHaveCount(0); // war still active: no ended-war note
+	await expectWaitingOn(alice, ['bob'], 'alice'); // alice's page has the step first
+	// The ended-war note names another player's claim, and the step above is drawn as bob (the claimant), whose own
+	// claim it leaves out: alice's step can't show it either way. Her war sheet is drawn as herself, so check there.
+	await alice.getByRole('button', { name: /war on/ }).click();
+	const sheet = alice.getByRole('dialog');
+	await expect(sheet.getByText(/^Under\s+way\s+since\s+row/)).toBeVisible();
+	await expect(sheet.getByText("bob is choosing one of carol's assets to take.")).toHaveCount(0); // war still active: no ended-war note
+	await alice.goBack();
+	await expect(alice.getByRole('dialog')).toHaveCount(0);
 	await expect(carol.getByText('surrendered, row 5')).toBeVisible();
 	await expectWaitingOn(alice, ['bob'], 'alice');
 });
@@ -1156,7 +1171,7 @@ test('cost of battle: an outsider’s Join pick and payment survive the payer ch
 
 	const carol = await g.ctx.carol.newPage();
 	const held = await slowRowState(carol, 2500);
-	await carol.goto(`/table/${g.gameID}`);
+	await visitTable(carol, g.gameID);
 	await expect(carol.getByText('To pay this row, in order')).toBeVisible();
 
 	// carol picks a side and a payment, sending nothing.
@@ -1205,7 +1220,7 @@ test('cost of battle: an outsider’s payment is dropped when its note is torn, 
 	const g = await game(browser);
 	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
 	const carol = await g.ctx.carol.newPage();
-	await carol.goto(`/table/${g.gameID}`);
+	await visitTable(carol, g.gameID);
 
 	await carol.getByRole('button', { name: 'Join alice', exact: true }).click();
 	const pay = carol.getByRole('group', { name: 'Your payment against bob' });
@@ -1280,7 +1295,7 @@ test('cost of battle: a payer whose tab slept through the last payment gets thei
 	expect(await frontPayer(g)).toBe('bob');
 	const alice = await g.ctx.alice.newPage();
 	const socket = await sleepySocket(alice);
-	await alice.goto(`/table/${g.gameID}`);
+	await visitTable(alice, g.gameID);
 	await expect(stepHeading(alice)).toContainText('bob');
 	await expect(alice.locator('.owed-line')).toHaveCount(2);
 
@@ -1299,7 +1314,7 @@ test('cost of battle: an outsider’s pick survives her tab waking to a payer wh
 	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
 	const carol = await g.ctx.carol.newPage();
 	const socket = await sleepySocket(carol);
-	await carol.goto(`/table/${g.gameID}`);
+	await visitTable(carol, g.gameID);
 	await carol.getByRole('button', { name: 'Join alice', exact: true }).click();
 	await carol
 		.getByRole('group', { name: 'Your payment against bob' })
@@ -1325,7 +1340,7 @@ test('cost of battle: a payment whose answer was lost leaves no error in the nex
 	const g = await game(browser);
 	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
 	const bob = await g.ctx.bob.newPage();
-	await bob.goto(`/table/${g.gameID}`);
+	await visitTable(bob, g.gameID);
 	// The server takes the payment; the answer never reaches bob.
 	await bob.route(/pay-battle-cost/, async (route) => {
 		await route.fetch();
@@ -1346,7 +1361,7 @@ test('cost of battle: an outsider’s refused Join shows beside her move, and no
 	const g = await game(browser);
 	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
 	const carol = await g.ctx.carol.newPage();
-	await carol.goto(`/table/${g.gameID}`);
+	await visitTable(carol, g.gameID);
 	await carol.route(/join-war/, (route) =>
 		route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'REFUSED BY TEST' }) }),
 	);
@@ -1376,7 +1391,7 @@ test('cost of battle: a picked asset that is leveraged elsewhere drops out of an
 	const g = await game(browser);
 	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
 	const carol = await g.ctx.carol.newPage();
-	await carol.goto(`/table/${g.gameID}`);
+	await visitTable(carol, g.gameID);
 	await carol.getByRole('button', { name: 'Join alice', exact: true }).click();
 	const pay = carol.getByRole('group', { name: 'Your payment against bob' });
 	await pay.getByRole('button', { name: 'Leverage two' }).click();
@@ -1432,7 +1447,7 @@ test('cost of battle: a copy re-reads on waking when the same player is still wa
 	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
 	const alice = await g.ctx.alice.newPage();
 	const socket = await sleepySocket(alice);
-	await alice.goto(`/table/${g.gameID}`);
+	await visitTable(alice, g.gameID);
 	await expect(alice.getByText('To pay this row, in order')).toBeVisible();
 	socket.sleep();
 	// carol joins alice's side while alice is away; bob is still the one waited on.
@@ -1457,7 +1472,7 @@ test('cost of battle: a payer who slept through paying elsewhere wakes to the vo
 	await untilBobPays(g, used);
 	const bob = await g.ctx.bob.newPage();
 	const socket = await sleepySocket(bob);
-	await bob.goto(`/table/${g.gameID}`);
+	await visitTable(bob, g.gameID);
 	await expect(costForm(bob)).toBeVisible();
 
 	// bob pays everything he owes on another device, and the next payer proposes peace: it is bob's to vote on.
@@ -1499,7 +1514,7 @@ test('cost of battle: an older page list does not wipe an outsider’s payments 
 	try {
 		await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
 		const carol = await ctx.carol.newPage();
-		await carol.goto(`/table/${g.gameID}`);
+		await visitTable(carol, g.gameID);
 		await carol.getByRole('button', { name: 'Join alice', exact: true }).click();
 		await carol.waitForTimeout(800);
 		// From here the page's own list of wars fails.
@@ -1550,7 +1565,7 @@ test('cost of battle: a failed re-read keeps the war and the pick on screen, and
 	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
 	const carol = await g.ctx.carol.newPage();
 	const socket = await sleepySocket(carol);
-	await carol.goto(`/table/${g.gameID}`);
+	await visitTable(carol, g.gameID);
 	await carol.getByRole('button', { name: 'Join alice', exact: true }).click();
 	await carol
 		.getByRole('group', { name: 'Your payment against bob' })
@@ -1582,7 +1597,7 @@ test('cost of battle: an error shown on the payer’s own screen goes when the s
 	const g = await game(browser);
 	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
 	const bob = await g.ctx.bob.newPage();
-	await bob.goto(`/table/${g.gameID}`);
+	await visitTable(bob, g.gameID);
 	// This payment never reaches the server: bob is told so, and is still the payer.
 	await bob.route(/pay-battle-cost/, (route) => route.abort());
 	const form = costForm(bob);
@@ -1606,7 +1621,7 @@ test('cost of battle: after paying one of two opponents, the next payment is not
 	await threeWayWar(g);
 	await untilBobPays(g, {});
 	const bob = await g.ctx.bob.newPage();
-	await bob.goto(`/table/${g.gameID}`);
+	await visitTable(bob, g.gameID);
 	const form = costForm(bob);
 	await form
 		.getByRole('button', { name: /^(alice|carol)$/ })
@@ -1631,7 +1646,7 @@ test('cost of battle: the row moving on takes an outsider’s pick; it does not 
 	const g = await game(browser);
 	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
 	const carol = await g.ctx.carol.newPage();
-	await carol.goto(`/table/${g.gameID}`);
+	await visitTable(carol, g.gameID);
 
 	await carol.getByRole('button', { name: 'Join alice', exact: true }).click();
 	await carol
@@ -1739,7 +1754,7 @@ async function watchSurrender(
 	expect(await frontPayer(g)).toBe('bob');
 	const alice = await g.ctx.alice.newPage();
 	const socket = await sleepySocket(alice);
-	await alice.goto(`/table/${g.gameID}`);
+	await visitTable(alice, g.gameID);
 	await expect(stepHeading(alice)).toContainText('bob');
 	await expect(alice.locator('.owed-line')).toHaveCount(2);
 	let reads = 0;

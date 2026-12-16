@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, visitTable } from './helpers';
 import { openSeededChoosing } from './helpers/prologue_claim';
 import { POINTS_VALUES as V } from '../../src/lib/prologue/pointsValues';
 
@@ -22,7 +22,7 @@ test.describe('the points on the Prologue screen', () => {
 		);
 		const page = seats.bob.page;
 		await page.setViewportSize({ width: 375, height: 812 });
-		await page.goto(`/table/${gameID}`);
+		await visitTable(page, gameID);
 
 		const titles = page.locator('.sheet-header').nth(0);
 		// The heading names the category and the tracks its cards feed, and carries no number: the

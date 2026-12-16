@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type Browser, type Page } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // Revising a secret on your own retinue (owner, 2026-12-12): a secret you may
@@ -28,7 +28,7 @@ async function playerPage(browser: Browser, name: string, gameID: number) {
 	const ctx = await browser.newContext({ baseURL: E2E, viewport: { width: 375, height: 900 } });
 	await ctx.request.post(`/api/dev/login?username=${name}`);
 	const page = await ctx.newPage();
-	await page.goto(`/table/${gameID}`);
+	await visitTable(page, gameID);
 	return { ctx, page };
 }
 

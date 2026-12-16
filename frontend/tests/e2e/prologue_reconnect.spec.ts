@@ -1,6 +1,6 @@
 import { test, expect, type Page } from './fixtures';
 import { createServer } from 'node:net';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, visitTable } from './helpers';
 import { claimTile, openSeededChoosing } from './helpers/prologue_claim';
 
 // A phone that slept while others claimed must show their claims once the socket is back, without a
@@ -58,7 +58,7 @@ test("a claim made while the socket was down shows on the sleeper's tiles once i
 	const { alice, bob } = seats;
 	await bob.page.clock.install();
 	await watchSockets(bob.page);
-	await bob.page.goto(`/table/${gameID}`);
+	await visitTable(bob.page, gameID);
 	await expect.poll(() => openSockets(bob.page)).toBe(1);
 
 	const sheets = await (await alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();

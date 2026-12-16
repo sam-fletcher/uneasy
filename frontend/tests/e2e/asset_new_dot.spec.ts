@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
-import { afterTwoFrames, cleanupGameAfterEach, tableTitle } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, tableTitle, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // The blue "new" dot on changed assets (owner, 2026-12-05), seen by alice while
@@ -60,7 +60,7 @@ test("alice sees bob's added note, then the secret she learns by tearing his not
 	const mc = assets.assets.find((a) => a.owner_id === bobID && a.is_main_character)!;
 	expect(mc, "bob's main character").toBeTruthy();
 
-	await alice.page.goto(`/table/${gameID}`);
+	await visitTable(alice.page, gameID);
 	await expect(tableTitle(alice.page)).toHaveText(/^Row\s+\d+/);
 	// A seeded board is nothing new: no chip wears the dot.
 	await expect(chip(alice.page, 'bob')).not.toHaveAccessibleName(/something new/);
@@ -136,7 +136,7 @@ test("alice sees bob's added note, then the secret she learns by tearing his not
 	// red at-risk badge (a seeded retinue has assets with one note), and the two
 	// marks never sit on one door, so the red one shows; the card inside has the
 	// blue on the mark that changed.
-	await bob.page.goto(`/table/${gameID}`);
+	await visitTable(bob.page, gameID);
 	await expect(tableTitle(bob.page)).toHaveText(/^Row\s+\d+/);
 	await expect(chip(bob.page, 'bob')).toHaveAccessibleName(/some assets need marginalia/);
 	await expect(chip(bob.page, 'bob')).not.toHaveAccessibleName(/something new/);

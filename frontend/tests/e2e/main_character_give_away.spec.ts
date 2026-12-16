@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, visitTable } from './helpers';
 import {
 	seedECGame,
 	runScene,
@@ -49,8 +49,8 @@ test('preparation: the target, watching the preparer\'s form, reads the line as 
 	// watchers"), so the watcher must already be on the table when the preparer picks: a page
 	// that loads after her debounced draft went out shows no copy at all.
 	const bob = await g.ctx.bob.newPage();
-	await alice.goto(`/table/${g.gameID}`);
-	await bob.goto(`/table/${g.gameID}`);
+	await visitTable(alice, g.gameID);
+	await visitTable(bob, g.gameID);
 	await bob
 		.getByRole('button', { name: /Exchange Courtiers/ })
 		.first()
@@ -75,9 +75,9 @@ test('preparation: a main character picked as the target says whose it is, a cou
 	track(g.gameID);
 	await runScene(g);
 	const { alice, carol } = { alice: await g.ctx.alice.newPage(), carol: await g.ctx.carol.newPage() };
-	await alice.goto(`/table/${g.gameID}`);
+	await visitTable(alice, g.gameID);
 	// Carol is on the table before alice picks: drafts are live-only (see the first test).
-	await carol.goto(`/table/${g.gameID}`);
+	await visitTable(carol, g.gameID);
 	await carol
 		.getByRole('button', { name: /Exchange Courtiers/ })
 		.first()

@@ -1,6 +1,7 @@
 import { test, expect, request as pwRequest, type Browser, type BrowserContext, type Page } from '../fixtures';
 import { E2E } from '../baseUrl';
 import { playTurnScene } from './turn_scene';
+import { visitTable } from '../helpers';
 
 // Setup shared by the Clandestinely Liaise specs: a three-player main-event game
 // where alice prepares a liaison with bob and carol is the bystander. The seeded
@@ -253,7 +254,7 @@ export async function openAll(
 	for (const n of NAMES) {
 		out[n] = await g.ctx[n].newPage();
 		await beforeGoto?.(n, out[n]);
-		await out[n].goto(`/table/${g.gameID}`);
+		await visitTable(out[n], g.gameID);
 	}
 	return out;
 }

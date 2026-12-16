@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane, tableTitle } from './helpers';
+import { cleanupGameAfterEach, openPane, tableTitle, visitTable, reloadTable } from './helpers';
 import { E2E } from './baseUrl';
 import { seedWarGame, runScene, declareWar, revealFaces, closeContextsAfterEach } from './helpers/make_war';
 import { playTurnScene } from './helpers/turn_scene';
@@ -41,7 +41,7 @@ async function openTable(browser: Browser, viewport: { width: number; height: nu
 	// Alice has the focus, so the Play pane asks for her scene ideas. Wait for that answer: a test that moves
 	// the turn on through the API while it is still out gets a 403 back, and the guard fails it.
 	const ideas = page.waitForResponse('**/scene-ideas');
-	await page.goto(`/table/${tableId}`);
+	await visitTable(page, tableId);
 	await ideas;
 	await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 	return { ctx, page, tableId: tableId as number };
@@ -92,7 +92,7 @@ test('phone: opens on Play, with Home, the title and Help above three tabs', asy
 	await expect(recordChips(page).locator('[aria-current="page"]')).toContainText('Events');
 
 	// Which pane you picked is only kept for the visit: a reload starts on Play.
-	await page.reload();
+	await reloadTable(page);
 	await expect(paneTabs(page).locator('[aria-current="page"]')).toContainText('Play');
 
 	await ctx.close();
@@ -101,7 +101,7 @@ test('phone: opens on Play, with Home, the title and Help above three tabs', asy
 test('the clock sits on whoever the game waits on, gold on you, and the red badge marks Play only for you', async ({
 	browser,
 }) => {
-	const { ctx, page } = await openTable(browser, PHONE);
+	const { ctx, page, tableId } = await openTable(browser, PHONE);
 
 	// alice is on the move in the seeded table: her own chip says so, bob's does
 	// not, and so does Play's tab.
@@ -126,7 +126,7 @@ test('the clock sits on whoever the game waits on, gold on you, and the red badg
 	const bobCtx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
 	await bobCtx.request.post('/api/dev/login?username=bob');
 	const bobPage = await bobCtx.newPage();
-	await bobPage.goto(page.url());
+	await visitTable(bobPage, tableId);
 	await expect(tableTitle(bobPage)).toHaveText(/^Row\s+\d+/);
 	await expect(bobPage.getByRole('button', { name: /View alice's retinue/ })).toHaveAccessibleName(/their move/);
 	await expect(paneTabs(bobPage).getByRole('img', { name: 'your move' })).toHaveCount(0);
@@ -164,7 +164,7 @@ test('Laws and Rumors: the dot lights the chip and the tab above it, and opening
 	await expect(recordTab.getByRole('img')).toHaveCount(0);
 
 	// It is the server that remembers, not this tab.
-	await page.reload();
+	await reloadTable(page);
 	await expect(paneTabs(page).getByRole('button', { name: /Public Record/ })).toBeVisible();
 	await expect(paneTabs(page).getByRole('img', { name: 'new laws or rumors' })).toHaveCount(0);
 
@@ -178,7 +178,7 @@ test('Laws: an edit is new to everyone but the editor, live', async ({ browser }
 	const bobCtx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
 	await bobCtx.request.post('/api/dev/login?username=bob');
 	const bobPage = await bobCtx.newPage();
-	await bobPage.goto(`/table/${tableId}`);
+	await visitTable(bobPage, tableId);
 	await expect(tableTitle(bobPage)).toHaveText(/^Row\s+\d+/);
 	await openPane(bobPage, 'Public Record');
 	await recordChips(bobPage).getByRole('button', { name: /Laws/ }).click();
@@ -230,7 +230,7 @@ test('phone: a plan line in the Public Record opens Chat at that point', async (
 		data: { plan_type: 'host_festivity', preparation_notes: 'a grand ball' },
 	});
 	expect(prep.ok(), `prepare-plan failed: ${await prep.text()}`).toBeTruthy();
-	await page.reload();
+	await reloadTable(page);
 	await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 
 	await openPane(page, 'Public Record');
@@ -330,7 +330,7 @@ test('phone: a sheet opens even when the pane it belongs to is another tab', asy
 	const { game } = await (await ctx.request.post('/api/tables')).json();
 	track(game.id);
 	const page = await ctx.newPage();
-	await page.goto(`/table/${game.id}`);
+	await visitTable(page, game.id);
 	await expect(tableTitle(page)).toHaveText('Lobby');
 	await expect(chatColumn(page)).toBeHidden();
 
@@ -359,7 +359,7 @@ for (const [name, viewport] of [
 		await revealFaces(g, { alice: 2, bob: 3 });
 
 		const page = await g.ctx.alice.newPage();
-		await page.goto(`/table/${g.gameID}`);
+		await visitTable(page, g.gameID);
 		await expect(tableTitle(page)).toHaveText(/^Row\s+\d+/);
 
 		// The old header button is gone; the band is inside Play, above the plan.

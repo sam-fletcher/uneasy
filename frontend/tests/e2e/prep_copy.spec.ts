@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, visitTable } from './helpers';
 import { expectFadeSound, shot } from './helpers/fadeAudit';
 import { seedECGame, runScene, closeContextsAfterEach, PEER } from './helpers/exchange_courtiers';
 
@@ -29,8 +29,8 @@ test("a watcher's copy of a preparation form mirrors the preparer and never emit
 	}
 	const alice = await g.ctx.alice.newPage();
 	const bob = await g.ctx.bob.newPage();
-	await alice.goto(`/table/${g.gameID}`);
-	await bob.goto(`/table/${g.gameID}`);
+	await visitTable(alice, g.gameID);
+	await visitTable(bob, g.gameID);
 	const drafts = (p: typeof alice) => p.evaluate(() => (window as unknown as { __drafts: number }).__drafts);
 
 	// alice opens the row and fills the form; bob sees her form, in her words.
