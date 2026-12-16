@@ -136,10 +136,6 @@ var closersAllowed = map[string]closerEntry{
 		[]string{"autoCompleteIfDone"},
 		"repairs a stranded plan when its choice is refused as already made",
 	},
-	"withAutoComplete": {
-		[]string{"autoCompleteIfDone"},
-		"step 2: Spread Propaganda's and Spread Rumors' routes not yet locked",
-	},
 	"ecAutoCompleteAfterRiposte": {[]string{"maybeAutoComplete"}, "step 3: Exchange Courtiers' riposte"},
 	"messyBreakHandler":          {[]string{"maybeAutoComplete"}, "step 3: Exchange Courtiers' messy break"},
 	"acceptFairTrade": {
@@ -154,10 +150,9 @@ var closersAllowed = map[string]closerEntry{
 	"mdCounterDemandHandler": {[]string{"autoCompleteIfDone"}, "step 4: Make Demands' counter-demand"},
 
 	// ── closes that are one step by design, or belong to another mechanism ──
-	"hfEndEventInTx":          {[]string{"resolvePlan"}, "already inside Host Festivity's own transaction"},
-	"mwHandler.OnResolve":     {[]string{"resolvePlan"}, "Make War resolves at kickoff, which the owner left as it is"},
-	"reaimHoldAtResolve":      {[]string{"resolvePlan"}, "a fizzled re-aim closes at kickoff (startPlanResolution)"},
-	"spDeclineCounterHandler": {[]string{"resolvePlan"}, "step 2: Spread Propaganda's decline"},
+	"hfEndEventInTx":      {[]string{"resolvePlan"}, "already inside Host Festivity's own transaction"},
+	"mwHandler.OnResolve": {[]string{"resolvePlan"}, "Make War resolves at kickoff, which the owner left as it is"},
+	"reaimHoldAtResolve":  {[]string{"resolvePlan"}, "a fizzled re-aim closes at kickoff (startPlanResolution)"},
 	"clFinishRedelayInTx": {
 		[]string{"setPlanResult", "announcePlanResolved"},
 		"already inside Liaise's transaction; announces after",

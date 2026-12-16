@@ -381,22 +381,22 @@ func (spHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 }
 
 func (spHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
-	return withAutoComplete(deps, map[string]http.HandlerFunc{
+	return map[string]http.HandlerFunc{
 		"sp-cast-roll":       spCastRollHandler(deps),
 		"sp-decline-counter": spDeclineCounterHandler(deps),
 		"give-peer":          spGivePeerHandler(deps),
 		"break-self":         spBreakSelfHandler(deps),
 		"create-artifact":    spCreateArtifactHandler(deps),
 		"sp-forfeit-step":    spForfeitStepHandler(deps),
-	})
+	}
 }
 
 // AutoCompleteAfterChoice resolves the plan the moment its last step lands
 // (CanComplete holds it until every committed pick is performed or forfeited).
 // Spread Propaganda has no embedded scene to play out, and the follow scene is a separate step
 // after resolution, so the preparer's "Complete plan" click only agreed to what the
-// server had already checked (design principle 3). Every extra route
-// is wrapped (withAutoComplete), since the last step can be any of them.
+// server had already checked (design principle 3). Every move that can be the last
+// step closes the plan in its own transaction (updatePlanLocked).
 func (spHandler) AutoCompleteAfterChoice(_ *dbgen.Plan, _ *ResolutionData) bool {
 	return true
 }
@@ -423,10 +423,6 @@ func spCreateArtifactHandler(deps *PlanDeps) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		if !requireResolutionActor(w, r.Context(), deps.Q, plan, player.ID) {
-			return
-		}
-
 		var body struct {
 			Narration  string   `json:"narration"`
 			Name       string   `json:"name"`
@@ -462,71 +458,83 @@ func spCreateArtifactHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
+		// The artifact, the plan's note of it and what is said about it land together
+		// under the plan's lock: a second tap waits and finds it authored.
 		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		sp := resData.EnsureSpreadPropaganda()
-		if !sp.ArtifactRequired {
-			respondErr(w, http.StatusConflict, "this plan does not call for an artifact")
-			return
-		}
-		if sp.ArtifactID != nil {
-			respondErr(w, http.StatusConflict, "the artifact has already been authored")
-			return
-		}
-
-		recipient, err := AssetRecipientForPlan(ctx, deps.Q, plan)
-		if err != nil {
-			respondInternalErr(w, r, "could not resolve asset recipient", err)
-			return
-		}
-
-		// Created already named (deliberately NOT derived from the propaganda
-		// message — the artifact represents the societal shift the preparer
-		// narrates, not a copy of their talking points).
 		var asset dbgen.Asset
-		var marginalia []dbgen.Marginalium
-		err = deps.InTx(ctx, func(tx *PlanDeps) error {
-			var caErr error
-			asset, marginalia, caErr = createAssetWithFirstMarginalia(ctx, tx.Q, dbgen.CreateAssetParams{
-				GameID:    plan.GameID,
-				OwnerID:   recipient,
-				CreatorID: plan.PreparerID,
-				AssetType: model.AssetArtifact,
-				Name:      name,
-			}, margText)
-			return caErr
-		})
+		err = updatePlanLocked(
+			ctx,
+			deps,
+			plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				var err error
+				asset, err = spCreateArtifactLocked(ctx, tx, locked, resData, player, narration, name, margText)
+				return err
+			},
+		)
 		if err != nil {
-			respondInternalErr(w, r, "could not create societal-shift artifact", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
-		sp.ArtifactID = &asset.ID
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not record the artifact", err)
-			return
-		}
-
-		broadcastEvent(deps.Manager, plan.GameID, model.EventAssetCreated,
-			model.AssetPayload{Asset: assetWithMarginalia{Asset: asset, Marginalia: marginalia}})
-		// What the preparer says stays their post. A perform-steps winner's words are the
-		// preparer's character's at the demander's demand, so they are a log line, with the
-		// text in curly quotes exactly as typed (a player post would carry the winner's byline).
-		if winner := demandedSeatShown(ctx, deps.Q, plan, plan.PreparerID); winner != 0 {
-			spLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf("%s described the changes society undergoes: %s",
-				demandActor(ctx, deps.Q, plan, plan.PreparerID), curlyQuote(narration)))
-		} else {
-			postPlanNarration(ctx, deps, plan, player.ID, "The changes society undergoes: "+narration)
-		}
-		spLog(ctx, deps, plan, model.SeverityDefault,
-			fmt.Sprintf("%s authored a new artifact, %s, embodying the societal shift, with marginalia: %s.",
-				demandActor(ctx, deps.Q, plan, plan.PreparerID), assetMark(asset.ID, asset.Name), curlyQuote(margText)))
-		// make-choice's panel watches for the artifact to appear; nudge non-actors.
-		broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
-			PlanID: plan.ID,
-		})
-
 		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "asset": asset})
 	}
+}
+
+// spCreateArtifactLocked is the create-artifact step, run inside updatePlanLocked: who
+// may author it and that it is still owed are decided on the locked row.
+func spCreateArtifactLocked(
+	ctx context.Context, tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData,
+	player *dbgen.Player, narration, name, margText string,
+) (dbgen.Asset, error) {
+	if err := resolutionActorErr(ctx, tx.Q, locked, player.ID); err != nil {
+		return dbgen.Asset{}, err
+	}
+	sp := resData.EnsureSpreadPropaganda()
+	if !sp.ArtifactRequired {
+		return dbgen.Asset{}, httpErr(http.StatusConflict, "this plan does not call for an artifact")
+	}
+	if sp.ArtifactID != nil {
+		return dbgen.Asset{}, httpErr(http.StatusConflict, "the artifact has already been authored")
+	}
+	recipient, err := AssetRecipientForPlan(ctx, tx.Q, locked)
+	if err != nil {
+		return dbgen.Asset{}, failedErr(ctx, "could not resolve asset recipient", err)
+	}
+
+	// Created already named (deliberately NOT derived from the propaganda message —
+	// the artifact represents the societal shift the preparer narrates, not a copy of
+	// their talking points).
+	asset, marginalia, err := createAssetWithFirstMarginalia(ctx, tx.Q, dbgen.CreateAssetParams{
+		GameID:    locked.GameID,
+		OwnerID:   recipient,
+		CreatorID: locked.PreparerID,
+		AssetType: model.AssetArtifact,
+		Name:      name,
+	}, margText)
+	if err != nil {
+		return dbgen.Asset{}, failedErr(ctx, "could not create societal-shift artifact", err)
+	}
+	sp.ArtifactID = &asset.ID
+
+	broadcastEvent(tx.Manager, locked.GameID, model.EventAssetCreated,
+		model.AssetPayload{Asset: assetWithMarginalia{Asset: asset, Marginalia: marginalia}})
+	// What the preparer says stays their post. A perform-steps winner's words are the
+	// preparer's character's at the demander's demand, so they are a log line, with the
+	// text in curly quotes exactly as typed (a player post would carry the winner's byline).
+	if winner := demandedSeatShown(ctx, tx.Q, locked, locked.PreparerID); winner != 0 {
+		spLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf("%s described the changes society undergoes: %s",
+			demandActor(ctx, tx.Q, locked, locked.PreparerID), curlyQuote(narration)))
+	} else {
+		postPlanNarration(ctx, tx, locked, player.ID, "The changes society undergoes: "+narration)
+	}
+	spLog(ctx, tx, locked, model.SeverityDefault,
+		fmt.Sprintf("%s authored a new artifact, %s, embodying the societal shift, with marginalia: %s.",
+			demandActor(ctx, tx.Q, locked, locked.PreparerID), assetMark(asset.ID, asset.Name), curlyQuote(margText)))
+	// make-choice's panel watches for the artifact to appear; nudge non-actors.
+	broadcastEvent(tx.Manager, locked.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
+		PlanID: locked.ID,
+	})
+	return asset, nil
 }
 
 // MaxChoices: make creates exactly one artifact; the mar list is chosen equal
@@ -616,7 +624,7 @@ func applyCoOpt(
 		RowNumber: new(game.CurrentRow),
 	})
 	if err != nil {
-		count = 0
+		return fmt.Errorf("could not count the row's plans: %w", err)
 	}
 
 	// Create the recursive SP plan.
@@ -690,8 +698,11 @@ func pickBestEsteemRanked(
 			break // rows are ordered by dice_count DESC
 		}
 		rank, err := playerRankInCategory(ctx, q, gameID, row.PlayerID, model.CategoryEsteem)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue // no ranking yet: they can't be the best ranked
+		}
 		if err != nil {
-			continue
+			return 0, fmt.Errorf("could not read an interferer's esteem rank: %w", err)
 		}
 		if rank < bestRank {
 			bestRank = rank
@@ -731,10 +742,6 @@ func spGivePeerHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, http.StatusConflict, "plan is not in resolving status")
 			return
 		}
-		if !requireResolutionActor(w, r.Context(), deps.Q, plan, player.ID) {
-			return
-		}
-
 		var body struct {
 			PeerAssetID int64 `json:"peer_asset_id"`
 			ToPlayerID  int64 `json:"to_player_id"`
@@ -744,77 +751,84 @@ func spGivePeerHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
+		// The transfer, the count and the line land together under the plan's lock, with the
+		// peer held still while it is checked and moved.
 		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		sp := resData.EnsureSpreadPropaganda()
-		// Server-authoritative completion: a stale client (re-prompted after a
-		// refresh) must not give away more peers than were picked.
-		if sp.GivePeerDone >= pickedChoiceCount(&resData, spOptGivePeer) {
-			respondErr(w, http.StatusConflict, "give-peer already completed for this plan")
-			return
-		}
-
-		asset, err := deps.Q.GetAssetByID(ctx, body.PeerAssetID)
-		if err != nil {
-			respondLookup(r.Context(), w, err, http.StatusNotFound, "peer asset not found")
-			return
-		}
-		if asset.GameID != plan.GameID || asset.OwnerID != plan.PreparerID {
-			respondErr(w, http.StatusForbidden, "peer must be one of the preparer's assets")
-			return
-		}
-		if asset.AssetType != model.AssetPeer {
-			respondErr(w, http.StatusBadRequest, "asset must be a peer")
-			return
-		}
-		// A destroyed peer has already left the retinue, so it is not a target
-		// this pick can be spent on — spEligibleGivePeers excludes it too, and
-		// the two must agree or the forfeit hatch and the route disagree about
-		// whether a target remains.
-		if asset.IsDestroyed {
-			respondErr(w, http.StatusConflict, "that peer is destroyed")
-			return
-		}
-		if body.ToPlayerID == plan.PreparerID {
-			respondErr(w, http.StatusBadRequest, "give the peer to another player, not yourself")
-			return
-		}
-		recipient, err := deps.Q.GetPlayerByID(ctx, body.ToPlayerID)
-		if err != nil || recipient.GameID != plan.GameID {
-			respondLookup(r.Context(), w, err, http.StatusBadRequest, "recipient must be a player at this table")
-			return
-		}
-
-		if _, err := takeAssetEffect(
+		err := updatePlanLocked(
 			ctx,
-			deps.Q,
-			deps.Manager,
-			plan.GameID,
-			asset.ID,
-			plan.PreparerID,
-			body.ToPlayerID,
-		); err != nil {
-			respondInternalErr(w, r, "could not transfer peer", err)
+			deps,
+			plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				return spGivePeerLocked(ctx, tx, locked, resData, player, body.PeerAssetID, body.ToPlayerID)
+			},
+		)
+		if err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
-
-		sp.GivePeerDone++
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not record give-peer", err)
-			return
-		}
-
-		spLog(ctx, deps, plan, model.SeverityDefault,
-			fmt.Sprintf("%s lost the peer %s to %s.",
-				demandActor(ctx, deps.Q, plan, plan.PreparerID), assetMark(asset.ID, asset.Name),
-				playerDisplayName(ctx, deps.Q, body.ToPlayerID)))
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":       plan.ID,
-			"peer_asset_id": asset.ID,
+			"peer_asset_id": body.PeerAssetID,
 			"to_player_id":  body.ToPlayerID,
 		})
 	}
+}
+
+// spGivePeerLocked is the give-peer step, run inside updatePlanLocked: every guard is
+// checked against the locked plan and the locked asset, so a second tap finds the pick
+// spent and a peer that left meanwhile is not given twice.
+func spGivePeerLocked(
+	ctx context.Context, tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData,
+	player *dbgen.Player, peerID, toPlayerID int64,
+) error {
+	if err := resolutionActorErr(ctx, tx.Q, locked, player.ID); err != nil {
+		return err
+	}
+	sp := resData.EnsureSpreadPropaganda()
+	// Server-authoritative completion: a stale client (re-prompted after a
+	// refresh) must not give away more peers than were picked.
+	if sp.GivePeerDone >= pickedChoiceCount(resData, spOptGivePeer) {
+		return httpErr(http.StatusConflict, "give-peer already completed for this plan")
+	}
+
+	asset, err := lockAsset(ctx, tx.Q, peerID, "peer asset not found")
+	if err != nil {
+		return err
+	}
+	if asset.GameID != locked.GameID || asset.OwnerID != locked.PreparerID {
+		return httpErr(http.StatusForbidden, "peer must be one of the preparer's assets")
+	}
+	if asset.AssetType != model.AssetPeer {
+		return httpErr(http.StatusBadRequest, "asset must be a peer")
+	}
+	// A destroyed peer has already left the retinue, so it is not a target
+	// this pick can be spent on — spEligibleGivePeers excludes it too, and
+	// the two must agree or the forfeit hatch and the route disagree about
+	// whether a target remains.
+	if asset.IsDestroyed {
+		return httpErr(http.StatusConflict, "that peer is destroyed")
+	}
+	if toPlayerID == locked.PreparerID {
+		return httpErr(http.StatusBadRequest, "give the peer to another player, not yourself")
+	}
+	recipient, err := tx.Q.GetPlayerByID(ctx, toPlayerID)
+	if err != nil || recipient.GameID != locked.GameID {
+		return lookupErr(ctx, err, http.StatusBadRequest, "recipient must be a player at this table")
+	}
+
+	if _, err := takeAssetEffect(
+		ctx, tx.Q, tx.Manager, locked.GameID, asset.ID, locked.PreparerID, toPlayerID,
+	); err != nil {
+		return failedErr(ctx, "could not transfer peer", err)
+	}
+	sp.GivePeerDone++
+
+	spLog(ctx, tx, locked, model.SeverityDefault,
+		fmt.Sprintf("%s lost the peer %s to %s.",
+			demandActor(ctx, tx.Q, locked, locked.PreparerID), assetMark(asset.ID, asset.Name),
+			playerDisplayName(ctx, tx.Q, toPlayerID)))
+	return nil
 }
 
 // ── Break Self (mar option c) ─────────────────────────────────────────────────
@@ -844,10 +858,6 @@ func spBreakSelfHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, http.StatusConflict, "plan is not in resolving status")
 			return
 		}
-		if !requireResolutionActor(w, r.Context(), deps.Q, plan, player.ID) {
-			return
-		}
-
 		var body struct {
 			AssetID      int64 `json:"asset_id"`
 			MarginaliaID int64 `json:"marginalia_id"`
@@ -858,84 +868,108 @@ func spBreakSelfHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
+		// The tear, the count and the line land together under the plan's lock, with the
+		// asset held still while it is checked and broken.
 		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		sp := resData.EnsureSpreadPropaganda()
-		// Server-authoritative completion: a stale client (re-prompted after a
-		// refresh) must not break more assets than were picked.
-		if sp.BreakSelfDone >= pickedChoiceCount(&resData, spOptBreakSelf) {
-			respondErr(w, http.StatusConflict, "break-self already completed for this plan")
-			return
-		}
-
-		// A client that sent only a marginalia_id (the route's original shape)
-		// still names its asset unambiguously, so derive it rather than 400.
-		if body.AssetID == 0 {
-			m, mErr := deps.Q.GetMarginaliaByID(ctx, body.MarginaliaID)
-			if mErr != nil {
-				respondLookup(r.Context(), w, mErr, http.StatusNotFound, "marginalia not found")
-				return
-			}
-			body.AssetID = m.AssetID
-		}
-
-		asset, err := deps.Q.GetAssetByID(ctx, body.AssetID)
-		if err != nil {
-			respondLookup(r.Context(), w, err, http.StatusNotFound, "asset not found")
-			return
-		}
-		if asset.GameID != plan.GameID || asset.OwnerID != plan.PreparerID {
-			respondErr(w, http.StatusForbidden, "the asset must be one of the preparer's assets")
-			return
-		}
-		if asset.IsDestroyed {
-			respondErr(w, http.StatusConflict, "asset is already destroyed")
-			return
-		}
-
-		// nil m = a blank asset: there is nothing to tear, so the break destroys
-		// it outright (adr/DRAFT_PEERS_AND_BLANK_ASSETS_PLAN.md D3). Blank assets
-		// are breakable by design, so the picker offers them and this route must
-		// accept one with no marginalia_id.
-		m, err := resolveBreakTarget(ctx, deps.Q, &asset, body.MarginaliaID)
+		var out spBreakSelfOutcome
+		err := updatePlanLocked(
+			ctx,
+			deps,
+			plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				var err error
+				out, err = spBreakSelfLocked(ctx, tx, locked, resData, player, body.AssetID, body.MarginaliaID)
+				return err
+			},
+		)
 		if err != nil {
 			respondHTTPErr(w, r, err)
 			return
 		}
 
-		by, err := breakerFor(ctx, deps.Q, plan, player.ID)
-		if err != nil {
-			respondReadFailed(ctx, w, "who breaks", err)
-			return
-		}
-		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, by)
-		if err != nil {
-			respondInternalErr(w, r, "could not break asset", err)
-			return
-		}
-
-		sp.BreakSelfDone++
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not record break-self", err)
-			return
-		}
-
-		spLog(ctx, deps, plan, breakSeverity(asset.OwnerID, by.ChosenBy),
-			fmt.Sprintf("%s broke their own %s amid the backlash.%s",
-				breakerActor(ctx, deps.Q, by), assetMark(asset.ID, asset.Name),
-				brokenAssetDetail(ctx, deps.Q, asset.OwnerID, m, destroyed)))
-
 		var tornMargID *int64
-		if m != nil {
-			tornMargID = &m.ID
+		if out.m != nil {
+			tornMargID = &out.m.ID
 		}
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":       plan.ID,
 			"marginalia_id": tornMargID,
-			"asset_id":      asset.ID,
-			"destroyed":     destroyed,
+			"asset_id":      out.assetID,
+			"destroyed":     out.destroyed,
 		})
 	}
+}
+
+// spBreakSelfOutcome is what a break-self leaves for the response.
+type spBreakSelfOutcome struct {
+	assetID   int64
+	m         *dbgen.Marginalium
+	destroyed bool
+}
+
+// spBreakSelfLocked is the break-self step, run inside updatePlanLocked: the guards on the
+// locked plan and the locked asset. The marginalia is read after the asset is locked, so a
+// tear made meanwhile is seen and the pick is not spent on nothing.
+func spBreakSelfLocked(
+	ctx context.Context, tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData,
+	player *dbgen.Player, assetID, marginaliaID int64,
+) (spBreakSelfOutcome, error) {
+	var out spBreakSelfOutcome
+	if err := resolutionActorErr(ctx, tx.Q, locked, player.ID); err != nil {
+		return out, err
+	}
+	sp := resData.EnsureSpreadPropaganda()
+	// Server-authoritative completion: a stale client (re-prompted after a
+	// refresh) must not break more assets than were picked.
+	if sp.BreakSelfDone >= pickedChoiceCount(resData, spOptBreakSelf) {
+		return out, httpErr(http.StatusConflict, "break-self already completed for this plan")
+	}
+
+	// A client that sent only a marginalia_id (the route's original shape)
+	// still names its asset unambiguously, so derive it rather than 400.
+	if assetID == 0 {
+		m, err := tx.Q.GetMarginaliaByID(ctx, marginaliaID)
+		if err != nil {
+			return out, lookupErr(ctx, err, http.StatusNotFound, "marginalia not found")
+		}
+		assetID = m.AssetID
+	}
+
+	asset, err := lockAsset(ctx, tx.Q, assetID, "asset not found")
+	if err != nil {
+		return out, err
+	}
+	if asset.GameID != locked.GameID || asset.OwnerID != locked.PreparerID {
+		return out, httpErr(http.StatusForbidden, "the asset must be one of the preparer's assets")
+	}
+	if asset.IsDestroyed {
+		return out, httpErr(http.StatusConflict, "asset is already destroyed")
+	}
+
+	// nil m = a blank asset: there is nothing to tear, so the break destroys
+	// it outright (adr/DRAFT_PEERS_AND_BLANK_ASSETS_PLAN.md D3). Blank assets
+	// are breakable by design, so the picker offers them and this route must
+	// accept one with no marginalia_id.
+	if out.m, err = resolveBreakTarget(ctx, tx.Q, &asset, marginaliaID); err != nil {
+		return out, err
+	}
+
+	by, err := breakerFor(ctx, tx.Q, locked, player.ID)
+	if err != nil {
+		return out, failedErr(ctx, "could not check who breaks", err)
+	}
+	if out.destroyed, err = breakLockedAssetWrites(ctx, tx.Q, &asset, out.m, by); err != nil {
+		return out, failedErr(ctx, "could not break asset", err)
+	}
+	announceBreak(ctx, tx.Q, tx.Manager, &asset, out.m, by, out.destroyed)
+	sp.BreakSelfDone++
+	out.assetID = asset.ID
+
+	spLog(ctx, tx, locked, breakSeverity(asset.OwnerID, by.ChosenBy),
+		fmt.Sprintf("%s broke their own %s amid the backlash.%s",
+			breakerActor(ctx, tx.Q, by), assetMark(asset.ID, asset.Name),
+			brokenAssetDetail(ctx, tx.Q, asset.OwnerID, out.m, out.destroyed)))
+	return out, nil
 }
 
 // ── Forfeit Step (escape hatch for a depletable mar pick) ─────────────────────
@@ -965,9 +999,6 @@ func spForfeitStepHandler(deps *PlanDeps) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		if !requireResolutionActor(w, r.Context(), deps.Q, plan, player.ID) {
-			return
-		}
 		var body struct {
 			Step string `json:"step"`
 		}
@@ -976,65 +1007,83 @@ func spForfeitStepHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
+		// The counts, the discharge and its line are read and written together under the
+		// plan's lock, so they can't race a pick that is landing.
 		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		sp := resData.EnsureSpreadPropaganda()
-
-		var remaining, eligible int
-		var noun string
-		var err error
-		switch body.Step {
-		case spOptGivePeer:
-			remaining = pickedChoiceCount(&resData, spOptGivePeer) - sp.GivePeerDone
-			eligible, err = spEligibleGivePeers(ctx, deps, plan)
-			noun = "peer to give up"
-		case spOptBreakSelf:
-			remaining = pickedChoiceCount(&resData, spOptBreakSelf) - sp.BreakSelfDone
-			eligible, err = spEligibleSelfBreaks(ctx, deps, plan)
-			noun = "asset of their own to break"
-		default:
-			respondErr(w, http.StatusBadRequest, "step must be give_peer or break_self")
-			return
-		}
+		var remaining int
+		closed, err := updatePlanLockedClosing(ctx, deps, plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				var err error
+				remaining, err = spForfeitLocked(ctx, tx, locked, resData, player, body.Step)
+				return err
+			})
 		if err != nil {
-			respondInternalErr(w, r, "could not count eligible targets", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
-		if remaining <= 0 {
-			respondErr(w, http.StatusConflict, "no remaining picks to forfeit for this step")
-			return
+		if closed == nil {
+			broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		}
-		if eligible > 0 {
-			respondErr(w, http.StatusConflict, "valid targets remain — complete the step instead of forfeiting")
-			return
-		}
-
-		switch body.Step {
-		case spOptGivePeer:
-			sp.GivePeerDone += remaining
-		case spOptBreakSelf:
-			sp.BreakSelfDone += remaining
-		}
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not record forfeit", err)
-			return
-		}
-
-		// The count stays unit-less ("2 forfeited"): Seek Answers' and Spread Rumors'
-		// forfeit logs each spell out pick/picks, and a third copy of those literals
-		// trips goconst package-wide.
-		spLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-			"%s had no eligible %s — %d forfeited.",
-			demandActor(ctx, deps.Q, plan, plan.PreparerID), noun, remaining))
-
-		// The forfeit advances a done-counter inside resolution_data; nudge
-		// non-actors to refetch the plan, since broadcastRowState alone won't
-		// refresh resolution_data on their clients.
-		broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied,
-			model.PlanChoiceAppliedPayload{PlanID: plan.ID})
-		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "step": body.Step, "forfeited": remaining})
 	}
+}
+
+// spForfeitLocked discharges the remaining picks of one step that has no valid target
+// left, inside updatePlanLocked, and returns how many it discharged.
+func spForfeitLocked(
+	ctx context.Context, tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData,
+	player *dbgen.Player, step string,
+) (int, error) {
+	if err := resolutionActorErr(ctx, tx.Q, locked, player.ID); err != nil {
+		return 0, err
+	}
+	sp := resData.EnsureSpreadPropaganda()
+
+	var remaining, eligible int
+	var noun string
+	var err error
+	switch step {
+	case spOptGivePeer:
+		remaining = pickedChoiceCount(resData, spOptGivePeer) - sp.GivePeerDone
+		eligible, err = spEligibleGivePeers(ctx, tx, locked)
+		noun = "peer to give up"
+	case spOptBreakSelf:
+		remaining = pickedChoiceCount(resData, spOptBreakSelf) - sp.BreakSelfDone
+		eligible, err = spEligibleSelfBreaks(ctx, tx, locked)
+		noun = "asset of their own to break"
+	default:
+		return 0, httpErr(http.StatusBadRequest, "step must be give_peer or break_self")
+	}
+	if err != nil {
+		return 0, failedErr(ctx, "could not count eligible targets", err)
+	}
+	if remaining <= 0 {
+		return 0, httpErr(http.StatusConflict, "no remaining picks to forfeit for this step")
+	}
+	if eligible > 0 {
+		return 0, httpErr(http.StatusConflict, "valid targets remain — complete the step instead of forfeiting")
+	}
+
+	switch step {
+	case spOptGivePeer:
+		sp.GivePeerDone += remaining
+	case spOptBreakSelf:
+		sp.BreakSelfDone += remaining
+	}
+
+	// The count stays unit-less ("2 forfeited"): Seek Answers' and Spread Rumors'
+	// forfeit logs each spell out pick/picks, and a third copy of those literals
+	// trips goconst package-wide.
+	spLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf(
+		"%s had no eligible %s — %d forfeited.",
+		demandActor(ctx, tx.Q, locked, locked.PreparerID), noun, remaining))
+
+	// The forfeit advances a done-counter inside resolution_data; nudge
+	// non-actors to refetch the plan, since broadcastRowState alone won't
+	// refresh resolution_data on their clients.
+	broadcastEvent(tx.Manager, locked.GameID, model.EventPlanChoiceApplied,
+		model.PlanChoiceAppliedPayload{PlanID: locked.ID})
+	return remaining, nil
 }
 
 // spEligibleGivePeers counts the live peers still in the preparer's retinue —
@@ -1139,41 +1188,50 @@ func spDeclineCounterHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, http.StatusForbidden, "only the plan's preparer can use this route")
 			return
 		}
+		// The decline, its line and the plan's end (no roll was made, so no result) are one
+		// move: a second tap waits and finds the plan closed, and a cast sent beside it
+		// either wins the lock and is what stands, or finds the plan gone.
 		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		awaits, err := spCounterAwaitsInterferer(ctx, deps.Q, plan, &resData)
+		_, err := lockAndUpdatePlan(ctx, deps, plan.ID, closeRule{outcome: fizzledOutcome},
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				return spDeclineCounterLocked(ctx, tx, locked, resData, player)
+			})
 		if err != nil {
-			respondInternalErr(w, r, "could not check the counter-propaganda", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
-		if !awaits {
-			respondErr(w, http.StatusConflict, "there is no counter-propaganda to decline")
-			return
-		}
-		waits, err := spCounterWaitsOnParent(ctx, deps.Q, &resData)
-		if err != nil {
-			respondInternalErr(w, r, "could not check the parent plan", err)
-			return
-		}
-		if waits {
-			respondErr(w, http.StatusConflict, spCounterWaitMsg)
-			return
-		}
-		resData.EnsureSpreadPropaganda().CounterDeclined = true
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not record the decline", err)
-			return
-		}
-		spLog(ctx, deps, plan, model.SeverityImportant, fmt.Sprintf(
-			"%s declined to spread propaganda of their own.",
-			playerDisplayName(ctx, deps.Q, plan.PreparerID)))
-		if err := resolvePlan(ctx, deps.Q, deps.Manager, plan, fizzledOutcome); err != nil {
-			respondInternalErr(w, r, "could not close the declined plan", err)
-			return
-		}
-		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID})
 	}
+}
+
+// spDeclineCounterLocked is the decline, run inside the plan's lock: that there is still a
+// counter-propaganda to decline, and that the parent owes no step first, are decided on the
+// locked row.
+func spDeclineCounterLocked(
+	ctx context.Context, tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData, player *dbgen.Player,
+) error {
+	if player.ID != locked.PreparerID {
+		return httpErr(http.StatusForbidden, "only the plan's preparer can use this route")
+	}
+	awaits, err := spCounterAwaitsInterferer(ctx, tx.Q, locked, resData)
+	if err != nil {
+		return failedErr(ctx, "could not check the counter-propaganda", err)
+	}
+	if !awaits {
+		return httpErr(http.StatusConflict, "there is no counter-propaganda to decline")
+	}
+	waits, err := spCounterWaitsOnParent(ctx, tx.Q, resData)
+	if err != nil {
+		return failedErr(ctx, "could not check the parent plan", err)
+	}
+	if waits {
+		return httpErr(http.StatusConflict, spCounterWaitMsg)
+	}
+	resData.EnsureSpreadPropaganda().CounterDeclined = true
+	spLog(ctx, tx, locked, model.SeverityImportant, fmt.Sprintf(
+		"%s declined to spread propaganda of their own.",
+		playerDisplayName(ctx, tx.Q, locked.PreparerID)))
+	return nil
 }
 
 // countOf returns how many times v appears in s.

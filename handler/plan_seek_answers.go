@@ -258,7 +258,7 @@ func (saHandler) MaxChoices(_ string, rollResult, _ int16) int {
 
 func (saHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
 	// Every route is one locked move (updatePlanLocked) that closes the plan in its own
-	// transaction when it was the last step, so none needs withAutoComplete's close after it.
+	// transaction when it was the last step.
 	return map[string]http.HandlerFunc{
 		"seek-cast-roll":    saCastRollHandler(deps),
 		"break-resource":    saBreakResourceHandler(deps),

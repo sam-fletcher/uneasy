@@ -63,6 +63,19 @@ func (h *planLifecycle) postFailingAnyBody(
 	return rec
 }
 
+// postFailingInMove is postFailingAnyBody for a read a move makes inside its
+// transaction, under the plan's lock: the first run of query there after `pass` of
+// them fails.
+func (h *planLifecycle) postFailingInMove(playerIdx int, query string, pass int32, path string, body any) {
+	h.t.Helper()
+	s := newStopAt(h, query, true, false)
+	s.pass.Store(pass)
+	s.armed.Store(true)
+	code, resp := postVia(h.t, h, stoppedRouter(h, s), playerIdx, path, body)
+	require.Positivef(h.t, s.hits.Load(), "%s never failed in the move, so this tests nothing: %v", query, resp)
+	assert.Equalf(h.t, http.StatusInternalServerError, code, "%s failed: %v", query, resp)
+}
+
 // count is the number a `SELECT count(*)` answers.
 func (h *planLifecycle) count(sql string, args ...any) int {
 	h.t.Helper()
@@ -294,7 +307,7 @@ func TestFailedRead_AStandInsBreakIsNotWrittenAsTheirOwn(t *testing.T) {
 
 	// The route's first read of the demand lets the stand-in in; the second says
 	// whose break it is.
-	h.postFailing(standInIdx, "GetPlansTargeting", 2, "/api/plans/"+itoa(plan.ID)+"/break-self",
+	h.postFailingInMove(standInIdx, "GetPlansTargeting", 1, "/api/plans/"+itoa(plan.ID)+"/break-self",
 		map[string]any{"asset_id": asset, "marginalia_id": marginalia})
 
 	assert.Zero(t, torn(), "nothing torn")

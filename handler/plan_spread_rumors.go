@@ -297,7 +297,10 @@ func (srHandler) ApplyChoice(
 	if err != nil {
 		return err
 	}
-	existingRumors, _ := deps.Q.ListRumors(ctx, plan.GameID)
+	existingRumors, err := deps.Q.ListRumors(ctx, plan.GameID)
+	if err != nil {
+		return fmt.Errorf("could not list rumors: %w", err)
+	}
 	displayOrder := int16(len(existingRumors))
 
 	// Source attribution drives both the Rumors panel ("Spread by: …") and the
@@ -509,7 +512,7 @@ func (srHandler) PreparedDescriptor(
 }
 
 func (srHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
-	return withAutoComplete(deps, map[string]http.HandlerFunc{
+	return map[string]http.HandlerFunc{
 		"sr-cast-roll":         srCastRollHandler(deps),
 		"sr-counter-rumor":     srCounterRumorHandler(deps),
 		"break-target":         srBreakTargetHandler(deps),
@@ -517,15 +520,15 @@ func (srHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
 		"request-take-consent": srRequestTakeConsentHandler(deps),
 		"respond-take-consent": srRespondTakeConsentHandler(deps),
 		"sr-forfeit-step":      srForfeitStepHandler(deps),
-	})
+	}
 }
 
 // AutoCompleteAfterChoice resolves the plan the moment its last step lands
 // (CanComplete holds it until every committed pick is performed or forfeited).
 // Spread Rumors has no embedded scene to play out, and the follow scene is a separate step
 // after resolution, so the preparer's "Complete plan" click only agreed to what the
-// server had already checked (design principle 3). Every extra route
-// is wrapped (withAutoComplete), since the last step can be any of them.
+// server had already checked (design principle 3). Every move that can be the last
+// step closes the plan in its own transaction (updatePlanLocked).
 func (srHandler) AutoCompleteAfterChoice(_ *dbgen.Plan, _ *ResolutionData) bool {
 	return true
 }

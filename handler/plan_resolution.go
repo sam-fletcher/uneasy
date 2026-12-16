@@ -12,9 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
 	"uneasy/db"
@@ -971,54 +969,6 @@ func autoCompleteIfDone(ctx context.Context, q *dbgen.Queries, manager *hub.Mana
 	}
 	_, err = maybeAutoComplete(ctx, q, manager, h, &plan, &resData, planResultString(ctx, q, &plan))
 	return err
-}
-
-// withAutoComplete wraps a plan's extra routes so that a route which succeeded and
-// left nothing owed resolves the plan on the spot — for the plans (Spread
-// Propaganda, Spread Rumors) whose every post-choice step is a sub-flow route, so
-// "the last step landed" is not one place but any of them. The route's own response is
-// written first; the resolution reaches everyone by the resolved broadcast and the
-// plan's "resolved" line. Plans with an embedded scene do NOT use this: they stay open
-// until the players have finished playing it out.
-//
-// This is the close after the move, in a step of its own, which a stopped server can
-// strand. A route that runs in updatePlanLocked already closed the plan in its own
-// transaction (closeIfDone) and this finds it resolved; Spread Propaganda's and Spread
-// Rumors' routes not yet moved onto the lock (docs/work/next/plan-state-routes-double-tap-unlocked.md,
-// step 2) still depend on it. It goes with the last of them.
-func withAutoComplete(deps *PlanDeps, routes map[string]http.HandlerFunc) map[string]http.HandlerFunc {
-	out := make(map[string]http.HandlerFunc, len(routes))
-	for name, next := range routes {
-		out[name] = func(w http.ResponseWriter, r *http.Request) {
-			rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
-			next(rec, r)
-			if rec.status >= http.StatusMultipleChoices {
-				return
-			}
-			planID, err := strconv.ParseInt(chi.URLParam(r, "planId"), 10, 64)
-			if err != nil {
-				return
-			}
-			if err := autoCompleteIfDone(r.Context(), deps.Q, deps.Manager, planID); err != nil {
-				loggerFromContext(r.Context()).ErrorContext(r.Context(), "plan auto-complete failed",
-					"plan_id", planID, "err", err)
-			}
-		}
-	}
-	return out
-}
-
-// statusRecorder remembers the status a handler wrote, so a wrapper can tell a
-// route that succeeded from one that was refused.
-type statusRecorder struct {
-	http.ResponseWriter
-
-	status int
-}
-
-func (s *statusRecorder) WriteHeader(code int) {
-	s.status = code
-	s.ResponseWriter.WriteHeader(code)
 }
 
 // applyForcedChoice applies a ForcedChoicer plan's only legal outcome. It

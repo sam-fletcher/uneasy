@@ -157,7 +157,7 @@ func TestFailedRead_ACounterDoesNotStartBeforeItsParentIsDone(t *testing.T) {
 		code, resp := h.post(idx, path, nil)
 		require.Equalf(t, http.StatusConflict, code, "the parent owes a step: %v", resp)
 
-		h.postFailingAnyBody(idx, "GetPlanByID", 3, path, nil)
+		h.postFailingInMove(idx, "GetPlanByID", 0, path, nil) // the parent
 
 		assert.False(t, loadResolutionData(mustPlan(t, h, childID).ResolutionData).SpreadPropaganda.CounterDeclined,
 			"not declined")
@@ -287,7 +287,7 @@ func TestFailedRead_AnOpenCounterIsNotDeclinedOnAFailedRead(t *testing.T) {
 	_, child, idx := spCounterPropToPreRoll(t, h)
 	path := spPath(child.ID, "sp-decline-counter")
 
-	h.postFailingAnyBody(idx, "GetDiceRollByPlanID", 1, path, nil)
+	h.postFailingInMove(idx, "GetDiceRollByPlanID", 0, path, nil)
 
 	assert.False(t, loadResolutionData(mustPlan(t, h, child.ID).ResolutionData).SpreadPropaganda.CounterDeclined,
 		"not declined")

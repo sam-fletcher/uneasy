@@ -366,6 +366,20 @@ func tornMarginaliaID(m *dbgen.Marginalium) int64 {
 	return m.ID
 }
 
+// lockAsset holds one asset until the transaction ends (LockAssetsByIDs) and returns it as
+// it stands under the lock, for a move that checks an asset and then changes it. A missing
+// one answers 404 with notFound.
+func lockAsset(ctx context.Context, q *dbgen.Queries, id int64, notFound string) (dbgen.Asset, error) {
+	rows, err := q.LockAssetsByIDs(ctx, []int64{id})
+	if err != nil {
+		return dbgen.Asset{}, lookupErr(ctx, err, http.StatusNotFound, notFound)
+	}
+	if len(rows) == 0 {
+		return dbgen.Asset{}, httpErr(http.StatusNotFound, notFound)
+	}
+	return rows[0], nil
+}
+
 // resolveBreakTarget turns a request's optional marginalia id into the argument
 // breakAsset wants. marginaliaID == 0 means "none named", which is legal only
 // against a blank asset — the break then destroys it outright and nil is

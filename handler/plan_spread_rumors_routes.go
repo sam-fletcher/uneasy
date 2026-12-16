@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	dbgen "uneasy/db/gen"
@@ -41,7 +42,7 @@ func srForfeitStepHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		ctx := r.Context()
-		onMar, authz := srAuthorizeActor(ctx, w, deps.Q, plan, player)
+		onMar, authz := srAuthorizeActor(ctx, w, r, deps.Q, plan, player)
 		if !authz {
 			return
 		}
@@ -243,55 +244,63 @@ func stashSecretRumor(
 	if err := saveResolutionData(ctx, q, plan.ID, resData); err != nil {
 		return nil, failedErr(ctx, "could not save secret rumor state", err)
 	}
-	if refreshed, err := q.GetPlanByID(ctx, plan.ID); err == nil {
-		*plan = refreshed
+	// The copy in hand still carries the rumor's text in its note: announcing it would
+	// publish the secret, so a failed re-read fails the prepare.
+	refreshed, err := q.GetPlanByID(ctx, plan.ID)
+	if err != nil {
+		return nil, failedErr(ctx, "could not reload the secret rumor", err)
 	}
+	*plan = refreshed
 	return &secretAsset, nil
 }
 
-// srAuthorizeActor returns (onMar, ok). onMar is true when the roll resolved as a
-// mar, in which case the caller must be the mar actor — the live owner of the
-// target asset ("the target player" of the book's mar text). On a make the caller
-// must be whoever acts for the preparer (the preparer, or a Make Demands
-// perform_steps winner in their place). It responds with the appropriate HTTP
-// error if the caller is not authorized.
+// srActor says which branch the roll settled and whether player drives it, as an
+// error that is ready to answer with. onMar is true when the roll resolved as a
+// mar, in which case the player must be the mar actor — the live owner of the
+// target asset ("the target player" of the book's mar text). On a make they must
+// be whoever acts for the preparer (the preparer, or a Make Demands
+// perform_steps winner in their place).
 //
 // The branch is read off the roll, not off who is calling: a preparer who is also
 // the target asset's owner (a rumor about their own asset) is the mar actor on a
 // mar, and a preparer who is NOT is locked out of it — the rumor just failed, the
 // counter-rumor is the target's to write.
+func srActor(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, player *dbgen.Player,
+) (onMar bool, err error) {
+	isMar, err := planRollIsMar(ctx, q, plan)
+	if err != nil {
+		return false, lookupErr(ctx, err, http.StatusConflict, "could not read the roll")
+	}
+	if !isMar {
+		return false, resolutionActorErr(ctx, q, plan, player.ID)
+	}
+	isActor, err := srIsMarActor(ctx, q, plan, player.ID)
+	if err != nil {
+		return false, lookupErr(ctx, err, http.StatusNotFound, "target asset not found")
+	}
+	if !isActor {
+		return false, httpErr(http.StatusForbidden, "only the target asset's owner can act on a mar result")
+	}
+	return true, nil
+}
+
+// srAuthorizeActor is srActor for a route that has not taken the plan's lock: it
+// writes the refusal itself.
 func srAuthorizeActor(
 	ctx context.Context,
 	w http.ResponseWriter,
+	r *http.Request,
 	q *dbgen.Queries,
 	plan *dbgen.Plan,
 	player *dbgen.Player,
 ) (onMar bool, ok bool) {
-	isMar, err := planRollIsMar(ctx, q, plan)
+	onMar, err := srActor(ctx, q, plan, player)
 	if err != nil {
-		respondLookup(ctx, w, err, http.StatusConflict, "could not read the roll")
+		respondHTTPErr(w, r, err)
 		return false, false
 	}
-	if !isMar {
-		if acts, err := actsForPreparer(ctx, q, plan, player.ID); err != nil || !acts {
-			respondLookup(ctx, w, err,
-				http.StatusForbidden,
-				"only the plan's preparer (or a demand's perform-steps winner) can do this",
-			)
-			return false, false
-		}
-		return false, true
-	}
-	isActor, err := srIsMarActor(ctx, q, plan, player.ID)
-	if err != nil {
-		respondLookup(ctx, w, err, http.StatusNotFound, "target asset not found")
-		return false, false
-	}
-	if !isActor {
-		respondErr(w, http.StatusForbidden, "only the target asset's owner can act on a mar result")
-		return false, false
-	}
-	return true, true
+	return onMar, true
 }
 
 // ── Pre-roll ──────────────────────────────────────────────────────────────────
@@ -391,14 +400,6 @@ func srCounterRumorHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		ctx := r.Context()
-		onMar, authz := srAuthorizeActor(ctx, w, deps.Q, plan, player)
-		if !authz {
-			return
-		}
-		if !onMar {
-			respondErr(w, http.StatusConflict, "a counter-rumor is only written when the rumor is marred")
-			return
-		}
 		var body struct {
 			Text string `json:"text"`
 		}
@@ -414,28 +415,52 @@ func srCounterRumorHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, http.StatusBadRequest, "describe the rumor that spreads about the preparer instead")
 			return
 		}
-		resData := loadResolutionData(plan.ResolutionData)
-		sr := resData.EnsureSpreadRumors()
-		if sr.CounterRumorText != "" || resData.ChoicesCommitted() {
-			respondErr(w, http.StatusConflict, "the counter-rumor has already been written")
-			return
-		}
-		sr.CounterRumorText = text
-		sr.CounterRumorAuthorID = player.ID
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not record the counter-rumor", err)
-			return
-		}
-		postPlanNarration(ctx, deps, plan, player.ID, "The rumor that spreads instead: "+text)
-		srLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-			"The rumor backfired — %s describes the rumor that spreads about %s instead.",
-			playerDisplayName(ctx, deps.Q, player.ID), playerDisplayName(ctx, deps.Q, plan.PreparerID)))
 
-		broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied,
-			model.PlanChoiceAppliedPayload{PlanID: plan.ID})
+		// The counter-rumor, its post and its line land together under the plan's lock: a
+		// second tap waits and finds it written.
+		err := updatePlanLocked(
+			ctx,
+			deps,
+			plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				return srCounterRumorLocked(ctx, tx, locked, resData, player, text)
+			},
+		)
+		if err != nil {
+			respondHTTPErr(w, r, err)
+			return
+		}
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID})
 	}
+}
+
+// srCounterRumorLocked is the counter-rumor step, run inside updatePlanLocked: the
+// branch, the actor and "not written yet" are all decided on the locked row.
+func srCounterRumorLocked(
+	ctx context.Context, tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData,
+	player *dbgen.Player, text string,
+) error {
+	onMar, err := srActor(ctx, tx.Q, locked, player)
+	if err != nil {
+		return err
+	}
+	if !onMar {
+		return httpErr(http.StatusConflict, "a counter-rumor is only written when the rumor is marred")
+	}
+	sr := resData.EnsureSpreadRumors()
+	if sr.CounterRumorText != "" || resData.ChoicesCommitted() {
+		return httpErr(http.StatusConflict, "the counter-rumor has already been written")
+	}
+	sr.CounterRumorText = text
+	sr.CounterRumorAuthorID = player.ID
+	postPlanNarration(ctx, tx, locked, player.ID, "The rumor that spreads instead: "+text)
+	srLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf(
+		"The rumor backfired — %s describes the rumor that spreads about %s instead.",
+		playerDisplayName(ctx, tx.Q, player.ID), playerDisplayName(ctx, tx.Q, locked.PreparerID)))
+	broadcastEvent(tx.Manager, locked.GameID, model.EventPlanChoiceApplied,
+		model.PlanChoiceAppliedPayload{PlanID: locked.ID})
+	return nil
 }
 
 // ── Break Target ──────────────────────────────────────────────────────────────
@@ -467,7 +492,7 @@ func srBreakTargetHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		ctx := r.Context()
-		onMar, authz := srAuthorizeActor(ctx, w, deps.Q, plan, player)
+		onMar, authz := srAuthorizeActor(ctx, w, r, deps.Q, plan, player)
 		if !authz {
 			return
 		}
@@ -601,6 +626,10 @@ func srTakeConsentPreconditions(
 		respondErr(w, http.StatusConflict, "the options have already been chosen")
 		return nil, false
 	}
+	if resData.SpreadRumors != nil && resData.SpreadRumors.TakeAssetDenied {
+		respondHTTPErr(w, r, errTakeRefused)
+		return nil, false
+	}
 	if resData.SpreadRumors != nil && resData.SpreadRumors.PendingTakeConsent != nil {
 		respondErr(w, http.StatusConflict, "a take-asset consent request is already open")
 		return nil, false
@@ -683,21 +712,10 @@ func srBuildTakeConsentRequest(
 		return nil, false
 	}
 
-	// Resolve the victim: the player who would lose the assets.
-	var victimID int64
-	if onMar {
-		victimID = plan.PreparerID
-	} else {
-		if plan.TargetAssetID == nil {
-			respondErr(w, http.StatusConflict, "plan has no target asset")
-			return nil, false
-		}
-		targetAsset, err := deps.Q.GetAssetByID(ctx, *plan.TargetAssetID)
-		if err != nil {
-			respondLookup(r.Context(), w, err, http.StatusNotFound, "target asset not found")
-			return nil, false
-		}
-		victimID = targetAsset.OwnerID
+	victimID, err := srVictim(ctx, deps.Q, plan, onMar)
+	if err != nil {
+		respondHTTPErr(w, r, err)
+		return nil, false
 	}
 
 	// Every named asset must be a distinct, intact asset the victim owns.
@@ -732,6 +750,28 @@ func srBuildTakeConsentRequest(
 	}, true
 }
 
+// errTakeRefused refuses a second request to take an asset after the owner said no:
+// "If they refuse, choose a different option" (book p.59). The page disables the
+// option; a stale or hand-built request is refused here.
+var errTakeRefused = httpErr(http.StatusConflict,
+	"the owner has refused a take on this plan — choose a different option")
+
+// srVictim is who would lose the assets of a take: the preparer on a mar, the owner of
+// the target asset on a make. Errors are ready to answer with.
+func srVictim(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, onMar bool) (int64, error) {
+	if onMar {
+		return plan.PreparerID, nil
+	}
+	if plan.TargetAssetID == nil {
+		return 0, httpErr(http.StatusConflict, "plan has no target asset")
+	}
+	target, err := q.GetAssetByID(ctx, *plan.TargetAssetID)
+	if err != nil {
+		return 0, lookupErr(ctx, err, http.StatusNotFound, "target asset not found")
+	}
+	return target.OwnerID, nil
+}
+
 // srRequestTakeConsentHandler handles POST /api/plans/:planId/request-take-consent.
 //
 // The aggressor (preparer on make, target-asset owner on mar) submits their full
@@ -755,7 +795,7 @@ func srRequestTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		ctx := r.Context()
-		onMar, authz := srAuthorizeActor(ctx, w, deps.Q, plan, player)
+		onMar, authz := srAuthorizeActor(ctx, w, r, deps.Q, plan, player)
 		if !authz {
 			return
 		}
@@ -765,42 +805,41 @@ func srRequestTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		// Self-consent: taking from yourself needs no one else's agreement.
-		if req.VictimID == player.ID {
-			if err := srCommitTakeConsent(ctx, deps, plan, player, onMar, req); err != nil {
-				respondChoiceErr(w, r, deps, plan.ID, err)
-				return
-			}
-			broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
-			respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "committed": true})
-			return
-		}
-
 		// Asking is a move in its own right, made under the plan's lock like the answer to it
 		// and the choice: a request that lands just after a choice used to save the state it had
 		// read before the choice, wiping it, and the victim's Agree then wrote a second rumor.
+		// Whether this is a request to someone else or a take from yourself (which needs no one
+		// else's agreement, and commits here) is decided there too, from who owns the rumor's
+		// subject on the locked row.
+		var committed bool
 		err := updatePlanLocked(ctx, deps, plan.ID, func(tx *PlanDeps, locked *dbgen.Plan, rd *ResolutionData) error {
 			if err := srRecheckTakeRequest(ctx, tx, locked, rd, player, onMar, req); err != nil {
 				return err
 			}
+			if committed = req.VictimID == player.ID; committed {
+				return srCommitTakeConsent(ctx, tx, locked, rd, req)
+			}
 			sr := rd.EnsureSpreadRumors()
 			sr.PendingTakeConsent = req
-			sr.TakeAssetDenied = false
 			// Without a post a refused grab left no trace at either level, and the victim's
 			// consent had nothing to answer.
 			srLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf(
 				"%s asked %s's consent to take %s.",
 				srRequesterActor(ctx, tx.Q, locked, req), playerDisplayName(ctx, tx.Q, req.VictimID),
 				srAssetList(ctx, tx.Q, req.AssetIDs)))
+			broadcastEvent(tx.Manager, locked.GameID, model.EventRumorTakeConsentRequested,
+				model.RumorTakeConsentPayload{PlanID: locked.ID})
 			return nil
 		})
 		if err != nil {
 			respondChoiceErr(w, r, deps, plan.ID, err)
 			return
 		}
-		broadcastEvent(deps.Manager, plan.GameID, model.EventRumorTakeConsentRequested,
-			model.RumorTakeConsentPayload{PlanID: plan.ID})
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
+		if committed {
+			respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "committed": true})
+			return
+		}
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":   plan.ID,
 			"pending":   true,
@@ -817,7 +856,10 @@ func srRequestTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 // is flagged denied (so the aggressor's picker disables it), and the aggressor
 // returns to the option picker.
 //
-// Request body: {"agree": true|false}
+// Request body: {"agree": true|false, "asset_ids"?: [A, …]}. An agreement names the
+// assets the victim's page showed: after a lapse and a fresh request, a late retry of
+// the old Agree must not give away assets they never saw. A page from before this sends
+// none, and agrees to whatever stands.
 func srRespondTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := requirePlanForExtraRoute(w, r, deps.Q, model.PlanSpreadRumors)
@@ -839,7 +881,8 @@ func srRespondTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		var body struct {
-			Agree bool `json:"agree"`
+			Agree    bool    `json:"agree"`
+			AssetIDs []int64 `json:"asset_ids"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
@@ -859,7 +902,8 @@ func srRespondTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 			deps,
 			plan.ID,
 			func(tx *PlanDeps, locked *dbgen.Plan, rd *ResolutionData) error {
-				if err := srAnswerTakeLocked(ctx, tx, locked, rd, player, body.Agree, &outcome, &stale); err != nil {
+				err := srAnswerTakeLocked(ctx, tx, locked, rd, player, body.Agree, body.AssetIDs, &outcome, &stale)
+				if err != nil {
 					return err
 				}
 				// Whichever way the request ended, the table is told in the move's own transaction,
@@ -900,7 +944,7 @@ func srRespondTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 // takes. It says which in *outcome (and the assets that moved in *stale).
 func srAnswerTakeLocked(
 	ctx context.Context, tx *PlanDeps, locked *dbgen.Plan, rd *ResolutionData,
-	player *dbgen.Player, agree bool, outcome *takeAnswer, stale *[]int64,
+	player *dbgen.Player, agree bool, seen []int64, outcome *takeAnswer, stale *[]int64,
 ) error {
 	sr := rd.SpreadRumors
 	if sr == nil || sr.PendingTakeConsent == nil {
@@ -922,6 +966,10 @@ func srAnswerTakeLocked(
 		*outcome = takeRefused
 		return nil
 	}
+	if seen != nil && !sameIDs(seen, req.AssetIDs) {
+		return httpErr(http.StatusConflict,
+			"the request has changed since you saw it — look at what it asks for now")
+	}
 	// The plan's options were chosen while the request was open (a game that was in this
 	// state when this change deployed: the choice recorded and a request still open): the request
 	// lapses, so it stops holding the row, and the choice stands.
@@ -937,6 +985,11 @@ func srAnswerTakeLocked(
 	// give up these assets as they stood; if any has since moved or been destroyed
 	// the consent no longer describes anything, so drop the request and let the
 	// aggressor pick again (the option is not flagged denied — nobody refused).
+	// The assets are held before they are read again, so another plan's move can't change one
+	// between the check and the transfer.
+	if err := srLockTakeAssets(ctx, tx.Q, locked, req); err != nil {
+		return err
+	}
 	var staleErr error
 	if *stale, staleErr = srStaleTakeAssets(ctx, tx.Q, locked, req); staleErr != nil {
 		return fmt.Errorf("re-check the requested assets: %w", staleErr)
@@ -959,6 +1012,40 @@ func srAnswerTakeLocked(
 	}
 	*outcome = takeAgreed
 	return srApplyTake(ctx, tx, locked, rd, req, announceConsent)
+}
+
+// srLockTakeAssets locks every asset a take is about to write: the ones it names, and the
+// rumor's subject when a pick leverages it (the target asset on a make, the preparer's main
+// character on a mar). One call, so they are taken in id order.
+func srLockTakeAssets(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, req *gamepkg.TakeConsentRequest,
+) error {
+	ids := slices.Clone(req.AssetIDs)
+	if slices.Contains(req.Choices, "leverage_target") {
+		if req.Result == marOutcome {
+			mc, err := srPreparerMainCharacter(ctx, q, plan)
+			if err != nil {
+				return fmt.Errorf("find the preparer's main character: %w", err)
+			}
+			if mc != nil {
+				ids = append(ids, mc.ID)
+			}
+		} else if plan.TargetAssetID != nil {
+			ids = append(ids, *plan.TargetAssetID)
+		}
+	}
+	if _, err := q.LockAssetsByIDs(ctx, ids); err != nil {
+		return fmt.Errorf("lock the assets: %w", err)
+	}
+	return nil
+}
+
+// sameIDs reports whether a and b name the same ids, in any order.
+func sameIDs(a, b []int64) bool {
+	x, y := slices.Clone(a), slices.Clone(b)
+	slices.Sort(x)
+	slices.Sort(y)
+	return slices.Equal(x, y)
 }
 
 // takeAnswer is how a victim's answer to a take request ended, on the locked row.
@@ -1017,38 +1104,29 @@ func srAssetListOr(ctx context.Context, q *dbgen.Queries, ids []int64, fallback 
 }
 
 // srCommitTakeConsent commits a self-consented take (the aggressor taking from themselves needs
-// no one else's agreement): under the plan's row lock, refusing a choice already made
-// (errChoiceAlreadyMade), then srApplyTake. It is one transaction, so a transfer that fails
-// part-way leaves no asset moved.
+// no one else's agreement), inside the request's locked move: srApplyTake, then the event that
+// ends the wait. It is one transaction, so a transfer that fails part-way leaves no asset moved.
 func srCommitTakeConsent(
-	ctx context.Context,
-	deps *PlanDeps,
-	plan *dbgen.Plan,
-	player *dbgen.Player,
-	onMar bool,
+	ctx context.Context, tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData,
 	req *gamepkg.TakeConsentRequest,
 ) error {
-	return updatePlanLocked(ctx, deps, plan.ID, func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
-		if err := srRecheckTakeRequest(ctx, tx, locked, resData, player, onMar, req); err != nil {
-			return err
-		}
-		if err := srApplyTake(ctx, tx, locked, resData, req, nil); err != nil {
-			return err
-		}
-		// Part of the move: the commit can be the plan's last step, which closes it in this
-		// transaction, and the table hears of the take before it hears the plan resolved.
-		broadcastEvent(tx.Manager, locked.GameID, model.EventRumorTakeConsentResolved,
-			model.RumorTakeConsentPayload{PlanID: locked.ID})
-		return nil
-	})
+	if err := srApplyTake(ctx, tx, locked, resData, req, nil); err != nil {
+		return err
+	}
+	// Part of the move: the commit can be the plan's last step, which closes it in this
+	// transaction, and the table hears of the take before it hears the plan resolved.
+	broadcastEvent(tx.Manager, locked.GameID, model.EventRumorTakeConsentResolved,
+		model.RumorTakeConsentPayload{PlanID: locked.ID})
+	return nil
 }
 
 // srRecheckTakeRequest re-decides, on the locked plan, what the take-request route decided before
 // taking the lock, because another request can change each of them in between: the options are not
 // already chosen or taken, no earlier request is still open (a second one would replace it, and the
-// victim's Agree meant for the first would give away the second), the counter-rumor is written on a
-// mar, the asker may still act (a Make Demands stand-in or the target asset's owner can change), and
-// every asset named is still the victim's.
+// victim's Agree meant for the first would give away the second) or refused, the counter-rumor is
+// written on a mar, the roll is the branch it was, the asker may still act (a Make Demands stand-in
+// or the target asset's owner can change), and every asset named is still the victim's. It sets
+// req.VictimID to who would lose them now.
 func srRecheckTakeRequest(
 	ctx context.Context,
 	tx *PlanDeps,
@@ -1064,11 +1142,21 @@ func srRecheckTakeRequest(
 	if rd.SpreadRumors != nil && rd.SpreadRumors.PendingTakeConsent != nil {
 		return errTakeConsentOpen
 	}
+	if rd.SpreadRumors != nil && rd.SpreadRumors.TakeAssetDenied {
+		return errTakeRefused
+	}
 	if onMar && (rd.SpreadRumors == nil || rd.SpreadRumors.CounterRumorText == "") {
 		return httpErr(http.StatusConflict, "write the counter-rumor before choosing options")
 	}
+	const stopped = "you can no longer ask for this take"
+	isMar, err := planRollIsMar(ctx, tx.Q, locked)
+	if err != nil {
+		return fmt.Errorf("re-read the roll: %w", err)
+	}
+	if isMar != onMar {
+		return httpErr(http.StatusForbidden, stopped)
+	}
 	var acts bool
-	var err error
 	if onMar {
 		acts, err = srIsMarActor(ctx, tx.Q, locked, player.ID)
 	} else {
@@ -1078,7 +1166,16 @@ func srRecheckTakeRequest(
 		return fmt.Errorf("re-check who may ask: %w", err)
 	}
 	if !acts {
-		return httpErr(http.StatusForbidden, "you can no longer ask for this take")
+		return httpErr(http.StatusForbidden, stopped)
+	}
+	if req.VictimID, err = srVictim(ctx, tx.Q, locked, onMar); err != nil {
+		return err
+	}
+	// Asking writes no asset, so only a take from yourself, which commits here, holds them.
+	if req.VictimID == player.ID {
+		if err := srLockTakeAssets(ctx, tx.Q, locked, req); err != nil {
+			return err
+		}
 	}
 	stale, err := srStaleTakeAssets(ctx, tx.Q, locked, req)
 	if err != nil {
@@ -1280,7 +1377,7 @@ func srHideSourceHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		ctx := r.Context()
-		onMar, authz := srAuthorizeActor(ctx, w, deps.Q, plan, player)
+		onMar, authz := srAuthorizeActor(ctx, w, r, deps.Q, plan, player)
 		if !authz {
 			return
 		}
