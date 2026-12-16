@@ -1,6 +1,7 @@
 import { test, expect, request as pwRequest } from './fixtures';
 import { cleanupGameAfterEach, visitTable } from './helpers';
 import { E2E } from './baseUrl';
+import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS } from '../../src/lib/planSummaries';
 
 // The preparation step is twelve disclosure rows plus a Refresh row. Refresh is the
 // only way to end a turn without preparing, so it is driven here through the UI:
@@ -131,6 +132,109 @@ test('a failed eligibility load still leaves Refresh, and Try again loads the ro
 	await expect(page.getByRole('button', { name: /^Spread Rumors/ })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
 	await ctx.close();
+});
+
+// Each plan's open row carries its own short summary (lib/planSummaries.ts; DECISIONS "Plan
+// summaries"): the fiction line in view, the rest behind "About this plan". A plan the player
+// can't pick still opens on its one reason sentence alone. The words are the file's, never
+// written here.
+const PLAN_NAMES: Record<keyof typeof PLAN_SUMMARIES, string> = {
+	make_demands: 'Make Demands',
+	propose_decree: 'Propose Decree',
+	exchange_courtiers: 'Exchange Courtiers',
+	make_war: 'Make War',
+	make_introductions: 'Make Introductions',
+	seek_answers: 'Seek Answers',
+	chronicle_histories: 'Chronicle Histories',
+	clandestinely_liaise: 'Clandestinely Liaise',
+	spread_propaganda: 'Spread Propaganda',
+	spread_rumors: 'Spread Rumors',
+	propose_duel: 'Propose Duel',
+	host_festivity: 'Host Festivity',
+};
+
+// Rows each plan takes, as the server's plan metadata has it; null where there is no fixed number:
+// Make War and Clandestinely Liaise, whose delay dice are set by vote, and Make Demands, which
+// resolves just before the plan it targets. (Playwright can't load components/plans/shared.ts, which
+// has the app's own table.)
+const ROWS: Record<keyof typeof PLAN_SUMMARIES, number | null> = {
+	make_demands: null,
+	propose_decree: 4,
+	exchange_courtiers: 5,
+	make_war: null,
+	make_introductions: 3,
+	seek_answers: 4,
+	chronicle_histories: 5,
+	clandestinely_liaise: null,
+	spread_propaganda: 3,
+	spread_rumors: 4,
+	propose_duel: 5,
+	host_festivity: 6,
+};
+
+test('every plan’s row shows its own summary; one that can’t be picked shows none', async ({ browser }) => {
+	const { gameID } = await seedAtPostScene();
+	const aliceCtx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	const bobCtx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	await aliceCtx.request.post('/api/dev/login?username=alice');
+	await bobCtx.request.post('/api/dev/login?username=bob');
+	await aliceCtx.request.post(`/api/tables/${gameID}/scenes`, {
+		data: {
+			situation: 'A quiet moment before the storm.',
+			location_custom: 'The Orangery',
+			time_elapsed: 'days',
+			present_peer_ids: [],
+		},
+	});
+	await aliceCtx.request.post(`/api/tables/${gameID}/end-scene`, { data: { record_line: 'The scene closes.' } });
+	const alice = await aliceCtx.newPage();
+	const bob = await bobCtx.newPage();
+	await visitTable(alice, gameID);
+	await visitTable(bob, gameID);
+
+	const head = (page: typeof alice, plan: keyof typeof PLAN_SUMMARIES) =>
+		page.getByRole('button', { name: new RegExp(`^${PLAN_NAMES[plan].replaceAll(' ', '\\s+')}\\b`) });
+	const about = (body: ReturnType<typeof alice.locator>) =>
+		body.getByRole('button', { name: PLAN_SUMMARY_LABELS.about, exact: true });
+	const expectSummary = async (page: typeof alice, plan: keyof typeof PLAN_SUMMARIES) => {
+		const body = page.locator(`#plan-row-${plan}`);
+		const summary = PLAN_SUMMARIES[plan];
+		await expect(body.locator('p').first()).toHaveText(summary.fiction);
+		// Shut until asked.
+		await expect(about(body)).toHaveAttribute('aria-expanded', 'false');
+		await expect(body.locator('dl')).toHaveCount(0);
+		await about(body).click();
+		// The delay is a line of the summary, second; the open body doesn't repeat it.
+		const { involves, delay, delayRows, delayByVote } = PLAN_SUMMARY_LABELS;
+		// Make Demands never reaches here: a fresh table has nothing to demand against.
+		const delayText = ROWS[plan] === null ? delayByVote : `${ROWS[plan]} ${delayRows}`;
+		await expect(body.locator('dt')).toHaveText([involves, delay, ...summary.outcomes.map((o) => o.label)]);
+		await expect(body.locator('dd')).toHaveText([summary.involves, delayText, ...summary.outcomes.map((o) => o.text)]);
+		await expect(body).not.toContainText(/resolves\s+on\s+row/i);
+	};
+
+	// A fresh table has nothing to demand against.
+	await head(alice, 'make_demands').click();
+	const demands = alice.locator('#plan-row-make_demands');
+	await expect(demands.locator('p')).toHaveCount(1);
+	await expect(demands.locator('p')).not.toHaveText(PLAN_SUMMARIES.make_demands.fiction);
+	await expect(about(demands)).toHaveCount(0);
+
+	for (const plan of Object.keys(PLAN_SUMMARIES) as (keyof typeof PLAN_SUMMARIES)[]) {
+		if (plan === 'make_demands') continue;
+		await head(alice, plan).click();
+		await expectSummary(alice, plan);
+	}
+
+	// A watcher's copy says the same. The focus player's open row (the last one above) is pinned
+	// open in it, and its disclosure still opens; so does another row the watcher opens beside it.
+	await expectSummary(bob, 'host_festivity');
+	await head(bob, 'spread_rumors').click();
+	await expectSummary(bob, 'spread_rumors');
+	await expect(bob.locator('#plan-row-host_festivity dl')).toBeVisible();
+
+	await aliceCtx.close();
+	await bobCtx.close();
 });
 
 // The help row for the whole stage: shut above the plans while a rank update is

@@ -1,7 +1,5 @@
 <!-- Courtiers/PrepForm.svelte
   Prep: the target player, the target peer (one of theirs) and the preparation note.
-  The Buffet sits outside the fieldset; its toggle and tabs only read, so they stay live in a
-  watcher's copy (copyGuard leaves a disclosure alone).
 -->
 <script lang="ts">
 	import { onDestroy } from 'svelte';
@@ -12,13 +10,11 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { targetPlayerRank, viewAtStop } from '#lib/plans/difficulty.js';
 	import FormField from '../FormField.svelte';
-	import Buffet from '../shared/Buffet.svelte';
 	import { playersExcept } from '../shared';
 	import type { PlanContext } from '../types';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import MainCharacterNote from '../shared/MainCharacterNote.svelte';
-	import { EC_BUFFET_TABS } from './shared';
 
 	let { ctx }: { ctx: PlanContext } = $props();
 
@@ -186,5 +182,3 @@
 		</div>
 	</div>
 </fieldset>
-<!-- Outside the fieldset; a disclosure still opens in a copy (copyGuard). -->
-<Buffet tabs={EC_BUFFET_TABS} />

@@ -15,6 +15,7 @@ import {
 	PEER,
 	type ECOptions,
 } from './helpers/exchange_courtiers';
+import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS } from '../../src/lib/planSummaries';
 
 // Regression specs for what the 12-plan UX audit fixed in Exchange Courtiers:
 //   · the plan names the peer it is angling for, and offers the rules reference
@@ -83,9 +84,15 @@ test('preparation: the target peer is picked from the target player', async ({ b
 	await expect(prepare).toBeVisible();
 	await expect(prepare).toBeDisabled();
 
-	// The rules reference is available before committing.
-	await alice.getByText('What can happen').click();
-	await expect(alice.getByText('the target may name one of the preparer')).toBeVisible();
+	// Before committing there is the plan's short summary; the long reference comes while it
+	// resolves.
+	// Scoped to this row and its first line, so no wording of the owner's can make it ambiguous.
+	const row = alice.locator('#plan-row-exchange_courtiers');
+	await row.getByRole('button', { name: PLAN_SUMMARY_LABELS.about, exact: true }).click();
+	await expect(row.locator('#about-plan-exchange_courtiers dd').first()).toHaveText(
+		PLAN_SUMMARIES.exchange_courtiers.involves,
+	);
+	await expect(alice.getByRole('button', { name: 'What can happen' })).toHaveCount(0);
 
 	// Target player defaults to the first other player (bob); pick his courtier.
 	await pickCard(alice, PEER.bob);
