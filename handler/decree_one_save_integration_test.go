@@ -5,7 +5,8 @@ package handler
 // Each of Propose Decree's moves after the council is one transaction under the plan's row
 // lock: the checks, the state, what it makes (a law, a resource, its log line) and the
 // close. These tests send a move twice at once, stop the server at every statement of
-// enact-law, fail the reads it decides by, and check what the table is left with.
+// enact-law up to its commit, fail the reads it decides by, and check what the table is
+// left with.
 //
 // The council's joins and call-roll were locked already (plan_propose_decree_integration_test.go,
 // cast_lock_recheck_integration_test.go).
@@ -403,8 +404,9 @@ func stopEnactAt(
 	return true, false
 }
 
-// Every statement of enact-law, stopped as a real database error stops it: nothing is left
-// half done, and the same request then works.
+// Every statement of enact-law up to its commit, stopped as a real database error stops it:
+// nothing is left half done, and the same request then works. The statements after the commit
+// (the row state) are not stopped: the loop ends at the first one, where the move has landed.
 func TestDecreeMoves_EnactStoppedAtAnyStatementIsAllOrNothing(t *testing.T) {
 	both := game.DemandOptionWinners{game.DemandOptionPerformSteps: 1, game.DemandOptionKeepAssets: 2}
 	for _, tc := range []struct {
@@ -414,6 +416,7 @@ func TestDecreeMoves_EnactStoppedAtAnyStatementIsAllOrNothing(t *testing.T) {
 		{"make", makeOutcome, nil},
 		{"mar", marOutcome, nil},
 		{"make under a demand", makeOutcome, both},
+		{"mar under a demand", marOutcome, both},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			statements := enactStatements(t, tc.outcome, tc.demand)
@@ -423,10 +426,15 @@ func TestDecreeMoves_EnactStoppedAtAnyStatementIsAllOrNothing(t *testing.T) {
 
 			seen := map[string]int32{}
 			landed := false
-			for _, query := range statements {
+			for i, query := range statements {
 				pass := seen[query]
 				seen[query]++
 				_, landed = stopEnactAt(t, h, planID, actor, tc.outcome, query, pass)
+				if landed && !t.Failed() {
+					// A statement whose failure the move shrugs off would end the loop early and
+					// leave the writes after it untried: the last write is the scene's end.
+					require.Containsf(t, statements[:i], "EndScene", "the loop ended early, at %s #%d", query, pass+1)
+				}
 				if landed || t.Failed() {
 					break
 				}
@@ -550,6 +558,46 @@ func TestDecreeMoves_EnactLogsTheLawThenTheClose(t *testing.T) {
 			assert.Equal(t, "Propose Decree — the scene ends.", lines[len(lines)-1])
 		})
 	}
+}
+
+// ── the finale ───────────────────────────────────────────────────────────────
+
+// An Explosive Finale's row 13 starts the next plan straight off a close, so enact-law's own
+// transaction is what the next plan starts from: the law and "resolved" read before its opening.
+func TestDecreeMoves_EnactOnTheFinalesLastRowStartsTheNextPlan(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
+	h.jumpToRow(publicRecordRowCount)
+	setEndingMode(t, h, EndingModeExplosiveFinale)
+	decree := createPlanOnRow(t, h.q, &h.tg.Game, &h.tg.Players[0],
+		model.PlanProposeDecree, model.CategoryPower, publicRecordRowCount)
+	require.NoError(t, h.q.SetPlanFinaleBonus(ctx, decree.ID))
+	next := queueRow13Plan(t, h, 2, 5)
+	broadcastRowState(ctx, h.q, h.manager, h.tg.Game.ID) // row 13 opens: the decree starts
+	require.Equal(t, model.PlanResolving, mustGetPlan(t, h, decree.ID).Status)
+
+	preparer := h.preparerIdxFor(decree.ID)
+	pdStartDebate(t, h, decree.ID)
+	pdDeclineRemaining(t, h, decree.ID)
+	roll := pdCallRoll(t, h, decree.ID, preparer)
+	h.forceRoll(roll.ID, makeOutcome, roll.Difficulty)
+	code, body := h.post(preparer, planPath(decree.ID, "set-addendum"), pdRider("exempting grain"))
+	require.Equalf(t, http.StatusOK, code, "%v", body)
+	require.Equal(t, model.PlanPending, mustGetPlan(t, h, next).Status, "the next plan has not started")
+
+	code, body = h.post(preparer, planPath(decree.ID, "enact-law"), pdEnactBody(makeOutcome))
+	require.Equalf(t, http.StatusOK, code, "%v", body)
+
+	assert.Equal(t, model.PlanResolved, mustGetPlan(t, h, decree.ID).Status)
+	assert.Equal(t, model.PlanResolving, mustGetPlan(t, h, next).Status, "the close started the next plan")
+	lines := logBodiesInOrder(t, h)
+	enacted := indexOfLine(lines, "was enacted")
+	resolved := indexOfLine(lines, "Propose Decree succeeded")
+	opening := indexOfLine(lines, "Spread Propaganda is resolving.")
+	require.GreaterOrEqual(t, enacted, 0, "%v", lines)
+	require.GreaterOrEqual(t, opening, 0, "%v", lines)
+	assert.Less(t, enacted, resolved, "%v", lines)
+	assert.Less(t, resolved, opening, "%v", lines)
 }
 
 // ── the held-route cases (broadcast_after_commit_integration_test.go) ────────
