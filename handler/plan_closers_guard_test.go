@@ -41,7 +41,10 @@ import (
 // What it cannot see is a closer reached through an interface value or a func-valued field (there
 // is none: the handlers are plain functions), and a status that arrives in a variable from another
 // function, so a function that only passes a resolved status through to setPlanStatus is not seen
-// (the status is chosen where it is named, and that place is scanned).
+// (the status is chosen where it is named, and that place is scanned). Two more gaps, with no
+// handler doing either: raw SQL kept in a package-level const (only var specs and function bodies
+// are scanned, and a const's text is not matched), and raw SQL that takes the status as a parameter
+// ("SET status = $2"), which names no 'resolved' to match.
 
 // closerNames are the identifiers that close a plan, or announce that one closed.
 var closerNames = []string{
