@@ -428,9 +428,13 @@ func hfBreakAbandonedDisagreementPeers(
 	// are deduped on the way in (hfDisagree appends only when absent) and each
 	// iteration's break touches only its own asset, so no earlier iteration can
 	// stale another's row.
-	assetRows, err := deps.Q.ListAssetsByIDs(ctx, state.DisagreementAssetIDs)
+	//
+	// The first also locks every peer, in id order, before any is torn: the loop
+	// runs in the order they fell out, and locking each as it came deadlocked
+	// against a move that locks the same two by id.
+	assetRows, err := deps.Q.LockAssetsByIDs(ctx, state.DisagreementAssetIDs)
 	if err != nil {
-		return fmt.Errorf("list abandoned peers: %w", err)
+		return fmt.Errorf("lock abandoned peers: %w", err)
 	}
 	assetByID := make(map[int64]dbgen.Asset, len(assetRows))
 	for _, a := range assetRows {
@@ -471,10 +475,12 @@ func hfBreakAbandonedDisagreementPeers(
 				continue
 			}
 		}
-		destroyed, err := breakAsset(ctx, deps.Q, deps.Manager, &asset, m, ownBreak(asset.OwnerID))
+		by := ownBreak(asset.OwnerID)
+		destroyed, err := breakLockedAssetWrites(ctx, deps.Q, &asset, m, by)
 		if err != nil {
 			return fmt.Errorf("break abandoned peer %d: %w", id, err)
 		}
+		announceBreak(ctx, deps.Q, deps.Manager, &asset, m, by, destroyed)
 		owner := playerDisplayName(ctx, deps.Q, asset.OwnerID)
 		detail := brokenAssetDetail(ctx, deps.Q, asset.OwnerID, m, destroyed)
 		if destroyed {

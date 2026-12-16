@@ -8,6 +8,7 @@ package handler
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -49,6 +50,64 @@ func TestAssetLocks_ALastNoteBreakDoesNotDeadlockAgainstAnAssetFirstMove(t *test
 	require.NoError(t, err, "the move that holds the asset tears its note")
 	require.NoError(t, move.Commit(ctx))
 	require.NoError(t, <-broke, "and the break that waited for it goes through")
+}
+
+// The wind-down breaks abandoned peers in the order they fell out, which need not be id
+// order. It takes all their locks in id order first: locking each as it broke it deadlocked
+// against a move that locks both by id.
+func TestAssetLocks_TheWindDownDoesNotDeadlockAgainstAMoveLockingTheSamePeers(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
+	plan, hostIdx := hfPrepareToSocializing(t, h)
+	g1, g2 := (hostIdx+1)%3, (hostIdx+2)%3
+	// The second guest's peer is made first, so it has the lower id and falls out last.
+	low := h.seedPeer(g2, "Made First")
+	high := h.seedPeer(g1, "Made Second")
+	for _, id := range []int64{low, high} {
+		for i := range 2 {
+			_, err := h.q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{
+				AssetID: id, Position: int16(i + 1), Text: "note"})
+			require.NoError(t, err)
+		}
+	}
+	hfGuestRoll(t, h, plan.ID, g1, "mar", "disagreement", map[string]any{"asset_id": high})
+	hfGuestRoll(t, h, plan.ID, g2, "mar", "disagreement", map[string]any{"asset_id": low})
+	for i := range 3 { // hosting, and one more for each guest's mar
+		code, body := h.post(hostIdx, hfPath(plan.ID, "host-choice"), map[string]any{
+			"choice": "introduce_peer", "peer_name": "Guest", "peer_marginalia": []string{"a trait"},
+		})
+		require.Equalf(t, http.StatusOK, code, "host make %d: %v", i, body)
+	}
+
+	move, err := h.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = move.Rollback(ctx) }()
+	mq := dbgen.New(move)
+	_, err = mq.LockAssetsByIDs(ctx, []int64{low})
+	require.NoError(t, err)
+
+	ended := make(chan raceResult, 1)
+	go func() {
+		code, body := postConcurrently(h, hostIdx, hfPath(plan.ID, "end-event"), nil)
+		ended <- raceResult{code, body}
+	}()
+	waitForBlockedWriters(t, h, 1)
+
+	_, err = mq.LockAssetsByIDs(ctx, []int64{high})
+	require.NoError(t, err, "the move that holds the lower peer takes the higher")
+	require.NoError(t, move.Commit(ctx))
+	res := <-ended
+	require.Equalf(t, http.StatusOK, res.code, "and the event ends after it: %v", res.body)
+
+	var rejoined []string
+	for _, l := range logBodiesInOrder(t, h) {
+		if strings.Contains(l, "rejoined") {
+			rejoined = append(rejoined, l)
+		}
+	}
+	require.Len(t, rejoined, 2, "each abandoned peer rejoins")
+	assert.Contains(t, rejoined[0], "Made Second", "in the order they fell out")
+	assert.Contains(t, rejoined[1], "Made First")
 }
 
 // The close reads the roll to store the plan's outcome. A read that fails fails the move:
