@@ -677,15 +677,23 @@ func TestSpreadOneSave_ARefusedTakeStaysRefused(t *testing.T) {
 	assert.Nil(t, sr.PendingTakeConsent)
 }
 
-// An agreement names what the victim's page showed. A late retry of an old Agree meets a
-// request for something else and is refused; a page from before this sends none.
-func TestSpreadOneSave_AgreeNamesWhatItAgreesTo(t *testing.T) {
-	agree := func(h *planLifecycle, victim int, planID int64, seen ...int64) func() (int, map[string]any) {
-		body := map[string]any{"agree": true}
+// An answer names what the victim's page showed. A late retry of an old Agree or Disagree
+// meets a request for something else and is refused; a page from before this sends none.
+func TestSpreadOneSave_AnAnswerNamesWhatItAnswers(t *testing.T) {
+	answer := func(
+		h *planLifecycle, yes bool, victim int, planID int64, seen []int64,
+	) func() (int, map[string]any) {
+		body := map[string]any{"agree": yes}
 		if seen != nil {
 			body["asset_ids"] = seen
 		}
 		return srCall(h, victim, planID, "respond-take-consent", body)
+	}
+	agree := func(h *planLifecycle, victim int, planID int64, seen ...int64) func() (int, map[string]any) {
+		return answer(h, true, victim, planID, seen)
+	}
+	disagree := func(h *planLifecycle, victim int, planID int64, seen ...int64) func() (int, map[string]any) {
+		return answer(h, false, victim, planID, seen)
 	}
 	setup := func(t *testing.T) (h *planLifecycle, planID int64, victim int, first, second int64) {
 		h = newPlanLifecycle(t, 3)
@@ -711,7 +719,7 @@ func TestSpreadOneSave_AgreeNamesWhatItAgreesTo(t *testing.T) {
 	t.Run("the old request's ids are refused and the new one still stands", func(t *testing.T) {
 		h, planID, victim, first, second := setup(t)
 		code, body := agree(h, victim, planID, first)()
-		require.Equalf(t, http.StatusConflict, code, "%v", body)
+		require.Equalf(t, http.StatusPreconditionFailed, code, "%v", body)
 		assert.Contains(t, body["error"], "changed since you saw it")
 		assert.Equal(t, h.tg.Players[victim].ID, ownerOfAsset(t, h, second), "nothing was taken")
 		require.NotNil(t, h.resolutionData(planID).SpreadRumors.PendingTakeConsent)
@@ -719,6 +727,22 @@ func TestSpreadOneSave_AgreeNamesWhatItAgreesTo(t *testing.T) {
 		code, body = agree(h, victim, planID, second)()
 		require.Equalf(t, http.StatusOK, code, "the ids shown now: %v", body)
 		assert.NotEqual(t, h.tg.Players[victim].ID, ownerOfAsset(t, h, second))
+	})
+	t.Run("a Disagree for the old request refuses nothing", func(t *testing.T) {
+		h, planID, victim, first, _ := setup(t)
+		code, body := disagree(h, victim, planID, first)()
+		require.Equalf(t, http.StatusPreconditionFailed, code, "%v", body)
+		sr := h.resolutionData(planID).SpreadRumors
+		assert.False(t, sr.TakeAssetDenied, "the asker keeps the option")
+		require.NotNil(t, sr.PendingTakeConsent, "the new request still stands")
+	})
+	t.Run("a page that sends none refuses what stands", func(t *testing.T) {
+		h, planID, victim, _, _ := setup(t)
+		code, body := disagree(h, victim, planID)()
+		require.Equalf(t, http.StatusOK, code, "%v", body)
+		sr := h.resolutionData(planID).SpreadRumors
+		assert.True(t, sr.TakeAssetDenied)
+		assert.Nil(t, sr.PendingTakeConsent)
 	})
 	t.Run("a page that sends none agrees to what stands", func(t *testing.T) {
 		h, planID, victim, _, second := setup(t)

@@ -856,10 +856,11 @@ func srRequestTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 // is flagged denied (so the aggressor's picker disables it), and the aggressor
 // returns to the option picker.
 //
-// Request body: {"agree": true|false, "asset_ids"?: [A, …]}. An agreement names the
-// assets the victim's page showed: after a lapse and a fresh request, a late retry of
-// the old Agree must not give away assets they never saw. A page from before this sends
-// none, and agrees to whatever stands.
+// Request body: {"agree": true|false, "asset_ids"?: [A, …]}. An answer names the assets
+// the victim's page showed: after a lapse and a fresh request, a late retry of the old
+// Agree must not give away assets they never saw, and a late Disagree must not refuse
+// them (a refusal is for good). A page from before this sends none, and its answer is
+// to whatever stands.
 func srRespondTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := requirePlanForExtraRoute(w, r, deps.Q, model.PlanSpreadRumors)
@@ -954,6 +955,12 @@ func srAnswerTakeLocked(
 	if player.ID != req.VictimID {
 		return httpErr(http.StatusForbidden, "only the asset owner may respond to this consent request")
 	}
+	// Either answer is to the request the page showed. 412 (the ids are its precondition)
+	// tells the page this line is about the request that stands now.
+	if seen != nil && !sameIDs(seen, req.AssetIDs) {
+		return httpErr(http.StatusPreconditionFailed,
+			"the request has changed since you saw it — look at what it asks for now")
+	}
 	if !agree {
 		sr.PendingTakeConsent = nil
 		if !choiceAlreadyMade(srHandler{}, rd) {
@@ -965,10 +972,6 @@ func srAnswerTakeLocked(
 			srAssetList(ctx, tx.Q, req.AssetIDs)))
 		*outcome = takeRefused
 		return nil
-	}
-	if seen != nil && !sameIDs(seen, req.AssetIDs) {
-		return httpErr(http.StatusConflict,
-			"the request has changed since you saw it — look at what it asks for now")
 	}
 	// The plan's options were chosen while the request was open (a game that was in this
 	// state when this change deployed: the choice recorded and a request still open): the request
