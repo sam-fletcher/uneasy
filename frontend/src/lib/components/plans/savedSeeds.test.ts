@@ -4,6 +4,7 @@ import type { Component } from 'svelte';
 import { SAVED_OWNER_KEY, savedKey, writeSaved } from '#lib/savedText.svelte.js';
 import Amend from './decree/Amend.svelte';
 import Arrival from './introductions/Arrival.svelte';
+import AuthorMarginalia from './introductions/AuthorMarginalia.svelte';
 import NamePeers from './introductions/NamePeers.svelte';
 import SeekPreRoll from './seek/PreRoll.svelte';
 import PreRollStep from './shared/PreRollStep.svelte';
@@ -57,6 +58,22 @@ describe('the arrival form', () => {
 	});
 });
 
+describe('the marginalia a mar owes', () => {
+	const author = (draft: { id: string; name: string }) =>
+		draw(AuthorMarginalia, {
+			ctx: { gameID: '1', players: [] },
+			plan,
+			draft,
+			scene: { outcomeFor: () => ({ outcome: 'other_retinue' }), unresolvedDrafts: [] },
+		});
+
+	it('keeps what was typed for one newcomer off the form of another', () => {
+		save('plan:9:author:d1', 'A cousin with debts');
+		expect(author({ id: 'd1', name: 'Lady Vane' })).toContain('A cousin with debts');
+		expect(author({ id: 'd2', name: 'Lord Pell' })).not.toContain('A cousin with debts');
+	});
+});
+
 describe('the amend box', () => {
 	const amend = (nextAmender: number, lawText = 'No hats indoors.') =>
 		draw(Amend, { ctx: {}, plan, scene: { myAmendTurn: true, nextAmender, lawText } });
@@ -81,19 +98,18 @@ describe('the amend box', () => {
 
 describe('the peer names', () => {
 	const names = () => {
-		const scene = { miPeerCountTarget: 3, drafts: [{ id: 'd1', name: 'Recorded Vane' }] };
-		const body = draw(NamePeers, { ctx: { gameID: '1' }, plan, scene });
+		const body = draw(NamePeers, { ctx: { gameID: '1' }, plan, scene: { miPeerCountTarget: 3 } });
 		return [...body.matchAll(/<input[^>]*>/g)].map((m) => /value="([^"]*)"/.exec(m[0])?.[1] ?? '');
 	};
 
-	it('shows a recorded name in its slot and what was typed in the others', () => {
-		save('plan:9:peers', JSON.stringify(['stale', 'Typed Pell']));
-		expect(names()).toEqual(['Recorded Vane', 'Typed Pell', '']);
+	it('shows what was typed, each name in its slot', () => {
+		save('plan:9:peers', JSON.stringify(['Typed Vane', 'Typed Pell']));
+		expect(names()).toEqual(['Typed Vane', 'Typed Pell', '']);
 	});
 
-	it('opens on the recorded names alone when what was saved is not a list', () => {
+	it('opens blank when what was saved is not a list', () => {
 		save('plan:9:peers', '{}');
-		expect(names()).toEqual(['Recorded Vane', '', '']);
+		expect(names()).toEqual(['', '', '']);
 	});
 });
 

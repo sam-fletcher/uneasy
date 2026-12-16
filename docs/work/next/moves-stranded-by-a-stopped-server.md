@@ -17,13 +17,12 @@ close of a plan after its choice; what is left is below.)
   `pduelSettleFinalRoll`), as is a choice and the close it leaves (`makeChoiceLocked` through
   `updatePlanLocked`). A stop between any two of them leaves the plan as it was, and the retry is the move.
 - **Closes still after their move, not yet one transaction with it.** They stay while their routes are unlocked:
-  Propose Decree's enact-law (step 5), and Make Introductions' arrival and create-peer (step 5).
-  (`CompletePlan`, Make Introductions' mar and marginalia routes, every Spread Propaganda and Spread Rumors
-  route, Exchange Courtiers' messy-break, riposte-break and fair trade, and Make Demands' draft pick and
+  Propose Decree's enact-law (step 5).
+  (`CompletePlan`, Make Introductions' arrival, mar and marginalia routes, every Spread Propaganda and Spread
+  Rumors route, Exchange Courtiers' messy-break, riposte-break and fair trade, and Make Demands' draft pick and
   counter-demand are one transaction with their close.) Stopped between the save and the close, a plan is left
-  finished but resolving; Propose Decree and Make Introductions have no Complete button, so nobody can finish it.
-  `autoCompleteIfDone` (the retry of a refused choice) is the repair, and the arrival route's strand it does not
-  reach: the repeat is refused ("already arrived") before it. The list is
+  finished but resolving; Propose Decree has no Complete button, so nobody can finish it. `autoCompleteIfDone`
+  (the retry of a refused choice) is the repair. The list is
   `plan_closers_guard_test.go`; delete this bullet with its last entry.
 - **A stop just after the commit.** The close is whole in the database, but what follows it is not: the festivity a
   duel was nested in is freed (it ignores a resolved duel, and frees itself at the next guest's action), and the

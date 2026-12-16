@@ -650,11 +650,9 @@ func TestDemandLog_MakeIntroductions_Arrival(t *testing.T) {
 		if withDemand {
 			demanderWins(h, plan.ID, demanderIdx)
 		}
-		code, body := h.post(prepIdx, planPath(plan.ID, "create-peer"), map[string]any{"name": "Lord Pell"})
-		require.Equalf(t, http.StatusCreated, code, "create-peer: %v", body)
-		drafts := miDraftsOf(t, h, plan.ID)
-		code, body = h.post(prepIdx, planPath(plan.ID, "finalize-peers"), nil)
+		code, body := h.post(prepIdx, planPath(plan.ID, "finalize-peers"), miNames("Lord Pell"))
 		require.Equalf(t, http.StatusCreated, code, "finalize: %v", body)
+		drafts := miDraftsOf(t, h, plan.ID)
 		h.forceRoll(int64(body["roll"].(map[string]any)["id"].(float64)), "make", 0)
 		actor := prepIdx
 		if withDemand {

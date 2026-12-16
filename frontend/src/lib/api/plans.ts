@@ -8,7 +8,6 @@ import type {
 	DiceRoll,
 	DiceRollDie,
 	Asset,
-	DraftPeer,
 } from './types';
 
 export function listPlans(gameID: string | number): Promise<{ plans: Plan[] }> {
@@ -172,22 +171,6 @@ export function ecRiposteBreak(planID: number, marginaliaID: number | null): Pro
 }
 
 /**
- * Make Introductions — name a single peer during the pre-roll naming step.
- * Names only, as printed: this records a draft, not an asset — nobody joins a
- * retinue until they arrive. Called once per peer until peer_count drafts
- * exist; then call finalizeIntroductionsPeers to create the dice roll.
- */
-export function createIntroductionsPeer(
-	planID: number,
-	params: { name: string },
-): Promise<{ plan_id: number; draft: DraftPeer; drafts: DraftPeer[] }> {
-	return apiFetch(`/plans/${planID}/create-peer`, {
-		method: 'POST',
-		body: JSON.stringify(params),
-	});
-}
-
-/**
  * Make Introductions — the arrival form. Materializes one draft into the plan
  * recipient's retinue with the marginalia the make step owes ("add marginalia
  * to each"), and is also how a delayed peer turns up on their rescheduled row.
@@ -203,14 +186,21 @@ export function introductionsArrival(
 }
 
 /**
- * Make Introductions — finalize the pre-roll naming step. Creates the
- * dice roll; resolution proceeds normally from there. Returns the roll.
+ * Make Introductions — the pre-roll naming step: every peer at once, one name each
+ * (peer_count of them). Records them as drafts (names only, as printed: nobody joins a
+ * retinue until they arrive) and creates the dice roll, in one move.
  */
-export function finalizeIntroductionsPeers(planID: number): Promise<{
+export function finalizeIntroductionsPeers(
+	planID: number,
+	names: string[],
+): Promise<{
 	plan_id: number;
 	roll: DiceRoll;
 }> {
-	return apiFetch(`/plans/${planID}/finalize-peers`, { method: 'POST' });
+	return apiFetch(`/plans/${planID}/finalize-peers`, {
+		method: 'POST',
+		body: JSON.stringify({ names }),
+	});
 }
 
 /**

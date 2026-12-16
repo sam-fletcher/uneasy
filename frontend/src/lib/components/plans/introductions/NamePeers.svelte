@@ -1,23 +1,18 @@
 <!-- Introductions/NamePeers.svelte
-  Pre-roll: the preparer names each of the peers they are introducing; the dice roll only
-  once every one is named. peerNames is sized to peer_count; entries that correspond to
-  already-recorded drafts are filled with the draft's name so the preparer can resume
-  after a refresh. Mounted for as long as the naming window is open and the viewer is the
-  preparer.
+  Pre-roll: the preparer names each of the peers they are introducing, and sends them all
+  at once; that move casts the dice. What has been typed is kept until it is taken, so it
+  survives a refresh. Mounted for as long as the naming window is open and the viewer is
+  the preparer.
 -->
 <script lang="ts">
-	import {
-		createIntroductionsPeer,
-		finalizeIntroductionsPeers,
-		getAssetSuggestions,
-		type Plan,
-	} from '#lib/api/index.js';
+	import { finalizeIntroductionsPeers, getAssetSuggestions, type Plan } from '#lib/api/index.js';
 	import SuggestionPicker from '../../SuggestionPicker.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import type { PlanContext } from '../types';
 	import type { IntroductionsScene } from './shared';
 	import { SavedJson, stringList, useSavedPlanText } from '#lib/savedText.svelte.js';
+	import { isRefusal } from '#lib/plans/stepError.js';
 
 	let {
 		ctx,
@@ -32,14 +27,12 @@
 	const gameID = $derived(ctx.gameID);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
-	// Deliberately its own derived values and not the scene: the effects below must
-	// re-run when these change, and not when some other part of the table does (a new
-	// scene object is built on every change anywhere at the table).
+	// Deliberately its own derived value and not the scene: the effect below must re-run
+	// when this changes, and not when some other part of the table does (a new scene object
+	// is built on every change anywhere at the table).
 	const total = $derived(scene.miPeerCountTarget);
-	const namedJSON = $derived(JSON.stringify(scene.drafts.map((d) => d.name)));
-	const draftCount = $derived(scene.drafts.length);
 
-	// What has been typed for the slots not yet recorded, by slot, saved as one entry.
+	// What has been typed, by slot, saved as one entry.
 	const typed = new SavedJson(
 		useSavedPlanText(
 			() => ctx,
@@ -48,15 +41,9 @@
 		stringList,
 		[],
 	);
-	const typedNames = $derived(typed.value);
-	// A recorded slot shows its recorded name (so the user sees it after a refresh); the
-	// rest show what has been typed.
-	const peerNames = $derived.by(() => {
-		const named: string[] = JSON.parse(namedJSON);
-		return Array.from({ length: total }, (_, i) => named[i] ?? typedNames[i] ?? '');
-	});
+	const peerNames = $derived(Array.from({ length: total }, (_, i) => typed.value[i] ?? ''));
 	function setPeerName(i: number, name: string) {
-		const next = Array.from({ length: total }, (_, j) => typedNames[j] ?? '');
+		const next = [...peerNames];
 		next[i] = name;
 		typed.value = next.every((n) => n === '') ? [] : next;
 	}
@@ -116,26 +103,23 @@
 
 	async function submitPeers() {
 		if (peersBusy) return;
-		const startIdx = draftCount;
-		for (let i = startIdx; i < total; i++) {
-			const name = (peerNames[i] ?? '').trim();
-			if (!name) {
-				peersError = `Name peer ${i + 1} before continuing.`;
-				return;
-			}
+		const names = peerNames.map((n) => n.trim());
+		const blank = names.indexOf('');
+		if (blank >= 0) {
+			peersError = `Name peer ${blank + 1} before continuing.`;
+			return;
 		}
 		peersBusy = true;
 		peersError = '';
 		const sent = typed.sending();
 		try {
-			for (let i = startIdx; i < total; i++) {
-				await createIntroductionsPeer(plan.id, { name: peerNames[i].trim() });
-			}
-			await finalizeIntroductionsPeers(plan.id);
+			const res = await finalizeIntroductionsPeers(plan.id, names);
 			sent();
+			ctx.onRollCreated(res.roll);
 			onPlansChanged();
 		} catch (e) {
 			peersError = e instanceof Error ? e.message : 'Could not finalize peers.';
+			if (isRefusal(e)) onPlansChanged();
 		} finally {
 			peersBusy = false;
 		}
@@ -150,28 +134,23 @@
 	</p>
 	{#if peersError}<ErrorText message={peersError} variant="panel" />{/if}
 	{#each peerNames as _, i (i)}
-		{@const locked = scene.drafts[i] != null}
 		<div class="form-label">
 			<span>Peer {i + 1}:</span>
-			{#if locked}
-				<input type="text" class="form-input" value={peerNames[i]} disabled />
-			{:else}
-				<SuggestionPicker
-					suggestions={peerNameSuggestions[i] ?? []}
-					bind:value={() => peerNames[i], (v) => setPeerName(i, v)}
-					loading={peerNameSuggLoading}
-					placeholder="Name, title, role…"
-					maxlength={TEXT_LIMITS.NAME}
-					onReroll={() => rerollPeerName(i)}
-					rerolling={peerNameRerolling === i}
-					disabled={peersBusy}
-				/>
-			{/if}
+			<SuggestionPicker
+				suggestions={peerNameSuggestions[i] ?? []}
+				bind:value={() => peerNames[i], (v) => setPeerName(i, v)}
+				loading={peerNameSuggLoading}
+				placeholder="Name, title, role…"
+				maxlength={TEXT_LIMITS.NAME}
+				onReroll={() => rerollPeerName(i)}
+				rerolling={peerNameRerolling === i}
+				disabled={peersBusy}
+			/>
 		</div>
 	{/each}
 	<div class="form-actions">
 		<button class="action-btn primary" onclick={submitPeers} disabled={peersBusy}>
-			{peersBusy ? '…' : draftCount > 0 ? 'Resume & roll' : 'Name peers & roll'}
+			{peersBusy ? '…' : 'Name peers & roll'}
 		</button>
 	</div>
 </div>

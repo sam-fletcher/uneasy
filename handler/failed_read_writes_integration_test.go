@@ -169,10 +169,10 @@ func TestFailedRead_PeersAreNotFinalizedTwice(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	planID, prepIdx, _ := miToMar(t, h, 1) // names a peer, finalizes, and resolves the roll
 	path := "/api/plans/" + itoa(planID) + "/finalize-peers"
-	code, body := h.post(prepIdx, path, nil)
+	code, body := h.post(prepIdx, path, miNames("Another"))
 	require.Equalf(t, http.StatusConflict, code, "the plan has its roll: %v", body)
 
-	h.postFailing(prepIdx, "GetDiceRollByPlanID", 0, path, nil)
+	h.postFailing(prepIdx, "GetDiceRollByPlanID", 0, path, miNames("Another"))
 
 	assert.Equal(t, 1, h.rollCount(planID), "no second roll")
 }
@@ -289,8 +289,8 @@ func TestFailedRead_ThePreparerDoesNotActInTheStandInsPlace(t *testing.T) {
 	assets := func() int { return h.count(`SELECT count(*) FROM assets WHERE game_id = $1`, h.tg.Game.ID) }
 	before := assets()
 
-	// Only the check's read fails: the route reads the demands again for who
-	// receives the peer, and that read has always refused on a failure.
+	// The route reads the demands once, for who acts and who receives: a failure
+	// lets nobody in and puts the peer in no retinue.
 	h.postFailing(prepIdx, "GetPlansTargeting", 1, path, arrival)
 
 	assert.Equal(t, before, assets(), "nobody arrived")

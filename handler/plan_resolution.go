@@ -675,9 +675,9 @@ func planResultString(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) s
 
 // finalizePlanResolution marks a resolving plan resolved and fans out the
 // resolution events — the close as a step of its own, for the callers the closers guard
-// still lists (maybeAutoComplete, and the arrival and delayed-arrival routes of Make Introductions).
-// CompletePlan and the locked moves close through storeCloseInTx instead, in their own transaction. Assumes CanComplete has
-// already passed and resultStr is non-empty ("make"/"mar"/"cancelled").
+// still lists (maybeAutoComplete). CompletePlan and the locked moves close through
+// storeCloseInTx instead, in their own transaction. Assumes CanComplete has already
+// passed and resultStr is non-empty ("make"/"mar"/"cancelled").
 //
 // It reports whether this call closed the plan. Two requests that each land the last
 // step of a plan both get here, and the plan row decides which: the close is a

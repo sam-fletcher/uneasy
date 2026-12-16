@@ -1,4 +1,4 @@
-import { test, expect, request as pwRequest, type APIRequestContext, type Page } from './fixtures';
+import { test, expect, request as pwRequest, type APIRequestContext, type Locator, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading, expectWaitingOn, stepHeading, visitTable } from './helpers';
 import { expectRollOpen } from './helpers/roll_open';
 import { E2E } from './baseUrl';
@@ -190,6 +190,56 @@ async function forceRoll(f: Fixture, outcome: 'make' | 'mar') {
 	await api(f.ctx.alice, 'post', '/api/dev/force-roll', { roll_id: roll.id, outcome });
 }
 
+/** The page's next POST to a URL ending `path` is answered `status` without reaching the server. Faked
+ *  inside the page, so Chrome logs no console.error for it. */
+async function answerNextPost(page: Page, path: string, status: number, error: string) {
+	await page.evaluate(
+		({ path, status, error }) => {
+			const real = window.fetch.bind(window);
+			window.fetch = (input, init) => {
+				const url = input instanceof Request ? input.url : String(input);
+				if (init?.method !== 'POST' || !url.endsWith(path)) return real(input, init);
+				window.fetch = real;
+				return Promise.resolve(Response.json({ error }, { status }));
+			};
+		},
+		{ path, status, error },
+	);
+}
+
+/** `name`'s page, and a switch from which on it misses what the server sends, as one behind a stalled
+ *  socket does. */
+async function openDeafable(browser: import('@playwright/test').Browser, f: Fixture, name: Name) {
+	const c = await browser.newContext({ baseURL: E2E, viewport: { width: 375, height: 812 } });
+	opened.push(closer(c));
+	await c.request.post(`/api/dev/login?username=${name}`);
+	const page = await c.newPage();
+	let deaf = false;
+	await page.routeWebSocket(/\/ws\b/, (ws) => {
+		const server = ws.connectToServer();
+		server.onMessage((m) => {
+			if (!deaf) ws.send(m);
+		});
+	});
+	await visitTable(page, f.gameID);
+	return { page, deafen: () => (deaf = true) };
+}
+
+/** A tap on `button` that the server refuses, and the page's reread of the plans after it. */
+async function tapRefused(page: Page, f: Fixture, button: Locator, path: string, error: string) {
+	await answerNextPost(page, path, 409, error);
+	const reread = page.waitForResponse((r) => r.url().endsWith(`/api/tables/${f.gameID}/plans`), { timeout: 5_000 });
+	await button.click();
+	await reread;
+}
+
+/** The plan's drafts, in naming order. */
+async function draftsOf(f: Fixture): Promise<{ id: string; name: string }[]> {
+	const { plans } = await api(f.ctx.alice, 'get', `/api/tables/${f.gameID}/plans`);
+	const plan = plans.find((p: { id: number }) => p.id === f.planID);
+	return JSON.parse(plan.resolution_data).make_introductions.drafts;
+}
+
 /** The click-to-agree gates the audit removed must not come back. */
 async function expectNoGates(page: Page) {
 	for (const name of ['Apply choices', 'Begin resolving', 'Complete plan']) {
@@ -245,12 +295,11 @@ test('pre-roll: everyone sees the difficulty meter and the buffet; only the prep
 		await expectHeading(p, 'Waiting on alice. Name the new peers');
 		await expect(p.getByRole('button', { name: 'Name peers & roll' })).toBeDisabled();
 	}
-	// ...and the server agrees: a non-preparer cannot name a peer.
-	const res = await f.ctx.bob.post(`/api/plans/${f.planID}/create-peer`, { data: { name: 'Interloper' } });
+	// ...and the server agrees: a non-preparer cannot name the peers (which would open the roll).
+	const res = await f.ctx.bob.post(`/api/plans/${f.planID}/finalize-peers`, {
+		data: { names: ['Interloper', 'Gatecrasher'] },
+	});
 	expect(res.status()).toBe(403);
-	// ...nor open the roll by finalizing.
-	const fin = await f.ctx.bob.post(`/api/plans/${f.planID}/finalize-peers`);
-	expect(fin.status()).toBe(403);
 
 	// The wait names the preparer while the peers are being named: it is alice's move,
 	// and the others are told whose it is.
@@ -328,6 +377,141 @@ test('make: the last arrival opens the next step at its top, for every player (3
 			.poll(() => scroller(p).evaluate((el) => el.scrollTop), { message: `${name}: the new step's top` })
 			.toBe(0);
 	}
+});
+
+test('naming: a cast that fails keeps the form and what was typed, and the same tap finishes it', async ({
+	browser,
+}) => {
+	const f = await setup(2);
+	const { alice } = await openPages(browser, f);
+	const inputs = alice.getByPlaceholder('Name, title, role…');
+	await expect(inputs).toHaveCount(2, { timeout: 10_000 });
+	await inputs.nth(0).fill('Lady Ashby');
+	await inputs.nth(1).fill('Sir Oswin');
+
+	await answerNextPost(alice, '/finalize-peers', 500, 'the dice are lost');
+	await alice.getByRole('button', { name: 'Name peers & roll' }).click();
+	await expect(alice.getByText('the dice are lost')).toBeVisible();
+	await expect(inputs.nth(0)).toHaveValue('Lady Ashby');
+	await expect(inputs.nth(1)).toHaveValue('Sir Oswin');
+	await expect(stepHeading(alice)).toHaveText('Your move. Name the new peers');
+
+	// A refusal is the server's word that this page may be behind: it rereads, and here nothing moved.
+	const name = alice.getByRole('button', { name: 'Name peers & roll' });
+	await tapRefused(alice, f, name, '/finalize-peers', 'not just now');
+	await expect(alice.getByText('not just now')).toBeVisible();
+	await expect(inputs.nth(0)).toHaveValue('Lady Ashby');
+
+	await name.click();
+	await expectRollOpen(alice);
+});
+
+test('naming: the dice show on a page that misses the message of its own cast', async ({ browser }) => {
+	const f = await setup(1);
+	const { page: alice, deafen } = await openDeafable(browser, f, 'alice');
+	await expect(alice.getByPlaceholder('Name, title, role…')).toHaveCount(1, { timeout: 10_000 });
+	deafen();
+	await nameAndRoll(alice, ['Lady Ashby']);
+});
+
+test('arrival: a refusal rereads the plan, and its line goes only if the step moved on', async ({ browser }) => {
+	const f = await setup(2);
+	const { page: alice, deafen } = await openDeafable(browser, f, 'alice');
+	await nameAndRoll(alice, ['Lady Ashby', 'Sir Oswin']);
+	await forceRoll(f, 'make');
+	await expect(alice.locator('.acf-fixed-name')).toHaveText('Lady Ashby', { timeout: 10_000 });
+	await alice.locator('.acf textarea').first().fill('Holds the northern road.');
+	const arrive = alice.getByRole('button', { name: 'They arrive', exact: true });
+
+	// Refused with nothing changed: the reread finds the same newcomer, and the line stays.
+	await tapRefused(alice, f, arrive, '/introductions-arrival', 'not just now');
+	await expect(alice.getByText('not just now')).toBeVisible();
+	await expect(alice.locator('.acf-fixed-name')).toHaveText('Lady Ashby');
+
+	// Refused because another tab already brought them: the reread moves on, and no line is left.
+	deafen();
+	const [draft] = await draftsOf(f);
+	await api(f.ctx.alice, 'post', `/api/plans/${f.planID}/introductions-arrival`, {
+		draft_id: draft.id,
+		name: draft.name,
+		marginalia: 'Came by another road.',
+	});
+	await expect(alice.locator('.acf-fixed-name')).toHaveText('Lady Ashby'); // still behind
+	await tapRefused(alice, f, arrive, '/introductions-arrival', 'that peer has already arrived');
+	await expect(alice.locator('.acf-fixed-name')).toHaveText('Sir Oswin', { timeout: 10_000 });
+	await expect(alice.getByText('that peer has already arrived')).toHaveCount(0);
+	await expect(alice.getByText('not just now')).toHaveCount(0);
+});
+
+test('mar: a fate refused because another tab settled it moves the page on', async ({ browser }) => {
+	const f = await setup(2);
+	const { page: alice, deafen } = await openDeafable(browser, f, 'alice');
+	await nameAndRoll(alice, ['Lady Ashby', 'Sir Oswin']);
+	await forceRoll(f, 'mar');
+	await alice.getByRole('button', { name: 'Another retinue', exact: true }).click();
+	await alice.getByRole('button', { name: 'bob', exact: true }).click();
+	const resolve = alice.getByRole('button', { name: 'Resolve peer' });
+
+	// Refused with nothing changed: the picks are still this newcomer's.
+	await tapRefused(alice, f, resolve, '/introductions-mar', 'not just now');
+	await expect(resolve).toBeEnabled();
+
+	deafen();
+	const [first] = await draftsOf(f);
+	await api(f.ctx.alice, 'post', `/api/plans/${f.planID}/introductions-mar`, {
+		draft_id: first.id,
+		outcome: 'other_retinue',
+		target_player_id: f.ids.bob,
+	});
+	await expect(alice.getByText('(2 remaining):')).toBeVisible(); // still behind
+	await tapRefused(alice, f, resolve, '/introductions-mar', 'that peer has already been resolved');
+	await expect(alice.getByText('(1 remaining):')).toBeVisible({ timeout: 10_000 });
+	await expect(alice.getByText('that peer has already been resolved')).toHaveCount(0);
+	// What was picked for the first newcomer is not picked for the second.
+	await expect(resolve).toBeDisabled();
+	await expect(alice.getByRole('button', { name: 'bob', exact: true })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('mar: a marginalia refused because another tab wrote it moves the page on', async ({ browser }) => {
+	const f = await setup(2);
+	const { page: bob, deafen } = await openDeafable(browser, f, 'bob');
+	const cast = await api(f.ctx.alice, 'post', `/api/plans/${f.planID}/finalize-peers`, {
+		names: ['Lady Ashby', 'Sir Oswin'],
+	});
+	expect(cast.roll.id).toBeTruthy();
+	await forceRoll(f, 'mar');
+	const [first, second] = await draftsOf(f);
+	for (const [draft, outcome] of [
+		[first, 'other_retinue'],
+		[second, 'broken_arrival'],
+	] as const) {
+		await api(f.ctx.alice, 'post', `/api/plans/${f.planID}/introductions-mar`, {
+			draft_id: draft.id,
+			outcome,
+			target_player_id: f.ids.bob,
+		});
+	}
+	const writes = bob.getByRole('button', { name: 'Write marginalia' });
+	await expect(writes).toHaveCount(2, { timeout: 10_000 });
+	const boxes = bob.locator('.acf textarea');
+	await boxes.first().fill('A cousin with debts.');
+	await expect(boxes.nth(1)).toHaveValue(''); // each newcomer has their own words
+
+	// Refused with nothing changed: what was written stays.
+	await tapRefused(bob, f, writes.first(), '/introductions-marginalia', 'not just now');
+	await expect(boxes.first()).toHaveValue('A cousin with debts.');
+
+	deafen();
+	await api(f.ctx.bob, 'post', `/api/plans/${f.planID}/introductions-marginalia`, {
+		draft_id: first.id,
+		text: 'Written in another tab.',
+	});
+	await expect(writes).toHaveCount(2); // still behind
+	await tapRefused(bob, f, writes.first(), '/introductions-marginalia', 'that marginalia is already written');
+	await expect(writes).toHaveCount(1, { timeout: 10_000 });
+	await expect(bob.getByText('that marginalia is already written')).toHaveCount(0);
+	await expect(boxes).toHaveValue('');
+	await expect(writes).toBeDisabled();
 });
 
 test('mar: each peer gets a different fate, and the people who owe marginalia are asked', async ({ browser }) => {
@@ -454,7 +638,7 @@ test('perform_steps winner drives the post-roll steps; the preparer still names 
 	// Pre-roll the winner is just a bystander: alice names, bob waits.
 	await expect(stepHeading(bob)).toHaveText('Waiting on alice. Name the new peers', { timeout: 10_000 });
 	await expect(bob.getByRole('button', { name: 'Name peers & roll' })).toBeDisabled(); // her screen, as a copy
-	const res = await f.ctx.bob.post(`/api/plans/${f.planID}/create-peer`, { data: { name: 'Demander pick' } });
+	const res = await f.ctx.bob.post(`/api/plans/${f.planID}/finalize-peers`, { data: { names: ['Demander pick'] } });
 	expect(res.status()).toBe(403);
 
 	// Bob really holds perform_steps (and keep_assets) on the resolved demand.

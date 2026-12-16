@@ -12,6 +12,7 @@
 	import type { PlanContext } from '../types';
 	import type { IntroductionsScene } from './shared';
 	import { useSavedPlanText } from '#lib/savedText.svelte.js';
+	import { isRefusal } from '#lib/plans/stepError.js';
 
 	let {
 		ctx,
@@ -60,6 +61,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not bring them to court.';
+			if (isRefusal(e)) onPlansChanged();
 		} finally {
 			arrivalBusy = false;
 		}
