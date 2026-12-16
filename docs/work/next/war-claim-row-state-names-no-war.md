@@ -16,13 +16,27 @@ the row state arrives (as long as the socket lags the requests).
 
 The clean fix is the server naming the war on that row state (`war_id` is already
 an optional field of `RowState`, and `names()` in the gate already checks it).
-That is a payload change a tab left open across a deploy still receives, and
-`rowState.war_id` is read elsewhere as "the war whose cost is owed"
-(`waitingOn.ts`, `peaceVoteLabel`, `warsDraw`), so each reader needs checking
-first: a claim's row state must not read as a cost.
+That is a payload change a tab left open across a deploy still receives, and a
+claim's row state must not then read as a cost. Checked with
+`git grep -E "(rowState|row_state|RowState)\??\.war_id" frontend/src`: the
+readers of the row state's `war_id` are `warsDraw` (`lib/warGate.ts`, for
+`await_battle_cost` only: a claim's row state goes through its `claim_id`), `holds`
+in `leftBy` and `names` (`lib/handOff.ts`), and `refreshWars`
+(`MainEventView.svelte`, matching the wars the list dropped). `waitingOn.ts` and
+`peaceVoteLabel` do not read it (the label tests only the row state's `kind`; an
+earlier version of this item named both, wrongly). `warsDraw` is the one to
+keep apart: it tests `kind` first, so a claim's row state carrying a `war_id` would
+not read as a cost there. `holds`, `names` and `refreshWars` compare the id with a
+war's own, which is what a claim's row state naming its war is for.
 
 Narrow in practice: it needs a first take inside the few hundred milliseconds of
 the page's load reads, and the player's own take before that take's row state
 arrives. To reproduce, hold the page's `/wars` read back until the first
 claimant's take is in (the spec `step_handoff.spec.ts` "two claimants taking
 their spoils" holds the panel's read instead).
+
+**Not only the page's load, as read and not tried:** a wake or reconnect (`loadGameState`,
+the resync) also reads the row state before the wars list, with the read ahead
+(`readAhead`) sent after it, so the same gap looks possible there: a take landing
+between the two reads leaves the list without the claim the row state names. The
+spec above covers only the load.
