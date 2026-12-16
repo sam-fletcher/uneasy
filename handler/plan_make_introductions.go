@@ -155,7 +155,11 @@ func (miHandler) CanComplete(_ *dbgen.Plan, resData *ResolutionData) error {
 //     refuses it until every fate is settled), so the bar never names an author
 //     beside the actor.
 //
-// Nothing owed → the generic case, where the preparer completes.
+// Nothing owed → the plan has already closed itself, in the move that settled its last step
+// (closeIfDone), so a plan still resolving here was stranded: by an older version, or by the
+// arrival route, which still closes after its own commit until step 5 of
+// plan-state-routes-double-tap-unlocked.md moves it. Its panel has no Complete button for it; the
+// preparer is named so the bar says who it waits on.
 func (miHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (model.RowState, bool) {
 	mi := loadPlanResolutionData(plan).MakeIntroductions
 	if mi == nil {
@@ -175,11 +179,12 @@ func (miHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 	if authors := mi.PendingArrivalAuthors(); len(authors) > 0 {
 		return model.RowState{Kind: model.RowStateAwaitIntroductionsMarginalia, ActingPlayerIDs: authors}, true
 	}
-	// Nothing owed. Past the branch point the preparer completes — named
-	// explicitly, because MI commits with no picks (MakeMarChoices stays
-	// empty), which the generic case reads as "a perform_steps winner has not
-	// chosen yet" and would keep naming the winner. Before it, ride the
-	// generic case.
+	// Nothing owed. The plan closes itself in the move that settled the last step, so this
+	// is a plan stranded by an older version or by the arrival route (see above), which has no button
+	// in its panel. Past the branch point the preparer is named explicitly, because MI commits
+	// with no picks (MakeMarChoices stays empty), which the generic case reads as "a
+	// perform_steps winner has not chosen yet" and would keep naming the winner. Before it,
+	// ride the generic case.
 	if mi.DelayedArrival || mi.MakePending || mi.MarPending {
 		return model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{plan.PreparerID}}, true
 	}
@@ -689,38 +694,36 @@ func introductionsMarHandler(deps *PlanDeps) http.HandlerFunc {
 
 		// The preparer resolves peers one at a time while the authors of earlier peers
 		// may be writing their marginalia, so this decision is one transaction under the
-		// plan's row lock (miMarOutcomeInTx), the same lock introductions-marginalia
-		// takes: neither save can drop the other's Done flag or arrival.
+		// plan's row lock (updatePlanLockedClosing), the same lock introductions-marginalia
+		// takes: neither save can drop the other's Done flag or arrival. A peer whose fate
+		// leaves nothing owed ends the plan in the same transaction, so there is no moment
+		// between the outcome and the close for a stopped server to strand the plan.
 		ctx := r.Context()
 		var res miMarOutcomeResult
-		err := deps.InTx(ctx, func(tx *PlanDeps) error {
-			var inErr error
-			res, inErr = miMarOutcomeInTx(ctx, tx.Q, tx.Manager, plan.ID, miPeerOutcomeRequest{
-				kind:         body.Outcome,
-				targetPlayer: body.TargetPlayer,
-				text:         text,
-				journeyText:  journeyText,
-				actorID:      player.ID,
-			}, body.DraftID)
-			if inErr != nil {
+		closed, err := updatePlanLockedClosing(
+			ctx,
+			deps,
+			plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, rd *ResolutionData) error {
+				var inErr error
+				res, inErr = miMarOutcomeLocked(ctx, tx, locked, rd, miPeerOutcomeRequest{
+					kind:         body.Outcome,
+					targetPlayer: body.TargetPlayer,
+					text:         text,
+					journeyText:  journeyText,
+					actorID:      player.ID,
+				}, body.DraftID)
 				return inErr
-			}
-			res.after.run(ctx, tx)
-			return nil
-		})
+			},
+		)
 		if err != nil {
 			respondHTTPErr(w, r, err)
 			return
 		}
-
-		// Every peer resolved, and no one owing a marginalia, ends the plan here.
-		// The outcome has committed by now; if completing fails it stands and the
-		// preparer's Complete finishes the plan.
-		if err := autoCompleteIfDone(ctx, deps.Q, deps.Manager, plan.ID); err != nil {
-			respondInternalErr(w, r, "could not complete the plan", err)
-			return
+		// A close sent the row state itself (afterPlanClosed).
+		if closed == nil {
+			broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		}
-		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":    plan.ID,
 			"draft_id":   body.DraftID,
@@ -738,21 +741,19 @@ type miMarOutcomeResult struct {
 	after               afterWrites
 }
 
-// miMarOutcomeInTx is introductions-mar's transaction (q is on it): lock the plan,
-// check on the row as it now stands that the peer is still unresolved and the outcome
-// untaken, apply the outcome and record it. A refusal comes back as an *httpError, which
-// rolls everything back, a peer materialised or a delayed arrival scheduled included.
-func miMarOutcomeInTx(
-	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, planID int64, req miPeerOutcomeRequest, draftID string,
+// miMarOutcomeLocked is introductions-mar's move, run by updatePlanLockedClosing on the locked
+// plan: check on the row as it now stands that the peer is still unresolved and the outcome
+// untaken, apply the outcome, record it and write its lines (the caller saves the state and
+// closes the plan). A refusal comes back as an *httpError, which rolls everything back, a peer
+// materialised or a delayed arrival scheduled included.
+func miMarOutcomeLocked(
+	ctx context.Context,
+	tx *PlanDeps,
+	plan *dbgen.Plan,
+	resData *ResolutionData,
+	req miPeerOutcomeRequest,
+	draftID string,
 ) (miMarOutcomeResult, error) {
-	plan, err := q.LockPlanForUpdate(ctx, planID)
-	if err != nil {
-		return miMarOutcomeResult{}, fmt.Errorf("lock plan: %w", err)
-	}
-	if plan.Status != model.PlanResolving {
-		return miMarOutcomeResult{}, httpErr(http.StatusConflict, "plan is not in resolving status")
-	}
-	resData := loadResolutionData(plan.ResolutionData)
 	mi := resData.EnsureMakeIntroductions()
 	if !mi.MarPending {
 		return miMarOutcomeResult{}, httpErr(http.StatusConflict, "this plan is not resolving a mar")
@@ -773,14 +774,13 @@ func miMarOutcomeInTx(
 
 	var res miMarOutcomeResult
 	req.draft = *draft
-	outcome, err := applyMIPeerOutcome(ctx, q, &plan, &resData, req, manager, &res.after)
+	outcome, err := applyMIPeerOutcome(ctx, tx.Q, plan, resData, req, tx.Manager, &res.after)
 	if err != nil {
 		return miMarOutcomeResult{}, err
 	}
 	mi.MarOutcomes = append(mi.MarOutcomes, outcome)
-	if err = saveResolutionData(ctx, q, plan.ID, resData); err != nil {
-		return miMarOutcomeResult{}, fmt.Errorf("could not record outcome: %w", err)
-	}
+	// The outcome's lines go ahead of the plan's "resolved" line, which the close writes after the save.
+	res.after.run(ctx, tx)
 	res.resolved, res.peerCount = len(mi.MarOutcomes), int(mi.PeerCount)
 	return res, nil
 }
@@ -1029,82 +1029,59 @@ func introductionsMarginaliaHandler(deps *PlanDeps) http.HandlerFunc {
 		// Several authors may write at once (each mar outcome names its own), so the
 		// whole decision is one transaction under the plan's row lock: the outcome,
 		// its Done flag, the author and the arrival are read and written from the
-		// locked row, and one author's save cannot erase another's.
+		// locked row, and one author's save cannot erase another's. The last marginalia
+		// owed ends the plan in the same transaction (updatePlanLockedClosing), so a
+		// server that stops after the arrival cannot leave a finished plan open.
 		ctx := r.Context()
 		var res miMarginaliaResult
-		err := deps.InTx(ctx, func(tx *PlanDeps) error {
-			var inErr error
-			res, inErr = miMarginaliaInTx(ctx, tx.Q, tx.Manager, plan.ID, player.ID, body.DraftID, text)
-			return inErr
-		})
+		closed, err := updatePlanLockedClosing(
+			ctx,
+			deps,
+			plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, rd *ResolutionData) error {
+				var inErr error
+				res, inErr = miMarginaliaLocked(ctx, tx, locked, rd, player.ID, body.DraftID, text)
+				return inErr
+			},
+		)
 		if err != nil {
 			respondHTTPErr(w, r, err)
 			return
 		}
-		asset, owner, draft := res.asset, res.owner, res.draft
-
-		// The generic "created" line (credited to the player who wrote them) says
-		// who made the newcomer and how they read; this one adds only where they
-		// landed. It used to repeat the author's act as "defined the newcomer",
-		// so one arrival was announced twice.
-		miLog(
-			ctx,
-			deps,
-			plan,
-			model.SeverityDefault,
-			fmt.Sprintf(
-				"%s joined %s's retinue.",
-				assetMark(asset.ID, asset.Name),
-				playerDisplayName(ctx, deps.Q, owner),
-			),
-		)
-		// The arrival has committed by now. If completing fails, the peer stands and
-		// is marked Done (a retry is refused as "already written"), and the plan stays
-		// resolving with nothing left owed, so the preparer's Complete finishes it.
-		if err := autoCompleteIfDone(ctx, deps.Q, deps.Manager, plan.ID); err != nil {
-			respondInternalErr(w, r, "could not complete the plan", err)
-			return
+		if closed == nil {
+			broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		}
-		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":  plan.ID,
-			"draft_id": draft.ID,
-			"asset_id": asset.ID,
+			"draft_id": res.draft.ID,
+			"asset_id": res.asset.ID,
 		})
 	}
 }
 
-// miMarginaliaResult is what a committed introductions-marginalia leaves for the log
-// and the response.
+// miMarginaliaResult is what a committed introductions-marginalia leaves for the response.
 type miMarginaliaResult struct {
 	asset dbgen.Asset
 	owner int64
 	draft gamepkg.DraftPeer
 }
 
-// miMarginaliaInTx is introductions-marginalia's transaction (q is on it): lock the
-// plan, check on the row as it now stands that the outcome still awaits this author,
-// then materialise the peer and record the arrival and the Done flag. A refusal comes
-// back as an *httpError, which rolls everything back, so a refused or losing request
-// leaves no peer behind. (materializeDraftPeer's generic "created" post rides the
-// transaction, and its asset.created broadcast is held with it: manager is the
-// transaction's held one.)
-func miMarginaliaInTx(
+// miMarginaliaLocked is introductions-marginalia's move, run by updatePlanLockedClosing on the locked
+// plan: check on the row as it now stands that the outcome still awaits this author, then
+// materialise the peer, record the arrival and the Done flag, and write the arrival's lines (the
+// caller saves the state and closes the plan). A refusal comes back as an *httpError, which rolls
+// everything back, so a refused or losing request leaves no peer behind. (materializeDraftPeer's
+// generic "created" post rides the transaction, and its asset.created broadcast is held with it:
+// tx.Manager is the transaction's held one.)
+func miMarginaliaLocked(
 	ctx context.Context,
-	q *dbgen.Queries,
-	manager *hub.Manager,
-	planID, authorID int64,
+	tx *PlanDeps,
+	plan *dbgen.Plan,
+	resData *ResolutionData,
+	authorID int64,
 	draftID, text string,
 ) (miMarginaliaResult, error) {
-	plan, err := q.LockPlanForUpdate(ctx, planID)
-	if err != nil {
-		return miMarginaliaResult{}, fmt.Errorf("lock plan: %w", err)
-	}
-	if plan.Status != model.PlanResolving {
-		return miMarginaliaResult{}, httpErr(http.StatusConflict, "plan is not in resolving status")
-	}
-	resData := loadResolutionData(plan.ResolutionData)
 	mi := resData.EnsureMakeIntroductions()
 
 	// The fates come first (owner, 2026-12-02): nobody writes a newcomer's marginalia
@@ -1140,16 +1117,21 @@ func miMarginaliaInTx(
 
 	arriving := *draft
 	arriving.Marginalia = text
-	asset, _, err := materializeDraftPeer(ctx, q, manager, plan.GameID, arriving, owner, ownBreak(authorID))
+	asset, _, err := materializeDraftPeer(ctx, tx.Q, tx.Manager, plan.GameID, arriving, owner, ownBreak(authorID))
 	if err != nil {
 		return miMarginaliaResult{}, fmt.Errorf("could not write marginalia: %w", err)
 	}
 	draft.Marginalia = text
 	out.Done = true
 	mi.Arrivals = append(mi.Arrivals, MIArrival{DraftID: draft.ID, AssetID: asset.ID})
-	if err := saveResolutionData(ctx, q, plan.ID, resData); err != nil {
-		return miMarginaliaResult{}, fmt.Errorf("could not save the arrival: %w", err)
-	}
+
+	// The generic "created" line (credited to the player who wrote them) says
+	// who made the newcomer and how they read; this one adds only where they
+	// landed. It used to repeat the author's act as "defined the newcomer",
+	// so one arrival was announced twice. It goes ahead of the plan's "resolved"
+	// line, which the close writes after the save.
+	miLog(ctx, tx, plan, model.SeverityDefault, fmt.Sprintf(
+		"%s joined %s's retinue.", assetMark(asset.ID, asset.Name), playerDisplayName(ctx, tx.Q, owner)))
 	return miMarginaliaResult{asset: asset, owner: owner, draft: *draft}, nil
 }
 

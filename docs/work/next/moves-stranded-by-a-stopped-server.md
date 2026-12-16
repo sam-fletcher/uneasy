@@ -18,13 +18,15 @@ close of a plan after its choice; what is left is below.)
   `updatePlanLocked`). A stop between any two of them leaves the plan as it was, and the retry is the move.
 - **Closes still after their move, not yet one transaction with it.** They stay while their routes are unlocked:
   Exchange Courtiers' messy-break, riposte-break and fair trade (step 3), Propose Decree's enact-law (step 5),
-  Make Introductions' arrival and create-peer (step 5), Make Demands' draft pick and counter-demand (step 4), the
-  unlocked Spread Propaganda/Rumors routes behind `withAutoComplete` (step 2), `CompletePlan` and Make
-  Introductions' mar and marginalia routes (PR 2b). Stopped between the save and the close, a plan is left
-  finished but resolving; a Propose Duel has no Complete button, and Exchange Courtiers, Propose Decree and
-  Make Introductions have none either, so nobody can finish it. `autoCompleteIfDone` (the retry of a refused
-  choice, `withAutoComplete`) is the repair. The list is `plan_closers_guard_test.go`; delete this bullet with its
-  last entry.
+  Make Introductions' arrival and create-peer (step 5), Make Demands' draft pick and counter-demand (step 4), and the
+  unlocked Spread Propaganda/Rumors routes behind `withAutoComplete` (step 2). (`CompletePlan`, Make
+  Introductions' mar and marginalia routes and Spread Rumors' lapse are one transaction with their close since PR
+  2b.) Stopped between the save and the close, a plan is left finished but resolving; a Propose Duel has no
+  Complete button, and Exchange Courtiers, Propose Decree and Make Introductions have none either, so nobody can
+  finish it. `autoCompleteIfDone` (the retry of a refused choice, `withAutoComplete`) is the repair, and it does
+  not reach a Make Introductions plan stranded by the old mar or marginalia routes: their repeat is refused
+  before it, and the panel has no Complete (`POST /complete` would close it; no button sends it). The list is
+  `plan_closers_guard_test.go`; delete this bullet with its last entry.
 - **A duel the old code left at its final roll.** Reachable on `main`: the last bout was committed and the
   final roll created, then the server stopped, so the roll sits with every die faced, no participants and nobody
   named to act on it. A review tried every plan and roll route as every player and found no way out: the bout's

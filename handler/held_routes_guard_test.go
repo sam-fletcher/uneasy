@@ -45,6 +45,9 @@ var heldSiteCovered = map[string][]string{
 	"plan_clandestinely_liaise_helpers.go:clSubmitRedelay":     {"clandestinely_liaise redelay-reveal"},
 	"plan_clandestinely_liaise_phases.go:clShareChoiceHandler": {"clandestinely_liaise share-choice"},
 	"plan_make_introductions.go:introductionsArrivalHandler":   {"make_introductions introductions-arrival"},
+	"plan_resolution.go:CompletePlan": {
+		"chronicle_histories complete (a stand-in wraps the scene)",
+	},
 	"plan_make_introductions.go:introductionsMarHandler": {
 		"make_introductions introductions-mar broken_journey",
 	},

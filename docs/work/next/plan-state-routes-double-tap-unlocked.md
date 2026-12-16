@@ -22,7 +22,8 @@ correct, and folding it would fix nothing. `InTx` is the transaction primitive u
 
 - **Locked before this item's plan:** Seek Answers' every route, Spread Rumors' `break-target`,
   `hide-source` and `sr-forfeit-step`, Host Festivity, Liaise, Propose Duel, Decree's joins, `chMarChoiceInTx`,
-  `miMarOutcomeInTx`, `miMarginaliaInTx`, `mdNarrateHandler`.
+  `introductions-mar` and `introductions-marginalia` (then `miMarOutcomeInTx` and `miMarginaliaInTx`; now
+  `updatePlanLockedClosing` moves, PR 2b), `mdNarrateHandler`.
 - **The casts (#511):** `castPlanRoll` makes the roll, its dice, the narration and the plan's state one
   transaction for Chronicle `cast-roll`, `sr-cast-roll`, `sp-cast-roll`, `seek-cast-roll`, Courtiers' decline of
   a fair trade, Decree `call-roll` and Make Introductions `finalize-peers`; `planLeverageAdvance` is locked too.
@@ -53,10 +54,29 @@ correct, and folding it would fix nothing. `InTx` is the transaction primitive u
   nothing but the next such tap. That is not the same on `main` for every failure: on `main` a failure after the
   result was stored left the roll resolved, repaired by the preparer's make-choice; the new roll is left open with
   everyone ready, and nobody was waited on. The page now offers "Try the roll again" (a repeated ready, which the
-  server settles on) to every participant, at once after their own refused tap and otherwise after three seconds
+  server settles on) to every participant, always after three seconds of a roll that stays open with everyone ready
   (`lib/rollRetry.ts`, `stuck_roll_integration_test.go`, `roll_retry.spec.ts`). `plan_closers_guard_test.go` is the
-  allowlist for the closers, and the list of what is left of this step (`withAutoComplete`, `maybeAutoComplete`,
-  `CompletePlan`, Make Introductions' routes, Exchange Courtiers' and Propose Decree's).
+  allowlist for the closers, and the list of what is left of this step.
+
+- **The rest of step 1 (PR 2b, `claude/close-in-one-save-2b-ca3696`):** `CompletePlan` locks the plan, checks the
+  status, `CanComplete` and the result again on the locked row (same refusals, same words) and closes through
+  `closeCompletedInTx`, which makes every test the automatic close makes except the handler's opt-in. Chronicle's
+  "... wrapped the scene." (a Make Demands winner standing in) is worded on the locked row and posted after
+  "resolved", inside the same transaction. Make Introductions' `introductions-mar` and `introductions-marginalia`
+  are `updatePlanLockedClosing` moves, so the last fate or marginalia closes the plan with itself, and the
+  "joined X's retinue" line and the mar outcomes' lines are written inside it, before "resolved". Spread Rumors'
+  `respond-take-consent` lost its lapse tail: the lapse already closed in `updatePlanLocked`, which tests the locked
+  row whether or not this move finished the plan, so a plan stranded earlier closes there too. `closeIfDone` decides
+  from the plan's state (`autoCompletes`) before it reads the roll, so a move that leaves the plan open no longer
+  spends a query on the roll under the lock. Order of events changed: a closed Make Introductions move sends one
+  row state (not two), and a Complete's wrap line now reads before the lines of the plan the close starts next
+  (only an Explosive Finale's row 13 starts a plan straight off a close). `autoCompleteIfDone` stays, as the repair for
+  plans already stranded. **Left of step 1:** `withAutoComplete` and `maybeAutoComplete`'s callers, which are steps 2
+  to 5 (the allowlist says which step each belongs to). **A Make Introductions plan already stranded by the old code
+  stays stranded** (and one the arrival route strands, until step 5): on `main` and after this PR a repeated mar
+  outcome, marginalia or arrival is refused ("already resolved", "already written", "already arrived") before
+  anything could repair it, and its panel has no Complete button
+  (`POST /complete` would close it, but nothing on the page sends it). A repair was not built.
 
 ## What was reproduced, and what was only read
 
@@ -84,17 +104,20 @@ locks.
 ## What is still unlocked, in the order to do it
 
 My own survey (an AST pass for which routes reach a lock wrapper from their own file) is approximate: redo it
-with `go/types` at the start of each PR, because a route can lock through another file's helper.
+with `go/types` at the start of each PR, because a route can lock through another file's helper. Redone for PR 2b
+over `plan_make_introductions.go`, `plan_spread_rumors_routes.go` and `plan_resolution.go` (a `go/types` call graph
+that stops at the after-the-commit helpers, which lock the festivity, not the plan): the routes there that save
+`resolution_data` with no plan lock are Make Introductions' `create-peer` and `introductions-arrival`, and Spread
+Rumors' `sr-counter-rumor` (and its `stashSecretRumor`); every other route in those files, `CompletePlan`
+included, reaches a plan lock.
 
-1. **Closing in the same transaction (PR 2).** PR 2a (above) did the close inside `updatePlanLocked`, the roll's
-   settling and the last duel bout. **Left for PR 2b:** `CompletePlan` (lock the plan, re-check `CanComplete`
-   on the locked row, close through `tx`; the Chronicle wrap line after), Make Introductions'
-   `miMarOutcomeInTx` and `miMarginaliaInTx` (their own `LockPlanForUpdate` transactions, which still call
-   `autoCompleteIfDone` after the commit), and Spread Rumors' `respond-take-consent` lapse tail
-   (`autoCompleteIfDone` after a lapse: now a no-op when the lapse closed the plan, and still the repair for a
-   plan stranded earlier). `autoCompleteIfDone` stays, as the repair for plans already stranded at the deploy.
-   The callers that stay on `maybeAutoComplete`/`finalizePlanResolution`, with their step, are the allowlist in
-   `plan_closers_guard_test.go`. "Make War's tally" closes a war, not a plan: it is step 6.
+1. **Closing in the same transaction (PR 2): done.** PR 2a (above) did the close inside `updatePlanLocked`, the
+   roll's settling and the last duel bout; PR 2b did `CompletePlan`, Make Introductions' mar and marginalia routes
+   and Spread Rumors' lapse tail (above). `autoCompleteIfDone` stays, as the repair for plans already stranded at
+   the deploy. The callers that stay on `maybeAutoComplete`/`finalizePlanResolution`, with their step, are the
+   allowlist in `plan_closers_guard_test.go`: Make Introductions' arrival (step 5: its transaction takes no plan
+   lock at all, so the close cannot move in before the lock does), Exchange Courtiers, Propose Decree, Make
+   Demands, and the routes behind `withAutoComplete`. "Make War's tally" closes a war, not a plan: it is step 6.
 2. **Spread Propaganda and Spread Rumors.** Propaganda: `break-self`, `give-peer`, `sp-forfeit-step`,
    `sp-decline-counter`, `create-artifact` (a transaction with no plan lock), `applyCoOpt`. Rumors:
    `sr-counter-rumor`, `request-take-consent`, `respond-take-consent`'s refuse and lapse paths,

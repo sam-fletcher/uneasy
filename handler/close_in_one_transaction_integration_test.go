@@ -69,8 +69,12 @@ type stopAt struct {
 	// fails and Postgres refuses every later one until the rollback ("current transaction is
 	// aborted"). Without it the stop is a clean refusal the move can step past.
 	poison bool
-	armed  atomic.Bool
-	hits   atomic.Int32
+	// pass lets this many matching statements through after arming before the next one is
+	// stopped: a move that runs the same statement more than once (the log's posts) is stopped
+	// at the n-th, not the first.
+	pass  atomic.Int32
+	armed atomic.Bool
+	hits  atomic.Int32
 }
 
 func newStopAt(h *planLifecycle, query string, onTx, onPool bool) *stopAt {
@@ -82,6 +86,10 @@ func (s *stopAt) stops(sql string, inTx bool) error {
 		return nil
 	}
 	if (inTx && !s.onTx) || (!inTx && !s.onPool) {
+		return nil
+	}
+	if s.pass.Load() > 0 {
+		s.pass.Add(-1)
 		return nil
 	}
 	s.hits.Add(1)
