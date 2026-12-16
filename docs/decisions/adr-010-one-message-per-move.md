@@ -41,6 +41,10 @@ Each table has one **outbox**, in the server's memory.
   the order it would have been sent today.
 - When no request that joined is still running, the outbox goes out as one message.
 - 3 seconds after its first entry it goes out anyway. The page can then draw half a step, as it can today.
+- **A request holds the outbox for 3 seconds at most**, counted from when it joins. A stuck request would
+  otherwise make every later message at the table wait the full 3 seconds for it, until the request timeout.
+  After its 3 seconds it no longer counts, and what it says later goes in order behind a non-empty outbox, or
+  straight out. No entry waits more than 3 seconds either.
 - **A player's chat post, or an edit of one, goes behind whatever is in the outbox.** If the outbox is empty it
   goes straight out. It never keeps the outbox waiting.
 - Typing, presence and the drafts of a step being filled in skip the outbox. Each is replaced by the next one,
@@ -57,7 +61,10 @@ that says nothing never joins, so it delays nobody and gives nothing away.
 close outside it, after the announcer has finished, or that news goes out alone.
 
 **Errors and crashes.** The request leaves the outbox when it ends, whatever ended it. If the whole server dies
-the message is lost, and the pages reconnect and read again, as now.
+the message is lost, and the pages reconnect and read again, as now. A request leaves the hub it joined, not one
+looked up again by table, so a hub that died and was replaced keeps a count of its own. If a hub's queue is ever
+full, a message cannot be kept, and one lost would be a whole move: the hub drops its pages instead, and they
+reconnect and read again.
 
 ## Chat order
 
