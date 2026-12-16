@@ -127,10 +127,12 @@
 				},
 			});
 		} catch (e) {
+			// A read sent before the swap is older than the war on screen, and so is its failure. This is the
+			// only check a failure needs: a failed read names no war and no plan, so the gate never holds it
+			// (lib/handOff, `leftBy`) and `apply` runs in this same tick, with nothing able to swap between.
 			if (sentAt !== swaps) return;
 			landRead({
 				apply: () => {
-					if (sentAt !== swaps) return;
 					// 404 just means the war row hasn't been created yet — fine.
 					// Checked on the status, not the message: this used to test
 					// /no war/i against the server's prose, and the server already has
