@@ -21,11 +21,13 @@ sees and one who has gone never does.
 **It does not mean the request wrote nothing.** `lock_timeout` rolls back the transaction that waited, not the
 writes the request already made outside one. A lock taken after a first, autocommitted write fails with the write
 standing: `hfClearPendingDuel` ([handler/plan_host_festivity_availability.go](../../../handler/plan_host_festivity_availability.go))
-locks the festivity after the duel's result is stored (`resolvePlan`/`finalizePlanResolution` →
-`announcePlanResolved`), and its failure is only logged, so a timeout there leaves a resolved duel and a festivity
+locks the festivity after the duel's result is stored (now `handOffFromDuel`, after the duel's own close has
+committed; before PR 2a of `plan-state-routes-double-tap-unlocked.md` it ran from `announcePlanResolved`), and its
+failure is only logged, so a timeout there leaves a resolved duel and a festivity
 still naming it (harmless now: the panel and the server ignore a resolved duel, but nobody is told). The same goes
-for every close that follows a saved choice (`maybeAutoComplete`, `autoCompleteIfDone`: their lock wait, or a plain
-`UPDATE` of a row another transaction holds, comes after the choice committed), and for any plain `UPDATE`/`INSERT`
+for every close that still follows a saved choice in a step of its own (`maybeAutoComplete`, `autoCompleteIfDone`:
+their lock wait, or a plain `UPDATE` of a row another transaction holds, comes after the choice committed; the
+routes moved onto the lock close inside it, `plan_closers_guard_test.go` lists those left), and for any plain `UPDATE`/`INSERT`
 that waits on a row lock mid-transaction, which `lock_timeout` also covers. I read where every `Lock*` call in
 `handler/` sits (most are inside an `…InTx` helper that locks first; the delay-vote join, marginalia, step five, tone and
 the shake-up spend I read in place, the rest by their names) and found `hfClearPendingDuel` the only lock taken after a
