@@ -446,6 +446,9 @@ func TestOutboxRequestLeavesTheHubItJoined(t *testing.T) {
 		if got := sets(c3); len(got) != 0 {
 			t.Fatalf("a dead hub's outbox sent: %v", got)
 		}
+		if n := len(fresh2.broadcast); n != 0 {
+			t.Fatalf("a timer pending when its hub died put %d frame sets on the dead hub's queue", n)
+		}
 	})
 }
 
@@ -540,28 +543,59 @@ func TestOutboxReleaseAddsAllItsEventsTogether(t *testing.T) {
 }
 
 // A full queue used to drop a message silently. A move's news lost whole would leave every page
-// wrong, so the hub drops its clients instead, and they reconnect and read again.
+// wrong, so the hub drops its clients instead, and they reconnect and read again. The hub's loop is
+// not running while the queue is filled, so it is full for certain.
 func TestOutboxFullQueueDropsClientsInsteadOfLosingNews(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := NewManager()
-		h := m.GetOrCreate(7)
+		h := newHub(7, m)
 		c := testClient(h, 1)
-		h.Register(c)
-		synctest.Wait()
+		h.clients[c] = struct{}{} // as registered, before the loop starts
 
-		// The hub cannot read while this test holds its attention: fill the queue from the
-		// test's own goroutine, with the run loop busy dropping nothing, by flooding faster than it
-		// is scheduled (inside the bubble it only runs when the test blocks).
-		for range messageBufferSize + 10 {
+		for range messageBufferSize {
 			h.broadcastNow([]byte(`{"type":"x"}`))
 		}
+		if len(h.overflow) != 0 {
+			t.Fatal("the queue overflowed before it was full")
+		}
+		h.broadcastNow([]byte(`{"type":"lost"}`)) // no room: the set is lost
+		if len(h.overflow) != 1 {
+			t.Fatal("a frame set that could not be queued must be reported to the loop")
+		}
+
+		go h.run()
 		synctest.Wait()
-		if _, ok := m.Get(7); ok {
-			t.Fatal("a hub that lost a frame set must have dropped its clients, and so died")
+		select {
+		case <-h.done:
+		default:
+			t.Fatal("a hub that lost a frame set must have dropped its clients, and so ended")
 		}
 		if !closed(c.send) {
-			t.Fatal("the client was not dropped")
+			t.Fatal("the client was not dropped, so it would never reconnect and read again")
 		}
+	})
+}
+
+// No entry waits more than the limit for the requests it waits for, even when they overlap so that
+// the outbox is never without one for long: A's own limit runs out at 3s with B still counted.
+func TestOutboxNoEntryWaitsMoreThanTheLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tb := newTable(t, false)
+		defer stop(tb.h, tb.c)
+		ctxA, a := WithRequest(context.Background())
+		defer a.Leave()
+		ctxB, b := WithRequest(context.Background())
+		defer b.Leave()
+		tb.say(ctxA, "a")
+		time.Sleep(OutboxLimit - 500*time.Millisecond)
+		tb.say(ctxB, "b") // B joins late, and stays: its own limit is 2.5s after A's flush is due
+		time.Sleep(600 * time.Millisecond)
+		synctest.Wait()
+		got := sets(tb.c)
+		if len(got) != 1 {
+			t.Fatalf("an entry waited past the limit for requests still running: %v", got)
+		}
+		names(t, got[0], "a", "b")
 	})
 }
 
