@@ -63,10 +63,12 @@
 		ftDecideBusy = true;
 		error = '';
 		try {
-			await fairTrade(p.id, { action: 'accept' });
+			await fairTrade(p.id, { action: 'accept', offered_asset_id: scene.ftAssetID ?? undefined });
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not accept fair trade.';
+			// A refused answer (the offer changed, a peer moved) shows the table as it now is.
+			onPlansChanged();
 		} finally {
 			ftDecideBusy = false;
 		}
@@ -77,11 +79,12 @@
 		ftDecideBusy = true;
 		error = '';
 		try {
-			const res = await fairTrade(p.id, { action: 'decline' });
+			const res = await fairTrade(p.id, { action: 'decline', offered_asset_id: scene.ftAssetID ?? undefined });
 			if (res.roll) onRollCreated(res.roll);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not decline fair trade.';
+			onPlansChanged();
 		} finally {
 			ftDecideBusy = false;
 		}

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading, waitingOnNames, visitTable, reloadTable } from './helpers';
 import { expectRollOpen } from './helpers/roll_open';
+import { flakyAnswers, loseNext, OFFLINE } from './helpers/lost_answer';
 import {
 	seedCHGame,
 	runScene,
@@ -231,6 +232,39 @@ test('make: the same option can be chosen again, through the UI', async ({ brows
 	}
 	expect((await chronicleData(g, planID)).steps?.map((s) => s.option)).toEqual(['echo_present', 'echo_present']);
 	await expect(alice.getByRole('button', { name: 'Wrap the scene' })).toBeVisible();
+});
+
+// The pick lands, the answer is lost, and the event refreshes the page under a form that still
+// holds the pick (its request failed). The same tap again is that pick, not the next one.
+test('make: a choice whose answer was lost, tapped again, is not a second choice', async ({ browser }) => {
+	const g = await seedCHGame(browser, PHONE);
+	track(g.gameID);
+	const { planID, roll } = await rolledCH(g, ['bob', 'carol'], 'make');
+	expect(roll.result).toBe(2);
+	const alice = await g.ctx.alice.newPage();
+	await flakyAnswers(alice, '(?!)'); // she hears every live event: the refresh is the point
+	await visitTable(alice, g.gameID);
+
+	await chooseOption(alice, OPT.echo);
+	await alice.getByPlaceholder('Describe this beat of the scene').fill('The ledger is ripped.');
+	await loseNext(alice, /\/make-step$/);
+	await alice.getByRole('button', { name: 'Submit choice' }).click();
+
+	await expect(alice.getByText(OFFLINE)).toBeVisible();
+	await expect(alice.getByText('1 of 2 choices remaining')).toBeVisible();
+	await alice.getByRole('button', { name: 'Submit choice' }).click();
+
+	await expect(alice.getByPlaceholder('Describe this beat of the scene')).toHaveValue('');
+	await expect(alice.getByText(OFFLINE)).toHaveCount(0);
+	await expect(alice.getByText('1 of 2 choices remaining')).toBeVisible();
+	const after = await chronicleData(g, planID);
+	expect(after.make_choices_done).toBe(1);
+	expect(after.steps).toHaveLength(1);
+
+	// The next pick is a pick.
+	await chooseOption(alice, OPT.echo);
+	await alice.getByRole('button', { name: 'Submit choice' }).click();
+	await expect.poll(async () => (await chronicleData(g, planID)).make_choices_done).toBe(2);
 });
 
 test('make: the outcome is applied on the roll; two options, one at a time, and no asset is gained', async ({

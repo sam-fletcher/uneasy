@@ -65,12 +65,15 @@ export function getPlan(planID: number): Promise<PlanDetail> {
  * Exchange Courtiers fair trade step.
  *
  * - Target player offers a peer:  { action: 'offer', offered_asset_id: X }
- * - Preparer accepts the offer:   { action: 'accept' }
- * - Preparer declines (roll):     { action: 'decline' }
+ * - Preparer accepts the offer:   { action: 'accept', offered_asset_id: X }
+ * - Preparer declines (roll):     { action: 'decline', offered_asset_id: X }
+ *
+ * On accept and decline `offered_asset_id` is the offer the page showed: the server refuses
+ * (409) if the target has changed it since. Omitted when no offer was made.
  */
 export function fairTrade(
 	planID: number,
-	body: { action: 'offer'; offered_asset_id: number } | { action: 'accept' } | { action: 'decline' },
+	body: { action: 'offer'; offered_asset_id: number } | { action: 'accept' | 'decline'; offered_asset_id?: number },
 ): Promise<{ plan_id: number; roll?: DiceRoll; result?: string }> {
 	return apiFetch(`/plans/${planID}/fair-trade`, {
 		method: 'POST',
@@ -530,11 +533,13 @@ export function castChronicleRoll(
  * time, with optional narration folded into the action-log entry. `assetID` is
  * required for break_artifact / invoke_another; `marginaliaID` is additionally
  * required for break_artifact (the break is applied atomically server-side).
+ * `step` is how many choices the page had seen when this one was first sent: a second
+ * copy of a choice that landed is answered, not spent again.
  */
 export function makeStep(
 	planID: number,
 	option: string,
-	opts?: { narration?: string; assetID?: number | null; marginaliaID?: number | null },
+	opts?: { narration?: string; assetID?: number | null; marginaliaID?: number | null; step?: number },
 ): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/make-step`, {
 		method: 'POST',
@@ -543,6 +548,7 @@ export function makeStep(
 			narration: opts?.narration ?? '',
 			asset_id: opts?.assetID ?? null,
 			marginalia_id: opts?.marginaliaID ?? null,
+			step: opts?.step ?? null,
 		}),
 	});
 }

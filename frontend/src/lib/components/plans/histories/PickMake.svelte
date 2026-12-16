@@ -9,7 +9,7 @@
   rather than a bare waiting line. Mounted while a choice remains.
 -->
 <script lang="ts">
-	import { makeStep, type Plan } from '#lib/api/index.js';
+	import { ApiError, makeStep, type Plan } from '#lib/api/index.js';
 	import { destructionWarning } from '#lib/assetRisk.js';
 	import CardPicker from '../CardPicker.svelte';
 	import FormField from '../FormField.svelte';
@@ -76,17 +76,30 @@
 		}
 	});
 
+	// How many choices had landed when this pick was first sent (make-step's `step`). Held
+	// while no answer comes, so the same tap after a lost answer is that pick and not the next
+	// one: the board has refreshed by then, and the count with it. An answer from the server,
+	// or a different pick, starts afresh.
+	let sentStep: number | null = null;
+	$effect(() => {
+		void [makeOption, makeAssetID, makeMargID];
+		sentStep = null;
+	});
+
 	async function submitMakeStep(p: Plan) {
 		if (makeBusy || !makeReady) return;
 		makeBusy = true;
 		error = '';
 		try {
 			const sent = narration.sending();
+			sentStep ??= scene.makeBudget - scene.makeRemaining;
 			await makeStep(p.id, makeOption, {
 				narration: narration.value.trim() || undefined,
 				assetID: makeNeedsAsset ? (makeAssetID ?? undefined) : undefined,
 				marginaliaID: makeNeedsMarg ? (makeMargID ?? undefined) : undefined,
+				step: sentStep,
 			});
+			sentStep = null;
 			makeOption = '';
 			sent();
 			makeAssetID = null;
@@ -94,6 +107,8 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not submit choice.';
+			// Refused: an answer. No answer (offline) or a server failure may have landed.
+			if (e instanceof ApiError && e.status >= 400 && e.status < 500) sentStep = null;
 		} finally {
 			makeBusy = false;
 		}
