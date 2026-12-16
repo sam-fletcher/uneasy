@@ -56,7 +56,7 @@
 	import { assetSlot, playerSlot } from '#lib/slotText.js';
 	import { playerName } from './plans/shared';
 	import { aidCommitWouldUnready, rollRosterStatus } from '#lib/rollFooter.js';
-	import { RETRY_AFTER_MS, everyoneReady, offerRetry } from '#lib/rollRetry.js';
+	import { RETRY_AFTER_MS, everyoneReady } from '#lib/rollRetry.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import DieTile from './plans/shared/DieTile.svelte';
 	import FinishedStep from './plans/shared/FinishedStep.svelte';
@@ -283,8 +283,6 @@
 
 	let busy = $state(false);
 	let error = $state('');
-	// A tap of this player's own that was refused with an error (see `retryOffered`).
-	let ownTapFailed = $state(false);
 	const setErr = (e: unknown) => {
 		error = e instanceof Error ? e.message : 'Action failed.';
 	};
@@ -292,12 +290,10 @@
 		if (busy || copy) return;
 		busy = true;
 		error = '';
-		ownTapFailed = false;
 		try {
 			await fn();
 		} catch (e) {
 			setErr(e);
-			ownTapFailed = true;
 		} finally {
 			busy = false;
 		}
@@ -401,9 +397,10 @@
 	// The last Ready settles the roll in its own request, so "open, every participant ready" lasts
 	// an instant unless that request failed or the server stopped before it finished. Then nobody is
 	// waited on and nothing on the page would settle it: this button sends the Ready again, which
-	// the server accepts from any participant and settles the roll on (lib/rollRetry.ts). It shows at
-	// once after this player's own tap was refused, otherwise after RETRY_AFTER_MS in that state, so
-	// an ordinary roll never flashes it.
+	// the server accepts from any participant and settles the roll on (lib/rollRetry.ts). It shows only
+	// after the roll has been in that state for RETRY_AFTER_MS, whoever's tap failed: a tap whose answer
+	// was lost, or a settling that is merely slow, must not flash it on an ordinary roll. The timer is
+	// keyed on `stuck` alone, so a retry that fails does not restart it and the button stays up.
 	const stuck = $derived(!copy && everyoneReady(roll, participants));
 	let waitedLong = $state(false);
 	$effect(() => {
@@ -414,7 +411,7 @@
 		const timer = setTimeout(() => (waitedLong = true), RETRY_AFTER_MS);
 		return () => clearTimeout(timer);
 	});
-	const retryOffered = $derived(offerRetry({ stuck, ownTapFailed, waited: waitedLong }));
+	const retryOffered = $derived(stuck && waitedLong);
 	const onTryAgain = () => run(() => setRollReady(roll.id, true));
 
 	// The main button names what it commits. It is the one filled thing in the

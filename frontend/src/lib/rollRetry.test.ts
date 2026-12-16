@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { RETRY_AFTER_MS, everyoneReady, offerRetry } from './rollRetry';
+import { RETRY_AFTER_MS, everyoneReady } from './rollRetry';
 import type { DiceRoll, RollParticipant } from '#lib/api/index.js';
 
-// "Try the roll again": when it is offered (lib/rollRetry.ts).
+// "Try the roll again": the state it waits on (lib/rollRetry.ts). The wait itself is the panel's timer,
+// checked in the browser (roll_retry.spec.ts).
 
 const roll = (over: Partial<DiceRoll> = {}) => ({ id: 9, stage: 'leverage', ...over }) as DiceRoll;
 const part = (player_id: number, is_ready: boolean) => ({ roll_id: 9, player_id, is_ready }) as RollParticipant;
@@ -24,20 +25,8 @@ describe('everyoneReady: an open roll that waits on nobody', () => {
 	});
 });
 
-describe('offerRetry', () => {
-	it('offers it at once after the player’s own tap was refused', () => {
-		expect(offerRetry({ stuck: true, ownTapFailed: true, waited: false })).toBe(true);
-	});
-	it('offers it after the wait, when nothing of the player’s own failed', () => {
-		expect(offerRetry({ stuck: true, ownTapFailed: false, waited: true })).toBe(true);
-	});
-	it('never flashes it on an ordinary roll: stuck for less than the wait, no failure', () => {
-		expect(offerRetry({ stuck: true, ownTapFailed: false, waited: false })).toBe(false);
-	});
-	it('never offers it when the roll is not stuck, whatever failed before', () => {
-		expect(offerRetry({ stuck: false, ownTapFailed: true, waited: true })).toBe(false);
-	});
-	it('waits three seconds', () => {
+describe('RETRY_AFTER_MS', () => {
+	it('waits three seconds, for every participant alike', () => {
 		expect(RETRY_AFTER_MS).toBe(3000);
 	});
 });

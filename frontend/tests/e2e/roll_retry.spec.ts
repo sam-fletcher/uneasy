@@ -45,6 +45,20 @@ async function expectSettled(t: sa.Table, rollID: number) {
 		.not.toBeNull();
 }
 
+/** Record whether the button is ever in the page, on every screen, from now on. */
+async function watchForRetry(pages: Page[]) {
+	for (const page of pages) {
+		await page.evaluate((label) => {
+			const w = window as unknown as { __retrySeen: boolean };
+			w.__retrySeen = false;
+			new MutationObserver(() => {
+				if (document.body.innerText.includes(label)) w.__retrySeen = true;
+			}).observe(document.body, { subtree: true, childList: true, characterData: true });
+		}, RETRY);
+	}
+}
+const retrySeen = (page: Page) => page.evaluate(() => (window as unknown as { __retrySeen: boolean }).__retrySeen);
+
 /** carol interferes with every asset she holds, so she has no dice left (and is readied for it). */
 async function carolSpendsEverything(t: sa.Table, rollID: number) {
 	const mine = (await sa.listAssets(t.carol.ctx.request, t.gameID)).filter(
@@ -75,7 +89,7 @@ test('a roll left open with everyone ready offers each participant "Try the roll
 	const stuck = await alice.ctx.request.post('/api/dev/stick-roll', { data: { roll_id: roll.id } });
 	expect(stuck.ok(), await stuck.text()).toBeTruthy();
 
-	// Every participant is offered it (after the short wait: nobody's own tap failed here), the player
+	// Every participant is offered it (after the wait), the player
 	// with no dice left included: she keeps her own screen now, no copy of anyone.
 	for (const p of [alice, bob, carol]) await expect(retry(p.page)).toBeVisible({ timeout: 10_000 });
 	await expect(region(carol.page).locator('xpath=..')).toHaveAttribute('data-watching', 'false');
@@ -97,23 +111,55 @@ test('an ordinary roll never shows it, even while it waits longer than the delay
 	const { alice, bob, carol } = t;
 	const roll = await sa.castFromUI(t, 'I have learned the holdfast sits on an old smugglers road.');
 	expect((await alice.ctx.request.post(`/api/rolls/${roll.id}/skip-vote`)).ok()).toBeTruthy();
-	// Record whether the button is ever in the page, on every screen, from now on.
-	for (const p of [alice, bob, carol]) {
-		await p.page.evaluate((label) => {
-			const w = window as unknown as { __retrySeen: boolean };
-			w.__retrySeen = false;
-			new MutationObserver(() => {
-				if (document.body.innerText.includes(label)) w.__retrySeen = true;
-			}).observe(document.body, { subtree: true, childList: true, characterData: true });
-		}, RETRY);
-	}
+	await watchForRetry([alice.page, bob.page, carol.page]);
 	await bob.page.getByRole('button', { name: 'Pass', exact: true }).click();
 	await carol.page.getByRole('button', { name: 'Pass', exact: true }).click();
 	// everyone but the roller is ready, for longer than the wait
 	await alice.page.waitForTimeout(3_500);
 	await alice.page.getByRole('button', { name: 'Roll', exact: true }).click();
 	await expect(region(alice.page)).toHaveCount(0, { timeout: 10_000 });
-	for (const p of [alice, bob, carol]) {
-		expect(await p.page.evaluate(() => (window as unknown as { __retrySeen: boolean }).__retrySeen)).toBe(false);
-	}
+	for (const p of [alice, bob, carol]) expect(await retrySeen(p.page)).toBe(false);
+});
+
+// A tap that reached the server whose answer never came back (a phone in a tunnel) is a failed tap on
+// the page. The roll then settles at once, as everyone else readies; the page must not take the failed
+// tap for a stuck roll. (The button once showed for the length of the settling, found at #525's review.)
+test('a ready whose answer was lost does not flash the button when the roll settles as usual', async ({ browser }) => {
+	const t = await sa.setUp(browser, track, opened, [0, 1, 2]);
+	await sa.openTables(t);
+	const { alice, bob, carol } = t;
+	const roll = await sa.castFromUI(t, 'I have learned the holdfast sits on an old smugglers road.');
+	expect((await alice.ctx.request.post(`/api/rolls/${roll.id}/skip-vote`)).ok()).toBeTruthy();
+	await watchForRetry([alice.page, bob.page, carol.page]);
+
+	// bob's Pass lands on the server; the answer is lost on its way back. It is lost inside the page (the
+	// request really runs, then fetch throws, as repeat_tap.spec.ts does), so the browser logs no network
+	// error and nothing needs allowing.
+	await bob.page.evaluate(() => {
+		const w = window as unknown as { __answerLost: boolean };
+		w.__answerLost = false;
+		const real = window.fetch.bind(window);
+		window.fetch = async (input, init) => {
+			const res = await real(input, init);
+			if (
+				init?.method === 'POST' &&
+				/\/api\/rolls\/\d+\/ready$/.test(input instanceof Request ? input.url : String(input))
+			) {
+				await res.text();
+				w.__answerLost = true;
+				throw new TypeError('Failed to fetch');
+			}
+			return res;
+		};
+	});
+	await bob.page.getByRole('button', { name: 'Pass', exact: true }).click();
+	await expect
+		.poll(() => bob.page.evaluate(() => (window as unknown as { __answerLost: boolean }).__answerLost))
+		.toBe(true);
+	// the others ready as usual: the roll settles
+	await carol.page.getByRole('button', { name: 'Pass', exact: true }).click();
+	await alice.page.getByRole('button', { name: 'Roll', exact: true }).click();
+	await expect(region(alice.page)).toHaveCount(0, { timeout: 10_000 });
+	await expect(region(bob.page)).toHaveCount(0, { timeout: 10_000 });
+	for (const p of [alice, bob, carol]) expect(await retrySeen(p.page)).toBe(false);
 });

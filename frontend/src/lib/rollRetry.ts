@@ -11,9 +11,9 @@
 
 import type { DiceRoll, RollParticipant } from '#lib/api/index.js';
 
-/** How long an open roll may sit with everyone ready before the button appears for a player whose own
- *  tap did not fail. An ordinary roll settles in the request that made everyone ready, well under
- *  this, so the button never flashes on one. */
+/** How long an open roll may sit with everyone ready before the button appears, for every participant
+ *  alike. An ordinary roll settles in the request that made everyone ready, normally well under this,
+ *  so the button does not flash on one; a player whose own tap failed already sees the error. */
 export const RETRY_AFTER_MS = 3000;
 
 /** The roll is open in its leverage stage with every participant ready: the state a settling that
@@ -22,11 +22,4 @@ export const RETRY_AFTER_MS = 3000;
 export function everyoneReady(roll: DiceRoll | null, participants: RollParticipant[]): boolean {
 	if (!roll || roll.stage !== 'leverage' || participants.length === 0) return false;
 	return participants.every((p) => p.is_ready);
-}
-
-/** Whether the panel offers "Try the roll again": the roll has stopped on everyone being ready AND
- *  either this player's own tap was refused with an error (at once) or the state has lasted
- *  RETRY_AFTER_MS (a page opened after the stop, or a tap that never answered). */
-export function offerRetry(args: { stuck: boolean; ownTapFailed: boolean; waited: boolean }): boolean {
-	return args.stuck && (args.ownTapFailed || args.waited);
 }
