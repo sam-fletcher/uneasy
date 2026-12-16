@@ -94,7 +94,13 @@ describe('stepHasGone', () => {
 		expect(gone(war, { plans: [], rowState: row('scene_setting') })).toBe(true);
 		expect(gone(war, { plans: [], rowState: row('await_battle_cost', { war_id: 2 }) })).toBe(false);
 		const claim = { plans: [], rowState: row('await_surrender_claim', { claim_id: 8 }) };
-		expect(gone(claim, { plans: [], rowState: row('await_surrender_claim', { claim_id: 9 }) })).toBe(true);
+		expect(gone(claim, { plans: [], rowState: row('scene_setting') })).toBe(true);
+		// Every claimant's picker stays while another takes theirs: the row state then names the next claim.
+		expect(gone(claim, { plans: [], rowState: row('await_surrender_claim', { claim_id: 9 }) })).toBe(false);
+		// And the war's cost and its claims are one panel.
+		expect(gone(claim, { plans: [], rowState: row('await_battle_cost', { war_id: 2 }) })).toBe(false);
+		expect(gone(war, { plans: [], rowState: row('await_surrender_claim', { claim_id: 8 }) })).toBe(false);
+		expect(gone(war, { plans: [], rowState: row('await_battle_cost', { war_id: 3 }) }), 'another war').toBe(true);
 		const vote = { plans: [plan(4, 'pending')], rowState: row('await_delay_reveal', { plan_id: 4 }) };
 		expect(gone(vote, { ...vote, rowState: row('scene_setting') })).toBe(true);
 		expect(gone(vote, vote)).toBe(false);
@@ -193,14 +199,20 @@ describe('createHandOff: a frame from the socket', () => {
 	});
 
 	it('a conscripted main character is no new step: the others choosing keep their place', () => {
-		const h = moving({ rowState: row('post_scene_action'), plans: [] });
+		const h = moving({ rowState: row('await_main_character_choice'), plans: [] });
 		h.handOff.receive([msg(EventTypes.AssetCreated, { asset: { is_main_character: true } }), moveOn]);
 		expect(h.applied).toEqual([EventTypes.AssetCreated, EventTypes.RowStateChanged]);
 		expect(h.newSteps).toEqual([]);
-		// The same frame without it is a new step.
-		const other = moving({ rowState: row('post_scene_action'), plans: [] });
-		other.handOff.receive([msg(EventTypes.FocusChanged), moveOn]);
-		expect(other.newSteps).toHaveLength(1);
+	});
+
+	it('a frame that opens with asset.created is a new step when the step on screen was another: a last arrival', () => {
+		// Make Introductions' last arrival, Propose Decree and others open with asset.created too.
+		const h = moving({ rowState: row('plan_resolving', { plan_id: 4 }) });
+		h.handOff.receive([msg(EventTypes.AssetCreated, { asset: { is_main_character: false } }), resolved, moveOn]);
+		expect(h.newSteps).toHaveLength(1);
+		const prep = moving({ rowState: row('post_scene_action'), plans: [] });
+		prep.handOff.receive([msg(EventTypes.AssetCreated, { asset: { is_main_character: true } }), moveOn]);
+		expect(prep.newSteps, 'not choosing: the preparation step goes').toHaveLength(1);
 	});
 
 	it('destroy drops what is held and calls off the cap', () => {

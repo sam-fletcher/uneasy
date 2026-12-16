@@ -2037,6 +2037,15 @@ describe('the poster’s own post, beside the list', () => {
 		expect(ids(empty.ownPosts)).toEqual([3]);
 	});
 
+	it('no copy of a post older than the loaded window: it would sit under newer ones until a reload', () => {
+		const ctx = makeCtx({ posts: [makePost({ id: 50 }), makePost({ id: 51 })] });
+		holdOwnPost(ctx, mine(7)); // a repeated Send answered with the first one's post
+		expect(ctx.ownPosts).toEqual([]);
+		expect(ids(postsToDraw(ctx))).toEqual([50, 51]);
+		holdOwnPost(ctx, mine(52));
+		expect(ids(ctx.ownPosts), 'newer than the list: kept').toEqual([52]);
+	});
+
 	it('no copy at all when the list already holds the id as the answer arrives', () => {
 		const ctx = makeCtx({ posts: [makePost({ id: 5 }), mine(6)] });
 		holdOwnPost(ctx, mine(6));

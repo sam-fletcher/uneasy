@@ -704,6 +704,10 @@ export function mergePrepend(existing: ChatPost[], older: ChatPost[]): ChatPost[
  *  there takes no live posts, so the list may never hold it, and "Return to now" settles it. */
 export function holdOwnPost(ctx: ChatFeedContext, post: ChatPost): void {
 	if (ctx.posts.some((p) => p.id === post.id) || ctx.ownPosts.some((p) => p.id === post.id)) return;
+	// A repeated Send is answered with the post it first made, which can be older than the loaded window:
+	// the copy would sit under newer posts, out of order, until a reload. Its place is among the older
+	// posts, which load on demand.
+	if (ctx.posts.length > 0 && post.id < ctx.posts[0].id) return;
 	ctx.ownPosts = [...ctx.ownPosts, post].sort((a, b) => a.id - b.id);
 }
 

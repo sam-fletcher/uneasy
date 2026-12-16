@@ -121,13 +121,16 @@ function leftBy(read: StepRead, view: HandOffView): Step | null {
 	return { card: card === nextCard ? null : card, turnSceneID: scene === nextScene ? null : scene, war, claims, vote };
 }
 
-/** The step on screen, as far as telling whether it has gone: a plan's card, a turn scene, the war or
- *  claim that holds the row, a plan's delay vote, the focus player's step 5. */
+/** The step on screen, as far as telling whether it has gone: a plan's card, a turn scene, the war that
+ *  holds the row (its cost of battle, or a claim on a side that surrendered: one panel), a plan's delay
+ *  vote, the focus player's step 5. */
 interface OnScreen {
 	card: number | null;
 	scene: number | null;
+	/** The war that holds the row by its cost, if the row is held for one. */
 	war: number | null;
-	claim: number | null;
+	/** Whether the row is held for a claim of a war. The row state names the claim and no war. */
+	claim: boolean;
 	vote: number | null;
 	afterScene: boolean;
 }
@@ -139,32 +142,39 @@ function onScreen(view: HandOffView): OnScreen | null {
 		card: activeResolvingPlan(view.plans, view.viewerID)?.id ?? null,
 		scene: view.turnSceneID,
 		war: row?.kind === 'await_battle_cost' ? (row.war_id ?? null) : null,
-		claim: row?.kind === 'await_surrender_claim' ? (row.claim_id ?? null) : null,
+		claim: row?.kind === 'await_surrender_claim' && row.claim_id != null,
 		vote: row?.kind === 'await_delay_reveal' ? (row.plan_id ?? null) : null,
 		afterScene: row?.kind === 'post_scene_action',
 	};
 }
 
 /** Whether a step that was on screen at `before` is no longer, at `after`: any of its parts gone or
- *  replaced. A step appearing where there was none (the first draw, a scene opening) is not one. */
+ *  replaced. A step appearing where there was none (the first draw, a scene opening) is not one.
+ *
+ *  The question for each part is whether anyone's form stays on screen when it changes. If one does,
+ *  the page must not open the next step at its top, which would throw that player's place away:
+ *
+ *   - a card: it is keyed by the plan, so every form in it goes with it. Gone when it is another.
+ *   - a turn scene: the scene's forms go with it, for everyone.
+ *   - a war: its panel is one panel for the cost and for the claims on a surrender, and every
+ *     claimant's picker stays while another claimant takes theirs (the row state then names the
+ *     next claim). So cost to claim, and claim to claim, are the same panel; it is gone when the
+ *     row is held for neither, or for another war's cost.
+ *   - a delay vote: the tiles go once the row has left it; while it still waits on someone (a face
+ *     fewer owed) it is the same vote.
+ *   - step 5: the focus player's preparation, and the watchers' copy of it, go when the row leaves it.
+ */
 export function stepHasGone(before: HandOffView, after: HandOffView): boolean {
 	const was = onScreen(before);
 	const now = onScreen(after);
 	if (!was) return false;
-	if (!now)
-		return (
-			was.card != null ||
-			was.scene != null ||
-			was.war != null ||
-			was.claim != null ||
-			was.vote != null ||
-			was.afterScene
-		);
+	const warPanel = (s: OnScreen) => s.war != null || s.claim;
+	if (!now) return was.card != null || was.scene != null || warPanel(was) || was.vote != null || was.afterScene;
 	return (
 		(was.card != null && was.card !== now.card) ||
 		(was.scene != null && was.scene !== now.scene) ||
-		(was.war != null && was.war !== now.war) ||
-		(was.claim != null && was.claim !== now.claim) ||
+		(warPanel(was) && !warPanel(now)) ||
+		(was.war != null && now.war != null && was.war !== now.war) ||
 		(was.vote != null && was.vote !== now.vote) ||
 		(was.afterScene && !now.afterScene)
 	);
@@ -317,7 +327,11 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 				console.error('[uneasy] could not apply', held.type ?? 'a read', e);
 			}
 		}
-		if (run[0].type !== EventTypes.AssetCreated && stepHasGone(before, deps.view())) deps.newStep?.();
+		// Anyone still choosing their main character keeps their place in the same form when another's is
+		// conscripted: decided by the step that was on screen, not by the first message of the frame (Make
+		// Introductions' last arrival, Propose Decree and others open with `asset.created` too).
+		const choosing = before.rowState?.kind === 'await_main_character_choice';
+		if (!choosing && stepHasGone(before, deps.view())) deps.newStep?.();
 	}
 
 	function hold(held: Held) {

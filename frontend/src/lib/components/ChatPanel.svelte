@@ -436,6 +436,9 @@
 	}
 	const severityThreshold = $derived(hideEdits ? SEVERITY.DEFAULT : SEVERITY.TRACE);
 
+	// A post that is only a copy (`feed.ownPosts`) is not in the list the sheet and the edit work on: it has no
+	// "⋯" and no long-press until the list holds it.
+	const listIDs = $derived(new Set(posts.map((p) => p.id)));
 	const visiblePosts = $derived(posts.filter((p) => p.author_id != null || p.severity >= severityThreshold));
 
 	// The unread divider says how many are new ("4 new"). The count lives here
@@ -1617,7 +1620,7 @@
 					style:--player-color={color}
 					title={editingThis ? undefined : fmtFullTime(post.created_at)}
 					onclick={editingThis ? undefined : (e) => toggleTimeReveal(post.id, e.currentTarget)}
-					use:longPress={{ onLongPress: () => openSheet(post.id), enabled: !editingThis }}
+					use:longPress={{ onLongPress: () => openSheet(post.id), enabled: !editingThis && listIDs.has(post.id) }}
 				>
 					{#if editingThis && editing}
 						{@const ed = editing}
@@ -1754,20 +1757,22 @@
 							<!-- The way in for a mouse and a keyboard, where there is no long-press: shown
 							     on hover or focus (never on a touch screen), a 44px tap area. Three
 							     dots drawn, not typed. -->
-							<button
-								type="button"
-								class="msg-more"
-								aria-label="Message actions"
-								aria-haspopup="dialog"
-								onclick={(e) => {
-									e.stopPropagation();
-									openSheet(post.id);
-								}}
-							>
-								<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
-									<circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
-								</svg>
-							</button>
+							{#if listIDs.has(post.id)}
+								<button
+									type="button"
+									class="msg-more"
+									aria-label="Message actions"
+									aria-haspopup="dialog"
+									onclick={(e) => {
+										e.stopPropagation();
+										openSheet(post.id);
+									}}
+								>
+									<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+										<circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
+									</svg>
+								</button>
+							{/if}
 						</div>
 					{/if}
 				</div>

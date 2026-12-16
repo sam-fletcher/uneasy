@@ -818,6 +818,13 @@ describe('the poster’s own post, beside the list', () => {
 		expect(html.indexOf('already in the list')).toBeLessThan(html.indexOf('only a copy'));
 	});
 
+	it('has no "⋯" while it is only a copy, and has it once the list holds it', () => {
+		const copy = words('a copy');
+		expect(renderChat([], { feed: { ownPosts: [copy] } })).not.toContain('Message actions');
+		const html = renderChat([copy]);
+		expect(html).toContain('Message actions');
+	});
+
 	it('is not drawn twice when the list holds it too', () => {
 		const same = words('in both');
 		const html = renderChat([same], { feed: { ownPosts: [same] } });
