@@ -146,8 +146,26 @@ func newOutbox(h *Hub, limit time.Duration) *outbox {
 }
 
 // add puts entries behind what the outbox holds, as one step: nothing lands between them. req is
-// the request they came from, nil for none.
+// the request they came from, nil for none. A stray is told to the Manager after the locks are
+// released: telling it takes the Manager's lock, walks the stack and logs.
 func (o *outbox) add(req *Request, entries []entry) {
+	switch o.addHeld(req, entries) {
+	case strayNoRequest:
+		o.hub.noteStray(true)
+	case strayEnded:
+		o.hub.noteStray(false)
+	}
+}
+
+type strayKind int
+
+const (
+	notStray strayKind = iota
+	strayNoRequest
+	strayEnded
+)
+
+func (o *outbox) addHeld(req *Request, entries []entry) strayKind {
 	moves := false
 	for _, e := range entries {
 		moves = moves || !e.chat
@@ -160,13 +178,16 @@ func (o *outbox) add(req *Request, entries []entry) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.dead {
-		return // nobody is listening: the hub's last client has gone
+		return notStray // nobody is listening: the hub's last client has gone
 	}
 	counting := false
+	stray := notStray
 	switch {
 	case !moves:
-	case req == nil || req.left:
-		o.hub.noteStray(req == nil)
+	case req == nil:
+		stray = strayNoRequest
+	case req.left:
+		stray = strayEnded
 	default:
 		m := req.joined[o]
 		if m == nil {
@@ -189,6 +210,7 @@ func (o *outbox) add(req *Request, entries []entry) {
 			o.hub.enqueue(frameSet{msgs: [][]byte{e.msg}})
 		}
 	}
+	return stray
 }
 
 // startTimerLocked sets the limit on the entries about to be held: it goes out whatever runs on.

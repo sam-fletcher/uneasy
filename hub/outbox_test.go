@@ -613,3 +613,28 @@ func TestOutboxOneSlotForAMove(t *testing.T) {
 		}
 	})
 }
+
+// Telling the Manager of a stray takes its lock, walks the stack and logs: none of that may happen
+// with the outbox's lock held. A handler that sends from inside the stray report would deadlock if
+// it did.
+func TestOutboxStrayIsReportedWithNoLockHeld(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tb := newTable(t, false)
+		defer stop(tb.h, tb.c)
+		reported := 0
+		tb.m.SetStrayHandler(func(string) {
+			reported++
+			if reported == 1 {
+				tb.h.SendChat(context.Background(), "from.the.report", nil) // takes the outbox's lock
+			}
+		})
+		tb.say(context.Background(), "stray")
+		synctest.Wait()
+		if reported != 1 {
+			t.Fatalf("the stray was reported %d times, want 1", reported)
+		}
+		if got := sets(tb.c); len(got) != 2 {
+			t.Fatalf("got %v", got)
+		}
+	})
+}
