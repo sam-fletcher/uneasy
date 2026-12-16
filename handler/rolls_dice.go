@@ -272,7 +272,7 @@ func settleRoll(ctx context.Context, deps *PlanDeps, roll *dbgen.DiceRoll) (*set
 			cancelledDice = append(cancelledDice, d)
 		}
 	}
-	broadcastEvent(deps.Manager, roll.GameID, model.EventRollResolved, model.RollResolvedPayload{
+	broadcastEvent(ctx, deps.Manager, roll.GameID, model.EventRollResolved, model.RollResolvedPayload{
 		Roll:          resolved,
 		Dice:          finalDice,
 		CancelledDice: cancelledDice,

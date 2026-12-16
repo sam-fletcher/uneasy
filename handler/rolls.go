@@ -381,7 +381,7 @@ func CreateRoll(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		broadcastEvent(manager, gameID, model.EventRollCreated, model.RollCreatedPayload{Roll: roll})
+		broadcastEvent(ctx, manager, gameID, model.EventRollCreated, model.RollCreatedPayload{Roll: roll})
 		// A new roll immediately becomes the top-of-chain row-state gate
 		// (await_dice_roll), overriding whatever the row was showing before.
 		broadcastRowState(ctx, s.Q, manager, gameID)

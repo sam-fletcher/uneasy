@@ -652,7 +652,7 @@ func DevStickRoll(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 		for _, p := range participants {
-			broadcastEvent(manager, roll.GameID, model.EventRollReadyChanged, model.RollReadyChangedPayload{
+			broadcastEvent(ctx, manager, roll.GameID, model.EventRollReadyChanged, model.RollReadyChangedPayload{
 				RollID: roll.ID, PlayerID: p.PlayerID, IsReady: true,
 			})
 		}

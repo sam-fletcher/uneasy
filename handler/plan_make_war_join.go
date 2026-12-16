@@ -176,7 +176,7 @@ func mwJoinHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		notePlanChanged(ctx, plan.ID)
-		broadcastEvent(deps.Manager, plan.GameID, model.EventWarPlayerJoined, model.WarPlayerJoinedPayload{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventWarPlayerJoined, model.WarPlayerJoinedPayload{
 			WarID: war.ID, PlayerID: player.ID, Side: body.Side,
 		})
 		mwLog(ctx, deps, plan, game, model.SeverityDefault, fmt.Sprintf(
@@ -397,7 +397,7 @@ func mwJoinDuringDelayVote(
 		// A joiner is a vote participant, and the war panel's sides change. The
 		// participants are not in resolution_data, so note the change by hand.
 		notePlanChanged(ctx, plan.ID)
-		broadcastEvent(tx.Manager, plan.GameID, model.EventWarPlayerJoined, model.WarPlayerJoinedPayload{
+		broadcastEvent(ctx, tx.Manager, plan.GameID, model.EventWarPlayerJoined, model.WarPlayerJoinedPayload{
 			WarID: war.ID, PlayerID: player.ID, Side: side,
 		})
 		mwLog(ctx, tx, plan, game, model.SeverityDefault, fmt.Sprintf(

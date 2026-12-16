@@ -96,7 +96,7 @@ func shakeUpOpenRollForRoller(
 	}); err != nil {
 		return fmt.Errorf("create participant: %w", err)
 	}
-	broadcastEvent(manager, gameID, model.EventRollCreated, model.RollCreatedPayload{Roll: roll})
+	broadcastEvent(ctx, manager, gameID, model.EventRollCreated, model.RollCreatedPayload{Roll: roll})
 	return nil
 }
 
@@ -123,7 +123,7 @@ func finalizeShakeUpRoll(
 	if err != nil {
 		return fmt.Errorf("add tokens: %w", err)
 	}
-	broadcastEvent(manager, resolved.GameID, model.EventShakeUpRolled, model.ShakeUpRolledPayload{
+	broadcastEvent(ctx, manager, resolved.GameID, model.EventShakeUpRolled, model.ShakeUpRolledPayload{
 		PlayerID: resolved.ActorID, Result: result, Total: newTotal,
 	})
 	EmitShakeUpRolled(ctx, q, manager, resolved.GameID, resolved.ActorID, diceCount, result, newTotal, category)
@@ -145,7 +145,7 @@ func finalizeShakeUpRoll(
 	}); err != nil {
 		return fmt.Errorf("advance to spending: %w", err)
 	}
-	broadcastEvent(manager, resolved.GameID, model.EventShakeUpStepChanged,
+	broadcastEvent(ctx, manager, resolved.GameID, model.EventShakeUpStepChanged,
 		model.ShakeUpStepChangedPayload{Category: category, Step: step})
 	return nil
 }

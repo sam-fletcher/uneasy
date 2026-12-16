@@ -34,7 +34,7 @@ func hfInsistHostMarHandler(deps *PlanDeps) http.HandlerFunc {
 			respondHTTPErr(w, r, err)
 			return
 		}
-		broadcastEvent(
+		broadcastEvent(ctx, 
 			deps.Manager,
 			plan.GameID,
 			model.EventFestivityInsistHostMar,
@@ -170,7 +170,7 @@ func hfResolveHostMarHandler(deps *PlanDeps) http.HandlerFunc {
 			respondHTTPErr(w, r, err)
 			return
 		}
-		hfBroadcastUpdated(deps, plan)
+		hfBroadcastUpdated(ctx, deps, plan)
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":            plan.ID,
@@ -312,7 +312,7 @@ func hfHostChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 			})
 			return
 		}
-		broadcastEvent(deps.Manager, plan.GameID, model.EventFestivityHostChose, model.FestivityHostChosePayload{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventFestivityHostChose, model.FestivityHostChosePayload{
 			PlanID: plan.ID, Choice: body.Choice,
 		})
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
@@ -518,7 +518,7 @@ func hfOpenChallengeInTx(
 // hfAnnounceChallenge tells the table a challenge was issued, after the
 // transaction that recorded it has committed.
 func hfAnnounceChallenge(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, c *hfChallengeOpened) {
-	broadcastEvent(
+	broadcastEvent(ctx, 
 		deps.Manager,
 		plan.GameID,
 		model.EventFestivityChallengeIssued,
@@ -712,7 +712,7 @@ func hfRespondChallengeHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		if resp.duelPlan == nil {
-			broadcastEvent(
+			broadcastEvent(ctx, 
 				deps.Manager,
 				plan.GameID,
 				model.EventFestivityChallengeDeclined,
@@ -725,10 +725,10 @@ func hfRespondChallengeHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		if h, ok := deps.Manager.Get(plan.GameID); ok {
-			h.BroadcastEvent(model.EventFestivityDuelTriggered, model.FestivityDuelTriggeredPayload{
+			h.SendEvent(ctx, model.EventFestivityDuelTriggered, model.FestivityDuelTriggeredPayload{
 				PlanID: plan.ID, DuelPlanID: resp.duelPlan.ID,
 			})
-			h.BroadcastEvent(model.EventPlanResolving, model.PlanPayload{Plan: *resp.duelPlan})
+			h.SendEvent(ctx, model.EventPlanResolving, model.PlanPayload{Plan: *resp.duelPlan})
 		}
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusCreated, map[string]any{

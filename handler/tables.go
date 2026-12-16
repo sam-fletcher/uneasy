@@ -40,7 +40,7 @@ func createMainCharacterPeer(
 		return err
 	}
 	if h, ok := manager.Get(gameID); ok {
-		h.BroadcastEvent(
+		h.SendEvent(ctx, 
 			model.EventAssetCreated,
 			model.AssetPayload{Asset: assetWithMarginalia{Asset: asset, Marginalia: []dbgen.Marginalium{}}},
 		)
@@ -236,7 +236,7 @@ func seatJoiner(
 	// The roster first: the joiner's name must be on the table before the line that
 	// names them. Sent through the held manager, so it goes out at commit, in order.
 	if h, ok := tx.Manager.Get(game.ID); ok {
-		h.BroadcastEvent(model.EventPlayerJoined, model.PlayerJoinedPayload{Player: player})
+		h.SendEvent(ctx, model.EventPlayerJoined, model.PlayerJoinedPayload{Player: player})
 	}
 
 	if mcErr := createMainCharacterPeer(ctx, tx.Q, tx.Manager, game.ID, player); mcErr != nil {
@@ -276,7 +276,7 @@ func postJoinLine(ctx context.Context, tx *PlanDeps, game dbgen.Game, player dbg
 				game.ID, player.ID, mErr)
 		}
 	}
-	broadcastSystemPost(tx.Manager, game.ID, post)
+	broadcastSystemPost(ctx, tx.Manager, game.ID, post)
 	return nil
 }
 

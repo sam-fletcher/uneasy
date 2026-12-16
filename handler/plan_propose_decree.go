@@ -161,7 +161,7 @@ func (pdHandler) OnResolve(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan
 	// absent. Re-broadcast the seeded plan so the auto-seated council (preparer +
 	// higher-power members + signatory) appears immediately, not just on refetch.
 	if fresh, err := deps.Q.GetPlanByID(ctx, plan.ID); err == nil {
-		broadcastEvent(deps.Manager, plan.GameID, model.EventPlanResolving, model.PlanPayload{Plan: fresh})
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventPlanResolving, model.PlanPayload{Plan: fresh})
 	}
 
 	// Return nil — the roll is created later when the signatory calls call-roll.
@@ -280,7 +280,7 @@ func (pdHandler) ApplyChoice(
 
 	// Non-acting clients refetch the plan to pick up the new sub-phase. The law
 	// row doesn't exist yet, so there's no law.enacted event to send.
-	broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
+	broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
 		PlanID: plan.ID,
 	})
 
@@ -366,7 +366,7 @@ func pdEnactLaw(
 		}
 	}
 
-	broadcastEvent(deps.Manager, plan.GameID, model.EventLawEnacted, model.LawEnactedPayload{
+	broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventLawEnacted, model.LawEnactedPayload{
 		PlanID: plan.ID,
 		Law:    law,
 	})
@@ -491,7 +491,7 @@ func pdCreateLawAsset(
 
 	pd.ResourceAssetID = &asset.ID
 
-	broadcastEvent(
+	broadcastEvent(ctx, 
 		deps.Manager,
 		plan.GameID,
 		model.EventAssetCreated,

@@ -200,7 +200,7 @@ func shakeUpAnnounceInTx(
 	if err != nil {
 		return none, fmt.Errorf("could not create spend: %w", err)
 	}
-	broadcastEvent(tx.Manager, gameID, model.EventShakeUpSpendOpened, model.ShakeUpSpendOpenedPayload{
+	broadcastEvent(ctx, tx.Manager, gameID, model.EventShakeUpSpendOpened, model.ShakeUpSpendOpenedPayload{
 		Spend: spend,
 	})
 	EmitShakeUpAnnounced(ctx, q, tx.Manager, gameID, spend,
@@ -444,7 +444,7 @@ func shakeUpCommitAndApply(
 	if err := applyShakeUpEffect(ctx, q, manager, gameID, spend, finalCost, note); err != nil {
 		return err
 	}
-	broadcastEvent(manager, gameID, model.EventShakeUpSpendCommitted, model.ShakeUpSpendCommittedPayload{
+	broadcastEvent(ctx, manager, gameID, model.EventShakeUpSpendCommitted, model.ShakeUpSpendCommittedPayload{
 		SpendID: spend.ID, FinalCost: finalCost,
 	})
 	return nil
@@ -471,7 +471,7 @@ func shakeUpAbandonAndLog(
 		return err
 	}
 	EmitShakeUpAbandoned(ctx, q, manager, gameID, spend, finalCost, shakeUpOptionPhrase(info.Description), forced)
-	broadcastEvent(manager, gameID, model.EventShakeUpSpendAbandoned, model.ShakeUpSpendAbandonedPayload{
+	broadcastEvent(ctx, manager, gameID, model.EventShakeUpSpendAbandoned, model.ShakeUpSpendAbandonedPayload{
 		SpendID: spend.ID, FinalCost: finalCost, Forced: forced,
 	})
 	return nil

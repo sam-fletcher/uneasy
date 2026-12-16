@@ -215,7 +215,7 @@ func DevCreateAsset(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		result := assetWithMarginalia{Asset: asset, Marginalia: marginalia}
 
 		if h, ok := manager.Get(gameID); ok {
-			h.BroadcastEvent(model.EventAssetCreated, model.AssetPayload{Asset: result})
+			h.SendEvent(ctx, model.EventAssetCreated, model.AssetPayload{Asset: result})
 		}
 		if g, err := s.Q.GetGameByID(ctx, gameID); err == nil {
 			EmitAssetCreated(ctx, s.Q, manager, gameID, asset, marginalia, logRow(g))
@@ -254,7 +254,7 @@ func DevLeverageAsset(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		if h, ok := manager.Get(asset.GameID); ok {
-			h.BroadcastEvent(model.EventAssetLeveraged, model.AssetIDPayload{
+			h.SendEvent(r.Context(), model.EventAssetLeveraged, model.AssetIDPayload{
 				AssetID:  asset.ID,
 				PlayerID: player.ID,
 			})

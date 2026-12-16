@@ -164,7 +164,7 @@ func clSubmitRedelayInTx(
 	}
 	res := clRedelayResult{seat: seat}
 	res.after.add(func(_ context.Context, deps *PlanDeps) {
-		broadcastEvent(deps.Manager, plan.GameID, model.EventRevealSubmitted, model.RevealSubmittedPayload{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventRevealSubmitted, model.RevealSubmittedPayload{
 			RevealID: revealID,
 			PlayerID: seat,
 		})
@@ -249,7 +249,7 @@ func clFinishRedelayInTx(
 	gameID := plan.GameID
 	results := res.entryResults
 	res.after.add(func(_ context.Context, deps *PlanDeps) {
-		broadcastEvent(deps.Manager, gameID, model.EventRevealComplete, model.RevealCompletePayload{
+		broadcastEvent(ctx, deps.Manager, gameID, model.EventRevealComplete, model.RevealCompletePayload{
 			RevealID:    revealID,
 			Entries:     results,
 			ResultDelay: resultDelay,
@@ -270,7 +270,7 @@ func clFinishRedelayInTx(
 		return fmt.Errorf("could not save liaise phase: %w", err)
 	}
 	res.after.add(func(_ context.Context, deps *PlanDeps) {
-		broadcastEvent(deps.Manager, gameID, model.EventLiaisePhaseChanged,
+		broadcastEvent(ctx, deps.Manager, gameID, model.EventLiaisePhaseChanged,
 			model.LiaisePhaseChangedPayload{PlanID: planCopy.ID, Phase: string(LiaiseDone)})
 	})
 
@@ -324,7 +324,7 @@ func clScheduleFollowUp(
 				scheduled = true
 				gameID := plan.GameID
 				res.after.add(func(ctx context.Context, deps *PlanDeps) {
-					broadcastEvent(deps.Manager, gameID, model.EventPlanPrepared, model.PlanPayload{Plan: newPlan})
+					broadcastEvent(ctx, deps.Manager, gameID, model.EventPlanPrepared, model.PlanPayload{Plan: newPlan})
 					EmitPlanPrepared(ctx, deps.Q, deps.Manager, newPlan)
 				})
 			} else {

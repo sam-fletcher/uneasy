@@ -447,7 +447,7 @@ func applyMakeWarDelayResult(
 			enemies = append(enemies, name)
 		}
 	}
-	broadcastEvent(manager, plan.GameID, model.EventWarDeclared, model.WarDeclaredPayload{
+	broadcastEvent(ctx, manager, plan.GameID, model.EventWarDeclared, model.WarDeclaredPayload{
 		PlanID:       planID,
 		WarID:        *mw.WarID,
 		Participants: infos,

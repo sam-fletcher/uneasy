@@ -45,7 +45,7 @@ func CallVote(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondInternalErr(w, r, "could not set stage", err)
 			return
 		}
-		broadcastEvent(manager, roll.GameID, model.EventRollStageChanged, model.RollStageChangedPayload{
+		broadcastEvent(ctx, manager, roll.GameID, model.EventRollStageChanged, model.RollStageChangedPayload{
 			RollID: roll.ID, Stage: stageVoting,
 		})
 		// The acting set changes from [actor] to "players minus voters".
@@ -131,7 +131,7 @@ func Vote(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		// Hidden-ballot broadcast: no vote value.
-		broadcastEvent(manager, roll.GameID, model.EventRollVoteCast, model.RollVoteCastPayload{
+		broadcastEvent(ctx, manager, roll.GameID, model.EventRollVoteCast, model.RollVoteCastPayload{
 			RollID: roll.ID, PlayerID: player.ID,
 		})
 
@@ -177,7 +177,7 @@ func Vote(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				RollID: v.RollID, PlayerID: v.PlayerID, Voted: true, Vote: &vv,
 			})
 		}
-		broadcastEvent(manager, roll.GameID, model.EventRollVoteResolved, model.RollVoteResolvedPayload{
+		broadcastEvent(ctx, manager, roll.GameID, model.EventRollVoteResolved, model.RollVoteResolvedPayload{
 			RollID:             roll.ID,
 			AdjustedDifficulty: adj,
 			Ballot:             ballot,
@@ -290,7 +290,7 @@ func SetIntent(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondInternalErr(w, r, "could not set intent", err)
 			return
 		}
-		broadcastEvent(manager, roll.GameID, model.EventRollIntentSet, model.RollIntentSetPayload{
+		broadcastEvent(ctx, manager, roll.GameID, model.EventRollIntentSet, model.RollIntentSetPayload{
 			RollID: roll.ID, PlayerID: player.ID, Intent: body.Intent,
 		})
 		respond(w, http.StatusOK, map[string]any{"intent": body.Intent})
@@ -355,7 +355,7 @@ func SetReady(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondInternalErr(w, r, "could not set ready", err)
 			return
 		}
-		broadcastEvent(manager, roll.GameID, model.EventRollReadyChanged, model.RollReadyChangedPayload{
+		broadcastEvent(ctx, manager, roll.GameID, model.EventRollReadyChanged, model.RollReadyChangedPayload{
 			RollID: roll.ID, PlayerID: player.ID, IsReady: body.IsReady,
 		})
 		// This player joins or leaves the leverage-stage unready acting set.
@@ -414,7 +414,7 @@ func LeverageRoll(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondInternalErr(w, r, "could not leverage asset", err)
 			return
 		}
-		broadcastEvent(manager, roll.GameID, model.EventAssetLeveraged, model.AssetIDPayload{
+		broadcastEvent(ctx, manager, roll.GameID, model.EventAssetLeveraged, model.AssetIDPayload{
 			AssetID: body.AssetID, PlayerID: player.ID,
 		})
 

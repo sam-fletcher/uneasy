@@ -369,7 +369,7 @@ func mwBroadcastBattleCostsDue(
 		for _, p := range order {
 			payers = append(payers, model.CostOwedByPlayer{PlayerID: p, OpponentIDs: byPayer[p]})
 		}
-		h.BroadcastEvent(model.EventWarBattleCostDue, model.WarBattleCostDuePayload{
+		h.SendEvent(ctx, model.EventWarBattleCostDue, model.WarBattleCostDuePayload{
 			WarID: w.ID, RowNumber: row, Payers: payers,
 		})
 	}

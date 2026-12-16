@@ -43,7 +43,7 @@ func broadcastPhaseChange(
 	phase model.GamePhase,
 ) {
 	if h, ok := manager.Get(gameID); ok {
-		h.BroadcastEvent(model.EventPhaseChanged, model.PhaseChangedPayload{Phase: phase})
+		h.SendEvent(ctx, model.EventPhaseChanged, model.PhaseChangedPayload{Phase: phase})
 	}
 	EmitSystemPost(ctx, q, manager, gameID, "phase.changed",
 		model.SeverityBoundary,
@@ -164,7 +164,7 @@ func advanceToMainEvent(
 		}
 		if fp, err := q.GetPlayerByID(ctx, focusPlayer.ID); err == nil {
 			if h, ok := manager.Get(gameID); ok {
-				h.BroadcastEvent(model.EventFocusChanged, model.FocusChangedPayload{
+				h.SendEvent(ctx, model.EventFocusChanged, model.FocusChangedPayload{
 					PlayerID:    fp.ID,
 					DisplayName: fp.DisplayName,
 				})

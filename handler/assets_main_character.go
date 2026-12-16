@@ -49,7 +49,7 @@ func tearOldMainCharacterMarginalia(
 		return false
 	}
 	if h, ok := manager.Get(oldMC.GameID); ok {
-		h.BroadcastEvent(model.EventMarginaliaTorn, model.MarginaliaTornPayload{
+		h.SendEvent(ctx, model.EventMarginaliaTorn, model.MarginaliaTornPayload{
 			AssetID:  oldMC.ID,
 			Position: decision.TearPosition,
 			TornByID: player.ID,
@@ -116,7 +116,7 @@ func announceOldMCDestroyed(
 	oldMC *dbgen.Asset,
 ) {
 	if h, ok := manager.Get(oldMC.GameID); ok {
-		h.BroadcastEvent(model.EventAssetDestroyed, assetDestroyedPayload(ctx, q, oldMC.ID))
+		h.SendEvent(ctx, model.EventAssetDestroyed, assetDestroyedPayload(ctx, q, oldMC.ID))
 	}
 	if g, gErr := q.GetGameByID(ctx, oldMC.GameID); gErr == nil {
 		EmitAssetDestroyed(ctx, q, manager, oldMC.GameID, *oldMC, logRow(g))
@@ -157,7 +157,7 @@ func tearAndReplaceOldMainCharacter(
 	}
 	if e, err := loadAssetEnriched(r, q, oldMC.ID); err == nil {
 		if h, ok := manager.Get(asset.GameID); ok {
-			h.BroadcastEvent(model.EventAssetUpdated, model.AssetPayload{Asset: e})
+			h.SendEvent(ctx, model.EventAssetUpdated, model.AssetPayload{Asset: e})
 		}
 	}
 	return true

@@ -117,7 +117,7 @@ func mwProposePeaceHandler(deps *PlanDeps) http.HandlerFunc {
 			Accepted:   true,
 		})
 
-		broadcastEvent(deps.Manager, plan.GameID, model.EventWarPeaceProposed, model.WarPeaceProposedPayload{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventWarPeaceProposed, model.WarPeaceProposedPayload{
 			WarID: war.ID, ProposalID: prop.ID,
 			ProposerID: player.ID, Terms: body.Terms,
 		})
@@ -226,7 +226,7 @@ func mwVotePeaceHandler(deps *PlanDeps) http.HandlerFunc {
 			respondInternalErr(w, r, "could not record vote", err)
 			return
 		}
-		broadcastEvent(deps.Manager, plan.GameID, model.EventWarPeaceVote, model.WarPeaceVotePayload{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventWarPeaceVote, model.WarPeaceVotePayload{
 			WarID: war.ID, ProposalID: prop.ID,
 			PlayerID: player.ID, Accepted: body.Accepted,
 		})
@@ -351,7 +351,7 @@ func mwAgreePeace(
 		EndReason:  new(gamepkg.WarEndPeace),
 		EndedAtRow: &game.CurrentRow,
 	})
-	broadcastEvent(deps.Manager, plan.GameID, model.EventWarEnded, model.WarEndedPayload{
+	broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventWarEnded, model.WarEndedPayload{
 		WarID: war.ID, Reason: gamepkg.WarEndPeace, RowNumber: game.CurrentRow,
 	})
 	// Peace terms are public record: every player at the table gets the treaty,
@@ -389,7 +389,7 @@ func broadcastTreaty(ctx context.Context, deps *PlanDeps, gameID, proposalID int
 	}
 	for _, t := range treaties {
 		if t.ID == proposalID {
-			broadcastEvent(deps.Manager, gameID, model.EventTreatyAgreed, model.TreatyAgreedPayload{Treaty: t})
+			broadcastEvent(ctx, deps.Manager, gameID, model.EventTreatyAgreed, model.TreatyAgreedPayload{Treaty: t})
 			return
 		}
 	}

@@ -102,7 +102,7 @@ func mdDraftChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		broadcastEvent(deps.Manager, plan.GameID, demandEventDraftPick, map[string]any{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, demandEventDraftPick, map[string]any{
 			"plan_id":    plan.ID,
 			"player_id":  player.ID,
 			"option":     body.Option,
@@ -237,7 +237,7 @@ func mdCounterDemandHandler(deps *PlanDeps) http.HandlerFunc {
 				respondInternalErr(w, r, "could not record pending counter-demand", err)
 				return
 			}
-			broadcastEvent(deps.Manager, plan.GameID, demandEventCounterPending, map[string]any{
+			broadcastEvent(ctx, deps.Manager, plan.GameID, demandEventCounterPending, map[string]any{
 				"plan_id":          plan.ID,
 				"pending_id":       pending.ID,
 				"demanding_player": plan.PreparerID,
@@ -253,7 +253,7 @@ func mdCounterDemandHandler(deps *PlanDeps) http.HandlerFunc {
 
 		counterer := playerDisplayName(ctx, deps.Q, player.ID)
 		if counterPlanID != nil {
-			broadcastEvent(deps.Manager, plan.GameID, demandEventCounterPlaced, map[string]any{
+			broadcastEvent(ctx, deps.Manager, plan.GameID, demandEventCounterPlaced, map[string]any{
 				"plan_id":         plan.ID,
 				"counter_plan_id": *counterPlanID,
 			})
@@ -316,7 +316,7 @@ func consumePendingCounterDemandFor(
 	}); err != nil {
 		return nil
 	}
-	broadcastEvent(manager, game.ID, demandEventCounterPlaced, map[string]any{
+	broadcastEvent(ctx, manager, game.ID, demandEventCounterPlaced, map[string]any{
 		"plan_id":         pending.OriginPlanID,
 		"counter_plan_id": counter.ID,
 		"triggered_by":    newPlan.ID,
@@ -445,8 +445,8 @@ func synthesizeCounterDemand(
 	}
 
 	if h, ok := deps.Manager.Get(game.ID); ok {
-		h.BroadcastEvent(model.EventPlanPrepared, model.PlanPayload{Plan: plan})
-		h.BroadcastEvent(demandEventPrepared, model.PlanPayload{Plan: plan})
+		h.SendEvent(ctx, model.EventPlanPrepared, model.PlanPayload{Plan: plan})
+		h.SendEvent(ctx, demandEventPrepared, model.PlanPayload{Plan: plan})
 	}
 	EmitPlanPrepared(ctx, deps.Q, deps.Manager, plan)
 	return &plan, "", 0

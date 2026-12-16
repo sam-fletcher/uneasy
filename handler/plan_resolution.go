@@ -116,7 +116,7 @@ func startPlanResolution(
 	plan.Status = model.PlanResolving
 
 	if hub, hasHub := manager.Get(plan.GameID); hasHub {
-		hub.BroadcastEvent(model.EventPlanResolving, model.PlanPayload{Plan: *plan})
+		hub.SendEvent(ctx, model.EventPlanResolving, model.PlanPayload{Plan: *plan})
 	}
 	EmitPlanResolving(ctx, q, manager, *plan)
 	maybeOpenPlanScene(ctx, q, manager, plan)
@@ -318,7 +318,7 @@ func MakeChoice(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// pre-choice "waiting" state until a manual page refresh. Skip when we
 		// auto-resolved: the resolved broadcast already triggers a refetch.
 		if !resolved {
-			broadcastEvent(manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
+			broadcastEvent(ctx, manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
 				PlanID: plan.ID,
 			})
 		}
@@ -775,7 +775,7 @@ func announcePlanResolved(
 	// Owed to the table whatever became of the request (see announceStoredResolution);
 	// the callers that store the result themselves reach it directly.
 	ctx = context.WithoutCancel(ctx)
-	broadcastPlanResolved(manager, plan, result)
+	broadcastPlanResolved(ctx, manager, plan, result)
 	// A duel a festivity spawned strips its players, and the festivity sits paused
 	// on it until now: refresh the festivity's answers and clear the pending duel.
 	handOffFromDuel(ctx, q, manager, plan)
@@ -784,12 +784,12 @@ func announcePlanResolved(
 
 // broadcastPlanResolved sends the plan.resolved event. The event carries "" for a
 // fizzled plan, to match its NULL result column, so a live client and a reload agree.
-func broadcastPlanResolved(manager *hub.Manager, plan dbgen.Plan, result string) {
+func broadcastPlanResolved(ctx context.Context, manager *hub.Manager, plan dbgen.Plan, result string) {
 	eventResult := result
 	if result == fizzledOutcome {
 		eventResult = ""
 	}
-	broadcastEvent(manager, plan.GameID, model.EventPlanResolved, model.PlanResolvedPayload{
+	broadcastEvent(ctx, manager, plan.GameID, model.EventPlanResolved, model.PlanResolvedPayload{
 		PlanID: plan.ID,
 		Result: eventResult,
 	})
@@ -903,7 +903,7 @@ func storeCloseInTx(ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, resultS
 		return nil, fmt.Errorf("reload the closed plan: %w", err)
 	}
 	*plan = refreshed
-	broadcastPlanResolved(tx.Manager, refreshed, resultStr)
+	broadcastPlanResolved(ctx, tx.Manager, refreshed, resultStr)
 	EmitPlanResolved(ctx, tx.Q, tx.Manager, refreshed, resultStr)
 	return &refreshed, nil
 }

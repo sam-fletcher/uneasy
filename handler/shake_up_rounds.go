@@ -225,7 +225,7 @@ func shakeUpPickInTx(
 	}
 	if !shakeUpGateClosed(pending) {
 		// The event carries who has picked, never what.
-		broadcastEvent(tx.Manager, gameID, model.EventShakeUpPicked, model.ShakeUpPickedPayload{
+		broadcastEvent(ctx, tx.Manager, gameID, model.EventShakeUpPicked, model.ShakeUpPickedPayload{
 			SpendID: spend.ID, Round: spend.Round, PlayerID: playerID,
 		})
 		return res, nil
@@ -335,7 +335,7 @@ func shakeUpWithdrawInTx(
 	if n == 0 {
 		return httpErr(http.StatusConflict, "you have no pick in this round to take back")
 	}
-	broadcastEvent(tx.Manager, gameID, model.EventShakeUpPickWithdrawn, model.ShakeUpPickedPayload{
+	broadcastEvent(ctx, tx.Manager, gameID, model.EventShakeUpPickWithdrawn, model.ShakeUpPickedPayload{
 		SpendID: spend.ID, Round: spend.Round, PlayerID: playerID,
 	})
 	return nil
@@ -431,7 +431,7 @@ func resolveShakeUpRound(
 		view: model.ShakeUpRoundView{Round: spend.Round, StartExtra: spend.Extra, EndExtra: end, Picks: views},
 		next: res.NextRound,
 	}
-	broadcastEvent(tx.Manager, gameID, model.EventShakeUpRoundResolved, model.ShakeUpRoundResolvedPayload{
+	broadcastEvent(ctx, tx.Manager, gameID, model.EventShakeUpRoundResolved, model.ShakeUpRoundResolvedPayload{
 		SpendID: spend.ID, Round: out.view, NextRound: out.next,
 	})
 	EmitShakeUpRound(ctx, q, tx.Manager, gameID, spend, out.view, out.next)

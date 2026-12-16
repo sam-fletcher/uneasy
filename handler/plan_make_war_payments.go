@@ -105,7 +105,7 @@ func mwPayBattleCostHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		broadcastEvent(deps.Manager, plan.GameID, model.EventWarBattleCostPaid, model.WarBattleCostPaidPayload{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventWarBattleCostPaid, model.WarBattleCostPaidPayload{
 			WarID: war.ID, RowNumber: game.CurrentRow,
 			PayerID: player.ID, OpponentID: body.OpponentID,
 			Choice: body.Choice, Surrendered: body.Surrender,
@@ -333,7 +333,7 @@ func mwApplySurrender(
 	notePlanChanged(ctx, plan.ID)
 	h, hasHub := deps.Manager.Get(war.GameID)
 	if hasHub {
-		h.BroadcastEvent(model.EventWarPlayerSurrender, model.WarPlayerSurrenderPayload{
+		h.SendEvent(ctx, model.EventWarPlayerSurrender, model.WarPlayerSurrenderPayload{
 			WarID: war.ID, PlayerID: payerID, RowNumber: row,
 		})
 	}
@@ -348,7 +348,7 @@ func mwApplySurrender(
 		return err
 	}
 	if hasHub {
-		h.BroadcastEvent(model.EventWarEnded, model.WarEndedPayload{
+		h.SendEvent(ctx, model.EventWarEnded, model.WarEndedPayload{
 			WarID: war.ID, Reason: reason, RowNumber: row,
 		})
 	}
@@ -559,13 +559,13 @@ func mwTakeSurrenderAssetHandler(deps *PlanDeps) http.HandlerFunc {
 			// event below is bespoke, so grant + broadcast the visibility directly
 			// rather than through takeAssetEffect's asset.taken path).
 			grantSecretsOnTakeWrites(ctx, tx.Q, asset.ID, player.ID)
-			announceSecretGrant(tx.Manager, plan.GameID, asset.ID, player.ID)
+			announceSecretGrant(ctx, tx.Manager, plan.GameID, asset.ID, player.ID)
 			if err := tx.Q.FulfillSurrenderClaim(ctx, dbgen.FulfillSurrenderClaimParams{
 				ID: claim.ID, AssetID: &asset.ID,
 			}); err != nil {
 				return err
 			}
-			broadcastEvent(tx.Manager, plan.GameID, model.EventWarAssetSeized, model.WarAssetSeizedPayload{
+			broadcastEvent(ctx, tx.Manager, plan.GameID, model.EventWarAssetSeized, model.WarAssetSeizedPayload{
 				WarID: war.ID, SurrenderedID: body.SurrenderedID,
 				ClaimantID: player.ID, AssetID: asset.ID,
 			})

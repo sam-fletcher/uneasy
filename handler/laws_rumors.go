@@ -164,7 +164,7 @@ func UpdateLaw(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 		if h, ok := manager.Get(law.GameID); ok {
-			h.BroadcastEvent(model.EventLawUpdated, model.LawUpdatedPayload{Law: updated})
+			h.SendEvent(ctx, model.EventLawUpdated, model.LawUpdatedPayload{Law: updated})
 		}
 		EmitSystemPost(ctx, s.Q, manager, law.GameID, "law.edited",
 			model.SeverityTrace,
@@ -248,7 +248,7 @@ func UpdateRumor(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 		if h, ok := manager.Get(rumor.GameID); ok {
-			h.BroadcastEvent(model.EventRumorUpdated, model.RumorUpdatedPayload{Rumor: updated})
+			h.SendEvent(ctx, model.EventRumorUpdated, model.RumorUpdatedPayload{Rumor: updated})
 		}
 		EmitSystemPost(ctx, s.Q, manager, rumor.GameID, "rumor.edited",
 			model.SeverityTrace,

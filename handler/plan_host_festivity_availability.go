@@ -214,7 +214,7 @@ func hfFestivityAfterDuel(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 		if !cleared {
 			continue
 		}
-		broadcastEvent(manager, duel.GameID, model.EventFestivityUpdated, model.FestivityUpdatedPayload{
+		broadcastEvent(ctx, manager, duel.GameID, model.EventFestivityUpdated, model.FestivityUpdatedPayload{
 			PlanID: parent.ID,
 		})
 		broadcastRowState(ctx, q, manager, duel.GameID)

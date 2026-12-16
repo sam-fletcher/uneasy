@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -16,9 +17,9 @@ import (
 // broadcastEvent sends an event to all subscribers of gameID, if a hub exists
 // for it. Replaces the repetitive `if h, ok := manager.Get(gameID); ok { ... }`
 // pattern at every broadcast site.
-func broadcastEvent(manager *hub.Manager, gameID int64, eventType string, payload any) {
+func broadcastEvent(ctx context.Context, manager *hub.Manager, gameID int64, eventType string, payload any) {
 	if h, ok := manager.Get(gameID); ok {
-		h.BroadcastEvent(eventType, payload)
+		h.SendEvent(ctx, eventType, payload)
 	}
 }
 

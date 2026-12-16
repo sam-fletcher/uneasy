@@ -314,7 +314,7 @@ func UpdateAsset(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		if h, ok := manager.Get(asset.GameID); ok && (body.Name != nil || !repeatMC) {
-			h.BroadcastEvent(model.EventAssetUpdated, model.AssetPayload{Asset: enriched})
+			h.SendEvent(ctx, model.EventAssetUpdated, model.AssetPayload{Asset: enriched})
 		}
 
 		// A main-character change can satisfy a pending replacement-choice gate
@@ -512,7 +512,7 @@ func broadcastConscription(
 	if h, ok := manager.Get(gameID); ok {
 		// Made by this request, so there is nothing to read back: the asset, its
 		// notes, and no secrets yet.
-		h.BroadcastEvent(model.EventAssetCreated, model.AssetPayload{
+		h.SendEvent(ctx, model.EventAssetCreated, model.AssetPayload{
 			Asset: assetWithMarginalia{Asset: asset, Marginalia: marginalia},
 		})
 		for i := range owned {
@@ -521,7 +521,7 @@ func broadcastConscription(
 				continue
 			}
 			if e, err := loadAssetEnriched(r, q, a.ID); err == nil {
-				h.BroadcastEvent(model.EventAssetUpdated, model.AssetPayload{Asset: e})
+				h.SendEvent(ctx, model.EventAssetUpdated, model.AssetPayload{Asset: e})
 			}
 		}
 	}

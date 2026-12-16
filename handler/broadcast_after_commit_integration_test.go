@@ -1079,7 +1079,7 @@ func TestInTx_ALaterFailingStatementAnnouncesNothing(t *testing.T) {
 	effects := func(tx *PlanDeps) {
 		EmitSystemPost(ctx, tx.Q, tx.Manager, gameID, "test.effect", model.SeverityDefault,
 			"Something happened.", nil, nil, nil, nil)
-		broadcastEvent(tx.Manager, gameID, model.EventAssetDestroyed, model.AssetIDPayload{AssetID: 1})
+		broadcastEvent(ctx, tx.Manager, gameID, model.EventAssetDestroyed, model.AssetIDPayload{AssetID: 1})
 	}
 	err := deps.InTx(ctx, func(tx *PlanDeps) error {
 		effects(tx)
@@ -1115,9 +1115,9 @@ func TestInTx_NestedReleasesOnlyWithTheOutermostCommit(t *testing.T) {
 	mark := len(eventTypes(t, frames()))
 
 	require.NoError(t, deps.InTx(ctx, func(tx *PlanDeps) error {
-		broadcastEvent(tx.Manager, gameID, model.EventMarginaliaTorn, nil)
+		broadcastEvent(ctx, tx.Manager, gameID, model.EventMarginaliaTorn, nil)
 		require.NoError(t, tx.InTx(ctx, func(inner *PlanDeps) error {
-			broadcastEvent(inner.Manager, gameID, model.EventAssetDestroyed, nil)
+			broadcastEvent(ctx, inner.Manager, gameID, model.EventAssetDestroyed, nil)
 			return nil
 		}))
 		require.Empty(t, eventTypes(t, frames())[mark:], "the inner commit announced before the outer one")

@@ -158,7 +158,7 @@ func mdDemandLeverageHandler(deps *PlanDeps) http.HandlerFunc {
 			committed[assetID] = struct{}{}
 		}
 
-		broadcastEvent(deps.Manager, plan.GameID, demandEventLeverageSet, map[string]any{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, demandEventLeverageSet, map[string]any{
 			"plan_id":   plan.ID,
 			"roll_id":   roll.ID,
 			"asset_ids": body.AssetIDs,
@@ -318,7 +318,7 @@ func mdDemandRetargetHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		broadcastEvent(deps.Manager, plan.GameID, demandEventRetargeted, map[string]any{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, demandEventRetargeted, map[string]any{
 			"plan_id":          plan.ID,
 			"kept":             body.Keep,
 			"target_player_id": body.TargetPlayerID,

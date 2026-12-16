@@ -637,7 +637,7 @@ func scheduleDelayedArrival(
 
 	gameID, peerName := g.ID, draft.Name
 	post.add(func(_ context.Context, deps *PlanDeps) {
-		broadcastEvent(deps.Manager, gameID, model.EventPlanDelayedArrival, model.PlanDelayedArrivalPayload{
+		broadcastEvent(ctx, deps.Manager, gameID, model.EventPlanDelayedArrival, model.PlanDelayedArrivalPayload{
 			PlanID:     syntheticPlan.ID,
 			PeerName:   peerName,
 			ArrivalRow: targetRow,

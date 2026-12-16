@@ -90,7 +90,7 @@ func createPlanRoll(
 	if err := insertRollParticipants(ctx, q, roll.ID, seeds); err != nil {
 		return nil, err
 	}
-	broadcastEvent(manager, game.ID, model.EventRollCreated, model.RollCreatedPayload{Roll: roll})
+	broadcastEvent(ctx, manager, game.ID, model.EventRollCreated, model.RollCreatedPayload{Roll: roll})
 	return &roll, nil
 }
 
@@ -499,7 +499,7 @@ func PreparePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		broadcastEvent(manager, game.ID, model.EventPlanPrepared, model.PlanPayload{Plan: plan})
+		broadcastEvent(ctx, manager, game.ID, model.EventPlanPrepared, model.PlanPayload{Plan: plan})
 		EmitPlanPrepared(ctx, s.Q, manager, plan)
 		// The stash created its secret inside the transaction; announce it now
 		// that it has committed.

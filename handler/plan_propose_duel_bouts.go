@@ -70,7 +70,7 @@ func pduelBoutDeclareHandler(deps *PlanDeps) http.HandlerFunc {
 		// the respond UI; broadcastRowState alone won't refresh their panel.
 		// The call itself travels with it: the responder is choosing an answer
 		// to it, so "which stake, high or low" is the one thing they must see.
-		broadcastEvent(deps.Manager, plan.GameID, model.EventDuelBoutDeclared, model.DuelBoutDeclaredPayload{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventDuelBoutDeclared, model.DuelBoutDeclaredPayload{
 			PlanID:          plan.ID,
 			BoutNumber:      boutNumber,
 			DeclarerID:      seat,
@@ -215,7 +215,7 @@ func pduelBoutRespondHandler(deps *PlanDeps) http.HandlerFunc {
 			if winnerPtr != nil {
 				winID = *winnerPtr
 			}
-			h.BroadcastEvent(model.EventDuelBoutResolved, model.DuelBoutResolvedPayload{
+			h.SendEvent(ctx, model.EventDuelBoutResolved, model.DuelBoutResolvedPayload{
 				PlanID:       plan.ID,
 				BoutNumber:   latest.BoutNumber,
 				DeclarerID:   latest.DeclarerID,
@@ -575,8 +575,8 @@ func pduelSettleFinalRoll(
 	pduelLogSettled(ctx, tx, plan, oppID, prepDice, targDice, gamepkg.UnclaimedDuelDice(views))
 
 	if h, ok := tx.Manager.Get(plan.GameID); ok {
-		h.BroadcastEvent(model.EventRollCreated, model.RollCreatedPayload{Roll: rollRow})
-		h.BroadcastEvent(model.EventDuelBoutsComplete, model.DuelBoutsCompletePayload{
+		h.SendEvent(ctx, model.EventRollCreated, model.RollCreatedPayload{Roll: rollRow})
+		h.SendEvent(ctx, model.EventDuelBoutsComplete, model.DuelBoutsCompletePayload{
 			PlanID:       plan.ID,
 			PreparerDice: prepDice,
 			OpponentDice: targDice,

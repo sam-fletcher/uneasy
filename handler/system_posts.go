@@ -16,7 +16,7 @@ import (
 //
 // Each helper wraps EmitSystemPost (in posts.go) with the right
 // system_code, severity, and id anchors for one event class. Call them
-// alongside the existing broadcastEvent() at canonical emission sites
+// alongside the existing broadcastEvent(ctx, ) at canonical emission sites
 // so the chat feed and the WebSocket stream stay in lockstep.
 //
 // All helpers are best-effort: a failed post never rolls back the

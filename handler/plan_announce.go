@@ -81,7 +81,7 @@ func noteRowStateBroadcast(ctx context.Context, gameID int64) {
 // the plan up and broadcasts; tests substitute a recorder.
 type planAnnouncerSink struct {
 	gameOf       func(ctx context.Context, planID int64) (int64, error)
-	planUpdated  func(gameID, planID int64)
+	planUpdated  func(ctx context.Context, gameID, planID int64)
 	sendRowState func(ctx context.Context, gameID int64)
 }
 
@@ -101,8 +101,8 @@ func AnnouncePlanChanges(store *db.Store, manager *hub.Manager) func(http.Handle
 			plan, err := store.Q.GetPlanByID(ctx, planID)
 			return plan.GameID, err
 		},
-		planUpdated: func(gameID, planID int64) {
-			broadcastEvent(manager, gameID, model.EventPlanUpdated, model.PlanUpdatedPayload{PlanID: planID})
+		planUpdated: func(ctx context.Context, gameID, planID int64) {
+			broadcastEvent(ctx, manager, gameID, model.EventPlanUpdated, model.PlanUpdatedPayload{PlanID: planID})
 		},
 		sendRowState: func(ctx context.Context, gameID int64) {
 			broadcastRowState(ctx, store.Q, manager, gameID)
@@ -156,7 +156,7 @@ func (a *planAnnouncer) flush(ctx context.Context, sink planAnnouncerSink) {
 					"plan_id", planID, "err", err)
 				continue
 			}
-			sink.planUpdated(gameID, planID)
+			sink.planUpdated(ctx, gameID, planID)
 			a.mu.Lock()
 			last, seen := a.rowState[gameID]
 			a.mu.Unlock()

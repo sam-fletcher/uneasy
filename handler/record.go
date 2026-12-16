@@ -139,7 +139,7 @@ func CreateSceneEntry(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		if h, ok := manager.Get(gameID); ok {
-			h.BroadcastEvent(model.EventSceneEntryCreated, model.SceneEntryCreatedPayload{Entry: entry})
+			h.SendEvent(ctx, model.EventSceneEntryCreated, model.SceneEntryCreatedPayload{Entry: entry})
 		}
 
 		respond(w, http.StatusCreated, map[string]any{"entry": entry})

@@ -77,7 +77,7 @@ func pdStartDebateHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		broadcastEvent(deps.Manager, plan.GameID, model.EventDecreeDebateStarted, model.DecreeCouncilJoinedPayload{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventDecreeDebateStarted, model.DecreeCouncilJoinedPayload{
 			PlanID:   plan.ID,
 			PlayerID: player.ID,
 		})
@@ -198,7 +198,7 @@ func pdJoinCouncilHandler(deps *PlanDeps) http.HandlerFunc {
 		// Tell the table about the leverage now that it has committed: sent from inside
 		// the transaction, a join that rolled back would have shown other players an
 		// asset leveraged that never was.
-		broadcastEvent(deps.Manager, plan.GameID, model.EventAssetLeveraged, model.AssetIDPayload{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventAssetLeveraged, model.AssetIDPayload{
 			AssetID:  body.AssetIDs[0],
 			PlayerID: player.ID,
 		})
@@ -210,7 +210,7 @@ func pdJoinCouncilHandler(deps *PlanDeps) http.HandlerFunc {
 			AddPlanSceneParticipant(ctx, deps.Q, deps.Manager, scene, player.ID)
 		}
 
-		broadcastEvent(deps.Manager, plan.GameID, model.EventDecreeCouncilJoined, model.DecreeCouncilJoinedPayload{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventDecreeCouncilJoined, model.DecreeCouncilJoinedPayload{
 			PlanID:      plan.ID,
 			PlayerID:    player.ID,
 			SignatoryID: *pd.SignatoryID,
@@ -406,7 +406,7 @@ func pdDeclineCouncilHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		broadcastEvent(deps.Manager, plan.GameID, model.EventDecreeCouncilDeclined, model.DecreeCouncilJoinedPayload{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventDecreeCouncilDeclined, model.DecreeCouncilJoinedPayload{
 			PlanID:   plan.ID,
 			PlayerID: player.ID,
 		})
@@ -635,7 +635,7 @@ func pdAmendDecreeHandler(deps *PlanDeps) http.HandlerFunc {
 			),
 		)
 		// No law row yet; non-actors refetch the plan to see the revised body.
-		broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
 			PlanID: plan.ID,
 		})
 
@@ -828,7 +828,7 @@ func pdSetAddendumHandler(deps *PlanDeps) http.HandlerFunc {
 
 		// The law is not enacted here — the preparer enacts it (enact-law). Nudge
 		// non-acting clients to refetch the updated sub-phase.
-		broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
 			PlanID: plan.ID,
 		})
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
@@ -941,7 +941,7 @@ func pdEnactLawHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		if !resolved {
-			broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
+			broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
 				PlanID: plan.ID,
 			})
 		}
