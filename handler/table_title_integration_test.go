@@ -255,7 +255,7 @@ func TestListMyTablesTitleFields_FestivityUnderADuel(t *testing.T) {
 
 // TestTitlePlan_TwoPlansOnARow_FollowsTheFollowScene walks a row with two plans
 // through the first plan's follow-scene turn. The table stays on the first plan
-// until its setter passes focus (ComputeRowState's step 4.5 runs before "plan
+// until its setter passes focus (ComputeRowState's step 7 runs before "plan
 // pending"), and only then does the title move to the second. The profile list
 // and the row state are asserted together at every step: they are one answer.
 func TestTitlePlan_TwoPlansOnARow_FollowsTheFollowScene(t *testing.T) {

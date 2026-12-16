@@ -158,7 +158,7 @@ func TestTitlePlan(t *testing.T) {
 		},
 
 		// Two plans on one row: the table stays on the first through its
-		// follow-scene turn, then moves to the second (followSceneGate, step 4.5).
+		// follow-scene turn, then moves to the second (followSceneGate, step 7).
 		{
 			name: "plan 1 resolved, its follow-scene not yet set: still plan 1", game: game(focusA),
 			plans: []dbgen.Plan{seek, propaganda}, recent: &seek,

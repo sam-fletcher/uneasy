@@ -28,16 +28,24 @@ import (
 //  4. Outstanding battle cost     → AwaitBattleCost            (rulebook step 1)
 //  5. Plan resolving              → PlanResolving              (step 2, active)
 //     5x. Player owes a replacement main character → AwaitMainCharacterChoice
-//     5.5. Follow-scene turn for a plan that just resolved on this row
+//  6. Open delay-reveal plan      → AwaitDelayReveal           (Make War / CL)
+//  7. Follow-scene turn for a plan that just resolved on this row
 //     → SceneSetting / SceneActive / PostSceneAction (followSceneGate)
-//  6. Plan pending on current row → PlanPending                (step 2, queued)
-//  7. Open delay-reveal plan      → AwaitDelayReveal           (Make War / CL)
-//     7.5. Explosive Finale row 13 → FinaleRowComplete         (the row is over)
-//  8. Focus player has a started, not-yet-ended turn-scene → SceneActive (step 4)
-//  9. Focus player's turn-scene has ended_at set → PostSceneAction      (step 5)
-//  10. Default                    → SceneSetting                        (step 3)
+//  8. Plan pending on current row → PlanPending                (step 2, queued)
+//     8.5. Explosive Finale row 13 → FinaleRowComplete         (the row is over)
+//  9. Focus player has a started, not-yet-ended turn-scene → SceneActive (step 4)
+//  10. Focus player's turn-scene has ended_at set → PostSceneAction      (step 5)
+//  11. Default                    → SceneSetting                        (step 3)
 //
 // The inline comments in rowStateFromReads carry these same numbers.
+//
+// Note on where the delay reveal sits: an open reveal is the preparer's step 5
+// still in flight. Their turn is not over (they keep the marker until the faces
+// are in), so nothing that belongs to a turn or to the next plan may show over
+// it. Below the follow-scene gate it was hidden on every turn that follows a
+// resolved plan: the table saw post_scene_action, nobody got the face picker and
+// the preparer's every action was refused. Below the pending-plan step, the
+// row's next plan would start in the middle of the reveal.
 //
 // Note on the roll gate: an open interactive roll (Shake-Up rolls are a
 // separate mechanic, excluded by GetOpenRollByGame) blocks everything below
@@ -152,7 +160,21 @@ func rowStateFromReads(
 		return rs, nil
 	}
 
-	// 5.5. Follow-scene turn for a plan that just resolved on this row.
+	// 6. Open delay-reveal plan (Make War or Clandestinely Liaise).
+	// The kind is the same for both — the client picks the right panel
+	// from the plan's type via RowState.PlanID. Above the follow-scene and
+	// pending-plan steps: the preparer's turn is held open until the faces are
+	// in (see the note on ComputeRowState).
+	if dr := openDelayRevealPlan(plans); dr != nil {
+		id := dr.ID
+		ids, drErr := delayRevealPendingSubmitters(ctx, q, dr)
+		if drErr != nil {
+			return model.RowState{}, drErr
+		}
+		return model.RowState{Kind: model.RowStateAwaitDelayReveal, PlanID: &id, ActingPlayerIDs: ids}, nil
+	}
+
+	// 7. Follow-scene turn for a plan that just resolved on this row.
 	// When two plans share a row, the rulebook inserts a full focus-player
 	// turn between them — set the scene (using the resolved plan's follow-on
 	// prompt), roleplay, prepare/refresh, pass focus — before the next plan
@@ -166,7 +188,7 @@ func rowStateFromReads(
 		return rs, nil
 	}
 
-	// 6. Plan pending on the current row. A brief pre-kickoff/recovery state;
+	// 8. Plan pending on the current row. A brief pre-kickoff/recovery state;
 	// same actor as resolution — the preparer owns it.
 	if top := topPendingPlanOnRow(plans, game.CurrentRow); top != nil {
 		id := top.ID
@@ -177,19 +199,7 @@ func rowStateFromReads(
 		}, nil
 	}
 
-	// 7. Open delay-reveal plan (Make War or Clandestinely Liaise).
-	// The kind is the same for both — the client picks the right panel
-	// from the plan's type via RowState.PlanID.
-	if dr := openDelayRevealPlan(plans); dr != nil {
-		id := dr.ID
-		ids, drErr := delayRevealPendingSubmitters(ctx, q, dr)
-		if drErr != nil {
-			return model.RowState{}, drErr
-		}
-		return model.RowState{Kind: model.RowStateAwaitDelayReveal, PlanID: &id, ActingPlayerIDs: ids}, nil
-	}
-
-	// 7.5. Explosive Finale, row 13 — no turns and no scenes. Every gate above
+	// 8.5. Explosive Finale, row 13 — no turns and no scenes. Every gate above
 	// has stood down, so nothing is left to resolve and the row is over. The
 	// three turn-scene states below are deliberately unreachable here;
 	// broadcastRowState turns this kind into the advance that lands in the
@@ -198,7 +208,7 @@ func rowStateFromReads(
 		return model.RowState{Kind: model.RowStateFinaleRowComplete}, nil
 	}
 
-	// 8/9/10. Turn-scene state for the focus player.
+	// 9/10/11. Turn-scene state for the focus player.
 	if game.FocusPlayerID == nil {
 		// No focus player set yet in main_event — treat as scene_setting
 		// so clients render the most permissive empty state.
@@ -206,11 +216,11 @@ func rowStateFromReads(
 	}
 	turnScene := reads.turnScene
 	if turnScene == nil {
-		// 10. No turn-scene yet for this row & focus player.
+		// 11. No turn-scene yet for this row & focus player.
 		return model.RowState{Kind: model.RowStateSceneSetting, ActingPlayerIDs: focusActingIDs(game)}, nil
 	}
 	if !turnScene.EndedAt.Valid {
-		// 8. Turn-scene started and still running.
+		// 9. Turn-scene started and still running.
 		id := turnScene.ID
 		return model.RowState{
 			Kind:            model.RowStateSceneActive,
@@ -218,7 +228,7 @@ func rowStateFromReads(
 			ActingPlayerIDs: focusActingIDs(game),
 		}, nil
 	}
-	// 9. Turn-scene ended → focus player is in post-scene action step.
+	// 10. Turn-scene ended → focus player is in post-scene action step.
 	return model.RowState{Kind: model.RowStatePostSceneAction, ActingPlayerIDs: focusActingIDs(game)}, nil
 }
 
