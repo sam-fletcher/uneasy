@@ -540,7 +540,7 @@ export function makeStep(
 	planID: number,
 	option: string,
 	opts?: { narration?: string; assetID?: number | null; marginaliaID?: number | null; step?: number },
-): Promise<PlanEcho> {
+): Promise<PlanEcho & { choices_done: number }> {
 	return apiFetch(`/plans/${planID}/make-step`, {
 		method: 'POST',
 		body: JSON.stringify({

@@ -11,6 +11,8 @@ type Switches = {
 	__losePattern: string;
 	__holdLost: boolean;
 	__release: (() => void) | null;
+	__relay: number;
+	__postFromTest: (url: string, body: string) => Promise<{ status: number; body: string }>;
 	__block: string | null;
 	__sockets: WebSocket[];
 };
@@ -18,12 +20,17 @@ type Switches = {
 /** Loses the answer of a POST on request (loseNext), and makes the page deaf to the live events
  *  whose type matches `blind`. Set up before the page loads. */
 export async function flakyAnswers(page: Page, blind: string) {
+	await page.exposeFunction('__postFromTest', async (url: string, body: string) => {
+		const res = await page.request.post(url, { data: body, headers: { 'content-type': 'application/json' } });
+		return { status: res.status(), body: await res.text() };
+	});
 	await page.addInitScript((blindTo) => {
 		const w = window as unknown as Switches;
 		w.__lose = 0;
 		w.__losePattern = '';
 		w.__holdLost = false;
 		w.__release = null;
+		w.__relay = 0;
 		w.__sockets = [];
 		w.__block = blindTo;
 		window.WebSocket = new Proxy(window.WebSocket, {
@@ -42,6 +49,11 @@ export async function flakyAnswers(page: Page, blind: string) {
 		const real = window.fetch.bind(window);
 		window.fetch = async (input, init) => {
 			const url = input instanceof Request ? input.url : String(input);
+			if (w.__relay > 0 && init?.method === 'POST' && new RegExp(w.__losePattern).test(url)) {
+				w.__relay--;
+				const answer = await w.__postFromTest(new URL(url, location.href).href, String(init.body ?? ''));
+				return new Response(answer.body, { status: answer.status, headers: { 'content-type': 'application/json' } });
+			}
 			const res = await real(input, init);
 			if (w.__lose > 0 && init?.method === 'POST' && new RegExp(w.__losePattern).test(url)) {
 				w.__lose--;
@@ -67,6 +79,15 @@ export const loseNext = (page: Page, pattern: RegExp, hold = false) =>
 		},
 		[pattern.source, hold],
 	);
+
+/** Sends the next POST to `pattern` from the test instead of the page, and hands the page the server's answer:
+ *  the page gets the real status and body, and Chrome logs no failed load for a refusal. */
+export const relayNext = (page: Page, pattern: RegExp) =>
+	page.evaluate((p) => {
+		const w = window as unknown as Switches;
+		w.__losePattern = p;
+		w.__relay = 1;
+	}, pattern.source);
 
 export const releaseLost = async (page: Page) => {
 	await expect.poll(() => page.evaluate(() => !!(window as unknown as Switches).__release)).toBe(true);
