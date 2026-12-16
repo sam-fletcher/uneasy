@@ -347,7 +347,14 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 		// though the row state that follows may name a claim again (the other war's), which by itself reads as
 		// the same panel.
 		const tookAway = run.some((held) => held.left);
-		if (!choosing && (tookAway || stepHasGone(before, deps.view()))) deps.newStep?.();
+		if (!choosing && (tookAway || stepHasGone(before, deps.view()))) openNewStep();
+	}
+
+	/** Once for a move: the war's list and its panel each read the war a move ended, either of them late,
+	 *  and by then the player may be writing on the new step. */
+	function openNewStep() {
+		claimLeft = undefined;
+		deps.newStep?.();
 	}
 
 	function hold(held: Held) {
@@ -432,7 +439,7 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 				// It lands after the move's frame, so nothing else says this step has gone. A war the row was not
 				// held on takes nothing from anyone choosing in the one it is.
 				if (claimLeft != null && read.dropsClaims?.includes(claimLeft) && deps.view().phase === 'main_event')
-					deps.newStep?.();
+					openNewStep();
 			}
 		},
 		flush,

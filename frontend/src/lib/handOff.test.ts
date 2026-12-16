@@ -463,7 +463,26 @@ describe('createHandOff: a read', () => {
 		expect(p.newSteps()).toBe(1);
 	});
 
+	// The war's list and its panel each read the war a move ended, and either can answer well after it.
+	it('the move’s frame has opened the new step: a war read that answers later leaves the player where they are', () => {
+		const p = page({ plans: [], rowState: row('await_surrender_claim', { claim_id: 8 }) });
+		p.handOff.receive([msg(EventTypes.RowStateChanged, { row_state: row('scene_setting') })]);
+		expect(p.newSteps()).toBe(1);
+		p.read({ dropsClaims: [8] });
+		expect(p.newSteps()).toBe(1);
+	});
+
+	it('one war read has opened the new step: the other, answering later, leaves the player where they are', () => {
+		const p = page({ plans: [], rowState: row('await_surrender_claim', { claim_id: 8 }) });
+		p.handOff.receive([msg(EventTypes.RowStateChanged, { row_state: row('await_surrender_claim', { claim_id: 5 }) })]);
+		p.read({ dropsClaims: [8] });
+		expect(p.newSteps()).toBe(1);
+		p.read({ dropsClaims: [8] });
+		expect(p.newSteps()).toBe(1);
+	});
+
 	it('nothing waits outside the Main Event', () => {
+
 		const p = page({ phase: 'shake_up' });
 		p.read(gone);
 		expect(p.applied).toEqual(['read']);

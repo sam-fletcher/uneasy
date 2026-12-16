@@ -910,6 +910,56 @@ test('a claimant choosing spoils keeps their place when the other claimant takes
 	expect(await panel.evaluate((el) => Math.round(el.scrollTop)), 'still where they were reading').toBe(scrolled);
 });
 
+// The move's own frame opens the next step at its top. The war it ended is read again after that, and however
+// late the answer comes, the page doesn't move a second time: by then the focus player is writing the next scene.
+test('a war read that answers late leaves the focus player where they are writing (375x667)', async ({ browser }) => {
+	const g = await seedWarGame(browser, { width: 375, height: 667 });
+	track(g.gameID);
+	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
+	const sur = await g.ctx.bob.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+		data: {
+			opponent_id: g.ids.alice,
+			choice: 'break_asset',
+			surrender: true,
+			marginalia_id: (await assetNamed(g, "bob's holding")).marginalia[0].id,
+		},
+	});
+	expect(sur.ok(), await sur.text()).toBeTruthy();
+	const page = await g.ctx.bob.newPage();
+	let holding = false;
+	let answered = 0;
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route(/\/wars$/, async (route) => {
+		if (!holding) return route.continue();
+		const response = await route.fetch();
+		await held;
+		await route.fulfill({ response });
+		answered++;
+	});
+	await visitTable(page, g.gameID);
+	await expect(page.locator('.war-area')).toBeVisible();
+
+	// Alice takes the only claim, which ends the war and lets the row's scene, bob's, be set.
+	holding = true;
+	const take = await g.ctx.alice.request.post(`/api/plans/${g.planID}/take-surrender-asset`, {
+		data: { surrendered_id: g.ids.bob, asset_id: (await assetNamed(g, "bob's resource")).id },
+	});
+	expect(take.ok(), await take.text()).toBeTruthy();
+	const situation = page.getByLabel('The situation');
+	await situation.fill('The terms are read aloud in the long gallery.');
+	const panel = page.locator('.scene-panel');
+	await situation.scrollIntoViewIfNeeded();
+	const writing = await panel.evaluate((el) => Math.round(el.scrollTop));
+	expect(writing, 'the situation is below the top of the step').toBeGreaterThan(50);
+
+	release();
+	await expect.poll(() => answered, { message: 'the held war read is answered' }).toBeGreaterThan(0);
+	await page.waitForTimeout(500);
+	await painted(page);
+	expect(await panel.evaluate((el) => Math.round(el.scrollTop)), 'still where they were writing').toBe(writing);
+});
+
 // A delay vote's last face closes it: the war gets its row and the turn passes on.
 for (const { late, socket } of SOCKETS) {
 	test(`the last face of a war's delay vote: the vote, then the next step, at every seat${socket}`, async ({
