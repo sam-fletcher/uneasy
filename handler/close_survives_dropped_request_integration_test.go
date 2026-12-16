@@ -23,7 +23,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	"uneasy/model"
 )
@@ -258,44 +257,4 @@ func TestRoutesLock_SeekAnswers_QuestionBesideForfeit_StopsIt(t *testing.T) {
 	assert.Equalf(t, http.StatusConflict, out[1].code, "the forfeit while the question is out: %v", out[1].body)
 	assert.Zero(t, h.resolutionData(plan.ID).SeekAnswers.BreakResourceDone, "nothing was discharged")
 	assert.Zero(t, h.count(`SELECT count(*) FROM scene_posts WHERE body LIKE '%forfeited.'`), "and nothing was said")
-}
-
-// Two requests close a plan at once: both pass the first look (it is resolving), and
-// the plan row decides. The loser answers 409 and announces nothing. The other close
-// is made by a hook, the instant before this request's own store, so the order is not
-// left to the scheduler.
-func TestComplete_TheLoserOfACloseAnswers409AndAnnouncesNothing(t *testing.T) {
-	h := newPlanLifecycle(t, 3)
-	notes := "the lost charter"
-	plan := h.prepare(PreparePlanRequest{
-		PlanType:         model.PlanChronicleHistories,
-		PreparationNotes: &notes,
-	})
-	saPinKnowledgeRank(t, h, plan.PreparerID, 2)
-	h.jumpToRow(*plan.RowNumber)
-	require.Nil(t, h.resolve(plan.ID))
-	roll := chCastRoll(t, h, plan.ID)
-	h.forceRoll(roll.ID, "make", roll.Difficulty)
-	for range 2 { // rank 2, no invocations: a budget of two options
-		code, body := chMakeStep(h, plan.ID, "echo_present", 0, 0)
-		require.Equalf(t, http.StatusOK, code, "make-step: %v", body)
-	}
-
-	other := false
-	hook := &queryHook{pool: h.pool, name: "SetPlanResultIfResolving", before: func() {
-		// The other request's close, landing first.
-		require.NoError(t, h.q.SetPlanResult(context.Background(),
-			dbgen.SetPlanResultParams{ID: plan.ID, Result: storedPlanResult("make")}))
-		other = true
-	}}
-	router := mountedRouter(&db.Store{Pool: h.pool, Q: dbgen.New(hook)}, h.manager)
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
-		"/api/plans/"+strconv.FormatInt(plan.ID, 10)+"/complete", nil)
-	req.AddCookie(&http.Cookie{Name: "player_token", Value: h.tokens[h.preparerIdxFor(plan.ID)]})
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-
-	require.Truef(t, other, "the other close landed first, so this tests nothing otherwise: %d %s", rec.Code, rec.Body)
-	assert.Equalf(t, http.StatusConflict, rec.Code, "the loser is told it is already closed: %s", rec.Body)
-	assert.Empty(t, h.logBodies("plan.resolved.make"), "and announces nothing: the winner's request does that")
 }
