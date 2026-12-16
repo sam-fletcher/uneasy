@@ -93,8 +93,9 @@ function trackReads(page: Page): Set<Request> {
  * checks something absent after a socket message waits for that message itself.
  *
  * It is not for a table that is meant to fail to load or to be slow (a refused, failed
- * or held read at opening, a seat that does not exist, a paused page clock, which stops
- * the frames): a read held on purpose never finishes, so this would wait for it. Use
+ * or held read or script at opening (`play_steps` holds a plan panel's code), a seat that
+ * does not exist, a paused page clock, which stops the frames): a read held on purpose
+ * never finishes, so this would wait for it. Use
  * `page.goto` there, and say why beside it.
  */
 export async function tableDrawn(page: Page): Promise<void> {
