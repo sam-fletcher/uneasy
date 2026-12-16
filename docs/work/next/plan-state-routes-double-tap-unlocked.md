@@ -75,8 +75,8 @@ asset and then changes it takes the lock and reads the row from it.
   spends a query on the roll under the lock. Order of events changed: a closed Make Introductions move sends one
   row state (not two), and a Complete's wrap line now reads before the lines of the plan the close starts next
   (only an Explosive Finale's row 13 starts a plan straight off a close). `autoCompleteIfDone` stays, as the repair for
-  plans already stranded. **Left of step 1:** `maybeAutoComplete`'s callers, which are steps 3
-  to 5 (the allowlist says which step each belongs to). **A plan the arrival route strands stays stranded** until
+  plans already stranded. **Left of step 1:** `maybeAutoComplete`'s callers, which are steps 4
+  and 5 (the allowlist says which step each belongs to). **A plan the arrival route strands stays stranded** until
   step 5: a repeated arrival is refused ("already arrived") before anything could repair it, and its panel has no
   Complete button.
 
@@ -90,6 +90,16 @@ asset and then changes it takes the lock and reads the row from it.
   (`asset_ids`, else 412; a page that sends none answers what stands). `stashSecretRumor` was never part of
   `sr-counter-rumor`: it runs in `PreparePlan`'s transaction on a row nobody else can see, and only its re-read
   now fails the prepare.
+
+- **Exchange Courtiers and Chronicle `make-step` (step 3, `claude/courtiers-chronicle-one-save-54a61b`):**
+  `fair-trade` (offer, accept, decline), `messy-break`, `riposte-break` and `make-step` are each one transaction
+  under the plan lock, the close included. Peers are locked after the plan row, in id order (`LockAssetsByIDs`), and
+  `breakAssetWrites` now locks the asset before it tears a note, so the converted moves take the plan, then assets
+  by id, then marginalia. One move is a known exception, read and not run: Propose Duel still leverages its stakes
+  in the order they were staked (`handler/plan_propose_duel.go`, "Leverage every staked asset"), so it could in
+  principle deadlock against a move that locks by id. `lockAndUpdatePlan` takes how to close (`closeRule`): when nothing is owed, never (a cast), or a named
+  outcome for a move with no roll to read it from (accepting a fair trade). `closeIfDone` takes only "no roll" as
+  none; any other failed read of the roll fails the move.
 
 ## What was reproduced, and what was only read
 
@@ -125,14 +135,13 @@ are listed in `plan_saves_guard_test.go`, each with its step.
    and Spread Rumors' lapse tail (above). `autoCompleteIfDone` stays, as the repair for plans already stranded at
    the deploy. The callers that stay on `maybeAutoComplete`/`finalizePlanResolution`, with their step, are the
    allowlist in `plan_closers_guard_test.go`: Make Introductions' arrival (step 5: its transaction takes no plan
-   lock at all, so the close cannot move in before the lock does), Exchange Courtiers, Propose Decree and Make
-   Demands. "Make War's tally" closes a war, not a plan: it is step 6. **The last of steps 3 to 5 also removes
-   `respondChoiceErr`'s `autoCompleteIfDone`:** until then a route that saves and then closes can strand a plan.
+   lock at all, so the close cannot move in before the lock does), Propose Decree and Make Demands. "Make War's
+   tally" closes a war, not a plan: it is step 6. **The last of steps 4 and 5 also removes `respondChoiceErr`'s
+   `autoCompleteIfDone`:** until then a route that saves and then closes can strand a plan.
 2. **Spread Propaganda and Spread Rumors: done** (above). Left as they are: `break-target`, `hide-source` and
    `sr-forfeit-step` check the actor before their lock (only the rumor's subject changing hands in that instant
    would matter).
-3. **Exchange Courtiers and Chronicle `make-step`:** `messy-break`, `riposte-break` and `ecRiposteSurrender`,
-   fair-trade offer and accept (accept swaps both assets).
+3. **Exchange Courtiers and Chronicle `make-step`: done** (above).
 4. **Make Demands:** `demand-leverage`, `demand-retarget`, `draft-choice`, `counter-demand`.
    `counter-demand` moves other plans' rows (`ShiftRowOrderAtOrAfter`), so it is the one move that needs more
    than one lock in a transaction, with a written lock order.
@@ -168,6 +177,6 @@ Each unlocked read of `planRollIsMar` before a lock is the same shape: read it o
 Two requests that each land the last step both reached `autoCompleteIfDone`, both read the plan as resolving
 and both closed it ("resolved" posted twice). `finalizePlanResolution` now closes with a conditional update
 (`SetPlanResultIfResolving`) and says whether it did, so the loser announces nothing. The other closers
-(`resolvePlan` called directly by Host Festivity, Make War, the fizzled re-aims, Liaise and Exchange
-Courtiers' own `setPlanResult`) still close unconditionally; each is inside a locked or single-actor step today,
+(`resolvePlan` called directly by Host Festivity, Make War, the fizzled re-aims and Liaise) still close
+unconditionally; each is inside a locked or single-actor step today,
 so none is known to double-close.
