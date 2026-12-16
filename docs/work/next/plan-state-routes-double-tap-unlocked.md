@@ -49,8 +49,12 @@ correct, and folding it would fix nothing. `InTx` is the transaction primitive u
   too). Order of events changed in three routes (Seek Answers `answer-question`, Spread Rumors
   `respond-take-consent` and the self-consent `request-take-consent`): the row state that used to precede
   `plan.resolved` now follows it; the held-route table says so. `maybeAutoResolve` runs only from the ready,
-  leverage and demand routes, so a roll whose last "ready" saved and then failed or was stopped is not retried by
-  anything but the next such tap (the same on `main`; not fixed here). `plan_closers_guard_test.go` is the
+  leverage and demand routes, so a roll whose last "ready" saved and then failed or was stopped is retried by
+  nothing but the next such tap. That is not the same on `main` for every failure: on `main` a failure after the
+  result was stored left the roll resolved, repaired by the preparer's make-choice; the new roll is left open with
+  everyone ready, and nobody was waited on. The page now offers "Try the roll again" (a repeated ready, which the
+  server settles on) to every participant, at once after their own refused tap and otherwise after three seconds
+  (`lib/rollRetry.ts`, `stuck_roll_integration_test.go`, `roll_retry.spec.ts`). `plan_closers_guard_test.go` is the
   allowlist for the closers, and the list of what is left of this step (`withAutoComplete`, `maybeAutoComplete`,
   `CompletePlan`, Make Introductions' routes, Exchange Courtiers' and Propose Decree's).
 

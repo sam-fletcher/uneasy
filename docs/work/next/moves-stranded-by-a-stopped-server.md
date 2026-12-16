@@ -32,11 +32,6 @@ close of a plan after its choice; what is left is below.)
   action broadcasts the row state (leveraging an asset, a chat nudge). The explosive finale's last row (its
   terminal advance, in `broadcastRowState`) is the same. This is on `main` too, and far less than a plan nobody can
   finish. A repair would be a kickoff on page load or a periodic sweep: not built.
-- **A roll nobody can tap.** `maybeAutoResolve` runs only from the ready, leverage and demand routes. If every
-  participant is ready and the request that would have settled the roll failed or was stopped (after the last
-  "ready" saved), nothing runs it again but the next such tap: if nobody can tap, the roll waits. `finalizeRoll` is
-  now whole or untouched, so a failed settling leaves the roll as the retry expects; the trigger is still the
-  tap. On `main` too, not fixed.
 
 Test it by stopping the move at the query after the save (`stopAt` in `close_in_one_transaction_integration_test.go`,
 which fails the named query in the transaction or on the pool): a dropped connection no longer does, but a stopped
