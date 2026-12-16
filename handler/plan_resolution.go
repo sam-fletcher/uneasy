@@ -282,26 +282,20 @@ func MakeChoice(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		resData := loadResolutionData(plan.ResolutionData)
-		if !checkChoiceGate(w, r, s.Q, h, plan, player, &resData, rollPtr, body.Result) {
-			return
-		}
-		resData.ChoiceSubmitted = true
-		resData.MakeMarChoices = make([]Choice, len(body.Choices))
-		for i, opt := range body.Choices {
-			resData.MakeMarChoices[i] = Choice{Option: opt}
-		}
-
+		// The answers above are early ones, from the copy read before any lock. The choice
+		// itself is made under the plan's row lock (updatePlanLocked): two requests for one
+		// plan (a double tap, two tabs, a retry after a slow answer) run one after the
+		// other, and the second finds the choice made and is refused. Before that, both
+		// passed the same checks on the same copy and both applied their effects: a duel's
+		// winner took more stakes than the budget allowed, Exchange Courtiers forfeited and
+		// traded at once, a mar's rumor or counter-propaganda plan was made twice.
 		deps := &PlanDeps{Store: s, Manager: manager}
-		if err := h.ApplyChoice(ctx, deps, plan, &resData, body.Choices, body.Result); err != nil {
-			respondApplyChoiceErr(w, r, err)
+		resData, locked, err := makeChoiceLocked(ctx, deps, h, plan.ID, player, rollPtr, body.Result, body.Choices)
+		if err != nil {
+			respondChoiceErr(w, r, deps, plan.ID, err)
 			return
 		}
-
-		if err := saveResolutionData(ctx, s.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not save choices", err)
-			return
-		}
+		plan = &locked
 
 		// When the choice leaves nothing further to decide, plans that opt into
 		// auto-completion (Exchange Courtiers) resolve themselves here rather than
@@ -335,6 +329,49 @@ func MakeChoice(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	}
 }
 
+// makeChoiceLocked makes a plan's make/mar choice under the plan's row lock: the checks that
+// guard it, the picks as the plan's record, and the plan's effects (ApplyChoice), all through
+// the transaction and saved with it. It returns the plan's state and row as saved.
+func makeChoiceLocked(
+	ctx context.Context,
+	deps *PlanDeps,
+	h PlanHandler,
+	planID int64,
+	player *dbgen.Player,
+	roll *dbgen.DiceRoll,
+	result string,
+	choices []string,
+) (saved ResolutionData, plan dbgen.Plan, err error) {
+	err = updatePlanLocked(ctx, deps, planID, func(tx *PlanDeps, lp *dbgen.Plan, rd *ResolutionData) error {
+		if rd.ChoiceAutoApplied {
+			return errChoiceAutoApplied
+		}
+		if choiceAlreadyMade(h, rd) {
+			return errChoiceAlreadyMade
+		}
+		// A take the victim has not answered holds the row on them (await_take_consent): a choice
+		// made around it would leave their answer to a request nothing waits for, and an Agree
+		// that could only be refused.
+		if rd.SpreadRumors != nil && rd.SpreadRumors.PendingTakeConsent != nil {
+			return errTakeConsentOpen
+		}
+		if gErr := choiceGateErr(ctx, tx.Q, h, lp, player, rd, roll, result); gErr != nil {
+			return gErr
+		}
+		rd.ChoiceSubmitted = true
+		rd.MakeMarChoices = make([]Choice, len(choices))
+		for i, opt := range choices {
+			rd.MakeMarChoices[i] = Choice{Option: opt}
+		}
+		if err := h.ApplyChoice(ctx, tx, lp, rd, choices, result); err != nil {
+			return err
+		}
+		saved, plan = *rd, *lp
+		return nil
+	})
+	return saved, plan, err
+}
+
 // checkChoiceMatchesRoll refuses a make-choice the plan's roll cannot back: there
 // is no roll yet, the roll is still in the air (deciding, voting, leveraging — it
 // has no outcome yet), or it settled the other way. roll is nil when the plan has
@@ -364,9 +401,47 @@ func checkChoiceMatchesRoll(w http.ResponseWriter, roll *dbgen.DiceRoll, result 
 	return true
 }
 
-// respondApplyChoiceErr answers a failed ApplyChoice: a handler that rejects the
-// pick as a client error says so with an *httpError; anything else is a 500.
-func respondApplyChoiceErr(w http.ResponseWriter, r *http.Request, err error) {
+// errChoiceAutoApplied refuses a choice for an outcome that applied itself when the dice
+// landed (ForcedChoicer): a second submission would apply its effects again.
+var errChoiceAutoApplied = httpErr(http.StatusConflict,
+	"this outcome was applied automatically — it has nothing left to choose")
+
+// errChoiceAlreadyMade refuses a choice for a plan whose make/mar choice was already
+// made: a second would apply its effects again (a second rumor, a second counter-
+// propaganda plan, stakes past the budget) or replace the record of what was picked.
+var errChoiceAlreadyMade = httpErr(http.StatusConflict, "this plan's options are already chosen")
+
+// errTakeConsentOpen refuses a choice while a request to take an asset waits for its owner.
+var errTakeConsentOpen = httpErr(http.StatusConflict,
+	"a request to take an asset is waiting for its owner's answer")
+
+// choiceAlreadyMade reports whether a make/mar choice has already been made on the plan,
+// read on the locked row. "Made" is the plan's own word for decided, which is not always
+// ChoiceSubmitted: a duel's make-choice with an empty claim sets it with nothing decided
+// (the claimant still owes which stakes to take), so that plan is made only when the duel
+// is done. Every other plan's choice is made the moment it is recorded.
+func choiceAlreadyMade(h PlanHandler, rd *ResolutionData) bool {
+	if _, isDuel := h.(pduelHandler); isDuel {
+		return rd.Duel != nil && rd.Duel.Phase == duelPhaseDone
+	}
+	return rd.ChoicesCommitted()
+}
+
+// respondChoiceErr answers a choice that failed under the plan's lock: a refusal that is
+// an *httpError says so, anything else is a 500.
+//
+// A choice refused as already made first closes the plan if nothing is owed: a server that
+// stopped between the choice's save and the plan's close (maybeAutoComplete, a separate
+// step) leaves a plan whose choice is made and which nobody can finish, and the retry the
+// player's next tap sends is the only thing that comes back to it. A bare 409 would leave it
+// stranded. If that close fails the answer is a 500, so the client retries.
+func respondChoiceErr(w http.ResponseWriter, r *http.Request, deps *PlanDeps, planID int64, err error) {
+	if errors.Is(err, errChoiceAlreadyMade) {
+		if cerr := autoCompleteIfDone(r.Context(), deps.Q, deps.Manager, planID); cerr != nil {
+			respondInternalErr(w, r, "could not auto-complete plan", cerr)
+			return
+		}
+	}
 	if _, isHTTP := errors.AsType[*httpError](err); isHTTP {
 		respondHTTPErr(w, r, err)
 		return
@@ -374,11 +449,10 @@ func respondApplyChoiceErr(w http.ResponseWriter, r *http.Request, err error) {
 	respondInternalErr(w, r, "could not apply plan effects", err)
 }
 
-// checkChoiceGate consults the plan's optional ChoiceGate precondition and writes
-// the refusal — its own status when it is a *httpError, else 409 — returning false.
-func checkChoiceGate(
-	w http.ResponseWriter,
-	r *http.Request,
+// choiceGateErr consults the plan's optional ChoiceGate precondition: its own refusal when
+// it is an *httpError, else a 409; nil when the plan has no gate or the gate passes.
+func choiceGateErr(
+	ctx context.Context,
 	q *dbgen.Queries,
 	h PlanHandler,
 	plan *dbgen.Plan,
@@ -386,26 +460,19 @@ func checkChoiceGate(
 	resData *ResolutionData,
 	roll *dbgen.DiceRoll,
 	result string,
-) bool {
-	// A forced outcome applied itself when the dice landed (ForcedChoicer); a
-	// second submission would apply its effects again.
-	if resData.ChoiceAutoApplied {
-		respondErr(w, http.StatusConflict, "this outcome was applied automatically — it has nothing left to choose")
-		return false
-	}
+) error {
 	gate, ok := h.(ChoiceGate)
 	if !ok {
-		return true
+		return nil
 	}
-	gErr := gate.CheckChoice(r.Context(), q, plan, player, resData, roll, result)
+	gErr := gate.CheckChoice(ctx, q, plan, player, resData, roll, result)
 	if gErr == nil {
-		return true
+		return nil
 	}
 	if _, isHTTP := errors.AsType[*httpError](gErr); !isHTTP {
 		gErr = httpErr(http.StatusConflict, gErr.Error())
 	}
-	respondHTTPErr(w, r, gErr)
-	return false
+	return gErr
 }
 
 // ── CompletePlan ──────────────────────────────────────────────────────────────

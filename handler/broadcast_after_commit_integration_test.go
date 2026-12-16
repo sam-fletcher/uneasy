@@ -684,6 +684,115 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				}
 			},
 		},
+		{
+			// make-choice runs the plan's effects and saves the choice in the plan's one
+			// transaction (updatePlanLocked): Exchange Courtiers' forfeit takes the preparer's
+			// requested peer for the target (the target's own peer stays put), then the plan
+			// closes after the commit.
+			name: "make-choice (exchange_courtiers forfeit)", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				plan, _, targetIdx, targetPeer, requestedPeer := ecToMarWithRequest(t, h)
+				owners := func() [2]int64 {
+					var out [2]int64
+					for i, id := range []int64{targetPeer, requestedPeer} {
+						a, err := h.q.GetAssetByID(ctx, id)
+						require.NoError(t, err)
+						out[i] = a.OwnerID
+					}
+					return out
+				}
+				before := owners()
+				return heldRoute{
+					plan: true,
+					idx:  targetIdx, path: "/api/plans/" + itoa(plan.ID) + "/make-choice", okCode: http.StatusOK,
+					body: map[string]any{"result": "mar", "choices": []string{"forfeit"}},
+					unchanged: func(t *testing.T) {
+						require.Equal(
+							t,
+							model.PlanResolving,
+							mustGetPlan(t, h, plan.ID).Status,
+							"the rolled-back choice closed the plan",
+						)
+						rd := loadResolutionData(mustGetPlan(t, h, plan.ID).ResolutionData)
+						require.False(t, rd.ChoicesCommitted(), "the rolled-back choice was saved")
+						require.Equal(t, before, owners(), "the rolled-back forfeit moved a peer")
+					},
+				}
+			},
+		},
+		{
+			// The consented take: the choice, the rumor, the transfer and the lines in one
+			// transaction (srCommitTakeConsent), the victim's consent line ahead of the take.
+			name: "spread_rumors respond-take-consent", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				plan, _, victimIdx, loot := srTakeRequest(t, h)
+				rumors := func() int { return h.count(`SELECT count(*) FROM rumors WHERE game_id = $1`, h.tg.Game.ID) }
+				before := rumors()
+				return heldRoute{
+					plan: true,
+					idx:  victimIdx, path: srPath(plan.ID, "respond-take-consent"), okCode: http.StatusOK,
+					body: map[string]any{"agree": true},
+					unchanged: func(t *testing.T) {
+						require.Equal(t, before, rumors(), "the rolled-back take wrote a rumor")
+						a, err := h.q.GetAssetByID(ctx, loot)
+						require.NoError(t, err)
+						require.Equal(t, h.tg.Players[victimIdx].ID, a.OwnerID, "the rolled-back take moved the asset")
+						sr := h.resolutionData(plan.ID).SpreadRumors
+						require.NotNil(t, sr.PendingTakeConsent, "the rolled-back consent cleared the request")
+					},
+				}
+			},
+		},
+		{
+			// Asking someone's consent saves the request and its line in the plan's one transaction
+			// (srRequestTakeConsentHandler), under the lock the choice and the answer take.
+			name: "spread_rumors request-take-consent (asks the victim)", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				plan, prepIdx, _, loot := srReadyToTake(t, h, false)
+				return heldRoute{
+					plan: true,
+					idx:  prepIdx, path: srPath(plan.ID, "request-take-consent"), okCode: http.StatusOK,
+					body: map[string]any{
+						"result": makeOutcome, "choices": []string{"take_asset"}, "take_asset_ids": []int64{loot},
+					},
+					unchanged: func(t *testing.T) {
+						require.Nil(t, h.resolutionData(plan.ID).SpreadRumors.PendingTakeConsent,
+							"the rolled-back request is still pending")
+					},
+				}
+			},
+		},
+		{
+			// A take from yourself needs no one's agreement, so the request commits it on the spot
+			// (srCommitTakeConsent): the choice, the rumor and the lines in one transaction.
+			name: "spread_rumors request-take-consent (self-consent)", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				prepIdx := h.focusPlayerIdx()
+				target := h.seedPeer(prepIdx, "my own rumor target")
+				loot := h.seedPeer(prepIdx, "my own loot")
+				notes := "a whisper about myself"
+				plan := h.prepare(PreparePlanRequest{
+					PlanType: model.PlanSpreadRumors, TargetAssetID: &target, PreparationNotes: &notes,
+				})
+				h.jumpToRow(*plan.RowNumber)
+				roll := h.resolveAndCast(plan.ID)
+				require.NotNil(t, roll)
+				h.forceRoll(roll.ID, makeOutcome, 1)
+				rumors := func() int { return h.count(`SELECT count(*) FROM rumors WHERE game_id = $1`, h.tg.Game.ID) }
+				before := rumors()
+				return heldRoute{
+					plan: true,
+					idx:  prepIdx, path: srPath(plan.ID, "request-take-consent"), okCode: http.StatusOK,
+					body: map[string]any{
+						"result": makeOutcome, "choices": []string{"take_asset"}, "take_asset_ids": []int64{loot},
+					},
+					unchanged: func(t *testing.T) {
+						require.Equal(t, before, rumors(), "the rolled-back take wrote a rumor")
+						require.False(t, committed(h, plan.ID), "the rolled-back take recorded the choice")
+					},
+				}
+			},
+		},
 	}
 	// The casts of the plans that open their roll after a narration or a decision: the plan's
 	// state, the narration or log line, and the roll with its dice and participants are one
@@ -738,6 +847,23 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		},
 		"seek_answers answer-question": {post, model.EventTruthDeclared, model.EventPlanChoiceApplied, rowState,
 			model.EventPlanResolved, post, rowState},
+		"make-choice (exchange_courtiers forfeit)": {model.EventAssetTaken, grant, post, model.EventPlanResolved,
+			post, rowState},
+		"spread_rumors respond-take-consent": {model.EventRumorCreated, post, model.EventAssetTaken, grant, post, post,
+			model.EventRumorTakeConsentResolved, rowState, model.EventPlanResolved, post, rowState},
+		"spread_rumors request-take-consent (asks the victim)": {post, model.EventRumorTakeConsentRequested, rowState},
+		"spread_rumors request-take-consent (self-consent)": {
+			model.EventRumorCreated,
+			post,
+			model.EventAssetTaken,
+			grant,
+			post,
+			model.EventRumorTakeConsentResolved,
+			rowState,
+			model.EventPlanResolved,
+			post,
+			rowState,
+		},
 		"seek_answers veto-question":  {post, model.EventPlanChoiceApplied, rowState},
 		"seek_answers ask-question":   {model.EventPlanChoiceApplied, rowState},
 		"seek_answers break-resource": {torn, grant, post, rowState},
