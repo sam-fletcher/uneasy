@@ -381,7 +381,36 @@ func makeChoiceLocked(
 			return nil
 		},
 	)
+	if errors.Is(err, errPlanNotResolving) {
+		err = refusalOfAClosedChoice(ctx, deps, h, planID, err)
+	}
 	return saved, plan, closed, err
+}
+
+// refusalOfAClosedChoice words the refusal of a choice sent to a plan that is no longer resolving. When
+// the plan closed BECAUSE its choice was made (the move that made it closed the plan in the same
+// transaction: a duel's claim, Exchange Courtiers' choice), the second choice is refused as the plan
+// always refused it, "already chosen" (or "applied automatically"), not as a plan in the wrong status.
+// Any other reason the plan is no longer resolving keeps its own words (notResolving).
+func refusalOfAClosedChoice(
+	ctx context.Context,
+	deps *PlanDeps,
+	h PlanHandler,
+	planID int64,
+	notResolving error,
+) error {
+	plan, err := deps.Q.GetPlanByID(ctx, planID)
+	if err != nil || plan.Status != model.PlanResolved {
+		return notResolving
+	}
+	rd := loadResolutionData(plan.ResolutionData)
+	switch {
+	case rd.ChoiceAutoApplied:
+		return errChoiceAutoApplied
+	case choiceAlreadyMade(h, &rd):
+		return errChoiceAlreadyMade
+	}
+	return notResolving
 }
 
 // checkChoiceMatchesRoll refuses a make-choice the plan's roll cannot back: there

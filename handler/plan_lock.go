@@ -19,6 +19,9 @@ import (
 	"uneasy/model"
 )
 
+// errPlanNotResolving is what a move finds when the plan it was sent to is no longer resolving.
+var errPlanNotResolving = httpErr(http.StatusConflict, "plan is not in resolving status")
+
 // updatePlanLocked runs change on the plan's state under its row lock and saves it
 // in the same transaction. change decides from the locked copy, so two requests
 // on one plan run one after the other and the second sees what the first did: a
@@ -82,7 +85,7 @@ func lockAndUpdatePlan(
 			return fmt.Errorf("lock plan: %w", err)
 		}
 		if plan.Status != model.PlanResolving {
-			return httpErr(http.StatusConflict, "plan is not in resolving status")
+			return errPlanNotResolving
 		}
 		resData := loadResolutionData(plan.ResolutionData)
 		if err := change(tx, &plan, &resData); err != nil {

@@ -47,14 +47,13 @@ func choiceCall(
 }
 
 // requireOneChoiceWins asserts that, of two overlapping choices, the first through the lock was
-// answered 200 and the other refused 409, whichever way round they ran: as already made, or, when
-// the first choice also closed the plan in its own transaction (a duel's claim, Exchange
-// Courtiers' choice), as a plan that is no longer resolving. The tests assert what the refusal
-// protects (stakes taken once, one line) apart from this.
+// answered 200 and the other refused 409 as already made, whichever way round they ran. That holds
+// when the first choice also closed the plan in its own transaction (a duel's claim, Exchange
+// Courtiers' choice): refusalOfAClosedChoice words it as it always was.
 func requireOneChoiceWins(t *testing.T, res []raceResult) (winner int) {
 	t.Helper()
 	winner = requireOneWins(t, res)
-	assert.Regexp(t, "already chosen|not in resolving status", res[1-winner].body["error"])
+	assert.Contains(t, res[1-winner].body["error"], "already chosen")
 	return winner
 }
 
