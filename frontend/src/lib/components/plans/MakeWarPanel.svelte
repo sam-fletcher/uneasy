@@ -29,7 +29,7 @@
 	import { TABLE_RESYNCED, WAR_EVENTS } from '#lib/ws.js';
 	import { retryOnce } from '#lib/retryOnce.js';
 	import { ApiError, getWarState, type WarStateResponse, type WarParticipantInfo } from '#lib/api/index.js';
-	import { warCanExist, warIsLater, warPanelHidden } from '#lib/warGate.js';
+	import { warCanExist, warIsLater, warOnScreen, warPanelHidden } from '#lib/warGate.js';
 	import { useSettledInPlay } from './war/sheetContext';
 	import { useLandRead } from '#lib/handOffContext.js';
 	import { inSendOrder } from '#lib/handOff.js';
@@ -117,7 +117,7 @@
 			// (lib/handOff).
 			const hides = war != null && !warPanelHidden(plan, war) && warPanelHidden(plan, next);
 			landRead({
-				endsWar: hides ? war! : undefined,
+				endsWar: hides ? warOnScreen(war!, ctx.wars) : undefined,
 				apply: () => {
 					// Held for the row state, a read can be overtaken by a swap while it waits.
 					if (sentAt !== swaps) return;
@@ -127,10 +127,12 @@
 				},
 			});
 		} catch (e) {
+			// A read sent before the swap is older than the war on screen, and so is its failure. This is the
+			// only check a failure needs: a failed read names no war and no plan, so the gate never holds it
+			// (lib/handOff, `leftBy`) and `apply` runs in this same tick, with nothing able to swap between.
 			if (sentAt !== swaps) return;
 			landRead({
 				apply: () => {
-					if (sentAt !== swaps) return;
 					// 404 just means the war row hasn't been created yet — fine.
 					// Checked on the status, not the message: this used to test
 					// /no war/i against the server's prose, and the server already has

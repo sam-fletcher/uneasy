@@ -1743,11 +1743,12 @@ async function framesOfWake(page: Page) {
 /**
  * Bob surrenders while alice watches his copy (her tab asleep through it, or live). The panel's reads of the war
  * are slow. With `held`, one read of hers is already out before the surrender, answered by the server then and
- * delivered `first` ms later: an older answer than the page's own list, which lands first.
+ * delivered `first` ms later: an older answer than the page's own list, which lands first. With `fail`, that
+ * read fails instead, `first` ms later.
  */
 async function watchSurrender(
 	browser: Parameters<typeof seedWarGame>[0],
-	{ wake, held }: { wake: boolean; held?: { first: number; later: number } },
+	{ wake, held }: { wake: boolean; held?: { first: number; later: number; fail?: boolean } },
 ) {
 	const g = await game(browser);
 	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
@@ -1762,6 +1763,12 @@ async function watchSurrender(
 		if (!held) {
 			await new Promise((r) => setTimeout(r, 600));
 			await route.fallback().catch(() => {});
+			return;
+		}
+		if (held.fail && reads === 0) {
+			reads++;
+			await new Promise((r) => setTimeout(r, held.first));
+			await route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' }).catch(() => {});
 			return;
 		}
 		const response = await route.fetch();
@@ -1812,5 +1819,22 @@ for (const wake of [false, true]) {
 		const first = drawn.indexOf(true);
 		const gone = drawn.slice(first).filter((t) => !t).length;
 		expect(gone, `frames with the Take button gone after it first showed: ${gone}`).toBe(0);
+	});
+}
+
+// The same, for a read that fails: a read sent before the page's later war went up is older than what is drawn,
+// so its failure says nothing about it either, and no error goes up over a war that is drawn right.
+for (const wake of [false, true]) {
+	test(`a read of the war that fails after the page's later war went up puts no error over it${wake ? ', after a wake' : ''}`, async ({
+		browser,
+	}) => {
+		const { alice, takes } = await watchSurrender(browser, { wake, held: { first: 2200, later: 7000, fail: true } });
+		await expect(alice.getByRole('button', { name: 'Take', exact: true })).toBeVisible({ timeout: 10_000 });
+		// Past the failing read, which lands before the read sent after the surrender: were it not dropped for
+		// being older than the war on screen, nothing else would drop it (lib/handOff, `inSendOrder`).
+		await alice.waitForTimeout(3500);
+		// Counted once, not retried: the read sent after the surrender clears an error when it lands.
+		expect(await alice.getByText('down').count(), 'the failed read’s error over a war that is drawn right').toBe(0);
+		expect((await takes()).slice(-1)).toEqual([true]);
 	});
 }

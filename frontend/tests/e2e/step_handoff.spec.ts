@@ -659,59 +659,96 @@ test('the game of an older resync that lands last is not written over the newer 
 // A war that ends with two claims open: each claimant takes theirs, and the last take ends the war's hold. The
 // second claimant can tap while the first one's row state, which names their own claim, is still on its way:
 // the socket lags the requests by more than a round trip, so their own read of the war answers first.
-test('two claimants taking their spoils inside one socket lag: the war, then the next step', async ({ browser }) => {
-	const g = await seedWarGame(browser, PHONE);
-	track(g.gameID);
-	// alice alone on side 1, bob and carol on side 2: when alice's turn to pay comes she surrenders.
-	await warAtCostRow(g, { joins: [['carol', 2]], faces: { alice: 2, bob: 3, carol: 1 } });
-	const spare = ['holding', 'resource', 'artifact'];
-	for (let guard = 0; guard < 6 && (await frontPayer(g)) !== 'alice'; guard++) {
-		const cost = (await warState(g)).outstanding_costs[0];
-		const who = (['bob', 'carol'] as const).find((w) => g.ids[w] === cost.payer_id)!;
-		const a = await assetNamed(g, `${who}'s ${spare.shift()}`);
-		const res = await g.ctx[who].request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
-			data: { opponent_id: cost.opponent_id, choice: 'break_asset', marginalia_id: a.marginalia[0].id },
+//
+// Twice. The first is #506's case: the same two takes on a page that has settled (`visitTable` waits for every
+// read the table makes, the panel's first read of the war included, so that read is in before the first take).
+// It once also failed for a take that came while the load's reads were still out, and no longer can. The second
+// holds the panel's first read until the first take is in, so that the panel's war has lost the claim the row
+// state on the page still names: it is the one that pins `warOnScreen`.
+for (const afterFirstTake of [false, true]) {
+	test(`two claimants taking their spoils inside one socket lag: the war, then the next step${afterFirstTake ? ', the panel’s first read after the first take' : ''}`, async ({
+		browser,
+	}) => {
+		const g = await seedWarGame(browser, PHONE);
+		track(g.gameID);
+		// alice alone on side 1, bob and carol on side 2: when alice's turn to pay comes she surrenders.
+		await warAtCostRow(g, { joins: [['carol', 2]], faces: { alice: 2, bob: 3, carol: 1 } });
+		const spare = ['holding', 'resource', 'artifact'];
+		for (let guard = 0; guard < 6 && (await frontPayer(g)) !== 'alice'; guard++) {
+			const cost = (await warState(g)).outstanding_costs[0];
+			const who = (['bob', 'carol'] as const).find((w) => g.ids[w] === cost.payer_id)!;
+			const a = await assetNamed(g, `${who}'s ${spare.shift()}`);
+			const res = await g.ctx[who].request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+				data: { opponent_id: cost.opponent_id, choice: 'break_asset', marginalia_id: a.marginalia[0].id },
+			});
+			expect(res.ok(), await res.text()).toBeTruthy();
+		}
+		const sur = await g.ctx.alice.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+			data: {
+				opponent_id: g.ids.bob,
+				choice: 'break_asset',
+				surrender: true,
+				marginalia_id: (await assetNamed(g, "alice's holding")).marginalia[0].id,
+			},
 		});
-		expect(res.ok(), await res.text()).toBeTruthy();
-	}
-	const sur = await g.ctx.alice.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
-		data: {
-			opponent_id: g.ids.bob,
-			choice: 'break_asset',
-			surrender: true,
-			marginalia_id: (await assetNamed(g, "alice's holding")).marginalia[0].id,
-		},
-	});
-	expect(sur.ok(), await sur.text()).toBeTruthy();
-	const { claims, named } = await (async () => {
-		const { row_state: rowState } = await (await g.ctx.alice.request.get(`/api/tables/${g.gameID}/state`)).json();
-		const claims = (await warState(g)).open_claims;
-		return { claims, named: claims.find((c) => c.id === rowState.claim_id)! };
-	})();
-	expect(claims, 'bob and carol each hold a claim').toHaveLength(2);
-	// The row state names the first claimant's claim. They take first, so the row state that follows names the
-	// other's, who is the one at the browser: its page is told of the first take only after its own.
-	const firstWho = WHO.find((n) => g.ids[n] === named.claimant_id)!;
-	const lastWho = WHO.find((n) => n !== 'alice' && n !== firstWho)!;
-	const page = await g.ctx[lastWho].newPage();
-	await slowRowState(page, 0, { late: 1000 });
-	await visitTable(page, g.gameID);
-	await page.locator('.card', { hasText: "alice's artifact" }).getByRole('checkbox').click();
-	const take = page.getByRole('button', { name: 'Take', exact: true });
-	await expect(take).toBeEnabled();
-	await painted(page);
-	await recordFrames(page);
+		expect(sur.ok(), await sur.text()).toBeTruthy();
+		const { claims, named } = await (async () => {
+			const { row_state: rowState } = await (await g.ctx.alice.request.get(`/api/tables/${g.gameID}/state`)).json();
+			const claims = (await warState(g)).open_claims;
+			return { claims, named: claims.find((c) => c.id === rowState.claim_id)! };
+		})();
+		expect(claims, 'bob and carol each hold a claim').toHaveLength(2);
+		// The row state names the first claimant's claim. They take first, so the row state that follows names the
+		// other's, who is the one at the browser: its page is told of the first take only after its own.
+		const firstWho = WHO.find((n) => g.ids[n] === named.claimant_id)!;
+		const lastWho = WHO.find((n) => n !== 'alice' && n !== firstWho)!;
+		const page = await g.ctx[lastWho].newPage();
+		await slowRowState(page, 0, { late: 1000 });
+		let readsHeld: (() => void) | null = null;
+		if (afterFirstTake) {
+			const held = new Promise<void>((resolve) => (readsHeld = resolve));
+			let first = true;
+			await page.route(/\/api\/plans\/\d+\/war-state$/, async (route) => {
+				if (first) {
+					first = false;
+					await held;
+				}
+				await route.fallback();
+			});
+		}
+		if (afterFirstTake) {
+			// The panel's first read is held until the first take is in, so the table is not meant to finish
+			// drawing yet (visitTable waits for every read); the checkbox below is what is waited for.
+			// eslint-disable-next-line no-restricted-syntax -- a read held on purpose: visitTable would wait for it
+			await page.goto(`/table/${g.gameID}`);
+		} else {
+			await visitTable(page, g.gameID);
+		}
+		await page.locator('.card', { hasText: "alice's artifact" }).getByRole('checkbox').click();
+		const take = page.getByRole('button', { name: 'Take', exact: true });
+		await expect(take).toBeEnabled();
+		await painted(page);
+		await recordFrames(page);
 
-	const first = await g.ctx[firstWho].request.post(`/api/plans/${g.planID}/take-surrender-asset`, {
-		data: { surrendered_id: g.ids.alice, asset_id: (await assetNamed(g, "alice's resource")).id },
+		const first = await g.ctx[firstWho].request.post(`/api/plans/${g.planID}/take-surrender-asset`, {
+			data: { surrendered_id: g.ids.alice, asset_id: (await assetNamed(g, "alice's resource")).id },
+		});
+		expect(first.ok(), await first.text()).toBeTruthy();
+		if (readsHeld) {
+			// The panel's own read of the war answers now, after the first take and before that take's row state: the war
+			// it holds has lost the first claimant's claim, which the row state on the page still names.
+			const answered = page.waitForResponse((r) => /\/war-state$/.test(r.url()) && r.request().method() === 'GET');
+			(readsHeld as () => void)();
+			await answered;
+			await painted(page);
+		}
+		await take.click();
+		await expect(page.locator('.war-area')).toHaveCount(0);
+		await page.waitForTimeout(2000);
+		const steps = changes(await framesOf(page), (f) => `${f.step}${f.war ? ` ${f.war}` : ''}`);
+		expect(steps, `${lastWho}: the step on screen`).toEqual(['card sides', 'setup']);
 	});
-	expect(first.ok(), await first.text()).toBeTruthy();
-	await take.click();
-	await expect(page.locator('.war-area')).toHaveCount(0);
-	await page.waitForTimeout(2000);
-	const steps = changes(await framesOf(page), (f) => `${f.step}${f.war ? ` ${f.war}` : ''}`);
-	expect(steps, `${lastWho}: the step on screen`).toEqual(['card sides', 'setup']);
-});
+}
 
 // A delay vote's last face closes it: the war gets its row and the turn passes on.
 for (const { late, socket } of SOCKETS) {
