@@ -70,23 +70,36 @@ func MarkRowState(ctx context.Context) {
 // QueryTracer is a pgx.QueryTracer that charges each statement to the
 // request whose context it runs under. Set it on the pool config
 // (cfg.ConnConfig.Tracer) in dev only.
-type QueryTracer struct{}
+//
+// With a Delay it also holds every statement open that long before it runs, so a
+// laptop's database answers as slowly as production's (about 25ms a round trip)
+// and a race that needs time to show can show: statements sent together are held
+// together, and count as one trip, as they cost one. cmd/server sets it from
+// UNEASY_DB_TRIP_DELAY in dev only (dbQueryTracer), never in production.
+type QueryTracer struct {
+	// Delay is how long each statement waits before it goes to the database.
+	Delay time.Duration
+}
 
 // TraceQueryStart implements pgx.QueryTracer.
-func (QueryTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+func (t QueryTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
 	stats, ok := ctx.Value(queryStatsKey{}).(*queryStats)
-	if !ok {
-		return ctx
+	if ok {
+		stats.n.Add(1)
+		if stats.inFlight.Add(1) == 1 {
+			stats.trips.Add(1)
+		}
+		ctx = context.WithValue(ctx, queryStartKey{}, time.Now())
 	}
-	stats.n.Add(1)
-	if stats.inFlight.Add(1) == 1 {
-		stats.trips.Add(1)
+	// After the counting, so that statements started together overlap in it: one trip.
+	if t.Delay > 0 {
+		time.Sleep(t.Delay)
 	}
-	return context.WithValue(ctx, queryStartKey{}, time.Now())
+	return ctx
 }
 
 // TraceQueryEnd implements pgx.QueryTracer.
-func (QueryTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
+func (t QueryTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
 	stats, ok := ctx.Value(queryStatsKey{}).(*queryStats)
 	if !ok {
 		return
