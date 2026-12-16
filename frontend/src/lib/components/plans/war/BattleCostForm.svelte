@@ -145,9 +145,9 @@
 	$effect(() => {
 		if (pickedOpponentID != null && !opponents.includes(pickedOpponentID)) {
 			pickedOpponentID = null;
-			// Surrender was ticked for the payment against them, and can't be taken back: not carried
-			// to another.
-			surrender = false;
+			// What was ticked was the payment against them. A tear and a surrender can't be taken
+			// back, so none of it is carried to another opponent.
+			reset();
 		}
 		const note = marginaliaID;
 		if (note != null && !marginaliaAssets.some((a) => a.marginalia.some((m) => m.id === note && !m.is_torn))) {

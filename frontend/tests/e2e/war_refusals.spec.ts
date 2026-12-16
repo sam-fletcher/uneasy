@@ -4,9 +4,10 @@ import { cleanupGameAfterEach, stepHeading, visitTable } from './helpers';
 import { flakyAnswers, loseNext, relayNext } from './helpers/lost_answer';
 import * as War from './helpers/make_war';
 
-// A war form on a page that missed the move that beat it: the server turns the move down,
-// and the page must reread and drop what can no longer be sent. Each page here is made
-// deaf to the live events, so only the refusal can bring it up to date.
+// A war or re-aim form on a page that missed the move that beat it: the server turns the move
+// down, and the page must reread and drop what can no longer be sent. Those pages are made
+// deaf to the live events, so only the refusal can bring them up to date. The lost-terms test
+// is the exception: its answer is lost, not refused, and its page hears the war events.
 
 const track = cleanupGameAfterEach();
 War.closeContextsAfterEach();
@@ -116,6 +117,45 @@ test('a cost already paid from elsewhere: the refusal takes the payment form awa
 	await expect(carol.getByRole('alert')).toContainText('pay their battle cost first');
 	// bob pays next, so she has no form. (The heading is the row state's, which arrives live.)
 	await expect(costForm(carol)).toHaveCount(0);
+});
+
+test('an opponent paid elsewhere: the whole payment is dropped, and nothing while they are owed', async ({
+	browser,
+}) => {
+	const g = await game(browser);
+	// bob owes one payment against alice and one against carol, once carol has paid.
+	await War.warAtCostRow(g, { joins: [['carol', 1]], faces: { alice: 2, bob: 3, carol: 1 } });
+	await payBreak(g, 'carol', 'bob', "carol's holding");
+	const bob = await pageFor(g, 'bob');
+	const form = costForm(bob);
+	const against = form.getByRole('button', { name: 'alice', exact: true });
+	const note = (asset: string) => form.locator('.card', { hasText: asset }).getByRole('checkbox');
+	const surrender = form.getByRole('checkbox', { name: 'Surrender after this payment' });
+	await fillBreak(bob, 'alice', "bob's holding");
+	await form.getByText('Surrender after this payment').click();
+
+	// The picked note is torn from elsewhere: only that pick goes, alice being owed still.
+	const seeder = await pwRequest.newContext({ baseURL: E2E });
+	const holding = await War.assetNamed(g, "bob's holding");
+	const torn = await seeder.post('/api/dev/tear-marginalia', {
+		data: { asset_id: holding.id, position: 1, player_id: g.ids.bob },
+	});
+	expect(torn.status(), await torn.text()).toBe(200);
+	await seeder.dispose();
+	await relayNext(bob, /pay-battle-cost/);
+	await form.getByRole('button', { name: 'Pay cost' }).click();
+	await expect(form.locator('.card', { hasText: "bob's holding" })).toHaveCount(0);
+	await expect(against).toHaveAttribute('aria-pressed', 'true');
+	await expect(surrender).toBeChecked();
+
+	// alice is paid from elsewhere: the form stays for carol, with nothing carried over.
+	await note("bob's artifact").click();
+	await payBreak(g, 'bob', 'alice', "bob's resource");
+	await relayNext(bob, /pay-battle-cost/);
+	await form.getByRole('button', { name: 'Pay cost' }).click();
+	await expect(against).toHaveCount(0);
+	await expect(note("bob's artifact")).not.toBeChecked();
+	await expect(surrender).not.toBeChecked();
 });
 
 test('a join into a war that has ended: the refusal takes the way in away', async ({ browser }) => {
