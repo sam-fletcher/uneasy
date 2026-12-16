@@ -66,16 +66,31 @@ func updatePlanLockedClosing(
 	planID int64,
 	change func(tx *PlanDeps, plan *dbgen.Plan, resData *ResolutionData) error,
 ) (*dbgen.Plan, error) {
-	return lockAndUpdatePlan(ctx, deps, planID, true, change)
+	return lockAndUpdatePlan(ctx, deps, planID, closeIfOwed, change)
 }
 
-// lockAndUpdatePlan is the body of both. closeWhenDone is false for a cast, which
-// can never finish a plan: it only makes the roll the rest of the plan waits on.
+// closeRule says how a locked move closes its plan.
+type closeRule struct {
+	never bool // a cast: it only makes the roll the rest of the plan waits on
+	// outcome, when set, is for a move that itself ends the plan, with no roll and no choice
+	// for closeIfDone to read: an accepted fair trade makes (closeRule{outcome: makeOutcome}),
+	// a declined counter-rumor fizzles (no result is stored). Nothing else is tested.
+	outcome string
+}
+
+var (
+	// closeIfOwed closes the plan when the move leaves it owing nothing (closeIfDone).
+	closeIfOwed = closeRule{}
+	// neverClose is for a cast, which can never finish a plan.
+	neverClose = closeRule{never: true}
+)
+
+// lockAndUpdatePlan is the body of both.
 func lockAndUpdatePlan(
 	ctx context.Context,
 	deps *PlanDeps,
 	planID int64,
-	closeWhenDone bool,
+	rule closeRule,
 	change func(tx *PlanDeps, plan *dbgen.Plan, resData *ResolutionData) error,
 ) (*dbgen.Plan, error) {
 	var closed *dbgen.Plan
@@ -94,10 +109,14 @@ func lockAndUpdatePlan(
 		if err := saveResolutionData(ctx, tx.Q, planID, resData); err != nil {
 			return err
 		}
-		if !closeWhenDone {
+		switch {
+		case rule.never:
 			return nil
+		case rule.outcome != "":
+			closed, err = storeCloseInTx(ctx, tx, &plan, rule.outcome)
+		default:
+			closed, err = closeIfDone(ctx, tx, &plan, &resData)
 		}
-		closed, err = closeIfDone(ctx, tx, &plan, &resData)
 		return err
 	})
 	if err != nil {

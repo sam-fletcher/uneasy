@@ -1184,6 +1184,50 @@ func (q *Queries) ListVisibleSecretsByGame(ctx context.Context, arg ListVisibleS
 	return items, nil
 }
 
+const lockAssetsByIDs = `-- name: LockAssetsByIDs :many
+SELECT id, game_id, owner_id, creator_id, asset_type, name, is_main_character, is_leveraged, is_destroyed, created_at, destroyed_at, linked_card_suit, linked_card_value FROM assets WHERE id = ANY($1::BIGINT[]) ORDER BY id FOR NO KEY UPDATE
+`
+
+// Holds the listed assets until the transaction ends and returns them as they stand under
+// the lock, so a move checks and changes the same rows. Always in id order, the order
+// LockAssetsByOwner takes them in, so two moves locking several assets cannot deadlock.
+// The order everywhere is: the plan row, then assets (by id), then marginalia. FOR NO KEY
+// UPDATE, not FOR UPDATE: a foreign-key insert referencing the asset (a note, a secret,
+// its news) is not held up.
+func (q *Queries) LockAssetsByIDs(ctx context.Context, assetIds []int64) ([]Asset, error) {
+	rows, err := q.db.Query(ctx, lockAssetsByIDs, assetIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Asset{}
+	for rows.Next() {
+		var i Asset
+		if err := rows.Scan(
+			&i.ID,
+			&i.GameID,
+			&i.OwnerID,
+			&i.CreatorID,
+			&i.AssetType,
+			&i.Name,
+			&i.IsMainCharacter,
+			&i.IsLeveraged,
+			&i.IsDestroyed,
+			&i.CreatedAt,
+			&i.DestroyedAt,
+			&i.LinkedCardSuit,
+			&i.LinkedCardValue,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAssetsByOwner = `-- name: LockAssetsByOwner :exec
 SELECT id FROM assets WHERE owner_id = $1 ORDER BY id FOR UPDATE
 `

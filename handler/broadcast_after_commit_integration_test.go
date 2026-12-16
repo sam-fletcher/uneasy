@@ -671,6 +671,93 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			},
 		},
 		{
+			name: "spread_rumors sr-counter-rumor", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				plan, _, actorIdx, _, _ := srMar(t, h)
+				return heldRoute{
+					idx: actorIdx, path: srPath(plan.ID, "sr-counter-rumor"), okCode: http.StatusOK, plan: true,
+					body: map[string]any{"text": "Another tale."},
+					unchanged: func(t *testing.T) {
+						require.Empty(t, h.resolutionData(plan.ID).SpreadRumors.CounterRumorText,
+							"the rolled-back counter-rumor was recorded")
+					},
+				}
+			},
+		},
+		{
+			name: "spread_propaganda give-peer", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, prep := spMarWith(t, h, spOptGivePeer)
+				peer := h.seedPeer(prep, "Ann")
+				return heldRoute{
+					idx: prep, path: srPath(planID, "give-peer"), okCode: http.StatusOK, plan: true,
+					body: map[string]any{"peer_asset_id": peer, "to_player_id": h.tg.Players[(prep+1)%3].ID},
+					unchanged: func(t *testing.T) {
+						require.Equal(t, h.tg.Players[prep].ID, ownerOfAsset(t, h, peer), "the peer left")
+						require.Zero(t, h.resolutionData(planID).SpreadPropaganda.GivePeerDone)
+					},
+				}
+			},
+		},
+		{
+			name: "spread_propaganda break-self", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, prep := spMarWith(t, h, spOptBreakSelf)
+				asset, m1, _ := twoNotes(t, h, prep)
+				return heldRoute{
+					idx: prep, path: srPath(planID, "break-self"), okCode: http.StatusOK, plan: true,
+					body: map[string]any{"asset_id": asset, "marginalia_id": m1},
+					unchanged: func(t *testing.T) {
+						require.Zero(t, tornNotes(h, asset), "the rolled-back break tore a note")
+						require.Zero(t, h.resolutionData(planID).SpreadPropaganda.BreakSelfDone)
+					},
+				}
+			},
+		},
+		{
+			name: "spread_propaganda create-artifact", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, prep := spMade(t, h)
+				return heldRoute{
+					idx: prep, path: srPath(planID, "create-artifact"), okCode: http.StatusOK, plan: true,
+					body: map[string]any{
+						"narration": "Everything changes.", "name": "A statue", "marginalia": []string{"tall"},
+					},
+					unchanged: func(t *testing.T) {
+						require.Nil(t, h.resolutionData(planID).SpreadPropaganda.ArtifactID)
+						require.Zero(t, h.count(`SELECT count(*) FROM assets WHERE game_id = $1 AND name = 'A statue'`,
+							h.tg.Game.ID), "the rolled-back artifact was made")
+					},
+				}
+			},
+		},
+		{
+			name: "spread_propaganda sp-forfeit-step", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, prep := spMarWith(t, h, spOptGivePeer)
+				return heldRoute{
+					idx: prep, path: srPath(planID, "sp-forfeit-step"), okCode: http.StatusOK, plan: true,
+					body: map[string]any{"step": spOptGivePeer},
+					unchanged: func(t *testing.T) {
+						require.Zero(t, h.resolutionData(planID).SpreadPropaganda.GivePeerDone)
+					},
+				}
+			},
+		},
+		{
+			name: "spread_propaganda sp-decline-counter", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				_, child, idx := spCounterPropToPreRoll(t, h)
+				return heldRoute{
+					idx: idx, path: srPath(child.ID, "sp-decline-counter"), okCode: http.StatusOK, plan: true,
+					unchanged: func(t *testing.T) {
+						require.Equal(t, model.PlanResolving, mustGetPlan(t, h, child.ID).Status)
+						require.False(t, h.resolutionData(child.ID).SpreadPropaganda.CounterDeclined)
+					},
+				}
+			},
+		},
+		{
 			name: "spread_rumors forfeit-step", players: 3,
 			setup: func(t *testing.T, h *planLifecycle) heldRoute {
 				planID, actorIdx, _ := srMarWithSkippableBreak(t, h)
@@ -883,14 +970,22 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			rowState,
 			rowState,
 		},
-		"seek_answers veto-question":  {post, model.EventPlanChoiceApplied, rowState},
-		"seek_answers ask-question":   {model.EventPlanChoiceApplied, rowState},
-		"seek_answers break-resource": {torn, grant, post, rowState},
-		"seek_answers reveal-secret":  {post, grant, rowState},
-		"seek_answers forfeit-step":   {post, model.EventPlanChoiceApplied, rowState},
-		"spread_rumors break-target":  {torn, grant, post, rowState},
-		"spread_rumors forfeit-step":  {post, model.EventPlanChoiceApplied, rowState},
-		"spread_rumors hide-source":   {model.EventSecretCreated, post, post, rowState},
+		"seek_answers veto-question":     {post, model.EventPlanChoiceApplied, rowState},
+		"seek_answers ask-question":      {model.EventPlanChoiceApplied, rowState},
+		"seek_answers break-resource":    {torn, grant, post, rowState},
+		"seek_answers reveal-secret":     {post, grant, rowState},
+		"seek_answers forfeit-step":      {post, model.EventPlanChoiceApplied, rowState},
+		"spread_rumors break-target":     {torn, grant, post, rowState},
+		"spread_rumors forfeit-step":     {post, model.EventPlanChoiceApplied, rowState},
+		"spread_rumors sr-counter-rumor": {post, post, model.EventPlanChoiceApplied, rowState},
+		"spread_propaganda give-peer":    {model.EventAssetTaken, grant, post, model.EventPlanResolved, post, rowState},
+		"spread_propaganda break-self":   {torn, grant, post, model.EventPlanResolved, post, rowState},
+		"spread_propaganda create-artifact": {model.EventAssetCreated, post, post, model.EventPlanChoiceApplied,
+			model.EventPlanResolved, post, rowState},
+		"spread_propaganda sp-forfeit-step": {post, model.EventPlanChoiceApplied, model.EventPlanResolved, post,
+			rowState},
+		"spread_propaganda sp-decline-counter": {post, model.EventPlanResolved, post, rowState},
+		"spread_rumors hide-source":            {model.EventSecretCreated, post, post, rowState},
 		"reveals submit (delay face)": {model.EventRevealSubmitted, model.EventRevealComplete, model.EventPlanPrepared,
 			post, model.EventFocusChanged, post, model.EventRowAdvanced, post, rowState, rowState},
 		// The close is in the move's transaction now, and the row state it sends after the commit is the

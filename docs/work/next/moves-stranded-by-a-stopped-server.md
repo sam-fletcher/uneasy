@@ -18,22 +18,13 @@ close of a plan after its choice; what is left is below.)
   `updatePlanLocked`). A stop between any two of them leaves the plan as it was, and the retry is the move.
 - **Closes still after their move, not yet one transaction with it.** They stay while their routes are unlocked:
   Exchange Courtiers' messy-break, riposte-break and fair trade (step 3), Propose Decree's enact-law (step 5),
-  Make Introductions' arrival and create-peer (step 5), Make Demands' draft pick and counter-demand (step 4), and the
-  unlocked Spread Propaganda/Rumors routes behind `withAutoComplete` (step 2). (`CompletePlan`, Make
-  Introductions' mar and marginalia routes and Spread Rumors' lapse are one transaction with their close since PR
-  2b.) Stopped between the save and the close, a plan is left finished but resolving; a Propose Duel has no
-  Complete button, and Exchange Courtiers, Propose Decree and Make Introductions have none either, so nobody can
-  finish it. `autoCompleteIfDone` (the retry of a refused choice, `withAutoComplete`) is the repair, and it does
-  not reach a Make Introductions plan stranded by the old mar or marginalia routes: their repeat is refused
-  before it, and the panel has no Complete (`POST /complete` would close it; no button sends it). The list is
+  Make Introductions' arrival and create-peer (step 5), and Make Demands' draft pick and counter-demand (step 4).
+  (`CompletePlan`, Make Introductions' mar and marginalia routes and every Spread Propaganda and Spread Rumors
+  route are one transaction with their close.) Stopped between the save and the close, a plan is left finished
+  but resolving; Exchange Courtiers, Propose Decree and Make Introductions have no Complete button, so nobody
+  can finish it. `autoCompleteIfDone` (the retry of a refused choice) is the repair, and the arrival route's
+  strand it does not reach: the repeat is refused ("already arrived") before it. The list is
   `plan_closers_guard_test.go`; delete this bullet with its last entry.
-- **A duel the old code left at its final roll.** Reachable on `main`: the last bout was committed and the
-  final roll created, then the server stopped, so the roll sits with every die faced, no participants and nobody
-  named to act on it. A review tried every plan and roll route as every player and found no way out: the bout's
-  retry, make-choice and `/complete` all answer 409. #525 stops the state arising (the last bout and its roll are one
-  transaction) but does not repair a duel already in it, as agreed; the "Try the roll again" button cannot help,
-  since the roll has no participants to tap it. A repair would be a sweep that settles a plan's open roll with no
-  participants, or a one-off fix of the rows in a live game.
 - **A stop just after the commit.** The close is whole in the database, but what follows it is not: the festivity a
   duel was nested in is freed (it ignores a resolved duel, and frees itself at the next guest's action), and the
   row state starts the next plan. Loading the page computes the row state (`handler/phases.go`) but broadcasts

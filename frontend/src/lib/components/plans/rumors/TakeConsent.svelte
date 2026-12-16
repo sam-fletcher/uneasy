@@ -11,6 +11,7 @@
 	import { assetName, planActors } from '../shared';
 	import type { PlanContext } from '../types';
 	import { countIn, type RumorScene } from './shared';
+	import { ConsentErrorLine } from './consentError';
 	import type { RumorPicks } from './picks.svelte';
 
 	let {
@@ -48,15 +49,25 @@
 	);
 	const isConsentVictim = $derived(currentPlayerID === pendingConsent.victim_id);
 
+	// The panel's error line outlives this screen, so a new request clears an old refusal.
+	const errorLine = new ConsentErrorLine();
+	$effect(() => {
+		if (isConsentVictim && errorLine.shows(pendingConsent)) error = '';
+	});
+
 	async function onRespondConsent(p: Plan, agree: boolean) {
 		if (picks.busy) return;
 		picks.busy = true;
+		errorLine.tapped();
 		error = '';
 		try {
-			await respondTakeConsent(p.id, agree);
+			await respondTakeConsent(p.id, agree, pendingConsent.asset_ids);
 			onPlansChanged();
 		} catch (e) {
+			errorLine.refused(e);
 			error = e instanceof Error ? e.message : 'Could not respond.';
+			// The request may have lapsed or been replaced: show what stands now.
+			onPlansChanged();
 		} finally {
 			picks.busy = false;
 		}

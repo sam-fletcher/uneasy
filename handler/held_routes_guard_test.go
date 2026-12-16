@@ -75,11 +75,17 @@ var heldSiteCovered = map[string][]string{
 	"plan_spread_rumors_routes.go:srForfeitStepHandler":        {"spread_rumors forfeit-step"},
 	"plan_spread_rumors_routes.go:srHideSourceHandler":         {"spread_rumors hide-source"},
 	"plan_resolution.go:makeChoiceLocked":                      {"make-choice (exchange_courtiers forfeit)"},
-	"plan_spread_rumors_routes.go:srCommitTakeConsent":         {"spread_rumors request-take-consent (self-consent)"},
 	"plan_spread_rumors_routes.go:srRespondTakeConsentHandler": {"spread_rumors respond-take-consent"},
 	"plan_spread_rumors_routes.go:srRequestTakeConsentHandler": {
 		"spread_rumors request-take-consent (asks the victim)",
+		"spread_rumors request-take-consent (self-consent)",
 	},
+	"plan_spread_rumors_routes.go:srCounterRumorHandler": {"spread_rumors sr-counter-rumor"},
+	"plan_spread_propaganda.go:spGivePeerHandler":        {"spread_propaganda give-peer"},
+	"plan_spread_propaganda.go:spBreakSelfHandler":       {"spread_propaganda break-self"},
+	"plan_spread_propaganda.go:spCreateArtifactHandler":  {"spread_propaganda create-artifact"},
+	"plan_spread_propaganda.go:spForfeitStepHandler":     {"spread_propaganda sp-forfeit-step"},
+	"plan_spread_propaganda.go:spDeclineCounterHandler":  {"spread_propaganda sp-decline-counter"},
 }
 
 // heldSiteExempt are sites that need no case, each with the reason. Never a route that
@@ -140,7 +146,6 @@ var heldSiteNotYetCovered = []string{
 	"plan_propose_duel_bouts.go:pduelBoutRespondHandler",
 	"plan_propose_duel_setup.go:pduelElectChampionHandler",
 	"plan_propose_duel_setup.go:pduelSelectStakesHandler",
-	"plan_spread_propaganda.go:spCreateArtifactHandler",
 	"prologue_closing.go:ClosingReady",
 	"shake_up_pay_abandon.go:ShakeUpAnnounce",
 	"shake_up_pay_abandon.go:ShakeUpCommit",
@@ -154,7 +159,7 @@ var heldSiteNotYetCovered = []string{
 // assert.Equal, not LessOrEqual, so the list can only shrink: whoever deletes a line must also
 // lower this, and nobody can put a new site on the list without raising it in the same diff,
 // where a reviewer sees it.
-const heldSiteNotYetCoveredCount = 31
+const heldSiteNotYetCoveredCount = 30
 
 // heldWrappers are functions that open a held transaction on their callers' behalf, so the
 // call to inTx sits in the wrapper and the routes sit one level up. Without this a new Host

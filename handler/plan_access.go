@@ -167,11 +167,21 @@ func requireResolutionActor(
 	playerID int64,
 ) bool {
 	if acts, err := actsForPreparer(ctx, q, plan, playerID); err != nil || !acts {
-		respondLookup(ctx, w, err, http.StatusForbidden,
-			"only the plan's preparer (or a demand's perform-steps winner) can do this")
+		respondLookup(ctx, w, err, http.StatusForbidden, notResolutionActorMsg)
 		return false
 	}
 	return true
+}
+
+const notResolutionActorMsg = "only the plan's preparer (or a demand's perform-steps winner) can do this"
+
+// resolutionActorErr is requireResolutionActor for a move that decides inside the plan's
+// lock: the refusal comes back as an error.
+func resolutionActorErr(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, playerID int64) error {
+	if acts, err := actsForPreparer(ctx, q, plan, playerID); err != nil || !acts {
+		return lookupErr(ctx, err, http.StatusForbidden, notResolutionActorMsg)
+	}
+	return nil
 }
 
 // marChoiceTargetRole returns true if the caller is a non-preparer who the plan
