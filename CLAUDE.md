@@ -35,7 +35,7 @@ than guessing — the `grilling` skill shows how to ask.
   - **Decisions**, before changing direction in UX, visuals, architecture,
     hosting or tests, and for the recurring bug shapes:
     [docs/decisions/](docs/decisions/README.md), with Screen anatomy and
-    ADRs 006–009.
+    ADRs 006–010.
 
   Code cites them by name: `RULINGS, Make War`, `DECISIONS "Asset peeks"`,
   `ADR-008`, "design principle 3".
