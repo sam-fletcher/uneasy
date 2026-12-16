@@ -147,7 +147,15 @@ func TestDecreeMoves_StartDebateSentTwiceOpensItOnce(t *testing.T) {
 // its copy over a join made in between, unseating the joiner and leaving their asset
 // leveraged and their die unspent.
 func TestDecreeMoves_ASlowSecondStartDebateKeepsAJoinMadeInBetween(t *testing.T) {
-	h := newPlanLifecycle(t, 3)
+	// Three requests park behind the held row, more than the shared pool has room for on CI.
+	openTestDB(t)
+	cfg, err := pgxpool.ParseConfig(os.Getenv(testDBURLEnv))
+	require.NoError(t, err)
+	cfg.MaxConns = 8
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	h := newPlanLifecycleOn(t, pool, 3)
 	plan := pdPrepareResolveNoDebate(t, h, 0)
 	preparer := h.preparerIdxFor(plan.ID)
 	joiner := (preparer + 1) % 3
