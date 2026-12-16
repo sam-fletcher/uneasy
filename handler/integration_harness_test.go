@@ -20,6 +20,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"runtime/debug"
 	"net/http/httptest"
 	"os"
 	"strings"
@@ -72,10 +73,15 @@ func countMountedRequests(manager *hub.Manager) func(http.Handler) http.Handler 
 		}
 		strayMu.Lock()
 		defer strayMu.Unlock()
-		harnessStrays = append(harnessStrays, site)
+		harnessStrays = append(harnessStrays, site+"\n"+string(debug.Stack()))
 	})
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// A page's WebSocket lasts for the whole test and sends nothing of a move's.
+			if strings.HasSuffix(r.URL.Path, "/ws") {
+				next.ServeHTTP(w, r)
+				return
+			}
 			inFlight.Add(1)
 			defer inFlight.Add(-1)
 			next.ServeHTTP(w, r)
