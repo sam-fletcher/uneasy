@@ -331,3 +331,23 @@ func TestStoreCloseInTx_SecondCloseAnnouncesNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, h.logBodies("plan.resolved.mar"), 1, "announced once")
 }
+
+// resolvePlan's store is the close, and what follows it cannot undo that. So a reload that
+// fails after the store still announces, with the plan as it was, or the table would hold a
+// resolved plan nobody was told about (Make War, Host Festivity and a fizzled re-aim close
+// this way).
+func TestResolvePlan_AFailedReloadStillAnnounces(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	planID, actorIdx, margs, _ := srMarWithBothSteps(t, h)
+	code, body := h.post(actorIdx, srPath(planID, "break-target"), map[string]any{"marginalia_id": margs[0]})
+	require.Equalf(t, http.StatusOK, code, "break-target: %v", body)
+	plan := planOf(t, h, planID)
+	require.Equal(t, model.PlanResolving, plan.Status, "hide-source is still owed")
+	broken := &failingQuery{pool: h.pool, name: "GetPlanByID"}
+
+	require.NoError(t, resolvePlan(context.Background(), dbgen.New(broken), h.manager, plan, marOutcome))
+
+	require.True(t, broken.ran, "the reload did fail")
+	assert.Equal(t, model.PlanResolved, planOf(t, h, planID).Status, "stored")
+	assert.Len(t, h.logBodies("plan.resolved.mar"), 1, "and announced")
+}

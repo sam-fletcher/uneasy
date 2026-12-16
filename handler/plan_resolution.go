@@ -655,11 +655,12 @@ func storedPlanResult(result string) *string {
 	return &result
 }
 
-// resolvePlan is the one way a plan closes with a result: it stores the result,
-// reloads the plan into *plan, and announces the resolution. Every plan that
-// resolves itself — the shared completion path, Make War's one-step resolve,
-// the liaison, the festivity, a fizzled re-aim — goes through it, so the
-// stored result, the WebSocket event and the action-log line can't drift apart.
+// resolvePlan closes a plan outside a move's own close: it stores the result,
+// reloads the plan into *plan, and announces the resolution, so the stored result,
+// the WebSocket event and the action-log line can't drift apart. Its callers are
+// Make War's one-step resolve, the end of a Host Festivity (inside the festivity's
+// transaction) and a fizzled re-aim. A plan a move finishes closes through
+// storeCloseInTx instead, and Clandestinely Liaise stores its own result.
 //
 // result is "make", "mar", or fizzledOutcome. A fizzled plan keeps a NULL
 // result column (the column only admits make/mar, and no roll was made).
@@ -677,8 +678,9 @@ func resolvePlan(
 	return nil
 }
 
-// announceStoredResolution is the tail of every close, after the result is stored:
-// reload the plan into *plan and announce the resolution. The result is stored, so
+// announceStoredResolution is resolvePlan's tail, after the result is stored (a close
+// inside a move's transaction announces from storeCloseInTx instead): it reloads the
+// plan into *plan and announces the resolution. The result is stored, so
 // the plan is resolved whatever happens next: a failed reload must not skip the
 // announcement, or the table would hold a resolved plan nobody was told about.
 // Announce with the plan as we have it.
@@ -706,9 +708,8 @@ func announceStoredResolution(
 
 // announcePlanResolved tells the clients and the action log that a plan has
 // resolved (or, for a fall-through, been cancelled). resolvePlan is the usual
-// way in; callers that store the result themselves — Exchange Courtiers,
-// which logs its two asset transfers first — or never set one (a cancelled
-// plan) call this directly. The client event carries "" for a fizzled plan, to
+// way in; a caller that stores the result itself (Clandestinely Liaise) or never
+// sets one (a cancelled plan) calls this directly. The client event carries "" for a fizzled plan, to
 // match its NULL result column, so a live client and a reload agree.
 func announcePlanResolved(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan dbgen.Plan, result string,
