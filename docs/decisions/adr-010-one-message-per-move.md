@@ -1,6 +1,6 @@
 # ADR-010: One message for each move
 
-**Status:** Proposed (not built, not yet ruled on)
+**Status:** Accepted by the owner on 2026-12-15. Not built yet: [the build item](../work/next/one-message-for-each-move.md)
 **Date:** 2026-12-15
 
 ## In short
@@ -10,7 +10,7 @@ draws between them, so a player can see a step half done: the plan has closed, b
 yet. Today a hand-kept list in the page says which messages must wait for which, and each new case needs
 another fix.
 
-**The proposal.** The server keeps what a tap has to say until the tap's work is done, then sends it all
+**The decision.** The server keeps what a tap has to say until the tap's work is done, then sends it all
 together.
 
 **What players would notice.** The half steps that come from messages arriving one by one stop: a plan closing
@@ -30,7 +30,8 @@ It doesn't make a tap quicker either: on the live site a tap that changes the st
 
 **What it costs.** One pull request. Nothing new is stored, and it can be undone.
 
-**The question:** build this, or leave things as they are? Leaving it is reasonable: today's fixes work.
+**The choice was** to build this or leave things as they are, which was reasonable too: today's fixes work. The
+owner chose to build it.
 
 ## The rule
 
