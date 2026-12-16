@@ -105,8 +105,9 @@ var closersAllowed = map[string]closerEntry{
 
 	// ── inside a move's transaction ──
 	"lockAndUpdatePlan": {
-		[]string{"closeIfDone"},
-		"updatePlanLocked's own close, after the move's save, under its lock",
+		[]string{"closeIfDone", "storeCloseInTx"},
+		"updatePlanLocked's own close, after the move's save, under its lock: when nothing is owed, " +
+			"or with the outcome the caller's closeRule names",
 	},
 	"closeIfDone": {
 		[]string{"closeInTx"}, "decides whether the plan is finished, on the locked row",

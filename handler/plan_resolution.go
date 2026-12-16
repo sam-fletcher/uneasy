@@ -641,10 +641,11 @@ func closeCompletedInTx(
 	return closed, resultStr, nil
 }
 
-// completionResult is planResultString for the Complete button, where a read that fails must not read
-// as "no roll": only a plan with no roll (pgx.ErrNoRows) falls back to its stored result, and any other
-// error is returned, so it is logged and answered as a 500 and the transaction rolls back. (Elsewhere a
-// failed read of the roll still reads as none: an automatic close then simply does not happen yet.)
+// completionResult is planResultString for a close (the Complete button's and a locked move's), where a
+// read that fails must not read as "no roll": only a plan with no roll (pgx.ErrNoRows) falls back to its
+// stored result, and any other error is returned, so it is logged and answered as a 500 and the
+// transaction rolls back. (Elsewhere, in the closes that are a step of their own, a failed read of the
+// roll still reads as none: the close then simply does not happen yet.)
 func completionResult(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (string, error) {
 	roll, err := q.GetDiceRollByPlanID(ctx, &plan.ID)
 	switch {
@@ -858,7 +859,13 @@ func closeIfDone(
 	if !autoCompletes(h, plan, resData) {
 		return nil, nil
 	}
-	return closeInTx(ctx, tx, h, plan, resData, planResultString(ctx, tx.Q, plan))
+	// A read that fails is the move's failure, never "no outcome": that would save the last
+	// step and leave the plan open, with no Complete button on some plans to finish it.
+	resultStr, err := completionResult(ctx, tx.Q, plan)
+	if err != nil {
+		return nil, err
+	}
+	return closeInTx(ctx, tx, h, plan, resData, resultStr)
 }
 
 // closeInTx closes a resolving plan that readyToAutoComplete passes, through the

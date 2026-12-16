@@ -438,3 +438,12 @@ UPDATE assets SET is_leveraged = FALSE WHERE game_id = $1;
 -- Holds a player's assets still while a transaction validates and then spends them
 -- (a joiner's payments in Make War), so what was checked is what is changed.
 SELECT id FROM assets WHERE owner_id = $1 ORDER BY id FOR UPDATE;
+
+-- name: LockAssetsByIDs :many
+-- Holds the listed assets until the transaction ends and returns them as they stand under
+-- the lock, so a move checks and changes the same rows. Always in id order, the order
+-- LockAssetsByOwner takes them in, so two moves locking several assets cannot deadlock.
+-- The order everywhere is: the plan row, then assets (by id), then marginalia. FOR NO KEY
+-- UPDATE, not FOR UPDATE: a foreign-key insert referencing the asset (a note, a secret,
+-- its news) is not held up.
+SELECT * FROM assets WHERE id = ANY(sqlc.arg(asset_ids)::BIGINT[]) ORDER BY id FOR NO KEY UPDATE;

@@ -200,7 +200,28 @@ func breakAsset(
 // the tear and its announcement calls this through the transaction's queries and
 // announceBreak later; its announcement still waits for the commit, because the
 // transaction's manager is held (tx.go).
+//
+// It locks the asset before it touches the note. The order everywhere is the plan row,
+// then assets (by id), then marginalia (LockAssetsByIDs): tearing the note first and
+// reaching for the asset after (the destroy) deadlocks against a move that holds the
+// asset and tears the same note. A caller that already holds the lock uses
+// breakLockedAssetWrites and saves the round trip.
 func breakAssetWrites(
+	ctx context.Context,
+	q *dbgen.Queries,
+	asset *dbgen.Asset,
+	m *dbgen.Marginalium,
+	by breaker,
+) (destroyed bool, err error) {
+	if _, err = q.LockAssetsByIDs(ctx, []int64{asset.ID}); err != nil {
+		return false, err
+	}
+	return breakLockedAssetWrites(ctx, q, asset, m, by)
+}
+
+// breakLockedAssetWrites is breakAssetWrites for a caller whose transaction already
+// holds the asset's lock (LockAssetsByIDs).
+func breakLockedAssetWrites(
 	ctx context.Context,
 	q *dbgen.Queries,
 	asset *dbgen.Asset,

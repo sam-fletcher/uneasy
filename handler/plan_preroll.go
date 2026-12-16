@@ -84,7 +84,7 @@ func castPlanRoll(
 		ctx,
 		deps,
 		planID,
-		false,
+		neverClose,
 		func(tx *PlanDeps, plan *dbgen.Plan, resData *ResolutionData) error {
 			// The roll's existence is the authority, as in requirePreRollOpen.
 			if rolled, err := planHasRoll(ctx, tx.Q, plan.ID); err != nil {

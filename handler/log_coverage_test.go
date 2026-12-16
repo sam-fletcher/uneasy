@@ -33,14 +33,15 @@ import (
 
 // silentEffects are the calls that change the board without writing the log.
 var silentEffects = map[string]bool{
-	"breakMarginalia":  true,
-	"breakAsset":       true,
-	"takeAssetEffect":  true,
-	"breakAssetWrites": true,
-	"takeAssetWrites":  true,
-	"TearMarginalia":   true,
-	"TransferAsset":    true,
-	"DestroyAsset":     true,
+	"breakMarginalia":        true,
+	"breakAsset":             true,
+	"takeAssetEffect":        true,
+	"breakAssetWrites":       true,
+	"breakLockedAssetWrites": true,
+	"takeAssetWrites":        true,
+	"TearMarginalia":         true,
+	"TransferAsset":          true,
+	"DestroyAsset":           true,
 }
 
 // logCoverageAllowed lists the functions that may call a silent effect without
@@ -50,6 +51,7 @@ var logCoverageAllowed = map[string]string{
 	"asset_effects.go:breakAsset":                  "primitive: posts asset.destroyed via emitAssetDestruction; the actor line is the caller's",
 	"asset_effects.go:takeAssetEffect":             "primitive: transfers and grants secret visibility; the caller words the post",
 	"asset_effects.go:breakAssetWrites":            "primitive: the rows half of breakAsset; announceBreak posts the destruction, the caller words the actor line",
+	"asset_effects.go:breakLockedAssetWrites":      "primitive: breakAssetWrites for a caller that holds the asset's lock; posts as it does",
 	"asset_effects.go:takeAssetWrites":             "primitive: the rows half of takeAssetEffect; the caller words the post",
 	"plan_chronicle_histories.go:chApplyMarEffect": "returns a marEffect whose logLine the callers post after the commit",
 	"plan_spread_rumors_routes.go:takeRumorAsset": "moves the asset only; srCommitTakeConsent posts it with " +
