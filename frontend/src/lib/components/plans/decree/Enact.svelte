@@ -11,20 +11,20 @@
 	import AssetCreationForm from '../../AssetCreationForm.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
-	import type { DecreeScene } from './shared';
+	import { rereadIfRefused, type DecreeScene } from './shared';
 	import { sendingAll, useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
 		ctx,
 		plan,
 		scene,
-		error = $bindable(''),
+		reportFor,
 	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: DecreeScene;
-		/** The panel's error line (ResolvingCard draws it). */
-		error?: string;
+		/** Writes the panel's error line, for the step the request was sent from. */
+		reportFor: () => (text: string) => void;
 	} = $props();
 
 	const gameID = $derived(ctx.gameID);
@@ -44,11 +44,12 @@
 	async function submitEnact(p: Plan) {
 		if (enactBusy) return;
 		if (scene.isMakeEnact && (!resourceName.value.trim() || !resourceMarginalia.value.trim())) {
-			error = `Name the resource ${scene.isPreparer ? 'your' : 'the'} decree creates, with one marginalia.`;
+			reportFor()(`Name the resource ${scene.isPreparer ? 'your' : 'the'} decree creates, with one marginalia.`);
 			return;
 		}
 		enactBusy = true;
-		error = '';
+		const report = reportFor();
+		report('');
 		try {
 			const sent = sendingAll(resourceName, resourceMarginalia);
 			await enactLaw(
@@ -59,7 +60,8 @@
 			sent();
 			onPlansChanged();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not enact the law.';
+			report(e instanceof Error ? e.message : 'Could not enact the law.');
+			rereadIfRefused(e, onPlansChanged);
 		} finally {
 			enactBusy = false;
 		}

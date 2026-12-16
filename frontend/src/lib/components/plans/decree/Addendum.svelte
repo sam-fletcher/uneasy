@@ -12,7 +12,7 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import { resolutionActorID } from '../shared';
 	import type { PlanContext } from '../types';
-	import type { DecreeScene } from './shared';
+	import { rereadIfRefused, type DecreeScene } from './shared';
 	import { useSavedPlanText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 
@@ -20,13 +20,13 @@
 		ctx,
 		plan,
 		scene,
-		error = $bindable(''),
+		reportFor,
 	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: DecreeScene;
-		/** The panel's error line (ResolvingCard draws it). */
-		error?: string;
+		/** Writes the panel's error line, for the step the request was sent from. */
+		reportFor: () => (text: string) => void;
 	} = $props();
 
 	const players = $derived(ctx.players);
@@ -50,7 +50,8 @@
 	async function submitAddendum(p: Plan) {
 		if (addendumBusy || !addendum.value.trim()) return;
 		addendumBusy = true;
-		error = '';
+		const report = reportFor();
+		report('');
 		try {
 			const text = addendum.value.trim();
 			const sent = addendum.sending();
@@ -58,7 +59,8 @@
 			sent();
 			onPlansChanged();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not place addendum.';
+			report(e instanceof Error ? e.message : 'Could not place addendum.');
+			rereadIfRefused(e, onPlansChanged);
 		} finally {
 			addendumBusy = false;
 		}

@@ -10,7 +10,7 @@
 	import { startDebate, type Plan } from '#lib/api/index.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import type { PlanContext } from '../types';
-	import type { DecreeScene } from './shared';
+	import { rereadIfRefused, type DecreeScene } from './shared';
 	import { useSavedPlanText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 
@@ -18,13 +18,13 @@
 		ctx,
 		plan,
 		scene,
-		error = $bindable(''),
+		reportFor,
 	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: DecreeScene;
-		/** The panel's error line (ResolvingCard draws it). */
-		error?: string;
+		/** Writes the panel's error line, for the step the request was sent from. */
+		reportFor: () => (text: string) => void;
 	} = $props();
 
 	const onPlansChanged = $derived(ctx.onPlansChanged);
@@ -39,14 +39,16 @@
 	async function submitStartDebate(p: Plan) {
 		if (debateBusy || !debate.value.trim()) return;
 		debateBusy = true;
-		error = '';
+		const report = reportFor();
+		report('');
 		try {
 			const sent = debate.sending();
 			await startDebate(p.id, debate.value.trim());
 			sent();
 			onPlansChanged();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not open the debate.';
+			report(e instanceof Error ? e.message : 'Could not open the debate.');
+			rereadIfRefused(e, onPlansChanged);
 		} finally {
 			debateBusy = false;
 		}

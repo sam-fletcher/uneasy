@@ -7,7 +7,7 @@
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
-	import type { DecreeScene } from './shared';
+	import { rereadIfRefused, type DecreeScene } from './shared';
 	import { useSavedPlanText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 
@@ -15,13 +15,13 @@
 		ctx,
 		plan,
 		scene,
-		error = $bindable(''),
+		reportFor,
 	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: DecreeScene;
-		/** The panel's error line (ResolvingCard draws it). */
-		error?: string;
+		/** Writes the panel's error line, for the step the request was sent from. */
+		reportFor: () => (text: string) => void;
 	} = $props();
 
 	const onPlansChanged = $derived(ctx.onPlansChanged);
@@ -37,14 +37,16 @@
 	async function submitAmend(p: Plan) {
 		if (amendBusy || !amend.value.trim()) return;
 		amendBusy = true;
-		error = '';
+		const report = reportFor();
+		report('');
 		try {
 			const sent = amend.sending();
 			await amendDecree(p.id, amend.value.trim());
 			sent();
 			onPlansChanged();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not amend the decree.';
+			report(e instanceof Error ? e.message : 'Could not amend the decree.');
+			rereadIfRefused(e, onPlansChanged);
 		} finally {
 			amendBusy = false;
 		}
@@ -52,14 +54,16 @@
 	async function submitSkipAmend(p: Plan) {
 		if (amendBusy) return;
 		amendBusy = true;
-		error = '';
+		const report = reportFor();
+		report('');
 		try {
 			const sent = amend.sending();
 			await skipAmend(p.id);
 			sent();
 			onPlansChanged();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not skip your amendment.';
+			report(e instanceof Error ? e.message : 'Could not skip your amendment.');
+			rereadIfRefused(e, onPlansChanged);
 		} finally {
 			amendBusy = false;
 		}

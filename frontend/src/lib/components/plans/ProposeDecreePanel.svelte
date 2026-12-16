@@ -17,18 +17,18 @@
        decision, so the server records it the instant the roll resolves
        (pdHandler.AutoApplyChoiceOnRoll) and the law-writing sub-flow opens with
        no "pass" click. On a mar the council then amends the body in turn (lowest
-       power first). Finally the signatory places the addendum, which ENACTS the
-       law; the preparer completes (and, on a make, names the resource created).
+       power first). Finally the signatory places the addendum, and the preparer
+       enacts the law (on a make, naming the resource it creates).
 
   The law goes into effect WITH its addendum, so the law row is created
-  server-side only when set-addendum is submitted — not at make-choice. On a
-  make the resource asset is created at that same enactment step.
+  server-side only at enact-law, after it — not at make-choice. On a make the
+  resource asset is created in that same step.
 
   This panel is the frame. Each step's UI lives in `decree/`: PrepForm, CouncilRoster,
   OpenDebate, JoinCouncil, CallRoll,
   Amend, Addendum and Enact. The frame picks the open step, works out the facts several steps
-  read (`decreeScene`, handed to each), and keeps the error line ResolvingCard draws; each
-  step owns the text or picks it types, which are on screen for the whole of the step's life.
+  read (`decreeScene`, handed to each), and keeps the error line ResolvingCard draws, which
+  goes when the step it was said about does; each step owns the text or picks it types, which are on screen for the whole of the step's life.
 -->
 <script lang="ts">
 	import './planPanel.css';
@@ -51,7 +51,7 @@
 	import Amend from './decree/Amend.svelte';
 	import Addendum from './decree/Addendum.svelte';
 	import Enact from './decree/Enact.svelte';
-	import { decreeScene } from './decree/shared';
+	import { decreeScene, decreeStep } from './decree/shared';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
@@ -61,15 +61,22 @@
 	const plans = $derived(ctx.plans);
 	const rollOutcome = $derived(ctx.rollOutcome);
 
-	// The error line ResolvingCard draws; every resolve step writes it.
-	let resError = $state('');
+	const scene = $derived(plan && mode !== 'prep' ? decreeScene(ctx, plan) : null);
+	const step = $derived(plan && scene ? decreeStep(plan.id, scene, viewerOf(ctx)) : '');
+
+	// The error line ResolvingCard draws, kept with the step its request was sent from, so it
+	// goes when the table moves on from that step and stays while it hasn't.
+	let failure = $state({ step: '', text: '' });
+	const resError = $derived(failure.step === step ? failure.text : '');
+	function reportFor() {
+		const from = step;
+		return (text: string) => (failure = { step: from, text });
+	}
 </script>
 
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
-{:else if plan}
-	{@const scene = decreeScene(ctx, plan)}
-
+{:else if plan && scene}
 	<ResolvingCard {plan} {players} error={resError}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 
@@ -88,7 +95,7 @@
 		{#if !scene.councilClosed}
 			<!-- Step 1: the preparer finalizes the decree and opens the debate. -->
 			{#if !scene.debateStarted}
-				<OpenDebate {ctx} {plan} {scene} bind:error={resError} />
+				<OpenDebate {ctx} {plan} {scene} {reportFor} />
 			{:else}
 				<!-- Debate open: the proposed law under discussion, centred: it is what the step is
 				     about (Round 6). -->
@@ -105,7 +112,7 @@
 			     owed (the panel is drawn as them, ctx.currentPlayerID), never one per decider
 			     (round 16). -->
 			{#if scene.debateStarted && scene.canDecide}
-				<JoinCouncil {ctx} {plan} {scene} bind:error={resError} />
+				<JoinCouncil {ctx} {plan} {scene} {reportFor} />
 			{/if}
 			<!-- A joiner who has declined: their own part, settled, beside the copy of the next one (the
 			     roster says it publicly; this is the viewer's own line, as main had it). -->
@@ -116,7 +123,7 @@
 			<!-- Step 4: the signatory closes the debate (only once it's open and
 			     every eligible player has decided). -->
 			{#if scene.amSignatory && scene.debateStarted}
-				<CallRoll {ctx} {plan} {scene} bind:error={resError} />
+				<CallRoll {ctx} {plan} {scene} {reportFor} />
 			{/if}
 
 			<!-- Passing the decree is automatic (the outcome is whatever the dice say), so
@@ -142,18 +149,18 @@
 
 				<!-- Mar amendment chain (sequential, lowest power first). -->
 				{#if rollOutcome === 'mar' && !scene.amendmentsDone}
-					<Amend {ctx} {plan} {scene} bind:error={resError} />
+					<Amend {ctx} {plan} {scene} {reportFor} />
 				{/if}
 
 				<!-- Signatory's addendum (after amendments; required step, comes
 				     immediately before the preparer enacts). -->
 				{#if scene.amendmentsDone && !scene.addendumPlaced && scene.amAddendumActor}
-					<Addendum {ctx} {plan} {scene} bind:error={resError} />
+					<Addendum {ctx} {plan} {scene} {reportFor} />
 				{/if}
 
 				<!-- Enactment (preparer; terminal). -->
 				{#if scene.awaitingEnact && scene.amChoiceActor}
-					<Enact {ctx} {plan} {scene} bind:error={resError} />
+					<Enact {ctx} {plan} {scene} {reportFor} />
 				{/if}
 			</div>
 		{/if}

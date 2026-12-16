@@ -7,19 +7,19 @@
 	import { joinCouncil, declineCouncil, type Plan } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import type { PlanContext } from '../types';
-	import type { DecreeScene } from './shared';
+	import { rereadIfRefused, type DecreeScene } from './shared';
 
 	let {
 		ctx,
 		plan,
 		scene,
-		error = $bindable(''),
+		reportFor,
 	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: DecreeScene;
-		/** The panel's error line (ResolvingCard draws it). */
-		error?: string;
+		/** Writes the panel's error line, for the step the request was sent from. */
+		reportFor: () => (text: string) => void;
 	} = $props();
 
 	const players = $derived(ctx.players);
@@ -39,13 +39,15 @@
 	async function submitJoin(p: Plan) {
 		if (joinBusy || selectedAssetIDs.length !== 1) return;
 		joinBusy = true;
-		error = '';
+		const report = reportFor();
+		report('');
 		try {
 			await joinCouncil(p.id, selectedAssetIDs);
 			selectedAssetIDs = [];
 			onPlansChanged();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not join council.';
+			report(e instanceof Error ? e.message : 'Could not join council.');
+			rereadIfRefused(e, onPlansChanged);
 		} finally {
 			joinBusy = false;
 		}
@@ -54,13 +56,15 @@
 	async function submitDecline(p: Plan) {
 		if (joinBusy) return;
 		joinBusy = true;
-		error = '';
+		const report = reportFor();
+		report('');
 		try {
 			await declineCouncil(p.id);
 			selectedAssetIDs = [];
 			onPlansChanged();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not decline.';
+			report(e instanceof Error ? e.message : 'Could not decline.');
+			rereadIfRefused(e, onPlansChanged);
 		} finally {
 			joinBusy = false;
 		}

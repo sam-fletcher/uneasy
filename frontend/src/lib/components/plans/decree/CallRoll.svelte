@@ -6,19 +6,19 @@
 	import { callRoll, type Plan } from '#lib/api/index.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
-	import type { DecreeScene } from './shared';
+	import { rereadIfRefused, type DecreeScene } from './shared';
 
 	let {
 		ctx,
 		plan,
 		scene,
-		error = $bindable(''),
+		reportFor,
 	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: DecreeScene;
-		/** The panel's error line (ResolvingCard draws it). */
-		error?: string;
+		/** Writes the panel's error line, for the step the request was sent from. */
+		reportFor: () => (text: string) => void;
 	} = $props();
 
 	const onRollCreated = $derived(ctx.onRollCreated);
@@ -28,13 +28,15 @@
 	async function submitCallRoll(p: Plan) {
 		if (callBusy) return;
 		callBusy = true;
-		error = '';
+		const report = reportFor();
+		report('');
 		try {
 			const res = await callRoll(p.id);
 			if (res.roll) onRollCreated(res.roll);
 			onPlansChanged();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not call the roll.';
+			report(e instanceof Error ? e.message : 'Could not call the roll.');
+			rereadIfRefused(e, onPlansChanged);
 		} finally {
 			callBusy = false;
 		}
