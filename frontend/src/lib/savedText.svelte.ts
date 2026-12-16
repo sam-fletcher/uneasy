@@ -61,24 +61,37 @@ function sendKeyStorageKey(textKey: string | null): string | null {
 	return textKey?.startsWith(SAVED_PREFIX) ? SENDKEY_PREFIX + textKey.slice(SAVED_PREFIX.length) : null;
 }
 
-function readSendKey(storageKey: string | null): string | null {
+/** A send key and the words it was made for. The key is reused only for those words: a key left
+ *  in storage by a send that was out when its panel went away, or by another tab's draft,
+ *  must never carry a different message (the server answers a repeated key with the first
+ *  message, so the new one would vanish with no error). The words are stored as a stand-in,
+ *  so the text is not kept twice. */
+interface SendKeyEntry {
+	id: string;
+	words: string;
+}
+
+const wordsSig = (words: string): string => `${words.length}:${scopeHash(words)}`;
+
+function readSendKey(storageKey: string | null): SendKeyEntry | null {
 	if (storageKey == null) return null;
 	try {
 		const raw = store()?.getItem(storageKey) ?? null;
 		if (raw == null) return null;
-		const k = JSON.parse(raw) as { id?: unknown; t?: unknown };
-		if (typeof k.id !== 'string' || typeof k.t !== 'number' || Date.now() - k.t > SAVED_MAX_AGE_MS) return null;
-		return k.id;
+		const k = JSON.parse(raw) as { id?: unknown; w?: unknown; t?: unknown };
+		if (typeof k.id !== 'string' || typeof k.w !== 'string' || typeof k.t !== 'number') return null;
+		if (Date.now() - k.t > SAVED_MAX_AGE_MS) return null;
+		return { id: k.id, words: k.w };
 	} catch {
 		return null;
 	}
 }
 
-function writeSendKey(storageKey: string | null, id: string | null): void {
+function writeSendKey(storageKey: string | null, entry: SendKeyEntry | null): void {
 	if (storageKey == null) return;
 	try {
-		if (id == null) store()?.removeItem(storageKey);
-		else store()?.setItem(storageKey, JSON.stringify({ id, t: Date.now() }));
+		if (entry == null) store()?.removeItem(storageKey);
+		else store()?.setItem(storageKey, JSON.stringify({ id: entry.id, w: entry.words, t: Date.now() }));
 	} catch {
 		// Storage refused: the key lives in memory for as long as the page does.
 	}
@@ -262,7 +275,8 @@ export class SavedText {
 	/** What this holder last set, and under which key. A null text means "nothing of the
 	 *  player's own": the field shows `initial`. `base` is what the text was edited from. */
 	#held = $state.raw<{ key: string | null; text: string | null; base: string } | null>(null);
-	/** The send key of the draft under `key`, kept in memory too for a draft that is not saved. */
+	/** The send key of the draft under `key`, kept in memory too for a draft that is not saved.
+	 *  Every edit passes through `value`, which drops it, so here it is always for the words held. */
 	#sendKey: { key: string | null; id: string } | null = null;
 
 	/**
@@ -297,21 +311,23 @@ export class SavedText {
 	 *  page's own change, not an edit, so the draft keeps the key it was sent under. */
 	restoreSent(text: string, id: string): void {
 		this.#write(text);
-		this.#setSendKey(this.#key(), id);
+		this.#setSendKey(this.#key(), id, text);
 	}
 
 	/**
-	 * The id for sending this draft: the one an earlier send of it made, so a retry after a lost
-	 * answer is the same request, else a new one. It is kept (in storage, so through a reload)
-	 * until the draft is sent for good (`sending()`'s function), thrown away (`clear`), edited
-	 * (the `value` setter) or `forgetSendKey`.
+	 * The id for sending this draft as it reads now: the one an earlier send of THESE words made,
+	 * so a retry after a lost answer is the same request, else a new one. A key made for other
+	 * words is never reused, so a message can't be answered with an older one. It is kept (in
+	 * storage, so through a reload) until the draft is sent for good (`sending()`'s function),
+	 * thrown away (`clear`), edited (the `value` setter) or `forgetSendKey`.
 	 */
 	sendKey(): string {
 		const key = this.#key();
 		const held = this.#sendKey;
 		if (held && held.key === key) return held.id;
-		const id = readSendKey(sendKeyStorageKey(key)) ?? newRequestID();
-		this.#setSendKey(key, id);
+		const stored = readSendKey(sendKeyStorageKey(key));
+		const id = stored && stored.words === wordsSig(this.value) ? stored.id : newRequestID();
+		this.#setSendKey(key, id, this.value);
 		return id;
 	}
 
@@ -320,9 +336,9 @@ export class SavedText {
 		this.#dropSendKey(this.#key());
 	}
 
-	#setSendKey(key: string | null, id: string): void {
+	#setSendKey(key: string | null, id: string, words: string): void {
 		this.#sendKey = { key, id };
-		writeSendKey(sendKeyStorageKey(key), id);
+		writeSendKey(sendKeyStorageKey(key), { id, words: wordsSig(words) });
 	}
 
 	#dropSendKey(key: string | null): void {

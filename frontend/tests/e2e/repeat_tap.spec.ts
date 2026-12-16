@@ -34,7 +34,14 @@ async function seed(players: string[]): Promise<Seeded> {
 	return game;
 }
 
-type Switches = { __lose: number; __losePattern: string; __loseAfter: number; __block: string | null };
+type Switches = {
+	__lose: number;
+	__losePattern: string;
+	__holdLost: boolean;
+	__release: (() => void) | null;
+	__block: string | null;
+	__sockets: WebSocket[];
+};
 
 /** Loses the answer of a POST on request (loseNext), and makes the page deaf to the live events
  *  whose type matches `blind`. Set up before the page loads. */
@@ -43,11 +50,14 @@ async function flakyAnswers(page: Page, blind: string) {
 		const w = window as unknown as Switches;
 		w.__lose = 0;
 		w.__losePattern = '';
-		w.__loseAfter = 0;
+		w.__holdLost = false;
+		w.__release = null;
+		w.__sockets = [];
 		w.__block = blindTo;
 		window.WebSocket = new Proxy(window.WebSocket, {
 			construct(target, args: [string | URL, (string | string[])?]) {
 				const socket = new target(...args);
+				w.__sockets.push(socket);
 				// First listener on the socket, so it runs before the app's own and can stop them.
 				socket.addEventListener('message', (ev) => {
 					if (w.__block && typeof ev.data === 'string' && new RegExp(w.__block).test(ev.data.slice(0, 120))) {
@@ -64,7 +74,8 @@ async function flakyAnswers(page: Page, blind: string) {
 			if (w.__lose > 0 && init?.method === 'POST' && new RegExp(w.__losePattern).test(url)) {
 				w.__lose--;
 				await res.text();
-				await new Promise((done) => setTimeout(done, w.__loseAfter));
+				// Hold the lost answer until the test lets the player see the error.
+				if (w.__holdLost) await new Promise<void>((done) => (w.__release = done));
 				throw new TypeError('Failed to fetch');
 			}
 			return res;
@@ -72,17 +83,27 @@ async function flakyAnswers(page: Page, blind: string) {
 	}, blind);
 }
 
-/** `afterMs` is how long the player waits for an answer that never comes. */
-const loseNext = (page: Page, pattern: RegExp, afterMs = 0) =>
+/** Loses the answer of the next POST to `pattern`; with `hold`, it stays out (the player is waiting, and can
+ *  keep typing) until `releaseLost`. */
+const loseNext = (page: Page, pattern: RegExp, hold = false) =>
 	page.evaluate(
-		([p, wait]) => {
+		([p, h]) => {
 			const w = window as unknown as Switches;
 			w.__losePattern = p as string;
-			w.__loseAfter = wait as number;
+			w.__holdLost = h as boolean;
 			w.__lose = 1;
 		},
-		[pattern.source, afterMs],
+		[pattern.source, hold],
 	);
+
+const releaseLost = async (page: Page) => {
+	await expect.poll(() => page.evaluate(() => !!(window as unknown as Switches).__release)).toBe(true);
+	await page.evaluate(() => (window as unknown as Switches).__release!());
+};
+
+/** Closes the page's sockets: it reconnects, and catches the chat up as it does after a dropped connection. */
+const dropSockets = (page: Page) =>
+	page.evaluate(() => (window as unknown as Switches).__sockets.forEach((ws) => ws.close()));
 
 /** The Idempotency-Key of each POST to `pattern` the page sends, across reloads. */
 function recordKeys(page: Page, pattern: RegExp): (string | undefined)[] {
@@ -290,10 +311,11 @@ test('a chat message typed while a lost send is out has a request of its own', a
 		const chat = page.locator('[aria-label="Chat"]');
 		const box = chat.getByPlaceholder('Write a message…');
 
-		await loseNext(page, /\/api\/tables\/\d+\/posts$/, 1500);
+		await loseNext(page, /\/api\/tables\/\d+\/posts$/, true);
 		await box.fill('the first');
 		await box.press('Enter');
 		await box.fill('the second, typed while it was out');
+		await releaseLost(page);
 		await expect(chat.locator('.error-text')).toContainText('Unsent message: the first');
 		await box.press('Enter');
 		await expect(box).toHaveValue('');
@@ -306,6 +328,105 @@ test('a chat message typed while a lost send is out has a request of its own', a
 				return (feed.posts as { body: string }[]).map((p) => p.body);
 			})
 			.toEqual(expect.arrayContaining(['the first', 'the second, typed while it was out']));
+	} finally {
+		await ctx.close();
+	}
+});
+
+test('a post another player made while the socket was down is not lost when your own answer comes first', async ({
+	browser,
+}) => {
+	const g = await seed(['rt_kim', 'rt_leo']);
+	const { ctx, page } = await playerPage(browser, 'rt_kim', g.game_id, 'scene_post\\.created');
+	// Leo posts while Kim's phone hears nothing of the table.
+	const leo = await browser.newContext({ baseURL: E2E });
+	try {
+		await leo.request.post('/api/dev/login?username=rt_leo');
+		await openPane(page, 'Chat');
+		const chat = page.locator('[aria-label="Chat"]');
+		const box = chat.getByPlaceholder('Write a message…');
+		const res = await leo.request.post(`/api/tables/${g.game_id}/posts`, { data: { body: 'while you were away' } });
+		expect(res.ok()).toBeTruthy();
+
+		await box.fill('and then mine');
+		await box.press('Enter');
+
+		// Both are on screen, in the order they were made, without a reload.
+		const lines = chat.locator('.message');
+		await expect(lines.filter({ hasText: 'while you were away' })).toHaveCount(1);
+		await expect(lines.filter({ hasText: 'and then mine' })).toHaveCount(1);
+		const order = await lines.allInnerTexts();
+		expect(order.findIndex((t) => t.includes('while you were away'))).toBeLessThan(
+			order.findIndex((t) => t.includes('and then mine')),
+		);
+
+		// And the catch-up after the socket comes back does not lose or double either.
+		await dropSockets(page);
+		await expect(lines.filter({ hasText: 'while you were away' })).toHaveCount(1);
+		await expect(lines.filter({ hasText: 'and then mine' })).toHaveCount(1);
+	} finally {
+		await leo.close();
+		await ctx.close();
+	}
+});
+
+test('a message sent again after the player changed who speaks is a new message, not the old one answered', async ({
+	browser,
+}) => {
+	const fixture = await pwRequest.newContext({ baseURL: E2E });
+	const seeded = await fixture.post('/api/dev/seed', {
+		data: { phase: 'main_event', current_row: 3, players: ['rt_max', 'rt_nia', 'rt_oz'] },
+	});
+	const g = (await seeded.json()) as Seeded;
+	track(g.game_id);
+	await fixture.dispose();
+	const { ctx, page } = await playerPage(browser, 'rt_max', g.game_id, 'scene_post\\.created');
+	const keys = recordKeys(page, /\/api\/tables\/\d+\/posts$/);
+	try {
+		// A scene (the focus player's own main character is in it), so the box can speak as a character.
+		const max = g.players.find((p) => p.display_name === 'rt_max')!.id;
+		const assets = (
+			(await (await ctx.request.get(`/api/tables/${g.game_id}/assets`)).json()) as {
+				assets: { id: number; name: string; owner_id: number; is_main_character: boolean }[];
+			}
+		).assets;
+		const mc = assets.find((a) => a.owner_id === max && a.is_main_character)!;
+		const scene = await ctx.request.post(`/api/tables/${g.game_id}/scenes`, {
+			data: {
+				situation: 'A quiet moment.',
+				location_custom: 'The Mill',
+				time_elapsed: 'days',
+				present_peer_ids: [],
+			},
+		});
+		expect(scene.ok(), await scene.text()).toBeTruthy();
+		await page.reload();
+		await openPane(page, 'Chat');
+		const chat = page.locator('[aria-label="Chat"]');
+		const box = chat.getByPlaceholder('Write a message…');
+
+		// As yourself: it lands, and the answer is lost.
+		await loseNext(page, /\/api\/tables\/\d+\/posts$/);
+		await box.fill('well met');
+		await box.press('Enter');
+		await expect(chat.locator('.error-text')).toContainText(OFFLINE);
+
+		// Now speak as the character, and send the same words again.
+		await chat.getByRole('button', { name: /Speaking as/ }).click();
+		await chat.locator('.persona-menu').getByRole('option', { name: mc.name }).click();
+		await expect(box).toHaveValue('well met');
+		await box.press('Enter');
+
+		await expect(chat.locator('.error-text')).toHaveCount(0);
+		await expect.poll(() => keys.length).toBe(2);
+		expect(keys[1], 'a different message: a different request').not.toBe(keys[0]);
+		const feed = await (await ctx.request.get(`/api/tables/${g.game_id}/posts`)).json();
+		const mine = (feed.posts as { body: string; speaking_as_asset_id: number | null }[]).filter(
+			(p) => p.body === 'well met',
+		);
+		expect(mine.map((p) => p.speaking_as_asset_id).sort()).toEqual([null, mc.id].sort());
+		// The one the player just made is on screen under the character.
+		await expect(chat.locator('.message', { hasText: 'well met' }).last()).toContainText(mc.name);
 	} finally {
 		await ctx.close();
 	}

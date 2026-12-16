@@ -499,17 +499,6 @@ describe('the send key', () => {
 			expect(field.sendKey()).toBe(key);
 		});
 
-		it('is edited by the player after the words are back', () => {
-			const { field } = movable('game:chat');
-			field.value = 'first';
-			const key = send(field);
-			field.restoreSent('first', key);
-
-			field.value = 'first, and more';
-
-			expect(field.sendKey()).not.toBe(key);
-		});
-
 		it('is gone when the send succeeded', () => {
 			const { field } = movable('game:chat');
 			field.value = 'first';
@@ -519,6 +508,43 @@ describe('the send key', () => {
 			field.value = 'first';
 
 			expect(field.sendKey()).not.toBe(key);
+		});
+	});
+
+	describe('a key is only for the words it was made for', () => {
+		it('is not reused by a different message when a send that was out writes its key back late', () => {
+			// Alice sends "the first", leaves the table while it is out and comes back, and types "the
+			// second". The first send then fails, and the panel she left puts its key back.
+			const oldPanel = movable('game:chat').field;
+			oldPanel.value = 'the first';
+			const firstKey = oldPanel.sendKey();
+			oldPanel.value = '';
+			const newPanel = movable('game:chat').field;
+			newPanel.value = 'the second';
+
+			oldPanel.restoreSent('the first', firstKey);
+
+			expect(newPanel.sendKey()).not.toBe(firstKey);
+		});
+
+		it('is not reused for another draft of the same field in a second tab, and each tab keeps its own', () => {
+			const a = movable('game:addnote:7').field;
+			const b = movable('game:addnote:7').field;
+			a.value = 'a scar';
+			const keyA = a.sendKey();
+			b.value = 'a debt';
+
+			const keyB = b.sendKey();
+
+			expect(keyB).not.toBe(keyA);
+			expect(a.sendKey()).toBe(keyA);
+			expect(b.sendKey()).toBe(keyB);
+		});
+
+		it('ignores a stored key that records no words (an older build)', () => {
+			writeSaved(keyFor('game:chat'), 'ha');
+			storage.map.set(SENDKEY_PREFIX + '4:9:game:chat', JSON.stringify({ id: 'old-id', t: Date.now() }));
+			expect(movable('game:chat').field.sendKey()).not.toBe('old-id');
 		});
 	});
 
