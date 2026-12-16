@@ -81,11 +81,13 @@ asset and then changes it takes the lock and reads the row from it.
   Complete button.
 
 - **Spread Propaganda and Spread Rumors (step 2, `claude/propaganda-rumors-one-save-989d9a`):** every route of
-  both plans is one locked move, its checks made on the locked row, and `withAutoComplete` is gone. A declined
+  both plans now saves in one locked move, and `withAutoComplete` is gone. The routes this step moved make every
+  check on the locked row. Rumors' `break-target`, `hide-source` and `sr-forfeit-step` were locked already and
+  still check the actor before the lock; the two casts check the preparer before it, who cannot change. A declined
   counter-propaganda closes with a named fizzle (`closeRule{outcome: fizzledOutcome}`). A take request decides
   "from yourself or from someone else" on the locked row, from who owns the rumor's subject there. The rules that
-  came with it: a refused take stays refused (`errTakeRefused`), and an agreement names the assets the page showed
-  (`asset_ids`; a page that sends none agrees to what stands). `stashSecretRumor` was never part of
+  came with it: a refused take stays refused (`errTakeRefused`), and an answer names the assets the page showed
+  (`asset_ids`, else 412; a page that sends none answers what stands). `stashSecretRumor` was never part of
   `sr-counter-rumor`: it runs in `PreparePlan`'s transaction on a row nobody else can see, and only its re-read
   now fails the prepare.
 
