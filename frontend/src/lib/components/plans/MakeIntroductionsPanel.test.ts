@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import { pieceIn } from './pieceTestKit';
 import MakeIntroductionsPanel from './MakeIntroductionsPanel.svelte';
+import { introductionsScene } from './introductions/shared';
 import type { PlanContext } from './types';
 import { copyContext } from '#lib/plans/copyContext.js';
 
@@ -113,6 +114,17 @@ describe('MakeIntroductionsPanel with a perform_steps winner', () => {
 describe('MakeIntroductionsPanel pre-roll naming with a perform_steps winner', () => {
 	it('keeps the naming form with the preparer', () => {
 		expect(renderFor(PREPARER, NAMING)).toContain('Name peers &amp; roll');
+	});
+
+	// The names and the roll are one move, so only the roll ends the naming.
+	it('keeps the form while there is no roll, whatever names the plan carries', () => {
+		const named = { ...NAMING, mi: { peer_count: 1, drafts: [{ id: 'd1', name: 'Lady Vane' }] } };
+		expect(renderFor(PREPARER, named)).toContain('Name peers &amp; roll');
+	});
+
+	it('has no form on a plan past its roll, when the roll is not on the page', () => {
+		const past = { ...MAKE, rollOutcome: null, noWinner: true };
+		expect(renderFor(PREPARER, past)).not.toContain('Name peers');
 	});
 
 	it('shows the winner no form, and no line about the preparer', () => {
@@ -261,6 +273,36 @@ describe('MakeIntroductionsPanel commit marker', () => {
 	it('a legacy-shaped plan with picks but no marker still counts as committed', () => {
 		const body = renderFor(PREPARER, { ...MAKE, marker: {}, noWinner: true, rollActive: true });
 		expect(body).toContain('They arrive');
+	});
+});
+
+// The error line is drawn only while this is what it was when the move was sent
+// (#lib/plans/stepError): it must hold through a reread that changes nothing.
+describe('the step the error line speaks of', () => {
+	const drafts = [
+		{ id: 'd1', name: 'Lady Vane' },
+		{ id: 'd2', name: 'Sir Pell' },
+	];
+	const openStep = (mi: Record<string, unknown>, viewer = PREPARER) =>
+		introductionsScene(
+			{ currentPlayerID: viewer, plans: [], rollActive: false, rollOutcome: null } as unknown as PlanContext,
+			{ id: 9, preparer_id: PREPARER, resolution_data: JSON.stringify({ make_introductions: mi }) } as never,
+		).openStep;
+
+	it('is the newcomer arriving, and moves on once they have', () => {
+		const owed = { peer_count: 2, make_pending: true, drafts };
+		expect(openStep(owed)).toBe('d1');
+		expect(openStep({ ...owed, arrivals: [{ draft_id: 'd1', asset_id: 5 }] })).toBe('d2');
+	});
+
+	it('in a mar is the peer whose fate is open, then every one the viewer still describes', () => {
+		const mar = { peer_count: 2, mar_pending: true, drafts };
+		const first = { draft_id: 'd1', outcome: 'other_retinue', author_player_id: WINNER, done: false };
+		expect(openStep(mar)).toBe('d1');
+		expect(openStep({ ...mar, mar_outcomes: [first] })).toBe('d2');
+		const second = { draft_id: 'd2', outcome: 'broken_arrival', author_player_id: WINNER, done: false };
+		expect(openStep({ ...mar, mar_outcomes: [first, second] }, WINNER)).toBe('d1 d2');
+		expect(openStep({ ...mar, mar_outcomes: [first, { ...second, done: true }] }, WINNER)).toBe('d1');
 	});
 });
 

@@ -32,5 +32,7 @@
 		<ResolvePeer {ctx} {plan} {scene} bind:error />
 	{/if}
 {:else}
-	<AuthorMarginalia {ctx} {plan} {scene} bind:error />
+	{#each scene.myAuthorDrafts as d (d.id)}
+		<AuthorMarginalia {ctx} {plan} {scene} draft={d} bind:error />
+	{/each}
 {/if}

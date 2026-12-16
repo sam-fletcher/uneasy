@@ -283,6 +283,12 @@ const CASES: Array<[string, Case[]]> = [
 				label: 'name the new peers',
 			},
 			{
+				// The names and the roll are one move: names already on the plan don't end the step.
+				step: 'every peer recorded, no dice yet',
+				plan: plan('make_introductions', { make_introductions: { peer_count: 1, drafts: [{ id: 'a', name: 'A' }] } }),
+				label: 'name the new peers',
+			},
+			{
 				step: 'the arrivals of a make',
 				plan: plan('make_introductions', {
 					choice_auto_applied: true,

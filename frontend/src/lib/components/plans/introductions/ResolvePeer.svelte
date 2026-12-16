@@ -20,6 +20,7 @@
 	import { MI_MAR_OPTIONS, type IntroductionsScene } from './shared';
 	import { sendingAll, useSavedPlanText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
+	import { isRefusal } from '#lib/plans/stepError.js';
 
 	let {
 		ctx,
@@ -42,9 +43,18 @@
 	const d = $derived(scene.unresolvedDrafts[0]);
 	const usedOutcomes = $derived(scene.usedOutcomes);
 
+	// What is picked here is for the newcomer in front. However another comes to be there (this
+	// one settled here, in another tab, or learnt by the reread after a refusal) the picks start
+	// over: a pick made for one is never sent for another. (A `$derived` can be assigned, and is
+	// made again when what it reads changes.)
+	const peerID = $derived(d?.id);
+	function blankFor<T>(_peer: string | undefined, blank: T): T {
+		return blank;
+	}
+
 	// The chip the preparer tapped is only honoured while it is still free, which
 	// also moves the selection off a just-used default.
-	let marPicked = $state('other_retinue');
+	let marPicked = $derived(blankFor(peerID, 'other_retinue'));
 	const marOutcome = $derived(
 		usedOutcomes.has(marPicked) ? (MI_MAR_OPTIONS.find((o) => !usedOutcomes.has(o.key))?.key ?? marPicked) : marPicked,
 	);
@@ -56,7 +66,7 @@
 	);
 	// Why the last tapped, already-used chip is unavailable (aria-disabled chips
 	// stay tappable so the reason shows on touch — style guide).
-	let usedNotice = $state('');
+	let usedNotice = $derived(blankFor(peerID, ''));
 	function pickOutcome(key: string) {
 		if (usedOutcomes.has(key)) {
 			const label = MI_MAR_OPTIONS.find((o) => o.key === key)?.label ?? key;
@@ -66,7 +76,7 @@
 		usedNotice = '';
 		marPicked = key;
 	}
-	let marTargetPlayer = $state<number | null>(null);
+	let marTargetPlayer = $derived(blankFor<number | null>(peerID, null));
 	// Broken journey's two texts, per peer.
 	const marText = useSavedPlanText(
 		() => ctx,
@@ -103,13 +113,18 @@
 			}
 			const sent = sendingAll(marText, marJourneyText);
 			await introductionsMar(plan.id, params);
-			marPicked = 'other_retinue';
-			usedNotice = '';
-			marTargetPlayer = null;
+			// Taken: the button must not stay live if the page still shows this newcomer. If it
+			// has moved on already, what is picked now is the next one's.
+			if (d?.id === draftID) {
+				marPicked = 'other_retinue';
+				usedNotice = '';
+				marTargetPlayer = null;
+			}
 			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not resolve peer.';
+			if (isRefusal(e)) onPlansChanged();
 		} finally {
 			marBusy = false;
 		}

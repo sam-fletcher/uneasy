@@ -120,10 +120,15 @@ func breakerFor(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, actorID
 	if err != nil {
 		return ownBreak(actorID), err
 	}
-	if winner != 0 && winner != plan.PreparerID && winner == actorID {
-		return breaker{Player: plan.PreparerID, ChosenBy: winner}, nil
+	return breakerWith(plan, winner, actorID), nil
+}
+
+// breakerWith is breakerFor with the plan's perform_steps winner (0 for none) already read.
+func breakerWith(plan *dbgen.Plan, standIn, actorID int64) breaker {
+	if standIn != 0 && standIn != plan.PreparerID && standIn == actorID {
+		return breaker{Player: plan.PreparerID, ChosenBy: standIn}
 	}
-	return ownBreak(actorID), nil
+	return ownBreak(actorID)
 }
 
 // breakerShown is breakerFor for announcing an effect already committed, when

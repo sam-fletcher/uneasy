@@ -292,7 +292,7 @@ func TestPlanLifecycle_ExchangeCourtiers_MessyBreakRestricted(t *testing.T) {
 
 // TestPlanLifecycle_MakeIntroductions_NamingThenRoll exercises MI's pre-roll
 // peer-naming step and the make step's arrivals: prepare → resolve (no roll
-// yet) → /create-peer ×N → /finalize-peers → roll → make-choice →
+// yet) → /finalize-peers {names} → roll → make-choice →
 // /introductions-arrival ×N → complete. Regression-guards the deferred-roll
 // behavior added when the missing peer-naming UI was filled in, and the
 // draft-peer rule that naming creates nothing (D4) — the assets appear only as
@@ -314,20 +314,13 @@ func TestPlanLifecycle_MakeIntroductions_NamingThenRoll(t *testing.T) {
 	roll := h.resolveAndCast(plan.ID)
 	assert.Nil(t, roll, "MI should not create the roll on kickoff")
 
-	// Name the two peers.
-	createPath := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/create-peer"
-	for i, name := range []string{"Alice", "Bob"} {
-		code, body := h.post(0, createPath, map[string]any{"narration": "The old order crumbles.", "name": name})
-		require.Equalf(t, http.StatusCreated, code, "create-peer[%d]: %v", i, body)
-	}
-
-	// Trying a third peer should 409 (peer_count exceeded).
-	code, _ := h.post(0, createPath, map[string]any{"narration": "The old order crumbles.", "name": "Carol"})
-	assert.Equal(t, http.StatusConflict, code, "third create-peer should 409")
-
-	// Finalize → roll is created.
+	// Naming one peer too few is refused and casts nothing.
 	finalizePath := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/finalize-peers"
-	code, body := h.post(0, finalizePath, nil)
+	code, body := h.post(0, finalizePath, miNames("Alice"))
+	require.Equalf(t, http.StatusBadRequest, code, "one name of two: %v", body)
+
+	// Name both → the roll is created.
+	code, body = h.post(0, finalizePath, miNames("Alice", "Bob"))
 	require.Equalf(t, http.StatusCreated, code, "finalize-peers: %v", body)
 	rollMap, _ := body["roll"].(map[string]any)
 	require.NotNil(t, rollMap, "finalize-peers should return a roll")

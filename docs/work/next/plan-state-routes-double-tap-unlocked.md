@@ -76,9 +76,7 @@ asset and then changes it takes the lock and reads the row from it.
   row state (not two), and a Complete's wrap line now reads before the lines of the plan the close starts next
   (only an Explosive Finale's row 13 starts a plan straight off a close). `autoCompleteIfDone` stays, as the repair for
   plans already stranded. **Left of step 1:** `maybeAutoComplete`'s callers, which are steps 4
-  and 5 (the allowlist says which step each belongs to). **A plan the arrival route strands stays stranded** until
-  step 5: a repeated arrival is refused ("already arrived") before anything could repair it, and its panel has no
-  Complete button.
+  and 5 (the allowlist says which step each belongs to).
 
 - **Spread Propaganda and Spread Rumors (step 2, `claude/propaganda-rumors-one-save-989d9a`):** every route of
   both plans now saves in one locked move, and `withAutoComplete` is gone. The routes this step moved make every
@@ -136,8 +134,7 @@ are listed in `plan_saves_guard_test.go`, each with its step.
    roll's settling and the last duel bout; PR 2b did `CompletePlan`, Make Introductions' mar and marginalia routes
    and Spread Rumors' lapse tail (above). `autoCompleteIfDone` stays, as the repair for plans already stranded at
    the deploy. The callers that stay on `maybeAutoComplete`/`finalizePlanResolution`, with their step, are the
-   allowlist in `plan_closers_guard_test.go`: Make Introductions' arrival (step 5: its transaction takes no plan
-   lock at all, so the close cannot move in before the lock does), Propose Decree and Make Demands. "Make War's
+   allowlist in `plan_closers_guard_test.go`: Propose Decree and Make Demands. "Make War's
    tally" closes a war, not a plan: it is step 6. **The last of steps 4 and 5 also removes `respondChoiceErr`'s
    `autoCompleteIfDone`:** until then a route that saves and then closes can strand a plan.
 2. **Spread Propaganda and Spread Rumors: done** (above). Left as they are: `break-target`, `hide-source` and
@@ -147,8 +144,9 @@ are listed in `plan_saves_guard_test.go`, each with its step.
 4. **Make Demands:** `demand-leverage`, `demand-retarget`, `draft-choice`, `counter-demand`.
    `counter-demand` moves other plans' rows (`ShiftRowOrderAtOrAfter`), so it is the one move that needs more
    than one lock in a transaction, with a written lock order.
-5. **Propose Decree** (`start-debate`, `amend-decree`, `skip-amend`, `set-addendum`, `enact-law`) and Make
-   Introductions' `create-peer` and re-aim helpers: lost text and counters, and `enact-law` creates a law.
+5. **Propose Decree** (`start-debate`, `amend-decree`, `skip-amend`, `set-addendum`, `enact-law`): lost text
+   and counters, and `enact-law` creates a law. Make Introductions' half of this step is done: `finalize-peers`
+   takes every name (`create-peer` is gone), and `introductions-arrival` is a locked move that closes the plan.
 6. **Make War** `propose-peace` and `vote-peace` (they write their own tables, not `resolution_data`, so a check
    on `saveResolutionData` never sees them; votes are upserts, but two last votes can both tally and both
    close), `reaim` and `PreparePlan`.

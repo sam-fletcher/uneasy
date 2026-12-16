@@ -111,11 +111,9 @@ func TestWaitingOn_MakeIntroductions_PerformStepsWinnerIsNamed(t *testing.T) {
 	})
 
 	base := "/api/plans/" + strconv.FormatInt(plan.ID, 10)
-	// Naming the peers is create-peer: still the preparer's, with no roll open yet.
+	// Naming the peers (which casts the dice) is still the preparer's.
 	h.assertWaitees("naming the peers", model.RowStatePlanResolving, preparer)
-	code, body := h.post(preparerIdx, base+"/create-peer", map[string]any{"name": "Demander's pick"})
-	require.Equalf(t, http.StatusCreated, code, "create-peer: %v", body)
-	code, body = h.post(preparerIdx, base+"/finalize-peers", nil)
+	code, body := h.post(preparerIdx, base+"/finalize-peers", miNames("Demander's pick"))
 	require.Equalf(t, http.StatusCreated, code, "finalize-peers: %v", body)
 	rollMap, _ := body["roll"].(map[string]any)
 	require.NotNil(t, rollMap)

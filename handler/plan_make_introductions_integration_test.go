@@ -49,13 +49,12 @@ func miToMar(t *testing.T, h *planLifecycle, peerCount int) (planID int64, prepa
 	h.jumpToRow(*plan.RowNumber)
 	require.Nil(t, h.resolve(plan.ID), "MI defers its roll until peers are named")
 
-	createPath := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/create-peer"
+	names := make([]string, peerCount)
 	for i := range peerCount {
-		code, body := h.post(preparerIdx, createPath, map[string]any{"name": "Newcomer " + strconv.Itoa(i)})
-		require.Equalf(t, http.StatusCreated, code, "create-peer[%d]: %v", i, body)
+		names[i] = "Newcomer " + strconv.Itoa(i)
 	}
 	finalizePath := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/finalize-peers"
-	code, body := h.post(preparerIdx, finalizePath, nil)
+	code, body := h.post(preparerIdx, finalizePath, miNames(names...))
 	require.Equalf(t, http.StatusCreated, code, "finalize-peers: %v", body)
 	rollMap, _ := body["roll"].(map[string]any)
 	require.NotNil(t, rollMap)
@@ -66,6 +65,9 @@ func miToMar(t *testing.T, h *planLifecycle, peerCount int) (planID int64, prepa
 
 	return plan.ID, preparerIdx, miDraftsOf(t, h, plan.ID)
 }
+
+// miNames is finalize-peers' request body.
+func miNames(names ...string) map[string]any { return map[string]any{"names": names} }
 
 // miDraftsOf reads a plan's drafts straight out of resolution_data.
 func miDraftsOf(t *testing.T, h *planLifecycle, planID int64) []game.DraftPeer {
@@ -93,7 +95,7 @@ func miAssetNamed(t *testing.T, h *planLifecycle, name string) *dbgen.Asset {
 
 // TestMakeIntroductions_PerformStepsWinnerNamesPeers proves a Make Demands
 // perform_steps win is post-roll only: the preparer still names the peers and
-// rolls (the winner is locked out of create-peer and finalize-peers, and the
+// rolls (the winner is locked out of finalize-peers, and the
 // Waiting On bar names the preparer), and the winner takes over the arrival
 // form once the roll has landed. The keep_assets win routes the peer into the
 // demander's retinue when they arrive.
@@ -120,22 +122,19 @@ func TestMakeIntroductions_PerformStepsWinnerNamesPeers(t *testing.T) {
 		game.DemandOptionKeepAssets:   h.tg.Players[demanderIdx].ID,
 	})
 
-	createPath := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/create-peer"
 	finalizePath := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/finalize-peers"
 
-	// Naming is the pre-roll step: the winner is locked out of it...
-	code, body := h.post(demanderIdx, createPath, map[string]any{"name": "Demander's pick"})
+	// Naming (which casts the dice) is the pre-roll step: the winner is locked out of it...
+	code, body := h.post(demanderIdx, finalizePath, miNames("Demander's pick"))
 	require.Equalf(t, http.StatusForbidden, code,
 		"perform_steps is post-roll only: the winner must not name peers: %v", body)
-	code, body = h.post(demanderIdx, finalizePath, nil)
-	require.Equalf(t, http.StatusForbidden, code,
-		"the winner must not finalize (and so trigger the roll): %v", body)
+	assert.Zero(t, h.rollCount(plan.ID), "a refused naming casts no dice")
 	// ...and the bar names the preparer, not the winner.
 	h.assertWaitees("naming is the preparer's, even with a perform_steps winner",
 		model.RowStatePlanResolving, h.tg.Players[preparerIdx].ID)
 
 	// The preparer names the peer and rolls.
-	code, body = h.post(preparerIdx, createPath, map[string]any{"name": "Demander's pick"})
+	code, body = h.post(preparerIdx, finalizePath, miNames("Demander's pick"))
 	require.Equalf(t, http.StatusCreated, code, "preparer should name peers: %v", body)
 
 	drafts := miDraftsOf(t, h, plan.ID)
@@ -143,8 +142,6 @@ func TestMakeIntroductions_PerformStepsWinnerNamesPeers(t *testing.T) {
 	assert.Nil(t, miAssetNamed(t, h, "Demander's pick"), "naming a peer must not create an asset")
 
 	// Roll a make and bring them in through the arrival form.
-	code, body = h.post(preparerIdx, finalizePath, nil)
-	require.Equalf(t, http.StatusCreated, code, "finalize-peers: %v", body)
 	rollMap, _ := body["roll"].(map[string]any)
 	require.NotNil(t, rollMap)
 	h.forceRoll(int64(rollMap["id"].(float64)), "make", 0)
@@ -541,26 +538,22 @@ func TestMakeIntroductions_Arrival_RequiresMarginalia(t *testing.T) {
 	h.jumpToRow(*plan.RowNumber)
 	require.Nil(t, h.resolve(plan.ID))
 
-	createPath := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/create-peer"
-	code, body := h.post(preparerIdx, createPath, map[string]any{"name": "Nameless Hopeful"})
-	require.Equalf(t, http.StatusCreated, code, "create-peer: %v", body)
-
 	arrivalPath := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/introductions-arrival"
-	drafts := miDraftsOf(t, h, plan.ID)
-	require.Len(t, drafts, 1)
 
-	// Before the make step there is nothing to arrive into.
-	code, _ = h.post(preparerIdx, arrivalPath, map[string]any{
-		"draft_id": drafts[0].ID, "name": drafts[0].Name, "marginalia": "too early",
+	// Before the dice there is no newcomer to arrive.
+	code, _ := h.post(preparerIdx, arrivalPath, map[string]any{
+		"draft_id": "nobody", "name": "Nameless Hopeful", "marginalia": "too early",
 	})
 	assert.Equal(t, http.StatusConflict, code, "arrival before the roll should 409")
 
 	finalizePath := "/api/plans/" + strconv.FormatInt(plan.ID, 10) + "/finalize-peers"
-	code, body = h.post(preparerIdx, finalizePath, nil)
+	code, body := h.post(preparerIdx, finalizePath, miNames("Nameless Hopeful"))
 	require.Equalf(t, http.StatusCreated, code, "finalize-peers: %v", body)
 	rollMap, _ := body["roll"].(map[string]any)
 	require.NotNil(t, rollMap)
 	h.forceRoll(int64(rollMap["id"].(float64)), "make", 0)
+	drafts := miDraftsOf(t, h, plan.ID)
+	require.Len(t, drafts, 1)
 
 	// A blank arrival is refused outright.
 	code, _ = h.post(preparerIdx, arrivalPath, map[string]any{
@@ -706,9 +699,7 @@ func TestMakeIntroductions_Make_MarginaliaRouteKeepsItsOldRefusal(t *testing.T) 
 	h.jumpToRow(*plan.RowNumber)
 	require.Nil(t, h.resolve(plan.ID))
 	base := "/api/plans/" + strconv.FormatInt(plan.ID, 10)
-	code, body := h.post(preparerIdx, base+"/create-peer", map[string]any{"name": "Newcomer 0"})
-	require.Equalf(t, http.StatusCreated, code, "create-peer: %v", body)
-	code, body = h.post(preparerIdx, base+"/finalize-peers", nil)
+	code, body := h.post(preparerIdx, base+"/finalize-peers", miNames("Newcomer 0"))
 	require.Equalf(t, http.StatusCreated, code, "finalize-peers: %v", body)
 	rollMap, _ := body["roll"].(map[string]any)
 	require.NotNil(t, rollMap)

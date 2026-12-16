@@ -19,3 +19,7 @@ Each is `moveKey` and `claimMove`/`recordMove` in its transaction, a new `moveKi
 page's `sendKey` on its form and the `keyedPost` header, and the same tests as `repeat_tap_integration_test.go`
 (`dropRequest` with `inTx` at every query, two copies at once, a deliberate repeat). Creating a table has no draft to
 hang a key on (`SavedText` is per seat and a new table has none), so it needs its own place to keep the key.
+
+A roll's cast is not doubled by a second tap, but has the same lost answer: while the socket is silent, the retry is
+refused as already cast, above a form that stays until the page reconnects or reloads. Every plan that
+casts has it, Make Introductions' `finalize-peers` included.

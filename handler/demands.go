@@ -39,10 +39,15 @@ func AssetRecipientForPlan(
 	if err != nil {
 		return 0, err
 	}
-	if winner, ok := winners[game.DemandOptionKeepAssets]; ok && winner != 0 {
-		return winner, nil
+	return assetRecipient(plan, winners), nil
+}
+
+// assetRecipient is AssetRecipientForPlan with the plan's demand winners already read.
+func assetRecipient(plan *dbgen.Plan, winners map[string]int64) int64 {
+	if winner := winners[game.DemandOptionKeepAssets]; winner != 0 {
+		return winner
 	}
-	return plan.PreparerID, nil
+	return plan.PreparerID
 }
 
 // performStepsWinner returns the player who holds the perform_steps option of a
