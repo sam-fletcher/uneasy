@@ -750,6 +750,63 @@ for (const afterFirstTake of [false, true]) {
 	});
 }
 
+// Every claimant's picker stays on screen while another claimant takes theirs: the row state then names the next
+// claim, and nobody's place is thrown away. The page once counted a new claim as a new step and opened the war's
+// panel at its top, from 191px down at this size.
+test('a claimant choosing spoils keeps their place when the other claimant takes theirs (375x667)', async ({
+	browser,
+}) => {
+	const g = await seedWarGame(browser, { width: 375, height: 667 });
+	track(g.gameID);
+	await warAtCostRow(g, { joins: [['carol', 2]], faces: { alice: 2, bob: 3, carol: 1 } });
+	const spare = ['holding', 'resource', 'artifact'];
+	for (let guard = 0; guard < 6 && (await frontPayer(g)) !== 'alice'; guard++) {
+		const cost = (await warState(g)).outstanding_costs[0];
+		const who = (['bob', 'carol'] as const).find((w) => g.ids[w] === cost.payer_id)!;
+		const a = await assetNamed(g, `${who}'s ${spare.shift()}`);
+		const res = await g.ctx[who].request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+			data: { opponent_id: cost.opponent_id, choice: 'break_asset', marginalia_id: a.marginalia[0].id },
+		});
+		expect(res.ok(), await res.text()).toBeTruthy();
+	}
+	const sur = await g.ctx.alice.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+		data: {
+			opponent_id: g.ids.bob,
+			choice: 'break_asset',
+			surrender: true,
+			marginalia_id: (await assetNamed(g, "alice's holding")).marginalia[0].id,
+		},
+	});
+	expect(sur.ok(), await sur.text()).toBeTruthy();
+	const { row_state: rowState } = await (await g.ctx.alice.request.get(`/api/tables/${g.gameID}/state`)).json();
+	const claims = (await warState(g)).open_claims;
+	const named = claims.find((c) => c.id === rowState.claim_id)!;
+	const firstWho = WHO.find((n) => g.ids[n] === named.claimant_id)!;
+	const lastWho = WHO.find((n) => n !== 'alice' && n !== firstWho)!;
+	const page = await g.ctx[lastWho].newPage();
+	await visitTable(page, g.gameID);
+	await page.locator('.card', { hasText: "alice's artifact" }).getByRole('checkbox').click();
+	await expect(page.getByRole('button', { name: 'Take', exact: true })).toBeEnabled();
+
+	// The claimant has read down the picker.
+	const panel = page.locator('.scene-panel');
+	const scrolled = await panel.evaluate((el) => {
+		el.scrollTop = Math.floor((el.scrollHeight - el.clientHeight) / 2);
+		return Math.round(el.scrollTop);
+	});
+	expect(scrolled, 'the picker is longer than the screen').toBeGreaterThan(50);
+
+	const first = await g.ctx[firstWho].request.post(`/api/plans/${g.planID}/take-surrender-asset`, {
+		data: { surrendered_id: g.ids.alice, asset_id: (await assetNamed(g, "alice's resource")).id },
+	});
+	expect(first.ok(), await first.text()).toBeTruthy();
+	// The other claimant's take reaches this page; their row state names this player's claim.
+	await expect(page.locator('.war-area')).toBeVisible();
+	await page.waitForTimeout(1500);
+	await painted(page);
+	expect(await panel.evaluate((el) => Math.round(el.scrollTop)), 'still where they were reading').toBe(scrolled);
+});
+
 // A delay vote's last face closes it: the war gets its row and the turn passes on.
 for (const { late, socket } of SOCKETS) {
 	test(`the last face of a war's delay vote: the vote, then the next step, at every seat${socket}`, async ({
