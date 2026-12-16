@@ -449,8 +449,8 @@ export function requestTakeConsent(
  * On agree the choices are committed and the assets transfer; on disagree
  * nothing happens and the aggressor returns to the option picker.
  *
- * assetIDs are the assets the request showed: the server refuses an agreement to
- * a request that has since been replaced (409).
+ * assetIDs are the assets the request showed: the server refuses either answer to
+ * a request that has since been replaced (412).
  */
 export function respondTakeConsent(planID: number, agree: boolean, assetIDs: number[]): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/respond-take-consent`, {
