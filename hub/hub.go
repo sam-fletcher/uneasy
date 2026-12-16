@@ -147,14 +147,14 @@ func (m *Manager) noteStray(noRequest bool) {
 	slog.Warn("hub: a move's message was sent outside its request", "site", site)
 }
 
-// strayCaller is the first frame outside this package: the code that sent.
+// strayCaller is the first frame outside this package's own code: the code that sent.
 func strayCaller() string {
 	pcs := make([]uintptr, 16)
 	n := runtime.Callers(3, pcs)
 	frames := runtime.CallersFrames(pcs[:n])
 	for {
 		f, more := frames.Next()
-		if !strings.HasPrefix(f.Function, "uneasy/hub.") {
+		if !strings.HasPrefix(f.Function, "uneasy/hub.") || strings.HasSuffix(f.File, "_test.go") {
 			return fmt.Sprintf("%s:%d", f.File, f.Line)
 		}
 		if !more {

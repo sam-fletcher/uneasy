@@ -85,3 +85,60 @@ func TestRouteTable_MatchesRecordedList(t *testing.T) {
 		})
 	}
 }
+
+// The WebSocket is the one /api route that does not join the outbox: it sends nothing of a move's
+// (the hub's typing and drafts skip the outbox by design, hub/outbox.go), and it must run outside
+// every per-request middleware. Every other /api route, a GET too, goes through handler.JoinOutbox,
+// which is outside the plan announcer: a route that bypassed it could send a move's messages one by
+// one, or the announcer's news alone (ADR-010).
+const webSocketRoute = "GET /api/tables/{id}/ws"
+
+// routesMissingTheOutbox is the lines of routeList whose route sends outside the outbox: no
+// JoinOutbox in its middleware, or JoinOutbox inside the plan announcer.
+func routesMissingTheOutbox(lines []string) []string {
+	var bad []string
+	for _, line := range lines {
+		route, chain, _ := strings.Cut(line, " | ")
+		if !strings.Contains(route, " /api/") || route == webSocketRoute {
+			continue
+		}
+		mws := strings.Split(chain, " > ")
+		join, announce := -1, -1
+		for i, mw := range mws {
+			switch mw {
+			case "handler.JoinOutbox":
+				join = i
+			case "handler.announcePlanChanges":
+				announce = i
+			}
+		}
+		if join < 0 || (announce >= 0 && announce < join) {
+			bad = append(bad, route)
+		}
+	}
+	return bad
+}
+
+func TestEveryAPIRouteJoinsTheOutbox(t *testing.T) {
+	for _, devMode := range []bool{false, true} {
+		t.Setenv("UNEASY_DEV", map[bool]string{false: "", true: "1"}[devMode])
+		r := setupRouter(slog.Default(), &db.Store{}, hub.NewManager(), devMode, false, "", "", "", "", "")
+		lines := routeList(t, r)
+		require.NotEmpty(t, lines)
+		require.Empty(t, routesMissingTheOutbox(lines), "these routes can send without going through the outbox")
+	}
+
+	// Each way a later session might get a route past it, by accident, fails.
+	const base = "chi.RequestID > middleware.EnsureSession > chi.Timeout > middleware.BodyLimit"
+	for name, line := range map[string]string{
+		"a route outside the group":      "POST /api/new | chi.RequestID > middleware.EnsureSession",
+		"no middleware at all":           "POST /api/new",
+		"a GET that could send":          "GET /api/new | " + base + " > handler.announcePlanChanges",
+		"inside the plan announcer":      "POST /api/new | " + base + " > handler.announcePlanChanges > handler.JoinOutbox",
+		"another middleware by its name": "POST /api/new | " + base + " > handler.JoinOutboxForSome",
+	} {
+		require.Equal(t, []string{strings.Split(line, " | ")[0]}, routesMissingTheOutbox([]string{line}), name)
+	}
+	require.Empty(t, routesMissingTheOutbox(nil))
+	require.Empty(t, routesMissingTheOutbox([]string{webSocketRoute + " | chi.RequestID > middleware.EnsureSession"}))
+}
