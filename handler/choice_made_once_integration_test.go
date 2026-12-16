@@ -666,25 +666,6 @@ func TestChoiceMadeOnce_AFailureLeavesNothingAndTheRetryWorks(t *testing.T) {
 	require.Equal(t, model.PlanResolved, mustPlan(t, h, plan.ID).Status)
 }
 
-// A server that stops between the choice's save and the plan's close leaves a choice made on a
-// plan that is still resolving. The player's next tap is refused as already made, and still
-// closes the plan: a bare refusal would leave it for good.
-func TestChoiceMadeOnce_ARetryAfterAStopBeforeTheCloseClosesThePlan(t *testing.T) {
-	h := newPlanLifecycle(t, 3)
-	ctx := context.Background()
-	plan, _, target, _, _ := ecToMarWithRequest(t, h)
-
-	code, body := choiceCall(h, target, plan.ID, "mar", "forfeit")()
-	require.Equalf(t, http.StatusOK, code, "forfeit: %v", body)
-	require.Equal(t, model.PlanResolved, mustPlan(t, h, plan.ID).Status)
-	// What the stop leaves: the choice saved, the plan not closed.
-	_, err := h.pool.Exec(ctx, "UPDATE plans SET status = 'resolving', result = NULL WHERE id = $1", plan.ID)
-	require.NoError(t, err)
-
-	requireRefused(t, choiceCall(h, target, plan.ID, "mar", "forfeit"))
-	require.Equal(t, model.PlanResolved, mustPlan(t, h, plan.ID).Status, "the refused retry closed the plan")
-}
-
 // ── What must still be able to finish ────────────────────────────────────────
 
 // A Make Demands winner who performs the preparer's steps makes the choice; the preparer is locked

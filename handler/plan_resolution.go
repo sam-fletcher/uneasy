@@ -300,7 +300,7 @@ func MakeChoice(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			body.Choices,
 		)
 		if err != nil {
-			respondChoiceErr(w, r, deps, plan.ID, err)
+			respondChoiceErr(w, r, err)
 			return
 		}
 		plan = &locked
@@ -469,20 +469,7 @@ func choiceAlreadyMade(h PlanHandler, rd *ResolutionData) bool {
 
 // respondChoiceErr answers a choice that failed under the plan's lock: a refusal that is
 // an *httpError says so, anything else is a 500.
-//
-// A choice refused as already made first closes the plan if nothing is owed. It is the
-// repair for a plan stranded before the close moved into the choice's own transaction
-// (closeIfDone): a server that stopped between the choice's save and the plan's close left
-// a plan whose choice is made and which nobody can finish, and the retry the player's next
-// tap sends is the only thing that comes back to it. A bare 409 would leave it stranded.
-// If that close fails the answer is a 500, so the client retries.
-func respondChoiceErr(w http.ResponseWriter, r *http.Request, deps *PlanDeps, planID int64, err error) {
-	if errors.Is(err, errChoiceAlreadyMade) {
-		if cerr := autoCompleteIfDone(r.Context(), deps.Q, deps.Manager, planID); cerr != nil {
-			respondInternalErr(w, r, "could not auto-complete plan", cerr)
-			return
-		}
-	}
+func respondChoiceErr(w http.ResponseWriter, r *http.Request, err error) {
 	if _, isHTTP := errors.AsType[*httpError](err); isHTTP {
 		respondHTTPErr(w, r, err)
 		return
@@ -639,11 +626,10 @@ func closeCompletedInTx(
 	return closed, resultStr, nil
 }
 
-// completionResult is planResultString for a close (the Complete button's and a locked move's), where a
-// read that fails must not read as "no roll": only a plan with no roll (pgx.ErrNoRows) falls back to its
-// stored result, and any other error is returned, so it is logged and answered as a 500 and the
-// transaction rolls back. (Elsewhere, in the closes that are a step of their own, a failed read of the
-// roll still reads as none: the close then simply does not happen yet.)
+// completionResult is the outcome a close stores (the Complete button's and a locked move's): the linked
+// dice roll's, else the plan's stored result (set by roll-less paths like the fair-trade accept), else "".
+// A read that fails must not read as "no roll": only a plan with no roll (pgx.ErrNoRows) falls back, and
+// any other error is returned, so it is logged and answered as a 500 and the transaction rolls back.
 func completionResult(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (string, error) {
 	roll, err := q.GetDiceRollByPlanID(ctx, &plan.ID)
 	switch {
@@ -658,51 +644,6 @@ func completionResult(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (
 		return *plan.Result, nil
 	}
 	return "", nil
-}
-
-// planResultString resolves a plan's outcome from its linked dice roll, falling
-// back to the stored plan.Result (set by roll-less paths like the EC fair-trade
-// accept). Returns "" when neither is available.
-func planResultString(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) string {
-	if roll, err := q.GetDiceRollByPlanID(ctx, &plan.ID); err == nil && roll.Outcome != nil {
-		return *roll.Outcome
-	}
-	if plan.Result != nil {
-		return *plan.Result
-	}
-	return ""
-}
-
-// finalizePlanResolution marks a resolving plan resolved and fans out the
-// resolution events — the close as a step of its own, for the callers the closers guard
-// still lists (maybeAutoComplete). CompletePlan and the locked moves close through
-// storeCloseInTx instead, in their own transaction. Assumes CanComplete has already
-// passed and resultStr is non-empty ("make"/"mar"/"cancelled").
-//
-// It reports whether this call closed the plan. Two requests that each land the last
-// step of a plan both get here, and the plan row decides which: the close is a
-// conditional update (still resolving), so the loser announces nothing.
-func finalizePlanResolution(
-	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan *dbgen.Plan, resultStr string,
-) (bool, error) {
-	closed, err := setPlanResultIfResolving(ctx, q, dbgen.SetPlanResultIfResolvingParams{
-		ID: plan.ID, Result: storedPlanResult(resultStr),
-	})
-	if err != nil || !closed {
-		return false, err
-	}
-	// The conditional update was the one store, so a retry that finds the plan
-	// resolved cannot be the one to announce it: whatever the announcement misses is
-	// missed. The announcement is owed whether or not the request is still there, so
-	// it and the row state after it run on a context that outlives it
-	// (announceStoredResolution). What no context saves, a server stopped between the
-	// store and the announcement, leaves a resolved plan unannounced; a festivity the
-	// duel was nested in is then left naming a duel that has resolved, which the
-	// festivity's own checks and its panel ignore (hfNestedDuelInProgress).
-	ctx = context.WithoutCancel(ctx)
-	announceStoredResolution(ctx, q, manager, plan, resultStr)
-	broadcastRowState(ctx, q, manager, plan.GameID)
-	return true, nil
 }
 
 // storedPlanResult is the value the plan's result column takes for an outcome: a fizzled
@@ -841,9 +782,9 @@ func choiceSettled(h PlanHandler, resData *ResolutionData) bool {
 }
 
 // closeIfDone closes the plan inside the move's own transaction when it owes
-// nothing, and reports the plan it closed (nil when it is still open). It is the
-// close autoCompleteIfDone makes after the fact, decided on the locked row the move
-// has just saved. plan and resData are the locked row and the state just saved.
+// nothing, and reports the plan it closed (nil when it is still open). It is decided
+// on the locked row the move has just saved: plan and resData are that row and the
+// state just saved.
 func closeIfDone(
 	ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, resData *ResolutionData,
 ) (*dbgen.Plan, error) {
@@ -921,54 +862,6 @@ func afterPlanClosed(ctx context.Context, deps *PlanDeps, closed *dbgen.Plan) {
 	ctx = context.WithoutCancel(ctx)
 	handOffFromDuel(ctx, deps.Q, deps.Manager, *closed)
 	broadcastRowState(ctx, deps.Q, deps.Manager, closed.GameID)
-}
-
-// maybeAutoComplete resolves a plan in place when its handler opts into
-// auto-completion (AutoCompleter) and no sub-step remains owed (CanComplete).
-// It is called at a plan's terminal transitions — the make/mar choice and any
-// post-choice sub-step route — so a plan whose ending view holds no decision or
-// information (Exchange Courtiers) resolves itself instead of stranding the
-// preparer on a no-op "Complete" click. Returns true if it resolved the plan;
-// a no-op (false, nil) for handlers that don't opt in or still owe a step.
-func maybeAutoComplete(
-	ctx context.Context, q *dbgen.Queries, manager *hub.Manager,
-	h PlanHandler, plan *dbgen.Plan, resData *ResolutionData, resultStr string,
-) (bool, error) {
-	if !readyToAutoComplete(h, plan, resData, resultStr) {
-		return false, nil
-	}
-	return finalizePlanResolution(ctx, q, manager, plan, resultStr)
-}
-
-// autoCompleteIfDone is the tail of a plan's terminal sub-step route: it reloads
-// the plan (the route has just saved resolution_data) and resolves it when its
-// handler opts into auto-completion and nothing is still owed. A no-op for a plan
-// that isn't resolving, has no roll outcome or stored result yet, or still owes a
-// step.
-//
-// It runs on a context that outlives the request: the step that called it has
-// committed, so the plan is finished whether or not the player is still connected, and
-// a phone that drops just then would otherwise leave it waiting for a Complete nothing
-// owes.
-func autoCompleteIfDone(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, planID int64) error {
-	ctx = context.WithoutCancel(ctx)
-	plan, err := q.GetPlanByID(ctx, planID)
-	if err != nil {
-		return err
-	}
-	if plan.Status != model.PlanResolving {
-		return nil
-	}
-	h, ok := GetHandler(plan.PlanType)
-	if !ok {
-		return nil
-	}
-	resData := loadResolutionData(plan.ResolutionData)
-	if !choiceSettled(h, &resData) {
-		return nil
-	}
-	_, err = maybeAutoComplete(ctx, q, manager, h, &plan, &resData, planResultString(ctx, q, &plan))
-	return err
 }
 
 // applyForcedChoice applies a ForcedChoicer plan's only legal outcome. It

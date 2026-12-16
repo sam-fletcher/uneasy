@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	"uneasy/model"
 )
@@ -304,9 +305,9 @@ func TestRoutesLock_SeekAnswers_QuestionBesideBreakOrReveal_StopsThem(t *testing
 	}
 }
 
-// The plan closes once however many requests reach for it: the second finds it already
-// resolved, says so, and announces nothing.
-func TestFinalizePlanResolution_SecondCloseAnnouncesNothing(t *testing.T) {
+// The plan closes once however many reach for it: the close is a conditional store, so a
+// second one finds the plan resolved, says so, and announces nothing.
+func TestStoreCloseInTx_SecondCloseAnnouncesNothing(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	planID, actorIdx, margs, shelter := srMarWithBothSteps(t, h)
 	for _, c := range []struct {
@@ -319,43 +320,14 @@ func TestFinalizePlanResolution_SecondCloseAnnouncesNothing(t *testing.T) {
 		code, body := h.post(actorIdx, srPath(planID, c.route), c.body)
 		require.Equalf(t, http.StatusOK, code, "%s: %v", c.route, body)
 	}
-	// The routes' own auto-complete has already closed it; a late second one must not
-	// announce again.
+	// The second step closed it in its own transaction.
 	plan := planOf(t, h, planID)
 	require.Equal(t, model.PlanResolved, plan.Status)
-	closed, err := finalizePlanResolution(context.Background(), h.q, h.manager, plan, marOutcome)
+	err := inTx(context.Background(), db.NewStore(h.pool), h.manager, func(tx *PlanDeps) error {
+		closed, err := storeCloseInTx(context.Background(), tx, plan, marOutcome)
+		assert.Nil(t, closed, "already resolved: not closed again")
+		return err
+	})
 	require.NoError(t, err)
-	assert.False(t, closed, "already resolved: not closed again")
-	require.NoError(t, autoCompleteIfDone(context.Background(), h.q, h.manager, planID))
 	assert.Len(t, h.logBodies("plan.resolved.mar"), 1, "announced once")
-}
-
-// The close is one store: the conditional update commits the result, and what follows
-// (the reload, the festivity refresh, the log line) cannot undo it. So a close whose
-// later reads fail still announces, once, and a retry (which finds the plan resolved)
-// announces nothing more. The plain SetPlanResult must not be written a second time:
-// were it to fail, the plan would be resolved and nobody told.
-func TestFinalizePlanResolution_LaterQueriesFailStillAnnounces(t *testing.T) {
-	for _, query := range []string{"GetPlanByID", "SetPlanResult"} {
-		t.Run(query, func(t *testing.T) {
-			h := newPlanLifecycle(t, 3)
-			planID, actorIdx, margs, _ := srMarWithBothSteps(t, h)
-			code, body := h.post(actorIdx, srPath(planID, "break-target"), map[string]any{"marginalia_id": margs[0]})
-			require.Equalf(t, http.StatusOK, code, "break-target: %v", body)
-			plan := planOf(t, h, planID)
-			require.Equal(t, model.PlanResolving, plan.Status, "hide-source is still owed")
-			broken := dbgen.New(&failingQuery{pool: h.pool, name: query})
-
-			closed, err := finalizePlanResolution(context.Background(), broken, h.manager, plan, marOutcome)
-
-			require.NoError(t, err)
-			assert.True(t, closed)
-			assert.Equal(t, model.PlanResolved, planOf(t, h, planID).Status, "stored")
-			assert.Len(t, h.logBodies("plan.resolved.mar"), 1, "announced once")
-			closed, err = finalizePlanResolution(context.Background(), h.q, h.manager, plan, marOutcome)
-			require.NoError(t, err)
-			assert.False(t, closed, "a retry finds it resolved")
-			assert.Len(t, h.logBodies("plan.resolved.mar"), 1, "and announces nothing more")
-		})
-	}
 }

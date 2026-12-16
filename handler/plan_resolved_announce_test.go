@@ -25,7 +25,7 @@ var setPlanResultAllowed = map[string]string{
 }
 
 // setPlanResultCalls are the ways to store a plan's result: the query and its wrapper, for
-// the plain store and the conditional one finalizePlanResolution closes with.
+// the plain store and the conditional one a plan's own close uses.
 var setPlanResultCalls = []string{
 	".SetPlanResult(", "setPlanResult(", ".SetPlanResultIfResolving(", "setPlanResultIfResolving(",
 }

@@ -321,8 +321,8 @@ func EmitPlanResolved(ctx context.Context, q *dbgen.Queries, manager *hub.Manage
 	// Close this plan's plan-scene, if it opened one (adr/CHAT_OVERHAUL_PLAN.md
 	// Phase 5). Every result closes it — a cancelled plan can't leave one
 	// dangling — and this single choke point covers every EmitPlanResolved
-	// call site (the shared finalizePlanResolution path plus each plan's own
-	// custom completion route) without touching them individually.
+	// call site (a plan's close in its move's transaction, plus resolvePlan and each
+	// plan's own custom completion route) without touching them individually.
 	closePlanSceneIfAny(ctx, q, manager, plan)
 }
 

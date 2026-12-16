@@ -832,7 +832,7 @@ func srRequestTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 			return nil
 		})
 		if err != nil {
-			respondChoiceErr(w, r, deps, plan.ID, err)
+			respondChoiceErr(w, r, err)
 			return
 		}
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
@@ -915,7 +915,7 @@ func srRespondTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 			},
 		)
 		if err != nil {
-			respondChoiceErr(w, r, deps, plan.ID, err)
+			respondChoiceErr(w, r, err)
 			return
 		}
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
