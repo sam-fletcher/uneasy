@@ -752,11 +752,15 @@ func handOffFromDuel(ctx context.Context, q *dbgen.Queries, manager *hub.Manager
 func readyToAutoComplete(
 	h PlanHandler, plan *dbgen.Plan, resData *ResolutionData, resultStr string,
 ) bool {
+	return resultStr != "" && autoCompletes(h, plan, resData)
+}
+
+// autoCompletes is readyToAutoComplete without the outcome: the handler opts in and nothing it
+// owes is left. It reads only the plan's state, so a move that must decide whether to close can ask
+// it before spending a query on the roll's outcome.
+func autoCompletes(h PlanHandler, plan *dbgen.Plan, resData *ResolutionData) bool {
 	ac, ok := h.(AutoCompleter)
-	if !ok || !ac.AutoCompleteAfterChoice(plan, resData) || resultStr == "" {
-		return false
-	}
-	return h.CanComplete(plan, resData) == nil
+	return ok && ac.AutoCompleteAfterChoice(plan, resData) && h.CanComplete(plan, resData) == nil
 }
 
 // choiceSettled reports whether the plan's make/mar choice is behind it. A plan that
@@ -778,6 +782,12 @@ func closeIfDone(
 ) (*dbgen.Plan, error) {
 	h, ok := GetHandler(plan.PlanType)
 	if !ok || !choiceSettled(h, resData) {
+		return nil, nil
+	}
+	// Whether the plan owes nothing is decided from its state, before the roll's outcome is read:
+	// most moves do not finish their plan, and this runs under the plan's lock on every one of them
+	// (about 25 ms a query in production).
+	if !autoCompletes(h, plan, resData) {
 		return nil, nil
 	}
 	return closeInTx(ctx, tx, h, plan, resData, planResultString(ctx, tx.Q, plan))
