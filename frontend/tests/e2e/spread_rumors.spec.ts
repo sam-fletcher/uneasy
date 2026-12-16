@@ -310,7 +310,11 @@ test('make: pre-roll narration opens the roll; a take needs consent, a repeat re
 	// Nothing moved yet.
 	expect(await assetOwner(t.alice.request, t.gameID, t.asset("bob's artifact"))).toBe(t.players.bob);
 
+	// The agreement names what bob's screen showed, so the server can refuse one that
+	// a replaced request has overtaken.
+	const sent = bob.waitForRequest('**/respond-take-consent');
 	await bob.getByRole('button', { name: 'Agree', exact: true }).click();
+	expect((await sent).postDataJSON()).toEqual({ agree: true, asset_ids: [t.asset("bob's artifact")] });
 
 	await expect.poll(async () => assetOwner(t.alice.request, t.gameID, t.asset("bob's artifact"))).toBe(t.players.alice);
 	await expect.poll(async () => (await getPlan(t.alice.request, t.planID)).plan.status).toBe('resolved');

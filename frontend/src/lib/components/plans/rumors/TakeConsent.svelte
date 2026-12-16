@@ -53,10 +53,12 @@
 		picks.busy = true;
 		error = '';
 		try {
-			await respondTakeConsent(p.id, agree);
+			await respondTakeConsent(p.id, agree, pendingConsent.asset_ids);
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not respond.';
+			// The request may have lapsed or been replaced: show what stands now.
+			onPlansChanged();
 		} finally {
 			picks.busy = false;
 		}

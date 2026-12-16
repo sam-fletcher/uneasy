@@ -448,11 +448,14 @@ export function requestTakeConsent(
  * Spread Rumors — the victim agrees or disagrees to an open take-asset request.
  * On agree the choices are committed and the assets transfer; on disagree
  * nothing happens and the aggressor returns to the option picker.
+ *
+ * assetIDs are the assets the request showed: the server refuses an agreement to
+ * a request that has since been replaced (409).
  */
-export function respondTakeConsent(planID: number, agree: boolean): Promise<PlanEcho> {
+export function respondTakeConsent(planID: number, agree: boolean, assetIDs: number[]): Promise<PlanEcho> {
 	return apiFetch(`/plans/${planID}/respond-take-consent`, {
 		method: 'POST',
-		body: JSON.stringify({ agree }),
+		body: JSON.stringify({ agree, asset_ids: assetIDs }),
 	});
 }
 
