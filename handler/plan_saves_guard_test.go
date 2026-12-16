@@ -81,6 +81,7 @@ var savesAllowed = map[string]saveEntry{
 
 	// ── under a plan lock of their own ──
 	"applyAutoChoiceOnRoll":   locked("locks the plan in the roll's transaction"),
+	"applyReAim":              locked("the re-aim's transaction (reaimInTx)"),
 	"chMarChoiceInTx":         locked("its own transaction"),
 	"clFinishRedelayInTx":     locked("its own transaction"),
 	"clAdvanceLiaiseInTx":     locked("its own transaction"),
@@ -99,8 +100,6 @@ var savesAllowed = map[string]saveEntry{
 	"pduelSelectStakesInTx":   locked("its own transaction"),
 
 	// ── not yet moved ──
-	"applyReAim":       step("6", "the re-aim"),
-	"restoreReAimOwed": step("6", "the re-aim's undo"),
 }
 
 // saverScan is savers' state: the names to find and what each unit was found to use.
