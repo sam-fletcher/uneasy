@@ -22,9 +22,8 @@ sees and one who has gone never does.
 writes the request already made outside one. A lock taken after a first, autocommitted write fails with the write
 standing: `hfClearPendingDuel`
 ([handler/plan_host_festivity_availability.go](../../../handler/plan_host_festivity_availability.go)) locks the
-festivity after the duel's result is stored (now `handOffFromDuel`, after the duel's own close has committed;
-before PR 2a of `plan-state-routes-double-tap-unlocked.md` it ran from `announcePlanResolved`), and its failure is
-only logged, so a timeout there leaves a resolved duel and a festivity still naming it (harmless now: the panel and
+festivity after the duel's result is stored (now `handOffFromDuel`, after the duel's own close has committed),
+and its failure is only logged, so a timeout there leaves a resolved duel and a festivity still naming it (harmless now: the panel and
 the server ignore a resolved duel, but nobody is told). The same goes for any plain `UPDATE`/`INSERT` that waits on
 a row lock mid-transaction, which `lock_timeout` also covers. I read where every `Lock*` call in `handler/` sits
 (most are inside an `…InTx` helper that locks first; the delay-vote join, marginalia, step five, tone and the

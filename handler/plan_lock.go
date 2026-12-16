@@ -9,6 +9,28 @@ package handler
 // the same copy: a step applies twice (an asset torn twice, a die minted twice) or
 // the later save drops the other's step, so the plan is never finished. Under the
 // plan's row lock the second request waits, re-reads, and sees what the first did.
+//
+// The rule for every move, whether it runs here or in a transaction of its own (Host
+// Festivity's, Liaise's, a war's): decide nothing until the row that decides is locked,
+// check again on the locked row, write the state, its effects, its log lines and any
+// close through the transaction, and announce only after the commit.
+//
+// Lock order: the plan's row, then assets by id (LockAssetsByIDs), then marginalia. Every
+// tear locks its asset first (breakAssetWrites), so a move that holds an asset sees any
+// tear made meanwhile. A move that checks an asset and then changes it takes the lock and
+// reads the row from it.
+//
+//   - A move in a war under way locks the war's row where a plan's move locks the plan.
+//   - Preparing a plan, passing focus and refreshing lock the game's row (commitStepFive).
+//     A Make Demands counter-demand takes it too, after the demand's plan row, because
+//     every row shift holds it.
+//   - One plan lock per transaction. A move that changes a second plan (a duel's
+//     festivity) does so in a second transaction after the first commits, driven by a
+//     marker saved in the first (pending_duel_plan_id) and a repair that is safe to run
+//     twice. If two plan locks are ever needed, take them in ascending plan id.
+//   - Known exception, read and never run: Propose Duel leverages its stakes in the order
+//     they were staked, not by id, so it could deadlock against a move that locks by id.
+//     Postgres would then fail one of the two requests, which its player can send again.
 
 import (
 	"context"
@@ -43,10 +65,7 @@ var errPlanNotResolving = httpErr(http.StatusConflict, "plan is not in resolving
 // finished and nobody able to close it. The festivity a duel was nested in and the
 // row state (which starts the next plan) are announced after the commit.
 //
-// Lock order: the plan row first. A route that also needs another row lock (the
-// game's, a war's) takes it after this, as the Host Festivity routes do. One plan
-// lock per transaction: a move that changes a second plan does it in a second
-// transaction after this one commits.
+// Lock order: at the top of this file.
 func updatePlanLocked(
 	ctx context.Context,
 	deps *PlanDeps,
