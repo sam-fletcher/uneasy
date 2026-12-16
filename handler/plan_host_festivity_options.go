@@ -123,7 +123,13 @@ func applyFestivityRumor(ctx context.Context, fc *festivityOptionContext) error 
 	if err != nil {
 		return fmt.Errorf("create rumor: %w", err)
 	}
-	broadcastEvent(ctx, fc.deps.Manager, fc.plan.GameID, model.EventRumorCreated, model.RumorCreatedPayload{Rumor: rumor})
+	broadcastEvent(
+		ctx,
+		fc.deps.Manager,
+		fc.plan.GameID,
+		model.EventRumorCreated,
+		model.RumorCreatedPayload{Rumor: rumor},
+	)
 	if fc.IsMake {
 		hfLog(ctx, fc.deps, fc.plan, model.SeverityDefault, fmt.Sprintf("%s spread a new rumor at the event: %s",
 			demandActor(ctx, fc.deps.Q, fc.plan, fc.ActingPlayerID), curlyQuote(rumor.Text)))

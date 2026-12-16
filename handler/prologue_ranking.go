@@ -561,7 +561,13 @@ func rankPrologue(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, g
 			model.PrologueTrackRankedPayload{Track: track, Ranked: ranked[track]})
 	}
 	if updated, lerr := q.ListRankingsByGame(ctx, gameID); lerr == nil {
-		broadcastEvent(ctx, manager, gameID, model.EventRankingsUpdated, model.RankingsUpdatedPayload{Rankings: updated})
+		broadcastEvent(
+			ctx,
+			manager,
+			gameID,
+			model.EventRankingsUpdated,
+			model.RankingsUpdatedPayload{Rankings: updated},
+		)
 	}
 	if err := setRankingStep(ctx, q, gameID, gamepkg.PrologueStepClosing); err != nil {
 		return err

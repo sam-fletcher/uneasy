@@ -406,10 +406,16 @@ func pdDeclineCouncilHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventDecreeCouncilDeclined, model.DecreeCouncilJoinedPayload{
-			PlanID:   plan.ID,
-			PlayerID: player.ID,
-		})
+		broadcastEvent(
+			ctx,
+			deps.Manager,
+			plan.GameID,
+			model.EventDecreeCouncilDeclined,
+			model.DecreeCouncilJoinedPayload{
+				PlanID:   plan.ID,
+				PlayerID: player.ID,
+			},
+		)
 		pdLog(ctx, deps, plan, model.SeverityDefault,
 			fmt.Sprintf("%s declined to join the council.", playerDisplayName(ctx, deps.Q, player.ID)))
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)

@@ -237,9 +237,15 @@ func pduelSelectStakesHandler(deps *PlanDeps) http.HandlerFunc {
 
 			// Reveal and move to the bouts. The waiting duellist needs a duel event
 			// to refetch and leave the setup panel.
-			broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventDuelStakesSelected, model.DuelStakesSelectedPayload{
-				PlanID: plan.ID,
-			})
+			broadcastEvent(
+				ctx,
+				deps.Manager,
+				plan.GameID,
+				model.EventDuelStakesSelected,
+				model.DuelStakesSelectedPayload{
+					PlanID: plan.ID,
+				},
+			)
 		}
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{

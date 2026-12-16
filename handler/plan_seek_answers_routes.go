@@ -82,7 +82,13 @@ func saCastRollHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventTruthDeclared, model.TruthDeclaredPayload{Truth: truth})
+		broadcastEvent(
+			ctx,
+			deps.Manager,
+			plan.GameID,
+			model.EventTruthDeclared,
+			model.TruthDeclaredPayload{Truth: truth},
+		)
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id": plan.ID,
 			"roll":    roll,
@@ -651,7 +657,13 @@ func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 			// follow this one, as it always has.
 			saLog(ctx, tx, plan, model.SeverityDefault,
 				fmt.Sprintf("%s declared a truth: %s", demandActor(ctx, tx.Q, plan, plan.PreparerID), curlyQuote(text)))
-			broadcastEvent(ctx, tx.Manager, plan.GameID, model.EventTruthDeclared, model.TruthDeclaredPayload{Truth: truth})
+			broadcastEvent(
+				ctx,
+				tx.Manager,
+				plan.GameID,
+				model.EventTruthDeclared,
+				model.TruthDeclaredPayload{Truth: truth},
+			)
 			return nil
 		})
 		if err != nil {
@@ -873,7 +885,13 @@ func saAnswerQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 			saLog(ctx, tx, plan, model.SeverityDefault, fmt.Sprintf("%s asked %s: %s — they answered: %s",
 				demandActor(ctx, tx.Q, plan, plan.PreparerID), playerDisplayName(ctx, tx.Q, player.ID),
 				curlyQuote(q.Question), curlyQuote(answer)))
-			broadcastEvent(ctx, tx.Manager, plan.GameID, model.EventTruthDeclared, model.TruthDeclaredPayload{Truth: truth})
+			broadcastEvent(
+				ctx,
+				tx.Manager,
+				plan.GameID,
+				model.EventTruthDeclared,
+				model.TruthDeclaredPayload{Truth: truth},
+			)
 			// The answer advances the preparer's sub-flow (ask_question_done++, pending
 			// cleared). Nudge non-actors to refetch the plan, since broadcastRowState
 			// alone won't refresh resolution_data on their clients.
