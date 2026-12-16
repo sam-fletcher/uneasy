@@ -65,8 +65,12 @@ type stopAt struct {
 	pool         *pgxpool.Pool
 	query        string
 	onTx, onPool bool
-	armed        atomic.Bool
-	hits         atomic.Int32
+	// poison makes a stop in the transaction what a real database error is: the statement
+	// fails and Postgres refuses every later one until the rollback ("current transaction is
+	// aborted"). Without it the stop is a clean refusal the move can step past.
+	poison bool
+	armed  atomic.Bool
+	hits   atomic.Int32
 }
 
 func newStopAt(h *planLifecycle, query string, onTx, onPool bool) *stopAt {
@@ -120,24 +124,33 @@ type stopTx struct {
 }
 
 func (t *stopTx) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
-	if err := t.s.stops(sql, true); err != nil {
+	if err := t.stopped(ctx, sql); err != nil {
 		return pgconn.CommandTag{}, err
 	}
 	return t.Tx.Exec(ctx, sql, args...)
 }
 
 func (t *stopTx) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
-	if err := t.s.stops(sql, true); err != nil {
+	if err := t.stopped(ctx, sql); err != nil {
 		return nil, err
 	}
 	return t.Tx.Query(ctx, sql, args...)
 }
 
 func (t *stopTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
-	if err := t.s.stops(sql, true); err != nil {
+	if err := t.stopped(ctx, sql); err != nil {
 		return errRow{err}
 	}
 	return t.Tx.QueryRow(ctx, sql, args...)
+}
+
+// stopped is stops, in the transaction, poisoning it first when the stop asks for that.
+func (t *stopTx) stopped(ctx context.Context, sql string) error {
+	err := t.s.stops(sql, true)
+	if err != nil && t.s.poison {
+		_, _ = t.Tx.Exec(ctx, "SELECT 1/0")
+	}
+	return err
 }
 
 type errRow struct{ err error }
@@ -356,6 +369,23 @@ func TestCloseInOneTransaction_TheLastBoutAndItsRollAreOneMove(t *testing.T) {
 	assert.Equal(t, "resolved", roll.Stage)
 	require.NotNil(t, roll.Outcome)
 	assert.Equal(t, 1, systemPosts(t, h, "roll.resolved"), "the roll is announced once")
+}
+
+// A duel nested in a festivity whose last bout closes it by itself (a make whose claim is forced: the
+// preparer's budget covers the one stake the target put up). The bout's transaction commits the close, and
+// the request then frees the festivity the duel paused, in a transaction of its own: the festivity must not
+// still name the duel once the last bout has answered. Dropping that step leaves it paused until some later
+// guest's action finds the duel over.
+func TestCloseInOneTransaction_TheLastBoutThatClosesAFestivitysDuelFreesTheFestivity(t *testing.T) {
+	h := newPlanLifecycle(t, 4)
+	fest, duel, _, _, _, _, bystander := festivityDuelAtItsClaim(t, h, true, 1, 1, 4)
+
+	assert.Equal(t, model.PlanResolved, planOf(t, h, duel).Status, "the last bout's roll closed the duel itself")
+	assert.Equal(t, 1, systemPosts(t, h, "plan.resolved.make"), "and announced it")
+	assert.Nil(t, hfChallengeState(t, h, fest).PendingDuelPlanID,
+		"the festivity was freed by the bout that closed the duel, not left for a guest's next action")
+	code, body := hfOptOutCall(h, bystander, fest)()
+	require.Equalf(t, http.StatusOK, code, "a guest can act: %v", body)
 }
 
 // firstStakeCount is how many unresolved stakes the player still has on the duel.

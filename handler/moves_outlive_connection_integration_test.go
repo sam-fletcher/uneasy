@@ -3,13 +3,15 @@
 package handler
 
 // A player's phone drops the connection while their move is running. Over a real socket
-// (a client that writes its request and then closes), these tests stop the move at the
-// moment just after the move has committed, wait for the server to notice the client has
-// gone, and then let it carry on with what it owes the table (the festivity a duel was
-// nested in, the row state). The two ends of a duel used to be left half done: a duel
-// resolved nowhere (done, but still resolving), and a last bout whose roll was created and
-// never resolved. Each is now one transaction (close_in_one_transaction_integration_test.go
-// stops it between the steps that were); a dropped connection only meets what follows.
+// (a client that writes its request and then closes), these tests stop the move on a
+// statement INSIDE its transaction, wait for the server to notice the client has gone, and
+// then let the statement carry on with the context the request has. The two ends of a duel
+// used to be left half done: a duel resolved nowhere (done, but still resolving), and a last
+// bout whose roll was created and never resolved. Each is now one transaction
+// (close_in_one_transaction_integration_test.go stops it between the steps that were), so a
+// dropped connection meets it mid-transaction: on a context the client's going cancels, the
+// statement fails and the whole move rolls back, which is what the detach in
+// middleware.MovesOutliveTheConnection prevents.
 
 import (
 	"context"
@@ -47,7 +49,7 @@ type droppedMove struct {
 	ended atomic.Int64
 }
 
-// dropOptions is how dropMove sets the scene: the timeout the routes run under (as in
+// dropOptions is how dropRequest sets the scene: the timeout the routes run under (as in
 // production, 0 for none), how long the stopped move waits to see its context end, and the
 // request itself.
 type dropOptions struct {
@@ -60,19 +62,9 @@ type dropOptions struct {
 	header string
 }
 
-// dropMove serves the real route table over a socket, with the database wrapped so that the
-// first run of query (when after is nil or true) stops until the test has closed the client's
-// connection, and sends one POST.
-func dropMove(
-	t *testing.T, h *planLifecycle, query string, ready func() bool, playerIdx int, path, body string,
-) *droppedMove {
-	t.Helper()
-	return dropRequest(t, h, query, ready, playerIdx, dropOptions{
-		wait: 500 * time.Millisecond, method: http.MethodPost, path: path, body: body,
-	})
-}
-
-// dropRequest is dropMove with the scene set by o.
+// dropRequest serves the real route table over a socket, with the database wrapped so that the
+// first run of query (once ready, when given, says so) stops until the test has closed the client's
+// connection, and sends one request, as o says.
 func dropRequest(
 	t *testing.T, h *planLifecycle, query string, ready func() bool, playerIdx int, o dropOptions,
 ) *droppedMove {
@@ -133,9 +125,10 @@ func dropRequest(
 	return m
 }
 
-// The target takes the stake that ends a duel, and the connection drops just after the
-// choice and the close have committed. The move runs to its end: the duel is resolved, and
-// the row state that follows is read on a context that outlived the client.
+// The target takes the stake that ends a duel, and the connection drops while the close is
+// being written, inside the move's transaction. The move runs to its end: the duel is
+// resolved, and the stake has changed hands. On a context the client's going cancels, the
+// close fails and the whole move rolls back.
 func TestMovesOutliveTheConnection_MakeChoiceEndingADuelResolvesIt(t *testing.T) {
 	h := newPlanLifecycle(t, 5)
 	prepIdx0 := h.focusPlayerIdx()
@@ -148,11 +141,10 @@ func TestMovesOutliveTheConnection_MakeChoiceEndingADuelResolvesIt(t *testing.T)
 	require.Equal(t, model.PlanResolving, status, "the duel waits on the target's claim")
 
 	body := `{"result":"mar","choices":["` + strconv.FormatInt(prepA, 10) + `"]}`
-	closedNow := func() bool {
-		status, _ := planStatusOf(t, h, planID)
-		return status == model.PlanResolved
-	}
-	m := dropMove(t, h, "ListPlansByGame", closedNow, targIdx, duelRoute(planID, "make-choice"), body)
+	m := dropRequest(t, h, "SetPlanResultIfResolving", nil, targIdx, dropOptions{
+		wait: 500 * time.Millisecond, method: http.MethodPost, path: duelRoute(planID, "make-choice"),
+		body: body, inTx: true,
+	})
 
 	assert.False(t, m.sawCancel.Load(), "the move's context outlived the client's connection")
 	status, result := planStatusOf(t, h, planID)
@@ -163,8 +155,9 @@ func TestMovesOutliveTheConnection_MakeChoiceEndingADuelResolvesIt(t *testing.T)
 	assert.Equal(t, h.tg.Players[targIdx].ID, got.OwnerID, "and the stake changed hands")
 }
 
-// The last bout's response commits with its final roll resolved, and the connection drops
-// just after. The roll is resolved, as nobody is named to act on an open one.
+// The last bout's response settles its final roll in its own transaction, and the connection
+// drops while the roll's result is being written. The roll is resolved, as nobody is named to
+// act on an open one.
 func TestMovesOutliveTheConnection_TheLastBoutResolvesItsRoll(t *testing.T) {
 	h := newPlanLifecycle(t, 5)
 	prepIdx0 := h.focusPlayerIdx()
@@ -190,14 +183,12 @@ func TestMovesOutliveTheConnection_TheLastBoutResolvesItsRoll(t *testing.T) {
 	)
 	require.Equalf(t, http.StatusOK, code, "bout-declare: %v", body)
 
-	// Stop at the first read of the plans once the bout (and with it the roll) has committed.
-	committed := func() bool {
-		roll, err := h.q.GetDiceRollByPlanID(context.Background(), &planID)
-		return err == nil && roll.Stage == "resolved"
-	}
+	// Stop at the roll's result, written inside the bout's transaction.
 	respStake := firstUnresolvedStakeID(t, h, planID, h.tg.Players[respIdx].ID)
-	m := dropMove(t, h, "ListPlansByGame", committed, respIdx, duelRoute(planID, "bout-respond"),
-		`{"stake_id":`+strconv.FormatInt(respStake, 10)+`}`)
+	m := dropRequest(t, h, "ResolveDiceRoll", nil, respIdx, dropOptions{
+		wait: 500 * time.Millisecond, method: http.MethodPost, path: duelRoute(planID, "bout-respond"),
+		body: `{"stake_id":` + strconv.FormatInt(respStake, 10) + `}`, inTx: true,
+	})
 
 	assert.False(t, m.sawCancel.Load(), "the move's context outlived the client's connection")
 	roll, err := h.q.GetDiceRollByPlanID(context.Background(), &planID)
