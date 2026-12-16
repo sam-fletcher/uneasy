@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,6 +31,9 @@ import (
 // the client, so a broadcast sent afterwards cannot miss it.
 type wsClient struct {
 	frames <-chan model.WSMessage
+	// batches counts the table.batch frames the client was sent (a client that asked for them,
+	// connectGameWSBatched). Each is unpacked into frames, in order, as the page does.
+	batches *atomic.Int32
 }
 
 func connectTableWS(t *testing.T, h *planLifecycle, playerIdx int) *wsClient {
@@ -42,10 +46,23 @@ func connectTableWS(t *testing.T, h *planLifecycle, playerIdx int) *wsClient {
 // carries a copy of the registration wait below.
 func connectGameWS(t *testing.T, router http.Handler, gameID int64, token string) *wsClient {
 	t.Helper()
+	return dialGameWS(t, router, gameID, token, "")
+}
+
+// connectGameWSBatched is connectGameWS for a page that asks for a move's messages as one
+// table.batch frame, as the current page does. The frames it unpacks are what an old tab is sent.
+func connectGameWSBatched(t *testing.T, router http.Handler, gameID int64, token string) *wsClient {
+	t.Helper()
+	return dialGameWS(t, router, gameID, token, "?"+model.WSBatchParam+"=1")
+}
+
+func dialGameWS(t *testing.T, router http.Handler, gameID int64, token, query string) *wsClient {
+	t.Helper()
+	batches := &atomic.Int32{}
 	srv := httptest.NewServer(router)
 	ctx, cancel := context.WithCancel(context.Background())
 	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+
-		"/api/tables/"+itoa(gameID)+"/ws", &websocket.DialOptions{
+		"/api/tables/"+itoa(gameID)+"/ws"+query, &websocket.DialOptions{
 		HTTPHeader: http.Header{"Cookie": []string{"player_token=" + token}},
 	})
 	require.NoError(t, err)
@@ -69,6 +86,21 @@ func connectGameWS(t *testing.T, router http.Handler, gameID int64, token string
 			if m.Type == model.EventHeartbeat || strings.HasPrefix(m.Type, "presence") {
 				continue
 			}
+			if m.Type == model.EventTableBatch {
+				batches.Add(1)
+				var batch struct {
+					Payload struct {
+						Events []model.WSMessage `json:"events"`
+					} `json:"payload"`
+				}
+				if json.Unmarshal(b, &batch) != nil {
+					continue
+				}
+				for _, e := range batch.Payload.Events {
+					out <- e
+				}
+				continue
+			}
 			out <- m
 		}
 	}()
@@ -87,7 +119,7 @@ func connectGameWS(t *testing.T, router http.Handler, gameID int64, token string
 	case <-time.After(10 * time.Second):
 		t.Fatal("the hub never registered the client (no presence snapshot)")
 	}
-	return &wsClient{frames: out}
+	return &wsClient{frames: out, batches: batches}
 }
 
 // markerEvent is sent straight through the hub, so a frame that was wrongly sent
