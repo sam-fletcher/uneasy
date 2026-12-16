@@ -818,7 +818,7 @@ func TestChronicleHistories_Mar_OpeningLineIsPostedOnce(t *testing.T) {
 	ctx := context.Background()
 	resolved, err := h.q.GetDiceRollByID(ctx, roll.ID)
 	require.NoError(t, err)
-	require.NoError(t, applyAutoChoiceOnRoll(ctx, h.q, h.manager, &resolved), "the dice land again")
+	require.NoError(t, applyAutoChoiceOnRollQ(ctx, h.q, h.manager, &resolved), "the dice land again")
 
 	assert.Len(t, h.logBodies("plan.chronicle_histories"), 1, "the mar line is posted once")
 }
@@ -862,7 +862,7 @@ func TestChronicleHistories_Mar_DiceLandingPassesBoardGuard(t *testing.T) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		if err := applyAutoChoiceOnRoll(ctx, h.q, h.manager, &resolved); err != nil {
+		if err := applyAutoChoiceOnRollQ(ctx, h.q, h.manager, &resolved); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}

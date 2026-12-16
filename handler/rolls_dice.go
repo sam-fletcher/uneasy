@@ -12,9 +12,10 @@ package handler
 
 import (
 	"context"
+	"fmt"
 	"math/rand/v2"
-	"net/http"
 
+	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	"uneasy/hub"
 	"uneasy/model"
@@ -54,8 +55,6 @@ func cancelInterference(actorDice, interfereDice []dieEntry) map[int64]int64 {
 // pre-set faces survive) keep it; everything else gets a fresh roll.
 func rollAndCancelDice(
 	ctx context.Context,
-	w http.ResponseWriter,
-	r *http.Request,
 	q *dbgen.Queries,
 	dice []dbgen.DiceRollDice,
 ) ([]dieEntry, map[int64]struct{}, error) {
@@ -67,8 +66,7 @@ func rollAndCancelDice(
 		} else {
 			f = int16(rand.IntN(diceSides) + 1)
 			if err := q.SetDieFace(ctx, dbgen.SetDieFaceParams{ID: d.ID, Face: &f}); err != nil {
-				respondInternalErr(w, r, "could not set die face", err)
-				return nil, nil, err
+				return nil, nil, fmt.Errorf("could not set die face: %w", err)
 			}
 		}
 		e := dieEntry{id: d.ID, face: f}
@@ -85,8 +83,7 @@ func rollAndCancelDice(
 		if err := q.SetDieCancelledBy(ctx, dbgen.SetDieCancelledByParams{
 			ID: cancelledID, CancelledByDieID: &byVal,
 		}); err != nil {
-			respondInternalErr(w, r, "could not cancel die", err)
-			return nil, nil, err
+			return nil, nil, fmt.Errorf("could not cancel die: %w", err)
 		}
 		cancelledIDs[cancelledID] = struct{}{}
 	}
@@ -124,27 +121,101 @@ func calculateRollResult(
 // the result/outcome to the DB, and broadcasts roll.resolved. Called from
 // maybeAutoResolve.
 //
+// A plan's roll resolves in ONE transaction under the plan's row lock (settleRoll):
+// the dice, the outcome, the roll's line, the outcome a plan records by itself when
+// the dice land (applyAutoChoiceOnRoll) and the close that follows it. A server
+// that stops, or a step that fails, anywhere in it leaves the roll as it was, still
+// open, so the next ready tap or the duel bout that made it starts again from the
+// start; before, the roll could be settled with its outcome applied to nothing, or
+// applied with the plan never closed. The lock is taken before any write, so two
+// requests that land the last "ready" at once settle it once: the second finds the
+// roll resolved and says nothing.
+//
 // Shake-up rolls (roll.IsShakeUp) have no difficulty and no make/mar
 // outcome — the result (distinct faces) is a token grant, not a check — so
 // they resolve with outcome=NULL and skip the plan-oriented follow-up
 // (applyAutoChoiceOnRoll, the roll.resolved chat post, RowState) in favor of
 // finalizeShakeUpRoll (handler/shake_up_rolls.go), which grants tokens and advances
-// the roller/step.
+// the roller/step. Neither they nor a roll with no plan take a plan's lock.
 func finalizeRoll(
 	ctx context.Context,
-	w http.ResponseWriter,
-	r *http.Request,
 	q *dbgen.Queries,
 	manager *hub.Manager,
 	roll *dbgen.DiceRoll,
 ) error {
-	dice, err := q.ListDiceByRoll(ctx, roll.ID)
+	deps := &PlanDeps{Store: &db.Store{Q: q}, Manager: manager}
+
+	if roll.IsShakeUp || roll.PlanID == nil {
+		settled, err := settleRoll(ctx, deps, roll)
+		if err != nil {
+			return err
+		}
+		if roll.IsShakeUp {
+			return finalizeShakeUpRoll(ctx, q, manager, &settled.resolved, settled.actorDice, settled.result)
+		}
+		broadcastRowState(ctx, q, manager, roll.GameID)
+		return nil
+	}
+
+	var settled *settledRoll
+	err := deps.InTx(ctx, func(tx *PlanDeps) error {
+		// The plan first, before any write: this is the order every plan route takes.
+		if _, err := tx.Q.LockPlanForUpdate(ctx, *roll.PlanID); err != nil {
+			return fmt.Errorf("lock plan: %w", err)
+		}
+		fresh, err := tx.Q.GetDiceRollByID(ctx, roll.ID)
+		if err != nil {
+			return err
+		}
+		if fresh.ResolvedAt.Valid {
+			return nil // another request settled it while this one waited for the lock
+		}
+		settled, err = settleRoll(ctx, tx, &fresh)
+		return err
+	})
 	if err != nil {
 		return err
 	}
-	actorDice, cancelledIDs, err := rollAndCancelDice(ctx, w, r, q, dice)
+	if settled == nil {
+		return nil
+	}
+	// The roll is settled for good; what is left is announcement, owed whether or
+	// not the request that made it is still there.
+	ctx = context.WithoutCancel(ctx)
+	if settled.closed != nil {
+		handOffFromDuel(ctx, q, manager, *settled.closed)
+	}
+	// Roll outcome can change the RowState — e.g. a marred Make Demands
+	// roll transitions plan_resolving → await_demand_counter. Recompute
+	// and broadcast unconditionally; ComputeRowState is cheap and the
+	// no-op case is harmless on the client.
+	broadcastRowState(ctx, q, manager, roll.GameID)
+	return nil
+}
+
+// settledRoll is what settleRoll leaves for what follows it.
+type settledRoll struct {
+	resolved  dbgen.DiceRoll
+	result    int16
+	actorDice int16
+	closed    *dbgen.Plan // the plan the roll's outcome closed, nil if it is still open
+}
+
+// settleRoll is the roll's own work: roll the dice, store the result, post the roll's
+// line, record the outcome for a plan that records it itself, and send roll.resolved.
+// Everything goes through deps, so a caller that wants it atomic hands it a
+// transaction's (finalizeRoll, the duel's last bout) and the events wait for the
+// commit. It sends no row state and starts nothing: that is the caller's, after the
+// commit.
+func settleRoll(ctx context.Context, deps *PlanDeps, roll *dbgen.DiceRoll) (*settledRoll, error) {
+	q := deps.Q
+	dice, err := q.ListDiceByRoll(ctx, roll.ID)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	actorDice, cancelledIDs, err := rollAndCancelDice(ctx, q, dice)
+	if err != nil {
+		return nil, err
 	}
 	result, outcome := calculateRollResult(actorDice, cancelledIDs, roll)
 
@@ -155,12 +226,13 @@ func finalizeRoll(
 	if err := q.ResolveDiceRoll(ctx, dbgen.ResolveDiceRollParams{
 		ID: roll.ID, Result: &result, Outcome: outcomeParam,
 	}); err != nil {
-		return err
+		return nil, err
 	}
 	resolved, err := q.GetDiceRollByID(ctx, roll.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	settled := &settledRoll{resolved: resolved, result: result, actorDice: int16(len(actorDice))}
 	if !roll.IsShakeUp {
 		// The roll's own line goes first, so everything an auto-applied outcome then
 		// logs reads as what the roll caused ("rolled 2 vs 3 → Mar", then the trade),
@@ -169,14 +241,14 @@ func finalizeRoll(
 		if resolved.AdjustedDifficulty != nil {
 			effectiveDifficulty = *resolved.AdjustedDifficulty
 		}
-		EmitRollResolved(ctx, q, manager, &resolved, result, outcome, effectiveDifficulty)
+		EmitRollResolved(ctx, q, deps.Manager, &resolved, result, outcome, effectiveDifficulty)
 		// Plans whose post-roll make-choice carries no decision (Propose Decree, and
 		// any plan whose margin leaves one legal pick) record the outcome here,
 		// before the broadcasts below, so every client that refetches on
 		// roll.resolved already sees the result applied — no flash of a decision-free
 		// gate, and the async sub-flow advances immediately.
-		if err := applyAutoChoiceOnRoll(ctx, q, manager, &resolved); err != nil {
-			return err
+		if settled.closed, err = applyAutoChoiceOnRoll(ctx, deps, &resolved); err != nil {
+			return nil, err
 		}
 	}
 	finalDice, err := q.ListDiceByRoll(ctx, roll.ID)
@@ -189,20 +261,10 @@ func finalizeRoll(
 			cancelledDice = append(cancelledDice, d)
 		}
 	}
-	broadcastEvent(manager, roll.GameID, model.EventRollResolved, model.RollResolvedPayload{
+	broadcastEvent(deps.Manager, roll.GameID, model.EventRollResolved, model.RollResolvedPayload{
 		Roll:          resolved,
 		Dice:          finalDice,
 		CancelledDice: cancelledDice,
 	})
-
-	if roll.IsShakeUp {
-		return finalizeShakeUpRoll(ctx, q, manager, &resolved, int16(len(actorDice)), result)
-	}
-
-	// Roll outcome can change the RowState — e.g. a marred Make Demands
-	// roll transitions plan_resolving → await_demand_counter. Recompute
-	// and broadcast unconditionally; ComputeRowState is cheap and the
-	// no-op case is harmless on the client.
-	broadcastRowState(ctx, q, manager, roll.GameID)
-	return nil
+	return settled, nil
 }

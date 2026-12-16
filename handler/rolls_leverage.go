@@ -76,7 +76,7 @@ func SkipVote(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondInternalErr(w, r, "could not check who can commit", err)
 			return
 		}
-		if err := advanceToLeverage(r.Context(), w, r, s.Q, manager, roll, lp); err != nil {
+		if err := advanceToLeverage(r.Context(), s.Q, manager, roll, lp); err != nil {
 			respondInternalErr(w, r, "could not advance to leverage", err)
 			return
 		}
@@ -192,7 +192,7 @@ func Vote(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			}
 			last.plan = &read
 		}
-		if err := advanceToLeverage(ctx, w, r, s.Q, manager, roll, *last.plan); err != nil {
+		if err := advanceToLeverage(ctx, s.Q, manager, roll, *last.plan); err != nil {
 			respondInternalErr(w, r, "could not advance to leverage", err)
 			return
 		}
@@ -365,7 +365,7 @@ func SetReady(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		broadcastRowState(ctx, s.Q, manager, roll.GameID)
 
 		if body.IsReady {
-			if err := maybeAutoResolve(ctx, w, r, s.Q, manager, roll); err != nil {
+			if err := maybeAutoResolve(ctx, s.Q, manager, roll); err != nil {
 				respondInternalErr(w, r, "could not auto-resolve", err)
 				return
 			}

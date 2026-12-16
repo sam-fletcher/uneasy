@@ -319,7 +319,7 @@ func (h *planLifecycle) forceRoll(rollID int64, outcome string, result int16) {
 	// instead of a path forceRoll alone would bypass.
 	resolved, err := h.q.GetDiceRollByID(ctx, rollID)
 	require.NoError(h.t, err)
-	require.NoError(h.t, applyAutoChoiceOnRoll(ctx, h.q, h.manager, &resolved))
+	require.NoError(h.t, applyAutoChoiceOnRollQ(ctx, h.q, h.manager, &resolved))
 }
 
 // requireAutoApplied asserts the plan's outcome applied itself when the dice

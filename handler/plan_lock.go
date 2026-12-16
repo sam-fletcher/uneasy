@@ -33,15 +33,50 @@ import (
 // copy outside is only for answering early, and the locked one is the authority.
 // change gets the locked plan too; the caller's own copy may be stale.
 //
+// The close is part of the move. When the save leaves nothing owed (closeIfDone
+// holds the test), the plan is closed in the same transaction: its result, its
+// "resolved" line and its scene's end are stored with the step that finished it, so
+// a server that stops between the step and the close can no longer leave a plan
+// finished and nobody able to close it. The festivity a duel was nested in and the
+// row state (which starts the next plan) are announced after the commit.
+//
 // Lock order: the plan row first. A route that also needs another row lock (the
-// game's, a war's) takes it after this, as the Host Festivity routes do.
+// game's, a war's) takes it after this, as the Host Festivity routes do. One plan
+// lock per transaction: a move that changes a second plan does it in a second
+// transaction after this one commits.
 func updatePlanLocked(
 	ctx context.Context,
 	deps *PlanDeps,
 	planID int64,
 	change func(tx *PlanDeps, plan *dbgen.Plan, resData *ResolutionData) error,
 ) error {
-	return deps.InTx(ctx, func(tx *PlanDeps) error {
+	_, err := updatePlanLockedClosing(ctx, deps, planID, change)
+	return err
+}
+
+// updatePlanLockedClosing is updatePlanLocked that says which plan its move closed:
+// nil when the plan is still open. A route that answers "resolved" (make-choice)
+// reads it instead of asking the plan afterwards.
+func updatePlanLockedClosing(
+	ctx context.Context,
+	deps *PlanDeps,
+	planID int64,
+	change func(tx *PlanDeps, plan *dbgen.Plan, resData *ResolutionData) error,
+) (*dbgen.Plan, error) {
+	return lockAndUpdatePlan(ctx, deps, planID, true, change)
+}
+
+// lockAndUpdatePlan is the body of both. closeWhenDone is false for a cast, which
+// can never finish a plan: it only makes the roll the rest of the plan waits on.
+func lockAndUpdatePlan(
+	ctx context.Context,
+	deps *PlanDeps,
+	planID int64,
+	closeWhenDone bool,
+	change func(tx *PlanDeps, plan *dbgen.Plan, resData *ResolutionData) error,
+) (*dbgen.Plan, error) {
+	var closed *dbgen.Plan
+	err := deps.InTx(ctx, func(tx *PlanDeps) error {
 		plan, err := tx.Q.LockPlanForUpdate(ctx, planID)
 		if err != nil {
 			return fmt.Errorf("lock plan: %w", err)
@@ -53,6 +88,20 @@ func updatePlanLocked(
 		if err := change(tx, &plan, &resData); err != nil {
 			return err
 		}
-		return saveResolutionData(ctx, tx.Q, planID, resData)
+		if err := saveResolutionData(ctx, tx.Q, planID, resData); err != nil {
+			return err
+		}
+		if !closeWhenDone {
+			return nil
+		}
+		closed, err = closeIfDone(ctx, tx, &plan, &resData)
+		return err
 	})
+	if err != nil {
+		return nil, err
+	}
+	if closed != nil {
+		afterPlanClosed(ctx, deps, closed)
+	}
+	return closed, nil
 }

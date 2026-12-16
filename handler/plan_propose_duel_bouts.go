@@ -169,8 +169,10 @@ func pduelDeclareInTx(
 // records the outcome, swaps initiative, and — if this was the final bout —
 // creates the standard dice roll with accumulated dice pre-assigned.
 //
-// The writes are one transaction under the plan's row lock (pduelRespondInTx);
-// the log lines, the events and the final roll's resolution wait for the commit.
+// The writes are one transaction under the plan's row lock (pduelRespondInTx), the last
+// bout's roll and what its outcome does to the duel (the claim it records by itself, the
+// close) included: the bout is wholly done or not at all, and the retry is the bout
+// itself. The events wait for the commit.
 func pduelBoutRespondHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := requirePlanForExtraRoute(w, r, deps.Q, model.PlanProposeDuel)
@@ -197,7 +199,7 @@ func pduelBoutRespondHandler(deps *PlanDeps) http.HandlerFunc {
 		var res pduelResponded
 		err := deps.InTx(ctx, func(tx *PlanDeps) error {
 			var inErr error
-			res, inErr = pduelRespondInTx(ctx, tx.Q, plan.ID, seat, body.StakeID)
+			res, inErr = pduelRespondInTx(ctx, tx, plan.ID, seat, body.StakeID)
 			return inErr
 		})
 		if err != nil {
@@ -205,16 +207,6 @@ func pduelBoutRespondHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		latest, winnerPtr, outcome := res.latest, res.winner, res.outcome
-
-		pduelLogBoutResult(ctx, deps, &res.plan, &latest, res.respDie, outcome.Match, winnerPtr, res.final != nil)
-
-		if res.final != nil {
-			// Bouts complete: the roll and its dice are committed; announce and resolve it.
-			if err := pduelResolveFinalRoll(ctx, w, r, deps, &res.plan, res.final); err != nil {
-				respondInternalErr(w, r, "could not create final roll", err)
-				return
-			}
-		}
 
 		// Broadcast only now: the swapped initiative is saved, so a client that
 		// refetches the plan on this event reads the new state, not the old.
@@ -235,6 +227,11 @@ func pduelBoutRespondHandler(deps *PlanDeps) http.HandlerFunc {
 			})
 		}
 
+		// A duel nested in a festivity frees it once the duel's close has committed,
+		// in a transaction of its own (handOffFromDuel).
+		if res.closed != nil {
+			handOffFromDuel(context.WithoutCancel(ctx), deps.Q, deps.Manager, *res.closed)
+		}
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":        plan.ID,
@@ -247,7 +244,8 @@ func pduelBoutRespondHandler(deps *PlanDeps) http.HandlerFunc {
 }
 
 // pduelResponded is what a committed respond leaves for the announcements. final
-// is set when this bout ended the duel: the roll is created, not yet resolved.
+// is set when this bout ended the duel: the roll is created and settled. closed is the
+// duel itself when that roll's outcome closed it, for the hand-off after the commit.
 type pduelResponded struct {
 	plan    dbgen.Plan
 	latest  dbgen.DuelBout
@@ -256,18 +254,22 @@ type pduelResponded struct {
 	outcome gamepkg.BoutOutcome
 	winner  *int64
 	final   *pduelFinalRoll
+	closed  *dbgen.Plan
 }
 
-// pduelRespondInTx is bout-respond's transaction (q is on it): lock the plan, check
+// pduelRespondInTx is bout-respond's transaction (tx is on it): lock the plan, check
 // the respond is still allowed on the row as it now stands, record the bout and its
-// stakes, swap initiative, and either save the state or — on the last bout — create
-// the final roll and move the duel to its roll phase. A refusal comes back as an
-// *httpError, which rolls back.
+// stakes, swap initiative, post the bout's line, and either save the state or — on the
+// last bout — create the final roll, settle it (settleRoll: the dice, the outcome
+// applied to the duel, the close) and post the settled pools. A refusal or a failure
+// anywhere comes back as an error, which rolls the whole bout back, final roll
+// included, and the events it made are never sent: the retry is the bout.
 //
 //nolint:funlen // bout state machine (response/auto-advance/result)
 func pduelRespondInTx(
-	ctx context.Context, q *dbgen.Queries, planID, seat, stakeID int64,
+	ctx context.Context, tx *PlanDeps, planID, seat, stakeID int64,
 ) (pduelResponded, error) {
+	q := tx.Q
 	plan, err := q.LockPlanForUpdate(ctx, planID)
 	if err != nil {
 		return pduelResponded{}, fmt.Errorf("lock plan: %w", err)
@@ -369,16 +371,21 @@ func pduelRespondInTx(
 		plan: plan, latest: latest, declDie: declDie, respDie: respStake.HiddenDie,
 		outcome: outcome, winner: winnerPtr,
 	}
-	if prepLeft == 0 || targLeft == 0 {
+	boutsOver := prepLeft == 0 || targLeft == 0
+	if boutsOver {
 		// Bouts complete — create the standard roll with accumulated dice.
 		res.final, err = pduelCreateFinalRoll(ctx, q, &plan, &resData, state)
 		if err != nil {
 			return pduelResponded{}, fmt.Errorf("could not create final roll: %w", err)
 		}
-		return res, nil
-	}
-	if err = saveResolutionData(ctx, q, plan.ID, resData); err != nil {
+	} else if err = saveResolutionData(ctx, q, plan.ID, resData); err != nil {
 		return pduelResponded{}, fmt.Errorf("could not save state: %w", err)
+	}
+	pduelLogBoutResult(ctx, tx, &plan, &latest, res.respDie, outcome.Match, winnerPtr, boutsOver)
+	if boutsOver {
+		if res.closed, err = pduelSettleFinalRoll(ctx, tx, &plan, res.final); err != nil {
+			return pduelResponded{}, fmt.Errorf("could not settle the final roll: %w", err)
+		}
 	}
 	return res, nil
 }
@@ -448,8 +455,8 @@ type pduelFinalRoll struct {
 // plan's standard dice roll with dice pre-assigned, and saves the duel's roll
 // phase. Preparer's accumulated dice become actor dice; target's accumulated
 // dice become interference. It runs inside the respond's transaction (q is on it)
-// and announces nothing: pduelResolveFinalRoll does that once the transaction has
-// committed, so a rolled-back respond leaves no roll on the table.
+// and announces nothing: pduelSettleFinalRoll does that in the same transaction, and
+// its events wait for the commit, so a rolled-back respond leaves no roll on the table.
 func pduelCreateFinalRoll(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -539,36 +546,35 @@ func pduelCreateFinalRoll(
 	return &pduelFinalRoll{roll: rollRow, prepDice: prepDice, targDice: targDice, views: views}, nil
 }
 
-// pduelResolveFinalRoll is the duel's final roll after the commit: log the settled
-// dice, broadcast the new roll, and resolve it at once.
+// pduelSettleFinalRoll is the duel's final roll, in the respond's transaction: log the
+// settled dice, announce the new roll, and resolve it at once. It returns the duel if
+// the roll's outcome closed it.
 //
 // Unlike a normal plan roll, the duel's final roll has no leverage window:
 // the rules resolve it "using accumulated bout dice" with nothing else added
 // ("Both leverage all staked assets" consumes the stakes afterwards in
 // ApplyChoice — it does not add leverage dice here). Every die's face is
-// already known from the bouts, so we broadcast roll.created (to mount the
-// panel) and then finalizeRoll immediately. finalizeRoll preserves pre-set
+// already known from the bouts, so we announce roll.created (to mount the
+// panel) and then settle the roll immediately. settleRoll preserves pre-set
 // faces (see rollAndCancelDice) and lands the roll at stage='resolved', so
-// players see the outcome in the standard dice panel with nothing to do.
-func pduelResolveFinalRoll(
+// players see the outcome in the standard dice panel with nothing to do. The
+// events all wait for the commit, in the order made, so clients receive
+// roll.created before roll.resolved.
+func pduelSettleFinalRoll(
 	ctx context.Context,
-	w http.ResponseWriter,
-	r *http.Request,
-	deps *PlanDeps,
+	tx *PlanDeps,
 	plan *dbgen.Plan,
 	fr *pduelFinalRoll,
-) error {
+) (*dbgen.Plan, error) {
 	rollRow, prepDice, targDice, views := fr.roll, fr.prepDice, fr.targDice, fr.views
 	oppID := plan.PreparerID
 	if plan.TargetPlayerID != nil {
 		oppID = *plan.TargetPlayerID
 	}
 	// Dice set aside by a tie on the final bout have no later winner to go to.
-	pduelLogSettled(ctx, deps, plan, oppID, prepDice, targDice, gamepkg.UnclaimedDuelDice(views))
+	pduelLogSettled(ctx, tx, plan, oppID, prepDice, targDice, gamepkg.UnclaimedDuelDice(views))
 
-	if h, ok := deps.Manager.Get(plan.GameID); ok {
-		// Mount the panel first, then resolve below so clients receive
-		// roll.created before roll.resolved.
+	if h, ok := tx.Manager.Get(plan.GameID); ok {
 		h.BroadcastEvent(model.EventRollCreated, model.RollCreatedPayload{Roll: rollRow})
 		h.BroadcastEvent(model.EventDuelBoutsComplete, model.DuelBoutsCompletePayload{
 			PlanID:       plan.ID,
@@ -578,13 +584,11 @@ func pduelResolveFinalRoll(
 		})
 	}
 
-	// No leverage window: resolve immediately. All faces are pre-set, so
-	// finalizeRoll keeps them, applies interference cancellation, computes the
-	// result/outcome, sets stage='resolved', and broadcasts roll.resolved. The
-	// take-stakes make-choice flow then reads the outcome (phase stays 'roll'
+	// The take-stakes make-choice flow then reads the outcome (phase stays 'roll'
 	// until ApplyChoice advances it to 'done').
-	if err := finalizeRoll(ctx, w, r, deps.Q, deps.Manager, &rollRow); err != nil {
-		return fmt.Errorf("resolve duel roll: %w", err)
+	settled, err := settleRoll(ctx, tx, &rollRow)
+	if err != nil {
+		return nil, fmt.Errorf("resolve duel roll: %w", err)
 	}
-	return nil
+	return settled.closed, nil
 }

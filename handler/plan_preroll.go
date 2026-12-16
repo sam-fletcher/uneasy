@@ -70,7 +70,7 @@ func planHasRoll(ctx context.Context, q *dbgen.Queries, planID int64) (bool, err
 // until the commit (tx.go). So a failed read or insert leaves nothing behind (no roll
 // without participants, no closed step without a roll, no narration on the table twice
 // after a retry), and a second cast on the locked row is refused. cast runs on the locked
-// plan and its state; it returns the roll it made and saves nothing itself (updatePlanLocked
+// plan and its state; it returns the roll it made and saves nothing itself (lockAndUpdatePlan
 // saves resData).
 func castPlanRoll(
 	ctx context.Context,
@@ -79,17 +79,24 @@ func castPlanRoll(
 	cast func(tx *PlanDeps, plan *dbgen.Plan, resData *ResolutionData) (*dbgen.DiceRoll, error),
 ) (*dbgen.DiceRoll, error) {
 	var roll *dbgen.DiceRoll
-	err := updatePlanLocked(ctx, deps, planID, func(tx *PlanDeps, plan *dbgen.Plan, resData *ResolutionData) error {
-		// The roll's existence is the authority, as in requirePreRollOpen.
-		if rolled, err := planHasRoll(ctx, tx.Q, plan.ID); err != nil {
+	// A cast never closes the plan: it only makes the roll the rest of the plan waits on.
+	_, err := lockAndUpdatePlan(
+		ctx,
+		deps,
+		planID,
+		false,
+		func(tx *PlanDeps, plan *dbgen.Plan, resData *ResolutionData) error {
+			// The roll's existence is the authority, as in requirePreRollOpen.
+			if rolled, err := planHasRoll(ctx, tx.Q, plan.ID); err != nil {
+				return err
+			} else if rolled {
+				return httpErr(http.StatusConflict, "the dice have already been cast")
+			}
+			var err error
+			roll, err = cast(tx, plan, resData)
 			return err
-		} else if rolled {
-			return httpErr(http.StatusConflict, "the dice have already been cast")
-		}
-		var err error
-		roll, err = cast(tx, plan, resData)
-		return err
-	})
+		},
+	)
 	if err != nil {
 		return nil, err
 	}

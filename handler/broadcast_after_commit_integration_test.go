@@ -845,12 +845,15 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			post,
 			rowState,
 		},
-		"seek_answers answer-question": {post, model.EventTruthDeclared, model.EventPlanChoiceApplied, rowState,
-			model.EventPlanResolved, post, rowState},
+		// The last answer closes the plan in its own transaction: its line and events come before
+		// "resolved", and the row state is sent after the commit, so the one that used to sit between
+		// the answer and "resolved" now follows it (the route's own comes last, as before).
+		"seek_answers answer-question": {post, model.EventTruthDeclared, model.EventPlanChoiceApplied,
+			model.EventPlanResolved, post, rowState, rowState},
 		"make-choice (exchange_courtiers forfeit)": {model.EventAssetTaken, grant, post, model.EventPlanResolved,
 			post, rowState},
 		"spread_rumors respond-take-consent": {model.EventRumorCreated, post, model.EventAssetTaken, grant, post, post,
-			model.EventRumorTakeConsentResolved, rowState, model.EventPlanResolved, post, rowState},
+			model.EventRumorTakeConsentResolved, model.EventPlanResolved, post, rowState, rowState},
 		"spread_rumors request-take-consent (asks the victim)": {post, model.EventRumorTakeConsentRequested, rowState},
 		"spread_rumors request-take-consent (self-consent)": {
 			model.EventRumorCreated,
@@ -859,9 +862,9 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			grant,
 			post,
 			model.EventRumorTakeConsentResolved,
-			rowState,
 			model.EventPlanResolved,
 			post,
+			rowState,
 			rowState,
 		},
 		"seek_answers veto-question":  {post, model.EventPlanChoiceApplied, rowState},

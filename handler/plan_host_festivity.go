@@ -379,7 +379,7 @@ func hfGuestRollHandler(deps *PlanDeps) http.HandlerFunc {
 		// so if this step fails the roll is left there for its own routes to carry on.
 		// The resolution data above is already persisted, so an immediate
 		// auto-resolve sees GuestRollIDs. Mirrors the SkipVote path.
-		if err := advanceToLeverage(ctx, w, r, deps.Q, deps.Manager, roll, lp); err != nil {
+		if err := advanceToLeverage(ctx, deps.Q, deps.Manager, roll, lp); err != nil {
 			respondInternalErr(w, r, "could not advance to leverage", err)
 			return
 		}

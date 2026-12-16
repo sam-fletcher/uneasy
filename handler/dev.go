@@ -634,7 +634,7 @@ func devWriteForcedFaces(
 //
 // Caveat: it overwrites every face on the roll, including faces another flow
 // pre-set deliberately. It cannot reach a Propose Duel's final roll at all:
-// pduelResolveFinalRoll creates that roll and finalizes it inside the request
+// pduelSettleFinalRoll creates that roll and settles it inside the request
 // that answers the last bout, so by the time anyone could force it the roll is
 // resolved and this answers 409. Steer a duel through its bouts instead (in an
 // integration test, pin the stake dice: pinDuelDice). This is the one full
@@ -703,11 +703,11 @@ func DevForceRoll(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 		if roll.Stage == stageLeverage {
-			err = maybeAutoResolve(ctx, w, r, s.Q, manager, &roll)
+			err = maybeAutoResolve(ctx, s.Q, manager, &roll)
 		} else {
 			var lp leveragePlan
 			if lp, err = planLeverageAdvance(ctx, s.Q, &roll); err == nil {
-				err = advanceToLeverage(ctx, w, r, s.Q, manager, &roll, lp)
+				err = advanceToLeverage(ctx, s.Q, manager, &roll, lp)
 			}
 		}
 		if err != nil {

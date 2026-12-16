@@ -4,10 +4,12 @@ package handler
 
 // A player's phone drops the connection while their move is running. Over a real socket
 // (a client that writes its request and then closes), these tests stop the move at the
-// moment after its state is saved and before the close or the roll's resolution, wait for
-// the server to notice the client has gone, and then let it carry on. Both ends of a duel
-// used to be left half done: a duel resolved nowhere (done, but still resolving), and a
-// last bout whose roll was created and never resolved.
+// moment just after the move has committed, wait for the server to notice the client has
+// gone, and then let it carry on with what it owes the table (the festivity a duel was
+// nested in, the row state). The two ends of a duel used to be left half done: a duel
+// resolved nowhere (done, but still resolving), and a last bout whose roll was created and
+// never resolved. Each is now one transaction (close_in_one_transaction_integration_test.go
+// stops it between the steps that were); a dropped connection only meets what follows.
 
 import (
 	"context"
@@ -132,7 +134,8 @@ func dropRequest(
 }
 
 // The target takes the stake that ends a duel, and the connection drops just after the
-// choice is saved and before the plan closes. The move runs to its end: the duel resolves.
+// choice and the close have committed. The move runs to its end: the duel is resolved, and
+// the row state that follows is read on a context that outlived the client.
 func TestMovesOutliveTheConnection_MakeChoiceEndingADuelResolvesIt(t *testing.T) {
 	h := newPlanLifecycle(t, 5)
 	prepIdx0 := h.focusPlayerIdx()
@@ -145,7 +148,11 @@ func TestMovesOutliveTheConnection_MakeChoiceEndingADuelResolvesIt(t *testing.T)
 	require.Equal(t, model.PlanResolving, status, "the duel waits on the target's claim")
 
 	body := `{"result":"mar","choices":["` + strconv.FormatInt(prepA, 10) + `"]}`
-	m := dropMove(t, h, "SetPlanResultIfResolving", nil, targIdx, duelRoute(planID, "make-choice"), body)
+	closedNow := func() bool {
+		status, _ := planStatusOf(t, h, planID)
+		return status == model.PlanResolved
+	}
+	m := dropMove(t, h, "ListPlansByGame", closedNow, targIdx, duelRoute(planID, "make-choice"), body)
 
 	assert.False(t, m.sawCancel.Load(), "the move's context outlived the client's connection")
 	status, result := planStatusOf(t, h, planID)
@@ -156,8 +163,8 @@ func TestMovesOutliveTheConnection_MakeChoiceEndingADuelResolvesIt(t *testing.T)
 	assert.Equal(t, h.tg.Players[targIdx].ID, got.OwnerID, "and the stake changed hands")
 }
 
-// The last bout's response commits, and the connection drops before the duel's final roll is
-// resolved. The roll must still resolve: nobody is named to act on an open one.
+// The last bout's response commits with its final roll resolved, and the connection drops
+// just after. The roll is resolved, as nobody is named to act on an open one.
 func TestMovesOutliveTheConnection_TheLastBoutResolvesItsRoll(t *testing.T) {
 	h := newPlanLifecycle(t, 5)
 	prepIdx0 := h.focusPlayerIdx()
@@ -183,13 +190,13 @@ func TestMovesOutliveTheConnection_TheLastBoutResolvesItsRoll(t *testing.T) {
 	)
 	require.Equalf(t, http.StatusOK, code, "bout-declare: %v", body)
 
-	// The roll is resolved by the first read of its dice once the bout has committed; stop there.
+	// Stop at the first read of the plans once the bout (and with it the roll) has committed.
 	committed := func() bool {
-		_, err := h.q.GetDiceRollByPlanID(context.Background(), &planID)
-		return err == nil
+		roll, err := h.q.GetDiceRollByPlanID(context.Background(), &planID)
+		return err == nil && roll.Stage == "resolved"
 	}
 	respStake := firstUnresolvedStakeID(t, h, planID, h.tg.Players[respIdx].ID)
-	m := dropMove(t, h, "ListDiceByRoll", committed, respIdx, duelRoute(planID, "bout-respond"),
+	m := dropMove(t, h, "ListPlansByGame", committed, respIdx, duelRoute(planID, "bout-respond"),
 		`{"stake_id":`+strconv.FormatInt(respStake, 10)+`}`)
 
 	assert.False(t, m.sawCancel.Load(), "the move's context outlived the client's connection")
