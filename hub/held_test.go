@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -38,14 +39,14 @@ func TestHeldEventsWaitForRelease(t *testing.T) {
 			if !ok {
 				t.Fatal("a held manager must answer for any table")
 			}
-			hh.BroadcastEvent(name, nil)
+			hh.SendEvent(context.Background(), name, nil)
 		}
 		synctest.Wait() // a leak would have reached the client by now
 		if got := frames(c); len(got) != 0 {
 			t.Fatalf("events reached a client before Release: %v", got)
 		}
 
-		held.Release()
+		held.Release(context.Background())
 		synctest.Wait()
 		got := frames(c)
 		if len(got) != 2 {
@@ -71,12 +72,12 @@ func TestHeldEventsDiscardedOnRollback(t *testing.T) {
 
 		held := m.Hold()
 		hh, _ := held.Manager().Get(7)
-		hh.BroadcastEvent("rolled-back", nil)
+		hh.SendEvent(context.Background(), "rolled-back", nil)
 		held.Discard()
-		hh.BroadcastEvent("late", nil)
-		held.Release()
+		hh.SendEvent(context.Background(), "late", nil)
+		held.Release(context.Background())
 
-		h.Broadcast([]byte(`{"type":"marker"}`)) // arrives after anything wrongly sent
+		h.broadcastNow([]byte(`{"type":"marker"}`)) // arrives after anything wrongly sent
 		synctest.Wait()
 		got := frames(c)
 		if len(got) != 1 || !strings.Contains(got[0], "marker") {
@@ -130,26 +131,26 @@ func TestNestedHoldWaitsForTheOutermostRelease(t *testing.T) {
 
 		send := func(mgr *Manager, name string) {
 			hh, _ := mgr.Get(7)
-			hh.BroadcastEvent(name, nil)
+			hh.SendEvent(context.Background(), name, nil)
 		}
 		outer := m.Hold()
 		send(outer.Manager(), "outer-first")
 		committed := outer.Manager().Hold()
 		send(committed.Manager(), "inner-committed")
-		committed.Release()
+		committed.Release(context.Background())
 		rolledBack := outer.Manager().Hold()
 		send(rolledBack.Manager(), "inner-rolled-back")
 		rolledBack.Discard()
 		send(outer.Manager(), "outer-last")
 
-		h.Broadcast([]byte(`{"type":"marker"}`)) // anything released early arrives before it
+		h.broadcastNow([]byte(`{"type":"marker"}`)) // anything released early arrives before it
 		synctest.Wait()
 		got := frames(c)
 		if len(got) != 1 || !strings.Contains(got[0], "marker") {
 			t.Fatalf("a nested Release announced before the outer one: %v", got)
 		}
 
-		outer.Release()
+		outer.Release(context.Background())
 		synctest.Wait()
 		got = frames(c)
 		want := []string{"outer-first", "inner-committed", "outer-last"}
@@ -172,9 +173,9 @@ func TestHoldOnNilManager(t *testing.T) {
 	if !ok {
 		t.Fatal("a held manager must answer for any table")
 	}
-	hh.BroadcastEvent("x", nil)
+	hh.SendEvent(context.Background(), "x", nil)
 	if held.Manager().IsAccountOnline(1) {
 		t.Fatal("nobody is online on a nil Manager")
 	}
-	held.Release()
+	held.Release(context.Background())
 }

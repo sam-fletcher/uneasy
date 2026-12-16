@@ -1,6 +1,9 @@
 package hub
 
-import "sync"
+import (
+	"context"
+	"sync"
+)
 
 // Held lets code that broadcasts as a side effect run inside a database
 // transaction without telling anyone before the transaction commits.
@@ -10,8 +13,8 @@ import "sync"
 // that announcement would go out before the commit: a client could refetch and
 // read the board as it was, or hear about a change that then rolls back. Hand
 // those helpers Held.Manager() instead of the real Manager. Every event sent
-// through it is kept in order; Release sends them once the transaction has
-// committed, Discard drops them when it has not.
+// through it is kept in order; Release hands them to the request's outbox once
+// the transaction has committed, Discard drops them when it has not.
 type Held struct {
 	real *Manager
 
@@ -24,7 +27,7 @@ type Held struct {
 
 type heldEvent struct {
 	tableID int64
-	msg     []byte
+	entry
 }
 
 // Hold returns a Held that delivers to m's hubs when released.
@@ -49,10 +52,12 @@ func (m *Manager) Hold() *Held {
 // back the real hub, so a client can never be registered on a proxy.
 func (h *Held) Manager() *Manager { return h.mgr }
 
-// Release sends the kept events, in the order they were made, to the real hubs.
-// An event for a table with no hub is dropped, as it would have been. After a
-// Release or Discard, later events are dropped.
-func (h *Held) Release() {
+// Release sends the kept events, in the order they were made, to the real hubs: into the outbox of
+// ctx's request (hub/outbox.go), all of a table's in one step so that nothing lands between them.
+// The request joins only now, when the transaction has committed, so one that rolled back never does.
+// An event for a table with no hub is dropped, as it would have been. After a Release or Discard,
+// later events are dropped.
+func (h *Held) Release(ctx context.Context) {
 	h.mu.Lock()
 	events := h.events
 	h.events = nil
@@ -61,9 +66,18 @@ func (h *Held) Release() {
 	if h.real == nil {
 		return
 	}
+	// Each table's events, in the order they were made.
+	var tables []int64
+	byTable := map[int64][]entry{}
 	for _, e := range events {
-		if hub, ok := h.real.Get(e.tableID); ok {
-			hub.Broadcast(e.msg)
+		if _, ok := byTable[e.tableID]; !ok {
+			tables = append(tables, e.tableID)
+		}
+		byTable[e.tableID] = append(byTable[e.tableID], e.entry)
+	}
+	for _, id := range tables {
+		if hub, ok := h.real.Get(id); ok {
+			hub.send(ctx, byTable[id])
 		}
 	}
 }
@@ -76,11 +90,13 @@ func (h *Held) Discard() {
 	h.mu.Unlock()
 }
 
-func (h *Held) add(tableID int64, msg []byte) {
+func (h *Held) add(tableID int64, entries ...entry) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.done {
 		return
 	}
-	h.events = append(h.events, heldEvent{tableID: tableID, msg: msg})
+	for _, e := range entries {
+		h.events = append(h.events, heldEvent{tableID: tableID, entry: e})
+	}
 }

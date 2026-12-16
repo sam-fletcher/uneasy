@@ -10,6 +10,7 @@ import (
 
 	"uneasy/db"
 	"uneasy/hub"
+	"uneasy/model"
 )
 
 // broadcastEvent sends an event to all subscribers of gameID, if a hub exists
@@ -69,6 +70,9 @@ func WebSocket(s *db.Store, manager *hub.Manager, originPatterns []string) http.
 		for {
 			h := manager.GetOrCreate(gameID)
 			client = hub.NewClient(h, conn, *player, slog.Default())
+			// A page that asks gets a move's messages as one frame; an old tab, which doesn't,
+			// gets the same ones back to back (hub/outbox.go).
+			client.SetBatched(r.URL.Query().Get(model.WSBatchParam) == "1")
 			if h.Register(client) {
 				break
 			}

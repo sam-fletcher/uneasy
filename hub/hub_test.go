@@ -114,7 +114,7 @@ func TestGetOrCreateReplacesDeadHub(t *testing.T) {
 			t.Fatal("register on the replacement hub failed")
 		}
 		defer stop(h2, c2)
-		h2.Broadcast([]byte(`{"type":"x"}`))
+		h2.broadcastNow([]byte(`{"type":"x"}`))
 		synctest.Wait()
 		got := false
 		for _, msg := range drain(c2.send) {
@@ -137,7 +137,7 @@ func TestSlowClientDropCanEmptyTheHub(t *testing.T) {
 		// broadcast loop force-drops the client, emptying the hub — which must
 		// then die, not linger with zero clients.
 		for range messageBufferSize + 8 {
-			h.Broadcast([]byte("m"))
+			h.broadcastNow([]byte("m"))
 			synctest.Wait() // let run() drain its own buffer
 		}
 
@@ -149,7 +149,7 @@ func TestSlowClientDropCanEmptyTheHub(t *testing.T) {
 
 // closed reports whether a client's send channel has been closed by the hub —
 // the observable signal that run() has fully processed that client's removal.
-func closed(ch chan []byte) bool {
+func closed(ch chan [][]byte) bool {
 	for {
 		select {
 		case _, ok := <-ch:
@@ -215,9 +215,9 @@ func TestPresenceDropsForceDroppedClient(t *testing.T) {
 
 		// Fill the client's send buffer so the next broadcast force-drops it.
 		for len(c.send) < cap(c.send) {
-			c.send <- []byte("x")
+			c.send <- [][]byte{[]byte("x")}
 		}
-		h.Broadcast([]byte(`{"type":"t"}`))
+		h.broadcastNow([]byte(`{"type":"t"}`))
 		synctest.Wait()
 		if m.IsAccountOnline(100) {
 			t.Fatal("force-dropped client's account never went offline")
@@ -225,15 +225,15 @@ func TestPresenceDropsForceDroppedClient(t *testing.T) {
 	})
 }
 
-func drain(ch chan []byte) [][]byte {
+func drain(ch chan [][]byte) [][]byte {
 	var out [][]byte
 	for {
 		select {
-		case msg, ok := <-ch:
+		case set, ok := <-ch:
 			if !ok {
 				return out
 			}
-			out = append(out, msg)
+			out = append(out, set...)
 		default:
 			return out
 		}
@@ -307,7 +307,7 @@ func TestHeartbeatSkipsAFullClientWithoutDroppingIt(t *testing.T) {
 
 		// Fill the buffer, then let many beats go by.
 		for len(c.send) < cap(c.send) {
-			c.send <- []byte("m")
+			c.send <- [][]byte{[]byte("m")}
 		}
 		time.Sleep(5 * heartbeatInterval)
 		synctest.Wait()

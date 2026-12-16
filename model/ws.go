@@ -22,6 +22,12 @@ const (
 	// hub.heartbeatInterval and frontend/src/lib/ws.ts).
 	EventHeartbeat = "heartbeat"
 
+	// EventTableBatch carries every message one move made as one frame:
+	// payload {"events": [ {type, payload}, ... ]}, in the order they were made.
+	// Sent only to a page that asked for it (WSBatchParam); any other page is
+	// sent the same messages one by one, back to back (hub/outbox.go).
+	EventTableBatch = "table.batch"
+
 	// Lobby
 	EventPlayerJoined = "player.joined"
 
@@ -201,6 +207,11 @@ type TableUsedPayload struct {
 }
 
 // ── Message envelope ─────────────────────────────────────────────────────────
+
+// WSBatchParam is the query parameter of the table WebSocket's URL that asks for a move's messages
+// as one EventTableBatch frame ("?batch=1"). A page that doesn't send it, an old tab, is sent them
+// one by one.
+const WSBatchParam = "batch"
 
 // WSMessage is the JSON envelope for every WebSocket message in both
 // directions: {"type": "...", "payload": {...}}.
