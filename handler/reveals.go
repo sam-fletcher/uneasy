@@ -322,7 +322,7 @@ func submitDelayFaceInTx(
 	var res delayFaceResult
 	res.after.add(func(_ context.Context, deps *PlanDeps) {
 		// The face stays hidden until the reveal completes.
-		broadcastEvent(deps.Manager, reveal.GameID, model.EventRevealSubmitted, model.RevealSubmittedPayload{
+		broadcastEvent(ctx, deps.Manager, reveal.GameID, model.EventRevealSubmitted, model.RevealSubmittedPayload{
 			RevealID: revealID,
 			PlayerID: callerID,
 		})
@@ -362,7 +362,7 @@ func submitDelayFaceInTx(
 	}
 	results, resultDelay := res.entryResults, res.resultDelay
 	res.after.add(func(_ context.Context, deps *PlanDeps) {
-		broadcastEvent(deps.Manager, reveal.GameID, model.EventRevealComplete, model.RevealCompletePayload{
+		broadcastEvent(ctx, deps.Manager, reveal.GameID, model.EventRevealComplete, model.RevealCompletePayload{
 			RevealID:    revealID,
 			Entries:     results,
 			ResultDelay: resultDelay,
@@ -532,7 +532,7 @@ func placePlanOnRow(ctx context.Context, tx *PlanDeps, plan dbgen.Plan, targetRo
 	if err != nil {
 		return dbgen.Plan{}, fmt.Errorf("reload placed plan: %w", err)
 	}
-	broadcastEvent(tx.Manager, placed.GameID, model.EventPlanPrepared, model.PlanPayload{Plan: placed})
+	broadcastEvent(ctx, tx.Manager, placed.GameID, model.EventPlanPrepared, model.PlanPayload{Plan: placed})
 	EmitPlanPrepared(ctx, q, tx.Manager, placed)
 	return placed, nil
 }

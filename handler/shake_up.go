@@ -337,11 +337,11 @@ func BeginShakeUp(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, g
 		return fmt.Errorf("set phase: %w", err)
 	}
 	broadcastPhaseChange(ctx, q, manager, gameID, model.PhaseShakeUp)
-	broadcastEvent(manager, gameID, model.EventShakeUpStepChanged, model.ShakeUpStepChangedPayload{
+	broadcastEvent(ctx, manager, gameID, model.EventShakeUpStepChanged, model.ShakeUpStepChangedPayload{
 		Category: cat, Step: step,
 	})
 	for _, a := range leveraged {
-		broadcastEvent(manager, gameID, model.EventAssetRefreshed, model.AssetIDPayload{AssetID: a.ID})
+		broadcastEvent(ctx, manager, gameID, model.EventAssetRefreshed, model.AssetIDPayload{AssetID: a.ID})
 	}
 	// The phase flip is the one board change with no row-advance post behind it
 	// (advanceRowInner returns before "Row N begins"), so the Esteem boundary
@@ -424,7 +424,7 @@ func maybeAdvanceShakeUpCategory(
 		}); err != nil {
 			return fmt.Errorf("end game: %w", err)
 		}
-		broadcastEvent(manager, gameID, model.EventShakeUpEnded, model.ShakeUpEndedPayload{})
+		broadcastEvent(ctx, manager, gameID, model.EventShakeUpEnded, model.ShakeUpEndedPayload{})
 		broadcastPhaseChange(ctx, q, manager, gameID, model.PhaseEnded)
 		EmitShakeUpEnded(ctx, q, manager, gameID)
 		return nil
@@ -435,7 +435,7 @@ func maybeAdvanceShakeUpCategory(
 	}); err != nil {
 		return fmt.Errorf("advance category: %w", err)
 	}
-	broadcastEvent(manager, gameID, model.EventShakeUpStepChanged,
+	broadcastEvent(ctx, manager, gameID, model.EventShakeUpStepChanged,
 		model.ShakeUpStepChangedPayload{Category: next, Step: step})
 	EmitShakeUpCategory(ctx, q, manager, gameID, next)
 

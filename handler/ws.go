@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -10,14 +11,15 @@ import (
 
 	"uneasy/db"
 	"uneasy/hub"
+	"uneasy/model"
 )
 
 // broadcastEvent sends an event to all subscribers of gameID, if a hub exists
 // for it. Replaces the repetitive `if h, ok := manager.Get(gameID); ok { ... }`
 // pattern at every broadcast site.
-func broadcastEvent(manager *hub.Manager, gameID int64, eventType string, payload any) {
+func broadcastEvent(ctx context.Context, manager *hub.Manager, gameID int64, eventType string, payload any) {
 	if h, ok := manager.Get(gameID); ok {
-		h.BroadcastEvent(eventType, payload)
+		h.SendEvent(ctx, eventType, payload)
 	}
 }
 
@@ -69,6 +71,9 @@ func WebSocket(s *db.Store, manager *hub.Manager, originPatterns []string) http.
 		for {
 			h := manager.GetOrCreate(gameID)
 			client = hub.NewClient(h, conn, *player, slog.Default())
+			// A page that asks gets a move's messages as one frame; an old tab, which doesn't,
+			// gets the same ones back to back (hub/outbox.go).
+			client.SetBatched(r.URL.Query().Get(model.WSBatchParam) == "1")
 			if h.Register(client) {
 				break
 			}

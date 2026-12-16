@@ -772,6 +772,122 @@ describe('createConnection: a resync that does not land', () => {
 	});
 });
 
+// ── A move arrives as one frame ───────────────────────────────────────────────
+//
+// The server sends everything a move says as one `table.batch` frame to a socket that asked for it
+// (`?batch=1`); a server that predates it sends the messages one by one, and the page takes each as a batch of
+// one. Either way the page's `onBatch` is given a frame's messages together, and a frame is held and replayed
+// as one unit by a resync.
+
+describe('createConnection: a move as one frame', () => {
+	const batch = (...types: string[]) =>
+		latestSocket().onmessage?.({
+			data: JSON.stringify({ type: 'table.batch', payload: { events: types.map((type) => ({ type, payload: {} })) } }),
+		});
+
+	function framed(results: Array<boolean | Promise<boolean>> = [true]) {
+		const frames: string[][] = [];
+		const single: string[] = [];
+		let n = 0;
+		const conn = createConnection(
+			7,
+			(msg) => single.push(msg.type),
+			async () => {
+				resyncCalls++;
+				return await results[Math.min(n++, results.length - 1)];
+			},
+			{ onBatch: (msgs) => frames.push(msgs.map((m) => m.type)) },
+		);
+		return { conn, frames, single };
+	}
+
+	it('asks the server for batches', () => {
+		const conn = connect();
+		expect(new URL(latestSocket().url).searchParams.get('batch')).toBe('1');
+		conn.disconnect();
+	});
+
+	it('hands a batch’s messages over together, in order, as one frame', async () => {
+		const { conn, frames } = framed();
+		await openAndSync();
+		batch('plan.resolved', 'plan.resolving', 'row.state_changed');
+		expect(frames).toEqual([['plan.resolved', 'plan.resolving', 'row.state_changed']]);
+		conn.disconnect();
+	});
+
+	it('hands a plain message over as a frame of one: a server that does not batch', async () => {
+		const { conn, frames } = framed();
+		await openAndSync();
+		sendEvent('law.enacted');
+		sendEvent('row.state_changed');
+		expect(frames).toEqual([['law.enacted'], ['row.state_changed']]);
+		conn.disconnect();
+	});
+
+	it('without onBatch, a batch is passed to onMessage one message at a time', async () => {
+		const received: string[] = [];
+		const conn = createConnection(
+			7,
+			(msg) => received.push(msg.type),
+			async () => true,
+		);
+		latestSocket().open();
+		await vi.advanceTimersByTimeAsync(0);
+		batch('plan.resolved', 'row.state_changed');
+		expect(received).toEqual(['plan.resolved', 'row.state_changed']);
+		conn.disconnect();
+	});
+
+	it('holds a frame whole during a resync, and replays it whole', async () => {
+		let release!: (landed: boolean) => void;
+		const gate = new Promise<boolean>((resolve) => (release = resolve));
+		const { conn, frames } = framed([gate]);
+		latestSocket().open();
+		await vi.advanceTimersByTimeAsync(0);
+		batch('plan.resolved', 'row.state_changed');
+		sendEvent('law.enacted');
+		expect(frames).toEqual([]);
+		release(true);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(frames).toEqual([['plan.resolved', 'row.state_changed'], ['law.enacted']]);
+		conn.disconnect();
+	});
+
+	it('discards a held frame with the rest when the resync does not land', async () => {
+		let release!: (landed: boolean) => void;
+		const gate = new Promise<boolean>((resolve) => (release = resolve));
+		const { conn, frames } = framed([gate]);
+		latestSocket().open();
+		await vi.advanceTimersByTimeAsync(0);
+		batch('plan.resolved', 'row.state_changed');
+		release(false);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(frames).toEqual([]);
+		conn.disconnect();
+	});
+
+	it('an empty or malformed batch hands nothing over, and does not break the socket', async () => {
+		const { conn, frames } = framed();
+		await openAndSync();
+		batch();
+		latestSocket().onmessage?.({ data: JSON.stringify({ type: 'table.batch', payload: {} }) });
+		sendEvent('law.enacted');
+		expect(frames).toEqual([['law.enacted']]);
+		conn.disconnect();
+	});
+
+	it('a batch counts as hearing from the server: it restarts the silence count', async () => {
+		const { conn } = framed();
+		await openAndSync();
+		const first = latestSocket();
+		await vi.advanceTimersByTimeAsync(HEARTBEAT_SILENCE_MS - 1000);
+		batch('law.enacted');
+		await vi.advanceTimersByTimeAsync(HEARTBEAT_CHECK_MS * 2);
+		expect(latestSocket(), 'still the same socket').toBe(first);
+		conn.disconnect();
+	});
+});
+
 describe('createConnection: a socket that has been replaced', () => {
 	/** The state "Try now" rescues: the table is down, a retry's socket has been
 	 *  failed by the browser (readyState CLOSED), but its `close` event has not

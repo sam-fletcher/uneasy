@@ -13,6 +13,7 @@ import {
 	warGateActive,
 	warGatePlans,
 	warOnScreen,
+	choosesElsewhere,
 	warPanelHidden,
 	warsDraw,
 } from './warGate';
@@ -440,5 +441,28 @@ describe('warOnScreen', () => {
 		expect(ids(warOnScreen(panel, [war(3, { open_claims: [claim(7)] })]))).toEqual([9]);
 		expect(ids(warOnScreen(panel, []))).toEqual([9]);
 		expect(ids(warOnScreen(panel, undefined))).toEqual([9]);
+	});
+});
+
+describe('choosesElsewhere', () => {
+	const claims = (...by: number[]) =>
+		by.map((claimant_id, i) => ({ id: i + 1, claimant_id })) as WarStateResponse['open_claims'];
+	const leaving = war(2, { open_claims: claims(10) });
+	const staying = war(3, { open_claims: claims(20) });
+
+	it('is true for someone whose only spoils are in a war that stays', () => {
+		expect(choosesElsewhere([leaving], [leaving, staying], 20)).toBe(true);
+		expect(choosesElsewhere([leaving], [staying], 20)).toBe(true);
+	});
+
+	it('is false for a claimant of the war that leaves, even with spoils in another too', () => {
+		expect(choosesElsewhere([leaving], [staying], 10)).toBe(false);
+		expect(choosesElsewhere([leaving], [war(3, { open_claims: claims(10) })], 10)).toBe(false);
+	});
+
+	it('is false for someone with no spoils to take', () => {
+		expect(choosesElsewhere([leaving], [staying], 30)).toBe(false);
+		expect(choosesElsewhere([leaving], [leaving], 20)).toBe(false);
+		expect(choosesElsewhere([leaving], [staying], null)).toBe(false);
 	});
 });

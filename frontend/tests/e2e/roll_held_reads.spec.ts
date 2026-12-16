@@ -129,7 +129,7 @@ for (const [name, url] of [
 		const { alice } = t;
 		// A phase.changed frame fed to alice's socket makes her page run loadGameState('live') with events live.
 		let push: ((message: string) => void) | null = null;
-		await alice.page.routeWebSocket(/\/ws$/, (ws) => {
+		await alice.page.routeWebSocket(/\/ws(\?.*)?$/, (ws) => {
 			ws.connectToServer();
 			push = (m) => ws.send(m);
 		});
@@ -183,7 +183,7 @@ test("two overlapping resyncs landing in order: the newer one's change that no e
 	const { alice } = t;
 	let push: ((message: string) => void) | null = null;
 	let hear = true;
-	await alice.page.routeWebSocket(/\/ws$/, (ws) => {
+	await alice.page.routeWebSocket(/\/ws(\?.*)?$/, (ws) => {
 		const server = ws.connectToServer();
 		server.onMessage((m) => {
 			if (hear) ws.send(m);

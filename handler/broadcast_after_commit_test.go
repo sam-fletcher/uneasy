@@ -416,7 +416,7 @@ var global *hub.Manager
 
 func broadcast(m *hub.Manager) {
 	if h, ok := m.Get(1); ok {
-		h.BroadcastEvent("x", nil)
+		h.SendEvent(context.Background(), "x", nil)
 	}
 }
 
@@ -430,7 +430,7 @@ func helper(ctx context.Context, h handler)         {}
 func shapes(ctx context.Context, d *deps, r registry, m *hub.Manager, q *dbgen.Queries, s *db.Store, h handler, arr []*dbgen.Queries) {
 	_ = d.InTx(ctx, func(tx *deps) error {
 		if h, ok := d.Manager.Get(1); ok { // leak
-			h.BroadcastEvent("x", nil)
+			h.SendEvent(context.Background(), "x", nil)
 		}
 		return nil
 	})

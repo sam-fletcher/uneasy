@@ -440,7 +440,7 @@ func (pduelHandler) ApplyChoice(
 			ID:          s.AssetID,
 			IsLeveraged: true,
 		})
-		broadcastEvent(deps.Manager, plan.GameID, model.EventAssetLeveraged, model.AssetIDPayload{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventAssetLeveraged, model.AssetIDPayload{
 			AssetID: s.AssetID, PlayerID: s.PlayerID,
 		})
 	}

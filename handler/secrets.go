@@ -65,7 +65,7 @@ func announceSecret(
 	authorID int64,
 	n secretNotice,
 ) {
-	broadcastEvent(manager, asset.GameID, model.EventSecretCreated, model.SecretCreatedPayload{
+	broadcastEvent(ctx, manager, asset.GameID, model.EventSecretCreated, model.SecretCreatedPayload{
 		AssetID:  asset.ID,
 		AuthorID: authorID,
 	})

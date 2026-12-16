@@ -104,6 +104,10 @@ func Mount(r chi.Router, cfg RouteConfig) {
 			// Body size cap. Scoped to this group (not the outer /api Route)
 			// so the WebSocket route above is unaffected.
 			r.Use(appMiddleware.BodyLimit)
+			// What a move says goes out as one message, once the move's work is done
+			// (hub/outbox.go, ADR-010). Outside the announcer below: the announcer sends
+			// after the route has returned, and the outbox must still be open then.
+			r.Use(JoinOutbox)
 			// Announces every plan change a request saved, once, after it ends.
 			r.Use(AnnouncePlanChanges(store, manager))
 

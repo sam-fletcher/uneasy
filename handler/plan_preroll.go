@@ -141,7 +141,7 @@ func postPlanNarration(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, au
 		return
 	}
 	if h, ok := deps.Manager.Get(plan.GameID); ok {
-		h.BroadcastEvent(model.EventScenePostCreated, model.ScenePostCreatedPayload{Post: post})
+		h.SendEvent(ctx, model.EventScenePostCreated, model.ScenePostCreatedPayload{Post: post})
 	}
 }
 

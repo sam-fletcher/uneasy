@@ -108,7 +108,7 @@ func recordingSink(rec *announceRecord, gameOf map[int64]int64) planAnnouncerSin
 			}
 			return 0, errors.New("no such plan")
 		},
-		planUpdated:  func(g, p int64) { rec.updated = append(rec.updated, [2]int64{g, p}) },
+		planUpdated:  func(_ context.Context, g, p int64) { rec.updated = append(rec.updated, [2]int64{g, p}) },
 		sendRowState: func(_ context.Context, g int64) { rec.rowState = append(rec.rowState, g) },
 	}
 }

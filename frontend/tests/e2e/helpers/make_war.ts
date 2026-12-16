@@ -26,6 +26,7 @@ export interface WarParticipant {
 	surrendered_at_row: number | null;
 }
 export interface WarState {
+	war_id: number;
 	status: 'active' | 'ended';
 	end_reason: string | null;
 	ended_at_row: number | null;

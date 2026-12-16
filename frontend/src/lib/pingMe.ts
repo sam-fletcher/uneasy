@@ -19,11 +19,12 @@ export type CopyPresence = 'on' | 'held' | 'off';
 /**
  * How long a copy that has left still counts.
  *
- * A step hands over in two socket messages: the first takes the old panel away (`scene.ended`,
+ * A step hands over in several messages: the first takes the old panel away (`scene.ended`,
  * `plan.resolved`) and `row_state.changed` brings the next, after the server's database work in
- * between. A frame can paint with no copy at all, and the row blinked in it. The table now draws
- * the two together (lib/handOff.ts), so this covers what is left: a row state later than that
- * wait, or a next step still loading. It waits by the clock; nobody sees a row leave 250ms late.
+ * between. Painted apart, a frame had no copy at all, and the row blinked in it. The server now sends
+ * them as one frame and the page applies it in one run (ADR-010, lib/handOff.ts), so this covers what is
+ * left: a next step still loading, or a read that lands after its frame. It waits by the clock; nobody
+ * sees a row leave 250ms late.
  */
 export const COPY_HOLD_MS = 250;
 

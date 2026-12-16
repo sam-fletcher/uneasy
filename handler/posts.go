@@ -500,7 +500,7 @@ func CreatePlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		if h, ok := manager.Get(gameID); ok {
-			h.BroadcastEvent(model.EventScenePostCreated, model.ScenePostCreatedPayload{Post: post})
+			h.SendChat(ctx, model.EventScenePostCreated, model.ScenePostCreatedPayload{Post: post})
 		}
 		respond(w, http.StatusCreated, map[string]any{"post": post})
 	}
@@ -736,7 +736,7 @@ func EditPlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		if h, ok := manager.Get(gameID); ok {
-			h.BroadcastEvent(model.EventScenePostEdited, model.ScenePostEditedPayload{Post: post})
+			h.SendChat(ctx, model.EventScenePostEdited, model.ScenePostEditedPayload{Post: post})
 		}
 		respond(w, http.StatusOK, map[string]any{"post": post})
 	}
@@ -818,7 +818,7 @@ func EmitSystemPost(
 	data any,
 ) {
 	if post, ok := writeSystemPost(ctx, q, gameID, systemCode, severity, body, rowNumber, planID, sceneID, data); ok {
-		broadcastSystemPost(manager, gameID, post)
+		broadcastSystemPost(ctx, manager, gameID, post)
 	}
 }
 
@@ -991,7 +991,7 @@ func EmitSystemPostPinging(
 		warnSystemPostDropped(ctx, systemCode, gameID, rowNumber, planID, sceneID, err)
 		return
 	}
-	broadcastSystemPost(manager, gameID, post)
+	broadcastSystemPost(ctx, manager, gameID, post)
 }
 
 // encodeSystemData marshals a system post's payload, with the asset_refs of the names in its
@@ -1039,8 +1039,8 @@ func warnSystemPostDropped(
 		"err", err)
 }
 
-func broadcastSystemPost(manager *hub.Manager, gameID int64, post dbgen.ScenePost) {
+func broadcastSystemPost(ctx context.Context, manager *hub.Manager, gameID int64, post dbgen.ScenePost) {
 	if h, ok := manager.Get(gameID); ok {
-		h.BroadcastEvent(model.EventScenePostCreated, model.ScenePostCreatedPayload{Post: post})
+		h.SendEvent(ctx, model.EventScenePostCreated, model.ScenePostCreatedPayload{Post: post})
 	}
 }

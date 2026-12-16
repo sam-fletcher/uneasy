@@ -30,6 +30,7 @@ function setup() {
 		mode: 'live',
 		hasMoreBefore: false,
 		hasMoreAfter: false,
+		ownPosts: [] as ChatPost[],
 	} as ChatFeedContext;
 	const arrive = vi.fn();
 	return { ctx, arrive, jump: new RecordJump(ctx, arrive) };

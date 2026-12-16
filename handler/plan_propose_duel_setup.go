@@ -64,7 +64,7 @@ func pduelElectChampionHandler(deps *PlanDeps) http.HandlerFunc {
 			if body.AssetID != nil {
 				aid = *body.AssetID
 			}
-			h.BroadcastEvent(model.EventDuelChampionElected, model.DuelChampionElectedPayload{
+			h.SendEvent(ctx, model.EventDuelChampionElected, model.DuelChampionElectedPayload{
 				PlanID: plan.ID, PlayerID: player.ID, AssetID: aid,
 			})
 		}
@@ -237,9 +237,15 @@ func pduelSelectStakesHandler(deps *PlanDeps) http.HandlerFunc {
 
 			// Reveal and move to the bouts. The waiting duellist needs a duel event
 			// to refetch and leave the setup panel.
-			broadcastEvent(deps.Manager, plan.GameID, model.EventDuelStakesSelected, model.DuelStakesSelectedPayload{
-				PlanID: plan.ID,
-			})
+			broadcastEvent(
+				ctx,
+				deps.Manager,
+				plan.GameID,
+				model.EventDuelStakesSelected,
+				model.DuelStakesSelectedPayload{
+					PlanID: plan.ID,
+				},
+			)
 		}
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{

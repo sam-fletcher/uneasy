@@ -37,4 +37,4 @@ The decisions big enough for their own record. They keep their numbers because t
 - Touching the monarch, titles or the line of succession → [ADR-007](adr-007-monarch-line-of-succession.md)
 - Touching Shake-Up spending: pay or abandon, reactions, refunds → [ADR-008](adr-008-shake-up-spend-commitment.md)
 - Adding or renaming a colour token, or the primitive and semantic tiers → [ADR-009](adr-009-design-tokens.md)
-- Touching how the table page orders what it receives: messages, reads, reconnects, the hand-off gate → [ADR-010](adr-010-one-message-per-move.md) (decided, not built yet)
+- Touching how the table page orders what it receives: messages, reads, reconnects, the hand-off gate → [ADR-010](adr-010-one-message-per-move.md) (built)

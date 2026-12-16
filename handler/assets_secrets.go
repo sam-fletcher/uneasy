@@ -133,7 +133,7 @@ func ReviseSecret(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		// Saving the words as they were changes nothing, so it tells nobody.
 		if changed {
-			broadcastEvent(manager, asset.GameID, model.EventSecretRevised,
+			broadcastEvent(ctx, manager, asset.GameID, model.EventSecretRevised,
 				model.SecretRevisedPayload{AssetID: asset.ID})
 			if g, err := s.Q.GetGameByID(ctx, asset.GameID); err == nil {
 				EmitSecretRevised(ctx, s.Q, manager, *asset, player.ID, logRow(g))

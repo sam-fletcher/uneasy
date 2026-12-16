@@ -223,7 +223,7 @@ func TestChatMentions_ListAndBroadcastCarryThem(t *testing.T) {
 	code, out := ps.say(0, map[string]any{"body": "psst " + tokP(ps.pid(1))})
 	require.Equal(t, http.StatusCreated, code)
 	id := idOf(out)
-	ps.manager.GetOrCreate(ps.tg.Game.ID).BroadcastEvent(markerEvent, nil)
+	ps.manager.GetOrCreate(ps.tg.Game.ID).SendChat(context.Background(), markerEvent, nil)
 
 	var created *model.WSMessage
 	for _, m := range watcher.framesUntilMarker(t) {
@@ -486,7 +486,7 @@ func TestChatEdit_BroadcastsScenePostEdited(t *testing.T) {
 
 	code, _ := ps.edit(0, idOf(out), map[string]any{"body": "final"})
 	require.Equal(t, http.StatusOK, code)
-	ps.manager.GetOrCreate(ps.tg.Game.ID).BroadcastEvent(markerEvent, nil)
+	ps.manager.GetOrCreate(ps.tg.Game.ID).SendChat(context.Background(), markerEvent, nil)
 
 	var edited []model.WSMessage
 	for _, m := range watcher.framesUntilMarker(t) {

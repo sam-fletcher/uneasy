@@ -199,7 +199,7 @@ func runAutoReadySweep(
 	}); err != nil {
 		return err
 	}
-	broadcastEvent(manager, roll.GameID, model.EventRollReadyChanged, model.RollReadyChangedPayload{
+	broadcastEvent(ctx, manager, roll.GameID, model.EventRollReadyChanged, model.RollReadyChangedPayload{
 		RollID:   roll.ID,
 		PlayerID: playerID,
 		IsReady:  true,
@@ -260,7 +260,7 @@ func runAutoUnreadySweep(
 		}); err != nil {
 			return err
 		}
-		broadcastEvent(manager, roll.GameID, model.EventRollReadyChanged, model.RollReadyChangedPayload{
+		broadcastEvent(ctx, manager, roll.GameID, model.EventRollReadyChanged, model.RollReadyChangedPayload{
 			RollID:   roll.ID,
 			PlayerID: p.PlayerID,
 			IsReady:  false,
@@ -347,7 +347,7 @@ func advanceToLeverage(
 		return err
 	}
 	roll.Stage = stageLeverage
-	broadcastEvent(manager, roll.GameID, model.EventRollStageChanged, model.RollStageChangedPayload{
+	broadcastEvent(ctx, manager, roll.GameID, model.EventRollStageChanged, model.RollStageChangedPayload{
 		RollID: roll.ID, Stage: stageLeverage,
 	})
 	// The acting set changes to "unready participants" (covers both SkipVote
@@ -426,7 +426,7 @@ func commitDie(
 	if leveragedAssetID != nil {
 		assetIDForEvent = *leveragedAssetID
 	}
-	broadcastEvent(manager, roll.GameID, model.EventRollLeverageAdded, model.RollLeverageAddedPayload{
+	broadcastEvent(ctx, manager, roll.GameID, model.EventRollLeverageAdded, model.RollLeverageAddedPayload{
 		RollID:         roll.ID,
 		PlayerID:       player.ID,
 		AssetID:        assetIDForEvent,

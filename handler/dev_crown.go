@@ -76,7 +76,7 @@ func DevCrown(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		broadcastEvent(manager, game.ID, model.EventAssetCreated,
+		broadcastEvent(ctx, manager, game.ID, model.EventAssetCreated,
 			model.AssetPayload{Asset: assetWithMarginalia{Asset: asset, Marginalia: []dbgen.Marginalium{marg}}})
 		EmitSystemPost(ctx, s.Q, manager, game.ID, "dev.crown", model.SeverityDefault,
 			fmt.Sprintf("%s was crowned (dev shortcut).", playerDisplayName(ctx, s.Q, player.ID)),

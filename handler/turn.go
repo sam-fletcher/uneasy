@@ -155,7 +155,7 @@ func isEngrailedLine(oldRow, newRow int16) bool {
 // has no turns, so the row that ends it is ended by broadcastRowState
 // (finaleTerminalAdvance in finale.go), not by an HTTP handler.
 //
-// h may be nil when no clients are connected — all h.BroadcastEvent calls
+// h may be nil when no clients are connected — all h.SendEvent calls
 // are guarded by the nil check.
 // Focus is NOT changed here — whoever holds it going in keeps it.
 func advanceRowInner(
@@ -256,7 +256,7 @@ func finishRowAdvance(
 		updatedRankings, diff, rankErr := runRankingUpdate(ctx, q, gameID)
 		if rankErr == nil {
 			if h != nil {
-				h.BroadcastEvent(model.EventRankingsUpdated, model.RankingsUpdatedPayload{Rankings: updatedRankings})
+				h.SendEvent(ctx, model.EventRankingsUpdated, model.RankingsUpdatedPayload{Rankings: updatedRankings})
 			}
 			lines = rankingUpdateLines(newRow, diff)
 		}
@@ -274,7 +274,7 @@ func finishRowAdvance(
 	posts := writeSystemPosts(ctx, q, gameID, &newRow, lines)
 	announceRow := func() {
 		if h != nil {
-			h.BroadcastEvent(model.EventRowAdvanced, model.RowAdvancedPayload{
+			h.SendEvent(ctx, model.EventRowAdvanced, model.RowAdvancedPayload{
 				RowNumber:        newRow,
 				CrossedEngrailed: crossed,
 
@@ -288,7 +288,7 @@ func finishRowAdvance(
 			announceRow()
 			announced = true
 		}
-		broadcastSystemPost(manager, gameID, post)
+		broadcastSystemPost(ctx, manager, gameID, post)
 	}
 	if !announced { // the line was dropped; the row still moved
 		announceRow()
@@ -399,8 +399,8 @@ func EndScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		endedSceneID := activeScene.ID
 
 		if h, ok := manager.Get(game.ID); ok {
-			h.BroadcastEvent(model.EventSceneEntryCreated, model.SceneEntryCreatedPayload{Entry: entry})
-			h.BroadcastEvent(model.EventSceneEnded, model.SceneEndedPayload{
+			h.SendEvent(ctx, model.EventSceneEntryCreated, model.SceneEntryCreatedPayload{Entry: entry})
+			h.SendEvent(ctx, model.EventSceneEnded, model.SceneEndedPayload{
 				RowNumber: game.CurrentRow,
 				PlayerID:  player.ID,
 				SceneID:   endedSceneID,
@@ -547,7 +547,7 @@ func RefreshAssets(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		h, hasHub := manager.Get(game.ID)
 		if hasHub {
 			for _, a := range refreshed {
-				h.BroadcastEvent(model.EventAssetRefreshed, model.AssetIDPayload{AssetID: a.ID})
+				h.SendEvent(ctx, model.EventAssetRefreshed, model.AssetIDPayload{AssetID: a.ID})
 			}
 		}
 		if len(refreshed) > 0 {
@@ -647,7 +647,7 @@ func finishFocusPass(
 	ctx := withKnownPlayers(r.Context(), *next)
 	h, hasHub := manager.Get(game.ID)
 	if hasHub {
-		h.BroadcastEvent(model.EventFocusChanged, model.FocusChangedPayload{
+		h.SendEvent(ctx, model.EventFocusChanged, model.FocusChangedPayload{
 			PlayerID:    next.ID,
 			DisplayName: next.DisplayName,
 		})
@@ -960,7 +960,7 @@ func PassFocus(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		h, hasHub := manager.Get(game.ID)
 		if hasHub {
-			h.BroadcastEvent(model.EventFocusChanged, model.FocusChangedPayload{
+			h.SendEvent(ctx, model.EventFocusChanged, model.FocusChangedPayload{
 				PlayerID:    next.ID,
 				DisplayName: next.DisplayName,
 			})

@@ -344,7 +344,7 @@ test('a commit answered before its broadcast: the words are kept and locked, and
 	let holding = false;
 	const held: string[] = [];
 	let toPage!: (m: string | Buffer) => void;
-	await spender.routeWebSocket(/\/ws$/, (ws) => {
+	await spender.routeWebSocket(/\/ws(\?.*)?$/, (ws) => {
 		const server = ws.connectToServer();
 		toPage = (m) => ws.send(m);
 		server.onMessage((m) => (holding ? held.push(String(m)) : ws.send(m)));

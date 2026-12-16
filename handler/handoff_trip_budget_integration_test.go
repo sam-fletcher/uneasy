@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,14 +30,9 @@ import (
 
 // slowTracer is the dev round-trip counter with every statement held open for a
 // moment, so that statements sent together always overlap and are counted as one
-// trip, however fast the test database is.
-type slowTracer struct{ appMiddleware.QueryTracer }
-
-func (s slowTracer) TraceQueryStart(ctx context.Context, c *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
-	ctx = s.QueryTracer.TraceQueryStart(ctx, c, d)
-	time.Sleep(20 * time.Millisecond)
-	return ctx
-}
+// trip, however fast the test database is. It is the same tracer the dev server
+// runs with UNEASY_DB_TRIP_DELAY set (docs/development/dev-testing-workflow.md).
+var slowTracer = appMiddleware.QueryTracer{Delay: 20 * time.Millisecond}
 
 // tripLifecycle is a planLifecycle whose requests are traced as the dev server's
 // are, and a function that posts as the focus player and returns the round trips
@@ -49,7 +43,7 @@ func tripLifecycle(t *testing.T, n int) (*planLifecycle, func(path string, body 
 
 	cfg, err := pgxpool.ParseConfig(os.Getenv(testDBURLEnv))
 	require.NoError(t, err)
-	cfg.ConnConfig.Tracer = slowTracer{}
+	cfg.ConnConfig.Tracer = slowTracer
 	// Enough for every fan-out to have its connections ready: a read waiting for
 	// one to be opened would be counted as a trip of its own.
 	cfg.MaxConns = 16

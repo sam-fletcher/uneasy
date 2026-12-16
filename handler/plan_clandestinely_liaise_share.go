@@ -71,7 +71,7 @@ func applyLookAtSecret(
 	}
 	planCopy := *plan
 	post.add(func(ctx context.Context, deps *PlanDeps) {
-		announceSecretGrant(deps.Manager, planCopy.GameID, targetID, choice.PlayerID)
+		announceSecretGrant(ctx, deps.Manager, planCopy.GameID, targetID, choice.PlayerID)
 		clLog(ctx, deps, &planCopy, model.SeverityDefault, fmt.Sprintf("%s looked at the secrets of %s.",
 			demandActor(ctx, deps.Q, &planCopy, choice.PlayerID), clAssetName(ctx, deps, choice.TargetAssetID)))
 	})
@@ -144,7 +144,7 @@ func applyUpdatePeer(
 	}
 	m = updated
 	post.add(func(ctx context.Context, deps *PlanDeps) {
-		broadcastEvent(deps.Manager, planCopy.GameID, model.EventMarginaliaUpdated, model.MarginaliaPayload{
+		broadcastEvent(ctx, deps.Manager, planCopy.GameID, model.EventMarginaliaUpdated, model.MarginaliaPayload{
 			AssetID:    asset.ID,
 			Marginalia: m,
 		})
@@ -247,7 +247,7 @@ func applyLeveragePartner(
 	planCopy := *plan
 	post.add(func(ctx context.Context, deps *PlanDeps) {
 		if choice.TargetAssetID != nil {
-			broadcastEvent(deps.Manager, planCopy.GameID, model.EventAssetLeveraged, model.AssetIDPayload{
+			broadcastEvent(ctx, deps.Manager, planCopy.GameID, model.EventAssetLeveraged, model.AssetIDPayload{
 				AssetID:  *choice.TargetAssetID,
 				PlayerID: choice.PlayerID,
 			})
@@ -312,7 +312,7 @@ func applyTakeGift(
 		return fmt.Errorf("could not transfer gift asset: %w", err)
 	}
 	post.add(func(ctx context.Context, deps *PlanDeps) {
-		announceTake(deps.Manager, planCopy.GameID, targetID, updated, oldOwner, recipient)
+		announceTake(ctx, deps.Manager, planCopy.GameID, targetID, updated, oldOwner, recipient)
 		if recipient == choice.PlayerID {
 			clLog(ctx, deps, &planCopy, model.SeverityImportant, fmt.Sprintf("%s took %s from their partner as a gift.",
 				demandActor(ctx, deps.Q, &planCopy, choice.PlayerID), assetMark(asset.ID, asset.Name)))

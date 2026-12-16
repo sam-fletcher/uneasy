@@ -339,7 +339,7 @@ func (srHandler) ApplyChoice(
 		sr.SourceHidden = true
 	}
 
-	broadcastEvent(deps.Manager, plan.GameID, model.EventRumorCreated, model.RumorCreatedPayload{Rumor: rumor})
+	broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventRumorCreated, model.RumorCreatedPayload{Rumor: rumor})
 	// Chat-log entry. EmitRumorCreated names the source when one is set and
 	// stays anonymous otherwise, so a hidden spreader is never named here.
 	EmitRumorCreated(ctx, deps.Q, deps.Manager, plan.GameID, rumor)
@@ -403,7 +403,7 @@ func srLeverageSubject(
 	); err != nil {
 		return fmt.Errorf("could not leverage target asset: %w", err)
 	}
-	broadcastEvent(deps.Manager, plan.GameID, model.EventAssetLeveraged, model.AssetIDPayload{AssetID: asset.ID})
+	broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventAssetLeveraged, model.AssetIDPayload{AssetID: asset.ID})
 	EmitAssetLeveraged(ctx, deps.Q, deps.Manager, plan.GameID, asset, logRow(*game))
 	return nil
 }

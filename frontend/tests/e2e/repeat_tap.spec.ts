@@ -352,19 +352,21 @@ test('a post another player made while the socket was down is not lost when your
 		await box.fill('and then mine');
 		await box.press('Enter');
 
-		// Both are on screen, in the order they were made, without a reload.
+		// Kim's own words are on screen from the answer, with no read of the feed behind them. Leo's post never
+		// reached her phone, and nothing has told her of it yet.
 		const lines = chat.locator('.message');
+		await expect(lines.filter({ hasText: 'and then mine' })).toHaveCount(1);
+
+		// The socket comes back and the catch-up reads from her newest post on: Leo's is not skipped (her own was
+		// never put in the list, which would have had the catch-up ask after it), and each is on screen once, in
+		// the order they were made.
+		await dropSockets(page);
 		await expect(lines.filter({ hasText: 'while you were away' })).toHaveCount(1);
 		await expect(lines.filter({ hasText: 'and then mine' })).toHaveCount(1);
 		const order = await lines.allInnerTexts();
 		expect(order.findIndex((t) => t.includes('while you were away'))).toBeLessThan(
 			order.findIndex((t) => t.includes('and then mine')),
 		);
-
-		// And the catch-up after the socket comes back does not lose or double either.
-		await dropSockets(page);
-		await expect(lines.filter({ hasText: 'while you were away' })).toHaveCount(1);
-		await expect(lines.filter({ hasText: 'and then mine' })).toHaveCount(1);
 	} finally {
 		await leo.close();
 		await ctx.close();
@@ -437,8 +439,11 @@ test('a message sent again after the player changed who speaks is a new message,
 	}
 });
 
-// The read that brings in the posts a send's answer skipped answers late, for a reader who has
-// moved on. It must leave them where they are. The send already took the feed to its foot.
+// A reader who has moved on is not moved by a send of their own. The send's answer is drawn as a copy
+// beside the feed's list (lib/chatFeed `holdOwnPost`, ADR-010), so no read of the feed is made for it; the
+// catch-up after a reconnect is the only read, and it must leave a reader where they are. (The tests here
+// held a read that a send used to make, and now make no read at all: they say so, and prove the same for
+// the reader by holding the reconnect's read instead.)
 
 /** A turn scene and 40 posts from a second player, opened as the first with the chat open; the live
  *  event for posts is ignored, so the player's own send has to be read in. */
@@ -463,8 +468,8 @@ async function tableToScrollIn(browser: Browser, names: [string, string]) {
 	return { ctx, page, chat, feed: chat.locator('.feed'), game: g };
 }
 
-/** Keeps back the reads that catch the feed up after the newest post it holds (the one a send's
- *  answer starts), until `release()`. */
+/** Keeps back the reads that catch the feed up after the newest post it holds (a reconnect's), until
+ *  `release()`. A send makes none: `count()` says how many have been asked for. */
 async function holdCatchUpReads(page: Page) {
 	const held: (() => Promise<void>)[] = [];
 	await page.route(/\/api\/tables\/\d+\/posts\?.*after/, async (route) => {
@@ -500,14 +505,18 @@ const settledScrollTop = (feed: Locator) =>
 			}),
 	);
 
-test('a catch-up read that answers late leaves a reader who scrolled up where they are', async ({ browser }) => {
+test('a send makes no read of the feed, and a reconnect’s read that answers late leaves a reader who scrolled up where they are', async ({
+	browser,
+}) => {
 	const { ctx, page, chat, feed } = await tableToScrollIn(browser, ['rt_pat', 'rt_quin']);
 	try {
 		const reads = await holdCatchUpReads(page);
 		const box = chat.getByPlaceholder('Write a message…');
-		await box.fill('mine, sent while the read is out');
+		await box.fill('mine, sent while the page hears nothing');
 		await box.press('Enter');
-		await expect.poll(() => reads.count()).toBe(1);
+		// The words are on screen from the answer, with no read of the feed behind them.
+		await expect(feed.getByText('mine, sent while the page hears nothing')).toHaveCount(1);
+		expect(reads.count(), 'the send asked for no catch-up').toBe(0);
 
 		// The player scrolls up to read.
 		await feed.evaluate((el) => {
@@ -516,28 +525,35 @@ test('a catch-up read that answers late leaves a reader who scrolled up where th
 		});
 		await expect.poll(() => scrollTopOf(feed)).toBe(300);
 
+		// The socket comes back and catches the feed up; the read answers late.
+		await dropSockets(page);
+		await expect.poll(() => reads.count()).toBe(1);
 		await reads.release();
 
-		await expect(feed.getByText('mine, sent while the read is out')).toHaveCount(1);
+		await expect(feed.getByText('mine, sent while the page hears nothing')).toHaveCount(1);
 		expect(await scrollTopOf(feed), 'still where they were reading').toBe(300);
 	} finally {
 		await ctx.close();
 	}
 });
 
-test('a catch-up read that answers late leaves a jump to a scene from the Public Record where it landed', async ({
+test('a reconnect’s read that answers late leaves a jump to a scene from the Public Record where it landed', async ({
 	browser,
 }) => {
 	const { ctx, page, chat, feed } = await tableToScrollIn(browser, ['rt_rae', 'rt_sol']);
 	try {
 		const reads = await holdCatchUpReads(page);
 		const box = chat.getByPlaceholder('Write a message…');
-		await box.fill('mine, sent while the read is out');
+		await box.fill('mine, sent while the page hears nothing');
 		await box.press('Enter');
-		await expect.poll(() => reads.count()).toBe(1);
+		await expect(feed.getByText('mine, sent while the page hears nothing')).toHaveCount(1);
+		expect(reads.count(), 'the send asked for no catch-up').toBe(0);
 
-		// While it is out, the player jumps to the turn scene from the Public Record. It is in the
-		// window (the feed is short), so the feed scrolls to it, far above the foot.
+		// The socket drops and comes back; its read is out. Meanwhile the player jumps to the turn scene
+		// from the Public Record. It is in the window (the feed is short), so the feed scrolls to it, far
+		// above the foot.
+		await dropSockets(page);
+		await expect.poll(() => reads.count()).toBe(1);
 		await openPane(page, 'Public Record');
 		await page
 			.locator('[data-pane="record"]')
@@ -552,7 +568,7 @@ test('a catch-up read that answers late leaves a jump to a scene from the Public
 
 		await reads.release();
 
-		await expect(feed.getByText('mine, sent while the read is out')).toHaveCount(1);
+		await expect(feed.getByText('mine, sent while the page hears nothing')).toHaveCount(1);
 		expect(await settledScrollTop(feed), 'the jump stays where it landed').toBe(settledAt);
 		await expect(scenePost).toBeInViewport();
 	} finally {

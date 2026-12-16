@@ -516,7 +516,7 @@ func spCreateArtifactLocked(
 	}
 	sp.ArtifactID = &asset.ID
 
-	broadcastEvent(tx.Manager, locked.GameID, model.EventAssetCreated,
+	broadcastEvent(ctx, tx.Manager, locked.GameID, model.EventAssetCreated,
 		model.AssetPayload{Asset: assetWithMarginalia{Asset: asset, Marginalia: marginalia}})
 	// What the preparer says stays their post. A perform-steps winner's words are the
 	// preparer's character's at the demander's demand, so they are a log line, with the
@@ -531,7 +531,7 @@ func spCreateArtifactLocked(
 		fmt.Sprintf("%s authored a new artifact, %s, embodying the societal shift, with marginalia: %s.",
 			demandActor(ctx, tx.Q, locked, locked.PreparerID), assetMark(asset.ID, asset.Name), curlyQuote(margText)))
 	// make-choice's panel watches for the artifact to appear; nudge non-actors.
-	broadcastEvent(tx.Manager, locked.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
+	broadcastEvent(ctx, tx.Manager, locked.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
 		PlanID: locked.ID,
 	})
 	return asset, nil
@@ -669,7 +669,7 @@ func applyCoOpt(
 	// Record the recursive plan ID in the parent's ResData.
 	resData.EnsureSpreadPropaganda().RecursivePlanID = &recursivePlan.ID
 
-	broadcastEvent(deps.Manager, game.ID, model.EventSPRecursivePlan, model.SPRecursivePlanPayload{
+	broadcastEvent(ctx, deps.Manager, game.ID, model.EventSPRecursivePlan, model.SPRecursivePlanPayload{
 		ParentPlanID:    plan.ID,
 		RecursivePlanID: recursivePlan.ID,
 		PreparerID:      topPlayerID,
@@ -1081,7 +1081,7 @@ func spForfeitLocked(
 	// The forfeit advances a done-counter inside resolution_data; nudge
 	// non-actors to refetch the plan, since broadcastRowState alone won't
 	// refresh resolution_data on their clients.
-	broadcastEvent(tx.Manager, locked.GameID, model.EventPlanChoiceApplied,
+	broadcastEvent(ctx, tx.Manager, locked.GameID, model.EventPlanChoiceApplied,
 		model.PlanChoiceAppliedPayload{PlanID: locked.ID})
 	return remaining, nil
 }

@@ -382,7 +382,7 @@ func CastEndingVote(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		broadcastEvent(manager, gameID, model.EventEndgameVoteCast,
+		broadcastEvent(ctx, manager, gameID, model.EventEndgameVoteCast,
 			model.EndgameVoteCastPayload{PlayerID: player.ID, Mode: body.Mode})
 
 		if priorMode == nil || *priorMode != body.Mode {
@@ -485,7 +485,7 @@ func resolveEndingVoteIfComplete(
 	game.EndingMode = &mode
 	game.EndingVoteOpen = false
 
-	broadcastEvent(manager, game.ID, model.EventEndgameModeSet,
+	broadcastEvent(ctx, manager, game.ID, model.EventEndgameModeSet,
 		model.EndgameModeSetPayload{Mode: mode})
 	EmitSystemPost(ctx, s.Q, manager, game.ID, "endgame.mode_set",
 		model.SeverityBoundary,

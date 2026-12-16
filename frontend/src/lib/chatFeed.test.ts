@@ -27,6 +27,8 @@ import {
 	reportReadMarker,
 	replacePost,
 	rewindMarkerTo,
+	holdOwnPost,
+	postsToDraw,
 	type ChatFeedContext,
 	type FeedItem,
 } from './chatFeed';
@@ -69,6 +71,7 @@ function makeCtx(over: Partial<ChatFeedContext> = {}): ChatFeedContext {
 		initialReadMarker: 0,
 		loadingOlder: false,
 		syncedAt: null,
+		ownPosts: [],
 		...over,
 	};
 }
@@ -1897,5 +1900,155 @@ describe('rewindMarkerTo (Unread from here)', () => {
 		release({ last_read_post_id: 60 });
 		await report;
 		expect(ctx.lastReadPostID).toBe(29);
+	});
+});
+
+// The poster's own post is drawn from the answer to their Send, beside the list and never in it (ADR-010): the
+// move's message can reach the page after the answer, when other moves are still in the server's outbox.
+describe('the poster’s own post, beside the list', () => {
+	const ids = (posts: ChatPost[]) => posts.map((p) => p.id);
+	const mine = (id: number) => makePost({ id, author_id: 1 });
+	const window = (posts: number[], over: Partial<Awaited<ReturnType<typeof listGamePosts>>> = {}) => ({
+		posts: posts.map((id) => makePost({ id })),
+		has_more_before: true,
+		has_more_after: false,
+		last_read_post_id: 0,
+		...over,
+	});
+
+	it('the message before the answer: nothing to copy, and the post is drawn once', () => {
+		const ctx = makeCtx({ posts: [makePost({ id: 5 })] });
+		appendLivePost(ctx, mine(6));
+		holdOwnPost(ctx, mine(6));
+		expect(ctx.ownPosts).toEqual([]);
+		expect(ids(postsToDraw(ctx))).toEqual([5, 6]);
+	});
+
+	it('the answer before the message: drawn last at once, never in the list, and once when the message comes', () => {
+		const ctx = makeCtx({ posts: [makePost({ id: 5 })] });
+		holdOwnPost(ctx, mine(6));
+		expect(ids(ctx.posts), 'the list is a window of consecutive posts').toEqual([5]);
+		expect(ids(postsToDraw(ctx))).toEqual([5, 6]);
+		appendLivePost(ctx, mine(6));
+		expect(ctx.ownPosts, 'forgotten once the list holds it').toEqual([]);
+		expect(ids(postsToDraw(ctx))).toEqual([5, 6]);
+	});
+
+	it('holding the same answer twice makes one copy', () => {
+		const ctx = makeCtx();
+		holdOwnPost(ctx, mine(6));
+		holdOwnPost(ctx, mine(6));
+		expect(ids(ctx.ownPosts)).toEqual([6]);
+	});
+
+	it('another player’s post that missed the socket is not skipped: the reconnect still asks from the list’s newest', async () => {
+		// Post 6 is another player's, sent while the socket was down; 7 is the poster's answer. Had 7 been put
+		// in the list, the catch-up would ask after 7 and 6 would never be read.
+		vi.mocked(listGamePosts).mockResolvedValue(window([6, 7], { has_more_before: false }));
+		const ctx = makeCtx({ posts: [makePost({ id: 5 })] });
+		holdOwnPost(ctx, mine(7));
+		expect(ids(postsToDraw(ctx))).toEqual([5, 7]);
+		await reconnectResync(ctx);
+		expect(vi.mocked(listGamePosts).mock.calls[0][1]).toMatchObject({ afterID: 5 });
+		expect(ids(ctx.posts)).toEqual([5, 6, 7]);
+		expect(ctx.ownPosts, 'the list holds it now').toEqual([]);
+		expect(ids(postsToDraw(ctx))).toEqual([5, 6, 7]);
+	});
+
+	it('a reconnect that does not yet reach the post leaves its copy', async () => {
+		vi.mocked(listGamePosts).mockResolvedValue(window([6], { has_more_before: false }));
+		const ctx = makeCtx({ posts: [makePost({ id: 5 })] });
+		holdOwnPost(ctx, mine(7));
+		await reconnectResync(ctx);
+		expect(ids(postsToDraw(ctx))).toEqual([5, 6, 7]);
+	});
+
+	it('a post that arrives out of order does not settle a copy: the copy’s own message may be on its way', () => {
+		const ctx = makeCtx({ posts: [makePost({ id: 5 })] });
+		holdOwnPost(ctx, mine(7));
+		appendLivePost(ctx, makePost({ id: 9 }));
+		expect(ids(ctx.ownPosts)).toEqual([7]);
+		expect(ids(postsToDraw(ctx)), 'drawn after the list, whose order is the server’s').toEqual([5, 9, 7]);
+		appendLivePost(ctx, mine(7));
+		expect(ctx.ownPosts).toEqual([]);
+		expect(ids(postsToDraw(ctx))).toEqual([5, 7, 9]);
+	});
+
+	it('a second post while the first waits: both drawn in order, each forgotten by its own message', () => {
+		const ctx = makeCtx({ posts: [makePost({ id: 5 })] });
+		holdOwnPost(ctx, mine(8));
+		holdOwnPost(ctx, mine(7));
+		expect(ids(postsToDraw(ctx))).toEqual([5, 7, 8]);
+		appendLivePost(ctx, mine(7));
+		expect(ids(postsToDraw(ctx))).toEqual([5, 7, 8]);
+		expect(ids(ctx.ownPosts)).toEqual([8]);
+		appendLivePost(ctx, mine(8));
+		expect(ids(postsToDraw(ctx))).toEqual([5, 7, 8]);
+		expect(ctx.ownPosts).toEqual([]);
+	});
+
+	it('not drawn while the reader is in history: that window takes no live posts, and the copy would be a hole', async () => {
+		vi.mocked(listGamePosts).mockResolvedValue(window([40, 41], { has_more_after: true }));
+		const ctx = makeCtx({ posts: [makePost({ id: 500 })] });
+		await enterHistoryMode(ctx, 41);
+		holdOwnPost(ctx, mine(501)); // sent from history, or answered after the jump
+		expect(ids(postsToDraw(ctx))).toEqual([40, 41]);
+		expect(ids(ctx.ownPosts), 'kept for Return to now').toEqual([501]);
+	});
+
+	it('Return to now: a window ending at the post settles its copy', async () => {
+		vi.mocked(listGamePosts).mockResolvedValue(window([499, 500, 501]));
+		const ctx = makeCtx({ mode: 'history', posts: [makePost({ id: 40 })] });
+		holdOwnPost(ctx, mine(501));
+		await returnToNow(ctx);
+		expect(ctx.ownPosts).toEqual([]);
+		expect(ids(postsToDraw(ctx)), 'once, not twice').toEqual([499, 500, 501]);
+	});
+
+	it('Return to now: a window that starts past an old copy leaves none at the bottom', async () => {
+		// Sent from history while 501 was the newest; by the time the reader returns, the newest 100 start at 700.
+		vi.mocked(listGamePosts).mockResolvedValue(window([700, 701, 702]));
+		const ctx = makeCtx({ mode: 'history', posts: [makePost({ id: 40 })] });
+		holdOwnPost(ctx, mine(501));
+		await returnToNow(ctx);
+		expect(ctx.ownPosts).toEqual([]);
+		expect(ids(postsToDraw(ctx))).toEqual([700, 701, 702]);
+	});
+
+	it('Return to now: a window that ends before the post keeps its copy, since the post is newer than the window', async () => {
+		vi.mocked(listGamePosts).mockResolvedValue(window([498, 499, 500]));
+		const ctx = makeCtx({ mode: 'history', posts: [makePost({ id: 40 })] });
+		holdOwnPost(ctx, mine(501));
+		await returnToNow(ctx);
+		expect(ids(postsToDraw(ctx))).toEqual([498, 499, 500, 501]);
+	});
+
+	it('the first load settles a copy the same way, and an empty window leaves it', async () => {
+		vi.mocked(listGamePosts).mockResolvedValue(window([10, 11]));
+		const ctx = makeCtx({ mode: 'history' });
+		holdOwnPost(ctx, mine(11));
+		holdOwnPost(ctx, mine(12));
+		await loadInitialWindow(ctx);
+		expect(ids(ctx.ownPosts), 'the list holds 11 and ends before 12').toEqual([12]);
+		vi.mocked(listGamePosts).mockResolvedValue(window([], { has_more_before: false }));
+		const empty = makeCtx({ mode: 'history' });
+		holdOwnPost(empty, mine(3));
+		await loadInitialWindow(empty);
+		expect(ids(empty.ownPosts)).toEqual([3]);
+	});
+
+	it('no copy of a post older than the loaded window: it would sit under newer ones until a reload', () => {
+		const ctx = makeCtx({ posts: [makePost({ id: 50 }), makePost({ id: 51 })] });
+		holdOwnPost(ctx, mine(7)); // a repeated Send answered with the first one's post
+		expect(ctx.ownPosts).toEqual([]);
+		expect(ids(postsToDraw(ctx))).toEqual([50, 51]);
+		holdOwnPost(ctx, mine(52));
+		expect(ids(ctx.ownPosts), 'newer than the list: kept').toEqual([52]);
+	});
+
+	it('no copy at all when the list already holds the id as the answer arrives', () => {
+		const ctx = makeCtx({ posts: [makePost({ id: 5 }), mine(6)] });
+		holdOwnPost(ctx, mine(6));
+		expect(ctx.ownPosts).toEqual([]);
 	});
 });

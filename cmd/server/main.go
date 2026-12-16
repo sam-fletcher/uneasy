@@ -187,9 +187,7 @@ func runServer(
 	// it also forwards to the per-request statement counter for the "db trace"
 	// log lines (dev only: production has no counter).
 	dbTracer := ops.DBTracer{Monitor: ops.NewDBMonitor(time.Now, handler.PostOpsAlert)}
-	if devMode || devRoutesEnabled() {
-		dbTracer.Inner = appMiddleware.QueryTracer{}
-	}
+	dbTracer.Inner = dbQueryTracer(devMode || devRoutesEnabled(), os.Getenv(tripDelayEnv))
 	poolCfg.ConnConfig.Tracer = dbTracer
 	dbPool, err := pgxpool.NewWithConfig(context.Background(), poolCfg)
 	if err != nil {
@@ -218,6 +216,7 @@ func runServer(
 	go expireSessionsDaily(logger, store)
 
 	manager := hub.NewManager()
+	manager.SetLogger(logger)
 	go notifyTicker(logger, store, manager, newBackupWatch(logger, store))
 
 	// A game parked mid-ranking across a deploy may sit on a track nobody can act on now.
@@ -637,4 +636,23 @@ func mustEnv(key string, logger *slog.Logger) string {
 		os.Exit(1)
 	}
 	return v
+}
+
+// tripDelayEnv is the dev-only environment variable that makes every database statement wait
+// that long (a Go duration, "25ms"), so a laptop's database is as slow as production's and the
+// races that need time can show (docs/development/dev-testing-workflow.md).
+const tripDelayEnv = "UNEASY_DB_TRIP_DELAY"
+
+// dbQueryTracer is the per-request statement counter the dev server runs, or nil. It is nil
+// outside dev whatever the delay says: production has no counter and no way to slow its own
+// database down. A delay that is empty, not a duration or not positive is no delay.
+func dbQueryTracer(dev bool, delay string) pgx.QueryTracer {
+	if !dev {
+		return nil
+	}
+	d, err := time.ParseDuration(delay)
+	if err != nil || d < 0 {
+		d = 0
+	}
+	return appMiddleware.QueryTracer{Delay: d}
 }

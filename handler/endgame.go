@@ -92,7 +92,13 @@ func SetEndgameMode(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		broadcastEvent(manager, game.ID, model.EventEndgameModeSet, model.EndgameModeSetPayload{Mode: mode})
+		broadcastEvent(
+			r.Context(),
+			manager,
+			game.ID,
+			model.EventEndgameModeSet,
+			model.EndgameModeSetPayload{Mode: mode},
+		)
 		respond(w, http.StatusOK, map[string]any{"mode": mode})
 	}
 }

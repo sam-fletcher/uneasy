@@ -590,7 +590,7 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			},
 			sceneStartRecipients(ctx, s.Q, gameRow.ID, player.ID, peers))
 		if h, ok := manager.Get(gameRow.ID); ok {
-			h.BroadcastEvent(model.EventSceneStarted, model.SceneStartedPayload{
+			h.SendEvent(ctx, model.EventSceneStarted, model.SceneStartedPayload{
 				Scene: scene,
 				Peers: resp.Peers,
 			})
@@ -919,7 +919,7 @@ func ClaimScenePeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			})
 
 		if h, ok := manager.Get(gameID); ok {
-			h.BroadcastEvent(model.EventScenePeerClaimed, model.ScenePeerClaimedPayload{
+			h.SendEvent(ctx, model.EventScenePeerClaimed, model.ScenePeerClaimedPayload{
 				SceneID:      scene.ID,
 				PeerAssetID:  body.PeerAssetID,
 				ControllerID: player.ID,

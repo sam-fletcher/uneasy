@@ -195,7 +195,7 @@ func (clHandler) OnResolve(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan
 		return nil, fmt.Errorf("could not set liaise phase: %w", err)
 	}
 
-	broadcastEvent(deps.Manager, plan.GameID, model.EventLiaisePhaseChanged, model.LiaisePhaseChangedPayload{
+	broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventLiaisePhaseChanged, model.LiaisePhaseChangedPayload{
 		PlanID: plan.ID,
 		Phase:  string(LiaiseTogetherAtLast),
 	})

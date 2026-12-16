@@ -602,6 +602,12 @@ func createBoardPeer(t *testing.T, q *dbgen.Queries, tg testGame) int64 {
 // database is exempt: it may legitimately touch no guarded route.
 func TestMain(m *testing.M) {
 	code := m.Run()
+	strayMu.Lock()
+	for _, site := range harnessStrays {
+		fmt.Fprintln(os.Stderr, "outbox: a message was sent with no request behind it: "+site)
+		code = 1
+	}
+	strayMu.Unlock()
 	if code == 0 && harnessPool != nil && guardedRequests.Load() == 0 {
 		if f := flag.Lookup("test.run"); f == nil || f.Value.String() == "" {
 			fmt.Fprintln(os.Stderr, "board guard: a full integration run guarded no requests; "+

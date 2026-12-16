@@ -88,7 +88,7 @@ func maybeOpenPlanScene(ctx context.Context, q *dbgen.Queries, manager *hub.Mana
 			"participant_ids": assetIDs,
 		})
 	if hb, ok := manager.Get(plan.GameID); ok {
-		hb.BroadcastEvent(model.EventSceneStarted, model.SceneStartedPayload{
+		hb.SendEvent(ctx, model.EventSceneStarted, model.SceneStartedPayload{
 			Scene: scene,
 			Peers: resp.Peers,
 		})
@@ -167,7 +167,7 @@ func AddPlanSceneParticipant(
 		return
 	}
 	if hb, ok := manager.Get(scene.GameID); ok {
-		hb.BroadcastEvent(model.EventSceneStarted, model.SceneStartedPayload{
+		hb.SendEvent(ctx, model.EventSceneStarted, model.SceneStartedPayload{
 			Scene: *scene,
 			Peers: resp.Peers,
 		})
@@ -203,7 +203,7 @@ func closePlanSceneIfAny(ctx context.Context, q *dbgen.Queries, manager *hub.Man
 		map[string]any{"row_number": row, "plan_id": plan.ID, "scene_id": scene.ID})
 
 	if hb, ok := manager.Get(plan.GameID); ok {
-		hb.BroadcastEvent(model.EventSceneEnded, model.SceneEndedPayload{
+		hb.SendEvent(ctx, model.EventSceneEnded, model.SceneEndedPayload{
 			RowNumber: scene.RowNumber,
 			PlayerID:  plan.PreparerID,
 			SceneID:   scene.ID,
@@ -246,7 +246,7 @@ func repointScenePeerToNewMainCharacter(
 		return
 	}
 	if hb, ok := manager.Get(gameID); ok {
-		hb.BroadcastEvent(model.EventSceneStarted, model.SceneStartedPayload{
+		hb.SendEvent(ctx, model.EventSceneStarted, model.SceneStartedPayload{
 			Scene: *scene,
 			Peers: resp.Peers,
 		})

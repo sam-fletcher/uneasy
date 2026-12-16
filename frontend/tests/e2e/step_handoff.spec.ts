@@ -1,5 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, visitTable } from './helpers';
+import { cleanupGameAfterEach, expectHeading, openPane, visitTable } from './helpers';
 import { shot } from './helpers/fadeAudit';
 import { changes, framesOf, painted, recordFrames, slowRowState, type Frame } from './helpers/stepFrames';
 import {
@@ -15,6 +15,7 @@ import {
 	warAtCostRow,
 	warState,
 	assetNamed,
+	advanceTo,
 	runScene as runWarScene,
 	joinWar,
 	frontPayer,
@@ -339,7 +340,7 @@ test("a tab that was away comes back to a war's cost: the preparing it left, the
 	const page = await g.ctx[away].newPage();
 	let down = false;
 	let live: { close: () => Promise<void> } | null = null;
-	await page.routeWebSocket(/\/ws$/, (socket) => {
+	await page.routeWebSocket(/\/ws(\?.*)?$/, (socket) => {
 		if (down) {
 			void socket.close();
 			return;
@@ -385,7 +386,7 @@ test('a tab that was away, the wars read slow: it moves on within the cap, and t
 	let slow = false;
 	let asked = 0;
 	let live: { close: () => Promise<void> } | null = null;
-	await page.routeWebSocket(/\/ws$/, (socket) => {
+	await page.routeWebSocket(/\/ws(\?.*)?$/, (socket) => {
 		if (down) {
 			void socket.close();
 			return;
@@ -429,7 +430,7 @@ test('the socket drops while the wars are awaited: the preparing, then the whole
 	const away = WHO.find((n) => n !== focus)!;
 	const page = await g.ctx[away].newPage();
 	let armed = false;
-	await page.routeWebSocket(/\/ws$/, (socket) => {
+	await page.routeWebSocket(/\/ws(\?.*)?$/, (socket) => {
 		const server = socket.connectToServer();
 		socket.onMessage((m) => server.send(m));
 		server.onMessage((m) => {
@@ -472,7 +473,7 @@ test('two resyncs landing in the wrong order: the newer one’s step stays', asy
 	const page = await g.ctx[away].newPage();
 	let down = false;
 	let live: { close: () => Promise<void> } | null = null;
-	await page.routeWebSocket(/\/ws$/, (socket) => {
+	await page.routeWebSocket(/\/ws(\?.*)?$/, (socket) => {
 		if (down) {
 			// Refused while the table is away: nothing reaches the page and nothing it sends is heard.
 			void socket.close();
@@ -544,7 +545,7 @@ async function resyncRig(browser: Browser) {
 	const page = await g.ctx[away].newPage();
 	let down = false;
 	let live: { close: () => Promise<void>; send: (m: string) => void } | null = null;
-	await page.routeWebSocket(/\/ws$/, (socket) => {
+	await page.routeWebSocket(/\/ws(\?.*)?$/, (socket) => {
 		if (down) {
 			void socket.close();
 			return;
@@ -750,6 +751,270 @@ for (const afterFirstTake of [false, true]) {
 	});
 }
 
+/** Two wars on bob at once, carol's declared first (the older, which holds the row first) and alice's, with the
+ *  row past both so that each owes its cost of battle. Returns their plan ids. */
+async function twoWarsOnBob(g: WarGame) {
+	const pass = async (who: (typeof WHO)[number]) => {
+		const res = await g.ctx[who].request.post(`/api/tables/${g.gameID}/refresh-assets`, { data: { asset_ids: [] } });
+		expect(res.ok(), await res.text()).toBeTruthy();
+	};
+	const scene = async (who: (typeof WHO)[number]) => {
+		const open = await g.ctx[who].request.post(`/api/tables/${g.gameID}/scenes`, {
+			data: {
+				situation: 'A quiet moment before the storm.',
+				location_custom: 'The Orangery',
+				time_elapsed: 'days',
+				present_peer_ids: [],
+			},
+		});
+		expect(open.ok(), await open.text()).toBeTruthy();
+		const end = await g.ctx[who].request.post(`/api/tables/${g.gameID}/end-scene`, {
+			data: { record_line: 'The scene closes.' },
+		});
+		expect(end.ok(), await end.text()).toBeTruthy();
+	};
+	/** `who` declares war on bob, and both vote `face` on its delay. */
+	const declare = async (who: (typeof WHO)[number], face: number) => {
+		const res = await g.ctx[who].request.post(`/api/tables/${g.gameID}/prepare-plan`, {
+			data: { plan_type: 'make_war', enemy_player_ids: [g.ids.bob], preparation_notes: 'Insulted once too often.' },
+		});
+		expect(res.ok(), await res.text()).toBeTruthy();
+		const { plan } = await res.json();
+		const rd = typeof plan.resolution_data === 'string' ? JSON.parse(plan.resolution_data) : plan.resolution_data;
+		for (const name of [who, 'bob'] as const) {
+			const r = await g.ctx[name].request.post(`/api/reveals/${rd.make_war.delay_reveal_id}/submit`, {
+				data: { face },
+			});
+			expect(r.ok(), await r.text()).toBeTruthy();
+		}
+		return plan.id as number;
+	};
+	// A second Make War can only be declared by someone who outranks the first declarer, so carol (the lowest)
+	// declares first and alice (the highest) second, with the focus passed round to each in turn.
+	await scene('alice');
+	await pass('alice');
+	await scene('bob');
+	await pass('bob');
+	await scene('carol');
+	const carols = await declare('carol', 3);
+	await scene('alice');
+	const alices = await declare('alice', 2);
+	for (const planID of [carols, alices]) {
+		const own = await g.ctx.alice.request.post('/api/dev/advance-row', { data: { plan_id: planID } });
+		expect(own.ok(), await own.text()).toBeTruthy();
+	}
+	await advanceTo(g, 8);
+	return { carols, alices };
+}
+
+// A surrender ends the cost of battle's form and opens the claimants' spoils: no picker was open, so the war's
+// step opens at its top. With two wars at once the other war's payment form is below, and a page left where the
+// payer's form was looks at that one instead of the spoils.
+test('a surrender with two wars opens the spoils at their top, at every seat (375x667)', async ({ browser }) => {
+	const g = await seedWarGame(browser, { width: 375, height: 667 });
+	track(g.gameID);
+	const { carols, alices } = await twoWarsOnBob(g);
+
+	// The war holding the row, and whose turn it is to pay in it.
+	const rowState = async () =>
+		(await (await g.ctx.alice.request.get(`/api/tables/${g.gameID}/state`)).json()).row_state;
+	expect((await rowState()).kind).toBe('await_battle_cost');
+	const warID = (await rowState()).war_id;
+	let cost = null;
+	for (const planID of [carols, alices]) {
+		g.planID = planID;
+		const war = await warState(g);
+		if (war.war_id === warID) cost = war.outstanding_costs[0];
+		if (cost) break;
+	}
+	expect(cost, 'the war holding the row owes a cost').not.toBeNull();
+	const payer = WHO.find((n) => g.ids[n] === cost!.payer_id)!;
+
+	const pages = {} as Record<(typeof WHO)[number], Page>;
+	for (const n of WHO) {
+		pages[n] = await g.ctx[n].newPage();
+		await visitTable(pages[n], g.gameID);
+		const top = await pages[n].locator('.scene-panel').evaluate((el) => {
+			el.scrollTop = el.scrollHeight;
+			return Math.round(el.scrollTop);
+		});
+		expect(top, `${n}: the cost step is longer than the screen`).toBeGreaterThan(50);
+	}
+
+	const sur = await g.ctx[payer].request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+		data: {
+			opponent_id: cost!.opponent_id,
+			choice: 'break_asset',
+			surrender: true,
+			marginalia_id: (await assetNamed(g, `${payer}'s holding`)).marginalia[0].id,
+		},
+	});
+	expect(sur.ok(), await sur.text()).toBeTruthy();
+	expect((await rowState()).kind).toBe('await_surrender_claim');
+	for (const n of WHO) {
+		await expect
+			.poll(() => pages[n].locator('.scene-panel').evaluate((el) => Math.round(el.scrollTop)), {
+				message: `${n}: the spoils at their top`,
+			})
+			.toBe(0);
+	}
+});
+
+// Every claimant's picker stays on screen while another claimant takes theirs: the row state then names the next
+// claim, and nobody's place is thrown away. The page once counted a new claim as a new step and opened the war's
+// panel at its top, from 191px down at this size.
+test('a claimant choosing spoils keeps their place when the other claimant takes theirs (375x667)', async ({
+	browser,
+}) => {
+	const g = await seedWarGame(browser, { width: 375, height: 667 });
+	track(g.gameID);
+	await warAtCostRow(g, { joins: [['carol', 2]], faces: { alice: 2, bob: 3, carol: 1 } });
+	const spare = ['holding', 'resource', 'artifact'];
+	for (let guard = 0; guard < 6 && (await frontPayer(g)) !== 'alice'; guard++) {
+		const cost = (await warState(g)).outstanding_costs[0];
+		const who = (['bob', 'carol'] as const).find((w) => g.ids[w] === cost.payer_id)!;
+		const a = await assetNamed(g, `${who}'s ${spare.shift()}`);
+		const res = await g.ctx[who].request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+			data: { opponent_id: cost.opponent_id, choice: 'break_asset', marginalia_id: a.marginalia[0].id },
+		});
+		expect(res.ok(), await res.text()).toBeTruthy();
+	}
+	const sur = await g.ctx.alice.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+		data: {
+			opponent_id: g.ids.bob,
+			choice: 'break_asset',
+			surrender: true,
+			marginalia_id: (await assetNamed(g, "alice's holding")).marginalia[0].id,
+		},
+	});
+	expect(sur.ok(), await sur.text()).toBeTruthy();
+	const { row_state: rowState } = await (await g.ctx.alice.request.get(`/api/tables/${g.gameID}/state`)).json();
+	const claims = (await warState(g)).open_claims;
+	const named = claims.find((c) => c.id === rowState.claim_id)!;
+	const firstWho = WHO.find((n) => g.ids[n] === named.claimant_id)!;
+	const lastWho = WHO.find((n) => n !== 'alice' && n !== firstWho)!;
+	const page = await g.ctx[lastWho].newPage();
+	await visitTable(page, g.gameID);
+	await page.locator('.card', { hasText: "alice's artifact" }).getByRole('checkbox').click();
+	await expect(page.getByRole('button', { name: 'Take', exact: true })).toBeEnabled();
+
+	// The claimant has read down the picker.
+	const panel = page.locator('.scene-panel');
+	const scrolled = await panel.evaluate((el) => {
+		el.scrollTop = Math.floor((el.scrollHeight - el.clientHeight) / 2);
+		return Math.round(el.scrollTop);
+	});
+	expect(scrolled, 'the picker is longer than the screen').toBeGreaterThan(50);
+
+	const first = await g.ctx[firstWho].request.post(`/api/plans/${g.planID}/take-surrender-asset`, {
+		data: { surrendered_id: g.ids.alice, asset_id: (await assetNamed(g, "alice's resource")).id },
+	});
+	expect(first.ok(), await first.text()).toBeTruthy();
+	// The other claimant's take reaches this page; their row state names this player's claim.
+	await expect(page.locator('.war-area')).toBeVisible();
+	await page.waitForTimeout(1500);
+	await painted(page);
+	expect(await panel.evaluate((el) => Math.round(el.scrollTop)), 'still where they were reading').toBe(scrolled);
+});
+
+// With two wars, the first war's last claim takes that war off the page. A claimant whose own picker is in the
+// other war is still choosing, and nothing of theirs has gone.
+test('a claimant choosing in the other war keeps their place when the first war ends (375x667)', async ({
+	browser,
+}) => {
+	const g = await seedWarGame(browser, { width: 375, height: 667 });
+	track(g.gameID);
+	const { carols, alices } = await twoWarsOnBob(g);
+	const surrender = async (planID: number, data: Record<string, unknown>) => {
+		const res = await g.ctx.bob.request.post(`/api/plans/${planID}/pay-battle-cost`, {
+			data: { surrender: true, ...data },
+		});
+		expect(res.ok(), await res.text()).toBeTruthy();
+	};
+	await surrender(carols, {
+		opponent_id: g.ids.carol,
+		choice: 'break_asset',
+		marginalia_id: (await assetNamed(g, "bob's holding")).marginalia[0].id,
+	});
+	await surrender(alices, {
+		opponent_id: g.ids.alice,
+		choice: 'leverage_two',
+		asset_id_1: (await assetNamed(g, "bob's resource")).id,
+		asset_id_2: (await assetNamed(g, "bob's artifact")).id,
+	});
+
+	const page = await g.ctx.alice.newPage();
+	await visitTable(page, g.gameID);
+	const pick = page.locator('.card', { hasText: "bob's artifact" }).getByRole('checkbox');
+	await pick.click();
+	// Read down to the end of the step. The war that leaves is above this one, so a page left alone moves up
+	// with its own picker.
+	const panel = page.locator('.scene-panel');
+	await panel.evaluate((el) => (el.scrollTop = el.scrollHeight));
+	await painted(page);
+	const at = (await pick.boundingBox())!.y;
+
+	const take = await g.ctx.carol.request.post(`/api/plans/${carols}/take-surrender-asset`, {
+		data: { surrendered_id: g.ids.bob, asset_id: (await assetNamed(g, "bob's resource")).id },
+	});
+	expect(take.ok(), await take.text()).toBeTruthy();
+	await expect(page.locator('.war-area')).toHaveCount(1);
+	await page.waitForTimeout(1500);
+	await painted(page);
+	expect((await pick.boundingBox())!.y, 'the card they ticked is where it was').toBeCloseTo(at, 0);
+	await expect(pick).toBeChecked();
+});
+
+// The move's own frame opens the next step at its top. The war it ended is read again after that, and however
+// late the answer comes, the page doesn't move a second time: by then the focus player is writing the next scene.
+test('a war read that answers late leaves the focus player where they are writing (375x667)', async ({ browser }) => {
+	const g = await seedWarGame(browser, { width: 375, height: 667 });
+	track(g.gameID);
+	await warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
+	const sur = await g.ctx.bob.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {
+		data: {
+			opponent_id: g.ids.alice,
+			choice: 'break_asset',
+			surrender: true,
+			marginalia_id: (await assetNamed(g, "bob's holding")).marginalia[0].id,
+		},
+	});
+	expect(sur.ok(), await sur.text()).toBeTruthy();
+	const page = await g.ctx.bob.newPage();
+	let holding = false;
+	let answered = 0;
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route(/\/wars$/, async (route) => {
+		if (!holding) return route.continue();
+		const response = await route.fetch();
+		await held;
+		await route.fulfill({ response });
+		answered++;
+	});
+	await visitTable(page, g.gameID);
+	await expect(page.locator('.war-area')).toBeVisible();
+
+	// Alice takes the only claim, which ends the war and lets the row's scene, bob's, be set.
+	holding = true;
+	const take = await g.ctx.alice.request.post(`/api/plans/${g.planID}/take-surrender-asset`, {
+		data: { surrendered_id: g.ids.bob, asset_id: (await assetNamed(g, "bob's resource")).id },
+	});
+	expect(take.ok(), await take.text()).toBeTruthy();
+	const situation = page.getByLabel('The situation');
+	await situation.fill('The terms are read aloud in the long gallery.');
+	const panel = page.locator('.scene-panel');
+	await situation.scrollIntoViewIfNeeded();
+	const writing = await panel.evaluate((el) => Math.round(el.scrollTop));
+	expect(writing, 'the situation is below the top of the step').toBeGreaterThan(50);
+
+	release();
+	await expect.poll(() => answered, { message: 'the held war read is answered' }).toBeGreaterThan(0);
+	await page.waitForTimeout(500);
+	await painted(page);
+	expect(await panel.evaluate((el) => Math.round(el.scrollTop)), 'still where they were writing').toBe(writing);
+});
+
 // A delay vote's last face closes it: the war gets its row and the turn passes on.
 for (const { late, socket } of SOCKETS) {
 	test(`the last face of a war's delay vote: the vote, then the next step, at every seat${socket}`, async ({
@@ -870,3 +1135,60 @@ test('the next plan resolving in the same hand-off gets a card of its own', asyn
 	await expect(card).toBeVisible();
 	await expect(card).not.toHaveAttribute('data-first-plan');
 });
+
+// A post made while a move is on its way is never lost, and with the socket cut as well. Chat goes out behind
+// whatever the server holds for the move, in the order it was made, so the post arrives with or after the move
+// (hub/outbox.go); and a page whose socket drops in that gap reads the table afresh, the post and the step with it.
+for (const cut of [false, true]) {
+	test(`a post made in the middle of a slow move arrives once, and loses nothing${cut ? ', with the socket cut' : ''}`, async ({
+		browser,
+	}) => {
+		const g = await seedECGame(browser, { viewport: PHONE });
+		track(g.gameID);
+		await g.ctx.alice.request.post(`/api/tables/${g.gameID}/scenes`, {
+			data: {
+				situation: 'A quiet moment before the storm.',
+				location_custom: 'The Orangery',
+				time_elapsed: 'days',
+				present_peer_ids: [],
+			},
+		});
+		// Sockets are kept by the page so the test can cut them, as a phone going under a bridge does.
+		await g.ctx.bob.addInitScript(() => {
+			const w = window as unknown as { __sockets: WebSocket[] };
+			w.__sockets = [];
+			window.WebSocket = new Proxy(window.WebSocket, {
+				construct(target, args: [string | URL, (string | string[])?]) {
+					const socket = new target(...args);
+					w.__sockets.push(socket);
+					return socket;
+				},
+			});
+		});
+		const bob = await g.ctx.bob.newPage();
+		const held = await slowRowState(bob, GAP_MS);
+		await visitTable(bob, g.gameID);
+		await expect(bob.locator('.scene-details')).toBeVisible();
+		await openPane(bob, 'Chat');
+		const said = bob.locator('[aria-label="Chat"] .message').filter({ hasText: 'said in the middle of the move' });
+
+		const between = held();
+		const ended = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/end-scene`, {
+			data: { record_line: 'The scene closes.' },
+		});
+		expect(ended.ok(), await ended.text()).toBeTruthy();
+		await between;
+		const said1 = await g.ctx.carol.request.post(`/api/tables/${g.gameID}/posts`, {
+			data: { body: 'said in the middle of the move' },
+		});
+		expect(said1.ok(), await said1.text()).toBeTruthy();
+		if (cut)
+			await bob.evaluate(() => (window as unknown as { __sockets: WebSocket[] }).__sockets.forEach((s) => s.close()));
+
+		await expect(said).toHaveCount(1);
+		await openPane(bob, 'Play');
+		await expect(bob.locator('.prep-section')).toBeVisible();
+		await bob.waitForTimeout(GAP_MS * 2);
+		await expect(said, 'once, not doubled by the catch-up').toHaveCount(1);
+	});
+}

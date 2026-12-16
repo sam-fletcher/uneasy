@@ -42,6 +42,23 @@ manually, never via an AI tool), use:
 These routes are only mounted when `UNEASY_DEV=1`, so production binaries
 will 404 on them.
 
+## Slowing the database to production's pace
+
+A laptop's database answers in a millisecond, so two moves that overlap in production (each made of
+about 18 round trips at about 25ms) never overlap on your machine, and a race that needs time can't
+show. Start the server with `UNEASY_DB_TRIP_DELAY=25ms` (any Go duration) and every statement waits
+that long before it goes to the database. Statements sent together are held together, so a fan-out
+costs one round trip, as it does in production. It works under `UNEASY_DEV=1` or `DEV_MODE=true`
+only: the production server has no query tracer at all, so the variable does nothing there
+(`TestDBTripDelayIsDevOnly`). A delay that is empty or not a duration means none.
+
+```bash
+UNEASY_DEV=1 UNEASY_DB_TRIP_DELAY=25ms PORT=<port> DATABASE_URL=... ./server
+```
+
+The same tracer, with a fixed 20ms, is `slowTracer` in `handler/handoff_trip_budget_integration_test.go`.
+The `db trace` log line's `db_ms` includes the delay.
+
 ## A quick note on POST vs GET
 
 The dev endpoints are `POST`, not `GET`. Typing a URL into the browser's

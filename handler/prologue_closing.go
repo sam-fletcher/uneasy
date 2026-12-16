@@ -164,7 +164,7 @@ func ClosingReady(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		broadcastEvent(manager, gameID, model.EventPrologueClosingReadyChg,
+		broadcastEvent(ctx, manager, gameID, model.EventPrologueClosingReadyChg,
 			model.PrologueClosingReadyChangedPayload{PlayerID: player.ID, Ready: body.Ready})
 		respond(w, http.StatusOK, map[string]any{"ready": body.Ready})
 	}
@@ -274,7 +274,7 @@ func maybeAdvanceFromClosing(ctx context.Context, q *dbgen.Queries, manager *hub
 		}); sErr != nil {
 			return sErr
 		}
-		broadcastEvent(manager, gameID, model.EventPrologueClosingReadyChg,
+		broadcastEvent(ctx, manager, gameID, model.EventPrologueClosingReadyChg,
 			model.PrologueClosingReadyChangedPayload{PlayerID: p.ID, Ready: false})
 	}
 	if !allOK {

@@ -53,7 +53,7 @@ func (d *PlanDeps) InTx(ctx context.Context, fn func(tx *PlanDeps) error) error 
 		held.Discard()
 		return err
 	}
-	held.Release()
+	held.Release(ctx)
 	return nil
 }
 

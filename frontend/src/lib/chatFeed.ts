@@ -36,6 +36,14 @@ export interface ChatFeedContext {
 	 *  can't hide an edit. null = unknown (a server that predates it, or a window
 	 *  never loaded), which asks for every edit among the posts held. */
 	syncedAt: string | null;
+	/** The poster's own posts, kept BESIDE `posts` and never in it (ADR-010, "The poster's own
+	 *  words"): the post the server answered a Send with, drawn last in the feed until the list has
+	 *  held its id (`settleOwnPosts`). The message that carries a post usually reaches the page before
+	 *  the answer, and then no copy is made; it is the poster's own request they wait for, not other
+	 *  moves still in the server's outbox. Not in `posts`, because the list is a window of consecutive
+	 *  posts: a reconnect asks only for what follows its newest, so a copy in it would skip the log
+	 *  lines still waiting behind it. */
+	ownPosts: ChatPost[];
 }
 
 // "Edited since the beginning": what a window with no known sync time asks for.
@@ -688,6 +696,43 @@ export function mergePrepend(existing: ChatPost[], older: ChatPost[]): ChatPost[
 	return [...fresh, ...existing];
 }
 
+// ── The poster's own post, beside the list ─────────────────────────────────
+
+/** The post the server answered a Send with, held beside the list until the list has it. Nothing
+ *  is held if the list already does (the usual order: the message came before the answer), or if
+ *  the copy is already held. In history mode it is held but not drawn (`postsToDraw`): the window
+ *  there takes no live posts, so the list may never hold it, and "Return to now" settles it. */
+export function holdOwnPost(ctx: ChatFeedContext, post: ChatPost): void {
+	if (ctx.posts.some((p) => p.id === post.id) || ctx.ownPosts.some((p) => p.id === post.id)) return;
+	// A repeated Send is answered with the post it first made, which can be older than the loaded window:
+	// the copy would sit under newer posts, out of order, until a reload. Its place is among the older
+	// posts, which load on demand.
+	if (ctx.posts.length > 0 && post.id < ctx.posts[0].id) return;
+	ctx.ownPosts = [...ctx.ownPosts, post].sort((a, b) => a.id - b.id);
+}
+
+/** Forgets each held copy the list has caught up with: the list holds its id, or, when `windowLoaded`,
+ *  a window has just been loaded from "now" whose newest post is the copy or after it (a "Return to now"
+ *  reads only the newest 100, which can start past an old copy: it would sit at the bottom for good).
+ *  A plain live post newer than the copy settles nothing: posts reach the page in the order the server
+ *  sent them, not in id order, so the copy's own message may still be on its way. Ends at or after, not
+ *  after: a window ending exactly on the post is the post. */
+export function settleOwnPosts(ctx: ChatFeedContext, windowLoaded = false): void {
+	if (ctx.ownPosts.length === 0) return;
+	const held = new Set(ctx.posts.map((p) => p.id));
+	const newest = ctx.posts.length > 0 ? ctx.posts[ctx.posts.length - 1].id : null;
+	const keep = ctx.ownPosts.filter((p) => !held.has(p.id) && !(windowLoaded && newest != null && newest >= p.id));
+	if (keep.length !== ctx.ownPosts.length) ctx.ownPosts = keep;
+}
+
+/** What the feed draws: the list, and in live mode the poster's own copies the list lacks, last. */
+export function postsToDraw(ctx: ChatFeedContext): ChatPost[] {
+	if (ctx.mode !== 'live' || ctx.ownPosts.length === 0) return ctx.posts;
+	const held = new Set(ctx.posts.map((p) => p.id));
+	const copies = ctx.ownPosts.filter((p) => !held.has(p.id));
+	return copies.length === 0 ? ctx.posts : [...ctx.posts, ...copies];
+}
+
 // ── Pure: scroll geometry ──────────────────────────────────────────────────
 
 export function isNearBottom(scrollTop: number, scrollHeight: number, clientHeight: number, threshold = 150): boolean {
@@ -802,6 +847,8 @@ export async function loadInitialWindow(ctx: ChatFeedContext, wanted: () => bool
 	ctx.lastReadPostID = result.last_read_post_id;
 	ctx.initialReadMarker = result.last_read_post_id;
 	ctx.mode = 'live';
+	// A copy this window ends at or after is in it, or older than all of it: either way it is done.
+	settleOwnPosts(ctx, true);
 	return true;
 }
 
@@ -837,6 +884,7 @@ export async function fetchOlderPage(ctx: ChatFeedContext): Promise<boolean> {
 export function appendLivePost(ctx: ChatFeedContext, post: ChatPost): void {
 	if (ctx.mode !== 'live') return;
 	ctx.posts = mergeAppend(ctx.posts, [post]);
+	settleOwnPosts(ctx);
 }
 
 /**
@@ -925,6 +973,7 @@ export async function reconnectResync(ctx: ChatFeedContext): Promise<void> {
 	ctx.posts = mergeAppend(ctx.posts, result.posts);
 	ctx.lastReadPostID = Math.max(ctx.lastReadPostID, result.last_read_post_id);
 	ctx.syncedAt = result.server_time ?? ctx.syncedAt;
+	settleOwnPosts(ctx);
 }
 
 /** Enters history mode with a window centred on `anchorPostID`, unless the

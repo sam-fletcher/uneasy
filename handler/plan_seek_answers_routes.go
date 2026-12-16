@@ -82,7 +82,13 @@ func saCastRollHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		broadcastEvent(deps.Manager, plan.GameID, model.EventTruthDeclared, model.TruthDeclaredPayload{Truth: truth})
+		broadcastEvent(
+			ctx,
+			deps.Manager,
+			plan.GameID,
+			model.EventTruthDeclared,
+			model.TruthDeclaredPayload{Truth: truth},
+		)
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id": plan.ID,
 			"roll":    roll,
@@ -387,7 +393,7 @@ func saRevealSecretHandler(deps *PlanDeps) http.HandlerFunc {
 				// existence of an asset's secrets is public; only their text stays gated.
 				saLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf("%s learned the secrets of %s.",
 					breakerActor(ctx, tx.Q, by), assetMark(asset.ID, asset.Name)))
-				broadcastEvent(tx.Manager, locked.GameID, model.EventSecretVisibilityGrant,
+				broadcastEvent(ctx, tx.Manager, locked.GameID, model.EventSecretVisibilityGrant,
 					model.SecretVisibilityGrantPayload{AssetID: body.AssetID, PlayerID: learner})
 				return nil
 			},
@@ -509,7 +515,7 @@ func saForfeitStepHandler(deps *PlanDeps) http.HandlerFunc {
 				// The forfeit advances the preparer's sub-flow (a done-counter jumps), which
 				// lives in resolution_data. Nudge non-actors to refetch the plan, since
 				// broadcastRowState alone won't refresh resolution_data on their clients.
-				broadcastEvent(tx.Manager, locked.GameID, model.EventPlanChoiceApplied,
+				broadcastEvent(ctx, tx.Manager, locked.GameID, model.EventPlanChoiceApplied,
 					model.PlanChoiceAppliedPayload{PlanID: locked.ID})
 				return nil
 			},
@@ -651,7 +657,13 @@ func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 			// follow this one, as it always has.
 			saLog(ctx, tx, plan, model.SeverityDefault,
 				fmt.Sprintf("%s declared a truth: %s", demandActor(ctx, tx.Q, plan, plan.PreparerID), curlyQuote(text)))
-			broadcastEvent(tx.Manager, plan.GameID, model.EventTruthDeclared, model.TruthDeclaredPayload{Truth: truth})
+			broadcastEvent(
+				ctx,
+				tx.Manager,
+				plan.GameID,
+				model.EventTruthDeclared,
+				model.TruthDeclaredPayload{Truth: truth},
+			)
 			return nil
 		})
 		if err != nil {
@@ -752,7 +764,7 @@ func saAskQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 		// watches via their plan panel. broadcastRowState only updates row_state on
 		// the client, not the plan — so nudge non-actors to refetch the plan, else
 		// the target's answer/veto UI stays hidden until a manual page refresh.
-		broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied,
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventPlanChoiceApplied,
 			model.PlanChoiceAppliedPayload{PlanID: plan.ID})
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "target_id": body.TargetID, "vetoable": vetoable})
@@ -802,7 +814,7 @@ func saVetoQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 		// Clearing the pending question changes the preparer's panel (back to the
 		// ask form). Nudge non-actors to refetch the plan, since broadcastRowState
 		// alone won't refresh resolution_data on their clients.
-		broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied,
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventPlanChoiceApplied,
 			model.PlanChoiceAppliedPayload{PlanID: plan.ID})
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "vetoed": true})
@@ -873,11 +885,17 @@ func saAnswerQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 			saLog(ctx, tx, plan, model.SeverityDefault, fmt.Sprintf("%s asked %s: %s — they answered: %s",
 				demandActor(ctx, tx.Q, plan, plan.PreparerID), playerDisplayName(ctx, tx.Q, player.ID),
 				curlyQuote(q.Question), curlyQuote(answer)))
-			broadcastEvent(tx.Manager, plan.GameID, model.EventTruthDeclared, model.TruthDeclaredPayload{Truth: truth})
+			broadcastEvent(
+				ctx,
+				tx.Manager,
+				plan.GameID,
+				model.EventTruthDeclared,
+				model.TruthDeclaredPayload{Truth: truth},
+			)
 			// The answer advances the preparer's sub-flow (ask_question_done++, pending
 			// cleared). Nudge non-actors to refetch the plan, since broadcastRowState
 			// alone won't refresh resolution_data on their clients.
-			broadcastEvent(tx.Manager, plan.GameID, model.EventPlanChoiceApplied,
+			broadcastEvent(ctx, tx.Manager, plan.GameID, model.EventPlanChoiceApplied,
 				model.PlanChoiceAppliedPayload{PlanID: plan.ID})
 			return nil
 		})

@@ -180,7 +180,7 @@ func UpdateToneTopic(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// direct write, fixed by the recompute) is announced too.
 		if changed || view.Rev != locked.Rev {
 			if h, ok := manager.Get(gameID); ok {
-				h.BroadcastEvent(model.EventToneUpdated, model.ToneUpdatedPayload{
+				h.SendEvent(r.Context(), model.EventToneUpdated, model.ToneUpdatedPayload{
 					TopicID: topicID,
 					Topic:   locked.Topic,
 					Status:  model.ToneTopicStatus(view.Status),
@@ -251,7 +251,7 @@ func AddToneTopic(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// Broadcast the new topic. It has no settings yet, so its floor and the
 		// adder's own setting are No opinion.
 		if h, ok := manager.Get(gameID); ok {
-			h.BroadcastEvent(model.EventToneUpdated, model.ToneUpdatedPayload{
+			h.SendEvent(ctx, model.EventToneUpdated, model.ToneUpdatedPayload{
 				TopicID: topic.ID,
 				Topic:   topic.Topic,
 				Status:  topic.Status,

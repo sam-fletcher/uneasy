@@ -1265,7 +1265,7 @@ async function payBreak(g: WarGame, who: Who, against: Who, asset: string) {
 async function sleepySocket(page: Page) {
 	let deaf = false;
 	let current: { close: (o: { code: number; reason: string }) => Promise<void> } | null = null;
-	await page.routeWebSocket(/\/ws$/, (socket) => {
+	await page.routeWebSocket(/\/ws(\?.*)?$/, (socket) => {
 		current = socket;
 		const server = socket.connectToServer();
 		server.onMessage((m) => {

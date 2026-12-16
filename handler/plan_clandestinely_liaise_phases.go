@@ -55,7 +55,7 @@ func clAdvanceLiaiseHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		broadcastEvent(deps.Manager, plan.GameID, model.EventLiaisePhaseChanged, model.LiaisePhaseChangedPayload{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventLiaisePhaseChanged, model.LiaisePhaseChangedPayload{
 			PlanID: plan.ID,
 			Phase:  string(nextPhase),
 		})
@@ -301,19 +301,19 @@ func clKeepSecretHandler(deps *PlanDeps) http.HandlerFunc {
 		announceSecret(ctx, deps.Q, deps.Manager, res.asset, player.ID,
 			secretNotice{Row: plan.RowNumber, PlanID: &plan.ID, By: by})
 		if res.grantedTo != 0 {
-			announceSecretGrant(deps.Manager, plan.GameID, res.asset.ID, res.grantedTo)
+			announceSecretGrant(ctx, deps.Manager, plan.GameID, res.asset.ID, res.grantedTo)
 		}
 
 		// The other participant must refetch the plan to see this submission.
 		// Without this they'd be soft-locked on the secrets-we-keep panel until a
 		// manual refresh.
-		broadcastEvent(deps.Manager, plan.GameID, model.EventLiaiseKeepSecretSubmitted,
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventLiaiseKeepSecretSubmitted,
 			model.LiaiseKeepSecretSubmittedPayload{PlanID: plan.ID})
 
 		// When both are in we auto-advanced in the transaction; tell clients so their
 		// panels move to Things We Share live (LiaisePhaseChanged drives a plan refetch).
 		if res.bothKept {
-			broadcastEvent(deps.Manager, plan.GameID, model.EventLiaisePhaseChanged,
+			broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventLiaisePhaseChanged,
 				model.LiaisePhaseChangedPayload{PlanID: plan.ID, Phase: string(LiaiseThingsWeShare)})
 		}
 
@@ -516,9 +516,9 @@ func clShareChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 		// events and log lines (sent by the commit, ahead of these), then the reveal,
 		// then the phase change.
 		if res.bothShared {
-			broadcastEvent(deps.Manager, plan.GameID, model.EventLiaiseChoicesRevealed,
+			broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventLiaiseChoicesRevealed,
 				model.LiaiseChoicesRevealedPayload{PlanID: plan.ID, Choices: res.revealed})
-			broadcastEvent(deps.Manager, plan.GameID, model.EventLiaisePhaseChanged,
+			broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventLiaisePhaseChanged,
 				model.LiaisePhaseChangedPayload{PlanID: plan.ID, Phase: string(LiaiseWhenWillISeeYouAgain)})
 		}
 

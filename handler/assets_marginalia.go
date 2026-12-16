@@ -107,7 +107,7 @@ func announcePlayerMarginalia(
 			"asset_id", asset.ID, "marginalia_id", m.ID, "err", nErr)
 	}
 
-	broadcastEvent(manager, asset.GameID, model.EventMarginaliaAdded,
+	broadcastEvent(ctx, manager, asset.GameID, model.EventMarginaliaAdded,
 		model.MarginaliaPayload{AssetID: asset.ID, Marginalia: m})
 	EmitMarginaliaAdded(ctx, q, manager, asset.GameID, *asset, m, playerID, logRow(*game))
 }
@@ -334,7 +334,7 @@ func UpdateMarginalia(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		m = &updated
 
 		if h, ok := manager.Get(asset.GameID); ok {
-			h.BroadcastEvent(model.EventMarginaliaUpdated, model.MarginaliaPayload{
+			h.SendEvent(ctx, model.EventMarginaliaUpdated, model.MarginaliaPayload{
 				AssetID:    asset.ID,
 				Marginalia: *m,
 			})

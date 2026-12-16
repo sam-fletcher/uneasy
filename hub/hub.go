@@ -15,8 +15,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
+	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -57,6 +60,9 @@ const (
 // a model.WSMessage: that would add a "payload":null to every frame for nothing.
 var heartbeatMsg = []byte(`{"type":"` + model.EventHeartbeat + `"}`)
 
+// heartbeatSet is the heartbeat as the one-frame set a client's send queue holds.
+var heartbeatSet = [][]byte{heartbeatMsg}
+
 // ── Manager ───────────────────────────────────────────────────────────────────
 
 // Manager creates and tracks one Hub per active game table.
@@ -75,6 +81,13 @@ type Manager struct {
 	// hold is set only on the stand-in a Held hands out (see held.go): its hubs keep
 	// what they are sent instead of delivering it.
 	hold *Held
+	// outboxLimit is how long a hub's outbox waits (outbox.go). Fixed at OutboxLimit outside tests.
+	outboxLimit time.Duration
+	// onStray, when set, hears of every send with no request behind it (outbox.go). Guarded by mu.
+	onStray func(site string, requestEnded bool)
+	// log is where the hub reports what it cannot otherwise say: a stray send, a queue that
+	// overflowed. Discarded until SetLogger.
+	log *slog.Logger
 }
 
 // NewManager returns a ready Manager.
@@ -83,8 +96,15 @@ func NewManager() *Manager {
 		hubs:     make(map[int64]*Hub),
 		presence: make(map[int64]int),
 		lastUsed: make(map[int64]time.Time),
+
+		outboxLimit: OutboxLimit,
+		log:         slog.New(slog.DiscardHandler),
 	}
 }
+
+// SetLogger says where the hubs report a stray send or an overflowing queue. Call it before the
+// first hub is made; the default discards them.
+func (m *Manager) SetLogger(l *slog.Logger) { m.log = l }
 
 // IsAccountOnline reports whether the account has at least one live WebSocket
 // connection to any table. "Online" therefore means "has a table open right
@@ -99,6 +119,76 @@ func (m *Manager) IsAccountOnline(accountID int64) bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.presence[accountID] > 0
+}
+
+// SetStrayHandler makes fn hear of every send that has no live request behind it (hub/outbox.go),
+// with where it came from, and whether it came from a request that had already ended (a goroutine
+// that outlived its route) as against one with no request on its context at all. A test's router
+// sets one to fail on a route that bypasses the outbox. Without one a stray is only logged.
+func (m *Manager) SetStrayHandler(fn func(site string, requestEnded bool)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.onStray = fn
+}
+
+// SetOutboxLimit changes how long an outbox waits, for hubs made after it. For tests only.
+func (m *Manager) SetOutboxLimit(d time.Duration) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.outboxLimit = d
+}
+
+// noteStray tells the handler (or the log) that something sent with no request behind it. The site
+// is the code that sent, as the frames outside this package, nearest first: the nearest is often a
+// helper (broadcastEvent), and production's warning prints no stack, so the chain names the route's
+// own code too. An ended request is named by its label.
+func (m *Manager) noteStray(label string, ended bool) {
+	site := strayChain()
+	if ended {
+		site = "request " + label + " had already ended: " + site
+	} else {
+		site = "no request on the context: " + site
+	}
+	m.mu.RLock()
+	fn := m.onStray
+	m.mu.RUnlock()
+	if fn != nil {
+		fn(site, ended)
+		return
+	}
+	m.log.Warn("hub: a move's message was sent outside its request", "site", site)
+}
+
+// strayChain is the frames outside this package's own code, nearest first, as file:line.
+func strayChain() string {
+	pcs := make([]uintptr, 32)
+	n := runtime.Callers(3, pcs)
+	frames := runtime.CallersFrames(pcs[:n])
+	var out []string
+	for len(out) < 5 {
+		f, more := frames.Next()
+		if (!strings.HasPrefix(f.Function, "uneasy/hub.") || strings.HasSuffix(f.File, "_test.go")) &&
+			!strings.HasPrefix(f.Function, "runtime.") && !strings.HasPrefix(f.Function, "testing.") &&
+			!strings.HasPrefix(f.Function, "net/http.") {
+			out = append(out, fmt.Sprintf("%s:%d", shortFile(f.File), f.Line))
+		}
+		if !more {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return "unknown"
+	}
+	return strings.Join(out, " < ")
+}
+
+// shortFile is the last two elements of a path: handler/ws.go.
+func shortFile(path string) string {
+	parts := strings.Split(path, "/")
+	if len(parts) > 2 {
+		parts = parts[len(parts)-2:]
+	}
+	return strings.Join(parts, "/")
 }
 
 // presenceInc / presenceDec adjust the connection refcount for an account.
@@ -176,23 +266,36 @@ type Hub struct {
 	clients    map[*Client]struct{}
 	register   chan *Client
 	unregister chan *Client
-	broadcast  chan []byte
-	done       chan struct{}
+	broadcast  chan frameSet
+	// overflow is signalled when broadcast was full and a frame set could not be queued: the run
+	// loop then drops every client, who reconnect and read the table again, because a move's news
+	// lost whole is worse than a dropped page.
+	overflow chan struct{}
+	done     chan struct{}
+	// out holds what the requests at this table have to say until they are done (outbox.go).
+	out *outbox
 	// held is set only on the proxies a held Manager returns: Broadcast keeps the
 	// message there instead of queueing it on a hub that does not exist.
 	held *Held
 }
 
 func newHub(tableID int64, m *Manager) *Hub {
-	return &Hub{
+	h := &Hub{
 		tableID:    tableID,
 		manager:    m,
 		clients:    make(map[*Client]struct{}),
 		register:   make(chan *Client),
 		unregister: make(chan *Client),
-		broadcast:  make(chan []byte, messageBufferSize),
+		broadcast:  make(chan frameSet, messageBufferSize),
+		overflow:   make(chan struct{}, 1),
 		done:       make(chan struct{}),
 	}
+	limit := OutboxLimit
+	if m != nil && m.outboxLimit > 0 {
+		limit = m.outboxLimit
+	}
+	h.out = newOutbox(h, limit)
+	return h
 }
 
 // run is the hub's event loop. It must be called in its own goroutine.
@@ -214,7 +317,7 @@ func (h *Hub) run() {
 		case client := <-h.unregister:
 			if _, ok := h.clients[client]; ok {
 				delete(h.clients, client)
-				close(client.send)
+				client.close()
 				h.manager.presenceDec(client.player.AccountID)
 				if h.dieIfEmpty() {
 					return
@@ -222,14 +325,25 @@ func (h *Hub) run() {
 				h.pushPresence()
 			}
 
-		case msg := <-h.broadcast:
+		case <-h.overflow:
+			// The hub could not keep up with what was sent to it, and a frame set was lost. Every
+			// page that missed it must read again, so they are all dropped: each reconnects.
+			h.manager.log.Warn("hub: broadcast queue overflowed, dropping every client", "table_id", h.tableID)
+			for client := range h.clients {
+				client.close()
+				delete(h.clients, client)
+				h.manager.presenceDec(client.player.AccountID)
+			}
+			if h.dieIfEmpty() {
+				return
+			}
+
+		case fs := <-h.broadcast:
 			dropped := false
 			for client := range h.clients {
-				select {
-				case client.send <- msg:
-				default:
+				if !client.deliver(fs.forClient(client)) {
 					// Client's send buffer is full — drop it.
-					close(client.send)
+					client.close()
 					delete(h.clients, client)
 					h.manager.presenceDec(client.player.AccountID)
 					dropped = true
@@ -256,32 +370,82 @@ func (h *Hub) dieIfEmpty() bool {
 		return false
 	}
 	h.manager.remove(h.tableID, h)
+	h.out.close()
 	close(h.done)
 	return true
 }
 
-// Broadcast enqueues a JSON message for delivery to all connected clients.
-func (h *Hub) Broadcast(msg []byte) {
-	if h.held != nil {
-		h.held.add(h.tableID, msg)
-		return
-	}
-	select {
-	case h.broadcast <- msg:
-	default:
-		// Hub's own buffer full — very unusual; drop rather than block.
-	}
+// Send puts a message that is part of a move into ctx's request's outbox, to go to every connected
+// client with the rest of what the move says (outbox.go). A send with no request behind it is a
+// stray: it goes out behind what the outbox holds, and a test can fail on it.
+func (h *Hub) Send(ctx context.Context, msg []byte) {
+	h.send(ctx, []entry{{msg: msg}})
 }
 
-// BroadcastEvent is a convenience wrapper that marshals a WSMessage and
-// calls Broadcast. Marshalling errors are silently dropped (they indicate a
-// bug in the caller, not a runtime error worth propagating).
-func (h *Hub) BroadcastEvent(eventType string, payload any) {
+// SendEvent marshals a WSMessage and calls Send. Marshalling errors are silently dropped (they
+// indicate a bug in the caller, not a runtime error worth propagating).
+func (h *Hub) SendEvent(ctx context.Context, eventType string, payload any) {
 	msg, err := json.Marshal(model.WSMessage{Type: eventType, Payload: payload})
 	if err != nil {
 		return
 	}
-	h.Broadcast(msg)
+	h.Send(ctx, msg)
+}
+
+// SendChat sends a player's chat post, or an edit of one: it goes out behind whatever the outbox
+// holds, or at once if it holds nothing, and never keeps the outbox waiting. Only the two routes
+// that take a player's own words use it (TestChatIsSentOnlyByThePostRoutes).
+func (h *Hub) SendChat(ctx context.Context, eventType string, payload any) {
+	msg, err := json.Marshal(model.WSMessage{Type: eventType, Payload: payload})
+	if err != nil {
+		return
+	}
+	h.send(ctx, []entry{{msg: msg, chat: true}})
+}
+
+// send adds entries to the outbox, or to the transaction's held events when this is a held proxy.
+func (h *Hub) send(ctx context.Context, entries []entry) {
+	if h.held != nil {
+		h.held.add(h.tableID, entries...)
+		return
+	}
+	h.out.add(RequestFrom(ctx), entries)
+}
+
+// broadcastNow sends one frame to every client at once, past the outbox. It is for what skips it:
+// typing and the drafts of a step being filled in, which each replace the last (Client.handleCommand).
+func (h *Hub) broadcastNow(msg []byte) {
+	h.enqueue(frameSet{msgs: [][]byte{msg}})
+}
+
+func (h *Hub) broadcastNowEvent(eventType string, payload any) {
+	msg, err := json.Marshal(model.WSMessage{Type: eventType, Payload: payload})
+	if err != nil {
+		return
+	}
+	h.broadcastNow(msg)
+}
+
+// enqueue hands a frame set to the run loop. If its queue is full the set cannot be kept, and a
+// move's news lost whole would leave pages wrong with nothing to tell them: the run loop is told to
+// drop every client instead, so each reconnects and reads again.
+func (h *Hub) enqueue(fs frameSet) {
+	select {
+	case h.broadcast <- fs:
+	default:
+		select {
+		case h.overflow <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// noteStray records a send that has no live request behind it, for Manager.SetStrayHandler.
+func (h *Hub) noteStray(label string, ended bool) {
+	if h.manager == nil {
+		return
+	}
+	h.manager.noteStray(label, ended)
 }
 
 // Register adds a client to the hub. Call before starting the client's
@@ -322,10 +486,7 @@ func (h *Hub) Unregister(c *Client) {
 // clients, so an empty table costs no heartbeat at all.
 func (h *Hub) pushHeartbeat() {
 	for c := range h.clients {
-		select {
-		case c.send <- heartbeatMsg:
-		default:
-		}
+		c.deliver(heartbeatSet)
 	}
 }
 
@@ -348,10 +509,7 @@ func (h *Hub) pushPresence() {
 		return
 	}
 	for c := range h.clients {
-		select {
-		case c.send <- msg:
-		default:
-		}
+		c.deliver([][]byte{msg})
 	}
 }
 
@@ -363,8 +521,17 @@ type Client struct {
 	hub    *Hub
 	conn   *websocket.Conn
 	player dbgen.Player
-	send   chan []byte
-	log    *slog.Logger
+	// send holds one slot for each set of frames the hub fans out, so a move's whole message takes
+	// one of messageBufferSize however many frames an old tab is sent for it.
+	send chan [][]byte
+	// batched is whether the page asked for a move's frames as one table.batch frame (the ws URL's
+	// "batch=1"). Set before Register, read only by the hub's run loop.
+	batched bool
+	log     *slog.Logger
+	// mu guards flat and closed: the hub's loop delivers while a test starts reading Outbox.
+	mu     sync.Mutex
+	flat   chan []byte
+	closed bool
 	// usedTakenAt is when this client's last report of use was taken. Only
 	// readPump touches it.
 	usedTakenAt time.Time
@@ -376,15 +543,78 @@ func NewClient(h *Hub, conn *websocket.Conn, player dbgen.Player, logger *slog.L
 		hub:    h,
 		conn:   conn,
 		player: player,
-		send:   make(chan []byte, messageBufferSize),
+		send:   make(chan [][]byte, messageBufferSize),
 		log:    logger.With("player_id", player.ID),
 	}
 }
 
-// Outbox exposes the frames queued for this client's browser. Tests that
+// SetBatched says the client's page asked for a move's frames as one table.batch frame. Call it
+// before Register.
+func (c *Client) SetBatched(batched bool) { c.batched = batched }
+
+// deliver queues a set of frames for the client's browser, and reports whether there was room. Only
+// the hub's run loop calls it.
+func (c *Client) deliver(set [][]byte) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.flat != nil {
+		for _, msg := range set {
+			select {
+			case c.flat <- msg:
+			default:
+				return false
+			}
+		}
+		return true
+	}
+	select {
+	case c.send <- set:
+		return true
+	default:
+		return false
+	}
+}
+
+// close ends the client's queue: the write pump (or a test reading Outbox) sees it closed.
+func (c *Client) close() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.closed = true
+	close(c.send)
+	if c.flat != nil {
+		close(c.flat)
+	}
+}
+
+// Outbox exposes the frames queued for this client's browser, one at a time. Tests that
 // register a client without a connection read broadcasts from it; production
-// code never does (writePump owns the channel).
-func (c *Client) Outbox() <-chan []byte { return c.send }
+// code never does (writePump owns the channel). The first call moves what is already queued
+// across, in order, and from then on the hub writes frames straight to it. It must be the only
+// reader of the client's queue.
+func (c *Client) Outbox() <-chan []byte {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.flat != nil {
+		return c.flat
+	}
+	c.flat = make(chan []byte, messageBufferSize)
+	for {
+		select {
+		case set, ok := <-c.send:
+			if !ok {
+				close(c.flat)
+				return c.flat
+			}
+			for _, msg := range set {
+				c.flat <- msg
+			}
+			continue
+		default:
+		}
+		break
+	}
+	return c.flat
+}
 
 // Run starts the write pump in a goroutine and blocks on the read pump until
 // the connection closes. This is the correct call pattern from an HTTP handler:
@@ -419,14 +649,16 @@ func (c *Client) writePump(ctx context.Context) {
 
 	for {
 		select {
-		case msg, ok := <-c.send:
+		case set, ok := <-c.send:
 			if !ok {
 				// Hub closed the channel — shut down cleanly.
 				c.closeConn(ctx)
 				return
 			}
-			if err := c.conn.Write(ctx, websocket.MessageText, msg); err != nil {
-				return
+			for _, msg := range set {
+				if err := c.conn.Write(ctx, websocket.MessageText, msg); err != nil {
+					return
+				}
 			}
 		case <-pingTicker.C:
 			pingCtx, cancel := context.WithTimeout(ctx, pingTimeout)
@@ -490,14 +722,14 @@ func (c *Client) handleCommand(data []byte) {
 			} `json:"payload"`
 		}
 		_ = json.Unmarshal(data, &msg)
-		c.hub.BroadcastEvent(model.EventTypingUpdate, model.TypingUpdatePayload{
+		c.hub.broadcastNowEvent(model.EventTypingUpdate, model.TypingUpdatePayload{
 			PlayerID:          c.player.ID,
 			DisplayName:       c.player.DisplayName,
 			Typing:            true,
 			SpeakingAsAssetID: msg.Payload.SpeakingAsAssetID,
 		})
 	case model.CmdTypingStop:
-		c.hub.BroadcastEvent(model.EventTypingUpdate, model.TypingUpdatePayload{
+		c.hub.broadcastNowEvent(model.EventTypingUpdate, model.TypingUpdatePayload{
 			PlayerID:    c.player.ID,
 			DisplayName: c.player.DisplayName,
 			Typing:      false,
@@ -517,7 +749,7 @@ func (c *Client) handleCommand(data []byte) {
 			return
 		}
 		msg.Payload.PlayerID = c.player.ID
-		c.hub.BroadcastEvent(model.EventSceneSetupDraft, msg.Payload)
+		c.hub.broadcastNowEvent(model.EventSceneSetupDraft, msg.Payload)
 	case model.CmdPreparePlanDraft:
 		// Ephemeral fan-out of the focus player's currently-highlighted
 		// plan card. Like the scene-setup draft this is a UI hint, not a
@@ -537,7 +769,7 @@ func (c *Client) handleCommand(data []byte) {
 		}
 		msg.Payload.PlayerID = c.player.ID
 		redactPreparePlanDraft(&msg.Payload)
-		c.hub.BroadcastEvent(model.EventPreparePlanDraft, msg.Payload)
+		c.hub.broadcastNowEvent(model.EventPreparePlanDraft, msg.Payload)
 	}
 }
 

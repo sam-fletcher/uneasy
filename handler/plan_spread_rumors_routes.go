@@ -129,7 +129,7 @@ func srForfeitLocked(
 		"%s had no eligible %s — %d %s forfeited.",
 		srStepActor(ctx, tx.Q, locked, player, onMar), noun, remaining, picks))
 
-	broadcastEvent(tx.Manager, locked.GameID, model.EventPlanChoiceApplied,
+	broadcastEvent(ctx, tx.Manager, locked.GameID, model.EventPlanChoiceApplied,
 		model.PlanChoiceAppliedPayload{PlanID: locked.ID})
 	return remaining, nil
 }
@@ -458,7 +458,7 @@ func srCounterRumorLocked(
 	srLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf(
 		"The rumor backfired — %s describes the rumor that spreads about %s instead.",
 		playerDisplayName(ctx, tx.Q, player.ID), playerDisplayName(ctx, tx.Q, locked.PreparerID)))
-	broadcastEvent(tx.Manager, locked.GameID, model.EventPlanChoiceApplied,
+	broadcastEvent(ctx, tx.Manager, locked.GameID, model.EventPlanChoiceApplied,
 		model.PlanChoiceAppliedPayload{PlanID: locked.ID})
 	return nil
 }
@@ -827,7 +827,7 @@ func srRequestTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 				"%s asked %s's consent to take %s.",
 				srRequesterActor(ctx, tx.Q, locked, req), playerDisplayName(ctx, tx.Q, req.VictimID),
 				srAssetList(ctx, tx.Q, req.AssetIDs)))
-			broadcastEvent(tx.Manager, locked.GameID, model.EventRumorTakeConsentRequested,
+			broadcastEvent(ctx, tx.Manager, locked.GameID, model.EventRumorTakeConsentRequested,
 				model.RumorTakeConsentPayload{PlanID: locked.ID})
 			return nil
 		})
@@ -909,7 +909,7 @@ func srRespondTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 				}
 				// Whichever way the request ended, the table is told in the move's own transaction,
 				// ahead of the plan's "resolved" if the answer closed it.
-				broadcastEvent(tx.Manager, plan.GameID, model.EventRumorTakeConsentResolved,
+				broadcastEvent(ctx, tx.Manager, plan.GameID, model.EventRumorTakeConsentResolved,
 					model.RumorTakeConsentPayload{PlanID: plan.ID})
 				return nil
 			},
@@ -1118,7 +1118,7 @@ func srCommitTakeConsent(
 	}
 	// Part of the move: the commit can be the plan's last step, which closes it in this
 	// transaction, and the table hears of the take before it hears the plan resolved.
-	broadcastEvent(tx.Manager, locked.GameID, model.EventRumorTakeConsentResolved,
+	broadcastEvent(ctx, tx.Manager, locked.GameID, model.EventRumorTakeConsentResolved,
 		model.RumorTakeConsentPayload{PlanID: locked.ID})
 	return nil
 }
@@ -1499,7 +1499,7 @@ func srHideSourceLocked(
 	announceSecret(ctx, tx.Q, tx.Manager, secretAsset, player.ID,
 		secretNotice{Row: locked.RowNumber, PlanID: &locked.ID, By: by})
 	if shelterOwner != player.ID {
-		broadcastEvent(
+		broadcastEvent(ctx,
 			tx.Manager,
 			locked.GameID,
 			model.EventSecretVisibilityGrant,

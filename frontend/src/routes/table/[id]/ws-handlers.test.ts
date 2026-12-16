@@ -401,8 +401,7 @@ describe('reads through the hand-off gate', () => {
 
 		(await readPlans(ctx))();
 		expect(ctx.plans[0].status).toBe('resolving');
-		handOff.receive({ type: EventTypes.PlanResolved, payload: { plan_id: 42, result: 'make' } });
-		handOff.receive(rowState);
+		handOff.receive([{ type: EventTypes.PlanResolved, payload: { plan_id: 42, result: 'make' } }, rowState]);
 		expect(ctx.plans[0].status).toBe('resolved');
 		expect(ctx.rowState?.kind).toBe('scene_setting');
 	});
@@ -411,11 +410,10 @@ describe('reads through the hand-off gate', () => {
 		const { ctx, handOff } = gated();
 		getPlanMock.mockResolvedValueOnce({ plan: resolved() } as Awaited<ReturnType<typeof getPlan>>);
 
-		handOff.receive({ type: EventTypes.PlanUpdated, payload: { plan_id: 42 } });
+		handOff.receive([{ type: EventTypes.PlanUpdated, payload: { plan_id: 42 } }]);
 		await tick();
 		expect(ctx.plans[0].status).toBe('resolving');
-		handOff.receive({ type: EventTypes.PlanResolved, payload: { plan_id: 42, result: 'make' } });
-		handOff.receive(rowState);
+		handOff.receive([{ type: EventTypes.PlanResolved, payload: { plan_id: 42, result: 'make' } }, rowState]);
 		expect(ctx.plans[0].status).toBe('resolved');
 	});
 
@@ -425,8 +423,7 @@ describe('reads through the hand-off gate', () => {
 		listPlansMock.mockImplementationOnce(() => new Promise((res) => (land = res)));
 
 		const read = readPlans(ctx);
-		handOff.receive({ type: EventTypes.PlanResolved, payload: { plan_id: 42, result: 'make' } });
-		handOff.receive(rowState);
+		handOff.receive([{ type: EventTypes.PlanResolved, payload: { plan_id: 42, result: 'make' } }, rowState]);
 		land(list(resolving()));
 		(await read)();
 		runOut();
@@ -440,7 +437,7 @@ describe('reads through the hand-off gate', () => {
 		listPlansMock.mockImplementationOnce(() => new Promise((res) => (land = res)));
 
 		const read = readPlans(ctx);
-		handOff.receive({ type: EventTypes.PlanPrepared, payload: { plan: makePlan({ id: 43 }) } });
+		handOff.receive([{ type: EventTypes.PlanPrepared, payload: { plan: makePlan({ id: 43 }) } }]);
 		land(list(resolving()));
 		(await read)();
 
@@ -454,7 +451,7 @@ describe('reads through the hand-off gate', () => {
 		listPlansMock.mockImplementationOnce(() => new Promise((res) => (land = res)));
 
 		const read = readPlans(ctx);
-		handOff.receive({ type: EventTypes.PlanResolving, payload: { plan: resolving() } });
+		handOff.receive([{ type: EventTypes.PlanResolving, payload: { plan: resolving() } }]);
 		land(list(pending));
 		(await read)();
 		runOut();
@@ -483,12 +480,11 @@ describe('reads through the hand-off gate', () => {
 		getActiveSceneMock.mockImplementationOnce(() => new Promise((res) => (land = res)));
 
 		const read = readActiveScene(ctx);
-		handOff.receive({ type: EventTypes.SceneEnded, payload: { scene_id: 9 } });
-		handOff.receive(rowState);
+		handOff.receive([{ type: EventTypes.SceneEnded, payload: { scene_id: 9 } }, rowState]);
 		land(scene(9));
 		await read;
 		// Nor does it start a wait that the next message would sit behind.
-		handOff.receive({ type: EventTypes.PlanPrepared, payload: { plan: makePlan({ id: 43 }) } });
+		handOff.receive([{ type: EventTypes.PlanPrepared, payload: { plan: makePlan({ id: 43 }) } }]);
 		expect(ctx.plans).toHaveLength(1);
 		runOut();
 
@@ -513,7 +509,7 @@ describe('reads through the hand-off gate', () => {
 		getActiveSceneMock.mockImplementationOnce(() => new Promise((res) => (land = res)));
 
 		const read = readActiveScene(ctx);
-		handOff.receive({ type: EventTypes.SceneStarted, payload: { scene: { id: 9, kind: 'turn' }, peers: [] } });
+		handOff.receive([{ type: EventTypes.SceneStarted, payload: { scene: { id: 9, kind: 'turn' }, peers: [] } }]);
 		land({ scene: null, peers: [] });
 		await read;
 		runOut();
@@ -532,10 +528,12 @@ describe('reads through the hand-off gate', () => {
 		getActiveSceneMock.mockImplementationOnce(() => new Promise((res) => (land = res)));
 
 		const read = readActiveScene(ctx);
-		handOff.receive({
-			type: EventTypes.ScenePeerClaimed,
-			payload: { scene_id: 9, peer_asset_id: 5, controller_id: 2 },
-		});
+		handOff.receive([
+			{
+				type: EventTypes.ScenePeerClaimed,
+				payload: { scene_id: 9, peer_asset_id: 5, controller_id: 2 },
+			},
+		]);
 		land({ scene: { id: 9, kind: 'turn' }, peers: [peer(null)] } as never);
 		await read;
 
@@ -551,7 +549,7 @@ describe('reads through the hand-off gate', () => {
 		getPlanMock.mockResolvedValueOnce(detail(nested('resolving'))); // would draw a card: waits
 		getPlanMock.mockResolvedValueOnce(detail(nested('resolved'))); // draws none: applied
 
-		handOff.receive({ type: EventTypes.PlanUpdated, payload: { plan_id: 77 } });
+		handOff.receive([{ type: EventTypes.PlanUpdated, payload: { plan_id: 77 } }]);
 		await tick();
 		// Straight to the handler: through the gate it would wait behind the first.
 		handleWSMessage(ctx, { type: EventTypes.PlanUpdated, payload: { plan_id: 77 } });
@@ -567,12 +565,12 @@ describe('reads through the hand-off gate', () => {
 		getPlanMock.mockImplementationOnce(() => new Promise((res) => (land = res)));
 		getPlanMock.mockResolvedValueOnce(detail(resolving()));
 
-		handOff.receive({ type: EventTypes.PlanUpdated, payload: { plan_id: 42 } });
-		handOff.receive({ type: EventTypes.PlanUpdated, payload: { plan_id: 42 } });
+		handOff.receive([{ type: EventTypes.PlanUpdated, payload: { plan_id: 42 } }]);
+		handOff.receive([{ type: EventTypes.PlanUpdated, payload: { plan_id: 42 } }]);
 		await tick();
 		land(detail(resolved()));
 		await tick();
-		handOff.receive({ type: EventTypes.PlanPrepared, payload: { plan: makePlan({ id: 43 }) } });
+		handOff.receive([{ type: EventTypes.PlanPrepared, payload: { plan: makePlan({ id: 43 }) } }]);
 
 		expect(ctx.plans.map((p) => p.id)).toEqual([42, 43]);
 	});
@@ -599,7 +597,7 @@ describe('reads through the hand-off gate', () => {
 		(await readPlans(ctx))();
 		land(list(resolved())); // would take the card
 		(await older)();
-		handOff.receive({ type: EventTypes.PlanPrepared, payload: { plan: makePlan({ id: 43 }) } });
+		handOff.receive([{ type: EventTypes.PlanPrepared, payload: { plan: makePlan({ id: 43 }) } }]);
 
 		expect(ctx.plans.map((p) => p.id)).toEqual([42, 43]);
 	});
@@ -642,7 +640,7 @@ describe('reads through the hand-off gate', () => {
 			const stale = later<Awaited<ReturnType<typeof getPlan>>>();
 			getPlanMock.mockReturnValueOnce(stale.promise);
 
-			handOff.receive({ type: EventTypes.PlanUpdated, payload: { plan_id: 42 } });
+			handOff.receive([{ type: EventTypes.PlanUpdated, payload: { plan_id: 42 } }]);
 			startResync(ctx, handOff.flush)([resolved()], noScene);
 			stale.land({ plan: resolving() } as Awaited<ReturnType<typeof getPlan>>);
 			await tick();
@@ -695,7 +693,7 @@ describe('reads through the hand-off gate', () => {
 			getPlanMock.mockResolvedValueOnce({ plan: noted('newer') } as Awaited<ReturnType<typeof getPlan>>);
 
 			const land = startResync(ctx, handOff.flush);
-			handOff.receive({ type: EventTypes.PlanUpdated, payload: { plan_id: 42 } });
+			handOff.receive([{ type: EventTypes.PlanUpdated, payload: { plan_id: 42 } }]);
 			await tick();
 			land([noted('older')], noScene);
 
@@ -706,8 +704,7 @@ describe('reads through the hand-off gate', () => {
 			const { ctx, handOff } = gated({ plans: [], activeScene: { id: 9, kind: 'turn' } as never });
 
 			const land = startResync(ctx, handOff.flush);
-			handOff.receive({ type: EventTypes.SceneEnded, payload: { scene_id: 9 } });
-			handOff.receive(rowState);
+			handOff.receive([{ type: EventTypes.SceneEnded, payload: { scene_id: 9 } }, rowState]);
 			land([], { scene: { id: 9, kind: 'turn' } as never, peers: [] });
 
 			expect(ctx.activeScene).toBeNull();

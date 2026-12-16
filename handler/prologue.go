@@ -549,7 +549,7 @@ func addTitleMarginalium(ctx context.Context, q *dbgen.Queries, manager *hub.Man
 	// Same event the marginalia endpoint emits, so every client's retinue
 	// (and the crown UI, which watches for the monarch title) updates live.
 	// It was logged but never broadcast before.
-	broadcastEvent(manager, gameID, model.EventMarginaliaAdded,
+	broadcastEvent(ctx, manager, gameID, model.EventMarginaliaAdded,
 		model.MarginaliaPayload{AssetID: mainCharID, Marginalia: m})
 	if mainChar, err := q.GetAssetByID(ctx, mainCharID); err == nil {
 		EmitMarginaliaAdded(ctx, q, manager, gameID, mainChar, m, playerID, nil)
@@ -585,7 +585,7 @@ func addLawOrRumor(
 		if err != nil {
 			return failedErr(ctx, "could not record law", err)
 		}
-		broadcastEvent(manager, gameID, model.EventLawEnacted, model.LawEnactedPayload{Law: law})
+		broadcastEvent(ctx, manager, gameID, model.EventLawEnacted, model.LawEnactedPayload{Law: law})
 		EmitLawEnacted(ctx, q, manager, gameID, law)
 	} else {
 		rumor, err := q.CreateRumor(ctx, dbgen.CreateRumorParams{
@@ -597,7 +597,7 @@ func addLawOrRumor(
 		if err != nil {
 			return failedErr(ctx, "could not record rumor", err)
 		}
-		broadcastEvent(manager, gameID, model.EventRumorCreated, model.RumorCreatedPayload{Rumor: rumor})
+		broadcastEvent(ctx, manager, gameID, model.EventRumorCreated, model.RumorCreatedPayload{Rumor: rumor})
 		EmitRumorCreated(ctx, q, manager, gameID, rumor)
 	}
 	return nil
@@ -615,8 +615,8 @@ func buildCardTextLookup(cardAssets []CardAssetText) map[string]string {
 
 // broadcastTurnAdvanced broadcasts the round state: the open round and who
 // still has to claim in it.
-func broadcastTurnAdvanced(manager *hub.Manager, gameID int64, turns *prologueTurns) {
-	broadcastEvent(manager, gameID, model.EventPrologueTurnAdvanced, turns.turnMarker())
+func broadcastTurnAdvanced(ctx context.Context, manager *hub.Manager, gameID int64, turns *prologueTurns) {
+	broadcastEvent(ctx, manager, gameID, model.EventPrologueTurnAdvanced, turns.turnMarker())
 }
 
 // ChoosePrologue handles POST /api/games/{id}/prologue/choose.
@@ -738,7 +738,7 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				ClaimID:  claim.ClaimID,
 				Standing: claim.Standing,
 			}
-			broadcastEvent(tx.Manager, gameID, model.EventPrologueChoiceClaimed, claimed)
+			broadcastEvent(ctx, tx.Manager, gameID, model.EventPrologueChoiceClaimed, claimed)
 
 			// The snapshot after this claim, read under the same lock, so it is the
 			// state the next claim will find.
@@ -747,7 +747,7 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				return fmt.Errorf("could not compute the round: %w", txErr)
 			}
 			claim.Marker = after.turnMarker()
-			broadcastTurnAdvanced(tx.Manager, gameID, after)
+			broadcastTurnAdvanced(ctx, tx.Manager, gameID, after)
 
 			// The claim that ended the round reveals where its peers serve, in one line.
 			if txErr = emitPrologueRoundEnd(ctx, tx.Q, tx.Manager, gameID, after, claim.Round); txErr != nil {
@@ -853,7 +853,7 @@ func recordPrologueChoice(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 	// The sheet asset reaches every client over the socket, like the card
 	// assets below do. It used to be logged but never broadcast, so other
 	// players' retinues only learned of it on their next full asset fetch.
-	broadcastEvent(manager, gameID, model.EventAssetCreated,
+	broadcastEvent(ctx, manager, gameID, model.EventAssetCreated,
 		model.AssetPayload{Asset: assetWithMarginalia{Asset: choiceAsset, Marginalia: choiceMarginalia}})
 	// Prologue posts predate any public-record row, so they anchor a nil row
 	// (scene_posts.row_number is nullable for exactly this case). This is the claim's
@@ -1110,7 +1110,7 @@ func applyClaimSlot(
 			if err != nil {
 				return appliedSlot{}, fmt.Errorf("write the take's note: %w", err)
 			}
-			broadcastEvent(manager, gameID, model.EventMarginaliaAdded,
+			broadcastEvent(ctx, manager, gameID, model.EventMarginaliaAdded,
 				model.MarginaliaPayload{AssetID: updated.ID, Marginalia: m})
 			EmitMarginaliaAdded(ctx, q, manager, gameID, updated, m, claimerID, nil)
 		}
@@ -1172,7 +1172,7 @@ func makeCardAsset(
 	if err != nil {
 		return dbgen.PlayerCard{}, fmt.Errorf("record card hand: %w", err)
 	}
-	broadcastEvent(
+	broadcastEvent(ctx,
 		manager,
 		gameID,
 		model.EventAssetCreated,
@@ -1190,7 +1190,7 @@ func makeCardAsset(
 		if err != nil {
 			return dbgen.PlayerCard{}, fmt.Errorf("write the peer's marginalia: %w", err)
 		}
-		broadcastEvent(manager, gameID, model.EventMarginaliaAdded,
+		broadcastEvent(ctx, manager, gameID, model.EventMarginaliaAdded,
 			model.MarginaliaPayload{AssetID: asset.ID, Marginalia: m})
 		EmitMarginaliaAdded(ctx, q, manager, gameID, asset, m, claimerID, nil)
 	}

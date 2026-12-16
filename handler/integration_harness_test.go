@@ -22,8 +22,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -45,14 +47,66 @@ import (
 // the deployment serves is then one the test can reach, and the other way round.
 func mountedRouter(store *db.Store, manager *hub.Manager) *chi.Mux {
 	r := chi.NewRouter()
+	r.Use(countMountedRequests(manager))
 	Mount(r, RouteConfig{Store: store, Manager: manager})
 	return r
+}
+
+var (
+	strayMu       sync.Mutex
+	harnessStrays []string
+	// mountedInFlight counts, for each manager, the requests a mounted router is serving.
+	mountedInFlight sync.Map // *hub.Manager -> *atomic.Int32
+)
+
+// countMountedRequests makes the run fail (TestMain) on any message a mounted route sends with no
+// request behind it. Such a message bypasses the outbox (ADR-010), so the page could draw it between
+// the rest of a move's. Two kinds are counted:
+//
+//   - a send from a request that has already ended (a goroutine that outlives its route): always, since
+//     no test makes one on purpose;
+//   - a send on a context that is not a request's: only WHILE a mounted router is serving a request on
+//     the manager. A test that calls a handler or an emitter directly, with no router in front, has no
+//     request to send from.
+func countMountedRequests(manager *hub.Manager) func(http.Handler) http.Handler {
+	return countMountedRequestsInto(manager, func(site string) {
+		strayMu.Lock()
+		defer strayMu.Unlock()
+		harnessStrays = append(harnessStrays, site+"\n"+string(debug.Stack()))
+	})
+}
+
+// countMountedRequestsInto is countMountedRequests reporting each stray to record.
+func countMountedRequestsInto(manager *hub.Manager, record func(site string)) func(http.Handler) http.Handler {
+	v, _ := mountedInFlight.LoadOrStore(manager, new(atomic.Int32))
+	inFlight := v.(*atomic.Int32)
+	manager.SetStrayHandler(func(site string, requestEnded bool) {
+		if !requestEnded {
+			if inFlight.Load() == 0 {
+				return
+			}
+		}
+		record(site)
+	})
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// A page's WebSocket lasts for the whole test and sends nothing of a move's.
+			if strings.HasSuffix(r.URL.Path, "/ws") {
+				next.ServeHTTP(w, r)
+				return
+			}
+			inFlight.Add(1)
+			defer inFlight.Add(-1)
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 // mountedDevRouter is mountedRouter with the /api/dev/* shortcuts mounted too, for a test that
 // drives one (DevCreateAsset, DevTakeAsset...). Production mounts them only under UNEASY_DEV=1.
 func mountedDevRouter(store *db.Store, manager *hub.Manager) *chi.Mux {
 	r := chi.NewRouter()
+	r.Use(countMountedRequests(manager))
 	Mount(r, RouteConfig{Store: store, Manager: manager, DevRoutes: true})
 	return r
 }

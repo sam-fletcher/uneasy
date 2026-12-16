@@ -500,7 +500,7 @@ func (h *assetHarness) connectWatcher(idx int) *wsClient {
 
 // sendMarker sends the marker event through the harness's hub (see markerEvent).
 func (h *assetHarness) sendMarker() {
-	h.manager.GetOrCreate(h.tg.Game.ID).BroadcastEvent(markerEvent, nil)
+	h.manager.GetOrCreate(h.tg.Game.ID).SendChat(context.Background(), markerEvent, nil)
 }
 
 // A repeat of a swap that already happened (a retry, or a second tab) finds the

@@ -377,5 +377,5 @@ func TestShakeUpRound_OnePlayerPicksTwiceTogether(t *testing.T) {
 // ── A watcher's socket ───────────────────────────────────────────────────────
 
 func sendShakeUpMarker(h *shakeUpSpendHarness) {
-	h.manager.GetOrCreate(h.gameID()).BroadcastEvent(markerEvent, nil)
+	h.manager.GetOrCreate(h.gameID()).SendChat(context.Background(), markerEvent, nil)
 }

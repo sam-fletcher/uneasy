@@ -737,7 +737,7 @@ func broadcastRowState(ctx context.Context, q *dbgen.Queries, manager *hub.Manag
 	if !ok {
 		return
 	}
-	h.BroadcastEvent(model.EventRowStateChanged, model.RowStateChangedPayload{RowState: state})
+	h.SendEvent(ctx, model.EventRowStateChanged, model.RowStateChangedPayload{RowState: state})
 }
 
 // diceRollGate reports the open-interactive-roll gate (RowStateAwaitDiceRoll):

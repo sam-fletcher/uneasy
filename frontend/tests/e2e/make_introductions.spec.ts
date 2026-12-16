@@ -155,10 +155,10 @@ async function winPerformSteps(ctx: Record<Name, APIRequestContext>, gameID: num
 	if (!done.ok()) expect(await done.text()).toContain('not in resolving status');
 }
 
-async function openPages(browser: import('@playwright/test').Browser, f: Fixture) {
+async function openPages(browser: import('@playwright/test').Browser, f: Fixture, height = 812) {
 	const pages = {} as Record<Name, Page>;
 	for (const n of PLAYERS) {
-		const c = await browser.newContext({ baseURL: E2E, viewport: { width: 375, height: 812 } });
+		const c = await browser.newContext({ baseURL: E2E, viewport: { width: 375, height } });
 		opened.push(closer(c));
 		await c.request.post(`/api/dev/login?username=${n}`);
 		pages[n] = await c.newPage();
@@ -297,6 +297,37 @@ test('make: the preparer describes each arrival; the last arrival ends the plan'
 	expect(oswin?.owner_id).toBe(f.ids.alice);
 	expect(marginaliaOf(ashby)).toEqual(['Holds the northern road.']);
 	expect(marginaliaOf(oswin)).toEqual(['Owes everyone money.']);
+});
+
+// The last arrival's frame opens with asset.created (the newcomer), as Propose Decree's and others do: the next
+// step still opens at its top, for everyone, however far down the one that has just ended had been read. The page
+// once decided a new step by the frame's first message, and landed 335 to 426px down at this size.
+test('make: the last arrival opens the next step at its top, for every player (375x420)', async ({ browser }) => {
+	const f = await setup(2);
+	const pages = await openPages(browser, f, 420);
+	const { alice, bob, carol } = pages;
+	await nameAndRoll(alice, ['Lady Ashby', 'Sir Oswin']);
+	await forceRoll(f, 'make');
+	await expect(alice.getByText('Describe each newcomer', { exact: false })).toBeVisible({ timeout: 10_000 });
+	await alice.locator('.acf textarea').first().fill('Holds the northern road.');
+	await alice.getByRole('button', { name: 'They arrive', exact: true }).click();
+	await expect(alice.locator('.acf-fixed-name')).toHaveText('Sir Oswin', { timeout: 10_000 });
+	await alice.locator('.acf textarea').first().fill('Owes everyone money.');
+
+	// Everyone has read to the foot of the step.
+	const scroller = (p: Page) => p.locator('.scene-panel');
+	for (const p of [alice, bob, carol]) {
+		await scroller(p).evaluate((el) => (el.scrollTop = el.scrollHeight));
+		expect(await scroller(p).evaluate((el) => el.scrollTop), 'the step is longer than the screen').toBeGreaterThan(50);
+	}
+	await alice.getByRole('button', { name: 'They arrive — the plan resolves' }).click();
+	await expectHeading(bob, 'Your move. Set the scene');
+	await expectHeading(carol, 'Waiting on bob. Set the scene');
+	for (const [name, p] of Object.entries(pages)) {
+		await expect
+			.poll(() => scroller(p).evaluate((el) => el.scrollTop), { message: `${name}: the new step's top` })
+			.toBe(0);
+	}
 });
 
 test('mar: each peer gets a different fate, and the people who owe marginalia are asked', async ({ browser }) => {

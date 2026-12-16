@@ -233,8 +233,8 @@ func (mdHandler) ComputeDifficulty(
 
 // OnPrepare is a no-op beyond the broadcast: the targeted_plan_id column is
 // populated by PreparePlan after the row is created.
-func (mdHandler) OnPrepare(_ context.Context, deps *PlanDeps, plan *dbgen.Plan) error {
-	broadcastEvent(deps.Manager, plan.GameID, demandEventPrepared, model.PlanPayload{Plan: *plan})
+func (mdHandler) OnPrepare(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan) error {
+	broadcastEvent(ctx, deps.Manager, plan.GameID, demandEventPrepared, model.PlanPayload{Plan: *plan})
 	return nil
 }
 
@@ -304,12 +304,12 @@ func (mdHandler) ApplyChoice(
 	md.Outcome = result
 
 	if h, ok := deps.Manager.Get(plan.GameID); ok {
-		h.BroadcastEvent(demandEventResolved, map[string]any{
+		h.SendEvent(ctx, demandEventResolved, map[string]any{
 			"plan_id": plan.ID,
 			"result":  result,
 		})
 		if result == marOutcome {
-			h.BroadcastEvent(demandEventCounterPending, map[string]any{
+			h.SendEvent(ctx, demandEventCounterPending, map[string]any{
 				"plan_id": plan.ID,
 			})
 		}

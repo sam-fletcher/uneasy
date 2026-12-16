@@ -169,7 +169,7 @@ func (hfHandler) OnResolve(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan
 	// so its payload carries the pre-resolve resolution_data (no host outcome).
 	// Clients watching the kickoff live — notably the host — would otherwise
 	// keep that stale snapshot, so nudge every client to refetch the plan.
-	hfBroadcastUpdated(deps, plan)
+	hfBroadcastUpdated(ctx, deps, plan)
 	return nil, nil
 }
 
@@ -290,8 +290,8 @@ func hfRoster(ctx context.Context, q *dbgen.Queries, gameID int64) ([]int64, err
 // hfBroadcastUpdated nudges every client to refetch the festivity plan. Used
 // where state changed without a more specific event (notably OnResolve, before
 // any guest action).
-func hfBroadcastUpdated(deps *PlanDeps, plan *dbgen.Plan) {
-	broadcastEvent(deps.Manager, plan.GameID, model.EventFestivityUpdated, model.FestivityUpdatedPayload{
+func hfBroadcastUpdated(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan) {
+	broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventFestivityUpdated, model.FestivityUpdatedPayload{
 		PlanID: plan.ID,
 	})
 }
@@ -354,7 +354,7 @@ func hfGuestRollHandler(deps *PlanDeps) http.HandlerFunc {
 		// Committed. From here a failure leaves the festivity saved (the opt-out, or
 		// the roll and its id) and the table to learn of it on its next fetch.
 		if roll == nil {
-			broadcastEvent(
+			broadcastEvent(ctx,
 				deps.Manager,
 				plan.GameID,
 				model.EventFestivityGuestRolled,
@@ -367,8 +367,8 @@ func hfGuestRollHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		if h, ok := deps.Manager.Get(plan.GameID); ok {
-			h.BroadcastEvent(model.EventRollCreated, model.RollCreatedPayload{Roll: *roll})
-			h.BroadcastEvent(model.EventFestivityGuestRolled, model.FestivityGuestRolledPayload{
+			h.SendEvent(ctx, model.EventRollCreated, model.RollCreatedPayload{Roll: *roll})
+			h.SendEvent(ctx, model.EventFestivityGuestRolled, model.FestivityGuestRolledPayload{
 				PlanID: plan.ID, PlayerID: player.ID, Action: hfActionRoll, RollID: roll.ID,
 			})
 		}
@@ -572,7 +572,7 @@ func hfGuestChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 			respondHTTPErr(w, r, err)
 			return
 		}
-		broadcastEvent(deps.Manager, plan.GameID, model.EventFestivityGuestChose, model.FestivityGuestChosePayload{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventFestivityGuestChose, model.FestivityGuestChosePayload{
 			PlanID: plan.ID, PlayerID: player.ID,
 			Outcome: outcome, Choice: body.Choice,
 		})

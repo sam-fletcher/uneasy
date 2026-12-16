@@ -1,6 +1,6 @@
 # ADR-010: One message for each move
 
-**Status:** Accepted by the owner on 2026-12-15. Not built yet: [the build item](../work/next/one-message-for-each-move.md)
+**Status:** Accepted by the owner on 2026-12-15. Built (the rule, chat order and the page); "The likely next step" is not.
 **Date:** 2026-12-15
 
 ## In short
@@ -16,8 +16,9 @@ together.
 **What players would notice.** The half steps that come from messages arriving one by one stop: a plan closing
 into the next step, a war opening or ending, a delay vote closing.
 
-**What gets later.** A move's *new step* arrives a few hundredths of a second later than now, or up to 0.7s later
-when several people tap at once. Its *first* news now waits for its last: in an accepted trade the two
+**What gets later.** A move's *new step* arrives a few hundredths of a second later than now, and, when several
+people tap without pausing, sometimes much more: the slowest of those measured on the build reached another
+player in 1.8s, against 0.4s before ([the figures](#how-long-others-wait)). Its *first* news now waits for its last: in an accepted trade the two
 are about 0.7s apart. A chat post sent meanwhile can wait too, for everyone but the player who wrote it.
 **The new step's wait includes the player who tapped:** the tap is answered as fast as now, but the old step can
 stay up that much longer, with its buttons live. Of the three I tried a second tap on, End Scene was already
@@ -41,6 +42,10 @@ Each table has one **outbox**, in the server's memory.
   the order it would have been sent today.
 - When no request that joined is still running, the outbox goes out as one message.
 - 3 seconds after its first entry it goes out anyway. The page can then draw half a step, as it can today.
+- **A request holds the outbox for 3 seconds at most**, counted from when it joins. A stuck request would
+  otherwise make every later message at the table wait the full 3 seconds for it, until the request timeout.
+  After its 3 seconds it no longer counts, and what it says later goes in order behind a non-empty outbox, or
+  straight out. No entry waits more than 3 seconds either.
 - **A player's chat post, or an edit of one, goes behind whatever is in the outbox.** If the outbox is empty it
   goes straight out. It never keeps the outbox waiting.
 - Typing, presence and the drafts of a step being filled in skip the outbox. Each is replaced by the next one,
@@ -57,7 +62,10 @@ that says nothing never joins, so it delays nobody and gives nothing away.
 close outside it, after the announcer has finished, or that news goes out alone.
 
 **Errors and crashes.** The request leaves the outbox when it ends, whatever ended it. If the whole server dies
-the message is lost, and the pages reconnect and read again, as now.
+the message is lost, and the pages reconnect and read again, as now. A request leaves the hub it joined, not one
+looked up again by table, so a hub that died and was replaced keeps a count of its own. If a hub's queue is ever
+full, a message cannot be kept, and one lost would be a whole move: the hub drops its pages instead, and they
+reconnect and read again.
 
 ## Chat order
 
@@ -116,6 +124,21 @@ live site's fixed delay is left out of every time on this page unless it says so
 
 The 3 seconds never ran out. With nobody else tapping, waiting for the move's own end added 1 to 31ms.
 
+**Measured on the build** (25ms a trip), from a tap to another player's page, median / longest. The table above is
+the trial's; these are worse at the top end, and are the ones to go by.
+
+| | Before | With the outbox |
+|---|---|---|
+| Chat, normal pace | 189 / 216ms | 192 / 407ms |
+| Moves, normal pace | 270 / 335ms | 280 / 431ms |
+| Chat, frantic | 187 / 234ms | 299 / 1320ms |
+| Moves, frantic | 286 / 416ms | 338 / 1776ms |
+| A chat post sent during an accepted trade (median / 90th percentile) | 191 / 216ms | 469 / 886ms |
+
+The first four rows are four players, the moves renames and ready toggles. The last is 64 posts spread across a
+trade that took about a second: the longest was 996ms, and no post took longer than its trade, nor did 40 more
+with another player also moving (longest 1122ms).
+
 ## What the player who taps feels on the live site
 
 Our hosting adds a **fixed delay** of 0.2 to 0.6s to every request, even one that asks the database nothing
@@ -123,8 +146,8 @@ Our hosting adds a **fixed delay** of 0.2 to 0.6s to every request, even one tha
 them. A request that waits for another pays it again.
 
 - **A tap today.** Moves that change the step made 18 database trips each (the median of 774 in the trial logs),
-  about 0.5s. With the fixed delay, about a second. This step adds 1 to 31ms when nobody else is tapping, and up
-  to 0.7s when others are.
+  about 0.5s. With the fixed delay, about a second. This step adds 1 to 31ms when nobody else is tapping, and
+  more when others are (the figures above: about 50ms typically, 1.4s at worst).
 - **This step adds no request, and removes none.** A new scene or the next player's turn is in the message. But
   about 40 kinds of message, most of them inside a plan, only say "this plan changed". The page then asks for the
   plan, and everyone pays the fixed delay again. **The message could carry the plan instead:** what it stores is

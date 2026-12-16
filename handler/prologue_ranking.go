@@ -301,14 +301,14 @@ func CreateExtraPeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondHTTPErr(w, r, err)
 			return
 		}
-		broadcastEvent(
+		broadcastEvent(ctx,
 			manager,
 			gameID,
 			model.EventAssetCreated,
 			model.AssetPayload{Asset: assetWithMarginalia{Asset: asset, Marginalia: []dbgen.Marginalium{titleMarg}}},
 		)
 		EmitAssetCreated(ctx, s.Q, manager, gameID, asset, []dbgen.Marginalium{titleMarg}, nil)
-		broadcastEvent(manager, gameID, model.EventPrologueExtraPeerCreated,
+		broadcastEvent(ctx, manager, gameID, model.EventPrologueExtraPeerCreated,
 			model.PrologueExtraPeerCreatedPayload{
 				PlayerID: player.ID, TileID: choice.ID, AssetID: asset.ID,
 			})
@@ -557,16 +557,22 @@ func rankPrologue(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, g
 				return fmt.Errorf("keep the score: %w", err)
 			}
 		}
-		broadcastEvent(manager, gameID, model.EventPrologueTrackRanked,
+		broadcastEvent(ctx, manager, gameID, model.EventPrologueTrackRanked,
 			model.PrologueTrackRankedPayload{Track: track, Ranked: ranked[track]})
 	}
 	if updated, lerr := q.ListRankingsByGame(ctx, gameID); lerr == nil {
-		broadcastEvent(manager, gameID, model.EventRankingsUpdated, model.RankingsUpdatedPayload{Rankings: updated})
+		broadcastEvent(
+			ctx,
+			manager,
+			gameID,
+			model.EventRankingsUpdated,
+			model.RankingsUpdatedPayload{Rankings: updated},
+		)
 	}
 	if err := setRankingStep(ctx, q, gameID, gamepkg.PrologueStepClosing); err != nil {
 		return err
 	}
-	broadcastEvent(manager, gameID, model.EventPrologueRankingStepChanged,
+	broadcastEvent(ctx, manager, gameID, model.EventPrologueRankingStepChanged,
 		model.PrologueRankingStepChangedPayload{Step: gamepkg.PrologueStepClosing})
 	for _, track := range gamepkg.PointsTracks {
 		EmitPrologueTrackRanked(ctx, q, manager, gameID, track)

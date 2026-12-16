@@ -3,6 +3,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"strings"
@@ -70,7 +71,7 @@ func captureFrames(t *testing.T, m *hub.Manager, gameID int64, player dbgen.Play
 	return func() []string {
 		t.Helper()
 		seq := markerSeq.Add(1)
-		h.BroadcastEvent(markerEvent, map[string]int64{"seq": seq})
+		h.SendChat(context.Background(), markerEvent, map[string]int64{"seq": seq})
 		var n int
 		require.Eventually(t, func() bool {
 			mu.Lock()

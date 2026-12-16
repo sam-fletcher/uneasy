@@ -180,7 +180,7 @@ func reaimHoldAtResolve(
 	reaimLog(ctx, deps.Q, deps.Manager, plan, fmt.Sprintf(
 		"%s's %s has lost its mark: %s %s must choose a new target before it can go any further.",
 		preparer, label, loss.Log, preparer))
-	broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied,
+	broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventPlanChoiceApplied,
 		model.PlanChoiceAppliedPayload{PlanID: plan.ID})
 	return true, nil
 }
@@ -367,7 +367,7 @@ func ReAim(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondInternalErr(w, r, "could not resume the plan after re-aiming", err)
 			return
 		}
-		broadcastEvent(manager, plan.GameID, model.EventPlanChoiceApplied,
+		broadcastEvent(ctx, manager, plan.GameID, model.EventPlanChoiceApplied,
 			model.PlanChoiceAppliedPayload{PlanID: plan.ID})
 		broadcastRowState(ctx, s.Q, manager, plan.GameID)
 

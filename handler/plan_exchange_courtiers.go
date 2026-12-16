@@ -578,7 +578,7 @@ func offerFairTrade(
 		assetMark(asset.ID, asset.Name)))
 	// Nudge the other clients (the preparer, who now owes accept/decline) to
 	// refetch — only the offering target gets this HTTP response.
-	broadcastEvent(manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
+	broadcastEvent(ctx, manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
 		PlanID: plan.ID,
 	})
 	respond(w, http.StatusOK, map[string]any{
@@ -821,7 +821,7 @@ func messyBreakHandler(q *dbgen.Queries, manager *hub.Manager) http.HandlerFunc 
 			return
 		}
 		if !resolved {
-			broadcastEvent(manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
+			broadcastEvent(ctx, manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
 				PlanID: plan.ID,
 			})
 		}
@@ -1026,7 +1026,7 @@ func ecAutoCompleteAfterRiposte(
 		return false, err
 	}
 	if !resolved {
-		broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
+		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
 			PlanID: plan.ID,
 		})
 	}

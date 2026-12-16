@@ -397,7 +397,7 @@ func shakeUpBumpRank(
 		return fmt.Errorf("set displaced rank: %w", err)
 	}
 	updated, _ := q.ListRankingsByGame(ctx, gameID)
-	broadcastEvent(manager, gameID, model.EventRankingsUpdated, model.RankingsUpdatedPayload{Rankings: updated})
+	broadcastEvent(ctx, manager, gameID, model.EventRankingsUpdated, model.RankingsUpdatedPayload{Rankings: updated})
 	body := fmt.Sprintf("%s spent %d token(s) to rise to rank %d on %s",
 		spender, finalCost, target, shakeUpCategoryTitle(track))
 	if displaced != nil {
@@ -613,7 +613,7 @@ func shakeUpClaimTitle(
 	if onExisting {
 		event = model.EventMarginaliaUpdated
 	}
-	broadcastEvent(manager, gameID, event, model.MarginaliaPayload{
+	broadcastEvent(ctx, manager, gameID, event, model.MarginaliaPayload{
 		AssetID:    asset.ID,
 		Marginalia: m,
 	})

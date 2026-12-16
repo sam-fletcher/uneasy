@@ -1,27 +1,27 @@
-// handOff.ts — lands the two halves of a step's hand-over in one frame.
+// handOff.ts — what the page does with the messages of a move, and with the reads that race them.
 //
-// A step hands over in two socket messages: a content event takes something off the screen
-// (`scene.ended`, `plan.resolved`, …) and `row_state.changed` brings what comes next, after the
-// server's database work in between. Applied as they arrive, the table shows the half of it: the
-// heading over nothing, the heading's words turning to "The next step" and then again, the next
-// player's preparation step before their scene setup. In production that work is 0.1–1.7s (about
-// 25ms per database round trip), so it is seen, not a flicker.
+// The server sends everything a move says as one frame (hub/outbox.go, ADR-010), so the table page
+// applies a frame's messages in one synchronous run and Svelte draws once: a plan closing into the next
+// step, a war opening or ending, a delay vote closing are never drawn half done. The page used to keep
+// a list of which messages take a step away and hold them for the row state; with the move in one frame
+// there is nothing to wait for, and the list is gone. A step built from now on needs no entry here.
 //
-// So a message that takes the step on screen away is held, with every message after it, until the
-// row state arrives; then they are all applied in one go, in order, and Svelte draws once. Nothing
-// is changed on the wire. While they are held the screen is exactly what it was, so a held panel
-// can show nothing the viewer could not already see. Chat and presence pass straight through: they
-// never change the step, and another player's words should not wait on it.
+// What is left is what the frame cannot settle:
 //
-// An HTTP read can take the step away too, and the socket and the requests are separate
-// connections: a read sent after a tap can answer before `plan.resolved` has even arrived. So the
-// reads of the plans, the scene and the wars come through here as well (`read`), and one that would
-// draw another step than the row state on screen speaks for waits in the same queue.
+//  - Chat lines go straight in, ahead of the rest of their frame: another player's words should not
+//    wait on a step (`PASSES`). They are added at once even when the rest waits for the wars.
+//  - A row state that opens a war's hold (`await_battle_cost`, a surrender claim) draws the war's panel
+//    from the wars the page reads apart from the row state, so the page reads them first (`readAhead`),
+//    and the whole frame but its chat lines waits until they are in. The row state it waits for is the
+//    LAST in the frame: the earlier ones are steps the move passed through.
+//  - An HTTP read can take the step away, and the socket and the requests are separate connections: a
+//    read sent after a tap can answer before the move's frame has even arrived. So the reads of the
+//    plans, the scene and the wars come through here (`read`), and one that would draw another step
+//    than the row state on screen waits for the row state, with every later frame behind it.
 //
-// The other direction is held too: a row state that opens a war's hold (`await_battle_cost`, a surrender
-// claim) draws the war's panel from the wars the page reads apart from the row state, so the page reads them
-// first (`readAhead`), and the old step stays until they are in. Whatever a hand-off waits for, it lets go in
-// the end: when the read fails, and at the cap.
+// Whatever is waited for is let go in the end: when a read fails, and at the cap.
+//
+// `newStep` is told when a step that was on screen has gone, so the page opens the next at its top.
 //
 // Pure (no Svelte, no DOM; timers are passed in) so the order of things is unit-tested.
 
@@ -55,12 +55,18 @@ export interface HandOffView {
 /** A read's answer on its way to the page: what it would draw the step from, and the write. A read
  *  of the plans gives `plans` (the whole list as it would be), one of the scene `turnSceneID`, one
  *  that finds a war over with nothing left to take, `endsWar` (that war as the screen has it), and
- *  one that finds a plan's delay vote closed, `endsVote` (the plan's id): its faces turned up. */
+ *  one that finds a plan's delay vote closed, `endsVote` (the plan's id): its faces turned up. One
+ *  that drops a war gives the claims it still showed open, `dropsClaims`: if the row had been held on one,
+ *  that war's pickers leave, though the row state now names the next claim (another war's), which by itself
+ *  reads as the same panel. `keepsPlace`: the viewer's own pickers are in a war that stays, so nothing of
+ *  theirs leaves and the page does not move them. */
 export interface StepRead {
 	plans?: Plan[];
 	turnSceneID?: number | null;
 	endsWar?: Pick<WarStateResponse, 'war_id' | 'open_claims'>;
 	endsVote?: number;
+	dropsClaims?: number[];
+	keepsPlace?: boolean;
 	apply: () => void;
 }
 
@@ -121,43 +127,72 @@ function leftBy(read: StepRead, view: HandOffView): Step | null {
 	return { card: card === nextCard ? null : card, turnSceneID: scene === nextScene ? null : scene, war, claims, vote };
 }
 
-/** True when applying `msg` on its own would leave the step on screen half handed over: gone, or
- *  redrawn from a row state that no longer holds. Every message named here is one the server
- *  follows with `row_state.changed` (or `phase.changed`) in the same request. */
-export function takesStepAway(msg: WSMessage, view: HandOffView): boolean {
-	if (view.phase !== 'main_event') return false;
-	const payload = (msg.payload ?? {}) as Record<string, unknown>;
-	switch (msg.type) {
-		case EventTypes.SceneEnded:
-			return view.turnSceneID != null && payload.scene_id === view.turnSceneID;
-		case EventTypes.PlanResolved:
-			return view.plans.some((p) => p.id === payload.plan_id && p.status === 'resolving');
-		// The last face of a delay vote gives the plan its row: the vote's panel is gone with it, though
-		// the row state is not yet the next step's.
-		case EventTypes.PlanPrepared: {
-			if (view.rowState?.kind === 'await_delay_reveal') {
-				const placed = payload.plan as { id?: number; row_number?: number | null } | undefined;
-				if (placed && placed.id === view.rowState.plan_id && placed.row_number != null) return true;
-			}
-			return view.rowState?.kind === 'post_scene_action';
-		}
-		// The focus player's step 5 ends their turn. Each of these comes ahead of the row state:
-		// the focus passing redraws the preparation as the NEXT player's, who is not preparing.
-		case EventTypes.AssetRefreshed:
-		case EventTypes.FocusChanged:
-			return view.rowState?.kind === 'post_scene_action';
-		// A conscripted main character: the chooser's form would turn into a picker of the one peer.
-		case EventTypes.AssetCreated:
-			return (
-				view.rowState?.kind === 'await_main_character_choice' &&
-				(payload.asset as { is_main_character?: boolean } | undefined)?.is_main_character === true
-			);
-		default:
-			return false;
-	}
+/** The step on screen, as far as telling whether it has gone: a plan's card, a turn scene, the war that
+ *  holds the row (its cost of battle, or a claim on a side that surrendered: one panel), a plan's delay
+ *  vote, the focus player's step 5. */
+interface OnScreen {
+	card: number | null;
+	scene: number | null;
+	/** The war that holds the row by its cost, if the row is held for one. */
+	war: number | null;
+	/** Whether the row is held for a claim of a war. The row state names the claim and no war. */
+	claim: boolean;
+	vote: number | null;
+	afterScene: boolean;
 }
 
-/** Never held, whatever else is. */
+function onScreen(view: HandOffView): OnScreen | null {
+	if (view.phase !== 'main_event') return null;
+	const row = view.rowState;
+	return {
+		card: activeResolvingPlan(view.plans, view.viewerID)?.id ?? null,
+		scene: view.turnSceneID,
+		war: row?.kind === 'await_battle_cost' ? (row.war_id ?? null) : null,
+		claim: row?.kind === 'await_surrender_claim' && row.claim_id != null,
+		vote: row?.kind === 'await_delay_reveal' ? (row.plan_id ?? null) : null,
+		afterScene: row?.kind === 'post_scene_action',
+	};
+}
+
+/** Whether a step that was on screen at `before` is no longer, at `after`: any of its parts gone or
+ *  replaced. A step appearing where there was none (the first draw, a scene opening) is not one.
+ *
+ *  The question for each part is whether anyone's form stays on screen when it changes. If one does,
+ *  the page must not open the next step at its top, which would throw that player's place away:
+ *
+ *   - a card: it is keyed by the plan, so every form in it goes with it. Gone when it is another.
+ *   - a turn scene: the scene's forms go with it, for everyone.
+ *   - a war: while claimants take their spoils their pickers stay, so claim to claim is the same
+ *     panel (the row state then names the next claim), and so is a claim followed by the war's
+ *     cost. A cost followed by a claim is not: the surrender that opens the claim ends the payer's
+ *     form and no picker was open, and with two wars the other war's payment form is below, so the
+ *     spoils open at their top. Gone too when the row is held for neither, or for another war's
+ *     cost. The next claim can also be another war's, which only the war read can tell: see
+ *     `dropsClaims`.
+ *   - a delay vote: the tiles go once the row has left it; while it still waits on someone (a face
+ *     fewer owed) it is the same vote.
+ *   - step 5: the focus player's preparation, and the watchers' copy of it, go when the row leaves it.
+ */
+export function stepHasGone(before: HandOffView, after: HandOffView): boolean {
+	const was = onScreen(before);
+	const now = onScreen(after);
+	if (!was) return false;
+	const warPanel = (s: OnScreen) => s.war != null || s.claim;
+	if (!now) return was.card != null || was.scene != null || warPanel(was) || was.vote != null || was.afterScene;
+	return (
+		(was.card != null && was.card !== now.card) ||
+		(was.scene != null && was.scene !== now.scene) ||
+		(warPanel(was) && !warPanel(now)) ||
+		(was.war != null && now.claim) ||
+		(was.war != null && now.war != null && was.war !== now.war) ||
+		(was.vote != null && was.vote !== now.vote) ||
+		(was.afterScene && !now.afterScene)
+	);
+}
+
+/** Never held, whatever else is: chat, which never changes the step, and typing and presence. Added
+ *  ahead of the rest of their frame. (Typing and presence are the hub's own and never travel in a move's
+ *  frame; they are here so one that arrives while something is held is not held with it.) */
 const PASSES: ReadonlySet<string> = new Set([
 	EventTypes.ScenePostCreated,
 	EventTypes.ScenePostEdited,
@@ -172,9 +207,9 @@ export interface HandOffDeps {
 	view: () => HandOffView;
 	/** The page's own handling of a message. */
 	apply: (msg: WSMessage) => void;
-	/** A hand-off that replaced the step has just been applied. The page opens the new step at its
-	 *  top, as the frame with nothing in the column used to by collapsing it. Not for a conscripted
-	 *  main character: anyone still choosing keeps their place in the same form. */
+	/** A step that was on screen has gone (`stepHasGone`): the page opens the new one at its top, as
+	 *  the frame with nothing in the column used to by collapsing it. Not for a conscripted main
+	 *  character: anyone still choosing keeps their place in the same form. */
 	newStep?: () => void;
 	/** Runs `fn` after `ms`; returns how to cancel it. */
 	after: (ms: number, fn: () => void) => () => void;
@@ -185,8 +220,9 @@ export interface HandOffDeps {
 }
 
 export interface HandOff {
-	/** A message from the socket: applied now, or held for the row state. */
-	receive: (msg: WSMessage) => void;
+	/** The messages of one frame from the socket, in the order the server made them: chat lines at
+	 *  once, the rest in one synchronous run (or held, behind a read or for the wars to be read). */
+	receive: (msgs: WSMessage[]) => void;
 	/** A read's answer: applied now, or held for the row state. Messages that arrive while it is
 	 *  held are applied after it, so it never undoes them. */
 	read: (read: StepRead) => void;
@@ -261,6 +297,7 @@ interface Held {
 	type?: string;
 	/** What a held read takes away: a row state that still names it is the old step's. */
 	left?: Step;
+	keepsPlace?: boolean;
 }
 
 export function createHandOff(deps: HandOffDeps): HandOff {
@@ -271,6 +308,8 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 	/** Whether the hand-off is waiting for a read ahead, as opposed to a row state. */
 	let waiting = false;
 	let destroyed = false;
+	/** The claim the row was held on before the last run moved it. */
+	let claimLeft: number | undefined;
 
 	function take(): Held[] {
 		const taken = queue;
@@ -286,8 +325,14 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 		// Emptied first: applying one may flush again (a phase change re-reads the table, which flushes).
 		const taken = take();
 		if (taken.length === 0) return;
-		// In one synchronous run, so the page draws them together.
-		for (const held of taken) {
+		applyRun(taken);
+	}
+
+	/** Applies in one synchronous run, so the page draws them together, and tells the page if the step
+	 *  that was on screen has gone. */
+	function applyRun(run: Held[]) {
+		const before = deps.view();
+		for (const held of run) {
 			// A handler that throws must not cost what is behind it, the row state among it.
 			try {
 				held.apply();
@@ -295,7 +340,24 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 				console.error('[uneasy] could not apply', held.type ?? 'a read', e);
 			}
 		}
-		if (taken[0].type !== EventTypes.AssetCreated) deps.newStep?.();
+		// Anyone still choosing their main character keeps their place in the same form when another's is
+		// conscripted: decided by the step that was on screen, not by the first message of the frame (Make
+		// Introductions' last arrival, Propose Decree and others open with `asset.created` too).
+		const choosing = before.rowState?.kind === 'await_main_character_choice';
+		if (before.rowState?.claim_id !== deps.view().rowState?.claim_id)
+			claimLeft = before.rowState?.claim_id ?? undefined;
+		// A read that was held was held because it takes a step away: a war that has ended goes with its panel,
+		// though the row state that follows may name a claim again (the other war's), which by itself reads as
+		// the same panel.
+		const tookAway = run.some((held) => held.left && !held.keepsPlace);
+		if (!choosing && (tookAway || stepHasGone(before, deps.view()))) openNewStep();
+	}
+
+	/** Once for a move: the war's list and its panel each read the war a move ended, either of them late,
+	 *  and by then the player may be writing on the new step. */
+	function openNewStep() {
+		claimLeft = undefined;
+		deps.newStep?.();
 	}
 
 	function hold(held: Held) {
@@ -345,27 +407,43 @@ export function createHandOff(deps: HandOffDeps): HandOff {
 	}
 
 	return {
-		receive(msg) {
-			if (PASSES.has(msg.type)) {
-				deps.apply(msg);
+		receive(msgs) {
+			// Chat first and at once: it never changes the step, and another player's words should not
+			// wait on one, nor on the wars being read.
+			for (const msg of msgs) {
+				if (!PASSES.has(msg.type)) continue;
+				try {
+					deps.apply(msg);
+				} catch (e) {
+					console.error('[uneasy] could not apply', msg.type, e);
+				}
+			}
+			const rest = msgs.filter((m) => !PASSES.has(m.type));
+			if (rest.length === 0) return;
+			// One frame can pass through several row states; the page draws the last, and reads ahead for it.
+			const last = rest.findLast((m) => m.type === EventTypes.RowStateChanged);
+			const lastRow = (last?.payload as { row_state?: RowState } | undefined)?.row_state;
+			const releasing = rest.some(releases);
+			const ahead = last && lastRow && releases(last) ? (deps.readAhead?.(lastRow) ?? null) : null;
+			const run: Held[] = rest.map((msg) => ({ type: msg.type, apply: () => deps.apply(msg) }));
+			if (!ahead && queue.length === 0) {
+				applyRun(run);
 				return;
 			}
-			const releasing = releases(msg);
-			const rowState = (msg.payload as { row_state?: RowState } | undefined)?.row_state;
-			const ahead =
-				releasing && msg.type === EventTypes.RowStateChanged && rowState ? (deps.readAhead?.(rowState) ?? null) : null;
-			if (!ahead && queue.length === 0 && !takesStepAway(msg, deps.view())) {
-				deps.apply(msg);
-				return;
-			}
-			hold({ type: msg.type, apply: () => deps.apply(msg) });
+			for (const held of run) hold(held);
 			if (ahead) waitFor(ahead);
 			else if (releasing) flush();
 		},
 		read(read) {
 			const left = leftBy(read, deps.view());
-			if (left) hold({ left, apply: read.apply });
-			else read.apply();
+			if (left) hold({ left, apply: read.apply, keepsPlace: read.keepsPlace });
+			else {
+				read.apply();
+				// It lands after the move's frame, so nothing else says this step has gone. A war the row was not
+				// held on takes nothing from anyone choosing in the one it is.
+				const dropped = claimLeft != null && !!read.dropsClaims?.includes(claimLeft);
+				if (dropped && !read.keepsPlace && deps.view().phase === 'main_event') openNewStep();
+			}
 		},
 		flush,
 		supersede() {

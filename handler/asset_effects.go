@@ -284,12 +284,12 @@ func announceBreak(
 	destroyed bool,
 ) {
 	if m != nil {
-		broadcastEvent(manager, asset.GameID, model.EventMarginaliaTorn, model.MarginaliaTornPayload{
+		broadcastEvent(ctx, manager, asset.GameID, model.EventMarginaliaTorn, model.MarginaliaTornPayload{
 			AssetID:  asset.ID,
 			Position: m.Position,
 			TornByID: by.Player,
 		})
-		broadcastEvent(manager, asset.GameID, model.EventSecretVisibilityGrant, model.SecretVisibilityGrantPayload{
+		broadcastEvent(ctx, manager, asset.GameID, model.EventSecretVisibilityGrant, model.SecretVisibilityGrantPayload{
 			AssetID:  asset.ID,
 			PlayerID: by.Player,
 		})
@@ -313,7 +313,7 @@ func emitAssetDestruction(
 	asset *dbgen.Asset,
 	actorID int64,
 ) {
-	broadcastEvent(manager, asset.GameID, model.EventAssetDestroyed, assetDestroyedPayload(ctx, q, asset.ID))
+	broadcastEvent(ctx, manager, asset.GameID, model.EventAssetDestroyed, assetDestroyedPayload(ctx, q, asset.ID))
 	if game, gerr := q.GetGameByID(ctx, asset.GameID); gerr == nil {
 		emitAssetDestroyedAt(ctx, q, manager, asset.GameID, *asset, logRow(game), breakSeverity(asset.OwnerID, actorID))
 	}
@@ -455,7 +455,7 @@ func materializeDraftPeer(
 	if err != nil {
 		return dbgen.Asset{}, nil, err
 	}
-	broadcastEvent(manager, gameID, model.EventAssetCreated, model.AssetPayload{
+	broadcastEvent(ctx, manager, gameID, model.EventAssetCreated, model.AssetPayload{
 		Asset: assetWithMarginalia{Asset: asset, Marginalia: marginalia},
 	})
 	if g, gErr := q.GetGameByID(ctx, gameID); gErr == nil {
@@ -481,8 +481,8 @@ func grantSecretsOnTakeWrites(ctx context.Context, q *dbgen.Queries, assetID, ne
 
 // announceSecretGrant broadcasts that a player may now read an asset's secrets (the
 // event carries the ids, never the text).
-func announceSecretGrant(manager *hub.Manager, gameID, assetID, playerID int64) {
-	broadcastEvent(manager, gameID, model.EventSecretVisibilityGrant, model.SecretVisibilityGrantPayload{
+func announceSecretGrant(ctx context.Context, manager *hub.Manager, gameID, assetID, playerID int64) {
+	broadcastEvent(ctx, manager, gameID, model.EventSecretVisibilityGrant, model.SecretVisibilityGrantPayload{
 		AssetID:  assetID,
 		PlayerID: playerID,
 	})
@@ -504,7 +504,7 @@ func takeAssetEffect(
 	if err != nil {
 		return dbgen.Asset{}, err
 	}
-	announceTake(manager, gameID, assetID, updated, oldOwnerID, newOwnerID)
+	announceTake(ctx, manager, gameID, assetID, updated, oldOwnerID, newOwnerID)
 	return updated, nil
 }
 
@@ -539,14 +539,14 @@ func takeAssetWrites(ctx context.Context, q *dbgen.Queries, assetID, newOwnerID 
 // grant. The grant names assetID, not updated.ID: updated is the zero asset if the
 // re-read after the transfer failed.
 func announceTake(
-	manager *hub.Manager, gameID, assetID int64, updated dbgen.Asset, oldOwnerID, newOwnerID int64,
+	ctx context.Context, manager *hub.Manager, gameID, assetID int64, updated dbgen.Asset, oldOwnerID, newOwnerID int64,
 ) {
-	broadcastEvent(manager, gameID, model.EventAssetTaken, model.AssetTakenPayload{
+	broadcastEvent(ctx, manager, gameID, model.EventAssetTaken, model.AssetTakenPayload{
 		Asset:      updated,
 		OldOwnerID: oldOwnerID,
 		NewOwnerID: newOwnerID,
 	})
-	announceSecretGrant(manager, gameID, assetID, newOwnerID)
+	announceSecretGrant(ctx, manager, gameID, assetID, newOwnerID)
 }
 
 // assetDestroyedPayload builds the asset.destroyed payload, re-reading the row
