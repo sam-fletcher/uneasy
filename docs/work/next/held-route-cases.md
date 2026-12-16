@@ -9,7 +9,7 @@ a reason, or on `heldSiteNotYetCovered`. That last list holds the sites that pre
 Host Festivity (its eight routes, each a caller of the `hfRunLocked` wrapper), Propose Decree and Propose Duel, Make War's delay-vote join
 and surrender take, Chronicle Histories' mar choice, Liaise's keep-secret and advance, Make Demands' narration,
 the Prologue's closing, committed hearts and done routes, the four Shake-Up
-routes, create and join table, and Prepare Plan, Pass Focus and Refresh Assets (callers of the `commitStepFive` wrapper).
+routes, create and join table, and Refresh Assets (a caller of the `commitStepFive` wrapper).
 The guard counts a wrapper's callers as sites (`heldWrappers`), one level deep; a wrapper called through another
 helper is not seen, so a new wrapper of that kind must be added to `heldWrappers` by hand.
 

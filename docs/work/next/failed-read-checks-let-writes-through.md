@@ -50,15 +50,8 @@ Still open, all of it on `main` too, and all of it the roll's own:
   while the roll is at `voting` with every vote in. The alternative is to put the last vote, or the whole
   resolution, in one transaction; `finalizeRoll` makes dice and posts of its own, which makes that larger.
 
-Still to do, left because another session owns the file:
-
-- **Pass focus and Refresh Assets.** `requirePassFocusOpen` and `RefreshAssets`
-  ([turn.go](../../../handler/turn.go)) both skip "your delay reveal is still
-  open" when `ListPlansByGame` fails, and the pass or refresh goes ahead, which
-  spends the turn the reveal still owes.
-
-Not checked for what they gate; look before fixing: `PreparePlan`'s `CountPlansOnRow` (a failed count is read
-as 0), `updateAccountFields` and `CreateAccount` (a unique index probably catches both). Closed: `hfNestedDuelInProgress`
+Not checked for what they gate; look before fixing: `updateAccountFields` and `CreateAccount` (a unique index
+probably catches both). Closed: `hfNestedDuelInProgress`
 (all seven callers run in a transaction, which a failed read would fail), and the duel champion and stakes
 reads (they only pick a name for the log).
 
