@@ -16,8 +16,9 @@ together.
 **What players would notice.** The half steps that come from messages arriving one by one stop: a plan closing
 into the next step, a war opening or ending, a delay vote closing.
 
-**What gets later.** A move's *new step* arrives a few hundredths of a second later than now, or up to 0.7s later
-when several people tap at once. Its *first* news now waits for its last: in an accepted trade the two
+**What gets later.** A move's *new step* arrives a few hundredths of a second later than now, and, when several
+people tap without pausing, sometimes much more: the slowest of those measured on the build reached another
+player in 1.8s, against 0.4s before ([the figures](#how-long-others-wait)). Its *first* news now waits for its last: in an accepted trade the two
 are about 0.7s apart. A chat post sent meanwhile can wait too, for everyone but the player who wrote it.
 **The new step's wait includes the player who tapped:** the tap is answered as fast as now, but the old step can
 stay up that much longer, with its buttons live. Of the three I tried a second tap on, End Scene was already
@@ -123,6 +124,20 @@ live site's fixed delay is left out of every time on this page unless it says so
 
 The 3 seconds never ran out. With nobody else tapping, waiting for the move's own end added 1 to 31ms.
 
+**Measured on the build** (25ms a trip), from a tap to another player's page, median / longest. The table above is
+the trial's; these are worse at the top end, and are the ones to go by.
+
+| | Before | With the outbox |
+|---|---|---|
+| Chat, normal pace | 189 / 216ms | 192 / 407ms |
+| Moves, normal pace | 270 / 335ms | 280 / 431ms |
+| Chat, frantic | 187 / 234ms | 299 / 1320ms |
+| Moves, frantic | 286 / 416ms | 338 / 1776ms |
+| A chat post sent during an accepted trade | 205 / 228ms | 417 / 891ms |
+
+The first four rows are four players, the moves renames and ready toggles. The last is three players and eight
+posts spread across the trade, which took about a second.
+
 ## What the player who taps feels on the live site
 
 Our hosting adds a **fixed delay** of 0.2 to 0.6s to every request, even one that asks the database nothing
@@ -130,8 +145,8 @@ Our hosting adds a **fixed delay** of 0.2 to 0.6s to every request, even one tha
 them. A request that waits for another pays it again.
 
 - **A tap today.** Moves that change the step made 18 database trips each (the median of 774 in the trial logs),
-  about 0.5s. With the fixed delay, about a second. This step adds 1 to 31ms when nobody else is tapping, and up
-  to 0.7s when others are.
+  about 0.5s. With the fixed delay, about a second. This step adds 1 to 31ms when nobody else is tapping, and
+  more when others are (the figures above: about 50ms typically, 1.4s at worst).
 - **This step adds no request, and removes none.** A new scene or the next player's turn is in the message. But
   about 40 kinds of message, most of them inside a plan, only say "this plan changed". The page then asks for the
   plan, and everyone pays the fixed delay again. **The message could carry the plan instead:** what it stores is
