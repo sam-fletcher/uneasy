@@ -3,6 +3,7 @@ import { cleanupGameAfterEach, visitTable } from './helpers';
 import {
 	actOK,
 	closeContextsAfterEach,
+	decreeState,
 	forceAndSettle,
 	pickCard,
 	resolvingDecree,
@@ -189,4 +190,19 @@ test('the addendum’s chosen connector and words stay through a refusal', async
 	await expect(bob.getByText('not just yet')).toBeVisible();
 	await expect(but).toHaveAttribute('aria-pressed', 'true');
 	await expect(words).toHaveValue('the city watch keeps its pikes.');
+});
+
+test('a picked asset whose card goes is dropped, and the other cards open again', async ({ browser }) => {
+	const { g, planID, bob, join } = await bobPicking(browser);
+	const spare = await spareAsset(g, 'bob');
+	const others = bob.locator('.select-tap[aria-checked="false"]');
+	await expect(others.first()).toBeDisabled(); // one seat, one pick
+
+	// The picked asset is leveraged elsewhere while bob still owes the decision: its card goes.
+	const res = await g.ctx.bob.request.post(`/api/dev/assets/${spare.id}/leverage`);
+	expect(res.ok(), `leverage failed: ${await res.text()}`).toBeTruthy();
+	await expect(bob.locator('.card', { hasText: spare.name }).getByRole('checkbox')).toHaveCount(0);
+	await expect(join).toBeDisabled();
+	await expect(others.first()).toBeEnabled();
+	expect((await decreeState(g, planID)).signatory_player_ids).toEqual([g.ids.alice]);
 });

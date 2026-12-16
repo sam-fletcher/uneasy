@@ -28,7 +28,8 @@
   OpenDebate, JoinCouncil, CallRoll,
   Amend, Addendum and Enact. The frame picks the open step, works out the facts several steps
   read (`decreeScene`, handed to each), and keeps the error line ResolvingCard draws, which
-  goes when the step it was said about does; each step owns the text or picks it types, which are on screen for the whole of the step's life.
+  goes when the step it was said about does; each step owns the text or picks it types, which
+  are on screen for the whole of the step's life.
 -->
 <script lang="ts">
 	import './planPanel.css';

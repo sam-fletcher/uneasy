@@ -26,14 +26,17 @@
 	const players = $derived(ctx.players);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
-	let selectedAssetIDs = $state<number[]>([]);
+	let pickedIDs = $state<number[]>([]);
+	// A pick whose card has gone (leveraged or destroyed since) is dropped: kept, it would hold the
+	// one seat with no card to show for it, every other card shut and Join still lit.
+	const selectedAssetIDs = $derived(pickedIDs.filter((id) => scene.myUnleveragedAssets.some((a) => a.id === id)));
 	let joinBusy = $state(false);
 	// A different plan starts with nothing picked.
 	let lastPlanID = $state<number | null>(null);
 	$effect(() => {
 		if (plan.id !== lastPlanID) {
 			lastPlanID = plan.id;
-			selectedAssetIDs = [];
+			pickedIDs = [];
 		}
 	});
 
@@ -44,7 +47,7 @@
 		report('');
 		try {
 			await joinCouncil(p.id, selectedAssetIDs);
-			selectedAssetIDs = [];
+			pickedIDs = [];
 			onPlansChanged();
 		} catch (e) {
 			report(e instanceof Error ? e.message : 'Could not join council.');
@@ -61,7 +64,7 @@
 		report('');
 		try {
 			await declineCouncil(p.id);
-			selectedAssetIDs = [];
+			pickedIDs = [];
 			onPlansChanged();
 		} catch (e) {
 			report(e instanceof Error ? e.message : 'Could not decline.');
@@ -87,7 +90,7 @@
 		multi
 		max={1}
 		selectedMulti={selectedAssetIDs}
-		onSelectMulti={(ids) => (selectedAssetIDs = ids)}
+		onSelectMulti={(ids) => (pickedIDs = ids)}
 	/>
 	<div class="form-actions">
 		{#if scene.myUnleveragedAssets.length > 0}
