@@ -458,6 +458,48 @@ func chCastRollHandler(deps *PlanDeps) http.HandlerFunc {
 
 // ── Make Step ───────────────────────────────────────────────────────────────
 
+// chMakeStepBody is make-step's request. Step is how many picks the page had seen when it
+// was first sent: a second copy of a pick that landed (a double tap, a retry after a lost
+// answer) says the same number, so it is answered and not spent again. A page that sends
+// none (an old tab) is not checked.
+type chMakeStepBody struct {
+	Option       string `json:"option"`
+	Narration    string `json:"narration"`
+	AssetID      *int64 `json:"asset_id"`
+	MarginaliaID *int64 `json:"marginalia_id"`
+	Step         *int16 `json:"step"`
+}
+
+// errStepAlreadyTaken refuses a different pick at a step the plan has already filled.
+var errStepAlreadyTaken = httpErr(http.StatusConflict, "that choice is already recorded")
+
+// chStepRecorded is what a step's pick records, and what a repeat of it has to match.
+func chStepRecorded(body chMakeStepBody) ChronicleStep {
+	return ChronicleStep{
+		Option:       body.Option,
+		AssetID:      chStepTarget(body.Option, body.AssetID),
+		MarginaliaID: chStepNote(body.Option, body.MarginaliaID),
+		Narration:    strings.TrimSpace(body.Narration),
+	}
+}
+
+// chStepNote is chStepTarget for the note: only break_artifact tears one.
+func chStepNote(option string, marginaliaID *int64) *int64 {
+	if option != chChoiceBreakArtifact {
+		return nil
+	}
+	return marginaliaID
+}
+
+// chSamePick reports whether a recorded step is the same pick: the option, what it landed on
+// and the words with it. A retry with other words is refused rather than answered as done,
+// so the player's words are not dropped unread.
+func chSamePick(recorded, sent ChronicleStep) bool {
+	same := func(a, b *int64) bool { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }
+	return recorded.Option == sent.Option && same(recorded.AssetID, sent.AssetID) &&
+		same(recorded.MarginaliaID, sent.MarginaliaID) && recorded.Narration == sent.Narration
+}
+
 // chMakeStepHandler handles POST /api/plans/:planId/make-step.
 //
 // On a made roll the preparer chooses options "equal to your result", one at a
@@ -468,9 +510,11 @@ func chCastRollHandler(deps *PlanDeps) http.HandlerFunc {
 //
 // Completion is server-authoritative: MakeBudget (the dice result) is captured
 // on the first step, MakeChoicesDone counts submitted steps, and the route
-// rejects any step beyond MakeBudget so a stale client can't over-pick.
+// rejects any step beyond MakeBudget so a stale client can't over-pick. The whole
+// step (who may act, the roll, the budget, the effect, the record and the lines) is
+// one transaction under the plan's row lock.
 //
-// Request body: {"option": "...", "narration": "...", "asset_id": N, "marginalia_id": M}
+// Request body: {"option": "...", "narration": "...", "asset_id": N, "marginalia_id": M, "step": K}
 func chMakeStepHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := requirePlanAccess(w, r, deps.Q)
@@ -485,37 +529,10 @@ func chMakeStepHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, http.StatusConflict, "plan is not in resolving status")
 			return
 		}
-		// The preparer resolves their own plan; a perform_steps demand winner
-		// drives the make steps in their place (and locks out the preparer).
-		if !requireResolutionActor(w, r.Context(), deps.Q, plan, player.ID) {
-			return
-		}
 
 		ctx := r.Context()
 
-		// Make steps are only valid on a made roll; capture the result as the budget.
-		roll, rollErr := deps.Q.GetDiceRollByPlanID(ctx, &plan.ID)
-		if rollErr != nil || roll.Outcome == nil || *roll.Outcome != makeOutcome {
-			respondLookup(
-				r.Context(),
-				w,
-				rollErr,
-				http.StatusConflict,
-				"make-step is only valid when the plan rolled a make",
-			)
-			return
-		}
-		if roll.Result == nil || *roll.Result < 1 {
-			respondErr(w, http.StatusConflict, "the roll has no result yet")
-			return
-		}
-
-		var body struct {
-			Option       string `json:"option"`
-			Narration    string `json:"narration"`
-			AssetID      *int64 `json:"asset_id"`
-			MarginaliaID *int64 `json:"marginalia_id"`
-		}
+		var body chMakeStepBody
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Option == "" {
 			respondErr(w, http.StatusBadRequest, "option is required")
 			return
@@ -536,73 +553,101 @@ func chMakeStepHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		body.Narration = narration
 
-		resData := loadResolutionData(plan.ResolutionData)
-		ch := resData.EnsureChronicleHistories()
-
-		// Capture the budget once, on the first step, and announce the success.
-		// (Chronicle's make path uses make-step, not the generic make-choice
-		// route that would otherwise emit this via ApplyChoice.)
-		// The success line is posted only once the step has applied, so a
-		// refused step that is retried doesn't announce it again.
-		announceSuccess := ch.MakeBudget == 0
-		if announceSuccess {
-			ch.MakeBudget = *roll.Result
-		}
-		// Server-authoritative completion: never accept more than the budget.
-		if ch.MakeChoicesDone >= ch.MakeBudget {
-			respondErr(w, http.StatusConflict, "all make choices have already been submitted")
-			return
-		}
-
-		// Apply the mechanical effect (break_artifact / invoke_another mutate
-		// state and DB; echo_present / total_control are narrative). Reuses the
-		// same helper as the mar path.
-		// The make path is the preparer's own steps, so a perform-steps winner who
-		// drives them breaks as the preparer's character (breakerFor).
-		by, err := breakerFor(ctx, deps.Q, plan, player.ID)
-		if err != nil {
-			respondReadFailed(ctx, w, "who breaks", err)
-			return
-		}
-		effect, err := chApplyMarEffect(ctx, deps.Q, plan, ch, by,
-			marEffectInput{choice: body.Option, assetID: body.AssetID, marginaliaID: body.MarginaliaID})
+		var done, budget int16
+		err := updatePlanLocked(ctx, deps, plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, data *ResolutionData) error {
+				ch := data.EnsureChronicleHistories()
+				if err := chMakeStepInTx(ctx, tx, locked, ch, data, player.ID, body); err != nil {
+					return err
+				}
+				done, budget = ch.MakeChoicesDone, ch.MakeBudget
+				return nil
+			})
 		if err != nil {
 			respondHTTPErr(w, r, err)
 			return
 		}
-		// Not in a transaction here (one actor at a time), so announce at once.
-		effect.announce(ctx, deps)
-		logBody, logSeverity := effect.logLine(ctx, deps.Q)
-
-		// Record as a make-path Choice (PlayerID nil) and advance the counter.
-		resData.MakeMarChoices = append(resData.MakeMarChoices, Choice{Option: body.Option})
-		// …and the step's specifics alongside it, so the panel can show what was
-		// actually done rather than a bare option count (Tier-1, ADR-006).
-		ch.Steps = append(ch.Steps, ChronicleStep{
-			Option:    body.Option,
-			AssetID:   chStepTarget(body.Option, body.AssetID),
-			Narration: strings.TrimSpace(body.Narration),
-		})
-		ch.MakeChoicesDone++
-
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not save make choice", err)
-			return
-		}
-
-		if announceSuccess {
-			chLogSuccess(ctx, deps, plan)
-		}
-
-		chLog(ctx, deps, plan, logSeverity, chronicleLogBody(logBody, body.Narration))
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":      plan.ID,
 			"option":       body.Option,
-			"choices_done": ch.MakeChoicesDone,
-			"make_budget":  ch.MakeBudget,
+			"choices_done": done,
+			"make_budget":  budget,
 		})
 	}
+}
+
+// chMakeStepInTx is one make-step on the locked plan: the checks, the effect, the record
+// and the lines. A repeat of a step already taken changes nothing.
+func chMakeStepInTx(
+	ctx context.Context, tx *PlanDeps, plan *dbgen.Plan,
+	ch *ChronicleHistoriesResolutionData, data *ResolutionData, playerID int64, body chMakeStepBody,
+) error {
+	// The preparer resolves their own plan; a perform_steps demand winner
+	// drives the make steps in their place (and locks out the preparer).
+	if err := resolutionActorErr(ctx, tx.Q, plan, playerID); err != nil {
+		return err
+	}
+
+	// Make steps are only valid on a made roll; capture the result as the budget.
+	roll, rollErr := tx.Q.GetDiceRollByPlanID(ctx, &plan.ID)
+	if rollErr != nil || roll.Outcome == nil || *roll.Outcome != makeOutcome {
+		return lookupErr(ctx, rollErr, http.StatusConflict, "make-step is only valid when the plan rolled a make")
+	}
+	if roll.Result == nil || *roll.Result < 1 {
+		return httpErr(http.StatusConflict, "the roll has no result yet")
+	}
+
+	sent := chStepRecorded(body)
+	if body.Step != nil && *body.Step != ch.MakeChoicesDone {
+		i := int(*body.Step)
+		if i >= 0 && i < len(ch.Steps) && chSamePick(ch.Steps[i], sent) {
+			return nil // the pick landed; this is its second copy
+		}
+		return errStepAlreadyTaken
+	}
+
+	// Capture the budget once, on the first step, and announce the success.
+	// (Chronicle's make path uses make-step, not the generic make-choice
+	// route that would otherwise emit this via ApplyChoice.)
+	announceSuccess := ch.MakeBudget == 0
+	if announceSuccess {
+		ch.MakeBudget = *roll.Result
+	}
+	// Server-authoritative completion: never accept more than the budget.
+	if ch.MakeChoicesDone >= ch.MakeBudget {
+		return httpErr(http.StatusConflict, "all make choices have already been submitted")
+	}
+
+	// Apply the mechanical effect (break_artifact / invoke_another mutate
+	// state and DB; echo_present / total_control are narrative). Reuses the
+	// same helper as the mar path.
+	// The make path is the preparer's own steps, so a perform-steps winner who
+	// drives them breaks as the preparer's character (breakerFor).
+	by, err := breakerFor(ctx, tx.Q, plan, playerID)
+	if err != nil {
+		return fmt.Errorf("who breaks: %w", err)
+	}
+	effect, err := chApplyMarEffect(ctx, tx.Q, plan, ch, by,
+		marEffectInput{choice: body.Option, assetID: body.AssetID, marginaliaID: body.MarginaliaID})
+	if err != nil {
+		return err
+	}
+	effect.announce(ctx, tx)
+	logBody, logSeverity := effect.logLine(ctx, tx.Q)
+
+	// Record as a make-path Choice (PlayerID nil) and advance the counter.
+	data.MakeMarChoices = append(data.MakeMarChoices, Choice{Option: body.Option})
+	// …and the step's specifics alongside it, so the panel can show what was
+	// actually done rather than a bare option count (Tier-1, ADR-006).
+	ch.Steps = append(ch.Steps, sent)
+	ch.MakeChoicesDone++
+
+	if announceSuccess {
+		chLogSuccess(ctx, tx, plan)
+	}
+	chLog(ctx, tx, plan, logSeverity, chronicleLogBody(logBody, body.Narration))
+	return nil
 }
 
 // ── Mar Choice ────────────────────────────────────────────────────────────────

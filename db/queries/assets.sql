@@ -447,3 +447,10 @@ SELECT id FROM assets WHERE owner_id = $1 ORDER BY id FOR UPDATE;
 -- UPDATE, not FOR UPDATE: a foreign-key insert referencing the asset (a note, a secret,
 -- its news) is not held up.
 SELECT * FROM assets WHERE id = ANY(sqlc.arg(asset_ids)::BIGINT[]) ORDER BY id FOR NO KEY UPDATE;
+
+-- name: LockAssetOfMarginalia :one
+-- LockAssetsByIDs for the one asset a note is written on, found in the same query: a move
+-- that is given a note's id takes its asset's lock first, then reads the note under it.
+SELECT * FROM assets
+WHERE id = (SELECT asset_id FROM marginalia WHERE marginalia.id = sqlc.arg(marginalia_id))
+FOR NO KEY UPDATE;

@@ -512,32 +512,51 @@ func takeAssetEffect(
 // owner's secret visibility, nothing sent to a client. A route that takes inside a
 // transaction calls this through the transaction's queries and announceTake after
 // the commit.
+//
+// It locks the asset (LockAssetsByIDs) and transfers the row as it stands. A caller
+// that already holds the lock uses takeLockedAssetWrites.
 func takeAssetWrites(ctx context.Context, q *dbgen.Queries, assetID, newOwnerID int64) (dbgen.Asset, error) {
+	rows, err := q.LockAssetsByIDs(ctx, []int64{assetID})
+	if err != nil {
+		return dbgen.Asset{}, err
+	}
+	if len(rows) == 0 {
+		return dbgen.Asset{}, fmt.Errorf("asset %d does not exist", assetID)
+	}
+	return takeLockedAssetWrites(ctx, q, rows[0], newOwnerID)
+}
+
+// takeLockedAssetWrites is takeAssetWrites for a caller whose transaction already holds
+// the asset's lock (LockAssetsByIDs): asset is the row as it stands under it. It returns
+// the row as transferred.
+func takeLockedAssetWrites(
+	ctx context.Context, q *dbgen.Queries, asset dbgen.Asset, newOwnerID int64,
+) (dbgen.Asset, error) {
 	// A destroyed asset is gone from play; it must never change hands. Plans
 	// re-check their targets when they resolve (plan_reaim.go), so reaching this
 	// means a target died mid-resolution — refuse rather than hand over a husk.
-	if existing, err := q.GetAssetByID(ctx, assetID); err == nil && existing.IsDestroyed {
-		return dbgen.Asset{}, fmt.Errorf("asset %d is destroyed and cannot be taken", assetID)
+	if asset.IsDestroyed {
+		return dbgen.Asset{}, fmt.Errorf("asset %d is destroyed and cannot be taken", asset.ID)
 	}
 	if err := q.TransferAsset(ctx, dbgen.TransferAssetParams{
-		ID:      assetID,
+		ID:      asset.ID,
 		OwnerID: newOwnerID,
 	}); err != nil {
 		return dbgen.Asset{}, err
 	}
 	// Newly in the new owner's retinue: news to everyone, the new owner included
 	// even when their own Ready resolved the take (asset_news.go, WHOSE CHANGE).
-	if err := recordAssetNews(ctx, q, assetID, newsArrived, nil, nil); err != nil {
+	if err := recordAssetNews(ctx, q, asset.ID, newsArrived, nil, nil); err != nil {
 		return dbgen.Asset{}, err
 	}
-	updated, _ := q.GetAssetByID(ctx, assetID)
-	grantSecretsOnTakeWrites(ctx, q, assetID, newOwnerID)
-	return updated, nil
+	// TransferAsset sets these two and nothing else, so the row needs no second read.
+	asset.OwnerID, asset.IsMainCharacter = newOwnerID, false
+	grantSecretsOnTakeWrites(ctx, q, asset.ID, newOwnerID)
+	return asset, nil
 }
 
 // announceTake is takeAssetEffect's other half: asset.taken, then the secret-visibility
-// grant. The grant names assetID, not updated.ID: updated is the zero asset if the
-// re-read after the transfer failed.
+// grant.
 func announceTake(
 	ctx context.Context, manager *hub.Manager, gameID, assetID int64, updated dbgen.Asset, oldOwnerID, newOwnerID int64,
 ) {

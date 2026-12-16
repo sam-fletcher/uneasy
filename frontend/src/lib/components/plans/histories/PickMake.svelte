@@ -9,7 +9,7 @@
   rather than a bare waiting line. Mounted while a choice remains.
 -->
 <script lang="ts">
-	import { makeStep, type Plan } from '#lib/api/index.js';
+	import { ApiError, makeStep, type Plan } from '#lib/api/index.js';
 	import { destructionWarning } from '#lib/assetRisk.js';
 	import CardPicker from '../CardPicker.svelte';
 	import FormField from '../FormField.svelte';
@@ -65,7 +65,16 @@
 	);
 	const makeBreakWarn = $derived(destructionWarning(scene.invokedArtifacts.find((a) => a.id === makeAssetID)));
 
-	// A different plan starts with nothing picked.
+	// How many choices had landed when this pick was first sent (make-step's `step`). Held
+	// while no answer comes, so the same tap after a lost answer is that pick and not the next
+	// one: the board may have refreshed by then, and the count with it. An answer from the
+	// server, or a different pick, starts afresh.
+	let sentStep: number | null = null;
+	// The count the last answer gave. The page's own comes from a plan it may not have read
+	// again yet, and a next pick sent on that older count reads to the server as the one landed.
+	let answeredDone = 0;
+
+	// A different plan starts with nothing picked and nothing counted.
 	let lastPlanID = $state<number | null>(null);
 	$effect(() => {
 		if (plan.id !== lastPlanID) {
@@ -73,7 +82,14 @@
 			makeOption = '';
 			makeAssetID = null;
 			makeMargID = null;
+			sentStep = null;
+			answeredDone = 0;
 		}
+	});
+
+	$effect(() => {
+		void [makeOption, makeAssetID, makeMargID];
+		sentStep = null;
 	});
 
 	async function submitMakeStep(p: Plan) {
@@ -82,11 +98,15 @@
 		error = '';
 		try {
 			const sent = narration.sending();
-			await makeStep(p.id, makeOption, {
+			sentStep ??= Math.max(scene.makeBudget - scene.makeRemaining, answeredDone);
+			const answer = await makeStep(p.id, makeOption, {
 				narration: narration.value.trim() || undefined,
 				assetID: makeNeedsAsset ? (makeAssetID ?? undefined) : undefined,
 				marginaliaID: makeNeedsMarg ? (makeMargID ?? undefined) : undefined,
+				step: sentStep,
 			});
+			answeredDone = answer.choices_done;
+			sentStep = null;
 			makeOption = '';
 			sent();
 			makeAssetID = null;
@@ -94,6 +114,13 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not submit choice.';
+			// Refused: an answer. No answer (offline) or a server failure may have landed.
+			if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
+				sentStep = null;
+				// The refusal may be news the page missed (a pick that landed): without reading it,
+				// every tap after would send the same count and be refused the same way.
+				onPlansChanged();
+			}
 		} finally {
 			makeBusy = false;
 		}

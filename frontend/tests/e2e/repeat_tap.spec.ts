@@ -1,6 +1,7 @@
 import { test, expect, request as pwRequest, type Browser, type Locator, type Page } from './fixtures';
 import { cleanupGameAfterEach, openPane, reloadTable, visitTable } from './helpers';
 import { playTurnScene } from './helpers/turn_scene';
+import { dropSockets, flakyAnswers, loseNext, OFFLINE, releaseLost } from './helpers/lost_answer';
 import { E2E } from './baseUrl';
 
 // A player whose answer was lost taps again, and the move lands once. A move runs to its end on
@@ -11,12 +12,9 @@ import { E2E } from './baseUrl';
 // second tap. The page ignores the live event in these tests (the phone may have missed it), so
 // the words on screen after the second tap came from the server's answer.
 //
-// The answer is lost inside the page: `fetch` reaches the server, the server finishes, and the
-// promise then rejects as it does with no network. A cut request would log a console.error the
-// fixtures fail on.
+// How an answer is lost: helpers/lost_answer.ts.
 
 const PHONE = { width: 375, height: 900 };
-const OFFLINE = 'Could not reach the server — check your connection and try again.';
 
 const track = cleanupGameAfterEach();
 
@@ -34,77 +32,6 @@ async function seed(players: string[]): Promise<Seeded> {
 	track(game.game_id);
 	return game;
 }
-
-type Switches = {
-	__lose: number;
-	__losePattern: string;
-	__holdLost: boolean;
-	__release: (() => void) | null;
-	__block: string | null;
-	__sockets: WebSocket[];
-};
-
-/** Loses the answer of a POST on request (loseNext), and makes the page deaf to the live events
- *  whose type matches `blind`. Set up before the page loads. */
-async function flakyAnswers(page: Page, blind: string) {
-	await page.addInitScript((blindTo) => {
-		const w = window as unknown as Switches;
-		w.__lose = 0;
-		w.__losePattern = '';
-		w.__holdLost = false;
-		w.__release = null;
-		w.__sockets = [];
-		w.__block = blindTo;
-		window.WebSocket = new Proxy(window.WebSocket, {
-			construct(target, args: [string | URL, (string | string[])?]) {
-				const socket = new target(...args);
-				w.__sockets.push(socket);
-				// First listener on the socket, so it runs before the app's own and can stop them.
-				socket.addEventListener('message', (ev) => {
-					if (w.__block && typeof ev.data === 'string' && new RegExp(w.__block).test(ev.data.slice(0, 120))) {
-						ev.stopImmediatePropagation();
-					}
-				});
-				return socket;
-			},
-		});
-		const real = window.fetch.bind(window);
-		window.fetch = async (input, init) => {
-			const url = input instanceof Request ? input.url : String(input);
-			const res = await real(input, init);
-			if (w.__lose > 0 && init?.method === 'POST' && new RegExp(w.__losePattern).test(url)) {
-				w.__lose--;
-				await res.text();
-				// Hold the lost answer until the test lets the player see the error.
-				if (w.__holdLost) await new Promise<void>((done) => (w.__release = done));
-				throw new TypeError('Failed to fetch');
-			}
-			return res;
-		};
-	}, blind);
-}
-
-/** Loses the answer of the next POST to `pattern`; with `hold`, it stays out (the player is waiting, and can
- *  keep typing) until `releaseLost`. */
-const loseNext = (page: Page, pattern: RegExp, hold = false) =>
-	page.evaluate(
-		([p, h]) => {
-			const w = window as unknown as Switches;
-			w.__losePattern = p as string;
-			w.__holdLost = h as boolean;
-			w.__lose = 1;
-		},
-		[pattern.source, hold],
-	);
-
-const releaseLost = async (page: Page) => {
-	await expect.poll(() => page.evaluate(() => !!(window as unknown as Switches).__release)).toBe(true);
-	await page.evaluate(() => (window as unknown as Switches).__release!());
-};
-
-/** Closes the page's sockets: it reconnects, and catches the chat up as it does after a dropped connection. */
-const dropSockets = (page: Page) =>
-	page.evaluate(() => (window as unknown as Switches).__sockets.forEach((ws) => ws.close()));
 
 /** The Idempotency-Key of each POST to `pattern` the page sends, across reloads. */
 function recordKeys(page: Page, pattern: RegExp): (string | undefined)[] {

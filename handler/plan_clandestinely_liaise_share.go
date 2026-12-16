@@ -33,6 +33,10 @@ var liaiseChoiceAppliers = map[string]liaiseChoiceApplier{
 // clApplyShareChoices applies the mechanical effects of both players' choices
 // after both have submitted, in the caller's transaction. What each owes the table
 // is queued on post.
+//
+// The picks apply in the order they were sent, so every asset one of them writes (or
+// whose note it writes) is locked first, in id order (LockAssetsByIDs): two effects
+// locking as they went could deadlock against a move locking the same two by id.
 func clApplyShareChoices(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -40,6 +44,18 @@ func clApplyShareChoices(
 	choices []dbgen.ListLiaiseChoicesByPlanRow,
 	post *afterWrites,
 ) error {
+	var written []int64
+	for _, choice := range choices {
+		// Looking at secrets writes no asset.
+		if choice.TargetAssetID != nil && choice.Choice != liaiseChoiceLookAtSecret {
+			written = append(written, *choice.TargetAssetID)
+		}
+	}
+	if len(written) > 0 {
+		if _, err := q.LockAssetsByIDs(ctx, written); err != nil {
+			return fmt.Errorf("lock the liaison's targets: %w", err)
+		}
+	}
 	for _, choice := range choices {
 		applier, ok := liaiseChoiceAppliers[choice.Choice]
 		if !ok {
@@ -162,7 +178,8 @@ func applyUpdatePeer(
 
 // applyBreakPeer tears the breaker's chosen marginalia on the partner's chosen
 // peer (auto-destroy if it was the last) via the canonical break helper's writes
-// half; the announcement and the log line follow the commit. The target asset +
+// half, on the lock clApplyShareChoices took; the announcement and the log line
+// follow the commit. The target asset +
 // marginalia were validated at submission time.
 func applyBreakPeer(
 	ctx context.Context,
@@ -207,7 +224,7 @@ func applyBreakPeer(
 	if winner != 0 {
 		by = breaker{Player: choice.PlayerID, ChosenBy: winner}
 	}
-	destroyed, err := breakAssetWrites(ctx, q, &asset, &m, by)
+	destroyed, err := breakLockedAssetWrites(ctx, q, &asset, &m, by)
 	if err != nil {
 		return fmt.Errorf("could not break partner's peer: %w", err)
 	}

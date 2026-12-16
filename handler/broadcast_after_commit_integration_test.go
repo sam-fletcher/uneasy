@@ -824,6 +824,98 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			},
 		},
 		{
+			name: "exchange_courtiers fair-trade offer", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				tb := ecFairTradeOpen(t, h)
+				return heldRoute{
+					plan: true,
+					idx:  tb.target, path: planPath(tb.plan.ID, "fair-trade"), okCode: http.StatusOK,
+					body: offerBody(tb.requestedPeer),
+					unchanged: func(t *testing.T) {
+						ec := h.resolutionData(tb.plan.ID).ExchangeCourtiers
+						require.True(t, ec == nil || ec.FairTradeAssetID == nil, "the rolled-back offer was saved")
+					},
+				}
+			},
+		},
+		{
+			name: "exchange_courtiers fair-trade accept", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				tb := ecFairTradeOffered(t, h)
+				return heldRoute{
+					plan: true,
+					idx:  tb.prep, path: planPath(tb.plan.ID, "fair-trade"), okCode: http.StatusOK,
+					body: acceptBody(),
+					unchanged: func(t *testing.T) {
+						require.Equal(t, model.PlanResolving, mustGetPlan(t, h, tb.plan.ID).Status)
+						require.Equal(t, h.tg.Players[tb.target].ID, ownerOf(t, h, tb.targetPeer),
+							"the rolled-back swap moved a peer")
+						require.Equal(t, h.tg.Players[tb.prep].ID, ownerOf(t, h, tb.requestedPeer))
+					},
+				}
+			},
+		},
+		{
+			name: "exchange_courtiers messy-break", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				tb, margs := ecMessyOwed(t, h)
+				return heldRoute{
+					plan: true,
+					idx:  tb.target, path: planPath(tb.plan.ID, "messy-break"), okCode: http.StatusOK,
+					body: map[string]any{"marginalia_id": margs[0]},
+					unchanged: func(t *testing.T) {
+						require.False(t, marginaliaTorn(t, h, margs[0]), "the rolled-back tear stands")
+						require.Equal(t, model.PlanResolving, mustGetPlan(t, h, tb.plan.ID).Status)
+					},
+				}
+			},
+		},
+		{
+			name: "exchange_courtiers riposte-break", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				tb, margs := ecRiposteOwed(t, h)
+				return heldRoute{
+					plan: true,
+					idx:  tb.prep, path: planPath(tb.plan.ID, "riposte-break"), okCode: http.StatusOK,
+					body: map[string]any{"marginalia_id": margs[0]},
+					unchanged: func(t *testing.T) {
+						require.False(t, marginaliaTorn(t, h, margs[0]), "the rolled-back tear stands")
+						require.Equal(t, h.tg.Players[tb.prep].ID, ownerOf(t, h, tb.requestedPeer))
+					},
+				}
+			},
+		},
+		{
+			name: "exchange_courtiers riposte-break (surrender)", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				tb, _ := ecRiposteOwed(t, h)
+				return heldRoute{
+					plan: true,
+					idx:  tb.prep, path: planPath(tb.plan.ID, "riposte-break"), okCode: http.StatusOK,
+					body: map[string]any{"action": "skip"},
+					unchanged: func(t *testing.T) {
+						require.Equal(t, h.tg.Players[tb.prep].ID, ownerOf(t, h, tb.requestedPeer),
+							"the rolled-back surrender moved the peer")
+					},
+				}
+			},
+		},
+		{
+			name: "chronicle_histories make-step", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				plan, prep, _ := chPrepareToRoll(t, h, "make", 2)
+				return heldRoute{
+					plan: true,
+					idx:  prep, path: planPath(plan.ID, "make-step"), okCode: http.StatusOK,
+					body: map[string]any{"option": "echo_present", "step": 0},
+					unchanged: func(t *testing.T) {
+						ch := h.resolutionData(plan.ID).ChronicleHistories
+						require.True(t, ch == nil || ch.MakeChoicesDone == 0, "the rolled-back pick was counted")
+					},
+				}
+			},
+		},
+		{
 			// The consented take: the choice, the rumor, the transfer and the lines in one
 			// transaction (srCommitTakeConsent), the victim's consent line ahead of the take.
 			name: "spread_rumors respond-take-consent", players: 3,
@@ -1036,6 +1128,16 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			model.EventRankingsUpdated, model.EventPrologueRankingStepChanged, post, post, post, post},
 		"make_introductions introductions-marginalia": {model.EventAssetCreated, post, post, model.EventPlanResolved,
 			post, rowState},
+		"exchange_courtiers fair-trade offer": {post, model.EventPlanChoiceApplied, rowState},
+		"exchange_courtiers fair-trade accept": {model.EventAssetTaken, grant, model.EventAssetTaken, grant,
+			post, post, post, model.EventPlanResolved, post, rowState},
+		"exchange_courtiers messy-break": {model.EventMarginaliaTorn, grant, post, model.EventPlanResolved, post,
+			rowState},
+		"exchange_courtiers riposte-break": {model.EventMarginaliaTorn, grant, post, model.EventAssetTaken, grant,
+			post, model.EventPlanResolved, post, rowState},
+		"exchange_courtiers riposte-break (surrender)": {model.EventAssetTaken, grant, post, post,
+			model.EventPlanResolved, post, rowState},
+		"chronicle_histories make-step": {post, rowState},
 		"make_demands draft-choice (the last pick)": {demandEventDraftPick, post, post, model.EventPlanResolved,
 			post, rowState},
 		"make_demands counter-demand": {model.EventPlanPrepared, demandEventPrepared, post, demandEventCounterPlaced,
