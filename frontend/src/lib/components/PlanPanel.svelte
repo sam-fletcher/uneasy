@@ -485,8 +485,8 @@
 <!-- ── Resolution dispatch ───────────────────────────────────────────────── -->
 {#if resolvingPlan}
 	{@const entry = REGISTRY[resolvingPlan.plan_type]}
-	<!-- A card per plan. One plan resolving and the next starting can arrive in one hand-off
-	     (lib/handOff.ts), with no moment without a card: unkeyed, the next plan would be handed the
+	<!-- A card per plan. One plan resolving and the next starting can arrive in one frame
+	     (ADR-010, lib/handOff.ts), with no moment without a card: unkeyed, the next plan would be handed the
 	     last one's panel, with its picks and busy buttons. -->
 	{#key resolvingPlan.id}
 		{#if entry}

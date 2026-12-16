@@ -3,7 +3,7 @@ import {
 	createHandOff,
 	HAND_OFF_MAX_MS,
 	inSendOrder,
-	takesStepAway,
+	stepHasGone,
 	within,
 	type HandOffView,
 	type StepRead,
@@ -49,113 +49,112 @@ function harness(v: HandOffView = view()) {
 	return { handOff, applied, newSteps, timers, live };
 }
 
-describe('takesStepAway', () => {
-	const takes = (m: WSMessage, over: Partial<HandOffView> = {}) => takesStepAway(m, view(over));
+/** A page whose state the messages really change, with a hand-cranked cap. `newSteps` is how much had been
+ *  applied each time the page was told its step had gone. */
+function moving(over: Partial<HandOffView> = {}) {
+	const state = view(over);
+	const applied: string[] = [];
+	const newSteps: number[] = [];
+	const timers: Array<{ ms: number; fn: () => void; cancelled: boolean }> = [];
+	const handOff = createHandOff({
+		// A snapshot, as the page's is: one taken before a run must not change with it.
+		view: () => ({ ...state }),
+		apply: (m) => {
+			applied.push(m.type);
+			if (m.type === EventTypes.PlanResolved) state.plans = [plan(4, 'resolved')];
+			if (m.type === EventTypes.SceneEnded) state.turnSceneID = null;
+			if (m.type === EventTypes.RowStateChanged) state.rowState = m.payload.row_state as RowState;
+		},
+		newStep: () => newSteps.push(applied.length),
+		after: (ms, fn) => {
+			const timer = { ms, fn, cancelled: false };
+			timers.push(timer);
+			return () => (timer.cancelled = true);
+		},
+	});
+	const live = () => timers.filter((t) => !t.cancelled);
+	return { handOff, applied, newSteps, state, timers, live };
+}
 
-	it('a turn scene ending takes the scene on screen, and no other', () => {
-		const ended = msg(EventTypes.SceneEnded, { scene_id: 9 });
-		expect(takes(ended, { turnSceneID: 9 })).toBe(true);
-		expect(takes(ended, { turnSceneID: 8 })).toBe(false);
-		expect(takes(ended)).toBe(false); // a plan's own scene draws no step
+const moveOn = msg(EventTypes.RowStateChanged, { row_state: row('scene_setting') });
+
+describe('stepHasGone', () => {
+	const gone = (before: Partial<HandOffView>, after: Partial<HandOffView>) => stepHasGone(view(before), view(after));
+
+	it('a plan’s card gone or replaced, a turn scene ended, the preparation step left', () => {
+		expect(gone({}, { plans: [plan(4, 'resolved')] })).toBe(true);
+		expect(gone({}, { plans: [plan(5)] })).toBe(true);
+		expect(gone({ turnSceneID: 9, plans: [] }, { turnSceneID: null, plans: [] })).toBe(true);
+		const preparing = { rowState: row('post_scene_action'), plans: [] };
+		expect(gone(preparing, { rowState: row('scene_setting'), plans: [] })).toBe(true);
 	});
 
-	it('a plan resolving takes its card; one with no card on screen takes nothing', () => {
-		expect(takes(resolved)).toBe(true);
-		expect(takes(msg(EventTypes.PlanResolved, { plan_id: 5 }))).toBe(false); // fell through at a delay vote
+	it('a war holding the row, a claim of it, a delay vote', () => {
+		const war = { plans: [], rowState: row('await_battle_cost', { war_id: 2 }) };
+		expect(gone(war, { plans: [], rowState: row('scene_setting') })).toBe(true);
+		expect(gone(war, { plans: [], rowState: row('await_battle_cost', { war_id: 2 }) })).toBe(false);
+		const claim = { plans: [], rowState: row('await_surrender_claim', { claim_id: 8 }) };
+		expect(gone(claim, { plans: [], rowState: row('await_surrender_claim', { claim_id: 9 }) })).toBe(true);
+		const vote = { plans: [plan(4, 'pending')], rowState: row('await_delay_reveal', { plan_id: 4 }) };
+		expect(gone(vote, { ...vote, rowState: row('scene_setting') })).toBe(true);
+		expect(gone(vote, vote)).toBe(false);
 	});
 
-	it('the end of a turn takes the preparation step, only from that step', () => {
-		for (const type of [EventTypes.PlanPrepared, EventTypes.AssetRefreshed, EventTypes.FocusChanged]) {
-			expect(takes(msg(type), { rowState: row('post_scene_action') }), type).toBe(true);
-			expect(takes(msg(type), { rowState: row('scene_setting') }), type).toBe(false);
-		}
+	it('a step appearing where there was none, or an unchanged one, is no step gone', () => {
+		expect(gone({ plans: [], rowState: row('scene_setting') }, { plans: [plan(4)] })).toBe(false);
+		expect(gone({}, {})).toBe(false);
+		expect(gone({ turnSceneID: 9, plans: [] }, { turnSceneID: 9, plans: [] })).toBe(false);
 	});
 
-	it('a conscripted main character takes the chooser’s form, any other new asset does not', () => {
-		const choosing = { rowState: row('await_main_character_choice') };
-		const made = (mc: boolean) => msg(EventTypes.AssetCreated, { asset: { is_main_character: mc } });
-		expect(takes(made(true), choosing)).toBe(true);
-		expect(takes(made(false), choosing)).toBe(false);
-		expect(takes(made(true))).toBe(false);
-	});
-
-	it('nothing is held outside the Main Event, which alone hands over by row state', () => {
+	it('nothing is gone outside the Main Event, which alone hands over by row state', () => {
 		for (const phase of ['lobby', 'prologue', 'shake_up', 'ended', null]) {
-			expect(takes(resolved, { phase })).toBe(false);
+			expect(gone({ phase }, { phase, plans: [] }), String(phase)).toBe(false);
 		}
 	});
 });
 
-describe('createHandOff', () => {
-	it('holds what takes the step away, and applies it with the row state, in order', () => {
+// A frame is everything one move says, in the order the server made it.
+describe('createHandOff: a frame from the socket', () => {
+	it('is applied in one run, in order, with nothing held and no cap set', () => {
 		const h = harness();
-		h.handOff.receive(resolved);
-		h.handOff.receive(msg(EventTypes.PlanResolving));
-		expect(h.applied).toEqual([]);
-		h.handOff.receive(rowState);
+		h.handOff.receive([resolved, msg(EventTypes.PlanResolving), rowState]);
 		expect(h.applied).toEqual([EventTypes.PlanResolved, EventTypes.PlanResolving, EventTypes.RowStateChanged]);
-		expect(h.live(), 'the cap is called off').toEqual([]);
-	});
-
-	it('two messages that each take the step away make one hand-off', () => {
-		const h = harness(view({ turnSceneID: 9 }));
-		h.handOff.receive(resolved);
-		h.handOff.receive(msg(EventTypes.SceneEnded, { scene_id: 9 }));
-		expect(h.applied).toEqual([]);
-		expect(h.live()).toHaveLength(1);
-		h.handOff.receive(rowState);
-		expect(h.applied).toEqual([EventTypes.PlanResolved, EventTypes.SceneEnded, EventTypes.RowStateChanged]);
-	});
-
-	it('a row state with nothing held goes straight through', () => {
-		const h = harness();
-		h.handOff.receive(rowState);
-		expect(h.applied).toEqual([EventTypes.RowStateChanged]);
 		expect(h.timers).toEqual([]);
 	});
 
-	it('chat and presence pass a hand-off by', () => {
+	it('a lone message, a row state with nothing held, goes straight through', () => {
 		const h = harness();
-		h.handOff.receive(resolved);
-		for (const type of [post, msg(EventTypes.TypingUpdate), msg(EventTypes.PresenceSnapshot)]) h.handOff.receive(type);
-		expect(h.applied).toEqual([EventTypes.ScenePostCreated, EventTypes.TypingUpdate, EventTypes.PresenceSnapshot]);
+		h.handOff.receive([rowState]);
+		h.handOff.receive([msg(EventTypes.PlanUpdated)]);
+		expect(h.applied).toEqual([EventTypes.RowStateChanged, EventTypes.PlanUpdated]);
+		expect(h.timers).toEqual([]);
 	});
 
-	it('a new phase releases it too: the last turn of the last row sends no row state', () => {
+	it('chat lines in it are added first, ahead of the rest', () => {
+		const h = harness();
+		h.handOff.receive([resolved, post, rowState, msg(EventTypes.TypingUpdate)]);
+		expect(h.applied).toEqual([
+			EventTypes.ScenePostCreated,
+			EventTypes.TypingUpdate,
+			EventTypes.PlanResolved,
+			EventTypes.RowStateChanged,
+		]);
+	});
+
+	it('a frame of chat alone applies the lines and nothing else', () => {
+		const h = harness();
+		h.handOff.receive([post, msg(EventTypes.ScenePostEdited)]);
+		expect(h.applied).toEqual([EventTypes.ScenePostCreated, EventTypes.ScenePostEdited]);
+		expect(h.timers).toEqual([]);
+	});
+
+	it('a frame that ends in a new phase is applied whole: the last turn of the last row sends no row state', () => {
 		const h = harness(view({ rowState: row('post_scene_action') }));
-		h.handOff.receive(msg(EventTypes.FocusChanged));
-		h.handOff.receive(msg(EventTypes.PhaseChanged));
+		h.handOff.receive([msg(EventTypes.FocusChanged), msg(EventTypes.PhaseChanged)]);
 		expect(h.applied).toEqual([EventTypes.FocusChanged, EventTypes.PhaseChanged]);
 	});
 
-	it('applies what it holds after the cap when no row state comes, counted from the first message', () => {
-		const h = harness();
-		h.handOff.receive(resolved);
-		h.handOff.receive(msg(EventTypes.PlanUpdated));
-		expect(h.live().map((t) => t.ms)).toEqual([HAND_OFF_MAX_MS]);
-		h.live()[0].fn();
-		expect(h.applied).toEqual([EventTypes.PlanResolved, EventTypes.PlanUpdated]);
-		// And the next hand-off starts afresh.
-		h.handOff.receive(resolved);
-		expect(h.applied).toHaveLength(2);
-	});
-
-	it('flush applies what is held once, even when applying one of them flushes again', () => {
-		const applied: string[] = [];
-		const handOff = createHandOff({
-			view: () => view(),
-			apply: (m) => {
-				applied.push(m.type);
-				handOff.flush(); // a phase change re-reads the table, which flushes
-			},
-			after: () => () => {},
-		});
-		handOff.receive(resolved);
-		handOff.receive(msg(EventTypes.PhaseChanged));
-		expect(applied).toEqual([EventTypes.PlanResolved, EventTypes.PhaseChanged]);
-	});
-
-	it('a message that cannot be applied does not take the row state down with it', () => {
+	it('a message that cannot be applied does not take the rest of its frame down with it', () => {
 		const applied: string[] = [];
 		const handOff = createHandOff({
 			view: () => view(),
@@ -168,36 +167,46 @@ describe('createHandOff', () => {
 		const error = console.error;
 		console.error = () => {};
 		try {
-			handOff.receive(resolved);
-			handOff.receive(rowState);
+			handOff.receive([resolved, rowState]);
 		} finally {
 			console.error = error;
 		}
 		expect(applied).toEqual([EventTypes.RowStateChanged]);
 	});
 
-	it('tells the page of a new step once, after the whole hand-off is applied', () => {
-		const h = harness();
-		h.handOff.receive(rowState);
-		expect(h.newSteps, 'nothing was held').toEqual([]);
-		h.handOff.receive(resolved);
-		h.handOff.receive(rowState);
-		expect(h.newSteps).toEqual([3]);
+	it('tells the page of a new step once, after the whole frame is applied', () => {
+		const h = moving();
+		h.handOff.receive([rowState]);
+		expect(h.newSteps, 'the step did not go').toEqual([]);
+		h.handOff.receive([resolved, moveOn]);
+		expect(h.newSteps, 'told after both messages').toEqual([3]);
 		h.handOff.flush();
 		expect(h.newSteps, 'nothing left to apply').toEqual([3]);
 	});
 
+	it('a frame through two row states is drawn from the last: no step of the passage is left behind', () => {
+		const h = moving({ rowState: row('post_scene_action'), plans: [] });
+		const mid = msg(EventTypes.RowStateChanged, { row_state: row('plan_resolving', { plan_id: 4 }) });
+		h.handOff.receive([mid, moveOn]);
+		expect(h.state.rowState?.kind).toBe('scene_setting');
+		expect(h.newSteps, 'one move, one new step').toHaveLength(1);
+	});
+
 	it('a conscripted main character is no new step: the others choosing keep their place', () => {
-		const h = harness(view({ rowState: row('await_main_character_choice') }));
-		h.handOff.receive(msg(EventTypes.AssetCreated, { asset: { is_main_character: true } }));
-		h.handOff.receive(rowState);
+		const h = moving({ rowState: row('post_scene_action'), plans: [] });
+		h.handOff.receive([msg(EventTypes.AssetCreated, { asset: { is_main_character: true } }), moveOn]);
 		expect(h.applied).toEqual([EventTypes.AssetCreated, EventTypes.RowStateChanged]);
 		expect(h.newSteps).toEqual([]);
+		// The same frame without it is a new step.
+		const other = moving({ rowState: row('post_scene_action'), plans: [] });
+		other.handOff.receive([msg(EventTypes.FocusChanged), moveOn]);
+		expect(other.newSteps).toHaveLength(1);
 	});
 
 	it('destroy drops what is held and calls off the cap', () => {
-		const h = harness();
-		h.handOff.receive(resolved);
+		const h = moving();
+		h.handOff.read({ plans: [plan(4, 'resolved')], apply: () => h.applied.push('read') });
+		expect(h.live()).toHaveLength(1);
 		h.handOff.destroy();
 		expect(h.live()).toEqual([]);
 		h.handOff.flush();
@@ -218,7 +227,7 @@ describe('createHandOff: a read', () => {
 		let newSteps = 0;
 		let cap: (() => void) | null = null;
 		const handOff = createHandOff({
-			view: () => state,
+			view: () => ({ ...state }),
 			apply: (m) => {
 				applied.push(m.type);
 				if (m.type === EventTypes.PlanResolved) state.plans = [plan(4, 'resolved')];
@@ -251,29 +260,39 @@ describe('createHandOff: a read', () => {
 		const p = page();
 		p.read(gone);
 		expect(p.applied).toEqual([]);
-		p.handOff.receive(resolved);
+		p.handOff.receive([resolved]);
 		expect(p.applied).toEqual([]);
-		p.handOff.receive(next);
+		p.handOff.receive([next]);
 		expect(p.applied).toEqual(['read', EventTypes.PlanResolved, EventTypes.RowStateChanged]);
 		expect(p.cap(), 'the cap is called off').toBeNull();
 		expect(p.newSteps()).toBe(1);
 	});
 
-	it('between the two messages: waits for the row state', () => {
+	it('the whole frame at once: the read goes first, then the frame', () => {
 		const p = page();
-		p.handOff.receive(resolved);
 		p.read(gone);
-		expect(p.applied).toEqual([]);
-		p.handOff.receive(next);
-		expect(p.applied).toEqual([EventTypes.PlanResolved, 'read', EventTypes.RowStateChanged]);
+		p.handOff.receive([resolved, next]);
+		expect(p.applied).toEqual(['read', EventTypes.PlanResolved, EventTypes.RowStateChanged]);
+		expect(p.newSteps()).toBe(1);
 	});
 
-	it('after both: applied at once, there being nothing left to take', () => {
+	it('after the frame: applied at once, there being nothing left to take', () => {
 		const p = page();
-		p.handOff.receive(resolved);
-		p.handOff.receive(next);
+		p.handOff.receive([resolved, next]);
 		p.read(gone);
 		expect(p.applied).toEqual([EventTypes.PlanResolved, EventTypes.RowStateChanged, 'read']);
+	});
+
+	it('a frame that arrives while it waits goes in behind it, whole, and lets it go only with a row state', () => {
+		const p = page();
+		p.read(gone);
+		p.handOff.receive([msg(EventTypes.PlanUpdated), msg(EventTypes.PlanPrepared)]);
+		expect(p.applied).toEqual([]);
+		p.handOff.receive([resolved]);
+		expect(p.applied).toEqual([]);
+		expect(p.cap(), 'timed from the read').not.toBeNull();
+		p.cap()!();
+		expect(p.applied).toEqual(['read', EventTypes.PlanUpdated, EventTypes.PlanPrepared, EventTypes.PlanResolved]);
 	});
 
 	it('no row state at all: applied after the cap', () => {
@@ -287,10 +306,10 @@ describe('createHandOff: a read', () => {
 	it('a message that arrives while it waits is applied after it, so it is not undone', () => {
 		const p = page();
 		p.read(gone);
-		p.handOff.receive(msg(EventTypes.PlanUpdated));
-		p.handOff.receive(post);
+		p.handOff.receive([msg(EventTypes.PlanUpdated)]);
+		p.handOff.receive([post]);
 		expect(p.applied, 'chat passes').toEqual([EventTypes.ScenePostCreated]);
-		p.handOff.receive(next);
+		p.handOff.receive([next]);
 		expect(p.applied).toEqual([
 			EventTypes.ScenePostCreated,
 			'read',
@@ -303,16 +322,16 @@ describe('createHandOff: a read', () => {
 		const p = page();
 		p.read({ plans: [plan(4), plan(5, 'pending')] });
 		expect(p.applied).toEqual(['read']);
-		p.handOff.receive(resolved);
+		p.read(gone, 'held');
 		p.read({ plans: [plan(4)] }, 'second');
-		expect(p.applied).toEqual(['read', 'second']);
+		expect(p.applied, 'the one keeping the card does not wait behind the one taking it').toEqual(['read', 'second']);
 	});
 
 	it('a scene read the same: the scene stays until the row state', () => {
 		const p = page({ plans: [], turnSceneID: 9, rowState: row('scene_active', { scene_id: 9 }) });
 		p.read({ turnSceneID: null });
 		expect(p.applied).toEqual([]);
-		p.handOff.receive(next);
+		p.handOff.receive([next]);
 		expect(p.applied).toEqual(['read', EventTypes.RowStateChanged]);
 	});
 
@@ -330,10 +349,10 @@ describe('createHandOff: a read', () => {
 	it('a row state sent before the change still names the card, and does not release the read', () => {
 		const p = page();
 		p.read(gone);
-		p.handOff.receive(msg(EventTypes.RowStateChanged, { row_state: row('plan_resolving', { plan_id: 4 }) }));
+		p.handOff.receive([msg(EventTypes.RowStateChanged, { row_state: row('plan_resolving', { plan_id: 4 }) })]);
 		expect(p.applied).toEqual([]);
-		p.handOff.receive(resolved);
-		p.handOff.receive(next);
+		p.handOff.receive([resolved]);
+		p.handOff.receive([next]);
 		expect(p.applied).toEqual([
 			'read',
 			EventTypes.RowStateChanged,
@@ -347,7 +366,7 @@ describe('createHandOff: a read', () => {
 		p.read(gone);
 		p.read({ plans: [plan(4, 'resolved'), plan(5)] }, 'second');
 		expect(p.applied).toEqual([]);
-		p.handOff.receive(msg(EventTypes.RowStateChanged, { row_state: row('plan_resolving', { plan_id: 5 }) }));
+		p.handOff.receive([msg(EventTypes.RowStateChanged, { row_state: row('plan_resolving', { plan_id: 5 }) })]);
 		expect(p.applied).toEqual(['read', 'second', EventTypes.RowStateChanged]);
 	});
 
@@ -356,7 +375,7 @@ describe('createHandOff: a read', () => {
 		const p = page(held);
 		p.read({ endsWar: war(2) });
 		expect(p.applied).toEqual([]);
-		p.handOff.receive(next);
+		p.handOff.receive([next]);
 		expect(p.applied).toEqual(['read', EventTypes.RowStateChanged]);
 
 		const other = page(held);
@@ -380,23 +399,25 @@ describe('createHandOff: a read', () => {
 		// its way when the other's own read found the war over.
 		const p = page({ plans: [], rowState: row('await_surrender_claim', { claim_id: 8 }) });
 		p.read({ endsWar: war(2, 8, 9) });
-		p.handOff.receive(msg(EventTypes.RowStateChanged, { row_state: row('await_surrender_claim', { claim_id: 9 }) }));
+		p.handOff.receive([msg(EventTypes.RowStateChanged, { row_state: row('await_surrender_claim', { claim_id: 9 }) })]);
 		expect(p.applied, 'held for the row state of the next step').toEqual([]);
-		p.handOff.receive(next);
+		p.handOff.receive([next]);
 		expect(p.applied).toEqual(['read', EventTypes.RowStateChanged, EventTypes.RowStateChanged]);
 
 		// Nor does one naming the war itself (it held the row for its cost, and then for its claims).
 		const cost = page({ plans: [], rowState: row('await_battle_cost', { war_id: 2 }) });
 		cost.read({ endsWar: war(2, 8) });
-		cost.handOff.receive(msg(EventTypes.RowStateChanged, { row_state: row('await_surrender_claim', { claim_id: 8 }) }));
+		cost.handOff.receive([
+			msg(EventTypes.RowStateChanged, { row_state: row('await_surrender_claim', { claim_id: 8 }) }),
+		]);
 		expect(cost.applied).toEqual([]);
 
 		// A claim of another war is no part of it.
 		const other = page({ plans: [], rowState: row('await_surrender_claim', { claim_id: 8 }) });
 		other.read({ endsWar: war(2, 8) });
-		other.handOff.receive(
+		other.handOff.receive([
 			msg(EventTypes.RowStateChanged, { row_state: row('await_surrender_claim', { claim_id: 5 }) }),
-		);
+		]);
 		expect(other.applied).toEqual(['read', EventTypes.RowStateChanged]);
 	});
 
@@ -413,14 +434,15 @@ describe('a delay vote closing', () => {
 	const voting = { rowState: row('await_delay_reveal', { plan_id: 4 }), plans: [plan(4, 'pending')] };
 	const placed = msg(EventTypes.PlanPrepared, { plan: { id: 4, row_number: 6 } });
 
-	it('the plan being given its row takes the vote away; another plan’s preparation does not', () => {
-		expect(takesStepAway(placed, view(voting))).toBe(true);
-		expect(takesStepAway(msg(EventTypes.PlanPrepared, { plan: { id: 5, row_number: 6 } }), view(voting))).toBe(false);
-		// Declared with no row yet (a re-broadcast of the plan as it stood) is no placement.
-		expect(takesStepAway(msg(EventTypes.PlanPrepared, { plan: { id: 4, row_number: null } }), view(voting))).toBe(
-			false,
-		);
-		expect(takesStepAway(placed, view({ ...voting, rowState: row('plan_resolving', { plan_id: 4 }) }))).toBe(false);
+	it('the vote closing in one frame takes the vote and its row state together: the table never sits between', () => {
+		const h = moving({ ...voting });
+		h.handOff.receive([
+			placed,
+			msg(EventTypes.PlanResolving),
+			msg(EventTypes.RowStateChanged, { row_state: row('scene_setting') }),
+		]);
+		expect(h.applied).toEqual([EventTypes.PlanPrepared, EventTypes.PlanResolving, EventTypes.RowStateChanged]);
+		expect(h.newSteps, 'the vote has gone').toHaveLength(1);
 	});
 
 	it('a read that finds the vote closed waits for the row state; one that finds it open does not', () => {
@@ -434,9 +456,9 @@ describe('a delay vote closing', () => {
 		handOff.read({ endsVote: 4, apply: () => applied.push('faces') });
 		expect(applied).toEqual([]);
 		// The row state of the same vote with one face fewer to wait for, sent earlier, is the vote's own.
-		handOff.receive(msg(EventTypes.RowStateChanged, { row_state: row('await_delay_reveal', { plan_id: 4 }) }));
+		handOff.receive([msg(EventTypes.RowStateChanged, { row_state: row('await_delay_reveal', { plan_id: 4 }) })]);
 		expect(applied).toEqual([]);
-		handOff.receive(msg(EventTypes.RowStateChanged, { row_state: row('scene_setting') }));
+		handOff.receive([msg(EventTypes.RowStateChanged, { row_state: row('scene_setting') })]);
 		expect(applied).toEqual(['faces', EventTypes.RowStateChanged, EventTypes.RowStateChanged]);
 
 		const open = createHandOff({ view: () => state, apply: () => {}, after: () => () => {} });
@@ -491,8 +513,7 @@ describe('createHandOff: a row state read ahead', () => {
 
 	it('holds the row state, and what came before it, until the read is in, then applies the read with them', async () => {
 		const p = page();
-		p.handOff.receive(msg(EventTypes.FocusChanged));
-		p.handOff.receive(hold);
+		p.handOff.receive([msg(EventTypes.FocusChanged), hold]);
 		expect(p.asked).toHaveLength(1);
 		expect(p.applied).toEqual([]);
 		p.answers[0](() => p.applied.push('wars'));
@@ -501,16 +522,28 @@ describe('createHandOff: a row state read ahead', () => {
 		expect(p.cap(), 'the cap is called off').toBeNull();
 	});
 
+	it('a frame through two row states reads ahead for the last, not the first', () => {
+		const through = page();
+		through.handOff.receive([hold, calm]);
+		expect(through.asked, 'it ends on a calm row state: nothing to read').toEqual([]);
+		expect(through.applied).toEqual([EventTypes.RowStateChanged, EventTypes.RowStateChanged]);
+
+		const opening = page();
+		opening.handOff.receive([calm, hold]);
+		expect(opening.asked).toHaveLength(1);
+		expect(opening.applied, 'the whole frame waits for the wars').toEqual([]);
+	});
+
 	it('a row state that needs no read goes straight through, as before', () => {
 		const p = page();
-		p.handOff.receive(calm);
+		p.handOff.receive([calm]);
 		expect(p.asked).toEqual([]);
 		expect(p.applied).toEqual([EventTypes.RowStateChanged]);
 	});
 
 	it('lets go when the read fails, with nothing written', async () => {
 		const p = page();
-		p.handOff.receive(hold);
+		p.handOff.receive([hold]);
 		p.failures[0]();
 		await settled();
 		expect(p.applied).toEqual([EventTypes.RowStateChanged]);
@@ -518,7 +551,7 @@ describe('createHandOff: a row state read ahead', () => {
 
 	it('lets go at the cap when the read never answers, and a late answer is still written', async () => {
 		const p = page();
-		p.handOff.receive(hold);
+		p.handOff.receive([hold]);
 		expect(p.applied).toEqual([]);
 		p.cap()!();
 		expect(p.applied).toEqual([EventTypes.RowStateChanged]);
@@ -530,7 +563,7 @@ describe('createHandOff: a row state read ahead', () => {
 
 	it('a late answer is not written once the page is gone', async () => {
 		const p = page();
-		p.handOff.receive(hold);
+		p.handOff.receive([hold]);
 		p.handOff.destroy();
 		p.answers[0](() => p.applied.push('wars'));
 		await settled();
@@ -539,8 +572,7 @@ describe('createHandOff: a row state read ahead', () => {
 
 	it('a resync drops what waits for a read ahead, since it brings the row state and the read; anything else it flushes', async () => {
 		const p = page();
-		p.handOff.receive(msg(EventTypes.FocusChanged));
-		p.handOff.receive(hold);
+		p.handOff.receive([msg(EventTypes.FocusChanged), hold]);
 		p.handOff.supersede();
 		expect(p.applied, 'nothing is put on screen without the wars').toEqual([]);
 		expect(p.cap(), 'the cap is called off').toBeNull();
@@ -550,28 +582,28 @@ describe('createHandOff: a row state read ahead', () => {
 
 		// Held for a row state, not for a read: flushed, as before.
 		const plain = harness();
-		plain.handOff.receive(resolved);
+		plain.handOff.receive([resolved]);
 		plain.handOff.supersede();
 		expect(plain.applied).toEqual([EventTypes.PlanResolved]);
 	});
 
 	it('once a read ahead has answered, a resync flushes what waits for a row state: it is no longer waiting for a read', async () => {
 		const p = page();
-		p.handOff.receive(hold);
+		p.handOff.receive([hold]);
 		p.answers[0](() => p.applied.push('wars'));
 		await settled();
 		expect(p.applied).toEqual(['wars', EventTypes.RowStateChanged]);
 		// Held now for a row state, not for a read.
-		p.handOff.receive(msg(EventTypes.FocusChanged));
+		p.handOff.read({ plans: [plan(5)], apply: () => p.applied.push('read') });
 		expect(p.applied).toHaveLength(2);
 		p.handOff.supersede();
-		expect(p.applied.slice(2), 'applied, not dropped').toEqual([EventTypes.FocusChanged]);
+		expect(p.applied.slice(2), 'applied, not dropped').toEqual(['read']);
 	});
 
 	it('a newer row state that needs no read ends the wait; the older read is still written when it answers', async () => {
 		const p = page();
-		p.handOff.receive(hold);
-		p.handOff.receive(calm);
+		p.handOff.receive([hold]);
+		p.handOff.receive([calm]);
 		expect(p.applied).toEqual([EventTypes.RowStateChanged, EventTypes.RowStateChanged]);
 		p.answers[0](() => p.applied.push('wars'));
 		await settled();
@@ -580,8 +612,8 @@ describe('createHandOff: a row state read ahead', () => {
 
 	it('a newer row state that needs its own read waits for that one, not the older', async () => {
 		const p = page();
-		p.handOff.receive(hold);
-		p.handOff.receive(msg(EventTypes.RowStateChanged, { row_state: row('await_battle_cost', { war_id: 3 }) }));
+		p.handOff.receive([hold]);
+		p.handOff.receive([msg(EventTypes.RowStateChanged, { row_state: row('await_battle_cost', { war_id: 3 }) })]);
 		expect(p.asked).toHaveLength(2);
 		p.answers[0](() => p.applied.push('older wars'));
 		await settled();
@@ -593,8 +625,8 @@ describe('createHandOff: a row state read ahead', () => {
 
 	it('chat passes while it waits, and a flush from outside lets go at once', async () => {
 		const p = page();
-		p.handOff.receive(hold);
-		p.handOff.receive(post);
+		p.handOff.receive([hold]);
+		p.handOff.receive([post]);
 		expect(p.applied).toEqual([EventTypes.ScenePostCreated]);
 		p.handOff.flush();
 		expect(p.applied).toEqual([EventTypes.ScenePostCreated, EventTypes.RowStateChanged]);
@@ -647,7 +679,7 @@ describe('createHandOff: a row state read ahead', () => {
 			},
 		});
 		handOff.read({ endsWar: war(2), apply: () => applied.push('read') });
-		handOff.receive(hold);
+		handOff.receive([hold]);
 		expect(p.asked).toEqual([]);
 		expect(applied).toEqual([]);
 	});

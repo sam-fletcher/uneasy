@@ -61,7 +61,8 @@
 		markForCode,
 		assetTypeForLogPost,
 		reportReadMarker,
-		reconnectResync,
+		holdOwnPost,
+		postsToDraw,
 		replacePost,
 		returnToNow,
 		rewindMarkerTo,
@@ -459,7 +460,10 @@
 	// `feed.initialReadMarker` is a snapshot taken when the window was last
 	// (re)loaded from scratch, so the divider holds still while the live
 	// marker (`feed.lastReadPostID`) advances underneath it.
-	const feedItems = $derived(buildFeedItems(visiblePosts, { unreadAfterID: feed.initialReadMarker, currentPlayerID }));
+	// What the feed draws is the list and, last, the poster's own post the list lacks (ADR-010). Only the
+	// drawing sees it: what counts as read, as new, or as the newest seen is the list's.
+	const drawnPosts = $derived(postsToDraw(feed).filter((p) => p.author_id != null || p.severity >= severityThreshold));
+	const feedItems = $derived(buildFeedItems(drawnPosts, { unreadAfterID: feed.initialReadMarker, currentPlayerID }));
 
 	// ── Scene containers (Phase 4c) ────────────────────────────────────────────
 	// Expansion is in-memory only (per session, per the plan) — a plain map of
@@ -1021,28 +1025,19 @@
 		} finally {
 			sending = false;
 		}
-		if (answered) void showAnsweredPost(answered);
+		// The words are on screen from the answer, beside the list and never in it (lib/chatFeed `holdOwnPost`).
+		if (answered) holdOwnPost(feed, answered);
 	}
 
-	// The post the server answered is on screen from the live event; a phone that missed the event
-	// (the very case a repeated send answers) has it from here. It is NOT appended on its own: the
-	// feed is a window of consecutive posts, and one that skips a post another player made while the
-	// socket was down would hide it for good (the reconnect catch-up asks only for what follows the
-	// newest post held). So when the post is not there, the feed is read up to it as on a reconnect,
-	// which brings the missed ones in order. This runs after the send has settled: a slow or failed read
-	// leaves Send as it was and the words where they are, and the post shows when the socket's own
-	// catch-up gets there. In history there is nothing to do, "Return to now" reads the newest.
-	// It never scrolls: the send already took the feed to its foot, and a read that answers later
-	// finds the reader somewhere else (scrolled up, or jumped to a scene from the Public Record),
-	// who must stay there.
-	async function showAnsweredPost(post: ChatPost) {
-		if (feed.mode !== 'live' || feed.posts.some((p) => p.id === post.id)) return;
-		try {
-			await reconnectResync(feed);
-		} catch {
-			// The live event or the next reconnect brings it.
-		}
-	}
+	// The post the server answered is on screen from the message that carries it, which usually
+	// reaches the page first. When the answer comes first (the message waits in the server's outbox
+	// behind other moves, or a phone missed it: the very case a repeated send answers), the page keeps
+	// a copy BESIDE the list and draws it last, until the list holds the post (lib/chatFeed
+	// `holdOwnPost`, ADR-010). Never IN the list: it is a window of consecutive posts, and the
+	// reconnect catch-up asks only for what follows its newest, so a copy in it would hide a log line
+	// or another player's post that is still on its way for good. No request is made, so nothing here
+	// can land after the reader has gone somewhere else, and nothing scrolls: the send already took the
+	// feed to its foot. In history the copy is held and not drawn.
 
 	// Keys the @ list did not take. Enter sends; ↑ in an empty box starts an edit of
 	// your latest message (owner, 2026-12-05: how a keyboard starts one).
@@ -1789,9 +1784,11 @@
 					</Chip>
 				</div>
 			{/if}
-			{#if visiblePosts.length === 0}
+			{#if drawnPosts.length === 0}
 				<p class="empty">
-					{posts.length === 0 ? 'No messages yet. Say something.' : 'No events match the current filter.'}
+					{posts.length === 0 && feed.ownPosts.length === 0
+						? 'No messages yet. Say something.'
+						: 'No events match the current filter.'}
 				</p>
 			{:else}
 				{#each feedItems as item (item.key)}

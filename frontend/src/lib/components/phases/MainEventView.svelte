@@ -212,7 +212,7 @@
 		});
 	}
 	// A row state that opens a war's hold falls on a row the list on the page was read before, so it knows
-	// nothing of the cost or the claim: the hand-off gate holds the row state until this has read the wars
+	// nothing of the cost or the claim: the hand-off gate holds the move's frame until this has read the wars
 	// and the panel's chunk (which a first war panel would otherwise fetch on screen, under "Loading…"),
 	// and puts them on the page in the same frame. A read that fails lets the gate go, and the row change
 	// reads them again.

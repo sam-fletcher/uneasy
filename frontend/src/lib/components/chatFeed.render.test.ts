@@ -82,6 +82,7 @@ function feedOf(posts: ChatPost[], over: Partial<ChatFeedContext> = {}): ChatFee
 		initialReadMarker: 0,
 		loadingOlder: false,
 		syncedAt: null,
+		ownPosts: [],
 		...over,
 	};
 }
@@ -796,5 +797,35 @@ describe('a span header with a long banner', () => {
 		const open = render(SpanHeader, { props: { family: 'scene', title: 'Scene at The Mill', expanded: false } }).body;
 		expect(open).toContain('row-mark');
 		expect(open).not.toContain('disabled');
+	});
+});
+
+// The poster's own post is drawn from a copy beside the list (ADR-010, lib/chatFeed `holdOwnPost`).
+describe('the poster’s own post, beside the list', () => {
+	const words = (body: string) => post({ author_id: 1, body });
+
+	it('is drawn in a chat that has no posts yet, in place of "No messages yet"', () => {
+		const html = renderChat([], { feed: { ownPosts: [words('mine, the first of all')] } });
+		expect(html).toContain('mine, the first of all');
+		expect(html).not.toContain('No messages yet');
+	});
+
+	it('is drawn once, after the posts the list holds', () => {
+		const first = words('already in the list');
+		const copy = words('only a copy');
+		const html = renderChat([first], { feed: { ownPosts: [copy] } });
+		expect(html.split('only a copy')).toHaveLength(2);
+		expect(html.indexOf('already in the list')).toBeLessThan(html.indexOf('only a copy'));
+	});
+
+	it('is not drawn twice when the list holds it too', () => {
+		const same = words('in both');
+		const html = renderChat([same], { feed: { ownPosts: [same] } });
+		expect(html.split('in both')).toHaveLength(2);
+	});
+
+	it('is not drawn while the reader is in history', () => {
+		const html = renderChat([words('an old one')], { feed: { mode: 'history', ownPosts: [words('a copy')] } });
+		expect(html).not.toContain('a copy');
 	});
 });

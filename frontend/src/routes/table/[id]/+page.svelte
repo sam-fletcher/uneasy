@@ -264,6 +264,8 @@
 	// marker it compares against must be the one from before the window went away.
 	let chatReadWhenHidden = 0;
 	let chatLoadingOlder = $state(false);
+	// The poster's own posts, drawn beside the list until it holds them (lib/chatFeed `holdOwnPost`).
+	let chatOwnPosts = $state.raw<ChatPost[]>([]);
 	const chatFeed: ChatFeedContext = {
 		get gameID() {
 			return gameID;
@@ -315,6 +317,12 @@
 		},
 		set loadingOlder(v) {
 			chatLoadingOlder = v;
+		},
+		get ownPosts() {
+			return chatOwnPosts;
+		},
+		set ownPosts(v) {
+			chatOwnPosts = v;
 		},
 	};
 
@@ -1104,9 +1112,10 @@
 	// Counts the hand-offs that replaced the step: the Main Event opens each new one at its top.
 	let newSteps = $state(0);
 
-	// Every socket message goes through here, and every read of the plans, the scene or the wars:
-	// one that would take the step on screen away waits for the row state that brings the next, so
-	// the two are drawn in one frame (#lib/handOff).
+	// Every frame from the socket goes through here (a move's messages arrive as one, ADR-010, and are applied
+	// in one run), and every read of the plans, the scene or the wars: a read that would take the step on
+	// screen away waits for the row state that brings the next, so the two are drawn in one frame
+	// (#lib/handOff).
 	const handOffTimer = (ms: number, fn: () => void) => {
 		const timer = setTimeout(fn, ms);
 		return () => clearTimeout(timer);
@@ -1567,7 +1576,9 @@
 			// — so they run concurrently, saving one ~390ms round trip off the
 			// front of every table load.
 			const asked = askAccount();
-			const conn = createConnection(gameID, handOff.receive, loadGameState, {
+			// A move's messages arrive as one frame and are applied together (lib/handOff.ts).
+			const conn = createConnection(gameID, (msg) => handOff.receive([msg]), loadGameState, {
+				onBatch: handOff.receive,
 				onOpen: (send) => tableUse?.connected(send),
 				onStatus: (status) => setConnectionDown(status === 'down'),
 				onForeground: () => {

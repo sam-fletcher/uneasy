@@ -24,6 +24,9 @@ export const EventTypes = {
 	// App-level "still here" from the server's timer. Handled inside
 	// createConnection (it feeds the silence watch) and never passed on.
 	Heartbeat: 'heartbeat',
+	// Every message one move made, as one frame: payload `{events: WSMessage[]}`, in the order they were
+	// made (hub/outbox.go, ADR-010). Sent only to a page that asked for it (`BATCH_PARAM`).
+	TableBatch: 'table.batch',
 
 	// Phase transitions
 	PhaseChanged: 'phase.changed',
@@ -288,7 +291,17 @@ export const REVEAL_EVENTS = ['reveal.submitted', 'reveal.complete'] as const;
 // the player looks.
 export type ConnectionStatus = 'live' | 'down';
 
+/** The query parameter of the socket's URL that asks the server for a move's messages as one
+ *  `table.batch` frame. A server that predates it ignores it and sends them one by one, which the page
+ *  handles as a batch of one; an old tab, which never asks, is sent them one by one by the new server. */
+export const BATCH_PARAM = 'batch=1';
+
 export interface ConnectionOptions {
+	/** Given every frame the socket delivers, as the messages in it: one for a plain frame, a move's
+	 *  all for a `table.batch`, in the order the server made them. Called instead of the connection's
+	 *  `onMessage`, so a move's messages can be applied together (lib/handOff.ts). Held during a resync
+	 *  as one unit per frame. */
+	onBatch?: (msgs: WSMessage[]) => void;
 	/** Called each time a socket opens, the first and every reconnect, with a
 	 *  sender for it (tableUse.ts). The sender is good for later sends too, and
 	 *  says whether the socket was open to take one. */
@@ -414,10 +427,22 @@ export function createConnection(
 	// The first attempt starts the clock, before connect() below.
 	markNotLive();
 
+	/** The messages in a frame: a `table.batch`'s events, else the message itself. */
+	function unpack(msg: WSMessage): WSMessage[] {
+		if (msg.type !== EventTypes.TableBatch) return [msg];
+		const events = (msg.payload as { events?: unknown } | undefined)?.events;
+		return Array.isArray(events) ? (events as WSMessage[]) : [];
+	}
+	function deliver(msgs: WSMessage[]) {
+		if (msgs.length === 0) return;
+		if (options.onBatch) options.onBatch(msgs);
+		else for (const msg of msgs) onMessage(msg);
+	}
+
 	// While `syncing` is true, queue incoming events instead of dispatching
 	// them. We flush the queue when the resync resolves.
 	let syncing = false;
-	let buffer: WSMessage[] = [];
+	let buffer: WSMessage[][] = [];
 
 	// `ready` resolves once the first resync has settled, so onMount can wait
 	// for initial state. It settles on failure too, deliberately: a caller
@@ -600,7 +625,7 @@ export function createConnection(
 		if (stopped) return;
 
 		const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-		const url = `${protocol}//${location.host}/api/tables/${gameID}/ws`;
+		const url = `${protocol}//${location.host}/api/tables/${gameID}/ws?${BATCH_PARAM}`;
 		const sock = new WebSocket(url);
 		ws = sock;
 		lastHeardAt = Date.now();
@@ -678,7 +703,7 @@ export function createConnection(
 						// so no new events can sneak in between these two lines.
 						const pending = buffer;
 						buffer = [];
-						for (const msg of pending) onMessage(msg);
+						for (const frame of pending) deliver(frame);
 					} else {
 						// The old board is still on screen, so nothing may claim it is
 						// current. The buffered events were newer than a snapshot we
@@ -714,10 +739,12 @@ export function createConnection(
 			// state: it must not be buffered during a resync or reach the page's
 			// handler, where an event it doesn't know could only cause trouble.
 			if (msg.type === EventTypes.Heartbeat) return;
+			// One frame is one unit: a move's messages are applied together, or held together.
+			const frame = unpack(msg);
 			if (syncing) {
-				buffer.push(msg);
+				buffer.push(frame);
 			} else {
-				onMessage(msg);
+				deliver(frame);
 			}
 		};
 
