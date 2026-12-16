@@ -18,6 +18,10 @@ The one helper is `updatePlanLocked` ([handler/plan_lock.go](../../../handler/pl
 `castPlanRoll` stays as its thin wrapper for the casts, and `hfRunLocked` stays as Host Festivity's: it is
 correct, and folding it would fix nothing. `InTx` is the transaction primitive under both.
 
+**Lock order:** the plan row, then assets by id (`LockAssetsByIDs`), then marginalia. Every tear locks its asset
+first (`breakAssetWrites`), so a move that holds an asset sees any tear made meanwhile. A move that checks an
+asset and then changes it takes the lock and reads the row from it.
+
 ## What is locked
 
 - **Locked before this item's plan:** Seek Answers' every route, Spread Rumors' `break-target`,
@@ -71,12 +75,19 @@ correct, and folding it would fix nothing. `InTx` is the transaction primitive u
   spends a query on the roll under the lock. Order of events changed: a closed Make Introductions move sends one
   row state (not two), and a Complete's wrap line now reads before the lines of the plan the close starts next
   (only an Explosive Finale's row 13 starts a plan straight off a close). `autoCompleteIfDone` stays, as the repair for
-  plans already stranded. **Left of step 1:** `withAutoComplete` and `maybeAutoComplete`'s callers, which are steps 2
-  to 5 (the allowlist says which step each belongs to). **A Make Introductions plan already stranded by the old code
-  stays stranded** (and one the arrival route strands, until step 5): on `main` and after this PR a repeated mar
-  outcome, marginalia or arrival is refused ("already resolved", "already written", "already arrived") before
-  anything could repair it, and its panel has no Complete button
-  (`POST /complete` would close it, but nothing on the page sends it). A repair was not built.
+  plans already stranded. **Left of step 1:** `maybeAutoComplete`'s callers, which are steps 3
+  to 5 (the allowlist says which step each belongs to). **A plan the arrival route strands stays stranded** until
+  step 5: a repeated arrival is refused ("already arrived") before anything could repair it, and its panel has no
+  Complete button.
+
+- **Spread Propaganda and Spread Rumors (step 2, `claude/propaganda-rumors-one-save-989d9a`):** every route of
+  both plans is one locked move, its checks made on the locked row, and `withAutoComplete` is gone. A declined
+  counter-propaganda closes with a named fizzle (`closeRule{outcome: fizzledOutcome}`). A take request decides
+  "from yourself or from someone else" on the locked row, from who owns the rumor's subject there. The rules that
+  came with it: a refused take stays refused (`errTakeRefused`), and an agreement names the assets the page showed
+  (`asset_ids`; a page that sends none agrees to what stands). `stashSecretRumor` was never part of
+  `sr-counter-rumor`: it runs in `PreparePlan`'s transaction on a row nobody else can see, and only its re-read
+  now fails the prepare.
 
 ## What was reproduced, and what was only read
 
@@ -103,26 +114,21 @@ locks.
 
 ## What is still unlocked, in the order to do it
 
-My own survey (an AST pass for which routes reach a lock wrapper from their own file) is approximate: redo it
-with `go/types` at the start of each PR, because a route can lock through another file's helper. Redone for PR 2b
-over `plan_make_introductions.go`, `plan_spread_rumors_routes.go` and `plan_resolution.go` (a `go/types` call graph
-that stops at the after-the-commit helpers, which lock the festivity, not the plan): the routes there that save
-`resolution_data` with no plan lock are Make Introductions' `create-peer` and `introductions-arrival`, and Spread
-Rumors' `sr-counter-rumor` (and its `stashSecretRumor`); every other route in those files, `CompletePlan`
-included, reaches a plan lock.
+A survey of which routes reach a lock wrapper from their own file is approximate: redo it with `go/types` at the
+start of each PR, because a route can lock through another file's helper. The functions that still save plan state
+are listed in `plan_saves_guard_test.go`, each with its step.
 
 1. **Closing in the same transaction (PR 2): done.** PR 2a (above) did the close inside `updatePlanLocked`, the
    roll's settling and the last duel bout; PR 2b did `CompletePlan`, Make Introductions' mar and marginalia routes
    and Spread Rumors' lapse tail (above). `autoCompleteIfDone` stays, as the repair for plans already stranded at
    the deploy. The callers that stay on `maybeAutoComplete`/`finalizePlanResolution`, with their step, are the
    allowlist in `plan_closers_guard_test.go`: Make Introductions' arrival (step 5: its transaction takes no plan
-   lock at all, so the close cannot move in before the lock does), Exchange Courtiers, Propose Decree, Make
-   Demands, and the routes behind `withAutoComplete`. "Make War's tally" closes a war, not a plan: it is step 6.
-2. **Spread Propaganda and Spread Rumors.** Propaganda: `break-self`, `give-peer`, `sp-forfeit-step`,
-   `sp-decline-counter`, `create-artifact` (a transaction with no plan lock), `applyCoOpt`. Rumors:
-   `sr-counter-rumor`, `request-take-consent`, `respond-take-consent`'s refuse and lapse paths,
-   `stashSecretRumor`. A double tap spends twice: a second marginalia torn, a peer given twice, a step forfeited
-   twice.
+   lock at all, so the close cannot move in before the lock does), Exchange Courtiers, Propose Decree and Make
+   Demands. "Make War's tally" closes a war, not a plan: it is step 6. **The last of steps 3 to 5 also removes
+   `respondChoiceErr`'s `autoCompleteIfDone`:** until then a route that saves and then closes can strand a plan.
+2. **Spread Propaganda and Spread Rumors: done** (above). Left as they are: `break-target`, `hide-source` and
+   `sr-forfeit-step` check the actor before their lock (only the rumor's subject changing hands in that instant
+   would matter).
 3. **Exchange Courtiers and Chronicle `make-step`:** `messy-break`, `riposte-break` and `ecRiposteSurrender`,
    fair-trade offer and accept (accept swaps both assets).
 4. **Make Demands:** `demand-leverage`, `demand-retarget`, `draft-choice`, `counter-demand`.
@@ -138,12 +144,10 @@ Each unlocked read of `planRollIsMar` before a lock is the same shape: read it o
 
 ## Decisions
 
-- **No `lockedPlan` type and no renames.** A static test keyed by function lists the callers still allowed to
-  call `saveResolutionData` (and the closers, `setPlanResult`, `resolvePlan`, `finalizePlanResolution`) outside a
-  locked move, each with a reason. It fails on a new caller and on an entry that no longer calls, so the list
-  only shrinks. Show it failing on a real violation, on empty input, on a renamed helper and on a method value
-  (`work-session` §4). Written for the closers only (`plan_closers_guard_test.go`, PR 2a); the
-  `saveResolutionData` half (about 150 callers) is not written: do it with the first PR that moves one off.
+- **No `lockedPlan` type and no renames.** Static tests keyed by function list who may still save plan state
+  (`plan_saves_guard_test.go`) and close a plan (`plan_closers_guard_test.go`) outside a locked move, each with a
+  reason. Each fails on a new caller and on an entry that no longer calls, so the lists only shrink. A move that
+  lands takes its functions off both.
 - **"One plan lock per transaction"**, with one stated exception: `counter-demand`. A move that changes a second
   plan (a duel's festivity, a demand's target) does it in a second transaction after the first commits, driven by
   a durable marker saved in the first (`pending_duel_plan_id`) and an idempotent repair. If two plan locks are
