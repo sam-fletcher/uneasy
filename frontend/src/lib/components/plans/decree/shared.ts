@@ -9,7 +9,7 @@
 // recomputed whenever the context or the plan changes, as the `$derived`s it replaces
 // were.
 
-import { ApiError, type Plan } from '#lib/api/index.js';
+import type { Plan } from '#lib/api/index.js';
 import { parseResolutionData, ownerUnleveragedAssets, resolutionActorID, planActors } from '../shared';
 import type { PlanContext } from '../types';
 
@@ -159,14 +159,4 @@ export function decreeStep(planID: number, scene: DecreeScene, viewerID: number 
 	if (!scene.amendmentsDone) return at(`amend:${scene.nextAmender}`);
 	if (!scene.addendumPlaced) return at('addendum');
 	return at(scene.lawEnacted ? 'done' : 'enact');
-}
-
-/**
- * A refusal (a 4xx) is an answer, and may be news this page missed (another device took the
- * step first), so read the table again: without it the page stays on the old step, refused on
- * every tap. No answer (offline) or a server failure may or may not have landed, and keeps the
- * form and its text as they are.
- */
-export function rereadIfRefused(e: unknown, reread: () => void) {
-	if (e instanceof ApiError && e.status >= 400 && e.status < 500) reread();
 }

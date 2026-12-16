@@ -52,6 +52,7 @@
 	import Addendum from './decree/Addendum.svelte';
 	import Enact from './decree/Enact.svelte';
 	import { decreeScene, decreeStep } from './decree/shared';
+	import { noError, shownError, type StepError } from '#lib/plans/stepError.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
@@ -66,8 +67,9 @@
 
 	// The error line ResolvingCard draws, kept with the step its request was sent from, so it
 	// goes when the table moves on from that step and stays while it hasn't.
-	let failure = $state({ step: '', text: '' });
-	const resError = $derived(failure.step === step ? failure.text : '');
+	let failure = $state.raw<StepError>(noError);
+	const resError = $derived(shownError(failure, step));
+	// The step is fixed as the request is sent, so an answer is filed under the step that asked for it.
 	function reportFor() {
 		const from = step;
 		return (text: string) => (failure = { step: from, text });

@@ -10,7 +10,8 @@
 	import { startDebate, type Plan } from '#lib/api/index.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import type { PlanContext } from '../types';
-	import { rereadIfRefused, type DecreeScene } from './shared';
+	import type { DecreeScene } from './shared';
+	import { isRefusal } from '#lib/plans/stepError.js';
 	import { useSavedPlanText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 
@@ -48,7 +49,7 @@
 			onPlansChanged();
 		} catch (e) {
 			report(e instanceof Error ? e.message : 'Could not open the debate.');
-			rereadIfRefused(e, onPlansChanged);
+			if (isRefusal(e)) onPlansChanged();
 		} finally {
 			debateBusy = false;
 		}

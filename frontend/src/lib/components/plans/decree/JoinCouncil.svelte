@@ -7,7 +7,8 @@
 	import { joinCouncil, declineCouncil, type Plan } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import type { PlanContext } from '../types';
-	import { rereadIfRefused, type DecreeScene } from './shared';
+	import type { DecreeScene } from './shared';
+	import { isRefusal } from '#lib/plans/stepError.js';
 
 	let {
 		ctx,
@@ -47,7 +48,7 @@
 			onPlansChanged();
 		} catch (e) {
 			report(e instanceof Error ? e.message : 'Could not join council.');
-			rereadIfRefused(e, onPlansChanged);
+			if (isRefusal(e)) onPlansChanged();
 		} finally {
 			joinBusy = false;
 		}
@@ -64,7 +65,7 @@
 			onPlansChanged();
 		} catch (e) {
 			report(e instanceof Error ? e.message : 'Could not decline.');
-			rereadIfRefused(e, onPlansChanged);
+			if (isRefusal(e)) onPlansChanged();
 		} finally {
 			joinBusy = false;
 		}
