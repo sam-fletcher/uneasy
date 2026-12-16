@@ -204,6 +204,14 @@ type Marginalium struct {
 	Title    *string            `db:"title" json:"title"`
 }
 
+type MoveRequest struct {
+	PlayerID  int64              `db:"player_id" json:"player_id"`
+	RequestID pgtype.UUID        `db:"request_id" json:"request_id"`
+	Kind      string             `db:"kind" json:"kind"`
+	RowID     *int64             `db:"row_id" json:"row_id"`
+	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
 type NotificationStat struct {
 	Name  string `db:"name" json:"name"`
 	Count int64  `db:"count" json:"count"`

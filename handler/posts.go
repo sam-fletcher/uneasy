@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/url"
@@ -452,6 +453,10 @@ func CreatePlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		key, ok := moveKey(w, r)
+		if !ok {
+			return
+		}
 
 		var body struct {
 			Body              string `json:"body"`
@@ -476,36 +481,76 @@ func CreatePlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
+		// A request that carries an Idempotency-Key claims it first, inside the transaction
+		// (move_requests.go), and everything that depends on the board (the scene, the
+		// persona, the mentions) is read after it: a copy of a post that already landed is
+		// answered with that post (200) before the scene or the persona can refuse it (the
+		// scene may have ended since), and a first copy that is refused burns nothing.
 		ctx := r.Context()
-		scene, err := loadActiveScene(ctx, s.Q, gameID)
+		post, repeat, err := createPostOnce(ctx, s, gameID, player.ID, key, postDraft{
+			Body: body.Body, SpeakingAsAssetID: body.SpeakingAsAssetID, Voice: body.Voice,
+		})
 		if err != nil {
-			respondInternalErr(w, r, "could not load active scene", err)
+			respondHTTPErr(w, r, err)
+			return
+		}
+		if repeat {
+			respond(w, http.StatusOK, map[string]any{"post": post})
 			return
 		}
 
-		if status, msg := validateSpeakingAs(ctx, s.Q, gameID, player.ID, body.SpeakingAsAssetID, scene); status != 0 {
-			respondErr(w, status, msg)
-			return
+		if h, ok := manager.Get(gameID); ok {
+			h.BroadcastEvent(model.EventScenePostCreated, model.ScenePostCreatedPayload{Post: post})
+		}
+		respond(w, http.StatusCreated, map[string]any{"post": post})
+	}
+}
+
+// postDraft is what a player's chat post says, as it came in.
+type postDraft struct {
+	Body              string
+	SpeakingAsAssetID int64
+	Voice             string
+}
+
+// createPostOnce saves a player's post in one transaction, with its key claimed first. repeat is
+// true when the key was already used, and post is then the one the first copy made.
+func createPostOnce(
+	ctx context.Context, s *db.Store, gameID, playerID int64, key *pgtype.UUID, draft postDraft,
+) (post dbgen.ScenePost, repeat bool, err error) {
+	err = s.InTx(ctx, func(q *dbgen.Queries) error {
+		rowID, rep, cErr := claimMove(ctx, q, playerID, key, moveKindPost)
+		if cErr != nil {
+			return cErr
+		}
+		if rep {
+			repeat = true
+			post, cErr = repeatedPost(ctx, q, rowID, gameID)
+			return cErr
 		}
 
-		voice, msg := parseVoice(body.Voice, body.SpeakingAsAssetID != 0)
+		scene, sErr := loadActiveScene(ctx, q, gameID)
+		if sErr != nil {
+			return fmt.Errorf("could not load active scene: %w", sErr)
+		}
+		if status, msg := validateSpeakingAs(ctx, q, gameID, playerID, draft.SpeakingAsAssetID, scene); status != 0 {
+			return httpErr(status, msg)
+		}
+		voice, msg := parseVoice(draft.Voice, draft.SpeakingAsAssetID != 0)
 		if msg != "" {
-			respondErr(w, http.StatusBadRequest, msg)
-			return
+			return httpErr(http.StatusBadRequest, msg)
 		}
-		recipients, status, msg, err := resolveMentions(ctx, s.Q, gameID, player.ID, scene, body.Body)
-		if err != nil {
-			respondInternalErr(w, r, "could not resolve mentions", err)
-			return
+		recipients, status, msg, mErr := resolveMentions(ctx, q, gameID, playerID, scene, draft.Body)
+		if mErr != nil {
+			return fmt.Errorf("could not resolve mentions: %w", mErr)
 		}
 		if status != 0 {
-			respondErr(w, status, msg)
-			return
+			return httpErr(status, msg)
 		}
 
 		var speakingAs *int64
-		if body.SpeakingAsAssetID != 0 {
-			id := body.SpeakingAsAssetID
+		if draft.SpeakingAsAssetID != 0 {
+			id := draft.SpeakingAsAssetID
 			speakingAs = &id
 		}
 		var sceneID *int64
@@ -515,37 +560,42 @@ func CreatePlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		// The post and its ping bookkeeping land together or not at all.
-		var post dbgen.ScenePost
-		err = s.InTx(ctx, func(q *dbgen.Queries) error {
-			var err error
-			post, err = q.CreatePlayerMessage(ctx, dbgen.CreatePlayerMessageParams{
-				GameID:             gameID,
-				AuthorID:           &player.ID,
-				Body:               body.Body,
-				RowNumber:          nil,
-				PlanID:             nil,
-				SceneID:            sceneID,
-				SpeakingAsAssetID:  speakingAs,
-				Voice:              voice,
-				MentionedPlayerIds: recipients,
-			})
-			if err != nil {
-				return err
-			}
-			return q.InsertPostMentions(ctx, dbgen.InsertPostMentionsParams{
-				PostID: post.ID, PlayerIds: recipients,
-			})
+		var pErr error
+		post, pErr = q.CreatePlayerMessage(ctx, dbgen.CreatePlayerMessageParams{
+			GameID:             gameID,
+			AuthorID:           &playerID,
+			Body:               draft.Body,
+			RowNumber:          nil,
+			PlanID:             nil,
+			SceneID:            sceneID,
+			SpeakingAsAssetID:  speakingAs,
+			Voice:              voice,
+			MentionedPlayerIds: recipients,
 		})
-		if err != nil {
-			respondInternalErr(w, r, "could not save post", err)
-			return
+		if pErr != nil {
+			return fmt.Errorf("could not save post: %w", pErr)
 		}
+		if pErr = q.InsertPostMentions(ctx, dbgen.InsertPostMentionsParams{
+			PostID: post.ID, PlayerIds: recipients,
+		}); pErr != nil {
+			return fmt.Errorf("could not save post: %w", pErr)
+		}
+		return recordMove(ctx, q, playerID, key, post.ID)
+	})
+	return post, repeat, err
+}
 
-		if h, ok := manager.Get(gameID); ok {
-			h.BroadcastEvent(model.EventScenePostCreated, model.ScenePostCreatedPayload{Post: post})
-		}
-		respond(w, http.StatusCreated, map[string]any{"post": post})
+// repeatedPost is the post a repeated send made, as it stands now (edited, if it was). A key
+// used in another game is refused.
+func repeatedPost(ctx context.Context, q *dbgen.Queries, id, gameID int64) (dbgen.ScenePost, error) {
+	post, err := q.GetScenePostByID(ctx, id)
+	if err != nil {
+		return dbgen.ScenePost{}, repeatedRow("post", err)
 	}
+	if post.GameID != gameID {
+		return dbgen.ScenePost{}, httpErr(http.StatusConflict, "That request was already used at another table.")
+	}
+	return post, nil
 }
 
 // postScene is the scene a post was written in, nil for a post written outside

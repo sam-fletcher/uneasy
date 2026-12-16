@@ -317,6 +317,10 @@ JOIN games g ON g.id = a.game_id
 WHERE a.id = sqlc.arg(asset_id)::BIGINT
 RETURNING *;
 
+-- name: GetSecretByID :one
+-- For a repeated write-secret (move_requests.go), which answers without the text.
+SELECT * FROM secrets WHERE id = $1;
+
 -- name: LockSecretOnAsset :one
 -- The first half of a revision, inside its transaction. FOR UPDATE, because a
 -- grant's foreign-key check holds FOR KEY SHARE on this row until it commits: a

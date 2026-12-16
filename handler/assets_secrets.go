@@ -25,9 +25,17 @@ import (
 // "choose one of your assets that's helping you keep the secret"). Visibility
 // follows a snapshot model — see SECRETS_RULES.md.
 // Body: { text }
+//
+// A request that carries an Idempotency-Key lands once (move_requests.go). A repeat of a write
+// that landed answers 200 with the secret's id and asset but NO text: the page ignores the
+// answer, and a secret revised since the first copy must not be read out of a retry.
 func WriteSecret(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		asset, player, ok := requireAssetOwner(w, r, s.Q)
+		if !ok {
+			return
+		}
+		key, ok := moveKey(w, r)
 		if !ok {
 			return
 		}
@@ -49,13 +57,27 @@ func WriteSecret(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
+		ctx := r.Context()
 		var row *int16
-		if g, err := s.Q.GetGameByID(r.Context(), asset.GameID); err == nil {
+		if g, err := s.Q.GetGameByID(ctx, asset.GameID); err == nil {
 			row = logRow(g)
 		}
-		secret, err := writeSecret(r.Context(), s.Q, manager, *asset, player.ID, body.Text, secretNotice{Row: row})
+		secret, repeat, err := writeSecretOnce(
+			ctx,
+			s,
+			manager,
+			*asset,
+			player.ID,
+			key,
+			body.Text,
+			secretNotice{Row: row},
+		)
 		if err != nil {
-			respondInternalErr(w, r, "could not write secret", err)
+			respondHTTPErr(w, r, err)
+			return
+		}
+		if repeat {
+			respond(w, http.StatusOK, map[string]any{"secret": secret})
 			return
 		}
 
