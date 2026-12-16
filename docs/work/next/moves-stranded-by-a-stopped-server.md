@@ -25,6 +25,13 @@ close of a plan after its choice; what is left is below.)
   Make Introductions have none either, so nobody can finish it. `autoCompleteIfDone` (the retry of a refused
   choice, `withAutoComplete`) is the repair. The list is `plan_closers_guard_test.go`; delete this bullet with its
   last entry.
+- **A duel the old code left at its final roll.** Reachable on `main`: the last bout was committed and the
+  final roll created, then the server stopped, so the roll sits with every die faced, no participants and nobody
+  named to act on it. A review tried every plan and roll route as every player and found no way out: the bout's
+  retry, make-choice and `/complete` all answer 409. #525 stops the state arising (the last bout and its roll are one
+  transaction) but does not repair a duel already in it, as agreed; the "Try the roll again" button cannot help,
+  since the roll has no participants to tap it. A repair would be a sweep that settles a plan's open roll with no
+  participants, or a one-off fix of the rows in a live game.
 - **A stop just after the commit.** The close is whole in the database, but what follows it is not: the festivity a
   duel was nested in is freed (it ignores a resolved duel, and frees itself at the next guest's action), and the
   row state starts the next plan. Loading the page computes the row state (`handler/phases.go`) but broadcasts
