@@ -38,6 +38,31 @@ type queryHook struct {
 	// beforeCtx is before with the context the query was sent on, for a test that
 	// waits to see whether the request is still there.
 	beforeCtx func(ctx context.Context)
+	// inTx hooks the queries of a transaction begun from it too, which are otherwise the
+	// pool's own and never seen.
+	inTx bool
+}
+
+// hookedTx is a transaction whose queries run the hooks of the queryHook that began it.
+type hookedTx struct {
+	pgx.Tx
+
+	hook *queryHook
+}
+
+func (t *hookedTx) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	defer t.hook.hooked(ctx, sql)()
+	return t.Tx.Exec(ctx, sql, args...)
+}
+
+func (t *hookedTx) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	_ = t.hook.hooked(ctx, sql)
+	return t.Tx.Query(ctx, sql, args...)
+}
+
+func (t *hookedTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	defer t.hook.hooked(ctx, sql)()
+	return t.Tx.QueryRow(ctx, sql, args...)
 }
 
 func (q *queryHook) named(sql string) bool { return strings.Contains(sql, "-- name: "+q.name+" ") }
@@ -60,7 +85,13 @@ func (q *queryHook) hooked(ctx context.Context, sql string) (after func()) {
 	return q.after
 }
 
-func (q *queryHook) Begin(ctx context.Context) (pgx.Tx, error) { return q.pool.Begin(ctx) }
+func (q *queryHook) Begin(ctx context.Context) (pgx.Tx, error) {
+	tx, err := q.pool.Begin(ctx)
+	if err != nil || !q.inTx {
+		return tx, err
+	}
+	return &hookedTx{Tx: tx, hook: q}, nil
+}
 
 func (q *queryHook) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 	defer q.hooked(ctx, sql)()

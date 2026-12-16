@@ -52,6 +52,10 @@ type dropOptions struct {
 	timeout, wait time.Duration
 	method, path  string
 	body          string
+	// inTx also stops at queries run inside the move's transactions.
+	inTx bool
+	// header is more header lines for the request, each ending in "\r\n" (an Idempotency-Key).
+	header string
 }
 
 // dropMove serves the real route table over a socket, with the database wrapped so that the
@@ -75,7 +79,7 @@ func dropRequest(
 		reached: make(chan struct{}), dropped: make(chan struct{}), finished: make(chan struct{}),
 	}
 	var once sync.Once
-	hook := &queryHook{pool: h.pool, name: query, beforeCtx: func(ctx context.Context) {
+	hook := &queryHook{pool: h.pool, name: query, inTx: o.inTx, beforeCtx: func(ctx context.Context) {
 		if ready != nil && !ready() {
 			return
 		}
@@ -108,8 +112,8 @@ func dropRequest(
 	require.NoError(t, err)
 	_, err = fmt.Fprintf(conn,
 		"%s %s HTTP/1.1\r\nHost: uneasy\r\nCookie: player_token=%s\r\nContent-Type: application/json\r\n"+
-			"Content-Length: %d\r\nConnection: close\r\n\r\n%s",
-		o.method, o.path, h.tokens[playerIdx], len(o.body), o.body)
+			"%sContent-Length: %d\r\nConnection: close\r\n\r\n%s",
+		o.method, o.path, h.tokens[playerIdx], o.header, len(o.body), o.body)
 	require.NoError(t, err)
 
 	select {
