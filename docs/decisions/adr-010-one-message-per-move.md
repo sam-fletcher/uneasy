@@ -1,6 +1,6 @@
 # ADR-010: One message for each move
 
-**Status:** Accepted by the owner on 2026-12-15. Not built yet: [the build item](../work/next/one-message-for-each-move.md)
+**Status:** Accepted by the owner on 2026-12-15. Built (the rule, chat order and the page); "The likely next step" is not.
 **Date:** 2026-12-15
 
 ## In short
