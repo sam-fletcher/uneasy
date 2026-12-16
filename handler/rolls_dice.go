@@ -125,9 +125,20 @@ func calculateRollResult(
 // the dice, the outcome, the roll's line, the outcome a plan records by itself when
 // the dice land (applyAutoChoiceOnRoll) and the close that follows it. A server
 // that stops, or a step that fails, anywhere in it leaves the roll as it was, still
-// open, so the next ready tap or the duel bout that made it starts again from the
-// start; before, the roll could be settled with its outcome applied to nothing, or
-// applied with the plan never closed. The lock is taken before any write, so two
+// open, and settles nothing. What re-runs it is a ready: this route's repeat of a
+// ready (from any participant: the server accepts it and finds everyone ready) or
+// the next player's. When the failed request was the last ready, every participant is
+// ready, the row waits on nobody, and nothing else would run it, so the page offers
+// "Try the roll again" (lib/rollRetry.ts), which sends that ready again.
+//
+// On `main` the same failure left the roll differently, and a failure after the
+// result was stored stranded it differently: the roll was RESOLVED with its outcome
+// applied to nothing (or applied, the plan never closed), the failed ready answered
+// 500 or 200, and the preparer's make-choice or the retry of a refused choice
+// (autoCompleteIfDone) repaired it. That repair was a button a player could press; the
+// open roll this leaves is not, which is why the retry button exists. A failure before
+// the result was stored (the dice, the roll's own save) stuck `main` the same way, and
+// so did the skipped-leverage path. The lock is taken before any write, so two
 // requests that land the last "ready" at once settle it once: the second finds the
 // roll resolved and says nothing.
 //

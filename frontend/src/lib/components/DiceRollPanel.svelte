@@ -56,6 +56,7 @@
 	import { assetSlot, playerSlot } from '#lib/slotText.js';
 	import { playerName } from './plans/shared';
 	import { aidCommitWouldUnready, rollRosterStatus } from '#lib/rollFooter.js';
+	import { RETRY_AFTER_MS, everyoneReady, offerRetry } from '#lib/rollRetry.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import DieTile from './plans/shared/DieTile.svelte';
 	import FinishedStep from './plans/shared/FinishedStep.svelte';
@@ -282,6 +283,8 @@
 
 	let busy = $state(false);
 	let error = $state('');
+	// A tap of this player's own that was refused with an error (see `retryOffered`).
+	let ownTapFailed = $state(false);
 	const setErr = (e: unknown) => {
 		error = e instanceof Error ? e.message : 'Action failed.';
 	};
@@ -289,10 +292,12 @@
 		if (busy || copy) return;
 		busy = true;
 		error = '';
+		ownTapFailed = false;
 		try {
 			await fn();
 		} catch (e) {
 			setErr(e);
+			ownTapFailed = true;
 		} finally {
 			busy = false;
 		}
@@ -392,6 +397,26 @@
 	const onPass = () => submit(false);
 	const onUnready = () => run(() => setRollReady(roll.id, false));
 
+	// ── a roll that stopped on everyone being ready ───────────────────────────
+	// The last Ready settles the roll in its own request, so "open, every participant ready" lasts
+	// an instant unless that request failed or the server stopped before it finished. Then nobody is
+	// waited on and nothing on the page would settle it: this button sends the Ready again, which
+	// the server accepts from any participant and settles the roll on (lib/rollRetry.ts). It shows at
+	// once after this player's own tap was refused, otherwise after RETRY_AFTER_MS in that state, so
+	// an ordinary roll never flashes it.
+	const stuck = $derived(!copy && everyoneReady(roll, participants));
+	let waitedLong = $state(false);
+	$effect(() => {
+		if (!stuck) {
+			waitedLong = false;
+			return;
+		}
+		const timer = setTimeout(() => (waitedLong = true), RETRY_AFTER_MS);
+		return () => clearTimeout(timer);
+	});
+	const retryOffered = $derived(offerRetry({ stuck, ownTapFailed, waited: waitedLong }));
+	const onTryAgain = () => run(() => setRollReady(roll.id, true));
+
 	// The main button names what it commits. It is the one filled thing in the
 	// step; with nothing drafted it is the pass (or, for the roller, the roll).
 	const mainLabel = $derived.by(() => {
@@ -489,6 +514,13 @@
 			{/each}
 		</div>
 	</div>
+{/snippet}
+
+<!-- The roll stopped on everyone being ready: one tap sends the Ready again (see `retryOffered`). -->
+{#snippet tryAgain()}
+	<button class="action-btn primary" onclick={onTryAgain} disabled={busy}>
+		{busy ? '…' : 'Try the roll again'}
+	</button>
 {/snippet}
 
 {#snippet diceGroups()}
@@ -671,17 +703,29 @@
 							<!-- The roller is the roll's only participant, so their Ready rolls at once and this
 							     is only the moment before the finished line: the busy "…" every button shows
 							     (2026-12-04: "Rolled" goes). -->
-							<button class="action-btn primary" disabled>…</button>
+							{#if retryOffered}
+								{@render tryAgain()}
+							{:else}
+								<button class="action-btn primary" disabled>…</button>
+							{/if}
 						{:else if canCommit}
 							<button class="action-btn primary done-btn active" onclick={onUnready} disabled={busy}>
 								{busy ? '…' : 'Ready ✓ (tap to add dice)'}
 							</button>
+							{#if retryOffered}
+								{@render tryAgain()}
+							{/if}
 						{:else}
 							<!-- Nothing left to add and no copy yet: the roll's ready update reached this tab a moment
 							     before the row state that names the waitee to copy. The busy "…" holds the moment, so
 							     the old disabled "Ready (nothing left to add)" never comes back (DECISIONS, Screen anatomy,
-							     "Done, but you can still change it"). The server readied them and will not undo it. -->
-							<button class="action-btn primary" disabled>…</button>
+							     "Done, but you can still change it"). The server readied them and will not undo it. If
+							     the roll stays open with everyone ready, the settling failed: the button tries it again. -->
+							{#if retryOffered}
+								{@render tryAgain()}
+							{:else}
+								<button class="action-btn primary" disabled>…</button>
+							{/if}
 						{/if}
 					</div>
 				{:else if heldDecisions.length > 0}

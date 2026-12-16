@@ -612,6 +612,55 @@ func devWriteForcedFaces(
 	return "", nil
 }
 
+// DevStickRoll handles POST /api/dev/stick-roll.
+//
+// Leaves an open roll as a failed settling leaves it: every participant ready and the roll still
+// in its leverage stage, unresolved. Nothing settles it, so the table waits on nobody and the
+// page's "Try the roll again" button is what gets it moving. Without this a browser test cannot
+// reach that state, because a server that fails (or stops) mid-settle is not something a spec can
+// do to a real one. The roll is readied the way the real route readies a player (the stored flag
+// and the broadcasts), minus the auto-resolve that would follow.
+//
+// Body: {"roll_id": N}. The roll must be open and in its leverage stage.
+// Mounted only when UNEASY_DEV=1.
+func DevStickRoll(s *db.Store, manager *hub.Manager) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			RollID *int64 `json:"roll_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.RollID == nil {
+			respondErr(w, http.StatusBadRequest, "roll_id required")
+			return
+		}
+		ctx := r.Context()
+		roll, err := s.Q.GetDiceRollByID(ctx, *body.RollID)
+		if err != nil {
+			respondErr(w, http.StatusNotFound, "roll not found")
+			return
+		}
+		if !rollIsOpen(&roll) || roll.Stage != stageLeverage {
+			respondErr(w, http.StatusConflict, "roll is not open in its leverage stage")
+			return
+		}
+		participants, err := s.Q.ListParticipantsByRoll(ctx, roll.ID)
+		if err != nil {
+			respondInternalErr(w, r, "could not list participants", err)
+			return
+		}
+		if err := s.Q.SetAllParticipantsReady(ctx, roll.ID); err != nil {
+			respondInternalErr(w, r, "could not ready participants", err)
+			return
+		}
+		for _, p := range participants {
+			broadcastEvent(manager, roll.GameID, model.EventRollReadyChanged, model.RollReadyChangedPayload{
+				RollID: roll.ID, PlayerID: p.PlayerID, IsReady: true,
+			})
+		}
+		broadcastRowState(ctx, s.Q, manager, roll.GameID)
+		respond(w, http.StatusOK, map[string]any{"roll_id": roll.ID, "participants": len(participants)})
+	}
+}
+
 // DevForceRoll handles POST /api/dev/force-roll.
 //
 // Forces an open dice roll to a chosen outcome, then resolves it through the
