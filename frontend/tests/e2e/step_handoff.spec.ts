@@ -660,9 +660,11 @@ test('the game of an older resync that lands last is not written over the newer 
 // second claimant can tap while the first one's row state, which names their own claim, is still on its way:
 // the socket lags the requests by more than a round trip, so their own read of the war answers first.
 //
-// Twice: once as it falls when the page has just opened (the take comes while the load's own reads are still going
-// out, so the panel's first read of the war may land on either side of it), and once with that first read held
-// until the first take is in, so that the panel's war has lost the claim the row state on the page still names.
+// Twice. The first is #506's case: the same two takes on a page that has settled (`visitTable` waits for every
+// read the table makes, the panel's first read of the war included, so that read is in before the first take).
+// It once also failed for a take that came while the load's reads were still out, and no longer can. The second
+// holds the panel's first read until the first take is in, so that the panel's war has lost the claim the row
+// state on the page still names: it is the one that pins `warOnScreen`.
 for (const afterFirstTake of [false, true]) {
 	test(`two claimants taking their spoils inside one socket lag: the war, then the next step${afterFirstTake ? ', the panel’s first read after the first take' : ''}`, async ({
 		browser,
