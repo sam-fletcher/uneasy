@@ -151,6 +151,7 @@ func Mount(r chi.Router, cfg RouteConfig) {
 				r.Post("/dev/seed", DevSeed(store))
 				r.Post("/dev/advance-row", DevAdvanceRow(store, manager))
 				r.Post("/dev/force-roll", DevForceRoll(store, manager))
+				r.Post("/dev/stick-roll", DevStickRoll(store, manager))
 				r.Post("/dev/crown", DevCrown(store, manager))
 				r.Post("/dev/take-asset", DevTakeAsset(store, manager))
 				r.Post("/dev/tear-marginalia", DevTearMarginalia(store, manager))

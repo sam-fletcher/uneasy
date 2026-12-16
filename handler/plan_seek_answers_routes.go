@@ -646,6 +646,12 @@ func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 			}
 			sa.DeclareTruthDone++
 			sa.DeclaredTruths = append(sa.DeclaredTruths, text)
+			// The line and the event are part of the move: the truth can be the last step
+			// of the plan, which closes in this transaction, and its "resolved" line must
+			// follow this one, as it always has.
+			saLog(ctx, tx, plan, model.SeverityDefault,
+				fmt.Sprintf("%s declared a truth: %s", demandActor(ctx, tx.Q, plan, plan.PreparerID), curlyQuote(text)))
+			broadcastEvent(tx.Manager, plan.GameID, model.EventTruthDeclared, model.TruthDeclaredPayload{Truth: truth})
 			return nil
 		})
 		if err != nil {
@@ -653,9 +659,6 @@ func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		saLog(ctx, deps, plan, model.SeverityDefault,
-			fmt.Sprintf("%s declared a truth: %s", demandActor(ctx, deps.Q, plan, plan.PreparerID), curlyQuote(text)))
-		broadcastEvent(deps.Manager, plan.GameID, model.EventTruthDeclared, model.TruthDeclaredPayload{Truth: truth})
 		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID})
 	}
 }
@@ -865,22 +868,23 @@ func saAnswerQuestionHandler(deps *PlanDeps) http.HandlerFunc {
 			sa.PendingQuestion = nil
 			sa.CurrentAskVetoedTargetID = 0
 			sa.AskQuestionDone++
+			// The answer can be the plan's last step, which closes it in this transaction:
+			// its line and events are part of the move, so the "resolved" line follows them.
+			saLog(ctx, tx, plan, model.SeverityDefault, fmt.Sprintf("%s asked %s: %s — they answered: %s",
+				demandActor(ctx, tx.Q, plan, plan.PreparerID), playerDisplayName(ctx, tx.Q, player.ID),
+				curlyQuote(q.Question), curlyQuote(answer)))
+			broadcastEvent(tx.Manager, plan.GameID, model.EventTruthDeclared, model.TruthDeclaredPayload{Truth: truth})
+			// The answer advances the preparer's sub-flow (ask_question_done++, pending
+			// cleared). Nudge non-actors to refetch the plan, since broadcastRowState
+			// alone won't refresh resolution_data on their clients.
+			broadcastEvent(tx.Manager, plan.GameID, model.EventPlanChoiceApplied,
+				model.PlanChoiceAppliedPayload{PlanID: plan.ID})
 			return nil
 		})
 		if err != nil {
 			respondHTTPErr(w, r, err)
 			return
 		}
-
-		saLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf("%s asked %s: %s — they answered: %s",
-			demandActor(ctx, deps.Q, plan, plan.PreparerID), playerDisplayName(ctx, deps.Q, player.ID),
-			curlyQuote(q.Question), curlyQuote(answer)))
-		broadcastEvent(deps.Manager, plan.GameID, model.EventTruthDeclared, model.TruthDeclaredPayload{Truth: truth})
-		// The answer advances the preparer's sub-flow (ask_question_done++, pending
-		// cleared). Nudge non-actors to refetch the plan, since broadcastRowState
-		// alone won't refresh resolution_data on their clients.
-		broadcastEvent(deps.Manager, plan.GameID, model.EventPlanChoiceApplied,
-			model.PlanChoiceAppliedPayload{PlanID: plan.ID})
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID})
 	}

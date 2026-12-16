@@ -196,7 +196,7 @@ func mdDemandLeverageHandler(deps *PlanDeps) http.HandlerFunc {
 			respondInternalErr(w, r, "could not update ready state", err)
 			return
 		}
-		if err := maybeAutoResolve(ctx, w, r, deps.Q, deps.Manager, &roll); err != nil {
+		if err := maybeAutoResolve(ctx, deps.Q, deps.Manager, &roll); err != nil {
 			respondInternalErr(w, r, "could not auto-resolve roll", err)
 			return
 		}
@@ -337,7 +337,7 @@ func mdDemandRetargetHandler(deps *PlanDeps) http.HandlerFunc {
 				respondInternalErr(w, r, "could not update ready state", err)
 				return
 			}
-			if err := maybeAutoResolve(ctx, w, r, deps.Q, deps.Manager, &roll); err != nil {
+			if err := maybeAutoResolve(ctx, deps.Q, deps.Manager, &roll); err != nil {
 				respondInternalErr(w, r, "could not auto-resolve roll", err)
 				return
 			}

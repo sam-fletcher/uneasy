@@ -290,7 +290,16 @@ func MakeChoice(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// winner took more stakes than the budget allowed, Exchange Courtiers forfeited and
 		// traded at once, a mar's rumor or counter-propaganda plan was made twice.
 		deps := &PlanDeps{Store: s, Manager: manager}
-		resData, locked, err := makeChoiceLocked(ctx, deps, h, plan.ID, player, rollPtr, body.Result, body.Choices)
+		resData, locked, closed, err := makeChoiceLocked(
+			ctx,
+			deps,
+			h,
+			plan.ID,
+			player,
+			rollPtr,
+			body.Result,
+			body.Choices,
+		)
 		if err != nil {
 			respondChoiceErr(w, r, deps, plan.ID, err)
 			return
@@ -298,21 +307,17 @@ func MakeChoice(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		plan = &locked
 
 		// When the choice leaves nothing further to decide, plans that opt into
-		// auto-completion (Exchange Courtiers) resolve themselves here rather than
-		// waiting on a separate "Complete plan" click — finalize already fans out
-		// the resolved + row-state events, so other clients refetch.
-		resolved, err := maybeAutoComplete(ctx, s.Q, manager, h, plan, &resData, body.Result)
-		if err != nil {
-			respondInternalErr(w, r, "could not auto-complete plan", err)
-			return
-		}
+		// auto-completion (Exchange Courtiers) resolved themselves in the choice's own
+		// transaction (closeIfDone), so there is no "Complete plan" click to wait on and
+		// no moment between the choice and the close for a stopped server to strand.
+		resolved := closed != nil
 
 		// make-choice can mutate shared resolution state that other players are
 		// watching (e.g. the duel's phase flips to 'done' once the winner claims
 		// stakes). Only the acting client gets this HTTP response, so nudge
 		// everyone else to refetch the plan — otherwise their panel stays on the
 		// pre-choice "waiting" state until a manual page refresh. Skip when we
-		// auto-resolved: the resolved broadcast above already triggers a refetch.
+		// auto-resolved: the resolved broadcast already triggers a refetch.
 		if !resolved {
 			broadcastEvent(manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
 				PlanID: plan.ID,
@@ -331,7 +336,9 @@ func MakeChoice(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 // makeChoiceLocked makes a plan's make/mar choice under the plan's row lock: the checks that
 // guard it, the picks as the plan's record, and the plan's effects (ApplyChoice), all through
-// the transaction and saved with it. It returns the plan's state and row as saved.
+// the transaction and saved with it. A plan that owes nothing after the choice is closed in
+// the same transaction (updatePlanLockedClosing). It returns the plan's state and row as
+// saved, and the closed plan (nil while it is still open).
 func makeChoiceLocked(
 	ctx context.Context,
 	deps *PlanDeps,
@@ -341,35 +348,69 @@ func makeChoiceLocked(
 	roll *dbgen.DiceRoll,
 	result string,
 	choices []string,
-) (saved ResolutionData, plan dbgen.Plan, err error) {
-	err = updatePlanLocked(ctx, deps, planID, func(tx *PlanDeps, lp *dbgen.Plan, rd *ResolutionData) error {
-		if rd.ChoiceAutoApplied {
-			return errChoiceAutoApplied
-		}
-		if choiceAlreadyMade(h, rd) {
-			return errChoiceAlreadyMade
-		}
-		// A take the victim has not answered holds the row on them (await_take_consent): a choice
-		// made around it would leave their answer to a request nothing waits for, and an Agree
-		// that could only be refused.
-		if rd.SpreadRumors != nil && rd.SpreadRumors.PendingTakeConsent != nil {
-			return errTakeConsentOpen
-		}
-		if gErr := choiceGateErr(ctx, tx.Q, h, lp, player, rd, roll, result); gErr != nil {
-			return gErr
-		}
-		rd.ChoiceSubmitted = true
-		rd.MakeMarChoices = make([]Choice, len(choices))
-		for i, opt := range choices {
-			rd.MakeMarChoices[i] = Choice{Option: opt}
-		}
-		if err := h.ApplyChoice(ctx, tx, lp, rd, choices, result); err != nil {
-			return err
-		}
-		saved, plan = *rd, *lp
-		return nil
-	})
-	return saved, plan, err
+) (saved ResolutionData, plan dbgen.Plan, closed *dbgen.Plan, err error) {
+	closed, err = updatePlanLockedClosing(
+		ctx,
+		deps,
+		planID,
+		func(tx *PlanDeps, lp *dbgen.Plan, rd *ResolutionData) error {
+			if rd.ChoiceAutoApplied {
+				return errChoiceAutoApplied
+			}
+			if choiceAlreadyMade(h, rd) {
+				return errChoiceAlreadyMade
+			}
+			// A take the victim has not answered holds the row on them (await_take_consent): a choice
+			// made around it would leave their answer to a request nothing waits for, and an Agree
+			// that could only be refused.
+			if rd.SpreadRumors != nil && rd.SpreadRumors.PendingTakeConsent != nil {
+				return errTakeConsentOpen
+			}
+			if gErr := choiceGateErr(ctx, tx.Q, h, lp, player, rd, roll, result); gErr != nil {
+				return gErr
+			}
+			rd.ChoiceSubmitted = true
+			rd.MakeMarChoices = make([]Choice, len(choices))
+			for i, opt := range choices {
+				rd.MakeMarChoices[i] = Choice{Option: opt}
+			}
+			if err := h.ApplyChoice(ctx, tx, lp, rd, choices, result); err != nil {
+				return err
+			}
+			saved, plan = *rd, *lp
+			return nil
+		},
+	)
+	if errors.Is(err, errPlanNotResolving) {
+		err = refusalOfAClosedChoice(ctx, deps, h, planID, err)
+	}
+	return saved, plan, closed, err
+}
+
+// refusalOfAClosedChoice words the refusal of a choice sent to a plan that is no longer resolving. When
+// the plan closed BECAUSE its choice was made (the move that made it closed the plan in the same
+// transaction: a duel's claim, Exchange Courtiers' choice), the second choice is refused as the plan
+// always refused it, "already chosen" (or "applied automatically"), not as a plan in the wrong status.
+// Any other reason the plan is no longer resolving keeps its own words (notResolving).
+func refusalOfAClosedChoice(
+	ctx context.Context,
+	deps *PlanDeps,
+	h PlanHandler,
+	planID int64,
+	notResolving error,
+) error {
+	plan, err := deps.Q.GetPlanByID(ctx, planID)
+	if err != nil || plan.Status != model.PlanResolved {
+		return notResolving
+	}
+	rd := loadResolutionData(plan.ResolutionData)
+	switch {
+	case rd.ChoiceAutoApplied:
+		return errChoiceAutoApplied
+	case choiceAlreadyMade(h, &rd):
+		return errChoiceAlreadyMade
+	}
+	return notResolving
 }
 
 // checkChoiceMatchesRoll refuses a make-choice the plan's roll cannot back: there
@@ -430,11 +471,12 @@ func choiceAlreadyMade(h PlanHandler, rd *ResolutionData) bool {
 // respondChoiceErr answers a choice that failed under the plan's lock: a refusal that is
 // an *httpError says so, anything else is a 500.
 //
-// A choice refused as already made first closes the plan if nothing is owed: a server that
-// stopped between the choice's save and the plan's close (maybeAutoComplete, a separate
-// step) leaves a plan whose choice is made and which nobody can finish, and the retry the
-// player's next tap sends is the only thing that comes back to it. A bare 409 would leave it
-// stranded. If that close fails the answer is a 500, so the client retries.
+// A choice refused as already made first closes the plan if nothing is owed. It is the
+// repair for a plan stranded before the close moved into the choice's own transaction
+// (closeIfDone): a server that stopped between the choice's save and the plan's close left
+// a plan whose choice is made and which nobody can finish, and the retry the player's next
+// tap sends is the only thing that comes back to it. A bare 409 would leave it stranded.
+// If that close fails the answer is a 500, so the client retries.
 func respondChoiceErr(w http.ResponseWriter, r *http.Request, deps *PlanDeps, planID int64, err error) {
 	if errors.Is(err, errChoiceAlreadyMade) {
 		if cerr := autoCompleteIfDone(r.Context(), deps.Q, deps.Manager, planID); cerr != nil {
@@ -666,6 +708,16 @@ func announcePlanResolved(
 	// Owed to the table whatever became of the request (see announceStoredResolution);
 	// the callers that store the result themselves reach it directly.
 	ctx = context.WithoutCancel(ctx)
+	broadcastPlanResolved(manager, plan, result)
+	// A duel a festivity spawned strips its players, and the festivity sits paused
+	// on it until now: refresh the festivity's answers and clear the pending duel.
+	handOffFromDuel(ctx, q, manager, plan)
+	EmitPlanResolved(ctx, q, manager, plan, result)
+}
+
+// broadcastPlanResolved sends the plan.resolved event. The event carries "" for a
+// fizzled plan, to match its NULL result column, so a live client and a reload agree.
+func broadcastPlanResolved(manager *hub.Manager, plan dbgen.Plan, result string) {
 	eventResult := result
 	if result == fizzledOutcome {
 		eventResult = ""
@@ -674,16 +726,109 @@ func announcePlanResolved(
 		PlanID: plan.ID,
 		Result: eventResult,
 	})
-	// A duel a festivity spawned strips its players, and the festivity sits paused
-	// on it until now: refresh the festivity's answers and clear the pending duel.
-	if plan.PlanType == model.PlanProposeDuel {
-		if err := hfFestivityAfterDuel(ctx, q, manager, plan); err != nil {
-			loggerFromContext(ctx).WarnContext(ctx,
-				"could not refresh the festivity a duel resolved inside",
-				"duel_plan_id", plan.ID, "err", err)
-		}
+}
+
+// handOffFromDuel frees the festivity a resolved duel was nested in: a duel strips
+// its players, and the festivity sits paused on it until the duel resolves. It opens
+// a transaction of its own that locks the festivity (hfFestivityAfterDuel), so it
+// runs after the duel's close has committed, never inside it: the duel's
+// transaction would hold the duel's lock while taking the festivity's.
+func handOffFromDuel(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan dbgen.Plan) {
+	if plan.PlanType != model.PlanProposeDuel {
+		return
 	}
-	EmitPlanResolved(ctx, q, manager, plan, result)
+	if err := hfFestivityAfterDuel(ctx, q, manager, plan); err != nil {
+		loggerFromContext(ctx).WarnContext(ctx,
+			"could not refresh the festivity a duel resolved inside",
+			"duel_plan_id", plan.ID, "err", err)
+	}
+}
+
+// readyToAutoComplete is the test every auto-completion makes: the handler opts in
+// (AutoCompleter) and what it owes is paid (CanComplete), and there is an outcome to
+// store. A still-owed sub-step (CanComplete error) just means "not ready to resolve
+// yet", not a failure — the actor finishes via the plan's sub-step route, which
+// comes back here once it lands on the terminal phase.
+func readyToAutoComplete(
+	h PlanHandler, plan *dbgen.Plan, resData *ResolutionData, resultStr string,
+) bool {
+	ac, ok := h.(AutoCompleter)
+	if !ok || !ac.AutoCompleteAfterChoice(plan, resData) || resultStr == "" {
+		return false
+	}
+	return h.CanComplete(plan, resData) == nil
+}
+
+// choiceSettled reports whether the plan's make/mar choice is behind it. A plan that
+// has not had its choice made owes more than its sub-steps (CanComplete passes
+// vacuously before any pick is committed), so it is never resolved on the strength
+// of a pre-roll or pre-choice route. A plan that records its outcome itself when
+// the dice land has no choice to wait for: its own CanComplete is the whole gate.
+func choiceSettled(h PlanHandler, resData *ResolutionData) bool {
+	_, selfRecording := h.(AutoApplyChoiceOnRoll)
+	return selfRecording || resData.ChoicesCommitted()
+}
+
+// closeIfDone closes the plan inside the move's own transaction when it owes
+// nothing, and reports the plan it closed (nil when it is still open). It is the
+// close autoCompleteIfDone makes after the fact, decided on the locked row the move
+// has just saved. plan and resData are the locked row and the state just saved.
+func closeIfDone(
+	ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, resData *ResolutionData,
+) (*dbgen.Plan, error) {
+	h, ok := GetHandler(plan.PlanType)
+	if !ok || !choiceSettled(h, resData) {
+		return nil, nil
+	}
+	return closeInTx(ctx, tx, h, plan, resData, planResultString(ctx, tx.Q, plan))
+}
+
+// closeInTx closes a resolving plan that readyToAutoComplete passes, through the
+// move's transaction: the result, the plan.resolved event and the "resolved" line
+// (with its scene's end), all held until the commit. It returns the plan as closed,
+// or nil when the plan is not ready or another request closed it first.
+//
+// What waits for the commit is afterPlanClosed's: the festivity a duel was nested in
+// (its own transaction, so a lock the duel's does not hold) and the row state (which
+// starts the next plan). The "Next: …" in the line is read from the wait state as this
+// transaction sees it: the duel is resolved, so the festivity it paused is no longer
+// suspended (planSuspendedByNested), and its waitees do not read the pending-duel id the
+// hand-off clears, so the line is the one the old order produced.
+func closeInTx(
+	ctx context.Context, tx *PlanDeps, h PlanHandler, plan *dbgen.Plan, resData *ResolutionData, resultStr string,
+) (*dbgen.Plan, error) {
+	if !readyToAutoComplete(h, plan, resData, resultStr) {
+		return nil, nil
+	}
+	closed, err := setPlanResultIfResolving(ctx, tx.Q, dbgen.SetPlanResultIfResolvingParams{
+		ID: plan.ID, Result: storedPlanResult(resultStr),
+	})
+	if err != nil || !closed {
+		return nil, err
+	}
+	refreshed, err := tx.Q.GetPlanByID(ctx, plan.ID)
+	if err != nil {
+		return nil, fmt.Errorf("reload the closed plan: %w", err)
+	}
+	*plan = refreshed
+	broadcastPlanResolved(tx.Manager, refreshed, resultStr)
+	EmitPlanResolved(ctx, tx.Q, tx.Manager, refreshed, resultStr)
+	return &refreshed, nil
+}
+
+// afterPlanClosed is what a close that committed still owes the table: free the
+// festivity a duel was nested in, then send the row state (it starts the next plan).
+// It runs on a context that outlives the request, as every announcement after a store
+// does: the plan is closed whether or not the player is still connected.
+//
+// If the server stops between the commit and this, the plan is whole in the database
+// (resolved, its line posted) and the table learns of it on its next fetch; a festivity
+// is left naming a duel that has resolved, which its own checks and panel ignore
+// (hfNestedDuelInProgress); the next plan starts at the next row-state broadcast.
+func afterPlanClosed(ctx context.Context, deps *PlanDeps, closed *dbgen.Plan) {
+	ctx = context.WithoutCancel(ctx)
+	handOffFromDuel(ctx, deps.Q, deps.Manager, *closed)
+	broadcastRowState(ctx, deps.Q, deps.Manager, closed.GameID)
 }
 
 // maybeAutoComplete resolves a plan in place when its handler opts into
@@ -697,18 +842,8 @@ func maybeAutoComplete(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager,
 	h PlanHandler, plan *dbgen.Plan, resData *ResolutionData, resultStr string,
 ) (bool, error) {
-	ac, ok := h.(AutoCompleter)
-	if !ok || !ac.AutoCompleteAfterChoice(plan, resData) {
+	if !readyToAutoComplete(h, plan, resData, resultStr) {
 		return false, nil
-	}
-	if resultStr == "" {
-		return false, nil
-	}
-	// A still-owed sub-step (CanComplete error) just means "not ready to resolve
-	// yet", not a failure — the actor finishes via the plan's sub-step route,
-	// which calls back here once it lands on the terminal phase.
-	if h.CanComplete(plan, resData) != nil {
-		return false, nil //nolint:nilerr // not-ready sub-step, not an error
 	}
 	return finalizePlanResolution(ctx, q, manager, plan, resultStr)
 }
@@ -737,12 +872,7 @@ func autoCompleteIfDone(ctx context.Context, q *dbgen.Queries, manager *hub.Mana
 		return nil
 	}
 	resData := loadResolutionData(plan.ResolutionData)
-	// A plan that has not had its make/mar choice made owes more than its sub-steps
-	// (CanComplete passes vacuously before any pick is committed), so never resolve
-	// it on the strength of a pre-roll or pre-choice route.
-	// (A plan that records its outcome itself when the dice land has no choice to
-	// wait for; its own CanComplete is the whole gate.)
-	if _, selfRecording := h.(AutoApplyChoiceOnRoll); !selfRecording && !resData.ChoicesCommitted() {
+	if !choiceSettled(h, &resData) {
 		return nil
 	}
 	_, err = maybeAutoComplete(ctx, q, manager, h, &plan, &resData, planResultString(ctx, q, &plan))
@@ -751,11 +881,17 @@ func autoCompleteIfDone(ctx context.Context, q *dbgen.Queries, manager *hub.Mana
 
 // withAutoComplete wraps a plan's extra routes so that a route which succeeded and
 // left nothing owed resolves the plan on the spot — for the plans (Spread
-// Propaganda, Spread Rumors, Seek Answers) whose every post-choice step is a
-// sub-flow route, so "the last step landed" is not one place but any of them. The
-// route's own response is written first; the resolution reaches everyone by the
-// resolved broadcast and the plan's "resolved" line. Plans with an embedded scene
-// do NOT use this: they stay open until the players have finished playing it out.
+// Propaganda, Spread Rumors) whose every post-choice step is a sub-flow route, so
+// "the last step landed" is not one place but any of them. The route's own response is
+// written first; the resolution reaches everyone by the resolved broadcast and the
+// plan's "resolved" line. Plans with an embedded scene do NOT use this: they stay open
+// until the players have finished playing it out.
+//
+// This is the close after the move, in a step of its own, which a stopped server can
+// strand. A route that runs in updatePlanLocked already closed the plan in its own
+// transaction (closeIfDone) and this finds it resolved; Spread Propaganda's and Spread
+// Rumors' routes not yet moved onto the lock (docs/work/next/plan-state-routes-double-tap-unlocked.md,
+// step 2) still depend on it. It goes with the last of them.
 func withAutoComplete(deps *PlanDeps, routes map[string]http.HandlerFunc) map[string]http.HandlerFunc {
 	out := make(map[string]http.HandlerFunc, len(routes))
 	for name, next := range routes {
@@ -822,51 +958,53 @@ func applyForcedChoice(
 // applyAutoChoiceOnRoll records a resolved roll's outcome automatically for
 // plans that opt in via AutoApplyChoiceOnRoll — those whose post-roll
 // make-choice carries no decision (the outcome is fixed by the dice). It mirrors
-// the MakeChoice handler's ApplyChoice → save → maybe-auto-complete tail, minus
-// the option-pick budget (there are no options). It is a no-op for rolls not
-// tied to such a plan, and — because the handler's ApplyChoice is idempotent —
-// safe to call even if the outcome was already applied.
+// the MakeChoice handler's ApplyChoice → save → close tail, minus the option-pick
+// budget (there are no options). It is a no-op for rolls not tied to such a plan,
+// and — because the handler's ApplyChoice is idempotent — safe to call even if the
+// outcome was already applied.
 //
-// Called from finalizeRoll so the result is recorded server-side the moment the
+// It runs in the roll's transaction (deps is on it; finalizeRoll and the duel's last
+// bout both hand it theirs), so the dice, the outcome applied to the plan, the saved
+// state and the close are one commit, and the plan row is locked here as everywhere
+// (a second lock of a row the transaction already holds is no wait). It returns the
+// plan if this closed it, for the caller to announce after the commit.
+//
+// Called from settleRoll so the result is recorded server-side the moment the
 // dice land, rather than waiting for the actor to open the page and click "pass"
 // (which would stall the async play-by-post sub-flow on a no-op gate).
 func applyAutoChoiceOnRoll(
-	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, roll *dbgen.DiceRoll,
-) error {
+	ctx context.Context, deps *PlanDeps, roll *dbgen.DiceRoll,
+) (*dbgen.Plan, error) {
 	if roll.PlanID == nil || roll.Outcome == nil {
-		return nil
+		return nil, nil
 	}
-	plan, err := q.GetPlanByID(ctx, *roll.PlanID)
+	plan, err := deps.Q.LockPlanForUpdate(ctx, *roll.PlanID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if plan.Status != model.PlanResolving {
-		return nil
+		return nil, nil
 	}
 	h, ok := GetHandler(plan.PlanType)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	resData := loadResolutionData(plan.ResolutionData)
-	deps := &PlanDeps{Store: &db.Store{Q: q}, Manager: manager}
 
 	if applier, ok := h.(AutoApplyChoiceOnRoll); ok && applier.AutoApplyChoiceOnRoll() {
 		if err := h.ApplyChoice(ctx, deps, &plan, &resData, nil, *roll.Outcome); err != nil {
-			return err
+			return nil, err
 		}
 	} else if applied, err := applyForcedChoice(ctx, deps, h, &plan, &resData, roll); err != nil {
-		return err
+		return nil, err
 	} else if !applied {
-		return nil
+		return nil, nil
 	}
-	if err := saveResolutionData(ctx, q, plan.ID, resData); err != nil {
-		return err
+	if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
+		return nil, err
 	}
 	// A decision-free outcome can leave the plan terminally finished (e.g. a plan
-	// with no post-choice sub-flow); auto-complete if so. Plans with sub-steps
+	// with no post-choice sub-flow); close it if so. Plans with sub-steps
 	// (Propose Decree) fail CanComplete here, so this is a safe no-op for them.
-	if _, err := maybeAutoComplete(ctx, q, manager, h, &plan, &resData, *roll.Outcome); err != nil {
-		return err
-	}
-	return nil
+	return closeInTx(ctx, deps, h, &plan, &resData, *roll.Outcome)
 }

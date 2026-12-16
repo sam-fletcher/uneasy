@@ -120,6 +120,15 @@ describe('rollCopyOf: whose screen a plan roll draws as a copy', () => {
 		expect(rollCopyOf(args({ heading: headingFor(QUIN, []) }))).toBeNull();
 	});
 
+	it('is null once every participant is ready: nothing waits on anyone, so each keeps their own screen', () => {
+		const everyone = args({
+			participants: [part(ACTOR, true), part(OTTO, true), part(PIA, true), part(QUIN, true, 'interfere')],
+		});
+		expect(rollCopyOf(everyone)).toBeNull();
+		// even with a stale heading still naming someone to copy
+		expect(rollCopyOf({ ...everyone, heading: headingFor(QUIN, [OTTO]) })).toBeNull();
+	});
+
 	it('never copies a player who is not in the roll', () => {
 		expect(rollCopyOf(args({ participants: [part(ACTOR, true), part(QUIN, true, 'interfere')] }))).toBeNull();
 	});

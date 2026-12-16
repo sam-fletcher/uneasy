@@ -91,6 +91,15 @@ var heldSiteExempt = map[string]string{
 		"transaction. Its callers are the sites",
 	"plan_lock.go:updatePlanLocked": "a wrapper (heldWrappers): the plan-row-locked transaction for the routes " +
 		"one player can overlap with themselves. Its callers are the sites",
+	"plan_lock.go:updatePlanLockedClosing": "a wrapper (heldWrappers): updatePlanLocked that says which plan its " +
+		"move closed. Its callers are the sites",
+	"plan_lock.go:lockAndUpdatePlan": "a wrapper (heldWrappers): the one transaction under updatePlanLocked and " +
+		"castPlanRoll. Its callers are the sites",
+	"rolls_dice.go:finalizeRoll": "called by every route that can leave a roll with everyone ready (ready, " +
+		"leverage, the vote's skip, a demand winner's choice) after its own announcements, and by the duel's last " +
+		"bout, which is a site of its own. It holds a roll's settling in one transaction; " +
+		"TestCloseInOneTransaction_ARollAndTheOutcomeItAppliesAreOneMove forces it to roll back and checks " +
+		"nothing is announced, and TestCloseInOneTransaction_TwoRequestsSettleARollOnce that it commits once",
 }
 
 // heldSiteNotYetCovered are the sites that predate this guard and have no case yet. The reason
@@ -152,6 +161,7 @@ const heldSiteNotYetCoveredCount = 31
 // wrapper called through another helper is not seen, so add the helper here too.
 var heldWrappers = map[string]bool{
 	"hfRunLocked": true, "commitStepFive": true, "updatePlanLocked": true, "castPlanRoll": true,
+	"updatePlanLockedClosing": true, "lockAndUpdatePlan": true,
 }
 
 // calleeName is the name a call expression calls, or "" for anything but a plain or

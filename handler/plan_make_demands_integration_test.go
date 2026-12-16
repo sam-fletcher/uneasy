@@ -516,7 +516,7 @@ func seedResolvingDemand(
 	// would leave these tests exercising a state the server never produces.
 	resolvedRoll, err := q.GetDiceRollByPlanID(ctx, &demand.ID)
 	require.NoError(t, err)
-	require.NoError(t, applyAutoChoiceOnRoll(ctx, q, hub.NewManager(), &resolvedRoll))
+	require.NoError(t, applyAutoChoiceOnRollQ(ctx, q, hub.NewManager(), &resolvedRoll))
 
 	// Re-fetch the demand so callers see the updated status/targeted_plan_id.
 	reloaded, err := q.GetPlanByID(ctx, demand.ID)

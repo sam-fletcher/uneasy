@@ -278,8 +278,6 @@ func runAutoUnreadySweep(
 // auto-resolve a roll nobody has actually committed to.
 func maybeAutoResolve(
 	ctx context.Context,
-	w http.ResponseWriter,
-	r *http.Request,
 	q *dbgen.Queries,
 	manager *hub.Manager,
 	roll *dbgen.DiceRoll,
@@ -296,7 +294,7 @@ func maybeAutoResolve(
 			return nil
 		}
 	}
-	return finalizeRoll(ctx, w, r, q, manager, roll)
+	return finalizeRoll(ctx, q, manager, roll)
 }
 
 // leveragePlan is what entering the leverage stage will do, read before anything is
@@ -338,8 +336,6 @@ func planLeverageAdvance(ctx context.Context, q *dbgen.Queries, roll *dbgen.Dice
 // log, resolve), then runs maybeAutoResolve. lp comes from planLeverageAdvance.
 func advanceToLeverage(
 	ctx context.Context,
-	w http.ResponseWriter,
-	r *http.Request,
 	q *dbgen.Queries,
 	manager *hub.Manager,
 	roll *dbgen.DiceRoll,
@@ -367,7 +363,7 @@ func advanceToLeverage(
 		EmitRollSkipLeverage(ctx, q, manager, roll)
 	}
 
-	return maybeAutoResolve(ctx, w, r, q, manager, roll)
+	return maybeAutoResolve(ctx, q, manager, roll)
 }
 
 // postCommitSweeps runs the auto-unready / auto-ready sweeps and triggers
@@ -375,8 +371,6 @@ func advanceToLeverage(
 // commit (asset leverage or banked-die spend).
 func postCommitSweeps(
 	ctx context.Context,
-	w http.ResponseWriter,
-	r *http.Request,
 	q *dbgen.Queries,
 	manager *hub.Manager,
 	roll *dbgen.DiceRoll,
@@ -393,7 +387,7 @@ func postCommitSweeps(
 	// recompute the unready acting set. Redundant with finalizeRoll's own
 	// broadcast if maybeAutoResolve below fully resolves the roll — harmless.
 	broadcastRowState(ctx, q, manager, roll.GameID)
-	return maybeAutoResolve(ctx, w, r, q, manager, roll)
+	return maybeAutoResolve(ctx, q, manager, roll)
 }
 
 // commitDie is the shared tail of LeverageRoll and UseBankedDie. The source
@@ -440,7 +434,7 @@ func commitDie(
 		Die:            die,
 	})
 	EmitRollCommit(ctx, q, manager, roll, player, isInterference, leveraged)
-	if err := postCommitSweeps(ctx, w, r, q, manager, roll, player.ID, isInterference); err != nil {
+	if err := postCommitSweeps(ctx, q, manager, roll, player.ID, isInterference); err != nil {
 		respondInternalErr(w, r, "could not run sweeps", err)
 		return dbgen.DiceRollDice{}, false
 	}

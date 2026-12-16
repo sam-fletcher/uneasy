@@ -10,6 +10,7 @@
 
 import type { Asset, BankedDie, DiceRoll, RollParticipant } from '#lib/api/index.js';
 import type { StepHeading } from '#lib/stepHeading.js';
+import { everyoneReady } from '#lib/rollRetry.js';
 
 /** Whether `playerID` could still add a die to the roll. Assets are public to every viewer, so those
  *  are known for anyone. Banked dice are private (`GET /tables/:id/banked-dice` lists only the
@@ -66,6 +67,10 @@ export function rollRosterStatus(
  *  `await_dice_roll` row: the vote's screen is already the roller's for everyone, and the Shake-Up's
  *  roll is ShakeUpView's own copy.
  *
+ *  A roll with every participant ready is nobody's to watch: nothing waits on anyone, so there is no
+ *  first waitee to copy, and a roll left that way (its settling failed) gives each participant their
+ *  own screen, whose button tries the roll again (lib/rollRetry.ts).
+ *
  *  `heading` is the open step's heading the roll draws (null while a takeover holds the heading, which
  *  means the roll isn't the open step). */
 export function rollCopyOf(args: {
@@ -79,6 +84,7 @@ export function rollCopyOf(args: {
 }): number | null {
 	const { roll, rowKind, heading, participants, viewerID, assets, bankedDice } = args;
 	if (!roll || roll.is_shake_up || roll.stage !== 'leverage' || rowKind !== 'await_dice_roll') return null;
+	if (everyoneReady(roll, participants)) return null;
 	const copyOf = heading?.watching ? heading.copyOf : null;
 	if (copyOf == null || !participants.some((p) => p.player_id === copyOf)) return null;
 	const me = participants.find((p) => p.player_id === viewerID);

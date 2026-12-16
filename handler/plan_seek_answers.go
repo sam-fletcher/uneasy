@@ -257,7 +257,9 @@ func (saHandler) MaxChoices(_ string, rollResult, _ int16) int {
 }
 
 func (saHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
-	return withAutoComplete(deps, map[string]http.HandlerFunc{
+	// Every route is one locked move (updatePlanLocked) that closes the plan in its own
+	// transaction when it was the last step, so none needs withAutoComplete's close after it.
+	return map[string]http.HandlerFunc{
 		"seek-cast-roll":    saCastRollHandler(deps),
 		"break-resource":    saBreakResourceHandler(deps),
 		"reveal-secret":     saRevealSecretHandler(deps),
@@ -266,15 +268,15 @@ func (saHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
 		"veto-question":     saVetoQuestionHandler(deps),
 		"answer-question":   saAnswerQuestionHandler(deps),
 		"seek-forfeit-step": saForfeitStepHandler(deps),
-	})
+	}
 }
 
 // AutoCompleteAfterChoice resolves the plan the moment its last step lands
 // (CanComplete holds it until every committed pick is performed or forfeited).
 // Seek Answers has no embedded scene to play out, and the follow scene is a separate step
 // after resolution, so the preparer's "Complete plan" click only agreed to what the
-// server had already checked (design principle 3). Every extra route
-// is wrapped (withAutoComplete), since the last step can be any of them.
+// server had already checked (design principle 3). The last step can be any extra route,
+// so each closes the plan in its own transaction when it leaves nothing owed (closeIfDone).
 func (saHandler) AutoCompleteAfterChoice(_ *dbgen.Plan, _ *ResolutionData) bool {
 	return true
 }
