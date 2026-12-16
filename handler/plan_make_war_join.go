@@ -126,7 +126,7 @@ func mwJoinHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		if war.Status != warStatusActive {
-			respondErr(w, http.StatusConflict, "war is no longer active")
+			respondErr(w, http.StatusConflict, mwWarOverMsg)
 			return
 		}
 		if _, err := deps.Q.GetWarParticipant(ctx, dbgen.GetWarParticipantParams{
@@ -379,7 +379,7 @@ func mwJoinDuringDelayVote(
 			return fmt.Errorf("load war: %w", err)
 		}
 		if current.Status != warStatusActive {
-			return httpErr(http.StatusConflict, "war is no longer active")
+			return httpErr(http.StatusConflict, mwWarOverMsg)
 		}
 		game, err := q.GetGameByID(ctx, plan.GameID)
 		if err != nil {

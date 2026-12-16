@@ -80,7 +80,7 @@ func mwPayBattleCostHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		if war.Status != warStatusActive {
-			respondErr(w, http.StatusConflict, "war is no longer active")
+			respondErr(w, http.StatusConflict, mwWarOverMsg)
 			return
 		}
 		// One transaction under the war's lock (mwPayBattleCostInTx): the checks and the
@@ -175,7 +175,7 @@ func mwPayBattleCostInTx(
 		return dbgen.Game{}, fmt.Errorf("lock war: %w", err)
 	}
 	if locked.Status != warStatusActive {
-		return dbgen.Game{}, mwPayRefusalError("war is no longer active")
+		return dbgen.Game{}, mwPayRefusalError(mwWarOverMsg)
 	}
 	game, err := q.GetGameByID(ctx, plan.GameID)
 	if err != nil {
@@ -215,9 +215,10 @@ func mwPayBattleCostInTx(
 	}
 
 	// A break that destroys the payer's last live asset must be their surrender (RULINGS,
-	// Make War, owner 2026-12-02). Counted under the lock, so a plan that took another of
-	// their assets while the form was open is seen here, and no other payment can change it
-	// before this one commits.
+	// Make War, owner 2026-12-02). Counted under this war's lock, so a plan that took another
+	// of their assets while the form was open is seen here, and no other payment in this war
+	// can change it before this one commits. The assets are read without their own locks: a
+	// plan or another war's payment moving or tearing one in between is not seen.
 	if choice == gamepkg.WarCostBreakAsset && !surrender {
 		live, err := mwLiveAssets(ctx, q, player.ID)
 		if err != nil {

@@ -800,13 +800,13 @@ const lockWarForPayment = `-- name: LockWarForPayment :one
 SELECT id, game_id, origin_plan_id, status, started_at_row, ended_at_row, end_reason, created_at FROM wars WHERE id = $1 FOR NO KEY UPDATE
 `
 
-// Returns the war as it stands under the lock. Serialises a cost-of-battle payment with the
-// other writers of the same war's ledger, so what the payment checks (who is next, whether
-// this break leaves the payer with nothing) and what it does (the break, its ledger row, a
-// surrender it carries) are one step, and two taps of the button pay once.
+// Returns the war as it stands under the lock. Serialises a move in a war under way (paying
+// the cost of battle, proposing peace, voting on it, taking a surrendered asset) with the
+// other writers of the same war's ledger, so what a move checks (who is next, whether the
+// war is still on) and what it writes are one step, and two taps of a button move once.
 // FOR NO KEY UPDATE, not FOR UPDATE: it conflicts with itself and with LockWarForJoin's
 // FOR UPDATE, but not with the KEY SHARE an insert referencing the war takes, so the
-// payment's own ledger row and a post in the game go through. Never lock the games row for
+// move's own ledger row and a post in the game go through. Never lock the games row for
 // this: that blocks every post and secret insert in the game.
 func (q *Queries) LockWarForPayment(ctx context.Context, id int64) (War, error) {
 	row := q.db.QueryRow(ctx, lockWarForPayment, id)
