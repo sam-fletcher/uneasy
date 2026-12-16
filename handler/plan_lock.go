@@ -72,6 +72,9 @@ func updatePlanLockedClosing(
 // closeRule says how a locked move closes its plan.
 type closeRule struct {
 	never bool // a cast: it only makes the roll the rest of the plan waits on
+	// pendingToo is for a move that may also be made before the plan starts resolving
+	// (a Make Demands winner settling its aim), so it never closes it either.
+	pendingToo bool
 	// outcome, when set, is for a move that itself ends the plan, with no roll and no choice
 	// for closeIfDone to read: an accepted fair trade makes (closeRule{outcome: makeOutcome}),
 	// a declined counter-rumor fizzles (no result is stored). Nothing else is tested.
@@ -81,8 +84,11 @@ type closeRule struct {
 var (
 	// closeIfOwed closes the plan when the move leaves it owing nothing (closeIfDone).
 	closeIfOwed = closeRule{}
-	// neverClose is for a cast, which can never finish a plan.
+	// neverClose is for a move that can never finish a plan: a cast, or a demand's
+	// leverage, which changes the roll the plan has yet to resolve.
 	neverClose = closeRule{never: true}
+	// neverCloseEvenPending is neverClose for a plan that is pending or resolving.
+	neverCloseEvenPending = closeRule{pendingToo: true}
 )
 
 // lockAndUpdatePlan is the body of both.
@@ -99,7 +105,7 @@ func lockAndUpdatePlan(
 		if err != nil {
 			return fmt.Errorf("lock plan: %w", err)
 		}
-		if plan.Status != model.PlanResolving {
+		if plan.Status != model.PlanResolving && (!rule.pendingToo || plan.Status != model.PlanPending) {
 			return errPlanNotResolving
 		}
 		resData := loadResolutionData(plan.ResolutionData)
@@ -110,7 +116,7 @@ func lockAndUpdatePlan(
 			return err
 		}
 		switch {
-		case rule.never:
+		case rule.never || rule.pendingToo:
 			return nil
 		case rule.outcome != "":
 			closed, err = storeCloseInTx(ctx, tx, &plan, rule.outcome)

@@ -3,8 +3,10 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	dbgen "uneasy/db/gen"
@@ -22,15 +24,19 @@ import (
 // The target preparer's own leverage of their own assets is separately blocked
 // while a control_leverage winner exists (see handler/rolls.go LeverageRoll).
 //
-// This call is the winner's FINALIZE signal: each successful call flips the
-// plan's demand_leverage_finalized flag, after which the winner stops blocking
-// the roll and readies normally (so the roll can auto-resolve). An empty
-// asset_ids list is valid and meaningful — it leverages none of the preparer's
-// assets, deliberately guaranteeing the roll's failure per the rulebook. Until
-// this fires, the winner is seeded unready and excluded from the auto-ready
-// sweeps (see rolls_stage.go), so the roll cannot resolve without them.
+// This call is the winner's FINALIZE signal: it flips the plan's
+// demand_leverage_finalized flag, after which the winner stops blocking the roll
+// and readies normally (so the roll can auto-resolve). An empty asset_ids list is
+// valid and meaningful — it leverages none of the preparer's assets, deliberately
+// guaranteeing the roll's failure per the rulebook. Until this fires, the winner is
+// seeded unready and excluded from the auto-ready sweeps (see rolls_stage.go), so
+// the roll cannot resolve without them.
 //
-//nolint:gocognit,funlen // leverage rights handoff to demand winner
+// The decision is made once (RULINGS, Make Demands; book p.67): the same set sent
+// again answers 200 and writes nothing, and any other set is refused.
+//
+// The checks that can change, the dice, the assets, the log line and the flag are
+// one commit under the target plan's lock, with the assets locked after it.
 func mdDemandLeverageHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := requirePlanAccess(w, r, deps.Q)
@@ -47,6 +53,7 @@ func mdDemandLeverageHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
+		// A resolved demand's winners never change, so they are read before the lock.
 		_, winners, err := DemandWinnersForTargetPlan(ctx, deps.Q, plan)
 		if err != nil {
 			respondInternalErr(w, r, "could not load demand winners", err)
@@ -73,16 +80,6 @@ func mdDemandLeverageHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		roll, err := deps.Q.GetDiceRollByPlanID(ctx, &plan.ID)
-		if err != nil {
-			respondLookup(r.Context(), w, err, http.StatusConflict, "target plan has no open roll")
-			return
-		}
-		if !rollIsOpen(&roll) {
-			respondErr(w, http.StatusConflict, "roll is already resolved")
-			return
-		}
-
 		var body struct {
 			AssetIDs []int64 `json:"asset_ids"`
 		}
@@ -90,119 +87,27 @@ func mdDemandLeverageHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
 			return
 		}
-
-		existingDice, err := deps.Q.ListDiceByRoll(ctx, roll.ID)
+		players, err := deps.Q.GetPlayersByGame(ctx, plan.GameID)
 		if err != nil {
-			respondInternalErr(w, r, "could not list dice", err)
+			respondReadFailed(ctx, w, "could not load the players", err)
 			return
 		}
-		committed := map[int64]struct{}{}
-		for _, d := range existingDice {
-			if d.LeveragedAssetID != nil {
-				committed[*d.LeveragedAssetID] = struct{}{}
-			}
-		}
+		ctx = withKnownPlayers(ctx, players...)
 
-		// Every named asset in one query. asset_ids is client-supplied, so the
-		// GetAssetByID this replaces made the round-trip count the caller's
-		// choice; the writes below stay per-asset, but the reads no longer do.
-		// SetAssetLeveraged only touches is_leveraged, which nothing here reads,
-		// so the prefetched rows can't go stale mid-loop.
-		assetRows, err := deps.Q.ListAssetsByIDs(ctx, body.AssetIDs)
-		if err != nil {
-			respondInternalErr(w, r, "could not load assets", err)
+		var roll dbgen.DiceRoll
+		_, err = lockAndUpdatePlan(ctx, deps, plan.ID, neverClose,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				var lockedErr error
+				roll, lockedErr = mdSettleLeverage(ctx, tx, locked, resData, player.ID, body.AssetIDs)
+				return lockedErr
+			})
+		if err != nil && !errors.Is(err, errMdAlreadySettled) {
+			respondHTTPErr(w, r, err)
 			return
 		}
-		assetByID := make(map[int64]dbgen.Asset, len(assetRows))
-		for _, a := range assetRows {
-			assetByID[a.ID] = a
-		}
-
-		var leveragedNames []string
-		for _, assetID := range body.AssetIDs {
-			asset, found := assetByID[assetID]
-			if !found {
-				respondErr(w, http.StatusNotFound, fmt.Sprintf("asset %d not found", assetID))
-				return
-			}
-			if asset.OwnerID != plan.PreparerID {
-				respondErr(w, http.StatusForbidden,
-					fmt.Sprintf("asset %d does not belong to the target preparer", assetID))
-				return
-			}
-			if asset.IsDestroyed {
-				respondErr(w, http.StatusConflict, fmt.Sprintf("asset %d is destroyed", assetID))
-				return
-			}
-			if _, dup := committed[assetID]; dup {
-				continue
-			}
-			if err := deps.Q.SetAssetLeveraged(ctx, dbgen.SetAssetLeveragedParams{
-				ID: assetID, IsLeveraged: true,
-			}); err != nil {
-				respondInternalErr(w, r, "could not leverage asset", err)
-				return
-			}
-			// Target preparer's own dice would not be interference; these are
-			// added on their behalf by the demand winner, so keep non-interference.
-			if _, err := deps.Q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
-				RollID:           roll.ID,
-				PlayerID:         plan.PreparerID,
-				IsInterference:   plan.PreparerID != roll.ActorID,
-				LeveragedAssetID: &assetID,
-			}); err != nil {
-				respondInternalErr(w, r, "could not add leverage die", err)
-				return
-			}
-			leveragedNames = append(leveragedNames, assetMark(asset.ID, asset.Name))
-			committed[assetID] = struct{}{}
-		}
-
-		broadcastEvent(ctx, deps.Manager, plan.GameID, demandEventLeverageSet, map[string]any{
-			"plan_id":   plan.ID,
-			"roll_id":   roll.ID,
-			"asset_ids": body.AssetIDs,
-			"player_id": player.ID,
-		})
-
-		// The demand winner is spending the target's own assets against them — a
-		// pointed, dramatic move worth narrating in the log.
-		if len(leveragedNames) > 0 {
-			mdLog(ctx, deps, plan, model.SeverityImportant, fmt.Sprintf(
-				"Holding the reins of %s's plan, %s forced %s into the roll against them.",
-				playerDisplayName(ctx, deps.Q, plan.PreparerID),
-				playerDisplayName(ctx, deps.Q, player.ID),
-				strings.Join(leveragedNames, ", ")))
-		} else {
-			// Leveraging none is a deliberate move (guaranteeing failure), so it
-			// gets its own log line rather than passing silently.
-			mdLog(ctx, deps, plan, model.SeverityImportant, fmt.Sprintf(
-				"Holding the reins of %s's plan, %s leveraged none of their assets — leaving the roll to fail.",
-				playerDisplayName(ctx, deps.Q, plan.PreparerID),
-				playerDisplayName(ctx, deps.Q, player.ID)))
-		}
-
-		// Finalize: flip the plan's flag so the winner stops blocking the roll,
-		// then let them ready normally and resolve if everyone else is in. Done
-		// after the leverage writes above so the gate clears only once their
-		// decision is locked in.
-		resData := loadResolutionData(plan.ResolutionData)
-		resData.DemandLeverageFinalized = true
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not finalize demand leverage", err)
-			return
-		}
-		if err := runAutoReadySweep(ctx, deps.Q, deps.Manager, &roll, player.ID); err != nil {
-			respondInternalErr(w, r, "could not update ready state", err)
-			return
-		}
-		if err := maybeAutoResolve(ctx, deps.Q, deps.Manager, &roll); err != nil {
-			respondInternalErr(w, r, "could not auto-resolve roll", err)
-			return
-		}
-		// Clears the AwaitDemandLeverage row-state gate even when the roll didn't
-		// resolve yet (the winner kept their own dice in hand).
-		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
+		// An exact repeat does this too: it finishes what a stop after the first
+		// commit left undone.
+		mdReleaseRoll(ctx, deps, plan.GameID, &roll, player.ID)
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":   plan.ID,
@@ -210,6 +115,163 @@ func mdDemandLeverageHandler(deps *PlanDeps) http.HandlerFunc {
 			"asset_ids": body.AssetIDs,
 		})
 	}
+}
+
+// errMdAlreadySettled is how a locked move says the request only repeats the decision
+// already stored: nothing is written, and the answer is 200.
+var errMdAlreadySettled = errors.New("this decision is already stored")
+
+// mdLeverageSettledMsg is the 409 for a second, different leverage decision.
+const mdLeverageSettledMsg = "the leverage decision on this roll is already settled"
+
+// mdSettleLeverage is the control_leverage winner's decision, on the locked plan: it
+// puts the named assets of the preparer's on the plan's roll, posts the line and marks
+// the decision made. It returns the roll, and errMdAlreadySettled for a repeat.
+func mdSettleLeverage(
+	ctx context.Context,
+	tx *PlanDeps,
+	plan *dbgen.Plan,
+	resData *ResolutionData,
+	winnerID int64,
+	assetIDs []int64,
+) (dbgen.DiceRoll, error) {
+	roll, err := tx.Q.GetDiceRollByPlanID(ctx, &plan.ID)
+	if err != nil {
+		return roll, lookupErr(ctx, err, http.StatusConflict, "target plan has no open roll")
+	}
+	dice, err := tx.Q.ListDiceByRoll(ctx, roll.ID)
+	if err != nil {
+		return roll, fmt.Errorf("list dice: %w", err)
+	}
+	// What is already on the roll from the preparer's retinue. While a control_leverage
+	// winner exists the preparer cannot leverage their own, so this is the winner's.
+	var onRoll []int64
+	for _, d := range dice {
+		if d.PlayerID == plan.PreparerID && d.LeveragedAssetID != nil {
+			onRoll = append(onRoll, *d.LeveragedAssetID)
+		}
+	}
+	// Settled is asked before the assets are looked at: a repeat names assets that are
+	// leveraged now, and must not be refused for it.
+	if resData.DemandLeverageFinalized {
+		if !slices.Equal(sortedSet(assetIDs), sortedSet(onRoll)) {
+			return roll, httpErr(http.StatusConflict, mdLeverageSettledMsg)
+		}
+		return roll, errMdAlreadySettled
+	}
+	if !rollIsOpen(&roll) {
+		return roll, httpErr(http.StatusConflict, "roll is already resolved")
+	}
+
+	// The named assets and those already on the roll, locked in one query (by id).
+	rows, err := tx.Q.LockAssetsByIDs(ctx, sortedSet(append(slices.Clone(assetIDs), onRoll...)))
+	if err != nil {
+		return roll, fmt.Errorf("lock assets: %w", err)
+	}
+	assetByID := make(map[int64]dbgen.Asset, len(rows))
+	for _, a := range rows {
+		assetByID[a.ID] = a
+	}
+	var add []dbgen.Asset
+	for _, id := range sortedSet(assetIDs) {
+		asset, found := assetByID[id]
+		switch {
+		case !found:
+			return roll, httpErr(http.StatusNotFound, fmt.Sprintf("asset %d not found", id))
+		case asset.OwnerID != plan.PreparerID:
+			return roll, httpErr(http.StatusForbidden,
+				fmt.Sprintf("asset %d does not belong to the target preparer", id))
+		case asset.IsDestroyed:
+			return roll, httpErr(http.StatusConflict, fmt.Sprintf("asset %d is destroyed", id))
+		case slices.Contains(onRoll, id):
+		case asset.IsLeveraged:
+			// Only a non-leveraged asset gives a die (book p.19), as on the roll's own
+			// leverage route.
+			return roll, httpErr(http.StatusConflict, asset.Name+" is already leveraged")
+		default:
+			add = append(add, asset)
+		}
+	}
+
+	for _, asset := range add {
+		if err := tx.Q.SetAssetLeveraged(ctx, dbgen.SetAssetLeveragedParams{
+			ID: asset.ID, IsLeveraged: true,
+		}); err != nil {
+			return roll, fmt.Errorf("leverage asset: %w", err)
+		}
+		// Target preparer's own dice would not be interference; these are
+		// added on their behalf by the demand winner, so keep non-interference.
+		if _, err := tx.Q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
+			RollID:           roll.ID,
+			PlayerID:         plan.PreparerID,
+			IsInterference:   plan.PreparerID != roll.ActorID,
+			LeveragedAssetID: &asset.ID,
+		}); err != nil {
+			return roll, fmt.Errorf("add leverage die: %w", err)
+		}
+	}
+	resData.DemandLeverageFinalized = true
+
+	broadcastEvent(ctx, tx.Manager, plan.GameID, demandEventLeverageSet, map[string]any{
+		"plan_id":   plan.ID,
+		"roll_id":   roll.ID,
+		"asset_ids": assetIDs,
+		"player_id": winnerID,
+	})
+	var names []string
+	for _, id := range sortedSet(append(slices.Clone(assetIDs), onRoll...)) {
+		asset := assetByID[id]
+		names = append(names, assetMark(asset.ID, asset.Name))
+	}
+	mdLogLeverage(ctx, tx, plan, winnerID, names)
+	return roll, nil
+}
+
+// mdLogLeverage narrates the control_leverage winner's decision.
+func mdLogLeverage(ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, winnerID int64, names []string) {
+	// The demand winner is spending the target's own assets against them — a
+	// pointed, dramatic move worth narrating in the log.
+	if len(names) > 0 {
+		mdLog(ctx, tx, plan, model.SeverityImportant, fmt.Sprintf(
+			"Holding the reins of %s's plan, %s forced %s into the roll against them.",
+			playerDisplayName(ctx, tx.Q, plan.PreparerID),
+			playerDisplayName(ctx, tx.Q, winnerID),
+			strings.Join(names, ", ")))
+	} else {
+		// Leveraging none is a deliberate move (guaranteeing failure), so it
+		// gets its own log line rather than passing silently.
+		mdLog(ctx, tx, plan, model.SeverityImportant, fmt.Sprintf(
+			"Holding the reins of %s's plan, %s leveraged none of their assets — leaving the roll to fail.",
+			playerDisplayName(ctx, tx.Q, plan.PreparerID),
+			playerDisplayName(ctx, tx.Q, winnerID)))
+	}
+}
+
+// sortedSet returns ids sorted, each once.
+func sortedSet(ids []int64) []int64 {
+	out := slices.Clone(ids)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// mdReleaseRoll is what follows a winner's committed decision: the roll they were
+// holding may ready them and resolve, and the row state is sent. The decision is in, so
+// nothing here fails the request: a failure is logged, and the winner's Ready button
+// still works. It runs on a context that outlives the request. roll is nil when there is
+// none for the winner to hold.
+func mdReleaseRoll(ctx context.Context, deps *PlanDeps, gameID int64, roll *dbgen.DiceRoll, winnerID int64) {
+	ctx = context.WithoutCancel(ctx)
+	if roll != nil && rollIsOpen(roll) {
+		if err := runAutoReadySweep(ctx, deps.Q, deps.Manager, roll, winnerID); err != nil {
+			logFailure(ctx, "could not update ready state", err, "roll_id", roll.ID)
+		}
+		if err := maybeAutoResolve(ctx, deps.Q, deps.Manager, roll); err != nil {
+			logFailure(ctx, "could not auto-resolve roll", err, "roll_id", roll.ID)
+		}
+	}
+	// Clears the Make Demands row-state gate even when the roll didn't resolve yet (the
+	// winner kept their own dice in hand, or there is no roll).
+	broadcastRowState(ctx, deps.Q, deps.Manager, gameID)
 }
 
 // ── demand-retarget (Stage 4) ────────────────────────────────────────────────
@@ -230,6 +292,11 @@ func mdDemandLeverageHandler(deps *PlanDeps) http.HandlerFunc {
 // real choice ("keep OR change"), and a kept target is indistinguishable from an
 // untouched one — without a finalize the roll could auto-resolve the window shut
 // before the winner ever acted (audit D5).
+//
+// Once stored, the same call again ("keep" after a keep, or the aim the plan
+// already has) answers 200 and writes nothing; a different call that is still
+// allowed is a new decision. The checks that can change, the aim, the flag and the line are one commit
+// under the target plan's lock, pending plan or resolving.
 func mdDemandRetargetHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := requirePlanAccess(w, r, deps.Q)
@@ -241,7 +308,7 @@ func mdDemandRetargetHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		if plan.Status != model.PlanPending && plan.Status != model.PlanResolving {
-			respondErr(w, http.StatusConflict, "target plan has already resolved")
+			respondErr(w, http.StatusConflict, mdRetargetResolvedMsg)
 			return
 		}
 
@@ -260,91 +327,56 @@ func mdDemandRetargetHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, http.StatusForbidden, "only the keep_or_change_target winner may retarget")
 			return
 		}
-		if !mdRetargetOpen(ctx, w, deps.Q, plan, winnerID) {
+		if !demandCanRetarget(plan.PlanType) {
+			respondErr(w, http.StatusConflict,
+				"keep_or_change_target is inert on this plan: it has no aim a demand could change")
 			return
 		}
 
-		// Block retarget once the roll has been RESOLVED — stakes are locked then.
-		// "No roll yet" is not an error and not a closed window: the status guard
-		// above admits PlanPending, which by definition has no roll, and 7 of the
-		// 10 legal target types create no roll in OnResolve at all — two never
-		// (Clandestinely Liaise, Host Festivity) and five from a later extra route
-		// (Propose Duel, Chronicle Histories, Make Introductions, Seek Answers,
-		// Exchange Courtiers). Treating the empty result as an internal error made
-		// this route 500 for exactly the window the winner would act in (audit D2).
-		roll, errRoll := deps.Q.GetDiceRollByPlanID(ctx, &plan.ID)
-		haveRoll := errRoll == nil
-		if haveRoll && !rollIsOpen(&roll) {
-			respondErr(w, http.StatusConflict, "target plan's roll has already resolved")
-			return
-		}
-
-		var body struct {
-			// Keep is the explicit "leave the target exactly where it is" call —
-			// a legitimate outcome the rules name, and the reason this route needs
-			// a finalize signal at all.
-			Keep           bool   `json:"keep"`
-			TargetPlayerID *int64 `json:"target_player_id"`
-			TargetAssetID  *int64 `json:"target_asset_id"`
-			// PartnerPeerID is the new partner's meeting peer, which a Clandestinely
-			// Liaise re-aim must name: a liaison is a meeting between two specific peers.
-			PartnerPeerID *int64 `json:"partner_peer_id"`
-		}
+		var body mdAim
 		if err = json.NewDecoder(r.Body).Decode(&body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
 			return
 		}
 
+		call := aimCall{aim: body, callerID: player.ID, winnerID: winnerID}
 		if !body.Keep {
-			if !mdApplyRetarget(w, r, deps, plan, body.TargetPlayerID, body.TargetAssetID, body.PartnerPeerID) {
+			if call.invalid, call.duelInitiative, err = mdPrejudgeAim(ctx, deps.Q, plan, body); err != nil {
+				respondInternalErr(w, r, "could not check the new target", err)
 				return
 			}
 		}
-
-		// Finalize: flip the plan's flag so the winner stops blocking the roll.
-		// Done after the target write above so the gate clears only once their
-		// decision is locked in — the same ordering /demand-leverage uses.
-		// Reload: the re-aim above may itself have rewritten resolution_data (a duel's
-		// initiative), and saving the copy loaded at the top of the request would undo it.
-		fresh, err := deps.Q.GetPlanByID(ctx, plan.ID)
+		players, err := deps.Q.GetPlayersByGame(ctx, plan.GameID)
 		if err != nil {
-			respondInternalErr(w, r, "could not reload plan", err)
+			respondReadFailed(ctx, w, "could not load the players", err)
 			return
 		}
-		resData := loadResolutionData(fresh.ResolutionData)
-		resData.DemandRetargetFinalized = true
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not finalize demand retarget", err)
+		ctx = withKnownPlayers(ctx, players...)
+
+		var roll *dbgen.DiceRoll
+		_, err = lockAndUpdatePlan(ctx, deps, plan.ID, neverCloseEvenPending,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				var lockedErr error
+				roll, lockedErr = mdSettleAim(ctx, tx, locked, resData, call)
+				return lockedErr
+			})
+		switch {
+		case errors.Is(err, errPlanNotResolving):
+			respondErr(w, http.StatusConflict, mdRetargetResolvedMsg)
+			return
+		case err != nil && !errors.Is(err, errMdAlreadySettled):
+			respondHTTPErr(w, r, err)
 			return
 		}
-
-		broadcastEvent(ctx, deps.Manager, plan.GameID, demandEventRetargeted, map[string]any{
-			"plan_id":          plan.ID,
-			"kept":             body.Keep,
-			"target_player_id": body.TargetPlayerID,
-			"target_asset_id":  body.TargetAssetID,
-			"player_id":        player.ID,
-		})
-
-		mdLogRetarget(ctx, deps, plan, player.ID, body.Keep, body.TargetPlayerID, body.PartnerPeerID)
 
 		// Release the roll the winner was holding open, then let it resolve if
 		// everyone else is in. Skipped for a target with no preparer-owned roll:
 		// such a winner was never seeded as a blocker, and on a Propose Duel the
 		// roll carries no participant rows at all (audit D7).
-		if haveRoll && mdTargetHasPreparerRoll(plan.PlanType) {
-			if err := runAutoReadySweep(ctx, deps.Q, deps.Manager, &roll, player.ID); err != nil {
-				respondInternalErr(w, r, "could not update ready state", err)
-				return
-			}
-			if err := maybeAutoResolve(ctx, deps.Q, deps.Manager, &roll); err != nil {
-				respondInternalErr(w, r, "could not auto-resolve roll", err)
-				return
-			}
+		if !mdTargetHasPreparerRoll(plan.PlanType) {
+			roll = nil
 		}
-		// Clears the AwaitDemandRetarget row-state gate even when the roll didn't
-		// resolve yet (or never existed).
-		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
+		mdReleaseRoll(ctx, deps, plan.GameID, roll, player.ID)
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":          plan.ID,
@@ -353,6 +385,135 @@ func mdDemandRetargetHandler(deps *PlanDeps) http.HandlerFunc {
 			"target_asset_id":  body.TargetAssetID,
 		})
 	}
+}
+
+// aimCall is one demand-retarget call, with what was judged before the plan's lock.
+type aimCall struct {
+	aim                mdAim
+	callerID, winnerID int64
+	// invalid is why the preparation rules refuse the new aim (nil: they don't).
+	invalid error
+	// duelInitiative is who would declare first against a duel's new opponent.
+	duelInitiative *int64
+}
+
+// mdPrejudgeAim judges a new aim before the plan's lock: the preparation rules read
+// assets, players and what the plan declared when it was prepared, none of which the
+// plan's lock protects. A refusal is returned apart from a failed read, to be answered
+// under the lock, because a repeat of an aim already stored is answered 200 even if the
+// rules would now refuse it.
+func mdPrejudgeAim(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, aim mdAim,
+) (invalid error, duelInitiative *int64, err error) {
+	if invalid, err = mdJudgeAim(ctx, q, plan, aim); err != nil {
+		return nil, nil, err
+	}
+	// A duel computed who declares first when it started resolving, from the
+	// opponent it then had. Ranks cannot change while a plan resolves.
+	if invalid == nil && plan.PlanType == model.PlanProposeDuel && aim.TargetPlayerID != nil {
+		init, initErr := pduelInitiativeHolder(ctx, q, plan, *aim.TargetPlayerID)
+		if initErr != nil {
+			return nil, nil, fmt.Errorf("recompute duel initiative: %w", initErr)
+		}
+		duelInitiative = &init
+	}
+	return invalid, duelInitiative, nil
+}
+
+// mdSettleAim is the keep_or_change_target winner's decision, on the locked plan: it
+// writes the new aim (none for a keep), posts the line and marks the decision made. It
+// returns the plan's roll, nil when it has none, and errMdAlreadySettled for a repeat.
+func mdSettleAim(
+	ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, resData *ResolutionData, call aimCall,
+) (*dbgen.DiceRoll, error) {
+	var roll *dbgen.DiceRoll
+	found, rollErr := tx.Q.GetDiceRollByPlanID(ctx, &plan.ID)
+	switch {
+	case rollErr == nil:
+		roll = &found
+	case !isNoRows(rollErr):
+		// "No roll yet" is not an error and not a closed window: the status guard
+		// admits a pending plan, which by definition has no roll, and 7 of the 10
+		// legal target types create no roll in OnResolve at all (audit D2).
+		return nil, fmt.Errorf("read the plan's roll: %w", rollErr)
+	}
+	body := call.aim
+	if body.repeats(plan, resData) {
+		return roll, errMdAlreadySettled
+	}
+	if err := mdRetargetOpen(ctx, tx.Q, plan, resData, call.winnerID); err != nil {
+		return roll, err
+	}
+	// Stakes are locked once the roll has resolved.
+	if roll != nil && !rollIsOpen(roll) {
+		return roll, httpErr(http.StatusConflict, "target plan's roll has already resolved")
+	}
+	if !body.Keep {
+		if err := mdMoveAim(ctx, tx.Q, plan, resData, call); err != nil {
+			return roll, err
+		}
+	}
+	resData.DemandRetargetFinalized = true
+	resData.DemandRetargetKept = body.Keep
+
+	broadcastEvent(ctx, tx.Manager, plan.GameID, demandEventRetargeted, map[string]any{
+		"plan_id":          plan.ID,
+		"kept":             body.Keep,
+		"target_player_id": body.TargetPlayerID,
+		"target_asset_id":  body.TargetAssetID,
+		"player_id":        call.callerID,
+	})
+	mdLogRetarget(ctx, tx, plan, call.callerID, body.Keep, body.TargetPlayerID, body.PartnerPeerID)
+	return roll, nil
+}
+
+// mdMoveAim writes a call's new aim on the locked plan, if the plan can take it now.
+func mdMoveAim(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, resData *ResolutionData, call aimCall,
+) error {
+	if plan.PlanType == model.PlanClandestinelyLiaise {
+		if err := mdLiaiseReaimAllowed(ctx, q, plan, resData); err != nil {
+			return err
+		}
+	}
+	if call.invalid != nil {
+		return call.invalid
+	}
+	return mdWriteAim(ctx, q, plan, resData, call.aim, call.duelInitiative)
+}
+
+// mdRetargetResolvedMsg is the 409 for a call that comes after the plan has resolved.
+const mdRetargetResolvedMsg = "target plan has already resolved"
+
+// mdAim is demand-retarget's request body.
+type mdAim struct {
+	// Keep is the explicit "leave the target exactly where it is" call —
+	// a legitimate outcome the rules name, and the reason this route needs
+	// a finalize signal at all.
+	Keep           bool   `json:"keep"`
+	TargetPlayerID *int64 `json:"target_player_id"`
+	TargetAssetID  *int64 `json:"target_asset_id"`
+	// PartnerPeerID is the new partner's meeting peer, which a Clandestinely
+	// Liaise re-aim must name: a liaison is a meeting between two specific peers.
+	PartnerPeerID *int64 `json:"partner_peer_id"`
+}
+
+// repeats reports whether the call is the decision already stored: a keep after a
+// keep, or the aim the plan already has.
+func (a mdAim) repeats(plan *dbgen.Plan, resData *ResolutionData) bool {
+	if !resData.DemandRetargetFinalized {
+		return false
+	}
+	if a.Keep {
+		return resData.DemandRetargetKept
+	}
+	if !sameID(a.TargetPlayerID, plan.TargetPlayerID) || !sameID(a.TargetAssetID, plan.TargetAssetID) {
+		return false
+	}
+	if plan.PlanType != model.PlanClandestinelyLiaise {
+		return true
+	}
+	return resData.Liaise != nil && sameID(a.PartnerPeerID, resData.Liaise.PartnerPeerID)
 }
 
 // mdLogRetarget narrates both branches: "the demand changed nothing" is itself a
@@ -385,48 +546,38 @@ func mdLogRetarget(
 	mdLog(ctx, deps, plan, model.SeverityImportant, msg)
 }
 
-// mdRetargetOpen reports whether the keep_or_change_target route may act on plan
-// right now, writing a 409 when it may not. The option is live only on the plans
-// that have a "who" (principle 9); on every other plan it is a plain dud. A duel
-// or liaison settles its aim before its first step, then the route closes: once
-// stakes are down, who the opponent is can no longer change. (A preparer who won
-// the option and never finalized keeps re-aiming freely until the first step.)
+// mdRetargetOpen reports, as an error to answer with, whether the
+// keep_or_change_target option may still change anything on the locked plan (nil:
+// it may). The option is live only on the plans that have a "who" (principle 9,
+// demandCanRetarget). A duel or liaison settles its aim before its first step, then
+// the route closes: once stakes are down, who the opponent is can no longer change.
+// (A preparer who won the option and never finalized keeps re-aiming freely until
+// the first step.)
 func mdRetargetOpen(
 	ctx context.Context,
-	w http.ResponseWriter,
 	q *dbgen.Queries,
 	plan *dbgen.Plan,
+	resData *ResolutionData,
 	winnerID int64,
-) bool {
-	if !demandCanRetarget(plan.PlanType) {
-		respondErr(
-			w,
-			http.StatusConflict,
-			"keep_or_change_target is inert on this plan: it has no aim a demand could change",
-		)
-		return false
+) error {
+	if !demandAimSettlesFirst(plan.PlanType) {
+		return nil
 	}
-	if demandAimSettlesFirst(plan.PlanType) {
-		rd := loadResolutionData(plan.ResolutionData)
-		locked, err := demandAimLocked(ctx, q, plan, &rd)
-		if err != nil {
-			respondLookup(ctx, w, err, http.StatusConflict, "could not check the plan's aim")
-			return false
-		}
-		if locked || (rd.DemandRetargetFinalized && winnerID != plan.PreparerID) {
-			respondErr(w, http.StatusConflict, "this plan's aim is already settled")
-			return false
-		}
+	locked, err := demandAimLocked(ctx, q, plan, resData)
+	if err != nil {
+		return fmt.Errorf("check the plan's aim: %w", err)
 	}
-	return true
+	if locked || (resData.DemandRetargetFinalized && winnerID != plan.PreparerID) {
+		return httpErr(http.StatusConflict, "this plan's aim is already settled")
+	}
+	return nil
 }
 
-// mdApplyRetarget re-validates and persists a re-aimed target plan's
-// target_player_id / target_asset_id. It runs the target plan type's own
+// mdJudgeAim re-validates a re-aimed target plan. It runs the target plan type's own
 // ValidatePreparation with the proposed values, standing the plan's preparer in
 // as the nominal player, so a demand winner cannot aim a plan somewhere its
-// preparer never could have. Reports false (and has already written the
-// response) when validation or the write failed.
+// preparer never could have. invalid is the refusal to answer with; err is a read
+// that failed.
 //
 // Everything the plan already declared is replayed into the context alongside
 // the new target — the notes column, Make Introductions' peer count,
@@ -440,109 +591,87 @@ func mdRetargetOpen(
 // This does not let the winner CHANGE any of that declared content beyond what
 // the new aim forces: a liaison's new partner brings a meeting peer of their own.
 // Anything else is a separate, deferred question (audit D12).
-func mdApplyRetarget(
-	w http.ResponseWriter,
-	r *http.Request,
-	deps *PlanDeps,
-	plan *dbgen.Plan,
-	targetPlayerID, targetAssetID, partnerPeerID *int64,
-) bool {
-	ctx := r.Context()
+func mdJudgeAim(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, aim mdAim,
+) (invalid, err error) {
 	targetHandler, ok := GetHandler(plan.PlanType)
 	if !ok {
-		respondInternalErr(w, r, "no handler for target plan type", fmt.Errorf("plan %d: %q", plan.ID, plan.PlanType))
-		return false
+		return nil, fmt.Errorf("plan %d: no handler for %q", plan.ID, plan.PlanType)
 	}
-	game, err := deps.Q.GetGameByID(ctx, plan.GameID)
+	game, err := q.GetGameByID(ctx, plan.GameID)
 	if err != nil {
-		respondInternalErr(w, r, "could not load game", err)
-		return false
+		return nil, fmt.Errorf("load game: %w", err)
 	}
-	preparer, err := deps.Q.GetPlayerByID(ctx, plan.PreparerID)
+	preparer, err := q.GetPlayerByID(ctx, plan.PreparerID)
 	if err != nil {
-		respondInternalErr(w, r, "could not load target preparer", err)
-		return false
+		return nil, fmt.Errorf("load target preparer: %w", err)
 	}
 	vc := &ValidationContext{
-		Q:              deps.Q,
+		Q:              q,
 		Game:           &game,
 		Player:         &preparer,
-		TargetPlayerID: targetPlayerID,
-		TargetAssetID:  targetAssetID,
+		TargetPlayerID: aim.TargetPlayerID,
+		TargetAssetID:  aim.TargetAssetID,
 	}
 	resData := loadResolutionData(plan.ResolutionData)
-	if plan.PlanType == model.PlanClandestinelyLiaise && !mdLiaiseReaimAllowed(ctx, w, deps.Q, plan, &resData) {
-		return false
-	}
-	mdReplayDeclared(vc, plan, &resData, partnerPeerID)
+	mdReplayDeclared(vc, plan, &resData, aim.PartnerPeerID)
 	if _, errMsg := targetHandler.ValidatePreparation(ctx, vc); errMsg != "" {
-		respondErr(w, http.StatusBadRequest, "retarget invalid: "+errMsg)
-		return false
+		return httpErr(http.StatusBadRequest, "retarget invalid: "+errMsg), nil
 	}
-	if err := setPlanTargets(ctx, deps.Q, dbgen.SetPlanTargetsParams{
+	return nil, nil
+}
+
+// mdWriteAim writes a re-aim that has been judged, on the locked plan: the target
+// columns and whatever the plan's state holds about them (saved by the lock's own save).
+func mdWriteAim(
+	ctx context.Context,
+	q *dbgen.Queries,
+	plan *dbgen.Plan,
+	resData *ResolutionData,
+	aim mdAim,
+	duelInitiative *int64,
+) error {
+	if err := setPlanTargets(ctx, q, dbgen.SetPlanTargetsParams{
 		ID:             plan.ID,
-		TargetPlayerID: targetPlayerID,
-		TargetAssetID:  targetAssetID,
+		TargetPlayerID: aim.TargetPlayerID,
+		TargetAssetID:  aim.TargetAssetID,
 	}); err != nil {
-		respondInternalErr(w, r, "could not update plan targets", err)
-		return false
+		return fmt.Errorf("update plan targets: %w", err)
 	}
 	// The liaison follows its new partner: the stored partner and meeting peer are
 	// what every later step reads, not the plan's target column.
-	if plan.PlanType == model.PlanClandestinelyLiaise && targetPlayerID != nil {
+	if plan.PlanType == model.PlanClandestinelyLiaise && aim.TargetPlayerID != nil {
 		ld := resData.EnsureLiaise()
-		ld.PartnerID, ld.PartnerPeerID = targetPlayerID, partnerPeerID
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not save the new meeting", err)
-			return false
-		}
+		ld.PartnerID, ld.PartnerPeerID = aim.TargetPlayerID, aim.PartnerPeerID
 	}
-	// A duel computed who declares first when it started resolving, from the
-	// opponent it then had. The Make Demands winner settles the aim after that, so redo it.
-	if plan.PlanType == model.PlanProposeDuel && targetPlayerID != nil {
-		if duel := resData.Duel; duel != nil && duel.Phase == duelPhaseSetup {
-			init, err := pduelInitiativeHolder(ctx, deps.Q, plan, *targetPlayerID)
-			if err != nil {
-				respondInternalErr(w, r, "could not recompute duel initiative", err)
-				return false
-			}
-			duel.InitiativePlayerID = &init
-			if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-				respondInternalErr(w, r, "could not save duel initiative", err)
-				return false
-			}
-		}
+	if duel := resData.Duel; plan.PlanType == model.PlanProposeDuel && duelInitiative != nil &&
+		duel != nil && duel.Phase == duelPhaseSetup {
+		duel.InitiativePlayerID = duelInitiative
 	}
-	return true
+	return nil
 }
 
-// mdLiaiseReaimAllowed reports whether a liaison may be re-aimed to a new partner
-// right now, writing a 409 or 400 when it may not. Two conditions:
+// mdLiaiseReaimAllowed reports, as an error to answer with, whether a liaison may
+// be re-aimed to a new partner right now (nil: it may). Two conditions:
 //   - The plan is resolving. The new partner's meeting peer is checked once, at
 //     the re-aim, and nothing re-checks it at resolve; a pending plan would carry
 //     it across rows of play unchecked. (Keeping the aim has no such limit.)
 //   - The preparer's own meeting peer is still live. Re-validating the plan replays
 //     it, and a refusal about it would otherwise read as the re-aimer's mistake.
 func mdLiaiseReaimAllowed(
-	ctx context.Context,
-	w http.ResponseWriter,
-	q *dbgen.Queries,
-	plan *dbgen.Plan,
-	resData *ResolutionData,
-) bool {
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, resData *ResolutionData,
+) error {
 	if plan.Status != model.PlanResolving {
-		respondErr(w, http.StatusConflict,
+		return httpErr(http.StatusConflict,
 			"a liaison can be re-aimed only once it is resolving; until then it can only be kept")
-		return false
 	}
 	if ld := resData.Liaise; ld != nil {
 		if msg := clValidateMeetingPeer(ctx, q, plan.PreparerID, ld.PreparerPeerID, "the preparer's"); msg != "" {
-			respondErr(w, http.StatusBadRequest,
+			return httpErr(http.StatusBadRequest,
 				"retarget invalid: "+msg+", so this liaison can only be kept, not re-aimed")
-			return false
 		}
 	}
-	return true
+	return nil
 }
 
 // mdReplayDeclared copies what the plan already declared into the validation

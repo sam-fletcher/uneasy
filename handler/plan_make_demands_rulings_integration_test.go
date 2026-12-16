@@ -237,6 +237,9 @@ func TestMakeDemandsRulings_LiaiseWaitsForTheAimThenClosesIt(t *testing.T) {
 	code, body = h.post(winnerIdx, demandRetargetPath(plan.ID), map[string]any{"keep": true})
 	require.Equalf(t, http.StatusOK, code, "keep: %v", body)
 	code, body = h.post(winnerIdx, demandRetargetPath(plan.ID), map[string]any{"keep": true})
+	assert.Equalf(t, http.StatusOK, code, "the same keep again is a repeat, not an error: %v", body)
+	code, body = h.post(winnerIdx, demandRetargetPath(plan.ID),
+		map[string]any{"target_player_id": h.tg.Players[winnerIdx].ID, "partner_peer_id": partnerPeer})
 	assert.Equalf(t, http.StatusConflict, code, "settled: the route closes: %v", body)
 	code, body = h.post(0, clPath(plan.ID, "advance-liaise"), nil)
 	require.Equalf(t, http.StatusOK, code, "the first step opens: %v", body)

@@ -7,11 +7,14 @@
 -- onto row 13 under Explosive Finale — the preparer's one bonus plan. It is
 -- part of the INSERT rather than a follow-up UPDATE so the plan row is never
 -- briefly visible without the flag that accounts for the slot it just spent.
+-- targeted_plan_id is a Make Demands' target: a counter-demand passes it here, so
+-- there is never a demand with no target (a preparation sets it just after, inside
+-- its own transaction).
 INSERT INTO plans (
   game_id, plan_type, category, preparer_id,
   target_player_id, target_asset_id,
-  row_number, row_order, prepared_at_row, preparation_notes, is_finale_bonus
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+  row_number, row_order, prepared_at_row, preparation_notes, is_finale_bonus, targeted_plan_id
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING *;
 
 -- name: GetPlanByID :one
@@ -116,6 +119,10 @@ WHERE id = sqlc.arg(id);
 UPDATE plans SET preparation_notes = $2 WHERE id = $1;
 
 -- name: ShiftRowOrderAtOrAfter :exec
+-- Every caller holds the game's row lock (LockGameForTurnEnd) first. This updates
+-- several plan rows in no promised order, so two shifts running at once could
+-- deadlock, and the second would not see the plan the first one added. Under the
+-- game lock they run one after the other; nothing else waits for a second plan row.
 -- Increments row_order by 1 for all plans on (game_id, row_number) whose
 -- row_order >= $3. Used to slot a Make Demands plan in *before* its target:
 -- the demand takes the target's row_order; the target and any later plans
@@ -133,7 +140,7 @@ UPDATE plans SET row_number = $2, row_order = $3 WHERE id = $1;
 -- name: GetPlansTargeting :many
 -- Returns Make Demands plans whose targeted_plan_id points at the given
 -- plan. Callers use it two ways: to reject a second demand on a target that
--- already has an unresolved one (ValidatePreparation / synthesizeCounterDemand),
+-- already has an unresolved one (ValidatePreparation / checkCounterTarget),
 -- and to find the resolved+made demand whose option winners govern this plan's
 -- resolution (DemandWinnersForTargetPlan → asset recipient, leverage control,
 -- retarget, perform-steps).

@@ -485,6 +485,8 @@ func PreparePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		var plan dbgen.Plan
 		var stashed *dbgen.Asset // the asset holding a Spread Rumors secret rumor
+		// A counter-demand deferred to "the next plan you prepare" is answered by this one.
+		pending, counter := pendingCounterDemandFor(ctx, s.Q, player.ID), (*heldCounter)(nil)
 		// The plan and the focus pass commit together (commitStepFive): a second
 		// step-5 call from the same holder is refused, and writes no plan.
 		pass, err := commitStepFive(r, s, manager, game, player, func(tx *PlanDeps) (bool, error) {
@@ -492,6 +494,9 @@ func PreparePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			var txErr error
 			plan, stashed, passes, txErr = createPlanForTurn(
 				ctx, tx.Q, tx.Store, game, player, &body, meta, targetRow, count, validation.FinaleBonus, tx.Manager)
+			if txErr == nil {
+				plan, counter = answerPendingCounterDemand(ctx, tx, game, pending, plan)
+			}
 			return passes, txErr
 		})
 		if err != nil {
@@ -515,11 +520,7 @@ func PreparePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			broadcastRowState(ctx, s.Q, manager, game.ID)
 		}
 
-		// Consume any pending counter-demand waiting on this player: the
-		// target of a previously marred demand deferred their free counter
-		// to "the next plan you prepare" — synthesize it now.
-		counterPlanID := consumePendingCounterDemandFor(ctx, s.Q, manager, game, &plan)
-
+		counter.announce(ctx, &PlanDeps{Store: s, Manager: manager})
 		// Preparing a plan is the focus player's step-5 action; the pass (moved
 		// inside commitStepFive) is finished here so the prepare button is a
 		// one-click commit rather than requiring a separate Pass Focus press. The
@@ -528,8 +529,8 @@ func PreparePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		finishPrepareTurn(r, s, manager, &plan, pass)
 
 		resp := map[string]any{"plan": plan}
-		if counterPlanID != nil {
-			resp["counter_demand_plan_id"] = *counterPlanID
+		if counter != nil {
+			resp["counter_demand_plan_id"] = counter.plan.ID
 		}
 		respond(w, http.StatusCreated, resp)
 	}

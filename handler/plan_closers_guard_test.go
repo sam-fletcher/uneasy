@@ -146,8 +146,6 @@ var closersAllowed = map[string]closerEntry{
 	"introductionsArrivalHandler": {
 		[]string{"finalizePlanResolution", "autoCompleteIfDone"}, "step 5: Make Introductions' arrival",
 	},
-	"mdFinishPick":           {[]string{"autoCompleteIfDone"}, "step 4: Make Demands' draft pick"},
-	"mdCounterDemandHandler": {[]string{"autoCompleteIfDone"}, "step 4: Make Demands' counter-demand"},
 
 	// ── closes that are one step by design, or belong to another mechanism ──
 	"hfEndEventInTx":      {[]string{"resolvePlan"}, "already inside Host Festivity's own transaction"},

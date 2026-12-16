@@ -29,7 +29,9 @@ WHERE demanding_player_id = $1 AND resolved_at IS NULL
 ORDER BY created_at ASC
 LIMIT 1;
 
--- name: ResolvePendingCounterDemand :exec
+-- name: ResolvePendingCounterDemand :execrows
+-- Only an open row: zero rows means another request answered it first, so this one
+-- must keep nothing of its own counter-demand.
 UPDATE pending_counter_demands
 SET resolved_at = now(), resolved_plan_id = $2
-WHERE id = $1;
+WHERE id = $1 AND resolved_at IS NULL;

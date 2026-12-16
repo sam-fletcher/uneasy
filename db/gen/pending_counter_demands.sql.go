@@ -116,10 +116,10 @@ func (q *Queries) ListOpenPendingCounterDemandsForPlayer(ctx context.Context, de
 	return items, nil
 }
 
-const resolvePendingCounterDemand = `-- name: ResolvePendingCounterDemand :exec
+const resolvePendingCounterDemand = `-- name: ResolvePendingCounterDemand :execrows
 UPDATE pending_counter_demands
 SET resolved_at = now(), resolved_plan_id = $2
-WHERE id = $1
+WHERE id = $1 AND resolved_at IS NULL
 `
 
 type ResolvePendingCounterDemandParams struct {
@@ -127,7 +127,12 @@ type ResolvePendingCounterDemandParams struct {
 	ResolvedPlanID *int64 `db:"resolved_plan_id" json:"resolved_plan_id"`
 }
 
-func (q *Queries) ResolvePendingCounterDemand(ctx context.Context, arg ResolvePendingCounterDemandParams) error {
-	_, err := q.db.Exec(ctx, resolvePendingCounterDemand, arg.ID, arg.ResolvedPlanID)
-	return err
+// Only an open row: zero rows means another request answered it first, so this one
+// must keep nothing of its own counter-demand.
+func (q *Queries) ResolvePendingCounterDemand(ctx context.Context, arg ResolvePendingCounterDemandParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resolvePendingCounterDemand, arg.ID, arg.ResolvedPlanID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

@@ -75,6 +75,10 @@ var heldSiteCovered = map[string][]string{
 	"plan_spread_rumors_routes.go:srForfeitStepHandler":        {"spread_rumors forfeit-step"},
 	"plan_spread_rumors_routes.go:srHideSourceHandler":         {"spread_rumors hide-source"},
 	"plan_resolution.go:makeChoiceLocked":                      {"make-choice (exchange_courtiers forfeit)"},
+	"plan_make_demands_counter.go:mdDraftChoiceHandler":        {"make_demands draft-choice (the last pick)"},
+	"plan_make_demands_counter.go:mdCounterDemandHandler":      {"make_demands counter-demand"},
+	"plan_make_demands_leverage.go:mdDemandLeverageHandler":    {"make_demands demand-leverage"},
+	"plan_make_demands_leverage.go:mdDemandRetargetHandler":    {"make_demands demand-retarget"},
 	"plan_spread_rumors_routes.go:srRespondTakeConsentHandler": {"spread_rumors respond-take-consent"},
 	"plan_spread_rumors_routes.go:srRequestTakeConsentHandler": {
 		"spread_rumors request-take-consent (asks the victim)",
@@ -91,6 +95,8 @@ var heldSiteCovered = map[string][]string{
 // heldSiteExempt are sites that need no case, each with the reason. Never a route that
 // simply has not been given a case: that is heldSiteNotYetCovered.
 var heldSiteExempt = map[string]string{
+	"plan_make_demands_counter.go:answerPendingCounterDemand": "a savepoint of PreparePlan's transaction: it only " +
+		"writes rows and announces nothing, and its caller announces after the commit",
 	"prologue_ranking.go:SettleParkedRankings": "runs once at server start, not in a request; every event it makes is held like any other",
 	"plan_host_festivity_lock.go:hfRunLocked": "a wrapper (heldWrappers): the one transaction every Host Festivity " +
 		"route runs in. Its callers are the sites",
