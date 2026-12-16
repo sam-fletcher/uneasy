@@ -525,6 +525,13 @@ func choiceGateErr(
 // prerequisites (e.g. EC messy break). The result is taken from the linked
 // dice roll's outcome; if no roll exists the result is read from the plan's
 // stored result field (e.g. EC fair trade accept path).
+//
+// Like every move it decides under the plan's row lock and closes in the same transaction:
+// the status, CanComplete and the result are all checked again on the locked row, the close
+// (result, plan.resolved, the "resolved" line, the scene's end) and Chronicle's wrap line are
+// stored with it, and the table is told after the commit. Two Completes at once, or a Complete
+// and the plan's last sub-step, close the plan once: the one that comes second finds it closed.
+// The only check made before the lock is the status, which costs nothing and only answers sooner.
 func CompletePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		game, plan, ok := requirePlanPreparerOrStandIn(w, r, s.Q, model.PlanChronicleHistories)
@@ -532,7 +539,7 @@ func CompletePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 		if plan.Status != model.PlanResolving {
-			respondErr(w, http.StatusConflict, "plan is not in resolving status")
+			respondErr(w, http.StatusConflict, errPlanNotResolving.Error())
 			return
 		}
 
@@ -543,55 +550,83 @@ func CompletePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
+		deps := &PlanDeps{Store: s, Manager: manager}
+		var closed *dbgen.Plan
+		var resultStr string
+		err := deps.InTx(ctx, func(tx *PlanDeps) error {
+			locked, err := tx.Q.LockPlanForUpdate(ctx, plan.ID)
+			if err != nil {
+				return fmt.Errorf("lock plan: %w", err)
+			}
+			if locked.Status != model.PlanResolving {
+				return errPlanNotResolving
+			}
+			resData := loadResolutionData(locked.ResolutionData)
 
-		resData := loadResolutionData(plan.ResolutionData)
-		if err := h.CanComplete(plan, &resData); err != nil {
-			respondErr(w, http.StatusConflict, "cannot complete plan: "+err.Error())
-			return
-		}
+			// Who wrapped it: a Make Demands winner wrapping a Chronicle scene in the preparer's
+			// stead is the one completion not made by the preparer (requirePlanPreparerOrStandIn
+			// has already refused anyone else). The line is worded before the close, while the plan
+			// still reads as it did when they pressed it: "At bob's demand, alice wrapped the scene."
+			wrapLine := ""
+			if locked.PlanType == model.PlanChronicleHistories && chStandInWrapper(ctx, tx.Q, &locked) != 0 {
+				wrapLine = fmt.Sprintf("%s wrapped the scene.", demandActor(ctx, tx.Q, &locked, locked.PreparerID))
+			}
 
-		// Determine result from roll outcome or existing plan result (fair trade).
-		resultStr := planResultString(ctx, s.Q, plan)
-		if resultStr == "" {
-			respondErr(w, http.StatusConflict, "cannot complete plan: no roll outcome and no stored result")
-			return
-		}
-
-		// Who wrapped it, read before finalizing (which reloads plan): a Make Demands
-		// winner wrapping a Chronicle scene in the preparer's stead is the one
-		// completion not made by the preparer. requirePlanPreparerOrStandIn has
-		// already refused anyone else.
-		// The line is worded now too, while the plan still reads as it did when they
-		// pressed it: "At bob's demand, alice wrapped the scene."
-		wrapLine := ""
-		if plan.PlanType == model.PlanChronicleHistories && chStandInWrapper(ctx, s.Q, plan) != 0 {
-			wrapLine = fmt.Sprintf("%s wrapped the scene.", demandActor(ctx, s.Q, plan, plan.PreparerID))
-		}
-
-		closed, err := finalizePlanResolution(ctx, s.Q, manager, plan, resultStr)
+			if closed, resultStr, err = closeCompletedInTx(ctx, tx, h, &locked, &resData); err != nil {
+				return err
+			}
+			// Posted after the plan's "resolved" line, where it has always read, and in the same
+			// transaction: a stop cannot keep the close and lose the line, and a line that fails
+			// takes the close with it, so the Complete the player still has works again.
+			if wrapLine != "" {
+				planID := locked.ID
+				EmitSystemPost(ctx, tx.Q, tx.Manager, locked.GameID, "plan.chronicle_histories",
+					model.SeverityDefault, wrapLine,
+					logRow(*game), &planID, nil, map[string]any{"plan_id": locked.ID})
+			}
+			return nil
+		})
 		if err != nil {
+			if _, isHTTP := errors.AsType[*httpError](err); isHTTP {
+				respondHTTPErr(w, r, err)
+				return
+			}
 			respondInternalErr(w, r, "could not complete plan", err)
 			return
 		}
-		if !closed {
-			respondErr(w, http.StatusConflict, "plan is not in resolving status")
-			return
-		}
-
-		// After the plan has resolved, so a failed finalize leaves no line that is
-		// false and a retry cannot post it twice.
-		if wrapLine != "" {
-			planID := plan.ID
-			EmitSystemPost(ctx, s.Q, manager, plan.GameID, "plan.chronicle_histories",
-				model.SeverityDefault, wrapLine,
-				logRow(*game), &planID, nil, map[string]any{"plan_id": plan.ID})
-		}
+		afterPlanClosed(ctx, deps, closed)
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id": plan.ID,
 			"result":  resultStr,
 		})
 	}
+}
+
+// closeCompletedInTx is the Complete button's close, inside its transaction, on the plan as the lock
+// returned it. It makes every test closeIfDone makes but the handler's opt-in (AutoCompleter): Complete
+// is how a plan that does not close itself is finished. CanComplete must pass, and there must be an
+// outcome to store, read from the roll or the plan's stored result. It returns the plan as closed and
+// the result stored.
+func closeCompletedInTx(
+	ctx context.Context, tx *PlanDeps, h PlanHandler, plan *dbgen.Plan, resData *ResolutionData,
+) (*dbgen.Plan, string, error) {
+	if err := h.CanComplete(plan, resData); err != nil {
+		return nil, "", httpErr(http.StatusConflict, "cannot complete plan: "+err.Error())
+	}
+	// Determine result from roll outcome or existing plan result (fair trade).
+	resultStr := planResultString(ctx, tx.Q, plan)
+	if resultStr == "" {
+		return nil, "", httpErr(http.StatusConflict, "cannot complete plan: no roll outcome and no stored result")
+	}
+	closed, err := storeCloseInTx(ctx, tx, plan, resultStr)
+	if err != nil {
+		return nil, "", err
+	}
+	if closed == nil {
+		return nil, "", errPlanNotResolving
+	}
+	return closed, resultStr, nil
 }
 
 // planResultString resolves a plan's outcome from its linked dice roll, falling
@@ -810,6 +845,15 @@ func closeInTx(
 	if !readyToAutoComplete(h, plan, resData, resultStr) {
 		return nil, nil
 	}
+	return storeCloseInTx(ctx, tx, plan, resultStr)
+}
+
+// storeCloseInTx is the close itself, through the move's transaction: the conditional store of the
+// result, then the plan.resolved event and the "resolved" line (with the scene's end), held until the
+// commit. The callers decide that the plan may close (closeInTx for a plan that closes itself,
+// closeCompletedInTx for the Complete button). It returns the plan as closed, and nil when it was no
+// longer resolving.
+func storeCloseInTx(ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, resultStr string) (*dbgen.Plan, error) {
 	closed, err := setPlanResultIfResolving(ctx, tx.Q, dbgen.SetPlanResultIfResolvingParams{
 		ID: plan.ID, Result: storedPlanResult(resultStr),
 	})

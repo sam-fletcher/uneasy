@@ -52,7 +52,7 @@ var closerNames = []string{
 	"SetPlanResult", "SetPlanResultIfResolving", // the raw queries
 	"resolvePlan", "finalizePlanResolution", "maybeAutoComplete", "autoCompleteIfDone",
 	"announcePlanResolved", "announceStoredResolution",
-	"closeInTx", "closeIfDone",
+	"closeInTx", "closeIfDone", "closeCompletedInTx", "storeCloseInTx",
 }
 
 // The closes that are not one name but a combination, reported under these names.
@@ -81,7 +81,7 @@ var closersAllowed = map[string]closerEntry{
 		[]string{"SetPlanResultIfResolving"},
 		"the wrapper over the raw query, which notes the change",
 	},
-	"closeInTx": {
+	"storeCloseInTx": {
 		[]string{"setPlanResultIfResolving"},
 		"the close inside a move's transaction: the one caller of the conditional store",
 	},
@@ -111,6 +111,20 @@ var closersAllowed = map[string]closerEntry{
 	"closeIfDone": {
 		[]string{"closeInTx"}, "decides whether the plan is finished, on the locked row",
 	},
+	"closeInTx": {
+		[]string{
+			"storeCloseInTx",
+		},
+		"the close of a plan that closes itself: the opt-in and the result are checked first",
+	},
+	"closeCompletedInTx": {
+		[]string{"storeCloseInTx"},
+		"the Complete button's close: every test but the opt-in, on the locked row",
+	},
+	"CompletePlan": {
+		[]string{"closeCompletedInTx"},
+		"the Complete button: locks the plan and closes in its own transaction",
+	},
 	"applyAutoChoiceOnRoll": {
 		[]string{"closeInTx"},
 		"the outcome a plan records when the dice land, inside the roll's transaction",
@@ -125,14 +139,6 @@ var closersAllowed = map[string]closerEntry{
 		[]string{"autoCompleteIfDone"},
 		"step 2: Spread Propaganda's and Spread Rumors' routes not yet locked",
 	},
-	"srRespondTakeConsentHandler": {
-		[]string{"autoCompleteIfDone"},
-		"repairs a stranded plan when a take lapses (PR 1)",
-	},
-	"CompletePlan": {
-		[]string{"finalizePlanResolution"},
-		"the Complete button: moves into a lock with the next PR of this item",
-	},
 	"ecAutoCompleteAfterRiposte": {[]string{"maybeAutoComplete"}, "step 3: Exchange Courtiers' riposte"},
 	"messyBreakHandler":          {[]string{"maybeAutoComplete"}, "step 3: Exchange Courtiers' messy break"},
 	"acceptFairTrade": {
@@ -142,12 +148,6 @@ var closersAllowed = map[string]closerEntry{
 	"pdEnactLawHandler": {[]string{"maybeAutoComplete"}, "step 5: Propose Decree's enact-law"},
 	"introductionsArrivalHandler": {
 		[]string{"finalizePlanResolution", "autoCompleteIfDone"}, "step 5: Make Introductions' arrival",
-	},
-	"introductionsMarHandler": {
-		[]string{"autoCompleteIfDone"}, "moves into its own transaction with the next PR of this item",
-	},
-	"introductionsMarginaliaHandler": {
-		[]string{"autoCompleteIfDone"}, "moves into its own transaction with the next PR of this item",
 	},
 	"mdFinishPick":           {[]string{"autoCompleteIfDone"}, "step 4: Make Demands' draft pick"},
 	"mdCounterDemandHandler": {[]string{"autoCompleteIfDone"}, "step 4: Make Demands' counter-demand"},

@@ -328,6 +328,22 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			},
 		},
 		{
+			// A Make Demands winner wraps a Chronicle scene in the preparer's place: the close (its
+			// result, plan.resolved and its line) and the wrap line are one transaction.
+			name: "chronicle_histories complete (a stand-in wraps the scene)", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, _, wrapperIdx := chReadyToWrap(t, h, true)
+				return heldRoute{
+					plan: true,
+					idx:  wrapperIdx, path: clPath(planID, "complete"), okCode: http.StatusOK,
+					unchanged: func(t *testing.T) {
+						require.Equal(t, model.PlanResolving, mustGetPlan(t, h, planID).Status,
+							"the rolled-back close stands")
+					},
+				}
+			},
+		},
+		{
 			name: "make_introductions introductions-arrival", players: 3,
 			setup: func(t *testing.T, h *planLifecycle) heldRoute {
 				preparerIdx := h.focusPlayerIdx()
@@ -877,10 +893,14 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		"spread_rumors hide-source":   {model.EventSecretCreated, post, post, rowState},
 		"reveals submit (delay face)": {model.EventRevealSubmitted, model.EventRevealComplete, model.EventPlanPrepared,
 			post, model.EventFocusChanged, post, model.EventRowAdvanced, post, rowState, rowState},
+		// The close is in the move's transaction now, and the row state it sends after the commit is the
+		// only one: the route no longer sends a second behind it (the arrival below still does).
 		"make_introductions introductions-mar broken_journey": {model.EventAssetCreated, post, torn, grant, post,
-			model.EventPlanResolved, post, rowState, rowState},
+			model.EventPlanResolved, post, rowState},
 		"make_introductions introductions-arrival": {model.EventAssetCreated, post, model.EventPlanResolved, post,
 			rowState, rowState},
+		"chronicle_histories complete (a stand-in wraps the scene)": {model.EventPlanResolved, post, post,
+			model.EventSceneEnded, post, rowState},
 		// The two Prologue claims were recorded from this branch (the route took its game
 		// lock and moved its broadcasts into the transaction in the same change): the
 		// claim's own writes, each card's make or take, then the claim and the round
@@ -920,7 +940,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			model.EventPrologueTrackRanked, model.EventPrologueTrackRanked, model.EventPrologueTrackRanked,
 			model.EventRankingsUpdated, model.EventPrologueRankingStepChanged, post, post, post, post},
 		"make_introductions introductions-marginalia": {model.EventAssetCreated, post, post, model.EventPlanResolved,
-			post, rowState, rowState},
+			post, rowState},
 	}
 	// Every site heldSiteCovered credits to a case must have that case here.
 	names := map[string]bool{}

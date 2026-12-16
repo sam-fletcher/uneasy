@@ -884,11 +884,10 @@ func srRespondTakeConsentHandler(deps *PlanDeps) http.HandlerFunc {
 				"an asset in this request has changed hands or been destroyed since it was made; the request has lapsed",
 			)
 		case takeLapsedChosen:
-			// The plan may owe nothing and be waiting to close: the lapse frees it.
-			if cerr := autoCompleteIfDone(ctx, deps.Q, deps.Manager, plan.ID); cerr != nil {
-				respondInternalErr(w, r, "could not auto-complete plan", cerr)
-				return
-			}
+			// The plan may owe nothing and be waiting to close: the lapse frees it, and it did so
+			// in the move's own transaction (updatePlanLocked closes a plan that owes nothing, whether
+			// or not this move is what finished it), so a plan stranded before that was added closes
+			// here too and there is nothing left to do after the commit.
 			respondHTTPErr(w, r, errChoiceAlreadyMade)
 		case takeAgreed:
 			respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "agreed": true})
