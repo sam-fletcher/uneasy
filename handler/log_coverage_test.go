@@ -39,6 +39,7 @@ var silentEffects = map[string]bool{
 	"breakAssetWrites":       true,
 	"breakLockedAssetWrites": true,
 	"takeAssetWrites":        true,
+	"takeLockedAssetWrites":  true,
 	"ecTakeLockedPeer":       true,
 	"TearMarginalia":         true,
 	"TransferAsset":          true,
@@ -54,6 +55,7 @@ var logCoverageAllowed = map[string]string{
 	"asset_effects.go:breakAssetWrites":            "primitive: the rows half of breakAsset; announceBreak posts the destruction, the caller words the actor line",
 	"asset_effects.go:breakLockedAssetWrites":      "primitive: breakAssetWrites for a caller that holds the asset's lock; posts as it does",
 	"asset_effects.go:takeAssetWrites":             "primitive: the rows half of takeAssetEffect; the caller words the post",
+	"asset_effects.go:takeLockedAssetWrites":       "primitive: takeAssetWrites for a caller that holds the asset's lock; the caller words the post",
 	"plan_exchange_courtiers.go:ecTakeLockedPeer":  "primitive: takeAssetEffect for a locked peer; the caller words the post",
 	"plan_chronicle_histories.go:chApplyMarEffect": "returns a marEffect whose logLine the callers post after the commit",
 	"plan_spread_rumors_routes.go:takeRumorAsset": "moves the asset only; srCommitTakeConsent posts it with " +

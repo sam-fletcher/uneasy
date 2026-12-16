@@ -267,26 +267,16 @@ func ecLockPeers(ctx context.Context, q *dbgen.Queries, ids ...int64) (map[int64
 }
 
 // ecTakeLockedPeer is takeAssetEffect for a peer this transaction holds the lock on
-// (ecLockPeers): the row is as it stands, so the two reads around the transfer are not
-// needed, and it returns the row as transferred. A destroyed peer is refused, as there.
+// (ecLockPeers): it returns the row as transferred.
 func ecTakeLockedPeer(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, peer dbgen.Asset, newOwnerID int64,
 ) (dbgen.Asset, error) {
-	if peer.IsDestroyed {
-		return dbgen.Asset{}, fmt.Errorf("asset %d is destroyed and cannot be taken", peer.ID)
-	}
-	if err := q.TransferAsset(ctx, dbgen.TransferAssetParams{ID: peer.ID, OwnerID: newOwnerID}); err != nil {
+	updated, err := takeLockedAssetWrites(ctx, q, peer, newOwnerID)
+	if err != nil {
 		return dbgen.Asset{}, err
 	}
-	if err := recordAssetNews(ctx, q, peer.ID, newsArrived, nil, nil); err != nil {
-		return dbgen.Asset{}, err
-	}
-	oldOwnerID := peer.OwnerID
-	// TransferAsset sets these two and nothing else.
-	peer.OwnerID, peer.IsMainCharacter = newOwnerID, false
-	grantSecretsOnTakeWrites(ctx, q, peer.ID, newOwnerID)
-	announceTake(ctx, manager, peer.GameID, peer.ID, peer, oldOwnerID, newOwnerID)
-	return peer, nil
+	announceTake(ctx, manager, updated.GameID, updated.ID, updated, peer.OwnerID, newOwnerID)
+	return updated, nil
 }
 
 // ── Make ──────────────────────────────────────────────────────────────────────
