@@ -66,7 +66,7 @@ func updatePlanLockedClosing(
 	planID int64,
 	change func(tx *PlanDeps, plan *dbgen.Plan, resData *ResolutionData) error,
 ) (*dbgen.Plan, error) {
-	return lockAndUpdatePlan(ctx, deps, planID, closeIfOwed, change)
+	return lockAndUpdatePlan(ctx, deps, planID, closeWhenSettled, change)
 }
 
 // closeRule says how a locked move closes its plan.
@@ -74,13 +74,13 @@ type closeRule struct {
 	never bool // a cast: it only makes the roll the rest of the plan waits on
 	// outcome, when set, is for a move that itself ends the plan, with no roll and no choice
 	// for closeIfDone to read: an accepted fair trade makes (closeRule{outcome: makeOutcome}),
-	// a declined counter-rumor fizzles (no result is stored). Nothing else is tested.
+	// a declined counter-propaganda fizzles (no result is stored). Nothing else is tested.
 	outcome string
 }
 
 var (
-	// closeIfOwed closes the plan when the move leaves it owing nothing (closeIfDone).
-	closeIfOwed = closeRule{}
+	// closeWhenSettled closes the plan when the move leaves it owing nothing (closeIfDone).
+	closeWhenSettled = closeRule{}
 	// neverClose is for a cast, which can never finish a plan.
 	neverClose = closeRule{never: true}
 )
