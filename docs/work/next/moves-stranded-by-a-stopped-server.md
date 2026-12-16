@@ -7,9 +7,14 @@ order: 342
 its end when the player's connection drops. It cannot carry a move past the server stopping (a deploy, a crash)
 or past the request timeout (30 s). Found reviewing #507.
 
-A plan now closes in the same transaction as the move that finishes it, so a stop can no longer leave a plan
-finished but resolving. What is left is what follows the commit: the festivity a duel was nested in is freed (it
-ignores a resolved duel, and frees itself at the next guest's action), and the row state starts the next plan.
+A plan now closes in the same transaction as the move that finishes it, so a stop can no longer leave such a plan
+finished but resolving. A kickoff is not a move, and two still commit the plan as resolving and then close it
+separately: Make War's resolve (`handler/plan_make_war.go`) and a fizzled re-aim (`handler/plan_reaim.go`). A stop
+between the two strands the plan, and the owner turned down making the kickoff atomic (the comment above
+`ResolvePlan` in `handler/plan_resolution.go`).
+
+What is left of a move is what follows its commit: the festivity a duel was nested in is freed (it ignores a
+resolved duel, and frees itself at the next guest's action), and the row state starts the next plan.
 Loading the page computes the row state (`handler/phases.go`) but broadcasts nothing, and no button on the page
 calls `/resolve`, so a table whose next plan is pending waits until some other action broadcasts the row state
 (leveraging an asset, a chat nudge). The explosive finale's last row (its terminal advance, in
