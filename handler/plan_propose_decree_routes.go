@@ -44,11 +44,6 @@ func pdStartDebateHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, http.StatusConflict, "plan is not in resolving status")
 			return
 		}
-		if player.ID != plan.PreparerID {
-			respondErr(w, http.StatusForbidden, "only the preparer may open the debate")
-			return
-		}
-
 		var body struct {
 			Text string `json:"text"`
 		}
@@ -60,35 +55,41 @@ func pdStartDebateHandler(deps *PlanDeps) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		body.Text = text
 
 		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		pd := resData.EnsureProposeDecree()
-		if pd.DebateStarted {
-			respondErr(w, http.StatusConflict, "the debate has already been opened")
+		err := updatePlanLocked(ctx, deps, plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				if player.ID != locked.PreparerID {
+					return httpErr(http.StatusForbidden, "only the preparer may open the debate")
+				}
+				pd := resData.EnsureProposeDecree()
+				// The kickoff sends plan.resolving before it saves the council, with no lock
+				// (startPlanResolution), so a debate opened in that gap would be erased by that save.
+				if pd.SignatoryID == nil {
+					return httpErr(http.StatusConflict, "the council is still being seated: try again in a moment")
+				}
+				if pd.DebateStarted {
+					return httpErr(http.StatusConflict, "the debate has already been opened")
+				}
+				pd.LawText = text
+				pd.DebateStarted = true
+
+				broadcastEvent(ctx, tx.Manager, locked.GameID, model.EventDecreeDebateStarted,
+					model.DecreeCouncilJoinedPayload{PlanID: locked.ID, PlayerID: player.ID})
+				pdLog(ctx, tx, locked, model.SeverityImportant,
+					fmt.Sprintf("%s opened the council debate on the proposed decree:\n\n%s",
+						playerDisplayName(ctx, tx.Q, player.ID), curlyQuote(pd.LawText)))
+				return nil
+			})
+		if err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
-
-		pd.LawText = strings.TrimSpace(body.Text)
-		pd.DebateStarted = true
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not open the debate", err)
-			return
-		}
-
-		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventDecreeDebateStarted, model.DecreeCouncilJoinedPayload{
-			PlanID:   plan.ID,
-			PlayerID: player.ID,
-		})
-		pdLog(ctx, deps, plan, model.SeverityImportant,
-			fmt.Sprintf("%s opened the council debate on the proposed decree:\n\n%s",
-				playerDisplayName(ctx, deps.Q, player.ID), curlyQuote(pd.LawText)))
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":   plan.ID,
-			"law_text":  pd.LawText,
+			"law_text":  text,
 			"debate_on": true,
 		})
 	}
@@ -590,67 +591,72 @@ func pdAmendDecreeHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		pd := resData.EnsureProposeDecree()
-		if !pd.OutcomeApplied() {
-			respondErr(w, http.StatusConflict, "the decree has not been resolved yet")
-			return
-		}
-		next := pd.NextAmender()
-		if next == 0 {
-			respondErr(w, http.StatusConflict, "the council has finished amending the law")
-			return
-		}
-		if player.ID != next {
-			respondErr(w, http.StatusConflict, "it is not your turn to amend the law")
-			return
-		}
-
 		var body struct {
 			Text string `json:"text"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Text == "" {
-			respondErr(w, http.StatusBadRequest, "text (the revised law body) is required")
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			respondErr(w, http.StatusBadRequest, "invalid JSON")
 			return
 		}
 		text, ok := textField(w, "text", body.Text, maxLongTextLen)
 		if !ok {
 			return
 		}
-		body.Text = text
-
-		// The law isn't enacted yet — amend the working body in resolution_data.
-		// It becomes the law row's text at enactment (set-addendum).
-		pd.LawText = body.Text
-		pd.AmendedBy = append(pd.AmendedBy, player.ID)
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not save amendment", err)
+		if text == "" {
+			respondErr(w, http.StatusBadRequest, "text (the revised law body) is required")
 			return
 		}
 
-		pdLog(
-			ctx,
-			deps,
-			plan,
-			model.SeverityDefault,
-			fmt.Sprintf(
-				"%s amended the decree to read:\n\n%s",
-				playerDisplayName(ctx, deps.Q, player.ID),
-				curlyQuote(pd.LawText),
-			),
-		)
-		// No law row yet; non-actors refetch the plan to see the revised body.
-		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
-			PlanID: plan.ID,
-		})
+		ctx := r.Context()
+		var next int64
+		var remaining int
+		err := updatePlanLocked(ctx, deps, plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				pd := resData.EnsureProposeDecree()
+				if err := pdAmendTurnErr(pd, player.ID); err != nil {
+					return err
+				}
+				// The law isn't enacted yet — amend the working body in resolution_data.
+				// It becomes the law row's text at enactment.
+				pd.LawText = text
+				pd.AmendedBy = append(pd.AmendedBy, player.ID)
+				next, remaining = pd.NextAmender(), len(pd.AmendmentOrder)-len(pd.AmendedBy)
+
+				pdLog(ctx, tx, locked, model.SeverityDefault,
+					fmt.Sprintf("%s amended the decree to read:\n\n%s",
+						playerDisplayName(ctx, tx.Q, player.ID), curlyQuote(pd.LawText)))
+				// No law row yet; non-actors refetch the plan to see the revised body.
+				broadcastEvent(ctx, tx.Manager, locked.GameID, model.EventPlanChoiceApplied,
+					model.PlanChoiceAppliedPayload{PlanID: locked.ID})
+				return nil
+			})
+		if err != nil {
+			respondHTTPErr(w, r, err)
+			return
+		}
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":   plan.ID,
 			"amended":   player.ID,
-			"next":      pd.NextAmender(),
-			"remaining": len(pd.AmendmentOrder) - len(pd.AmendedBy),
+			"next":      next,
+			"remaining": remaining,
 		})
+	}
+}
+
+// pdAmendTurnErr refuses a turn that isn't playerID's to take, on the locked row: the
+// decree not yet resolved, the amendments finished, or another member's turn.
+func pdAmendTurnErr(pd *gamepkg.ProposeDecreeResolutionData, playerID int64) error {
+	if !pd.OutcomeApplied() {
+		return httpErr(http.StatusConflict, "the decree has not been resolved yet")
+	}
+	switch next := pd.NextAmender(); next {
+	case playerID:
+		return nil
+	case 0:
+		return httpErr(http.StatusConflict, "the council has finished amending the law")
+	default:
+		return httpErr(http.StatusConflict, "it is not your turn to amend the law")
 	}
 }
 
@@ -679,36 +685,31 @@ func pdSkipAmendHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		pd := resData.EnsureProposeDecree()
-		if !pd.OutcomeApplied() {
-			respondErr(w, http.StatusConflict, "the decree has not been resolved yet")
-			return
-		}
-		next := pd.NextAmender()
-		if next == 0 {
-			respondErr(w, http.StatusConflict, "the council has finished amending the law")
-			return
-		}
-		if player.ID != next {
-			respondErr(w, http.StatusConflict, "it is not your turn to amend the law")
-			return
-		}
+		var next int64
+		var remaining int
+		err := updatePlanLocked(ctx, deps, plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				pd := resData.EnsureProposeDecree()
+				if err := pdAmendTurnErr(pd, player.ID); err != nil {
+					return err
+				}
+				pd.AmendedBy = append(pd.AmendedBy, player.ID)
+				next, remaining = pd.NextAmender(), len(pd.AmendmentOrder)-len(pd.AmendedBy)
 
-		pd.AmendedBy = append(pd.AmendedBy, player.ID)
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not save skip", err)
+				pdLog(ctx, tx, locked, model.SeverityDefault,
+					fmt.Sprintf("%s left the decree's text unchanged.", playerDisplayName(ctx, tx.Q, player.ID)))
+				return nil
+			})
+		if err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
-
-		pdLog(ctx, deps, plan, model.SeverityDefault,
-			fmt.Sprintf("%s left the decree's text unchanged.", playerDisplayName(ctx, deps.Q, player.ID)))
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":   plan.ID,
 			"skipped":   player.ID,
-			"next":      pd.NextAmender(),
-			"remaining": len(pd.AmendmentOrder) - len(pd.AmendedBy),
+			"next":      next,
+			"remaining": remaining,
 		})
 	}
 }
@@ -742,45 +743,6 @@ func pdSetAddendumHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		ctx := r.Context()
-
-		resData := loadResolutionData(plan.ResolutionData)
-		pd := resData.EnsureProposeDecree()
-		// The signatory records the addendum. When the signatory IS the preparer, a
-		// Make Demands perform_steps winner stands in for them (and the preparer is
-		// locked out) — actsForPreparer is the single source of truth. When the
-		// signatory is a higher-power third party (monarch / highest-power member),
-		// only they may sign: perform_steps replaces the preparer's role, never a
-		// third party's.
-		sigIsPreparer := pd.SignatoryID != nil && *pd.SignatoryID == plan.PreparerID
-		authorized := pd.SignatoryID != nil && *pd.SignatoryID == player.ID
-		var readErr error
-		if sigIsPreparer {
-			authorized, readErr = actsForPreparer(ctx, deps.Q, plan, player.ID)
-		}
-		if readErr != nil || !authorized {
-			respondLookup(
-				ctx,
-				w,
-				readErr,
-				http.StatusForbidden,
-				"only the current signatory (or, when they are the preparer, a demand's perform-steps winner) may set the addendum",
-			)
-			return
-		}
-		if !pd.OutcomeApplied() {
-			respondErr(w, http.StatusConflict, "the decree has not been resolved yet")
-			return
-		}
-		if pd.AddendumPlaced {
-			respondErr(w, http.StatusConflict, "the addendum has already been placed")
-			return
-		}
-		if next := pd.NextAmender(); next != 0 {
-			respondErr(w, http.StatusConflict, "the council must finish amending before the addendum is placed")
-			return
-		}
-
 		var body struct {
 			Connector string `json:"connector"`
 			Addendum  string `json:"addendum"`
@@ -806,43 +768,72 @@ func pdSetAddendumHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		pd.Addendum = addendum
-		pd.AddendumConnector = body.Connector
-		pd.AddendumPlaced = true
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not save addendum", err)
+		ctx := r.Context()
+		demand, err := pdReadDemand(ctx, deps.Q, plan)
+		if err != nil {
+			respondInternalErr(w, r, "could not read the plan's Make Demands", err)
 			return
 		}
 
-		// The signatory's seat acts: when that is the preparer and a Make Demands winner
-		// signed for them, the line reads "At bob's demand, alice placed …". A
-		// third-party signatory signs in their own role, so no prefix.
-		signatoryName := demandActor(ctx, deps.Q, plan, *pd.SignatoryID)
-		if rider := pdComposeAddendum(pd); rider != nil {
-			pdLog(
-				ctx,
-				deps,
-				plan,
-				model.SeverityDefault,
-				fmt.Sprintf(
-					"%s placed the signatory's addendum at the end of the law: %s",
-					signatoryName,
-					curlyQuote(*rider),
-				),
-			)
-		}
+		err = updatePlanLocked(ctx, deps, plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				pd := resData.EnsureProposeDecree()
+				// The signatory records the addendum. When the signatory IS the preparer, a
+				// Make Demands perform_steps winner stands in for them (and the preparer is
+				// locked out) — actsFor is the single source of truth. When the signatory is a
+				// higher-power third party (monarch / highest-power member), only they may sign:
+				// perform_steps replaces the preparer's role, never a third party's.
+				sigIsPreparer := pd.SignatoryID != nil && *pd.SignatoryID == locked.PreparerID
+				authorized := pd.SignatoryID != nil && *pd.SignatoryID == player.ID
+				if sigIsPreparer {
+					authorized = actsFor(locked, demand.standIn, player.ID)
+				}
+				if !authorized {
+					return httpErr(http.StatusForbidden, "only the current signatory (or, when they are the "+
+						"preparer, a demand's perform-steps winner) may set the addendum")
+				}
+				if !pd.OutcomeApplied() {
+					return httpErr(http.StatusConflict, "the decree has not been resolved yet")
+				}
+				if pd.AddendumPlaced {
+					return httpErr(http.StatusConflict, "the addendum has already been placed")
+				}
+				if pd.NextAmender() != 0 {
+					return httpErr(http.StatusConflict,
+						"the council must finish amending before the addendum is placed")
+				}
 
-		// The law is not enacted here — the preparer enacts it (enact-law). Nudge
-		// non-acting clients to refetch the updated sub-phase.
-		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
-			PlanID: plan.ID,
-		})
+				pd.Addendum = addendum
+				pd.AddendumConnector = body.Connector
+				pd.AddendumPlaced = true
+
+				// The signatory's seat acts: when that is the preparer and a Make Demands winner
+				// signed for them, the line reads "At bob's demand, alice placed …". A
+				// third-party signatory signs in their own role, so no prefix.
+				signatoryName := playerDisplayName(ctx, tx.Q, *pd.SignatoryID)
+				if by := demand.demander(locked); sigIsPreparer && by != 0 {
+					signatoryName = demandPrefix(ctx, tx.Q, by) + signatoryName
+				}
+				pdLog(ctx, tx, locked, model.SeverityDefault,
+					fmt.Sprintf("%s placed the signatory's addendum at the end of the law: %s",
+						signatoryName, curlyQuote(*pdComposeAddendum(pd))))
+
+				// The law is not enacted here — the preparer enacts it (enact-law). Nudge
+				// non-acting clients to refetch the updated sub-phase.
+				broadcastEvent(ctx, tx.Manager, locked.GameID, model.EventPlanChoiceApplied,
+					model.PlanChoiceAppliedPayload{PlanID: locked.ID})
+				return nil
+			})
+		if err != nil {
+			respondHTTPErr(w, r, err)
+			return
+		}
 		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":   plan.ID,
-			"addendum":  pd.Addendum,
-			"connector": pd.AddendumConnector,
+			"addendum":  addendum,
+			"connector": body.Connector,
 		})
 	}
 }
@@ -856,8 +847,8 @@ func pdSetAddendumHandler(deps *PlanDeps) http.HandlerFunc {
 // and, on a make, creates the resource asset NAMED IN THIS SAME CALL (the rules
 // grant the proposer "what you gain"; authoring it here, with the final law in
 // view, keeps creation and naming a single transaction — no placeholder). The
-// plan then auto-resolves (AutoCompleteAfterChoice), so there is no separate
-// Complete step.
+// plan then auto-resolves (AutoCompleteAfterChoice) in that same transaction, so
+// there is no separate Complete step.
 //
 // Request body (make only): {"resource_name": "the resource's name"}
 func pdEnactLawHandler(deps *PlanDeps) http.HandlerFunc {
@@ -875,34 +866,6 @@ func pdEnactLawHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		ctx := r.Context()
-		// Writing the law + resource is the preparer's terminal make/mar resolution
-		// step, so a Make Demands perform_steps winner may drive it in their stead
-		// (locking the preparer out). The resource recipient is governed separately
-		// by keep_assets (pdCreateLawAsset → AssetRecipientForPlan), so relaxing the
-		// gate does not reroute the spoils.
-		if !requireResolutionActor(w, ctx, deps.Q, plan, player.ID) {
-			return
-		}
-		resData := loadResolutionData(plan.ResolutionData)
-		pd := resData.EnsureProposeDecree()
-		if !pd.OutcomeApplied() {
-			respondErr(w, http.StatusConflict, "the decree has not been resolved yet")
-			return
-		}
-		if next := pd.NextAmender(); next != 0 {
-			respondErr(w, http.StatusConflict, "the council must finish amending before the law is enacted")
-			return
-		}
-		if !pd.AddendumPlaced {
-			respondErr(w, http.StatusConflict, "the signatory must place the addendum before the law is enacted")
-			return
-		}
-		if pd.LawID != nil {
-			respondErr(w, http.StatusConflict, "the law has already been enacted")
-			return
-		}
-
 		var body struct {
 			ResourceName       string   `json:"resource_name"`
 			ResourceMarginalia []string `json:"resource_marginalia"`
@@ -916,37 +879,31 @@ func pdEnactLawHandler(deps *PlanDeps) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		var resourceMarg string
-		if pd.Outcome == makeOutcome {
-			if resourceName == "" {
-				respondErr(w, http.StatusBadRequest, "resource_name is required to enact a made decree")
-				return
-			}
-			var margErr error
-			resourceMarg, margErr = requireOneMarginalia(body.ResourceMarginalia)
-			if margErr != nil {
-				respondErr(w, http.StatusBadRequest, margErr.Error())
-				return
-			}
-		}
 
-		if err := pdEnactLaw(ctx, deps, plan, &resData, resourceName, resourceMarg); err != nil {
-			respondInternalErr(w, r, "could not enact the law", err)
-			return
-		}
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not save enactment", err)
-			return
-		}
-
-		// The decree is fully written: auto-resolve (no separate Complete click).
-		resolved, err := maybeAutoComplete(ctx, deps.Q, deps.Manager, pdHandler{}, plan, &resData,
-			planResultString(ctx, deps.Q, plan))
+		ctx := r.Context()
+		demand, err := pdReadDemand(ctx, deps.Q, plan)
 		if err != nil {
-			respondInternalErr(w, r, "could not complete plan", err)
+			respondInternalErr(w, r, "could not read the plan's Make Demands", err)
 			return
 		}
-		if !resolved {
+
+		var lawID *int64
+		closed, err := updatePlanLockedClosing(ctx, deps, plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				err := pdEnactInTx(ctx, tx, locked, resData, player.ID, demand, resourceName, body.ResourceMarginalia)
+				if err != nil {
+					return err
+				}
+				lawID = resData.ProposeDecree.LawID
+				return nil
+			})
+		if err != nil {
+			respondHTTPErr(w, r, err)
+			return
+		}
+		// The decree is fully written, so the move above resolved it (no separate Complete
+		// click). Should it ever stay open, the others are still told to refetch.
+		if closed == nil {
 			broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
 				PlanID: plan.ID,
 			})
@@ -954,8 +911,59 @@ func pdEnactLawHandler(deps *PlanDeps) http.HandlerFunc {
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":  plan.ID,
-			"law_id":   pd.LawID,
-			"resolved": resolved,
+			"law_id":   lawID,
+			"resolved": closed != nil,
 		})
 	}
+}
+
+// pdEnactInTx is enact-law on the locked row (tx is its transaction): who may enact, whether
+// the decree is ready for it, and then the law, on a make its resource, and the log line.
+// A refusal comes back as an *httpError.
+func pdEnactInTx(
+	ctx context.Context,
+	tx *PlanDeps,
+	locked *dbgen.Plan,
+	resData *ResolutionData,
+	playerID int64,
+	demand pdDemand,
+	resourceName string,
+	marginalia []string,
+) error {
+	// Writing the law + resource is the preparer's terminal make/mar resolution step, so a
+	// Make Demands perform_steps winner may drive it in their stead (locking the preparer
+	// out). The resource recipient is governed separately by keep_assets (demand.recipient),
+	// so relaxing the gate does not reroute the spoils.
+	if !actsFor(locked, demand.standIn, playerID) {
+		return httpErr(http.StatusForbidden, notResolutionActorMsg)
+	}
+	pd := resData.EnsureProposeDecree()
+	if !pd.OutcomeApplied() {
+		return httpErr(http.StatusConflict, "the decree has not been resolved yet")
+	}
+	if pd.NextAmender() != 0 {
+		return httpErr(http.StatusConflict, "the council must finish amending before the law is enacted")
+	}
+	if !pd.AddendumPlaced {
+		return httpErr(http.StatusConflict, "the signatory must place the addendum before the law is enacted")
+	}
+	if pd.LawID != nil {
+		return httpErr(http.StatusConflict, "the law has already been enacted")
+	}
+
+	var resourceMarg string
+	if pd.Outcome == makeOutcome {
+		if resourceName == "" {
+			return httpErr(http.StatusBadRequest, "resource_name is required to enact a made decree")
+		}
+		var err error
+		if resourceMarg, err = requireOneMarginalia(marginalia); err != nil {
+			return httpErr(http.StatusBadRequest, err.Error())
+		}
+	}
+
+	if err := pdEnactLaw(ctx, tx, locked, resData, demand, resourceName, resourceMarg); err != nil {
+		return fmt.Errorf("enact the law: %w", err)
+	}
+	return nil
 }

@@ -1002,6 +1002,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			},
 		})
 	}
+	cases = append(cases, decreeHeldCases()...)
 	// Recorded from origin/main before the change (BROADCAST_BASELINE=1).
 	const (
 		torn, grant, destroyed = model.EventMarginaliaTorn, model.EventSecretVisibilityGrant, model.EventAssetDestroyed
@@ -1027,6 +1028,16 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		"cast make_introductions finalize-peers":     {model.EventRollCreated, post, rowState},
 		"cast propose_decree call-roll":              {model.EventRollCreated, post, rowState},
 		"cast exchange_courtiers fair-trade decline": {post, model.EventRollCreated, rowState},
+		// Recorded from origin/main: a decree's moves. A make's resource is announced before the
+		// law, and enacting closes the plan and ends the council's scene.
+		"propose_decree start-debate": {model.EventDecreeDebateStarted, post, rowState},
+		"propose_decree amend-decree": {post, model.EventPlanChoiceApplied, rowState},
+		"propose_decree skip-amend":   {post, rowState},
+		"propose_decree set-addendum": {post, model.EventPlanChoiceApplied, rowState},
+		"propose_decree enact-law (make)": {model.EventAssetCreated, model.EventLawEnacted, post,
+			model.EventPlanResolved, post, post, model.EventSceneEnded, rowState},
+		"propose_decree enact-law (mar)": {model.EventLawEnacted, post, model.EventPlanResolved, post, post,
+			model.EventSceneEnded, rowState},
 		"seek_answers declare-truth": {
 			post,
 			model.EventTruthDeclared,

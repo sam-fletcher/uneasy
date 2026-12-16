@@ -83,7 +83,7 @@ func TestWritePath_ProposeDecree(t *testing.T) {
 	pd.AddendumPlaced = true
 	pd.Addendum = "salt is exempt"
 
-	require.NoError(t, pdEnactLaw(ctx, deps, &plan, resData, "", ""))
+	require.NoError(t, pdEnactLaw(ctx, deps, &plan, resData, pdDemand{}, "", ""))
 
 	laws, err := q.ListLaws(ctx, tg.Game.ID)
 	require.NoError(t, err)

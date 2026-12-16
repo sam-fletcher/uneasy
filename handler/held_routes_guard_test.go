@@ -96,6 +96,13 @@ var heldSiteCovered = map[string][]string{
 	"plan_spread_propaganda.go:spCreateArtifactHandler":  {"spread_propaganda create-artifact"},
 	"plan_spread_propaganda.go:spForfeitStepHandler":     {"spread_propaganda sp-forfeit-step"},
 	"plan_spread_propaganda.go:spDeclineCounterHandler":  {"spread_propaganda sp-decline-counter"},
+
+	"plan_propose_decree_routes.go:pdStartDebateHandler": {"propose_decree start-debate"},
+	"plan_propose_decree_routes.go:pdAmendDecreeHandler": {"propose_decree amend-decree"},
+	"plan_propose_decree_routes.go:pdSkipAmendHandler":   {"propose_decree skip-amend"},
+	"plan_propose_decree_routes.go:pdSetAddendumHandler": {"propose_decree set-addendum"},
+	"plan_propose_decree_routes.go:pdEnactLawHandler": {"propose_decree enact-law (make)",
+		"propose_decree enact-law (mar)"},
 }
 
 // heldSiteExempt are sites that need no case, each with the reason. Never a route that
@@ -151,7 +158,6 @@ var heldSiteNotYetCovered = []string{
 	"plan_make_demands_narration.go:mdNarrateHandler",
 	"plan_make_war_join.go:mwJoinDuringDelayVote",
 	"plan_make_war_payments.go:mwTakeSurrenderAssetHandler",
-	"plan_propose_decree.go:pdCreateLawAsset",
 	"plan_propose_decree_routes.go:pdDeclineCouncilHandler",
 	"plan_propose_decree_routes.go:pdJoinCouncilHandler",
 	"plan_propose_duel_bouts.go:pduelBoutDeclareHandler",
@@ -171,7 +177,7 @@ var heldSiteNotYetCovered = []string{
 // assert.Equal, not LessOrEqual, so the list can only shrink: whoever deletes a line must also
 // lower this, and nobody can put a new site on the list without raising it in the same diff,
 // where a reviewer sees it.
-const heldSiteNotYetCoveredCount = 30
+const heldSiteNotYetCoveredCount = 29
 
 // heldWrappers are functions that open a held transaction on their callers' behalf, so the
 // call to inTx sits in the wrapper and the routes sit one level up. Without this a new Host
