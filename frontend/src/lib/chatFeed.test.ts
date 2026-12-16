@@ -1175,6 +1175,13 @@ describe('mergeAppend / mergePrepend', () => {
 		expect(merged.map((p) => p.id)).toEqual([1, 2, 3]);
 	});
 
+	it('puts an older post that arrives after a newer one in its place', () => {
+		// A live post (4) landed while a catch-up read was out; the read then brings 2, 3 and 4.
+		const existing = [makePost({ id: 1 }), makePost({ id: 4 })];
+		const merged = mergeAppend(existing, [makePost({ id: 2 }), makePost({ id: 3 }), makePost({ id: 4 })]);
+		expect(merged.map((p) => p.id)).toEqual([1, 2, 3, 4]);
+	});
+
 	it('prepends only posts not already present, preserving order', () => {
 		const existing = [makePost({ id: 3 }), makePost({ id: 4 })];
 		const older = [makePost({ id: 1 }), makePost({ id: 2 }), makePost({ id: 3 })];

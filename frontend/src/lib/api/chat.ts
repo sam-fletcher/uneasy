@@ -1,4 +1,4 @@
-import { apiFetch } from './client';
+import { apiFetch, keyedPost } from './client';
 import type { ChatPost, PostWindow } from './types';
 
 /**
@@ -41,7 +41,7 @@ export function listGamePosts(
 export function createPlayerPost(
 	gameID: string | number,
 	body: string,
-	opts?: { speakingAsAssetID?: number | null; voice?: 'says' | 'does' | null },
+	opts?: { speakingAsAssetID?: number | null; voice?: 'says' | 'does' | null; key?: string },
 ): Promise<{ post: ChatPost }> {
 	const payload: Record<string, unknown> = { body };
 	if (opts?.speakingAsAssetID) {
@@ -49,10 +49,8 @@ export function createPlayerPost(
 		// A voice goes only with a peer: the server refuses one on table-talk.
 		if (opts.voice) payload.voice = opts.voice;
 	}
-	return apiFetch(`/tables/${gameID}/posts`, {
-		method: 'POST',
-		body: JSON.stringify(payload),
-	});
+	// `key` is the draft's send key: a repeat of a post that landed is answered with it, not posted again.
+	return apiFetch(`/tables/${gameID}/posts`, keyedPost(payload, opts?.key));
 }
 
 /**

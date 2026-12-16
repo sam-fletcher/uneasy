@@ -58,6 +58,17 @@ let idleWaiters: Array<() => void> = [];
 
 export const apiBusy = (): boolean => inFlight > 0;
 
+/**
+ * A POST's init with its request id: the server answers a second copy of a keyed move with
+ * the row the first made (handler/move_requests.go), so a tap after a lost answer lands once.
+ * `headers` replaces apiFetch's own, so the content type comes with it.
+ */
+export function keyedPost(body: unknown, key?: string): RequestInit {
+	const init: RequestInit = { method: 'POST', body: JSON.stringify(body) };
+	if (key) init.headers = { 'Content-Type': 'application/json', 'Idempotency-Key': key };
+	return init;
+}
+
 /** Resolves when no request is in flight (at once if none is). */
 export function apiIdle(): Promise<void> {
 	if (inFlight === 0) return Promise.resolve();

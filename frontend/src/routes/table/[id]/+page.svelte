@@ -60,6 +60,7 @@
 		readActiveScene,
 		startResync,
 		refreshProjectedRankings,
+		applyMarginaliaAdded,
 		refetchSecrets,
 		type WSContext,
 	} from './ws-handlers';
@@ -2077,6 +2078,7 @@
 				phase={game?.phase ?? null}
 				revisableUntil={secretRevisableUntil}
 				onSecretsChanged={() => refetchSecrets(wsCtx)}
+				onMarginaliaAdded={(assetID, marginalia) => applyMarginaliaAdded(wsCtx, assetID, marginalia)}
 			/>
 		{/if}
 	</RetinueSheet>

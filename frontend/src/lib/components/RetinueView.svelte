@@ -121,6 +121,7 @@
 		isWaitedOn = false,
 		rowState = null,
 		onSecretsChanged,
+		onMarginaliaAdded,
 		assetNews = [],
 		onCardSeen,
 		prologueRound = null,
@@ -152,6 +153,9 @@
 		rowState?: RowState | null;
 		/** Called after the viewer writes a secret so the parent can refetch. */
 		onSecretsChanged?: () => void;
+		/** A marginalia the player added, as the server answered it: put on the asset at once, for a
+		 *  phone that missed the live event. */
+		onMarginaliaAdded?: (assetID: number, marginalia: Marginalium) => void;
 		/** The viewer's unseen asset changes (#lib/assetNews). Empty draws no dots. */
 		assetNews?: AssetNewsItem[];
 		/** A card with news on it is open: clear its news, and return what was
@@ -395,7 +399,10 @@
 		const sent = draftText.sending();
 		try {
 			if (editingNoteID == null) {
-				await addMarginalia(asset.id, text);
+				// The draft's send key: a tap after a lost answer is the same request, answered with
+				// the marginalia the first one made (SavedText.sendKey).
+				const { marginalia } = await addMarginalia(asset.id, text, draftText.sendKey());
+				onMarginaliaAdded?.(asset.id, marginalia);
 			} else {
 				const m = asset.marginalia.find((n) => n.id === editingNoteID);
 				if (!m) return;
@@ -594,7 +601,8 @@
 		secretError = null;
 		const sent = newSecretText.sending();
 		try {
-			await writeSecret(asset.id, text);
+			// The draft's send key, as for a marginalia: the second tap writes nothing new.
+			await writeSecret(asset.id, text, newSecretText.sendKey());
 			sent();
 			closeSecret();
 			onSecretsChanged?.();

@@ -10,6 +10,8 @@ import {
 	pruneSaved,
 	readSaved,
 	writeSaved,
+	newRequestID,
+	SENDKEY_PREFIX,
 	type TableProgress,
 } from './savedText.svelte';
 import { logout } from './api/accounts';
@@ -368,5 +370,228 @@ describe('SavedJson', () => {
 
 	it.each(['null', '[]', '"x"', '{"narration":5}'])('turns %s down as a record of strings', (stored) => {
 		expect(stringRecord(JSON.parse(stored))).toBeNull();
+	});
+});
+
+// ── The send key: a second tap after a lost answer is the same request ───────────────────────────
+// The key belongs to one unsent draft. It survives what the page does to the box and what a reload
+// does to the page; any edit by the player ends it, the box emptied included.
+
+describe('the send key', () => {
+	const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+	it('is a uuid, and the same one for every send of the same unsent draft', () => {
+		const { field } = movable('game:addnote:7');
+		field.value = 'A scar';
+		const first = field.sendKey();
+		expect(first).toMatch(UUID);
+		expect(field.sendKey()).toBe(first);
+	});
+
+	it('survives a reload: a new holder of the same saved draft has the same key', () => {
+		const a = movable('game:addnote:7').field;
+		a.value = 'A scar';
+		const key = a.sendKey();
+
+		const afterReload = movable('game:addnote:7').field;
+
+		expect(afterReload.value).toBe('A scar');
+		expect(afterReload.sendKey()).toBe(key);
+	});
+
+	it('is dropped by any edit, even back to the same words', () => {
+		const { field } = movable('game:addnote:7');
+		field.value = 'A scar';
+		const key = field.sendKey();
+
+		field.value = 'A scar'; // the player types and deletes one letter
+		expect(field.sendKey()).not.toBe(key);
+	});
+
+	it('is dropped by emptying the box and typing the same words again', () => {
+		const { field } = movable('game:addnote:7');
+		field.value = 'ha';
+		const key = field.sendKey();
+
+		field.value = '';
+		field.value = 'ha';
+
+		expect(field.sendKey()).not.toBe(key);
+		// and a reload sees the new one, not the old
+		expect(movable('game:addnote:7').field.sendKey()).toBe(field.sendKey());
+	});
+
+	it('is dropped once the server took the draft, so the same words sent on purpose land again', () => {
+		const { field } = movable('game:chat');
+		field.value = 'ha';
+		const key = field.sendKey();
+		const sent = field.sending();
+
+		sent();
+		field.value = 'ha';
+
+		expect(field.sendKey()).not.toBe(key);
+	});
+
+	it('is dropped by Cancel', () => {
+		const { field } = movable('game:secret:7');
+		field.value = 'The king is dead';
+		const key = field.sendKey();
+		field.clear();
+		expect(field.sendKey()).not.toBe(key);
+	});
+
+	it('is kept for each draft apart', () => {
+		const a = movable('game:addnote:7').field;
+		const b = movable('game:addnote:8').field;
+		a.value = 'x';
+		b.value = 'x';
+		expect(a.sendKey()).not.toBe(b.sendKey());
+	});
+
+	describe('chat, which empties the box as it sends and puts the words back', () => {
+		/** What ChatPanel.send does up to the answer. */
+		function send(field: SavedText) {
+			const key = field.sendKey();
+			field.value = '';
+			return key;
+		}
+
+		it('survives emptying the box and putting the words back after a failure', () => {
+			const { field } = movable('game:chat');
+			field.value = 'ha';
+			const key = send(field);
+
+			field.restoreSent('ha', key);
+
+			expect(field.value).toBe('ha');
+			expect(field.sendKey()).toBe(key);
+		});
+
+		it('survives a reload while the answer is lost and the words are back', () => {
+			const { field } = movable('game:chat');
+			field.value = 'ha';
+			const key = send(field);
+			field.restoreSent('ha', key);
+
+			expect(movable('game:chat').field.sendKey()).toBe(key);
+		});
+
+		it('gives a message typed while the first is out a key of its own, even if the first then fails', () => {
+			const { field } = movable('game:chat');
+			field.value = 'first';
+			const key = send(field);
+
+			field.value = 'second'; // the player types on, the box is never disabled
+			// the first fails; the box is not empty, so its words are not put back (ChatPanel)
+			expect(field.sendKey()).not.toBe(key);
+		});
+
+		it('puts the words back with the key of that send when the player typed and erased meanwhile', () => {
+			const { field } = movable('game:chat');
+			field.value = 'first';
+			const key = send(field);
+
+			field.value = 'x';
+			field.value = ''; // the box is empty again, so the failure puts the first back
+			field.restoreSent('first', key);
+
+			expect(field.sendKey()).toBe(key);
+		});
+
+		it('is gone when the send succeeded', () => {
+			const { field } = movable('game:chat');
+			field.value = 'first';
+			const key = send(field);
+
+			field.forgetSendKey();
+			field.value = 'first';
+
+			expect(field.sendKey()).not.toBe(key);
+		});
+	});
+
+	describe('a key is only for the words it was made for', () => {
+		it('is not reused by a different message when a send that was out writes its key back late', () => {
+			// Alice sends "the first", leaves the table while it is out and comes back, and types "the
+			// second". The first send then fails, and the panel she left puts its key back.
+			const oldPanel = movable('game:chat').field;
+			oldPanel.value = 'the first';
+			const firstKey = oldPanel.sendKey();
+			oldPanel.value = '';
+			const newPanel = movable('game:chat').field;
+			newPanel.value = 'the second';
+
+			oldPanel.restoreSent('the first', firstKey);
+
+			expect(newPanel.sendKey()).not.toBe(firstKey);
+		});
+
+		it('is not reused for another draft of the same field in a second tab, and each tab keeps its own', () => {
+			const a = movable('game:addnote:7').field;
+			const b = movable('game:addnote:7').field;
+			a.value = 'a scar';
+			b.value = 'a debt'; // the second tab, before the first sends: a different draft in the same field
+			const keyB = b.sendKey();
+
+			const keyA = a.sendKey();
+
+			expect(keyA).not.toBe(keyB);
+			expect(a.sendKey()).toBe(keyA);
+			expect(b.sendKey()).toBe(keyB);
+		});
+
+		it('is not reused when the draft was rewritten in another tab after this one was reloaded and sent', () => {
+			// Reload, send "note one" and lose the answer; in a second tab the draft becomes a longer note
+			// (and the tab is closed); the first tab sends again. It never saw the edit.
+			const first = movable('game:addnote:7').field;
+			first.value = 'note one';
+			const key = first.sendKey();
+			const reloaded = movable('game:addnote:7').field;
+			expect(reloaded.sendKey()).toBe(key); // restored from storage, held in memory now
+
+			const second = movable('game:addnote:7').field;
+			second.value = 'note one, and much more';
+
+			expect(reloaded.value).toBe('note one, and much more');
+			expect(reloaded.sendKey()).not.toBe(key);
+		});
+
+		it('ignores a stored key that records no words (an older build)', () => {
+			writeSaved(keyFor('game:chat'), 'ha');
+			storage.map.set(SENDKEY_PREFIX + '4:9:game:chat', JSON.stringify({ id: 'old-id', t: Date.now() }));
+			expect(movable('game:chat').field.sendKey()).not.toBe('old-id');
+		});
+	});
+
+	it('is kept in memory for a draft that is not saved', () => {
+		const { field } = movable(null);
+		field.value = 'a watcher';
+		expect(field.sendKey()).toBe(field.sendKey());
+		expect([...storage.map.keys()].filter((k) => k.startsWith(SENDKEY_PREFIX))).toEqual([]);
+	});
+
+	it('is cleared with the rest at sign-out, and old ones are pruned', () => {
+		const { field } = movable('game:addnote:7');
+		field.value = 'x';
+		field.sendKey();
+		expect([...storage.map.keys()].some((k) => k.startsWith(SENDKEY_PREFIX))).toBe(true);
+
+		vi.useFakeTimers();
+		vi.setSystemTime(Date.now() + SAVED_MAX_AGE_MS + 1000);
+		pruneSaved();
+		expect([...storage.map.keys()].some((k) => k.startsWith(SENDKEY_PREFIX))).toBe(false);
+
+		vi.useRealTimers();
+		const again = movable('game:addnote:7').field;
+		again.value = 'x';
+		again.sendKey();
+		clearAllSaved();
+		expect(storage.map.size).toBe(0);
+	});
+
+	it('makes a v4 uuid without randomUUID (a page over plain http)', () => {
+		vi.stubGlobal('crypto', { getRandomValues: (b: Uint8Array) => b.fill(7) });
+		expect(newRequestID()).toMatch(UUID);
 	});
 });

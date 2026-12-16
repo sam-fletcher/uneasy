@@ -443,6 +443,27 @@ func (q *Queries) GetMarginaliaByID(ctx context.Context, id int64) (Marginalium,
 	return i, err
 }
 
+const getSecretByID = `-- name: GetSecretByID :one
+SELECT id, asset_id, author_id, text, is_revealed, revealed_at, created_at, written_row FROM secrets WHERE id = $1
+`
+
+// For a repeated write-secret (move_requests.go), which answers without the text.
+func (q *Queries) GetSecretByID(ctx context.Context, id int64) (Secret, error) {
+	row := q.db.QueryRow(ctx, getSecretByID, id)
+	var i Secret
+	err := row.Scan(
+		&i.ID,
+		&i.AssetID,
+		&i.AuthorID,
+		&i.Text,
+		&i.IsRevealed,
+		&i.RevealedAt,
+		&i.CreatedAt,
+		&i.WrittenRow,
+	)
+	return i, err
+}
+
 const grantSecretVisibilityForAsset = `-- name: GrantSecretVisibilityForAsset :exec
 WITH granted AS (
   INSERT INTO secret_visibility (secret_id, player_id)

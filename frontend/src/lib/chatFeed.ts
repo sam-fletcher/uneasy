@@ -671,7 +671,13 @@ export function mergeAppend(existing: ChatPost[], incoming: ChatPost[]): ChatPos
 	const seen = new Set(existing.map((p) => p.id));
 	const fresh = incoming.filter((p) => !seen.has(p.id));
 	if (fresh.length === 0) return existing;
-	return [...existing, ...fresh];
+	const merged = [...existing, ...fresh];
+	// A window is in id order. Posts that are newer than the last one held arrive in order; one that is
+	// older (a live post that landed while a catch-up read was out, then the read's own earlier ones)
+	// goes to its place, so the feed never shows a later message before an earlier one.
+	const last = existing[existing.length - 1];
+	if (last && fresh.some((p) => p.id < last.id)) merged.sort((a, b) => a.id - b.id);
+	return merged;
 }
 
 export function mergePrepend(existing: ChatPost[], older: ChatPost[]): ChatPost[] {

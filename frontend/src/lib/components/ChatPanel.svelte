@@ -61,6 +61,7 @@
 		markForCode,
 		assetTypeForLogPost,
 		reportReadMarker,
+		reconnectResync,
 		replacePost,
 		returnToNow,
 		rewindMarkerTo,
@@ -324,6 +325,21 @@
 	);
 	let voice = $state<Voice>('says');
 
+	// Who speaks, or how, as the PLAYER changed it (the picker, claim and speak, Says / Does). A send's
+	// key is for the message as it was sent, persona and voice included: a player who changes either
+	// before sending again means a different message, which a repeated key would answer with the first
+	// (the line staying under the wrong speaker). The app's own reset of the persona (a scene ending)
+	// is not a change of the player's and doesn't count.
+	let personaChanges = 0;
+	function playerChangedPersona() {
+		personaChanges++;
+		newBody.forgetSendKey();
+	}
+	function setVoice(next: Voice) {
+		if (next !== voice) playerChangedPersona();
+		voice = next;
+	}
+
 	let pickerOpen = $state(false);
 
 	// Picking a peer from CLAIM AND SPEAK AS claims them at once, and the box then speaks as
@@ -340,6 +356,7 @@
 			await claimScenePeer(gameID, sceneID, peer.id);
 			claimedHere = [...claimedHere, { sceneID, assetID: peer.id }];
 			selectedPersonaID = peer.id;
+			playerChangedPersona();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not claim them.';
 		} finally {
@@ -965,11 +982,21 @@
 		// the user can keep typing while the POST is in flight; clearing on
 		// success would eat whatever they'd typed in the meantime. On failure
 		// we put the text back, but only if they haven't started a new message.
+		//
+		// The request carries the draft's send key (SavedText.sendKey): when the answer is
+		// lost, the words come back into the box and the next tap sends the same key, so a
+		// post that did land is answered, not posted twice. The send holds its key while the
+		// box is empty and puts it back with the words (restoreSent); anything the player
+		// types meanwhile is a new message with a key of its own.
+		let key: string | undefined;
+		const personaAtSend = personaChanges;
+		let answered: ChatPost | null = null;
 		try {
 			// Built inside the try: an engine without regex lookbehind throws here, and
 			// the send must fail like any other (the text stays) rather than leave Send
 			// stuck on "sending".
 			const wire = applyPickedMentions(body, sentPicks);
+			key = newBody.sendKey();
 			newBody.value = '';
 			setPicks([]);
 			// A send starts the next message over: an Escape on the last one's "@" must
@@ -977,19 +1004,43 @@
 			composer?.resetMentions();
 			// The client always sends a voice with a peer post; the server accepts a
 			// peer post without one only so the deploy can't break peer speech.
-			await createPlayerPost(gameID, wire, { speakingAsAssetID, voice: sentVoice });
-			// The WS broadcast will append the post to the feed; no optimistic
-			// insert needed. Sending your own message should always land you
+			({ post: answered } = await createPlayerPost(gameID, wire, { speakingAsAssetID, voice: sentVoice, key }));
+			newBody.forgetSendKey();
+			// Sending your own message should always land you
 			// back at the tail, even if you'd scrolled up to read history.
 			scrollToBottomNow();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not send.';
 			if (!newBody.value) {
-				newBody.value = body;
+				// The key goes back with the words, unless the player changed who speaks meanwhile:
+				// then it is a different message, and the first one's key must not answer it.
+				if (key && personaAtSend === personaChanges) newBody.restoreSent(body, key);
+				else newBody.value = body;
 				setPicks(sentPicks);
 			} else error += ' Unsent message: ' + body;
 		} finally {
 			sending = false;
+		}
+		if (answered) void showAnsweredPost(answered);
+	}
+
+	// The post the server answered is on screen from the live event; a phone that missed the event
+	// (the very case a repeated send answers) has it from here. It is NOT appended on its own: the
+	// feed is a window of consecutive posts, and one that skips a post another player made while the
+	// socket was down would hide it for good (the reconnect catch-up asks only for what follows the
+	// newest post held). So when the post is not there, the feed is read up to it as on a reconnect,
+	// which brings the missed ones in order. This runs after the send has settled: a slow or failed read
+	// leaves Send as it was and the words where they are, and the post shows when the socket's own
+	// catch-up gets there. In history there is nothing to do, "Return to now" reads the newest.
+	// It never scrolls: the send already took the feed to its foot, and a read that answers later
+	// finds the reader somewhere else (scrolled up, or jumped to a scene from the Public Record),
+	// who must stay there.
+	async function showAnsweredPost(post: ChatPost) {
+		if (feed.mode !== 'live' || feed.posts.some((p) => p.id === post.id)) return;
+		try {
+			await reconnectResync(feed);
+		} catch {
+			// The live event or the next reconnect brings it.
 		}
 	}
 
@@ -1831,6 +1882,7 @@
 										class:selected={isSelected}
 										style:--player-color={p.kind === 'asset' ? playerColorByID(p.ownerID, players) : selfColor}
 										onclick={() => {
+											if (selectedPersonaID !== (p.kind === 'self' ? 'self' : p.assetID)) playerChangedPersona();
 											selectedPersonaID = p.kind === 'self' ? 'self' : p.assetID;
 											pickerOpen = false;
 										}}
@@ -1883,7 +1935,7 @@
 				{#if speakingAsAssetID != null}
 					<!-- Says | Does: how the peer's words read (owner, 2026-12-05). Only while you
 					     speak as a peer; it starts on Says and stays as chosen. -->
-					<VoiceToggle bind:voice />
+					<VoiceToggle bind:voice={() => voice, setVoice} />
 				{/if}
 			</div>
 		{/if}

@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -23,14 +24,25 @@ func prologueChoosingOpen(game *dbgen.Game) bool {
 	return game.Phase == model.PhasePrologue && game.PrologueRankingStep == nil
 }
 
-// addPlayerMarginalia is the write behind AddMarginalia: check the count and the cap,
-// insert at the first open position, broadcast and post. It runs on whichever queries
-// and manager the caller has (the transaction's, held until commit, for a capped card
-// asset; the plain ones otherwise). `game` is the game as the caller read it, under the
-// lock when there is one.
+// addPlayerMarginalia is the write behind AddMarginalia on a capped card asset, inside the
+// transaction it runs in: insertPlayerMarginalia, then announcePlayerMarginalia on the
+// transaction's queries and held manager.
 func addPlayerMarginalia(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager,
 	game *dbgen.Game, asset *dbgen.Asset, playerID int64, text string,
+) (dbgen.Marginalium, error) {
+	m, err := insertPlayerMarginalia(ctx, q, game, asset, text)
+	if err != nil {
+		return dbgen.Marginalium{}, err
+	}
+	announcePlayerMarginalia(ctx, q, manager, game, asset, m, playerID)
+	return m, nil
+}
+
+// insertPlayerMarginalia checks the count and the cap and inserts at the first open position.
+// `game` is the game as the caller read it, under the lock when there is one.
+func insertPlayerMarginalia(
+	ctx context.Context, q *dbgen.Queries, game *dbgen.Game, asset *dbgen.Asset, text string,
 ) (dbgen.Marginalium, error) {
 	existing, err := q.ListMarginaliaByAsset(ctx, asset.ID)
 	if err != nil {
@@ -75,6 +87,17 @@ func addPlayerMarginalia(
 	if err != nil {
 		return dbgen.Marginalium{}, fmt.Errorf("could not add marginalia: %w", err)
 	}
+	return m, nil
+}
+
+// announcePlayerMarginalia tells the table about a marginalia just inserted: the asset's news
+// dot, the broadcast and the log line. It is not part of the insert's transaction when there
+// is no lock to take (AddMarginalia): the news write is best-effort, and a failed statement
+// inside a transaction would abort it.
+func announcePlayerMarginalia(
+	ctx context.Context, q *dbgen.Queries, manager *hub.Manager,
+	game *dbgen.Game, asset *dbgen.Asset, m dbgen.Marginalium, playerID int64,
+) {
 	// News to everyone but its writer (asset_news.go). Best effort: the note is
 	// already stored, and a missing dot is the whole cost of a failure here. (The
 	// query records nothing in the Prologue, so inside the capped path's transaction it
@@ -87,7 +110,6 @@ func addPlayerMarginalia(
 	broadcastEvent(manager, asset.GameID, model.EventMarginaliaAdded,
 		model.MarginaliaPayload{AssetID: asset.ID, Marginalia: m})
 	EmitMarginaliaAdded(ctx, q, manager, asset.GameID, *asset, m, playerID, logRow(*game))
-	return m, nil
 }
 
 // ── Marginalia handlers ───────────────────────────────────────────────────────
@@ -100,6 +122,10 @@ func addPlayerMarginalia(
 func AddMarginalia(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		asset, player, ok := requireAssetOwner(w, r, s.Q)
+		if !ok {
+			return
+		}
+		key, ok := moveKey(w, r)
 		if !ok {
 			return
 		}
@@ -123,47 +149,125 @@ func AddMarginalia(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		ctx := r.Context()
 
+		// A request that carries a key claims it first (move_requests.go): a copy of an add
+		// that already landed answers with that marginalia as it stands now (200), before the
+		// count or the cap is looked at, since the first copy may be the one that filled the
+		// last slot. It takes no second slot and announces nothing.
+		//
 		// A card asset while the Prologue's claims are open has a cap below four (the room
 		// kept for takes), and the count and the insert must not interleave with a claim
 		// taking the asset or with another add: they run under the game lock every claim
-		// takes. Every other add keeps the plain, lockless path it always had. The lock
-		// is not needed for them (nothing else bounds their count but the usual four, which
-		// the insert's position check backs), and taking it would queue every note in a
-		// game behind every claim for no reason. The asset and game are read again under
-		// the lock, since the take that was queued ahead may have moved the asset.
+		// takes. Every other add keeps the plain, lockless path it always had, apart from the
+		// short transaction that claims the key and inserts (so a copy that arrives while the
+		// first is running waits for it). The lock is not needed for them (nothing else bounds
+		// their count but the usual four, which the insert's position check backs), and taking
+		// it would queue every note in a game behind every claim for no reason. The asset and
+		// game are read again under the lock, since the take that was queued ahead may have
+		// moved the asset. The news, the broadcast and the log line of a lockless add come
+		// after its transaction has committed: the news write is best-effort, and a failed
+		// statement would abort a transaction it ran in.
 		game, err := s.Q.GetGameByID(ctx, asset.GameID)
 		if err != nil {
 			respondInternalErr(w, r, "could not load the game", err)
 			return
 		}
 		var m dbgen.Marginalium
+		var repeat bool
 		if asset.LinkedCardSuit != nil && prologueChoosingOpen(&game) {
 			err = inTx(ctx, s, manager, func(tx *PlanDeps) error {
-				locked, lErr := tx.Q.LockGameForTurnEnd(ctx, asset.GameID)
-				if lErr != nil {
-					return fmt.Errorf("could not lock the game: %w", lErr)
-				}
-				fresh, aErr := tx.Q.GetAssetByID(ctx, asset.ID)
-				if aErr != nil {
-					return fmt.Errorf("could not reload the asset: %w", aErr)
-				}
-				if fresh.OwnerID != player.ID {
-					return httpErr(http.StatusForbidden, "you do not own this asset")
-				}
 				var addErr error
-				m, addErr = addPlayerMarginalia(ctx, tx.Q, tx.Manager, &locked, &fresh, player.ID, body.Text)
+				m, repeat, addErr = addMarginaliaUnderLock(ctx, tx, asset, player.ID, key, body.Text)
 				return addErr
 			})
 		} else {
-			m, err = addPlayerMarginalia(ctx, s.Q, manager, &game, asset, player.ID, body.Text)
+			m, repeat, err = addMarginaliaPlain(ctx, s, manager, &game, asset, player.ID, key, body.Text)
 		}
 		if err != nil {
 			respondHTTPErr(w, r, err)
 			return
 		}
 
-		respond(w, http.StatusCreated, map[string]any{"marginalia": m})
+		status := http.StatusCreated
+		if repeat {
+			status = http.StatusOK
+		}
+		respond(w, status, map[string]any{"marginalia": m})
 	}
+}
+
+// addMarginaliaUnderLock is the body of AddMarginalia's held transaction on a capped card asset,
+// run under the game lock: the claim of the key, the count, the insert and the announcement.
+// repeat is true when the key was already used, and m is then the marginalia the first copy made.
+func addMarginaliaUnderLock(
+	ctx context.Context, tx *PlanDeps, asset *dbgen.Asset, playerID int64, key *pgtype.UUID, text string,
+) (m dbgen.Marginalium, repeat bool, err error) {
+	locked, err := tx.Q.LockGameForTurnEnd(ctx, asset.GameID)
+	if err != nil {
+		return m, false, fmt.Errorf("could not lock the game: %w", err)
+	}
+	fresh, err := tx.Q.GetAssetByID(ctx, asset.ID)
+	if err != nil {
+		return m, false, fmt.Errorf("could not reload the asset: %w", err)
+	}
+	if fresh.OwnerID != playerID {
+		return m, false, httpErr(http.StatusForbidden, "you do not own this asset")
+	}
+	rowID, repeat, err := claimMove(ctx, tx.Q, playerID, key, moveKindMarginalia)
+	if err != nil {
+		return m, false, err
+	}
+	if repeat {
+		m, err = repeatedMarginalia(ctx, tx.Q, rowID, fresh.ID)
+		return m, true, err
+	}
+	m, err = addPlayerMarginalia(ctx, tx.Q, tx.Manager, &locked, &fresh, playerID, text)
+	if err != nil {
+		return m, false, err
+	}
+	return m, false, recordMove(ctx, tx.Q, playerID, key, m.ID)
+}
+
+// addMarginaliaPlain is AddMarginalia on any other asset: the claim, the count and the insert
+// are one short transaction, and the news, the broadcast and the log line follow its commit,
+// once, for the copy that inserted.
+func addMarginaliaPlain(
+	ctx context.Context, s *db.Store, manager *hub.Manager, game *dbgen.Game,
+	asset *dbgen.Asset, playerID int64, key *pgtype.UUID, text string,
+) (m dbgen.Marginalium, repeat bool, err error) {
+	err = s.InTx(ctx, func(q *dbgen.Queries) error {
+		rowID, rep, cErr := claimMove(ctx, q, playerID, key, moveKindMarginalia)
+		if cErr != nil {
+			return cErr
+		}
+		if rep {
+			repeat = true
+			m, cErr = repeatedMarginalia(ctx, q, rowID, asset.ID)
+			return cErr
+		}
+		var addErr error
+		m, addErr = insertPlayerMarginalia(ctx, q, game, asset, text)
+		if addErr != nil {
+			return addErr
+		}
+		return recordMove(ctx, q, playerID, key, m.ID)
+	})
+	if err == nil && !repeat {
+		announcePlayerMarginalia(ctx, s.Q, manager, game, asset, m, playerID)
+	}
+	return m, repeat, err
+}
+
+// repeatedMarginalia is the marginalia a repeated add made, as it is now. A key used on another
+// asset is refused: the first copy's marginalia is somewhere else.
+func repeatedMarginalia(ctx context.Context, q *dbgen.Queries, id, assetID int64) (dbgen.Marginalium, error) {
+	m, err := q.GetMarginaliaByID(ctx, id)
+	if err != nil {
+		return dbgen.Marginalium{}, repeatedRow("marginalia", err)
+	}
+	if m.AssetID != assetID {
+		return dbgen.Marginalium{}, httpErr(http.StatusConflict, "That request was already used for another asset.")
+	}
+	return m, nil
 }
 
 // UpdateMarginalia handles PUT /api/assets/{assetId}/marginalia/{pos}.

@@ -2,7 +2,11 @@ package handler
 
 import (
 	"context"
+	"net/http"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	"uneasy/hub"
 	"uneasy/model"
@@ -39,7 +43,7 @@ type secretNotice struct {
 // Rumors' stash and hide-source, Liaise keep-secret): announcing before the
 // commit would announce a secret a failed save then rolls back, and a retry
 // would write it twice. Call announceSecret after the commit.
-// The plain write-secret route uses writeSecret.
+// The plain write-secret route stores through writeSecretOnce.
 func createSecret(
 	ctx context.Context, q *dbgen.Queries, assetID, authorID int64, text string,
 ) (dbgen.Secret, error) {
@@ -68,21 +72,48 @@ func announceSecret(
 	EmitSecretWritten(ctx, q, manager, asset, authorID, n)
 }
 
-// writeSecret stores a secret and announces it. Best-effort announcing: the
-// secret is already stored by then.
-func writeSecret(
-	ctx context.Context,
-	q *dbgen.Queries,
-	manager *hub.Manager,
-	asset dbgen.Asset,
-	authorID int64,
-	text string,
-	n secretNotice,
-) (dbgen.Secret, error) {
-	secret, err := createSecret(ctx, q, asset.ID, authorID, text)
-	if err != nil {
-		return secret, err
+// writeSecretOnce is the write-secret route's door: the player's request id is claimed and the
+// secret stored in one transaction, and the broadcast and the log line follow the commit, once,
+// for the copy that stored it. repeat is true when the id was already used (a second tap after a
+// lost answer): the first copy's secret is answered with its text left out, since the page
+// ignores the answer and a secret revised in between must not be read out of a retry.
+func writeSecretOnce(
+	ctx context.Context, s *db.Store, manager *hub.Manager, asset dbgen.Asset, authorID int64,
+	key *pgtype.UUID, text string, n secretNotice,
+) (secret dbgen.Secret, repeat bool, err error) {
+	err = s.InTx(ctx, func(q *dbgen.Queries) error {
+		rowID, rep, cErr := claimMove(ctx, q, authorID, key, moveKindSecret)
+		if cErr != nil {
+			return cErr
+		}
+		if rep {
+			repeat = true
+			secret, cErr = repeatedSecret(ctx, q, rowID, asset.ID)
+			return cErr
+		}
+		var wErr error
+		secret, wErr = createSecret(ctx, q, asset.ID, authorID, text)
+		if wErr != nil {
+			return wErr
+		}
+		return recordMove(ctx, q, authorID, key, secret.ID)
+	})
+	if err == nil && !repeat {
+		announceSecret(ctx, s.Q, manager, asset, authorID, n)
 	}
-	announceSecret(ctx, q, manager, asset, authorID, n)
+	return secret, repeat, err
+}
+
+// repeatedSecret is the secret a repeated write made, with its text left out. A key used on
+// another asset is refused.
+func repeatedSecret(ctx context.Context, q *dbgen.Queries, id, assetID int64) (dbgen.Secret, error) {
+	secret, err := q.GetSecretByID(ctx, id)
+	if err != nil {
+		return dbgen.Secret{}, repeatedRow("secret", err)
+	}
+	if secret.AssetID != assetID {
+		return dbgen.Secret{}, httpErr(http.StatusConflict, "That request was already used for another asset.")
+	}
+	secret.Text = ""
 	return secret, nil
 }
