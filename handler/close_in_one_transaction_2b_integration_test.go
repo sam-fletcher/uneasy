@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	dbgen "uneasy/db/gen"
 	"uneasy/game"
 	"uneasy/model"
 )
@@ -104,6 +105,68 @@ func countLine(lines []string, text string) int {
 		}
 	}
 	return n
+}
+
+// A read that fails inside Complete is the move's failure, answered 500 and rolled back, and never "no roll":
+// before, a failed read of the roll read as no outcome (a 409 "no roll outcome and no stored result", logged
+// nowhere), and a failed stand-in read named no stand-in, so the plan could close without its wrap line. The
+// player keeps the Complete they pressed, and the retry works. poison is what a real database error does to a
+// transaction (every later statement fails until the rollback); without it the statement alone fails.
+func TestCloseInOneTransaction_AFailedReadBeforeTheCloseIsNotNoRoll(t *testing.T) {
+	for _, tc := range []struct {
+		name, query string
+		poison      bool
+	}{
+		{"the roll's read", "GetDiceRollByPlanID", false},
+		{"the roll's read, the transaction aborted", "GetDiceRollByPlanID", true},
+		{"the stand-in's read", "GetPlansTargeting", false},
+		{"the stand-in's read, the transaction aborted", "GetPlansTargeting", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newPlanLifecycle(t, 3)
+			planID, preparerIdx, wrapperIdx := chReadyToWrap(t, h, true)
+			path := planPath(planID, "complete")
+			wrapText := demandedBy(h, wrapperIdx, preparerIdx) + " wrapped the scene."
+
+			stop := newStopAt(h, tc.query, true, false) // the move's transaction only, not the early checks
+			stop.poison = tc.poison
+			stop.armed.Store(true)
+			code, body := postVia(t, h, stoppedRouter(h, stop), wrapperIdx, path, nil)
+			require.Positive(t, stop.hits.Load(), "the move reached %s and was stopped there", tc.query)
+			assert.Equalf(t, http.StatusInternalServerError, code, "a failed read is a 500, not a refusal: %v", body)
+
+			assert.Equal(t, model.PlanResolving, mustGetPlan(t, h, planID).Status, "the plan is open")
+			assert.Zero(t, systemPosts(t, h, "plan.resolved.make"))
+			assert.Zero(t, countLine(logBodiesInOrder(t, h), wrapText))
+
+			stop.armed.Store(false)
+			code, body = postVia(t, h, stoppedRouter(h, stop), wrapperIdx, path, nil)
+			require.Equalf(t, http.StatusOK, code, "the retry: %v", body)
+			assert.Equal(t, 1, countLine(logBodiesInOrder(t, h), wrapText), "the stand-in's line, once")
+		})
+	}
+}
+
+// A plan whose handler does not opt in to closing itself (AutoCompleter) stays open after a locked move that
+// leaves nothing owed: Complete is how it is finished. The opt-in is the one test Complete skips and a move's
+// close never does, so a locked move on a Chronicle plan with every step spent must not close it.
+func TestCloseInOneTransaction_AHandlerThatDoesNotOptInStaysOpenAfterALockedMove(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	planID, _, _ := chReadyToWrap(t, h, false)
+	require.Equal(t, model.PlanResolving, mustGetPlan(t, h, planID).Status)
+	h2, ok := GetHandler(model.PlanChronicleHistories)
+	require.True(t, ok)
+	_, isAuto := h2.(AutoCompleter)
+	require.False(t, isAuto, "the premise: Chronicle Histories does not close itself")
+
+	deps := &PlanDeps{Store: h.store, Manager: h.manager}
+	closed, err := updatePlanLockedClosing(t.Context(), deps, planID,
+		func(*PlanDeps, *dbgen.Plan, *ResolutionData) error { return nil })
+
+	require.NoError(t, err)
+	assert.Nil(t, closed, "the move closed nothing")
+	assert.Equal(t, model.PlanResolving, mustGetPlan(t, h, planID).Status, "and the plan waits for its Complete")
+	assert.Zero(t, systemPosts(t, h, "plan.resolved.make"))
 }
 
 // Two Completes at once (a double tap, or the preparer's and their stand-in's own tabs): one closes the
@@ -308,8 +371,9 @@ func TestCloseInOneTransaction_TwoMarginaliaAtOnceCloseOnce(t *testing.T) {
 	assert.Equal(t, 1, systemPosts(t, h, "plan.resolved.mar"), "one close, one line")
 }
 
-// A plan stranded by the old code (every peer settled and written, still resolving) is closed by its
-// Complete, which is the button its preparer is left with.
+// A plan stranded by the old code (every peer settled and written, still resolving) is still closed by
+// a Complete, as a request: Make Introductions' panel has no Complete button, so this is the only way it
+// closes, and nothing on the page sends it (the tracker item says so; no repair was built).
 func TestCloseInOneTransaction_AStrandedMakeIntroductionsIsStillCompleted(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	planID, prep, author, drafts := miToMarOwingAMarginalia(t, h, 1)

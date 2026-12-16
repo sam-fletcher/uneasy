@@ -15,6 +15,7 @@ import (
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -568,8 +569,16 @@ func CompletePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			// has already refused anyone else). The line is worded before the close, while the plan
 			// still reads as it did when they pressed it: "At bob's demand, alice wrapped the scene."
 			wrapLine := ""
-			if locked.PlanType == model.PlanChronicleHistories && chStandInWrapper(ctx, tx.Q, &locked) != 0 {
-				wrapLine = fmt.Sprintf("%s wrapped the scene.", demandActor(ctx, tx.Q, &locked, locked.PreparerID))
+			if locked.PlanType == model.PlanChronicleHistories {
+				// A failed read is the move's failure here, not "no stand-in named": the line would be
+				// lost with the close committed.
+				winner, werr := performStepsWinner(ctx, tx.Q, &locked)
+				if werr != nil {
+					return fmt.Errorf("read the stand-in: %w", werr)
+				}
+				if winner != locked.PreparerID && winner != 0 {
+					wrapLine = fmt.Sprintf("%s wrapped the scene.", demandActor(ctx, tx.Q, &locked, locked.PreparerID))
+				}
 			}
 
 			if closed, resultStr, err = closeCompletedInTx(ctx, tx, h, &locked, &resData); err != nil {
@@ -615,7 +624,10 @@ func closeCompletedInTx(
 		return nil, "", httpErr(http.StatusConflict, "cannot complete plan: "+err.Error())
 	}
 	// Determine result from roll outcome or existing plan result (fair trade).
-	resultStr := planResultString(ctx, tx.Q, plan)
+	resultStr, err := completionResult(ctx, tx.Q, plan)
+	if err != nil {
+		return nil, "", err
+	}
 	if resultStr == "" {
 		return nil, "", httpErr(http.StatusConflict, "cannot complete plan: no roll outcome and no stored result")
 	}
@@ -627,6 +639,26 @@ func closeCompletedInTx(
 		return nil, "", errPlanNotResolving
 	}
 	return closed, resultStr, nil
+}
+
+// completionResult is planResultString for the Complete button, where a read that fails must not read
+// as "no roll": only a plan with no roll (pgx.ErrNoRows) falls back to its stored result, and any other
+// error is returned, so it is logged and answered as a 500 and the transaction rolls back. (Elsewhere a
+// failed read of the roll still reads as none: an automatic close then simply does not happen yet.)
+func completionResult(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (string, error) {
+	roll, err := q.GetDiceRollByPlanID(ctx, &plan.ID)
+	switch {
+	case err == nil:
+		if roll.Outcome != nil {
+			return *roll.Outcome, nil
+		}
+	case !errors.Is(err, pgx.ErrNoRows):
+		return "", fmt.Errorf("read the plan's roll: %w", err)
+	}
+	if plan.Result != nil {
+		return *plan.Result, nil
+	}
+	return "", nil
 }
 
 // planResultString resolves a plan's outcome from its linked dice roll, falling
@@ -643,8 +675,9 @@ func planResultString(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) s
 }
 
 // finalizePlanResolution marks a resolving plan resolved and fans out the
-// resolution events — the shared tail of the explicit CompletePlan endpoint and
-// the auto-completion paths (see maybeAutoComplete). Assumes CanComplete has
+// resolution events — the close as a step of its own, for the callers the closers guard
+// still lists (maybeAutoComplete, and the arrival and delayed-arrival routes of Make Introductions).
+// CompletePlan and the locked moves close through storeCloseInTx instead, in their own transaction. Assumes CanComplete has
 // already passed and resultStr is non-empty ("make"/"mar"/"cancelled").
 //
 // It reports whether this call closed the plan. Two requests that each land the last

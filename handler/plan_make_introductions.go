@@ -156,8 +156,10 @@ func (miHandler) CanComplete(_ *dbgen.Plan, resData *ResolutionData) error {
 //     beside the actor.
 //
 // Nothing owed → the plan has already closed itself, in the move that settled its last step
-// (closeIfDone), so a plan still resolving here was stranded by an older version. Its panel has
-// no Complete button for it; the preparer is named so the bar says who it waits on.
+// (closeIfDone), so a plan still resolving here was stranded: by an older version, or by the
+// arrival route, which still closes after its own commit until step 5 of
+// plan-state-routes-double-tap-unlocked.md moves it. Its panel has no Complete button for it; the
+// preparer is named so the bar says who it waits on.
 func (miHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (model.RowState, bool) {
 	mi := loadPlanResolutionData(plan).MakeIntroductions
 	if mi == nil {
@@ -178,11 +180,11 @@ func (miHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 		return model.RowState{Kind: model.RowStateAwaitIntroductionsMarginalia, ActingPlayerIDs: authors}, true
 	}
 	// Nothing owed. The plan closes itself in the move that settled the last step, so this
-	// is a plan stranded by an older version, which has no button in its panel. Past the
-	// branch point the preparer is named explicitly, because MI commits with no picks
-	// (MakeMarChoices stays empty), which the generic case reads as "a perform_steps
-	// winner has not chosen yet" and would keep naming the winner. Before it, ride the
-	// generic case.
+	// is a plan stranded by an older version or by the arrival route (see above), which has no button
+	// in its panel. Past the branch point the preparer is named explicitly, because MI commits
+	// with no picks (MakeMarChoices stays empty), which the generic case reads as "a
+	// perform_steps winner has not chosen yet" and would keep naming the winner. Before it,
+	// ride the generic case.
 	if mi.DelayedArrival || mi.MakePending || mi.MarPending {
 		return model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{plan.PreparerID}}, true
 	}
