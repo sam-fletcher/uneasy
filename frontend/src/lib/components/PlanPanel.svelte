@@ -45,7 +45,9 @@
 	import { untrack, type Snippet } from 'svelte';
 	import './plans/planPanel.css';
 	import '#lib/components/shared/subHeading.css';
-	import { PLAN_SHORT, PLAN_DESCRIPTION, PLAN_DELAY, TRACK_ORDER } from './plans/shared';
+	import { PLAN_SHORT, PLAN_DELAY, TRACK_ORDER } from './plans/shared';
+	import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS } from '#lib/planSummaries.js';
+	import PlanSummaryLines from './plans/PlanSummaryLines.svelte';
 	import { delayWord, reasonParts, reasonWordFor, TRACK_LABEL } from '#lib/planRows.js';
 	import { EligibilityLoader, eligibilityInputsKey } from '#lib/planEligibility.js';
 	import { REGISTRY } from './plans/registry';
@@ -226,8 +228,7 @@
 	let openRow = $state<PlanType | 'refresh' | null>(null);
 	const selectedPlanType = $derived<PlanType | null>(openRow && openRow !== 'refresh' ? openRow : null);
 	// A watcher may open other rows to read about a plan, without shutting the
-	// focus player's (Help doesn't describe the plans, so this is a watcher's only
-	// way to read them). Local to the watcher; the focus player's open row stays.
+	// focus player's. Local to the watcher; the focus player's open row stays.
 	let readerOpen = $state<Set<PlanType | 'refresh'>>(new Set());
 
 	// How the answers are fetched and when they go stale: lib/planEligibility.ts.
@@ -616,15 +617,13 @@
 {/if}
 
 <!-- One plan's row. The focus player's open row carries the form; any other open
-     row (a watcher's, opened to read) carries the description and the row it
-     resolves on. -->
+     row (a watcher's, opened to read) carries the plan's summary (lib/planSummaries.ts). -->
 {#snippet planRow(pt: PlanType, track: RankingCategory)}
 	{@const cell = planCells.get(pt)}
 	{@const holders = tokenHoldersByType.get(pt) ?? []}
 	{@const open = rowIsOpen(pt)}
 	{@const pinned = !isFocusPlayer && displaySelectedPlanType === pt}
 	{@const word = cell?.eligible ? delayWord(pt, cell.finaleBonus) : null}
-	{@const landsOn = targetRowOf(cell)}
 	<PlanRow
 		id="plan-row-{pt}"
 		title={PLAN_SHORT[pt]}
@@ -660,12 +659,7 @@
 				)}
 			/>
 		{:else if cell}
-			<p class="ft-prompt">{PLAN_DESCRIPTION[pt]}</p>
-			<p class="resolves-on">
-				{#if landsOn != null}Resolves on row {landsOn}
-				{:else if pt === 'make_demands'}Resolves just before the plan it targets
-				{:else}Resolves on the row the delay vote settles{/if}
-			</p>
+			<p class="ft-prompt">{PLAN_SUMMARIES[pt].fiction}</p>
 			{#if finaleCell(pt)}
 				<!-- One place covers all 12 plans: it names the clamp and the cost,
 				     before anything is committed. -->
@@ -677,6 +671,12 @@
 					will be placed on row 13 instead. Each player only gets this benefit once.
 				</Notice>
 			{/if}
+			<!-- Its own title: "What can happen?" is the longer reference shown while a plan
+			     resolves. One per open row, so the id carries the plan: a watcher can have
+			     several open. -->
+			<HelpDisclosure title={PLAN_SUMMARY_LABELS.about} id="about-plan-{pt}">
+				<PlanSummaryLines planType={pt} />
+			</HelpDisclosure>
 			{#if displaySelectedPlanType === pt}
 				{#if REGISTRY[pt]}
 					<LazyPlanPanel planType={pt} {ctx} mode="prep" />

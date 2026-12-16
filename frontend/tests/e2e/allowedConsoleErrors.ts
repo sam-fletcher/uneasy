@@ -106,6 +106,7 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 			'join_link.spec.ts',
 			'home_pitch.spec.ts',
 			'lost_connection.spec.ts',
+			'help_marks.spec.ts',
 		],
 		match: /status of 401 .* @ \S+\/api\/accounts\/me$/,
 		reason:

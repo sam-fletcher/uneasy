@@ -422,10 +422,3 @@
 	flex: none;
 	width: 20px;
 }
-
-/* "Resolves on row N", under the description of an open row. */
-.resolves-on {
-	margin: 0;
-	font-size: var(--text-small);
-	color: var(--color-text-secondary);
-}

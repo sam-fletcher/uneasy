@@ -152,7 +152,7 @@
 		color: var(--color-text-faint);
 	}
 
-	/* One column, a gap of 12px between the description, the form and the button;
+	/* One column, a gap of 12px between the fiction line, the form and the button;
 	   the plan's own form owns the rhythm inside itself. */
 	.row-body {
 		display: flex;

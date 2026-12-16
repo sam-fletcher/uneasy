@@ -9,6 +9,9 @@
 // Where the book leaves the wording open, this is the closest reading; the owner's to
 // settle is listed in docs/work/questions (one file per plan). Nothing here is hidden
 // information: it is the printed rules, and the plan's own public facts.
+//
+// Every plan also has a short summary, shown before it is prepared and in Help
+// (lib/planSummaries.ts): a ruling that changes a plan must be checked against both.
 
 import type { PlanType } from '#lib/api/index.js';
 import { DEMANDER_SLOT, TARGET_SLOT } from '#lib/slotText.js';

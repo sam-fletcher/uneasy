@@ -117,6 +117,20 @@ it (`TrackBoard`'s `plansPeek`); the Prologue's screens and the end screen keep 
   over the top of the rank-1 row, stacked above it, whose pieces are not controls. It covers no
   other control and grows nothing.
 
+**A plan's name in Help's Plans tab** (DECISIONS "Plan summaries", 2026-12-15): the twelve names
+press, and open `peek/PlanCard`, that plan's short summary (`lib/planSummaries.ts`), placed and
+closed as an asset's card is. It needs no table data, so it works on the landing page too.
+
+- **It reads as a pressable name** (`.plan-link`: the same underline and states), in the grid's
+  main text colour. It is one box, not an inline run, so the raised fill of an open two-line name
+  covers it whole.
+- **Its tap box is the whole grid cell** and half of each gap around it, drawn by `::after`, so no
+  two names' boxes overlap. The cell has no 48px floor; the grid's 12px row gap is what brings a
+  one-line row's box to 46.5px at 375px.
+
+A track's heading and a plan's name are both elements of their own, so both get their behaviour from
+`usePeekAnchor` (`lib/peekAnchor.svelte.ts`); a new one of that kind uses it too.
+
 **A quote in the action log.** The log body is server-written markup (`**asset**`, `@@id|name@@`), so a
 player's quoted words are fenced with two invisible characters, and `renderLogBody` shows what lies
 between the fences exactly as typed. `curlyQuote` in `handler/log_quotes.go` writes the curly marks and

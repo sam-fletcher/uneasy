@@ -2,23 +2,6 @@
 import type { Plan, Player, Asset, PlanType, ResolutionData, RankingCategory } from '#lib/api/index.js';
 import { isBlankAsset } from '#lib/assetRisk.js';
 
-/** The plan's description, shown first inside its open row on the preparation step.
- * Sourced from "Plan Titles.md" (the in-rules card copy). */
-export const PLAN_DESCRIPTION: Record<PlanType, string> = {
-	make_demands: 'Demand control of the resolution of another player’s plan.',
-	propose_decree: 'Bring a new law to the royal council to enact sweeping legal change.',
-	exchange_courtiers: 'Take another player’s peer into your retinue.',
-	make_war: 'Declare war. Agree to peace terms, or break assets every round.',
-	spread_propaganda: 'Set society ablaze; create an artifact that embodies the shift.',
-	spread_rumors: 'Spread rumors to damage the reputation of an asset.',
-	propose_duel: 'Go 1-on-1 in a battle of arms or wits to win assets.',
-	host_festivity: 'Throw a ball, host a dinner, go on a hunt. Anything can happen.',
-	make_introductions: 'Introduce new peers to court. Add them to your retinue.',
-	seek_answers: 'Learn secrets, break assets, declare truths, get answers.',
-	chronicle_histories: 'Explore a situation from history. Break artifacts.',
-	clandestinely_liaise: 'Meet in secret. Learn secrets, change assets.',
-};
-
 /** Static row delay per plan, mirroring each handler's `PlanMetadata.Delay`
  * (handler/plan_*.go). A plan prepared on row N resolves on row N + delay.
  * `-1` marks the three variable-delay plans — Make Demands, Make War, and

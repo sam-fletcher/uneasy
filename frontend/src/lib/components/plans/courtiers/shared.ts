@@ -24,11 +24,11 @@ import {
 } from '../shared';
 import type { PlanContext } from '../types';
 
-// Read-only "what can happen?" reference (shared Buffet), shown across the
-// whole plan so players can weigh the trade / make / mar consequences before
+// Read-only "what can happen?" reference (shared Buffet), shown while the plan
+// resolves, up to the roll, so players can weigh the trade / make / mar consequences before
 // they commit. Every player reads it, the stand-in and the keep-assets winner among them,
-// so it never says "you" for the preparer; it also draws on the preparer's own prep form,
-// where the Trade tab already says "the preparer". The level numbers and margin caps mirror the handler's
+// so it never says "you" for the preparer. Before a plan is prepared there is only its short
+// summary (lib/planSummaries.ts). The level numbers and margin caps mirror the handler's
 // ecMakeLevels/ecMarLevels and ValidateChoices.
 export const EC_BUFFET_TABS: BuffetTab[] = [
 	{
