@@ -134,6 +134,22 @@ function establishThroneIfMonarch(ctx: WSContext, marginalia: Marginalium[]) {
 	}
 }
 
+/**
+ * A marginalia added to an asset, by its id: the live event's work, and also what the player's own
+ * add does with the server's answer. A phone that missed the event (the connection dropped, the
+ * very case a repeated add answers) has the marginalia from the answer; one that has it already
+ * is left as it is.
+ */
+export function applyMarginaliaAdded(ctx: WSContext, assetID: number, marginalia: Marginalium): void {
+	ctx.assets = ctx.assets.map((a) => {
+		if (a.id !== assetID) return a;
+		const already = a.marginalia.find((m) => m.id === marginalia.id);
+		return already ? a : { ...a, marginalia: [...a.marginalia, marginalia] };
+	});
+	// Main-character monarch claim establishes the throne (ADR-007).
+	establishThroneIfMonarch(ctx, [marginalia]);
+}
+
 /** The secrets this viewer can read, each with whether they may still revise it. */
 export function refetchSecrets(ctx: WSContext) {
 	const land = startListRead(ctx, 'secrets');
@@ -489,13 +505,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		}
 		case EventTypes.MarginaliaAdded: {
 			const { asset_id, marginalia } = msg.payload as { asset_id: number; marginalia: Marginalium };
-			ctx.assets = ctx.assets.map((a) => {
-				if (a.id !== asset_id) return a;
-				const already = a.marginalia.find((m) => m.id === marginalia.id);
-				return already ? a : { ...a, marginalia: [...a.marginalia, marginalia] };
-			});
-			// Main-character monarch claim establishes the throne (ADR-007).
-			establishThroneIfMonarch(ctx, [marginalia]);
+			applyMarginaliaAdded(ctx, asset_id, marginalia);
 			break;
 		}
 		case EventTypes.MarginaliaUpdated: {

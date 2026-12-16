@@ -61,6 +61,7 @@
 		markForCode,
 		assetTypeForLogPost,
 		reportReadMarker,
+		appendLivePost,
 		replacePost,
 		returnToNow,
 		rewindMarkerTo,
@@ -965,11 +966,19 @@
 		// the user can keep typing while the POST is in flight; clearing on
 		// success would eat whatever they'd typed in the meantime. On failure
 		// we put the text back, but only if they haven't started a new message.
+		//
+		// The request carries the draft's send key (SavedText.sendKey): when the answer is
+		// lost, the words come back into the box and the next tap sends the same key, so a
+		// post that did land is answered, not posted twice. The send holds its key while the
+		// box is empty and puts it back with the words (restoreSent); anything the player
+		// types meanwhile is a new message with a key of its own.
+		let key: string | undefined;
 		try {
 			// Built inside the try: an engine without regex lookbehind throws here, and
 			// the send must fail like any other (the text stays) rather than leave Send
 			// stuck on "sending".
 			const wire = applyPickedMentions(body, sentPicks);
+			key = newBody.sendKey();
 			newBody.value = '';
 			setPicks([]);
 			// A send starts the next message over: an Escape on the last one's "@" must
@@ -977,15 +986,19 @@
 			composer?.resetMentions();
 			// The client always sends a voice with a peer post; the server accepts a
 			// peer post without one only so the deploy can't break peer speech.
-			await createPlayerPost(gameID, wire, { speakingAsAssetID, voice: sentVoice });
-			// The WS broadcast will append the post to the feed; no optimistic
-			// insert needed. Sending your own message should always land you
+			const { post } = await createPlayerPost(gameID, wire, { speakingAsAssetID, voice: sentVoice, key });
+			newBody.forgetSendKey();
+			// The live event adds it too; a phone that missed the event (the very case a repeat
+			// answers) has the post from the answer. A post is in the feed once, by its id.
+			appendLivePost(feed, post);
+			// Sending your own message should always land you
 			// back at the tail, even if you'd scrolled up to read history.
 			scrollToBottomNow();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not send.';
 			if (!newBody.value) {
-				newBody.value = body;
+				if (key) newBody.restoreSent(body, key);
+				else newBody.value = body;
 				setPicks(sentPicks);
 			} else error += ' Unsent message: ' + body;
 		} finally {

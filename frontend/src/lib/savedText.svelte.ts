@@ -20,6 +20,16 @@
 // the answer for a watcher's copy of someone else's screen (their fields must never show the
 // viewer's own words, and the mirrored text is not the viewer's to keep).
 //
+// A draft that is sent also has a SEND KEY: the id its request carries (the Idempotency-Key
+// header), so a second tap after a lost answer reaches the server as the same request and lands
+// once (handler/move_requests.go). The key belongs to ONE unsent draft: it is made at the first
+// send, kept for the retries (in storage beside the text, so a reload keeps it), and gone when
+// the server took the draft, when the player cancels, and the moment the player edits it by any
+// amount, the box emptied included, even if they end up with the same words (they have then
+// written something new, and meaning it twice must land twice). Chat empties the box as it sends
+// and puts the words back if the send fails: the send holds its key meanwhile, and `restoreSent`
+// puts the words and the key back together, so a message typed in between has a key of its own.
+//
 // Clearing follows the submit, not the tap: `const sent = field.sending()` before the request,
 // `sent()` after it succeeds. A refused request keeps the text. `sending` fixes the key at
 // the moment of sending, because the server's echo often moves the table on (a new row, a new
@@ -29,7 +39,50 @@ import { getContext, setContext, untrack } from 'svelte';
 import type { GamePhase, Plan } from '#lib/api/index.js';
 
 export const SAVED_PREFIX = 'uneasy:text:';
+export const SENDKEY_PREFIX = 'uneasy:sendkey:';
 export const SAVED_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** A fresh request id: a v4 uuid. `randomUUID` exists only on secure pages, so the fallback
+ *  builds one from random bytes (a page served over plain http, a test). */
+export function newRequestID(): string {
+	const c = globalThis.crypto;
+	if (typeof c?.randomUUID === 'function') return c.randomUUID();
+	const b = new Uint8Array(16);
+	if (c?.getRandomValues) c.getRandomValues(b);
+	else for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+	b[6] = (b[6] & 0x0f) | 0x40;
+	b[8] = (b[8] & 0x3f) | 0x80;
+	const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+	return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/** Where a draft's send key is kept: beside the text's own key. */
+function sendKeyStorageKey(textKey: string | null): string | null {
+	return textKey?.startsWith(SAVED_PREFIX) ? SENDKEY_PREFIX + textKey.slice(SAVED_PREFIX.length) : null;
+}
+
+function readSendKey(storageKey: string | null): string | null {
+	if (storageKey == null) return null;
+	try {
+		const raw = store()?.getItem(storageKey) ?? null;
+		if (raw == null) return null;
+		const k = JSON.parse(raw) as { id?: unknown; t?: unknown };
+		if (typeof k.id !== 'string' || typeof k.t !== 'number' || Date.now() - k.t > SAVED_MAX_AGE_MS) return null;
+		return k.id;
+	} catch {
+		return null;
+	}
+}
+
+function writeSendKey(storageKey: string | null, id: string | null): void {
+	if (storageKey == null) return;
+	try {
+		if (id == null) store()?.removeItem(storageKey);
+		else store()?.setItem(storageKey, JSON.stringify({ id, t: Date.now() }));
+	} catch {
+		// Storage refused: the key lives in memory for as long as the page does.
+	}
+}
 
 /** The seat saved text belongs to: the viewer's player id at one table. */
 export interface SavedTextOwner {
@@ -122,9 +175,25 @@ function allSavedKeys(): string[] {
 	}
 }
 
-/** Sign-out: all the saved text on this device, whoever's. */
+/** Sign-out: all the saved text on this device, whoever's, and the send keys that go with it. */
 export function clearAllSaved(): void {
 	for (const key of allSavedKeys()) writeSaved(key, null);
+	for (const key of allSendKeys()) writeSendKey(key, null);
+}
+
+function allSendKeys(): string[] {
+	try {
+		const s = store();
+		if (!s) return [];
+		const out: string[] = [];
+		for (let i = 0; i < s.length; i++) {
+			const key = s.key(i);
+			if (key?.startsWith(SENDKEY_PREFIX)) out.push(key);
+		}
+		return out;
+	} catch {
+		return [];
+	}
 }
 
 /** How far a table has got, for dropping the text saved for steps it has left behind. */
@@ -165,6 +234,7 @@ function isPast(scope: string, table: TableProgress): boolean {
  *  that table has left behind. */
 export function pruneSaved(table?: TableProgress): void {
 	const mine = table ? savedKey(table.owner, '') : null;
+	for (const key of allSendKeys()) if (readSendKey(key) == null) writeSendKey(key, null);
 	for (const key of allSavedKeys()) {
 		if (!entry(key)) writeSaved(key, null);
 		else if (table && mine && key.startsWith(mine) && isPast(key.slice(mine.length), table)) {
@@ -192,6 +262,8 @@ export class SavedText {
 	/** What this holder last set, and under which key. A null text means "nothing of the
 	 *  player's own": the field shows `initial`. `base` is what the text was edited from. */
 	#held = $state.raw<{ key: string | null; text: string | null; base: string } | null>(null);
+	/** The send key of the draft under `key`, kept in memory too for a draft that is not saved. */
+	#sendKey: { key: string | null; id: string } | null = null;
 
 	/**
 	 * @param key     Read on every access, so a holder that outlives its step moves to the
@@ -216,6 +288,49 @@ export class SavedText {
 	}
 
 	set value(next: string) {
+		// A player's edit: the draft is no longer the one a send was made for.
+		this.#dropSendKey(this.#key());
+		this.#write(next);
+	}
+
+	/** Puts back words a failed send took out of the box, with the key that send carried: the
+	 *  page's own change, not an edit, so the draft keeps the key it was sent under. */
+	restoreSent(text: string, id: string): void {
+		this.#write(text);
+		this.#setSendKey(this.#key(), id);
+	}
+
+	/**
+	 * The id for sending this draft: the one an earlier send of it made, so a retry after a lost
+	 * answer is the same request, else a new one. It is kept (in storage, so through a reload)
+	 * until the draft is sent for good (`sending()`'s function), thrown away (`clear`), edited
+	 * (the `value` setter) or `forgetSendKey`.
+	 */
+	sendKey(): string {
+		const key = this.#key();
+		const held = this.#sendKey;
+		if (held && held.key === key) return held.id;
+		const id = readSendKey(sendKeyStorageKey(key)) ?? newRequestID();
+		this.#setSendKey(key, id);
+		return id;
+	}
+
+	/** The send is over and its words are gone or kept as a new draft: the key goes. */
+	forgetSendKey(): void {
+		this.#dropSendKey(this.#key());
+	}
+
+	#setSendKey(key: string | null, id: string): void {
+		this.#sendKey = { key, id };
+		writeSendKey(sendKeyStorageKey(key), id);
+	}
+
+	#dropSendKey(key: string | null): void {
+		if (this.#sendKey && this.#sendKey.key === key) this.#sendKey = null;
+		writeSendKey(sendKeyStorageKey(key), null);
+	}
+
+	#write(next: string): void {
 		const key = this.#key();
 		// Untracked: a watcher's copy mirrors the actor's text into a field from an effect, and
 		// an effect that reads what it writes never settles.
@@ -247,6 +362,7 @@ export class SavedText {
 
 	#drop(key: string | null): void {
 		writeSaved(key, null);
+		this.#dropSendKey(key);
 		// Always a new object, so the field redraws: text restored from storage and sent
 		// without being retyped was never held, and nothing else would tell it to empty.
 		const held = this.#held;

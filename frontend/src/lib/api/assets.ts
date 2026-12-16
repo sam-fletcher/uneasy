@@ -1,4 +1,4 @@
-import { apiFetch } from './client';
+import { apiFetch, keyedPost } from './client';
 import type { Asset, Marginalium, Secret } from './types';
 import type { AssetNewsItem } from '#lib/assetNews.js';
 
@@ -31,11 +31,9 @@ export function replaceMainCharacter(
 
 // ── Marginalia ────────────────────────────────────────────────────────────────
 
-export function addMarginalia(assetID: number, text: string): Promise<{ marginalia: Marginalium }> {
-	return apiFetch(`/assets/${assetID}/marginalia`, {
-		method: 'POST',
-		body: JSON.stringify({ text }),
-	});
+/** `key` is the draft's send key (SavedText.sendKey): a repeat of an add that landed is answered, not added again. */
+export function addMarginalia(assetID: number, text: string, key?: string): Promise<{ marginalia: Marginalium }> {
+	return apiFetch(`/assets/${assetID}/marginalia`, keyedPost({ text }, key));
 }
 
 export function updateMarginalia(
@@ -51,11 +49,9 @@ export function updateMarginalia(
 
 // ── Secrets ───────────────────────────────────────────────────────────────────
 
-export function writeSecret(assetID: number, text: string): Promise<{ secret: Secret }> {
-	return apiFetch(`/assets/${assetID}/secrets`, {
-		method: 'POST',
-		body: JSON.stringify({ text }),
-	});
+/** A repeat of a write that landed is answered with the secret's id and no text. */
+export function writeSecret(assetID: number, text: string, key?: string): Promise<{ secret: Secret }> {
+	return apiFetch(`/assets/${assetID}/secrets`, keyedPost({ text }, key));
 }
 
 /** Revise a secret you wrote. The server refuses (409, with the reason) once it has locked. */
