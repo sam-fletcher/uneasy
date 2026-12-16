@@ -859,22 +859,20 @@ func ecMessyBreakInTx(
 		return 0, httpErr(http.StatusConflict, "messy break has already been completed")
 	}
 
-	m, err := tx.Q.GetMarginaliaByID(ctx, marginaliaID)
+	// The note's asset is locked first (plan, assets, marginalia), by the query that finds
+	// it, and the note is read under that lock.
+	asset, err := tx.Q.LockAssetOfMarginalia(ctx, marginaliaID)
 	if err != nil {
 		return 0, lookupErr(ctx, err, http.StatusNotFound, "marginalia not found")
 	}
-	peers, err := ecLockPeers(ctx, tx.Q, m.AssetID)
+	m, err := tx.Q.GetMarginaliaByID(ctx, marginaliaID)
 	if err != nil {
-		return 0, err
-	}
-	if m, err = tx.Q.GetMarginaliaByID(ctx, marginaliaID); err != nil {
 		return 0, lookupErr(ctx, err, http.StatusNotFound, "marginalia not found")
 	}
 	if m.IsTorn {
 		return 0, httpErr(http.StatusConflict, "marginalia is already torn")
 	}
-	asset, found := peers[m.AssetID]
-	if !found || asset.GameID != locked.GameID {
+	if asset.GameID != locked.GameID {
 		return 0, httpErr(http.StatusBadRequest, "marginalia does not belong to this game")
 	}
 	if asset.OwnerID != locked.PreparerID {
