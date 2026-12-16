@@ -63,6 +63,9 @@ type ChronicleStep struct {
 	// AssetID is the artifact the choice landed on — the one broken, or the one
 	// newly invoked. Nil for the narrative-only options.
 	AssetID *int64 `json:"asset_id,omitempty"`
+	// MarginaliaID is the note a break_artifact pick tore. Make path only: it is how a
+	// repeat of a step already taken is told from a different pick (make-step's `step`).
+	MarginaliaID *int64 `json:"marginalia_id,omitempty"`
 	// Narration is the chronicler's optional summary of the beat. Make path only:
 	// the mar-choice route takes no narration.
 	Narration string `json:"narration,omitempty"`

@@ -340,13 +340,6 @@ func mainCharacterNote(ctx context.Context, q *dbgen.Queries, wasMainCharacter b
 	return fmt.Sprintf(" That was %s's main character.", playerDisplayName(ctx, q, ownerID))
 }
 
-// assetWasMainCharacter reads an asset's main-character flag so a caller can pass
-// it to EmitAssetTaken after the transfer has cleared it.
-func assetWasMainCharacter(ctx context.Context, q *dbgen.Queries, assetID int64) bool {
-	a, err := q.GetAssetByID(ctx, assetID)
-	return err == nil && a.IsMainCharacter
-}
-
 // counterParentLine says what a declined counter-propaganda leaves of the plan it
 // answered. A counter opens only once that plan owes no step (spCounterWaitsOnParent),
 // and it resolves in the same request that completes its last step, so by the time

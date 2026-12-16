@@ -206,7 +206,7 @@ func (ecHandler) CanComplete(_ *dbgen.Plan, resData *ResolutionData) error {
 func (ecHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
 		"fair-trade":    fairTradeHandler(deps),
-		"messy-break":   messyBreakHandler(deps.Q, deps.Manager),
+		"messy-break":   messyBreakHandler(deps),
 		"riposte-break": ecRiposteBreakHandler(deps),
 	}
 }
@@ -243,22 +243,50 @@ func (ecHandler) ValidateChoices(result string, rollResult, difficulty int16, ch
 
 // ecLog emits an Exchange Courtiers action-log entry anchored to the plan row.
 func ecLog(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, severity int32, body string) {
-	ecLogQ(ctx, deps.Q, deps.Manager, plan, severity, body)
-}
-
-// ecLogQ is ecLog for the extra-route handlers that hold a query handle and hub
-// rather than a PlanDeps (fair-trade, messy-break).
-func ecLogQ(
-	ctx context.Context,
-	q *dbgen.Queries,
-	manager *hub.Manager,
-	plan *dbgen.Plan,
-	severity int32,
-	body string,
-) {
-	EmitSystemPost(ctx, q, manager, plan.GameID, "plan.exchange_courtiers",
+	EmitSystemPost(ctx, deps.Q, deps.Manager, plan.GameID, "plan.exchange_courtiers",
 		severity, body, plan.RowNumber, &plan.ID, nil,
 		map[string]any{"plan_id": plan.ID})
+}
+
+// ── The peers ─────────────────────────────────────────────────────────────────
+
+// ecLockPeers locks the listed assets, in id order (LockAssetsByIDs), and returns them by
+// id as they stand under the lock, so what a move checks is what it moves. An id with no
+// row is absent from the map. Call it inside the plan's lock (the order is plan, assets,
+// marginalia).
+func ecLockPeers(ctx context.Context, q *dbgen.Queries, ids ...int64) (map[int64]dbgen.Asset, error) {
+	rows, err := q.LockAssetsByIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("lock the peers: %w", err)
+	}
+	peers := make(map[int64]dbgen.Asset, len(rows))
+	for _, a := range rows {
+		peers[a.ID] = a
+	}
+	return peers, nil
+}
+
+// ecTakeLockedPeer is takeAssetEffect for a peer this transaction holds the lock on
+// (ecLockPeers): the row is as it stands, so the two reads around the transfer are not
+// needed, and it returns the row as transferred. A destroyed peer is refused, as there.
+func ecTakeLockedPeer(
+	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, peer dbgen.Asset, newOwnerID int64,
+) (dbgen.Asset, error) {
+	if peer.IsDestroyed {
+		return dbgen.Asset{}, fmt.Errorf("asset %d is destroyed and cannot be taken", peer.ID)
+	}
+	if err := q.TransferAsset(ctx, dbgen.TransferAssetParams{ID: peer.ID, OwnerID: newOwnerID}); err != nil {
+		return dbgen.Asset{}, err
+	}
+	if err := recordAssetNews(ctx, q, peer.ID, newsArrived, nil, nil); err != nil {
+		return dbgen.Asset{}, err
+	}
+	oldOwnerID := peer.OwnerID
+	// TransferAsset sets these two and nothing else.
+	peer.OwnerID, peer.IsMainCharacter = newOwnerID, false
+	grantSecretsOnTakeWrites(ctx, q, peer.ID, newOwnerID)
+	announceTake(ctx, manager, peer.GameID, peer.ID, peer, oldOwnerID, newOwnerID)
+	return peer, nil
 }
 
 // ── Make ──────────────────────────────────────────────────────────────────────
@@ -356,15 +384,16 @@ func applyExchangeCourtiersMar(
 			if err != nil {
 				return err
 			}
-			ta, err := takeAssetEffect(
-				ctx,
-				deps.Q,
-				deps.Manager,
-				plan.GameID,
-				*plan.TargetAssetID,
-				*plan.TargetPlayerID,
-				recipient,
-			)
+			// Both legs' peers are locked together, in id order, before either moves.
+			ids := []int64{*plan.TargetAssetID}
+			if ec.FairTradeAssetID != nil {
+				ids = append(ids, *ec.FairTradeAssetID)
+			}
+			peers, err := ecLockPeers(ctx, deps.Q, ids...)
+			if err != nil {
+				return err
+			}
+			ta, err := ecTakeLockedPeer(ctx, deps.Q, deps.Manager, peers[*plan.TargetAssetID], recipient)
 			if err != nil {
 				return err
 			}
@@ -376,15 +405,8 @@ func applyExchangeCourtiersMar(
 			// no offer was made (the preparer skipped straight to the roll), only
 			// the targeted peer changes hands.
 			if ec.FairTradeAssetID != nil {
-				oa, err := takeAssetEffect(
-					ctx,
-					deps.Q,
-					deps.Manager,
-					plan.GameID,
-					*ec.FairTradeAssetID,
-					plan.PreparerID,
-					*plan.TargetPlayerID,
-				)
+				oa, err := ecTakeLockedPeer(
+					ctx, deps.Q, deps.Manager, peers[*ec.FairTradeAssetID], *plan.TargetPlayerID)
 				if err != nil {
 					return err
 				}
@@ -465,7 +487,11 @@ func ecGivePeerToTarget(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, a
 	if plan.TargetPlayerID == nil {
 		return nil
 	}
-	a, err := takeAssetEffect(ctx, deps.Q, deps.Manager, plan.GameID, assetID, plan.PreparerID, *plan.TargetPlayerID)
+	peer, err := lockAsset(ctx, deps.Q, assetID, "asset not found")
+	if err != nil {
+		return err
+	}
+	a, err := ecTakeLockedPeer(ctx, deps.Q, deps.Manager, peer, *plan.TargetPlayerID)
 	if err != nil {
 		return err
 	}
@@ -478,21 +504,47 @@ func ecGivePeerToTarget(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, a
 
 // ── FairTrade extra route ─────────────────────────────────────────────────────
 
+// Exchange Courtiers' moves each run under the plan's row lock (updatePlanLocked and its
+// relatives): they check again on the locked row, write, log and announce through the
+// transaction, and the announcements go out after the commit. Peers are locked after the
+// plan row, in id order (ecLockPeers).
+
+// The refusals a player meets when two moves cross.
+var (
+	// errTradeAnswered: the preparer has declined, so the offer can no longer be made,
+	// changed or accepted; the dice decide.
+	errTradeAnswered = httpErr(http.StatusConflict, "the dice have already been cast")
+	// errOfferChanged: the page answered an offer that has since been replaced.
+	errOfferChanged = httpErr(http.StatusConflict, "the fair trade offer has changed")
+	// errTradePeerGone: a peer named in the trade is no longer where the trade found it.
+	errTradePeerGone = httpErr(http.StatusConflict, "a peer in this trade has moved or been destroyed")
+)
+
+// ecCheckOfferSeen refuses an answer to an offer that is not the one standing: the page
+// sends the offer it showed. A page that sends none (an old tab) is not checked.
+func ecCheckOfferSeen(ec *ExchangeCourtiersResolutionData, seen *int64) error {
+	if seen == nil || (ec != nil && ec.FairTradeAssetID != nil && *ec.FairTradeAssetID == *seen) {
+		return nil
+	}
+	return errOfferChanged
+}
+
 // fairTradeHandler handles POST /api/plans/:planId/fair-trade.
 //
 // Exchange Courtiers only. Three sub-actions via the body:
 //
 //	{"action": "offer",   "offered_asset_id": 123} — target names a peer in the
 //	                                                  preparer's retinue to receive
-//	{"action": "accept"}                           — preparer accepts; peers swapped
-//	{"action": "decline"}                          — preparer declines; dice roll created
+//	{"action": "accept",  "offered_asset_id": 123} — preparer accepts; peers swapped
+//	{"action": "decline", "offered_asset_id": 123} — preparer declines; dice roll created
 //
 // Per the rules the target "indicates a peer in your [the preparer's] retinue
-// that would serve as a fair trade"; accepting swaps it for the targeted peer.
+// that would serve as a fair trade"; accepting swaps it for the targeted peer. On
+// accept and decline offered_asset_id is the offer the page showed, refused if the
+// target has changed it since (ecCheckOfferSeen): a mar can cost that peer.
 func fairTradeHandler(deps *PlanDeps) http.HandlerFunc {
-	q, manager := deps.Q, deps.Manager
 	return func(w http.ResponseWriter, r *http.Request) {
-		plan, player, ok := requirePlanAccess(w, r, q)
+		plan, player, ok := requirePlanAccess(w, r, deps.Q)
 		if !ok {
 			return
 		}
@@ -515,21 +567,13 @@ func fairTradeHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
-		game, err := q.GetGameByID(ctx, plan.GameID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load game", err)
-			return
-		}
-
-		resData := loadResolutionData(plan.ResolutionData)
-
 		switch body.Action {
 		case "offer":
-			offerFairTrade(r, ctx, w, q, manager, &resData, plan, player, body.OfferedAssetID)
+			offerFairTrade(ctx, w, r, deps, plan, player, body.OfferedAssetID)
 		case "accept":
-			acceptFairTrade(r, ctx, w, q, &resData, plan, player, manager, game)
+			acceptFairTrade(ctx, w, r, deps, plan, player, body.OfferedAssetID)
 		case "decline":
-			declineFairTrade(r, ctx, w, deps, plan, player)
+			declineFairTrade(ctx, w, r, deps, plan, player, body.OfferedAssetID)
 		default:
 			respondErr(w, http.StatusBadRequest, "action must be 'offer', 'accept', or 'decline'")
 		}
@@ -537,10 +581,8 @@ func fairTradeHandler(deps *PlanDeps) http.HandlerFunc {
 }
 
 func offerFairTrade(
-	r *http.Request,
-	ctx context.Context, w http.ResponseWriter, q *dbgen.Queries, manager *hub.Manager,
-	resData *ResolutionData, plan *dbgen.Plan, player *dbgen.Player,
-	offeredAssetID *int64,
+	ctx context.Context, w http.ResponseWriter, r *http.Request, deps *PlanDeps,
+	plan *dbgen.Plan, player *dbgen.Player, offeredAssetID *int64,
 ) {
 	if plan.TargetPlayerID == nil || player.ID != *plan.TargetPlayerID {
 		respondErr(w, http.StatusForbidden, "only the target player can offer a fair trade")
@@ -550,112 +592,137 @@ func offerFairTrade(
 		respondErr(w, http.StatusBadRequest, "offered_asset_id is required")
 		return
 	}
-	asset, err := q.GetAssetByID(ctx, *offeredAssetID)
+	err := updatePlanLocked(ctx, deps, plan.ID,
+		func(tx *PlanDeps, locked *dbgen.Plan, data *ResolutionData) error {
+			if locked.TargetPlayerID == nil || player.ID != *locked.TargetPlayerID {
+				return httpErr(http.StatusForbidden, "only the target player can offer a fair trade")
+			}
+			// The offer is made before the preparer answers: once they have declined, the peer
+			// named is the one the dice are for.
+			if data.ExchangeCourtiers.CurrentPhase() != gamepkg.ECPhaseFairTrade {
+				return errTradeAnswered
+			}
+			asset, err := tx.Q.GetAssetByID(ctx, *offeredAssetID)
+			if err != nil {
+				return lookupErr(ctx, err, http.StatusNotFound, "offered asset not found")
+			}
+			// The rules have the target indicate a peer in the *preparer's* retinue to
+			// receive in exchange for the targeted peer — not one of their own.
+			if asset.OwnerID != locked.PreparerID {
+				return httpErr(http.StatusForbidden, "the fair trade must name one of the preparer's peers")
+			}
+			if asset.AssetType != model.AssetPeer {
+				return httpErr(http.StatusBadRequest, "fair trade offer must be a peer asset")
+			}
+			ec := data.EnsureExchangeCourtiers()
+			// The same offer again (a second tap, a retry) has already been said to the table.
+			if ec.FairTradeAssetID != nil && *ec.FairTradeAssetID == *offeredAssetID {
+				return nil
+			}
+			ec.FairTradeAssetID = offeredAssetID
+			// The pre-roll trade is spoken aloud at the table; it also names the peer the
+			// target claims if the roll mars, so everyone should see which one it is.
+			ecLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf(
+				"%s proposed a fair trade: %s's %s in exchange.",
+				playerDisplayName(ctx, tx.Q, player.ID), playerDisplayName(ctx, tx.Q, locked.PreparerID),
+				assetMark(asset.ID, asset.Name)))
+			// Nudge the other clients (the preparer, who now owes accept/decline) to
+			// refetch — only the offering target gets this HTTP response.
+			broadcastEvent(ctx, tx.Manager, locked.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
+				PlanID: locked.ID,
+			})
+			return nil
+		})
 	if err != nil {
-		respondLookup(r.Context(), w, err, http.StatusNotFound, "offered asset not found")
+		respondHTTPErr(w, r, err)
 		return
 	}
-	// The rules have the target indicate a peer in the *preparer's* retinue to
-	// receive in exchange for the targeted peer — not one of their own.
-	if asset.OwnerID != plan.PreparerID {
-		respondErr(w, http.StatusForbidden, "the fair trade must name one of the preparer's peers")
-		return
-	}
-	if asset.AssetType != model.AssetPeer {
-		respondErr(w, http.StatusBadRequest, "fair trade offer must be a peer asset")
-		return
-	}
-	resData.EnsureExchangeCourtiers().FairTradeAssetID = offeredAssetID
-	if err := saveResolutionData(ctx, q, plan.ID, *resData); err != nil {
-		respondInternalErr(w, r, "could not save offer", err)
-		return
-	}
-	// The pre-roll trade is spoken aloud at the table; it also names the peer the
-	// target claims if the roll mars, so everyone should see which one it is.
-	ecLogQ(ctx, q, manager, plan, model.SeverityDefault, fmt.Sprintf(
-		"%s proposed a fair trade: %s's %s in exchange.",
-		playerDisplayName(ctx, q, player.ID), playerDisplayName(ctx, q, plan.PreparerID),
-		assetMark(asset.ID, asset.Name)))
-	// Nudge the other clients (the preparer, who now owes accept/decline) to
-	// refetch — only the offering target gets this HTTP response.
-	broadcastEvent(ctx, manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
-		PlanID: plan.ID,
-	})
 	respond(w, http.StatusOK, map[string]any{
 		"plan_id":          plan.ID,
 		"offered_asset_id": offeredAssetID,
 	})
 }
 
+// acceptFairTrade swaps the two peers and ends the plan as a make, with no roll: the swap,
+// the lines and the close are one transaction.
 func acceptFairTrade(
-	r *http.Request,
-	ctx context.Context, w http.ResponseWriter, q *dbgen.Queries,
-	resData *ResolutionData, plan *dbgen.Plan, player *dbgen.Player,
-	manager *hub.Manager, game dbgen.Game,
+	ctx context.Context, w http.ResponseWriter, r *http.Request, deps *PlanDeps,
+	plan *dbgen.Plan, player *dbgen.Player, offeredAssetID *int64,
 ) {
 	if player.ID != plan.PreparerID {
 		respondErr(w, http.StatusForbidden, "only the preparer can accept or decline")
 		return
 	}
-	ec := resData.ExchangeCourtiers
-	if ec == nil || ec.FairTradeAssetID == nil {
-		respondErr(w, http.StatusConflict, "no fair trade offer has been made yet")
-		return
-	}
-	if plan.TargetAssetID == nil || plan.TargetPlayerID == nil {
-		respondErr(w, http.StatusConflict, "plan is missing target asset or player")
-		return
-	}
-
-	// Transfer targeted asset to preparer (or demand keep_assets winner); each
-	// new owner learns the secrets of the peer they receive (takeAssetEffect also
-	// broadcasts asset.taken + the secret-visibility grant).
-	recipient, err := AssetRecipientForPlan(ctx, q, plan)
+	game, err := deps.Q.GetGameByID(ctx, plan.GameID)
 	if err != nil {
-		respondInternalErr(w, r, "could not resolve asset recipient", err)
+		respondInternalErr(w, r, "could not load game", err)
 		return
 	}
-	taWasMain := assetWasMainCharacter(ctx, q, *plan.TargetAssetID)
-	oaWasMain := assetWasMainCharacter(ctx, q, *ec.FairTradeAssetID)
-	ta, err := takeAssetEffect(ctx, q, manager, game.ID, *plan.TargetAssetID, *plan.TargetPlayerID, recipient)
+	// The plan ends here with no roll and nothing chosen, so this move names its outcome.
+	_, err = lockAndUpdatePlan(ctx, deps, plan.ID, closeRule{outcome: makeOutcome},
+		func(tx *PlanDeps, locked *dbgen.Plan, data *ResolutionData) error {
+			if player.ID != locked.PreparerID {
+				return httpErr(http.StatusForbidden, "only the preparer can accept or decline")
+			}
+			ec := data.ExchangeCourtiers
+			if ec.CurrentPhase() != gamepkg.ECPhaseFairTrade {
+				return errTradeAnswered
+			}
+			if ec == nil || ec.FairTradeAssetID == nil {
+				return httpErr(http.StatusConflict, "no fair trade offer has been made yet")
+			}
+			if err := ecCheckOfferSeen(ec, offeredAssetID); err != nil {
+				return err
+			}
+			if locked.TargetAssetID == nil || locked.TargetPlayerID == nil {
+				return httpErr(http.StatusConflict, "plan is missing target asset or player")
+			}
+			peers, err := ecLockPeers(ctx, tx.Q, *locked.TargetAssetID, *ec.FairTradeAssetID)
+			if err != nil {
+				return err
+			}
+			// Declining still goes on to the dice, so a trade whose peers have gone is
+			// refused here rather than half made.
+			taken, offered := peers[*locked.TargetAssetID], peers[*ec.FairTradeAssetID]
+			if taken.OwnerID != *locked.TargetPlayerID || taken.IsDestroyed ||
+				offered.OwnerID != locked.PreparerID || offered.IsDestroyed {
+				return errTradePeerGone
+			}
+
+			// The targeted peer goes to the preparer (or a Make Demands keep-assets winner);
+			// each new owner learns the secrets of the peer they receive.
+			recipient, err := AssetRecipientForPlan(ctx, tx.Q, locked)
+			if err != nil {
+				return fmt.Errorf("could not resolve asset recipient: %w", err)
+			}
+			ta, err := ecTakeLockedPeer(ctx, tx.Q, tx.Manager, taken, recipient)
+			if err != nil {
+				return fmt.Errorf("could not transfer targeted asset: %w", err)
+			}
+			oa, err := ecTakeLockedPeer(ctx, tx.Q, tx.Manager, offered, *locked.TargetPlayerID)
+			if err != nil {
+				return fmt.Errorf("could not transfer offered asset: %w", err)
+			}
+
+			accepted := true
+			ec.FairTradeAccepted = &accepted
+			ec.Phase = gamepkg.ECPhaseDone // fair trade accepted → resolution complete
+
+			// Log the decision, then both legs of the swap; the resolution line only
+			// records the outcome, not which peers changed hands.
+			ecLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf(
+				"%s accepted the fair trade — the exchange goes ahead without a roll.",
+				playerDisplayName(ctx, tx.Q, player.ID)))
+			EmitAssetTaken(ctx, tx.Q, tx.Manager, locked.GameID, ta, *locked.TargetPlayerID, recipient,
+				taken.IsMainCharacter, logRow(game))
+			EmitAssetTaken(ctx, tx.Q, tx.Manager, locked.GameID, oa, locked.PreparerID, *locked.TargetPlayerID,
+				offered.IsMainCharacter, logRow(game))
+			return nil
+		})
 	if err != nil {
-		respondInternalErr(w, r, "could not transfer targeted asset", err)
+		respondHTTPErr(w, r, err)
 		return
 	}
-	// Transfer offered asset to target player.
-	oa, err := takeAssetEffect(ctx, q, manager, game.ID, *ec.FairTradeAssetID, plan.PreparerID, *plan.TargetPlayerID)
-	if err != nil {
-		respondInternalErr(w, r, "could not transfer offered asset", err)
-		return
-	}
-
-	accepted := true
-	ec.FairTradeAccepted = &accepted
-	ec.Phase = gamepkg.ECPhaseDone // fair trade accepted → resolution complete
-	if err := saveResolutionData(ctx, q, plan.ID, *resData); err != nil {
-		respondInternalErr(w, r, "could not save decision", err)
-		return
-	}
-
-	if err := setPlanResult(ctx, q, dbgen.SetPlanResultParams{
-		ID:     plan.ID,
-		Result: new(makeOutcome),
-	}); err != nil {
-		respondInternalErr(w, r, "could not resolve plan", err)
-		return
-	}
-
-	// Asset transfers (and their secret-visibility grants) already broadcast
-	// above via takeAssetEffect; only the plan-resolved fan-out remains.
-	// Log the decision, then both legs of the swap; the resolution line only
-	// records the outcome, not which peers changed hands.
-	ecLogQ(ctx, q, manager, plan, model.SeverityDefault, fmt.Sprintf(
-		"%s accepted the fair trade — the exchange goes ahead without a roll.",
-		playerDisplayName(ctx, q, player.ID)))
-	EmitAssetTaken(ctx, q, manager, game.ID, ta, *plan.TargetPlayerID, recipient, taWasMain, logRow(game))
-	EmitAssetTaken(ctx, q, manager, game.ID, oa, plan.PreparerID, *plan.TargetPlayerID, oaWasMain, logRow(game))
-	announcePlanResolved(ctx, q, manager, *plan, makeOutcome)
-
 	respond(w, http.StatusOK, map[string]any{
 		"plan_id": plan.ID,
 		"result":  "make",
@@ -664,9 +731,8 @@ func acceptFairTrade(
 }
 
 func declineFairTrade(
-	r *http.Request,
-	ctx context.Context, w http.ResponseWriter, deps *PlanDeps,
-	plan *dbgen.Plan, player *dbgen.Player,
+	ctx context.Context, w http.ResponseWriter, r *http.Request, deps *PlanDeps,
+	plan *dbgen.Plan, player *dbgen.Player, offeredAssetID *int64,
 ) {
 	if player.ID != plan.PreparerID {
 		respondErr(w, http.StatusForbidden, "only the preparer can accept or decline")
@@ -678,6 +744,9 @@ func declineFairTrade(
 	roll, err := castPlanRoll(ctx, deps, plan.ID,
 		func(tx *PlanDeps, locked *dbgen.Plan, data *ResolutionData) (*dbgen.DiceRoll, error) {
 			ec := data.EnsureExchangeCourtiers()
+			if err := ecCheckOfferSeen(ec, offeredAssetID); err != nil {
+				return nil, err
+			}
 			// The target must name a peer before the roll (the rules' pre-roll step), so
 			// forfeit/riposte have a peer to take. The only exception is a preparer with
 			// no peers to request — then the roll proceeds with nothing to surrender.
@@ -696,7 +765,7 @@ func declineFairTrade(
 			declined := false
 			ec.FairTradeAccepted = &declined
 			ec.Phase = gamepkg.ECPhaseRoll // declined → dice roll + post-roll choice
-			ecLogQ(ctx, tx.Q, tx.Manager, locked, model.SeverityDefault, fmt.Sprintf(
+			ecLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf(
 				"%s declined the fair trade — it comes down to the dice.",
 				playerDisplayName(ctx, tx.Q, player.ID)))
 			difficulty, err := ecHandler{}.ComputeDifficulty(ctx, tx.Q, locked, data)
@@ -728,12 +797,13 @@ func declineFairTrade(
 // messyBreakHandler handles POST /api/plans/:planId/messy-break.
 //
 // Exchange Courtiers only. After a make result with the "messy" option, the
-// target player must tear one marginalia from one of the preparer's assets.
+// target player must tear one marginalia from one of the preparer's assets. It is
+// the last step of a made roll, so the plan closes with it.
 //
 // Request body: {"marginalia_id": 123}
-func messyBreakHandler(q *dbgen.Queries, manager *hub.Manager) http.HandlerFunc {
+func messyBreakHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		plan, player, ok := requirePlanAccess(w, r, q)
+		plan, player, ok := requirePlanAccess(w, r, deps.Q)
 		if !ok {
 			return
 		}
@@ -743,21 +813,6 @@ func messyBreakHandler(q *dbgen.Queries, manager *hub.Manager) http.HandlerFunc 
 		}
 		if plan.Status != model.PlanResolving {
 			respondErr(w, http.StatusConflict, "plan is not in resolving status")
-			return
-		}
-		if plan.TargetPlayerID == nil || player.ID != *plan.TargetPlayerID {
-			respondErr(w, http.StatusForbidden, "only the target player can perform the messy break")
-			return
-		}
-
-		resData := loadResolutionData(plan.ResolutionData)
-		ec := resData.EnsureExchangeCourtiers()
-		if !ec.MessyBreakRequired {
-			respondErr(w, http.StatusConflict, "no messy break is required for this plan")
-			return
-		}
-		if ec.MessyBreakDone {
-			respondErr(w, http.StatusConflict, "messy break has already been completed")
 			return
 		}
 
@@ -770,68 +825,88 @@ func messyBreakHandler(q *dbgen.Queries, manager *hub.Manager) http.HandlerFunc 
 		}
 
 		ctx := r.Context()
-
-		m, err := q.GetMarginaliaByID(ctx, body.MarginaliaID)
+		var assetID int64
+		closed, err := updatePlanLockedClosing(ctx, deps, plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, data *ResolutionData) error {
+				var err error
+				assetID, err = ecMessyBreakInTx(ctx, tx, locked, data, player.ID, body.MarginaliaID)
+				return err
+			})
 		if err != nil {
-			respondLookup(r.Context(), w, err, http.StatusNotFound, "marginalia not found")
+			respondHTTPErr(w, r, err)
 			return
 		}
-		if m.IsTorn {
-			respondErr(w, http.StatusConflict, "marginalia is already torn")
-			return
-		}
-
-		asset, err := q.GetAssetByID(ctx, m.AssetID)
-		if err != nil || asset.GameID != plan.GameID {
-			respondLookup(r.Context(), w, err, http.StatusBadRequest, "marginalia does not belong to this game")
-			return
-		}
-		if asset.OwnerID != plan.PreparerID {
-			respondErr(w, http.StatusForbidden, "messy break must target one of the preparer's assets")
-			return
-		}
-
-		// breakMarginalia tears + (if it was the last) destroys, emitting the
-		// asset.destroyed event — but not the actor line, which is the plan's to
-		// write (it was missing, leaving a lone, actorless "X destroyed.").
-		destroyed, err := breakMarginalia(ctx, q, manager, &asset, &m, ownBreak(player.ID))
-		if err != nil {
-			respondInternalErr(w, r, "could not break asset", err)
-			return
-		}
-		ecLogQ(ctx, q, manager, plan, breakSeverity(asset.OwnerID, player.ID),
-			fmt.Sprintf("%s %s %s's %s in the mess.%s",
-				playerDisplayName(ctx, q, player.ID), breakVerb(destroyed),
-				playerDisplayName(ctx, q, asset.OwnerID), assetMark(asset.ID, asset.Name),
-				brokenAssetDetail(ctx, q, asset.OwnerID, &m, destroyed)))
-
-		ec.MessyBreakDone = true
-		ec.Phase = gamepkg.ECPhaseDone // last target-side step on a made roll
-		if err := saveResolutionData(ctx, q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not record messy break", err)
-			return
-		}
-
-		// The messy break is the final step of a made roll, so the plan resolves
-		// itself here. finalize fans out the resolved + row-state events; only
-		// nudge a plain choice-applied refetch in the (unexpected) case it didn't.
-		resolved, err := maybeAutoComplete(ctx, q, manager, ecHandler{}, plan, &resData, planResultString(ctx, q, plan))
-		if err != nil {
-			respondInternalErr(w, r, "could not complete plan", err)
-			return
-		}
-		if !resolved {
-			broadcastEvent(ctx, manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
+		// The resolved and row-state events went out with the close; only nudge a plain
+		// refetch in the (unexpected) case the plan is still open.
+		if closed == nil {
+			broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
 				PlanID: plan.ID,
 			})
 		}
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":       plan.ID,
-			"marginalia_id": m.ID,
-			"asset_id":      asset.ID,
-			"resolved":      resolved,
+			"marginalia_id": body.MarginaliaID,
+			"asset_id":      assetID,
+			"resolved":      closed != nil,
 		})
 	}
+}
+
+// ecMessyBreakInTx is the messy break on the locked plan: the checks, the tear and its
+// lines. The note's asset is locked and the note read again under it, so what is checked is
+// what is torn. It returns the asset broken.
+func ecMessyBreakInTx(
+	ctx context.Context, tx *PlanDeps, locked *dbgen.Plan, data *ResolutionData, playerID, marginaliaID int64,
+) (int64, error) {
+	if locked.TargetPlayerID == nil || playerID != *locked.TargetPlayerID {
+		return 0, httpErr(http.StatusForbidden, "only the target player can perform the messy break")
+	}
+	ec := data.EnsureExchangeCourtiers()
+	if !ec.MessyBreakRequired {
+		return 0, httpErr(http.StatusConflict, "no messy break is required for this plan")
+	}
+	if ec.MessyBreakDone {
+		return 0, httpErr(http.StatusConflict, "messy break has already been completed")
+	}
+
+	m, err := tx.Q.GetMarginaliaByID(ctx, marginaliaID)
+	if err != nil {
+		return 0, lookupErr(ctx, err, http.StatusNotFound, "marginalia not found")
+	}
+	peers, err := ecLockPeers(ctx, tx.Q, m.AssetID)
+	if err != nil {
+		return 0, err
+	}
+	if m, err = tx.Q.GetMarginaliaByID(ctx, marginaliaID); err != nil {
+		return 0, lookupErr(ctx, err, http.StatusNotFound, "marginalia not found")
+	}
+	if m.IsTorn {
+		return 0, httpErr(http.StatusConflict, "marginalia is already torn")
+	}
+	asset, found := peers[m.AssetID]
+	if !found || asset.GameID != locked.GameID {
+		return 0, httpErr(http.StatusBadRequest, "marginalia does not belong to this game")
+	}
+	if asset.OwnerID != locked.PreparerID {
+		return 0, httpErr(http.StatusForbidden, "messy break must target one of the preparer's assets")
+	}
+
+	by := ownBreak(playerID)
+	destroyed, err := breakLockedAssetWrites(ctx, tx.Q, &asset, &m, by)
+	if err != nil {
+		return 0, fmt.Errorf("could not break asset: %w", err)
+	}
+	ec.MessyBreakDone = true
+	ec.Phase = gamepkg.ECPhaseDone // last target-side step on a made roll
+	announceBreak(ctx, tx.Q, tx.Manager, &asset, &m, by, destroyed)
+	// The break emits the asset.destroyed event but not the actor line, which is the
+	// plan's to write (it was missing, leaving a lone, actorless "X destroyed.").
+	ecLog(ctx, tx, locked, breakSeverity(asset.OwnerID, playerID),
+		fmt.Sprintf("%s %s %s's %s in the mess.%s",
+			playerDisplayName(ctx, tx.Q, playerID), breakVerb(destroyed),
+			playerDisplayName(ctx, tx.Q, asset.OwnerID), assetMark(asset.ID, asset.Name),
+			brokenAssetDetail(ctx, tx.Q, asset.OwnerID, &m, destroyed)))
+	return asset.ID, nil
 }
 
 // ── Riposte Break ─────────────────────────────────────────────────────────────
@@ -841,7 +916,7 @@ func messyBreakHandler(q *dbgen.Queries, manager *hub.Manager) http.HandlerFunc 
 // On a riposte the preparer acts on the requested peer (the one the target named
 // in the pre-roll trade) before it passes to them: break a marginalia on it
 // ({"marginalia_id": M}) or surrender it intact ({"action": "skip"}). Either
-// way the peer then transfers to the target and the plan can complete. Only
+// way the peer then transfers to the target and the plan closes with it. Only
 // available when "riposte" was chosen, and only once.
 func ecRiposteBreakHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -856,22 +931,6 @@ func ecRiposteBreakHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		resData := loadResolutionData(plan.ResolutionData)
-		ec := resData.EnsureExchangeCourtiers()
-		if !ec.RiposteAllowed {
-			respondErr(w, http.StatusConflict, "riposte was not chosen for this plan")
-			return
-		}
-		if ec.RiposteBreakResolved {
-			respondErr(w, http.StatusConflict, "the riposte break has already been resolved")
-			return
-		}
-		if ec.FairTradeAssetID == nil {
-			respondErr(w, http.StatusConflict, "no peer was requested, so there is nothing to surrender")
-			return
-		}
-		requestedID := *ec.FairTradeAssetID
-
 		var body struct {
 			Action       string `json:"action"`
 			MarginaliaID int64  `json:"marginalia_id"`
@@ -881,94 +940,121 @@ func ecRiposteBreakHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 		ctx := r.Context()
-
-		// Skip: the preparer surrenders the requested peer intact.
-		if body.Action == "skip" {
-			ecRiposteSurrender(ctx, w, r, deps, plan, &resData, requestedID)
-			return
-		}
-
-		if body.MarginaliaID == 0 {
+		skip := body.Action == "skip"
+		if !skip && body.MarginaliaID == 0 {
 			respondErr(w, http.StatusBadRequest, "marginalia_id is required (or action 'skip')")
 			return
 		}
 
-		m, err := deps.Q.GetMarginaliaByID(ctx, body.MarginaliaID)
-		if err != nil {
-			respondLookup(r.Context(), w, err, http.StatusNotFound, "marginalia not found")
-			return
-		}
-		if m.IsTorn {
-			respondErr(w, http.StatusConflict, "marginalia is already torn")
-			return
-		}
-		// The break must land on the requested peer — that is the one being
-		// surrendered ("your peer, whom you may first break").
-		if m.AssetID != requestedID {
-			respondErr(w, http.StatusBadRequest, "the break must be on the requested peer")
-			return
-		}
-		asset, err := deps.Q.GetAssetByID(ctx, requestedID)
-		if err != nil {
-			respondLookup(r.Context(), w, err, http.StatusNotFound, "asset not found")
-			return
-		}
-		// The peer must survive the break so it can still pass to the target, so
-		// refuse to tear its last intact marginalia (which would destroy it).
-		// A failed count is not "enough left": it would let the break destroy the peer.
-		intact, err := deps.Q.CountIntactMarginalia(ctx, asset.ID)
-		if err != nil {
-			respondInternalErr(w, r, "could not count the peer's marginalia", err)
-			return
-		}
-		if intact <= 1 {
-			respondErr(w, http.StatusConflict,
-				"cannot break the peer's last marginalia — it must survive to be surrendered")
-			return
-		}
+		var broken ecRiposteBroken
+		closed, err := updatePlanLockedClosing(ctx, deps, plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, data *ResolutionData) error {
+				if err := resolutionActorErr(ctx, tx.Q, locked, player.ID); err != nil {
+					return err
+				}
+				ec := data.EnsureExchangeCourtiers()
+				if !ec.RiposteAllowed {
+					return httpErr(http.StatusConflict, "riposte was not chosen for this plan")
+				}
+				if ec.RiposteBreakResolved {
+					return httpErr(http.StatusConflict, "the riposte break has already been resolved")
+				}
+				if ec.FairTradeAssetID == nil {
+					return httpErr(http.StatusConflict, "no peer was requested, so there is nothing to surrender")
+				}
+				requestedID := *ec.FairTradeAssetID
+				ec.RiposteBreakResolved = true
+				ec.Phase = gamepkg.ECPhaseDone
 
-		by, err := breakerFor(ctx, deps.Q, plan, player.ID)
+				if skip {
+					if err := ecGivePeerToTarget(ctx, tx, locked, requestedID); err != nil {
+						return fmt.Errorf("could not surrender peer: %w", err)
+					}
+					ecLog(ctx, tx, locked, model.SeverityDefault, ecRiposteSurrenderLine(ctx, tx, locked, requestedID))
+					return nil
+				}
+				var err error
+				broken, err = ecRiposteBreakInTx(ctx, tx, locked, player.ID, requestedID, body.MarginaliaID)
+				return err
+			})
 		if err != nil {
-			respondReadFailed(ctx, w, "who breaks", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
-		destroyed, err := breakMarginalia(ctx, deps.Q, deps.Manager, &asset, &m, by)
-		if err != nil {
-			respondInternalErr(w, r, "could not break peer", err)
-			return
+		if closed == nil {
+			broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
+				PlanID: plan.ID,
+			})
 		}
-		ecLog(
-			ctx,
-			deps,
-			plan,
-			breakSeverity(asset.OwnerID, player.ID),
-			ecRiposteBreakLine(ctx, deps, plan, asset)+
-				brokenAssetDetail(ctx, deps.Q, asset.OwnerID, &m, destroyed),
-		)
-		if err := ecGivePeerToTarget(ctx, deps, plan, requestedID); err != nil {
-			respondInternalErr(w, r, "could not surrender peer", err)
-			return
-		}
-		ec.RiposteBreakResolved = true
-		ec.Phase = gamepkg.ECPhaseDone
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not record riposte break", err)
-			return
-		}
-
-		resolved, err := ecAutoCompleteAfterRiposte(ctx, deps, plan, &resData)
-		if err != nil {
-			respondInternalErr(w, r, "could not complete plan", err)
+		if skip {
+			respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "skipped": true, "resolved": closed != nil})
 			return
 		}
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":       plan.ID,
-			"marginalia_id": m.ID,
-			"asset_id":      asset.ID,
-			"destroyed":     destroyed,
-			"resolved":      resolved,
+			"marginalia_id": broken.marginaliaID,
+			"asset_id":      broken.assetID,
+			"destroyed":     broken.destroyed,
+			"resolved":      closed != nil,
 		})
 	}
+}
+
+// ecRiposteBroken is what a riposte break did, for the route's answer.
+type ecRiposteBroken struct {
+	marginaliaID, assetID int64
+	destroyed             bool
+}
+
+// ecRiposteBreakInTx tears a note of the requested peer and passes the peer to the target,
+// on the locked plan and the locked peer.
+func ecRiposteBreakInTx(
+	ctx context.Context, tx *PlanDeps, locked *dbgen.Plan, playerID, requestedID, marginaliaID int64,
+) (ecRiposteBroken, error) {
+	var none ecRiposteBroken
+	asset, err := lockAsset(ctx, tx.Q, requestedID, "asset not found")
+	if err != nil {
+		return none, err
+	}
+	m, err := tx.Q.GetMarginaliaByID(ctx, marginaliaID)
+	if err != nil {
+		return none, lookupErr(ctx, err, http.StatusNotFound, "marginalia not found")
+	}
+	if m.IsTorn {
+		return none, httpErr(http.StatusConflict, "marginalia is already torn")
+	}
+	// The break must land on the requested peer — that is the one being
+	// surrendered ("your peer, whom you may first break").
+	if m.AssetID != requestedID {
+		return none, httpErr(http.StatusBadRequest, "the break must be on the requested peer")
+	}
+	// The peer must survive the break so it can still pass to the target, so
+	// refuse to tear its last intact marginalia (which would destroy it).
+	// A failed count is not "enough left": it would let the break destroy the peer.
+	intact, err := tx.Q.CountIntactMarginalia(ctx, asset.ID)
+	if err != nil {
+		return none, fmt.Errorf("could not count the peer's marginalia: %w", err)
+	}
+	if intact <= 1 {
+		return none, httpErr(http.StatusConflict,
+			"cannot break the peer's last marginalia — it must survive to be surrendered")
+	}
+
+	by, err := breakerFor(ctx, tx.Q, locked, playerID)
+	if err != nil {
+		return none, fmt.Errorf("who breaks: %w", err)
+	}
+	destroyed, err := breakLockedAssetWrites(ctx, tx.Q, &asset, &m, by)
+	if err != nil {
+		return none, fmt.Errorf("could not break peer: %w", err)
+	}
+	announceBreak(ctx, tx.Q, tx.Manager, &asset, &m, by, destroyed)
+	ecLog(ctx, tx, locked, breakSeverity(asset.OwnerID, playerID),
+		ecRiposteBreakLine(ctx, tx, locked, asset)+brokenAssetDetail(ctx, tx.Q, asset.OwnerID, &m, destroyed))
+	if err := ecGivePeerToTarget(ctx, tx, locked, requestedID); err != nil {
+		return none, fmt.Errorf("could not surrender peer: %w", err)
+	}
+	return ecRiposteBroken{marginaliaID: m.ID, assetID: asset.ID, destroyed: destroyed}, nil
 }
 
 // ecRiposteBreakLine words a riposte break: the preparer's character damaging their
@@ -983,54 +1069,6 @@ func ecRiposteBreakLine(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, a
 func ecRiposteSurrenderLine(ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, assetID int64) string {
 	return fmt.Sprintf("%s surrendered their %s intact.",
 		demandActor(ctx, deps.Q, plan, plan.PreparerID), assetDisplayName(ctx, deps.Q, assetID))
-}
-
-// ecRiposteSurrender handles the riposte "skip" sub-action: the preparer
-// surrenders the requested peer intact, which transfers it to the target and
-// lands the plan on ECPhaseDone, so it auto-completes.
-func ecRiposteSurrender(
-	ctx context.Context, w http.ResponseWriter, r *http.Request,
-	deps *PlanDeps, plan *dbgen.Plan, resData *ResolutionData, requestedID int64,
-) {
-	if err := ecGivePeerToTarget(ctx, deps, plan, requestedID); err != nil {
-		respondInternalErr(w, r, "could not surrender peer", err)
-		return
-	}
-	ecLog(ctx, deps, plan, model.SeverityDefault, ecRiposteSurrenderLine(ctx, deps, plan, requestedID))
-	ec := resData.EnsureExchangeCourtiers()
-	ec.RiposteBreakResolved = true
-	ec.Phase = gamepkg.ECPhaseDone
-	if err := saveResolutionData(ctx, deps.Q, plan.ID, *resData); err != nil {
-		respondInternalErr(w, r, "could not record riposte skip", err)
-		return
-	}
-	resolved, err := ecAutoCompleteAfterRiposte(ctx, deps, plan, resData)
-	if err != nil {
-		respondInternalErr(w, r, "could not complete plan", err)
-		return
-	}
-	respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID, "skipped": true, "resolved": resolved})
-}
-
-// ecAutoCompleteAfterRiposte resolves the plan once the preparer's riposte
-// break/surrender — the final mar step — is recorded. finalize fans out the
-// resolved + row-state events; if it didn't resolve (unexpected), fall back to a
-// plain choice-applied nudge so clients still refetch. Returns whether it
-// resolved the plan.
-func ecAutoCompleteAfterRiposte(
-	ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, resData *ResolutionData,
-) (bool, error) {
-	resolved, err := maybeAutoComplete(
-		ctx, deps.Q, deps.Manager, ecHandler{}, plan, resData, planResultString(ctx, deps.Q, plan))
-	if err != nil {
-		return false, err
-	}
-	if !resolved {
-		broadcastEvent(ctx, deps.Manager, plan.GameID, model.EventPlanChoiceApplied, model.PlanChoiceAppliedPayload{
-			PlanID: plan.ID,
-		})
-	}
-	return resolved, nil
 }
 
 // ResolvingWaitees narrows a resolving Exchange Courtiers to AwaitCourtierResponse
