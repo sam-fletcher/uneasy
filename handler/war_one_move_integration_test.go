@@ -26,12 +26,15 @@ import (
 	"uneasy/model"
 )
 
-// lockWaiters is how many statements are waiting on a row just now.
+// lockWaiters is how many statements are waiting on a row of this database just now. The
+// server's other databases are left out: a suite running beside this one waits there too.
 func lockWaiters(t *testing.T, h *planLifecycle) int {
 	t.Helper()
 	var n int
-	require.NoError(t, h.pool.QueryRow(context.Background(),
-		"SELECT count(*) FROM pg_locks WHERE NOT granted AND locktype IN ('transactionid','tuple')").Scan(&n))
+	require.NoError(t, h.pool.QueryRow(context.Background(), `
+		SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+		WHERE NOT l.granted AND l.locktype IN ('transactionid','tuple') AND a.datname = current_database()`,
+	).Scan(&n))
 	return n
 }
 
