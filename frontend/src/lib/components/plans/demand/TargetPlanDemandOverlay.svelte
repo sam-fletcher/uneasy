@@ -42,6 +42,8 @@
 		/** A duel only: the viewer has laid their own stake, so the aim is closed. (The
 		 *  opponent's stake is hidden until both commit; the server knows it, and 409s.) */
 		ownStakeLaid?: boolean;
+		/** The page's reread (ctx.onPlansChanged), for the forms after a refusal. */
+		onPlansChanged: () => void;
 	}
 
 	let {
@@ -51,6 +53,7 @@
 		assets,
 		currentPlayerID,
 		ownStakeLaid = false,
+		onPlansChanged,
 		controlLeverageWinnerID = $bindable(null),
 	}: Props = $props();
 
@@ -82,12 +85,12 @@
 
 		<!-- ── Retarget picker ─────────────────────────────────────────── -->
 		{#if scene.showRetargetForm}
-			<RetargetForm {plan} {players} {assets} {scene} />
+			<RetargetForm {plan} {players} {assets} {scene} {onPlansChanged} />
 		{/if}
 
 		<!-- ── Leverage picker ─────────────────────────────────────────── -->
 		{#if scene.showLeverageForm}
-			<LeverageForm {plan} {players} {assets} {scene} bind:selectedLeverageIDs />
+			<LeverageForm {plan} {players} {assets} {scene} {onPlansChanged} bind:selectedLeverageIDs />
 		{/if}
 	</div>
 {/if}

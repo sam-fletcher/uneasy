@@ -50,7 +50,7 @@
 				{assets}
 				id={plan.target_asset_id}
 			/>{/snippet}
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
+		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 		<!-- Reference the full make/mar options only up to the roll. Once an
 		     outcome is in, the picker carries those descriptions, so showing the
 		     Buffet too would state them twice. -->

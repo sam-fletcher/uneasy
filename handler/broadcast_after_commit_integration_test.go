@@ -1132,7 +1132,14 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		"exchange_courtiers riposte-break (surrender)": {model.EventAssetTaken, grant, post, post,
 			model.EventPlanResolved, post, rowState},
 		"chronicle_histories make-step": {post, rowState},
+		"make_demands draft-choice (the last pick)": {demandEventDraftPick, post, post, model.EventPlanResolved,
+			post, rowState},
+		"make_demands counter-demand": {model.EventPlanPrepared, demandEventPrepared, post, demandEventCounterPlaced,
+			post, model.EventPlanResolved, post, rowState},
+		"make_demands demand-leverage": {demandEventLeverageSet, post, rowState},
+		"make_demands demand-retarget": {demandEventRetargeted, post, rowState},
 	}
+	cases = append(cases, makeDemandsHeldCases()...)
 	// Every site heldSiteCovered credits to a case must have that case here.
 	names := map[string]bool{}
 	for _, c := range cases {
@@ -1258,4 +1265,73 @@ func TestInTx_NestedIsASavepointOfTheOuterTransaction(t *testing.T) {
 	})
 	require.ErrorIs(t, err, errForcedRollback)
 	require.Equal(t, before, posts(), "the nested transaction's post outlived the outer rollback")
+}
+
+// makeDemandsHeldCases are Make Demands' moves, each on the seed its own tests use.
+func makeDemandsHeldCases() []heldRouteCase {
+	stillResolving := func(t *testing.T, h *planLifecycle, id int64) {
+		require.Equal(t, model.PlanResolving, mustGetPlan(t, h, id).Status, "the rolled-back close stands")
+	}
+	return []heldRouteCase{
+		{
+			// The pick, the winners and the demand's close.
+			name: "make_demands draft-choice (the last pick)", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				demand := seedDraftOn(t, h, 3)
+				return heldRoute{
+					plan: true,
+					idx:  1, path: planPath(demand.ID, "draft-choice"), okCode: http.StatusOK,
+					body: map[string]any{"option": mdPickOrder[3]},
+					unchanged: func(t *testing.T) {
+						stillResolving(t, h, demand.ID)
+						require.Len(t, mdData(t, h, demand.ID).MakeDemands.DraftChoices, 3)
+					},
+				}
+			},
+		},
+		{
+			// The counter's plan, its flag and lines, and the demand's close.
+			name: "make_demands counter-demand", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				demand, x := seedMarredOn(t, h)
+				return heldRoute{
+					plan: true,
+					idx:  1, path: planPath(demand.ID, "counter-demand"), okCode: http.StatusOK,
+					body: map[string]any{"target_plan_id": x.ID},
+					unchanged: func(t *testing.T) {
+						stillResolving(t, h, demand.ID)
+						require.Empty(t, demandsOn(t, h, x.ID))
+					},
+				}
+			},
+		},
+		{
+			name: "make_demands demand-leverage", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				target, peer, _ := seedLeverageOn(t, h)
+				return heldRoute{
+					plan: true,
+					idx:  0, path: planPath(target.ID, "demand-leverage"), okCode: http.StatusOK,
+					body: map[string]any{"asset_ids": []int64{peer}},
+					unchanged: func(t *testing.T) {
+						require.False(t, mdData(t, h, target.ID).DemandLeverageFinalized)
+					},
+				}
+			},
+		},
+		{
+			name: "make_demands demand-retarget", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				target, from, to := seedRetargetOn(t, h)
+				return heldRoute{
+					plan: true,
+					idx:  0, path: planPath(target.ID, "demand-retarget"), okCode: http.StatusOK,
+					body: map[string]any{"target_asset_id": to},
+					unchanged: func(t *testing.T) {
+						require.Equal(t, from, *mustGetPlan(t, h, target.ID).TargetAssetID)
+					},
+				}
+			},
+		},
+	}
 }

@@ -325,7 +325,7 @@
 	<PrepForm {ctx} />
 {:else if plan}
 	<ResolvingCard {plan} {players}>
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
+		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 
 		<!-- The event's groups, with a bigger gap between them than inside one. -->
 		<div class="step-groups">

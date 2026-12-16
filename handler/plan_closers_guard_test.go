@@ -136,9 +136,7 @@ var closersAllowed = map[string]closerEntry{
 		[]string{"autoCompleteIfDone"},
 		"repairs a stranded plan when its choice is refused as already made",
 	},
-	"pdEnactLawHandler":      {[]string{"maybeAutoComplete"}, "step 5: Propose Decree's enact-law"},
-	"mdFinishPick":           {[]string{"autoCompleteIfDone"}, "step 4: Make Demands' draft pick"},
-	"mdCounterDemandHandler": {[]string{"autoCompleteIfDone"}, "step 4: Make Demands' counter-demand"},
+	"pdEnactLawHandler": {[]string{"maybeAutoComplete"}, "step 5: Propose Decree's enact-law"},
 
 	// ── closes that are one step by design, or belong to another mechanism ──
 	"hfEndEventInTx":      {[]string{"resolvePlan"}, "already inside Host Festivity's own transaction"},

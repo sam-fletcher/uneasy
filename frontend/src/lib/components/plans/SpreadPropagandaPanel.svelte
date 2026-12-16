@@ -43,7 +43,7 @@
 	{@const scene = propagandaScene(ctx, plan)}
 
 	<ResolvingCard {plan} {players} error={resError} showNotes={false}>
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
+		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 		<!-- How hard the roll is, for everyone, until the dice land. -->
 		{#if diceNotYetLanded(plan, ctx)}
 			<PlanDifficulty {plan} {ctx} />

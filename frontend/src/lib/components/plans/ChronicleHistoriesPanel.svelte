@@ -74,7 +74,7 @@
 	{@const liveInvokedCount = !scene.invokePhaseClosed && scene.isPreparer ? picks.selected.length : undefined}
 
 	<ResolvingCard {plan} {players} error={resError}>
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
+		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 
 		<!-- The difficulty piece, read-only to all. It is the table's cue to help or
 		     interfere, so it stays through the cast and the roll, and goes when the dice

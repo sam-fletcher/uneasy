@@ -133,6 +133,7 @@ export function demandScene(ctx: PlanContext, plan: Plan) {
 		counterPlaced,
 		draftComplete,
 		targetPlan,
+		nextPickerID,
 		amNextPicker,
 		optionViews,
 		draftCards,

@@ -53,7 +53,7 @@
 	{@const scene = introductionsScene(ctx, plan)}
 
 	<ResolvingCard {plan} {players} error={shownError(errorLine, scene.openStep)}>
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
+		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 		{#if !scene.isDelayedArrival && diceNotYetLanded(plan, ctx) && !scene.choicesDone}
 			<!-- Before the dice land: how hard the roll is, and what it can bring. -->
 			{#if scene.miPeerCountTarget > 0}

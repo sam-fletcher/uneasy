@@ -3,9 +3,9 @@
   assets are leveraged onto the target plan's roll. A plan with no roll of the preparer's
   own gets the "dud" note instead of a picker.
 
-  The backend silently skips assets already on the roll, so we don't need to fetch the roll
-  to filter — show all of the target preparer's intact assets. Unsupported (no open roll,
-  plan resolved, etc.) → backend 409.
+  All of the target preparer's intact assets are shown; an already-leveraged one can't be
+  picked, because it gives no die (book p.19; the server refuses it). The decision is made
+  once (book p.67; RULINGS, Make Demands), so once it is stored the picker gives way to a note.
 
   ZERO IS A REAL SUBMISSION, not an empty form: "none of them do, possibly guaranteeing its
   failure" is one of the two outcomes the rules single out as the most dramatic. So the
@@ -14,6 +14,7 @@
   the roll open.
 -->
 <script lang="ts">
+	import { isRefusal } from '#lib/plans/stepError.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { demandLeverage, type Plan, type Player, type Asset } from '#lib/api/index.js';
@@ -28,6 +29,7 @@
 		assets,
 		scene,
 		selectedLeverageIDs = $bindable([]),
+		onPlansChanged,
 	}: {
 		plan: Plan;
 		players: Player[];
@@ -36,22 +38,39 @@
 		/** The picks, held by the overlay: the form shows only while this plan's roll is open, so
 		 *  a roll that blinks out of context (a socket reconnect) must not take them with it. */
 		selectedLeverageIDs?: number[];
+		/** Reads the plans and assets again, for a page a refusal shows to be out of date. */
+		onPlansChanged: () => void;
 	} = $props();
 
 	let leverageBusy = $state(false);
 	let leverageError = $state('');
 
-	const leverageableTargetAssets = $derived(assets.filter((a) => a.owner_id === plan.preparer_id && !a.is_destroyed));
+	const targetAssets = $derived(assets.filter((a) => a.owner_id === plan.preparer_id && !a.is_destroyed));
+	// A pick that has since been leveraged or destroyed drops out of the count and the send.
+	const picked = $derived(selectedLeverageIDs.filter((id) => targetAssets.some((a) => a.id === id && !a.is_leveraged)));
+
+	// What a refused send named. The reread can grey one of those cards and so drop it from the
+	// picks, which turns the button into another decision, perhaps the final "none", under the
+	// same finger. So the button then waits for a choice to be touched, while there is one.
+	let refusedPicks = $state<number[] | null>(null);
+	const pickDropped = $derived(
+		targetAssets.some((a) => !a.is_leveraged) && (refusedPicks?.some((id) => !picked.includes(id)) ?? false),
+	);
 
 	async function submitLeverage() {
 		if (leverageBusy) return;
 		leverageBusy = true;
 		leverageError = '';
+		const sent = [...picked];
 		try {
-			await demandLeverage(plan.id, selectedLeverageIDs);
+			await demandLeverage(plan.id, sent);
 			selectedLeverageIDs = [];
 		} catch (e) {
 			leverageError = e instanceof Error ? e.message : 'Could not leverage assets.';
+			if (isRefusal(e)) {
+				refusedPicks = sent;
+				onPlansChanged();
+			}
 		} finally {
 			leverageBusy = false;
 		}
@@ -69,40 +88,43 @@
 			<PlayerName {players} id={plan.preparer_id} />'s own, so there is nothing here to leverage. This option drew a
 			dud.
 		</p>
+	{:else if scene.leverageFinalized}
+		<p class="choices-note">Your leverage decision is in — the roll is no longer held for you.</p>
+		{#if leverageError}<ErrorText message={leverageError} variant="panel" />{/if}
 	{:else}
-		{#if scene.leverageFinalized}
-			<p class="choices-note">Your leverage decision is in — the roll is no longer held for you.</p>
-		{:else}
-			<p class="choices-note">
-				Commit as much or as little of <PlayerName {players} id={plan.preparer_id} />'s assets as you like. Leveraging
-				none is a real move: it can guarantee the roll fails.
-			</p>
-		{/if}
+		<p class="choices-note">
+			Commit as much or as little of <PlayerName {players} id={plan.preparer_id} />'s assets as you like. Leveraging
+			none is a real move: it can guarantee the roll fails.
+		</p>
 		{#if leverageError}<ErrorText message={leverageError} variant="panel" />{/if}
 		<CardPicker
 			label="Pick any number of assets"
-			items={leverageableTargetAssets}
+			items={targetAssets}
 			{players}
 			emptyMessage="No leverageable assets on the target preparer."
 			ownerLabel={(a) => (a.is_leveraged ? 'already leveraged' : undefined)}
+			unavailable={(a) => a.is_leveraged}
 			multi
-			selectedMulti={selectedLeverageIDs}
-			onSelectMulti={(ids) => (selectedLeverageIDs = ids)}
+			selectedMulti={picked}
+			onSelectMulti={(ids) => {
+				leverageError = '';
+				refusedPicks = null;
+				selectedLeverageIDs = ids;
+			}}
 		/>
 		<div class="step-actions stacking">
-			<button class="action-btn primary" onclick={submitLeverage} disabled={leverageBusy}>
+			<button class="action-btn primary" onclick={submitLeverage} disabled={leverageBusy || pickDropped}>
 				{#if leverageBusy}
 					…
-				{:else if selectedLeverageIDs.length === 0}
+				{:else if picked.length === 0}
 					Leverage none — let the roll fail
 				{:else}
-					Leverage {selectedLeverageIDs.length} asset{selectedLeverageIDs.length === 1 ? '' : 's'}
+					Leverage {picked.length} asset{picked.length === 1 ? '' : 's'}
 				{/if}
 			</button>
 		</div>
 		<EndsNote
-			show={!scene.leverageFinalized}
-			text="Submitting settles your leverage. Any other hold on the roll, and everyone readying, are separate."
+			text="Submitting settles your leverage: you can't change it afterwards. Any other hold on the roll, and everyone readying, are separate."
 		/>
 	{/if}
 </div>

@@ -170,7 +170,7 @@ func (pduelHandler) OnResolve(ctx context.Context, deps *PlanDeps, plan *dbgen.P
 // pduelInitiativeHolder says who declares first: whoever of the preparer and the
 // opponent holds the higher esteem status (lower rank number), the preparer on a
 // tie. It is a function of the opponent, so a Make Demands re-aim of the duel
-// recomputes it (mdApplyRetarget).
+// recomputes it (mdDemandRetargetHandler).
 func pduelInitiativeHolder(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, opponentID int64) (int64, error) {
 	prepRank, err := playerRankInCategory(ctx, q, plan.GameID, plan.PreparerID, model.CategoryEsteem)
 	if err != nil {

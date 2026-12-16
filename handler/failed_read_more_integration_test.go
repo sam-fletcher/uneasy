@@ -244,7 +244,7 @@ func TestFailedRead_AnUnreadableStakeDoesNotSettleTheAim(t *testing.T) {
 	path := demandRetargetPath(planID)
 	body := map[string]any{"keep": true}
 
-	h.postFailingAnyBody(winnerIdx, "ListDuelStakesByPlan", 0, path, body)
+	h.postFailingInMove(winnerIdx, "ListDuelStakesByPlan", 0, path, body)
 
 	assert.False(t, h.resolutionData(planID).DemandRetargetFinalized, "the aim is not settled")
 	code, resp := h.post(winnerIdx, path, body)

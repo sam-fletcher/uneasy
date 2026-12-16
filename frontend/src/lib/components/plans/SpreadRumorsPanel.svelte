@@ -111,7 +111,7 @@
 		showNotes={false}
 		against={plan.target_asset_id ? aboutTarget : undefined}
 	>
-		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
+		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 		<!-- How hard the roll is, for everyone, until the dice land: a rumor about a main
 		     character reads the owner's esteem status, any other the preparer's own rank. -->
 		{#if diceNotYetLanded(plan, ctx)}

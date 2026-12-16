@@ -76,6 +76,9 @@ type ResolutionData struct {
 	// Propaganda, Propose Decree) from auto-resolving the window shut before the
 	// winner ever acts (audit D5).
 	DemandRetargetFinalized bool `json:"demand_retarget_finalized,omitempty"`
+	// DemandRetargetKept records that the winner's last call was "keep", so that call
+	// sent again is known for a repeat (a re-aim is known by the aim itself).
+	DemandRetargetKept bool `json:"demand_retarget_kept,omitempty"`
 
 	// ReAim is set when the plan's prepare-time target no longer stands at
 	// resolution and its preparer owes a new one (see ReAimState). Top level for

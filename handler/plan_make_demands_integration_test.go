@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -169,11 +170,9 @@ func TestMakeDemands_CounterDemand_RejectDemandTarget(t *testing.T) {
 	target := createPlanOnRow(t, q, &tg.Game, &tg.Players[1],
 		model.PlanMakeDemands, model.CategoryPower, 5)
 
-	deps := &PlanDeps{Store: &db.Store{Q: q}, Manager: hub.NewManager()}
-	_, errMsg, status := synthesizeCounterDemand(
-		ctx, deps, &tg.Game, tg.Players[0].ID, tg.Players[1].ID, target.ID)
-	assert.Contains(t, errMsg, "another demand")
-	assert.Equal(t, http.StatusBadRequest, status)
+	_, err := checkCounterTarget(ctx, q, tg.Game.ID, tg.Players[0].ID, tg.Players[1].ID, target.ID)
+	require.ErrorContains(t, err, "another demand")
+	assertHTTPStatus(t, err, http.StatusBadRequest)
 }
 
 // TestMakeDemands_CounterDemand_RejectThirdPartyTarget: the rules put the
@@ -190,19 +189,24 @@ func TestMakeDemands_CounterDemand_RejectThirdPartyTarget(t *testing.T) {
 	thirdParty := createPlanOnRow(t, q, &tg.Game, &tg.Players[2],
 		model.PlanProposeDecree, model.CategoryPower, 5)
 
-	deps := &PlanDeps{Store: &db.Store{Q: q}, Manager: hub.NewManager()}
-	_, errMsg, status := synthesizeCounterDemand(
-		ctx, deps, &tg.Game, tg.Players[0].ID, tg.Players[1].ID, thirdParty.ID)
-	assert.Contains(t, errMsg, "may only target a plan prepared by")
-	assert.Equal(t, http.StatusBadRequest, status)
+	_, err := checkCounterTarget(ctx, q, tg.Game.ID, tg.Players[0].ID, tg.Players[1].ID, thirdParty.ID)
+	require.ErrorContains(t, err, "may only target a plan prepared by")
+	assertHTTPStatus(t, err, http.StatusBadRequest)
 
 	// The same call against the demander's own plan is accepted.
 	demanderPlan := createPlanOnRow(t, q, &tg.Game, &tg.Players[1],
 		model.PlanProposeDecree, model.CategoryPower, 6)
-	counter, errMsg, _ := synthesizeCounterDemand(
-		ctx, deps, &tg.Game, tg.Players[0].ID, tg.Players[1].ID, demanderPlan.ID)
-	require.Empty(t, errMsg, "the demander's own plan is a legal counter target")
-	assert.Equal(t, demanderPlan.ID, *counter.TargetedPlanID)
+	got, err := checkCounterTarget(ctx, q, tg.Game.ID, tg.Players[0].ID, tg.Players[1].ID, demanderPlan.ID)
+	require.NoError(t, err, "the demander's own plan is a legal counter target")
+	assert.Equal(t, demanderPlan.ID, got.ID)
+}
+
+// assertHTTPStatus asserts err is the answer a route gives with this status.
+func assertHTTPStatus(t *testing.T, err error, status int) {
+	t.Helper()
+	he, ok := errors.AsType[*httpError](err)
+	require.Truef(t, ok, "not an HTTP answer: %v", err)
+	assert.Equal(t, status, he.Status)
 }
 
 // ── CheckPrepEligibility (PrepEligibilityChecker hook) ────────────────────────
@@ -312,91 +316,6 @@ func TestMakeDemands_HappyPath_AssetRecipientTransfers(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, tg.Players[2].ID, recipient,
 		"asset recipient should be the keep_assets winner (demander)")
-}
-
-// ── Immediate counter-demand: synthesizeCounterDemand ─────────────────────────
-
-// After a marred demand, the target of the demand may immediately nominate a
-// new demand target. synthesizeCounterDemand should create the counter plan on
-// the *same* row as its target, slotted in immediately before it (so the
-// counter resolves first), wire the targeted_plan_id column, and bypass
-// normal token/eligibility checks.
-func TestMakeDemands_ImmediateCounterDemand(t *testing.T) {
-	pool := openTestDB(t)
-	q := dbgen.New(pool)
-	tg := newTestGame(t, q, 3)
-	ctx := context.Background()
-
-	// P1 — the original demander, whose plans are the only legal counter
-	// targets — prepares a plan on row 7 that the counter-demand will target.
-	counterTarget := createPlanOnRow(t, q, &tg.Game, &tg.Players[1],
-		model.PlanProposeDecree, model.CategoryPower, 7)
-
-	deps := &PlanDeps{Store: &db.Store{Q: q}, Manager: hub.NewManager()}
-	counter, errMsg, _ := synthesizeCounterDemand(ctx, deps, &tg.Game,
-		tg.Players[0].ID, tg.Players[1].ID, counterTarget.ID)
-	assert.Empty(t, errMsg, "synthesize should succeed")
-	assert.NotNil(t, counter)
-
-	assert.Equal(t, new(int16(7)), counter.RowNumber, "counter slots on the target's row")
-	// Re-fetch target — its row_order should have been shifted up by one.
-	refreshedTarget, err := q.GetPlanByID(ctx, counterTarget.ID)
-	require.NoError(t, err)
-	assert.Equal(t, counter.RowOrder+1, refreshedTarget.RowOrder,
-		"target shifted up; counter takes the slot before it")
-	assert.Equal(t, tg.Players[0].ID, counter.PreparerID)
-	assert.Equal(t, model.PlanMakeDemands, counter.PlanType)
-	assert.NotNil(t, counter.TargetedPlanID)
-	assert.Equal(t, counterTarget.ID, *counter.TargetedPlanID)
-}
-
-// ── Pending counter-demand: consumePendingCounterDemandFor ───────────────────
-
-// When the target of a marred demand defers their counter (no current plan to
-// target), a pending_counter_demands row is created. The next time the
-// original demander prepares any plan, that row is consumed and a free
-// counter-demand is synthesized against the new plan.
-func TestMakeDemands_PendingCounterDemandConsumed(t *testing.T) {
-	pool := openTestDB(t)
-	q := dbgen.New(pool)
-	tg := newTestGame(t, q, 3)
-	ctx := context.Background()
-
-	// Original demand: P1 demanded against something that marred. We only
-	// need the origin plan row to exist to satisfy the FK.
-	origin := createPlanOnRow(t, q, &tg.Game, &tg.Players[0],
-		model.PlanMakeDemands, model.CategoryPower, 3)
-
-	// P2 (the target of the marred demand) defers — pending row created.
-	_, err := q.CreatePendingCounterDemand(ctx, dbgen.CreatePendingCounterDemandParams{
-		GameID:            tg.Game.ID,
-		DemandingPlayerID: tg.Players[0].ID, // original demander to watch
-		TargetPlayerID:    tg.Players[1].ID, // deferred counter-demander
-		OriginPlanID:      origin.ID,
-	})
-	require.NoError(t, err)
-
-	// P1 now prepares some new plan on row 6. This is what the deferred
-	// counter-demand will latch onto.
-	newPlan := createPlanOnRow(t, q, &tg.Game, &tg.Players[0],
-		model.PlanProposeDecree, model.CategoryPower, 6)
-
-	manager := hub.NewManager()
-	counterID := consumePendingCounterDemandFor(ctx, q, manager, &tg.Game, &newPlan)
-	assert.NotNil(t, counterID, "pending row should have been consumed")
-
-	counter, err := q.GetPlanByID(ctx, *counterID)
-	require.NoError(t, err)
-	assert.Equal(t, tg.Players[1].ID, counter.PreparerID,
-		"counter is owned by the deferred counter-demander")
-	assert.NotNil(t, counter.TargetedPlanID)
-	assert.Equal(t, newPlan.ID, *counter.TargetedPlanID)
-	assert.Equal(t, new(int16(6)), counter.RowNumber, "counter slots on newPlan's row")
-
-	// Pending row is marked resolved.
-	open, err := q.ListOpenPendingCounterDemandsForPlayer(ctx, tg.Players[0].ID)
-	require.NoError(t, err)
-	assert.Empty(t, open, "pending row should be marked resolved")
 }
 
 // ── HTTP-level tests for draft-choice and counter-demand ──────────────────────

@@ -13,6 +13,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -54,6 +55,12 @@ func applyAutoChoiceOnRollQ(ctx context.Context, q *dbgen.Queries, manager *hub.
 // errServerStopped is what a statement that never ran looks like to the move that sent it.
 var errServerStopped = errors.New("the server stopped here")
 
+// anyWrite, as a stopAt's query, matches every statement that writes a row, so a test
+// can stop a move at its first write, then its second, and so on.
+const anyWrite = "*"
+
+var writeStatement = regexp.MustCompile(`(?m)^\s*(INSERT INTO|UPDATE|DELETE FROM)\b`)
+
 // stopAt is a database on which the named query fails once armed: what a server that
 // stops (a deploy, a crash) at that moment looks like to the move running through it. The
 // statement never lands, the request fails, and a transaction it was in rolls back with it;
@@ -65,6 +72,9 @@ type stopAt struct {
 	pool         *pgxpool.Pool
 	query        string
 	onTx, onPool bool
+	// inSavepoint restricts the stop to statements in a savepoint of the move's transaction
+	// (with onTx), for a statement the move also runs outside it.
+	inSavepoint bool
 	// poison makes a stop in the transaction what a real database error is: the statement
 	// fails and Postgres refuses every later one until the rollback ("current transaction is
 	// aborted"). Without it the stop is a clean refusal the move can step past.
@@ -82,7 +92,11 @@ func newStopAt(h *planLifecycle, query string, onTx, onPool bool) *stopAt {
 }
 
 func (s *stopAt) stops(sql string, inTx bool) error {
-	if !s.armed.Load() || !strings.Contains(sql, "-- name: "+s.query+" ") {
+	matches := strings.Contains(sql, "-- name: "+s.query+" ")
+	if s.query == anyWrite {
+		matches = writeStatement.MatchString(sql)
+	}
+	if !s.armed.Load() || !matches {
 		return nil
 	}
 	if (inTx && !s.onTx) || (!inTx && !s.onPool) {
@@ -128,7 +142,18 @@ func (s *stopAt) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row 
 type stopTx struct {
 	pgx.Tx
 
-	s *stopAt
+	s         *stopAt
+	savepoint bool
+}
+
+// Begin is a savepoint of the transaction, stopped like the rest of it. Without this the
+// embedded Tx's Begin would hand back a bare one, and nothing inside it could be stopped.
+func (t *stopTx) Begin(ctx context.Context) (pgx.Tx, error) {
+	tx, err := t.Tx.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &stopTx{Tx: tx, s: t.s, savepoint: true}, nil
 }
 
 func (t *stopTx) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
@@ -154,6 +179,9 @@ func (t *stopTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row 
 
 // stopped is stops, in the transaction, poisoning it first when the stop asks for that.
 func (t *stopTx) stopped(ctx context.Context, sql string) error {
+	if t.s.inSavepoint && !t.savepoint {
+		return nil
+	}
 	err := t.s.stops(sql, true)
 	if err != nil && t.s.poison {
 		_, _ = t.Tx.Exec(ctx, "SELECT 1/0")

@@ -3,13 +3,12 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 
-	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	gamepkg "uneasy/game"
-	"uneasy/hub"
 	"uneasy/model"
 )
 
@@ -66,85 +65,95 @@ func mdDraftChoiceHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		resData := loadResolutionData(plan.ResolutionData)
-		md := resData.EnsureMakeDemands()
-		if len(md.DraftChoices) >= 4 {
-			respondErr(w, http.StatusConflict, "all four options have already been drafted")
-			return
-		}
-		for _, c := range md.DraftChoices {
-			if c.Option == body.Option {
-				respondErr(w, http.StatusConflict, "that option has already been picked")
-				return
-			}
-		}
-
+		// Ranks cannot change while a plan resolves, so who picks first is read before the
+		// lock. So are the names the fourth pick's lines use.
 		first, second, err := mdDraftPickers(ctx, deps.Q, plan.GameID, plan.PreparerID, target.PreparerID)
 		if err != nil {
 			respondHTTPErr(w, r, err)
 			return
 		}
-		expected := first
-		if len(md.DraftChoices)%2 == 1 {
-			expected = second
-		}
-		if player.ID != expected {
-			respondErr(w, http.StatusConflict, "it is not your turn to pick")
+		players, err := deps.Q.GetPlayersByGame(ctx, plan.GameID)
+		if err != nil {
+			respondReadFailed(ctx, w, "could not load the players", err)
 			return
 		}
+		ctx = withKnownPlayers(ctx, players...)
 
-		md.DraftChoices = append(md.DraftChoices, gamepkg.DraftChoice{
-			PlayerID: player.ID,
-			Option:   body.Option,
-		})
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not save draft pick", err)
+		// The pick, its lines, and after the fourth the winners and the plan's close are one
+		// commit under the demand's lock: a second request (a double tap, a second tab) waits,
+		// then sees this pick and is refused.
+		var picks int
+		closed, err := updatePlanLockedClosing(ctx, deps, plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				expected := first
+				if len(resData.EnsureMakeDemands().DraftChoices)%2 == 1 {
+					expected = second
+				}
+				var pickErr error
+				picks, pickErr = mdDraftPick(ctx, tx, locked, resData, player.ID, expected, body.Option)
+				return pickErr
+			})
+		if err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
-
-		broadcastEvent(ctx, deps.Manager, plan.GameID, demandEventDraftPick, map[string]any{
-			"plan_id":    plan.ID,
-			"player_id":  player.ID,
-			"option":     body.Option,
-			"pick_index": len(md.DraftChoices),
-		})
-		// A draft is spoken aloud pick by pick; the summary only appears once the
-		// fourth lands, so a draft left half-finished would otherwise be silent.
-		mdLog(ctx, deps, plan, model.SeverityDefault, fmt.Sprintf(
-			"%s drafted %s.", playerDisplayName(ctx, deps.Q, player.ID), mdDemandOptionLabels[body.Option]))
-
-		if err := mdFinishPick(ctx, deps, plan, md); err != nil {
-			respondInternalErr(w, r, "could not finish the draft pick", err)
-			return
+		// Each pick alternates the acting player. A close sends the row state itself.
+		if closed == nil {
+			broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		}
-
-		// Each pick alternates the acting player; the final pick clears
-		// the override entirely. Broadcast so the WaitingOnBar updates.
-		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":        plan.ID,
 			"option":         body.Option,
-			"picks_done":     len(md.DraftChoices),
-			"draft_complete": len(md.DraftChoices) == 4,
+			"picks_done":     picks,
+			"draft_complete": picks == 4,
 		})
 	}
 }
 
-// mdFinishPick is what follows a saved pick: once all four are placed, persist the winners map on the
-// demand plan (so the target plan's resolution can consult it cheaply) and resolve
-// the demand. A finished draft is the end of a made demand: nothing is left to
-// decide, so it resolves here instead of waiting on a "Complete plan" click.
-func mdFinishPick(
-	ctx context.Context, deps *PlanDeps, plan *dbgen.Plan, md *gamepkg.MakeDemandsResolutionData,
-) error {
-	if len(md.DraftChoices) != 4 {
-		return nil
+// mdDraftPick takes option for playerID on the locked demand, expected being whose turn
+// it is, and returns how many picks have now been made. The fourth stores the winners.
+func mdDraftPick(
+	ctx context.Context,
+	tx *PlanDeps,
+	demand *dbgen.Plan,
+	resData *ResolutionData,
+	playerID, expected int64,
+	option string,
+) (int, error) {
+	md := resData.EnsureMakeDemands()
+	if len(md.DraftChoices) >= 4 {
+		return 0, httpErr(http.StatusConflict, "all four options have already been drafted")
 	}
-	if err := mdPersistDraftWinners(ctx, deps, plan, md.DraftChoices); err != nil {
-		return err
+	for _, c := range md.DraftChoices {
+		if c.Option == option {
+			return 0, httpErr(http.StatusConflict, "that option has already been picked")
+		}
 	}
-	return autoCompleteIfDone(ctx, deps.Q, deps.Manager, plan.ID)
+	if playerID != expected {
+		return 0, httpErr(http.StatusConflict, "it is not your turn to pick")
+	}
+
+	md.DraftChoices = append(md.DraftChoices, gamepkg.DraftChoice{PlayerID: playerID, Option: option})
+	picks := len(md.DraftChoices)
+	broadcastEvent(ctx, tx.Manager, demand.GameID, demandEventDraftPick, map[string]any{
+		"plan_id":    demand.ID,
+		"player_id":  playerID,
+		"option":     option,
+		"pick_index": picks,
+	})
+	// A draft is spoken aloud pick by pick; the summary only appears once the
+	// fourth lands, so a draft left half-finished would otherwise be silent.
+	mdLog(ctx, tx, demand, model.SeverityDefault, fmt.Sprintf(
+		"%s drafted %s.", playerDisplayName(ctx, tx.Q, playerID), mdDemandOptionLabels[option]))
+
+	// All four placed: keep the winners on the demand plan, where the target
+	// plan's resolution reads them. The lock's own save and close follow, so a
+	// finished draft resolves the demand in this same commit.
+	if picks == 4 {
+		return picks, mdPersistDraftWinners(ctx, tx, demand, md.DraftChoices)
+	}
+	return picks, nil
 }
 
 // ── counter-demand (Stage 5) ─────────────────────────────────────────────────
@@ -161,8 +170,8 @@ func mdFinishPick(
 //     original demander's next PreparePlan will consume it and synthesize the
 //     counter then.
 //
-// Either path marks the demand's CounterDemandPlaced flag so the demand plan
-// can be completed.
+// Either path marks the demand's CounterDemandPlaced flag, and the demand resolves
+// with it.
 func mdCounterDemandHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := requirePlanAccess(w, r, deps.Q)
@@ -197,9 +206,8 @@ func mdCounterDemandHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 
 		resData := loadResolutionData(plan.ResolutionData)
-		md := resData.EnsureMakeDemands()
-		if md.CounterDemandPlaced {
-			respondErr(w, http.StatusConflict, "counter-demand has already been placed or deferred")
+		if resData.EnsureMakeDemands().CounterDemandPlaced {
+			respondErr(w, http.StatusConflict, mdCounterAlreadyMsg)
 			return
 		}
 
@@ -211,69 +219,54 @@ func mdCounterDemandHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		game, err := deps.Q.GetGameByID(ctx, plan.GameID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load game", err)
-			return
-		}
-
-		var counterPlanID *int64
+		// What cannot change about the counter's target is checked before any lock, so the
+		// locks are held for less.
+		var counterTargetID *int64
 		if body.TargetPlanID != nil {
-			counter, errMsg, status := synthesizeCounterDemand(
-				ctx, deps, &game, player.ID, plan.PreparerID, *body.TargetPlanID)
-			if errMsg != "" {
-				respondErr(w, status, errMsg)
+			counterTarget, checkErr := checkCounterTarget(
+				ctx, deps.Q, plan.GameID, player.ID, plan.PreparerID, *body.TargetPlanID)
+			if checkErr != nil {
+				respondHTTPErr(w, r, checkErr)
 				return
 			}
-			counterPlanID = &counter.ID
-		} else {
-			pending, err := deps.Q.CreatePendingCounterDemand(ctx, dbgen.CreatePendingCounterDemandParams{
-				GameID:            plan.GameID,
-				DemandingPlayerID: plan.PreparerID,
-				TargetPlayerID:    player.ID,
-				OriginPlanID:      plan.ID,
-			})
-			if err != nil {
-				respondInternalErr(w, r, "could not record pending counter-demand", err)
-				return
-			}
-			broadcastEvent(ctx, deps.Manager, plan.GameID, demandEventCounterPending, map[string]any{
-				"plan_id":          plan.ID,
-				"pending_id":       pending.ID,
-				"demanding_player": plan.PreparerID,
-				"target_player":    player.ID,
-			})
+			counterTargetID = &counterTarget.ID
 		}
-
-		md.CounterDemandPlaced = true
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not save counter-demand state", err)
+		players, err := deps.Q.GetPlayersByGame(ctx, plan.GameID)
+		if err != nil {
+			respondReadFailed(ctx, w, "could not load the players", err)
 			return
 		}
+		ctx = withKnownPlayers(ctx, players...)
 
-		counterer := playerDisplayName(ctx, deps.Q, player.ID)
-		if counterPlanID != nil {
-			broadcastEvent(ctx, deps.Manager, plan.GameID, demandEventCounterPlaced, map[string]any{
-				"plan_id":         plan.ID,
-				"counter_plan_id": *counterPlanID,
+		// The counter (or the pending row), the demand's flag, the lines and the demand's
+		// close are one commit under the demand's lock.
+		var counterPlanID *int64
+		closed, err := updatePlanLockedClosing(ctx, deps, plan.ID,
+			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) error {
+				md := resData.EnsureMakeDemands()
+				if md.CounterDemandPlaced {
+					return httpErr(http.StatusConflict, mdCounterAlreadyMsg)
+				}
+				md.CounterDemandPlaced = true
+
+				if counterTargetID == nil {
+					return mdDeferCounterDemand(ctx, tx, locked, player.ID)
+				}
+				counter, placeErr := mdPlaceCounterDemand(ctx, tx, locked, player.ID, *counterTargetID)
+				if placeErr != nil {
+					return placeErr
+				}
+				counterPlanID = &counter.ID
+				return nil
 			})
-			mdLog(ctx, deps, plan, model.SeverityImportant,
-				fmt.Sprintf("%s answered the marred demand with a counter-demand.", counterer))
-		} else {
-			mdLog(ctx, deps, plan, model.SeverityDefault,
-				fmt.Sprintf("%s deferred their counter-demand to their next plan.", counterer))
-		}
-		// The counter placed or deferred is the last thing a marred demand waits
-		// on: it resolves here rather than leaving the rebuffed demander to click
-		// "Complete plan" with nothing to decide.
-		if err := autoCompleteIfDone(ctx, deps.Q, deps.Manager, plan.ID); err != nil {
-			respondInternalErr(w, r, "could not complete the demand", err)
+		if err != nil {
+			respondHTTPErr(w, r, err)
 			return
 		}
-		// CounterDemandPlaced just flipped, so the row transitions out of
-		// await_demand_counter back to plan_resolving (until the demand
-		// is completed).
-		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
+		// The demand is no longer waiting on its counter. A close sends the row state itself.
+		if closed == nil {
+			broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
+		}
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":         plan.ID,
@@ -283,60 +276,66 @@ func mdCounterDemandHandler(deps *PlanDeps) http.HandlerFunc {
 	}
 }
 
-// consumePendingCounterDemandFor checks whether a pending counter-demand is
-// waiting on newPlan.PreparerID. If so, synthesizes a Make Demands plan owned
-// by the deferred target and targeting the newly-created plan, then marks the
-// pending row resolved. Returns the new counter-demand plan's ID, or nil if
-// no pending row existed (or if synthesis failed — errors are swallowed so a
-// pending-row glitch never breaks the preparer's own successful plan
-// creation).
-func consumePendingCounterDemandFor(
-	ctx context.Context,
-	q *dbgen.Queries,
-	manager *hub.Manager,
-	game *dbgen.Game,
-	newPlan *dbgen.Plan,
-) *int64 {
-	pending, err := q.ConsumePendingCounterDemand(ctx, newPlan.PreparerID)
-	if err != nil {
-		return nil
-	}
-	deps := &PlanDeps{Store: &db.Store{Q: q}, Manager: manager}
-	// The pending row is keyed on the demander, and it is their plan that just
-	// landed, so newPlan.PreparerID == pending.DemandingPlayerID by construction
-	// — the demander restriction is satisfied here rather than enforced.
-	counter, errMsg, _ := synthesizeCounterDemand(
-		ctx, deps, game, pending.TargetPlayerID, pending.DemandingPlayerID, newPlan.ID)
-	if errMsg != "" {
-		return nil
-	}
-	if err := q.ResolvePendingCounterDemand(ctx, dbgen.ResolvePendingCounterDemandParams{
-		ID:             pending.ID,
-		ResolvedPlanID: &counter.ID,
-	}); err != nil {
-		return nil
-	}
-	broadcastEvent(ctx, manager, game.ID, demandEventCounterPlaced, map[string]any{
-		"plan_id":         pending.OriginPlanID,
-		"counter_plan_id": counter.ID,
-		"triggered_by":    newPlan.ID,
+// mdCounterAlreadyMsg is the 409 for a second answer to a marred demand.
+const mdCounterAlreadyMsg = "counter-demand has already been placed or deferred"
+
+// mdDeferCounterDemand records that counterer's demand waits for the demander's next
+// plan. tx holds the demand's lock.
+func mdDeferCounterDemand(ctx context.Context, tx *PlanDeps, demand *dbgen.Plan, countererID int64) error {
+	pending, err := tx.Q.CreatePendingCounterDemand(ctx, dbgen.CreatePendingCounterDemandParams{
+		GameID:            demand.GameID,
+		DemandingPlayerID: demand.PreparerID,
+		TargetPlayerID:    countererID,
+		OriginPlanID:      demand.ID,
 	})
-
-	// Mark the origin demand's CounterDemandPlaced so it can be completed.
-	if origin, err := q.GetPlanByID(ctx, pending.OriginPlanID); err == nil {
-		resData := loadResolutionData(origin.ResolutionData)
-		resData.EnsureMakeDemands().CounterDemandPlaced = true
-		if err := saveResolutionData(ctx, q, origin.ID, resData); err != nil {
-			loggerFromContext(ctx).ErrorContext(ctx, "could not mark the demand's counter-demand as placed",
-				"plan_id", origin.ID, "game_id", origin.GameID, "err", err)
-		}
+	if err != nil {
+		return fmt.Errorf("record pending counter-demand: %w", err)
 	}
-
-	return &counter.ID
+	broadcastEvent(ctx, tx.Manager, demand.GameID, demandEventCounterPending, map[string]any{
+		"plan_id":          demand.ID,
+		"pending_id":       pending.ID,
+		"demanding_player": demand.PreparerID,
+		"target_player":    countererID,
+	})
+	mdLog(ctx, tx, demand, model.SeverityDefault,
+		fmt.Sprintf("%s deferred their counter-demand to their next plan.",
+			playerDisplayName(ctx, tx.Q, countererID)))
+	return nil
 }
 
-// synthesizeCounterDemand creates a Make Demands plan owned by preparerID
-// targeting targetPlanID, bypassing token / eligibility / peer checks.
+// mdPlaceCounterDemand places the counter-demand now. tx holds the demand's lock and
+// takes the game's here, the one move that changes a second plan's row under its own:
+// the demand, then the game, then the rows the shift moves (ShiftRowOrderAtOrAfter).
+// The target's status, row and order are read under the game's lock, which every other
+// shift holds too.
+func mdPlaceCounterDemand(
+	ctx context.Context, tx *PlanDeps, demand *dbgen.Plan, countererID, targetPlanID int64,
+) (*dbgen.Plan, error) {
+	game, err := tx.Q.LockGameForTurnEnd(ctx, demand.GameID)
+	if err != nil {
+		return nil, fmt.Errorf("lock the game: %w", err)
+	}
+	target, err := tx.Q.GetPlanByID(ctx, targetPlanID)
+	if err != nil {
+		return nil, lookupErr(ctx, err, http.StatusBadRequest, "target plan not found")
+	}
+	counter, err := createCounterDemand(ctx, tx.Q, &game, countererID, &target)
+	if err != nil {
+		return nil, err
+	}
+	announceCounterDemand(ctx, tx, counter)
+	broadcastEvent(ctx, tx.Manager, demand.GameID, demandEventCounterPlaced, map[string]any{
+		"plan_id":         demand.ID,
+		"counter_plan_id": counter.ID,
+	})
+	mdLog(ctx, tx, demand, model.SeverityImportant,
+		fmt.Sprintf("%s answered the marred demand with a counter-demand.",
+			playerDisplayName(ctx, tx.Q, countererID)))
+	return &counter, nil
+}
+
+// checkCounterTarget applies the parts of a counter-demand's rules that cannot change
+// while the demand resolves, and the one that the unique index backs.
 //
 // demanderID is the player who made the demand that was marred — the ONLY
 // player whose plans a counter may be aimed at. The rules are explicit: "They
@@ -345,109 +344,200 @@ func consumePendingCounterDemandFor(
 // (MAKE_DEMANDS_ALL_RULES.md §Mar). MakeDemandsPanel has always filtered its
 // picker to that player's plans, but the server accepted any plan in the game,
 // so a hand-rolled POST could counter an uninvolved third party (audit D3).
-//
-// Returns (plan, "", 0) on success, or (_, errMsg, httpStatus) on failure.
-func synthesizeCounterDemand(
+func checkCounterTarget(
 	ctx context.Context,
-	deps *PlanDeps,
-	game *dbgen.Game,
-	preparerID int64,
-	demanderID int64,
-	targetPlanID int64,
-) (*dbgen.Plan, string, int) {
-	target, err := deps.Q.GetPlanByID(ctx, targetPlanID)
+	q *dbgen.Queries,
+	gameID, countererID, demanderID, targetPlanID int64,
+) (*dbgen.Plan, error) {
+	target, err := q.GetPlanByID(ctx, targetPlanID)
 	if err != nil {
-		status, msg := lookupStatus(ctx, err, http.StatusBadRequest, "target plan not found")
-		return nil, msg, status
+		return nil, lookupErr(ctx, err, http.StatusBadRequest, "target plan not found")
 	}
-	if target.GameID != game.ID {
-		return nil, "target plan is not in this game", http.StatusBadRequest
+	if target.GameID != gameID {
+		return nil, httpErr(http.StatusBadRequest, "target plan is not in this game")
 	}
 	if target.PreparerID != demanderID {
-		return nil, "a counter-demand may only target a plan prepared by " +
-			playerPlainName(ctx, deps.Q, demanderID), http.StatusBadRequest
-	}
-	if target.Status == model.PlanResolved || target.Status == model.PlanCancelled {
-		return nil, "target plan is already resolved or cancelled", http.StatusConflict
+		return nil, httpErr(http.StatusBadRequest,
+			"a counter-demand may only target a plan prepared by "+playerPlainName(ctx, q, demanderID))
 	}
 	if target.PlanType == model.PlanMakeWar {
-		return nil, "Make War cannot be the target of a demand", http.StatusBadRequest
+		return nil, httpErr(http.StatusBadRequest, "Make War cannot be the target of a demand")
 	}
 	// Same restriction as ValidatePreparation: the Stage-4 winner routes
 	// cannot service a demand whose target is itself a demand.
 	if target.PlanType == model.PlanMakeDemands {
-		return nil, "demanding against another demand is not supported", http.StatusBadRequest
+		return nil, httpErr(http.StatusBadRequest, "demanding against another demand is not supported")
 	}
-	// Unreachable while demanderID != preparerID (the counterer is the target of
+	// Unreachable while demanderID != countererID (the counterer is the target of
 	// the demand, who by ValidatePreparation is never its preparer), so the
 	// demander check above already implies this. Kept as a cheap invariant guard
 	// with a clearer message if that ever stops holding.
-	if target.PreparerID == preparerID {
-		return nil, "you cannot demand against your own plan", http.StatusBadRequest
+	if target.PreparerID == countererID {
+		return nil, httpErr(http.StatusBadRequest, "you cannot demand against your own plan")
 	}
-	existing, err := deps.Q.GetPlansTargeting(ctx, &target.ID)
+	existing, err := q.GetPlansTargeting(ctx, &target.ID)
 	if err != nil {
-		return nil, "could not check existing demands", failedStatus(ctx, "could not check existing demands", err)
+		return nil, fmt.Errorf("check existing demands: %w", err)
 	}
 	if mdAlreadyDemanded(existing) {
-		return nil, "another demand already targets that plan", http.StatusConflict
+		return nil, httpErr(http.StatusConflict, "another demand already targets that plan")
 	}
+	return &target, nil
+}
 
-	if target.RowNumber == nil {
-		return nil, "target plan has not been assigned a row yet (its delay reveal is still open)", http.StatusConflict
+// createCounterDemand writes a Make Demands plan owned by preparerID against target,
+// bypassing token / eligibility / peer checks, and slots it in before target on its row.
+// The caller holds the game's row lock and read target under it (or made target itself,
+// uncommitted). It only writes rows: the caller announces (announceCounterDemand).
+func createCounterDemand(
+	ctx context.Context,
+	q *dbgen.Queries,
+	game *dbgen.Game,
+	preparerID int64,
+	target *dbgen.Plan,
+) (dbgen.Plan, error) {
+	var none dbgen.Plan
+	switch target.Status {
+	case model.PlanResolved, model.PlanCancelled:
+		return none, httpErr(http.StatusConflict, "target plan is already resolved or cancelled")
+	case model.PlanResolving:
+		return none, httpErr(http.StatusConflict,
+			"target plan is already resolving — a counter-demand cannot slot in before it")
+	case model.PlanPending:
 	}
-	if target.Status == model.PlanResolving {
-		return nil, "target plan is already resolving — a counter-demand cannot slot in before it", http.StatusConflict
+	if target.RowNumber == nil {
+		return none, httpErr(http.StatusConflict,
+			"target plan has not been assigned a row yet (its delay reveal is still open)")
 	}
 	row, rowOrder := gamepkg.DemandPlacement(*target.RowNumber, target.RowOrder)
 	if row > publicRecordRowCount {
-		return nil, "counter-demand would be placed past row 13", http.StatusConflict
+		return none, httpErr(http.StatusConflict, "counter-demand would be placed past row 13")
 	}
-
-	if err := deps.Q.ShiftRowOrderAtOrAfter(ctx, dbgen.ShiftRowOrderAtOrAfterParams{
+	if err := q.ShiftRowOrderAtOrAfter(ctx, dbgen.ShiftRowOrderAtOrAfterParams{
 		GameID:    game.ID,
 		RowNumber: new(row),
 		RowOrder:  rowOrder,
 	}); err != nil {
-		return nil, "could not shift row order", failedStatus(ctx, "could not shift row order", err)
+		return none, fmt.Errorf("shift row order: %w", err)
 	}
-
-	plan, err := deps.Q.CreatePlan(ctx, dbgen.CreatePlanParams{
-		GameID:        game.ID,
-		PlanType:      model.PlanMakeDemands,
-		Category:      model.CategoryPower,
-		PreparerID:    preparerID,
-		RowNumber:     new(row),
-		RowOrder:      rowOrder,
-		PreparedAtRow: game.CurrentRow,
-	})
-	if err != nil {
-		return nil, "could not create counter-demand plan", failedStatus(
-			ctx,
-			"could not create counter-demand plan",
-			err,
-		)
-	}
-	err = setPlanTargetedPlan(ctx, deps.Q, dbgen.SetPlanTargetedPlanParams{
-		ID:             plan.ID,
+	plan, err := q.CreatePlan(ctx, dbgen.CreatePlanParams{
+		GameID:         game.ID,
+		PlanType:       model.PlanMakeDemands,
+		Category:       model.CategoryPower,
+		PreparerID:     preparerID,
+		RowNumber:      new(row),
+		RowOrder:       rowOrder,
+		PreparedAtRow:  game.CurrentRow,
 		TargetedPlanID: &target.ID,
 	})
 	if err != nil {
-		return nil, "could not persist counter-demand target", failedStatus(
-			ctx,
-			"could not persist counter-demand target",
-			err,
-		)
+		return none, fmt.Errorf("create counter-demand plan: %w", err)
 	}
-	refreshed, err := deps.Q.GetPlanByID(ctx, plan.ID)
-	if err == nil {
-		plan = refreshed
-	}
+	return plan, nil
+}
 
-	if h, ok := deps.Manager.Get(game.ID); ok {
-		h.SendEvent(ctx, model.EventPlanPrepared, model.PlanPayload{Plan: plan})
-		h.SendEvent(ctx, demandEventPrepared, model.PlanPayload{Plan: plan})
+// announceCounterDemand tells the table of a counter-demand plan, as a preparation
+// would: deps is the transaction's inside one, and the server's after one.
+func announceCounterDemand(ctx context.Context, deps *PlanDeps, counter dbgen.Plan) {
+	broadcastEvent(ctx, deps.Manager, counter.GameID, model.EventPlanPrepared, model.PlanPayload{Plan: counter})
+	broadcastEvent(ctx, deps.Manager, counter.GameID, demandEventPrepared, model.PlanPayload{Plan: counter})
+	EmitPlanPrepared(ctx, deps.Q, deps.Manager, counter)
+}
+
+// ── the held counter-demand ──────────────────────────────────────────────────
+
+// heldCounter is a pending counter-demand that a preparation has just answered.
+type heldCounter struct {
+	plan         dbgen.Plan // the counter-demand it placed
+	originPlanID int64      // the marred demand that owed it
+	preparedID   int64      // the plan it landed on
+}
+
+// announce tells the table of it, after the preparation's own events and lines. A nil
+// counter (nothing was held) says nothing.
+func (c *heldCounter) announce(ctx context.Context, deps *PlanDeps) {
+	if c == nil {
+		return
 	}
-	EmitPlanPrepared(ctx, deps.Q, deps.Manager, plan)
-	return &plan, "", 0
+	announceCounterDemand(ctx, deps, c.plan)
+	broadcastEvent(ctx, deps.Manager, c.plan.GameID, demandEventCounterPlaced, map[string]any{
+		"plan_id":         c.originPlanID,
+		"counter_plan_id": c.plan.ID,
+		"triggered_by":    c.preparedID,
+	})
+}
+
+// pendingCounterDemandFor returns the oldest counter-demand waiting for playerID's next
+// plan, or nil. It is read before the preparation's transaction, so a preparation with
+// nothing held costs no more inside it. A failed read is logged and answers nil: the
+// row stays open for the plan after, and the preparation is not lost to it.
+func pendingCounterDemandFor(ctx context.Context, q *dbgen.Queries, playerID int64) *dbgen.PendingCounterDemand {
+	pending, err := q.ConsumePendingCounterDemand(ctx, playerID)
+	if err != nil {
+		if !isNoRows(err) {
+			logFailure(ctx, "could not look for a held counter-demand", err, "player_id", playerID)
+		}
+		return nil
+	}
+	return &pending
+}
+
+// errCounterAnswered is what the savepoint finds when the pending row was answered
+// between the preparation's read of it and its write.
+var errCounterAnswered = errors.New("the held counter-demand has already been answered")
+
+// answerPendingCounterDemand places, inside the preparation's own transaction (tx, which
+// holds the game's lock), the counter-demand held for the plan just prepared: the deferred
+// target of a marred demand takes their free counter on it. It returns the prepared plan
+// as it now stands (the counter moved it down its row) and the counter, or plan unchanged
+// and nil (pending may be nil: nothing is held). Nothing here is announced; the caller does
+// that after the commit.
+//
+// It never fails the preparation. Its writes are a savepoint of tx, so a failure undoes
+// them alone and leaves the row open. That holds only for an error that is returned: a
+// failed statement that is swallowed would leave the savepoint unreleasable and take the
+// whole preparation with it. So the savepoint holds row writes and reads whose errors
+// are all returned, and no log line or name lookup.
+func answerPendingCounterDemand(
+	ctx context.Context,
+	tx *PlanDeps,
+	game *dbgen.Game,
+	pending *dbgen.PendingCounterDemand,
+	plan dbgen.Plan,
+) (dbgen.Plan, *heldCounter) {
+	// A plan with no row yet (a delay reveal still open), a war and a demand can't be
+	// demanded against here: the counter stays for the next plan.
+	if pending == nil || plan.RowNumber == nil ||
+		plan.PlanType == model.PlanMakeWar || plan.PlanType == model.PlanMakeDemands {
+		return plan, nil
+	}
+	prepared, counter := plan, dbgen.Plan{}
+	err := tx.InTx(ctx, func(sp *PlanDeps) error {
+		var err error
+		// The pending row is keyed on the demander and it is their plan that just
+		// landed, so the demander restriction holds by construction.
+		if counter, err = createCounterDemand(ctx, sp.Q, game, pending.TargetPlayerID, &plan); err != nil {
+			return err
+		}
+		n, err := sp.Q.ResolvePendingCounterDemand(ctx, dbgen.ResolvePendingCounterDemandParams{
+			ID:             pending.ID,
+			ResolvedPlanID: &counter.ID,
+		})
+		if err != nil {
+			return fmt.Errorf("mark the counter-demand answered: %w", err)
+		}
+		if n == 0 {
+			return errCounterAnswered
+		}
+		if prepared, err = sp.Q.GetPlanByID(ctx, plan.ID); err != nil {
+			return fmt.Errorf("reload the prepared plan: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		logFailure(ctx, "could not place the held counter-demand; it waits for the next plan", err,
+			"plan_id", plan.ID, "pending_id", pending.ID, "game_id", game.ID)
+		return plan, nil
+	}
+	return prepared, &heldCounter{plan: counter, originPlanID: pending.OriginPlanID, preparedID: plan.ID}
 }
