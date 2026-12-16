@@ -50,6 +50,7 @@ Paths starting `archive/` or `design/`, and a bracketed source such as `[PLANNIN
 - Showing a Prologue claim's gain or the track board after a claim → [Prologue score updates (owner, 2026-12-11)](prologue-score-updates.md)
 - Animating anything → [Motion (owner, 2026-12-11)](motion.md)
 - A pressable asset name and the peek card it opens → [Asset peeks (owner, 2026-12-11)](asset-peeks.md)
+- A plan's short summary: the preparation page's "About this plan" row and the card a plan's name opens in Help → [Plan summaries (owner, 2026-12-15)](plan-summaries.md)
 - The "Laws, rumors and tones" link beside a writing field → [Laws, rumors and tones while writing (owner, 2026-12-12)](laws-rumors-and-tones-while-writing.md)
 - Where a Play step's finishing main button sits → [A Play step's final main button is centred (owner, 2026-12-12)](a-play-steps-final-main-button-is-centred.md)
 - Showing Seek Answers' truths on the Public Record → [Seek Answers' truths join the Rumors tab (owner, 2026-12-13)](seek-answers-truths-join-the-rumors-tab.md)
