@@ -11,11 +11,10 @@ package handler
 // still on the road — or who never arrives at all — off the table, where they
 // used to be breakable, takeable, leverageable and stakeable for up to six rows.
 //
-// Pre-roll flow: the preparer names each peer one at a time via
-// POST /api/plans/:planId/create-peer, which records a draft in
-// resolution_data.make_introductions.drafts. Names only, exactly as printed (D5).
-// Once peer_count drafts exist, POST /api/plans/:planId/finalize-peers creates
-// the dice roll and resolution proceeds normally.
+// Pre-roll flow: the preparer names every peer at once via
+// POST /api/plans/:planId/finalize-peers, which records them as drafts in
+// resolution_data.make_introductions.drafts and casts the dice in the same
+// transaction. Names only, exactly as printed (D5).
 //
 // Make: the peers arrive successfully, and the rule's "add marginalia to each"
 // is paid one draft at a time via POST /api/plans/:planId/introductions-arrival —
@@ -93,8 +92,8 @@ func (miHandler) ComputeDifficulty(
 	return gamepkg.MakeIntroductionsDifficulty(*resData), nil
 }
 
-// OnResolve defers the dice roll until the preparer has named each of
-// the peer_count peers via /create-peer and called /finalize-peers. That
+// OnResolve defers the dice roll until the preparer has named the
+// peer_count peers (/finalize-peers). That
 // matches the rule's "pre-roll: create new peer assets with names only"
 // step. Synthetic delayed-arrival plans skip the roll entirely.
 func (miHandler) OnResolve(_ context.Context, _ *PlanDeps, _ *dbgen.Plan) (*dbgen.DiceRoll, error) {
@@ -156,10 +155,8 @@ func (miHandler) CanComplete(_ *dbgen.Plan, resData *ResolutionData) error {
 //     beside the actor.
 //
 // Nothing owed → the plan has already closed itself, in the move that settled its last step
-// (closeIfDone), so a plan still resolving here was stranded: by an older version, or by the
-// arrival route, which still closes after its own commit until step 5 of
-// plan-state-routes-double-tap-unlocked.md moves it. Its panel has no Complete button for it; the
-// preparer is named so the bar says who it waits on.
+// (closeIfDone, or the arrival route's named outcome), so a plan still resolving here was stranded by
+// an older version of the server. The preparer is named so the bar says who it waits on.
 func (miHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (model.RowState, bool) {
 	mi := loadPlanResolutionData(plan).MakeIntroductions
 	if mi == nil {
@@ -180,11 +177,10 @@ func (miHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 		return model.RowState{Kind: model.RowStateAwaitIntroductionsMarginalia, ActingPlayerIDs: authors}, true
 	}
 	// Nothing owed. The plan closes itself in the move that settled the last step, so this
-	// is a plan stranded by an older version or by the arrival route (see above), which has no button
-	// in its panel. Past the branch point the preparer is named explicitly, because MI commits
-	// with no picks (MakeMarChoices stays empty), which the generic case reads as "a
-	// perform_steps winner has not chosen yet" and would keep naming the winner. Before it,
-	// ride the generic case.
+	// is a plan stranded by an older version of the server. Past the branch point the preparer
+	// is named explicitly, because MI commits with no picks (MakeMarChoices stays empty), which
+	// the generic case reads as "a perform_steps winner has not chosen yet" and would keep
+	// naming the winner. Before it, ride the generic case.
 	if mi.DelayedArrival || mi.MakePending || mi.MarPending {
 		return model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{plan.PreparerID}}, true
 	}
@@ -216,7 +212,6 @@ func miActorStillOwes(mi *gamepkg.MakeIntroductionsResolutionData) bool {
 
 func (miHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
-		"create-peer":              createPeerHandler(deps),
 		"finalize-peers":           finalizePeersHandler(deps),
 		"introductions-arrival":    introductionsArrivalHandler(deps),
 		"introductions-mar":        introductionsMarHandler(deps),
@@ -286,97 +281,55 @@ func miStoreResData(ctx context.Context, q *dbgen.Queries, planID int64, peerCou
 	return saveResolutionData(ctx, q, planID, d)
 }
 
-// ── Pre-roll peer naming extra routes ────────────────────────────────────────
+// ── Pre-roll peer naming extra route ─────────────────────────────────────────
 
-// createPeerHandler handles POST /api/plans/:planId/create-peer.
-//
-// Called once per peer during the pre-roll naming step. The preparer submits a
-// name — names only, as printed (D5) — and the server records a DRAFT in
-// resolution_data.make_introductions.drafts. No `assets` row is created: the
-// peer does not exist in anybody's retinue until they arrive, which may be after
-// the roll (make), after another player writes their marginalia (mar), several
-// rows later (delayed), or never at all.
-//
-// Request body: {"name": "..."}
-// requireMIPreparer fences the pre-roll naming routes to the preparer. A Make
-// Demands perform_steps win is post-roll only — the preparer still names the
-// peers and rolls — so these two routes deliberately skip requireResolutionActor.
-func requireMIPreparer(w http.ResponseWriter, plan *dbgen.Plan, playerID int64) bool {
-	if playerID != plan.PreparerID {
-		respondErr(w, http.StatusForbidden, "only the plan's preparer names the peers and rolls")
-		return false
-	}
-	return true
-}
-
-func createPeerHandler(deps *PlanDeps) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		plan, player, ok := requirePlanForExtraRoute(w, r, deps.Q, model.PlanMakeIntroductions)
-		if !ok {
-			return
-		}
-		if !requireMIPreparer(w, plan, player.ID) {
-			return
-		}
-
-		var body struct {
-			Name string `json:"name"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			respondErr(w, http.StatusBadRequest, "invalid JSON")
-			return
-		}
-		name, ok := textField(w, "name", body.Name, maxAssetNameLen)
-		if !ok {
-			return
-		}
-		if name == "" {
-			respondErr(w, http.StatusBadRequest, "name is required")
-			return
-		}
-
-		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		mi := resData.EnsureMakeIntroductions()
-		if int16(len(mi.Drafts)) >= mi.PeerCount {
-			respondErr(w, http.StatusConflict, "all peers have already been named")
-			return
-		}
-
-		draft := DraftPeer{ID: gamepkg.NewDraftPeerID(), Name: name, CreatorID: player.ID}
-		mi.Drafts = append(mi.Drafts, draft)
-		if err := saveResolutionData(ctx, deps.Q, plan.ID, resData); err != nil {
-			respondInternalErr(w, r, "could not record the new peer", err)
-			return
-		}
-
-		respond(w, http.StatusCreated, map[string]any{
-			"plan_id": plan.ID,
-			"draft":   draft,
-			"drafts":  mi.Drafts,
-		})
-	}
-}
+// miNamesThePeersMsg fences the naming to the preparer. A Make Demands perform_steps win is post-roll
+// only — the preparer still names the peers and rolls — so the route deliberately does not use the
+// resolution actor.
+const miNamesThePeersMsg = "only the plan's preparer names the peers and rolls"
 
 // finalizePeersHandler handles POST /api/plans/:planId/finalize-peers.
 //
-// Called once after all peer_count peers have been named via /create-peer.
-// Creates the dice roll that drives the rest of MI resolution. Idempotent
-// in the sense that calling it twice 409s the second time (the plan now
-// has a roll).
+// The whole pre-roll in one move: the preparer sends a name for every newcomer — names only, as printed
+// (D5) — and the server records them as DRAFTS in resolution_data.make_introductions.drafts and casts
+// the dice. No `assets` row is created: a peer does not exist in anybody's retinue until they arrive,
+// which may be after the roll (make), after another player writes their marginalia (mar), several rows
+// later (delayed), or never at all.
 //
-// It also posts the named peers to the action log. Naming used to be visible
-// through the assets it created; now that it only records drafts, this post is
-// the table's one sight of who is being introduced before the dice decide their
-// fate.
+// It is one transaction under the plan's row lock (castPlanRoll), so there is no moment at which the
+// peers are named and the dice are not cast, and a second submit is refused on the locked row. Names a
+// plan already holds (saved one at a time by an older version) are replaced by the list sent.
+//
+// It also posts the named peers to the action log. Naming used to be visible through the assets it
+// created; now that it only records drafts, this post is the table's one sight of who is being
+// introduced before the dice decide their fate.
+//
+// Request body: {"names": ["...", ...]} — exactly peer_count of them.
 func finalizePeersHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := requirePlanForExtraRoute(w, r, deps.Q, model.PlanMakeIntroductions)
 		if !ok {
 			return
 		}
-		if !requireMIPreparer(w, plan, player.ID) {
+
+		var body struct {
+			Names []string `json:"names"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			respondErr(w, http.StatusBadRequest, "names (one for each newcomer) are required")
 			return
+		}
+		names := make([]string, len(body.Names))
+		for i, raw := range body.Names {
+			name, ok := textField(w, "name", raw, maxAssetNameLen)
+			if !ok {
+				return
+			}
+			if name == "" {
+				respondErr(w, http.StatusBadRequest, "name is required")
+				return
+			}
+			names[i] = name
 		}
 
 		ctx := r.Context()
@@ -385,14 +338,26 @@ func finalizePeersHandler(deps *PlanDeps) http.HandlerFunc {
 			respondLookup(ctx, w, err, http.StatusConflict, "plan roll already exists")
 			return
 		}
-		// The roll, its dice and participants and the line naming the peers are one
-		// transaction (castPlanRoll), so a failure leaves the plan as it was.
 		roll, err := castPlanRoll(ctx, deps, plan.ID,
 			func(tx *PlanDeps, locked *dbgen.Plan, resData *ResolutionData) (*dbgen.DiceRoll, error) {
+				if player.ID != locked.PreparerID {
+					return nil, httpErr(http.StatusForbidden, miNamesThePeersMsg)
+				}
 				mi := resData.EnsureMakeIntroductions()
-				if int16(len(mi.Drafts)) != mi.PeerCount {
-					return nil, httpErr(http.StatusConflict,
-						fmt.Sprintf("expected %d peers named, got %d", mi.PeerCount, len(mi.Drafts)))
+				// A delayed arrival's plan carries its one traveller and never rolls.
+				if mi.DelayedArrival {
+					return nil, httpErr(
+						http.StatusConflict,
+						"this plan brings a delayed peer to court: it names nobody",
+					)
+				}
+				if len(names) != int(mi.PeerCount) {
+					return nil, httpErr(http.StatusBadRequest,
+						fmt.Sprintf("expected %d peers named, got %d", mi.PeerCount, len(names)))
+				}
+				mi.Drafts = make([]DraftPeer, len(names))
+				for i, name := range names {
+					mi.Drafts[i] = DraftPeer{ID: gamepkg.NewDraftPeerID(), Name: name, CreatorID: player.ID}
 				}
 				g, err := tx.Q.GetGameByID(ctx, locked.GameID)
 				if err != nil {
@@ -449,6 +414,11 @@ func miDraftList(drafts []DraftPeer) string {
 // introductions-marginalia instead — same crossing, different author and, for
 // other_retinue, a different retinue.
 //
+// The arrival is one move under the plan's row lock: every check is on the locked row, the peer, the
+// plan's record of them, their lines and the plan's close land together, and a second request for the
+// same newcomer is refused. A delayed arrival's plan never rolled, so it has no outcome for the close to
+// read: it closes with a named make, its one traveller's arrival being its whole content.
+//
 // Request body: {"draft_id": "...", "name": "...", "marginalia": "..."}
 // The name is pre-filled from the draft and may be corrected here; the
 // marginalia is required, which is what keeps a materialized peer from ever
@@ -459,9 +429,21 @@ func introductionsArrivalHandler(deps *PlanDeps) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		if !requireResolutionActor(w, r.Context(), deps.Q, plan, player.ID) {
+		ctx := r.Context()
+
+		// Who stands in and who receives come from a Make Demands, which resolves before the plan it
+		// targets, so neither can change while this plan resolves: read once, here, and passed down.
+		_, winners, err := DemandWinnersForTargetPlan(ctx, deps.Q, plan)
+		if err != nil {
+			respondReadFailed(ctx, w, "the Make Demands against this plan", err)
 			return
 		}
+		arrival := miArrival{actorID: player.ID, standIn: winners[gamepkg.DemandOptionPerformSteps]}
+		if !actsFor(plan, arrival.standIn, player.ID) {
+			respondErr(w, http.StatusForbidden, notResolutionActorMsg)
+			return
+		}
+		arrival.recipient = assetRecipient(plan, winners)
 
 		var body struct {
 			DraftID    string `json:"draft_id"`
@@ -472,95 +454,95 @@ func introductionsArrivalHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, http.StatusBadRequest, "draft_id is required")
 			return
 		}
-		name, ok := textField(w, "name", body.Name, maxAssetNameLen)
-		if !ok {
+		arrival.draftID = body.DraftID
+		if arrival.name, ok = textField(w, "name", body.Name, maxAssetNameLen); !ok {
 			return
 		}
-		margText, ok := textField(w, "marginalia", body.Marginalia, maxMarginaliaLen)
-		if !ok {
+		if arrival.marginalia, ok = textField(w, "marginalia", body.Marginalia, maxMarginaliaLen); !ok {
 			return
 		}
-		if margText == "" {
+		if arrival.marginalia == "" {
 			respondErr(w, http.StatusBadRequest, "a newcomer needs one marginalia to arrive")
 			return
 		}
 
-		ctx := r.Context()
-		resData := loadResolutionData(plan.ResolutionData)
-		mi := resData.EnsureMakeIntroductions()
-		if !mi.MakePending && !mi.DelayedArrival {
-			respondErr(w, http.StatusConflict, "this plan is not waiting on any arrivals")
-			return
+		// A delayed arrival's plan is created as one and stays one, so the copy read before the lock
+		// can say how the move closes.
+		early := loadResolutionData(plan.ResolutionData)
+		rule := closeWhenSettled
+		if early.EnsureMakeIntroductions().DelayedArrival {
+			rule = closeRule{outcome: makeOutcome}
 		}
-		draft := mi.Draft(body.DraftID)
-		if draft == nil {
-			respondErr(w, http.StatusBadRequest, "that peer was not introduced by this plan")
-			return
-		}
-		if mi.HasArrived(draft.ID) {
-			respondErr(w, http.StatusConflict, "that peer has already arrived")
-			return
-		}
-
-		recipient, err := AssetRecipientForPlan(ctx, deps.Q, plan)
+		var assetID int64
+		closed, err := lockAndUpdatePlan(ctx, deps, plan.ID, rule,
+			func(tx *PlanDeps, locked *dbgen.Plan, rd *ResolutionData) error {
+				var inErr error
+				assetID, inErr = miArriveLocked(ctx, tx, locked, rd, arrival)
+				return inErr
+			})
 		if err != nil {
-			respondInternalErr(w, r, "could not resolve asset recipient", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
-
-		arriving := *draft
-		arriving.Name = cmp.Or(name, arriving.Name)
-		arriving.Marginalia = margText
-
-		var asset dbgen.Asset
-		err = deps.InTx(ctx, func(tx *PlanDeps) error {
-			credit, cErr := miCreditedBreaker(ctx, tx.Q, plan, arriving.CreatorID, player.ID)
-			if cErr != nil {
-				return cErr
-			}
-			a, _, mErr := materializeDraftPeer(ctx, tx.Q, tx.Manager, plan.GameID, arriving, recipient, credit)
-			if mErr != nil {
-				return mErr
-			}
-			asset = a
-			draft.Name = arriving.Name
-			draft.Marginalia = margText
-			mi.Arrivals = append(mi.Arrivals, MIArrival{DraftID: draft.ID, AssetID: a.ID})
-			return saveResolutionData(ctx, tx.Q, plan.ID, resData)
-		})
-		if err != nil {
-			respondInternalErr(w, r, "could not bring the newcomer to court", err)
-			return
+		// A close sent the row state itself (afterPlanClosed).
+		if closed == nil {
+			broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		}
-
-		if mi.DelayedArrival {
-			miLog(ctx, deps, plan, model.SeverityImportant,
-				fmt.Sprintf("%s finally arrived at court.", assetMark(asset.ID, asset.Name)))
-			// A synthetic arrival plan never rolled, so it has no outcome for
-			// CompletePlan to read and could never be completed by hand — it would
-			// sit resolving and hold the row. The arrival is its whole content, so
-			// finish it here: nothing is left to decide.
-			if _, err := finalizePlanResolution(ctx, deps.Q, deps.Manager, plan, makeOutcome); err != nil {
-				respondInternalErr(w, r, "could not close the arrival", err)
-				return
-			}
-		}
-		// The last newcomer's arrival is the end of a made plan: nothing is left to
-		// decide, so it resolves here rather than waiting on a "Complete plan"
-		// click. (A delayed arrival closed itself above.)
-		if !mi.DelayedArrival {
-			if err := autoCompleteIfDone(ctx, deps.Q, deps.Manager, plan.ID); err != nil {
-				respondInternalErr(w, r, "could not complete the plan", err)
-				return
-			}
-		}
-		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
 		respond(w, http.StatusCreated, map[string]any{
 			"plan_id":  plan.ID,
-			"draft_id": draft.ID,
-			"asset_id": asset.ID,
+			"draft_id": arrival.draftID,
+			"asset_id": assetID,
 		})
 	}
+}
+
+// miArrival is one submitted arrival form, with the two seats a Make Demands may have moved.
+type miArrival struct {
+	draftID, name, marginalia string
+	actorID                   int64
+	// standIn is the perform_steps winner against this plan, 0 for none.
+	standIn int64
+	// recipient is whose retinue the peer joins.
+	recipient int64
+}
+
+// miArriveLocked is the arrival's move, run by lockAndUpdatePlan on the locked plan: check on the
+// row as it now stands that the newcomer is still on the way, then materialise them, record the
+// arrival and write its lines (the caller saves the state and closes the plan). A refusal comes back
+// as an *httpError, which rolls everything back. It returns the new asset.
+func miArriveLocked(
+	ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, resData *ResolutionData, req miArrival,
+) (int64, error) {
+	mi := resData.EnsureMakeIntroductions()
+	if !mi.MakePending && !mi.DelayedArrival {
+		return 0, httpErr(http.StatusConflict, "this plan is not waiting on any arrivals")
+	}
+	draft := mi.Draft(req.draftID)
+	if draft == nil {
+		return 0, httpErr(http.StatusBadRequest, "that peer was not introduced by this plan")
+	}
+	if mi.HasArrived(draft.ID) {
+		return 0, httpErr(http.StatusConflict, "that peer has already arrived")
+	}
+
+	arriving := *draft
+	arriving.Name = cmp.Or(req.name, arriving.Name)
+	arriving.Marginalia = req.marginalia
+	credit := miCredit(plan, arriving.CreatorID, req.standIn, req.actorID)
+	asset, _, err := materializeDraftPeer(ctx, tx.Q, tx.Manager, plan.GameID, arriving, req.recipient, credit)
+	if err != nil {
+		return 0, fmt.Errorf("could not bring the newcomer to court: %w", err)
+	}
+	draft.Name = arriving.Name
+	draft.Marginalia = arriving.Marginalia
+	mi.Arrivals = append(mi.Arrivals, MIArrival{DraftID: draft.ID, AssetID: asset.ID})
+
+	// Ahead of the plan's "resolved" line, which the close writes after the save.
+	if mi.DelayedArrival {
+		miLog(ctx, tx, plan, model.SeverityImportant,
+			fmt.Sprintf("%s finally arrived at court.", assetMark(asset.ID, asset.Name)))
+	}
+	return asset.ID, nil
 }
 
 // ── Delayed arrival scheduling ───────────────────────────────────────────────
@@ -1143,9 +1125,14 @@ func miMarginaliaLocked(
 func miCreditedBreaker(
 	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, creatorID, actorID int64,
 ) (breaker, error) {
+	standIn, err := performStepsWinner(ctx, q, plan)
+	return miCredit(plan, creatorID, standIn, actorID), err
+}
+
+// miCredit is miCreditedBreaker with the stand-in (0 for none) already read.
+func miCredit(plan *dbgen.Plan, creatorID, standIn, actorID int64) breaker {
 	if creatorID == plan.PreparerID {
-		by, err := breakerFor(ctx, q, plan, actorID)
-		return breaker{Player: creatorID, ChosenBy: by.ChosenBy}, err
+		return breaker{Player: creatorID, ChosenBy: breakerWith(plan, standIn, actorID).ChosenBy}
 	}
-	return ownBreak(creatorID), nil
+	return ownBreak(creatorID)
 }

@@ -28,10 +28,10 @@ export const makeIntroductionsStepLabel: StepLabelFn = ({ plan, roll }) => {
 		return outcomes.some((o) => !o.done && o.author_player_id != null) ? 'describe a newcomer' : null;
 	}
 
-	// Before the dice: the preparer names every peer, and finalizing casts the roll.
+	// Before the dice: the preparer names every peer, and that move casts the roll.
 	const peerCount = mi.peer_count ?? 0;
 	const committed = choicesCommitted(parseResolutionData(plan));
-	if (roll == null && !committed && peerCount > 0 && (mi.drafts ?? []).length < peerCount) {
+	if (roll == null && !committed && peerCount > 0) {
 		return 'name the new peers';
 	}
 	return null;

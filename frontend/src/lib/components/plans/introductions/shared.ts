@@ -84,11 +84,11 @@ export function introductionsScene(ctx: PlanContext, plan: Plan) {
 	// A synthetic delayed-arrival plan carries one traveller and never names
 	// anyone; it goes straight to that peer's arrival form.
 	const isDelayedArrival = !!miData.delayed_arrival;
-	const peersNamingDone = miPeerCountTarget > 0 && drafts.length >= miPeerCountTarget;
-	// True only while we're in the pre-roll naming window: plan resolving,
-	// no dice roll yet, preparer hasn't finalized.
+	// True only while we're in the pre-roll naming window: plan resolving and no dice roll
+	// yet. The names and the roll are one move, so the names on the plan say nothing; a
+	// plan past its roll has `choicesDone`, whether or not the roll is on the page.
 	const needsPeerNaming =
-		!isDelayedArrival && !rollActive && rollOutcome == null && miPeerCountTarget > 0 && !peersNamingDone;
+		!isDelayedArrival && !rollActive && rollOutcome == null && !choicesDone && miPeerCountTarget > 0;
 
 	// ── Arrival: the crossing from draft to asset ─────────────────────────────
 	// One peer at a time, in naming order.
@@ -117,6 +117,12 @@ export function introductionsScene(ctx: PlanContext, plan: Plan) {
 	// both to zero is the ending one (and the line under it says so).
 	const outcomesAwaitingWriting = marOutcomes.filter((o) => !o.done).length;
 
+	// Which peer the viewer's open step is about, for the error line (#lib/plans/stepError). An
+	// author can owe several, each with its own form, so there it is all of them.
+	const openStep = !marPending
+		? (arrivingDraft?.id ?? '')
+		: (unresolvedDrafts[0]?.id ?? myAuthorDrafts.map((d) => d.id).join(' '));
+
 	return {
 		isPreparer,
 		isActor,
@@ -133,6 +139,7 @@ export function introductionsScene(ctx: PlanContext, plan: Plan) {
 		myAuthorDrafts,
 		usedOutcomes,
 		outcomesAwaitingWriting,
+		openStep,
 	};
 }
 

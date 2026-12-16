@@ -125,9 +125,7 @@ func castCases() []castCase {
 				)
 				h.jumpToRow(*plan.RowNumber)
 				require.Nil(t, h.resolve(plan.ID))
-				code, body := h.post(prepIdx, planPath(plan.ID, "create-peer"), map[string]any{"name": "Lord Pell"})
-				require.Equalf(t, http.StatusCreated, code, "create-peer: %v", body)
-				return plan.ID, prepIdx, planPath(plan.ID, "finalize-peers"), nil, "sent word ahead"
+				return plan.ID, prepIdx, planPath(plan.ID, "finalize-peers"), miNames("Lord Pell"), "sent word ahead"
 			},
 		},
 		{

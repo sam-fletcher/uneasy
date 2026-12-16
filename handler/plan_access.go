@@ -149,10 +149,15 @@ func actsForPreparer(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, pl
 	if err != nil {
 		return false, err
 	}
-	if winner != 0 {
-		return playerID == winner, nil
+	return actsFor(plan, winner, playerID), nil
+}
+
+// actsFor is actsForPreparer with the plan's perform_steps winner (0 for none) already read.
+func actsFor(plan *dbgen.Plan, standIn, playerID int64) bool {
+	if standIn != 0 {
+		return playerID == standIn
 	}
-	return playerID == plan.PreparerID, nil
+	return playerID == plan.PreparerID
 }
 
 // requireResolutionActor is the route guard form of actsForPreparer: it writes a

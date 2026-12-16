@@ -354,13 +354,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 				require.NotNil(t, plan.RowNumber)
 				h.jumpToRow(*plan.RowNumber)
 				require.Nil(t, h.resolve(plan.ID))
-				code, body := h.post(
-					preparerIdx,
-					clPath(plan.ID, "create-peer"),
-					map[string]any{"name": "Nameless Hopeful"},
-				)
-				require.Equalf(t, http.StatusCreated, code, "create-peer: %v", body)
-				code, body = h.post(preparerIdx, clPath(plan.ID, "finalize-peers"), nil)
+				code, body := h.post(preparerIdx, clPath(plan.ID, "finalize-peers"), miNames("Nameless Hopeful"))
 				require.Equalf(t, http.StatusCreated, code, "finalize-peers: %v", body)
 				rollMap, _ := body["roll"].(map[string]any)
 				require.NotNil(t, rollMap)
@@ -1081,11 +1075,11 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		"reveals submit (delay face)": {model.EventRevealSubmitted, model.EventRevealComplete, model.EventPlanPrepared,
 			post, model.EventFocusChanged, post, model.EventRowAdvanced, post, rowState, rowState},
 		// The close is in the move's transaction now, and the row state it sends after the commit is the
-		// only one: the route no longer sends a second behind it (the arrival below still does).
+		// only one: the route no longer sends a second behind it (the arrival below is the same).
 		"make_introductions introductions-mar broken_journey": {model.EventAssetCreated, post, torn, grant, post,
 			model.EventPlanResolved, post, rowState},
 		"make_introductions introductions-arrival": {model.EventAssetCreated, post, model.EventPlanResolved, post,
-			rowState, rowState},
+			rowState},
 		"chronicle_histories complete (a stand-in wraps the scene)": {model.EventPlanResolved, post, post,
 			model.EventSceneEnded, post, rowState},
 		// The two Prologue claims were recorded from this branch (the route took its game

@@ -31,6 +31,7 @@
 	import Arrival from './introductions/Arrival.svelte';
 	import MarFates from './introductions/MarFates.svelte';
 	import { MI_BUFFET_TABS, introductionsScene } from './introductions/shared';
+	import { noError, shownError, writeError } from '#lib/plans/stepError.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
@@ -40,8 +41,10 @@
 	const plans = $derived(ctx.plans);
 	const rollOutcome = $derived(ctx.rollOutcome);
 
-	// The error line ResolvingCard draws; every resolve step writes it.
-	let resError = $state('');
+	// The error line ResolvingCard draws; every resolve step writes it, and it is drawn only
+	// while the step that was refused is still the open one.
+	let errorLine = $state.raw(noError);
+	const write = (step: string, text: string) => (errorLine = writeError(errorLine, text, step));
 </script>
 
 {#if mode === 'prep'}
@@ -49,7 +52,7 @@
 {:else if plan}
 	{@const scene = introductionsScene(ctx, plan)}
 
-	<ResolvingCard {plan} {players} error={resError}>
+	<ResolvingCard {plan} {players} error={shownError(errorLine, scene.openStep)}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} />
 		{#if !scene.isDelayedArrival && diceNotYetLanded(plan, ctx) && !scene.choicesDone}
 			<!-- Before the dice land: how hard the roll is, and what it can bring. -->
@@ -60,7 +63,13 @@
 		{/if}
 		{#if scene.isDelayedArrival}
 			{#if scene.arrivingDraft && scene.isActor}
-				<Arrival {ctx} {plan} {scene} delayed bind:error={resError} />
+				<Arrival
+					{ctx}
+					{plan}
+					{scene}
+					delayed
+					bind:error={() => shownError(errorLine, scene.openStep), (text) => write(scene.openStep, text)}
+				/>
 			{/if}
 		{:else if scene.needsPeerNaming && scene.isPreparer}
 			<NamePeers {ctx} {plan} {scene} />
@@ -71,11 +80,21 @@
 			<!-- The make has one option, so the server applies it when the dice land and
 			     the arrival forms start immediately; the last arrival ends the plan. -->
 			{#if scene.choicesDone && scene.arrivingDraft && scene.isActor}
-				<Arrival {ctx} {plan} {scene} bind:error={resError} />
+				<Arrival
+					{ctx}
+					{plan}
+					{scene}
+					bind:error={() => shownError(errorLine, scene.openStep), (text) => write(scene.openStep, text)}
+				/>
 			{/if}
 		{:else if rollOutcome === 'mar'}
 			{#if scene.marPending}
-				<MarFates {ctx} {plan} {scene} bind:error={resError} />
+				<MarFates
+					{ctx}
+					{plan}
+					{scene}
+					bind:error={() => shownError(errorLine, scene.openStep), (text) => write(scene.openStep, text)}
+				/>
 			{/if}
 		{/if}
 	</ResolvingCard>
