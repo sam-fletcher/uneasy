@@ -125,17 +125,20 @@ are listed in `plan_saves_guard_test.go`, each with its step.
    and Spread Rumors' lapse tail (above). `autoCompleteIfDone` stays, as the repair for plans already stranded at
    the deploy. The callers that stay on `maybeAutoComplete`/`finalizePlanResolution`, with their step, are the
    allowlist in `plan_closers_guard_test.go`: Make Introductions' arrival (step 5: its transaction takes no plan
-   lock at all, so the close cannot move in before the lock does), Exchange Courtiers, Propose Decree and Make
-   Demands. "Make War's tally" closes a war, not a plan: it is step 6. **The last of steps 3 to 5 also removes
+   lock at all, so the close cannot move in before the lock does), Exchange Courtiers and Propose Decree.
+   "Make War's tally" closes a war, not a plan: it is step 6. **The last of steps 3 to 5 also removes
    `respondChoiceErr`'s `autoCompleteIfDone`:** until then a route that saves and then closes can strand a plan.
 2. **Spread Propaganda and Spread Rumors: done** (above). Left as they are: `break-target`, `hide-source` and
    `sr-forfeit-step` check the actor before their lock (only the rumor's subject changing hands in that instant
    would matter).
 3. **Exchange Courtiers and Chronicle `make-step`:** `messy-break`, `riposte-break` and `ecRiposteSurrender`,
    fair-trade offer and accept (accept swaps both assets).
-4. **Make Demands:** `demand-leverage`, `demand-retarget`, `draft-choice`, `counter-demand`.
-   `counter-demand` moves other plans' rows (`ShiftRowOrderAtOrAfter`), so it is the one move that needs more
-   than one lock in a transaction, with a written lock order.
+4. **Make Demands: done.** `draft-choice`, `counter-demand`, `demand-leverage`, `demand-retarget` and the held
+   counter-demand a preparation answers. `counter-demand` is the one move with more than one lock: the demand's
+   plan row, then the game's (`LockGameForTurnEnd`, which every row shift holds), then the rows the shift moves.
+   The held counter is a savepoint of the preparation, holding only writes and reads whose errors are returned, so
+   it can fail without losing the preparation. A retarget may be made on a pending plan
+   (`neverCloseEvenPending`).
 5. **Propose Decree** (`start-debate`, `amend-decree`, `skip-amend`, `set-addendum`, `enact-law`) and Make
    Introductions' `create-peer` and re-aim helpers: lost text and counters, and `enact-law` creates a law.
 6. **Make War** `propose-peace` and `vote-peace` (they write their own tables, not `resolution_data`, so a check

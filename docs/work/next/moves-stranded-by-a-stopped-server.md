@@ -18,7 +18,7 @@ close of a plan after its choice; what is left is below.)
   `updatePlanLocked`). A stop between any two of them leaves the plan as it was, and the retry is the move.
 - **Closes still after their move, not yet one transaction with it.** They stay while their routes are unlocked:
   Exchange Courtiers' messy-break, riposte-break and fair trade (step 3), Propose Decree's enact-law (step 5),
-  Make Introductions' arrival and create-peer (step 5), and Make Demands' draft pick and counter-demand (step 4).
+  and Make Introductions' arrival and create-peer (step 5).
   (`CompletePlan`, Make Introductions' mar and marginalia routes and every Spread Propaganda and Spread Rumors
   route are one transaction with their close.) Stopped between the save and the close, a plan is left finished
   but resolving; Exchange Courtiers, Propose Decree and Make Introductions have no Complete button, so nobody
