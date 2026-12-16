@@ -20,7 +20,8 @@ correct, and folding it would fix nothing. `InTx` is the transaction primitive u
 
 **Lock order:** the plan row, then assets by id (`LockAssetsByIDs`), then marginalia. Every tear locks its asset
 first (`breakAssetWrites`), so a move that holds an asset sees any tear made meanwhile. A move that checks an
-asset and then changes it takes the lock and reads the row from it.
+asset and then changes it takes the lock and reads the row from it. A move in a war under way locks the war's row
+where a plan's move would lock the plan.
 
 ## What is locked
 
@@ -87,6 +88,12 @@ asset and then changes it takes the lock and reads the row from it.
   `sr-counter-rumor`: it runs in `PreparePlan`'s transaction on a row nobody else can see, and only its re-read
   now fails the prepare.
 
+- **The war and the re-aim (step 6, `claude/war-reaim-one-save`):** `propose-peace`, `vote-peace` and
+  `take-surrender-asset` each check and write in one transaction under the war's lock, lines included; a treaty is
+  sent after the commit. A join rechecks under that lock that the war is still on, and a payment breaks or
+  leverages only an asset it holds locked. `reaim` is one transaction under the plan lock, the resumed kickoff
+  included: a pick gone stale while it waited rolls back, and with nothing left to aim at the close stands. A
+  refusal on the war or re-aim forms rereads.
 - **Exchange Courtiers and Chronicle `make-step` (step 3, `claude/courtiers-chronicle-one-save-54a61b`):**
   `fair-trade` (offer, accept, decline), `messy-break`, `riposte-break` and `make-step` are each one transaction
   under the plan lock, the close included. Peers are locked after the plan row, in id order (`LockAssetsByIDs`), and
@@ -159,9 +166,7 @@ are listed in `plan_saves_guard_test.go`, each with its step.
    resolves). `start-debate` also waits for the council to be seated: the kickoff's own save is still unlocked.
    `finalize-peers` takes every name (`create-peer` is gone), and `introductions-arrival` is a locked move that
    closes the plan.
-6. **Make War** `propose-peace` and `vote-peace` (they write their own tables, not `resolution_data`, so a check
-   on `saveResolutionData` never sees them; votes are upserts, but two last votes can both tally and both
-   close) and `reaim`. `PreparePlan` is done (above).
+6. **Make War's peace moves, `reaim` and `PreparePlan`: done** (above).
 
 Each unlocked read of `planRollIsMar` before a lock is the same shape: read it on the locked row.
 

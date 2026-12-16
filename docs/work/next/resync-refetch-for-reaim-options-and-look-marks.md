@@ -9,7 +9,8 @@ Shake-Up screen read again on `TABLE_RESYNCED` (`lib/ws.ts`); neither was shown 
 so each needs its red spec first (cut the socket for real, `frontend/tests/e2e/helpers/sockets.ts`):
 
 - **`ReAimPanel`** reads the options a re-aimed plan can take (`getReAim`) once per plan id. An asset
-  broken, or a peer taken, while the phone was away leaves a choice on screen the server will refuse.
+  broken, or a peer taken, while the phone was away leaves a choice on screen the server will refuse (the
+  refusal then reloads them).
   Needs a re-read that does not reset `loaded` (no "Loading…" flash) and keeps the pick.
 - **`liaise/ThingsWeShare`** reads which assets the preparer already reads in full (the look marks) on
   `SECRET_READ_EVENTS`. A grant made while away leaves a mark wrong; the list is never shortened, only
