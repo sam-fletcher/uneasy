@@ -82,7 +82,7 @@ func TestOutboxHoldsAMoveUntilItEnds(t *testing.T) {
 		tb := newTable(t, false)
 		defer stop(tb.h, tb.c)
 
-		ctx, req := WithRequest(context.Background())
+		ctx, req := WithRequest(context.Background(), "test")
 		tb.say(ctx, "plan.resolved")
 		tb.say(ctx, "scene.ended")
 		synctest.Wait()
@@ -116,7 +116,7 @@ func TestOutboxBatchFrameAndOldTabFrames(t *testing.T) {
 		sets(newTab)
 		sets(oldTab)
 
-		ctx, req := WithRequest(context.Background())
+		ctx, req := WithRequest(context.Background(), "test")
 		h.SendEvent(ctx, "a", map[string]int{"n": 1})
 		h.SendEvent(ctx, "b", nil)
 		req.Leave()
@@ -143,7 +143,7 @@ func TestOutboxSingleMessageIsNotWrapped(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tb := newTable(t, true)
 		defer stop(tb.h, tb.c)
-		ctx, req := WithRequest(context.Background())
+		ctx, req := WithRequest(context.Background(), "test")
 		tb.say(ctx, "only")
 		req.Leave()
 		synctest.Wait()
@@ -164,8 +164,8 @@ func TestOutboxOverlappingRequestsKeepTheOrderAndGoTogether(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tb := newTable(t, false)
 		defer stop(tb.h, tb.c)
-		ctxA, a := WithRequest(context.Background())
-		ctxB, b := WithRequest(context.Background())
+		ctxA, a := WithRequest(context.Background(), "test")
+		ctxB, b := WithRequest(context.Background(), "test")
 		tb.say(ctxA, "a1")
 		tb.say(ctxB, "b1")
 		tb.say(ctxA, "a2")
@@ -190,9 +190,9 @@ func TestOutboxSilentRequestDelaysNobody(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tb := newTable(t, false)
 		defer stop(tb.h, tb.c)
-		_, silent := WithRequest(context.Background())
+		_, silent := WithRequest(context.Background(), "test")
 		defer silent.Leave()
-		ctx, req := WithRequest(context.Background())
+		ctx, req := WithRequest(context.Background(), "test")
 		tb.say(ctx, "x")
 		req.Leave()
 		synctest.Wait()
@@ -209,7 +209,7 @@ func TestOutboxChatGoesBehindAndNeverWaits(t *testing.T) {
 		tb := newTable(t, false)
 		defer stop(tb.h, tb.c)
 
-		chatCtx, chat := WithRequest(context.Background())
+		chatCtx, chat := WithRequest(context.Background(), "test")
 		tb.h.SendChat(chatCtx, "scene_post.created", nil)
 		synctest.Wait()
 		got := sets(tb.c)
@@ -218,9 +218,9 @@ func TestOutboxChatGoesBehindAndNeverWaits(t *testing.T) {
 		}
 		chat.Leave()
 
-		ctx, req := WithRequest(context.Background())
+		ctx, req := WithRequest(context.Background(), "test")
 		tb.say(ctx, "log.line")
-		chatCtx2, chat2 := WithRequest(context.Background())
+		chatCtx2, chat2 := WithRequest(context.Background(), "test")
 		tb.h.SendChat(chatCtx2, "scene_post.created", nil)
 		chat2.Leave()
 		synctest.Wait()
@@ -243,13 +243,13 @@ func TestOutboxChatDoesNotJoin(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tb := newTable(t, false)
 		defer stop(tb.h, tb.c)
-		chatCtx, chat := WithRequest(context.Background())
+		chatCtx, chat := WithRequest(context.Background(), "test")
 		defer chat.Leave()
 		tb.h.SendChat(chatCtx, "scene_post.created", nil) // the post request is still running
 		synctest.Wait()
 		sets(tb.c)
 
-		ctx, req := WithRequest(context.Background())
+		ctx, req := WithRequest(context.Background(), "test")
 		tb.say(ctx, "x")
 		req.Leave()
 		synctest.Wait()
@@ -265,7 +265,7 @@ func TestOutboxLimitFlushesAndLaterSendsStayInOrder(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tb := newTable(t, false)
 		defer stop(tb.h, tb.c)
-		ctx, req := WithRequest(context.Background())
+		ctx, req := WithRequest(context.Background(), "test")
 		tb.say(ctx, "first")
 		time.Sleep(OutboxLimit - time.Millisecond)
 		synctest.Wait()
@@ -297,7 +297,7 @@ func TestOutboxStuckRequestStopsCountingAfterTheLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tb := newTable(t, false)
 		defer stop(tb.h, tb.c)
-		stuckCtx, stuck := WithRequest(context.Background())
+		stuckCtx, stuck := WithRequest(context.Background(), "test")
 		defer stuck.Leave()
 		tb.say(stuckCtx, "stuck.news")
 		time.Sleep(OutboxLimit + time.Second)
@@ -305,7 +305,7 @@ func TestOutboxStuckRequestStopsCountingAfterTheLimit(t *testing.T) {
 		names(t, sets(tb.c)[0], "stuck.news")
 
 		start := time.Now()
-		ctx, req := WithRequest(context.Background())
+		ctx, req := WithRequest(context.Background(), "test")
 		tb.say(ctx, "tap")
 		time.Sleep(50 * time.Millisecond)
 		req.Leave()
@@ -321,7 +321,7 @@ func TestOutboxStuckRequestStopsCountingAfterTheLimit(t *testing.T) {
 
 		// What the stuck request says now goes in order, straight out, and is no stray.
 		var strays []string
-		tb.m.SetStrayHandler(func(site string) { strays = append(strays, site) })
+		tb.m.SetStrayHandler(func(site string, _ bool) { strays = append(strays, site) })
 		tb.say(stuckCtx, "stuck.later")
 		synctest.Wait()
 		names(t, sets(tb.c)[0], "stuck.later")
@@ -336,14 +336,14 @@ func TestOutboxExpiredRequestSendsBehindAHeldOutbox(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tb := newTable(t, false)
 		defer stop(tb.h, tb.c)
-		stuckCtx, stuck := WithRequest(context.Background())
+		stuckCtx, stuck := WithRequest(context.Background(), "test")
 		defer stuck.Leave()
 		tb.say(stuckCtx, "stuck.news")
 		time.Sleep(OutboxLimit + time.Second)
 		synctest.Wait()
 		sets(tb.c)
 
-		ctx, req := WithRequest(context.Background())
+		ctx, req := WithRequest(context.Background(), "test")
 		tb.say(ctx, "other")
 		tb.say(stuckCtx, "stuck.later") // behind "other", which is waiting for its own request
 		synctest.Wait()
@@ -362,9 +362,9 @@ func TestOutboxSendAfterLeaveIsAStray(t *testing.T) {
 		tb := newTable(t, false)
 		defer stop(tb.h, tb.c)
 		var strays []string
-		tb.m.SetStrayHandler(func(site string) { strays = append(strays, site) })
+		tb.m.SetStrayHandler(func(site string, _ bool) { strays = append(strays, site) })
 
-		ctx, req := WithRequest(context.Background())
+		ctx, req := WithRequest(context.Background(), "test")
 		tb.say(ctx, "x")
 		req.Leave()
 		synctest.Wait()
@@ -376,7 +376,8 @@ func TestOutboxSendAfterLeaveIsAStray(t *testing.T) {
 		if len(strays) != 2 {
 			t.Fatalf("want 2 strays (late, nobody; not the chat post), got %v", strays)
 		}
-		if !strings.Contains(strays[0], "outbox_test.go") {
+		if !strings.Contains(strays[0], "hub/outbox_test.go") ||
+			!strings.Contains(strays[0], "request test had already ended") {
 			t.Fatalf("a stray must name the code that sent it, got %q", strays[0])
 		}
 		if got := sets(tb.c); len(got) != 3 {
@@ -397,7 +398,7 @@ func TestOutboxRequestLeavesTheHubItJoined(t *testing.T) {
 		synctest.Wait()
 		sets(c1)
 
-		ctx, req := WithRequest(context.Background())
+		ctx, req := WithRequest(context.Background(), "test")
 		old.SendEvent(ctx, "to.old.hub", nil) // joins the old hub's outbox, with a timer pending
 		old.Unregister(c1)                    // its last page leaves: the hub dies
 		synctest.Wait()
@@ -415,7 +416,7 @@ func TestOutboxRequestLeavesTheHubItJoined(t *testing.T) {
 		// The same request now speaks to the new hub: it joins that hub's outbox, once.
 		fresh.SendEvent(ctx, "to.new.hub", nil)
 		// Another request's tap at the new hub, which must not wait for the old request's count.
-		ctx2, req2 := WithRequest(context.Background())
+		ctx2, req2 := WithRequest(context.Background(), "test")
 		fresh.SendEvent(ctx2, "other", nil)
 		req2.Leave()
 		synctest.Wait()
@@ -431,7 +432,7 @@ func TestOutboxRequestLeavesTheHubItJoined(t *testing.T) {
 		names(t, got[0], "to.new.hub", "other")
 
 		// A timer pending on a dead hub does nothing, long after.
-		ctx3, req3 := WithRequest(context.Background())
+		ctx3, req3 := WithRequest(context.Background(), "test")
 		defer req3.Leave()
 		fresh2 := m.GetOrCreate(8)
 		c3 := testClient(fresh2, 3)
@@ -458,8 +459,8 @@ func TestOutboxHeldEventsJoinAtReleaseAndRollbackNeverJoins(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tb := newTable(t, false)
 		defer stop(tb.h, tb.c)
-		ctx, req := WithRequest(context.Background())
-		other, otherReq := WithRequest(context.Background())
+		ctx, req := WithRequest(context.Background(), "test")
+		other, otherReq := WithRequest(context.Background(), "test")
 
 		rolled := tb.m.Hold()
 		hh, _ := rolled.Manager().Get(7)
@@ -502,14 +503,14 @@ func TestOutboxReleaseAddsAllItsEventsTogether(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tb := newTable(t, false)
 		defer stop(tb.h, tb.c)
-		ctx, req := WithRequest(context.Background())
+		ctx, req := WithRequest(context.Background(), "test")
 		held := tb.m.Hold()
 		hh, _ := held.Manager().Get(7)
 		for _, n := range []string{"e1", "e2", "e3"} {
 			hh.SendEvent(ctx, n, nil)
 		}
 		var wg sync.WaitGroup
-		other, otherReq := WithRequest(context.Background())
+		other, otherReq := WithRequest(context.Background(), "test")
 		wg.Go(func() {
 			for range 5 {
 				tb.say(other, "noise")
@@ -580,9 +581,9 @@ func TestOutboxNoEntryWaitsMoreThanTheLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tb := newTable(t, false)
 		defer stop(tb.h, tb.c)
-		ctxA, a := WithRequest(context.Background())
+		ctxA, a := WithRequest(context.Background(), "test")
 		defer a.Leave()
-		ctxB, b := WithRequest(context.Background())
+		ctxB, b := WithRequest(context.Background(), "test")
 		defer b.Leave()
 		tb.say(ctxA, "a")
 		time.Sleep(OutboxLimit - 500*time.Millisecond)
@@ -602,7 +603,7 @@ func TestOutboxOneSlotForAMove(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tb := newTable(t, false)
 		defer stop(tb.h, tb.c)
-		ctx, req := WithRequest(context.Background())
+		ctx, req := WithRequest(context.Background(), "test")
 		for range 40 {
 			tb.say(ctx, "m")
 		}
@@ -622,7 +623,7 @@ func TestOutboxStrayIsReportedWithNoLockHeld(t *testing.T) {
 		tb := newTable(t, false)
 		defer stop(tb.h, tb.c)
 		reported := 0
-		tb.m.SetStrayHandler(func(string) {
+		tb.m.SetStrayHandler(func(string, bool) {
 			reported++
 			if reported == 1 {
 				tb.h.SendChat(context.Background(), "from.the.report", nil) // takes the outbox's lock

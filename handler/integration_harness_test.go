@@ -59,21 +59,34 @@ var (
 	mountedInFlight sync.Map // *hub.Manager -> *atomic.Int32
 )
 
-// countMountedRequests makes the run fail (TestMain) on any message sent with no request behind it
-// WHILE a mounted router is serving a request on the manager: a route that sends on a context that
-// is not its request's, or after the request has ended. Such a message bypasses the outbox (ADR-010),
-// so the page could draw it between the rest of a move's. A test that calls a handler or an emitter
-// directly, with no router in front, has no request to send from, and is not counted.
+// countMountedRequests makes the run fail (TestMain) on any message a mounted route sends with no
+// request behind it. Such a message bypasses the outbox (ADR-010), so the page could draw it between
+// the rest of a move's. Two kinds are counted:
+//
+//   - a send from a request that has already ended (a goroutine that outlives its route): always, since
+//     no test makes one on purpose;
+//   - a send on a context that is not a request's: only WHILE a mounted router is serving a request on
+//     the manager. A test that calls a handler or an emitter directly, with no router in front, has no
+//     request to send from.
 func countMountedRequests(manager *hub.Manager) func(http.Handler) http.Handler {
-	v, _ := mountedInFlight.LoadOrStore(manager, new(atomic.Int32))
-	inFlight := v.(*atomic.Int32)
-	manager.SetStrayHandler(func(site string) {
-		if inFlight.Load() == 0 {
-			return
-		}
+	return countMountedRequestsInto(manager, func(site string) {
 		strayMu.Lock()
 		defer strayMu.Unlock()
 		harnessStrays = append(harnessStrays, site+"\n"+string(debug.Stack()))
+	})
+}
+
+// countMountedRequestsInto is countMountedRequests reporting each stray to record.
+func countMountedRequestsInto(manager *hub.Manager, record func(site string)) func(http.Handler) http.Handler {
+	v, _ := mountedInFlight.LoadOrStore(manager, new(atomic.Int32))
+	inFlight := v.(*atomic.Int32)
+	manager.SetStrayHandler(func(site string, requestEnded bool) {
+		if !requestEnded {
+			if inFlight.Load() == 0 {
+				return
+			}
+		}
+		record(site)
 	})
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

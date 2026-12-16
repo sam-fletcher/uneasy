@@ -90,6 +90,8 @@ func (fs frameSet) forClient(c *Client) [][]byte {
 
 // Request is one HTTP request's standing at the outboxes it has joined.
 type Request struct {
+	// label names the request in a stray report: "POST /api/tables/7/end-scene".
+	label  string
 	mu     sync.Mutex
 	left   bool
 	joined map[*outbox]*member
@@ -103,10 +105,11 @@ type member struct {
 
 type requestKey struct{}
 
-// WithRequest returns ctx with a new Request in it. The caller must call Leave on the Request when
-// the request ends, however it ends.
-func WithRequest(ctx context.Context) (context.Context, *Request) {
-	r := &Request{joined: map[*outbox]*member{}}
+// WithRequest returns ctx with a new Request in it. label names the request in a report of a stray
+// send ("POST /api/tables/7/end-scene"). The caller must call Leave on the Request when the request
+// ends, however it ends.
+func WithRequest(ctx context.Context, label string) (context.Context, *Request) {
+	r := &Request{label: label, joined: map[*outbox]*member{}}
 	return context.WithValue(ctx, requestKey{}, r), r
 }
 
@@ -152,9 +155,9 @@ func (o *outbox) add(req *Request, entries []entry) {
 	switch o.addHeld(req, entries) {
 	case notStray:
 	case strayNoRequest:
-		o.hub.noteStray(true)
+		o.hub.noteStray("", false)
 	case strayEnded:
-		o.hub.noteStray(false)
+		o.hub.noteStray(req.label, true)
 	}
 }
 

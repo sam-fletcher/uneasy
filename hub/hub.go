@@ -84,7 +84,7 @@ type Manager struct {
 	// outboxLimit is how long a hub's outbox waits (outbox.go). Fixed at OutboxLimit outside tests.
 	outboxLimit time.Duration
 	// onStray, when set, hears of every send with no request behind it (outbox.go). Guarded by mu.
-	onStray func(site string)
+	onStray func(site string, requestEnded bool)
 	// log is where the hub reports what it cannot otherwise say: a stray send, a queue that
 	// overflowed. Discarded until SetLogger.
 	log *slog.Logger
@@ -122,10 +122,10 @@ func (m *Manager) IsAccountOnline(accountID int64) bool {
 }
 
 // SetStrayHandler makes fn hear of every send that has no live request behind it (hub/outbox.go),
-// with the place that sent it. A test's router sets one to fail on a route that bypasses the
-// outbox. Without one a stray is only logged. Strays are the sends the Manager is asked to make
-// for a request that never joined, or whose request has left (not chat, not typing).
-func (m *Manager) SetStrayHandler(fn func(site string)) {
+// with where it came from, and whether it came from a request that had already ended (a goroutine
+// that outlived its route) as against one with no request on its context at all. A test's router
+// sets one to fail on a route that bypasses the outbox. Without one a stray is only logged.
+func (m *Manager) SetStrayHandler(fn func(site string, requestEnded bool)) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.onStray = fn
@@ -138,37 +138,57 @@ func (m *Manager) SetOutboxLimit(d time.Duration) {
 	m.outboxLimit = d
 }
 
-// noteStray tells the handler (or the log) that something sent with no request behind it.
-func (m *Manager) noteStray(noRequest bool) {
-	why := "its request had already ended"
-	if noRequest {
-		why = "no request on its context"
+// noteStray tells the handler (or the log) that something sent with no request behind it. The site
+// is the code that sent, as the frames outside this package, nearest first: the nearest is often a
+// helper (broadcastEvent), and production's warning prints no stack, so the chain names the route's
+// own code too. An ended request is named by its label.
+func (m *Manager) noteStray(label string, ended bool) {
+	site := strayChain()
+	if ended {
+		site = "request " + label + " had already ended: " + site
+	} else {
+		site = "no request on the context: " + site
 	}
-	site := strayCaller() + ": " + why
 	m.mu.RLock()
 	fn := m.onStray
 	m.mu.RUnlock()
 	if fn != nil {
-		fn(site)
+		fn(site, ended)
 		return
 	}
 	m.log.Warn("hub: a move's message was sent outside its request", "site", site)
 }
 
-// strayCaller is the first frame outside this package's own code: the code that sent.
-func strayCaller() string {
-	pcs := make([]uintptr, 16)
+// strayChain is the frames outside this package's own code, nearest first, as file:line.
+func strayChain() string {
+	pcs := make([]uintptr, 32)
 	n := runtime.Callers(3, pcs)
 	frames := runtime.CallersFrames(pcs[:n])
-	for {
+	var out []string
+	for len(out) < 5 {
 		f, more := frames.Next()
-		if !strings.HasPrefix(f.Function, "uneasy/hub.") || strings.HasSuffix(f.File, "_test.go") {
-			return fmt.Sprintf("%s:%d", f.File, f.Line)
+		if (!strings.HasPrefix(f.Function, "uneasy/hub.") || strings.HasSuffix(f.File, "_test.go")) &&
+			!strings.HasPrefix(f.Function, "runtime.") && !strings.HasPrefix(f.Function, "testing.") &&
+			!strings.HasPrefix(f.Function, "net/http.") {
+			out = append(out, fmt.Sprintf("%s:%d", shortFile(f.File), f.Line))
 		}
 		if !more {
-			return "unknown"
+			break
 		}
 	}
+	if len(out) == 0 {
+		return "unknown"
+	}
+	return strings.Join(out, " < ")
+}
+
+// shortFile is the last two elements of a path: handler/ws.go.
+func shortFile(path string) string {
+	parts := strings.Split(path, "/")
+	if len(parts) > 2 {
+		parts = parts[len(parts)-2:]
+	}
+	return strings.Join(parts, "/")
 }
 
 // presenceInc / presenceDec adjust the connection refcount for an account.
@@ -421,11 +441,11 @@ func (h *Hub) enqueue(fs frameSet) {
 }
 
 // noteStray records a send that has no live request behind it, for Manager.SetStrayHandler.
-func (h *Hub) noteStray(noRequest bool) {
+func (h *Hub) noteStray(label string, ended bool) {
 	if h.manager == nil {
 		return
 	}
-	h.manager.noteStray(noRequest)
+	h.manager.noteStray(label, ended)
 }
 
 // Register adds a client to the hub. Call before starting the client's

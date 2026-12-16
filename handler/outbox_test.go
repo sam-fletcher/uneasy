@@ -179,7 +179,7 @@ func TestStrayRouteIsSeen(t *testing.T) {
 	m, h, _ := batchedTable(t)
 	var mu sync.Mutex
 	var strays []string
-	m.SetStrayHandler(func(site string) {
+	m.SetStrayHandler(func(site string, _ bool) {
 		mu.Lock()
 		defer mu.Unlock()
 		strays = append(strays, site)

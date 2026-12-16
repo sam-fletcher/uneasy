@@ -23,7 +23,7 @@ import (
 // and TestOutboxClosesOutsideThePlanAnnouncer hold it to that.
 func JoinOutbox(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx, req := hub.WithRequest(r.Context())
+		ctx, req := hub.WithRequest(r.Context(), r.Method+" "+r.URL.Path)
 		defer req.Leave()
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

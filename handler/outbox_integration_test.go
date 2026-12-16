@@ -3,11 +3,21 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
 
 	"github.com/stretchr/testify/require"
+
+	dbgen "uneasy/db/gen"
+	"uneasy/hub"
 )
 
 // A real move reaches a page that asked for the new form as ONE table.batch frame, and an old tab,
@@ -44,4 +54,58 @@ func mustJSON(t *testing.T, v any) string {
 	b, err := json.Marshal(v)
 	require.NoError(t, err)
 	return string(b)
+}
+
+// The harness that fails the run on a send outside the outbox must see every way a route does it:
+// a goroutine that outlives its request (30ms after it ended here, with nothing in flight any more),
+// and a send on a context that is not the request's. A test calling code directly, with no request
+// running, is not a stray. The bad routes are planted on purpose; the check fails if it misses one.
+func TestHarnessSeesALateSendAndAContextlessSend(t *testing.T) {
+	m := hub.NewManager()
+	h := m.GetOrCreate(7)
+	c := hub.NewClient(h, nil, dbgen.Player{ID: 1, DisplayName: "p"}, slog.Default())
+	require.True(t, h.Register(c))
+	t.Cleanup(func() { h.Unregister(c) })
+
+	var mu sync.Mutex
+	var strays []string
+	r := chi.NewRouter()
+	r.Use(countMountedRequestsInto(m, func(site string) {
+		mu.Lock()
+		defer mu.Unlock()
+		strays = append(strays, site)
+	}))
+	r.Use(JoinOutbox)
+	r.Post("/good", func(w http.ResponseWriter, req *http.Request) { h.SendEvent(req.Context(), "x", nil) })
+	r.Post("/late", func(w http.ResponseWriter, req *http.Request) {
+		ctx := req.Context()
+		go func() {
+			time.Sleep(30 * time.Millisecond) // the request has ended, and nothing is in flight
+			h.SendEvent(ctx, "late", nil)
+		}()
+	})
+	r.Post("/contextless", func(w http.ResponseWriter, req *http.Request) {
+		h.SendEvent(context.Background(), "contextless", nil)
+	})
+	got := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), strays...)
+	}
+	post := func(path string) {
+		r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, path, nil))
+	}
+
+	post("/good")
+	h.SendEvent(context.Background(), "test.direct", nil) // a test calling code directly, nothing running
+	require.Empty(t, got(), "a route on its request's context, and a direct call, are not strays")
+
+	post("/contextless")
+	require.Len(t, got(), 1, "a send on a context that is not the request's, from a running request")
+	require.Contains(t, got()[0], "no request on the context")
+
+	post("/late")
+	require.Eventually(t, func() bool { return len(got()) == 2 }, 2*time.Second, 10*time.Millisecond,
+		"a send from a goroutine that outlived its request must be seen, with nothing in flight")
+	require.Contains(t, got()[1], "request POST /late had already ended")
 }

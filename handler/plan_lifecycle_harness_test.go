@@ -103,6 +103,7 @@ func newPlanLifecycleOn(t *testing.T, pool *pgxpool.Pool, n int) *planLifecycle 
 	// middleware as in production. The WebSocket accepts any origin, so a test can be a
 	// connected client and see what the server announces and when.
 	r := chi.NewRouter()
+	r.Use(countMountedRequests(manager)) // held to the outbox like every mounted router (ADR-010)
 	Mount(r, RouteConfig{Store: store, Manager: manager})
 
 	return &planLifecycle{
