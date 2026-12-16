@@ -1,5 +1,6 @@
-import { test, expect, request as pwRequest, type Browser, type Page } from './fixtures';
+import { test, expect, request as pwRequest, type Browser, type Locator, type Page } from './fixtures';
 import { cleanupGameAfterEach, openPane, reloadTable, visitTable } from './helpers';
+import { playTurnScene } from './helpers/turn_scene';
 import { E2E } from './baseUrl';
 
 // A player whose answer was lost taps again, and the move lands once. A move runs to its end on
@@ -420,13 +421,140 @@ test('a message sent again after the player changed who speaks is a new message,
 		await expect(chat.locator('.error-text')).toHaveCount(0);
 		await expect.poll(() => keys.length).toBe(2);
 		expect(keys[1], 'a different message: a different request').not.toBe(keys[0]);
-		const feed = await (await ctx.request.get(`/api/tables/${g.game_id}/posts`)).json();
-		const mine = (feed.posts as { body: string; speaking_as_asset_id: number | null }[]).filter(
-			(p) => p.body === 'well met',
-		);
-		expect(mine.map((p) => p.speaking_as_asset_id).sort()).toEqual([null, mc.id].sort());
+		await expect
+			.poll(async () => {
+				const feed = await (await ctx.request.get(`/api/tables/${g.game_id}/posts`)).json();
+				return (feed.posts as { body: string; speaking_as_asset_id: number | null }[])
+					.filter((p) => p.body === 'well met')
+					.map((p) => p.speaking_as_asset_id)
+					.sort();
+			})
+			.toEqual([null, mc.id].sort());
 		// The one the player just made is on screen under the character.
 		await expect(chat.locator('.message', { hasText: 'well met' }).last()).toContainText(mc.name);
+	} finally {
+		await ctx.close();
+	}
+});
+
+// The read that brings in the posts a send's answer skipped answers late, for a reader who has
+// moved on. It must leave them where they are. The send already took the feed to its foot.
+
+/** A turn scene and 40 posts from a second player, opened as the first with the chat open; the live
+ *  event for posts is ignored, so the player's own send has to be read in. */
+async function tableToScrollIn(browser: Browser, names: [string, string]) {
+	const g = await seed(names);
+	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	await ctx.request.post(`/api/dev/login?username=${names[0]}`);
+	await playTurnScene(ctx.request, g.game_id);
+	const other = await browser.newContext({ baseURL: E2E });
+	await other.request.post(`/api/dev/login?username=${names[1]}`);
+	for (let i = 0; i < 40; i++) {
+		const res = await other.request.post(`/api/tables/${g.game_id}/posts`, { data: { body: `filler-${i}` } });
+		expect(res.ok()).toBeTruthy();
+	}
+	await other.close();
+	const page = await ctx.newPage();
+	await flakyAnswers(page, 'scene_post\\.created');
+	await visitTable(page, g.game_id);
+	await openPane(page, 'Chat');
+	const chat = page.locator('[data-pane="chat"]');
+	await expect(chat.locator('.feed').getByText('filler-39')).toBeVisible();
+	return { ctx, page, chat, feed: chat.locator('.feed'), game: g };
+}
+
+/** Keeps back the reads that catch the feed up after the newest post it holds (the one a send's
+ *  answer starts), until `release()`. */
+async function holdCatchUpReads(page: Page) {
+	const held: (() => Promise<void>)[] = [];
+	await page.route(/\/api\/tables\/\d+\/posts\?.*after/, async (route) => {
+		held.push(() => route.continue());
+	});
+	return {
+		count: () => held.length,
+		release: async () => {
+			for (const go of held.splice(0)) await go();
+		},
+	};
+}
+
+const scrollTopOf = (feed: Locator) => feed.evaluate((el) => Math.round(el.scrollTop));
+
+/** The feed's scroll position once a smooth scroll has stopped (the same for 20 frames). */
+const settledScrollTop = (feed: Locator) =>
+	feed.evaluate(
+		(el) =>
+			new Promise<number>((done) => {
+				let last = -1;
+				let still = 0;
+				const frame = () => {
+					if (el.scrollTop === last) {
+						if (++still >= 20) return done(Math.round(el.scrollTop));
+					} else {
+						still = 0;
+						last = el.scrollTop;
+					}
+					requestAnimationFrame(frame);
+				};
+				frame();
+			}),
+	);
+
+test('a catch-up read that answers late leaves a reader who scrolled up where they are', async ({ browser }) => {
+	const { ctx, page, chat, feed } = await tableToScrollIn(browser, ['rt_pat', 'rt_quin']);
+	try {
+		const reads = await holdCatchUpReads(page);
+		const box = chat.getByPlaceholder('Write a message…');
+		await box.fill('mine, sent while the read is out');
+		await box.press('Enter');
+		await expect.poll(() => reads.count()).toBe(1);
+
+		// The player scrolls up to read.
+		await feed.evaluate((el) => {
+			el.scrollTop = 300;
+			el.dispatchEvent(new Event('scroll'));
+		});
+		await expect.poll(() => scrollTopOf(feed)).toBe(300);
+
+		await reads.release();
+
+		await expect(feed.getByText('mine, sent while the read is out')).toHaveCount(1);
+		expect(await scrollTopOf(feed), 'still where they were reading').toBe(300);
+	} finally {
+		await ctx.close();
+	}
+});
+
+test('a catch-up read that answers late leaves a jump to a scene from the Public Record where it landed', async ({
+	browser,
+}) => {
+	const { ctx, page, chat, feed } = await tableToScrollIn(browser, ['rt_rae', 'rt_sol']);
+	try {
+		const reads = await holdCatchUpReads(page);
+		const box = chat.getByPlaceholder('Write a message…');
+		await box.fill('mine, sent while the read is out');
+		await box.press('Enter');
+		await expect.poll(() => reads.count()).toBe(1);
+
+		// While it is out, the player jumps to the turn scene from the Public Record. It is in the
+		// window (the feed is short), so the feed scrolls to it, far above the foot.
+		await openPane(page, 'Public Record');
+		await page
+			.locator('[data-pane="record"]')
+			.getByRole('button', { name: /^Scene by rt_rae/ })
+			.click();
+		const scenePost = feed.getByText('The Orangery').first();
+		await expect(scenePost).toBeInViewport();
+		await expect
+			.poll(() => feed.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
+			.toBeGreaterThan(300);
+		const settledAt = await settledScrollTop(feed);
+
+		await reads.release();
+
+		await expect(feed.getByText('mine, sent while the read is out')).toHaveCount(1);
+		expect(await settledScrollTop(feed), 'the jump stays where it landed').toBe(settledAt);
+		await expect(scenePost).toBeInViewport();
 	} finally {
 		await ctx.close();
 	}

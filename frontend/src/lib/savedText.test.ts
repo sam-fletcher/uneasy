@@ -531,14 +531,30 @@ describe('the send key', () => {
 			const a = movable('game:addnote:7').field;
 			const b = movable('game:addnote:7').field;
 			a.value = 'a scar';
-			const keyA = a.sendKey();
-			b.value = 'a debt';
-
+			b.value = 'a debt'; // the second tab, before the first sends: a different draft in the same field
 			const keyB = b.sendKey();
 
-			expect(keyB).not.toBe(keyA);
+			const keyA = a.sendKey();
+
+			expect(keyA).not.toBe(keyB);
 			expect(a.sendKey()).toBe(keyA);
 			expect(b.sendKey()).toBe(keyB);
+		});
+
+		it('is not reused when the draft was rewritten in another tab after this one was reloaded and sent', () => {
+			// Reload, send "note one" and lose the answer; in a second tab the draft becomes a longer note
+			// (and the tab is closed); the first tab sends again. It never saw the edit.
+			const first = movable('game:addnote:7').field;
+			first.value = 'note one';
+			const key = first.sendKey();
+			const reloaded = movable('game:addnote:7').field;
+			expect(reloaded.sendKey()).toBe(key); // restored from storage, held in memory now
+
+			const second = movable('game:addnote:7').field;
+			second.value = 'note one, and much more';
+
+			expect(reloaded.value).toBe('note one, and much more');
+			expect(reloaded.sendKey()).not.toBe(key);
 		});
 
 		it('ignores a stored key that records no words (an older build)', () => {

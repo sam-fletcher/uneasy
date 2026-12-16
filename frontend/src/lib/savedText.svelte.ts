@@ -275,9 +275,11 @@ export class SavedText {
 	/** What this holder last set, and under which key. A null text means "nothing of the
 	 *  player's own": the field shows `initial`. `base` is what the text was edited from. */
 	#held = $state.raw<{ key: string | null; text: string | null; base: string } | null>(null);
-	/** The send key of the draft under `key`, kept in memory too for a draft that is not saved.
-	 *  Every edit passes through `value`, which drops it, so here it is always for the words held. */
-	#sendKey: { key: string | null; id: string } | null = null;
+	/** The send key of the draft under `key` and the words it was made for, kept in memory too for a
+	 *  draft that is not saved. An edit made here passes through `value` and drops it, but the words
+	 *  can also change under a holder that never saw it (a draft restored from storage, then
+	 *  rewritten in another tab), so the words are compared on every use. */
+	#sendKey: { key: string | null; id: string; words: string } | null = null;
 
 	/**
 	 * @param key     Read on every access, so a holder that outlives its step moves to the
@@ -323,10 +325,11 @@ export class SavedText {
 	 */
 	sendKey(): string {
 		const key = this.#key();
+		const words = wordsSig(this.value);
 		const held = this.#sendKey;
-		if (held && held.key === key) return held.id;
+		if (held && held.key === key && held.words === words) return held.id;
 		const stored = readSendKey(sendKeyStorageKey(key));
-		const id = stored && stored.words === wordsSig(this.value) ? stored.id : newRequestID();
+		const id = stored && stored.words === words ? stored.id : newRequestID();
 		this.#setSendKey(key, id, this.value);
 		return id;
 	}
@@ -337,8 +340,9 @@ export class SavedText {
 	}
 
 	#setSendKey(key: string | null, id: string, words: string): void {
-		this.#sendKey = { key, id };
-		writeSendKey(sendKeyStorageKey(key), { id, words: wordsSig(words) });
+		const entry = { id, words: wordsSig(words) };
+		this.#sendKey = { key, ...entry };
+		writeSendKey(sendKeyStorageKey(key), entry);
 	}
 
 	#dropSendKey(key: string | null): void {

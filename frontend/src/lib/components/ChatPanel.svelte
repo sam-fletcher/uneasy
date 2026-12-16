@@ -1032,11 +1032,13 @@
 	// which brings the missed ones in order. This runs after the send has settled: a slow or failed read
 	// leaves Send as it was and the words where they are, and the post shows when the socket's own
 	// catch-up gets there. In history there is nothing to do, "Return to now" reads the newest.
+	// It never scrolls: the send already took the feed to its foot, and a read that answers later
+	// finds the reader somewhere else (scrolled up, or jumped to a scene from the Public Record),
+	// who must stay there.
 	async function showAnsweredPost(post: ChatPost) {
 		if (feed.mode !== 'live' || feed.posts.some((p) => p.id === post.id)) return;
 		try {
 			await reconnectResync(feed);
-			scrollToBottomNow();
 		} catch {
 			// The live event or the next reconnect brings it.
 		}
