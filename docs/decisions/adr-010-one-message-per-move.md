@@ -82,16 +82,18 @@ the live site that is already about 0.7s with the words nowhere on screen. The r
   table, 1 post in 120 waits, for about a quarter of a second. With five players each tapping every 4s, about half
   do.
 - **The cure is small, and belongs in the same pull request.** When the request answers, the page keeps a copy of
-  the post *beside* the list of posts it holds, and draws it last in the feed **until the list has held its id
-  once**, then forgets it. (Not "while the list lacks it": "Return to now" can load only the newest 100 posts, and
-  an older copy would come back at the bottom.) The message usually leaves before the answer, and then no copy is
-  ever drawn. Putting the copy in the list would
+  the post *beside* the list of posts it holds, and draws it last in the feed. It forgets the copy **once the
+  list has held its id, or once a newly loaded live window ends after it**. (Not "while the list lacks it": "Return
+  to now" can load only the newest 100 posts, and an older copy would sit at the bottom. The second half is for a
+  post sent while reading back, when the list takes no live posts.) The message usually leaves before the answer,
+  and then no copy is ever drawn. Putting the copy in the list would
   bring back the lost lines in the table above, because a reconnect would ask only for what follows it. With this
   the poster waits for their own request and nobody else's. Read from the code, not tried. An edit already shows
   from its own answer.
 - **Its tests,** one each: the message before the answer, the answer before the message, a reconnect, "Return to
-  now", no copy while the reader is back in history, a second post sent while the first waits, and no copy coming back
-  once the list has held the post and moved past it.
+  now", no copy while the reader is back in history, a second post sent while the first waits, and no copy
+  left at the bottom after "Return to now" loads a window that has moved past the post, whether it was sent from
+  the live feed or from history.
 
 **The same fault in the page.** A war's cost waits in the page until the wars are read. When I let the move's log
 lines wait with it, a later post passed them there. So the page adds a message's chat lines at once, as today,

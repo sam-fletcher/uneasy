@@ -18,8 +18,8 @@ roll handlers: whichever merges second rebases, then runs the frame tests and th
 - The outbox closes outside the plan announcer (`handler/plan_announce.go`), or the announcer's news goes alone.
 - When the page holds a message for the wars to be read, its chat lines are added at once.
 - The scroll to the top hangs on the hand-kept list today. It moves to "a step that was on screen has gone".
-- The poster's own post is drawn from the request's answer, beside the feed's list of posts and never in it, until
-  that list has held its id once. [#524](https://github.com/sam-fletcher/uneasy/pull/524) shows the post its own
+- The poster's own post is drawn from the request's answer, beside the feed's list of posts and never in it. The
+  copy goes once that list has held its id, or once a newly loaded live window ends after it. [#524](https://github.com/sam-fletcher/uneasy/pull/524) shows the post its own
   way: replace that, and keep its `repeat_tap.spec.ts` passing. Adding the answer to the list loses any line
   before it that the page missed. Reading the newest posts instead costs a request, shows log lines before their
   step, and still moves past a line whose transaction is open, which a cut socket then loses.
