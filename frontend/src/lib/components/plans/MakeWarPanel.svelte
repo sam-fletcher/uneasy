@@ -154,6 +154,13 @@
 		}
 	}
 
+	// The server turned a move down: the war, or what the move would have spent or taken, moved on
+	// without this page. A refusal sends nothing, so read both again. The assets come with the plans.
+	function rereadAfterRefusal() {
+		void refreshWar(); // catches its own errors
+		ctx.onPlansChanged();
+	}
+
 	// Whose copy this is, null on the viewer's own screen: what the copy part of the panel is keyed on.
 	const copyOfKey = $derived(ctx.copy ? ctx.currentPlayerID : null);
 
@@ -316,6 +323,7 @@
 					{amFullParticipant}
 					waitsOnOlder={war?.waits_on_older_war ?? false}
 					onChanged={refreshWar}
+					onRefused={rereadAfterRefusal}
 					setError={reportFor(copyOfKey)}
 				/>
 			{/if}
@@ -331,6 +339,7 @@
 					{players}
 					{assets}
 					onChanged={refreshWar}
+					onRefused={rereadAfterRefusal}
 					setError={reportFor(copyOfKey)}
 				/>
 			{/if}
@@ -345,6 +354,7 @@
 					{amFullParticipant}
 					settledInPlay={pointToPlay}
 					onChanged={refreshWar}
+					onRefused={rereadAfterRefusal}
 					setError={reportFor(copyOfKey)}
 				/>
 
@@ -358,6 +368,7 @@
 					begun={plan.row_number != null}
 					settledInPlay={pointToPlay}
 					onChanged={refreshWar}
+					onRefused={rereadAfterRefusal}
 					setError={reportFor(copyOfKey)}
 				/>
 			{/if}
@@ -381,6 +392,7 @@
 					currentPlayerID={viewerID}
 					begun={plan.row_number != null}
 					onChanged={refreshWar}
+					onRefused={rereadAfterRefusal}
 					setError={setOwnError}
 				/>
 				{#if ownError}<ErrorText message={ownError} variant="panel" />{/if}

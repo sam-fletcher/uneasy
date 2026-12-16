@@ -11,6 +11,9 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import BattleCostForm, { type BattleSubmission } from './BattleCostForm.svelte';
 	import { assetsWithIntactMarginalia, ownerUnleveragedAssets } from '../shared';
+	import { useSavedText } from '#lib/savedText.svelte.js';
+	import { isRefusal } from '#lib/plans/stepError.js';
+	import { draftIsOnTheTable } from '#lib/warText.js';
 
 	let {
 		war,
@@ -21,6 +24,7 @@
 		amFullParticipant,
 		settledInPlay = false,
 		onChanged,
+		onRefused,
 		setError,
 	}: {
 		war: WarStateResponse;
@@ -33,8 +37,17 @@
 		 *  still to pay and the payer's form there. */
 		settledInPlay?: boolean;
 		onChanged: () => Promise<void> | void;
+		/** The server turned a payment or a proposal down: read the war and the assets again. */
+		onRefused: () => void;
 		setError: (msg: string) => void;
 	} = $props();
+
+	// A proposal whose answer was lost landed all the same: its saved words would come back in a
+	// later row's form, so they go once the war shows them on the table.
+	const savedTerms = useSavedText(() => `plan:${planID}:peace`);
+	$effect(() => {
+		if (draftIsOnTheTable(war.open_proposal, currentPlayerID, savedTerms.value)) savedTerms.clear();
+	});
 
 	const activePayerID = $derived(war.outstanding_costs[0]?.payer_id ?? null);
 	// Proposing peace is the proposer's cost-of-battle choice for the row, so
@@ -84,6 +97,7 @@
 			await onChanged();
 		} catch (e) {
 			setError(e instanceof Error ? e.message : 'Could not pay cost.');
+			if (isRefusal(e)) onRefused();
 			throw e;
 		}
 	}

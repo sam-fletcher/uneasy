@@ -329,6 +329,7 @@ describe("Spoils of war: the claim's label names the surrendered player", () => 
 				players,
 				assets: [],
 				onChanged: () => {},
+				onRefused: () => {},
 				setError: () => {},
 			},
 		}).body;

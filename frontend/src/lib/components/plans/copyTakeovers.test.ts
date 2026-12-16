@@ -247,6 +247,7 @@ describe("the cost of battle: a copy is the payer's own form, empty", () => {
 				currentPlayerID,
 				amFullParticipant: true,
 				onChanged: noop,
+				onRefused: noop,
 				setError: noop,
 			},
 		}).body;
@@ -288,6 +289,7 @@ describe('the war takeovers: the first claimant or payer is who the copy is draw
 					amParticipant: currentPlayerID !== V,
 					begun: true,
 					onChanged: noop,
+					onRefused: noop,
 					setError: noop,
 				},
 			}).body,

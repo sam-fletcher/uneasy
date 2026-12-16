@@ -143,7 +143,12 @@
 	// (a joiner's payment waits while the play area moves on, and the server answers a stale one with a
 	// 409). The pick is dropped, so the form shows what is really picked.
 	$effect(() => {
-		if (pickedOpponentID != null && !opponents.includes(pickedOpponentID)) pickedOpponentID = null;
+		if (pickedOpponentID != null && !opponents.includes(pickedOpponentID)) {
+			pickedOpponentID = null;
+			// Surrender was ticked for the payment against them, and can't be taken back: not carried
+			// to another.
+			surrender = false;
+		}
 		const note = marginaliaID;
 		if (note != null && !marginaliaAssets.some((a) => a.marginalia.some((m) => m.id === note && !m.is_torn))) {
 			marginaliaID = null;

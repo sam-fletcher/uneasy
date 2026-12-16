@@ -5,6 +5,7 @@ import {
 	joinClosedLine,
 	joinOpponents,
 	joinPaymentsClash,
+	draftIsOnTheTable,
 	nameList,
 	sideLeader,
 	sideLeaderSlot,
@@ -214,5 +215,20 @@ describe('the three choices a bystander has', () => {
 		expect(stay.cost).toBe(
 			'Staying out tells the table you won’t join. You can still join later, while the war lasts.',
 		);
+	});
+});
+
+describe('peace terms that made it to the table', () => {
+	const proposal = { id: 4, proposer_id: 1, terms: 'Old borders.' } as WarStateResponse['open_proposal'];
+
+	it('are spent when the viewer proposed those words, answered or not', () => {
+		expect(draftIsOnTheTable(proposal, 1, 'Old borders.')).toBe(true);
+		expect(draftIsOnTheTable(proposal, 1, ' Old borders.\n')).toBe(true);
+	});
+
+	it('are kept for anyone else, other words, or no proposal', () => {
+		expect(draftIsOnTheTable(proposal, 2, 'Old borders.')).toBe(false);
+		expect(draftIsOnTheTable(proposal, 1, 'New borders.')).toBe(false);
+		expect(draftIsOnTheTable(null, 1, 'Old borders.')).toBe(false);
 	});
 });

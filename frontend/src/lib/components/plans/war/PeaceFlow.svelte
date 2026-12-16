@@ -10,6 +10,7 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import '#lib/components/shared/actionButton.css';
 	import { votePeace, type Player, type WarStateResponse } from '#lib/api/index.js';
+	import { isRefusal } from '#lib/plans/stepError.js';
 
 	type Proposal = NonNullable<WarStateResponse['open_proposal']>;
 
@@ -21,6 +22,7 @@
 		amFullParticipant,
 		waitsOnOlder = false,
 		onChanged,
+		onRefused,
 		setError,
 	}: {
 		proposal: Proposal;
@@ -31,6 +33,8 @@
 		/** An older war pays its cost of battle first, so this war's vote is not open yet. */
 		waitsOnOlder?: boolean;
 		onChanged: () => Promise<void> | void;
+		/** The server turned the vote down: read the war again. */
+		onRefused: () => void;
 		setError: (msg: string) => void;
 	} = $props();
 
@@ -49,6 +53,7 @@
 			await onChanged();
 		} catch (e) {
 			setError(e instanceof Error ? e.message : 'Could not vote.');
+			if (isRefusal(e)) onRefused();
 		} finally {
 			voteBusy = false;
 		}

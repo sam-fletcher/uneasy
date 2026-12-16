@@ -17,6 +17,7 @@
 		type WarStateResponse,
 	} from '#lib/api/index.js';
 	import Chip from '#lib/components/shared/Chip.svelte';
+	import { isRefusal } from '#lib/plans/stepError.js';
 	import { assetsWithIntactMarginalia, ownerUnleveragedAssets } from '../shared';
 	import { warStayOuts, stayOutOfWar } from '#lib/warStayOuts.js';
 	import { joinChoices, joinOpponents, joinClosedLine, joinPaymentsClash, type JoinChoiceID } from '#lib/warText.js';
@@ -30,6 +31,7 @@
 		currentPlayerID = null,
 		begun,
 		onChanged,
+		onRefused,
 		setError,
 	}: {
 		war: WarStateResponse;
@@ -42,6 +44,8 @@
 		/** The war has a row: its delay vote is over, so it is joined only in the cost of battle. */
 		begun: boolean;
 		onChanged: () => Promise<void> | void;
+		/** The server turned the join down: read the war and the assets again. */
+		onRefused: () => void;
 		setError: (msg: string) => void;
 	} = $props();
 
@@ -118,6 +122,7 @@
 			await onChanged();
 		} catch (e) {
 			setError(e instanceof Error ? e.message : 'Could not join war.');
+			if (isRefusal(e)) onRefused();
 		} finally {
 			joinBusy = false;
 		}

@@ -1,0 +1,225 @@
+import { test, expect, request as pwRequest, type Page } from './fixtures';
+import { E2E } from './baseUrl';
+import { cleanupGameAfterEach, stepHeading, visitTable } from './helpers';
+import { flakyAnswers, loseNext, relayNext } from './helpers/lost_answer';
+import * as War from './helpers/make_war';
+
+// A war form on a page that missed the move that beat it: the server turns the move down,
+// and the page must reread and drop what can no longer be sent. Each page here is made
+// deaf to the live events, so only the refusal can bring it up to date.
+
+const track = cleanupGameAfterEach();
+War.closeContextsAfterEach();
+
+/** A dead socket: the page hears nothing after it loads. */
+const DEAF = '.';
+
+async function game(browser: Parameters<typeof War.seedWarGame>[0]) {
+	const g = await War.seedWarGame(browser, { width: 375, height: 812 });
+	track(g.gameID);
+	return g;
+}
+
+async function pageFor(g: War.WarGame, who: War.Who, blind = DEAF): Promise<Page> {
+	const page = await g.ctx[who].newPage();
+	await flakyAnswers(page, blind);
+	await visitTable(page, g.gameID);
+	return page;
+}
+
+async function post(g: War.WarGame, who: War.Who, route: string, data: object) {
+	const res = await g.ctx[who].request.post(`/api/plans/${g.planID}/${route}`, { data });
+	expect(res.status(), `${route} by ${who}: ${await res.text()}`).toBe(200);
+}
+
+/** `who` pays `against` by breaking `asset`, over the API. */
+async function payBreak(g: War.WarGame, who: War.Who, against: War.Who, asset: string, surrender = false) {
+	await post(g, who, 'pay-battle-cost', {
+		opponent_id: g.ids[against],
+		choice: 'break_asset',
+		marginalia_id: (await War.assetNamed(g, asset)).marginalia[0].id,
+		surrender,
+	});
+}
+
+const costForm = (page: Page) => page.getByRole('group', { name: 'Your cost of battle' });
+
+async function fillBreak(page: Page, opponent: string, asset: string) {
+	await costForm(page).getByRole('button', { name: opponent, exact: true }).click();
+	await costForm(page).locator('.card', { hasText: asset }).locator('.m-tap').click();
+}
+
+test('the spoils: an asset another claimant took leaves the pick, and Take goes dead', async ({ browser }) => {
+	const g = await game(browser);
+	// alice alone against bob and carol; everyone ahead of alice pays, then alice surrenders.
+	await War.warAtCostRow(g, { joins: [['carol', 2]], faces: { alice: 2, bob: 3, carol: 1 } });
+	const spare = ['holding', 'resource', 'artifact'];
+	for (let guard = 0; guard < 6 && (await War.frontPayer(g)) !== 'alice'; guard++) {
+		const cost = (await War.warState(g)).outstanding_costs[0];
+		const who = War.WHO.find((w) => g.ids[w] === cost.payer_id)!;
+		const against = War.WHO.find((w) => g.ids[w] === cost.opponent_id)!;
+		await payBreak(g, who, against, `${who}'s ${spare.shift()}`);
+	}
+	await payBreak(g, 'alice', 'bob', "alice's holding", true);
+
+	const bob = await pageFor(g, 'bob');
+	const spoils = bob.locator('.choices-section', { hasText: 'Spoils of war' });
+	const artifact = spoils.locator('.card', { hasText: "alice's artifact" });
+	const take = spoils.getByRole('button', { name: 'Take', exact: true });
+	await artifact.getByRole('checkbox').click();
+	await expect(take).toBeEnabled();
+
+	await post(g, 'carol', 'take-surrender-asset', {
+		surrendered_id: g.ids.alice,
+		asset_id: (await War.assetNamed(g, "alice's artifact")).id,
+	});
+	await relayNext(bob, /take-surrender-asset/);
+	await take.click();
+
+	await expect(bob.getByText('asset does not belong to the surrendered player')).toBeVisible();
+	await expect(artifact).toHaveCount(0);
+	await expect(take).toBeDisabled();
+});
+
+test('a peace vote on terms already turned down: the refusal takes the proposal off the screen', async ({
+	browser,
+}) => {
+	const g = await game(browser);
+	await War.warAtCostRow(g, { joins: [['carol', 1]], faces: { alice: 2, bob: 3, carol: 1 } });
+	await post(g, 'carol', 'propose-peace', { terms: 'The old border.' });
+
+	const alice = await pageFor(g, 'alice');
+	const accept = alice.getByRole('button', { name: 'Accept' });
+	await expect(accept).toBeVisible();
+	await post(g, 'bob', 'vote-peace', {
+		proposal_id: (await War.warState(g)).open_proposal!.id,
+		accepted: false,
+	});
+	await relayNext(alice, /vote-peace/);
+	await accept.click();
+
+	await expect(alice.getByText('proposal is already resolved')).toBeVisible();
+	await expect(alice.getByText('Peace proposal from carol')).toHaveCount(0);
+	await expect(accept).toHaveCount(0);
+});
+
+test('a cost already paid from elsewhere: the refusal takes the payment form away', async ({ browser }) => {
+	const g = await game(browser);
+	await War.warAtCostRow(g, { joins: [['carol', 1]], faces: { alice: 2, bob: 3, carol: 1 } });
+	const carol = await pageFor(g, 'carol');
+	await fillBreak(carol, 'bob', "carol's holding");
+
+	await payBreak(g, 'carol', 'bob', "carol's artifact");
+	await relayNext(carol, /pay-battle-cost/);
+	await costForm(carol).getByRole('button', { name: 'Pay cost' }).click();
+
+	await expect(carol.getByRole('alert')).toContainText('pay their battle cost first');
+	// bob pays next, so she has no form. (The heading is the row state's, which arrives live.)
+	await expect(costForm(carol)).toHaveCount(0);
+});
+
+test('a join into a war that has ended: the refusal takes the way in away', async ({ browser }) => {
+	const g = await game(browser);
+	await War.warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
+	const carol = await pageFor(g, 'carol');
+	const side = carol.getByRole('button', { name: 'Join alice', exact: true });
+	await side.click();
+	await carol
+		.getByRole('group', { name: 'Your payment against bob' })
+		.locator('.card', { hasText: "carol's holding" })
+		.locator('.m-tap')
+		.click();
+	const join = carol.getByRole('button', { name: 'Join alice’s side' });
+	await expect(join).toBeEnabled();
+
+	const payer = await War.frontPayer(g);
+	await payBreak(g, payer, payer === 'bob' ? 'alice' : 'bob', `${payer}'s holding`, true);
+	await relayNext(carol, /join-war/);
+	await join.click();
+
+	// The chips, not the main button: that reads "…" while the request is out.
+	await expect(side).toHaveCount(0);
+});
+
+test('peace terms whose answer was lost are not offered again in a later form', async ({ browser }) => {
+	const g = await game(browser);
+	await War.warAtCostRow(g, { joins: [['carol', 1]], faces: { alice: 2, bob: 3, carol: 1 } });
+	// Deaf to nothing: the war events are how this page learns its proposal landed.
+	const carol = await pageFor(g, 'carol', '(?!)');
+	const form = costForm(carol);
+	const box = carol.getByPlaceholder('Describe the terms you propose…');
+	await form.getByRole('button', { name: 'Propose peace' }).click();
+	await box.fill('The old border.');
+	await loseNext(carol, /propose-peace/);
+	await form.getByRole('button', { name: 'Propose peace' }).last().click();
+	await expect(carol.getByText('Peace proposal from carol')).toBeVisible();
+
+	await post(g, 'bob', 'vote-peace', {
+		proposal_id: (await War.warState(g)).open_proposal!.id,
+		accepted: false,
+	});
+	await expect(stepHeading(carol)).toContainText('Pay the cost of battle');
+	await form.getByRole('button', { name: 'Propose peace' }).click();
+	await expect(box).toHaveValue('');
+});
+
+test('a new aim that has been destroyed: the refusal reloads what is offered', async ({ browser }) => {
+	const seeder = await pwRequest.newContext({ baseURL: E2E });
+	const seed = await (
+		await seeder.post('/api/dev/seed', {
+			data: { phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 1 },
+		})
+	).json();
+	const gameID: number = seed.game_id;
+	track(gameID);
+	const bobID: number = seed.players[1].id;
+	const context = await browser.newContext({ baseURL: E2E, viewport: { width: 375, height: 900 } });
+	await context.request.post('/api/dev/login?username=alice');
+	const { assets } = (await (await context.request.get(`/api/tables/${gameID}/assets`)).json()) as {
+		assets: { id: number; owner_id: number; asset_type: string }[];
+	};
+	const artifact = assets.find((a) => a.owner_id === bobID && a.asset_type === 'artifact')!;
+	const scene = await context.request.post(`/api/tables/${gameID}/scenes`, {
+		data: { situation: 'A quiet moment.', location_custom: 'The Orangery', time_elapsed: 'days', present_peer_ids: [] },
+	});
+	expect(scene.status(), await scene.text()).toBe(201);
+	await context.request.post(`/api/tables/${gameID}/end-scene`, { data: { record_line: 'The scene closes.' } });
+	const prepared = await context.request.post(`/api/tables/${gameID}/prepare-plan`, {
+		data: { plan_type: 'spread_rumors', target_asset_id: artifact.id, preparation_notes: 'A debt was never paid.' },
+	});
+	expect(prepared.status(), await prepared.text()).toBe(201);
+	const { plan } = await prepared.json();
+	const tear = (assetID: number) =>
+		seeder.post('/api/dev/tear-marginalia', { data: { asset_id: assetID, position: 1, player_id: bobID } });
+	await tear(artifact.id);
+	await context.request.post('/api/dev/advance-row', { data: { game_id: gameID, advance_to: plan.row_number } });
+	await context.request.post(`/api/plans/${plan.id}/resolve`);
+
+	const alice = await context.newPage();
+	await flakyAnswers(alice, DEAF);
+	await visitTable(alice, gameID);
+	const panel = alice.locator('.reaim');
+	const card = panel.locator('.card', { hasText: "carol's artifact" });
+	const reaim = alice.getByRole('button', { name: 'Re-aim this plan' });
+	await card.getByRole('checkbox').click();
+	await expect(reaim).toBeEnabled();
+
+	const { options } = (await (await context.request.get(`/api/plans/${plan.id}/reaim`)).json()) as {
+		options: { target_asset_id: number }[];
+	};
+	const carols = (await (await context.request.get(`/api/tables/${gameID}/assets`)).json()).assets as {
+		id: number;
+		name: string;
+	}[];
+	const picked = carols.find((a) => a.name === "carol's artifact")!;
+	expect(options.map((o) => o.target_asset_id)).toContain(picked.id);
+	await tear(picked.id);
+	await relayNext(alice, /reaim/);
+	await reaim.click();
+
+	await expect(alice.getByText('that is not a valid new target for this plan')).toBeVisible();
+	await expect(card).toHaveCount(0);
+	await expect(reaim).toBeDisabled();
+	await context.close();
+	await seeder.dispose();
+});
