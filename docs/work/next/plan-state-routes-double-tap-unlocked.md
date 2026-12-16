@@ -37,8 +37,8 @@ asset and then changes it takes the lock and reads the row from it.
   `srCommitTakeConsent`), run `ApplyChoice` and the save in `updatePlanLocked`, re-check on the locked row and
   refuse a choice already made with a 409 (`errChoiceAlreadyMade`). A make-choice is also refused while a take
   request waits for its owner, and an Agree on a plan whose choice is already made lapses the request, so a game
-  left in that state frees the row. The refusal still closes a plan that owes nothing (`autoCompleteIfDone`), so a retry
-  heals a server stop between the save and the close. A duel counts as made only when its phase is `done`: an
+  left in that state frees the row. (That refusal also closed a plan that owed nothing, as a
+  repair, until every move closed in its own transaction.) A duel counts as made only when its phase is `done`: an
   empty claim sets `ChoiceSubmitted` with nothing decided. `broadcast_after_commit_test.go` now also refuses a
   captured `*Queries`, `*Store` or pool inside a transaction closure.
 
@@ -74,9 +74,7 @@ asset and then changes it takes the lock and reads the row from it.
   from the plan's state (`autoCompletes`) before it reads the roll, so a move that leaves the plan open no longer
   spends a query on the roll under the lock. Order of events changed: a closed Make Introductions move sends one
   row state (not two), and a Complete's wrap line now reads before the lines of the plan the close starts next
-  (only an Explosive Finale's row 13 starts a plan straight off a close). `autoCompleteIfDone` stays, as the repair for
-  plans already stranded. **Left of step 1:** `maybeAutoComplete`'s callers, which are steps 4
-  and 5 (the allowlist says which step each belongs to).
+  (only an Explosive Finale's row 13 starts a plan straight off a close).
 
 - **Spread Propaganda and Spread Rumors (step 2, `claude/propaganda-rumors-one-save-989d9a`):** every route of
   both plans now saves in one locked move, and `withAutoComplete` is gone. The routes this step moved make every
@@ -132,10 +130,11 @@ are listed in `plan_saves_guard_test.go`, each with its step.
 
 1. **Closing in the same transaction (PR 2): done.** PR 2a (above) did the close inside `updatePlanLocked`, the
    roll's settling and the last duel bout; PR 2b did `CompletePlan`, Make Introductions' mar and marginalia routes
-   and Spread Rumors' lapse tail (above). `autoCompleteIfDone` stays, as the repair for plans already stranded at
-   the deploy. The callers that stay on `maybeAutoComplete`/`finalizePlanResolution`, with their step, are the
-   allowlist in `plan_closers_guard_test.go`; no route that saves and then closes is left on it. "Make War's tally"
-   closes a war, not a plan: it is step 6.
+   and Spread Rumors' lapse tail (above). `autoCompleteIfDone`, the repair a refused
+   choice made for a plan stranded before, is gone with `maybeAutoComplete` and `finalizePlanResolution`: every move
+   closes in its own transaction, and no production game was past row 1 to hold a stranded plan. The closers left in
+   `plan_closers_guard_test.go` are closes that are one step by design. "Make War's tally" closes a war, not a plan:
+   it is step 6.
 2. **Spread Propaganda and Spread Rumors: done** (above). Left as they are: `break-target`, `hide-source` and
    `sr-forfeit-step` check the actor before their lock (only the rumor's subject changing hands in that instant
    would matter).
@@ -173,15 +172,13 @@ Each unlocked read of `planRollIsMar` before a lock is the same shape: read it o
   (`abandoned-moves-hold-the-database-pool.md`).
 - **Left alone:** the `PlanHandler` and `ApplyChoice` signatures, the routes already locked, the client busy
   flags (Tear, Hide, Reveal and Skip return early on a flag of their own, so what overlaps is two different
-  forms, a second tab or a reload; the guard has to be the server's), `finalizePlanResolution`'s conditional
-  close (a backstop until the closers move), the early unlocked checks that only answer sooner, and Make War's
+  forms, a second tab or a reload; the guard has to be the server's), the close's conditional
+  store (a backstop behind the lock), the early unlocked checks that only answer sooner, and Make War's
   war-lock paths.
 
 ## Closing a plan, today
 
-Two requests that each land the last step both reached `autoCompleteIfDone`, both read the plan as resolving
-and both closed it ("resolved" posted twice). `finalizePlanResolution` now closes with a conditional update
-(`SetPlanResultIfResolving`) and says whether it did, so the loser announces nothing. The other closers
-(`resolvePlan` called directly by Host Festivity, Make War, the fizzled re-aims and Liaise) still close
-unconditionally; each is inside a locked or single-actor step today,
-so none is known to double-close.
+A move closes its plan inside its own transaction, under the plan lock, with a conditional update
+(`SetPlanResultIfResolving`, `storeCloseInTx`), so a second close announces nothing. The other closers
+(`resolvePlan` called directly by Host Festivity, Make War and the fizzled re-aims, and Liaise's own) still close
+unconditionally; each is inside a locked or single-actor step today, so none is known to double-close.
