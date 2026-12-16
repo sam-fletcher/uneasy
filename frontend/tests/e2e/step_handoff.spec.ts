@@ -714,7 +714,14 @@ for (const afterFirstTake of [false, true]) {
 				await route.fallback();
 			});
 		}
-		await visitTable(page, g.gameID);
+		if (afterFirstTake) {
+			// The panel's first read is held until the first take is in, so the table is not meant to finish
+			// drawing yet (visitTable waits for every read); the checkbox below is what is waited for.
+			// eslint-disable-next-line no-restricted-syntax -- a read held on purpose: visitTable would wait for it
+			await page.goto(`/table/${g.gameID}`);
+		} else {
+			await visitTable(page, g.gameID);
+		}
 		await page.locator('.card', { hasText: "alice's artifact" }).getByRole('checkbox').click();
 		const take = page.getByRole('button', { name: 'Take', exact: true });
 		await expect(take).toBeEnabled();
