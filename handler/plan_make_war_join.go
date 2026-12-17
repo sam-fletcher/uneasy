@@ -16,6 +16,10 @@ package handler
 // joiner's break can never land inside a duel or a festivity. An open peace
 // proposal doesn't close the window (the joiner then votes with the rest).
 //
+// Either way a joiner needs a live asset for each opponent on the other side (owner,
+// 2026-12-17; RULINGS, Make War), so that joining can't leave them owing what they have
+// nothing to pay with.
+//
 // Outsiders never hold the step: the cost of battle ends when its payers have
 // paid, and an outsider who hasn't joined by then waits for the next row.
 
@@ -78,6 +82,19 @@ func mwJoinClosedMessage(plan *dbgen.Plan, game dbgen.Game, owes bool) string {
 	}
 	return fmt.Sprintf("a war under way can only be joined in the cost of battle at the start of a row: "+
 		"you can join at the start of row %d", row)
+}
+
+// msgTooFewAssetsToJoin refuses a joiner who owns too few assets for the side. WarJoin.svelte
+// says the same in place of that side's join control (war state's short_to_join).
+const msgTooFewAssetsToJoin = "You need an asset left for each opponent to join this side."
+
+// mwJoinOpponentIDs are the players playerID would owe the cost of battle to on that side.
+func mwJoinOpponentIDs(snap mwWarSnapshot, playerID int64, side int16) []int64 {
+	return gamepkg.ActiveOpponents(
+		playerID,
+		gamepkg.MergeSides(snap.Sides, map[int64]int16{playerID: side}),
+		snap.Surrendered,
+	)
 }
 
 const (
@@ -252,12 +269,7 @@ func mwJoinInTx(
 		}
 	}
 
-	opponents := gamepkg.ActiveOpponents(
-		player.ID,
-		gamepkg.MergeSides(snap.Sides, map[int64]int16{player.ID: side}),
-		snap.Surrendered,
-	)
-	ordered, status, msg := mwOrderJoinPayments(given, opponents)
+	ordered, status, msg := mwOrderJoinPayments(given, mwJoinOpponentIDs(snap, player.ID, side))
 	if status != 0 {
 		return nil, dbgen.Game{}, mwJoinRefusalError{status, msg}
 	}
@@ -384,6 +396,14 @@ func mwJoinDuringDelayVote(
 		game, err := q.GetGameByID(ctx, plan.GameID)
 		if err != nil {
 			return fmt.Errorf("load game: %w", err)
+		}
+		snap, err := mwSnapshotWar(ctx, q, current)
+		if err != nil {
+			return fmt.Errorf("load participants: %w", err)
+		}
+		opponents := len(mwJoinOpponentIDs(snap, player.ID, side))
+		if status, msg := mwCheckAssetsToJoin(ctx, q, player.ID, 0, opponents); status != 0 {
+			return httpErr(status, msg)
 		}
 		rows, err := q.JoinWarParticipant(ctx, dbgen.JoinWarParticipantParams{
 			WarID: war.ID, PlayerID: player.ID, Side: side, JoinedAtRow: game.CurrentRow,
@@ -524,6 +544,22 @@ func mwValidateJoinPayments(
 			}
 			leveraged[p.AssetID1], leveraged[p.AssetID2] = true, true
 		}
+	}
+	// One payment per opponent, so this also refuses a joiner who was short before paying.
+	return mwCheckAssetsToJoin(ctx, q, playerID, len(destroyed), len(payments))
+}
+
+// mwCheckAssetsToJoin refuses a joiner with fewer live assets than the side has opponents,
+// leaving out the ones their entry payments destroy. A non-zero status is the HTTP error.
+func mwCheckAssetsToJoin(
+	ctx context.Context, q *dbgen.Queries, playerID int64, destroyed, opponents int,
+) (status int, msg string) {
+	live, err := mwLiveAssets(ctx, q, playerID)
+	if err != nil {
+		return failedStatus(ctx, "could not load assets", err), "could not load assets"
+	}
+	if len(live)-destroyed < opponents {
+		return http.StatusConflict, msgTooFewAssetsToJoin
 	}
 	return 0, ""
 }

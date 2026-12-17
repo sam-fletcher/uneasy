@@ -53,6 +53,7 @@ const ended = {
 	outstanding_costs: [],
 	open_claims: [{ id: 1, surrendered_id: 2, claimant_id: 1 }],
 	join_open: false,
+	short_to_join: [],
 	next_join_row: 5,
 } as unknown as WarStateResponse;
 

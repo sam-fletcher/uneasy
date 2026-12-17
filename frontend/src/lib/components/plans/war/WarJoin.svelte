@@ -65,11 +65,13 @@
 	const picked = $derived(pick ?? (stayedOut ? 'stay' : null));
 	const chosen = $derived(choices.find((c) => c.id === picked) ?? null);
 	const settledOut = $derived(picked === 'stay' && stayedOut);
+	// The server says who owns too few assets for a side; picking it says why in place of the way in.
+	const short = $derived(war.short_to_join.some((s) => s.player_id === currentPlayerID && s.side === chosen?.side));
 
 	// Joining in the cost of battle is paying it: one payment against each opponent,
 	// built here (not inside the forms, which an {#if} can unmount) and sent with the join.
 	let selections = $state<Record<number, BattleSubmission | null>>({});
-	const paying = $derived(begun && war.join_open && chosen?.side != null);
+	const paying = $derived(begun && war.join_open && chosen?.side != null && !short);
 	const payAgainst = $derived(chosen?.side != null && paying ? joinOpponents(war, chosen.side) : []);
 	const myMarginaliaAssets = $derived(assetsWithIntactMarginalia(assets, currentPlayerID));
 	const myUnleveraged = $derived(ownerUnleveragedAssets(assets, currentPlayerID));
@@ -153,6 +155,9 @@
 	{:else if chosen}
 		{#if settledOut}
 			<p class="join-cost">You’re staying out of this war. You can still join while it lasts.</p>
+		{:else if short}
+			<!-- RULINGS, Make War (owner, 2026-12-17); the server's refusal says the same. -->
+			<p class="join-cost">You need an asset left for each opponent to join this side.</p>
 		{:else}
 			<p class="join-cost"><SlotText text={chosen.cost} {players} /></p>
 			{#each payAgainst as opp (opp)}

@@ -9,6 +9,7 @@ One list, so a rules-fidelity review can see them together. Each is explained ab
 - Spread Propaganda's "keep your head down" and counter-propaganda are capped at one.
 - Host Festivity's turn-order insisting isn't built.
 - Joining a war under way is limited to the cost of battle; the book says alliances form at any time.
+- A player joins a war's side only with an asset for each opponent on it; the book leaves joining to the player's discretion (p.49) (owner, 2026-12-17).
 - A main character changes in scenes and the plan step, not during a plan's resolution, which the book also allows.
 - Nothing holds the focus player to a resolved plan's follow prompt: it's shown as a scene idea, and the scene stores none (p.5, step 3; p.6).
 - The focus player writes the scene's situation alone, in a required field before the scene begins; the book has it described with the other players' input (p.6, step 3). They can still offer it in chat while the watchers' copy shows the field as it's typed.

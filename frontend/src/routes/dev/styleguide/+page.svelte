@@ -286,6 +286,7 @@
 		open_proposal: null,
 		open_claims: [],
 		join_open: true,
+		short_to_join: [],
 		next_join_row: 7,
 		participants: [
 			{ player_id: 3, side: 1, joined_at_row: 4, surrendered_at_row: null },

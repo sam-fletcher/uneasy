@@ -99,9 +99,51 @@ type WarStateResponse struct {
 	// this row (an open peace proposal included). The join handler refuses
 	// otherwise, off the same function (mwJoinWindowOpen).
 	JoinOpen bool `json:"join_open"`
+	// ShortToJoin is who outside the war can't join which side for lack of assets.
+	ShortToJoin []warShortToJoin `json:"short_to_join"`
 	// NextJoinRow is the row whose cost of battle they can next join in, for the
 	// line that says when. Null when the record has no such row left.
 	NextJoinRow *int16 `json:"next_join_row"`
+}
+
+// warShortToJoin is a player outside a war who owns too few assets to join that side.
+type warShortToJoin struct {
+	PlayerID int64 `json:"player_id"`
+	Side     int16 `json:"side"`
+}
+
+// mwShortToJoin lists each (outsider, side) the join would refuse whatever they paid: fewer
+// live assets than the side has opponents (RULINGS, Make War, owner 2026-12-17).
+func mwShortToJoin(
+	ctx context.Context, q *dbgen.Queries, war dbgen.War, snap mwWarSnapshot,
+) ([]warShortToJoin, error) {
+	out := []warShortToJoin{} // JSON [], not null
+	if war.Status != warStatusActive {
+		return out, nil
+	}
+	players, err := q.GetPlayersByGame(ctx, war.GameID)
+	if err != nil {
+		return nil, err
+	}
+	assets, err := q.ListAssetsByGame(ctx, war.GameID)
+	if err != nil {
+		return nil, err
+	}
+	live := map[int64]int{}
+	for _, a := range assets {
+		live[a.OwnerID]++
+	}
+	for _, p := range players {
+		if _, in := snap.Sides[p.ID]; in {
+			continue
+		}
+		for _, side := range []int16{gamepkg.WarSideDeclarer, gamepkg.WarSideEnemy} {
+			if live[p.ID] < len(mwJoinOpponentIDs(snap, p.ID, side)) {
+				out = append(out, warShortToJoin{PlayerID: p.ID, Side: side})
+			}
+		}
+	}
+	return out, nil
 }
 
 // warOpenClaimInfos is the wire form of a war's open surrender claims.
@@ -327,6 +369,11 @@ func buildWarState(
 			return WarStateResponse{}, err
 		}
 	}
+	shortToJoin, err := mwShortToJoin(ctx, q, war, snap)
+	if err != nil {
+		return WarStateResponse{}, err
+	}
+
 	var nextJoinRow *int16
 	switch {
 	case war.Status == warStatusActive && len(missing) > 0 && !joinOpen:
@@ -357,6 +404,7 @@ func buildWarState(
 		OpenProposal:     openProposal,
 		OpenClaims:       claimInfos,
 		JoinOpen:         joinOpen,
+		ShortToJoin:      shortToJoin,
 		NextJoinRow:      nextJoinRow,
 	}, nil
 }
