@@ -95,13 +95,16 @@ test:
 # database or names the dev database `uneasy`, before any test runs
 # (scripts/check_test_database_url.py, tested by `make test-tooling`).
 #
-# `-timeout 30m` is headroom, not a target: the `handler` package takes about
+# `-timeout 20m` is headroom, not a target: the `handler` package takes about
 # nine minutes, and on a loaded machine it went past go test's ten-minute
-# default twice on 2026-12-02.
+# default twice on 2026-12-02. It must stay well under the `integration` job's
+# `timeout-minutes: 30` in .github/workflows/ci.yml: the limit is per package,
+# the job also spends minutes before that package starts, and when GitHub kills
+# the job first, Go never prints which test hung (#534, at 30m both).
 test-integration:
 	TEST_DATABASE_URL=$(TEST_DATABASE_URL) python3 scripts/check_test_database_url.py
 	TEST_DATABASE_URL=$(TEST_DATABASE_URL) \
-		go test -tags=integration -count=1 -timeout 30m -p 1 ./...
+		go test -tags=integration -count=1 -timeout 20m -p 1 ./...
 
 # Run a single integration test (or matching pattern) in one package.
 # Usage: make test-integration-run RUN=TestFoo PKG=./handler/...
@@ -110,7 +113,7 @@ test-integration-run:
 	@test -n "$(RUN)" || (echo "RUN=<test name or regex> required" && exit 1)
 	TEST_DATABASE_URL=$(TEST_DATABASE_URL) python3 scripts/check_test_database_url.py
 	TEST_DATABASE_URL=$(TEST_DATABASE_URL) \
-		go test -tags=integration -count=1 -timeout 30m -run '$(RUN)' -v $(PKG)
+		go test -tags=integration -count=1 -timeout 20m -run '$(RUN)' -v $(PKG)
 
 # golangci-lint is pinned, and installed from the project's own release binaries
 # rather than from a package manager. Upstream's install docs warn that

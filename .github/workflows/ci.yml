@@ -141,6 +141,8 @@ jobs:
   # fits in `lint` finishes while this is still running.
   integration:
     runs-on: ubuntu-latest
+    # Keep well above the `go test -timeout` in the Makefile, or a hung test
+    # ends the job before Go can name it.
     timeout-minutes: 30
 
     services:
