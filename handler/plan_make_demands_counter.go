@@ -323,20 +323,8 @@ func mdPlaceCounterDemand(
 	if err != nil {
 		return nil, err
 	}
-	// The counter took the target's place, moving it and every later plan on the row down
-	// one. Each is sent again, as the held counter's preparation sends the plan it moved:
-	// an open page would otherwise hold two plans at one place and list the counter after
-	// its target.
-	onRow, err := tx.Q.ListPlansByRow(ctx, dbgen.ListPlansByRowParams{
-		GameID: counter.GameID, RowNumber: counter.RowNumber,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("read the plans moved down the row: %w", err)
-	}
-	for _, p := range onRow {
-		if p.RowOrder > counter.RowOrder {
-			broadcastEvent(ctx, tx.Manager, p.GameID, model.EventPlanPrepared, model.PlanPayload{Plan: p})
-		}
+	if err := announceMovedDown(ctx, tx, counter); err != nil {
+		return nil, err
 	}
 	announceCounterDemand(ctx, tx, counter)
 	broadcastEvent(ctx, tx.Manager, demand.GameID, demandEventCounterPlaced, map[string]any{
