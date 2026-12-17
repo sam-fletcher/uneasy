@@ -19,7 +19,7 @@ finds about 690 lines in 68 files (the first tally, at the PR's first version, w
 `asset_peek`, `table_shell`, `host_festivity`, `chronicle_histories`, `scenes`,
 `plan_rows`, `help_marks`, `finished_lines`, `rankings_sheet`, `tones_*`,
 `seen_across_devices`, `lost_connection`, `connection_notice`, `prologue_copy`,
-`seek_answers`, `claim_sheet_words` (two checks, lines 45 and 65), `chat_jump_lands`, `shake_up_title`, `shake_up_reconnect`, `views_reconnect` (landed on `main` after the tally), the rest of `propose_decree` (its carol check was fixed in the
+`seek_answers`, `claim_sheet_words` (two checks, lines 45 and 65), `shake_up_title`, `shake_up_reconnect`, `views_reconnect` (landed on `main` after the tally), the rest of `propose_decree` (its carol check was fixed in the
 PR) and the rest of `make_war`, `make_demands`, `propose_duel` and `shake_up`
 outside the lines the PR names.
 
