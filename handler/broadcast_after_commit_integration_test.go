@@ -1164,7 +1164,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	// precede.
 	want["make_war vote-peace (the last accept)"] = []string{model.EventWarPeaceVote, post, model.EventWarEnded,
 		post, model.EventTreatyAgreed, rowState}
-	want["make_war take-surrender-asset"] = []string{grant, model.EventWarAssetSeized, post, rowState}
+	want["make_war take-surrender-asset"] = []string{model.EventAssetTaken, grant, model.EventWarAssetSeized, post,
+		rowState}
 	want["exchange_courtiers reaim"] = []string{post, model.EventPlanChoiceApplied, rowState}
 	cases = append(cases, makeDemandsHeldCases()...)
 	cases = append(cases, prepareHeldCases()...)

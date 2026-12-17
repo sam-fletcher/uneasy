@@ -581,13 +581,13 @@ func mwTakeSurrenderInTx(
 		return httpErr(http.StatusConflict, "asset is destroyed")
 	}
 
-	if _, err := takeLockedAssetWrites(ctx, q, asset, player.ID); err != nil {
+	taken, err := takeLockedAssetWrites(ctx, q, asset, player.ID)
+	if err != nil {
 		return failedErr(ctx, "could not seize the asset", err)
 	}
-	// Seizing the asset lets the claimant learn its secrets (the war.seized event
-	// below is bespoke, so the visibility is broadcast directly rather than through
-	// takeAssetEffect's asset.taken path).
-	announceSecretGrant(ctx, tx.Manager, plan.GameID, asset.ID, player.ID)
+	// asset.taken and the secret grant, as for every change of hands: war.asset_seized
+	// below makes a page reread the war, not the assets.
+	announceTake(ctx, tx.Manager, plan.GameID, asset.ID, taken, surrenderedID, player.ID)
 	if err := q.FulfillSurrenderClaim(ctx, dbgen.FulfillSurrenderClaimParams{
 		ID: claim.ID, AssetID: &asset.ID,
 	}); err != nil {
