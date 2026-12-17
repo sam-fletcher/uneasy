@@ -3,6 +3,8 @@ title: "A late read-ahead answer is written without the ended-war check while a 
 order: 343
 ---
 
+**Rare:** needs the older of two read-aheads to answer while the newer wait still holds, with a war just over.
+
 Found reviewing #506. `waitFor` in `lib/handOff.ts` writes a read ahead's answer even after the
 hand-off has let go or moved to a newer wait (so the screen gets the wars it was promised), and the
 write the page hands it (`useReadAhead` in `MainEventView.svelte`) calls `landRead({ apply })` with no

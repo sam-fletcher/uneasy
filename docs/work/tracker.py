@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Print the work tracker, or check that its files are well formed.
 
-The tracker is one file per item (docs/work/next/), one per open owner
+The tracker is one file per item (docs/work/next/, or docs/work/later/ for a rare
+fault that isn't queued), one per open owner
 question (docs/work/questions/) and one per coordinator hand-over waiting to be
 taken over (docs/work/coord/), so parallel PRs never edit the same file. This
 script assembles the overview a single TRACKER.md used to give.
@@ -162,10 +163,10 @@ def load(folder, required, legacy=frozenset(), legacy_exempt=()):
         # shape is checked, to catch a pointer that could never have existed.
         for key in ("after", "blocked"):
             target = fields.get(key)
-            if target and not (target.startswith(("next/", "questions/"))
+            if target and not (target.startswith(("next/", "later/", "questions/"))
                                and target.endswith(".md")):
                 problems.append(
-                    f"{rel}: '{key}' must name next/<item>.md or "
+                    f"{rel}: '{key}' must name next/<item>.md, later/<item>.md or "
                     f"questions/<question>.md, not {target}")
         items.append((rel, fields))
     return items, problems
@@ -173,9 +174,10 @@ def load(folder, required, legacy=frozenset(), legacy_exempt=()):
 
 def main():
     next_items, p1 = load("next", ("title", "order"))
+    later_items, p3 = load("later", ("title", "order"))
     questions, p2 = load("questions", ("title", "checked"),
                          legacy=LEGACY_QUESTIONS, legacy_exempt=("checked",))
-    problems = p1 + p2
+    problems = p1 + p2 + p3
     handovers = []
     if (WORK / "TRACKER.md").exists():
         problems.append(
@@ -216,6 +218,9 @@ def main():
                 break
         print(f"  {f.get('order', '?'):>4}  {f.get('title', rel)}{extra}")
         print(f"        {rel}")
+    print(f"\nLater (rare faults, not queued): {len(later_items)}")
+    if later_items:
+        print("  list them: grep '^title:' docs/work/later/*.md")
     print("\nWaiting on the owner:")
     for rel, f in questions:
         print(f"  - {f.get('title', rel)}")

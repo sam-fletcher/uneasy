@@ -3,6 +3,8 @@ title: "A Shake-Up that fails to begin after row 13 leaves the game stuck for go
 order: 306
 ---
 
+**Rare:** needs a database failure, or the server stopping (a crash or a deploy), at one moment.
+
 The turn's end past row 13 advances the row on its own statement and only then calls `BeginShakeUp`
 (`finishRowAdvance`, [handler/turn.go](../../../handler/turn.go)). If `BeginShakeUp` fails, the game is left on
 row 14, still in the main event, and no turn can end again: the next player can set a scene (its log line is

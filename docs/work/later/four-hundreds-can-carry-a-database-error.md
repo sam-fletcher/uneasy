@@ -3,6 +3,8 @@ title: "Stop a refusal carrying a database error's text"
 order: 321
 ---
 
+**Rare:** needs a database failure.
+
 The 500 answers no longer carry an error's text (`server_error_guard_test.go`
 holds them to it). Four routes still turn an error that can be a database error
 into a 4xx whose body is that error's text, which the client shows the player

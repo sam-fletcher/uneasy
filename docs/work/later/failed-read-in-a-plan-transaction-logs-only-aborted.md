@@ -3,6 +3,8 @@ title: "A read that fails and is dropped inside a plan step's transaction leaves
 order: 345
 ---
 
+**Rare:** needs a database failure.
+
 Inside a transaction, a failed query puts Postgres in the aborted state: every
 later statement fails with `current transaction is aborted, commands ignored
 until end of transaction block` (SQLSTATE 25P02). When code drops the failed

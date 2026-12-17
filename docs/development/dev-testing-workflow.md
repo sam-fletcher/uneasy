@@ -184,7 +184,7 @@ layout change does across many plans, shoot the same games with both builds:
   snap) and a list of the seeded games keep the two runs on the same games. The
   other plans' pre-roll and make or mar states come from `cmd/plandriver setup`,
   the plan's own cast-roll route and `force-roll`. Move the spec out of
-  `tests/e2e/` before your final full e2e run, and stage files by name.
+  `tests/e2e/` before your last spec runs, and stage files by name.
 - **The Play pane scrolls inside the shell,** so `fullPage: true` cuts it at the
   tab bar. In `snap`, find the scrolling ancestor of `.plan-panel`, grow the
   viewport by its `scrollHeight - clientHeight`, shoot, then restore it.

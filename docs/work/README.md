@@ -15,6 +15,7 @@ private and lives outside the repo (see the private CLAUDE.md).
 | Folder | One file per | Front matter |
 |---|---|---|
 | [next/](next/) | piece of work still to do | `title`, `order`; optional `after:` or `blocked:` naming another file (once that file is deleted, `make tracker` shows the pointer as done) |
+| `later/` | rare fault kept but not queued ("What earns an item"). `make tracker` prints only the count and how to list them. Absent when empty | as `next/` |
 | [questions/](questions/) | question waiting on the owner | `title`, `checked` (see below) |
 | `coord/` | coordinator's hand-over on one topic, until the next coordinator on that topic takes it over; named `<date>-<topic>.md`. Often empty, and then absent: git keeps no empty folder | `title`, naming the topic |
 
@@ -38,7 +39,7 @@ the same lines.
 
 **The rules that keep it conflict-free:**
 
-- **Finishing an item:** delete its file in your PR. Partly done: edit only
+- **Finishing an item** (in `next/` or `later/`): delete its file in your PR. Partly done: edit only
   that file.
 - **New item or question:** add a new file with a short, specific slug.
   Never append to someone else's file.
@@ -56,32 +57,49 @@ the same lines.
 The repo is public: keep rulebook quotes short (`CLAUDE.md` has the rule),
 and copy nothing in from the private folder.
 
+## How likely a fault is
+
+Reviews (`review-pr` §3), the tracker and stability planning sort by these:
+
+- **everyday:** ordinary play, no special timing;
+- **occasional:** one phone asleep, slow or dropped (slow answers and failed
+  requests together are one bad connection); a second tap on a control that
+  looks tappable; a tab still open on old code after a deploy; or players
+  asked for the same thing (a vote, Ready, a sealed pick) answering within
+  moments of each other, since one prompt causes both;
+- **rare:** two unrelated things within the same moment (two players doing
+  unrelated things at once), a database failure, or the server stopping
+  mid-move (a crash, or a deploy at that moment).
+
 ## What earns an item
 
-A finding gets a file in `next/` when at least one of these is true:
+Where a finding goes:
 
-- a player could realistically meet it. Phones that sleep, slow connections, two
-  taps and two players at once are all ordinary play;
-- it can lose, leak or wrongly change something, or leave a game stuck, however
-  rarely;
-- it would mislead the next person to work there: a check that can't fail, a
-  comment that says the wrong thing.
+- **`next/`:** a player could meet it at the everyday or occasional level; or it
+  leaks a secret (hidden information, or a credential such as a session token or
+  password), however rarely, so it can't drop out of view; or it would mislead
+  the next person to work there (a check that can't fail, a comment that says
+  the wrong thing);
+- **`later/`:** it is rare, and it leaves a game stuck, or loses or leaks
+  something else (a wrongly changed move or asset is a loss);
+- **no file:** any other rare fault gets a line in the PR that found it.
 
-Search `next/` first: if an item already covers the same cause, don't file a
-second. A finding that earns no file gets a line in the PR that found it, naming
+Search `next/` and `later/` first: if an item already covers the same cause,
+don't file a second. A finding that earns no file gets a line in the PR, naming
 the item that covers it if there is one.
 
-The reason: in three days in December 2026 the list went from 19 items to 36,
-many of them found by reading the code, not by anyone playing. A list that long
-hides what matters.
+The reasons: in three days in December 2026 the list went from 19 items to 36,
+many found by reading the code rather than by playing. Then a bar that counted a
+stuck or lost move however rarely sent the stability work of 14–16 December
+mostly into faults needing two players' taps at one instant, a database failure
+or a crash (owner, 2026-12-17).
 
 ## A work session's record is its PR
 
 Work sessions used to commit a hand-over note to `notes/`. Nothing read one
 after its PR merged, and its sections repeated the PR body, so the PR body
 is now the record (the `pr` skill gives its sections). What a session
-noticed and didn't fix becomes an item in `next/` if it earns one (above), so it
-gets picked up.
+noticed and didn't fix becomes a file in `next/` or `later/` if it earns one (above).
 
 A coordinator's hand-over is different: the next coordinator on the same
 topic reads it. It goes in `coord/<date>-<topic>.md` with the topic in its

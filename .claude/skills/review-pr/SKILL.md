@@ -12,8 +12,8 @@ and feel.
 
 ## 1. Gather
 
-- `gh pr view <n> --json title,body,headRefName,commits,files` and
-  `gh pr diff <n>`.
+- `gh pr view <n> --json title,body,headRefName,commits,files`. Read
+  `gh pr diff <n>` only when reviewing inline (§3).
 - **The brief** you gave the session (in this conversation, or the tracker
   item it came from). It's the spec this PR is judged against. If there is none — the
   owner asked you to review a PR from elsewhere — skip the Brief axis and
@@ -21,8 +21,7 @@ and feel.
 - **The PR body.** It is the session's whole record: the `pr` skill's
   template says which section holds what (verification detail sits in
   Evidence's `<details>` block; findings filed and open questions in For the
-  owner). A PR opened before notes were retired may still carry a
-  `docs/work/notes/<branch>.md`; read it as part of the body.
+  owner).
 
 ## 2. Pre-checks
 
@@ -49,17 +48,17 @@ section:
 
 Then the judgement checks:
 
-- **The e2e specs covering what it touched were run.** CI runs no e2e, so
-  a spec the PR didn't run breaks unnoticed until the nightly run. #154
-  and #156 each did, caught days later in #172. Check the PR's Evidence
-  names the specs the e2e section lists. Each `NONE` entry is checked by
-  hand (some files, like `/dev/styleguide`, have no spec).
+- **The e2e specs covering what it touched were run.** CI runs no e2e.
+  Check the PR's Evidence names the specs the e2e section lists. Each `NONE`
+  entry is checked by hand (some files, like `/dev/styleguide`, have no
+  spec). A session runs only those: you run the full browser suite once per
+  batch of PRs, on the final combined code (it also runs nightly).
 - **The PR body** has every `pr` skill section, with Evidence before and
   after, and says what wasn't verified.
 - **Commits** follow the `commit` skill: logical, and real decisions carry
   their reason.
-- **Tracker:** the item's file in `docs/work/next/` is deleted or updated,
-  each owner question and each finding that earns an item has its own
+- **Tracker:** the item's file in `docs/work/next/` or `later/` is deleted
+  or updated, each owner question and each finding that earns an item has its own
   file, For the owner names every one, and the PR edits no other entry's
   file (that would bring back the shared-file conflicts). Read its
   FLAG lines: an edit to another entry's file is fine only when this PR's
@@ -79,8 +78,9 @@ reviewer per axis once used 270–455K tokens a PR), so:
 - **Small settled code builds: review inline.** Under about 150 lines with
   no logic change, the coordinator reads the diff and opens every screenshot
   itself, not a reviewer subagent (about 250K tokens, and no more found on
-  such PRs). Always send a reviewer, whatever the size, for a PR that changes
-  what agents read as instructions (`CLAUDE.md`, a skill, an index README),
+  such PRs). When a reviewer is going, don't read the diff first; check its
+  must-fixes in the code (§5). Always send a reviewer, whatever the size, for
+  a PR that changes what agents read as instructions (`CLAUDE.md`, a skill, an index README),
   removes or moves docs, writes copy that states game rules, or adds a check or
   changes what one catches (not an allow-list entry with its reason): the
   mistake is usually in a file the diff doesn't show or an input nobody tried,
@@ -101,11 +101,8 @@ reviewer per axis once used 270–455K tokens a PR), so:
     both the server and the client change a lot, give Correctness one
     reviewer per half.
 
-  The reason it isn't automatic: its one run, five reviewers on #281's third
-  round, cost about 780K tokens. It found one must-fix, which the split's
-  rules reviewer would have caught too, and about fifteen small items. The
-  extra depth gave reassurance, but changed little. The two-reviewer first
-  round had found six must-fixes.
+  Its one run (#281) cost about 780K tokens and found one must-fix, which
+  the split would have caught.
 
 Give each reviewer the diff command, the commit list and the axes' briefs
 below, plus what to look hardest at for this PR. Tell it it is read-only:
@@ -115,30 +112,29 @@ checkout (the git guard refuses it; the dev containers serve that
 checkout, and a reviewer once detached its HEAD). A `git archive` copy in the
 scratchpad is fine to run and break. Ask for under 600 words,
 per axis, sorting findings into **must fix** and **judgement call** by the bar
-below, and saying for each whether `main` does it too.
+below, with each one's level and whether `main` does it too.
 
-**The bar.** Give it to every reviewer. A finding is a **must fix** when:
+**The bar.** Give it to every reviewer, with the levels (everyday,
+occasional, rare) from [docs/work/README.md](../../../docs/work/README.md),
+"How likely a fault is". A finding is a **must fix** when:
 
 - the PR misses its brief, or breaks a game rule, a ruling, or a house or
   public-repo rule;
-- it makes something worse than `main`, in a way a player would notice in
-  ordinary play. A phone that slept, one bad connection (slow answers and failed
-  requests together), two taps and two players at once are all ordinary; two
-  unrelated failures at the same moment are not;
-- it loses, leaks or wrongly changes something (a move, a secret, typed words),
-  or leaves a game stuck, however rarely;
+- it leaks a secret (as that file's "What earns an item" defines it), at any
+  level;
+- at the everyday or occasional level, it loses or wrongly changes something (a
+  move, typed words), leaves a game stuck, or is otherwise worse than `main`
+  in a way a player would notice;
 - a fix has neither a test that fails without it nor a stated reason it can't
   have one, or a check the PR adds or changes passes on what it claims to catch,
   written as someone might by accident;
 - text it adds or changes is false (a comment, a doc, copy), or contradicts
   another instruction.
 
-Everything else is a **judgement call**, and so is a fault `main` already has,
-unless the PR claims to fix it. A judgement call alone never sends a PR back.
-§5 says where each one goes, so none is lost.
-
-The reason: from #503 to #519 each reviewer drew this line alone, and the owner
-asked for one (2026-12-15).
+Everything else is a **judgement call**: a rare fault, unless the PR makes it
+everyday or occasional, and a fault `main` already has, unless the PR claims to
+fix it. A judgement call alone never sends a PR back; §5 says where each goes
+(owner, 2026-12-17).
 
 **Brief.** Pass it the brief. "What the brief asked for that is missing or
 partial; what the diff does that wasn't asked for (scope creep — the
@@ -233,21 +229,24 @@ Report the axes **side by side**, not merged into one ranking, then:
   docs, comments and added tests that §3 wouldn't send to a reviewer,
   import-only conflicts, and a rebase `git range-diff` shows unchanged. Any
   other conflict in product code counts as a change, whoever resolved it. The
-  PR isn't ready until a reviewer has read its last behaviour change, and
-  your comment names that head.
-
-  The reason: you asked for the fix, so you share its blind spot. The
-  coordinator alone had passed the last rounds of #507, #509 and #510; sent
-  back, each turned up a fault.
+  PR isn't ready until a reviewer has read its last behaviour change. The
+  reason: you asked for the fix, so you share its blind spot (#507, #509,
+  #510).
 - **Questions only the owner can answer** → the PR's *For the owner*
   section and a file in `docs/work/questions/`.
-- **Clean, or judgement calls only** → post a short review on the PR and
-  mark it ready:
+- **Clean, or judgement calls only** → post a short review on the PR, rerun
+  the pre-checks, and only then mark it ready:
 
   ```bash
   gh pr comment <n> --body-file <scratchpad>/review.md
+  make pr-precheck N=<n>
   gh pr ready <n>
   ```
+
+  The comment has its own line, `Independent read: <sha>` (the last commit the
+  reviewer read) or `Independent read: none needed (<reason>)`, only for a PR
+  §3 reviews inline or changes this section lets you read alone. The rerun
+  flags code changed since that commit.
 
   The comment is public: per axis, one line on what was checked and the
   verdict, plus every judgement call, a line each, those worth the owner's eye

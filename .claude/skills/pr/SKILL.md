@@ -57,7 +57,7 @@ beside it, then fill in this template:
 
 - <a behaviour change to look at before merging>
 - Question: `docs/work/questions/<slug>.md` — <in a few words>
-- Filed: `docs/work/next/<slug>.md` — <in a few words>
+- Filed: `docs/work/next/<slug>.md` (or `later/`) — <in a few words>
 ```
 
 | Section | Holds | Rough length |
@@ -182,7 +182,7 @@ One line each, behaviour changes first:
 - **Open questions**, each naming its own file in `docs/work/questions/`
   (`work-session` §5). Or write "No open questions."
 - **Findings filed:** what you noticed, didn't fix, and thought earned an item
-  (`work-session` §5), each naming its file in `docs/work/next/`. Several go on
+  (`work-session` §5), each naming its file in `docs/work/next/` or `later/`. Several go on
   one "Filed:" line. A finding that earned none goes in the verification record,
   in a line.
 
