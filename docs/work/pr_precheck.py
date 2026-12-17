@@ -18,6 +18,7 @@ Pending CI is reported, never an error.
 """
 
 import argparse
+import datetime
 import json
 import pathlib
 import re
@@ -28,9 +29,23 @@ REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 E2E_DIR = pathlib.PurePosixPath("frontend/tests/e2e")
 SRC_PREFIX = "frontend/src/"
 WORK_PREFIX = "docs/work/"
-ENTRY_FOLDERS = {"next": "an item", "questions": "a question"}
-VIEW_FIELDS = "number,title,state,body,headRefName,headRefOid,baseRefName,commits,mergeCommit"
-CHECK_FIELDS = "name,bucket,link"
+# `later/` holds items for rare faults, and may not exist in a checkout yet.
+ENTRY_FOLDERS = {"next": "an item", "later": "an item", "questions": "a question"}
+VIEW_FIELDS = ("number,title,state,body,headRefName,headRefOid,baseRefName,commits,mergeCommit,"
+               "comments")
+# The line a reviewer's comment records, naming the commit an independent reader
+# saw. Only a comment from the repository owner's account counts.
+READ_LINE = re.compile(r"^[ \t]*Independent read:[ \t]*(?:`?(?P<sha>[0-9a-f]{7,40})(?![0-9a-zA-Z])`?"
+                       r"|none needed[ \t]*\((?P<reason>.+)\))", re.MULTILINE)
+CHECK_FIELDS = "name,bucket,link,startedAt"
+CI_WORKFLOW = "ci.yml"
+RUN_FIELDS = "databaseId,status,conclusion,createdAt,startedAt,updatedAt,url"
+# A full run takes under ten minutes. One cancelled sooner than this was only
+# overtaken by a newer push; one cancelled later may have hung.
+LONG_RUN_MINUTES = 15
+# What GitHub writes on a job it ended at its `timeout-minutes`. The job's
+# conclusion is "cancelled", the same as a run a newer push superseded.
+TIMEOUT_MARKER = "exceeded the maximum execution time"
 SHOW_CHARS = 160
 MAX_SPECS_SHOWN = 4
 # Basenames too common to find by name: a spec that mentions `plans` is about
@@ -118,7 +133,7 @@ def names_item(stem, text):
 FOR_OWNER_HEADING = re.compile(r"^##\s+for the owner\b.*$", re.IGNORECASE | re.MULTILINE)
 NEXT_HEADING = re.compile(r"^##\s", re.MULTILINE)
 QUESTION_PATH = re.compile(r"questions/([\w.-]+\.md)")
-LINKED_FOLDERS = ("next", "questions")
+LINKED_FOLDERS = ("next", "later", "questions")
 
 
 def for_owner_section(body):
@@ -269,6 +284,57 @@ def ci_state(checks):
     return "pass"
 
 
+def when(stamp):
+    """A time as gh or git writes it."""
+    return datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+
+
+def pending_minutes(checks, now):
+    """Whole minutes the oldest pending check has run, or None if none has started
+    (gh gives a queued check no time, or the year 1)."""
+    started = []
+    for check in checks:
+        stamp = check.get("startedAt") or ""
+        if check.get("bucket") == "pending" and stamp and not stamp.startswith("0001"):
+            started.append(when(stamp))
+    return int((now - min(started)).total_seconds() // 60) if started else None
+
+
+def last_read(comments):
+    """{"sha": ...} or {"reason": ...}, with "said" (when), from the newest
+    `Independent read:` line in a comment by the repository's owner, or None."""
+    for comment in sorted(comments, key=lambda c: c.get("createdAt") or "", reverse=True):
+        if comment.get("authorAssociation") != "OWNER":
+            continue
+        found = list(READ_LINE.finditer(comment.get("body") or ""))
+        if found:
+            line = {k: v for k, v in found[-1].groupdict().items() if v}
+            return dict(line, said=comment.get("createdAt"))
+    return None
+
+
+def patch_ids(diff_text):
+    """{path: git's patch id of that file's change}. The id covers the context
+    around each changed line, so a line moved within a file differs; it leaves
+    out line numbers, so a rebase that carries the same change usually doesn't."""
+    ids = {}
+    for part in re.split(r"(?m)^(?=diff --git )", diff_text):
+        header = DIFF_HEADER.match(part.partition("\n")[0])
+        if header:
+            ids[header.group(2)] = run_ok(["git", "patch-id", "--verbatim"], "git patch-id",
+                                          stdin=part).split()[:1]
+    return ids
+
+
+def changed_since_read(read_diff, head_diff):
+    """The files whose change differs between the two diffs, Markdown under docs/
+    aside (skills, hooks and CLAUDE.md files do count)."""
+    before, after = patch_ids(read_diff), patch_ids(head_diff)
+    return sorted(p for p in before.keys() | after.keys()
+                  if before.get(p) != after.get(p)
+                  and not (p.startswith("docs/") and p.endswith(".md")))
+
+
 def public_hits(data):
     """[(term, where, text, start, end)] for each public-repo term in the added
     diff lines, the PR body and the commit messages. start and end bound the
@@ -305,18 +371,18 @@ def window(text, start, end):
 
 # ---------- gathering: GitHub and git ----------
 
-def sh(args):
+def sh(args, stdin=None):
     """Runs a command in the repo. Its stderr is kept apart, so gh's hint lines
     never reach the report. A missing program is a PrecheckError, not a traceback."""
     try:
-        return subprocess.run(args, cwd=REPO, capture_output=True, text=True)
+        return subprocess.run(args, cwd=REPO, capture_output=True, text=True, input=stdin)
     except OSError as err:
         raise PrecheckError(f"cannot run {args[0]}: {err.strerror or err}") from err
 
 
-def run_ok(args, what):
+def run_ok(args, what, stdin=None):
     """The stdout of a command that must succeed."""
-    proc = sh(args)
+    proc = sh(args) if stdin is None else sh(args, stdin)
     if proc.returncode:
         raise PrecheckError(f"{what} failed: {(proc.stderr or proc.stdout).strip() or 'no output'}")
     return proc.stdout
@@ -341,6 +407,44 @@ def gather_checks(number):
     raise PrecheckError(f"gh pr checks {number} failed: {proc.stderr.strip() or 'no output'}")
 
 
+def run_timed_out(run_id):
+    """True when GitHub ended one of the run's jobs at its time limit."""
+    what = f"gh api for CI run {run_id}"
+    jobs = parse_json(run_ok(["gh", "api", f"repos/{{owner}}/{{repo}}/actions/runs/{run_id}/jobs"],
+                             what), what)
+    for job in jobs.get("jobs", []):
+        if job.get("conclusion") not in ("cancelled", "timed_out"):
+            continue
+        notes = parse_json(run_ok(
+            ["gh", "api", f"repos/{{owner}}/{{repo}}/check-runs/{job['id']}/annotations"], what), what)
+        if any(TIMEOUT_MARKER in (n.get("message") or "") for n in notes):
+            return True
+    return False
+
+
+def ci_history(branch):
+    """What the branch's earlier CI runs say: how many have ended, has any passed,
+    and did the newest one that ran to a result time out? A run a newer push
+    cancelled has no result. One cancelled quickly says nothing at all; one that
+    had run long counts as ended without passing (#534's hung runs were mostly
+    ended that way), and the look for a result goes further back."""
+    runs = parse_json(run_ok(["gh", "run", "list", "--branch", branch, "--workflow", CI_WORKFLOW,
+                              "--limit", "50", "--json", RUN_FIELDS], "gh run list"), "gh run list")
+    long_run = datetime.timedelta(minutes=LONG_RUN_MINUTES)
+    done = sorted((r for r in runs if r["status"] == "completed"
+                   and (r["conclusion"] not in ("cancelled", "skipped")
+                        or when(r["updatedAt"]) - when(r["startedAt"]) > long_run)),
+                  key=lambda r: r["createdAt"], reverse=True)
+    history = {"ended": len(done), "passed": any(r["conclusion"] == "success" for r in done),
+               "timed_out": None}
+    for run in done[:10]:
+        timed_out = run["conclusion"] != "success" and run_timed_out(run["databaseId"])
+        if timed_out or run["conclusion"] in ("success", "failure"):
+            history["timed_out"] = run["url"] if timed_out else None
+            break
+    return history
+
+
 def behind_count(head_oid):
     text = run_ok(["git", "rev-list", "--count", f"{head_oid}..origin/main"], "git rev-list")
     try:
@@ -363,6 +467,12 @@ def base_behind_count(base, head_oid):
         return int(text)
     except ValueError as err:
         raise PrecheckError(f"git rev-list printed {text.strip()!r}, not a count") from err
+
+
+def open_prs_from(branch):
+    """[{number, baseRefName}] for the open PRs whose head is `branch`."""
+    return parse_json(run_ok(["gh", "pr", "list", "--state", "open", "--head", branch,
+                              "--json", "number,baseRefName"], "gh pr list"), "gh pr list")
 
 
 def head_specs(head_oid):
@@ -393,6 +503,54 @@ def head_questions(head_oid):
     return [pathlib.PurePosixPath(p).name for p in listing.splitlines()]
 
 
+def local_diff(spec):
+    return run_ok(["git", "diff", "-M", "--no-color", "--no-ext-diff",
+                   "--src-prefix=a/", "--dst-prefix=b/", spec], f"git diff {spec}")
+
+
+def base_ref(data):
+    """(ref, label) of what the PR's own diff is taken against."""
+    if data["state"] != "MERGED":
+        return f"origin/{data['base']}", f"origin/{data['base']}"
+    # The base now holds the head, so the three-dot form against it would be
+    # empty: diff from the merge commit's first parent, the base before the merge.
+    merge = data.get("merge_oid")
+    if not merge:
+        raise PrecheckError(f"PR #{data['number']} is merged but has no merge commit to diff from")
+    return f"{merge}^1", f"{merge[:7]}^1"
+
+
+def fetch_commit(sha):
+    """True once `sha` is here. A commit a force push left behind is on no branch,
+    and GitHub only serves it by its full id."""
+    present = ["git", "cat-file", "-e", sha + "^{commit}"]
+    if sh(present).returncode == 0:
+        return True
+    full = sh(["gh", "api", f"repos/{{owner}}/{{repo}}/commits/{sha}", "--jq", ".sha"])
+    if full.returncode == 0:
+        sh(["git", "fetch", "-q", "origin", full.stdout.strip()])
+    return sh(present).returncode == 0
+
+
+def gather_read(data):
+    """The last independent read; for one naming a commit, the files whose change
+    has differed since; for "none needed", whether the head is newer than it."""
+    read = last_read(data["comments"])
+    if not read:
+        return None
+    if "reason" in read:
+        committed = run_ok(["git", "show", "-s", "--format=%cI", data["head_oid"]],
+                           "git show").strip()
+        return dict(read, committed=committed, stale=when(committed) > when(read["said"]))
+    if not fetch_commit(read["sha"]):
+        return dict(read, error="that commit cannot be fetched")
+    base, _ = base_ref(data)
+    if sh(["git", "rev-parse", "--verify", "-q", base]).returncode:
+        return dict(read, error=f"{base} does not exist")
+    return dict(read, changed=changed_since_read(local_diff(f"{base}...{read['sha']}"),
+                                                 local_diff(f"{base}...{data['head_oid']}")))
+
+
 def pr_diff(data):
     """(diff text, note) for the PR. `gh pr diff` is the normal path. GitHub's diff
     API refuses a diff of more than 300 files (HTTP 406, too_large); then the same
@@ -405,18 +563,8 @@ def pr_diff(data):
     if not any(marker in proc.stdout + proc.stderr for marker in TOO_LARGE_MARKERS):
         raise PrecheckError(f"gh pr diff {number} failed: "
                             f"{(proc.stderr or proc.stdout).strip() or 'no output'}")
-    if data["state"] == "MERGED":
-        # The base now holds the head, so the three-dot form against it would be
-        # empty: diff from the merge commit's first parent, the base before the merge.
-        merge = data.get("merge_oid")
-        if not merge:
-            raise PrecheckError(f"PR #{number} is merged but has no merge commit to diff from")
-        base, label = f"{merge}^1", f"{merge[:7]}^1"
-    else:
-        base = label = f"origin/{data['base']}"
-    spec = f"{base}...{data['head_oid']}"
-    diff = run_ok(["git", "diff", "-M", "--no-color", "--no-ext-diff",
-                   "--src-prefix=a/", "--dst-prefix=b/", spec], f"git diff {spec}")
+    base, label = base_ref(data)
+    diff = local_diff(f"{base}...{data['head_oid']}")
     note = (f"local diff: gh pr diff refused a diff of more than 300 files (GitHub's "
             f"limit); read from git as {label}...{data['head_oid'][:7]}")
     return diff, note
@@ -431,6 +579,8 @@ def gather(number):
             "head": pr["headRefName"], "head_oid": pr["headRefOid"],
             "base": pr["baseRefName"], "body": pr.get("body") or "",
             "merge_oid": (pr.get("mergeCommit") or {}).get("oid"),
+            "comments": [{"authorAssociation": c.get("authorAssociation"), "body": c.get("body"),
+                          "createdAt": c.get("createdAt")} for c in pr.get("comments") or []],
             "commits": [{"oid": c["oid"], "headline": c["messageHeadline"],
                          "body": c.get("messageBody") or ""} for c in pr["commits"]],
         }
@@ -449,6 +599,10 @@ def gather(number):
     stacked = data["state"] != "MERGED" and data["base"] != "main"
     data["base_behind"] = base_behind_count(data["base"], data["head_oid"]) if stacked else 0
     data["base_gone"] = stacked and data["base_behind"] is None
+    data["below"] = open_prs_from(data["base"]) if stacked else []
+    if not data["checks"] or ci_state(data["checks"]) != "pass":
+        data["ci_history"] = ci_history(data["head"])
+    data["read"] = gather_read(data)
     data["specs"] = head_specs(data["head_oid"])
     data["note"] = head_note(data["head"], data["head_oid"])
     data["questions"] = head_questions(data["head_oid"])
@@ -497,13 +651,22 @@ def render(data):
         passed = sum(c.get("bucket") == "pass" for c in data["checks"])
         total = len(data["checks"])
         if state == "pending":
-            lines.append(f"  pending: {passed} of {total} passed; checks still running "
+            now = datetime.datetime.fromisoformat(data["now"]) if data.get("now") \
+                else datetime.datetime.now(datetime.timezone.utc)
+            minutes = pending_minutes(data["checks"], now)
+            running = "still running" if minutes is None else f"running for {minutes} min"
+            lines.append(f"  pending: {passed} of {total} passed; checks {running} "
                          "(not an error; rerun later)")
         else:
             lines.append(f"  {state}: {passed} of {total} passed")
         for check in data["checks"]:
             if check.get("bucket") != "pass":
                 lines.append(f"    {check.get('bucket', '?'):<8} {check['name']}  {check.get('link', '')}")
+    history = data.get("ci_history")
+    if history and history["ended"] and not history["passed"]:
+        lines.append(f"  FLAG: no CI run on this branch has ever passed ({history['ended']} ended)")
+    if history and history["timed_out"]:
+        lines.append(f"  FLAG: the branch's last CI result was a timeout: {history['timed_out']}")
     lines.append("")
 
     lines.append("== 2. Up to date ==")
@@ -525,6 +688,10 @@ def render(data):
                          "rebases onto it (git rebase --onto) and re-runs its checks")
         else:
             lines.append(f"  up to date: no origin/{base} commits missing from {data['head']}")
+        for below in data.get("below", []):
+            if below["baseRefName"] != "main":
+                lines.append(f"  WARNING: stacked more than two deep: #{below['number']} under it "
+                             f"goes into {below['baseRefName']}, not main")
     lines.append("")
 
     lines.append("== 3. Public repo ==")
@@ -578,7 +745,33 @@ def render(data):
     lines.extend(question_lines)
     if question_flags:
         lines.append(f"  {question_flags} flagged")
+    lines.append("")
+
+    lines.append("== 7. Last independent read ==")
+    lines.extend(read_lines(data))
     return lines, failed
+
+
+def read_lines(data):
+    """Section 7. `read` is gather_read's answer."""
+    read = data.get("read")
+    if not read:
+        return ["  none recorded"]
+    if "reason" in read:
+        if read["stale"]:
+            return [f"  FLAG: none needed ({read['reason']}) was said at {read['said']}, but "
+                    f"the head was committed later, at {read['committed']}"]
+        return [f"  none needed ({read['reason']})"]
+    sha = read["sha"][:8]
+    if read.get("error"):
+        return [f"  FLAG: read at {sha}, but the change since cannot be compared: "
+                f"{read['error']}"]
+    changed = read["changed"]
+    if not changed:
+        return [f"  read at {sha}; the PR's own change is the same at the head "
+                "(docs/ Markdown aside)"]
+    return [f"  FLAG: read at {sha}; {len(changed)} file(s) changed since:",
+            *(f"    {path}" for path in changed)]
 
 
 def main(argv=None):

@@ -14,7 +14,9 @@
 #    Air doesn't watch db/migrations and the migrations are embedded at build.
 # 2. Tells this session which PRs merged since it last looked. Each session
 #    remembers the last origin/main it saw, so it hears about a merge even
-#    when another session's run did the fast-forward.
+#    when another session's run did the fast-forward. If those merges changed
+#    a skill, names it: a summarised session is handed the copy of a skill it
+#    first loaded, so a coordinator worked from a review skill two days old.
 # 3. In the main checkout (the coordinator's), also says which PRs merged into
 #    a branch other than main (an integration branch) since the session last
 #    asked GitHub: the merge commits in 2 only show what landed on main.
@@ -119,6 +121,11 @@ if [ -n "$session_id" ]; then
       say "merged into main since this session last checked: $pr $(git -C "$main_checkout" log -1 --format=%b "$c" | head -1)"
       merged_news=true
     done
+    skills=$(git -C "$main_checkout" diff --no-renames --name-only "$seen" "$origin_main" \
+      -- .claude/skills | cut -d/ -f3 | sort -u | paste -sd, - | sed 's/,/, /g')
+    if [ -n "$skills" ]; then
+      say "skills changed on main since this session last checked: $skills. Reread each before you follow it again (git show origin/main:.claude/skills/<name>/SKILL.md); the copy already loaded is the old one."
+    fi
   fi
   echo "$origin_main" >"$seen_file"
   # Forget sessions untouched for two weeks.
@@ -205,10 +212,17 @@ if [ "$here" = "$main_checkout" ] && command -v gh >/dev/null 2>&1; then
     touch "$stamp"
     out="$ci/.list"
     # gh can hang on a bad network; give it five seconds, inside the hook's 15.
+    # One commit can have two runs of a workflow, one of them cancelled by
+    # GitHub as a duplicate (PR #535: a false alarm). Only each workflow's
+    # newest run is judged, as a whole: the cancelled run's `check` job fails,
+    # and it is the only `check` there is until the other run reaches its own.
     ( cd "$main_checkout" && gh pr list --state open --json number,isDraft,headRefOid,statusCheckRollup \
-        --jq '.[] | select(.isDraft | not) | [(.number|tostring), .headRefOid[0:7],
+        --jq 'def run: (.detailsUrl // "") | (split("/actions/runs/")[1] // "") | split("/")[0];
+          def newest_runs: [group_by(.workflowName // .context)[]
+            | group_by(run) | max_by([(map(.startedAt // "") | max), (.[0] | run)])[]];
+          .[] | select(.isDraft | not) | [(.number|tostring), .headRefOid[0:7],
           (if (.statusCheckRollup | length) == 0 then "none"
-           elif any(.statusCheckRollup[]; ((.conclusion // .state) | tostring)
+           elif any(.statusCheckRollup | newest_runs[]; ((.conclusion // .state) | tostring)
                     | test("FAILURE|CANCELLED|TIMED_OUT|ERROR")) then "fail"
            else "other" end)] | join(" ")' >"$out" 2>/dev/null ) &
     pid=$!

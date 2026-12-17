@@ -152,6 +152,16 @@ class TrackerFiles(unittest.TestCase):
         self.assertEqual((lines, flagged), (["  no files under docs/work/"], 0))
 
 
+class LaterItems(unittest.TestCase):
+    def test_a_new_or_edited_later_item_is_treated_like_a_next_one(self):
+        diff = (diff_for("docs/work/later/rare.md", "@@ -0,0 +1 @@", "+x", new=True)
+                + diff_for("docs/work/later/old.md", "@@ -1 +1 @@", "-a", "+b"))
+        text = "\n".join(pc.render(pr(diff=diff))[0])
+        self.assertIn("added   docs/work/later/rare.md", text)
+        self.assertIn("edited  docs/work/later/old.md  FLAG: edits an item", text)
+        self.assertIn("FLAG: docs/work/later/rare.md is new", text)
+
+
 class E2eMapping(unittest.TestCase):
     def test_route_labels_map_the_url_and_skip_groups(self):
         self.assertEqual(pc.name_pattern("frontend/src/routes/table/[id]/+page.svelte")[0],
@@ -241,6 +251,124 @@ class CiAndPublicRepo(unittest.TestCase):
                          ["PR body:1"])
 
 
+def cancelled_run(number, started, ended):
+    return {"databaseId": number, "status": "completed", "conclusion": "cancelled",
+            "createdAt": f"2026-12-16T{started}:00Z", "startedAt": f"2026-12-16T{started}:00Z",
+            "updatedAt": f"2026-12-16T{ended}:00Z", "url": f"https://x/{number}"}
+
+
+class CiHistory(unittest.TestCase):
+    def test_a_branch_that_only_ever_timed_out_is_flagged(self):
+        # #534: a superseded run is newest; the one before it hit the job's limit.
+        runs = [cancelled_run(1, "18:00", "18:28"), cancelled_run(2, "19:00", "19:22")]
+        answers = {
+            "runs/2/jobs": {"jobs": [{"id": 20, "conclusion": "cancelled"}]},
+            "check-runs/20/annotations": [{"message": "The operation was canceled."}],
+            "runs/1/jobs": {"jobs": [{"id": 10, "conclusion": "cancelled"}]},
+            "check-runs/10/annotations": [
+                {"message": "The job has exceeded the maximum execution time of 30m0s"}],
+        }
+
+        def fake_run_ok(args, what):
+            if args[1] == "run":
+                return json.dumps(runs)
+            return json.dumps(next(v for k, v in answers.items() if args[2].endswith(k)))
+
+        with mock.patch.object(pc, "run_ok", side_effect=fake_run_ok):
+            history = pc.ci_history("claude/x")
+        lines, _ = pc.render(pr(
+            ci_history=history, now="2026-12-16T20:30:00+00:00",
+            checks=[{"name": "integration", "bucket": "pending", "startedAt": "2026-12-16T20:06:00Z"}]))
+        text = "\n".join(lines)
+        self.assertIn("checks running for 24 min", text)
+        self.assertIn("FLAG: no CI run on this branch has ever passed", text)
+        self.assertIn("last CI result was a timeout: https://x/1", text)
+
+    def test_runs_a_quick_push_cancelled_are_not_flagged(self):
+        runs = [cancelled_run(1, "17:34", "17:35"), cancelled_run(2, "17:35", "17:36")]
+        with mock.patch.object(pc, "run_ok", return_value=json.dumps(runs)) as run_ok:
+            history = pc.ci_history("claude/x")
+        self.assertEqual(history, {"ended": 0, "passed": False, "timed_out": None})
+        self.assertEqual(run_ok.call_count, 1)  # nothing asked about their jobs
+
+    def test_a_first_run_still_going_is_not_flagged(self):
+        with mock.patch.object(pc, "run_ok", return_value="[]"):
+            history = pc.ci_history("claude/new")
+        lines, _ = pc.render(pr(
+            ci_history=history, checks=[{"name": "check", "bucket": "pending",
+                                         "startedAt": "0001-01-01T00:00:00Z"}]))
+        text = "\n".join(lines)
+        self.assertIn("checks still running", text)
+        self.assertNotIn("FLAG", text.split("== 2.")[0])
+
+
+class IndependentRead(unittest.TestCase):
+    """Section 7, on a real repository: what is compared is the PR's own change."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        self.git("init", "-q", "-b", "main")
+        self.commit("app.go", "load()\nsave()\nreply()\n")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("switch", "-q", "-c", "work")
+
+    def git(self, *args):
+        return subprocess.run(
+            ["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.com",
+             *args], check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, path, text):
+        (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / path).write_text(text)
+        self.git("add", path)
+        self.git("commit", "-q", "-m", path)
+        return self.git("rev-parse", "HEAD")
+
+    def section(self, line, head, said="2099-01-01T00:00:00Z"):
+        comments = [
+            {"authorAssociation": "OWNER", "createdAt": said, "body": f"Reviewed.\n{line}"},
+            {"authorAssociation": "NONE", "createdAt": "2099-02-01T00:00:00Z",
+             "body": "Independent read: none needed (a stranger's say-so)"}]
+        with mock.patch.object(pc, "REPO", self.root):
+            data = pr(state="OPEN", base="main", head_oid=head, comments=comments)
+            data["read"] = pc.gather_read(data)
+        lines, _ = pc.render(data)
+        return "\n".join(lines).split("== 7. Last independent read ==")[1]
+
+    def test_a_rebase_is_quiet_and_a_later_commit_is_flagged(self):
+        read_sha = self.commit("app.go", "load()\nsave()\nreply()\nlog()\n")
+        self.git("switch", "-q", "main")
+        self.commit("other.go", "main moved on\n")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("switch", "-q", "work")
+        self.git("rebase", "-q", "main")
+        line = f"Independent read: `{read_sha}`"
+        self.assertIn("is the same at the head", self.section(line, self.git("rev-parse", "HEAD")))
+
+        self.commit("docs/note.md", "a note\n")
+        text = self.section(line, self.commit(".claude/skills/pr/SKILL.md", "new line\n"))
+        self.assertIn("1 file(s) changed since", text)
+        self.assertIn(".claude/skills/pr/SKILL.md", text)
+
+    def test_a_check_moved_past_the_save_is_flagged(self):
+        read_sha = self.commit("app.go", "load()\ncheck()\nsave()\nreply()\n")
+        head = self.commit("app.go", "load()\nsave()\ncheck()\nreply()\n")
+        self.assertIn("    app.go", self.section(f"Independent read: {read_sha}", head))
+
+    def test_none_needed_expires_when_the_head_is_newer(self):
+        head = self.commit("app.go", "load()\n")
+        line = "Independent read: none needed (a typo)"
+        self.assertEqual(self.section(line, head).strip(), "none needed (a typo)")
+        self.assertIn("FLAG: none needed (a typo)",
+                      self.section(line, head, said="2000-01-01T00:00:00Z"))
+
+    def test_no_line_is_none_recorded(self):
+        head = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.section("Looks fine.", head).strip(), "none recorded")
+
+
 class Window(unittest.TestCase):
     def test_a_match_far_into_a_long_line_is_shown_with_ellipses_either_side(self):
         text = "x" * 300 + "DESIGN_PRINCIPLES" + "y" * 300
@@ -310,6 +438,16 @@ class Report(unittest.TestCase):
     def test_a_merged_stacked_pr_skips_the_base_line(self):
         lines, _ = pc.render(pr(state="MERGED", base="claude/x", base_behind=4, behind=None))
         self.assertNotIn("stacked on", "\n".join(lines))
+
+    def test_a_third_pr_in_a_stack_is_warned_about(self):
+        lines, _ = pc.render(pr(base="claude/two", base_behind=0,
+                                below=[{"number": 2, "baseRefName": "claude/one"}]))
+        self.assertIn("WARNING: stacked more than two deep: #2", "\n".join(lines))
+
+    def test_a_second_pr_in_a_stack_is_not(self):
+        lines, _ = pc.render(pr(base="claude/one", base_behind=0,
+                                below=[{"number": 1, "baseRefName": "main"}]))
+        self.assertNotIn("WARNING", "\n".join(lines))
 
     def test_a_none_entry_is_listed_for_a_hand_check(self):
         lines, _ = pc.render(pr(

@@ -48,6 +48,7 @@ make vulncheck          # govulncheck; needs the network, so not in check-fast (
 make image-check        # build the production image and start it; needs Docker, so not in check-fast (CI runs it)
 make pr-precheck N=<n>  # review-pr's mechanical pre-checks for one PR
 make pr-shots N=<n>     # download every screenshot in a PR body to a new directory, one line each
+make leftovers          # list finished worktrees and their databases; REMOVE=1 removes what it lists
 make bite FILE= FROM= TO= TEST=  # break FILE (literal swap, once), run TEST, restore: a new test must fail
 make check              # everything, including integration and e2e
 ```
