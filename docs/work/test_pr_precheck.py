@@ -281,6 +281,60 @@ class CiHistory(unittest.TestCase):
         self.assertNotIn("FLAG", text.split("== 2.")[0])
 
 
+class IndependentRead(unittest.TestCase):
+    """Section 7, on a real repository: what is compared is the PR's own change."""
+
+    def test_a_rebase_is_quiet_and_a_later_commit_is_flagged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+
+            def git(*args):
+                return subprocess.run(
+                    ["git", "-C", tmp, "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                    check=True, capture_output=True, text=True).stdout.strip()
+
+            def commit(path, text):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_text(text)
+                git("add", path)
+                git("commit", "-q", "-m", path)
+                return git("rev-parse", "HEAD")
+
+            def section(read_sha, head):
+                comments = [
+                    {"authorAssociation": "OWNER", "createdAt": "2",
+                     "body": f"Reviewed.\nIndependent read: `{read_sha}`"},
+                    {"authorAssociation": "NONE", "createdAt": "3",
+                     "body": "Independent read: none needed (a stranger's say-so)"}]
+                with mock.patch.object(pc, "REPO", root):
+                    data = pr(state="OPEN", base="main", head_oid=head, comments=comments)
+                    data["read"] = pc.gather_read(data)
+                lines, _ = pc.render(data)
+                return "\n".join(lines).split("== 7. Last independent read ==")[1]
+
+            git("init", "-q", "-b", "main")
+            commit("app.go", "one\ntwo\n")
+            git("update-ref", "refs/remotes/origin/main", "HEAD")
+            git("switch", "-q", "-c", "work")
+            read_sha = commit("app.go", "one\ntwo\nthree\n")
+            git("switch", "-q", "main")
+            commit("app.go", "zero\none\ntwo\n")
+            git("update-ref", "refs/remotes/origin/main", "HEAD")
+            git("switch", "-q", "work")
+            git("rebase", "-q", "main")
+            self.assertIn("is the same at the head", section(read_sha, git("rev-parse", "HEAD")))
+
+            commit("docs/note.md", "a note\n")
+            head = commit(".claude/skills/pr/SKILL.md", "new line\n")
+            text = section(read_sha, head)
+            self.assertIn("1 file(s) changed since", text)
+            self.assertIn(".claude/skills/pr/SKILL.md", text)
+
+    def test_no_line_is_none_recorded(self):
+        lines, _ = pc.render(pr(comments=[{"authorAssociation": "OWNER", "body": "Looks fine."}]))
+        self.assertEqual(lines[-2:], ["== 7. Last independent read ==", "  none recorded"])
+
+
 class Window(unittest.TestCase):
     def test_a_match_far_into_a_long_line_is_shown_with_ellipses_either_side(self):
         text = "x" * 300 + "DESIGN_PRINCIPLES" + "y" * 300

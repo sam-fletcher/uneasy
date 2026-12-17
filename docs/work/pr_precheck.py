@@ -30,7 +30,12 @@ E2E_DIR = pathlib.PurePosixPath("frontend/tests/e2e")
 SRC_PREFIX = "frontend/src/"
 WORK_PREFIX = "docs/work/"
 ENTRY_FOLDERS = {"next": "an item", "questions": "a question"}
-VIEW_FIELDS = "number,title,state,body,headRefName,headRefOid,baseRefName,commits,mergeCommit"
+VIEW_FIELDS = ("number,title,state,body,headRefName,headRefOid,baseRefName,commits,mergeCommit,"
+               "comments")
+# The line a reviewer's comment records, naming the commit an independent reader
+# saw. Only a comment from the repository owner's account counts.
+READ_LINE = re.compile(r"^[ \t]*Independent read:[ \t]*(?:`?(?P<sha>[0-9a-f]{7,40})(?![0-9a-zA-Z])`?"
+                       r"|none needed[ \t]*\((?P<reason>.+)\))", re.MULTILINE)
 CHECK_FIELDS = "name,bucket,link,startedAt"
 CI_WORKFLOW = "ci.yml"
 RUN_FIELDS = "databaseId,status,conclusion,createdAt,url"
@@ -286,6 +291,53 @@ def pending_minutes(checks, now):
     return int((now - min(started)).total_seconds() // 60) if started else None
 
 
+def last_read(comments):
+    """{"sha": ...} or {"reason": ...} from the newest `Independent read:` line in
+    a comment by the repository's owner, or None."""
+    for comment in sorted(comments, key=lambda c: c.get("createdAt") or "", reverse=True):
+        if comment.get("authorAssociation") != "OWNER":
+            continue
+        found = list(READ_LINE.finditer(comment.get("body") or ""))
+        if found:
+            return {k: v for k, v in found[-1].groupdict().items() if v}
+    return None
+
+
+def own_changes(diff_text):
+    """{path: its changed lines} for a PR's own diff. Hunk headers and context are
+    left out, so a rebase that only moves the changes compares as the same."""
+    changes, path, in_hunk = {}, None, False
+    for line in diff_text.splitlines():
+        m = DIFF_HEADER.match(line)
+        if m:
+            path, in_hunk = m.group(2), False
+            changes[path] = []
+        elif HUNK_HEADER.match(line):
+            in_hunk = True
+        elif in_hunk:
+            if line.startswith(("+", "-")):
+                changes[path].append(line)
+        elif path and line.startswith(("new file", "deleted file", "rename from", "new mode")):
+            changes[path].append(line)
+        elif path and line.startswith("Binary files"):
+            changes[path].append(line)
+        elif path and line.startswith("index "):
+            changes[path].append("blob " + line.split("..")[1].split()[0])
+    # A blob id stands in only for a binary file: a text file's moves with main's.
+    return {p: [x for x in lines if not x.startswith("blob ")
+                or any(y.startswith("Binary files") for y in lines)]
+            for p, lines in changes.items()}
+
+
+def changed_since_read(read_diff, head_diff):
+    """The files whose change differs between the two diffs, Markdown under docs/
+    aside (skills, hooks and CLAUDE.md files do count)."""
+    before, after = own_changes(read_diff), own_changes(head_diff)
+    return sorted(p for p in before.keys() | after.keys()
+                  if before.get(p) != after.get(p)
+                  and not (p.startswith("docs/") and p.endswith(".md")))
+
+
 def public_hits(data):
     """[(term, where, text, start, end)] for each public-repo term in the added
     diff lines, the PR body and the commit messages. start and end bound the
@@ -444,6 +496,50 @@ def head_questions(head_oid):
     return [pathlib.PurePosixPath(p).name for p in listing.splitlines()]
 
 
+def local_diff(spec):
+    return run_ok(["git", "diff", "-M", "--no-color", "--no-ext-diff",
+                   "--src-prefix=a/", "--dst-prefix=b/", spec], f"git diff {spec}")
+
+
+def base_ref(data):
+    """(ref, label) of what the PR's own diff is taken against."""
+    if data["state"] != "MERGED":
+        return f"origin/{data['base']}", f"origin/{data['base']}"
+    # The base now holds the head, so the three-dot form against it would be
+    # empty: diff from the merge commit's first parent, the base before the merge.
+    merge = data.get("merge_oid")
+    if not merge:
+        raise PrecheckError(f"PR #{data['number']} is merged but has no merge commit to diff from")
+    return f"{merge}^1", f"{merge[:7]}^1"
+
+
+def fetch_commit(sha):
+    """True once `sha` is here. A commit a force push left behind is on no branch,
+    and GitHub only serves it by its full id."""
+    present = ["git", "cat-file", "-e", sha + "^{commit}"]
+    if sh(present).returncode == 0:
+        return True
+    full = sh(["gh", "api", f"repos/{{owner}}/{{repo}}/commits/{sha}", "--jq", ".sha"])
+    if full.returncode == 0:
+        sh(["git", "fetch", "-q", "origin", full.stdout.strip()])
+    return sh(present).returncode == 0
+
+
+def gather_read(data):
+    """The last independent read; for one naming a commit, the PR's own diff as it
+    was there and as it is at the head."""
+    read = last_read(data["comments"])
+    if not read or "sha" not in read:
+        return read
+    if not fetch_commit(read["sha"]):
+        return dict(read, error="that commit cannot be fetched")
+    base, _ = base_ref(data)
+    if sh(["git", "rev-parse", "--verify", "-q", base]).returncode:
+        return dict(read, error=f"{base} does not exist")
+    return dict(read, diff=local_diff(f"{base}...{read['sha']}"),
+                head_diff=local_diff(f"{base}...{data['head_oid']}"))
+
+
 def pr_diff(data):
     """(diff text, note) for the PR. `gh pr diff` is the normal path. GitHub's diff
     API refuses a diff of more than 300 files (HTTP 406, too_large); then the same
@@ -456,18 +552,8 @@ def pr_diff(data):
     if not any(marker in proc.stdout + proc.stderr for marker in TOO_LARGE_MARKERS):
         raise PrecheckError(f"gh pr diff {number} failed: "
                             f"{(proc.stderr or proc.stdout).strip() or 'no output'}")
-    if data["state"] == "MERGED":
-        # The base now holds the head, so the three-dot form against it would be
-        # empty: diff from the merge commit's first parent, the base before the merge.
-        merge = data.get("merge_oid")
-        if not merge:
-            raise PrecheckError(f"PR #{number} is merged but has no merge commit to diff from")
-        base, label = f"{merge}^1", f"{merge[:7]}^1"
-    else:
-        base = label = f"origin/{data['base']}"
-    spec = f"{base}...{data['head_oid']}"
-    diff = run_ok(["git", "diff", "-M", "--no-color", "--no-ext-diff",
-                   "--src-prefix=a/", "--dst-prefix=b/", spec], f"git diff {spec}")
+    base, label = base_ref(data)
+    diff = local_diff(f"{base}...{data['head_oid']}")
     note = (f"local diff: gh pr diff refused a diff of more than 300 files (GitHub's "
             f"limit); read from git as {label}...{data['head_oid'][:7]}")
     return diff, note
@@ -482,6 +568,8 @@ def gather(number):
             "head": pr["headRefName"], "head_oid": pr["headRefOid"],
             "base": pr["baseRefName"], "body": pr.get("body") or "",
             "merge_oid": (pr.get("mergeCommit") or {}).get("oid"),
+            "comments": [{"authorAssociation": c.get("authorAssociation"), "body": c.get("body"),
+                          "createdAt": c.get("createdAt")} for c in pr.get("comments") or []],
             "commits": [{"oid": c["oid"], "headline": c["messageHeadline"],
                          "body": c.get("messageBody") or ""} for c in pr["commits"]],
         }
@@ -502,6 +590,7 @@ def gather(number):
     data["base_gone"] = stacked and data["base_behind"] is None
     if not data["checks"] or ci_state(data["checks"]) != "pass":
         data["ci_history"] = ci_history(data["head"])
+    data["read"] = gather_read(data)
     data["specs"] = head_specs(data["head_oid"])
     data["note"] = head_note(data["head"], data["head_oid"])
     data["questions"] = head_questions(data["head_oid"])
@@ -640,7 +729,30 @@ def render(data):
     lines.extend(question_lines)
     if question_flags:
         lines.append(f"  {question_flags} flagged")
+    lines.append("")
+
+    lines.append("== 7. Last independent read ==")
+    lines.extend(read_lines(data))
     return lines, failed
+
+
+def read_lines(data):
+    """Section 7. A fixture may give the comments and the two diffs in `read`'s place."""
+    read = data.get("read") or last_read(data.get("comments", []))
+    if not read:
+        return ["  none recorded"]
+    if "reason" in read:
+        return [f"  none needed ({read['reason']})"]
+    sha = read["sha"][:8]
+    if read.get("error") or "diff" not in read:
+        return [f"  FLAG: read at {sha}, but the change since cannot be compared: "
+                f"{read.get('error', 'no diff')}"]
+    changed = changed_since_read(read["diff"], read["head_diff"])
+    if not changed:
+        return [f"  read at {sha}; the PR's own change is the same at the head "
+                "(docs/ Markdown aside)"]
+    return [f"  FLAG: read at {sha}; {len(changed)} file(s) changed since:",
+            *(f"    {path}" for path in changed)]
 
 
 def main(argv=None):
