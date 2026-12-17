@@ -152,6 +152,27 @@ class TrackerFiles(unittest.TestCase):
         self.assertEqual((lines, flagged), (["  no files under docs/work/"], 0))
 
 
+class LaterItems(unittest.TestCase):
+    def test_a_new_or_edited_later_item_is_treated_like_a_next_one(self):
+        diff = (diff_for("docs/work/later/rare.md", "@@ -0,0 +1 @@", "+x", new=True)
+                + diff_for("docs/work/later/old.md", "@@ -1 +1 @@", "-a", "+b"))
+        text = "\n".join(pc.render(pr(diff=diff))[0])
+        self.assertIn("added   docs/work/later/rare.md", text)
+        self.assertIn("edited  docs/work/later/old.md  FLAG: edits an item", text)
+        self.assertIn("FLAG: docs/work/later/rare.md is new", text)
+
+    def test_a_move_between_next_and_later_is_one_line_and_not_a_flag(self):
+        renamed = ("diff --git a/docs/work/next/a.md b/docs/work/later/a.md\n"
+                   "rename from docs/work/next/a.md\nrename to docs/work/later/a.md\n")
+        rewritten = ("diff --git a/docs/work/later/b.md b/docs/work/later/b.md\n"
+                     "deleted file mode 100644\n"
+                     + diff_for("docs/work/next/b.md", "@@ -0,0 +1 @@", "+x", new=True))
+        text = "\n".join(pc.render(pr(diff=renamed + rewritten))[0])
+        self.assertIn("moved   docs/work/next/a.md -> docs/work/later/a.md", text)
+        self.assertIn("moved   docs/work/later/b.md -> docs/work/next/b.md", text)
+        self.assertNotIn("FLAG", text)
+
+
 class E2eMapping(unittest.TestCase):
     def test_route_labels_map_the_url_and_skip_groups(self):
         self.assertEqual(pc.name_pattern("frontend/src/routes/table/[id]/+page.svelte")[0],

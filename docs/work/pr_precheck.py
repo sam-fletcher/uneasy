@@ -29,7 +29,9 @@ REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 E2E_DIR = pathlib.PurePosixPath("frontend/tests/e2e")
 SRC_PREFIX = "frontend/src/"
 WORK_PREFIX = "docs/work/"
-ENTRY_FOLDERS = {"next": "an item", "questions": "a question"}
+# `later/` holds items for rare faults, and may not exist in a checkout yet.
+ENTRY_FOLDERS = {"next": "an item", "later": "an item", "questions": "a question"}
+ITEM_FOLDERS = ("next", "later")
 VIEW_FIELDS = ("number,title,state,body,headRefName,headRefOid,baseRefName,commits,mergeCommit,"
                "comments")
 # The line a reviewer's comment records, naming the commit an independent reader
@@ -94,6 +96,24 @@ def diff_files(diff_text):
     return [tuple(f) for f in files]
 
 
+def item_moves(diff_text):
+    """{new path: old path} for the items a PR moves between next/ and later/,
+    whether git shows that as a rename or as a delete and an add."""
+    def folder(path):
+        parts = path.split("/")
+        known = len(parts) == 4 and parts[:2] == ["docs", "work"] and parts[2] in ITEM_FOLDERS
+        return parts[2] if known else None
+
+    headers = [m for m in map(DIFF_HEADER.match, diff_text.splitlines()) if m]
+    pairs = {m.group(2): m.group(1) for m in headers if m.group(1) != m.group(2)}
+    files = diff_files(diff_text)
+    deleted = {pathlib.PurePosixPath(p).name: p for s, p in files if s == "D" and folder(p)}
+    pairs.update({p: deleted[pathlib.PurePosixPath(p).name] for s, p in files
+                  if s == "A" and pathlib.PurePosixPath(p).name in deleted})
+    return {new: old for new, old in pairs.items()
+            if {folder(new), folder(old)} == set(ITEM_FOLDERS)}
+
+
 def added_lines(diff_text):
     """[(path, new line number, text)] for every added line of a diff."""
     added, path, new_no, in_hunk = [], None, 0, False
@@ -129,7 +149,7 @@ def names_item(stem, text):
 FOR_OWNER_HEADING = re.compile(r"^##\s+for the owner\b.*$", re.IGNORECASE | re.MULTILINE)
 NEXT_HEADING = re.compile(r"^##\s", re.MULTILINE)
 QUESTION_PATH = re.compile(r"questions/([\w.-]+\.md)")
-LINKED_FOLDERS = ("next", "questions")
+LINKED_FOLDERS = ("next", "later", "questions")
 
 
 def for_owner_section(body):
@@ -186,13 +206,18 @@ def named_entries_lines(body, note, files, question_files):
     return lines, flagged
 
 
-def tracker_entries(files, finished_text):
+def tracker_entries(files, finished_text, moves=None):
     """Lines for the docs/work/ files a PR touches. An edit to an entry is always
     flagged. A delete is flagged unless it is an item that the PR body or commit
-    messages (`finished_text`) name: that is the item the PR finishes."""
+    messages (`finished_text`) name: that is the item the PR finishes. An item
+    in `moves` (item_moves) is one line, never a flag."""
+    moves = moves or {}
     lines, flagged = [], 0
     for status, path in sorted(files, key=lambda f: f[1]):
-        if not path.startswith(WORK_PREFIX):
+        if not path.startswith(WORK_PREFIX) or path in moves.values():
+            continue
+        if path in moves:
+            lines.append(f"  moved   {moves[path]} -> {path}")
             continue
         parts = path.split("/")
         folder = parts[2] if len(parts) > 3 else ""
@@ -702,7 +727,8 @@ def render(data):
     lines.append("")
 
     lines.append("== 4. Tracker (docs/work/) ==")
-    tracker_lines, flagged = tracker_entries(diff_files(data["diff"]), finished_text(data))
+    moves = item_moves(data["diff"])
+    tracker_lines, flagged = tracker_entries(diff_files(data["diff"]), finished_text(data), moves)
     lines.extend(tracker_lines)
     lines.append(f"  {flagged} flagged" if flagged else "  nothing flagged")
     lines.append("")
@@ -735,7 +761,8 @@ def render(data):
 
     lines.append("== 6. New items and questions (the body's For the owner) ==")
     question_lines, question_flags = named_entries_lines(
-        data.get("body", ""), data.get("note", ""), diff_files(data["diff"]),
+        data.get("body", ""), data.get("note", ""),
+        [f for f in diff_files(data["diff"]) if f[1] not in moves],  # a moved item isn't new
         data.get("questions", []))
     lines.extend(question_lines)
     if question_flags:
