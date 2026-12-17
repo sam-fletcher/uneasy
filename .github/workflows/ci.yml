@@ -147,7 +147,10 @@ jobs:
 
     services:
       postgres:
-        image: postgres:17-alpine
+        # Google's mirror of Docker Hub, which refused this download often
+        # enough to fail runs. Named in full: GitHub pulls a service's image
+        # before any step could point Docker at a mirror.
+        image: mirror.gcr.io/library/postgres:17-alpine
         env:
           POSTGRES_USER: uneasy
           POSTGRES_PASSWORD: uneasy
@@ -231,6 +234,19 @@ jobs:
             echo "docs_only=true" >> "$GITHUB_OUTPUT"
             echo "Only Markdown under docs/ changed: nothing to build."
           fi
+
+      # The Dockerfile's base images, and the Postgres the script starts, come
+      # from Docker Hub, which has refused these downloads often enough to fail
+      # runs. Docker asks Google's mirror first and falls back to the Hub. Set
+      # here, not in the Dockerfile, so Dependabot and the Railway build see
+      # the same image names as before.
+      - name: Pull Docker Hub images through a mirror
+        if: steps.scope.outputs.docs_only != 'true'
+        run: |
+          config=$(sudo cat /etc/docker/daemon.json 2>/dev/null || echo '{}')
+          jq '."registry-mirrors" = ["https://mirror.gcr.io"]' <<<"$config" | sudo tee /etc/docker/daemon.json
+          sudo systemctl restart docker
+          docker info --format 'registry mirrors: {{.RegistryConfig.Mirrors}}'
 
       - run: make image-check
         if: steps.scope.outputs.docs_only != 'true'
