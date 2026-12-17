@@ -206,12 +206,14 @@ UPDATE war_surrender_claims
 SET asset_id = $2, fulfilled_at = now()
 WHERE id = $1;
 
--- name: CloseSurrenderClaimsAgainst :exec
+-- name: CloseSurrenderClaimsAgainst :many
 -- The player has nothing left to take, in any war: close every untaken claim against
--- them for good. Closed with no asset_id, because nothing was taken.
+-- them for good. Closed with no asset_id, because nothing was taken. Returns who held
+-- each, for the log line.
 UPDATE war_surrender_claims
 SET fulfilled_at = now()
-WHERE surrendered_id = $1 AND fulfilled_at IS NULL;
+WHERE surrendered_id = $1 AND fulfilled_at IS NULL
+RETURNING claimant_id;
 
 -- name: ListOpenSurrenderClaimsByWar :many
 SELECT * FROM war_surrender_claims

@@ -10,6 +10,7 @@ package handler
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -167,6 +168,46 @@ func TestMakeWarEmptied_BySpoilsLeavesTheOtherWarAndClosesEveryClaim(t *testing.
 	require.Equalf(t, http.StatusConflict, code, "the second claim stays closed: %v", body)
 }
 
+// One war, two claimants, and the first take removes the last asset: the other claim is
+// closed with no surrender to announce it, so the log says those spoils are lost.
+func TestMakeWarEmptied_TheSecondClaimantIsToldTheSpoilsAreLost(t *testing.T) {
+	h := newPlanLifecycle(t, 5)
+	ctx := context.Background()
+	planID, p, e1, warRow := seedActiveWar(t, h)
+	e2 := (p + 2) % 5
+	war, err := h.q.GetWarByOriginPlan(ctx, planID)
+	require.NoError(t, err)
+	require.NoError(t, h.q.AddWarParticipant(ctx, dbgen.AddWarParticipantParams{
+		WarID: war.ID, PlayerID: h.tg.Players[e2].ID, Side: game.WarSideEnemy, JoinedAtRow: warRow,
+	}))
+	h.stripOwned(p)
+	_, marg := h.seedPeerWithMarginalia(p, "Tribute")
+	spare := h.seedPeer(p, "The last thing they own")
+	h.jumpToRow(warRow + 1)
+	code, body := h.payCost(p, planID, map[string]any{
+		"opponent_id": h.tg.Players[e1].ID, "choice": "break_asset", "marginalia_id": marg, "surrender": true,
+	})
+	require.Equalf(t, http.StatusOK, code, "surrender with something left: %v", body)
+
+	take := func(claimant int) (int, map[string]any) {
+		return h.post(claimant, warRoute(planID, "take-surrender-asset"),
+			map[string]any{"surrendered_id": h.tg.Players[p].ID, "asset_id": spare})
+	}
+	code, body = take(e1)
+	require.Equalf(t, http.StatusOK, code, "the first claimant takes it: %v", body)
+
+	posts := warSystemPosts(t, h.q, h.tg.Game.ID)
+	i := indexContaining(posts, "spoils are lost")
+	require.GreaterOrEqualf(t, i, 0, "the log says why the second claim went: %v", posts)
+	assert.Contains(t, posts[i], playerDisplayName(ctx, h.q, h.tg.Players[p].ID)+" has nothing left to seize")
+	assert.Contains(t, posts[i], playerDisplayName(ctx, h.q, h.tg.Players[e2].ID)+"'s spoils are lost")
+	assert.NotContains(t, posts[i], playerDisplayName(ctx, h.q, h.tg.Players[e1].ID), "e1 got theirs")
+
+	code, body = take(e2)
+	require.Equalf(t, http.StatusConflict, code, "the closed claim: %v", body)
+	assert.Contains(t, body["error"], "spoils are lost")
+}
+
 // A peace proposal everyone else has accepted: the one voter left is emptied elsewhere,
 // which leaves nobody to vote, so the peace is agreed rather than left waiting.
 func TestMakeWarEmptied_AProposalWithNobodyLeftToVoteIsAgreed(t *testing.T) {
@@ -203,6 +244,10 @@ func TestMakeWarEmptied_AProposalWithNobodyLeftToVoteIsAgreed(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, treaties, 1, "the terms are kept like any agreed peace")
 	require.NotEqual(t, model.RowStateAwaitBattleCost, h.rowState().Kind)
+}
+
+func indexContaining(xs []string, sub string) int {
+	return slices.IndexFunc(xs, func(x string) bool { return strings.Contains(x, sub) })
 }
 
 func countContaining(xs []string, sub string) int {

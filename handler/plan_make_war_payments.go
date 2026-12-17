@@ -252,7 +252,7 @@ func mwPayBattleCostInTx(
 			return dbgen.Game{}, fmt.Errorf("apply surrender: %w", err)
 		}
 	}
-	if err := mwWithdrawEmptied(ctx, deps, game, player.ID); err != nil {
+	if err := mwWithdrawEmptied(ctx, deps, plan, game, player.ID); err != nil {
 		return dbgen.Game{}, err
 	}
 	return game, nil
@@ -591,6 +591,9 @@ func mwTakeSurrenderInTx(
 		return lookupErr(ctx, err, http.StatusNotFound, "no open surrender claim for you against that player")
 	}
 	if claim.FulfilledAt.Valid {
+		if claim.AssetID == nil { // closed with nothing taken (mwWithdrawEmptied)
+			return httpErr(http.StatusConflict, "these spoils are lost: there is nothing left to take")
+		}
 		return httpErr(http.StatusConflict, "claim already fulfilled")
 	}
 
@@ -632,5 +635,5 @@ func mwTakeSurrenderInTx(
 		playerMark(player.ID, player.DisplayName), assetMark(asset.ID, asset.Name),
 		playerDisplayName(ctx, q, surrenderedID),
 		mainCharacterNote(ctx, q, asset.IsMainCharacter, surrenderedID)))
-	return mwWithdrawEmptied(ctx, tx, game, surrenderedID)
+	return mwWithdrawEmptied(ctx, tx, plan, game, surrenderedID)
 }

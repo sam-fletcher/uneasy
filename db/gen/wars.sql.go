@@ -63,17 +63,34 @@ func (q *Queries) AddWarParticipant(ctx context.Context, arg AddWarParticipantPa
 	return err
 }
 
-const closeSurrenderClaimsAgainst = `-- name: CloseSurrenderClaimsAgainst :exec
+const closeSurrenderClaimsAgainst = `-- name: CloseSurrenderClaimsAgainst :many
 UPDATE war_surrender_claims
 SET fulfilled_at = now()
 WHERE surrendered_id = $1 AND fulfilled_at IS NULL
+RETURNING claimant_id
 `
 
 // The player has nothing left to take, in any war: close every untaken claim against
-// them for good. Closed with no asset_id, because nothing was taken.
-func (q *Queries) CloseSurrenderClaimsAgainst(ctx context.Context, surrenderedID int64) error {
-	_, err := q.db.Exec(ctx, closeSurrenderClaimsAgainst, surrenderedID)
-	return err
+// them for good. Closed with no asset_id, because nothing was taken. Returns who held
+// each, for the log line.
+func (q *Queries) CloseSurrenderClaimsAgainst(ctx context.Context, surrenderedID int64) ([]int64, error) {
+	rows, err := q.db.Query(ctx, closeSurrenderClaimsAgainst, surrenderedID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var claimant_id int64
+		if err := rows.Scan(&claimant_id); err != nil {
+			return nil, err
+		}
+		items = append(items, claimant_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const createBattleCost = `-- name: CreateBattleCost :one
