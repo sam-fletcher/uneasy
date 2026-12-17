@@ -35,8 +35,8 @@ var planWriteAllowed = map[string]struct {
 }{
 	"plan_contract.go": {[]string{"SetPlanResolutionData"}, "saveResolutionData itself"},
 	"plan_announce.go": {planWriteQueries, "the wrappers that note the change"},
-	// Re-ranks neighbours on the record; every caller goes on to create or
-	// move a plan, which announces itself.
+	// Re-ranks neighbours on the record; every caller goes on to place a plan and
+	// sends the moved neighbours again (announceMovedDown).
 	"plans.go": {
 		[]string{"ShiftRowOrderAtOrAfter"},
 		"re-ranks neighbours while a plan is prepared",

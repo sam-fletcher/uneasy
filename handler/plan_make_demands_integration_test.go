@@ -698,3 +698,88 @@ func TestMakeDemandsHTTP_CounterDemand_EmitsActionLog(t *testing.T) {
 	}
 	assert.Truef(t, found, "expected a counter-demand action-log post; got %v", posts)
 }
+
+// preparedSent lists the plan.prepared frames in order, as plan id and row_order.
+func preparedSent(t *testing.T, frames []string) (sent [][2]int64) {
+	t.Helper()
+	for _, f := range frames {
+		var msg struct {
+			Type    string `json:"type"`
+			Payload struct {
+				Plan dbgen.Plan `json:"plan"`
+			} `json:"payload"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(f), &msg))
+		if msg.Type == model.EventPlanPrepared {
+			sent = append(sent, [2]int64{msg.Payload.Plan.ID, int64(msg.Payload.Plan.RowOrder)})
+		}
+	}
+	return sent
+}
+
+func rowPlanIDs(t *testing.T, h *planLifecycle, row int16) (ids []int64) {
+	t.Helper()
+	onRow, err := h.q.ListPlansByRow(context.Background(),
+		dbgen.ListPlansByRowParams{GameID: h.tg.Game.ID, RowNumber: &row})
+	require.NoError(t, err)
+	for _, p := range onRow {
+		ids = append(ids, p.ID)
+	}
+	return ids
+}
+
+// A counter-demand placed at once takes its target's place on the row, moving the target
+// and every later plan down one. Each is sent again, the last on the row first: a page
+// told only of the counter holds two plans at one place and lists the counter after its
+// target.
+func TestCounterDemandPlaced_SendsEveryPlanItMovesDown(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	row := h.tg.Game.CurrentRow + 2
+	add := func(player int) dbgen.Plan {
+		return createPlanOnRow(t, h.q, &h.tg.Game, &h.tg.Players[player],
+			model.PlanProposeDecree, model.CategoryPower, row)
+	}
+	_, demand := seedResolvingDemand(t, h.q, &h.tg, 0, 1, marOutcome)
+	earlier, target, later := add(2), add(0), add(2)
+	frames := captureFrames(t, h.manager, h.tg.Game.ID, h.tg.Players[2])
+	before := len(frames())
+
+	code, body := h.post(1, planPath(demand.ID, "counter-demand"), map[string]any{"target_plan_id": target.ID})
+	require.Equalf(t, http.StatusOK, code, "counter-demand: %v", body)
+	counterID := int64(body["counter_plan_id"].(float64))
+
+	assert.Equal(t, [][2]int64{
+		{later.ID, int64(later.RowOrder) + 1},
+		{target.ID, int64(target.RowOrder) + 1},
+		{counterID, int64(target.RowOrder)},
+	}, preparedSent(t, frames()[before:]))
+	assert.Equal(t, []int64{earlier.ID, counterID, target.ID, later.ID}, rowPlanIDs(t, h, row))
+}
+
+// Preparing a Make Demands moves its target, and every later plan on the row, down the
+// same way, and sends them again the same way.
+func TestDemandPrepared_SendsEveryPlanItMovesDown(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	focus := h.focusPlayerIdx()
+	other := (focus + 1) % 3
+	row := h.tg.Game.CurrentRow + 2
+	add := func(player int) dbgen.Plan {
+		return createPlanOnRow(t, h.q, &h.tg.Game, &h.tg.Players[player],
+			model.PlanProposeDecree, model.CategoryPower, row)
+	}
+	earlier, target, later := add(other), add(other), add(other)
+	frames := captureFrames(t, h.manager, h.tg.Game.ID, h.tg.Players[other])
+	before := len(frames())
+
+	notes := "hand it over"
+	demand := h.prepare(PreparePlanRequest{
+		PlanType: model.PlanMakeDemands, TargetPlanID: &target.ID, PreparationNotes: &notes,
+	})
+
+	assert.Equal(t, [][2]int64{
+		{later.ID, int64(later.RowOrder) + 1},
+		{target.ID, int64(target.RowOrder) + 1},
+		{demand.ID, int64(target.RowOrder)},
+	}, preparedSent(t, frames()[before:]))
+	assert.Equal(t, []int64{earlier.ID, demand.ID, target.ID, later.ID}, rowPlanIDs(t, h, row))
+}

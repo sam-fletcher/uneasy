@@ -9,6 +9,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -262,6 +263,71 @@ func TestMakeWarHTTP_SurrenderSeizeAndEnd(t *testing.T) {
 	require.True(t, anyContains(posts, "surrendered unconditionally"), "expected surrender log")
 	require.True(t, anyContains(posts, "seized"), "expected asset-seized log")
 	require.True(t, anyContains(posts, "war is over"), "expected war-ended log")
+}
+
+// A claim moves the asset like any other change of hands: every page is told its new
+// owner, or a bystander's goes on showing it in the surrendered player's retinue. The
+// asset's secret stays with those who may read it.
+func TestMakeWarHTTP_SurrenderSeizeTellsEveryPageTheNewOwner(t *testing.T) {
+	h := newPlanLifecycle(t, 5)
+	planID, prepIdx, enemyIdx, warRow := seedActiveWar(t, h)
+	outsiderIdx := (prepIdx + 2) % 5
+	_, margA := h.seedPeerWithMarginalia(prepIdx, "Sacrificed asset")
+	seizable := h.seedPeer(prepIdx, "Spoils of war")
+	const secret = "the spoils are counterfeit"
+	h.seedSecret(seizable, prepIdx, secret)
+	h.jumpToRow(warRow + 1)
+	prepID, enemyID := h.tg.Players[prepIdx].ID, h.tg.Players[enemyIdx].ID
+	code, body := h.post(prepIdx, warRoute(planID, "pay-battle-cost"), map[string]any{
+		"opponent_id": enemyID, "choice": "break_asset", "marginalia_id": margA, "surrender": true,
+	})
+	require.Equalf(t, http.StatusOK, code, "surrender pay: %v", body)
+	frames := captureFrames(t, h.manager, h.tg.Game.ID, h.tg.Players[outsiderIdx])
+	before := len(frames())
+
+	code, body = h.post(enemyIdx, warRoute(planID, "take-surrender-asset"), map[string]any{
+		"surrendered_id": prepID, "asset_id": seizable,
+	})
+	require.Equalf(t, http.StatusOK, code, "take-surrender-asset: %v", body)
+
+	type taken struct {
+		Asset      dbgen.Asset `json:"asset"`
+		OldOwnerID int64       `json:"old_owner_id"`
+		NewOwnerID int64       `json:"new_owner_id"`
+	}
+	var takes []taken
+	var grants []model.SecretVisibilityGrantPayload
+	for _, f := range frames()[before:] {
+		assert.NotContains(t, f, secret)
+		var msg struct {
+			Type    string          `json:"type"`
+			Payload json.RawMessage `json:"payload"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(f), &msg))
+		switch msg.Type {
+		case model.EventAssetTaken:
+			var p taken
+			require.NoError(t, json.Unmarshal(msg.Payload, &p))
+			takes = append(takes, p)
+		case model.EventSecretVisibilityGrant:
+			var p model.SecretVisibilityGrantPayload
+			require.NoError(t, json.Unmarshal(msg.Payload, &p))
+			grants = append(grants, p)
+		}
+	}
+	require.Len(t, takes, 1, "one asset.taken")
+	assert.Equal(t, []int64{seizable, enemyID, prepID, enemyID},
+		[]int64{takes[0].Asset.ID, takes[0].Asset.OwnerID, takes[0].OldOwnerID, takes[0].NewOwnerID})
+	assert.Equal(t, []model.SecretVisibilityGrantPayload{{AssetID: seizable, PlayerID: enemyID}}, grants)
+
+	visible := "/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + "/secrets/visible"
+	for idx, sees := range map[int]bool{enemyIdx: true, outsiderIdx: false} {
+		code, body = h.get(idx, visible)
+		require.Equalf(t, http.StatusOK, code, "visible secrets: %v", body)
+		read, err := json.Marshal(body)
+		require.NoError(t, err)
+		assert.Equalf(t, sees, strings.Contains(string(read), secret), "player %d reads the secret", idx)
+	}
 }
 
 // TestMakeWarHTTP_SurrenderWithNoClaimableAssets_RowCanAdvance reproduces the

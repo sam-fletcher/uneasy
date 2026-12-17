@@ -323,6 +323,9 @@ func mdPlaceCounterDemand(
 	if err != nil {
 		return nil, err
 	}
+	if err := announceMovedDown(ctx, tx, counter); err != nil {
+		return nil, err
+	}
 	announceCounterDemand(ctx, tx, counter)
 	broadcastEvent(ctx, tx.Manager, demand.GameID, demandEventCounterPlaced, map[string]any{
 		"plan_id":         demand.ID,

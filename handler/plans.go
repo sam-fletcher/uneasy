@@ -33,6 +33,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -485,6 +486,9 @@ func PreparePlan(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			}
 			// First: the counter moves the prepared plan down its row.
 			plan, counter = answerPendingCounterDemand(ctx, tx, game, pending, prepared)
+			if movedErr := announceMovedDown(ctx, tx, plan); movedErr != nil {
+				return false, movedErr
+			}
 			announcePreparation(ctx, tx, plan, stashed, counter)
 			return passes, nil
 		})
@@ -598,7 +602,8 @@ func createPlanForTurn(
 //
 // Make Demands is the exception: it slots in immediately *before* its target so it
 // resolves first, taking the target's row_order and shifting the target and any later
-// plans on that row up by one (see game.DemandPlacement).
+// plans on that row up by one (see game.DemandPlacement). Whoever takes a place this
+// way sends the moved plans again (announceMovedDown).
 func takeRowOrder(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -628,6 +633,37 @@ func takeRowOrder(
 		return 0, failedErr(ctx, "could not prepare the plan", err)
 	}
 	return int16(count), nil
+}
+
+// announceMovedDown sends again, as they now stand, the plans a Make Demands slotted in
+// ahead of moved down its row: its target and every plan after it
+// (ShiftRowOrderAtOrAfter). A page told only of the demand holds two plans at one place
+// and lists the target first, as though it resolved before the demand against it. Any
+// other plan is appended to its row, and this sends nothing for it.
+//
+// Call it inside the transaction that placed the demand (tx), which holds the messages
+// until the commit, and before the demand's own plan.prepared. The last on the row goes
+// first: a page places each as it arrives, so sent from the top, a plan not yet heard
+// of would for a moment sort ahead of one that had moved into its place.
+//
+// The held counter-demand (answerPendingCounterDemand) does not need it: the one plan it
+// moves is the plan being prepared, whose own plan.prepared carries the new place.
+func announceMovedDown(ctx context.Context, tx *PlanDeps, demand dbgen.Plan) error {
+	if demand.PlanType != model.PlanMakeDemands || demand.RowNumber == nil {
+		return nil
+	}
+	onRow, err := tx.Q.ListPlansByRow(ctx, dbgen.ListPlansByRowParams{
+		GameID: demand.GameID, RowNumber: demand.RowNumber,
+	})
+	if err != nil {
+		return failedErr(ctx, "could not read the plans moved down the row", err)
+	}
+	for _, p := range slices.Backward(onRow) {
+		if p.RowOrder > demand.RowOrder {
+			broadcastEvent(ctx, tx.Manager, p.GameID, model.EventPlanPrepared, model.PlanPayload{Plan: p})
+		}
+	}
+	return nil
 }
 
 // createPlanInTx handles the database transaction for plan creation, including

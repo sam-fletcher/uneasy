@@ -473,10 +473,8 @@ func materializeDraftPeer(
 // asset, per the rules: "if you take or break an asset, you can look on its
 // underside to learn any secrets it might be holding" (SECRETS_RULES.md). The
 // grant is idempotent (a no-op if already visible). Every change of hands calls
-// it with announceSecretGrant: takeAssetEffect wraps both for the common case,
-// and a site with its own transfer event (Make War's war.seized) calls both
-// itself inside its transaction (db/transfer_asset_grant_test.go fails a
-// function that transfers without it).
+// it, through takeLockedAssetWrites (db/transfer_asset_grant_test.go fails a
+// function that transfers without it), and announces it with announceTake.
 func grantSecretsOnTakeWrites(ctx context.Context, q *dbgen.Queries, assetID, newOwnerID int64) {
 	_ = q.GrantSecretVisibilityForAsset(ctx, dbgen.GrantSecretVisibilityForAssetParams{
 		AssetID:  assetID,
@@ -499,8 +497,8 @@ func announceSecretGrant(ctx context.Context, manager *hub.Manager, gameID, asse
 // secret-visibility grant. Returns the refreshed asset so callers can use its
 // post-transfer fields. This is the single source of truth for an asset changing
 // hands through the standard asset.taken event; callers add their own
-// context-specific chat-log line. Sites with a bespoke transfer event use
-// grantSecretsOnTakeWrites and announceSecretGrant instead.
+// context-specific chat-log line. A route that takes inside its own transaction
+// calls takeAssetWrites and announceTake instead.
 func takeAssetEffect(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager,
 	gameID, assetID, oldOwnerID, newOwnerID int64,

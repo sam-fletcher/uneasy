@@ -21,6 +21,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -519,4 +520,85 @@ func TestPlanLifecycle_MakeDemands_HeldWinnerCommittingTheirLastDieStaysHeld(t *
 	rl, err = h.q.GetDiceRollByID(ctx, roll.ID)
 	require.NoError(t, err)
 	assert.False(t, rollIsOpen(&rl), "the roll resolves once the winner has decided")
+}
+
+// The assets the winner spends are on the preparer's own side, so a third player who had
+// readied to interfere is asked again before the roll can resolve. Every page is told the
+// assets are spent: demand.leverage_set alone makes it reread no assets. The winner has no
+// die of their own, so their decision readies them: asked any later, the roll would have
+// resolved.
+func TestPlanLifecycle_MakeDemands_ControlLeverage_ReachesTheOtherSide(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
+	plan, roll, preparerIdx, winnerIdx, thirdIdx := setupDemandPreRollWindow(t, h, game.DemandOptionControlLeverage)
+	for _, move := range []struct {
+		action string
+		body   map[string]any
+	}{
+		{"ready", map[string]any{"is_ready": false}},
+		{"intent", map[string]any{"intent": "interfere"}},
+		{"ready", map[string]any{"is_ready": true}},
+	} {
+		code, body := h.post(thirdIdx, rollPath(roll.ID, move.action), move.body)
+		require.Equalf(t, http.StatusOK, code, "%s: %v", move.action, body)
+	}
+	peer := h.seedPeer(preparerIdx, "Preparer leverage target")
+	frames := captureFrames(t, h.manager, h.tg.Game.ID, h.tg.Players[thirdIdx])
+	before := len(frames())
+
+	code, body := h.post(winnerIdx, demandLeveragePath(plan.ID), map[string]any{"asset_ids": []int64{peer}})
+	require.Equalf(t, http.StatusOK, code, "demand-leverage: %v", body)
+
+	var spent []model.AssetIDPayload
+	var unreadied []int64
+	for _, f := range frames()[before:] {
+		var msg struct {
+			Type    string          `json:"type"`
+			Payload json.RawMessage `json:"payload"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(f), &msg))
+		switch msg.Type {
+		case model.EventAssetLeveraged:
+			var p model.AssetIDPayload
+			require.NoError(t, json.Unmarshal(msg.Payload, &p))
+			spent = append(spent, p)
+		case model.EventRollReadyChanged:
+			var p model.RollReadyChangedPayload
+			require.NoError(t, json.Unmarshal(msg.Payload, &p))
+			if !p.IsReady {
+				unreadied = append(unreadied, p.PlayerID)
+			}
+		}
+	}
+	assert.Equal(t, []model.AssetIDPayload{{AssetID: peer, PlayerID: h.tg.Players[preparerIdx].ID}}, spent)
+	assert.Equal(t, []int64{h.tg.Players[thirdIdx].ID}, unreadied, "the interferer alone is asked again")
+	rl, err := h.q.GetDiceRollByID(ctx, roll.ID)
+	require.NoError(t, err)
+	assert.True(t, rollIsOpen(&rl), "the roll waits for the interferer's answer")
+}
+
+// The same request sent again adds no dice and writes nothing, so it takes back no Ready
+// an interferer has pressed since.
+func TestPlanLifecycle_MakeDemands_ControlLeverage_RepeatKeepsAReady(t *testing.T) {
+	h, target, peer, rollID := seedLeverage(t)
+	ctx := context.Background()
+	interferer := h.tg.Players[2].ID
+	intent := intentInterfere
+	require.NoError(t, h.q.SetParticipantIntent(ctx, dbgen.SetParticipantIntentParams{
+		RollID: rollID, PlayerID: interferer, Intent: &intent,
+	}))
+	send := func() {
+		code, body := h.post(0, demandLeveragePath(target.ID), map[string]any{"asset_ids": []int64{peer}})
+		require.Equalf(t, http.StatusOK, code, "demand-leverage: %v", body)
+	}
+	send()
+	require.NoError(t, h.q.SetParticipantReady(ctx, dbgen.SetParticipantReadyParams{
+		RollID: rollID, PlayerID: interferer, IsReady: true,
+	}))
+
+	send()
+
+	p, err := h.q.GetParticipant(ctx, dbgen.GetParticipantParams{RollID: rollID, PlayerID: interferer})
+	require.NoError(t, err)
+	assert.True(t, p.IsReady, "a repeat must not take back the interferer's Ready")
 }

@@ -1147,9 +1147,10 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		"chronicle_histories make-step": {post, rowState},
 		"make_demands draft-choice (the last pick)": {demandEventDraftPick, post, post, model.EventPlanResolved,
 			post, rowState},
-		"make_demands counter-demand": {model.EventPlanPrepared, demandEventPrepared, post, demandEventCounterPlaced,
-			post, model.EventPlanResolved, post, rowState},
-		"make_demands demand-leverage": {demandEventLeverageSet, post, rowState},
+		// The moved target first, then the counter.
+		"make_demands counter-demand": {model.EventPlanPrepared, model.EventPlanPrepared, demandEventPrepared, post,
+			demandEventCounterPlaced, post, model.EventPlanResolved, post, rowState},
+		"make_demands demand-leverage": {model.EventAssetLeveraged, demandEventLeverageSet, post, rowState},
 		"make_demands demand-retarget": {demandEventRetargeted, post, rowState},
 		// Preparing a plan: the plan and its line, the secret it stored and its line, then the pass.
 		"prepare-plan": {model.EventPlanPrepared, post, model.EventFocusChanged, post, model.EventRowAdvanced, post,
@@ -1164,7 +1165,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	// precede.
 	want["make_war vote-peace (the last accept)"] = []string{model.EventWarPeaceVote, post, model.EventWarEnded,
 		post, model.EventTreatyAgreed, rowState}
-	want["make_war take-surrender-asset"] = []string{grant, model.EventWarAssetSeized, post, rowState}
+	want["make_war take-surrender-asset"] = []string{model.EventAssetTaken, grant, model.EventWarAssetSeized, post,
+		rowState}
 	want["exchange_courtiers reaim"] = []string{post, model.EventPlanChoiceApplied, rowState}
 	cases = append(cases, makeDemandsHeldCases()...)
 	cases = append(cases, prepareHeldCases()...)

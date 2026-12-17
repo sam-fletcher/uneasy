@@ -105,9 +105,23 @@ func mdDemandLeverageHandler(deps *PlanDeps) http.HandlerFunc {
 			respondHTTPErr(w, r, err)
 			return
 		}
+		// Whoever had readied against these dice is asked again, as on the roll's own
+		// leverage route (commitDie): after the commit, and before mdReleaseRoll, whose
+		// ready check can resolve the roll. Only the request that stored the decision
+		// asks: an exact repeat adds no dice and writes nothing (RULINGS, Make Demands),
+		// so it takes back no Ready pressed since. A server stopped between the commit
+		// and here leaves them ready, which is accepted as rare.
+		held := &roll
+		if err == nil && len(body.AssetIDs) > 0 && rollIsOpen(&roll) {
+			if sweepErr := runAutoUnreadySweep(context.WithoutCancel(ctx), deps.Q, deps.Manager, &roll,
+				plan.PreparerID != roll.ActorID); sweepErr != nil {
+				logFailure(ctx, "could not ask the other side about the new dice", sweepErr, "roll_id", roll.ID)
+				held = nil // releasing it now could resolve the roll over them
+			}
+		}
 		// An exact repeat does this too: it finishes what a stop after the first
 		// commit left undone.
-		mdReleaseRoll(ctx, deps, plan.GameID, &roll, player.ID)
+		mdReleaseRoll(ctx, deps, plan.GameID, held, player.ID)
 
 		respond(w, http.StatusOK, map[string]any{
 			"plan_id":   plan.ID,
@@ -193,22 +207,8 @@ func mdSettleLeverage(
 		}
 	}
 
-	for _, asset := range add {
-		if err := tx.Q.SetAssetLeveraged(ctx, dbgen.SetAssetLeveragedParams{
-			ID: asset.ID, IsLeveraged: true,
-		}); err != nil {
-			return roll, fmt.Errorf("leverage asset: %w", err)
-		}
-		// Target preparer's own dice would not be interference; these are
-		// added on their behalf by the demand winner, so keep non-interference.
-		if _, err := tx.Q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
-			RollID:           roll.ID,
-			PlayerID:         plan.PreparerID,
-			IsInterference:   plan.PreparerID != roll.ActorID,
-			LeveragedAssetID: &asset.ID,
-		}); err != nil {
-			return roll, fmt.Errorf("add leverage die: %w", err)
-		}
+	if err := mdPutOnRoll(ctx, tx, plan, &roll, add); err != nil {
+		return roll, err
 	}
 	resData.DemandLeverageFinalized = true
 
@@ -225,6 +225,35 @@ func mdSettleLeverage(
 	}
 	mdLogLeverage(ctx, tx, plan, winnerID, names)
 	return roll, nil
+}
+
+// mdPutOnRoll leverages the preparer's assets onto the plan's roll: a die each, and
+// asset.leveraged, since demand.leverage_set makes a page reread the roll and the plan
+// but not the assets.
+func mdPutOnRoll(
+	ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, roll *dbgen.DiceRoll, assets []dbgen.Asset,
+) error {
+	for _, asset := range assets {
+		if err := tx.Q.SetAssetLeveraged(ctx, dbgen.SetAssetLeveragedParams{
+			ID: asset.ID, IsLeveraged: true,
+		}); err != nil {
+			return fmt.Errorf("leverage asset: %w", err)
+		}
+		broadcastEvent(ctx, tx.Manager, plan.GameID, model.EventAssetLeveraged, model.AssetIDPayload{
+			AssetID: asset.ID, PlayerID: plan.PreparerID,
+		})
+		// Target preparer's own dice would not be interference; these are
+		// added on their behalf by the demand winner, so keep non-interference.
+		if _, err := tx.Q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
+			RollID:           roll.ID,
+			PlayerID:         plan.PreparerID,
+			IsInterference:   plan.PreparerID != roll.ActorID,
+			LeveragedAssetID: &asset.ID,
+		}); err != nil {
+			return fmt.Errorf("add leverage die: %w", err)
+		}
+	}
+	return nil
 }
 
 // mdLogLeverage narrates the control_leverage winner's decision.
