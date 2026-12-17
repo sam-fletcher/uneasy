@@ -45,9 +45,10 @@ import (
 // A payment that leaves the payer with nothing is a surrender (RULINGS, Make War, owner
 // 2026-12-02): a break that destroys their last live asset must carry `surrender: true`,
 // and is refused with a 409 without it. The surrender is the existing one: the payer loses
-// the war, and the opponents' claims on a payer with nothing are skipped
-// (mwFulfillableSurrenderClaims). A payer can't reach the payment owning nothing: the
-// main-character gate replaces a lost peer before the next row's costs fall due.
+// the war, and no spoils are opened, there being nothing to take. It also takes them out
+// of every other war they are in (mwWithdrawEmptied, owner 2026-12-17), so nobody reaches a
+// payment owning nothing: after a plan, the main-character gate replaces a lost peer before
+// the next row's costs fall due.
 func mwPayBattleCostHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := requirePlanAccess(w, r, deps.Q)
@@ -147,10 +148,10 @@ func (e mwPayRefusalError) Error() string { return string(e) }
 var errMwPayResponded = errors.New("pay-battle-cost: response already written")
 
 // mwPayBattleCostInTx is the payment's transaction (deps is its InTx's: on its queries, with
-// every broadcast held until the commit): lock the war,
+// every broadcast held until the commit): lock the game's wars,
 // re-read the turn order, check the caller is next and owes that opponent, refuse a break
 // of their last asset that isn't a surrender, apply the choice, record it and log it, and
-// apply the surrender the payment carries. A refusal
+// apply the surrender the payment carries, and the one it forces in their other wars. A refusal
 // comes back as an mwPayRefusalError, which rolls everything back. It returns the game
 // row the payment was made against.
 //
@@ -169,6 +170,9 @@ func mwPayBattleCostInTx(
 	surrender bool,
 ) (dbgen.Game, error) {
 	q := deps.Q
+	if _, err := q.LockWarsByGame(ctx, plan.GameID); err != nil {
+		return dbgen.Game{}, fmt.Errorf("lock wars: %w", err)
+	}
 	// The war as it stands under the lock: it may have ended while this call waited.
 	locked, err := q.LockWarForPayment(ctx, war.ID)
 	if err != nil {
@@ -214,22 +218,9 @@ func mwPayBattleCostInTx(
 		return refuse("you do not owe a cost to that opponent this row")
 	}
 
-	// A break that destroys the payer's last live asset must be their surrender (RULINGS,
-	// Make War, owner 2026-12-02). Counted under this war's lock, so a plan that took another
-	// of their assets while the form was open is seen here, and no other payment in this war
-	// can change it before this one commits. The assets are read without their own locks: a
-	// plan or another war's payment moving or tearing one in between is not seen.
 	if choice == gamepkg.WarCostBreakAsset && !surrender {
-		live, err := mwLiveAssets(ctx, q, player.ID)
-		if err != nil {
-			return dbgen.Game{}, fmt.Errorf("count the payer's assets: %w", err)
-		}
-		last, err := mwBreakDestroysLastAsset(ctx, q, live, marginaliaID)
-		if err != nil {
-			return dbgen.Game{}, fmt.Errorf("check the break against the payer's assets: %w", err)
-		}
-		if last {
-			return refuse(mwLastAssetMsg)
+		if err := mwRefuseLastAssetBreak(ctx, q, player.ID, marginaliaID); err != nil {
+			return dbgen.Game{}, err
 		}
 	}
 
@@ -261,15 +252,38 @@ func mwPayBattleCostInTx(
 			return dbgen.Game{}, fmt.Errorf("apply surrender: %w", err)
 		}
 	}
+	if err := mwWithdrawEmptied(ctx, deps, game, player.ID); err != nil {
+		return dbgen.Game{}, err
+	}
 	return game, nil
+}
+
+// mwRefuseLastAssetBreak refuses (an mwPayRefusalError) a break that would destroy the
+// payer's last live asset without their surrender (RULINGS, Make War, owner 2026-12-02).
+// Counted under the wars' locks, so a plan that took another of their assets while the
+// form was open is seen here, and no other move in any war can change it before this one
+// commits.
+func mwRefuseLastAssetBreak(ctx context.Context, q *dbgen.Queries, payerID, marginaliaID int64) error {
+	live, err := mwLiveAssets(ctx, q, payerID)
+	if err != nil {
+		return fmt.Errorf("count the payer's assets: %w", err)
+	}
+	last, err := mwBreakDestroysLastAsset(ctx, q, live, marginaliaID)
+	if err != nil {
+		return fmt.Errorf("check the break against the payer's assets: %w", err)
+	}
+	if last {
+		return mwPayRefusalError(mwLastAssetMsg)
+	}
+	return nil
 }
 
 // The refusal of a last-asset break that isn't a surrender. The client mirrors it
 // (BattleCostForm) and shows these words when its copy of the assets is stale.
 const mwLastAssetMsg = "This break destroys your last asset, so the payment must be your surrender."
 
-// mwLiveAssets is the payer's non-destroyed assets: the pool a surrender claim can take from
-// too (mwClaimableAssetCount).
+// mwLiveAssets is a player's non-destroyed assets: what a break can still be paid with, and
+// what a surrender claim can take.
 func mwLiveAssets(ctx context.Context, q *dbgen.Queries, ownerID int64) ([]dbgen.Asset, error) {
 	assets, err := q.ListAssetsByOwner(ctx, ownerID)
 	if err != nil {
@@ -298,9 +312,10 @@ func mwBreakDestroysLastAsset(
 }
 
 // mwApplySurrender marks payer surrendered, opens a surrender claim for each
-// opposing non-surrendered full participant, broadcasts events, and ends the
-// war if a side is now empty. The surrender is recorded at, and logged
-// against, the row being played.
+// opposing non-surrendered full participant (none if the payer has nothing to
+// take), broadcasts events, and ends the war if a side is now empty. A war that
+// goes on may have lost its last missing peace vote, which agrees the peace.
+// The surrender is recorded at, and logged against, the row being played.
 func mwApplySurrender(
 	ctx context.Context,
 	deps *PlanDeps,
@@ -316,17 +331,30 @@ func mwApplySurrender(
 	}); err != nil {
 		return err
 	}
-	mwLog(ctx, deps, plan, game, model.SeverityImportant, fmt.Sprintf(
-		"%s surrendered unconditionally; each opponent may seize one of their assets.",
-		playerDisplayName(ctx, deps.Q, payerID)))
-	for _, opp := range gamepkg.ActiveOpponents(payerID, snap.Sides, snap.Surrendered) {
-		if opp == payerID {
-			continue
+	live, err := mwLiveAssets(ctx, deps.Q, payerID)
+	if err != nil {
+		return err
+	}
+	opponents := gamepkg.ActiveOpponents(payerID, snap.Sides, snap.Surrendered)
+	if len(live) == 0 {
+		// The opponents are named because one move can surrender several wars.
+		names := make([]string, len(opponents))
+		for i, opp := range opponents {
+			names[i] = playerDisplayName(ctx, deps.Q, opp)
 		}
-		if err := deps.Q.CreateSurrenderClaim(ctx, dbgen.CreateSurrenderClaimParams{
-			WarID: war.ID, SurrenderedID: payerID, ClaimantID: opp,
-		}); err != nil {
-			return err
+		mwLog(ctx, deps, plan, game, model.SeverityImportant, fmt.Sprintf(
+			"%s surrendered unconditionally to %s, with nothing left to seize.",
+			playerDisplayName(ctx, deps.Q, payerID), joinWithAnd(names)))
+	} else {
+		mwLog(ctx, deps, plan, game, model.SeverityImportant, fmt.Sprintf(
+			"%s surrendered unconditionally; each opponent may seize one of their assets.",
+			playerDisplayName(ctx, deps.Q, payerID)))
+		for _, opp := range opponents {
+			if err := deps.Q.CreateSurrenderClaim(ctx, dbgen.CreateSurrenderClaimParams{
+				WarID: war.ID, SurrenderedID: payerID, ClaimantID: opp,
+			}); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -341,7 +369,7 @@ func mwApplySurrender(
 
 	ended, reason := gamepkg.SurrenderOutcome(snap.Sides, snap.Surrendered, payerID)
 	if !ended {
-		return nil
+		return mwAgreeIfNobodyLeftToVote(ctx, deps, plan, game, war)
 	}
 	if err := deps.Q.EndWar(ctx, dbgen.EndWarParams{
 		ID: war.ID, EndReason: new(reason), EndedAtRow: &row,
@@ -520,7 +548,7 @@ func mwTakeSurrenderAssetHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		ctx = withKnownPlayers(ctx, players...)
 
-		// The claim, the asset's move and its line are one commit under the war's lock
+		// The claim, the asset's move and its line are one commit under the wars' locks
 		// and then the asset's: a claim takes one asset, and an asset goes to one
 		// claimant.
 		if err := deps.InTx(ctx, func(tx *PlanDeps) error {
@@ -549,8 +577,8 @@ func mwTakeSurrenderInTx(
 ) error {
 	q := tx.Q
 	// No check of the war's status: a claim outlives the war its surrender ended.
-	if _, err := q.LockWarForPayment(ctx, warID); err != nil {
-		return fmt.Errorf("lock war: %w", err)
+	if _, err := q.LockWarsByGame(ctx, plan.GameID); err != nil {
+		return fmt.Errorf("lock wars: %w", err)
 	}
 	game, err := q.GetGameByID(ctx, plan.GameID)
 	if err != nil {
@@ -604,5 +632,5 @@ func mwTakeSurrenderInTx(
 		playerMark(player.ID, player.DisplayName), assetMark(asset.ID, asset.Name),
 		playerDisplayName(ctx, q, surrenderedID),
 		mainCharacterNote(ctx, q, asset.IsMainCharacter, surrenderedID)))
-	return nil
+	return mwWithdrawEmptied(ctx, tx, game, surrenderedID)
 }

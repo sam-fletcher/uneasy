@@ -106,15 +106,7 @@ type WarStateResponse struct {
 
 // warOpenClaimInfos is the wire form of a war's open surrender claims.
 func warOpenClaimInfos(ctx context.Context, q *dbgen.Queries, warID int64) ([]surrenderClaimInfo, error) {
-	rawClaims, err := q.ListOpenSurrenderClaimsByWar(ctx, warID)
-	if err != nil {
-		return nil, err
-	}
-	// Mirror the row-advance gate: only surface claims an opponent can actually
-	// act on (surrendered player still owns a non-destroyed asset). Otherwise the
-	// panel would render an open, actionable-looking claim that can never be
-	// fulfilled. Shared helper keeps gate and view from drifting.
-	openClaims, err := mwFulfillableSurrenderClaims(ctx, q, rawClaims)
+	openClaims, err := q.ListOpenSurrenderClaimsByWar(ctx, warID)
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +161,7 @@ func GetWarState(s *db.Store) http.HandlerFunc {
 // ListWars handles GET /api/tables/:id/wars. Returns every active war in the
 // game (so the turn indicator can flag rows blocked on outstanding costs and
 // surface a multi-war side panel later if desired), plus any ENDED war that
-// still has a fulfillable surrender claim open.
+// still has an open surrender claim.
 //
 // The second group exists because a surrender that empties a side ends the war
 // in the same call that opens the claims, and open claims keep the row blocked
@@ -196,9 +188,8 @@ func ListWars(s *db.Store) http.HandlerFunc {
 				respondInternalErr(w, r, "could not build war state", err)
 				return
 			}
-			// Same filter as the row gate: a claim on a player with nothing
-			// left to seize never blocks, so an ended war with only such
-			// claims has nothing to show.
+			// The list read and the claims read are two statements: an ended war
+			// whose last claim was taken in between has nothing to show.
 			if war.Status != warStatusActive && len(ws.OpenClaims) == 0 {
 				continue
 			}
