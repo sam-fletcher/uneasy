@@ -1,7 +1,7 @@
 .PHONY: build frontend frontend-install server placeholder clean \
         test test-integration test-integration-run test-frontend-unit test-e2e \
         vet check-frontend check sqlc deadcode lint-install lint-check test-hooks test-race \
-        tracker tracker-check docs-check pr-precheck pr-shots bite test-tooling points-values \
+        tracker tracker-check docs-check pr-precheck pr-shots bite test-tooling points-values leftovers \
         tools-install tools-check lint-repo lint-migrations zizmor-online vulncheck image-check fix
 
 # Full build: compile the frontend and produce a single Go binary that
@@ -230,9 +230,15 @@ bite:
 		{ echo "usage: make bite FILE=<path> FROM=<text, once> TO=<text> TEST=<shell command>" >&2; exit 2; }
 	@python3 scripts/bite.py "$$BITE_FILE" "$$BITE_FROM" "$$BITE_TO" "$$BITE_TEST"
 
+# Finished worktrees and orphaned private databases on this machine. Only lists;
+# `make leftovers REMOVE=1` removes what it lists. What it will not touch is in
+# the script's docstring.
+leftovers:
+	@python3 scripts/leftovers.py $(if $(filter 1,$(REMOVE)),--remove)
+
 # The tests for docs/work/ tooling (the tracker's hand-over checks and pr-precheck), and for the
-# scripts/ tools: the integration database guard, the bite check, pr_images, pr_shots
-# and the docs check.
+# scripts/ tools: the integration database guard, the bite check, pr_images, pr_shots,
+# the docs check and leftovers.
 test-tooling:
 	python3 docs/work/test_pr_precheck.py
 	python3 docs/work/test_tracker.py
@@ -241,6 +247,7 @@ test-tooling:
 	python3 scripts/test_pr_images.py
 	python3 scripts/test_pr_shots.py
 	python3 scripts/test_check_docs.py
+	python3 scripts/test_leftovers.py
 
 # Playwright end-to-end tests. Drives a real browser against the server-e2e
 # container on :8090, which is bound to uneasy_test — never the dev DB.
