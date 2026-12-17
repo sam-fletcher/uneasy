@@ -141,6 +141,12 @@ func openTestDB(t *testing.T) *pgxpool.Pool {
 		// each, for the lock and for the query that counts them, so at 4 it hung on CI alone.
 		// Set here and not in the URL: the migrations read the URL and refuse pool_max_conns.
 		cfg.MaxConns = 16
+		// No JIT: it changes how long a query takes, never what it returns. truncateAll
+		// DELETEs, so a table Postgres has not yet analysed keeps its emptied pages, and the
+		// planner reads pages as rows: the notification tick's one-row query was priced past
+		// jit_above_cost and compiled on every call, 400 ms instead of under 1 (one test took
+		// 134 s). Production analyses its tables as they grow.
+		cfg.ConnConfig.RuntimeParams["jit"] = "off"
 		pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
 		if err != nil {
 			errHarness = fmt.Errorf("connect: %w", err)
