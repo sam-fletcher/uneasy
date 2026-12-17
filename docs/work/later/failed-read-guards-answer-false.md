@@ -3,6 +3,8 @@ title: "Stop checks that refuse a player when their read fails"
 order: 316
 ---
 
+**Rare:** needs a database failure.
+
 Some checks answer false or a message when their read fails, and the route
 refuses a player it should not, as though the thing weren't there or weren't
 theirs. The same family as the lookups

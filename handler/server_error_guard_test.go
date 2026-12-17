@@ -20,7 +20,7 @@ package handler
 //
 // It does NOT see:
 //   - 4xx answers. A 4xx built from err.Error() is the validators' own words; one
-//     that a database error can reach is the tracker's (docs/work/next);
+//     that a database error can reach is the tracker's (docs/work/later);
 //   - a status that is computed, like http.StatusBadRequest+100, or a 5xx number inside
 //     arithmetic or make (500 * time.Millisecond, make([]byte, 512), which are not
 //     statuses and so are let through);

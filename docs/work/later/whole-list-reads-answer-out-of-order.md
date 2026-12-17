@@ -3,6 +3,8 @@ title: "Guard the page's game-state lists and the record row merge against answe
 order: 322
 ---
 
+**Rare:** needs a phase change's unbuffered load and another player's change at the same moment.
+
 The roll footer's one missed line came from `assets`, and the same shape was then
 closed for the page's other whole-list reads (`lib/listReads.ts`: assets, visible
 secrets, banked dice, plan tokens, the public record's rows, with the one limit below): a list is replaced

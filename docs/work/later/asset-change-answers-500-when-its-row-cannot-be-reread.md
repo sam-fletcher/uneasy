@@ -3,6 +3,8 @@ title: "Don't answer 500 to an asset change that saved, when its row can't be re
 order: 323
 ---
 
+**Rare:** needs a database failure.
+
 `UpdateAsset` ([assets.go](../../../handler/assets.go)) renames an asset or
 changes the main character, then reads the asset back to announce it. If the
 notes or the secret count can't be read, it now announces the bare row and

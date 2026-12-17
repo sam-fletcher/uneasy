@@ -3,6 +3,8 @@ title: "A finished roll can come back when a cast's answer arrives after its who
 order: 345
 ---
 
+**Rare:** needs the socket to drop and the whole plan to end before the cast's answer arrives.
+
 Found reviewing #505 (`ws-handlers.ts`, `castRollAnswer`). The answer is dropped only if the socket
 announced the roll (`state.announced`) and its fetch has landed. A roll that resolved and was cleared
 while the socket was DOWN is never added to `announced` (a resync brings "no roll", it announces

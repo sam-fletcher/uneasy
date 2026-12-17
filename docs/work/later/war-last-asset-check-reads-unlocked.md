@@ -3,6 +3,8 @@ title: "A war payment can destroy the payer's last asset without their surrender
 order: 344
 ---
 
+**Rare:** needs a second move within the one payment request.
+
 A break that would destroy the payer's last live asset must be their surrender
 (`mwPayBattleCostInTx`, `handler/plan_make_war_payments.go`). That check reads the
 payer's assets without their locks, before the payment locks the one it breaks. A

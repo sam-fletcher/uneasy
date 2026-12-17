@@ -3,6 +3,8 @@ title: "Log the best-effort reads of a table state load that fail"
 order: 324
 ---
 
+**Rare:** needs a database failure.
+
 `loadGameStateReads` ([phases.go](../../../handler/phases.go)) keeps nine reads
 best-effort on purpose (laws, rumors, treaties, truths, tones, activity,
 rankings, the seen markers and the plan tokens): a failure costs the one thing it

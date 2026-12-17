@@ -3,6 +3,8 @@ title: "Moves abandoned by their player keep waiting on a plan lock and can star
 order: 344
 ---
 
+**Rare:** needs several abandoned moves queued behind a lock that something holds for seconds.
+
 Found reviewing #516. A move now keeps running after its client goes, up to the 30 s request timeout, where the
 cancel used to free its database connection at once. Moves wait for the plan's row lock (`updatePlanLocked`,
 `LockPlanForUpdate`) and a waiting move holds a pool connection. With a pool of 3 and a 6 s deadline, three

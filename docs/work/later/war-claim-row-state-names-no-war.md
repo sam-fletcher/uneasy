@@ -3,6 +3,8 @@ title: "A surrender claim's row state names no war, so the hand-off gate cannot 
 order: 341
 ---
 
+**Rare:** needs a take during a page load's reads, then the viewer's own take before the row state arrives.
+
 Found fixing the bare war frame after a second spoils take (`warOnScreen` in
 `lib/warGate.ts`). The row state `await_surrender_claim` carries only `claim_id`
 (`handler/row_state.go`, `warConflictGate`), no `war_id`, so the gate's `holds`

@@ -3,6 +3,8 @@ title: "A Shake-Up title commit that lands with a marginalia being added to the 
 order: 326
 ---
 
+**Rare:** needs a commit and a marginalia within the same few milliseconds.
+
 `shakeUpClaimTitle` ([shake_up_effects.go](../../../handler/shake_up_effects.go)) reads
 the peer's free slot (`titleRoomOf`) and then writes into it. `AddMarginalia` writes into
 the first free slot too, and the table's `UNIQUE (asset_id, position)` is the only thing

@@ -3,6 +3,8 @@ title: "A server stopped just after a commit can leave the next plan waiting, or
 order: 342
 ---
 
+**Rare:** needs the server to stop mid-move (a crash, or a deploy at that moment), or a request that outlives its deadline.
+
 `MovesOutliveTheConnection` ([middleware/moves.go](../../../middleware/moves.go)) lets every writing request run to
 its end when the player's connection drops. It cannot carry a move past the server stopping (a deploy, a crash)
 or past the request timeout (30 s). Found reviewing #507.

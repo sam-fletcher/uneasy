@@ -3,6 +3,8 @@ title: "Make planResolvingGate fail the row state when a helper's read fails"
 order: 321
 ---
 
+**Rare:** needs a database failure.
+
 `planResolvingGate` ([row_state.go](../../../handler/row_state.go)) calls
 `pendingDemandRetargetChooser`, `pendingControlLeverageChooser`,
 `pendingPerformStepsChooser` and, through `planResolvingWaitees`, a plan's

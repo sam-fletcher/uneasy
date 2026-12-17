@@ -3,6 +3,8 @@ title: "More checks that read a failed read as no, and let a write through"
 order: 314
 ---
 
+**Rare:** needs a database failure.
+
 Found by listing every query in `handler/` whose error is swallowed (an
 `err == nil` guard, a dropped `_`, or an `err != nil` that returns false, zero
 or nothing) while fixing the write-throughs in
