@@ -698,3 +698,50 @@ func TestMakeDemandsHTTP_CounterDemand_EmitsActionLog(t *testing.T) {
 	}
 	assert.Truef(t, found, "expected a counter-demand action-log post; got %v", posts)
 }
+
+// A counter-demand placed at once takes its target's place on the row, moving the target
+// and every later plan down one. Each is sent again: a page told only of the counter
+// holds two plans at one place and lists the counter after its target.
+func TestCounterDemandPlaced_SendsEveryPlanItMovesDown(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
+	row := h.tg.Game.CurrentRow + 2
+	add := func(player int) dbgen.Plan {
+		return createPlanOnRow(t, h.q, &h.tg.Game, &h.tg.Players[player],
+			model.PlanProposeDecree, model.CategoryPower, row)
+	}
+	_, demand := seedResolvingDemand(t, h.q, &h.tg, 0, 1, marOutcome)
+	earlier, target, later := add(2), add(0), add(2)
+	frames := captureFrames(t, h.manager, h.tg.Game.ID, h.tg.Players[2])
+	before := len(frames())
+
+	code, body := h.post(1, planPath(demand.ID, "counter-demand"), map[string]any{"target_plan_id": target.ID})
+	require.Equalf(t, http.StatusOK, code, "counter-demand: %v", body)
+	counterID := int64(body["counter_plan_id"].(float64))
+
+	sent := map[int64]int16{}
+	for _, f := range frames()[before:] {
+		var msg struct {
+			Type    string `json:"type"`
+			Payload struct {
+				Plan dbgen.Plan `json:"plan"`
+			} `json:"payload"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(f), &msg))
+		if msg.Type == model.EventPlanPrepared {
+			sent[msg.Payload.Plan.ID] = msg.Payload.Plan.RowOrder
+		}
+	}
+	assert.Equal(t, map[int64]int16{
+		counterID: target.RowOrder,
+		target.ID: target.RowOrder + 1,
+		later.ID:  later.RowOrder + 1,
+	}, sent, "plan %d, ahead of the target, has not moved", earlier.ID)
+	onRow, err := h.q.ListPlansByRow(ctx, dbgen.ListPlansByRowParams{GameID: h.tg.Game.ID, RowNumber: &row})
+	require.NoError(t, err)
+	var order []int64
+	for _, p := range onRow {
+		order = append(order, p.ID)
+	}
+	assert.Equal(t, []int64{earlier.ID, counterID, target.ID, later.ID}, order)
+}
