@@ -27,8 +27,9 @@ esac
 # name, open connections
 DATABASES = [
     ("uneasy", 0), ("uneasy_test", 0), ("postgres", 0),
-    ("uneasy_claude_gone", 0), ("uneasy_claude_gone_but_open", 1),
+    ("uneasy_claude_done", 0), ("uneasy_claude_done_but_open", 1),
     ("uneasy_claude_unmerged", 0), ("uneasy_claude_unmerged_e2e", 0),
+    ("uneasy_claude_parked", 0), ("uneasy_pass_gate", 0),
 ]
 
 
@@ -47,10 +48,21 @@ class Leftovers(unittest.TestCase):
         self.main = os.path.join(self.tmp, "main_checkout")
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", origin], check=True)
         subprocess.run(["git", "clone", "-q", origin, self.main], check=True, capture_output=True)
-        git(self.main, "commit", "-q", "--allow-empty", "-m", "first")
+        with open(os.path.join(self.main, ".gitignore"), "w") as f:
+            f.write("node_modules/\nshots/\n")
+        git(self.main, "add", ".gitignore")
+        git(self.main, "commit", "-q", "-m", "first")
         git(self.main, "push", "-q", "origin", "main")
 
-        for name in ("merged", "unmerged", "dirty", "busy", "fresh"):
+        # Two branches with no worktree: one merged, one with work main lacks.
+        for branch, merged in (("claude/done", True), ("claude/parked", False)):
+            git(self.main, "switch", "-q", "-c", branch)
+            git(self.main, "commit", "-q", "--allow-empty", "-m", branch)
+            git(self.main, "switch", "-q", "main")
+            if merged:
+                git(self.main, "merge", "-q", "--no-ff", "-m", "merge " + branch, branch)
+
+        for name in ("merged", "unmerged", "dirty", "shots", "busy", "fresh"):
             path = self.tree(name)
             git(self.main, "worktree", "add", "-q", "-b", "claude/" + name, path)
             if name != "fresh":
@@ -58,8 +70,12 @@ class Leftovers(unittest.TestCase):
             if name not in ("fresh", "unmerged"):
                 git(self.main, "merge", "-q", "--no-ff", "-m", "merge " + name, "claude/" + name)
         git(self.main, "push", "-q", "origin", "main")
-        with open(os.path.join(self.tree("dirty"), "notes.txt"), "w") as f:
-            f.write("not yet committed\n")
+        # Untracked in one; ignored in two, only one of which is known output.
+        for tree, path in (("dirty", "notes.txt"), ("shots", "shots/after.png"),
+                           ("merged", "node_modules/pkg.js")):
+            os.makedirs(os.path.dirname(os.path.join(self.tree(tree), path)), exist_ok=True)
+            with open(os.path.join(self.tree(tree), path), "w") as f:
+                f.write("x\n")
         session = subprocess.Popen(["sleep", "60"], cwd=self.tree("busy"))
         self.addCleanup(session.wait)
         self.addCleanup(session.kill)
@@ -89,21 +105,25 @@ class Leftovers(unittest.TestCase):
     def test_it_lists_what_is_finished_and_removes_nothing(self):
         out = self.leftovers()
         self.assertIn(".claude/worktrees/merged  claude/merged", out)
-        for kept in ("unmerged  claude", "dirty", "busy", "fresh"):
+        for kept in ("unmerged  claude", "dirty", "shots  claude", "busy", "fresh"):
             self.assertNotIn(".claude/worktrees/" + kept, out)
-        self.assertIn("Databases no worktree's branch accounts for: 1,", out)
-        self.assertIn("  uneasy_claude_gone  1 MB", out)
-        self.assertIn("(kept, 1 open connection(s): uneasy_claude_gone_but_open)", out)
+        self.assertIn("(kept .claude/worktrees/shots: ignored file shots/)", out)
+        self.assertIn("Databases of finished branches: 1,", out)
+        self.assertIn("  uneasy_claude_done  1 MB", out)
+        self.assertIn("(kept, 1 open connection(s): uneasy_claude_done_but_open)", out)
+        self.assertIn("Databases not removed, whose is unknown: 1, 1 MB\n  uneasy_pass_gate", out)
+        for claimed in ("unmerged", "parked"):
+            self.assertNotIn("uneasy_claude_" + claimed, out)
         self.assertTrue(os.path.isdir(self.tree("merged")))
         self.assertFalse(os.path.exists(self.drops))
 
     def test_remove_takes_only_what_was_listed(self):
         self.leftovers("--remove")
         self.assertFalse(os.path.exists(self.tree("merged")))
-        for kept in ("unmerged", "dirty", "busy", "fresh"):
+        for kept in ("unmerged", "dirty", "shots", "busy", "fresh"):
             self.assertTrue(os.path.isdir(self.tree(kept)), kept)
         with open(self.drops) as f:
-            self.assertEqual(f.read(), 'DROP DATABASE "uneasy_claude_gone"\n')
+            self.assertEqual(f.read(), 'DROP DATABASE "uneasy_claude_done"\n')
 
 
 if __name__ == "__main__":

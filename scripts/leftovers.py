@@ -6,9 +6,13 @@ Lists, and removes only when given --remove (`make leftovers REMOVE=1`):
   - worktrees under the main checkout's .claude/worktrees/ whose branch has had
     commits, has all of them in origin/main, and has nothing uncommitted or
     untracked. A locked one, or one that any process is working in, is kept.
-  - local `uneasy_*` databases that no existing worktree's branch accounts for.
-    One with an open connection is kept; `uneasy` and `uneasy_test` are never
-    looked at.
+    So is one holding an ignored file that isn't build output, a cache or the
+    local settings (KNOWN_IGNORED), since removing it would delete the file.
+  - local `uneasy_*` databases named after a branch that is all in origin/main.
+    One that a worktree or an unmerged branch (local or on origin) accounts for
+    is kept; so is one with an open connection, and `uneasy` and `uneasy_test`
+    are never looked at. A name matching no branch is listed apart and never
+    removed: whose it is is unknown.
 
 Removal is `git worktree remove` without --force and `DROP DATABASE` without
 FORCE, so git and Postgres refuse whatever changed since the list was made.
@@ -25,6 +29,15 @@ DB_CONTAINER = "uneasy-db-1"
 PROTECTED = ("uneasy", "uneasy_test")
 DB_NAME = re.compile(r"uneasy_[a-z0-9_]+")
 NAME_LIMIT = 63  # Postgres cuts a longer database name off here.
+
+# Ignored files a finished worktree may lose without a word; a name ending in /
+# covers everything under it. CACHE_NAMES count wherever they are.
+KNOWN_IGNORED = (".claude/settings.local.json", "server", ".air_tmp/", ".air_tmp_e2e/",
+                 ".ruff_cache/", "cmd/server/frontend_dist/", "node_modules/",
+                 "frontend/node_modules/", "frontend/.svelte-kit/", "frontend/build/",
+                 "frontend/test-results/", "frontend/playwright-report/",
+                 "frontend/playwright/.cache/")
+CACHE_NAMES = ("__pycache__", ".DS_Store")
 
 
 def run(*args, check=True):
@@ -73,19 +86,32 @@ def finished(main, branch, mainline):
     return any(line.startswith("commit") for line in reflog.splitlines())
 
 
+def known_ignored(path):
+    return (any(path == k or (k.endswith("/") and path.startswith(k)) for k in KNOWN_IGNORED)
+            or pathlib.PurePosixPath(path).name in CACHE_NAMES)
+
+
 def removable_worktrees(main, trees, busy):
+    """(worktrees to remove, [(worktree, the ignored file it is kept for)])."""
     home = main / ".claude" / "worktrees"
     mainline = set(git(main, "rev-list", "--first-parent", "origin/main").split())
-    found = []
+    found, held = [], []
     for tree in trees:
         path = str(tree["path"].resolve())
         if (tree["path"].parent.resolve() != home.resolve() or tree["locked"] or not tree["branch"]
                 or any(d == path or d.startswith(path + "/") for d in busy)
-                or not finished(main, tree["branch"], mainline)
-                or git(path, "status", "--porcelain", "--untracked-files=all")):
+                or not finished(main, tree["branch"], mainline)):
             continue
-        found.append(tree)
-    return found
+        status = git(path, "status", "--porcelain", "--ignored=matching",
+                     "--untracked-files=all").splitlines()
+        if any(not line.startswith("!! ") for line in status):
+            continue
+        unknown = [line[3:] for line in status if not known_ignored(line[3:])]
+        if unknown:
+            held.append((tree, unknown[0]))
+        else:
+            found.append(tree)
+    return found, held
 
 
 def psql(sql):
@@ -107,16 +133,37 @@ def databases():
             if DB_NAME.fullmatch(name) and name not in PROTECTED]
 
 
-def accounted(name, trees):
+def named_for(name, branches):
     """A session names its database after its branch (the test-worktree skill),
-    sometimes with a suffix (`_e2e`). The folder's name counts too: it is the
-    branch a session starts on and may have made a database under."""
-    for tree in trees:
-        for branch in (tree["branch"], "claude/" + tree["path"].name):
-            own = "uneasy_" + re.sub(r"[^a-z0-9]", "_", branch)
-            if branch and (name == own[:NAME_LIMIT] or name.startswith(own + "_")):
-                return True
+    sometimes with a suffix (`_e2e`)."""
+    for branch in branches:
+        own = "uneasy_" + re.sub(r"[^a-z0-9]", "_", branch)
+        if name == own[:NAME_LIMIT] or name.startswith(own + "_"):
+            return True
     return False
+
+
+def branches(main, merged):
+    """The local and origin branches that are all in origin/main (`--merged`), or
+    that are not (`--no-merged`)."""
+    refs = git(main, "for-each-ref", merged, "origin/main", "--format=%(refname)",
+               "refs/heads", "refs/remotes/origin")
+    names = {r.removeprefix("refs/heads/").removeprefix("refs/remotes/origin/")
+             for r in refs.split()}
+    return names - {"main", "HEAD"}
+
+
+def sort_databases(main, trees, found):
+    """(a finished branch's, whose is unknown) among `found`. Anything still
+    claimed is in neither. A worktree claims its branch and its folder's name,
+    the branch a session starts on and may have made a database under."""
+    claimed = branches(main, "--no-merged") | {"main"}
+    for tree in trees:
+        claimed |= {b for b in (tree["branch"], "claude/" + tree["path"].name) if b}
+    done = branches(main, "--merged")
+    free = [d for d in found if not named_for(d[0], claimed)]
+    return ([d for d in free if named_for(d[0], done)],
+            [d for d in free if not named_for(d[0], done)])
 
 
 def megabytes(size):
@@ -136,27 +183,34 @@ def main(argv=None):
         sys.exit("leftovers: lsof shows no working directories, so a worktree in use "
                  "cannot be told from an idle one. Nothing listed or removed.")
 
+    removable, held = removable_worktrees(home, trees, busy)
     stale = [(t, int(run("du", "-sk", str(t["path"]), check=False).stdout.split()[0]) * 1024)
-             for t in removable_worktrees(home, trees, busy)]
+             for t in removable]
     print(f"Worktrees merged into origin/main, clean and not in use: {len(stale)}, "
           f"{megabytes(sum(size for _, size in stale))}")
     for tree, size in stale:
         print(f"  .claude/worktrees/{tree['path'].name}  {tree['branch']}  {megabytes(size)}")
+    for tree, ignored in held:
+        print(f"  (kept .claude/worktrees/{tree['path'].name}: ignored file {ignored})")
 
     found = databases()
     orphans = []
     if found is None:
         print(f"Databases: not read (is the {DB_CONTAINER} container running?)")
     else:
-        unclaimed = [d for d in found if not accounted(d[0], trees)]
-        orphans = [d for d in unclaimed if not d[2]]
-        print(f"Databases no worktree's branch accounts for: {len(orphans)}, "
+        done, unknown = sort_databases(home, trees, found)
+        orphans = [d for d in done if not d[2]]
+        print(f"Databases of finished branches: {len(orphans)}, "
               f"{megabytes(sum(d[1] for d in orphans))}")
         for name, size, _ in orphans:
             print(f"  {name}  {megabytes(size)}")
-        for name, _, users in unclaimed:
+        for name, _, users in done:
             if users:
                 print(f"  (kept, {users} open connection(s): {name})")
+        print(f"Databases not removed, whose is unknown: {len(unknown)}, "
+              f"{megabytes(sum(d[1] for d in unknown))}")
+        for name, size, _ in unknown:
+            print(f"  {name}  {megabytes(size)}")
 
     if not args.remove:
         print("Nothing removed. To remove what is listed: make leftovers REMOVE=1")
