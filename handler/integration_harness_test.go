@@ -123,7 +123,9 @@ var (
 
 // openTestDB returns a pool pointing at the test database, applying
 // migrations exactly once per `go test` invocation. Skips the calling
-// test if TEST_DATABASE_URL is unset or the DB is unreachable.
+// test if TEST_DATABASE_URL is unset. With it set, a database that can't be
+// reached or migrated fails the test: a skip would let the package pass with
+// nothing run, a broken migration included.
 func openTestDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	url := os.Getenv(testDBURLEnv)
@@ -163,7 +165,7 @@ func openTestDB(t *testing.T) *pgxpool.Pool {
 		harnessPool = pool
 	})
 	if errHarness != nil {
-		t.Skipf("test DB unavailable: %v", errHarness)
+		t.Fatalf("test DB unavailable: %v", errHarness)
 	}
 	truncateAll(t, harnessPool)
 	t.Cleanup(func() { assertNoStoredTags(t, harnessPool) })
