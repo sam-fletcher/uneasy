@@ -13,8 +13,8 @@ The guard counts a wrapper's callers as sites (`heldWrappers`), one level deep; 
 helper is not seen, so a new wrapper of that kind must be added to `heldWrappers` by hand.
 
 Each needs a case: force the route to roll back after its effects have run, and record what it announces on commit.
-Delete its line from `heldSiteNotYetCovered` and add it to `heldSiteCovered` as each lands; the list only shrinks
-(`TestHeldRouteSites_LegacyListNeverGrows` pins its size exactly, so lower `heldSiteNotYetCoveredCount` with it).
+Delete its line from `heldSiteNotYetCovered` and add it to `heldSiteCovered` as each lands; the list only shrinks.
+Each entry carries a reason, and a new route never takes `heldPredatesGuard`.
 
 Do the ones whose transaction announces the most first (a tear, a destruction, a secret grant, a transfer):
 Chronicle Histories' mar choice, Propose Duel's stakes.
