@@ -1001,8 +1001,8 @@ export interface WarStateResponse {
 	 *  this row, an open peace proposal included. The server refuses otherwise. */
 	join_open: boolean;
 	/** Players outside the war who own fewer assets than a side has opponents, so the
-	 *  server refuses that join whatever they pay. */
-	short_to_join: { player_id: number; side: 1 | 2 }[];
+	 *  server refuses that join whatever they pay; `reason` is that refusal. */
+	short_to_join: { player_id: number; side: 1 | 2; reason: string }[];
 	/** The row whose cost of battle can next be joined, or null when the record has
 	 *  none left. */
 	next_join_row: number | null;

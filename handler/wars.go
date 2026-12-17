@@ -108,38 +108,56 @@ type WarStateResponse struct {
 
 // warShortToJoin is a player outside a war who owns too few assets to join that side.
 type warShortToJoin struct {
-	PlayerID int64 `json:"player_id"`
-	Side     int16 `json:"side"`
+	PlayerID int64  `json:"player_id"`
+	Side     int16  `json:"side"`
+	Reason   string `json:"reason"` // the join's refusal, word for word
+}
+
+// warRoster is the game's seats and how many live assets each owns, read once however
+// many wars a request describes. The zero value reads on first use.
+type warRoster struct {
+	players []dbgen.Player
+	live    map[int64]int
+}
+
+func (ro *warRoster) load(ctx context.Context, q *dbgen.Queries, gameID int64) error {
+	if ro.live != nil {
+		return nil
+	}
+	players, err := q.GetPlayersByGame(ctx, gameID)
+	if err != nil {
+		return err
+	}
+	assets, err := q.ListAssetsByGame(ctx, gameID)
+	if err != nil {
+		return err
+	}
+	ro.players, ro.live = players, map[int64]int{}
+	for _, a := range assets {
+		ro.live[a.OwnerID]++
+	}
+	return nil
 }
 
 // mwShortToJoin lists each (outsider, side) the join would refuse whatever they paid: fewer
 // live assets than the side has opponents (RULINGS, Make War, owner 2026-12-17).
 func mwShortToJoin(
-	ctx context.Context, q *dbgen.Queries, war dbgen.War, snap mwWarSnapshot,
+	ctx context.Context, q *dbgen.Queries, war dbgen.War, snap mwWarSnapshot, roster *warRoster,
 ) ([]warShortToJoin, error) {
 	out := []warShortToJoin{} // JSON [], not null
 	if war.Status != warStatusActive {
 		return out, nil
 	}
-	players, err := q.GetPlayersByGame(ctx, war.GameID)
-	if err != nil {
+	if err := roster.load(ctx, q, war.GameID); err != nil {
 		return nil, err
 	}
-	assets, err := q.ListAssetsByGame(ctx, war.GameID)
-	if err != nil {
-		return nil, err
-	}
-	live := map[int64]int{}
-	for _, a := range assets {
-		live[a.OwnerID]++
-	}
-	for _, p := range players {
+	for _, p := range roster.players {
 		if _, in := snap.Sides[p.ID]; in {
 			continue
 		}
 		for _, side := range []int16{gamepkg.WarSideDeclarer, gamepkg.WarSideEnemy} {
-			if live[p.ID] < len(mwJoinOpponentIDs(snap, p.ID, side)) {
-				out = append(out, warShortToJoin{PlayerID: p.ID, Side: side})
+			if roster.live[p.ID] < len(mwJoinOpponentIDs(snap, p.ID, side)) {
+				out = append(out, warShortToJoin{PlayerID: p.ID, Side: side, Reason: msgTooFewAssetsToJoin})
 			}
 		}
 	}
@@ -191,7 +209,7 @@ func GetWarState(s *db.Store) http.HandlerFunc {
 			}
 			return
 		}
-		resp, err := buildWarState(ctx, s.Q, war)
+		resp, err := buildWarState(ctx, s.Q, war, &warRoster{})
 		if err != nil {
 			respondInternalErr(w, r, "could not build war state", err)
 			return
@@ -224,8 +242,9 @@ func ListWars(s *db.Store) http.HandlerFunc {
 			return
 		}
 		out := make([]WarStateResponse, 0, len(wars))
+		var roster warRoster
 		for _, war := range wars {
-			ws, err := buildWarState(ctx, s.Q, war)
+			ws, err := buildWarState(ctx, s.Q, war, &roster)
 			if err != nil {
 				respondInternalErr(w, r, "could not build war state", err)
 				return
@@ -252,6 +271,7 @@ func buildWarState(
 	ctx context.Context,
 	q *dbgen.Queries,
 	war dbgen.War,
+	roster *warRoster,
 ) (WarStateResponse, error) {
 	game, err := q.GetGameByID(ctx, war.GameID)
 	if err != nil {
@@ -369,7 +389,7 @@ func buildWarState(
 			return WarStateResponse{}, err
 		}
 	}
-	shortToJoin, err := mwShortToJoin(ctx, q, war, snap)
+	shortToJoin, err := mwShortToJoin(ctx, q, war, snap, roster)
 	if err != nil {
 		return WarStateResponse{}, err
 	}

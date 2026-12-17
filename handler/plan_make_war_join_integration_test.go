@@ -523,12 +523,16 @@ func TestMakeWarJoin_InTheCostStep_NeedsAnAssetPerOpponent(t *testing.T) {
 	h.jumpToRow(warRow + 1)
 
 	// One asset: enough against the declarer alone, not against both enemies.
-	require.Equal(t, []any{map[string]any{"player_id": float64(outID), "side": float64(game.WarSideDeclarer)}},
-		shortEntries(listedWar(t, h, outIdx, war.ID), outID))
+	require.Equal(t, []any{map[string]any{
+		"player_id": float64(outID), "side": float64(game.WarSideDeclarer), "reason": msgTooFewAssetsToJoin,
+	}}, shortEntries(listedWar(t, h, outIdx, war.ID), outID))
+	code, resp := h.post(outIdx, warRoute(planID, "join-war"), joinBody(game.WarSideDeclarer))
+	require.Equalf(t, http.StatusConflict, code, "short and offering nothing: %v", resp)
+	require.Equal(t, msgTooFewAssetsToJoin, resp["error"], "told they are short, not how to pay")
 
 	frames := captureFrames(t, h.manager, h.tg.Game.ID, h.tg.Players[enemyIdx])
 	body := joinBody(game.WarSideEnemy, breakPay(prepID, marg))
-	code, resp := h.post(outIdx, warRoute(planID, "join-war"), body)
+	code, resp = h.post(outIdx, warRoute(planID, "join-war"), body)
 	require.Equalf(t, http.StatusConflict, code, "the entry would destroy their only asset: %v", resp)
 	require.Equal(t, msgTooFewAssetsToJoin, resp["error"])
 	_, in := warParticipantSide(t, h, war.ID, outID)
