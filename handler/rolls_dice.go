@@ -49,6 +49,11 @@ func cancelInterference(actorDice, interfereDice []dieEntry) map[int64]int64 {
 	return pairs
 }
 
+// rollDie rolls one die: 1 to diceSides, the same six as gamepkg.DiceSides. Every die
+// the game rolls comes from here. Only tests replace it, so that the whole-game test
+// (whole_game_integration_test.go) can play the same game again from its seed.
+var rollDie = func() int16 { return int16(rand.IntN(diceSides) + 1) }
+
 // rollAndCancelDice rolls all dice and applies interference cancellation,
 // writing the cancelling die's id back to each cancelled die. Dice that
 // already have a face (banked dice no longer do, but Propose Duel's
@@ -64,7 +69,7 @@ func rollAndCancelDice(
 		if d.Face != nil && *d.Face >= 1 && *d.Face <= diceSides {
 			f = *d.Face
 		} else {
-			f = int16(rand.IntN(diceSides) + 1)
+			f = rollDie()
 			if err := q.SetDieFace(ctx, dbgen.SetDieFaceParams{ID: d.ID, Face: &f}); err != nil {
 				return nil, nil, fmt.Errorf("could not set die face: %w", err)
 			}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math/rand/v2"
 	"net/http"
 
 	dbgen "uneasy/db/gen"
@@ -356,7 +355,7 @@ func pduelSelectStakesInTx(
 	// can see their own hidden dice in the response without polling.
 	res := pduelStaked{stakes: make([]dbgen.DuelStakedAsset, 0, len(assetIDs))}
 	for _, aid := range assetIDs {
-		face := int16(rand.IntN(gamepkg.DiceSides) + 1)
+		face := rollDie()
 		stake, errStake := q.CreateDuelStake(ctx, dbgen.CreateDuelStakeParams{
 			PlanID:    plan.ID,
 			PlayerID:  seat,
