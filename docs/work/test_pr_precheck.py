@@ -161,17 +161,6 @@ class LaterItems(unittest.TestCase):
         self.assertIn("edited  docs/work/later/old.md  FLAG: edits an item", text)
         self.assertIn("FLAG: docs/work/later/rare.md is new", text)
 
-    def test_a_move_between_next_and_later_is_one_line_and_not_a_flag(self):
-        renamed = ("diff --git a/docs/work/next/a.md b/docs/work/later/a.md\n"
-                   "rename from docs/work/next/a.md\nrename to docs/work/later/a.md\n")
-        rewritten = ("diff --git a/docs/work/later/b.md b/docs/work/later/b.md\n"
-                     "deleted file mode 100644\n"
-                     + diff_for("docs/work/next/b.md", "@@ -0,0 +1 @@", "+x", new=True))
-        text = "\n".join(pc.render(pr(diff=renamed + rewritten))[0])
-        self.assertIn("moved   docs/work/next/a.md -> docs/work/later/a.md", text)
-        self.assertIn("moved   docs/work/later/b.md -> docs/work/next/b.md", text)
-        self.assertNotIn("FLAG", text)
-
 
 class E2eMapping(unittest.TestCase):
     def test_route_labels_map_the_url_and_skip_groups(self):
@@ -262,12 +251,16 @@ class CiAndPublicRepo(unittest.TestCase):
                          ["PR body:1"])
 
 
+def cancelled_run(number, started, ended):
+    return {"databaseId": number, "status": "completed", "conclusion": "cancelled",
+            "createdAt": f"2026-12-16T{started}:00Z", "startedAt": f"2026-12-16T{started}:00Z",
+            "updatedAt": f"2026-12-16T{ended}:00Z", "url": f"https://x/{number}"}
+
+
 class CiHistory(unittest.TestCase):
     def test_a_branch_that_only_ever_timed_out_is_flagged(self):
         # #534: a superseded run is newest; the one before it hit the job's limit.
-        runs = [{"databaseId": i, "status": "completed", "conclusion": "cancelled",
-                 "createdAt": f"2026-12-16T{hour}:00:00Z", "url": f"https://x/{i}"}
-                for i, hour in ((1, "18"), (2, "19"))]
+        runs = [cancelled_run(1, "18:00", "18:28"), cancelled_run(2, "19:00", "19:22")]
         answers = {
             "runs/2/jobs": {"jobs": [{"id": 20, "conclusion": "cancelled"}]},
             "check-runs/20/annotations": [{"message": "The operation was canceled."}],
@@ -291,6 +284,13 @@ class CiHistory(unittest.TestCase):
         self.assertIn("FLAG: no CI run on this branch has ever passed", text)
         self.assertIn("last CI result was a timeout: https://x/1", text)
 
+    def test_runs_a_quick_push_cancelled_are_not_flagged(self):
+        runs = [cancelled_run(1, "17:34", "17:35"), cancelled_run(2, "17:35", "17:36")]
+        with mock.patch.object(pc, "run_ok", return_value=json.dumps(runs)) as run_ok:
+            history = pc.ci_history("claude/x")
+        self.assertEqual(history, {"ended": 0, "passed": False, "timed_out": None})
+        self.assertEqual(run_ok.call_count, 1)  # nothing asked about their jobs
+
     def test_a_first_run_still_going_is_not_flagged(self):
         with mock.patch.object(pc, "run_ok", return_value="[]"):
             history = pc.ci_history("claude/new")
@@ -305,55 +305,68 @@ class CiHistory(unittest.TestCase):
 class IndependentRead(unittest.TestCase):
     """Section 7, on a real repository: what is compared is the PR's own change."""
 
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        self.git("init", "-q", "-b", "main")
+        self.commit("app.go", "load()\nsave()\nreply()\n")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("switch", "-q", "-c", "work")
+
+    def git(self, *args):
+        return subprocess.run(
+            ["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.com",
+             *args], check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, path, text):
+        (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / path).write_text(text)
+        self.git("add", path)
+        self.git("commit", "-q", "-m", path)
+        return self.git("rev-parse", "HEAD")
+
+    def section(self, line, head, said="2099-01-01T00:00:00Z"):
+        comments = [
+            {"authorAssociation": "OWNER", "createdAt": said, "body": f"Reviewed.\n{line}"},
+            {"authorAssociation": "NONE", "createdAt": "2099-02-01T00:00:00Z",
+             "body": "Independent read: none needed (a stranger's say-so)"}]
+        with mock.patch.object(pc, "REPO", self.root):
+            data = pr(state="OPEN", base="main", head_oid=head, comments=comments)
+            data["read"] = pc.gather_read(data)
+        lines, _ = pc.render(data)
+        return "\n".join(lines).split("== 7. Last independent read ==")[1]
+
     def test_a_rebase_is_quiet_and_a_later_commit_is_flagged(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = pathlib.Path(tmp)
+        read_sha = self.commit("app.go", "load()\nsave()\nreply()\nlog()\n")
+        self.git("switch", "-q", "main")
+        self.commit("other.go", "main moved on\n")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("switch", "-q", "work")
+        self.git("rebase", "-q", "main")
+        line = f"Independent read: `{read_sha}`"
+        self.assertIn("is the same at the head", self.section(line, self.git("rev-parse", "HEAD")))
 
-            def git(*args):
-                return subprocess.run(
-                    ["git", "-C", tmp, "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
-                    check=True, capture_output=True, text=True).stdout.strip()
+        self.commit("docs/note.md", "a note\n")
+        text = self.section(line, self.commit(".claude/skills/pr/SKILL.md", "new line\n"))
+        self.assertIn("1 file(s) changed since", text)
+        self.assertIn(".claude/skills/pr/SKILL.md", text)
 
-            def commit(path, text):
-                (root / path).parent.mkdir(parents=True, exist_ok=True)
-                (root / path).write_text(text)
-                git("add", path)
-                git("commit", "-q", "-m", path)
-                return git("rev-parse", "HEAD")
+    def test_a_check_moved_past_the_save_is_flagged(self):
+        read_sha = self.commit("app.go", "load()\ncheck()\nsave()\nreply()\n")
+        head = self.commit("app.go", "load()\nsave()\ncheck()\nreply()\n")
+        self.assertIn("    app.go", self.section(f"Independent read: {read_sha}", head))
 
-            def section(read_sha, head):
-                comments = [
-                    {"authorAssociation": "OWNER", "createdAt": "2",
-                     "body": f"Reviewed.\nIndependent read: `{read_sha}`"},
-                    {"authorAssociation": "NONE", "createdAt": "3",
-                     "body": "Independent read: none needed (a stranger's say-so)"}]
-                with mock.patch.object(pc, "REPO", root):
-                    data = pr(state="OPEN", base="main", head_oid=head, comments=comments)
-                    data["read"] = pc.gather_read(data)
-                lines, _ = pc.render(data)
-                return "\n".join(lines).split("== 7. Last independent read ==")[1]
-
-            git("init", "-q", "-b", "main")
-            commit("app.go", "one\ntwo\n")
-            git("update-ref", "refs/remotes/origin/main", "HEAD")
-            git("switch", "-q", "-c", "work")
-            read_sha = commit("app.go", "one\ntwo\nthree\n")
-            git("switch", "-q", "main")
-            commit("app.go", "zero\none\ntwo\n")
-            git("update-ref", "refs/remotes/origin/main", "HEAD")
-            git("switch", "-q", "work")
-            git("rebase", "-q", "main")
-            self.assertIn("is the same at the head", section(read_sha, git("rev-parse", "HEAD")))
-
-            commit("docs/note.md", "a note\n")
-            head = commit(".claude/skills/pr/SKILL.md", "new line\n")
-            text = section(read_sha, head)
-            self.assertIn("1 file(s) changed since", text)
-            self.assertIn(".claude/skills/pr/SKILL.md", text)
+    def test_none_needed_expires_when_the_head_is_newer(self):
+        head = self.commit("app.go", "load()\n")
+        line = "Independent read: none needed (a typo)"
+        self.assertEqual(self.section(line, head).strip(), "none needed (a typo)")
+        self.assertIn("FLAG: none needed (a typo)",
+                      self.section(line, head, said="2000-01-01T00:00:00Z"))
 
     def test_no_line_is_none_recorded(self):
-        lines, _ = pc.render(pr(comments=[{"authorAssociation": "OWNER", "body": "Looks fine."}]))
-        self.assertEqual(lines[-2:], ["== 7. Last independent read ==", "  none recorded"])
+        head = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.section("Looks fine.", head).strip(), "none recorded")
 
 
 class Window(unittest.TestCase):

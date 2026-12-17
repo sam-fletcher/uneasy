@@ -31,7 +31,6 @@ SRC_PREFIX = "frontend/src/"
 WORK_PREFIX = "docs/work/"
 # `later/` holds items for rare faults, and may not exist in a checkout yet.
 ENTRY_FOLDERS = {"next": "an item", "later": "an item", "questions": "a question"}
-ITEM_FOLDERS = ("next", "later")
 VIEW_FIELDS = ("number,title,state,body,headRefName,headRefOid,baseRefName,commits,mergeCommit,"
                "comments")
 # The line a reviewer's comment records, naming the commit an independent reader
@@ -40,7 +39,10 @@ READ_LINE = re.compile(r"^[ \t]*Independent read:[ \t]*(?:`?(?P<sha>[0-9a-f]{7,4
                        r"|none needed[ \t]*\((?P<reason>.+)\))", re.MULTILINE)
 CHECK_FIELDS = "name,bucket,link,startedAt"
 CI_WORKFLOW = "ci.yml"
-RUN_FIELDS = "databaseId,status,conclusion,createdAt,url"
+RUN_FIELDS = "databaseId,status,conclusion,createdAt,startedAt,updatedAt,url"
+# A full run takes under ten minutes. One cancelled sooner than this was only
+# overtaken by a newer push; one cancelled later may have hung.
+LONG_RUN_MINUTES = 15
 # What GitHub writes on a job it ended at its `timeout-minutes`. The job's
 # conclusion is "cancelled", the same as a run a newer push superseded.
 TIMEOUT_MARKER = "exceeded the maximum execution time"
@@ -94,24 +96,6 @@ def diff_files(diff_text):
         elif files and line.startswith("rename from"):
             files[-1][0] = "R"
     return [tuple(f) for f in files]
-
-
-def item_moves(diff_text):
-    """{new path: old path} for the items a PR moves between next/ and later/,
-    whether git shows that as a rename or as a delete and an add."""
-    def folder(path):
-        parts = path.split("/")
-        known = len(parts) == 4 and parts[:2] == ["docs", "work"] and parts[2] in ITEM_FOLDERS
-        return parts[2] if known else None
-
-    headers = [m for m in map(DIFF_HEADER.match, diff_text.splitlines()) if m]
-    pairs = {m.group(2): m.group(1) for m in headers if m.group(1) != m.group(2)}
-    files = diff_files(diff_text)
-    deleted = {pathlib.PurePosixPath(p).name: p for s, p in files if s == "D" and folder(p)}
-    pairs.update({p: deleted[pathlib.PurePosixPath(p).name] for s, p in files
-                  if s == "A" and pathlib.PurePosixPath(p).name in deleted})
-    return {new: old for new, old in pairs.items()
-            if {folder(new), folder(old)} == set(ITEM_FOLDERS)}
 
 
 def added_lines(diff_text):
@@ -206,18 +190,13 @@ def named_entries_lines(body, note, files, question_files):
     return lines, flagged
 
 
-def tracker_entries(files, finished_text, moves=None):
+def tracker_entries(files, finished_text):
     """Lines for the docs/work/ files a PR touches. An edit to an entry is always
     flagged. A delete is flagged unless it is an item that the PR body or commit
-    messages (`finished_text`) name: that is the item the PR finishes. An item
-    in `moves` (item_moves) is one line, never a flag."""
-    moves = moves or {}
+    messages (`finished_text`) name: that is the item the PR finishes."""
     lines, flagged = [], 0
     for status, path in sorted(files, key=lambda f: f[1]):
-        if not path.startswith(WORK_PREFIX) or path in moves.values():
-            continue
-        if path in moves:
-            lines.append(f"  moved   {moves[path]} -> {path}")
+        if not path.startswith(WORK_PREFIX):
             continue
         parts = path.split("/")
         folder = parts[2] if len(parts) > 3 else ""
@@ -305,6 +284,11 @@ def ci_state(checks):
     return "pass"
 
 
+def when(stamp):
+    """A time as gh or git writes it."""
+    return datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+
+
 def pending_minutes(checks, now):
     """Whole minutes the oldest pending check has run, or None if none has started
     (gh gives a queued check no time, or the year 1)."""
@@ -312,52 +296,40 @@ def pending_minutes(checks, now):
     for check in checks:
         stamp = check.get("startedAt") or ""
         if check.get("bucket") == "pending" and stamp and not stamp.startswith("0001"):
-            started.append(datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00")))
+            started.append(when(stamp))
     return int((now - min(started)).total_seconds() // 60) if started else None
 
 
 def last_read(comments):
-    """{"sha": ...} or {"reason": ...} from the newest `Independent read:` line in
-    a comment by the repository's owner, or None."""
+    """{"sha": ...} or {"reason": ...}, with "said" (when), from the newest
+    `Independent read:` line in a comment by the repository's owner, or None."""
     for comment in sorted(comments, key=lambda c: c.get("createdAt") or "", reverse=True):
         if comment.get("authorAssociation") != "OWNER":
             continue
         found = list(READ_LINE.finditer(comment.get("body") or ""))
         if found:
-            return {k: v for k, v in found[-1].groupdict().items() if v}
+            line = {k: v for k, v in found[-1].groupdict().items() if v}
+            return dict(line, said=comment.get("createdAt"))
     return None
 
 
-def own_changes(diff_text):
-    """{path: its changed lines} for a PR's own diff. Hunk headers and context are
-    left out, so a rebase that only moves the changes compares as the same."""
-    changes, path, in_hunk = {}, None, False
-    for line in diff_text.splitlines():
-        m = DIFF_HEADER.match(line)
-        if m:
-            path, in_hunk = m.group(2), False
-            changes[path] = []
-        elif HUNK_HEADER.match(line):
-            in_hunk = True
-        elif in_hunk:
-            if line.startswith(("+", "-")):
-                changes[path].append(line)
-        elif path and line.startswith(("new file", "deleted file", "rename from", "new mode")):
-            changes[path].append(line)
-        elif path and line.startswith("Binary files"):
-            changes[path].append(line)
-        elif path and line.startswith("index "):
-            changes[path].append("blob " + line.split("..")[1].split()[0])
-    # A blob id stands in only for a binary file: a text file's moves with main's.
-    return {p: [x for x in lines if not x.startswith("blob ")
-                or any(y.startswith("Binary files") for y in lines)]
-            for p, lines in changes.items()}
+def patch_ids(diff_text):
+    """{path: git's patch id of that file's change}. The id covers the context
+    around each changed line, so a line moved within a file differs; it leaves
+    out line numbers, so a rebase that carries the same change usually doesn't."""
+    ids = {}
+    for part in re.split(r"(?m)^(?=diff --git )", diff_text):
+        header = DIFF_HEADER.match(part.partition("\n")[0])
+        if header:
+            ids[header.group(2)] = run_ok(["git", "patch-id", "--verbatim"], "git patch-id",
+                                          stdin=part).split()[:1]
+    return ids
 
 
 def changed_since_read(read_diff, head_diff):
     """The files whose change differs between the two diffs, Markdown under docs/
     aside (skills, hooks and CLAUDE.md files do count)."""
-    before, after = own_changes(read_diff), own_changes(head_diff)
+    before, after = patch_ids(read_diff), patch_ids(head_diff)
     return sorted(p for p in before.keys() | after.keys()
                   if before.get(p) != after.get(p)
                   and not (p.startswith("docs/") and p.endswith(".md")))
@@ -399,18 +371,18 @@ def window(text, start, end):
 
 # ---------- gathering: GitHub and git ----------
 
-def sh(args):
+def sh(args, stdin=None):
     """Runs a command in the repo. Its stderr is kept apart, so gh's hint lines
     never reach the report. A missing program is a PrecheckError, not a traceback."""
     try:
-        return subprocess.run(args, cwd=REPO, capture_output=True, text=True)
+        return subprocess.run(args, cwd=REPO, capture_output=True, text=True, input=stdin)
     except OSError as err:
         raise PrecheckError(f"cannot run {args[0]}: {err.strerror or err}") from err
 
 
-def run_ok(args, what):
+def run_ok(args, what, stdin=None):
     """The stdout of a command that must succeed."""
-    proc = sh(args)
+    proc = sh(args) if stdin is None else sh(args, stdin)
     if proc.returncode:
         raise PrecheckError(f"{what} failed: {(proc.stderr or proc.stdout).strip() or 'no output'}")
     return proc.stdout
@@ -453,11 +425,15 @@ def run_timed_out(run_id):
 def ci_history(branch):
     """What the branch's earlier CI runs say: how many have ended, has any passed,
     and did the newest one that ran to a result time out? A run a newer push
-    cancelled has no result, so the look goes further back; it still counts as
-    one that ended without passing (#534's hung runs were mostly ended that way)."""
+    cancelled has no result. One cancelled quickly says nothing at all; one that
+    had run long counts as ended without passing (#534's hung runs were mostly
+    ended that way), and the look for a result goes further back."""
     runs = parse_json(run_ok(["gh", "run", "list", "--branch", branch, "--workflow", CI_WORKFLOW,
                               "--limit", "50", "--json", RUN_FIELDS], "gh run list"), "gh run list")
-    done = sorted((r for r in runs if r["status"] == "completed"),
+    long_run = datetime.timedelta(minutes=LONG_RUN_MINUTES)
+    done = sorted((r for r in runs if r["status"] == "completed"
+                   and (r["conclusion"] not in ("cancelled", "skipped")
+                        or when(r["updatedAt"]) - when(r["startedAt"]) > long_run)),
                   key=lambda r: r["createdAt"], reverse=True)
     history = {"ended": len(done), "passed": any(r["conclusion"] == "success" for r in done),
                "timed_out": None}
@@ -557,18 +533,22 @@ def fetch_commit(sha):
 
 
 def gather_read(data):
-    """The last independent read; for one naming a commit, the PR's own diff as it
-    was there and as it is at the head."""
+    """The last independent read; for one naming a commit, the files whose change
+    has differed since; for "none needed", whether the head is newer than it."""
     read = last_read(data["comments"])
-    if not read or "sha" not in read:
-        return read
+    if not read:
+        return None
+    if "reason" in read:
+        committed = run_ok(["git", "show", "-s", "--format=%cI", data["head_oid"]],
+                           "git show").strip()
+        return dict(read, committed=committed, stale=when(committed) > when(read["said"]))
     if not fetch_commit(read["sha"]):
         return dict(read, error="that commit cannot be fetched")
     base, _ = base_ref(data)
     if sh(["git", "rev-parse", "--verify", "-q", base]).returncode:
         return dict(read, error=f"{base} does not exist")
-    return dict(read, diff=local_diff(f"{base}...{read['sha']}"),
-                head_diff=local_diff(f"{base}...{data['head_oid']}"))
+    return dict(read, changed=changed_since_read(local_diff(f"{base}...{read['sha']}"),
+                                                 local_diff(f"{base}...{data['head_oid']}")))
 
 
 def pr_diff(data):
@@ -727,8 +707,7 @@ def render(data):
     lines.append("")
 
     lines.append("== 4. Tracker (docs/work/) ==")
-    moves = item_moves(data["diff"])
-    tracker_lines, flagged = tracker_entries(diff_files(data["diff"]), finished_text(data), moves)
+    tracker_lines, flagged = tracker_entries(diff_files(data["diff"]), finished_text(data))
     lines.extend(tracker_lines)
     lines.append(f"  {flagged} flagged" if flagged else "  nothing flagged")
     lines.append("")
@@ -761,8 +740,7 @@ def render(data):
 
     lines.append("== 6. New items and questions (the body's For the owner) ==")
     question_lines, question_flags = named_entries_lines(
-        data.get("body", ""), data.get("note", ""),
-        [f for f in diff_files(data["diff"]) if f[1] not in moves],  # a moved item isn't new
+        data.get("body", ""), data.get("note", ""), diff_files(data["diff"]),
         data.get("questions", []))
     lines.extend(question_lines)
     if question_flags:
@@ -775,17 +753,20 @@ def render(data):
 
 
 def read_lines(data):
-    """Section 7. A fixture may give the comments and the two diffs in `read`'s place."""
-    read = data.get("read") or last_read(data.get("comments", []))
+    """Section 7. `read` is gather_read's answer."""
+    read = data.get("read")
     if not read:
         return ["  none recorded"]
     if "reason" in read:
+        if read["stale"]:
+            return [f"  FLAG: none needed ({read['reason']}) was said at {read['said']}, but "
+                    f"the head was committed later, at {read['committed']}"]
         return [f"  none needed ({read['reason']})"]
     sha = read["sha"][:8]
-    if read.get("error") or "diff" not in read:
+    if read.get("error"):
         return [f"  FLAG: read at {sha}, but the change since cannot be compared: "
-                f"{read.get('error', 'no diff')}"]
-    changed = changed_since_read(read["diff"], read["head_diff"])
+                f"{read['error']}"]
+    changed = read["changed"]
     if not changed:
         return [f"  read at {sha}; the PR's own change is the same at the head "
                 "(docs/ Markdown aside)"]
