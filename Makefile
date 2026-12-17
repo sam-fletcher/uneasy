@@ -2,7 +2,8 @@
         test test-integration test-integration-run test-frontend-unit test-e2e \
         vet check-frontend check sqlc deadcode lint-install lint-check test-hooks test-race \
         tracker tracker-check docs-check pr-precheck pr-shots bite test-tooling points-values leftovers \
-        tools-install tools-check lint-repo lint-migrations zizmor-online vulncheck image-check fix
+        tools-install tools-check lint-repo lint-migrations zizmor-online vulncheck image-check fix \
+        play-games
 
 # Full build: compile the frontend and produce a single Go binary that
 # embeds it. Output: ./server
@@ -114,6 +115,23 @@ test-integration-run:
 	TEST_DATABASE_URL=$(TEST_DATABASE_URL) python3 scripts/check_test_database_url.py
 	TEST_DATABASE_URL=$(TEST_DATABASE_URL) \
 		go test -tags=integration -count=1 -timeout 20m -run '$(RUN)' -v $(PKG)
+
+# Whole games played by the server's own "who must act"
+# (handler/whole_game_integration_test.go). Not part of test-integration: it runs
+# each night (.github/workflows/whole-games-nightly.yml) and by hand. Plays SEEDS
+# games from seed SEEDS_FROM and prints a table of what each plan reached; SEED=n
+# plays one seed again. Takes a few seconds a game. Same database rules as
+# test-integration.
+SEEDS ?= 100
+SEEDS_FROM ?= 1
+SEED ?=
+PLAY_FLAGS ?= -v
+PLAY_TIMEOUT ?= 60m
+play-games:
+	TEST_DATABASE_URL=$(TEST_DATABASE_URL) python3 scripts/check_test_database_url.py
+	TEST_DATABASE_URL=$(TEST_DATABASE_URL) WHOLE_GAME_SEEDS=$(SEEDS) WHOLE_GAME_SEEDS_FROM=$(SEEDS_FROM) \
+		WHOLE_GAME_SEED=$(SEED) \
+		go test -tags=integration -count=1 -timeout $(PLAY_TIMEOUT) -run '^TestWholeGames$$' $(PLAY_FLAGS) ./handler
 
 # golangci-lint is pinned, and installed from the project's own release binaries
 # rather than from a package manager. Upstream's install docs warn that

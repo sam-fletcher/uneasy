@@ -79,8 +79,8 @@ gap without waking the database.
   disabled, enable it, then **Run workflow** once; that run writes a new time and
   the alert stops. See the restore instructions at the top of the workflow if
   you also need a dump. To see the row: `SELECT * FROM ops_backup_status;`.
-- **Same gap elsewhere:** the nightly e2e workflow has the same 60-day
-  switch-off and nothing alerts on it (tracked separately).
+- **Same gap elsewhere:** the nightly e2e and whole-games workflows have the
+  same 60-day switch-off and nothing alerts on either.
 
 ## List accounts
 

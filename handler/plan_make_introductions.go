@@ -49,7 +49,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"net/http"
 	"strings"
 
@@ -572,7 +571,7 @@ func scheduleDelayedArrival(
 	if err != nil {
 		return 0, 0, 0, false, err
 	}
-	delay = int16(rand.IntN(diceSides) + 1) // 1–6
+	delay = rollDie() // 1–6
 	targetRow = g.CurrentRow + delay
 
 	if targetRow > publicRecordRowCount {

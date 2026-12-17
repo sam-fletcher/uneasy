@@ -1,0 +1,75 @@
+# Whole games, played to find one that gets stuck, run once a night against the
+# latest commit on `main` (handler/whole_game_integration_test.go). It does NOT
+# gate pull requests: the games take too long for that. A red night reaches the
+# owner by GitHub's failure email, so it files no issue
+# (docs/decisions/hosting-and-operations.md).
+#
+# Each run plays seeds no earlier run has, so a failure may be an old rare fault
+# and not the last merge. The end of the log gives each failed game's seed, how it
+# got stuck and its last moves; `make play-games SEED=<seed>` on the run's commit
+# plays it again.
+#
+# Three ways to start it:
+#   - schedule           every night, on the default branch.
+#   - workflow_dispatch  the "Run workflow" button on the Actions tab.
+#   - pull_request       only when this file or the whole-game test changes.
+name: whole-games-nightly
+
+on:
+  schedule:
+    # An odd minute, clear of e2e-nightly's 06:17: GitHub's cron queue is busiest
+    # at the top of the hour.
+    - cron: "43 4 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/whole-games-nightly.yml
+      - handler/whole_game*_test.go
+
+permissions:
+  contents: read
+
+concurrency:
+  group: whole-games-nightly-${{ github.ref }}
+  # As in e2e-nightly: a new push cancels a PR's older run, never a run on main.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    # Keep above PLAY_TIMEOUT below, or a hung game ends the job before Go can
+    # name its seed.
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        # Google's mirror of Docker Hub, as in ci.yml.
+        image: mirror.gcr.io/library/postgres:17-alpine
+        env:
+          POSTGRES_USER: uneasy
+          POSTGRES_PASSWORD: uneasy
+          POSTGRES_DB: uneasy_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U uneasy -d uneasy_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      # A thousand seeds to a run number, so no two runs share one; re-running a
+      # failed run plays the same games. Without -v a passing run prints one line,
+      # and a failing one ends with what got stuck.
+      - name: Play whole games
+        env:
+          TEST_DATABASE_URL: postgres://uneasy:uneasy@localhost:5432/uneasy_test?sslmode=disable
+        run: make play-games SEEDS=100 SEEDS_FROM=$((GITHUB_RUN_NUMBER * 1000)) PLAY_FLAGS= PLAY_TIMEOUT=12m
