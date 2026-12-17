@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests for tracker.py's coordinator hand-overs: the name and title checks, and
-the list `make tracker` prints.
+"""Tests for tracker.py: the coordinator hand-overs' name and title checks, the
+later/ folder, and what `make tracker` prints.
 
 Run with `make test-tooling` (part of `make check-fast`). Each case builds a
 scratch docs/work/ and points the script at it.
@@ -21,11 +21,11 @@ import tracker  # noqa: E402
 HANDOVER = "---\ntitle: \"Notifications: the push redesign\"\n---\n\n# Hand-over\n"
 
 
-class CoordHandovers(unittest.TestCase):
+class Tracker(unittest.TestCase):
     def setUp(self):
         self._dir = tempfile.TemporaryDirectory()
         self.work = pathlib.Path(self._dir.name)
-        for folder in ("next", "questions", "coord"):
+        for folder in ("next", "later", "questions", "coord"):
             (self.work / folder).mkdir()
 
     def tearDown(self):
@@ -64,6 +64,26 @@ class CoordHandovers(unittest.TestCase):
         code, _, err = self.run_tracker("--check")
         self.assertEqual(code, 1)
         self.assertIn("coord/2026-12-14-deps.md: missing 'title'", err)
+
+    def test_later_items_are_counted_not_listed(self):
+        self.write("later/a.md", "---\ntitle: A rare one\norder: 10\n---\n")
+        self.write("later/b.md", "---\ntitle: Another\norder: 20\n---\n")
+        code, out, _ = self.run_tracker()
+        self.assertEqual(code, 0)
+        self.assertIn("Later (rare faults, not queued): 2", out)
+        self.assertIn("docs/work/later/", out)
+        self.assertNotIn("A rare one", out)
+
+    def test_a_malformed_later_file_fails(self):
+        self.write("later/a.md", "---\ntitle: No order\n---\n")
+        code, _, err = self.run_tracker("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("later/a.md: missing 'order'", err)
+
+    def test_an_item_may_come_after_a_later_one(self):
+        self.write("next/a.md", "---\ntitle: A\norder: 10\nafter: later/b.md\n---\n")
+        self.write("later/b.md", "---\ntitle: B\norder: 20\n---\n")
+        self.assertEqual(self.run_tracker("--check")[0], 0)
 
     def test_no_handovers_says_none(self):
         _, out, _ = self.run_tracker()
