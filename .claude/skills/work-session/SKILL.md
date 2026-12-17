@@ -23,13 +23,11 @@ keeps the work faithful to the game and the owner's rulings.
 ## 1. Read before you build
 
 - `CLAUDE.md`, [docs/work/README.md](../../../docs/work/README.md) and the
-  item file your brief came from in `docs/work/next/` (`make tracker` lists
-  them all).
+  item file your brief came from in `docs/work/next/` or `later/`.
 - **Search the tracker for your topic** before you design anything:
-  `git grep -n -i <word> -- docs/work/next docs/work/questions`, with a word or
+  `git grep -n -i <word> -- docs/work/{next,later,questions}`, with a word or
   two from your brief. An item may already design your fix, or a question may
-  hold it for the owner: a session fixing a double-tap bug once missed the item
-  that had already designed it. Then search PRs for your item's file name
+  hold it for the owner. Then search PRs for your item's file name
   (`gh pr list --state all --search <slug>`): a later case of the same cause is
   noted in the PR that found it, not filed twice.
 - The design principles
@@ -103,7 +101,7 @@ comments at the code have the detail.
   plain `lib/*.ts` module whose inputs are the request and the echo, never the
   view: component tests can only render, so a race in a view goes untested (for
   example `lib/toneWrites.ts`, a tone tile tapped several times while its writes
-  are in flight, and the echoes its tests deliver between taps).
+  are in flight).
   A race test asserts only the invariant, never which order happened: that is
   flaky on a slow runner. Pin each order with its own deterministic test.
 - **Server-authoritative sub-flows:** done-state lives in `resolution_data`
@@ -118,24 +116,26 @@ comments at the code have the detail.
 
 ## 4. Verify
 
-All of these, against **your** code (the `test-worktree` skill shows how):
+All of these, against **your** code (the `test-worktree` skill shows how).
+
+**Tests to write:** one per behaviour that could plausibly break, at the
+cheapest level that shows it (unit, then integration, then browser). Vary
+viewport, player or delay only when each variant can fail separately. When a
+review round adds tests, drop those they replace. More test lines than product
+lines needs a sentence in the PR saying why.
 
 1. `make check-fast`.
 2. `make test-integration` on a **private** database, never `uneasy_test`.
 3. **Prove each new test bites:** undo the fix, watch the test fail, restore,
-   with `make bite` (the Makefile shows its use). Not a hand-rolled `sed -i`:
-   on macOS it silently did nothing, twice, and the test "passed" on broken
-   code. A test for a
+   with `make bite` (the Makefile shows its use). Not a hand-rolled `sed -i`,
+   which on macOS has silently done nothing. A test for a
    wording ruling (a word players must never see) checks the rendered text,
-   never the source file: a ban on the source once pushed a build to copy a
-   shared style under new names to get past it.
+   never the source file, or a build renames code to get past it.
 
    **A new check, guard or limit** (a lint rule, a source scan, a hook): give
    it empty input, then write the violation each way a later session might by
    accident (another syntax, through a JOIN or a helper, a method passed as a
    value). Each one fails, or the check's comment names it as not covered.
-   #489 and #490 showed violations failing, and a reviewer still got others
-   past them.
 4. **UI changes:** look at 375px, before and after, at each screen that
    changed: the actor's, and any other player's own live screen (the
    `drive-plan` skill). A watcher's copy is drawn from the actor's screen
@@ -144,41 +144,43 @@ All of these, against **your** code (the `test-worktree` skill shows how):
    the copy, and hidden information (secrets, stakes, votes). That holds in
    every phase: plan resolution, preparation and the Refresh row (PlanPanel's
    `screenCopyOf`), scene setup and the Shake-Up.
-5. **e2e:** run any spec covering what you touched against your own server.
+5. **e2e:** run the specs covering what you touched, against your own server.
+   The full suite is the coordinator's: once per batch of PRs, and nightly.
 6. **Changing a written rule** (in `CLAUDE.md`, a skill, a doc or a ruling):
    search the whole repo for other places that state the old one, in other
    words as well as the ones you changed. Fix each one your change makes false:
    that's in scope, dated history aside. List the searches in the PR's
-   Evidence. Earlier versions of #486 and #487 each left another file stating
-   the rule they replaced.
+   Evidence.
 
 Run each suite in the **foreground**, with the Bash `timeout` at its 600000
-maximum, and stay in the turn until it finishes. A turn that ends on
-"waiting on tests" can wake the coordinator with nothing to review, and gives
-it a note to read either way. Background a run only if
-it could pass 10 minutes (the full e2e suite takes over 5, so only on a busy
-machine). Long-lived servers still go in the background (`test-worktree`).
+maximum, and stay in the turn until it finishes: a turn that ends on
+"waiting on tests" wakes the coordinator with nothing to review. Background a
+run only if it could pass 10 minutes. Long-lived servers still go in the
+background (`test-worktree`).
 
 ## 5. Record
 
 On your branch, alongside the code:
 
-- **Tracker:** delete the file in `docs/work/next/` your brief came from
-  (or edit only that file, if part is left), and give each new item or
+- **Tracker:** delete the file in `docs/work/next/` or `later/` your brief
+  came from (or edit only that file, if part is left), and give each new item or
   owner question its own new file, by the rules in
   [docs/work/README.md](../../../docs/work/README.md).
 - **A question file says what you checked.** Look for the answer in the
   rulings, principles, decisions, ADRs and style guide before filing: about
   one question in three filed in November was already answered there.
 - **Something you noticed and didn't fix** (out of scope, or too big for
-  this PR) gets its own new item in `docs/work/next/` if it earns one
+  this PR) gets its own new file in `next/` or `later/` if it earns one
   ([docs/work/README.md](../../../docs/work/README.md), "What earns an item"),
   written so a session can start from it. One that doesn't is fixed here, if
-  it's in scope, or dropped, with a line in the PR's verification record. Only a
-  file in the tracker gets picked up again.
+  it's in scope, or gets a line in the PR's verification record. Only a file in
+  the tracker gets picked up again.
 - **The PR body is the record** of what changed, how it was verified,
   behaviour changes and open questions. The `pr` skill says where each goes,
   and it names each new item and question file.
+- **Check your facts before you report.** A subagent (`model: haiku`) checks
+  each factual sentence in the PR body, changed comments and tracker files
+  against the final diff. Fix what's false.
 
 ## 6. Git
 
@@ -202,7 +204,6 @@ On your branch, alongside the code:
 checking its cwd is your worktree (ports are shared). Keep your private
 database: if the review sends the PR back, it still holds the games your
 screenshots used, and restarting the server against it takes seconds.
-A server left running holds a port another session may pick.
 
 Your final message mirrors the PR body, in short: what changed, what was
 verified against your code (and what wasn't), behaviour changes, open

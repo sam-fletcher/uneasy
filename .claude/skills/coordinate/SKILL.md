@@ -18,10 +18,10 @@ coordinator's session or open PR touches its files or the item itself
 (`list_sessions`, `gh pr list`). Review and act only on PRs from sessions you
 started, or that the owner hands you.
 
-A work session's record is its PR body (the `pr` skill). If
-`docs/work/notes/` turns up on `main` (a PR opened before notes were retired
-merged its note), delete the folder in your next setup PR; the note's PR
-still has it.
+A work session's record is its PR body (the `pr` skill).
+
+**After a context summary, reread from disk the skills you're using.** The app
+hands back each one as first loaded, which may be days old.
 
 ## 1. The loop
 
@@ -30,6 +30,10 @@ waiting: `make tracker` lists them by title. Read only your own topic's, or one
 the owner points you at. The others belong to coordinators on other topics, and
 read on their own they are unrelated state (§5).
 
+**Before stability work,** give the owner the faults ranked by likelihood
+([docs/work/README.md](../../../docs/work/README.md), "How likely a fault is")
+and harm, and agree where to stop.
+
 Run this after every session report, `sync_main` merge notice and review,
 and at the start of the session:
 
@@ -37,18 +41,13 @@ and at the start of the session:
    (`list_sessions {"linked": true}`). Handle each idle one whose last
    report you haven't acted on: review its draft PR, answer its approach or
    question, or pass it to the owner. A session's message queues while you're busy and
-   can arrive as a note you skim past. The owner had to point one out three
-   times in one session (a board's message about its PR, a review request,
-   three sessions left idle). A session that stops at a limit its brief set
-   (say, "about 40 findings") is asking a question, so answer it in the same
-   turn: the integration-lint session stopped at 40 with 71 left, most from
-   one rule.
+   can arrive as a note you skim past. A session that stops at a limit its
+   brief set is asking a question, so answer it in the same turn.
 1. **Act on merge notices.** A merged design PR makes its build items
    startable. A merged work PR finishes its piece. `sync_main` also reports
    PRs merged into a branch other than `main` (a shared branch, below).
    Before telling the owner a PR is waiting on them, check that it is still
-   open (`gh pr view <n> --json state`): three times a coordinator said "waiting
-   for you to merge" about a PR the owner had already merged into such a
+   open (`gh pr view <n> --json state`): they may have merged it into such a
    branch.
 2. **Start what's unblocked.** Run `make tracker` and `gh pr list`. Start each
    item that is on `main`, waits on nothing, and touches no files a running
@@ -58,10 +57,10 @@ and at the start of the session:
    Only what truly can't be written waits, stacked on the PR once it passes
    your review, or in a standby session (§2).
    **Except items found by the PRs now open,** in review or by their sessions.
-   Don't start one until those PRs have merged, unless it loses or leaks
-   something or leaves a game stuck. Then offer the owner the list. Following
-   each finding as it came took the tracker from 19 items to 36 in three days
-   and had eleven PRs open at once, several stacked.
+   Don't start one until those PRs have merged, unless it leaks a secret, or
+   loses something or sticks a game at the everyday or occasional level. Then
+   offer the owner the list. Following each finding as it came had eleven PRs
+   open at once, several stacked.
 3. **Tell the owner what follows.** For each PR waiting on them, say what its
    merge unblocks. For a design PR, that's: merge, then its build items start.
 
@@ -91,12 +90,9 @@ design PR.
   dependent part in its brief as a last step ("once #n merges, rebase onto
   `origin/main` and add …"). Name the files the other session touches, so
   the conflict stays small. An item file's `after:` line records the order
-  the board expected, not a hard block: check it like any other. The reason
-  (2026-12-13): `truths-on-rumors` and `centre-main-buttons` were held
-  behind record-peek (#471) as the owner went to bed. Only the truths'
-  line in the peek card needed #471, and the centring needed nothing but a
-  re-check. When #471 passed review overnight, the start was refused (an
-  event turn, below), and both waited as cards until morning.
+  the board expected, not a hard block: check it like any other. The reason:
+  two items held behind #471 overnight barely needed it, and the start was
+  refused when it passed review (an event turn, below).
 - **Stacked: an item waiting on an unmerged PR starts once that PR passes
   your review.** It gets a **new session** of its own, like any item: the
   prerequisite's session keeps its own PR and fixes only that. Cut the new
@@ -124,11 +120,8 @@ design PR.
     from `main` (say `claude/<topic>`), and give each piece a PR into it,
     each cut from that branch's current head. The owner merges the pieces
     into it and, once, the shared branch into `main`. The reason: the
-    Prologue rounds were a chain of five PRs each built on the last. Every
-    change to a lower piece meant rebasing every piece above it, two pieces
-    were reviewed on a base that had moved (one's merge build failed), and
-    the owner was asked to merge and retarget six PRs in order. Collapsed
-    into one shared branch (#414), the friction stopped.
+    Prologue's chain of five PRs meant rebasing every piece above each change,
+    until it was collapsed into one branch (#414).
 - **Run in parallel only on disjoint files.** A pass that touches most of the
   plan files runs alone.
 - **Pass the model and the effort in every call**, never rely on what the
@@ -169,11 +162,8 @@ design PR.
   5. a ruling being built for the first time.
 
   **Two or more → extra-high.** Otherwise high. The reason: the Shake-Up's
-  sealed rounds (#278, #281, together about 6,000 lines) ran at high, and the
-  screen half's first review sent back six must-fixes, several of them parts of
-  the brief it had read and not carried through. The server half had parts
-  2, 3 and 5, and the screens had 3, 4 and 5, so both would have run at
-  extra-high.
+  sealed rounds (#278, #281) had three each, ran at high, and drew six
+  must-fixes, several of them parts of the brief read and not carried through.
 - **The app won't start a session above your own effort.** It drops the
   setting and starts it at its default, saying so in its result. So when a
   brief needs extra-high and you run below it, say in one line to the owner
@@ -241,9 +231,9 @@ session only checks the ones it's told about:
   a mechanic gets a sweep for UI that existed only because of the old one.
   Weights left the Prologue cards, and the per-item ANY shapes and the rank
   pips survived until the owner caught them.
-- **The deploy.** What happens to a game parked mid-step, to a tab still open
-  on the old code, and to a migration while the old server still reads what
-  it drops (`pr`'s Merge danger lists the one-way doors).
+- **The deploy.** What happens to a game parked mid-step (first ask the owner
+  what state live games are in), to a tab still open on the old code, and to a
+  migration while the old server still reads what it drops (`pr`'s Merge danger lists the one-way doors).
 - **The screens.** Each screen to screenshot at 375px, before and after: the
   actor's, and any other player's own live screen the change touches (a
   target or partner with a step of their own). A watcher's copy is drawn from the actor's screen mechanically
@@ -255,6 +245,11 @@ session only checks the ones it's told about:
   (owner, 2026-12-02: watcher shots were crowding out before/after.)
 - **The reading of any rule**, settled in the brief rather than left to the
   session, with the ruling cited by name.
+- **For a fix, what the old code did without saying so:** a remount that
+  re-read, a key that reset a pick.
+- **One tracker file per step** of a many-PR job.
+- **A design doc compares itself with the usual pattern** and says what the
+  player perceives, hosting delay included.
 - **The cause, not the case.** Before writing a brief for a fault, look for the
   same shape in the recurring bug shapes and the last few merged PRs. The second
   time, say so in the brief. The third time, brief one piece on the cause: nine
@@ -285,6 +280,10 @@ session only checks the ones it's told about:
 
 ## 4. After a review
 
+- **Telling the owner things.** A claim about what players see names the code
+  or run behind it, or says "not checked". When an event changes nothing for
+  them, one line at most. Ask a question once; after that only say it's still
+  open.
 - **Report an outcome only after its call has returned.** Never send the
   summary box, a hand-over or a PR comment that says what an action did
   in the same message as the action. Read its result first: `gh pr ready`

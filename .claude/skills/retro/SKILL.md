@@ -93,7 +93,7 @@ eye on".
 
 Don't make the changes in the retro. The owner picks; each accepted change
 becomes either a quick edit (a code comment, a doc or skill line, a memory)
-or a new item file in `docs/work/next/`.
+or a new item file in `docs/work/next/` (`later/` for a rare fault).
 
 Transcripts quote the private rules, and the tracker, skills and CLAUDE.md
 are public: anything you write there paraphrases the rules, and points at no
