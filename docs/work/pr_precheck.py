@@ -468,6 +468,12 @@ def base_behind_count(base, head_oid):
         raise PrecheckError(f"git rev-list printed {text.strip()!r}, not a count") from err
 
 
+def open_prs_from(branch):
+    """[{number, baseRefName}] for the open PRs whose head is `branch`."""
+    return parse_json(run_ok(["gh", "pr", "list", "--state", "open", "--head", branch,
+                              "--json", "number,baseRefName"], "gh pr list"), "gh pr list")
+
+
 def head_specs(head_oid):
     """The e2e specs as they are at the PR's head, so a spec the PR adds counts."""
     listing = run_ok(["git", "ls-tree", "-r", "--name-only", head_oid, "--", str(E2E_DIR)],
@@ -588,6 +594,7 @@ def gather(number):
     stacked = data["state"] != "MERGED" and data["base"] != "main"
     data["base_behind"] = base_behind_count(data["base"], data["head_oid"]) if stacked else 0
     data["base_gone"] = stacked and data["base_behind"] is None
+    data["below"] = open_prs_from(data["base"]) if stacked else []
     if not data["checks"] or ci_state(data["checks"]) != "pass":
         data["ci_history"] = ci_history(data["head"])
     data["read"] = gather_read(data)
@@ -676,6 +683,10 @@ def render(data):
                          "rebases onto it (git rebase --onto) and re-runs its checks")
         else:
             lines.append(f"  up to date: no origin/{base} commits missing from {data['head']}")
+        for below in data.get("below", []):
+            if below["baseRefName"] != "main":
+                lines.append(f"  WARNING: stacked more than two deep: #{below['number']} under it "
+                             f"goes into {below['baseRefName']}, not main")
     lines.append("")
 
     lines.append("== 3. Public repo ==")

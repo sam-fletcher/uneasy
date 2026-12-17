@@ -405,6 +405,16 @@ class Report(unittest.TestCase):
         lines, _ = pc.render(pr(state="MERGED", base="claude/x", base_behind=4, behind=None))
         self.assertNotIn("stacked on", "\n".join(lines))
 
+    def test_a_third_pr_in_a_stack_is_warned_about(self):
+        lines, _ = pc.render(pr(base="claude/two", base_behind=0,
+                                below=[{"number": 2, "baseRefName": "claude/one"}]))
+        self.assertIn("WARNING: stacked more than two deep: #2", "\n".join(lines))
+
+    def test_a_second_pr_in_a_stack_is_not(self):
+        lines, _ = pc.render(pr(base="claude/one", base_behind=0,
+                                below=[{"number": 1, "baseRefName": "main"}]))
+        self.assertNotIn("WARNING", "\n".join(lines))
+
     def test_a_none_entry_is_listed_for_a_hand_check(self):
         lines, _ = pc.render(pr(
             diff=diff_for("frontend/src/lib/Solo.svelte", "@@ -0,0 +1 @@", "+<p/>", new=True),
