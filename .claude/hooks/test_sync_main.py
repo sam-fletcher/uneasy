@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for sync_main.sh: the report of PRs merged into a branch other than main.
+"""Tests for sync_main.sh: what it reports about merged PRs, changed skills and CI.
 
 Run with `make test-hooks` (part of `make check-fast`). Each case builds a
 throwaway origin and clone under a temporary directory and puts a fake `gh` on
@@ -187,6 +187,27 @@ class MergedIntoOtherBranches(unittest.TestCase):
         self.run_hook()
         self.assertEqual(self.gh_calls(), [])
         self.assertRegex(self.read_asked(), r"^\d{4}-")
+
+    def merge_to_main(self, path):
+        """Changes one file on origin's main, as a merged PR would."""
+        os.makedirs(os.path.dirname(os.path.join(self.main, path)), exist_ok=True)
+        with open(os.path.join(self.main, path), "w") as f:
+            f.write("x\n")
+        git(self.main, "add", path)
+        git(self.main, "commit", "-q", "-m", "change " + path)
+        git(self.main, "push", "-q", "origin", "main")
+
+    def test_a_changed_skill_is_named(self):
+        self.run_hook()  # records where main was
+        self.merge_to_main(".claude/skills/review-pr/SKILL.md")
+        self.merge_to_main(".claude/skills/pr/SKILL.md")
+        out = self.run_hook()
+        self.assertIn("skills changed on main since this session last checked: pr, review-pr. ", out)
+
+    def test_a_merge_that_changes_no_skill_names_none(self):
+        self.run_hook()
+        self.merge_to_main("docs/notes.md")
+        self.assertNotIn("skills changed", self.run_hook())
 
 
 if __name__ == "__main__":
