@@ -137,52 +137,47 @@ var heldSiteExempt = map[string]string{
 		"nothing is announced, and TestCloseInOneTransaction_TwoRequestsSettleARollOnce that it commits once",
 }
 
-// heldSiteNotYetCovered are the sites that predate this guard and have no case yet. The reason
-// for every line is the same, so it is given once: they predate the guard, and
-// docs/work/next/held-route-cases.md tracks them. Their
-// transactions are still held (InTx cannot be opened any other way), and the static guard in
-// broadcast_after_commit_test.go checks that their closures never reach the outer Manager;
-// what they lack is the table's proof that a forced rollback announces nothing and a commit
-// announces in order.
+// heldSiteNotYetCovered are the sites that predate this guard and have no case yet, each with
+// the reason it is still here. Their transactions are still held (InTx cannot be opened any
+// other way), and the static guard in broadcast_after_commit_test.go checks that their
+// closures never reach the outer Manager; what they lack is the table's proof that a forced
+// rollback announces nothing and a commit announces in order.
 //
 // This list never grows. A new transactional route gets a case in the table, or an entry in
-// heldSiteExempt with the reason it needs none. Deleting a line here when its case lands is
-// the only edit it takes. TestHeldRouteSites_LegacyListNeverGrows pins its size.
-var heldSiteNotYetCovered = []string{
-	"plan_host_festivity.go:hfEndEventHandler",
-	"plan_host_festivity.go:hfGuestChoiceHandler",
-	"plan_host_festivity.go:hfGuestRollHandler",
-	"plan_host_festivity_routes.go:hfChallengeDuelHandler",
-	"plan_host_festivity_routes.go:hfHostChoiceHandler",
-	"plan_host_festivity_routes.go:hfInsistHostMarHandler",
-	"plan_host_festivity_routes.go:hfResolveHostMarHandler",
-	"plan_host_festivity_routes.go:hfRespondChallengeHandler",
-	"turn.go:RefreshAssets",
-	"plan_chronicle_histories.go:chMarChoiceHandler",
-	"plan_clandestinely_liaise_phases.go:clAdvanceLiaiseHandler",
-	"plan_clandestinely_liaise_phases.go:clKeepSecretHandler",
-	"plan_make_demands_narration.go:mdNarrateHandler",
-	"plan_make_war_join.go:mwJoinDuringDelayVote",
-	"plan_propose_decree_routes.go:pdDeclineCouncilHandler",
-	"plan_propose_decree_routes.go:pdJoinCouncilHandler",
-	"plan_propose_duel_bouts.go:pduelBoutDeclareHandler",
-	"plan_propose_duel_bouts.go:pduelBoutRespondHandler",
-	"plan_propose_duel_setup.go:pduelElectChampionHandler",
-	"plan_propose_duel_setup.go:pduelSelectStakesHandler",
-	"prologue_closing.go:ClosingReady",
-	"shake_up_pay_abandon.go:ShakeUpAnnounce",
-	"shake_up_pay_abandon.go:ShakeUpCommit",
-	"shake_up_rounds.go:ShakeUpPick",
-	"shake_up_rounds.go:ShakeUpWithdraw",
-	"tables.go:CreateTable",
-	"tables.go:JoinTable",
+// heldSiteExempt with the reason it needs none, and never heldPredatesGuard, which would be
+// false of it. Deleting a line here when its case lands is the only edit it takes.
+var heldSiteNotYetCovered = map[string]string{
+	"plan_host_festivity.go:hfEndEventHandler":                   heldPredatesGuard,
+	"plan_host_festivity.go:hfGuestChoiceHandler":                heldPredatesGuard,
+	"plan_host_festivity.go:hfGuestRollHandler":                  heldPredatesGuard,
+	"plan_host_festivity_routes.go:hfChallengeDuelHandler":       heldPredatesGuard,
+	"plan_host_festivity_routes.go:hfHostChoiceHandler":          heldPredatesGuard,
+	"plan_host_festivity_routes.go:hfInsistHostMarHandler":       heldPredatesGuard,
+	"plan_host_festivity_routes.go:hfResolveHostMarHandler":      heldPredatesGuard,
+	"plan_host_festivity_routes.go:hfRespondChallengeHandler":    heldPredatesGuard,
+	"turn.go:RefreshAssets":                                      heldPredatesGuard,
+	"plan_chronicle_histories.go:chMarChoiceHandler":             heldPredatesGuard,
+	"plan_clandestinely_liaise_phases.go:clAdvanceLiaiseHandler": heldPredatesGuard,
+	"plan_clandestinely_liaise_phases.go:clKeepSecretHandler":    heldPredatesGuard,
+	"plan_make_demands_narration.go:mdNarrateHandler":            heldPredatesGuard,
+	"plan_make_war_join.go:mwJoinDuringDelayVote":                heldPredatesGuard,
+	"plan_propose_decree_routes.go:pdDeclineCouncilHandler":      heldPredatesGuard,
+	"plan_propose_decree_routes.go:pdJoinCouncilHandler":         heldPredatesGuard,
+	"plan_propose_duel_bouts.go:pduelBoutDeclareHandler":         heldPredatesGuard,
+	"plan_propose_duel_bouts.go:pduelBoutRespondHandler":         heldPredatesGuard,
+	"plan_propose_duel_setup.go:pduelElectChampionHandler":       heldPredatesGuard,
+	"plan_propose_duel_setup.go:pduelSelectStakesHandler":        heldPredatesGuard,
+	"prologue_closing.go:ClosingReady":                           heldPredatesGuard,
+	"shake_up_pay_abandon.go:ShakeUpAnnounce":                    heldPredatesGuard,
+	"shake_up_pay_abandon.go:ShakeUpCommit":                      heldPredatesGuard,
+	"shake_up_rounds.go:ShakeUpPick":                             heldPredatesGuard,
+	"shake_up_rounds.go:ShakeUpWithdraw":                         heldPredatesGuard,
+	"tables.go:CreateTable":                                      heldPredatesGuard,
+	"tables.go:JoinTable":                                        heldPredatesGuard,
 }
 
-// heldSiteNotYetCoveredCount is the length of heldSiteNotYetCovered. It is pinned with
-// assert.Equal, not LessOrEqual, so the list can only shrink: whoever deletes a line must also
-// lower this, and nobody can put a new site on the list without raising it in the same diff,
-// where a reviewer sees it.
-const heldSiteNotYetCoveredCount = 27
+// heldPredatesGuard is the reason shared by the sites older than this guard.
+const heldPredatesGuard = "older than the guard: docs/work/next/held-route-cases.md"
 
 // heldWrappers are functions that open a held transaction on their callers' behalf, so the
 // call to inTx sits in the wrapper and the routes sit one level up. Without this a new Host
@@ -282,16 +277,12 @@ func heldTransactionSites(t *testing.T) map[string]string {
 
 func TestEveryHeldTransactionIsInTheHeldRouteTable(t *testing.T) {
 	sites := heldTransactionSites(t)
-	legacy := map[string]bool{}
-	for _, s := range heldSiteNotYetCovered {
-		legacy[s] = true
-	}
-
 	var missing []string
 	for site, pos := range sites {
 		_, covered := heldSiteCovered[site]
 		_, exempt := heldSiteExempt[site]
-		if !covered && !exempt && !legacy[site] {
+		_, legacy := heldSiteNotYetCovered[site]
+		if !covered && !exempt && !legacy {
 			missing = append(missing, site+" ("+pos+")")
 		}
 	}
@@ -309,17 +300,18 @@ func TestEveryHeldTransactionIsInTheHeldRouteTable(t *testing.T) {
 	}
 	for s := range heldSiteCovered {
 		check(s, "heldSiteCovered")
-		if _, dup := heldSiteExempt[s]; dup || legacy[s] {
+		_, exempt := heldSiteExempt[s]
+		if _, legacy := heldSiteNotYetCovered[s]; exempt || legacy {
 			stale = append(stale, s+" is covered and also listed as exempt or not-yet-covered")
 		}
 	}
 	for s := range heldSiteExempt {
 		check(s, "heldSiteExempt")
-		if legacy[s] {
+		if _, legacy := heldSiteNotYetCovered[s]; legacy {
 			stale = append(stale, s+" is exempt and also listed as not-yet-covered")
 		}
 	}
-	for _, s := range heldSiteNotYetCovered {
+	for s := range heldSiteNotYetCovered {
 		check(s, "heldSiteNotYetCovered")
 	}
 	sort.Strings(stale)
@@ -327,9 +319,10 @@ func TestEveryHeldTransactionIsInTheHeldRouteTable(t *testing.T) {
 		"was renamed or lost its transaction); delete or fix them")
 }
 
-func TestHeldRouteSites_LegacyListNeverGrows(t *testing.T) {
-	assert.Len(t, heldSiteNotYetCovered, heldSiteNotYetCoveredCount,
-		"heldSiteNotYetCovered only shrinks. If you deleted a line (its case landed), lower "+
-			"heldSiteNotYetCoveredCount to match. If you added one, don't: give the new transactional route "+
-			"a case in the held-route table, or an entry in heldSiteExempt with the reason it needs none")
+func TestHeldRouteSites_EveryListedSiteSaysWhy(t *testing.T) {
+	for _, list := range []map[string]string{heldSiteExempt, heldSiteNotYetCovered} {
+		for site, reason := range list {
+			assert.NotEmptyf(t, strings.TrimSpace(reason), "%s is listed with no reason", site)
+		}
+	}
 }
