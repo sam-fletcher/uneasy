@@ -161,8 +161,9 @@ var boardKindPosts = map[string][]string{
 	"shake_up_tokens": {"shake_up.*"},
 	"shake_up_spend":  {"shake_up.*"},
 	// Where a player's token for a plan type sits: placed on preparing, taken off
-	// when the plan falls through.
-	"plan_token": {"plan.prepared", "plan.cancelled", planNarration},
+	// when the plan falls through, or handed back with its whole sheet at an
+	// engrailed line.
+	"plan_token": {"plan.prepared", "plan.cancelled", "ranking.cleared", planNarration},
 	// A banked die is granted by a plan and spent by committing it to a roll.
 	"banked_die": {"roll.commit", planNarration},
 }
