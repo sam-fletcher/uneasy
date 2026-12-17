@@ -241,6 +241,46 @@ class CiAndPublicRepo(unittest.TestCase):
                          ["PR body:1"])
 
 
+class CiHistory(unittest.TestCase):
+    def test_a_branch_that_only_ever_timed_out_is_flagged(self):
+        # #534: a superseded run is newest; the one before it hit the job's limit.
+        runs = [{"databaseId": i, "status": "completed", "conclusion": "cancelled",
+                 "createdAt": f"2026-12-16T{hour}:00:00Z", "url": f"https://x/{i}"}
+                for i, hour in ((1, "18"), (2, "19"))]
+        answers = {
+            "runs/2/jobs": {"jobs": [{"id": 20, "conclusion": "cancelled"}]},
+            "check-runs/20/annotations": [{"message": "The operation was canceled."}],
+            "runs/1/jobs": {"jobs": [{"id": 10, "conclusion": "cancelled"}]},
+            "check-runs/10/annotations": [
+                {"message": "The job has exceeded the maximum execution time of 30m0s"}],
+        }
+
+        def fake_run_ok(args, what):
+            if args[1] == "run":
+                return json.dumps(runs)
+            return json.dumps(next(v for k, v in answers.items() if args[2].endswith(k)))
+
+        with mock.patch.object(pc, "run_ok", side_effect=fake_run_ok):
+            history = pc.ci_history("claude/x")
+        lines, _ = pc.render(pr(
+            ci_history=history, now="2026-12-16T20:30:00+00:00",
+            checks=[{"name": "integration", "bucket": "pending", "startedAt": "2026-12-16T20:06:00Z"}]))
+        text = "\n".join(lines)
+        self.assertIn("checks running for 24 min", text)
+        self.assertIn("FLAG: no CI run on this branch has ever passed", text)
+        self.assertIn("last CI result was a timeout: https://x/1", text)
+
+    def test_a_first_run_still_going_is_not_flagged(self):
+        with mock.patch.object(pc, "run_ok", return_value="[]"):
+            history = pc.ci_history("claude/new")
+        lines, _ = pc.render(pr(
+            ci_history=history, checks=[{"name": "check", "bucket": "pending",
+                                         "startedAt": "0001-01-01T00:00:00Z"}]))
+        text = "\n".join(lines)
+        self.assertIn("checks still running", text)
+        self.assertNotIn("FLAG", text.split("== 2.")[0])
+
+
 class Window(unittest.TestCase):
     def test_a_match_far_into_a_long_line_is_shown_with_ellipses_either_side(self):
         text = "x" * 300 + "DESIGN_PRINCIPLES" + "y" * 300

@@ -18,6 +18,7 @@ Pending CI is reported, never an error.
 """
 
 import argparse
+import datetime
 import json
 import pathlib
 import re
@@ -30,7 +31,12 @@ SRC_PREFIX = "frontend/src/"
 WORK_PREFIX = "docs/work/"
 ENTRY_FOLDERS = {"next": "an item", "questions": "a question"}
 VIEW_FIELDS = "number,title,state,body,headRefName,headRefOid,baseRefName,commits,mergeCommit"
-CHECK_FIELDS = "name,bucket,link"
+CHECK_FIELDS = "name,bucket,link,startedAt"
+CI_WORKFLOW = "ci.yml"
+RUN_FIELDS = "databaseId,status,conclusion,createdAt,url"
+# What GitHub writes on a job it ended at its `timeout-minutes`. The job's
+# conclusion is "cancelled", the same as a run a newer push superseded.
+TIMEOUT_MARKER = "exceeded the maximum execution time"
 SHOW_CHARS = 160
 MAX_SPECS_SHOWN = 4
 # Basenames too common to find by name: a spec that mentions `plans` is about
@@ -269,6 +275,17 @@ def ci_state(checks):
     return "pass"
 
 
+def pending_minutes(checks, now):
+    """Whole minutes the oldest pending check has run, or None if none has started
+    (gh gives a queued check no time, or the year 1)."""
+    started = []
+    for check in checks:
+        stamp = check.get("startedAt") or ""
+        if check.get("bucket") == "pending" and stamp and not stamp.startswith("0001"):
+            started.append(datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00")))
+    return int((now - min(started)).total_seconds() // 60) if started else None
+
+
 def public_hits(data):
     """[(term, where, text, start, end)] for each public-repo term in the added
     diff lines, the PR body and the commit messages. start and end bound the
@@ -339,6 +356,40 @@ def gather_checks(number):
     if "no checks" in (proc.stdout + proc.stderr).lower():
         return []
     raise PrecheckError(f"gh pr checks {number} failed: {proc.stderr.strip() or 'no output'}")
+
+
+def run_timed_out(run_id):
+    """True when GitHub ended one of the run's jobs at its time limit."""
+    what = f"gh api for CI run {run_id}"
+    jobs = parse_json(run_ok(["gh", "api", f"repos/{{owner}}/{{repo}}/actions/runs/{run_id}/jobs"],
+                             what), what)
+    for job in jobs.get("jobs", []):
+        if job.get("conclusion") not in ("cancelled", "timed_out"):
+            continue
+        notes = parse_json(run_ok(
+            ["gh", "api", f"repos/{{owner}}/{{repo}}/check-runs/{job['id']}/annotations"], what), what)
+        if any(TIMEOUT_MARKER in (n.get("message") or "") for n in notes):
+            return True
+    return False
+
+
+def ci_history(branch):
+    """What the branch's earlier CI runs say: how many have ended, has any passed,
+    and did the newest one that ran to a result time out? A run a newer push
+    cancelled has no result, so the look goes further back; it still counts as
+    one that ended without passing (#534's hung runs were mostly ended that way)."""
+    runs = parse_json(run_ok(["gh", "run", "list", "--branch", branch, "--workflow", CI_WORKFLOW,
+                              "--limit", "50", "--json", RUN_FIELDS], "gh run list"), "gh run list")
+    done = sorted((r for r in runs if r["status"] == "completed"),
+                  key=lambda r: r["createdAt"], reverse=True)
+    history = {"ended": len(done), "passed": any(r["conclusion"] == "success" for r in done),
+               "timed_out": None}
+    for run in done[:10]:
+        timed_out = run["conclusion"] != "success" and run_timed_out(run["databaseId"])
+        if timed_out or run["conclusion"] in ("success", "failure"):
+            history["timed_out"] = run["url"] if timed_out else None
+            break
+    return history
 
 
 def behind_count(head_oid):
@@ -449,6 +500,8 @@ def gather(number):
     stacked = data["state"] != "MERGED" and data["base"] != "main"
     data["base_behind"] = base_behind_count(data["base"], data["head_oid"]) if stacked else 0
     data["base_gone"] = stacked and data["base_behind"] is None
+    if not data["checks"] or ci_state(data["checks"]) != "pass":
+        data["ci_history"] = ci_history(data["head"])
     data["specs"] = head_specs(data["head_oid"])
     data["note"] = head_note(data["head"], data["head_oid"])
     data["questions"] = head_questions(data["head_oid"])
@@ -497,13 +550,22 @@ def render(data):
         passed = sum(c.get("bucket") == "pass" for c in data["checks"])
         total = len(data["checks"])
         if state == "pending":
-            lines.append(f"  pending: {passed} of {total} passed; checks still running "
+            now = datetime.datetime.fromisoformat(data["now"]) if data.get("now") \
+                else datetime.datetime.now(datetime.timezone.utc)
+            minutes = pending_minutes(data["checks"], now)
+            running = "still running" if minutes is None else f"running for {minutes} min"
+            lines.append(f"  pending: {passed} of {total} passed; checks {running} "
                          "(not an error; rerun later)")
         else:
             lines.append(f"  {state}: {passed} of {total} passed")
         for check in data["checks"]:
             if check.get("bucket") != "pass":
                 lines.append(f"    {check.get('bucket', '?'):<8} {check['name']}  {check.get('link', '')}")
+    history = data.get("ci_history")
+    if history and history["ended"] and not history["passed"]:
+        lines.append(f"  FLAG: no CI run on this branch has ever passed ({history['ended']} ended)")
+    if history and history["timed_out"]:
+        lines.append(f"  FLAG: the branch's last CI result was a timeout: {history['timed_out']}")
     lines.append("")
 
     lines.append("== 2. Up to date ==")
