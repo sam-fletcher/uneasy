@@ -212,10 +212,17 @@ if [ "$here" = "$main_checkout" ] && command -v gh >/dev/null 2>&1; then
     touch "$stamp"
     out="$ci/.list"
     # gh can hang on a bad network; give it five seconds, inside the hook's 15.
+    # One commit can have two runs of a workflow, one of them cancelled by
+    # GitHub as a duplicate (PR #535: a false alarm). Only each workflow's
+    # newest run is judged, as a whole: the cancelled run's `check` job fails,
+    # and it is the only `check` there is until the other run reaches its own.
     ( cd "$main_checkout" && gh pr list --state open --json number,isDraft,headRefOid,statusCheckRollup \
-        --jq '.[] | select(.isDraft | not) | [(.number|tostring), .headRefOid[0:7],
+        --jq 'def run: (.detailsUrl // "") | (split("/actions/runs/")[1] // "") | split("/")[0];
+          def newest_runs: [group_by(.workflowName // .context)[]
+            | group_by(run) | max_by([(map(.startedAt // "") | max), (.[0] | run)])[]];
+          .[] | select(.isDraft | not) | [(.number|tostring), .headRefOid[0:7],
           (if (.statusCheckRollup | length) == 0 then "none"
-           elif any(.statusCheckRollup[]; ((.conclusion // .state) | tostring)
+           elif any(.statusCheckRollup | newest_runs[]; ((.conclusion // .state) | tostring)
                     | test("FAILURE|CANCELLED|TIMED_OUT|ERROR")) then "fail"
            else "other" end)] | join(" ")' >"$out" 2>/dev/null ) &
     pid=$!

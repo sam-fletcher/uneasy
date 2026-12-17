@@ -209,6 +209,27 @@ class MergedIntoOtherBranches(unittest.TestCase):
         self.merge_to_main("docs/notes.md")
         self.assertNotIn("skills changed", self.run_hook())
 
+    def set_ci(self, *entries):
+        """One ready PR whose checks are these (run id, job, conclusion, started)."""
+        rollup = [{"workflowName": "ci", "name": name, "conclusion": conclusion,
+                   "startedAt": f"2026-12-16T{started}Z",
+                   "detailsUrl": f"https://github.com/o/r/actions/runs/{run}/job/1"}
+                  for run, name, conclusion, started in entries]
+        with open(self.canned, "w") as f:
+            json.dump([{"number": 535, "isDraft": False, "headRefOid": "6aa1dbdf29c0",
+                        "statusCheckRollup": rollup}], f)
+
+    def test_a_cancelled_duplicate_run_is_not_an_alarm(self):
+        # PR #535 while the run that was kept was still going.
+        self.set_ci((51, "lint", "CANCELLED", "23:12:00"), (51, "check", "FAILURE", "23:12:03"),
+                    (49, "lint", "SUCCESS", "23:12:09"), (49, "integration", "", "23:12:09"))
+        self.assertNotIn("CI failed", self.run_hook())
+
+    def test_a_failure_in_the_newest_run_is_an_alarm(self):
+        self.set_ci((51, "lint", "SUCCESS", "23:12:00"),
+                    (52, "lint", "FAILURE", "23:30:00"))
+        self.assertIn("CI failed on ready PR #535", self.run_hook())
+
 
 if __name__ == "__main__":
     sys.exit(unittest.main())
