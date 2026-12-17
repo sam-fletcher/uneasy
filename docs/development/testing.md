@@ -84,6 +84,14 @@ long pole of a PR's CI (`ci.yml` says why). `gh run view <id> --json jobs`
 gives each step's time; compare a step across several runs, never two single
 runs, because the same step varies by minutes on GitHub's runners.
 
+**Keep the suites quick.** Targets on GitHub: the `integration` job in about
+5 minutes, each half of the nightly browser run in about
+11 ([e2e-tests.md](e2e-tests.md), "Keeping it quick"). `gh run
+list --workflow ci.yml` shows how long whole runs take. To find the slow Go
+tests, run a package with `-json` (or `-v`) and sort by the elapsed time; a
+test that is slow only in a full run is usually waiting on what earlier tests
+left in the database.
+
 ## Linting the frontend
 
 ESLint ([frontend/eslint.config.js](../../frontend/eslint.config.js)) runs inside

@@ -176,6 +176,25 @@ scratch database (never `uneasy_test`); every spec and `playwright.config.ts` re
 `frontend/tests/e2e/baseUrl.ts`). The step-by-step recipe lives in one place, the
 `test-worktree` skill (`.claude/skills/test-worktree/SKILL.md`).
 
+## Keeping it quick
+
+Each half of the nightly run should finish in about 11 minutes. It
+once grew from 12 to 24 minutes in three days of stability work and stopped
+finishing, so look at the times when you add specs: each job's duration is on the
+Actions tab (`gh run view <id>`), and each test's is printed at the end of its
+line in the log.
+
+- **One test per thing a player would notice.** Another width, delay or count is a
+  second test only if it can fail by itself. Logic with no browser in it
+  (which post is read, when a hand-off counts as a new step) is cheaper and
+  clearer as a unit test.
+- **A case that needs the board another test has just built** is added to that
+  test, not given its own seed.
+- **Time is moved, not slept** (below), and a held request is let go by the test
+  once what it waits for has drawn, not after a fixed delay.
+- **Raising a timeout or adding a third job is the last resort,** after the two
+  above.
+
 ## The nightly run on GitHub Actions
 
 CI (`ci.yml`) gates pull requests on `make check-fast`, the integration
@@ -195,8 +214,10 @@ good PRs and caught no bug.
 The job does what the worktree recipe above does, on a clean runner: `make
 build` (the production binary with the frontend embedded, so no Vite), starts
 `./server` on `:8090` against a throwaway Postgres container, waits for it to
-answer, installs Chromium, then runs `npm run test:e2e` with `CI=true`. The
-suite runs serially with **no retries**, deliberately: for the first weeks the
+answer, installs Chromium, then runs `npm run test:e2e` with `CI=true`. It does
+this twice over, in two jobs that each take half the spec files (`--shard`), each
+with its own server and database. Each half runs serially with **no retries**,
+deliberately: for the first weeks the
 point is to see how flaky it really is, and a retry would hide that.
 
 **What a failure looks like.** The run goes red on the Actions tab. A
@@ -208,7 +229,8 @@ and the first passing night closes it. Manual runs and the PR self-test never
 open or close issues.
 
 **Reading the artifacts.** On a failure the run page's *Artifacts* section
-(kept 14 days) has `e2e-failure`, containing:
+(kept 14 days) has `e2e-failure-1` or `e2e-failure-2`, for the half that failed,
+containing:
 
 - `frontend/test-results/<spec>/trace.zip`, one per failed spec. Unzip the
   artifact and, from `frontend/`, run `npx playwright show-trace <trace.zip>`
@@ -229,7 +251,8 @@ secure origin, so the passkey specs fail there.
 worktree and follow the `test-worktree` recipe (private database, `make
 build`, your own server, `E2E_BASE_URL`), running just the failing spec.
 That is the same server, binary and browser the nightly used, minus the
-runner. Add `CI=true` to get the same reporters.
+runner. Add `CI=true` to get the same reporters. `--shard=1/2` (or `2/2`) runs
+the same files as that half, in the same order.
 
 **Running it by hand.** Actions tab → *e2e-nightly* → *Run workflow* (pick a
 branch), or `gh workflow run e2e-nightly.yml --ref <branch>`. Editing the

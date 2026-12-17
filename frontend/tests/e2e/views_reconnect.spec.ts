@@ -67,6 +67,14 @@ test('a vote cast while the socket was down shows in the ending vote once it is 
 	await Promise.all([aliceCtx.close(), bobCtx.close(), carolCtx.close()]);
 });
 
+/** A read that failed is asked again a few seconds later: once the first failure has happened, run them. */
+async function runRetry(page: Page, failuresLeft = 0) {
+	await expect
+		.poll(() => page.evaluate(() => window.__failLeft), { timeout: 15_000 })
+		.toBeLessThanOrEqual(failuresLeft);
+	await page.clock.runFor(4000);
+}
+
 /** A three-player table at the ending vote, and bob's page on it, whose reads of the ballot the spec can fail. */
 async function endingVoteTable(browser: import('@playwright/test').Browser) {
 	const seeded = await seedGame({ phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 7 });
@@ -102,6 +110,7 @@ test('a read of the ending vote that fails after a reconnect is asked again by i
 	expect(cast.ok(), 'carol votes').toBeTruthy();
 	await failNext(bob, 1); // the resync's read fails; the retry a few seconds on finds the vote
 	await bringBack(bob);
+	await runRetry(bob);
 	await expect(standing).toContainText('1 of 3 votes in', { timeout: 15_000 });
 });
 
@@ -250,7 +259,8 @@ test('a read of the wars that fails after a reconnect leaves the band as it was'
 	// The resync's read of the wars fails, and so does the retry that follows it.
 	await failNext(bob, 2);
 	await bringBack(bob);
-	await expect.poll(() => bob.evaluate(() => window.__failLeft), { timeout: 15_000 }).toBe(0);
+	await runRetry(bob, 1);
+	await expect.poll(() => bob.evaluate(() => window.__failLeft)).toBe(0);
 	await expect(band.first()).toBeVisible();
 });
 
@@ -344,6 +354,7 @@ test('a read of the wars that fails after a reconnect is asked again by itself',
 	await proposePeace();
 	await failNext(bob, 1); // the resync's read fails; the retry a few seconds on finds the proposal
 	await bringBack(bob);
+	await runRetry(bob);
 	await expect(stepHeading(bob)).toContainText('Vote on the peace proposal', { timeout: 15_000 });
 });
 
@@ -366,6 +377,7 @@ test('a read of the delay vote that fails after a reconnect is asked again, and 
 	await revealFaces(g, { alice: 2 });
 	await failNext(page, 1); // the resync's read fails; the retry a few seconds on finds alice's face
 	await bringBack(page);
+	await runRetry(page);
 	await expect(page.getByText('1 of 2 submitted.')).toBeVisible({ timeout: 15_000 });
 	await expect(page.getByText(/Could\s+not\s+reach\s+the\s+server/)).toHaveCount(0);
 });

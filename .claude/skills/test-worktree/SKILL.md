@@ -51,7 +51,7 @@ make test-integration TEST_DATABASE_URL="postgres://uneasy:uneasy@localhost:5432
 While iterating, run one test: `make test-integration-run RUN=TestFoo PKG=./handler/...`
 (`RUN` is a test name or regex, `PKG` a package; `PKG` defaults to every one) with the
 same `TEST_DATABASE_URL`. Run the full suite once, at the end: a single test
-doesn't catch what it breaks elsewhere (the `handler` package alone takes about nine minutes).
+doesn't catch what it breaks elsewhere (the `handler` package alone takes about five minutes).
 
 ## Serving the worktree (for e2e, plandriver, shot.mjs, a browser)
 

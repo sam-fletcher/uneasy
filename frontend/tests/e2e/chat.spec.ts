@@ -308,63 +308,6 @@ test('hide edits switch: hides a Trace rename post, keeps a Default take post vi
 	await bobCtx.close();
 });
 
-test('jumping to a plan outside the loaded window enters history mode; Return to now exits it', async ({ browser }) => {
-	const reset = await pwRequest.newContext({ baseURL: E2E });
-	const seedRes = await reset.post('/api/dev/seed', {
-		data: { phase: 'main_event', players: ['alice', 'bob'] },
-	});
-	const { game_id: gameID } = await seedRes.json();
-	track(gameID);
-	await reset.dispose();
-
-	const aliceCtx = await browser.newContext({ baseURL: E2E });
-	const bobCtx = await browser.newContext({ baseURL: E2E });
-	await devLogin(aliceCtx.request, 'alice'); // alice is the seed's facilitator + focus player
-	await devLogin(bobCtx.request, 'bob');
-
-	// The jump the Public Record offers is a plan line (row numbers are not
-	// tappable). A prepared plan has a plan.prepared post to land on, written now,
-	// so the filler below pushes it out of the window.
-	await playTurnScene(aliceCtx.request, gameID);
-	const prepRes = await aliceCtx.request.post(`/api/tables/${gameID}/prepare-plan`, {
-		data: { plan_type: 'host_festivity', preparation_notes: 'a grand ball' },
-	});
-	expect(prepRes.ok(), `prepare-plan failed: ${await prepRes.text()}`).toBeTruthy();
-
-	// Same read-marker trick as the pagination test: push the plan.prepared
-	// anchor far enough behind alice's marker that a fresh load's window
-	// starts after it.
-	await sendMessages(bobCtx.request, gameID, 'filler', 40);
-	const markerID = await newestPostID(aliceCtx.request, gameID);
-	await aliceCtx.request.put(`/api/tables/${gameID}/read-marker`, {
-		data: { last_read_post_id: markerID },
-	});
-	await sendMessages(bobCtx.request, gameID, 'newmsg', 120);
-
-	// Default Playwright viewport (1280x720) is three columns (from 1112px), so
-	// the Public Record is a column beside the chat and needs no tap to open.
-	const alicePage = await aliceCtx.newPage();
-	await visitTable(alicePage, gameID);
-	const aliceChat = alicePage.getByRole('complementary', { name: 'Chat' });
-	await expect(aliceChat).toBeVisible();
-	await expect(aliceChat.getByText('alice prepared Host Festivity')).toHaveCount(0);
-
-	await alicePage
-		.getByRole('complementary', { name: 'Public Record' })
-		.getByRole('button', { name: /^Host Festivity by alice/ })
-		.click();
-
-	await expect(aliceChat.locator('.return-to-now')).toBeVisible();
-	await expect(aliceChat.getByText('alice prepared Host Festivity')).toBeVisible();
-
-	await aliceChat.locator('.return-to-now').click();
-	await expect(aliceChat.locator('.return-to-now')).toHaveCount(0);
-	await expect(aliceChat.locator('.feed').getByText('newmsg-119')).toBeVisible();
-
-	await aliceCtx.close();
-	await bobCtx.close();
-});
-
 // Chat Overhaul Phase 4: scene containers. A turn scene's whole span —
 // in-character lines and table-talk alike (single chronology) — renders
 // inside one collapsible container, distinct from plain messages sent

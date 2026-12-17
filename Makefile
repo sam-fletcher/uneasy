@@ -96,8 +96,8 @@ test:
 # (scripts/check_test_database_url.py, tested by `make test-tooling`).
 #
 # `-timeout 20m` is headroom, not a target: the `handler` package takes about
-# nine minutes, and on a loaded machine it went past go test's ten-minute
-# default twice on 2026-12-02. It must stay well under the `integration` job's
+# five minutes, but at nine a loaded machine twice took it past go test's
+# ten-minute default (2026-12-02). It must stay well under the `integration` job's
 # `timeout-minutes: 30` in .github/workflows/ci.yml: the limit is per package,
 # the job also spends minutes before that package starts, and when GitHub kills
 # the job first, Go never prints which test hung (#534, at 30m both).

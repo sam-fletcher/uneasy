@@ -123,7 +123,9 @@ var (
 
 // openTestDB returns a pool pointing at the test database, applying
 // migrations exactly once per `go test` invocation. Skips the calling
-// test if TEST_DATABASE_URL is unset or the DB is unreachable.
+// test if TEST_DATABASE_URL is unset. With it set, a database that can't be
+// reached or migrated fails the test: a skip would let the package pass with
+// nothing run, a broken migration included.
 func openTestDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	url := os.Getenv(testDBURLEnv)
@@ -141,6 +143,12 @@ func openTestDB(t *testing.T) *pgxpool.Pool {
 		// each, for the lock and for the query that counts them, so at 4 it hung on CI alone.
 		// Set here and not in the URL: the migrations read the URL and refuse pool_max_conns.
 		cfg.MaxConns = 16
+		// No JIT: it changes how long a query takes, never what it returns. truncateAll
+		// DELETEs, so a table Postgres has not yet analysed keeps its emptied pages, and the
+		// planner reads pages as rows: the notification tick's one-row query was priced past
+		// jit_above_cost and compiled on every call, 400 ms instead of under 1 (one test took
+		// 134 s). Production analyses its tables as they grow.
+		cfg.ConnConfig.RuntimeParams["jit"] = "off"
 		pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
 		if err != nil {
 			errHarness = fmt.Errorf("connect: %w", err)
@@ -157,7 +165,7 @@ func openTestDB(t *testing.T) *pgxpool.Pool {
 		harnessPool = pool
 	})
 	if errHarness != nil {
-		t.Skipf("test DB unavailable: %v", errHarness)
+		t.Fatalf("test DB unavailable: %v", errHarness)
 	}
 	truncateAll(t, harnessPool)
 	t.Cleanup(func() { assertNoStoredTags(t, harnessPool) })

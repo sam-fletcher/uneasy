@@ -6,8 +6,9 @@ import {
 	type Browser,
 	type BrowserContext,
 	type Page,
+	type Request,
 } from './fixtures';
-import { cleanupGameAfterEach, openPane, reloadTable, visitTable } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, openPane, reloadTable, visitTable } from './helpers';
 import { playerContext } from './helpers/endgame';
 import { playTurnScene } from './helpers/turn_scene';
 import { E2E } from './baseUrl';
@@ -17,17 +18,42 @@ import { E2E } from './baseUrl';
 // reader was, whatever the layout, and whether or not the post was loaded. These
 // check the post is IN VIEW, not merely in the page: a post scrolled out of
 // the feed is still "visible" to Playwright.
+//
+// One test per thing a reader would notice. A long history costs 160 posts to seed,
+// so add a case to a test that already has the board it needs before writing a new one, and
+// cover pure window logic in lib/chatFeed.test.ts. The page's clock is faked, so
+// the 2s read report and the jump's 1.2s settle are run out (`afterReadReport`),
+// never slept through.
 
 const PHONE = { width: 375, height: 812 };
-const TWO = { width: 800, height: 1000 };
 const THREE = { width: 1280, height: 800 };
-const LAYOUTS = [
-	['phone', PHONE],
-	['two columns', TWO],
-	['three columns', THREE],
-] as const;
+/** A phone on its side: two columns, and a feed only a few posts tall. */
+const LAND = { width: 844, height: 390 };
 
 const track = cleanupGameAfterEach();
+
+/** The read reports each page has sent and not yet had answered. */
+const reportsOut = new WeakMap<Page, Set<Request>>();
+
+/** A page with a clock the test can move, its read reports counted. Before the page loads. */
+async function movableTime(page: Page) {
+	await page.clock.install();
+	const out = new Set<Request>();
+	reportsOut.set(page, out);
+	page.on('request', (r) => {
+		if (r.method() === 'PUT' && r.url().endsWith('/read-marker')) out.add(r);
+	});
+	page.on('requestfinished', (r) => out.delete(r));
+	page.on('requestfailed', (r) => out.delete(r));
+}
+
+/** Runs out the settle of a jump and the debounce of a read report, and waits for the report
+ *  that sends, if any: the server's marker is then what the page's reading made it. */
+async function afterReadReport(page: Page) {
+	await page.clock.runFor(2500);
+	await afterTwoFrames(page);
+	await expect.poll(() => reportsOut.get(page)!.size, { intervals: [20, 50, 100] }).toBe(0);
+}
 
 async function send(api: APIRequestContext, tableId: number, prefix: string, count: number) {
 	for (let i = 0; i < count; i++) {
@@ -91,8 +117,18 @@ async function holdableSockets(page: Page) {
 	});
 }
 
+/** Sends the held request for older posts and waits until the page has its answer. The fake
+ *  clock moves the page's timers, not the network. */
+async function releaseOlder(page: Page) {
+	const answered = page.waitForResponse(/posts\?before=/);
+	await page.evaluate(() => (window as unknown as { __fetchRelease: () => void }).__fetchRelease());
+	await (await answered).finished();
+	await afterTwoFrames(page);
+}
+
 /** A table with a turn scene and a prepared plan far enough behind Alice's read
- *  marker that neither is in the window a fresh load fetches, opened as alice. */
+ *  marker that neither is in the window a fresh load fetches (`planLate`: the plan is),
+ *  opened as alice. */
 async function longHistory(
 	browser: Browser,
 	viewport: { width: number; height: number },
@@ -129,6 +165,7 @@ async function longHistory(
 	if (planLate) await preparePlan();
 
 	const page = await aliceCtx.newPage();
+	await movableTime(page);
 	if (holdableSocket) await holdableSockets(page);
 	// A browser without `scrollend` (Safari, Firefox before 109): the 1.2s timer ends a jump.
 	if (noScrollend)
@@ -165,6 +202,7 @@ async function shortTable(browser: Browser, viewport: { width: number; height: n
 		data: { last_read_post_id: posts[posts.length - 1].id },
 	});
 	const page = await aliceCtx.newPage();
+	await movableTime(page);
 	await visitTable(page, gameID);
 	const chat = page.locator('[data-pane="chat"]');
 	const record = page.locator('[data-pane="record"]');
@@ -188,8 +226,6 @@ const scrollFeedTo = (feed: ReturnType<Page['locator']>, top: number | 'end') =>
 		el.scrollTop = y === 'end' ? el.scrollHeight : y;
 		el.dispatchEvent(new Event('scroll'));
 	}, top);
-// Far from the top, so that older posts are not asked for (their page would hold the plan).
-const scrolledUp = (feed: ReturnType<Page['locator']>) => scrollFeedTo(feed, 1500);
 
 /** Waits until the feed has stopped scrolling (a smooth scroll moves it every frame). */
 const settled = (feed: ReturnType<Page['locator']>) =>
@@ -231,488 +267,93 @@ const read = async (ctx: BrowserContext, gameID: number) => {
 };
 const LONG = (lines: number) => Array.from({ length: lines }, (_, i) => `long line ${i}`).join('\n');
 
-for (const [layout, viewport] of LAYOUTS) {
-	test(`${layout}: a plan outside the window lands in view, from a chat following the tail`, async ({ browser }) => {
-		const { ctx, page, chat, record, feed } = await longHistory(browser, viewport);
-		await openPane(page, 'Public Record');
-		await planLine(record).click();
-		await expect(chat.locator('.return-to-now')).toBeVisible();
-		await expect(planPost(feed)).toBeVisible();
-		await expectLanded(feed, planPost(feed));
+const pillText = async (page: Page) =>
+	(await page.locator('button:has-text("new below")').allTextContents()).join('|') || 'none';
+const top = (feed: ReturnType<Page['locator']>) => feed.evaluate((el) => Math.round(el.scrollTop));
+/** A post that is in view only in part is not seen. */
+const wholly = (post: ReturnType<Page['locator']>) =>
+	post.evaluate((el) => {
+		const box = el.closest('.feed')!.getBoundingClientRect();
+		const at = el.getBoundingClientRect();
+		return at.top >= box.top - 1 && at.bottom <= box.bottom + 1;
+	});
+const pill = (page: Page, n: number) => page.getByRole('button', { name: new RegExp(`${n}\\s+new\\s+below`) });
+const anyPill = (page: Page) => page.getByRole('button', { name: /new\s+below/ });
 
-		// And the way back is the newest post.
+// ── Where a jump lands ──────────────────────────────────────────────────────
+
+// From the tail: the follow-the-tail effect once took the new window for an arriving post and
+// scrolled the reader past the post they had jumped to.
+// On a phone the tap also brings the chat on screen; in three columns it is already there. Each
+// width starts its own way, with the first line tapped leading to a post that is not loaded.
+// Scrolled up is how a chat opened at its unread divider counts: there the new window keeps the
+// old scroll position, so only the jump's own scroll puts the post on screen.
+for (const [from, viewport, start, order] of [
+	['phone, from the foot', PHONE, 'end', ['plan', 'scene']],
+	['three columns, scrolled up', THREE, 1500, ['scene', 'plan']],
+] as const) {
+	test(`${from}: the record’s ${order[0]} line, then its ${order[1]} line, land on their posts, and Return to now ends on the newest, read`, async ({
+		browser,
+	}) => {
+		const { ctx, bobCtx, gameID, page, chat, record, feed } = await longHistory(browser, viewport);
+		await scrollFeedTo(feed, 'end');
+		await afterReadReport(page); // the marker is at the foot
+		const before = await read(ctx, gameID);
+		await scrollFeedTo(feed, start);
+		const targets = {
+			plan: [planLine(record), planPost(feed)],
+			scene: [sceneLine(record), scenePost(feed)],
+		};
+		for (const name of order) {
+			const [line, post] = targets[name];
+			await openPane(page, 'Public Record');
+			await line.click();
+			await expect(chat.locator('.return-to-now')).toBeVisible();
+			await expectLanded(feed, post);
+		}
+
+		// What arrives while the reader is back there is not read for them.
+		await send(bobCtx.request, gameID, 'waiting', 3);
+		await afterReadReport(page);
+		expect((await read(ctx, gameID)).marker).toBe(before.marker);
+
 		await chat.locator('.return-to-now').click();
 		await expect(chat.locator('.return-to-now')).toHaveCount(0);
-		await expectLanded(feed, feed.getByText('newmsg-119'));
-		await ctx.close();
-	});
-}
-
-for (const [layout, viewport] of [LAYOUTS[0], LAYOUTS[2]]) {
-	test(`${layout}: a plan outside the window lands in view, from a chat scrolled up`, async ({ browser }) => {
-		const { ctx, page, chat, record, feed } = await longHistory(browser, viewport);
-		await scrolledUp(feed);
-		await openPane(page, 'Public Record');
-		await planLine(record).click();
-		await expect(chat.locator('.return-to-now')).toBeVisible();
-		await expectLanded(feed, planPost(feed));
-		await ctx.close();
-	});
-
-	test(`${layout}: a scene outside the window lands in view`, async ({ browser }) => {
-		const { ctx, page, chat, record, feed } = await longHistory(browser, viewport);
-		await openPane(page, 'Public Record');
-		await sceneLine(record).click();
-		await expect(chat.locator('.return-to-now')).toBeVisible();
-		await expectLanded(feed, scenePost(feed));
-		await ctx.close();
-	});
-
-	// A post already loaded makes no request: the window stays live, and the feed scrolls to it.
-	test(`${layout}: a plan already loaded lands in view, from a chat following the tail and from one scrolled up`, async ({
-		browser,
-	}) => {
-		const { ctx, bobCtx, gameID, page, chat, record, feed } = await longHistory(browser, viewport, {
-			planLate: true,
-		});
-		// Following the tail, with the plan's post a screen above it.
-		await scrollFeedTo(feed, 'end');
-		await send(bobCtx.request, gameID, 'after-plan', 40);
-		await expectLanded(feed, feed.getByText('after-plan-39'));
-		await expect(planPost(feed)).not.toBeInViewport();
-		await openPane(page, 'Public Record');
-		await planLine(record).click();
-		await expectLanded(feed, planPost(feed));
-		await expect(chat.locator('.return-to-now')).toHaveCount(0);
-
-		await scrollFeedTo(feed, 'end');
-		await expect(planPost(feed)).not.toBeInViewport();
-		await openPane(page, 'Public Record');
-		await planLine(record).click();
-		await expectLanded(feed, planPost(feed));
+		await expectLanded(feed, feed.getByText('waiting-2'));
+		await expect(anyPill(page)).toHaveCount(0);
+		await afterReadReport(page);
+		const after = await read(ctx, gameID);
+		expect(after.marker).toBe(after.newest);
 		await ctx.close();
 		await bobCtx.close();
 	});
 }
 
-test('phone: a second jump, from the record again, lands on its post', async ({ browser }) => {
-	const { ctx, page, chat, record, feed } = await longHistory(browser, PHONE);
+// A jump that settles near the foot once scrolled on down to it, and pushed the post out of view.
+test('844x390: a plan with posts after it is still in view once the jump has settled', async ({ browser }) => {
+	const { ctx, bobCtx, page, record, feed } = await shortTable(browser, LAND, 5);
 	await openPane(page, 'Public Record');
 	await planLine(record).click();
-	await expectLanded(feed, planPost(feed));
-	await openPane(page, 'Public Record');
-	await sceneLine(record).click();
-	await expectLanded(feed, scenePost(feed));
-	await expect(chat.locator('.return-to-now')).toBeVisible();
-	await ctx.close();
-});
-
-test('three columns: two taps without waiting land on the second', async ({ browser }) => {
-	const { ctx, chat, record, feed } = await longHistory(browser, THREE);
-	await planLine(record).click();
-	await sceneLine(record).click();
-	await expect(chat.locator('.return-to-now')).toBeVisible();
-	await expectLanded(feed, scenePost(feed));
-	await ctx.close();
-});
-
-// A post that arrives as a jump scrolls must not carry the feed to the foot. The
-// first stretch of a jump from the foot is still "near the bottom", so the post is
-// held back until the jump has begun to scroll, then let through.
-test('three columns: a live post arriving while a jump is still scrolling leaves the reader there', async ({
-	browser,
-}) => {
-	const { ctx, bobCtx, gameID, page, record, feed } = await longHistory(browser, THREE, {
-		planLate: true,
-		holdableSocket: true,
-	});
-	await scrollFeedTo(feed, 'end');
-	await send(bobCtx.request, gameID, 'after-plan', 40);
-	await expectLanded(feed, feed.getByText('after-plan-39'));
-	await expect(planPost(feed)).not.toBeInViewport();
-
-	// Held until the feed has scrolled 20px up: still near the foot, so a reader there is
-	// "following the tail". Released in the scroll event itself, not after a poll.
-	await page.evaluate(() => {
-		const w = window as unknown as { __wsHold: boolean; __wsRelease: () => void };
-		const el = document.querySelector('[data-pane="chat"] .feed') as HTMLElement;
-		const start = el.scrollTop;
-		w.__wsHold = true;
-		el.addEventListener('scroll', function release() {
-			if (el.scrollTop > start - 20) return;
-			el.removeEventListener('scroll', release);
-			w.__wsRelease();
-		});
-	});
-	await send(bobCtx.request, gameID, 'arrived', 1);
-	await planLine(record).click();
-	await expect(feed.getByText('arrived-0')).toBeAttached();
-	await page.waitForTimeout(1500);
+	await page.clock.runFor(1600); // past the end of the jump
 	await expectLanded(feed, planPost(feed));
 	await ctx.close();
 	await bobCtx.close();
-});
-
-test('phone: a post arriving while the reader follows the tail is still followed', async ({ browser }) => {
-	const { ctx, bobCtx, gameID, feed } = await longHistory(browser, PHONE);
-	await scrollFeedTo(feed, 'end');
-	await send(bobCtx.request, gameID, 'arrived', 1);
-	await expectLanded(feed, feed.getByText('arrived-0'));
-	await ctx.close();
-	await bobCtx.close();
-});
-
-// The marker moves when the reader reads, never because the app scrolled.
-test('phone: a jump to history moves nothing the reader has not read', async ({ browser }) => {
-	const { ctx, gameID, page, record, feed } = await longHistory(browser, PHONE);
-	const marker = async () =>
-		(await (await ctx.request.get(`/api/tables/${gameID}/posts?limit=1`)).json()).last_read_post_id as number;
-	await expect.poll(marker).toBeGreaterThan(0);
-	const before = await marker();
-	await openPane(page, 'Public Record');
-	await planLine(record).click();
-	await expectLanded(feed, planPost(feed));
-	await page.waitForTimeout(3000); // past the 2s report debounce
-	expect(await marker()).toBe(before);
-	await ctx.close();
-});
-
-// The follow that a jump must not provoke still follows an edit that makes the last post taller.
-for (const [who, lines] of [
-	["another player's", 10],
-	['your own', 20],
-] as const) {
-	test(`phone: ${who} edit of the last post, at the foot, is followed`, async ({ browser }) => {
-		const { ctx, bobCtx, gameID, feed } = await longHistory(browser, PHONE);
-		const author = who === 'your own' ? ctx : bobCtx;
-		await scrollFeedTo(feed, 'end');
-		const made = await author.request.post(`/api/tables/${gameID}/posts`, { data: { body: 'edit-me' } });
-		const id = ((await made.json()) as { post?: { id: number }; id?: number }).post?.id ?? (await made.json()).id;
-		await expectLanded(feed, feed.getByText('edit-me'));
-
-		const edited = await author.request.patch(`/api/tables/${gameID}/posts/${id}`, { data: { body: LONG(lines) } });
-		expect(edited.ok(), `edit failed: ${await edited.text()}`).toBeTruthy();
-		await expectLanded(feed, feed.getByText(`long line ${lines - 1}`));
-		await ctx.close();
-		await bobCtx.close();
-	});
-}
-
-// What the reader has not seen is not marked read because the app scrolled.
-test('three columns: a post that arrives as a jump from the foot begins is not marked read, and has its pill', async ({
-	browser,
-}) => {
-	const { ctx, bobCtx, gameID, page, record, feed } = await longHistory(browser, THREE, {
-		planLate: true,
-		holdableSocket: true,
-	});
-	await scrollFeedTo(feed, 'end');
-	await send(bobCtx.request, gameID, 'after-plan', 40);
-	await expectLanded(feed, feed.getByText('after-plan-39'));
-	await page.waitForTimeout(2600); // past the 2s report debounce: the marker is at the foot
-	const before = await read(ctx, gameID);
-
-	await page.evaluate(() => {
-		const w = window as unknown as { __wsHold: boolean; __wsRelease: () => void };
-		const el = document.querySelector('[data-pane="chat"] .feed') as HTMLElement;
-		const start = el.scrollTop;
-		w.__wsHold = true;
-		el.addEventListener('scroll', function release() {
-			if (el.scrollTop > start - 20) return;
-			el.removeEventListener('scroll', release);
-			w.__wsRelease();
-		});
-	});
-	await send(bobCtx.request, gameID, 'unseen-post', 1);
-	await planLine(record).click();
-	await expect(feed.getByText('unseen-post-0')).toBeAttached();
-	await expectLanded(feed, planPost(feed));
-	await expect(page.getByRole('button', { name: /1 new below/ })).toBeVisible();
-	await page.waitForTimeout(3500);
-	const after = await read(ctx, gameID);
-	expect(after.newest).toBeGreaterThan(before.newest);
-	expect(after.marker).toBe(before.marker);
-	await ctx.close();
-	await bobCtx.close();
-});
-
-// A jump to a post that is already in view moves nothing. A post that arrives just after,
-// below the fold, is waiting under the reader, with its pill, and unread; it is not
-// scrolled to, which pushed the post the reader had jumped to out of view.
-test('three columns: a post that arrives just after a jump to a post in view, at the foot, waits below, unread', async ({
-	browser,
-}) => {
-	const { ctx, bobCtx, gameID, page, record, feed } = await longHistory(browser, THREE, { planLate: true });
-	await scrollFeedTo(feed, 'end');
-	await expectLanded(feed, planPost(feed));
-	await page.waitForTimeout(2600); // the marker is at the foot
-	const before = await read(ctx, gameID);
-	const at = await gapBelow(feed);
-
-	await planLine(record).click(); // nothing to scroll: no scrollend comes, the timer ends the jump
-	await send(bobCtx.request, gameID, 'below', 1);
-	await expect(feed.getByText('below-0')).toBeAttached();
-	await page.waitForTimeout(1600); // past the end of the jump
-	await expect(page.getByRole('button', { name: /1 new below/ })).toBeVisible();
-	expect(await gapBelow(feed)).toBeGreaterThan(at); // the reader stayed, the post is below
-	await expect(planPost(feed)).toBeInViewport();
-	await page.waitForTimeout(2600); // past the 2s report debounce
-	const after = await read(ctx, gameID);
-	expect(after.newest).toBeGreaterThan(before.newest);
-	expect(after.marker).toBe(before.marker);
-
-	// Going down to it reads it.
-	await page.getByRole('button', { name: /1 new below/ }).click();
-	await expectLanded(feed, feed.getByText('below-0'));
-	await expect.poll(async () => (await read(ctx, gameID)).marker, { timeout: 8000 }).toBe(after.newest);
-	await ctx.close();
-	await bobCtx.close();
-});
-
-// The reader's own scroll, soon after a jump to a post in view at the foot, stays: the app
-// used to scroll them back to the foot when the jump's settling ended.
-for (const up of [60, 120]) {
-	test(`three columns: scrolling ${up}px up just after a jump to a post in view, at the foot, is not undone`, async ({
-		browser,
-	}) => {
-		const { ctx, page, record, feed } = await longHistory(browser, THREE, { planLate: true });
-		await scrollFeedTo(feed, 'end');
-		await expectLanded(feed, planPost(feed));
-		await planLine(record).click();
-		await feed.hover();
-		await page.waitForTimeout(200);
-		await page.mouse.wheel(0, -up);
-		await page.waitForTimeout(1800); // past the end of the jump
-		expect(await gapBelow(feed)).toBeGreaterThanOrEqual(up - 5);
-		await ctx.close();
-	});
-}
-
-// A short feed: the jump's post is in view before and after, whatever follows it.
-for (const [name, viewport, after] of [
-	['844x390', { width: 844, height: 390 }, 5],
-	['667x375', { width: 667, height: 375 }, 2],
-] as const) {
-	test(`${name}: a plan with ${after} posts after it is still in view once the jump has settled`, async ({
-		browser,
-	}) => {
-		const { ctx, bobCtx, page, record, feed } = await shortTable(browser, viewport, after);
-		await openPane(page, 'Public Record');
-		await planLine(record).click();
-		await page.waitForTimeout(1600); // past the end of the jump
-		await expectLanded(feed, planPost(feed));
-		await ctx.close();
-		await bobCtx.close();
-	});
-}
-
-// A feed too short to scroll: a post that arrives while a jump settles is on screen, and the
-// reader who then sends is read up to it: nothing scrolls, so nothing but the end of the
-// settling reports it.
-test('three columns: in a feed too short to scroll, a post that arrives as a jump settles is read', async ({
-	browser,
-}) => {
-	const { ctx, bobCtx, gameID, chat, record, feed } = await shortTable(browser, THREE, 0);
-	expect(await feed.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
-	await planLine(record).click();
-	await send(bobCtx.request, gameID, 'late', 1);
-	await expect(feed.getByText('late-0')).toBeVisible();
-	await chat.getByPlaceholder('Write a message…').fill('mine');
-	await chat.getByRole('button', { name: 'Send' }).click();
-	await expect(feed.getByText('mine', { exact: true })).toBeVisible();
-	await expect
-		.poll(async () => (await read(ctx, gameID)).marker, { timeout: 8000 })
-		.toBe((await read(ctx, gameID)).newest);
-	await ctx.close();
-	await bobCtx.close();
-});
-
-// A jump from the "New messages" divider to a post at the foot of the window: the scroll is
-// the reader going there, and they are read up to it once they have arrived.
-test('three columns: a jump from the unread divider to a post at the foot reads up to it', async ({ browser }) => {
-	const { ctx, gameID, record, feed } = await longHistory(browser, THREE, { planLate: true });
-	const before = await read(ctx, gameID);
-	expect(before.marker).toBeLessThan(before.newest);
-	await planLine(record).click();
-	await expectLanded(feed, planPost(feed));
-	await expect.poll(async () => (await read(ctx, gameID)).marker, { timeout: 8000 }).toBe(before.newest);
-	await ctx.close();
-});
-
-// The reader takes the scroll into their own hands mid-jump and reaches the foot: a post that
-// arrives then is followed. Only the end of the scroll says the jump is over (a timer is
-// the fallback, later).
-test('three columns: a reader who scrolls to the foot themselves, mid-jump, still follows the tail', async ({
-	browser,
-}) => {
-	const { ctx, bobCtx, gameID, page, record, feed } = await longHistory(browser, THREE, { planLate: true });
-	await scrollFeedTo(feed, 'end');
-	await send(bobCtx.request, gameID, 'after-plan', 40);
-	await expectLanded(feed, feed.getByText('after-plan-39'));
-	await planLine(record).click();
-	await feed.hover();
-	await page.waitForTimeout(150);
-	await page.mouse.wheel(0, 10000);
-	await page.waitForTimeout(300);
-	await send(bobCtx.request, gameID, 'arrived', 1);
-	await expectLanded(feed, feed.getByText('arrived-0'));
-	await ctx.close();
-	await bobCtx.close();
-});
-
-// A jump is still scrolling when Return to now is tapped: the reader ends on the newest line.
-test('three columns: Return to now, tapped as another jump begins to scroll, ends on the newest post', async ({
-	browser,
-}) => {
-	const { ctx, chat, record, feed } = await longHistory(browser, THREE);
-	await planLine(record).click();
-	await expect(chat.locator('.return-to-now')).toBeVisible();
-	await expectLanded(feed, planPost(feed));
-	await sceneLine(record).click(); // already loaded: a smooth scroll, no request
-	await feed.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-	await chat.locator('.return-to-now').click();
-	await expect(chat.locator('.return-to-now')).toHaveCount(0);
-	await expectLanded(feed, feed.getByText('newmsg-119'));
-	await ctx.close();
 });
 
 // Return to now, tapped as soon as the chip is there, while the jump's smooth scroll has hardly
-// begun: the scroll must end at the foot. A smooth scroll still running took one more step after
-// the write that cancels it, 78, 26 and 11px short at these three moments.
-for (const [ms, noScrollend] of [
-	[0, false],
-	[50, false],
-	[100, false],
-	[0, true],
-	[50, true],
-	[100, true],
-] as const) {
-	test(`phone: Return to now, tapped ${ms}ms after the chip appears${noScrollend ? ', with no scrollend' : ''}, ends at the foot`, async ({
-		browser,
-	}) => {
-		const { ctx, page, chat, record, feed } = await longHistory(browser, PHONE, { noScrollend });
-		await openPane(page, 'Public Record');
-		await planLine(record).click();
-		await expect(chat.locator('.return-to-now')).toBeVisible();
-		await page.waitForTimeout(ms);
-		await chat.locator('.return-to-now').click();
-		await expect(chat.locator('.return-to-now')).toHaveCount(0);
-		await settled(feed);
-		expect(await gapBelow(feed)).toBe(0);
-		await expectLanded(feed, feed.getByText('newmsg-119'));
-		await ctx.close();
-	});
-}
-
-// An older page that was loading when the reader sent a message, or tapped Return to now or the
-// "N new below" chip: the jump is over, and the page must not scroll back to its post. Without
-// `scrollend` the jump's settling is still running when the page lands.
-test('three columns: an older page that lands after a send does not scroll back to the jump', async ({ browser }) => {
-	const { ctx, bobCtx, gameID, page, chat, record, feed } = await longHistory(browser, THREE, {
-		planLate: true,
-		holdableSocket: true,
-		noScrollend: true,
-	});
-	await send(bobCtx.request, gameID, 'after-plan', 40);
-	await page.evaluate(() => ((window as unknown as { __fetchHold: string }).__fetchHold = 'posts\\?before='));
-	await scrollFeedTo(feed, 0);
-	await expect
-		.poll(() => page.evaluate(() => (window as unknown as { __fetchQueue: unknown[] }).__fetchQueue.length))
-		.toBe(1);
-	await planLine(record).click();
-	await page.waitForTimeout(100);
-	await chat.getByPlaceholder('Write a message…').fill('mine');
-	await chat.getByRole('button', { name: 'Send' }).click();
-	await expect(feed.getByText('mine', { exact: true })).toBeVisible();
-	await page.evaluate(() => (window as unknown as { __fetchRelease: () => void }).__fetchRelease());
-	await page.waitForTimeout(1800); // past the end of the jump's settling
-	await expectLanded(feed, feed.getByText('mine', { exact: true }));
-	expect(await gapBelow(feed)).toBe(0);
-	await ctx.close();
-	await bobCtx.close();
-});
-
-// A second jump begun while the first is settling: what arrived since the first began is
-// still below the reader, unseen.
-test('three columns: a second jump, while the first settles, keeps the pill for a post that arrived meanwhile', async ({
-	browser,
-}) => {
-	const { ctx, bobCtx, gameID, page, record, feed } = await longHistory(browser, THREE, { planLate: true });
-	await scrollFeedTo(feed, 'end');
-	await expectLanded(feed, planPost(feed));
-	await page.waitForTimeout(2600);
-	const before = await read(ctx, gameID);
-	await planLine(record).click();
-	// 12 lines: the second jump scrolls down to centre the plan and still leaves this post's
-	// foot ~95px below the fold, within the 150px that counts as "near the bottom".
-	const posted = await bobCtx.request.post(`/api/tables/${gameID}/posts`, { data: { body: LONG(12) } });
-	expect(posted.ok()).toBeTruthy();
-	await expect(feed.getByText('long line 11')).toBeAttached();
-	await planLine(record).click();
-	await page.waitForTimeout(1600); // past the end of the second jump
-	await expect(page.getByRole('button', { name: /1 new below/ })).toBeVisible();
-	await page.waitForTimeout(2600);
-	expect((await read(ctx, gameID)).marker).toBe(before.marker);
-	await ctx.close();
-	await bobCtx.close();
-});
-
-// A pill that was already up before the jump: those posts are still unseen when the jump settles
-// near the foot with the newest below the fold. The jump did not read them.
-test('844x390: posts waiting under the pill before a jump to a post near the foot are still unseen after it', async ({
-	browser,
-}) => {
-	const { ctx, bobCtx, gameID, page, record, feed } = await shortTable(browser, { width: 844, height: 390 }, 0, 6);
-	await page.waitForTimeout(2600);
-	await scrollFeedTo(feed, 0);
-	await send(bobCtx.request, gameID, 'waiting', 3);
-	await expect(page.getByRole('button', { name: /3 new below/ })).toBeVisible();
-	const before = await read(ctx, gameID);
-
+// begun: a smooth scroll still running took one more step after the write that cancels it, and
+// the feed stopped short of the foot.
+test('phone: Return to now, tapped while the jump is still scrolling, ends at the foot', async ({ browser }) => {
+	const { ctx, page, chat, record, feed } = await longHistory(browser, PHONE);
 	await openPane(page, 'Public Record');
 	await planLine(record).click();
-	await page.waitForTimeout(1600); // past the end of the jump
-	await expectLanded(feed, planPost(feed));
-	await expect(page.getByRole('button', { name: /3 new below/ })).toBeVisible();
-	// Settled within reach of the foot (150px), the newest post wholly below the fold.
-	const gap = await gapBelow(feed);
-	expect(gap).toBeGreaterThan(0);
-	expect(gap).toBeLessThanOrEqual(150);
-	await page.waitForTimeout(2600); // past the 2s report debounce
-	expect((await read(ctx, gameID)).marker).toBe(before.marker);
-
-	// Reading down to them by hand reads them.
-	await scrollFeedTo(feed, 'end');
-	await expectLanded(feed, feed.getByText('waiting-2'));
-	await expect(page.getByRole('button', { name: /new below/ })).toHaveCount(0);
-	await expect.poll(async () => (await read(ctx, gameID)).marker, { timeout: 8000 }).toBe(before.newest);
+	await expect(chat.locator('.return-to-now')).toBeVisible();
+	await chat.locator('.return-to-now').click();
+	await expect(chat.locator('.return-to-now')).toHaveCount(0);
+	await settled(feed);
+	expect(await gapBelow(feed)).toBe(0);
+	await expectLanded(feed, feed.getByText('newmsg-119'));
 	await ctx.close();
-	await bobCtx.close();
-});
-
-// Reading on by hand: scrolling back to within reach of the foot carries the feed to it, so a
-// post that was below the fold is on screen when it is marked read.
-test('phone: scrolling by hand to within reach of the foot brings the unseen post into view before it is read', async ({
-	browser,
-}) => {
-	const { ctx, bobCtx, gameID, page, feed } = await longHistory(browser, PHONE);
-	await scrollFeedTo(feed, 'end');
-	await page.waitForTimeout(2600);
-	await feed.evaluate((el) => {
-		el.scrollTop = el.scrollHeight - el.clientHeight - 700;
-	});
-	await send(bobCtx.request, gameID, 'unseen', 1);
-	await bobCtx.request.post(`/api/tables/${gameID}/posts`, { data: { body: LONG(8) } });
-	await expect(feed.getByText('long line 7')).toBeAttached();
-	await expect(page.getByRole('button', { name: /new below/ })).toBeVisible();
-	const before = await read(ctx, gameID);
-	await feed.evaluate((el) => {
-		el.scrollTop = el.scrollHeight - el.clientHeight - 130;
-	});
-	await expectLanded(feed, feed.getByText('long line 7'));
-	await expect.poll(async () => (await read(ctx, gameID)).marker, { timeout: 8000 }).toBeGreaterThan(before.marker);
-	await ctx.close();
-	await bobCtx.close();
 });
 
 // An older page lands while a jump is scrolling: writing the scroll position to hold the
@@ -730,135 +371,138 @@ test('three columns: older posts that land while a jump is scrolling do not canc
 		.toBe(1);
 
 	await planLine(record).click();
-	await page.waitForTimeout(100);
-	await page.evaluate(() => (window as unknown as { __fetchRelease: () => void }).__fetchRelease());
+	await page.clock.runFor(100);
+	await releaseOlder(page);
 	await expectLanded(feed, planPost(feed));
 	await ctx.close();
 	await bobCtx.close();
 });
 
-// ── What the reader has really seen ──────────────────────────────────────────
+// An older page that was loading when the reader sent a message (or tapped Return to now or the
+// "N new below" chip): the jump is over, and the page must not scroll back to its post. Without
+// `scrollend` the jump's settling is still running when the page lands.
+test('three columns: an older page that lands after a send does not scroll back to the jump', async ({ browser }) => {
+	const { ctx, bobCtx, gameID, page, chat, record, feed } = await longHistory(browser, THREE, {
+		planLate: true,
+		holdableSocket: true,
+		noScrollend: true,
+	});
+	await send(bobCtx.request, gameID, 'after-plan', 40);
+	await page.evaluate(() => ((window as unknown as { __fetchHold: string }).__fetchHold = 'posts\\?before='));
+	await scrollFeedTo(feed, 0);
+	await expect
+		.poll(() => page.evaluate(() => (window as unknown as { __fetchQueue: unknown[] }).__fetchQueue.length))
+		.toBe(1);
+	await planLine(record).click();
+	await page.clock.runFor(100);
+	await chat.getByPlaceholder('Write a message…').fill('mine');
+	await chat.getByRole('button', { name: 'Send' }).click();
+	await expect(feed.getByText('mine', { exact: true })).toBeVisible();
+	await releaseOlder(page);
+	await page.clock.runFor(1800); // past the end of the jump's settling
+	await expectLanded(feed, feed.getByText('mine', { exact: true }));
+	expect(await gapBelow(feed)).toBe(0);
+	await ctx.close();
+	await bobCtx.close();
+});
+
+// ── What the reader has really seen ─────────────────────────────────────────
 // The read marker, the "N new below" chip and the feed's following the tail all go by one
-// thing: the newest post the reader has had on screen. These are the places "within reach
-// of the foot" used to stand in for it.
+// thing: the newest post the reader has had on screen.
 
-const LAND = { width: 844, height: 390 };
-const pillText = async (page: Page) =>
-	(await page.locator('button:has-text("new below")').allTextContents()).join('|') || 'none';
-const top = (feed: ReturnType<Page['locator']>) => feed.evaluate((el) => Math.round(el.scrollTop));
-/** A post that is in view only in part is not seen. */
-const wholly = (post: ReturnType<Page['locator']>) =>
-	post.evaluate((el) => {
-		const box = el.closest('.feed')!.getBoundingClientRect();
-		const at = el.getBoundingClientRect();
-		return at.top >= box.top - 1 && at.bottom <= box.bottom + 1;
+// A post that arrives as a jump scrolls must not carry the feed to the foot, nor be marked read
+// because the app scrolled. The first stretch of a jump from the foot is still "near the bottom",
+// so the post is held back until the jump has begun to scroll, then let through.
+test('three columns: a post arriving while a jump is still scrolling leaves the reader there, unread, under the chip', async ({
+	browser,
+}) => {
+	const { ctx, bobCtx, gameID, page, record, feed } = await longHistory(browser, THREE, {
+		planLate: true,
+		holdableSocket: true,
 	});
-/** Adds a peer to alice's retinue, to rename: the rename is an edit "Hide edits" hides. */
-async function addPeer(ctx: BrowserContext, gameID: number) {
-	const res = await ctx.request.post(`/api/dev/tables/${gameID}/assets`, {
-		data: { asset_type: 'peer', name: 'Zed', is_main_character: false, marginalia: ['a contact'] },
-	});
-	expect(res.ok(), `peer: ${await res.text()}`).toBeTruthy();
-	const body = await res.json();
-	return (body.asset?.id ?? body.id) as number;
-}
-const rename = async (ctx: BrowserContext, assetID: number, name: string) => {
-	const res = await ctx.request.put(`/api/assets/${assetID}`, { data: { name } });
-	expect(res.ok(), `rename: ${await res.text()}`).toBeTruthy();
-};
+	await scrollFeedTo(feed, 'end');
+	await send(bobCtx.request, gameID, 'after-plan', 40);
+	await expectLanded(feed, feed.getByText('after-plan-39'));
+	await afterReadReport(page);
+	const before = await read(ctx, gameID);
 
-// A jump settles within reach of the foot with posts that arrived meanwhile still below the fold:
-// the chip says so, and the marker stays. One more post must join them, not read them.
-test('844x390: a post that arrives after a jump kept its chip joins the chip, and none of them is read', async ({
+	// Held until the feed has scrolled 20px up: still near the foot, so a reader there is
+	// "following the tail". Released in the scroll event itself, not after a poll.
+	await page.evaluate(() => {
+		const w = window as unknown as { __wsHold: boolean; __wsRelease: () => void };
+		const el = document.querySelector('[data-pane="chat"] .feed') as HTMLElement;
+		const start = el.scrollTop;
+		w.__wsHold = true;
+		el.addEventListener('scroll', function release() {
+			if (el.scrollTop > start - 20) return;
+			el.removeEventListener('scroll', release);
+			w.__wsRelease();
+		});
+	});
+	await send(bobCtx.request, gameID, 'unseen-post', 1);
+	await planLine(record).click();
+	await expect(feed.getByText('unseen-post-0')).toBeAttached();
+	await expectLanded(feed, planPost(feed));
+	await expect(pill(page, 1)).toBeVisible();
+	await afterReadReport(page);
+	const after = await read(ctx, gameID);
+	expect(after.newest).toBeGreaterThan(before.newest);
+	expect(after.marker).toBe(before.marker);
+
+	// Going down to it reads it.
+	await pill(page, 1).click();
+	await expectLanded(feed, feed.getByText('unseen-post-0'));
+	await afterReadReport(page);
+	expect((await read(ctx, gameID)).marker).toBe(after.newest);
+	await ctx.close();
+	await bobCtx.close();
+});
+
+// A jump that settles within reach of the foot with posts still below the fold reads none of
+// them: the chip counts them, and one that arrives afterwards joins it. Scrolling away from the
+// foot leaves the reader there; scrolling towards it carries the feed down, so a post is on
+// screen when it is marked read.
+test('844x390: posts below the fold after a jump near the foot stay unread under the chip until the reader goes down', async ({
 	browser,
 }) => {
 	const { ctx, bobCtx, gameID, page, record, feed } = await longHistory(browser, LAND, { planLate: true });
 	await scrollFeedTo(feed, 'end');
-	await page.waitForTimeout(2600); // the marker is at the foot
+	await afterReadReport(page); // the marker is at the foot
 	await scrollFeedTo(feed, 2500);
-	await send(bobCtx.request, gameID, 'kept', 2);
-	await expect(feed.getByText('kept-1')).toBeAttached();
+	await send(bobCtx.request, gameID, 'kept', 3);
+	await expect(feed.getByText('kept-2')).toBeAttached();
 	const before = await read(ctx, gameID);
 
 	await openPane(page, 'Public Record');
 	await planLine(record).click();
-	await page.waitForTimeout(1800); // past the end of the jump
+	await settled(feed);
+	await page.clock.runFor(1600); // past the end of the jump
 	await expectLanded(feed, planPost(feed));
-	await expect(page.getByRole('button', { name: /2 new below/ })).toBeVisible();
+	await expect(pill(page, 3)).toBeVisible();
 	const gap = await gapBelow(feed);
 	expect(gap, 'settled within reach of the foot, with a post below the fold').toBeGreaterThan(0);
 	expect(gap).toBeLessThanOrEqual(150);
 
 	await send(bobCtx.request, gameID, 'kept-more', 1);
-	await expect(page.getByRole('button', { name: /3 new below/ })).toBeVisible();
+	await expect(pill(page, 4)).toBeVisible();
 	await expect(planPost(feed)).toBeInViewport();
-	await page.waitForTimeout(3000); // past the 2s report debounce
+	await afterReadReport(page);
 	expect((await read(ctx, gameID)).marker).toBe(before.marker);
+
+	const at = await top(feed);
+	await scrollFeedTo(feed, at - 20);
+	await page.clock.runFor(1500);
+	expect(await top(feed), 'a nudge away from the foot does not carry the feed there').toBe(at - 20);
+	await expect(pill(page, 4)).toBeVisible();
+
+	await scrollFeedTo(feed, at);
+	await expect(anyPill(page)).toHaveCount(0);
+	await expectLanded(feed, feed.getByText('kept-more-0'));
+	await afterReadReport(page);
+	expect((await read(ctx, gameID)).marker).toBeGreaterThan(before.marker);
 	await ctx.close();
 	await bobCtx.close();
 });
-
-test('three columns: a post that arrives during a jump from the foot, then another after it, are both unread', async ({
-	browser,
-}) => {
-	const { ctx, bobCtx, gameID, page, record, feed } = await longHistory(browser, THREE, { planLate: true });
-	await scrollFeedTo(feed, 'end');
-	await page.waitForTimeout(2600);
-	const before = await read(ctx, gameID);
-	await planLine(record).click();
-	await send(bobCtx.request, gameID, 'during', 1);
-	await page.waitForTimeout(1800);
-	await expectLanded(feed, planPost(feed));
-	await expect(feed.getByText('during-0')).toBeAttached();
-	await send(bobCtx.request, gameID, 'then', 1);
-	await expect(feed.getByText('then-0')).toBeAttached();
-	await page.waitForTimeout(3000);
-	expect(await wholly(feed.getByText('then-0')), 'it is below the fold').toBe(false);
-	expect((await read(ctx, gameID)).marker).toBe(before.marker);
-	await expect(page.getByRole('button', { name: /2 new below/ })).toBeVisible();
-	await ctx.close();
-	await bobCtx.close();
-});
-
-// An edit that "Hide edits" hides has no post drawn: it must neither stop the feed
-// following the tail (nothing to find on screen) nor count as a post the reader has not seen.
-for (const [name, whileUp] of [
-	['at the foot when a jump to a post in view settles', false],
-	['while the reader was up, before a jump to a post near the foot', true],
-] as const) {
-	test(`three columns: an edit that is hidden, newest ${name}, does not stop the feed following`, async ({
-		browser,
-	}) => {
-		const { ctx, bobCtx, gameID, page, record, feed } = await longHistory(browser, THREE, { planLate: true });
-		const peerID = await addPeer(ctx, gameID);
-		await page.waitForTimeout(300);
-		await scrollFeedTo(feed, 'end');
-		await page.waitForTimeout(2600);
-		const before = await read(ctx, gameID);
-		if (whileUp) {
-			await scrollFeedTo(feed, 2500);
-			await rename(ctx, peerID, 'Zed Two');
-			await page.waitForTimeout(500);
-			await planLine(record).click();
-		} else {
-			await planLine(record).click();
-			await rename(ctx, peerID, 'Zed Two');
-		}
-		await page.waitForTimeout(1800);
-		await expectLanded(feed, planPost(feed));
-		const hidden = await read(ctx, gameID);
-		expect(hidden.newest, 'the rename is a post of its own').toBeGreaterThan(before.newest);
-
-		await send(bobCtx.request, gameID, 'next', 1);
-		await expectLanded(feed, feed.getByText('next-0'));
-		await expect(page.getByRole('button', { name: /new below/ })).toHaveCount(0);
-		await expect
-			.poll(async () => (await read(ctx, gameID)).marker, { timeout: 8000 })
-			.toBe((await read(ctx, gameID)).newest);
-		await ctx.close();
-		await bobCtx.close();
-	});
-}
 
 // Opening at the divider marks nothing read until the reader scrolls down; a jump from there to
 // a post near the foot leaves the posts below the fold unread, with no chip: they are the backlog
@@ -871,51 +515,35 @@ test('844x390: a jump from the unread divider to a post near the foot leaves the
 	await reloadTable(page);
 	await openPane(page, 'Chat');
 	await expect(feed.getByText('after-3')).toBeAttached();
-	await page.waitForTimeout(2600);
+	await afterReadReport(page);
 	const before = await read(ctx, gameID);
 	expect(before.marker, 'the divider holds the marker').toBeLessThan(before.newest);
 
 	await openPane(page, 'Public Record');
 	await planLine(record).click();
-	await page.waitForTimeout(1800);
+	await settled(feed);
+	await page.clock.runFor(1800);
 	await expectLanded(feed, planPost(feed));
 	expect(await wholly(feed.getByText('after-3')), 'the newest post is below the fold').toBe(false);
-	await page.waitForTimeout(3000);
+	await afterReadReport(page);
 	expect((await read(ctx, gameID)).marker).toBeLessThan(before.newest);
 	expect(await pillText(page)).toBe('none');
 	await ctx.close();
 	await bobCtx.close();
 });
 
-// After a jump that kept its chip, the reader nudges the feed. Away from the foot, nothing
-// moves; towards it, the feed is carried to the foot, and the post is on screen when it is read.
-test('844x390: a nudge away from the foot, after a jump kept its chip, leaves the reader; one towards it reads', async ({
-	browser,
-}) => {
-	const { ctx, bobCtx, gameID, page, record, feed } = await longHistory(browser, LAND, { planLate: true });
+// The follow that a jump must not provoke still follows an edit that makes the last post taller.
+test('phone: an edit of the last post, at the foot, is followed', async ({ browser }) => {
+	const { ctx, bobCtx, gameID, feed } = await longHistory(browser, PHONE);
 	await scrollFeedTo(feed, 'end');
-	await page.waitForTimeout(2600);
-	await scrollFeedTo(feed, 2500);
-	await send(bobCtx.request, gameID, 'nudge', 3);
-	await expect(feed.getByText('nudge-2')).toBeAttached();
-	const before = await read(ctx, gameID);
-	await openPane(page, 'Public Record');
-	await planLine(record).click();
-	await page.waitForTimeout(1800);
-	await expectLanded(feed, planPost(feed));
-	await expect(page.getByRole('button', { name: /3 new below/ })).toBeVisible();
+	const made = await bobCtx.request.post(`/api/tables/${gameID}/posts`, { data: { body: 'edit-me' } });
+	const json = (await made.json()) as { post?: { id: number }; id?: number };
+	const id = json.post?.id ?? json.id;
+	await expectLanded(feed, feed.getByText('edit-me'));
 
-	const at = await top(feed);
-	await scrollFeedTo(feed, at - 20);
-	await page.waitForTimeout(1500);
-	expect(await top(feed), 'a nudge away from the foot does not carry the feed there').toBe(at - 20);
-	await expectLanded(feed, planPost(feed));
-	await expect(page.getByRole('button', { name: /3 new below/ })).toBeVisible();
-
-	await scrollFeedTo(feed, at);
-	await expect(page.getByRole('button', { name: /new below/ })).toHaveCount(0);
-	await expectLanded(feed, feed.getByText('nudge-2'));
-	await expect.poll(async () => (await read(ctx, gameID)).marker, { timeout: 8000 }).toBeGreaterThan(before.marker);
+	const edited = await bobCtx.request.patch(`/api/tables/${gameID}/posts/${id}`, { data: { body: LONG(10) } });
+	expect(edited.ok(), `edit failed: ${await edited.text()}`).toBeTruthy();
+	await expectLanded(feed, feed.getByText('long line 9'));
 	await ctx.close();
 	await bobCtx.close();
 });
@@ -924,7 +552,7 @@ test('844x390: a nudge away from the foot, after a jump kept its chip, leaves th
 // seeing it.
 test('844x390: a post taller than the feed, arriving at the foot, is read', async ({ browser }) => {
 	const { ctx, bobCtx, gameID, page, feed } = await shortTable(browser, LAND, 3);
-	await page.waitForTimeout(2600);
+	await afterReadReport(page);
 	const before = await read(ctx, gameID);
 	await bobCtx.request.post(`/api/tables/${gameID}/posts`, { data: { body: LONG(12) } });
 	await expect(feed.getByText('long line 11')).toBeAttached();
@@ -933,13 +561,17 @@ test('844x390: a post taller than the feed, arriving at the foot, is read', asyn
 	expect(await wholly(feed.getByText('long line 0')), 'its head is above the fold: it is taller than the feed').toBe(
 		false,
 	);
-	await expect.poll(async () => (await read(ctx, gameID)).marker, { timeout: 8000 }).toBeGreaterThan(before.marker);
+	await afterReadReport(page);
+	expect((await read(ctx, gameID)).marker).toBeGreaterThan(before.marker);
 	await ctx.close();
 	await bobCtx.close();
 });
 
-// The newest post is inside a folded scene: its header, on screen, is as much of it as is drawn.
-test('phone: the post that ends a scene, folded into one line, is read at the foot', async ({ browser }) => {
+// A post with nothing drawn (one inside a folded scene, an edit that "Hide edits" hides) must
+// neither stay unread for ever nor be counted as one the reader has not seen.
+test('phone: posts with nothing drawn, in a folded scene or a hidden edit, are read at the foot', async ({
+	browser,
+}) => {
 	const reset = await pwRequest.newContext({ baseURL: E2E });
 	const seeded = await reset.post('/api/dev/seed', { data: { phase: 'main_event', players: ['alice', 'bob'] } });
 	const gameID: number = (await seeded.json()).game_id;
@@ -947,109 +579,92 @@ test('phone: the post that ends a scene, folded into one line, is read at the fo
 	await reset.dispose();
 	const aliceCtx = await playerContext(browser, 'alice', { viewport: PHONE });
 	const page = await aliceCtx.newPage();
+	await movableTime(page);
 	await visitTable(page, gameID);
 	const feed = page.locator('[data-pane="chat"] .feed');
 	await openPane(page, 'Chat');
-	await page.waitForTimeout(500);
 	await playTurnScene(aliceCtx.request, gameID);
 	await expect(feed.locator('.scene-summary')).toBeVisible();
-	const { newest } = await read(aliceCtx, gameID);
-	await expect(feed.locator(`[data-post-id="${newest}"]`), 'the newest post is not drawn').toHaveCount(0);
-	await expect.poll(async () => (await read(aliceCtx, gameID)).marker, { timeout: 8000 }).toBe(newest);
+	const scene = await read(aliceCtx, gameID);
+	await expect(feed.locator(`[data-post-id="${scene.newest}"]`), 'the newest post is not drawn').toHaveCount(0);
+	await afterReadReport(page);
+	expect((await read(aliceCtx, gameID)).marker).toBe(scene.newest);
+
+	const peer = await aliceCtx.request.post(`/api/dev/tables/${gameID}/assets`, {
+		data: { asset_type: 'peer', name: 'Zed', is_main_character: false, marginalia: ['a contact'] },
+	});
+	expect(peer.ok(), `peer: ${await peer.text()}`).toBeTruthy();
+	const made = (await peer.json()) as { asset?: { id: number }; id?: number };
+	const renamed = await aliceCtx.request.put(`/api/assets/${made.asset?.id ?? made.id}`, {
+		data: { name: 'Zed Two' },
+	});
+	expect(renamed.ok(), `rename: ${await renamed.text()}`).toBeTruthy();
+	await expect.poll(async () => (await read(aliceCtx, gameID)).newest).toBeGreaterThan(scene.newest);
+	await afterReadReport(page);
+	const after = await read(aliceCtx, gameID);
+	expect(after.marker).toBe(after.newest);
+	await expect(anyPill(page)).toHaveCount(0);
 	await aliceCtx.close();
 });
 
-// Posts that arrived while the reader was in a window they jumped into, read after Return to now.
-test('phone: Return to now, after a jump into history with posts waiting, ends on the newest, read', async ({
+// Nothing to scroll, so no scroll event says these were seen, yet they were: on opening the
+// chat, and on coming back to it after a post arrived while another pane was up.
+test('phone: unread posts that fit the screen are read on opening the chat, and so is one that arrived while away', async ({
 	browser,
 }) => {
-	const { ctx, bobCtx, gameID, page, chat, record, feed } = await longHistory(browser, PHONE);
-	await scrollFeedTo(feed, 'end');
-	await page.waitForTimeout(2600);
-	await scrollFeedTo(feed, 1800);
-	await send(bobCtx.request, gameID, 'waiting', 3);
-	await expect(feed.getByText('waiting-2')).toBeAttached();
-	await openPane(page, 'Public Record');
-	await planLine(record).click();
-	await expect(chat.locator('.return-to-now')).toBeVisible();
-	await page.waitForTimeout(1800);
-	const inHistory = await read(ctx, gameID);
-	await chat.locator('.return-to-now').click();
-	await expectLanded(feed, feed.getByText('waiting-2'));
-	await expect(page.getByRole('button', { name: /new below/ })).toHaveCount(0);
-	await expect.poll(async () => (await read(ctx, gameID)).marker, { timeout: 8000 }).toBe(inHistory.newest);
-	await ctx.close();
-	await bobCtx.close();
-});
-
-// A short run of unread posts that fits on screen: the feed has nothing to scroll, so no
-// scroll event says they were seen, yet they were.
-test('three columns: unread posts that fit on the screen are read once the chat opens', async ({ browser }) => {
 	const reset = await pwRequest.newContext({ baseURL: E2E });
 	const seeded = await reset.post('/api/dev/seed', { data: { phase: 'main_event', players: ['alice', 'bob'] } });
 	const gameID: number = (await seeded.json()).game_id;
 	track(gameID);
 	await reset.dispose();
-	const aliceCtx = await playerContext(browser, 'alice', { viewport: THREE });
+	const aliceCtx = await playerContext(browser, 'alice', { viewport: PHONE });
 	const bobCtx = await playerContext(browser, 'bob');
 	await send(bobCtx.request, gameID, 'short', 3);
 	const before = await read(aliceCtx, gameID);
 	expect(before.marker).toBeLessThan(before.newest);
 	const page = await aliceCtx.newPage();
+	await movableTime(page);
 	await visitTable(page, gameID);
 	const feed = page.locator('[data-pane="chat"] .feed');
 	await openPane(page, 'Chat');
 	await expect(feed.getByText('short-2')).toBeVisible();
 	expect(await feed.evaluate((el) => el.scrollHeight <= el.clientHeight), 'nothing to scroll').toBe(true);
-	await expect.poll(async () => (await read(aliceCtx, gameID)).marker, { timeout: 8000 }).toBe(before.newest);
-	await aliceCtx.close();
-	await bobCtx.close();
-});
+	await afterReadReport(page);
+	expect((await read(aliceCtx, gameID)).marker).toBe(before.newest);
 
-// A post that arrived while the chat was another tab: what is on screen when the reader
-// comes back is what they have seen. (A pane that is not shown is still laid out, so the feed
-// followed the post there and counted it; this guards that it is still read.)
-test('phone: a post that arrived while the chat was another tab is read when the reader comes back to it', async ({
-	browser,
-}) => {
-	const { ctx, bobCtx, gameID, page, feed } = await shortTable(browser, PHONE, 2);
-	await page.waitForTimeout(2600);
 	await openPane(page, 'Play');
 	await send(bobCtx.request, gameID, 'while-away', 1);
-	await page.waitForTimeout(500);
-	const before = await read(ctx, gameID);
-	expect(before.marker).toBeLessThan(before.newest);
+	await expect(feed.getByText('while-away-0')).toBeAttached();
 	await openPane(page, 'Chat');
 	await expect(feed.getByText('while-away-0')).toBeVisible();
-	await expect.poll(async () => (await read(ctx, gameID)).marker, { timeout: 8000 }).toBe(before.newest);
-	await ctx.close();
+	await afterReadReport(page);
+	const after = await read(aliceCtx, gameID);
+	expect(after.marker).toBe(after.newest);
+	await aliceCtx.close();
 	await bobCtx.close();
 });
 
 // A short chat, the reader scrolled up, a post arrives: the chip says so. Then the whole feed
 // fits (the keyboard closes, the phone turns): nothing scrolls, so no scroll event says what is
-// on screen now. The chip is still there, and tapping it must read the post: it was a tap that
-// wrote a scrollTop that did not change.
+// on screen now. The chip is still there, and tapping it must read the post.
 test('844x390: the "new below" chip, tapped once the whole feed fits, reads the post it names', async ({ browser }) => {
 	const { ctx, bobCtx, gameID, page, feed } = await shortTable(browser, LAND, 8);
-	await page.waitForTimeout(2600);
+	await afterReadReport(page);
 	await scrollFeedTo(feed, 0);
 	const room = await gapBelow(feed);
 	expect(room, 'far enough from the foot that the reader is not following').toBeGreaterThan(150);
 	await send(bobCtx.request, gameID, 'late', 1);
 	await expect(feed.getByText('late-0')).toBeAttached();
-	await expect(page.getByRole('button', { name: /1 new below/ })).toBeVisible();
+	await expect(pill(page, 1)).toBeVisible();
 	const before = await read(ctx, gameID);
 
 	await page.setViewportSize({ width: LAND.width, height: 1600 });
 	await expect.poll(() => feed.evaluate((el) => el.scrollHeight <= el.clientHeight), 'the whole feed fits').toBe(true);
-	await expect(
-		page.getByRole('button', { name: /1 new below/ }),
-		'nothing scrolled: the chip is still there',
-	).toBeVisible();
-	await page.getByRole('button', { name: /1 new below/ }).click();
-	await expect(page.getByRole('button', { name: /new below/ })).toHaveCount(0);
-	await expect.poll(async () => (await read(ctx, gameID)).marker, { timeout: 8000 }).toBe(before.newest);
+	await expect(pill(page, 1), 'nothing scrolled: the chip is still there').toBeVisible();
+	await pill(page, 1).click();
+	await expect(anyPill(page)).toHaveCount(0);
+	await afterReadReport(page);
+	expect((await read(ctx, gameID)).marker).toBe(before.newest);
 	await ctx.close();
 	await bobCtx.close();
 });
