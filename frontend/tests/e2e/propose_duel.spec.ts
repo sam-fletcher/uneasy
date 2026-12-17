@@ -576,31 +576,29 @@ test('make with a real pick: the preparer chooses which of the target’s stakes
 	for (const page of [alice, bob, carol]) await expect(takeSection(page)).toHaveCount(0);
 });
 
-// After a bout resolves the server hands initiative to the other side. The
-// bout.resolved broadcast used to fire before that was saved, so the DECLARER's
-// page (not the one who just clicked) sometimes refetched the old initiative and
-// offered a Declare button the server refuses. It was intermittent (about one run
-// in four), so this loops over a few games rather than trusting a single one.
+// After a bout resolves the server hands initiative to the other side. The bout.resolved broadcast
+// once fired before that was saved, so the DECLARER's page (not the one who just clicked) sometimes
+// refetched the old initiative and offered a Declare button the server refuses. It is now sent after
+// the transaction commits (handler/broadcast_after_commit_test.go guards that), so one game shows the
+// pages agree; this was once six games, to catch the race by chance.
 test('bout 2: both duellists agree whose turn it is', async ({ browser }) => {
-	for (let i = 0; i < 6; i++) {
-		const g = await duelWithDice(browser, 'aliceWins', { alice: 2, bob: 2 }, { viewport: PHONE });
-		const [alice, bob, carol] = await Promise.all([openTable(g, 'alice'), openTable(g, 'bob'), openTable(g, 'carol')]);
-		await expect(section(alice, 'Bout 1 of 2')).toBeVisible({ timeout: 10_000 });
-		await playBoutInUI(alice, bob, aliceCall(g, true), 'Alice Peer 1', 'Bob Peer 1');
-		await expect(section(bob, 'Bout 2 of 2')).toBeVisible({ timeout: 10_000 });
-		const initiative = (await planWithData(g)).resolution_data?.duel as { initiative_player_id?: number } | undefined;
-		const next: Who = initiative?.initiative_player_id === g.ids.alice ? 'alice' : 'bob';
-		const other: Who = next === 'alice' ? 'bob' : 'alice';
-		const pages = { alice, bob };
-		await expect(stepHeading(carol), "the bystander's who-line names the real declarer").toHaveText(
-			`Waiting on ${next}. Declare the bout`,
-		);
-		await expect(section(pages[next], 'Bout').getByRole('button', { name: 'Declare' })).toBeVisible();
-		await expect(
-			section(pages[other], 'Bout').getByRole('button', { name: 'Declare' }),
-			`${other}'s page offers a turn it does not have`,
-		).toBeDisabled(); // the declarer's own button, as a copy
-	}
+	const g = await duelWithDice(browser, 'aliceWins', { alice: 2, bob: 2 }, { viewport: PHONE });
+	const [alice, bob, carol] = await Promise.all([openTable(g, 'alice'), openTable(g, 'bob'), openTable(g, 'carol')]);
+	await expect(section(alice, 'Bout 1 of 2')).toBeVisible({ timeout: 10_000 });
+	await playBoutInUI(alice, bob, aliceCall(g, true), 'Alice Peer 1', 'Bob Peer 1');
+	await expect(section(bob, 'Bout 2 of 2')).toBeVisible({ timeout: 10_000 });
+	const initiative = (await planWithData(g)).resolution_data?.duel as { initiative_player_id?: number } | undefined;
+	const next: Who = initiative?.initiative_player_id === g.ids.alice ? 'alice' : 'bob';
+	const other: Who = next === 'alice' ? 'bob' : 'alice';
+	const pages = { alice, bob };
+	await expect(stepHeading(carol), "the bystander's who-line names the real declarer").toHaveText(
+		`Waiting on ${next}. Declare the bout`,
+	);
+	await expect(section(pages[next], 'Bout').getByRole('button', { name: 'Declare' })).toBeVisible();
+	await expect(
+		section(pages[other], 'Bout').getByRole('button', { name: 'Declare' }),
+		`${other}'s page offers a turn it does not have`,
+	).toBeDisabled(); // the declarer's own button, as a copy
 });
 
 test('a new bout starts from Higher, not from the call the player made last bout', async ({ browser }) => {

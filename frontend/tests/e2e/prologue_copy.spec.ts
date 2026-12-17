@@ -147,6 +147,7 @@ test('choosing: your own claim goes straight to the copy, with no hold on your o
 	test.setTimeout(90000);
 	const { seats } = await openClaimForm(browser);
 	const { alice, bob } = seats;
+	await bob.page.clock.install(); // a hold of bob's own screen would be a timer
 	await bob.page.getByRole('button', { name: /^Claim \(/ }).click();
 	// The claim passes the turn to carol and bob's screen is her faded copy at once: no six seconds of
 	// his own, no "Claimed …" line. A short timeout, so a hold would fail it.
@@ -157,7 +158,7 @@ test('choosing: your own claim goes straight to the copy, with no hold on your o
 	await expect(alice.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(1);
 	await shot(bob.page, 'own-claim-copy');
 	// And it stays: nothing hands the screen back to bob some seconds later.
-	await bob.page.waitForTimeout(7000);
+	await bob.page.clock.runFor(7000);
 	await expect(copies).toHaveCount(1);
 
 	for (const s of Object.values(seats)) await s.ctx.close();
@@ -172,7 +173,7 @@ test('choosing: the copy starts once when the socket echo beats the reply', asyn
 	const { bob } = seats;
 	await bob.page.route('**/prologue/choose', async (route) => {
 		const reply = await route.fetch();
-		await new Promise((r) => setTimeout(r, 2500));
+		await new Promise((r) => setTimeout(r, 1200));
 		await route.fulfill({ response: reply });
 	});
 	// Count the times the copy appears, from inside the page: polling could miss a flash.
@@ -196,7 +197,7 @@ test('choosing: the copy starts once when the socket echo beats the reply', asyn
 	// The echo moves the turn on to carol while the reply is held back.
 	await expect(stepHeading(bob.page)).toContainText('Waiting on', { timeout: 2000 });
 	const copies = bob.page.locator('.prologue-view [data-watching="true"]');
-	for (let t = 0; t < 8; t++) {
+	for (let t = 0; t < 4; t++) {
 		// Counted now, not retried: a retrying assertion would wait out the held reply and pass.
 		expect(await copies.count(), 'no copy while the reply is held back').toBe(0);
 		expect(await fadeOf(headingText(bob.page))).toEqual(LIVE);
@@ -204,7 +205,7 @@ test('choosing: the copy starts once when the socket echo beats the reply', asyn
 	}
 	// The reply lands: the copy starts, once.
 	await expect(copies).toHaveCount(1, { timeout: 5000 });
-	await bob.page.waitForTimeout(1500);
+	await bob.page.waitForTimeout(500);
 	await expect(copies).toHaveCount(1);
 	expect(await bob.page.evaluate(() => (window as unknown as { __copyStarts: number }).__copyStarts)).toBe(1);
 

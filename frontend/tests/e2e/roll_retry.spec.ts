@@ -112,10 +112,12 @@ test('an ordinary roll never shows it, even while it waits longer than the delay
 	const roll = await sa.castFromUI(t, 'I have learned the holdfast sits on an old smugglers road.');
 	expect((await alice.ctx.request.post(`/api/rolls/${roll.id}/skip-vote`)).ok()).toBeTruthy();
 	await watchForRetry([alice.page, bob.page, carol.page]);
+	await alice.page.clock.install(); // the button's delay is a timer
 	await bob.page.getByRole('button', { name: 'Pass', exact: true }).click();
 	await carol.page.getByRole('button', { name: 'Pass', exact: true }).click();
 	// everyone but the roller is ready, for longer than the wait
-	await alice.page.waitForTimeout(3_500);
+	await expect(alice.page.getByRole('button', { name: 'Roll', exact: true })).toBeEnabled();
+	await alice.page.clock.runFor(3_500);
 	await alice.page.getByRole('button', { name: 'Roll', exact: true }).click();
 	await expect(region(alice.page)).toHaveCount(0, { timeout: 10_000 });
 	for (const p of [alice, bob, carol]) expect(await retrySeen(p.page)).toBe(false);

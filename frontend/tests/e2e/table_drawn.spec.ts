@@ -104,37 +104,29 @@ async function readsOnOpening(browser: Parameters<typeof playerContext>[0], who:
 	return [...keys].filter((k) => k !== '/api/accounts/me' && !/\/(laws|rumors)$/.test(k)).sort();
 }
 
+/** How many held opens run at once: each is a page of its own on the same table, only reading. Enough
+ *  to matter, few enough that a four-CPU runner is not the thing being measured. */
+const AT_ONCE = 4;
+
 /**
  * Holds each of the table's reads in turn, and shows `open` (visitTable or reloadTable) has not
  * returned while it is held, and has once it is released. A read that starts on mount is held
  * only after the page asks for it, so the check is made once the hold has caught a request.
+ * Each read gets a browser context of its own (held code is cached once it has loaded, so it is
+ * asked for once), several at a time.
  */
 async function waitsForEachRead(
 	browser: Parameters<typeof playerContext>[0],
 	who: string,
 	gameID: number,
 	open: (page: Page, gameID: number) => Promise<void>,
-	{
-		reads,
-		before,
-		freshPage = false,
-	}: {
-		reads?: string[];
-		before?: (page: Page, gameID: number) => Promise<void>;
-		/** A new browser context for each hold: held code is cached once it has loaded, so it is asked for once. */
-		freshPage?: boolean;
-	} = {},
+	{ reads, before }: { reads?: string[]; before?: (page: Page, gameID: number) => Promise<void> } = {},
 ) {
 	const held = reads ?? (await readsOnOpening(browser, who, gameID));
 	expect(held.length, 'the table makes reads').toBeGreaterThan(0);
-	let ctx = await playerContext(browser, who);
-	let page = await ctx.newPage();
-	for (const key of held) {
-		if (freshPage) {
-			await ctx.close();
-			ctx = await playerContext(browser, who);
-			page = await ctx.newPage();
-		}
+	const one = async (key: string) => {
+		const ctx = await playerContext(browser, who);
+		const page = await ctx.newPage();
 		await before?.(page, gameID); // before the hold, so a reload has a table to reload
 		let release!: () => void;
 		const hold = new Promise<void>((resolve) => (release = resolve));
@@ -156,12 +148,17 @@ async function waitsForEachRead(
 		expect(opened, `${key} is held: the open has not returned`).toBe(false);
 		release();
 		await opening;
-		await page.unroute((url) => readKey(url.href) === key).catch(() => {});
-	}
-	await ctx.close();
+		await ctx.close();
+	};
+	const left = [...held];
+	await Promise.all(
+		Array.from({ length: AT_ONCE }, async () => {
+			for (let key = left.shift(); key !== undefined; key = left.shift()) await one(key);
+		}),
+	);
 }
 
-// Each phase's reads, held one at a time. The first-load ones (the game, the plans) are held too: they are
+// Each phase's reads, each held by itself. The first-load ones (the game, the plans) are held too: they are
 // what the table's "Loading…" waits for. The ones the Prologue, a war and the Shake-Up make on mounting are
 // what `visitTable` used to return before.
 
@@ -222,7 +219,6 @@ test("a war at its cost row: visitTable waits for the war panel's own code", asy
 	expect(chunks.length, "a war's table loads code a table without a war does not").toBeGreaterThan(0);
 	await waitsForEachRead(browser, 'bob', g.gameID, visitTable, {
 		reads: chunks.map((p) => readKey(`http://x${p}`)),
-		freshPage: true,
 	});
 });
 
