@@ -63,6 +63,36 @@ func (q *Queries) AddWarParticipant(ctx context.Context, arg AddWarParticipantPa
 	return err
 }
 
+const closeSurrenderClaimsAgainst = `-- name: CloseSurrenderClaimsAgainst :many
+UPDATE war_surrender_claims
+SET fulfilled_at = now()
+WHERE surrendered_id = $1 AND fulfilled_at IS NULL
+RETURNING claimant_id
+`
+
+// The player has nothing left to take, in any war: close every untaken claim against
+// them for good. Closed with no asset_id, because nothing was taken. Returns who held
+// each, for the log line.
+func (q *Queries) CloseSurrenderClaimsAgainst(ctx context.Context, surrenderedID int64) ([]int64, error) {
+	rows, err := q.db.Query(ctx, closeSurrenderClaimsAgainst, surrenderedID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var claimant_id int64
+		if err := rows.Scan(&claimant_id); err != nil {
+			return nil, err
+		}
+		items = append(items, claimant_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createBattleCost = `-- name: CreateBattleCost :one
 
 INSERT INTO war_battle_costs (
@@ -822,6 +852,34 @@ func (q *Queries) LockWarForPayment(ctx context.Context, id int64) (War, error) 
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const lockWarsByGame = `-- name: LockWarsByGame :many
+SELECT id FROM wars WHERE game_id = $1 ORDER BY id FOR NO KEY UPDATE
+`
+
+// Every war of the game, locked in id order. A move that can leave a player with no
+// asset (a cost of battle, a spoils take) may write any war they are in, so it
+// takes them all first: two such moves in two wars queue instead of each holding the
+// war the other wants next. The mode is LockWarForPayment's.
+func (q *Queries) LockWarsByGame(ctx context.Context, gameID int64) ([]int64, error) {
+	rows, err := q.db.Query(ctx, lockWarsByGame, gameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setPeaceProposalStatus = `-- name: SetPeaceProposalStatus :exec

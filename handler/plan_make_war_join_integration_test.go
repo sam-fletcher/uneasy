@@ -502,3 +502,87 @@ func TestMakeWarJoin_DuringTheDelayVote_IsFree(t *testing.T) {
 	}
 	require.Contains(t, voters, h.tg.Players[outIdx].ID, "the joiner votes on the delay")
 }
+
+// A joiner needs a live asset for each opponent on the other side (RULINGS, Make War, owner
+// 2026-12-17). The war state names the sides an outsider is short for; a join whose own
+// break would leave them short is refused with nothing written or sent; a leveraged asset
+// counts.
+func TestMakeWarJoin_InTheCostStep_NeedsAnAssetPerOpponent(t *testing.T) {
+	h := newPlanLifecycle(t, 5)
+	ctx := context.Background()
+	planID, prepIdx, enemyIdx, warRow := seedActiveWar(t, h)
+	secondIdx, outIdx := (prepIdx+2)%len(h.tg.Players), (prepIdx+3)%len(h.tg.Players)
+	outID, prepID := h.tg.Players[outIdx].ID, h.tg.Players[prepIdx].ID
+	war, err := h.q.GetWarByOriginPlan(ctx, planID)
+	require.NoError(t, err)
+	require.NoError(t, h.q.AddWarParticipant(ctx, dbgen.AddWarParticipantParams{
+		WarID: war.ID, PlayerID: h.tg.Players[secondIdx].ID, Side: game.WarSideEnemy, JoinedAtRow: warRow,
+	}))
+	h.stripOwned(outIdx)
+	only, marg := h.seedPeerWithMarginalia(outIdx, "Only holding")
+	h.jumpToRow(warRow + 1)
+
+	// One asset: enough against the declarer alone, not against both enemies.
+	require.Equal(t, []any{map[string]any{
+		"player_id": float64(outID), "side": float64(game.WarSideDeclarer), "reason": msgTooFewAssetsToJoin,
+	}}, shortEntries(listedWar(t, h, outIdx, war.ID), outID))
+	code, resp := h.post(outIdx, warRoute(planID, "join-war"), joinBody(game.WarSideDeclarer))
+	require.Equalf(t, http.StatusConflict, code, "short and offering nothing: %v", resp)
+	require.Equal(t, msgTooFewAssetsToJoin, resp["error"], "told they are short, not how to pay")
+
+	frames := captureFrames(t, h.manager, h.tg.Game.ID, h.tg.Players[enemyIdx])
+	body := joinBody(game.WarSideEnemy, breakPay(prepID, marg))
+	code, resp = h.post(outIdx, warRoute(planID, "join-war"), body)
+	require.Equalf(t, http.StatusConflict, code, "the entry would destroy their only asset: %v", resp)
+	require.Equal(t, msgTooFewAssetsToJoin, resp["error"])
+	_, in := warParticipantSide(t, h, war.ID, outID)
+	require.False(t, in, "a refused join adds no one")
+	kept, err := h.q.GetAssetByID(ctx, only)
+	require.NoError(t, err)
+	require.False(t, kept.IsDestroyed, "and spends nothing")
+	sent := frames()
+	require.Lenf(t, sent, countContaining(sent, "presence."), "and tells nobody: %v", sent)
+
+	spare := h.seedPeer(outIdx, "A spare")
+	require.NoError(t, h.q.SetAssetLeveraged(ctx, dbgen.SetAssetLeveragedParams{ID: spare, IsLeveraged: true}))
+	code, resp = h.post(outIdx, warRoute(planID, "join-war"), body)
+	require.Equalf(t, http.StatusOK, code, "the leveraged spare counts: %v", resp)
+}
+
+// The free join in the delay vote asks for the same.
+func TestMakeWarJoin_DuringTheDelayVote_NeedsAnAssetPerOpponent(t *testing.T) {
+	h := newPlanLifecycle(t, 5)
+	ctx := context.Background()
+	prepIdx := h.focusPlayerIdx()
+	enemyIdx, outIdx := (prepIdx+1)%len(h.tg.Players), (prepIdx+2)%len(h.tg.Players)
+	notes := "A grievance"
+	plan := h.prepare(PreparePlanRequest{
+		PlanType:         model.PlanMakeWar,
+		EnemyPlayerIDs:   []int64{h.tg.Players[enemyIdx].ID},
+		PreparationNotes: &notes,
+	})
+	h.stripOwned(outIdx)
+
+	code, body := h.post(outIdx, warRoute(plan.ID, "join-war"), joinBody(game.WarSideEnemy))
+	require.Equalf(t, http.StatusConflict, code, "join with nothing: %v", body)
+	require.Equal(t, msgTooFewAssetsToJoin, body["error"])
+	war, err := h.q.GetWarByOriginPlan(ctx, plan.ID)
+	require.NoError(t, err)
+	_, in := warParticipantSide(t, h, war.ID, h.tg.Players[outIdx].ID)
+	require.False(t, in)
+
+	h.seedPeer(outIdx, "Something to stake")
+	code, body = h.post(outIdx, warRoute(plan.ID, "join-war"), joinBody(game.WarSideEnemy))
+	require.Equalf(t, http.StatusOK, code, "one asset for one opponent: %v", body)
+}
+
+// shortEntries is a listed war's short_to_join for one player.
+func shortEntries(war map[string]any, playerID int64) []any {
+	out := []any{}
+	for _, e := range war["short_to_join"].([]any) {
+		if e.(map[string]any)["player_id"] == float64(playerID) {
+			out = append(out, e)
+		}
+	}
+	return out
+}

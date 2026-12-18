@@ -208,9 +208,8 @@ func SurrenderOutcome(
 // records that, they are still the ones being waited on.
 //
 // This is the one definition of "who still owes a peace vote", shared by the
-// war-state view and the row-state gate that names them in the Waiting On bar
-// — the same single-source rule mwFulfillableSurrenderClaims follows, so the
-// two can never disagree about who the table is waiting for.
+// war-state view and the row-state gate that names them in the Waiting On bar,
+// so the two can never disagree about who the table is waiting for.
 func PeaceAwaiting(active []int64, votes map[int64]bool) []int64 {
 	var out []int64
 	for _, p := range active {

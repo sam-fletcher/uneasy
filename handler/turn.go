@@ -1175,16 +1175,12 @@ func rowAdvanceBlockFromReads(
 		return "outstanding battle costs must be paid before the row can advance"
 	}
 
-	var claims []dbgen.WarSurrenderClaim
-	err = reads.claimsErr
-	if err == nil {
-		claims, err = mwFulfillableSurrenderClaims(ctx, q, reads.claims)
-	}
-	if err != nil {
-		logger.WarnContext(ctx, "row-advance gate: could not check surrender claims; skipping advance", "err", err)
+	if reads.claimsErr != nil {
+		logger.WarnContext(ctx, "row-advance gate: could not check surrender claims; skipping advance",
+			"err", reads.claimsErr)
 		return "could not verify surrender claims; the row holds until the next pass"
 	}
-	if len(claims) > 0 {
+	if len(reads.claims) > 0 {
 		return "opposing players must take an asset from each surrendered player before the row can advance"
 	}
 

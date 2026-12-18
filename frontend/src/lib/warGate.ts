@@ -134,14 +134,10 @@ export function warsDraw(rowState: RowState, wars: readonly WarStateResponse[]):
  * Is `a` a later read of the same war than `b`? Compared by what only moves one way, in the order it can
  * change: the game's row, then the war having ended, then the costs paid this row (only added to within a
  * row). One that is higher in the first of these that differs is the later of the two. Where they agree
- * (a peace vote, a join) nothing here can tell, and the answer is no.
+ * (a peace vote, a join, a surrender forced from another war) nothing here can tell, and the answer is no.
  *
- * The claims still open come last, as a tiebreak, and are NOT sure: they are taken from as they are
- * taken, but they can also open while the war is still active (a surrender with other sides left, which
- * is a paid cost too, so the costs decide that case first), and they can rise at the same cost count:
- * the server hides a claim on a player with no assets left (`mwFulfillableSurrenderClaims`), and it
- * returns if they gain one (a conscripted main character). An older read can then look the later of the
- * two. The answer is still right in that case: the panel's own read, sent after the swap, corrects it.
+ * The claims still open come last: once open they are only taken or closed, and they open only with a
+ * surrendering payment, which the costs decide first.
  *
  * Two copies of a war come from separate reads, and either can be the older: the page's list of wars, read
  * with the row state, and the panel's own read, which may still be on its way when the step moves.

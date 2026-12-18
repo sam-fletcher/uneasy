@@ -224,6 +224,7 @@ const owing = {
 	open_claims: [],
 	open_proposal: null,
 	join_open: true,
+	short_to_join: [],
 	next_join_row: 6,
 	waits_on_older_war: false,
 } as unknown as WarStateResponse;

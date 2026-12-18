@@ -330,12 +330,10 @@ func TestMakeWarHTTP_SurrenderSeizeTellsEveryPageTheNewOwner(t *testing.T) {
 	}
 }
 
-// TestMakeWarHTTP_SurrenderWithNoClaimableAssets_RowCanAdvance reproduces the
-// surrender-claim soft-lock: a player surrenders while owning zero non-destroyed
-// assets (all spent paying the cost of battle), so the opponent's open claim can
-// never be fulfilled via take-surrender-asset. The row-advance gate must not
-// treat such an unfulfillable claim as outstanding, or the game can never
-// advance the row.
+// TestMakeWarHTTP_SurrenderWithNoClaimableAssets_RowCanAdvance: a player surrenders
+// while owning zero non-destroyed assets (all spent paying the cost of battle). No
+// claim is opened, since take-surrender-asset could never fill it and the row would
+// be stuck, and the row advances.
 func TestMakeWarHTTP_SurrenderWithNoClaimableAssets_RowCanAdvance(t *testing.T) {
 	h := newPlanLifecycle(t, 5)
 	planID, prepIdx, enemyIdx, warRow := seedActiveWar(t, h)
@@ -358,8 +356,8 @@ func TestMakeWarHTTP_SurrenderWithNoClaimableAssets_RowCanAdvance(t *testing.T) 
 	h.jumpToRow(warRow + 1)
 
 	// Preparer pays (break, destroying their last asset) and surrenders. The
-	// lone enemy is on the other side, so the war ends and a single surrender
-	// claim opens against the preparer.
+	// lone enemy is on the other side, so the war ends, and there is nothing for
+	// the enemy to claim.
 	code, body := h.post(prepIdx, warRoute(planID, "pay-battle-cost"), map[string]any{
 		"opponent_id":   enemyID,
 		"choice":        "break_asset",
@@ -371,48 +369,15 @@ func TestMakeWarHTTP_SurrenderWithNoClaimableAssets_RowCanAdvance(t *testing.T) 
 	war, err := h.q.GetWarByOriginPlan(ctx, planID)
 	require.NoError(t, err)
 	require.Equal(t, "ended", war.Status, "war should end when a side fully surrenders")
-
-	// The soft-lock trigger: an open (unfulfilled) claim exists for the enemy…
-	rawClaims, err := h.q.ListOpenSurrenderClaimsByWar(ctx, war.ID)
-	require.NoError(t, err)
-	require.Len(t, rawClaims, 1, "enemy should hold one open surrender claim")
-	require.Equal(t, enemyID, rawClaims[0].ClaimantID)
-
-	// …but the surrendered player has nothing left to seize.
-	n, err := mwClaimableAssetCount(ctx, h.q, prepID)
-	require.NoError(t, err)
-	require.Zero(t, n, "surrendered player should own no non-destroyed assets")
-
-	// The fix: the row-advance gate must not count an unfulfillable claim as
-	// outstanding, so the row can advance.
-	outstanding, err := mwOutstandingSurrenderClaimsForGame(ctx, h.q, h.tg.Game.ID)
-	require.NoError(t, err)
-	require.Empty(t, outstanding,
-		"a claim against a player with no claimable assets must not block row advance")
-
-	// The row state is the third reader of the claim set, and it names who the
-	// Waiting On bar and the war takeover are for. It must agree too: a claim
-	// with nothing to seize can't gate the row on a claimant nobody can serve.
-	require.NotEqual(t, model.RowStateAwaitSurrenderClaim, h.rowState().Kind,
-		"an unfulfillable claim must not hold the row state on await_surrender_claim")
+	requireNoOpenClaims(t, h)
+	require.NotEqual(t, model.RowStateAwaitSurrenderClaim, h.rowState().Kind)
 	require.Empty(t, listedWarClaims(t, h, enemyIdx),
 		"…and the war list has nothing to show for it either")
-
-	// …and the war-state view must agree with the gate: the unfulfillable claim
-	// is hidden so the panel doesn't render an actionable-looking surrender claim
-	// that can never be acted on.
-	wsRaw, err := h.q.ListOpenSurrenderClaimsByWar(ctx, war.ID)
-	require.NoError(t, err)
-	require.Len(t, wsRaw, 1, "underlying row still exists (unfulfilled)")
-	ws, err := buildWarState(ctx, h.q, war)
-	require.NoError(t, err)
-	require.Empty(t, ws.OpenClaims,
-		"war-state view must not surface an unfulfillable surrender claim")
 
 	game, err := h.q.GetGameByID(ctx, h.tg.Game.ID)
 	require.NoError(t, err)
 	newRow, ended, err := advanceRowInner(ctx, h.q, h.manager, nil, &game)
-	require.NoError(t, err, "row should advance despite the unfulfillable claim")
+	require.NoError(t, err, "nothing is left to claim, so the row advances")
 	require.False(t, ended)
 	require.Equal(t, warRow+2, newRow, "row should advance past the surrender row")
 }
@@ -605,7 +570,7 @@ func TestMakeWarHTTP_SurrenderClaimsShareOneAsset_LaterClaimDropsOutOfRowState(t
 	require.Equalf(t, http.StatusOK, code, "take-surrender-asset: %v", body)
 
 	require.NotEqual(t, model.RowStateAwaitSurrenderClaim, h.rowState().Kind,
-		"the third player's claim has nothing left to seize and must not gate the row")
+		"the third player's claim has nothing left to seize and is closed with the take")
 	require.Empty(t, listedWarClaims(t, h, thirdIdx))
 }
 
@@ -902,6 +867,27 @@ func TestMakeWarHTTP_PeaceVote_AcceptIsLogged(t *testing.T) {
 	require.Equal(t, 1, count, "a repeated accept must not post a second line")
 }
 
+// addWar seeds another war, begun on row beside whatever the harness has: the players at
+// declarers against those at enemies, its plan already resolved.
+func addWar(t *testing.T, h *planLifecycle, row int16, declarers, enemies []int) (originID int64, war dbgen.War) {
+	t.Helper()
+	ctx := context.Background()
+	origin := createPlanOnRow(
+		t, h.q, &h.tg.Game, &h.tg.Players[declarers[0]], model.PlanMakeWar, model.CategoryPower, row)
+	require.NoError(t, h.q.SetPlanStatus(ctx, dbgen.SetPlanStatusParams{ID: origin.ID, Status: model.PlanResolved}))
+	war, err := h.q.CreateWar(
+		ctx, dbgen.CreateWarParams{GameID: h.tg.Game.ID, OriginPlanID: origin.ID, StartedAtRow: row})
+	require.NoError(t, err)
+	for side, idxs := range map[int16][]int{game.WarSideDeclarer: declarers, game.WarSideEnemy: enemies} {
+		for _, idx := range idxs {
+			require.NoError(t, h.q.AddWarParticipant(ctx, dbgen.AddWarParticipantParams{
+				WarID: war.ID, PlayerID: h.tg.Players[idx].ID, Side: side, JoinedAtRow: row,
+			}))
+		}
+	}
+	return origin.ID, war
+}
+
 // twoWarsFixture is what twoWarsOwing seeds: war A (the harness's, between the focus
 // player and the next) and a younger war B between two other players, on the row after
 // both began, so both owe the cost of battle.
@@ -917,25 +903,14 @@ func twoWarsOwing(t *testing.T, h *planLifecycle) twoWarsFixture {
 	t.Helper()
 	ctx := context.Background()
 	planID, prepIdx, enemyIdx, warRow := seedActiveWar(t, h)
-	bDecl := h.tg.Players[(prepIdx+2)%len(h.tg.Players)]
-	bEnemy := h.tg.Players[(prepIdx+3)%len(h.tg.Players)]
-	origin := createPlanOnRow(t, h.q, &h.tg.Game, &bDecl, model.PlanMakeWar, model.CategoryPower, warRow)
-	require.NoError(t, h.q.SetPlanStatus(ctx, dbgen.SetPlanStatusParams{ID: origin.ID, Status: model.PlanResolved}))
-	warB, err := h.q.CreateWar(
-		ctx,
-		dbgen.CreateWarParams{GameID: h.tg.Game.ID, OriginPlanID: origin.ID, StartedAtRow: warRow},
-	)
-	require.NoError(t, err)
-	for p, side := range map[int64]int16{bDecl.ID: game.WarSideDeclarer, bEnemy.ID: game.WarSideEnemy} {
-		require.NoError(t, h.q.AddWarParticipant(ctx, dbgen.AddWarParticipantParams{
-			WarID: warB.ID, PlayerID: p, Side: side, JoinedAtRow: warRow,
-		}))
-	}
+	declIdx, foeIdx := (prepIdx+2)%len(h.tg.Players), (prepIdx+3)%len(h.tg.Players)
+	bDecl, bEnemy := h.tg.Players[declIdx], h.tg.Players[foeIdx]
+	originB, warB := addWar(t, h, warRow, []int{declIdx}, []int{foeIdx})
 	warA, err := h.q.GetWarByOriginPlan(ctx, planID)
 	require.NoError(t, err)
 	h.jumpToRow(warRow + 1)
 	return twoWarsFixture{
-		planID: planID, originB: origin.ID, prepIdx: prepIdx, enemyIdx: enemyIdx,
+		planID: planID, originB: originB, prepIdx: prepIdx, enemyIdx: enemyIdx,
 		warA: warA, warB: warB, bDecl: bDecl, bEnemy: bEnemy, warRow: warRow,
 	}
 }
@@ -1077,7 +1052,7 @@ func TestMakeWarHTTP_TwoWars_YoungerProposalWaits(t *testing.T) {
 	)
 	require.Equalf(t, http.StatusConflict, code, "the younger war's vote waits: %v", body)
 	assert.Contains(t, body["error"], "older war pays its cost of battle first")
-	state, err := buildWarState(ctx, h.q, f.warB)
+	state, err := buildWarState(ctx, h.q, f.warB, &warRoster{})
 	require.NoError(t, err)
 	assert.True(t, state.WaitsOnOlderWar, "the younger war's state says it waits")
 
@@ -1109,18 +1084,4 @@ func mwOutstandingCostsForGame(
 		return nil, err
 	}
 	return mwOutstandingCostsForWars(ctx, q, gameID, wars, row)
-}
-
-// mwOutstandingSurrenderClaimsForGame is the surrender claims that still hold the
-// row, reading the open claims itself.
-func mwOutstandingSurrenderClaimsForGame(
-	ctx context.Context,
-	q *dbgen.Queries,
-	gameID int64,
-) ([]dbgen.WarSurrenderClaim, error) {
-	claims, err := q.ListOpenSurrenderClaimsByGame(ctx, gameID)
-	if err != nil {
-		return nil, err
-	}
-	return mwFulfillableSurrenderClaims(ctx, q, claims)
 }

@@ -269,12 +269,15 @@
 {#if allowSurrender}
 	<!-- Surrender is irreversible, so what it does is said in words on the screen:
 	     a `title` can't be read on a phone. Peace has nothing to surrender from. A forced
-	     surrender is ticked and locked, with its reason (RULINGS, Make War, owner 2026-12-02). -->
+	     surrender is ticked and locked, with its reason (RULINGS, Make War, owner 2026-12-02),
+	     and says nothing of spoils: there is nothing left to take. -->
 	<Checkbox
 		bind:checked={() => surrender || lastAssetBreak, (v) => (surrender = v)}
 		disabled={lastAssetBreak || kind === 'propose_peace'}
 		label="Surrender after this payment"
-		description="After this payment you surrender: each opponent who hasn't surrendered takes one asset of their choice from you."
+		description={lastAssetBreak
+			? undefined
+			: "After this payment you surrender: each opponent who hasn't surrendered takes one asset of their choice from you."}
 		reason={lastAssetBreak
 			? 'This break destroys your last asset, so you surrender.'
 			: "Doesn't apply when proposing peace."}

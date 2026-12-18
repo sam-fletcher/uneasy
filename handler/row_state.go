@@ -542,14 +542,11 @@ func warConflictGate(
 	claims []dbgen.WarSurrenderClaim,
 	wars []dbgen.War,
 ) (model.RowState, bool, error) {
-	// Only a claim with something left to seize blocks the row: the same
-	// filter the advance gate and the war-state view use, so the three can't
-	// disagree. Gating on a claim against a player with no assets left would
-	// name a claimant who has nothing to take, and no screen could clear it.
-	claims, err := mwFulfillableSurrenderClaims(ctx, q, claims)
-	if err != nil {
-		return model.RowState{}, false, err
-	}
+	// Every open claim has something to take, so none is filtered here: none is
+	// opened on a player with nothing, and a war move that leaves them with nothing
+	// closes the rest (mwWithdrawEmptied). No other game move can take an asset while a
+	// claim is open, because the claim holds every plan. A move added later that can
+	// must close that player's claims too.
 	if len(claims) > 0 {
 		id := claims[0].ID
 		return model.RowState{

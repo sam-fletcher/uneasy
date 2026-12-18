@@ -16,6 +16,10 @@ package handler
 // joiner's break can never land inside a duel or a festivity. An open peace
 // proposal doesn't close the window (the joiner then votes with the rest).
 //
+// Either way a joiner needs a live asset for each opponent on the other side (owner,
+// 2026-12-17; RULINGS, Make War), so that joining can't leave them owing what they have
+// nothing to pay with.
+//
 // Outsiders never hold the step: the cost of battle ends when its payers have
 // paid, and an outsider who hasn't joined by then waits for the next row.
 
@@ -78,6 +82,19 @@ func mwJoinClosedMessage(plan *dbgen.Plan, game dbgen.Game, owes bool) string {
 	}
 	return fmt.Sprintf("a war under way can only be joined in the cost of battle at the start of a row: "+
 		"you can join at the start of row %d", row)
+}
+
+// msgTooFewAssetsToJoin refuses a joiner who owns too few assets for the side. The war state
+// sends it with short_to_join, and the page shows it in place of that side's join control.
+const msgTooFewAssetsToJoin = "You need an asset left for each opponent to join this side."
+
+// mwJoinOpponentIDs are the players playerID would owe the cost of battle to on that side.
+func mwJoinOpponentIDs(snap mwWarSnapshot, playerID int64, side int16) []int64 {
+	return gamepkg.ActiveOpponents(
+		playerID,
+		gamepkg.MergeSides(snap.Sides, map[int64]int16{playerID: side}),
+		snap.Surrendered,
+	)
 }
 
 const (
@@ -252,24 +269,25 @@ func mwJoinInTx(
 		}
 	}
 
-	opponents := gamepkg.ActiveOpponents(
-		player.ID,
-		gamepkg.MergeSides(snap.Sides, map[int64]int16{player.ID: side}),
-		snap.Surrendered,
-	)
+	// Hold the joiner's assets still and count them first, so a joiner who is short is
+	// told that, whatever they sent to pay with.
+	if err := q.LockAssetsByOwner(ctx, player.ID); err != nil {
+		return nil, dbgen.Game{}, fmt.Errorf("lock assets: %w", err)
+	}
+	opponents := mwJoinOpponentIDs(snap, player.ID, side)
+	if status, msg := mwCheckAssetsToJoin(ctx, q, player.ID, 0, len(opponents)); status != 0 {
+		return nil, dbgen.Game{}, mwJoinRefusalError{status, msg}
+	}
 	ordered, status, msg := mwOrderJoinPayments(given, opponents)
 	if status != 0 {
 		return nil, dbgen.Game{}, mwJoinRefusalError{status, msg}
 	}
 	payments = ordered
 
-	// Hold the joiner's assets still, then check every payment against them
+	// Then check every payment against the assets
 	// BEFORE making any: the effects below broadcast as they go, so a payment
 	// refused halfway would already have told every client (and the tearer, who
 	// is granted the torn asset's secrets) about a tear that is then rolled back.
-	if err := q.LockAssetsByOwner(ctx, player.ID); err != nil {
-		return nil, dbgen.Game{}, fmt.Errorf("lock assets: %w", err)
-	}
 	if status, msg := mwValidateJoinPayments(ctx, q, player.ID, payments); status != 0 {
 		return nil, dbgen.Game{}, mwJoinRefusalError{status, msg}
 	}
@@ -343,6 +361,11 @@ func mwJoinWindowOpen(
 // the two run one after the other: the join lands first and the reveal waits for the
 // joiner's face, or the face lands first and the join is refused.
 //
+// It takes no war lock, unlike the moves that can empty a player or change who is owed:
+// those happen at a cost of battle or a spoils take, and neither can be pending while a
+// delay vote is open. A war is declared from the post-scene step, which ranks below both in
+// the row state, and the open vote then holds the row.
+//
 // Everything is read after the lock, through the transaction's queries, and every
 // announcement goes through the transaction's held Manager, so a refused or failed
 // join leaves no participant, no entry and no event.
@@ -384,6 +407,14 @@ func mwJoinDuringDelayVote(
 		game, err := q.GetGameByID(ctx, plan.GameID)
 		if err != nil {
 			return fmt.Errorf("load game: %w", err)
+		}
+		snap, err := mwSnapshotWar(ctx, q, current)
+		if err != nil {
+			return fmt.Errorf("load participants: %w", err)
+		}
+		opponents := len(mwJoinOpponentIDs(snap, player.ID, side))
+		if status, msg := mwCheckAssetsToJoin(ctx, q, player.ID, 0, opponents); status != 0 {
+			return httpErr(status, msg)
 		}
 		rows, err := q.JoinWarParticipant(ctx, dbgen.JoinWarParticipantParams{
 			WarID: war.ID, PlayerID: player.ID, Side: side, JoinedAtRow: game.CurrentRow,
@@ -524,6 +555,22 @@ func mwValidateJoinPayments(
 			}
 			leveraged[p.AssetID1], leveraged[p.AssetID2] = true, true
 		}
+	}
+	// Count again, one opponent per payment: a payment may destroy an asset and leave too few.
+	return mwCheckAssetsToJoin(ctx, q, playerID, len(destroyed), len(payments))
+}
+
+// mwCheckAssetsToJoin refuses a joiner with fewer live assets than the side has opponents,
+// leaving out the ones their entry payments destroy. A non-zero status is the HTTP error.
+func mwCheckAssetsToJoin(
+	ctx context.Context, q *dbgen.Queries, playerID int64, destroyed, opponents int,
+) (status int, msg string) {
+	live, err := mwLiveAssets(ctx, q, playerID)
+	if err != nil {
+		return failedStatus(ctx, "could not load assets", err), "could not load assets"
+	}
+	if len(live)-destroyed < opponents {
+		return http.StatusConflict, msgTooFewAssetsToJoin
 	}
 	return 0, ""
 }

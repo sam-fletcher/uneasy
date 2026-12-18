@@ -99,22 +99,74 @@ type WarStateResponse struct {
 	// this row (an open peace proposal included). The join handler refuses
 	// otherwise, off the same function (mwJoinWindowOpen).
 	JoinOpen bool `json:"join_open"`
+	// ShortToJoin is who outside the war can't join which side for lack of assets.
+	ShortToJoin []warShortToJoin `json:"short_to_join"`
 	// NextJoinRow is the row whose cost of battle they can next join in, for the
 	// line that says when. Null when the record has no such row left.
 	NextJoinRow *int16 `json:"next_join_row"`
 }
 
-// warOpenClaimInfos is the wire form of a war's open surrender claims.
-func warOpenClaimInfos(ctx context.Context, q *dbgen.Queries, warID int64) ([]surrenderClaimInfo, error) {
-	rawClaims, err := q.ListOpenSurrenderClaimsByWar(ctx, warID)
+// warShortToJoin is a player outside a war who owns too few assets to join that side.
+type warShortToJoin struct {
+	PlayerID int64  `json:"player_id"`
+	Side     int16  `json:"side"`
+	Reason   string `json:"reason"` // the join's refusal, word for word
+}
+
+// warRoster is the game's seats and how many live assets each owns, read once however
+// many wars a request describes. The zero value reads on first use.
+type warRoster struct {
+	players []dbgen.Player
+	live    map[int64]int
+}
+
+func (ro *warRoster) load(ctx context.Context, q *dbgen.Queries, gameID int64) error {
+	if ro.live != nil {
+		return nil
+	}
+	players, err := q.GetPlayersByGame(ctx, gameID)
 	if err != nil {
+		return err
+	}
+	assets, err := q.ListAssetsByGame(ctx, gameID)
+	if err != nil {
+		return err
+	}
+	ro.players, ro.live = players, map[int64]int{}
+	for _, a := range assets {
+		ro.live[a.OwnerID]++
+	}
+	return nil
+}
+
+// mwShortToJoin lists each (outsider, side) the join would refuse whatever they paid: fewer
+// live assets than the side has opponents (RULINGS, Make War, owner 2026-12-17).
+func mwShortToJoin(
+	ctx context.Context, q *dbgen.Queries, war dbgen.War, snap mwWarSnapshot, roster *warRoster,
+) ([]warShortToJoin, error) {
+	out := []warShortToJoin{} // JSON [], not null
+	if war.Status != warStatusActive {
+		return out, nil
+	}
+	if err := roster.load(ctx, q, war.GameID); err != nil {
 		return nil, err
 	}
-	// Mirror the row-advance gate: only surface claims an opponent can actually
-	// act on (surrendered player still owns a non-destroyed asset). Otherwise the
-	// panel would render an open, actionable-looking claim that can never be
-	// fulfilled. Shared helper keeps gate and view from drifting.
-	openClaims, err := mwFulfillableSurrenderClaims(ctx, q, rawClaims)
+	for _, p := range roster.players {
+		if _, in := snap.Sides[p.ID]; in {
+			continue
+		}
+		for _, side := range []int16{gamepkg.WarSideDeclarer, gamepkg.WarSideEnemy} {
+			if roster.live[p.ID] < len(mwJoinOpponentIDs(snap, p.ID, side)) {
+				out = append(out, warShortToJoin{PlayerID: p.ID, Side: side, Reason: msgTooFewAssetsToJoin})
+			}
+		}
+	}
+	return out, nil
+}
+
+// warOpenClaimInfos is the wire form of a war's open surrender claims.
+func warOpenClaimInfos(ctx context.Context, q *dbgen.Queries, warID int64) ([]surrenderClaimInfo, error) {
+	openClaims, err := q.ListOpenSurrenderClaimsByWar(ctx, warID)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +209,7 @@ func GetWarState(s *db.Store) http.HandlerFunc {
 			}
 			return
 		}
-		resp, err := buildWarState(ctx, s.Q, war)
+		resp, err := buildWarState(ctx, s.Q, war, &warRoster{})
 		if err != nil {
 			respondInternalErr(w, r, "could not build war state", err)
 			return
@@ -169,7 +221,7 @@ func GetWarState(s *db.Store) http.HandlerFunc {
 // ListWars handles GET /api/tables/:id/wars. Returns every active war in the
 // game (so the turn indicator can flag rows blocked on outstanding costs and
 // surface a multi-war side panel later if desired), plus any ENDED war that
-// still has a fulfillable surrender claim open.
+// still has an open surrender claim.
 //
 // The second group exists because a surrender that empties a side ends the war
 // in the same call that opens the claims, and open claims keep the row blocked
@@ -190,15 +242,15 @@ func ListWars(s *db.Store) http.HandlerFunc {
 			return
 		}
 		out := make([]WarStateResponse, 0, len(wars))
+		var roster warRoster
 		for _, war := range wars {
-			ws, err := buildWarState(ctx, s.Q, war)
+			ws, err := buildWarState(ctx, s.Q, war, &roster)
 			if err != nil {
 				respondInternalErr(w, r, "could not build war state", err)
 				return
 			}
-			// Same filter as the row gate: a claim on a player with nothing
-			// left to seize never blocks, so an ended war with only such
-			// claims has nothing to show.
+			// The list read and the claims read are two statements: an ended war
+			// whose last claim was taken in between has nothing to show.
 			if war.Status != warStatusActive && len(ws.OpenClaims) == 0 {
 				continue
 			}
@@ -219,6 +271,7 @@ func buildWarState(
 	ctx context.Context,
 	q *dbgen.Queries,
 	war dbgen.War,
+	roster *warRoster,
 ) (WarStateResponse, error) {
 	game, err := q.GetGameByID(ctx, war.GameID)
 	if err != nil {
@@ -336,6 +389,11 @@ func buildWarState(
 			return WarStateResponse{}, err
 		}
 	}
+	shortToJoin, err := mwShortToJoin(ctx, q, war, snap, roster)
+	if err != nil {
+		return WarStateResponse{}, err
+	}
+
 	var nextJoinRow *int16
 	switch {
 	case war.Status == warStatusActive && len(missing) > 0 && !joinOpen:
@@ -366,6 +424,7 @@ func buildWarState(
 		OpenProposal:     openProposal,
 		OpenClaims:       claimInfos,
 		JoinOpen:         joinOpen,
+		ShortToJoin:      shortToJoin,
 		NextJoinRow:      nextJoinRow,
 	}, nil
 }

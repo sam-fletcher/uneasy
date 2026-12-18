@@ -58,6 +58,13 @@ INSERT INTO war_participants (war_id, player_id, side, joined_at_row)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT DO NOTHING;
 
+-- name: LockWarsByGame :many
+-- Every war of the game, locked in id order. A move that can leave a player with no
+-- asset (a cost of battle, a spoils take) may write any war they are in, so it
+-- takes them all first: two such moves in two wars queue instead of each holding the
+-- war the other wants next. The mode is LockWarForPayment's.
+SELECT id FROM wars WHERE game_id = $1 ORDER BY id FOR NO KEY UPDATE;
+
 -- name: LockWarForJoin :one
 -- Serialises a join with every other writer of the war's cost ledger. Inserting a
 -- war_battle_costs or war_participants row takes a KEY SHARE lock on its war, which
@@ -198,6 +205,15 @@ WHERE war_id = $1 AND surrendered_id = $2 AND claimant_id = $3;
 UPDATE war_surrender_claims
 SET asset_id = $2, fulfilled_at = now()
 WHERE id = $1;
+
+-- name: CloseSurrenderClaimsAgainst :many
+-- The player has nothing left to take, in any war: close every untaken claim against
+-- them for good. Closed with no asset_id, because nothing was taken. Returns who held
+-- each, for the log line.
+UPDATE war_surrender_claims
+SET fulfilled_at = now()
+WHERE surrendered_id = $1 AND fulfilled_at IS NULL
+RETURNING claimant_id;
 
 -- name: ListOpenSurrenderClaimsByWar :many
 SELECT * FROM war_surrender_claims
