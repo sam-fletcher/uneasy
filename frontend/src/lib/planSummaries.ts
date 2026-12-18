@@ -113,7 +113,7 @@ export const PLAN_SUMMARIES: Record<PlanType, PlanSummary> = {
 	// p.53; docs/rulings/plans/seek-answers.md
 	seek_answers: {
 		fiction: `Work your contacts, search old books or question an expert to find out what’s true.`,
-		involves: `Any player’s resources and secrets`,
+		involves: `One to six secrets and/or resource assets`,
 		outcomes: [
 			{ label: L.make, text: `Break resources; declare truths; ask questions; learn secrets` },
 			{ label: L.mar, text: `The same, but break your own resources too` },
@@ -122,7 +122,7 @@ export const PLAN_SUMMARIES: Record<PlanType, PlanSummary> = {
 	// p.54; docs/rulings/plans/chronicle-histories.md
 	chronicle_histories: {
 		fiction: `Study the past for light on a problem you face now, and play out a scene from it.`,
-		involves: `Artifacts, anyone’s; the whole table`,
+		involves: `One to six artifacts; the whole table`,
 		outcomes: [
 			{ label: L.make, text: `Break artifacts; bring in more; cut to the present; control a moment` },
 			{ label: L.mar, text: `Every player picks one of these` },
@@ -131,9 +131,9 @@ export const PLAN_SUMMARIES: Record<PlanType, PlanSummary> = {
 	// p.55; docs/rulings/plans/clandestinely-liaise.md
 	clandestinely_liaise: {
 		fiction: `Arrange a secret meeting: a shared meal, a word under a bridge, or something more intimate.`,
-		involves: `One other player, and a peer from each of you`,
+		involves: `A peer from you and one other player`,
 		outcomes: [
-			{ label: L.noRoll, text: `Each picks one: learn secrets, update or break a peer, take a gift, bank a die` },
+			{ label: L.noRoll, text: `You each pick one: learn secrets, update or break a peer, take a gift, bank a die` },
 		],
 	},
 	// p.58; docs/rulings/plans/spread-propaganda.md
@@ -143,17 +143,17 @@ export const PLAN_SUMMARIES: Record<PlanType, PlanSummary> = {
 		fiction: `Spread a message you want the public to believe, by pamphlet, sermon or town crier.`,
 		involves: `Nobody else`,
 		outcomes: [
-			{ label: L.make, text: `Create an artifact` },
+			{ label: L.make, text: `Society shifts, and create an artifact` },
 			{
 				label: L.mar,
-				text: `Lose a peer; break one of your assets; no Esteem plan next; a rival may spread their own`,
+				text: `A rival spreads propaganda instead; lose a peer; break one of your assets; no Esteem plan next`,
 			},
 		],
 	},
 	// p.59; docs/rulings/plans/spread-rumors.md
 	spread_rumors: {
 		fiction: `Whisper in ears around court, or let a story slip in the taverns, until people see someone or something differently.`,
-		involves: `One asset, anyone’s`,
+		involves: `Any asset`,
 		outcomes: [
 			{
 				label: L.make,
@@ -164,10 +164,10 @@ export const PLAN_SUMMARIES: Record<PlanType, PlanSummary> = {
 	},
 	// p.60; docs/rulings/plans/propose-duel.md
 	propose_duel: {
-		fiction: `Challenge someone to settle things one-on-one, in a battle of arms or wits.`,
+		fiction: `Challenge someone to settle things one-on-one, in a trial of arms or wits.`,
 		involves: `One other player; you each stake assets`,
 		outcomes: [
-			{ label: L.make, text: `Take some of their stakes` },
+			{ label: L.make, text: `Take some of their staked assets` },
 			{ label: L.mar, text: `They may take some of yours` },
 		],
 	},
@@ -175,14 +175,14 @@ export const PLAN_SUMMARIES: Record<PlanType, PlanSummary> = {
 	// The host doesn't roll, and earns one Make for hosting: the app's departure from the book
 	// (game/festivity.go, EarnedHostMakes).
 	host_festivity: {
-		fiction: `Throw a ball, host a feast or lead a hunt, and see what your guests get up to.`,
+		fiction: `Host a feast, throw a ball, lead a hunt; see what your guests get up to.`,
 		involves: `The whole table; each guest may roll`,
 		outcomes: [
 			{ label: L.guestMakes, text: `Spread a rumor; introduce or take a peer; challenge to a duel` },
 			{ label: L.guestMars, text: `A rumor about them; a peer may leave; must accept duels; break themselves` },
 			{
 				label: L.host,
-				text: `A free Make for hosting, and one for each guest who mars or opts out; a Mar when a guest who made insists`,
+				text: `A free Make for hosting, and one for each guest who Mars or opts out; a Mar for each guest who Makes`,
 			},
 		],
 	},
