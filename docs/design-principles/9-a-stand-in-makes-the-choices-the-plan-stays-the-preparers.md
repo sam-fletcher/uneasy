@@ -66,7 +66,57 @@ The owner's example: a peer broken because society mocks them doesn't hand their
 secrets to the demander. In the app, only a secret's text is hidden (principle 5),
 so this rule decides one thing: who can read which secret.
 
+**Who a step may be aimed at (owner, 2026-12-19).** A step is read with the
+preparer's character as the one acting. "A player", "another player" and
+"yourself" are judged from the preparer's seat, and who chooses never changes
+who may be picked.
+
+- **The Make Demands winner may pick themselves wherever the preparer could
+  pick them.** In the fiction the preparer's character is made to choose the
+  demander, in public. That is the drama of the draw, not a loophole.
+- **They may not pick the preparer where the preparer couldn't pick
+  themselves.** The preparer's character can't question themselves, whoever
+  chooses. A question put to the preparer would make the winner the asker, and
+  the plan would stop being the preparer's (the resolution, above).
+- **A list trimmed to stop a player wasting their own pick is a courtesy, not a
+  rule.** The winner gets the full legal list. Wasting the preparer's pick is
+  what the draw is for: "the last chance to ruin the outcome" (p.67). Who can
+  read which secret is not hidden, only a secret's text (principle 5), so the
+  winner's list marks what the preparer already has, and a waste is a move made
+  knowingly.
+- **Where the book's wording doesn't settle it, the fiction does.** The book
+  writes "another player" in some steps and "a player" in others, and sometimes
+  "player" for the character. It doesn't bear a strict reading (the owner).
+  The tiebreak is the hand on the shoulder: does it make sense for the
+  preparer's character to do this, under pressure from the demander?
+
+The owner's first lean (2026-12-13) was the reverse on both picks: no asking
+yourself, and the preparer may be asked. It came from reading the winner as the
+asker. With the preparer's character as the asker, "the winner asks themselves"
+is the preparer questioning the winner.
+
+**The seats, in one place.** Under a demand, for anything a step does:
+
+| Question | Answer | Where ruled |
+|---|---|---|
+| Who chooses? | The winner of perform-steps, after the roll | The resolution, above |
+| Whose seat says what may be picked? | The preparer's | "Who a step may be aimed at" |
+| Whose plan is it: who is a step's "yourself"? | The preparer | The resolution, above |
+| Who receives an asset it gives? | The winner of keep-assets | RULINGS, Make Demands |
+| Who learns what it uncovers? | The preparer; the winner reads only what their own choice wrote | "What the demander knows" |
+| Whom does the record name? | The preparer, "at the winner's demand" | DECISIONS, "Make Demands in the log" |
+| Whom does "you" name on screen? | The reader, as the one doing; never as the owner, signer or receiver | Principle 10 |
+
 **Worked cases.**
+
+- *Seek Answers' question and reveal (2026-12-19):* the winner may have the
+  preparer ask the winner, and then answers it truthfully themselves. That gains
+  them nothing new, since "declare something true" is on the same list. They may
+  not aim the question at the preparer. For the reveal they may pick any asset
+  with a secret but the preparer's own, one the preparer already reads included.
+  A winner asked their own question may veto it if they outrank the preparer in
+  knowledge, as anyone asked may; the replacement then goes to them and can't be
+  vetoed (RULINGS, Seek Answers). It wastes nothing more than answering would.
 
 - *Exchange Courtiers' riposte:* the Make Demands winner decides whether to break the
   peer first. The earlier lean towards the preparer is reversed.
