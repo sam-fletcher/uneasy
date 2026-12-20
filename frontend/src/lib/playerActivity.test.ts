@@ -66,20 +66,21 @@ describe('reminderLine', () => {
 		expect(line('no_device')).toEqual({ text: 'No device set up for reminders', unreachable: true });
 	});
 
-	it('says when the last reminder went, plainly, while there are more to come', () => {
+	it('says when the player was last notified, plainly, while there are more to come', () => {
 		expect(line('reminded', { lastSentAt: ago(8 * HOUR) })).toEqual({
-			text: 'Reminded 8h ago',
+			text: 'Notified 8h ago',
 			unreachable: false,
+			bell: true,
 		});
 		// The same coarse buckets as "last here".
-		expect(line('reminded', { lastSentAt: ago(20 * MINUTE) })?.text).toBe('Reminded recently');
-		expect(line('reminded', { lastSentAt: ago(30 * HOUR) })?.text).toBe('Reminded yesterday');
-		expect(line('reminded', { lastSentAt: ago(3 * DAY) })?.text).toBe('Reminded 3 days ago');
+		expect(line('reminded', { lastSentAt: ago(20 * MINUTE) })?.text).toBe('Notified recently');
+		expect(line('reminded', { lastSentAt: ago(30 * HOUR) })?.text).toBe('Notified yesterday');
+		expect(line('reminded', { lastSentAt: ago(3 * DAY) })?.text).toBe('Notified 3 days ago');
 	});
 
 	it('says the last reminder has gone, when, and that a person has to reach them now', () => {
 		expect(line('exhausted', { lastSentAt: ago(2 * DAY) })).toEqual({
-			text: 'Last reminder sent 2 days ago: reach them another way',
+			text: 'Last notified 2 days ago: reach them another way',
 			unreachable: true,
 		});
 	});

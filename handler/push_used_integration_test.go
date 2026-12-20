@@ -48,7 +48,7 @@ func TestNotificationTick_ATableUsedWithinTheHourIsSkipped(t *testing.T) {
 	assert.Equal(t, "Uneasy — still your move", g.sent.all()[0].payload.Title)
 }
 
-// A skip leaves the retinue's "Reminded …" line on the last push that went.
+// A skip leaves the retinue's "Notified …" line on the last push that went.
 func TestNotificationTick_ASkipKeepsTheLastSentTime(t *testing.T) {
 	g := newLadderGame(t)
 	g.movedAt("01 21:00")
@@ -236,6 +236,10 @@ func TestPingTick_ASkippedPingIsClaimedAndNeverSent(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ps := newPingScene(t, 2)
 			sent := ps.pingTick(t, 1)
+			_, err := ps.pool.Exec(context.Background(),
+				`INSERT INTO pending_notifications (player_id, game_id, due_at)
+				 VALUES ($1, $2, now() + interval '5 hours')`, ps.pid(1), ps.tg.Game.ID)
+			require.NoError(t, err)
 			_, out := ps.say(0, map[string]any{"body": tokP(ps.pid(1))})
 			id := idOf(out)
 			ps.age(t, id)
@@ -246,6 +250,9 @@ func TestPingTick_ASkippedPingIsClaimedAndNeverSent(t *testing.T) {
 
 			assert.Empty(t, sent.all())
 			assert.True(t, ps.announced(t, id, ps.pid(1)), "claimed: the skip was its one go")
+			row, err := ps.q.GetPendingNotification(context.Background(), ps.pid(1))
+			require.NoError(t, err)
+			assert.False(t, row.LastSentAt.Valid, "nothing went, so the retinue's \"Notified …\" is not dated")
 
 			// An hour and more later, with nothing to skip it.
 			sendDueNotifications(context.Background(), db.NewStore(ps.pool), slog.Default(), noUse,

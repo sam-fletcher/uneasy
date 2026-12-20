@@ -65,6 +65,17 @@ func TestReminderState_VerdictPerInputCombination(t *testing.T) {
 			want: model.ReminderReminded,
 		},
 		{
+			// A ping that went while the wait was still at step 0 stamps the send
+			// time with no reminder counted (owner, 2026-12-20: the line says when
+			// the player was last notified, of any kind).
+			name: "a ping's send time at step 0 reads as reminded, not scheduled",
+			row: dbgen.ListPlayerActivityByGameRow{
+				NotificationsOn: true, HasPushDevice: true, ReminderStep: stepNone,
+				ReminderDueAt: ts(due), ReminderSentAt: ts(sent),
+			},
+			want: model.ReminderReminded,
+		},
+		{
 			// Steps counted while there was no device: nothing ever went, so
 			// there is no "reminded" to report.
 			name: "a counted step with no send time is still scheduled",
@@ -136,7 +147,7 @@ func TestReminderDueAt_MovesPastQuietHours(t *testing.T) {
 	assert.Equal(t, time.Date(2026, 12, 15, 8, 0, 0, 0, time.UTC), got.UTC())
 }
 
-// "Last reminder sent …" and "Reminded …" both date from the last push that
+// "Last notified …" and "Notified …" both date from the last push that
 // went; a wait exhausted before send times were kept has none to give.
 func TestReminderSentAt_OnlyForRemindedAndExhausted(t *testing.T) {
 	sent := time.Now().Add(-48 * time.Hour).UTC().Truncate(time.Second)

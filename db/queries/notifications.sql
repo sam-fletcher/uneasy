@@ -87,6 +87,21 @@ WHERE accounts.id = p.account_id;
 -- while still waiting re-inserts on the next reconcile tick.
 DELETE FROM pending_notifications WHERE player_id = $1;
 
+-- name: StampPingedWaits :exec
+-- Dates the retinue's "Notified …" line from pings claimed for sending to an
+-- account with a device (owner, 2026-12-20: the line says how long since the
+-- player was last notified about the table, whatever the notification was). A
+-- ping with no ladder reminder due touches no wait in
+-- AdvancePendingNotifications, so without this a sent ping left the line on the
+-- last reminder. Like a claimed reminder, it is stamped before the send, so a
+-- send that then fails still counts. Only a player the table is waiting on has a
+-- row; any other has no line to date. The caller passes only pings it will send:
+-- a ping skipped (table in use, archived table) or with no device to go to is
+-- never listed, so its wait keeps its last_sent_at.
+UPDATE pending_notifications
+SET last_sent_at = sqlc.arg(sent_at)::timestamptz
+WHERE player_id = ANY(sqlc.arg(player_ids)::BIGINT[]);
+
 -- name: ListNotificationWaits :many
 -- Every wait of every account this tick may push to, one row per (wait,
 -- push_subscription): the accounts with a reminder due at slot, and
