@@ -21,12 +21,14 @@ import "time"
 type ReminderState string
 
 const (
-	// ReminderScheduled — a pending_notifications row exists and no reminder
-	// has gone yet, so one is queued. ReminderDueAt carries when.
+	// ReminderScheduled — a pending_notifications row exists and no push has
+	// been sent for this wait yet, so a reminder is queued. ReminderDueAt
+	// carries when.
 	ReminderScheduled ReminderState = "scheduled"
 
-	// ReminderReminded — at least one reminder has gone for this wait, and there
-	// are more to come. LastSentAt carries when the last one went.
+	// ReminderReminded — a push has been sent about this wait (a ladder reminder,
+	// or a chat ping, which can come before any reminder), and more reminders are
+	// still to come. LastSentAt carries when the last push of either kind went.
 	ReminderReminded ReminderState = "reminded"
 
 	// ReminderReady — the account has notifications on and at least one

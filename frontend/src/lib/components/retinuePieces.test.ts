@@ -673,6 +673,18 @@ describe('RetinueView: your own reminders, when they cannot reach you, are a row
 		expect(notWaited).not.toContain('Reminders off');
 		expect(notWaited).not.toContain('reminder-row');
 	});
+
+	it('says "Notified …" with the bell glyph first, for a table waiting on someone else', () => {
+		const sentAt = new Date(Date.now() - 8 * 3600_000).toISOString();
+		const reminded = [
+			{ player_id: 2, last_active_at: null, reminder: 'reminded', reminder_due_at: null, last_sent_at: sentAt },
+		] as PlayerActivity[];
+		const body = retinue([asset(1)], { viewerPlayerId: 1, playerActivity: reminded, isWaitedOn: true });
+		const line = body.match(/<p class="reminder-line[^"]*"[\s\S]*?<\/p>/)?.[0] ?? '';
+		expect(text(line)).toBe('Notified 8h ago');
+		expect(line.indexOf('<svg')).toBeGreaterThan(-1);
+		expect(line.indexOf('<svg')).toBeLessThan(line.indexOf('Notified'));
+	});
 });
 
 describe('"Make main character" is offered only from the Main Event on', () => {

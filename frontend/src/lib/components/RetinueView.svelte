@@ -105,6 +105,7 @@
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import StarMark from '#lib/components/shared/StarMark.svelte';
 	import ToneMark from '#lib/components/shared/ToneMark.svelte';
+	import BellGlyph from '#lib/components/BellGlyph.svelte';
 	import { useSavedText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 
@@ -750,7 +751,10 @@
 				{#if reminder.unreachable}
 					<Notice tone="warning">{reminder.text}</Notice>
 				{:else}
-					<p class="reminder-line">{reminder.text}</p>
+					<p class="reminder-line">
+						{#if reminder.bell}<BellGlyph size={14} />{/if}
+						{reminder.text}
+					</p>
 				{/if}
 			{/if}
 			<!-- One status line: the leveraged count (always, even at 0) and, on the
@@ -1364,6 +1368,9 @@
 	   on this sheet that asks the reader to go do something outside the app, so
 	   it is a warning notice (orange: careful, not lost). */
 	.reminder-line {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
 		margin: 0;
 		font-size: var(--text-small);
 		color: var(--color-text-secondary);

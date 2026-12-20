@@ -207,7 +207,7 @@ func TestNotificationTick_StampsTheMoveWhenAWaitEnds(t *testing.T) {
 }
 
 // A reminder that comes due with no device to send to still counts, but there
-// is no "Reminded …" to report for it.
+// is no "Notified …" to report for it.
 func TestNotificationTick_NoDeviceCountsButDatesNothing(t *testing.T) {
 	g := newLadderGame(t)
 	g.exec(`DELETE FROM push_subscriptions WHERE account_id = $1`, g.waitee.AccountID)

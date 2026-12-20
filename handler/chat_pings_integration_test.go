@@ -967,3 +967,46 @@ func TestTyping_RelaysTheSpeakingAsAsset(t *testing.T) {
 	send(`{"type":"typing.start","payload":"nonsense"}`)
 	assert.Equal(t, true, next()["typing"], "a payload that does not parse is treated as absent")
 }
+
+// A ping that goes dates the retinue's "Notified …" line even when no ladder
+// reminder was due, which is the only thing that stamped it before (owner,
+// 2026-12-20: a ping one day ago showed as notified two days ago).
+func TestPingTick_ADeliveredPingDatesTheWait(t *testing.T) {
+	ps := newPingScene(t, 3)
+	sent := ps.pingTick(t, 1)
+	ctx := context.Background()
+	_, err := ps.pool.Exec(ctx,
+		`INSERT INTO pending_notifications (player_id, game_id, due_at) VALUES ($1, $2, now() + interval '5 hours')`,
+		ps.pid(1), ps.tg.Game.ID)
+	require.NoError(t, err)
+	_, out := ps.say(0, map[string]any{"body": "psst " + tokP(ps.pid(1))})
+	ps.age(t, idOf(out))
+
+	ps.tick(t)
+
+	require.Len(t, sent.all(), 1)
+	row, err := ps.q.GetPendingNotification(ctx, ps.pid(1))
+	require.NoError(t, err)
+	assert.True(t, row.LastSentAt.Valid, "the ping that went is the last time they were notified")
+	assert.EqualValues(t, 0, row.Step, "and it moved no reminder up its ladder")
+}
+
+// Nothing went, so nothing is dated: a player with no device was not notified.
+func TestPingTick_APingWithNoDeviceDatesNothing(t *testing.T) {
+	ps := newPingScene(t, 3)
+	sent := ps.pingTick(t)
+	ctx := context.Background()
+	_, err := ps.pool.Exec(ctx,
+		`INSERT INTO pending_notifications (player_id, game_id, due_at) VALUES ($1, $2, now() + interval '5 hours')`,
+		ps.pid(1), ps.tg.Game.ID)
+	require.NoError(t, err)
+	_, out := ps.say(0, map[string]any{"body": "psst " + tokP(ps.pid(1))})
+	ps.age(t, idOf(out))
+
+	ps.tick(t)
+
+	assert.Empty(t, sent.all())
+	row, err := ps.q.GetPendingNotification(ctx, ps.pid(1))
+	require.NoError(t, err)
+	assert.False(t, row.LastSentAt.Valid)
+}

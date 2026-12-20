@@ -483,6 +483,7 @@ func sendAccount(
 	if reminded == 0 && len(pings) == 0 {
 		return // nothing due, or all of it skipped, or another tick took it
 	}
+	stampPings(ctx, store, logger, a, pings, slot)
 	if vapidPublicKey == "" || vapidPrivateKey == "" {
 		logger.InfoContext(ctx, "push notification (VAPID keys unset)",
 			"account_id", a.accountID, "subscriptions", len(a.subs),
@@ -498,6 +499,31 @@ func sendAccount(
 		return
 	}
 	deliverPush(ctx, store, logger, a.subs, payload)
+}
+
+// stampPings dates the retinue's "Notified …" line from this account's pings
+// (owner, 2026-12-20: it says how long since the player was last notified about
+// the table, and a ping is a notification). advanceWaits stamps only the waits a
+// ladder reminder moves, so a ping alone would leave the line on the last
+// reminder. As there, nothing is stamped with no device to send to, and the
+// stamp is made before the send, so a failed send still dates it. The pings are
+// the claimed ones, so a skipped ping (the table in use, an archived table) is
+// not among them.
+func stampPings(
+	ctx context.Context, store *db.Store, logger *slog.Logger,
+	a *accountWaits, pings []*pingGroup, slot time.Time,
+) {
+	if len(a.subs) == 0 || len(pings) == 0 {
+		return
+	}
+	ids := make([]int64, 0, len(pings))
+	for _, p := range pings {
+		ids = append(ids, p.playerID)
+	}
+	err := store.Q.StampPingedWaits(ctx, dbgen.StampPingedWaitsParams{SentAt: slotTime(slot), PlayerIds: ids})
+	if err != nil {
+		logger.WarnContext(ctx, "push notify: stamp pinged waits failed", "err", err, "account_id", a.accountID)
+	}
 }
 
 // pushTables gathers what an account's push says: a line per waiting table, in
@@ -706,7 +732,7 @@ func sendPush(ctx context.Context, endpoint, p256dh, auth string, payload []byte
 // and the skipped due ones, which count as sent. It returns the reminder count of
 // each it moved. The ones in remind not yet due are ride-alongs, moved only if a
 // due one was reminded about or pinged, skipped or not. last_sent_at, which the
-// retinue's "Reminded …" line dates from, is set only where a push is really
+// retinue's "Notified …" line dates from, is set only where a push is really
 // going: not for a skipped wait, and not with no device to send to.
 func advanceWaits(
 	ctx context.Context, store *db.Store, logger *slog.Logger,

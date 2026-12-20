@@ -55,6 +55,10 @@ export type ReminderLine = {
 	/** True for the three states that mean "no ping will reach them" — the
 	 *  caller styles these as a warning and leaves the rest plain. */
 	unreachable: boolean;
+	/** True for "Notified …": the caller draws the bell glyph before it, so
+	 *  the line reads as the notification system's, as the bell on Profile
+	 *  does (owner, 2026-12-20). */
+	bell?: boolean;
 };
 
 /**
@@ -87,14 +91,14 @@ export function reminderLine(
 			const sent = sentPhrase(input.lastSentAt, now);
 			return {
 				text: sent
-					? `Last reminder sent ${sent}: reach them another way`
+					? `Last notified ${sent}: reach them another way`
 					: 'Reminders have stopped — reach them another way',
 				unreachable: true,
 			};
 		}
 		case 'reminded': {
 			const sent = sentPhrase(input.lastSentAt, now);
-			return sent ? { text: `Reminded ${sent}`, unreachable: false } : null;
+			return sent ? { text: `Notified ${sent}`, unreachable: false, bell: true } : null;
 		}
 		case 'scheduled':
 			return { text: `Reminder due ${duePhrase(input.reminderDueAt, now)}`, unreachable: false };

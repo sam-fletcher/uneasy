@@ -661,6 +661,32 @@ func (q *Queries) SetPendingNotificationMuted(ctx context.Context, arg SetPendin
 	return result.RowsAffected(), nil
 }
 
+const stampPingedWaits = `-- name: StampPingedWaits :exec
+UPDATE pending_notifications
+SET last_sent_at = $1::timestamptz
+WHERE player_id = ANY($2::BIGINT[])
+`
+
+type StampPingedWaitsParams struct {
+	SentAt    pgtype.Timestamptz `db:"sent_at" json:"sent_at"`
+	PlayerIds []int64            `db:"player_ids" json:"player_ids"`
+}
+
+// Dates the retinue's "Notified …" line from pings claimed for sending to an
+// account with a device (owner, 2026-12-20: the line says how long since the
+// player was last notified about the table, whatever the notification was). A
+// ping with no ladder reminder due touches no wait in
+// AdvancePendingNotifications, so without this a sent ping left the line on the
+// last reminder. Like a claimed reminder, it is stamped before the send, so a
+// send that then fails still counts. Only a player the table is waiting on has a
+// row; any other has no line to date. The caller passes only pings it will send:
+// a ping skipped (table in use, archived table) or with no device to go to is
+// never listed, so its wait keeps its last_sent_at.
+func (q *Queries) StampPingedWaits(ctx context.Context, arg StampPingedWaitsParams) error {
+	_, err := q.db.Exec(ctx, stampPingedWaits, arg.SentAt, arg.PlayerIds)
+	return err
+}
+
 const upsertPendingNotification = `-- name: UpsertPendingNotification :exec
 INSERT INTO pending_notifications AS pn (player_id, game_id, first_waiting_at, due_at, last_one)
 SELECT p.id, $1::BIGINT,

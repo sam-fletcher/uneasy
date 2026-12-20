@@ -140,8 +140,10 @@ func buildPlayerActivity(rows []dbgen.ListPlayerActivityByGameRow) []model.Playe
 //     row. A wait past its last reminder keeps its row (and a due_at now in the
 //     past) but is never selected again, so trusting due_at here would announce
 //     a ping that is never coming.
-//   - Reminded needs a send time as well as a count: a step that came due with
-//     no device to send to counted, but nothing went.
+//   - Reminded needs a send time: a step that came due with no device to send
+//     to counted, but nothing went. The time is of any push that went about the
+//     table, a ping at step 0 included (owner, 2026-12-20), so it no longer needs
+//     a step.
 func reminderState(row dbgen.ListPlayerActivityByGameRow) model.ReminderState {
 	step := 0
 	if row.ReminderStep != nil {
@@ -154,7 +156,7 @@ func reminderState(row dbgen.ListPlayerActivityByGameRow) model.ReminderState {
 		return model.ReminderNoDevice
 	case step >= reminderSteps:
 		return model.ReminderExhausted
-	case step > 0 && row.ReminderSentAt.Valid:
+	case row.ReminderSentAt.Valid:
 		return model.ReminderReminded
 	case row.ReminderDueAt.Valid:
 		return model.ReminderScheduled
