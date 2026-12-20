@@ -20,6 +20,9 @@ ruled out the who-line. A small red hand beside the option says it, and opens th
 - **A hand button beside each such option**, only when the keeper isn't the preparer. Red, the demand's hand,
   with an accessible name ("About sol's demand"). Its tap box follows the rule for "?" marks in
   [Concepts where they're met](../../decisions/screen-anatomy/concepts-where-theyre-met.md).
+  Where the option is itself a button or a pickable card, the hand sits beside it, never inside it: a control
+  inside a button is not reliably reachable by a screen reader, the fault
+  `next/card-picker-checkbox-has-no-name.md` records for the card picker's tick box.
 - **One card from every hand**: "sol's demand" and the four rows of the open finished line, anchored to the
   hand and closing as an asset's peek does ([Asset peeks](../../decisions/screen-anatomy/asset-peeks.md)). No
   sentence in it. The who-line's hand and the finished line's hand open the same rows.

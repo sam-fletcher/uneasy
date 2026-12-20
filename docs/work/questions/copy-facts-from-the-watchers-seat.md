@@ -12,7 +12,8 @@ Asked on the "Taking over a plan" board, 2026-12-19. The owner kept two ideas ap
   it if it happens with no bespoke text.
 
 Once A is built, a fact in a copy knows both who it names and who is reading, so B needs no second sentence for
-facts. Instructions have no "you" under principle 10, so they read the same either way. What B would still
+facts. An instruction may still say "you" for the one doing it (principle 10, as narrowed on
+2026-12-19), and in a copy that "you" is the actor, as round 16 ruled. What B would still
 change is every "you" left in sentences the rewrite hasn't reached.
 
 **To decide, with the built screens in front of the owner:**
