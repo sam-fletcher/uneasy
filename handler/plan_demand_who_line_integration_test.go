@@ -7,6 +7,7 @@ package handler
 // decides both; the client draws them (RULINGS: Make Demands; design principle 9's seats).
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
@@ -116,4 +117,24 @@ func TestRowState_Liaise_StandInIsDemandedOnlyInThePreparersSeat(t *testing.T) {
 		h.assertWaitees("own seat left", model.RowStateLiaiseResolving, partnerID)
 		h.assertDemanded("own seat left", preparerID)
 	})
+}
+
+// TestRowState_OpenRoll_VotingStageIsNoDemandMoment: while players vote on the difficulty, what an
+// unvoted Make Demands winner owes is a vote, so they are neither moved first nor marked.
+func TestRowState_OpenRoll_VotingStageIsNoDemandMoment(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	_, roll, _, winnerIdx, _ := setupDemandPreRollWindow(t, h, game.DemandOptionControlLeverage)
+	_, err := h.pool.Exec(context.Background(), `UPDATE dice_rolls SET stage = $2 WHERE id = $1`, roll.ID, stageVoting)
+	require.NoError(t, err)
+
+	rs := h.rowState()
+	require.Equal(t, model.RowStateAwaitDiceRoll, rs.Kind)
+	r, err := h.q.GetDiceRollByID(context.Background(), roll.ID)
+	require.NoError(t, err)
+	plain, err := diceRollActingPlayerIDs(context.Background(), h.q, &r)
+	require.NoError(t, err)
+	assert.Equal(t, plain, rs.ActingPlayerIDs, "the voters keep the roll's own order")
+	assert.Contains(t, rs.ActingPlayerIDs, h.tg.Players[winnerIdx].ID)
+	assert.Empty(t, rs.DemandedPlayerIDs, "what they owe is a vote")
+	assert.Nil(t, rs.DemandedFromID)
 }

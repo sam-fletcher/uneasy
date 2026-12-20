@@ -781,7 +781,10 @@ func demandChoosersFirst(
 	roll *dbgen.DiceRoll,
 	rs model.RowState,
 ) model.RowState {
-	if roll.PlanID == nil || len(rs.ActingPlayerIDs) < 1 {
+	// Only at the leverage stage: that is where the roll waits on the choice. While players vote
+	// on the difficulty the acting set is everyone who hasn't voted, and what an unvoted chooser
+	// owes then is a vote, not the demand's choice.
+	if roll.Stage != stageLeverage || roll.PlanID == nil || len(rs.ActingPlayerIDs) < 1 {
 		return rs
 	}
 	plan, err := q.GetPlanByID(ctx, *roll.PlanID)
