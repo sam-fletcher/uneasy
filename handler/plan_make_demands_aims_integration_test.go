@@ -225,3 +225,61 @@ func TestMakeDemandsAims_HostFestivityChallenge(t *testing.T) {
 	code, body = challenge(standIdx)
 	assert.Equalf(t, http.StatusCreated, code, "the stand-in may be the one challenged: %v", body)
 }
+
+// Seek Answers' reveal: the stand-in may reveal any asset with a secret but the
+// preparer's own, so their own is accepted and the preparer's is refused, whoever
+// chooses (principle 9, "Who a step may be aimed at"; RULINGS, Seek Answers).
+func TestMakeDemandsAims_SeekAnswersReveal(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	plan, prepIdx, _ := saPrepareToRoll(t, h, "make", 2)
+	standIdx := standInAt(h, plan.ID, prepIdx)
+	h.makeChoiceAs(standIdx, plan.ID, "make", []string{"reveal_secret", "reveal_secret"})
+	mine := h.seedPeer(standIdx, "the stand-in's own confidant")
+	h.seedSecret(mine, standIdx, "the stand-in's own secret")
+	theirs := h.seedPeer(prepIdx, "the preparer's confidant")
+	h.seedSecret(theirs, prepIdx, "the preparer's own secret")
+
+	code, body := h.post(standIdx, planPath(plan.ID, "reveal-secret"), map[string]any{"asset_id": theirs})
+	assert.Equalf(t, http.StatusBadRequest, code, "the preparer's own asset is refused: %v", body)
+	code, body = h.post(standIdx, planPath(plan.ID, "reveal-secret"), map[string]any{"asset_id": mine})
+	assert.Equalf(t, http.StatusOK, code, "the stand-in's own asset is accepted: %v", body)
+}
+
+// Host Festivity's disagreement (a host mar): the peer is the host's own, so the
+// stand-in may not pick their own peer and may pick the host's.
+func TestMakeDemandsAims_HostFestivityDisagreement(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	planID, hostIdx, standIdx, insisterIdx := hfStandInInsisted(t, h)
+	hostPeer := h.seedPeer(hostIdx, "the host's peer")
+	standInPeer := h.seedPeer(standIdx, "the stand-in's peer")
+	resolve := func(assetID int64) (int, map[string]any) {
+		return h.post(standIdx, hfPath(planID, "resolve-host-mar"), map[string]any{
+			"insister_id": h.tg.Players[insisterIdx].ID, "mar_option": "disagreement", "asset_id": assetID,
+		})
+	}
+	code, body := resolve(standInPeer)
+	assert.Equalf(t, http.StatusBadRequest, code, "the stand-in's own peer is refused: %v", body)
+	code, body = resolve(hostPeer)
+	assert.Equalf(t, http.StatusOK, code, "the host's peer is accepted: %v", body)
+}
+
+// Host Festivity's take-centre-peer: the list is whatever sits in the centre, whoever
+// owns it, so there is no preparer-seat refusal to pair with. A centred peer that is
+// the stand-in's own is accepted and goes to the host (the preparer's seat).
+func TestMakeDemandsAims_HostFestivityTakeCentrePeer(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	planID, hostIdx, standIdx := hfStandInHost(t, h)
+	guest := (hostIdx + 2) % len(h.tg.Players)
+	peer := h.seedPeer(standIdx, "the stand-in's estranged cousin")
+	// The stand-in, as a guest, falls out with their own peer, centring it.
+	hfGuestRoll(t, h, planID, standIdx, "mar", "disagreement", map[string]any{"asset_id": peer})
+	code, body := h.post(guest, hfPath(planID, "guest-roll"), map[string]any{"action": "opt_out"})
+	require.Equalf(t, http.StatusOK, code, "a guest opts out, earning a make: %v", body)
+
+	code, body = h.post(standIdx, hfPath(planID, "host-choice"),
+		map[string]any{"choice": "take_center_peer", "asset_id": peer})
+	require.Equalf(t, http.StatusOK, code, "the stand-in takes a centred peer: %v", body)
+	moved, err := h.q.GetAssetByID(t.Context(), peer)
+	require.NoError(t, err)
+	assert.Equal(t, h.tg.Players[hostIdx].ID, moved.OwnerID, "it joins the host's retinue")
+}

@@ -11,6 +11,7 @@
 	import { demandRetarget, type Plan, type Player, type Asset } from '#lib/api/index.js';
 	import { parseLiaiseData } from '#lib/plans/resolutionData/liaise.js';
 	import { liaisePeersOf, DEMAND_FORM_LABELS } from '../shared';
+	import { retargetAssetLabel } from './retargetLabel';
 	import PlayerChips from '../PlayerChips.svelte';
 	import CardPicker from '../CardPicker.svelte';
 	import FormField from '../FormField.svelte';
@@ -52,6 +53,9 @@
 	});
 
 	const isLiaise = $derived(plan.plan_type === 'clandestinely_liaise');
+	// These lists repeat the server's aim rules so the page offers only what it accepts. The authority is
+	// each plan's ValidatePreparation (judged with the preparer as the player: mdJudgeAim) and, for
+	// Exchange Courtiers, `ecHandler.ValidatePreparation` / `ReAimOptions`; change them together.
 	const isCourtiers = $derived(plan.plan_type === 'exchange_courtiers');
 	const isDuel = $derived(plan.plan_type === 'propose_duel');
 	/** Who a liaison, an exchange or a duel can be aimed at: anyone but the preparer. The page offers what
@@ -194,7 +198,7 @@
 		{/if}
 	{:else if retargetPlayerID != null && !isDuel}
 		<CardPicker
-			label="Target asset (optional)"
+			label={retargetAssetLabel(plan.plan_type)}
 			items={retargetCandidateAssets}
 			{players}
 			emptyMessage="This player has no intact assets."
