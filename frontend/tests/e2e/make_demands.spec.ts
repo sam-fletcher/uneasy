@@ -605,11 +605,11 @@ test('keep or change target: the winner is asked either way, the roll waits on t
 	for (const p of [alice, carol]) {
 		// A line that doesn't fit is cut and is a button, named by the whole line.
 		await expect(p.getByRole('button', { name: /bob's\s+demand:\s+.*chooses\s+the\s+target/ })).toBeVisible();
-		// The who-line names the chooser with the demand's words: demanded from the plan's preparer
-		// (alice, "you" on her own screen).
-		await expectHeading(
-			p,
-			p === alice ? /^Waiting\s+on\s+bob\s+demanded\s+from\s+you\./ : /^Waiting\s+on\s+bob\s+demanded\s+from\s+alice\./,
+		// The who-line names the chooser with the demand's words: bob, demanded from the plan's
+		// preparer (alice, "you" on her own screen). The others are still owed their Ready, so the
+		// line may read "Your move · also bob …" instead of "Waiting on bob …".
+		await expect(stepHeading(p)).toHaveText(
+			p === alice ? /\bbob\s+demanded\s+from\s+you\b/ : /\bbob\s+demanded\s+from\s+alice\b/,
 		);
 		await expect(p.getByRole('button', { name: 'Re-aim this plan' })).toHaveCount(0);
 		await expect(p.getByRole('button', { name: 'Keep the current target' })).toHaveCount(0);

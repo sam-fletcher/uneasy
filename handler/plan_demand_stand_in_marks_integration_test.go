@@ -19,7 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"uneasy/db/gen"
+	dbgen "uneasy/db/gen"
 	"uneasy/game"
 	"uneasy/model"
 )
@@ -54,10 +54,12 @@ func TestResolvingWaitees_MarkTheStandInWhereTheSubstitutionIsMade(t *testing.T)
 			acting: []int{third}, marked: []int{third},
 		},
 		{
-			name: "Exchange Courtiers: the target's messy break is their own", planType: model.PlanExchangeCourtiers,
-			waitees: ecHandler{}.ResolvingWaitees, winner: other,
-			data:   func(ids) any { return map[string]any{"exchange_courtiers": map[string]any{"phase": "messy_break"}} },
-			acting: []int{other},
+			name:     "Exchange Courtiers: the target's messy break is their own",
+			planType: model.PlanExchangeCourtiers,
+			waitees:  ecHandler{}.ResolvingWaitees,
+			winner:   other,
+			data:     func(ids) any { return map[string]any{"exchange_courtiers": map[string]any{"phase": "messy_break"}} },
+			acting:   []int{other},
 		},
 		{
 			name: "Chronicle Histories: a make's steps", planType: model.PlanChronicleHistories,
@@ -66,20 +68,27 @@ func TestResolvingWaitees_MarkTheStandInWhereTheSubstitutionIsMade(t *testing.T)
 			acting: []int{third}, marked: []int{third},
 		},
 		{
-			name: "Chronicle Histories: wrapping the scene once every mar choice is in", planType: model.PlanChronicleHistories,
-			waitees: chHandler{}.ResolvingWaitees, winner: third, roll: marOutcome,
+			name:     "Chronicle Histories: wrapping the scene once every mar choice is in",
+			planType: model.PlanChronicleHistories,
+			waitees:  chHandler{}.ResolvingWaitees,
+			winner:   third,
+			roll:     marOutcome,
 			data: func(p ids) any {
 				return map[string]any{"make_mar_choices": []game.Choice{
 					{PlayerID: &p[0], Option: "a"}, {PlayerID: &p[1], Option: "b"}, {PlayerID: &p[2], Option: "c"},
 				}}
 			},
-			acting: []int{third}, marked: []int{third},
+			acting: []int{third},
+			marked: []int{third},
 		},
 		{
-			name: "Chronicle Histories: the winner owes their own mar choice as a player", planType: model.PlanChronicleHistories,
-			waitees: chHandler{}.ResolvingWaitees, winner: third, roll: marOutcome,
-			data:   func(ids) any { return map[string]any{} },
-			acting: []int{preparer, other, third},
+			name:     "Chronicle Histories: the winner owes their own mar choice as a player",
+			planType: model.PlanChronicleHistories,
+			waitees:  chHandler{}.ResolvingWaitees,
+			winner:   third,
+			roll:     marOutcome,
+			data:     func(ids) any { return map[string]any{} },
+			acting:   []int{preparer, other, third},
 		},
 		{
 			name: "Host Festivity: an insisted mar the host owes", planType: model.PlanHostFestivity,
@@ -100,10 +109,12 @@ func TestResolvingWaitees_MarkTheStandInWhereTheSubstitutionIsMade(t *testing.T)
 			acting: []int{third}, marked: []int{third},
 		},
 		{
-			name: "Host Festivity: a guest who has not yet chosen is a guest, not the host", planType: model.PlanHostFestivity,
-			waitees: hfHandler{}.ResolvingWaitees, winner: third,
-			data:   func(ids) any { return map[string]any{"festivity": map[string]any{}} },
-			acting: []int{preparer, other, third},
+			name:     "Host Festivity: a guest who has not yet chosen is a guest, not the host",
+			planType: model.PlanHostFestivity,
+			waitees:  hfHandler{}.ResolvingWaitees,
+			winner:   third,
+			data:     func(ids) any { return map[string]any{"festivity": map[string]any{}} },
+			acting:   []int{preparer, other, third},
 		},
 		{
 			name: "Propose Decree: the addendum when the preparer is the signatory", planType: model.PlanProposeDecree,
@@ -126,8 +137,10 @@ func TestResolvingWaitees_MarkTheStandInWhereTheSubstitutionIsMade(t *testing.T)
 			acting: []int{third}, marked: []int{third},
 		},
 		{
-			name: "Propose Decree: a winner who is the signatory places the addendum as signatory", planType: model.PlanProposeDecree,
-			waitees: pdHandler{}.ResolvingWaitees, winner: third,
+			name:     "Propose Decree: a winner who is the signatory places the addendum as signatory",
+			planType: model.PlanProposeDecree,
+			waitees:  pdHandler{}.ResolvingWaitees,
+			winner:   third,
 			data: func(p ids) any {
 				return map[string]any{"propose_decree": map[string]any{
 					"debate_started": true, "outcome": "make", "signatory_id": p[2],
@@ -175,22 +188,31 @@ func TestResolvingWaitees_MarkTheStandInWhereTheSubstitutionIsMade(t *testing.T)
 			acting: []int{third}, marked: []int{third},
 		},
 		{
-			name: "Spread Rumors: a mar is the target asset's owner's, who may be the winner", planType: model.PlanSpreadRumors,
-			waitees: srHandler{}.ResolvingWaitees, winner: other, roll: marOutcome, asset: true,
-			data:   func(ids) any { return map[string]any{} },
-			acting: []int{other},
+			name:     "Spread Rumors: a mar is the target asset's owner's, who may be the winner",
+			planType: model.PlanSpreadRumors,
+			waitees:  srHandler{}.ResolvingWaitees,
+			winner:   other,
+			roll:     marOutcome,
+			asset:    true,
+			data:     func(ids) any { return map[string]any{} },
+			acting:   []int{other},
 		},
 		{
-			name: "Clandestinely Liaise: together at last, moving the meeting on", planType: model.PlanClandestinelyLiaise,
-			waitees: clHandler{}.ResolvingWaitees, winner: third,
+			name:     "Clandestinely Liaise: together at last, moving the meeting on",
+			planType: model.PlanClandestinelyLiaise,
+			waitees:  clHandler{}.ResolvingWaitees,
+			winner:   third,
 			data: func(p ids) any {
 				return map[string]any{"liaise": map[string]any{"phase": "together_at_last", "partner_id": p[1]}}
 			},
-			acting: []int{third}, marked: []int{third},
+			acting: []int{third},
+			marked: []int{third},
 		},
 		{
-			name: "Clandestinely Liaise: the partner who won owes only their own seat", planType: model.PlanClandestinelyLiaise,
-			waitees: clHandler{}.ResolvingWaitees, winner: other,
+			name:     "Clandestinely Liaise: the partner who won owes only their own seat",
+			planType: model.PlanClandestinelyLiaise,
+			waitees:  clHandler{}.ResolvingWaitees,
+			winner:   other,
 			data: func(p ids) any {
 				return map[string]any{"liaise": map[string]any{
 					"phase": "secrets_we_keep", "partner_id": p[1],
