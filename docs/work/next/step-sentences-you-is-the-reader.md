@@ -73,8 +73,8 @@ for the phase (`planPanelsB.test.ts`, "Clandestinely Liaise phases"), the e2e he
 again?'` is only a lookup key, and the dev styleguide's sample is not a player's screen: leave all three.
 
 **Files other items edit.** `next/resync-refetch-for-reaim-options-and-look-marks.md` adds one listener to
-`liaise/ThingsWeShare.svelte`, and `next/stand-in-targets-from-the-preparers-seat.md` edits
-`seek/shared.ts`, which also holds Seek Answers' last-step line. Whichever lands second rebases; neither waits.
+`liaise/ThingsWeShare.svelte`. `seek/shared.ts` also holds Seek Answers' last-step line; the stand-in targets
+work has already rewritten the comment above `revealableAssets` there, so rebase if that line moved.
 
 **A watcher's copy** still shows the actor's words. A fact's name in a copy reads as it does on the actor's
 screen; whether it should read from the watcher's seat is `questions/copy-facts-from-the-watchers-seat.md`.
