@@ -401,6 +401,18 @@ const CASES: Array<[string, Case[]]> = [
 				label: 'propose a fair trade',
 			},
 			{
+				step: 'no offer, the target owes it',
+				plan: plan('exchange_courtiers', { exchange_courtiers: { phase: 'fair_trade' } }),
+				over: { acting: [TARGET] },
+				label: 'propose a fair trade',
+			},
+			{
+				step: 'no offer and the preparer has no peers (the server names them)',
+				plan: plan('exchange_courtiers', { exchange_courtiers: { phase: 'fair_trade' } }),
+				over: { acting: [PREPARER] },
+				label: 'decline the trade and roll',
+			},
+			{
 				step: 'the offer taken',
 				plan: plan('exchange_courtiers', {
 					exchange_courtiers: { phase: 'fair_trade', fair_trade_asset_id: 5, fair_trade_accepted: true },

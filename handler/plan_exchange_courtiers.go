@@ -1077,6 +1077,19 @@ func (ecHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 		// owes accept/decline (generic).
 		ec := loadPlanResolutionData(plan).ExchangeCourtiers
 		if ec == nil || ec.FairTradeAssetID == nil {
+			// A preparer with no peers has nothing for the target to name, and
+			// declineFairTrade lets them roll at once (the same count), so the
+			// step is theirs, not the target's. The stand-in's perform-steps
+			// reach is post-roll only, so the generic case's preparer is right.
+			peers, err := q.CountPeerAssets(ctx, dbgen.CountPeerAssetsParams{
+				GameID: plan.GameID, OwnerID: plan.PreparerID,
+			})
+			if err != nil {
+				logFailure(ctx, "read failed", err, "otherwise", "the target is named")
+			}
+			if err == nil && peers == 0 {
+				return model.RowState{}, false
+			}
 			return blockTarget, true
 		}
 		return model.RowState{}, false
