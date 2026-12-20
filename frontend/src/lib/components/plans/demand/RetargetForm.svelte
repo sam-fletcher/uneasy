@@ -52,8 +52,14 @@
 	});
 
 	const isLiaise = $derived(plan.plan_type === 'clandestinely_liaise');
-	/** Who a liaison can be re-aimed at: anyone but the preparer. */
+	const isCourtiers = $derived(plan.plan_type === 'exchange_courtiers');
+	const isDuel = $derived(plan.plan_type === 'propose_duel');
+	/** Who a liaison, an exchange or a duel can be aimed at: anyone but the preparer. The page offers what
+	 *  the server's validation accepts, judged from the preparer's seat, so the winner may name themselves
+	 *  and never the preparer where the preparer couldn't (design principle 9, "Who a step may be aimed
+	 *  at"; owner, 2026-12-19). A rumor's aim is an asset, and the preparer may aim it at their own. */
 	const liaisePartnerChoices = $derived(players.filter((p) => p.id !== plan.preparer_id));
+	const playerChoices = $derived(isLiaise || isCourtiers || isDuel ? liaisePartnerChoices : players);
 	const noPeerToBring = (p: Player) => liaisePeersOf(assets, p.id).length === 0;
 	// Why a liaison can only be kept, when it can: mirrors the server's mdLiaiseReaimAllowed.
 	const NOT_RESOLVING_REASON = 'This liaison can be re-aimed once it is resolving; until then it can only be kept.';
@@ -67,14 +73,19 @@
 		}
 		return null;
 	});
-	const unavailablePartners = $derived(isLiaise ? liaisePartnerChoices.filter(noPeerToBring) : []);
+	const unavailablePartners = $derived(isLiaise || isCourtiers ? liaisePartnerChoices.filter(noPeerToBring) : []);
 	const retargetPeers = $derived(isLiaise && retargetPlayerID != null ? liaisePeersOf(assets, retargetPlayerID) : []);
 
 	// Filter the asset picker by the currently-chosen target player. If no
 	// player is chosen the asset list is hidden (re-aiming to a null player
 	// means clearing the target entirely).
+	// An exchange angles for one of the player's peers; a duel has no asset in its aim.
 	const retargetCandidateAssets = $derived(
-		retargetPlayerID == null ? [] : assets.filter((a) => a.owner_id === retargetPlayerID && !a.is_destroyed),
+		retargetPlayerID == null
+			? []
+			: assets.filter(
+					(a) => a.owner_id === retargetPlayerID && !a.is_destroyed && (!isCourtiers || a.asset_type === 'peer'),
+				),
 	);
 
 	// A picked card can leave (destroyed, or moved to someone else), and what is sent is what the
@@ -146,9 +157,9 @@
 	{#if retargetError}<ErrorText message={retargetError} variant="panel" />{/if}
 	<FormField label={isLiaise ? 'Who they meet' : 'Target player'}>
 		<PlayerChips
-			players={isLiaise ? liaisePartnerChoices : players}
+			players={playerChoices}
 			isActive={(p) => retargetPlayerID === p.id}
-			isDisabled={isLiaise ? noPeerToBring : undefined}
+			isDisabled={isLiaise || isCourtiers ? noPeerToBring : undefined}
 			onSelect={selectRetargetPlayer}
 		/>
 	</FormField>
@@ -163,7 +174,9 @@
 	{/if}
 	{#each unavailablePartners as p (p.id)}
 		<p class="choices-note muted">
-			<PlayerName player={p} /> is unavailable: they have no peer left to bring to the meeting.
+			<PlayerName player={p} /> is unavailable: they have no peer left to {isCourtiers
+				? 'angle for'
+				: 'bring to the meeting'}.
 		</p>
 	{/each}
 
@@ -179,7 +192,7 @@
 				onSelect={(id) => (retargetPeerID = id)}
 			/>
 		{/if}
-	{:else if retargetPlayerID != null}
+	{:else if retargetPlayerID != null && !isDuel}
 		<CardPicker
 			label="Target asset (optional)"
 			items={retargetCandidateAssets}
