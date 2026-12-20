@@ -55,6 +55,16 @@ about the demand.
 - **Docs this makes stale**, to update in the same PR: `docs/style/components/log-marks.md` (the hand's
   colour), `docs/style/colour.md` (red's jobs) and any style page that describes the demand's prose block.
 
+**Order with two older items that edit the same files.**
+- `next/exchange-courtiers-waits-on-target-with-no-peers.md` changes who Exchange Courtiers' opening step waits
+  on (`ResolvingWaitees`, `frontend/src/lib/waitingOn.ts`), and names the Make Demands stand-in there. It goes
+  first, whatever its `order` says. If it has not merged when this starts, do it here, and delete its file: the who-line's red words then
+  have the right player to follow.
+- `next/plan-reads-another-plans-roll-as-none.md` changes which roll a plan's panel and step heading read
+  (`PlanPanel.svelte`, `lib/plans/stepLabel.ts`). The finished line sits between the preparation line and the
+  roll's line, and the who-line is that step heading, so the two would edit the same code. Don't run them at
+  once.
+
 **Look at** every seat at 375px. The draft is between the Make Demands winner and the plan's preparer, two
 options each, so the choices and the assets each sit with one of those two: there is never a stand-in and a
 separate keeper who isn't the preparer. The splits to shoot are the Make Demands winner holding the choices

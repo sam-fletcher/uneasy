@@ -10,7 +10,8 @@ and so lights the Rumors dot again for everyone else. To decide for truths:
 - **Who.** Leaning settled: an edit would be for typos and grammar, so it
   belongs to whoever typed the truth (owner, 2026-12-13), and each truth stores
   them. Truths declared before that was stored have the preparer, even where a
-  Make Demands stand-in typed one.
+  Make Demands stand-in typed one. Design principle 10 (2026-12-19) leans the
+  same way: the stand-in who types a truth is the one declaring it.
 - **What it posts.** A line like the rumor's ("X edited a truth to …"), or
   nothing.
 - **The dot.** Draw a new revision, so the table is told a truth changed, or
