@@ -165,12 +165,20 @@ func reminderState(row dbgen.ListPlayerActivityByGameRow) model.ReminderState {
 	}
 }
 
-// reminderDueAt is non-nil only in the ReminderScheduled case, so the client
-// never has to decide whether a due time it can see is meaningful. It is the
-// time the push will really go: one that falls in the player's night waits for
-// their morning.
+// reminderDueAt is the time the next push about this wait will really go, for
+// the two states with one coming: scheduled, and reminded with a reminder still
+// queued (owner, 2026-12-20: the line shows both). It is nil otherwise, so the
+// client never has to decide whether a due time it can see is meaningful. A
+// muted reminded wait is never reminded, so it promises no next time; an
+// exhausted wait keeps a stale due_at that nothing will ever send. One that falls
+// in the player's night waits for their morning. Limit: a muted scheduled wait
+// still gets its due time for now, though no reminder will go (see
+// docs/work/questions/muted-wait-scheduled-line.md).
 func reminderDueAt(row dbgen.ListPlayerActivityByGameRow) *time.Time {
-	if reminderState(row) != model.ReminderScheduled {
+	state := reminderState(row)
+	pending := state == model.ReminderScheduled ||
+		(state == model.ReminderReminded && !row.ReminderMuted)
+	if !pending {
 		return nil
 	}
 	due := afterQuietHours(row.ReminderDueAt.Time, loadZone(row.TimeZone))
@@ -178,6 +186,7 @@ func reminderDueAt(row dbgen.ListPlayerActivityByGameRow) *time.Time {
 }
 
 // reminderSentAt is when the last push went, for the two states that say so.
+// A muted wait still reports it: the line still dates the last notification.
 func reminderSentAt(row dbgen.ListPlayerActivityByGameRow) *time.Time {
 	if state := reminderState(row); state != model.ReminderReminded && state != model.ReminderExhausted {
 		return nil

@@ -106,7 +106,7 @@ WHERE id = sqlc.arg(player_id)
 -- Everything the Retinue header's presence and reminder lines need, for the
 -- whole table, in one round trip.
 --
--- reminder_due_at, reminder_step and reminder_sent_at come from
+-- reminder_due_at, reminder_step, reminder_sent_at and reminder_muted come from
 -- pending_notifications, whose rows exist ONLY for players ComputeWaitState
 -- currently names AND whose account has notifications on
 -- (handler/push_notifications.go) — so a NULL here is not "no reminder ever",
@@ -132,7 +132,8 @@ SELECT
   ) AS has_push_device,
   pn.due_at AS reminder_due_at,
   pn.step AS reminder_step,
-  pn.last_sent_at AS reminder_sent_at
+  pn.last_sent_at AS reminder_sent_at,
+  COALESCE(pn.muted, FALSE) AS reminder_muted
 FROM players p
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN pending_notifications pn ON pn.player_id = p.id

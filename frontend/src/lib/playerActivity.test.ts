@@ -55,7 +55,7 @@ describe('lastActiveLabel', () => {
 });
 
 describe('reminderLine', () => {
-	const line = (reminder: ReminderState, over: { reminderDueAt?: string; lastSentAt?: string } = {}) =>
+	const line = (reminder: ReminderState, over: { reminderDueAt?: string | null; lastSentAt?: string } = {}) =>
 		reminderLine({ reminder, reminderDueAt: over.reminderDueAt ?? null, lastSentAt: over.lastSentAt ?? null }, NOW);
 
 	it('flags reminders-off as unreachable and names the remedy', () => {
@@ -76,6 +76,24 @@ describe('reminderLine', () => {
 		expect(line('reminded', { lastSentAt: ago(20 * MINUTE) })?.text).toBe('Notified recently');
 		expect(line('reminded', { lastSentAt: ago(30 * HOUR) })?.text).toBe('Notified yesterday');
 		expect(line('reminded', { lastSentAt: ago(3 * DAY) })?.text).toBe('Notified 3 days ago');
+	});
+
+	it('adds the next reminder once one is queued, after the last notification', () => {
+		expect(line('reminded', { lastSentAt: ago(8 * HOUR), reminderDueAt: ahead(4 * HOUR) })).toEqual({
+			text: 'Notified 8h ago · next reminder in ~4h',
+			unreachable: false,
+			bell: true,
+		});
+	});
+
+	it('says "next reminder shortly" when the queued time has passed but the ticker has not sent it', () => {
+		expect(line('reminded', { lastSentAt: ago(8 * HOUR), reminderDueAt: ago(10 * MINUTE) })?.text).toBe(
+			'Notified 8h ago · next reminder shortly',
+		);
+	});
+
+	it('never says "next reminder shortly" without a due time: null is not a time', () => {
+		expect(line('reminded', { lastSentAt: ago(8 * HOUR), reminderDueAt: null })?.text).toBe('Notified 8h ago');
 	});
 
 	it('says the last reminder has gone, when, and that a person has to reach them now', () => {

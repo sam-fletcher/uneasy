@@ -267,12 +267,32 @@ func TestGetGameState_ReportsRemindedThenExhausted(t *testing.T) {
 	}
 
 	set(1)
+	// The next reminder is queued four hours out, as the ladder leaves it after
+	// a send: the line shows it beside the last notification (owner, 2026-12-20).
+	_, err = h.pool.Exec(ctx,
+		`UPDATE pending_notifications SET due_at = now() + interval '4 hours' WHERE player_id = $1`, waitee.ID)
+	require.NoError(t, err)
 	got := h.activityFromState(1)[waitee.ID]
 	assert.Equal(t, model.ReminderReminded, got.Reminder)
 	require.NotNil(t, got.LastSentAt)
 	assert.WithinDuration(t, time.Now().Add(-48*time.Hour), *got.LastSentAt, time.Minute)
-	assert.Nil(t, got.ReminderDueAt)
+	if assert.NotNil(t, got.ReminderDueAt, "a reminded wait with a reminder queued must name it") {
+		assert.WithinDuration(t, time.Now().Add(4*time.Hour), *got.ReminderDueAt, time.Minute)
+	}
 
+	// A muted wait is never reminded, so the same wait promises no next time,
+	// though it still dates its last notification.
+	_, err = h.pool.Exec(ctx, `UPDATE pending_notifications SET muted = TRUE WHERE player_id = $1`, waitee.ID)
+	require.NoError(t, err)
+	got = h.activityFromState(1)[waitee.ID]
+	assert.Equal(t, model.ReminderReminded, got.Reminder)
+	assert.Nil(t, got.ReminderDueAt, "a muted wait must not promise a next reminder")
+	assert.NotNil(t, got.LastSentAt)
+
+	// Unmute before the exhausted step, so its nil check cannot pass because of
+	// the mute rather than because the wait is exhausted.
+	_, err = h.pool.Exec(ctx, `UPDATE pending_notifications SET muted = FALSE WHERE player_id = $1`, waitee.ID)
+	require.NoError(t, err)
 	set(reminderSteps)
 	got = h.activityFromState(1)[waitee.ID]
 	assert.Equal(t, model.ReminderExhausted, got.Reminder)

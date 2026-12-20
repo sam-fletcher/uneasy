@@ -97,8 +97,13 @@ export function reminderLine(
 			};
 		}
 		case 'reminded': {
+			// The last notification, then the next reminder when one is queued
+			// (owner, 2026-12-20). A null due time is no time at all: it must not
+			// reach duePhrase, which would say "next reminder shortly".
 			const sent = sentPhrase(input.lastSentAt, now);
-			return sent ? { text: `Notified ${sent}`, unreachable: false, bell: true } : null;
+			if (!sent) return null;
+			const next = input.reminderDueAt ? ` · next reminder ${duePhrase(input.reminderDueAt, now)}` : '';
+			return { text: `Notified ${sent}${next}`, unreachable: false, bell: true };
 		}
 		case 'scheduled':
 			return { text: `Reminder due ${duePhrase(input.reminderDueAt, now)}`, unreachable: false };
