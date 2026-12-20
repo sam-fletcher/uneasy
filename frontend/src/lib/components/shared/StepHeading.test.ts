@@ -128,6 +128,15 @@ describe('StepHeading', () => {
 			expect(out).toContain('demand-hand');
 		});
 
+		it("keeps a space between the hand, the words and the name (Svelte trims a space at an element's edge)", () => {
+			const out = draw({ who: [{ player: alice, demandedFrom: ravi }] });
+			const words = out
+				.replace(/<!--[\s\S]*?-->/g, '')
+				.replace(/<[^>]+>/g, '')
+				.replace(/\s+/g, ' ');
+			expect(words).toContain('demanded from ravi');
+		});
+
 		it('says "demanded from you" on the preparer\'s own screen', () => {
 			const out = draw({ who: [{ player: alice, demandedFrom: 'you' }] });
 			expect(text(out)).toContain('Waiting on alice demanded from you');

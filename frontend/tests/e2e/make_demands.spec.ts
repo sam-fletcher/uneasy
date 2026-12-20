@@ -366,7 +366,8 @@ test('control leverage: "leverage none" is offered to the winner alone and is a 
 	await expect(none).toBeEnabled();
 	await expect(bob.getByText('Leveraging none is a real move: it can guarantee the roll fails.')).toBeVisible();
 	for (const p of [alice, carol]) {
-		await expect(p.getByText("bob controls leverage of alice's assets on this plan's roll.")).toBeVisible();
+		// The demand is one finished line (DemandLine), not prose in the step.
+		await expect(p.getByText(/bob's\s+demand:\s+.*sets\s+alice's\s+leverage/)).toBeVisible();
 		await expect(p.getByRole('button', { name: 'Leverage none — let the roll fail' })).toHaveCount(0);
 	}
 
@@ -533,10 +534,11 @@ test("control leverage against a plan with no roll of the preparer's own is a du
 	await H.completeDemand(f);
 	await H.startTarget(f);
 
-	// Everyone is told, in the banner, that the option had no effect here. Match a
-	// shorter substring so copy edits to the tail of the line don't break this.
+	// Everyone sees the demand's finished line, which leaves out the draw that does nothing here
+	// (leverage control, on a duel with no roll of the preparer's own).
 	for (const p of [alice, bob, carol]) {
-		await expect(p.getByText('drew leverage control, but Propose Duel has no roll of its own')).toBeVisible();
+		await expect(p.getByText(/bob's\s+demand:/)).toBeVisible();
+		await expect(p.getByText(/bob's\s+demand:\s+.*leverage/)).toHaveCount(0);
 	}
 	// Nobody waits on the winner (there is no roll to leverage on), so bob sees the first waiting
 	// player's screen as a copy, and the banner above has already said the option drew a dud
@@ -601,9 +603,8 @@ test('keep or change target: the winner is asked either way, the roll waits on t
 
 	// Wait state: the table is told the roll waits on bob; only bob is asked.
 	for (const p of [alice, carol]) {
-		await expect(
-			p.getByText('bob decides whether this plan keeps or changes its target, and the roll waits until they say.'),
-		).toBeVisible();
+		// A line that doesn't fit is cut and is a button, named by the whole line.
+		await expect(p.getByRole('button', { name: /bob's\s+demand:\s+.*chooses\s+the\s+target/ })).toBeVisible();
 		await expect(p.getByRole('button', { name: 'Re-aim this plan' })).toHaveCount(0);
 		await expect(p.getByRole('button', { name: 'Keep the current target' })).toHaveCount(0);
 	}
@@ -615,7 +616,10 @@ test('keep or change target: the winner is asked either way, the roll waits on t
 	await expect(bob.getByRole('button', { name: 'Keep the current target' })).toBeEnabled();
 
 	// Bob re-aims through the form: a different player, then one of their assets.
-	await bob.locator('.demand-form', { hasText: "This plan's target" }).getByRole('button', { name: 'carol' }).click();
+	await bob
+		.locator('.demand-form', { hasText: 'Keep or change the target' })
+		.getByRole('button', { name: 'carol' })
+		.click();
 	await bob.locator('.card', { hasText: "carol's holding" }).getByRole('checkbox').click();
 	await bob.getByRole('button', { name: 'Re-aim this plan' }).click();
 
@@ -686,19 +690,21 @@ test("perform steps: the roll stays the preparer's, then the winner takes over t
 	const { alice, bob, carol } = await H.openPages(browser, f);
 
 	// Everyone sees the demand in effect.
-	for (const p of [alice, bob, carol]) await expect(p.getByText('Demand from bob')).toBeVisible();
-	// The winner is told they act in the preparer's place. The others see the winner's own screen as a
-	// copy (round 16), in the winner's words.
-	await expect(bob.getByText('You will pick the make or mar options for alice once alice has rolled.')).toBeVisible();
+	for (const p of [alice, bob, carol])
+		await expect(p.getByText(/bob's\s+demand:\s+bob\s+makes\s+alice's\s+choices/)).toBeVisible();
+	// The who-line says the winner acts in the preparer's place ("demanded from alice", "from you" on
+	// alice's own screen); no sentence in the step does.
 	for (const [p, who] of [
 		[alice, 'alice'],
 		[carol, 'carol'],
 	] as const) {
-		await expect(p.getByText('You will pick the make or mar options for alice once alice has rolled.')).toBeVisible();
 		await expectWaitingOn(p, ['bob'], who);
 	}
+	await expect(alice.locator('.who-demanded')).toContainText('demanded from you');
+	await expect(carol.locator('.who-demanded')).toContainText('demanded from alice');
+	await expect(bob.locator('.who-demanded')).toContainText('demanded from alice');
 	await expectWaitingOn(bob, ['bob'], 'bob');
-	await expectHeading(carol, 'Waiting on bob. Choose the options');
+	await expectHeading(carol, 'Waiting on bob demanded from alice. Choose the options');
 	await expect(carol.getByRole('button', { name: 'Apply choices' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
 
 	// Only bob can act: alice, though it is her plan, is refused.
@@ -735,7 +741,7 @@ test('perform steps: the preparer sees the picker greyed out, with a wait line i
 	const f = await H.seedMD({ target: 'seek_answers' });
 	await performStepsOpen(f);
 	const { alice } = await H.openPages(browser, f);
-	await expectHeading(alice, 'Waiting on bob. Choose the options');
+	await expectHeading(alice, 'Waiting on bob demanded from you. Choose the options');
 	await expect(alice.getByRole('button', { name: 'Apply choices' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
 });
 
@@ -777,7 +783,7 @@ test('perform steps: the banner does not promise spoils from a plan that awards 
 	await performStepsOpen(f);
 	const { alice, bob, carol } = await H.openPages(browser, f);
 	for (const p of [alice, bob, carol]) {
-		await expect(p.getByText('Demand from bob')).toBeVisible();
+		await expect(p.getByText(/bob's\s+demand:/)).toBeVisible();
 		await expect(p.getByText('Any assets this plan would have given alice go to bob instead.')).toHaveCount(0);
 	}
 });

@@ -247,6 +247,33 @@ describe('ResolvingCard', () => {
 		expect(html).not.toContain('aria-expanded');
 	});
 
+	it("draws the demand's line after the preparation line and before the roll's, and only with a demand", () => {
+		const demand = {
+			id: 11,
+			plan_type: 'make_demands',
+			status: 'resolved',
+			result: 'make',
+			preparer_id: 2,
+			targeted_plan_id: 9,
+			resolution_data: JSON.stringify({
+				make_demands: {
+					draft_choices: [
+						{ option: 'perform_steps', player_id: 2 },
+						{ option: 'keep_assets', player_id: 1 },
+						{ option: 'control_leverage', player_id: 1 },
+						{ option: 'keep_or_change_target', player_id: 1 },
+					],
+				},
+			}),
+		} as unknown as Plan;
+		const withRoll = frame({ plans: [plan(), demand], roll: snippet('<p>THE ROLL</p>') });
+		const html = plain(card({}, withRoll));
+		expect(html).toContain("bob's demand: bob makes alice's choices");
+		expect(html.indexOf('alice prepared')).toBeLessThan(html.indexOf("bob's demand"));
+		expect(html.indexOf("bob's demand")).toBeLessThan(html.indexOf('THE ROLL'));
+		expect(plain(card({}, frame({ plans: [plan()] })))).not.toContain('demand');
+	});
+
 	it("quotes the preparer's note as a second finished line", () => {
 		const html = card({ plan: plan({ preparation_notes: 'Who holds the holdfast?' }) });
 		expect(plain(html)).toContain('alice: “Who holds the holdfast?”');

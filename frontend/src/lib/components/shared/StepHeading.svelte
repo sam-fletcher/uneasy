@@ -69,7 +69,7 @@
      the next line and never splits it. `tail` is the comma or "and" that follows, kept inside the
      piece so it can't start a line. -->
 {#snippet demandedWords(from: DemandedFrom, tail?: Snippet)}<span class="who-demanded">
-		<DemandHandMark size={14} /><span class="demanded-words"> demanded from </span>{#if from === 'you'}<span
+		<DemandHandMark size={14} />{' '}<span class="demanded-words">demanded from</span>{' '}{#if from === 'you'}<span
 				class="demanded-words"
 			>
 				you

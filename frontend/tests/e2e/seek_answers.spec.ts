@@ -860,6 +860,6 @@ test('seek answers under perform_steps: the preparer sees the picker greyed out,
 	await H.call(f.api.alice, 'post', `/api/rolls/${cast.roll.id}/skip-vote`);
 	await H.call(f.api.alice, 'post', '/api/dev/force-roll', { roll_id: cast.roll.id, result: 2 });
 	const { alice } = await H.openPages(browser, f);
-	await expectHeading(alice, 'Waiting on bob. Choose the options');
+	await expectHeading(alice, 'Waiting on bob demanded from you. Choose the options');
 	await expect(alice.getByRole('button', { name: 'Apply choices' })).toBeDisabled(); // drawn greyed out, not dropped (round 16)
 });

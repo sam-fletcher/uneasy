@@ -304,6 +304,23 @@ describe("war's lines", () => {
 	});
 });
 
+describe("a demand's lines", () => {
+	// The demand's hand is red wherever it appears, as war's helmet is: it brings its own colour
+	// (DemandHandMark), so the gold an important line gives its other marks never reaches it.
+	it('wear the hand, on a plain line and on an important one', () => {
+		const lines = [
+			post({ system_code: 'demand.resolved', severity: 50, body: 'plain demand line' }),
+			post({ system_code: 'demand.resolved', severity: 75, body: 'important demand line' }),
+			post({ system_code: 'asset.created', severity: 50, body: 'Ash created a thing.' }),
+		];
+		const body = renderChat(lines);
+		expect(body.match(/class="demand-hand/g)?.length).toBe(2);
+		// The important line's own mark slot holds the hand, which is not painted by the slot's colour.
+		const important = body.match(/class="log[^"]*\bimportant\b[^>]*>[\s\S]*?important demand line/)?.[0] ?? '';
+		expect(important).toContain('demand-hand');
+	});
+});
+
 describe("an asset line's mark", () => {
 	// The asset family wears the asset's own type icon; a refresh wears the die; a
 	// taking keeps the crossed swords. The crest is gone from every line.
