@@ -30,4 +30,5 @@ Read them all before any design call; then, for the case in front of you:
 - The app could do something the physical table can't, or skip something it does → [7. The table is the reference implementation](7-the-table-is-the-reference-implementation.md)
 - A stored reference (an asset, a player) that may have changed by the time it's used → [8. A reference is a sketch too: re-aim the dead, leave the living alone](8-a-reference-is-a-sketch-too-re-aim-the-dead-leave-the-living-alone.md)
 - Someone choosing for another player's plan (a Make Demands stand-in) → [9. A stand-in makes the choices; the plan stays the preparer's](9-a-stand-in-makes-the-choices-the-plan-stays-the-preparers.md)
+- Writing a sentence in a step: an instruction, a fact about whose something is, or a record; when "you" may be used → [10. "You" is the reader](10-you-is-the-reader.md)
 - A case no principle settles yet → [Open tensions](open-tensions.md)
