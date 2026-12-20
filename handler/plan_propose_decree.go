@@ -624,13 +624,21 @@ func (pdHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 	// demand took it (set-addendum, like enact-law, runs through actsForPreparer).
 	if !pd.AddendumPlaced {
 		if pd.SignatoryID != nil && *pd.SignatoryID == plan.PreparerID {
-			return markStandIn(model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{stepActor}}, plan, stepActor), true
+			return markStandIn(
+				model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{stepActor}},
+				plan,
+				stepActor,
+			), true
 		}
 		return signatory()
 	}
 	// Addendum placed: the preparer's slot enacts the law (which auto-completes
 	// the plan).
-	return markStandIn(model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{stepActor}}, plan, stepActor), true
+	return markStandIn(
+		model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{stepActor}},
+		plan,
+		stepActor,
+	), true
 }
 
 func (pdHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {

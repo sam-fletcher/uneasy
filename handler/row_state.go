@@ -775,7 +775,12 @@ func diceRollGate(ctx context.Context, q *dbgen.Queries, roll *dbgen.DiceRoll) (
 // on their choice. Only while the choice is owed: once made the winner is an ordinary
 // participant and takes the roll's order again. The order is decided here and nowhere else;
 // the client takes the acting set as given.
-func demandChoosersFirst(ctx context.Context, q *dbgen.Queries, roll *dbgen.DiceRoll, rs model.RowState) model.RowState {
+func demandChoosersFirst(
+	ctx context.Context,
+	q *dbgen.Queries,
+	roll *dbgen.DiceRoll,
+	rs model.RowState,
+) model.RowState {
 	if roll.PlanID == nil || len(rs.ActingPlayerIDs) < 1 {
 		return rs
 	}

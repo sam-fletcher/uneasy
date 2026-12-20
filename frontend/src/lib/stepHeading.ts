@@ -24,7 +24,11 @@ import type { Waitee, WaitingOnState } from '#lib/waitingOn.js';
 /** One name on the who-line: a player (drawn in their colour, with their shape) or
  *  plain words (a lobby's "1 more player to join", or "someone" for a player the
  *  roster can't find). */
-export type WhoPart = { player: Player } | { text: string };
+export type WhoPart = { player: Player; demandedFrom?: DemandedFrom } | { text: string };
+
+/** Whom a demand is from, as the who-line says it: "you" on the preparer's own screen (design
+ *  principle 10: "you" is the reader), otherwise the preparer's own name. */
+export type DemandedFrom = Player | 'you';
 
 export interface StepHeading {
 	/** The step alone, capitalised ("Aid or interfere"). Empty when the state has no
@@ -32,6 +36,10 @@ export interface StepHeading {
 	label: string;
 	/** The viewer is one of the people the game is waiting on. */
 	yours: boolean;
+	/** The viewer is acting under a Make Demands draw: the preparer it is demanded from, drawn as the
+	 *  red "demanded from you / ravi" after "Your move". The server says who acts under a demand
+	 *  (`RowState.demanded_player_ids`); this only carries it. */
+	yoursDemandedFrom?: DemandedFrom;
 	/** The viewer is not, and the game waits on a player: so what they see of the open
 	 *  step is a copy of that player's screen, drawn faded (`data-watching`, app.css).
 	 *  It is derived from the same waitees as `yours` and the who-line, so the grey and
@@ -74,6 +82,12 @@ export function whileYouWaitHeading(label: string): StepHeading {
 		more: false,
 		whileYouWait: true,
 	};
+}
+
+function demandedFromFor(id: number | undefined, viewerID: number | null, players: Player[]): DemandedFrom | null {
+	if (id == null) return null;
+	if (id === viewerID) return 'you';
+	return players.find((x) => x.id === id) ?? null;
 }
 
 /** At most this many PLAYERS are named; the rest become "and others". */
@@ -131,7 +145,8 @@ export function stepHeading(
 	for (const w of waitees as Waitee[]) {
 		if (w.kind !== 'player' || w.playerID === currentPlayerID) continue;
 		const p = players.find((x) => x.id === w.playerID);
-		owed.push(p ? { player: p } : { text: 'someone' });
+		const from = demandedFromFor(w.demandedFrom, currentPlayerID, players);
+		owed.push(p ? { player: p, ...(from ? { demandedFrom: from } : {}) } : { text: 'someone' });
 	}
 	const cap = yours ? MAX_NAMED_WITH_YOURS : MAX_NAMED;
 	const more = owed.length > cap;
@@ -147,5 +162,8 @@ export function stepHeading(
 	const watching = !yours && waitees.some((w) => w.kind === 'player');
 	const first = waitees.find((w) => w.kind === 'player');
 	const copyOf = watching && first?.kind === 'player' ? first.playerID : null;
-	return { label, yours, watching, copyOf, who, more };
+	const mine = waitees.find((w) => w.kind === 'player' && w.playerID === currentPlayerID);
+	const yoursDemandedFrom =
+		mine?.kind === 'player' ? demandedFromFor(mine.demandedFrom, currentPlayerID, players) : null;
+	return { label, yours, watching, copyOf, who, more, ...(yoursDemandedFrom ? { yoursDemandedFrom } : {}) };
 }

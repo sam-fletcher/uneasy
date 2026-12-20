@@ -20,7 +20,8 @@ the other direction: no mark character may be baked back into a Go body string.
 **Sizing.** The mark box is owned by the caller's `.log-mark` span, not the
 component: `width/height: 16px`, `align-self: center`, `flex-shrink: 0`,
 `color: var(--color-text-faint)` — overridden to `--color-accent` on
-`.log.important`; war's barbute brings its own red (`BarbuteMark`). Centre, **not
+`.log.important`; war's barbute (`BarbuteMark`) and the demand's hand (`DemandHandMark`) bring
+their own red and keep it on an important line. Centre, **not
 baseline**: a geometric mark centres, a letterform sits on the baseline.
 `line-height` is never set anywhere in the chain, so it resolves to `normal` and
 Spectral's own `hhea` metrics (ascender 1059 + descender 463 over 1000 upm) decide

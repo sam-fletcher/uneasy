@@ -982,7 +982,11 @@ func (chHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 		// "Wrap the scene" is a step too, so the Make Demands winner is still the one owed once
 		// the budget is spent (completion is theirs here, not the preparer's).
 		if winner := chStandInWrapper(ctx, q, plan); winner != 0 && resData.ChoicesCommitted() {
-			return markStandIn(model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{winner}}, plan, winner), true
+			return markStandIn(
+				model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{winner}},
+				plan,
+				winner,
+			), true
 		}
 		return model.RowState{}, false
 	}
@@ -1005,7 +1009,11 @@ func (chHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 	if len(pending) == 0 {
 		// Every player has chosen; wrapping the scene is all that is left.
 		if winner := chStandInWrapper(ctx, q, plan); winner != 0 {
-			return markStandIn(model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{winner}}, plan, winner), true
+			return markStandIn(
+				model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{winner}},
+				plan,
+				winner,
+			), true
 		}
 		return model.RowState{}, false
 	}

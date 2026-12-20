@@ -729,7 +729,11 @@ func (hfHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 	// Nothing outstanding → whoever acts for the host may now end the event.
 	if len(waiters) == 0 {
 		waiters = []int64{stepActor}
-		return markStandIn(model.RowState{Kind: model.RowStateAwaitFestivityGuestTurn, ActingPlayerIDs: waiters}, plan, stepActor), true
+		return markStandIn(
+			model.RowState{Kind: model.RowStateAwaitFestivityGuestTurn, ActingPlayerIDs: waiters},
+			plan,
+			stepActor,
+		), true
 	}
 	return model.RowState{Kind: model.RowStateAwaitFestivityGuestTurn, ActingPlayerIDs: waiters}, true
 }

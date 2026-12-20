@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import TargetPlanDemandOverlay from './TargetPlanDemandOverlay.svelte';
 import { ACTIVE_ROLL_KEY } from './activeRollContext';
-import { text as htmlText } from '#lib/testing/html.js';
 
 // The overlay's forms must show only where the server's routes would act on
 // them: not to the plan's own preparer (no hand-off), and not once the target's
@@ -111,12 +110,6 @@ describe('TargetPlanDemandOverlay forms', () => {
 		expect(body).toContain(KEEP);
 	});
 
-	it('stops saying the roll waits once the winner has settled', () => {
-		const body = overlay({ viewer: 3, retargetFinalized: true });
-		expect(body).not.toContain('the roll waits until they say');
-		expect(overlay({ viewer: 3 })).toContain('the roll waits until they say');
-	});
-
 	it('replaces the leverage picker with a note once the decision is in (book p.67)', () => {
 		const body = overlay({ viewer: BOB, resolution: '{"demand_leverage_finalized":true}' });
 		expect(body).toContain('Your leverage decision is in');
@@ -158,7 +151,6 @@ describe('TargetPlanDemandOverlay forms', () => {
 			expect(winner).toContain(KEEP);
 			expect(winner).toContain('the plan waits on you before its first step');
 			expect(winner).not.toContain('the roll waits');
-			expect(overlay({ viewer: 3, targetType: t, noRoll: true })).toContain('the plan waits until they say');
 		}
 	});
 
@@ -204,25 +196,20 @@ describe('TargetPlanDemandOverlay forms', () => {
 			const body = overlay({ viewer: BOB, targetType: t });
 			expect(body).not.toContain(KEEP);
 			expect(body).not.toContain('the roll waits');
-			expect(body).toContain('had no effect here');
 		}
 	});
 });
 
-describe('TargetPlanDemandOverlay keep_assets banner', () => {
-	it('promises spoils from a plan that awards assets', () => {
-		expect(
-			overlay({ viewer: 3 })
-				.replace(/<!--[\s\S]*?-->/g, '')
-				.replace(/<[^>]+>/g, '')
-				.replace(/\s+/g, ' '),
-		).toContain('go to bob instead');
-	});
-
-	it.each(['seek_answers', 'chronicle_histories'])('does not on %s, which awards none', (t) => {
-		const body = overlay({ viewer: 3, targetType: t });
-		expect(body).toContain('Demand from');
-		expect(body).not.toContain('go to bob instead');
+// The demand's words are one finished line (DemandLine, tested beside it); no step carries them.
+describe('TargetPlanDemandOverlay carries no demand prose', () => {
+	it.each(['spread_rumors', 'seek_answers', 'chronicle_histories', 'propose_duel'])('on %s', (t) => {
+		for (const viewer of [ALICE, BOB, 3]) {
+			const body = plain(overlay({ viewer, targetType: t, noRoll: t === 'propose_duel' }));
+			expect(body).not.toContain('Demand from');
+			expect(body).not.toContain('go to bob instead');
+			expect(body).not.toContain('had no effect here');
+			expect(body).not.toContain('waits until they say');
+		}
 	});
 });
 
@@ -337,119 +324,3 @@ describe('TargetPlanDemandOverlay liaison re-aim', () => {
 // picker (`performStepsWording`). The names in the sentence are PlayerNames, so the markup is pinned.
 // The fixture is four seated players: alice prepares the duel's target plan, bob is the Make
 // Demands winner, carol is the duel's target (not the winner), dan is a bystander.
-describe('TargetPlanDemandOverlay perform-steps banner', () => {
-	const text = (html: string) => htmlText(html, { tags: '', trim: false });
-	const CAROL = 3;
-	const DAN = 4;
-	const four = [
-		{ id: ALICE, display_name: 'alice' },
-		{ id: BOB, display_name: 'bob' },
-		{ id: CAROL, display_name: 'carol' },
-		{ id: DAN, display_name: 'dan' },
-	] as never;
-
-	/** A PlayerName's markup for `name`: the span the component emits, with SSR's hydration comments inside it. */
-	const PN = (name: string) => `<span class="player-name"[^>]*>(?:<!--[^>]*-->)*${name}(?:<!--[^>]*-->)*</span>`;
-	/** The preparer's name in the duel sentence ("in <alice>’s place, once the duel’s roll…"), through PlayerName. */
-	const placePinned = (html: string) =>
-		expect(html).toMatch(new RegExp(`${PN('alice')}(?:<!--[^>]*-->)*’s place, once the duel’s roll`));
-	/** The Make Demands winner as the subject in the third person ("<bob> will choose…"), through PlayerName. */
-	const subjectPinned = (html: string) => expect(html).toMatch(new RegExp(`${PN('bob')}(?:<!--[^>]*-->)* will `));
-
-	function banner(viewer: number, targetType: string): string {
-		const target = {
-			id: 10,
-			plan_type: targetType,
-			status: 'resolving',
-			preparer_id: ALICE,
-			target_player_id: CAROL,
-			target_asset_id: null,
-			resolution_data: '{}',
-		};
-		const demand = {
-			id: 11,
-			plan_type: 'make_demands',
-			status: 'resolved',
-			result: 'make',
-			preparer_id: BOB,
-			targeted_plan_id: 10,
-			resolution_data: JSON.stringify({
-				make_demands: {
-					draft_choices: [
-						{ option: 'control_leverage', player_id: BOB },
-						{ option: 'keep_or_change_target', player_id: ALICE },
-						{ option: 'keep_assets', player_id: ALICE },
-						{ option: 'perform_steps', player_id: BOB },
-					],
-				},
-			}),
-		};
-		return render(TargetPlanDemandOverlay, {
-			props: {
-				plan: target as never,
-				plans: [target, demand] as never,
-				players: four,
-				assets: [],
-				currentPlayerID: viewer,
-				onPlansChanged: () => {},
-			},
-			context: new Map([[ACTIVE_ROLL_KEY, () => null]]),
-		}).body;
-	}
-
-	const DUEL_BY_BOB =
-		'bob will choose which staked assets a make takes, in alice’s place, once the duel’s roll has landed. ' +
-		'alice still stakes and plays the bouts. A mar’s choice stays with the plan’s own target.';
-
-	it('tells the Make Demands winner of a duel what they choose, in the second person', () => {
-		const html = banner(BOB, 'propose_duel');
-		expect(text(html)).toContain(
-			'You will choose which staked assets a make takes, in alice’s place, once the duel’s roll has landed. ' +
-				'alice still stakes and plays the bouts. A mar’s choice stays with the plan’s own target.',
-		);
-		placePinned(html);
-		expect(text(html)).not.toContain('bob will choose');
-	});
-
-	it('tells the preparer the same, in the third person, and never "you"', () => {
-		const html = banner(ALICE, 'propose_duel');
-		expect(text(html)).toContain(DUEL_BY_BOB);
-		expect(text(html)).not.toContain('You will');
-		subjectPinned(html);
-		placePinned(html);
-	});
-
-	it("tells the duel's target the same, in the third person, with both names through PlayerName", () => {
-		const html = banner(CAROL, 'propose_duel');
-		expect(text(html)).toContain(DUEL_BY_BOB);
-		subjectPinned(html);
-		placePinned(html);
-	});
-
-	it('tells a seated bystander the same, in the third person', () => {
-		const html = banner(DAN, 'propose_duel');
-		expect(text(html)).toContain(DUEL_BY_BOB);
-		expect(text(html)).not.toContain('You will');
-		subjectPinned(html);
-		placePinned(html);
-	});
-
-	it('gives another plan type its generic line, to the Make Demands winner and to a bystander', () => {
-		expect(text(banner(BOB, 'spread_propaganda'))).toContain(
-			'You will pick the make or mar options for alice once alice has rolled.',
-		);
-		expect(text(banner(DAN, 'spread_propaganda'))).toContain(
-			'bob will pick the make or mar options for alice once alice has rolled.',
-		);
-	});
-
-	it('never says "winner" or "make/mar choices" in the banner', () => {
-		for (const t of ['propose_duel', 'spread_propaganda']) {
-			for (const viewer of [ALICE, BOB, CAROL, DAN]) {
-				const body = text(banner(viewer, t));
-				expect(body).not.toMatch(/\bwinner\b/i);
-				expect(body).not.toContain('make/mar choices');
-			}
-		}
-	});
-});

@@ -309,7 +309,11 @@ func (saHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 		actor = winner
 	}
 	if actor != plan.PreparerID && saActorStillOwes(plan, &resData) {
-		return markStandIn(model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{actor}}, plan, actor), true
+		return markStandIn(
+			model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{actor}},
+			plan,
+			actor,
+		), true
 	}
 	return model.RowState{}, false
 }

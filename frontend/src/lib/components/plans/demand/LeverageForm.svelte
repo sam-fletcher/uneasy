@@ -18,7 +18,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { demandLeverage, type Plan, type Player, type Asset } from '#lib/api/index.js';
-	import { PLAN_SHORT } from '../shared';
+	import { PLAN_SHORT, DEMAND_FORM_LABELS } from '../shared';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { OverlayScene } from './overlayScene';
@@ -78,7 +78,7 @@
 </script>
 
 <div class="demand-form">
-	<p class="choices-header">Leverage on the roll</p>
+	<p class="choices-header">{DEMAND_FORM_LABELS.control_leverage}</p>
 	{#if !scene.targetRolls}
 		<!-- D7: nothing of the preparer's to leverage into. The rules expect
 		     the four options to land unevenly, so name the dud instead of

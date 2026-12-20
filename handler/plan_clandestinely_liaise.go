@@ -340,7 +340,11 @@ func (clHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 	case game.LiaisePhaseTogetherAtLast:
 		// Moving the meeting on is the Make Demands winner's step, not the preparer's.
 		if standIn := clStandInAdvancer(ctx, q, plan); standIn != 0 {
-			return markStandIn(model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{standIn}}, plan, standIn), true
+			return markStandIn(
+				model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{standIn}},
+				plan,
+				standIn,
+			), true
 		}
 		return model.RowState{}, false
 	default:
@@ -380,7 +384,10 @@ func liaisePendingState(
 	if len(pending) == 0 {
 		return model.RowState{}, false
 	}
-	return markStandIn(model.RowState{Kind: model.RowStateLiaiseResolving, ActingPlayerIDs: pending}, plan, preparerSeat...), true
+	return markStandIn(
+		model.RowState{Kind: model.RowStateLiaiseResolving, ActingPlayerIDs: pending},
+		plan,
+		preparerSeat...), true
 }
 
 // liaiseRedelaySubmitters returns the set of participants who have submitted a

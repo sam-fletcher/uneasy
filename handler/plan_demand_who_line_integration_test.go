@@ -42,7 +42,11 @@ func TestRowState_OpenRoll_DemandChooserFirstThenOrdinaryOrder(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			h := newPlanLifecycle(t, 3)
-			plan, roll, preparerIdx, winnerIdx, thirdIdx := setupDemandPreRollWindow(t, h, game.DemandOptionControlLeverage)
+			plan, roll, preparerIdx, winnerIdx, thirdIdx := setupDemandPreRollWindow(
+				t,
+				h,
+				game.DemandOptionControlLeverage,
+			)
 			preparerID, winnerID, thirdID := h.tg.Players[preparerIdx].ID, h.tg.Players[winnerIdx].ID, h.tg.Players[thirdIdx].ID
 			if !thirdReady {
 				// Both others unready, so some name sorts ahead of the winner whatever the seating.

@@ -366,7 +366,11 @@ func (spHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 	if spCounterAwaitsInterfererShown(ctx, q, plan, &resData) {
 		if parent, parentData, err := spCounterParent(ctx, q, &resData); err == nil && parent != nil {
 			if actor := spOwedStepActor(ctx, q, parent, parentData); actor != 0 {
-				return markStandIn(model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{actor}}, parent, actor), true
+				return markStandIn(
+					model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{actor}},
+					parent,
+					actor,
+				), true
 			}
 		}
 	}
@@ -377,7 +381,11 @@ func (spHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 	if !owed {
 		return model.RowState{}, false
 	}
-	return markStandIn(model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{winner}}, plan, winner), true
+	return markStandIn(
+		model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{winner}},
+		plan,
+		winner,
+	), true
 }
 
 func (spHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {

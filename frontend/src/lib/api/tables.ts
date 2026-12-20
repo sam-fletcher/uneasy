@@ -75,6 +75,12 @@ export interface RowState {
 	 *  single- and multi-actor sub-phase gates. Read directly; there is no
 	 *  client-side preparer/focus proxy. Absent only for kinds with no actor. */
 	acting_player_ids?: number[] | null;
+	/** The part of `acting_player_ids` acting under a Make Demands draw: a stand-in in the
+	 *  preparer's seat, or the winner who still owes the demand's target or leverage choice.
+	 *  `demanded_from_id` is that plan's preparer. Set by the server where the substitution
+	 *  is made; the client only draws it. Absent when nobody acts under a demand. */
+	demanded_player_ids?: number[] | null;
+	demanded_from_id?: number | null;
 	/** The plan the row is about, for the table's title ("Row 6 · Seek Answers").
 	 *  Set on every main-event state, whatever its kind; absent when the row has
 	 *  no plan. Decided server-side (titlePlan), so the profile list's `plan_type`

@@ -32,6 +32,14 @@ in bright gold when the game waits on you (the nudge, so it takes the colour tha
 the heading itself stays deep gold), or faint **"Waiting on"** followed by each owed player's
 shape and name in their colour. At most two names, then "and others". When you are one of
 several owed it names one other, then "and others": **"Your move · also ◆ alice and others"**.
+**When the player a step waits on is acting under a Make Demands draw** (a stand-in doing the
+preparer's steps, or the winner who still owes the demand's target or leverage choice), a red
+hand and **"demanded from ravi"** ("demanded from you" on the preparer's own screen) follow
+that name, on "Your move" and "Waiting on" alike: **"Waiting on sol ☞ demanded from ravi, kit and
+others"**. The server says who (`demanded_player_ids` on the row state; the client only draws
+it), and the hand, the two words and the name are one nowrap piece (`.who-demanded`), so a line
+that doesn't fit wraps with all of it on the second line. On an open roll the winner who still
+owes the choice is named first.
 Under it, the heading is the step label alone: **"Aid or interfere"**. It reads aloud as
 "Waiting on alice and bob. The delay reveal." The rulings, with what lost: [Inside a
 step](../../decisions/screen-anatomy/inside-a-step.md) and [Tighter names and the title bar's
@@ -86,6 +94,13 @@ line; text being typed stays left-aligned in its field.
 What an open step is about goes in a quote (above); what it has settled goes in a finished line before
 the heading. So Make Demands'
 draft draws no line per pick: its cards say what is taken, and "N of 4 picked" keeps the count.
+
+**A demand against the plan is one finished line** (`demand/DemandLine`, drawn by `ResolvingCard` between the
+preparation line and the roll's), marked with the demand's red hand: "sol's demand: sol makes
+ravi's choices". It is a record, so third person on every screen. Open, it lists the four draws
+and who holds each ("N/A" for one that does nothing on this plan). No step repeats it in prose;
+the two forms the demand adds (the target and the leverage) are steps and open with their own
+step label as a sub-heading.
 
 **What was fixed at preparation is in the preparation line**, drawn by `ResolvingCard` with its
 `against` snippet: "bob prepared Make Demands against alice's Seek Answers (row 5)". It is a

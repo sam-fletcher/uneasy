@@ -25,7 +25,6 @@
 	import '#lib/components/shared/actionButton.css';
 	import { useActiveRoll } from './activeRollContext';
 	import { overlayScene } from './overlayScene';
-	import DemandBanner from './DemandBanner.svelte';
 	import RetargetForm from './RetargetForm.svelte';
 	import LeverageForm from './LeverageForm.svelte';
 
@@ -81,8 +80,6 @@
 
 {#if scene.demand && scene.draftComplete}
 	<div class="step-groups">
-		<DemandBanner {plan} {players} {scene} />
-
 		<!-- ── Retarget picker ─────────────────────────────────────────── -->
 		{#if scene.showRetargetForm}
 			<RetargetForm {plan} {players} {assets} {scene} {onPlansChanged} />

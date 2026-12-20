@@ -99,6 +99,7 @@
 	import VoiceToggle from '#lib/components/chat/VoiceToggle.svelte';
 	import SpanHeader from '#lib/components/chat/SpanHeader.svelte';
 	import BarbuteMark from '#lib/components/shared/BarbuteMark.svelte';
+	import DemandHandMark from '#lib/components/shared/DemandHandMark.svelte';
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import FlagGlyph from '#lib/components/FlagGlyph.svelte';
 	import SendGlyph from '#lib/components/SendGlyph.svelte';
@@ -1350,6 +1351,9 @@
 		<span class="log-mark" aria-hidden="true">
 			{#if family === 'war'}
 				<BarbuteMark />
+			{:else if family === 'demand'}
+				<!-- The hand stays red on an important line too, where the other marks turn gold. -->
+				<DemandHandMark />
 			{:else if family === 'no_asset'}
 				<NoAssetGlyph size={16} />
 			{:else if family === 'asset'}

@@ -211,7 +211,10 @@ player colour with a shape, so the screen still works for colour-blind
 players.
 
 - **red** (`--color-danger`, `--color-danger-muted`): things lost or at risk
-  (errors, at-risk assets, Mar, torn marks, the "never" tone), and war.
+  (errors, at-risk assets, Mar, torn marks, the "never" tone), war, and a demand: its hand
+  (`DemandHandMark`, drawn like war's barbute) and the who-line's "demanded from …", wherever
+  they appear, including on an important line in the Events log, where the line's other marks
+  turn gold and the hand stays red.
 - **orange** (`--color-warning*`, `--color-leveraged`): caution. Two jobs, two
   names: `--color-warning-border` for a border, and `--color-warning` for text
   and for the brighter step a warning border takes when its element is

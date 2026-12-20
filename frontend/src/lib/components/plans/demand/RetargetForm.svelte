@@ -10,7 +10,7 @@
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { demandRetarget, type Plan, type Player, type Asset } from '#lib/api/index.js';
 	import { parseLiaiseData } from '#lib/plans/resolutionData/liaise.js';
-	import { liaisePeersOf } from '../shared';
+	import { liaisePeersOf, DEMAND_FORM_LABELS } from '../shared';
 	import PlayerChips from '../PlayerChips.svelte';
 	import CardPicker from '../CardPicker.svelte';
 	import FormField from '../FormField.svelte';
@@ -128,7 +128,7 @@
 </script>
 
 <div class="demand-form">
-	<p class="choices-header">This plan's target</p>
+	<p class="choices-header">{DEMAND_FORM_LABELS.keep_or_change_target}</p>
 	{#if scene.retargetFinalized}
 		<p class="choices-note">
 			You've settled where this plan is aimed{scene.retargetHoldsRoll ? ' — the roll is no longer held for you' : ''}.

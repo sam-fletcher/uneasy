@@ -29,6 +29,7 @@
 	import { useStepFrame } from './shared/stepFrame';
 	import { useHeadingSlot } from './shared/headingSlot';
 	import FinishedStep from './shared/FinishedStep.svelte';
+	import DemandLine from './demand/DemandLine.svelte';
 	import LogMark from '../LogMark.svelte';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
@@ -108,6 +109,9 @@
 		{/if}
 
 		{#if finished}{@render finished()}{/if}
+
+		<!-- The demand against this plan: one finished line, between what was prepared and the roll. -->
+		{#if f}<DemandLine {plan} plans={f.plans ?? []} {players} />{/if}
 
 		{#if f?.roll}{@render f.roll()}{/if}
 	</div>

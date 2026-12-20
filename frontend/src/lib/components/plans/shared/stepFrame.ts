@@ -13,9 +13,12 @@
 // draws the heading and the roll.
 
 import { getContext, setContext, type Snippet } from 'svelte';
+import type { Plan } from '#lib/api/index.js';
 import type { StepHeading } from '#lib/stepHeading.js';
 
 export interface StepFrame {
+	/** Every plan in the game, for the finished line a demand leaves (plans/demand/DemandLine). */
+	plans?: Plan[];
 	/** The roll as a step, or null when no roll is on the table. The card draws
 	 *  it after its finished lines (open or finished: it knows which). */
 	roll: Snippet | null;

@@ -17,7 +17,16 @@ import { FESTIVITY_LABEL } from '#lib/plans/stepLabels/host_festivity.js';
 import { BATTLE_COST_LABEL, DELAY_REVEAL_LABEL } from '#lib/plans/stepLabels/make_war.js';
 
 /** A single party the game is waiting on. */
-export type Waitee = { kind: 'player'; playerID: number } | { kind: 'everyone' } | { kind: 'label'; text: string };
+export type Waitee =
+	| {
+			kind: 'player';
+			playerID: number;
+			/** Set when this player acts under a Make Demands draw (the server says so,
+			 *  `RowState.demanded_player_ids`): the preparer it is demanded from. */
+			demandedFrom?: number;
+	  }
+	| { kind: 'everyone' }
+	| { kind: 'label'; text: string };
 
 /** Who the game is waiting on, and for what. `stepLabel` is the step alone, the
  *  open step's heading under its who-line ("Your move", "Waiting on otto"): a
@@ -53,7 +62,8 @@ export interface MainEventWaitingOnInput {
 	currentPlayerID?: number | null;
 }
 
-const player = (playerID: number): Waitee => ({ kind: 'player', playerID });
+const player = (playerID: number, demandedFrom?: number): Waitee =>
+	demandedFrom == null ? { kind: 'player', playerID } : { kind: 'player', playerID, demandedFrom };
 
 /** The phrase the row's plan gives for its open step, or null when the plan can't
  *  say (no plan named or loaded, or a moment the plan has no step for). The plan
@@ -118,7 +128,10 @@ export function mainEventWaitingOn(input: MainEventWaitingOnInput): WaitingOnSta
 	// decision-maker(s) from persisted state for every actor-naming kind —
 	// including the generic plan_resolving case (the preparer) — so the bar
 	// never guesses or mis-attributes.
-	const actingWaitees = (): Waitee[] => (rowState?.acting_player_ids ?? []).map(player);
+	const demanded = rowState?.demanded_player_ids ?? [];
+	const demandedFrom = rowState?.demanded_from_id ?? undefined;
+	const actingWaitees = (): Waitee[] =>
+		(rowState?.acting_player_ids ?? []).map((id) => player(id, demanded.includes(id) ? demandedFrom : undefined));
 
 	switch (rowState?.kind) {
 		case 'await_dice_roll':
