@@ -319,7 +319,7 @@ type RowState struct {
 
 	// DemandedPlayerIDs is the part of ActingPlayerIDs acting under a Make Demands
 	// draw: a stand-in doing the preparer's steps (in the preparer's seat, not one of
-	// their own) or the winner who still owes the demand's target or leverage choice.
+	// their own) or the Make Demands winner who still owes the demand's target or leverage choice.
 	// DemandedFromID is that plan's preparer, whom the who-line says it is demanded
 	// from. Both are set where the substitution is made (markStandIn in
 	// handler/demands.go, the choosers in planResolvingGate and diceRollGate), never

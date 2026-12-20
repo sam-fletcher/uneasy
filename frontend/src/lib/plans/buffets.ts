@@ -184,9 +184,9 @@ export { TARGET_SLOT, DEMANDER_SLOT };
 /**
  * What a Make Demands winner who takes "perform the steps" does in the target plan's
  * preparer's place. This is the one source for both the option picker's line (imperative,
- * the Make Demands winner unnamed) and the target's banner (the Make Demands winner in front: "You will …" or
+ * the Make Demands winner unnamed) and the stand-in step sentences (the Make Demands winner in front: "You will …" or
  * "Cyril will …"). `lead` has no subject and no full stop; `notes` are whole sentences that
- * follow it. Both use `TARGET_SLOT` for the preparer, so the banner can keep their name as a
+ * follow it. Both use `TARGET_SLOT` for the preparer, so the sentence can keep their name as a
  * `PlayerName`. "will" takes the base form for either person, so nothing is conjugated.
  *
  * Duel: the stakes and the bouts come before the duel's roll, so the preparer still makes them, and the

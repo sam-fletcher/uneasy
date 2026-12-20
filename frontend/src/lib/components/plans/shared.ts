@@ -345,6 +345,13 @@ export function activeDemandAgainst(plan: Plan, allPlans: Plan[]): Plan | null {
 	return null;
 }
 
+/** The step label each Make Demands form opens with (its sub-heading), and which the roll's notice
+ *  names. One definition, so the notice points at the words the form actually shows. */
+export const DEMAND_FORM_LABELS = {
+	control_leverage: 'Leverage on the roll',
+	keep_or_change_target: 'Keep or change the target',
+} as const satisfies Partial<Record<DemandOption, string>>;
+
 /**
  * The Make Demands decisions `viewerID` still owes before this plan's open roll can
  * resolve: control_leverage (how many of the preparer's assets go onto the roll) and
@@ -356,13 +363,6 @@ export function activeDemandAgainst(plan: Plan, allPlans: Plan[]): Plan | null {
  * Mirrors `pendingDemandRollBlockers` in handler/demands.go, which is the authority:
  * the plans whose aim settles before their first step (a duel, a liaison) hold no roll.
  */
-/** The step label each Make Demands form opens with (its sub-heading), and which the roll's notice
- *  names. One definition, so the notice points at the words the form actually shows. */
-export const DEMAND_FORM_LABELS = {
-	control_leverage: 'Leverage on the roll',
-	keep_or_change_target: 'Keep or change the target',
-} as const satisfies Partial<Record<DemandOption, string>>;
-
 export function heldRollDecisions(plan: Plan, allPlans: Plan[], viewerID: number | null): DemandOption[] {
 	if (viewerID == null || viewerID === plan.preparer_id) return [];
 	const demand = activeDemandAgainst(plan, allPlans);

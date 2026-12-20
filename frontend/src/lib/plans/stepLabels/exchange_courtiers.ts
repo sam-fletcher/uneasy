@@ -23,7 +23,7 @@ export const exchangeCourtiersStepLabel: StepLabelFn = ({ plan, roll, acting }) 
 			// names them, not the target, and the step is their roll.
 			if (ec.fair_trade_asset_id == null) {
 				const targetActs = plan.target_player_id != null && acting.includes(plan.target_player_id);
-				return acting.length === 0 || targetActs ? 'propose a fair trade' : 'decline the trade and roll';
+				return acting.length === 0 || targetActs ? 'propose a fair trade' : 'proceed to the dice roll';
 			}
 			return ec.fair_trade_accepted == null ? 'accept or decline the trade' : null;
 		case 'roll':

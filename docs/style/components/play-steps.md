@@ -33,12 +33,12 @@ the heading itself stays deep gold), or faint **"Waiting on"** followed by each 
 shape and name in their colour. At most two names, then "and others". When you are one of
 several owed it names one other, then "and others": **"Your move · also ◆ alice and others"**.
 **When the player a step waits on is acting under a Make Demands draw** (a stand-in doing the
-preparer's steps, or the winner who still owes the demand's target or leverage choice), a red
+preparer's steps, or the Make Demands winner who still owes the demand's target or leverage choice), a red
 hand and **"demanded from ravi"** ("demanded from you" on the preparer's own screen) follow
 that name, on "Your move" and "Waiting on" alike: **"Waiting on sol ☞ demanded from ravi, kit and
 others"**. The server says who (`demanded_player_ids` on the row state; the client only draws
 it), and the hand, the two words and the name are one nowrap piece (`.who-demanded`), so a line
-that doesn't fit wraps with all of it on the second line. On an open roll the winner who still
+that doesn't fit wraps with all of it on the second line. On an open roll the Make Demands winner who still
 owes the choice is named first.
 Under it, the heading is the step label alone: **"Aid or interfere"**. It reads aloud as
 "Waiting on alice and bob. The delay reveal." The rulings, with what lost: [Inside a

@@ -541,7 +541,7 @@ test("control leverage against a plan with no roll of the preparer's own is a du
 		await expect(p.getByText(/bob's\s+demand:\s+.*leverage/)).toHaveCount(0);
 	}
 	// Nobody waits on the winner (there is no roll to leverage on), so bob sees the first waiting
-	// player's screen as a copy, and the banner above has already said the option drew a dud
+	// player's screen as a copy, and the finished line above has already said the option drew a dud
 	// (round 16: no screen of his own). No "leverage none" button either way.
 	await expect(bob.getByRole('button', { name: 'Leverage none — let the roll fail' })).toHaveCount(0);
 	// The server agrees, with a specific refusal rather than a failure.
@@ -605,6 +605,12 @@ test('keep or change target: the winner is asked either way, the roll waits on t
 	for (const p of [alice, carol]) {
 		// A line that doesn't fit is cut and is a button, named by the whole line.
 		await expect(p.getByRole('button', { name: /bob's\s+demand:\s+.*chooses\s+the\s+target/ })).toBeVisible();
+		// The who-line names the chooser with the demand's words: demanded from the plan's preparer
+		// (alice, "you" on her own screen).
+		await expectHeading(
+			p,
+			p === alice ? /^Waiting\s+on\s+bob\s+demanded\s+from\s+you\./ : /^Waiting\s+on\s+bob\s+demanded\s+from\s+alice\./,
+		);
 		await expect(p.getByRole('button', { name: 'Re-aim this plan' })).toHaveCount(0);
 		await expect(p.getByRole('button', { name: 'Keep the current target' })).toHaveCount(0);
 	}
