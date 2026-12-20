@@ -1107,7 +1107,7 @@ func (ecHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 		// on them (generic), not the target. A Make Demands perform-steps winner
 		// takes that decision over, and the preparer is refused it, so name them.
 		if winner := performStepsWinnerShown(ctx, q, plan); winner != 0 && winner != plan.PreparerID {
-			return model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{winner}}, true
+			return markStandIn(model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{winner}}, plan, winner), true
 		}
 		return model.RowState{}, false
 	case gamepkg.ECPhaseMessyBreak:

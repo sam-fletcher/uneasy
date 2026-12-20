@@ -78,6 +78,27 @@ func performStepsWinnerShown(ctx context.Context, q *dbgen.Queries, plan *dbgen.
 	return winner
 }
 
+// markStandIn records on a row state which of the players it waits on hold the preparer's seat
+// under a Make Demands draw (RowState.DemandedPlayerIDs): each holder that is not the preparer
+// themselves and is among the acting players. Called where a plan's waitees swap the preparer
+// for the stand-in or choice-holder, because that is where it is known; a player acting in a
+// seat of their own (the target, the partner) is never passed. Holders that aren't acting are
+// ignored, so a caller may pass the holder of a seat that has already been filled.
+func markStandIn(rs model.RowState, plan *dbgen.Plan, holders ...int64) model.RowState {
+	for _, h := range holders {
+		if h == 0 || h == plan.PreparerID || !slices.Contains(rs.ActingPlayerIDs, h) ||
+			slices.Contains(rs.DemandedPlayerIDs, h) {
+			continue
+		}
+		rs.DemandedPlayerIDs = append(rs.DemandedPlayerIDs, h)
+	}
+	if len(rs.DemandedPlayerIDs) > 0 {
+		from := plan.PreparerID
+		rs.DemandedFromID = &from
+	}
+	return rs
+}
+
 // pendingPerformStepsChooser returns the "perform_steps" demand winner who owes
 // the make/mar choice on a plan targeted by a made Make Demands, while that
 // choice is still outstanding — and ok=false otherwise.

@@ -712,10 +712,10 @@ func (hfHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 	// one step owed and names whoever plays the host's part alone: guests can't
 	// roll, opt out, insist or challenge meanwhile (hfRefuseMarOwed).
 	if state.HostMarsOwed() > 0 {
-		return model.RowState{
+		return markStandIn(model.RowState{
 			Kind:            model.RowStateAwaitFestivityGuestTurn,
 			ActingPlayerIDs: []int64{stepActor},
-		}, true
+		}, plan, stepActor), true
 	}
 	// Everyone with an outstanding obligation: unchosen guests, then successful
 	// guests still holding a mar to inflict. Earned makes are optional, so they
@@ -729,6 +729,7 @@ func (hfHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 	// Nothing outstanding → whoever acts for the host may now end the event.
 	if len(waiters) == 0 {
 		waiters = []int64{stepActor}
+		return markStandIn(model.RowState{Kind: model.RowStateAwaitFestivityGuestTurn, ActingPlayerIDs: waiters}, plan, stepActor), true
 	}
 	return model.RowState{Kind: model.RowStateAwaitFestivityGuestTurn, ActingPlayerIDs: waiters}, true
 }

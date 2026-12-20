@@ -317,6 +317,18 @@ type RowState struct {
 	// client-side preparer/focus proxy. Nil only for kinds with no actor to name.
 	ActingPlayerIDs []int64 `json:"acting_player_ids,omitempty"`
 
+	// DemandedPlayerIDs is the part of ActingPlayerIDs acting under a Make Demands
+	// draw: a stand-in doing the preparer's steps (in the preparer's seat, not one of
+	// their own) or the winner who still owes the demand's target or leverage choice.
+	// DemandedFromID is that plan's preparer, whom the who-line says it is demanded
+	// from. Both are set where the substitution is made (markStandIn in
+	// handler/demands.go, the choosers in planResolvingGate and diceRollGate), never
+	// inferred from the acting list: a player can hold two seats, one of them the
+	// preparer's. Absent when nobody acts under a demand, so a client that predates
+	// them draws the who-line it always did.
+	DemandedPlayerIDs []int64 `json:"demanded_player_ids,omitempty"`
+	DemandedFromID    *int64  `json:"demanded_from_id,omitempty"`
+
 	// TitlePlanType is the type of the plan the row is about, which the table's
 	// title names ("Row 6 · Seek Answers"). Set on every main-event state, whatever
 	// its Kind, and nil when the row has no plan. Decided once, server-side, from
