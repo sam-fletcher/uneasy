@@ -170,15 +170,15 @@ export function seekScene(ctx: PlanContext, plan: Plan, known: (assetID: number)
 		};
 	}
 	// Reveal-secret targets another player's asset ("ask a player to show you the
-	// underside of a specific one of their assets") — never the preparer's own.
-	// The preparer (the only player who ever picks reveal targets) sees assets
-	// that still hold a secret THEY can't read, since revealing one they already
-	// know fully is a no-op. That filter is viewer-scoped via the shared lookup,
-	// so a read-only observer can't reproduce it — which secrets the preparer
-	// knows is confidential. For the greyed mirror we fall back to public
-	// existence (any secret at all), identical for every viewer; the lists differ
-	// only for an asset the preparer already knows fully, which is rare and
-	// harmless to show greyed.
+	// underside of a specific one of their assets"), never the preparer's own: the
+	// preparer's character can't ask themselves, whoever chooses (design principle 9,
+	// "Who a step may be aimed at"). The preparer's own list also leaves out assets they
+	// already read in full, so they don't waste the pick: a courtesy. Anyone else, a Make
+	// Demands stand-in included, gets every asset with a secret, since wasting the
+	// preparer's pick is a legitimate move for them. Only a secret's text is hidden
+	// (principle 5); who reads which secret is public, and the server tells the stand-in
+	// which assets the preparer already reads in full (getSeekRevealMarks), which
+	// RevealSecret.svelte marks. A read-only copy falls back to existence alone.
 	const revealableAssets = assets.filter(
 		(a) =>
 			!a.is_destroyed &&

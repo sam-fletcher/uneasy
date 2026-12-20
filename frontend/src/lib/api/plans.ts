@@ -1024,6 +1024,13 @@ export function getLiaiseLookMarks(planID: number): Promise<LiaiseLookMarks> {
 	return apiFetch(`/plans/${planID}/liaise-look-marks`);
 }
 
+/** Seek Answers — which assets the preparer's seat already reads in full, asked by whoever fills that
+ *  seat (a Make Demands perform-steps winner) while a reveal pick is owed. Same shape and the same rule
+ *  as the Liaise marks: one yes/no per asset, no text, no count. */
+export function getSeekRevealMarks(planID: number): Promise<LiaiseLookMarks> {
+	return apiFetch(`/plans/${planID}/seek-reveal-marks`);
+}
+
 /** List a game's active wars, plus any ended war that still has an open
  * surrender claim (that claim keeps the row blocked). Used by the turn
  * indicator to flag rows blocked on cost-of-battle payments or claims. */
