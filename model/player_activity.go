@@ -28,7 +28,9 @@ const (
 
 	// ReminderReminded — a push has been sent about this wait (a ladder reminder,
 	// or a chat ping, which can come before any reminder), and more reminders are
-	// still to come. LastSentAt carries when the last push of either kind went.
+	// still to come. LastSentAt carries when the last push of either kind went;
+	// ReminderDueAt, when set, when the next reminder goes (owner, 2026-12-20).
+	// A muted reminded wait is never reminded, so it carries no ReminderDueAt.
 	ReminderReminded ReminderState = "reminded"
 
 	// ReminderReady — the account has notifications on and at least one
@@ -73,8 +75,11 @@ type PlayerActivity struct {
 	LastActiveAt *time.Time `json:"last_active_at"`
 
 	Reminder ReminderState `json:"reminder"`
-	// ReminderDueAt is set only for ReminderScheduled, already moved past the
-	// player's quiet hours.
+	// ReminderDueAt is set for ReminderScheduled (when the reminder goes) and for
+	// ReminderReminded with a reminder still queued (when the next one goes). It
+	// is already moved past the player's quiet hours, and nil for every other state.
+	// Limit: a muted scheduled wait still serves its due time for now, though no
+	// reminder will go; see docs/work/questions/muted-wait-scheduled-line.md.
 	ReminderDueAt *time.Time `json:"reminder_due_at"`
 	// LastSentAt is when the last push for this wait went. Set for
 	// ReminderReminded, and for ReminderExhausted when it is known (a wait

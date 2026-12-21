@@ -147,6 +147,35 @@ func TestReminderDueAt_MovesPastQuietHours(t *testing.T) {
 	assert.Equal(t, time.Date(2026, 12, 15, 8, 0, 0, 0, time.UTC), got.UTC())
 }
 
+// A reminded wait serves the time of its next reminder (owner, 2026-12-20: the
+// line shows both the last notification and the next reminder), held past quiet
+// hours like a scheduled one.
+func TestReminderDueAt_ServedForRemindedWait(t *testing.T) {
+	london := "Europe/London"
+	row := dbgen.ListPlayerActivityByGameRow{
+		NotificationsOn: true, HasPushDevice: true, ReminderStep: stepTwo, TimeZone: &london,
+		ReminderDueAt:  ts(time.Date(2026, 12, 14, 23, 45, 0, 0, time.UTC)),
+		ReminderSentAt: ts(time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)),
+	}
+	require.Equal(t, model.ReminderReminded, reminderState(row))
+
+	got := reminderDueAt(row)
+
+	require.NotNil(t, got, "a reminded wait with a reminder queued must name its time")
+	assert.Equal(t, time.Date(2026, 12, 15, 8, 0, 0, 0, time.UTC), got.UTC())
+}
+
+// A muted wait is never reminded, so the line promises no next reminder for it.
+func TestReminderDueAt_NilForMutedRemindedWait(t *testing.T) {
+	row := dbgen.ListPlayerActivityByGameRow{
+		NotificationsOn: true, HasPushDevice: true, ReminderStep: stepTwo, ReminderMuted: true,
+		ReminderDueAt: ts(time.Now().Add(4 * time.Hour)), ReminderSentAt: ts(time.Now().Add(-8 * time.Hour)),
+	}
+	require.Equal(t, model.ReminderReminded, reminderState(row))
+	assert.Nil(t, reminderDueAt(row))
+	assert.NotNil(t, reminderSentAt(row), "a muted reminded wait still dates its last notification")
+}
+
 // "Last notified …" and "Notified …" both date from the last push that
 // went; a wait exhausted before send times were kept has none to give.
 func TestReminderSentAt_OnlyForRemindedAndExhausted(t *testing.T) {

@@ -777,7 +777,8 @@ export interface PlayerActivity {
 	player_id: number;
 	last_active_at: string | null;
 	reminder: ReminderState;
-	/** Set only when `reminder` is 'scheduled'. */
+	/** When the next push about this wait goes: set for 'scheduled', and for
+	 *  'reminded' while a reminder is still queued (not for a muted reminded wait). */
 	reminder_due_at: string | null;
 	/** When the last push about this wait (a reminder or a chat ping) was
 	 *  sent. Set for 'reminded', and for
