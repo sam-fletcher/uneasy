@@ -32,6 +32,6 @@ Thought through and deliberately not built. These aren't work items; pick one up
 - **Log out everywhere.** [ACCOUNTS_SPEC]
 - **A persistent "Finale plan unspent" chip:** revisit only if players spend the slot without registering it. [ENDGAME §7]
 - **A Shake-Up row jump** in the Public Record. [SHAKEUP_OVERHAUL]
-- **Notification extensions:** a scene nudge, per-plan copy. [NOTIFICATIONS] *2026-12-12:* per-game cadence was dropped and the "reminders are stopping" push became the ladder's fifth reminder (Notifications, "The reminder design").
+- **Notification extensions:** a scene nudge, per-plan copy. [NOTIFICATIONS] *2026-12-22:* the scene nudge is no longer needed, since a turn scene waits on the players in it ([Who the scene waits on](screen-anatomy/who-the-scene-waits-on.md)). *2026-12-12:* per-game cadence was dropped and the "reminders are stopping" push became the ladder's fifth reminder (Notifications, "The reminder design").
 - **A refused socket told from an outage** (owner, 2026-12-02, round 19). The server refuses the table's WebSocket with 401 (signed out) or 403 (not at the table), but the browser's WebSocket API reports both as a failed handshake, like an outage, so the connection warning says "Reconnecting…" forever. A sign-in prompt needs a hint from the server first (say, a plain HTTP check after a few failed handshakes). Signed-out players are rare (sessions last a year) and every other request would fail too. `ConnectionNotice.svelte`, `lib/ws.ts`, `handler/ws.go`.
 - **`/dev/styleguide`** and a primitive-usage report. [ADR-009]
