@@ -56,4 +56,5 @@ Paths starting `archive/` or `design/`, and a bracketed source such as `[PLANNIN
 - Showing Seek Answers' truths on the Public Record → [Seek Answers' truths join the Rumors tab (owner, 2026-12-13)](seek-answers-truths-join-the-rumors-tab.md)
 - Touching a Prologue claim's step order, step titles or opening sentence; a new asset's name placeholder; the headings and "?" on the Public Record's tabs; the Prologue's row; or any words saying what laws and rumors are, Help's included → [Laws and rumors explained (owner, 2026-12-15)](laws-and-rumors-explained.md)
 - Showing that a Make Demands winner has taken over part of someone else's plan: the demand's finished line, the who-line's red words, the red hand and its card → [A demand on someone else's plan (owner, 2026-12-19)](a-demand-on-someone-elses-plan.md)
+- Who a scene waits on, "Nothing to add", sitting out, the buttons to the chat, or ending the scene → [Who the scene waits on (owner, 2026-12-22)](who-the-scene-waits-on.md)
 - What these rulings left open: a one-line war entry cost, the animation pass → [Still open](still-open.md)
