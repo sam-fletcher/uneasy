@@ -327,20 +327,24 @@ func (clHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 		for _, ks := range ld.KeptSecrets {
 			submitted[ks.PlayerID] = true
 		}
-		return liaisePendingState(participants, submitted, holderOf)
+		return liaisePendingState(plan, participants, submitted, holderOf)
 	case game.LiaisePhaseThingsWeShare:
 		submitted := map[int64]bool{}
 		for _, id := range ld.ShareSubmitterIDs {
 			submitted[id] = true
 		}
-		return liaisePendingState(participants, submitted, holderOf)
+		return liaisePendingState(plan, participants, submitted, holderOf)
 	case game.LiaisePhaseWhenWillISeeYouAgain:
 		submitted := liaiseRedelaySubmitters(ctx, q, ld)
-		return liaisePendingState(participants, submitted, holderOf)
+		return liaisePendingState(plan, participants, submitted, holderOf)
 	case game.LiaisePhaseTogetherAtLast:
 		// Moving the meeting on is the Make Demands winner's step, not the preparer's.
 		if standIn := clStandInAdvancer(ctx, q, plan); standIn != 0 {
-			return model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{standIn}}, true
+			return markStandIn(
+				model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{standIn}},
+				plan,
+				standIn,
+			), true
 		}
 		return model.RowState{}, false
 	default:
@@ -354,24 +358,36 @@ func (clHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 // auto-advance the moment both seats are in (no preparer "Advance" click), so
 // when nobody is pending the row rides the generic plan_resolving case (returns
 // false) — the transient both-in state is never the table's resting state.
+//
+// A holder of the preparer's seat who is not the preparer is acting under the demand, and only
+// while that seat is the pending one: a Make Demands winner who is also the partner reads
+// "demanded from" for the preparer's seat and not once only the partner's own is owed.
 func liaisePendingState(
+	plan *dbgen.Plan,
 	participants []int64,
 	submitted map[int64]bool,
 	holderOf func(seat int64) int64,
 ) (model.RowState, bool) {
-	var pending []int64
+	var pending, preparerSeat []int64
 	for _, seat := range participants {
 		if submitted[seat] {
 			continue
 		}
-		if holder := holderOf(seat); !slices.Contains(pending, holder) {
+		holder := holderOf(seat)
+		if !slices.Contains(pending, holder) {
 			pending = append(pending, holder)
+		}
+		if seat == plan.PreparerID {
+			preparerSeat = append(preparerSeat, holder)
 		}
 	}
 	if len(pending) == 0 {
 		return model.RowState{}, false
 	}
-	return model.RowState{Kind: model.RowStateLiaiseResolving, ActingPlayerIDs: pending}, true
+	return markStandIn(
+		model.RowState{Kind: model.RowStateLiaiseResolving, ActingPlayerIDs: pending},
+		plan,
+		preparerSeat...), true
 }
 
 // liaiseRedelaySubmitters returns the set of participants who have submitted a

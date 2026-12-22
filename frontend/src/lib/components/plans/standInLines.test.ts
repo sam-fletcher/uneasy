@@ -11,8 +11,7 @@ import SeekAnswersPanel from './SeekAnswersPanel.svelte';
 import SpreadRumorsPanel from './SpreadRumorsPanel.svelte';
 import ProposeDecreePanel from './ProposeDecreePanel.svelte';
 import SpreadPropagandaPanel from './SpreadPropagandaPanel.svelte';
-import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
-import { ACTIVE_ROLL_KEY } from './demand/activeRollContext';
+import DemandLine from './demand/DemandLine.svelte';
 import { liaiseSeats, clStateOf } from './liaise/shared';
 import ShareHint from './liaise/ShareHint.svelte';
 import ThingsWeShare from './liaise/ThingsWeShare.svelte';
@@ -503,8 +502,10 @@ describe('Clandestinely Liaise, who receives the gift', () => {
 	});
 });
 
-describe("the demand overlay's banner", () => {
-	const banner = (seat: Seat) => {
+describe("the demand's finished line", () => {
+	// A record: it names who drew what, third person, the same on every screen (design principle 10).
+	// The fixture's demander (the keeper) holds only the assets here; the stand-in's draw is not theirs.
+	const line = () => {
 		const target = {
 			id: PLAN_ID,
 			plan_type: 'spread_propaganda',
@@ -513,25 +514,16 @@ describe("the demand overlay's banner", () => {
 			resolution_data: '{}',
 		};
 		return textOf(
-			render(TargetPlanDemandOverlay, {
-				props: {
-					plan: target as never,
-					plans: [target, ...withDemand(PLAN_ID)] as never,
-					players: PLAYERS as never,
-					assets: [],
-					currentPlayerID: seat,
-					onPlansChanged: () => {},
-				},
-				context: new Map([[ACTIVE_ROLL_KEY, () => null]]),
+			render(DemandLine, {
+				props: { plan: target as never, plans: [target, ...withDemand(PLAN_ID)] as never, players: PLAYERS as never },
 			}).body,
 		);
 	};
 
-	it.each(SEATS)('names the stand-in as who acts and the keeper as who receives (seat %i)', (seat) => {
-		const t = banner(seat);
-		expect(t).toContain(seat === SEAT.standIn ? 'You will' : `${NAME[SEAT.standIn]} will`);
-		expect(t).toContain(`go to ${NAME[SEAT.keeper]} instead`);
-		expect(t).not.toContain(`go to ${NAME[SEAT.standIn]} instead`);
+	it('says who made the demand and what they hold, with no "you"', () => {
+		const t = line();
+		expect(t).toContain(`${NAME[SEAT.keeper]}'s demand: ${NAME[SEAT.keeper]} keeps the assets`);
+		expect(t).not.toMatch(/\byou\b/i);
 	});
 });
 

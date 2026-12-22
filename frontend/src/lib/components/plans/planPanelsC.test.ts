@@ -1245,14 +1245,9 @@ describe('the Make Demands draft', () => {
 });
 
 describe('the demand overlay', () => {
-	// The overlay is a frame and the banner and two forms it holds; the rules are about what it
+	// The overlay is a frame and the two forms it holds; the rules are about what it
 	// draws, so its source is all four.
-	const OVERLAY = [
-		'demand/TargetPlanDemandOverlay.svelte',
-		'demand/DemandBanner.svelte',
-		'demand/RetargetForm.svelte',
-		'demand/LeverageForm.svelte',
-	];
+	const OVERLAY = ['demand/TargetPlanDemandOverlay.svelte', 'demand/RetargetForm.svelte', 'demand/LeverageForm.svelte'];
 	const overlaySource = OVERLAY.map(read).join('\n');
 	const overlayStyle = OVERLAY.map((f) => styleOf(read(f))).join('\n');
 	const css = declarations(overlayStyle);
@@ -1271,18 +1266,13 @@ describe('the demand overlay', () => {
 	];
 
 	it('is a group on the page: no box, no fill, no ink of its own', () => {
-		for (const sel of ['.demand-summary', '.demand-form']) {
+		for (const sel of ['.demand-form']) {
 			for (const forbidden of ['background', 'border', 'border-top', 'padding', 'color', 'box-shadow']) {
 				expect(declared(sel), `${sel} ${forbidden}`).not.toContain(forbidden);
 			}
 		}
 		// It was the app's one light panel; nothing on it is inked for a light ground.
 		expect(overlayStyle).not.toContain('--color-bg');
-	});
-
-	it('sets what the demand does as plain secondary text, with no colour of its own', () => {
-		const winners = css.filter((d) => d.selector === '.demand-winners');
-		expect(winners.find((d) => d.prop === 'color')?.value).toBe('var(--color-text-secondary)');
 	});
 
 	it('draws its buttons in the shared step row, the stacking one, and its groups in the shared gap', () => {

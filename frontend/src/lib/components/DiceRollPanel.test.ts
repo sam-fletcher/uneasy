@@ -198,6 +198,7 @@ function panel(
 		outcome?: 'make' | 'mar' | null;
 		heading?: StepHeading | null;
 		heldDecisions?: string[];
+		heldForms?: string[];
 		assets?: unknown[];
 		bankedDice?: unknown[];
 		copy?: boolean;
@@ -227,6 +228,7 @@ function panel(
 			players,
 			heading: over.heading ?? null,
 			heldDecisions: over.heldDecisions ?? [],
+			heldForms: over.heldForms ?? [],
 			copy: over.copy ?? false,
 		},
 	});
@@ -428,9 +430,9 @@ describe('DiceRollPanel for a Make Demands winner holding the roll', () => {
 	const held = ['how many of {p2}’s assets go onto the roll'];
 
 	it('shows the decision they owe in place of Ready and Pass', () => {
-		const html = panel({ currentPlayerID: 1, heldDecisions: held });
+		const html = panel({ currentPlayerID: 1, heldDecisions: held, heldForms: ['Leverage on the roll'] });
 		expect(plain(html)).toContain(
-			'The roll waits for your Make Demands choice: how many of wren’s assets go onto the roll. Make it in the Demand section; Ready comes after.',
+			'The roll waits for your Make Demands choice: how many of wren’s assets go onto the roll. Make it under “Leverage on the roll”; Ready comes after.',
 		);
 		expect(html).toMatch(coloured('wren'));
 		expect(html).not.toMatch(/action-btn primary/);

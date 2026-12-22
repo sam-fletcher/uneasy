@@ -41,7 +41,9 @@
   is only the ask.
 -->
 <script lang="ts">
-	import type { StepHeading } from '#lib/stepHeading.js';
+	import type { Snippet } from 'svelte';
+	import type { DemandedFrom, StepHeading } from '#lib/stepHeading.js';
+	import DemandHandMark from '#lib/components/shared/DemandHandMark.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import LedgerTurn from '#lib/components/shared/LedgerTurn.svelte';
 
@@ -53,26 +55,50 @@
 	// What the who-line reads as: it turns over when this changes, not when a name or a
 	// colour is redrawn.
 	const whoKey = (h: StepHeading) =>
-		JSON.stringify([h.yours, h.more, h.who.map((part) => ('player' in part ? part.player.id : part.text))]);
+		JSON.stringify([
+			h.yours,
+			h.more,
+			demandedKey(h.yoursDemandedFrom),
+			h.who.map((part) => ('player' in part ? [part.player.id, demandedKey(part.demandedFrom)] : part.text)),
+		]);
+	const demandedKey = (from?: DemandedFrom) => (from == null ? null : from === 'you' ? 'you' : from.id);
 </script>
+
+<!-- The red words after a name: the demand's hand, "demanded from" and whom (design principle 10:
+     "you" on the preparer's own screen). One nowrap piece, so a line that wraps moves all of it to
+     the next line and never splits it. `tail` is the comma or "and" that follows, kept inside the
+     piece so it can't start a line. -->
+{#snippet demandedWords(from: DemandedFrom, tail?: Snippet)}<span class="who-demanded">
+		<DemandHandMark size={14} />{' '}<span class="demanded-words">demanded from</span>{' '}{#if from === 'you'}<span
+				class="demanded-words"
+			>
+				you
+			</span>{:else}<PlayerName player={from} />{/if}{#if tail}{@render tail()}{/if}
+	</span>{/snippet}
 
 {#snippet whoWords(line: StepHeading)}{@const last = line.who.length - 1}{#if line.yours}<span class="who-you">
 			Your move
-		</span>{#if line.who.length > 0}{' '}<span class="who-faint" aria-hidden="true"> · </span>{' '}<span
+		</span>{#if line.yoursDemandedFrom}{' '}{@render demandedWords(
+				line.yoursDemandedFrom,
+			)}{/if}{#if line.who.length > 0}{' '}<span class="who-faint" aria-hidden="true"> · </span>{' '}<span
 				class="who-faint"
 			>
 				also
-			</span>{/if}{:else}<span class="who-faint"> Waiting on </span>{/if}{#each line.who as part, i (i)}{' '}<span
-			class="who-item"
-		>
-			{#if 'player' in part}<PlayerName player={part.player} label />{:else}<span class="who-faint">
-					{part.text}
-				</span>{/if}{#if i < last}{#if i + 1 === last && !line.more}{' '}<span class="who-faint">
+			</span>{/if}{:else}<span class="who-faint">
+			Waiting on
+		</span>{/if}{#each line.who as part, i (i)}{' '}{#snippet connector()}{#if i < last}{#if i + 1 === last && !line.more}{' '}<span
+						class="who-faint"
+					>
 						and
 					</span>{:else}<span class="who-faint">,</span>{/if}{:else if line.more}{' '}<span class="who-faint">
 					and others
-				</span>{/if}
-		</span>{/each}{/snippet}
+				</span>{/if}{/snippet}{#if 'player' in part && part.demandedFrom}<span class="who-name">
+				<PlayerName player={part.player} label />
+			</span>{' '}{@render demandedWords(part.demandedFrom, connector)}{:else}<span class="who-item">
+				{#if 'player' in part}<PlayerName player={part.player} label />{:else}<span class="who-faint">
+						{part.text}
+					</span>{/if}{@render connector()}
+			</span>{/if}{/each}{/snippet}
 
 {#snippet labelWords(label: string)}{label}{/snippet}
 
@@ -119,6 +145,22 @@
 	}
 	.who-faint {
 		color: var(--color-text-faint);
+	}
+	/* A name that carries the demand's words: the name is its own nowrap piece and the red words
+	   after it are another, so a line that doesn't fit moves "☞ demanded from ravi" down whole
+	   and leaves the name where it was. */
+	.who-name {
+		white-space: nowrap;
+	}
+	.who-demanded {
+		white-space: nowrap;
+		color: var(--color-danger);
+	}
+	.demanded-words {
+		color: var(--color-danger);
+	}
+	.who-demanded :global(.demand-hand) {
+		vertical-align: -2px;
 	}
 	/* A name and the comma or "and" after it stay on one line; the break falls between
 	   names, never before a comma. */

@@ -8,14 +8,11 @@
 // its inputs change, as the individual `$derived`s it replaces were.
 
 import type { DiceRoll, Plan } from '#lib/api/index.js';
-import { performStepsWording } from '#lib/plans/buffets.js';
 import {
 	activeDemandAgainst,
 	demandWinnersFromPlan,
-	planActors,
 	parseResolutionData,
 	targetHasPreparerRoll,
-	demandOptionInertReason,
 	targetIsRetargetable,
 	aimSettlesFirst,
 	demandAimLocked,
@@ -36,10 +33,6 @@ export function overlayScene(a: {
 
 	const amKeepOrChangeTargetWinner = currentPlayerID != null && winners.keep_or_change_target === currentPlayerID;
 	const amControlLeverageWinner = currentPlayerID != null && winners.control_leverage === currentPlayerID;
-	// Who makes the preparer's choices and who receives what they would gain: the one
-	// helper every panel uses, so this banner and the panels' own lines cannot disagree.
-	const actors = planActors(plan, plans);
-	const amDecider = currentPlayerID != null && actors.deciderID === currentPlayerID;
 
 	const draftComplete =
 		demand != null &&
@@ -100,18 +93,10 @@ export function overlayScene(a: {
 		// The route 409s with no open roll; a target with no roll of its own gets
 		// the "dud" note instead of a picker, so it needs none.
 		(!targetRolls || rollOpen);
-	// Seek Answers and Chronicle Histories give their preparer no assets, so
-	// there is nothing for the keep_assets winner to take.
-	const keepAssetsLive = demandOptionInertReason('keep_assets', plan.plan_type) == null;
-	// The perform-steps sentence, the same one the option picker reads (buffets.ts). Its
-	// preparer is named with PlayerName, and its subject is "You" or the Make Demands winner's name.
-	const stepsWording = performStepsWording(plan.plan_type);
 
 	return {
 		demand,
 		winners,
-		actors,
-		amDecider,
 		draftComplete,
 		targetRolls,
 		leverageFinalized,
@@ -123,8 +108,6 @@ export function overlayScene(a: {
 		aimClosed,
 		showRetargetForm,
 		showLeverageForm,
-		keepAssetsLive,
-		stepsWording,
 	};
 }
 

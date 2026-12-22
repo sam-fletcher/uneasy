@@ -222,10 +222,8 @@
 		{/if}
 
 		{#if aimSettler != null}
-			<p class="ft-prompt muted">
-				<PlayerName {players} id={aimSettler} />, the Make Demands winner, is settling who
-				<PlayerName {players} id={plan.preparer_id} /> duels. The duel starts once they have.
-			</p>
+			<!-- The Make Demands winner is settling who the preparer duels, before the first step: the
+			     who-line says it ("Waiting on sol ☞ demanded from ravi"), so no sentence does. -->
 		{:else if duelRes.phase === 'setup' || duelRes.phase === ''}
 			{@const viewerStakes = ctx.copy ? stakes.filter((s) => s.player_id === viewerOf(ctx)) : []}
 			<SetupPhase

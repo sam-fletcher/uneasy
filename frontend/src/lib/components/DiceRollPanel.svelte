@@ -79,6 +79,8 @@
 		 *  roll waits on them and the server refuses their Ready, so the button gives way
 		 *  to the decision. */
 		heldDecisions?: string[];
+		/** The sub-heading of the form each held decision is made in, in the same order. */
+		heldForms?: string[];
 		/** The open step's heading ("Your move" over "Aid or interfere"). Null where
 		 *  the surrounding screen already says it (Shake-Up). */
 		heading?: StepHeadingData | null;
@@ -101,6 +103,7 @@
 		players,
 		actorLeverageBlocked = false,
 		heldDecisions = [],
+		heldForms = [],
 		heading = null,
 		copy = false,
 	}: Props = $props();
@@ -730,7 +733,7 @@
 					     refuses their Ready until it is made, so there is no button to press. -->
 					<Notice tone="warning">
 						The roll waits for your Make Demands choice: <SlotText text={joinNames(heldDecisions)} {players} />. Make it
-						in the Demand section; Ready comes after.
+						under “{joinNames(heldForms)}”; Ready comes after.
 					</Notice>
 				{:else}
 					<div class="step-actions">

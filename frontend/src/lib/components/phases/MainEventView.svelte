@@ -37,7 +37,12 @@
 	import WarName from '#lib/components/plans/war/WarName.svelte';
 	import type { PlanContext } from '#lib/components/plans/types.js';
 	import { copyContext } from '#lib/plans/copyContext.js';
-	import { activeDemandAgainst, demandWinnersFromPlan, heldRollDecisions } from '#lib/components/plans/shared.js';
+	import {
+		activeDemandAgainst,
+		demandWinnersFromPlan,
+		heldRollDecisions,
+		DEMAND_FORM_LABELS,
+	} from '#lib/components/plans/shared.js';
 	import { playerSlot } from '#lib/slotText.js';
 	import { refreshAssets, listWars } from '#lib/api/index.js';
 	import type {
@@ -511,6 +516,15 @@
 		);
 	};
 	const heldDecisions = $derived(heldDecisionsFor(rollCopyOfID ?? currentPlayerID));
+	// The form each held decision is made in, by the sub-heading the form opens with.
+	const heldForms = $derived.by(() => {
+		const planID = activeRoll?.plan_id;
+		const targetPlan = planID == null ? null : plans.find((p) => p.id === planID);
+		if (!targetPlan || activeRoll?.outcome != null) return [];
+		return heldRollDecisions(targetPlan, plans, rollCopyOfID ?? currentPlayerID).map(
+			(option) => DEMAND_FORM_LABELS[option as keyof typeof DEMAND_FORM_LABELS],
+		);
+	});
 
 	/**
 	 * The make/mar outcome of a plan-linked roll, once resolved.
@@ -601,6 +615,7 @@
 				{players}
 				{actorLeverageBlocked}
 				{heldDecisions}
+				{heldForms}
 				heading={planHeading}
 			/>
 		</div>

@@ -621,18 +621,18 @@ func planResolvingGate(ctx context.Context, q *dbgen.Queries, plans []dbgen.Plan
 		// both are outstanding the roll's own AwaitDiceRoll gate (top of the chain)
 		// names them both anyway — both are seeded unready on it.
 		if chooser := pendingDemandRetargetChooserShown(ctx, q, plan); chooser != 0 {
-			return model.RowState{
+			return markStandIn(model.RowState{
 				Kind:            model.RowStateAwaitDemandRetarget,
 				PlanID:          &id,
 				ActingPlayerIDs: []int64{chooser},
-			}, true
+			}, plan, chooser), true
 		}
 		if chooser := pendingControlLeverageChooserShown(ctx, q, plan); chooser != 0 {
-			return model.RowState{
+			return markStandIn(model.RowState{
 				Kind:            model.RowStateAwaitDemandLeverage,
 				PlanID:          &id,
 				ActingPlayerIDs: []int64{chooser},
-			}, true
+			}, plan, chooser), true
 		}
 		if override, ok := planResolvingWaitees(ctx, q, plan); ok {
 			override.PlanID = &id
@@ -652,11 +652,11 @@ func planResolvingGate(ctx context.Context, q *dbgen.Queries, plans []dbgen.Plan
 		if chooser, ok := pendingPerformStepsChooser(ctx, q, plan); ok {
 			actor = chooser
 		}
-		return model.RowState{
+		return markStandIn(model.RowState{
 			Kind:            model.RowStatePlanResolving,
 			PlanID:          &id,
 			ActingPlayerIDs: []int64{actor},
-		}, true
+		}, plan, actor), true
 	}
 	return model.RowState{}, false
 }
@@ -760,11 +760,58 @@ func diceRollGate(ctx context.Context, q *dbgen.Queries, roll *dbgen.DiceRoll) (
 		return model.RowState{}, false, err
 	}
 	id := roll.ID
-	return model.RowState{
+	rs := model.RowState{
 		Kind:            model.RowStateAwaitDiceRoll,
 		RollID:          &id,
 		ActingPlayerIDs: ids,
-	}, true, nil
+	}
+	return demandChoosersFirst(ctx, q, roll, rs), true, nil
+}
+
+// demandChoosersFirst puts the players who still owe a Make Demands choice on the open roll's
+// plan (where the plan is aimed, then the leverage) at the front of the roll's acting set, and
+// marks them as acting under the demand. Without it the roll lists everyone not ready in the
+// roll's own order, so the Make Demands winner could sit under "and others" while the roll waits
+// on their choice. Only while the choice is owed: once made the winner is an ordinary
+// participant and takes the roll's order again. The order is decided here and nowhere else;
+// the client takes the acting set as given.
+func demandChoosersFirst(
+	ctx context.Context,
+	q *dbgen.Queries,
+	roll *dbgen.DiceRoll,
+	rs model.RowState,
+) model.RowState {
+	// Only at the leverage stage: that is where the roll waits on the choice. While players vote
+	// on the difficulty the acting set is everyone who hasn't voted, and what an unvoted chooser
+	// owes then is a vote, not the demand's choice.
+	if roll.Stage != stageLeverage || roll.PlanID == nil || len(rs.ActingPlayerIDs) < 1 {
+		return rs
+	}
+	plan, err := q.GetPlanByID(ctx, *roll.PlanID)
+	if err != nil {
+		logFailure(ctx, "read failed", err, "otherwise", "no demand choice named")
+		return rs
+	}
+	var choosers []int64
+	for _, c := range []int64{
+		pendingDemandRetargetChooserShown(ctx, q, &plan),
+		pendingControlLeverageChooserShown(ctx, q, &plan),
+	} {
+		if c != 0 && slices.Contains(rs.ActingPlayerIDs, c) && !slices.Contains(choosers, c) {
+			choosers = append(choosers, c)
+		}
+	}
+	if len(choosers) == 0 {
+		return rs
+	}
+	ordered := slices.Clone(choosers)
+	for _, id := range rs.ActingPlayerIDs {
+		if !slices.Contains(ordered, id) {
+			ordered = append(ordered, id)
+		}
+	}
+	rs.ActingPlayerIDs = ordered
+	return markStandIn(rs, &plan, choosers...)
 }
 
 // diceRollActingPlayerIDs names whoever the roll's current stage blocks on,

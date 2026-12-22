@@ -4,18 +4,17 @@
 
   When a resolved+made Make Demands plan targets the rendered plan, this
   component:
-   - Surfaces the four draft winners as a banner.
+   - (The four draft winners are one finished line, DemandLine, drawn by ResolvingCard.)
    - Renders the keep_or_change_target retarget picker for that winner.
    - Renders the control_leverage picker for that winner.
-   - Notes the keep_assets winner (display-only — backend routing).
    - Exposes controlLeverageWinnerID via a bindable prop. Who makes the preparer's
      choices is not exposed: a panel asks `planActors` (../shared) itself.
 
   Self-contained: discovers the demand from the plans list and decodes
   winners from the demand's resolution_data — no extra fetches.
 
-  This is the frame. The banner and the two forms are components of their own beside it:
-  DemandBanner, RetargetForm (the keep_or_change_target winner's) and LeverageForm (the
+  This is the frame. The two forms are components of their own beside it:
+  RetargetForm (the keep_or_change_target winner's) and LeverageForm (the
   control_leverage winner's). `overlayScene` works out, once, the facts they share. The retarget
   form keeps its own picks; the leverage picks are held here, because that form shows only while
   the plan's roll is open.
@@ -25,7 +24,6 @@
 	import '#lib/components/shared/actionButton.css';
 	import { useActiveRoll } from './activeRollContext';
 	import { overlayScene } from './overlayScene';
-	import DemandBanner from './DemandBanner.svelte';
 	import RetargetForm from './RetargetForm.svelte';
 	import LeverageForm from './LeverageForm.svelte';
 
@@ -81,8 +79,6 @@
 
 {#if scene.demand && scene.draftComplete}
 	<div class="step-groups">
-		<DemandBanner {plan} {players} {scene} />
-
 		<!-- ── Retarget picker ─────────────────────────────────────────── -->
 		{#if scene.showRetargetForm}
 			<RetargetForm {plan} {players} {assets} {scene} {onPlansChanged} />

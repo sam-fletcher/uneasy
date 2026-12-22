@@ -98,4 +98,59 @@ describe('StepHeading', () => {
 	it('draws nothing for no heading', () => {
 		expect(text(render(StepHeading, { props: { heading: null } }).body)).toBe('');
 	});
+
+	describe("the demand's red words", () => {
+		const ravi = { id: 3, display_name: 'ravi', seat_order: 3, token_color: null } as Player;
+		const kit = { id: 4, display_name: 'kit', seat_order: 4, token_color: null } as Player;
+		const draw = (over: object) =>
+			render(StepHeading, {
+				props: {
+					heading: {
+						label: 'Aid or interfere',
+						yours: false,
+						watching: true,
+						copyOf: 1,
+						who: [],
+						more: false,
+						...over,
+					},
+				},
+			}).body;
+
+		it('follows the stand-in\'s name as one piece, before the comma and "and others"', () => {
+			const out = draw({
+				who: [{ player: alice, demandedFrom: ravi }, { player: kit }],
+				more: true,
+			});
+			expect(text(out)).toBe('Waiting on alice demanded from ravi , kit and others . Aid or interfere');
+			// the hand and the words are one nowrap piece, so a wrapped line moves all of it
+			expect(out).toMatch(/<span class="who-demanded[^"]*">[\s\S]*demanded from[\s\S]*ravi[\s\S]*<\/span>/);
+			expect(out).toContain('demand-hand');
+		});
+
+		it("keeps a space between the hand, the words and the name (Svelte trims a space at an element's edge)", () => {
+			const out = draw({ who: [{ player: alice, demandedFrom: ravi }] });
+			const words = out
+				.replace(/<!--[\s\S]*?-->/g, '')
+				.replace(/<[^>]+>/g, '')
+				.replace(/\s+/g, ' ');
+			expect(words).toContain('demanded from ravi');
+		});
+
+		it('says "demanded from you" on the preparer\'s own screen', () => {
+			const out = draw({ who: [{ player: alice, demandedFrom: 'you' }] });
+			expect(text(out)).toContain('Waiting on alice demanded from you');
+		});
+
+		it('follows "Your move", with "also" naming the other', () => {
+			const out = draw({ yours: true, watching: false, yoursDemandedFrom: ravi, who: [{ player: kit }] });
+			expect(text(out)).toBe('Your move demanded from ravi · also kit . Aid or interfere');
+		});
+
+		it('draws nothing of it for an ordinary name', () => {
+			const out = draw({ who: [{ player: alice }] });
+			expect(out).not.toContain('demanded from');
+			expect(out).not.toContain('demand-hand');
+		});
+	});
 });

@@ -83,6 +83,8 @@ func TestMakeDemandsRulings_DuelWaitsForTheAimThenClosesIt(t *testing.T) {
 
 	planID, _ := seedDuelResolving(t, h, targIdx, winnerIdx)
 	h.assertWaitees("the winner settles the aim first", model.RowStateAwaitDemandRetarget, winnerID)
+	// Before the plan's first step the row waits on the winner alone, who is acting under the demand.
+	h.assertDemanded("a duel's aim", h.tg.Players[prepIdx].ID, winnerID)
 
 	for _, idx := range []int{prepIdx, targIdx} {
 		code, body := h.post(idx, duelRoute(planID, "elect-champion"), map[string]any{"asset_id": nil})
@@ -231,6 +233,7 @@ func TestMakeDemandsRulings_LiaiseWaitsForTheAimThenClosesIt(t *testing.T) {
 	require.Nil(t, h.resolve(plan.ID))
 
 	h.assertWaitees("the winner settles the aim first", model.RowStateAwaitDemandRetarget, winnerID)
+	h.assertDemanded("a liaison's aim", h.tg.Players[0].ID, winnerID)
 	code, body := h.post(0, clPath(plan.ID, "advance-liaise"), nil)
 	assert.Equalf(t, http.StatusConflict, code, "the first step is held: %v", body)
 

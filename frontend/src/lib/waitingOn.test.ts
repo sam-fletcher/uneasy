@@ -599,3 +599,33 @@ describe("a plan's own step", () => {
 		expect(got.stepLabel).toBe('the bout');
 	});
 });
+
+// The server says who acts under a Make Demands draw (RowState.demanded_player_ids, from the
+// seat where the substitution is made) and in what order; this layer draws it and decides nothing.
+describe('a player acting under a demand', () => {
+	it("carries the demand onto the name it belongs to, in the server's order", () => {
+		const out = mainEventWaitingOn(
+			input({
+				rowState: rowState('await_dice_roll', {
+					roll_id: 1,
+					acting_player_ids: [8, 5, 9],
+					demanded_player_ids: [8],
+					demanded_from_id: 5,
+				}),
+				activeRoll: roll({ stage: 'leverage' }),
+			}),
+		);
+		expect(out.waitees).toEqual([
+			{ kind: 'player', playerID: 8, demandedFrom: 5 },
+			{ kind: 'player', playerID: 5 },
+			{ kind: 'player', playerID: 9 },
+		]);
+	});
+
+	it('leaves a row with no demanded players exactly as it was', () => {
+		const out = mainEventWaitingOn(
+			input({ rowState: rowState('plan_resolving', { plan_id: 1, acting_player_ids: [8] }) }),
+		);
+		expect(out.waitees).toEqual([{ kind: 'player', playerID: 8 }]);
+	});
+});

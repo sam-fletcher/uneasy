@@ -231,3 +231,41 @@ describe('a state with nobody owed', () => {
 		expect(stepHeading({ waitees: [], alone: true }, 1, players)).toBeNull();
 	});
 });
+
+// The red words after a name ("☞ demanded from ravi"): the server says who acts under a demand
+// (RowState.demanded_player_ids, drawn by waitingOn.ts); the heading only carries it to the name it
+// belongs to, and says "you" on the preparer's own screen.
+describe('stepHeading, a player acting under a demand', () => {
+	const sol = 2; // otto, the stand-in
+	const ravi = 3; // Wren, the preparer
+	const demandedSol: WaitingOnState = {
+		waitees: [
+			{ kind: 'player', playerID: sol, demandedFrom: ravi },
+			{ kind: 'player', playerID: 4 },
+		],
+		stepLabel: 'aid or interfere',
+	};
+
+	it('follows the name it applies to, on a watcher\'s "Waiting on" line', () => {
+		const h = stepHeading(demandedSol, 1, players)!;
+		expect(h.who).toMatchObject([{ player: { id: sol }, demandedFrom: { id: ravi } }, { player: { id: 4 } }]);
+		expect(h.who[1]).not.toHaveProperty('demandedFrom');
+	});
+
+	it('says "you" on the preparer\'s own screen, and names them to everyone else', () => {
+		expect(stepHeading(demandedSol, ravi, players)!.who[0]).toMatchObject({ demandedFrom: 'you' });
+	});
+
+	it('is on the "Your move" line for the player who acts under it, with the other one after "also"', () => {
+		const h = stepHeading(demandedSol, sol, players)!;
+		expect(h.yours).toBe(true);
+		expect(h.yoursDemandedFrom).toMatchObject({ id: ravi });
+		expect(h.who).toMatchObject([{ player: { id: 4 } }]);
+	});
+
+	it('is absent when nobody acts under a demand', () => {
+		const h = stepHeading(on([sol, 4], 'aid or interfere'), sol, players)!;
+		expect(h.yoursDemandedFrom).toBeUndefined();
+		expect(h.who[0]).not.toHaveProperty('demandedFrom');
+	});
+});

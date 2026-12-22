@@ -655,7 +655,7 @@ test('perform_steps winner drives the post-roll steps; the preparer still names 
 
 	// Post-roll the winner gets the arrival form and the preparer sees the wait.
 	await expect(bob.getByText('Describe each newcomer', { exact: false })).toBeVisible({ timeout: 10_000 });
-	await expectHeading(alice, 'Waiting on bob. Describe each arrival');
+	await expectHeading(alice, 'Waiting on bob demanded from you. Describe each arrival');
 	await expect(alice.getByText('Describe each newcomer', { exact: false })).toBeVisible(); // bob's form, as a copy
 
 	await bob.locator('.acf textarea').first().fill('Bob vouches for them.');

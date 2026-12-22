@@ -396,3 +396,43 @@ func TestExchangeCourtiers_Mar_Riposte_SurrenderIntact(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, h.tg.Players[targetIdx].ID, claimed.OwnerID)
 }
+
+// TestExchangeCourtiers_FairTrade_OpeningWaitsOnWhoCanAct: the opening step waits on the
+// target while the preparer has a peer to be offered, and on the preparer once they have
+// none (declineFairTrade lets them roll at once, so the target has nothing to do).
+func TestExchangeCourtiers_FairTrade_OpeningWaitsOnWhoCanAct(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
+	preparerIdx := h.focusPlayerIdx()
+	targetIdx := (preparerIdx + 1) % len(h.tg.Players)
+	targetPeer := h.seedPeer(targetIdx, "coveted peer")
+	h.seedPeer(preparerIdx, "requested peer")
+	notes := "exchange"
+	plan := h.prepare(PreparePlanRequest{
+		PlanType:         model.PlanExchangeCourtiers,
+		TargetPlayerID:   &h.tg.Players[targetIdx].ID,
+		TargetAssetID:    &targetPeer,
+		PreparationNotes: &notes,
+	})
+	h.jumpToRow(*plan.RowNumber)
+	require.Nil(t, h.resolve(plan.ID))
+
+	rs, err := ComputeRowState(ctx, h.q, h.tg.Game.ID)
+	require.NoError(t, err)
+	assert.Equal(t, model.RowStateAwaitCourtierResponse, rs.Kind, "a peer to offer: the target proposes")
+	assert.Equal(t, []int64{h.tg.Players[targetIdx].ID}, rs.ActingPlayerIDs)
+
+	// Lose every peer the preparer holds.
+	peers, err := h.q.ListAssetsByOwner(ctx, h.tg.Players[preparerIdx].ID)
+	require.NoError(t, err)
+	for _, a := range peers {
+		if a.AssetType == model.AssetPeer {
+			require.NoError(t, h.q.DestroyAsset(ctx, a.ID))
+		}
+	}
+
+	rs, err = ComputeRowState(ctx, h.q, h.tg.Game.ID)
+	require.NoError(t, err)
+	assert.Equal(t, model.RowStatePlanResolving, rs.Kind, "no peers: nothing for the target to propose")
+	assert.Equal(t, []int64{h.tg.Players[preparerIdx].ID}, rs.ActingPlayerIDs, "the preparer declines and rolls")
+}

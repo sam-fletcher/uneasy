@@ -13,7 +13,6 @@
   demand overlay reports and the error line ResolvingCard draws.
 -->
 <script lang="ts">
-	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import './planPanel.css';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
@@ -59,10 +58,8 @@
 	<ResolvingCard {plan} {players} error={resError}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 		{#if aimSettler != null}
-			<p class="ft-prompt muted">
-				<PlayerName {players} id={aimSettler} />, the Make Demands winner, is settling who
-				<PlayerName {players} id={plan.preparer_id} /> meets. The liaison begins once they have.
-			</p>
+			<!-- The Make Demands winner is settling who the preparer meets, before the first step: the
+			     who-line says it ("Waiting on sol ☞ demanded from ravi"), so no sentence does. -->
 		{:else if !seats.amParticipant && !seats.amPreparer && !seats.amPartner}
 			<!-- A bystander has nothing to do or to read here: the heading says whose
 			     move it is and which phase the liaison is in. -->

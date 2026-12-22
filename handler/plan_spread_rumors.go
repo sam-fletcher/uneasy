@@ -578,7 +578,11 @@ func (srHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 	if !owed {
 		return model.RowState{}, false
 	}
-	return model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{winner}}, true
+	return markStandIn(
+		model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{winner}},
+		plan,
+		winner,
+	), true
 }
 
 // ── Re-aim (TargetReAimer) ───────────────────────────────────────────────────

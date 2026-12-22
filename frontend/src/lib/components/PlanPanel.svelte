@@ -407,6 +407,7 @@
 	});
 
 	provideStepFrame(() => ({
+		plans,
 		roll,
 		rollOpen,
 		heading,

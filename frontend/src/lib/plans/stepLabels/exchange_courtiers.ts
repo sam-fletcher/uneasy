@@ -13,13 +13,18 @@
 import { parseExchangeCourtiersData } from '#lib/plans/resolutionData/exchange_courtiers.js';
 import type { StepLabelFn } from '../stepLabel';
 
-export const exchangeCourtiersStepLabel: StepLabelFn = ({ plan, roll }) => {
+export const exchangeCourtiersStepLabel: StepLabelFn = ({ plan, roll, acting }) => {
 	const ec = parseExchangeCourtiersData(plan);
 	switch (ec.phase ?? 'fair_trade') {
 		case 'fair_trade':
 			// The target opens with an offer; once it is on the table the preparer
 			// takes it or leaves it.
-			if (ec.fair_trade_asset_id == null) return 'propose a fair trade';
+			// A preparer with no peers has nothing to be offered: the server then
+			// names them, not the target, and the step is their roll.
+			if (ec.fair_trade_asset_id == null) {
+				const targetActs = plan.target_player_id != null && acting.includes(plan.target_player_id);
+				return acting.length === 0 || targetActs ? 'propose a fair trade' : 'proceed to the dice roll';
+			}
 			return ec.fair_trade_accepted == null ? 'accept or decline the trade' : null;
 		case 'roll':
 			// After the dice. A make is the preparer's to describe; a mar hands the
