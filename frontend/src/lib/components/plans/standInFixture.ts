@@ -1,3 +1,5 @@
+import { SCREEN_PLAYER_KEY } from '#lib/screenPlayerContext.js';
+
 // The fixture for any panel test of a line that names who acts or who receives.
 //
 // A made Make Demands can hand a plan's two redirects to different players: a
@@ -8,7 +10,7 @@
 // only by rendering a seat nobody had rendered. So render the line from every seat
 // below, with and without the demand:
 //
-//     import { SEAT, SEATS, PLAYERS, withDemand, textOf } from './standInFixture';
+//     import { SEAT, SEATS, PLAYERS, withDemand, textOf, screenOf } from './standInFixture';
 //     for (const seat of SEATS) textOf(renderFor(seat, { plans: withDemand(9) }))
 //
 // The default demand seats the stand-in and the keeper as two players who are neither
@@ -20,6 +22,10 @@
 //
 // The helper the panels use to name these two is `planActors` (shared.ts); the server's
 // are `AssetRecipientForPlan` and `actsForPreparer`. This file only builds the data.
+
+/** The context a plan root publishes: whose screen is drawn. A test that renders a panel or a step
+ *  directly passes it, or no name reads "you" (PlayerName's `reader`). */
+export const screenOf = (playerID: number | null) => new Map([[SCREEN_PLAYER_KEY, () => playerID]]);
 
 export const SEAT = { preparer: 1, standIn: 2, keeper: 3, other: 4 } as const;
 export type Seat = (typeof SEAT)[keyof typeof SEAT];
