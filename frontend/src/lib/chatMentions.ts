@@ -17,6 +17,7 @@
 // data a component draws, never HTML.
 
 import type { Asset, Player, Scene, ScenePeerView } from '#lib/api/index.js';
+import { sceneSpeakerOf } from '#lib/controlledPeers.js';
 
 // ── Tokens: parse ────────────────────────────────────────────────────────────
 
@@ -67,24 +68,6 @@ export interface MentionOption {
 export interface MentionList {
 	heading: string;
 	options: MentionOption[];
-}
-
-/**
- * Who can speak for a peer in the active scene right now, as the server answers
- * it (handler/scenes.go `sceneSpeakerOf`): the scene peer's controller, or, in a
- * TURN scene only, the focus player's own main character, which is implicitly
- * present and spoken for by its owner. Null when it is present but unclaimed (a
- * peer with no controller: nobody can speak for it, its owner included), and
- * for an asset that isn't in the scene at all.
- */
-export function sceneSpeakerOf(scene: Scene | null, scenePeers: ScenePeerView[], asset: Asset): number | null {
-	if (scene == null) return null;
-	const row = scenePeers.find((p) => p.peer_asset_id === asset.id);
-	if (row) return row.controller_player_id ?? null;
-	if (scene.kind === 'turn' && asset.is_main_character && asset.owner_id === scene.focus_player_id) {
-		return asset.owner_id;
-	}
-	return null;
 }
 
 /**

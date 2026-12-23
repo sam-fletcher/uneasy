@@ -14,20 +14,27 @@
 	    "What is happening as the scene opens"
 
 	Each card says who plays it ("Played by …"), or "Not claimed in chat yet" for a
-	peer nobody plays: a peer is claimed by speaking as them in chat, never here.
-	Every card is the shared asset card, opening as anywhere so the table can draw
-	on its notes and the secrets each player knows.
+	peer nobody plays, which reads "Nobody is playing them" once somebody has sat
+	out and no player without a character still owes an answer. A peer is claimed
+	by speaking as them in chat, never here. Every card is the shared asset card,
+	opening as anywhere so the table can draw on its notes and the secrets each
+	player knows.
 
 	An older scene has no situation but may have the prompt it was set with: that
 	stands in the situation's place, in the same centred style, so nothing a live
 	game showed here goes away.
 
-	The focus player also ends the scene here, with a line for the Public Record.
-	Everyone else sees that screen as a copy (DECISIONS, "Several players acting":
-	one screen for every player): the same pieces in the same words, the field
-	empty and the button greyed out. MainEventView wraps it in `data-watching`
-	and `copyGuard`; `copy` is how this panel knows to draw the field and button
-	for a viewer who can't use them.
+	Below the situation the screen depends on the viewer (DECISIONS, "Who the scene
+	waits on"):
+	  - the focus player: "Reply in chat", then the ending, with a summary for the
+	    Public Record;
+	  - a player with a character in the scene: "Reply in chat" and "Nothing to add";
+	  - one without, while a character is free: "Claim a character" and "Sit this
+	    one out";
+	  - anyone else: the focus player's screen as a copy. MainEventView wraps it in
+	    `data-watching` and `copyGuard`; `copy` is how this panel knows to draw
+	    controls for a viewer who can't use them.
+	A button is filled only while it is the viewer's move.
 
 	Drawn as the redesign's play steps are: no box and no tint, just small
 	headings and the scene's own words, with the step gap between groups. The
@@ -47,6 +54,12 @@
 		type ScenePeerView,
 		type TimeElapsed,
 	} from '#lib/api/index.js';
+	import { answerScene, type SceneAnswer } from '#lib/api/scenes.js';
+	import type { SceneTurn } from '#lib/api/tables.js';
+	import { createScenePresser } from '#lib/sceneAnswer.js';
+	import StepHeading from '#lib/components/shared/StepHeading.svelte';
+	import { whileYouWaitHeading } from '#lib/stepHeading.js';
+	import '#lib/components/shared/doneButton.css';
 	import { playerColor } from '#lib/playerColor.js';
 	import { useSecretCounts } from '#lib/secretCountsContext.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
@@ -68,6 +81,11 @@
 		/** A watcher's copy of the focus player's screen: the ending field and End Scene
 		 *  are drawn, empty and disabled, and do nothing. */
 		copy?: boolean;
+		/** Where the scene stands, or null while something else holds the row (a roll). */
+		turn?: SceneTurn | null;
+		/** The players the game waits on. */
+		actingIDs?: number[];
+		onOpenChat?: (claim: boolean) => void;
 		/** Called once End Scene resolves so the parent can refetch state. */
 		onSceneEnded: () => void;
 	}
@@ -81,6 +99,9 @@
 		currentPlayerID,
 		isFocusPlayer,
 		copy = false,
+		turn = null,
+		actingIDs = [],
+		onOpenChat = () => {},
 		onSceneEnded,
 	}: Props = $props();
 
@@ -123,7 +144,9 @@
 	);
 	// "Played by <name>" is a snippet, not a string, so the name is drawn by <PlayerName>.
 	// "you" stays a plain word.
-	const NOT_CLAIMED = 'Not claimed in chat yet';
+	// The free card's words change once everyone who could play them has sat out (DECISIONS, "Who
+	// the scene waits on"; the server says when).
+	const unclaimedNote = $derived(turn?.nobody_playing ? 'Nobody is playing them' : 'Not claimed in chat yet');
 
 	// The time as the sentence opens with it: a chip's words, or the typed note as
 	// written. A plan-scene has neither, but this panel only draws turn-scenes.
@@ -133,6 +156,36 @@
 	// it was set with shows that in the situation's place.
 	const situation = $derived((scene.situation ?? '').trim());
 	const oldPrompt = $derived((scene.prompt ?? '').trim());
+
+	// ── What the viewer is to the scene ──
+	const ownersScreen = $derived(isFocusPlayer || copy);
+	// On a copy the buttons are filled as they are on the focus player's own screen.
+	const screenPlayer = $derived(copy ? scene.focus_player_id : currentPlayerID);
+	const myMove = $derived(screenPlayer != null && actingIDs.includes(screenPlayer));
+	const me = $derived(copy ? null : currentPlayerID);
+	const inCast = $derived(me != null && !!turn?.cast.includes(me));
+	const mayClaim = $derived(me != null && !isFocusPlayer && !!turn?.character_free && !inCast);
+
+	// Filled: End Scene once everyone else is finished, else the reply.
+	const endIsNext = $derived(myMove && !!turn?.everyone_done);
+	const doneNames = $derived(turn?.everyone_done ? turn.nothing_to_add : []);
+
+	const myAnswer = $derived<SceneAnswer>(inCast ? 'nothing_to_add' : 'sit_out');
+	const pressed = $derived(me != null && !!(inCast ? turn?.nothing_to_add : turn?.sitting_out)?.includes(me));
+	let answering = $state(false);
+	let answerError = $state('');
+	const press = createScenePresser(
+		(answer, on) => answerScene(gameID, scene.id, answer, on),
+		(busy) => (answering = busy),
+	);
+	async function onAnswer() {
+		answerError = '';
+		try {
+			await press(myAnswer, pressed);
+		} catch (e) {
+			answerError = e instanceof Error ? e.message : 'Could not save your answer.';
+		}
+	}
 
 	// ── Ending: a line for the Public Record (the book's step 4 of each row) ──
 	const recordLine = useSavedText(() => (copy || !isFocusPlayer ? null : `row:${scene.row_number}:record`));
@@ -210,7 +263,7 @@
 			{/if}
 			{#each peers as p (p.peer_asset_id)}
 				{@const asset = assetByID(p.peer_asset_id)}
-				{#if asset && !asset.is_destroyed}
+				{#if asset && !asset.is_destroyed && asset.id !== focusMainCharacter?.id}
 					{#snippet controllerNote()}{@render playedBy(p.controller_player_id, 'someone')}{/snippet}
 					<!-- A peer wears its OWNING retinue's colour regardless of who currently
 					     controls it in the scene (owner ruling, 2026-07-19); the label still
@@ -218,7 +271,7 @@
 					<AssetCardSelectable
 						{asset}
 						ownerColor={colorFor(asset.owner_id)}
-						ownerLabel={p.controller_player_id == null ? NOT_CLAIMED : undefined}
+						ownerLabel={p.controller_player_id == null ? unclaimedNote : undefined}
 						ownerNote={p.controller_player_id == null ? undefined : controllerNote}
 						knownSecretCount={secretCounts?.known(asset.id)}
 						viewerID={currentPlayerID}
@@ -241,25 +294,38 @@
 		</QuotedText>
 	{/if}
 
-	{#if isFocusPlayer || copy}
-		<!-- Ending is a section of its own, not a sub-step of the scene: a different act from
-		     setting it up (DECISIONS, "Setting a scene"), so its heading is the plan sheet's
-		     track heading, centred between two hairlines (planPanel.css `.track-name`, shared
-		     as it is), and it is set off by the section gap rather than the sub-step gap.
-		     It writes the scene's line on the Public Record, which the chat also folds the
-		     finished scene to. Required (the book's step 4); End Scene stays greyed out until
-		     there is one. -->
+	{#if ownersScreen}
+		{#if turn}
+			<button
+				type="button"
+				class="action-btn reply-own"
+				class:primary={myMove && !endIsNext}
+				class:secondary={!(myMove && !endIsNext)}
+				onclick={() => onOpenChat(false)}
+			>
+				Reply in chat
+			</button>
+		{/if}
+		<!-- Ending is a part of its own, not a sub-step of the scene, headed like a step
+		     (DECISIONS, "Who the scene waits on"). The line is required (the book's step 4);
+		     End Scene stays greyed out until there is one, and nobody's press holds it. -->
 		<div class="ending">
-			<span class="track-name">
-				<span class="rule"></span>
-				<h3 class="choices-header">For the Public Record</h3>
-				<span class="rule"></span>
-			</span>
+			<StepHeading heading={{ ...whileYouWaitHeading('end the scene'), lead: 'When you’re satisfied' }} />
+			{#if doneNames.length > 0}
+				<p class="note">
+					{#each doneNames as id, i (id)}{#if i > 0}{i === doneNames.length - 1 ? ' and ' : ', '}{/if}<PlayerName
+							{players}
+							{id}
+						/>{/each}
+					{doneNames.length === 1 ? 'has' : 'have'} nothing to add.
+				</p>
+			{/if}
 			<div class="group">
+				<label class="note" for="scene-summary">A summary for the Public Record</label>
 				<textarea
+					id="scene-summary"
 					rows={1}
 					bind:this={lineField}
-					aria-label="What happened, in a line?"
 					placeholder="What happened, in a line?"
 					bind:value={recordLine.value}
 					disabled={copy}
@@ -267,11 +333,12 @@
 					class:selected={hasLine}></textarea>
 				<CharCounter value={recordLine.value} max={TEXT_LIMITS.RECORD_LINE} warnWithin={20} />
 			</div>
-			<!-- The step's one main button. -->
 			<div class="end-bar">
 				<button
 					type="button"
-					class="action-btn primary"
+					class="action-btn end-btn"
+					class:primary={endIsNext}
+					class:secondary={!endIsNext}
 					onclick={onEndScene}
 					disabled={copy || endingScene || !hasLine}
 				>
@@ -279,6 +346,37 @@
 				</button>
 				{#if endError}<ErrorText message={endError} extra="inline" />{/if}
 			</div>
+		</div>
+	{:else if inCast || mayClaim}
+		<div class="moves">
+			<div class="move-row">
+				<button
+					type="button"
+					class="action-btn reply"
+					class:primary={myMove}
+					class:secondary={!myMove}
+					onclick={() => onOpenChat(mayClaim)}
+				>
+					{mayClaim ? 'Claim a character' : 'Reply in chat'}
+				</button>
+				<button
+					type="button"
+					class="action-btn secondary done-btn answer"
+					class:active={pressed}
+					aria-pressed={pressed}
+					onclick={onAnswer}
+					disabled={answering}
+				>
+					{mayClaim ? 'Sit this one out' : 'Nothing to add'}{pressed ? ' ✓ (tap to undo)' : ''}
+				</button>
+			</div>
+			{#if inCast}
+				<p class="note">
+					<PlayerName player={focusPlayer ?? null} name={focusPlayer?.display_name ?? 'Unknown'} /> decides when the scene
+					ends.
+				</p>
+			{/if}
+			{#if answerError}<ErrorText message={answerError} extra="inline" />{/if}
 		</div>
 	{/if}
 </section>
@@ -295,17 +393,51 @@
 		flex-shrink: 0;
 	}
 
-	/* The ending: its own section. Above it, the 16px step gap plus --space-2 makes the 24px
-	   (--space-5) planPanel.css's .step-groups puts between larger parts, so it reads as a
-	   part of its own and not as the next sub-step; inside, its heading, the field and the
-	   button sit the step's usual 12px apart: the field left-aligned under the centred heading,
-	   the button centred, as a step's final button is. */
+	/* The ending: its own part. Above it, the 16px step gap plus --space-2 makes the 24px
+	   planPanel.css's .step-groups puts between larger parts. */
 	.ending {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
 		margin-top: var(--space-2);
 		min-width: 0;
+	}
+
+	/* The reply and the answer share a line, neither label wrapping; once pressed, the
+	   longer green label takes a line of its own. */
+	.moves {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		min-width: 0;
+	}
+	.move-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+	}
+	.move-row .action-btn {
+		white-space: nowrap;
+	}
+	.reply {
+		flex: 1 0 auto;
+	}
+	.answer {
+		flex: 0 0 auto;
+	}
+	.answer.active {
+		flex-basis: 100%;
+	}
+	.reply-own,
+	.end-btn {
+		align-self: center;
+	}
+
+	/* A plain line under a control or a heading. */
+	.note {
+		margin: 0;
+		font-size: var(--text-small);
+		color: var(--color-text-secondary);
 	}
 
 	/* A group: a small heading, then what it holds, a closer gap apart. */
@@ -316,10 +448,9 @@
 		min-width: 0;
 	}
 
-	/* The small headings (At, With, For the Public Record) are the step sub-heading,
+	/* The small headings (At, With) are the step sub-heading,
 	   planPanel.css's .choices-header: 12px deep-gold capitals. It isn't restyled
-	   here, so a scene can't drift from a plan. The ending's is centred between two
-	   hairlines by planPanel.css's .track-name, as the plan sheet's track names are. */
+	   here, so a scene can't drift from a plan. */
 
 	/* The sentence: time, AT, the place, WITH, those present, centred as a set
 	   piece is (the game staging a moment), with the cards at full width. */

@@ -127,6 +127,21 @@ export function claimScenePeer(
 	});
 }
 
+export type SceneAnswer = 'nothing_to_add' | 'sit_out';
+
+/** "Nothing to add" or "Sit this one out", on or off (never a toggle). */
+export function answerScene(
+	gameID: string | number,
+	sceneID: number,
+	answer: SceneAnswer,
+	on: boolean,
+): Promise<unknown> {
+	return apiFetch(`/tables/${gameID}/scenes/${sceneID}/answer`, {
+		method: 'POST',
+		body: JSON.stringify({ answer, on }),
+	});
+}
+
 /**
  * The ideas the setup form offers under SCENE IDEA, built by the server so the
  * hidden-information filtering stays there. Focus player only.

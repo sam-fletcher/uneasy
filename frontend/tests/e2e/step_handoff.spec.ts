@@ -134,7 +134,7 @@ test('scene to preparing, then a refresh to the next scene: old step, then new, 
 	const { alice, bob, carol } = table.pages;
 	for (const p of [alice, bob, carol]) await expect(p.locator('.scene-details')).toBeVisible();
 
-	await alice.getByLabel('What happened, in a line?').fill('The scene closes.');
+	await alice.getByLabel('A summary for the Public Record').fill('The scene closes.');
 	const ended = await handOff(
 		table,
 		'scene-to-prep',

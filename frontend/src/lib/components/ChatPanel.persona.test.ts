@@ -44,6 +44,7 @@ const assets = [
 	mc(11, 1, "Ash's main character"),
 	mc(12, 2, "Wren's main character"),
 	mc(13, 3, "otto's main character"),
+	{ ...mc(14, 1, "Ash's steward"), is_main_character: false },
 ];
 
 // A turn-scene Ash (player 1) is focusing; she added Wren's and otto's main
@@ -94,8 +95,13 @@ describe('the "Speaking as" picker', () => {
 	});
 
 	it("is offered to a non-focus player who controls someone else's peer", () => {
-		const body = renderAs(2, { peers: [{ peer_asset_id: 11, controller_player_id: 2 }] });
+		const body = renderAs(2, { peers: [{ peer_asset_id: 14, controller_player_id: 2 }] });
 		expect(body).toContain('persona-bar');
+	});
+
+	it("never offers a turn scene owner's main character to anyone else, whatever row holds it", () => {
+		expect(renderAs(2, { peers: [{ peer_asset_id: 11, controller_player_id: 2 }] })).not.toContain('persona-bar');
+		expect(renderAs(2, { peers: [{ peer_asset_id: 11, controller_player_id: null }] })).not.toContain('persona-bar');
 	});
 
 	it('is not offered to a player who controls nothing in the scene', () => {

@@ -879,6 +879,12 @@
 		if (layoutMode === 'phone') activePane = 'chat';
 		chatJumpRequest = { postID, key: ++jumpKey };
 	}
+	// The play area's way into the chat, during a scene.
+	let chatComposeRequest = $state<{ claim: boolean; key: number } | null>(null);
+	function openChat(claim: boolean) {
+		if (layoutMode === 'phone') activePane = 'chat';
+		chatComposeRequest = { claim, key: ++jumpKey };
+	}
 	const recordJump = new RecordJump(chatFeed, jumpTo);
 	function jumpToPlan(planID: number, status: Plan['status']) {
 		// A plan chip lives at the plan's *resolution* row (plan.RowNumber), not
@@ -1979,6 +1985,7 @@
 							{preparePlanDraft}
 							{newSteps}
 							onSceneRefresh={refreshActiveScene}
+							onOpenChat={openChat}
 							bind:waitingOn
 						/>
 
@@ -2046,6 +2053,7 @@
 					{assets}
 					{plans}
 					jumpRequest={chatJumpRequest}
+					composeRequest={chatComposeRequest}
 					visible={paneShown.chat}
 					showName={layoutMode !== 'phone'}
 					{tonesSetCount}

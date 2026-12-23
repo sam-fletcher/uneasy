@@ -172,6 +172,11 @@
 		 */
 		jumpRequest?: { postID: number; key: number } | null;
 		/**
+		 * The play area's "Reply in chat" or "Claim a character" (DECISIONS, "Who the scene waits
+		 * on"); `key` changes with each press. A claim opens the speaker list.
+		 */
+		composeRequest?: { claim: boolean; key: number } | null;
+		/**
 		 * Whether this pane is on screen. A phone shows one pane at a time, so
 		 * the others are laid out but hidden; the chat must not count messages as
 		 * seen, or land on the unread divider, until the reader can see it.
@@ -201,6 +206,7 @@
 		assets = [],
 		plans = [],
 		jumpRequest = null,
+		composeRequest = null,
 		visible = true,
 		showName = false,
 		tonesSetCount = 0,
@@ -254,9 +260,7 @@
 			: (assets.find((a) => a.is_main_character && a.owner_id === currentPlayerID && !a.is_destroyed) ?? null),
 	);
 
-	const myControlledPeers = $derived(
-		activeScene == null ? [] : controlledPeers(activeScenePeers, assets, currentPlayerID),
-	);
+	const myControlledPeers = $derived(controlledPeers(activeScene, activeScenePeers, assets, currentPlayerID));
 
 	// The peers this player may claim by speaking as them (CLAIM AND SPEAK AS in the list).
 	const claimable = $derived(claimablePeers(activeScene, activeScenePeers, assets, currentPlayerID));
@@ -367,6 +371,18 @@
 		}
 	}
 	let personaBtn = $state<HTMLButtonElement | null>(null);
+
+	// The keyboard opens only when the box is tapped (docs/style/components/chat-feed.md), so the box
+	// is focused only where a mouse means there is none to raise: there the chat is often already on
+	// screen, and the button would otherwise do nothing.
+	$effect(() => {
+		const request = composeRequest;
+		if (request == null) return;
+		untrack(() => {
+			if (request.claim) pickerOpen = true;
+			else if (window.matchMedia('(pointer: fine)').matches) composer?.focus();
+		});
+	});
 
 	// The list closes the way any popup does: choosing an option (below), Escape,
 	// or a tap anywhere outside the control and its list. Escape hands focus back

@@ -62,10 +62,28 @@ export type RowStateKind =
 	| 'post_scene_action'
 	| 'scene_setting';
 
+/** Where a turn scene in play stands (DECISIONS, "Who the scene waits on"). The lists are
+ *  players other than the scene's owner. Mirrors model.SceneTurn. */
+export interface SceneTurn {
+	/** Those with a character in the scene. */
+	cast: number[];
+	/** A character in the scene is still nobody's. */
+	character_free: boolean;
+	nothing_to_add: number[];
+	/** Those without a character who sat this one out, while one is free. */
+	sitting_out: number[];
+	/** Ending the scene is the owner's next move. */
+	everyone_done: boolean;
+	/** A character is free and every player without one has sat out. */
+	nobody_playing: boolean;
+}
+
 export interface RowState {
 	kind: RowStateKind;
 	plan_id?: number | null;
 	scene_id?: number | null;
+	/** Set with `scene_active` on a turn scene: what its buttons are drawn from. */
+	scene_turn?: SceneTurn;
 	war_id?: number | null;
 	claim_id?: number | null;
 	roll_id?: number | null;

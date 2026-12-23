@@ -1,5 +1,5 @@
 /* The "Ready ✓" button: the Prologue's closing stage and track buttons, the Shake-Up's reaction
-   screen and the dice roll share it. Put .done-btn on an .action-btn and add .active once the thing
+   screen, the dice roll and a scene's "Nothing to add" share it. Put .done-btn on an .action-btn and add .active once the thing
    is done (or asserted). It is an OUTLINE (owner, 2026-12-04, "The square buttons"): no fill, a 1px
    success-green border, the words and the ✓ in the same green. Filled is the step's next move, and a
    state you can still change is not that; the green outline sits beside the secondary's gold one
