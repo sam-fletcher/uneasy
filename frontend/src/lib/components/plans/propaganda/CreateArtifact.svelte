@@ -76,12 +76,12 @@
 	     hand sits on the step that creates the asset. -->
 	<DemandHandBeside {plan} plans={ctx.plans} {players} gain="spread_propaganda/make/create_artifact">
 		<p class="choices-header">
-			{#if scene.isPreparer}Your{:else}<PlayerName {players} id={plan.preparer_id} />'s{/if} message sets society ablaze
+			<PlayerName {players} id={plan.preparer_id} reader possessive start /> message sets society ablaze
 		</p>
 	</DemandHandBeside>
 	<p class="choices-note">
 		Describe the changes that come from this, and create an artifact that embodies the shift in society. The artifact
-		goes to {#if recipientID === ctx.currentPlayerID}you{:else}<PlayerName {players} id={recipientID} />{/if}.
+		goes to <PlayerName {players} id={recipientID} reader />.
 	</p>
 	<RecordField>
 		<label class="form-label">

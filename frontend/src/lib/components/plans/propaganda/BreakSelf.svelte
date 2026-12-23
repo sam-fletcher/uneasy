@@ -59,14 +59,14 @@
 	}
 </script>
 
-{#snippet nothingToBreak()}{#if scene.isPreparer}You have{:else}<PlayerName {players} id={plan.preparer_id} /> has{/if} nothing
-	left to break.{/snippet}
+{#snippet nothingToBreak()}<PlayerName {players} id={plan.preparer_id} reader possessive start /> assets have nothing left
+	to break.{/snippet}
 
 <div class="plan-form">
 	<p class="choices-header">Break an asset</p>
 	<p class="ft-prompt">
 		{#if amChoiceActor}
-			Break one of {#if scene.isPreparer}your{:else}<PlayerName {players} id={plan.preparer_id} />'s{/if} own assets.
+			Break one of <PlayerName {players} id={plan.preparer_id} reader possessive /> own assets.
 		{:else}
 			<PlayerName {players} id={plan.preparer_id} /> breaks one of their own assets.
 		{/if}

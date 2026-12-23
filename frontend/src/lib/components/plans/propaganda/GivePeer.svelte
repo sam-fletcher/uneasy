@@ -64,18 +64,15 @@
 	}
 </script>
 
-{#snippet noPeersToGive()}{#if scene.isPreparer}You have{:else}<PlayerName {players} id={plan.preparer_id} /> has{/if} no
-	peers to give.{/snippet}
+{#snippet noPeersToGive()}<PlayerName {players} id={plan.preparer_id} reader possessive start /> retinue has no peers to give.{/snippet}
 
 <div class="plan-form">
 	<p class="choices-header">Give up a peer</p>
 	<p class="ft-prompt">
 		{#if amChoiceActor}
-			A peer leaves {#if scene.isPreparer}your{:else}<PlayerName {players} id={plan.preparer_id} />'s{/if} retinue. Hand it
-			to another player.
+			A peer leaves <PlayerName {players} id={plan.preparer_id} reader possessive /> retinue. Hand it to another player.
 		{:else}
-			A peer leaves {#if scene.isPreparer}your{:else}<PlayerName {players} id={plan.preparer_id} />'s{/if} retinue, to be
-			handed to another player.
+			A peer leaves <PlayerName {players} id={plan.preparer_id} reader possessive /> retinue, to be handed to another player.
 		{/if}
 		{#if scene.givePeerPicked > 1}{scene.givePeerPicked - scene.givePeerDone} of {scene.givePeerPicked} remaining.{/if}
 	</p>

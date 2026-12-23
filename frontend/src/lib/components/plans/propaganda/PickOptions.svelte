@@ -13,7 +13,7 @@
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import { makeChoice, getRoll, type Plan, type DiceRollDie } from '#lib/api/index.js';
 	import { counterPropLine } from '#lib/plans/interference.js';
-	import { playerSlot } from '#lib/slotText.js';
+	import { playerSlot, possessiveSlot } from '#lib/slotText.js';
 	import Stepper from '../shared/Stepper.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import { MAR_OPTIONS } from '../shared';
@@ -134,9 +134,8 @@
 		const cap = marCap[key] ?? 0;
 		if (cap === 0) {
 			if (key === 'give_peer') return 'no peers to give';
-			// "yours" is the preparer's own word; anyone else reads whose it is.
-			if (key === 'break_self')
-				return scene.isPreparer ? 'nothing of yours left to break' : 'nothing of the preparer’s left to break';
+			// A fact about the preparer: the name reads "your" to them (design principle 10).
+			if (key === 'break_self') return `none of ${possessiveSlot(playerSlot(plan.preparer_id))} assets left to break`;
 			if (key === 'counter_prop') return coOptBlocker;
 			return null;
 		}
@@ -204,7 +203,7 @@
 			incDisabled={(marCounts[opt.key] ?? 0) >= (marCap[opt.key] ?? 0) ||
 				(marPicksNeeded != null && marTotalPicked >= marPicksNeeded)}
 		>
-			{optLabel}{#if note}<span class="choices-note muted">{' '}— {note}</span>{/if}
+			{optLabel}{#if note}<span class="choices-note muted">{' '}— <SlotText text={note} {players} reader /></span>{/if}
 		</Stepper>
 		{#if opt.key === 'counter_prop' && topInterfererLine}
 			<p class="choices-note muted"><SlotText text={topInterfererLine} {players} /></p>
