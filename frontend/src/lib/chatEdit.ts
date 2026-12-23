@@ -1,17 +1,19 @@
-// chatEdit.ts — editing your latest chat message, copying a message, and what
-// "as shown" means for both (owner, 2026-12-05; rulings in the decisions
-// file under "Chat and the action log": "Editing a chat message"). The pure half:
-// no DOM, so each rule can be tested on its own.
+// chatEdit.ts — editing and deleting your chat messages, copying one, and what
+// "as shown" means for both (owner, 2026-12-05 and 2026-12-23; rulings in the
+// decisions file under "Chat and the action log": "Editing a chat message"). The
+// pure half: no DOM, so each rule can be tested on its own.
 //
-//   1. WHICH MESSAGE can be edited: your own latest one, and only a line typed in
-//      the chat box (the server's rule, `EditPlayerMessage`).
+//   1. WHICH MESSAGES can be edited or deleted: your own, typed in the chat box,
+//      until the next row begins, and your latest one can always be edited (the
+//      server's rule, `EditPlayerMessage` and `DeletePlayerMessage`; this only
+//      decides what to OFFER).
 //   2. NAMES AND TOKENS. The edit field shows each `<@p:ID>` / `<@a:ID>` token as
 //      the plain name, as the message box does after a pick, and remembers what
 //      each name stands for so that Save can turn them back, exactly as a send does
 //      (`applyPickedMentions`). A name the player edits stays plain text.
 //   3. COPY TEXT: the message as it is drawn, tokens as names, Says in its quotes.
 
-import type { Asset, ChatPost, Player } from '#lib/api/index.js';
+import type { Asset, ChatPost, Game, Player } from '#lib/api/index.js';
 import { asVoice, parseMentionSegments, saysFrame, type PickedMention, type Voice } from '#lib/chatMentions.js';
 
 // ── Which message ────────────────────────────────────────────────────────────
@@ -27,20 +29,74 @@ export function isChatMessage(post: ChatPost): boolean {
 }
 
 /**
- * The id of the one message `playerID` may edit: their newest chat message in the
- * loaded feed, or null. The feed is in post order, but ids decide, so a window
- * that was merged out of order can't pick the wrong one.
+ * The window the game is in now, as the server's `game_chat_windows` view has it
+ * (migration 086, which is the rule; keep the two in step): the row, with the
+ * lobby and the Prologue counted as Row 1; the Shake-Up one window; and after the
+ * game ends a window of its own.
+ */
+export function chatWindowOf(phase: Game['phase'], currentRow: number): number {
+	if (phase === 'ended') return 15;
+	if (phase === 'shake_up') return 14;
+	return Math.max(currentRow, 1);
+}
+
+/**
+ * The id of `playerID`'s newest chat message in the loaded feed, or null. A
+ * deleted one counts: deleting your newest doesn't reopen an older one. The feed
+ * is in post order, but ids decide, so a window that was merged out of order
+ * can't pick the wrong one.
  *
  * Only a LIVE window is certain to hold your newest message; the caller passes
  * nothing for a history slice (`posts` of a window that may stop short of it).
  */
-export function editablePostID(posts: ChatPost[], playerID: number | null): number | null {
+export function latestOwnID(posts: ChatPost[], playerID: number | null): number | null {
 	if (playerID == null) return null;
 	let best: number | null = null;
 	for (const p of posts) {
 		if (p.author_id === playerID && isChatMessage(p) && (best == null || p.id > best)) best = p.id;
 	}
 	return best;
+}
+
+/** The refusals, in the server's words (handler/posts.go): the sheet says why
+ *  with the same line a request would be answered with. */
+export const EDIT_CLOSED = 'A new row has started, so this message can no longer be changed.';
+export const DELETE_CLOSED = 'A new row has started, so this message can no longer be deleted.';
+// A message with no window (written before windows were recorded) may have seen
+// no new row at all, so it says so instead.
+export const DELETE_PREDATES = 'This message is from before messages could be deleted.';
+export const CHANGE_PREDATES = 'This message is from before older messages could be changed or deleted.';
+
+export interface MessageRights {
+	canEdit: boolean;
+	canDelete: boolean;
+	/** Why one of the two isn't offered, for your own message; null otherwise. */
+	why: string | null;
+}
+
+const NO_RIGHTS: MessageRights = { canEdit: false, canDelete: false, why: null };
+
+/**
+ * What to offer on a message. `window` is the game's current one (`chatWindowOf`),
+ * `latestID` your newest (`latestOwnID`), null when the loaded window may not hold
+ * it (a history slice): then only the row rule applies, and the line says only
+ * what is sure to be true, that it can't be deleted.
+ */
+export function messageRights(
+	post: ChatPost,
+	playerID: number | null,
+	window: number,
+	latestID: number | null,
+): MessageRights {
+	if (playerID == null || post.author_id !== playerID || !isChatMessage(post) || post.deleted_at) return NO_RIGHTS;
+	const inWindow = post.chat_window != null && post.chat_window === window;
+	const canEdit = inWindow || post.id === latestID;
+	if (inWindow) return { canEdit, canDelete: true, why: null };
+	// Where your latest is unknown, only the delete is sure to be refused.
+	const editRefused = !canEdit && latestID != null;
+	const predates = post.chat_window == null;
+	const why = editRefused ? (predates ? CHANGE_PREDATES : EDIT_CLOSED) : predates ? DELETE_PREDATES : DELETE_CLOSED;
+	return { canEdit, canDelete: false, why };
 }
 
 // ── Names ↔ tokens ───────────────────────────────────────────────────────────
