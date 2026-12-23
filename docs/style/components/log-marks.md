@@ -21,7 +21,8 @@ the other direction: no mark character may be baked back into a Go body string.
 component: `width/height: 16px`, `align-self: center`, `flex-shrink: 0`,
 `color: var(--color-text-faint)` — overridden to `--color-accent` on
 `.log.important`; war's barbute (`BarbuteMark`) and the demand's hand (`DemandHandMark`) bring
-their own red and keep it on an important line. Centre, **not
+their own red and keep it on an important line. In a step the same hand is a button that opens the demand's card
+(`DemandHandButton`, see [Play steps](play-steps.md)). Centre, **not
 baseline**: a geometric mark centres, a letterform sits on the baseline.
 `line-height` is never set anywhere in the chain, so it resolves to `normal` and
 Spectral's own `hhea` metrics (ascender 1059 + descender 463 over 1000 upm) decide
