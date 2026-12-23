@@ -152,5 +152,37 @@ describe('StepHeading', () => {
 			expect(out).not.toContain('demanded from');
 			expect(out).not.toContain('demand-hand');
 		});
+
+		describe('its hand', () => {
+			// The hand opens the demand's card: "About <Make Demands winner>'s demand", the winner and not the
+			// keeper or the preparer. With no demand to open, the hand is the plain mark it was.
+			const demand = { planID: 9, demander: alice };
+
+			it('is a button named for the Make Demands winner, on every name it leads', () => {
+				const out = draw({ who: [{ player: alice, demandedFrom: ravi }, { player: kit }], more: true, demand });
+				expect(out.match(/<button[^>]*aria-label="About alice's demand"/g)).toHaveLength(1);
+				expect(out).toContain('data-reads');
+				expect(text(out)).toBe('Waiting on alice demanded from ravi , kit and others . Aid or interfere');
+			});
+
+			it('leads "Your move" too', () => {
+				const out = draw({ yours: true, watching: false, yoursDemandedFrom: ravi, who: [{ player: kit }], demand });
+				expect(out).toContain(`aria-label="About alice's demand"`);
+				expect(text(out)).toBe('Your move demanded from ravi · also kit . Aid or interfere');
+			});
+
+			it('keeps the words as one nowrap piece, with the button inside it', () => {
+				const out = draw({ who: [{ player: alice, demandedFrom: ravi }], demand });
+				expect(out).toMatch(
+					/<span class="who-demanded[^"]*">\s*(?:<!--[^>]*-->\s*)*<button[\s\S]*demanded from[\s\S]*ravi/,
+				);
+			});
+
+			it('is the plain mark with no demand to open, so no button', () => {
+				const out = draw({ who: [{ player: alice, demandedFrom: ravi }] });
+				expect(out).toContain('demand-hand');
+				expect(out).not.toContain('<button');
+			});
+		});
 	});
 });

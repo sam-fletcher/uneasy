@@ -49,6 +49,7 @@
 	import type { Snippet } from 'svelte';
 	import type { DemandedFrom, StepHeading } from '#lib/stepHeading.js';
 	import DemandHandMark from '#lib/components/shared/DemandHandMark.svelte';
+	import DemandHandButton from '#lib/components/shared/DemandHandButton.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import LedgerTurn from '#lib/components/shared/LedgerTurn.svelte';
 
@@ -74,11 +75,15 @@
      the next line and never splits it. `tail` is the comma or "and" that follows, kept inside the
      piece so it can't start a line. -->
 {#snippet demandedWords(from: DemandedFrom, tail?: Snippet)}<span class="who-demanded">
-		<DemandHandMark size={14} />{' '}<span class="demanded-words">demanded from</span>{' '}{#if from === 'you'}<span
-				class="demanded-words"
-			>
-				you
-			</span>{:else}<PlayerName player={from} />{/if}{#if tail}{@render tail()}{/if}
+		{#if heading?.demand}<DemandHandButton
+				planID={heading.demand.planID}
+				demander={heading.demand.demander.display_name}
+				variant="inline"
+			/>{:else}<DemandHandMark size={14} />{/if}{' '}<span class="demanded-words">
+			demanded from
+		</span>{' '}{#if from === 'you'}<span class="demanded-words"> you </span>{:else}<PlayerName
+				player={from}
+			/>{/if}{#if tail}{@render tail()}{/if}
 	</span>{/snippet}
 
 {#snippet whoWords(line: StepHeading)}{@const last = line.who.length - 1}{#if line.yours}<span class="who-you">

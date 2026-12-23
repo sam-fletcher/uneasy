@@ -832,6 +832,7 @@
 	provideAssetPeek({
 		assets: () => assets,
 		players: () => players,
+		plans: () => plans,
 		secrets: () => secrets,
 		laws: () => laws,
 		treaties: () => treaties,

@@ -11,6 +11,7 @@
 
 import type { DiceRoll, Plan, RowState } from '#lib/api/index.js';
 import { REGISTRY } from '#lib/components/plans/registry.js';
+import { activeDemandAgainst } from '#lib/components/plans/shared.js';
 import { ownRoll, UNKNOWN_STEP } from '#lib/plans/stepLabel.js';
 import { duelBoutLabel } from '#lib/plans/stepLabels/propose_duel.js';
 import { FESTIVITY_LABEL } from '#lib/plans/stepLabels/host_festivity.js';
@@ -40,6 +41,9 @@ export interface WaitingOnState {
 	 *  this sets it: an empty `waitees` with a label is otherwise a beat with nothing
 	 *  to state (a plan whose acting set is momentarily empty), and draws no heading. */
 	alone?: boolean;
+	/** Set while someone acts under a Make Demands draw: the plan the demand is on and the Make
+	 *  Demands winner. The who-line's red hand opens that demand's card (stepHeading.ts). */
+	demand?: { planID: number; demanderID: number };
 }
 
 /** Everything the main-event derivation reads. All server-authoritative or
@@ -120,6 +124,15 @@ const rollStepLabel = (roll: DiceRoll | null, acting: number[], viewerID: number
  * preparer/focus/roll-participant proxy left to mis-attribute the wait.
  */
 export function mainEventWaitingOn(input: MainEventWaitingOnInput): WaitingOnState {
+	const state = mainEventWaitingState(input);
+	const { rowState } = input;
+	if (!rowState?.demanded_player_ids?.length || rowState.plan_id == null) return state;
+	const plan = (input.plans ?? []).find((p) => p.id === rowState.plan_id);
+	const demand = plan ? activeDemandAgainst(plan, input.plans ?? []) : null;
+	return demand ? { ...state, demand: { planID: plan!.id, demanderID: demand.preparer_id } } : state;
+}
+
+function mainEventWaitingState(input: MainEventWaitingOnInput): WaitingOnState {
 	const { rowState, activeRoll, maxRefresh } = input;
 	const plans = input.plans ?? [];
 	const viewerID = input.currentPlayerID ?? null;
