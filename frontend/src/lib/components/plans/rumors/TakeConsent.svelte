@@ -8,6 +8,7 @@
 	import { respondTakeConsent, type Plan } from '#lib/api/index.js';
 	import type { TakeConsentRequest } from '#lib/plans/resolutionData/spread_rumors.js';
 	import EndsNote from '../shared/EndsNote.svelte';
+	import DemandHandBeside from '../demand/DemandHandBeside.svelte';
 	import { assetName, planActors } from '../shared';
 	import type { PlanContext } from '../types';
 	import { countIn, type RumorScene } from './shared';
@@ -105,7 +106,15 @@
 
 	<!-- The callout: the one thing the victim actually decides. -->
 	<div class="consent-group">
-		<p class="choices-header">Consent needed</p>
+		{#snippet consentHeader()}<p class="choices-header">Consent needed</p>{/snippet}
+		<!-- On a make the owner's yes sends the asset to the keeper; on a mar the asker keeps it. -->
+		{#if pendingConsent.result === 'make'}
+			<DemandHandBeside {plan} plans={ctx.plans} {players} gain="spread_rumors/step/take_consent">
+				{@render consentHeader()}
+			</DemandHandBeside>
+		{:else}
+			{@render consentHeader()}
+		{/if}
 		<p class="choices-note">
 			{#if recipientID === pendingConsent.requested_by}
 				<PlayerName {players} id={recipientID} /> wants to take

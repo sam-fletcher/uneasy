@@ -23,6 +23,7 @@
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import { hostChoice, type Asset, type Plan, type Player } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
+	import DemandHandBeside from '../demand/DemandHandBeside.svelte';
 	import AssetCreationForm from '../../AssetCreationForm.svelte';
 	import FormField from '../FormField.svelte';
 	import PlayerChips from '../PlayerChips.svelte';
@@ -44,6 +45,7 @@
 
 	let {
 		plan,
+		plans,
 		fest,
 		players,
 		assets,
@@ -55,6 +57,8 @@
 		onPlansChanged,
 	}: {
 		plan: Plan;
+		/** Every plan, for the demand hand. */
+		plans: Plan[];
 		fest: FestRes;
 		players: Player[];
 		assets: Asset[];
@@ -234,18 +238,33 @@
 			<div class="chip-row">
 				{#each MAKE_OPTS as o (o.key)}
 					{@const refused = makeRefusal(o.key)}
-					<Chip
-						selected={draft.picked === o.key}
-						class={refused != null ? 'unavailable' : undefined}
-						disabled={refused != null}
-						onclick={() => {
-							draft.picked = draft.picked === o.key ? null : o.key;
-							draft.assetID = null;
-							draft.duelTargetID = null;
-						}}
-					>
-						{o.label}
-					</Chip>
+					{#snippet makeChip()}
+						<Chip
+							selected={draft.picked === o.key}
+							class={refused != null ? 'unavailable' : undefined}
+							disabled={refused != null}
+							onclick={() => {
+								draft.picked = draft.picked === o.key ? null : o.key;
+								draft.assetID = null;
+								draft.duelTargetID = null;
+							}}
+						>
+							{o.label}
+						</Chip>
+					{/snippet}
+					<!-- The host's own gains are the keeper's: a peer they introduce and leave unclaimed, and
+					     one they take from the centre. A rumor or a duel gives no asset. -->
+					{#if o.key === 'introduce_peer'}
+						<DemandHandBeside {plan} {plans} {players} gain="host_festivity/make/introduce_peer">
+							{@render makeChip()}
+						</DemandHandBeside>
+					{:else if o.key === 'take_center_peer'}
+						<DemandHandBeside {plan} {plans} {players} gain="host_festivity/make/take_center_peer">
+							{@render makeChip()}
+						</DemandHandBeside>
+					{:else}
+						{@render makeChip()}
+					{/if}
 				{/each}
 			</div>
 			{#each MAKE_OPTS as o (o.key)}

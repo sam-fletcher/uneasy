@@ -36,7 +36,10 @@ export interface RumorOption {
  * asset slot of the main character (or plain words when there is none), `preparer` and
  * `targetOwner` are player slots.
  */
-function rumorOptions(mar: boolean, names: { mc: string; preparer: string; targetOwner: string }): RumorOption[] {
+export function rumorOptions(
+	mar: boolean,
+	names: { mc: string; preparer: string; targetOwner: string },
+): RumorOption[] {
 	const mc = names.mc;
 	return [
 		{

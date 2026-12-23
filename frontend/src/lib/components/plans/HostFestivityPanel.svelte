@@ -270,6 +270,7 @@
 	{#if m.makes}
 		<HostChoosing
 			plan={plan!}
+			plans={ctx.plans}
 			{fest}
 			{players}
 			{assets}

@@ -14,6 +14,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { fairTrade, type Plan } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
+	import DemandHandBeside from '../demand/DemandHandBeside.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import MainCharacterNote from '../shared/MainCharacterNote.svelte';
 	import type { PlanContext } from '../types';
@@ -144,9 +145,11 @@
 				<AssetName {assets} id={scene.ftAssetID} />.
 			</p>
 			<div class="ft-actions">
-				<button class="action-btn primary" onclick={() => onFTAccept(plan)} disabled={ftDecideBusy}>
-					{ftDecideBusy ? '…' : 'Accept — exchange without rolling'}
-				</button>
+				<DemandHandBeside {plan} plans={ctx.plans} {players} gain="exchange_courtiers/step/fair_trade_accept">
+					<button class="action-btn primary" onclick={() => onFTAccept(plan)} disabled={ftDecideBusy}>
+						{ftDecideBusy ? '…' : 'Accept — exchange without rolling'}
+					</button>
+				</DemandHandBeside>
 				<button class="action-btn secondary" onclick={() => onFTDecline(plan)} disabled={ftDecideBusy}>
 					{ftDecideBusy ? '…' : 'Decline — proceed to dice roll'}
 				</button>

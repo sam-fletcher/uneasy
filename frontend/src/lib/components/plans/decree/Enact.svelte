@@ -9,6 +9,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { enactLaw, type Plan } from '#lib/api/index.js';
 	import AssetCreationForm from '../../AssetCreationForm.svelte';
+	import DemandHandBeside from '../demand/DemandHandBeside.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
@@ -70,14 +71,24 @@
 </script>
 
 <div class="plan-form">
-	<p class="ft-prompt">
-		{#if scene.isMakeEnact}
-			The law above takes effect. Name the resource it creates for
-			{#if scene.recipientID === currentPlayerID}you{:else}<PlayerName {players} id={scene.recipientID} />{/if}.
-		{:else}
-			The law above takes effect (no resource on a mar).
-		{/if}
-	</p>
+	{#snippet prompt()}
+		<p class="ft-prompt">
+			{#if scene.isMakeEnact}
+				The law above takes effect. Name the resource it creates for
+				{#if scene.recipientID === currentPlayerID}you{:else}<PlayerName {players} id={scene.recipientID} />{/if}.
+			{:else}
+				The law above takes effect (no resource on a mar).
+			{/if}
+		</p>
+	{/snippet}
+	<!-- A make creates the resource for the keeper, so the step carries the demand hand; a mar creates none. -->
+	{#if scene.isMakeEnact}
+		<DemandHandBeside {plan} plans={ctx.plans} {players} gain="propose_decree/step/enact">
+			{@render prompt()}
+		</DemandHandBeside>
+	{:else}
+		{@render prompt()}
+	{/if}
 	{#if scene.isMakeEnact}
 		<AssetCreationForm
 			{gameID}

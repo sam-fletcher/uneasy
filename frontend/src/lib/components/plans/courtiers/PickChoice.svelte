@@ -13,6 +13,7 @@
 	import MakeMarPicker from '../MakeMarPicker.svelte';
 	import type { PlanContext } from '../types';
 	import type { CourtiersScene } from './shared';
+	import { parseResolutionData } from '../shared';
 
 	let {
 		ctx,
@@ -33,6 +34,24 @@
 	const players = $derived(ctx.players);
 	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
+
+	// The demand hand. A make moves the targeted peer to the keeper whichever option is picked, so it
+	// is one hand for the step, and only while the peer has yet to move: an accepted fair trade has
+	// already moved it (applyExchangeCourtiersMake skips the transfer then). On a mar only the fair
+	// trade brings a peer in; a riposte or forfeit gives the target the requested peer.
+	const peerYetToMove = $derived(parseResolutionData(plan).exchange_courtiers?.fair_trade_accepted !== true);
+	const demand = $derived({
+		plan,
+		plans: ctx.plans,
+		players,
+		...(outcome === 'make' && peerYetToMove ? { stepGain: 'exchange_courtiers/step/make' as const } : {}),
+		...(outcome === 'mar'
+			? {
+					optionGain: (key: string) =>
+						key === 'fair_trade' ? ('exchange_courtiers/mar/fair_trade' as const) : undefined,
+				}
+			: {}),
+	});
 
 	let selectedChoices = $state<string[]>([]);
 	let choicesBusy = $state(false);
@@ -62,6 +81,7 @@
 	selected={selectedChoices}
 	busy={choicesBusy}
 	single
+	{demand}
 	disabledKeys={scene.disabledChoiceKeys}
 	lockReason={scene.choiceLockReason}
 	onToggle={selectChoice}
