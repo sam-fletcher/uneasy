@@ -696,13 +696,20 @@ test('mar: a broken journey arrives torn and a delayed peer is rescheduled', asy
 	const ashby = await assetNamed(f, 'Lady Ashby');
 	expect(marginaliaOf(ashby)).toContain('A herald of the old court.');
 	expect(ashby!.marginalia.some((m) => m.is_torn && m.text === 'Lamed by a fall on the road.')).toBeTruthy();
+	// Polled: the "Delayed" request may still be in flight when the reads above have passed, since
+	// they are all true from the first fate.
+	await expect
+		.poll(
+			async () => {
+				const { plans } = await api(f.ctx.alice, 'get', `/api/tables/${f.gameID}/plans`);
+				return (plans as { id: number; resolution_data: string | null }[]).some(
+					(p) => p.id !== f.planID && (p.resolution_data ?? '').includes('delayed_arrival'),
+				);
+			},
+			{ message: 'no rescheduled arrival plan' },
+		)
+		.toBe(true);
 	expect(await assetNamed(f, 'Sir Oswin')).toBeUndefined();
-	const { plans } = await api(f.ctx.alice, 'get', `/api/tables/${f.gameID}/plans`);
-	const delayed = plans.find(
-		(p: { id: number; resolution_data: string | null }) =>
-			p.id !== f.planID && (p.resolution_data ?? '').includes('delayed_arrival'),
-	);
-	expect(delayed, 'no rescheduled arrival plan').toBeTruthy();
 	await expectNoGates(alice);
 });
 
