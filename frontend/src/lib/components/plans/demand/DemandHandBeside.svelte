@@ -52,6 +52,14 @@
 		flex: 1;
 		min-width: 0;
 	}
+	/* Among wrapped chips the pick and its hand take a line of their own, the chip at its own width: the
+	   44px box then has blank space after it, not a gap that pushes the next chip away. */
+	:global(.chip-row) > .beside {
+		flex-basis: 100%;
+	}
+	:global(.chip-row) > .beside > .pick {
+		flex: 0 1 auto;
+	}
 	/* The glyph sits at the pick's side of its tap box, not in the middle: among wrapped chips a centred
 	   hand is as near to the next chip as to its own. */
 	.beside :global(.demand-hand-button) {

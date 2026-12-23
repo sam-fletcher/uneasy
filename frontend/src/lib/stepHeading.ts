@@ -94,6 +94,23 @@ export function whileYouWaitHeading(label: string): StepHeading {
 	};
 }
 
+/** The heading as one sentence, for a heading whose own content holds a button (the demand's hand): the
+ *  words StepHeading.svelte draws, without the button or the decorative "·". Only the who-lines that can
+ *  carry "demanded from" are worded here: "Your move" and "Waiting on". */
+export function headingName(h: StepHeading): string {
+	const from = (d: DemandedFrom | undefined) =>
+		d == null ? '' : ` demanded from ${d === 'you' ? 'you' : d.display_name}`;
+	const names = h.who.map((part, i) => {
+		const word = 'player' in part ? part.player.display_name + from(part.demandedFrom) : part.text;
+		if (i < h.who.length - 1) return word + (i + 2 === h.who.length && !h.more ? ' and' : ',');
+		return word + (h.more ? ' and others' : '');
+	});
+	const who = h.yours
+		? ['Your move' + from(h.yoursDemandedFrom), ...(names.length ? ['also', ...names] : [])]
+		: ['Waiting on', ...names];
+	return h.label ? `${who.join(' ')}. ${h.label}` : who.join(' ');
+}
+
 function demandedFromFor(id: number | undefined, viewerID: number | null, players: Player[]): DemandedFrom | null {
 	if (id == null) return null;
 	if (id === viewerID) return 'you';

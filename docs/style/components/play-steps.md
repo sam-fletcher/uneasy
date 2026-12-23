@@ -41,7 +41,8 @@ it), and the hand, the two words and the name are one nowrap piece (`.who-demand
 that doesn't fit wraps with all of it on the second line. The hand is a button that opens the demand's card
 (`shared/DemandHandButton`, `variant="inline"`; the heading carries `demand: { planID, demander }` from
 `WaitingOnState.demand`): its tap box is a `::after` 44 wide and 24 tall from the glyph's left edge and top, so
-it never reaches up into the finished line above or off the screen at a wrapped line's start. On an open roll the Make Demands winner who still
+it never reaches up into the finished line above or off the screen at a wrapped line's start. With the button
+inside it the `<h2>` is named by its words alone (`headingName`), and a line turning over is `inert`. On an open roll the Make Demands winner who still
 owes the choice is named first.
 Under it, the heading is the step label alone: **"Aid or interfere"**. It reads aloud as
 "Waiting on alice and bob. The delay reveal." The rulings, with what lost: [Inside a
@@ -108,9 +109,10 @@ step label as a sub-heading.
 **A red hand beside what the keeper now receives** (`demand/DemandHand`, `DemandHandBeside`). Where a pick or
 step would give the preparer an asset and a "keep assets" winner is not the preparer, a 44×44 red hand button
 sits beside the pick's own control (never inside it), named "About sol's demand", and opens the same card as
-the who-line's. The step's words are unchanged; with no hand the row has no wrapper at all. Which picks are
-those is one table, `demand/assetGains.ts` (every pick of every plan is classified, and a hand can be given
-only to a `gives: true` key); a gain that comes from the step and not from one option gets one hand on the
+the who-line's. The box is centred on its row and hangs out of a short one, so the row is no taller for it;
+among wrapped chips the pick and its hand take a line of their own. The step's words are unchanged; with no hand the row has no wrapper at all. Which picks are
+those is one table, `demand/assetGains.ts` (checked against each plan's list of picks where it has one, and a
+hand can be given only to a `gives: true` key); a gain that comes from the step and not from one option gets one hand on the
 step's own sub-heading line. The finished line's own hand stays part of its open/shut control: opening it
 already shows the same four rows, and a button inside a button is not reachable.
 

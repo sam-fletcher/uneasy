@@ -4,8 +4,8 @@
   "Every hand opens the same card"). One button, drawn two ways:
 
   `option`  beside a pick that gives the preparer an asset the keeper now receives (DemandHand.svelte
-            decides which). A 44px square of tap box, the hand 18px in it, beside the pick and never
-            inside it: a control inside a button is not reliably reachable by a screen reader.
+            decides which). A 44px square of tap box, the hand 18px in it, hanging out of a shorter row
+            without growing it, beside the pick and never inside it: a control inside a button is not reliably reachable by a screen reader.
   `inline`  the who-line's hand, leading the red "demanded from" words. The glyph is 14px, in the
             text; the tap box is a `::after` at least 44 wide and 24 tall, from the glyph's left edge across the red words and down from its top, so
             the line never grows and the box covers no control (the HelpMark rule).
@@ -69,7 +69,12 @@
 		outline: 2px solid var(--color-you);
 		outline-offset: -2px;
 	}
+	/* In DemandHand's slot, which is only as tall as the row. */
 	.option {
+		position: absolute;
+		top: 50%;
+		left: 0;
+		transform: translateY(-50%);
 		box-sizing: border-box;
 		width: var(--size-tap);
 		height: var(--size-tap);

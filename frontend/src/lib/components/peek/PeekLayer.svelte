@@ -269,7 +269,7 @@
 					: track
 						? `${TRACK_LABEL[track]} plans`
 						: demand
-							? `${data?.players().find((p) => p.id === demand.demanderID)?.display_name ?? 'The'}’s demand`
+							? `${data?.players().find((p) => p.id === demand.demanderID)?.display_name ?? 'the Make Demands winner'}’s demand`
 							: 'Laws, rumors and tones')}
 			tabindex="-1"
 			onmousedown={(e) => {

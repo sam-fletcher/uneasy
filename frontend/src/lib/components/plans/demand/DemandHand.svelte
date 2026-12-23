@@ -13,7 +13,7 @@
 	import type { Plan, Player } from '#lib/api/index.js';
 	import DemandHandButton from '#lib/components/shared/DemandHandButton.svelte';
 	import { demandHandFor } from './demandHand';
-	import { splitGainKey, type AssetGainKey } from './assetGains';
+	import type { AssetGainKey } from './assetGains';
 
 	let {
 		plan,
@@ -33,15 +33,18 @@
 </script>
 
 {#if demanderID != null}
-	<span class="hand-slot" data-gain={gain} data-gain-plan={splitGainKey(gain).planType}>
+	<span class="hand-slot" data-gain={gain}>
 		<DemandHandButton planID={plan.id} {demander} />
 	</span>
 {/if}
 
 <style>
+	/* The slot is as tall as the row and takes the tap box's width only; the button is centred on it and
+	   hangs out above and below a short row without growing it (the HelpMark rule). */
 	.hand-slot {
+		position: relative;
 		flex: none;
-		display: inline-flex;
-		align-self: center;
+		align-self: stretch;
+		width: var(--size-tap);
 	}
 </style>

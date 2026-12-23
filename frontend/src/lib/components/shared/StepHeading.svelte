@@ -47,7 +47,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import type { DemandedFrom, StepHeading } from '#lib/stepHeading.js';
+	import { headingName, type DemandedFrom, type StepHeading } from '#lib/stepHeading.js';
 	import DemandHandMark from '#lib/components/shared/DemandHandMark.svelte';
 	import DemandHandButton from '#lib/components/shared/DemandHandButton.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
@@ -74,10 +74,10 @@
      "you" on the preparer's own screen). One nowrap piece, so a line that wraps moves all of it to
      the next line and never splits it. `tail` is the comma or "and" that follows, kept inside the
      piece so it can't start a line. -->
-{#snippet demandedWords(from: DemandedFrom, tail?: Snippet)}<span class="who-demanded">
-		{#if heading?.demand}<DemandHandButton
-				planID={heading.demand.planID}
-				demander={heading.demand.demander.display_name}
+{#snippet demandedWords(line: StepHeading, from: DemandedFrom, tail?: Snippet)}<span class="who-demanded">
+		{#if line.demand}<DemandHandButton
+				planID={line.demand.planID}
+				demander={line.demand.demander.display_name}
 				variant="inline"
 			/>{:else}<DemandHandMark size={14} />{/if}{' '}<span class="demanded-words">
 			demanded from
@@ -89,6 +89,7 @@
 {#snippet whoWords(line: StepHeading)}{@const last = line.who.length - 1}{#if line.yours}<span class="who-you">
 			Your move
 		</span>{#if line.yoursDemandedFrom}{' '}{@render demandedWords(
+				line,
 				line.yoursDemandedFrom,
 			)}{/if}{#if line.who.length > 0}{' '}<span class="who-faint" aria-hidden="true"> · </span>{' '}<span
 				class="who-faint"
@@ -104,7 +105,7 @@
 					and others
 				</span>{/if}{/snippet}{#if 'player' in part && part.demandedFrom}<span class="who-name">
 				<PlayerName player={part.player} label />
-			</span>{' '}{@render demandedWords(part.demandedFrom, connector)}{:else}<span class="who-item">
+			</span>{' '}{@render demandedWords(line, part.demandedFrom, connector)}{:else}<span class="who-item">
 				{#if 'player' in part}<PlayerName player={part.player} label />{:else}<span class="who-faint">
 						{part.text}
 					</span>{/if}{@render connector()}
@@ -113,7 +114,9 @@
 {#snippet labelWords(label: string)}{label}{/snippet}
 
 {#if heading}
-	<h2 class="step-heading" data-yours={heading.yours}>
+	<!-- With a hand button inside it, the heading's name is given as its words alone, or a screen reader
+	     reads the button's name in the middle of the sentence. -->
+	<h2 class="step-heading" data-yours={heading.yours} aria-label={heading.demand ? headingName(heading) : undefined}>
 		<!-- The spaces are written as {' '} because Svelte trims a space at the edge of an
 		     element, and "alice, bob and others" has to keep every one of them. Each name
 		     is one nowrap span with the comma (or "and") that follows it: the comma can't

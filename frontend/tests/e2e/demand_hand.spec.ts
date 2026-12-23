@@ -87,6 +87,17 @@ async function handsTheTapsOfOthers(_page: Page, hand: Locator) {
 	});
 }
 
+/** Each row with a hand, by how much taller the hand made it than the pick alone: the tap box hangs out
+ *  of a short row and never grows it (the HelpMark rule). */
+const rowsGrown = (page: Page) =>
+	page
+		.locator('.beside')
+		.evaluateAll((rows) =>
+			rows.map(
+				(row) => row.getBoundingClientRect().height - row.querySelector('.pick')!.getBoundingClientRect().height,
+			),
+		);
+
 /** The tap box the page really gives a hand: the largest rectangle of points around its centre that land on it. */
 async function tapBox(hand: Locator) {
 	return hand.evaluate((el) => {
@@ -134,6 +145,10 @@ test('the hand: beside the take on every screen, named for the Make Demands winn
 		expect(box.w, `${who} tap width`).toBeGreaterThanOrEqual(44);
 		expect(box.h, `${who} tap height`).toBeGreaterThanOrEqual(44);
 		expect(await handsTheTapsOfOthers(page, hand), `${who}: controls the hand covers`).toEqual([]);
+		expect(await rowsGrown(page), `${who}: the row is as tall as the pick`).toEqual([0]);
+		// The heading is named by its words, not by the button inside it.
+		await expect(page.locator('h2.step-heading'), who).toHaveAccessibleName(/demanded from (you|alice)\. /);
+		await expect(page.locator('h2.step-heading'), who).not.toHaveAccessibleName(/About/);
 		// Beside the option's row, never inside its buttons.
 		await expect(page.locator(`${TAKE} .stepper-row button button`)).toHaveCount(0);
 		await expect(page.locator(`.stepper-row ${TAKE}`)).toHaveCount(0);
@@ -179,6 +194,15 @@ test('the card: the same four draws from the option and from the who-line, in a 
 	// Nothing was picked, on the chooser's screen or anyone's.
 	expect(await bob.locator('.stepper-count').allInnerTexts()).toEqual(countsBefore);
 	await expect(bob.getByText('Total picks: 0')).toBeVisible();
+
+	// A pick that can take no more still has its hand, and it opens.
+	const more = bob.locator('.stepper-row').filter({ hasText: 'Reveal' }).getByRole('button').last();
+	await expect(more).toBeEnabled();
+	while (await more.isEnabled()) await more.click();
+	await expect(bob.locator(`.beside:has(${TAKE}) .stepper-row button`).last()).toBeDisabled();
+	await bob.locator(`${TAKE} button[data-demand-peek]`).click();
+	await expect(card(bob)).toBeVisible();
+	await bob.keyboard.press('Escape');
 
 	// The who-line's hand opens the same card, and Escape closes it.
 	for (const page of [bob, alice, carol]) {
@@ -246,6 +270,37 @@ test('the card closes when the step it was opened from goes', async ({ browser }
 	});
 	await expect(card(carol)).toHaveCount(0);
 	await expect(handsIn(carol)).toHaveCount(0);
+});
+
+test('a hand beside a one-line heading hangs out of it: the row does not grow and nothing is covered', async ({
+	browser,
+}) => {
+	// The rumor is about carol's asset, so the take from them needs their yes.
+	const f = await H.seedMD({ target: 'spread_rumors', rumorOn: 'carol' });
+	await rumorsChoosing(f, BOB_KEEPS as never);
+	const { plans } = await H.call(f.api.alice, 'get', `/api/tables/${f.gameID}/plans`);
+	const targetID = (plans as { id: number; target_asset_id: number }[]).find(
+		(p) => p.id === f.targetID,
+	)!.target_asset_id;
+	const { assets } = await H.call(f.api.alice, 'get', `/api/tables/${f.gameID}/assets`);
+	const list = assets as { id: number; owner_id: number; is_main_character: boolean }[];
+	const owner = list.find((a) => a.id === targetID)!.owner_id;
+	const loot = list.find((a) => a.owner_id === owner && !a.is_main_character)!.id;
+	await H.call(f.api.bob, 'post', `/api/plans/${f.targetID}/request-take-consent`, {
+		choices: ['take_asset', 'reveal_source'],
+		result: 'make',
+		take_asset_ids: [loot],
+	});
+	const pages = await H.openPages(browser, f);
+	for (const [who, page] of Object.entries(pages)) {
+		const hand = page.locator('[data-gain="spread_rumors/step/take_consent"] button');
+		await expect(hand, who).toHaveCount(1);
+		expect(await rowsGrown(page), who).toEqual([0]);
+		const box = await tapBox(hand);
+		expect(box.w, `${who} tap width`).toBeGreaterThanOrEqual(44);
+		expect(box.h, `${who} tap height`).toBeGreaterThanOrEqual(24);
+		expect(await handsTheTapsOfOthers(page, hand), `${who}: controls the hand covers`).toEqual([]);
+	}
 });
 
 test('when the preparer keeps the assets themself there is no hand beside any pick', async ({ browser }) => {

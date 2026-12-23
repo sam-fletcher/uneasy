@@ -36,6 +36,8 @@ export interface Opts {
 	target?: TargetKind;
 	/** Power track, player index at rank k+1 (default alice first). */
 	power?: number[];
+	/** Whose asset a `spread_rumors` target names (default bob, the demander). */
+	rumorOn?: Name;
 }
 
 const disposables: { dispose(): Promise<void> }[] = [];
@@ -96,7 +98,7 @@ export async function seedMD(opts: Opts = {}): Promise<MDFixture> {
 			: target === 'spread_rumors'
 				? {
 						plan_type: 'spread_rumors',
-						target_asset_id: await assetOf(api.alice, gameID, ids.bob),
+						target_asset_id: await assetOf(api.alice, gameID, ids[opts.rumorOn ?? 'bob']),
 						preparation_notes: 'Something about the Duchess and her wine.',
 					}
 				: {
