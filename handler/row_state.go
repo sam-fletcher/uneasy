@@ -100,6 +100,9 @@ func computeRowStateForGame(ctx context.Context, q *dbgen.Queries, game dbgen.Ga
 	if err != nil {
 		return model.RowState{}, err
 	}
+	if err := fillSceneWaits(ctx, q, &rs, reads.rowScenes); err != nil {
+		return model.RowState{}, err
+	}
 	// The same snapshot that decided the gates decides the title, so a row
 	// state and its title plan can never describe two different moments.
 	rs.TitlePlanType = titlePlan(&game, reads.plans, reads.recentResolved, reads.rowScenes)
@@ -222,11 +225,8 @@ func rowStateFromReads(
 	if !turnScene.EndedAt.Valid {
 		// 9. Turn-scene started and still running.
 		id := turnScene.ID
-		return model.RowState{
-			Kind:            model.RowStateSceneActive,
-			SceneID:         &id,
-			ActingPlayerIDs: focusActingIDs(game),
-		}, nil
+		// Who it waits on is filled in by fillSceneWaits.
+		return model.RowState{Kind: model.RowStateSceneActive, SceneID: &id}, nil
 	}
 	// 10. Turn-scene ended → focus player is in post-scene action step.
 	return model.RowState{Kind: model.RowStatePostSceneAction, ActingPlayerIDs: focusActingIDs(game)}, nil
@@ -370,11 +370,7 @@ func followSceneGate(game *dbgen.Game, recent *dbgen.Plan, scenes []dbgen.Scene)
 	}
 	if !follow.EndedAt.Valid {
 		id := follow.ID
-		return model.RowState{
-			Kind:            model.RowStateSceneActive,
-			SceneID:         &id,
-			ActingPlayerIDs: focusActingIDs(game),
-		}, true
+		return model.RowState{Kind: model.RowStateSceneActive, SceneID: &id}, true
 	}
 	// Follow-scene ended. If its setter still holds focus, they owe the
 	// post-scene action (prepare a plan or refresh) before passing. Once
@@ -699,9 +695,19 @@ func broadcastRowState(ctx context.Context, q *dbgen.Queries, manager *hub.Manag
 	if manager == nil {
 		return
 	}
+	// Each computation takes a ticket before it reads, so that an older answer is
+	// never sent after a newer one (hub/row_order.go). Nothing is locked across
+	// this function: it starts plans and ends the finale row, and may re-enter.
+	ticket := manager.RowStateTicket(gameID)
 	state, err := ComputeRowState(ctx, q, gameID)
 	if err != nil {
 		return
+	}
+	recompute := func() {
+		next := manager.RowStateTicket(gameID)
+		if recomputed, rerr := ComputeRowState(ctx, q, gameID); rerr == nil {
+			state, ticket = recomputed, next
+		}
 	}
 	// If the row has reached a pending plan, auto-kick off resolution and
 	// recompute — regardless of whether a hub exists for this game yet. The
@@ -720,8 +726,8 @@ func broadcastRowState(ctx context.Context, q *dbgen.Queries, manager *hub.Manag
 			if _, kerr := kickoffPlanResolution(ctx, q, manager, &plan); kerr != nil {
 				loggerFromContext(ctx).ErrorContext(ctx, "auto-kickoff failed",
 					"plan_id", plan.ID, "game_id", gameID, "err", kerr)
-			} else if recomputed, rerr := ComputeRowState(ctx, q, gameID); rerr == nil {
-				state = recomputed
+			} else {
+				recompute()
 			}
 		}
 	}
@@ -733,18 +739,13 @@ func broadcastRowState(ctx context.Context, q *dbgen.Queries, manager *hub.Manag
 	// whether or not anyone is connected — an async table cannot be left sitting
 	// on a finished row until somebody happens to open a tab.
 	if state.Kind == model.RowStateFinaleRowComplete && finaleTerminalAdvance(ctx, q, manager, gameID) {
-		if recomputed, rerr := ComputeRowState(ctx, q, gameID); rerr == nil {
-			state = recomputed
-		}
+		recompute()
 	}
 
 	noteRowStateBroadcast(ctx, gameID)
 	appMiddleware.MarkRowState(ctx)
-	h, ok := manager.Get(gameID)
-	if !ok {
-		return
-	}
-	h.SendEvent(ctx, model.EventRowStateChanged, model.RowStateChangedPayload{RowState: state})
+	manager.SendRowState(ctx, gameID, ticket,
+		model.EventRowStateChanged, model.RowStateChangedPayload{RowState: state})
 }
 
 // diceRollGate reports the open-interactive-roll gate (RowStateAwaitDiceRoll):

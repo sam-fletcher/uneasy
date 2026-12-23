@@ -142,9 +142,9 @@ describe('hasUnreadMention', () => {
 		expect(hasUnreadMention([pinged(5, [1])], 4, null)).toBe(false);
 	});
 
-	it("counts a scene's start: a system post with no author that pings the viewer", () => {
-		// "A scene's start pings the players it involves": the scene.started post is a
-		// system post at IMPORTANT severity, so isUnreadPost keeps it and the dot goes red.
+	it('counts a system post with no author that pings the viewer, as an old scene start does', () => {
+		// Scene starts no longer ping (DECISIONS, "Who the scene waits on"), but posts made before
+		// then keep their mentions. A system post at IMPORTANT severity passes isUnreadPost.
 		const start = makePost({
 			id: 5,
 			author_id: null,

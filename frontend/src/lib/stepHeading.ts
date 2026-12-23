@@ -51,7 +51,9 @@ export interface StepHeading {
 	 *  `acting_player_ids` order (the who-line's first name). Set exactly when `watching`
 	 *  is, so a viewer's copy and its grey flip together; when that player finishes the
 	 *  next one is first and the copy becomes theirs, with no mark and no reload. Null
-	 *  for a waitee (their own live screen) and for a state with no player owed. */
+	 *  for a waitee (their own live screen) and for a state with no player owed. A turn scene in
+	 *  play ignores it: its copy is always the focus player's screen (decisions: "Who the scene
+	 *  waits on"). */
 	copyOf: number | null;
 	/** Who else is owed, for the who-line: every player but the viewer, at most
 	 *  `MAX_NAMED` of them (`MAX_NAMED_WITH_YOURS` when the line says "Your move"),
@@ -67,6 +69,9 @@ export interface StepHeading {
 	 *  label is the move's own step heading as it would read if the game waited on the viewer. Owner
 	 *  ruling, 2026-12-03 (decisions: "Several players acting", "The optional move's heading"). */
 	whileYouWait?: boolean;
+	/** A who-line of the heading's own words, in the who-line's bright gold: "When you're
+	 *  satisfied" over the scene's ending (decisions: "Who the scene waits on"). */
+	lead?: string;
 }
 
 /** The heading over a viewer's own optional move below a watcher's copy: "While you wait", then the

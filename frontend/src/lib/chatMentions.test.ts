@@ -16,10 +16,10 @@ import {
 	pickList,
 	savedEdit,
 	saysFrame,
-	sceneSpeakerOf,
 	scenePeerAssets,
 	type MentionOption,
 } from './chatMentions';
+import { sceneSpeakerOf } from './controlledPeers';
 
 const player = (id: number, name: string): Player =>
 	({ id, display_name: name, token_color: null, seat_order: id }) as Player;

@@ -14,8 +14,8 @@ import { text } from '#lib/testing/html.js';
  *     its old prompt is not drawn here;
  *   - every card says who plays it, or "Not claimed in chat yet", and there is no
  *     Take over: a peer is claimed in chat;
- *   - the focus player ends the scene with a line for the Public Record, and End
- *     Scene is the one main button, greyed out until there is one;
+ *   - what each viewer is offered below the situation, and which button is filled
+ *     (DECISIONS, "Who the scene waits on");
  *   - nothing is boxed but the cards and the buttons.
  */
 
@@ -198,6 +198,13 @@ describe('who plays each card', () => {
 		expect(mixed).toMatch(/Played by [\s\S]*?<span class="player-name"[^>]*>(?:<!--[\s\S]*?-->)*sol/);
 	});
 
+	it('says "Nobody is playing them" instead once everyone who could has sat out', () => {
+		const peers = { peers: [scenePeer(10)], assets: [peerAsset(10, 'Livia Liveone', false)] };
+		const sat = draw({ ...peers, turn: { cast: [], nothing_to_add: [], sitting_out: [1], nobody_playing: true } });
+		expect(sat).toContain('Nobody is playing them');
+		expect(sat).not.toContain('Not claimed in chat yet');
+	});
+
 	it('has no Take over, for anyone: a peer is claimed by speaking as them in chat', () => {
 		expect(draw(unclaimed)).not.toContain('Take over');
 		expect(draw({ ...unclaimed, isFocusPlayer: true, currentPlayerID: 2 })).not.toContain('Take over');
@@ -214,66 +221,146 @@ describe('who plays each card', () => {
 	});
 });
 
-describe('ending the scene', () => {
-	it('is the focus player’s: End Scene as the one main button, greyed out until there is a line', () => {
-		const html = draw({ isFocusPlayer: true, currentPlayerID: 2 });
-		const main = tags(html, 'button').filter((b) => b.includes('action-btn'));
-		expect(main).toHaveLength(1);
-		expect(main[0]).toContain('action-btn primary');
-		expect(main[0]).toContain('disabled');
-		expect(html).toContain('End Scene');
+/** A turn scene owned by player 2 (sol); player 1 (ravi) is the other. */
+const turnOf = (over: Record<string, unknown> = {}) => ({
+	cast: [],
+	character_free: false,
+	nothing_to_add: [],
+	sitting_out: [],
+	everyone_done: false,
+	nobody_playing: false,
+	...over,
+});
+const owner = { isFocusPlayer: true, currentPlayerID: 2 };
+/** The buttons in order, as [words, kind]. */
+const buttons = (html: string) =>
+	[...html.matchAll(/<button\b([^>]*class="action-btn[^"]*"[^>]*)>([\s\S]*?)<\/button>/g)].map(([, attrs, inner]) => [
+		words(inner).trim(),
+		/\bprimary\b/.test(attrs) ? 'filled' : /\bactive\b/.test(attrs) ? 'ticked' : 'outline',
+	]);
+
+describe('what each viewer is offered', () => {
+	const mine = turnOf({ cast: [1] });
+
+	it('a player in the scene: the reply filled only on their move, and "Nothing to add"', () => {
+		const waited = draw({ turn: mine, actingIDs: [1] });
+		expect(buttons(waited)).toEqual([
+			['Reply in chat', 'filled'],
+			['Nothing to add', 'outline'],
+		]);
+		expect(words(waited)).toContain('sol decides when the scene ends.');
+		expect(waited).not.toContain('End the scene');
+		expect(waited).not.toContain('<textarea');
+		expect(buttons(draw({ turn: mine, actingIDs: [2] }))[0]).toEqual(['Reply in chat', 'outline']);
 	});
 
-	it('asks for a line under For the Public Record, in a field capped at 75 characters', () => {
-		const html = draw({ isFocusPlayer: true, currentPlayerID: 2 });
-		expect(html).toMatch(/<h3 class="choices-header[^"]*">For the Public Record<\/h3>/);
+	it('once they have pressed: the ticked button, offering the undo', () => {
+		const html = draw({ turn: turnOf({ cast: [1], nothing_to_add: [1] }), actingIDs: [2] });
+		expect(buttons(html)[1]).toEqual(['Nothing to add ✓ (tap to undo)', 'ticked']);
+		expect(html).toMatch(/aria-pressed="true"/);
+	});
+
+	it('a player with no character while one is free: claim or sit out, and no word on ending', () => {
+		const turn = turnOf({ character_free: true });
+		const html = draw({ turn, actingIDs: [1] });
+		expect(buttons(html)).toEqual([
+			['Claim a character', 'filled'],
+			['Sit this one out', 'outline'],
+		]);
+		expect(words(html)).not.toContain('decides when');
+		const out = draw({ turn: { ...turn, sitting_out: [1] }, actingIDs: [2] });
+		expect(buttons(out)).toEqual([
+			['Claim a character', 'outline'],
+			['Sit this one out ✓ (tap to undo)', 'ticked'],
+		]);
+	});
+
+	it('a player in the scene while a character is free keeps their own two buttons', () => {
+		expect(buttons(draw({ turn: turnOf({ cast: [1], character_free: true }), actingIDs: [1] }))[1][0]).toBe(
+			'Nothing to add',
+		);
+	});
+
+	it('anyone else who is not the owner and gets no copy: nothing', () => {
+		const html = draw({ turn: turnOf() });
+		expect(tags(html, 'button').filter((b) => b.includes('action-btn'))).toEqual([]);
+		expect(html).not.toContain('<textarea');
+	});
+});
+
+describe('the scene owner', () => {
+	const states = [
+		{
+			when: 'not their move',
+			turn: turnOf({ cast: [1] }),
+			actingIDs: [1],
+			reply: 'outline',
+			end: 'outline',
+		},
+		{
+			when: 'their move, someone still to answer',
+			turn: turnOf({ cast: [1] }),
+			actingIDs: [2],
+			reply: 'filled',
+			end: 'outline',
+		},
+		{
+			when: 'everyone else finished',
+			turn: turnOf({ cast: [1], nothing_to_add: [1], everyone_done: true }),
+			actingIDs: [2],
+			reply: 'outline',
+			end: 'filled',
+		},
+	];
+	for (const s of states) {
+		it(`${s.when}: reply ${s.reply}, End Scene ${s.end}`, () => {
+			const html = draw({ ...owner, turn: s.turn, actingIDs: s.actingIDs });
+			expect(buttons(html)).toEqual([
+				['Reply in chat', s.reply],
+				['End Scene', s.end],
+			]);
+			expect(words(html)).toContain('When you’re satisfied');
+			expect(words(html)).toContain('End the scene');
+			expect(words(html)).toContain('A summary for the Public Record');
+		});
+	}
+
+	it('names who has nothing to add only once everyone is finished, and never an empty line', () => {
+		const done = turnOf({ cast: [1], nothing_to_add: [1], everyone_done: true });
+		expect(words(draw({ ...owner, turn: done }))).toContain('ravi has nothing to add.');
+		const two = turnOf({ cast: [1, 2], nothing_to_add: [1, 2], everyone_done: true });
+		expect(words(draw({ ...owner, turn: two }))).toContain('ravi and sol have nothing to add.');
+		expect(words(draw({ ...owner, turn: { ...done, everyone_done: false } }))).not.toContain('nothing to add');
+		expect(words(draw({ ...owner, turn: turnOf({ everyone_done: true }) }))).not.toContain('nothing to add');
+	});
+
+	it('keeps the ending while something else holds the row, with no reply and nothing filled', () => {
+		expect(buttons(draw({ ...owner, turn: null }))).toEqual([['End Scene', 'outline']]);
+	});
+
+	it('asks for the summary in a field capped at 75 characters, End Scene greyed out until there is one', () => {
+		const html = draw({ ...owner, turn: turnOf() });
 		const field = tags(html, 'textarea')[0];
-		expect(field).toContain('aria-label="What happened, in a line?"');
-		expect(field).toContain('placeholder="What happened, in a line?"');
+		expect(field).toContain('id="scene-summary"');
+		expect(html).toContain('for="scene-summary"');
 		expect(field).toContain('maxlength="75"');
 		expect(field).toContain('rows="1"');
+		expect(tags(html, 'button').find((b) => b.includes('end-btn'))).toContain('disabled');
 	});
 
-	// Ending is a different act from setting the scene up, so it is a section of its own: its
-	// heading is the plan sheet's track heading, centred between two hairlines (planPanel.css).
-	it('heads the ending like a track on the plan sheet: the name centred between two hairlines', () => {
-		for (const html of [draw({ isFocusPlayer: true, currentPlayerID: 2 }), draw({ copy: true })]) {
-			expect(html).toMatch(
-				/<span class="track-name">\s*<span class="rule"><\/span>\s*<h3 class="choices-header[^"]*">For the Public Record<\/h3>\s*<span class="rule"><\/span>\s*<\/span>/,
-			);
-		}
-		// Reuses planPanel.css's recipe, not a copy of it: the panel imports it and styles no `.track-name`.
-		expect(SOURCE).toContain("import '#lib/components/plans/planPanel.css'");
-		expect(declarations(styleOf(SOURCE)).filter((d) => /track-name|\.rule/.test(d.selector))).toEqual([]);
-	});
-
-	it('sets the ending off with the section gap, not the sub-step gap', () => {
-		const d = declarations(styleOf(SOURCE));
-		expect(d).toContainEqual({ selector: '.ending', prop: 'margin-top', value: 'var(--space-2)' });
-	});
-
-	it('is not offered to a player who is neither the focus player nor watching their screen', () => {
-		const html = draw();
-		expect(html).not.toContain('End Scene');
-		expect(html).not.toContain('For the Public Record');
-		expect(html).not.toContain('<textarea');
-		expect(html).not.toContain('action-btn primary');
-	});
-
-	// "Every player sees one screen" (DECISIONS, "Several players acting"): a watcher's copy
-	// has the same pieces in the same words, with the field empty and End Scene greyed out.
-	it('is drawn on a watcher’s copy too: the same field and button, the field empty and both disabled', () => {
-		const mine = draw({ isFocusPlayer: true, currentPlayerID: 2 });
-		const copy = draw({ copy: true });
-		expect(words(copy)).toBe(words(mine));
-		expect(words(copy)).toContain('For the Public Record');
-		expect(words(copy)).toContain('End Scene');
-		const field = tags(copy, 'textarea')[0];
-		expect(field).toContain('disabled');
-		expect(field).not.toContain('value=');
-		const main = tags(copy, 'button').filter((b) => b.includes('action-btn primary'));
-		expect(main).toHaveLength(1);
-		expect(main[0]).toContain('disabled');
+	// The watcher's copy is always the owner's screen: the same pieces and words, filled as the
+	// owner's are, the field empty.
+	it('is what a watcher sees, faded and still', () => {
+		const turn = turnOf({ cast: [1] });
+		const theirs = draw({ ...owner, turn, actingIDs: [1] });
+		const copy = draw({ copy: true, currentPlayerID: 3, turn, actingIDs: [1] });
+		expect(words(copy).replace('Played by sol', 'Played by you')).toBe(words(theirs));
+		expect(buttons(copy)).toEqual(buttons(theirs));
+		// Only End Scene is natively disabled, as on the owner's own screen: copyGuard makes the reply
+		// inert without greying it.
+		expect(tags(copy, 'button').find((b) => b.includes('end-btn'))).toContain('disabled');
+		expect(tags(copy, 'button').find((b) => b.includes('reply-own'))).not.toContain('disabled');
+		expect(tags(copy, 'textarea')[0]).toContain('disabled');
 	});
 
 	it('has a field a thumb can hit, and measures it with its borders so no line is clipped', () => {
@@ -290,7 +377,17 @@ describe('the stylesheet', () => {
 	const props = (selector: string) => decls.filter((d) => d.selector === selector).map((d) => d.prop);
 
 	it('boxes nothing of its own: no fill, border, shadow or corner on a group, a heading or a line', () => {
-		for (const sel of ['.scene-details', '.group', '.sentence', '.when', '.custom-place', '.peer-list', '.end-bar']) {
+		for (const sel of [
+			'.scene-details',
+			'.group',
+			'.sentence',
+			'.when',
+			'.custom-place',
+			'.peer-list',
+			'.moves',
+			'.move-row',
+			'.note',
+		]) {
 			const p = props(sel);
 			for (const banned of [
 				'background',
@@ -320,7 +417,7 @@ describe('the stylesheet', () => {
 					.includes(selector),
 		)?.value;
 
-	it('takes the step sub-heading for AT, WITH and the record heading, not a heading restyled here', () => {
+	it('takes the step sub-heading for AT and WITH, not a heading restyled here', () => {
 		expect(SOURCE).toContain("import '#lib/components/plans/planPanel.css'");
 		expect(decls.filter((d) => /\.(label|choices-header)\b/.test(d.selector))).toEqual([]);
 	});

@@ -329,6 +329,13 @@ type RowState struct {
 	DemandedPlayerIDs []int64 `json:"demanded_player_ids,omitempty"`
 	DemandedFromID    *int64  `json:"demanded_from_id,omitempty"`
 
+	// SceneTurn is set with SceneActive on a turn scene: what the scene's screens
+	// draw their buttons from, decided by the same read as ActingPlayerIDs.
+	SceneTurn *SceneTurn `json:"scene_turn,omitempty"`
+
+	// SceneMarks is set with SceneTurn, for the reminder check only.
+	SceneMarks *SceneMarks `json:"-"`
+
 	// TitlePlanType is the type of the plan the row is about, which the table's
 	// title names ("Row 6 · Seek Answers"). Set on every main-event state, whatever
 	// its Kind, and nil when the row has no plan. Decided once, server-side, from
@@ -353,6 +360,36 @@ type RowState struct {
 	// later starts closed. Does not govern the forced replacement, which has no
 	// main character to break.
 	MainCharacterSwapOpen bool `json:"main_character_swap_open,omitempty"`
+}
+
+// SceneTurn is where a turn scene in play stands (DECISIONS, "Who the scene
+// waits on"). The lists are players other than the scene's owner, never nil.
+type SceneTurn struct {
+	// Cast is those with a character in the scene.
+	Cast []int64 `json:"cast"`
+	// CharacterFree is whether a character in the scene is still nobody's.
+	CharacterFree bool `json:"character_free"`
+	// NothingToAdd is the players of the cast who have pressed that.
+	NothingToAdd []int64 `json:"nothing_to_add"`
+	// SittingOut is those without a character who have pressed "Sit this one
+	// out", while one is free.
+	SittingOut []int64 `json:"sitting_out"`
+	// EveryoneDone is that all of the cast have nothing to add and nobody still
+	// owes an answer on a free character: ending the scene is then the owner's
+	// next move.
+	EveryoneDone bool `json:"everyone_done"`
+	// NobodyPlaying is that a character is free and every player without one has
+	// sat out: its card then says "Nobody is playing them".
+	NobodyPlaying bool `json:"nobody_playing"`
+}
+
+// SceneMarks is what the reminder check compares a scene wait with.
+type SceneMarks struct {
+	SceneID int64
+	// Spoke is each player's last in-character post in the scene, 0 for none.
+	Spoke map[int64]int64
+	// Opening is whether a wait first seen now began with the scene.
+	Opening map[int64]bool
 }
 
 // RowStateChangedPayload is the payload for EventRowStateChanged.

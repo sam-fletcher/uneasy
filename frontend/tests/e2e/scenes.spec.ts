@@ -293,16 +293,16 @@ const chatOf = (page: Page) => page.getByRole('complementary', { name: 'Chat' })
 const speakingAs = (chat: ReturnType<typeof chatOf>) => chat.getByRole('button', { name: /Speaking as/ });
 const claimPart = (chat: ReturnType<typeof chatOf>) => chat.locator('.persona-menu .persona-part');
 
-test('scene details: everyone reads the scene as a sentence of cards; the focus player ends it with a line', async ({
+test('scene details: one scene for all, each with their own buttons below it; the focus player ends it with a line', async ({
 	browser,
 }) => {
 	const t = await setUp(browser);
 	const { alice, bob, carol } = t;
-	await startScene(t);
+	const { vell, sceneID } = await startScene(t);
 	await Promise.all([alice, bob, carol].map((s) => visitTable(s.page, t.gameID)));
 
 	// ── The scene, as alice (focus) ──────────────────────────────────────────
-	await expect(stepHeading(alice.page)).toContainText('Your move', { timeout: 10_000 });
+	await expect(stepHeading(alice.page)).toContainText('Waiting on bob and carol', { timeout: 10_000 });
 	await expect(stepHeading(alice.page)).toContainText('The scene');
 	const aliceScene = details(alice.page);
 	await expect(aliceScene).toBeVisible();
@@ -310,7 +310,7 @@ test('scene details: everyone reads the scene as a sentence of cards; the focus 
 	// cards, then who sets the scene and the situation. No Focus line, no Prompt group.
 	await expect(aliceScene.locator('.when')).toHaveText('Days later');
 	await expect(aliceScene.locator('.custom-place')).toHaveText('The Orangery');
-	await expect(aliceScene.getByRole('heading', { level: 3 })).toHaveText(['At', 'With', 'For the Public Record']);
+	await expect(aliceScene.getByRole('heading', { level: 3 })).toHaveText(['At', 'With']);
 	await expect(aliceScene.locator('.quoted-text')).toContainText('alice sets the scene');
 	await expect(aliceScene.locator('.quoted-text')).toContainText('A quiet moment before the storm.');
 	await expect(aliceScene).not.toContainText('Focus:');
@@ -320,47 +320,68 @@ test('scene details: everyone reads the scene as a sentence of cards; the focus 
 	// No box of its own: the only boxes are the cards, the field and the button.
 	expect(await boxless(alice.page, '.scene-details')).toEqual(NO_BOX);
 	expect(await boxless(alice.page, '.scene-details .sentence')).toEqual(NO_BOX);
-	// One main button, greyed out until the Public Record has a line.
+	// The game waits on the others, so neither of her buttons is filled, and End Scene is greyed out
+	// until the Public Record has a line.
 	const end = aliceScene.getByRole('button', { name: 'End Scene' });
-	await expect(end).toBeVisible();
 	await expect(end).toBeDisabled();
 	await allAtLeast44(end);
-	await expect(aliceScene.locator('.action-btn.primary')).toHaveCount(1);
-	const line = aliceScene.getByRole('textbox', { name: 'What happened, in a line?' });
+	await expect(aliceScene.locator('.action-btn.primary')).toHaveCount(0);
+	await expect(aliceScene.locator('.ending .step-heading')).toContainText('When you’re satisfied');
+	await expect(aliceScene.locator('.ending .step-heading')).toContainText('End the scene');
+	const line = aliceScene.getByRole('textbox', { name: 'A summary for the Public Record' });
 	await expect(line).toHaveAttribute('maxlength', '75');
 
-	// ── As bob (a player in the scene) and carol (a bystander): the same scene ─
+	// ── Bob plays his Brother Ansel; carol has nobody and Captain Vell is free ─
 	for (const s of [bob, carol]) {
-		await expect(stepHeading(s.page)).toContainText('Waiting on alice');
-		await expect(details(s.page).locator('.when')).toHaveText('Days later');
-		await expect(details(s.page).locator('.custom-place')).toHaveText('The Orangery');
+		await expect(stepHeading(s.page)).toContainText('Your move');
 		await expect(details(s.page).locator('.quoted-text')).toContainText('A quiet moment before the storm.');
-		await expect(details(s.page).getByText('Not claimed in chat yet')).toBeVisible();
-		// One screen for every player (a watcher's copy): the same field and button as alice's, the
-		// field empty and disabled, End Scene greyed out and doing nothing, no Take over anywhere.
-		await expect(details(s.page).getByRole('button', { name: 'Take over' })).toHaveCount(0);
-		await expect(details(s.page).getByText('For the Public Record')).toBeVisible();
-		const copyLine = details(s.page).getByRole('textbox', { name: 'What happened, in a line?' });
-		await expect(copyLine).toBeVisible();
-		await expect(copyLine).toBeDisabled();
-		await expect(copyLine).toHaveValue('');
-		const copyEnd = details(s.page).getByRole('button', { name: 'End Scene' });
-		await expect(copyEnd).toBeVisible();
-		await expect(copyEnd).toBeDisabled();
-		await expect(details(s.page).locator('.action-btn.primary')).toHaveCount(1);
-		// Muted throughout: inside the copy's switch, the deep-gold words are still alice's gold, under the
-		// copy's fade (30% grey, 80% opacity); alice's own screen is not faded.
-		await expect(s.page.locator('[data-watching="true"] .scene-details')).toHaveCount(1);
-		const gold = (page: Page) =>
-			details(page)
-				.locator('.when')
-				.evaluate((el) => getComputedStyle(el).color);
-		expect(await gold(s.page)).toBe(await gold(alice.page));
-		expect((await fadeOf(details(s.page).locator('.when'))).filter).toBe('grayscale(0.3)');
-		expect((await fadeOf(details(alice.page).locator('.when'))).filter).toBe('none');
-		await expectFadeSound(s.page);
+		await expect(s.page.locator('[data-watching="true"] .scene-details')).toHaveCount(0);
+		await expect(details(s.page).locator('.ending')).toHaveCount(0);
+		await allAtLeast44(details(s.page).locator('.moves .action-btn'));
+		// The two share a line.
+		const tops = await details(s.page)
+			.locator('.moves .action-btn')
+			.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+		expect(new Set(tops).size).toBe(1);
 	}
-	await expect(details(bob.page).getByText('Played by you')).toBeVisible(); // his own Brother Ansel
+	await expect(details(bob.page).getByText('Played by you')).toBeVisible();
+	await expect(details(bob.page).getByText('alice decides when the scene ends.')).toBeVisible();
+	await expect(details(carol.page).getByRole('button', { name: 'Claim a character' })).toBeVisible();
+
+	// ── Both say they are finished: the move is alice's, and End Scene is the filled button ─
+	await details(carol.page).getByRole('button', { name: 'Sit this one out' }).click();
+	await details(bob.page).getByRole('button', { name: 'Nothing to add' }).click();
+	await expect(details(bob.page).getByRole('button', { name: 'Nothing to add ✓ (tap to undo)' })).toBeVisible();
+	await expect(stepHeading(alice.page)).toContainText('Your move', { timeout: 10_000 });
+	await expect(aliceScene.getByText('bob has nothing to add.')).toBeVisible();
+	await expect(aliceScene.locator('.action-btn.primary')).toHaveText('End Scene');
+	await expect(stepHeading(bob.page)).toContainText('Waiting on alice');
+
+	// ── "Claim a character" leads to the chat with the list showing; once it is claimed, a player
+	//    without one only watches: alice's screen, faded and still ─
+	await details(carol.page).getByRole('button', { name: 'Sit this one out ✓ (tap to undo)' }).click();
+	await details(carol.page).getByRole('button', { name: 'Claim a character' }).click();
+	await expect(claimPart(chatOf(carol.page))).toBeVisible();
+	await carol.page.keyboard.press('Escape');
+	await openPane(carol.page, 'Play');
+
+	const claimed = await bob.ctx.request.post(`/api/tables/${t.gameID}/scenes/${sceneID}/claim-peer`, {
+		data: { peer_asset_id: vell.id },
+	});
+	expect(claimed.ok(), `claim: ${await claimed.text()}`).toBeTruthy();
+	await expect(carol.page.locator('[data-watching="true"] .scene-details')).toHaveCount(1, { timeout: 10_000 });
+	const copy = details(carol.page);
+	await expect(copy.getByRole('textbox', { name: 'A summary for the Public Record' })).toBeDisabled();
+	await expect(copy.getByRole('button', { name: 'End Scene' })).toBeDisabled();
+	await expect(copy.getByRole('button', { name: 'Reply in chat' })).toHaveAttribute('aria-disabled', 'true');
+	const gold = (page: Page) =>
+		details(page)
+			.locator('.when')
+			.evaluate((el) => getComputedStyle(el).color);
+	expect(await gold(carol.page)).toBe(await gold(alice.page));
+	expect((await fadeOf(copy.locator('.when'))).filter).toBe('grayscale(0.3)');
+	expect((await fadeOf(details(alice.page).locator('.when'))).filter).toBe('none');
+	await expectFadeSound(carol.page);
 
 	// ── Alice ends the scene with a line: the panel goes for everyone, the line is the record ─
 	// A full-length line (75 characters, the cap): it must fit the record's two lines.

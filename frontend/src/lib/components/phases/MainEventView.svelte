@@ -108,6 +108,8 @@
 		 * plans back down. The parent owns plan state; this component never writes it.
 		 */
 		onPlansChanged: () => void;
+		/** Shows the chat, from a scene's "Reply in chat" or "Claim a character". */
+		onOpenChat?: (claim: boolean) => void;
 		/** The answer to a plan's cast, carrying the roll it opened: the parent puts it on screen, or
 		 *  drops it when the socket has already brought that roll. */
 		onRollCast: (roll: DiceRoll) => void;
@@ -161,6 +163,7 @@
 		preparePlanDraft = null,
 		newSteps = 0,
 		onSceneRefresh = () => {},
+		onOpenChat = () => {},
 		waitingOn = $bindable(),
 	}: Props = $props();
 
@@ -315,10 +318,23 @@
 	// names (stepHeading.watching), so they see the focus player's form faded (app.css,
 	// [data-watching]) and inert (copyGuard). Only while setting a scene: other states' headings stay as they are.
 	const sceneCopy = $derived(rowState?.kind === 'scene_setting' && (heading ? heading.watching : !isFocusPlayer));
-	// A scene in play, as a copy: the same screen, faded and inert, for everyone the game isn't
-	// waiting on, with the focus player's ending field and End Scene drawn, empty and disabled.
-	// Only the focus player ends a scene (the server's rule), so they never see the copy.
-	const playCopy = $derived(activeScene?.kind === 'turn' && !isFocusPlayer && (heading ? heading.watching : true));
+	// A turn scene's buttons (DECISIONS, "Who the scene waits on"). Null while something else holds
+	// the row, such as a roll.
+	const sceneTurn = $derived(
+		rowState?.scene_turn && rowState.scene_id === activeScene?.id ? rowState.scene_turn : null,
+	);
+	// A scene in play, as a copy: the focus player's screen, faded and inert, for those who only
+	// watch. A player with a character, or with one free to claim, keeps their own live screen
+	// whoever the scene waits on.
+	const playCopy = $derived(
+		activeScene?.kind === 'turn' &&
+			!isFocusPlayer &&
+			(sceneTurn
+				? currentPlayerID == null || (!sceneTurn.cast.includes(currentPlayerID) && !sceneTurn.character_free)
+				: heading
+					? heading.watching
+					: true),
+	);
 	// The player the setup form is drawn AS (copyContext's `currentPlayerID`): the focus player, who
 	// alone sets the scene, on their own screen and on every copy of it. The form decides what the
 	// real viewer alone may do (read the draft, emit one, submit) from `readOnly`.
@@ -729,6 +745,9 @@
 						{currentPlayerID}
 						{isFocusPlayer}
 						copy={playCopy}
+						turn={sceneTurn}
+						actingIDs={rowState?.acting_player_ids ?? []}
+						{onOpenChat}
 						onSceneEnded={onSceneRefresh}
 					/>
 				</div>

@@ -69,6 +69,14 @@ reconnect and read again.
 
 ## Chat order
 
+*Amended 2026-12-22:* a turn scene's in-character post, or one that mentions somebody, changes who
+the scene waits on. It is still sent by `SendChat`, and the request then sends the row state as any
+move does. It joins the outbox only when it first `Send`s, after the post, so a post holds no outbox
+and the feed's order stands. Row states of one game are sent in the order they were read
+(`hub/row_order.go`): two quick posts can otherwise send the older list last. The exception is a row
+state computed inside a transaction: it is held until commit and sent without that check, since a
+held event may be discarded and must not silence another request's.
+
 The page adds a post to the end of the feed without sorting, and after a reconnect it asks only for posts newer
 than its last one. So a post that jumps ahead of a waiting log line can leave the feed out of order, or lose the
 line. I tried a post in the middle of a slow trade, on a real server with 40ms added to each database trip, and

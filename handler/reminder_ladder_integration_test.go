@@ -241,9 +241,6 @@ func TestPingTick_HeldAnHourAndThroughTheNight(t *testing.T) {
 			require.NoError(t, err)
 			_, out := ps.say(0, map[string]any{"body": tokP(ps.pid(1))})
 			id := idOf(out)
-			// Only this ping is in play: the scene's own start pinged too.
-			_, err = ps.pool.Exec(ctx, `UPDATE post_mentions SET announced_at = now() WHERE post_id <> $1`, id)
-			require.NoError(t, err)
 			_, err = ps.pool.Exec(
 				ctx,
 				`UPDATE post_mentions SET created_at = $2 WHERE post_id = $1`,

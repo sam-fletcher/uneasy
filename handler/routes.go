@@ -257,6 +257,7 @@ func Mount(r chi.Router, cfg RouteConfig) {
 			r.Get("/tables/{id}/scenes/active", GetActiveSceneHandler(store))
 			r.Get("/tables/{id}/scene-ideas", GetSceneIdeas(store))
 			r.Post("/tables/{id}/scenes/{sid}/claim-peer", ClaimScenePeer(store, manager))
+			r.Post("/tables/{id}/scenes/{sid}/answer", AnswerScene(store, manager))
 
 			// Turn structure (Phase 2d)
 			r.Post("/tables/{id}/end-scene", EndScene(store, manager))

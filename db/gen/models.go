@@ -254,14 +254,18 @@ type PendingCounterDemand struct {
 }
 
 type PendingNotification struct {
-	PlayerID       int64              `db:"player_id" json:"player_id"`
-	GameID         int64              `db:"game_id" json:"game_id"`
-	FirstWaitingAt pgtype.Timestamptz `db:"first_waiting_at" json:"first_waiting_at"`
-	DueAt          pgtype.Timestamptz `db:"due_at" json:"due_at"`
-	Muted          bool               `db:"muted" json:"muted"`
-	Step           int16              `db:"step" json:"step"`
-	LastSentAt     pgtype.Timestamptz `db:"last_sent_at" json:"last_sent_at"`
-	LastOne        bool               `db:"last_one" json:"last_one"`
+	PlayerID         int64              `db:"player_id" json:"player_id"`
+	GameID           int64              `db:"game_id" json:"game_id"`
+	FirstWaitingAt   pgtype.Timestamptz `db:"first_waiting_at" json:"first_waiting_at"`
+	DueAt            pgtype.Timestamptz `db:"due_at" json:"due_at"`
+	Muted            bool               `db:"muted" json:"muted"`
+	Step             int16              `db:"step" json:"step"`
+	LastSentAt       pgtype.Timestamptz `db:"last_sent_at" json:"last_sent_at"`
+	LastOne          bool               `db:"last_one" json:"last_one"`
+	SceneID          *int64             `db:"scene_id" json:"scene_id"`
+	SceneSpokePostID *int64             `db:"scene_spoke_post_id" json:"scene_spoke_post_id"`
+	SceneOpening     bool               `db:"scene_opening" json:"scene_opening"`
+	SceneWaiting     bool               `db:"scene_waiting" json:"scene_waiting"`
 }
 
 type Plan struct {
@@ -487,6 +491,14 @@ type Scene struct {
 	Kind              model.SceneKind    `db:"kind" json:"kind"`
 	PlanID            *int64             `db:"plan_id" json:"plan_id"`
 	Situation         *string            `db:"situation" json:"situation"`
+}
+
+type SceneAnswer struct {
+	SceneID  int64   `db:"scene_id" json:"scene_id"`
+	PlayerID int64   `db:"player_id" json:"player_id"`
+	Answer   *string `db:"answer" json:"answer"`
+	Called   bool    `db:"called" json:"called"`
+	Pressed  bool    `db:"pressed" json:"pressed"`
 }
 
 type SceneEntry struct {

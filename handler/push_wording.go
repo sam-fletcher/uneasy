@@ -25,8 +25,9 @@ const (
 	// quotes the message (owner, 2026-12-05).
 	mentionTitle = "Uneasy — you were mentioned"
 
-	// sceneTitle is the title of a push that is (or leads with) a scene's start.
-	// Its words are the owner's (2026-12-07, DECISIONS "Setting a scene").
+	// sceneTitle is the title of the first reminder of a wait that began with a
+	// scene, when it is the only table. Its words are the owner's (DECISIONS,
+	// "Who the scene waits on").
 	sceneTitle = "Uneasy — a scene with you"
 )
 
@@ -69,6 +70,31 @@ type pushMove struct {
 	reminded bool
 	// lastOne: others owed this step too and have acted.
 	lastOne bool
+	// scene is set when the wait is a turn scene: every reminder about one names it.
+	scene *pushMoveScene
+	// opening is set on the first reminder of a wait that began with the scene.
+	opening *pushScene
+}
+
+// pushMoveScene names a scene wait's scene: whose it is, and whether that is the
+// recipient.
+type pushMoveScene struct {
+	owner string
+	yours bool
+}
+
+// in is " in alice's scene", " in your scene", or "" for a wait that isn't one.
+func (s *pushMoveScene) in() string {
+	switch {
+	case s == nil:
+		return ""
+	case s.yours:
+		return " in your scene"
+	case s.owner == "":
+		return " in a scene"
+	default:
+		return " in " + s.owner + "'s scene"
+	}
 }
 
 func (m pushMove) saysLastOne() bool { return m.lastOne && m.count >= lastOneFromStep }
@@ -80,11 +106,10 @@ type pushPing struct {
 	// authors are the pinging players, never a peer's name, in order of first
 	// mention.
 	authors []string
-	// scene is the latest turn scene whose start pinged, or nil.
-	scene *pushScene
 }
 
-// pushScene names a scene's start: who began it, which of its peers the
+// pushScene names a scene's start, for the first reminder of a wait that began
+// with it: who began it, which of its peers the
 // recipient plays (own) and which nobody does yet (free).
 type pushScene struct {
 	focus     string
@@ -113,9 +138,17 @@ func composePush(tables []pushTable) pushPayload {
 	}
 
 	var title, body string
-	if reminding {
+	switch {
+	// One push over several tables gives the scene's table an ordinary entry.
+	case len(tables) == 1 && reminding && moves[0].move.opening != nil:
+		s := moves[0].move.opening
+		title, body = sceneTitle, sceneBody(moves[0].others, s.focus, s.own, s.free)
+		if tables[0].ping != nil {
+			body += mentionSuffix(tables[0].ping.authors)
+		}
+	case reminding:
 		title, body = reminderTitleAndBody(moves, pings)
-	} else {
+	default:
 		title, body = pingLedTitleAndBody(moves, pings)
 	}
 
@@ -146,11 +179,11 @@ func reminderTitleAndBody(moves, pings []pushTable) (title, body string) {
 		title = reminderTitle(only.move.count)
 		body = moveSentence(only)
 		if only.ping != nil {
-			body += pingSuffix(*only.ping)
+			body += mentionSuffix(only.ping.authors)
 		}
 		for _, t := range pings {
 			if t.gameID != only.gameID {
-				parts = append(parts, pingBody(t))
+				parts = append(parts, mentionBody(t.others, t.ping.authors))
 			}
 		}
 	} else {
@@ -161,7 +194,7 @@ func reminderTitleAndBody(moves, pings []pushTable) (title, body string) {
 		}
 		body = "Waiting " + strings.Join(entries, " · ")
 		for _, t := range pings {
-			parts = append(parts, pingBody(t))
+			parts = append(parts, mentionBody(t.others, t.ping.authors))
 		}
 	}
 	var bodySb159 strings.Builder
@@ -188,7 +221,7 @@ func reminderTitle(count int) string {
 //	"Waiting on you for an hour at the table with otto and wren"
 //	"Waiting on you for 3 days at the table with wren. You're the last one"
 func moveSentence(t pushTable) string {
-	body := "Waiting on you for " + waitedFor(t.move.waited) + atTheTableWith(t.others)
+	body := "Waiting on you for " + waitedFor(t.move.waited) + t.move.scene.in() + atTheTableWith(t.others)
 	if t.move.saysLastOne() {
 		body += ". You're the last one"
 	}
@@ -212,7 +245,7 @@ func moveEntry(t pushTable) string {
 	if t.move.isLastReminder() {
 		notes = append(notes, "last reminder for this move")
 	}
-	entry := waitedFor(t.move.waited) + with
+	entry := waitedFor(t.move.waited) + t.move.scene.in() + with
 	if len(notes) > 0 {
 		entry += " (" + strings.Join(notes, ", ") + ")"
 	}
@@ -227,10 +260,7 @@ func pingLedTitleAndBody(moves, pings []pushTable) (title, body string) {
 	title = mentionTitle
 	parts := make([]string, 0, len(pings)+1)
 	for _, t := range pings {
-		if t.ping.scene != nil {
-			title = sceneTitle
-		}
-		parts = append(parts, pingBody(t))
+		parts = append(parts, mentionBody(t.others, t.ping.authors))
 	}
 	if len(moves) > 0 {
 		entries := make([]string, 0, len(moves))
@@ -240,32 +270,6 @@ func pingLedTitleAndBody(moves, pings []pushTable) (title, body string) {
 		parts = append(parts, "Your move too: "+strings.Join(entries, "; "))
 	}
 	return title, strings.Join(parts, " · ")
-}
-
-// pingBody words one table's pings on their own. A scene's start leads, then
-// chat pings follow as the same " · otto mentioned you" suffix a reminder gets.
-func pingBody(t pushTable) string {
-	if s := t.ping.scene; s != nil {
-		body := sceneBody(t.others, s.focus, s.own, s.free)
-		if len(t.ping.authors) > 0 {
-			body += mentionSuffix(t.ping.authors)
-		}
-		return body
-	}
-	return mentionBody(t.others, t.ping.authors)
-}
-
-// pingSuffix is what a reminder's sentence gains for pings at its own table: a
-// scene's start first, then chat pings.
-func pingSuffix(p pushPing) string {
-	var body string
-	if p.scene != nil {
-		body = sceneSuffix(p.scene.focus)
-	}
-	if len(p.authors) > 0 {
-		body += mentionSuffix(p.authors)
-	}
-	return body
 }
 
 // waitedFor words how long a wait has run, rounded down.
@@ -325,9 +329,9 @@ func mentionSuffix(authors []string) string {
 	return " · " + joinNames(authors) + " mentioned you"
 }
 
-// sceneBody words the push for a turn scene's start, worked out at send time
-// (the scene's peers can change hands between the post and the push). It never
-// quotes the situation (hidden from the lock screen, as no ping quotes its
+// sceneBody words the first reminder of a wait that began with a turn scene,
+// worked out at send time (the scene's peers can change hands before it). It
+// never quotes the situation (hidden from the lock screen, as no ping quotes its
 // message), and has three cases:
 //
 //	their own peers:    "alice began a scene with Ser Ott"  (two: "… Ser Ott and Dame Orr")
@@ -351,13 +355,4 @@ func sceneBody(others []string, focus string, own, free []string) string {
 		body += ", with " + joinNames(free) + " free to play"
 	}
 	return body + atTheTableWith(others)
-}
-
-// sceneSuffix is what a reminder's sentence gains for a scene's start at its
-// table: the same one-push rule as chat pings.
-func sceneSuffix(focus string) string {
-	if focus == "" {
-		return " · a scene began"
-	}
-	return " · " + focus + " began a scene"
 }

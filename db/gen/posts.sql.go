@@ -179,27 +179,22 @@ func (q *Queries) CreateSceneEntry(ctx context.Context, arg CreateSceneEntryPara
 
 const createSystemPost = `-- name: CreateSystemPost :one
 INSERT INTO scene_posts (
-  game_id, body, row_number, plan_id, scene_id, severity, system_code, system_data,
-  mentioned_player_ids
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9::BIGINT[], '{}'))
+  game_id, body, row_number, plan_id, scene_id, severity, system_code, system_data
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids
 `
 
 type CreateSystemPostParams struct {
-	GameID             int64           `db:"game_id" json:"game_id"`
-	Body               string          `db:"body" json:"body"`
-	RowNumber          *int16          `db:"row_number" json:"row_number"`
-	PlanID             *int64          `db:"plan_id" json:"plan_id"`
-	SceneID            *int64          `db:"scene_id" json:"scene_id"`
-	Severity           int32           `db:"severity" json:"severity"`
-	SystemCode         *string         `db:"system_code" json:"system_code"`
-	SystemData         json.RawMessage `db:"system_data" json:"system_data"`
-	MentionedPlayerIds []int64         `db:"mentioned_player_ids" json:"mentioned_player_ids"`
+	GameID     int64           `db:"game_id" json:"game_id"`
+	Body       string          `db:"body" json:"body"`
+	RowNumber  *int16          `db:"row_number" json:"row_number"`
+	PlanID     *int64          `db:"plan_id" json:"plan_id"`
+	SceneID    *int64          `db:"scene_id" json:"scene_id"`
+	Severity   int32           `db:"severity" json:"severity"`
+	SystemCode *string         `db:"system_code" json:"system_code"`
+	SystemData json.RawMessage `db:"system_data" json:"system_data"`
 }
 
-// mentioned_player_ids is the pinged players of a system post (only a turn scene's
-// scene.started sets it, "A scene's start pings the players it involves"); NULL or an
-// empty list stores '{}', so every other system post is unchanged.
 func (q *Queries) CreateSystemPost(ctx context.Context, arg CreateSystemPostParams) (ScenePost, error) {
 	row := q.db.QueryRow(ctx, createSystemPost,
 		arg.GameID,
@@ -210,7 +205,6 @@ func (q *Queries) CreateSystemPost(ctx context.Context, arg CreateSystemPostPara
 		arg.Severity,
 		arg.SystemCode,
 		arg.SystemData,
-		arg.MentionedPlayerIds,
 	)
 	var i ScenePost
 	err := row.Scan(
@@ -524,13 +518,14 @@ func (q *Queries) GetScenePostByID(ctx context.Context, id int64) (ScenePost, er
 	return i, err
 }
 
-const insertPostMentions = `-- name: InsertPostMentions :exec
+const insertPostMentions = `-- name: InsertPostMentions :many
 INSERT INTO post_mentions (post_id, player_id)
 SELECT $1::BIGINT, p.id
 FROM players p
 WHERE p.id = ANY($2::BIGINT[])
   AND p.last_read_post_id < $1::BIGINT
 ON CONFLICT (post_id, player_id) DO NOTHING
+RETURNING player_id
 `
 
 type InsertPostMentionsParams struct {
@@ -544,9 +539,25 @@ type InsertPostMentionsParams struct {
 // message" hold: a recipient whose marker is already at or past the post gets
 // no row. ON CONFLICT leaves an existing row alone, so an edit that keeps a
 // recipient never re-arms a ping that has already been announced.
-func (q *Queries) InsertPostMentions(ctx context.Context, arg InsertPostMentionsParams) error {
-	_, err := q.db.Exec(ctx, insertPostMentions, arg.PostID, arg.PlayerIds)
-	return err
+// The players newly armed: a turn scene waits on them again (DECISIONS "Who the scene waits on").
+func (q *Queries) InsertPostMentions(ctx context.Context, arg InsertPostMentionsParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, insertPostMentions, arg.PostID, arg.PlayerIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var player_id int64
+		if err := rows.Scan(&player_id); err != nil {
+			return nil, err
+		}
+		items = append(items, player_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listEditedPostsInRange = `-- name: ListEditedPostsInRange :many

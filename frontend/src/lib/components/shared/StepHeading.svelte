@@ -28,6 +28,9 @@
   reading "While you wait" (`whileYouWait`, lib/stepHeading.ts): nobody waits on that move, so the
   line must not say "Your move".
 
+  `lead` puts words of the heading's own on that line (the scene's ending, "When you're
+  satisfied"); unlike the other two it fades with a copy, being part of the copied screen.
+
   A state that waits on no one but names its step (the end's "Final standings")
   has no who-line: the heading is drawn alone.
 
@@ -110,7 +113,9 @@
 		     start a wrapped line. The who-line and the label each turn over on their own when
 		     their words change while the player watches (LedgerTurn); "While you wait" never
 		     changes. -->
-		{#if heading.whileYouWait}<span class="who-line" data-own>
+		{#if heading.lead}<span class="who-line">
+				<span class="who-you">{heading.lead}</span>
+			</span>{:else if heading.whileYouWait}<span class="who-line" data-own>
 				<span class="who-you">While you wait</span>
 			</span>{:else if !heading.alone}<span class="who-line" data-own>
 				<LedgerTurn value={heading} words={whoKey(heading)} children={whoWords} />

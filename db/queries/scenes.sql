@@ -117,3 +117,64 @@ WHERE game_id = $1
   AND status = 'resolved'
 ORDER BY resolved_at DESC NULLS LAST, id DESC
 LIMIT 1;
+
+-- name: LockScene :one
+-- Takes the scene's row lock, held to the end of the transaction, so a press, a
+-- claim and a post's answer changes run one after another. Two posts that
+-- mention each other would otherwise deadlock, each clearing its author's row
+-- and writing the other's. FOR NO KEY UPDATE for the reason GetGameForUpdate
+-- gives: inserting a post takes a KEY SHARE lock on its scene.
+SELECT * FROM scenes WHERE id = $1 FOR NO KEY UPDATE;
+
+-- name: ListSceneSeats :many
+-- Everything sceneWaitees needs about a turn scene, one row per player in seat
+-- order. The scene owner's main character counts as theirs even from a peer row
+-- (a main-character swap can put it in one): it gives nobody else a character
+-- and is never free.
+SELECT
+  p.id AS player_id,
+  EXISTS (
+    SELECT 1 FROM scene_peers sp JOIN assets a ON a.id = sp.peer_asset_id
+    WHERE sp.scene_id = s.id AND sp.controller_player_id = p.id AND NOT a.is_destroyed
+      AND NOT (a.is_main_character AND a.owner_id = s.focus_player_id)
+  )::BOOLEAN AS has_character,
+  EXISTS (
+    SELECT 1 FROM scene_peers sp JOIN assets a ON a.id = sp.peer_asset_id
+    WHERE sp.scene_id = s.id AND sp.controller_player_id IS NULL AND NOT a.is_destroyed
+      AND NOT (a.is_main_character AND a.owner_id = s.focus_player_id)
+  )::BOOLEAN AS character_free,
+  COALESCE(sa.answer, '')::TEXT AS answer,
+  COALESCE(sa.called, FALSE)::BOOLEAN AS called,
+  COALESCE(sa.pressed, FALSE)::BOOLEAN AS pressed,
+  COALESCE((
+    SELECT max(sc.id) FROM scene_posts sc
+    WHERE sc.scene_id = s.id AND sc.author_id = p.id AND sc.speaking_as_asset_id IS NOT NULL
+  ), 0)::BIGINT AS spoke_post_id
+FROM scenes s
+JOIN players p ON p.game_id = s.game_id
+LEFT JOIN scene_answers sa ON sa.scene_id = s.id AND sa.player_id = p.id
+WHERE s.id = $1
+ORDER BY p.joined_at, p.id;
+
+-- name: DeleteSceneAnswer :exec
+DELETE FROM scene_answers WHERE scene_id = $1 AND player_id = $2;
+
+-- name: ClearSceneAnswer :exec
+-- A claim takes back the claimer's press and nothing else: a mention holds until
+-- they next speak or press.
+UPDATE scene_answers SET answer = NULL WHERE scene_id = $1 AND player_id = $2;
+
+-- name: CallSceneAnswers :exec
+-- An @-mention in the scene: clears each mentioned player's press and marks them
+-- called, until they next speak or press.
+INSERT INTO scene_answers (scene_id, player_id, answer, called)
+SELECT sqlc.arg(scene_id)::BIGINT, unnest(sqlc.arg(player_ids)::BIGINT[]), NULL, TRUE
+ON CONFLICT (scene_id, player_id) DO UPDATE SET answer = NULL, called = TRUE;
+
+-- name: SetSceneAnswer :exec
+-- A press (an answer) or an undo (NULL). Leaves called alone; pressed, once
+-- true, stays.
+INSERT INTO scene_answers (scene_id, player_id, answer, pressed)
+VALUES (sqlc.arg(scene_id), sqlc.arg(player_id), sqlc.narg(answer), sqlc.narg(answer)::TEXT IS NOT NULL)
+ON CONFLICT (scene_id, player_id) DO UPDATE
+SET answer = EXCLUDED.answer, pressed = scene_answers.pressed OR EXCLUDED.pressed;

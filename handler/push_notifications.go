@@ -69,33 +69,30 @@ const pushTTLSeconds = 24 * 60 * 60
 // 2026-12-12).
 const rideAlongWindow = 3 * time.Hour
 
-// sceneFocusName is the display name of whoever began sceneID, or "" when it
-// can't be read (a failed read is logged). It reads the player row, not the
-// roster, so a failed roster read leaves the name intact.
-func sceneFocusName(ctx context.Context, q *dbgen.Queries, logger *slog.Logger, sceneID int64) string {
-	scene, err := q.GetSceneByID(ctx, sceneID)
-	if err != nil {
-		logger.WarnContext(ctx, "scene ping: scene read failed", "err", err, "scene_id", sceneID)
-		return ""
-	}
-	focus, err := q.GetPlayerByID(ctx, scene.FocusPlayerID)
-	if err != nil {
-		logger.WarnContext(ctx, "scene ping: focus player read failed", "err", err, "scene_id", sceneID)
-		return ""
-	}
-	return focus.DisplayName
-}
-
 // sceneNames reads who began sceneID and which of its peers the recipient plays
 // (own) or nobody does yet (free). A read that fails leaves its part empty, and
-// sceneBody words what is left; it is never a reason to drop the scene's ping.
+// sceneBody words what is left; it is never a reason to drop the reminder. The
+// focus name reads the player row, not the roster, so a failed roster read
+// leaves it intact.
 func sceneNames(
 	ctx context.Context, q *dbgen.Queries, logger *slog.Logger, recipientID, sceneID int64,
 ) (focus string, own, free []string) {
-	focus = sceneFocusName(ctx, q, logger, sceneID)
+	warn := func(msg string, err error) {
+		logger.WarnContext(ctx, "scene reminder: "+msg, "err", err, "scene_id", sceneID)
+	}
+	scene, err := q.GetSceneByID(ctx, sceneID)
+	if err != nil {
+		warn("scene read failed", err)
+		return "", nil, nil
+	}
+	if p, pErr := q.GetPlayerByID(ctx, scene.FocusPlayerID); pErr != nil {
+		warn("focus player read failed", pErr)
+	} else {
+		focus = p.DisplayName
+	}
 	peers, err := q.ListScenePeers(ctx, sceneID)
 	if err != nil {
-		logger.WarnContext(ctx, "scene ping: peers read failed", "err", err, "scene_id", sceneID)
+		warn("peers read failed", err)
 		return focus, nil, nil // still worth "alice began a scene"
 	}
 	ids := make([]int64, 0, len(peers))
@@ -104,19 +101,24 @@ func sceneNames(
 	}
 	assets, err := q.ListAssetsByIDs(ctx, ids)
 	if err != nil {
-		logger.WarnContext(ctx, "scene ping: peer names read failed", "err", err, "scene_id", sceneID)
+		warn("peer names read failed", err)
 		return focus, nil, nil
 	}
-	name := make(map[int64]string, len(assets))
+	byID := make(map[int64]dbgen.Asset, len(assets))
 	for _, a := range assets {
-		name[a.ID] = a.Name
+		byID[a.ID] = a
 	}
 	for _, sp := range peers { // ListScenePeers is ordered by asset id, so the names are stable
+		a := byID[sp.PeerAssetID]
+		// The owner's main character is theirs, whatever row a swap left it in.
+		if a.IsMainCharacter && a.OwnerID == scene.FocusPlayerID {
+			continue
+		}
 		switch {
 		case sp.ControllerPlayerID == nil:
-			free = append(free, name[sp.PeerAssetID])
+			free = append(free, a.Name)
 		case *sp.ControllerPlayerID == recipientID:
-			own = append(own, name[sp.PeerAssetID])
+			own = append(own, a.Name)
 		}
 	}
 	return focus, own, free
@@ -170,26 +172,14 @@ func slotTime(t time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: t, Valid: true}
 }
 
-// reconcileWaitees upserts a pending_notifications row for every player
-// ComputeWaitState currently names for gameID (skipping accounts with
-// notifications off), then deletes any row for a player no longer named —
-// clear-on-act falls out for free, and re-blocking later starts a fresh
-// ladder.
+// reconcileWaitees deletes any pending_notifications row for a player
+// ComputeWaitState no longer names for gameID, then upserts one for each it does
+// (skipping accounts with notifications off) — clear-on-act falls out for free,
+// and re-blocking later starts a fresh ladder.
 func reconcileWaitees(ctx context.Context, q *dbgen.Queries, gameID int64, slot time.Time) error {
 	ws, err := ComputeWaitState(ctx, q, gameID)
 	if err != nil {
 		return err
-	}
-	for _, playerID := range ws.ActingPlayerIDs {
-		if err := q.UpsertPendingNotification(ctx, dbgen.UpsertPendingNotificationParams{
-			GameID:   gameID,
-			PlayerID: playerID,
-			Slot:     slotTime(slot),
-			DueAt:    slotTime(slot.Add(firstReminderDelay)),
-			LastOne:  ws.LastOfSeveral,
-		}); err != nil {
-			return err
-		}
 	}
 	// != ALL(NULL::bigint[]) is NULL (not true) for every row, which would
 	// leave every timer running instead of clearing them — pgx encodes a nil
@@ -199,11 +189,44 @@ func reconcileWaitees(ctx context.Context, q *dbgen.Queries, gameID int64, slot 
 	if playerIDs == nil {
 		playerIDs = []int64{}
 	}
-	return q.DeleteDepartedPendingNotifications(ctx, dbgen.DeleteDepartedPendingNotificationsParams{
-		Slot:      slotTime(slot),
-		GameID:    gameID,
-		PlayerIds: playerIDs,
-	})
+	// While the wait is a turn scene, the delete also drops the rows of ladders
+	// that should start afresh, so it runs before the upsert.
+	departed := dbgen.DeleteDepartedPendingNotificationsParams{
+		Slot:           slotTime(slot),
+		GameID:         gameID,
+		PlayerIds:      playerIDs,
+		SpokePlayerIds: []int64{},
+		SpokePostIds:   []int64{},
+	}
+	marks := ws.SceneMarks
+	if marks != nil {
+		departed.SceneID = &marks.SceneID
+		for playerID, post := range marks.Spoke {
+			departed.SpokePlayerIds = append(departed.SpokePlayerIds, playerID)
+			departed.SpokePostIds = append(departed.SpokePostIds, post)
+		}
+	}
+	if err := q.DeleteDepartedPendingNotifications(ctx, departed); err != nil {
+		return err
+	}
+	for _, playerID := range ws.ActingPlayerIDs {
+		params := dbgen.UpsertPendingNotificationParams{
+			GameID:   gameID,
+			PlayerID: playerID,
+			Slot:     slotTime(slot),
+			DueAt:    slotTime(slot.Add(firstReminderDelay)),
+			LastOne:  ws.LastOfSeveral,
+		}
+		if marks != nil {
+			spoke := marks.Spoke[playerID]
+			params.SceneID, params.SceneSpokePostID = &marks.SceneID, &spoke
+			params.SceneOpening, params.SceneWaiting = marks.Opening[playerID], true
+		}
+		if err := q.UpsertPendingNotification(ctx, params); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // accountWaits collapses ListNotificationWaits's one row per (wait,
@@ -549,8 +572,18 @@ func pushTables(
 			reminded: moved && !skip[w.PlayerID],
 			lastOne:  w.LastOne,
 		}}
+		if w.SceneID != nil {
+			yours := w.SceneOwnerID == w.PlayerID
+			t.move.scene = &pushMoveScene{owner: w.SceneOwnerName, yours: yours}
+			// The first reminder of a wait that began with the scene keeps the
+			// words a scene's start had (DECISIONS, "Who the scene waits on").
+			if t.move.reminded && count == 1 && w.SceneOpening && !yours {
+				focus, own, free := sceneNames(ctx, q, logger, w.PlayerID, *w.SceneID)
+				t.move.opening = &pushScene{focus: focus, own: own, free: free}
+			}
+		}
 		if p := pinged[w.PlayerID]; p != nil {
-			t.ping = pingWords(ctx, q, logger, p)
+			t.ping = &pushPing{authors: p.authors}
 			delete(pinged, w.PlayerID)
 		}
 		tables = append(tables, t)
@@ -561,25 +594,11 @@ func pushTables(
 		tables = append(tables, pushTable{
 			gameID: p.gameID,
 			others: tablematesOf(ctx, q, logger, p.gameID, p.playerID),
-			ping:   pingWords(ctx, q, logger, p),
+			ping:   &pushPing{authors: p.authors},
 		})
 	}
 	return tables
 }
-
-// pingWords reads the names a table's pings are worded with.
-func pingWords(ctx context.Context, q *dbgen.Queries, logger *slog.Logger, p *pingGroup) *pushPing {
-	words := &pushPing{authors: p.authors}
-	if p.sceneID != nil {
-		focus, own, free := sceneNames(ctx, q, logger, p.playerID, *p.sceneID)
-		words.scene = &pushScene{focus: focus, own: own, free: free}
-	}
-	return words
-}
-
-// sceneStartedCode is the system_code of the post a turn scene's start pings
-// ride on (EmitSystemPostPinging in CreateScene).
-const sceneStartedCode = "scene.started"
 
 // pingGroup is every ping claimed this tick for one player (seat), grouped so
 // they are worded once however many posts mentioned them.
@@ -589,9 +608,6 @@ type pingGroup struct {
 	// authors are the pinging players' display names, never a peer's, in order
 	// of first mention.
 	authors []string
-	// sceneID is the latest turn scene whose start pinged this player, or nil.
-	// A scene's start is a ping with no author, so it is never in authors.
-	sceneID *int64
 }
 
 // duePings is what listDuePings found.
@@ -657,11 +673,10 @@ func claimDuePings(
 	byPlayer := make(map[int64]*pingGroup)
 	seenAuthor := make(map[[2]int64]bool)
 	for _, r := range rows {
-		// A group exists only once a row gives it something to say: a scene, or an
-		// author. A row with neither (some other system post) makes no push, so a
-		// group never reaches mentionBody with nobody to name.
-		isScene := r.SystemCode != nil && *r.SystemCode == sceneStartedCode && r.SceneID != nil
-		if skip[r.PlayerID] || !isScene && (r.AuthorID == nil || r.AuthorName == nil) {
+		// A group exists only once a row names an author, so it never reaches
+		// mentionBody with nobody to name. A system post has none: that includes a
+		// scene start's ping stored by an older server, claimed and never sent.
+		if skip[r.PlayerID] || r.AuthorID == nil || r.AuthorName == nil {
 			continue
 		}
 		g, ok := byPlayer[r.PlayerID]
@@ -669,11 +684,6 @@ func claimDuePings(
 			g = &pingGroup{playerID: r.PlayerID, gameID: r.GameID}
 			byPlayer[r.PlayerID] = g
 			out[r.AccountID] = append(out[r.AccountID], g)
-		}
-		if isScene {
-			// Rows come ordered by post id, so the last one is the latest scene.
-			g.sceneID = r.SceneID
-			continue
 		}
 		if k := [2]int64{r.PlayerID, *r.AuthorID}; !seenAuthor[k] {
 			seenAuthor[k] = true

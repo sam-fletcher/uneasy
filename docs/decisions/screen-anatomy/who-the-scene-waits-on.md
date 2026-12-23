@@ -1,6 +1,6 @@
 # Who the scene waits on (owner, 2026-12-22)
 
-Ruled in conversation, then on the "Who the scene waits on" board (canvas https://claude.ai/artifact/JUEPkniNk5TE2Bu3uLhxib; page `p1` the shared scene from five views and as built, `p2` the ending's heading and the reply against the button). The trigger: a playtester running a scene thought they were playing every character. The who-line named the scene's owner alone from start to finish, and everyone else, the players in the scene included, saw a faded copy of that player's screen (`SW1-10`, `SW1-11`). Not built yet: `docs/work/next/scene-waits-on-everyone.md`.
+Ruled in conversation, then on the "Who the scene waits on" board (canvas https://claude.ai/artifact/JUEPkniNk5TE2Bu3uLhxib; page `p1` the shared scene from five views and as built, `p2` the ending's heading and the reply against the button). The trigger: a playtester running a scene thought they were playing every character. The who-line named the scene's owner alone from start to finish, and everyone else, the players in the scene included, saw a faded copy of that player's screen (`SW1-10`, `SW1-11`).
 
 **Scope: turn scenes.** A plan's own scene (Host Festivity's and the others) waits on what its plan waits on, as before. "The scene's owner" below is the focus player who set it; "the owner" alone is the project's, as in every record here.
 

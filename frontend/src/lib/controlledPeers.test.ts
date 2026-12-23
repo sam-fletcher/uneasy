@@ -1,17 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { claimablePeers, controlledPeers } from './controlledPeers';
+import { claimablePeers, controlledPeers, sceneSpeakerOf } from './controlledPeers';
 
 const asset = (id: number, is_destroyed = false) => ({ id, is_destroyed }) as never;
+const mainOf = (id: number, owner_id: number) => ({ id, owner_id, is_main_character: true }) as never;
+const inTurn = { kind: 'turn', focus_player_id: 1 };
 const sp = (peer_asset_id: number, controller_player_id: number | null) =>
 	({ peer_asset_id, controller_player_id }) as never;
 
 describe('controlledPeers', () => {
 	it('returns my live peers and drops a destroyed one still listed in the scene', () => {
-		const out = controlledPeers([sp(1, 7), sp(2, 7), sp(3, 8)], [asset(1), asset(2, true), asset(3)], 7);
+		const out = controlledPeers(inTurn, [sp(1, 7), sp(2, 7), sp(3, 8)], [asset(1), asset(2, true), asset(3)], 7);
 		expect(out.map((a) => a.id)).toEqual([1]);
 	});
 	it('is empty with no player', () => {
-		expect(controlledPeers([sp(1, 7)], [asset(1)], null)).toEqual([]);
+		expect(controlledPeers(inTurn, [sp(1, 7)], [asset(1)], null)).toEqual([]);
+	});
+});
+
+// A swap mid-scene can leave the owner's new main character in somebody else's row, or in a
+// row nobody has claimed.
+describe("the turn-scene owner's main character", () => {
+	const peers = [sp(1, 7), sp(2, null)];
+	const assets = [mainOf(1, 1), mainOf(2, 1)];
+	it('is spoken for by the owner, whatever its row says', () => {
+		for (const a of assets) expect(sceneSpeakerOf(inTurn, peers, a)).toBe(1);
+		expect(controlledPeers(inTurn, peers, assets, 1)).toEqual(assets);
+		expect(controlledPeers(inTurn, peers, assets, 7)).toEqual([]);
+		expect(claimablePeers(inTurn, peers, assets, 7)).toEqual([]);
+	});
+	it('is an ordinary peer in a plan-scene', () => {
+		expect(sceneSpeakerOf({ kind: 'plan', focus_player_id: 1 }, peers, assets[0])).toBe(7);
 	});
 });
 

@@ -17,6 +17,8 @@ import (
 var unlimitedPostLists = map[string]string{
 	"ListGamePosts":             "every post of a game, for tests only (checked below)",
 	"CreateSystemPosts":         "an insert: returns the posts it was given",
+	"InsertPostMentions":        "an insert: returns the recipients it armed, at most the table's seats",
+	"ListSceneSeats":            "one scene, a row per seat at the table",
 	"ListPostMentions":          "one post's recipients: at most the table's seats",
 	"CountUnreadPostsByAccount": "a count per seat of one account, not posts",
 	"ListSceneEntries": "the Public Record's one-line summaries, not the chat: " +
