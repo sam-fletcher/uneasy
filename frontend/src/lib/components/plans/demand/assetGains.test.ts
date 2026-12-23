@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PlanType } from '#lib/api/index.js';
-import { LIAISE_BUFFET } from '#lib/plans/buffets.js';
+import { DECREE_BUFFET, DUEL_BUFFET, LIAISE_BUFFET } from '#lib/plans/buffets.js';
 import { MAKE_OPTIONS, MAR_OPTIONS } from '../shared';
 import { MAKE_OPTS, MAR_OPTS } from '../festivity/options';
 import { MI_MAR_OPTIONS } from '../introductions/shared';
 import { OPTIONS as HISTORIES_OPTIONS } from '../histories/shared';
 import { OPTIONS as SEEK_OPTIONS } from '../seek/shared';
 import { rumorOptions } from '../rumors/shared';
-import { ASSET_GAINS, givesPreparerAsset, splitGainKey, type AssetGainKey } from './assetGains';
+import { ASSET_GAINS, givesPreparerAsset, type AssetGainKey } from './assetGains';
 
 // The table of which picks give the preparer an asset (assetGains.ts) against the places the app
 // offers those picks. Two drifts it stops: a plan gains an option nobody classified (the table must
@@ -25,7 +25,7 @@ const keysOf = (plan: PlanType, prefix: string): string[] =>
 		.toSorted();
 const names = (list: readonly { key: string }[] | undefined) => (list ?? []).map((o) => o.key).toSorted();
 
-describe('every pick a plan offers is classified', () => {
+describe('every pick on a plan’s list of picks is classified', () => {
 	it.each([
 		['exchange_courtiers', names(MAKE_OPTIONS.exchange_courtiers), names(MAR_OPTIONS.exchange_courtiers)],
 		['make_introductions', names(MAKE_OPTIONS.make_introductions), names(MI_MAR_OPTIONS)],
@@ -48,6 +48,20 @@ describe('every pick a plan offers is classified', () => {
 		expect(keysOf('clandestinely_liaise', 'share')).toEqual(names(share));
 	});
 
+	// Neither plan has a list of picks: their entries are steps. What Help lists for each is what those
+	// entries were decided against, so a new line there has to be looked at.
+	it.each([
+		[
+			'propose_decree',
+			DECREE_BUFFET,
+			['make/addendum', 'make/law', 'make/resource', 'mar/addendum', 'mar/amend', 'mar/resource'],
+		],
+		['propose_duel', DUEL_BUFFET, ['make/leverage', 'mar/leverage']],
+	] as const)('%s: Help lists what the step entries were decided against', (_plan, buffet, expected) => {
+		const listed = buffet.flatMap((t) => (t.opts ?? []).map((o) => `${t.key}/${o.key}`));
+		expect(listed.toSorted()).toEqual(expected);
+	});
+
 	it('the plans that cannot be demanded against have nothing in it', () => {
 		expect(Object.keys(ASSET_GAINS.make_war)).toEqual([]);
 		expect(Object.keys(ASSET_GAINS.make_demands)).toEqual([]);
@@ -61,7 +75,8 @@ describe('every pick a plan offers is classified', () => {
 });
 
 describe('the table says what the server redirects', () => {
-	// The server redirects only the preparer's own gain, and only on a make where the pick is a take.
+	// The server redirects only the preparer's own incoming asset, on a make or (the fair trade and two of
+	// the newcomer fates) on a mar.
 	const GIVES: AssetGainKey[] = [
 		'exchange_courtiers/step/make',
 		'exchange_courtiers/step/fair_trade_accept',
@@ -107,13 +122,6 @@ describe('the table says what the server redirects', () => {
 			}
 		}
 	});
-
-	it('splits a key into its plan and its pick', () => {
-		expect(splitGainKey('spread_rumors/make/take_asset')).toEqual({
-			planType: 'spread_rumors',
-			key: 'make/take_asset',
-		});
-	});
 });
 
 describe('a hand is drawn where the table says, and only there', () => {
@@ -146,8 +154,8 @@ describe('a hand is drawn where the table says, and only there', () => {
 
 	it('no hand is drawn for a key that gives nothing, or is not in the table', () => {
 		const bad = [...used.keys()].filter((key) => {
-			const { planType, key: k } = splitGainKey(key as AssetGainKey);
-			return !givesPreparerAsset(planType, k);
+			const [planType, ...rest] = key.split('/');
+			return !givesPreparerAsset(planType as PlanType, rest.join('/'));
 		});
 		expect(bad).toEqual([]);
 	});

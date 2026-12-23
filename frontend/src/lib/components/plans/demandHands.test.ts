@@ -7,6 +7,8 @@ import SpreadPropagandaPanel from './SpreadPropagandaPanel.svelte';
 import SpreadRumorsPanel from './SpreadRumorsPanel.svelte';
 import HostChoosing from './festivity/HostChoosing.svelte';
 import Arrival from './introductions/Arrival.svelte';
+import ResolvePeer from './introductions/ResolvePeer.svelte';
+import RollPhase from './duel/RollPhase.svelte';
 import ThingsWeShare from './liaise/ThingsWeShare.svelte';
 import { liaiseSeats, clStateOf } from './liaise/shared';
 import DemandHandBeside from './demand/DemandHandBeside.svelte';
@@ -102,6 +104,31 @@ const watching = (seat: Seat, actor: Seat) => (seat === actor ? {} : { copyOf: a
 
 /** The gains of every hand drawn in `html`. */
 const hands = (html: string) => [...html.matchAll(/data-gain="([^"]+)"/g)].map((m) => m[1]);
+/** Each hand with the words of the pick it is beside: the text of the `.beside` row that holds both,
+ *  as `[gain, words]`. `hands` says which picks carry one; this says the hand is on that pick. */
+function beside(html: string): [string, string][] {
+	const src = html.replace(/<!--[\s\S]*?-->/g, '');
+	return [...src.matchAll(/<div class="beside[^"]*">/g)].map((open) => {
+		const tags = /<div\b|<\/div>/g;
+		tags.lastIndex = open.index + open[0].length;
+		for (let depth = 1, t = tags.exec(src); t; t = tags.exec(src)) {
+			depth += t[0] === '</div>' ? -1 : 1;
+			if (depth === 0) break;
+		}
+		const block = src.slice(open.index, tags.lastIndex);
+		const words = block
+			.replace(/<[^>]+>/g, ' ')
+			.replace(/\s+/g, ' ')
+			.trim();
+		return [/data-gain="([^"]+)"/.exec(block)?.[1] ?? '', words];
+	});
+}
+/** That the hands are exactly these, each beside the pick its words name. */
+function expectBeside(html: string, expected: [string, string | RegExp][]) {
+	const found = beside(html);
+	expect(found.map(([gain]) => gain)).toEqual(expected.map(([gain]) => gain));
+	expected.forEach(([gain, words], i) => expect(found[i]![1], gain).toMatch(words));
+}
 /** The accessible names of the hand buttons. */
 const handNames = (html: string) => [...html.matchAll(/aria-label="(About [^"]*demand)"/g)].map((m) => m[1]);
 
@@ -198,7 +225,7 @@ describe('Spread Rumors', () => {
 		);
 
 	it.each(SEATS)('a make: one hand, on the take, from every seat (seat %i)', (seat) => {
-		expect(hands(rumors(seat, true, 'make'))).toEqual(['spread_rumors/make/take_asset']);
+		expectBeside(rumors(seat, true, 'make'), [['spread_rumors/make/take_asset', /Take an asset from/]]);
 	});
 
 	it('a make: no hand with no demand, or when the preparer keeps the assets', () => {
@@ -211,7 +238,7 @@ describe('Spread Rumors', () => {
 	});
 
 	it.each(SEATS)("the owner's consent to a make's take carries the hand (seat %i)", (seat) => {
-		expect(hands(consent(seat, 'make'))).toEqual(['spread_rumors/step/take_consent']);
+		expectBeside(consent(seat, 'make'), [['spread_rumors/step/take_consent', /Consent needed/]]);
 	});
 
 	it("the owner's consent to a mar's take carries none", () => {
@@ -231,16 +258,33 @@ describe('Exchange Courtiers', () => {
 		);
 
 	it.each(SEATS)('a make: one hand for the step, not one per option (seat %i)', (seat) => {
-		expect(hands(courtiers(seat, 'make'))).toEqual(['exchange_courtiers/step/make']);
+		expectBeside(courtiers(seat, 'make'), [['exchange_courtiers/step/make', /^Make options/]]);
 	});
 
 	it.each(SEATS)('a mar: the hand is on the fair trade alone, never the riposte or the forfeit (seat %i)', (seat) => {
-		expect(hands(courtiers(seat, 'mar'))).toEqual(['exchange_courtiers/mar/fair_trade']);
+		expectBeside(courtiers(seat, 'mar'), [['exchange_courtiers/mar/fair_trade', /A Fair Trade/]]);
 	});
 
 	it('none when nothing is demanded', () => {
 		expect(hands(courtiers(SEAT.preparer, 'make', false))).toEqual([]);
 		expect(hands(courtiers(SEAT.other, 'mar', false))).toEqual([]);
+	});
+
+	const offered = (seat: Seat, demand: Demand) =>
+		panelHTML(
+			ExchangeCourtiersPanel,
+			'exchange_courtiers',
+			{ exchange_courtiers: { fair_trade_asset_id: 6 } },
+			seat,
+			{ demand },
+			{ target_player_id: SEAT.other, target_asset_id: 5 },
+		);
+
+	it('the offered trade: the hand is on Accept, never on Decline', () => {
+		expectBeside(offered(SEAT.preparer, true), [['exchange_courtiers/step/fair_trade_accept', /^Accept[^]*$/]]);
+		expect(beside(offered(SEAT.preparer, true))[0]![1]).not.toContain('Decline');
+		expect(hands(offered(SEAT.preparer, false))).toEqual([]);
+		expect(hands(offered(SEAT.preparer, { keepAssets: SEAT.preparer }))).toEqual([]);
 	});
 
 	it('the accepted trade has already moved the peer: no hand on a make then', () => {
@@ -275,7 +319,7 @@ describe('Propose Decree', () => {
 		);
 
 	it.each(SEATS)('a make: one hand on the enacting, which creates the resource (seat %i)', (seat) => {
-		expect(hands(enact(seat, 'make'))).toEqual(['propose_decree/step/enact']);
+		expectBeside(enact(seat, 'make'), [['propose_decree/step/enact', /[Ee]nact|law/]]);
 	});
 
 	it('a mar creates no resource: no hand', () => {
@@ -310,7 +354,7 @@ describe('Spread Propaganda', () => {
 		);
 
 	it.each(SEATS)('a make: the hand is on the step that creates the artifact (seat %i)', (seat) => {
-		expect(hands(artifact(seat))).toEqual(['spread_propaganda/make/create_artifact']);
+		expectBeside(artifact(seat), [['spread_propaganda/make/create_artifact', /sets society ablaze/]]);
 	});
 
 	it('no hand with no demand', () => {
@@ -337,7 +381,7 @@ describe('Make Introductions, the arrival of a make', () => {
 	};
 
 	it('carries the hand', () => {
-		expect(hands(arrival(true))).toEqual(['make_introductions/make/peers_arrive']);
+		expectBeside(arrival(true), [['make_introductions/make/peers_arrive', /Describe each newcomer/]]);
 	});
 
 	it('carries none with no demand', () => {
@@ -390,9 +434,9 @@ describe('Host Festivity, the host’s own makes', () => {
 	it.each([true, false])(
 		'the peer they introduce or take carries it, a rumor or a duel does not (host: %s)',
 		(amHost) => {
-			expect(hands(choosing(amHost, true))).toEqual([
-				'host_festivity/make/introduce_peer',
-				'host_festivity/make/take_center_peer',
+			expectBeside(choosing(amHost, true), [
+				['host_festivity/make/introduce_peer', /^Introduce a new peer/],
+				['host_festivity/make/take_center_peer', /^Take an available peer/],
 			]);
 		},
 	);
@@ -422,7 +466,7 @@ describe('Clandestinely Liaise, the gift', () => {
 	it.each([SEAT.preparer, SEAT.standIn, SEAT.keeper])(
 		"the preparer's seat, whoever fills it, has the hand on the gift, in every copy of it (seat %i)",
 		(seat) => {
-			expect(hands(share(seat, true))).toEqual(['clandestinely_liaise/share/take_gift']);
+			expectBeside(share(seat, true), [['clandestinely_liaise/share/take_gift', /^Take a gift/]]);
 		},
 	);
 
@@ -438,5 +482,77 @@ describe('Clandestinely Liaise, the gift', () => {
 
 	it('none with no demand', () => {
 		expect(hands(share(SEAT.preparer, false))).toEqual([]);
+	});
+});
+
+describe('Make Introductions, the fates of a mar', () => {
+	const fates = (demand: Demand, used: string[] = []) => {
+		const plan = { id: PLAN_ID, plan_type: 'make_introductions', preparer_id: SEAT.preparer };
+		return render(ResolvePeer as Component<any>, {
+			props: {
+				ctx: ctxFor(plan, SEAT.standIn, { demand }),
+				plan,
+				scene: {
+					unresolvedDrafts: [{ id: 'd1', name: 'Lady Vane' }],
+					usedOutcomes: new Map(used.map((k) => [k, 'Sir Oswin'])),
+					outcomesAwaitingWriting: 0,
+				},
+			},
+			context: new Map([[SECRET_COUNTS_KEY, null]]),
+		}).body;
+	};
+
+	it('the hands are on the two fates that bring the newcomer to the preparer’s retinue', () => {
+		expectBeside(fates(true), [
+			['make_introductions/mar/broken_arrival', /^Not who you thought/],
+			['make_introductions/mar/broken_journey', /^Broken journey/],
+		]);
+	});
+
+	it('a used fate keeps its hand, whose button is not disabled with it', () => {
+		const out = fates(true, ['broken_arrival']);
+		expectBeside(out, [
+			['make_introductions/mar/broken_arrival', /^Not who you thought/],
+			['make_introductions/mar/broken_journey', /^Broken journey/],
+		]);
+		expect(out.match(/<button[^>]*demand-hand-button[^>]*>/g)?.join(' ')).not.toContain('disabled');
+	});
+
+	it('none with no demand, or when the preparer keeps the assets', () => {
+		expect(hands(fates(false))).toEqual([]);
+		expect(hands(fates({ keepAssets: SEAT.preparer }))).toEqual([]);
+	});
+});
+
+describe('Propose Duel, the claim', () => {
+	const claim = (rollOutcome: 'make' | 'mar', demand: Demand) => {
+		const plan = { id: PLAN_ID, plan_type: 'propose_duel', preparer_id: SEAT.preparer, target_player_id: SEAT.other };
+		return render(RollPhase as Component<any>, {
+			props: {
+				plan,
+				plans: [plan, ...(demand ? withDemand(PLAN_ID, demand === true ? {} : demand) : [])],
+				duelRes: { phase: 'roll' },
+				players: PLAYERS,
+				assets: [peer(5, 'Lord Vane', SEAT.other), peer(6, 'Dame Orr', SEAT.preparer)],
+				currentPlayerID: SEAT.standIn,
+				stakes: [
+					{ id: 1, plan_id: PLAN_ID, player_id: SEAT.other, asset_id: 5 },
+					{ id: 2, plan_id: PLAN_ID, player_id: SEAT.preparer, asset_id: 6 },
+				],
+				activeRoll: { id: 4, plan_id: PLAN_ID, status: 'resolved', result: 1, difficulty: 1 },
+				rollOutcome,
+				onPlansChanged: () => {},
+			},
+			context: new Map([[SECRET_COUNTS_KEY, null]]),
+		}).body;
+	};
+
+	it('a make: the hand is beside what the preparer’s side takes', () => {
+		expectBeside(claim('make', true), [['propose_duel/step/claim', /takes? 1 staked asset/]]);
+	});
+
+	it('a mar, where the opponent takes, has none; nor does a make with no demand', () => {
+		expect(hands(claim('mar', true))).toEqual([]);
+		expect(hands(claim('make', false))).toEqual([]);
 	});
 });

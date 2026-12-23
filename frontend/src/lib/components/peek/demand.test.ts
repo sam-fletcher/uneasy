@@ -27,7 +27,7 @@ describe("the demand's card", () => {
 			.replace(/\s+/g, ' ');
 
 	it("is headed by the Make Demands winner's demand, not the keeper's or the preparer's", () => {
-		// withDemand drafts the demand from the keeper's seat: the keeper is the winner who prepared it.
+		// withDemand drafts the demand from the keeper's seat: the keeper is also the Make Demands winner.
 		expect(plain(card().split('data-peek-body')[0])).toContain(`${NAME[facts.demanderID as 3]}'s demand`);
 	});
 

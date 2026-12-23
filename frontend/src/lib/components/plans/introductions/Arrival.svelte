@@ -72,7 +72,8 @@
 {#if arrivingDraft}
 	<div class="plan-form">
 		<!-- A make's peers have no pick to put the demand hand beside (they arrive by themselves), so it sits
-		     on the arrival step. A delayed arrival is its own plan with no demand on it: no hand. -->
+		     on the arrival step. A delayed arrival is its own plan: it gets a hand only if a demand is made on that
+		     plan. -->
 		{#snippet prompt()}
 			<p class="ft-prompt">
 				<!-- The sentence is the owner's ruling for both arrivals (DECISIONS, "Assets: the

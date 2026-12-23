@@ -253,7 +253,8 @@
 						</Chip>
 					{/snippet}
 					<!-- The host's own gains are the keeper's: a peer they introduce and leave unclaimed, and
-					     one they take from the centre. A rumor or a duel gives no asset. -->
+					     one they take from the centre. A rumor gives no asset; a duel
+					     can, but the server does not send its stakes to the keeper (assetGains.ts). -->
 					{#if o.key === 'introduce_peer'}
 						<DemandHandBeside {plan} {plans} {players} gain="host_festivity/make/introduce_peer">
 							{@render makeChip()}

@@ -4,7 +4,7 @@
 //
 // The rule (owner, docs/decisions/screen-anatomy/a-demand-on-someone-elses-plan.md, "A red hand
 // button sits beside…"): a pick or step gets a hand if, with no demand, it would give the
-// preparer an asset, and the keeper is not the preparer. Nothing else does: not a secret, a look
+// preparer an asset, the keeper is not the preparer, and the server sends it to the keeper. Nothing else does: not a secret, a look
 // underneath or an answer (design principle 9, "What the demander knows"), not an asset the plan's
 // target or a third player gains, not an asset merely broken or lost. The server is the authority:
 // each `gives: true` entry names the server function that sends the asset to the keeper (through
@@ -13,8 +13,10 @@
 // mechanical": for an exchange only the incoming side redirects, for Host Festivity only the host's
 // gains.
 //
-// The table is exhaustive by KEY, not by list: `assetGains.test.ts` fails when a plan's option list
-// has a key this table doesn't classify (or the table has one the plan no longer offers), and
+// Checked by KEY: `assetGains.test.ts` fails when a plan that has a list of picks gains one this
+// table doesn't classify (or the table keeps one the plan no longer offers). The `step/` entries, and
+// Decree's and the Duel's, have no pick list to be compared with: a new way for those to give an asset
+// has to be added here by hand (the test only notices a change to the lists Help shows for them). And
 // `DemandHand`'s `gain` prop only accepts a key whose entry is `gives: true`, so a hand cannot be
 // drawn for a pick the table says gives nothing. The Go side of the same facts is
 // `handler/demand_asset_gains_integration_test.go` and the existing keep-assets tests it sits beside: every
@@ -85,6 +87,7 @@ export const ASSET_GAINS = {
 			'(pduelHandler).ApplyChoice',
 			'on a make the preparer’s side takes staked assets: the keeper takes them',
 		),
+		'mar/take': no('on a mar the opponent takes staked assets: the opponent gains'),
 	},
 	host_festivity: {
 		'make/spread_rumor': no('a rumor is not an asset'),
@@ -129,12 +132,6 @@ export type AssetGainKey = {
 		[K in keyof Table[P]]: Table[P][K] extends { gives: true } ? `${P}/${K & string}` : never;
 	}[keyof Table[P]];
 }[keyof Table];
-
-/** The plan type and key a `AssetGainKey` names. */
-export function splitGainKey(gain: AssetGainKey): { planType: PlanType; key: string } {
-	const at = gain.indexOf('/');
-	return { planType: gain.slice(0, at) as PlanType, key: gain.slice(at + 1) };
-}
 
 /** Whether the table says this pick or step gives the preparer an asset. */
 export function givesPreparerAsset(planType: PlanType, key: string): boolean {

@@ -4,7 +4,7 @@
   One mark means a demand everywhere it appears: the finished line the demand leaves on a plan,
   the red words after a name on the who-line, and the Events log's lines. It is drawn in the
   danger red (`--color-danger`), as war's helmet is (BarbuteMark): a demand is the game's other
-  take-over of what was someone's own. Red here comes with words beside it, never alone. On an
+  take-over of what was someone's own. Red never carries the meaning alone: the mark has words beside it, or is the face of a button named for the demand. On an
   important line in the log the line's other marks turn gold and this one stays red (owner,
   2026-12-19, "red wherever the hand appears").
 
