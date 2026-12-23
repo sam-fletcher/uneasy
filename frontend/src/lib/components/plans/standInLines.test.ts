@@ -13,6 +13,9 @@ import ProposeDecreePanel from './ProposeDecreePanel.svelte';
 import SpreadPropagandaPanel from './SpreadPropagandaPanel.svelte';
 import DemandLine from './demand/DemandLine.svelte';
 import { liaiseSeats, clStateOf } from './liaise/shared';
+import RevealSecret from './seek/RevealSecret.svelte';
+import { SeekDrafts } from './seek/drafts.svelte';
+import { seekScene } from './seek/shared';
 import ShareHint from './liaise/ShareHint.svelte';
 import ThingsWeShare from './liaise/ThingsWeShare.svelte';
 import BuffetTabs from './shared/BuffetTabs.svelte';
@@ -1428,5 +1431,81 @@ describe('Liaise, Things We Share: the stand-in\'s "Look at partner\'s secrets" 
 		expect(read).not.toContain('Dame Orr');
 		expect(read).toContain("Your partner has no assets with secrets you can't already read.");
 		expect(read).not.toContain('already reads every secret');
+	});
+});
+
+describe("Seek Answers, reveal: the stand-in's list marks what the preparer already reads", () => {
+	// The reveal's secrets go to the PREPARER's seat, so what the stand-in reads says nothing about
+	// the pick. Owner, 2026-12-19 (principle 9, "Who a step may be aimed at"): the stand-in gets every
+	// asset with a secret, marked where the preparer already reads it in full, and may still pick it.
+	// The preparer's own list leaves out what they read in full, as before; a copy stays unmarked.
+	const KIT = SEAT.other;
+	const withSecrets = (id: number, name: string, owner: number, secret_count: number) => ({
+		...peer(id, name, owner),
+		secret_count,
+	});
+	const VANE = 5; // kit's; the preparer reads its one secret in full
+	const ORR = 7; // kit's; two secrets, the preparer reads neither
+	const assets = [
+		withSecrets(VANE, 'Lord Vane', KIT, 1),
+		withSecrets(ORR, 'Lady Orr', KIT, 2),
+		withSecrets(6, 'Dame Orr', SEAT.preparer, 1), // the preparer's own: never offered
+	];
+	const plan = {
+		id: PLAN_ID,
+		plan_type: 'seek_answers',
+		status: 'resolving',
+		preparer_id: SEAT.preparer,
+		resolution_data: JSON.stringify({
+			make_mar_choices: [{ option: 'reveal_secret' }],
+			seek_answers: { pre_roll_done: true },
+		}),
+	};
+	const MARK = `${NAME[SEAT.preparer]} already reads every secret here`;
+	const list = (
+		seat: Seat,
+		known: Record<number, number>,
+		opts: { demand?: boolean; readsAll?: number[] | null; copyOf?: number } = {},
+	) => {
+		const ctx = ctxFor(plan, seat, { demand: opts.demand ?? true, assets, copyOf: opts.copyOf });
+		const scene = seekScene(ctx, plan as never, (id) => known[id] ?? 0);
+		return textOf(
+			render(RevealSecret, {
+				props: { ctx, plan: plan as never, scene, drafts: new SeekDrafts(), initialReadsAll: opts.readsAll ?? null },
+			}).body,
+		);
+	};
+	const count = (text: string, needle: string) => text.split(needle).length - 1;
+
+	it('lists every asset with a secret for the stand-in and marks the one the preparer reads in full', () => {
+		const t = list(SEAT.standIn, {}, { readsAll: [VANE] });
+		expect(t).toContain('Lord Vane'); // marked, and still pickable
+		expect(t).toContain('Lady Orr');
+		expect(t).not.toContain('Dame Orr'); // the preparer's own asset
+		expect(count(t, MARK)).toBe(1);
+		expect(t.indexOf(MARK)).toBeGreaterThan(t.indexOf('Lord Vane'));
+		expect(t.indexOf(MARK)).toBeLessThan(t.indexOf('Lady Orr'));
+	});
+
+	it('lists them unmarked until the server has answered, and never hides one', () => {
+		const t = list(SEAT.standIn, {}, { readsAll: null });
+		expect(t).toContain('Lord Vane');
+		expect(t).toContain('Lady Orr');
+		expect(t).not.toContain('already reads every secret');
+	});
+
+	it("keeps the preparer's own list filtered by what they read, and unmarked", () => {
+		const t = list(SEAT.preparer, { [VANE]: 1 }, { demand: false, readsAll: [VANE] });
+		expect(t).toContain('Lady Orr');
+		expect(t).not.toContain('Lord Vane');
+		expect(t).not.toContain('already reads every secret');
+		// Even an answer naming a listed asset draws no mark on the preparer's own list.
+		expect(list(SEAT.preparer, {}, { demand: false, readsAll: [ORR] })).not.toContain('already reads every secret');
+	});
+
+	it("keeps a watcher's copy unmarked, listed by existence", () => {
+		const t = list(SEAT.preparer, {}, { copyOf: SEAT.standIn, readsAll: [VANE] });
+		expect(t).toContain('Lord Vane');
+		expect(t).not.toContain('already reads every secret');
 	});
 });

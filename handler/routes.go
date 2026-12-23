@@ -303,6 +303,7 @@ func Mount(r chi.Router, cfg RouteConfig) {
 				r.Get("/duel-state", GetDuelState(store))
 				r.Get("/war-state", GetWarState(store))
 				r.Get("/liaise-look-marks", GetLiaiseLookMarks(store))
+				r.Get("/seek-reveal-marks", GetSeekRevealMarks(store))
 				r.Post("/resolve", ResolvePlan(store, manager))
 				r.Post("/make-choice", MakeChoice(store, manager))
 				r.Post("/complete", CompletePlan(store, manager))

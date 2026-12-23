@@ -54,6 +54,14 @@ func (ecHandler) PreparedDescriptor(
 }
 
 func (ecHandler) ValidatePreparation(ctx context.Context, v *ValidationContext) (*int16, string) {
+	// The preparer's character can't angle for their own peer, so the prep form never offers
+	// them, and neither does ReAimOptions. Judged from the preparer's seat (v.Player), so a
+	// Make Demands winner re-aiming the plan can't pick the preparer either (owner,
+	// 2026-12-19, design principle 9 "Who a step may be aimed at"), while naming themselves
+	// stays open, as it is to the preparer for anyone else.
+	if v.Player != nil && v.TargetPlayerID != nil && *v.TargetPlayerID == v.Player.ID {
+		return nil, "exchange_courtiers must be aimed at another player's peer, not the preparer's own"
+	}
 	errMsg := validateExchangeCourtiersPlan(ctx, v.Q, v.Game.ID, v.TargetPlayerID, v.TargetAssetID)
 	return nil, errMsg // fixed delay; target row computed from Metadata().Delay
 }

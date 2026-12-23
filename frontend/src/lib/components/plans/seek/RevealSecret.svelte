@@ -5,7 +5,10 @@
   greyed out and read-only.
 -->
 <script lang="ts">
-	import { revealSecret, type Plan } from '#lib/api/index.js';
+	import { untrack } from 'svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { getSeekRevealMarks, revealSecret, type Plan } from '#lib/api/index.js';
+	import { SECRET_READ_EVENTS } from '#lib/ws.js';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
@@ -18,6 +21,7 @@
 		scene,
 		drafts,
 		error = $bindable(''),
+		initialReadsAll = null,
 	}: {
 		ctx: PlanContext;
 		plan: Plan;
@@ -25,6 +29,9 @@
 		drafts: SeekDrafts;
 		/** The panel's error line (ResolvingCard draws it). */
 		error?: string;
+		/** The assets the preparer already reads in full, as the server last said. Only a test sets it:
+		 *  the fetch runs in an effect, which a server render never runs. */
+		initialReadsAll?: number[] | null;
 	} = $props();
 
 	const players = $derived(ctx.players);
@@ -34,6 +41,43 @@
 	const rsRemaining = $derived(scene.rsRemaining);
 
 	let rsBusy = $state(false);
+
+	// Which assets the preparer already reads in full: the reveal's secrets go to the preparer's seat,
+	// so a Make Demands stand-in picking for it can't tell from their own readable set. The server says,
+	// per asset, and only to whoever fills that seat. It is public already (every grant is broadcast with
+	// its asset and player), so this adds one yes/no per asset, never text or a count. The list stays
+	// whole and marked, never shortened: wasting the preparer's pick is a legitimate move (design
+	// principle 9, "Who a step may be aimed at"; owner, 2026-12-19). The preparer's own list is already
+	// trimmed from what they know, so they ask for nothing; a watcher's copy stays unmarked.
+	let readsAll = $state<number[] | null>(untrack(() => initialReadsAll));
+	const wantsMarks = $derived(canSubflow && !scene.isPreparer && !ctx.copy && rsRemaining > 0);
+	let marksAsked = 0;
+	async function refreshMarks() {
+		const asked = ++marksAsked;
+		try {
+			const res = await getSeekRevealMarks(plan.id);
+			// An older answer never overwrites a newer one.
+			if (asked === marksAsked) readsAll = res.reads_all_asset_ids;
+		} catch {
+			// No marks, then: the list is the same without them.
+		}
+	}
+	$effect(() => {
+		void plan.id; // another plan's picker asks afresh
+		if (wantsMarks) void untrack(refreshMarks);
+	});
+	// A grant or a new secret changes who reads what. An effect, not useWindowEvents: that one
+	// unsubscribes in onDestroy, which a server render runs with no window.
+	$effect(() => {
+		const onChange = () => {
+			if (wantsMarks) void refreshMarks();
+		};
+		const names = SECRET_READ_EVENTS.map((e) => `uneasy:${e}`);
+		for (const n of names) window.addEventListener(n, onChange);
+		return () => {
+			for (const n of names) window.removeEventListener(n, onChange);
+		};
+	});
 
 	async function submitRevealSecret(p: Plan) {
 		if (rsBusy || drafts.rsAssetID == null) return;
@@ -51,6 +95,8 @@
 	}
 </script>
 
+{#snippet alreadyReads()}<PlayerName {players} id={plan.preparer_id} /> already reads every secret here{/snippet}
+
 <div class="plan-form">
 	<p class="choices-header">Reveal an asset's secrets</p>
 	<p class="choices-note">{rsRemaining} remaining.</p>
@@ -60,6 +106,7 @@
 		{players}
 		emptyMessage="No asset's secrets remain to learn."
 		showOwner
+		noteFor={wantsMarks && readsAll ? (a) => (readsAll?.includes(a.id) ? alreadyReads : undefined) : undefined}
 		selected={drafts.rsAssetID}
 		onSelect={(id) => (drafts.rsAssetID = id)}
 	/>
