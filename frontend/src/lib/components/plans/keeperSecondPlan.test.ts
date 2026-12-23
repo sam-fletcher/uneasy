@@ -44,6 +44,11 @@ const onFestivity = withDemand(FESTIVITY);
 const hostKeeps = withDemand(FESTIVITY, { keepAssets: SEAT.preparer });
 
 describe('a duel at a festivity', () => {
+	it('is no longer one once the festivity has resolved', () => {
+		const over = [{ ...festivity, status: 'resolved' }];
+		expect(taker(duel(guest, host), 'mar', onFestivity, over)).toBe(host);
+	});
+
 	it.each([
 		['the host challenged and won', duel(host, guest), 'make' as const],
 		['a guest challenged the host and lost', duel(guest, host), 'mar' as const],
@@ -89,6 +94,11 @@ describe('a delayed newcomer', () => {
 		expect(recipient(withDemand(INTRODUCTION).map((d) => ({ ...d, result: 'mar' })))).toBe(host);
 		expect(recipient(withDemand(INTRODUCTION).map((d) => ({ ...d, status: 'cancelled' })))).toBe(host);
 		expect(recipient(withDemand(INTRODUCTION, { keepAssets: SEAT.preparer }))).toBe(host);
+	});
+
+	it('stays with the preparer when the arrival’s own demand says so, whoever kept the introduction', () => {
+		const own = withDemand(ARRIVAL, { keepAssets: SEAT.preparer });
+		expect(recipient([...withDemand(INTRODUCTION), ...own])).toBe(host);
 	});
 
 	it('is decided by a demand on the arrival itself when there is one', () => {

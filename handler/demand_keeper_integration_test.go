@@ -376,6 +376,12 @@ func TestDemandKeeper_DelayedNewcomerJoinsTheKeeper(t *testing.T) {
 			func(p int) int { return p },
 		},
 		{
+			"the arrival's own demand leaves it with the preparer",
+			func(h *planLifecycle, p int, id int64) { keep((p+2)%3, h, id) },
+			func(h *planLifecycle, p int, id int64) { keep(p, h, id) },
+			func(p int) int { return p },
+		},
+		{
 			"a demand on the arrival itself",
 			func(h *planLifecycle, p int, id int64) { keep((p+2)%3, h, id) },
 			func(h *planLifecycle, p int, id int64) { keep((p+1)%3, h, id) },

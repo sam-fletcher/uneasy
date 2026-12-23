@@ -13,6 +13,7 @@ import ThingsWeShare from './liaise/ThingsWeShare.svelte';
 import { liaiseSeats, clStateOf } from './liaise/shared';
 import DemandHandBeside from './demand/DemandHandBeside.svelte';
 import { demandHandFor } from './demand/demandHand';
+import { demandLineFacts } from './demand/demandLine';
 import { NAME, PLAYERS, SEAT, SEATS, textOf, withDemand, type Seat } from './standInFixture';
 import type { PlanContext } from './types';
 import { copyContext } from '#lib/plans/copyContext.js';
@@ -637,5 +638,53 @@ describe('Propose Duel, the claim', () => {
 		expect(mar).toContain('kit may take 1 staked asset from ravi, or spare them. Anything taken stays with ravi.');
 		const make = text(claim('make', { keepAssets: SEAT.other }, SEAT.preparer));
 		expect(make).toContain('ravi takes 1 staked asset from kit. Anything taken stays with kit.');
+	});
+});
+
+describe('the card a hand on a second plan opens', () => {
+	const ORIGIN = 8;
+	const FESTIVITY = 20;
+	const origin = { id: ORIGIN, plan_type: 'make_introductions', status: 'resolved', preparer_id: SEAT.preparer };
+	const arrival = {
+		id: PLAN_ID,
+		plan_type: 'make_introductions',
+		status: 'resolving',
+		preparer_id: SEAT.preparer,
+		resolution_data: JSON.stringify({ make_introductions: { delayed_arrival: true, original_plan_id: ORIGIN } }),
+	};
+	const duel = { id: PLAN_ID, plan_type: 'propose_duel', preparer_id: SEAT.preparer, target_player_id: SEAT.other };
+	const festivity = {
+		id: FESTIVITY,
+		plan_type: 'host_festivity',
+		status: 'resolving',
+		preparer_id: SEAT.preparer,
+		resolution_data: JSON.stringify({ festivity: { pending_duel_plan_id: PLAN_ID } }),
+	};
+
+	/** The rows of the card the hand on `plan` opens, as `[clause, "N/A" or the holder]`. */
+	const card = (plan: { id: number }, plans: unknown[], claim?: 'make') => {
+		const hand = demandHandFor(plan as never, plans as never, claim)!;
+		const demanded = (plans as { id: number }[]).find((p) => p.id === hand.planID)!;
+		const facts = demandLineFacts(demanded as never, plans as never, plan.id)!;
+		return facts.rows.map((r) => [r.clause, r.na ? 'N/A' : r.holderID]);
+	};
+	const onlyAssets = [
+		['choices', 'N/A'],
+		['assets', SEAT.keeper],
+		['leverage', 'N/A'],
+		['target', 'N/A'],
+	];
+
+	it('a festival duel’s claim: only the assets row is live', () => {
+		expect(card(duel, [duel, festivity, ...withDemand(FESTIVITY)], 'make')).toEqual(onlyAssets);
+	});
+
+	it('a delayed newcomer’s arrival: only the assets row is live', () => {
+		expect(card(arrival, [arrival, origin, ...withDemand(ORIGIN)])).toEqual(onlyAssets);
+	});
+
+	it('an arrival with its own demand keeps that demand’s rows', () => {
+		const rows = card(arrival, [arrival, origin, ...withDemand(ORIGIN), ...withDemand(PLAN_ID)]);
+		expect(rows).toContainEqual(['choices', SEAT.standIn]);
 	});
 });
