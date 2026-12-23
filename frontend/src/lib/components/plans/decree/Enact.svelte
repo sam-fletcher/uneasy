@@ -75,7 +75,7 @@
 		<p class="ft-prompt">
 			{#if scene.isMakeEnact}
 				The law above takes effect. Name the resource it creates for
-				{#if scene.recipientID === currentPlayerID}you{:else}<PlayerName {players} id={scene.recipientID} />{/if}.
+				<PlayerName {players} id={scene.recipientID} reader />.
 			{:else}
 				The law above takes effect (no resource on a mar).
 			{/if}
