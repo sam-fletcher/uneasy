@@ -63,6 +63,7 @@
 	import { viewerOf, type PlanPanelProps } from './types';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import AsPlayer from './shared/AsPlayer.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
@@ -288,7 +289,6 @@
 			plan={plan!}
 			{players}
 			{assets}
-			amHost={m.isHost}
 			saveTyped={m.live}
 			blockedByOtherRoll={m.blocked}
 			{activeRollerID}
@@ -316,7 +316,7 @@
 		<EndsNote text="This is the last step: Host Festivity resolves when you end the event." />
 		{#if hostMakesLeft > 0}
 			<p class="choices-note muted">
-				Ending now forfeits {amHost ? 'your' : "the host's"}
+				Ending now forfeits <PlayerName {players} id={plan!.preparer_id} reader possessive />
 				{hostMakesLeft} unclaimed {hostMakesLeft === 1 ? 'Make' : 'Makes'}.
 			</p>
 		{/if}
