@@ -88,22 +88,29 @@
 			</span> options
 		</p>
 		<p class="choices-note">
-			Pick options equal to {canPick && scene.isPreparer ? 'your' : 'the'} dice result (repeatable){#if requiredPicks != null}:
-				choose exactly {requiredPicks}{/if}.
+			Pick options equal to the dice result (repeatable){#if requiredPicks != null}: choose exactly {requiredPicks}{/if}.
 			{#if marPenalty && marPenalty.owed > 0}
-				{#if canPick && scene.isPreparer}You{:else}<PlayerName {players} id={plan.preparer_id} />{/if} must also describe
-				a flaw in (break) {marPenalty.owed} of {canPick && scene.isPreparer ? 'your' : 'their'} own resource assets, after
-				this step.
+				After this step, also describe a flaw in (break) {marPenalty.owed} of <PlayerName
+					{players}
+					id={plan.preparer_id}
+					reader
+					possessive
+				/> own resource assets.
 				{#if marPenalty.owed < marPenalty.shortfall}
-					{' '}The plan marred by {marPenalty.shortfall}, but only {marPenalty.owed} of {canPick && scene.isPreparer
-						? 'your'
-						: 'their'} resources can still be flawed.
-				{/if}
-			{:else if marPenalty && marPenalty.shortfall > 0}
-				The plan marred by {marPenalty.shortfall}, but {#if canPick && scene.isPreparer}you have{:else}<PlayerName
+					{' '}The plan marred by {marPenalty.shortfall}, but only {marPenalty.owed} of <PlayerName
 						{players}
 						id={plan.preparer_id}
-					/> has{/if} no resource left to flaw, so {canPick && scene.isPreparer ? 'you owe' : 'owes'} none.
+						reader
+						possessive
+					/> resources can still be flawed.
+				{/if}
+			{:else if marPenalty && marPenalty.shortfall > 0}
+				The plan marred by {marPenalty.shortfall}, but none of <PlayerName
+					{players}
+					id={plan.preparer_id}
+					reader
+					possessive
+				/> resources can still be flawed, so there is no flaw to describe.
 			{/if}
 		</p>
 		{#each OPTIONS as opt (opt.key)}
