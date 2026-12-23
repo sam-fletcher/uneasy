@@ -93,7 +93,8 @@ acting](../decisions/screen-anatomy/several-players-acting.md), "Watching and ha
 - **Own parts: `data-watching='off'` and `data-own`.** `off` is a block the viewer can act in or
   read as their own: "While you wait", the host's earned makes while guests owe, a locked War
   ballot (`OwnSettled`, the simultaneous-reveal ballot). `data-own` is the **who-line** ("Waiting on
-  ◆ lyn"), which sits inside `StepHeading`, beside the step label that does fade. A new own
+  ◆ lyn", and "When ◆ lyn is satisfied" over a copied scene's ending), which sits inside
+  `StepHeading`, beside the step label that does fade. A new own
   part takes one of the two attributes and nothing else. The **player row above the copy**
   stays in full colour as the key to it: the faded names beneath are read against it.
 - **Nothing `position: fixed` inside a copy.** A filter makes the faded box the containing block of
