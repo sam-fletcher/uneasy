@@ -64,19 +64,31 @@ describe('the delay reveal, drawn as the first waiting seat', () => {
 	const draw = (c: PlanContext) => probe(render(LiaiseDelayReveal, { props: { ctx: c, plan: p } }).body);
 
 	it("a bystander's copy is the first seat's ballot, and the bystander has no seat of their own", () => {
-		expect(draw(copyContext(ctxFor(p, C), A))).toEqual({ drawnAs: String(A), viewerSeats: '[]', actingAs: 'none' });
+		expect(draw(copyContext(ctxFor(p, C), A))).toMatchObject({
+			drawnAs: String(A),
+			viewerSeats: '[]',
+			actingAs: 'none',
+		});
 	});
 
 	it("a finished partner's copy of the preparer's ballot carries the partner's own seat", () => {
-		expect(draw(copyContext(ctxFor(p, V), A))).toEqual({ drawnAs: String(A), viewerSeats: `[${V}]`, actingAs: 'none' });
+		expect(draw(copyContext(ctxFor(p, V), A))).toMatchObject({
+			drawnAs: String(A),
+			viewerSeats: `[${V}]`,
+			actingAs: 'none',
+		});
 	});
 
 	it("a finished preparer's copy of the partner's ballot carries the preparer's own seat", () => {
-		expect(draw(copyContext(ctxFor(p, A), V))).toEqual({ drawnAs: String(V), viewerSeats: `[${A}]`, actingAs: 'none' });
+		expect(draw(copyContext(ctxFor(p, A), V))).toMatchObject({
+			drawnAs: String(V),
+			viewerSeats: `[${A}]`,
+			actingAs: 'none',
+		});
 	});
 
 	it("a waitee's own screen is live: no viewer seats at all", () => {
-		expect(draw(ctxFor(p, A))).toEqual({ drawnAs: String(A), viewerSeats: 'none', actingAs: 'none' });
+		expect(draw(ctxFor(p, A))).toMatchObject({ drawnAs: String(A), viewerSeats: 'none', actingAs: 'none' });
 	});
 
 	it("the viewer's seats are not the seats of the player it is drawn as", () => {
@@ -96,6 +108,10 @@ describe('"When will I see you again", drawn as the first waiting seat', () => {
 	it("carries the viewer's own seat beside a copy of the other seat's ballot", () => {
 		expect(draw(copyContext(ctxFor(p, V), A))).toMatchObject({ drawnAs: String(A), viewerSeats: `[${V}]` });
 		expect(draw(copyContext(ctxFor(p, C), A))).toMatchObject({ drawnAs: String(A), viewerSeats: '[]' });
+	});
+
+	it('asks for the rows until the next meeting', () => {
+		expect(draw(ctxFor(p, A)).prompt).toBe('Rows until the next meeting');
 	});
 
 	it('a live screen carries none', () => {

@@ -24,6 +24,8 @@ import { EC_BUFFET_TABS } from './courtiers/shared';
 import { BUFFET_TABS as HISTORIES_BUFFET_TABS } from './histories/shared';
 import SecretsWeKeep from './liaise/SecretsWeKeep.svelte';
 import TogetherAtLast from './liaise/TogetherAtLast.svelte';
+import WhenWillISeeYouAgain from './liaise/WhenWillISeeYouAgain.svelte';
+import HostPendingMar from './festivity/HostPendingMar.svelte';
 import { MAKE_OPTIONS, planActors, resolutionActorID } from './shared';
 import { NAME, PLAYERS, SEAT, SEATS, textOf, withDemand, type Seat, screenOf } from './standInFixture';
 import type { PlanContext } from './types';
@@ -1311,7 +1313,7 @@ describe("Liaise, a stand-in fills the preparer's seat", () => {
 		const from = NAME[holder === SEAT.other ? SEAT.preparer : SEAT.other];
 		const who = holder === SEAT.standIn ? NAME[SEAT.preparer] : 'you';
 		return [
-			`Pick from ${from}'s assets.`,
+			`Pick one option for ${from}'s assets.`,
 			`None of ${from}'s assets has a secret ${who} can't already read.`,
 			'When both sides have chosen, the parting begins.',
 		];
@@ -1348,7 +1350,7 @@ describe("Liaise, a stand-in fills the preparer's seat", () => {
 			const both = { performSteps: SEAT.other } as const;
 			// They now pick for the preparer from the partner's assets, which are their own.
 			const t = share(SEAT.other, both, undefined, [SEAT.other]);
-			expect(t).toContain('Pick from your assets.');
+			expect(t).toContain('Pick one option for your assets.');
 			expect(t).toContain(`None of your assets has a secret ${NAME[SEAT.preparer]} can't already read.`);
 		});
 	});
@@ -1576,14 +1578,16 @@ describe('step sentences, from the preparer, the stand-in and the preparer watch
 			seat,
 			{ demand, copyOf, ...made('make') },
 		);
-	const spMar = (option: 'break_self' | 'give_peer') => (where: Where) =>
-		panel(
-			SpreadPropagandaPanel,
-			'spread_propaganda',
-			{ spread_propaganda: { pre_roll_done: true }, make_mar_choices: [{ option }], choice_submitted: true },
-			where.seat,
-			{ demand: where.demand, copyOf: where.copyOf, ...made('mar') },
-		);
+	const spMar =
+		(option: 'break_self' | 'give_peer', extra: Record<string, unknown> = {}) =>
+		(where: Where) =>
+			panel(
+				SpreadPropagandaPanel,
+				'spread_propaganda',
+				{ spread_propaganda: { pre_roll_done: true }, make_mar_choices: [{ option }], choice_submitted: true },
+				where.seat,
+				{ demand: where.demand, copyOf: where.copyOf, ...made('mar'), ...extra },
+			);
 
 	it.each([
 		['the riposte', riposte, (whose: string) => `takes ${whose} Dame Orr.`],
@@ -1654,16 +1658,205 @@ describe('step sentences, from the preparer, the stand-in and the preparer watch
 				{ demand: true, copyOf, ...made('make') },
 				{ target_asset_id: 5 },
 			);
+		const steps = (seat: Seat, copyOf?: Seat) => [
+			liaise(TogetherAtLast, 'together_at_last', seat, copyOf),
+			liaise(SecretsWeKeep, 'secrets_we_keep', seat, copyOf),
+			liaise(ThingsWeShare, 'things_we_share', seat, copyOf),
+			rumorHide(seat, copyOf),
+			riposte({ seat, demand: true, copyOf }),
+		];
+		// Each seat's own screen, which is where a step's non-actor lines are drawn, and the copy of
+		// the stand-in's. The who-line and the finished demand line are not in a step's own markup.
 		for (const seat of SEATS) {
-			const copyOf = seat === SEAT.standIn ? undefined : SEAT.standIn;
-			const screens = [
-				liaise(TogetherAtLast, 'together_at_last', seat, copyOf),
-				liaise(SecretsWeKeep, 'secrets_we_keep', seat, copyOf),
-				liaise(ThingsWeShare, 'things_we_share', seat, copyOf),
-				rumorHide(seat, copyOf),
-				riposte({ seat, demand: true, copyOf }),
-			];
-			for (const t of screens) expect(t, NAME[seat]).not.toMatch(/As the Make Demands winner|side of this meeting/);
+			const screens = [...steps(seat), ...(seat === SEAT.standIn ? [] : steps(seat, SEAT.standIn))];
+			for (const t of screens) expect(t, NAME[seat]).not.toMatch(/Make Demands winner|side of this meeting/);
 		}
+	});
+
+	// Each rewritten sentence, from the seats it differs for.
+	const R = NAME[SEAT.preparer];
+	const K = NAME[kit];
+	const liaiseStep = (
+		component: Component<any>,
+		liaise: Record<string, unknown>,
+		seat: Seat,
+		demand: boolean,
+	): string => {
+		const plan = {
+			id: PLAN_ID,
+			plan_type: 'clandestinely_liaise',
+			status: 'resolving',
+			preparer_id: SEAT.preparer,
+			preparation_notes: 'x',
+			resolution_data: JSON.stringify({ liaise: { partner_id: kit, ...liaise } }),
+		};
+		const ctx = ctxFor(plan, seat, { demand });
+		const seats = liaiseSeats(ctx, plan as never, clStateOf(plan as never));
+		return render(component, { context: screenOf(ctx.currentPlayerID), props: { ctx, plan: plan as never, seats } })
+			.body;
+	};
+	const together = (seat: Seat, demand: boolean) =>
+		textOf(liaiseStep(TogetherAtLast, { phase: 'together_at_last' }, seat, demand));
+	const parting = (seat: Seat, demand: boolean) =>
+		textOf(liaiseStep(WhenWillISeeYouAgain, { phase: 'when_will_i', redelay_reveal_id: 3 }, seat, demand));
+	const secrets = (seat: Seat, demand: boolean, kept: number[] = []) =>
+		liaiseStep(
+			SecretsWeKeep,
+			{ phase: 'secrets_we_keep', kept_secrets: kept.map((player_id) => ({ player_id })) },
+			seat,
+			demand,
+		);
+	const ask = (seek: Record<string, unknown>, seat: Seat, winners: { performSteps?: Seat } | boolean) =>
+		panel(
+			SeekAnswersPanel,
+			'seek_answers',
+			{
+				seek_answers: { pre_roll_done: true, ...seek },
+				make_mar_choices: [{ option: 'ask_question' }],
+				choice_submitted: true,
+			},
+			seat,
+			{ demand: winners, ...made('make') },
+		);
+	const rumor = (
+		resolution: Record<string, unknown>,
+		outcome: 'make' | 'mar',
+		seat: Seat,
+		demand: boolean,
+		copyOf?: Seat,
+	) =>
+		panelHTML(
+			SpreadRumorsPanel,
+			'spread_rumors',
+			{ spread_rumors: { pre_roll_done: true, rumor_text: 'x', counter_rumor_text: 'y' }, ...resolution },
+			seat,
+			{ demand, copyOf, ...made(outcome) },
+			{ target_asset_id: 5 },
+		);
+	// HostPendingMar is drawn directly: it takes its own props, not the panel's context.
+	const hostMar = (picked: 'break_self' | 'disagreement', seat: Seat) => {
+		hostMarDraft.begin(PLAN_ID, SEAT.keeper, null);
+		hostMarDraft.picked = picked;
+		const t = textOf(
+			render(HostPendingMar, {
+				context: screenOf(seat),
+				props: {
+					plan: { id: PLAN_ID, preparer_id: SEAT.preparer } as never,
+					players: PLAYERS as never,
+					assets: [],
+					unchosenHostMars: [SEAT.keeper],
+					breakRefusal: null,
+					blockedByOtherRoll: false,
+					activeRollerID: null,
+					onPlansChanged: () => {},
+				},
+			}).body,
+		);
+		hostMarDraft.picked = null;
+		return t;
+	};
+
+	it.each([
+		['the liaison to advance', () => together(SEAT.preparer, false), 'When both sides are ready, advance the liaison.'],
+		[
+			'the liaison to advance, stand-in',
+			() => together(SEAT.standIn, true),
+			'When both sides are ready, advance the liaison.',
+		],
+		['who will advance', () => together(kit, false), `Once both sides are ready, ${R} will advance the liaison.`],
+		[
+			'who will advance, demanded',
+			() => together(kit, true),
+			`Once both sides are ready, ${NAME[SEAT.standIn]} will advance`,
+		],
+		['the parting resolves', () => parting(SEAT.preparer, false), 'resolves as soon as both sides have revealed.'],
+		[
+			'the parting resolves, stand-in',
+			() => parting(SEAT.standIn, true),
+			'resolves as soon as both sides have revealed.',
+		],
+		['a kept secret', () => textOf(secrets(SEAT.preparer, false, [SEAT.preparer])), "You've committed a secret."],
+		[
+			'a kept secret, stand-in',
+			() => textOf(secrets(SEAT.standIn, true, [SEAT.preparer])),
+			"You've committed a secret.",
+		],
+		['the question label', () => ask({ current_ask_vetoed_target_id: kit }, SEAT.preparer, false), `Question for ${K}`],
+		[
+			'the question label, stand-in',
+			() => ask({ current_ask_vetoed_target_id: kit }, SEAT.standIn, true),
+			`Question for ${K}`,
+		],
+		[
+			'the pending question',
+			() => ask({ pending_question: { target_id: kit, question: 'q', vetoable: false } }, SEAT.preparer, false),
+			`The question for ${K}, to answer:`,
+		],
+		[
+			'the pending question, stand-in',
+			() => ask({ pending_question: { target_id: kit, question: 'q', vetoable: false } }, SEAT.standIn, true),
+			`The question for ${K}, to answer:`,
+		],
+		// A stand-in who is also the one asked reads a name: "ask them another" is not about "you".
+		[
+			'a veto by the stand-in',
+			() => ask({ current_ask_vetoed_target_id: kit }, kit, { performSteps: kit }),
+			`vetoed by ${K} — ask them another`,
+		],
+		[
+			'a host with nothing to break',
+			() => hostMar('break_self', SEAT.preparer),
+			'Your main character has nothing left to break.',
+		],
+		[
+			'a host with nothing to break, stand-in',
+			() => hostMar('break_self', SEAT.standIn),
+			`${R}'s main character has nothing left to break.`,
+		],
+		[
+			'a host with no peers',
+			() => hostMar('disagreement', SEAT.preparer),
+			'Your retinue has no peers to set in the center.',
+		],
+		[
+			'a host with no peers, stand-in',
+			() => hostMar('disagreement', SEAT.standIn),
+			`${R}'s retinue has no peers to set in the center.`,
+		],
+		[
+			'a preparer with nothing to break',
+			() => spMar('break_self', { assets: [] })(SEATED.own),
+			'Your assets have nothing left to break.',
+		],
+		[
+			'a preparer with nothing to break, stand-in',
+			() => spMar('break_self', { assets: [] })(SEATED.standIn),
+			`${R}'s assets have nothing left to break.`,
+		],
+	])('says %s', (_, draw, line) => {
+		expect(draw()).toContain(line);
+	});
+
+	it('asks what happened at the meeting, on every seat that writes it', () => {
+		for (const html of [secrets(SEAT.preparer, false), secrets(SEAT.standIn, true)]) {
+			expect(html).toContain('placeholder="What happened at the meeting? Write it as you would on the underside."');
+		}
+	});
+
+	it('names the counter-rumor\'s author, "your" only to them', () => {
+		const pick = (seat: Seat) => textOf(rumor({}, 'mar', seat, false));
+		expect(pick(kit)).toContain('the subject of your counter-rumor.');
+		expect(pick(SEAT.preparer)).toContain(`the subject of ${K}'s counter-rumor.`);
+	});
+
+	it("names whose assets the hide option's stepper is about, to a screen reader too", () => {
+		expect(rumor({}, 'make', SEAT.preparer, false)).toMatch(/aria-label="[^"]*one of your assets/);
+		expect(rumor({}, 'make', SEAT.standIn, true)).toMatch(new RegExp(`aria-label="[^"]*one of ${R}'s assets`));
+	});
+
+	it('tells a player who is not acting that the character stays unnamed', () => {
+		const after = { make_mar_choices: [{ option: 'hide_source' }], choice_submitted: true };
+		expect(textOf(rumor(after, 'make', SEAT.keeper, false))).toContain(`${R}'s character stays unnamed at court`);
+		expect(textOf(rumor(after, 'make', SEAT.preparer, false))).not.toContain('stays unnamed at court');
 	});
 });
