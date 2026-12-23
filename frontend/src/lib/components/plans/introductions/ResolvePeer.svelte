@@ -153,7 +153,8 @@
 					{used && receiver ? `${opt.label} · ${receiver}` : opt.label}
 				</Chip>
 			{/snippet}
-			<!-- Only the fates that bring the newcomer to the preparer's retinue give the preparer an asset. -->
+			<!-- The fates that bring the newcomer to the preparer's retinue now. "Delayed" brings them later, on a
+			     plan the demand does not reach yet (assetGains.ts). -->
 			{#if opt.key === 'broken_arrival'}
 				<DemandHandBeside {plan} plans={ctx.plans} {players} gain="make_introductions/mar/broken_arrival">
 					{@render fate()}

@@ -54,6 +54,8 @@ export const ASSET_GAINS = {
 		'make/peers_arrive': yes('introductionsArrivalHandler', 'each newcomer joins the keeper’s retinue'),
 		'mar/other_retinue': no('the peer joins another player’s retinue'),
 		'mar/broken_arrival': yes('applyMIPeerOutcome', 'the peer arrives in the keeper’s retinue'),
+		// Ruled a keep-assets gain (owner, 2026-12-22); no hand until the server redirects it
+		// (docs/work/next/keep-assets-follows-what-the-plan-sets-in-motion.md).
 		'mar/delayed': no(
 			'the later arrival is its own plan (scheduleDelayedArrival), with no demand on it: the peer joins the preparer',
 		),
@@ -93,6 +95,8 @@ export const ASSET_GAINS = {
 		'make/spread_rumor': no('a rumor is not an asset'),
 		'make/introduce_peer': yes('hfSettleUnclaimedCenteredDrafts', 'an unclaimed peer leaves with the keeper'),
 		'make/take_center_peer': yes('hfAssetOwnerFor', 'the peer the host takes joins the keeper’s retinue'),
+		// Stakes the host wins are ruled a keep-assets gain (owner, 2026-12-22); no hand until the server
+		// redirects them (docs/work/next/keep-assets-follows-what-the-plan-sets-in-motion.md).
 		'make/challenge_duel': no('the duel is its own plan: stakes won there are not redirected'),
 		'mar/rumor_about_you': no('a rumor about the host'),
 		'mar/disagreement': no('a peer may leave the host'),

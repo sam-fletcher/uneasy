@@ -235,7 +235,9 @@ func TestDemandAssetGains_Introductions_OtherRetinueGoesToThePlayerNamed(t *test
 }
 
 // mar/delayed: the traveller arrives by a plan of their own, which the demand on the
-// introduction does not reach, so they join the preparer. (A demand made against the
+// introduction does not reach, so they join the preparer. This pins what the server does
+// today; the owner has ruled that the keeper takes them (2026-12-22,
+// docs/work/next/keep-assets-follows-what-the-plan-sets-in-motion.md). (A demand made against the
 // traveller's plan itself does redirect them:
 // TestIntroductionsArrival_ADelayedPeerWithAStandInAndAKeeper.)
 func TestDemandAssetGains_Introductions_DelayedArrivalStaysWithThePreparer(t *testing.T) {
@@ -413,9 +415,9 @@ func TestDemandAssetGains_Festivity_AGuestsTakeStaysWithTheGuest(t *testing.T) {
 // with the host. The duel is a Propose Duel of its own, prepared by the host, and the
 // demand is on the festivity, so AssetRecipientForPlan finds none on the duel.
 //
-// This pins what the server does today. It is behaviour, not a ruling: whether a
-// demand on a festivity should reach the duels its host fights there is a question for
-// the owner, and an answer of "yes" changes this test.
+// This pins what the server does today. The owner has ruled that the keeper takes these
+// stakes (2026-12-22, docs/work/next/keep-assets-follows-what-the-plan-sets-in-motion.md);
+// that build changes this test.
 func TestDemandAssetGains_Festivity_AHostsDuelStakesAreNotRedirected(t *testing.T) {
 	h := newPlanLifecycle(t, 5) // five players, so the target can hold esteem rank 5
 	plan, host := hfPrepareToSocializing(t, h)
