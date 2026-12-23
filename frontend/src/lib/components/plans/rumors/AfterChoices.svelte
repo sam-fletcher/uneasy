@@ -99,6 +99,8 @@
 	// A Make Demands winner standing in for the preparer on a make picks one of the
 	// PREPARER's assets, not their own (design principle 9).
 	const standingIn = $derived(isActor && rollOutcome !== 'mar' && currentPlayerID !== plan.preparer_id);
+	// Who can read the secret: whoever writes it, and the shelter whose asset it is on.
+	const hideReaders = $derived([...new Set([scene.actorID, scene.shelterID])]);
 	const hsAssetOptions = $derived(
 		scene.mar ? assets.filter((a) => a.owner_id === scene.targetAssetOwnerID && !a.is_destroyed) : preparerAssets,
 	);
@@ -156,10 +158,7 @@
 	}
 </script>
 
-{#snippet hideLabel()}{#if isActor && !standingIn}Hide on one of your assets{:else}Hide on one of <PlayerName
-			{players}
-			id={scene.shelterID}
-		/>'s assets{/if}{/snippet}
+{#snippet hideLabel()}Hide on one of <PlayerName {players} id={scene.shelterID} reader possessive /> assets{/snippet}
 
 <div class="complete-section">
 	<!-- Committed state (Tier-1, ADR-006): the picked options and what each
@@ -214,21 +213,16 @@
 			<div class="plan-form">
 				<p class="choices-header">Hide the source</p>
 				<p class="choices-note">{hsRemaining} remaining.</p>
+				<!-- A fact, one sentence for every seat: the picker below is the instruction. -->
 				<p class="choices-note muted">
-					{#if standingIn}
-						As the Make Demands winner you choose which of <PlayerName {players} id={scene.shelterID} />'s assets hides
-						the Secret that <PlayerName {players} id={scene.shelterID} /> spread the rumor.
-					{:else if isActor}
-						An asset of your choice will hide the Secret that you spread the rumor.
-					{:else if scene.shelterID !== scene.actorID}
-						<PlayerName {players} id={scene.actorID} />, the Make Demands winner, chooses which of <PlayerName
-							{players}
-							id={scene.shelterID}
-						/>'s assets hides the Secret that <PlayerName {players} id={scene.shelterID} /> spread the rumor — their character
-						stays unnamed at court, but the table sees it.
-					{:else}
-						An asset of <PlayerName {players} id={scene.actorID} />'s choice will hide the Secret that they spread the
-						rumor — their character stays unnamed at court, but the table sees it.
+					One of <PlayerName {players} id={scene.shelterID} reader possessive /> assets will hide the Secret that <PlayerName
+						{players}
+						id={scene.shelterID}
+						reader
+					/> spread the rumor.
+					{#if !isActor}
+						<PlayerName {players} id={scene.shelterID} reader possessive start /> character stays unnamed at court, but the
+						table sees it.
 					{/if}
 				</p>
 				<CardPicker
@@ -241,8 +235,8 @@
 				{#if isActor}
 					{#if hsAssetOptions.length === 0}
 						<p class="choices-note muted">
-							{#if standingIn}<PlayerName {players} id={scene.shelterID} /> has{:else}You have{/if}
-							no asset to hide the source under — this pick has no valid target.
+							None of <PlayerName {players} id={scene.shelterID} reader possessive /> assets can hide the source — this pick
+							has no valid target.
 						</p>
 						<button class="action-btn primary" onclick={() => forfeitStep(plan, 'hide_source')} disabled={forfeitBusy}>
 							{forfeitBusy ? '…' : 'Skip — no valid targets'}
@@ -266,16 +260,19 @@
 						     breaking its asset. A watcher's copy is left out: its "you" is the actor's. -->
 						{#if !ctx.copy}
 							<p class="choices-note muted">
-								{#if standingIn}Only you and <PlayerName {players} id={scene.shelterID} /> can read it{:else}Only you
-									can read it{/if}. Whoever takes or breaks this asset learns it.
+								Only {#each hideReaders as readerID, i (readerID)}{i > 0 ? ' and ' : ''}<PlayerName
+										{players}
+										id={readerID}
+										reader
+									/>{/each} can read it. Whoever takes or breaks this asset learns it.
 							</p>
 						{/if}
 						<!-- Owner ruling, 2026-12-06, from the book's clarification page (p.69): a player who
 						     hides the source several times may split it between assets. -->
 						{#if hsRemaining >= 2 && !ctx.copy}
 							<p class="choices-note muted">
-								You can split the source between {#if standingIn}<PlayerName {players} id={scene.shelterID} />'s assets{:else}your
-									assets{/if}, a piece under each.
+								You can split the source between <PlayerName {players} id={scene.shelterID} reader possessive /> assets, a
+								piece under each.
 							</p>
 						{/if}
 						<button

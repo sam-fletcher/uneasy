@@ -46,13 +46,9 @@
 	const isActor = $derived(scene.isActor);
 	const takeAssetDenied = $derived(scene.srData.take_asset_denied ?? false);
 
-	// The picker speaks to its actor ("Hide yourself…"); everyone else sees the
-	// same greyed list, so they get the viewer-neutral wording where there is one.
-	// On a make the actor may be a Make Demands stand-in, to whom "yourself" and "your assets"
-	// would be wrong: the source and the assets are the preparer's. A mar's actor is the
-	// target-asset owner, whose own they are.
-	const optionText = (o: { label: string; summary?: string }) =>
-		isActor && (scene.mar || scene.isPreparer) ? o.label : (o.summary ?? o.label);
+	// One sentence per option for every seat. Only the hide option's slot is a fact about the
+	// reader (the others name third parties whose verbs would change with "you").
+	const readerOption = (key: string) => key === 'hide_source';
 
 	// Players must pick options equal to the dice result (make) or
 	// (difficulty − result) (mar). Compute that exact count so the picker can
@@ -115,10 +111,13 @@
 				</strong>{/if}. They land on <AssetName name={scene.mcName} id={scene.mcAsset?.id} />, <PlayerName
 				{players}
 				id={plan.preparer_id}
-			/>'s main character — the subject of {#if isActor}your{:else}<PlayerName {players} id={scene.actorID} />'s{/if} counter-rumor.
+				reader
+				possessive
+			/> main character — the subject of <PlayerName {players} id={scene.actorID} reader possessive /> counter-rumor.
 		{:else}
-			Pick options equal to {isActor && scene.isPreparer ? 'your' : 'the'} dice result (repeatable){#if requiredPicks != null}:
-				choose <strong>{requiredPicks}</strong>{/if}.
+			Pick options equal to the dice result (repeatable){#if requiredPicks != null}: choose <strong>
+					{requiredPicks}
+				</strong>{/if}.
 		{/if}
 	</p>
 	{#if takeAssetDenied}
@@ -129,14 +128,19 @@
 		{@const atBreakCap = opt.key === 'break_target' && (picks.counts.break_target ?? 0) >= scene.btMarginaliaCap}
 		{#snippet row()}
 			<Stepper
-				label={plainSlots(optionText(opt), { players, assets: ctx.assets })}
+				label={plainSlots(opt.label, {
+					players,
+					assets: ctx.assets,
+					readerID: readerOption(opt.key) ? ctx.currentPlayerID : null,
+				})}
 				count={picks.counts[opt.key] ?? 0}
 				onstep={(d) => bump(opt.key, d)}
 				dimmed={optDisabled}
 				incDisabled={optDisabled || atBreakCap || (requiredPicks != null && picks.total >= requiredPicks)}
 			>
 				<SlotText
-					text={optionText(opt)}
+					text={opt.label}
+					reader={readerOption(opt.key)}
 					{players}
 					assets={ctx.assets}
 				/>{#if optDisabled}{' '}(declined){:else if atBreakCap}<span class="choices-note muted">
