@@ -417,6 +417,41 @@ func TestDemandKeeper_ADelayedNewcomerWithNoOriginStaysOnTheRoad(t *testing.T) {
 	assert.Equal(t, model.PlanResolving, mustGetPlan(t, h, arrival.ID).Status)
 }
 
+// An older field shape in the festivity is readable, so it doesn't fail the claim.
+func TestDemandKeeper_AnOlderShapedFestivityStillNamesTheKeeper(t *testing.T) {
+	keeper := func(_, g int) int { return (g + 1) % 5 }
+	d := startFestDuel(t, false, keeper)
+	d.fight(t, marOutcome)
+	ctx := context.Background()
+	festivity := mustGetPlan(t, d.h, d.festivity.ID)
+	var data map[string]map[string]any
+	require.NoError(t, json.Unmarshal([]byte(*festivity.ResolutionData), &data))
+	data["festivity"]["guest_makes"] = 5 // a number where a map belongs
+	raw, err := json.Marshal(data)
+	require.NoError(t, err)
+	_, err = d.h.pool.Exec(ctx, "UPDATE plans SET resolution_data = $1 WHERE id = $2", string(raw), d.festivity.ID)
+	require.NoError(t, err)
+
+	d.claim(t)
+
+	assert.Equal(t, d.h.tg.Players[keeper(d.host, d.guest)].ID, assetOwner(t, d.h, d.guestStake))
+}
+
+// Only keep-assets follows the newcomer: the introduction's perform-steps winner has no
+// say at the delayed arrival, which stays the preparer's.
+func TestDemandKeeper_DelayedArrivalStaysThePreparersToMake(t *testing.T) {
+	h, prep, arrival, draft := sendDelayed(t, func(*planLifecycle, int, int64) {})
+	standIn := (prep + 1) % 3
+	introduction := *h.resolutionData(arrival.ID).MakeIntroductions.OriginalPlanID
+	h.seedMadeDemand(standIn, introduction,
+		game.DemandOptionWinners{game.DemandOptionPerformSteps: h.tg.Players[standIn].ID})
+
+	code, body := h.post(standIn, miPath(arrival.ID, "introductions-arrival"), arrivalBody(draft))
+	assert.Equalf(t, http.StatusForbidden, code, "stand-in: %v", body)
+	code, body = h.post(prep, miPath(arrival.ID, "introductions-arrival"), arrivalBody(draft))
+	assert.Equalf(t, http.StatusCreated, code, "preparer: %v", body)
+}
+
 // ── Keeping your own asset ───────────────────────────────────────────────────
 
 // mainOf is players[idx]'s main character.

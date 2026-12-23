@@ -212,8 +212,8 @@ func hfFestivityAfterDuel(ctx context.Context, q *dbgen.Queries, manager *hub.Ma
 // hfFestivityAwaitingDuel returns the resolving Host Festivity paused on duel, or
 // nil for a duel prepared in the ordinary way. It is the only link from a duel to
 // the festivity that started it, held from the accept until the duel is resolved.
-// It reads without locking. A festivity it can't read is an error, never "not
-// this one": the duel's takings would then skip the festivity's keeper.
+// It reads without locking. A festivity whose saved state isn't JSON is an error,
+// never "not this one": the duel's takings would then skip the festivity's keeper.
 func hfFestivityAwaitingDuel(ctx context.Context, q *dbgen.Queries, duel *dbgen.Plan) (*dbgen.Plan, error) {
 	plans, err := q.ListPlansByGame(ctx, duel.GameID)
 	if err != nil {
@@ -225,7 +225,7 @@ func hfFestivityAwaitingDuel(ctx context.Context, q *dbgen.Queries, duel *dbgen.
 			continue
 		}
 		rd, err := gamepkg.ParseResolutionData(p.ResolutionData)
-		if err != nil {
+		if errors.Is(err, gamepkg.ErrResolutionDataMalformed) {
 			return nil, fmt.Errorf("read festivity plan %d: %w", p.ID, err)
 		}
 		if f := rd.Festivity; f != nil && f.PendingDuelPlanID != nil && *f.PendingDuelPlanID == duel.ID {

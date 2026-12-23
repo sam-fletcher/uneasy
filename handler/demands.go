@@ -58,14 +58,15 @@ func AssetRecipientForPlan(
 }
 
 // delayedArrivalOrigin returns the Make Introductions plan whose mar sent plan's
-// newcomer away, or nil when plan is not a delayed arrival. A link that can't be
-// read is an error, never nil: nil would hand the newcomer to the preparer.
+// newcomer away, or nil when plan is not a delayed arrival. Saved state that isn't
+// JSON, or a delayed arrival with no link, is an error, never nil: nil would hand
+// the newcomer to the preparer. An older field shape is readable, as everywhere.
 func delayedArrivalOrigin(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (*dbgen.Plan, error) {
 	if plan.PlanType != model.PlanMakeIntroductions {
 		return nil, nil
 	}
 	rd, err := game.ParseResolutionData(plan.ResolutionData)
-	if err != nil {
+	if errors.Is(err, game.ErrResolutionDataMalformed) {
 		return nil, fmt.Errorf("read plan %d: %w", plan.ID, err)
 	}
 	mi := rd.MakeIntroductions

@@ -498,7 +498,8 @@ func introductionsArrivalHandler(deps *PlanDeps) http.HandlerFunc {
 	}
 }
 
-// miArrival is one submitted arrival form, with the two seats a Make Demands may have moved.
+// miArrival is one submitted arrival form, with the seat a Make Demands may have moved to drive it
+// (who receives the peer is read inside the move: AssetRecipientForPlan).
 type miArrival struct {
 	draftID, name, marginalia string
 	actorID                   int64
