@@ -3,6 +3,7 @@
 // here as the host and as a Make Demands stand-in. The reasons name no one, so a
 // stand-in reads the same line as the host, with no "you" about the preparer.
 
+import { screenOf } from '../standInFixture';
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import HostChoosing from './HostChoosing.svelte';
@@ -55,6 +56,7 @@ const challengePicker = (amHost: boolean, availability: FestRes['availability'])
 	hostMakeDraft.picked = 'challenge_duel';
 	hostMakeDraft.duelTargetID = null;
 	return render(HostChoosing, {
+		context: screenOf(amHost ? HOST : BOB),
 		props: {
 			plan,
 			plans: [],
@@ -110,11 +112,11 @@ describe("the host's insisted mar shows break yourself refused, with its reason"
 		hostMarDraft.sending()();
 		return plain(
 			render(HostPendingMar, {
+				context: screenOf(HOST),
 				props: {
 					plan,
 					players,
 					assets: [],
-					amHost: true,
 					unchosenHostMars: [BOB],
 					breakRefusal,
 					blockedByOtherRoll: false,
@@ -127,13 +129,13 @@ describe("the host's insisted mar shows break yourself refused, with its reason"
 
 	it('names the reason under the break option', () => {
 		const text = marCard('No main character to break');
-		expect(text).toContain('Break yourself');
+		expect(text).toContain('Break your main character');
 		expect(text).toContain('No main character to break');
 	});
 
 	it('shows no reason when the server allows the break', () => {
 		const text = marCard(null);
-		expect(text).toContain('Break yourself');
+		expect(text).toContain('Break your main character');
 		expect(text).not.toContain('No main character to break');
 	});
 });

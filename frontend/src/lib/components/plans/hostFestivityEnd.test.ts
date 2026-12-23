@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { screenOf } from './standInFixture';
 import { render } from 'svelte/server';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -95,7 +96,10 @@ function draw({
 		} as unknown as PlanContext,
 		copyOf ?? null,
 	);
-	return render(HostFestivityPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
+	return render(HostFestivityPanel, {
+		context: screenOf(ctx.currentPlayerID),
+		props: { ctx, plan: plan as never, mode: 'resolve' },
+	}).body;
 }
 
 // The End button's own tag, so a test can see whether it is disabled.
@@ -169,7 +173,9 @@ describe("End the event is the step's main button, in the body of the host's scr
 		for (const html of [live, copy]) {
 			expect(html).toContain('This is the last step: Host Festivity resolves when you end the event.');
 			// Prettier wraps the line, which HTML renders as one space.
-			expect(html.replace(/\s+/g, ' ')).toMatch(/Ending now forfeits your \d+ unclaimed Makes?\./);
+			expect(html.replace(/<!--.*?-->/g, '').replace(/\s+/g, ' ')).toMatch(
+				/Ending now forfeits your \d+ unclaimed Makes?\./,
+			);
 		}
 	});
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { screenOf } from './standInFixture';
 import { render } from 'svelte/server';
 import { pieceIn } from './pieceTestKit';
 import SpreadPropagandaPanel from './SpreadPropagandaPanel.svelte';
@@ -43,7 +44,10 @@ function renderMar(resolution: Record<string, unknown>): string {
 		prepDraft: null,
 		emitPrepDraft: () => {},
 	} as PlanContext;
-	return render(SpreadPropagandaPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
+	return render(SpreadPropagandaPanel, {
+		context: screenOf(ctx.currentPlayerID),
+		props: { ctx, plan: plan as never, mode: 'resolve' },
+	}).body;
 }
 
 describe('Spread Propaganda mar after a zero-pick commit', () => {
@@ -156,7 +160,10 @@ function renderSP(opts: {
 		prepDraft: null,
 		emitPrepDraft: () => {},
 	} as PlanContext;
-	return render(SpreadPropagandaPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
+	return render(SpreadPropagandaPanel, {
+		context: screenOf(ctx.currentPlayerID),
+		props: { ctx, plan: plan as never, mode: 'resolve' },
+	}).body;
 }
 
 // What a mirror is: the picker inside a disabled fieldset with the mirror class, which
@@ -193,7 +200,7 @@ describe('Spread Propaganda: a watcher is never addressed', () => {
 			expect(t).toContain('ravi picks options equal to (difficulty − result) (repeatable)');
 			expect(t).not.toContain('Pick options equal to');
 			expect(t).not.toContain('choose exactly');
-			expect(t).toContain('nothing of the preparer’s left to break');
+			expect(t).toContain("none of ravi's assets left to break");
 			expect(t).not.toMatch(SECOND_PERSON);
 		}
 	});
@@ -201,7 +208,7 @@ describe('Spread Propaganda: a watcher is never addressed', () => {
 	it('says so for the actor in the second person: this is the player choosing', () => {
 		const t = textOf(renderSP({ seat: PREPARER, outcome: 'mar' }));
 		expect(t).toContain('Pick options equal to (difficulty − result) (repeatable)');
-		expect(t).toContain('nothing of yours left to break');
+		expect(t).toContain('none of your assets left to break');
 	});
 
 	it('the picks owed read as what the preparer is doing, in every sub-step', () => {
@@ -262,7 +269,12 @@ describe('Spread Propaganda: the difficulty when another plan rolls', () => {
 			emitPrepDraft: () => {},
 		} as PlanContext;
 		expect(
-			pieceIn(render(SpreadPropagandaPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body),
+			pieceIn(
+				render(SpreadPropagandaPanel, {
+					context: screenOf(ctx.currentPlayerID),
+					props: { ctx, plan: plan as never, mode: 'resolve' },
+				}).body,
+			),
 		).toBeNull();
 	});
 });

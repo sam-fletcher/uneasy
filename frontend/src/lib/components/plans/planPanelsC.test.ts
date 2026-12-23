@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { screenOf } from './standInFixture';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from 'svelte/server';
@@ -11,7 +12,7 @@ import HostFestivityPanel from './HostFestivityPanel.svelte';
 import HostPendingMar from './festivity/HostPendingMar.svelte';
 import HostChoosing from './festivity/HostChoosing.svelte';
 import { hostMarDraft, hostMakeDraft } from '#lib/festivityDraft.svelte.js';
-import { MAR_OPTS, standInMarOpts } from './festivity/options';
+import { MAR_OPTS, HOST_MAR_OPTS } from './festivity/options';
 import MakeDemandsPanel from './MakeDemandsPanel.svelte';
 import MakeWarPanel from './MakeWarPanel.svelte';
 import { declarations, styleOf } from '#lib/components/shared/cssTestKit.js';
@@ -782,7 +783,12 @@ describe("the host's extra Makes", () => {
 			prepDraft: null,
 			emitPrepDraft: () => {},
 		} as unknown as PlanContext;
-		return strip(render(HostFestivityPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body);
+		return strip(
+			render(HostFestivityPanel, {
+				context: screenOf(ctx.currentPlayerID),
+				props: { ctx, plan: plan as never, mode: 'resolve' },
+			}).body,
+		);
 	}
 
 	it('offers the Make picker when nothing is in the way', () => {
@@ -889,21 +895,26 @@ describe("the host's pending Mar", () => {
 			prepDraft: null,
 			emitPrepDraft: () => {},
 		} as unknown as PlanContext;
-		return strip(render(HostFestivityPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body);
+		return strip(
+			render(HostFestivityPanel, {
+				context: screenOf(ctx.currentPlayerID),
+				props: { ctx, plan: plan as never, mode: 'resolve' },
+			}).body,
+		);
 	}
 
 	it('holds the picker back while a guest is mid-roll: the mar stays named, and the card waits as the Make picker does', () => {
 		const body = pendingMar();
 		expect(plain(body)).toContain('bob insists you take a Mar');
 		expect(plain(body)).toContain('Waiting for carol to finish their roll');
-		expect(body).not.toContain('You choose which one');
+		expect(body).not.toContain('Pick one from the Mar list');
 		expect(body).not.toContain('You must accept all duels');
 		expect(body).not.toContain('Take this Mar');
 	});
 
 	it('offers the Mar picker when nothing is in the way', () => {
 		const body = pendingMar(null);
-		expect(body).toContain('You choose which one');
+		expect(body).toContain('Pick one from the Mar list');
 		expect(body).toContain('You must accept all duels');
 		expect(body).not.toContain('to finish their roll');
 	});
@@ -914,7 +925,7 @@ describe("the host's pending Mar", () => {
 		// but the stand-in is set by an effect that a server render never runs. So
 		// this names the host as the roller: the same comparison, viewer and roller equal.
 		const body = pendingMar(ALICE);
-		expect(body).toContain('You choose which one');
+		expect(body).toContain('Pick one from the Mar list');
 		expect(body).not.toContain('to finish their roll');
 	});
 });
@@ -931,11 +942,11 @@ describe("the host's Mar card and Make picker, read by a Make Demands stand-in",
 		return plain(
 			strip(
 				render(HostPendingMar, {
+					context: screenOf(amHost ? ALICE : BOB),
 					props: {
 						plan: hostPlan,
 						players,
 						assets: [],
-						amHost,
 						unchosenHostMars: [BOB],
 						breakRefusal: null,
 						blockedByOtherRoll: false,
@@ -951,9 +962,9 @@ describe("the host's Mar card and Make picker, read by a Make Demands stand-in",
 		for (const picked of [null, 'rumor_about_you', 'accept_duels', 'break_self']) {
 			const body = marCard(false, picked);
 			expect(body).toContain("alice's Mar");
-			expect(body).toContain('bob insists alice takes a Mar');
-			expect(body).toContain('You choose for alice');
-			expect(body).not.toMatch(/\byou(r|rself)?\b(?! choose for)/i);
+			expect(body).toContain('bob insists alice take a Mar');
+			expect(body).toContain('Pick one from the Mar list');
+			expect(body).not.toMatch(/\byou(r|rself)?\b/i);
 		}
 		expect(marCard(false, 'rumor_about_you')).toContain('The rumor about alice');
 		expect(marCard(false, 'accept_duels')).toContain('alice must accept any duel challenge');
@@ -966,11 +977,11 @@ describe("the host's Mar card and Make picker, read by a Make Demands stand-in",
 			hostMarDraft.picked = picked;
 			return strip(
 				render(HostPendingMar, {
+					context: screenOf(amHost ? ALICE : BOB),
 					props: {
 						plan: hostPlan,
 						players,
 						assets: [],
-						amHost,
 						unchosenHostMars: [BOB],
 						breakRefusal: null,
 						blockedByOtherRoll: false,
@@ -987,19 +998,18 @@ describe("the host's Mar card and Make picker, read by a Make Demands stand-in",
 
 		const standIn = html(false, 'accept_duels');
 		expect(drawn(standIn, 'choices-header[^>]*>', "'s Mar")).toBe(true); // heading
-		expect(drawn(standIn, 'insists ', ' takes a Mar')).toBe(true); // sentence
-		expect(drawn(standIn, 'You choose for ', ' — pick')).toBe(true); // choice copy
+		expect(drawn(standIn, 'insists ', ' take a Mar')).toBe(true); // sentence
 		expect(drawn(standIn, '', ' must accept any duel challenge')).toBe(true); // note
 		expect(drawn(html(false, 'rumor_about_you'), 'The rumor about ')).toBe(true); // label
 		// No bare "alice" is left in those lines.
-		expect(standIn).not.toMatch(/insists alice|for alice —|>alice must accept any duel|>alice's Mar/);
+		expect(standIn).not.toMatch(/insists alice|>alice must accept any duel|>alice's Mar/);
 
 		// The host's own card has no name for itself: "you" is a plain word.
 		expect(html(true, 'accept_duels')).not.toMatch(/<span class="player-name"[^>]*>alice</);
 	});
 
 	it("keeps the stand-in's Mar list in step with the host's: same keys, same order", () => {
-		expect(standInMarOpts('alice').map((o) => o.key)).toEqual(MAR_OPTS.map((o) => o.key));
+		expect(HOST_MAR_OPTS.map((o) => o.key)).toEqual(MAR_OPTS.map((o) => o.key));
 	});
 
 	it("draws the host's name in the stand-in's option cards, lock reason and empty messages with PlayerName", () => {
@@ -1009,11 +1019,11 @@ describe("the host's Mar card and Make picker, read by a Make Demands stand-in",
 			hostMarDraft.picked = picked;
 			return strip(
 				render(HostPendingMar, {
+					context: screenOf(BOB),
 					props: {
 						plan: hostPlan,
 						players,
 						assets: [],
-						amHost: false,
 						unchosenHostMars: [BOB],
 						breakRefusal: null,
 						blockedByOtherRoll: false,
@@ -1030,9 +1040,9 @@ describe("the host's Mar card and Make picker, read by a Make Demands stand-in",
 		expect(card).toMatch(new RegExp(NAME + ' must accept all duels'));
 		expect(card).toMatch(new RegExp('Create a rumor targeting ' + NAME + "'s main character"));
 		// The host has no peers here, so the disagreement card is locked, and says whose peers are missing.
-		expect(card).toMatch(new RegExp('option-desc[^>]*>(?:<!--[\\s\\S]*?-->)*' + NAME + ' has no peers'));
+		expect(card).toMatch(new RegExp('option-desc[^>]*>(?:<!--[\\s\\S]*?-->)*' + NAME + "'s retinue has no peers"));
 		// The empty pickers' messages are snippets.
-		expect(html('disagreement')).toMatch(new RegExp(NAME + ' has no peers to set in the center'));
+		expect(html('disagreement')).toMatch(new RegExp(NAME + "'s retinue has no peers to set in the center"));
 		expect(html('break_self')).not.toMatch(/\{host\}/);
 		// A slot token never reaches the screen.
 		expect(card).not.toContain('{host}');
@@ -1042,14 +1052,14 @@ describe("the host's Mar card and Make picker, read by a Make Demands stand-in",
 		const body = marCard(false, null);
 		expect(body).toContain('A rumor spreads about alice');
 		expect(body).toContain('alice must accept all duels');
-		expect(body).toContain('alice breaks themselves');
+		expect(body).toContain("Break alice's main character");
 	});
 
 	it("leaves the host's own wording alone", () => {
 		const body = marCard(true, 'rumor_about_you');
 		expect(body).toContain('Your Mar');
 		expect(body).toContain('bob insists you take a Mar');
-		expect(body).toContain('You choose which one');
+		expect(body).toContain('Pick one from the Mar list');
 		expect(body).toContain('A rumor spreads about you');
 		expect(body).toContain('The rumor about you');
 	});
@@ -1323,7 +1333,12 @@ describe("Make War's casus belli", () => {
 			prepDraft: null,
 			emitPrepDraft: () => {},
 		} as PlanContext;
-		return strip(render(MakeWarPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body);
+		return strip(
+			render(MakeWarPanel, {
+				context: screenOf(ctx.currentPlayerID),
+				props: { ctx, plan: plan as never, mode: 'resolve' },
+			}).body,
+		);
 	};
 	const NOTE = 'The border has been insulted once too often.';
 

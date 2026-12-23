@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { screenOf } from './standInFixture';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from 'svelte/server';
@@ -233,7 +234,10 @@ describe('Clandestinely Liaise: Secrets We Keep', () => {
 			}),
 			copyOf,
 		);
-		return render(ClandestinelyLiaisePanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
+		return render(ClandestinelyLiaisePanel, {
+			context: screenOf(ctx.currentPlayerID),
+			props: { ctx, plan: plan as never, mode: 'resolve' },
+		}).body;
 	};
 
 	it("draws the actor's own box, empty, in a copy", () => {
@@ -393,7 +397,10 @@ describe('Things We Share: which assets "look at partner\'s secrets" offers', ()
 		return textOf(
 			render(ThingsWeShare, {
 				props: { ctx, plan: plan as never, seats, initialChoice: 'look_at_secret' },
-				context: new Map([[SECRET_COUNTS_KEY, { known: () => known }]]),
+				context: new Map<symbol, unknown>([
+					[SECRET_COUNTS_KEY, { known: () => known }],
+					...screenOf(ctx.currentPlayerID),
+				]),
 			}).body,
 		);
 	};
@@ -435,7 +442,7 @@ describe('Liaise: "When will I see you again" reveal, drawn as the actor', () =>
 		const html = render(ClandestinelyLiaisePanel, {
 			props: { ctx: copyContext(ctxFor(plan, 3), ACTOR), plan: plan as never, mode: 'resolve' },
 		}).body;
-		expect(textOf(html)).toContain('Each of you reveals a die');
+		expect(textOf(html)).toContain('Each side of the meeting reveals a die');
 		expect(textOf(html)).not.toMatch(/revealed (a )?\d|rolled a \d/i);
 	});
 

@@ -19,7 +19,7 @@ import SurrenderClaims from './war/SurrenderClaims.svelte';
 import WarBand from './war/WarBand.svelte';
 import SecretsWeKeep from './liaise/SecretsWeKeep.svelte';
 import { liaiseSeats, clStateOf } from './liaise/shared';
-import { PLAYERS, SEAT, withDemand, type Seat } from './standInFixture';
+import { PLAYERS, SEAT, withDemand, type Seat, screenOf } from './standInFixture';
 import type { PlanContext } from './types';
 
 // One render test for each place a name used to be built into a string and now goes through
@@ -89,7 +89,8 @@ function ctxFor(plan: object, currentPlayerID: number, extra: Partial<PlanContex
 	} as PlanContext;
 }
 const panel = (component: Component<any>, plan: object, ctx: PlanContext) =>
-	render(component, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
+	render(component, { context: screenOf(ctx.currentPlayerID), props: { ctx, plan: plan as never, mode: 'resolve' } })
+		.body;
 
 describe('the Prologue claim modal: a take step names its holder', () => {
 	it('draws "<holder>\'s artifact" with the holder in their colour', () => {
@@ -302,7 +303,7 @@ describe('Spread Propaganda: whoHas and the interferer tally name their players'
 				activeRoll: { id: 4, plan_id: 9, status: 'resolved' } as never,
 			}),
 		);
-		expect(clean(body)).toMatch(named('ravi', ' has no peers to give'));
+		expect(clean(body)).toMatch(named('ravi', "'s retinue has no peers to give"));
 	});
 
 	it('the interferer tally, built with playerSlot, comes out as coloured names', () => {
@@ -348,7 +349,7 @@ describe('Secrets We Keep: a stand-in is told whose assets, and whose secret, in
 		} as never;
 		const ctx = ctxFor(plan, seat, { players: PLAYERS as never, plans: [plan, ...withDemand(9)] as never, assets: [] });
 		const seats = liaiseSeats(ctx, plan, clStateOf(plan));
-		return clean(render(SecretsWeKeep, { props: { ctx, plan, seats } }).body);
+		return clean(render(SecretsWeKeep, { context: screenOf(ctx.currentPlayerID), props: { ctx, plan, seats } }).body);
 	}
 
 	/** The same screen when the seat the viewer fills has an asset to pick, so the form (and
@@ -378,16 +379,16 @@ describe('Secrets We Keep: a stand-in is told whose assets, and whose secret, in
 			assets: [owned(1, SEAT.preparer), owned(2, SEAT.other)] as never,
 		});
 		const seats = liaiseSeats(ctx, plan, clStateOf(plan));
-		return clean(render(SecretsWeKeep, { props: { ctx, plan, seats } }).body);
+		return clean(render(SecretsWeKeep, { context: screenOf(ctx.currentPlayerID), props: { ctx, plan, seats } }).body);
 	}
 
-	it('the stand-in reads "<preparer> has no assets to bear the secret", the preparer in colour', () => {
-		expect(keep(SEAT.standIn)).toMatch(named('ravi', ' has no assets to bear the secret'));
+	it("the stand-in reads that none of <preparer>'s assets can bear it, the preparer in colour", () => {
+		expect(keep(SEAT.standIn)).toMatch(named('ravi', "'s assets can bear the secret"));
 	});
 
-	it('the preparer\'s own seat says "You have" and names no one', () => {
+	it('a seat filling its own side reads "your assets" and no name', () => {
 		const out = keep(SEAT.other);
-		expect(words(out)).toContain('You have no assets to bear the secret');
+		expect(words(out)).toContain('None of your assets can bear the secret');
 	});
 
 	// A stand-in's keep-secret is their own choice, so they and the preparer can both
