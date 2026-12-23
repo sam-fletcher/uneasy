@@ -226,6 +226,129 @@ func TestSceneWaits_AMentionWaitsForTheScene(t *testing.T) {
 		code, _ := ps.edit(0, mine, map[string]any{"body": "and " + tokP(ps.pid(1))})
 		return code
 	})
+	line := ps.speak(t, 1, ps.claimed, "Aye.")
+	waitsFor("delete", http.StatusOK, func() int {
+		code, _ := ps.del(1, line)
+		return code
+	})
+}
+
+// Deleting your last in-character line puts "who spoke last" back to the line
+// before it, or to the scene's owner.
+func TestSceneWaits_DeletingALine(t *testing.T) {
+	ps := newPingScene(t, 2)
+	p0, p1 := ps.pid(0), ps.pid(1)
+	watcher := connectGameWS(t, ps.router, ps.tg.Game.ID, ps.tokens[0])
+	rowStates := func() (n int) {
+		ps.manager.GetOrCreate(ps.tg.Game.ID).SendChat(context.Background(), markerEvent, nil)
+		for _, m := range watcher.framesUntilMarker(t) {
+			if m.Type == model.EventRowStateChanged {
+				n++
+			}
+		}
+		return n
+	}
+	remove := func(seat int, post int64) {
+		code, out := ps.del(seat, post)
+		require.Equal(t, http.StatusOK, code, "%v", out)
+	}
+
+	only := ps.speak(t, 1, ps.claimed, "Aye.")
+	assert.Equal(t, []int64{p0}, ps.waiting(t))
+	rowStates()
+	remove(1, only)
+	assert.Equal(t, 1, rowStates(), "who is waited on changed")
+	assert.Equal(t, []int64{p1}, ps.waiting(t), "nobody has spoken: the owner counts as last")
+
+	ps.speak(t, 0, ps.mine, "Well?")
+	second := ps.speak(t, 1, ps.claimed, "Nay.")
+	assert.Equal(t, []int64{p0}, ps.waiting(t))
+	remove(1, second)
+	assert.Equal(t, []int64{p1}, ps.waiting(t), "the owner's line is the last again")
+
+	talk := ps.talk(t, 1, "brb")
+	rowStates()
+	remove(1, talk)
+	assert.Equal(t, 0, rowStates(), "table-talk passes nothing")
+}
+
+// Speaking takes a player's row away, and with it a mention of them: deleting
+// the line must not lose a question they haven't answered.
+func TestSceneWaits_DeletingALineKeepsAQuestion(t *testing.T) {
+	remove := func(t *testing.T, ps *pingScene, post int64) {
+		code, out := ps.del(1, post)
+		require.Equal(t, http.StatusOK, code, "%v", out)
+	}
+	t.Run("asked since the line that is now their last", func(t *testing.T) {
+		ps := newPingScene(t, 2)
+		ps.speak(t, 1, ps.claimed, "Aye.")
+		ps.talk(t, 0, "and? "+tokP(ps.pid(1)))
+		answer := ps.speak(t, 1, ps.claimed, "Well.")
+		assert.NotContains(t, ps.waiting(t), ps.pid(1))
+		remove(t, ps, answer)
+		assert.Contains(t, ps.waiting(t), ps.pid(1))
+	})
+	t.Run("asked before it", func(t *testing.T) {
+		ps := newPingScene(t, 2)
+		ps.talk(t, 0, "and? "+tokP(ps.pid(1)))
+		ps.speak(t, 1, ps.claimed, "Well.")
+		second := ps.speak(t, 1, ps.claimed, "Also.")
+		remove(t, ps, second)
+		assert.NotContains(t, ps.waiting(t), ps.pid(1), "the line that is left answered it")
+	})
+	t.Run("a call already standing stays", func(t *testing.T) {
+		ps := newPingScene(t, 2)
+		old := ps.talk(t, 0, "hm")
+		ps.speak(t, 1, ps.claimed, "Aye.")
+		second := ps.speak(t, 1, ps.claimed, "Also.")
+		code, out := ps.edit(0, old, map[string]any{"body": "hm " + tokP(ps.pid(1))})
+		require.Equal(t, http.StatusOK, code, "%v", out)
+		remove(t, ps, second)
+		assert.Contains(t, ps.waiting(t), ps.pid(1))
+	})
+	t.Run("a press stays", func(t *testing.T) {
+		ps := newPingScene(t, 2)
+		line := ps.speak(t, 1, ps.claimed, "Aye.")
+		require.Equal(t, http.StatusOK, ps.answer(t, 1, "nothing_to_add", true))
+		remove(t, ps, line)
+		assert.NotContains(t, ps.waiting(t), ps.pid(1))
+	})
+}
+
+// A deleted line is not a fresh wait: no scene's-start words again, and the
+// reminders carry on from the step they had reached.
+func TestSceneReminders_DeletingALine(t *testing.T) {
+	t.Run("the only line", func(t *testing.T) {
+		ps := newPingScene(t, 2)
+		ctx := context.Background()
+		_, err := ps.pool.Exec(ctx, `UPDATE accounts SET notifications_on = true`)
+		require.NoError(t, err)
+		line := ps.speak(t, 1, ps.claimed, "Aye.")
+		code, out := ps.del(1, line)
+		require.Equal(t, http.StatusOK, code, "%v", out)
+		require.NoError(t, reconcileWaitees(ctx, ps.q, ps.tg.Game.ID, time.Now()))
+		var opening bool
+		require.NoError(t, ps.pool.QueryRow(ctx,
+			`SELECT scene_opening FROM pending_notifications WHERE player_id = $1`, ps.pid(1)).Scan(&opening))
+		assert.False(t, opening)
+	})
+	t.Run("the ladder", func(t *testing.T) {
+		ps := newPingScene(t, 2)
+		g := ps.ladder(t)
+		line := ps.speak(t, 1, ps.claimed, "Aye.")
+		ps.speak(t, 0, ps.mine, "And?")
+		require.Len(t, g.walk("13 10:15", "13 11:15"), 1)
+		step := g.row().Step
+		code, out := ps.del(1, line)
+		require.Equal(t, http.StatusOK, code, "%v", out)
+		g.tick(g.at("13 11:45"))
+		assert.Equal(t, step, g.row().Step, "deleting isn't speaking")
+
+		ps.speak(t, 1, ps.claimed, "Again.")
+		ps.speak(t, 0, ps.mine, "Well?")
+		g.tick(g.at("13 12:15"))
+		assert.EqualValues(t, 0, g.row().Step, "speaking still starts them afresh")
+	})
 }
 
 // A player with two characters is waited on once, and speaking as either passes it.

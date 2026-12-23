@@ -169,6 +169,11 @@ type Game struct {
 	EndingVoteOpen      bool               `db:"ending_vote_open" json:"ending_vote_open"`
 }
 
+type GameChatWindow struct {
+	GameID     int64 `db:"game_id" json:"game_id"`
+	ChatWindow int16 `db:"chat_window" json:"chat_window"`
+}
+
 type Law struct {
 	ID           int64              `db:"id" json:"id"`
 	GameID       int64              `db:"game_id" json:"game_id"`
@@ -532,6 +537,8 @@ type ScenePost struct {
 	Voice              *string            `db:"voice" json:"voice"`
 	EditedAt           pgtype.Timestamptz `db:"edited_at" json:"edited_at"`
 	MentionedPlayerIds []int64            `db:"mentioned_player_ids" json:"mentioned_player_ids"`
+	ChatWindow         *int16             `db:"chat_window" json:"chat_window"`
+	DeletedAt          pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
 }
 
 type Secret struct {

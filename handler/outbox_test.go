@@ -204,12 +204,12 @@ func TestStrayRouteIsSeen(t *testing.T) {
 	require.Contains(t, strays[0], "outbox_test.go", "it must name the code that sent")
 }
 
-// Only the two routes that take a player's own words call themselves chat. A chat send goes past
+// Only the three routes that write a player's own message (send, edit, delete) call themselves chat. A chat send goes past
 // the rule that a move's messages are held, so a new one is a decision a reviewer must see: it is
 // listed here, in the file and function it is in. SendChat is looked for as a value too, and the
 // outbox's own entrance (hub.WithRequest) is made in one place only.
 func TestChatIsSentOnlyByThePostRoutes(t *testing.T) {
-	allowed := map[string]int{"posts.go": 2}
+	allowed := map[string]int{"posts.go": 3}
 	require.Equal(t, allowed, chatSendersIn(t, nonTestSources(t)))
 
 	// The guard sees each way a later session might do it by accident.

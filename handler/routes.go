@@ -247,6 +247,7 @@ func Mount(r chi.Router, cfg RouteConfig) {
 			r.Get("/tables/{id}/posts", ListGamePosts(store))
 			r.Post("/tables/{id}/posts", CreatePlayerPost(store, manager))
 			r.Patch("/tables/{id}/posts/{postID}", EditPlayerPost(store, manager))
+			r.Delete("/tables/{id}/posts/{postID}", DeletePlayerPost(store, manager))
 			r.Get("/tables/{id}/posts/anchor", GetPostAnchor(store))
 			r.Put("/tables/{id}/read-marker", UpdateReadMarker(store))
 			r.Post("/tables/{id}/read-marker/rewind", RewindReadMarker(store))

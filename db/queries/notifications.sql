@@ -59,7 +59,10 @@ WHERE pn.last_one IS DISTINCT FROM EXCLUDED.last_one
 -- turn scene (scene_id set) it also clears rows whose ladder should start
 -- afresh, though the player never dropped out between two checks: one from
 -- before this scene, or from before the player's last in-character post
--- (spoke_post_ids[i] for spoke_player_ids[i]; DECISIONS "Who the scene waits on"). A table ceasing to wait on someone is also the one
+-- (spoke_post_ids[i] for spoke_player_ids[i]; DECISIONS "Who the scene waits on").
+-- Only a LATER post starts it afresh: deleting your own last line moves that id
+-- back (to an earlier line, or 0), and deleting isn't speaking, so the ladder
+-- keeps running. A table ceasing to wait on someone is also the one
 -- sign of a move the tick sees, so it stamps accounts.last_moved_at, whose time
 -- of day is that player's usual hour. Accepted gaps (owner, 2026-12-12): a move
 -- made before any tick saw the wait is never stamped, and a game ending stamps
@@ -75,12 +78,12 @@ WITH departed AS (
     AND (pn.player_id != ALL(sqlc.arg(player_ids)::BIGINT[])
       OR (sqlc.narg(scene_id)::BIGINT IS NOT NULL AND (
         pn.scene_id IS DISTINCT FROM sqlc.narg(scene_id)::BIGINT
-        OR pn.scene_spoke_post_id IS DISTINCT FROM (
+        OR NOT COALESCE(pn.scene_spoke_post_id >= (
           SELECT m.spoke FROM (
             SELECT unnest(sqlc.arg(spoke_player_ids)::BIGINT[]) AS player_id,
                    unnest(sqlc.arg(spoke_post_ids)::BIGINT[]) AS spoke
           ) m WHERE m.player_id = pn.player_id
-        )
+        ), FALSE)
       )))
   RETURNING pn.player_id, pn.step, pn.last_sent_at
 ),

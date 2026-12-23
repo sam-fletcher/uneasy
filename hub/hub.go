@@ -395,9 +395,9 @@ func (h *Hub) SendEvent(ctx context.Context, eventType string, payload any) {
 	h.Send(ctx, msg)
 }
 
-// SendChat sends a player's chat post, or an edit of one: it goes out behind whatever the outbox
-// holds, or at once if it holds nothing, and never keeps the outbox waiting. Only the two routes
-// that take a player's own words use it (TestChatIsSentOnlyByThePostRoutes).
+// SendChat sends a player's chat post, or an edit or delete of one: it goes out behind whatever the
+// outbox holds, or at once if it holds nothing, and never keeps the outbox waiting. Only the three
+// routes for a player's own words use it (TestChatIsSentOnlyByThePostRoutes).
 func (h *Hub) SendChat(ctx context.Context, eventType string, payload any) {
 	msg, err := json.Marshal(model.WSMessage{Type: eventType, Payload: payload})
 	if err != nil {
