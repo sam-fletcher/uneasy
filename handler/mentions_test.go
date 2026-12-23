@@ -55,7 +55,7 @@ func TestJoinNamesAndMentionCopy(t *testing.T) {
 	assert.Equal(t, " · otto, wren and 1 other mentioned you", mentionSuffix([]string{"otto", "wren", "bo"}))
 }
 
-// A scene's start has its own words (owner, 2026-12-07, DECISIONS "Setting a
+// The first reminder of a wait that began with a scene has the words (owner, 2026-12-07, DECISIONS "Setting a
 // scene"): the focus player, then the recipient's own peers, else the free ones,
 // else nothing, then the same tablemate tail. It never quotes the situation (it
 // isn't an input), and a long list is counted by joinNames.
@@ -78,9 +78,7 @@ func TestSceneBody(t *testing.T) {
 		"their own peers win over a free one",
 	)
 	assert.Equal(t, "alice began a scene at the table with alice and wren", sceneBody(others, "alice", nil, nil))
-	assert.Equal(t, " · alice began a scene", sceneSuffix("alice"))
 
 	// No readable name: plain words, never an empty name.
 	assert.Equal(t, "A scene began at the table with alice and wren", sceneBody(others, "", []string{"Ser Ott"}, nil))
-	assert.Equal(t, " · a scene began", sceneSuffix(""))
 }

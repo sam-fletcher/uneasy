@@ -11,6 +11,24 @@ import (
 	"uneasy/model"
 )
 
+const callSceneAnswers = `-- name: CallSceneAnswers :exec
+INSERT INTO scene_answers (scene_id, player_id, answer, called)
+SELECT $1::BIGINT, unnest($2::BIGINT[]), NULL, TRUE
+ON CONFLICT (scene_id, player_id) DO UPDATE SET answer = NULL, called = TRUE
+`
+
+type CallSceneAnswersParams struct {
+	SceneID   int64   `db:"scene_id" json:"scene_id"`
+	PlayerIds []int64 `db:"player_ids" json:"player_ids"`
+}
+
+// An @-mention in the scene: clears each mentioned player's press and marks them
+// called, until they next speak or press.
+func (q *Queries) CallSceneAnswers(ctx context.Context, arg CallSceneAnswersParams) error {
+	_, err := q.db.Exec(ctx, callSceneAnswers, arg.SceneID, arg.PlayerIds)
+	return err
+}
+
 const claimScenePeer = `-- name: ClaimScenePeer :execrows
 UPDATE scene_peers
 SET controller_player_id = $3
@@ -34,6 +52,22 @@ func (q *Queries) ClaimScenePeer(ctx context.Context, arg ClaimScenePeerParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const clearSceneAnswer = `-- name: ClearSceneAnswer :exec
+UPDATE scene_answers SET answer = NULL WHERE scene_id = $1 AND player_id = $2
+`
+
+type ClearSceneAnswerParams struct {
+	SceneID  int64 `db:"scene_id" json:"scene_id"`
+	PlayerID int64 `db:"player_id" json:"player_id"`
+}
+
+// A claim takes back the claimer's press and nothing else: a mention holds until
+// they next speak or press.
+func (q *Queries) ClearSceneAnswer(ctx context.Context, arg ClearSceneAnswerParams) error {
+	_, err := q.db.Exec(ctx, clearSceneAnswer, arg.SceneID, arg.PlayerID)
+	return err
 }
 
 const createPlanScene = `-- name: CreatePlanScene :one
@@ -146,6 +180,20 @@ func (q *Queries) CreateScene(ctx context.Context, arg CreateSceneParams) (Scene
 		&i.Situation,
 	)
 	return i, err
+}
+
+const deleteSceneAnswer = `-- name: DeleteSceneAnswer :exec
+DELETE FROM scene_answers WHERE scene_id = $1 AND player_id = $2
+`
+
+type DeleteSceneAnswerParams struct {
+	SceneID  int64 `db:"scene_id" json:"scene_id"`
+	PlayerID int64 `db:"player_id" json:"player_id"`
+}
+
+func (q *Queries) DeleteSceneAnswer(ctx context.Context, arg DeleteSceneAnswerParams) error {
+	_, err := q.db.Exec(ctx, deleteSceneAnswer, arg.SceneID, arg.PlayerID)
+	return err
 }
 
 const endScene = `-- name: EndScene :exec
@@ -381,6 +429,75 @@ func (q *Queries) ListScenePeers(ctx context.Context, sceneID int64) ([]ScenePee
 	return items, nil
 }
 
+const listSceneSeats = `-- name: ListSceneSeats :many
+SELECT
+  p.id AS player_id,
+  EXISTS (
+    SELECT 1 FROM scene_peers sp JOIN assets a ON a.id = sp.peer_asset_id
+    WHERE sp.scene_id = s.id AND sp.controller_player_id = p.id AND NOT a.is_destroyed
+      AND NOT (a.is_main_character AND a.owner_id = s.focus_player_id)
+  )::BOOLEAN AS has_character,
+  EXISTS (
+    SELECT 1 FROM scene_peers sp JOIN assets a ON a.id = sp.peer_asset_id
+    WHERE sp.scene_id = s.id AND sp.controller_player_id IS NULL AND NOT a.is_destroyed
+      AND NOT (a.is_main_character AND a.owner_id = s.focus_player_id)
+  )::BOOLEAN AS character_free,
+  COALESCE(sa.answer, '')::TEXT AS answer,
+  COALESCE(sa.called, FALSE)::BOOLEAN AS called,
+  COALESCE(sa.pressed, FALSE)::BOOLEAN AS pressed,
+  COALESCE((
+    SELECT max(sc.id) FROM scene_posts sc
+    WHERE sc.scene_id = s.id AND sc.author_id = p.id AND sc.speaking_as_asset_id IS NOT NULL
+  ), 0)::BIGINT AS spoke_post_id
+FROM scenes s
+JOIN players p ON p.game_id = s.game_id
+LEFT JOIN scene_answers sa ON sa.scene_id = s.id AND sa.player_id = p.id
+WHERE s.id = $1
+ORDER BY p.joined_at, p.id
+`
+
+type ListSceneSeatsRow struct {
+	PlayerID      int64  `db:"player_id" json:"player_id"`
+	HasCharacter  bool   `db:"has_character" json:"has_character"`
+	CharacterFree bool   `db:"character_free" json:"character_free"`
+	Answer        string `db:"answer" json:"answer"`
+	Called        bool   `db:"called" json:"called"`
+	Pressed       bool   `db:"pressed" json:"pressed"`
+	SpokePostID   int64  `db:"spoke_post_id" json:"spoke_post_id"`
+}
+
+// Everything sceneWaitees needs about a turn scene, one row per player in seat
+// order. The scene owner's main character counts as theirs even from a peer row
+// (a main-character swap can put it in one): it gives nobody else a character
+// and is never free.
+func (q *Queries) ListSceneSeats(ctx context.Context, id int64) ([]ListSceneSeatsRow, error) {
+	rows, err := q.db.Query(ctx, listSceneSeats, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSceneSeatsRow{}
+	for rows.Next() {
+		var i ListSceneSeatsRow
+		if err := rows.Scan(
+			&i.PlayerID,
+			&i.HasCharacter,
+			&i.CharacterFree,
+			&i.Answer,
+			&i.Called,
+			&i.Pressed,
+			&i.SpokePostID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listScenesForRow = `-- name: ListScenesForRow :many
 SELECT id, game_id, row_number, focus_player_id, location_holding_id, location_custom, time_elapsed, time_note, prompt, resolved_plan_id, started_at, ended_at, kind, plan_id, situation FROM scenes
 WHERE game_id = $1 AND row_number = $2
@@ -426,6 +543,58 @@ func (q *Queries) ListScenesForRow(ctx context.Context, arg ListScenesForRowPara
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockScene = `-- name: LockScene :one
+SELECT id, game_id, row_number, focus_player_id, location_holding_id, location_custom, time_elapsed, time_note, prompt, resolved_plan_id, started_at, ended_at, kind, plan_id, situation FROM scenes WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// Takes the scene's row lock, held to the end of the transaction, so a press, a
+// claim and a post's answer changes run one after another. Two posts that
+// mention each other would otherwise deadlock, each clearing its author's row
+// and writing the other's. FOR NO KEY UPDATE for the reason GetGameForUpdate
+// gives: inserting a post takes a KEY SHARE lock on its scene.
+func (q *Queries) LockScene(ctx context.Context, id int64) (Scene, error) {
+	row := q.db.QueryRow(ctx, lockScene, id)
+	var i Scene
+	err := row.Scan(
+		&i.ID,
+		&i.GameID,
+		&i.RowNumber,
+		&i.FocusPlayerID,
+		&i.LocationHoldingID,
+		&i.LocationCustom,
+		&i.TimeElapsed,
+		&i.TimeNote,
+		&i.Prompt,
+		&i.ResolvedPlanID,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.Kind,
+		&i.PlanID,
+		&i.Situation,
+	)
+	return i, err
+}
+
+const setSceneAnswer = `-- name: SetSceneAnswer :exec
+INSERT INTO scene_answers (scene_id, player_id, answer, pressed)
+VALUES ($1, $2, $3, $3::TEXT IS NOT NULL)
+ON CONFLICT (scene_id, player_id) DO UPDATE
+SET answer = EXCLUDED.answer, pressed = scene_answers.pressed OR EXCLUDED.pressed
+`
+
+type SetSceneAnswerParams struct {
+	SceneID  int64   `db:"scene_id" json:"scene_id"`
+	PlayerID int64   `db:"player_id" json:"player_id"`
+	Answer   *string `db:"answer" json:"answer"`
+}
+
+// A press (an answer) or an undo (NULL). Leaves called alone; pressed, once
+// true, stays.
+func (q *Queries) SetSceneAnswer(ctx context.Context, arg SetSceneAnswerParams) error {
+	_, err := q.db.Exec(ctx, setSceneAnswer, arg.SceneID, arg.PlayerID, arg.Answer)
+	return err
 }
 
 const updateScenePeerAsset = `-- name: UpdateScenePeerAsset :execrows

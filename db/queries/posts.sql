@@ -57,7 +57,7 @@ WHERE sp.id = sqlc.arg(post_id)::BIGINT
   )
 RETURNING *;
 
--- name: InsertPostMentions :exec
+-- name: InsertPostMentions :many
 -- Arms the once-only ping reminder for each recipient of a post. Used by create
 -- (everyone is unread by definition) and by edit. The read filter is what makes
 -- "a ping added by an edit counts only if its target hasn't read past the
@@ -69,7 +69,9 @@ SELECT sqlc.arg(post_id)::BIGINT, p.id
 FROM players p
 WHERE p.id = ANY(sqlc.arg(player_ids)::BIGINT[])
   AND p.last_read_post_id < sqlc.arg(post_id)::BIGINT
-ON CONFLICT (post_id, player_id) DO NOTHING;
+ON CONFLICT (post_id, player_id) DO NOTHING
+-- The players newly armed: a turn scene waits on them again (DECISIONS "Who the scene waits on").
+RETURNING player_id;
 
 -- name: DeleteUnannouncedPostMentionsExcept :exec
 -- An edit that drops a ping withdraws it, unless it has already been announced
@@ -85,13 +87,9 @@ WHERE post_id = sqlc.arg(post_id)::BIGINT
 SELECT * FROM post_mentions WHERE post_id = $1 ORDER BY player_id;
 
 -- name: CreateSystemPost :one
--- mentioned_player_ids is the pinged players of a system post (only a turn scene's
--- scene.started sets it, "A scene's start pings the players it involves"); NULL or an
--- empty list stores '{}', so every other system post is unchanged.
 INSERT INTO scene_posts (
-  game_id, body, row_number, plan_id, scene_id, severity, system_code, system_data,
-  mentioned_player_ids
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE(sqlc.arg(mentioned_player_ids)::BIGINT[], '{}'))
+  game_id, body, row_number, plan_id, scene_id, severity, system_code, system_data
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING *;
 
 -- name: CreateSystemPosts :many

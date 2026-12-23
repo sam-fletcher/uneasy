@@ -218,14 +218,20 @@ func closePlanSceneIfAny(ctx context.Context, q *dbgen.Queries, manager *hub.Man
 // only WHICH asset it references — without this, a participant who loses
 // and replaces their main character mid-scene would find their new MC
 // silently rejected as "not in the current scene" (the old row still points
-// at the old, now-destroyed asset). Applies uniformly to whichever scene
-// (turn or plan) is currently active; a no-op if none is, or the player has
-// no peer row in it (they weren't a participant/present peer).
+// at the old, now-destroyed asset). Works on whichever scene is active, turn or
+// plan, except for a turn scene's owner, who needs no row (below). A no-op if no
+// scene is active, or the player has no peer row in it.
 func repointScenePeerToNewMainCharacter(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, gameID, playerID, newAssetID int64,
 ) {
 	scene, err := loadActiveScene(ctx, q, gameID)
 	if err != nil || scene == nil {
+		return
+	}
+	// A turn scene's owner plays their main character without a peer row, and any
+	// row of a peer of theirs is one somebody else may claim or already plays:
+	// repointing it would hand that place to the main character.
+	if scene.Kind == model.SceneKindTurn && scene.FocusPlayerID == playerID {
 		return
 	}
 	peer, err := q.GetScenePeerByOwner(ctx, dbgen.GetScenePeerByOwnerParams{

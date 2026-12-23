@@ -487,7 +487,7 @@ func CreatePlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// answered with that post (200) before the scene or the persona can refuse it (the
 		// scene may have ended since), and a first copy that is refused burns nothing.
 		ctx := r.Context()
-		post, repeat, err := createPostOnce(ctx, s, gameID, player.ID, key, postDraft{
+		post, repeat, sceneMoved, err := createPostOnce(ctx, s, gameID, player.ID, key, postDraft{
 			Body: body.Body, SpeakingAsAssetID: body.SpeakingAsAssetID, Voice: body.Voice,
 		})
 		if err != nil {
@@ -502,6 +502,11 @@ func CreatePlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		if h, ok := manager.Get(gameID); ok {
 			h.SendChat(ctx, model.EventScenePostCreated, model.ScenePostCreatedPayload{Post: post})
 		}
+		// After the post: the row state joins the outbox only now, so the post
+		// keeps its place in the feed (ADR-010, "Chat order").
+		if sceneMoved {
+			broadcastRowState(ctx, s.Q, manager, gameID)
+		}
 		respond(w, http.StatusCreated, map[string]any{"post": post})
 	}
 }
@@ -514,10 +519,12 @@ type postDraft struct {
 }
 
 // createPostOnce saves a player's post in one transaction, with its key claimed first. repeat is
-// true when the key was already used, and post is then the one the first copy made.
+// true when the key was already used, and post is then the one the first copy made. sceneMoved is
+// true when the post may have changed who a turn scene waits on: it was in character or armed a
+// mention.
 func createPostOnce(
 	ctx context.Context, s *db.Store, gameID, playerID int64, key *pgtype.UUID, draft postDraft,
-) (post dbgen.ScenePost, repeat bool, err error) {
+) (post dbgen.ScenePost, repeat, sceneMoved bool, err error) {
 	err = s.InTx(ctx, func(q *dbgen.Queries) error {
 		rowID, rep, cErr := claimMove(ctx, q, playerID, key, moveKindPost)
 		if cErr != nil {
@@ -559,7 +566,19 @@ func createPostOnce(
 			sceneID = &id
 		}
 
-		// The post and its ping bookkeeping land together or not at all.
+		// Before anything is written, so that two posts' answer changes can't deadlock.
+		var turnSceneID int64
+		if scene != nil && (speakingAs != nil || len(recipients) > 0) {
+			locked, live, lErr := lockTurnScene(ctx, q, scene.ID)
+			if lErr != nil {
+				return fmt.Errorf("could not lock scene: %w", lErr)
+			}
+			if live {
+				turnSceneID = locked.ID
+			}
+		}
+
+		// The post, its ping bookkeeping and the scene's answers land together or not at all.
 		var pErr error
 		post, pErr = q.CreatePlayerMessage(ctx, dbgen.CreatePlayerMessageParams{
 			GameID:             gameID,
@@ -575,14 +594,24 @@ func createPostOnce(
 		if pErr != nil {
 			return fmt.Errorf("could not save post: %w", pErr)
 		}
-		if pErr = q.InsertPostMentions(ctx, dbgen.InsertPostMentionsParams{
+		armed, pErr := q.InsertPostMentions(ctx, dbgen.InsertPostMentionsParams{
 			PostID: post.ID, PlayerIds: recipients,
-		}); pErr != nil {
+		})
+		if pErr != nil {
 			return fmt.Errorf("could not save post: %w", pErr)
+		}
+		if turnSceneID != 0 {
+			var speaker int64
+			if speakingAs != nil {
+				speaker = playerID
+			}
+			if sceneMoved, pErr = answerScenePost(ctx, q, turnSceneID, speaker, armed); pErr != nil {
+				return fmt.Errorf("could not save post: %w", pErr)
+			}
 		}
 		return recordMove(ctx, q, playerID, key, post.ID)
 	})
-	return post, repeat, err
+	return post, repeat, sceneMoved, err
 }
 
 // repeatedPost is the post a repeated send made, as it stands now (edited, if it was). A key
@@ -702,44 +731,68 @@ func EditPlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		var post dbgen.ScenePost
-		conflict := false
-		err = s.InTx(ctx, func(q *dbgen.Queries) error {
-			var err error
-			post, err = q.EditPlayerMessage(ctx, dbgen.EditPlayerMessageParams{
-				PostID: postID, GameID: gameID, AuthorID: player.ID,
-				Body: text, Voice: voice, MentionedPlayerIds: recipients,
-			})
-			if errors.Is(err, pgx.ErrNoRows) {
-				conflict = true
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			if err := q.DeleteUnannouncedPostMentionsExcept(ctx, dbgen.DeleteUnannouncedPostMentionsExceptParams{
-				PostID: postID, PlayerIds: recipients,
-			}); err != nil {
-				return err
-			}
-			return q.InsertPostMentions(ctx, dbgen.InsertPostMentionsParams{
-				PostID: postID, PlayerIds: recipients,
-			})
+		post, sceneMoved, err := saveEdit(ctx, s, scene, dbgen.EditPlayerMessageParams{
+			PostID: postID, GameID: gameID, AuthorID: player.ID,
+			Body: text, Voice: voice, MentionedPlayerIds: recipients,
 		})
-		if err != nil {
-			respondInternalErr(w, r, "could not edit post", err)
+		if errors.Is(err, pgx.ErrNoRows) {
+			respondErr(w, http.StatusConflict, "you can only edit your latest message")
 			return
 		}
-		if conflict {
-			respondErr(w, http.StatusConflict, "you can only edit your latest message")
+		if err != nil {
+			respondInternalErr(w, r, "could not edit post", err)
 			return
 		}
 
 		if h, ok := manager.Get(gameID); ok {
 			h.SendChat(ctx, model.EventScenePostEdited, model.ScenePostEditedPayload{Post: post})
 		}
+		if sceneMoved {
+			broadcastRowState(ctx, s.Q, manager, gameID)
+		}
 		respond(w, http.StatusOK, map[string]any{"post": post})
 	}
+}
+
+// saveEdit writes an edit, its mentions and what they do to the scene in one
+// transaction. pgx.ErrNoRows means the message is no longer the author's latest.
+// sceneMoved is true when the edit changed who a turn scene waits on.
+func saveEdit(
+	ctx context.Context, s *db.Store, scene *dbgen.Scene, edit dbgen.EditPlayerMessageParams,
+) (post dbgen.ScenePost, sceneMoved bool, err error) {
+	err = s.InTx(ctx, func(q *dbgen.Queries) error {
+		// The post's own scene, which may have ended since it was written.
+		var turnSceneID int64
+		if scene != nil && len(edit.MentionedPlayerIds) > 0 {
+			locked, live, lErr := lockTurnScene(ctx, q, scene.ID)
+			if lErr != nil {
+				return lErr
+			}
+			if live {
+				turnSceneID = locked.ID
+			}
+		}
+		var err error
+		if post, err = q.EditPlayerMessage(ctx, edit); err != nil {
+			return err
+		}
+		if err := q.DeleteUnannouncedPostMentionsExcept(ctx, dbgen.DeleteUnannouncedPostMentionsExceptParams{
+			PostID: edit.PostID, PlayerIds: edit.MentionedPlayerIds,
+		}); err != nil {
+			return err
+		}
+		armed, err := q.InsertPostMentions(ctx, dbgen.InsertPostMentionsParams{
+			PostID: edit.PostID, PlayerIds: edit.MentionedPlayerIds,
+		})
+		if err != nil || turnSceneID == 0 {
+			return err
+		}
+		// A mention an edit adds counts whenever it pings. One it takes away
+		// leaves the answer as the mention left it.
+		sceneMoved, err = answerScenePost(ctx, q, turnSceneID, 0, armed)
+		return err
+	})
+	return post, sceneMoved, err
 }
 
 // RewindReadMarker handles POST /api/tables/{id}/read-marker/rewind.
@@ -932,66 +985,6 @@ func writeSystemPosts(
 		posts = append(posts, post)
 	}
 	return posts
-}
-
-// EmitSystemPostPinging is EmitSystemPost for a post that pings players: the
-// post, its mentioned_player_ids and one post_mentions row per recipient land
-// in one transaction, so the reminder can never find a mention whose post is
-// missing or a post that claims a ping nobody will be reminded of. It is the
-// system-post twin of the chat composer's write (CreatePost: CreatePlayerMessage
-// then InsertPostMentions). Its one user is a turn scene's start ("A scene's
-// start pings the players it involves", DECISIONS "Setting a scene").
-//
-// Failure keeps EmitSystemPost's rule: the post (and its pings) are dropped with
-// a warning and the caller's transition is never rolled back.
-func EmitSystemPostPinging(
-	ctx context.Context,
-	s *db.Store,
-	manager *hub.Manager,
-	gameID int64,
-	systemCode string,
-	severity int32,
-	body string,
-	rowNumber *int16,
-	planID *int64,
-	sceneID *int64,
-	data any,
-	recipients []int64,
-) {
-	body, refs := normalizeLogBody(body)
-	raw, ok := encodeSystemData(ctx, systemCode, gameID, data, refs)
-	if !ok {
-		return
-	}
-	if recipients == nil {
-		recipients = []int64{} // the column is NOT NULL; the query's COALESCE would cover nil too
-	}
-	var post dbgen.ScenePost
-	err := s.InTx(ctx, func(q *dbgen.Queries) error {
-		var err error
-		post, err = q.CreateSystemPost(ctx, dbgen.CreateSystemPostParams{
-			GameID:             gameID,
-			Body:               body,
-			RowNumber:          rowNumber,
-			PlanID:             planID,
-			SceneID:            sceneID,
-			Severity:           severity,
-			SystemCode:         &systemCode,
-			SystemData:         raw,
-			MentionedPlayerIds: recipients,
-		})
-		if err != nil {
-			return err
-		}
-		return q.InsertPostMentions(ctx, dbgen.InsertPostMentionsParams{
-			PostID: post.ID, PlayerIds: recipients,
-		})
-	})
-	if err != nil {
-		warnSystemPostDropped(ctx, systemCode, gameID, rowNumber, planID, sceneID, err)
-		return
-	}
-	broadcastSystemPost(ctx, manager, gameID, post)
 }
 
 // encodeSystemData marshals a system post's payload, with the asset_refs of the names in its

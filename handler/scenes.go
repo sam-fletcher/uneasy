@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -61,7 +60,7 @@ func loadActiveScene(ctx context.Context, q *dbgen.Queries, gameID int64) (*dbge
 //     scene_peer of the active scene controlled by the caller, OR the caller's
 //     main character when the caller is the scene's focus player (the focus
 //     player's main character is implicitly present and never recorded as a
-//     scene_peer).
+//     scene_peer; a plan-scene records its preparer's as a row like any other).
 func validateSpeakingAs(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -126,6 +125,13 @@ func sceneSpeakerOf(ctx context.Context, q *dbgen.Queries, scene *dbgen.Scene, a
 	if scene == nil {
 		return sceneSpeaker{}
 	}
+	// The turn scene owner's main character is theirs, whatever a peer row says:
+	// a swap mid-scene can leave their new one in a row nobody has claimed, or one
+	// another player claimed.
+	if scene.Kind == model.SceneKindTurn && asset.IsMainCharacter && asset.OwnerID == scene.FocusPlayerID {
+		return sceneSpeaker{present: true, playerID: asset.OwnerID}
+	}
+
 	// A peer present in the scene is spoken for by its controller.
 	peer, err := q.GetScenePeer(ctx, dbgen.GetScenePeerParams{
 		SceneID:     scene.ID,
@@ -139,17 +145,6 @@ func sceneSpeakerOf(ctx context.Context, q *dbgen.Queries, scene *dbgen.Scene, a
 		return sp
 	}
 
-	// The turn-scene focus player's main character is implicitly present and
-	// never recorded as a scene_peer. Turn-scene only: a plan-scene records the
-	// preparer's main character as an explicit peer row like everyone else's
-	// (see PlanSceneStager), so this shortcut would be redundant there — and if
-	// a plan-scene's peer row were ever missing (e.g. the preparer had no main
-	// character when the scene opened), this clause must NOT paper over that by
-	// granting speech anyway.
-	if scene.Kind == model.SceneKindTurn &&
-		asset.IsMainCharacter && asset.OwnerID == scene.FocusPlayerID {
-		return sceneSpeaker{present: true, playerID: asset.OwnerID}
-	}
 	return sceneSpeaker{}
 }
 
@@ -570,7 +565,7 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			participants = append(participants, pw.Name)
 			participantIDs = append(participantIDs, pw.AssetID)
 		}
-		EmitSystemPostPinging(ctx, s, manager, gameRow.ID, "scene.started",
+		EmitSystemPost(ctx, s.Q, manager, gameRow.ID, "scene.started",
 			model.SeverityImportant,
 			sceneBannerText(mainName, holdingName, &scene),
 			&row, nil, &sceneID,
@@ -587,8 +582,7 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				"participants":        participants,
 				// The asset behind each name, in step (0: no main character to name).
 				"participant_ids": participantIDs,
-			},
-			sceneStartRecipients(ctx, s.Q, gameRow.ID, player.ID, peers))
+			})
 		if h, ok := manager.Get(gameRow.ID); ok {
 			h.SendEvent(ctx, model.EventSceneStarted, model.SceneStartedPayload{
 				Scene: scene,
@@ -599,51 +593,6 @@ func CreateScene(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		respond(w, http.StatusCreated, resp)
 	}
-}
-
-// sceneStartRecipients is who a turn scene's start pings (owner, 2026-12-07,
-// DECISIONS "Setting a scene": "A scene's start pings the players it involves").
-//
-//   - every non-focus player who plays a peer in the scene (the peer's
-//     controller, as validateAndProcessScenePeers fixed it); or
-//   - if any peer present is unclaimed, every non-focus player, since any of
-//     them may take it.
-//
-// The focus player never pings themselves. Dummies need no case of their own: a
-// dummy is only a ranking slot with a NULL player_id (migration 004), never a
-// players row, so the roster below holds real seats only.
-//
-// A failed roster read pings nobody, as a dropped post would: the ping is
-// decoration on the scene, never a reason to fail its start.
-func sceneStartRecipients(
-	ctx context.Context, q *dbgen.Queries, gameID, focusPlayerID int64, peers []peerWithController,
-) []int64 {
-	recipients := []int64{}
-	anyUnclaimed := false
-	for _, pw := range peers {
-		switch {
-		case pw.Controller == nil:
-			anyUnclaimed = true
-		case *pw.Controller != focusPlayerID && !slices.Contains(recipients, *pw.Controller):
-			recipients = append(recipients, *pw.Controller)
-		}
-	}
-	if !anyUnclaimed {
-		return recipients
-	}
-	roster, err := q.GetPlayersByGame(ctx, gameID)
-	if err != nil {
-		loggerFromContext(ctx).WarnContext(ctx, "scene start ping dropped: roster read failed",
-			"game_id", gameID, "err", err)
-		return []int64{}
-	}
-	recipients = recipients[:0]
-	for _, pl := range roster {
-		if pl.ID != focusPlayerID {
-			recipients = append(recipients, pl.ID)
-		}
-	}
-	return recipients
 }
 
 // resolveSceneWhen reduces a scene's two When inputs to the one column value
@@ -869,14 +818,14 @@ func ClaimScenePeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondErr(w, http.StatusForbidden, "only the focus player's peers can be taken over")
 			return
 		}
+		if scene.Kind == model.SceneKindTurn && asset.IsMainCharacter {
+			respondErr(w, http.StatusForbidden, "That is their main character, so only they can play them.")
+			return
+		}
 
-		n, err := s.Q.ClaimScenePeer(ctx, dbgen.ClaimScenePeerParams{
-			SceneID:            scene.ID,
-			PeerAssetID:        body.PeerAssetID,
-			ControllerPlayerID: &player.ID,
-		})
+		n, err := claimPeer(ctx, s, scene.ID, body.PeerAssetID, player.ID)
 		if err != nil {
-			respondInternalErr(w, r, "could not claim peer", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
 		if n == 0 {
@@ -925,10 +874,37 @@ func ClaimScenePeer(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				ControllerID: player.ID,
 			})
 		}
+		// A claim changes who the scene waits on.
+		broadcastRowState(ctx, s.Q, manager, gameID)
 		respond(w, http.StatusOK, map[string]any{
 			"scene_id":      scene.ID,
 			"peer_asset_id": body.PeerAssetID,
 			"controller_id": player.ID,
 		})
 	}
+}
+
+// claimPeer claims a peer and clears the claimer's press in one transaction,
+// with the scene locked. n is 0 when the peer wasn't there to claim.
+func claimPeer(ctx context.Context, s *db.Store, sceneID, peerAssetID, playerID int64) (n int64, err error) {
+	err = s.InTx(ctx, func(q *dbgen.Queries) error {
+		scene, err := q.LockScene(ctx, sceneID)
+		if err != nil {
+			return fmt.Errorf("could not lock scene: %w", err)
+		}
+		if scene.EndedAt.Valid {
+			return httpErr(http.StatusConflict, "scene has ended")
+		}
+		n, err = q.ClaimScenePeer(ctx, dbgen.ClaimScenePeerParams{
+			SceneID: sceneID, PeerAssetID: peerAssetID, ControllerPlayerID: &playerID,
+		})
+		if err != nil {
+			return fmt.Errorf("could not claim peer: %w", err)
+		}
+		if n == 0 {
+			return nil
+		}
+		return q.ClearSceneAnswer(ctx, dbgen.ClearSceneAnswerParams{SceneID: sceneID, PlayerID: playerID})
+	})
+	return n, err
 }

@@ -82,6 +82,7 @@ func computeWaitStateForGame(ctx context.Context, q *dbgen.Queries, game dbgen.G
 			ActingPlayerIDs: rs.ActingPlayerIDs,
 			TitlePlanType:   rs.TitlePlanType,
 			TitleScene:      rs.TitleScene,
+			SceneMarks:      rs.SceneMarks,
 			LastOfSeveral:   rs.Kind == model.RowStateAwaitEndgameVote && len(rs.ActingPlayerIDs) == 1,
 		}, nil
 

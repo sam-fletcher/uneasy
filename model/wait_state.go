@@ -41,6 +41,9 @@ const (
 // richer per-kind fields (PlanID, SceneID, etc.) — those aren't duplicated
 // here.
 type WaitState struct {
+	// SceneMarks is RowState's, when the wait is a turn scene's.
+	SceneMarks *SceneMarks `json:"-"`
+
 	Phase           GamePhase     `json:"phase"`
 	Kind            WaitStateKind `json:"kind"`
 	ActingPlayerIDs []int64       `json:"acting_player_ids,omitempty"`

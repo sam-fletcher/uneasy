@@ -143,9 +143,7 @@ SELECT
   p.game_id,
   p.account_id,
   sp.author_id,
-  au.display_name AS author_name,
-  sp.system_code,
-  sp.scene_id
+  au.display_name AS author_name
 FROM claimed c
 JOIN scene_posts sp ON sp.id = c.post_id
 JOIN players p ON p.id = c.player_id
@@ -166,8 +164,6 @@ type ClaimDueMentionsRow struct {
 	AccountID  int64   `db:"account_id" json:"account_id"`
 	AuthorID   *int64  `db:"author_id" json:"author_id"`
 	AuthorName *string `db:"author_name" json:"author_name"`
-	SystemCode *string `db:"system_code" json:"system_code"`
-	SceneID    *int64  `db:"scene_id" json:"scene_id"`
 }
 
 // Stamps announced_at on the listed (post_ids[i], player_ids[i]) pings and
@@ -176,7 +172,7 @@ type ClaimDueMentionsRow struct {
 // Claim-then-send is deliberate: the row is marked before the push goes out, so
 // a failed send is not retried (sent once or never). announced_at IS NULL is
 // re-checked under the row lock, so two overlapping ticks cannot both claim one.
-// LEFT: a system post (a scene's start) has no author, and an inner join would drop its ping.
+// LEFT: a system post has no author; the caller leaves its ping unsent.
 func (q *Queries) ClaimDueMentions(ctx context.Context, arg ClaimDueMentionsParams) ([]ClaimDueMentionsRow, error) {
 	rows, err := q.db.Query(ctx, claimDueMentions, arg.PostIds, arg.PlayerIds, arg.Slot)
 	if err != nil {
@@ -193,8 +189,6 @@ func (q *Queries) ClaimDueMentions(ctx context.Context, arg ClaimDueMentionsPara
 			&i.AccountID,
 			&i.AuthorID,
 			&i.AuthorName,
-			&i.SystemCode,
-			&i.SceneID,
 		); err != nil {
 			return nil, err
 		}
@@ -208,10 +202,19 @@ func (q *Queries) ClaimDueMentions(ctx context.Context, arg ClaimDueMentionsPara
 
 const deleteDepartedPendingNotifications = `-- name: DeleteDepartedPendingNotifications :exec
 WITH departed AS (
-  DELETE FROM pending_notifications
-  WHERE game_id = $2::BIGINT
-    AND player_id != ALL($3::BIGINT[])
-  RETURNING player_id, step, last_sent_at
+  DELETE FROM pending_notifications pn
+  WHERE pn.game_id = $2::BIGINT
+    AND (pn.player_id != ALL($3::BIGINT[])
+      OR ($4::BIGINT IS NOT NULL AND (
+        pn.scene_id IS DISTINCT FROM $4::BIGINT
+        OR pn.scene_spoke_post_id IS DISTINCT FROM (
+          SELECT m.spoke FROM (
+            SELECT unnest($5::BIGINT[]) AS player_id,
+                   unnest($6::BIGINT[]) AS spoke
+          ) m WHERE m.player_id = pn.player_id
+        )
+      )))
+  RETURNING pn.player_id, pn.step, pn.last_sent_at
 ),
 counted AS (
   INSERT INTO notification_stats (name, count)
@@ -231,14 +234,21 @@ WHERE accounts.id = p.account_id
 `
 
 type DeleteDepartedPendingNotificationsParams struct {
-	Slot      pgtype.Timestamptz `db:"slot" json:"slot"`
-	GameID    int64              `db:"game_id" json:"game_id"`
-	PlayerIds []int64            `db:"player_ids" json:"player_ids"`
+	Slot           pgtype.Timestamptz `db:"slot" json:"slot"`
+	GameID         int64              `db:"game_id" json:"game_id"`
+	PlayerIds      []int64            `db:"player_ids" json:"player_ids"`
+	SceneID        *int64             `db:"scene_id" json:"scene_id"`
+	SpokePlayerIds []int64            `db:"spoke_player_ids" json:"spoke_player_ids"`
+	SpokePostIds   []int64            `db:"spoke_post_ids" json:"spoke_post_ids"`
 }
 
 // Clears the timer for anyone in game_id no longer named by ComputeWaitState
 // — clear-on-act falls out for free; acting then re-blocking starts a fresh
-// ladder, which is correct. A table ceasing to wait on someone is also the one
+// ladder, which is correct. It runs before the upsert, and while the wait is a
+// turn scene (scene_id set) it also clears rows whose ladder should start
+// afresh, though the player never dropped out between two checks: one from
+// before this scene, or from before the player's last in-character post
+// (spoke_post_ids[i] for spoke_player_ids[i]; DECISIONS "Who the scene waits on"). A table ceasing to wait on someone is also the one
 // sign of a move the tick sees, so it stamps accounts.last_moved_at, whose time
 // of day is that player's usual hour. Accepted gaps (owner, 2026-12-12): a move
 // made before any tick saw the wait is never stamped, and a game ending stamps
@@ -249,7 +259,14 @@ type DeleteDepartedPendingNotificationsParams struct {
 // _no_push marks a wait for which no push ever went: its reminders had no device
 // to go to, or were skipped because the table was in use.
 func (q *Queries) DeleteDepartedPendingNotifications(ctx context.Context, arg DeleteDepartedPendingNotificationsParams) error {
-	_, err := q.db.Exec(ctx, deleteDepartedPendingNotifications, arg.Slot, arg.GameID, arg.PlayerIds)
+	_, err := q.db.Exec(ctx, deleteDepartedPendingNotifications,
+		arg.Slot,
+		arg.GameID,
+		arg.PlayerIds,
+		arg.SceneID,
+		arg.SpokePlayerIds,
+		arg.SpokePostIds,
+	)
 	return err
 }
 
@@ -280,7 +297,7 @@ func (q *Queries) DeletePushSubscriptionByEndpoint(ctx context.Context, arg Dele
 }
 
 const getPendingNotification = `-- name: GetPendingNotification :one
-SELECT player_id, game_id, first_waiting_at, due_at, muted, step, last_sent_at, last_one FROM pending_notifications WHERE player_id = $1
+SELECT player_id, game_id, first_waiting_at, due_at, muted, step, last_sent_at, last_one, scene_id, scene_spoke_post_id, scene_opening, scene_waiting FROM pending_notifications WHERE player_id = $1
 `
 
 func (q *Queries) GetPendingNotification(ctx context.Context, playerID int64) (PendingNotification, error) {
@@ -295,6 +312,10 @@ func (q *Queries) GetPendingNotification(ctx context.Context, playerID int64) (P
 		&i.Step,
 		&i.LastSentAt,
 		&i.LastOne,
+		&i.SceneID,
+		&i.SceneSpokePostID,
+		&i.SceneOpening,
+		&i.SceneWaiting,
 	)
 	return i, err
 }
@@ -382,6 +403,11 @@ SELECT
     WHERE o.game_id = pn.game_id AND o.id <> pn.player_id
     ORDER BY o.joined_at, o.id
   )::TEXT[] AS tablemates,
+  pn.scene_opening,
+  -- The turn scene this wait is about, NULL/'' when it isn't about one.
+  s.id AS scene_id,
+  COALESCE(owner.id, 0)::BIGINT AS scene_owner_id,
+  COALESCE(owner.display_name, '')::TEXT AS scene_owner_name,
   a.id AS account_id,
   a.notifications_on,
   a.time_zone,
@@ -398,6 +424,8 @@ JOIN games g ON g.id = pn.game_id
 JOIN players p ON p.id = pn.player_id
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN push_subscriptions ps ON ps.account_id = a.id
+LEFT JOIN scenes s ON s.id = pn.scene_id AND pn.scene_waiting
+LEFT JOIN players owner ON owner.id = s.focus_player_id
 WHERE g.phase <> 'ended'
   AND (
     a.id = ANY($1::BIGINT[])
@@ -428,6 +456,10 @@ type ListNotificationWaitsRow struct {
 	LastOne          bool               `db:"last_one" json:"last_one"`
 	Muted            bool               `db:"muted" json:"muted"`
 	Tablemates       []string           `db:"tablemates" json:"tablemates"`
+	SceneOpening     bool               `db:"scene_opening" json:"scene_opening"`
+	SceneID          *int64             `db:"scene_id" json:"scene_id"`
+	SceneOwnerID     int64              `db:"scene_owner_id" json:"scene_owner_id"`
+	SceneOwnerName   string             `db:"scene_owner_name" json:"scene_owner_name"`
 	AccountID        int64              `db:"account_id" json:"account_id"`
 	NotificationsOn  bool               `db:"notifications_on" json:"notifications_on"`
 	TimeZone         *string            `db:"time_zone" json:"time_zone"`
@@ -478,6 +510,10 @@ func (q *Queries) ListNotificationWaits(ctx context.Context, arg ListNotificatio
 			&i.LastOne,
 			&i.Muted,
 			&i.Tablemates,
+			&i.SceneOpening,
+			&i.SceneID,
+			&i.SceneOwnerID,
+			&i.SceneOwnerName,
 			&i.AccountID,
 			&i.NotificationsOn,
 			&i.TimeZone,
@@ -500,7 +536,7 @@ func (q *Queries) ListNotificationWaits(ctx context.Context, arg ListNotificatio
 }
 
 const listPendingNotificationsByGame = `-- name: ListPendingNotificationsByGame :many
-SELECT player_id, game_id, first_waiting_at, due_at, muted, step, last_sent_at, last_one FROM pending_notifications WHERE game_id = $1 ORDER BY player_id
+SELECT player_id, game_id, first_waiting_at, due_at, muted, step, last_sent_at, last_one, scene_id, scene_spoke_post_id, scene_opening, scene_waiting FROM pending_notifications WHERE game_id = $1 ORDER BY player_id
 `
 
 func (q *Queries) ListPendingNotificationsByGame(ctx context.Context, gameID int64) ([]PendingNotification, error) {
@@ -521,6 +557,10 @@ func (q *Queries) ListPendingNotificationsByGame(ctx context.Context, gameID int
 			&i.Step,
 			&i.LastSentAt,
 			&i.LastOne,
+			&i.SceneID,
+			&i.SceneSpokePostID,
+			&i.SceneOpening,
+			&i.SceneWaiting,
 		); err != nil {
 			return nil, err
 		}
@@ -688,23 +728,31 @@ func (q *Queries) StampPingedWaits(ctx context.Context, arg StampPingedWaitsPara
 }
 
 const upsertPendingNotification = `-- name: UpsertPendingNotification :exec
-INSERT INTO pending_notifications AS pn (player_id, game_id, first_waiting_at, due_at, last_one)
+INSERT INTO pending_notifications AS pn (player_id, game_id, first_waiting_at, due_at, last_one,
+  scene_id, scene_spoke_post_id, scene_opening, scene_waiting)
 SELECT p.id, $1::BIGINT,
-       $2::timestamptz, $3::timestamptz, $4::BOOLEAN
+       $2::timestamptz, $3::timestamptz, $4::BOOLEAN,
+       $5::BIGINT, $6::BIGINT,
+       $7::BOOLEAN, $8::BOOLEAN
 FROM players p
 JOIN accounts a ON a.id = p.account_id
-WHERE p.id = $5::BIGINT
+WHERE p.id = $9::BIGINT
   AND a.notifications_on
-ON CONFLICT (player_id) DO UPDATE SET last_one = EXCLUDED.last_one
+ON CONFLICT (player_id) DO UPDATE SET last_one = EXCLUDED.last_one, scene_waiting = EXCLUDED.scene_waiting
 WHERE pn.last_one IS DISTINCT FROM EXCLUDED.last_one
+   OR pn.scene_waiting IS DISTINCT FROM EXCLUDED.scene_waiting
 `
 
 type UpsertPendingNotificationParams struct {
-	GameID   int64              `db:"game_id" json:"game_id"`
-	Slot     pgtype.Timestamptz `db:"slot" json:"slot"`
-	DueAt    pgtype.Timestamptz `db:"due_at" json:"due_at"`
-	LastOne  bool               `db:"last_one" json:"last_one"`
-	PlayerID int64              `db:"player_id" json:"player_id"`
+	GameID           int64              `db:"game_id" json:"game_id"`
+	Slot             pgtype.Timestamptz `db:"slot" json:"slot"`
+	DueAt            pgtype.Timestamptz `db:"due_at" json:"due_at"`
+	LastOne          bool               `db:"last_one" json:"last_one"`
+	SceneID          *int64             `db:"scene_id" json:"scene_id"`
+	SceneSpokePostID *int64             `db:"scene_spoke_post_id" json:"scene_spoke_post_id"`
+	SceneOpening     bool               `db:"scene_opening" json:"scene_opening"`
+	SceneWaiting     bool               `db:"scene_waiting" json:"scene_waiting"`
+	PlayerID         int64              `db:"player_id" json:"player_id"`
 }
 
 // Starts a waitee's ladder, skipping accounts with notifications off via the
@@ -713,14 +761,20 @@ type UpsertPendingNotificationParams struct {
 // tick's scheduled slot, not now(), and due_at is the first reminder's time
 // (handler/reminder_ladder.go).
 //
-// A row that already exists keeps its ladder: only last_one follows the wait,
-// and the WHERE leaves an unchanged row unwritten.
+// A row that already exists keeps its ladder: only last_one and scene_waiting
+// follow the wait, and the WHERE leaves an unchanged row unwritten. A scene's
+// wait that should start afresh has had its row deleted first
+// (DeleteDepartedPendingNotifications).
 func (q *Queries) UpsertPendingNotification(ctx context.Context, arg UpsertPendingNotificationParams) error {
 	_, err := q.db.Exec(ctx, upsertPendingNotification,
 		arg.GameID,
 		arg.Slot,
 		arg.DueAt,
 		arg.LastOne,
+		arg.SceneID,
+		arg.SceneSpokePostID,
+		arg.SceneOpening,
+		arg.SceneWaiting,
 		arg.PlayerID,
 	)
 	return err

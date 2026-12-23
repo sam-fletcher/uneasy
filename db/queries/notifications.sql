@@ -34,22 +34,32 @@ ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.cou
 -- tick's scheduled slot, not now(), and due_at is the first reminder's time
 -- (handler/reminder_ladder.go).
 --
--- A row that already exists keeps its ladder: only last_one follows the wait,
--- and the WHERE leaves an unchanged row unwritten.
-INSERT INTO pending_notifications AS pn (player_id, game_id, first_waiting_at, due_at, last_one)
+-- A row that already exists keeps its ladder: only last_one and scene_waiting
+-- follow the wait, and the WHERE leaves an unchanged row unwritten. A scene's
+-- wait that should start afresh has had its row deleted first
+-- (DeleteDepartedPendingNotifications).
+INSERT INTO pending_notifications AS pn (player_id, game_id, first_waiting_at, due_at, last_one,
+  scene_id, scene_spoke_post_id, scene_opening, scene_waiting)
 SELECT p.id, sqlc.arg(game_id)::BIGINT,
-       sqlc.arg(slot)::timestamptz, sqlc.arg(due_at)::timestamptz, sqlc.arg(last_one)::BOOLEAN
+       sqlc.arg(slot)::timestamptz, sqlc.arg(due_at)::timestamptz, sqlc.arg(last_one)::BOOLEAN,
+       sqlc.narg(scene_id)::BIGINT, sqlc.narg(scene_spoke_post_id)::BIGINT,
+       sqlc.arg(scene_opening)::BOOLEAN, sqlc.arg(scene_waiting)::BOOLEAN
 FROM players p
 JOIN accounts a ON a.id = p.account_id
 WHERE p.id = sqlc.arg(player_id)::BIGINT
   AND a.notifications_on
-ON CONFLICT (player_id) DO UPDATE SET last_one = EXCLUDED.last_one
-WHERE pn.last_one IS DISTINCT FROM EXCLUDED.last_one;
+ON CONFLICT (player_id) DO UPDATE SET last_one = EXCLUDED.last_one, scene_waiting = EXCLUDED.scene_waiting
+WHERE pn.last_one IS DISTINCT FROM EXCLUDED.last_one
+   OR pn.scene_waiting IS DISTINCT FROM EXCLUDED.scene_waiting;
 
 -- name: DeleteDepartedPendingNotifications :exec
 -- Clears the timer for anyone in game_id no longer named by ComputeWaitState
 -- — clear-on-act falls out for free; acting then re-blocking starts a fresh
--- ladder, which is correct. A table ceasing to wait on someone is also the one
+-- ladder, which is correct. It runs before the upsert, and while the wait is a
+-- turn scene (scene_id set) it also clears rows whose ladder should start
+-- afresh, though the player never dropped out between two checks: one from
+-- before this scene, or from before the player's last in-character post
+-- (spoke_post_ids[i] for spoke_player_ids[i]; DECISIONS "Who the scene waits on"). A table ceasing to wait on someone is also the one
 -- sign of a move the tick sees, so it stamps accounts.last_moved_at, whose time
 -- of day is that player's usual hour. Accepted gaps (owner, 2026-12-12): a move
 -- made before any tick saw the wait is never stamped, and a game ending stamps
@@ -60,10 +70,19 @@ WHERE pn.last_one IS DISTINCT FROM EXCLUDED.last_one;
 -- _no_push marks a wait for which no push ever went: its reminders had no device
 -- to go to, or were skipped because the table was in use.
 WITH departed AS (
-  DELETE FROM pending_notifications
-  WHERE game_id = sqlc.arg(game_id)::BIGINT
-    AND player_id != ALL(sqlc.arg(player_ids)::BIGINT[])
-  RETURNING player_id, step, last_sent_at
+  DELETE FROM pending_notifications pn
+  WHERE pn.game_id = sqlc.arg(game_id)::BIGINT
+    AND (pn.player_id != ALL(sqlc.arg(player_ids)::BIGINT[])
+      OR (sqlc.narg(scene_id)::BIGINT IS NOT NULL AND (
+        pn.scene_id IS DISTINCT FROM sqlc.narg(scene_id)::BIGINT
+        OR pn.scene_spoke_post_id IS DISTINCT FROM (
+          SELECT m.spoke FROM (
+            SELECT unnest(sqlc.arg(spoke_player_ids)::BIGINT[]) AS player_id,
+                   unnest(sqlc.arg(spoke_post_ids)::BIGINT[]) AS spoke
+          ) m WHERE m.player_id = pn.player_id
+        )
+      )))
+  RETURNING pn.player_id, pn.step, pn.last_sent_at
 ),
 counted AS (
   INSERT INTO notification_stats (name, count)
@@ -136,6 +155,11 @@ SELECT
     WHERE o.game_id = pn.game_id AND o.id <> pn.player_id
     ORDER BY o.joined_at, o.id
   )::TEXT[] AS tablemates,
+  pn.scene_opening,
+  -- The turn scene this wait is about, NULL/'' when it isn't about one.
+  s.id AS scene_id,
+  COALESCE(owner.id, 0)::BIGINT AS scene_owner_id,
+  COALESCE(owner.display_name, '')::TEXT AS scene_owner_name,
   a.id AS account_id,
   a.notifications_on,
   a.time_zone,
@@ -152,6 +176,8 @@ JOIN games g ON g.id = pn.game_id
 JOIN players p ON p.id = pn.player_id
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN push_subscriptions ps ON ps.account_id = a.id
+LEFT JOIN scenes s ON s.id = pn.scene_id AND pn.scene_waiting
+LEFT JOIN players owner ON owner.id = s.focus_player_id
 WHERE g.phase <> 'ended'
   AND (
     a.id = ANY(sqlc.arg(ping_account_ids)::BIGINT[])
@@ -331,12 +357,10 @@ SELECT
   p.game_id,
   p.account_id,
   sp.author_id,
-  au.display_name AS author_name,
-  sp.system_code,
-  sp.scene_id
+  au.display_name AS author_name
 FROM claimed c
 JOIN scene_posts sp ON sp.id = c.post_id
 JOIN players p ON p.id = c.player_id
--- LEFT: a system post (a scene's start) has no author, and an inner join would drop its ping.
+-- LEFT: a system post has no author; the caller leaves its ping unsent.
 LEFT JOIN players au ON au.id = sp.author_id
 ORDER BY c.player_id, c.post_id;

@@ -1,8 +1,8 @@
 package handler
 
 // push_wording_test.go — what a push says, by ladder step and by how many
-// tables it speaks for. Pure: no database. Every string here is unruled copy;
-// only "Uneasy — a scene with you" is the owner's own.
+// tables it speaks for. Pure: no database. The scene wording is the owner's
+// (DECISIONS, "Who the scene waits on"); the rest is unruled copy.
 
 import (
 	"encoding/json"
@@ -113,12 +113,11 @@ func TestPush_SeveralTablesMarkTheirOwnLasts(t *testing.T) {
 func TestPush_PingsBesideAMove(t *testing.T) {
 	move := pushMove{waited: 3 * hour, count: 1, reminded: true}
 	sameTable := waiting(1, move, "wren")
-	sameTable.ping = &pushPing{authors: []string{"wren"}, scene: &pushScene{focus: "wren"}}
+	sameTable.ping = &pushPing{authors: []string{"wren"}}
 
 	got := composePush([]pushTable{sameTable})
 	assert.Equal(t, "Uneasy — your move", got.Title, "the wait's title wins")
-	assert.Equal(t,
-		"Waiting on you for 3 hours at the table with wren · wren began a scene · wren mentioned you", got.Body)
+	assert.Equal(t, "Waiting on you for 3 hours at the table with wren · wren mentioned you", got.Body)
 	assert.Equal(t, "game-1", got.Tag)
 
 	other := composePush([]pushTable{waiting(1, move, "wren"), pingedBy(2, "mae", "mae", "ivo")})
@@ -128,6 +127,52 @@ func TestPush_PingsBesideAMove(t *testing.T) {
 		other.Body)
 	assert.Equal(t, "tables", other.Tag, "two tables, though only one is a move")
 	assert.Equal(t, "/profile", other.URL)
+}
+
+// Every reminder about a scene names it (DECISIONS, "Who the scene waits on").
+func TestPush_ASceneWaitNamesItsScene(t *testing.T) {
+	alices := &pushMoveScene{owner: "alice"}
+	body := func(s *pushMoveScene) string {
+		return composePush([]pushTable{
+			waiting(1, pushMove{waited: 3 * hour, count: 2, reminded: true, scene: s}, "otto"),
+		}).Body
+	}
+	assert.Equal(t, "Waiting on you for 3 hours in alice's scene at the table with otto", body(alices))
+	assert.Equal(t, "Waiting on you for 3 hours in your scene at the table with otto",
+		body(&pushMoveScene{owner: "alice", yours: true}))
+	assert.Equal(t, "Waiting on you for 3 hours in a scene at the table with otto", body(&pushMoveScene{}))
+
+	several := composePush([]pushTable{
+		waiting(1, pushMove{waited: 3 * hour, count: 2, reminded: true, scene: alices}, "otto"),
+		waiting(2, pushMove{waited: hour, count: 1}, "mae"),
+	})
+	assert.Equal(t, "Waiting 3 hours in alice's scene with otto · an hour with mae", several.Body)
+}
+
+// The first reminder of a wait that began with the scene keeps the scene's own
+// words, when it is the only table.
+func TestPush_AWaitThatBeganWithTheScene(t *testing.T) {
+	move := pushMove{
+		waited: hour, count: 1, reminded: true, scene: &pushMoveScene{owner: "alice"},
+		opening: &pushScene{focus: "alice", own: []string{"Ser Ott"}},
+	}
+	got := composePush([]pushTable{waiting(1, move, "alice", "otto")})
+	assert.Equal(t, pushPayload{
+		Title: "Uneasy — a scene with you",
+		Body:  "alice began a scene with Ser Ott at the table with alice and otto",
+		Tag:   "game-1",
+		URL:   "/table/1",
+	}, got)
+
+	pinged := waiting(1, move, "alice")
+	pinged.ping = &pushPing{authors: []string{"alice"}}
+	assert.Equal(t,
+		"alice began a scene with Ser Ott at the table with alice · alice mentioned you",
+		composePush([]pushTable{pinged}).Body)
+
+	several := composePush([]pushTable{waiting(1, move, "alice"), waiting(2, pushMove{waited: hour, count: 1}, "mae")})
+	assert.Equal(t, "Uneasy — your move at 2 tables", several.Title, "an ordinary entry")
+	assert.Equal(t, "Waiting an hour in alice's scene with alice · an hour with mae", several.Body)
 }
 
 // Sent for a ping alone, a push keeps the ping's title: a direct ask isn't your
@@ -156,15 +201,11 @@ func TestPush_APingLedPushNamesWaitingMovesAfterThePing(t *testing.T) {
 }
 
 func TestPush_PingsFromTwoTables(t *testing.T) {
-	scene := pushTable{gameID: 2, others: []string{"ivo"}, ping: &pushPing{
-		scene: &pushScene{focus: "ivo", own: []string{"Ser Ott"}},
-	}}
+	got := composePush([]pushTable{pingedBy(1, "otto", "otto"), pingedBy(2, "ivo", "ivo")})
 
-	got := composePush([]pushTable{pingedBy(1, "otto", "otto"), scene})
-
-	assert.Equal(t, "Uneasy — a scene with you", got.Title)
+	assert.Equal(t, "Uneasy — you were mentioned", got.Title)
 	assert.Equal(t,
-		"otto mentioned you at the table with otto · ivo began a scene with Ser Ott at the table with ivo", got.Body)
+		"otto mentioned you at the table with otto · ivo mentioned you at the table with ivo", got.Body)
 	assert.Equal(t, "tables", got.Tag)
 }
 
