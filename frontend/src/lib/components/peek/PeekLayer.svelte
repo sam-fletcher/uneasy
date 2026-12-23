@@ -107,10 +107,8 @@
 		const title = el.querySelector<HTMLElement>('[data-peek-title]');
 		const body = el.querySelector<HTMLElement>('[data-peek-body]');
 		if (!body) return;
-		const point = at.anchor.querySelector('[data-peek-point]')?.getBoundingClientRect();
 		const next = placePeek({
 			rects,
-			aimX: point && (point.left + point.right) / 2,
 			height: (title?.offsetHeight ?? 0) + body.scrollHeight + 2,
 			view,
 			layoutWidth,

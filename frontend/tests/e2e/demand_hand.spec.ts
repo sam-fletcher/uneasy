@@ -98,6 +98,13 @@ const rowsGrown = (page: Page) =>
 			),
 		);
 
+/** How far the hand's glyph sits off the middle of its tap box, across. */
+const offCentre = (hand: Locator) =>
+	hand.evaluate((el) => {
+		const mid = (r: DOMRect) => r.left + r.width / 2;
+		return Math.abs(mid(el.querySelector('.demand-hand')!.getBoundingClientRect()) - mid(el.getBoundingClientRect()));
+	});
+
 /** The tap box the page really gives a hand: the largest rectangle of points around its centre that land on it. */
 async function tapBox(hand: Locator) {
 	return hand.evaluate((el) => {
@@ -141,6 +148,7 @@ test('the hand: beside the take on every screen, named for the Make Demands winn
 		await expect(handsIn(page), who).toHaveCount(1);
 		const hand = page.locator(`${TAKE} button`);
 		await expect(hand, who).toHaveAttribute('aria-label', "About bob's demand");
+		expect(await offCentre(hand), `${who}: glyph centred in its box`).toBeLessThanOrEqual(1);
 		const box = await tapBox(hand);
 		expect(box.w, `${who} tap width`).toBeGreaterThanOrEqual(44);
 		expect(box.h, `${who} tap height`).toBeGreaterThanOrEqual(44);
@@ -173,7 +181,7 @@ test('the card: the same four draws from the option and from the who-line, in a 
 		await page.locator(`${TAKE} button`).click();
 		await expect(card(page), who).toBeVisible();
 		await expect(card(page).locator('[data-peek-title]')).toContainText("bob's demand");
-		// Its arrow aims at the glyph, not at the middle of the wider tap box.
+		// Its arrow aims at the glyph, which sits in the middle of its tap box.
 		const middle = async (at: Locator) => {
 			const r = (await at.boundingBox())!;
 			return r.x + r.width / 2;
@@ -305,19 +313,39 @@ test('a hand beside a one-line heading hangs out of it: the row does not grow an
 		const hand = page.locator('[data-gain="spread_rumors/step/take_consent"] button');
 		await expect(hand, who).toHaveCount(1);
 		expect(await rowsGrown(page), who).toEqual([0]);
-		// The hand follows the heading's words, as a "?" does: not out at the row's right end.
+		// The hand's box starts just after the heading's words, not out at the row's right end.
 		const gap = await hand.evaluate((el) => {
 			const words = document.createRange();
 			words.selectNodeContents(el.closest('.beside')!.querySelector('.choices-header')!);
-			return el.querySelector('.demand-hand')!.getBoundingClientRect().left - words.getBoundingClientRect().right;
+			return el.getBoundingClientRect().left - words.getBoundingClientRect().right;
 		});
-		expect(gap, `${who}: from the words to the hand`).toBeGreaterThanOrEqual(0);
-		expect(gap, `${who}: from the words to the hand`).toBeLessThanOrEqual(8);
+		expect(gap, `${who}: from the words to the hand's box`).toBeGreaterThanOrEqual(0);
+		expect(gap, `${who}: from the words to the hand's box`).toBeLessThanOrEqual(8);
+		expect(await offCentre(hand), `${who}: glyph centred in its box`).toBeLessThanOrEqual(1);
 		const box = await tapBox(hand);
 		expect(box.w, `${who} tap width`).toBeGreaterThanOrEqual(44);
 		expect(box.h, `${who} tap height`).toBeGreaterThanOrEqual(24);
 		expect(await handsTheTapsOfOthers(page, hand), `${who}: controls the hand covers`).toEqual([]);
 	}
+});
+
+test('beside a chip the glyph is centred in its tap box', async ({ browser }) => {
+	const f = await H.seedMD({ target: 'make_introductions' });
+	await H.prepareDemand(f);
+	await H.reachRow(f);
+	await H.rollDemand(f, 'make');
+	await H.draftWants(f, BOB_KEEPS as never);
+	await H.completeDemand(f);
+	await H.startTarget(f);
+	await H.call(f.api.alice, 'post', `/api/plans/${f.targetID}/finalize-peers`, { names: ['Lady Vell', 'Master Oren'] });
+	const { roll } = await H.call(f.api.alice, 'get', `/api/tables/${f.gameID}/rolls/active`);
+	await H.call(f.api.alice, 'post', `/api/rolls/${roll.id}/skip-vote`);
+	await H.call(f.api.alice, 'post', '/api/dev/force-roll', { roll_id: roll.id, result: 1 });
+	const { bob } = await H.openPages(browser, f);
+
+	const hand = bob.locator('.chip-row [data-gain="make_introductions/mar/broken_journey"] button');
+	await expect(hand).toHaveCount(1);
+	expect(await offCentre(hand)).toBeLessThanOrEqual(1);
 });
 
 test('when the preparer keeps the assets themself there is no hand beside any pick', async ({ browser }) => {

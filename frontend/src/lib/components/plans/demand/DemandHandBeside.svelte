@@ -52,7 +52,7 @@
 		flex: 1;
 		min-width: 0;
 	}
-	/* A step's short heading takes only its own width, so the hand follows its words as a "?" does. */
+	/* A step's short heading takes only its own width, so the hand's box starts just after its words. */
 	.pick:has(> :global(.choices-header)) {
 		flex: 0 1 auto;
 	}
@@ -63,10 +63,5 @@
 	}
 	:global(.chip-row) > .beside > .pick {
 		flex: 0 1 auto;
-	}
-	/* The glyph sits at the pick's side of its tap box, not in the middle: among wrapped chips a centred
-	   hand is as near to the next chip as to its own. */
-	.beside :global(.demand-hand-button) {
-		justify-content: flex-start;
 	}
 </style>
