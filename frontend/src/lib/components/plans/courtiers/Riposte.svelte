@@ -51,19 +51,16 @@
 {#if scene.amChoiceActor}
 	<div class="messy-break-section">
 		<p class="ft-prompt">
-			{#if scene.isPreparer}
-				Riposte: <PlayerName {players} id={plan.target_player_id} /> takes your <AssetName
-					name={scene.requestedPeerName}
-					id={scene.requestedPeerID}
-				/>.{#if scene.canBreakFirst}{' '}You may break it first, or surrender it intact.{/if}
-			{:else}
-				Riposte: <PlayerName {players} id={plan.target_player_id} /> takes
-				<PlayerName {players} id={plan.preparer_id} />'s <AssetName
-					name={scene.requestedPeerName}
-					id={scene.requestedPeerID}
-				/>.{#if scene.canBreakFirst}{' '}As the Make Demands winner you decide whether to break it first or surrender it
-					intact.{:else}{' '}As the Make Demands winner you surrender it.{/if}
-			{/if}
+			<!-- One sentence for every seat: a fact ("your" to the preparer), then the instruction. The
+			     target keeps a plain name, because "takes" would change with "you". -->
+			Riposte: <PlayerName {players} id={plan.target_player_id} /> takes <PlayerName
+				{players}
+				id={plan.preparer_id}
+				reader
+				possessive
+			/>
+			<AssetName name={scene.requestedPeerName} id={scene.requestedPeerID} />.{#if scene.canBreakFirst}{' '}Break it
+				first, or surrender it intact.{/if}
 		</p>
 		{#if scene.canBreakFirst}
 			<CardPicker
