@@ -52,4 +52,9 @@
 		flex: 1;
 		min-width: 0;
 	}
+	/* The glyph sits at the pick's side of its tap box, not in the middle: among wrapped chips a centred
+	   hand is as near to the next chip as to its own. */
+	.beside :global(.demand-hand-button) {
+		justify-content: flex-start;
+	}
 </style>
