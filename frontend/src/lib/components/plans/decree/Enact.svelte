@@ -46,7 +46,7 @@
 	async function submitEnact(p: Plan) {
 		if (enactBusy) return;
 		if (scene.isMakeEnact && (!resourceName.value.trim() || !resourceMarginalia.value.trim())) {
-			reportFor()(`Name the resource ${scene.isPreparer ? 'your' : 'the'} decree creates, with one marginalia.`);
+			reportFor()('Name the resource the decree creates, with one marginalia.');
 			return;
 		}
 		enactBusy = true;

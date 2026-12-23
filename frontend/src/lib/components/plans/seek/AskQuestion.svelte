@@ -74,7 +74,7 @@
 		{#if askVetoedTargetID != null}
 			<p class="choices-note muted">
 				The last question was vetoed by
-				<PlayerName {players} id={askVetoedTargetID} reader /> — ask them another (it can't be vetoed).
+				<PlayerName {players} id={askVetoedTargetID} /> — ask them another (it can't be vetoed).
 			</p>
 		{/if}
 		<PlayerChips

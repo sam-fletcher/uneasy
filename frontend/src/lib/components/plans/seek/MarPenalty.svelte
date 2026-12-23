@@ -35,9 +35,6 @@
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
 	const canSubflow = $derived(scene.amChoiceActor);
-	// The resources are the preparer's. A Make Demands stand-in breaks them but is not "you":
-	// only the preparer, when they are the one choosing, reads second person.
-
 	let maBusy = $state(false);
 	// Destruction warning for the currently-selected break target.
 	const maWarn = $derived(destructionWarning(assets.find((a) => a.id === drafts.maAssetID)));

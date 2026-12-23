@@ -243,11 +243,13 @@
 </script>
 
 <div class="choices-section">
-	<p class="ft-prompt">Pick one option. Picks are revealed once both players have submitted.</p>
+	<p class="ft-prompt">
+		Pick one option for <PlayerName {players} id={otherParticipantID} reader possessive /> assets. Picks are revealed once
+		both players have submitted.
+	</p>
 	{#if seats.iShared}
 		<p class="choices-note">You've submitted your pick.</p>
 	{:else}
-		<p class="ft-prompt">Pick from <PlayerName {players} id={otherParticipantID} reader possessive /> assets.</p>
 		<FormField label="Pick one">
 			<div class="chip-row">
 				{#each SHARE_OPTIONS as opt (opt.key)}
