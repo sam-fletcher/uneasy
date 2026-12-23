@@ -12,10 +12,11 @@ import { rumorOptions } from '../rumors/shared';
 import { ASSET_GAINS, givesPreparerAsset, type AssetGainKey } from './assetGains';
 
 // The table of which picks give the preparer an asset (assetGains.ts) against the places the app
-// offers those picks. Two drifts it stops: a plan gains an option nobody classified (the table must
-// say, true or false, so a new "take something" option cannot ship without deciding whether the
-// keeper gets a hand), and a hand drawn for a key the table says gives nothing, or a gives:true
-// entry nobody draws a hand for. The server's side of the same facts is
+// offers those picks. Two drifts it stops: a plan that has a list of picks gains one the table doesn't
+// classify (or the table keeps one the plan no longer offers), and a hand drawn for a key the table
+// says gives nothing, or a gives:true entry nobody draws a hand for. The `step/` entries, and Decree's
+// and the Duel's, have no pick list to be compared with: a new way for those to give an asset has to be
+// added by hand (only a change to the lists Help shows for them is noticed). The server's side of the same facts is
 // handler/demand_asset_gains_integration_test.go.
 
 const keysOf = (plan: PlanType, prefix: string): string[] =>

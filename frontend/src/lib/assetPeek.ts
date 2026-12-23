@@ -77,6 +77,8 @@ export function placePeek(input: {
 	prefer?: 'below' | 'above';
 	/** A card narrower than the usual width (`peekWidth`), drawn to its contents. */
 	width?: number;
+	/** Where the arrow points, when that is not the middle of the anchor: a glyph in a wider tap box. */
+	aimX?: number;
 }): PeekPlacement {
 	const { rects, height, view, layoutWidth, prefer = 'below' } = input;
 	const under = rects[rects.length - 1]!;
@@ -104,7 +106,7 @@ export function placePeek(input: {
 	const minLeft = view.left + GUTTER_PX;
 	const maxLeft = Math.max(minLeft, view.left + view.width - GUTTER_PX - width);
 	const left = clamp(centre - width / 2, minLeft, maxLeft);
-	const arrowX = clamp(centre - left, ARROW_INSET_PX, width - ARROW_INSET_PX);
+	const arrowX = clamp((input.aimX ?? centre) - left, ARROW_INSET_PX, width - ARROW_INSET_PX);
 
 	return { left, top, width, side, maxHeight, arrowX };
 }

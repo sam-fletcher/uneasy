@@ -21,7 +21,8 @@
 	const { size = 16 }: Props = $props();
 </script>
 
-<span class="demand-hand" style:width="{size}px" style:height="{size}px" aria-hidden="true">
+<!-- data-peek-point: where a card opened from a button around the mark aims its arrow (PeekLayer). -->
+<span class="demand-hand" data-peek-point style:width="{size}px" style:height="{size}px" aria-hidden="true">
 	<LogMark family="demand" />
 </span>
 

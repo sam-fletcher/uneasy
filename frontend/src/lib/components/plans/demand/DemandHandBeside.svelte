@@ -6,7 +6,7 @@
 
   With no hand to draw (no finished demand, or the preparer is the keeper) it draws `children` alone,
   with no wrapper: a plan with no demand is exactly as it was. With one, the row is `children`
-  (taking the width the hand leaves) and the hand, centred on it.
+  (taking the width the hand leaves, or only its own when it is a step's heading) and the hand, centred on it.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -51,6 +51,10 @@
 	.pick {
 		flex: 1;
 		min-width: 0;
+	}
+	/* A step's short heading takes only its own width, so the hand follows its words as a "?" does. */
+	.pick:has(> :global(.choices-header)) {
+		flex: 0 1 auto;
 	}
 	/* Among wrapped chips the pick and its hand take a line of their own, the chip at its own width: the
 	   44px box then has blank space after it, not a gap that pushes the next chip away. */

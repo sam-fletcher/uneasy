@@ -173,6 +173,15 @@ test('the card: the same four draws from the option and from the who-line, in a 
 		await page.locator(`${TAKE} button`).click();
 		await expect(card(page), who).toBeVisible();
 		await expect(card(page).locator('[data-peek-title]')).toContainText("bob's demand");
+		// Its arrow aims at the glyph, not at the middle of the wider tap box.
+		const middle = async (at: Locator) => {
+			const r = (await at.boundingBox())!;
+			return r.x + r.width / 2;
+		};
+		expect(
+			Math.abs((await middle(card(page).locator('.arrow'))) - (await middle(page.locator(`${TAKE} .demand-hand`)))),
+			`${who}: arrow to glyph`,
+		).toBeLessThanOrEqual(2);
 		const words = (await card(page).locator('li').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
 		expect(words, who).toEqual([
 			'Choices after the roll bob',
@@ -296,6 +305,14 @@ test('a hand beside a one-line heading hangs out of it: the row does not grow an
 		const hand = page.locator('[data-gain="spread_rumors/step/take_consent"] button');
 		await expect(hand, who).toHaveCount(1);
 		expect(await rowsGrown(page), who).toEqual([0]);
+		// The hand follows the heading's words, as a "?" does: not out at the row's right end.
+		const gap = await hand.evaluate((el) => {
+			const words = document.createRange();
+			words.selectNodeContents(el.closest('.beside')!.querySelector('.choices-header')!);
+			return el.querySelector('.demand-hand')!.getBoundingClientRect().left - words.getBoundingClientRect().right;
+		});
+		expect(gap, `${who}: from the words to the hand`).toBeGreaterThanOrEqual(0);
+		expect(gap, `${who}: from the words to the hand`).toBeLessThanOrEqual(8);
 		const box = await tapBox(hand);
 		expect(box.w, `${who} tap width`).toBeGreaterThanOrEqual(44);
 		expect(box.h, `${who} tap height`).toBeGreaterThanOrEqual(24);
