@@ -353,15 +353,10 @@ func (pduelHandler) ApplyChoice(
 	}
 
 	// Determine victor/loser: make → preparer wins (takes from target);
-	// mar → target wins (takes from preparer). The victor's takings go to takerID,
-	// who is someone else under a Make Demands keep_assets winner.
-	var winnerID, takerID, loserID int64
+	// mar → target wins (takes from preparer).
+	var winnerID, loserID int64
 	if result == makeOutcome {
-		recipient, err := AssetRecipientForPlan(ctx, deps.Q, plan)
-		if err != nil {
-			return fmt.Errorf("resolve asset recipient: %w", err)
-		}
-		winnerID, takerID = plan.PreparerID, recipient
+		winnerID = plan.PreparerID
 		if plan.TargetPlayerID != nil {
 			loserID = *plan.TargetPlayerID
 		}
@@ -369,8 +364,14 @@ func (pduelHandler) ApplyChoice(
 		if plan.TargetPlayerID == nil {
 			return errors.New("propose_duel plan has no target player")
 		}
-		winnerID, takerID = *plan.TargetPlayerID, *plan.TargetPlayerID
+		winnerID = *plan.TargetPlayerID
 		loserID = plan.PreparerID
+	}
+	// The victor's takings go to takerID, who under a Make Demands keep_assets
+	// winner is someone else.
+	takerID, err := pduelTaker(ctx, deps.Q, plan, result, winnerID)
+	if err != nil {
+		return fmt.Errorf("resolve asset recipient: %w", err)
 	}
 
 	// Only the loser's own staked assets may be claimed (the rules say "take a
@@ -485,6 +486,31 @@ func (pduelHandler) ApplyChoice(
 
 	resData.EnsureDuel().Phase = duelPhaseDone
 	return nil
+}
+
+// pduelTaker is who receives what the duel's victor takes. It is read in the
+// claim's own transaction.
+//
+// A host who wins a duel fought at their own festivity is gaining by the
+// festivity, so its keeper takes the stakes, whether the host challenged (a make)
+// or was challenged (a mar). A guest's winnings never move. Otherwise a make's
+// takings follow the duel's own demand and a mar's stay with the opponent.
+// RULINGS, Host Festivity (2026-12-22). The client's planActors and duelTakerID
+// (plans/shared.ts) mirror this.
+func pduelTaker(
+	ctx context.Context, q *dbgen.Queries, duel *dbgen.Plan, result string, victorID int64,
+) (int64, error) {
+	festivity, err := hfFestivityAwaitingDuel(ctx, q, duel)
+	if err != nil {
+		return 0, err
+	}
+	if festivity != nil && festivity.PreparerID == victorID {
+		return AssetRecipientForPlan(ctx, q, festivity)
+	}
+	if result == makeOutcome {
+		return AssetRecipientForPlan(ctx, q, duel)
+	}
+	return victorID, nil
 }
 
 // pduelClaimLine words a settled claim. The duel's victor and the player who takes

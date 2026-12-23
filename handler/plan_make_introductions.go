@@ -434,8 +434,8 @@ func introductionsArrivalHandler(deps *PlanDeps) http.HandlerFunc {
 		}
 		ctx := r.Context()
 
-		// Who stands in and who receives come from a Make Demands, which resolves before the plan it
-		// targets, so neither can change while this plan resolves: read once, here, and passed down.
+		// Who stands in comes from a Make Demands, which resolves before the plan it targets, so it
+		// can't change while this plan resolves: read once, here, and passed down.
 		_, winners, err := DemandWinnersForTargetPlan(ctx, deps.Q, plan)
 		if err != nil {
 			respondReadFailed(ctx, w, "the Make Demands against this plan", err)
@@ -446,7 +446,6 @@ func introductionsArrivalHandler(deps *PlanDeps) http.HandlerFunc {
 			respondErr(w, http.StatusForbidden, notResolutionActorMsg)
 			return
 		}
-		arrival.recipient = assetRecipient(plan, winners)
 
 		var body struct {
 			DraftID    string `json:"draft_id"`
@@ -505,8 +504,6 @@ type miArrival struct {
 	actorID                   int64
 	// standIn is the perform_steps winner against this plan, 0 for none.
 	standIn int64
-	// recipient is whose retinue the peer joins.
-	recipient int64
 }
 
 // miArriveLocked is the arrival's move, run by lockAndUpdatePlan on the locked plan: check on the
@@ -528,11 +525,16 @@ func miArriveLocked(
 		return 0, httpErr(http.StatusConflict, "that peer has already arrived")
 	}
 
+	// Whose retinue the peer joins, read in the move's own transaction.
+	recipient, err := AssetRecipientForPlan(ctx, tx.Q, plan)
+	if err != nil {
+		return 0, fmt.Errorf("resolve asset recipient: %w", err)
+	}
 	arriving := *draft
 	arriving.Name = cmp.Or(req.name, arriving.Name)
 	arriving.Marginalia = req.marginalia
 	credit := miCredit(plan, arriving.CreatorID, req.standIn, req.actorID)
-	asset, _, err := materializeDraftPeer(ctx, tx.Q, tx.Manager, plan.GameID, arriving, req.recipient, credit)
+	asset, _, err := materializeDraftPeer(ctx, tx.Q, tx.Manager, plan.GameID, arriving, recipient, credit)
 	if err != nil {
 		return 0, fmt.Errorf("could not bring the newcomer to court: %w", err)
 	}
