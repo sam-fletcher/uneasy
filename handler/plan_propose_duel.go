@@ -353,14 +353,15 @@ func (pduelHandler) ApplyChoice(
 	}
 
 	// Determine victor/loser: make → preparer wins (takes from target);
-	// mar → target wins (takes from preparer).
-	var winnerID, loserID int64
+	// mar → target wins (takes from preparer). The victor's takings go to takerID,
+	// who is someone else under a Make Demands keep_assets winner.
+	var winnerID, takerID, loserID int64
 	if result == makeOutcome {
 		recipient, err := AssetRecipientForPlan(ctx, deps.Q, plan)
 		if err != nil {
 			return fmt.Errorf("resolve asset recipient: %w", err)
 		}
-		winnerID = recipient
+		winnerID, takerID = plan.PreparerID, recipient
 		if plan.TargetPlayerID != nil {
 			loserID = *plan.TargetPlayerID
 		}
@@ -368,7 +369,7 @@ func (pduelHandler) ApplyChoice(
 		if plan.TargetPlayerID == nil {
 			return errors.New("propose_duel plan has no target player")
 		}
-		winnerID = *plan.TargetPlayerID
+		winnerID, takerID = *plan.TargetPlayerID, *plan.TargetPlayerID
 		loserID = plan.PreparerID
 	}
 
@@ -448,7 +449,7 @@ func (pduelHandler) ApplyChoice(
 	taken := 0
 	takenNames := make([]string, 0, len(claim))
 	for _, assetID := range claim {
-		a, err := takeAssetEffect(ctx, deps.Q, deps.Manager, plan.GameID, assetID, loserID, winnerID)
+		a, err := takeAssetEffect(ctx, deps.Q, deps.Manager, plan.GameID, assetID, loserID, takerID)
 		if err != nil {
 			return fmt.Errorf("transfer asset %d: %w", assetID, err)
 		}
@@ -477,12 +478,33 @@ func (pduelHandler) ApplyChoice(
 		resData.EnsureDuel().Phase = duelPhaseDone
 		return nil
 	}
-	pduelLog(ctx, deps, plan, model.SeverityImportant, fmt.Sprintf(
-		"%s won the duel and took %d staked %s from %s%s; all staked assets are leveraged.",
-		winnerName, taken, assetWord, loserName, claimed))
+	pduelLog(ctx, deps, plan, model.SeverityImportant, pduelClaimLine(
+		winnerName, playerDisplayName(ctx, deps.Q, takerID), loserName,
+		takerID == winnerID, takerID == loserID,
+		fmt.Sprintf("%d staked %s", taken, assetWord), claimed))
 
 	resData.EnsureDuel().Phase = duelPhaseDone
 	return nil
+}
+
+// pduelClaimLine words a settled claim. The duel's victor and the player who takes
+// the stakes differ under a Make Demands keep_assets winner, who won no duel; when
+// that winner is the loser, the claimed stakes are their own and go nowhere.
+// stakes is the count with its noun, claimed the colon and the asset names.
+func pduelClaimLine(
+	victor, taker, loser string, victorTakes, takerIsLoser bool, stakes, claimed string,
+) string {
+	switch {
+	case victorTakes:
+		return fmt.Sprintf("%s won the duel and took %s from %s%s; all staked assets are leveraged.",
+			victor, stakes, loser, claimed)
+	case takerIsLoser:
+		return fmt.Sprintf("%s won the duel; %s keeps the %s claimed%s; all staked assets are leveraged.",
+			victor, taker, stakes, claimed)
+	default:
+		return fmt.Sprintf("%s won the duel; %s takes %s from %s%s; all staked assets are leveraged.",
+			victor, taker, stakes, loser, claimed)
+	}
 }
 
 // pduelResolveClaim decides which of the loser's staked assets the make's preparer takes.
