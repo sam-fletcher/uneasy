@@ -66,13 +66,21 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   is the opening mark's measured width. A picked @name is plain text in the box and
   becomes its id token only on send (`chatMentions.ts`); the feed draws a token as the
   current name (`MentionedText`), never as HTML.
-- **A message has a sheet, and your latest can be edited in place** (owner, 2026-12-05).
+- **A message has a sheet, and your own can be edited in place and deleted** (owner, 2026-12-05 and 2026-12-23).
   A long-press (about 500ms, still within 10px; touch and pen only) on a player message
   opens `chat/MessageSheet`, the house sheet (`RetinueSheet`); a mouse and a keyboard reach
   the same sheet by the "⋯" in the message's time chip (its 44px tap area reaches up from the
   chip), seen on hover or keyboard focus and never on a touch screen. Its title is "Your message · 9:40" or the speaker's
-  name, then the message as drawn, then Edit (your own latest only), Copy text and Unread
-  from here, each a 44px row. `-webkit-touch-callout: none` stops the browser's own menu,
+  name, then the message as drawn, then Edit, Copy text, Unread from here and Delete, each a
+  44px row. Edit and Delete are on your own messages while the rules allow (`messageRights` in
+  `lib/chatEdit`, offering what the server will accept): both until the next row begins, and
+  after that Edit on your latest only. When one is missing from your own message a faint line
+  under the rows says why, in the refusal's words: a new row has started, or, for a message
+  from before windows were recorded, that it is from before this could be done. In a history
+  slice, which may not hold your latest, the line is only ever about deleting, which is always
+  true there. **Delete asks
+  once, inside the sheet:** the rows give way to a question and a `.step-actions` row, Delete
+  and Cancel. `-webkit-touch-callout: none` stops the browser's own menu,
   text selection is off only while a touch is held (`data-pressing`), and the tap that
   ends a long-press is swallowed so it can't also toggle the time (`lib/longPress.ts`).
   **Editing happens on the message**: it becomes the box's own field (`chat/ComposerField`,
@@ -85,6 +93,12 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   they were, a jump from the Public Record, or leaving the pane (the Chat tab's `visible`
   going false). The app's own scrolls (following a new post, a send, loading older posts)
   move the reference point by what they scroll, so a new message never ends it.
+- **A deleted message is one faint line, "alice deleted a message"** (owner, 2026-12-23), at
+  `--text-label`: no byline or persona, no "(edited)", no "mentions you", no time chip and no
+  sheet, and "Hide edits" never hides it. It ends a speaker's run, so the next message shows who
+  spoke. It is not news: not unread, not counted in "N new below" or a scene's "N messages". A
+  sheet or an edit open on a message deleted from another tab closes, and the saved words go. ↑
+  in an empty box does nothing when your newest message is deleted.
 - **The blue dot on Chat clears once the new messages have been on screen.** Opening
   the chat with unread lands on the "N new" divider (a quarter of the way down), not
   at the bottom, so the reader starts where the new messages start. The
