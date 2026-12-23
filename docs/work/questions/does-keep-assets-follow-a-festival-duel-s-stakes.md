@@ -10,6 +10,9 @@ stakes the host wins go to the host, not to the festivity's keep-assets winner
 not a ruling). The red demand hand is therefore not drawn on that make: a hand promises the asset goes to the
 keeper, and here it does not.
 
+A guest can also challenge the host, so a yes has to cover stakes the host wins as the challenged, not only as the
+challenger. The book's wording for this draw (p.46) covers assets gained as a result of the plan.
+
 Should the stakes a host wins in a duel at the event be the festivity's "host gains", and go to the keeper? If yes,
 the server must carry the demand onto the nested duel, and the hand goes on that pick (`host_festivity/make/challenge_duel`
 in `assetGains.ts`).

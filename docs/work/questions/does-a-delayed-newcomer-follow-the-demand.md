@@ -10,5 +10,8 @@ late arrival has no demand and the peer joins the preparer's retinue, not the ke
 traveller's own plan does redirect it. The red demand hand is not drawn on the "Delayed" fate, since a hand
 promises the keeper receives the asset.
 
+A traveller due past the last row never arrives at all. The book's wording for this draw (p.46) covers assets gained
+as a result of the plan.
+
 Should the keep-assets winner of the original demand receive a peer who is delayed? If yes, the delayed plan must
 inherit the demand's keep-assets, and the hand goes on the "Delayed" fate (`make_introductions/mar/delayed`).
