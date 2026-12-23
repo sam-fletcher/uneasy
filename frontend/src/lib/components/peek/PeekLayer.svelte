@@ -23,6 +23,8 @@
 	import RecordCard from './RecordCard.svelte';
 	import TrackCard from './TrackCard.svelte';
 	import PlanCard from './PlanCard.svelte';
+	import DemandCard from './DemandCard.svelte';
+	import { demandLineFacts } from '#lib/components/plans/demand/demandLine.js';
 	import { PLAN_SHORT } from '#lib/components/plans/shared.js';
 	import { TRACK_LABEL } from '#lib/planRows.js';
 
@@ -52,7 +54,15 @@
 	const track = $derived(open?.kind === 'track' ? open.track : undefined);
 	/** The plan whose summary the open card is: it needs none of the table's data either. */
 	const plan = $derived(open?.kind === 'plan' ? open.planType : undefined);
-	const shown = $derived(asset != null || record != null || track != null || plan != null);
+	/** The demand the open card shows, read live from the table's plans: the plan it is on and its four
+	 *  draws. Gone (the plan, or the demand against it), the card closes. */
+	const demand = $derived.by(() => {
+		if (open?.kind !== 'demand') return undefined;
+		const id = open.planID;
+		const target = data?.plans().find((p) => p.id === id);
+		return target ? (demandLineFacts(target, data?.plans() ?? []) ?? undefined) : undefined;
+	});
+	const shown = $derived(asset != null || record != null || track != null || plan != null || demand != null);
 	const owner = $derived(asset ? (data?.players().find((p) => p.id === asset.owner_id) ?? null) : null);
 	const secrets = $derived(
 		asset && counts
@@ -134,6 +144,7 @@
 		void record?.rumors().length;
 		void record?.truths().length;
 		void record?.toneTopics().map((t) => t.status);
+		void demand?.rows.map((r) => r.holderID);
 		// Untracked: measuring reads and writes where the card is, and must not re-run itself.
 		untrack(measure);
 		const sizes = new ResizeObserver(() => measure());
@@ -143,6 +154,7 @@
 
 	$effect(() => {
 		if (open?.kind === 'asset' && !asset) closePeek();
+		if (open?.kind === 'demand' && !demand) closePeek();
 	});
 
 	dismissOnBack(() => shown, closePeek);
@@ -170,7 +182,7 @@
 		if (
 			!target ||
 			pop?.contains(target) ||
-			target.closest('[data-asset-peek], [data-record-peek], [data-track-peek], [data-plan-peek]')
+			target.closest('[data-asset-peek], [data-record-peek], [data-track-peek], [data-plan-peek], [data-demand-peek]')
 		)
 			return;
 		const onScrim = target === scrim?.();
@@ -252,7 +264,13 @@
 			class:placed={current != null}
 			role="group"
 			aria-label={asset?.name ??
-				(plan ? PLAN_SHORT[plan] : track ? `${TRACK_LABEL[track]} plans` : 'Laws, rumors and tones')}
+				(plan
+					? PLAN_SHORT[plan]
+					: track
+						? `${TRACK_LABEL[track]} plans`
+						: demand
+							? `${data?.players().find((p) => p.id === demand.demanderID)?.display_name ?? 'the Make Demands winner'}’s demand`
+							: 'Laws, rumors and tones')}
 			tabindex="-1"
 			onmousedown={(e) => {
 				if (isTextEntryTarget(document.activeElement)) e.preventDefault();
@@ -282,6 +300,8 @@
 				<TrackCard {track} maxHeight={current?.maxHeight ?? null} />
 			{:else if plan}
 				<PlanCard planType={plan} maxHeight={current?.maxHeight ?? null} />
+			{:else if demand}
+				<DemandCard facts={demand} players={data?.players() ?? []} maxHeight={current?.maxHeight ?? null} />
 			{/if}
 		</div>
 	{/key}

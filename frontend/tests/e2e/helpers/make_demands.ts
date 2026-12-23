@@ -19,7 +19,7 @@ import { playTurnScene } from './turn_scene';
 export const PLAYERS = ['alice', 'bob', 'carol'] as const;
 export type Name = (typeof PLAYERS)[number];
 export type DemandOption = 'control_leverage' | 'keep_or_change_target' | 'keep_assets' | 'perform_steps';
-export type TargetKind = 'seek_answers' | 'spread_rumors' | 'propose_duel';
+export type TargetKind = 'seek_answers' | 'spread_rumors' | 'propose_duel' | 'make_introductions';
 
 export interface MDFixture {
 	gameID: number;
@@ -36,6 +36,8 @@ export interface Opts {
 	target?: TargetKind;
 	/** Power track, player index at rank k+1 (default alice first). */
 	power?: number[];
+	/** Whose asset a `spread_rumors` target names (default bob, the demander). */
+	rumorOn?: Name;
 }
 
 const disposables: { dispose(): Promise<void> }[] = [];
@@ -96,15 +98,17 @@ export async function seedMD(opts: Opts = {}): Promise<MDFixture> {
 			: target === 'spread_rumors'
 				? {
 						plan_type: 'spread_rumors',
-						target_asset_id: await assetOf(api.alice, gameID, ids.bob),
+						target_asset_id: await assetOf(api.alice, gameID, ids[opts.rumorOn ?? 'bob']),
 						preparation_notes: 'Something about the Duchess and her wine.',
 					}
-				: {
-						plan_type: 'propose_duel',
-						target_player_id: ids.carol,
-						duel_type: 'arms',
-						preparation_notes: 'On the green at dawn.',
-					};
+				: target === 'make_introductions'
+					? { plan_type: 'make_introductions', peer_count: 2, preparation_notes: 'Two useful people.' }
+					: {
+							plan_type: 'propose_duel',
+							target_player_id: ids.carol,
+							duel_type: 'arms',
+							preparation_notes: 'On the green at dawn.',
+						};
 	await playTurnScene(api.alice, gameID);
 	const targetID: number = (await call(api.alice, 'post', `/api/tables/${gameID}/prepare-plan`, body)).plan.id;
 	const { plans } = await call(api.alice, 'get', `/api/tables/${gameID}/plans`);

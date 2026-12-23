@@ -10,6 +10,7 @@
 	import { introductionsMar, type Plan } from '#lib/api/index.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import AssetCreationForm from '../../AssetCreationForm.svelte';
+	import DemandHandBeside from '../demand/DemandHandBeside.svelte';
 	import SuggestionPicker from '../../SuggestionPicker.svelte';
 	import PlayerChips from '../PlayerChips.svelte';
 	import NewcomerMarHint from '../NewcomerMarHint.svelte';
@@ -143,13 +144,28 @@
 			<!-- Owner ruling 2026-12-03 (Make Introductions): a fate already given is greyed,
 			     with its reason naming the peer who received it. Not struck through: that
 			     means destroyed or cancelled in this app. -->
-			<Chip
-				selected={marOutcome === opt.key}
-				aria-disabled={used ? true : undefined}
-				onclick={() => pickOutcome(opt.key)}
-			>
-				{used && receiver ? `${opt.label} · ${receiver}` : opt.label}
-			</Chip>
+			{#snippet fate()}
+				<Chip
+					selected={marOutcome === opt.key}
+					aria-disabled={used ? true : undefined}
+					onclick={() => pickOutcome(opt.key)}
+				>
+					{used && receiver ? `${opt.label} · ${receiver}` : opt.label}
+				</Chip>
+			{/snippet}
+			<!-- The fates that bring the newcomer to the preparer's retinue now. "Delayed" brings them later, on a
+			     plan the demand does not reach yet (assetGains.ts). -->
+			{#if opt.key === 'broken_arrival'}
+				<DemandHandBeside {plan} plans={ctx.plans} {players} gain="make_introductions/mar/broken_arrival">
+					{@render fate()}
+				</DemandHandBeside>
+			{:else if opt.key === 'broken_journey'}
+				<DemandHandBeside {plan} plans={ctx.plans} {players} gain="make_introductions/mar/broken_journey">
+					{@render fate()}
+				</DemandHandBeside>
+			{:else}
+				{@render fate()}
+			{/if}
 		{/each}
 	</div>
 	{#if usedNotice}

@@ -57,6 +57,7 @@ const challengePicker = (amHost: boolean, availability: FestRes['availability'])
 	return render(HostChoosing, {
 		props: {
 			plan,
+			plans: [],
 			fest: fest(availability),
 			players,
 			assets: [],

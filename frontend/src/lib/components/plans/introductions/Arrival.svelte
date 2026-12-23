@@ -9,6 +9,7 @@
 <script lang="ts">
 	import { introductionsArrival, type Plan } from '#lib/api/index.js';
 	import AssetCreationForm from '../../AssetCreationForm.svelte';
+	import DemandHandBeside from '../demand/DemandHandBeside.svelte';
 	import type { PlanContext } from '../types';
 	import type { IntroductionsScene } from './shared';
 	import { useSavedPlanText } from '#lib/savedText.svelte.js';
@@ -70,16 +71,24 @@
 
 {#if arrivingDraft}
 	<div class="plan-form">
-		<p class="ft-prompt">
-			<!-- The sentence is the owner's ruling for both arrivals (DECISIONS, "Assets: the
+		<!-- A make's peers have no pick to put the demand hand beside (they arrive by themselves), so it sits
+		     on the arrival step. A delayed arrival is its own plan: it gets a hand only if a demand is made on that
+		     plan. -->
+		{#snippet prompt()}
+			<p class="ft-prompt">
+				<!-- The sentence is the owner's ruling for both arrivals (DECISIONS, "Assets: the
 			     creation form": the name comes from the pre-roll, so the sentence drops it). The
 			     count and the last-arrival note are the make step's; a delayed peer has neither. -->
-			Describe each newcomer — every one needs a marginalia.
-			{#if !delayed}
-				{#if scene.arrivalsOwed > 1}<span class="muted">({scene.arrivalsOwed} left)</span>{/if}
-				{#if scene.arrivalsOwed === 1}<span class="muted">The last arrival ends the plan.</span>{/if}
-			{/if}
-		</p>
+				Describe each newcomer — every one needs a marginalia.
+				{#if !delayed}
+					{#if scene.arrivalsOwed > 1}<span class="muted">({scene.arrivalsOwed} left)</span>{/if}
+					{#if scene.arrivalsOwed === 1}<span class="muted">The last arrival ends the plan.</span>{/if}
+				{/if}
+			</p>
+		{/snippet}
+		<DemandHandBeside {plan} plans={ctx.plans} players={ctx.players} gain="make_introductions/make/peers_arrive">
+			{@render prompt()}
+		</DemandHandBeside>
 		<AssetCreationForm
 			{gameID}
 			assetType="peer"

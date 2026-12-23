@@ -20,6 +20,7 @@
 	import { SECRET_READ_EVENTS } from '#lib/ws.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import CardPicker from '../CardPicker.svelte';
+	import DemandHandBeside from '../demand/DemandHandBeside.svelte';
 	import BreakPicker from '../BreakPicker.svelte';
 	import { ownerIntactAssets } from '../shared';
 	import type { PlanContext } from '../types';
@@ -255,16 +256,27 @@
 		<FormField label="Pick one">
 			<div class="chip-row">
 				{#each SHARE_OPTIONS as opt (opt.key)}
-					<Chip
-						selected={shareChoiceKey === opt.key}
-						onclick={() => {
-							shareChoiceKey = shareChoiceKey === opt.key ? null : opt.key;
-							shareAssetID = null;
-							shareMargID = null;
-						}}
-					>
-						{opt.label}
-					</Chip>
+					{#snippet shareChip()}
+						<Chip
+							selected={shareChoiceKey === opt.key}
+							onclick={() => {
+								shareChoiceKey = shareChoiceKey === opt.key ? null : opt.key;
+								shareAssetID = null;
+								shareMargID = null;
+							}}
+						>
+							{opt.label}
+						</Chip>
+					{/snippet}
+					<!-- The gift is the preparer's gain only when the pick is made for the preparer's seat: the
+					     partner's own pick gives the partner the gift, and a look is a secret, not an asset. -->
+					{#if opt.key === 'take_gift' && activeShareSeat === plan.preparer_id}
+						<DemandHandBeside {plan} plans={ctx.plans} {players} gain="clandestinely_liaise/share/take_gift">
+							{@render shareChip()}
+						</DemandHandBeside>
+					{:else}
+						{@render shareChip()}
+					{/if}
 				{/each}
 			</div>
 			{#if shareChoiceKey}

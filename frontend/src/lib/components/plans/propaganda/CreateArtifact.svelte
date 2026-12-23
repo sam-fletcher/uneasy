@@ -15,6 +15,7 @@
 	import { LAST_STEP_TEXT, type PropagandaScene } from './shared';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import { planActors } from '../shared';
+	import DemandHandBeside from '../demand/DemandHandBeside.svelte';
 	import { sendingAll, useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
@@ -71,9 +72,13 @@
 
 <div class="plan-form">
 	<!-- The message is the preparer's; the stand-in who writes this form for them is not its author. -->
-	<p class="choices-header">
-		{#if scene.isPreparer}Your{:else}<PlayerName {players} id={plan.preparer_id} />'s{/if} message sets society ablaze
-	</p>
+	<!-- A make has no pick to put the demand hand beside: it applies itself (PickOptions), so the
+	     hand sits on the step that creates the asset. -->
+	<DemandHandBeside {plan} plans={ctx.plans} {players} gain="spread_propaganda/make/create_artifact">
+		<p class="choices-header">
+			{#if scene.isPreparer}Your{:else}<PlayerName {players} id={plan.preparer_id} />'s{/if} message sets society ablaze
+		</p>
+	</DemandHandBeside>
 	<p class="choices-note">
 		Describe the changes that come from this, and create an artifact that embodies the shift in society. The artifact
 		goes to {#if recipientID === ctx.currentPlayerID}you{:else}<PlayerName {players} id={recipientID} />{/if}.

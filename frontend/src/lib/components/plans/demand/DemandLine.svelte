@@ -13,6 +13,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import DemandHandMark from '#lib/components/shared/DemandHandMark.svelte';
 	import FinishedStep from '../shared/FinishedStep.svelte';
+	import DemandRows from './DemandRows.svelte';
 	import { demandLineFacts, type DemandClause } from './demandLine';
 
 	let { plan, plans, players }: { plan: Plan; plans: Plan[]; players: Player[] } = $props();
@@ -37,39 +38,7 @@
 					clause,
 				)}{/each}{/if}
 		{#snippet detail()}
-			<ul class="demand-rows">
-				{#each facts.rows as row (row.clause)}
-					<li>
-						<span class="row-label">{row.label}</span>
-						<span class="row-holder">
-							{#if row.na}N/A{:else}<PlayerName {players} id={row.holderID} />{/if}
-						</span>
-					</li>
-				{/each}
-			</ul>
+			<DemandRows {facts} {players} />
 		{/snippet}
 	</FinishedStep>
 {/if}
-
-<style>
-	.demand-rows {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-		font-size: var(--text-small);
-	}
-	.demand-rows li {
-		display: flex;
-		justify-content: space-between;
-		gap: var(--space-3);
-	}
-	.row-label {
-		color: var(--color-text-secondary);
-	}
-	.row-holder {
-		text-align: right;
-	}
-</style>

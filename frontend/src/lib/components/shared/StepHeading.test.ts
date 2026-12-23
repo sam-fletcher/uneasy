@@ -147,10 +147,68 @@ describe('StepHeading', () => {
 			expect(text(out)).toBe('Your move demanded from ravi · also kit . Aid or interfere');
 		});
 
+		const label = (out: string) => /<h2[^>]*aria-label="([^"]*)"/.exec(out)?.[1];
+
+		it.each([
+			[{ who: [{ player: alice, demandedFrom: ravi }] }, 'Waiting on alice demanded from ravi. Aid or interfere'],
+			[
+				{ who: [{ player: alice, demandedFrom: ravi }, { player: kit }], more: true },
+				'Waiting on alice demanded from ravi, kit and others. Aid or interfere',
+			],
+			[
+				{ who: [{ player: alice, demandedFrom: 'you' }, { player: kit }] },
+				'Waiting on alice demanded from you and kit. Aid or interfere',
+			],
+			[
+				{ yours: true, watching: false, yoursDemandedFrom: ravi, who: [{ player: kit }] },
+				'Your move demanded from ravi also kit. Aid or interfere',
+			],
+		])('with the hand a button, the heading is named by its words alone', (over, name) => {
+			const out = draw({ ...over, demand: { planID: 9, demander: kit } });
+			expect(out).toContain('aria-label="About kit');
+			expect(label(out)).toBe(name);
+		});
+
+		it('leaves a heading with no button to name itself', () => {
+			expect(label(draw({ who: [{ player: alice }] }))).toBeUndefined();
+		});
+
 		it('draws nothing of it for an ordinary name', () => {
 			const out = draw({ who: [{ player: alice }] });
 			expect(out).not.toContain('demanded from');
 			expect(out).not.toContain('demand-hand');
+		});
+
+		describe('its hand', () => {
+			// The hand opens the demand's card: "About <Make Demands winner>'s demand", the winner and not the
+			// keeper or the preparer. With no demand to open, the hand is the plain mark it was.
+			const demand = { planID: 9, demander: alice };
+
+			it('is a button named for the Make Demands winner, on every name it leads', () => {
+				const out = draw({ who: [{ player: alice, demandedFrom: ravi }, { player: kit }], more: true, demand });
+				expect(out.match(/<button[^>]*aria-label="About alice's demand"/g)).toHaveLength(1);
+				expect(out).toContain('data-reads');
+				expect(text(out)).toBe('Waiting on alice demanded from ravi , kit and others . Aid or interfere');
+			});
+
+			it('leads "Your move" too', () => {
+				const out = draw({ yours: true, watching: false, yoursDemandedFrom: ravi, who: [{ player: kit }], demand });
+				expect(out).toContain(`aria-label="About alice's demand"`);
+				expect(text(out)).toBe('Your move demanded from ravi · also kit . Aid or interfere');
+			});
+
+			it('keeps the words as one nowrap piece, with the button inside it', () => {
+				const out = draw({ who: [{ player: alice, demandedFrom: ravi }], demand });
+				expect(out).toMatch(
+					/<span class="who-demanded[^"]*">\s*(?:<!--[^>]*-->\s*)*<button[\s\S]*demanded from[\s\S]*ravi/,
+				);
+			});
+
+			it('is the plain mark with no demand to open, so no button', () => {
+				const out = draw({ who: [{ player: alice, demandedFrom: ravi }] });
+				expect(out).toContain('demand-hand');
+				expect(out).not.toContain('<button');
+			});
 		});
 	});
 });

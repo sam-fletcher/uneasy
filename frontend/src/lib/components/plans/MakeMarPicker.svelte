@@ -15,7 +15,10 @@
 <script lang="ts">
 	import './planPanel.css';
 	import type { Snippet } from 'svelte';
+	import type { Plan, Player } from '#lib/api/index.js';
 	import type { PlanChoiceOption } from './shared';
+	import DemandHandBeside from './demand/DemandHandBeside.svelte';
+	import type { AssetGainKey } from './demand/assetGains';
 	import EndsNote from './shared/EndsNote.svelte';
 	import OptionCard from '#lib/components/shared/OptionCard.svelte';
 
@@ -39,6 +42,19 @@
 		lockReason?: (key: string) => string | undefined;
 		/** Shown under the submit button when applying the current picks ends the plan. */
 		endsText?: string | null;
+		/**
+		 * The red demand hand (demand/DemandHand.svelte): `optionGain` names, per option key, the
+		 * assetGains.ts entry that says picking it gives the preparer an asset; `stepGain` is the entry for
+		 * a gain that comes from the step and not from one option (one hand, on the "Make options" line).
+		 * Absent, or with no demand to show, the picker is exactly as it was.
+		 */
+		demand?: {
+			plan: Plan;
+			plans: Plan[];
+			players: Player[];
+			optionGain?: (key: string) => AssetGainKey | undefined;
+			stepGain?: AssetGainKey;
+		};
 	}
 
 	let {
@@ -53,6 +69,7 @@
 		disabledKeys = [],
 		lockReason,
 		endsText = null,
+		demand,
 	}: Props = $props();
 
 	const nothingSelected = $derived(selected.length === 0);
@@ -62,9 +79,18 @@
 
 {#snippet picker()}
 	<div class="choices-section">
-		<p class="choices-header">
-			<span class="outcome-{outcome}">{outcome === 'make' ? 'Make' : 'Mar'}</span> options
-		</p>
+		{#snippet heading()}
+			<p class="choices-header">
+				<span class="outcome-{outcome}">{outcome === 'make' ? 'Make' : 'Mar'}</span> options
+			</p>
+		{/snippet}
+		{#if demand?.stepGain}
+			<DemandHandBeside plan={demand.plan} plans={demand.plans} players={demand.players} gain={demand.stepGain}>
+				{@render heading()}
+			</DemandHandBeside>
+		{:else}
+			{@render heading()}
+		{/if}
 
 		{#if header}{@render header()}{/if}
 
@@ -73,15 +99,25 @@
 			<div class="option-list">
 				{#each options as opt (opt.key)}
 					{@const isLocked = disabledKeys.includes(opt.key)}
-					<OptionCard
-						title={opt.label}
-						badge={opt.level != null ? `${sign}${opt.level}` : undefined}
-						description={opt.desc || undefined}
-						reason={isLocked ? lockReason?.(opt.key) : undefined}
-						selected={selected.includes(opt.key)}
-						disabled={isLocked}
-						onclick={() => onToggle(opt.key)}
-					/>
+					{#snippet card()}
+						<OptionCard
+							title={opt.label}
+							badge={opt.level != null ? `${sign}${opt.level}` : undefined}
+							description={opt.desc || undefined}
+							reason={isLocked ? lockReason?.(opt.key) : undefined}
+							selected={selected.includes(opt.key)}
+							disabled={isLocked}
+							onclick={() => onToggle(opt.key)}
+						/>
+					{/snippet}
+					{@const gain = demand?.optionGain?.(opt.key)}
+					{#if demand && gain}
+						<DemandHandBeside plan={demand.plan} plans={demand.plans} players={demand.players} {gain}>
+							{@render card()}
+						</DemandHandBeside>
+					{:else}
+						{@render card()}
+					{/if}
 				{/each}
 			</div>
 		{/if}

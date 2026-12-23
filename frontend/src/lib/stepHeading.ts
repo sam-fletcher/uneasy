@@ -40,6 +40,9 @@ export interface StepHeading {
 	 *  red "demanded from you / ravi" after "Your move". The server says who acts under a demand
 	 *  (`RowState.demanded_player_ids`); this only carries it. */
 	yoursDemandedFrom?: DemandedFrom;
+	/** With any red "demanded from" words: the plan the demand is on and the Make Demands winner whose
+	 *  demand it is, so the hand in front of the words can open its card ("About sol's demand"). */
+	demand?: { planID: number; demander: Player };
 	/** The viewer is not, and the game waits on a player: so what they see of the open
 	 *  step is a copy of that player's screen, drawn faded (`data-watching`, app.css).
 	 *  It is derived from the same waitees as `yours` and the who-line, so the grey and
@@ -89,6 +92,23 @@ export function whileYouWaitHeading(label: string): StepHeading {
 		more: false,
 		whileYouWait: true,
 	};
+}
+
+/** The heading as one sentence, for a heading whose own content holds a button (the demand's hand): the
+ *  words StepHeading.svelte draws, without the button or the decorative "·". Only the who-lines that can
+ *  carry "demanded from" are worded here: "Your move" and "Waiting on". */
+export function headingName(h: StepHeading): string {
+	const from = (d: DemandedFrom | undefined) =>
+		d == null ? '' : ` demanded from ${d === 'you' ? 'you' : d.display_name}`;
+	const names = h.who.map((part, i) => {
+		const word = 'player' in part ? part.player.display_name + from(part.demandedFrom) : part.text;
+		if (i < h.who.length - 1) return word + (i + 2 === h.who.length && !h.more ? ' and' : ',');
+		return word + (h.more ? ' and others' : '');
+	});
+	const who = h.yours
+		? ['Your move' + from(h.yoursDemandedFrom), ...(names.length ? ['also', ...names] : [])]
+		: ['Waiting on', ...names];
+	return h.label ? `${who.join(' ')}. ${h.label}` : who.join(' ');
 }
 
 function demandedFromFor(id: number | undefined, viewerID: number | null, players: Player[]): DemandedFrom | null {
@@ -172,5 +192,16 @@ export function stepHeading(
 	const mine = waitees.find((w) => w.kind === 'player' && w.playerID === currentPlayerID);
 	const yoursDemandedFrom =
 		mine?.kind === 'player' ? demandedFromFor(mine.demandedFrom, currentPlayerID, players) : null;
-	return { label, yours, watching, copyOf, who, more, ...(yoursDemandedFrom ? { yoursDemandedFrom } : {}) };
+	const demander = state.demand ? players.find((x) => x.id === state.demand!.demanderID) : undefined;
+	const anyDemanded = yoursDemandedFrom != null || who.some((w) => 'demandedFrom' in w && w.demandedFrom);
+	return {
+		label,
+		yours,
+		watching,
+		copyOf,
+		who,
+		more,
+		...(yoursDemandedFrom ? { yoursDemandedFrom } : {}),
+		...(state.demand && demander && anyDemanded ? { demand: { planID: state.demand.planID, demander } } : {}),
+	};
 }

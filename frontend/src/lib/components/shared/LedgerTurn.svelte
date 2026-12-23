@@ -8,7 +8,7 @@
   `words` is what the line reads as: a new `value` with the same words is redrawn in place.
   A newly mounted line arrives still. When it turns, and whether it turns at all, is
   lib/motion/turn.ts's call. The leaving layer is hidden from a screen reader, which gets no
-  motion.
+  motion, and `inert`: nothing on a line that is going can be focused or pressed.
 -->
 <script lang="ts" generics="T">
 	import { onDestroy, untrack, type Snippet } from 'svelte';
@@ -43,7 +43,7 @@
 <!-- No whitespace between the tags: the line's text is read exactly (by a screen reader, and by
      tests that anchor on its first word). -->
 <span class="turn" class:turning={frame.leaving !== null}>
-	{#if frame.leaving !== null}<span class="layer leaving" aria-hidden="true">
+	{#if frame.leaving !== null}<span class="layer leaving" aria-hidden="true" inert>
 			{@render children(frame.leaving)}
 		</span>{/if}<span class="layer current">{@render children(frame.current)}</span>
 </span>

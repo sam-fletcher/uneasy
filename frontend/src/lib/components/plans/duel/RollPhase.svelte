@@ -49,6 +49,7 @@
 	import '#lib/components/shared/actionButton.css';
 	import { makeChoice, type Asset, type DiceRoll, type DuelStake, type Plan, type Player } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
+	import DemandHandBeside from '../demand/DemandHandBeside.svelte';
 	import { planActors } from '../shared';
 	import type { DuelRes } from './shared';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
@@ -160,18 +161,29 @@
      for the roll itself and no sentence about the dice feeding it. -->
 {#if rollOutcome != null && !choicesApplied}
 	<div class="choices-section">
-		<p class="choices-note">
-			{#if marMayBeSpared}
-				<PlayerName {players} id={winnerID} /> may take {effectiveTake}
-				{effectiveTake === 1 ? 'staked asset' : 'staked assets'} from
-				<PlayerName {players} id={loserID} />, or spare them.
-			{:else}
-				<PlayerName {players} id={winnerID} /> takes {effectiveTake}
-				{effectiveTake === 1 ? 'staked asset' : 'staked assets'} from
-				<PlayerName {players} id={loserID} />.
-			{/if}
-			Afterwards, every staked asset on both sides is leveraged.
-		</p>
+		{#snippet claimNote()}
+			<p class="choices-note">
+				{#if marMayBeSpared}
+					<PlayerName {players} id={winnerID} /> may take {effectiveTake}
+					{effectiveTake === 1 ? 'staked asset' : 'staked assets'} from
+					<PlayerName {players} id={loserID} />, or spare them.
+				{:else}
+					<PlayerName {players} id={winnerID} /> takes {effectiveTake}
+					{effectiveTake === 1 ? 'staked asset' : 'staked assets'} from
+					<PlayerName {players} id={loserID} />.
+				{/if}
+				Afterwards, every staked asset on both sides is leveraged.
+			</p>
+		{/snippet}
+		<!-- One hand for the step, not one per staked card: on a make the preparer's side takes the
+		     staked assets, and the keeper takes them. On a mar the opponent takes from the preparer. -->
+		{#if rollOutcome === 'make'}
+			<DemandHandBeside {plan} {plans} {players} gain="propose_duel/step/claim">
+				{@render claimNote()}
+			</DemandHandBeside>
+		{:else}
+			{@render claimNote()}
+		{/if}
 		{#if !needsDecision}
 			<p class="choices-note muted">
 				{effectiveTake === 0 ? 'Nothing to take — settling the duel.' : 'Nothing to choose — settling the duel.'}
