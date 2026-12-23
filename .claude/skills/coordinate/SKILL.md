@@ -125,14 +125,17 @@ design PR.
 - **Run in parallel only on disjoint files.** A pass that touches most of the
   plan files runs alone.
 - **Pass the model and the effort in every call**, never rely on what the
-  session inherits:
+  session inherits. The table names families. Where a tool takes an alias
+  (`opus`), pass that. Where it takes a full id (`start_session`), use the
+  family's newest release that your system prompt or the owner names, not an
+  id copied from an earlier call:
 
   | Work | Model | Effort |
   |---|---|---|
-  | Design board, coordination, analysis | Opus 5.5 | high (board); medium–extra-high by task |
-  | PR reviewer | Opus 5.5 | medium (`review-pr` says how many) |
-  | **Open** work: a cause still to find, a ruling applied to a case it doesn't name, a choice of design, a change across a seam where the recurring bug shapes live | Sonnet 5.5 | high or extra-high (below) |
-  | **Settled** work: the brief names the files, the change and done-when, and leaves no decision open | Haiku 5.5 | high only |
+  | Design board, coordination, analysis | Opus | high (board); medium–extra-high by task |
+  | PR reviewer | Opus | medium (`review-pr` says how many) |
+  | **Open** work: a cause still to find, a ruling applied to a case it doesn't name, a choice of design, a change across a seam where the recurring bug shapes live | Sonnet | high or extra-high (below) |
+  | **Settled** work: the brief names the files, the change and done-when, and leaves no decision open | Haiku | high only |
 
   **Never Haiku, however settled:**
   - concurrency whose mechanism the brief leaves open (lock mode,
@@ -306,7 +309,7 @@ session only checks the ones it's told about:
   each branch stands. Look at the conflicting hunks first (`git merge-tree`
   or a trial rebase).
   - **Easy** (tracker files, imports, hunks that don't overlap in
-    meaning): a Haiku 5.5 subagent at high effort, working in that PR's own
+    meaning): a Haiku subagent at high effort, working in that PR's own
     worktree so the session's branch moves too. It rebases onto `origin/main`,
     resolves, runs `make check-fast` and force-pushes, only while that session
     is idle.
