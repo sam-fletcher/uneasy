@@ -20,12 +20,26 @@
 // goes through closePeek().
 
 import { getContext, setContext, untrack } from 'svelte';
-import type { Asset, Law, Player, PlanType, RankingCategory, Rumor, Secret, ToneTopic, Treaty, Truth } from './api';
+import type {
+	Asset,
+	Law,
+	Plan,
+	Player,
+	PlanType,
+	RankingCategory,
+	Rumor,
+	Secret,
+	ToneTopic,
+	Treaty,
+	Truth,
+} from './api';
 import { isTextEntryTarget } from './sheetEscape';
 
 export interface PeekData {
 	assets: () => Asset[];
 	players: () => Player[];
+	/** Every plan, for the demand card, which reads the demand live. */
+	plans: () => Plan[];
 	/** The secrets this viewer can read (the server sends no others). */
 	secrets: () => Secret[];
 	laws: () => Law[];
@@ -75,12 +89,13 @@ export function useNameInControl(): (() => boolean) | undefined {
 }
 
 /** What the card shows: one asset, the table's laws, rumors and tones, one track's plans, or one
- *  plan's summary. */
+ *  plan's summary, or the Make Demands winner's demand on a plan (the four draws and who holds each). */
 export type PeekSubject =
 	| { kind: 'asset'; assetID: number }
 	| { kind: 'record' }
 	| { kind: 'track'; track: RankingCategory }
-	| { kind: 'plan'; planType: PlanType };
+	| { kind: 'plan'; planType: PlanType }
+	| { kind: 'demand'; planID: number };
 
 export type OpenPeek = PeekSubject & {
 	layer: symbol;

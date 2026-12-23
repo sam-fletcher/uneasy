@@ -263,6 +263,18 @@ describe('stepHeading, a player acting under a demand', () => {
 		expect(h.who).toMatchObject([{ player: { id: 4 } }]);
 	});
 
+	it("carries the Make Demands winner and the plan, so the hand can open that demand's card", () => {
+		const withDemand = { ...demandedSol, demand: { planID: 9, demanderID: 4 } };
+		expect(stepHeading(withDemand, 1, players)!.demand).toMatchObject({ planID: 9, demander: { id: 4 } });
+		expect(stepHeading(withDemand, sol, players)!.demand).toMatchObject({ planID: 9, demander: { id: 4 } });
+	});
+
+	it('carries none when no red words are drawn, or when the demand is not known', () => {
+		const plain = on([sol, 4], 'aid or interfere');
+		expect(stepHeading({ ...plain, demand: { planID: 9, demanderID: 4 } }, 1, players)!.demand).toBeUndefined();
+		expect(stepHeading(demandedSol, 1, players)!.demand).toBeUndefined();
+	});
+
 	it('is absent when nobody acts under a demand', () => {
 		const h = stepHeading(on([sol, 4], 'aid or interfere'), sol, players)!;
 		expect(h.yoursDemandedFrom).toBeUndefined();

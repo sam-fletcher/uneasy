@@ -1,6 +1,7 @@
-// peekAnchor.svelte.ts — what a pressable word that opens a peek does, for the two that are a whole
-// element of their own: a track's heading on the Rankings sheet (TrackPeekLink) and a plan's name
-// in Help (PlanPeekLink). Call it from the component's script, since it reads the sheet's layer
+// peekAnchor.svelte.ts — what a pressable thing that opens a peek does, for the three that are a whole
+// element of their own: a track's heading on the Rankings sheet (TrackPeekLink), a plan's name
+// in Help (PlanPeekLink) and the demand's red hand (DemandHandButton, a real button, which drops
+// the role and tab stop). Call it from the component's script, since it reads the sheet's layer
 // from context. The component keeps its element and its look:
 //
 //     <span bind:this={link.el} class:open={link.expanded} data-x-peek {...link.attrs}>

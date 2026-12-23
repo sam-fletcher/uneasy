@@ -173,6 +173,9 @@ more; `/dev/styleguide` shows every state.
   every phase (Rankings), the asset form's marginalia
   label whatever its words (Assets), an open retinue card's MARGINALIA
   heading (Assets, with the count "1/4" beside it), your own retinue's title (Assets; another player's has none, where it would push their presence onto a second line), and the headings of the Public Record's three tabs, "Events", "Laws" and "Rumors" (`RecordHeading`, 44×44, all three opening Help at its Public Record tab: the owner's choice, 2026-12-15; the words are in one place, as every other small "?" beside a heading opens Help).
+- **The demand's hand** (`DemandHandButton`) follows the same tap-box rule as a help mark (never under 44px
+  wide, 24px tall, covering no other control, never growing its row): 44×44 beside a pick, and a 44×24 box
+  from the glyph's left edge and top at the who-line. It opens a peek card, not Help.
 - **Marks** (`PlayerShape`, `ClockMark`, `BarbuteMark`, `DieMark`, `NewDot`,
   `CornerMark`). One component each, so a mark is drawn once. The clock, barbute
   and die are `LogMark` families that the component wraps. The new dot means "new

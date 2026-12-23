@@ -102,6 +102,15 @@ narration or a scene's record line. `RecordField` places it.
 - **It opens `peek/RecordCard`** in the same `PeekLayer`, placed and closed as an asset's card is, one
   peek at a time across both. Reading it marks nothing as seen.
 
+**A demand's hand** (DECISIONS "A demand on someone else's plan", owner, 2026-12-19): the red hand beside
+a pick that gives the preparer an asset a "keep assets" winner now receives, and the hand in front of the
+who-line's "demanded from" words, open `peek/DemandCard` in the same `PeekLayer`, placed and closed as an
+asset's card is, one peek at a time across all of them. The card is "sol's demand" and the four rows of the
+open finished line (`demand/DemandRows`, one component for both) and no sentence; it reads the table's
+plans live (`PeekData.plans`), so it closes when the plan or its demand is gone, and with the step its hand
+was in. The hand is `shared/DemandHandButton` (`data-demand-peek`, `data-reads`, so a watcher's copy opens
+it too); its accessible name is "About sol's demand", the Make Demands winner's, never the keeper's.
+
 **A track's heading on the Rankings sheet** (DECISIONS "Concepts where they're met", owner,
 2026-12-14): POWER, KNOWLEDGE and ESTEEM over the board's columns press, and open `peek/TrackCard`,
 the four plans that track's rank governs, in the plan sheet's order. Only the sheet's board asks for

@@ -39,7 +39,11 @@ const plan = { id: 9 };
 
 describe('the arrival form', () => {
 	const arrival = (draft: { id: string; name: string }) =>
-		draw(Arrival, { ctx: { gameID: '1' }, plan, scene: { arrivingDraft: draft, arrivalsOwed: 2 } });
+		draw(Arrival, {
+			ctx: { gameID: '1', plans: [], players: [] },
+			plan,
+			scene: { arrivingDraft: draft, arrivalsOwed: 2 },
+		});
 
 	it('names the arriving peer from the pre-roll, with what was typed for them', () => {
 		save('plan:9:arrival:d1:marginalia', 'Owes everyone');
@@ -61,7 +65,7 @@ describe('the arrival form', () => {
 describe('the marginalia a mar owes', () => {
 	const author = (draft: { id: string; name: string }) =>
 		draw(AuthorMarginalia, {
-			ctx: { gameID: '1', players: [] },
+			ctx: { gameID: '1', players: [], plans: [] },
 			plan,
 			draft,
 			scene: { outcomeFor: () => ({ outcome: 'other_retinue' }), unresolvedDrafts: [] },

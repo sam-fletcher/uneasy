@@ -1061,6 +1061,7 @@ describe("the host's Mar card and Make picker, read by a Make Demands stand-in",
 				render(HostChoosing, {
 					props: {
 						plan: hostPlan,
+						plans: [],
 						fest: {
 							guests: [ALICE, BOB, CAROL],
 							outcomes: { [ALICE]: 'host', [BOB]: 'opt_out' },

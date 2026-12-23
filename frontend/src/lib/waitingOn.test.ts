@@ -622,6 +622,48 @@ describe('a player acting under a demand', () => {
 		]);
 	});
 
+	it('names the demand it is under, from the row state and the plans, for the who-line hand', () => {
+		const target = { id: 9, plan_type: 'spread_rumors', preparer_id: 5 };
+		const demand = {
+			id: 20,
+			plan_type: 'make_demands',
+			status: 'resolved',
+			result: 'make',
+			preparer_id: 8,
+			targeted_plan_id: 9,
+		};
+		const out = mainEventWaitingOn(
+			input({
+				rowState: rowState('plan_resolving', {
+					plan_id: 9,
+					acting_player_ids: [8],
+					demanded_player_ids: [8],
+					demanded_from_id: 5,
+				}),
+				plans: [target, demand] as never,
+			}),
+		);
+		expect(out.demand).toEqual({ planID: 9, demanderID: 8 });
+	});
+
+	it('names none when nobody acts under a demand, or the plan is not loaded', () => {
+		const out = mainEventWaitingOn(
+			input({ rowState: rowState('plan_resolving', { plan_id: 9, acting_player_ids: [8] }) }),
+		);
+		expect(out.demand).toBeUndefined();
+		const unloaded = mainEventWaitingOn(
+			input({
+				rowState: rowState('plan_resolving', {
+					plan_id: 9,
+					acting_player_ids: [8],
+					demanded_player_ids: [8],
+					demanded_from_id: 5,
+				}),
+			}),
+		);
+		expect(unloaded.demand).toBeUndefined();
+	});
+
 	it('leaves a row with no demanded players exactly as it was', () => {
 		const out = mainEventWaitingOn(
 			input({ rowState: rowState('plan_resolving', { plan_id: 1, acting_player_ids: [8] }) }),

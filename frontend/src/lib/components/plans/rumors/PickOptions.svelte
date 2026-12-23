@@ -15,6 +15,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { makeChoice, type Plan } from '#lib/api/index.js';
 	import EndsNote from '../shared/EndsNote.svelte';
+	import DemandHandBeside from '../demand/DemandHandBeside.svelte';
 	import Stepper from '../shared/Stepper.svelte';
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import { plainSlots } from '#lib/slotText.js';
@@ -126,21 +127,31 @@
 	{#each scene.options as opt (opt.key)}
 		{@const optDisabled = opt.key === 'take_asset' && takeAssetDenied}
 		{@const atBreakCap = opt.key === 'break_target' && (picks.counts.break_target ?? 0) >= scene.btMarginaliaCap}
-		<Stepper
-			label={plainSlots(optionText(opt), { players, assets: ctx.assets })}
-			count={picks.counts[opt.key] ?? 0}
-			onstep={(d) => bump(opt.key, d)}
-			dimmed={optDisabled}
-			incDisabled={optDisabled || atBreakCap || (requiredPicks != null && picks.total >= requiredPicks)}
-		>
-			<SlotText
-				text={optionText(opt)}
-				{players}
-				assets={ctx.assets}
-			/>{#if optDisabled}{' '}(declined){:else if atBreakCap}<span class="choices-note muted">
-					— no marginalia left
-				</span>{/if}
-		</Stepper>
+		{#snippet row()}
+			<Stepper
+				label={plainSlots(optionText(opt), { players, assets: ctx.assets })}
+				count={picks.counts[opt.key] ?? 0}
+				onstep={(d) => bump(opt.key, d)}
+				dimmed={optDisabled}
+				incDisabled={optDisabled || atBreakCap || (requiredPicks != null && picks.total >= requiredPicks)}
+			>
+				<SlotText
+					text={optionText(opt)}
+					{players}
+					assets={ctx.assets}
+				/>{#if optDisabled}{' '}(declined){:else if atBreakCap}<span class="choices-note muted">
+						— no marginalia left
+					</span>{/if}
+			</Stepper>
+		{/snippet}
+		<!-- Only a make's take is the preparer's gain: on a mar the aggressor takes it. -->
+		{#if opt.key === 'take_asset' && rollOutcome === 'make'}
+			<DemandHandBeside {plan} plans={ctx.plans} {players} gain="spread_rumors/make/take_asset">
+				{@render row()}
+			</DemandHandBeside>
+		{:else}
+			{@render row()}
+		{/if}
 	{/each}
 	<p class="choices-note">
 		Total picks: <strong>{picks.total}</strong>{#if requiredPicks != null}{' '}/ {requiredPicks}{/if}
