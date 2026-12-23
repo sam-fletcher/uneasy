@@ -48,9 +48,11 @@ scene"), so neither draws one.
   - "Reply in chat" shows the chat. It focuses the message box only with a mouse
     (`pointer: fine`), where there is no keyboard to raise and the chat is often already on screen.
 - **The ending is the focus player's**, under their "Reply in chat" (centred). It is headed like
-  "While you wait" (`StepHeading` with `lead`): "When you're satisfied" in the who-line's bright
-  gold over "End the scene". Once everyone else is finished a line names those who pressed ("bob
-  and dan have nothing to add."). Then the label "A summary for the Public Record", a text field
+  "While you wait" (`StepHeading` with `whenSatisfied`): "When you're satisfied" in the who-line's
+  bright gold over "End the scene". On a watcher's copy the line names the focus player instead,
+  "When ◆ alice is satisfied", faint like "Waiting on" and not faded (`data-own`). Once everyone
+  else is finished a line names those who pressed ("bob and dan have nothing to add."). Then the
+  label "A summary for the Public Record", a text field
   "What happened, in a line?" (at least 44px tall, growing as it wraps, at most 75 characters with
   the house `CharCounter`) and End Scene, centred, greyed out until there is text. It is filled
   once everyone else is finished and it is the focus player's move. The Public Record shows the
@@ -68,8 +70,9 @@ scene"), so neither draws one.
   server says yes, and a refusal shows as the chat's error line.
 - **Watchers see the focus player's screen, in the faded copy.** A watcher of a started scene is
   anyone with no character in it while none is free. Their copy is always the focus player's,
-  whoever the game is waiting on: the same pieces in the same words, with the Public Record field
-  empty and disabled and the buttons doing nothing (the card disclosures still open). The setup
+  whoever the game is waiting on: the same pieces in the same words (except the line over "End the
+  scene", which names them), with the Public Record field empty and disabled and the buttons doing
+  nothing (the card disclosures still open). The setup
   form mirrors the focus player's
   draft, its controls drawn as the focus player sees them and dimmed only by the copy's fade,
   with `copyGuard` stopping a tap (see [Colour](../colour.md), on a copy's buttons); its heading

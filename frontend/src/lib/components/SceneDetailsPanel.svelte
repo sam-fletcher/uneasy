@@ -310,7 +310,9 @@
 		     (DECISIONS, "Who the scene waits on"). The line is required (the book's step 4);
 		     End Scene stays greyed out until there is one, and nobody's press holds it. -->
 		<div class="ending">
-			<StepHeading heading={{ ...whileYouWaitHeading('end the scene'), lead: 'When you’re satisfied' }} />
+			<StepHeading
+				heading={{ ...whileYouWaitHeading('end the scene'), whenSatisfied: copy ? (focusPlayer ?? 'someone') : 'you' }}
+			/>
 			{#if doneNames.length > 0}
 				<p class="note">
 					{#each doneNames as id, i (id)}{#if i > 0}{i === doneNames.length - 1 ? ' and ' : ', '}{/if}<PlayerName

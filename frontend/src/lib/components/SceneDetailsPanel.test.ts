@@ -12,8 +12,9 @@ import { text } from '#lib/testing/html.js';
  *     those present, then who sets the scene and the situation (DECISIONS,
  *     "Setting a scene"); a scene with no situation draws no setter line, and
  *     its old prompt is not drawn here;
- *   - every card says who plays it, or "Not claimed in chat yet", and there is no
- *     Take over: a peer is claimed in chat;
+ *   - every card says who plays it, or "Not claimed in chat yet" ("Nobody is playing
+ *     them" once everyone without a character has sat out), and there is no Take over:
+ *     a peer is claimed in chat;
  *   - what each viewer is offered below the situation, and which button is filled
  *     (DECISIONS, "Who the scene waits on");
  *   - nothing is boxed but the cards and the buttons.
@@ -354,13 +355,36 @@ describe('the scene owner', () => {
 		const turn = turnOf({ cast: [1] });
 		const theirs = draw({ ...owner, turn, actingIDs: [1] });
 		const copy = draw({ copy: true, currentPlayerID: 3, turn, actingIDs: [1] });
-		expect(words(copy).replace('Played by sol', 'Played by you')).toBe(words(theirs));
+		expect(
+			words(copy).replace('Played by sol', 'Played by you').replace('When sol is satisfied', 'When you’re satisfied'),
+		).toBe(words(theirs));
 		expect(buttons(copy)).toEqual(buttons(theirs));
 		// Only End Scene is natively disabled, as on the owner's own screen: copyGuard makes the reply
 		// inert without greying it.
 		expect(tags(copy, 'button').find((b) => b.includes('end-btn'))).toContain('disabled');
 		expect(tags(copy, 'button').find((b) => b.includes('reply-own'))).not.toContain('disabled');
 		expect(tags(copy, 'textarea')[0]).toContain('disabled');
+	});
+
+	// The line above "End the scene" speaks to whoever reads it (decisions: "Several players acting").
+	it('heads the ending "When you’re satisfied" for the owner, in the bright gold that means you', () => {
+		const html = draw({ ...owner, turn: turnOf() });
+		expect(words(html)).toContain('When you’re satisfied');
+		expect(html).toMatch(/<span class="who-line[^"]*">(?:<!--[\s\S]*?-->|\s)*<span class="who-you[^"]*">/);
+	});
+
+	it('names the owner to a watcher, on a line that doesn’t fade with the copy', () => {
+		const html = draw({ copy: true, currentPlayerID: 1, turn: turnOf() });
+		const line = html.match(/<span class="who-line[^"]*" data-own[^>]*>[\s\S]*?<\/h2>/)?.[0] ?? '';
+		expect(words(line)).toContain('When sol is satisfied');
+		expect(line).toContain('class="player-name labelled"');
+		expect(line).not.toContain('who-you');
+		expect(words(html)).not.toContain('When you');
+	});
+
+	it('says "someone" to a watcher when the roster can’t find the owner', () => {
+		const html = draw({ copy: true, currentPlayerID: 1, turn: turnOf(), players: [] });
+		expect(words(html)).toContain('When someone is satisfied');
 	});
 
 	it('has a field a thumb can hit, and measures it with its borders so no line is clipped', () => {

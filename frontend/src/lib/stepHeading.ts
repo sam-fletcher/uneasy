@@ -69,9 +69,11 @@ export interface StepHeading {
 	 *  label is the move's own step heading as it would read if the game waited on the viewer. Owner
 	 *  ruling, 2026-12-03 (decisions: "Several players acting", "The optional move's heading"). */
 	whileYouWait?: boolean;
-	/** A who-line of the heading's own words, in the who-line's bright gold: "When you're
-	 *  satisfied" over the scene's ending (decisions: "Who the scene waits on"). */
-	lead?: string;
+	/** The scene ending's own line above the step, and whose it is. The line speaks to the reader
+	 *  (decisions: "Several players acting"): 'you' is the scene's owner on their own screen
+	 *  ("When you're satisfied", bright gold); on a watcher's copy it names the owner ("When alice is
+	 *  satisfied"), 'someone' when the roster can't find them. */
+	whenSatisfied?: 'you' | 'someone' | Player;
 }
 
 /** The heading over a viewer's own optional move below a watcher's copy: "While you wait", then the

@@ -28,8 +28,10 @@
   reading "While you wait" (`whileYouWait`, lib/stepHeading.ts): nobody waits on that move, so the
   line must not say "Your move".
 
-  `lead` puts words of the heading's own on that line (the scene's ending, "When you're
-  satisfied"); unlike the other two it fades with a copy, being part of the copied screen.
+  The scene's ending has its own words on that line (`whenSatisfied`): "When you're satisfied" for
+  the scene's owner, in bright gold; on a watcher's copy "When ◆ alice is satisfied", faint like
+  "Waiting on". That line speaks to the reader too, so on a copy it carries `data-own` and doesn't
+  fade, while "End the scene" below it does (owner, 2026-12-22).
 
   A state that waits on no one but names its step (the end's "Final standings")
   has no who-line: the heading is drawn alone.
@@ -113,8 +115,14 @@
 		     start a wrapped line. The who-line and the label each turn over on their own when
 		     their words change while the player watches (LedgerTurn); "While you wait" never
 		     changes. -->
-		{#if heading.lead}<span class="who-line">
-				<span class="who-you">{heading.lead}</span>
+		{#if heading.whenSatisfied === 'you'}<span class="who-line">
+				<span class="who-you">When you’re satisfied</span>
+			</span>{:else if heading.whenSatisfied}<span class="who-line" data-own>
+				<span class="who-faint"> When </span>{' '}{#if heading.whenSatisfied === 'someone'}<span class="who-faint">
+						someone
+					</span>{:else}<PlayerName player={heading.whenSatisfied} label />{/if}{' '}<span class="who-faint">
+					is satisfied
+				</span>
 			</span>{:else if heading.whileYouWait}<span class="who-line" data-own>
 				<span class="who-you">While you wait</span>
 			</span>{:else if !heading.alone}<span class="who-line" data-own>
