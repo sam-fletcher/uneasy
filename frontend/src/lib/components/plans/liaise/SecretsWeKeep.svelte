@@ -88,6 +88,15 @@
 			? ''
 			: liaiseSecretHeader(playerName(players, keepOtherPlayerID), assets.find((a) => a.id === keepOtherPeerID)?.name),
 	);
+	// Who can read what this seat writes: whoever writes it, and the preparer for their seat (a
+	// stand-in's secret is granted to them too: clKeepSecretInTx).
+	const keepReaders = $derived(
+		activeKeepSeat === plan.preparer_id
+			? [...new Set([seats.preparerSeatHolder, plan.preparer_id])]
+			: activeKeepSeat == null
+				? []
+				: [activeKeepSeat],
+	);
 	const keepSubmittable = $derived(keepSecretAssetID != null && keepText.value.trim().length > 0);
 	async function onKeepSecret(p: Plan) {
 		if (!keepSubmittable || keepSecretAssetID == null || keepBusy) return;
@@ -123,32 +132,23 @@
 </script>
 
 <div class="choices-section">
-	<!-- A stand-in is one of the two sides, not both: the "you" of the meeting's two players would read
-	     as their own two secrets, and contradicts the line below that names whose side they hold. -->
-	<p class="ft-prompt">
-		{#if seats.actingForPreparerSeat}Each side of the meeting picks one of its own assets{:else}Each of you picks one of
-			your own assets{/if} to hold the secret of this meeting, and writes the meeting on its underside.
-	</p>
 	<!-- A preparer a demand locked out of their seat is not owed this step: they are a watcher, and see
 	     the first waiting player's own screen (round 16), never a line of their own about it. -->
 	{#if seats.iKeptSecret}
 		<!-- Who is still owed is the step heading's who-line to say. -->
 		<p class="choices-note">
 			{seats.participants.some((p) => !seats.keepSecretSubmittedIDs.has(p.player_id))
-				? "You've committed your secret."
+				? "You've committed a secret."
 				: 'Both secrets are committed.'}
 		</p>
 	{:else}
-		{#if seats.actingForPreparerSeat}
-			<p class="ft-prompt">
-				You hold <PlayerName {players} id={plan.preparer_id} />'s side of this meeting — pick one of <PlayerName
-					{players}
-					id={plan.preparer_id}
-				/>'s assets.
-			</p>
-		{/if}
-		{#snippet noAssets()}{#if seats.actingForPreparerSeat}<PlayerName {players} id={plan.preparer_id} /> has{:else}You
-				have{/if} no assets to bear the secret.{/snippet}
+		<!-- One sentence for every seat (design principle 10): whose assets, named, and "your" to
+		     them. The seat being filled is the preparer's for a stand-in, else the viewer's own. -->
+		<p class="ft-prompt">
+			Pick one of <PlayerName {players} id={activeKeepSeat} reader possessive /> assets to hold the secret of this meeting,
+			and write the meeting on its underside.
+		</p>
+		{#snippet noAssets()}None of <PlayerName {players} id={activeKeepSeat} reader possessive /> assets can bear the secret.{/snippet}
 		<CardPicker
 			label="Assets that can hold it"
 			items={myKeepSecretAssets}
@@ -162,7 +162,7 @@
 			     box's starting text. The partner wrote no note and sees no reminder. -->
 			{#if activeKeepSeat === plan.preparer_id && plan.preparation_notes}
 				<p class="choices-note muted">
-					{#if seats.actingForPreparerSeat}<PlayerName {players} id={plan.preparer_id} />'s{:else}Your{/if}
+					<PlayerName {players} id={plan.preparer_id} reader possessive start />
 					preparation note: <Quote text={plan.preparation_notes} />
 				</p>
 			{/if}
@@ -172,7 +172,7 @@
 					rows={4}
 					class="form-textarea"
 					maxlength={TEXT_LIMITS.NARRATIVE}
-					placeholder="What happened when you met? Write it as you would on the underside."
+					placeholder="What happened at the meeting? Write it as you would on the underside."
 					bind:value={keepText.value}></textarea>
 			</label>
 			<p class="choices-note muted">
@@ -183,18 +183,17 @@
 			     demander knows"; the server stores the stand-in as author and grants the
 			     preparer: clKeepSecretInTx). -->
 			<p class="choices-note muted">
-				{#if seats.actingForPreparerSeat}Only you and <PlayerName {players} id={plan.preparer_id} /> can read it{:else}Only
-					you can read it{/if}, unless someone looks at, takes or breaks this asset. The table sees which asset holds a
-				secret, never what it says.
+				Only {#each keepReaders as readerID, i (readerID)}{i > 0 ? ' and ' : ''}<PlayerName
+						{players}
+						id={readerID}
+						reader
+					/>{/each} can read it, unless someone looks at, takes or breaks this asset. The table sees which asset holds a secret,
+				never what it says.
 			</p>
 			<button class="action-btn primary" onclick={() => onKeepSecret(plan)} disabled={keepBusy || !keepSubmittable}>
 				{keepBusy ? '…' : 'Keep this secret'}
 			</button>
-			<EndsNote
-				text={seats.actingForPreparerSeat
-					? 'When both sides have kept a secret, Things We Share begins.'
-					: 'When you have both kept a secret, Things We Share begins.'}
-			/>
+			<EndsNote text="When both sides have kept a secret, Things We Share begins." />
 		{/if}
 	{/if}
 </div>

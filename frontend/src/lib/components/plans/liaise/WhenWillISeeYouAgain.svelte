@@ -32,8 +32,8 @@
 
 <div class="choices-section">
 	<p class="ft-prompt">
-		Each of you reveals a die for how many rows until you meet again. If either of you parts ways, there is no next
-		meeting.
+		Each side of the meeting reveals a die for how many rows until the next one. If either side parts ways, there is no
+		next meeting.
 	</p>
 	{#if clState.redelayRevealID != null && currentPlayerID != null}
 		<!-- actingAs: the reveal's entries are keyed by seat, so a stand-in
@@ -47,8 +47,8 @@
 			{players}
 			participants={seats.participants}
 			allowPartWays={true}
-			prompt="Rows until you meet again"
+			prompt="Rows until the next meeting"
 		/>
-		<EndsNote text="This is the last step: Clandestinely Liaise resolves as soon as you have both revealed." />
+		<EndsNote text="This is the last step: Clandestinely Liaise resolves as soon as both sides have revealed." />
 	{/if}
 </div>

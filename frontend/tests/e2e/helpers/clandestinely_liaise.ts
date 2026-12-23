@@ -267,9 +267,9 @@ export async function openAll(
  */
 const PHASE_SENTENCE: Record<string, string> = {
 	'together at last': 'set the scene of your',
-	'secrets we keep': 'own assets to hold the secret of this meeting',
+	'secrets we keep': 'assets to hold the secret of this meeting',
 	'things we share': 'Picks are revealed once both players have submitted',
-	'when will i see you again?': 'Each of you reveals a die for how many rows',
+	'when will i see you again?': 'Each side of the meeting reveals a die for how many rows',
 };
 export function section(page: Page, header: string) {
 	const sentence = PHASE_SENTENCE[header.toLowerCase()];

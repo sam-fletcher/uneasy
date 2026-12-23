@@ -774,7 +774,7 @@ test('perform_steps: the demand winner acts for the preparer, who is locked out 
 
 	// The winner is offered alice's side. Alice is a watcher: she sees the first waiting player's own
 	// screen (a copy, round 16), its button drawn greyed out and doing nothing, and no line of her own.
-	await expect(bobSec.getByText("You hold alice's side of this meeting")).toBeVisible();
+	await expect(bobSec.getByText("Pick one of alice's assets to hold the secret of this meeting")).toBeVisible();
 	await expect(section(alice, 'Secrets we keep').getByText('is nominating on your behalf')).toHaveCount(0);
 	await expect(section(alice, 'Secrets we keep').getByRole('button', { name: 'Keep this secret' })).toBeDisabled();
 	await expect(section(carol, 'Secrets we keep').getByRole('button', { name: 'Keep this secret' })).toBeVisible();
