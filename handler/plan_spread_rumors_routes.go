@@ -1289,7 +1289,11 @@ func takeRumorAsset(
 	if err != nil {
 		return rumorTake{}, fmt.Errorf("could not transfer asset: %w", err)
 	}
-	return rumorTake{asset: updated, oldOwnerID: asset.OwnerID, wasMainCharacter: asset.IsMainCharacter}, nil
+	return rumorTake{
+		asset:            updated,
+		oldOwnerID:       asset.OwnerID,
+		wasMainCharacter: asset.IsMainCharacter && !updated.IsMainCharacter,
+	}, nil
 }
 
 // announceRumorTake posts the action-log line for a take takeRumorAsset made.

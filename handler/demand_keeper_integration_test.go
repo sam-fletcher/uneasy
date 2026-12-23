@@ -8,6 +8,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"testing"
@@ -39,7 +40,7 @@ func TestDemandKeeper_DuelLineNamesTheVictorAndTheTaker(t *testing.T) {
 	const tail = "; all staked assets are leveraged."
 	cases := []struct {
 		name string
-		// keeper is a player index offset from the target's; nil means no demand.
+		// keeper is the index of the player holding keep_assets, or noKeeper.
 		keeper func(prep, target int) int
 		want   func(victor, loser, third, stake string) string
 		owner  func(prep, target int) int
@@ -414,4 +415,176 @@ func TestDemandKeeper_ADelayedNewcomerWithNoOriginStaysOnTheRoad(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, code)
 	assert.Nil(t, miAssetNamed(t, h, draft.Name), "nobody joined anybody's retinue")
 	assert.Equal(t, model.PlanResolving, mustGetPlan(t, h, arrival.ID).Status)
+}
+
+// ── Keeping your own asset ───────────────────────────────────────────────────
+
+// mainOf is players[idx]'s main character.
+func mainOf(t *testing.T, h *planLifecycle, idx int) int64 {
+	t.Helper()
+	a, err := h.q.GetMainCharacterByOwner(context.Background(), dbgen.GetMainCharacterByOwnerParams{
+		GameID: h.tg.Game.ID, OwnerID: h.tg.Players[idx].ID,
+	})
+	require.NoError(t, err)
+	return a.ID
+}
+
+// ownAssetWatch records, before the take, what a take would have changed.
+type ownAssetWatch struct {
+	h       *planLifecycle
+	assetID int64
+	owner   int
+	frames  func() []string
+	arrived int
+}
+
+func watchOwnAsset(t *testing.T, h *planLifecycle, assetID int64, owner int) ownAssetWatch {
+	t.Helper()
+	w := ownAssetWatch{h: h, assetID: assetID, owner: owner}
+	w.frames = captureFrames(t, h.manager, h.tg.Game.ID, h.tg.Players[(owner+1)%len(h.tg.Players)])
+	w.arrived = w.arrivals(t)
+	return w
+}
+
+func (w ownAssetWatch) arrivals(t *testing.T) int {
+	t.Helper()
+	var n int
+	require.NoError(t, w.h.pool.QueryRow(context.Background(),
+		"SELECT count(*) FROM asset_news WHERE asset_id = $1 AND kind = 'arrived'", w.assetID).Scan(&n))
+	return n
+}
+
+// requireUntouched: the asset is still its owner's main character, nothing says it
+// arrived or was taken, and its owner owes no replacement.
+func (w ownAssetWatch) requireUntouched(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	a, err := w.h.q.GetAssetByID(ctx, w.assetID)
+	require.NoError(t, err)
+	assert.Equal(t, w.h.tg.Players[w.owner].ID, a.OwnerID)
+	assert.True(t, a.IsMainCharacter, "still the main character")
+	assert.Equal(t, w.arrived, w.arrivals(t), "no arrival news")
+	for _, f := range w.frames() {
+		var msg struct {
+			Type    string `json:"type"`
+			Payload struct {
+				Asset dbgen.Asset `json:"asset"`
+			} `json:"payload"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(f), &msg))
+		if msg.Type == model.EventAssetTaken {
+			assert.NotEqual(t, w.assetID, msg.Payload.Asset.ID, "no asset.taken")
+		}
+	}
+	missing, err := w.h.q.ListPlayersMissingMainCharacter(ctx, w.h.tg.Game.ID)
+	require.NoError(t, err)
+	assert.NotContains(t, missing, w.h.tg.Players[w.owner].ID, "no replacement owed")
+}
+
+func requireLeveraged(t *testing.T, h *planLifecycle, assetID int64) {
+	t.Helper()
+	a, err := h.q.GetAssetByID(context.Background(), assetID)
+	require.NoError(t, err)
+	assert.True(t, a.IsLeveraged, "the duel's leverage still lands")
+}
+
+// A staked main character its owner keeps under a demand stays their main character.
+func TestDemandKeeper_KeepingYourOwnStakedMainCharacter(t *testing.T) {
+	t.Run("an ordinary duel", func(t *testing.T) {
+		h := newPlanLifecycle(t, 5)
+		target := (h.focusPlayerIdx() + 1) % 5
+		prepStake := h.seedPeer(h.focusPlayerIdx(), "Preparer stake")
+		targetMain := mainOf(t, h, target)
+		planID, prep := seedDuelToBouts(t, h, target, []int64{prepStake}, []int64{targetMain})
+		pinDuelDice(t, h, planID, prep, target, preparerSweepsPrep, preparerSweepsTarg)
+		seedKeeper(h, target, planID)
+		w := watchOwnAsset(t, h, targetMain, target)
+
+		runDuelBouts(t, h, planID, prep, target)
+
+		h.requireResolved(planID, "make")
+		w.requireUntouched(t)
+		requireLeveraged(t, h, targetMain)
+	})
+
+	t.Run("a duel at a festivity", func(t *testing.T) {
+		d := startFestDuel(t, true, func(_, g int) int { return g })
+		d.guestStake = mainOf(t, d.h, d.guest)
+		w := watchOwnAsset(t, d.h, d.guestStake, d.guest)
+
+		d.fight(t, makeOutcome)
+
+		d.h.requireResolved(d.duelID, makeOutcome)
+		w.requireUntouched(t)
+		requireLeveraged(t, d.h, d.guestStake)
+	})
+}
+
+// The same on Exchange Courtiers, where the target keeps their own main character:
+// the peer the preparer asked for, taken on a make or in an accepted fair trade.
+func TestDemandKeeper_ExchangeCourtiersKeepsYourOwnMainCharacter(t *testing.T) {
+	for _, path := range []string{"make", "fair trade"} {
+		t.Run(path, func(t *testing.T) {
+			h := newPlanLifecycle(t, 3)
+			prep := h.focusPlayerIdx()
+			target := (prep + 1) % 3
+			targetMain := mainOf(t, h, target)
+			notes := "exchange"
+			plan := h.prepare(PreparePlanRequest{
+				PlanType: model.PlanExchangeCourtiers, TargetPlayerID: &h.tg.Players[target].ID,
+				TargetAssetID: &targetMain, PreparationNotes: &notes,
+			})
+			h.jumpToRow(*plan.RowNumber)
+			require.Nil(t, h.resolve(plan.ID))
+			code, body := ecOffer(t, h, target, plan.ID, h.seedPeer(prep, "offered peer"))
+			require.Equalf(t, http.StatusOK, code, "offer: %v", body)
+			seedKeeper(h, target, plan.ID)
+
+			var w ownAssetWatch
+			if path == "make" {
+				code, body = h.post(prep, miPath(plan.ID, "fair-trade"), map[string]any{"action": "decline"})
+				require.Equalf(t, http.StatusOK, code, "decline: %v", body)
+				roll := body["roll"].(map[string]any)
+				h.forceRoll(int64(roll["id"].(float64)), "make", int16(roll["difficulty"].(float64))+2)
+				w = watchOwnAsset(t, h, targetMain, target)
+				h.makeChoice(plan.ID, "make", []string{"legal"})
+			} else {
+				w = watchOwnAsset(t, h, targetMain, target)
+				code, body = h.post(prep, miPath(plan.ID, "fair-trade"), map[string]any{"action": "accept"})
+				require.Equalf(t, http.StatusOK, code, "accept: %v", body)
+			}
+
+			w.requireUntouched(t)
+			noLogWith(t, h, "main character.")
+		})
+	}
+}
+
+// And on Spread Rumors, where the rumor's victim keeps the asset the preparer asks to take.
+func TestDemandKeeper_SpreadRumorsKeepsYourOwnMainCharacter(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	prep := h.focusPlayerIdx()
+	victim := (prep + 1) % 3
+	subject := h.seedPeer(victim, "rumor target")
+	victimMain := mainOf(t, h, victim)
+	notes := "a damaging whisper"
+	plan := h.prepare(PreparePlanRequest{
+		PlanType: model.PlanSpreadRumors, TargetAssetID: &subject, PreparationNotes: &notes,
+	})
+	h.jumpToRow(*plan.RowNumber)
+	roll := h.resolveAndCast(plan.ID)
+	require.NotNil(t, roll)
+	h.forceRoll(roll.ID, makeOutcome, 6) // generous budget for one take_asset
+	seedKeeper(h, victim, plan.ID)
+	code, body := h.post(prep, miPath(plan.ID, "request-take-consent"), map[string]any{
+		"choices": []string{"take_asset"}, "result": makeOutcome, "take_asset_ids": []int64{victimMain},
+	})
+	require.Equalf(t, http.StatusOK, code, "request: %v", body)
+	w := watchOwnAsset(t, h, victimMain, victim)
+
+	code, body = h.post(victim, miPath(plan.ID, "respond-take-consent"), map[string]any{"agree": true})
+	require.Equalf(t, http.StatusOK, code, "respond: %v", body)
+
+	w.requireUntouched(t)
+	noLogWith(t, h, "main character.")
 }

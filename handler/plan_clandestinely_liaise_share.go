@@ -324,12 +324,14 @@ func applyTakeGift(
 		}
 	}
 	oldOwner := asset.OwnerID
-	updated, err := takeAssetWrites(ctx, q, targetID, recipient)
+	updated, moved, err := takeAssetWrites(ctx, q, targetID, recipient)
 	if err != nil {
 		return fmt.Errorf("could not transfer gift asset: %w", err)
 	}
 	post.add(func(ctx context.Context, deps *PlanDeps) {
-		announceTake(ctx, deps.Manager, planCopy.GameID, targetID, updated, oldOwner, recipient)
+		if moved {
+			announceTake(ctx, deps.Manager, planCopy.GameID, targetID, updated, oldOwner, recipient)
+		}
 		if recipient == choice.PlayerID {
 			clLog(ctx, deps, &planCopy, model.SeverityImportant, fmt.Sprintf("%s took %s from their partner as a gift.",
 				demandActor(ctx, deps.Q, &planCopy, choice.PlayerID), assetMark(asset.ID, asset.Name)))
