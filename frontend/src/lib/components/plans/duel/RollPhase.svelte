@@ -50,7 +50,7 @@
 	import { makeChoice, type Asset, type DiceRoll, type DuelStake, type Plan, type Player } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import DemandHandBeside from '../demand/DemandHandBeside.svelte';
-	import { planActors } from '../shared';
+	import { duelTakerID, planActors } from '../shared';
 	import type { DuelRes } from './shared';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
@@ -87,14 +87,12 @@
 		if (rollOutcome === 'make') return activeRoll.result ?? 0;
 		return activeRoll.adjusted_difficulty ?? activeRoll.difficulty;
 	});
-	// A make's assets go to the keep-assets winner (planActors().recipientID) and its
-	// pick is made by the perform-steps stand-in (deciderID); each is the preparer
-	// when no Make Demands says otherwise. A mar belongs to the target alone: the
-	// stand-in and keeper stand in for the preparer one-to-one, never for the target.
+	// A make's pick is made by the perform-steps stand-in (deciderID), a mar's by the challenged
+	// player. Who the stakes go to is `duelTakerID`: the keep-assets winner where the preparer's side
+	// gains, and also on a mar when the challenged player is hosting the festivity the duel was
+	// fought at (RULINGS, Make Demands, "Keep-assets follows").
 	const actors = $derived(planActors(plan, plans));
-	const winnerID = $derived(
-		rollOutcome == null ? null : rollOutcome === 'make' ? actors.recipientID : plan.target_player_id,
-	);
+	const takerID = $derived(rollOutcome == null ? null : duelTakerID(plan, plans, rollOutcome));
 	const claimantID = $derived(
 		rollOutcome == null ? null : rollOutcome === 'make' ? actors.deciderID : plan.target_player_id,
 	);
@@ -164,26 +162,33 @@
 		{#snippet claimNote()}
 			<p class="choices-note">
 				{#if marMayBeSpared}
-					<PlayerName {players} id={winnerID} /> may take {effectiveTake}
+					<PlayerName {players} id={plan.target_player_id} /> may take {effectiveTake}
 					{effectiveTake === 1 ? 'staked asset' : 'staked assets'} from
-					<PlayerName {players} id={loserID} />, or spare them.
+					<PlayerName {players} id={loserID} />{#if takerID !== plan.target_player_id && takerID !== loserID}
+						{' '}for <PlayerName {players} id={takerID} />, or spare <PlayerName {players} id={loserID} />.
+					{:else}, or spare them.{/if}
 				{:else}
-					<PlayerName {players} id={winnerID} /> takes {effectiveTake}
+					<PlayerName {players} id={takerID === loserID ? plan.preparer_id : takerID} /> takes {effectiveTake}
 					{effectiveTake === 1 ? 'staked asset' : 'staked assets'} from
 					<PlayerName {players} id={loserID} />.
+				{/if}
+				{#if takerID === loserID}
+					Anything taken stays with <PlayerName {players} id={loserID} />.
 				{/if}
 				Afterwards, every staked asset on both sides is leveraged.
 			</p>
 		{/snippet}
-		<!-- One hand for the step, not one per staked card: on a make the preparer's side takes the
-		     staked assets, and the keeper takes them. On a mar the opponent takes from the preparer. -->
-		{#if rollOutcome === 'make'}
-			<DemandHandBeside {plan} {plans} {players} gain="propose_duel/step/claim">
-				{@render claimNote()}
-			</DemandHandBeside>
-		{:else}
+		<!-- One hand for the step, not one per staked card. It draws nothing unless the taker is not
+		     the victor. A mar redirects only for a host at their own festivity. -->
+		<DemandHandBeside
+			{plan}
+			{plans}
+			{players}
+			claim={rollOutcome}
+			gain={rollOutcome === 'make' ? 'propose_duel/step/claim' : 'host_festivity/step/duel_claim'}
+		>
 			{@render claimNote()}
-		{/if}
+		</DemandHandBeside>
 		{#if !needsDecision}
 			<p class="choices-note muted">
 				{effectiveTake === 0 ? 'Nothing to take — settling the duel.' : 'Nothing to choose — settling the duel.'}

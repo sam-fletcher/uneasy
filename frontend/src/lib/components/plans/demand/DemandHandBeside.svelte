@@ -20,6 +20,7 @@
 		plans,
 		players,
 		gain,
+		claim,
 		children,
 	}: {
 		plan: Plan;
@@ -27,16 +28,18 @@
 		players: Player[];
 		/** The table entry (assetGains.ts) that says this pick gives the preparer an asset. */
 		gain: AssetGainKey;
+		/** A duel's claim step: which way the duel went (keptDemand). */
+		claim?: 'make' | 'mar';
 		children: Snippet;
 	} = $props();
 
-	const drawn = $derived(demandHandFor(plan, plans) != null);
+	const drawn = $derived(demandHandFor(plan, plans, claim) != null);
 </script>
 
 {#if drawn}
 	<div class="beside">
 		<div class="pick">{@render children()}</div>
-		<DemandHand {plan} {plans} {players} {gain} />
+		<DemandHand {plan} {plans} {players} {gain} {claim} />
 	</div>
 {:else}
 	{@render children()}

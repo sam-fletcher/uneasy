@@ -20,21 +20,24 @@
 		plans,
 		players,
 		gain,
+		claim,
 	}: {
 		/** The plan the pick is on. */
 		plan: Plan;
 		plans: Plan[];
 		players: Player[];
 		gain: AssetGainKey;
+		/** A duel's claim step: which way the duel went (keptDemand). */
+		claim?: 'make' | 'mar';
 	} = $props();
 
-	const demanderID = $derived(demandHandFor(plan, plans));
-	const demander = $derived(players.find((p) => p.id === demanderID)?.display_name ?? 'the Make Demands winner');
+	const hand = $derived(demandHandFor(plan, plans, claim));
+	const demander = $derived(players.find((p) => p.id === hand?.demanderID)?.display_name ?? 'the Make Demands winner');
 </script>
 
-{#if demanderID != null}
+{#if hand}
 	<span class="hand-slot" data-gain={gain}>
-		<DemandHandButton planID={plan.id} {demander} />
+		<DemandHandButton planID={hand.planID} {demander} />
 	</span>
 {/if}
 

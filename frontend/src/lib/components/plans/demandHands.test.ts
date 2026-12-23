@@ -13,7 +13,7 @@ import ThingsWeShare from './liaise/ThingsWeShare.svelte';
 import { liaiseSeats, clStateOf } from './liaise/shared';
 import DemandHandBeside from './demand/DemandHandBeside.svelte';
 import { demandHandFor } from './demand/demandHand';
-import { NAME, PLAYERS, SEAT, SEATS, withDemand, type Seat } from './standInFixture';
+import { NAME, PLAYERS, SEAT, SEATS, textOf, withDemand, type Seat } from './standInFixture';
 import type { PlanContext } from './types';
 import { copyContext } from '#lib/plans/copyContext.js';
 import { hostMakeDraft } from '#lib/festivityDraft.svelte.js';
@@ -135,7 +135,8 @@ const handNames = (html: string) => [...html.matchAll(/aria-label="(About [^"]*d
 describe('who sees a hand', () => {
 	const plan = { id: PLAN_ID, plan_type: 'spread_rumors', preparer_id: SEAT.preparer } as never;
 	const who = (demand: Demand) =>
-		demandHandFor(plan, [plan, ...(demand ? withDemand(PLAN_ID, demand === true ? {} : demand) : [])] as never);
+		demandHandFor(plan, [plan, ...(demand ? withDemand(PLAN_ID, demand === true ? {} : demand) : [])] as never)
+			?.demanderID ?? null;
 
 	it('names the Make Demands winner, not the keeper, as whose demand it is', () => {
 		// The demand's preparer is the keeper in the fixture, so give the keeper's seat to someone else.
@@ -432,11 +433,12 @@ describe('Host Festivity, the host’s own makes', () => {
 	};
 
 	it.each([true, false])(
-		'the peer they introduce or take carries it, a rumor or a duel does not (host: %s)',
+		'the peer they introduce or take, and the duel, carry it; a rumor does not (host: %s)',
 		(amHost) => {
 			expectBeside(choosing(amHost, true), [
 				['host_festivity/make/introduce_peer', /^Introduce a new peer/],
 				['host_festivity/make/take_center_peer', /^Take an available peer/],
+				['host_festivity/make/challenge_duel', /^Propose a duel/],
 			]);
 		},
 	);
@@ -485,6 +487,40 @@ describe('Clandestinely Liaise, the gift', () => {
 	});
 });
 
+describe('Make Introductions, a delayed newcomer’s arrival', () => {
+	const ORIGIN = 8;
+	const origin = { id: ORIGIN, plan_type: 'make_introductions', status: 'resolved', preparer_id: SEAT.preparer };
+	const plan = {
+		id: PLAN_ID,
+		plan_type: 'make_introductions',
+		status: 'resolving',
+		preparer_id: SEAT.preparer,
+		resolution_data: JSON.stringify({ make_introductions: { delayed_arrival: true, original_plan_id: ORIGIN } }),
+	};
+	const plans = (keepAssets?: Seat) => [plan, origin, ...withDemand(ORIGIN, keepAssets ? { keepAssets } : {})];
+
+	it('opens the card of the demand on the introduction, which is the one with the draws', () => {
+		expect(demandHandFor(plan as never, plans() as never)).toEqual({ demanderID: SEAT.keeper, planID: ORIGIN });
+	});
+
+	it.each(SEATS)('carries the hand on the arrival step (seat %i)', (seat) => {
+		const out = render(Arrival as Component<any>, {
+			props: {
+				ctx: ctxFor(plan, seat, { demand: false, plans: plans(), ...watching(seat, SEAT.preparer) }),
+				plan,
+				scene: { arrivingDraft: { id: 'd1', name: 'Lady Vane' }, arrivalsOwed: 1 },
+				delayed: true,
+			},
+			context: new Map([[SECRET_COUNTS_KEY, null]]),
+		}).body;
+		expectBeside(out, [['make_introductions/mar/delayed', /Describe each newcomer/]]);
+	});
+
+	it('has none when the preparer keeps the assets', () => {
+		expect(demandHandFor(plan as never, plans(SEAT.preparer) as never)).toBeNull();
+	});
+});
+
 describe('Make Introductions, the fates of a mar', () => {
 	const fates = (demand: Demand, used: string[] = []) => {
 		const plan = { id: PLAN_ID, plan_type: 'make_introductions', preparer_id: SEAT.preparer };
@@ -502,9 +538,10 @@ describe('Make Introductions, the fates of a mar', () => {
 		}).body;
 	};
 
-	it('the hands are on the two fates that bring the newcomer to the preparer’s retinue', () => {
+	it('the hands are on the fates that bring the newcomer to the preparer’s retinue, now or later', () => {
 		expectBeside(fates(true), [
 			['make_introductions/mar/broken_arrival', /^Not who you thought/],
+			['make_introductions/mar/delayed', /^Delayed/],
 			['make_introductions/mar/broken_journey', /^Broken journey/],
 		]);
 	});
@@ -513,6 +550,7 @@ describe('Make Introductions, the fates of a mar', () => {
 		const out = fates(true, ['broken_arrival']);
 		expectBeside(out, [
 			['make_introductions/mar/broken_arrival', /^Not who you thought/],
+			['make_introductions/mar/delayed', /^Delayed/],
 			['make_introductions/mar/broken_journey', /^Broken journey/],
 		]);
 		expect(out.match(/<button[^>]*demand-hand-button[^>]*>/g)?.join(' ')).not.toContain('disabled');
@@ -525,12 +563,30 @@ describe('Make Introductions, the fates of a mar', () => {
 });
 
 describe('Propose Duel, the claim', () => {
-	const claim = (rollOutcome: 'make' | 'mar', demand: Demand) => {
+	const FESTIVITY = 20;
+	const claim = (
+		rollOutcome: 'make' | 'mar',
+		demand: Demand,
+		/** The host of the festivity the duel is fought at, demanded against in place of the duel. */
+		host?: Seat,
+	) => {
 		const plan = { id: PLAN_ID, plan_type: 'propose_duel', preparer_id: SEAT.preparer, target_player_id: SEAT.other };
+		const festivity = {
+			id: FESTIVITY,
+			plan_type: 'host_festivity',
+			status: 'resolving',
+			preparer_id: host,
+			resolution_data: JSON.stringify({ festivity: { pending_duel_plan_id: PLAN_ID } }),
+		};
+		const demanded = host ? FESTIVITY : PLAN_ID;
 		return render(RollPhase as Component<any>, {
 			props: {
 				plan,
-				plans: [plan, ...(demand ? withDemand(PLAN_ID, demand === true ? {} : demand) : [])],
+				plans: [
+					plan,
+					...(host ? [festivity] : []),
+					...(demand ? withDemand(demanded, demand === true ? {} : demand) : []),
+				],
 				duelRes: { phase: 'roll' },
 				players: PLAYERS,
 				assets: [peer(5, 'Lord Vane', SEAT.other), peer(6, 'Dame Orr', SEAT.preparer)],
@@ -554,5 +610,32 @@ describe('Propose Duel, the claim', () => {
 	it('a mar, where the opponent takes, has none; nor does a make with no demand', () => {
 		expect(hands(claim('mar', true))).toEqual([]);
 		expect(hands(claim('make', false))).toEqual([]);
+	});
+
+	const text = (html: string) => textOf(html);
+
+	it('a host who challenged at their festivity and won: the hand, and the keeper takes', () => {
+		const out = claim('make', true, SEAT.preparer);
+		expectBeside(out, [['propose_duel/step/claim', /mel takes 1 staked asset from kit \./]]);
+	});
+
+	it('a host who was challenged and won: the hand, and the line says whom the host takes for', () => {
+		const out = claim('mar', true, SEAT.other);
+		expectBeside(out, [
+			['host_festivity/step/duel_claim', /kit may take 1 staked asset from ravi for mel , or spare ravi \./],
+		]);
+	});
+
+	it('the guest’s winnings have neither', () => {
+		expect(hands(claim('mar', true, SEAT.preparer))).toEqual([]);
+		expect(text(claim('mar', true, SEAT.preparer))).toContain('kit may take 1 staked asset from ravi, or spare them.');
+		expect(hands(claim('make', true, SEAT.other))).toEqual([]);
+	});
+
+	it('a keeper who is the loser is never said to take from themself', () => {
+		const mar = text(claim('mar', { keepAssets: SEAT.preparer }, SEAT.other));
+		expect(mar).toContain('kit may take 1 staked asset from ravi, or spare them. Anything taken stays with ravi.');
+		const make = text(claim('make', { keepAssets: SEAT.other }, SEAT.preparer));
+		expect(make).toContain('ravi takes 1 staked asset from kit. Anything taken stays with kit.');
 	});
 });

@@ -54,11 +54,7 @@ export const ASSET_GAINS = {
 		'make/peers_arrive': yes('introductionsArrivalHandler', 'each newcomer joins the keeper’s retinue'),
 		'mar/other_retinue': no('the peer joins another player’s retinue'),
 		'mar/broken_arrival': yes('applyMIPeerOutcome', 'the peer arrives in the keeper’s retinue'),
-		// Ruled a keep-assets gain (owner, 2026-12-22); no hand until the server redirects it
-		// (docs/work/next/keep-assets-follows-what-the-plan-sets-in-motion.md).
-		'mar/delayed': no(
-			'the later arrival is its own plan (scheduleDelayedArrival), with no demand on it: the peer joins the preparer',
-		),
+		'mar/delayed': yes('miArriveLocked', 'the peer joins the keeper’s retinue when they arrive'),
 		'mar/broken_journey': yes('applyMIBrokenJourney', 'the peer arrives torn in the keeper’s retinue'),
 	},
 	spread_propaganda: {
@@ -89,15 +85,16 @@ export const ASSET_GAINS = {
 			'(pduelHandler).ApplyChoice',
 			'on a make the preparer’s side takes staked assets: the keeper takes them',
 		),
+		// A festival host who is the opponent is `host_festivity/step/duel_claim`.
 		'mar/take': no('on a mar the opponent takes staked assets: the opponent gains'),
 	},
 	host_festivity: {
 		'make/spread_rumor': no('a rumor is not an asset'),
 		'make/introduce_peer': yes('hfSettleUnclaimedCenteredDrafts', 'an unclaimed peer leaves with the keeper'),
 		'make/take_center_peer': yes('hfAssetOwnerFor', 'the peer the host takes joins the keeper’s retinue'),
-		// Stakes the host wins are ruled a keep-assets gain (owner, 2026-12-22); no hand until the server
-		// redirects them (docs/work/next/keep-assets-follows-what-the-plan-sets-in-motion.md).
-		'make/challenge_duel': no('the duel is its own plan: stakes won there are not redirected'),
+		'make/challenge_duel': yes('pduelTaker', 'stakes the host wins in the duel go to the keeper'),
+		// The duel's claim step, when a guest challenged the host and lost: the host takes the stakes.
+		'step/duel_claim': yes('pduelTaker', 'the stakes the host takes go to the keeper'),
 		'mar/rumor_about_you': no('a rumor about the host'),
 		'mar/disagreement': no('a peer may leave the host'),
 		'mar/accept_duels': no('a restriction'),
