@@ -7,8 +7,8 @@
 // preparer an asset, and the keeper is not the preparer. Nothing else does: not a secret, a look
 // underneath or an answer (design principle 9, "What the demander knows"), not an asset the plan's
 // target or a third player gains, not an asset merely broken or lost. The server is the authority:
-// each `gives: true` entry names the function that routes the asset through
-// `AssetRecipientForPlan` (handler/demands.go); each `gives: false` entry is a pick a reader might
+// each `gives: true` entry names the server function that sends the asset to the keeper (through
+// `AssetRecipientForPlan` or `assetRecipient`, handler/demands.go); each `gives: false` entry is a pick a reader might
 // expect to give one, with the reason it doesn't. RULINGS, Make Demands: "Keep-assets is
 // mechanical": for an exchange only the incoming side redirects, for Host Festivity only the host's
 // gains.
@@ -18,8 +18,8 @@
 // `DemandHand`'s `gain` prop only accepts a key whose entry is `gives: true`, so a hand cannot be
 // drawn for a pick the table says gives nothing. The Go side of the same facts is
 // `handler/demand_asset_gains_integration_test.go` and the existing keep-assets tests it sits beside: every
-// `gives: true` entry, and each `gives: false` pick that still moves an asset, has an integration test that
-// shows where the asset lands (the PR lists which).
+// `gives: true` entry has an integration test that shows where the asset lands, as do several of the
+// `gives: false` picks that still move one (the PR lists which).
 //
 // Keys: `make/<option>` and `mar/<option>` for a pick the plan lists; `step/<name>` for a step
 // whose gain comes from the step and not from one option (one hand for the step, never one per
