@@ -1,7 +1,7 @@
 ---
 title: "Step sentences on demanded plans: the option names and one heading still say \"your\""
 order: 122
-after: next/demand-hand-buttons-and-card.md
+after: next/keep-assets-follows-what-the-plan-sets-in-motion.md
 ---
 
 The step sentences already follow [design principle 10](../../design-principles/10-you-is-the-reader.md): a fact
