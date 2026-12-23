@@ -27,7 +27,7 @@ import { MAKE_OPTIONS, planActors, resolutionActorID } from './shared';
 import { NAME, PLAYERS, SEAT, SEATS, textOf, withDemand, type Seat } from './standInFixture';
 import type { PlanContext } from './types';
 import { copyContext } from '#lib/plans/copyContext.js';
-import { hostMakeDraft } from '#lib/festivityDraft.svelte.js';
+import { hostMakeDraft, hostMarDraft } from '#lib/festivityDraft.svelte.js';
 import { SECRET_COUNTS_KEY } from '#lib/secretCountsContext.js';
 
 // Lines that name who acts or who receives, from every seat, with a Make Demands that
@@ -441,6 +441,22 @@ describe('Host Festivity, the peer the host introduces', () => {
 			copyOf: watched,
 		});
 	};
+
+	// The pickers in those moves mark an at-risk card only on the screen's own player, so the screen
+	// below the copy must be the viewer's: the host's peer with no note is one of their own.
+	it("marks the host's own at-risk peer in their own moves below a copy", () => {
+		hostMarDraft.picked = 'disagreement';
+		const h = panelHTML(
+			HostFestivityPanel,
+			'host_festivity',
+			{ festivity: { outcomes: { [SEAT.preparer]: 'host' }, unchosen_host_mars: [SEAT.keeper] } },
+			SEAT.preparer,
+			{ demand: false, copyOf: SEAT.other },
+		);
+		hostMarDraft.picked = null;
+		expect(h).toContain('While you wait');
+		expect(h).toContain('at-risk');
+	});
 
 	it('says "your" to the plain host in their own moves below a copy of a guest', () => {
 		const h = copyHtml(SEAT.preparer, false, SEAT.other);

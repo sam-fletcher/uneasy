@@ -62,6 +62,7 @@
 
 	import { viewerOf, type PlanPanelProps } from './types';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import AsPlayer from './shared/AsPlayer.svelte';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
@@ -402,7 +403,10 @@
 				<!-- The global centring rule reads .own-moves (shared/actionButton.css): rename both. -->
 				<div data-watching="off" class="own-moves">
 					<StepHeading heading={ownHeading} />
-					{#if ownMoves}{@render movesBlock(ownMoves)}{/if}
+					{#if ownMoves}
+						<!-- Drawn as the viewer, not as the player the copy is of (AsPlayer). -->
+						<AsPlayer playerID={viewerID}>{@render movesBlock(ownMoves)}</AsPlayer>
+					{/if}
 				</div>
 			{/if}
 		</div>
