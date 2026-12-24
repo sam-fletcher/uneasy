@@ -148,8 +148,8 @@ const CODE_MARK_OVERRIDES: Record<string, string> = {
 	// panel draws it itself, like the barbute.
 	'prologue.slot_any': 'no_asset',
 	'plan.make_war': 'war',
-	// A demand's own lines wear its hand, as war's wear the barbute. A stand-in's step on
-	// another plan keeps that plan's code and mark (screen anatomy, "A demand on someone else's plan").
+	// A demand's own lines wear its hand, as war's wear the barbute, its leverage and re-aim
+	// lines on the target plan included. A stand-in's step on another plan keeps that plan's code and mark (screen anatomy, "A demand on someone else's plan").
 	'plan.make_demands': 'demand',
 	'asset.refreshed': 'roll',
 	// A join is a line about the table seating someone (2026-12-12). The lobby family has no

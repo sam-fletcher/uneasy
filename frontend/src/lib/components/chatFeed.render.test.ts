@@ -331,6 +331,18 @@ describe("a demand's lines", () => {
 		expect(markOf('plan.prepared')).not.toContain('demand-hand');
 	});
 
+	it.each([
+		['the leverage it spends', "Holding the reins of ash's plan, otto forced The Mill into the roll against them."],
+		['the re-aim', "otto re-aimed ash's Seek Answers under their demand."],
+	])("wear the hand inside the target plan's span: %s", (_, body) => {
+		// Posted under plan.make_demands on the TARGET plan (mdLogLeverage, mdLogRetarget): a
+		// demand's own power being used, so it keeps the hand under the target's flag header.
+		const lines = [post({ plan_id: 7, system_code: 'plan.make_demands', severity: 75, body })];
+		const html = renderChat(planSpan(7, null, lines), { plans: [plan(7, 'seek_answers', 3)] });
+		expect(html.match(/class="demand-hand/g)?.length).toBe(1);
+		expect(html).not.toMatch(/<button[^>]*\bplan-header\b(?:(?!<\/button>)[\s\S])*demand-hand/);
+	});
+
 	it('wear the hand, on a plain line and on an important one', () => {
 		const lines = [
 			post({ system_code: 'demand.resolved', severity: 50, body: 'plain demand line' }),
