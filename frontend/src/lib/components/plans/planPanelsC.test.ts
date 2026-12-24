@@ -1066,9 +1066,10 @@ describe("the host's Mar card and Make picker, read by a Make Demands stand-in",
 
 	it('names the host over the Make picker too', () => {
 		hostMakeDraft.begin(5, null);
-		const picker = (amHost: boolean) =>
+		const picker = (viewerIsHost: boolean) =>
 			strip(
 				render(HostChoosing, {
+					context: screenOf(viewerIsHost ? ALICE : BOB),
 					props: {
 						plan: hostPlan,
 						plans: [],
@@ -1090,7 +1091,6 @@ describe("the host's Mar card and Make picker, read by a Make Demands stand-in",
 						},
 						players,
 						assets: [],
-						amHost,
 						blockedByOtherRoll: false,
 						activeRollerID: null,
 						onPlansChanged: () => {},

@@ -204,7 +204,7 @@ describe('Exchange Courtiers, a make', () => {
 	});
 
 	it('tells the stand-in whose assets the Messy break lands on, not "your"', () => {
-		expect(make(SEAT.standIn)).toContain(`The target will break one of the preparer's assets.`);
+		expect(make(SEAT.standIn)).toContain(`The target will break one of ${NAME[SEAT.preparer]}'s assets.`);
 		expect(make(SEAT.standIn)).not.toContain('one of your assets');
 		expect(make(SEAT.preparer, { demand: false })).toContain('The target will break one of your assets.');
 	});
@@ -1061,6 +1061,7 @@ describe('Propose Duel, the take after the final roll', () => {
 	const take = (outcome: 'make' | 'mar', seat: Seat, demand: Parameters<typeof withDemand>[1] | boolean) =>
 		textOf(
 			render(RollPhase, {
+				context: screenOf(seat),
 				props: {
 					plan: duelPlan as never,
 					plans: [duelPlan, ...(demand ? withDemand(PLAN_ID, demand === true ? {} : demand) : [])] as never,
@@ -1108,7 +1109,8 @@ describe('Propose Duel, the take after the final roll', () => {
 
 	it.each(SEATS)("a mar is the target's alone, demand or not (seat %i)", (seat) => {
 		const t = take('mar', seat, true);
-		expect(t).toContain(`${NAME[SEAT.other]} may take 1 staked asset from ${NAME[SEAT.preparer]}, or spare them.`);
+		const who = seat === SEAT.other ? 'You' : NAME[SEAT.other];
+		expect(t).toContain(`${who} may take 1 staked asset from ${NAME[SEAT.preparer]}, or spare them.`);
 		if (seat === SEAT.other) expect(t).toContain(`Spare ${NAME[SEAT.preparer]}`);
 		else expect(t).not.toMatch(/Spare ravi|Pick \d more/);
 	});
@@ -1117,36 +1119,38 @@ describe('Propose Duel, the take after the final roll', () => {
 // Copy that said "you" or "your" for the preparer to a stand-in who reads it for them, or to
 // the table. The audit of 2026-12-08 found each one; every case renders every seat, with the
 // demand and without it.
-describe("Spread Propaganda, the mar picker reads the preparer's retinue in the third person to a stand-in", () => {
+describe('Spread Propaganda, the mar picker names whose retinue, head and assets', () => {
 	// Every seat's real screen: the one who picks sees their own, and every other seat sees a copy of
 	// it (round 16), drawn as the picker. The picker is the preparer, or the stand-in under a demand.
 	const mar = (seat: Seat, demand: boolean) => {
 		const picker = demand ? SEAT.standIn : SEAT.preparer;
-		return panel(SpreadPropagandaPanel, 'spread_propaganda', { spread_propaganda: { pre_roll_done: true } }, seat, {
+		return panelHTML(SpreadPropagandaPanel, 'spread_propaganda', { spread_propaganda: { pre_roll_done: true } }, seat, {
 			demand,
 			copyOf: seat === picker ? undefined : picker,
 			...made('mar'),
 		});
 	};
+	const lines = (whose: string) => [
+		`A peer leaves ${whose} retinue (give to another player)`,
+		`Keep ${whose} head down — next plan cannot involve esteem`,
+		`Word of ${whose} laughable ideas gets around — break one of ${whose} assets`,
+	];
 
-	it.each(SEATS)('never says "your" about the preparer\'s retinue, head or assets (seat %i, demand)', (seat) => {
-		const t = mar(seat, true);
-		expect(t).not.toMatch(/your retinue|Keep your head down|your laughable ideas|break yourself/);
-		expect(t).toContain("A peer leaves the preparer's retinue");
-		expect(t).toContain('The preparer keeps their head down');
-		expect(t).toContain('they break one of their own assets');
+	it.each(SEATS)("names the preparer on a stand-in's screen and every copy of it (seat %i)", (seat) => {
+		const html = mar(seat, true);
+		for (const line of lines(`${NAME[SEAT.preparer]}'s`)) expect(textOf(html)).toContain(line);
+		expect(textOf(html)).not.toMatch(/\byour\b/);
+		// The stepper's buttons say the same to a screen reader.
+		for (const line of lines(`${NAME[SEAT.preparer]}'s`)) expect(html).toContain(`aria-label="More ${line}`);
 	});
 
-	it.each(SEATS)(
-		"is the preparer's own words for the preparer's own mar, on every seat's copy (seat %i, no demand)",
-		(seat) => {
-			const t = mar(seat, false);
-			expect(t).toContain('A peer leaves your retinue (give to another player)');
-			expect(t).toContain('Keep your head down — next plan cannot involve esteem');
-			expect(t).toContain('Word of your laughable ideas gets around — break yourself');
-			expect(t).not.toContain("the preparer's retinue");
-		},
-	);
+	it.each(SEATS)('says "your" on the preparer\'s own mar, and every copy of it (seat %i)', (seat) => {
+		const html = mar(seat, false);
+		for (const line of lines('your')) {
+			expect(textOf(html)).toContain(line);
+			expect(html).toContain(`aria-label="More ${line}`);
+		}
+	});
 });
 
 describe('Spread Propaganda, the artifact a make creates', () => {
@@ -1238,7 +1242,7 @@ describe('Exchange Courtiers, the "What can happen?" reference every seat reads'
 
 	it("agrees with the make list's own neutral line", () => {
 		const messy = MAKE_OPTIONS.exchange_courtiers?.find((o) => o.key === 'messy');
-		expect(t).toContain(messy?.neutralDesc);
+		expect(t).toContain(messy?.desc?.replace("{preparer's}", "the preparer's"));
 	});
 });
 

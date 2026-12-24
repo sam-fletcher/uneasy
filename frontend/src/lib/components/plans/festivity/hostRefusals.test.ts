@@ -63,7 +63,6 @@ const challengePicker = (amHost: boolean, availability: FestRes['availability'])
 			fest: fest(availability),
 			players,
 			assets: [],
-			amHost,
 			blockedByOtherRoll: false,
 			activeRollerID: null,
 			onPlansChanged: () => {},

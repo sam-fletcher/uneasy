@@ -416,7 +416,7 @@ describe('Host Festivity, the host’s own makes', () => {
 		centeredDrafts: [],
 		availability: {} as never,
 	});
-	const choosing = (amHost: boolean, demand: Demand) => {
+	const choosing = (demand: Demand) => {
 		hostMakeDraft.begin(PLAN_ID, null);
 		return render(HostChoosing as Component<any>, {
 			props: {
@@ -425,7 +425,6 @@ describe('Host Festivity, the host’s own makes', () => {
 				fest: fest(),
 				players: PLAYERS,
 				assets: [],
-				amHost,
 				blockedByOtherRoll: false,
 				activeRollerID: null,
 				onPlansChanged: () => {},
@@ -433,19 +432,16 @@ describe('Host Festivity, the host’s own makes', () => {
 		}).body;
 	};
 
-	it.each([true, false])(
-		'the peer they introduce or take, and the duel, carry it; a rumor does not (host: %s)',
-		(amHost) => {
-			expectBeside(choosing(amHost, true), [
-				['host_festivity/make/introduce_peer', /^Introduce a new peer/],
-				['host_festivity/make/take_center_peer', /^Take an available peer/],
-				['host_festivity/make/challenge_duel', /^Propose a duel/],
-			]);
-		},
-	);
+	it('the peer they introduce or take, and the duel, carry it; a rumor does not', () => {
+		expectBeside(choosing(true), [
+			['host_festivity/make/introduce_peer', /^Introduce a new peer/],
+			['host_festivity/make/take_center_peer', /^Take an available peer/],
+			['host_festivity/make/challenge_duel', /^Propose a duel/],
+		]);
+	});
 
 	it('none with no demand', () => {
-		expect(hands(choosing(true, false))).toEqual([]);
+		expect(hands(choosing(false))).toEqual([]);
 	});
 });
 

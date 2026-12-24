@@ -287,9 +287,9 @@ describe('Spread Propaganda: what a watcher sees of the mar picks', () => {
 			expect(t).toContain('Mar options');
 			expect(t).toContain('ravi picks options equal to (difficulty − result)');
 			expect(t).toContain('Total picks: 0');
-			// Every option is on offer, worded for a bystander ("the preparer's", not "your").
-			expect(t).toContain("A peer leaves the preparer's retinue");
-			expect(t).toContain('The preparer keeps their head down');
+			// Every option is on offer, naming the preparer to a reader who isn't them.
+			expect(t).toContain("A peer leaves ravi's retinue");
+			expect(t).toContain("Keep ravi's head down");
 			expect(t).not.toContain('your retinue');
 		}
 	});
