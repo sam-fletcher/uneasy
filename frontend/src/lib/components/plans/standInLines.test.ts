@@ -1061,7 +1061,6 @@ describe('Propose Duel, the take after the final roll', () => {
 	const take = (outcome: 'make' | 'mar', seat: Seat, demand: Parameters<typeof withDemand>[1] | boolean) =>
 		textOf(
 			render(RollPhase, {
-				context: screenOf(seat),
 				props: {
 					plan: duelPlan as never,
 					plans: [duelPlan, ...(demand ? withDemand(PLAN_ID, demand === true ? {} : demand) : [])] as never,
@@ -1109,8 +1108,7 @@ describe('Propose Duel, the take after the final roll', () => {
 
 	it.each(SEATS)("a mar is the target's alone, demand or not (seat %i)", (seat) => {
 		const t = take('mar', seat, true);
-		const who = seat === SEAT.other ? 'You' : NAME[SEAT.other];
-		expect(t).toContain(`${who} may take 1 staked asset from ${NAME[SEAT.preparer]}, or spare them.`);
+		expect(t).toContain(`${NAME[SEAT.other]} may take 1 staked asset from ${NAME[SEAT.preparer]}, or spare them.`);
 		if (seat === SEAT.other) expect(t).toContain(`Spare ${NAME[SEAT.preparer]}`);
 		else expect(t).not.toMatch(/Spare ravi|Pick \d more/);
 	});
@@ -1348,6 +1346,23 @@ describe("Liaise, a stand-in fills the preparer's seat", () => {
 	});
 
 	describe('Things We Share', () => {
+		// Once a seat has picked there is no one left to pick from, so no name and no "?".
+		it.each([
+			['the preparer', SEAT.preparer, false, SEAT.preparer],
+			['the partner', SEAT.other, false, SEAT.other],
+		] as const)('drops whose assets once %s has picked', (_, seat, demand, submitted) => {
+			const t = share(seat, demand, undefined, [submitted]);
+			expect(t).toContain("Picks are revealed once both players have submitted. You've submitted your pick.");
+			expect(t).not.toContain('Pick one option');
+			expect(t).not.toContain('?');
+		});
+
+		it('names the other seat for a stand-in holding both, with one picked and one open', () => {
+			const t = share(SEAT.other, { performSteps: SEAT.other }, undefined, [SEAT.preparer]);
+			expect(t).toContain(`Pick one option for ${NAME[SEAT.preparer]}'s assets.`);
+			expect(t).not.toContain("You've submitted your pick.");
+		});
+
 		grid(shareLines, (seat, demand, copyOf) => share(seat, demand, copyOf));
 
 		it('has the stand-in who is also the partner read the two sides once their own seat has chosen', () => {
@@ -1839,6 +1854,26 @@ describe('step sentences, from the preparer, the stand-in and the preparer watch
 		],
 	])('says %s', (_, draw, line) => {
 		expect(draw()).toContain(line);
+	});
+
+	it('labels the box "Question" while nobody is picked, on every seat that asks', () => {
+		for (const [seat, demand] of [
+			[SEAT.preparer, false],
+			[SEAT.standIn, true],
+		] as const) {
+			const html = panelHTML(
+				SeekAnswersPanel,
+				'seek_answers',
+				{
+					seek_answers: { pre_roll_done: true },
+					make_mar_choices: [{ option: 'ask_question' }],
+					choice_submitted: true,
+				},
+				seat,
+				{ demand, ...made('make') },
+			).replace(/<!--.*?-->/g, '');
+			expect(html).toMatch(/<span>\s*Question\s*<\/span>\s*<textarea/);
+		}
 	});
 
 	it('asks what happened at the meeting, on every seat that writes it', () => {
