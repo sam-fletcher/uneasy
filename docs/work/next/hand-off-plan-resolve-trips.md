@@ -1,7 +1,10 @@
 ---
-title: "A plan resolving makes 27 round trips before the next step"
+title: "A plan resolving makes about 27 round trips before the next step (recount first)"
 order: 74
 ---
+
+**Recount before starting.** The figures below are from 2026-12-12. Since then plans close inside the move's own
+transaction and several plans' moves became one save (#534 to #536), and the row state gained a read (#569).
 
 Counted on a marred Exchange Courtiers that resolves from its `make-choice`
 (5 players): 27 round trips before `row_state.changed`, about 0.7s in

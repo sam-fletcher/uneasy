@@ -32,7 +32,7 @@ Paths starting `archive/` or `design/`, and a bracketed source such as `[PLANNIN
 
 ## ADRs
 
-The decisions big enough for their own record. They keep their numbers because the code cites them. ADRs 001–005 are in the private archive; these files carry what survived. ADR-010 is decided but not built yet. A new one is numbered from 011.
+The decisions big enough for their own record. They keep their numbers because the code cites them. ADRs 001–005 are in the private archive; these files carry what survived. A new one is numbered from 011.
 
 - Touching what a player who isn't acting sees of a plan (read-only views, watcher tiers) → [ADR-006](adr-006-read-only-display-tiers.md)
 - Touching the monarch, titles or the line of succession → [ADR-007](adr-007-monarch-line-of-succession.md)

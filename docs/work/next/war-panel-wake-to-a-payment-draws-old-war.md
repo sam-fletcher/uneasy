@@ -3,6 +3,10 @@ title: "A tab that wakes to a payment of its own shows the new heading over the 
 order: 339
 ---
 
+**Held (2026-12-24).** ADR-010's "likely next step", one read of the whole step, may cover this fault (its
+table says "part (not tried)" for #510, whose review found this). Don't fix it alone unless that step is turned down or a player reports it. The other war item held with it:
+[the delay vote opening](hand-off-war-delay-vote-opening.md).
+
 Found while fixing the same gap for the spoils of war (the war panel takes the
 page's list of wars on a change of copy when it is provably the later,
 `warIsLater` in `lib/warGate.ts`). A watcher's tab that slept through the payer

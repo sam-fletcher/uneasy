@@ -13,7 +13,7 @@ nothing shows page B has caught up (or ever showed the thing that should now be
 gone).
 
 **Count.** `git grep -n -E 'toHaveCount\(0\)|not\.toBeVisible\(|toBeHidden\(|not\.toContainText\(|not\.toHaveText\(|not\.toBeAttached\(' -- frontend/tests/e2e`
-finds about 690 lines in 68 files (the first tally, at the PR's first version, was 620 in 62; the rest landed on `main` since).
+finds 753 lines in 75 files (2026-12-24; it was 620 in 62 at the first tally, so the pile grows faster than it is read).
 
 **Not read** (everything not named in the PR's tally): `chat`, `retinue_pieces`,
 `asset_peek`, `table_shell`, `host_festivity`, `chronicle_histories`, `scenes`,

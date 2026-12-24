@@ -46,6 +46,11 @@ Each table has one **outbox**, in the server's memory.
   otherwise make every later message at the table wait the full 3 seconds for it, until the request timeout.
   After its 3 seconds it no longer counts, and what it says later goes in order behind a non-empty outbox, or
   straight out. No entry waits more than 3 seconds either.
+- **The page's own wait stays at 3 seconds too** (`HAND_OFF_MAX_MS`; settled 2026-12-24, the coordinator's reading,
+  put to the owner). The slowest move measured on the build reached another player in 1.8s
+  ([the figures](#how-long-others-wait)), so 3 leaves room. A longer wait would leave a stale screen up after a lost
+  message; a shorter one would show the blank frame more often. The two limits can stack: a stuck request holds the
+  outbox for 3 seconds, and the page may then wait 3 more. Accepted, because it takes a stuck request.
 - **A player's chat post, or an edit or delete of one, goes behind whatever is in the outbox.** If the outbox is empty it
   goes straight out. It never keeps the outbox waiting.
 - Typing, presence and the drafts of a step being filled in skip the outbox. Each is replaced by the next one,
