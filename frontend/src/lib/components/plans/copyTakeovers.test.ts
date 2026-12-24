@@ -9,7 +9,8 @@ import type { Plan, SimultaneousReveal, WarStateResponse } from '#lib/api/index.
 import { warViewerView } from '#lib/warViewer.js';
 import StepHeading from '#lib/components/shared/StepHeading.svelte';
 import { whileYouWaitHeading } from '#lib/stepHeading.js';
-import { WAR_JOIN_LABEL } from '#lib/plans/stepLabels/make_war.js';
+import { PEACE_TERMS_LABEL, WAR_JOIN_LABEL } from '#lib/plans/stepLabels/make_war.js';
+import PeaceFlow from './war/PeaceFlow.svelte';
 
 // Round 16: the page's own takeovers (a delay reveal, a war's cost of battle) are a copy of the first
 // waiting player's screen, drawn as them. Two things must hold. The copy is 1:1 with that player's own
@@ -349,6 +350,45 @@ describe("what is the viewer's own inside a copy of a war step", () => {
 		expect(warViewerView({ currentPlayerID: V, copy: false }, war(), delayPlan).mayJoin).toBe(false); // a live screen has WarStatus's own
 	});
 
+	const terms = {
+		id: 1,
+		proposer_id: C,
+		terms: 't',
+		status: 'open' as const,
+		votes: [{ player_id: C, accepted: true }],
+		awaiting: [A],
+	};
+
+	it('Withdraw is offered to the proposer of open terms, in a copy, and to nobody else', () => {
+		const open = war({ open_proposal: terms });
+		expect(warViewerView(ctx(C), open, warPlan).mayWithdraw).toBe(true);
+		expect(warViewerView(ctx(V), open, warPlan).mayWithdraw).toBe(false); // an outsider
+		expect(warViewerView(ctx(A), open, warPlan).mayWithdraw).toBe(false); // a voter
+		expect(warViewerView({ currentPlayerID: C, copy: false }, open, warPlan).mayWithdraw).toBe(false); // PeaceFlow's own
+		expect(warViewerView(ctx(C), war(), warPlan).mayWithdraw).toBe(false); // no terms
+		expect(warViewerView(ctx(C), war({ open_proposal: terms, status: 'ended' }), warPlan).mayWithdraw).toBe(false);
+	});
+
+	it("the proposer's own screen has Withdraw under the terms; a voter's has not", () => {
+		const draw = (currentPlayerID: number) =>
+			textOf(
+				render(PeaceFlow, {
+					props: {
+						proposal: terms,
+						planID: 9,
+						players: PLAYERS as never,
+						currentPlayerID,
+						amFullParticipant: true,
+						onChanged: noop,
+						onRefused: noop,
+						setError: noop,
+					},
+				}).body,
+			);
+		expect(draw(C)).toContain('Withdraw');
+		expect(draw(A)).not.toContain('Withdraw');
+	});
+
 	it('the panel draws that block below the copy, under "While you wait", live, for the viewer', () => {
 		const src = readFileSync(join(__dirname, 'MakeWarPanel.svelte'), 'utf8');
 		expect(src).toContain('warViewerView(ctx, war, plan)');
@@ -360,8 +400,10 @@ describe("what is the viewer's own inside a copy of a war step", () => {
 		expect(src).not.toContain('Your move</h3>');
 	});
 
-	it('the join is headed by what it is, not by the step the copy is on', () => {
-		const heading = textOf(render(StepHeading, { props: { heading: whileYouWaitHeading(WAR_JOIN_LABEL) } }).body);
-		expect(heading).toBe('While you wait . Join a side');
+	it('the two moves are headed by what they are, not by the step the copy is on', () => {
+		const heading = (label: string) =>
+			textOf(render(StepHeading, { props: { heading: whileYouWaitHeading(label) } }).body);
+		expect(heading(WAR_JOIN_LABEL)).toBe('While you wait . Join a side');
+		expect(heading(PEACE_TERMS_LABEL)).toBe('While you wait . Your peace terms');
 	});
 });

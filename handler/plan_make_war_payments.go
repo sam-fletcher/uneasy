@@ -42,6 +42,9 @@ import (
 // payment is applied; each opposing non-surrendered opponent then has one
 // open surrender claim, redeemable via /take-surrender-asset.
 //
+// While peace terms are open nobody already in the war pays, surrender included, until the
+// vote closes (mwRefuseWhileTermsOpen).
+//
 // A payment that leaves the payer with nothing is a surrender (RULINGS, Make War, owner
 // 2026-12-02): a break that destroys their last live asset must carry `surrender: true`,
 // and is refused with a 409 without it. The surrender is the existing one: the payer loses
@@ -148,8 +151,8 @@ func (e mwPayRefusalError) Error() string { return string(e) }
 var errMwPayResponded = errors.New("pay-battle-cost: response already written")
 
 // mwPayBattleCostInTx is the payment's transaction (deps is its InTx's: on its queries, with
-// every broadcast held until the commit): lock the game's wars,
-// re-read the turn order, check the caller is next and owes that opponent, refuse a break
+// every broadcast held until the commit): lock the game's wars, refuse while peace terms are
+// open, re-read the turn order, check the caller is next and owes that opponent, refuse a break
 // of their last asset that isn't a surrender, apply the choice, record it and log it, and
 // apply the surrender the payment carries, and the one it forces in their other wars. A refusal
 // comes back as an mwPayRefusalError, which rolls everything back. It returns the game
@@ -210,6 +213,11 @@ func mwPayBattleCostInTx(
 	if earlier {
 		return refuse(mwEarlierWarMsg)
 	}
+	// Ahead of the turn order: a proposer who is no longer first (someone joined since) is
+	// told to withdraw, not to wait for another payer.
+	if err := mwRefuseWhileTermsOpen(ctx, q, war.ID, player.ID); err != nil {
+		return dbgen.Game{}, err
+	}
 	if missing[0].PayerID != player.ID {
 		return refuse(
 			"another participant must pay their battle cost first (reverse power order)")
@@ -257,6 +265,30 @@ func mwPayBattleCostInTx(
 	}
 	return game, nil
 }
+
+// mwRefuseWhileTermsOpen refuses (an mwPayRefusalError) a payment while the war has open
+// peace terms: nobody already in it pays until the vote closes, surrender included
+// (RULINGS, Make War, owner 2026-12-24). An outsider still pays to join (/join-war, ruled
+// 2026-11-30), and a surrender forced by another war is no payment
+// (plan_make_war_emptied.go). Read under the war's lock, which a proposal takes too.
+func mwRefuseWhileTermsOpen(ctx context.Context, q *dbgen.Queries, warID, payerID int64) error {
+	prop, err := q.GetOpenPeaceProposal(ctx, warID)
+	switch {
+	case isNoRows(err):
+		return nil
+	case err != nil: // a failed read is not "none"
+		return fmt.Errorf("check for an open peace proposal: %w", err)
+	case prop.ProposerID == payerID:
+		return mwPayRefusalError(mwOwnTermsOpenMsg)
+	}
+	return mwPayRefusalError(mwTermsOpenMsg)
+}
+
+// The refusals of a payment while peace terms are open: to their proposer, and to anyone else.
+const (
+	mwOwnTermsOpenMsg = "your peace terms are still open: withdraw them before you pay or surrender"
+	mwTermsOpenMsg    = "peace terms are open: nobody pays the cost of battle until the vote closes"
+)
 
 // mwRefuseLastAssetBreak refuses (an mwPayRefusalError) a break that would destroy the
 // payer's last live asset without their surrender (RULINGS, Make War, owner 2026-12-02).

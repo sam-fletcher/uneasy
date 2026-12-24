@@ -1206,6 +1206,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	}
 	want["make_war propose-peace"] = []string{model.EventWarPeaceProposed, post, rowState}
 	want["make_war vote-peace (reject)"] = []string{model.EventWarPeaceVote, post, rowState}
+	want["make_war withdraw-peace"] = []string{model.EventWarPeaceVote, post, rowState}
 	// The treaty is read and sent after the commit, so it follows the closing line it used to
 	// precede.
 	want["make_war vote-peace (the last accept)"] = []string{model.EventWarPeaceVote, post, model.EventWarEnded,

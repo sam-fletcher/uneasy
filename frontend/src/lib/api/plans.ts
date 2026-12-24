@@ -1102,6 +1102,14 @@ export function votePeace(planID: number, proposalID: number, accepted: boolean)
 	});
 }
 
+/** Make War — the proposer takes their open peace terms back, until the vote closes. */
+export function withdrawPeace(planID: number, proposalID: number): Promise<PlanEcho> {
+	return apiFetch(`/plans/${planID}/withdraw-peace`, {
+		method: 'POST',
+		body: JSON.stringify({ proposal_id: proposalID }),
+	});
+}
+
 // Make Demands.
 
 /** Make Demands — pick a draft option on your turn in the alternating draft. */

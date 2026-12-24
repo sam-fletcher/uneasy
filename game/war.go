@@ -47,6 +47,8 @@ const (
 const (
 	PeaceOpen     = "open"
 	PeaceAccepted = "accepted"
+	// PeaceRejected is closed without agreement: a voter said no, or the proposer withdrew
+	// (handler.mwCloseUnagreed says why the two share a status).
 	PeaceRejected = "rejected"
 )
 

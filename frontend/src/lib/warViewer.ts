@@ -1,10 +1,10 @@
 // warViewer.ts
 // What belongs to the REAL VIEWER of a war step drawn as a watcher's copy (round 16). A copy is the first
 // waiting player's own screen, drawn with their identity (`ctx.currentPlayerID`), so everything the war panel
-// works out from that id is theirs. Three things are the viewer's and are drawn beside the copy, in normal
-// colours, from the viewer's own payload: their locked delay ballot, their own vote on a peace proposal, and
-// the way into the war while the server would take it. They are decided here, from `viewerOf(ctx)`, never from
-// the player the screen is drawn as.
+// works out from that id is theirs. Four things are the viewer's and are drawn beside the copy, in normal
+// colours, from the viewer's own payload: their locked delay ballot, their own vote on a peace proposal, the
+// way into the war while the server would take it, and taking back peace terms they proposed. They are
+// decided here, from `viewerOf(ctx)`, never from the player the screen is drawn as.
 
 import type { Plan, WarStateResponse } from '#lib/api/index.js';
 import { viewerOf, type PlanContext } from '#lib/components/plans/types.js';
@@ -21,6 +21,10 @@ export interface WarViewerView {
 	 *  fought, and it is joined in its delay vote (no row yet) or in the cost of battle, never between
 	 *  (plan_make_war_join.go). */
 	mayJoin: boolean;
+	/** Whether the viewer, inside a copy, proposed the open peace terms and so may withdraw them
+	 *  (RULINGS, Make War, owner 2026-12-24; handler/plan_make_war_peace.go asks the same: their own
+	 *  proposal, still open, in a war still on). On their own screen the button is PeaceFlow's. */
+	mayWithdraw: boolean;
 }
 
 export function warViewerView(
@@ -45,5 +49,6 @@ export function warViewerView(
 			part == null &&
 			war.status === 'active' &&
 			(plan.row_number == null || war.join_open),
+		mayWithdraw: inCopy && war?.status === 'active' && proposal != null && proposal.proposer_id === viewerID,
 	};
 }

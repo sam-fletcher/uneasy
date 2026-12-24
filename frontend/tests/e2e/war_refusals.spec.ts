@@ -1,7 +1,7 @@
 import { test, expect, request as pwRequest, type Page } from './fixtures';
 import { E2E } from './baseUrl';
-import { cleanupGameAfterEach, stepHeading, visitTable } from './helpers';
-import { flakyAnswers, loseNext, relayNext } from './helpers/lost_answer';
+import { afterTwoFrames, cleanupGameAfterEach, stepHeading, visitTable } from './helpers';
+import { flakyAnswers, loseNext, relayNext, relayedStatus } from './helpers/lost_answer';
 import * as War from './helpers/make_war';
 
 // A war or re-aim form on a page that missed the move that beat it: the server turns the move
@@ -262,4 +262,74 @@ test('a new aim that has been destroyed: the refusal reloads what is offered', a
 	await expect(reaim).toBeDisabled();
 	await context.close();
 	await seeder.dispose();
+});
+
+// bob has paid and alice proposes; carol joins alice's side, so bob owes again: bob is both a voter
+// and the first to pay, and his screen stays his own when the terms go.
+for (const first of ['the war is read', 'the refusal arrives']) {
+	test(`a vote that a withdrawal beat leaves no refusal beside the payment, when ${first} first`, async ({
+		browser,
+	}) => {
+		const g = await game(browser);
+		await War.warAtCostRow(g, { faces: { alice: 2, bob: 3 } });
+		await payBreak(g, 'bob', 'alice', "bob's holding");
+		await post(g, 'alice', 'propose-peace', { terms: 'The old border.' });
+		await War.joinWar(g, 'carol', 1, [
+			{
+				opponent_id: g.ids.bob,
+				choice: 'break_asset',
+				marginalia_id: (await War.assetNamed(g, "carol's holding")).marginalia[0].id,
+			},
+		]);
+		const proposal_id = (await War.warState(g)).open_proposal!.id;
+		// Deaf to nothing: this page hears the withdrawal, or would, but for the read held back below.
+		const bob = await pageFor(g, 'bob', '(?!)');
+
+		let release = () => {};
+		const held = new Promise<void>((done) => (release = done));
+		const answerFirst = first === 'the refusal arrives';
+		await relayNext(bob, /vote-peace/, async () => {
+			if (answerFirst) {
+				await bob.route('**/war-state', async (read) => {
+					await held;
+					await read.continue();
+				});
+			}
+			await post(g, 'alice', 'withdraw-peace', { proposal_id });
+			if (!answerFirst) await expect(bob.getByText('Peace proposal from alice')).toHaveCount(0);
+		});
+		await bob.getByRole('button', { name: 'Accept' }).click();
+
+		const refusal = bob.getByText('proposal is already resolved');
+		if (answerFirst) {
+			await expect(refusal).toBeVisible();
+			release();
+		} else {
+			// The page has the refusal and has drawn what it makes of it.
+			await expect.poll(() => relayedStatus(bob)).toBe(409);
+			await afterTwoFrames(bob);
+		}
+		await expect(costForm(bob)).toBeVisible();
+		await expect(bob.getByText('Peace proposal from alice')).toHaveCount(0);
+		await expect(refusal).toHaveCount(0);
+	});
+}
+
+test('a Withdraw that a rejection beat leaves no refusal under the next terms', async ({ browser }) => {
+	const g = await game(browser);
+	await War.warAtCostRow(g, { faces: { alice: 2, bob: 3 } }); // bob pays first
+	await post(g, 'bob', 'propose-peace', { terms: 'The old border.' });
+	const proposal_id = (await War.warState(g)).open_proposal!.id;
+	const bob = await pageFor(g, 'bob', '(?!)');
+	await relayNext(bob, /withdraw-peace/, async () => {
+		await post(g, 'alice', 'vote-peace', { proposal_id, accepted: false });
+		await expect(bob.getByText('Peace proposal from bob')).toHaveCount(0);
+	});
+	await bob.getByRole('button', { name: 'Withdraw' }).click();
+	await expect.poll(() => relayedStatus(bob)).toBe(409);
+	await afterTwoFrames(bob);
+
+	await post(g, 'bob', 'propose-peace', { terms: 'The new border.' });
+	await expect(bob.getByRole('button', { name: 'Withdraw' })).toBeVisible();
+	await expect(bob.getByText('proposal is already resolved')).toHaveCount(0);
 });
