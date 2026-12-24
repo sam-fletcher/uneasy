@@ -3,6 +3,10 @@ title: "A war's delay vote opens over a half-built panel"
 order: 321
 ---
 
+**Held (2026-12-24).** ADR-010's "likely next step", one read of the whole step, may cover this fault (not
+tried; its table counts a delay vote closing, not one opening). Don't fix it alone unless that step is turned down or a player reports it. The other war item held with it:
+[a wake to a payment](war-panel-wake-to-a-payment-draws-old-war.md).
+
 The same shape as the cost of battle's hold, which now reads its wars before it opens, on the step before it.
 When a war is declared, the row state `await_delay_reveal` opens the vote, and
 the page draws it from what it reads apart. Recorded on all three seats at 375px,

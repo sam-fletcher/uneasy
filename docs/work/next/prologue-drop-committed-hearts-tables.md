@@ -1,7 +1,10 @@
 ---
-title: "Drop the Prologue's committed-hearts and track-done tables, in a migration after the points ranking deploys"
+title: "Drop the Prologue's committed-hearts and track-done tables"
 order: 104
 ---
+
+**Ready (checked 2026-12-24):** the points ranking went live on 2026-12-11, and no query names either table.
+Do it in one PR with [the other clean-up](notifications-drop-cadence-column.md): each is a migration that drops something, a one-way door.
 
 The points ranking (`prologue-points-ranking`) stopped reading and writing `prologue_committed_hearts`
 (migration 024, already on `main`) and `prologue_track_done`. Nothing in the code touches either any

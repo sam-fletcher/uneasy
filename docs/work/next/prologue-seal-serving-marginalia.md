@@ -1,7 +1,6 @@
 ---
 title: "Seal a made peer's serving marginalia until its round ends"
 order: 330
-after: next/prologue-points-ranking.md
 ---
 
 Later, by the owner's choice (2026-12-10, the Prologue points design board): for now the

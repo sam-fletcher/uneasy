@@ -1,7 +1,6 @@
 ---
-title: "Later: \"Away until…\", pausing reminders and telling the table why"
+title: "\"Away until…\": pausing reminders and telling the table why (needs a short design pass first)"
 order: 160
-after: next/notifications-ladder.md
 ---
 
 Approved 2026-12-12 as a follow-up that doesn't block the rest (DECISIONS, Notifications, "The reminder

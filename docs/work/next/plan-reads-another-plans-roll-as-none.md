@@ -14,7 +14,10 @@ plan that has already rolled sees no roll at all. Two cases from the review:
 - Exchange Courtiers' roll phase reads "the next step".
 
 The panel reads the same filtered roll, so it is not only the heading: the panel shows the same wrong step.
-Not reproduced; the plumbing above is unchanged as of 2026-12-13.
+**Reproduce it before fixing anything.** It was found on 2026-11-15 by reading the code. Since 2026-12-01 the game waits
+on one step at a time (#188), so another plan's roll may no longer be able to take the row while this one still has
+steps left, outside a festivity's duel and a counter-propaganda. If neither case can be reached, delete this file and
+say so in the PR. The plumbing above is unchanged as of 2026-12-24.
 
 Done when a plan reaches its own roll whatever roll the row currently holds (the server's plan or roll data
 carries it, or the page keeps rolls per plan), with a test that puts another plan's roll on the row.

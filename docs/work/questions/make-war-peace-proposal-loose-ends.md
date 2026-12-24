@@ -1,34 +1,26 @@
 ---
-title: "What should happen to a peace proposal that nobody answers, or that its proposer pays past?"
+title: "Can a peace proposal be withdrawn, by paying or by a button, and should the app carry out any agreed terms?"
+checked: "Rulings read: Make War (agreed terms are kept and are words, 2026-11-26; whether terms may move assets is left open there; a surrender closes a proposal nobody is left to vote on, 2026-12-17) and Plans in general (the game waits on one step at a time, which doesn't say whether a payment may take a proposal back). Principle 4 and Notifications read: no deadlines or skipped votes for a player who doesn't answer, so a proposal that times out isn't on offer."
 ---
 
-Two linked gaps in Make War:
+Three things are left from the questions first filed on 2026-11-07. (Settled since: a non-participant may join while a
+proposal is open; a surrender now counts the votes again.)
 
-- A payer with their own proposal open can still pay a battle cost through the API.
-  The UI hides the form and the server doesn't refuse. Should it 409, or does paying
-  withdraw the proposal?
-- A proposal can't be withdrawn and never times out, so an unanswered one blocks any
-  new proposal.
+**1. May the proposer take their proposal back?** An unanswered one blocks the row's payments and any new proposal
+until someone votes. The server already takes a "reject" from the proposer, which closes the proposal, but the screen
+shows them only "You voted: accept". **Recommendation:** yes, a "Withdraw" button for the proposer, with a log line
+that says they withdrew rather than that they rejected their own terms.
 
-(A third gap, accepting votes going unlogged, moved to
-`next/war-peace-accept-votes-logged.md` on 2026-11-26: it is a bug, not a ruling.)
+**2. If the proposer pays instead, is that refused, or does it withdraw the proposal?** The screen hides the payment
+form while terms are on the table, but the server takes the payment (from a stale tab, say) and leaves the proposal
+open. The code's own comment says nobody can pay then (`mwBattleCostWaitees`, `handler/plan_make_war_costs.go`;
+nothing in `mwPayBattleCostInTx`, `handler/plan_make_war_payments.go`, looks for a proposal). Read, not run.
+**Recommendation:** refuse it, since proposing peace is the proposer's choice for that row, and question 1's button is
+the way back. A payment that carries a surrender needs its own answer: it goes through the same route, and the
+suggestion is to keep allowing it. A surrender counts the votes again, but that closes the proposal only if everyone
+left has accepted; otherwise it stays open after its proposer has surrendered, so say what happens to it then.
 
-Another for the rules round, from the peace-terms ruling of 2026-11-26. Agreed terms are now kept
-(`next/war-peace-treaties.md`), but they stay words:
-
-- The book lets terms be anything the active participants agree, including exchanging assets,
-  patching up a broken one, or resolving a plan nobody prepared. Should the app carry any of that
-  out, or leave it all to the table by hand? Handing over an asset can't be done by hand at all
-  today.
-
-(Answered 2026-11-30, round 13: a non-participant may join while a proposal is open, since
-joining happens in the cost of battle, and the joiner becomes a voter; votes already cast stand.
-Built by `next/war-join-in-cost-step.md`.)
-
-One more, found while reviewing #146 (2026-11-26): **a surrender doesn't re-count an open
-proposal's votes.** If the last player still to accept surrenders instead, they stop being an active
-participant, so every remaining participant has accepted. But only a vote runs the count, so nothing
-closes the proposal until someone presses Accept again. #146 refuses a vote on a war that has already
-ended, so this can't produce a treaty for a finished war. Should a surrender re-count the
-votes and close the proposal? It turns on the first point above: what paying or surrendering does
-while a proposal is open.
+**3. Should the app carry out any terms?** The book lets terms be anything the active participants agree, such as
+exchanging assets, patching up a broken one, or resolving a plan nobody prepared. The app keeps the words and the
+table does the rest by hand. But handing over an asset can't be done by hand at all today, so that term can't be kept.
+**Recommendation:** start with that one: a way to hand an asset over, and leave the others as words.

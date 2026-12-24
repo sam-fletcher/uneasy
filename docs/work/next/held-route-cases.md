@@ -7,7 +7,7 @@ order: 70
 `deps.InTx`) to be in the held-broadcast table (`handler/broadcast_after_commit_integration_test.go`), exempt with
 a reason, or on `heldSiteNotYetCovered`. That last list holds the sites that predate the guard and have no case:
 Host Festivity (its eight routes, each a caller of the `hfRunLocked` wrapper), Propose Decree and Propose Duel, Make War's delay-vote join, Chronicle Histories' mar choice, Liaise's keep-secret and advance, Make Demands' narration,
-the Prologue's closing, committed hearts and done routes, the four Shake-Up
+the Prologue's closing, the four Shake-Up
 routes, create and join table, and Refresh Assets (a caller of the `commitStepFive` wrapper).
 The guard counts a wrapper's callers as sites (`heldWrappers`), one level deep; a wrapper called through another
 helper is not seen, so a new wrapper of that kind must be added to `heldWrappers` by hand.
