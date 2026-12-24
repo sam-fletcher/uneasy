@@ -50,11 +50,11 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 			'Each spec lets another request land between a page and its tap, so the tap is refused with a 409, to check the page shows why (and, for Make Demands, reads again). One entry for both specs, because the list is at its cap.',
 	},
 	{
-		spec: 'shake_up.spec.ts',
-		test: 'a tab still on round 1',
-		match: /status of 409 .* @ \S+\/api\/tables\/\d+\/shake-up\/pick$/,
+		spec: ['shake_up.spec.ts', 'shake_up_stale.spec.ts'],
+		test: ['a tab still on round 1', 'a Pay refused because another device'],
+		match: /status of 409 .* @ \S+\/api\/tables\/\d+\/shake-up\/(pick|commit)$/,
 		reason:
-			'The spec freezes a tab on round 1 and taps its pick after round 2 opened, to check the server refuses it and the screen moves on.',
+			'Each spec leaves a tab behind the table (a round that resolved, a spend another device settled) and taps it, to check the server refuses and the screen moves on.',
 	},
 	{
 		spec: 'prologue_slots.spec.ts',
