@@ -153,10 +153,13 @@
 					{used && receiver ? `${opt.label} · ${receiver}` : opt.label}
 				</Chip>
 			{/snippet}
-			<!-- The fates that bring the newcomer to the preparer's retinue now. "Delayed" brings them later, on a
-			     plan the demand does not reach yet (assetGains.ts). -->
+			<!-- The fates that bring the newcomer to the preparer's retinue, now or (delayed) later. -->
 			{#if opt.key === 'broken_arrival'}
 				<DemandHandBeside {plan} plans={ctx.plans} {players} gain="make_introductions/mar/broken_arrival">
+					{@render fate()}
+				</DemandHandBeside>
+			{:else if opt.key === 'delayed'}
+				<DemandHandBeside {plan} plans={ctx.plans} {players} gain="make_introductions/mar/delayed">
 					{@render fate()}
 				</DemandHandBeside>
 			{:else if opt.key === 'broken_journey'}

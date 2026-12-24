@@ -24,25 +24,67 @@ import (
 
 // AssetRecipientForPlan returns the player who should receive an asset that
 // would otherwise be awarded to plan.PreparerID during this plan's
-// resolution. If a resolved, made Make Demands plan targets this plan and
-// its keep_assets winner is set, that winner is returned; otherwise the
+// resolution: the keep_assets winner of a resolved, made Make Demands, else the
 // plan's own preparer.
 //
-// Safe to call for any plan — returns plan.PreparerID for plans with no
-// outstanding demand against them.
+// The demand asked is the one against this plan. A delayed Make Introductions
+// arrival with none of its own asks the one against the plan that sent the
+// newcomer away: they are still a result of it (RULINGS, Make Demands,
+// "Keep-assets follows"; book p.46). Only the asset recipient follows that link;
+// DemandWinnersForTargetPlan, behind the other three draws, does not.
+//
+// The client's planActors().recipientID (plans/shared.ts) mirrors this.
 func AssetRecipientForPlan(
 	ctx context.Context,
 	q *dbgen.Queries,
 	plan *dbgen.Plan,
 ) (int64, error) {
-	_, winners, err := DemandWinnersForTargetPlan(ctx, q, plan)
+	demand, winners, err := DemandWinnersForTargetPlan(ctx, q, plan)
 	if err != nil {
 		return 0, err
+	}
+	if demand == nil {
+		origin, err := delayedArrivalOrigin(ctx, q, plan)
+		if err != nil {
+			return 0, err
+		}
+		if origin != nil {
+			if _, winners, err = DemandWinnersForTargetPlan(ctx, q, origin); err != nil {
+				return 0, err
+			}
+		}
 	}
 	return assetRecipient(plan, winners), nil
 }
 
-// assetRecipient is AssetRecipientForPlan with the plan's demand winners already read.
+// delayedArrivalOrigin returns the Make Introductions plan whose mar sent plan's
+// newcomer away, or nil when plan is not a delayed arrival. Saved state that isn't
+// JSON, or a delayed arrival with no link, is an error, never nil: nil would hand
+// the newcomer to the preparer. An older field shape is readable, as everywhere.
+func delayedArrivalOrigin(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan) (*dbgen.Plan, error) {
+	if plan.PlanType != model.PlanMakeIntroductions {
+		return nil, nil
+	}
+	rd, err := game.ParseResolutionData(plan.ResolutionData)
+	if errors.Is(err, game.ErrResolutionDataMalformed) {
+		return nil, fmt.Errorf("read plan %d: %w", plan.ID, err)
+	}
+	mi := rd.MakeIntroductions
+	if mi == nil || !mi.DelayedArrival {
+		return nil, nil
+	}
+	if mi.OriginalPlanID == nil {
+		return nil, fmt.Errorf("delayed arrival plan %d does not name the plan it came from", plan.ID)
+	}
+	origin, err := q.GetPlanByID(ctx, *mi.OriginalPlanID)
+	if err != nil {
+		return nil, fmt.Errorf("look up the origin of delayed arrival plan %d: %w", plan.ID, err)
+	}
+	return &origin, nil
+}
+
+// assetRecipient is AssetRecipientForPlan with the plan's demand winners already read,
+// for a plan that nothing set in motion (it does not follow a delayed arrival's link).
 func assetRecipient(plan *dbgen.Plan, winners map[string]int64) int64 {
 	if winner := winners[game.DemandOptionKeepAssets]; winner != 0 {
 		return winner

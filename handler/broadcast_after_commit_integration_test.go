@@ -1060,8 +1060,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		"spread_rumors request-take-consent (self-consent)": {
 			model.EventRumorCreated,
 			post,
-			model.EventAssetTaken,
-			grant,
+			// No asset.taken or grant: the asset is already the taker's, so nothing moves.
 			post,
 			model.EventRumorTakeConsentResolved,
 			model.EventPlanResolved,

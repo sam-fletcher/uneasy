@@ -234,34 +234,8 @@ func TestDemandAssetGains_Introductions_OtherRetinueGoesToThePlayerNamed(t *test
 	assert.Equal(t, before, gainsRetinue(t, h, keeper), "the keeper gets nothing")
 }
 
-// mar/delayed: the traveller arrives by a plan of their own, which the demand on the
-// introduction does not reach, so they join the preparer. This pins what the server does
-// today; the owner has ruled that the keeper takes them (2026-12-22,
-// docs/work/next/keep-assets-follows-what-the-plan-sets-in-motion.md). (A demand made against the
-// traveller's plan itself does redirect them:
-// TestIntroductionsArrival_ADelayedPeerWithAStandInAndAKeeper.)
-func TestDemandAssetGains_Introductions_DelayedArrivalStaysWithThePreparer(t *testing.T) {
-	h := newPlanLifecycle(t, 3)
-	h.jumpToRow(1) // early enough that no delay runs off the end of the record
-	planID, prep, drafts := miToMar(t, h, 1)
-	keeper := (prep + 2) % 3
-	gainsSeedKeeper(t, h, keeper, planID)
-	before := gainsRetinue(t, h, keeper)
-
-	code, body := h.post(prep, miPath(planID, "introductions-mar"),
-		map[string]any{"draft_id": drafts[0].ID, "outcome": "delayed"})
-	require.Equalf(t, http.StatusOK, code, "delayed: %v", body)
-	ids := h.resolutionData(planID).MakeIntroductions.DelayedPeerPlanIDs
-	require.Len(t, ids, 1)
-	arrival := mustGetPlan(t, h, ids[0])
-	h.jumpToRow(*arrival.RowNumber)
-	require.Nil(t, h.resolve(arrival.ID))
-	code, body = h.post(prep, miPath(arrival.ID, "introductions-arrival"), arrivalBody(drafts[0]))
-	require.Equalf(t, http.StatusCreated, code, "arrival: %v", body)
-
-	gainsAssertPeerOwner(t, h, drafts[0].Name, prep, "the traveller joins the preparer")
-	assert.Equal(t, before, gainsRetinue(t, h, keeper), "the keeper gets nothing")
-}
+// mar/delayed and Host Festivity's make/challenge_duel give their asset through a second plan;
+// demand_keeper_integration_test.go shows where each lands.
 
 // ── Propose Duel ─────────────────────────────────────────────────────────────
 
@@ -409,45 +383,4 @@ func TestDemandAssetGains_Festivity_AGuestsTakeStaysWithTheGuest(t *testing.T) {
 
 	gainsAssertPeerOwner(t, h, "Gilded Guest", guest, "the peer joins the guest who took them")
 	assert.Equal(t, before, gainsRetinue(t, h, keeper), "the keeper gets nothing")
-}
-
-// make/challenge_duel: the stakes a host wins in a duel fought at the festivity stay
-// with the host. The duel is a Propose Duel of its own, prepared by the host, and the
-// demand is on the festivity, so AssetRecipientForPlan finds none on the duel.
-//
-// This pins what the server does today. The owner has ruled that the keeper takes these
-// stakes (2026-12-22, docs/work/next/keep-assets-follows-what-the-plan-sets-in-motion.md);
-// that build changes this test.
-func TestDemandAssetGains_Festivity_AHostsDuelStakesAreNotRedirected(t *testing.T) {
-	h := newPlanLifecycle(t, 5) // five players, so the target can hold esteem rank 5
-	plan, host := hfPrepareToSocializing(t, h)
-	target, keeper := (host+1)%5, (host+2)%5
-	gainsSeedKeeper(t, h, keeper, plan.ID)
-	hostStake := h.seedPeer(host, "Host stake")
-	targetStake := h.seedPeer(target, "Target stake")
-	before := gainsRetinue(t, h, keeper)
-	// Ranks as seedDuelToBouts pins them: the host has initiative, and the difficulty is 1.
-	pinEsteemRank(t, h, h.tg.Players[target].ID, 5)
-	pinEsteemRank(t, h, h.tg.Players[host].ID, 1)
-
-	code, body := hfHostDuel(t, h, plan.ID, host, h.tg.Players[target].ID)
-	require.Equalf(t, http.StatusCreated, code, "host challenges: %v", body)
-	code, body = h.post(target, hfPath(plan.ID, "respond-challenge"), map[string]any{"accept": true})
-	require.Equalf(t, http.StatusCreated, code, "target accepts: %v", body)
-	duelID := int64(body["duel_plan_id"].(float64))
-
-	for _, idx := range []int{host, target} {
-		code, body = h.post(idx, duelRoute(duelID, "elect-champion"), map[string]any{"asset_id": nil})
-		require.Equalf(t, http.StatusOK, code, "elect-champion: %v", body)
-	}
-	for idx, stake := range map[int]int64{host: hostStake, target: targetStake} {
-		code, body = h.post(idx, duelRoute(duelID, "select-stakes"), map[string]any{"asset_ids": []int64{stake}})
-		require.Equalf(t, http.StatusOK, code, "select-stakes: %v", body)
-	}
-	pinDuelDice(t, h, duelID, host, target, preparerSweepsPrep, preparerSweepsTarg)
-	runDuelBouts(t, h, duelID, host, target)
-
-	h.requireResolved(duelID, "make")
-	gainsAssertOwner(t, h, targetStake, host, "the stake the host won stays with the host")
-	assert.Equal(t, before, gainsRetinue(t, h, keeper), "the keeper gets nothing from the duel")
 }

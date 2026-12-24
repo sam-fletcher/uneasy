@@ -279,11 +279,13 @@ func ecLockPeers(ctx context.Context, q *dbgen.Queries, ids ...int64) (map[int64
 func ecTakeLockedPeer(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, peer dbgen.Asset, newOwnerID int64,
 ) (dbgen.Asset, error) {
-	updated, err := takeLockedAssetWrites(ctx, q, peer, newOwnerID)
+	updated, moved, err := takeLockedAssetWrites(ctx, q, peer, newOwnerID)
 	if err != nil {
 		return dbgen.Asset{}, err
 	}
-	announceTake(ctx, manager, updated.GameID, updated.ID, updated, peer.OwnerID, newOwnerID)
+	if moved {
+		announceTake(ctx, manager, updated.GameID, updated.ID, updated, peer.OwnerID, newOwnerID)
+	}
 	return updated, nil
 }
 
@@ -712,7 +714,7 @@ func acceptFairTrade(
 				"%s accepted the fair trade — the exchange goes ahead without a roll.",
 				playerDisplayName(ctx, tx.Q, player.ID)))
 			EmitAssetTaken(ctx, tx.Q, tx.Manager, locked.GameID, ta, *locked.TargetPlayerID, recipient,
-				taken.IsMainCharacter, logRow(game))
+				taken.IsMainCharacter && !ta.IsMainCharacter, logRow(game))
 			EmitAssetTaken(ctx, tx.Q, tx.Manager, locked.GameID, oa, locked.PreparerID, *locked.TargetPlayerID,
 				offered.IsMainCharacter, logRow(game))
 			return nil

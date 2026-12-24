@@ -85,6 +85,7 @@ describe('the table says what the server redirects', () => {
 		'make_introductions/make/peers_arrive',
 		'make_introductions/mar/broken_arrival',
 		'make_introductions/mar/broken_journey',
+		'make_introductions/mar/delayed',
 		'spread_propaganda/make/create_artifact',
 		'spread_rumors/make/take_asset',
 		'spread_rumors/step/take_consent',
@@ -92,6 +93,8 @@ describe('the table says what the server redirects', () => {
 		'propose_duel/step/claim',
 		'host_festivity/make/introduce_peer',
 		'host_festivity/make/take_center_peer',
+		'host_festivity/make/challenge_duel',
+		'host_festivity/step/duel_claim',
 		'clandestinely_liaise/share/take_gift',
 	];
 
@@ -105,14 +108,12 @@ describe('the table says what the server redirects', () => {
 	});
 
 	it('does not give for the picks a reader might expect to', () => {
-		// An exchange's outgoing side and the target's takes; a mar's take; a look; a rumor; a duel at the event.
+		// An exchange's outgoing side and the target's takes; a mar's take; a look.
 		expect(givesPreparerAsset('exchange_courtiers', 'mar/riposte')).toBe(false);
 		expect(givesPreparerAsset('exchange_courtiers', 'mar/forfeit')).toBe(false);
 		expect(givesPreparerAsset('spread_rumors', 'mar/take_asset')).toBe(false);
 		expect(givesPreparerAsset('spread_rumors', 'make/hide_source')).toBe(false);
 		expect(givesPreparerAsset('clandestinely_liaise', 'share/look_at_secret')).toBe(false);
-		expect(givesPreparerAsset('host_festivity', 'make/challenge_duel')).toBe(false);
-		expect(givesPreparerAsset('make_introductions', 'mar/delayed')).toBe(false);
 		expect(givesPreparerAsset('make_introductions', 'mar/other_retinue')).toBe(false);
 	});
 

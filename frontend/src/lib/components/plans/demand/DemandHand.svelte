@@ -1,8 +1,8 @@
 <!-- Demand/DemandHand.svelte
   The red hand beside a pick or step that gives the preparer an asset a "keep assets" winner now
-  receives (owner, 2026-12-19, "A red hand button sits beside…"). It draws nothing when the plan has
-  no finished demand, or when the preparer holds "keep assets" themself: a plan with no hand is
-  exactly as it was.
+  receives (owner, 2026-12-19, "A red hand button sits beside…"). It draws nothing when no demand
+  redirects what the pick gives (`keptDemand`, which may be a demand on another plan: a festival
+  duel, a delayed newcomer): a plan with no hand is exactly as it was.
 
   `gain` is a key of the table in assetGains.ts whose entry says the pick gives the preparer an
   asset, and only such a key type-checks: a pick the table says gives nothing cannot be given a hand.
@@ -20,21 +20,24 @@
 		plans,
 		players,
 		gain,
+		claim,
 	}: {
 		/** The plan the pick is on. */
 		plan: Plan;
 		plans: Plan[];
 		players: Player[];
 		gain: AssetGainKey;
+		/** A duel's claim step: which way the duel went (keptDemand). */
+		claim?: 'make' | 'mar';
 	} = $props();
 
-	const demanderID = $derived(demandHandFor(plan, plans));
-	const demander = $derived(players.find((p) => p.id === demanderID)?.display_name ?? 'the Make Demands winner');
+	const hand = $derived(demandHandFor(plan, plans, claim));
+	const demander = $derived(players.find((p) => p.id === hand?.demanderID)?.display_name ?? 'the Make Demands winner');
 </script>
 
-{#if demanderID != null}
+{#if hand}
 	<span class="hand-slot" data-gain={gain}>
-		<DemandHandButton planID={plan.id} {demander} />
+		<DemandHandButton planID={hand.planID} handPlanID={plan.id} {demander} />
 	</span>
 {/if}
 
