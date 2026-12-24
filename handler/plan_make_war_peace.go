@@ -1,8 +1,8 @@
 package handler
 
 // handler/plan_make_war_peace.go — Peace negotiation routes for Make War:
-// /propose-peace and /vote-peace. Splitting these off of plan_make_war.go
-// isolates the unanimous-vote state machine from the payment routes.
+// /propose-peace, /vote-peace and /withdraw-peace. Splitting these off of
+// plan_make_war.go isolates the unanimous-vote state machine from the payment routes.
 
 import (
 	"context"
@@ -20,9 +20,10 @@ import (
 // Only the active participant whose turn it is to pay cost of battle (first
 // in reverse power order among outstanding payers) may propose peace, because
 // the proposal is itself the caller's cost-of-battle choice for that pair of
-// (payer, opponent). The proposer does not record a battle_cost row until the
-// vote concludes: if accepted the war ends (clearing all costs); if rejected
-// the proposer must still pay using break_asset or leverage_two.
+// (payer, opponent). The proposer records no battle_cost row: if the terms are
+// accepted the war ends (clearing all costs); if they are rejected, or the
+// proposer withdraws them, the cost still has to be paid, and until then nobody
+// already in the war pays (mwRefuseWhileTermsOpen).
 //
 // Body: {"terms": "..."}
 func mwProposePeaceHandler(deps *PlanDeps) http.HandlerFunc {
@@ -152,8 +153,9 @@ func mwProposePeaceInTx(
 // Body: {"proposal_id": int64, "accepted": bool}
 //
 // Any active participant may vote. A single "reject" closes the proposal; the
-// proposer must then pay their cost with break_asset or leverage_two. Once
-// every active participant has voted accept, the war ends with reason=peace.
+// cost of battle then still has to be paid. Once every active participant has
+// voted accept, the war ends with reason=peace. The proposer has accepted by
+// proposing and can't reject: they take their terms back with /withdraw-peace.
 func mwVotePeaceHandler(deps *PlanDeps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		plan, player, ok := requirePlanAccess(w, r, deps.Q)
@@ -261,6 +263,11 @@ func mwVotePeaceInTx(
 	if part.SurrenderedAtRow != nil {
 		return none, httpErr(http.StatusForbidden, "surrendered players cannot vote on peace")
 	}
+	// A proposer's "reject" is a withdrawal, which has its own route and its own words in
+	// the log (RULINGS, Make War, owner 2026-12-24).
+	if !accepted && player.ID == prop.ProposerID {
+		return none, httpErr(http.StatusConflict, "you proposed these terms: withdraw them instead")
+	}
 
 	// Read before the upsert: a player who has already accepted (the proposer
 	// does, when they propose) may press Accept again, and that must not post a
@@ -285,10 +292,7 @@ func mwVotePeaceInTx(
 	proposer := playerDisplayName(ctx, q, prop.ProposerID)
 
 	if !accepted {
-		if err := q.SetPeaceProposalStatus(ctx, dbgen.SetPeaceProposalStatusParams{
-			ID:     prop.ID,
-			Status: gamepkg.PeaceRejected,
-		}); err != nil {
+		if err := mwCloseUnagreed(ctx, q, prop.ID); err != nil {
 			return none, failedErr(ctx, "could not record vote", err)
 		}
 		// Without this a rejection was silent: the proposal just vanished
@@ -321,6 +325,105 @@ func mwVotePeaceInTx(
 		return none, failedErr(ctx, "could not accept peace proposal", err)
 	}
 	return mwVoteOutcome{status: gamepkg.PeaceAccepted}, nil
+}
+
+// mwCloseUnagreed closes a proposal that did not become a treaty. A withdrawal is stored
+// as 'rejected' too: only 'open' and 'accepted' are ever read, and a value of its own would
+// need a migration of the column's CHECK. So a 'rejected' row does not mean a voter said
+// no, and nothing may count rejections from it: the action log line is the only record that
+// terms were withdrawn.
+func mwCloseUnagreed(ctx context.Context, q *dbgen.Queries, proposalID int64) error {
+	return q.SetPeaceProposalStatus(ctx, dbgen.SetPeaceProposalStatusParams{
+		ID:     proposalID,
+		Status: gamepkg.PeaceRejected,
+	})
+}
+
+// mwWithdrawPeaceHandler handles POST /api/plans/:planId/withdraw-peace.
+//
+// Body: {"proposal_id": int64}
+//
+// The proposer takes their terms back until the vote closes (RULINGS, Make War, owner
+// 2026-12-24). The step goes back to paying the cost, lowest power first, which is usually
+// the proposer. The id is sent so that a late tap can't take back a newer proposal.
+func mwWithdrawPeaceHandler(deps *PlanDeps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		plan, player, ok := requirePlanAccess(w, r, deps.Q)
+		if !ok {
+			return
+		}
+		if !requirePlanType(w, plan, model.PlanMakeWar) {
+			return
+		}
+		var body struct {
+			ProposalID int64 `json:"proposal_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			respondErr(w, http.StatusBadRequest, "invalid JSON")
+			return
+		}
+		ctx := r.Context()
+		war, ok := mwLoadWar(ctx, w, deps.Q, plan)
+		if !ok {
+			return
+		}
+		// One transaction under the war's lock, so a withdrawal and the last accept, or two
+		// taps of Withdraw, close the proposal once.
+		if err := deps.InTx(ctx, func(tx *PlanDeps) error {
+			return mwWithdrawPeaceInTx(ctx, tx, plan, player, war.ID, body.ProposalID)
+		}); err != nil {
+			respondHTTPErr(w, r, err)
+			return
+		}
+		// The war waits on the next payer again, not on the voters.
+		broadcastRowState(ctx, deps.Q, deps.Manager, plan.GameID)
+		respond(w, http.StatusOK, map[string]any{
+			"proposal_id": body.ProposalID,
+			"status":      gamepkg.PeaceRejected,
+		})
+	}
+}
+
+// mwWithdrawPeaceInTx takes back player's proposal under the war's lock. There is no wait
+// on an older war, unlike a vote (mwRefuseWhileOlderWarOwes): withdrawing asks nobody to
+// act. tx is the transaction's deps.
+func mwWithdrawPeaceInTx(
+	ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, player *dbgen.Player, warID, proposalID int64,
+) error {
+	q := tx.Q
+	war, err := q.LockWarForPayment(ctx, warID)
+	if err != nil {
+		return fmt.Errorf("lock war: %w", err)
+	}
+	prop, err := q.GetPeaceProposal(ctx, proposalID)
+	if err != nil || prop.WarID != war.ID {
+		return lookupErr(ctx, err, http.StatusNotFound, "peace proposal not found")
+	}
+	if prop.ProposerID != player.ID {
+		return httpErr(http.StatusForbidden, "only the player who proposed these terms can withdraw them")
+	}
+	if prop.Status != gamepkg.PeaceOpen {
+		return httpErr(http.StatusConflict, "proposal is already resolved")
+	}
+	if war.Status != warStatusActive {
+		return httpErr(http.StatusConflict, mwWarOverMsg)
+	}
+	game, err := q.GetGameByID(ctx, plan.GameID)
+	if err != nil {
+		return failedErr(ctx, "could not load game", err)
+	}
+	if err := mwCloseUnagreed(ctx, q, prop.ID); err != nil {
+		return failedErr(ctx, "could not withdraw the peace terms", err)
+	}
+	// The vote's event, as the proposer's "no": every client reads the war again on it.
+	broadcastEvent(ctx, tx.Manager, plan.GameID, model.EventWarPeaceVote, model.WarPeaceVotePayload{
+		WarID: war.ID, ProposalID: prop.ID,
+		PlayerID: player.ID, Accepted: false,
+	})
+	mwLog(ctx, tx, plan, game, model.SeverityDefault, fmt.Sprintf(
+		"%s withdrew their peace terms — the cost of battle still has to be paid.",
+		playerMark(player.ID, player.DisplayName)))
+	return nil
 }
 
 // mwPeaceTally reads the active participants and the votes and reports whether

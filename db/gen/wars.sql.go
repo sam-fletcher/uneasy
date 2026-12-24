@@ -831,8 +831,8 @@ SELECT id, game_id, origin_plan_id, status, started_at_row, ended_at_row, end_re
 `
 
 // Returns the war as it stands under the lock. Serialises a move in a war under way (paying
-// the cost of battle, proposing peace, voting on it, taking a surrendered asset) with the
-// other writers of the same war's ledger, so what a move checks (who is next, whether the
+// the cost of battle, proposing peace, voting on it, withdrawing it, taking a surrendered
+// asset) with the other writers of the same war's ledger, so what a move checks (who is next, whether the
 // war is still on) and what it writes are one step, and two taps of a button move once.
 // FOR NO KEY UPDATE, not FOR UPDATE: it conflicts with itself and with LockWarForJoin's
 // FOR UPDATE, but not with the KEY SHARE an insert referencing the war takes, so the
@@ -893,8 +893,9 @@ type SetPeaceProposalStatusParams struct {
 	Status string `db:"status" json:"status"`
 }
 
-// For a rejection. Accepting goes through AcceptPeaceProposal, which also draws
-// the treaty's rev; the table's CHECK refuses an 'accepted' row without one.
+// For closing without agreement: a rejection or the proposer's withdrawal, both stored
+// as 'rejected' (handler.mwCloseUnagreed). Accepting goes through AcceptPeaceProposal,
+// which also draws the treaty's rev; the table's CHECK refuses an 'accepted' row without one.
 func (q *Queries) SetPeaceProposalStatus(ctx context.Context, arg SetPeaceProposalStatusParams) error {
 	_, err := q.db.Exec(ctx, setPeaceProposalStatus, arg.ID, arg.Status)
 	return err

@@ -518,6 +518,31 @@ test('peace: the bar names the voters, a rejection is announced and returns the 
 	await expectWaitingOn(alice, ['carol'], 'alice');
 });
 
+test('peace: the proposer takes their terms back below a voter’s copy, and gets their form', async ({ browser }) => {
+	const g = await game(browser);
+	await threeWayWar(g);
+	const { alice, carol } = await openAll(g);
+	await proposePeace(carol, 'bob', 'A white peace.');
+
+	// carol has voted by proposing, so the screen above is a copy; Withdraw is the viewer's own, below it.
+	const own = carol.locator('.own-moves');
+	await expect(own.locator('.step-heading')).toContainText('While you wait. Your peace terms');
+	await expect(alice.getByRole('button', { name: 'Withdraw' })).toHaveCount(0);
+	// In the war's sheet there is nothing to press: the play area is settling this war.
+	await warBand(carol, 'alice’s war on bob').click();
+	const sheet = carol.getByRole('dialog');
+	await expect(sheet.getByText('This war is holding up the row.')).toBeVisible();
+	await expect(sheet.getByRole('button', { name: 'Withdraw' })).toHaveCount(0);
+	await carol.keyboard.press('Escape');
+
+	await own.getByRole('button', { name: 'Withdraw' }).click();
+	await expect(costForm(carol)).toBeVisible();
+	await expect(carol.getByText('Peace proposal from')).toHaveCount(0);
+	await expect(carol.getByRole('button', { name: 'Withdraw' })).toHaveCount(0);
+	await expect(alice.getByText('Peace proposal from')).toHaveCount(0);
+	await expect(stepHeading(alice)).toContainText('Waiting on carol. Pay the cost of battle');
+});
+
 test('peace: unanimous acceptance ends the war and clears the table', async ({ browser }) => {
 	const g = await game(browser);
 	await threeWayWar(g);

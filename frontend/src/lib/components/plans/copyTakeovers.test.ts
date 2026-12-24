@@ -9,7 +9,8 @@ import type { Plan, SimultaneousReveal, WarStateResponse } from '#lib/api/index.
 import { warViewerView } from '#lib/warViewer.js';
 import StepHeading from '#lib/components/shared/StepHeading.svelte';
 import { whileYouWaitHeading } from '#lib/stepHeading.js';
-import { warJoinStepLabel } from '#lib/plans/stepLabels/make_war.js';
+import { PEACE_TERMS_LABEL, WAR_JOIN_LABEL } from '#lib/plans/stepLabels/make_war.js';
+import PeaceFlow from './war/PeaceFlow.svelte';
 
 // Round 16: the page's own takeovers (a delay reveal, a war's cost of battle) are a copy of the first
 // waiting player's screen, drawn as them. Two things must hold. The copy is 1:1 with that player's own
@@ -349,23 +350,60 @@ describe("what is the viewer's own inside a copy of a war step", () => {
 		expect(warViewerView({ currentPlayerID: V, copy: false }, war(), delayPlan).mayJoin).toBe(false); // a live screen has WarStatus's own
 	});
 
+	const terms = {
+		id: 1,
+		proposer_id: C,
+		terms: 't',
+		status: 'open' as const,
+		votes: [{ player_id: C, accepted: true }],
+		awaiting: [A],
+	};
+
+	it('Withdraw is offered to the proposer of open terms, in a copy, and to nobody else', () => {
+		const open = war({ open_proposal: terms });
+		expect(warViewerView(ctx(C), open, warPlan).mayWithdraw).toBe(true);
+		expect(warViewerView(ctx(V), open, warPlan).mayWithdraw).toBe(false); // an outsider
+		expect(warViewerView(ctx(A), open, warPlan).mayWithdraw).toBe(false); // a voter
+		expect(warViewerView({ currentPlayerID: C, copy: false }, open, warPlan).mayWithdraw).toBe(false); // PeaceFlow's own
+		expect(warViewerView(ctx(C), war(), warPlan).mayWithdraw).toBe(false); // no terms
+		expect(warViewerView(ctx(C), war({ open_proposal: terms, status: 'ended' }), warPlan).mayWithdraw).toBe(false);
+	});
+
+	it("the proposer's own screen has Withdraw under the terms; a voter's has not", () => {
+		const draw = (currentPlayerID: number) =>
+			textOf(
+				render(PeaceFlow, {
+					props: {
+						proposal: terms,
+						planID: 9,
+						players: PLAYERS as never,
+						currentPlayerID,
+						amFullParticipant: true,
+						onChanged: noop,
+						onRefused: noop,
+						setError: noop,
+					},
+				}).body,
+			);
+		expect(draw(C)).toContain('Withdraw');
+		expect(draw(A)).not.toContain('Withdraw');
+	});
+
 	it('the panel draws that block below the copy, under "While you wait", live, for the viewer', () => {
 		const src = readFileSync(join(__dirname, 'MakeWarPanel.svelte'), 'utf8');
 		expect(src).toContain('warViewerView(ctx, war, plan)');
 		// Owner, 2026-12-03: "Your move" read as the game waiting on the viewer. The heading is "While you wait"
-		// over the join's own step, worded as the game would if it waited on the joiner.
+		// over "Join a side" (owner, 2026-12-24), which is not the name of the step the copy is on.
 		expect(src).toMatch(
-			/<div data-watching="off" class="own-moves">[\s\S]*?<StepHeading heading=\{whileYouWaitHeading\(warJoinStepLabel\(plan\.row_number != null\)\)\} \/>\s*<WarJoin\s[^>]*currentPlayerID=\{viewerID\}/,
+			/<div data-watching="off" class="own-moves">[\s\S]*?<StepHeading heading=\{whileYouWaitHeading\(WAR_JOIN_LABEL\)\} \/>\s*<WarJoin\s[^>]*currentPlayerID=\{viewerID\}/,
 		);
 		expect(src).not.toContain('Your move</h3>');
 	});
 
-	it("the join's step is the delay vote before the war has a row, the cost of battle after", () => {
-		expect(warJoinStepLabel(false)).toBe('the delay reveal');
-		expect(warJoinStepLabel(true)).toBe('pay the cost of battle');
-		const heading = textOf(
-			render(StepHeading, { props: { heading: whileYouWaitHeading(warJoinStepLabel(true)) } }).body,
-		);
-		expect(heading).toBe('While you wait . Pay the cost of battle');
+	it('the two moves are headed by what they are, not by the step the copy is on', () => {
+		const heading = (label: string) =>
+			textOf(render(StepHeading, { props: { heading: whileYouWaitHeading(label) } }).body);
+		expect(heading(WAR_JOIN_LABEL)).toBe('While you wait . Join a side');
+		expect(heading(PEACE_TERMS_LABEL)).toBe('While you wait . Your peace terms');
 	});
 });

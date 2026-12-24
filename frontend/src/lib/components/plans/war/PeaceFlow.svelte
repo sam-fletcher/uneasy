@@ -1,13 +1,16 @@
 <!-- MakeWar/PeaceFlow.svelte
   Open peace-proposal display + accept/reject voting. Proposing peace is
   not done here — it's an option inside the cost-of-battle picker, since
-  proposing replaces paying cost that row.
+  proposing replaces paying cost that row. The proposer's own screen also
+  takes the terms back here; a proposer watching a voter's copy does it
+  below the copy (MakeWarPanel).
 -->
 <script lang="ts">
 	import Quote from '#lib/components/shared/Quote.svelte';
 	import PlayerNames from '#lib/components/shared/PlayerNames.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
+	import WithdrawPeace from './WithdrawPeace.svelte';
 	import '#lib/components/shared/actionButton.css';
 	import { votePeace, type Player, type WarStateResponse } from '#lib/api/index.js';
 	import { isRefusal } from '#lib/plans/stepError.js';
@@ -47,12 +50,14 @@
 	async function castVote(accepted: boolean) {
 		if (voteBusy) return;
 		voteBusy = true;
-		setError('');
+		// Held from the tap: it reports about the terms tapped on, which may be gone by the answer.
+		const report = setError;
+		report('');
 		try {
 			await votePeace(planID, proposal.id, accepted);
 			await onChanged();
 		} catch (e) {
-			setError(e instanceof Error ? e.message : 'Could not vote.');
+			report(e instanceof Error ? e.message : 'Could not vote.');
 			if (isRefusal(e)) onRefused();
 		} finally {
 			voteBusy = false;
@@ -94,5 +99,8 @@
 		</p>
 	{:else if !amFullParticipant}
 		<p class="choices-note muted">Only active war participants vote on peace.</p>
+	{/if}
+	{#if proposal.proposer_id === currentPlayerID}
+		<WithdrawPeace {planID} proposalID={proposal.id} {onChanged} {onRefused} {setError} />
 	{/if}
 </div>

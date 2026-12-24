@@ -15,7 +15,7 @@ package handler
 //
 // Cost of battle — the recurring mechanic — is implemented in two places:
 //   - turn.go's advanceRowInner gates row advance on unpaid costs.
-//   - /pay-battle-cost, /propose-peace, /vote-peace, /accept-peace are the
+//   - /pay-battle-cost, /propose-peace, /vote-peace and /withdraw-peace are the
 //     endpoints players use to resolve those costs and negotiate an ending.
 //
 // Extra routes:
@@ -29,6 +29,7 @@ package handler
 //	                                              surrendered opposing player.
 //	POST /api/plans/:planId/propose-peace      — open a peace proposal.
 //	POST /api/plans/:planId/vote-peace         — accept/reject open proposal.
+//	POST /api/plans/:planId/withdraw-peace     — the proposer takes it back.
 
 import (
 	"context"
@@ -258,6 +259,7 @@ func (mwHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
 		"take-surrender-asset": mwTakeSurrenderAssetHandler(deps),
 		"propose-peace":        mwProposePeaceHandler(deps),
 		"vote-peace":           mwVotePeaceHandler(deps),
+		"withdraw-peace":       mwWithdrawPeaceHandler(deps),
 	}
 }
 

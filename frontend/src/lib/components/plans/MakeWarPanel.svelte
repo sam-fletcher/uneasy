@@ -44,12 +44,13 @@
 	import PeaceFlow from './war/PeaceFlow.svelte';
 	import SurrenderClaims from './war/SurrenderClaims.svelte';
 	import WarJoin from './war/WarJoin.svelte';
+	import WithdrawPeace from './war/WithdrawPeace.svelte';
 
 	import type { PlanPanelProps } from './types';
 	import { warViewerView } from '#lib/warViewer.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import { whileYouWaitHeading } from '#lib/stepHeading.js';
-	import { warJoinStepLabel } from '#lib/plans/stepLabels/make_war.js';
+	import { PEACE_TERMS_LABEL, WAR_JOIN_LABEL } from '#lib/plans/stepLabels/make_war.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
@@ -232,12 +233,14 @@
 	// A copy is drawn AS the first player the game waits on (`ctx.currentPlayerID`), so everything above
 	// is that player's own screen. What belongs to the VIEWER (round 16) is decided from the viewer's own
 	// payload in `warViewerView` and drawn beside the copy, in normal colours: their locked delay ballot,
-	// their vote on a peace, and the way into the war while the server would take it.
+	// their vote on a peace, the way into the war while the server would take it, and Withdraw on terms
+	// they proposed.
 	const viewerView = $derived(warViewerView(ctx, war, plan));
 	const viewerID = $derived(viewerView.viewerID);
 	const viewerSeats = $derived(viewerView.viewerSeats);
 	const viewerVote = $derived(viewerView.viewerVote);
 	const viewerMayJoin = $derived(viewerView.mayJoin);
+	const viewerMayWithdraw = $derived(viewerView.mayWithdraw);
 
 	// Nothing to show once the plan has resolved and the war has ended, unless
 	// a surrender claim is still open (see warPanelHidden).
@@ -245,13 +248,37 @@
 
 	// A report from a control of the copy, kept only while that copy is the one drawn: the answer to a payment
 	// can arrive after the step has moved on (the server sends the row state first), from a control that is
-	// gone, and must not be drawn in the next payer's copy.
-	const reportFor = (copyOf: number | null) => (msg: string) => {
-		if (copyOf === copyOfKey) actionError = msg;
-	};
+	// gone, and must not be drawn in the next payer's copy. A vote's or a withdrawal's report is also about
+	// the `terms` tapped on, and is dropped once those are gone.
+	const reportFor =
+		(copyOf: number | null, terms: number | null = null) =>
+		(msg: string) => {
+			if (copyOf === copyOfKey && (terms == null || terms === war?.open_proposal?.id)) actionError = msg;
+		};
 	const setOwnError = (msg: string) => {
 		ownError = msg;
 	};
+	// Withdraw below the copy reports beside itself, and is about the `terms` tapped on like a vote.
+	const reportOwnFor = (terms: number) => (msg: string) => {
+		if (terms === war?.open_proposal?.id) ownError = msg;
+	};
+
+	// What was said while peace terms were on the table goes when they do: a withdrawal or a rejection can
+	// land under a voter's finger, and "proposal is already resolved" would be left beside a step with no
+	// vote in it. So would a refused payment's "peace terms are open" once the vote has closed.
+	const termsID = $derived(war?.open_proposal?.id ?? null);
+	let seenTermsID = untrack(() => termsID);
+	$effect.pre(() => {
+		const now = termsID;
+		if (now === seenTermsID) return;
+		const gone = seenTermsID != null;
+		seenTermsID = now;
+		if (!gone) return;
+		untrack(() => {
+			actionError = '';
+			ownError = '';
+		});
+	});
 
 	// In a war's sheet while the play area is settling this war (a cost, a vote or a
 	// claim is holding up the row): those forms stay in the play area, and the sheet
@@ -324,7 +351,7 @@
 					waitsOnOlder={war?.waits_on_older_war ?? false}
 					onChanged={refreshWar}
 					onRefused={rereadAfterRefusal}
-					setError={reportFor(copyOfKey)}
+					setError={reportFor(copyOfKey, proposal.id)}
 				/>
 			{/if}
 
@@ -381,9 +408,10 @@
 		{#if viewerMayJoin && war && plan}
 			<!-- The global centring rule reads .own-moves (shared/actionButton.css): rename both. -->
 			<div data-watching="off" class="own-moves">
-				<!-- "While you wait", then the join's own step as the game would word it were it waiting on the
-				     viewer (owner, 2026-12-03). "Your move" read as the game waiting on them. -->
-				<StepHeading heading={whileYouWaitHeading(warJoinStepLabel(plan.row_number != null))} />
+				<!-- "While you wait" (owner, 2026-12-03: "Your move" read as the game waiting on the viewer),
+				     then "Join a side", not the step's name: an outsider isn't in the step the copy is on
+				     (owner, 2026-12-24). -->
+				<StepHeading heading={whileYouWaitHeading(WAR_JOIN_LABEL)} />
 				<WarJoin
 					{war}
 					{plan}
@@ -394,6 +422,21 @@
 					onChanged={refreshWar}
 					onRefused={rereadAfterRefusal}
 					setError={setOwnError}
+				/>
+				{#if ownError}<ErrorText message={ownError} variant="panel" />{/if}
+			</div>
+		{/if}
+		<!-- A proposer has already voted, so they watch a voter's copy: their Withdraw is here. Never drawn
+		     beside the join, which is an outsider's. -->
+		{#if viewerMayWithdraw && proposal}
+			<div data-watching="off" class="own-moves">
+				<StepHeading heading={whileYouWaitHeading(PEACE_TERMS_LABEL)} />
+				<WithdrawPeace
+					planID={plan.id}
+					proposalID={proposal.id}
+					onChanged={refreshWar}
+					onRefused={rereadAfterRefusal}
+					setError={reportOwnFor(proposal.id)}
 				/>
 				{#if ownError}<ErrorText message={ownError} variant="panel" />{/if}
 			</div>

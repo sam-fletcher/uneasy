@@ -21,14 +21,21 @@ type Switches = {
 	__sockets: WebSocket[];
 };
 
+/** What happens on the server between a page's tap and its relayed POST (relayNext). */
+const beforeRelay = new WeakMap<Page, () => Promise<void>>();
+/** The status of each page's last relayed answer, once the server has given it. */
+const relayed = new WeakMap<Page, number>();
+
 /** Loses the answer of a POST on request (loseNext), and makes the page deaf to the live events
  *  whose type matches `blind`. Set up before the page loads. */
 export async function flakyAnswers(page: Page, blind: string) {
 	await page.exposeFunction('__postFromTest', async (url: string, body: string, headers: Record<string, string>) => {
+		await beforeRelay.get(page)?.();
 		const res = await page.request.post(url, {
 			data: body,
 			headers: { 'content-type': 'application/json', ...headers },
 		});
+		relayed.set(page, res.status());
 		return { status: res.status(), body: await res.text() };
 	});
 	await page.addInitScript((blindTo) => {
@@ -90,13 +97,20 @@ export const loseNext = (page: Page, pattern: RegExp, hold = false) =>
 	);
 
 /** Sends the next POST to `pattern` from the test instead of the page, and hands the page the server's answer:
- *  the page gets the real status and body, and Chrome logs no failed load for a refusal. */
-export const relayNext = (page: Page, pattern: RegExp) =>
-	page.evaluate((p) => {
+ *  the page gets the real status and body, and Chrome logs no failed load for a refusal. `first` runs after
+ *  the tap and before the request is sent: the move that beats it. */
+export const relayNext = (page: Page, pattern: RegExp, first?: () => Promise<void>) => {
+	if (first) beforeRelay.set(page, first);
+	else beforeRelay.delete(page);
+	return page.evaluate((p) => {
 		const w = window as unknown as Switches;
 		w.__losePattern = p;
 		w.__relay = 1;
 	}, pattern.source);
+};
+
+/** The status of the answer to the page's relayed POST; undefined until there is one. */
+export const relayedStatus = (page: Page) => relayed.get(page);
 
 export const releaseLost = async (page: Page) => {
 	await expect.poll(() => page.evaluate(() => !!(window as unknown as Switches).__release)).toBe(true);

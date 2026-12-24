@@ -254,25 +254,21 @@ func TestMakeWarHTTP_PeaceVoteRefusedOnceTheWarHasEnded(t *testing.T) {
 	h := newPlanLifecycle(t, 5)
 	ctx := context.Background()
 	planID, prepIdx, enemyIdx, warRow := seedActiveWar(t, h)
-	_, margA := h.seedPeerWithMarginalia(prepIdx, "Sacrificed asset")
 	h.jumpToRow(warRow + 1)
 
 	proposalID := proposePeace(t, h, planID, prepIdx, "Withdraw to the old border.")
 
-	// The proposer surrenders while their proposal is open; that empties their
-	// side and ends the war.
-	code, body := h.post(prepIdx, warRoute(planID, "pay-battle-cost"), map[string]any{
-		"opponent_id":   h.tg.Players[enemyIdx].ID,
-		"choice":        "break_asset",
-		"marginalia_id": margA,
-		"surrender":     true,
-	})
-	require.Equalf(t, http.StatusOK, code, "surrender pay: %v", body)
+	// A surrender empties the proposer's side while their proposal is open. No payment can
+	// carry one now, but the surrender forced by another war does, and leaves the proposal
+	// as it was; the war is ended here straight in the database.
 	war, err := h.q.GetWarByOriginPlan(ctx, planID)
 	require.NoError(t, err)
-	require.Equal(t, "ended", war.Status)
+	row := warRow + 1
+	require.NoError(t, h.q.EndWar(ctx, dbgen.EndWarParams{
+		ID: war.ID, EndReason: new(game.WarEndSurrender), EndedAtRow: &row,
+	}))
 
-	code, body = h.post(enemyIdx, warRoute(planID, "vote-peace"), map[string]any{
+	code, body := h.post(enemyIdx, warRoute(planID, "vote-peace"), map[string]any{
 		"proposal_id": proposalID, "accepted": true,
 	})
 	require.Equalf(t, http.StatusConflict, code, "vote on an ended war: %v", body)

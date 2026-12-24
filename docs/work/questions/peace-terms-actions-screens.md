@@ -15,6 +15,3 @@ would settle, at 375px:
   player's last asset; the same asset named twice; an already leveraged asset, which can't be leveraged again; an asset
   that has changed between the offer and the last vote; a player who joins the war while the vote is open.
 - **What a giver should be told:** a gift hands over every secret on the asset, as every change of owner does.
-
-Withdrawing an offer is a separate build, and doesn't wait for this
-([the item](../next/war-withdraw-peace-terms-and-join-heading.md)).

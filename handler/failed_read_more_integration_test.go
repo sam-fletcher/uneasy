@@ -141,6 +141,16 @@ func TestFailedRead_ASecondPeaceProposalIsNotOpened(t *testing.T) {
 	assert.Equalf(t, http.StatusInternalServerError, code, "the read failed: %v", resp)
 
 	assert.Equal(t, 1, h.count(`SELECT count(*) FROM war_peace_proposals`), "still one proposal")
+
+	// Nor does a payment go through: a failed read is not "no terms are open".
+	stop = newStopAt(h, "GetOpenPeaceProposal", true, true)
+	stop.armed.Store(true)
+	_, marg := h.seedPeerWithMarginalia(prepIdx, "Frontline asset")
+	code, resp = postVia(t, h, stoppedRouter(h, stop), prepIdx, warRoute(planID, "pay-battle-cost"),
+		breakPay(h.tg.Players[(prepIdx+1)%5].ID, marg))
+	require.Equalf(t, int32(1), stop.hits.Load(), "the read never failed, so this tests nothing: %v", resp)
+	assert.Equalf(t, http.StatusInternalServerError, code, "the read failed: %v", resp)
+	assert.Zero(t, h.count(`SELECT count(*) FROM war_battle_costs`), "nothing was paid")
 }
 
 // A counter-propaganda waits for its parent's steps; a failed read of the parent read as

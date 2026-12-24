@@ -71,8 +71,10 @@ export interface StepHeading {
 	alone?: boolean;
 	/** The heading of a viewer's own optional move, drawn below a copy: the who-line reads "While you
 	 *  wait" (bright gold, the who-line's own style) in place of "Your move" / "Waiting on", and the
-	 *  label is the move's own step heading as it would read if the game waited on the viewer. Owner
-	 *  ruling, 2026-12-03 (decisions: "Several players acting", "The optional move's heading"). */
+	 *  label is the move's own: its step heading as it would read if the game waited on the viewer, or,
+	 *  for a war's join and Withdraw, which are no step of their own, a name for the move. Owner
+	 *  rulings, 2026-12-03 and, for "Join a side", 2026-12-24 (decisions: "Several players acting",
+	 *  "The optional move's heading"). */
 	whileYouWait?: boolean;
 	/** The scene ending's own line above the step, and whose it is. The line speaks to the reader
 	 *  (decisions: "Several players acting"): 'you' is the scene's owner on their own screen
@@ -82,8 +84,8 @@ export interface StepHeading {
 }
 
 /** The heading over a viewer's own optional move below a watcher's copy: "While you wait", then the
- *  move's own step label at full heading size. `label` is the step label as the game would word it
- *  were it waiting on the viewer ("the festivity", "pay the cost of battle"). */
+ *  move's own label at full heading size (`whileYouWait` says which words: "the festivity", "join a
+ *  side"). */
 export function whileYouWaitHeading(label: string): StepHeading {
 	return {
 		label: capitalise(label),

@@ -148,6 +148,11 @@ func (w underWay) vote(idx int, proposalID int64, accepted bool) func() (int, ma
 		map[string]any{"proposal_id": proposalID, "accepted": accepted})
 }
 
+func (w underWay) withdraw(proposalID int64) func() (int, map[string]any) {
+	return sending(w.h, w.prepIdx, warRoute(w.planID, "withdraw-peace"),
+		map[string]any{"proposal_id": proposalID})
+}
+
 func (w underWay) pay(extra map[string]any) func() (int, map[string]any) {
 	body := map[string]any{"opponent_id": w.enemyID, "choice": "break_asset", "marginalia_id": w.marg}
 	maps.Copy(body, extra)
@@ -191,7 +196,7 @@ func TestWarOneMove_AcceptAndRejectAtOnce(t *testing.T) {
 	assert.Zero(t, warLines(t, w.h, "rejected"))
 }
 
-// A surrender that ends the war and the vote that would: one of them lands.
+// The vote that ends the war and a surrender sent behind it: the surrender finds no war.
 func TestWarOneMove_AVoteAndASurrenderAtOnce(t *testing.T) {
 	w := warUnderWay(t)
 	id := proposePeace(t, w.h, w.planID, w.prepIdx, "Old borders.")
@@ -200,6 +205,47 @@ func TestWarOneMove_AVoteAndASurrenderAtOnce(t *testing.T) {
 	oneLands(t, res, http.StatusConflict, "war is no longer active")
 	assert.Equal(t, 1, warLines(t, w.h, "war is over"))
 	assert.Len(t, treatiesFor(t, w.h, 0), 1)
+}
+
+// A withdrawal and the accept that would end the war: the terms end up agreed or withdrawn,
+// never both.
+func TestWarOneMove_AWithdrawalAndTheLastAcceptAtOnce(t *testing.T) {
+	for _, first := range []string{"withdraw", "accept"} {
+		t.Run(first+" first", func(t *testing.T) {
+			w := warUnderWay(t)
+			id := proposePeace(t, w.h, w.planID, w.prepIdx, "Old borders.")
+			calls := []func() (int, map[string]any){w.withdraw(id), w.vote(w.enemy, id, true)}
+			status, treaties, ended, withdrew := game.PeaceRejected, 0, 0, 1
+			if first == "accept" {
+				calls[0], calls[1] = calls[1], calls[0]
+				status, treaties, ended, withdrew = game.PeaceAccepted, 1, 1, 0
+			}
+			res := heldWhile(t, w.h, lockRow("war_peace_proposals", id, "FOR NO KEY UPDATE"), nil, calls...)
+			oneLands(t, res, http.StatusConflict, "proposal is already resolved")
+			assert.Equal(t, status, proposalStatus(t, w.h, id))
+			assert.Len(t, treatiesFor(t, w.h, 0), treaties)
+			assert.Equal(t, ended, warLines(t, w.h, "war is over"))
+			assert.Equal(t, withdrew, warLines(t, w.h, "withdrew"))
+		})
+	}
+}
+
+func TestWarOneMove_TwoWithdrawalsAtOnce(t *testing.T) {
+	w := warUnderWay(t)
+	id := proposePeace(t, w.h, w.planID, w.prepIdx, "Old borders.")
+	res := heldWhile(t, w.h, lockRow("war_peace_proposals", id, "FOR NO KEY UPDATE"), nil,
+		w.withdraw(id), w.withdraw(id))
+	oneLands(t, res, http.StatusConflict, "proposal is already resolved")
+	assert.Equal(t, 1, warLines(t, w.h, "withdrew"))
+}
+
+// A payment sent while a proposal is being made waits, then sees the terms.
+func TestWarOneMove_APaymentBehindAProposalIsRefused(t *testing.T) {
+	w := warUnderWay(t)
+	res := heldWhile(t, w.h, lockRow("wars", w.war.ID, "FOR UPDATE"), nil,
+		w.propose("Old borders."), w.pay(map[string]any{"surrender": true}))
+	oneLands(t, res, http.StatusConflict, "withdraw them before you pay")
+	assert.Zero(t, warLines(t, w.h, "surrender"))
 }
 
 // Paying and proposing are the same step, taken once.
@@ -472,6 +518,18 @@ func TestWarOneMove_AStopAtAnyStatementLeavesTheMoveWholeOrUndone(t *testing.T) 
 		vote(false, game.PeaceRejected, "rejected"),
 		vote(true, game.PeaceAccepted, "accepted ", "war is over"),
 		{
+			name: "withdraw",
+			setup: func(t *testing.T) (*planLifecycle, int, string, any, func(*testing.T)) {
+				w := warUnderWay(t)
+				id := proposePeace(t, w.h, w.planID, w.prepIdx, "Old borders.")
+				return w.h, w.prepIdx, warRoute(w.planID, "withdraw-peace"), map[string]any{"proposal_id": id},
+					func(t *testing.T) {
+						assert.Equal(t, game.PeaceRejected, proposalStatus(t, w.h, id))
+						assert.Equal(t, 1, warLines(t, w.h, "withdrew"))
+					}
+			},
+		},
+		{
 			name: "take",
 			setup: func(t *testing.T) (*planLifecycle, int, string, any, func(*testing.T)) {
 				s := warSurrendered(t, 1)
@@ -528,6 +586,21 @@ func warHeldCases() []heldRouteCase {
 		},
 		vote("make_war vote-peace (reject)", false),
 		vote("make_war vote-peace (the last accept)", true),
+		{
+			name: "make_war withdraw-peace", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, prepIdx, _, warRow := seedActiveWar(t, h)
+				h.jumpToRow(warRow + 1)
+				id := proposePeace(t, h, planID, prepIdx, "Old borders.")
+				before := warBoard(t, h)
+				return heldRoute{
+					plan: true,
+					idx:  prepIdx, path: warRoute(planID, "withdraw-peace"), okCode: http.StatusOK,
+					body:      map[string]any{"proposal_id": id},
+					unchanged: func(t *testing.T) { require.JSONEq(t, before, warBoard(t, h)) },
+				}
+			},
+		},
 		{
 			name: "make_war take-surrender-asset", players: 3,
 			setup: func(t *testing.T, h *planLifecycle) heldRoute {

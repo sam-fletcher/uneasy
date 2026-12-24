@@ -75,8 +75,8 @@ SELECT * FROM wars WHERE id = $1 FOR UPDATE;
 
 -- name: LockWarForPayment :one
 -- Returns the war as it stands under the lock. Serialises a move in a war under way (paying
--- the cost of battle, proposing peace, voting on it, taking a surrendered asset) with the
--- other writers of the same war's ledger, so what a move checks (who is next, whether the
+-- the cost of battle, proposing peace, voting on it, withdrawing it, taking a surrendered
+-- asset) with the other writers of the same war's ledger, so what a move checks (who is next, whether the
 -- war is still on) and what it writes are one step, and two taps of a button move once.
 -- FOR NO KEY UPDATE, not FOR UPDATE: it conflicts with itself and with LockWarForJoin's
 -- FOR UPDATE, but not with the KEY SHARE an insert referencing the war takes, so the
@@ -140,8 +140,9 @@ ORDER BY id DESC LIMIT 1;
 SELECT * FROM war_peace_proposals WHERE id = $1;
 
 -- name: SetPeaceProposalStatus :exec
--- For a rejection. Accepting goes through AcceptPeaceProposal, which also draws
--- the treaty's rev; the table's CHECK refuses an 'accepted' row without one.
+-- For closing without agreement: a rejection or the proposer's withdrawal, both stored
+-- as 'rejected' (handler.mwCloseUnagreed). Accepting goes through AcceptPeaceProposal,
+-- which also draws the treaty's rev; the table's CHECK refuses an 'accepted' row without one.
 UPDATE war_peace_proposals
 SET status = $2, resolved_at = now()
 WHERE id = $1;
