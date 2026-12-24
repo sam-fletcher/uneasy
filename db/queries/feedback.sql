@@ -11,6 +11,10 @@ INSERT INTO feedback_submissions (
 ) VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
 
+-- name: GetFeedbackSubmission :one
+-- For a repeated send (move_requests.go), which answers with what the first copy saved.
+SELECT * FROM feedback_submissions WHERE id = $1;
+
 -- name: CountRecentFeedbackByAccount :one
 -- Backs the 5/account/hour feedback rate limit — a DB count instead of new
 -- middleware state, since feedback traffic is low-volume by nature.

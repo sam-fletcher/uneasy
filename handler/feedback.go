@@ -9,9 +9,12 @@ package handler
 // never reach the in-game action log (no EmitSystemPost anywhere here).
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -26,6 +29,10 @@ const feedbackRateLimit = 5
 // CreateFeedback handles POST /api/feedback (session-authed).
 //
 // Body: {"body": "...", "contact": "..."?, "game_id": ...?, "route": "..."?, "phase": "..."?}
+// A request with an Idempotency-Key is sent once however often it arrives (move_requests.go):
+// a repeat answers 200 with the first copy's submission, without counting against the rate
+// limit or notifying again.
+//
 // Auto-captures the account and User-Agent server-side; route/phase/game_id
 // are client-supplied context for the "where were they" line in Discord.
 // notify is called once the row is committed and must not block (see
@@ -33,6 +40,11 @@ const feedbackRateLimit = 5
 func CreateFeedback(s *db.Store, notify FeedbackNotifier) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acct, ok := requireAccount(w, r)
+		if !ok {
+			return
+		}
+
+		key, ok := moveKey(w, r)
 		if !ok {
 			return
 		}
@@ -71,16 +83,6 @@ func CreateFeedback(s *db.Store, notify FeedbackNotifier) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
-		count, err := s.Q.CountRecentFeedbackByAccount(ctx, &acct.ID)
-		if err != nil {
-			respondInternalErr(w, r, "could not check feedback rate limit", err)
-			return
-		}
-		if count >= feedbackRateLimit {
-			respondErr(w, http.StatusTooManyRequests, "too much feedback for now — please try again in a bit")
-			return
-		}
-
 		contextJSON, err := json.Marshal(map[string]string{
 			"route":      route,
 			"phase":      phase,
@@ -91,7 +93,7 @@ func CreateFeedback(s *db.Store, notify FeedbackNotifier) http.HandlerFunc {
 			return
 		}
 
-		sub, err := s.Q.InsertFeedbackSubmission(ctx, dbgen.InsertFeedbackSubmissionParams{
+		sub, repeat, err := saveFeedback(ctx, s, key, dbgen.InsertFeedbackSubmissionParams{
 			Kind:      model.FeedbackKindFeedback,
 			AccountID: &acct.ID,
 			GameID:    reqBody.GameID,
@@ -100,7 +102,11 @@ func CreateFeedback(s *db.Store, notify FeedbackNotifier) http.HandlerFunc {
 			Context:   contextJSON,
 		})
 		if err != nil {
-			respondInternalErr(w, r, "could not record feedback", err)
+			respondHTTPErr(w, r, err)
+			return
+		}
+		if repeat {
+			respond(w, http.StatusOK, map[string]any{"submission": sub})
 			return
 		}
 
@@ -112,6 +118,46 @@ func CreateFeedback(s *db.Store, notify FeedbackNotifier) http.HandlerFunc {
 
 		respond(w, http.StatusCreated, map[string]any{"submission": sub})
 	}
+}
+
+// saveFeedback stores one account's feedback in a transaction, under its hourly limit. With
+// repeat true, the key was already used to store sub, and nothing was written.
+func saveFeedback(
+	ctx context.Context, s *db.Store, key *pgtype.UUID, params dbgen.InsertFeedbackSubmissionParams,
+) (sub dbgen.FeedbackSubmission, repeat bool, err error) {
+	accountID := *params.AccountID
+	err = s.InTx(ctx, func(q *dbgen.Queries) error {
+		// First, so a repeat of a send that landed is never refused by the limit.
+		rowID, rep, cErr := claimAccountMove(ctx, q, accountID, key, moveKindFeedback)
+		if cErr != nil {
+			return cErr
+		}
+		if rep {
+			repeat = true
+			got, gErr := q.GetFeedbackSubmission(ctx, rowID)
+			if gErr != nil {
+				return repeatedRow("feedback", gErr)
+			}
+			sub = got
+			return nil
+		}
+
+		count, cErr := q.CountRecentFeedbackByAccount(ctx, &accountID)
+		if cErr != nil {
+			return failedErr(ctx, "could not check feedback rate limit", cErr)
+		}
+		if count >= feedbackRateLimit {
+			return httpErr(http.StatusTooManyRequests, "too much feedback for now — please try again in a bit")
+		}
+
+		got, iErr := q.InsertFeedbackSubmission(ctx, params)
+		if iErr != nil {
+			return failedErr(ctx, "could not record feedback", iErr)
+		}
+		sub = got
+		return recordAccountMove(ctx, q, accountID, key, sub.ID)
+	})
+	return sub, repeat, err
 }
 
 // CreateResetRequest handles POST /api/reset-requests (logged-out).

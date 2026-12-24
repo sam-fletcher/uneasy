@@ -52,9 +52,17 @@ func createMainCharacterPeer(
 //
 // Creates a new game table and seats the calling account as facilitator.
 // Requires a logged-in session.
+//
+// A request with an Idempotency-Key makes one table however often it arrives
+// (move_requests.go): a repeat answers 200 with the table the first copy made.
 func CreateTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acct, ok := requireAccount(w, r)
+		if !ok {
+			return
+		}
+
+		key, ok := moveKey(w, r)
 		if !ok {
 			return
 		}
@@ -70,7 +78,19 @@ func CreateTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		var game dbgen.Game
 		var player dbgen.Player
 		seat := int16(1)
+		status := http.StatusCreated
 		err = inTx(ctx, s, manager, func(tx *PlanDeps) error {
+			gameID, repeat, cErr := claimAccountMove(ctx, tx.Q, acct.ID, key, moveKindTable)
+			if cErr != nil {
+				return cErr
+			}
+			if repeat {
+				status = http.StatusOK
+				var rErr error
+				game, player, rErr = repeatedTable(ctx, tx.Q, acct.ID, gameID)
+				return rErr
+			}
+
 			g, gErr := tx.Q.CreateGame(ctx, code)
 			if gErr != nil {
 				return fmt.Errorf("could not create table: %w", gErr)
@@ -109,7 +129,7 @@ func CreateTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			if mcErr := createMainCharacterPeer(ctx, tx.Q, tx.Manager, game.ID, player); mcErr != nil {
 				return fmt.Errorf("could not create main character: %w", mcErr)
 			}
-			return nil
+			return recordAccountMove(ctx, tx.Q, acct.ID, key, game.ID)
 		})
 		if err != nil {
 			respondHTTPErr(w, r, err)
@@ -118,11 +138,34 @@ func CreateTable(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		manager.GetOrCreate(game.ID)
 
-		respond(w, http.StatusCreated, map[string]any{
+		respond(w, status, map[string]any{
 			"game":   game,
 			"player": player,
 		})
 	}
+}
+
+// repeatedTable answers a create that already made its table: the game and the creator's seat
+// as they stand now. A game can be deleted after its claim was made (the claim hangs off the
+// account), and that is 410, on which the page lets its key go.
+func repeatedTable(
+	ctx context.Context, q *dbgen.Queries, accountID, gameID int64,
+) (dbgen.Game, dbgen.Player, error) {
+	game, err := q.GetGameByID(ctx, gameID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dbgen.Game{}, dbgen.Player{}, httpErr(http.StatusGone,
+			"That table has since been deleted. Tap again to create a new one.")
+	}
+	if err != nil {
+		return dbgen.Game{}, dbgen.Player{}, repeatedRow("table", err)
+	}
+	player, err := q.GetPlayerByAccountAndGame(ctx, dbgen.GetPlayerByAccountAndGameParams{
+		AccountID: accountID, GameID: gameID,
+	})
+	if err != nil {
+		return dbgen.Game{}, dbgen.Player{}, repeatedRow("seat at the table", err)
+	}
+	return game, player, nil
 }
 
 // JoinTable handles POST /api/tables/join.

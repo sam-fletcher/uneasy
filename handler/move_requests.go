@@ -35,6 +35,9 @@ import (
 //
 // The route decides what a repeat of a row that has changed since answers: the row as it stands
 // (a torn or edited marginalia is torn or edited), never a second insert.
+//
+// Feedback and a new table are made by someone who is no player yet, so their key is the
+// account's (claimAccountMove, table account_move_requests), under the same promises.
 
 const idempotencyKeyHeader = "Idempotency-Key"
 
@@ -43,6 +46,8 @@ const (
 	moveKindMarginalia = "marginalia"
 	moveKindSecret     = "secret"
 	moveKindPost       = "post"
+	moveKindFeedback   = "feedback" // claimed by account
+	moveKindTable      = "table"    // claimed by account; the row is the game
 )
 
 // moveKey reads the request's Idempotency-Key. A nil key and true is a request with none.
@@ -71,29 +76,65 @@ func claimMove(
 	if key == nil {
 		return 0, false, nil
 	}
-	claimed, err := q.ClaimMoveRequest(ctx, dbgen.ClaimMoveRequestParams{
-		PlayerID: playerID, RequestID: *key, Kind: kind,
-	})
+	return claimRequest(kind,
+		func() (int64, error) {
+			return q.ClaimMoveRequest(ctx, dbgen.ClaimMoveRequestParams{
+				PlayerID: playerID, RequestID: *key, Kind: kind,
+			})
+		},
+		func() (string, *int64, error) {
+			got, err := q.GetMoveRequest(ctx, dbgen.GetMoveRequestParams{PlayerID: playerID, RequestID: *key})
+			return got.Kind, got.RowID, err
+		})
+}
+
+// claimAccountMove is claimMove for a move whose maker is an account, not a player.
+func claimAccountMove(
+	ctx context.Context, q *dbgen.Queries, accountID int64, key *pgtype.UUID, kind string,
+) (rowID int64, repeat bool, err error) {
+	if key == nil {
+		return 0, false, nil
+	}
+	return claimRequest(kind,
+		func() (int64, error) {
+			return q.ClaimAccountMoveRequest(ctx, dbgen.ClaimAccountMoveRequestParams{
+				AccountID: accountID, RequestID: *key, Kind: kind,
+			})
+		},
+		func() (string, *int64, error) {
+			got, err := q.GetAccountMoveRequest(ctx, dbgen.GetAccountMoveRequestParams{
+				AccountID: accountID, RequestID: *key,
+			})
+			return got.Kind, got.RowID, err
+		})
+}
+
+// claimRequest is the claim itself, on either table: insert makes it (1 when the key was free),
+// and read says what holds a key that was not.
+func claimRequest(
+	kind string, insert func() (int64, error), read func() (string, *int64, error),
+) (rowID int64, repeat bool, err error) {
+	claimed, err := insert()
 	if err != nil {
 		return 0, false, fmt.Errorf("could not claim the request: %w", err)
 	}
 	if claimed == 1 {
 		return 0, false, nil
 	}
-	got, err := q.GetMoveRequest(ctx, dbgen.GetMoveRequestParams{PlayerID: playerID, RequestID: *key})
+	gotKind, gotRow, err := read()
 	if err != nil {
 		// The claim that held the id is gone again: only a rollback could do that, and then
 		// the insert above would have succeeded. So this is a database fault, not a repeat.
 		return 0, false, fmt.Errorf("could not read the claim: %w", err)
 	}
-	if got.Kind != kind {
+	if gotKind != kind {
 		return 0, false, httpErr(http.StatusConflict, "That request was already used for something else.")
 	}
-	if got.RowID == nil {
+	if gotRow == nil {
 		// recordMove runs in the claiming transaction, so a committed claim has its row.
 		return 0, false, errors.New("a committed claim has no row")
 	}
-	return *got.RowID, true, nil
+	return *gotRow, true, nil
 }
 
 // recordMove says which row the claimed move made. Call it in the same transaction as the
@@ -110,8 +151,23 @@ func recordMove(ctx context.Context, q *dbgen.Queries, playerID int64, key *pgty
 	return nil
 }
 
-// repeatedRow is the error for a claim whose row is not there: rows these routes make are never
-// deleted, so it is a fault, said as one.
+// recordAccountMove is recordMove for claimAccountMove's claim.
+func recordAccountMove(ctx context.Context, q *dbgen.Queries, accountID int64, key *pgtype.UUID, rowID int64) error {
+	if key == nil {
+		return nil
+	}
+	if err := q.SetAccountMoveRequestRow(ctx, dbgen.SetAccountMoveRequestRowParams{
+		AccountID: accountID, RequestID: *key, RowID: &rowID,
+	}); err != nil {
+		return fmt.Errorf("could not record the request: %w", err)
+	}
+	return nil
+}
+
+// repeatedRow is the error for a claim whose row is not there. These routes' rows are never removed
+// on their own (a deleted post or torn marginalia is still a row), so it is a fault, said as one. A
+// deleted game takes its players' claims with it; an account's claim on a table outlives the game
+// (docs/OPERATIONS.md, the dev route), and repeatedTable answers that itself.
 func repeatedRow(what string, err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("the %s a repeated request made is gone: %w", what, err)

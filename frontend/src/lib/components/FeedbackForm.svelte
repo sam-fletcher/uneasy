@@ -11,7 +11,8 @@
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/statusText.css';
 	import { onMount } from 'svelte';
-	import { getMe, submitFeedback } from '#lib/api/index.js';
+	import { getMe, sendKeyIsSpent, submitFeedback } from '#lib/api/index.js';
+	import { SavedText } from '#lib/savedText.svelte.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
@@ -20,7 +21,10 @@
 	let { gameId, route, phase }: { gameId?: string; route?: string; phase?: string } = $props();
 
 	let loggedIn = $state<boolean | null>(null);
-	let body = $state('');
+	// Held in memory only (the form has no seat to save under, and goes with its sheet): what it
+	// gives is the send key, so a second tap after a lost answer sends nothing twice
+	// (handler/move_requests.go). An edit of either field makes a new message.
+	const body = new SavedText(() => null);
 	let contact = $state('');
 	let submitting = $state(false);
 	let submitted = $state(false);
@@ -36,19 +40,27 @@
 	onMount(() => void account.run());
 
 	async function submit() {
-		if (!body.trim() || submitting) return;
+		const text = body.value.trim();
+		if (!text || submitting) return;
 		submitting = true;
 		error = '';
+		const key = body.sendKey();
+		const sent = body.sending();
 		try {
-			await submitFeedback({
-				body: body.trim(),
-				contact: contact.trim() || undefined,
-				game_id: gameId !== undefined ? Number(gameId) : undefined,
-				route,
-				phase,
-			});
+			await submitFeedback(
+				{
+					body: text,
+					contact: contact.trim() || undefined,
+					game_id: gameId !== undefined ? Number(gameId) : undefined,
+					route,
+					phase,
+				},
+				key,
+			);
+			sent();
 			submitted = true;
 		} catch (e) {
+			if (sendKeyIsSpent(e)) body.forgetSendKey();
 			error = e instanceof Error ? e.message : 'Could not send feedback.';
 		} finally {
 			submitting = false;
@@ -73,7 +85,7 @@
 		<textarea
 			id="feedback-body"
 			rows={5}
-			bind:value={body}
+			bind:value={body.value}
 			maxlength={TEXT_LIMITS.NARRATIVE}
 			placeholder="A bug, something confusing, an idea — whatever it is."
 			disabled={submitting}></textarea>
@@ -83,6 +95,7 @@
 			id="feedback-contact"
 			type="text"
 			bind:value={contact}
+			oninput={() => body.forgetSendKey()}
 			maxlength={TEXT_LIMITS.EMAIL}
 			placeholder="Email, Discord, whatever's easiest"
 			disabled={submitting}
@@ -92,7 +105,7 @@
 
 		{#if error}<ErrorText message={error} />{/if}
 
-		<button class="action-btn primary" onclick={submit} disabled={submitting || !body.trim()}>
+		<button class="action-btn primary" onclick={submit} disabled={submitting || !body.value.trim()}>
 			{submitting ? 'Sending…' : 'Send feedback'}
 		</button>
 	{/if}

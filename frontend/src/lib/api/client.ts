@@ -69,6 +69,13 @@ export function keyedPost(body: unknown, key?: string): RequestInit {
 	return init;
 }
 
+/** Whether a keyed move's failure says its key can never work: used for something else (409),
+ *  or what it made is gone (410). The page lets the key go. Any other failure keeps it, since
+ *  it doesn't show that the first copy failed. */
+export function sendKeyIsSpent(e: unknown): boolean {
+	return e instanceof ApiError && (e.status === 409 || e.status === 410);
+}
+
 /** Resolves when no request is in flight (at once if none is). */
 export function apiIdle(): Promise<void> {
 	if (inFlight === 0) return Promise.resolve();

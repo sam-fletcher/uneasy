@@ -12,7 +12,11 @@ type Switches = {
 	__holdLost: boolean;
 	__release: (() => void) | null;
 	__relay: number;
-	__postFromTest: (url: string, body: string) => Promise<{ status: number; body: string }>;
+	__postFromTest: (
+		url: string,
+		body: string,
+		headers: Record<string, string>,
+	) => Promise<{ status: number; body: string }>;
 	__block: string | null;
 	__sockets: WebSocket[];
 };
@@ -20,8 +24,11 @@ type Switches = {
 /** Loses the answer of a POST on request (loseNext), and makes the page deaf to the live events
  *  whose type matches `blind`. Set up before the page loads. */
 export async function flakyAnswers(page: Page, blind: string) {
-	await page.exposeFunction('__postFromTest', async (url: string, body: string) => {
-		const res = await page.request.post(url, { data: body, headers: { 'content-type': 'application/json' } });
+	await page.exposeFunction('__postFromTest', async (url: string, body: string, headers: Record<string, string>) => {
+		const res = await page.request.post(url, {
+			data: body,
+			headers: { 'content-type': 'application/json', ...headers },
+		});
 		return { status: res.status(), body: await res.text() };
 	});
 	await page.addInitScript((blindTo) => {
@@ -51,7 +58,9 @@ export async function flakyAnswers(page: Page, blind: string) {
 			const url = input instanceof Request ? input.url : String(input);
 			if (w.__relay > 0 && init?.method === 'POST' && new RegExp(w.__losePattern).test(url)) {
 				w.__relay--;
-				const answer = await w.__postFromTest(new URL(url, location.href).href, String(init.body ?? ''));
+				// The page's own headers go too: a keyed move's request id is one.
+				const headers = Object.fromEntries(new Headers(init.headers));
+				const answer = await w.__postFromTest(new URL(url, location.href).href, String(init.body ?? ''), headers);
 				return new Response(answer.body, { status: answer.status, headers: { 'content-type': 'application/json' } });
 			}
 			const res = await real(input, init);

@@ -11,6 +11,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const claimAccountMoveRequest = `-- name: ClaimAccountMoveRequest :execrows
+
+INSERT INTO account_move_requests (account_id, request_id, kind)
+VALUES ($1, $2, $3)
+ON CONFLICT DO NOTHING
+`
+
+type ClaimAccountMoveRequestParams struct {
+	AccountID int64       `db:"account_id" json:"account_id"`
+	RequestID pgtype.UUID `db:"request_id" json:"request_id"`
+	Kind      string      `db:"kind" json:"kind"`
+}
+
+// The same three for a move made before there is a player (migration 089): feedback and a
+// new table, claimed by account.
+func (q *Queries) ClaimAccountMoveRequest(ctx context.Context, arg ClaimAccountMoveRequestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimAccountMoveRequest, arg.AccountID, arg.RequestID, arg.Kind)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const claimMoveRequest = `-- name: ClaimMoveRequest :execrows
 
 INSERT INTO move_requests (player_id, request_id, kind)
@@ -36,6 +59,27 @@ func (q *Queries) ClaimMoveRequest(ctx context.Context, arg ClaimMoveRequestPara
 	return result.RowsAffected(), nil
 }
 
+const getAccountMoveRequest = `-- name: GetAccountMoveRequest :one
+SELECT kind, row_id FROM account_move_requests WHERE account_id = $1 AND request_id = $2
+`
+
+type GetAccountMoveRequestParams struct {
+	AccountID int64       `db:"account_id" json:"account_id"`
+	RequestID pgtype.UUID `db:"request_id" json:"request_id"`
+}
+
+type GetAccountMoveRequestRow struct {
+	Kind  string `db:"kind" json:"kind"`
+	RowID *int64 `db:"row_id" json:"row_id"`
+}
+
+func (q *Queries) GetAccountMoveRequest(ctx context.Context, arg GetAccountMoveRequestParams) (GetAccountMoveRequestRow, error) {
+	row := q.db.QueryRow(ctx, getAccountMoveRequest, arg.AccountID, arg.RequestID)
+	var i GetAccountMoveRequestRow
+	err := row.Scan(&i.Kind, &i.RowID)
+	return i, err
+}
+
 const getMoveRequest = `-- name: GetMoveRequest :one
 SELECT kind, row_id FROM move_requests WHERE player_id = $1 AND request_id = $2
 `
@@ -55,6 +99,21 @@ func (q *Queries) GetMoveRequest(ctx context.Context, arg GetMoveRequestParams) 
 	var i GetMoveRequestRow
 	err := row.Scan(&i.Kind, &i.RowID)
 	return i, err
+}
+
+const setAccountMoveRequestRow = `-- name: SetAccountMoveRequestRow :exec
+UPDATE account_move_requests SET row_id = $3 WHERE account_id = $1 AND request_id = $2
+`
+
+type SetAccountMoveRequestRowParams struct {
+	AccountID int64       `db:"account_id" json:"account_id"`
+	RequestID pgtype.UUID `db:"request_id" json:"request_id"`
+	RowID     *int64      `db:"row_id" json:"row_id"`
+}
+
+func (q *Queries) SetAccountMoveRequestRow(ctx context.Context, arg SetAccountMoveRequestRowParams) error {
+	_, err := q.db.Exec(ctx, setAccountMoveRequestRow, arg.AccountID, arg.RequestID, arg.RowID)
+	return err
 }
 
 const setMoveRequestRow = `-- name: SetMoveRequestRow :exec
