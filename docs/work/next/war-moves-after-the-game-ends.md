@@ -5,8 +5,7 @@ order: 339
 
 The owner's ruling of 2026-12-24 (RULINGS, Turns, scenes and the record, "Once the game has ended nothing in it changes").
 The other writes are refused (`handler/ended.go`); the war routes are what is left. They were held back because
-[the peace-terms item](war-withdraw-peace-terms-and-join-heading.md) was rewriting the same files and adds a sixth route,
-`withdraw-peace`.
+PR #584 was rewriting the same files. It has since merged and added a sixth route, `withdraw-peace`.
 
 Read in the code on 2026-12-24, not tried:
 
