@@ -141,7 +141,7 @@ play-games:
 # with it. `go install` has the same failure mode for the same reason — it
 # compiles against whatever Go is local. The published binaries are built
 # against the current Go, so pinning the version here pins the behaviour.
-GOLANGCI_VERSION ?= v2.15.0
+GOLANGCI_VERSION ?= v2.16.0
 
 # Always invoked by absolute path, never through PATH. `go env GOPATH`/bin is
 # where the install script puts it, but that directory is not on PATH by
@@ -322,7 +322,7 @@ points-values:
 # because a _test.go file is not importable by another package's tests. That
 # case has no answer here yet: stop and ask, rather than add -test.
 deadcode:
-	@out=$$(go run golang.org/x/tools/cmd/deadcode@v0.53.0 ./...) || { \
+	@out=$$(go run golang.org/x/tools/cmd/deadcode@v0.54.0 ./...) || { \
 		echo "deadcode: the tool failed to run, so nothing was checked"; exit 1; }; \
 	if [ -n "$$out" ]; then \
 		echo "$$out"; \
@@ -346,10 +346,10 @@ deadcode:
 ACTIONLINT_VERSION   ?= 1.7.12
 ZIZMOR_VERSION       ?= 1.33.1
 SHELLCHECK_VERSION   ?= 0.12.0
-RUFF_VERSION         ?= 0.17.6
-SQUAWK_VERSION       ?= 2.74.0
+RUFF_VERSION         ?= 0.17.7
+SQUAWK_VERSION       ?= 2.75.0
 # govulncheck is not installed: `go run` fetches it at this version.
-GOVULNCHECK_VERSION  ?= v1.10.0
+GOVULNCHECK_VERSION  ?= v1.11.0
 
 ACTIONLINT := $(GOBIN_DIR)/actionlint
 ZIZMOR     := $(GOBIN_DIR)/zizmor
