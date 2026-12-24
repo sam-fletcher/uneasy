@@ -29,6 +29,10 @@ The suite is split into two layers:
   A route that opens a transaction with `inTx` / `deps.InTx` needs a case in the
   held-broadcast table (`handler/broadcast_after_commit_integration_test.go`) or an
   entry in `heldSiteExempt`; `handler/held_routes_guard_test.go` fails without one.
+  A write route also needs a class in the move audit: an entry in `auditedMoves`
+  (`handler/move_audit_moves_integration_test.go`) with the phases it is open in,
+  or a line in `noGameRoutes` (`handler/move_audit_integration_test.go`) if it
+  changes no game; `TestMoveAudit_EveryRouteIsClassified` fails without one.
 
 Common commands:
 
