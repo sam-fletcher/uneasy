@@ -17,7 +17,3 @@ Found reviewing #505, after #501 limited the retries. Two ways in `ws-handlers.t
 Look first at what the panel draws for a roll with no participants. Likely fix, for both: a loading state for such a
 roll, and after the last failure keep asking at a longer interval while the roll is on screen (as `loadGameState`
 returning false makes the connection resync again), or say it could not be read, with a button.
-
-Do it in one session with [a page stuck between two resyncs](page-resync-newer-fails-leaves-a-mixed-page.md) and
-[the reads the page starts itself](table-reads-the-page-starts-itself-fail-quietly.md): all three change
-`ws-handlers.ts`.
