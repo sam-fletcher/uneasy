@@ -17,7 +17,9 @@
 //
 // The groups are the round of fields the first answer brings (the game and its phase, the members, the laws and
 // the rest) and the row state, which the Main Event writes later, after the reads that can be slow. A
-// resync that lands the first group but not the second leaves the second to an older one.
+// resync that lands the first group but not the second leaves the second to an older one that was already
+// past its first. One whose first answer comes after a newer one's has landed stands down whole: the
+// newer one is the later load, and the connection settles it (lib/ws).
 //
 // Pure (no Svelte), so the page and its tests share one rule.
 
@@ -29,7 +31,7 @@ export function createResyncOrder() {
 	return {
 		/** A resync is going out: the ticket to land its writes with. */
 		send: () => ++clock,
-		/** The resync's first answer is in: may it write the fields of the first round? */
+		/** The resync's first answer is in: may it go on? No once a newer one's has landed. */
 		landRound(ticket: number): boolean {
 			if (ticket < roundLanded) return false;
 			roundLanded = ticket;

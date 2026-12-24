@@ -41,7 +41,7 @@
 		type RowState,
 		type Account,
 	} from '#lib/api/index.js';
-	import { announceResync, createConnection, type WSMessage } from '#lib/ws.js';
+	import { announceResync, createConnection, type LoadOutcome, type WSMessage } from '#lib/ws.js';
 	import { clearConnection, publishConnection, setConnectionDown } from '#lib/connectionStatus.svelte.js';
 	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '#lib/pageCache.js';
 	import { provideSavedTextOwner, pruneSaved, type TableProgress } from '#lib/savedText.svelte.js';
@@ -59,6 +59,7 @@
 		readPlans,
 		readActiveScene,
 		startResync,
+		stopReadRetries,
 		refreshProjectedRankings,
 		applyMarginaliaAdded,
 		refetchSecrets,
@@ -938,11 +939,14 @@
 	// Which of two resyncs out at once may write what: the newest to have landed wins, and a live row state
 	// outranks a resync sent before it (#lib/resyncOrder).
 	const resyncOrder = createResyncOrder();
+	// Asks the connection for a load of the table, which it asks again until one lands (#lib/ws). Set
+	// with the connection; before then its first load is still to come.
+	let resync: (why?: LoadReason) => void = () => {};
 	const wsCtx: WSContext = {
 		get gameID() {
 			return gameID;
 		},
-		loadGameState,
+		loadGameState: (why) => resync(why),
 		landRead: (read) => handOff.read(read),
 		typingMap,
 		typingTimeouts,
@@ -1288,18 +1292,16 @@
 		chatSyncedTo = s.chatSyncedTo;
 	}
 
-	// Resolves true when the snapshot landed and false when it didn't. It never
-	// rejects, because a failed background refresh must leave the page showing what
-	// it already had; but the caller still has to hear about the failure, because
-	// createConnection decides from it whether the table is live. A resync that
-	// failed and said nothing would clear the connection notice over a stale
-	// board, with no second resync coming while the socket stays open: the
-	// dead-pooled-connection case the catch below describes, which is what a tab
-	// waking from sleep or a redeploy hits.
+	// Resolves true when the snapshot landed, false when it didn't, and null when a load
+	// started after it had landed first. It never rejects, because a failed background
+	// refresh must leave the page showing what it already had; but the connection still
+	// has to hear about the failure, because it decides from it whether the table is live
+	// and whether to load again. So only createConnection calls this: anything else that
+	// wants a load asks it, with `resync`, declared above.
 	// `why` says whether a change this read brings may move on screen: a catch-up (the first
 	// load, a reconnect, the closing's resync after a refused action) arrives still; a `live`
 	// one (a phase change the player is watching) doesn't (#lib/motion/watchGate).
-	async function loadGameState(why: LoadReason = 'catch-up'): Promise<boolean> {
+	async function loadGameState(why: LoadReason = 'catch-up'): Promise<LoadOutcome> {
 		const landed = motion.gate.load(why);
 		// Anything still held is older than what this read brings, so it goes first: applied after,
 		// it would put the older state back. (What waits for a read ahead is dropped instead: this read
@@ -1350,34 +1352,36 @@
 				}),
 			]);
 
-			// The fields this answer brings are written only if no newer resync has written theirs already: two
-			// can finish in the wrong order, and the older would put its game, roster and laws back
-			// (#lib/resyncOrder). Judged against the newest that landed, so a newer one that fails changes nothing.
-			const newest = resyncOrder.landRound(ticket);
-			if (newest) game = data.game;
-			if (newest) secretRevisableUntil = data.secret_revisable_until ?? null;
+			// Two loads can finish in the wrong order. One whose first answers come after a newer one's have
+			// landed stands down here: the older would put its game, roster and laws back, and its second round
+			// below takes the plans, the scene and the roll from any load still out, so one that then failed
+			// would drop the newer one's (#lib/resyncOrder). Judged against the newest that landed, so a newer
+			// one that fails its first round changes nothing.
+			if (!resyncOrder.landRound(ticket)) return null;
+			game = data.game;
+			secretRevisableUntil = data.secret_revisable_until ?? null;
 			// Newer by claims_made than what a turn event already told us, or the first we hold.
 			if (data.prologue_round_state) prologue.rounds.apply(data.prologue_round_state);
 			// The asset dots (#lib/assetNewsState). Read once the phase is known, so
 			// a load or a PhaseChanged into the Main Event asks, and the Prologue
 			// does not. Best effort and never rejects, so it is not awaited.
 			void assetNews.refresh();
-			if (newest) players = data.players;
-			if (newest && data.tone_topics) toneTopics = data.tone_topics;
-			if (newest && data.rankings) rankings = data.rankings;
+			players = data.players;
+			if (data.tone_topics) toneTopics = data.tone_topics;
+			if (data.rankings) rankings = data.rankings;
 			// undefined = that read failed or the server predates the field: keep
 			// what we have. null = no update is ahead.
 			adoptProjected(projectedGuard, projectedSeq, data.projected_rankings, (board) => {
 				projectedRankings = board;
 			});
-			if (newest && data.laws) laws = data.laws;
-			if (newest && data.treaties) treaties = data.treaties;
-			if (newest && data.rumors) rumors = data.rumors;
-			if (newest && data.truths) truths = data.truths;
+			if (data.laws) laws = data.laws;
+			if (data.treaties) treaties = data.treaties;
+			if (data.rumors) rumors = data.rumors;
+			if (data.truths) truths = data.truths;
 			// Assign-only, for the same reason as player_activity below: the
 			// payload is best-effort, and a resync that lost that one query
 			// shouldn't blank the dots.
-			if (newest && data.laws_rumors_seen) {
+			if (data.laws_rumors_seen) {
 				lawsSeenRev = data.laws_rumors_seen.laws;
 				rumorsSeenRev = data.laws_rumors_seen.rumors;
 				// Forward only: this read may have been in flight while the sheet
@@ -1387,20 +1391,18 @@
 				// Same, for the Tones row's dot (migration 068).
 				tonesSeenRev = advanceTonesMarker(tonesSeenRev, data.laws_rumors_seen.tones);
 			}
-			if (newest) {
-				members = data.players.map((p) => ({
-					id: p.id,
-					display_name: p.display_name,
-					online: false,
-				}));
-			}
+			members = data.players.map((p) => ({
+				id: p.id,
+				display_name: p.display_name,
+				online: false,
+			}));
 			// Assign-only: the payload is best-effort server-side, and a resync
 			// that lost the one query shouldn't blank a header line that was
 			// already correct.
-			if (newest && data.player_activity) playerActivity = data.player_activity;
+			if (data.player_activity) playerActivity = data.player_activity;
 			// A phase with no row state (the endgame, a row not begun) answers "none": an older resync that is
 			// still waiting must not write its row state over that.
-			if (newest && !(data.game.phase === 'main_event' && data.game.current_row > 0)) resyncOrder.landNoRow(ticket);
+			if (!(data.game.phase === 'main_event' && data.game.current_row > 0)) resyncOrder.landNoRow(ticket);
 
 			// Resolve our seat from whichever roster just arrived, rather than
 			// only from the one onMount happened to see. A first load that
@@ -1614,6 +1616,7 @@
 				},
 			});
 			disconnect = conn.disconnect;
+			resync = conn.resync;
 			publishConnection(() => void conn.retryNow());
 
 			if (!(await asked)) {
@@ -1665,6 +1668,7 @@
 		clearTimeout(markerRereads.laws);
 		clearTimeout(markerRereads.rumors);
 		disconnect?.();
+		stopReadRetries(wsCtx);
 		stopCatchUp(chatFeed);
 		tableUse?.stop();
 		handOff.destroy();
@@ -1679,6 +1683,14 @@
 	 *  onPlansChanged; preparing a plan also places a token, so the grid pips
 	 *  must stay in sync with the plan list. */
 	async function refreshPlans() {
+		// A failed read may hide the player's own move, and nothing else is coming for it: load the table,
+		// once however many of the reads fail.
+		let asked = false;
+		const reload = () => {
+			if (asked) return;
+			asked = true;
+			resync();
+		};
 		try {
 			// Also refetch assets: many plan actions mutate assets (festivity
 			// introduces/takes peers, war seizes, duels/demands break marginalia),
@@ -1692,7 +1704,7 @@
 			const landAssets = startListRead(wsCtx, 'assets');
 			void listAssets(gameID)
 				.then((d) => landAssets(d.assets))
-				.catch(() => {});
+				.catch(reload);
 			const landTokens = startListRead(wsCtx, 'planTokens');
 			const [landPlans, tokensData] = await Promise.all([readPlans(wsCtx), listPlanTokens(gameID).catch(() => null)]);
 			landTokens(tokensData?.tokens ?? null);
@@ -1700,7 +1712,7 @@
 			// tokens don't (#lib/handOff).
 			landPlans();
 		} catch {
-			/* ignore — WS events will keep us in sync */
+			reload();
 		}
 	}
 
@@ -1968,7 +1980,7 @@
 							{laws}
 							{rumors}
 							{tonesSetCount}
-							onResync={loadGameState}
+							onResync={() => resync()}
 							{prologue}
 							onOpenTones={openTones}
 							onOpenRankings={() => (rankingsOpen = true)}

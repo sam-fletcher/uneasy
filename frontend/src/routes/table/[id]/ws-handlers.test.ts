@@ -6,6 +6,7 @@ import {
 	ROLL_FETCH_TRIES,
 	ROLL_RETRY_MS,
 	startResync,
+	stopReadRetries,
 	syncActiveRoll,
 	type WSContext,
 } from './ws-handlers';
@@ -112,6 +113,7 @@ function makeCtx(over: Partial<WSContext> = {}): WSContext {
 		prologue: createPrologueTable(),
 		// No gate: a read goes straight onto the page.
 		landRead: (read: StepRead) => read.apply(),
+		loadGameState: () => {},
 		...over,
 	} as unknown as WSContext;
 }
@@ -735,6 +737,89 @@ describe('reads through the hand-off gate', () => {
 			startResync(ctx, handOff.flush)([], null);
 
 			expect(ctx.activeScene).toBe(open);
+		});
+
+		describe('a scene read that failed is asked again by itself', () => {
+			beforeEach(() => {
+				vi.useFakeTimers();
+			});
+			afterEach(() => {
+				vi.useRealTimers();
+			});
+			const page = () => gated({ plans: [], activeScene: null });
+			const shown = (ctx: WSContext) => (ctx.activeScene as { id: number } | null)?.id ?? null;
+
+			it('the resync’s own, more slowly each time, until one lands', async () => {
+				const { ctx, handOff, runOut } = page();
+				startResync(ctx, handOff.flush)([], null);
+				getActiveSceneMock.mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce(scene(9));
+
+				await vi.advanceTimersByTimeAsync(1000);
+				expect(getActiveSceneMock).toHaveBeenCalledTimes(1);
+				await vi.advanceTimersByTimeAsync(1999);
+				expect(getActiveSceneMock).toHaveBeenCalledTimes(1);
+				await vi.advanceTimersByTimeAsync(1);
+				runOut();
+				expect(shown(ctx)).toBe(9);
+				await vi.advanceTimersByTimeAsync(120_000);
+				expect(getActiveSceneMock).toHaveBeenCalledTimes(2);
+			});
+
+			// An event's read sent after the resync's drops the resync's answer, landed in either order.
+			for (const order of ['before', 'after'] as const) {
+				it(`a newer read that fails ${order} the resync lands does not lose the scene`, async () => {
+					const { ctx, handOff, runOut } = page();
+					const land = startResync(ctx, handOff.flush);
+					let fail!: (e: Error) => void;
+					getActiveSceneMock.mockReturnValueOnce(new Promise((_, rej) => (fail = rej)));
+					const newer = readActiveScene(ctx);
+					getActiveSceneMock.mockResolvedValue(scene(9));
+					if (order === 'after') land([], scene(9));
+					fail(new Error('down'));
+					await newer;
+					if (order === 'before') land([], scene(9));
+
+					await vi.advanceTimersByTimeAsync(1000);
+					runOut();
+					expect(shown(ctx)).toBe(9);
+				});
+			}
+
+			it('but not one that a newer read has overtaken', async () => {
+				const { ctx } = page();
+				let fail!: (e: Error) => void;
+				getActiveSceneMock.mockReturnValueOnce(new Promise((_, rej) => (fail = rej)));
+				const older = readActiveScene(ctx);
+				getActiveSceneMock.mockResolvedValueOnce(scene(9));
+				await readActiveScene(ctx);
+				fail(new Error('down'));
+				await older;
+
+				await vi.advanceTimersByTimeAsync(120_000);
+				expect(getActiveSceneMock).toHaveBeenCalledTimes(2);
+			});
+
+			it('and not once the page is gone', async () => {
+				const { ctx, handOff } = page();
+				stopReadRetries(ctx);
+				startResync(ctx, handOff.flush)([], null);
+
+				await vi.advanceTimersByTimeAsync(120_000);
+				expect(getActiveSceneMock).not.toHaveBeenCalled();
+			});
+		});
+
+		it('asks for the table when a plan can be read neither by itself nor with the list', async () => {
+			const loadGameState = vi.fn();
+			const { ctx } = gated({ loadGameState });
+			getPlanMock.mockRejectedValueOnce(new Error('down'));
+			listPlansMock.mockRejectedValueOnce(new Error('down'));
+
+			handleWSMessage(ctx, { type: EventTypes.PlanUpdated, payload: { plan_id: 42 } });
+			await tick();
+			await tick();
+
+			expect(loadGameState).toHaveBeenCalledTimes(1);
 		});
 	});
 });
