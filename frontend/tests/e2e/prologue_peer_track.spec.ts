@@ -115,7 +115,8 @@ test('a peer’s track: the sheet asks, the claimer sees it, everyone else learn
 	// ── The round's last claim reveals every pick made in it, in one line.
 	await over(1, 'hailing_from', 'The Plains', 'bob1');
 	await over(2, 'hailing_from', 'In the Woods', 'carol1');
-	await expect(feed).toContainText('Round 1 is over.');
+	// The next round opens with its own boundary, after the reveal.
+	await expect(feed.locator('[data-code="prologue.round_started"]')).toHaveText('Round 2');
 	await expect(feed).toContainText(/Brother\s+Aldric\s+serves\s+.*alice.*\s+in\s+Esteem/);
 	await expect(feed.locator('[data-code="prologue.round_ended"]')).toHaveCount(1);
 	expect(row(await cardsOf(ctxs[1], gameID), 'H', 'K')!.peer_track, 'public once the round has ended').toBe('esteem');
@@ -196,7 +197,7 @@ test('a take of a peer, a two-heart tile, and a slot with no asset (ALL)', async
 	const feed = page.locator('.feed');
 	// The no-asset slot scores the held value on every track, and the claim's own lines name no track.
 	await expect(feed).toContainText(`gained no other asset, and ${V.noAssetSlot.held} on every track`);
-	await expect(feed).toContainText('Round 2 is over.');
+	await expect(feed.locator('[data-code="prologue.round_started"]')).toHaveText(['Round 2', 'Round 3']);
 	await expect(feed).toContainText(/Lady\s+Joan\s+serves\s+.*bob.*\s+in\s+Knowledge/);
 	await expect(feed).not.toContainText('gained ANY');
 	await feed.getByText('gained no other asset').last().scrollIntoViewIfNeeded();

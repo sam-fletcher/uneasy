@@ -1166,10 +1166,11 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		"add marginalia (a card asset in the prologue)": {model.EventMarginaliaAdded, post},
 		// A heart that is made is a peer, and its serving marginalia (event, then line) follows the
 		// peer's own line. The claim that ends a round then posts the round-end line, after the round
-		// marker, and on the last round before the ranking step.
+		// marker, and after it the boundary opening the next round (on the last round there is none,
+		// and the line comes before the ranking step). This claim ends round 1.
 		"prologue choose (a make and ANY)": {model.EventAssetCreated, post, model.EventAssetCreated, post,
 			model.EventMarginaliaAdded, post, post, model.EventPrologueChoiceClaimed, model.EventPrologueTurnAdvanced,
-			post},
+			post, post},
 		// The last claim ranks everyone by points inside its own transaction: after the round-end line,
 		// each track's ranking, then the rankings and the step, then the log's four lines (the three
 		// tracks' standings and the boundary into the closing).

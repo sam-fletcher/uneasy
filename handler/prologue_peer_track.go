@@ -15,6 +15,7 @@ package handler
 //
 // Nothing else sends the column: the log names a gained peer and never its track until the
 // round's end line (EmitPrologueRoundEnded), and the dev routes drive the real claim route.
+// The boundary that opens the next round (EmitPrologueRoundStarted) carries the round number only.
 
 import (
 	"context"
@@ -95,23 +96,36 @@ func planPeer(slot *prologueSlot, body *chooseRequestBody, key string) error {
 	return nil
 }
 
-// emitPrologueRoundEnd posts the round-end line when the claim just made ended `round` (the
-// round after it, in `turns`, is not the same). It runs inside the claim's transaction, after the
-// claim's own lines, and before the ranking entry that the last claim of round 3 goes on to do.
+// emitPrologueRoundEnd posts what follows the claim just made when it ended `round` (the open
+// round in `turns` is not the same): the line revealing where the round's new peers serve, when
+// there are any, then the boundary opening the next round, always. The last round's end has no
+// next round, so no boundary (owner, 2026-12-24, "Points replace ANY: the screens"). It runs
+// inside the claim's transaction, after the claim's own lines, and before the ranking entry that
+// the last claim of round 3 goes on to do.
 func emitPrologueRoundEnd(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, gameID int64, turns *prologueTurns, round int,
 ) error {
 	if turns.round == round {
 		return nil
 	}
+	if err := revealPrologueRound(ctx, q, manager, gameID, turns, round); err != nil {
+		return err
+	}
+	if !turns.done() {
+		EmitPrologueRoundStarted(ctx, q, manager, gameID, turns.round)
+	}
+	return nil
+}
+
+// revealPrologueRound posts the round-end line for the peers gained in `round`, if there are any.
+func revealPrologueRound(
+	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, gameID int64, turns *prologueTurns, round int,
+) error {
 	peers, err := q.ListPeersGainedInRound(ctx, dbgen.ListPeersGainedInRoundParams{
 		GameID: gameID, MovedRound: new(int16(round)),
 	})
 	if err != nil {
 		return fmt.Errorf("could not read the round's peers: %w", err)
-	}
-	if len(peers) == 0 {
-		return nil
 	}
 	ctx = withKnownPlayers(ctx, turns.players...)
 	lines := make([]peerServes, 0, len(peers))
@@ -134,7 +148,7 @@ type peerServes struct {
 }
 
 // EmitPrologueRoundEnded writes the Important prologue.round_ended post: where each peer gained
-// in the round serves, which stays sealed until now. A claim's own line names a gained peer and
+// in the round serves, which stays sealed until now. No peers, no post. A claim's own line names a gained peer and
 // never its track; this one is the reveal, and it wears the podium (chatFeed.ts).
 func EmitPrologueRoundEnded(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, gameID int64, round int, peers []peerServes,
@@ -143,19 +157,34 @@ func EmitPrologueRoundEnded(
 		return
 	}
 	EmitSystemPost(ctx, q, manager, gameID, "prologue.round_ended",
-		model.SeverityImportant, prologueRoundEndedBody(round, peers),
+		model.SeverityImportant, prologueRoundEndedBody(peers),
 		nil, nil, nil, map[string]any{"round": round})
 }
 
-// prologueRoundEndedBody is the line's words: "Round 2 is over. **Lady Joan** serves carol in
-// Power. **Brother Aldric** serves dave in Esteem." The wording is the builder's (the owner
-// ruled what it must carry: each peer, its holder and its track). A peer is an asset, so it
-// takes the asset mark; the track is the tab's word for it (Power, Knowledge, Esteem).
-func prologueRoundEndedBody(round int, peers []peerServes) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "Round %d is over.", round)
+// prologueRoundEndedBody is the line's words: "**Lady Joan** serves carol in Power. **Brother
+// Aldric** serves dave in Esteem." It doesn't say which round ended: the boundary after it opens
+// the next one (owner, 2026-12-24, "Points replace ANY: the screens"). The wording of each
+// sentence is the builder's (the owner ruled what it must carry: each peer, its holder and its
+// track). A peer is an asset, so it takes the asset mark; the track is the tab's word for it
+// (Power, Knowledge, Esteem).
+func prologueRoundEndedBody(peers []peerServes) string {
+	sentences := make([]string, 0, len(peers))
 	for _, p := range peers {
-		fmt.Fprintf(&b, " %s serves %s in %s.", assetMark(p.PeerID, p.Peer), p.Holder, shakeUpCategoryTitle(p.Track))
+		sentences = append(sentences, fmt.Sprintf(
+			"%s serves %s in %s.", assetMark(p.PeerID, p.Peer), p.Holder, shakeUpCategoryTitle(p.Track),
+		))
 	}
-	return b.String()
+	return strings.Join(sentences, " ")
+}
+
+// EmitPrologueRoundStarted writes the Boundary post that opens a round after the first
+// ("Prologue begins" already opens round 1): "Round 2", "Round 3", which the feed draws as
+// "Row 6 begins" is (owner, 2026-12-24, "Points replace ANY: the screens"). It is posted whether
+// or not a peer was gained, and carries the round number only: nothing about any peer's track.
+func EmitPrologueRoundStarted(
+	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, gameID int64, round int,
+) {
+	EmitSystemPost(ctx, q, manager, gameID, "prologue.round_started",
+		model.SeverityBoundary, fmt.Sprintf("Round %d", round),
+		nil, nil, nil, map[string]any{"round": round})
 }

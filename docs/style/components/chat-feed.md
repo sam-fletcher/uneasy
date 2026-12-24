@@ -7,7 +7,9 @@ One chronology, no threads. What each thing in it looks like is decided by what 
 - **Dividers are centred, in three weights** (`chat/FeedDivider.svelte`). The day
   ("Yesterday") is faint and 12px. Where the new messages start is main parchment,
   and its words carry the count ("4 new"), because the Chat tab shows no number.
-  A row boundary is deep gold at 14px, the game's own colour. Centring is only for
+  A row boundary is deep gold at 14px, the game's own colour. It is the weight of
+  every boundary post (`SEVERITY.BOUNDARY`): a row or a phase beginning, a Prologue
+  round after the first ("Round 2"), the Shake-Up's banners. Centring is only for
   boundaries; nothing a player said is ever centred.
 - **A message** is a byline over a full-width body. The byline is the one place it
   spends player colour, with that player's shape (12px, the floor) beside the name.

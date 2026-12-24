@@ -749,7 +749,8 @@ func ChoosePrologue(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			claim.Marker = after.turnMarker()
 			broadcastTurnAdvanced(ctx, tx.Manager, gameID, after)
 
-			// The claim that ended the round reveals where its peers serve, in one line.
+			// The claim that ended the round reveals where its peers serve, in one line, and opens
+			// the next round with a boundary.
 			if txErr = emitPrologueRoundEnd(ctx, tx.Q, tx.Manager, gameID, after, claim.Round); txErr != nil {
 				return txErr
 			}
