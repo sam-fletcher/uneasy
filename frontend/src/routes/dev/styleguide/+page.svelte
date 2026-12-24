@@ -1411,7 +1411,7 @@
 			</div>
 		</Cell>
 		<Cell
-			label="Finished steps · always one line. A line that fits is plain; one with more to say, or one cut with an ellipsis where it does not fit, opens in place (caret) to the whole text, then the detail"
+			label="Finished steps · always one line. A line that fits is plain; one with more to say, or one cut with an ellipsis where it does not fit (or holding a line break), opens in place (caret) to the whole text, then the detail"
 		>
 			<div class="step-col">
 				<FinishedStep>

@@ -21,6 +21,9 @@
       would show the first half twice, and a screen reader would read it twice).
     - A line that fits and has nothing more to say is plain text and presses
       nothing.
+    - A line whose words hold a line break (`breaks`) counts as cut however
+      short it is: the one line runs the breaks together, and a player's words
+      keep them wherever their whole text is shown (owner, 2026-12-03).
     - A line with a `detail` is a disclosure (tapRow.css): a tappable row with
       a chevron that points down and flips up. The detail opens beneath the row,
       after the whole text if the line was cut.
@@ -60,10 +63,12 @@
 		detail?: Snippet;
 		/** Start open (rare: a result worth showing in full the moment it lands). */
 		open?: boolean;
+		/** The line's words hold a line break, which one line can't show: it opens as a cut line does. */
+		breaks?: boolean;
 	}
 
 	// `open` seeds the row's own (uncontrolled) state once.
-	let { mark, children, detail, open: startOpen = false }: Props = $props();
+	let { mark, children, detail, open: startOpen = false, breaks = false }: Props = $props();
 	// svelte-ignore state_referenced_locally
 	let open = $state(startOpen);
 	// A page holds many finished lines; the id is what aria-controls names.
@@ -74,7 +79,9 @@
 	let textEl = $state<HTMLElement | null>(null);
 	let stepEl = $state<HTMLElement | null>(null);
 	let buttonEl = $state<HTMLElement | null>(null);
-	let cut = $state(false);
+	let measuredCut = $state(false);
+	// Cut: the one line shows less than the words as written, by width or by losing a break.
+	const cut = $derived(breaks || measuredCut);
 
 	// Pressable when there is more to show: a detail, or text the line cut short.
 	const pressable = $derived(!!detail || cut);
@@ -92,7 +99,7 @@
 			const row = el.parentElement;
 			const caret = hasDetail ? null : row?.querySelector<HTMLElement>('.row-mark');
 			const gap = row ? parseFloat(getComputedStyle(row).columnGap) || 0 : 0;
-			cut = isCut(el, caret ? caret.offsetWidth + gap : 0);
+			measuredCut = isCut(el, caret ? caret.offsetWidth + gap : 0);
 		};
 		measure();
 		// The line's box changes on resize or rotation (and when it opens and wraps);
