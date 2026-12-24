@@ -1350,3 +1350,170 @@ describe('createConnection: a silent socket', () => {
 		conn.disconnect();
 	});
 });
+
+// ── Loads the page asks for, on the open socket ───────────────────────────────
+//
+// `resync()` runs the same load as a new socket's. Only the newest load settles anything, whichever
+// started it: an older one has been overtaken, landed or not.
+
+/** A connection whose every load is answered by hand, in any order. */
+function handLoaded() {
+	const statuses: ConnectionStatus[] = [];
+	const received: string[] = [];
+	const loads: { why: string | undefined; end: (outcome: boolean | null) => void }[] = [];
+	const conn = createConnection(
+		7,
+		(msg) => received.push(msg.type),
+		(why) => new Promise((end) => loads.push({ why, end })),
+		{ onStatus: (s) => statuses.push(s) },
+	);
+	const end = async (i: number, outcome: boolean | null) => {
+		loads[i]!.end(outcome);
+		await vi.advanceTimersByTimeAsync(0);
+	};
+	/** The first socket opened and its load landed. */
+	const live = async () => {
+		await openAndSettle();
+		await end(0, true);
+	};
+	return { conn, statuses, received, loads, end, live };
+}
+
+describe('createConnection resync(): a load the page asks for', () => {
+	it('loads on the open socket, keeps the reason, and leaves the socket open when it lands', async () => {
+		const { conn, loads, end, live, received } = handLoaded();
+		await live();
+		conn.resync('live');
+		expect(loads[1]!.why).toBe('live');
+		sendEvent('law.enacted');
+		expect(received, 'events are not held by a load the page asked for').toEqual(['law.enacted']);
+		await end(1, true);
+		expect(socketCount()).toBe(1);
+		expect(latestSocket().readyState).toBe(FakeWebSocket.OPEN);
+		conn.disconnect();
+	});
+
+	it('closes the socket when it fails, so it is asked again at the growing delay until one lands', async () => {
+		const { conn, loads, end, live, statuses } = handLoaded();
+		await live();
+		conn.resync();
+		await end(1, false);
+		expect(latestSocket().readyState).toBe(FakeWebSocket.CLOSED);
+		for (const wait of [1000, 2000, 4000]) {
+			const sockets = socketCount();
+			await vi.advanceTimersByTimeAsync(wait - 1);
+			expect(socketCount(), `no new socket before ${wait}ms`).toBe(sockets);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(socketCount(), `a new socket at ${wait}ms`).toBe(sockets + 1);
+			await openAndSettle();
+			await end(loads.length - 1, false);
+		}
+		expect(statuses).toEqual(['down']);
+		await vi.advanceTimersByTimeAsync(8000);
+		await openAndSettle();
+		await end(loads.length - 1, true);
+		expect(statuses).toEqual(['down', 'live']);
+		conn.disconnect();
+	});
+
+	for (const [name, order] of [
+		['older first', [1, 2]],
+		['newer first', [2, 1]],
+	] as const) {
+		it(`two loads that both fail, ${name}, close one socket and ask once`, async () => {
+			const { conn, end, live } = handLoaded();
+			await live();
+			conn.resync();
+			conn.resync();
+			for (const i of order) await end(i, false);
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(socketCount()).toBe(2);
+			await vi.advanceTimersByTimeAsync(60_000);
+			expect(socketCount()).toBe(2);
+			conn.disconnect();
+		});
+
+		it(`an older load that fails, ${name}, is settled by a newer one that lands`, async () => {
+			const { conn, end, live } = handLoaded();
+			await live();
+			conn.resync();
+			conn.resync();
+			for (const i of order) await end(i, i === 2);
+			expect(socketCount()).toBe(1);
+			expect(latestSocket().readyState).toBe(FakeWebSocket.OPEN);
+			conn.disconnect();
+		});
+
+		it(`a newer load that fails, ${name}, closes the socket whatever the older one did`, async () => {
+			const { conn, end, live } = handLoaded();
+			await live();
+			conn.resync();
+			conn.resync();
+			for (const i of order) await end(i, i === 1);
+			expect(latestSocket().readyState).toBe(FakeWebSocket.CLOSED);
+			conn.disconnect();
+		});
+	}
+
+	it("holds a new socket's events until the newest load settles, when the page asks during its load", async () => {
+		const { conn, end, received } = handLoaded();
+		await openAndSettle();
+		sendEvent('law.enacted');
+		conn.resync();
+		await end(0, null); // the socket's own load stood down for the newer one
+		expect(received).toEqual([]);
+		await end(1, true);
+		expect(received).toEqual(['law.enacted']);
+		conn.disconnect();
+	});
+
+	it('settles `ready` with the load that overtook the first one', async () => {
+		const { conn, end } = handLoaded();
+		let ready = false;
+		void conn.ready.then(() => (ready = true));
+		await openAndSettle();
+		conn.resync();
+		await end(0, null);
+		expect(ready).toBe(false);
+		await end(1, true);
+		expect(ready).toBe(true);
+		conn.disconnect();
+	});
+
+	it('settles with the right load when one asks for another before it returns', async () => {
+		const ends: ((outcome: boolean | null) => void)[] = [];
+		let inner = true;
+		const conn = createConnection(
+			7,
+			() => {},
+			() => {
+				// As the page's load does when the held messages it applies hold a phase change.
+				if (inner) {
+					inner = false;
+					conn.resync();
+				}
+				return new Promise((end) => ends.push(end));
+			},
+		);
+		let ready = false;
+		void conn.ready.then(() => (ready = true));
+		await openAndSettle();
+		// The inner one took its ticket first, so it is the older: it stands down to the outer.
+		ends[1]!(true);
+		ends[0]!(null);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(ready).toBe(true);
+		conn.disconnect();
+	});
+
+	it('asks nothing while the socket is not open: the reconnect loads anyway', async () => {
+		const { conn, loads, live } = handLoaded();
+		await live();
+		latestSocket().fail();
+		conn.resync();
+		expect(loads).toHaveLength(1);
+		conn.disconnect();
+		conn.resync();
+		expect(loads).toHaveLength(1);
+	});
+});

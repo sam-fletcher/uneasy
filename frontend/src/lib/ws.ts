@@ -6,6 +6,8 @@
 //   // later:
 //   conn.disconnect();
 
+import type { LoadReason } from './motion/watchGate';
+
 export interface WSMessage {
 	type: string;
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- payloads are per-type JSON, read by the typed handlers
@@ -242,16 +244,25 @@ export const REVEAL_EVENTS = ['reveal.submitted', 'reveal.complete'] as const;
 //      is in flight is newer than T, so we replay it *on top of* the
 //      snapshot rather than letting the snapshot overwrite it.
 //
-// `onResync` must say whether the snapshot landed: it resolves true when the
-// board has been replaced, and false (or rejects) when it could not be. The
-// caller has to say, because a resync that fails leaves the old board on screen
-// and nothing here can see that. A failed resync closes its socket, so the
-// retry loop below connects again and resyncs again, and the open socket does
-// not reset the backoff: a server that accepts sockets but fails the fetch is
-// retried at the growing delay, not every second.
+// `onResync` must say how the load ended (`LoadOutcome`), because one that fails
+// leaves the old board on screen and nothing here can see that. A failed load
+// closes the socket, so the retry loop below connects again and loads again, and
+// the open socket does not reset the backoff: a server that accepts sockets but
+// fails the fetch is retried at the growing delay, not every second.
 //
-// Returns { disconnect, ready, retryNow }. Await `ready` to block until the
-// first resync has settled, whether or not it succeeded (useful in onMount when
+// ── Every load goes through here ─────────────────────────────────────────
+// A load the page needs for its own reasons (a phase change, a read after a move
+// whose answer was lost) is asked for with `resync()`, which runs `onResync` on
+// the open socket. So one place owns "a load that didn't land is asked again":
+// `onResync` called from anywhere else has nobody to do that. Events are not held
+// during such a load, only during a new socket's own.
+//
+// Only the newest load settles anything, whoever started it. An older one has
+// been overtaken: its failure must not close a healthy socket, and its success
+// must not let through events the newer one still holds.
+//
+// Returns { disconnect, ready, retryNow, resync }. Await `ready` to block until
+// the first load has settled, whether or not it succeeded (useful in onMount when
 // you need state loaded before reading from it; a failure retries by itself).
 //
 // ── Telling the player the table has gone quiet ──────────────────────────
@@ -292,6 +303,10 @@ export const REVEAL_EVENTS = ['reveal.submitted', 'reveal.complete'] as const;
 // at once; a half-open one delivers nothing and is closed about that long after
 // the player looks.
 export type ConnectionStatus = 'live' | 'down';
+
+/** What a load says of itself: true it landed, false it did not, null it stood down because one
+ *  started after it had already landed first, which settles it. */
+export type LoadOutcome = boolean | null;
 
 /** The query parameter of the socket's URL that asks the server for a move's messages as one
  *  `table.batch` frame. A server that predates it ignores it and sends them one by one, which the page
@@ -366,9 +381,14 @@ export const HEARTBEAT_GRACE_MS = 5_000;
 export function createConnection(
 	gameID: string | number,
 	onMessage: MessageHandler,
-	onResync: () => Promise<boolean>,
+	onResync: (why?: LoadReason) => Promise<LoadOutcome>,
 	options: ConnectionOptions = {},
-): { disconnect: () => void; ready: Promise<void>; retryNow: () => Promise<void> } {
+): {
+	disconnect: () => void;
+	ready: Promise<void>;
+	retryNow: () => Promise<void>;
+	resync: (why?: LoadReason) => void;
+} {
 	let ws: WebSocket | null = null;
 	// Closes the current socket and runs its close handling at once, for the
 	// silence watch. Set by connect(); null until the first socket exists.
@@ -457,6 +477,69 @@ export function createConnection(
 	const ready = new Promise<void>((resolve) => {
 		resolveReady = resolve;
 	});
+
+	// How many loads have started, the socket's own and the page's: only the newest settles.
+	let loadsStarted = 0;
+
+	/** Runs one load for the current socket and, if it is still the newest when it ends, acts on it. */
+	function load(why?: LoadReason) {
+		const sock = ws;
+		// A rejection counts as a failed load, the same as `false`: either way the snapshot did not land.
+		const outcome = onResync(why).then(
+			(landed) => (landed === null ? null : landed === true),
+			() => false,
+		);
+		// Numbered after the call, so the numbers run in the order the loads took their tickets
+		// (lib/resyncOrder): a load can ask for another before it returns, from a held message it applies.
+		const started = ++loadsStarted;
+		// Fire and forget: the outcome arrives here, which settles `ready` on success and failure alike.
+		void outcome.then((landed) => {
+			// A newer load or socket has taken over; it owns the buffer and the flag now.
+			if (started !== loadsStarted || sock !== ws || landed === null) return;
+
+			if (landed) {
+				syncing = false;
+				// The snapshot is applied, so the board is current. Only if
+				// the socket is still open: if it dropped while the fetch was in
+				// flight, onclose has already marked us down and a late load
+				// must not claim otherwise.
+				if (sock?.readyState === WebSocket.OPEN) {
+					retryDelay = 1000; // reset the backoff on a real success
+					markLive();
+				}
+				// Drain the buffer in arrival order. JS is single-threaded,
+				// so no new events can sneak in between these two lines.
+				const pending = buffer;
+				buffer = [];
+				for (const frame of pending) deliver(frame);
+			} else {
+				// The old board is still on screen, so nothing may claim it is
+				// current. The buffered events were newer than a snapshot we
+				// never got: applying them to the old board would half-update
+				// it, and the next snapshot covers them. `syncing` stays true so
+				// anything arriving while this socket closes is held and then
+				// discarded by the next onopen. Closing the socket is what makes
+				// the loop below connect and load again; dropCurrent does not wait
+				// for a `close` that a half-open socket may never fire.
+				syncing = true;
+				buffer = [];
+				dropCurrent?.();
+			}
+
+			// Settles on failure too (see `ready` above).
+			if (!firstSyncDone) {
+				firstSyncDone = true;
+				resolveReady();
+			}
+		});
+	}
+
+	/** A load the page asks for, on the open socket. Without one, the reconnect's own load is still to
+	 *  come, and is newer than whatever the caller saw. */
+	function resync(why?: LoadReason) {
+		if (stopped || ws?.readyState !== WebSocket.OPEN) return;
+		load(why);
+	}
 
 	// Listen for typing events dispatched by the page component.
 	function onTyping(e: Event) {
@@ -677,53 +760,7 @@ export function createConnection(
 			syncing = true;
 			buffer = [];
 
-			// A rejection counts as a failed resync, the same as `false`: either
-			// way the snapshot did not land.
-			// Fire and forget: the outcome arrives through the chain below, which settles
-			// `ready` on success and failure alike.
-			void onResync()
-				.then(
-					(landed) => landed === true,
-					() => false,
-				)
-				.then((landed) => {
-					// A newer socket has taken over; its own resync owns the buffer
-					// and the flag now.
-					if (sock !== ws) return;
-
-					if (landed) {
-						syncing = false;
-						// The snapshot is applied, so the board is current. Only if
-						// the socket is still open: if it dropped while the fetch was in
-						// flight, onclose has already marked us down and a late resync
-						// must not claim otherwise.
-						if (sock.readyState === WebSocket.OPEN) {
-							retryDelay = 1000; // reset the backoff on a real success
-							markLive();
-						}
-						// Drain the buffer in arrival order. JS is single-threaded,
-						// so no new events can sneak in between these two lines.
-						const pending = buffer;
-						buffer = [];
-						for (const frame of pending) deliver(frame);
-					} else {
-						// The old board is still on screen, so nothing may claim it is
-						// current. The buffered events were newer than a snapshot we
-						// never got: applying them to the old board would half-update
-						// it, and the next snapshot covers them. `syncing` stays true so
-						// anything arriving while this socket closes is held and then
-						// discarded by the next onopen. Closing the socket is what makes
-						// the loop below connect and resync again.
-						buffer = [];
-						sock.close();
-					}
-
-					// Settles on failure too (see `ready` above).
-					if (!firstSyncDone) {
-						firstSyncDone = true;
-						resolveReady();
-					}
-				});
+			load();
 		};
 
 		sock.onmessage = (event) => {
@@ -788,5 +825,6 @@ export function createConnection(
 		},
 		ready,
 		retryNow,
+		resync,
 	};
 }
