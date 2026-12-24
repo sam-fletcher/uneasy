@@ -150,9 +150,18 @@ func onResolveLocked(
 		if err != nil {
 			return fmt.Errorf("lock plan: %w", err)
 		}
+		// The scene was opened from the copy in hand. A liaison re-aimed since then
+		// is recast here: its retarget may have found no scene yet, or recast the
+		// scene and then had its cast overtaken on screen by the one the opening sent.
+		recast := !sameID(plan.TargetPlayerID, locked.TargetPlayerID)
 		*plan = locked
 		if plan.Status != model.PlanResolving {
 			return nil
+		}
+		if recast {
+			if err := recastPlanScene(ctx, tx.Q, tx.Manager, plan, true); err != nil {
+				return err
+			}
 		}
 		roll, err = h.OnResolve(ctx, tx, plan)
 		return err

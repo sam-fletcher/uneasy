@@ -65,11 +65,8 @@ export async function call(ctx: APIRequestContext, method: 'get' | 'post', path:
 	return res.json();
 }
 
-/**
- * Seeds a main-event game with a pending target plan of alice's, (the record is at row 1). The demand is NOT prepared yet — see prepareDemand.
- */
-export async function seedMD(opts: Opts = {}): Promise<MDFixture> {
-	const target = opts.target ?? 'seek_answers';
+/** A seeded main-event game with no plan yet: alice holds the focus, the record is at row 1. */
+export async function seedTable(opts: Opts = {}): Promise<Omit<MDFixture, 'targetID' | 'demandID' | 'row'>> {
 	const seeder = await pwRequest.newContext({ baseURL: E2E });
 	disposables.push(seeder);
 	const seed = await call(seeder, 'post', '/api/dev/seed', {
@@ -89,6 +86,16 @@ export async function seedMD(opts: Opts = {}): Promise<MDFixture> {
 		await api[n].post(`/api/dev/login?username=${n}`);
 		ids[n] = seed.players[i].id;
 	}
+
+	return { gameID, api, ids };
+}
+
+/**
+ * Seeds a main-event game with a pending target plan of alice's, (the record is at row 1). The demand is NOT prepared yet — see prepareDemand.
+ */
+export async function seedMD(opts: Opts = {}): Promise<MDFixture> {
+	const target = opts.target ?? 'seek_answers';
+	const { gameID, api, ids } = await seedTable(opts);
 
 	// Alice is the focus player and prepares the target; focus then passes to bob,
 	// who may prepare the demand.

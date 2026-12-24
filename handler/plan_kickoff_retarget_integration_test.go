@@ -12,6 +12,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"strings"
@@ -30,17 +31,22 @@ import (
 	"uneasy/model"
 )
 
-// kickoffStop runs hook once, before the first statement containing at is sent. The
+// kickoffStop runs hook once, before a statement containing at is sent. The
 // hook runs on the kickoff's own goroutine, so the statement waits for it.
 type kickoffStop struct {
 	at    string
+	skip  int // matching statements to let by first
 	hook  func()
 	fired atomic.Bool
 }
 
 func (s *kickoffStop) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
-	if strings.Contains(d.SQL, s.at) && s.fired.CompareAndSwap(false, true) {
-		s.hook()
+	if strings.Contains(d.SQL, s.at) {
+		if s.skip > 0 {
+			s.skip--
+		} else if s.fired.CompareAndSwap(false, true) {
+			s.hook()
+		}
 	}
 	return ctx
 }
@@ -58,9 +64,17 @@ const (
 // kickoffStoppedAt starts stale's plan, calling hook before the statement at.
 func kickoffStoppedAt(t *testing.T, h *planLifecycle, stale dbgen.Plan, at string, hook func()) {
 	t.Helper()
+	kickoffStoppedAtNth(t, h, stale, at, 0, hook)
+}
+
+// kickoffStoppedAtNth is kickoffStoppedAt that lets skip such statements by first.
+func kickoffStoppedAtNth(
+	t *testing.T, h *planLifecycle, stale dbgen.Plan, at string, skip int, hook func(),
+) {
+	t.Helper()
 	cfg, err := pgxpool.ParseConfig(os.Getenv(testDBURLEnv))
 	require.NoError(t, err)
-	stop := &kickoffStop{at: at, hook: hook}
+	stop := &kickoffStop{at: at, skip: skip, hook: hook}
 	cfg.ConnConfig.Tracer = stop
 	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
 	require.NoError(t, err)
@@ -75,7 +89,7 @@ type answer struct {
 	body map[string]any
 }
 
-// sendRetargetDuring starts the winner's call and returns once it has answered or
+// sendRetargetDuring starts the Make Demands winner's call and returns once it has answered or
 // is waiting on a lock. The channel holds its answer.
 func sendRetargetDuring(t *testing.T, h *planLifecycle, c retargetCase, body map[string]any) <-chan answer {
 	t.Helper()
@@ -109,7 +123,7 @@ type retargetCase struct {
 	planID    int64
 	row       int16
 	winnerIdx int
-	// newAim is the winner's change; whilePending is what the route takes before
+	// newAim is the Make Demands winner's change; whilePending is what the route takes before
 	// the plan starts (a liaison can only be kept until then).
 	newAim, whilePending map[string]any
 	// savesAt is where the kickoff is about to write (or, for Exchange Courtiers,
@@ -129,7 +143,7 @@ func ecRetargetCase(t *testing.T) retargetCase {
 	t.Helper()
 	h := newPlanLifecycle(t, 3)
 	plan, _, _, winner, _ := ecPrepared(t, h)
-	peer := h.seedPeer(winner, "the winner's courtier")
+	peer := h.seedPeer(winner, "the Make Demands winner's courtier")
 	winnerID := h.tg.Players[winner].ID
 	c := retargetCase{
 		h: h, planID: plan.ID, row: *plan.RowNumber, winnerIdx: winner,
@@ -208,7 +222,7 @@ func liaiseRetargetCase(t *testing.T) retargetCase {
 	partner, winner := (prep+1)%4, (prep+2)%4
 	preparerPeer := h.seedPeer(prep, "preparer's confidant")
 	partnerPeer := h.seedPeer(partner, "partner's confidant")
-	winnerPeer := h.seedPeer(winner, "winner's confidant")
+	winnerPeer := h.seedPeer(winner, "the Make Demands winner's confidant")
 	partnerID, winnerID := h.tg.Players[partner].ID, h.tg.Players[winner].ID
 	notes := "a meeting under the bridge"
 	plan := h.prepare(PreparePlanRequest{
@@ -231,6 +245,7 @@ func liaiseRetargetCase(t *testing.T) retargetCase {
 			assert.True(t, sameID(rd.Liaise.PartnerID, &winnerID), "partner")
 			assert.True(t, sameID(rd.Liaise.PartnerPeerID, &winnerPeer), "partner's peer")
 			assert.Equal(t, LiaiseTogetherAtLast, rd.Liaise.Phase)
+			requireSceneCast(t, h, prep, winner)
 		},
 	}
 	demandFor(&c)
@@ -252,7 +267,7 @@ func (c retargetCase) requireSettled(t *testing.T, kept bool) {
 	p := planOf(t, c.h, c.planID)
 	rd := loadResolutionData(p.ResolutionData)
 	assert.Equal(t, model.PlanResolving, p.Status)
-	assert.True(t, rd.DemandRetargetFinalized, "the winner's decision is stored")
+	assert.True(t, rd.DemandRetargetFinalized, "the Make Demands winner's decision is stored")
 	assert.Equal(t, kept, rd.DemandRetargetKept)
 	if !kept {
 		c.requireNewAim(t, p, rd)
@@ -312,7 +327,40 @@ func TestKickoffRetarget_SentWhileTheKickoffHoldsThePlan(t *testing.T) {
 	}
 }
 
-// The kickoff finds the target gone while the winner's call waits for the lock.
+// The scene's opening has read its cast and not yet sent it when the liaison is
+// re-aimed, so the old cast goes out after the new one. The kickoff's recast
+// finds the rows right and sends the cast again.
+func TestKickoffRetarget_ScreensEndOnTheNewSceneCast(t *testing.T) {
+	c := liaiseRetargetCase(t)
+	c.h.jumpToRow(c.row)
+	frames := captureFrames(t, c.h.manager, c.h.tg.Game.ID, c.h.tg.Players[0])
+	var got <-chan answer
+	// The kickoff's second line is the scene's opening.
+	kickoffStoppedAtNth(t, c.h, *planOf(t, c.h, c.planID), atAnnouncement, 1, func() {
+		got = sendRetargetDuring(t, c.h, c, c.newAim)
+	})
+	a := <-got
+	require.Equalf(t, 200, a.code, "retarget: %v", a.body)
+
+	var casts [][]scenePeerView
+	for _, f := range frames() {
+		var msg struct {
+			Type    string `json:"type"`
+			Payload struct {
+				Peers []scenePeerView `json:"peers"`
+			} `json:"payload"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(f), &msg))
+		if msg.Type == model.EventSceneStarted {
+			casts = append(casts, msg.Payload.Peers)
+		}
+	}
+	require.GreaterOrEqual(t, len(casts), 3, "the re-aim's cast, the opening's and the kickoff's")
+	_, now := c.h.activeScene(0)
+	assert.ElementsMatch(t, now, casts[len(casts)-1], "the last cast a screen is sent")
+}
+
+// The kickoff finds the target gone while the Make Demands winner's call waits for the lock.
 // The call passed ReAimOwedGuard before the pause was committed.
 func TestKickoffRetarget_TargetGoneWhileTheCallWaits(t *testing.T) {
 	cases := []struct {

@@ -17,6 +17,7 @@ package handler
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	dbgen "uneasy/db/gen"
 	"uneasy/hub"
@@ -172,6 +173,90 @@ func AddPlanSceneParticipant(
 			Peers: resp.Peers,
 		})
 	}
+}
+
+// recastPlanScene makes plan's live scene hold the main characters of the players
+// its handler names now (PlanSceneParticipants), for a plan whose target has
+// changed since the scene opened: the chat lets a character speak by these rows
+// (validateSpeakingAs). It is only for a cast the plan fixes, since it takes out
+// every player not named (a Liaise's pair; not a council, which players join).
+// Nothing happens if the plan has no live scene. q and manager are the caller's
+// transaction's, and an error fails it.
+//
+// The cast is sent when a row changed, and always when the caller says screens
+// may hold another one (resend).
+func recastPlanScene(
+	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan *dbgen.Plan, resend bool,
+) error {
+	h, _ := GetHandler(plan.PlanType)
+	stager, ok := h.(PlanSceneStager)
+	if !ok {
+		return nil
+	}
+	scene, err := loadActiveScene(ctx, q, plan.GameID)
+	if err != nil {
+		return fmt.Errorf("read the plan's scene: %w", err)
+	}
+	if scene == nil || scene.PlanID == nil || *scene.PlanID != plan.ID {
+		return nil
+	}
+	participants, err := stager.PlanSceneParticipants(ctx, q, plan)
+	if err != nil {
+		return fmt.Errorf("list the scene's players: %w", err)
+	}
+	peers, err := q.ListScenePeers(ctx, scene.ID)
+	if err != nil {
+		return fmt.Errorf("list the scene's characters: %w", err)
+	}
+
+	changed := false
+	seated := map[int64]bool{}
+	for _, p := range peers {
+		if p.ControllerPlayerID != nil && slices.Contains(participants, *p.ControllerPlayerID) {
+			seated[*p.ControllerPlayerID] = true
+			continue
+		}
+		if err := q.DeleteScenePeer(ctx, dbgen.DeleteScenePeerParams{
+			SceneID: scene.ID, PeerAssetID: p.PeerAssetID,
+		}); err != nil {
+			return fmt.Errorf("take a character out of the scene: %w", err)
+		}
+		changed = true
+	}
+	for _, playerID := range participants {
+		if seated[playerID] {
+			continue
+		}
+		mc, err := q.GetMainCharacterByOwner(ctx, dbgen.GetMainCharacterByOwnerParams{
+			GameID: plan.GameID, OwnerID: playerID,
+		})
+		if isNoRows(err) {
+			continue // no main character right now, as when the scene opens
+		}
+		if err != nil {
+			return fmt.Errorf("read a main character: %w", err)
+		}
+		if err := q.InsertScenePeer(ctx, dbgen.InsertScenePeerParams{
+			SceneID: scene.ID, PeerAssetID: mc.ID, ControllerPlayerID: &playerID,
+		}); err != nil {
+			return fmt.Errorf("add a character to the scene: %w", err)
+		}
+		seated[playerID] = true
+		changed = true
+	}
+	if !changed && !resend {
+		return nil
+	}
+	resp, err := buildSceneResponse(ctx, q, scene)
+	if err != nil {
+		return fmt.Errorf("read the scene's cast: %w", err)
+	}
+	// The whole scene again, which every client takes as a replacement.
+	broadcastEvent(ctx, manager, plan.GameID, model.EventSceneStarted, model.SceneStartedPayload{
+		Scene: *scene,
+		Peers: resp.Peers,
+	})
+	return nil
 }
 
 // closePlanSceneIfAny ends plan's active plan-scene, if any, and posts

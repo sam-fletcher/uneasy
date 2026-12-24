@@ -52,6 +52,11 @@ SET peer_asset_id = sqlc.arg(new_peer_asset_id)
 WHERE scene_id = sqlc.arg(scene_id)
   AND peer_asset_id = sqlc.arg(old_peer_asset_id);
 
+-- name: DeleteScenePeer :exec
+-- Takes a character out of a scene. What was already said as them stays: a post
+-- names its own speaker.
+DELETE FROM scene_peers WHERE scene_id = $1 AND peer_asset_id = $2;
+
 -- name: GetSceneByID :one
 SELECT * FROM scenes WHERE id = $1;
 
@@ -75,8 +80,11 @@ SET ended_at = now()
 WHERE id = $1 AND ended_at IS NULL;
 
 -- name: InsertScenePeer :exec
+-- Seating a character already in the scene does nothing: the opening of a plan
+-- scene and a recast of it can seat the same one at once.
 INSERT INTO scene_peers (scene_id, peer_asset_id, controller_player_id)
-VALUES ($1, $2, $3);
+VALUES ($1, $2, $3)
+ON CONFLICT (scene_id, peer_asset_id) DO NOTHING;
 
 -- name: InsertScenePeers :exec
 -- Batched InsertScenePeer for scene creation: every present peer in one

@@ -308,7 +308,8 @@ type ResolvedDescriber interface {
 // a plan-scene has no implicit-MC shortcut for its focus player (see the
 // kind guard in validateSpeakingAs).
 //
-// Called once when the plan flips to resolving (before OnResolve runs), so
+// Called when the plan flips to resolving (before OnResolve runs), and again
+// when its target changes while the scene is live (recastPlanScene). So
 // implementations must compute the set directly rather than reading it back
 // out of resolution_data OnResolve hasn't written yet — e.g. Propose Decree
 // calls the same pdAutoSeatCouncil helper OnResolve uses, rather than
