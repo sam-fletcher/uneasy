@@ -2,7 +2,10 @@
 
 **Reduced motion.** Every animation and transition needs a
 `@media (prefers-reduced-motion: reduce)` guard in the same file
-(`reducedMotionGuard.test.ts` fails a file without one). The rule the guards follow
+(`reducedMotionGuard.test.ts` fails a file without one, or with a reset that
+another rule in the same stylesheet outranks; `reducedMotionCascade.ts` says
+which rules it can compare, so read the computed value in a browser for the
+rest). The rule the guards follow
 (`adr/PROLOGUE_UX_ROUND2_PLAN.md` §3c, owner's ruling 2026-08-04): `reduce`
 removes **motion**, not **feedback**. A guarded interaction still scrolls to
 its target, still changes state, still shows its confirmation — it just

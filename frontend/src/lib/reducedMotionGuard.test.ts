@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'svelte/compiler';
+import { losingResets } from './reducedMotionCascade';
 
 /*
  * Every animation and transition has a reduced-motion guard in the same file
@@ -14,9 +15,13 @@ import { parse } from 'svelte/compiler';
  *     animation) wants `prefersReducedMotion` from lib/reducedMotion.ts: a
  *     media query can't stop a directive, or outrank an inline style.
  *
- * It asks only that the file has a guard, not that the guard covers each moving
- * rule. It doesn't see motion started from script (`element.animate`), or a
- * `style` whose whole text is built elsewhere.
+ * It also asks that each CSS reset wins: no rule in the same stylesheet may beat
+ * it by `!important`, specificity or order (reducedMotionCascade.ts says which
+ * rules it can compare, and what it can't see).
+ *
+ * It doesn't ask that the guard covers each moving rule. It doesn't see motion
+ * started from script (`element.animate`), or a `style` whose whole text is
+ * built elsewhere.
  */
 
 const SRC = join(__dirname, '..'); // frontend/src
@@ -114,5 +119,110 @@ describe('every animation has a reduced-motion guard', () => {
 		expect(bad('<div style:transition="top 1s"></div>')).toBe(1);
 		expect(bad('<div style="transition: none; --transition: 1s"></div>')).toBe(0);
 		expect(bad('<div style:transition="none" style:color="red"></div>')).toBe(0);
+	});
+});
+
+describe('every reduced-motion reset wins', () => {
+	const files = FILES.map((f) => ({ f, ...losingResets(f, readFileSync(join(SRC, f), 'utf8')) }));
+
+	it('has resets to look at', () => {
+		expect(files.reduce((n, x) => n + x.resets, 0)).toBeGreaterThan(0);
+	});
+
+	it('finds none losing', () => {
+		const losses = files.flatMap((x) => x.losses.map((why) => `${x.f}: ${why}`));
+		const hint = 'A fade meant to stay under reduced motion: repeat it in the reduced-motion block, don’t delete it.';
+		expect(losses, hint).toEqual([]);
+	});
+
+	const REDUCE = '@media (prefers-reduced-motion: reduce)';
+	const svelte = (css: string) => losingResets('a.svelte', `<style>${css}</style>`).losses;
+
+	// RetinueSheet as it once was: the desktop dialog kept its pop-in under reduced motion.
+	it('catches a reset outranked by a longer selector, and is quiet once it is named', () => {
+		const sheet = (reset: string) => `
+			.sheet { animation: slide-up 200ms ease-out; }
+			@media (min-width: 744px) { .scope:not(.hosted) .sheet { animation: pop-in 180ms ease-out; } }
+			${REDUCE} { ${reset} { animation: none; } }`;
+		expect(svelte(sheet('.backdrop, .sheet'))).toEqual([
+			'line 4 `.backdrop, .sheet { animation: none }` loses to ' +
+				'line 3 `.scope:not(.hosted) .sheet { animation: pop-in 180ms ease-out }`',
+		]);
+		expect(svelte(sheet('.sheet, .scope:not(.hosted) .sheet'))).toEqual([]);
+	});
+
+	const moves = 'animation: spin 1s';
+	const reset = (selector: string, value = 'animation: none') => `${REDUCE} { ${selector} { ${value}; } }`;
+
+	it.each([
+		['a later rule of equal weight', `${reset('.a')} .a { ${moves} }`],
+		['a state', `.a.open { ${moves} } ${reset('.a')}`],
+		['a pseudo-class', `.a:hover { transition: top 1s } ${reset('.a', 'transition: none')}`],
+		['one of a list of selectors', `.x .b { ${moves} } ${reset('.a, .b')}`],
+		['an id', `#i.a { ${moves} } ${reset('.a')}`],
+		['the shorthand over a longhand reset', `.x .a { ${moves} } ${reset('.a', 'animation-name: none')}`],
+		['longhands over a shorthand reset', `.x .a { animation-name: spin; animation-duration: 1s } ${reset('.a')}`],
+		['a shorthand with its time beside it', `.x .a { animation: spin; animation-duration: 1s } ${reset('.a')}`],
+		['the same longhand', `.x .a { ${moves} } ${reset('.a', 'animation-iteration-count: 1')}`],
+		[
+			'a longer replacement',
+			`.x .a { animation-duration: 2s } .a { ${moves} } ${reset('.a', 'animation: fade 120ms')}`,
+		],
+		['!important', `.a { ${moves} !important } ${reset('.a')}`],
+		['a media query', `@media (min-width: 1px) { .x .a { ${moves} } } ${reset('.a')}`],
+		['a query around the block', `@media (hover: hover) { .x .a { ${moves} } ${reset('.a')} }`],
+		[
+			'a query in the block',
+			`@media (hover: hover) { .x .a { ${moves} } } ${REDUCE} { @media (hover: hover) { .a { animation: none } } }`,
+		],
+		[
+			'a joined query',
+			`@media (hover: hover) { .x .a { ${moves} } } ${REDUCE} and (hover: hover) { .a { animation: none } }`,
+		],
+		['a global reset under a scoped rule', `.a { ${moves} } ${reset(':global(.a)')}`],
+		['a global block', `.a { ${moves} } ${REDUCE} { :global { .a { animation: none } } }`],
+		[':where', `.a { ${moves} } ${reset(':where(.a)')}`],
+		[':is in the reset', `.x .a { ${moves} } ${reset(':is(.a, .b)')}`],
+		[':is in the rule', `:is(.x .y, .a.open) { ${moves} } :is(#i.a, .a.open.b) { ${moves} } ${reset('.a')}`],
+		['a nested rule', `.a { &.open { ${moves} } } ${reset('.a')}`],
+		['a nested block', `.a { ${moves}; ${REDUCE} { animation: none } } .x .a { ${moves} }`],
+		['a pseudo-element', `.x .a::before { ${moves} } ${reset('.a:before')}`],
+		['a universal reset', `.a { ${moves} } ${reset('*')}`],
+		['a state and an ancestor between them', `${reset('.a.open')} .scope .a { ${moves} }`],
+		['a child', `.x > .a { ${moves} } ${reset('.a')}`],
+	])('catches a loss to %s', (_, css) => {
+		expect(svelte(css)).not.toEqual([]);
+	});
+
+	it.each([
+		['a heavier reset for the state', `.a { ${moves} } .a.open { ${moves} } ${reset('.a, .a.open')}`],
+		['!important on the reset', `.x .a { ${moves} } ${reset('.a', 'animation: none !important')}`],
+		['a stagger', `.a { ${moves} } .a:nth-child(2) { animation-delay: 1s } ${reset('.a')}`],
+		['a duration with no name to run', `.x .a { animation-duration: 2s } ${reset('.a')}`],
+		['a duration with no property to move', `.x .a { transition-duration: 2s } ${reset('.a', 'transition: none')}`],
+		['a winner that stops too', `.x .a { transition: none } ${reset('.a', 'transition: opacity 120ms')}`],
+		['a delay alone', `.x .a { transition: color 0s 1s } ${reset('.a', 'transition: none')}`],
+		['the replacement said twice', `.x .a { animation: fade 120ms } ${reset('.a', 'animation: fade 120ms')}`],
+		['no-preference', `${reset('.a')} @media (prefers-reduced-motion: no-preference) { .x .a { ${moves} } }`],
+		['a rule nothing resets', `.b { ${moves} } ${reset('.a')}`],
+		['another ancestor', `.y .a { ${moves} } ${reset('.x .a')}`],
+		['the other side of :not', `.s:not(.h) .a { ${moves} } ${reset('.s.h .a')}`],
+		['two classes it can’t tie to one element', `.a.open { ${moves} } ${reset('.b')}`],
+		['a pseudo-element of the element', `.a::before { ${moves} } ${reset('.a')}`],
+		['a child that need not be one', `.x .a { ${moves} } ${reset('.x > .a')}`],
+		['another colour', `.x .a { color: red } ${reset('.a')}`],
+		[
+			'a rule and a reset under different widths',
+			`@media (min-width: 744px) { .x .a { ${moves} } } ${REDUCE} and (min-width: 600px) { .a { animation: none } }`,
+		],
+	])('is quiet about %s', (_, css) => {
+		expect(svelte(css)).toEqual([]);
+	});
+
+	it('counts no scoping class in a .css file, and says nothing about nothing', () => {
+		expect(losingResets('a.css', `.a { ${moves} } ${reset(':where(.a)')}`).losses).not.toEqual([]);
+		expect(losingResets('a.css', `.a { ${moves} } ${reset('.a')}`).losses).toEqual([]);
+		expect(losingResets('a.css', '')).toEqual({ resets: 0, losses: [] });
+		expect(losingResets('a.svelte', '<p>hi</p>')).toEqual({ resets: 0, losses: [] });
 	});
 });
