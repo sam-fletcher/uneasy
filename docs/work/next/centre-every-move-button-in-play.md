@@ -14,13 +14,17 @@ What changes from today:
   `data-step-part` (`festivity/HostPendingMar.svelte`), which only served it. Rows that already fill the width
   (`.step-actions`) look the same.
 - **Outline buttons that make a move alone:** "Decline: spread nothing" (`propaganda/PreRoll.svelte`), the council's
-  "Decline" (`decree/JoinCouncil.svelte`), "Insist the host take a Mar" (`festivity/InsistFlow.svelte`). Go through
-  every other lone `.action-btn.secondary` in the Play pane by the block's test; the closing stage's small "Save"
-  buttons sit inside a checklist row, so they look like pieces of the step. List what you decided in the PR.
+  "Decline" (`decree/JoinCouncil.svelte`), "Insist the host take a Mar" (`festivity/InsistFlow.svelte`), and the
+  closing stage's "Create peer" (`phases/prologue/ClosingStage.svelte`), which creates a peer. Go through every other
+  lone `.action-btn.secondary` in the Play pane by the block's test, and list what you decided in the PR.
+- **Outline buttons that stay where they are,** because pressing them makes no move (the session's reading of the test):
+  the closing stage's "Open Retinue", "Try again" after a failed load (`PlanPanel.svelte`), "Invite friends" on its
+  own, as everyone but the host sees it in the lobby, and the closing stage's "Save name", an edit beside its field.
 - **The lobby** (`phases/LobbyView.svelte`): Start on its own line, Invite under it, in that order whether the host is
   alone (Invite filled, Start greyed out) or not.
 - **Unchanged:** "Claim this tile", the sheets' buttons, and every line under a button.
 
-Update `docs/style/components/recipes.md` ("A Play step's final main button is centred") and the dev style guide's two
-examples, which describe the old rule. `centred_buttons.spec.ts` and a `host_festivity.spec.ts` test pin buttons at
-the left that now move. Check at 375px that a watcher's copy matches its actor's screen.
+The old rule is also stated in `docs/style/components/recipes.md` ("A Play step's final main button is centred"), the dev
+style guide's two examples (`routes/dev/styleguide/+page.svelte`), the comment in `actionButton.css`, and the
+`play-steps` comment in `routes/table/[id]/+page.svelte`: update all four. `centred_buttons.spec.ts` and a
+`host_festivity.spec.ts` test pin buttons at the left that now move. Check at 375px that a watcher's copy matches its actor's screen.
