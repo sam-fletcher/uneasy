@@ -242,7 +242,9 @@ export const REVEAL_EVENTS = ['reveal.submitted', 'reveal.complete'] as const;
 //   2. No event is clobbered by a stale snapshot — the snapshot reflects
 //      server state at some moment T; any event arriving while the snapshot
 //      is in flight is newer than T, so we replay it *on top of* the
-//      snapshot rather than letting the snapshot overwrite it.
+//      snapshot rather than letting the snapshot overwrite it. This one covers
+//      only a new socket's load: nothing is held during a load asked for on the
+//      open socket (below).
 //
 // `onResync` must say how the load ended (`LoadOutcome`), because one that fails
 // leaves the old board on screen and nothing here can see that. A failed load
@@ -254,8 +256,7 @@ export const REVEAL_EVENTS = ['reveal.submitted', 'reveal.complete'] as const;
 // A load the page needs for its own reasons (a phase change, a read after a move
 // whose answer was lost) is asked for with `resync()`, which runs `onResync` on
 // the open socket. So one place owns "a load that didn't land is asked again":
-// `onResync` called from anywhere else has nobody to do that. Events are not held
-// during such a load, only during a new socket's own.
+// `onResync` called from anywhere else has nobody to do that.
 //
 // Only the newest load settles anything, whoever started it. An older one has
 // been overtaken: its failure must not close a healthy socket, and its success
@@ -304,8 +305,8 @@ export const REVEAL_EVENTS = ['reveal.submitted', 'reveal.complete'] as const;
 // the player looks.
 export type ConnectionStatus = 'live' | 'down';
 
-/** What a load says of itself: true it landed, false it did not, null it stood down because one
- *  started after it had already landed first, which settles it. */
+/** What a load says of itself: true it landed, false it did not, null it stood down because a newer
+ *  load's first answer had already landed: that one settles it. */
 export type LoadOutcome = boolean | null;
 
 /** The query parameter of the socket's URL that asks the server for a move's messages as one
