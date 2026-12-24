@@ -798,7 +798,8 @@ test.describe('the take after a mar is the opponent’s choice', () => {
 		// dice, so the roll names no pool and no lost dice again, for the preparer or bob.
 		for (const page of [alice, bob]) {
 			const roll = takeSection(page);
-			await expect(roll).toContainText('bob may take 1 staked asset from alice, or spare them.');
+			// "You" on alice's screen too: it is a copy of bob's (round 16).
+			await expect(roll).toContainText('You may take 1 staked asset from alice, or spare them.');
 			await expect(roll).not.toContainText('form the actor pool');
 			await expect(roll).not.toContainText('form interference');
 			await expect(roll).not.toContainText('won by nobody');
