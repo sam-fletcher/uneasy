@@ -161,8 +161,11 @@
 	<div class="choices-section">
 		{#snippet claimNote()}
 			<p class="choices-note">
+				<!-- "You may take" to the challenged player, whose step this is and whose screen every copy
+				     of it is (design principle 10). The other sentence's subject keeps a name: never "you
+				     takes". -->
 				{#if marMayBeSpared}
-					<PlayerName {players} id={plan.target_player_id} /> may take {effectiveTake}
+					<PlayerName {players} id={plan.target_player_id} reader start /> may take {effectiveTake}
 					{effectiveTake === 1 ? 'staked asset' : 'staked assets'} from
 					<PlayerName {players} id={loserID} />{#if takerID !== plan.target_player_id && takerID !== loserID}
 						{' '}for <PlayerName {players} id={takerID} />, or spare <PlayerName {players} id={loserID} />.
