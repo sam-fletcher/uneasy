@@ -27,6 +27,7 @@ package model
 //   - Endgame vote open:               AwaitEndgameVote       (the row 7 → 8 gap)
 //   - Open delay-reveal plan:          AwaitDelayReveal       (Make War, Clandestinely Liaise)
 //   - Open surrender claim:            AwaitSurrenderClaim
+//   - Delayed newcomer due:            AwaitLateArrival       (as the row opens)
 //
 // And the catch-all for phases other than main_event:
 //
@@ -92,6 +93,13 @@ const (
 	// advance rather than a strict serial step, matching current handler
 	// behaviour.
 	RowStateAwaitBattleCost RowStateKind = "await_battle_cost"
+
+	// RowStateAwaitLateArrival — a newcomer Make Introductions' mar delayed is due on
+	// this row and their player has not finished them. It holds the row as it opens,
+	// before any plan or turn on it, and takes no turn (RULINGS, Make Introductions).
+	// LateArrival says who; ActingPlayerIDs names their player alone. Several due on
+	// one row are settled one at a time.
+	RowStateAwaitLateArrival RowStateKind = "await_late_arrival"
 
 	// RowStateAwaitDelayReveal — a plan whose landing row is decided by a
 	// simultaneous reveal has been prepared, and the reveal is still open.
@@ -291,6 +299,10 @@ type RowState struct {
 	// ClaimID is the open surrender claim for: AwaitSurrenderClaim.
 	ClaimID *int64 `json:"claim_id,omitempty"`
 
+	// LateArrival is the newcomer the row is held on, for: AwaitLateArrival. The whole
+	// of what the step draws, so that a client needs no second read to show it.
+	LateArrival *RowLateArrival `json:"late_arrival,omitempty"`
+
 	// RollID is the open interactive roll for: AwaitDiceRoll.
 	RollID *int64 `json:"roll_id,omitempty"`
 
@@ -360,6 +372,16 @@ type RowState struct {
 	// later starts closed. Does not govern the forced replacement, which has no
 	// main character to break.
 	MainCharacterSwapOpen bool `json:"main_character_swap_open,omitempty"`
+}
+
+// RowLateArrival is a delayed newcomer whose row has come. PlayerID is whose
+// newcomer they are, who writes them. OriginPlanID is the introduction they were
+// delayed on, whose Make Demands may give them to someone else.
+type RowLateArrival struct {
+	ID           int64  `json:"id"`
+	Name         string `json:"name"`
+	PlayerID     int64  `json:"player_id"`
+	OriginPlanID int64  `json:"origin_plan_id"`
 }
 
 // SceneTurn is where a turn scene in play stands (DECISIONS, "Who the scene

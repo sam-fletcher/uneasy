@@ -71,6 +71,11 @@
 	import SceneDetailsPanel from '#lib/components/SceneDetailsPanel.svelte';
 	import CardPicker from '#lib/components/plans/CardPicker.svelte';
 	import MainCharacterChoicePanel from '#lib/components/MainCharacterChoicePanel.svelte';
+	import LateArrivalStep from '#lib/components/LateArrivalStep.svelte';
+	import FinishedStep from '#lib/components/plans/shared/FinishedStep.svelte';
+	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import EndgameVotePanel from '#lib/components/EndgameVotePanel.svelte';
 	import { mainEventWaitingOn, type WaitingOnState } from '#lib/waitingOn.js';
 	import { rollCopyOf } from '#lib/rollFooter.js';
@@ -416,6 +421,13 @@
 	);
 	const delayRevealActive = $derived(delayRevealPlan != null);
 
+	// ── A delayed newcomer's arrival ─────────────────────────────────────────
+	// Someone Make Introductions delayed is due on this row, which waits on their player before its
+	// plans or its turn begin (handler/late_arrivals.go). Who they are comes with the row state.
+	const lateArrival = $derived(rowState?.kind === 'await_late_arrival' ? (rowState.late_arrival ?? null) : null);
+	/** The row they were delayed on: the introduction's. */
+	const delayedOnRow = $derived(plans.find((p) => p.id === lateArrival?.origin_plan_id)?.row_number ?? null);
+
 	// ── War-gate play area takeover ──────────────────────────────────────────
 	// An unpaid cost of battle (or an unredeemed surrender claim) blocks the
 	// row above plan resolution — rulebook step 1 — and falls on every row
@@ -428,9 +440,9 @@
 	const warGateTakeover = $derived(warGate && warGateWarPlans.length > 0);
 	const takeoverPlanIDs = $derived(warGateWarPlans.map((p) => p.id));
 
-	// A war's cost of battle or claim, and a delay reveal, are the page's own takeovers outside any
-	// plan's card: the same copy, drawn as the same first waiting player (`takeoverCtx`, below).
-	const takeoverCopy = $derived((delayRevealActive || warGateTakeover) && !!heading?.watching);
+	// A war's cost of battle or claim, a delay reveal and a delayed newcomer are the page's own takeovers
+	// outside any plan's card: the same copy, drawn as the same first waiting player (`takeoverCtx`, below).
+	const takeoverCopy = $derived((delayRevealActive || warGateTakeover || lateArrival != null) && !!heading?.watching);
 	const stepCopy = $derived(sceneCopy || mcCopy || takeoverCopy);
 
 	// ── Who draws the heading ─────────────────────────────────────────────────
@@ -442,7 +454,7 @@
 	// does, and the default steps aside (plans/shared/headingSlot.ts).
 	//
 	// The takeovers (endgame vote, replacement main character, a war's cost, a
-	// delay reveal) and the scene panels keep the heading at the top: PlanPanel
+	// delay reveal, a delayed newcomer) and the scene panels keep the heading at the top: PlanPanel
 	// and the roll are handed none while one is up (`headingHere`), so a card
 	// somewhere below them never takes it from them.
 	//
@@ -472,6 +484,7 @@
 			mcChoiceActive ||
 			warGateTakeover ||
 			delayRevealActive ||
+			lateArrival != null ||
 			(activeScene != null && activeScene.kind === 'turn') ||
 			(rowState?.kind === 'scene_setting' && game.focus_player_id != null),
 	);
@@ -651,6 +664,16 @@
 			<!-- A band for each live war, above the open step's heading. -->
 			<WarBands plans={warPlans} {wars} {players} ctx={warCtx} {takeoverPlanIDs} />
 
+			<!-- Where a delayed newcomer comes from: the finished line above their step, outside the copy as
+			     every finished line is, so it never fades. -->
+			{#if lateArrival && delayedOnRow != null}
+				<FinishedStep>
+					{#snippet mark()}<AssetTypeIcon type="peer" />{/snippet}
+					<PlayerName {players} id={lateArrival.player_id} /> introduced <AssetName name={lateArrival.name} />, delayed
+					on row {delayedOnRow}
+				</FinishedStep>
+			{/if}
+
 			<!-- The open step's heading, unless a card, the preparation step or an open roll
 			     has claimed it (see `headingClaims`). -->
 			{#if headingClaims === 0}
@@ -733,6 +756,20 @@
 							/>
 						{/key}
 					{/if}
+				</div>
+			{:else if lateArrival}
+				<div data-watching={takeoverCopy} use:copyGuard={takeoverCopy}>
+					<!-- Keyed: two can be due on one row, and the second is another player's step. -->
+					{#key lateArrival.id}
+						<LateArrivalStep
+							gameID={game.id}
+							row={game.current_row}
+							arrival={lateArrival}
+							{plans}
+							{players}
+							copy={takeoverCopy}
+						/>
+					{/key}
 				</div>
 			{:else if activeScene && activeScene.kind === 'turn'}
 				<div data-watching={playCopy} use:copyGuard={playCopy}>

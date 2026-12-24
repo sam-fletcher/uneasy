@@ -1084,6 +1084,13 @@ describe('markForCode', () => {
 		expect(markForCode('prologue.slot_any')).toBe('no_asset');
 	});
 
+	it('gives a delayed newcomer’s two lines the peer icon', () => {
+		for (const system_code of ['arrival.scheduled', 'arrival.arrived']) {
+			expect(markForCode(system_code)).toBe('asset');
+			expect(assetTypeForLogPost({ system_code, system_data: null }, [])).toBe('peer');
+		}
+	});
+
 	it("gives a war's own lines the barbute, and every other plan line the flag", () => {
 		// `plan.make_war` is what mwLog posts for the cost of battle, a seizure, a
 		// peace term. The family alone would give them the flag; war has its own

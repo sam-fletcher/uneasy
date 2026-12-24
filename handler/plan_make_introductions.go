@@ -32,16 +32,11 @@ package handler
 //     another player authors the peer's marginalia (again via
 //     introductions-marginalia), then the peer materializes into the
 //     recipient's retinue. (Internal key; nothing is broken — it's a deception.)
-//   - delayed        → the draft rides to a row d6 ahead on a synthetic plan and
-//     materializes there; if that row exceeds the public record the draft is
-//     dropped and no asset ever exists
+//   - delayed        → the newcomer is put on a row d6 ahead (late_arrivals.go) and
+//     is finished as that row opens; if it is past the public record they are
+//     lost and no asset ever exists
 //   - broken_journey → the preparer writes the peer's marginalia AND the mark of
 //     the journey; the peer arrives carrying both, with the journey mark torn
-//
-// A synthetic delayed-arrival plan resolves on its row later: OnResolve returns
-// no roll, the travelling draft arrives through the same arrival route, and
-// submitting that form closes the plan — it never rolled, so there is no
-// outcome for CompletePlan to read.
 
 import (
 	"cmp"
@@ -94,7 +89,7 @@ func (miHandler) ComputeDifficulty(
 // OnResolve defers the dice roll until the preparer has named the
 // peer_count peers (/finalize-peers). That
 // matches the rule's "pre-roll: create new peer assets with names only"
-// step. Synthetic delayed-arrival plans skip the roll entirely.
+// step.
 func (miHandler) OnResolve(_ context.Context, _ *PlanDeps, _ *dbgen.Plan) (*dbgen.DiceRoll, error) {
 	return nil, nil
 }
@@ -102,7 +97,6 @@ func (miHandler) OnResolve(_ context.Context, _ *PlanDeps, _ *dbgen.Plan) (*dbge
 // CanComplete holds the plan until every peer it introduced has landed
 // somewhere definite:
 //
-//   - a synthetic delayed-arrival plan, until its travelling peer has arrived;
 //   - a made plan, until every draft has been through the arrival form (the
 //     rule's "add marginalia to each");
 //   - a marred plan, until every draft has a resolved per-peer outcome, and any
@@ -110,12 +104,6 @@ func (miHandler) OnResolve(_ context.Context, _ *PlanDeps, _ *dbgen.Plan) (*dbge
 func (miHandler) CanComplete(_ *dbgen.Plan, resData *ResolutionData) error {
 	mi := resData.MakeIntroductions
 	if mi == nil {
-		return nil
-	}
-	if mi.DelayedArrival {
-		if d := mi.DelayedDraft; d != nil && !mi.HasArrived(d.ID) {
-			return fmt.Errorf("%s has not arrived yet", d.Name)
-		}
 		return nil
 	}
 	if mi.MakePending {
@@ -163,9 +151,9 @@ func (miHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 	}
 	if miActorStillOwes(mi) {
 		actor := plan.PreparerID
-		// The winner takes over only once the roll has landed (or for a delayed
-		// traveller's own plan); naming and rolling stay with the preparer.
-		if mi.DelayedArrival || mi.MakePending || mi.MarPending {
+		// The winner takes over only once the roll has landed; naming and rolling
+		// stay with the preparer.
+		if mi.MakePending || mi.MarPending {
 			if winner := performStepsWinnerShown(ctx, q, plan); winner != 0 {
 				actor = winner
 			}
@@ -184,21 +172,18 @@ func (miHandler) ResolvingWaitees(ctx context.Context, q *dbgen.Queries, plan *d
 	// is named explicitly, because MI commits with no picks (MakeMarChoices stays empty), which
 	// the generic case reads as "a perform_steps winner has not chosen yet" and would keep
 	// naming the winner. Before it, ride the generic case.
-	if mi.DelayedArrival || mi.MakePending || mi.MarPending {
+	if mi.MakePending || mi.MarPending {
 		return model.RowState{Kind: model.RowStatePlanResolving, ActingPlayerIDs: []int64{plan.PreparerID}}, true
 	}
 	return model.RowState{}, false
 }
 
 // miActorStillOwes reports whether the resolution actor has a step left. Which
-// steps exist depends on the branch the plan is in: a synthetic delayed arrival
-// owes its one traveller; a made plan owes an arrival form per draft; a marred
-// plan owes an outcome per draft. Before any branch is chosen the actor still owes
+// steps exist depends on the branch the plan is in: a made plan owes an arrival
+// form per draft; a marred plan owes an outcome per draft. Before any branch is chosen the actor still owes
 // the naming, the roll and its choice — the pre-commit window.
 func miActorStillOwes(mi *gamepkg.MakeIntroductionsResolutionData) bool {
 	switch {
-	case mi.DelayedArrival:
-		return mi.DelayedDraft != nil && !mi.HasArrived(mi.DelayedDraft.ID)
 	case mi.MakePending:
 		for _, d := range mi.Drafts {
 			if !mi.HasArrived(d.ID) {
@@ -347,13 +332,6 @@ func finalizePeersHandler(deps *PlanDeps) http.HandlerFunc {
 					return nil, httpErr(http.StatusForbidden, miNamesThePeersMsg)
 				}
 				mi := resData.EnsureMakeIntroductions()
-				// A delayed arrival's plan carries its one traveller and never rolls.
-				if mi.DelayedArrival {
-					return nil, httpErr(
-						http.StatusConflict,
-						"this plan brings a delayed peer to court: it names nobody",
-					)
-				}
 				if len(names) != int(mi.PeerCount) {
 					return nil, httpErr(http.StatusBadRequest,
 						fmt.Sprintf("expected %d peers named, got %d", mi.PeerCount, len(names)))
@@ -408,10 +386,10 @@ func miDraftList(drafts []DraftPeer) string {
 // introductionsArrivalHandler handles POST /api/plans/:planId/introductions-arrival.
 //
 // The arrival form. It pays the rule's "*Make:* Peers arrive successfully; add
-// marginalia to each" one peer at a time, and it is also how a delayed peer
-// turns up on the row they were rescheduled to. Either way this is the moment
-// the draft becomes a real asset in the plan recipient's retinue
-// (AssetRecipientForPlan, so a Make Demands keep_assets winner claims them).
+// marginalia to each" one peer at a time: the moment the draft becomes a real
+// asset in the plan recipient's retinue (AssetRecipientForPlan, so a Make Demands
+// keep_assets winner claims them). A newcomer the mar delayed arrives by a route of
+// their own (LateArrivalArrive).
 //
 // The two mar outcomes whose marginalia another player owes arrive through
 // introductions-marginalia instead — same crossing, different author and, for
@@ -419,8 +397,7 @@ func miDraftList(drafts []DraftPeer) string {
 //
 // The arrival is one move under the plan's row lock: every check is on the locked row, the peer, the
 // plan's record of them, their lines and the plan's close land together, and a second request for the
-// same newcomer is refused. A delayed arrival's plan never rolled, so it has no outcome for the close to
-// read: it closes with a named make, its one traveller's arrival being its whole content.
+// same newcomer is refused.
 //
 // Request body: {"draft_id": "...", "name": "...", "marginalia": "..."}
 // The name is pre-filled from the draft and may be corrected here; the
@@ -468,15 +445,8 @@ func introductionsArrivalHandler(deps *PlanDeps) http.HandlerFunc {
 			return
 		}
 
-		// A delayed arrival's plan is created as one and stays one, so the copy read before the lock
-		// can say how the move closes.
-		early := loadResolutionData(plan.ResolutionData)
-		rule := closeWhenSettled
-		if early.EnsureMakeIntroductions().DelayedArrival {
-			rule = closeRule{outcome: makeOutcome}
-		}
 		var assetID int64
-		closed, err := lockAndUpdatePlan(ctx, deps, plan.ID, rule,
+		closed, err := updatePlanLockedClosing(ctx, deps, plan.ID,
 			func(tx *PlanDeps, locked *dbgen.Plan, rd *ResolutionData) error {
 				var inErr error
 				assetID, inErr = miArriveLocked(ctx, tx, locked, rd, arrival)
@@ -507,7 +477,7 @@ type miArrival struct {
 	standIn int64
 }
 
-// miArriveLocked is the arrival's move, run by lockAndUpdatePlan on the locked plan: check on the
+// miArriveLocked is the arrival's move, run by updatePlanLockedClosing on the locked plan: check on the
 // row as it now stands that the newcomer is still on the way, then materialise them, record the
 // arrival and write its lines (the caller saves the state and closes the plan). A refusal comes back
 // as an *httpError, which rolls everything back. It returns the new asset.
@@ -515,10 +485,10 @@ func miArriveLocked(
 	ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, resData *ResolutionData, req miArrival,
 ) (int64, error) {
 	mi := resData.EnsureMakeIntroductions()
-	if !mi.MakePending && !mi.DelayedArrival {
+	if !mi.MakePending {
 		return 0, httpErr(http.StatusConflict, "this plan is not waiting on any arrivals")
 	}
-	draft := mi.Draft(req.draftID)
+	draft := gamepkg.FindDraftPeer(mi.Drafts, req.draftID)
 	if draft == nil {
 		return 0, httpErr(http.StatusBadRequest, "that peer was not introduced by this plan")
 	}
@@ -542,96 +512,7 @@ func miArriveLocked(
 	draft.Name = arriving.Name
 	draft.Marginalia = arriving.Marginalia
 	mi.Arrivals = append(mi.Arrivals, MIArrival{DraftID: draft.ID, AssetID: asset.ID})
-
-	// Ahead of the plan's "resolved" line, which the close writes after the save.
-	if mi.DelayedArrival {
-		miLog(ctx, tx, plan, model.SeverityImportant,
-			fmt.Sprintf("%s finally arrived at court.", assetMark(asset.ID, asset.Name)))
-	}
 	return asset.ID, nil
-}
-
-// ── Delayed arrival scheduling ───────────────────────────────────────────────
-
-// scheduleDelayedArrival rolls d6 and either schedules a synthetic per-peer
-// arrival plan d6 rows ahead — carrying the draft, which materializes on that
-// row — or, if the target row is past the public record, reports the peer lost.
-// A lost peer leaves nothing behind: no asset was ever created, so there is
-// nothing to destroy and nothing that could have been broken, taken or staked
-// in the meantime. That is the whole point of D4.
-//
-// It runs in the caller's transaction (q is on it) and sends nothing: the
-// plan.delayed_arrival event is queued on post, which the transaction runs last. It appends the
-// synthetic plan ID to parentResData.MakeIntroductions.DelayedPeerPlanIDs but does NOT
-// persist parentResData; the caller saves it (so a caller updating other resData
-// fields writes once). Returns the delay, target row, the synthetic plan ID
-// (0 when lost), and whether the peer was lost.
-func scheduleDelayedArrival(
-	ctx context.Context,
-	q *dbgen.Queries,
-	plan *dbgen.Plan,
-	parentResData *ResolutionData,
-	draft DraftPeer,
-	post *afterWrites,
-) (delay, targetRow int16, syntheticPlanID int64, lost bool, err error) {
-	g, err := q.GetGameByID(ctx, plan.GameID)
-	if err != nil {
-		return 0, 0, 0, false, err
-	}
-	delay = rollDie() // 1–6
-	targetRow = g.CurrentRow + delay
-
-	if targetRow > publicRecordRowCount {
-		return delay, targetRow, 0, true, nil
-	}
-
-	count, cErr := q.CountPlansOnRow(ctx, dbgen.CountPlansOnRowParams{
-		GameID:    g.ID,
-		RowNumber: new(targetRow),
-	})
-	if cErr != nil {
-		return 0, 0, 0, false, fmt.Errorf("count plans on the arrival row: %w", cErr)
-	}
-
-	parentPlanID := plan.ID
-	syntheticResData := ResolutionData{
-		MakeIntroductions: &MakeIntroductionsResolutionData{
-			DelayedArrival: true,
-			DelayedDraft:   &draft,
-			OriginalPlanID: &parentPlanID,
-			// One peer is riding on this plan, whatever the parent introduced.
-			PeerCount: 1,
-		},
-	}
-
-	syntheticPlan, err := q.CreatePlan(ctx, dbgen.CreatePlanParams{
-		GameID:        g.ID,
-		PlanType:      model.PlanMakeIntroductions,
-		Category:      model.CategoryKnowledge,
-		PreparerID:    plan.PreparerID,
-		RowNumber:     new(targetRow),
-		RowOrder:      int16(count),
-		PreparedAtRow: g.CurrentRow,
-	})
-	if err != nil {
-		return 0, 0, 0, false, fmt.Errorf("could not create delayed arrival plan: %w", err)
-	}
-	if err = saveResolutionData(ctx, q, syntheticPlan.ID, syntheticResData); err != nil {
-		return 0, 0, 0, false, fmt.Errorf("could not save delayed arrival data: %w", err)
-	}
-
-	pmi := parentResData.EnsureMakeIntroductions()
-	pmi.DelayedPeerPlanIDs = append(pmi.DelayedPeerPlanIDs, syntheticPlan.ID)
-
-	gameID, peerName := g.ID, draft.Name
-	post.add(func(_ context.Context, deps *PlanDeps) {
-		broadcastEvent(ctx, deps.Manager, gameID, model.EventPlanDelayedArrival, model.PlanDelayedArrivalPayload{
-			PlanID:     syntheticPlan.ID,
-			PeerName:   peerName,
-			ArrivalRow: targetRow,
-		})
-	})
-	return delay, targetRow, syntheticPlan.ID, false, nil
 }
 
 // ── Mar per-peer resolution ───────────────────────────────────────────────────
@@ -733,7 +614,7 @@ type miMarOutcomeResult struct {
 // plan: check on the row as it now stands that the peer is still unresolved and the outcome
 // untaken, apply the outcome, record it and write its lines (the caller saves the state and
 // closes the plan). A refusal comes back as an *httpError, which rolls everything back, a peer
-// materialised or a delayed arrival scheduled included.
+// materialised or a late arrival put on the record included.
 func miMarOutcomeLocked(
 	ctx context.Context,
 	tx *PlanDeps,
@@ -796,8 +677,8 @@ type miPeerOutcomeRequest struct {
 //
 // Only broken_journey materializes its draft here. other_retinue and
 // broken_arrival record who owes the marginalia and leave the draft in limbo
-// until they write it (introductions-marginalia); delayed hands the draft to a
-// synthetic plan on a later row, or drops it.
+// until they write it (introductions-marginalia); delayed puts the newcomer on a
+// later row (scheduleLateArrival), or drops them.
 func applyMIPeerOutcome(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -857,7 +738,7 @@ func applyMIPeerOutcome(
 		})
 
 	case miOutcomeDelayed:
-		_, targetRow, _, lost, err := scheduleDelayedArrival(ctx, q, plan, resData, draft, post)
+		targetRow, lost, err := scheduleLateArrival(ctx, q, plan, draft.Name, post)
 		if err != nil {
 			return outcome, err
 		}
@@ -868,8 +749,12 @@ func applyMIPeerOutcome(
 				return fmt.Sprintf("%s was lost on the journey and never reached court.", assetMark(0, draft.Name))
 			})
 		} else {
-			logLater(func(context.Context, *PlanDeps) string {
-				return fmt.Sprintf("%s was delayed and will arrive on row %d.", assetMark(0, draft.Name), targetRow)
+			// A code of its own: the newcomer's line on the Public Record opens here.
+			post.add(func(ctx context.Context, deps *PlanDeps) {
+				EmitSystemPost(ctx, deps.Q, deps.Manager, planCopy.GameID, arrivalScheduledCode, model.SeverityDefault,
+					fmt.Sprintf("%s was delayed and will arrive on row %d.", assetMark(0, draft.Name), targetRow),
+					planCopy.RowNumber, &planCopy.ID, nil,
+					map[string]any{"plan_id": planCopy.ID, "arrival_row": targetRow})
 			})
 		}
 		outcome.Done = true

@@ -25,7 +25,9 @@ owner's signed-off drawing, not the sub-heading recipe the first build used. The
   at most one status word, then `RowMark kind="arrow"`, since a line opens Chat somewhere else.
   The caret means "expands in place" and would be wrong here. A scene line draws the scene mark
   (`LogMark` family `scene`) in place of its "Scene:" word and truncates to one line; the tap
-  opens the whole thing.
+  opens the whole thing. A delayed newcomer's line draws the peer icon (`AssetTypeIcon`, faint) in
+  the same place, then "*Sir Oswin* arrives" or "arrived", with no status word. It wraps and is
+  never cut, since that last word is what tells the two apart. It comes first in its row.
 - **The one status word** (`.status-word`, small capitals): `Resolving` on the plan being
   played (plain secondary text); `Make` (green) or `Mar` (red) on a resolved plan; `No effect`
   (plain) on a plan that closed without a roll, which the server stores as a resolved plan with a

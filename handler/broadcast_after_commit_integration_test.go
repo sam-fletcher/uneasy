@@ -377,6 +377,20 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			},
 		},
 		{
+			name: "late-arrivals arrive", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				h.jumpToRow(6)
+				a := seedArrival(t, h, 1, 6, "Sir Oswin")
+				return heldRoute{
+					idx: 1, path: arrivePath(a.ID), okCode: http.StatusCreated, body: lateArrivalBody(),
+					unchanged: func(t *testing.T) {
+						require.Nil(t, miAssetNamed(t, h, "Sir Oswin"), "the rolled-back newcomer arrived")
+						h.requireWaitsOn(a)
+					},
+				}
+			},
+		},
+		{
 			name: "make_introductions introductions-marginalia", players: 3,
 			setup: func(t *testing.T, h *planLifecycle) heldRoute {
 				planID, preparerIdx, drafts := miToMar(t, h, 1)
@@ -1092,6 +1106,9 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 			model.EventPlanResolved, post, rowState},
 		"make_introductions introductions-arrival": {model.EventAssetCreated, post, model.EventPlanResolved, post,
 			rowState},
+		// Recorded from the branch that made an arrival its own move: the asset, its two
+		// lines, the arrival.
+		"late-arrivals arrive": {model.EventAssetCreated, post, post, model.EventArrivalArrived, rowState},
 		"chronicle_histories complete (a stand-in wraps the scene)": {model.EventPlanResolved, post, post,
 			model.EventSceneEnded, post, rowState},
 		// The two Prologue claims were recorded from this branch (the route took its game

@@ -33,29 +33,16 @@ export interface MakeIntroductionsResolutionData {
 	drafts?: DraftPeer[];
 	/** Drafts that have materialized into real assets. */
 	arrivals?: MIArrival[];
-	delayed_peer_plan_ids?: number[];
 	/** Set when the roll made: every draft still owes its arrival form. */
 	make_pending?: boolean;
 	/** Set when the roll marred: the preparer must resolve each peer. */
 	mar_pending?: boolean;
 	/** Per-peer mar resolution (one entry per resolved draft). */
 	mar_outcomes?: MIMarOutcome[];
-	/** Fields below only set on synthetic delayed-arrival child plans. */
-	delayed_arrival?: boolean;
-	delayed_draft?: DraftPeer | null;
-	original_plan_id?: number | null;
 }
 
 export function parseMakeIntroductionsData(plan: Plan | null | undefined): MakeIntroductionsResolutionData {
 	return parseResolutionData(plan).make_introductions ?? {};
-}
-
-/** The peers this plan is introducing, whichever shape the plan takes: a normal
- *  plan lists them in `drafts`, a synthetic delayed-arrival plan carries the one
- *  traveller in `delayed_draft`. */
-export function miDrafts(mi: MakeIntroductionsResolutionData): DraftPeer[] {
-	if (mi.delayed_arrival) return mi.delayed_draft ? [mi.delayed_draft] : [];
-	return mi.drafts ?? [];
 }
 
 /** Whether a draft has already materialized into an asset. */
@@ -65,6 +52,6 @@ export function miHasArrived(mi: MakeIntroductionsResolutionData, draftID: strin
 
 /** Drafts still owing an arrival form on this plan, in naming order. */
 export function miPendingArrivals(mi: MakeIntroductionsResolutionData): DraftPeer[] {
-	if (!mi.make_pending && !mi.delayed_arrival) return [];
-	return miDrafts(mi).filter((d) => !miHasArrived(mi, d.id));
+	if (!mi.make_pending) return [];
+	return (mi.drafts ?? []).filter((d) => !miHasArrived(mi, d.id));
 }

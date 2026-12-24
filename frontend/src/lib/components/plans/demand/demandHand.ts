@@ -7,7 +7,7 @@
 // otherwise gain the asset. If that player holds it themself, nothing is redirected and nothing is
 // drawn. Which picks get one is the table in assetGains.ts. Which demand it is comes from
 // `keptDemand` (plans/shared.ts, mirroring the server), never worked out a second way: it is not
-// always one made on this plan (a festival duel, a delayed newcomer).
+// always one made on this plan (a festival duel's is the festivity's).
 
 import type { Plan } from '#lib/api/index.js';
 import { keptDemand } from '../shared';

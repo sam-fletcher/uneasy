@@ -105,6 +105,14 @@ describe('stepHasGone', () => {
 		const vote = { plans: [plan(4, 'pending')], rowState: row('await_delay_reveal', { plan_id: 4 }) };
 		expect(gone(vote, { ...vote, rowState: row('scene_setting') })).toBe(true);
 		expect(gone(vote, vote)).toBe(false);
+		// Two newcomers due on one row: the second is a new step though the kind is the same.
+		const arriving = (id: number) => ({
+			plans: [],
+			rowState: row('await_late_arrival', { late_arrival: { id, name: 'A', player_id: 1, origin_plan_id: 4 } }),
+		});
+		expect(gone(arriving(1), arriving(2))).toBe(true);
+		expect(gone(arriving(1), arriving(1))).toBe(false);
+		expect(gone(arriving(1), { plans: [], rowState: row('scene_setting') })).toBe(true);
 	});
 
 	it('a step appearing where there was none, or an unchanged one, is no step gone', () => {

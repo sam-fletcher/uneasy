@@ -38,6 +38,7 @@ export type RowStateKind =
 	| 'await_surrender_claim'
 	| 'await_battle_cost'
 	| 'await_main_character_choice'
+	| 'await_late_arrival'
 	| 'await_delay_reveal'
 	| 'plan_resolving'
 	| 'plan_pending'
@@ -78,8 +79,20 @@ export interface SceneTurn {
 	nobody_playing: boolean;
 }
 
+/** A delayed newcomer whose row has come. Mirrors model.RowLateArrival. */
+export interface RowLateArrival {
+	id: number;
+	name: string;
+	/** Whose newcomer they are: who describes them. */
+	player_id: number;
+	/** The introduction they were delayed on, whose Make Demands may give them to someone else. */
+	origin_plan_id: number;
+}
+
 export interface RowState {
 	kind: RowStateKind;
+	/** The newcomer the row is held on. Set with `await_late_arrival`. */
+	late_arrival?: RowLateArrival;
 	plan_id?: number | null;
 	scene_id?: number | null;
 	/** Set with `scene_active` on a turn scene: what its buttons are drawn from. */

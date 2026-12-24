@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
-import type { Game, Plan, Player, RowState, RowStateKind } from '#lib/api/index.js';
+import type { Game, Plan, Player, RowState, RowStateKind, Scene } from '#lib/api/index.js';
 import MainEventView from './MainEventView.svelte';
 
 /*
@@ -31,7 +31,12 @@ const game = {
 	facilitator_id: 1,
 } as Game;
 
-function view(rowState: RowState | null, currentPlayerID: number | null = 2, plans: Plan[] = []): string {
+function view(
+	rowState: RowState | null,
+	currentPlayerID: number | null = 2,
+	plans: Plan[] = [],
+	activeScene: Scene | null = null,
+): string {
 	const { body } = render(MainEventView, {
 		props: {
 			game,
@@ -47,6 +52,7 @@ function view(rowState: RowState | null, currentPlayerID: number | null = 2, pla
 			activeRollParticipants: [],
 			bankedDice: [],
 			plans,
+			activeScene,
 			planTokens: [],
 			onPlansChanged: () => {},
 			onRollCast: () => {},
@@ -102,6 +108,47 @@ describe('the open step always has a heading', () => {
 
 	it("is the viewer's own when it is their move", () => {
 		expect(headings(view(state('plan_pending', [2])))).toEqual(['Your move. The next step']);
+	});
+
+	// A turn's scene from the row before can still be on the page when the row state lands.
+	it('a delayed newcomer is the step, above any scene, live for their player and a copy for the rest', () => {
+		const rowState: RowState = {
+			...state('await_late_arrival'),
+			late_arrival: { id: 3, name: 'Sir Oswin', player_id: 1, origin_plan_id: 4 },
+		};
+		const scene = { id: 8, kind: 'turn', focus_player_id: 1, situation: 'A quiet moment.' } as unknown as Scene;
+		const own = view(rowState, 1, [], scene);
+		const watching = view(rowState, 2, [], scene);
+		expect(headings(own)).toEqual(['Your move. Describe Sir Oswin']);
+		expect(headings(watching)).toEqual(['Waiting on alice. Describe Sir Oswin']);
+		for (const html of [own, watching]) {
+			expect(html).toContain('First marginalia');
+			expect(html, 'an asset’s name in a heading is italic').toMatch(/Describe <em[^>]*>Sir Oswin<\/em>/);
+		}
+		expect(own).not.toContain('data-watching="true"');
+		expect(watching).toContain('data-watching="true"');
+	});
+
+	it('a delayed newcomer’s step says who introduced them and where they were delayed, above the heading, for everyone', () => {
+		const rowState: RowState = {
+			...state('await_late_arrival'),
+			late_arrival: { id: 3, name: 'Sir Oswin', player_id: 1, origin_plan_id: 4 },
+		};
+		const origin = {
+			id: 4,
+			plan_type: 'make_introductions',
+			status: 'resolved',
+			preparer_id: 1,
+			row_number: 2,
+		} as Plan;
+		for (const viewer of [1, 2]) {
+			const text = view(rowState, viewer, [origin])
+				.replace(/<style[\s\S]*?<\/style>|<!--[\s\S]*?-->|<[^>]+>/g, '')
+				.replace(/\s+/g, ' ');
+			expect(text).toMatch(
+				/introduced Sir Oswin, delayed on row 2.*Describe Sir Oswin.*Sir Oswin reaches court at last\. Give them a marginalia\./,
+			);
+		}
 	});
 
 	it('draws exactly one, never two', () => {

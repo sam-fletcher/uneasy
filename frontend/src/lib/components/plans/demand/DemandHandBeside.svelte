@@ -21,6 +21,7 @@
 		players,
 		gain,
 		claim,
+		secondPlace = false,
 		children,
 	}: {
 		plan: Plan;
@@ -30,6 +31,9 @@
 		gain: AssetGainKey;
 		/** A duel's claim step: which way the duel went (keptDemand). */
 		claim?: 'make' | 'mar';
+		/** The step is not one of `plan`'s own, though the demand on it still gives its assets away: a
+		 *  delayed newcomer's arrival. The card's other three draws then read "N/A". */
+		secondPlace?: boolean;
 		children: Snippet;
 	} = $props();
 
@@ -39,7 +43,7 @@
 {#if drawn}
 	<div class="beside">
 		<div class="pick">{@render children()}</div>
-		<DemandHand {plan} {plans} {players} {gain} {claim} />
+		<DemandHand {plan} {plans} {players} {gain} {claim} {secondPlace} />
 	</div>
 {:else}
 	{@render children()}

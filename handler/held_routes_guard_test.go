@@ -42,6 +42,7 @@ import (
 // table that force it to roll back and checks what it announces on commit.
 var heldSiteCovered = map[string][]string{
 	"assets_marginalia.go:AddMarginalia":                       {"add marginalia (a card asset in the prologue)"},
+	"late_arrivals.go:LateArrivalArrive":                       {"late-arrivals arrive"},
 	"plan_clandestinely_liaise_helpers.go:clSubmitRedelay":     {"clandestinely_liaise redelay-reveal"},
 	"plan_clandestinely_liaise_phases.go:clShareChoiceHandler": {"clandestinely_liaise share-choice"},
 	"plan_make_introductions.go:introductionsArrivalHandler":   {"make_introductions introductions-arrival"},

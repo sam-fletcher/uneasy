@@ -19,7 +19,7 @@ Paths starting `archive/` or `design/`, and a bracketed source such as `[PLANNIN
 - Choosing any colour, a player colour, gold, red, or a text or border shade → [Colour](colour.md)
 - Drawing a player shape, the waiting clock, the main button, a die's edge, or the selected look → [Pieces](pieces.md)
 - Touching the player row's scrolling, the step list, a roll's dice groups, or a war's name, sides, joining or band → [Play tab](play-tab.md)
-- Touching the record's sub-tabs, Events lines, laws, rumors, treaties, the chat header, Tones, feed dividers, the message box, or war's mark → [Public Record and Chat](public-record-and-chat.md)
+- Touching the record's sub-tabs, Events lines, a delayed newcomer's arrival, laws, rumors, treaties, the chat header, Tones, feed dividers, the message box, or war's mark → [Public Record and Chat](public-record-and-chat.md)
 - Touching the 744px or 1112px layouts, column names and their marks, or sheets at those widths → [Columns](columns.md)
 - Touching the profile page or its table rows; deciding where a main button goes → [Profile page](profile-page.md)
 - Touching a step's sub-headings, field labels, copy, set pieces, quoted player text, preparation line, step heading, inline names or disclosures → [Inside a step](inside-a-step.md)

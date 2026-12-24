@@ -286,6 +286,17 @@ describe('await_delay_reveal', () => {
 	});
 });
 
+describe('await_late_arrival', () => {
+	it('waits on their player to describe the newcomer, by name', () => {
+		const late_arrival = { id: 3, name: 'Sir Oswin', player_id: 2, origin_plan_id: 4 };
+		const got = mainEventWaitingOn(
+			input({ rowState: rowState('await_late_arrival', { acting_player_ids: [2], late_arrival }) }),
+		);
+		expect(playerIDs(got.waitees)).toEqual([2]);
+		expect(got.stepLabel).toBe('describe Sir Oswin');
+	});
+});
+
 // ── Row-advance gates ────────────────────────────────────────────────────────
 
 describe('await_battle_cost / await_surrender_claim', () => {

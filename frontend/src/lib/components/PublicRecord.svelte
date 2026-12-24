@@ -12,7 +12,7 @@
   the Events / Laws / Rumors chips at its foot choose what the pane shows. It
   fills whatever it is put in and scrolls inside.
 
-  A LINE is a plan or a scene, drawn as a tappable row (tapRow.css, ending in the
+  A LINE is a plan, a scene or a newcomer Make Introductions delayed to the row, drawn as a tappable row (tapRow.css, ending in the
   arrow mark because it opens somewhere else): the preparer's shape, the name,
   at most one status word, the arrow. Tapping it opens Chat at that point (on a
   phone the page switches to the Chat tab; in columns it scrolls the chat column).
@@ -37,11 +37,12 @@
 	import '#lib/components/shared/tapRow.css';
 	import '#lib/components/shared/statusText.css';
 	import { tick } from 'svelte';
-	import type { RecordRow, Plan, Player, GamePhase } from '#lib/api/index.js';
+	import type { RecordRow, LateArrival, Plan, Player, GamePhase } from '#lib/api/index.js';
 	import { highlightedRow } from '#lib/highlight.js';
 	import { PLAN_SHORT } from '#lib/components/plans/shared.js';
-	import { parseMakeIntroductionsData } from '#lib/plans/resolutionData/make_introductions.js';
 	import { planStatusWord, sceneSummary } from '#lib/recordLines.js';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
+	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
 	import LogMark from '#lib/components/LogMark.svelte';
 	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
@@ -66,9 +67,21 @@
 		/** Tapping a scene line → open chat at the row's first scene.started post.
 		 *  (SceneEntry doesn't carry scene_id, so we anchor by row.) */
 		onSceneJump?: (rowNumber: number) => void;
+		/** Tapping a delayed newcomer's line → open chat where they were delayed, or where they arrived. */
+		onArrivalJump?: (arrival: LateArrival) => void;
 	}
 
-	const { rows, currentRow, phase, shakeUpCategory, playerNames, players, onPlanJump, onSceneJump }: Props = $props();
+	const {
+		rows,
+		currentRow,
+		phase,
+		shakeUpCategory,
+		playerNames,
+		players,
+		onPlanJump,
+		onSceneJump,
+		onArrivalJump,
+	}: Props = $props();
 
 	const TOTAL_ROWS = 13;
 	const ENGRAILED_AFTER = new Set([4, 8, 12]);
@@ -107,17 +120,7 @@
 		return idx < curIdx ? 'done' : idx === curIdx ? 'current' : 'pending';
 	}
 
-	// A Make Introductions plan on a future row is usually a plan being made;
-	// a *synthetic* one is a peer on the road, and reading "Make Introductions"
-	// there misdescribes it. Name the traveller instead. Peers lost past row 13
-	// leave no line at all: they never got a row.
-	const planLabel = (p: Plan) => {
-		if (p.plan_type === 'make_introductions') {
-			const mi = parseMakeIntroductionsData(p);
-			if (mi.delayed_arrival) return `Arriving: ${mi.delayed_draft?.name ?? 'a newcomer'}`;
-		}
-		return PLAN_SHORT[p.plan_type] ?? p.plan_type;
-	};
+	const planLabel = (p: Plan) => PLAN_SHORT[p.plan_type] ?? p.plan_type;
 	// A cancelled plan is never listed: it is only cancelled because no valid row
 	// exists for it (a delay reveal past row 13 with no Explosive Finale slot), so
 	// its row_number is NULL and it never appears in row.plans at all.
@@ -130,7 +133,8 @@
 	const rowAt = (n: number): RecordRow | undefined => rowMap.get(n);
 	const rowState = (n: number): 'past' | 'current' | 'future' =>
 		n < currentRow ? 'past' : n === currentRow ? 'current' : 'future';
-	const hasLines = (row: RecordRow | undefined) => !!row && (row.plans.length > 0 || row.entries.length > 0);
+	const hasLines = (row: RecordRow | undefined) =>
+		!!row && (row.plans.length > 0 || row.entries.length > 0 || !!row.arrivals?.length);
 
 	// ── Scroll the current row into view ──────────────────────────────────────
 	// Without this the list opens at row 1 and the focus player has to scroll
@@ -182,6 +186,20 @@
 				</span>
 				{#if row && hasLines(row)}
 					<div class="lines">
+						<!-- First, as they come first on the row. -->
+						{#each row.arrivals ?? [] as arrival (arrival.id)}
+							{@const verb = arrival.asset_id == null ? 'arrives' : 'arrived'}
+							<button
+								class="tap-row line"
+								onclick={() => onArrivalJump?.(arrival)}
+								aria-label="{arrival.name} {verb}, by {nameOf(arrival.player_id)}. Open in Chat"
+							>
+								<PlayerShape player={playerOf(arrival.player_id)} />
+								<span class="peer-mark"><AssetTypeIcon type="peer" /></span>
+								<span class="line-text arrival-line"><AssetName name={arrival.name} inControl /> {verb}</span>
+								<RowMark kind="arrow" />
+							</button>
+						{/each}
 						{#each row.plans as plan (plan.id)}
 							{@const word = planStatusWord(plan)}
 							<button
@@ -330,7 +348,7 @@
 		color: var(--color-highlight);
 	}
 
-	/* Whatever a row holds, plan lines first and then scenes. */
+	/* Whatever a row holds: delayed newcomers, then plans, then scenes. */
 	.lines {
 		flex: 1;
 		min-width: 0;
@@ -350,8 +368,7 @@
 		color: var(--color-text);
 	}
 
-	/* A plan's name carries no fixed length: a delayed arrival is named by
-	   whoever wrote it, and a scene's summary is free text. Truncate rather than
+	/* A line carries no fixed length: a scene's summary is free text. Truncate rather than
 	   let one push the row wider than its column; the tap opens the whole thing. */
 	.line-text {
 		flex: 1;
@@ -374,11 +391,28 @@
 		line-height: 1.45;
 	}
 
+	/* A delayed newcomer's is never cut: its last word, "arrives" or "arrived", is the only one that tells
+	   the two apart. A name is at most 50 characters. */
+	.line-text.arrival-line {
+		white-space: normal;
+		overflow-wrap: anywhere;
+		line-height: 1.45;
+	}
+
 	.scene-mark {
 		display: flex;
 		flex: none;
 		width: 16px;
 		height: 16px;
+		color: var(--color-text-faint);
+	}
+	/* A delayed newcomer's: it says the line is a person and not a plan. The icon paints itself, so the
+	   faint grey is set on it. */
+	.peer-mark {
+		display: flex;
+		flex: none;
+	}
+	.peer-mark :global(.type-icon) {
 		color: var(--color-text-faint);
 	}
 

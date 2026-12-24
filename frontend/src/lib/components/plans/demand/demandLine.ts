@@ -40,9 +40,14 @@ export interface DemandLineFacts {
 }
 
 /** The line's facts for `plan`, or null when no demand has been made against it or the draft is not finished.
- *  `handPlanID` is for a hand's card: when the hand sits on another plan than the demanded one (a
- *  festival duel, a delayed newcomer), only keep-assets reaches it, so the other draws do nothing there. */
-export function demandLineFacts(plan: Plan, plans: Plan[], handPlanID = plan.id): DemandLineFacts | null {
+ *  `handPlanID` is for a hand's card: when the hand sits somewhere else than on the demanded plan (a
+ *  festival duel's plan, or null for a delayed newcomer's arrival, which is no plan's step), only
+ *  keep-assets reaches it, so the other draws do nothing there. */
+export function demandLineFacts(
+	plan: Plan,
+	plans: Plan[],
+	handPlanID: number | null = plan.id,
+): DemandLineFacts | null {
 	const demand = activeDemandAgainst(plan, plans);
 	if (!demand) return null;
 	const winners = demandWinnersFromPlan(demand);

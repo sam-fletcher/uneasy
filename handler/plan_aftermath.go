@@ -30,6 +30,7 @@ var nextPhrases = map[model.RowStateKind]string{
 	model.RowStateAwaitSurrenderClaim:             "claim a surrendered asset",
 	model.RowStateAwaitBattleCost:                 "pay the cost of battle",
 	model.RowStateAwaitMainCharacterChoice:        "choose a new main character before play goes on",
+	model.RowStateAwaitLateArrival:                "describe a newcomer who has arrived",
 	model.RowStateAwaitDelayReveal:                "reveal their delay die",
 	model.RowStateAwaitDemandCounter:              "answer the Make Demands",
 	model.RowStateAwaitDemandDraftPick:            "pick in the Make Demands draft",

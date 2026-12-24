@@ -174,6 +174,17 @@ type GameChatWindow struct {
 	ChatWindow int16 `db:"chat_window" json:"chat_window"`
 }
 
+type LateArrival struct {
+	ID           int64              `db:"id" json:"id"`
+	GameID       int64              `db:"game_id" json:"game_id"`
+	OriginPlanID int64              `db:"origin_plan_id" json:"origin_plan_id"`
+	PlayerID     int64              `db:"player_id" json:"player_id"`
+	RowNumber    int16              `db:"row_number" json:"row_number"`
+	Name         string             `db:"name" json:"name"`
+	AssetID      *int64             `db:"asset_id" json:"asset_id"`
+	CreatedAt    pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
 type Law struct {
 	ID           int64              `db:"id" json:"id"`
 	GameID       int64              `db:"game_id" json:"game_id"`

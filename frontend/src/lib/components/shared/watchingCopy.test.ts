@@ -187,22 +187,22 @@ describe('the preparation page and scene setup read the same flag', () => {
 	});
 });
 
-// The page's own takeovers (a war's cost of battle and claims, the delay reveal) are drawn as the first
-// waiting player, in the same copy switch, and keyed on whose copy it is.
-describe('the war and delay-reveal takeovers are a copy of the first waitee', () => {
+// The page's own takeovers (a war's cost of battle and claims, the delay reveal, a delayed newcomer) are
+// drawn as the first waiting player, in the same copy switch, and keyed on whose copy it is.
+describe('the page’s own takeovers are a copy of the first waitee', () => {
 	const page = readFileSync(join(__dirname, '..', 'phases/MainEventView.svelte'), 'utf8');
 
 	it("reads the heading's flag, draws as heading.copyOf, and keeps the war bands the viewer's own", () => {
 		expect(page).toMatch(
-			/const takeoverCopy = \$derived\(\(delayRevealActive \|\| warGateTakeover\) && !!heading\?\.watching\)/,
+			/const takeoverCopy = \$derived\(\(delayRevealActive \|\| warGateTakeover \|\| lateArrival != null\) && !!heading\?\.watching\)/,
 		);
 		expect(page).toMatch(/const takeoverCopyOf = \$derived\(takeoverCopy \? \(heading\?\.copyOf \?\? null\) : null\)/);
 		expect(page).toContain('copyContext(warCtx, takeoverCopyOf)');
 		expect(page).toMatch(/<WarBands [^>]*ctx=\{warCtx\}/);
 	});
 
-	it('wraps both takeovers in the switch and the guard', () => {
-		expect(page.match(/<div data-watching=\{takeoverCopy\} use:copyGuard=\{takeoverCopy\}>/g)).toHaveLength(2);
+	it('wraps each takeover in the switch and the guard', () => {
+		expect(page.match(/<div data-watching=\{takeoverCopy\} use:copyGuard=\{takeoverCopy\}>/g)).toHaveLength(3);
 		// …and no takeover panel is handed the viewer's own context any more.
 		const takeovers = page.slice(page.indexOf('{:else if warGateTakeover}'), page.indexOf('{:else if activeScene'));
 		expect(takeovers).not.toContain('ctx={warCtx}');

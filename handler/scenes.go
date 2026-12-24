@@ -287,6 +287,17 @@ func validateSceneTiming(
 				"another, and then the Shake-Up begins"
 	}
 
+	// A delayed newcomer is finished as the row opens, before any turn (RULINGS, Make
+	// Introductions). The checks below read plans, and an arrival is not one.
+	due, err := q.ListDueLateArrivals(ctx, dbgen.ListDueLateArrivalsParams{GameID: gameID, RowNumber: currentRow})
+	if err != nil {
+		statusCode, errMsg = readFailedStatus(ctx, "delayed newcomers", err)
+		return nil, statusCode, errMsg
+	}
+	if len(due) > 0 {
+		return nil, http.StatusConflict, "a delayed newcomer must be described before a scene is set"
+	}
+
 	if _, err := q.GetResolvingPlanForGame(ctx, gameID); !errors.Is(err, pgx.ErrNoRows) {
 		// A resolving plan was found (409), or the read failed (500).
 		statusCode, errMsg = lookupStatus(ctx, err,

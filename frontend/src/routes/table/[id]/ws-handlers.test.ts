@@ -10,7 +10,7 @@ import {
 	type WSContext,
 } from './ws-handlers';
 import { createHandOff, type StepRead } from '#lib/handOff.js';
-import { EventTypes } from '#lib/ws.js';
+import { EventTypes, type WSMessage } from '#lib/ws.js';
 import { tableTitle } from '#lib/tableTitle.js';
 import type { ToneTopic } from '#lib/api/index.js';
 import { breakableAssets } from '#lib/components/plans/shared.js';
@@ -115,6 +115,18 @@ function makeCtx(over: Partial<WSContext> = {}): WSContext {
 		...over,
 	} as unknown as WSContext;
 }
+
+describe('a delayed newcomer on the public record', () => {
+	it('is listed on their row when they are delayed, and marked arrived in place', () => {
+		const ctx = makeCtx();
+		const arrival = { id: 7, origin_plan_id: 42, player_id: 1, row_number: 3, name: 'Sir Oswin', asset_id: null };
+		const send = (type: string, a: object) => handleWSMessage(ctx, { type, payload: { arrival: a } } as WSMessage);
+		send('arrival.scheduled', arrival);
+		expect(ctx.recordRows.map((r) => r.arrivals ?? [])).toEqual([[], [], [arrival], []]);
+		send('arrival.arrived', { ...arrival, asset_id: 5 });
+		expect(ctx.recordRows[2]!.arrivals).toEqual([{ ...arrival, asset_id: 5 }]);
+	});
+});
 
 describe('treaty.agreed', () => {
 	const treaty = (id: number, terms: string) => ({

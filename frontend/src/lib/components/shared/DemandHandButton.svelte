@@ -26,8 +26,8 @@
 	}: {
 		/** The plan the demand is on: the card reads its draws. */
 		planID: number;
-		/** The plan the hand is on, when it may not be that one (demandLineFacts). */
-		handPlanID?: number;
+		/** The plan the hand is on, when it may not be that one; null for a step of no plan (demandLineFacts). */
+		handPlanID?: number | null;
 		/** The Make Demands winner's name, for the accessible name. */
 		demander: string;
 		variant?: 'option' | 'inline';

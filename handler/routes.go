@@ -289,6 +289,9 @@ func Mount(r chi.Router, cfg RouteConfig) {
 			// Make War — read-side war state
 			r.Get("/tables/{id}/wars", ListWars(store))
 
+			// Delayed newcomers (Make Introductions' mar)
+			r.Post("/late-arrivals/{arrivalId}/arrive", LateArrivalArrive(store, manager))
+
 			// Plans (Phase 3a+)
 			r.Get("/tables/{id}/plans", ListPlans(store))
 			r.Get("/tables/{id}/plan-tokens", ListPlanTokens(store))

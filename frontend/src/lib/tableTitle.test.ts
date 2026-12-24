@@ -99,6 +99,11 @@ describe('tableTitle: the Main Event', () => {
 		expect(title({ plan_type: 'seek_answers', title_scene: true })).toBe('Row 6 · Scene');
 	});
 
+	it('names the delayed newcomer the row is held on, over the row’s plan', () => {
+		expect(title({ plan_type: 'seek_answers', title_arrival: 'Sir Oswin' })).toBe('Row 6 · Sir Oswin arrives');
+		expect(title({ plan_type: 'seek_answers', title_arrival: '' })).toBe('Row 6 · Seek Answers');
+	});
+
 	it('names the plan again once the scene is over (the absent flag reads as false)', () => {
 		expect(title({ plan_type: 'seek_answers', title_scene: false })).toBe('Row 6 · Seek Answers');
 		expect(title({ plan_type: 'seek_answers' })).toBe('Row 6 · Seek Answers');

@@ -56,21 +56,38 @@ func miAtArrivals(t *testing.T, h *planLifecycle, peerCount int) (dbgen.Plan, in
 	return plan, prep, miDraftsOf(t, h, plan.ID)
 }
 
-// miDelayedPlan marrs a one-peer introduction into "delayed" and brings the record to the
-// row the traveller arrives on, with their own plan resolving. Returns it and the player
-// who prepared the introduction.
-func miDelayedPlan(t *testing.T, h *planLifecycle) (dbgen.Plan, int) {
-	t.Helper()
-	planID, prep, drafts := miToMar(t, h, 1)
-	code, body := h.post(prep, miPath(planID, "introductions-mar"),
-		map[string]any{"draft_id": drafts[0].ID, "outcome": "delayed"})
-	require.Equalf(t, http.StatusOK, code, "delayed: %v", body)
-	ids := h.resolutionData(planID).MakeIntroductions.DelayedPeerPlanIDs
-	require.Len(t, ids, 1)
-	delayed := mustGetPlan(t, h, ids[0])
-	h.jumpToRow(*delayed.RowNumber)
-	require.Nil(t, h.resolve(delayed.ID), "nothing is rolled for a traveller")
-	return mustGetPlan(t, h, delayed.ID), prep
+// Only the demander and the preparer draft, so a demand can hand one of them the steps and the
+// other the assets: the first describes a make's newcomer and the second receives them.
+func TestIntroductionsArrival_AStandInAndAKeeperWhoDiffer(t *testing.T) {
+	for _, demanderPerforms := range []bool{true, false} {
+		t.Run(fmt.Sprintf("the demander performs the steps: %t", demanderPerforms), func(t *testing.T) {
+			h := newPlanLifecycle(t, 3)
+			plan, prep, drafts := miAtArrivals(t, h, 1)
+			demander, bystander := (prep+1)%3, (prep+2)%3
+			writer, keeper := prep, demander
+			if demanderPerforms {
+				writer, keeper = demander, prep
+			}
+			h.seedMadeDemand(demander, plan.ID, game.DemandOptionWinners{
+				game.DemandOptionPerformSteps: h.tg.Players[writer].ID,
+				game.DemandOptionKeepAssets:   h.tg.Players[keeper].ID,
+			})
+			path := miPath(plan.ID, "introductions-arrival")
+
+			for _, idx := range []int{keeper, bystander} {
+				code, resp := h.post(idx, path, arrivalBody(drafts[0]))
+				require.Equalf(t, http.StatusForbidden, code, "%v", resp)
+			}
+			require.Nil(t, miAssetNamed(t, h, drafts[0].Name), "a refused arrival brings nobody")
+			code, resp := h.post(writer, path, arrivalBody(drafts[0]))
+			require.Equalf(t, http.StatusCreated, code, "%v", resp)
+
+			peer := miAssetNamed(t, h, drafts[0].Name)
+			require.NotNil(t, peer)
+			assert.Equal(t, h.tg.Players[keeper].ID, peer.OwnerID)
+			assert.Equal(t, model.PlanResolved, mustGetPlan(t, h, plan.ID).Status)
+		})
+	}
 }
 
 func arrivalBody(d game.DraftPeer) map[string]any {
@@ -216,10 +233,8 @@ func miMoves() []miMove {
 		{name: "arrival", setup: arrival(2)},
 		{name: "last arrival", setup: arrival(1)},
 		{name: "delayed arrival", setup: func(t *testing.T, h *planLifecycle) (int, int64, string, any) {
-			plan, prep := miDelayedPlan(t, h)
-			d := h.resolutionData(plan.ID).MakeIntroductions.DelayedDraft
-			require.NotNil(t, d)
-			return prep, plan.ID, miPath(plan.ID, "introductions-arrival"), arrivalBody(*d)
+			a, prep := miDelayed(t, h, nil)
+			return prep, a.OriginPlanID, arrivePath(a.ID), lateArrivalBody()
 		}},
 	}
 }
@@ -248,6 +263,8 @@ func miKept(t *testing.T, h *planLifecycle, planID int64) string {
 		count(`SELECT count(*) FROM assets WHERE game_id = $1`),
 		" marginalia=",
 		count(`SELECT count(*) FROM marginalia m JOIN assets a ON a.id = m.asset_id WHERE a.game_id = $1`),
+		" late=",
+		count(`SELECT count(*) FROM late_arrivals WHERE game_id = $1 AND asset_id IS NOT NULL`),
 		" posts=",
 		count(`SELECT count(*) FROM scene_posts WHERE game_id = $1`),
 	)
@@ -302,83 +319,4 @@ func TestIntroductions_AStopKeepsAllOrNothing(t *testing.T) {
 			}
 		})
 	}
-}
-
-// ── delayed arrivals ─────────────────────────────────────────────────────────
-
-// A Make Demands against the traveller's own plan can hand one player the steps and another
-// the peer: the first describes them and the second receives them.
-func TestIntroductionsArrival_ADelayedPeerWithAStandInAndAKeeper(t *testing.T) {
-	h := newPlanLifecycle(t, 3)
-	plan, prep := miDelayedPlan(t, h)
-	standIn, keeper := (prep+1)%3, (prep+2)%3
-	h.seedMadeDemand(standIn, plan.ID, game.DemandOptionWinners{
-		game.DemandOptionPerformSteps: h.tg.Players[standIn].ID,
-		game.DemandOptionKeepAssets:   h.tg.Players[keeper].ID,
-	})
-	draft := *h.resolutionData(plan.ID).MakeIntroductions.DelayedDraft
-	path := miPath(plan.ID, "introductions-arrival")
-
-	for _, idx := range []int{prep, keeper} {
-		code, resp := h.post(idx, path, arrivalBody(draft))
-		require.Equalf(t, http.StatusForbidden, code, "%v", resp)
-	}
-	code, resp := h.post(standIn, path, arrivalBody(draft))
-	require.Equalf(t, http.StatusCreated, code, "%v", resp)
-
-	peer := miAssetNamed(t, h, draft.Name)
-	require.NotNil(t, peer)
-	assert.Equal(t, h.tg.Players[keeper].ID, peer.OwnerID)
-	assert.Equal(t, model.PlanResolved, mustGetPlan(t, h, plan.ID).Status)
-	assert.Equal(t, 1, systemPosts(t, h, "plan.resolved.make"))
-	assert.Equal(t, 1, h.count(`SELECT count(*) FROM scene_posts a JOIN scene_posts r ON r.id > a.id
-		WHERE a.game_id = $1 AND a.body LIKE '%finally arrived at court%'
-			AND r.game_id = $1 AND r.system_code = 'plan.resolved.make'`, h.tg.Game.ID),
-		"they arrive, then the plan is said to have resolved")
-}
-
-// A traveller's plan closing with the arrival lets the next plan on its row start.
-func TestIntroductionsArrival_ADelayedArrivalLetsTheRowGoOn(t *testing.T) {
-	h := newPlanLifecycle(t, 3)
-	plan, prep := miDelayedPlan(t, h)
-	next := createPlanOnRow(t, h.q, &h.tg.Game, &h.tg.Players[prep],
-		model.PlanMakeIntroductions, model.CategoryKnowledge, *plan.RowNumber)
-	_, body := h.post(prep, miPath(next.ID, "resolve"), nil)
-	require.Equalf(t, model.PlanPending, mustGetPlan(t, h, next.ID).Status, "one plan at a time: %v", body)
-
-	draft := *h.resolutionData(plan.ID).MakeIntroductions.DelayedDraft
-	code, resp := h.post(prep, miPath(plan.ID, "introductions-arrival"), arrivalBody(draft))
-	require.Equalf(t, http.StatusCreated, code, "%v", resp)
-
-	// The resolved plan's own scene comes first, then the turn passes, then the row's next plan.
-	table := "/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10)
-	focus := h.focusPlayerIdx()
-	for _, step := range []struct {
-		path string
-		body any
-	}{
-		{"/scenes", map[string]any{
-			"situation": "The road ends.", "location_custom": "The gate",
-			"time_elapsed": "moments", "present_peer_ids": []int64{},
-		}},
-		{"/end-scene", map[string]any{"record_line": "They are welcomed."}},
-		{"/pass-focus", nil},
-	} {
-		code, resp = h.post(focus, table+step.path, step.body)
-		require.Lessf(t, code, http.StatusBadRequest, "%s: %v", step.path, resp)
-	}
-	if mustGetPlan(t, h, next.ID).Status == model.PlanPending {
-		code, resp = h.post(prep, miPath(next.ID, "resolve"), nil)
-		require.Lessf(t, code, http.StatusBadRequest, "the next plan on the row: %v", resp)
-	}
-	assert.Equal(t, model.PlanResolving, mustGetPlan(t, h, next.ID).Status)
-}
-
-// A traveller's plan names nobody.
-func TestIntroductionsNaming_ADelayedPlanNamesNobody(t *testing.T) {
-	h := newPlanLifecycle(t, 3)
-	plan, prep := miDelayedPlan(t, h)
-	code, resp := h.post(prep, miPath(plan.ID, "finalize-peers"), miNames("A second traveller"))
-	require.Equalf(t, http.StatusConflict, code, "%v", resp)
-	assert.Zero(t, h.rollCount(plan.ID))
 }

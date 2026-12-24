@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -18,6 +19,9 @@ type RecordRow struct {
 	RowNumber int16              `json:"row_number"`
 	Entries   []dbgen.SceneEntry `json:"entries"`
 	Plans     []dbgen.Plan       `json:"plans"`
+	// Arrivals are the newcomers Make Introductions delayed to this row, whether or not
+	// they have arrived (asset_id).
+	Arrivals []dbgen.LateArrival `json:"arrivals"`
 }
 
 // GetFullRecord handles GET /api/tables/:id/record.
@@ -34,22 +38,28 @@ func GetFullRecord(s *db.Store) http.HandlerFunc {
 
 		ctx := r.Context()
 
-		rows, err := s.Q.ListPublicRecordRows(ctx, gameID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load public record", err)
+		var (
+			rows     []dbgen.PublicRecordRow
+			entries  []dbgen.SceneEntry
+			plans    []dbgen.Plan
+			arrivals []dbgen.LateArrival
+
+			rowsErr, entriesErr, plansErr, arrivalsErr error
+		)
+		run, wait := fanOut(s.Q)
+		run(func() { rows, rowsErr = s.Q.ListPublicRecordRows(ctx, gameID) })
+		run(func() { entries, entriesErr = s.Q.ListSceneEntries(ctx, gameID) })
+		run(func() { plans, plansErr = s.Q.ListPlansByGame(ctx, gameID) })
+		run(func() { arrivals, arrivalsErr = s.Q.ListLateArrivalsByGame(ctx, gameID) })
+		wait()
+		if err := errors.Join(rowsErr, entriesErr, plansErr, arrivalsErr); err != nil {
+			respondInternalErr(w, r, "could not load the public record", err)
 			return
 		}
 
-		entries, err := s.Q.ListSceneEntries(ctx, gameID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load scene entries", err)
-			return
-		}
-
-		plans, err := s.Q.ListPlansByGame(ctx, gameID)
-		if err != nil {
-			respondInternalErr(w, r, "could not load plans", err)
-			return
+		arrivalByRow := make(map[int16][]dbgen.LateArrival)
+		for _, a := range arrivals {
+			arrivalByRow[a.RowNumber] = append(arrivalByRow[a.RowNumber], a)
 		}
 
 		// Group entries and plans by row number. Pre-allocate empty slices
@@ -80,10 +90,15 @@ func GetFullRecord(s *db.Store) http.HandlerFunc {
 			if p == nil {
 				p = []dbgen.Plan{}
 			}
+			a := arrivalByRow[row.RowNumber]
+			if a == nil {
+				a = []dbgen.LateArrival{}
+			}
 			result[i] = RecordRow{
 				RowNumber: row.RowNumber,
 				Entries:   e,
 				Plans:     p,
+				Arrivals:  a,
 			}
 		}
 

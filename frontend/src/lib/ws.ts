@@ -74,7 +74,8 @@ export const EventTypes = {
 	PlanResolved: 'plan.resolved',
 	PlanChoiceApplied: 'plan.choice_applied',
 	PlanUpdated: 'plan.updated',
-	PlanDelayedArrival: 'plan.delayed_arrival',
+	ArrivalScheduled: 'arrival.scheduled',
+	ArrivalArrived: 'arrival.arrived',
 
 	// Simultaneous reveals
 	RevealSubmitted: 'reveal.submitted',

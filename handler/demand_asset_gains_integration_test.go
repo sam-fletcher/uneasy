@@ -234,8 +234,9 @@ func TestDemandAssetGains_Introductions_OtherRetinueGoesToThePlayerNamed(t *test
 	assert.Equal(t, before, gainsRetinue(t, h, keeper), "the keeper gets nothing")
 }
 
-// mar/delayed and Host Festivity's make/challenge_duel give their asset through a second plan;
-// demand_keeper_integration_test.go shows where each lands.
+// mar/delayed gives its asset when the newcomer arrives, and Host Festivity's make/challenge_duel
+// through the duel's own plan: late_arrivals_integration_test.go and
+// demand_keeper_integration_test.go show where each lands.
 
 // ── Propose Duel ─────────────────────────────────────────────────────────────
 

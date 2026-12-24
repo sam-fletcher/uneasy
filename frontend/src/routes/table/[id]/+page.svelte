@@ -87,6 +87,7 @@
 		Truth,
 		ChatPost,
 		RecordRow,
+		LateArrival,
 		PresenceMember,
 		PlayerActivity,
 		DiceRoll,
@@ -795,6 +796,7 @@
 					current_row: game.current_row,
 					plan_type: rowState?.title_plan_type ?? null,
 					title_scene: rowState?.title_scene ?? false,
+					title_arrival: rowState?.late_arrival?.name,
 					prologue_round: prologue.rounds.titleRound,
 					prologue_ranking_step: game.prologue_ranking_step,
 					ending_vote_open: game.ending_vote_open,
@@ -902,6 +904,12 @@
 	function jumpToScene(rowNumber: number) {
 		// SceneEntry doesn't carry scene_id — anchor by row's first scene.started.
 		void recordJump.to({ code: 'scene.started', row: rowNumber }); // reports its own failure
+	}
+
+	function jumpToArrival(arrival: LateArrival) {
+		// Both lines carry the introduction's plan id, and it delays one newcomer at most.
+		const code = arrival.asset_id == null ? 'arrival.scheduled' : 'arrival.arrived';
+		void recordJump.to({ code, planID: arrival.origin_plan_id }); // reports its own failure
 	}
 
 	// ── WebSocket ─────────────────────────────────────────────────────────────
@@ -1829,6 +1837,7 @@
 						{players}
 						onPlanJump={jumpToPlan}
 						onSceneJump={jumpToScene}
+						onArrivalJump={jumpToArrival}
 					/>
 				{:else}
 					<div class="record-list">

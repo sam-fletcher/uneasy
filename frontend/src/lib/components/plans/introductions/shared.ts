@@ -81,14 +81,10 @@ export function introductionsScene(ctx: PlanContext, plan: Plan) {
 	const miData = parseMakeIntroductionsData(plan);
 	const miPeerCountTarget = miData.peer_count ?? 0;
 	const drafts = miData.drafts ?? [];
-	// A synthetic delayed-arrival plan carries one traveller and never names
-	// anyone; it goes straight to that peer's arrival form.
-	const isDelayedArrival = !!miData.delayed_arrival;
 	// True only while we're in the pre-roll naming window: plan resolving and no dice roll
 	// yet. The names and the roll are one move, so the names on the plan say nothing; a
 	// plan past its roll has `choicesDone`, whether or not the roll is on the page.
-	const needsPeerNaming =
-		!isDelayedArrival && !rollActive && rollOutcome == null && !choicesDone && miPeerCountTarget > 0;
+	const needsPeerNaming = !rollActive && rollOutcome == null && !choicesDone && miPeerCountTarget > 0;
 
 	// ── Arrival: the crossing from draft to asset ─────────────────────────────
 	// One peer at a time, in naming order.
@@ -129,7 +125,6 @@ export function introductionsScene(ctx: PlanContext, plan: Plan) {
 		choicesDone,
 		miPeerCountTarget,
 		drafts,
-		isDelayedArrival,
 		needsPeerNaming,
 		arrivingDraft,
 		arrivalsOwed,

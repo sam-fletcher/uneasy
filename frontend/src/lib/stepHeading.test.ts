@@ -150,6 +150,7 @@ const HEADED: Record<RowStateKind, boolean> = {
 	await_surrender_claim: true,
 	await_battle_cost: true,
 	await_main_character_choice: true,
+	await_late_arrival: true,
 	await_delay_reveal: true,
 	plan_resolving: true,
 	plan_pending: true,

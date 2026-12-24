@@ -36,6 +36,8 @@ export type Waitee =
 export interface WaitingOnState {
 	waitees: Waitee[];
 	stepLabel?: string;
+	/** The asset `stepLabel` ends with, when it names one: the heading sets it in italics. */
+	stepAsset?: string;
 	/** The screen waits on no one and still has something to say, so its heading is
 	 *  drawn with no who-line (the end's "Final standings"). Only a state that means
 	 *  this sets it: an empty `waitees` with a label is otherwise a beat with nothing
@@ -258,6 +260,13 @@ function mainEventWaitingState(input: MainEventWaitingOnInput): WaitingOnState {
 		case 'await_chronicle_choices':
 			// Marred Chronicle Histories — every present player owes one choice.
 			return { waitees: actingWaitees(), stepLabel: 'everyone chooses' };
+		case 'await_late_arrival':
+			// A newcomer Make Introductions delayed has reached their row: their player finishes them.
+			return {
+				waitees: actingWaitees(),
+				stepLabel: `describe ${rowState.late_arrival?.name ?? 'a newcomer'}`,
+				stepAsset: rowState.late_arrival?.name,
+			};
 		case 'await_delay_reveal': {
 			// Both plans (Make War, Clandestinely Liaise) reveal the same way, and the
 			// title bar names the plan, so one phrase does.

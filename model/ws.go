@@ -77,9 +77,10 @@ const (
 	EventPlanUpdated       = "plan.updated"        // a plan's stored state changed; carries only the id, clients refetch it
 
 	// Phase 3b: Plan mechanics
-	EventPlanDelayedArrival = "plan.delayed_arrival" // MI: peer scheduled for future row
-	EventRumorCreated       = "rumor.created"        // SR: rumor written to record
-	EventRumorUpdated       = "rumor.updated"        // rumor text edited
+	EventArrivalScheduled = "arrival.scheduled" // MI: a delayed newcomer is due on a later row
+	EventArrivalArrived   = "arrival.arrived"   // MI: they have arrived
+	EventRumorCreated     = "rumor.created"     // SR: rumor written to record
+	EventRumorUpdated     = "rumor.updated"     // rumor text edited
 
 	EventRumorTakeConsentRequested = "rumor.take_consent_requested" // SR: take-asset awaiting victim's consent
 	EventRumorTakeConsentResolved  = "rumor.take_consent_resolved"  // SR: victim agreed/disagreed
@@ -455,13 +456,10 @@ type RollResolvedPayload struct {
 
 // ── Phase 3b payload types ────────────────────────────────────────────────────
 
-// PlanDelayedArrivalPayload is for EventPlanDelayedArrival (MI). The peer is
-// named rather than identified by asset id: a delayed peer is still a draft
-// while travelling and has no assets row until they turn up on ArrivalRow.
-type PlanDelayedArrivalPayload struct {
-	PlanID     int64  `json:"plan_id"`
-	PeerName   string `json:"peer_name"`
-	ArrivalRow int16  `json:"arrival_row"`
+// LateArrivalPayload is for EventArrivalScheduled and EventArrivalArrived: a
+// newcomer Make Introductions' mar delayed, as the Public Record lists them.
+type LateArrivalPayload struct {
+	Arrival any `json:"arrival"` // dbgen.LateArrival
 }
 
 // RumorCreatedPayload is for EventRumorCreated (Spread Rumors).

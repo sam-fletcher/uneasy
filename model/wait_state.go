@@ -63,6 +63,10 @@ type WaitState struct {
 	// TitleScene is the RowState's, for the same reason: the profile list titles
 	// a row "Scene" while it is in a scene (set up or played out). Main event only.
 	TitleScene bool `json:"title_scene,omitempty"`
+	// TitleArrival is the name of the delayed newcomer the row is held on
+	// (RowState.LateArrival), "" for none: the profile list titles a row
+	// "Sir Oswin arrives" as the table's own page does. Main event only.
+	TitleArrival string `json:"title_arrival,omitempty"`
 	// PrologueRound is the open round while the Prologue's choosing is under way (1–3;
 	// absent otherwise): the profile list titles a table "Prologue · Round 2". It comes
 	// from the claim counts computePrologueWaitees already reads for the waitees.

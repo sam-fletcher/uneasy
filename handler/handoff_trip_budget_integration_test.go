@@ -101,10 +101,10 @@ func assertTripBudget(t *testing.T, what string, got, budget int) {
 
 // ── A turn end that advances the row ─────────────────────────────────────────
 
-// Refreshing ends the turn. Seven of these are step five's re-check of the row
+// Refreshing ends the turn. Eight of these are step five's re-check of the row
 // state under the game's lock, which reads one statement at a time because it
 // runs inside the transaction.
-const turnEndRowAdvanceTripBudget = 22
+const turnEndRowAdvanceTripBudget = 23
 
 func TestHandOffTrips_TurnEndAdvancingTheRow(t *testing.T) {
 	h, trips := tripLifecycle(t, 5)
@@ -118,7 +118,7 @@ func TestHandOffTrips_TurnEndAdvancingTheRow(t *testing.T) {
 }
 
 // Preparing a plan ends the turn too, after its own checks and writes.
-const prepareRowAdvanceTripBudget = 28
+const prepareRowAdvanceTripBudget = 29
 
 func TestHandOffTrips_PreparePlanAdvancingTheRow(t *testing.T) {
 	h, trips := tripLifecycle(t, 5)
@@ -136,7 +136,7 @@ func TestHandOffTrips_PreparePlanAdvancingTheRow(t *testing.T) {
 
 // ── A row advance across the ranking update ──────────────────────────────────
 
-const rankingRowAdvanceTripBudget = 24
+const rankingRowAdvanceTripBudget = 25
 
 // countRankingRowAdvance ends the turn on row 4 with a plan token held in two
 // categories, so the pass crosses the engrailed line.
@@ -179,7 +179,7 @@ func TestHandOffTrips_RankingUpdateIndependentOfRoster(t *testing.T) {
 
 // No row advance: the marker passes and the row's second plan kicks off, which
 // reads and writes what that plan type needs.
-const nextPlanKickoffTripBudget = 29
+const nextPlanKickoffTripBudget = 30
 
 func TestHandOffTrips_TurnEndStartingTheNextPlan(t *testing.T) {
 	ctx := context.Background()
