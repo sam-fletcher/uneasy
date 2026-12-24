@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane, reloadTable, stepHeading } from './helpers';
+import { cleanupGameAfterEach, openPane, stepHeading } from './helpers';
+import { declare, duelState, respond, section, selectStakes, type Duel } from './helpers/propose_duel';
 import { expectRollOpen } from './helpers/roll_open';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 import {
@@ -604,14 +605,16 @@ test("a duel the festivity spawns does not show the festivity guest's roll befor
 	await expect(carol.locator('.die-tile')).toHaveCount(0);
 });
 
-test('a festivity duel: the Public Record line for it opens the duel’s "is resolving" post, which is in the log', async ({
+test('a festivity duel: its Public Record line opens the "is resolving" post while it resolves, and after it has resolved', async ({
 	browser,
 }) => {
 	const { g, planID } = await newFestivity(browser);
 	const { alice, carol } = await openPages(g, ['alice', 'carol']);
+	const alicePeer = await addPeer(g, 'alice', 'Alice Peer', ['unleveraged']);
+	const carolPeer = await addPeer(g, 'carol', 'Carol Peer', ['unleveraged']);
 
-	// The duel starts resolving the moment carol accepts; it never waits in pending, so its
-	// record line can only jump to the plan.resolving post the accept writes.
+	// The duel starts resolving the moment carol accepts, so its record line can only
+	// reach the plan.resolving post the accept writes, and the live record must show it.
 	await rollAndChoose(g, 'carol', planID, 'mar', { choice: 'accept_duels' });
 	const challenge = await act(g, 'alice', planID, 'host-choice', {
 		choice: 'challenge_duel',
@@ -622,20 +625,71 @@ test('a festivity duel: the Public Record line for it opens the duel’s "is res
 	expect(challenge.ok(), await challenge.text()).toBeTruthy();
 	await carol.getByRole('button', { name: 'Accept challenge' }).click();
 	await expect.poll(async () => (await festivity(g, planID)).pending_duel_plan_id ?? null).not.toBeNull();
+	const duelID = (await festivity(g, planID)).pending_duel_plan_id as number;
 
-	// The record was drawn before the duel existed, so reload it to see the duel's line.
-	await reloadTable(alice);
+	const record = alice.locator('[data-pane="record"]');
+	const feed = alice.locator('[data-pane="chat"] .feed');
+	const duelLine = () => record.getByRole('button', { name: /^Propose Duel by alice/ });
+	const resolvingCard = () => feed.getByRole('button', { name: /^Propose Duel (new in this span )?alice/ });
+
+	// While it resolves: the line is on the live record (no reload) and lands on the post.
 	await openPane(alice, 'Public Record');
-	await alice
-		.locator('[data-pane="record"]')
-		.getByRole('button', { name: /^Propose Duel by alice/ })
-		.click();
-	// The resolving post opens the duel's card in the chat: its header is the post the jump lands on.
-	await expect(
-		alice
-			.locator('[data-pane="chat"] .feed')
-			.getByRole('button', { name: /^Propose Duel alice, Resolving|^Propose Duel alice Resolving/ }),
-	).toBeVisible();
+	await duelLine().click();
+	await expect(resolvingCard()).toBeVisible();
+
+	// After it has resolved: each duellist stakes a peer, then alice declares and carol answers.
+	const duel = {
+		gameID: g.gameID,
+		planID: duelID,
+		ids: { alice: g.ids.alice, bob: g.ids.bob, carol: g.ids.carol },
+		ctx: { alice: g.ctx.alice, bob: g.ctx.bob, carol: g.ctx.carol },
+	} as Duel;
+	expect((await selectStakes(duel, 'alice', [alicePeer])).ok()).toBeTruthy();
+	expect((await selectStakes(duel, 'carol', [carolPeer])).ok()).toBeTruthy();
+	const stakes = (await duelState(duel, 'alice')).stakes;
+	const aliceStake = stakes.find((x) => x.player_id === g.ids.alice);
+	const carolStake = stakes.find((x) => x.player_id === g.ids.carol);
+	expect(aliceStake, 'alice has a stake').toBeTruthy();
+	expect(carolStake, 'carol has a stake').toBeTruthy();
+	// Initiative goes to whichever duellist the rules give it to, so whoever the server lets
+	// declare does, and the other answers with their stake.
+	const aliceDeclares = (await declare(duel, 'alice', aliceStake!.id, 'high')).ok();
+	if (!aliceDeclares) {
+		const d = await declare(duel, 'carol', carolStake!.id, 'high');
+		expect(d.ok(), await d.text()).toBeTruthy();
+	}
+	const answered = await respond(
+		duel,
+		aliceDeclares ? 'carol' : 'alice',
+		aliceDeclares ? carolStake!.id : aliceStake!.id,
+	);
+	expect(answered.ok(), await answered.text()).toBeTruthy();
+
+	// On a mar the other duellist may spare the loser's stake: they take it, as propose_duel does.
+	await expect
+		.poll(
+			async () => {
+				for (const [who, peer] of [
+					['alice', 'Alice Peer'],
+					['carol', 'Carol Peer'],
+				] as const) {
+					for (const page of [alice, carol]) {
+						const spare = page.getByRole('button', { name: `Spare ${who}` });
+						if (!(await spare.isVisible())) continue;
+						const claim = section(page, 'every staked asset on both sides');
+						await claim.locator('.card', { hasText: peer }).getByRole('checkbox').click();
+						await claim.getByRole('button', { name: /^Take 1 staked asset/ }).click();
+					}
+				}
+				return planStatus(g, duelID);
+			},
+			{ timeout: 15_000, message: 'the duel should settle' },
+		)
+		.toBe('resolved');
+
+	await openPane(alice, 'Public Record');
+	await duelLine().click();
+	await expect(resolvingCard()).toBeVisible();
 });
 
 test('mars the host settles herself: break_self tears her main character; a fallen-out peer rejoins broken at the end', async ({

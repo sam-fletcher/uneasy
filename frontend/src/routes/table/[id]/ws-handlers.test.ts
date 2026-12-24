@@ -444,6 +444,12 @@ describe('reads through the hand-off gate', () => {
 		expect(ctx.plans.map((p) => p.id)).toEqual([42, 43]);
 	});
 
+	it('plan.resolving for a plan the page has not seen adds it, as a plan born resolving is never prepared here', async () => {
+		const { ctx, handOff } = gated({ plans: [] });
+		handOff.receive([{ type: EventTypes.PlanResolving, payload: { plan: resolving() } }]);
+		expect(ctx.plans.map((p) => [p.id, p.status])).toEqual([[42, 'resolving']]);
+	});
+
 	it('a list read sent before plan.resolving cannot put the plan back to waiting', async () => {
 		const pending = makePlan({ id: 42, status: 'pending' });
 		const { ctx, handOff, runOut } = gated({ plans: [pending] });

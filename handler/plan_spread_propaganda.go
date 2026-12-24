@@ -677,19 +677,19 @@ func applyCoOpt(
 	// Record the recursive plan ID in the parent's ResData.
 	resData.EnsureSpreadPropaganda().RecursivePlanID = &recursivePlan.ID
 
-	broadcastEvent(ctx, deps.Manager, game.ID, model.EventSPRecursivePlan, model.SPRecursivePlanPayload{
-		ParentPlanID:    plan.ID,
-		RecursivePlanID: recursivePlan.ID,
-		PreparerID:      topPlayerID,
-	})
 	spLog(ctx, deps, plan, model.SeverityImportant,
 		fmt.Sprintf("%s was the top interferer and may now spread propaganda of their own, or decline.",
 			playerDisplayName(ctx, deps.Q, topPlayerID)))
 	// The counter starts here, not through PlanResolution, so it posts its own
 	// "is resolving" line after the line above: the Public Record's tap for it
 	// jumps to that post. It was never prepared, so it gets no "prepared" line.
+	// The plan.resolving event carries the whole plan, so an open page adds the
+	// counter to the Public Record at once (PlanResolving in ws-handlers.ts).
 	recursivePlan.Status = model.PlanResolving
 	EmitPlanResolving(ctx, deps.Q, deps.Manager, recursivePlan)
+	if fresh, err := deps.Q.GetPlanByID(ctx, recursivePlan.ID); err == nil {
+		broadcastEvent(ctx, deps.Manager, game.ID, model.EventPlanResolving, model.PlanPayload{Plan: fresh})
+	}
 
 	return nil
 }
