@@ -1,6 +1,7 @@
 # Turns, scenes and the record
 
 - **`PassFocus` ends a turn, and advances the row when nothing is pending on it.** A row advance never moves the focus marker. [PLANNING, DATA_MODEL]
+- **A delayed newcomer's arrival takes no turn (owner, 2026-12-23).** It is settled as its row opens, before the row's plans and turns: Make Introductions, "A delayed newcomer's arrival is not a plan".
 - **A turn is always the scene, then step 5, then the pass: `pass-focus`, `prepare-plan` and `refresh-assets` open only once the scene is over (owner, 2026-12-02).** The book makes the scene a fixed step before preparing or refreshing (p.5), and a way round it would be software standing in for a player who won't set one (principle 4). [PR #182]
 - **The focus player may refresh up to the current row number of leveraged assets, or skip.** Refreshing zero always ends a turn. [PHASE2_SPEC, ENDGAME]
 - **Turn scenes need a location and a time. Plan-scenes don't.** Four plans open one: Host Festivity, Propose Decree, Chronicle Histories, Clandestinely Liaise. One active scene per game. [SCENES, CHAT_OVERHAUL]
