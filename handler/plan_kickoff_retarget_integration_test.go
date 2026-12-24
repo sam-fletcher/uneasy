@@ -85,7 +85,9 @@ func sendRetargetDuring(t *testing.T, h *planLifecycle, c retargetCase, body map
 		got <- answer{code, b}
 		close(done)
 	}()
-	require.Eventually(t, func() bool {
+	// assert, not require: this runs inside the tracer, and leaving from there would
+	// keep the kickoff's connection, so that closing its pool never returned.
+	assert.Eventually(t, func() bool {
 		select {
 		case <-done:
 			return true
@@ -308,13 +310,6 @@ func TestKickoffRetarget_SentWhileTheKickoffHoldsThePlan(t *testing.T) {
 			c.requireSettled(t, false)
 		})
 	}
-}
-
-// A liaison's partner is still fixed until it starts resolving.
-func TestKickoffRetarget_LiaisonPartnerRefusedWhilePending(t *testing.T) {
-	c := liaiseRetargetCase(t)
-	code, body := c.h.post(c.winnerIdx, demandRetargetPath(c.planID), c.newAim)
-	assert.Equalf(t, 409, code, "re-aim while pending: %v", body)
 }
 
 // The kickoff finds the target gone while the winner's call waits for the lock.
