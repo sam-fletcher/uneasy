@@ -219,9 +219,27 @@ func applyFestivityTakeCenterPeer(ctx context.Context, fc *festivityOptionContex
 	// A peer that's taken won't rejoin its old owner broken — drop it from the
 	// disagreement watch-list too.
 	fc.state.DisagreementAssetIDs = removeID(fc.state.DisagreementAssetIDs, fc.AssetID)
-	hfLog(ctx, fc.deps, fc.plan, model.SeverityDefault, fmt.Sprintf("%s took %s into their retinue.",
-		demandActor(ctx, fc.deps.Q, fc.plan, fc.ActingPlayerID), assetMark(updated.ID, updated.Name)))
+	hfLog(ctx, fc.deps, fc.plan, model.SeverityDefault,
+		hfTakeLine(ctx, fc, assetMark(updated.ID, updated.Name), newOwner, asset.OwnerID == newOwner))
 	return nil
+}
+
+// hfTakeLine words a take_center_peer: peer went to newOwner, who already owned it
+// when kept. The acting player takes their own gain, except a host under a Make
+// Demands keep_assets winner, so the line says who received it (hfAssetOwnerFor).
+func hfTakeLine(ctx context.Context, fc *festivityOptionContext, peer string, newOwner int64, kept bool) string {
+	q := fc.deps.Q
+	actor := demandActor(ctx, q, fc.plan, fc.ActingPlayerID)
+	switch {
+	case kept && newOwner == fc.ActingPlayerID:
+		return fmt.Sprintf("%s took %s back into their retinue.", actor, peer)
+	case kept:
+		return demandKeepsLine(ctx, q, fc.plan, fc.ActingPlayerID, newOwner, peer)
+	case newOwner == fc.ActingPlayerID:
+		return fmt.Sprintf("%s took %s into their retinue.", actor, peer)
+	}
+	standIn := demandedSeatShown(ctx, q, fc.plan, fc.ActingPlayerID)
+	return fmt.Sprintf("%s took %s", actor, peer) + demandWentTo(ctx, q, newOwner, standIn)
 }
 
 // hfClaimCenteredDraft is the draft half of take_center_peer: a first claim, not
@@ -254,8 +272,8 @@ func hfClaimCenteredDraft(ctx context.Context, fc *festivityOptionContext) error
 		return fmt.Errorf("claim peer: %w", err)
 	}
 	fc.state.CenteredDrafts = gamepkg.RemoveDraftPeer(fc.state.CenteredDrafts, claimed.ID)
-	hfLog(ctx, fc.deps, fc.plan, model.SeverityDefault, fmt.Sprintf("%s took %s into their retinue.",
-		demandActor(ctx, fc.deps.Q, fc.plan, fc.ActingPlayerID), assetMark(asset.ID, asset.Name)))
+	hfLog(ctx, fc.deps, fc.plan, model.SeverityDefault,
+		hfTakeLine(ctx, fc, assetMark(asset.ID, asset.Name), newOwner, false))
 	return nil
 }
 

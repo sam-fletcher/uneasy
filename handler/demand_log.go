@@ -80,6 +80,34 @@ func demandActor(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, seatID
 	return name
 }
 
+// demandKeepsLine words a take by the asset's own owner, keeperID, made from seatID:
+// nothing moved. A stand-in who made the seat act is named first, as on every line of
+// theirs. Without one, the demand is mentioned only when the keeper is not the seat
+// taking, which makes them a keep-assets winner.
+func demandKeepsLine(
+	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, seatID, keeperID int64, asset string,
+) string {
+	keeper := playerDisplayName(ctx, q, keeperID)
+	if standIn := demandedSeatShown(ctx, q, plan, seatID); standIn != 0 {
+		return demandPrefix(ctx, q, standIn) + fmt.Sprintf("%s keeps %s.", keeper, asset)
+	}
+	if keeperID != seatID {
+		return fmt.Sprintf("%s keeps %s, under their demand.", keeper, asset)
+	}
+	return fmt.Sprintf("%s keeps %s.", keeper, asset)
+}
+
+// demandWentTo ends a line about a take a stand-in's seat made when a keep-assets
+// winner received it: it names them, and their demand unless the line already opens
+// with it (they are the stand-in too).
+func demandWentTo(ctx context.Context, q *dbgen.Queries, recipientID, standIn int64) string {
+	name := playerDisplayName(ctx, q, recipientID)
+	if recipientID == standIn {
+		return fmt.Sprintf("; it went to %s.", name)
+	}
+	return fmt.Sprintf("; it went to %s under %s's demand.", name, name)
+}
+
 // breakerActor is demandActor for a break, whose breaker pair already says it:
 // Player is the character that broke it, ChosenBy the player who chose it. They
 // differ only when a stand-in drove the preparer's break.

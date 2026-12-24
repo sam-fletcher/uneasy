@@ -657,6 +657,9 @@ func TestDemandKeeper_ExchangeCourtiersKeepsOwnPeer(t *testing.T) {
 				want = h.mark(target) + " keeps their own peer " + m + "."
 			}
 			requireLogLine(t, h, want)
+			if keeps {
+				assert.Contains(t, h.logBodies("plan.exchange_courtiers"), want, "no crossed swords")
+			}
 		})
 		t.Run("accepted fair trade, keeps="+strconv.FormatBool(keeps), func(t *testing.T) {
 			h := newPlanLifecycle(t, 3)
@@ -683,6 +686,9 @@ func TestDemandKeeper_ExchangeCourtiersKeepsOwnPeer(t *testing.T) {
 				want = h.mark(target) + " keeps their own peer " + m + "."
 			}
 			requireLogLine(t, h, want)
+			if keeps {
+				assert.Contains(t, h.logBodies("plan.exchange_courtiers"), want, "no crossed swords")
+			}
 			requireLogLine(t, h, h.mark(target)+" took "+"**offered peer**"+" from "+h.mark(prep))
 		})
 		t.Run("mar fair trade, keeps="+strconv.FormatBool(keeps), func(t *testing.T) {
@@ -698,6 +704,9 @@ func TestDemandKeeper_ExchangeCourtiersKeepsOwnPeer(t *testing.T) {
 				want = "A fair trade: " + h.mark(target) + " keeps their own peer " + m + "."
 			}
 			requireLogLine(t, h, want)
+			if keeps {
+				assert.Contains(t, h.logBodies("plan.exchange_courtiers"), want, "no crossed swords")
+			}
 			requireLogLine(t, h, h.mark(target)+" received "+"**requested peer**"+" in exchange.")
 		})
 	}
@@ -751,6 +760,9 @@ func TestDemandKeeper_SpreadRumorsKeepsOwnAsset(t *testing.T) {
 				want = h.mark(victim) + " keeps " + m + "."
 			}
 			requireLogLine(t, h, want)
+			if c.victimKeep || c.ownRumor {
+				assert.Contains(t, h.logBodies("plan.spread_rumors"), want, "no crossed swords")
+			}
 		})
 	}
 }
@@ -782,7 +794,104 @@ func TestDemandKeeper_LiaiseGiftStaysWithThePartner(t *testing.T) {
 					assert.Equal(t, h.tg.Players[1].ID, a.OwnerID, "nothing moved")
 				}
 			}
-			requireLogLine(t, h, h.mark(1)+" keeps **partner's locket**, under their demand.")
+			want := h.mark(1) + " keeps **partner's locket**, under their demand."
+			if standIn {
+				want = "At " + h.mark(2) + "'s demand, " + h.mark(1) + " keeps **partner's locket**."
+			}
+			requireLogLine(t, h, want)
 		})
 	}
+}
+
+// ── Host Festivity: taking a peer from the centre ────────────────────────────
+
+// The host's takes go to a keep-assets winner, so the line says who got the peer:
+// nothing moved when that winner owns it already. Player 0 is the host here, 1 and 2
+// guests.
+func TestDemandKeeper_FestivityTakeCenterPeer(t *testing.T) {
+	const peer = "**Estranged Cousin**"
+	cases := []struct {
+		name string
+		// keeper and standIn are offsets from the host, or noKeeper.
+		keeper, standIn int
+		draft           bool // the peer was introduced at the party, not fallen out with
+		want            func(host, g1, g2 string) string
+	}{
+		{"no demand", noKeeper, noKeeper, false,
+			func(h, _, _ string) string { return h + " took " + peer + " into their retinue." }},
+		{"the keeper owns it", 1, noKeeper, false,
+			func(_, g1, _ string) string { return g1 + " keeps " + peer + ", under their demand." }},
+		{"the keeper owns it, a stand-in takes", 1, 2, false,
+			func(_, g1, g2 string) string { return "At " + g2 + "'s demand, " + g1 + " keeps " + peer + "." }},
+		{"a third player keeps", 2, noKeeper, false,
+			func(h, _, g2 string) string {
+				return h + " took " + peer + "; it went to " + g2 + " under " + g2 + "'s demand."
+			}},
+		{"the stand-in keeps", 2, 2, false,
+			func(h, _, g2 string) string {
+				return "At " + g2 + "'s demand, " + h + " took " + peer + "; it went to " + g2 + "."
+			}},
+		{"a third player keeps a new arrival", 2, noKeeper, true,
+			func(h, _, g2 string) string {
+				return h + " took " + peer + "; it went to " + g2 + " under " + g2 + "'s demand."
+			}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newPlanLifecycle(t, 3)
+			plan, host := hfPrepareToSocializing(t, h)
+			g1, g2 := (host+1)%3, (host+2)%3
+			at := func(offset int) int { return (host + offset) % 3 }
+
+			var take map[string]any
+			if c.draft {
+				hfGuestRoll(t, h, plan.ID, g1, "make", "introduce_peer", map[string]any{
+					"peer_name": "Estranged Cousin", "peer_marginalia": []string{"a trait"},
+				})
+				draft := hfCenteredDraft(t, h, plan.ID, "Estranged Cousin")
+				require.NotNil(t, draft)
+				take = map[string]any{"choice": "take_center_peer", "draft_id": draft.ID}
+			} else {
+				peerID, _ := h.seedPeerWithMarginalia(g1, "Estranged Cousin")
+				hfGuestRoll(t, h, plan.ID, g1, "mar", "disagreement", map[string]any{"asset_id": peerID})
+				take = map[string]any{"choice": "take_center_peer", "asset_id": peerID}
+			}
+
+			caller := host
+			if c.keeper != noKeeper {
+				winners := game.DemandOptionWinners{game.DemandOptionKeepAssets: h.tg.Players[at(c.keeper)].ID}
+				if c.standIn != noKeeper {
+					caller = at(c.standIn)
+					winners[game.DemandOptionPerformSteps] = h.tg.Players[caller].ID
+				}
+				h.seedMadeDemand(at(c.keeper), plan.ID, winners)
+			}
+			code, body := h.post(caller, planPath(plan.ID, "host-choice"), take)
+			require.Equalf(t, http.StatusOK, code, "host take: %v", body)
+
+			requireLogLine(t, h, c.want(h.mark(host), h.mark(g1), h.mark(g2)))
+		})
+	}
+}
+
+// A peer the host fell out with and takes back moved nowhere, with no demand in it.
+func TestDemandKeeper_FestivityTakesOwnPeerBack(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	plan, host := hfPrepareToSocializing(t, h)
+	g1 := (host + 1) % 3
+	peerID, _ := h.seedPeerWithMarginalia(host, "Loyal Aide")
+
+	// A guest insists their make lands on the host as a disagreement.
+	hfGuestRoll(t, h, plan.ID, g1, "make", "spread_rumor", map[string]any{"rumor_text": "psst"})
+	code, body := h.post(g1, planPath(plan.ID, "insist-host-mar"), nil)
+	require.Equalf(t, http.StatusOK, code, "insist: %v", body)
+	code, body = h.post(host, planPath(plan.ID, "resolve-host-mar"), map[string]any{
+		"insister_id": h.tg.Players[g1].ID, "mar_option": "disagreement", "asset_id": peerID,
+	})
+	require.Equalf(t, http.StatusOK, code, "disagreement: %v", body)
+
+	code, body = h.post(host, planPath(plan.ID, "host-choice"),
+		map[string]any{"choice": "take_center_peer", "asset_id": peerID})
+	require.Equalf(t, http.StatusOK, code, "take back: %v", body)
+	requireLogLine(t, h, h.mark(host)+" took **Loyal Aide** back into their retinue.")
 }

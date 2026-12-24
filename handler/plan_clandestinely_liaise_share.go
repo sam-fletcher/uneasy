@@ -332,11 +332,11 @@ func applyTakeGift(
 		if moved {
 			announceTake(ctx, deps.Manager, planCopy.GameID, targetID, updated, oldOwner, recipient)
 		}
-		if !moved && recipient != choice.PlayerID {
-			// The keep-assets winner is the partner the gift came from: it stays theirs,
-			// whoever picked it.
-			clLog(ctx, deps, &planCopy, model.SeverityImportant, fmt.Sprintf("%s keeps %s, under their demand.",
-				playerDisplayName(ctx, deps.Q, recipient), assetMark(asset.ID, asset.Name)))
+		if !moved {
+			// Already the recipient's: a keep-assets winner who is the partner the gift
+			// came from, whoever picked it.
+			clLog(ctx, deps, &planCopy, model.SeverityImportant, demandKeepsLine(
+				ctx, deps.Q, &planCopy, choice.PlayerID, recipient, assetMark(asset.ID, asset.Name)))
 		} else if recipient == choice.PlayerID {
 			clLog(ctx, deps, &planCopy, model.SeverityImportant, fmt.Sprintf("%s took %s from their partner as a gift.",
 				demandActor(ctx, deps.Q, &planCopy, choice.PlayerID), assetMark(asset.ID, asset.Name)))
@@ -344,13 +344,7 @@ func applyTakeGift(
 			// The perform-steps winner made the take in the preparer's seat, and the gift
 			// went to a keep-assets winner. Name both players; "their" would be ambiguous.
 			line := fmt.Sprintf("%s took %s as a gift", demandActor(ctx, deps.Q, &planCopy, choice.PlayerID),
-				assetMark(asset.ID, asset.Name))
-			if recipient == standIn {
-				line += fmt.Sprintf("; it went to %s.", playerDisplayName(ctx, deps.Q, recipient))
-			} else {
-				line += fmt.Sprintf("; it went to %s under %s's demand.",
-					playerDisplayName(ctx, deps.Q, recipient), playerDisplayName(ctx, deps.Q, recipient))
-			}
+				assetMark(asset.ID, asset.Name)) + demandWentTo(ctx, deps.Q, recipient, standIn)
 			clLog(ctx, deps, &planCopy, model.SeverityImportant, line)
 		} else {
 			// Only a keep_assets demand winner is involved: they intercepted the gift.

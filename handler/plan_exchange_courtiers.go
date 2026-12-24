@@ -325,22 +325,19 @@ func applyExchangeCourtiersMake(
 		if err != nil {
 			return err
 		}
-		ta, err := takeAssetEffect(
-			ctx,
-			deps.Q,
-			deps.Manager,
-			plan.GameID,
-			*plan.TargetAssetID,
-			*plan.TargetPlayerID,
-			recipient,
-		)
+		peers, err := ecLockPeers(ctx, deps.Q, *plan.TargetAssetID)
+		if err != nil {
+			return err
+		}
+		taken := peers[*plan.TargetAssetID]
+		ta, err := ecTakeLockedPeer(ctx, deps.Q, deps.Manager, taken, recipient)
 		if err != nil {
 			return err
 		}
 		line := fmt.Sprintf("%s took the peer %s from %s.",
 			playerDisplayName(ctx, deps.Q, recipient), assetMark(ta.ID, ta.Name),
 			playerDisplayName(ctx, deps.Q, *plan.TargetPlayerID))
-		if recipient == *plan.TargetPlayerID {
+		if recipient == taken.OwnerID {
 			line = ecKeepsLine(ctx, deps, recipient, ta)
 		}
 		ecLog(ctx, deps, plan, model.SeverityImportant, line)
