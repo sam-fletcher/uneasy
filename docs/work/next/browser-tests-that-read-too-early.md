@@ -4,14 +4,8 @@ order: 351
 ---
 
 Each failed once in a longer run and passes alone. The fault is the test's and
-not the page's: the first two fail every time when the request they race is held
-back.
+not the page's: the first fails every time when the request it races is held back.
 
-- `make_introductions.spec.ts` "mar: a broken journey arrives torn and a delayed
-  peer is rescheduled": it polls Lady Ashby's owner, which is already true, then
-  reads the plans while "Resolve peer" may still be in flight. Wait for that
-  request's answer first. (Reproduce: delay the page's POSTs to `/api/plans/**`
-  by 1.5s.)
 - `make_war.spec.ts` "cost of battle: the row moving on takes an outsider's pick
   …": `toHaveCount(0)` passes as soon as the second payment's row state lands,
   while the war list read it triggered is still out. That answer can then land
