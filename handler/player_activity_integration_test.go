@@ -279,6 +279,7 @@ func TestGetGameState_ReportsRemindedThenExhausted(t *testing.T) {
 	if assert.NotNil(t, got.ReminderDueAt, "a reminded wait with a reminder queued must name it") {
 		assert.WithinDuration(t, time.Now().Add(4*time.Hour), *got.ReminderDueAt, time.Minute)
 	}
+	assert.False(t, got.ReminderMuted, "an unmuted reminded wait does not carry the mute into its line")
 
 	// A muted wait is never reminded, so the same wait promises no next time,
 	// though it still dates its last notification.
@@ -288,6 +289,7 @@ func TestGetGameState_ReportsRemindedThenExhausted(t *testing.T) {
 	assert.Equal(t, model.ReminderReminded, got.Reminder)
 	assert.Nil(t, got.ReminderDueAt, "a muted wait must not promise a next reminder")
 	assert.NotNil(t, got.LastSentAt)
+	assert.True(t, got.ReminderMuted, "after a push the line must say the reminders are muted")
 
 	// Unmute before the exhausted step, so its nil check cannot pass because of
 	// the mute rather than because the wait is exhausted.

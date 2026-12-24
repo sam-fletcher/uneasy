@@ -55,8 +55,19 @@ describe('lastActiveLabel', () => {
 });
 
 describe('reminderLine', () => {
-	const line = (reminder: ReminderState, over: { reminderDueAt?: string | null; lastSentAt?: string } = {}) =>
-		reminderLine({ reminder, reminderDueAt: over.reminderDueAt ?? null, lastSentAt: over.lastSentAt ?? null }, NOW);
+	const line = (
+		reminder: ReminderState,
+		over: { reminderDueAt?: string | null; lastSentAt?: string; muted?: boolean } = {},
+	) =>
+		reminderLine(
+			{
+				reminder,
+				muted: over.muted ?? false,
+				reminderDueAt: over.reminderDueAt ?? null,
+				lastSentAt: over.lastSentAt ?? null,
+			},
+			NOW,
+		);
 
 	it('flags reminders-off as unreachable and names the remedy', () => {
 		expect(line('off')).toEqual({ text: 'Reminders off — reach them another way', unreachable: true });
@@ -135,12 +146,56 @@ describe('reminderLine', () => {
 	it('reads as fine, not broken, in the gap before the ticker inserts a row', () => {
 		expect(line('ready')).toEqual({ text: 'Reminders on', unreachable: false });
 	});
+
+	it('says reminders are muted, plainly, for a muted wait with nothing sent (not a warning)', () => {
+		expect(line('muted')).toEqual({ text: 'Reminders muted', unreachable: false });
+	});
+
+	it('never names a time for a muted wait, even if a due time were sent', () => {
+		// The server sends none for a muted wait; the line must not promise one either.
+		expect(line('muted', { reminderDueAt: ahead(40 * MINUTE) })?.text).toBe('Reminders muted');
+		expect(line('muted', { reminderDueAt: ago(10 * MINUTE) })?.text).not.toContain('shortly');
+	});
+
+	it('says the muted reminded wait was notified, then that its reminders are muted, with no next time', () => {
+		expect(line('reminded', { muted: true, lastSentAt: ago(8 * HOUR) })).toEqual({
+			text: 'Notified 8h ago · reminders muted',
+			unreachable: false,
+			bell: true,
+		});
+		expect(line('reminded', { muted: true, lastSentAt: ago(8 * HOUR), reminderDueAt: ahead(4 * HOUR) })?.text).toBe(
+			'Notified 8h ago · reminders muted',
+		);
+	});
+
+	it('leaves an unmuted reminded wait as it was, with no mute word', () => {
+		expect(line('reminded', { muted: false, lastSentAt: ago(8 * HOUR) })?.text).toBe('Notified 8h ago');
+	});
+
+	it('draws nothing for a state it does not know, so a tab on an older build never promises a reminder', () => {
+		// An older build has no 'muted' case. Its default is the same: no line.
+		expect(line('some_future_state' as ReminderState)).toBeNull();
+	});
 });
 
 describe('activityFor', () => {
 	const rows: PlayerActivity[] = [
-		{ player_id: 1, last_active_at: null, reminder: 'off', reminder_due_at: null, last_sent_at: null },
-		{ player_id: 2, last_active_at: ago(HOUR), reminder: 'ready', reminder_due_at: null, last_sent_at: null },
+		{
+			player_id: 1,
+			last_active_at: null,
+			reminder: 'off',
+			reminder_muted: false,
+			reminder_due_at: null,
+			last_sent_at: null,
+		},
+		{
+			player_id: 2,
+			last_active_at: ago(HOUR),
+			reminder: 'ready',
+			reminder_muted: false,
+			reminder_due_at: null,
+			last_sent_at: null,
+		},
 	];
 
 	it('finds a seat by id', () => {

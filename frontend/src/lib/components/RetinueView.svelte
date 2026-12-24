@@ -220,6 +220,7 @@
 			? reminderLine(
 					{
 						reminder: activity.reminder,
+						muted: activity.reminder_muted,
 						reminderDueAt: activity.reminder_due_at,
 						lastSentAt: activity.last_sent_at,
 					},

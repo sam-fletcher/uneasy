@@ -39,6 +39,14 @@ const (
 	// pingHold is how long an unread ping waits before it reminds (owner,
 	// 2026-12-12: an hour for everyone, quiet hours applied).
 	pingHold = time.Hour
+
+	// pingMaxAge is how old a ping may be and still be pushed, counted from when
+	// it was written to the tick's slot (owner, 2026-12-24: the age at which a
+	// wait's reminders stop too). An older ping is stamped and never sent: a
+	// player who turned notifications back on after weeks away must not be pushed
+	// about a ping from weeks ago. It stays unread in the app. Exactly this age
+	// still goes.
+	pingMaxAge = 7 * 24 * time.Hour
 )
 
 // The tick runs at :15 and :45 by the clock, not from whenever the server

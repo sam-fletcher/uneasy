@@ -108,6 +108,45 @@ func TestReminderState_VerdictPerInputCombination(t *testing.T) {
 			row:  dbgen.ListPlayerActivityByGameRow{NotificationsOn: true, HasPushDevice: true},
 			want: model.ReminderReady,
 		},
+		{
+			// The mute is read after the states that outrank it, so each of those
+			// keeps its verdict whether or not the wait is muted.
+			name: "a muted wait with notifications off is off",
+			row:  dbgen.ListPlayerActivityByGameRow{HasPushDevice: true, ReminderMuted: true},
+			want: model.ReminderOff,
+		},
+		{
+			name: "a muted wait with no device is no device",
+			row:  dbgen.ListPlayerActivityByGameRow{NotificationsOn: true, ReminderMuted: true, ReminderDueAt: ts(due)},
+			want: model.ReminderNoDevice,
+		},
+		{
+			name: "a muted wait past its last reminder is exhausted",
+			row: dbgen.ListPlayerActivityByGameRow{
+				NotificationsOn: true, HasPushDevice: true, ReminderStep: stepLast, ReminderMuted: true,
+				ReminderDueAt: ts(time.Now().Add(-72 * time.Hour)), ReminderSentAt: ts(sent),
+			},
+			want: model.ReminderExhausted,
+		},
+		{
+			name: "a muted wait that has had a push is reminded",
+			row: dbgen.ListPlayerActivityByGameRow{
+				NotificationsOn: true, HasPushDevice: true, ReminderStep: stepTwo, ReminderMuted: true,
+				ReminderDueAt: ts(due), ReminderSentAt: ts(sent),
+			},
+			want: model.ReminderReminded,
+		},
+		{
+			name: "a muted wait with a timer and nothing sent is muted, not scheduled",
+			row: dbgen.ListPlayerActivityByGameRow{
+				NotificationsOn: true,
+				HasPushDevice:   true,
+				ReminderStep:    stepNone,
+				ReminderMuted:   true,
+				ReminderDueAt:   ts(due),
+			},
+			want: model.ReminderMuted,
+		},
 	}
 
 	for _, tc := range cases {
@@ -174,6 +213,66 @@ func TestReminderDueAt_NilForMutedRemindedWait(t *testing.T) {
 	require.Equal(t, model.ReminderReminded, reminderState(row))
 	assert.Nil(t, reminderDueAt(row))
 	assert.NotNil(t, reminderSentAt(row), "a muted reminded wait still dates its last notification")
+}
+
+// A muted wait with a timer and nothing sent has no due time either: no
+// reminder will go, so "Reminder due in ~40m" would be the false promise.
+func TestReminderDueAt_NilForMutedScheduledWait(t *testing.T) {
+	row := dbgen.ListPlayerActivityByGameRow{
+		NotificationsOn: true, HasPushDevice: true, ReminderStep: stepNone, ReminderMuted: true,
+		ReminderDueAt: ts(time.Now().Add(40 * time.Minute)),
+	}
+	require.Equal(t, model.ReminderMuted, reminderState(row))
+	assert.Nil(t, reminderDueAt(row))
+	assert.Nil(t, reminderSentAt(row))
+}
+
+// Every state with the mute and without it: only a muted wait that has had a
+// push carries the flag, and the unmuted states never do.
+func TestReminderMutedAfterPush_OnlyForMutedRemindedWait(t *testing.T) {
+	sent := ts(time.Now().Add(-8 * time.Hour))
+	cases := []struct {
+		name string
+		row  dbgen.ListPlayerActivityByGameRow
+		want bool
+	}{
+		{
+			"muted and reminded",
+			dbgen.ListPlayerActivityByGameRow{
+				NotificationsOn: true,
+				HasPushDevice:   true,
+				ReminderStep:    stepTwo,
+				ReminderMuted:   true,
+				ReminderSentAt:  sent,
+			},
+			true,
+		},
+		{"unmuted and reminded", dbgen.ListPlayerActivityByGameRow{
+			NotificationsOn: true, HasPushDevice: true, ReminderStep: stepTwo, ReminderSentAt: sent}, false},
+		{"muted and scheduled", dbgen.ListPlayerActivityByGameRow{
+			NotificationsOn: true, HasPushDevice: true, ReminderStep: stepNone, ReminderMuted: true,
+			ReminderDueAt: ts(time.Now())}, false},
+		{"muted and off", dbgen.ListPlayerActivityByGameRow{
+			HasPushDevice: true, ReminderMuted: true, ReminderSentAt: sent}, false},
+		{"muted and no device", dbgen.ListPlayerActivityByGameRow{
+			NotificationsOn: true, ReminderMuted: true, ReminderSentAt: sent}, false},
+		{
+			"muted and exhausted",
+			dbgen.ListPlayerActivityByGameRow{
+				NotificationsOn: true,
+				HasPushDevice:   true,
+				ReminderStep:    stepLast,
+				ReminderMuted:   true,
+				ReminderSentAt:  sent,
+			},
+			false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, reminderMutedAfterPush(tc.row))
+		})
+	}
 }
 
 // "Last notified …" and "Notified …" both date from the last push that

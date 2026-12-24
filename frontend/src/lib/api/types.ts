@@ -788,7 +788,7 @@ export interface PresenceMember {
  *  server-side facts (the account's switch, subscribed devices, where the
  *  wait's reminders stand), never a claim about delivery — see
  *  model.ReminderState for what the server can and cannot know. */
-export type ReminderState = 'scheduled' | 'reminded' | 'ready' | 'no_device' | 'off' | 'exhausted';
+export type ReminderState = 'scheduled' | 'reminded' | 'muted' | 'ready' | 'no_device' | 'off' | 'exhausted';
 
 /** One seat's presence and reminder summary, served alongside the roster.
  *
@@ -800,8 +800,12 @@ export interface PlayerActivity {
 	player_id: number;
 	last_active_at: string | null;
 	reminder: ReminderState;
+	/** True for a muted wait that has had a push (state 'reminded'), so the line
+	 *  can say the reminders are muted after the last notification. A muted wait
+	 *  with nothing sent is state 'muted' instead. */
+	reminder_muted: boolean;
 	/** When the next push about this wait goes: set for 'scheduled', and for
-	 *  'reminded' while a reminder is still queued (not for a muted reminded wait). */
+	 *  'reminded' while a reminder is still queued (not for a muted wait). */
 	reminder_due_at: string | null;
 	/** When the last push about this wait (a reminder or a chat ping) was
 	 *  sent. Set for 'reminded', and for

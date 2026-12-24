@@ -120,6 +120,7 @@ func buildPlayerActivity(rows []dbgen.ListPlayerActivityByGameRow) []model.Playe
 			PlayerID:      row.PlayerID,
 			LastActiveAt:  timePtr(row.LastActiveAt),
 			Reminder:      reminderState(row),
+			ReminderMuted: reminderMutedAfterPush(row),
 			ReminderDueAt: reminderDueAt(row),
 			LastSentAt:    reminderSentAt(row),
 		})
@@ -143,7 +144,14 @@ func buildPlayerActivity(rows []dbgen.ListPlayerActivityByGameRow) []model.Playe
 //   - Reminded needs a send time: a step that came due with no device to send
 //     to counted, but nothing went. The time is of any push that went about the
 //     table, a ping at step 0 included (owner, 2026-12-20), so it no longer needs
-//     a step.
+//     a step. A muted wait that has had a push is reminded too, with
+//     reminderMutedAfterPush set.
+//   - Muted is the verdict for a muted wait with nothing sent yet, which would
+//     otherwise be scheduled (owner, 2026-12-24: "Reminders muted", in place of
+//     "Reminder due in ~40m", which never came). A muted wait always has a timer,
+//     since its row's due_at is NOT NULL, so it is never ready. Off, no device,
+//     exhausted and reminded all come first: each is true with or without the
+//     mute, and tells the table more.
 func reminderState(row dbgen.ListPlayerActivityByGameRow) model.ReminderState {
 	step := 0
 	if row.ReminderStep != nil {
@@ -158,6 +166,8 @@ func reminderState(row dbgen.ListPlayerActivityByGameRow) model.ReminderState {
 		return model.ReminderExhausted
 	case row.ReminderSentAt.Valid:
 		return model.ReminderReminded
+	case row.ReminderMuted:
+		return model.ReminderMuted
 	case row.ReminderDueAt.Valid:
 		return model.ReminderScheduled
 	default:
@@ -165,15 +175,20 @@ func reminderState(row dbgen.ListPlayerActivityByGameRow) model.ReminderState {
 	}
 }
 
+// reminderMutedAfterPush is whether a reminded wait is muted, so its line says
+// so after the last notification. Only a reminded wait carries the flag: a muted
+// wait with nothing sent is the ReminderMuted state itself.
+func reminderMutedAfterPush(row dbgen.ListPlayerActivityByGameRow) bool {
+	return row.ReminderMuted && reminderState(row) == model.ReminderReminded
+}
+
 // reminderDueAt is the time the next push about this wait will really go, for
 // the two states with one coming: scheduled, and reminded with a reminder still
 // queued (owner, 2026-12-20: the line shows both). It is nil otherwise, so the
 // client never has to decide whether a due time it can see is meaningful. A
-// muted reminded wait is never reminded, so it promises no next time; an
-// exhausted wait keeps a stale due_at that nothing will ever send. One that falls
-// in the player's night waits for their morning. Limit: a muted scheduled wait
-// still gets its due time for now, though no reminder will go (see
-// docs/work/questions/muted-wait-scheduled-line.md).
+// muted wait never gets one, since no reminder will go to it (owner, 2026-12-24),
+// and an exhausted wait keeps a stale due_at that nothing will ever send. One
+// that falls in the player's night waits for their morning.
 func reminderDueAt(row dbgen.ListPlayerActivityByGameRow) *time.Time {
 	state := reminderState(row)
 	pending := state == model.ReminderScheduled ||

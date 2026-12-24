@@ -324,7 +324,7 @@ func (q *Queries) GetPendingNotification(ctx context.Context, playerID int64) (P
 }
 
 const listDueMentions = `-- name: ListDueMentions :many
-SELECT pm.post_id, pm.player_id, p.game_id, a.id AS account_id, a.time_zone, p.last_active_at
+SELECT pm.post_id, pm.player_id, pm.created_at, p.game_id, a.id AS account_id, a.time_zone, p.last_active_at
 FROM post_mentions pm
 JOIN scene_posts sp ON sp.id = pm.post_id
 JOIN players p ON p.id = pm.player_id
@@ -341,6 +341,7 @@ ORDER BY pm.post_id, pm.player_id
 type ListDueMentionsRow struct {
 	PostID       int64              `db:"post_id" json:"post_id"`
 	PlayerID     int64              `db:"player_id" json:"player_id"`
+	CreatedAt    pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	GameID       int64              `db:"game_id" json:"game_id"`
 	AccountID    int64              `db:"account_id" json:"account_id"`
 	TimeZone     *string            `db:"time_zone" json:"time_zone"`
@@ -362,6 +363,11 @@ type ListDueMentionsRow struct {
 // the last hour; such a ping is claimed too, and never sent. So is a ping on an
 // archived table, which the caller finds from game_id.
 //
+// created_at is when the ping was written. The caller ages it against the tick's
+// slot (owner, 2026-12-24: a ping more than 7 days old is claimed and never
+// sent), so it is returned rather than filtered here: an old ping still has to
+// be stamped, or it would be listed again every tick.
+//
 // A row read before it is due is simply not selected, and is never re-armed:
 // once `post_id <= last_read_post_id` it stays out for good unless "Unread from
 // here" moves the marker back, which re-arms it on purpose.
@@ -377,6 +383,7 @@ func (q *Queries) ListDueMentions(ctx context.Context, dueBefore pgtype.Timestam
 		if err := rows.Scan(
 			&i.PostID,
 			&i.PlayerID,
+			&i.CreatedAt,
 			&i.GameID,
 			&i.AccountID,
 			&i.TimeZone,

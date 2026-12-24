@@ -75,7 +75,7 @@ export type ReminderLine = {
  * "a reminder is due" is the strongest true statement available.
  */
 export function reminderLine(
-	input: { reminder: ReminderState; reminderDueAt: string | null; lastSentAt: string | null },
+	input: { reminder: ReminderState; muted: boolean; reminderDueAt: string | null; lastSentAt: string | null },
 	now: number,
 ): ReminderLine | null {
 	switch (input.reminder) {
@@ -103,8 +103,18 @@ export function reminderLine(
 			const sent = sentPhrase(input.lastSentAt, now);
 			if (!sent) return null;
 			const next = input.reminderDueAt ? ` · next reminder ${duePhrase(input.reminderDueAt, now)}` : '';
+			// A muted wait names no next reminder. Its line says it is muted after the last
+			// notification: "Reminders muted" is the owner's ruling (2026-12-24); this
+			// combined form is the session's extension, not ruled (DECISIONS,
+			// Notifications, "What the table sees").
+			if (input.muted) return { text: `Notified ${sent} · reminders muted`, unreachable: false, bell: true };
 			return { text: `Notified ${sent}${next}`, unreachable: false, bell: true };
 		}
+		case 'muted':
+			// Nothing has gone and none will: the player chose to mute this wait
+			// (owner, 2026-12-24). Plain, never a warning, with no time, since no
+			// reminder is coming.
+			return { text: 'Reminders muted', unreachable: false };
 		case 'scheduled':
 			return { text: `Reminder due ${duePhrase(input.reminderDueAt, now)}`, unreachable: false };
 		case 'ready':
