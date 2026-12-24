@@ -173,6 +173,36 @@ test("a phase change's load that fails is asked again", async ({ browser }) => {
 	await expectTheRoll(t);
 });
 
+// Presence comes only when someone joins or leaves, so a load on a socket that stays open must keep it.
+test('a load on an open socket keeps who is here, and a reconnect still hears who left', async ({ browser }) => {
+	const t = await sa.setUp(browser, track, opened);
+	const page = t.bob.page;
+	const socket = await socketRig(page);
+	await visitTable(page, t.gameID);
+	await visitTable(t.alice.page, t.gameID);
+	const alices = page.getByRole('button', { name: "View alice's retinue" });
+	const here = page.getByText('here now');
+	await alices.click();
+	await expect(here).toBeVisible();
+	await page.keyboard.press('Escape');
+
+	socket.deaf = true; // the cast reaches bob only through the load below
+	await cast(t);
+	socket.say('phase.changed', { phase: 'main_event' });
+	await expectTheRoll(t);
+	await alices.click();
+	await expect(here).toBeVisible();
+	await page.keyboard.press('Escape');
+
+	socket.down = true;
+	await socket.drop();
+	await t.alice.page.close();
+	socket.deaf = false;
+	socket.down = false;
+	await alices.click();
+	await expect(page.getByText(/^last\s+here\s+/)).toBeVisible({ timeout: 20_000 });
+});
+
 // A read or a move of the page's own that fails, with nothing else coming to say what is true.
 for (const [what, url] of [
 	['assets', /\/assets$/],

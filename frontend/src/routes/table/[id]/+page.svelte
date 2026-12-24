@@ -1391,11 +1391,11 @@
 				// Same, for the Tones row's dot (migration 068).
 				tonesSeenRev = advanceTonesMarker(tonesSeenRev, data.laws_rumors_seen.tones);
 			}
-			members = data.players.map((p) => ({
-				id: p.id,
-				display_name: p.display_name,
-				online: false,
-			}));
+			// Who is online is the socket's to say (PresenceSnapshot), not this read's, so it is carried
+			// over: a load on an open socket hears no new snapshot until someone joins or leaves. A new
+			// socket is sent one, held until its load is in.
+			const online = new Set(members.filter((m) => m.online).map((m) => m.id));
+			members = data.players.map((p) => ({ id: p.id, display_name: p.display_name, online: online.has(p.id) }));
 			// Assign-only: the payload is best-effort server-side, and a resync
 			// that lost the one query shouldn't blank a header line that was
 			// already correct.
