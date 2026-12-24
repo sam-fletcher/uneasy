@@ -13,7 +13,7 @@ package hub
 // table, so the request joins that table's outbox when it first speaks there. A request that fails
 // before it speaks never joins, and one that never speaks delays nobody.
 //
-// THE OTHER SENDERS. A player's chat post, or an edit of one (SendChat), goes behind whatever the
+// THE OTHER SENDERS. A player's chat post, or an edit or delete of one (SendChat), goes behind whatever the
 // outbox holds, and straight out if it holds nothing: it never keeps the outbox waiting, and it
 // cannot pass a log line that is waiting there. A send with no request behind it, or from one that
 // has ended, is treated the same way and noted as a stray (Manager.SetStrayHandler), so a test can

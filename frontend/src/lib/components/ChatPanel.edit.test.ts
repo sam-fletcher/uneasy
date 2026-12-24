@@ -74,6 +74,7 @@ function renderFeed(posts: ChatPost[]) {
 				},
 				players,
 				currentPlayerID: 1,
+				chatWindow: 1,
 				typingLabel: '',
 				plans: [],
 				assets: [bram],
@@ -119,6 +120,27 @@ describe("the way into a message's sheet", () => {
 		const html = renderFeed([
 			post({ body: 'The scene began', author_id: null, system_code: 'scene.started', severity: 75 }),
 		]);
+		expect(html).not.toContain('Message actions');
+	});
+});
+
+describe('a deleted message', () => {
+	const gone = { body: '', deleted_at: '2026-12-23T10:00:00Z', edited_at: '2026-12-23T10:00:00Z' };
+
+	it("is one line with its author's name, the same for them and for everyone else", () => {
+		const html = renderFeed([post({ ...gone, author_id: 2 }), post({ ...gone, author_id: 1 })]);
+		const text = html.replace(/<!--[\s\S]*?-->|<[^>]*>/g, '');
+		expect(text).toContain('Wren deleted a message');
+		expect(text).toContain('Ash deleted a message');
+		// A name keeps its colour in faint text (docs/style/inline-text.md).
+		expect(html.match(/class="player-name[^"]*"/g)).toHaveLength(2);
+	});
+
+	it('has no byline, no "(edited)", no time and no way into a sheet', () => {
+		const html = renderFeed([post({ ...gone, author_id: 2 })]);
+		expect(html).not.toContain('(edited)');
+		expect(html).not.toContain('msg-byline');
+		expect(html).not.toContain('msg-time');
 		expect(html).not.toContain('Message actions');
 	});
 });

@@ -19,6 +19,7 @@ LEFT JOIN scene_posts sp
   ON sp.game_id = p.game_id
  AND sp.id > p.last_read_post_id
  AND sp.author_id IS DISTINCT FROM p.id
+ AND sp.deleted_at IS NULL
  AND (sp.author_id IS NOT NULL OR sp.severity >= $1::INTEGER)
 WHERE p.account_id = $2
 GROUP BY p.id
@@ -41,7 +42,7 @@ type CountUnreadPostsByAccountRow struct {
 //
 // This is the server-side mirror of isUnreadPost() in
 // frontend/src/lib/chatFeed.ts and MUST stay in step with it — newer than that
-// player's read marker, not authored by them, and either a player message
+// player's read marker, not authored by them, not deleted, and either a player message
 // (author_id IS NOT NULL) or a system post at or above the "Hide edits"
 // bar. Those are the only two statements of the rule, here and in the
 // frontend; any change to one belongs in both. min_severity is passed in
@@ -80,9 +81,10 @@ const createPlayerMessage = `-- name: CreatePlayerMessage :one
 
 INSERT INTO scene_posts (
   game_id, author_id, body, row_number, plan_id, scene_id, severity,
-  speaking_as_asset_id, voice, mentioned_player_ids
-) VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $8, COALESCE($9::BIGINT[], '{}'))
-RETURNING id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids
+  speaking_as_asset_id, voice, mentioned_player_ids, chat_window
+) VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $8, COALESCE($9::BIGINT[], '{}'),
+  (SELECT w.chat_window FROM game_chat_windows w WHERE w.game_id = $1))
+RETURNING id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids, chat_window, deleted_at
 `
 
 type CreatePlayerMessageParams struct {
@@ -112,6 +114,9 @@ type CreatePlayerMessageParams struct {
 // otherwise (migration 070); mentioned_player_ids is the deduplicated list of players the
 // body pings, resolved by the handler. A nil slice is stored as '{}', so the
 // other callers (plan posts) need not know this column exists.
+//
+// chat_window is stamped here from the game's own row (game_chat_windows,
+// migration 086): it is the window the message can be edited or deleted in.
 func (q *Queries) CreatePlayerMessage(ctx context.Context, arg CreatePlayerMessageParams) (ScenePost, error) {
 	row := q.db.QueryRow(ctx, createPlayerMessage,
 		arg.GameID,
@@ -141,6 +146,8 @@ func (q *Queries) CreatePlayerMessage(ctx context.Context, arg CreatePlayerMessa
 		&i.Voice,
 		&i.EditedAt,
 		&i.MentionedPlayerIds,
+		&i.ChatWindow,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -181,7 +188,7 @@ const createSystemPost = `-- name: CreateSystemPost :one
 INSERT INTO scene_posts (
   game_id, body, row_number, plan_id, scene_id, severity, system_code, system_data
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids
+RETURNING id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids, chat_window, deleted_at
 `
 
 type CreateSystemPostParams struct {
@@ -223,6 +230,8 @@ func (q *Queries) CreateSystemPost(ctx context.Context, arg CreateSystemPostPara
 		&i.Voice,
 		&i.EditedAt,
 		&i.MentionedPlayerIds,
+		&i.ChatWindow,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -237,7 +246,7 @@ SELECT $1::BIGINT,
        NULLIF(line.post->'system_data', 'null'::JSONB)
 FROM jsonb_array_elements($3::JSONB) WITH ORDINALITY AS line(post, position)
 ORDER BY line.position
-RETURNING id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids
+RETURNING id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids, chat_window, deleted_at
 `
 
 type CreateSystemPostsParams struct {
@@ -277,6 +286,8 @@ func (q *Queries) CreateSystemPosts(ctx context.Context, arg CreateSystemPostsPa
 			&i.Voice,
 			&i.EditedAt,
 			&i.MentionedPlayerIds,
+			&i.ChatWindow,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -299,6 +310,69 @@ func (q *Queries) DatabaseNow(ctx context.Context) (pgtype.Timestamptz, error) {
 	var column_1 pgtype.Timestamptz
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const deletePlayerMessage = `-- name: DeletePlayerMessage :one
+UPDATE scene_posts sp
+SET body = '',
+    voice = NULL,
+    speaking_as_asset_id = NULL,
+    mentioned_player_ids = '{}',
+    deleted_at = clock_timestamp(),
+    edited_at = GREATEST(clock_timestamp(), sp.edited_at + INTERVAL '1 millisecond')
+WHERE sp.id = $1::BIGINT
+  AND sp.game_id = $2::BIGINT
+  AND sp.author_id = $3::BIGINT
+  AND sp.system_code IS NULL
+  AND sp.plan_id IS NULL
+  AND sp.row_number IS NULL
+  AND sp.deleted_at IS NULL
+  AND sp.chat_window = (SELECT w.chat_window FROM game_chat_windows w WHERE w.game_id = sp.game_id)
+RETURNING id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids, chat_window, deleted_at
+`
+
+type DeletePlayerMessageParams struct {
+	PostID   int64 `db:"post_id" json:"post_id"`
+	GameID   int64 `db:"game_id" json:"game_id"`
+	AuthorID int64 `db:"author_id" json:"author_id"`
+}
+
+// Deletes a player's own chat message (owner, 2026-12-23): only in the window it
+// was written in, with no exception for the latest one. An UPDATE, not a DELETE:
+// the row stays as the faint "alice deleted a message" line, and read markers,
+// `around` paging and reconnect catch-up need it. The words, voice, mentions and
+// persona are blanked; nothing keeps them. A blanked persona also takes the line
+// out of a turn scene's "who spoke last" (ListSceneSeats).
+//
+// A deleted copy must be newer than every earlier copy, so that a client which
+// keeps the later edited_at never brings the words back. now() is the
+// transaction's start, so a delete that began before an edit but committed after
+// it would look older: clock_timestamp() is read as the row is written, and the
+// GREATEST keeps it after whatever it overwrites. Zero rows means already
+// deleted, or the window has closed.
+func (q *Queries) DeletePlayerMessage(ctx context.Context, arg DeletePlayerMessageParams) (ScenePost, error) {
+	row := q.db.QueryRow(ctx, deletePlayerMessage, arg.PostID, arg.GameID, arg.AuthorID)
+	var i ScenePost
+	err := row.Scan(
+		&i.ID,
+		&i.GameID,
+		&i.RowNumber,
+		&i.PlanID,
+		&i.AuthorID,
+		&i.Body,
+		&i.CreatedAt,
+		&i.SystemCode,
+		&i.SystemData,
+		&i.SpeakingAsAssetID,
+		&i.Severity,
+		&i.SceneID,
+		&i.Voice,
+		&i.EditedAt,
+		&i.MentionedPlayerIds,
+		&i.ChatWindow,
+		&i.DeletedAt,
+	)
+	return i, err
 }
 
 const deleteUnannouncedPostMentionsExcept = `-- name: DeleteUnannouncedPostMentionsExcept :exec
@@ -334,16 +408,20 @@ WHERE sp.id = $4::BIGINT
   AND sp.system_code IS NULL
   AND sp.plan_id IS NULL
   AND sp.row_number IS NULL
-  AND NOT EXISTS (
-    SELECT 1 FROM scene_posts later
-    WHERE later.game_id = sp.game_id
-      AND later.author_id = sp.author_id
-      AND later.system_code IS NULL
-      AND later.plan_id IS NULL
-      AND later.row_number IS NULL
-      AND later.id > sp.id
+  AND sp.deleted_at IS NULL
+  AND (
+    sp.chat_window = (SELECT w.chat_window FROM game_chat_windows w WHERE w.game_id = sp.game_id)
+    OR NOT EXISTS (
+      SELECT 1 FROM scene_posts later
+      WHERE later.game_id = sp.game_id
+        AND later.author_id = sp.author_id
+        AND later.system_code IS NULL
+        AND later.plan_id IS NULL
+        AND later.row_number IS NULL
+        AND later.id > sp.id
+    )
   )
-RETURNING id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids
+RETURNING id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids, chat_window, deleted_at
 `
 
 type EditPlayerMessageParams struct {
@@ -355,12 +433,16 @@ type EditPlayerMessageParams struct {
 	AuthorID           int64   `db:"author_id" json:"author_id"`
 }
 
-// Edits a player's latest message, and only that, in ONE statement so a new post
-// or a second edit racing it cannot slip through a check-then-write gap (owner
-// ruling 2026-12-05: "You can edit only your latest message"). The caller has
-// already loaded the post to validate voice against its persona and to choose
-// 404 vs 409; zero rows here therefore means a later message by the same author
-// now exists. An edit that omits voice keeps the stored one (never nulls it). The persona (speaking_as_asset_id) is deliberately not settable.
+// Edits a player's own chat message in ONE statement, so a new post, a delete or
+// a second edit racing it cannot slip through a check-then-write gap. The rule
+// (owner, 2026-12-23): until the next row begins (the message's chat_window is
+// the game's), and, past that, only while it is the author's latest message. A
+// deleted message is never edited, and counts as the latest all the same, so
+// deleting your newest doesn't reopen an older one. The caller has already
+// loaded the post to validate voice against its persona and to choose 404 vs
+// 409; zero rows here therefore means the window has closed or the message has
+// been deleted. An edit that omits voice keeps the stored one (never nulls it).
+// The persona (speaking_as_asset_id) is deliberately not settable.
 //
 // "A message" is a line typed in the chat box: author set, no system_code, and
 // no plan or row anchor. (scene_posts.kind was dropped by migration 029.) A
@@ -394,6 +476,8 @@ func (q *Queries) EditPlayerMessage(ctx context.Context, arg EditPlayerMessagePa
 		&i.Voice,
 		&i.EditedAt,
 		&i.MentionedPlayerIds,
+		&i.ChatWindow,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -492,7 +576,7 @@ func (q *Queries) GamePostExistsBefore(ctx context.Context, arg GamePostExistsBe
 }
 
 const getScenePostByID = `-- name: GetScenePostByID :one
-SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids FROM scene_posts WHERE id = $1
+SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids, chat_window, deleted_at FROM scene_posts WHERE id = $1
 `
 
 func (q *Queries) GetScenePostByID(ctx context.Context, id int64) (ScenePost, error) {
@@ -514,6 +598,8 @@ func (q *Queries) GetScenePostByID(ctx context.Context, id int64) (ScenePost, er
 		&i.Voice,
 		&i.EditedAt,
 		&i.MentionedPlayerIds,
+		&i.ChatWindow,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -561,7 +647,7 @@ func (q *Queries) InsertPostMentions(ctx context.Context, arg InsertPostMentions
 }
 
 const listEditedPostsInRange = `-- name: ListEditedPostsInRange :many
-SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids FROM scene_posts
+SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids, chat_window, deleted_at FROM scene_posts
 WHERE game_id = $1
   AND id >= $2::BIGINT
   AND id <= $3::BIGINT
@@ -579,11 +665,11 @@ type ListEditedPostsInRangeParams struct {
 	RowLimit       int32              `db:"row_limit" json:"row_limit"`
 }
 
-// The posts a reconnecting client already holds that were edited after it last
-// synced: ids in [from_id, to_id], edited_at later than `since`. The window is
-// the caller's own (its oldest post up to the newest it had), so a long-ago edit
-// outside it is never returned, and the posts after to_id come from the ordinary
-// catch-up, already carrying their edits. `since` is a time this server's
+// The posts a reconnecting client may hold that were edited or deleted (a delete
+// moves edited_at too) after it last synced: ids in [from_id, to_id], edited_at
+// later than `since`. The range is what the client asks about; the chat client
+// asks from 0 up to the newest post it holds. The posts after to_id come from
+// the ordinary catch-up, already carrying their edits. `since` is a time this server's
 // database gave out earlier (the list's server_time), minus `overlap_seconds`:
 // an edit's edited_at is its transaction's START, so one that began just before
 // that reading but committed after the list query would otherwise be skipped by
@@ -622,6 +708,8 @@ func (q *Queries) ListEditedPostsInRange(ctx context.Context, arg ListEditedPost
 			&i.Voice,
 			&i.EditedAt,
 			&i.MentionedPlayerIds,
+			&i.ChatWindow,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -634,7 +722,7 @@ func (q *Queries) ListEditedPostsInRange(ctx context.Context, arg ListEditedPost
 }
 
 const listGamePosts = `-- name: ListGamePosts :many
-SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids FROM scene_posts
+SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids, chat_window, deleted_at FROM scene_posts
 WHERE game_id = $1
 ORDER BY id ASC
 `
@@ -664,6 +752,8 @@ func (q *Queries) ListGamePosts(ctx context.Context, gameID int64) ([]ScenePost,
 			&i.Voice,
 			&i.EditedAt,
 			&i.MentionedPlayerIds,
+			&i.ChatWindow,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -676,7 +766,7 @@ func (q *Queries) ListGamePosts(ctx context.Context, gameID int64) ([]ScenePost,
 }
 
 const listGamePostsAfterLimited = `-- name: ListGamePostsAfterLimited :many
-SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids FROM scene_posts
+SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids, chat_window, deleted_at FROM scene_posts
 WHERE game_id = $1 AND id > $2
 ORDER BY id ASC
 LIMIT $3
@@ -715,6 +805,8 @@ func (q *Queries) ListGamePostsAfterLimited(ctx context.Context, arg ListGamePos
 			&i.Voice,
 			&i.EditedAt,
 			&i.MentionedPlayerIds,
+			&i.ChatWindow,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -727,7 +819,7 @@ func (q *Queries) ListGamePostsAfterLimited(ctx context.Context, arg ListGamePos
 }
 
 const listGamePostsBefore = `-- name: ListGamePostsBefore :many
-SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids FROM scene_posts
+SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids, chat_window, deleted_at FROM scene_posts
 WHERE game_id = $1 AND id < $2
 ORDER BY id DESC
 LIMIT $3
@@ -766,6 +858,8 @@ func (q *Queries) ListGamePostsBefore(ctx context.Context, arg ListGamePostsBefo
 			&i.Voice,
 			&i.EditedAt,
 			&i.MentionedPlayerIds,
+			&i.ChatWindow,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -778,7 +872,7 @@ func (q *Queries) ListGamePostsBefore(ctx context.Context, arg ListGamePostsBefo
 }
 
 const listGamePostsNewest = `-- name: ListGamePostsNewest :many
-SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids FROM scene_posts
+SELECT id, game_id, row_number, plan_id, author_id, body, created_at, system_code, system_data, speaking_as_asset_id, severity, scene_id, voice, edited_at, mentioned_player_ids, chat_window, deleted_at FROM scene_posts
 WHERE game_id = $1
 ORDER BY id DESC
 LIMIT $2
@@ -816,6 +910,8 @@ func (q *Queries) ListGamePostsNewest(ctx context.Context, arg ListGamePostsNewe
 			&i.Voice,
 			&i.EditedAt,
 			&i.MentionedPlayerIds,
+			&i.ChatWindow,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}

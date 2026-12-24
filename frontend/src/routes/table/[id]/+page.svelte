@@ -65,6 +65,7 @@
 		type WSContext,
 	} from './ws-handlers';
 	import { reconnectResync, countUnread, hasUnreadMention, type ChatFeedContext } from '#lib/chatFeed.js';
+	import { chatWindowOf } from '#lib/chatEdit.js';
 	import {
 		applyToneView,
 		cycleToneStatus,
@@ -1322,8 +1323,8 @@
 				// reconnectResync (Chat Overhaul Phase 2b) does the right thing for
 				// both the very first load (empty window → full initial fetch) and
 				// every reconnect after that (live mode: cheap `after` fetch;
-				// history mode: no-op — "Return to now" catches that window up on
-				// demand). This runs on every (re)connect per createConnection's
+				// history mode: only what was edited or deleted — "Return to now"
+				// fetches what is new on demand). This runs on every (re)connect per createConnection's
 				// contract, so it must never refetch the whole feed.
 				reconnectResync(chatFeed).catch(() => {
 					/* tolerate; WS events + the next resync keep us eventually consistent */
@@ -2046,6 +2047,7 @@
 				<ChatPanel
 					{gameID}
 					feed={chatFeed}
+					chatWindow={chatWindowOf(game.phase, game.current_row)}
 					{players}
 					{currentPlayerID}
 					{typingLabel}

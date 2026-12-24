@@ -10,7 +10,7 @@
 // unit-testable (construct a fake ctx, call, assert on its fields) while
 // still driving real component reactivity in the app.
 
-import { listGamePosts, getPostAnchor, updateReadMarker, rewindReadMarker } from '#lib/api/index.js';
+import { listGamePosts, getPostAnchor, updateReadMarker, rewindReadMarker, deletePlayerPost } from '#lib/api/index.js';
 import type { Asset, ChatPost, AnchorRequest } from '#lib/api/index.js';
 import { ApiError } from '#lib/api/client.js';
 import { SEVERITY } from '#lib/severity.js';
@@ -53,17 +53,20 @@ const EDITED_SINCE_EVER = '1970-01-01T00:00:00Z';
 // since it's topping up a feed the player is already reading, not catching
 // them up from cold — mirrors handler/posts.go's defaultPageLimit.
 const PAGE_LIMIT = 50;
+// The most one `around` read returns (handler/posts.go's maxPageLimit).
+const SLICE_LIMIT = 200;
 
 // ── Pure: unread rule ──────────────────────────────────────────────────────
 // Shared by the badge and the divider (adr/CHAT_OVERHAUL_PLAN.md Phase 2a):
 // a post counts as unread if it's newer than the marker, wasn't authored by
-// the viewer, and is either a player message or a system post that cleared
-// the "Hide edits" bar. This is also mirrored server-side once
-// profile-page badges land (Phase 6).
+// the viewer, not deleted, and is either a player message or a system post that
+// cleared the "Hide edits" bar. CountUnreadPostsByAccount mirrors it server-side
+// for the profile-page badges.
 
 export function isUnreadPost(post: ChatPost, lastReadPostID: number, currentPlayerID: number | null): boolean {
 	if (post.id <= lastReadPostID) return false;
 	if (post.author_id === currentPlayerID) return false;
+	if (post.deleted_at) return false;
 	return post.author_id != null || post.severity >= SEVERITY.DEFAULT;
 }
 
@@ -638,7 +641,8 @@ export function buildFeedItems(
 
 		const isSystemUnit = first.author_id == null;
 		const continuesRun = isSystemUnit && prevWasSystemPost;
-		const continuesSpeaker = continuesSpeakerRun(prevPlayerPost, first);
+		// A deleted message's line has no byline to run on from, and ends the run before it.
+		const continuesSpeaker = !first.deleted_at && continuesSpeakerRun(prevPlayerPost, first);
 
 		if (unit.length > 1 || systemCodeFamily(first.system_code) === 'ranking') {
 			sink.push({ kind: 'ranking-group', key: `ranking-${first.id}`, posts: unit, continuesRun });
@@ -646,13 +650,13 @@ export function buildFeedItems(
 			sink.push({ kind: 'post', key: `post-${first.id}`, post: first, continuesRun, continuesSpeaker });
 		}
 		prevWasSystemPost = isSystemUnit;
-		prevPlayerPost = isSystemUnit ? null : first;
+		prevPlayerPost = isSystemUnit || first.deleted_at ? null : first;
 
 		for (const group of [activeScene, activePlan]) {
 			if (!group) continue;
 			// The closing scene.ended marker itself doesn't count toward
 			// "N messages" — it isn't part of what happened in the scene.
-			if (first.system_code !== 'scene.ended') {
+			if (first.system_code !== 'scene.ended' && !first.deleted_at) {
 				group.messageCount += unit.length;
 			}
 			for (const p of unit) {
@@ -702,7 +706,9 @@ export function mergePrepend(existing: ChatPost[], older: ChatPost[]): ChatPost[
  *  is held if the list already does (the usual order: the message came before the answer), or if
  *  the copy is already held. In history mode it is held but not drawn (`postsToDraw`): the window
  *  there takes no live posts, so the list may never hold it, and "Return to now" settles it. */
-export function holdOwnPost(ctx: ChatFeedContext, post: ChatPost): void {
+export function holdOwnPost(ctx: ChatFeedContext, answered: ChatPost): void {
+	noteDeleted(ctx, [answered]);
+	const [post] = withDeleted(ctx, [answered]);
 	if (ctx.posts.some((p) => p.id === post.id) || ctx.ownPosts.some((p) => p.id === post.id)) return;
 	// A repeated Send is answered with the post it first made, which can be older than the loaded window:
 	// the copy would sit under newer posts, out of order, until a reload. Its place is among the older
@@ -741,13 +747,15 @@ export function isNearBottom(scrollTop: number, scrollHeight: number, clientHeig
 
 // ── Pure: which copy of a post is newer ────────────────────────────────────
 
-/** Whether `candidate` is a later edit of the post than `held`. An edit is the
- *  only thing that changes a post, and `edited_at` is the server's stamp, so the
- *  two copies compare without trusting any clock here. A copy that was never
- *  edited is never newer. Equal stamps are the same edit: not newer. This is what
- *  stops a catch-up response that was read before a live edit event arrived from
- *  overwriting it when the response lands afterwards. */
+/** Whether `candidate` is a later state of the post than `held`. An edit and a
+ *  delete are the only things that change a post. A deleted copy beats any other,
+ *  whatever their stamps: the words must never come back. Otherwise `edited_at` is
+ *  the server's stamp, so the two copies compare without trusting any clock here.
+ *  A copy that was never edited is never newer. Equal stamps are the same edit:
+ *  not newer. This is what stops a catch-up response that was read before a live
+ *  event arrived from overwriting it when the response lands afterwards. */
 export function isNewerCopy(candidate: ChatPost, held: ChatPost): boolean {
+	if (!!candidate.deleted_at !== !!held.deleted_at) return !!candidate.deleted_at;
 	if (!candidate.edited_at) return false;
 	if (!held.edited_at) return true;
 	return Date.parse(candidate.edited_at) > Date.parse(held.edited_at);
@@ -821,6 +829,63 @@ function noteNewWindow(ctx: ChatFeedContext): void {
 	ctx.loadingOlder = false;
 }
 
+// ── Deleted messages ───────────────────────────────────────────────────────
+// A message the page has seen deleted stays deleted here, whatever an older read
+// or a late event says (owner, 2026-12-23): a page of older posts, a window
+// around a jump, or the answer to a Send can all have been read before the
+// delete, for a post the list didn't hold when the delete arrived. So every post
+// that comes in is learned from and then drawn through this memory. Kept per
+// context, like `windowStates`.
+const deletedPosts = new WeakMap<ChatFeedContext, Map<number, ChatPost>>();
+
+/** `posts` with each one known to be deleted in its deleted form; the same array
+ *  when none changes. */
+function withDeleted(ctx: ChatFeedContext, posts: ChatPost[]): ChatPost[] {
+	const known = deletedPosts.get(ctx);
+	if (!known) return posts;
+	let changed = false;
+	const next = posts.map((p) => {
+		const deleted = p.deleted_at ? undefined : known.get(p.id);
+		if (!deleted) return p;
+		changed = true;
+		return deleted;
+	});
+	return changed ? next : posts;
+}
+
+/** Learns the deleted posts among `posts`, and puts each over a live copy held. */
+function noteDeleted(ctx: ChatFeedContext, posts: ChatPost[]): void {
+	const found = posts.filter((p) => p.deleted_at);
+	if (found.length === 0) return;
+	let known = deletedPosts.get(ctx);
+	if (!known) deletedPosts.set(ctx, (known = new Map()));
+	for (const p of found) known.set(p.id, p);
+	const list = withDeleted(ctx, ctx.posts);
+	if (list !== ctx.posts) ctx.posts = list;
+	const own = withDeleted(ctx, ctx.ownPosts);
+	if (own !== ctx.ownPosts) ctx.ownPosts = own;
+}
+
+// Deletes of one's own messages that are out, so a second tap sends nothing.
+const deleting = new WeakMap<ChatFeedContext, Set<number>>();
+
+/** Deletes one of your own messages and draws what the server answered (the
+ *  socket carries the same to everyone, this tab included). False when a delete
+ *  of it is already out. Throws with the server's words when refused. */
+export async function deleteOwnPost(ctx: ChatFeedContext, postID: number): Promise<boolean> {
+	let out = deleting.get(ctx);
+	if (!out) deleting.set(ctx, (out = new Set()));
+	if (out.has(postID)) return false;
+	out.add(postID);
+	try {
+		const { post } = await deletePlayerPost(ctx.gameID, postID);
+		replacePost(ctx, post);
+		return true;
+	} finally {
+		out.delete(postID);
+	}
+}
+
 // ── Orchestration ──────────────────────────────────────────────────────────
 
 /** `fetched` posts for a window about to replace `held`. A live edit that arrived
@@ -840,7 +905,8 @@ export async function loadInitialWindow(ctx: ChatFeedContext, wanted: () => bool
 	const result = await listGamePosts(ctx.gameID);
 	if (!wanted()) return false;
 	noteNewWindow(ctx);
-	ctx.posts = keepLiveEdits(ctx.posts, result.posts);
+	noteDeleted(ctx, result.posts);
+	ctx.posts = withDeleted(ctx, keepLiveEdits(ctx.posts, result.posts));
 	ctx.syncedAt = result.server_time ?? null;
 	ctx.hasMoreBefore = result.has_more_before;
 	ctx.hasMoreAfter = false;
@@ -863,7 +929,8 @@ export async function fetchOlderPage(ctx: ChatFeedContext): Promise<boolean> {
 		const oldestID = ctx.posts[0].id;
 		const result = await listGamePosts(ctx.gameID, { beforeID: oldestID, limit: PAGE_LIMIT });
 		if (!sameWindow()) return false;
-		ctx.posts = mergePrepend(ctx.posts, result.posts);
+		noteDeleted(ctx, result.posts);
+		ctx.posts = mergePrepend(ctx.posts, withDeleted(ctx, result.posts));
 		ctx.hasMoreBefore = result.has_more_before;
 		return true;
 	} catch (e) {
@@ -882,8 +949,10 @@ export async function fetchOlderPage(ctx: ChatFeedContext): Promise<boolean> {
  * "Return to now".
  */
 export function appendLivePost(ctx: ChatFeedContext, post: ChatPost): void {
+	noteDeleted(ctx, [post]);
 	if (ctx.mode !== 'live') return;
-	ctx.posts = mergeAppend(ctx.posts, [post]);
+	// The post may already be known deleted: its "created" can arrive after its delete.
+	ctx.posts = mergeAppend(ctx.posts, withDeleted(ctx, [post]));
 	settleOwnPosts(ctx);
 }
 
@@ -896,6 +965,9 @@ export function appendLivePost(ctx: ChatFeedContext, post: ChatPost): void {
  * follows the new copy.
  */
 export function replacePost(ctx: ChatFeedContext, post: ChatPost): void {
+	noteDeleted(ctx, [post]);
+	// An edit's event that arrives after the delete's is stale.
+	if (!post.deleted_at && deletedPosts.get(ctx)?.has(post.id)) return;
 	const at = ctx.posts.findIndex((p) => p.id === post.id);
 	if (at === -1) return;
 	ctx.posts = ctx.posts.map((p, i) => (i === at ? post : p));
@@ -926,54 +998,86 @@ export async function rewindMarkerTo(ctx: ChatFeedContext, postID: number): Prom
 /**
  * Reconnect resync (Phase 2b). Replaces the old "refetch the whole feed on
  * every reconnect" — in live mode, fetches only what's newer than the last
- * loaded post; in history mode, does nothing (the window is intentionally
- * not "now"; Return to now handles catching up). Safe on every (re)connect,
- * including the first one — an empty window falls back to the initial load.
+ * loaded post; in history mode the window is intentionally not "now" (Return to
+ * now handles catching up), so only what changed in it is asked for. Safe on
+ * every (re)connect, including the first one — an empty window falls back to the
+ * initial load.
  *
- * It also asks which posts it already holds were edited since `syncedAt`. An edit
- * is announced only by a `scene_post.edited` event, which a client that was
- * offline never received, and a post in the window is not "newer than the last
- * loaded one", so the plain `after` fetch would leave the old words up until a
- * reload. The answer is applied post by post only where it is a later edit than
- * the copy held (`isNewerCopy`), so an edit event that arrives live while this
- * request is out is never overwritten by the older copy the server read first.
- * Too many edits to send re-windows, as too many new posts do.
+ * It also asks which posts were edited or deleted since `syncedAt`. Each is
+ * announced only by a `scene_post.edited` event, which a client that was offline
+ * never received, and a post in the window is not "newer than the last loaded
+ * one", so the plain `after` fetch would leave the old words up until a reload.
+ * The whole feed up to there is asked about (`editedFrom` 0), not just the posts
+ * held: a page of older posts can have been read before a delete whose event was
+ * lost. The answer is applied post by post only where it is a later state than
+ * the copy held (`isNewerCopy`), so an event that arrives live while this request
+ * is out is never overwritten by the older copy the server read first. Too many
+ * edits to send re-windows, as too many new posts do.
  *
- * If the window is replaced while a request is out, the answer is dropped and
- * the new window is caught up instead: it may have been read before the posts
- * this one was after. A history window needs none: "Return to now" fetches the
- * newest posts, unless that return was already out when the connection came back
- * (nothing catches a live window up after one; docs/work/next/chat-live-window-holes.md).
+ * If the window is replaced while a request is out, the answer is dropped and a
+ * new live window is caught up instead: it may have been read before the posts
+ * this one was after. A history window put up meanwhile needs none, unless it is
+ * itself replaced. A "Return to now" already out when the connection came back
+ * is caught up only if it lands while this request is still out
+ * (docs/work/next/chat-live-window-holes.md).
  */
 export async function reconnectResync(ctx: ChatFeedContext): Promise<void> {
-	if (ctx.mode === 'history') return;
 	const sameWindow = watchWindow(ctx);
+	const history = ctx.mode === 'history';
 	if (ctx.posts.length === 0) {
-		if (!(await loadInitialWindow(ctx, sameWindow))) await reconnectResync(ctx);
+		if (history) return;
+		if (!(await loadInitialWindow(ctx, sameWindow))) await catchUpNewWindow(ctx);
 		return;
 	}
 	const newestID = ctx.posts[ctx.posts.length - 1].id;
 	const result = await listGamePosts(ctx.gameID, {
 		afterID: newestID,
 		editedSince: ctx.syncedAt ?? EDITED_SINCE_EVER,
-		editedFrom: ctx.posts[0].id,
+		editedFrom: 0,
 	});
-	if (!sameWindow()) return reconnectResync(ctx);
+	// A delete is true whatever has happened to the window since this was asked.
+	noteDeleted(ctx, [...(result.edited_posts ?? []), ...result.posts]);
+	if (!sameWindow()) return catchUpNewWindow(ctx);
+	if (history) {
+		// Nothing is appended and `syncedAt` stays: the live window still has to ask from it.
+		if (result.edited_has_more) await rereadSlice(ctx, sameWindow);
+		else adoptNewerCopies(ctx, result.edited_posts ?? []);
+		return;
+	}
 	if (result.has_more_after || result.edited_has_more) {
 		// The gap exceeded the server's catch-up cap, so this response is
 		// truncated — merging it would leave a hole between the window and
 		// "now". Re-window from scratch instead, exactly like a first load.
-		if (!(await loadInitialWindow(ctx, sameWindow))) await reconnectResync(ctx);
+		if (!(await loadInitialWindow(ctx, sameWindow))) await catchUpNewWindow(ctx);
 		return;
 	}
 	// The window may have changed while the request was out (live posts and
 	// edits), so merge into what is held now. A post already held that comes
 	// back newer is adopted; an unchanged or older copy is not.
 	adoptNewerCopies(ctx, [...(result.edited_posts ?? []), ...result.posts]);
-	ctx.posts = mergeAppend(ctx.posts, result.posts);
+	ctx.posts = mergeAppend(ctx.posts, withDeleted(ctx, result.posts));
 	ctx.lastReadPostID = Math.max(ctx.lastReadPostID, result.last_read_post_id);
 	ctx.syncedAt = result.server_time ?? ctx.syncedAt;
 	settleOwnPosts(ctx);
+}
+
+/** The window was replaced while the catch-up was out. A live one is caught up in
+ *  its turn; a history one was asked for after the connection came back. */
+async function catchUpNewWindow(ctx: ChatFeedContext): Promise<void> {
+	if (ctx.mode === 'live') await reconnectResync(ctx);
+}
+
+/** A history slice with more changes than one answer lists is read again, around
+ *  its middle, and stays a history slice. */
+async function rereadSlice(ctx: ChatFeedContext, sameWindow: () => boolean): Promise<void> {
+	const middle = ctx.posts[Math.floor(ctx.posts.length / 2)].id;
+	const fresh = await listGamePosts(ctx.gameID, { aroundID: middle, limit: SLICE_LIMIT });
+	if (!sameWindow()) return;
+	noteNewWindow(ctx);
+	noteDeleted(ctx, fresh.posts);
+	ctx.posts = withDeleted(ctx, keepLiveEdits(ctx.posts, fresh.posts));
+	ctx.hasMoreBefore = fresh.has_more_before;
+	ctx.hasMoreAfter = fresh.has_more_after;
 }
 
 /** Enters history mode with a window centred on `anchorPostID`, unless the
@@ -986,7 +1090,8 @@ export async function enterHistoryMode(
 	const result = await listGamePosts(ctx.gameID, { aroundID: anchorPostID });
 	if (choice.aborted) return;
 	noteNewWindow(ctx);
-	ctx.posts = keepLiveEdits(ctx.posts, result.posts);
+	noteDeleted(ctx, result.posts);
+	ctx.posts = withDeleted(ctx, keepLiveEdits(ctx.posts, result.posts));
 	ctx.hasMoreBefore = result.has_more_before;
 	ctx.hasMoreAfter = result.has_more_after;
 	ctx.mode = 'history';

@@ -1302,9 +1302,10 @@ test('Escape closes the @ list only for that "@": a send, or the "@" going away,
 	await expect(menu).toBeVisible();
 });
 
-// ── Editing your latest message, and the long-press sheet ────────────────────
-// Owner, 2026-12-05 ("Editing a chat message"): only your own latest message, in
-// place, with "(edited)"; ↑ on a keyboard, a long-press or the "⋯" for the sheet.
+// ── Editing and deleting messages, and the long-press sheet ──────────────────
+// Owner, 2026-12-05 and 2026-12-23 ("Editing a chat message"): your own messages
+// until the next row begins, and always your latest one to edit, in place, with
+// "(edited)"; ↑ on a keyboard, a long-press or the "⋯" for the sheet.
 
 async function seedTable(players: string[]) {
 	const reset = await pwRequest.newContext({ baseURL: E2E });
@@ -1341,6 +1342,12 @@ async function openMessageSheet(page: import('@playwright/test').Page, msg: impo
 	const sheet = page.locator('.message-sheet');
 	await expect(sheet).toBeVisible();
 	return sheet;
+}
+
+/** Ends rows until the game is on `row`. */
+async function advanceTo(api: APIRequestContext, tableId: number, row: number) {
+	const res = await api.post('/api/dev/advance-row', { data: { game_id: tableId, advance_to: row } });
+	expect(res.ok(), `advance-row failed: ${await res.text()}`).toBeTruthy();
 }
 
 /** A phone's long-press, with the events a held finger sends in the order a phone sends
@@ -1380,7 +1387,7 @@ async function longPressOn(
 	);
 }
 
-test('↑ edits your latest message in place; bob sees it with "(edited)"; an older message has no Edit', async ({
+test('↑ edits your latest message in place; bob sees it with "(edited)"; an older one of this row can be edited too', async ({
 	browser,
 }) => {
 	const tableId = await seedTable(['alice', 'bob']);
@@ -1423,14 +1430,18 @@ test('↑ edits your latest message in place; bob sees it with "(edited)"; an ol
 	await expect(theirs).toContainText('(edited)');
 	await expect(bob.chat.locator('.message', { hasText: 'first words' })).not.toContainText('(edited)');
 
-	// The older message is not editable: its sheet has Copy text and Unread from here, no Edit.
+	// The older message of this row has the same actions as the latest, Delete last.
 	const olderSheet = await openMessageSheet(alice.page, alice.chat.locator('.message', { hasText: 'first words' }));
 	await expect(olderSheet).toContainText('Your message');
-	await expect(olderSheet.getByRole('button', { name: 'Copy text' })).toBeVisible();
-	await expect(olderSheet.getByRole('button', { name: 'Unread from here' })).toBeVisible();
-	await expect(olderSheet.getByRole('button', { name: 'Edit' })).toHaveCount(0);
-	await alice.page.keyboard.press('Escape');
-	await expect(olderSheet).toHaveCount(0);
+	await expect(olderSheet.getByRole('button')).toContainText(['Edit', 'Copy text', 'Unread from here', 'Delete']);
+	await olderSheet.getByRole('button', { name: 'Edit' }).click();
+	await expect(editing.getByRole('textbox', { name: 'Edit your message' })).toHaveValue('first words');
+	await field.fill('first words, mended');
+	await editing.getByRole('button', { name: 'Save' }).click();
+	await expect(editing).toHaveCount(0);
+	for (const who of [alice, bob]) {
+		await expect(who.chat.locator('.message', { hasText: 'first words, mended' })).toContainText('(edited)');
+	}
 
 	// The latest has Edit in its sheet: it opens the same in-place field, and Cancel closes it.
 	const latestSheet = await openMessageSheet(alice.page, mine);
@@ -1819,7 +1830,7 @@ test('the edit field shows a ping as its plain name, and saving turns it back, o
 	await alice.ctx.close();
 });
 
-test("a failed save keeps the edit field: a newer message of yours from another tab shows the server's words", async ({
+test("a failed save keeps the edit field: the row moving on from an older message shows the server's words", async ({
 	browser,
 }) => {
 	const tableId = await seedTable(['alice', 'bob']);
@@ -1832,10 +1843,11 @@ test("a failed save keeps the edit field: a newer message of yours from another 
 	const editing = alice.chat.locator('.message.editing');
 	const field = editing.getByRole('textbox', { name: 'Edit your message' });
 	await field.fill('the older one, changed');
-	// Another tab of alice's posts: this message is no longer her latest.
+	// Another tab of alice's posts, and the row moves on: this one is locked.
 	await alice.ctx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'the newer one' } });
+	await advanceTo(alice.ctx.request, tableId, 2);
 	await editing.getByRole('button', { name: 'Save' }).click();
-	await expect(editing).toContainText('you can only edit your latest message');
+	await expect(editing).toContainText('A new row has started, so this message can no longer be changed.');
 	await expect(field).toHaveValue('the older one, changed');
 	await editing.getByRole('button', { name: 'Cancel' }).click();
 	await expect(editing).toHaveCount(0);
@@ -1844,7 +1856,180 @@ test("a failed save keeps the edit field: a newer message of yours from another 
 	await alice.ctx.close();
 });
 
-test("a message edited while another player's sheet is open shows the new words in it", async ({ browser }) => {
+test('Delete asks once and leaves a line for everyone; ↑ then edits nothing, and an open edit closes', async ({
+	browser,
+}) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const alice = await chatPage(browser, 'alice', tableId);
+	const bob = await chatPage(browser, 'bob', tableId);
+	await alice.ctx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'first words' } });
+	const second = await alice.ctx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'second words' } });
+	const { post } = (await second.json()) as { post: { id: number } };
+	const mine = alice.chat.locator('.message', { hasText: 'second words' });
+
+	// Cancel goes back to the actions; Delete does it.
+	const sheet = await openMessageSheet(alice.page, mine);
+	await sheet.getByRole('button', { name: 'Delete' }).click();
+	await expect(sheet).toContainText('Delete this message?');
+	await expect(sheet.getByRole('button', { name: 'Copy text' })).toHaveCount(0);
+	for (const name of ['Delete', 'Cancel']) {
+		const box = (await sheet.getByRole('button', { name }).boundingBox())!;
+		expect(box.height, `${name} is a 44px target`).toBeGreaterThanOrEqual(44);
+	}
+	await sheet.getByRole('button', { name: 'Cancel' }).click();
+	await sheet.getByRole('button', { name: 'Delete' }).click();
+	await sheet.getByRole('button', { name: 'Delete' }).click();
+	await expect(sheet).toHaveCount(0);
+	for (const who of [alice, bob]) {
+		const line = who.chat.locator('.message.msg-deleted');
+		await expect(line).toHaveText('alice deleted a message');
+		// One line: the name sits beside the words, not above them.
+		const name = (await line.locator('.player-name').boundingBox())!;
+		expect((await line.boundingBox())!.height, 'the deleted line is one line').toBeLessThan(name.height * 2);
+		await expect(who.chat).not.toContainText('second words');
+	}
+	// The line has no way into a sheet, and a reload draws the same.
+	await expect(alice.chat.locator('.msg-deleted').getByRole('button')).toHaveCount(0);
+	await reloadTable(bob.page);
+	await openPane(bob.page, 'Chat');
+	await expect(bob.chat.locator('.msg-deleted')).toHaveText('alice deleted a message');
+
+	// The deleted one is still your newest: ↑ does not reach past it to an older one.
+	const box = alice.chat.getByPlaceholder('Write a message…');
+	await box.click();
+	await box.press('ArrowUp');
+	await expect(alice.chat.locator('.message.editing')).toHaveCount(0);
+
+	// Another tab of alice's deletes the message she is editing: the field closes.
+	await alice.ctx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'third words' } });
+	await expect(alice.chat.locator('.message', { hasText: 'third words' })).toBeVisible();
+	await box.press('ArrowUp');
+	const editing = alice.chat.locator('.message.editing');
+	await editing.getByRole('textbox', { name: 'Edit your message' }).fill('third words, half changed');
+	const id = await newestPostID(alice.ctx.request, tableId);
+	expect(id).toBeGreaterThan(post.id);
+	const gone = await alice.ctx.request.delete(`/api/tables/${tableId}/posts/${id}`);
+	expect(gone.ok()).toBeTruthy();
+	await expect(editing).toHaveCount(0);
+	await expect(alice.chat.locator('.msg-deleted')).toHaveCount(2);
+	await expect(alice.chat).not.toContainText('half changed');
+
+	await alice.ctx.close();
+	await bob.ctx.close();
+});
+
+/** The next post reaches the server; its answer never reaches the page. In the page's own
+ *  fetch, so the browser logs no failed request. */
+async function loseNextPostAnswer(page: import('@playwright/test').Page) {
+	await page.evaluate(() => {
+		const real = window.fetch.bind(window);
+		let lost = false;
+		window.fetch = async (input, init) => {
+			const res = await real(input, init);
+			if (lost || init?.method !== 'POST' || !String(input).endsWith('/posts')) return res;
+			lost = true;
+			throw new TypeError('Failed to fetch');
+		};
+	});
+}
+
+// A Send whose answer is lost puts the words back with the same key, so a second
+// tap is answered with the post that landed. Once that post is deleted, the key
+// must not answer with the empty line and swallow the message.
+for (const from of ['this tab', 'another tab'] as const) {
+	test(`words resent after their landed message was deleted in ${from} are posted`, async ({ browser }) => {
+		const tableId = await seedTable(['alice', 'bob']);
+		const alice = await chatPage(browser, 'alice', tableId);
+		await loseNextPostAnswer(alice.page);
+		const box = alice.chat.getByPlaceholder('Write a message…');
+		await box.fill('over the wall');
+		await alice.chat.getByRole('button', { name: 'Send' }).click();
+		const landed = alice.chat.locator('.message', { hasText: 'over the wall' });
+		await expect(landed).toBeVisible();
+		await expect(box).toHaveValue('over the wall');
+
+		if (from === 'this tab') {
+			const sheet = await openMessageSheet(alice.page, landed);
+			await sheet.getByRole('button', { name: 'Delete' }).click();
+			await sheet.getByRole('button', { name: 'Delete' }).click();
+		} else {
+			const id = await newestPostID(alice.ctx.request, tableId);
+			expect((await alice.ctx.request.delete(`/api/tables/${tableId}/posts/${id}`)).ok()).toBeTruthy();
+		}
+		await expect(alice.chat.locator('.msg-deleted')).toHaveCount(1);
+		await alice.chat.getByRole('button', { name: 'Send' }).click();
+		if (from === 'another tab') {
+			// This tab didn't know: nothing was posted, and the words are still there.
+			await expect(alice.chat).toContainText('That message was deleted. Send again to post these words.');
+			await expect(box).toHaveValue('over the wall');
+			await alice.chat.getByRole('button', { name: 'Send' }).click();
+		}
+		await expect(alice.chat.locator('.message:not(.msg-deleted)', { hasText: 'over the wall' })).toHaveCount(1);
+		await expect(box).toHaveValue('');
+
+		await alice.ctx.close();
+	});
+}
+
+// The key belongs to the words in the box: deleting some other message leaves it,
+// or the send that did land would be posted again.
+test('words resent after another message was deleted are not posted twice', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const alice = await chatPage(browser, 'alice', tableId);
+	await alice.ctx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'an earlier line' } });
+	const earlier = alice.chat.locator('.message', { hasText: 'an earlier line' });
+	await expect(earlier).toBeVisible();
+	await loseNextPostAnswer(alice.page);
+	const box = alice.chat.getByPlaceholder('Write a message…');
+	await box.fill('over the wall');
+	await alice.chat.getByRole('button', { name: 'Send' }).click();
+	await expect(box).toHaveValue('over the wall');
+
+	const sheet = await openMessageSheet(alice.page, earlier);
+	await sheet.getByRole('button', { name: 'Delete' }).click();
+	await sheet.getByRole('button', { name: 'Delete' }).click();
+	await expect(alice.chat.locator('.msg-deleted')).toHaveCount(1);
+	const answered = alice.page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/posts'));
+	await alice.chat.getByRole('button', { name: 'Send' }).click();
+	await answered;
+	const res = await alice.ctx.request.get(`/api/tables/${tableId}/posts`);
+	const { posts } = (await res.json()) as { posts: { body: string }[] };
+	expect(posts.filter((p) => p.body === 'over the wall')).toHaveLength(1);
+
+	await alice.ctx.close();
+});
+
+test('once the row moves an older message is locked, and the latest can be edited but not deleted', async ({
+	browser,
+}) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const alice = await chatPage(browser, 'alice', tableId);
+	await alice.ctx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'an older line' } });
+	await alice.ctx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'the latest line' } });
+	const older = alice.chat.locator('.message', { hasText: 'an older line' });
+	const latest = alice.chat.locator('.message', { hasText: 'the latest line' });
+	await expect(latest).toBeVisible();
+
+	// Open before the row moves: the question gives way, and Delete goes with it.
+	const sheet = await openMessageSheet(alice.page, latest);
+	await sheet.getByRole('button', { name: 'Delete' }).click();
+	await expect(sheet).toContainText('Delete this message?');
+	await advanceTo(alice.ctx.request, tableId, 2);
+	await expect(sheet).not.toContainText('Delete this message?');
+	await expect(sheet.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+	await expect(sheet.getByRole('button', { name: 'Edit' })).toBeVisible();
+	await expect(sheet).toContainText('A new row has started, so this message can no longer be deleted.');
+	await alice.page.keyboard.press('Escape');
+
+	const locked = await openMessageSheet(alice.page, older);
+	await expect(locked.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+	await expect(locked.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+	await expect(locked).toContainText('A new row has started, so this message can no longer be changed.');
+
+	await alice.ctx.close();
+});
+
+test('an open sheet follows its message: an edit shows in it, and a delete closes it', async ({ browser }) => {
 	const tableId = await seedTable(['alice', 'bob']);
 	const alice = await chatPage(browser, 'alice', tableId);
 	const bob = await chatPage(browser, 'bob', tableId);
@@ -1860,6 +2045,10 @@ test("a message edited while another player's sheet is open shows the new words 
 	expect(patch.ok()).toBeTruthy();
 	await expect(sheet).toContainText('as rewritten');
 	await expect(sheet).not.toContainText('as first written');
+
+	expect((await alice.ctx.request.delete(`/api/tables/${tableId}/posts/${post.id}`)).ok()).toBeTruthy();
+	await expect(sheet).toHaveCount(0);
+	await expect(bob.chat.locator('.msg-deleted')).toHaveText('alice deleted a message');
 
 	await alice.ctx.close();
 	await bob.ctx.close();

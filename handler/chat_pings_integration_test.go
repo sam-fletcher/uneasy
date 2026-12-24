@@ -1,7 +1,7 @@
 //go:build integration
 
 // handler/chat_pings_integration_test.go — the server half of chat pings, a
-// peer's Says/Does voice, editing your latest message, "Unread from here" and
+// peer's Says/Does voice, editing a chat message, "Unread from here" and
 // the typing line (owner rulings 2026-12-05, "Chat and the action log").
 
 package handler
@@ -310,17 +310,13 @@ func (h *postsHarness) edit(idx int, postID int64, body map[string]any) (int, ma
 	return h.do("PATCH", idx, h.tablePath(fmt.Sprintf("/posts/%d", postID)), body)
 }
 
-func TestChatEdit_AuthorOnlyLatestOnly(t *testing.T) {
+// Which messages may be changed, and when, is chat_revision_integration_test.go.
+func TestChatEdit_AuthorOnly(t *testing.T) {
 	ps := newPingScene(t, 2)
-	_, a := ps.say(0, map[string]any{"body": "first"})
 	_, b := ps.say(0, map[string]any{"body": "second"})
 	_, c := ps.say(1, map[string]any{"body": "other player's"})
 
-	code, out := ps.edit(0, idOf(a), map[string]any{"body": "first, reworded"})
-	assert.Equal(t, http.StatusConflict, code, "a later message by the same author locks it")
-	assert.Equal(t, "you can only edit your latest message", out["error"])
-
-	code, out = ps.edit(0, idOf(b), map[string]any{"body": "second, reworded"})
+	code, out := ps.edit(0, idOf(b), map[string]any{"body": "second, reworded"})
 	require.Equal(t, http.StatusOK, code, "%v", out)
 	post := out["post"].(map[string]any)
 	assert.Equal(t, "second, reworded", post["body"])
@@ -329,10 +325,6 @@ func TestChatEdit_AuthorOnlyLatestOnly(t *testing.T) {
 
 	code, _ = ps.edit(0, idOf(c), map[string]any{"body": "mine now"})
 	assert.Equal(t, http.StatusNotFound, code, "someone else's message is not yours to edit")
-
-	// Another player's later message does not lock mine: it is per author.
-	code, _ = ps.edit(0, idOf(b), map[string]any{"body": "again"})
-	assert.Equal(t, http.StatusOK, code)
 
 	// System posts are not messages.
 	sys := ps.createSystemPosts(1)[0]
@@ -509,12 +501,14 @@ func TestChatEdit_BroadcastsScenePostEdited(t *testing.T) {
 	assert.NotNil(t, env.Post.EditedAt)
 }
 
-// The guard is the WHERE clause of one UPDATE, so a message that lands between
-// the handler's read and its write still turns the edit away.
+// The guard is the WHERE clause of one UPDATE, so once the row has moved, a
+// message that lands between the handler's read and its write still turns the
+// edit away.
 func TestChatEdit_LaterPostRefusesTheEdit(t *testing.T) {
 	ps := newPingScene(t, 2)
 	_, out := ps.say(0, map[string]any{"body": "draft"})
 	id := idOf(out)
+	ps.setGame(model.PhaseMainEvent, 2)
 	_, err := ps.q.CreatePlayerMessage(context.Background(), dbgen.CreatePlayerMessageParams{
 		GameID: ps.tg.Game.ID, AuthorID: &ps.tg.Players[0].ID, Body: "landed first",
 	})
