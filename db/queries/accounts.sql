@@ -46,12 +46,9 @@ WHERE id = $1
 RETURNING *;
 
 -- name: UpdateAccountNotifications :one
--- Turns turn reminders and pings on or off. notify_cadence_hours is kept in step
--- (24 or NULL) for the old server during a deploy, until the column is dropped
--- (docs/work/next/notifications-drop-cadence-column.md).
+-- Turns turn reminders and pings on or off (the reminder ladder, migration 080).
 UPDATE accounts
 SET notifications_on = sqlc.arg(notifications_on)::boolean,
-    notify_cadence_hours = CASE WHEN sqlc.arg(notifications_on)::boolean THEN 24 END,
     updated_at = now()
 WHERE id = $1
 RETURNING *;

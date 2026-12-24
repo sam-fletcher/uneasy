@@ -18,7 +18,6 @@ type Account struct {
 	Email              *string            `db:"email" json:"email"`
 	CreatedAt          pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	UpdatedAt          pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
-	NotifyCadenceHours *int16             `db:"notify_cadence_hours" json:"notify_cadence_hours"`
 	WebauthnUserHandle []byte             `db:"webauthn_user_handle" json:"webauthn_user_handle"`
 	NotificationsOn    bool               `db:"notifications_on" json:"notifications_on"`
 	TimeZone           *string            `db:"time_zone" json:"time_zone"`
@@ -385,15 +384,6 @@ type PrologueClosingReady struct {
 	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
-type PrologueCommittedHeart struct {
-	ID        int64              `db:"id" json:"id"`
-	GameID    int64              `db:"game_id" json:"game_id"`
-	PlayerID  int64              `db:"player_id" json:"player_id"`
-	Track     string             `db:"track" json:"track"`
-	CardID    int64              `db:"card_id" json:"card_id"`
-	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
-}
-
 type PrologueExtraPeer struct {
 	ID        int64              `db:"id" json:"id"`
 	GameID    int64              `db:"game_id" json:"game_id"`
@@ -429,15 +419,6 @@ type PrologueTake struct {
 	FromPlayerID int64              `db:"from_player_id" json:"from_player_id"`
 	TakerID      int64              `db:"taker_id" json:"taker_id"`
 	CreatedAt    pgtype.Timestamptz `db:"created_at" json:"created_at"`
-}
-
-type PrologueTrackDone struct {
-	ID        int64              `db:"id" json:"id"`
-	GameID    int64              `db:"game_id" json:"game_id"`
-	PlayerID  int64              `db:"player_id" json:"player_id"`
-	Track     string             `db:"track" json:"track"`
-	Done      bool               `db:"done" json:"done"`
-	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 type PublicRecordRow struct {

@@ -27,17 +27,6 @@ const sessionCookieMaxAge = int(365 * 24 * time.Hour / time.Second)
 // confusing 500. Not a password-strength policy — there is no minimum.
 const maxPasswordBytes = 72
 
-// legacyCadenceHours is notify_cadence_hours as the account JSON still gives it:
-// 24 when notifications are on, null when off. A profile tab left open on an
-// older build reads it (docs/work/next/notifications-drop-cadence-column.md).
-func legacyCadenceHours(notificationsOn bool) *int16 {
-	if !notificationsOn {
-		return nil
-	}
-	hours := int16(24)
-	return &hours
-}
-
 // CreateAccount handles POST /api/accounts.
 //
 // Body: {"username": "...", "password": "...", "email": "..."?}
@@ -121,13 +110,12 @@ func GetMe() http.HandlerFunc {
 			return
 		}
 		respond(w, http.StatusOK, map[string]any{
-			"id":                   acct.ID,
-			"username":             acct.Username,
-			"email":                acct.Email,
-			"notifications_on":     acct.NotificationsOn,
-			"notify_cadence_hours": legacyCadenceHours(acct.NotificationsOn),
-			"has_password":         acct.HasPassword,
-			"vapid_public_key":     vapidPublicKey,
+			"id":               acct.ID,
+			"username":         acct.Username,
+			"email":            acct.Email,
+			"notifications_on": acct.NotificationsOn,
+			"has_password":     acct.HasPassword,
+			"vapid_public_key": vapidPublicKey,
 		})
 	}
 }
@@ -135,13 +123,7 @@ func GetMe() http.HandlerFunc {
 // UpdateMe handles PATCH /api/accounts/me.
 //
 // Body fields are all optional: {"username": ..., "email": ..., "password": ...,
-// "notifications_on": ...}.
-//
-// notify_cadence_hours is still accepted from a tab left open on an older build:
-// any number turns notifications on and null turns them off. It is
-// presence-aware — a JSON null is distinct from omitting the field, and both
-// decode to a nil pointer, so the raw body is also decoded into a map to check
-// the key. notifications_on wins if both are sent.
+// "notifications_on": ...}. Omitting notifications_on leaves the switch alone.
 func UpdateMe(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acct, ok := requireAccount(w, r)
@@ -156,19 +138,15 @@ func UpdateMe(s *db.Store) http.HandlerFunc {
 		}
 
 		var body struct {
-			Username           *string  `json:"username"`
-			Email              *string  `json:"email"`
-			Password           *string  `json:"password"`
-			NotificationsOn    *bool    `json:"notifications_on"`
-			NotifyCadenceHours *float64 `json:"notify_cadence_hours"`
+			Username        *string `json:"username"`
+			Email           *string `json:"email"`
+			Password        *string `json:"password"`
+			NotificationsOn *bool   `json:"notifications_on"`
 		}
 		if err := json.Unmarshal(bodyBytes, &body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
 			return
 		}
-		var rawFields map[string]json.RawMessage
-		_ = json.Unmarshal(bodyBytes, &rawFields)
-		_, cadencePresent := rawFields["notify_cadence_hours"]
 
 		ctx := r.Context()
 
@@ -203,14 +181,8 @@ func UpdateMe(s *db.Store) http.HandlerFunc {
 			}
 			newPasswordHash = hash
 		}
-		notificationsOn := body.NotificationsOn
-		if notificationsOn == nil && cadencePresent {
-			on := body.NotifyCadenceHours != nil
-			notificationsOn = &on
-		}
-
 		err = s.InTx(ctx, func(q *dbgen.Queries) error {
-			return updateAccountFields(ctx, q, acct, newUsername, newEmail, newPasswordHash, notificationsOn)
+			return updateAccountFields(ctx, q, acct, newUsername, newEmail, newPasswordHash, body.NotificationsOn)
 		})
 		if err != nil {
 			respondHTTPErr(w, r, err)
@@ -517,11 +489,10 @@ func tableTitleFields(game *dbgen.Game, wait tableWait) map[string]any {
 
 func accountResponse(a *dbgen.Account) map[string]any {
 	return map[string]any{
-		"id":                   a.ID,
-		"username":             a.Username,
-		"email":                a.Email,
-		"notifications_on":     a.NotificationsOn,
-		"notify_cadence_hours": legacyCadenceHours(a.NotificationsOn),
+		"id":               a.ID,
+		"username":         a.Username,
+		"email":            a.Email,
+		"notifications_on": a.NotificationsOn,
 		// False for an account made with a passkey and no password.
 		"has_password": a.PasswordHash != nil,
 	}
