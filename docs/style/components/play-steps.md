@@ -112,7 +112,8 @@ sits beside the pick's own control (never inside it), named "About sol's demand"
 the who-line's. The box is centred on its row and hangs out of a short one, so the row is no taller for it;
 among wrapped chips the pick and its hand take a line of their own. The step's words are unchanged, except a duel's claim where they would name the wrong receiver
 (`duel/RollPhase`); with no hand the row has no wrapper at all. "The preparer" is the demanded plan's: a festival
-duel and a delayed newcomer's arrival find that demand through `keptDemand` (`plans/shared.ts`). Which picks are
+duel finds that demand through `keptDemand` (`plans/shared.ts`), and a delayed newcomer's arrival, which is no
+plan's step (`LateArrivalStep`), is handed the introduction with `secondPlace`. Which picks are
 those is one table, `demand/assetGains.ts` (checked against each plan's list of picks where it has one, and a
 hand can be given only to a `gives: true` key); a gain that comes from the step and not from one option gets one hand on the
 step's own sub-heading line. The finished line's own hand stays part of its open/shut control: opening it

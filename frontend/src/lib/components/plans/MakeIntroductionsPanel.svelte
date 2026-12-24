@@ -8,7 +8,7 @@
   out of resolution_data rather than the asset list. Two arrival forms are drawn:
 
     - the preparer's (`introductions/Arrival`), for the make step's "add marginalia to each"
-      and for a delayed peer finally turning up on their rescheduled row;
+      (a newcomer the mar delayed arrives later, in no plan: LateArrivalStep);
     - another player's (`introductions/AuthorMarginalia`), for the two mar outcomes whose
       marginalia isn't the preparer's to write.
 
@@ -54,24 +54,14 @@
 
 	<ResolvingCard {plan} {players} error={shownError(errorLine, scene.openStep)}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
-		{#if !scene.isDelayedArrival && diceNotYetLanded(plan, ctx) && !scene.choicesDone}
+		{#if diceNotYetLanded(plan, ctx) && !scene.choicesDone}
 			<!-- Before the dice land: how hard the roll is, and what it can bring. -->
 			{#if scene.miPeerCountTarget > 0}
 				<PlanDifficulty {plan} {ctx} />
 			{/if}
 			<Buffet tabs={MI_BUFFET_TABS} />
 		{/if}
-		{#if scene.isDelayedArrival}
-			{#if scene.arrivingDraft && scene.isActor}
-				<Arrival
-					{ctx}
-					{plan}
-					{scene}
-					delayed
-					bind:error={() => shownError(errorLine, scene.openStep), (text) => write(scene.openStep, text)}
-				/>
-			{/if}
-		{:else if scene.needsPeerNaming && scene.isPreparer}
+		{#if scene.needsPeerNaming && scene.isPreparer}
 			<NamePeers {ctx} {plan} {scene} />
 
 			<!-- While the dice are out the roll is the open step and carries its own

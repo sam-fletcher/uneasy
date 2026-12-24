@@ -38,8 +38,8 @@
   it held moves to the line's own step, never to <body>.
 
   `mark` is a house mark of the step's noun (the plan's flag, the roll's die,
-  the pencil for words someone wrote); the caller passes it so the mark is
-  drawn once, in LogMark, and never here.
+  the pencil for words someone wrote, a delayed newcomer's peer icon); the caller
+  passes it so the mark is drawn once, in LogMark or AssetTypeIcon, and never here.
 
   A line never needs a `detail` just to carry its own text: a long note is
   one `children` and opens to itself. Give a `detail` only for MORE than the
@@ -177,6 +177,10 @@
 		width: 16px;
 		height: 16px;
 		color: var(--color-text-faint);
+	}
+	/* An asset's type icon paints itself --color-text; here it takes the mark's faint ink. */
+	.done-mark :global(.type-icon) {
+		color: inherit;
 	}
 	.done-mark :global(svg) {
 		width: 100%;

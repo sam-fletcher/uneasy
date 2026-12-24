@@ -173,7 +173,7 @@ export function ecRiposteBreak(planID: number, marginaliaID: number | null): Pro
 /**
  * Make Introductions — the arrival form. Materializes one draft into the plan
  * recipient's retinue with the marginalia the make step owes ("add marginalia
- * to each"), and is also how a delayed peer turns up on their rescheduled row.
+ * to each").
  */
 export function introductionsArrival(
 	planID: number,

@@ -54,7 +54,7 @@ export const ASSET_GAINS = {
 		'make/peers_arrive': yes('introductionsArrivalHandler', 'each newcomer joins the keeper’s retinue'),
 		'mar/other_retinue': no('the peer joins another player’s retinue'),
 		'mar/broken_arrival': yes('applyMIPeerOutcome', 'the peer arrives in the keeper’s retinue'),
-		'mar/delayed': yes('miArriveLocked', 'the peer joins the keeper’s retinue when they arrive'),
+		'mar/delayed': yes('arriveLocked', 'the peer joins the keeper’s retinue when they arrive'),
 		'mar/broken_journey': yes('applyMIBrokenJourney', 'the peer arrives torn in the keeper’s retinue'),
 	},
 	spread_propaganda: {

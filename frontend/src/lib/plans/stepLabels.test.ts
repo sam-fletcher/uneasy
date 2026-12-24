@@ -378,13 +378,6 @@ const CASES: Array<[string, Case[]]> = [
 				}),
 				label: null,
 			},
-			{
-				step: 'a delayed traveller arriving',
-				plan: plan('make_introductions', {
-					make_introductions: { delayed_arrival: true, delayed_draft: { id: 'a', name: 'A' } },
-				}),
-				label: 'describe the delayed arrival',
-			},
 		],
 	],
 	[

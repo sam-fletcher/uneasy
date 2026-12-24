@@ -17,8 +17,6 @@ export const makeIntroductionsStepLabel: StepLabelFn = ({ plan, roll }) => {
 	const mi = parseMakeIntroductionsData(plan);
 	const owesArrival = miPendingArrivals(mi).length > 0;
 
-	// A synthetic plan for one delayed traveller: it goes straight to their arrival.
-	if (mi.delayed_arrival) return owesArrival ? 'describe the delayed arrival' : null;
 	if (mi.make_pending) return owesArrival ? 'describe each arrival' : null;
 	if (mi.mar_pending) {
 		const outcomes = mi.mar_outcomes ?? [];

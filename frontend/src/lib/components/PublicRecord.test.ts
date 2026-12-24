@@ -92,6 +92,12 @@ const count = (html: string, name: string) => html.match(cls(name))?.length ?? 0
 const buttons = (html: string) => html.match(/<button[\s\S]*?<\/button>/g) ?? [];
 /** The lines: the buttons that open Chat. The heading's "?" is a button too, and is not a line. */
 const lineButtons = (html: string) => buttons(html).filter((b) => /class="tap-row/.test(b));
+const textOf = (html: string) =>
+	html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<[^>]*>/g, '')
+		.replace(/\s+/g, ' ')
+		.trim();
 /** A line's status word: the text of its `.status-word`, and the class it wears. */
 function statusWords(html: string): { text: string; cls: string }[] {
 	return [...html.matchAll(/<span class="status-word([^"]*)">([^<]*)<\/span>/g)].map((m) => ({
@@ -388,22 +394,32 @@ describe('the list around the lines', () => {
 		expect(html.match(/Ranking update/g)).toHaveLength(3);
 	});
 
-	it('names a delayed arrival by the traveller, not by "Make Introductions"', () => {
-		const html = draw([
-			row(7, [
-				plan({
-					plan_type: 'make_introductions',
-					row_number: 7,
-					resolution_data: JSON.stringify({
-						make_introductions: {
-							delayed_arrival: true,
-							delayed_draft: { id: 'd1', name: 'Sister Ilse', creator_id: 1 },
-						},
-					}),
-				}),
-			]),
-		]);
-		expect(html).toContain('Arriving: Sister Ilse');
+	it('lists a delayed newcomer before the row’s plans, by name, with the plan words nowhere', () => {
+		const line = (asset_id: number | null) => {
+			const arrival = { id: 1, origin_plan_id: 4, player_id: 2, row_number: 7, name: 'Sister Ilse', asset_id };
+			const html = draw([{ ...row(7, [plan({ plan_type: 'seek_answers', row_number: 7 })]), arrivals: [arrival] }]);
+			expect(lineButtons(html)).toHaveLength(2);
+			return textOf(lineButtons(html)[0]!);
+		};
+		expect(line(null)).toBe('Sister Ilse arrives');
+		expect(line(9)).toBe('Sister Ilse arrived');
+	});
+
+	it('never cuts a delayed newcomer’s line, whose last word says whether they have arrived', () => {
+		expect(styleOf(SOURCE)).toMatch(/\.line-text\.arrival-line \{[^}]*white-space: normal/);
+		const arrival = { id: 1, origin_plan_id: 4, player_id: 2, row_number: 7, name: 'Sister Ilse', asset_id: null };
+		expect(lineButtons(draw([{ ...row(7), arrivals: [arrival] }]))[0]).toMatch(/line-text[^"]*arrival-line/);
+	});
+
+	it('marks a delayed newcomer with the peer icon, and a plan with none', () => {
+		const arrival = { id: 1, origin_plan_id: 4, player_id: 2, row_number: 7, name: 'Sister Ilse', asset_id: null };
+		const html = draw([{ ...row(7, [plan({ plan_type: 'seek_answers', row_number: 7 })]), arrivals: [arrival] }]);
+		expect(lineButtons(html).map((l) => l.includes('type-icon'))).toEqual([true, false]);
+	});
+
+	it('draws a row that holds only a delayed newcomer', () => {
+		const arrival = { id: 1, origin_plan_id: 4, player_id: 2, row_number: 7, name: 'Sister Ilse', asset_id: null };
+		expect(lineButtons(draw([{ ...row(7), arrivals: [arrival] }]))).toHaveLength(1);
 	});
 });
 

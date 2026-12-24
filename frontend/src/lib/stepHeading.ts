@@ -34,6 +34,8 @@ export interface StepHeading {
 	/** The step alone, capitalised ("Aid or interfere"). Empty when the state has no
 	 *  step to name; the who-line then stands as the heading. */
 	label: string;
+	/** The asset `label` ends with, drawn in italics like any asset's name (`<AssetName>`). */
+	labelAsset?: string;
 	/** The viewer is one of the people the game is waiting on. */
 	yours: boolean;
 	/** The viewer is acting under a Make Demands draw: the preparer it is demanded from, drawn as the
@@ -196,6 +198,7 @@ export function stepHeading(
 	const anyDemanded = yoursDemandedFrom != null || who.some((w) => 'demandedFrom' in w && w.demandedFrom);
 	return {
 		label,
+		...(state.stepAsset ? { labelAsset: state.stepAsset } : {}),
 		yours,
 		watching,
 		copyOf,

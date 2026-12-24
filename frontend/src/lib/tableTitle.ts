@@ -37,6 +37,9 @@ export interface TableTitleInput {
 	 *  it (`title_scene`), and never sets it while a plan is resolving, so an
 	 *  absent field reads as false. Main Event only. */
 	title_scene?: boolean;
+	/** The delayed newcomer the row is held on (`rowState.late_arrival` on the table page,
+	 *  `title_arrival` from the profile list). The title names them. Main Event only. */
+	title_arrival?: string;
 	/** The open Prologue round while the choosing is under way: `prologue_round_state.round` on
 	 *  the table page, `prologue_round` from the profile list. Absent (or 0) when it is not known
 	 *  yet, and the title then falls back to the stage's own name. Prologue choosing only. */
@@ -79,6 +82,7 @@ function prologueStepName(step: PrologueRankingStep | null, round: number | unde
  * | prologue, closing                  | Prologue · Closing             |
  * | Main Event, a plan resolving       | Row 6 · Seek Answers           |
  * | Main Event, a scene (any kind)     | Row 6 · Scene                  |
+ * | Main Event, a delayed newcomer due | Row 6 · Sir Oswin arrives      |
  * | Main Event, post-scene step        | Row 6 · Seek Answers           |
  * | Main Event, row with no plan       | Row 6                          |
  * | Main Event, ending vote            | Row 7 · Ending vote            |
@@ -119,6 +123,7 @@ export function tableTitle(t: TableTitleInput): string {
 			// The vote outranks the plan: the flag is only set once the row's own
 			// business is done (ComputeRowState, endgameVoteGate).
 			if (t.ending_vote_open) return [row, 'Ending vote'].join(SEPARATOR);
+			if (t.title_arrival) return [row, `${t.title_arrival} arrives`].join(SEPARATOR);
 			// The server sends title_scene exactly when the row state is a scene
 			// kind (titleScene in handler/table_title.go): a turn-scene set up or
 			// played out, a plan's follow-scene included. A resolving plan never

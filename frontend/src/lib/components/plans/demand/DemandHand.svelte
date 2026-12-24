@@ -2,7 +2,7 @@
   The red hand beside a pick or step that gives the preparer an asset a "keep assets" winner now
   receives (owner, 2026-12-19, "A red hand button sits beside…"). It draws nothing when no demand
   redirects what the pick gives (`keptDemand`, which may be a demand on another plan: a festival
-  duel, a delayed newcomer): a plan with no hand is exactly as it was.
+  duel's): a plan with no hand is exactly as it was.
 
   `gain` is a key of the table in assetGains.ts whose entry says the pick gives the preparer an
   asset, and only such a key type-checks: a pick the table says gives nothing cannot be given a hand.
@@ -21,6 +21,7 @@
 		players,
 		gain,
 		claim,
+		secondPlace = false,
 	}: {
 		/** The plan the pick is on. */
 		plan: Plan;
@@ -29,6 +30,9 @@
 		gain: AssetGainKey;
 		/** A duel's claim step: which way the duel went (keptDemand). */
 		claim?: 'make' | 'mar';
+		/** The step is not one of `plan`'s own, though the demand on it still gives its assets away: a
+		 *  delayed newcomer's arrival. The card's other three draws then read "N/A". */
+		secondPlace?: boolean;
 	} = $props();
 
 	const hand = $derived(demandHandFor(plan, plans, claim));
@@ -37,7 +41,7 @@
 
 {#if hand}
 	<span class="hand-slot" data-gain={gain}>
-		<DemandHandButton planID={hand.planID} handPlanID={plan.id} {demander} />
+		<DemandHandButton planID={hand.planID} handPlanID={secondPlace ? null : plan.id} {demander} />
 	</span>
 {/if}
 

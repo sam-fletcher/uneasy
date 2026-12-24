@@ -2,14 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { duelTakerID, planActors } from './shared';
 import { SEAT, withDemand, type Seat } from './standInFixture';
 
-// The keep_assets winner (the keeper) on the two plans another plan sets in motion: a duel fought at
-// a festivity and a delayed newcomer. The server's cases are in
+// The keep_assets winner (the keeper) on a plan another plan sets in motion: a duel fought at
+// a festivity. The server's cases are in
 // handler/demand_keeper_integration_test.go; these mirror them so the two can't drift unseen.
 
 const FESTIVITY = 20;
 const DUEL = 21;
-const INTRODUCTION = 30;
-const ARRIVAL = 31;
 const host = SEAT.preparer;
 const guest = SEAT.other;
 
@@ -27,15 +25,6 @@ const duel = (preparer_id: Seat, target_player_id: Seat) => ({
 	preparer_id,
 	target_player_id,
 });
-const introduction = { id: INTRODUCTION, plan_type: 'make_introductions', status: 'resolved', preparer_id: host };
-const arrival = {
-	id: ARRIVAL,
-	plan_type: 'make_introductions',
-	status: 'resolving',
-	preparer_id: host,
-	resolution_data: JSON.stringify({ make_introductions: { delayed_arrival: true, original_plan_id: INTRODUCTION } }),
-};
-
 /** Who takes the stakes, with `demands` on the table. */
 const taker = (d: ReturnType<typeof duel>, outcome: 'make' | 'mar', demands: object[] = [], extra = [festivity]) =>
 	duelTakerID(d as never, [d, ...extra, ...demands] as never, outcome);
@@ -78,38 +67,5 @@ describe('a duel at a festivity', () => {
 		expect(taker(d, 'mar', onFestivity, [{ ...festivity, resolution_data: '{}' }])).toBe(host);
 		expect(taker(d, 'mar', withDemand(DUEL), [])).toBe(host);
 		expect(taker(d, 'make', withDemand(DUEL), [])).toBe(SEAT.keeper);
-	});
-});
-
-describe('a delayed newcomer', () => {
-	const recipient = (demands: object[]) =>
-		planActors(arrival as never, [introduction, arrival, ...demands] as never).recipientID;
-
-	it('joins the keeper of the demand on the introduction', () => {
-		expect(recipient(withDemand(INTRODUCTION))).toBe(SEAT.keeper);
-	});
-
-	it('joins the preparer with no demand, one that was not made, or the preparer as keeper', () => {
-		expect(recipient([])).toBe(host);
-		expect(recipient(withDemand(INTRODUCTION).map((d) => ({ ...d, result: 'mar' })))).toBe(host);
-		expect(recipient(withDemand(INTRODUCTION).map((d) => ({ ...d, status: 'cancelled' })))).toBe(host);
-		expect(recipient(withDemand(INTRODUCTION, { keepAssets: SEAT.preparer }))).toBe(host);
-	});
-
-	it('stays with the preparer when the arrival’s own demand says so, whoever kept the introduction', () => {
-		const own = withDemand(ARRIVAL, { keepAssets: SEAT.preparer });
-		expect(recipient([...withDemand(INTRODUCTION), ...own])).toBe(host);
-	});
-
-	it('is decided by a demand on the arrival itself when there is one', () => {
-		const own = withDemand(ARRIVAL, { keepAssets: SEAT.standIn });
-		expect(recipient([...withDemand(INTRODUCTION), ...own])).toBe(SEAT.standIn);
-		const ownMarred = own.map((d) => ({ ...d, result: 'mar' }));
-		expect(recipient([...withDemand(INTRODUCTION), ...ownMarred])).toBe(SEAT.keeper);
-	});
-
-	it('leaves the decider with the arrival’s own demand only', () => {
-		const actors = planActors(arrival as never, [introduction, arrival, ...withDemand(INTRODUCTION)] as never);
-		expect(actors.deciderID).toBe(host);
 	});
 });

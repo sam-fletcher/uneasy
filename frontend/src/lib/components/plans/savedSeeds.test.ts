@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import type { Component } from 'svelte';
-import { SAVED_OWNER_KEY, savedKey, writeSaved } from '#lib/savedText.svelte.js';
+import { SAVED_OWNER_KEY, pruneSaved, savedKey, writeSaved } from '#lib/savedText.svelte.js';
 import Amend from './decree/Amend.svelte';
 import Arrival from './introductions/Arrival.svelte';
 import AuthorMarginalia from './introductions/AuthorMarginalia.svelte';
+import LateArrivalStep from '../LateArrivalStep.svelte';
 import NamePeers from './introductions/NamePeers.svelte';
 import SeekPreRoll from './seek/PreRoll.svelte';
 import PreRollStep from './shared/PreRollStep.svelte';
@@ -23,6 +24,10 @@ beforeEach(() => {
 			getItem: (k: string) => entries.get(k) ?? null,
 			setItem: (k: string, v: string) => entries.set(k, v),
 			removeItem: (k: string) => entries.delete(k),
+			key: (i: number) => [...entries.keys()][i] ?? null,
+			get length() {
+				return entries.size;
+			},
 		},
 	});
 });
@@ -166,5 +171,34 @@ describe('the Seek Answers pre-roll', () => {
 
 	it('starts empty with no note', () => {
 		expect(preRoll(null)).toEqual(['', '']);
+	});
+});
+
+describe('a delayed newcomer', () => {
+	const step = (id: number, copy = false) =>
+		draw(LateArrivalStep, {
+			gameID: 1,
+			row: 6,
+			arrival: { id, name: 'Sir Oswin', player_id: 2, origin_plan_id: 9 },
+			plans: [],
+			players: [],
+			copy,
+		});
+
+	it('keeps what was typed through a reload, though the introduction is over, until the row is left', () => {
+		save('row:6:arrival:3:marginalia', 'Owes everyone');
+		const at = (currentRow: number) =>
+			pruneSaved({
+				owner: ME,
+				phase: 'main_event',
+				currentRow,
+				plans: [{ id: 9, status: 'resolved', plan_type: 'make_introductions' }],
+			});
+		at(6);
+		expect(step(3)).toContain('Owes everyone');
+		expect(step(4), 'the next newcomer on the row').not.toContain('Owes everyone');
+		expect(step(3, true), 'a watcher’s copy').not.toContain('Owes everyone');
+		at(7);
+		expect(step(3)).not.toContain('Owes everyone');
 	});
 });

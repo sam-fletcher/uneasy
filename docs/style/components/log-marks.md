@@ -72,7 +72,8 @@ asset's type icon, the one the asset pickers and the help already draw:
 `created` and `renamed` wear the asset's type (looked up from the asset the line
 names; a line whose asset the client does not hold keeps an empty slot, never a
 crest); `main_character` wears the peer icon, since a main character is always a
-peer; `refreshed` wears the die (`roll`), faint like every log mark, never orange.
+peer, and so do `arrival.scheduled` and `arrival.arrived` (a delayed newcomer, on the road or at
+court), since a newcomer is too; `refreshed` wears the die (`roll`), faint like every log mark, never orange.
 The icon inherits the slot's ink, not its own `--color-text`, so on an important
 line it takes the accent gold, like every mark in the slot.
 Propose Duel's finished "Stakes set" line wears the peer icon in the same slot,

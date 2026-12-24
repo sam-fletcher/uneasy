@@ -2,9 +2,8 @@
   The arrival form: the crossing from draft to asset. The name arrives pre-filled from the
   pre-roll, the marginalia blank; one peer at a time, in naming order.
 
-  It serves the make step ("add marginalia to each", the last arrival ends the plan) and,
-  with `delayed`, the peer who finally turns up on their rescheduled row (a synthetic plan
-  that carries one traveller). Mounted only for the actor with a peer owed.
+  It serves the make step ("add marginalia to each", the last arrival ends the plan). Mounted
+  only for the actor with a peer owed.
 -->
 <script lang="ts">
 	import { introductionsArrival, type Plan } from '#lib/api/index.js';
@@ -19,14 +18,11 @@
 		ctx,
 		plan,
 		scene,
-		delayed = false,
 		error = $bindable(''),
 	}: {
 		ctx: PlanContext;
 		plan: Plan;
 		scene: IntroductionsScene;
-		/** The delayed peer's arrival, not the make step's. */
-		delayed?: boolean;
 		/** The panel's error line (ResolvingCard draws it). */
 		error?: string;
 	} = $props();
@@ -72,26 +68,17 @@
 {#if arrivingDraft}
 	<div class="plan-form">
 		<!-- A make's peers have no pick to put the demand hand beside (they arrive by themselves), so it sits
-		     on the arrival step. A delayed newcomer's step has one too: the demand on the introduction still
-		     holds them (keptDemand). -->
+		     on the arrival step. -->
 		{#snippet prompt()}
 			<p class="ft-prompt">
-				<!-- The sentence is the owner's ruling for both arrivals (DECISIONS, "Assets: the
-			     creation form": the name comes from the pre-roll, so the sentence drops it). The
-			     count and the last-arrival note are the make step's; a delayed peer has neither. -->
+				<!-- The sentence is the owner's ruling (DECISIONS, "Assets: the creation form": the
+			     name comes from the pre-roll, so the sentence drops it). -->
 				Describe each newcomer — every one needs a marginalia.
-				{#if !delayed}
-					{#if scene.arrivalsOwed > 1}<span class="muted">({scene.arrivalsOwed} left)</span>{/if}
-					{#if scene.arrivalsOwed === 1}<span class="muted">The last arrival ends the plan.</span>{/if}
-				{/if}
+				{#if scene.arrivalsOwed > 1}<span class="muted">({scene.arrivalsOwed} left)</span>{/if}
+				{#if scene.arrivalsOwed === 1}<span class="muted">The last arrival ends the plan.</span>{/if}
 			</p>
 		{/snippet}
-		<DemandHandBeside
-			{plan}
-			plans={ctx.plans}
-			players={ctx.players}
-			gain={delayed ? 'make_introductions/mar/delayed' : 'make_introductions/make/peers_arrive'}
-		>
+		<DemandHandBeside {plan} plans={ctx.plans} players={ctx.players} gain="make_introductions/make/peers_arrive">
 			{@render prompt()}
 		</DemandHandBeside>
 		<AssetCreationForm
@@ -108,13 +95,7 @@
 				onclick={submitArrival}
 				disabled={arrivalBusy || !arrivalName.trim() || !arrivalMarginalia.value.trim()}
 			>
-				{arrivalBusy
-					? '…'
-					: delayed
-						? 'They arrive'
-						: scene.arrivalsOwed === 1
-							? 'They arrive — the plan resolves'
-							: 'They arrive'}
+				{arrivalBusy ? '…' : scene.arrivalsOwed === 1 ? 'They arrive — the plan resolves' : 'They arrive'}
 			</button>
 		</div>
 	</div>

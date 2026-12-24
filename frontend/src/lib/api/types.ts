@@ -60,6 +60,8 @@ export interface MyTable {
 	 *  plan's follow-scene included): the title says "Scene". Never true while a
 	 *  plan resolves. Decided server-side (titleScene), beside `plan_type`. */
 	title_scene?: boolean;
+	/** The delayed newcomer the row is held on, by name; "" or absent for none. */
+	title_arrival?: string;
 	/** The open Prologue round (1–3) while the choosing is under way, so the title reads
 	 *  "Prologue · Round 2"; 0 or absent otherwise. Decided server-side, from the claim counts. */
 	prologue_round?: number;
@@ -759,6 +761,21 @@ export interface RecordRow {
 	row_number: number;
 	entries: SceneEntry[];
 	plans: Plan[];
+	/** Newcomers Make Introductions delayed to this row, arrived or not. */
+	arrivals?: LateArrival[];
+}
+
+/** A newcomer Make Introductions' mar delayed to a later row. Not a plan. Mirrors dbgen.LateArrival. */
+export interface LateArrival {
+	id: number;
+	/** The introduction they were delayed on. */
+	origin_plan_id: number;
+	/** Whose newcomer they are, who describes them. */
+	player_id: number;
+	row_number: number;
+	name: string;
+	/** The asset they became; null until they arrive. */
+	asset_id: number | null;
 }
 
 export interface PresenceMember {

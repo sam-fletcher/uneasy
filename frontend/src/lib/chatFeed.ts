@@ -153,6 +153,9 @@ const CODE_MARK_OVERRIDES: Record<string, string> = {
 	// mark of its own, and the mark set is owner-approved and closed, so it takes the quotation
 	// marks of the scene family for now: a stopgap until the owner picks a shape.
 	'lobby.joined': 'scene',
+	// A newcomer Make Introductions delayed: a line about a peer, on the road or arrived.
+	'arrival.scheduled': 'asset',
+	'arrival.arrived': 'asset',
 };
 
 export function markForCode(code: string | null): string | null {
@@ -164,7 +167,7 @@ export function markForCode(code: string | null): string | null {
 // An asset line's mark is the asset's own type icon, the mark the app shows for
 // that asset everywhere else (owner ruling 2026-12-08, which retired the crest
 // that nothing else drew). `markForCode` says only that a line is about an asset;
-// this says which type. A main character is always a peer, so no lookup. A
+// this says which type. A main character and a delayed newcomer are always peers, so no lookup. A
 // created or renamed line names its asset in `system_data.asset_id`, found in the
 // client's asset list (which keeps destroyed assets). Any other line, or an asset
 // the list does not hold, gets null: the slot stays empty, never a crest.
@@ -172,7 +175,7 @@ export function assetTypeForLogPost(
 	post: { system_code: string | null; system_data: unknown },
 	assets: readonly Pick<Asset, 'id' | 'asset_type'>[],
 ): Asset['asset_type'] | null {
-	if (post.system_code === 'asset.main_character') return 'peer';
+	if (post.system_code === 'asset.main_character' || systemCodeFamily(post.system_code) === 'arrival') return 'peer';
 	if (post.system_code !== 'asset.created' && post.system_code !== 'asset.renamed') return null;
 	const data = post.system_data;
 	const id = data && typeof data === 'object' ? (data as Record<string, unknown>).asset_id : undefined;

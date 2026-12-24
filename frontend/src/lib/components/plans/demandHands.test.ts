@@ -7,6 +7,7 @@ import SpreadPropagandaPanel from './SpreadPropagandaPanel.svelte';
 import SpreadRumorsPanel from './SpreadRumorsPanel.svelte';
 import HostChoosing from './festivity/HostChoosing.svelte';
 import Arrival from './introductions/Arrival.svelte';
+import LateArrivalStep from '../LateArrivalStep.svelte';
 import ResolvePeer from './introductions/ResolvePeer.svelte';
 import RollPhase from './duel/RollPhase.svelte';
 import ThingsWeShare from './liaise/ThingsWeShare.svelte';
@@ -484,37 +485,28 @@ describe('Clandestinely Liaise, the gift', () => {
 	});
 });
 
-describe('Make Introductions, a delayed newcomer’s arrival', () => {
+describe('a delayed newcomer’s arrival', () => {
 	const ORIGIN = 8;
 	const origin = { id: ORIGIN, plan_type: 'make_introductions', status: 'resolved', preparer_id: SEAT.preparer };
-	const plan = {
-		id: PLAN_ID,
-		plan_type: 'make_introductions',
-		status: 'resolving',
-		preparer_id: SEAT.preparer,
-		resolution_data: JSON.stringify({ make_introductions: { delayed_arrival: true, original_plan_id: ORIGIN } }),
-	};
-	const plans = (keepAssets?: Seat) => [plan, origin, ...withDemand(ORIGIN, keepAssets ? { keepAssets } : {})];
-
-	it('opens the card of the demand on the introduction, which is the one with the draws', () => {
-		expect(demandHandFor(plan as never, plans() as never)).toEqual({ demanderID: SEAT.keeper, planID: ORIGIN });
-	});
-
-	it.each(SEATS)('carries the hand on the arrival step (seat %i)', (seat) => {
-		const out = render(Arrival as Component<any>, {
+	const arrive = (keepAssets?: Seat, copy = false) =>
+		render(LateArrivalStep as Component<any>, {
 			props: {
-				ctx: ctxFor(plan, seat, { demand: false, plans: plans(), ...watching(seat, SEAT.preparer) }),
-				plan,
-				scene: { arrivingDraft: { id: 'd1', name: 'Lady Vane' }, arrivalsOwed: 1 },
-				delayed: true,
+				gameID: 1,
+				row: 5,
+				arrival: { id: 3, name: 'Lady Vane', player_id: SEAT.preparer, origin_plan_id: ORIGIN },
+				plans: [origin, ...withDemand(ORIGIN, keepAssets ? { keepAssets } : {})],
+				players: PLAYERS,
+				copy,
 			},
-			context: new Map([[SECRET_COUNTS_KEY, null]]),
 		}).body;
-		expectBeside(out, [['make_introductions/mar/delayed', /Describe each newcomer/]]);
+
+	it.each([false, true])('carries the hand of the demand on the introduction (a watcher’s copy: %s)', (copy) => {
+		expectBeside(arrive(undefined, copy), [['make_introductions/mar/delayed', /Lady Vane reaches court at last/]]);
+		expect(handNames(arrive(undefined, copy))).toEqual([`About ${DEMANDER}'s demand`]);
 	});
 
-	it('has none when the preparer keeps the assets', () => {
-		expect(demandHandFor(plan as never, plans(SEAT.preparer) as never)).toBeNull();
+	it('has none when their player keeps the assets', () => {
+		expect(hands(arrive(SEAT.preparer))).toEqual([]);
 	});
 });
 
@@ -637,17 +629,10 @@ describe('Propose Duel, the claim', () => {
 	});
 });
 
-describe('the card a hand on a second plan opens', () => {
+describe('the card a hand in a second place opens', () => {
 	const ORIGIN = 8;
 	const FESTIVITY = 20;
 	const origin = { id: ORIGIN, plan_type: 'make_introductions', status: 'resolved', preparer_id: SEAT.preparer };
-	const arrival = {
-		id: PLAN_ID,
-		plan_type: 'make_introductions',
-		status: 'resolving',
-		preparer_id: SEAT.preparer,
-		resolution_data: JSON.stringify({ make_introductions: { delayed_arrival: true, original_plan_id: ORIGIN } }),
-	};
 	const duel = { id: PLAN_ID, plan_type: 'propose_duel', preparer_id: SEAT.preparer, target_player_id: SEAT.other };
 	const festivity = {
 		id: FESTIVITY,
@@ -658,10 +643,10 @@ describe('the card a hand on a second plan opens', () => {
 	};
 
 	/** The rows of the card the hand on `plan` opens, as `[clause, "N/A" or the holder]`. */
-	const card = (plan: { id: number }, plans: unknown[], claim?: 'make') => {
+	const card = (plan: { id: number }, plans: unknown[], claim?: 'make', handPlanID: number | null = plan.id) => {
 		const hand = demandHandFor(plan as never, plans as never, claim)!;
 		const demanded = (plans as { id: number }[]).find((p) => p.id === hand.planID)!;
-		const facts = demandLineFacts(demanded as never, plans as never, plan.id)!;
+		const facts = demandLineFacts(demanded as never, plans as never, handPlanID)!;
 		return facts.rows.map((r) => [r.clause, r.na ? 'N/A' : r.holderID]);
 	};
 	const onlyAssets = [
@@ -676,11 +661,7 @@ describe('the card a hand on a second plan opens', () => {
 	});
 
 	it('a delayed newcomer’s arrival: only the assets row is live', () => {
-		expect(card(arrival, [arrival, origin, ...withDemand(ORIGIN)])).toEqual(onlyAssets);
-	});
-
-	it('an arrival with its own demand keeps that demand’s rows', () => {
-		const rows = card(arrival, [arrival, origin, ...withDemand(ORIGIN), ...withDemand(PLAN_ID)]);
-		expect(rows).toContainEqual(['choices', SEAT.standIn]);
+		// The hand is on no plan's step (DemandHand's `secondPlace`).
+		expect(card(origin, [origin, ...withDemand(ORIGIN)], undefined, null)).toEqual(onlyAssets);
 	});
 });

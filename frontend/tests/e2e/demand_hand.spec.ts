@@ -375,7 +375,7 @@ test('when the preparer keeps the assets themself there is no hand beside any pi
 	}
 });
 
-// Make Introductions: a newcomer delayed on a mar arrives by a plan of their own, where only "keep
+// Make Introductions: a newcomer delayed on a mar arrives on a later row, in no plan, where only "keep
 // assets" follows bob's demand. The hand there opens a card that says so.
 test('the card on a delayed newcomer’s arrival: N/A for every draw but the assets', async ({ browser }) => {
 	const f = await H.seedMD({ target: 'make_introductions', power: [1, 0, 2] });
@@ -431,15 +431,13 @@ test('the card on a delayed newcomer’s arrival: N/A for every draw but the ass
 	await alice.getByRole('button', { name: 'Delayed', exact: true }).click();
 	await alice.getByRole('button', { name: 'Resolve peer' }).click();
 
-	let arrivalID = 0;
-	await expect
-		.poll(async () => {
-			const arrival = (await H.plansOf(f)).find((p) => String(p.resolution_data).includes('delayed_arrival'));
-			return (arrivalID = arrival?.id ?? 0);
-		})
-		.toBeGreaterThan(0);
-	await H.call(f.api.alice, 'post', '/api/dev/advance-row', { plan_id: arrivalID });
-	await f.api.alice.post(`/api/plans/${arrivalID}/resolve`);
+	const delayedTo = async () => {
+		const { rows: record } = await H.call(f.api.alice, 'get', `/api/tables/${f.gameID}/record`);
+		return (record as { row_number: number; arrivals: unknown[] }[]).find((r) => r.arrivals.length)?.row_number ?? 0;
+	};
+	await expect.poll(delayedTo).toBeGreaterThan(0);
+	await H.call(f.api.alice, 'post', '/api/dev/advance-row', { game_id: f.gameID, row: await delayedTo() });
+	await expect(alice.getByRole('button', { name: 'They arrive' })).toBeVisible();
 
 	expect(await rows(alice.locator('[data-gain="make_introductions/mar/delayed"] button'))).toEqual([
 		'Choices after the roll N/A',

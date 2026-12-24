@@ -19,6 +19,7 @@ import {
 } from '#lib/api/index.js';
 import type {
 	Game,
+	LateArrival,
 	Player,
 	PresenceMember,
 	ToneTopic,
@@ -746,7 +747,16 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			refreshPlan(ctx, plan_id);
 			break;
 		}
-		case EventTypes.PlanDelayedArrival:
+		case EventTypes.ArrivalScheduled:
+		case EventTypes.ArrivalArrived: {
+			const { arrival } = msg.payload as { arrival: LateArrival };
+			ctx.recordRows = ctx.recordRows.map((row) => {
+				if (row.row_number !== arrival.row_number) return row;
+				const others = (row.arrivals ?? []).filter((a) => a.id !== arrival.id);
+				return { ...row, arrivals: [...others, arrival].sort((a, b) => a.id - b.id) };
+			});
+			break;
+		}
 		case EventTypes.LiaisePhaseChanged:
 		case EventTypes.LiaiseChoicesRevealed:
 		case EventTypes.LiaiseKeepSecretSubmitted:

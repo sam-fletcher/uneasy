@@ -129,7 +129,7 @@ function leftBy(read: StepRead, view: HandOffView): Step | null {
 
 /** The step on screen, as far as telling whether it has gone: a plan's card, a turn scene, the war that
  *  holds the row (its cost of battle, or a claim on a side that surrendered: one panel), a plan's delay
- *  vote, the focus player's step 5. */
+ *  vote, a delayed newcomer, the focus player's step 5. */
 interface OnScreen {
 	card: number | null;
 	scene: number | null;
@@ -138,6 +138,8 @@ interface OnScreen {
 	/** Whether the row is held for a claim of a war. The row state names the claim and no war. */
 	claim: boolean;
 	vote: number | null;
+	/** The delayed newcomer the row is held on, by arrival: two can be due on one row. */
+	arrival: number | null;
 	afterScene: boolean;
 }
 
@@ -150,6 +152,7 @@ function onScreen(view: HandOffView): OnScreen | null {
 		war: row?.kind === 'await_battle_cost' ? (row.war_id ?? null) : null,
 		claim: row?.kind === 'await_surrender_claim' && row.claim_id != null,
 		vote: row?.kind === 'await_delay_reveal' ? (row.plan_id ?? null) : null,
+		arrival: row?.kind === 'await_late_arrival' ? (row.late_arrival?.id ?? null) : null,
 		afterScene: row?.kind === 'post_scene_action',
 	};
 }
@@ -171,6 +174,7 @@ function onScreen(view: HandOffView): OnScreen | null {
  *     `dropsClaims`.
  *   - a delay vote: the tiles go once the row has left it; while it still waits on someone (a face
  *     fewer owed) it is the same vote.
+ *   - a delayed newcomer: the form is theirs, so the next newcomer due on the row is a new step.
  *   - step 5: the focus player's preparation, and the watchers' copy of it, go when the row leaves it.
  */
 export function stepHasGone(before: HandOffView, after: HandOffView): boolean {
@@ -178,7 +182,16 @@ export function stepHasGone(before: HandOffView, after: HandOffView): boolean {
 	const now = onScreen(after);
 	if (!was) return false;
 	const warPanel = (s: OnScreen) => s.war != null || s.claim;
-	if (!now) return was.card != null || was.scene != null || warPanel(was) || was.vote != null || was.afterScene;
+	if (!now) {
+		return (
+			was.card != null ||
+			was.scene != null ||
+			warPanel(was) ||
+			was.vote != null ||
+			was.arrival != null ||
+			was.afterScene
+		);
+	}
 	return (
 		(was.card != null && was.card !== now.card) ||
 		(was.scene != null && was.scene !== now.scene) ||
@@ -186,6 +199,7 @@ export function stepHasGone(before: HandOffView, after: HandOffView): boolean {
 		(was.war != null && now.claim) ||
 		(was.war != null && now.war != null && was.war !== now.war) ||
 		(was.vote != null && was.vote !== now.vote) ||
+		(was.arrival != null && was.arrival !== now.arrival) ||
 		(was.afterScene && !now.afterScene)
 	);
 }

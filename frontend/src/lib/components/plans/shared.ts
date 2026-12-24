@@ -433,22 +433,15 @@ function festivityAwaiting(duel: Plan, allPlans: Plan[]): Plan | null {
 /**
  * The demand whose keep_assets winner receives what `plan` would give its preparer.
  * It is the demand against the plan itself, except where another plan set this one in
- * motion (RULINGS, Make Demands, "Keep-assets follows"):
- *  - a delayed Make Introductions arrival with no demand of its own asks the demand
- *    against the plan that sent the newcomer away;
- *  - a duel whose preparer is hosting the festivity it was fought at asks the
- *    festivity's (`pduelTaker`, handler/plan_propose_duel.go).
+ * motion (RULINGS, Make Demands, "Keep-assets follows"): a duel whose preparer is
+ * hosting the festivity it was fought at asks the festivity's (`pduelTaker`,
+ * handler/plan_propose_duel.go).
  * Only the recipient follows: the decider and the other two draws stay with `plan`.
  */
 function keeperDemand(plan: Plan, allPlans: Plan[]): Plan | null {
 	const festivity = festivityAwaiting(plan, allPlans);
 	if (festivity && festivity.preparer_id === plan.preparer_id) return activeDemandAgainst(festivity, allPlans);
-	const own = activeDemandAgainst(plan, allPlans);
-	if (own) return own;
-	const mi = parseResolutionData(plan).make_introductions;
-	if (!mi?.delayed_arrival) return null;
-	const origin = allPlans.find((p) => p.id === mi.original_plan_id);
-	return origin ? activeDemandAgainst(origin, allPlans) : null;
+	return activeDemandAgainst(plan, allPlans);
 }
 
 /**

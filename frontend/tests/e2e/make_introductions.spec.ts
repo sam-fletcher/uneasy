@@ -1,5 +1,14 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type Locator, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, expectWaitingOn, stepHeading, visitTable } from './helpers';
+import {
+	cleanupGameAfterEach,
+	expectHeading,
+	expectWaitingOn,
+	openPane,
+	reloadTable,
+	stepHeading,
+	visitTable,
+	tableTitle,
+} from './helpers';
 import { expectRollOpen } from './helpers/roll_open';
 import { E2E } from './baseUrl';
 import { playTurnScene } from './helpers/turn_scene';
@@ -690,27 +699,123 @@ test('mar: a broken journey arrives torn and a delayed peer is rescheduled', asy
 	await alice.getByRole('button', { name: 'Delayed', exact: true }).click();
 	await alice.getByRole('button', { name: 'Resolve peer' }).click();
 
-	// The journeyer is in alice's retinue with a torn mark; the delayed peer has
-	// not arrived but has a rescheduled arrival of their own.
+	// The journeyer is in alice's retinue with a torn mark; the delayed one has not
+	// arrived, and is on the record for a later row.
 	await expect.poll(async () => (await assetNamed(f, 'Lady Ashby'))?.owner_id).toBe(f.ids.alice);
 	const ashby = await assetNamed(f, 'Lady Ashby');
 	expect(marginaliaOf(ashby)).toContain('A herald of the old court.');
 	expect(ashby!.marginalia.some((m) => m.is_torn && m.text === 'Lamed by a fall on the road.')).toBeTruthy();
+	type Row = { row_number: number; arrivals: { asset_id: number | null }[] };
+	const due = async () =>
+		((await api(f.ctx.alice, 'get', `/api/tables/${f.gameID}/record`)).rows as Row[]).find((r) => r.arrivals.length);
 	// Polled: the "Delayed" request may still be in flight when the reads above have passed, since
 	// they are all true from the first fate.
-	await expect
-		.poll(
-			async () => {
-				const { plans } = await api(f.ctx.alice, 'get', `/api/tables/${f.gameID}/plans`);
-				return (plans as { id: number; resolution_data: string | null }[]).some(
-					(p) => p.id !== f.planID && (p.resolution_data ?? '').includes('delayed_arrival'),
-				);
-			},
-			{ message: 'no rescheduled arrival plan' },
-		)
-		.toBe(true);
+	await expect.poll(due, { message: 'the delayed newcomer is not on the record' }).toBeTruthy();
 	expect(await assetNamed(f, 'Sir Oswin')).toBeUndefined();
 	await expectNoGates(alice);
+
+	await tapArrivalLine(alice, 'Sir Oswin arrives', 'was delayed and will arrive on row');
+});
+
+/** Taps the delayed newcomer's line on the Public Record. The jump must land on the one log line that says
+ *  `landing`: the line it flashes, since one near it would be in view too. */
+async function tapArrivalLine(page: Page, line: string, landing: string) {
+	await page.evaluate(() => {
+		const w = window as unknown as { __flashed: string[] };
+		w.__flashed = [];
+		new MutationObserver((changes) => {
+			for (const { target } of changes) {
+				if (target instanceof Element && target.classList.contains('jump-pulse')) {
+					w.__flashed.push(target.textContent ?? '');
+				}
+			}
+		}).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+	});
+	await openPane(page, 'Public Record');
+	await page.getByRole('button', { name: new RegExp(`^${line}, by alice`) }).click();
+	const flashed = () => page.evaluate(() => (window as unknown as { __flashed: string[] }).__flashed.at(-1) ?? '');
+	await expect.poll(flashed).toContain(landing);
+	await expect(page.getByText(landing)).toBeInViewport();
+}
+
+test('a delayed newcomer: their row opens on them, and their player brings them to court', async ({ browser }) => {
+	const f = await setup(1);
+	const pages = await openPages(browser, f);
+	const { alice, bob } = pages;
+	await nameAndRoll(alice, ['Sir Oswin']);
+	await forceRoll(f, 'mar');
+	const [draft] = await draftsOf(f);
+	await api(f.ctx.alice, 'post', `/api/plans/${f.planID}/introductions-mar`, {
+		draft_id: draft.id,
+		outcome: 'delayed',
+	});
+	const table = `/api/tables/${f.gameID}`;
+	const plansBefore = (await api(f.ctx.alice, 'get', `${table}/plans`)).plans.length;
+	const { rows } = await api(f.ctx.alice, 'get', `${table}/record`);
+	const { row_number: row } = rows.find((r: { arrivals: unknown[] }) => r.arrivals.length);
+	await api(f.ctx.alice, 'post', '/api/dev/advance-row', { game_id: f.gameID, row });
+
+	// Alice's page, with a way to hand it a row state of the test's own.
+	let tell = (_msg: unknown) => {};
+	await alice.routeWebSocket(/\/ws\b/, (ws) => {
+		ws.connectToServer();
+		tell = (msg) => ws.send(JSON.stringify(msg));
+	});
+	await reloadTable(alice);
+	await expect(tableTitle(alice)).toHaveText(`Row ${row} · Sir Oswin arrives`);
+	const profile = await alice.context().newPage();
+	await profile.goto('/profile');
+	const onProfile = profile.locator(`a[href="/table/${f.gameID}"]`);
+	await expect(onProfile).toContainText(`Row ${row} · Sir Oswin arrives`);
+	await profile.close();
+
+	// Alice's to write, a copy for bob, and what she has typed outlives a reload and a refusal.
+	const text = alice.locator('.acf textarea').first();
+	const arrive = alice.getByRole('button', { name: 'They arrive' });
+	await text.fill('Road-worn but willing.');
+	await reloadTable(alice);
+	await expect(text).toHaveValue('Road-worn but willing.');
+	await reloadTable(bob);
+	await expect(bob.locator('.acf textarea').first()).toHaveValue('');
+	await expectWaitingOn(bob, ['alice'], 'bob');
+	await answerNextPost(alice, '/arrive', 409, 'not just now');
+	await arrive.click();
+	await expect(alice.getByText('not just now')).toBeVisible();
+	await expect(text).toHaveValue('Road-worn but willing.');
+
+	// A second newcomer due on the row is a step of its own: nothing of the first one's stays on it. One
+	// introduction delays one, so the second is stood in for, and then the real one put back.
+	const { row_state: real } = await api(f.ctx.alice, 'get', `${table}/state`);
+	const next = { ...real.late_arrival, id: real.late_arrival.id + 100_000, name: 'Lady Vane' };
+	tell({ type: 'row_state.changed', payload: { row_state: { ...real, late_arrival: next } } });
+	await expect(alice.locator('.acf-fixed-name')).toHaveText('Lady Vane');
+	await expect(alice.getByText('not just now')).toHaveCount(0);
+	await expect(text).toHaveValue('');
+	tell({ type: 'row_state.changed', payload: { row_state: real } });
+	await expect(alice.locator('.acf-fixed-name')).toHaveText('Sir Oswin');
+	await expect(text).toHaveValue('Road-worn but willing.');
+
+	// Two taps before the page can redraw send one request, and only an answered one lets the words go.
+	let sent = 0;
+	await alice.route('**/api/late-arrivals/*/arrive', async (route) => {
+		sent++;
+		await new Promise((r) => setTimeout(r, 300));
+		await route.continue();
+	});
+	await arrive.evaluate((el: HTMLElement) => {
+		el.click();
+		el.click();
+	});
+	await expect.poll(async () => (await assetNamed(f, 'Sir Oswin'))?.owner_id).toBe(f.ids.alice);
+	expect(sent).toBe(1);
+	expect(marginaliaOf(await assetNamed(f, 'Sir Oswin'))).toEqual(['Road-worn but willing.']);
+	const saved = () => alice.evaluate(() => Object.keys(localStorage).filter((k) => k.includes(':arrival:')));
+	await expect.poll(saved).toEqual([]);
+
+	// The row goes on, with no plan made of them.
+	await expect(bob.getByRole('button', { name: 'They arrive' })).toHaveCount(0);
+	expect((await api(f.ctx.alice, 'get', `${table}/plans`)).plans).toHaveLength(plansBefore);
+	await tapArrivalLine(alice, 'Sir Oswin arrived', 'finally arrived at court.');
 });
 
 // The dice apply a make/mar server-side (applyAutoChoiceOnRoll); the save is

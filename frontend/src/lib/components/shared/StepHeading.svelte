@@ -50,6 +50,7 @@
 	import { headingName, type DemandedFrom, type StepHeading } from '#lib/stepHeading.js';
 	import DemandHandMark from '#lib/components/shared/DemandHandMark.svelte';
 	import DemandHandButton from '#lib/components/shared/DemandHandButton.svelte';
+	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import LedgerTurn from '#lib/components/shared/LedgerTurn.svelte';
 
@@ -111,7 +112,10 @@
 					</span>{/if}{@render connector()}
 			</span>{/if}{/each}{/snippet}
 
-{#snippet labelWords(label: string)}{label}{/snippet}
+{#snippet labelWords({ label, labelAsset }: StepHeading)}{#if labelAsset && label.endsWith(labelAsset)}{label.slice(
+			0,
+			-labelAsset.length,
+		)}<AssetName name={labelAsset} />{:else}{label}{/if}{/snippet}
 
 {#if heading}
 	<!-- With a hand button inside it, the heading's name is given as its words alone, or a screen reader
@@ -138,7 +142,7 @@
 			</span>{/if}{#if heading.label}{#if !heading.alone || heading.whileYouWait}<span class="sr-only">
 					{'. '}
 				</span>{/if}<span class="step-label">
-				<LedgerTurn value={heading.label} words={heading.label} children={labelWords} />
+				<LedgerTurn value={heading} words={heading.label} children={labelWords} />
 			</span>{/if}
 	</h2>
 {/if}
