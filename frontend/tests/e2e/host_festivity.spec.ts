@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, stepHeading } from './helpers';
+import { cleanupGameAfterEach, openPane, reloadTable, stepHeading } from './helpers';
 import { expectRollOpen } from './helpers/roll_open';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
 import {
@@ -602,6 +602,40 @@ test("a duel the festivity spawns does not show the festivity guest's roll befor
 	await expect(carol.getByText('The stakes', { exact: false }).first()).toBeVisible();
 	await expect(carol.getByText(/Rolled\s+(MAR|MAKE)/i)).toHaveCount(0);
 	await expect(carol.locator('.die-tile')).toHaveCount(0);
+});
+
+test('a festivity duel: the Public Record line for it opens the duel’s "is resolving" post, which is in the log', async ({
+	browser,
+}) => {
+	const { g, planID } = await newFestivity(browser);
+	const { alice, carol } = await openPages(g, ['alice', 'carol']);
+
+	// The duel starts resolving the moment carol accepts; it never waits in pending, so its
+	// record line can only jump to the plan.resolving post the accept writes.
+	await rollAndChoose(g, 'carol', planID, 'mar', { choice: 'accept_duels' });
+	const challenge = await act(g, 'alice', planID, 'host-choice', {
+		choice: 'challenge_duel',
+		target_player_id: g.ids.carol,
+		duel_type: 'arms',
+		preparation_notes: 'The orchard gate.',
+	});
+	expect(challenge.ok(), await challenge.text()).toBeTruthy();
+	await carol.getByRole('button', { name: 'Accept challenge' }).click();
+	await expect.poll(async () => (await festivity(g, planID)).pending_duel_plan_id ?? null).not.toBeNull();
+
+	// The record was drawn before the duel existed, so reload it to see the duel's line.
+	await reloadTable(alice);
+	await openPane(alice, 'Public Record');
+	await alice
+		.locator('[data-pane="record"]')
+		.getByRole('button', { name: /^Propose Duel by alice/ })
+		.click();
+	// The resolving post opens the duel's card in the chat: its header is the post the jump lands on.
+	await expect(
+		alice
+			.locator('[data-pane="chat"] .feed')
+			.getByRole('button', { name: /^Propose Duel alice, Resolving|^Propose Duel alice Resolving/ }),
+	).toBeVisible();
 });
 
 test('mars the host settles herself: break_self tears her main character; a fallen-out peer rejoins broken at the end', async ({

@@ -685,6 +685,11 @@ func applyCoOpt(
 	spLog(ctx, deps, plan, model.SeverityImportant,
 		fmt.Sprintf("%s was the top interferer and may now spread propaganda of their own, or decline.",
 			playerDisplayName(ctx, deps.Q, topPlayerID)))
+	// The counter starts here, not through PlanResolution, so it posts its own
+	// "is resolving" line after the line above: the Public Record's tap for it
+	// jumps to that post. It was never prepared, so it gets no "prepared" line.
+	recursivePlan.Status = model.PlanResolving
+	EmitPlanResolving(ctx, deps.Q, deps.Manager, recursivePlan)
 
 	return nil
 }

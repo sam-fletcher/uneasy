@@ -816,6 +816,10 @@ func hfRespondChallengeInTx(ctx context.Context, tx *hfTx, playerID int64, accep
 	}); err != nil {
 		return hfChallengeResponse{}, fmt.Errorf("could not resolve nested duel: %w", err)
 	}
+	// The duel starts here, not through PlanResolution, so it posts its own
+	// "is resolving" line: the Public Record's tap for it jumps to that post.
+	duelPlan.Status = model.PlanResolving
+	EmitPlanResolving(ctx, q, tx.deps.Manager, duelPlan)
 	if h, ok := GetHandler(model.PlanProposeDuel); ok {
 		refreshed, _ := q.GetPlanByID(ctx, duelPlan.ID)
 		if _, err := h.OnResolve(ctx, tx.deps, &refreshed); err != nil {

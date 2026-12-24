@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, stepHeading, visitTable } from './helpers';
+import { cleanupGameAfterEach, expectHeading, openPane, reloadTable, stepHeading, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import { expectRollOpen } from './helpers/roll_open';
 
@@ -639,4 +639,30 @@ test('counter-propaganda: the interferer may decline, and it is logged', async (
 	const posts = JSON.stringify(await (await alice.ctx.request.get(`/api/tables/${t.gameID}/posts`)).json());
 	expect(posts).toContain('declined to spread propaganda of their own');
 	await expect(bob.page.getByText('Answer with propaganda of your own')).toHaveCount(0);
+});
+
+test('counter-propaganda: its Public Record line opens its "is resolving" post, while it resolves and after it is resolved', async ({
+	browser,
+}) => {
+	const t = await setUp(browser);
+	await openTables(t);
+	const childID = await marWithBobInterfering(t, ['counter_prop']);
+	const { alice, bob } = t;
+	await expect(bob.page.getByText('Answer with propaganda of your own')).toBeVisible({ timeout: 10_000 });
+
+	// The counter was never prepared, so its only record-line target is the resolving post.
+	// The record was drawn before the counter existed, so reload it to see the counter's line.
+	const feed = alice.page.locator('[data-pane="chat"] .feed');
+	const counterLine = () =>
+		alice.page.locator('[data-pane="record"]').getByRole('button', { name: /^Spread Propaganda by bob/ });
+	await reloadTable(alice.page);
+	await openPane(alice.page, 'Public Record');
+	await counterLine().click();
+	await expect(feed.getByText('Spread Propaganda is resolving.')).toBeVisible();
+
+	await bob.page.getByRole('button', { name: 'Decline: spread nothing' }).click();
+	await expect.poll(() => planStatus(alice.ctx.request, childID), { timeout: 10_000 }).toBe('resolved');
+	await openPane(alice.page, 'Public Record');
+	await counterLine().click();
+	await expect(feed.getByText('Spread Propaganda is resolving.')).toBeVisible();
 });
