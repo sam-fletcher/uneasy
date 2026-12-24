@@ -10,6 +10,7 @@ import {
 	systemCodeFamily,
 	markForCode,
 	assetTypeForLogPost,
+	joinedPlayerID,
 	planOutcomeOf,
 	parseSceneStartedData,
 	sceneRecordLine,
@@ -1099,10 +1100,10 @@ describe('markForCode', () => {
 		expect(markForCode('prologue.round_ended')).toBe('ranking');
 	});
 
-	it('gives a join line a mark, since an unmarked family draws nothing', () => {
-		// The lobby family has no LogMark of its own, and an unknown family renders as a blank:
-		// the join line must map to a real mark, not fall through to `lobby`.
-		expect(markForCode('lobby.joined')).toBe('scene');
+	it("gives a join line the joiner's own shape, not a family mark", () => {
+		// The panel draws PlayerShape for it (owner, 2026-12-24), for the player the post names;
+		// LogMark has no lobby or player family.
+		expect(markForCode('lobby.joined')).toBe('player');
 	});
 
 	it("gives a claim's ANY line the no-asset dash, not a family mark", () => {
@@ -1162,6 +1163,22 @@ describe('markForCode', () => {
 		// crossed swords. Only the refresh code is routed to the die.
 		expect(markForCode('asset.refreshed')).toBe('roll');
 		expect(markForCode('asset.leveraged')).toBe('seize');
+	});
+});
+
+describe('joinedPlayerID', () => {
+	const line = (system_code: string, system_data: unknown) => ({ system_code, system_data });
+
+	it('reads who joined from a join line, and no other line', () => {
+		expect(joinedPlayerID(line('lobby.joined', { player_id: 7 }))).toBe(7);
+		// Other lines carry a player_id too: it is not theirs to wear as a shape.
+		expect(joinedPlayerID(line('prologue.slot_any', { player_id: 7 }))).toBeNull();
+	});
+
+	it('gives nothing for a join line that names no usable player', () => {
+		expect(joinedPlayerID(line('lobby.joined', null))).toBeNull();
+		expect(joinedPlayerID(line('lobby.joined', {}))).toBeNull();
+		expect(joinedPlayerID(line('lobby.joined', { player_id: '7' }))).toBeNull();
 	});
 });
 

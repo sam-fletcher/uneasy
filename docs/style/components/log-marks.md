@@ -40,11 +40,8 @@ wrap to two lines).
 
 **The rules the set follows** — owner-approved 2026-07-22, don't re-litigate:
 
-1. One mark per family, every family. No bullet fallback. (The `asset` family
-   draws no `LogMark`: its routine lines wear the asset's own type icon, rule 5's
-   one exception. A claim's "gained a rank on ANY track" line is the same kind of exception: it
-   wears `NoAssetGlyph`, the dash for a slot with no asset, drawn by the
-   panel; `markForCode` says `no_asset`. Owner ruling 2026-12-09.)
+1. One mark per family, every family. No bullet fallback. (Rule 5's three borrowed
+   marks are not `LogMark` drawings: the panel draws each one itself.)
 2. The mark never encodes outcome, severity or magnitude. Severity is the
    gold rule, identity is the player's colour, objects are italic; the mark is
    only the *noun* — which part of the game the line belongs to.
@@ -58,12 +55,17 @@ wrap to two lines).
    profile card's unread chip) has no `system_code`, is never reached via
    `markForCode`, and is requested by name — it lives here so "where do the
    marks live" has one answer. A new mark still needs owner sign-off; this
-   one got it 2026-07-25. **The one borrowed mark that is not drawn here** is
-   the asset line's: it wears `AssetTypeIcon`, the app's own mark for an asset
-   wherever one is drawn (owner ruling 2026-12-08, which retired the crest that
-   nothing else drew). The set keeps no `asset` drawing. Check the set before
-   drawing: `scene` is a pair of quotation marks and `rumor` is two offset
-   bubbles, so the speech-shaped corner of the set is crowded.
+   one got it 2026-07-25. **Three borrowed marks are not drawn here.** Each is
+   what the app already shows for that thing, so the set keeps no drawing of its own:
+   - an asset's routine lines wear its type icon, `AssetTypeIcon` (owner ruling
+     2026-12-08, which retired the crest that nothing else drew; "Asset lines", below);
+   - a claim's "gained no other asset" line wears `NoAssetGlyph`, the dash for a slot
+     with no asset (owner ruling 2026-12-09; `markForCode` says `no_asset`);
+   - a join line wears the joiner's `PlayerShape` (owner, 2026-12-24; "Join lines",
+     below).
+
+   Check the set before drawing: `scene` is a pair of quotation marks and `rumor`
+   is two offset bubbles, so the speech-shaped corner of the set is crowded.
 6. **Detail goes where there's room for it.** `chat` and `rumor` swapped
    shapes on 2026-07-25 for this reason. `rumor` renders in one place, the
    log slot, always at 16px, so it can afford the two-bubble shape — which
@@ -72,6 +74,16 @@ wrap to two lines).
    that goes below 16px *and* it sits on the app's highest-traffic surface,
    so it holds the simplest shape in the set. Before assigning a shape, check
    the smallest size its slot will ever render at.
+
+**Join lines.** A join line ("bob joined the table") is about a player, so its mark is the joiner's
+own shape in their colour (`PlayerShape`, owner 2026-12-24; why in [Visual language: why](../../decisions/visual-language-why.md)).
+`markForCode` says `player`, the post's `system_data.player_id` says who (`joinedPlayerID` in
+`chatFeed.ts`), and the panel draws it: 12px, centred in the 16px slot. 12px is the builder's
+choice, not ruled on by the owner, whose ruling that marks are 16px was made about the drawn
+marks: it is the size the shape has beside every name, and the outlines are solid and nearly fill
+their box, so at 16px one would look much heavier than the stroked marks around it. The shape
+is read from the roster as it is now, so lines written before follow a player's look. A player
+the roster lacks leaves the slot empty, as an asset line does.
 
 **Asset lines.** An asset line's noun is the asset itself, so its mark is the
 asset's type icon, the one the asset pickers and the help already draw:
