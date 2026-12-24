@@ -39,8 +39,10 @@ export interface DemandLineFacts {
 	demanderClauses: DemandClause[];
 }
 
-/** The line's facts for `plan`, or null when no demand has been made against it or the draft is not finished. */
-export function demandLineFacts(plan: Plan, plans: Plan[]): DemandLineFacts | null {
+/** The line's facts for `plan`, or null when no demand has been made against it or the draft is not finished.
+ *  `handPlanID` is for a hand's card: when the hand sits on another plan than the demanded one (a
+ *  festival duel, a delayed newcomer), only keep-assets reaches it, so the other draws do nothing there. */
+export function demandLineFacts(plan: Plan, plans: Plan[], handPlanID = plan.id): DemandLineFacts | null {
 	const demand = activeDemandAgainst(plan, plans);
 	if (!demand) return null;
 	const winners = demandWinnersFromPlan(demand);
@@ -52,7 +54,9 @@ export function demandLineFacts(plan: Plan, plans: Plan[]): DemandLineFacts | nu
 			clause: r.clause,
 			label: r.label,
 			holderID,
-			na: demandOptionInertReason(r.option, plan.plan_type) != null,
+			na:
+				(handPlanID !== plan.id && r.option !== 'keep_assets') ||
+				demandOptionInertReason(r.option, plan.plan_type) != null,
 		});
 	}
 	const demanderID = demand.preparer_id;

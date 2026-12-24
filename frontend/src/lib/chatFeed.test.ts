@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ChatPost } from '#lib/api/index.js';
+import type { ChatPost, PostWindow } from '#lib/api/index.js';
 import { ApiError } from '#lib/api/client.js';
 import { SEVERITY } from '#lib/severity.js';
 import {
@@ -29,6 +29,8 @@ import {
 	rewindMarkerTo,
 	holdOwnPost,
 	postsToDraw,
+	isNewerCopy,
+	deleteOwnPost,
 	type ChatFeedContext,
 	type FeedItem,
 } from './chatFeed';
@@ -38,9 +40,10 @@ vi.mock('#lib/api/index.js', () => ({
 	getPostAnchor: vi.fn(),
 	updateReadMarker: vi.fn(),
 	rewindReadMarker: vi.fn(),
+	deletePlayerPost: vi.fn(),
 }));
 
-import { listGamePosts, getPostAnchor, updateReadMarker, rewindReadMarker } from '#lib/api/index.js';
+import { listGamePosts, getPostAnchor, updateReadMarker, rewindReadMarker, deletePlayerPost } from '#lib/api/index.js';
 
 function makePost(over: Partial<ChatPost> = {}): ChatPost {
 	return {
@@ -1300,15 +1303,49 @@ describe('reconnectResync', () => {
 		});
 		const ctx = makeCtx({ posts: [makePost({ id: 5 })], lastReadPostID: 2 });
 		await reconnectResync(ctx);
-		expect(listGamePosts).toHaveBeenCalledWith(1, { afterID: 5, editedSince: '1970-01-01T00:00:00Z', editedFrom: 5 });
+		expect(listGamePosts).toHaveBeenCalledWith(1, { afterID: 5, editedSince: '1970-01-01T00:00:00Z', editedFrom: 0 });
 		expect(ctx.posts.map((p) => p.id)).toEqual([5, 6]);
 		expect(ctx.lastReadPostID).toBe(5); // took the max
 	});
 
-	it('does nothing in history mode', async () => {
+	it('in history mode changes what it holds, appends nothing and keeps the sync time', async () => {
+		vi.mocked(listGamePosts).mockResolvedValue({
+			posts: [makePost({ id: 6 })],
+			edited_posts: [makePost({ id: 5, body: 'reworded', edited_at: '2026-12-23T10:00:00Z' })],
+			has_more_before: false,
+			has_more_after: true,
+			last_read_post_id: 9,
+			server_time: '2026-12-23T11:00:00Z',
+		});
+		const ctx = makeCtx({ mode: 'history', posts: [makePost({ id: 5 })], syncedAt: '2026-12-23T09:00:00Z' });
+		await reconnectResync(ctx);
+		expect(ctx.posts.map((p) => [p.id, p.body])).toEqual([[5, 'reworded']]);
+		expect(ctx.syncedAt).toBe('2026-12-23T09:00:00Z');
+		expect(ctx.mode).toBe('history');
+	});
+
+	it('reads a history slice again when the changes are cut short, and stays in history', async () => {
+		vi.mocked(listGamePosts)
+			.mockResolvedValueOnce({
+				posts: [],
+				edited_posts: [],
+				edited_has_more: true,
+				has_more_before: false,
+				has_more_after: false,
+				last_read_post_id: 0,
+			})
+			.mockResolvedValueOnce({
+				posts: [makePost({ id: 5, body: 'fresh', edited_at: '2026-12-23T10:00:00Z' })],
+				has_more_before: true,
+				has_more_after: true,
+				last_read_post_id: 0,
+			});
 		const ctx = makeCtx({ mode: 'history', posts: [makePost({ id: 5 })] });
 		await reconnectResync(ctx);
-		expect(listGamePosts).not.toHaveBeenCalled();
+		expect(listGamePosts).toHaveBeenNthCalledWith(2, 1, { aroundID: 5, limit: 200 });
+		expect(ctx.mode).toBe('history');
+		expect(ctx.posts.map((p) => p.body)).toEqual(['fresh']);
+		expect(ctx.hasMoreAfter).toBe(true);
 	});
 
 	it('re-windows instead of merging when the catch-up was truncated', async () => {
@@ -1332,7 +1369,7 @@ describe('reconnectResync', () => {
 		expect(listGamePosts).toHaveBeenNthCalledWith(1, 1, {
 			afterID: 5,
 			editedSince: '1970-01-01T00:00:00Z',
-			editedFrom: 5,
+			editedFrom: 0,
 		});
 		expect(listGamePosts).toHaveBeenNthCalledWith(2, 1);
 		// Window replaced wholesale — no hole between 7 and 900.
@@ -1354,11 +1391,11 @@ describe('reconnectResync: edits made while offline', () => {
 		...over,
 	});
 
-	it('asks for edits since the last sync, over the window it holds', async () => {
+	it('asks for edits since the last sync, over everything up to the window', async () => {
 		vi.mocked(listGamePosts).mockResolvedValue(reply({ server_time: T1 }));
 		const ctx = makeCtx({ posts: [makePost({ id: 3 }), makePost({ id: 9 })], syncedAt: T0 });
 		await reconnectResync(ctx);
-		expect(listGamePosts).toHaveBeenCalledWith(1, { afterID: 9, editedSince: T0, editedFrom: 3 });
+		expect(listGamePosts).toHaveBeenCalledWith(1, { afterID: 9, editedSince: T0, editedFrom: 0 });
 		expect(ctx.syncedAt).toBe(T1);
 	});
 
@@ -2050,5 +2087,162 @@ describe('the poster’s own post, beside the list', () => {
 		const ctx = makeCtx({ posts: [makePost({ id: 5 }), mine(6)] });
 		holdOwnPost(ctx, mine(6));
 		expect(ctx.ownPosts).toEqual([]);
+	});
+});
+
+// A deleted message never comes back, whatever order things arrive in (owner, 2026-12-23).
+describe('deleted messages', () => {
+	const live = (over: Partial<ChatPost> = {}) => makePost({ id: 4, body: 'the words', author_id: 1, ...over });
+	const gone = (over: Partial<ChatPost> = {}) =>
+		live({ body: '', deleted_at: '2026-12-23T10:00:00Z', edited_at: '2026-12-23T10:00:00Z', ...over });
+	// Stamped later than the delete, as an edit whose transaction began after it can be.
+	const edited = live({ body: 'reworded', edited_at: '2026-12-23T10:00:01Z' });
+	const bodies = (ctx: ChatFeedContext) => ctx.posts.map((p) => p.body);
+	const page = (posts: ChatPost[], over: Partial<PostWindow> = {}): PostWindow => ({
+		posts,
+		has_more_before: false,
+		has_more_after: false,
+		last_read_post_id: 0,
+		...over,
+	});
+
+	it('beats a copy with a later stamp', () => {
+		expect(isNewerCopy(gone(), edited)).toBe(true);
+		expect(isNewerCopy(edited, gone())).toBe(false);
+	});
+
+	it('is not undone by an edit whose event arrives after it', () => {
+		const ctx = makeCtx({ posts: [live()] });
+		replacePost(ctx, gone());
+		replacePost(ctx, edited);
+		expect(bodies(ctx)).toEqual(['']);
+	});
+
+	it('is not undone by its own "created" arriving after it', () => {
+		const ctx = makeCtx({ posts: [] });
+		replacePost(ctx, gone());
+		appendLivePost(ctx, live());
+		expect(bodies(ctx)).toEqual(['']);
+	});
+
+	it('is not brought back by an older page read before the delete', async () => {
+		vi.mocked(listGamePosts).mockResolvedValue(page([live()]));
+		const ctx = makeCtx({ posts: [makePost({ id: 9 })], hasMoreBefore: true });
+		replacePost(ctx, gone()); // the event, for a post not held
+		await fetchOlderPage(ctx);
+		expect(bodies(ctx)).toEqual(['', makePost({ id: 9 }).body]);
+	});
+
+	it('is not brought back by a jump read before the delete', async () => {
+		vi.mocked(listGamePosts).mockResolvedValue(page([live()]));
+		const ctx = makeCtx({ posts: [makePost({ id: 9 })] });
+		replacePost(ctx, gone());
+		await enterHistoryMode(ctx, 4);
+		expect(bodies(ctx)).toEqual(['']);
+	});
+
+	it("takes the words out of the poster's own copy, held beside the list", () => {
+		const ctx = makeCtx({ posts: [] });
+		holdOwnPost(ctx, live());
+		replacePost(ctx, gone());
+		expect(ctx.ownPosts.map((p) => p.body)).toEqual(['']);
+		const late = makeCtx({ posts: [] });
+		replacePost(late, gone());
+		holdOwnPost(late, live()); // the Send's answer, read before the delete
+		expect(late.ownPosts.map((p) => p.body)).toEqual(['']);
+	});
+
+	it('is remembered from a catch-up, held or not, when the event was lost', async () => {
+		vi.mocked(listGamePosts).mockResolvedValueOnce(page([], { edited_posts: [gone()] }));
+		const ctx = makeCtx({ posts: [makePost({ id: 9 })], hasMoreBefore: true });
+		await reconnectResync(ctx);
+		vi.mocked(listGamePosts).mockResolvedValueOnce(page([live()])); // read before the delete
+		await fetchOlderPage(ctx);
+		expect(bodies(ctx)).toEqual(['', makePost({ id: 9 }).body]);
+	});
+
+	it('is not brought back by a "Return to now" read before the delete', async () => {
+		let answer!: (w: PostWindow) => void;
+		vi.mocked(listGamePosts).mockReturnValue(new Promise((done) => (answer = done)));
+		const ctx = makeCtx({ posts: [makePost({ id: 1 })], mode: 'history' });
+		const back = returnToNow(ctx);
+		replacePost(ctx, gone()); // the event, for a post the slice doesn't hold
+		answer(page([live()]));
+		await back;
+		expect(bodies(ctx)).toEqual(['']);
+	});
+
+	it('is not appended by a catch-up read before the delete', async () => {
+		let answer!: (w: PostWindow) => void;
+		vi.mocked(listGamePosts).mockReturnValue(new Promise((done) => (answer = done)));
+		const ctx = makeCtx({ posts: [makePost({ id: 3 })] });
+		const sync = reconnectResync(ctx);
+		replacePost(ctx, gone()); // the event, for a post new to this window
+		answer(page([live()]));
+		await sync;
+		expect(bodies(ctx)).toEqual([makePost().body, '']);
+	});
+
+	it('leaves alone a window returned to while a history slice was being read again', async () => {
+		const out: ((w: PostWindow) => void)[] = [];
+		vi.mocked(listGamePosts).mockImplementation(() => new Promise((done) => out.push(done)));
+		const slice = [makePost({ id: 2 }), makePost({ id: 3 })];
+		const ctx = makeCtx({ posts: slice, mode: 'history' });
+		const sync = reconnectResync(ctx);
+		out[0](page([], { edited_has_more: true }));
+		await vi.waitFor(() => expect(out).toHaveLength(2));
+		const back = returnToNow(ctx);
+		out[2](page([makePost({ id: 9 })]));
+		await back;
+		out[1](page(slice, { has_more_after: true }));
+		await sync;
+		expect(ctx.posts.map((p) => p.id)).toEqual([9]);
+		expect(ctx.hasMoreAfter).toBe(false);
+	});
+
+	it('is deleted once however often it is tapped, its own echo arriving between', async () => {
+		let answer!: (v: { post: ChatPost }) => void;
+		vi.mocked(deletePlayerPost).mockReturnValue(new Promise((done) => (answer = done)));
+		const ctx = makeCtx({ posts: [live()] });
+		const first = deleteOwnPost(ctx, 4);
+		replacePost(ctx, gone()); // the socket, before the answer
+		expect(await deleteOwnPost(ctx, 4)).toBe(false);
+		expect(deletePlayerPost).toHaveBeenCalledTimes(1);
+		answer({ post: gone() });
+		expect(await first).toBe(true);
+		expect(bodies(ctx)).toEqual(['']);
+	});
+
+	it('can be tapped again once a refused delete has answered', async () => {
+		vi.mocked(deletePlayerPost).mockRejectedValueOnce(new Error('A new row has started'));
+		const ctx = makeCtx({ posts: [live()] });
+		await expect(deleteOwnPost(ctx, 4)).rejects.toThrow('A new row has started');
+		vi.mocked(deletePlayerPost).mockResolvedValueOnce({ post: gone() });
+		expect(await deleteOwnPost(ctx, 4)).toBe(true);
+		expect(bodies(ctx)).toEqual(['']);
+	});
+
+	it('is not news', () => {
+		expect(isUnreadPost(gone({ author_id: 2 }), 0, 1)).toBe(false);
+		expect(isUnreadPost(live({ author_id: 2 }), 0, 1)).toBe(true);
+	});
+
+	it("ends the run before it, starts none, and isn't counted in its scene", () => {
+		const said = (id: number, over: Partial<ChatPost> = {}) =>
+			makePost({ id, author_id: 2, scene_id: 7, created_at: `2026-12-23T10:00:0${id}Z`, ...over });
+		const items = buildFeedItems([said(1), said(2, { deleted_at: '2026-12-23T10:05:00Z' }), said(3), said(4)], {
+			unreadAfterID: 0,
+			currentPlayerID: 1,
+		});
+		const scene = items.find((i) => i.kind === 'scene-group');
+		if (scene?.kind !== 'scene-group') throw new Error('no scene');
+		const runs = scene.items.flatMap((i) => (i.kind === 'post' ? [[i.post.id, i.continuesSpeaker]] : []));
+		expect(runs).toEqual([
+			[1, false],
+			[2, false],
+			[3, false],
+			[4, true],
+		]);
+		expect(scene.messageCount).toBe(3);
 	});
 });

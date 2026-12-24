@@ -395,7 +395,8 @@ export function heldRollDecisions(plan: Plan, allPlans: Plan[], viewerID: number
  *    preparer alone strands a winner-driven plan.
  *  - `recipientID` — who receives what the plan would give its preparer (a peer, an
  *    artifact, a resource, a gift, stakes): the keep_assets winner, else the preparer.
- *    Mirrors `AssetRecipientForPlan` (handler/demands.go).
+ *    Mirrors `AssetRecipientForPlan` (handler/demands.go), which also asks the demand
+ *    against the plan that set this one in motion (`keeperDemand`).
  *
  * The two are different players whenever the demand split them, and either may be the
  * preparer. So a line that names who acts must not say "you" to a stand-in for the
@@ -409,10 +410,75 @@ export function heldRollDecisions(plan: Plan, allPlans: Plan[], viewerID: number
 export function planActors(plan: Plan, allPlans: Plan[]): { deciderID: number; recipientID: number } {
 	const demand = activeDemandAgainst(plan, allPlans);
 	const winners = demand ? demandWinnersFromPlan(demand) : {};
+	const kept = keeperDemand(plan, allPlans);
 	return {
 		deciderID: winners.perform_steps || plan.preparer_id,
-		recipientID: winners.keep_assets || plan.preparer_id,
+		recipientID: (kept && demandWinnersFromPlan(kept).keep_assets) || plan.preparer_id,
 	};
+}
+
+/** The Host Festivity paused on `duel`, or null for a duel prepared in the ordinary way.
+ *  Mirrors `hfFestivityAwaitingDuel` (handler/plan_host_festivity_availability.go). */
+function festivityAwaiting(duel: Plan, allPlans: Plan[]): Plan | null {
+	if (duel.plan_type !== 'propose_duel') return null;
+	return (
+		allPlans.find(
+			(p) =>
+				p.plan_type === 'host_festivity' &&
+				p.status === 'resolving' &&
+				parseResolutionData(p).festivity?.pending_duel_plan_id === duel.id,
+		) ?? null
+	);
+}
+
+/**
+ * The demand whose keep_assets winner receives what `plan` would give its preparer.
+ * It is the demand against the plan itself, except where another plan set this one in
+ * motion (RULINGS, Make Demands, "Keep-assets follows"):
+ *  - a delayed Make Introductions arrival with no demand of its own asks the demand
+ *    against the plan that sent the newcomer away;
+ *  - a duel whose preparer is hosting the festivity it was fought at asks the
+ *    festivity's (`pduelTaker`, handler/plan_propose_duel.go).
+ * Only the recipient follows: the decider and the other two draws stay with `plan`.
+ */
+function keeperDemand(plan: Plan, allPlans: Plan[]): Plan | null {
+	const festivity = festivityAwaiting(plan, allPlans);
+	if (festivity && festivity.preparer_id === plan.preparer_id) return activeDemandAgainst(festivity, allPlans);
+	const own = activeDemandAgainst(plan, allPlans);
+	if (own) return own;
+	const mi = parseResolutionData(plan).make_introductions;
+	if (!mi?.delayed_arrival) return null;
+	const origin = allPlans.find((p) => p.id === mi.original_plan_id);
+	return origin ? activeDemandAgainst(origin, allPlans) : null;
+}
+
+/**
+ * The demand whose keep_assets winner takes something from the player it would
+ * have gone to, or null when nothing is redirected. For a duel's claim pass which
+ * way it went (`claim`): the stakes go to the preparer's side on a make and to the
+ * challenged player on a mar, and a host who wins at their own festivity is
+ * gaining by the festivity, so its demand decides either way; a guest's winnings
+ * never move. Mirrors `pduelTaker` (handler/plan_propose_duel.go).
+ */
+export function keptDemand(plan: Plan, allPlans: Plan[], claim?: 'make' | 'mar'): Plan | null {
+	let gainerID: number | null = plan.preparer_id;
+	let demand: Plan | null;
+	if (claim) {
+		gainerID = claim === 'make' ? plan.preparer_id : plan.target_player_id;
+		const festivity = festivityAwaiting(plan, allPlans);
+		if (festivity && festivity.preparer_id === gainerID) demand = activeDemandAgainst(festivity, allPlans);
+		else demand = claim === 'make' ? activeDemandAgainst(plan, allPlans) : null;
+	} else demand = keeperDemand(plan, allPlans);
+	const keeperID = demand && demandWinnersFromPlan(demand).keep_assets;
+	return keeperID && keeperID !== gainerID ? demand : null;
+}
+
+/** Who receives the stakes a duel's victor takes. Who *picks* them is unchanged:
+ *  the decider on a make, the challenged player on a mar. */
+export function duelTakerID(duel: Plan, allPlans: Plan[], outcome: 'make' | 'mar'): number | null {
+	const demand = keptDemand(duel, allPlans, outcome);
+	const victorID = outcome === 'make' ? duel.preparer_id : duel.target_player_id;
+	return (demand && demandWinnersFromPlan(demand).keep_assets) || victorID;
 }
 
 /** Who drives a plan's resolution steps: `planActors(...).deciderID`. */

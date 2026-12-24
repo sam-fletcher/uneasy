@@ -95,7 +95,8 @@ export type PeekSubject =
 	| { kind: 'record' }
 	| { kind: 'track'; track: RankingCategory }
 	| { kind: 'plan'; planType: PlanType }
-	| { kind: 'demand'; planID: number };
+	/** `handPlanID`: the plan the pressed hand is on, where it can differ from the demanded one. */
+	| { kind: 'demand'; planID: number; handPlanID?: number };
 
 export type OpenPeek = PeekSubject & {
 	layer: symbol;

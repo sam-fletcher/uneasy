@@ -72,8 +72,8 @@
 {#if arrivingDraft}
 	<div class="plan-form">
 		<!-- A make's peers have no pick to put the demand hand beside (they arrive by themselves), so it sits
-		     on the arrival step. A delayed arrival is its own plan: it gets a hand only if a demand is made on that
-		     plan. -->
+		     on the arrival step. A delayed newcomer's step has one too: the demand on the introduction still
+		     holds them (keptDemand). -->
 		{#snippet prompt()}
 			<p class="ft-prompt">
 				<!-- The sentence is the owner's ruling for both arrivals (DECISIONS, "Assets: the
@@ -86,7 +86,12 @@
 				{/if}
 			</p>
 		{/snippet}
-		<DemandHandBeside {plan} plans={ctx.plans} players={ctx.players} gain="make_introductions/make/peers_arrive">
+		<DemandHandBeside
+			{plan}
+			plans={ctx.plans}
+			players={ctx.players}
+			gain={delayed ? 'make_introductions/mar/delayed' : 'make_introductions/make/peers_arrive'}
+		>
 			{@render prompt()}
 		</DemandHandBeside>
 		<AssetCreationForm

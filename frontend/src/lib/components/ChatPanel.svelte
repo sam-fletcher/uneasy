@@ -64,12 +64,13 @@
 		holdOwnPost,
 		postsToDraw,
 		replacePost,
+		deleteOwnPost,
 		returnToNow,
 		rewindMarkerTo,
 		parseSceneStartedData,
 		sceneRecordLine,
 	} from '#lib/chatFeed.js';
-	import { copyTextOf, editablePostID, namesForEdit } from '#lib/chatEdit.js';
+	import { copyTextOf, latestOwnID, messageRights, namesForEdit } from '#lib/chatEdit.js';
 	import { longPress } from '#lib/longPress.js';
 	import {
 		planHeaderName,
@@ -144,6 +145,9 @@
 		feed: ChatFeedContext;
 		players: Player[];
 		currentPlayerID: number | null;
+		/** The window the game is in now (#lib/chatEdit `chatWindowOf`): a message written in it can
+		 *  still be edited or deleted. */
+		chatWindow: number;
 		typingLabel: string;
 		/**
 		 * Active scene + present peer rows from the server, or null if no
@@ -200,6 +204,7 @@
 		feed,
 		players,
 		currentPlayerID,
+		chatWindow,
 		typingLabel,
 		activeScene = null,
 		activeScenePeers = [],
@@ -587,7 +592,9 @@
 	// The newest post when the feed first landed on the unread divider. The run up to it is
 	// the backlog the divider already counts ("4 new"); the chip is for what arrives after.
 	let backlogEnd = $state(0);
-	const pendingNewCount = $derived(visiblePosts.filter((p) => p.id > Math.max(seenUpTo, backlogEnd)).length);
+	const pendingNewCount = $derived(
+		visiblePosts.filter((p) => !p.deleted_at && p.id > Math.max(seenUpTo, backlogEnd)).length,
+	);
 
 	/** Moves `seenUpTo` on to the newest post whose every older post has had its foot on screen.
 	 *  A post nobody can see drawn (a hidden edit, one inside a collapsed group) neither
@@ -1030,6 +1037,16 @@
 			// peer post without one only so the deploy can't break peer speech.
 			({ post: answered } = await createPlayerPost(gameID, wire, { speakingAsAssetID, voice: sentVoice, key }));
 			newBody.forgetSendKey();
+			// A repeat of a send whose message has since been deleted (from another
+			// tab, say): nothing was posted, so the words go back, with a new key.
+			if (answered.deleted_at) {
+				error = 'That message was deleted.';
+				if (!newBody.value) {
+					error += ' Send again to post these words.';
+					newBody.value = body;
+					setPicks(sentPicks);
+				} else error += ' Unsent message: ' + body;
+			}
 			// Sending your own message should always land you
 			// back at the tail, even if you'd scrolled up to read history.
 			scrollToBottomNow();
@@ -1060,7 +1077,8 @@
 	// feed to its foot. In history the copy is held and not drawn.
 
 	// Keys the @ list did not take. Enter sends; ↑ in an empty box starts an edit of
-	// your latest message (owner, 2026-12-05: how a keyboard starts one).
+	// your latest message (owner, 2026-12-05: how a keyboard starts one), unless that
+	// one is deleted.
 	function onComposeKey(e: KeyboardEvent) {
 		if (e.key === 'Enter' && !e.shiftKey) {
 			e.preventDefault();
@@ -1070,7 +1088,8 @@
 		if (
 			e.key === 'ArrowUp' &&
 			newBody.value === '' &&
-			editableID != null &&
+			latestID != null &&
+			!posts.find((p) => p.id === latestID)?.deleted_at &&
 			!e.shiftKey &&
 			!e.altKey &&
 			!e.ctrlKey &&
@@ -1078,22 +1097,25 @@
 			!e.isComposing
 		) {
 			e.preventDefault();
-			startEdit(editableID);
+			startEdit(latestID);
 		}
 	}
 
-	// ── Editing your latest message ───────────────────────────────────────────
-	// Ruled 2026-12-05 ("Editing a chat message"): only your own latest message, no
-	// persona change, no delete, "(edited)" afterwards. It happens ON the message,
+	// ── Editing a message ─────────────────────────────────────────────────────
+	// Ruled 2026-12-05 and 2026-12-23 ("Editing a chat message"): your own message
+	// until the next row begins, and always your latest one; no persona change;
+	// "(edited)" afterwards. It happens ON the message,
 	// with Cancel and Save, not in the message box below (Discord's way was rejected).
 	// The field is the message box's own (ComposerField), so the @ list and the grey
 	// frame of a peer's Says / Does work in it the same way; a peer's voice may
 	// change, who spoke may not, so no persona is shown as a choice.
 	//
 	// Only a LIVE window is sure to hold your newest message (a history slice can stop
-	// short of it), so the offer is made there. The server decides in the end: a 409
-	// ("you can only edit your latest message") comes back to the field as its words.
-	const editableID = $derived(feed.mode === 'live' ? editablePostID(posts, currentPlayerID) : null);
+	// short of it), so the latest-message rule is offered there only. The server
+	// decides in the end: a 409 (the row has moved) comes back to the field as its
+	// words, with what was typed still there.
+	const latestID = $derived(feed.mode === 'live' ? latestOwnID(posts, currentPlayerID) : null);
+	const rightsOf = (post: ChatPost) => messageRights(post, currentPlayerID, chatWindow, latestID);
 
 	interface EditState {
 		postID: number;
@@ -1124,7 +1146,7 @@
 
 	function startEdit(postID: number) {
 		const post = posts.find((p) => p.id === postID);
-		if (!post || postID !== editableID) return;
+		if (!post || !rightsOf(post).canEdit) return;
 		// ↑ again, or the sheet's Edit, while this post is already being edited: leave
 		// the field as it is (reopening would drop what was typed).
 		if (editing?.postID === postID) return;
@@ -1196,8 +1218,9 @@
 			writeSaved(key, null);
 			if (editing?.postID === ed.postID) editing = null;
 		} catch (e) {
-			// A 409 here means a newer message of yours arrived (another tab): the
-			// server's words, the field kept with what was typed, and Cancel to leave.
+			// A 409 here means the message was deleted, or its row has passed and it is
+			// no longer your latest: the server's words, the field kept with what was
+			// typed, and Cancel to leave.
 			ed.error = e instanceof Error ? e.message : 'Could not save.';
 		} finally {
 			ed.saving = false;
@@ -1214,28 +1237,57 @@
 		}
 	}
 
-	// The post being edited leaving the window (a "Return to now" swap) ends the edit.
+	// The post being edited leaving the window (a "Return to now" swap) ends the edit,
+	// and so does its deletion (from another tab), which also drops the saved words.
 	$effect(() => {
-		if (editing && !posts.some((p) => p.id === editing!.postID)) editing = null;
+		if (!editing) return;
+		const post = posts.find((p) => p.id === editing!.postID);
+		if (post?.deleted_at) writeSaved(editKey(post.id), null);
+		if (!post || post.deleted_at) editing = null;
 	});
 
 	// ── A message's sheet ─────────────────────────────────────────────────────
 	// A long-press on a phone, the "⋯" for a mouse and a keyboard: the same sheet.
 	// It holds the post's ID, not a copy, so a message edited while it is open (by
-	// its author, in another tab) shows its new words here at once; it closes if the
-	// post leaves the window.
+	// its author, in another tab) shows its new words here at once, and the row
+	// moving on takes Delete away; it closes if the post leaves the window or is
+	// deleted.
 	let sheetPostID = $state<number | null>(null);
 	const sheetPost = $derived(sheetPostID == null ? null : (posts.find((p) => p.id === sheetPostID) ?? null));
+	const sheetRights = $derived(sheetPost ? rightsOf(sheetPost) : null);
 	$effect(() => {
-		if (sheetPostID != null && sheetPost == null) sheetPostID = null;
+		if (sheetPostID != null && (sheetPost == null || sheetPost.deleted_at)) sheetPostID = null;
 	});
+	let deletingID = $state<number | null>(null);
+	let deleteError = $state('');
 
 	function openSheet(postID: number) {
 		if (editing?.postID === postID) return;
+		deleteError = '';
 		sheetPostID = postID;
 	}
 	function closeSheet() {
 		sheetPostID = null;
+	}
+
+	async function deleteMessage() {
+		const post = sheetPost;
+		if (!post) return;
+		deleteError = '';
+		deletingID = post.id;
+		try {
+			// A second tap while the request is out sends nothing (lib/chatFeed).
+			if (!(await deleteOwnPost(feed, post.id))) return;
+			writeSaved(editKey(post.id), null);
+			// A Send whose answer was lost left its key on the words in the box. If it
+			// made this message, that key would now answer with the empty line. Any
+			// other words keep theirs: without it, a send that landed would post twice.
+			if (applyPickedMentions(newBody.value.trim(), picks) === post.body) newBody.forgetSendKey();
+			if (sheetPostID === post.id) closeSheet();
+		} catch (e) {
+			if (sheetPostID === post.id) deleteError = e instanceof Error ? e.message : 'Could not delete.';
+		}
+		deletingID = null;
 	}
 
 	// Who a message is "from": a peer's name when it speaks as a peer.
@@ -1592,6 +1644,14 @@
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 					<span class="log-body">{@html renderBody(post)}</span>
 					<span class="time-chip log-time">{fmtTime(post.created_at)}</span>
+				</div>
+			{:else if post.deleted_at}
+				<!-- A deleted message (owner, 2026-12-23) leaves this line, the same for
+				     everyone: no persona, no actions of its own, and "Hide edits" never
+				     hides it. -->
+				<div class="message msg-deleted" data-post-id={post.id} title={fmtFullTime(post.created_at)}>
+					<!-- One span: .message stacks its children. -->
+					<span><PlayerName {players} id={post.author_id} /> deleted a message</span>
 				</div>
 			{:else}
 				{@const inCharacter = post.speaking_as_asset_id != null}
@@ -2000,10 +2060,15 @@
 		onClose={closeSheet}
 		heading={sheetHeading}
 		text={sheetPost ? shownText(sheetPost) : ''}
-		canEdit={sheetPost != null && sheetPost.id === editableID}
+		canEdit={sheetRights?.canEdit ?? false}
+		canDelete={sheetRights?.canDelete ?? false}
+		why={sheetRights?.why ?? null}
+		deleting={deletingID != null && deletingID === sheetPostID}
+		error={deleteError}
 		onEdit={() => sheetPost && startEdit(sheetPost.id)}
 		onCopy={copyText}
 		onUnread={unreadFromHere}
+		onDelete={deleteMessage}
 	/>
 </div>
 
@@ -2248,6 +2313,13 @@
 		font-size: var(--text-label);
 		color: var(--color-text-faint);
 		white-space: nowrap;
+	}
+	/* Where a deleted message was: one quiet line, so the replies around it still make sense. */
+	.message.msg-deleted {
+		font-size: var(--text-label);
+		color: var(--color-text-faint);
+		overflow-wrap: anywhere;
+		-webkit-touch-callout: default;
 	}
 
 	/* Editing in place: the words become a field on the message itself. It is the

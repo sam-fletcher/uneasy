@@ -612,7 +612,8 @@ func mwTakeSurrenderInTx(
 		return httpErr(http.StatusConflict, "asset is destroyed")
 	}
 
-	taken, err := takeLockedAssetWrites(ctx, q, asset, player.ID)
+	// The claimant and the surrendered player are never the same, so it always moves.
+	taken, _, err := takeLockedAssetWrites(ctx, q, asset, player.ID)
 	if err != nil {
 		return failedErr(ctx, "could not seize the asset", err)
 	}

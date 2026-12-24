@@ -20,18 +20,21 @@
 
 	let {
 		planID,
+		handPlanID,
 		demander,
 		variant = 'option',
 	}: {
 		/** The plan the demand is on: the card reads its draws. */
 		planID: number;
+		/** The plan the hand is on, when it may not be that one (demandLineFacts). */
+		handPlanID?: number;
 		/** The Make Demands winner's name, for the accessible name. */
 		demander: string;
 		variant?: 'option' | 'inline';
 	} = $props();
 
 	const uid = $props.id();
-	const link = usePeekAnchor(() => ({ kind: 'demand', planID }), `${uid}-peek`);
+	const link = usePeekAnchor(() => ({ kind: 'demand', planID, handPlanID }), `${uid}-peek`);
 	// A real <button> already has the role and the tab stop.
 	const attrs = $derived.by(() => {
 		const { role: _role, tabindex: _tabindex, ...rest } = link.attrs;

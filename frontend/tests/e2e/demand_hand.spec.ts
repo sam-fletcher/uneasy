@@ -330,7 +330,7 @@ test('a hand beside a one-line heading hangs out of it: the row does not grow an
 });
 
 test('beside a chip the glyph is centred in its tap box', async ({ browser }) => {
-	const f = await H.seedMD({ target: 'make_introductions' });
+	const f = await H.seedMD({ target: 'make_introductions', power: [1, 0, 2] });
 	await H.prepareDemand(f);
 	await H.reachRow(f);
 	await H.rollDemand(f, 'make');
@@ -373,4 +373,78 @@ test('when the preparer keeps the assets themself there is no hand beside any pi
 		await expect(page.getByText('Total picks')).toBeVisible();
 		await expect(handsIn(page)).toHaveCount(0);
 	}
+});
+
+// Make Introductions: a newcomer delayed on a mar arrives by a plan of their own, where only "keep
+// assets" follows bob's demand. The hand there opens a card that says so.
+test('the card on a delayed newcomer’s arrival: N/A for every draw but the assets', async ({ browser }) => {
+	const f = await H.seedMD({ target: 'make_introductions', power: [1, 0, 2] });
+	await H.prepareDemand(f);
+	await H.reachRow(f);
+	await H.rollDemand(f, 'make');
+	await H.draftWants(f, {
+		bob: ['keep_assets', 'keep_or_change_target'],
+		alice: ['perform_steps', 'control_leverage'],
+	});
+	await H.completeDemand(f);
+	await H.startTarget(f);
+	const { alice } = await H.openPages(browser, f);
+
+	const names = alice.getByPlaceholder('Name, title, role…');
+	await expect(names).toHaveCount(2);
+	await names.nth(0).fill('Lady Ashby');
+	await names.nth(1).fill('Sir Oswin');
+	await alice.getByRole('button', { name: 'Name peers & roll' }).click();
+	const activeRoll = async () => (await H.call(f.api.alice, 'get', `/api/tables/${f.gameID}/rolls/active`)).roll;
+	await expect.poll(async () => (await activeRoll())?.plan_id).toBe(f.targetID);
+	const roll = await activeRoll();
+	await H.call(f.api.alice, 'post', `/api/rolls/${roll.id}/skip-vote`);
+	// The mar may need more dice than the two base ones.
+	const { assets } = await H.call(f.api.alice, 'get', `/api/tables/${f.gameID}/assets`);
+	const mine = (assets as { id: number; owner_id: number; is_leveraged: boolean }[]).filter(
+		(a) => a.owner_id === f.ids.alice && !a.is_leveraged,
+	);
+	for (const a of mine.slice(0, Math.max(0, roll.difficulty - 2)))
+		await H.call(f.api.alice, 'post', `/api/rolls/${roll.id}/leverage`, { asset_id: a.id });
+	await H.call(f.api.alice, 'post', '/api/dev/force-roll', { roll_id: roll.id, outcome: 'mar' });
+
+	const rows = async (hand: Locator) => {
+		await hand.click();
+		await expect(card(alice)).toBeVisible();
+		const words = (await card(alice).locator('li').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+		await hand.click();
+		await expect(card(alice)).toHaveCount(0);
+		return words;
+	};
+	// The "Delayed" pick is on the introduction itself, so its card has the real draws.
+	expect(await rows(alice.locator('[data-gain="make_introductions/mar/delayed"] button'))).toContain(
+		'Leverage on the roll alice',
+	);
+
+	await alice.getByRole('button', { name: 'Broken journey', exact: true }).click();
+	await alice
+		.getByPlaceholder('A description, a function, a fun fact, or something more poetic…')
+		.fill('A herald of the old court.');
+	await alice.getByPlaceholder('The mark of an arduous journey…').fill('Lamed by a fall on the road.');
+	await alice.getByRole('button', { name: 'Resolve peer' }).click();
+	await expect(alice.getByText('(1 remaining):')).toBeVisible();
+	await alice.getByRole('button', { name: 'Delayed', exact: true }).click();
+	await alice.getByRole('button', { name: 'Resolve peer' }).click();
+
+	let arrivalID = 0;
+	await expect
+		.poll(async () => {
+			const arrival = (await H.plansOf(f)).find((p) => String(p.resolution_data).includes('delayed_arrival'));
+			return (arrivalID = arrival?.id ?? 0);
+		})
+		.toBeGreaterThan(0);
+	await H.call(f.api.alice, 'post', '/api/dev/advance-row', { plan_id: arrivalID });
+	await f.api.alice.post(`/api/plans/${arrivalID}/resolve`);
+
+	expect(await rows(alice.locator('[data-gain="make_introductions/mar/delayed"] button'))).toEqual([
+		'Choices after the roll N/A',
+		'Keeps the assets bob',
+		'Leverage on the roll N/A',
+		'The target N/A',
+	]);
 });

@@ -408,8 +408,14 @@ export interface ChatPost {
 	 * carry it.
 	 */
 	voice?: 'says' | 'does' | null;
-	/** Set by an edit. */
+	/** Set by an edit, and by a delete (catch-up finds both by it). */
 	edited_at?: string | null;
+	/** The window the message was written in; it can be edited or deleted while the game is still in it
+	 *  (#lib/chatEdit `chatWindowOf`). Null or absent: no window, so no delete. */
+	chat_window?: number | null;
+	/** Set when its author deleted it: the words, voice, persona and mentions are gone, and the feed
+	 *  draws a faint "alice deleted a message" in its place. */
+	deleted_at?: string | null;
 	/** The players this post pings, as the server resolved its tokens: always an
 	 *  array on a live post. A body carries `<@p:ID>` (a player) and `<@a:ID>` (a
 	 *  peer) tokens; see #lib/chatMentions. */

@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { Asset, ChatPost, Player } from '#lib/api/index.js';
 import { applyPickedMentions } from '#lib/chatMentions.js';
-import { copyTextOf, editablePostID, isChatMessage, namesForEdit } from './chatEdit';
+import {
+	chatWindowOf,
+	copyTextOf,
+	latestOwnID,
+	isChatMessage,
+	messageRights,
+	namesForEdit,
+	DELETE_CLOSED,
+	EDIT_CLOSED,
+} from './chatEdit';
 
 const player = (id: number, name: string): Player =>
 	({
@@ -36,17 +45,17 @@ const post = (over: Partial<ChatPost> = {}): ChatPost => ({
 	...over,
 });
 
-describe('which message can be edited', () => {
+describe('which message is your newest', () => {
 	it('is your newest chat message', () => {
 		const posts = [post({ id: 1 }), post({ id: 2, author_id: 2 }), post({ id: 3 }), post({ id: 4, author_id: 2 })];
-		expect(editablePostID(posts, 1)).toBe(3);
-		expect(editablePostID(posts, 2)).toBe(4);
+		expect(latestOwnID(posts, 1)).toBe(3);
+		expect(latestOwnID(posts, 2)).toBe(4);
 	});
 
 	it('is nothing for someone who has not spoken, or no one', () => {
-		expect(editablePostID([post({ author_id: 2 })], 1)).toBeNull();
-		expect(editablePostID([post()], null)).toBeNull();
-		expect(editablePostID([], 1)).toBeNull();
+		expect(latestOwnID([post({ author_id: 2 })], 1)).toBeNull();
+		expect(latestOwnID([post()], null)).toBeNull();
+		expect(latestOwnID([], 1)).toBeNull();
 	});
 
 	it('ignores system posts, plan narration and row lines, which the server would refuse', () => {
@@ -59,13 +68,68 @@ describe('which message can be edited', () => {
 			// A system post wearing an author (a log line posted as a player) is still not a message.
 			post({ id: 9, system_code: 'plan.prepared' }),
 		];
-		expect(editablePostID(posts, 1)).toBe(5);
+		expect(latestOwnID(posts, 1)).toBe(5);
 		expect(isChatMessage(chat)).toBe(true);
 		expect(isChatMessage(posts[2])).toBe(false);
 	});
 
 	it("goes by id, not by the window's order", () => {
-		expect(editablePostID([post({ id: 30 }), post({ id: 10 })], 1)).toBe(30);
+		expect(latestOwnID([post({ id: 30 }), post({ id: 10 })], 1)).toBe(30);
+	});
+
+	it('counts a deleted one, so deleting it reopens no older one', () => {
+		expect(latestOwnID([post({ id: 1 }), post({ id: 2, deleted_at: '2026-12-23T10:00:00Z' })], 1)).toBe(2);
+	});
+});
+
+describe("the game's window (game_chat_windows)", () => {
+	it('is the row, with the lobby and Prologue as Row 1, the Shake-Up one window, and the end another', () => {
+		expect(chatWindowOf('lobby', 0)).toBe(1);
+		expect(chatWindowOf('prologue', 0)).toBe(1);
+		expect(chatWindowOf('main_event', 1)).toBe(1);
+		expect(chatWindowOf('main_event', 7)).toBe(7);
+		// A phase change can reach the page before the row's new number does.
+		expect(chatWindowOf('shake_up', 13)).toBe(14);
+		expect(chatWindowOf('ended', 14)).toBe(15);
+	});
+});
+
+describe('what is offered on a message', () => {
+	const mine = post({ id: 10, chat_window: 3 });
+
+	it('is both while the game is on its row, whether or not it is your latest', () => {
+		for (const latest of [10, 11]) {
+			expect(messageRights(mine, 1, 3, latest)).toEqual({ canEdit: true, canDelete: true, why: null });
+		}
+	});
+
+	it('is Edit alone on your latest once the row has moved, and says why there is no Delete', () => {
+		expect(messageRights(mine, 1, 4, 10)).toEqual({ canEdit: true, canDelete: false, why: DELETE_CLOSED });
+	});
+
+	it('is neither on an older one, and says why', () => {
+		expect(messageRights(mine, 1, 4, 11)).toEqual({ canEdit: false, canDelete: false, why: EDIT_CLOSED });
+	});
+
+	it('says a message with no window is from before, not that a row has started', () => {
+		const old = post({ id: 9, chat_window: null });
+		const both = 'This message is from before older messages could be changed or deleted.';
+		const deleting = 'This message is from before messages could be deleted.';
+		expect(messageRights(old, 1, 1, 11)).toEqual({ canEdit: false, canDelete: false, why: both });
+		expect(messageRights(old, 1, 1, 9)).toEqual({ canEdit: true, canDelete: false, why: deleting });
+		// Your latest unknown (a history slice): only what is sure to be true.
+		expect(messageRights(old, 1, 1, null)).toEqual({ canEdit: false, canDelete: false, why: deleting });
+	});
+
+	it('says only that it cannot be deleted where your latest is unknown (a history slice)', () => {
+		expect(messageRights(mine, 1, 4, null)).toEqual({ canEdit: false, canDelete: false, why: DELETE_CLOSED });
+	});
+
+	it("is nothing, with no line, on another's message, a deleted one or a system post", () => {
+		const nothing = { canEdit: false, canDelete: false, why: null };
+		expect(messageRights(mine, 2, 3, 10)).toEqual(nothing);
+		expect(messageRights({ ...mine, deleted_at: '2026-12-23T10:00:00Z' }, 1, 3, 10)).toEqual(nothing);
+		expect(messageRights({ ...mine, plan_id: 4 }, 1, 3, 10)).toEqual(nothing);
 	});
 });
 

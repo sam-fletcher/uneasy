@@ -1,10 +1,10 @@
 ---
-title: "Can a player edit what they narrated in a plan's step, and does it count as their latest message?"
-checked: "DECISIONS: Chat and the action log > Editing a chat message (you can edit only your latest message; persona fixed; no deleting). It speaks of chat messages in the message box and says nothing of the lines a plan's narration step posts under the player's name, so it does not settle it."
+title: "Can a player edit or delete what they narrated in a plan's step, and does it count as their latest message?"
+checked: "DECISIONS: Chat and the action log > Editing a chat message (amended 2026-12-23: your own messages can be edited or deleted until the next row begins, and the latest can always be edited). It keeps a plan's narration out of both, and says that this question, whether it should, is still open."
 ---
 
 The server treats a plan's narration (a post anchored to a plan, also kept in that plan's
-`resolution_data`) as not a chat message: it cannot be edited, and it does not lock an earlier
-chat line the player wrote. Editing it would leave the chat line and the plan's stored copy
+`resolution_data`) as not a chat message: it cannot be edited or deleted, and it does not lock an earlier
+chat line the player wrote. Editing or deleting it would leave the chat line and the plan's stored copy
 saying different things. If you'd rather "your latest message" meant the last thing you posted of
 any kind, that needs the plan's stored copy to be rewritten with it.

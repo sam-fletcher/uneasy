@@ -587,7 +587,8 @@ func spreadMoves() []spreadMove {
 					"result": makeOutcome, "choices": []string{"take_asset"}, "take_asset_ids": []int64{loot},
 				})
 			},
-			writes: append([]string{"CreateRumor", "TransferAsset"}, closing...),
+			// No TransferAsset: the asset is already the taker's, so nothing moves.
+			writes: append([]string{"CreateRumor"}, closing...),
 			reads:  []string{"GetDiceRollByPlanID", "LockAssetsByIDs", "ListRumors"},
 		},
 	}

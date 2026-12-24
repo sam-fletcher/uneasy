@@ -81,6 +81,7 @@ function renderFeed(posts: ChatPost[], currentPlayerID: number) {
 				},
 				players,
 				currentPlayerID,
+				chatWindow: 1,
 				typingLabel: '',
 				plans: [],
 				assets,

@@ -60,7 +60,7 @@
 		if (open?.kind !== 'demand') return undefined;
 		const id = open.planID;
 		const target = data?.plans().find((p) => p.id === id);
-		return target ? (demandLineFacts(target, data?.plans() ?? []) ?? undefined) : undefined;
+		return target ? (demandLineFacts(target, data?.plans() ?? [], open.handPlanID) ?? undefined) : undefined;
 	});
 	const shown = $derived(asset != null || record != null || track != null || plan != null || demand != null);
 	const owner = $derived(asset ? (data?.players().find((p) => p.id === asset.owner_id) ?? null) : null);

@@ -192,34 +192,47 @@ func saveFestivity(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, d Re
 // below would precede the outer commit unless manager is that transaction's held
 // one (deps.InTx's tx.Manager: tx.go).
 func hfFestivityAfterDuel(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, duel dbgen.Plan) error {
-	plans, err := q.ListPlansByGame(ctx, duel.GameID)
-	if err != nil {
+	parent, err := hfFestivityAwaitingDuel(ctx, q, &duel)
+	if err != nil || parent == nil {
 		return err
 	}
-	// This list only finds the candidates. Whether a festivity still waits on the
-	// duel is decided again on the locked row below: a route may have cleared it.
-	for i := range plans {
-		parent := plans[i]
-		if parent.PlanType != model.PlanHostFestivity || parent.Status != model.PlanResolving {
-			continue
-		}
-		pending := gamepkg.LoadFestivityData(parent.ResolutionData).PendingDuelPlanID
-		if pending == nil || *pending != duel.ID {
-			continue
-		}
-		cleared, err := hfClearPendingDuel(ctx, q, parent.ID, duel.ID)
-		if err != nil {
-			return err
-		}
-		if !cleared {
-			continue
-		}
-		broadcastEvent(ctx, manager, duel.GameID, model.EventFestivityUpdated, model.FestivityUpdatedPayload{
-			PlanID: parent.ID,
-		})
-		broadcastRowState(ctx, q, manager, duel.GameID)
+	// The lookup only finds the candidate. Whether it still waits on the duel is
+	// decided again on the locked row below: a route may have cleared it.
+	cleared, err := hfClearPendingDuel(ctx, q, parent.ID, duel.ID)
+	if err != nil || !cleared {
+		return err
 	}
+	broadcastEvent(ctx, manager, duel.GameID, model.EventFestivityUpdated, model.FestivityUpdatedPayload{
+		PlanID: parent.ID,
+	})
+	broadcastRowState(ctx, q, manager, duel.GameID)
 	return nil
+}
+
+// hfFestivityAwaitingDuel returns the resolving Host Festivity paused on duel, or
+// nil for a duel prepared in the ordinary way. It is the only link from a duel to
+// the festivity that started it, held from the accept until the duel is resolved.
+// It reads without locking. A festivity whose saved state isn't JSON is an error,
+// never "not this one": the duel's takings would then skip the festivity's keeper.
+func hfFestivityAwaitingDuel(ctx context.Context, q *dbgen.Queries, duel *dbgen.Plan) (*dbgen.Plan, error) {
+	plans, err := q.ListPlansByGame(ctx, duel.GameID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range plans {
+		p := plans[i]
+		if p.PlanType != model.PlanHostFestivity || p.Status != model.PlanResolving {
+			continue
+		}
+		rd, err := gamepkg.ParseResolutionData(p.ResolutionData)
+		if errors.Is(err, gamepkg.ErrResolutionDataMalformed) {
+			return nil, fmt.Errorf("read festivity plan %d: %w", p.ID, err)
+		}
+		if f := rd.Festivity; f != nil && f.PendingDuelPlanID != nil && *f.PendingDuelPlanID == duel.ID {
+			return &p, nil
+		}
+	}
+	return nil, nil
 }
 
 // hfClearPendingDuel is hfFestivityAfterDuel's one transaction: lock the festivity
