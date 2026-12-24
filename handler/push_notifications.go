@@ -431,7 +431,7 @@ func sendDueNotifications(
 			found.skip[playerID] = true
 		}
 	}
-	pings := claimDuePings(ctx, store, logger, found.claim, found.skip)
+	pings := claimDuePings(ctx, store, logger, found.claim, found.skip, found.stale)
 	for _, a := range groupByAccount(rows) {
 		sendAccount(ctx, store, logger, used, a, pings[a.accountID], slot)
 		delete(pings, a.accountID)
@@ -610,15 +610,33 @@ type pingGroup struct {
 	authors []string
 }
 
+// pingKey names one ping: a post's mention of one player.
+type pingKey struct {
+	postID, playerID int64
+}
+
 // duePings is what listDuePings found.
 type duePings struct {
 	claim dbgen.ClaimDueMentionsParams
 	// skip is the players whose pings are claimed and never sent.
 	skip map[int64]bool
-	// seatGames is the game of every player with a ping in claim.
+	// stale are the pings in claim that are older than pingMaxAge at the slot:
+	// claimed so they are stamped, and never sent. Keyed by ping, not player, so
+	// that an old ping does not silence a newer one to the same player.
+	stale map[pingKey]bool
+	// seatGames is the game of every player with a ping to send in claim. A player
+	// whose only pings are stale is left out: they are never sent, so nothing needs
+	// their table checked for an archive.
 	seatGames map[int64]int64
 	// accountIDs are those with a ping to send, unless its table proves archived.
 	accountIDs []int64
+}
+
+// pingIsStale is whether a ping written at created is too old to push at slot.
+// The age is counted against the tick's slot, not the clock, so a tick is
+// judged the same whenever it runs. Exactly pingMaxAge old still goes.
+func pingIsStale(created time.Time, slot time.Time) bool {
+	return created.Before(slot.Add(-pingMaxAge))
 }
 
 // listDuePings lists every ping due at slot, and whose they are. The pings of
@@ -629,10 +647,21 @@ type duePings struct {
 // The pings of a player who used that table in the last hour are claimed with
 // the rest and named in skip, so they are stamped and never sent: a ping happens
 // once, and this was it.
+//
+// A ping older than pingMaxAge at the slot is claimed with the rest, so it is
+// stamped and never sent, and is not named in skip or in accountIDs. Its player
+// keeps any newer ping this tick: only the old ping's own key is stale. It is
+// left unread in the app, since stamping announced_at never touches the read
+// marker. Like the rest, it is claimed only when the player is out of quiet
+// hours, so one that expires in the night is stamped in the morning.
 func listDuePings(
 	ctx context.Context, store *db.Store, logger *slog.Logger, used TableUse, slot time.Time,
 ) duePings {
-	out := duePings{skip: make(map[int64]bool), seatGames: make(map[int64]int64)}
+	out := duePings{
+		skip:      make(map[int64]bool),
+		stale:     make(map[pingKey]bool),
+		seatGames: make(map[int64]int64),
+	}
 	out.claim.Slot = slotTime(slot)
 	found, err := store.Q.ListDueMentions(ctx, slotTime(slot.Add(-pingHold)))
 	if err != nil {
@@ -643,6 +672,10 @@ func listDuePings(
 		if !inQuietHours(slot, loadZone(d.TimeZone)) {
 			out.claim.PostIds = append(out.claim.PostIds, d.PostID)
 			out.claim.PlayerIds = append(out.claim.PlayerIds, d.PlayerID)
+			if pingIsStale(d.CreatedAt.Time, slot) {
+				out.stale[pingKey{d.PostID, d.PlayerID}] = true
+				continue
+			}
 			out.seatGames[d.PlayerID] = d.GameID
 			if usedLately(used, d.PlayerID, d.LastActiveAt, slot) {
 				out.skip[d.PlayerID] = true
@@ -655,11 +688,11 @@ func listDuePings(
 }
 
 // claimDuePings claims the listed pings and groups them by account, then by
-// player, leaving out the players in skip. A failed claim is logged and sends
-// nothing: nothing was marked.
+// player, leaving out the players in skip and the pings in stale. A failed claim
+// is logged and sends nothing: nothing was marked.
 func claimDuePings(
 	ctx context.Context, store *db.Store, logger *slog.Logger,
-	claim dbgen.ClaimDueMentionsParams, skip map[int64]bool,
+	claim dbgen.ClaimDueMentionsParams, skip map[int64]bool, stale map[pingKey]bool,
 ) map[int64][]*pingGroup {
 	out := make(map[int64][]*pingGroup)
 	if len(claim.PostIds) == 0 {
@@ -673,6 +706,11 @@ func claimDuePings(
 	byPlayer := make(map[int64]*pingGroup)
 	seenAuthor := make(map[[2]int64]bool)
 	for _, r := range rows {
+		// A stale ping is claimed, so stamped, and never grouped: it is never sent,
+		// and nothing dates a wait from it. Its player's newer pings still go.
+		if stale[pingKey{r.PostID, r.PlayerID}] {
+			continue
+		}
 		// A group exists only once a row names an author, so it never reaches
 		// mentionBody with nobody to name. A system post has none: that includes a
 		// scene start's ping stored by an older server, claimed and never sent.
