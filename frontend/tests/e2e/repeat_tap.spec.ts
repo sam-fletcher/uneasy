@@ -1,7 +1,7 @@
 import { test, expect, request as pwRequest, type Browser, type Locator, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane, reloadTable, visitTable } from './helpers';
+import { cleanupGameAfterEach, deleteGame, openPane, reloadTable, visitTable } from './helpers';
 import { playTurnScene } from './helpers/turn_scene';
-import { dropSockets, flakyAnswers, loseNext, OFFLINE, releaseLost } from './helpers/lost_answer';
+import { dropSockets, flakyAnswers, loseNext, OFFLINE, relayNext, releaseLost } from './helpers/lost_answer';
 import { E2E } from './baseUrl';
 
 // A player whose answer was lost taps again, and the move lands once. A move runs to its end on
@@ -362,6 +362,101 @@ test('a message sent again after the player changed who speaks is a new message,
 		// The one the player just made is on screen under the character.
 		await expect(chat.locator('.message', { hasText: 'well met' }).last()).toContainText(mc.name);
 	} finally {
+		await ctx.close();
+	}
+});
+
+/** A phone on the profile page as a new account: feedback's hourly allowance is the account's,
+ *  and a new table is the account's too. */
+async function profilePage(browser: Browser, prefix: string) {
+	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	await ctx.request.post(`/api/dev/login?username=${prefix}_${Date.now().toString(36)}`);
+	const page = await ctx.newPage();
+	await flakyAnswers(page, 'nothing');
+	await page.goto('/profile');
+	return { ctx, page };
+}
+
+test('feedback whose answer was lost is sent once, and a changed one is a new message', async ({ browser }) => {
+	const { ctx, page } = await profilePage(browser, 'rt_fb');
+	const keys = recordKeys(page, /\/api\/feedback$/);
+	const statuses: number[] = [];
+	page.on('response', (res) => {
+		if (res.url().endsWith('/api/feedback')) statuses.push(res.status());
+	});
+	try {
+		await page.getByRole('button', { name: 'Send feedback' }).click();
+		const sheet = page.getByRole('dialog');
+		const send = sheet.getByRole('button', { name: 'Send feedback' });
+		await sheet.getByLabel("What's on your mind?").fill('The dice are stuck.');
+
+		await loseNext(page, /\/api\/feedback$/);
+		await send.click();
+		await expect(sheet.getByText(OFFLINE)).toBeVisible();
+		// Adding how to be reached makes it a new message: the first one has no way to reply.
+		await sheet.getByLabel('How to reach you (optional)').fill('me@example.test');
+		await loseNext(page, /\/api\/feedback$/);
+		await send.click();
+		await expect(sheet.getByText(OFFLINE)).toBeVisible();
+		await send.click();
+		await expect(sheet.getByText('Thanks')).toBeVisible();
+
+		expect(keys).toHaveLength(3);
+		expect(keys[1], 'a changed message').not.toBe(keys[0]);
+		expect(keys[2], 'the second tap is the same request').toBe(keys[1]);
+		// 200, not 201: the server answered with what it had saved.
+		expect(statuses).toEqual([201, 201, 200]);
+	} finally {
+		await ctx.close();
+	}
+});
+
+test('a new table whose answer was lost is one table, and a deliberate second one is another', async ({ browser }) => {
+	const { ctx, page } = await profilePage(browser, 'rt_nt');
+	const keys = recordKeys(page, /\/api\/tables$/);
+	const myTables = async () =>
+		((await (await ctx.request.get('/api/accounts/me/tables')).json()) as { tables: { game_id: number }[] }).tables.map(
+			(t) => t.game_id,
+		);
+	const create = page.getByRole('button', { name: 'Create a new table' });
+	const made: number[] = [];
+	try {
+		await loseNext(page, /\/api\/tables$/);
+		await create.click();
+		await expect(page.getByText(OFFLINE)).toBeVisible();
+		await create.click();
+		await expect(page).toHaveURL(/\/table\/\d+$/);
+		made.push(...(await myTables()));
+		expect(made, 'one table').toHaveLength(1);
+		expect(page.url(), 'and the page went to it').toContain(`/table/${made[0]}`);
+		expect(keys[1], 'the second tap is the same request').toBe(keys[0]);
+
+		await page.goto('/profile');
+		await create.click();
+		await expect(page).toHaveURL(/\/table\/\d+$/);
+		made.splice(0, made.length, ...(await myTables()));
+		expect(made, 'a second one, on purpose').toHaveLength(2);
+		expect(keys[2]).not.toBe(keys[0]);
+
+		// Deleted between the taps: the server says it is gone, and the page lets the key go, so the
+		// next tap makes a table.
+		await page.goto('/profile');
+		const before = await myTables();
+		await loseNext(page, /\/api\/tables$/);
+		await create.click();
+		await expect(page.getByText(OFFLINE)).toBeVisible();
+		const gone = (await myTables()).find((id) => !before.includes(id))!;
+		await deleteGame(ctx.request, gone, { pagesOpen: false });
+		await relayNext(page, /\/api\/tables$/);
+		await create.click();
+		await expect(page.getByText('That table has since been deleted.')).toBeVisible();
+		await create.click();
+		await expect(page).toHaveURL(/\/table\/\d+$/);
+		expect(await myTables()).toHaveLength(3);
+		expect(keys.at(-1), 'a new request').not.toBe(keys.at(-2));
+		made.splice(0, made.length, ...(await myTables()));
+	} finally {
+		for (const id of made) await deleteGame(ctx.request, id);
 		await ctx.close();
 	}
 });

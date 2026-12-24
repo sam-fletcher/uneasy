@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { apiBusy, apiFetch, apiIdle, ApiError, OFFLINE_MESSAGE } from './client';
+import { apiBusy, apiFetch, apiIdle, ApiError, OFFLINE_MESSAGE, sendKeyIsSpent } from './client';
 
 // apiFetch talks to two browser globals (fetch, window). The vitest env here
 // is `node`, so stub both — same approach as ws.test.ts.
@@ -194,6 +194,14 @@ describe('apiFetch — endgame_choice_required is an ordinary error', () => {
 		mockFetch(async () => response(409, '{"error":"asset is already leveraged"}'));
 		await apiFetch('/assets/1/leverage').catch(() => {});
 		expect(dispatched).toHaveLength(0);
+	});
+});
+
+describe('sendKeyIsSpent', () => {
+	it('is true only for the refusals that say the key can never work', () => {
+		const statuses = [0, 400, 401, 403, 409, 410, 429, 500, 502];
+		expect(statuses.filter((s) => sendKeyIsSpent(new ApiError('x', s)))).toEqual([409, 410]);
+		expect(sendKeyIsSpent(new TypeError('Failed to fetch'))).toBe(false);
 	});
 });
 

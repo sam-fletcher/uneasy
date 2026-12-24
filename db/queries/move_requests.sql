@@ -13,3 +13,17 @@ SELECT kind, row_id FROM move_requests WHERE player_id = $1 AND request_id = $2;
 
 -- name: SetMoveRequestRow :exec
 UPDATE move_requests SET row_id = $3 WHERE player_id = $1 AND request_id = $2;
+
+-- The same three for a move made before there is a player (migration 089): feedback and a
+-- new table, claimed by account.
+
+-- name: ClaimAccountMoveRequest :execrows
+INSERT INTO account_move_requests (account_id, request_id, kind)
+VALUES ($1, $2, $3)
+ON CONFLICT DO NOTHING;
+
+-- name: GetAccountMoveRequest :one
+SELECT kind, row_id FROM account_move_requests WHERE account_id = $1 AND request_id = $2;
+
+-- name: SetAccountMoveRequestRow :exec
+UPDATE account_move_requests SET row_id = $3 WHERE account_id = $1 AND request_id = $2;

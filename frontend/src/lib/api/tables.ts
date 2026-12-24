@@ -1,4 +1,4 @@
-import { apiFetch } from './client';
+import { apiFetch, keyedPost } from './client';
 import type {
 	Game,
 	Player,
@@ -17,8 +17,9 @@ import type {
 } from './types';
 import type { PrologueRoundState } from '#lib/prologue/claimApply.js';
 
-export function createTable(): Promise<{ game: Game; player: Player }> {
-	return apiFetch('/tables', { method: 'POST' });
+/** `key` is the send key: a repeat of a create that landed answers with the table it made. */
+export function createTable(key?: string): Promise<{ game: Game; player: Player }> {
+	return apiFetch('/tables', keyedPost(undefined, key));
 }
 
 export function joinTable(joinCode: string): Promise<{ game: Game; player: Player }> {

@@ -24,6 +24,14 @@ type Account struct {
 	LastMovedAt        pgtype.Timestamptz `db:"last_moved_at" json:"last_moved_at"`
 }
 
+type AccountMoveRequest struct {
+	AccountID int64              `db:"account_id" json:"account_id"`
+	RequestID pgtype.UUID        `db:"request_id" json:"request_id"`
+	Kind      string             `db:"kind" json:"kind"`
+	RowID     *int64             `db:"row_id" json:"row_id"`
+	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
 type Asset struct {
 	ID              int64              `db:"id" json:"id"`
 	GameID          int64              `db:"game_id" json:"game_id"`

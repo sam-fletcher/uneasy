@@ -317,6 +317,14 @@ func twoCopiesAtOnce(t *testing.T, h *planLifecycle, tg repeatTarget) {
 	require.True(t, hb.Register(client))
 	drainFrames(client) // the presence frame a connecting socket is sent
 
+	raceTwoCopies(t, h, tg)
+	assert.Equal(t, 1, strings.Count(strings.Join(drainFrames(client), "\n"), `"type":"`+tg.event+`"`),
+		"and the table is told once")
+}
+
+// raceTwoCopies is twoCopiesAtOnce without the broadcast, for a move that makes none.
+func raceTwoCopies(t *testing.T, h *planLifecycle, tg repeatTarget) {
+	t.Helper()
 	ctx := context.Background()
 	holder, err := h.pool.Begin(ctx)
 	require.NoError(t, err)
@@ -362,8 +370,6 @@ func twoCopiesAtOnce(t *testing.T, h *planLifecycle, tg repeatTarget) {
 	assert.ElementsMatch(t, []int{http.StatusCreated, http.StatusOK}, []int{got[0].code, got[1].code})
 	assert.Equal(t, 1, tg.rows(), "one row")
 	assert.Equal(t, h.rowID(tg, got[0].body), h.rowID(tg, got[1].body), "both copies name it")
-	assert.Equal(t, 1, strings.Count(strings.Join(drainFrames(client), "\n"), `"type":"`+tg.event+`"`),
-		"and the table is told once")
 }
 
 func drainFrames(c *hub.Client) []string {

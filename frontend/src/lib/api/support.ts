@@ -3,7 +3,7 @@
 // "feedback" to avoid confusion with the retired lib/feedback.ts (the old
 // mailto: link builder).
 
-import { apiFetch } from './client';
+import { apiFetch, keyedPost } from './client';
 
 export interface FeedbackSubmission {
 	id: number;
@@ -19,17 +19,19 @@ export interface FeedbackSubmission {
 // POST /api/feedback — session-authed. route/phase/game_id are client-side
 // context (server can't see them); the account and User-Agent are stamped
 // server-side.
-export function submitFeedback(body: {
-	body: string;
-	contact?: string;
-	game_id?: number;
-	route?: string;
-	phase?: string;
-}): Promise<{ submission: FeedbackSubmission }> {
-	return apiFetch('/feedback', {
-		method: 'POST',
-		body: JSON.stringify(body),
-	});
+/** `key` is the draft's send key (SavedText.sendKey): a repeat of a send that landed is
+ *  answered, not sent again. */
+export function submitFeedback(
+	body: {
+		body: string;
+		contact?: string;
+		game_id?: number;
+		route?: string;
+		phase?: string;
+	},
+	key?: string,
+): Promise<{ submission: FeedbackSubmission }> {
+	return apiFetch('/feedback', keyedPost(body, key));
 }
 
 // POST /api/render-crashes — session-authed. Sent by lib/renderCrash.ts when a

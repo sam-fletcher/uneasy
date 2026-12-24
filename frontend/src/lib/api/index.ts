@@ -1,10 +1,11 @@
 // api/index.ts — barrel for the typed API client. Re-exports every domain
 // module so existing `import { ... } from '#lib/api'` call sites keep working.
 // (client.ts is intentionally not re-exported; apiFetch stays internal to api/.
-// ApiError is the one exception — components catch it to read `status` rather
-// than pattern-matching the server's prose. See adr/ERROR_HANDLING_PLAN.md.)
+// What a component needs to read a failure is the exception: ApiError, for its
+// `status` rather than the server's prose (see adr/ERROR_HANDLING_PLAN.md), and
+// sendKeyIsSpent.)
 
-export { ApiError } from './client';
+export { ApiError, sendKeyIsSpent } from './client';
 export * from './types';
 export * from './accounts';
 export * from './tables';

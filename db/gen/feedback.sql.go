@@ -27,6 +27,28 @@ func (q *Queries) CountRecentFeedbackByAccount(ctx context.Context, accountID *i
 	return count, err
 }
 
+const getFeedbackSubmission = `-- name: GetFeedbackSubmission :one
+SELECT id, kind, account_id, username, game_id, body, contact, context, created_at FROM feedback_submissions WHERE id = $1
+`
+
+// For a repeated send (move_requests.go), which answers with what the first copy saved.
+func (q *Queries) GetFeedbackSubmission(ctx context.Context, id int64) (FeedbackSubmission, error) {
+	row := q.db.QueryRow(ctx, getFeedbackSubmission, id)
+	var i FeedbackSubmission
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.AccountID,
+		&i.Username,
+		&i.GameID,
+		&i.Body,
+		&i.Contact,
+		&i.Context,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const insertFeedbackSubmission = `-- name: InsertFeedbackSubmission :one
 
 INSERT INTO feedback_submissions (

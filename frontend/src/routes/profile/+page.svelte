@@ -13,6 +13,7 @@
 		logout,
 		createTable,
 		joinTable,
+		sendKeyIsSpent,
 		setReminderMute,
 		listPasskeys,
 		deletePasskey,
@@ -24,6 +25,7 @@
 	import { groupTables, yourMoveCount } from '#lib/tableGroups.js';
 	import { setBadge } from '#lib/appBadge.js';
 	import { joinCodeFrom } from '#lib/joinLink.js';
+	import { newRequestID } from '#lib/savedText.svelte.js';
 	import TableRow from '#lib/components/profile/TableRow.svelte';
 	import ArchivedTables from '#lib/components/profile/ArchivedTables.svelte';
 	import '#lib/components/profile/groupHeading.css';
@@ -439,13 +441,23 @@
 		}
 		void goto(resolve('/')); // navigation: nothing follows it
 	}
+	// The send key of "Create a new table": a tap after a lost answer is answered with the table
+	// the first tap made (handler/move_requests.go). Kept through failures; gone once a create is
+	// answered, or the page is left or reloaded, either of which lists that table. So a player
+	// who means to make a second one after a lost answer gets the first once more, an empty
+	// lobby like the one they meant to make (the owner hasn't ruled on this).
+	let createKey: string | null = null;
+
 	async function doCreate() {
 		busy = true;
 		error = '';
+		createKey ??= newRequestID();
 		try {
-			const { game } = await createTable();
+			const { game } = await createTable(createKey);
+			createKey = null;
 			void goto(resolve('/table/[id]', { id: String(game.id) })); // navigation: nothing follows it
 		} catch (e) {
+			if (sendKeyIsSpent(e)) createKey = null;
 			error = e instanceof Error ? e.message : 'Could not create table.';
 			busy = false;
 		}
