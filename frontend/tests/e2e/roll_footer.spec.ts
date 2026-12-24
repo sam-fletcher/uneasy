@@ -1,5 +1,5 @@
 import { test, expect, type BrowserContext } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, visitTable } from './helpers';
 import * as sa from './helpers/seek_answers';
 import { expectFadeSound } from './helpers/fadeAudit';
 
@@ -111,4 +111,26 @@ test("the roller's Ready becomes Roll when it would roll, and flips back when an
 	await expect(region(alice.page)).toHaveCount(0, { timeout: 10_000 }); // the roll is a finished line now
 	const done = await sa.activeRoll(alice.ctx.request, t.gameID).catch(() => null);
 	expect(done === null || done.outcome != null).toBeTruthy();
+});
+
+// The broadcast of a vote carries no value (hidden ballot), so the page that voted has to keep its
+// own from the answer. It used to read a missing value as "easier".
+test('a voter is shown the vote they cast, and a page that did not send it only that they voted', async ({
+	browser,
+}) => {
+	const t = await sa.setUp(browser, track, opened, [0, 1, 2]);
+	await sa.openTables(t);
+	const { alice, bob } = t;
+	const roll = await sa.castFromUI(t, 'I have learned the holdfast sits on an old smugglers road.');
+	expect((await alice.ctx.request.post(`/api/rolls/${roll.id}/call-vote`)).ok()).toBeTruthy();
+	const other = await bob.ctx.newPage(); // bob again, on a page that sends nothing
+	await visitTable(other, t.gameID);
+
+	const harder = bob.page.getByRole('button', { name: 'Harder (+1)' });
+	await harder.click();
+
+	await expect(bob.page.getByText('You voted +1 (harder).')).toBeVisible();
+	await expect(harder).toHaveAttribute('aria-pressed', 'true');
+	await expect(other.getByText('You voted.')).toBeVisible();
+	await expect(other.getByText(/\((easier|harder)\)/)).toHaveCount(0);
 });
