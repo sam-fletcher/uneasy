@@ -1383,6 +1383,17 @@ describe('active roll fetch ordering', () => {
 		expect(ctx.activeRollDice.map((d) => d.id)).toEqual([99]);
 	});
 
+	// The broadcast carries no value, the ballot being hidden, and can land after the answer
+	// that told the page its own vote.
+	it('roll.vote_cast keeps the vote the page already holds for that player', () => {
+		const mine = { roll_id: 9, player_id: 7, voted: true as const, vote: 1 as const };
+		const ctx = makeCtx({ activeRoll: makeRoll({ stage: 'voting' }), activeRollVotes: [mine] });
+
+		handleWSMessage(ctx, { type: EventTypes.RollVoteCast, payload: { roll_id: 9, player_id: 7 } } as WSMessage);
+
+		expect(ctx.activeRollVotes).toEqual([mine]);
+	});
+
 	// The page's resync (loadGameState) reads the active roll too, through
 	// syncActiveRoll, which shares the roll events' sequence counter so neither
 	// can undo the other.

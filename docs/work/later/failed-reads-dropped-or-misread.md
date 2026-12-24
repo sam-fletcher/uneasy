@@ -12,20 +12,18 @@ request's first write or inside its transaction (`respondLookup`, `lookupStatus`
 text) has merged. Test each by failing that one read (`postFailing`, with `nth` for one run of a query, in
 [failed_read_writes_integration_test.go](../../../handler/failed_read_writes_integration_test.go)).
 
-## 1. A roll that fails to resolve is stuck, with no button to try again
+## 1. A roll that fails to resolve is left open
 
-The worst of these: the game stops.
+The worst of these: the row waits on nobody, and the game stops until someone tries again.
 
-- **Resolving a roll.** At the leverage stage, `maybeAutoResolve` and `finalizeRoll` read and write to resolve it. A
-  failure answers 500 with the stage saved. If nobody has dice left, every participant is ready and nothing is left
-  to press. A roll that skipped its leverage stage is the common case, not the only one.
-- **The last vote's own writes.** If `SetDiceRollAdjustedDifficulty` or the stage save fails after the vote is in,
-  the roll stays at `voting` with every vote in, and the UI has disabled both buttons for a player who has voted.
+At the leverage stage, `maybeAutoResolve` and `finalizeRoll` read and write to resolve a roll. A failure answers
+500 with the stage saved, and if nobody has dice left every participant is already ready, so no ordinary move
+tries again. A roll that skipped its leverage stage is the common case, not the only one.
 
-The likely fix is in the UI, because the server already takes a repeat Ready (and resolves the roll) and a repeat
-vote (votes are upserts): offer Ready again when everyone is ready and the roll is unresolved, and the vote buttons
-again while the roll is at `voting` with every vote in. The alternative, one transaction for the last vote or the
-whole resolution, is larger, since `finalizeRoll` makes dice and posts of its own.
+The page has a way out for a roll left like that: a "Try the roll again" button that sends Ready once more
+([rollRetry.ts](../../../frontend/src/lib/rollRetry.ts)), which the server takes and resolves the roll. Check
+what is left of this section before starting on it. The alternative, one transaction for the whole resolution,
+is larger, since `finalizeRoll` makes dice and posts of its own.
 
 ## 2. The row state names the wrong player
 

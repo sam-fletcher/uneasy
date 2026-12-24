@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
@@ -89,8 +90,10 @@ func SkipVote(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 // Request body: {"vote": 1} or {"vote": -1}.
 //
 // Hidden ballot: other players see only that the voter has voted (not the
-// value). When the last vote lands, the server computes adjusted_difficulty,
-// broadcasts the full ballot, and advances to leverage.
+// value). The vote that completes the ballot computes adjusted_difficulty, posts
+// the result, reveals the ballot and advances to leverage. It does all that it
+// writes in one transaction (saveDifficultyVote), so a failure leaves the roll at
+// its vote without this vote, and the retry works.
 func Vote(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		roll, player, ok := requireRollAccess(w, r, s.Q)
@@ -98,7 +101,7 @@ func Vote(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 		if roll.Stage != stageVoting {
-			respondErr(w, http.StatusConflict, "votes only accepted in voting stage")
+			respondErr(w, http.StatusConflict, votesClosedMsg)
 			return
 		}
 
@@ -115,130 +118,111 @@ func Vote(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
-		// A vote that completes the ballot saves it, the adjusted difficulty and the
-		// result line, then advances; the advance's reads are made now, before the first
-		// write, so a failed read leaves the roll at its vote and the retry works.
-		last, err := readLastVote(ctx, s.Q, roll, player.ID, body.Vote)
+		var closed *closedBallot
+		err := inTx(ctx, s, manager, func(tx *PlanDeps) error {
+			var err error
+			closed, err = saveDifficultyVote(ctx, tx, roll.ID, player.ID, body.Vote)
+			return err
+		})
 		if err != nil {
-			respondInternalErr(w, r, "could not check the ballot", err)
-			return
-		}
-		if err := s.Q.CreateDifficultyVote(ctx, dbgen.CreateDifficultyVoteParams{
-			RollID: roll.ID, PlayerID: player.ID, Vote: body.Vote,
-		}); err != nil {
-			respondInternalErr(w, r, "could not record vote", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
 
-		// Hidden-ballot broadcast: no vote value.
-		broadcastEvent(ctx, manager, roll.GameID, model.EventRollVoteCast, model.RollVoteCastPayload{
-			RollID: roll.ID, PlayerID: player.ID,
-		})
-
-		// Known from before the write when this vote completes the ballot; otherwise
-		// read the tally now, which also catches a last vote landing at the same moment
-		// as this one.
-		if last == nil {
-			allPlayers, err := s.Q.GetPlayersByGame(ctx, roll.GameID)
-			if err != nil {
-				respond(w, http.StatusOK, map[string]any{"vote": body.Vote})
-				return
-			}
-			summary, err := s.Q.SumVotesByRoll(ctx, roll.ID)
-			if err != nil {
-				respond(w, http.StatusOK, map[string]any{"vote": body.Vote})
-				return
-			}
-			if summary.VoteCount < int64(len(allPlayers)) {
-				// This voter drops out of the "players minus voters" acting set.
-				broadcastRowState(ctx, s.Q, manager, roll.GameID)
-				respond(w, http.StatusOK, map[string]any{"vote": body.Vote})
-				return
-			}
-			last = &lastVote{sum: summary.VoteSum}
-		}
-
-		// All votes in — compute, reveal, advance.
-		// Votes sum in int64; clamping before the narrowing keeps it safe.
-		adj := int16(gamepkg.ClampDifficulty(int64(roll.Difficulty) + last.sum))
-		if err = s.Q.SetDiceRollAdjustedDifficulty(ctx, dbgen.SetDiceRollAdjustedDifficultyParams{
-			ID: roll.ID, AdjustedDifficulty: &adj,
-		}); err != nil {
-			respondInternalErr(w, r, "could not set adjusted difficulty", err)
+		if closed == nil {
+			// This voter drops out of the "players minus voters" acting set.
+			broadcastRowState(ctx, s.Q, manager, roll.GameID)
+			respond(w, http.StatusOK, map[string]any{"vote": body.Vote})
 			return
 		}
-		roll.AdjustedDifficulty = &adj
-
-		allVotes, _ := s.Q.ListVotesByRoll(ctx, roll.ID)
-		ballot := make([]voteView, 0, len(allVotes))
-		for _, v := range allVotes {
-			vv := v.Vote
-			ballot = append(ballot, voteView{
-				RollID: v.RollID, PlayerID: v.PlayerID, Voted: true, Vote: &vv,
-			})
-		}
-		broadcastEvent(ctx, manager, roll.GameID, model.EventRollVoteResolved, model.RollVoteResolvedPayload{
-			RollID:             roll.ID,
-			AdjustedDifficulty: adj,
-			Ballot:             ballot,
-		})
-		EmitDifficultyVoteResolved(ctx, s.Q, manager, roll, allVotes, adj)
-
-		if last.plan == nil { // the ballot filled in under another vote landing at the same moment
-			read, err := planLeverageAdvance(ctx, s.Q, roll)
-			if err != nil {
-				respondInternalErr(w, r, "could not check who can commit", err)
-				return
-			}
-			last.plan = &read
-		}
-		if err := advanceToLeverage(ctx, s.Q, manager, roll, *last.plan); err != nil {
+		if err := enterLeverage(ctx, s.Q, manager, &closed.roll, closed.plan); err != nil {
 			respondInternalErr(w, r, "could not advance to leverage", err)
 			return
 		}
 		respond(w, http.StatusOK, map[string]any{
 			"vote":                body.Vote,
-			"adjusted_difficulty": adj,
+			"adjusted_difficulty": *closed.roll.AdjustedDifficulty,
 		})
 	}
 }
 
-// lastVote is what a vote that completes the ballot needs, read before it is saved.
-type lastVote struct {
-	plan *leveragePlan // nil when read after the write (see Vote)
-	sum  int64         // the whole ballot's votes, this one included
+const votesClosedMsg = "votes only accepted in voting stage"
+
+// closedBallot is what the vote that filled the ballot leaves for after its commit.
+type closedBallot struct {
+	roll dbgen.DiceRoll // as locked, with the adjusted difficulty and the leverage stage it saved
+	plan leveragePlan
 }
 
-// readLastVote reads, before voterID's vote (of value vote) is saved, what the vote needs if it is the
-// one that completes the ballot (the tally and what entering the leverage stage will
-// do), and nil when it is not. The vote, the adjusted difficulty and the result line are
-// then written with no read left that could fail after them.
-func readLastVote(
-	ctx context.Context, q *dbgen.Queries, roll *dbgen.DiceRoll, voterID int64, vote int16,
-) (*lastVote, error) {
+// saveDifficultyVote saves one vote on the roll's locked row and, when it completes
+// the ballot, closes it: the adjusted difficulty, the leverage stage and the result
+// line are written with it. A nil closedBallot means more votes are due.
+//
+// The lock takes votes one at a time: two last voters once both saw a full ballot and
+// both posted its result. It also means a vote changed while the last one is closing
+// waits, finds the ballot closed and is refused, so what was announced is what is stored.
+func saveDifficultyVote(
+	ctx context.Context, tx *PlanDeps, rollID, playerID int64, vote int16,
+) (*closedBallot, error) {
+	q := tx.Q
+	roll, err := q.LockDiceRoll(ctx, rollID)
+	if err != nil {
+		return nil, fmt.Errorf("lock roll: %w", err)
+	}
+	if roll.Stage != stageVoting {
+		return nil, httpErr(http.StatusConflict, votesClosedMsg)
+	}
+	if err := q.CreateDifficultyVote(ctx, dbgen.CreateDifficultyVoteParams{
+		RollID: roll.ID, PlayerID: playerID, Vote: vote,
+	}); err != nil {
+		return nil, fmt.Errorf("record vote: %w", err)
+	}
+	// Hidden-ballot broadcast: no vote value.
+	broadcastEvent(ctx, tx.Manager, roll.GameID, model.EventRollVoteCast, model.RollVoteCastPayload{
+		RollID: roll.ID, PlayerID: playerID,
+	})
+
 	players, err := q.GetPlayersByGame(ctx, roll.GameID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load players: %w", err)
 	}
 	votes, err := q.ListVotesByRoll(ctx, roll.ID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load votes: %w", err)
 	}
-	others, sum := 0, int64(vote)
-	for _, v := range votes {
-		if v.PlayerID != voterID {
-			others++
-			sum += int64(v.Vote)
-		}
-	}
-	if others+1 < len(players) {
+	if len(votes) < len(players) {
 		return nil, nil
 	}
-	lp, err := planLeverageAdvance(ctx, q, roll)
+
+	lp, err := planLeverageAdvance(ctx, q, &roll)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("check who can commit: %w", err)
 	}
-	return &lastVote{plan: &lp, sum: sum}, nil
+	// Votes sum in int64; clamping before the narrowing keeps it safe.
+	sum := int64(0)
+	ballot := make([]voteView, 0, len(votes))
+	for _, v := range votes {
+		value := v.Vote
+		sum += int64(value)
+		ballot = append(ballot, voteView{RollID: v.RollID, PlayerID: v.PlayerID, Voted: true, Vote: &value})
+	}
+	adj := int16(gamepkg.ClampDifficulty(int64(roll.Difficulty) + sum))
+	if err := q.SetDiceRollAdjustedDifficulty(ctx, dbgen.SetDiceRollAdjustedDifficultyParams{
+		ID: roll.ID, AdjustedDifficulty: &adj,
+	}); err != nil {
+		return nil, fmt.Errorf("set adjusted difficulty: %w", err)
+	}
+	if err := q.SetDiceRollStage(ctx, dbgen.SetDiceRollStageParams{ID: roll.ID, Stage: stageLeverage}); err != nil {
+		return nil, fmt.Errorf("set stage: %w", err)
+	}
+	roll.AdjustedDifficulty, roll.Stage = &adj, stageLeverage
+	broadcastEvent(ctx, tx.Manager, roll.GameID, model.EventRollVoteResolved, model.RollVoteResolvedPayload{
+		RollID:             roll.ID,
+		AdjustedDifficulty: adj,
+		Ballot:             ballot,
+	})
+	EmitDifficultyVoteResolved(ctx, q, tx.Manager, &roll, votes, adj)
+	return &closedBallot{roll: roll, plan: lp}, nil
 }
 
 // ── SetIntent ────────────────────────────────────────────────────────────────

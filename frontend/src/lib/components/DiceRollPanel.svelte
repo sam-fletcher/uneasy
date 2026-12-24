@@ -56,6 +56,7 @@
 	import { assetSlot, playerSlot } from '#lib/slotText.js';
 	import { playerName } from './plans/shared';
 	import { aidCommitWouldUnready, rollRosterStatus } from '#lib/rollFooter.js';
+	import { noteMyVote } from '#lib/rollVotes.js';
 	import { RETRY_AFTER_MS, everyoneReady } from '#lib/rollRetry.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import DieTile from './plans/shared/DieTile.svelte';
@@ -314,7 +315,14 @@
 	// ── voting actions ────────────────────────────────────────────────────────
 	const myVote = $derived(votes.find((v) => v.player_id === currentPlayerID));
 	const voteCount = $derived(votes.length);
-	const onVote = (v: 1 | -1) => run(() => voteOnRoll(roll.id, v));
+	const onVote = (v: 1 | -1) =>
+		run(async () => {
+			const rollID = roll.id;
+			await voteOnRoll(rollID, v);
+			// The broadcast carries no value (hidden ballot), so the answer is how this page knows
+			// its own. The roll may have left the screen while the request was out.
+			if (roll?.id === rollID && currentPlayerID != null) votes = noteMyVote(votes, rollID, currentPlayerID, v);
+		});
 
 	// ── leverage actions (draft-then-submit) ──────────────────────────────────
 	// Intent and asset/banked picks only mutate local draft state. The Ready
@@ -591,7 +599,8 @@
 			</div>
 			{#if myVote}
 				<p class="muted-text">
-					You voted {myVote.vote === 1 ? '+1 (harder)' : '−1 (easier)'}. The votes reveal together.
+					{myVote.vote === 1 ? 'You voted +1 (harder).' : myVote.vote === -1 ? 'You voted −1 (easier).' : 'You voted.'}
+					The votes reveal together.
 				</p>
 			{/if}
 		{/if}

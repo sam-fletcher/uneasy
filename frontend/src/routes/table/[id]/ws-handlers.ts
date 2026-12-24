@@ -4,6 +4,7 @@
 // $state runes, so assignments here stay reactive in the component.
 
 import { EventTypes, type WSMessage } from '#lib/ws.js';
+import { applyVoteCast } from '#lib/rollVotes.js';
 import { createTableReads, type MarkedReads, type ReadRule } from '#lib/listReads.js';
 import type { LoadReason } from '#lib/motion/watchGate.js';
 import type { StepRead } from '#lib/handOff.js';
@@ -614,10 +615,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			supersedeRollFetch(ctx, roll_id);
 			if (ctx.activeRoll && ctx.activeRoll.id === roll_id) {
 				// Hidden ballot: only that the player voted.
-				ctx.activeRollVotes = [
-					...ctx.activeRollVotes.filter((v) => v.player_id !== player_id),
-					{ roll_id, player_id, voted: true },
-				];
+				ctx.activeRollVotes = applyVoteCast(ctx.activeRollVotes, roll_id, player_id);
 			}
 			break;
 		}

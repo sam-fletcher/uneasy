@@ -478,6 +478,36 @@ func (q *Queries) ListVotesByRoll(ctx context.Context, rollID int64) ([]Difficul
 	return items, nil
 }
 
+const lockDiceRoll = `-- name: LockDiceRoll :one
+SELECT id, game_id, plan_id, row_number, is_shake_up, actor_id, difficulty, adjusted_difficulty, result, outcome, created_at, resolved_at, stage, shake_up_category FROM dice_rolls WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// The roll's row, locked, so difficulty votes are saved and counted one at a time and
+// only one of them finds the ballot full. FOR NO KEY UPDATE, not FOR UPDATE, for the
+// reason LockGameForTurnEnd gives: the dice, participants and banked dice that reference
+// the roll take KEY SHARE on it and must not wait.
+func (q *Queries) LockDiceRoll(ctx context.Context, id int64) (DiceRoll, error) {
+	row := q.db.QueryRow(ctx, lockDiceRoll, id)
+	var i DiceRoll
+	err := row.Scan(
+		&i.ID,
+		&i.GameID,
+		&i.PlanID,
+		&i.RowNumber,
+		&i.IsShakeUp,
+		&i.ActorID,
+		&i.Difficulty,
+		&i.AdjustedDifficulty,
+		&i.Result,
+		&i.Outcome,
+		&i.CreatedAt,
+		&i.ResolvedAt,
+		&i.Stage,
+		&i.ShakeUpCategory,
+	)
+	return i, err
+}
+
 const resolveDiceRoll = `-- name: ResolveDiceRoll :exec
 UPDATE dice_rolls
 SET result = $2, outcome = $3, resolved_at = now(), stage = 'resolved'
@@ -594,23 +624,4 @@ type SetParticipantReadyParams struct {
 func (q *Queries) SetParticipantReady(ctx context.Context, arg SetParticipantReadyParams) error {
 	_, err := q.db.Exec(ctx, setParticipantReady, arg.RollID, arg.PlayerID, arg.IsReady)
 	return err
-}
-
-const sumVotesByRoll = `-- name: SumVotesByRoll :one
-SELECT
-  count(*)::bigint               AS vote_count,
-  coalesce(sum(vote), 0)::bigint AS vote_sum
-FROM difficulty_votes WHERE roll_id = $1
-`
-
-type SumVotesByRollRow struct {
-	VoteCount int64 `db:"vote_count" json:"vote_count"`
-	VoteSum   int64 `db:"vote_sum" json:"vote_sum"`
-}
-
-func (q *Queries) SumVotesByRoll(ctx context.Context, rollID int64) (SumVotesByRollRow, error) {
-	row := q.db.QueryRow(ctx, sumVotesByRoll, rollID)
-	var i SumVotesByRollRow
-	err := row.Scan(&i.VoteCount, &i.VoteSum)
-	return i, err
 }
