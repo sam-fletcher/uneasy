@@ -81,7 +81,7 @@ scene in quotes at body size, each player's name in their colour, the peers in i
 and 24px around it. It bends three of a step's rules on purpose (centring, deep gold and the
 18px size), so keep it rare ([Inside a step](../../decisions/screen-anatomy/inside-a-step.md), "A set piece"). It
 carries no difficulty line: the difficulty piece shows that. Make War's declaration and Make
-Introductions' newcomer are candidates, not built.
+Introductions' newcomer were considered and dropped (owner, 2026-12-24).
 
 **A set piece shows in its own step only.** Later steps carry what it settled as plain text in the
 finished line of the step that settled it, drawn by `ResolvingCard` (its `finished` snippet): Propose
