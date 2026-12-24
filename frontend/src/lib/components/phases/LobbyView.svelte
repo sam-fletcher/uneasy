@@ -226,9 +226,17 @@
 {#snippet bellGlyph()}
 	<BellGlyph size={16} />
 {/snippet}
-<!-- Main while it's the host's next move, the gold outline otherwise. -->
-{#snippet inviteButton(main: boolean)}
-	<button type="button" class="action-btn" class:primary={main} class:secondary={!main} onclick={invite}>
+<!-- Main while it's the host's next move, the gold outline otherwise. `underStart` is the host's, under
+     Start: it is centred with it. On its own, as everyone else sees it, it makes no move. -->
+{#snippet inviteButton(main: boolean, underStart: boolean)}
+	<button
+		type="button"
+		class="action-btn"
+		class:primary={main}
+		class:secondary={!main}
+		class:not-a-move={!underStart}
+		onclick={invite}
+	>
 		Invite friends
 	</button>
 {/snippet}
@@ -259,19 +267,21 @@
 			</p>
 			<!-- Filled is the step's next move (DECISIONS "The square buttons"): a
 			     host alone can only invite, so Invite is filled and Start waits,
-			     greyed rather than hidden, beside it. Once someone has joined,
-			     Start is the move and Invite steps down to the outline. -->
+			     greyed rather than hidden, above it. Once someone has joined,
+			     Start is the move and Invite steps down to the outline. Start has its
+			     own line and Invite comes under it, always in that order, so neither a
+			     player joining nor the table filling moves Start (DECISIONS, "A Play
+			     step's final main button is centred"). -->
 			<div class="verdict-actions">
-				{#if !canStart && seatsLeft > 0}{@render inviteButton(true)}{/if}
 				<button class="action-btn primary" onclick={advancePhase} disabled={!canStart || advancing}>
 					{advancing ? '…' : 'Start Prologue'}
 				</button>
-				{#if canStart && seatsLeft > 0}{@render inviteButton(false)}{/if}
+				{#if seatsLeft > 0}{@render inviteButton(!canStart, true)}{/if}
 			</div>
 		{:else}
 			<p class="verdict-text">No one can join once it starts, so chase up anyone missing.</p>
 			{#if seatsLeft > 0}
-				<div class="verdict-actions">{@render inviteButton(false)}</div>
+				<div class="verdict-actions">{@render inviteButton(false, false)}</div>
 			{/if}
 		{/if}
 		<!-- The code, for reading out loud; the link carries it too. Gone with
@@ -348,7 +358,7 @@
 						</p>
 					{/if}
 					<div class="row-actions">
-						<button class="action-btn secondary" onclick={enablePushFromLobby} disabled={pushBusy}>
+						<button class="action-btn secondary not-a-move" onclick={enablePushFromLobby} disabled={pushBusy}>
 							{pushBusy ? '…' : 'Enable notifications'}
 						</button>
 					</div>
@@ -420,10 +430,10 @@
 
 	/* ── Inviting ─────────────────────────────────────────────────────────── */
 	.verdict-actions {
-		/* The whole line, so a lone Start (a full table) can sit in its middle. */
+		/* The whole line, so the buttons can sit in its middle. */
 		align-self: stretch;
 		display: flex;
-		flex-wrap: wrap;
+		flex-direction: column;
 		gap: var(--space-2);
 	}
 	.invite-lines {

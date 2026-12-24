@@ -129,7 +129,7 @@
 				<li><AssetName {assets} id={aid} /></li>
 			{/each}
 		</ul>
-		<div class="form-actions start">
+		<div class="form-actions">
 			<button class="action-btn primary" onclick={() => onRespondConsent(plan, true)} disabled={picks.busy}>
 				{picks.busy ? '…' : 'Agree'}
 			</button>

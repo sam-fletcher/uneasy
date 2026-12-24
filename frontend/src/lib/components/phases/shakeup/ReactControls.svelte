@@ -61,7 +61,7 @@
 		<span class="stepper">
 			<button
 				type="button"
-				class="action-btn secondary step"
+				class="action-btn secondary step not-a-move"
 				aria-label="Decrease the move by 1"
 				disabled={locked || busy || move <= -pool}
 				onclick={() => onStep(-1)}
@@ -71,7 +71,7 @@
 			<strong class="count" aria-live="polite">{shown}</strong>
 			<button
 				type="button"
-				class="action-btn secondary step"
+				class="action-btn secondary step not-a-move"
 				aria-label="Increase the move by 1"
 				disabled={locked || busy || move >= pool}
 				onclick={() => onStep(1)}

@@ -59,6 +59,11 @@
 		flex: 1;
 		min-width: 0;
 	}
+	/* In a row of buttons the pick is one that makes a move: blank space the hand's size on the other
+	   side keeps the button centred, with the hand drawn or not (shared/actionButton.css). */
+	:global(.form-actions) > .beside {
+		padding-inline-start: calc(var(--size-tap) + var(--space-1));
+	}
 	/* A step's short heading takes only its own width, so the hand's box starts just after its words. */
 	.pick:has(> :global(.choices-header)) {
 		flex: 0 1 auto;

@@ -127,32 +127,27 @@
 	flex: 1 1 12rem;
 }
 
-/* A PLAY STEP'S FINAL MAIN BUTTON IS CENTRED (owner, 2026-12-12). `.play-steps` is the Play pane's
-   one container (routes/table/[id]), so a step asks for nothing: write the button and it is centred.
-   The auto margins centre it in a column of fields and in a row holding it alone. The sheets are not
-   steps and their buttons don't move: most are drawn on <body>, outside the pane. The claim sheet is
-   drawn inside it, so .modal-sheet leaves it out (its "Claim" also shares a row with "Close"; the
-   exclusion is for a lone button).
+/* THE CENTRED ROW: buttons at their own widths, centred as a group, and each line centred when they
+   wrap. */
+.form-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--space-2);
+}
 
-   It keeps its place when it is not the step's last word:
-     - beside another button: a main button and its way out are a row, and rows stay as they are.
-       (A lone button in .step-actions, the roll's, is full width there: it grows to fill the row,
-       which leaves the margins nothing);
-     - above another main button: it finishes only its own part of the step. Seek Answers' stacked
-       picks keep theirs and the bottom one is centred; so do the host's Makes above "End the event". */
-.play-steps .action-btn.primary:not(.action-btn ~ *, :has(~ .action-btn), .modal-sheet *) {
+/* IN PLAY, A BUTTON THAT MAKES OR DECLINES A MOVE IS CENTRED, WITH ANY BUTTON BESIDE IT (owner,
+   2026-12-12, amended 2026-12-24: DECISIONS, "A Play step's final main button is centred"). What else
+   is on the screen never changes that, so another player's move can't shift a button under your thumb.
+   `.play-steps` is the Play pane's one container (routes/table/[id]), so a step asks for nothing:
+   write the button and it is centred. One that makes no move (a stepper's − and +, a reroll, "Try
+   again" after a failed load) says .not-a-move and keeps its place. The sheets are not steps: most are
+   drawn on <body>, and the claim sheet, drawn inside the pane, is left out by .modal-sheet. */
+.play-steps .action-btn:not(.not-a-move, .modal-sheet *) {
 	margin-inline: auto;
 }
-/* `.own-moves` is a watcher's own step under their copy, not a further part of the copied one: the
-   copy's button stays where its actor sees it.
-   `data-step-part` is for a later part that draws its button only once something is picked (the
-   festivity's Mar): it counts from the start, so the button above doesn't move on the pick. */
-.play-steps
-	:is(.plan-form, .choices-section):has(
-		~ .action-btn.primary,
-		~ :not(.own-moves) .action-btn.primary,
-		~ [data-step-part]
-	)
-	.action-btn.primary {
+/* In a row the auto margins would push two buttons apart, so the row centres them instead. Two
+   buttons side by side go in a .form-actions, or in a .step-actions, which they fill. */
+.play-steps .form-actions .action-btn {
 	margin-inline: 0;
 }

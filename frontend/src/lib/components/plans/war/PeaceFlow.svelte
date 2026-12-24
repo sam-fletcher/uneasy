@@ -79,7 +79,7 @@
 		{/if}
 	</p>
 	{#if canVoteProposal}
-		<div class="form-row">
+		<div class="form-actions">
 			<button class="action-btn primary" onclick={() => castVote(true)} disabled={voteBusy}>
 				{voteBusy ? '…' : 'Accept'}
 			</button>

@@ -406,7 +406,6 @@
 		     would take it. The copy above is the first waiting player's screen, drawn as a participant, so it
 		     has no way in of its own. -->
 		{#if viewerMayJoin && war && plan}
-			<!-- The global centring rule reads .own-moves (shared/actionButton.css): rename both. -->
 			<div data-watching="off" class="own-moves">
 				<!-- "While you wait" (owner, 2026-12-03: "Your move" read as the game waiting on the viewer),
 				     then "Join a side", not the step's name: an outsider isn't in the step the copy is on

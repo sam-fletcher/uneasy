@@ -81,7 +81,7 @@
 				placeholder="Answer the question…"></textarea>
 		</label>
 	</RecordField>
-	<div class="form-actions start">
+	<div class="form-actions">
 		<button
 			class="action-btn primary"
 			onclick={() => submitAnswer(plan)}

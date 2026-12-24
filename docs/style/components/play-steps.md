@@ -159,6 +159,7 @@ line left outside, next to the group it belongs to, now sits 24px away from it.
 **What a player presses in a step is a shared piece:** a choice among a few words is a `Chip`
 (`PlayerChips` is a row of them, each a player's shape and their name in their colour: the
 colour is on the name, never on the chip); an option with a sentence is an `OptionCard`; the
-buttons are `.action-btn`s in a `.step-actions` row; a warning is a `Notice`. `planPanel.css`
+buttons are `.action-btn`s, centred on their own, two side by side in a `.form-actions` or a
+`.step-actions` row ([Recipes](recipes.md)); a warning is a `Notice`. `planPanel.css`
 holds what is left: the frame, the groups, the forms and the preparation rows, and
 `plans/sharedRecipes.test.ts` fails on a panel that writes one of these out again.

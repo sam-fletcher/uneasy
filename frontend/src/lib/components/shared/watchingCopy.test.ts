@@ -250,7 +250,7 @@ describe("the step's components are fresh when the viewer joins or leaves the wa
 
 	it("'Try again' on an eligibility error only refetches, so a copy lets it through", () => {
 		expect(src('PlanPanel.svelte')).toMatch(
-			/<button class="action-btn secondary" data-reads onclick=\{\(\) => loader\.load\(\)\}>Try again/,
+			/<button class="action-btn secondary not-a-move" data-reads onclick=\{\(\) => loader\.load\(\)\}>Try again/,
 		);
 	});
 

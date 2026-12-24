@@ -1883,7 +1883,7 @@
 			head={nameColumns ? playHead : undefined}
 			foot={playFoot}
 		>
-			<!-- play-steps: a step's final main button is centred (shared/actionButton.css). -->
+			<!-- play-steps: a button that makes or declines a move is centred (shared/actionButton.css). -->
 			<div
 				class="phase-column play-steps"
 				use:copyPresence={(now) => {
@@ -2052,8 +2052,10 @@
 						<div class="center-message boundary-failed" role="alert">
 							<p>Something went wrong displaying this part of the table.</p>
 							<div class="boundary-actions">
-								<button class="action-btn primary" onclick={reset}>Try again</button>
-								<button class="action-btn secondary" onclick={() => location.reload()}>Reload the page</button>
+								<button class="action-btn primary not-a-move" onclick={reset}>Try again</button>
+								<button class="action-btn secondary not-a-move" onclick={() => location.reload()}>
+									Reload the page
+								</button>
 							</div>
 						</div>
 					{/snippet}

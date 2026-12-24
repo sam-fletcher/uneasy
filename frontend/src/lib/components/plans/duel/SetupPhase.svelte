@@ -197,7 +197,9 @@
 					{verbPhrase}.
 				</p>
 				{#if otherPeers.length > 0}
-					<button type="button" class="action-btn secondary" onclick={openPicker}> Send someone else </button>
+					<button type="button" class="action-btn secondary not-a-move" onclick={openPicker}>
+						Send someone else
+					</button>
 				{:else}
 					<p class="choices-note muted">You have no other peer to send in your stead.</p>
 				{/if}

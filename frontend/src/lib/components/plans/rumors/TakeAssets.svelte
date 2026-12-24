@@ -80,7 +80,7 @@
 	<p class="choices-note">
 		Selected: <strong>{picks.takeSelected.length}</strong> / {k}
 	</p>
-	<div class="form-actions start">
+	<div class="form-actions">
 		<button
 			class="action-btn primary"
 			onclick={() => onRequestConsent(plan, rollOutcome!)}

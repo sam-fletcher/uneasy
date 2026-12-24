@@ -38,7 +38,7 @@
 <div class="stepper-row" class:dimmed>
 	<button
 		type="button"
-		class="action-btn secondary"
+		class="action-btn secondary not-a-move"
 		aria-label={label ? `Fewer ${label}` : 'Fewer'}
 		onclick={() => onstep(-1)}
 		disabled={decDisabled}
@@ -48,7 +48,7 @@
 	<strong class="stepper-count">{count}</strong>
 	<button
 		type="button"
-		class="action-btn secondary"
+		class="action-btn secondary not-a-move"
 		aria-label={label ? `More ${label}` : 'More'}
 		onclick={() => onstep(1)}
 		disabled={incDisabled}

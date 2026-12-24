@@ -43,7 +43,7 @@
 	}
 </script>
 
-<div class="form-row">
+<div class="form-actions">
 	<button class="action-btn secondary" onclick={withdraw} disabled={busy}>
 		{busy ? '…' : 'Withdraw'}
 	</button>

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, expect, type Locator, type Page } from './fixtures';
 import { cleanupGameAfterEach, openPane, stepHeading } from './helpers';
 import { declare, duelState, respond, section, selectStakes, type Duel } from './helpers/propose_duel';
 import { expectRollOpen } from './helpers/roll_open';
@@ -222,24 +222,32 @@ test('a mar or an opt-out earns the host a make, and the host spends them as spo
 	await expect(alice.getByText('Your extra Makes')).toHaveCount(0);
 });
 
-// A final main button is centred (owner, 2026-12-12). With a Mar still owed
-// below it the Make button finishes only part of the host's step, so it stays at
-// the left: before the Mar's own button is drawn, and after.
-test('the Make button stays at the left while a Mar is owed below it', async ({ browser }) => {
+// In Play a button that makes a move is centred whatever else is on the screen
+// (owner, 2026-12-24), so a Mar owed below doesn't move the host's Make: before
+// the Mar's own button is drawn, and after. The guest's "Insist", a lone outline
+// button, is a move too.
+test('the Make button stays centred while a Mar is owed below it', async ({ browser }) => {
 	const { g, planID } = await newFestivity(browser);
 	await optOut(g, 'carol', planID);
 	await bobMakes(g, planID);
 	const { alice, bob } = await openPages(g, ['alice', 'bob']);
-	await bob.getByRole('button', { name: 'Insist the host take a Mar' }).click();
+	const offCentre = (button: Locator) =>
+		button.evaluate((el) => {
+			const [r, p] = [el.getBoundingClientRect(), el.parentElement!.getBoundingClientRect()];
+			return Math.abs(Math.round(r.left - p.left - (p.right - r.right)));
+		});
+	const insist = bob.getByRole('button', { name: 'Insist the host take a Mar' });
+	await expect.poll(() => offCentre(insist)).toBeLessThanOrEqual(1);
+	await insist.click();
 	await expect(alice.getByText('bob insists you take a Mar')).toBeVisible();
 
 	const make = alice.getByRole('button', { name: /Take this Make/ });
-	const fromSectionLeft = () =>
-		make.evaluate((el) => Math.round(el.getBoundingClientRect().left - el.parentElement!.getBoundingClientRect().left));
-	await expect.poll(fromSectionLeft).toBe(0);
+	await expect.poll(() => offCentre(make)).toBeLessThanOrEqual(1);
 	await alice.getByRole('button', { name: 'You must accept all duels' }).click();
-	await expect(alice.getByRole('button', { name: 'Take this Mar' })).toBeVisible();
-	await expect.poll(fromSectionLeft).toBe(0);
+	const mar = alice.getByRole('button', { name: 'Take this Mar' });
+	await expect(mar).toBeVisible();
+	await expect.poll(() => offCentre(make)).toBeLessThanOrEqual(1);
+	await expect.poll(() => offCentre(mar)).toBeLessThanOrEqual(1);
 });
 
 test('a make-roller insists; the host, not the guest, chooses the mar', async ({ browser }) => {

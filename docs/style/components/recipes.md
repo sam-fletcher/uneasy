@@ -94,26 +94,29 @@ more; `/dev/styleguide` shows every state.
   secondary in it; a lone main button needs no row. **`.step-actions.stacking`** is for labels
   that are sentences ("Leverage none — let the roll fail"): each button asks for 12rem, so the
   two stack full width in a phone column and sit side by side in a wider one.
-- **A Play step's final main button is centred** (owner, 2026-12-12). `.play-steps` is the Play
-  pane's one container (`routes/table/[id]`), and `actionButton.css` centres a main button inside
-  it, so a step's markup asks for nothing. It centres with auto side margins, which is why a
-  full-width button there sets `width: 100%`, never `align-self: stretch`. It keeps its place
-  when it is not the step's last word:
-  - **beside another button**: a main button and its way out are a row, and rows stay as they are
-    (`.step-actions`, and the hand-made rows such as `.form-actions` with two buttons). "Beside"
-    is judged by the markup, not by where things land on screen: a main button with any sibling
-    `.action-btn` counts as a row. So buttons written as siblings in a column don't centre, and a
-    row that wraps onto two lines stays at the left;
-  - **above another main button**: it finishes only its own part. When Seek Answers' picks, or the
-    Spread Rumors or Propaganda follow-ups, stack as separate forms (`.plan-form`,
-    `.choices-section`), the earlier ones stay and the bottom one is centred. A later part that
-    draws its button only once something is picked says so with `data-step-part` (the festivity's
-    Mar), so the button above it doesn't move on the pick.
+- **In Play, a button that makes or declines a move is centred, together with any button beside
+  it** (owner, 2026-12-12, amended 2026-12-24; DECISIONS, "A Play step's final main button is
+  centred", has the test and the reasons). What else is on the screen never changes that, so a
+  button's place can't jump when another player moves. `.play-steps` is the Play pane's one
+  container (`routes/table/[id]`), and `actionButton.css` centres every `.action-btn` inside it, so
+  a step's markup asks for nothing:
+  - **the test** is whether pressing it makes a move, or declines one. A button that makes no move
+    says `.not-a-move` and keeps its place: one that only works inside a piece of the step (a
+    stepper's − and +, a reroll, "Send someone else", "Save name" beside its field) or one that
+    leaves the game as it is ("Try again" after a failed load, "Open Retinue", "Enable
+    notifications", "Invite friends" on its own);
+  - **two buttons side by side** go in a row: `.form-actions` (each at its own width, centred as a
+    group, and each line centred when they wrap) or `.step-actions` (which they fill). A row is
+    what keeps them together: two bare sibling buttons each take a line of their own;
+  - **the line under a button stays at the left** (what pressing it ends, "1 of 3 ready", the
+    lobby's join code, a refusal);
+  - it centres with auto side margins, which is why a full-width button there sets
+    `width: 100%`, never `align-self: stretch`. In a plain block (not flex or grid) a button is
+    inline, where auto margins do nothing: put it in a flex column or a row.
 
-  Only main buttons move: a secondary button, alone or not, stays where it is. The sheets are not
-  Play steps and keep their buttons at the left (most are drawn on `<body>`; the claim sheet is
-  `.modal-sheet`). A centred button can reach under the "Laws, rumors and tones" link of the field
-  above, at either end (see [**Inline text**](../inline-text.md)).
+  The sheets are not Play steps and keep their buttons where they are (most are drawn on `<body>`;
+  the claim sheet is `.modal-sheet`). A centred button can reach under the "Laws, rumors and tones"
+  link of the field above, at either end (see [**Inline text**](../inline-text.md)).
 - **Tappable rows** (`tapRow.css`, `ChecklistRow.svelte`, `RowMark.svelte`). A 44px
   line with a hairline under it and a caret or an arrow at the end. There is no
   border or fill: the end mark is the only sign the row can be pressed. Hover
