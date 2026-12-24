@@ -60,7 +60,9 @@ cookie is per-origin, so logging in as bob silently turns every tab into bob.
 For any plan state, look as **the actor, and any other party with a live
 step of their own (target, partner, host)**. The Waiting On bar must name
 everyone who has to act, and nobody else. Everyone else sees a grey copy of
-the first waiting player's screen, in that player's words, "you" included,
+the first waiting player's screen, in that player's words, "you" included
+(except in a fact about whose something is, which names them: design
+principle 10),
 with their controls greyed (Round 16). It's mechanical, so look at a copy
 only for what it draws from the real viewer (their own part below the copy,
 hidden information). Every phase's copy is mechanical: plan resolution,
