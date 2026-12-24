@@ -231,6 +231,7 @@ func liaiseRetargetCase(t *testing.T) retargetCase {
 			assert.True(t, sameID(rd.Liaise.PartnerID, &winnerID), "partner")
 			assert.True(t, sameID(rd.Liaise.PartnerPeerID, &winnerPeer), "partner's peer")
 			assert.Equal(t, LiaiseTogetherAtLast, rd.Liaise.Phase)
+			requireSceneCast(t, h, prep, winner)
 		},
 	}
 	demandFor(&c)

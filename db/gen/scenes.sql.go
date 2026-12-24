@@ -196,6 +196,22 @@ func (q *Queries) DeleteSceneAnswer(ctx context.Context, arg DeleteSceneAnswerPa
 	return err
 }
 
+const deleteScenePeer = `-- name: DeleteScenePeer :exec
+DELETE FROM scene_peers WHERE scene_id = $1 AND peer_asset_id = $2
+`
+
+type DeleteScenePeerParams struct {
+	SceneID     int64 `db:"scene_id" json:"scene_id"`
+	PeerAssetID int64 `db:"peer_asset_id" json:"peer_asset_id"`
+}
+
+// Takes a character out of a scene. What was already said as them stays: a post
+// names its own speaker.
+func (q *Queries) DeleteScenePeer(ctx context.Context, arg DeleteScenePeerParams) error {
+	_, err := q.db.Exec(ctx, deleteScenePeer, arg.SceneID, arg.PeerAssetID)
+	return err
+}
+
 const endScene = `-- name: EndScene :exec
 UPDATE scenes
 SET ended_at = now()

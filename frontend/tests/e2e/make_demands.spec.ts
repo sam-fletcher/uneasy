@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { expectHeading, expectWaitingOn, stepHeading, waitingOnNames } from './helpers';
+import { expectHeading, expectWaitingOn, openPane, stepHeading, waitingOnNames } from './helpers';
 import * as H from './helpers/make_demands';
 
 // Regression specs for what the 12-plan UX audit and the Make Demands audit
@@ -993,5 +993,91 @@ test('the draft draws no finished line for its picks, at 0, 2 and 4 picks', asyn
 	for (const page of [pages[first], pages[second], pages.carol]) {
 		await expect(stepHeading(page)).not.toContainText('Draft pick'); // the step has moved on, so there is a page to read
 		await expect(page.locator('.done-step', { hasText: ' picked ' })).toHaveCount(0);
+	}
+});
+
+/**
+ * Alice prepares a liaison with carol, bob wins keep_or_change_target over it,
+ * and it has started resolving: its scene is open with alice and carol in it.
+ * Returns the fixture and the assets bob could bring as the new partner.
+ */
+async function liaisonUnderDemand(): Promise<{ f: H.MDFixture; bobsPeer: number }> {
+	const f: H.MDFixture = { ...(await H.seedTable()), targetID: 0, demandID: 0, row: 0 };
+	const peerOf = async (who: H.Name) =>
+		(
+			await H.call(f.api[who], 'post', `/api/dev/tables/${f.gameID}/assets`, {
+				asset_type: 'peer',
+				name: `${who}'s confidant`,
+				is_main_character: false,
+				marginalia: ['trusted go-between'],
+			})
+		).asset.id as number;
+	const [alices, bobs, carols] = [await peerOf('alice'), await peerOf('bob'), await peerOf('carol')];
+
+	await H.runScene(f, 'alice');
+	const { plan } = await H.call(f.api.alice, 'post', `/api/tables/${f.gameID}/prepare-plan`, {
+		plan_type: 'clandestinely_liaise',
+		target_player_id: f.ids.carol,
+		preparer_peer_id: alices,
+		partner_peer_id: carols,
+		preparation_notes: 'A quiet word.',
+	});
+	const reveal = (await H.resolutionOf(f, plan.id)).liaise.delay_reveal_id;
+	for (const who of ['alice', 'carol'] as const) {
+		await H.call(f.api[who], 'post', `/api/reveals/${reveal}/submit`, { face: 6 });
+	}
+	f.targetID = plan.id;
+	f.row = (await H.planOf(f, plan.id)).row_number;
+
+	await H.prepareDemand(f);
+	await H.reachRow(f);
+	await H.rollDemand(f, 'make');
+	await H.draftWants(f, {
+		bob: ['keep_or_change_target', 'keep_assets'],
+		alice: ['control_leverage', 'perform_steps'],
+	});
+	await H.completeDemand(f);
+	await H.startTarget(f);
+	return { f, bobsPeer: bobs };
+}
+
+test('keep or change target: a re-aimed liaison seats the new partner in its scene, live', async ({ browser }) => {
+	const { f, bobsPeer } = await liaisonUnderDemand();
+	const { assets } = await H.call(f.api.alice, 'get', `/api/tables/${f.gameID}/assets`);
+	const mainOf = (id: number) =>
+		(assets as { owner_id: number; is_main_character: boolean; name: string }[]).find(
+			(a) => a.owner_id === id && a.is_main_character,
+		)!.name;
+	const pages = await H.openPages(browser, f);
+	const { bob, carol } = pages;
+	for (const p of [bob, carol]) await openPane(p, 'Chat');
+	const chat = (p: Page) => p.getByRole('complementary', { name: 'Chat' });
+	const speakingAs = (p: Page) => chat(p).getByRole('button', { name: /Speaking as/ });
+	const options = (p: Page) => chat(p).locator('.persona-menu').getByRole('option');
+
+	// Before: the meeting is alice's and carol's, so carol speaks as her character and bob cannot.
+	await speakingAs(carol).click();
+	await expect(options(carol).filter({ hasText: mainOf(f.ids.carol) })).toHaveCount(1);
+	await carol.keyboard.press('Escape');
+
+	await H.call(f.api.bob, 'post', `/api/plans/${f.targetID}/demand-retarget`, {
+		target_player_id: f.ids.bob,
+		partner_peer_id: bobsPeer,
+	});
+
+	// No reload: bob is offered his character and speaks as them.
+	await speakingAs(bob).click();
+	await options(bob)
+		.filter({ hasText: mainOf(f.ids.bob) })
+		.click();
+	await chat(bob).getByRole('textbox').fill('I kept the appointment instead.');
+	await chat(bob).getByRole('button', { name: 'Send' }).click();
+	await expect(chat(bob).getByText('I kept the appointment instead.')).toBeVisible();
+
+	// Carol's screen drops her character from the choices and keeps bob's line.
+	await expect(chat(carol).getByText('I kept the appointment instead.')).toBeVisible();
+	if (await speakingAs(carol).count()) {
+		await speakingAs(carol).click();
+		await expect(options(carol).filter({ hasText: mainOf(f.ids.carol) })).toHaveCount(0);
 	}
 });

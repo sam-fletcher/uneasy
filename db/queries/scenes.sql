@@ -52,6 +52,11 @@ SET peer_asset_id = sqlc.arg(new_peer_asset_id)
 WHERE scene_id = sqlc.arg(scene_id)
   AND peer_asset_id = sqlc.arg(old_peer_asset_id);
 
+-- name: DeleteScenePeer :exec
+-- Takes a character out of a scene. What was already said as them stays: a post
+-- names its own speaker.
+DELETE FROM scene_peers WHERE scene_id = $1 AND peer_asset_id = $2;
+
 -- name: GetSceneByID :one
 SELECT * FROM scenes WHERE id = $1;
 

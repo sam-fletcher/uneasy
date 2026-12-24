@@ -113,6 +113,47 @@ func TestMakeDemandsRulings_LiaiseReaimNamesTheNewPartnersPeer(t *testing.T) {
 }
 
 // The server validates the peer against the board as it stands now.
+// requireSceneCast checks the live scene holds exactly these players' main
+// characters, each spoken for by its owner.
+func requireSceneCast(t *testing.T, h *planLifecycle, seats ...int) {
+	t.Helper()
+	scene, peers := h.activeScene(0)
+	require.NotNil(t, scene)
+	want := map[int64]int64{}
+	for _, i := range seats {
+		want[h.mainCharacterID(i)] = h.tg.Players[i].ID
+	}
+	got := map[int64]int64{}
+	for _, p := range peers {
+		require.NotNil(t, p.ControllerPlayerID)
+		got[p.PeerAssetID] = *p.ControllerPlayerID
+	}
+	assert.Equal(t, want, got, "the scene's cast")
+}
+
+// The plan's scene opened with the old partner. A re-aim gives their place to the
+// new one, who can then speak in character, and keeps what was already said.
+func TestMakeDemandsRulings_LiaiseReaimRecastsTheScene(t *testing.T) {
+	h, m := liaiseUnderDemand(t, game.DemandOptionKeepOrChangeTarget, 2)
+	own := h.seedPeer(2, "the winner's confidant")
+	requireSceneCast(t, h, 0, 1)
+	code, body := h.postMessage(1, "I was here first.", h.mainCharacterID(1))
+	require.Equalf(t, http.StatusCreated, code, "the partner speaks before the re-aim: %v", body)
+	frames := captureFrames(t, h.manager, h.tg.Game.ID, h.tg.Players[1])
+
+	code, body = h.post(2, demandRetargetPath(m.plan.ID),
+		map[string]any{"target_player_id": h.tg.Players[2].ID, "partner_peer_id": own})
+	require.Equalf(t, http.StatusOK, code, "re-aim: %v", body)
+
+	requireSceneCast(t, h, 0, 2)
+	assert.Contains(t, eventTypes(t, frames()), model.EventSceneStarted, "the old partner's screen is told the cast")
+	code, body = h.postMessage(2, "And now I am.", h.mainCharacterID(2))
+	assert.Equalf(t, http.StatusCreated, code, "the new partner speaks in character: %v", body)
+	code, body = h.postMessage(1, "Still here?", h.mainCharacterID(1))
+	assert.Equalf(t, http.StatusBadRequest, code, "the old partner no longer does: %v", body)
+	assert.True(t, anyPostContains(t, h, "I was here first."), "what was said stays")
+}
+
 func TestMakeDemandsRulings_LiaiseReaimRefusesAnIneligiblePeer(t *testing.T) {
 	h, m := liaiseUnderDemand(t, game.DemandOptionKeepOrChangeTarget, 2)
 	ctx := t.Context()

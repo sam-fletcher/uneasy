@@ -487,6 +487,9 @@ func mdSettleAim(
 		if err := mdMoveAim(ctx, tx.Q, plan, resData, call); err != nil {
 			return roll, err
 		}
+		if err := recastPlanScene(ctx, tx.Q, tx.Manager, plan); err != nil {
+			return roll, err
+		}
 	}
 	resData.DemandRetargetFinalized = true
 	resData.DemandRetargetKept = body.Keep
@@ -677,6 +680,7 @@ func mdWriteAim(
 	}); err != nil {
 		return fmt.Errorf("update plan targets: %w", err)
 	}
+	plan.TargetPlayerID, plan.TargetAssetID = aim.TargetPlayerID, aim.TargetAssetID
 	// The liaison follows its new partner: the stored partner and meeting peer are
 	// what every later step reads, not the plan's target column.
 	if plan.PlanType == model.PlanClandestinelyLiaise && aim.TargetPlayerID != nil {
