@@ -1,8 +1,8 @@
 // Slots: how a sentence built away from the markup keeps its names.
 //
 // A component can't go inside a string, and some wording is built in plain .ts
-// (the Make Demands option lines, the festivity stand-in options, the Spread
-// Propaganda interferer tally). Such a builder writes a slot where a name goes and
+// (the Make Demands option lines, the festivity host's Mar list, the make and mar
+// option texts, the Spread Propaganda interferer tally). Such a builder writes a slot where a name goes and
 // the panel draws the finished string with <SlotText>, which turns each slot into a
 // <PlayerName>. Two kinds:
 //
@@ -20,6 +20,8 @@
 export const TARGET_SLOT = '{target}';
 /** The preparer of the Make Demands itself. */
 export const DEMANDER_SLOT = '{demander}';
+/** The preparer of the plan whose option is being picked. */
+export const PREPARER_SLOT = '{preparer}';
 /** The host of a Host Festivity. */
 export const HOST_SLOT = '{host}';
 

@@ -13,7 +13,7 @@
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import { makeChoice, getRoll, type Plan, type DiceRollDie } from '#lib/api/index.js';
 	import { counterPropLine } from '#lib/plans/interference.js';
-	import { playerSlot, possessiveSlot } from '#lib/slotText.js';
+	import { plainSlots, playerSlot, possessiveSlot } from '#lib/slotText.js';
 	import Stepper from '../shared/Stepper.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import { MAR_OPTIONS } from '../shared';
@@ -191,19 +191,18 @@
 	{/if}
 	{#each MAR_OPTIONS.spread_propaganda ?? [] as opt (opt.key)}
 		{@const note = marNote(opt.key)}
-		<!-- The label is second person ("your retinue") only for the preparer choosing for
-		     themself. A stand-in picks for the preparer and a watcher only reads, so both get
-		     the neutral words the Buffet uses: the retinue and assets are the preparer's. -->
-		{@const optLabel = amChoiceActor && scene.isPreparer ? opt.label : (opt.summary ?? opt.label)}
+		{@const slots = { preparer: plan.preparer_id }}
 		<Stepper
-			label={optLabel}
+			label={plainSlots(opt.label, { players, ids: slots, readerID: ctx.currentPlayerID })}
 			count={marCounts[opt.key] ?? 0}
 			onstep={(d) => bumpMar(opt.key, d)}
 			dimmed={(marCap[opt.key] ?? 0) === 0}
 			incDisabled={(marCounts[opt.key] ?? 0) >= (marCap[opt.key] ?? 0) ||
 				(marPicksNeeded != null && marTotalPicked >= marPicksNeeded)}
 		>
-			{optLabel}{#if note}<span class="choices-note muted">{' '}— <SlotText text={note} {players} reader /></span>{/if}
+			<SlotText text={opt.label} {players} ids={slots} reader />{#if note}<span class="choices-note muted">
+					{' '}— <SlotText text={note} {players} reader />
+				</span>{/if}
 		</Stepper>
 		{#if opt.key === 'counter_prop' && topInterfererLine}
 			<p class="choices-note muted"><SlotText text={topInterfererLine} {players} /></p>

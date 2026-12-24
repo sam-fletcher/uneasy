@@ -81,6 +81,7 @@
 	busy={choicesBusy}
 	single
 	{demand}
+	slots={{ players, ids: { preparer: plan.preparer_id } }}
 	disabledKeys={scene.disabledChoiceKeys}
 	lockReason={scene.choiceLockReason}
 	onToggle={selectChoice}

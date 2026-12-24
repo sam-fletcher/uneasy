@@ -159,7 +159,6 @@
 		const stepActor = plan != null && id != null && id === resolutionActorID(plan, plans);
 		const blocked = activeRollerID != null && activeRollerID !== id;
 		return {
-			isHost: plan != null && id === plan.preparer_id,
 			/** The viewer's own controls, not a watcher's copy of someone's: what they type is saved. */
 			live: own || !ctx.copy,
 			/** The introduced peer goes to someone other than `id`, the player these moves are worked
@@ -276,7 +275,6 @@
 			{fest}
 			{players}
 			{assets}
-			amHost={m.isHost}
 			peerForOther={m.peerForOther}
 			saveTyped={m.live}
 			blockedByOtherRoll={m.blocked}

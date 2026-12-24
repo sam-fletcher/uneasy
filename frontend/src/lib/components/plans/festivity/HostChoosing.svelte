@@ -13,7 +13,7 @@
   lives in lib/festivityDraft.svelte.ts, not here: this card is unmounted while a
   duel is pending, and a guest's challenge or the nested duel it becomes would
   take a half-written make with it. A Make Demands perform-steps winner drives
-  these makes for the host, so the header names the host to them (`amHost`).
+  these makes for the host, so the header names the host, "Your" only to the host.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -49,7 +49,6 @@
 		fest,
 		players,
 		assets,
-		amHost,
 		peerForOther = false,
 		saveTyped = false,
 		blockedByOtherRoll,
@@ -62,8 +61,6 @@
 		fest: FestRes;
 		players: Player[];
 		assets: Asset[];
-		/** Whether the viewer is the host; false for a perform-steps winner. */
-		amHost: boolean;
 		/** The peer the host introduces goes to someone else: the keep-assets winner of a made Make
 		 *  Demands (the server's hfAssetOwnerFor, from the plan's recipient). The name box then says
 		 *  "the", not "your". */
@@ -222,12 +219,8 @@
 	}
 </script>
 
-<!-- "Your" to the host; their name, in their colour, with 's to a stand-in. A snippet so
-     the space after the call survives. -->
-{#snippet owner()}{#if amHost}Your{:else}<PlayerName {players} id={plan.preparer_id} />'s{/if}{/snippet}
-
 <div class="choices-section">
-	<p class="choices-header">{@render owner()} extra Makes</p>
+	<p class="choices-header"><PlayerName {players} id={plan.preparer_id} reader possessive start /> extra Makes</p>
 	<p class="choices-note">{taken} of {earned} taken.</p>
 	{#if remaining > 0 && blockedByOtherRoll}
 		<p class="choices-note muted">

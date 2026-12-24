@@ -1,6 +1,7 @@
 // Shared constants, parsers, and helpers for plan components.
 import type { Plan, Player, Asset, PlanType, ResolutionData, RankingCategory } from '#lib/api/index.js';
 import { isBlankAsset } from '#lib/assetRisk.js';
+import { PREPARER_SLOT, possessiveSlot } from '#lib/slotText.js';
 
 /** Static row delay per plan, mirroring each handler's `PlanMetadata.Delay`
  * (handler/plan_*.go). A plan prepared on row N resolves on row N + delay.
@@ -66,13 +67,8 @@ export interface PlanChoiceOption {
 	label: string;
 	/** One-line consequence, rendered under the title in card mode. */
 	desc?: string;
-	/** `desc` worded for a Make Demands stand-in who chooses but is not the preparer whose
-	 * assets they are: `desc` says "your assets", and the stand-in reads the third person.
-	 * Used only where a make is chosen by someone other than the preparer (courtiers/shared.ts).
-	 * Falls back to `desc`. */
-	neutralDesc?: string;
 	/** Viewer-neutral wording for read-only summaries of a pick (the label may
-	 * address the picker as "you"). Falls back to `label`. */
+	 * address the picker as "you", or hold a slot). Falls back to `label`. */
 	summary?: string;
 	/**
 	 * Outcome level (e.g. 0/1/2 for makes, 1/2/3 for mars). When set, the
@@ -82,14 +78,17 @@ export interface PlanChoiceOption {
 	level?: number;
 }
 
+// A fact about the preparer in an option's words is a slot: the picker draws it with a name
+// that reads "your" to them (<SlotText reader>, design principle 10).
+const PREPARERS = possessiveSlot(PREPARER_SLOT);
+
 export const MAKE_OPTIONS: Partial<Record<PlanType, PlanChoiceOption[]>> = {
 	exchange_courtiers: [
 		{
 			key: 'messy',
 			level: 0,
 			label: 'Messy',
-			desc: 'The target will break one of your assets.',
-			neutralDesc: "The target will break one of the preparer's assets.",
+			desc: `The target will break one of ${PREPARERS} assets.`,
 		},
 		{ key: 'legal', level: 1, label: 'Legal', desc: 'Everything went according to plan.' },
 		{ key: 'conspiracy', level: 2, label: 'Conspiracy', desc: 'The peer was in on it from the start.' },
@@ -110,17 +109,17 @@ export const MAR_OPTIONS: Partial<Record<PlanType, PlanChoiceOption[]>> = {
 	spread_propaganda: [
 		{
 			key: 'give_peer',
-			label: 'A peer leaves your retinue (give to another player)',
+			label: `A peer leaves ${PREPARERS} retinue (give to another player)`,
 			summary: "A peer leaves the preparer's retinue (given to another player)",
 		},
 		{
 			key: 'lay_low',
-			label: 'Keep your head down — next plan cannot involve esteem',
+			label: `Keep ${PREPARERS} head down — next plan cannot involve esteem`,
 			summary: 'The preparer keeps their head down — their next plan cannot involve esteem',
 		},
 		{
 			key: 'break_self',
-			label: 'Word of your laughable ideas gets around — break yourself',
+			label: `Word of ${PREPARERS} laughable ideas gets around — break one of ${PREPARERS} assets`,
 			summary: "Word of the preparer's laughable ideas gets around — they break one of their own assets",
 		},
 		{ key: 'counter_prop', label: 'The top interferer may spread their own propaganda now, or decline' },

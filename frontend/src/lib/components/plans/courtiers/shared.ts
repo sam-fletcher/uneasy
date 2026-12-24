@@ -97,13 +97,8 @@ export function courtiersScene(ctx: PlanContext, plan: Plan) {
 	// keep-assets (the exchange's incoming side redirects to them).
 	const peerGoesTo = planActors(plan, plans).recipientID;
 
-	// A make's options say "your assets" to whoever is choosing. A Make Demands stand-in chooses
-	// but is not the preparer whose assets they are, so they read the third-person wording a
-	// watcher does. A mar's choice is the target's own, so "you" stays.
 	const pickerOptions =
-		(rollOutcome === 'make' ? MAKE_OPTIONS.exchange_courtiers : MAR_OPTIONS.exchange_courtiers)?.map((o) =>
-			rollOutcome === 'make' && !isPreparer && o.neutralDesc ? { ...o, desc: o.neutralDesc } : o,
-		) ?? [];
+		(rollOutcome === 'make' ? MAKE_OPTIONS.exchange_courtiers : MAR_OPTIONS.exchange_courtiers) ?? [];
 
 	let choiceMargin: number | null = null;
 	if (activeRoll && activeRoll.result != null) {
