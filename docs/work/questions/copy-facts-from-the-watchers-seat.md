@@ -1,6 +1,6 @@
 ---
 title: "Once facts are names, should a watcher's copy read them from the watcher's seat?"
-checked: "Decisions, Several players acting: round 16 rules a copy is the actor's screen in the actor's words, \"you\" included, and the 2026-12-08 amendment keeps the copy's \"You\" because the fade says it isn't your screen. Design principle 10 (2026-12-19) makes a fact a name that reads \"you\" to the player it names, and says a copy still shows the actor's words. A demand on someone else's plan (2026-12-19) records that the owner chose to leave the copy as ruled and revisit this once the name is built. So it is open by the owner's own choice, not settled either way."
+checked: "Decisions, Several players acting: round 16 rules a copy is the actor's screen in the actor's words, \"you\" included, and the 2026-12-08 amendment keeps the copy's \"You\" because the fade says it isn't your screen. Design principle 10 (2026-12-19) makes a fact a name that reads \"you\" to the player it names, and says a copy still shows the actor's words. A demand on someone else's plan (2026-12-19) records that the owner chose to leave the copy as ruled and revisit this once the name was built, which it now is. So it is open by the owner's own choice, not settled either way."
 ---
 
 Asked on the "Taking over a plan" board, 2026-12-19. The owner kept two ideas apart:
@@ -11,7 +11,7 @@ Asked on the "Taking over a plan" board, 2026-12-19. The owner kept two ideas ap
   sol reads "ravi's assets", and kit never reads a "you" that means sol. Not ruled. The owner was "not against"
   it if it happens with no bespoke text.
 
-Once A is built, a fact in a copy knows both who it names and who is reading, so B needs no second sentence for
+A is built, so a fact in a copy knows both who it names and who is reading, so B needs no second sentence for
 facts. An instruction may still say "you" for the one doing it (principle 10, as narrowed on
 2026-12-19), and in a copy that "you" is the actor, as round 16 ruled. What B would still
 change is every "you" left in sentences the rewrite hasn't reached.
