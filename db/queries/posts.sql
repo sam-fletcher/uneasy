@@ -15,19 +15,27 @@
 -- otherwise (migration 070); mentioned_player_ids is the deduplicated list of players the
 -- body pings, resolved by the handler. A nil slice is stored as '{}', so the
 -- other callers (plan posts) need not know this column exists.
+--
+-- chat_window is stamped here from the game's own row (game_chat_windows,
+-- migration 086): it is the window the message can be edited or deleted in.
 INSERT INTO scene_posts (
   game_id, author_id, body, row_number, plan_id, scene_id, severity,
-  speaking_as_asset_id, voice, mentioned_player_ids
-) VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $8, COALESCE(sqlc.arg(mentioned_player_ids)::BIGINT[], '{}'))
+  speaking_as_asset_id, voice, mentioned_player_ids, chat_window
+) VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $8, COALESCE(sqlc.arg(mentioned_player_ids)::BIGINT[], '{}'),
+  (SELECT w.chat_window FROM game_chat_windows w WHERE w.game_id = $1))
 RETURNING *;
 
 -- name: EditPlayerMessage :one
--- Edits a player's latest message, and only that, in ONE statement so a new post
--- or a second edit racing it cannot slip through a check-then-write gap (owner
--- ruling 2026-12-05: "You can edit only your latest message"). The caller has
--- already loaded the post to validate voice against its persona and to choose
--- 404 vs 409; zero rows here therefore means a later message by the same author
--- now exists. An edit that omits voice keeps the stored one (never nulls it). The persona (speaking_as_asset_id) is deliberately not settable.
+-- Edits a player's own chat message in ONE statement, so a new post, a delete or
+-- a second edit racing it cannot slip through a check-then-write gap. The rule
+-- (owner, 2026-12-23): until the next row begins (the message's chat_window is
+-- the game's), and, past that, only while it is the author's latest message. A
+-- deleted message is never edited, and counts as the latest all the same, so
+-- deleting your newest doesn't reopen an older one. The caller has already
+-- loaded the post to validate voice against its persona and to choose 404 vs
+-- 409; zero rows here therefore means the window has closed or the message has
+-- been deleted. An edit that omits voice keeps the stored one (never nulls it).
+-- The persona (speaking_as_asset_id) is deliberately not settable.
 --
 -- "A message" is a line typed in the chat box: author set, no system_code, and
 -- no plan or row anchor. (scene_posts.kind was dropped by migration 029.) A
@@ -46,15 +54,50 @@ WHERE sp.id = sqlc.arg(post_id)::BIGINT
   AND sp.system_code IS NULL
   AND sp.plan_id IS NULL
   AND sp.row_number IS NULL
-  AND NOT EXISTS (
-    SELECT 1 FROM scene_posts later
-    WHERE later.game_id = sp.game_id
-      AND later.author_id = sp.author_id
-      AND later.system_code IS NULL
-      AND later.plan_id IS NULL
-      AND later.row_number IS NULL
-      AND later.id > sp.id
+  AND sp.deleted_at IS NULL
+  AND (
+    sp.chat_window = (SELECT w.chat_window FROM game_chat_windows w WHERE w.game_id = sp.game_id)
+    OR NOT EXISTS (
+      SELECT 1 FROM scene_posts later
+      WHERE later.game_id = sp.game_id
+        AND later.author_id = sp.author_id
+        AND later.system_code IS NULL
+        AND later.plan_id IS NULL
+        AND later.row_number IS NULL
+        AND later.id > sp.id
+    )
   )
+RETURNING *;
+
+-- name: DeletePlayerMessage :one
+-- Deletes a player's own chat message (owner, 2026-12-23): only in the window it
+-- was written in, with no exception for the latest one. An UPDATE, not a DELETE:
+-- the row stays as the faint "alice deleted a message" line, and read markers,
+-- `around` paging and reconnect catch-up need it. The words, voice, mentions and
+-- persona are blanked; nothing keeps them. A blanked persona also takes the line
+-- out of a turn scene's "who spoke last" (ListSceneSeats).
+--
+-- A deleted copy must be newer than every earlier copy, so that a client which
+-- keeps the later edited_at never brings the words back. now() is the
+-- transaction's start, so a delete that began before an edit but committed after
+-- it would look older: clock_timestamp() is read as the row is written, and the
+-- GREATEST keeps it after whatever it overwrites. Zero rows means already
+-- deleted, or the window has closed.
+UPDATE scene_posts sp
+SET body = '',
+    voice = NULL,
+    speaking_as_asset_id = NULL,
+    mentioned_player_ids = '{}',
+    deleted_at = clock_timestamp(),
+    edited_at = GREATEST(clock_timestamp(), sp.edited_at + INTERVAL '1 millisecond')
+WHERE sp.id = sqlc.arg(post_id)::BIGINT
+  AND sp.game_id = sqlc.arg(game_id)::BIGINT
+  AND sp.author_id = sqlc.arg(author_id)::BIGINT
+  AND sp.system_code IS NULL
+  AND sp.plan_id IS NULL
+  AND sp.row_number IS NULL
+  AND sp.deleted_at IS NULL
+  AND sp.chat_window = (SELECT w.chat_window FROM game_chat_windows w WHERE w.game_id = sp.game_id)
 RETURNING *;
 
 -- name: InsertPostMentions :many
@@ -127,11 +170,11 @@ ORDER BY id ASC
 LIMIT $3;
 
 -- name: ListEditedPostsInRange :many
--- The posts a reconnecting client already holds that were edited after it last
--- synced: ids in [from_id, to_id], edited_at later than `since`. The window is
--- the caller's own (its oldest post up to the newest it had), so a long-ago edit
--- outside it is never returned, and the posts after to_id come from the ordinary
--- catch-up, already carrying their edits. `since` is a time this server's
+-- The posts a reconnecting client may hold that were edited or deleted (a delete
+-- moves edited_at too) after it last synced: ids in [from_id, to_id], edited_at
+-- later than `since`. The range is what the client asks about; the chat client
+-- asks from 0 up to the newest post it holds. The posts after to_id come from
+-- the ordinary catch-up, already carrying their edits. `since` is a time this server's
 -- database gave out earlier (the list's server_time), minus `overlap_seconds`:
 -- an edit's edited_at is its transaction's START, so one that began just before
 -- that reading but committed after the list query would otherwise be skipped by
@@ -185,7 +228,7 @@ SELECT EXISTS (
 --
 -- This is the server-side mirror of isUnreadPost() in
 -- frontend/src/lib/chatFeed.ts and MUST stay in step with it — newer than that
--- player's read marker, not authored by them, and either a player message
+-- player's read marker, not authored by them, not deleted, and either a player message
 -- (author_id IS NOT NULL) or a system post at or above the "Hide edits"
 -- bar. Those are the only two statements of the rule, here and in the
 -- frontend; any change to one belongs in both. min_severity is passed in
@@ -206,6 +249,7 @@ LEFT JOIN scene_posts sp
   ON sp.game_id = p.game_id
  AND sp.id > p.last_read_post_id
  AND sp.author_id IS DISTINCT FROM p.id
+ AND sp.deleted_at IS NULL
  AND (sp.author_id IS NOT NULL OR sp.severity >= sqlc.arg(min_severity)::INTEGER)
 WHERE p.account_id = sqlc.arg(account_id)
 GROUP BY p.id;

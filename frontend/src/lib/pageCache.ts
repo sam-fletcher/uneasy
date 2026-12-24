@@ -98,8 +98,8 @@ export interface TableSnapshot {
 	//
 	// Only ever captured in 'live' mode — a history window is a place the
 	// player navigated to deliberately, and restoring one on a fresh mount
-	// would strand them in the past with reconnectResync (which no-ops in
-	// history mode) declining to catch them up.
+	// would strand them in the past with reconnectResync (which fetches nothing
+	// new in history mode) declining to catch them up.
 	chatPosts: ChatPost[];
 	chatHasMoreBefore: boolean;
 	chatLastReadPostID: number;

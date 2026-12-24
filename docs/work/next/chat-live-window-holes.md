@@ -16,10 +16,10 @@ after the NEWEST one held, and a post that arrived live is newer than the hole.
   `loadInitialWindow` replaces the window with what the server read when it answered the request, which can be
   before a post that arrived in between. The window then goes live without it, and the next live post lands after
   the gap.
-- **A "Return to now" that was already out when the connection came back.** `reconnectResync` does nothing in
-  history mode, so nothing catches the window up afterwards, and the return's answer can be older than what the
-  reconnect would have fetched. (`reconnectResync` says "Return to now fetches the newest posts" for a catch-up it
-  drops; that holds only when the return was sent after the reconnect.)
+- **A "Return to now" that was already out when the connection came back.** In history mode `reconnectResync` asks
+  only what was edited or deleted. A return that lands while that is out is caught up in its turn; when the catch-up
+  answers first, nothing catches the window up afterwards, and the return's answer can be older than what the
+  reconnect would have fetched.
 
 A cursor alone (the newest post the window is sure is contiguous, beside `syncedAt`, which a resync asks from) fills
 the first hole at the next reconnect only. It does not fill the second or third: nothing resyncs after a return, so

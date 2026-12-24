@@ -73,6 +73,7 @@ function renderAs(currentPlayerID: number, over: { peers?: ScenePeerView[]; scen
 			},
 			players,
 			currentPlayerID,
+			chatWindow: 1,
 			typingLabel: '',
 			plans: [],
 			assets,

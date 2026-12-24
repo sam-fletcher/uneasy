@@ -130,7 +130,8 @@ SELECT * FROM scenes WHERE id = $1 FOR NO KEY UPDATE;
 -- Everything sceneWaitees needs about a turn scene, one row per player in seat
 -- order. The scene owner's main character counts as theirs even from a peer row
 -- (a main-character swap can put it in one): it gives nobody else a character
--- and is never free.
+-- and is never free. A deleted message has no persona (DeletePlayerMessage), so
+-- spoke_post_id falls back to the player's earlier in-character line, or 0.
 SELECT
   p.id AS player_id,
   EXISTS (
@@ -158,6 +159,30 @@ ORDER BY p.joined_at, p.id;
 
 -- name: DeleteSceneAnswer :exec
 DELETE FROM scene_answers WHERE scene_id = $1 AND player_id = $2;
+
+-- name: NoteSceneLineDeleted :exec
+-- A player deleted their own in-character line in a turn scene. Speaking had
+-- removed their row here, so two things it held are put back. pressed: they
+-- have acted since the scene began, so a wait they are now back in didn't begin
+-- with it, and the opening reminder isn't sent again. called: a mention of them
+-- newer than the line that is now their last one still asks them to reply, and
+-- the delete must not lose it. A called already true stays, and answer is left as
+-- it is.
+INSERT INTO scene_answers (scene_id, player_id, pressed, called)
+SELECT sqlc.arg(scene_id)::BIGINT, sqlc.arg(player_id)::BIGINT, TRUE, EXISTS (
+  SELECT 1 FROM scene_posts m
+  WHERE m.scene_id = sqlc.arg(scene_id)::BIGINT
+    AND m.deleted_at IS NULL
+    AND sqlc.arg(player_id)::BIGINT = ANY(m.mentioned_player_ids)
+    AND m.id > COALESCE((
+      SELECT max(s.id) FROM scene_posts s
+      WHERE s.scene_id = sqlc.arg(scene_id)::BIGINT
+        AND s.author_id = sqlc.arg(player_id)::BIGINT
+        AND s.speaking_as_asset_id IS NOT NULL
+    ), 0)
+)
+ON CONFLICT (scene_id, player_id) DO UPDATE
+SET pressed = TRUE, called = scene_answers.called OR EXCLUDED.called;
 
 -- name: ClearSceneAnswer :exec
 -- A claim takes back the claimer's press and nothing else: a mention holds until

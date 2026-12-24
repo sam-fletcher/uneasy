@@ -8,8 +8,9 @@ import type { ChatPost, PostWindow } from './types';
  * - (none): the server's initial catch-up window.
  * - afterID: everything newer — reconnect resync / live catch-up. With
  *   editedSince (the previous response's `server_time`) and editedFrom (the
- *   oldest id the caller holds) it also returns `edited_posts`: the loaded posts
- *   changed by an edit since, which a disconnected client was never told of.
+ *   oldest id to ask about; 0 asks about the whole feed up to `afterID`) it also
+ *   returns `edited_posts`: the posts edited or deleted since, which a
+ *   disconnected client was never told of.
  * - beforeID (+limit): a page of older posts, for scroll-up pagination.
  * - aroundID (+limit): a window centred on a post, for jump-to-anchor.
  */
@@ -54,11 +55,12 @@ export function createPlayerPost(
 }
 
 /**
- * PATCH /tables/{id}/posts/{postID}: edit your own latest chat message (owner,
- * 2026-12-05, "Editing a chat message"). Only the words, and a peer post's voice,
- * can change: the persona never does, so it is not a parameter. An omitted voice
- * keeps the stored one. Throws with the server's words on a 404 ("no such message
- * of yours") or a 409 ("you can only edit your latest message").
+ * PATCH /tables/{id}/posts/{postID}: edit your own chat message, until the next
+ * row begins, and always your latest one (owner, 2026-12-23, "Editing a chat
+ * message"). Only the words, and a peer post's voice, can change: the persona
+ * never does, so it is not a parameter. An omitted voice keeps the stored one.
+ * Throws with the server's words on a 404 ("no such message of yours") or a 409
+ * (the row has moved on, or the message was deleted).
  */
 export function editPlayerPost(
 	gameID: string | number,
@@ -72,6 +74,14 @@ export function editPlayerPost(
 		method: 'PATCH',
 		body: JSON.stringify(payload),
 	});
+}
+
+/** DELETE /tables/{id}/posts/{postID}: delete your own chat message, until the
+ *  next row begins (owner, 2026-12-23). The answer is the post with its words
+ *  gone; a repeat answers the same. Throws with the server's words on a 404 or,
+ *  once the row has moved on, a 409. */
+export function deletePlayerPost(gameID: string | number, postID: number): Promise<{ post: ChatPost }> {
+	return apiFetch(`/tables/${gameID}/posts/${postID}`, { method: 'DELETE' });
 }
 
 /** "Unread from here": POST /tables/{id}/read-marker/rewind sets the read marker

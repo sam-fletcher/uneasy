@@ -469,7 +469,8 @@ type ListSceneSeatsRow struct {
 // Everything sceneWaitees needs about a turn scene, one row per player in seat
 // order. The scene owner's main character counts as theirs even from a peer row
 // (a main-character swap can put it in one): it gives nobody else a character
-// and is never free.
+// and is never free. A deleted message has no persona (DeletePlayerMessage), so
+// spoke_post_id falls back to the player's earlier in-character line, or 0.
 func (q *Queries) ListSceneSeats(ctx context.Context, id int64) ([]ListSceneSeatsRow, error) {
 	rows, err := q.db.Query(ctx, listSceneSeats, id)
 	if err != nil {
@@ -575,6 +576,41 @@ func (q *Queries) LockScene(ctx context.Context, id int64) (Scene, error) {
 		&i.Situation,
 	)
 	return i, err
+}
+
+const noteSceneLineDeleted = `-- name: NoteSceneLineDeleted :exec
+INSERT INTO scene_answers (scene_id, player_id, pressed, called)
+SELECT $1::BIGINT, $2::BIGINT, TRUE, EXISTS (
+  SELECT 1 FROM scene_posts m
+  WHERE m.scene_id = $1::BIGINT
+    AND m.deleted_at IS NULL
+    AND $2::BIGINT = ANY(m.mentioned_player_ids)
+    AND m.id > COALESCE((
+      SELECT max(s.id) FROM scene_posts s
+      WHERE s.scene_id = $1::BIGINT
+        AND s.author_id = $2::BIGINT
+        AND s.speaking_as_asset_id IS NOT NULL
+    ), 0)
+)
+ON CONFLICT (scene_id, player_id) DO UPDATE
+SET pressed = TRUE, called = scene_answers.called OR EXCLUDED.called
+`
+
+type NoteSceneLineDeletedParams struct {
+	SceneID  int64 `db:"scene_id" json:"scene_id"`
+	PlayerID int64 `db:"player_id" json:"player_id"`
+}
+
+// A player deleted their own in-character line in a turn scene. Speaking had
+// removed their row here, so two things it held are put back. pressed: they
+// have acted since the scene began, so a wait they are now back in didn't begin
+// with it, and the opening reminder isn't sent again. called: a mention of them
+// newer than the line that is now their last one still asks them to reply, and
+// the delete must not lose it. A called already true stays, and answer is left as
+// it is.
+func (q *Queries) NoteSceneLineDeleted(ctx context.Context, arg NoteSceneLineDeletedParams) error {
+	_, err := q.db.Exec(ctx, noteSceneLineDeleted, arg.SceneID, arg.PlayerID)
+	return err
 }
 
 const setSceneAnswer = `-- name: SetSceneAnswer :exec

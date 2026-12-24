@@ -67,13 +67,14 @@ const (
 // server_time (the database clock, read before the posts were), which a client
 // keeps and sends back as edited_since.
 //
-// ?after= may carry ?edited_since=<server_time>&edited_from=<id>: the client's
-// window runs from <id> to <after>, and the answer gains edited_posts, the posts
-// in that window edited after <edited_since>, because an edit made while the
-// client was disconnected is announced only by a WebSocket event it never got.
-// edited_has_more=true means more than catchUpCap came back and the client
-// should re-window. Both are additions: a client that sends no edited_since gets
-// the envelope it always did, plus a field it ignores.
+// ?after= may carry ?edited_since=<server_time>&edited_from=<id>: the answer
+// gains edited_posts, the posts with ids from <id> to <after> edited or deleted
+// after <edited_since>, because either made while the client was disconnected is
+// announced only by a WebSocket event it never got. The chat client sends 0 as
+// edited_from: a page of older posts can have been read before a delete whose
+// event was lost. edited_has_more=true means more than catchUpCap came back and
+// the client should read its window again. Both are additions: a client that
+// sends no edited_since gets the envelope it always did, plus a field it ignores.
 //
 // Visibility is the post list's, unchanged: any member of the game reads the
 // whole feed (there is no per-post filtering to mirror), and the query is scoped
@@ -614,8 +615,9 @@ func createPostOnce(
 	return post, repeat, sceneMoved, err
 }
 
-// repeatedPost is the post a repeated send made, as it stands now (edited, if it was). A key
-// used in another game is refused.
+// repeatedPost is the post a repeated send made, as it stands now (edited or deleted, if it
+// was: a deleted one comes back without its words, never posted again). A key used in another
+// game is refused.
 func repeatedPost(ctx context.Context, q *dbgen.Queries, id, gameID int64) (dbgen.ScenePost, error) {
 	post, err := q.GetScenePostByID(ctx, id)
 	if err != nil {
@@ -646,17 +648,53 @@ func postScene(ctx context.Context, q *dbgen.Queries, post dbgen.ScenePost) (*db
 	return &sc, nil
 }
 
+// The refusals of an edit or a delete (owner, 2026-12-23), one line each however
+// the window closed (a new row, the Shake-Up, the game ending), as secrets do. A
+// message with no window (written before windows were recorded) may have seen no
+// new row at all, so it has its own. frontend/src/lib/chatEdit.ts says the same
+// words where it doesn't offer the button.
+const (
+	editWindowClosed   = "A new row has started, so this message can no longer be changed."
+	deleteWindowClosed = "A new row has started, so this message can no longer be deleted."
+	editPredates       = "This message is from before older messages could be changed or deleted."
+	deletePredates     = "This message is from before messages could be deleted."
+	editDeleted        = "That message was deleted."
+)
+
+// ownChatMessage loads postID as one of playerID's chat messages in this game
+// (the meaning in EditPlayerMessage), answering 404 when it isn't one. It may be
+// deleted: each caller says what that means.
+func ownChatMessage(
+	w http.ResponseWriter, r *http.Request, q *dbgen.Queries, gameID, playerID int64,
+) (dbgen.ScenePost, bool) {
+	postID, err := strconv.ParseInt(chi.URLParam(r, "postID"), 10, 64)
+	if err != nil {
+		respondErr(w, http.StatusBadRequest, "invalid post id")
+		return dbgen.ScenePost{}, false
+	}
+	post, err := q.GetScenePostByID(r.Context(), postID)
+	if err != nil || post.GameID != gameID || post.SystemCode != nil ||
+		post.PlanID != nil || post.RowNumber != nil ||
+		post.AuthorID == nil || *post.AuthorID != playerID {
+		respondLookup(r.Context(), w, err, http.StatusNotFound, "no such message of yours")
+		return dbgen.ScenePost{}, false
+	}
+	return post, true
+}
+
 // EditPlayerPost handles PATCH /api/tables/{id}/posts/{postID}.
 //
-// Body: {"body": "...", "voice": "says"|"does"}. Owner rulings 2026-12-05
-// ("Editing a chat message"): you may edit only your own latest message, the
-// persona never changes, and there is no delete. So:
+// Body: {"body": "...", "voice": "says"|"does"}. Owner rulings 2026-12-05 and
+// 2026-12-23 ("Editing a chat message"): you may edit your own message until the
+// next row begins, and always your latest one; the persona never changes. So:
 //
 //   - 404 when the post isn't a message of yours in this game.
-//   - 409 "you can only edit your latest message" when a later message by you
-//     exists. The check is the WHERE clause of the one UPDATE
-//     (EditPlayerMessage), so a new post or a second edit racing this one cannot
-//     slip between a check and the write.
+//   - 409 editDeleted when you deleted it.
+//   - 409 editWindowClosed when its window has closed and it isn't your latest
+//     (editPredates for a message with no window).
+//     The rule is the WHERE clause of the one UPDATE (EditPlayerMessage), so a
+//     new post, a delete or a second edit racing this one cannot slip between a
+//     check and the write.
 //   - speaking_as_asset_id is not accepted: the persona is part of what happened.
 //   - voice follows the create rule (only on a peer's post, "says" or "does")
 //     and may change: it is how the words read, not who spoke. Omitting it
@@ -672,11 +710,6 @@ func EditPlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		gameID, player, ok := parseGamePlayer(w, r, s.Q)
 		if !ok {
-			return
-		}
-		postID, err := strconv.ParseInt(chi.URLParam(r, "postID"), 10, 64)
-		if err != nil {
-			respondErr(w, http.StatusBadRequest, "invalid post id")
 			return
 		}
 		var body struct {
@@ -704,11 +737,13 @@ func EditPlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
-		existing, err := s.Q.GetScenePostByID(ctx, postID)
-		if err != nil || existing.GameID != gameID || existing.SystemCode != nil ||
-			existing.PlanID != nil || existing.RowNumber != nil ||
-			existing.AuthorID == nil || *existing.AuthorID != player.ID {
-			respondLookup(r.Context(), w, err, http.StatusNotFound, "no such message of yours")
+		existing, ok := ownChatMessage(w, r, s.Q, gameID, player.ID)
+		if !ok {
+			return
+		}
+		// Before voice is read against the persona, which a delete blanks.
+		if existing.DeletedAt.Valid {
+			respondErr(w, http.StatusConflict, editDeleted)
 			return
 		}
 		voice, msg := parseVoice(body.Voice, existing.SpeakingAsAssetID != nil)
@@ -732,11 +767,25 @@ func EditPlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		post, sceneMoved, err := saveEdit(ctx, s, scene, dbgen.EditPlayerMessageParams{
-			PostID: postID, GameID: gameID, AuthorID: player.ID,
+			PostID: existing.ID, GameID: gameID, AuthorID: player.ID,
 			Body: text, Voice: voice, MentionedPlayerIds: recipients,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
-			respondErr(w, http.StatusConflict, "you can only edit your latest message")
+			// Which of the two refused it: a delete can land between the read and the write.
+			now, gErr := s.Q.GetScenePostByID(ctx, existing.ID)
+			if gErr != nil {
+				respondInternalErr(w, r, "could not load the message", gErr)
+				return
+			}
+			if now.DeletedAt.Valid {
+				respondErr(w, http.StatusConflict, editDeleted)
+				return
+			}
+			if now.ChatWindow == nil {
+				respondErr(w, http.StatusConflict, editPredates)
+				return
+			}
+			respondErr(w, http.StatusConflict, editWindowClosed)
 			return
 		}
 		if err != nil {
@@ -754,8 +803,119 @@ func EditPlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	}
 }
 
+// DeletePlayerPost handles DELETE /api/tables/{id}/posts/{postID}: delete your
+// own chat message (owner, 2026-12-23), only until the next row begins, with no
+// exception for the latest one.
+//
+//   - 404 when the post isn't a message of yours in this game.
+//   - 200 with the post when it is already deleted (a repeat, or a second tab):
+//     nothing changes and nothing is broadcast.
+//   - 409 deleteWindowClosed when its window has closed (deletePredates for a
+//     message with no window).
+//
+// What it does, in one transaction: blank the message and keep the row
+// (DeletePlayerMessage), withdraw the pings not yet announced (an announced one
+// leads to the faint line), and, for an in-character line in a live turn scene,
+// hand back what speaking had cleared (NoteSceneLineDeleted). A player a mention
+// in this message called back stays called, as when an edit removes one.
+//
+// Broadcasts scene_post.edited with the deleted post, so live and catch-up take
+// the same path. No action-log line: like an edit, it is chat, not the board.
+func DeletePlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		gameID, player, ok := parseGamePlayer(w, r, s.Q)
+		if !ok {
+			return
+		}
+		existing, ok := ownChatMessage(w, r, s.Q, gameID, player.ID)
+		if !ok {
+			return
+		}
+		if existing.DeletedAt.Valid {
+			respond(w, http.StatusOK, map[string]any{"post": existing})
+			return
+		}
+
+		ctx := r.Context()
+		post, sceneMoved, err := saveDelete(ctx, s, existing, dbgen.DeletePlayerMessageParams{
+			PostID: existing.ID, GameID: gameID, AuthorID: player.ID,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			// Two deletes can both read a live message: the loser finds it deleted.
+			now, gErr := s.Q.GetScenePostByID(ctx, existing.ID)
+			if gErr != nil {
+				respondInternalErr(w, r, "could not load the message", gErr)
+				return
+			}
+			if now.DeletedAt.Valid {
+				respond(w, http.StatusOK, map[string]any{"post": now})
+				return
+			}
+			if now.ChatWindow == nil {
+				respondErr(w, http.StatusConflict, deletePredates)
+				return
+			}
+			respondErr(w, http.StatusConflict, deleteWindowClosed)
+			return
+		}
+		if err != nil {
+			respondInternalErr(w, r, "could not delete post", err)
+			return
+		}
+
+		if h, ok := manager.Get(gameID); ok {
+			h.SendChat(ctx, model.EventScenePostEdited, model.ScenePostEditedPayload{Post: post})
+		}
+		if sceneMoved {
+			broadcastRowState(ctx, s.Q, manager, gameID)
+		}
+		respond(w, http.StatusOK, map[string]any{"post": post})
+	}
+}
+
+// saveDelete deletes a message and what hangs off it in one transaction.
+// pgx.ErrNoRows means it is already deleted or its window has closed. before is
+// the message as it was read: the deleted row no longer says whether it was in
+// character. sceneMoved is true when a turn scene may now wait on someone else.
+func saveDelete(
+	ctx context.Context, s *db.Store, before dbgen.ScenePost, del dbgen.DeletePlayerMessageParams,
+) (post dbgen.ScenePost, sceneMoved bool, err error) {
+	err = s.InTx(ctx, func(q *dbgen.Queries) error {
+		// Before anything is written, as a post does, so that the two can't deadlock.
+		var turnSceneID int64
+		if before.SpeakingAsAssetID != nil && before.SceneID != nil {
+			locked, live, lErr := lockTurnScene(ctx, q, *before.SceneID)
+			if lErr != nil {
+				return lErr
+			}
+			if live {
+				turnSceneID = locked.ID
+			}
+		}
+		var err error
+		if post, err = q.DeletePlayerMessage(ctx, del); err != nil {
+			return err
+		}
+		// Nobody left pinged: every ping not yet announced is withdrawn.
+		if err := q.DeleteUnannouncedPostMentionsExcept(ctx, dbgen.DeleteUnannouncedPostMentionsExceptParams{
+			PostID: del.PostID, PlayerIds: nil,
+		}); err != nil {
+			return err
+		}
+		if turnSceneID == 0 {
+			return nil
+		}
+		sceneMoved = true
+		return q.NoteSceneLineDeleted(ctx, dbgen.NoteSceneLineDeletedParams{
+			SceneID: turnSceneID, PlayerID: del.AuthorID,
+		})
+	})
+	return post, sceneMoved, err
+}
+
 // saveEdit writes an edit, its mentions and what they do to the scene in one
-// transaction. pgx.ErrNoRows means the message is no longer the author's latest.
+// transaction. pgx.ErrNoRows means the message has been deleted, or its window
+// has closed and it isn't the author's latest.
 // sceneMoved is true when the edit changed who a turn scene waits on.
 func saveEdit(
 	ctx context.Context, s *db.Store, scene *dbgen.Scene, edit dbgen.EditPlayerMessageParams,

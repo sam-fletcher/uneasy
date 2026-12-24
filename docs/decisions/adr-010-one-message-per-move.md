@@ -46,7 +46,7 @@ Each table has one **outbox**, in the server's memory.
   otherwise make every later message at the table wait the full 3 seconds for it, until the request timeout.
   After its 3 seconds it no longer counts, and what it says later goes in order behind a non-empty outbox, or
   straight out. No entry waits more than 3 seconds either.
-- **A player's chat post, or an edit of one, goes behind whatever is in the outbox.** If the outbox is empty it
+- **A player's chat post, or an edit or delete of one, goes behind whatever is in the outbox.** If the outbox is empty it
   goes straight out. It never keeps the outbox waiting.
 - Typing, presence and the drafts of a step being filled in skip the outbox. Each is replaced by the next one,
   and no page keeps them.

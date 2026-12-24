@@ -49,9 +49,9 @@ const (
 
 	// Phase 2: Scene posts (replaces Phase 1 post.created)
 	EventScenePostCreated = "scene_post.created"
-	// EventScenePostEdited carries the whole post after its author edits it
-	// (their latest message only; owner ruling 2026-12-05). Same payload shape
-	// as EventScenePostCreated.
+	// EventScenePostEdited carries the whole post after its author edits or
+	// deletes it (a deleted one has deleted_at set and no words; owner ruling
+	// 2026-12-23). Same payload shape as EventScenePostCreated.
 	EventScenePostEdited   = "scene_post.edited"
 	EventSceneEntryCreated = "scene_entry.created"
 
