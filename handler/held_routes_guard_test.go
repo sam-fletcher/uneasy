@@ -59,7 +59,8 @@ var heldSiteCovered = map[string][]string{
 	"plan_make_war_peace.go:mwProposePeaceHandler":              {"make_war propose-peace"},
 	"plan_make_war_peace.go:mwVotePeaceHandler": {
 		"make_war vote-peace (reject)", "make_war vote-peace (the last accept)"},
-	"plan_reaim.go:ReAim": {"exchange_courtiers reaim"},
+	"plan_reaim.go:ReAim":    {"exchange_courtiers reaim"},
+	"rolls_leverage.go:Vote": {"difficulty vote (the last one)"},
 	"prologue.go:ChoosePrologue": {"prologue choose (a take)", "prologue choose (a make and ANY)",
 		"prologue choose (the last claim enters ranking)"},
 	"plans.go:PreparePlan": {

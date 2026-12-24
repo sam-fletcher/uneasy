@@ -10,6 +10,13 @@ RETURNING *;
 -- name: GetDiceRollByID :one
 SELECT * FROM dice_rolls WHERE id = $1;
 
+-- The roll's row, locked, so difficulty votes are saved and counted one at a time and
+-- only one of them finds the ballot full. FOR NO KEY UPDATE, not FOR UPDATE, for the
+-- reason LockGameForTurnEnd gives: the dice, participants and banked dice that reference
+-- the roll take KEY SHARE on it and must not wait.
+-- name: LockDiceRoll :one
+SELECT * FROM dice_rolls WHERE id = $1 FOR NO KEY UPDATE;
+
 -- name: SetDiceRollStage :exec
 UPDATE dice_rolls SET stage = $2 WHERE id = $1;
 
@@ -107,12 +114,6 @@ ON CONFLICT (roll_id, player_id) DO UPDATE SET vote = EXCLUDED.vote;
 
 -- name: ListVotesByRoll :many
 SELECT * FROM difficulty_votes WHERE roll_id = $1 ORDER BY voted_at;
-
--- name: SumVotesByRoll :one
-SELECT
-  count(*)::bigint               AS vote_count,
-  coalesce(sum(vote), 0)::bigint AS vote_sum
-FROM difficulty_votes WHERE roll_id = $1;
 
 -- name: ListInterferenceDiceByRoll :many
 -- Returns each player who contributed interference dice to a roll, along

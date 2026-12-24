@@ -195,11 +195,13 @@ func TestCast_AFailedInsertLeavesNothingAndTheRetryCasts(t *testing.T) {
 	}
 }
 
-// The last difficulty vote saves the ballot, the adjusted difficulty and the result line, then
-// advances. What the advance reads is read before the first of those, so a failed read leaves
-// the roll at its vote with every earlier vote in and the last one still to cast.
-func TestCast_AFailedReadOnTheLastVoteLeavesTheBallotOpen(t *testing.T) {
-	for _, query := range []string{"ListParticipantsByRoll", "GetPlansTargeting", "ListAssetsByOwner"} {
+// The last difficulty vote saves the ballot, the adjusted difficulty, the stage and the result
+// line in one transaction. A read or a write that fails in it, the line's included, leaves the
+// roll at its vote with every earlier vote in and the last one still to cast.
+func TestCast_AFailureInTheLastVoteLeavesTheBallotOpen(t *testing.T) {
+	for _, query := range []string{
+		"ListParticipantsByRoll", "GetPlansTargeting", "ListAssetsByOwner", "SetDiceRollStage", "CreateSystemPost",
+	} {
 		t.Run(query, func(t *testing.T) {
 			h := newPlanLifecycle(t, 3)
 			_, prepIdx, roll := spResolving(t, h)
@@ -213,7 +215,12 @@ func TestCast_AFailedReadOnTheLastVoteLeavesTheBallotOpen(t *testing.T) {
 			}
 			posts := h.count(`SELECT count(*) FROM scene_posts WHERE game_id = $1`, h.tg.Game.ID)
 
-			h.postFailingAnyBody(2, query, 0, vote, map[string]any{"vote": 1})
+			s := newStopAt(h, query, true, false)
+			s.poison = true // as a real database error: a dropped one would still fail the commit
+			s.armed.Store(true)
+			code, resp = postVia(t, h, stoppedRouter(h, s), 2, vote, map[string]any{"vote": 1})
+			require.Positivef(t, s.hits.Load(), "%s never failed, so this tests nothing: %v", query, resp)
+			require.Equalf(t, http.StatusInternalServerError, code, "%s failed: %v", query, resp)
 
 			got, err := h.q.GetDiceRollByID(t.Context(), roll.ID)
 			require.NoError(t, err)

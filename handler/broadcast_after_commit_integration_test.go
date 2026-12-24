@@ -185,6 +185,32 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	}
 	cases := []heldRouteCase{
 		{
+			// The last difficulty vote: the vote, the ballot, the stage and the result line.
+			name: "difficulty vote (the last one)", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				_, prepIdx, roll := spResolving(t, h)
+				h.post(prepIdx, rollPath(roll.ID, "call-vote"), nil)
+				vote := rollPath(roll.ID, "vote")
+				for seat := range 2 {
+					h.post(seat, vote, map[string]any{"vote": 1})
+				}
+				return heldRoute{
+					idx: 2, path: vote, body: map[string]any{"vote": 1}, okCode: http.StatusOK,
+					unchanged: func(t *testing.T) {
+						got, err := h.q.GetDiceRollByID(ctx, roll.ID)
+						require.NoError(t, err)
+						require.Equal(t, stageVoting, got.Stage, "the roll is still at its vote")
+						require.Equal(
+							t,
+							2,
+							h.count(`SELECT count(*) FROM difficulty_votes WHERE roll_id = $1`, roll.ID),
+						)
+						require.Empty(t, h.logBodies("roll.vote_resolved"))
+					},
+				}
+			},
+		},
+		{
 			// The Make War join: a break that destroys the joiner's only note on an asset
 			// whose secret the tear reveals, so the tear, the grant and the destruction
 			// are all inside the transaction.
@@ -1025,6 +1051,9 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		post, rowState         = model.EventScenePostCreated, model.EventRowStateChanged
 	)
 	want := map[string][]string{
+		// The vote that fills the ballot: the voter, the reveal and its line, then the stage.
+		"difficulty vote (the last one)": {model.EventRollVoteCast, model.EventRollVoteResolved, post,
+			model.EventRollStageChanged, rowState},
 		"make_war join-war": {torn, grant, destroyed, post, post, model.EventWarPlayerJoined, post, rowState},
 		"make_war pay-battle-cost": {torn, grant, destroyed, post, post, post,
 			model.EventWarBattleCostPaid, rowState},

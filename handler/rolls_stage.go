@@ -7,9 +7,10 @@ package handler
 // rolls_dice.go handles the math once the stage machine decides it's time
 // to resolve.
 //
-// Stage transitions: decide_vote → voting → leverage → resolved. Clients
-// never write the stage column directly — only the handlers below do, via
-// advanceToLeverage or by ResolveDiceRoll (in finalizeRoll).
+// Stage transitions: decide_vote → voting → leverage → resolved. Clients never
+// write the stage column; the server moves it in CallVote (to voting), in
+// advanceToLeverage and the last difficulty vote's transaction
+// (saveDifficultyVote, to leverage), and by ResolveDiceRoll (in settleRoll).
 
 import (
 	"context"
@@ -331,9 +332,7 @@ func planLeverageAdvance(ctx context.Context, q *dbgen.Queries, roll *dbgen.Dice
 	return leveragePlan{skip: !anyCanCommit && len(demandBlockers) == 0}, nil
 }
 
-// advanceToLeverage sets stage='leverage', broadcasts the stage change, runs the
-// skip-leverage short-circuit lp says to (force everyone ready, emit a Trace chat
-// log, resolve), then runs maybeAutoResolve. lp comes from planLeverageAdvance.
+// advanceToLeverage sets stage='leverage', then does what follows it (enterLeverage).
 func advanceToLeverage(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -347,6 +346,23 @@ func advanceToLeverage(
 		return err
 	}
 	roll.Stage = stageLeverage
+	return enterLeverage(ctx, q, manager, roll, lp)
+}
+
+// enterLeverage is what follows the save of stage='leverage': it broadcasts the stage
+// change, runs the skip-leverage short-circuit lp says to (force everyone ready, emit a
+// Trace chat log, resolve), then runs maybeAutoResolve. lp comes from
+// planLeverageAdvance. roll must carry what was saved, the adjusted difficulty too: a
+// roll with no plan is settled from it. A caller that saved the stage inside its own
+// transaction (the last difficulty vote) calls this after the commit, not
+// advanceToLeverage: writing the stage again could undo a resolve made in between.
+func enterLeverage(
+	ctx context.Context,
+	q *dbgen.Queries,
+	manager *hub.Manager,
+	roll *dbgen.DiceRoll,
+	lp leveragePlan,
+) error {
 	broadcastEvent(ctx, manager, roll.GameID, model.EventRollStageChanged, model.RollStageChangedPayload{
 		RollID: roll.ID, Stage: stageLeverage,
 	})
