@@ -49,7 +49,7 @@
 	import { warViewerView } from '#lib/warViewer.js';
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import { whileYouWaitHeading } from '#lib/stepHeading.js';
-	import { warJoinStepLabel } from '#lib/plans/stepLabels/make_war.js';
+	import { WAR_JOIN_LABEL } from '#lib/plans/stepLabels/make_war.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
@@ -381,9 +381,10 @@
 		{#if viewerMayJoin && war && plan}
 			<!-- The global centring rule reads .own-moves (shared/actionButton.css): rename both. -->
 			<div data-watching="off" class="own-moves">
-				<!-- "While you wait", then the join's own step as the game would word it were it waiting on the
-				     viewer (owner, 2026-12-03). "Your move" read as the game waiting on them. -->
-				<StepHeading heading={whileYouWaitHeading(warJoinStepLabel(plan.row_number != null))} />
+				<!-- "While you wait" (owner, 2026-12-03: "Your move" read as the game waiting on the viewer),
+				     then "Join a side", not the step's name: an outsider isn't in the step the copy is on
+				     (owner, 2026-12-24). -->
+				<StepHeading heading={whileYouWaitHeading(WAR_JOIN_LABEL)} />
 				<WarJoin
 					{war}
 					{plan}

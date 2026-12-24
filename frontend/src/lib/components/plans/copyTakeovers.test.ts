@@ -9,7 +9,7 @@ import type { Plan, SimultaneousReveal, WarStateResponse } from '#lib/api/index.
 import { warViewerView } from '#lib/warViewer.js';
 import StepHeading from '#lib/components/shared/StepHeading.svelte';
 import { whileYouWaitHeading } from '#lib/stepHeading.js';
-import { warJoinStepLabel } from '#lib/plans/stepLabels/make_war.js';
+import { WAR_JOIN_LABEL } from '#lib/plans/stepLabels/make_war.js';
 
 // Round 16: the page's own takeovers (a delay reveal, a war's cost of battle) are a copy of the first
 // waiting player's screen, drawn as them. Two things must hold. The copy is 1:1 with that player's own
@@ -353,19 +353,15 @@ describe("what is the viewer's own inside a copy of a war step", () => {
 		const src = readFileSync(join(__dirname, 'MakeWarPanel.svelte'), 'utf8');
 		expect(src).toContain('warViewerView(ctx, war, plan)');
 		// Owner, 2026-12-03: "Your move" read as the game waiting on the viewer. The heading is "While you wait"
-		// over the join's own step, worded as the game would if it waited on the joiner.
+		// over "Join a side" (owner, 2026-12-24), which is not the name of the step the copy is on.
 		expect(src).toMatch(
-			/<div data-watching="off" class="own-moves">[\s\S]*?<StepHeading heading=\{whileYouWaitHeading\(warJoinStepLabel\(plan\.row_number != null\)\)\} \/>\s*<WarJoin\s[^>]*currentPlayerID=\{viewerID\}/,
+			/<div data-watching="off" class="own-moves">[\s\S]*?<StepHeading heading=\{whileYouWaitHeading\(WAR_JOIN_LABEL\)\} \/>\s*<WarJoin\s[^>]*currentPlayerID=\{viewerID\}/,
 		);
 		expect(src).not.toContain('Your move</h3>');
 	});
 
-	it("the join's step is the delay vote before the war has a row, the cost of battle after", () => {
-		expect(warJoinStepLabel(false)).toBe('the delay reveal');
-		expect(warJoinStepLabel(true)).toBe('pay the cost of battle');
-		const heading = textOf(
-			render(StepHeading, { props: { heading: whileYouWaitHeading(warJoinStepLabel(true)) } }).body,
-		);
-		expect(heading).toBe('While you wait . Pay the cost of battle');
+	it('the join is headed by what it is, not by the step the copy is on', () => {
+		const heading = textOf(render(StepHeading, { props: { heading: whileYouWaitHeading(WAR_JOIN_LABEL) } }).body);
+		expect(heading).toBe('While you wait . Join a side');
 	});
 });
