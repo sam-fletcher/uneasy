@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, stepHeading, visitTable } from './helpers';
+import { cleanupGameAfterEach, expectHeading, openPane, stepHeading, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import { expectRollOpen } from './helpers/roll_open';
 
@@ -625,6 +625,68 @@ test("counter-propaganda: it waits for the parent's steps, then the interferer s
 	expect(await planStatus(alice.ctx.request, childID)).toBe('resolving');
 });
 
+/** The jump landed: the post that the tap names is wholly inside the chat's feed. */
+async function expectLandedOn(page: Page, planID: number) {
+	const post = page.locator(`[data-pane="chat"] .feed [data-code="plan.resolving"][data-plan-id="${planID}"]`);
+	await expect(post).toHaveCount(1);
+	await expect
+		.poll(() =>
+			post.evaluate((el) => {
+				const box = el.closest('.feed')!.getBoundingClientRect();
+				const at = el.getBoundingClientRect();
+				return at.top >= box.top - 1 && at.bottom <= box.bottom + 1;
+			}),
+		)
+		.toBe(true);
+}
+
+/** The chat block (plan span) headed by bob's counter-propaganda, not the parent's. */
+const counterBlock = (page: Page) =>
+	page
+		.locator('[data-pane="chat"] .feed .plan-group.span')
+		.filter({ has: page.getByRole('button', { name: /^Spread Propaganda (new in this span )?bob\b/ }) });
+
+test("counter-propaganda: bob's message sits inside his own block in the chat", async ({ browser }) => {
+	const t = await setUp(browser);
+	await openTables(t);
+	await marWithBobInterfering(t, ['counter_prop']);
+	const { alice, bob } = t;
+	await expect(bob.page.getByText('Answer with propaganda of your own')).toBeVisible({ timeout: 10_000 });
+
+	const MESSAGE = 'The crown starves its own people.';
+	const form = bob.page.locator('.pre-roll');
+	await form.locator('textarea').fill(MESSAGE);
+	await form.getByRole('button', { name: 'Post & open the roll' }).click();
+
+	await openPane(alice.page, 'Chat');
+	await expect(counterBlock(alice.page)).toHaveCount(1);
+	await expect(counterBlock(alice.page).getByText(MESSAGE)).toBeVisible({ timeout: 10_000 });
+});
+
+test('counter-propaganda: a declined counter closes its block, and what follows is outside it', async ({ browser }) => {
+	const t = await setUp(browser);
+	await openTables(t);
+	const childID = await marWithBobInterfering(t, ['counter_prop']);
+	const { alice, bob } = t;
+	await expect(bob.page.getByText('Answer with propaganda of your own')).toBeVisible({ timeout: 10_000 });
+	await bob.page.getByRole('button', { name: 'Decline: spread nothing' }).click();
+	await expect.poll(() => planStatus(alice.ctx.request, childID), { timeout: 10_000 }).toBe('resolved');
+
+	await openPane(alice.page, 'Chat');
+	// The block opens on the counter's header and closes on its outcome line, which is
+	// the last line inside it. A post after the counter is outside the block.
+	const block = counterBlock(alice.page);
+	await expect(block).toHaveCount(1);
+	await expect(block.locator('.plan-outcome')).toContainText('The counter-propaganda is over: declined');
+
+	const after = await alice.ctx.request.post(`/api/tables/${t.gameID}/posts`, { data: { body: 'after the counter' } });
+	expect(after.ok()).toBeTruthy();
+	await expect(alice.page.locator('[data-pane="chat"] .feed').getByText('after the counter')).toBeVisible({
+		timeout: 10_000,
+	});
+	await expect(block.getByText('after the counter')).toHaveCount(0);
+});
+
 test('counter-propaganda: the interferer may decline, and it is logged', async ({ browser }) => {
 	const t = await setUp(browser);
 	await openTables(t);
@@ -639,4 +701,30 @@ test('counter-propaganda: the interferer may decline, and it is logged', async (
 	const posts = JSON.stringify(await (await alice.ctx.request.get(`/api/tables/${t.gameID}/posts`)).json());
 	expect(posts).toContain('declined to spread propaganda of their own');
 	await expect(bob.page.getByText('Answer with propaganda of your own')).toHaveCount(0);
+});
+
+test('counter-propaganda: its Public Record line opens its "is resolving" post, while it resolves and after it is resolved', async ({
+	browser,
+}) => {
+	const t = await setUp(browser);
+	await openTables(t);
+	const childID = await marWithBobInterfering(t, ['counter_prop']);
+	const { alice, bob } = t;
+	await expect(bob.page.getByText('Answer with propaganda of your own')).toBeVisible({ timeout: 10_000 });
+
+	// The counter was never prepared, so its only record-line target is the resolving post,
+	// and the live record must show its line without a reload.
+	const counterLine = () =>
+		alice.page.locator('[data-pane="record"]').getByRole('button', { name: /^Spread Propaganda by bob/ });
+	// Live, with no reload: the counter's line reads Resolving, and the tap lands on its block.
+	await openPane(alice.page, 'Public Record');
+	await expect(counterLine()).toHaveAttribute('aria-label', /Resolving/);
+	await counterLine().click();
+	await expectLandedOn(alice.page, childID);
+
+	await bob.page.getByRole('button', { name: 'Decline: spread nothing' }).click();
+	await expect.poll(() => planStatus(alice.ctx.request, childID), { timeout: 10_000 }).toBe('resolved');
+	await openPane(alice.page, 'Public Record');
+	await counterLine().click();
+	await expectLandedOn(alice.page, childID);
 });

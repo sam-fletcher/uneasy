@@ -83,7 +83,6 @@ const (
 
 	EventRumorTakeConsentRequested = "rumor.take_consent_requested" // SR: take-asset awaiting victim's consent
 	EventRumorTakeConsentResolved  = "rumor.take_consent_resolved"  // SR: victim agreed/disagreed
-	EventSPRecursivePlan           = "plan.sp_recursive"            // SP: recursive propaganda created
 	EventSecretVisibilityGrant     = "secret.visibility_grant"      // SA/CL: visibility granted
 	EventSecretCreated             = "secret.created"               // any player wrote a secret
 	EventSecretRevised             = "secret.revised"               // a writer revised a secret; names the asset only
@@ -475,13 +474,6 @@ type RumorCreatedPayload struct {
 // pending/cleared take-consent state from its resolution_data.
 type RumorTakeConsentPayload struct {
 	PlanID int64 `json:"plan_id"`
-}
-
-// SPRecursivePlanPayload is for EventSPRecursivePlan.
-type SPRecursivePlanPayload struct {
-	ParentPlanID    int64 `json:"parent_plan_id"`
-	RecursivePlanID int64 `json:"recursive_plan_id"`
-	PreparerID      int64 `json:"preparer_id"`
 }
 
 // SecretVisibilityGrantPayload is for EventSecretVisibilityGrant.

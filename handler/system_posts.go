@@ -203,9 +203,13 @@ func EmitPlanPrepared(ctx context.Context, q *dbgen.Queries, manager *hub.Manage
 		map[string]any{"plan_type": string(plan.PlanType), "preparer_id": plan.PreparerID})
 }
 
-// EmitPlanResolving writes the system post marking the moment a plan flips from
-// pending to resolving. It mirrors EmitPlanResolved's make/mar tier (IMPORTANT)
-// so the start and end of a resolution read at the same weight in the log.
+// EmitPlanResolving writes the system post marking the moment a plan starts
+// resolving. Most plans post it from the kickoff, when a pending plan flips to
+// resolving. Two do not flip, and post it from their own handler: a festivity's
+// duel, when it is created resolving, and a Spread Propaganda counter, whose line
+// comes at its parent's close (spPostCounterResolving), not when it is created.
+// It mirrors EmitPlanResolved's make/mar tier (IMPORTANT) so the start and end of
+// a resolution read at the same weight in the log.
 func EmitPlanResolving(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan dbgen.Plan) {
 	planID := plan.ID
 	EmitSystemPost(ctx, q, manager, plan.GameID, "plan.resolving",

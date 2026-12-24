@@ -695,7 +695,13 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		case EventTypes.PlanResolving: {
 			const resolving = msg.payload.plan as Plan;
 			nextPlanSeq(resolving.id);
-			ctx.plans = ctx.plans.map((p) => (p.id === resolving.id ? resolving : p));
+			// A plan born resolving (a festivity's duel, a counter-propaganda) has no
+			// plan.prepared on this page, so the list does not hold it yet: add it, as
+			// PlanPrepared does, so the festivity panel can read the duel's status once
+			// it resolves. This fixes only the list. The counter's missing record line
+			// was the fault that lasted: the record is fed by the plan.resolving event.
+			const idx = ctx.plans.findIndex((p) => p.id === resolving.id);
+			ctx.plans = idx >= 0 ? ctx.plans.map((p) => (p.id === resolving.id ? resolving : p)) : [...ctx.plans, resolving];
 			upsertPlanIntoRecord(ctx, resolving);
 			break;
 		}
