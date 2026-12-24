@@ -1,9 +1,8 @@
 //go:build integration
 
 // handler/accounts_notifications_integration_test.go — round-trip coverage for
-// PATCH /api/accounts/me's notification switch: notifications_on, and the
-// notify_cadence_hours a tab left open on an older build still sends (any number
-// is on, an explicit null is off, and omitting it leaves the switch alone).
+// PATCH /api/accounts/me's notification switch (notifications_on), and for the
+// account JSON, which no longer carries the dropped notify_cadence_hours.
 
 package handler
 
@@ -49,11 +48,6 @@ func TestUpdateMe_NotificationsSwitch(t *testing.T) {
 		{"a null notifications_on is no change", `{"notifications_on": null}`, false},
 		{"on", `{"notifications_on": true}`, true},
 		{"neither field leaves it on", `{"username":"` + acct.Username + `"}`, true},
-		{"old tab: null is off", `{"notify_cadence_hours": null}`, false},
-		{"old tab: a cadence is on", `{"notify_cadence_hours": 3}`, true},
-		{"old tab: null is off again", `{"notify_cadence_hours": null}`, false},
-		{"old tab: any number is on", `{"notify_cadence_hours": 5}`, true},
-		{"the new field wins", `{"notifications_on": false, "notify_cadence_hours": 3}`, false},
 	}
 
 	for _, tc := range cases {
@@ -62,8 +56,7 @@ func TestUpdateMe_NotificationsSwitch(t *testing.T) {
 			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 
 			var got struct {
-				NotificationsOn    bool   `json:"notifications_on"`
-				NotifyCadenceHours *int16 `json:"notify_cadence_hours"`
+				NotificationsOn bool `json:"notifications_on"`
 			}
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
 			assert.Equal(t, tc.wantOn, got.NotificationsOn)
@@ -71,18 +64,41 @@ func TestUpdateMe_NotificationsSwitch(t *testing.T) {
 			stored, err := q.GetAccountByID(ctx, acct.ID)
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantOn, stored.NotificationsOn)
-
-			// The old column follows, for the old server during a deploy, and is
-			// what an old tab reads back.
-			if tc.wantOn {
-				require.NotNil(t, got.NotifyCadenceHours)
-				assert.EqualValues(t, 24, *got.NotifyCadenceHours)
-				require.NotNil(t, stored.NotifyCadenceHours)
-				assert.EqualValues(t, 24, *stored.NotifyCadenceHours)
-			} else {
-				assert.Nil(t, got.NotifyCadenceHours)
-				assert.Nil(t, stored.NotifyCadenceHours)
-			}
 		})
 	}
+}
+
+// The account JSON, from GET and from the PATCH reply, no longer has
+// notify_cadence_hours, and a PATCH that names only that field is treated like
+// one with no known field: the switch stays where it was.
+func TestAccountJSON_HasNoCadenceField(t *testing.T) {
+	pool := openTestDB(t)
+	q := dbgen.New(pool)
+	store := db.NewStore(pool)
+
+	acct, err := q.CreateAccount(context.Background(), dbgen.CreateAccountParams{
+		Username: "nocadence-" + randSuffix(), PasswordHash: "x",
+	})
+	require.NoError(t, err)
+	require.True(t, acct.NotificationsOn, "a new account starts on")
+
+	getReq := httptest.NewRequest(http.MethodGet, "/api/accounts/me", nil)
+	getW := serveAs(t, q, acct.ID, GetMe(), getReq)
+	require.Equal(t, http.StatusOK, getW.Code, getW.Body.String())
+
+	// null is the case that tells the two apart: the old handling read it as
+	// off, so an old tab's null would switch an account that is on to off.
+	patchW := patchMe(t, q, store, acct.ID, `{"notify_cadence_hours": null}`)
+	require.Equal(t, http.StatusOK, patchW.Code, patchW.Body.String())
+
+	for name, body := range map[string][]byte{"GET /me": getW.Body.Bytes(), "PATCH reply": patchW.Body.Bytes()} {
+		var fields map[string]any
+		require.NoError(t, json.Unmarshal(body, &fields))
+		_, has := fields["notify_cadence_hours"]
+		assert.False(t, has, "%s still carries notify_cadence_hours", name)
+	}
+
+	stored, err := q.GetAccountByID(context.Background(), acct.ID)
+	require.NoError(t, err)
+	assert.True(t, stored.NotificationsOn, "a PATCH with only the old field leaves the switch alone")
 }
