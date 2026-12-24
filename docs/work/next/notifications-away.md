@@ -20,5 +20,3 @@ Notifications, "The reminder design").
 
 Needs a short design pass first: the chip's room for the words at 375px, what the date picker offers, how the bell asks
 for a length of time and which lengths it offers, what the table reads while one runs, and how a player who wants less noise finds the bell or "Away until…" before "Turn off".
-
-[The muted line's words](notifications-muted-line-and-ping-age.md) are a smaller build and don't wait for this.
