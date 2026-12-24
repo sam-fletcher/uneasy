@@ -705,6 +705,20 @@ describe('buildFeedItems — plan-resolution spans (hierarchy-plan S3)', () => {
 		expect(group.messageCount).toBe(2);
 	});
 
+	it('keeps plan.declared out of the span too, like the preparation line', () => {
+		// A declaration waits in its delay vote, possibly for days: its line must not
+		// open or close a resolution span either.
+		const posts = [
+			makePost({ id: 1, author_id: null, system_code: 'plan.declared', plan_id: 4, severity: SEVERITY.IMPORTANT }),
+			planResolving({ id: 10 }),
+			planResolved({ id: 11 }),
+		];
+		const items = buildFeedItems(posts, { unreadAfterID: 999, currentPlayerID: 1 });
+		expect(items.map((i) => i.kind)).toEqual(['day-divider', 'post', 'plan-group']);
+		const declared = items[1];
+		expect(declared.kind === 'post' && declared.post.id).toBe(1);
+	});
+
 	it('keeps plan.prepared out of the span entirely, at its own position', () => {
 		// Preparation can precede resolution by many rows — the whole reason the
 		// span opens at plan.resolving instead (chronology invariant).
@@ -926,6 +940,7 @@ describe('planOutcomeOf', () => {
 	it('returns null for anything that does not close a span', () => {
 		expect(planOutcomeOf('plan.resolving')).toBeNull();
 		expect(planOutcomeOf('plan.prepared')).toBeNull();
+		expect(planOutcomeOf('plan.declared')).toBeNull();
 		expect(planOutcomeOf(null)).toBeNull();
 	});
 });
@@ -1019,6 +1034,7 @@ describe('sceneRecordLine', () => {
 describe('systemCodeFamily', () => {
 	it('extracts the prefix before the first dot', () => {
 		expect(systemCodeFamily('plan.prepared')).toBe('plan');
+		expect(systemCodeFamily('plan.declared')).toBe('plan');
 		expect(systemCodeFamily('ranking.updated')).toBe('ranking');
 	});
 
@@ -1040,6 +1056,7 @@ describe('markForCode', () => {
 	// hostile override, so they're covered by the routing test below, not here.
 	const familyForCode: Record<string, string> = {
 		'plan.prepared': 'plan',
+		'plan.declared': 'plan',
 		'demand.resolved': 'demand',
 		'asset.created': 'asset',
 		'marginalia.added': 'marginalia',
@@ -1102,6 +1119,7 @@ describe('markForCode', () => {
 		expect(markForCode('plan.make_demands')).toBe('demand');
 		expect(markForCode('plan.exchange_courtiers')).toBe('plan');
 		expect(markForCode('plan.prepared')).toBe('plan');
+		expect(markForCode('plan.declared')).toBe('plan');
 		expect(markForCode('plan.resolving')).toBe('plan');
 		expect(markForCode('plan.resolved.make')).toBe('plan');
 		expect(markForCode('plan.seek_answers')).toBe('plan');
