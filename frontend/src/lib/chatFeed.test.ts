@@ -1091,6 +1091,9 @@ describe('markForCode', () => {
 		// shares (prepared, resolving, resolved) stay on the flag: a war's header
 		// takes the barbute from its plan type instead.
 		expect(markForCode('plan.make_war')).toBe('war');
+		// A demand's own lines; a stand-in's step is posted under its plan's code and keeps the flag.
+		expect(markForCode('plan.make_demands')).toBe('demand');
+		expect(markForCode('plan.exchange_courtiers')).toBe('plan');
 		expect(markForCode('plan.prepared')).toBe('plan');
 		expect(markForCode('plan.resolving')).toBe('plan');
 		expect(markForCode('plan.resolved.make')).toBe('plan');

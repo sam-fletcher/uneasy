@@ -80,6 +80,30 @@ func demandActor(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, seatID
 	return name
 }
 
+// demandKeepsLine words a take by the asset's own owner, keeperID, made from seatID:
+// nothing moved. A keeper who is not the seat taking is a keep-assets winner, so the
+// line names their demand. It takes no "At <name>'s demand," lead: a stand-in there
+// is that same winner (see demandWentTo), and would be named twice.
+func demandKeepsLine(ctx context.Context, q *dbgen.Queries, seatID, keeperID int64, asset string) string {
+	keeper := playerDisplayName(ctx, q, keeperID)
+	if keeperID != seatID {
+		return fmt.Sprintf("%s keeps %s, under their demand.", keeper, asset)
+	}
+	return fmt.Sprintf("%s keeps %s.", keeper, asset)
+}
+
+// demandWentTo ends a line about a take from the preparer's seat that a keep-assets
+// winner received. Only the demander and the preparer draft the draws, so with a
+// stand-in (standIn != 0) the winner is always them and the line already opens with
+// their demand; without one the demand is named here.
+func demandWentTo(ctx context.Context, q *dbgen.Queries, recipientID, standIn int64) string {
+	name := playerDisplayName(ctx, q, recipientID)
+	if standIn != 0 {
+		return fmt.Sprintf("; it went to %s.", name)
+	}
+	return fmt.Sprintf("; it went to %s under %s's demand.", name, name)
+}
+
 // breakerActor is demandActor for a break, whose breaker pair already says it:
 // Player is the character that broke it, ChosenBy the player who chose it. They
 // differ only when a stand-in drove the preparer's break.

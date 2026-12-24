@@ -308,6 +308,41 @@ describe("war's lines", () => {
 describe("a demand's lines", () => {
 	// The demand's hand is red wherever it appears, as war's helmet is: it brings its own colour
 	// (DemandHandMark), so the gold an important line gives its other marks never reaches it.
+	it('wear the hand in a Make Demands span: its header and its own lines, not its prepared line', () => {
+		const demand = [
+			post({ plan_id: 9, system_code: 'plan.prepared', severity: 75, body: 'otto prepared Make Demands.' }),
+			post({ plan_id: 9, system_code: 'plan.resolving', severity: 75, body: 'Make Demands is resolving.' }),
+			post({ plan_id: 9, system_code: 'plan.make_demands', severity: 75, body: 'otto drafted keep assets.' }),
+		];
+		// A stand-in's step belongs to the plan it was taken on, and wears that plan's flag.
+		const standIn = post({
+			plan_id: 7,
+			system_code: 'plan.exchange_courtiers',
+			severity: 50,
+			body: "At otto's demand, ash broke a note.",
+		});
+		const body = renderChat([...demand, standIn], { plans: [plan(9, 'make_demands', 3)] });
+		expect(body.match(/class="demand-hand/g)?.length).toBe(2);
+		expect(body).toMatch(/<button[^>]*\bplan-header\b[\s\S]*?demand-hand[\s\S]*?Make Demands/);
+		const markOf = (code: string) =>
+			body.match(new RegExp(`data-code="${code.replace('.', '\\.')}"[\\s\\S]*?<span class="log-body`))?.[0] ?? '';
+		expect(markOf('plan.make_demands')).toContain('demand-hand');
+		expect(markOf('plan.exchange_courtiers')).not.toContain('demand-hand');
+		expect(markOf('plan.prepared')).not.toContain('demand-hand');
+	});
+
+	it.each([
+		['the leverage it spends', "Holding the reins of ash's plan, otto forced The Mill into the roll against them."],
+		['the re-aim', "otto re-aimed ash's Seek Answers under their demand."],
+	])("wear the hand inside the target plan's span: %s", (_, body) => {
+		// Posted under plan.make_demands on the TARGET plan (mdLogLeverage, mdLogRetarget): a
+		// demand's own power being used, so it keeps the hand under the target's flag header.
+		const lines = [post({ plan_id: 7, system_code: 'plan.make_demands', severity: 75, body })];
+		const html = renderChat(planSpan(7, null, lines), { plans: [plan(7, 'seek_answers', 3)] });
+		expect(html.match(/class="demand-hand/g)?.length).toBe(1);
+		expect(html).not.toMatch(/<button[^>]*\bplan-header\b(?:(?!<\/button>)[\s\S])*demand-hand/);
+	});
+
 	it('wear the hand, on a plain line and on an important one', () => {
 		const lines = [
 			post({ system_code: 'demand.resolved', severity: 50, body: 'plain demand line' }),

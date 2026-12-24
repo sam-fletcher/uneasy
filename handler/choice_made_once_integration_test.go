@@ -458,7 +458,7 @@ func TestChoiceMadeOnce_SpreadRumors_SelfConsentedTakeTwiceAtOnce(t *testing.T) 
 
 	require.Equal(t, before+1, h.count(`SELECT count(*) FROM rumors WHERE game_id = $1`, h.tg.Game.ID),
 		"one rumor, not two")
-	require.Equal(t, 1, logLines(t, h, "took"), "the take is announced once")
+	require.Equal(t, 1, logLines(t, h, "keeps"), "the take is announced once")
 }
 
 // ── Seek Answers ─────────────────────────────────────────────────────────────

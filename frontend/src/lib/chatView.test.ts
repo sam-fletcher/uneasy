@@ -36,10 +36,10 @@ describe('resolutionStatus', () => {
 });
 
 describe('planMarkFamily', () => {
-	it("draws war's barbute for Make War and the flag for every other plan", () => {
+	it("draws war's barbute for Make War, the hand for Make Demands and the flag for every other plan", () => {
 		expect(planMarkFamily('make_war')).toBe('war');
 		expect(planMarkFamily('seek_answers')).toBe('plan');
-		expect(planMarkFamily('make_demands')).toBe('plan');
+		expect(planMarkFamily('make_demands')).toBe('demand');
 		expect(planMarkFamily(null)).toBe('plan');
 	});
 });

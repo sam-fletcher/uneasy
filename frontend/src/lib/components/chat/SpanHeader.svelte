@@ -10,7 +10,8 @@
       [mark]  Name[new dot]  [preparer's shape]  STATUS                [caret]
 
   - the mark is the family's own (the flag for a plan, the barbute for war, the
-    quotation marks for a scene), 16px, faint unless the caller colours it;
+    hand for a demand, the quotation marks for a scene), 16px, faint unless the
+    caller colours it (the barbute and the hand bring their own red);
   - the preparer's shape is there for a plan, because their colour is the only
     thing that says whose plan it is and no name sits beside it;
   - the status is a status word (small capitals, never a chip): "Resolving",
@@ -31,12 +32,13 @@
 	import { provideNameInControl } from '#lib/assetPeek.svelte.js';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import BarbuteMark from '#lib/components/shared/BarbuteMark.svelte';
+	import DemandHandMark from '#lib/components/shared/DemandHandMark.svelte';
 	import NewDot from '#lib/components/shared/NewDot.svelte';
 	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 
 	interface Props extends Omit<HTMLButtonAttributes, 'children' | 'type'> {
-		/** The LogMark family for the mark; 'war' draws the barbute in war red. */
+		/** The LogMark family for the mark; 'war' draws the barbute and 'demand' the hand, both red. */
 		family: string;
 		/** Paints the mark (a scene's focus player's colour). Default: faint. */
 		markColor?: string;
@@ -85,6 +87,8 @@
 	<span class="span-mark" style:color={markColor} aria-hidden="true">
 		{#if family === 'war'}
 			<BarbuteMark />
+		{:else if family === 'demand'}
+			<DemandHandMark />
 		{:else}
 			<LogMark {family} />
 		{/if}

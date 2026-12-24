@@ -48,7 +48,8 @@
 			<path d="M6 4.5h11l-2.5 4L17 12.5H6" />
 		{:else if family === 'demand'}
 			<!-- manicule: the index runs to the edge of the box, the remaining
-			     fingers step down beneath it -->
+			     fingers step down beneath it. In the feed it marks a demand's own lines
+			     (`plan.make_demands`, see markForCode) and a Make Demands header. -->
 			<path d="M2.5 9h3.2v6.6H2.5z" />
 			<path
 				d="M5.7 10.3c0-.7.6-1.3 1.3-1.3h1.3c.7 0 1.3.6 1.3 1.3v.5h9.3a1.3 1.3 0 0 1 0 2.6h-6.2a1.1 1.1 0 0 1 0 2.2h-1.6a1.1 1.1 0 0 1 0 2.2H7c-.7 0-1.3-.6-1.3-1.3z"
