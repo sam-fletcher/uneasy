@@ -21,7 +21,10 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   centred on the row. Important lines are deep gold, with no rule beside them (a
   rule would collide with a span's own); minor ones are faint. **War's lines wear
   the barbute in war red** in place of the flag (`markForCode` sends `plan.make_war`
-  to the `war` family), and a Make War plan's header does too. **An asset line
+  to the `war` family), and a Make War plan's header does too. **A demand's own lines wear its red hand
+  the same way** (`plan.make_demands`, and a Make Demands header; a stand-in's step on another plan keeps
+  that plan's mark: the coordinator's reading, see [A demand on someone else's
+  plan](../../decisions/screen-anatomy/a-demand-on-someone-elses-plan.md)). **An asset line
   wears its asset's type icon** (see [Log marks](log-marks.md)).
 - **A row's time is a floating chip** (owner, 2026-12-12): every log line, ranking headline and
   message, on every device, shown on hover or tap. It is raised over the row's top-right edge,

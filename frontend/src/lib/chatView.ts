@@ -53,10 +53,11 @@ export function resolutionStatus(outcome: PlanOutcome | null, planType: PlanType
 	}
 }
 
-/** The mark a plan's header wears: the flag, or war's barbute. One mark means
- *  war everywhere, and Make War is the plan that is a war. */
-export function planMarkFamily(planType: PlanType | null): 'plan' | 'war' {
-	return planType === 'make_war' ? 'war' : 'plan';
+/** The mark a plan's header wears: the flag, war's barbute, or a demand's hand.
+ *  One mark means war everywhere and one a demand, so the plan that is each wears it. */
+export function planMarkFamily(planType: PlanType | null): 'plan' | 'war' | 'demand' {
+	if (planType === 'make_war') return 'war';
+	return planType === 'make_demands' ? 'demand' : 'plan';
 }
 
 /**

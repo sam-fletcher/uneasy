@@ -17,6 +17,11 @@ mark, so a blank is the louder bug than a fallback bullet.
 (covered by `chatFeed.test.ts`). `handler/system_posts_marks_test.go` guards
 the other direction: no mark character may be baked back into a Go body string.
 
+**A demand's lines.** Every line under `plan.make_demands` wears the hand (`markForCode`), and so does
+a Make Demands plan's header (`planMarkFamily`), as war's lines and header wear the barbute; the
+"prepared" line keeps the flag, and a stand-in's step on another plan keeps that plan's mark (the
+coordinator's reading, not an owner ruling).
+
 **Sizing.** The mark box is owned by the caller's `.log-mark` span, not the
 component: `width/height: 16px`, `align-self: center`, `flex-shrink: 0`,
 `color: var(--color-text-faint)` — overridden to `--color-accent` on
