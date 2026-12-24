@@ -178,7 +178,7 @@
 			>
 				{prepBusy ? '…' : 'Prepare Exchange Courtiers'}
 			</button>
-			<MainCharacterNote asset={targetPeer} {currentPlayerID} {players} />
+			<MainCharacterNote asset={targetPeer} {players} />
 		</div>
 	</div>
 </fieldset>

@@ -61,7 +61,6 @@
 
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
-	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
 	const clState = $derived(clStateOf(plan));
@@ -285,7 +284,6 @@
 						optionKey={activeOpt.key}
 						base={activeOpt.hint}
 						{players}
-						{currentPlayerID}
 						seatID={activeShareSeat}
 						giftRecipientID={seats.giftRecipientID}
 					/>
@@ -366,7 +364,7 @@
 		<!-- Only when this break destroys the main character: its owner then names a new one (owner,
 		     2026-12-02; the coordinator's call that it shows only for this case). -->
 		{#if breakLosesMainCharacter}
-			<MainCharacterNote asset={chosenPeer} {currentPlayerID} {players} />
+			<MainCharacterNote asset={chosenPeer} {players} />
 		{/if}
 		<EndsNote text="When both sides have chosen, the parting begins. It is the last step." />
 	{/if}

@@ -24,11 +24,11 @@
   A fact about whose something is (design principle 10) opts in with `reader`:
   the name then reads "you" to the player it names, in the plain text colour,
   never their own. `possessive` adds the 's (outside the colour), or reads
-  "your"; `start` capitalises "You" or "Your" at the start of a sentence. The
-  reader is the player the screen is drawn as (screenPlayerContext.ts), so a
-  watcher's copy reads as the actor's screen does; with no plan root above, the
-  name is drawn plain. Records, chips, the who-line, chat and the log don't opt
-  in, so they never say "you". Write the sentence so no verb changes with the
+  "your"; `start` capitalises "You" or "Your" at the start of a sentence. Who
+  reads "you" is screenPlayerContext.ts's `useReader`: the screen's own player,
+  and nobody in a watcher's copy, where every fact draws the name (owner,
+  2026-12-24). With no plan root above, the name is drawn plain too. Records,
+  chips, the who-line, chat and the log don't opt in, so they never say "you". Write the sentence so no verb changes with the
   name: "{name} insists {name} take a Mar", not "takes".
 -->
 <script lang="ts">
@@ -36,7 +36,7 @@
 	import type { Player } from '#lib/api/index.js';
 	import { playerColor } from '#lib/playerColor.js';
 	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
-	import { useScreenPlayer } from '#lib/screenPlayerContext.js';
+	import { useReader } from '#lib/screenPlayerContext.js';
 
 	type Who = Pick<Player, 'id' | 'display_name' | 'token_color' | 'seat_order'>;
 
@@ -74,7 +74,7 @@
 		start = false,
 	}: Props = $props();
 
-	const screenPlayer = useScreenPlayer();
+	const readerID = useReader();
 
 	const who = $derived<Who | null>(
 		player !== undefined ? player : id != null && players ? (players.find((p) => p.id === id) ?? null) : null,
@@ -82,7 +82,7 @@
 	const text = $derived(name ?? who?.display_name ?? '?');
 	// Only a resolved player has a colour; anyone else falls to the CSS grey.
 	const color = $derived(who ? playerColor(who) : undefined);
-	const you = $derived(reader && who != null && who.id === screenPlayer?.());
+	const you = $derived(reader && who != null && who.id === readerID());
 	const youWord = $derived(possessive ? (start ? 'Your' : 'your') : start ? 'You' : 'you');
 </script>
 

@@ -81,7 +81,8 @@ export interface ReasonInput {
 	planType: PlanType;
 	/** Whose step this is: the focus player. */
 	subjectID: number;
-	/** True when the viewer is the subject: "you", not their name. */
+	/** True on the subject's own screen: "you" in the facts, not their name. A watcher's copy of
+	 *  that screen names them (design principle 10). */
 	isYou: boolean;
 	currentRow: number;
 	endingMode: string | null;
@@ -195,9 +196,8 @@ export function reasonParts(input: ReasonInput, track: RankingCategory): ReasonP
 			return sentence(
 				Whose,
 				` ${name} fell through on this row: its delay vote put it past the end of the record. `,
-				isYou
-					? 'Try it again on a later row, or prepare a different plan.'
-					: [Who, ' can try it again on a later row, or prepare a different plan.'],
+				// An instruction, so a watcher's copy keeps the actor's words.
+				'Try it again on a later row, or prepare a different plan.',
 			);
 
 		case 'no_peers':

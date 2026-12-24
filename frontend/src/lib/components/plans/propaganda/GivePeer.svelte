@@ -36,7 +36,6 @@
 
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
-	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
 	const amChoiceActor = $derived(scene.amChoiceActor);
@@ -106,7 +105,7 @@
 			>
 				{giveBusy ? '…' : 'Give up peer'}
 			</button>
-			<MainCharacterNote asset={chosenPeer} {currentPlayerID} {players} />
+			<MainCharacterNote asset={chosenPeer} {players} />
 			<EndsNote show={scene.stepsOwed === 1} text={LAST_STEP_TEXT} />
 		{/if}
 	{/if}

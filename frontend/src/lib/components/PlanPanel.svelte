@@ -65,9 +65,10 @@
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import HelpDisclosure from '#lib/components/shared/HelpDisclosure.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { highlightedRow } from '#lib/highlight.js';
 	import type { PlanContext } from './plans/types';
-	import { copyContext, screenCopyOf, isScreenSubject } from '#lib/plans/copyContext.js';
+	import { copyContext, screenCopyOf, readsAsYou } from '#lib/plans/copyContext.js';
 	import { copyGuard } from '#lib/copyGuard.js';
 	import { provideActiveRoll } from './plans/demand/activeRollContext';
 	import { rollDrawnOn, rollOwnedBy } from '#lib/plans/rollOwnership.js';
@@ -459,11 +460,15 @@
 	// (copyGuard), so it must not depend on the heading's waitees agreeing.
 	const prepWatching = $derived(!isFocusPlayer || (heading?.watching ?? false));
 
-	// "You" on the screen being drawn: a copy of the preparer's screen says "your", as theirs does.
-	const screenIsSubject = $derived(isScreenSubject(ctx, subjectID));
+	// Whether this screen's facts about the preparer say "you": only on their own. A copy names
+	// them (design principle 10, owner, 2026-12-24).
+	const saysYou = $derived(readsAsYou(ctx, subjectID));
 
 	// The screen's player (see screenPlayerContext.ts): `ctx.currentPlayerID`, in every phase.
-	provideScreenPlayer(() => ctx.currentPlayerID);
+	provideScreenPlayer(
+		() => ctx.currentPlayerID,
+		() => ctx.copy === true,
+	);
 
 	// ── Card-selection draft emission (focus player only) ────────────────────
 	// Broadcast which card is currently selected so non-focus viewers can
@@ -649,7 +654,7 @@
 						code: cell.entry.code,
 						planType: pt,
 						subjectID: subjectID ?? 0,
-						isYou: screenIsSubject,
+						isYou: saysYou,
 						currentRow,
 						endingMode,
 						tokens: planTokens,
@@ -666,7 +671,8 @@
 				     before anything is committed. -->
 				<Notice tone="warning" live>
 					<span class="finale-warning-head">
-						This will be {screenIsSubject ? 'your' : 'their'} one Explosive Finale plan.
+						This will be {#if saysYou}your{:else}<PlayerName {players} id={subjectID} possessive />{/if} one Explosive Finale
+						plan.
 					</span>
 					{PLAN_SHORT[pt]} would normally land on row {currentRow + PLAN_DELAY[pt]}, past the end of the record, but it
 					will be placed on row 13 instead. Each player only gets this benefit once.

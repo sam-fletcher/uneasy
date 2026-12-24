@@ -16,11 +16,12 @@ import WarPrepForm from './war/PrepForm.svelte';
 import LiaisePrepForm from './liaise/PrepForm.svelte';
 import FestivityPrepForm from './festivity/PrepForm.svelte';
 import MainCharacterNote from './shared/MainCharacterNote.svelte';
-import { SCREEN_PLAYER_KEY } from '#lib/screenPlayerContext.js';
-import { isScreenSubject, screenCopyOf } from '#lib/plans/copyContext.js';
+import { screenContext } from '#lib/screenPlayerContext.js';
+import { readsAsYou, screenCopyOf } from '#lib/plans/copyContext.js';
 import { viewerOf } from './types';
 import type { PlanContext } from './types';
 import { prepCtx } from './prepCopyKit';
+import { textOf } from './standInFixture';
 
 // Round 16: every player sees one screen, in every phase. A watcher's view of a plan's preparation
 // form is a copy of the preparer's own screen, drawn AS the preparer (PlanPanel's screenCopyOf and
@@ -104,7 +105,7 @@ function draw(
 	);
 	return render(Form, {
 		props: { ctx },
-		context: new Map([[SCREEN_PLAYER_KEY, () => ctx.currentPlayerID]]),
+		context: screenContext(ctx.currentPlayerID, ctx.copy),
 	}).body;
 }
 
@@ -233,37 +234,41 @@ describe('the bugs one-off patches fixed, by construction', () => {
 		expect(draw(CourtiersPrepForm, CAROL)).not.toMatch(disabledCard);
 	});
 
-	it('the main-character line says "your" for the preparer’s own main character, in a copy (#241)', () => {
+	it('the main-character line says "your" to the preparer and names them in a copy', () => {
 		const mara = ASSETS[0];
 		const lineFor = (viewer: number) => {
 			const ctx = prepCtx({ viewer, focus: ALICE, players: PLAYERS, assets: ASSETS });
-			return render(MainCharacterNote, {
-				props: { asset: mara, currentPlayerID: ctx.currentPlayerID, players: PLAYERS as never },
-			})
-				.body.replace(/<[^>]+>/g, ' ')
-				.replace(/<!---->/g, '')
-				.replace(/\s+/g, ' ');
+			return textOf(
+				render(MainCharacterNote, {
+					context: screenContext(ctx.currentPlayerID, ctx.copy),
+					props: { asset: mara, players: PLAYERS as never },
+				}).body,
+			);
 		};
-		expect(lineFor(ALICE)).toContain('is your main character');
-		expect(lineFor(CAROL)).toBe(lineFor(ALICE));
+		expect(lineFor(ALICE)).toContain('is your main character: you');
+		expect(lineFor(CAROL)).toContain(`is alice's main character: they`);
+		expect(lineFor(CAROL)).not.toMatch(/\byou/);
 	});
 
 	it('Exchange Courtiers hands the note its screen player: ctx.currentPlayerID, not a prep-only id', () => {
 		// Pin: the target peer is set by an effect from the draft, so a render never draws the note.
 		const src = readFileSync(join(__dirname, 'courtiers/PrepForm.svelte'), 'utf8');
-		expect(src).toContain('<MainCharacterNote asset={targetPeer} {currentPlayerID} {players} />');
+		expect(src).toContain('<MainCharacterNote asset={targetPeer} {players} />');
 		expect(src).not.toMatch(/focusPlayerID/);
 	});
 
-	it('the Explosive Finale notice says "your" in a copy of the preparer’s screen', () => {
+	it('the Explosive Finale notice and the reasons name the preparer in a copy of their screen', () => {
 		const copy = prepCtx({ viewer: CAROL, focus: ALICE, players: PLAYERS });
-		expect(isScreenSubject(copy, ALICE)).toBe(true);
-		expect(isScreenSubject(prepCtx({ viewer: ALICE, focus: ALICE, players: PLAYERS }), ALICE)).toBe(true);
+		expect(readsAsYou(copy, ALICE)).toBe(false);
+		expect(readsAsYou(prepCtx({ viewer: ALICE, focus: ALICE, players: PLAYERS }), ALICE)).toBe(true);
 		// Pin: the finale notice and the ineligible reasons sit behind PlanPanel's client-loaded
-		// eligibility, which a server render never draws. They read `isScreenSubject`, never `isFocusPlayer`.
+		// eligibility, which a server render never draws. They read `readsAsYou`, never `isFocusPlayer`.
 		const panel = readFileSync(join(__dirname, '..', 'PlanPanel.svelte'), 'utf8');
-		expect(panel).toContain("This will be {screenIsSubject ? 'your' : 'their'} one Explosive Finale plan.");
-		expect(panel).toContain('isYou: screenIsSubject');
+		expect(panel).toContain('const saysYou = $derived(readsAsYou(ctx, subjectID));');
+		expect(panel).toContain(
+			'This will be {#if saysYou}your{:else}<PlayerName {players} id={subjectID} possessive />{/if}',
+		);
+		expect(panel).toContain('isYou: saysYou');
 		expect(panel).not.toMatch(/isFocusPlayer \? 'your'/);
 	});
 });

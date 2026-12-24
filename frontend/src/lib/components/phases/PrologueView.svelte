@@ -607,7 +607,7 @@
 	// ── Whose screen (round 16, "The Prologue gets the copy too") ─────────────
 	// A round's claims are made at the same moment, in any order: every player who has not yet claimed
 	// in it sees their own live screen. A player who has claimed (and a spectator) sees a grey, inert
-	// copy of the first one still to claim, drawn AS them: their pips, their hand's hold states, their "you" words, their gold button,
+	// copy of the first one still to claim, drawn AS them: their pips, their hand's hold states, their instructions, their gold button,
 	// all greyed out. `currentPlayerID` is only the real viewer from here on: their own optional
 	// move under the copy, and anything that sends a request.
 	//
@@ -836,7 +836,7 @@
 																				name={made.name}
 																				id={made.id}
 																			/>{:else}{ownRow.fallbackName}{/if} — owned by
-																		{#if (made?.ownerID ?? expClaim.player_id) === screenPlayerID}you{:else}<PlayerName
+																		{#if !copy && (made?.ownerID ?? expClaim.player_id) === screenPlayerID}you{:else}<PlayerName
 																				{players}
 																				id={made?.ownerID ?? expClaim.player_id}
 																			/>{/if}
@@ -874,14 +874,14 @@
 																	     that will never happen. -->
 																		{#if preview.assetName}
 																			<AssetName name={preview.assetName} id={preview.assetID} /> — held by
-																			{#if preview.ownerID === screenPlayerID}you{:else}<PlayerName
+																			{#if !copy && preview.ownerID === screenPlayerID}you{:else}<PlayerName
 																					{players}
 																					id={preview.ownerID}
 																					name={preview.ownerID == null ? 'Dummy' : undefined}
 																				/>{/if}
 																		{:else}
 																			Held by
-																			{#if preview.ownerID === screenPlayerID}you{:else}<PlayerName
+																			{#if !copy && preview.ownerID === screenPlayerID}you{:else}<PlayerName
 																					{players}
 																					id={preview.ownerID}
 																					name={preview.ownerID == null ? 'Dummy' : undefined}
@@ -892,9 +892,12 @@
 																	     made nor taken, so the asset side says why and that there is nothing
 																	     to take. What the slot gives instead (ANY) is the ranking
 																	     side's to say, never "ANY" held like a thing (owner, 2026-12-10; house
-																	     rule, DECISIONS "Simultaneous Prologue rounds"). -->
+																	     rule, DECISIONS "Simultaneous Prologue rounds"). Who holds the card picks the
+																	     sentence, and `copy` picks only how it names them: a copy that fell through to
+																	     "new this round" would say it of a card held for rounds. -->
 																		{#if preview.ownerID === screenPlayerID}
-																			You already hold
+																			{#if copy}<PlayerName {players} id={preview.ownerID} name={preview.ownerName} /> already
+																				holds{:else}You already hold{/if}
 																			{#if preview.assetName}<AssetName
 																					name={preview.assetName}
 																					id={preview.assetID}

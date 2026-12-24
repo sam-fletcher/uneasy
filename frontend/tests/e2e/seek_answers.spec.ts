@@ -367,8 +367,13 @@ test('seek answers pre-roll: preparer narrates, others wait, the Buffet is previ
 
 // The mar penalty's line. \s+, not a space: getByText(regex) reads the raw text, line breaks included, and
 // Prettier wraps this sentence wherever it likes.
-const MAR_OWED_LINE =
-	/After\s+this\s+step,\s+also\s+describe\s+a\s+flaw\s+in\s+\(break\)\s+\d+\s+of\s+your\s+own\s+resource\s+assets/;
+const marOwedLine = (whose: string) =>
+	new RegExp(
+		String.raw`After\s+this\s+step,\s+also\s+describe\s+a\s+flaw\s+in\s+\(break\)\s+\d+\s+of\s+${whose}\s+own\s+resource\s+assets`,
+	);
+// Alice reads "your"; a watcher's copy of her screen names her (design principle 10).
+const MAR_OWED_LINE = marOwedLine('your');
+const MAR_OWED_LINE_COPY = marOwedLine("alice's");
 
 test('seek answers mar: Stepper picks, the bystander sees the committed state, and no secret reaches them', async ({
 	browser,
@@ -414,7 +419,7 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 		await declareMore.click({ force: true });
 		await expect(declareCount).toHaveText(declareBefore!); // a press on a copy counts nothing
 		await expect(p.page.getByRole('button', { name: 'Apply choices' })).toBeDisabled();
-		await expect(p.page.getByText(MAR_OWED_LINE)).toBeVisible();
+		await expect(p.page.getByText(MAR_OWED_LINE_COPY)).toBeVisible();
 	}
 
 	// ── The shared Stepper: capped per option, exact total, 44px targets ──

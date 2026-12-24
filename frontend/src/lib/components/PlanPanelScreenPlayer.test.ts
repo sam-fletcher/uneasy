@@ -5,6 +5,7 @@ import { render } from 'svelte/server';
 import PlanPanel from './PlanPanel.svelte';
 import { copyContext, screenCopyOf } from '#lib/plans/copyContext.js';
 import { stepHeading } from '#lib/stepHeading.js';
+import { text } from '#lib/testing/html.js';
 import { mainEventWaitingOn } from '#lib/waitingOn.js';
 import type { Asset, Player, Plan } from '#lib/api/index.js';
 
@@ -177,6 +178,12 @@ describe('PlanPanel draws a watcher’s copy of a resolving plan', () => {
 		expect(cardNamed(html, 'Alice Hall')).toMatch(/\bat-risk\b/);
 		expect(cardNamed(html, 'Bob Mill')).not.toMatch(/\bat-risk\b/);
 	});
+
+	it('publishes that it is a copy, so a fact there names the copied player', () => {
+		const html = watcherCopyOf(atRisk(1, ALICE, 'Alice Hall'), atRisk(2, BOB, 'Bob Mill'));
+		const fact = /<p data-testid="fact">([\s\S]*?)<\/p>/.exec(html)![1];
+		expect(text(fact)).toBe('Peer of alice');
+	});
 });
 
 describe('the providers and the viewer passes are wired (source pins)', () => {
@@ -209,6 +216,8 @@ describe('the providers and the viewer passes are wired (source pins)', () => {
 
 	it('LazyPlanPanel publishes it too (takeovers and the war drawer mount panels outside PlanPanel)', () => {
 		// Pin: it lazy-loads its panel (async import), which a server render never reaches.
-		expect(src('plans/LazyPlanPanel.svelte')).toContain('provideScreenPlayer(() => ctx.currentPlayerID)');
+		expect(src('plans/LazyPlanPanel.svelte')).toMatch(
+			/provideScreenPlayer\(\s*\(\) => ctx\.currentPlayerID,\s*\(\) => ctx\.copy === true,\s*\)/,
+		);
 	});
 });

@@ -366,6 +366,15 @@ describe('the scene owner', () => {
 		expect(tags(copy, 'textarea')[0]).toContain('disabled');
 	});
 
+	// "Played by" is a fact (design principle 10): a copy never says "you", even of the watcher's own peer.
+	it('names whoever plays a peer in a copy, the watcher included', () => {
+		const theirs = { peers: [scenePeer(10, 2)], assets: [peerAsset(10, 'Ten', false)], currentPlayerID: 2 };
+		expect(words(draw(theirs))).toContain('Played by you');
+		const copy = words(draw({ ...theirs, copy: true }));
+		expect(copy).toContain('Played by sol');
+		expect(copy).not.toContain('Played by you');
+	});
+
 	// The line above "End the scene" speaks to whoever reads it (decisions: "Several players acting").
 	it('heads the ending "When you’re satisfied" for the owner, in the bright gold that means you', () => {
 		const html = draw({ ...owner, turn: turnOf() });

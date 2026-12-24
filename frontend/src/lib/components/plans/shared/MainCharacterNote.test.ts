@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import MainCharacterNote from './MainCharacterNote.svelte';
+import { screenOf } from '../standInFixture';
 
 // The line under a picker's button when the peer chosen is a main character (ruled
-// 2026-12-02). "your" is the screen's player (currentPlayerID), so a copy reads as the copied
-// player's screen does; another player's main character names its owner.
+// 2026-12-02). It is a fact (design principle 10): "your" to the owner on their own screen, and
+// the owner's name to anyone else and in every watcher's copy.
 
 const PREPARER = 1;
 const TARGET = 2;
@@ -21,8 +22,11 @@ const peer = (over: Record<string, unknown> = {}) => ({
 	is_main_character: true,
 	...over,
 });
-const renderNote = (asset: unknown, currentPlayerID: number | null) =>
-	render(MainCharacterNote, { props: { asset: asset as never, currentPlayerID, players: PLAYERS as never } }).body;
+const renderNote = (asset: unknown, screenPlayerID: number | null, copy = false) =>
+	render(MainCharacterNote, {
+		context: screenOf(screenPlayerID, copy),
+		props: { asset: asset as never, players: PLAYERS as never },
+	}).body;
 const said = (html: string) =>
 	html
 		.replace(/<!--[\s\S]*?-->/g, '')
@@ -43,10 +47,9 @@ describe('the main-character line', () => {
 		);
 	});
 
-	it('reads "your" from the copied player, not from whoever is looking', () => {
-		// A copy of sol's screen: the peer is sol's, so the copy says "your" as sol's screen does.
-		expect(said(renderNote(peer({ owner_id: TARGET }), TARGET))).toBe(
-			"Dame Orr is your main character: you'll choose a new one once this plan ends.",
+	it('names the owner in a watcher\'s copy of the owner\'s screen, never "your"', () => {
+		expect(said(renderNote(peer({ owner_id: TARGET }), TARGET, true))).toBe(
+			"Dame Orr is sol's main character: they'll choose a new one once this plan ends.",
 		);
 	});
 

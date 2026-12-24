@@ -88,13 +88,9 @@
 					{@const line = scene.optionLine(opt)}
 					{#snippet effect()}<SlotText text={line} {players} ids={scene.slotIDs} />{/snippet}
 					{#if v.takenBy != null}
-						<!-- Taken: someone else's pick, greyed (theirs) and not tappable. "you" is the
-						     screen's own player, so a watcher's copy reads as the picker's screen does. -->
-						{#snippet takenBy()}Taken by {#if v.takenBy === currentPlayerID}you{:else}<PlayerName
-									{players}
-									id={v.takenBy}
-									label
-								/>{/if}{/snippet}
+						<!-- Taken: someone else's pick, greyed (theirs) and not tappable. Whose pick it is
+						     is a fact: "you" on their own screen, their name in a copy (design principle 10). -->
+						{#snippet takenBy()}Taken by <PlayerName {players} id={v.takenBy} reader label />{/snippet}
 						<OptionCard
 							title={parts.title}
 							description={line ? effect : undefined}

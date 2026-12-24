@@ -45,7 +45,7 @@ function renderMar(resolution: Record<string, unknown>): string {
 		emitPrepDraft: () => {},
 	} as PlanContext;
 	return render(SpreadPropagandaPanel, {
-		context: screenOf(ctx.currentPlayerID),
+		context: screenOf(ctx.currentPlayerID, ctx.copy),
 		props: { ctx, plan: plan as never, mode: 'resolve' },
 	}).body;
 }
@@ -161,7 +161,7 @@ function renderSP(opts: {
 		emitPrepDraft: () => {},
 	} as PlanContext;
 	return render(SpreadPropagandaPanel, {
-		context: screenOf(ctx.currentPlayerID),
+		context: screenOf(ctx.currentPlayerID, ctx.copy),
 		props: { ctx, plan: plan as never, mode: 'resolve' },
 	}).body;
 }
@@ -271,7 +271,7 @@ describe('Spread Propaganda: the difficulty when another plan rolls', () => {
 		expect(
 			pieceIn(
 				render(SpreadPropagandaPanel, {
-					context: screenOf(ctx.currentPlayerID),
+					context: screenOf(ctx.currentPlayerID, ctx.copy),
 					props: { ctx, plan: plan as never, mode: 'resolve' },
 				}).body,
 			),

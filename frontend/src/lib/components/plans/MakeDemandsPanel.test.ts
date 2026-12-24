@@ -4,6 +4,7 @@ import { pieceIn } from './pieceTestKit';
 import MakeDemandsPanel from './MakeDemandsPanel.svelte';
 import type { PlanContext } from './types';
 import { copyContext } from '#lib/plans/copyContext.js';
+import { namesUnwrapped } from '#lib/testing/html.js';
 
 // A demand's difficulty used to be the dice panel's bare figure, and its four options were
 // described only once the draft began. Before the dice land everyone now sees how hard
@@ -114,9 +115,16 @@ describe('Make Demands: the narration before the roll', () => {
 		expect(body).toMatch(/<button[^>]*disabled[^>]*>\s*Post &amp; open the roll/);
 	});
 
-	it("is the demander's own screen, markup for markup, for the target's preparer and a third player", () => {
-		const own = open(ADA);
-		for (const viewer of [BEA, CYR]) expect(open(viewer, ADA)).toBe(own);
+	it("is the demander's own screen for the target's preparer and a third player, but for the gap's names", () => {
+		// The difficulty's gap is a fact (design principle 10): "you" on ada's own screen, ada in a copy.
+		const own = namesUnwrapped(open(ADA));
+		expect(own).toContain('outranks you');
+		for (const viewer of [BEA, CYR]) {
+			const copy = open(viewer, ADA);
+			expect(namesUnwrapped(copy)).toBe(own.replaceAll('outranks you', 'outranks ada'));
+			expect(copy).toContain('outranks ada."');
+			expect(copy).not.toContain('outranks you');
+		}
 	});
 
 	it('sits under the difficulty and "What can happen", which now stand over a real step', () => {

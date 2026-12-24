@@ -4,10 +4,12 @@ import DraftPicker from './DraftPicker.svelte';
 import { demandScene } from './shared';
 import type { PlanContext } from '../types';
 import { copyContext } from '#lib/plans/copyContext.js';
+import { namesUnwrapped } from '#lib/testing/html.js';
+import { screenOf } from '../standInFixture';
 
 // The draft's list keeps all four options. A taken one stays where it is, greyed and disabled,
-// with its description and a "Taken by <name>" line (the other player's shape; plain "you" when
-// the screen's player took it). The picker is bea (the target's preparer, power rank 1) or ada
+// with its description and a "Taken by <name>" line (the other player's shape; plain "you" on the
+// screen of the player who took it, and their name in a watcher's copy). The picker is bea (the target's preparer, power rank 1) or ada
 // (the demander, power rank 4): bea picks first, then ada, alternating.
 //
 // The target is Spread Rumors by default, where all four options do something. Seek Answers is
@@ -78,7 +80,10 @@ function draftBody(opts: { seat: number; draft: Pick[]; copyOf?: number | null; 
 	} as PlanContext;
 	const shown = copyContext(ctx, opts.copyOf ?? null);
 	const plan = demand as never;
-	return render(DraftPicker, { props: { ctx: shown, plan, scene: demandScene(shown, plan) } }).body;
+	return render(DraftPicker, {
+		context: screenOf(shown.currentPlayerID, shown.copy),
+		props: { ctx: shown, plan, scene: demandScene(shown, plan) },
+	}).body;
 }
 
 /** Each option card, in the order the picker draws them. */
@@ -132,25 +137,28 @@ describe('Make Demands draft picker: the taken cards', () => {
 		expect(cards.some((c) => c.disabled || c.text.includes('Taken by'))).toBe(false);
 	});
 
-	it('a watcher\'s copy reads as the copied picker\'s screen, with "you" for the picker', () => {
-		// CYR watches BEA's screen: bea took perform steps, so it is "Taken by you" there.
+	it("a watcher's copy names the picker on the Taken by line, and is otherwise the picker's screen", () => {
+		// CYR watches BEA's screen: bea took perform steps, so it is "Taken by bea" there.
 		const copy = draftBody({ seat: CYR, draft: TWO_PICKS, copyOf: BEA });
-		expect(copy).toBe(draftBody({ seat: BEA, draft: TWO_PICKS }));
-		expect(cardsOf(copy)[3].text).toContain('Taken by you');
+		expect(namesUnwrapped(copy)).toBe(
+			namesUnwrapped(draftBody({ seat: BEA, draft: TWO_PICKS })).replaceAll('Taken by you', 'Taken by bea'),
+		);
+		expect(cardsOf(copy)[3].text).toContain('Taken by bea');
 	});
 
-	it('says "you" for the copied picker\'s own picks, never for the watcher', () => {
+	it('names the copied picker\'s own picks too, and never says "you" to the picker or the watcher', () => {
 		// Three picks made, so ada is the next picker and CYR watches ADA's screen: ada took control
-		// leverage, so the copy says "Taken by you" on it; bea's two picks say "Taken by bea".
+		// leverage, so the copy says "Taken by ada" on it; bea's two picks say "Taken by bea".
 		const three: Pick[] = [
 			{ option: 'perform_steps', player_id: BEA },
 			{ option: 'control_leverage', player_id: ADA },
 			{ option: 'keep_or_change_target', player_id: BEA },
 		];
 		const copy = cardsOf(draftBody({ seat: CYR, draft: three, copyOf: ADA }));
-		expect(copy[0].text).toContain('Taken by you');
+		expect(copy[0].text).toContain('Taken by ada');
 		expect(copy[1].text).toContain('Taken by bea');
 		expect(copy[3].text).toContain('Taken by bea');
+		expect(copy.map((c) => c.text).join(' ')).not.toContain('Taken by you');
 	});
 
 	it('keeps the Pick button for the next picker, with the untaken cards live', () => {

@@ -4,13 +4,15 @@
   see how hard the roll is, and what sets it, while it decides whether to help or interfere.
 
   What the number is, and what it is made of, is worked out in lib/plans/difficulty.ts from
-  state every player holds, so a watcher's piece is the actor's. It draws nothing for a plan
+  state every player holds, so a watcher's piece is the actor's (but for the gap's "you", which a
+  copy names: design principle 10). It draws nothing for a plan
   that never rolls, or when what it reads isn't on this client yet.
 -->
 <script lang="ts">
 	import '../planPanel.css';
 	import type { Plan } from '#lib/api/index.js';
 	import { planDifficulty } from '#lib/plans/difficulty.js';
+	import { readerOf } from '#lib/plans/copyContext.js';
 	import type { PlanContext } from '../types';
 	import DifficultyPiece from './DifficultyPiece.svelte';
 
@@ -41,6 +43,6 @@
 
 {#if view}
 	<div class="choices-section">
-		<DifficultyPiece {view} players={ctx.players} screenPlayerID={ctx.currentPlayerID} />
+		<DifficultyPiece {view} players={ctx.players} readerID={readerOf(ctx)} />
 	</div>
 {/if}

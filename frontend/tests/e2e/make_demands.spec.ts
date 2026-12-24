@@ -975,13 +975,14 @@ test('the draft draws no finished line for its picks, at 0, 2 and 4 picks', asyn
 	}
 	// Every page keeps the four cards, the taken ones greyed and disabled, saying who took them (ruled
 	// 2026-12-02). The next picker is first, so each page is first's screen or a copy of it: first's pick
-	// reads "Taken by you" everywhere, and second's reads "Taken by <second>".
+	// reads "Taken by you" on first's own screen and "Taken by <first>" on the copies (design principle
+	// 10), and second's reads "Taken by <second>".
 	const mine = OPTION_LABEL[wants[first][0]];
 	const theirs = OPTION_LABEL[wants[second][0]];
 	for (const page of [pages[first], pages[second], pages.carol]) {
 		await expect(draftCards(page)).toHaveCount(4);
 		await expect(card(page, mine)).toBeDisabled();
-		await expect(card(page, mine)).toContainText('Taken by you');
+		await expect(card(page, mine)).toContainText(page === pages[first] ? 'Taken by you' : `Taken by ${first}`);
 		await expect(card(page, theirs)).toBeDisabled();
 		await expect(card(page, theirs)).toContainText(`Taken by ${second}`);
 	}

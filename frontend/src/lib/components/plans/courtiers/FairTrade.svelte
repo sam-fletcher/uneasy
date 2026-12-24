@@ -35,7 +35,6 @@
 
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
-	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const onRollCreated = $derived(ctx.onRollCreated);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
@@ -123,7 +122,7 @@
 			<button class="action-btn primary" onclick={() => onFTOffer(plan)} disabled={!ftOfferedAssetID || ftOfferBusy}>
 				{ftOfferBusy ? '…' : 'Propose trade'}
 			</button>
-			<MainCharacterNote asset={offeredPeer} {currentPlayerID} {players} />
+			<MainCharacterNote asset={offeredPeer} {players} />
 		</div>
 	{:else if scene.isPreparer && scene.preparerIntactPeers.length === 0}
 		<!-- The target can't name one of the preparer's peers if there are

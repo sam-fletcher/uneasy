@@ -19,6 +19,7 @@
 	import Stepper from '../shared/Stepper.svelte';
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import { plainSlots } from '#lib/slotText.js';
+	import { useReader } from '#lib/screenPlayerContext.js';
 	import type { PlanContext } from '../types';
 	import { flatChoices, LAST_STEP_TEXT, type RumorScene } from './shared';
 	import type { RumorPicks } from './picks.svelte';
@@ -38,6 +39,7 @@
 		error?: string;
 	} = $props();
 
+	const readerID = useReader();
 	const players = $derived(ctx.players);
 	const rollOutcome = $derived(ctx.rollOutcome);
 	const activeRoll = $derived(ctx.activeRoll);
@@ -131,7 +133,7 @@
 				label={plainSlots(opt.label, {
 					players,
 					assets: ctx.assets,
-					readerID: readerOption(opt.key) ? ctx.currentPlayerID : null,
+					readerID: readerOption(opt.key) ? readerID() : null,
 				})}
 				count={picks.counts[opt.key] ?? 0}
 				onstep={(d) => bump(opt.key, d)}

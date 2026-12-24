@@ -6,11 +6,12 @@ import ExchangeCourtiersPanel from './ExchangeCourtiersPanel.svelte';
 import { MAR_OPTIONS } from './shared';
 import type { PlanContext } from './types';
 import { copyContext } from '#lib/plans/copyContext.js';
-import { text as htmlText } from '#lib/testing/html.js';
+import { namesUnwrapped, text as htmlText } from '#lib/testing/html.js';
 
 // A seat the game isn't waiting on sees a COPY of the first waiting player's own screen
 // (round 16): the panel is drawn as that player (`copyOf`, what PlanPanel does from the
-// heading), in their own words, "you" included, with nothing of its own for a watcher. Who the
+// heading), with nothing of its own for a watcher. Their instructions keep their words; a fact
+// about them names them (design principle 10). Who the
 // plan is waiting on is the open step's heading's to say ("Waiting on sol — choose how to
 // respond to the mar", from plans/stepLabels), so the panel prints no line for it.
 
@@ -89,12 +90,21 @@ function renderFor(
 	} as PlanContext;
 	const drawn = copyContext(ctx, extra.copyOf ?? null);
 	return render(ExchangeCourtiersPanel, {
-		context: screenOf(drawn.currentPlayerID),
+		context: screenOf(drawn.currentPlayerID, drawn.copy),
 		props: { ctx: drawn, plan: plan as never, mode: 'resolve' },
 	}).body;
 }
 
 const text = (html: string) => htmlText(html, { tags: '', trim: false });
+
+/** The preparer's screen as a watcher's copy draws it: each fact about them names them (design
+ *  principle 10), and everything else is the same markup. Compare with `namesUnwrapped(copy)`. */
+const named = (own: string) =>
+	namesUnwrapped(own)
+		.replaceAll('You beat the difficulty', 'ravi beat the difficulty')
+		.replaceAll('transferred to you', 'transferred to ravi')
+		.replaceAll('break one of your assets', "break one of ravi's assets")
+		.replaceAll('sol takes your ', "sol takes ravi's ");
 
 describe('before the offer', () => {
 	it('says what the trade is for in the preparation line (the heading says who is proposing it)', () => {
@@ -269,7 +279,7 @@ describe('riposte: breaking the requested peer first', () => {
 	it("draws a watcher the preparer's own buttons: the copy is their screen, and the guard keeps them still", () => {
 		const own = renderFor(PREPARER, riposte, 'mar', orrWith([note(1), note(2)]), MARKED);
 		const copy = renderFor(BYSTANDER, riposte, 'mar', orrWith([note(1), note(2)]), { ...MARKED, copyOf: PREPARER });
-		expect(copy).toBe(own);
+		expect(namesUnwrapped(copy)).toBe(named(own));
 		expect(text(copy)).toContain('Break, then surrender');
 	});
 
@@ -378,8 +388,9 @@ describe('the difficulty, before the dice', () => {
 // Round 16: the panel is drawn as the first player the game waits on. The test is literal:
 // the copy beside that player's own screen is the same markup, so it carries the actor's
 // sentence AND the picker (Fair Trade's copy used to drop the sentence, and Main's showed the
-// picker without it), in their own words, "you" included. What a watcher may not see is
-// whatever the server masked from their payload; nothing in this plan is hidden.
+// picker without it). Only a fact about the actor differs: it names them where their own screen
+// says "you". What a watcher may not see is whatever the server masked from their payload;
+// nothing in this plan is hidden.
 
 describe("the fair trade: a watcher's copy", () => {
 	const offered = { fair_trade_asset_id: 6 };
@@ -522,7 +533,7 @@ describe("the picks after the roll: a watcher's copy", () => {
 		it("is the preparer's own screen: sentence, the three options, and the button", () => {
 			const own = renderFor(PREPARER, declined, 'make');
 			for (const viewer of [TARGET, BYSTANDER])
-				expect(renderFor(viewer, declined, 'make', ASSETS, { copyOf: PREPARER })).toBe(own);
+				expect(namesUnwrapped(renderFor(viewer, declined, 'make', ASSETS, { copyOf: PREPARER }))).toBe(named(own));
 			const t = text(own);
 			expect(t).toContain('You beat the difficulty');
 			for (const w of ['Messy', 'Legal', 'Conspiracy']) expect(t).toContain(w);
@@ -600,8 +611,12 @@ describe("the picks after the roll: a watcher's copy", () => {
 
 		it("is the preparer's own screen: sentence, the notes that could be torn and both buttons", () => {
 			const own = renderFor(PREPARER, riposte, 'mar', assets, MARKED);
-			for (const viewer of [TARGET, BYSTANDER])
-				expect(renderFor(viewer, riposte, 'mar', assets, { ...MARKED, copyOf: PREPARER })).toBe(own);
+			for (const viewer of [TARGET, BYSTANDER]) {
+				const copy = renderFor(viewer, riposte, 'mar', assets, { ...MARKED, copyOf: PREPARER });
+				expect(namesUnwrapped(copy)).toBe(named(own));
+				// Two names in one sentence, neither of them "you".
+				expect(text(copy)).toContain("Riposte: sol takes ravi's Dame Orr.");
+			}
 			const t = text(own);
 			expect(t).toContain('Riposte: sol takes your Dame Orr.');
 			expect(t).toContain('Marginalium to break');
@@ -618,12 +633,9 @@ describe("the picks after the roll: a watcher's copy", () => {
 			[{ ...declined, riposte_allowed: true }, 'mar', MARKED, PREPARER],
 		] as const) {
 			const t = text(renderFor(BYSTANDER, res, outcome, ASSETS, { ...extra, copyOf }));
-			for (const gone of [
-				'The riposte is over',
-				'ravi beat the difficulty',
-				'transferred to ravi',
-				'chooses how to respond',
-			]) {
+			// "ravi beat the difficulty" and "transferred to ravi" are the preparer's own facts, named
+			// in a copy (design principle 10), so they are not watcher-only lines.
+			for (const gone of ['The riposte is over', 'chooses how to respond']) {
 				expect(t).not.toContain(gone);
 			}
 		}

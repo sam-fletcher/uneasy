@@ -80,14 +80,13 @@ export interface DifficultyView {
  *  names (round 20, 2026-12-02).
  *
  *  The gap line is written from the screen's player, as the owner wrote it ("+1: bob outranks
- *  you"): "you" only when `screenPlayerID` is the player outranked (the demander). Round 16: every
- *  player sees one screen, their own live one or a 1:1 copy of the first waiting player's, in that
- *  player's words, so a watcher of the demander's screen reads "you" too. A screen whose player is
- *  neither name (an aider's own aid-or-interfere screen, a stand-in's) reads both names.
- *  `screenPlayerID` is `ctx.currentPlayerID` (copyContext.ts), never `viewerID`. */
+ *  you"): "you" only when `readerID` is the player outranked (the demander). It is a fact about
+ *  whose rank is lower, so in a watcher's copy it names both players (design principle 10, owner,
+ *  2026-12-24), as does a screen whose player is neither (an aider's own aid-or-interfere screen, a
+ *  stand-in's). `readerID` is `readerOf(ctx)` (copyContext.ts), never `viewerID`. */
 export function pushWords(
 	push: DifficultyPush,
-	screenPlayerID: number | null = null,
+	readerID: number | null = null,
 	nameOf: (id: number) => string = playerSlot,
 ): string {
 	const signed = `${push.change < 0 ? '\u2212' : '+'}${Math.abs(push.change)}`;
@@ -101,7 +100,7 @@ export function pushWords(
 			return `${signed} from the vote`;
 		case 'gap': {
 			const outranked =
-				push.cause.outranked != null && push.cause.outranked === screenPlayerID ? 'you' : who(push.cause.outranked);
+				push.cause.outranked != null && push.cause.outranked === readerID ? 'you' : who(push.cause.outranked);
 			return `${signed}: ${who(push.cause.outranker)} outranks ${outranked}`;
 		}
 	}

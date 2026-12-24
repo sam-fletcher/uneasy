@@ -68,7 +68,8 @@ function ctxFor(plan: object, viewer: number, extra: Partial<PlanContext> = {}):
 	} as PlanContext;
 }
 const draw = (C_: Component<PlanPanelProps>, ctx: PlanContext, plan: object) =>
-	render(C_, { context: screenOf(ctx.currentPlayerID), props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
+	render(C_, { context: screenOf(ctx.currentPlayerID, ctx.copy), props: { ctx, plan: plan as never, mode: 'resolve' } })
+		.body;
 
 describe("a finished player's own settled part, beside the copy", () => {
 	it("Decree: a joiner who declined is told so, while the copy is the next joiner's screen", () => {

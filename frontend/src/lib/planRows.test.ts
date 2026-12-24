@@ -138,8 +138,9 @@ describe('the one plain sentence', () => {
 		expect(text(input({ code: 'attempted', planType: 'make_war' }), 'power')).toContain(
 			'Your Make War fell through on this row',
 		);
-		expect(text(input({ code: 'attempted', planType: 'make_war', isYou: false }), 'power')).toContain(
-			'alice can try it again on a later row',
+		// What to do is an instruction: a watcher's copy keeps it, and names only whose plan it was.
+		expect(text(input({ code: 'attempted', planType: 'make_war', isYou: false }), 'power')).toBe(
+			'alice’s Make War fell through on this row: its delay vote put it past the end of the record. Try it again on a later row, or prepare a different plan.',
 		);
 	});
 

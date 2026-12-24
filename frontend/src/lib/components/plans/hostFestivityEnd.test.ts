@@ -97,12 +97,18 @@ function draw({
 		copyOf ?? null,
 	);
 	return render(HostFestivityPanel, {
-		context: screenOf(ctx.currentPlayerID),
+		context: screenOf(ctx.currentPlayerID, ctx.copy),
 		props: { ctx, plan: plan as never, mode: 'resolve' },
 	}).body;
 }
 
 // The End button's own tag, so a test can see whether it is disabled.
+// Prettier wraps the line, which HTML renders as one space.
+const textOf = (html: string) =>
+	html
+		.replace(/<!--.*?-->/g, '')
+		.replace(/<[^>]+>/g, '')
+		.replace(/\s+/g, ' ');
 const endButton = (html: string) => html.match(/<button[^>]*>\s*End the event\s*<\/button>/)?.[0] ?? null;
 // The viewer's own optional moves, drawn below a copy: everything from their sub-heading on.
 const ownMoves = (html: string) => {
@@ -167,16 +173,19 @@ describe("End the event is the step's main button, in the body of the host's scr
 		expect(html).not.toContain('While you wait');
 	});
 
-	it("the copy's End is the host's own screen to the letter: the same button, the note and the unclaimed-makes line", () => {
+	it("the copy's End is the host's own screen: the same button and note, and the unclaimed makes named", () => {
 		const live = draw({ viewer: HOST, outcomes: { ...SETTLED, [CAROL]: 'make' } });
 		const copy = draw({ viewer: CAROL, copyOf: HOST, outcomes: { ...SETTLED, [CAROL]: 'make' } });
 		for (const html of [live, copy]) {
+			expect(endButton(html)).not.toBeNull();
+			// The instruction keeps the host's words in the copy.
 			expect(html).toContain('This is the last step: Host Festivity resolves when you end the event.');
-			// Prettier wraps the line, which HTML renders as one space.
-			expect(html.replace(/<!--.*?-->/g, '').replace(/\s+/g, ' ')).toMatch(
-				/Ending now forfeits your \d+ unclaimed Makes?\./,
-			);
 		}
+		// The forfeit is a fact about whose makes they are (design principle 10).
+		expect(textOf(live)).toMatch(/Ending now forfeits your \d+ unclaimed Makes?\./);
+		const host = PLAYERS.find((p) => p.id === HOST)!.display_name;
+		expect(textOf(copy)).toMatch(new RegExp(`Ending now forfeits ${host}'s \\d+ unclaimed Makes?\\.`));
+		expect(textOf(copy)).not.toMatch(/forfeits your/);
 	});
 
 	it('is not drawn under "While you wait" for a viewer who is not the one the screen is drawn as', () => {
@@ -207,6 +216,17 @@ describe('"While you wait": a viewer\'s own optional moves below a copy', () => 
 
 	it('is drawn in normal colours, not greyed with the copy', () => {
 		expect(draw({ viewer: CAROL, copyOf: BOB, ...IOU })).toMatch(/<div data-watching="off" class="own-moves[^"]*">/);
+	});
+
+	it('speaks to the viewer as "you" on their own move below a copy, and names them above it', () => {
+		// The host owes a pending Mar while the game waits on bob: the copy is bob's screen, and the
+		// Mar below it is the host's own.
+		const mine = draw({ viewer: HOST, copyOf: BOB, unchosenHostMars: [BOB] });
+		expect(textOf(ownMoves(mine)!)).toContain('Your Mar');
+		// Anyone else watching the host's copy reads the host's name in that heading.
+		const theirs = draw({ viewer: CAROL, copyOf: HOST, unchosenHostMars: [BOB] });
+		expect(textOf(theirs)).toContain("alice's Mar");
+		expect(textOf(theirs)).not.toContain('Your Mar');
 	});
 
 	it('is not drawn at all when the viewer has no move: no empty "While you wait"', () => {
