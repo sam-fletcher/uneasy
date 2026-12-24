@@ -317,7 +317,7 @@ func clScheduleFollowUp(
 		if g, gerr := q.GetGameByID(ctx, plan.GameID); gerr == nil {
 			newRow := g.CurrentRow + resultDelay
 			if newRow <= publicRecordRowCount {
-				newPlan, sErr := clScheduleNewMeeting(ctx, q, plan, newRow, *ld.PartnerID)
+				newPlan, sErr := clScheduleNewMeeting(ctx, q, plan, newRow, g.CurrentRow, *ld.PartnerID)
 				if sErr != nil {
 					return "", sErr
 				}
@@ -630,11 +630,14 @@ func clValidateShareTarget(
 // through q (a transaction's, in the redelay path) and announcing nothing: the caller
 // sends plan.prepared and the prepared line once the commit has happened. Any failure
 // is returned, because inside a transaction a failed statement aborts the rest.
+// preparedAtRow is the row the game is on now: the meeting is prepared today and
+// resolves on targetRow.
 func clScheduleNewMeeting(
 	ctx context.Context,
 	q *dbgen.Queries,
 	originalPlan *dbgen.Plan,
 	targetRow int16,
+	preparedAtRow int16,
 	partnerID int64,
 ) (dbgen.Plan, error) {
 	count, err := q.CountPlansOnRow(ctx, dbgen.CountPlansOnRowParams{
@@ -653,7 +656,7 @@ func clScheduleNewMeeting(
 		TargetPlayerID:   &partnerID,
 		RowNumber:        new(targetRow),
 		RowOrder:         int16(count),
-		PreparedAtRow:    targetRow, // prepared "at" the row it resolves on
+		PreparedAtRow:    preparedAtRow,
 		PreparationNotes: originalPlan.PreparationNotes,
 	})
 	if err != nil {
