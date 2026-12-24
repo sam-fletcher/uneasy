@@ -10,7 +10,7 @@
    corner. TICKED is the 2px bright gold border with no fill, plus the success
    tone's tick (<ToneMark>, painted bright gold by the box): the border's second
    pixel is an inset shadow, so ticking never moves it. The card draws the box
-   on a <span role="checkbox"> inside its header button and states the state in
+   on a <span role="checkbox"> beside its header button and states the state in
    aria-checked, so the rules below answer to that attribute. <Checkbox> draws
    the box after a real <input type="checkbox"> that it hides, so the same rules
    answer to :checked, :disabled and :focus-visible on that input. Both spellings

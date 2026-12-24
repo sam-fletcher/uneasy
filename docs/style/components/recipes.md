@@ -79,8 +79,8 @@ more; `/dev/styleguide` shows every state.
   under the explanation, only while it is. A ticked box that is then locked keeps its gold
   border. Under the drawn box is a real `<input type="checkbox">`, hidden but focusable, so
   `bind:checked`, Space and screen readers work; the card draws the same box on a
-  `<span role="checkbox">` inside its header button, which can't hold an input, and shares only
-  the look (`.check-box`). Which control:
+  `<span role="checkbox">` named by the card, laid over its header row beside the header button
+  (never inside it), and shares only the look (`.check-box`). Which control:
   - a **checkbox** for a yes-or-no that is sent with the rest of a form (nothing happens until
     the step's button is pressed): "Surrender after this payment", "Keep it secret for now";
   - a **switch** for a setting that acts the moment it is flipped, with no button after it: the

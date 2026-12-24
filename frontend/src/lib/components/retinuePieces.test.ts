@@ -547,6 +547,18 @@ describe('the pieces are drawn from the piece tokens', () => {
 		expect(value(card, '.card', 'border-radius')).toBe('var(--radius-piece)');
 	});
 
+	it("names each pick box by its card (and line), and the header's box stands outside the header button", () => {
+		const card = (notes: string[], over: Record<string, unknown>) =>
+			html(AssetCardSelectable, { asset: asset(7, {}, notes), ownerColor: PERIDOT, ...over });
+		const names = (out: string) =>
+			[...out.matchAll(/<span[^>]*role="checkbox"[^>]*>/g)].map((m) => m[0].match(/aria-label="([^"]*)"/)?.[1]);
+		const picked = card(['one'], { selectable: true });
+		expect(names(picked)).toEqual(['Asset 7']);
+		expect(picked.match(/<button[^>]*class="header[\s\S]*?<\/button>/)![0]).not.toContain('role="checkbox"');
+		expect(names(card(['one', 'two'], { marginaliaSelectable: true }))).toEqual(['Asset 7: one', 'Asset 7: two']);
+		expect(names(card([], { marginaliaSelectable: true }))).toEqual(['Asset 7']);
+	});
+
 	it('the placeholder prose class is .empty-note, never a bare .empty that collides with the tile slot', () => {
 		expect(card.filter((d) => /(^|[\s.])\.empty(\s|\{|$)/.test(d.selector))).toEqual([]);
 		expect(html(AssetCardSelectable, { asset: asset(7, {}, []), ownerColor: PERIDOT, defaultExpanded: true })).toMatch(
