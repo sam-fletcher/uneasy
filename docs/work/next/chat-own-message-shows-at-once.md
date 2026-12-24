@@ -5,8 +5,7 @@ blocked: questions/chat-own-message-look.md
 ---
 
 The owner wants this; it is valuable but not a priority (2026-12-15). It starts from the copy of the poster's own
-message that [#527](https://github.com/sam-fletcher/uneasy/pull/527) added (merged 2026-12-16). Build it after
-[the chat window's holes](chat-live-window-holes.md): both change `lib/chatFeed.ts`, and the holes can lose messages.
+message that [#527](https://github.com/sam-fletcher/uneasy/pull/527) added (merged 2026-12-16).
 
 **Today.** Tapping Send empties the box and dims the Send icon. The message is then nowhere on screen until the
 server has saved it and answered, about 0.7 s on the live site (ADR-010). A second message can't be sent meanwhile:
@@ -18,8 +17,8 @@ player can send it again, as now.
 
 **What to build on.** #527 draws the server's answer beside the feed's list and never in it (`holdOwnPost`,
 `settleOwnPosts` and `postsToDraw` in `lib/chatFeed.ts`, ADR-010). The new copy goes in the same place, from the tap
-instead of from the answer. The reason it stays out of the list is in ADR-010: a reconnect asks only for what
-follows the list's newest post, so a message in the list that others are still behind hides them for good.
+instead of from the answer. It stays out of the list because the read marker goes up to the list's newest post, so
+a copy there could count posts still on their way as read (`ChatFeedContext.ownPosts`).
 
 **Traps**
 
