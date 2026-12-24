@@ -93,6 +93,8 @@
 		plainNote,
 		titleNoteWait,
 	} from '#lib/shakeUpTitle.js';
+	import { onStep, stepKey, type OfStep } from '#lib/shakeUpStep.js';
+	import { noError, shownError, type StepError } from '#lib/plans/stepError.js';
 	import { playerColor, playerColorByID } from '#lib/playerColor.js';
 	import { shakeUpWaitingOn, type WaitingOnState } from '#lib/waitingOn.js';
 	import { stepHeading } from '#lib/stepHeading.js';
@@ -178,12 +180,14 @@
 	} | null>(null);
 	let currentActor = $state<number | null>(null);
 	let currentRollerID = $state<number | null>(null);
+	// The act the snapshot's options belong to.
+	let act = $state<string | null>(null);
 	// Split by lifetime (adr/ERROR_HANDLING_PLAN.md): loadError explains stale
 	// shake-up state and is owned by refresh(), which runs on every WS event;
-	// actionError explains one control the player just used. Sharing one
+	// `failed` explains one control the player just used. Sharing one
 	// variable meant a refresh could erase a message the player hadn't read.
 	let loadError = $state('');
-	let actionError = $state('');
+	let failed = $state<StepError>(noError);
 	let busy = $state(false);
 	// False until the first snapshot arrives (fetched or passed in): before that, "nobody has
 	// a token" would be a guess drawn from empty state.
@@ -197,7 +201,25 @@
 		openSpend = data.open_spend ?? null;
 		currentActor = data.current_actor ?? null;
 		currentRollerID = data.current_roller_id ?? null;
+		act = data.shake_up_category ?? null;
 	}
+	// The step the snapshot shows (lib/shakeUpStep.ts). A refusal, an accepted answer and a half-made
+	// pick are each filed under the step they were made on, and count only while it is still this one.
+	const stepNow = $derived(
+		stepKey({
+			act,
+			spendID: openSpend?.spend.id ?? null,
+			actorID: currentActor,
+			actorTokens: tokens.find((t) => t.id === currentActor)?.shake_up_tokens ?? 0,
+		}),
+	);
+	// An error stays for as long as what it was about is still open.
+	const actionError = $derived(shownError(failed, stepNow));
+	// An announce or a commit the server took. Its step is done: nothing on it can be sent again, and it
+	// keeps showing what was sent until the refetch brings the next one. `words` is the text field's.
+	let settled = $state<OfStep<{ words: string }> | null>(null);
+	const accepted = $derived(onStep(settled, stepNow));
+	const locked = $derived(busy || accepted != null);
 	untrack(() => {
 		if (snapshot) apply(snapshot);
 	});
@@ -360,6 +382,7 @@
 	}
 
 	// ── Step 2: announce spend ──────────────────────────────────────────────
+	// The draft is local, so a refresh keeps a half-made pick. It is dropped with its step (see dropDraft).
 	let pickedOption = $state<string>('');
 	let pickedAssetID = $state<number | ''>('');
 	// Break options tear one marginalia, so the breaker also picks which.
@@ -438,9 +461,12 @@
 
 	async function announce() {
 		// A copy announces nothing, whatever it shows (the belt over copyGuard).
-		if (copy || !announceReady || busy) return;
+		if (copy || !announceReady || locked) return;
 		busy = true;
-		actionError = '';
+		failed = noError;
+		// Taken before the await: the announce's own broadcast and read can move the screen on first.
+		const step = stepNow;
+		const words = titleFlavor.value;
 		try {
 			const body: {
 				option_key: string;
@@ -464,15 +490,13 @@
 			const sent = titleFlavor.sending();
 			await shakeUpSpend(gameID, body);
 			sent();
-			// Reload before the draft is cleared: the going pip stays until the open spend is drawn,
-			// so it doesn't flick back to full while the WebSocket event is on its way.
-			await refresh();
-			pickedOption = '';
-			pickedAssetID = '';
-			pickedMarginaliaID = '';
-			pickedTitleID = '';
+			// The draft stays drawn, and the going pip with it, until the open spend is: its step ends then.
+			settled = { step, value: { words } };
+			// Not awaited: `busy` is every control's, so a read that hangs here would hold the next step's
+			// too, drawn by a later event's read. `accepted` is what keeps this form quiet.
+			void refresh();
 		} catch (e) {
-			actionError = e instanceof Error ? e.message : 'Could not announce spend.';
+			failed = { step, text: e instanceof Error ? e.message : 'Could not announce spend.' };
 		} finally {
 			busy = false;
 		}
@@ -506,12 +530,13 @@
 	async function pick() {
 		if (copy || !openSpend || busy || myPick) return;
 		busy = true;
-		actionError = '';
+		failed = noError;
+		const step = stepNow;
 		try {
 			await shakeUpPick(gameID, openSpend.spend.id, openSpend.round, move);
 			await refresh();
 		} catch (e) {
-			actionError = e instanceof Error ? e.message : 'Could not react.';
+			failed = { step, text: e instanceof Error ? e.message : 'Could not react.' };
 			await refresh();
 		} finally {
 			busy = false;
@@ -521,13 +546,14 @@
 	async function withdraw() {
 		if (copy || !openSpend || !myPick || busy) return;
 		busy = true;
-		actionError = '';
+		failed = noError;
+		const step = stepNow;
 		move = myPick.move;
 		try {
 			await shakeUpWithdraw(gameID, openSpend.spend.id, openSpend.round);
 			await refresh();
 		} catch (e) {
-			actionError = e instanceof Error ? e.message : 'Could not take the pick back.';
+			failed = { step, text: e instanceof Error ? e.message : 'Could not take the pick back.' };
 			await refresh();
 		} finally {
 			busy = false;
@@ -539,13 +565,14 @@
 	// where the spend auto-commits regardless of what's passed.
 	async function commit(intent?: 'pay' | 'abandon') {
 		// Only the spender commits; a copy of their screen never does (the belt over copyGuard).
-		if (copy || !openSpend || busy) return;
+		if (copy || !openSpend || locked) return;
 		// A claimed title on a peer with all four slots full goes on the marginalia picked below, worded
 		// as typed. An abandon needs neither, and never waits on them.
 		const carrying = intent !== 'abandon' && titleNeedsNote;
 		if (carrying && !titleNoteReady) return;
 		busy = true;
-		actionError = '';
+		failed = noError;
+		const step = stepNow;
 		try {
 			// Everything the answer's handling needs is taken before the await: the commit's own broadcast
 			// can arrive, and the spend's refetch land, before its answer does, by which time `openSpend`
@@ -561,13 +588,16 @@
 				noteID != null ? { marginaliaID: noteID, text: words.trim() } : undefined,
 			);
 			// Accepted: the saved copy goes first, so nothing after it can stop that (a reload, or the
-			// next claim on this peer, must not bring old words back), and the field keeps what was sent
-			// on screen until the spend closes. Left to itself it would fall back to the prefill for as
-			// long as the refetch takes, as if other words had been sent.
+			// next claim on this peer, must not bring old words back). The pay screen is done and the field
+			// keeps what it showed until the spend closes: left to itself it would fall back to the prefill
+			// for as long as the refetch takes, as if other words had been sent.
 			sent();
-			if (noteID != null) sentWords = { spendID, text: words };
+			settled = { step, value: { words } };
+			// Read for itself, as announce does: the socket may be too far gone to bring the news. A read that
+			// fails is said as one (loadError) and asked again; the payment stands. Not awaited, as there.
+			void refresh();
 		} catch (e) {
-			actionError = e instanceof Error ? e.message : 'Could not commit.';
+			failed = { step, text: e instanceof Error ? e.message : 'Could not commit.' };
 		} finally {
 			busy = false;
 		}
@@ -715,17 +745,21 @@
 		bearsSpendTitle(m) && pickedBeforeLanding?.id === m.id ? pickedBeforeLanding.text : m.text;
 	// The spender's own pick; a copy draws none (it is drawn as the spender, who has picked nothing yet).
 	let pickedNoteID = $state<number | ''>('');
-	let pickedNoteKey = '';
+	// What is picked belongs to the step it was picked on (lib/shakeUpStep.ts): a new spend starts with
+	// nothing, and so does a later turn or act, whichever device or player moved the table on.
+	let draftStep = '';
 	$effect(() => {
-		const key = `${openSpend?.spend.id}`;
-		if (key !== pickedNoteKey) {
-			pickedNoteKey = key;
-			pickedNoteID = '';
-		}
+		if (stepNow === draftStep) return;
+		draftStep = stepNow;
+		dropDraft();
 	});
-	// The words the accepted commit sent, kept in the field until the spend closes (see commit()).
-	let sentWords = $state<{ spendID: number; text: string } | null>(null);
-	const wordsSent = $derived(sentWords != null && sentWords.spendID === openSpend?.spend.id ? sentWords.text : null);
+	function dropDraft() {
+		pickedOption = '';
+		pickedAssetID = '';
+		pickedMarginaliaID = '';
+		pickedTitleID = '';
+		pickedNoteID = '';
+	}
 	const shownNoteID = $derived(copy ? '' : pickedNoteID);
 	const pickedNote = $derived(
 		shownNoteID === '' ? null : (claimPeer?.marginalia.find((m) => m.id === shownNoteID) ?? null),
@@ -751,7 +785,7 @@
 		titleNoteWait({
 			needsNote: titleNeedsNote,
 			picked: pickedNote,
-			landed: wordsSent != null || (pickedNote != null && bearsSpendTitle(pickedNote)),
+			landed: accepted != null || (pickedNote != null && bearsSpendTitle(pickedNote)),
 			pickedID: shownNoteID,
 			text: titleNoteText.value,
 		}),
@@ -961,7 +995,7 @@
 													class="m-tile su-note"
 													class:picked
 													aria-pressed={picked}
-													disabled={busy}
+													disabled={locked}
 													onclick={() => (pickedNoteID = picked ? '' : m.id)}
 												>
 													<span class="su-note-text">{tileText(m)}</span>
@@ -975,9 +1009,9 @@
 											<textarea
 												class="title-note-input"
 												aria-label="The marginalia as it will read"
-												value={wordsSent ?? titleNoteText.value}
+												value={accepted ? accepted.words : titleNoteText.value}
 												oninput={(e) => (titleNoteText.value = e.currentTarget.value)}
-												disabled={busy || wordsSent != null}
+												disabled={locked}
 												rows={3}></textarea>
 										</RecordField>
 										{#if titleNoteBlock === 'lost'}
@@ -1000,7 +1034,7 @@
 							{:else if extra === 0}
 								{#if titleNeedsNote}{@render titleNotePicker()}{/if}
 								<div class="pay-buttons">
-									<button class="action-btn primary" disabled={busy || !titleNoteReady} onclick={() => commit()}>
+									<button class="action-btn primary" disabled={locked || !titleNoteReady} onclick={() => commit()}>
 										{busy ? '…' : 'Commit'}
 									</button>
 								</div>
@@ -1009,10 +1043,10 @@
 							     their real choice, not a forced completion. Abandon never waits on the marginalia. -->
 								{#if titleNeedsNote}{@render titleNotePicker()}{/if}
 								<div class="pay-buttons">
-									<button class="action-btn primary" disabled={busy || !titleNoteReady} onclick={() => commit('pay')}>
+									<button class="action-btn primary" disabled={locked || !titleNoteReady} onclick={() => commit('pay')}>
 										{busy ? '…' : `Pay ${extra} more`}
 									</button>
-									<button class="action-btn secondary" disabled={busy} onclick={() => commit('abandon')}>
+									<button class="action-btn secondary" disabled={locked} onclick={() => commit('abandon')}>
 										{busy ? '…' : 'Abandon'}
 									</button>
 								</div>
@@ -1025,7 +1059,7 @@
 									token{screenTokens === 1 ? '' : 's'} left, so you can't pay it. The spend must be abandoned.
 								</Notice>
 								<div class="pay-buttons">
-									<button class="action-btn primary" disabled={busy} onclick={() => commit('abandon')}>
+									<button class="action-btn primary" disabled={locked} onclick={() => commit('abandon')}>
 										{busy ? '…' : 'Abandon'}
 									</button>
 								</div>
@@ -1035,7 +1069,8 @@
 				</section>
 			{:else if isScreenTurn}
 				<section class="step">
-					<div class="announce-form">
+					<!-- Inert once the announce is accepted: the open spend is on its way. -->
+					<div class="announce-form" inert={accepted != null}>
 						<div class="su-chip-row" role="group" aria-label="Option to spend a token on">
 							{#each options as opt (opt.Key)}
 								<Chip
@@ -1143,14 +1178,15 @@
 												type="text"
 												maxlength={TEXT_LIMITS.NAME}
 												placeholder="e.g. crowned at the Midwinter Accord"
-												bind:value={titleFlavor.value}
+												value={accepted ? accepted.words : titleFlavor.value}
+												oninput={(e) => (titleFlavor.value = e.currentTarget.value)}
 											/>
 										</label>
 									</RecordField>
 								{/if}
 							{/if}
 						{/if}
-						<button class="action-btn primary" disabled={!announceReady || busy} onclick={announce}>
+						<button class="action-btn primary" disabled={!announceReady || locked} onclick={announce}>
 							{busy ? '…' : 'Announce: spend 1 token'}
 						</button>
 					</div>

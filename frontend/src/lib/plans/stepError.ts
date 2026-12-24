@@ -1,4 +1,5 @@
-// stepError.ts — the error line of a plan's open step, and when it is out of date.
+// stepError.ts — the error line of a plan's open step, and when it is out of date. The Shake-Up's
+// view files its line here too, under the step names of lib/shakeUpStep.ts.
 import { ApiError } from '#lib/api/index.js';
 
 /** The server turned the move down. A refusal saves nothing, so the server sends nothing:

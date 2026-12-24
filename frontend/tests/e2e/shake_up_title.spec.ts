@@ -227,6 +227,26 @@ test('a claim announced on a peer that is already full: no words asked yet, the 
 	await g.close();
 });
 
+test('an announced claim keeps the typed words on screen until the open spend is drawn', async ({ browser }) => {
+	const g = await openPowerSpend(browser, 3);
+	const { spenderPage: spender } = g;
+	await fillClaimForm(g);
+	await spender.getByRole('textbox', { name: /Marginalia\s+text/ }).fill('Ears in every wall');
+
+	const release = await holdSnapshots(spender);
+	const answered = spender.waitForResponse(/\/shake-up\/spend$/);
+	await spender.getByRole('button', { name: /^Announce/ }).click();
+	await answered;
+	await spender.waitForTimeout(300);
+	// Found by its element: an inert form is out of the accessibility tree.
+	await expect(spender.locator('.announce-form input[type="text"]')).toHaveValue('Ears in every wall');
+	await expect(spender.locator('.announce-form')).toHaveAttribute('inert', '');
+
+	release();
+	await expect(spender.locator('.spend-panel')).toBeVisible();
+	await g.close();
+});
+
 /** Holds every GET of the Shake-Up snapshot on `page` until `release()`, as a slow phone would. */
 async function holdSnapshots(page: Page) {
 	let release!: () => void;
@@ -240,8 +260,8 @@ async function holdSnapshots(page: Page) {
 }
 
 /** A claim announced on a peer with three marginalia, a fourth added while it was open, the cost settled
- *  and the fourth picked: the spender's field open on its prefill. */
-async function pickedFourth(browser: import('@playwright/test').Browser) {
+ *  and the fourth picked: the spender's field open on its prefill. `raise` settles the cost that much higher. */
+async function pickedFourth(browser: import('@playwright/test').Browser, raise = false) {
 	const g = await openPowerSpend(browser, 3);
 	const { spenderPage: spender, otherPage: other } = g;
 	await fillClaimForm(g);
@@ -249,7 +269,13 @@ async function pickedFourth(browser: import('@playwright/test').Browser) {
 	await spender.getByRole('button', { name: /^Announce/ }).click();
 	await expect(spender.locator('.spend-panel')).toBeVisible();
 	await addNote(g.spenderCtx.request, g.peer.id, 'a fourth, added while it was open');
-	await otherLetsItStand(g);
+	if (raise) {
+		await other.getByRole('button', { name: 'Increase the move by 1' }).click();
+		await other.locator('.react-controls .main .action-btn').click();
+		await expectHeading(spender, /^Your\s+move\.\s+Pay\s+or\s+abandon\s+the\s+choice$/);
+	} else {
+		await otherLetsItStand(g);
+	}
 	await tiles(spender).nth(3).click();
 	const prefill = 'Ears in every wall — a fourth, added while it was open';
 	await expect(field(spender)).toHaveValue(prefill);
@@ -285,6 +311,9 @@ for (const typed of [false, true]) {
 		}
 		await expect(field(spender), 'the field keeps what was sent').toHaveValue(words);
 		await expect(field(spender), 'and is locked until the spend closes').toBeDisabled();
+		for (const tile of await tiles(spender).all()) {
+			await expect(tile, 'no other marginalia can be picked').toBeDisabled();
+		}
 		await expect(spender.getByRole('button', { name: 'Commit' }), 'nothing more can be sent').toBeDisabled();
 		expect((await titledPeer(g)).marginalia[3].text, 'what the server holds is what was sent').toBe(words);
 
@@ -300,6 +329,32 @@ for (const typed of [false, true]) {
 		await g.close();
 	});
 }
+
+// An abandon sends no words, so it must not change them either: the field keeps what was on screen, locked,
+// until the refetch closes the spend (the accepted answer drops the saved copy, so left to itself the field
+// would fall back to the prefill).
+test('an abandoned claim whose refetch is slow: the words stay as typed, and everything is off', async ({
+	browser,
+}) => {
+	const { g, spender } = await pickedFourth(browser, true);
+	const words = 'Words I typed myself — The Spymaster';
+	await field(spender).fill(words);
+
+	const release = await holdSnapshots(spender);
+	const answered = spender.waitForResponse(/\/shake-up\/commit$/);
+	await spender.getByRole('button', { name: 'Abandon' }).click();
+	await answered;
+	await spender.waitForTimeout(300);
+	await expect(field(spender), 'the words are as they were').toHaveValue(words);
+	await expect(field(spender)).toBeDisabled();
+	await expect(spender.getByRole('button', { name: 'Pay 1 more' })).toBeDisabled();
+	await expect(spender.getByRole('button', { name: 'Abandon' })).toBeDisabled();
+	for (const tile of await tiles(spender).all()) await expect(tile).toBeDisabled();
+
+	release();
+	await expect(spender.locator('.spend-panel')).toHaveCount(0);
+	await g.close();
+});
 
 // The commit's own broadcast can arrive, and the spend's refetch land, before the commit's answer
 // does. Handling the answer must not read the spend that is gone by then (it threw "Cannot read
@@ -331,9 +386,9 @@ test('a commit whose answer arrives after its broadcast and the refetch: no erro
 	await g.close();
 });
 
-// The commit's answer can come before its broadcast too (a late socket): then the marginalia does not
-// bear the spend's title yet, so the screen leans on having sent the words: the button waits and the
-// field keeps them, locked, until the spend closes.
+// The commit's answer can come before its broadcast too (a late socket, and here the screen's own read
+// is slow as well): then the marginalia does not bear the spend's title yet, so the screen leans on having
+// sent the words: the button waits and the field keeps them, locked, until the spend closes.
 test('a commit answered before its broadcast: the words are kept and locked, and nothing more can be sent', async ({
 	browser,
 }) => {
@@ -353,6 +408,7 @@ test('a commit answered before its broadcast: the words are kept and locked, and
 	await field(spender).fill(words);
 
 	holding = true;
+	const release = await holdSnapshots(spender);
 	await spender.getByRole('button', { name: 'Commit' }).click();
 	await expect.poll(async () => (await titledPeer(g)).marginalia[3].title).toBe('spymaster');
 	await spender.waitForTimeout(600);
@@ -362,6 +418,7 @@ test('a commit answered before its broadcast: the words are kept and locked, and
 	await expect(spender.getByText(/can\s+no\s+longer\s+carry/)).toHaveCount(0);
 
 	holding = false;
+	release();
 	for (const m of held) toPage(m);
 	await expect(spender.locator('.spend-panel')).toHaveCount(0);
 	await g.close();

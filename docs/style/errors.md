@@ -9,8 +9,8 @@ directions — the bug that produced this section.
 | | load error | action error |
 |---|---|---|
 | means | the screen has no data, or stale data | one control the player used failed |
-| lifetime | sticky | until the player tries again |
-| cleared by | a **successful load**, and nothing else | the next attempt at that action |
+| lifetime | sticky | until the player tries again, or its step ends |
+| cleared by | a **successful load**, and nothing else | the next attempt at that action, or a new step |
 | renders | where the missing content would be (top of the view) | next to the control that raised it |
 
 The clear goes at the **end of the success path**, not on entry: clearing on
@@ -18,6 +18,10 @@ entry blanks the message mid-flight, so a *failed* retry looks like it did
 nothing. Worked examples: `loadGameState` / `toneError` in
 `routes/table/[id]/+page.svelte`, `loadError` / `actionError` in
 `PrologueView.svelte` and `ShakeUpView.svelte`.
+
+A screen that changes step under the player files an action error under the
+step it was about (`lib/plans/stepError.ts`), so the line isn't drawn over the
+next step: the plan panels do this, and `ShakeUpView`.
 
 **2. Put the message where the player is looking.** A message rendered under
 the page header while a modal is open is painted *underneath* that modal —

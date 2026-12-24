@@ -78,12 +78,14 @@ export const paint = (el: Locator) =>
  * players themselves: each rolls when it is their roll, and in each act every
  * token is spent on a "bump" option (they need no target), with the other
  * players letting each one stand. It is the only way to reach the `ended`
- * phase, which the seed endpoint doesn't offer.
+ * phase, which the seed endpoint doesn't offer. `until` stops it sooner, at the
+ * first state it answers true for.
  */
 export async function playShakeUpToEnd(
 	as: (name: string) => APIRequestContext,
 	gameID: number,
 	players: SeededPlayer[],
+	until?: (game: { shake_up_category: string }, state: { current_actor?: number }) => boolean,
 ): Promise<void> {
 	const name = (id: number) => players.find((p) => p.id === id)!.display_name;
 	const any = as(players[0].display_name);
@@ -102,6 +104,7 @@ export async function playShakeUpToEnd(
 		const { game } = await get(`/tables/${gameID}`);
 		if (game.phase === 'ended') return;
 		const st = await get(`/tables/${gameID}/shake-up`);
+		if (until?.(game, st)) return;
 		if (game.shake_up_step === 1) {
 			await post(name(st.current_roller_id), `/rolls/${st.open_roll_id}/ready`, { is_ready: true });
 		} else if (st.open_spend) {
