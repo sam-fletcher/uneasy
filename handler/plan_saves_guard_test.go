@@ -59,12 +59,9 @@ var savesAllowed = map[string]saveEntry{
 
 	// ── one writer by construction ──
 	"chHandler.OnResolve":    once("the kickoff, run by the request that started the plan"),
-	"clHandler.OnResolve":    once("the kickoff"),
 	"saHandler.OnResolve":    once("the kickoff"),
 	"spHandler.OnResolve":    once("the kickoff"),
-	"srHandler.OnResolve":    once("the kickoff"),
 	"pdHandler.OnResolve":    once("the kickoff"),
-	"pduelHandler.OnResolve": once("the kickoff"),
 	"hfHandler.OnResolve":    once("the kickoff: one statement that changes two keys of the stored row"),
 	"reaimHoldAtResolve":     once("the kickoff, holding a plan whose aim has gone"),
 	"clHandler.OnPrepare":    once("preparation: the plan row is the transaction's own"),
@@ -78,6 +75,9 @@ var savesAllowed = map[string]saveEntry{
 	"scheduleDelayedArrival": once("the delayed arrival's new plan row, inside introductions-mar's lock"),
 
 	// ── under a plan lock of their own ──
+	"clHandler.OnResolve":     locked("the kickoff, under onResolveLocked: a demand-retarget writes this plan too"),
+	"srHandler.OnResolve":     locked("the kickoff, under onResolveLocked"),
+	"pduelHandler.OnResolve":  locked("the kickoff, under onResolveLocked"),
 	"applyAutoChoiceOnRoll":   locked("locks the plan in the roll's transaction"),
 	"applyReAim":              locked("the re-aim's transaction (reaimInTx)"),
 	"chMarChoiceInTx":         locked("its own transaction"),

@@ -466,6 +466,12 @@ func mdSettleAim(
 		// legal target types create no roll in OnResolve at all (audit D2).
 		return nil, fmt.Errorf("read the plan's roll: %w", rollErr)
 	}
+	// The route's guard (ReAimOwedGuard) read the plan before this lock. The kickoff
+	// holds the lock while it finds the target gone, so a call that waited for it
+	// meets the pause here. Accepted, the preparer's re-aim would overwrite it.
+	if resData.ReAim.ReAimOwed() {
+		return roll, httpErr(http.StatusConflict, mdRetargetReaimOwedMsg)
+	}
 	body := call.aim
 	if body.repeats(plan, resData) {
 		return roll, errMdAlreadySettled
@@ -510,6 +516,10 @@ func mdMoveAim(
 	}
 	return mdWriteAim(ctx, q, plan, resData, call.aim, call.duelInitiative)
 }
+
+// mdRetargetReaimOwedMsg is the 409 for a call on a plan paused for its preparer's re-aim.
+const mdRetargetReaimOwedMsg = "this plan's target is gone — once its preparer has chosen a new one, " +
+	"you can keep or change it"
 
 // mdRetargetResolvedMsg is the 409 for a call that comes after the plan has resolved.
 const mdRetargetResolvedMsg = "target plan has already resolved"

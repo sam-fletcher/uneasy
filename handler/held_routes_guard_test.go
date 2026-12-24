@@ -115,6 +115,9 @@ var heldSiteCovered = map[string][]string{
 // heldSiteExempt are sites that need no case, each with the reason. Never a route that
 // simply has not been given a case: that is heldSiteNotYetCovered.
 var heldSiteExempt = map[string]string{
+	"plan_resolution.go:onResolveLocked": "the kickoff's hook, inside whichever request starts the plan, after " +
+		"the flip has committed and been announced, so a rollback there is not a silent request. " +
+		"TestKickoffRetarget_FailedHookLeavesNothing forces it and checks the hook's event is dropped",
 	"plan_make_demands_counter.go:answerPendingCounterDemand": "a savepoint of PreparePlan's transaction: it only " +
 		"writes rows and announces nothing, and its caller (PreparePlan) announces, held",
 	"prologue_ranking.go:SettleParkedRankings": "runs once at server start, not in a request; every event it makes is held like any other",

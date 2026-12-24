@@ -90,6 +90,10 @@ func kickoffPlanResolution(
 // caught by the one-open-roll index for a plan that resolves at kickoff (Make War,
 // for one).
 //
+// A plan a demand can retarget runs OnResolve under its row lock, on a row read
+// there (onResolveLocked): demand-retarget is taken on a resolving plan, so it can
+// land between the flip and OnResolve's save.
+//
 // Returns the dice roll if one was created, or nil. Errors are returned
 // verbatim — the auto-kickoff path logs them; the HTTP endpoint surfaces them as
 // 500, except errPlanAlreadyStarted (409). An OnResolve that fails leaves the
@@ -122,7 +126,41 @@ func startPlanResolution(
 	maybeOpenPlanScene(ctx, q, manager, plan)
 
 	deps := &PlanDeps{Store: &db.Store{Q: q}, Manager: manager}
+	if demandCanRetarget(plan.PlanType) {
+		return onResolveLocked(ctx, deps, h, plan)
+	}
 	return h.OnResolve(ctx, deps, plan)
+}
+
+// onResolveLocked runs OnResolve in a transaction that holds the plan's row lock,
+// on the row as that lock finds it, which replaces *plan. The hooks save the whole
+// resolution_data from the plan they are handed: from the copy read before the flip,
+// that dropped a retarget committed since. One that comes after the lock waits for
+// this commit and applies on top.
+//
+// Only the hook is in the transaction. The flip is committed and announced before it
+// (an atomic kickoff was turned down, ResolvePlan), so a failed OnResolve still
+// leaves the plan resolving, with none of the hook's writes.
+func onResolveLocked(
+	ctx context.Context, deps *PlanDeps, h PlanHandler, plan *dbgen.Plan,
+) (*dbgen.DiceRoll, error) {
+	var roll *dbgen.DiceRoll
+	err := deps.InTx(ctx, func(tx *PlanDeps) error {
+		locked, err := tx.Q.LockPlanForUpdate(ctx, plan.ID)
+		if err != nil {
+			return fmt.Errorf("lock plan: %w", err)
+		}
+		*plan = locked
+		if plan.Status != model.PlanResolving {
+			return nil
+		}
+		roll, err = h.OnResolve(ctx, tx, plan)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return roll, nil
 }
 
 // ResolvePlan handles POST /api/plans/:planId/resolve.
