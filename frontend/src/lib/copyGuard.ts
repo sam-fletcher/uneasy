@@ -8,8 +8,9 @@
 //
 // What still opens: anything that only reads. A disclosure is a button with `aria-expanded`
 // (the card's header, a help row, the buffet's tabs), and anything marked `data-reads`. A
-// control is judged by the NEAREST one, so a card's pick box inside its header is blocked
-// while the header around it still expands.
+// control is judged by the NEAREST one, so a card's leverage die inside its header button is
+// blocked while the header around it still expands. (Its pick box sits beside the button, and
+// is blocked as any checkbox is.)
 //
 // A viewer's own optional move inside a copy sits in a `data-watching='off'` wrapper
 // (the host's earned makes): the nearest switch decides, so it stays live.

@@ -297,6 +297,14 @@ describe('ResolvingCard', () => {
 		]);
 	});
 
+	it('opens a note that holds a line break, however short: one line would run it together', () => {
+		const opens = (notes: string) => card({ plan: plan({ preparation_notes: notes }) }).includes('aria-expanded');
+		expect(opens('Now.\nOr else.')).toBe(true);
+		expect(opens('Now, or else.')).toBe(false);
+		// The note is trimmed, so a break at its very end is not one.
+		expect(opens('Now, or else.\n\n')).toBe(false);
+	});
+
 	it('draws a long note as one plain line too: whether it opens is measured on the device, not guessed from its length', () => {
 		const long = 'Who really holds the western holdfast, and for how long, and on whose word?';
 		for (const notes of [long, 'Short.']) {

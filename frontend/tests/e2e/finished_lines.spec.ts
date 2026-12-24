@@ -4,7 +4,8 @@ import * as H from './helpers/make_demands';
 // A finished step is always one line (owner ruling, 2026-11-30). A line that does
 // not fit is cut with an ellipsis and opens on tap, IN PLACE, to the whole text (the
 // row stops cutting and wraps; the words are drawn once); one that fits and has
-// nothing more to say presses nothing. Whether a line is cut is measured in
+// nothing more to say presses nothing. A note with a line break counts as cut at any
+// width. Otherwise whether a line is cut is measured in
 // the browser where it renders, so the same line is a button on a phone and plain
 // text on a wide screen. A render has no layout, so the unit suite
 // (plans/shared/steps.test.ts) reads the wiring; this is the measuring itself.
@@ -222,6 +223,21 @@ test('375px: a preparation note keeps its own line breaks once its line is opene
 	// Three written lines are drawn as at least three lines, not one run.
 	expect((await describeLine(note)).lines).toBeGreaterThanOrEqual(3);
 	await expect(note.locator('.prep-notes')).toContainText('I shall not ask a second time.');
+});
+
+test('a short preparation note with a line break presses at any width, and opens to its two lines', async ({
+	browser,
+}) => {
+	const { pages } = await demandAfterRoll(browser, 'Hand it over.\nBe quick.');
+	const page = pages.alice;
+	const note = page.locator('.done-step', { hasText: 'Be quick' });
+	const button = note.getByRole('button');
+	await expect(button).toBeVisible({ timeout: 10_000 });
+	expect((await describeLine(note)).lines, 'shut, it is one line').toBe(1);
+	// The words fit here: only the break keeps the line pressable, and no width brings it back.
+	await page.setViewportSize({ width: 1400, height: 900 });
+	await button.click();
+	await expect.poll(async () => (await describeLine(note)).lines).toBe(2);
 });
 
 test('a line that is cut on a phone is plain on a wide screen, and follows the window as it is resized', async ({

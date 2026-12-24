@@ -90,10 +90,7 @@ async function fillClaimForm(g: Game) {
 	const page = g.spenderPage;
 	await page.getByRole('button', { name: 'Claim a new title' }).click();
 	await page.getByRole('button', { name: /^The Spymaster/ }).click();
-	await page
-		.getByRole('button', { name: new RegExp(`^Peer ${g.peer.name}`) })
-		.getByRole('checkbox')
-		.click();
+	await page.getByRole('checkbox', { name: g.peer.name, exact: true }).click();
 }
 
 /** The other player lets it stand; the window closes and the cost is the spender's to settle. */
@@ -391,10 +388,7 @@ test("a second claim by the same player does not open on the first one's sent wo
 	// The turn is back: a second claim on the same peer, which now has one titled marginalia and three plain.
 	await spender.getByRole('button', { name: 'Claim a new title' }).click();
 	await spender.getByRole('button', { name: /^The Lawyer/ }).click();
-	await spender
-		.getByRole('button', { name: new RegExp(`^Peer ${g.peer.name}`) })
-		.getByRole('checkbox')
-		.click();
+	await spender.getByRole('checkbox', { name: g.peer.name, exact: true }).click();
 	await spender.getByRole('button', { name: /^Announce/ }).click();
 	await expect(other.locator('.react-controls .main .action-btn')).toHaveText('Let it stand');
 	await other.locator('.react-controls .main .action-btn').click();

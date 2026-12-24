@@ -79,8 +79,8 @@ more; `/dev/styleguide` shows every state.
   under the explanation, only while it is. A ticked box that is then locked keeps its gold
   border. Under the drawn box is a real `<input type="checkbox">`, hidden but focusable, so
   `bind:checked`, Space and screen readers work; the card draws the same box on a
-  `<span role="checkbox">` inside its header button, which can't hold an input, and shares only
-  the look (`.check-box`). Which control:
+  `<span role="checkbox">` named by the card, laid over its header row beside the header button
+  (never inside it), and shares only the look (`.check-box`). Which control:
   - a **checkbox** for a yes-or-no that is sent with the rest of a form (nothing happens until
     the step's button is pressed): "Surrender after this payment", "Keep it secret for now";
   - a **switch** for a setting that acts the moment it is flipped, with no button after it: the
@@ -165,7 +165,9 @@ more; `/dev/styleguide` shows every state.
   at the tab that explains it: the house `HelpGlyph` at 16px in deep gold, with
   an `aria-label` naming the topic ("Help: assets"). Its tap box fills the space
   between its neighbours, never under 44px wide or 24px tall, covering no other
-  control, the glyph centred in it: 44×44 where the row has room (the choosing
+  control, the glyph centred in it and standing 18px from the words, about where the demand's hand's glyph stands
+  (the smallest box starts one gap after them; a wider one is centred on the same place, and a row
+  adds no gap of its own): 44×44 where the row has room (the choosing
   screen's line, a retinue's title, the Rankings sheet's title), 56×28 and 56×24 where it sits between two controls (the
   asset form's marginalia label, an open card's MARGINALIA heading). The box hangs
   out of the row, so adding a mark never changes a row's height. Eight places have

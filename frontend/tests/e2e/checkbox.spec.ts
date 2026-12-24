@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach } from './helpers';
+import { cleanupGameAfterEach, visitTable } from './helpers';
 import { seedWarGame, warAtCostRow, frontPayer, openAll, runScene, closeContextsAfterEach } from './helpers/make_war';
 
 // The house checkbox (shared/Checkbox.svelte): a drawn box over a real, hidden
@@ -109,4 +109,38 @@ test("keep it secret: the preparer ticks it by its words; a watcher's copy shows
 	await expect(bobBox).toBeChecked();
 	await expect(bob.getByText('Hide the rumor under', { exact: true })).toBeVisible();
 	await expect(bob.getByText('Hidden under:')).toHaveCount(0);
+});
+
+test("an asset card's box is named by the card and lies beside its header: each keeps its own taps and keys", async ({
+	browser,
+}) => {
+	const g = await seedWarGame(browser, { width: 375, height: 812 });
+	track(g.gameID);
+	const page = await g.ctx.alice.newPage();
+	await visitTable(page, g.gameID);
+	// The scene form's location cards.
+	const name = "alice's holding";
+	const box = page.getByRole('checkbox', { name });
+	const header = page.locator('.card', { hasText: name }).locator('button.header');
+	await box.scrollIntoViewIfNeeded();
+	const at = (await box.boundingBox())!;
+	expect(await header.locator('.select-tap-placeholder').boundingBox(), 'the box sits in its column').toEqual(at);
+
+	// The corner of the 44px target around the 24px box: it ticks, and opens nothing.
+	await page.mouse.click(at.x - 8, at.y - 8);
+	await expect(box).toBeChecked();
+	await expect(header).toHaveAttribute('aria-expanded', 'false');
+	// The name opens the card, and leaves the tick.
+	await header.getByText(name).click();
+	await expect(header).toHaveAttribute('aria-expanded', 'true');
+	await expect(box).toBeChecked();
+	// Tab goes from the header to the box; Space and Enter work it and leave the card as it was.
+	await header.focus();
+	await page.keyboard.press('Tab');
+	await expect(box).toBeFocused();
+	await page.keyboard.press('Space');
+	await expect(box).not.toBeChecked();
+	await page.keyboard.press('Enter');
+	await expect(box).toBeChecked();
+	await expect(header).toHaveAttribute('aria-expanded', 'true');
 });

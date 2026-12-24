@@ -173,8 +173,11 @@ describe("a watcher's copy of scene setup is the focus player's own screen", () 
 	it('shows the draft the focus player has broadcast, and the draft only', () => {
 		const copy = form(draw(BOB, draft({ holding_id: 1, time_elapsed: 'days', present_peer_ids: [6] }))).markup;
 		expect(copy).toMatch(/aria-pressed="true"[^>]*>(?:<!---->)?Days later</);
+		// A card's box is named by the card.
 		const checked = (name: string) =>
-			[...copy.slice(0, copy.indexOf(name)).matchAll(/aria-checked="(true|false)"/g)].pop()![1];
+			copy
+				.match(new RegExp(`<span[^>]*role="checkbox"[^>]*aria-label="${name}"[^>]*>`))?.[0]
+				.match(/aria-checked="(true|false)"/)?.[1];
 		expect(checked('Alice Hall')).toBe('true');
 		expect(checked('Bob Mill')).toBe('false');
 		expect(checked('Hale')).toBe('true');

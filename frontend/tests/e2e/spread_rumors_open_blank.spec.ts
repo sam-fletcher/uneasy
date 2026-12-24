@@ -43,7 +43,7 @@ test('an open rumor is prepared blank and stated at the pre-roll; a secret one s
 	// Secret: the words are required, so the button waits for them (and for a holder).
 	await alice.getByText('Keep it secret for now').click();
 	await expect(prepare).toBeDisabled();
-	await alice.locator('button', { hasText: "alice's artifact" }).getByRole('checkbox').click();
+	await alice.getByRole('checkbox', { name: "alice's artifact" }).click();
 	await expect(prepare).toBeDisabled();
 	await alice.getByRole('textbox', { name: 'Rumor', exact: true }).fill('She waters her wine.');
 	await expect(prepare).toBeEnabled();

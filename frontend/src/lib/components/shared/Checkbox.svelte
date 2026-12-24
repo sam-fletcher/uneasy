@@ -26,8 +26,8 @@
   `disabled`; a checkbox inside a disabled <fieldset> is locked too and reads as
   locked. Extra attributes (name, data-*, onchange) go straight to the <input>.
 
-  The asset card draws the same box on a <span role="checkbox"> inside its
-  header button, which can't hold an <input>; it shares only the look.
+  The asset card draws the same box on a <span role="checkbox"> of its own,
+  beside its header button, and names it with the card; it shares only the look.
 -->
 <script lang="ts">
 	import '#lib/components/shared/tapRow.css';
