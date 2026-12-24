@@ -206,22 +206,14 @@ type moveGap struct {
 
 func knownMoveGaps() []moveGap {
 	const (
-		war      = "war moves after the Main Event: docs/work/next/war-moves-after-the-game-ends.md"
 		noRows   = "no public record rows yet: the insert fails, so it answers 500 and changes nothing"
 		intentNo = "a player who isn't in the roll is answered 200; no row changes, the table is sent an update"
 	)
-	gaps := []moveGap{
+	return []moveGap{
 		{"POST /api/tables/{id}/rows/{row}/summary", model.PhaseLobby, http.StatusInternalServerError, noRows},
 		{"POST /api/tables/{id}/rows/{row}/summary", model.PhasePrologue, http.StatusInternalServerError, noRows},
 		{"POST /api/rolls/{rollId}/intent (Shake-Up roll)", model.PhaseShakeUp, http.StatusOK, intentNo},
 	}
-	warRoutes := []string{"pay-battle-cost", "propose-peace", "vote-peace", "take-surrender-asset", "withdraw-peace"}
-	for _, route := range warRoutes {
-		for _, phase := range []model.GamePhase{model.PhaseShakeUp, model.PhaseEnded} {
-			gaps = append(gaps, moveGap{"POST /api/plans/{planId}/" + route, phase, http.StatusOK, war})
-		}
-	}
-	return gaps
 }
 
 func TestMoveAudit_EveryRouteIsClassified(t *testing.T) {

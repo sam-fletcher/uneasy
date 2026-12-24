@@ -8,9 +8,8 @@ package handler
 // it. A note added to a card with a cap is the exception: its transaction already takes
 // that row FOR NO KEY UPDATE (addMarginaliaUnderLock), and reads the phase there.
 //
-// The guarantee is not complete yet: the Make War moves pay-battle-cost, propose-peace,
-// vote-peace and take-surrender-asset don't read the phase
-// (docs/work/next/war-moves-after-the-game-ends.md).
+// The Make War moves close in the Shake-Up as well (warMovesClosed). join-war takes no lock on
+// the game's row: its own window is shut outside the Main Event (mwJoinWindowOpen).
 //
 // The one transaction that ends a game, a Shake-Up commit, holds the game's row FOR NO
 // KEY UPDATE from before its first effect (shakeUpCommitInTx). So it never overlaps a
@@ -18,9 +17,9 @@ package handler
 // waits for it and reads 'ended'. A phase checked without the lock lets a write that was
 // already waiting land in a finished game.
 //
-// Order: the game's row first, then the asset (lockOwnedAsset), then the write. Never take
-// the SHARE lock after an asset's, nor in a transaction that will update the games row:
-// two holders of SHARE that both go on to update it deadlock.
+// Order: the game's row first, then any war, then the asset (lockOwnedAsset), then the write.
+// Never take the SHARE lock after a war's or an asset's, nor in a transaction that will update
+// the games row: two holders of SHARE that both go on to update it deadlock.
 
 import (
 	"context"

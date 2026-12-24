@@ -84,6 +84,9 @@ func mwProposePeaceInTx(
 	ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, player *dbgen.Player, warID int64, terms string,
 ) (int64, error) {
 	q := tx.Q
+	if err := holdGameOpen(ctx, q, plan.GameID, warMovesClosed); err != nil {
+		return 0, err
+	}
 	war, err := q.LockWarForPayment(ctx, warID)
 	if err != nil {
 		return 0, fmt.Errorf("lock war: %w", err)
@@ -225,6 +228,9 @@ func mwVotePeaceInTx(
 ) (mwVoteOutcome, error) {
 	var none mwVoteOutcome
 	q := tx.Q
+	if err := holdGameOpen(ctx, q, plan.GameID, warMovesClosed); err != nil {
+		return none, err
+	}
 	war, err := q.LockWarForPayment(ctx, warID)
 	if err != nil {
 		return none, fmt.Errorf("lock war: %w", err)
@@ -391,6 +397,9 @@ func mwWithdrawPeaceInTx(
 	ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, player *dbgen.Player, warID, proposalID int64,
 ) error {
 	q := tx.Q
+	if err := holdGameOpen(ctx, q, plan.GameID, warMovesClosed); err != nil {
+		return err
+	}
 	war, err := q.LockWarForPayment(ctx, warID)
 	if err != nil {
 		return fmt.Errorf("lock war: %w", err)

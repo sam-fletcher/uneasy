@@ -68,6 +68,11 @@ func mwNextJoinRow(plan *dbgen.Plan, game dbgen.Game) (row int16, ok bool) {
 // mwJoinClosedMessage is the 409 for a join outside the cost step, naming when it
 // is next possible.
 func mwJoinClosedMessage(plan *dbgen.Plan, game dbgen.Game, owes bool) string {
+	// Past the Main Event nothing is "settled first" and no later row is coming: say what
+	// the other war moves say. The join is already refused (mwJoinWindowOpen).
+	if closed := warMovesClosed[game.Phase]; closed != nil {
+		return closed.Error()
+	}
 	if owes {
 		// This war's cost is still being paid, but something comes first in the row
 		// (an open roll, the endgame vote, a surrender claim). The window is the same

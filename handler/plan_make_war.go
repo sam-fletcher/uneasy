@@ -263,6 +263,24 @@ func (mwHandler) ExtraRoutes(deps *PlanDeps) map[string]http.HandlerFunc {
 	}
 }
 
+// errWarsClosedShakeUp is what a war move is refused with in the Shake-Up.
+var errWarsClosedShakeUp = httpErr(http.StatusConflict,
+	"The Shake-Up has begun, so nothing more can be done in this war.")
+
+// warMovesClosed closes the moves in a war under way (paying the cost of battle, proposing,
+// voting on and withdrawing peace terms, taking a surrendered asset) once the Main Event is
+// over (RULINGS, Make War). Nothing ends a war when the Main Event does, so the war rows
+// stay active and only the phase can refuse the move. Each takes it first in its
+// transaction, ahead of the wars' and the assets' locks (holdGameOpen). /join-war needs
+// none: both of its windows are the Main Event's (mwJoinWindowOpen, and an open delay vote,
+// which holds the row).
+//
+//nolint:exhaustive // a phase left out is one the move is open in
+var warMovesClosed = closedPhases{
+	model.PhaseShakeUp: errWarsClosedShakeUp,
+	model.PhaseEnded:   errGameEnded,
+}
+
 // ── helpers ──────────────────────────────────────────────────────────────────
 
 // mwLog writes a plan.make_war action-log post, anchored to the row being

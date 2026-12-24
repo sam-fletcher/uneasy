@@ -92,15 +92,23 @@ func mwPayBattleCostHandler(deps *PlanDeps) http.HandlerFunc {
 		// leave the payer with nothing?" is answered about the assets the break then takes.
 		var game dbgen.Game
 		err := deps.InTx(ctx, func(tx *PlanDeps) error {
-			var err error
+			// The game's row first, ahead of the wars' and the assets' locks.
+			err := holdGameOpen(ctx, tx.Q, plan.GameID, warMovesClosed)
+			if err != nil {
+				return err
+			}
 			game, err = mwPayBattleCostInTx(ctx, w, r, tx, plan, player, war, body.OpponentID,
 				body.Choice, body.MarginaliaID, body.AssetID1, body.AssetID2, body.Surrender)
 			return err
 		})
 		var refusal mwPayRefusalError
+		var closed *httpError // the phase's refusal (warMovesClosed), or its failed read
 		switch {
 		case errors.As(err, &refusal):
 			respondErr(w, http.StatusConflict, string(refusal))
+			return
+		case errors.As(err, &closed):
+			respondErr(w, closed.Status, closed.Msg)
 			return
 		case errors.Is(err, errMwPayResponded):
 			return
@@ -608,6 +616,9 @@ func mwTakeSurrenderInTx(
 	warID, surrenderedID, assetID int64,
 ) error {
 	q := tx.Q
+	if err := holdGameOpen(ctx, q, plan.GameID, warMovesClosed); err != nil {
+		return err
+	}
 	// No check of the war's status: a claim outlives the war its surrender ended.
 	if _, err := q.LockWarsByGame(ctx, plan.GameID); err != nil {
 		return fmt.Errorf("lock wars: %w", err)
