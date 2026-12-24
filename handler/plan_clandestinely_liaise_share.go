@@ -332,7 +332,12 @@ func applyTakeGift(
 		if moved {
 			announceTake(ctx, deps.Manager, planCopy.GameID, targetID, updated, oldOwner, recipient)
 		}
-		if recipient == choice.PlayerID {
+		if !moved && recipient != choice.PlayerID {
+			// The keep-assets winner is the partner the gift came from: it stays theirs,
+			// whoever picked it.
+			clLog(ctx, deps, &planCopy, model.SeverityImportant, fmt.Sprintf("%s keeps %s, under their demand.",
+				playerDisplayName(ctx, deps.Q, recipient), assetMark(asset.ID, asset.Name)))
+		} else if recipient == choice.PlayerID {
 			clLog(ctx, deps, &planCopy, model.SeverityImportant, fmt.Sprintf("%s took %s from their partner as a gift.",
 				demandActor(ctx, deps.Q, &planCopy, choice.PlayerID), assetMark(asset.ID, asset.Name)))
 		} else if standIn := demandedSeatShown(ctx, deps.Q, &planCopy, choice.PlayerID); standIn != 0 {

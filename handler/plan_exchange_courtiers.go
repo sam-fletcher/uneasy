@@ -289,6 +289,14 @@ func ecTakeLockedPeer(
 	return updated, nil
 }
 
+// ecKeepsLine words a take by the peer's own owner (a Make Demands keep_assets winner
+// who is the plan's target): nothing moved, so it says they keep it, as the duel does
+// (pduelClaimLine).
+func ecKeepsLine(ctx context.Context, deps *PlanDeps, ownerID int64, peer dbgen.Asset) string {
+	return fmt.Sprintf("%s keeps their own peer %s.",
+		playerDisplayName(ctx, deps.Q, ownerID), assetMark(peer.ID, peer.Name))
+}
+
 // ── Make ──────────────────────────────────────────────────────────────────────
 
 // applyExchangeCourtiersMake transfers the targeted peer to the preparer and
@@ -329,10 +337,13 @@ func applyExchangeCourtiersMake(
 		if err != nil {
 			return err
 		}
-		ecLog(ctx, deps, plan, model.SeverityImportant,
-			fmt.Sprintf("%s took the peer %s from %s.",
-				playerDisplayName(ctx, deps.Q, recipient), assetMark(ta.ID, ta.Name),
-				playerDisplayName(ctx, deps.Q, *plan.TargetPlayerID)))
+		line := fmt.Sprintf("%s took the peer %s from %s.",
+			playerDisplayName(ctx, deps.Q, recipient), assetMark(ta.ID, ta.Name),
+			playerDisplayName(ctx, deps.Q, *plan.TargetPlayerID))
+		if recipient == *plan.TargetPlayerID {
+			line = ecKeepsLine(ctx, deps, recipient, ta)
+		}
+		ecLog(ctx, deps, plan, model.SeverityImportant, line)
 	}
 
 	// "Messy" requires the target to break a marginalia on one of the preparer's
@@ -393,13 +404,17 @@ func applyExchangeCourtiersMar(
 			if err != nil {
 				return err
 			}
-			ta, err := ecTakeLockedPeer(ctx, deps.Q, deps.Manager, peers[*plan.TargetAssetID], recipient)
+			taken := peers[*plan.TargetAssetID]
+			ta, err := ecTakeLockedPeer(ctx, deps.Q, deps.Manager, taken, recipient)
 			if err != nil {
 				return err
 			}
-			ecLog(ctx, deps, plan, model.SeverityImportant,
-				fmt.Sprintf("A fair trade: %s passed to %s after all.",
-					assetMark(ta.ID, ta.Name), playerDisplayName(ctx, deps.Q, recipient)))
+			line := fmt.Sprintf("A fair trade: %s passed to %s after all.",
+				assetMark(ta.ID, ta.Name), playerDisplayName(ctx, deps.Q, recipient))
+			if recipient == taken.OwnerID {
+				line = "A fair trade: " + ecKeepsLine(ctx, deps, recipient, ta)
+			}
+			ecLog(ctx, deps, plan, model.SeverityImportant, line)
 			// Second leg: the peer the target named from the preparer's retinue
 			// passes back to them, completing the swap they offered pre-roll. If
 			// no offer was made (the preparer skipped straight to the roll), only
@@ -713,8 +728,14 @@ func acceptFairTrade(
 			ecLog(ctx, tx, locked, model.SeverityDefault, fmt.Sprintf(
 				"%s accepted the fair trade — the exchange goes ahead without a roll.",
 				playerDisplayName(ctx, tx.Q, player.ID)))
-			EmitAssetTaken(ctx, tx.Q, tx.Manager, locked.GameID, ta, *locked.TargetPlayerID, recipient,
-				taken.IsMainCharacter && !ta.IsMainCharacter, logRow(game))
+			// A keeper who is the target stays put: that leg is the plan's own line, not an
+			// asset.taken post, which would wear the crossed swords for no taking.
+			if recipient == taken.OwnerID {
+				ecLog(ctx, tx, locked, model.SeverityDefault, ecKeepsLine(ctx, tx, recipient, ta))
+			} else {
+				EmitAssetTaken(ctx, tx.Q, tx.Manager, locked.GameID, ta, *locked.TargetPlayerID, recipient,
+					taken.IsMainCharacter && !ta.IsMainCharacter, logRow(game))
+			}
 			EmitAssetTaken(ctx, tx.Q, tx.Manager, locked.GameID, oa, locked.PreparerID, *locked.TargetPlayerID,
 				offered.IsMainCharacter, logRow(game))
 			return nil

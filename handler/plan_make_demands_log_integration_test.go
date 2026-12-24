@@ -749,13 +749,13 @@ func TestDemandLog_Liaise_TakeGiftAsStandIn(t *testing.T) {
 			2,
 			func(h *planLifecycle) string { return "; it went to " + h.mark(2) + "." },
 		},
-		{"another player keeps the assets", 1, func(h *planLifecycle) string {
-			return "; it went to " + h.mark(1) + " under " + h.mark(1) + "'s demand."
+		{"another player keeps the assets", 3, func(h *planLifecycle) string {
+			return "; it went to " + h.mark(3) + " under " + h.mark(3) + "'s demand."
 		}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			h := newPlanLifecycle(t, 3)
+			h := newPlanLifecycle(t, 4)
 			m := clDriveToThingsWeShare(t, h)
 			h.seedMadeDemand(2, m.plan.ID, gamepkg.DemandOptionWinners{
 				gamepkg.DemandOptionPerformSteps: h.tg.Players[2].ID,
