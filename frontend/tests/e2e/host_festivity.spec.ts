@@ -243,7 +243,7 @@ test('a make-roller insists; the host, not the guest, chooses the mar', async ({
 
 	// The host is handed the choice of all four; nobody else is.
 	await expect(alice.getByText('bob insists you take a Mar')).toBeVisible();
-	for (const label of ['A rumor spreads about you', 'You must accept all duels', 'Break yourself']) {
+	for (const label of ['A rumor spreads about you', 'You must accept all duels', 'Break your main character']) {
 		await expect(alice.getByRole('button', { name: label })).toBeEnabled();
 	}
 	// (Falling out with a peer is on offer too, but locked: the host has no peer to lose.)

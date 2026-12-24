@@ -369,8 +369,8 @@ test('stepper at 375px: named buttons, 44px targets, capped at the quota, no sid
 		'Break the target asset',
 		'Leverage the target asset',
 		TAKE,
-		'Hide yourself as the source',
-		'Reveal yourself as the source',
+		'Hide the source of the rumor',
+		'Reveal the source of the rumor',
 	]) {
 		await expect(more(alice, option)).toHaveCount(1);
 		await expect(fewer(alice, option)).toHaveCount(1);
@@ -397,14 +397,14 @@ test('stepper at 375px: named buttons, 44px targets, capped at the quota, no sid
 	// The count steps, and the quota (the dice result, 2) caps every "+".
 	await expect(fewer(alice, 'Leverage')).toBeDisabled();
 	await more(alice, 'Leverage').click();
-	await more(alice, 'Reveal yourself').click();
+	await more(alice, 'Reveal the source').click();
 	await expect(alice.getByText('Total picks: 2 / 2')).toBeVisible();
-	for (const option of ['Break the target asset', 'Leverage', TAKE, 'Hide yourself', 'Reveal yourself']) {
+	for (const option of ['Break the target asset', 'Leverage', TAKE, 'Hide the source', 'Reveal the source']) {
 		await expect(more(alice, option)).toBeDisabled();
 	}
-	await fewer(alice, 'Reveal yourself').click();
+	await fewer(alice, 'Reveal the source').click();
 	await expect(alice.getByText('Total picks: 1 / 2')).toBeVisible();
-	await expect(more(alice, 'Reveal yourself')).toBeEnabled();
+	await expect(more(alice, 'Reveal the source')).toBeEnabled();
 });
 
 // ── Mar ──────────────────────────────────────────────────────────────────────
@@ -535,7 +535,7 @@ test("mar: break and hide land on the preparer's main character and the actor's 
 		'counter-rumor',
 	);
 	await more(bob, 'Break alice').click();
-	await more(bob, 'Hide yourself').click();
+	await more(bob, 'Hide the source').click();
 	await bob.getByRole('button', { name: 'Apply choices' }).click();
 
 	// Break: the actor picks WHICH marginalia, on the preparer's main character —

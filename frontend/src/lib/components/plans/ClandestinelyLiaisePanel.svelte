@@ -70,7 +70,7 @@
 			{#if mine?.iKeptSecret}
 				<OwnSettled>
 					{mine.participants.some((p) => !mine.keepSecretSubmittedIDs.has(p.player_id))
-						? "You've committed your secret."
+						? "You've committed a secret."
 						: 'Both secrets are committed.'}
 				</OwnSettled>
 			{/if}

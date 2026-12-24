@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { screenOf } from './standInFixture';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from 'svelte/server';
@@ -67,7 +68,7 @@ function ctxFor(plan: object, viewer: number, extra: Partial<PlanContext> = {}):
 	} as PlanContext;
 }
 const draw = (C_: Component<PlanPanelProps>, ctx: PlanContext, plan: object) =>
-	render(C_, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
+	render(C_, { context: screenOf(ctx.currentPlayerID), props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
 
 describe("a finished player's own settled part, beside the copy", () => {
 	it("Decree: a joiner who declined is told so, while the copy is the next joiner's screen", () => {
@@ -107,7 +108,7 @@ describe("a finished player's own settled part, beside the copy", () => {
 			}),
 		};
 		const html = draw(ClandestinelyLiaisePanel, copyContext(ctxFor(plan, A), B), plan);
-		expect(textOf(html)).toContain("You've committed your secret.");
+		expect(textOf(html)).toContain("You've committed a secret.");
 		expect(textOf(html)).toContain('The meeting'); // the copy: sol's box
 		const other = draw(ClandestinelyLiaisePanel, copyContext(ctxFor(plan, C), B), plan);
 		expect(textOf(other)).not.toContain("You've committed");

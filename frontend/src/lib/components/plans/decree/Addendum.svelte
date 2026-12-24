@@ -71,7 +71,9 @@
 <div class="plan-form">
 	<div class="decree-title-block">
 		<p class="choices-header">The addendum</p>
-		<p class="ft-prompt">Add your rider to the final law's text.</p>
+		<!-- "A rider", never "your": it goes under the signatory's name, which is said beside the field
+		     (design principle 10's worked case). -->
+		<p class="ft-prompt">Add a rider to the final law's text.</p>
 	</div>
 	<div class="chip-row">
 		<Chip selected={addendumConnector === 'and'} onclick={() => (addendumConnector = 'and')}>and</Chip>
@@ -86,6 +88,9 @@
 				maxlength={TEXT_LIMITS.LONG_TEXT}
 				placeholder="a simple phrase."></textarea>
 		</label>
+		{#snippet hint()}
+			<p class="choices-note muted">Signed by <PlayerName {players} id={scene.signatoryID} reader /></p>
+		{/snippet}
 	</RecordField>
 	<button
 		class="action-btn primary"

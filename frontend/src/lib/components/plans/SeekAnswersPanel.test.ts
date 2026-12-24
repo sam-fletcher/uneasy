@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { screenOf } from './standInFixture';
 import { render } from 'svelte/server';
 import { pieceIn } from './pieceTestKit';
 import SeekAnswersPanel from './SeekAnswersPanel.svelte';
@@ -77,7 +78,10 @@ function renderFor(opts: {
 		prepDraft: null,
 		emitPrepDraft: () => {},
 	} as PlanContext;
-	return render(SeekAnswersPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
+	return render(SeekAnswersPanel, {
+		context: screenOf(ctx.currentPlayerID),
+		props: { ctx, plan: plan as never, mode: 'resolve' },
+	}).body;
 }
 
 const text = (html: string) => htmlText(html, { tags: '', trim: false });
@@ -96,12 +100,12 @@ describe('the mar penalty, as the picks are made', () => {
 
 	it('says how many resources the preparer must flaw: the shortfall', () => {
 		const t = text(renderFor({ seat: PREPARER, outcome: 'mar', result: 1, difficulty: 3, assets: mine }));
-		expect(t).toContain('You must also describe a flaw in (break) 2 of your own resource assets');
+		expect(t).toContain('After this step, also describe a flaw in (break) 2 of your own resource assets.');
 	});
 
 	it('names the preparer for everyone else, in the third person', () => {
 		const t = text(renderFor({ seat: OTHER, outcome: 'mar', result: 1, difficulty: 3, assets: mine }));
-		expect(t).toContain('ravi must also describe a flaw in (break) 2 of their own resource assets');
+		expect(t).toContain("also describe a flaw in (break) 2 of ravi's own resource assets");
 		expect(t).not.toContain('your own');
 	});
 
@@ -134,8 +138,8 @@ describe('the mar penalty, as the picks are made', () => {
 				assets: [resource(31, PREPARER)],
 			}),
 		);
-		expect(t).toContain('ravi must also describe a flaw in (break) 1 of their own resource assets');
-		expect(t).toContain('but only 1 of their resources can still be flawed.');
+		expect(t).toContain("also describe a flaw in (break) 1 of ravi's own resource assets");
+		expect(t).toContain("but only 1 of ravi's resources can still be flawed.");
 		expect(t).not.toContain('your');
 	});
 
@@ -145,11 +149,15 @@ describe('the mar penalty, as the picks are made', () => {
 			renderFor({ seat: PREPARER, outcome: 'mar', result: 1, difficulty: 3, assets: [resource(41, OTHER)] }),
 		);
 		expect(own).not.toContain('must also describe a flaw');
-		expect(own).toContain('The plan marred by 2, but you have no resource left to flaw, so you owe none.');
+		expect(own).toContain(
+			'The plan marred by 2, but none of your resources can still be flawed, so there is no flaw to describe.',
+		);
 		const other = text(
 			renderFor({ seat: OTHER, outcome: 'mar', result: 1, difficulty: 3, assets: [resource(41, OTHER)] }),
 		);
-		expect(other).toContain('The plan marred by 2, but ravi has no resource left to flaw, so owes none.');
+		expect(other).toContain(
+			"The plan marred by 2, but none of ravi's resources can still be flawed, so there is no flaw to describe.",
+		);
 	});
 });
 
@@ -352,7 +360,10 @@ describe('the pre-roll, before the dice', () => {
 			prepDraft: null,
 			emitPrepDraft: () => {},
 		} as PlanContext;
-		return render(SeekAnswersPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
+		return render(SeekAnswersPanel, {
+			context: screenOf(ctx.currentPlayerID),
+			props: { ctx, plan: plan as never, mode: 'resolve' },
+		}).body;
 	}
 
 	// Two fields since the owner's ruling of 2026-12-13: the research, then what was learned,

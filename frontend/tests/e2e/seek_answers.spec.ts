@@ -245,7 +245,7 @@ test('seek answers: ask → veto → re-ask → answer each reach the other side
 	// ── Leg 2: bob vetoes. Alice must be re-prompted to ask again, live. ─────
 	await vetoBtn.click();
 	const reaskForm = planForm(alice, 'Ask a player a question');
-	await expect(reaskForm.getByText(/Your\s+last\s+question\s+was\s+vetoed/)).toBeVisible({ timeout: 10_000 });
+	await expect(reaskForm.getByText(/The\s+last\s+question\s+was\s+vetoed/)).toBeVisible({ timeout: 10_000 });
 
 	// ── Leg 3: alice re-asks. The new question reaches bob live, and because
 	//    the first formulation was already vetoed, this one is NOT vetoable. ──
@@ -368,7 +368,7 @@ test('seek answers pre-roll: preparer narrates, others wait, the Buffet is previ
 // The mar penalty's line. \s+, not a space: getByText(regex) reads the raw text, line breaks included, and
 // Prettier wraps this sentence wherever it likes.
 const MAR_OWED_LINE =
-	/You\s+must\s+also\s+describe\s+a\s+flaw\s+in\s+\(break\)\s+\d+\s+of\s+your\s+own\s+resource\s+assets/;
+	/After\s+this\s+step,\s+also\s+describe\s+a\s+flaw\s+in\s+\(break\)\s+\d+\s+of\s+your\s+own\s+resource\s+assets/;
 
 test('seek answers mar: Stepper picks, the bystander sees the committed state, and no secret reaches them', async ({
 	browser,

@@ -33,8 +33,8 @@ describe('every pick on a plan’s list of picks is classified', () => {
 		['spread_propaganda', names(MAKE_OPTIONS.spread_propaganda), names(MAR_OPTIONS.spread_propaganda)],
 		[
 			'spread_rumors',
-			names(rumorOptions(false, { mc: 'm', preparer: 'p', targetOwner: 't' })),
-			names(rumorOptions(true, { mc: 'm', preparer: 'p', targetOwner: 't' })),
+			names(rumorOptions(false, { mc: 'm', preparer: 'p', targetOwner: 't', shelter: 's' })),
+			names(rumorOptions(true, { mc: 'm', preparer: 'p', targetOwner: 't', shelter: 's' })),
 		],
 		['host_festivity', names(MAKE_OPTS), names(MAR_OPTS)],
 		['seek_answers', names(SEEK_OPTIONS), []],

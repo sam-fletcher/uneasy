@@ -12,7 +12,7 @@
 import type { Plan } from '#lib/api/index.js';
 import type { BuffetTab } from '#lib/components/plans/shared/Buffet.svelte';
 import type { SpreadRumorsResolutionData } from '#lib/plans/resolutionData/spread_rumors.js';
-import { assetSlot, playerSlot } from '#lib/slotText.js';
+import { assetSlot, playerSlot, possessiveSlot } from '#lib/slotText.js';
 import { breakableAssets, breaksAvailable, resolutionActorID } from '../shared';
 import type { PlanContext } from '../types';
 
@@ -33,12 +33,14 @@ export interface RumorOption {
  * assets, not at the rumor's original subject.
  *
  * The names are slots, not strings, so the panels can draw them in their colours: `mc` is the
- * asset slot of the main character (or plain words when there is none), `preparer` and
- * `targetOwner` are player slots.
+ * asset slot of the main character (or plain words when there is none), `preparer`,
+ * `targetOwner` and `shelter` (whose assets hide the source) are player slots. The hide and
+ * reveal labels are facts about the shelter, so the picker reads that name as "you" (design
+ * principle 10); their `summary` is the record's, third person.
  */
 export function rumorOptions(
 	mar: boolean,
-	names: { mc: string; preparer: string; targetOwner: string },
+	names: { mc: string; preparer: string; targetOwner: string; shelter: string },
 ): RumorOption[] {
 	const mc = names.mc;
 	return [
@@ -55,12 +57,12 @@ export function rumorOptions(
 		},
 		{
 			key: 'hide_source',
-			label: 'Hide yourself as the source of the rumor. Add it as a secret to one of your assets.',
+			label: `Hide the source of the rumor. Add it as a secret to one of ${possessiveSlot(names.shelter)} assets.`,
 			summary: 'The source of the rumor is hidden — it becomes a secret on one of their assets.',
 		},
 		{
 			key: 'reveal_source',
-			label: 'Reveal yourself as the source of the rumor. Relish in its glory.',
+			label: 'Reveal the source of the rumor. Relish in its glory.',
 			summary: 'The source of the rumor is revealed, and relishes in its glory.',
 		},
 	];
@@ -142,6 +144,7 @@ export function rumorScene(ctx: PlanContext, plan: Plan, srData: SpreadRumorsRes
 			mc: mcSlot,
 			preparer: playerSlot(plan.preparer_id),
 			targetOwner: targetAssetOwnerID != null ? playerSlot(targetAssetOwnerID) : 'the asset’s owner',
+			shelter: playerSlot(shelterID),
 		});
 	const options = optionsFor(mar);
 

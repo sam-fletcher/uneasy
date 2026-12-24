@@ -305,7 +305,7 @@ test('mar by 2: with a second marginalia on it, alice can tear one before surren
 	await bob.getByText('Riposte').click();
 	await bob.getByRole('button', { name: 'Apply choices' }).click();
 
-	await expect(alice.getByText('You may break it first, or surrender it intact.')).toBeVisible();
+	await expect(alice.getByText('Break it first, or surrender it intact.')).toBeVisible();
 	const breakFirst = alice.getByRole('button', { name: 'Break, then surrender' });
 	await expect(breakFirst).toBeDisabled();
 	await alice.locator('.card', { hasText: PEER.alice }).getByRole('checkbox').first().click();

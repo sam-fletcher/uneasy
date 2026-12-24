@@ -52,24 +52,14 @@
 		are you doing? Are you sharing a meal, meeting under a bridge under the cover of night, or perhaps something more intimate?
 	</p>
 	{#if seats.canAdvance}
-		<p class="choices-note muted">
-			{#if seats.standingIn}
-				As the Make Demands winner, moving the meeting on is yours. When <PlayerName {players} id={plan.preparer_id} /> and
-				<PlayerName {players} id={clState.partnerID} /> are ready, advance the liaison.
-			{:else}
-				When you're both ready, advance the liaison.
-			{/if}
-		</p>
+		<p class="choices-note muted">When both sides are ready, advance the liaison.</p>
 		<button class="action-btn primary" onclick={() => onAdvance(plan)} disabled={advanceBusy}>
 			{advanceBusy ? '…' : 'Advance to Secrets We Keep'}
 		</button>
 		<EndsNote text="Advancing ends the meeting scene. Secrets We Keep begins." />
 	{:else}
 		<p class="choices-note muted">
-			Once you're both ready, <PlayerName
-				{players}
-				id={seats.preparerSeatHolder}
-			/>{#if seats.preparerSeatHolder !== plan.preparer_id}, the Make Demands winner,{/if} will advance the liaison.
+			Once both sides are ready, <PlayerName {players} id={seats.preparerSeatHolder} /> will advance the liaison.
 		</p>
 	{/if}
 </div>

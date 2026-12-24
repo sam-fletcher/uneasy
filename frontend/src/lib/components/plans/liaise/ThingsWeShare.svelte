@@ -243,16 +243,15 @@
 </script>
 
 <div class="choices-section">
-	<p class="ft-prompt">Pick one option. Picks are revealed once both players have submitted.</p>
 	{#if seats.iShared}
+		<!-- No seat left to fill, so there is no one's assets to name. -->
+		<p class="ft-prompt">Picks are revealed once both players have submitted.</p>
 		<p class="choices-note">You've submitted your pick.</p>
 	{:else}
-		{#if seats.actingForPreparerSeat}
-			<p class="ft-prompt">
-				You hold <PlayerName {players} id={plan.preparer_id} />'s side of this meeting — choose for them, from their
-				partner's assets.
-			</p>
-		{/if}
+		<p class="ft-prompt">
+			Pick one option for <PlayerName {players} id={otherParticipantID} reader possessive /> assets. Picks are revealed once
+			both players have submitted.
+		</p>
 		<FormField label="Pick one">
 			<div class="chip-row">
 				{#each SHARE_OPTIONS as opt (opt.key)}
@@ -345,10 +344,8 @@
 				if (shareChoiceKey === 'look_at_secret') return hasUnknownSecret(a);
 				return true;
 			})}
-			<!-- A stand-in fills the preparer's seat: the partner and the one who looks are named, as the
-			     option labels above say "partner's", never "your partner's". -->
-			{#snippet noSecrets()}{#if seats.actingForPreparerSeat}<PlayerName {players} id={clState.partnerID} /> has no assets
-					with secrets.{:else}Your partner has no assets with secrets you can't already read.{/if}{/snippet}
+			{#snippet noSecrets()}None of <PlayerName {players} id={otherParticipantID} reader possessive /> assets has a secret
+				<PlayerName {players} id={activeShareSeat} reader /> can't already read.{/snippet}
 			<!-- The preparer already reads every secret on this asset: the look would learn nothing, but the pick
 			     stays open (owner, 2026-12-08). -->
 			{#snippet alreadyReads()}<PlayerName {players} id={plan.preparer_id} /> already reads every secret here{/snippet}
@@ -371,12 +368,6 @@
 		{#if breakLosesMainCharacter}
 			<MainCharacterNote asset={chosenPeer} {currentPlayerID} {players} />
 		{/if}
-		<!-- As in Secrets We Keep: a stand-in is one of the two sides, so "you have both chosen" would
-		     read as their own two picks. -->
-		<EndsNote
-			text={seats.actingForPreparerSeat
-				? 'When both sides have chosen, When Will I See You Again? begins. It is the last step.'
-				: 'When you have both chosen, When Will I See You Again? begins. It is the last step.'}
-		/>
+		<EndsNote text="When both sides have chosen, the parting begins. It is the last step." />
 	{/if}
 </div>

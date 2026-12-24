@@ -23,11 +23,14 @@ import type { BuffetTab } from './shared/Buffet.svelte';
 import { EC_BUFFET_TABS } from './courtiers/shared';
 import { BUFFET_TABS as HISTORIES_BUFFET_TABS } from './histories/shared';
 import SecretsWeKeep from './liaise/SecretsWeKeep.svelte';
+import TogetherAtLast from './liaise/TogetherAtLast.svelte';
+import WhenWillISeeYouAgain from './liaise/WhenWillISeeYouAgain.svelte';
+import HostPendingMar from './festivity/HostPendingMar.svelte';
 import { MAKE_OPTIONS, planActors, resolutionActorID } from './shared';
-import { NAME, PLAYERS, SEAT, SEATS, textOf, withDemand, type Seat } from './standInFixture';
+import { NAME, PLAYERS, SEAT, SEATS, textOf, withDemand, type Seat, screenOf } from './standInFixture';
 import type { PlanContext } from './types';
 import { copyContext } from '#lib/plans/copyContext.js';
-import { hostMakeDraft } from '#lib/festivityDraft.svelte.js';
+import { hostMakeDraft, hostMarDraft } from '#lib/festivityDraft.svelte.js';
 import { SECRET_COUNTS_KEY } from '#lib/secretCountsContext.js';
 
 // Lines that name who acts or who receives, from every seat, with a Make Demands that
@@ -98,7 +101,11 @@ function panelHTML(
 		resolution_data: JSON.stringify(resolution),
 		...planExtra,
 	};
-	return render(component, { props: { ctx: ctxFor(plan, seat, extra), plan: plan as never, mode: 'resolve' } }).body;
+	const ctx = ctxFor(plan, seat, extra);
+	return render(component, {
+		context: screenOf(ctx.currentPlayerID),
+		props: { ctx, plan: plan as never, mode: 'resolve' },
+	}).body;
 }
 
 function panel(
@@ -197,7 +204,7 @@ describe('Exchange Courtiers, a make', () => {
 	});
 
 	it('tells the stand-in whose assets the Messy break lands on, not "your"', () => {
-		expect(make(SEAT.standIn)).toContain(`The target will break one of the preparer's assets.`);
+		expect(make(SEAT.standIn)).toContain(`The target will break one of ${NAME[SEAT.preparer]}'s assets.`);
 		expect(make(SEAT.standIn)).not.toContain('one of your assets');
 		expect(make(SEAT.preparer, { demand: false })).toContain('The target will break one of your assets.');
 	});
@@ -350,7 +357,7 @@ describe("Host Festivity, who drives the host's steps", () => {
 		const t = event(SEAT.standIn);
 		expect(t).toContain('End the event');
 		expect(t).toContain(`${NAME[SEAT.preparer]}'s extra Makes`);
-		expect(t).toContain("Ending now forfeits the host's 1 unclaimed Make");
+		expect(t).toContain(`Ending now forfeits ${NAME[SEAT.preparer]}'s 1 unclaimed Make`);
 	});
 
 	it.each([SEAT.preparer, SEAT.keeper, SEAT.other] as const)(
@@ -441,6 +448,22 @@ describe('Host Festivity, the peer the host introduces', () => {
 			copyOf: watched,
 		});
 	};
+
+	// The pickers in those moves mark an at-risk card only on the screen's own player, so the screen
+	// below the copy must be the viewer's: the host's peer with no note is one of their own.
+	it("marks the host's own at-risk peer in their own moves below a copy", () => {
+		hostMarDraft.picked = 'disagreement';
+		const h = panelHTML(
+			HostFestivityPanel,
+			'host_festivity',
+			{ festivity: { outcomes: { [SEAT.preparer]: 'host' }, unchosen_host_mars: [SEAT.keeper] } },
+			SEAT.preparer,
+			{ demand: false, copyOf: SEAT.other },
+		);
+		hostMarDraft.picked = null;
+		expect(h).toContain('While you wait');
+		expect(h).toContain('at-risk');
+	});
 
 	it('says "your" to the plain host in their own moves below a copy of a guest', () => {
 		const h = copyHtml(SEAT.preparer, false, SEAT.other);
@@ -622,23 +645,22 @@ describe("Seek Answers, what is the preparer's", () => {
 	it('says "your" about the preparer\'s dice and resources only to the preparer', () => {
 		const t = seek(SEAT.preparer, 'mar', false, true);
 		expect(t).toContain('Describe a flaw in your own resource assets');
-		expect(t).toContain('you must break');
+		expect(t).toContain('so break 1 of your own resources');
 		expect(t).toContain('Break your resource');
 	});
 
 	it('names the preparer, not "you", to the stand-in who breaks their resources', () => {
 		const t = seek(SEAT.standIn, 'mar', true, true);
 		expect(t).toContain(`Describe a flaw in ${NAME[SEAT.preparer]}'s own resource assets`);
-		expect(t).toContain('the preparer must break');
-		expect(t).toContain('Break their resource');
+		expect(t).toContain(`so break 1 of ${NAME[SEAT.preparer]}'s own resources`);
+		expect(t).toContain(`Break ${NAME[SEAT.preparer]}'s resource`);
 		expect(t).not.toMatch(/\byour\b/);
 	});
 
 	it("calls the make's dice result the preparer's, not the stand-in's", () => {
-		expect(seek(SEAT.preparer, 'make', false)).toContain('equal to your dice result');
-		const t = seek(SEAT.standIn, 'make', true);
-		expect(t).toContain('equal to the dice result');
-		expect(t).not.toContain('your dice result');
+		for (const t of [seek(SEAT.preparer, 'make', false), seek(SEAT.standIn, 'make', true)]) {
+			expect(t).toContain('equal to the dice result');
+		}
 	});
 });
 
@@ -656,18 +678,19 @@ describe("Spread Rumors, what is the preparer's", () => {
 			{ target_asset_id: 5 },
 		);
 
-	it('says "your dice result" only to the preparer', () => {
-		expect(rumors(SEAT.preparer, false)).toContain('equal to your dice result');
-		const t = rumors(SEAT.standIn, true);
-		expect(t).toContain('equal to the dice result');
-		expect(t).not.toContain('your dice result');
+	it('counts the picks against "the dice result" for every seat', () => {
+		for (const t of [rumors(SEAT.preparer, false), rumors(SEAT.standIn, true)]) {
+			expect(t).toContain('equal to the dice result');
+		}
 	});
 
-	it('reads the source options to the stand-in in the third person, as a watcher does', () => {
-		expect(rumors(SEAT.preparer, false)).toContain('Hide yourself as the source');
-		const t = rumors(SEAT.standIn, true);
-		expect(t).toContain('The source of the rumor is hidden');
-		expect(t).not.toContain('Hide yourself');
+	it('says one source sentence to every seat, with whose assets named', () => {
+		const hidden = 'Hide the source of the rumor. Add it as a secret to one of';
+		expect(rumors(SEAT.preparer, false)).toContain(`${hidden} your assets.`);
+		for (const seat of [SEAT.standIn, SEAT.keeper] as const) {
+			expect(rumors(seat, true)).toContain(`${hidden} ${NAME[SEAT.preparer]}'s assets.`);
+		}
+		expect(rumors(SEAT.standIn, true)).toContain('Reveal the source of the rumor. Relish in its glory.');
 	});
 });
 
@@ -762,17 +785,15 @@ describe('Spread Rumors, the hide-source step', () => {
 		expect(hide(SEAT.preparer, false)).toContain('Hide on one of your assets');
 	});
 
-	it('reads the picker to the preparer as a watcher while a stand-in acts', () => {
-		// The preparer is locked out of the step: they see whose assets it hides, by name.
+	it('says "your" to the preparer of their own assets while a stand-in acts, and offers them no button', () => {
 		const t = hide(SEAT.preparer, true);
-		expect(t).toContain(`Hide on one of ${NAME[SEAT.preparer]}'s assets`);
-		expect(t).not.toContain('Hide on one of your assets');
+		expect(t).toContain('Hide on one of your assets');
 		expect(t).not.toContain('Hide source');
 	});
 
 	it('tells a stand-in whose assets ran out by name', () => {
 		const t = hide(SEAT.standIn, true, { assets: [peer(5, 'Lord Vane', SEAT.other)] });
-		expect(t).toContain(`${NAME[SEAT.preparer]} has no asset to hide the source under`);
+		expect(t).toContain(`None of ${NAME[SEAT.preparer]}'s assets can hide the source`);
 	});
 });
 
@@ -847,7 +868,12 @@ describe('Liaise, Things We Share as a whole, from each seat', () => {
 	const share = (seat: Seat, key: string, demand: Parameters<typeof withDemand>[1] | boolean = true) => {
 		const ctx = ctxFor(lp, seat, { demand });
 		const seats = liaiseSeats(ctx, lp as never, clStateOf(lp as never));
-		return textOf(render(ThingsWeShare, { props: { ctx, plan: lp as never, seats, initialChoice: key } }).body);
+		return textOf(
+			render(ThingsWeShare, {
+				context: screenOf(ctx.currentPlayerID),
+				props: { ctx, plan: lp as never, seats, initialChoice: key },
+			}).body,
+		);
 	};
 
 	it('tells the stand-in what each pick does for the preparer and the keeper, never "you"', () => {
@@ -927,6 +953,7 @@ describe("Liaise, Things We Share: update and break take any of the partner's pe
 		const seats = liaiseSeats(ctx, plan as never, clStateOf(plan as never));
 		return textOf(
 			render(ThingsWeShare, {
+				context: screenOf(ctx.currentPlayerID),
 				props: {
 					ctx,
 					plan: plan as never,
@@ -1090,36 +1117,38 @@ describe('Propose Duel, the take after the final roll', () => {
 // Copy that said "you" or "your" for the preparer to a stand-in who reads it for them, or to
 // the table. The audit of 2026-12-08 found each one; every case renders every seat, with the
 // demand and without it.
-describe("Spread Propaganda, the mar picker reads the preparer's retinue in the third person to a stand-in", () => {
+describe('Spread Propaganda, the mar picker names whose retinue, head and assets', () => {
 	// Every seat's real screen: the one who picks sees their own, and every other seat sees a copy of
 	// it (round 16), drawn as the picker. The picker is the preparer, or the stand-in under a demand.
 	const mar = (seat: Seat, demand: boolean) => {
 		const picker = demand ? SEAT.standIn : SEAT.preparer;
-		return panel(SpreadPropagandaPanel, 'spread_propaganda', { spread_propaganda: { pre_roll_done: true } }, seat, {
+		return panelHTML(SpreadPropagandaPanel, 'spread_propaganda', { spread_propaganda: { pre_roll_done: true } }, seat, {
 			demand,
 			copyOf: seat === picker ? undefined : picker,
 			...made('mar'),
 		});
 	};
+	const lines = (whose: string) => [
+		`A peer leaves ${whose} retinue (give to another player)`,
+		`Keep ${whose} head down — next plan cannot involve esteem`,
+		`Word of ${whose} laughable ideas gets around — break one of ${whose} assets`,
+	];
 
-	it.each(SEATS)('never says "your" about the preparer\'s retinue, head or assets (seat %i, demand)', (seat) => {
-		const t = mar(seat, true);
-		expect(t).not.toMatch(/your retinue|Keep your head down|your laughable ideas|break yourself/);
-		expect(t).toContain("A peer leaves the preparer's retinue");
-		expect(t).toContain('The preparer keeps their head down');
-		expect(t).toContain('they break one of their own assets');
+	it.each(SEATS)("names the preparer on a stand-in's screen and every copy of it (seat %i)", (seat) => {
+		const html = mar(seat, true);
+		for (const line of lines(`${NAME[SEAT.preparer]}'s`)) expect(textOf(html)).toContain(line);
+		expect(textOf(html)).not.toMatch(/\byour\b/);
+		// The stepper's buttons say the same to a screen reader.
+		for (const line of lines(`${NAME[SEAT.preparer]}'s`)) expect(html).toContain(`aria-label="More ${line}`);
 	});
 
-	it.each(SEATS)(
-		"is the preparer's own words for the preparer's own mar, on every seat's copy (seat %i, no demand)",
-		(seat) => {
-			const t = mar(seat, false);
-			expect(t).toContain('A peer leaves your retinue (give to another player)');
-			expect(t).toContain('Keep your head down — next plan cannot involve esteem');
-			expect(t).toContain('Word of your laughable ideas gets around — break yourself');
-			expect(t).not.toContain("the preparer's retinue");
-		},
-	);
+	it.each(SEATS)('says "your" on the preparer\'s own mar, and every copy of it (seat %i)', (seat) => {
+		const html = mar(seat, false);
+		for (const line of lines('your')) {
+			expect(textOf(html)).toContain(line);
+			expect(html).toContain(`aria-label="More ${line}`);
+		}
+	});
 });
 
 describe('Spread Propaganda, the artifact a make creates', () => {
@@ -1211,7 +1240,7 @@ describe('Exchange Courtiers, the "What can happen?" reference every seat reads'
 
 	it("agrees with the make list's own neutral line", () => {
 		const messy = MAKE_OPTIONS.exchange_courtiers?.find((o) => o.key === 'messy');
-		expect(t).toContain(messy?.neutralDesc);
+		expect(t).toContain(messy?.desc?.replace("{preparer's}", "the preparer's"));
 	});
 });
 
@@ -1245,7 +1274,12 @@ describe("Liaise, a stand-in fills the preparer's seat", () => {
 	) => {
 		const ctx = ctxFor(plan, seat, { demand, copyOf });
 		const seats = liaiseSeats(ctx, plan as never, clStateOf(plan as never));
-		return textOf(render(component, { props: { ctx, plan: plan as never, seats, ...extra } }).body);
+		return textOf(
+			render(component, {
+				context: screenOf(ctx.currentPlayerID),
+				props: { ctx, plan: plan as never, seats, ...extra },
+			}).body,
+		);
 	};
 	const keep = (seat: Seat, demand: Demand, copyOf?: Seat, kept: number[] = []) =>
 		draw(
@@ -1271,62 +1305,72 @@ describe("Liaise, a stand-in fills the preparer's seat", () => {
 			},
 		);
 
-	const KEEP_YOU = [
-		'Each of you picks one of your own assets',
-		'When you have both kept a secret, Things We Share begins.',
-	];
-	const KEEP_SIDES = [
-		'Each side of the meeting picks one of its own assets',
+	// One sentence per step (design principle 10), read by whoever fills a seat: the preparer, the
+	// stand-in for them, or the partner. The names follow the seat; "you" is only the screen's player.
+	const keepLines = (holder: Seat) => [
+		`Pick one of ${holder === SEAT.standIn ? `${NAME[SEAT.preparer]}'s` : 'your'} assets to hold the secret`,
 		'When both sides have kept a secret, Things We Share begins.',
 	];
-	const SHARE_YOU = [
-		"Your partner has no assets with secrets you can't already read.",
-		'When you have both chosen, When Will I See You Again? begins.',
-	];
-	const SHARE_SIDES = [
-		`${NAME[SEAT.other]} has no assets with secrets.`,
-		'When both sides have chosen, When Will I See You Again? begins.',
-	];
-	// For each of the two steps: [who holds the screen, the demand, the screen's words]. A seat that
-	// holds neither Liaise seat draws a copy of the stand-in's screen (the first to act).
-	const grid = (you: string[], sides: string[], draw: (seat: Seat, demand: Demand, copyOf?: Seat) => string) => {
-		it.each(SEATS)(
-			'with a demand, the stand-in reads the two sides; every other seat draws that screen (seat %i)',
-			(seat) => {
-				const t = draw(seat, true, seat === SEAT.standIn || seat === SEAT.other ? undefined : SEAT.standIn);
-				if (seat === SEAT.other) for (const line of you) expect(t).toContain(line);
-				else for (const line of sides) expect(t).toContain(line);
-			},
-		);
-		it.each(SEATS)(
-			'with no demand, the preparer and the partner say "you"; a copy is the first one to act (seat %i)',
-			(seat) => {
-				// Alice acts first in her own seat; the partner holds the other. A watcher draws alice's screen.
-				const t = draw(seat, false, seat === SEAT.preparer || seat === SEAT.other ? undefined : SEAT.preparer);
-				for (const line of you) expect(t, NAME[seat]).toContain(line);
-				for (const line of sides) expect(t, NAME[seat]).not.toContain(line);
-			},
-		);
+	const shareLines = (holder: Seat) => {
+		const from = NAME[holder === SEAT.other ? SEAT.preparer : SEAT.other];
+		const who = holder === SEAT.standIn ? NAME[SEAT.preparer] : 'you';
+		return [
+			`Pick one option for ${from}'s assets.`,
+			`None of ${from}'s assets has a secret ${who} can't already read.`,
+			'When both sides have chosen, the parting begins.',
+		];
+	};
+	// For each step: whose screen each seat reads. A seat that holds neither Liaise seat draws a copy
+	// of the first one who acts.
+	const grid = (lines: (holder: Seat) => string[], draw: (seat: Seat, demand: Demand, copyOf?: Seat) => string) => {
+		it.each(SEATS)('with a demand, the stand-in and the partner each read their seat (seat %i)', (seat) => {
+			const holder = seat === SEAT.other ? SEAT.other : SEAT.standIn;
+			const t = draw(seat, true, seat === holder ? undefined : holder);
+			for (const line of lines(holder)) expect(t, NAME[seat]).toContain(line);
+		});
+		it.each(SEATS)('with no demand, each seat reads its own; a copy is the first to act (seat %i)', (seat) => {
+			const holder = seat === SEAT.other ? SEAT.other : SEAT.preparer;
+			const t = draw(seat, false, seat === holder ? undefined : holder);
+			for (const line of lines(holder)) expect(t, NAME[seat]).toContain(line);
+		});
 	};
 
 	describe('Secrets We Keep', () => {
-		grid(KEEP_YOU, KEEP_SIDES, (seat, demand, copyOf) => keep(seat, demand, copyOf));
+		grid(keepLines, (seat, demand, copyOf) => keep(seat, demand, copyOf));
 
 		it('has the stand-in who is also the partner read the two sides once their own seat has kept its secret', () => {
 			const both = { performSteps: SEAT.other } as const;
 			const t = keep(SEAT.other, both, undefined, [SEAT.other]);
-			for (const line of KEEP_SIDES) expect(t).toContain(line);
-			expect(t).toContain(`You hold ${NAME[SEAT.preparer]}'s side of this meeting`);
+			for (const line of keepLines(SEAT.standIn)) expect(t).toContain(line);
 		});
 	});
 
 	describe('Things We Share', () => {
-		grid(SHARE_YOU, SHARE_SIDES, (seat, demand, copyOf) => share(seat, demand, copyOf));
+		// Once a seat has picked there is no one left to pick from, so no name and no "?".
+		it.each([
+			['the preparer', SEAT.preparer, false, SEAT.preparer],
+			['the partner', SEAT.other, false, SEAT.other],
+		] as const)('drops whose assets once %s has picked', (_, seat, demand, submitted) => {
+			const t = share(seat, demand, undefined, [submitted]);
+			expect(t).toContain("Picks are revealed once both players have submitted. You've submitted your pick.");
+			expect(t).not.toContain('Pick one option');
+			expect(t).not.toContain('?');
+		});
+
+		it('names the other seat for a stand-in holding both, with one picked and one open', () => {
+			const t = share(SEAT.other, { performSteps: SEAT.other }, undefined, [SEAT.preparer]);
+			expect(t).toContain(`Pick one option for ${NAME[SEAT.preparer]}'s assets.`);
+			expect(t).not.toContain("You've submitted your pick.");
+		});
+
+		grid(shareLines, (seat, demand, copyOf) => share(seat, demand, copyOf));
 
 		it('has the stand-in who is also the partner read the two sides once their own seat has chosen', () => {
 			const both = { performSteps: SEAT.other } as const;
+			// They now pick for the preparer from the partner's assets, which are their own.
 			const t = share(SEAT.other, both, undefined, [SEAT.other]);
-			for (const line of SHARE_SIDES) expect(t).toContain(line);
+			expect(t).toContain('Pick one option for your assets.');
+			expect(t).toContain(`None of your assets has a secret ${NAME[SEAT.preparer]} can't already read.`);
 		});
 	});
 });
@@ -1375,7 +1419,10 @@ describe('Liaise, Things We Share: the stand-in\'s "Look at partner\'s secrets" 
 					initialChoice: 'look_at_secret',
 					initialReadsAll: opts.readsAll ?? null,
 				},
-				context: new Map([[SECRET_COUNTS_KEY, { known: (id: number) => known[id] ?? 0 }]]),
+				context: new Map<symbol, unknown>([
+					[SECRET_COUNTS_KEY, { known: (id: number) => known[id] ?? 0 }],
+					...screenOf(ctx.currentPlayerID),
+				]),
 			}).body,
 		);
 	};
@@ -1410,8 +1457,7 @@ describe('Liaise, Things We Share: the stand-in\'s "Look at partner\'s secrets" 
 	it("names the empty state by existence: the partner's assets hold no secret", () => {
 		const bare = assets.map((a) => ({ ...a, secret_count: 0 }));
 		const t = picker(SEAT.standIn, standInReads, { assets: bare });
-		expect(t).toContain(`${NAME[KIT]} has no assets with secrets.`);
-		expect(t).not.toContain("can't already read");
+		expect(t).toContain(`None of ${NAME[KIT]}'s assets has a secret ${NAME[SEAT.preparer]} can't already read.`);
 	});
 
 	it("keeps the preparer's own picker filtered by what the preparer reads, and unmarked", () => {
@@ -1421,7 +1467,7 @@ describe('Liaise, Things We Share: the stand-in\'s "Look at partner\'s secrets" 
 		expect(t).not.toContain('Lord Vane');
 		expect(t).not.toContain('already reads every secret');
 		const none = picker(SEAT.preparer, { [VANE]: 1, [ORR]: 2 }, { demand: false });
-		expect(none).toContain("Your partner has no assets with secrets you can't already read.");
+		expect(none).toContain(`None of ${NAME[KIT]}'s assets has a secret you can't already read.`);
 	});
 
 	it("keeps the partner's picker for their own seat filtered by what the partner reads", () => {
@@ -1429,7 +1475,7 @@ describe('Liaise, Things We Share: the stand-in\'s "Look at partner\'s secrets" 
 		expect(picker(SEAT.other, {}, { demand: false })).toContain('Dame Orr');
 		const read = picker(SEAT.other, { 6: 1 }, { demand: false });
 		expect(read).not.toContain('Dame Orr');
-		expect(read).toContain("Your partner has no assets with secrets you can't already read.");
+		expect(read).toContain(`None of ${NAME[SEAT.preparer]}'s assets has a secret you can't already read.`);
 		expect(read).not.toContain('already reads every secret');
 	});
 });
@@ -1507,5 +1553,349 @@ describe("Seek Answers, reveal: the stand-in's list marks what the preparer alre
 		const t = list(SEAT.preparer, {}, { copyOf: SEAT.standIn, readsAll: [VANE] });
 		expect(t).toContain('Lord Vane');
 		expect(t).not.toContain('already reads every secret');
+	});
+});
+
+// Design principle 10 on the steps a demand can split: one version of each sentence, read from the
+// three seats it has to be true for. "Watching" is the preparer's copy of the stand-in's screen,
+// which reads the names as the stand-in's own screen does.
+describe('step sentences, from the preparer, the stand-in and the preparer watching', () => {
+	const P = NAME[SEAT.preparer];
+	type Where = { seat: Seat; demand: boolean; copyOf?: Seat };
+	const SEATED: Record<'own' | 'standIn' | 'watching', Where> = {
+		own: { seat: SEAT.preparer, demand: false },
+		standIn: { seat: SEAT.standIn, demand: true },
+		watching: { seat: SEAT.preparer, demand: true, copyOf: SEAT.standIn },
+	};
+	const kit = SEAT.other;
+
+	const riposte = ({ seat, demand, copyOf }: Where) =>
+		panel(
+			ExchangeCourtiersPanel,
+			'exchange_courtiers',
+			{
+				exchange_courtiers: { fair_trade_asset_id: 6, fair_trade_accepted: false, riposte_allowed: true },
+				top: { choice_submitted: true },
+				choice_submitted: true,
+			},
+			seat,
+			{ demand, copyOf, ...made('mar') },
+			{ target_player_id: kit, target_asset_id: 5 },
+		);
+	const addendum = ({ seat, demand, copyOf }: Where) =>
+		panel(
+			ProposeDecreePanel,
+			'propose_decree',
+			{
+				propose_decree: {
+					signatory_id: SEAT.preparer,
+					signatory_player_ids: [SEAT.preparer, kit],
+					debate_started: true,
+					outcome: 'make',
+				},
+			},
+			seat,
+			{ demand, copyOf, ...made('make') },
+		);
+	const spMar =
+		(option: 'break_self' | 'give_peer', extra: Record<string, unknown> = {}) =>
+		(where: Where) =>
+			panel(
+				SpreadPropagandaPanel,
+				'spread_propaganda',
+				{ spread_propaganda: { pre_roll_done: true }, make_mar_choices: [{ option }], choice_submitted: true },
+				where.seat,
+				{ demand: where.demand, copyOf: where.copyOf, ...made('mar'), ...extra },
+			);
+
+	it.each([
+		['the riposte', riposte, (whose: string) => `takes ${whose} Dame Orr.`],
+		['the rider', addendum, () => "Add a rider to the final law's text."],
+		['break an asset', spMar('break_self'), (whose: string) => `Break one of ${whose} own assets.`],
+		['give up a peer', spMar('give_peer'), (whose: string) => `A peer leaves ${whose} retinue.`],
+	])('says %s one way', (_, step, line) => {
+		expect(step(SEATED.own)).toContain(line('your'));
+		expect(step(SEATED.standIn)).toContain(line(`${P}'s`));
+		expect(step(SEATED.watching)).toContain(line(`${P}'s`));
+	});
+
+	it('says who signs the rider, beside the field', () => {
+		expect(addendum(SEATED.own)).toContain('Signed by you');
+		expect(addendum(SEATED.standIn)).toContain(`Signed by ${P}`);
+		expect(addendum(SEATED.watching)).toContain(`Signed by ${P}`);
+	});
+
+	// On a mar the rumor's author is the target player, hiding their OWN source.
+	it('names a counter-rumor\'s author as the source, and says "you" to them', () => {
+		const hide = (seat: Seat, copyOf?: Seat) =>
+			panel(
+				SpreadRumorsPanel,
+				'spread_rumors',
+				{
+					spread_rumors: { pre_roll_done: true, rumor_text: 'x', counter_rumor_text: 'y' },
+					make_mar_choices: [{ option: 'hide_source' }],
+					choice_submitted: true,
+				},
+				seat,
+				{ demand: false, copyOf, ...made('mar') },
+				{ target_asset_id: 5 },
+			);
+		expect(hide(kit)).toContain('One of your assets will hide the Secret that you spread the rumor.');
+		expect(hide(kit)).toContain('Only you can read it.');
+		expect(hide(SEAT.preparer)).toContain(
+			`One of ${NAME[kit]}'s assets will hide the Secret that ${NAME[kit]} spread the rumor.`,
+		);
+	});
+
+	// A stand-in's screen used to say who they were acting for, or why. The who-line and the
+	// finished demand line say it now.
+	it('never says who acts in whose place, on any seat of the steps that did', () => {
+		const liaise = (component: Component<any>, phase: string, seat: Seat, copyOf?: Seat) => {
+			const plan = {
+				id: PLAN_ID,
+				plan_type: 'clandestinely_liaise',
+				status: 'resolving',
+				preparer_id: SEAT.preparer,
+				resolution_data: JSON.stringify({ liaise: { partner_id: kit, phase } }),
+			};
+			const ctx = ctxFor(plan, seat, { demand: true, copyOf });
+			const seats = liaiseSeats(ctx, plan as never, clStateOf(plan as never));
+			return textOf(
+				render(component, { context: screenOf(ctx.currentPlayerID), props: { ctx, plan: plan as never, seats } }).body,
+			);
+		};
+		const rumorHide = (seat: Seat, copyOf?: Seat) =>
+			panel(
+				SpreadRumorsPanel,
+				'spread_rumors',
+				{
+					spread_rumors: { pre_roll_done: true, rumor_text: 'x' },
+					make_mar_choices: [{ option: 'hide_source' }],
+					choice_submitted: true,
+				},
+				seat,
+				{ demand: true, copyOf, ...made('make') },
+				{ target_asset_id: 5 },
+			);
+		const steps = (seat: Seat, copyOf?: Seat) => [
+			liaise(TogetherAtLast, 'together_at_last', seat, copyOf),
+			liaise(SecretsWeKeep, 'secrets_we_keep', seat, copyOf),
+			liaise(ThingsWeShare, 'things_we_share', seat, copyOf),
+			rumorHide(seat, copyOf),
+			riposte({ seat, demand: true, copyOf }),
+		];
+		// Each seat's own screen, which is where a step's non-actor lines are drawn, and the copy of
+		// the stand-in's. The who-line and the finished demand line are not in a step's own markup.
+		for (const seat of SEATS) {
+			const screens = [...steps(seat), ...(seat === SEAT.standIn ? [] : steps(seat, SEAT.standIn))];
+			for (const t of screens) expect(t, NAME[seat]).not.toMatch(/Make Demands winner|side of this meeting/);
+		}
+	});
+
+	// Each rewritten sentence, from the seats it differs for.
+	const R = NAME[SEAT.preparer];
+	const K = NAME[kit];
+	const liaiseStep = (
+		component: Component<any>,
+		liaise: Record<string, unknown>,
+		seat: Seat,
+		demand: boolean,
+	): string => {
+		const plan = {
+			id: PLAN_ID,
+			plan_type: 'clandestinely_liaise',
+			status: 'resolving',
+			preparer_id: SEAT.preparer,
+			preparation_notes: 'x',
+			resolution_data: JSON.stringify({ liaise: { partner_id: kit, ...liaise } }),
+		};
+		const ctx = ctxFor(plan, seat, { demand });
+		const seats = liaiseSeats(ctx, plan as never, clStateOf(plan as never));
+		return render(component, { context: screenOf(ctx.currentPlayerID), props: { ctx, plan: plan as never, seats } })
+			.body;
+	};
+	const together = (seat: Seat, demand: boolean) =>
+		textOf(liaiseStep(TogetherAtLast, { phase: 'together_at_last' }, seat, demand));
+	const parting = (seat: Seat, demand: boolean) =>
+		textOf(liaiseStep(WhenWillISeeYouAgain, { phase: 'when_will_i', redelay_reveal_id: 3 }, seat, demand));
+	const secrets = (seat: Seat, demand: boolean, kept: number[] = []) =>
+		liaiseStep(
+			SecretsWeKeep,
+			{ phase: 'secrets_we_keep', kept_secrets: kept.map((player_id) => ({ player_id })) },
+			seat,
+			demand,
+		);
+	const ask = (seek: Record<string, unknown>, seat: Seat, winners: { performSteps?: Seat } | boolean) =>
+		panel(
+			SeekAnswersPanel,
+			'seek_answers',
+			{
+				seek_answers: { pre_roll_done: true, ...seek },
+				make_mar_choices: [{ option: 'ask_question' }],
+				choice_submitted: true,
+			},
+			seat,
+			{ demand: winners, ...made('make') },
+		);
+	const rumor = (
+		resolution: Record<string, unknown>,
+		outcome: 'make' | 'mar',
+		seat: Seat,
+		demand: boolean,
+		copyOf?: Seat,
+	) =>
+		panelHTML(
+			SpreadRumorsPanel,
+			'spread_rumors',
+			{ spread_rumors: { pre_roll_done: true, rumor_text: 'x', counter_rumor_text: 'y' }, ...resolution },
+			seat,
+			{ demand, copyOf, ...made(outcome) },
+			{ target_asset_id: 5 },
+		);
+	// HostPendingMar is drawn directly: it takes its own props, not the panel's context.
+	const hostMar = (picked: 'break_self' | 'disagreement', seat: Seat) => {
+		hostMarDraft.begin(PLAN_ID, SEAT.keeper, null);
+		hostMarDraft.picked = picked;
+		const t = textOf(
+			render(HostPendingMar, {
+				context: screenOf(seat),
+				props: {
+					plan: { id: PLAN_ID, preparer_id: SEAT.preparer } as never,
+					players: PLAYERS as never,
+					assets: [],
+					unchosenHostMars: [SEAT.keeper],
+					breakRefusal: null,
+					blockedByOtherRoll: false,
+					activeRollerID: null,
+					onPlansChanged: () => {},
+				},
+			}).body,
+		);
+		hostMarDraft.picked = null;
+		return t;
+	};
+
+	it.each([
+		['the liaison to advance', () => together(SEAT.preparer, false), 'When both sides are ready, advance the liaison.'],
+		[
+			'the liaison to advance, stand-in',
+			() => together(SEAT.standIn, true),
+			'When both sides are ready, advance the liaison.',
+		],
+		['who will advance', () => together(kit, false), `Once both sides are ready, ${R} will advance the liaison.`],
+		[
+			'who will advance, demanded',
+			() => together(kit, true),
+			`Once both sides are ready, ${NAME[SEAT.standIn]} will advance`,
+		],
+		['the parting resolves', () => parting(SEAT.preparer, false), 'resolves as soon as both sides have revealed.'],
+		[
+			'the parting resolves, stand-in',
+			() => parting(SEAT.standIn, true),
+			'resolves as soon as both sides have revealed.',
+		],
+		['a kept secret', () => textOf(secrets(SEAT.preparer, false, [SEAT.preparer])), "You've committed a secret."],
+		[
+			'a kept secret, stand-in',
+			() => textOf(secrets(SEAT.standIn, true, [SEAT.preparer])),
+			"You've committed a secret.",
+		],
+		['the question label', () => ask({ current_ask_vetoed_target_id: kit }, SEAT.preparer, false), `Question for ${K}`],
+		[
+			'the question label, stand-in',
+			() => ask({ current_ask_vetoed_target_id: kit }, SEAT.standIn, true),
+			`Question for ${K}`,
+		],
+		[
+			'the pending question',
+			() => ask({ pending_question: { target_id: kit, question: 'q', vetoable: false } }, SEAT.preparer, false),
+			`The question for ${K}, to answer:`,
+		],
+		[
+			'the pending question, stand-in',
+			() => ask({ pending_question: { target_id: kit, question: 'q', vetoable: false } }, SEAT.standIn, true),
+			`The question for ${K}, to answer:`,
+		],
+		// A stand-in who is also the one asked reads a name: "ask them another" is not about "you".
+		[
+			'a veto by the stand-in',
+			() => ask({ current_ask_vetoed_target_id: kit }, kit, { performSteps: kit }),
+			`vetoed by ${K} — ask them another`,
+		],
+		[
+			'a host with nothing to break',
+			() => hostMar('break_self', SEAT.preparer),
+			'Your main character has nothing left to break.',
+		],
+		[
+			'a host with nothing to break, stand-in',
+			() => hostMar('break_self', SEAT.standIn),
+			`${R}'s main character has nothing left to break.`,
+		],
+		[
+			'a host with no peers',
+			() => hostMar('disagreement', SEAT.preparer),
+			'Your retinue has no peers to set in the center.',
+		],
+		[
+			'a host with no peers, stand-in',
+			() => hostMar('disagreement', SEAT.standIn),
+			`${R}'s retinue has no peers to set in the center.`,
+		],
+		[
+			'a preparer with nothing to break',
+			() => spMar('break_self', { assets: [] })(SEATED.own),
+			'Your assets have nothing left to break.',
+		],
+		[
+			'a preparer with nothing to break, stand-in',
+			() => spMar('break_self', { assets: [] })(SEATED.standIn),
+			`${R}'s assets have nothing left to break.`,
+		],
+	])('says %s', (_, draw, line) => {
+		expect(draw()).toContain(line);
+	});
+
+	it('labels the box "Question" while nobody is picked, on every seat that asks', () => {
+		for (const [seat, demand] of [
+			[SEAT.preparer, false],
+			[SEAT.standIn, true],
+		] as const) {
+			const html = panelHTML(
+				SeekAnswersPanel,
+				'seek_answers',
+				{
+					seek_answers: { pre_roll_done: true },
+					make_mar_choices: [{ option: 'ask_question' }],
+					choice_submitted: true,
+				},
+				seat,
+				{ demand, ...made('make') },
+			).replace(/<!--.*?-->/g, '');
+			expect(html).toMatch(/<span>\s*Question\s*<\/span>\s*<textarea/);
+		}
+	});
+
+	it('asks what happened at the meeting, on every seat that writes it', () => {
+		for (const html of [secrets(SEAT.preparer, false), secrets(SEAT.standIn, true)]) {
+			expect(html).toContain('placeholder="What happened at the meeting? Write it as you would on the underside."');
+		}
+	});
+
+	it('names the counter-rumor\'s author, "your" only to them', () => {
+		const pick = (seat: Seat) => textOf(rumor({}, 'mar', seat, false));
+		expect(pick(kit)).toContain('the subject of your counter-rumor.');
+		expect(pick(SEAT.preparer)).toContain(`the subject of ${K}'s counter-rumor.`);
+	});
+
+	it("names whose assets the hide option's stepper is about, to a screen reader too", () => {
+		expect(rumor({}, 'make', SEAT.preparer, false)).toMatch(/aria-label="[^"]*one of your assets/);
+		expect(rumor({}, 'make', SEAT.standIn, true)).toMatch(new RegExp(`aria-label="[^"]*one of ${R}'s assets`));
+	});
+
+	it('tells a player who is not acting that the character stays unnamed', () => {
+		const after = { make_mar_choices: [{ option: 'hide_source' }], choice_submitted: true };
+		expect(textOf(rumor(after, 'make', SEAT.keeper, false))).toContain(`${R}'s character stays unnamed at court`);
+		expect(textOf(rumor(after, 'make', SEAT.preparer, false))).not.toContain('stays unnamed at court');
 	});
 });

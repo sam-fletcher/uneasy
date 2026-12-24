@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { screenOf } from './standInFixture';
 import { render } from 'svelte/server';
 import { pieceIn } from './pieceTestKit';
 import ExchangeCourtiersPanel from './ExchangeCourtiersPanel.svelte';
@@ -86,8 +87,10 @@ function renderFor(
 		prepDraft: null,
 		emitPrepDraft: () => {},
 	} as PlanContext;
+	const drawn = copyContext(ctx, extra.copyOf ?? null);
 	return render(ExchangeCourtiersPanel, {
-		props: { ctx: copyContext(ctx, extra.copyOf ?? null), plan: plan as never, mode: 'resolve' },
+		context: screenOf(drawn.currentPlayerID),
+		props: { ctx: drawn, plan: plan as never, mode: 'resolve' },
 	}).body;
 }
 
@@ -217,10 +220,10 @@ describe('commit marker', () => {
 					: a,
 			);
 			const t = text(renderFor(PREPARER, riposte, 'mar', withNotes, MARKED));
-			expect(t).toContain('You may break it first');
+			expect(t).toContain('Break it first, or surrender it intact.');
 			expect(t).toContain('Either choice is the last step');
 			expect(text(renderFor(BYSTANDER, riposte, 'mar', withNotes, { ...MARKED, copyOf: PREPARER }))).toContain(
-				'You may break it first',
+				'Break it first, or surrender it intact.',
 			);
 		});
 	});
@@ -244,7 +247,7 @@ describe('riposte: breaking the requested peer first', () => {
 		expect(t).not.toContain('can only be surrendered intact');
 		// The sentence after the peer's name keeps its space (a block body's leading
 		// space is trimmed, which once glued the two together).
-		expect(t).toContain('Dame Orr. You may break it first');
+		expect(t).toContain('Dame Orr. Break it first');
 	});
 
 	it('does not offer its last intact note, and says why', () => {
@@ -291,16 +294,15 @@ describe('riposte: breaking the requested peer first', () => {
 
 		it('may break it first while it has a second note', () => {
 			const t = asWinner([note(1), note(2)]);
-			expect(t).toContain(
-				"ravi's Dame Orr. As the Make Demands winner you decide whether to break it first or surrender it intact.",
-			);
+			expect(t).toContain("ravi's Dame Orr. Break it first, or surrender it intact.");
 			expect(t).toContain('Break, then surrender');
 			expect(t).toContain('Surrender intact');
 		});
 
 		it("can only surrender it when its last note would be torn, and is told so in the winner's words", () => {
 			const t = asWinner([note(1)]);
-			expect(t).toContain("ravi's Dame Orr. As the Make Demands winner you surrender it.");
+			expect(t).toContain("ravi's Dame Orr.");
+			expect(t).not.toContain('Break it first');
 			expect(t).toContain('Dame Orr has one marginalia left');
 			expect(t).not.toContain('Break, then surrender');
 			expect(t).toContain('Surrender intact');

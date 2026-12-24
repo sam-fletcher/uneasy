@@ -32,7 +32,6 @@
 
 	const assets = $derived(ctx.assets);
 	const players = $derived(ctx.players);
-	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
 	// The demand hand. A make moves the targeted peer to the keeper whichever option is picked, so it
@@ -82,6 +81,7 @@
 	busy={choicesBusy}
 	single
 	{demand}
+	slots={{ players, ids: { preparer: plan.preparer_id } }}
 	disabledKeys={scene.disabledChoiceKeys}
 	lockReason={scene.choiceLockReason}
 	onToggle={selectChoice}
@@ -93,17 +93,14 @@
 	{#snippet header()}
 		{#if outcome === 'make'}
 			<p class="choices-note">
-				{#if scene.isPreparer}You{:else}<PlayerName {players} id={plan.preparer_id} />{/if} beat the difficulty{#if scene.choiceMargin != null}{' '}by
+				<PlayerName {players} id={plan.preparer_id} reader start /> beat the difficulty{#if scene.choiceMargin != null}{' '}by
 					{scene.choiceMargin}{/if} — the targeted peer (<AssetName {assets} id={plan.target_asset_id} />) will be
-				transferred to {#if scene.peerGoesTo === currentPlayerID}you{:else}<PlayerName
-						{players}
-						id={scene.peerGoesTo}
-					/>{/if}.
+				transferred to <PlayerName {players} id={scene.peerGoesTo} reader />.
 			</p>
 		{:else}
 			<p class="choices-note">
-				<PlayerName {players} id={plan.preparer_id} />'s plan was marred{#if scene.choiceMargin != null}{' '}by {scene.choiceMargin}{/if}{#if scene.choiceActor}{' '}—
-					choose how you respond.{:else}.{/if}
+				<PlayerName {players} id={plan.preparer_id} reader possessive start /> plan was marred{#if scene.choiceMargin != null}{' '}by
+					{scene.choiceMargin}{/if}{#if scene.choiceActor}{' '}— choose how you respond.{:else}.{/if}
 			</p>
 		{/if}
 	{/snippet}

@@ -41,34 +41,29 @@ export const MAR_OPTS = [
 	{ key: 'break_self', label: 'Break yourself', desc: '— Tear a marginalia on your main character.' },
 ];
 
-// The Mar list as a Make Demands perform-steps winner reads it. The list is
-// printed in the second person to the host (book p.61), and the winner answers it
-// FOR the host, so "you" would name the wrong person. Same keys and order as
-// MAR_OPTS; the host's own card keeps MAR_OPTS.
-//
-// `hostName` is the host's name for plain text, or `HOST_SLOT` for text a panel draws
-// with <SlotText>, so the name takes the host's colour (it can't go inside a string).
+// The Mar list as the host's own card reads it (MAR_OPTS is the guests'). The list is printed in
+// the second person to the host (book p.61), but whoever answers it may be a Make Demands stand-in,
+// so every claim on the host names them (design principle 10). Drawn with <SlotText reader>: the
+// name reads "you" or "your" to the host. Same keys and order as MAR_OPTS.
 export { HOST_SLOT };
-export function standInMarOpts(hostName: string): typeof MAR_OPTS {
-	return [
-		{
-			key: 'rumor_about_you',
-			label: `A rumor spreads about ${hostName}`,
-			desc: `— Create a rumor targeting ${hostName}'s main character.`,
-		},
-		{
-			key: 'disagreement',
-			label: 'A peer considers leaving',
-			desc: `— They're available for anyone to take. If not taken, they'll rejoin ${hostName}, broken.`,
-		},
-		{ key: 'accept_duels', label: `${hostName} must accept all duels`, desc: 'during the festivity.' },
-		{
-			key: 'break_self',
-			label: `${hostName} breaks themselves`,
-			desc: `— Tear a marginalia on ${hostName}'s main character.`,
-		},
-	];
-}
+export const HOST_MAR_OPTS: typeof MAR_OPTS = [
+	{
+		key: 'rumor_about_you',
+		label: 'A rumor spreads about {host}',
+		desc: "— Create a rumor targeting {host's} main character.",
+	},
+	{
+		key: 'disagreement',
+		label: 'A peer considers leaving',
+		desc: "— They're available for anyone to take. If not taken, they'll rejoin {host}, broken.",
+	},
+	{ key: 'accept_duels', label: '{Host} must accept all duels', desc: 'during the festivity.' },
+	{
+		key: 'break_self',
+		label: "Break {host's} main character",
+		desc: "— Tear a marginalia on {host's} main character.",
+	},
+];
 
 // Third-person past-tense phrases for the scorecard ("The Talk of the Event"),
 // where the MAKE_OPTS/MAR_OPTS labels (second person) read awkwardly.

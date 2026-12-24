@@ -46,7 +46,7 @@
 	async function submitEnact(p: Plan) {
 		if (enactBusy) return;
 		if (scene.isMakeEnact && (!resourceName.value.trim() || !resourceMarginalia.value.trim())) {
-			reportFor()(`Name the resource ${scene.isPreparer ? 'your' : 'the'} decree creates, with one marginalia.`);
+			reportFor()('Name the resource the decree creates, with one marginalia.');
 			return;
 		}
 		enactBusy = true;
@@ -75,7 +75,7 @@
 		<p class="ft-prompt">
 			{#if scene.isMakeEnact}
 				The law above takes effect. Name the resource it creates for
-				{#if scene.recipientID === currentPlayerID}you{:else}<PlayerName {players} id={scene.recipientID} />{/if}.
+				<PlayerName {players} id={scene.recipientID} reader />.
 			{:else}
 				The law above takes effect (no resource on a mar).
 			{/if}

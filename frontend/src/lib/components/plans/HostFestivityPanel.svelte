@@ -62,6 +62,8 @@
 
 	import { viewerOf, type PlanPanelProps } from './types';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import AsPlayer from './shared/AsPlayer.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
@@ -157,7 +159,6 @@
 		const stepActor = plan != null && id != null && id === resolutionActorID(plan, plans);
 		const blocked = activeRollerID != null && activeRollerID !== id;
 		return {
-			isHost: plan != null && id === plan.preparer_id,
 			/** The viewer's own controls, not a watcher's copy of someone's: what they type is saved. */
 			live: own || !ctx.copy,
 			/** The introduced peer goes to someone other than `id`, the player these moves are worked
@@ -274,7 +275,6 @@
 			{fest}
 			{players}
 			{assets}
-			amHost={m.isHost}
 			peerForOther={m.peerForOther}
 			saveTyped={m.live}
 			blockedByOtherRoll={m.blocked}
@@ -287,7 +287,6 @@
 			plan={plan!}
 			{players}
 			{assets}
-			amHost={m.isHost}
 			saveTyped={m.live}
 			blockedByOtherRoll={m.blocked}
 			{activeRollerID}
@@ -315,7 +314,7 @@
 		<EndsNote text="This is the last step: Host Festivity resolves when you end the event." />
 		{#if hostMakesLeft > 0}
 			<p class="choices-note muted">
-				Ending now forfeits {amHost ? 'your' : "the host's"}
+				Ending now forfeits <PlayerName {players} id={plan!.preparer_id} reader possessive />
 				{hostMakesLeft} unclaimed {hostMakesLeft === 1 ? 'Make' : 'Makes'}.
 			</p>
 		{/if}
@@ -402,7 +401,10 @@
 				<!-- The global centring rule reads .own-moves (shared/actionButton.css): rename both. -->
 				<div data-watching="off" class="own-moves">
 					<StepHeading heading={ownHeading} />
-					{#if ownMoves}{@render movesBlock(ownMoves)}{/if}
+					{#if ownMoves}
+						<!-- Drawn as the viewer, not as the player the copy is of (AsPlayer). -->
+						<AsPlayer playerID={viewerID}>{@render movesBlock(ownMoves)}</AsPlayer>
+					{/if}
 				</div>
 			{/if}
 		</div>

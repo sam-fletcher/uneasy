@@ -66,14 +66,14 @@
 	<p class="choices-note">{scene.aqRemaining} remaining.</p>
 	{#if pendingQuestion != null}
 		<p class="choices-note">
-			{canSubflow ? 'Your' : 'The'} question for <PlayerName {players} id={pendingQuestion.target_id} />,
+			The question for <PlayerName {players} id={pendingQuestion.target_id} reader />,
 			{pendingQuestion.vetoable ? 'to answer or veto' : 'to answer'}:
 		</p>
 		<p class="q-quote"><Quote text={pendingQuestion.question} /></p>
 	{:else}
 		{#if askVetoedTargetID != null}
 			<p class="choices-note muted">
-				{canSubflow ? 'Your' : 'The'} last question was vetoed by
+				The last question was vetoed by
 				<PlayerName {players} id={askVetoedTargetID} /> — ask them another (it can't be vetoed).
 			</p>
 		{/if}
@@ -85,7 +85,10 @@
 			theirs={!canSubflow}
 		/>
 		<label class="form-label">
-			Your question
+			<!-- Named, never "your": the question is asked under the preparer's name (design principle 10). -->
+			<span>
+				{#if aqTargetID != null}Question for <PlayerName {players} id={aqTargetID} reader />{:else}Question{/if}
+			</span>
 			<textarea
 				rows={2}
 				bind:value={drafts.aqQuestion}

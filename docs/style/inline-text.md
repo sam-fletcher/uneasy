@@ -37,7 +37,7 @@ The log is the same table: `renderLogBody` emits the components' classes (`.play
 | Inside a player chip (`PlayerChips`) | Keeps the player's colour: the chip is the player, and its border shows the pick | n/a |
 | Inside a greyed-out control (a disabled button, or a chip that can't be picked: `.unavailable`) | Faint, with everything else in it, a player chip's shape included | Faint |
 | Read-only mirror of someone else's step (its chips are `disabled` for the browser, but not `.unavailable`) | As above for where it sits, under the copy's fade (below): a player chip's name and shape keep their hue | As above |
-| Your own name | In your colour like anyone's. "You" and "your" stay plain words (except the bright-gold "Your move") | n/a |
+| Your own name | In your colour like anyone's, except where it states a fact: there it reads "you" or "your" in the plain text colour (below). "Your move" keeps its bright gold | n/a |
 | A set piece's peers (`<AssetName setPiece>`) | n/a | Italic, deep gold, 18px: the one place an asset takes a colour of its own, because the game is staging the moment two named pieces meet |
 | An asset's own card or sheet title | n/a | Upright: the card is the thing, not a mention of it. A peek's title is in `--font-display`, centred between its marks |
 | An `<input>` value or `<option>` text | Plain: phone browsers don't reliably style them | Plain |
@@ -50,6 +50,22 @@ no caller passes anything down. The faint rule for a chip that can't be picked i
 `.unavailable` class (`PlayerChips` sets it from `isDisabled`), never on bare `:disabled`, which a
 read-only mirror's chips also have. A chip lays its children out as flex items with a gap, so a label that mixes words, a name and an asset goes in one `<span>`, or each piece gets the gap. Neither a name nor an asset shows a player colour on a selection:
 a pick is the control's own bright gold, never a player's colour.
+
+**A fact's name reads "you" to the player it names** (design principle 10, owner, 2026-12-19). In a step, a
+sentence that says whose something is names the player: `<PlayerName {players} id={id} reader />`, which reads
+"you" on that player's own screen, `possessive` ("ravi's" or "your") and `start` (a capital) as the sentence
+needs. "You" is a plain word, in the text's colour and never the player's own
+([Colour](../decisions/screen-anatomy/colour.md)).
+
+- **The reader is the player the screen is drawn as** (`screenPlayerContext.ts`), so a watcher's copy reads as
+  the actor's screen does. A part of the viewer's own drawn below a copy is wrapped in `AsPlayer`. With no plan
+  root above it, the name is drawn plain.
+- **It is opt-in.** Records, finished lines, chips, the who-line, chat and the log never pass it.
+- **Write the sentence so no verb changes with the name**: "ravi insists you take a Mar", "None of your assets
+  can bear the secret", never "you has" or "you takes". A name whose verb would change stays plain.
+- **In a string**, `<SlotText reader>` does the same for `{p12}` and named slots, with `{preparer's}` for the
+  possessive and a capital (`{Preparer}`) at a sentence start; `plainSlots` with `readerID` gives the matching
+  `aria-label`.
 
 **A name that opens its peek** (DECISIONS "Asset peeks", owner, 2026-12-11). An asset's name in
 text can be pressed to read its card without leaving the screen, and typed text stays where it is.

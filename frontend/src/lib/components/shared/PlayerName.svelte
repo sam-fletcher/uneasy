@@ -19,15 +19,24 @@
       <PlayerName player={null} name="Unknown" />  nobody you can see: grey,
                                               upright, never a shape
 
-  `name` overrides the text (a stand-in's label, "Unknown"). "you" and "your"
-  are plain words and aren't wrapped in this; the possessive 's stays outside
-  too, so only the name itself is coloured.
+  `name` overrides the text (a stand-in's label, "Unknown").
+
+  A fact about whose something is (design principle 10) opts in with `reader`:
+  the name then reads "you" to the player it names, in the plain text colour,
+  never their own. `possessive` adds the 's (outside the colour), or reads
+  "your"; `start` capitalises "You" or "Your" at the start of a sentence. The
+  reader is the player the screen is drawn as (screenPlayerContext.ts), so a
+  watcher's copy reads as the actor's screen does; with no plan root above, the
+  name is drawn plain. Records, chips, the who-line, chat and the log don't opt
+  in, so they never say "you". Write the sentence so no verb changes with the
+  name: "{name} insists {name} take a Mar", not "takes".
 -->
 <script lang="ts">
 	import '#lib/components/shared/inlineText.css';
 	import type { Player } from '#lib/api/index.js';
 	import { playerColor } from '#lib/playerColor.js';
 	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
+	import { useScreenPlayer } from '#lib/screenPlayerContext.js';
 
 	type Who = Pick<Player, 'id' | 'display_name' | 'token_color' | 'seat_order'>;
 
@@ -44,9 +53,28 @@
 		fixed?: boolean;
 		/** Shape size, when labelled. */
 		size?: number;
+		/** This name is a fact: it reads "you" to the player it names. */
+		reader?: boolean;
+		/** "ravi's", or "your". */
+		possessive?: boolean;
+		/** Sentence start: "You", "Your". A name is drawn as typed. */
+		start?: boolean;
 	}
 
-	const { player, players, id, name, label = false, fixed = false, size = 12 }: Props = $props();
+	const {
+		player,
+		players,
+		id,
+		name,
+		label = false,
+		fixed = false,
+		size = 12,
+		reader = false,
+		possessive = false,
+		start = false,
+	}: Props = $props();
+
+	const screenPlayer = useScreenPlayer();
 
 	const who = $derived<Who | null>(
 		player !== undefined ? player : id != null && players ? (players.find((p) => p.id === id) ?? null) : null,
@@ -54,11 +82,13 @@
 	const text = $derived(name ?? who?.display_name ?? '?');
 	// Only a resolved player has a colour; anyone else falls to the CSS grey.
 	const color = $derived(who ? playerColor(who) : undefined);
+	const you = $derived(reader && who != null && who.id === screenPlayer?.());
+	const youWord = $derived(possessive ? (start ? 'Your' : 'your') : start ? 'You' : 'you');
 </script>
 
-<span
-	class={['player-name', label && who && 'labelled', fixed && 'fixed', !who && 'unknown']}
-	style:--player-name-color={color}
->
-	{#if label && who}<PlayerShape player={who} {size} /><span class="player-name-text">{text}</span>{:else}{text}{/if}
-</span>
+{#if you}{youWord}{:else}<span
+		class={['player-name', label && who && 'labelled', fixed && 'fixed', !who && 'unknown']}
+		style:--player-name-color={color}
+	>
+		{#if label && who}<PlayerShape player={who} {size} /><span class="player-name-text">{text}</span>{:else}{text}{/if}
+	</span>{possessive ? "'s" : ''}{/if}

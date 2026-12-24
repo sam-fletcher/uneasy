@@ -35,10 +35,6 @@
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
 	const canSubflow = $derived(scene.amChoiceActor);
-	// The resources are the preparer's. A Make Demands stand-in breaks them but is not "you":
-	// only the preparer, when they are the one choosing, reads second person.
-	const mine = $derived(canSubflow && scene.isPreparer);
-
 	let maBusy = $state(false);
 	// Destruction warning for the currently-selected break target.
 	const maWarn = $derived(destructionWarning(assets.find((a) => a.id === drafts.maAssetID)));
@@ -66,18 +62,17 @@
      make-list tasks are settled before this consequence. -->
 <div class="plan-form">
 	<p class="choices-header">
-		Describe a flaw in {#if scene.isPreparer}your{:else}<PlayerName {players} id={plan.preparer_id} />'s{/if} own resource
-		assets
+		Describe a flaw in <PlayerName {players} id={plan.preparer_id} reader possessive /> own resource assets
 	</p>
 	<p class="choices-note">
-		The plan marred by {scene.marRequired} — {mine ? 'you' : 'the preparer'} must break {scene.marRequired} of {mine
-			? 'your'
-			: 'their'} own resources.
+		The plan marred by {scene.marRequired}, so break {scene.marRequired} of <PlayerName
+			{players}
+			id={plan.preparer_id}
+			reader
+			possessive
+		/> own resources.
 	</p>
-	{#snippet noResources()}{#if scene.isPreparer}None of your resources can be broken.{:else}None of <PlayerName
-				{players}
-				id={plan.preparer_id}
-			/>'s resources can be broken.{/if}{/snippet}
+	{#snippet noResources()}None of <PlayerName {players} id={plan.preparer_id} reader possessive /> resources can be broken.{/snippet}
 	<CardPicker
 		label="Choose a marginalia to tear"
 		items={scene.penaltyResources}
@@ -110,7 +105,7 @@
 				onclick={() => submitPenaltyFlaw(plan)}
 				disabled={maBusy || drafts.maAssetID == null || drafts.maMargID == null}
 			>
-				{maBusy ? '…' : scene.isPreparer ? 'Break your resource' : 'Break their resource'}
+				{#if maBusy}…{:else}Break <PlayerName {players} id={plan.preparer_id} reader possessive /> resource{/if}
 			</button>
 			<EndsNote show={scene.totalOwed === 1} text={lastText} />
 		{/if}

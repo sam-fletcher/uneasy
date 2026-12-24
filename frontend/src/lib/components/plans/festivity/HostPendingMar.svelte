@@ -16,9 +16,9 @@
   lib/festivityDraft.svelte.ts, not here, because this component is unmounted
   whenever a duel is pending.
 
-  The mar lands on the HOST. When a Make Demands perform-steps winner drives the
-  host's steps the card is theirs, so its copy names the host wherever it would
-  say "you" to the host (`amHost` false); the host's own wording is unchanged.
+  The mar lands on the HOST. A Make Demands perform-steps winner may drive the
+  host's steps, so every claim on the host names them: a name that reads "you"
+  to the host (PlayerName's `reader`, design principle 10).
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -33,7 +33,8 @@
 	import { breakableAssets } from '../shared';
 	import { destructionWarning } from '#lib/assetRisk.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
-	import { HOST_SLOT, MAR_OPTS, standInMarOpts } from './options';
+	import { HOST_SLOT, HOST_MAR_OPTS } from './options';
+	import { possessiveSlot } from '#lib/slotText.js';
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { useSavedTextOwner } from '#lib/savedText.svelte.js';
@@ -43,7 +44,6 @@
 		plan,
 		players,
 		assets,
-		amHost,
 		saveTyped = false,
 		unchosenHostMars,
 		breakRefusal,
@@ -54,9 +54,6 @@
 		plan: Plan;
 		players: Player[];
 		assets: Asset[];
-		/** Whether the viewer is the host. False for a Make Demands perform-steps
-		 *  winner, who answers the mar for the host: the copy then names the host. */
-		amHost: boolean;
 		/** Guests whose insistence the host hasn't answered yet, oldest first. */
 		unchosenHostMars: number[];
 		/** Why the server refuses "break yourself" for the host right now, or null. */
@@ -77,9 +74,7 @@
 	const insisterID = $derived(unchosenHostMars[0] ?? null);
 	const total = $derived(unchosenHostMars.length);
 
-	// The host, for copy that would say "you" to the host and must not say it to a stand-in.
-	// The options name them with a `{host}` slot, which <SlotText> draws as a <PlayerName>.
-	const marOpts = $derived(amHost ? MAR_OPTS : standInMarOpts(HOST_SLOT));
+	// The options name the host with a `{host}` slot, which <SlotText> draws.
 	const slotIDs = $derived({ host: plan.preparer_id });
 
 	// The draft lives outside this component (see the header); begin it for this
@@ -112,9 +107,7 @@
 	const lockReason = (key: string): string | undefined => {
 		if (key === 'break_self') return breakRefusal ?? undefined;
 		return key === 'disagreement' && hostPeers.length === 0
-			? amHost
-				? 'You have no peers'
-				: `${HOST_SLOT} has no peers`
+			? `${possessiveSlot(HOST_SLOT.replace('h', 'H'))} retinue has no peers`
 			: undefined;
 	};
 
@@ -179,27 +172,21 @@
 	}
 </script>
 
-<!-- The host in template text: "you" to the host, their name (in their colour, drawn by
-     PlayerName and never typed by hand) to a stand-in. Snippets, so the words around a
-     call keep their spaces. Names in a string (the stand-in's option cards and lock reasons,
-     from options.ts) are `{host}` slots that <SlotText> draws; an emptyMessage is a snippet. -->
-{#snippet them()}{#if amHost}you{:else}<PlayerName {players} id={plan.preparer_id} />{/if}{/snippet}
-{#snippet subject()}{#if amHost}You{:else}<PlayerName {players} id={plan.preparer_id} />{/if}{/snippet}
-{#snippet choose()}{#if amHost}You choose which one{:else}You choose for <PlayerName
-			{players}
-			id={plan.preparer_id}
-		/>{/if}{/snippet}
-{#snippet nothingToBreak()}{@render subject()} {amHost ? 'have' : 'has'} nothing left to break.{/snippet}
-{#snippet noPeersToSet()}{@render subject()} {amHost ? 'have' : 'has'} no peers to set in the center.{/snippet}
-{#snippet owner()}{#if amHost}Your{:else}<PlayerName {players} id={plan.preparer_id} />'s{/if}{/snippet}
+<!-- The host in template text, by a name that reads "you" to them. Snippets, so the words around
+     a call keep their spaces. A label or description has `{host}` slots that <SlotText> draws. -->
+{#snippet them()}<PlayerName {players} id={plan.preparer_id} reader />{/snippet}
+{#snippet nothingToBreak()}<PlayerName {players} id={plan.preparer_id} reader possessive start /> main character has nothing
+	left to break.{/snippet}
+{#snippet noPeersToSet()}<PlayerName {players} id={plan.preparer_id} reader possessive start /> retinue has no peers to set
+	in the center.{/snippet}
 
 {#if total > 0}
 	<!-- The global centring rule reads data-step-part (shared/actionButton.css): the button
 	     here waits for a pick, but the Make above it is already only part of the step. -->
 	<div class="choices-section" data-step-part>
-		<p class="choices-header">{@render owner()} Mar</p>
+		<p class="choices-header"><PlayerName {players} id={plan.preparer_id} reader possessive start /> Mar</p>
 		<p class="ft-prompt">
-			<PlayerName {players} id={insisterID} /> insists {@render them()} take{amHost ? '' : 's'} a Mar.
+			<PlayerName {players} id={insisterID} /> insists {@render them()} take a Mar.
 			{#if total > 1}{total} mars to settle.{/if}
 		</p>
 
@@ -208,15 +195,13 @@
 				Waiting for <PlayerName {players} id={activeRollerID} /> to finish their roll…
 			</p>
 		{:else}
-			<p class="choices-note muted">
-				{@render choose()} — pick one from the Mar list.
-			</p>
+			<p class="choices-note muted">Pick one from the Mar list.</p>
 			<div class="option-list">
-				{#each marOpts as o (o.key)}
+				{#each HOST_MAR_OPTS as o (o.key)}
 					{@const reason = lockReason(o.key)}
-					{#snippet optTitle()}<SlotText text={o.label} {players} ids={slotIDs} />{/snippet}
-					{#snippet optDesc()}<SlotText text={o.desc} {players} ids={slotIDs} />{/snippet}
-					{#snippet optReason()}<SlotText text={reason ?? ''} {players} ids={slotIDs} />{/snippet}
+					{#snippet optTitle()}<SlotText text={o.label} {players} ids={slotIDs} reader />{/snippet}
+					{#snippet optDesc()}<SlotText text={o.desc} {players} ids={slotIDs} reader />{/snippet}
+					{#snippet optReason()}<SlotText text={reason ?? ''} {players} ids={slotIDs} reader />{/snippet}
 					<OptionCard
 						title={optTitle}
 						description={o.desc ? optDesc : undefined}
@@ -244,7 +229,7 @@
 				</RecordField>
 			{:else if draft.picked === 'accept_duels'}
 				<p class="choices-note muted">
-					{@render subject()} must accept any duel challenge for the rest of the event.
+					<PlayerName {players} id={plan.preparer_id} reader start /> must accept any duel challenge for the rest of the event.
 				</p>
 			{:else if draft.picked === 'break_self'}
 				<CardPicker

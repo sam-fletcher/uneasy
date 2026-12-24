@@ -21,6 +21,7 @@
 	import type { AssetGainKey } from './demand/assetGains';
 	import EndsNote from './shared/EndsNote.svelte';
 	import OptionCard from '#lib/components/shared/OptionCard.svelte';
+	import SlotText from '#lib/components/shared/SlotText.svelte';
 
 	interface Props {
 		outcome: 'make' | 'mar';
@@ -29,6 +30,9 @@
 		busy: boolean;
 		onToggle: (key: string) => void;
 		onSubmit: () => void;
+		/** Who the named slots in the options' descriptions are (lib/slotText.ts). A name drawn
+		 *  from one reads "you" to the player it names. */
+		slots?: { players: Player[]; ids: Record<string, number | null> };
 		/** Optional per-plan note rendered above the option list. */
 		header?: Snippet;
 		/**
@@ -65,6 +69,7 @@
 		onToggle,
 		onSubmit,
 		header,
+		slots,
 		single = false,
 		disabledKeys = [],
 		lockReason,
@@ -99,11 +104,17 @@
 			<div class="option-list">
 				{#each options as opt (opt.key)}
 					{@const isLocked = disabledKeys.includes(opt.key)}
+					{#snippet desc()}{#if slots}<SlotText
+								text={opt.desc ?? ''}
+								players={slots.players}
+								ids={slots.ids}
+								reader
+							/>{:else}{opt.desc}{/if}{/snippet}
 					{#snippet card()}
 						<OptionCard
 							title={opt.label}
 							badge={opt.level != null ? `${sign}${opt.level}` : undefined}
-							description={opt.desc || undefined}
+							description={opt.desc ? desc : undefined}
 							reason={isLocked ? lockReason?.(opt.key) : undefined}
 							selected={selected.includes(opt.key)}
 							disabled={isLocked}
