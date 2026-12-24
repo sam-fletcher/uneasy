@@ -6,6 +6,7 @@ Product, UX and architecture choices that are still in force, with the reasons a
 - **A bracket names the source:** a file in the private `archive/` (`_PLAN` and `_SPEC` left off), or an ADR in this folder.
 - **Add a decision when it's made,** one line and its reason, in the file for the area it belongs to. A new Screen anatomy block is a new file in `screen-anatomy/`, with its line in that folder's index. Reasoning that generalises goes in [the design principles](../design-principles/README.md).
 - **Keep every file under about 25 KB,** so it can be read in one go. Split one that grows past that, and give each part its own line in its index.
+- **Links to the owner's private design canvases stay (owner, 2026-12-24).** Several Screen anatomy blocks link the claude.ai canvas their ruling came from. Only the owner can open one, and a link gives no access, so it is safe in a public repo; a later design session follows it to the boards that names like `LR6-01` point at.
 - **Code cites these by name:** `DECISIONS, "<section or block>"` means the file of that name here or in `screen-anatomy/`; `ADR-00n` means `adr-00n-*.md` here.
 - **The private archive** (`adr/archive/`) holds every old plan, spec, audit and hand-over note, frozen on 2026-11-07. Read it for the full story behind a decision, not for what's true now: [Things the old docs get wrong](things-the-old-docs-get-wrong.md) lists where it's wrong.
 

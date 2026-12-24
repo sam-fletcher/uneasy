@@ -71,5 +71,14 @@ the reader declares it.
 **Where it applies.** The steps a demand can split, since only there can a
 "your" be false for the one acting. A watcher's copy is the exception to
 "you" being the reader: it shows the actor's words, so its "you" is the actor
-(Several players acting). Whether a copy's facts should read from the
-watcher's seat is an open question.
+(Several players acting). In a copy a fact never says "you" or "your": it
+draws the name, for every watcher (owner, 2026-12-24). So the only "you" in a
+copy is the actor's, in an instruction.
+
+**Worked case (2026-12-24): a copy of giving up a peer.** alice's own screen
+reads "A peer leaves your retinue. Hand it to another player." bob, watching,
+read the same words, and the retinue is not his. His copy now reads "A peer
+leaves alice's retinue. Hand it to another player." Rejected: the fact reading
+from the watcher's seat, so that a name says "you" when it names the person
+watching. One screen would then hold two different "you"s, alice in the
+instruction and bob in the fact.

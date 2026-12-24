@@ -283,4 +283,5 @@ or to mean "a quieter player".
   - border hover: `color-mix(in srgb, <border> 75%, white)`; a control's is the
     token `--color-border-control-hover`
 - `rgba(0,0,0,…)` / `rgba(255,255,255,…)` washes are fine: they're opacity
-  effects (shadows, scrims), not palette. Only sheets and the peeks cast shadows.
+  effects (shadows, scrims), not palette. Only sheets and the peeks cast shadows. (The homepage's
+  drawing of paper cards is a picture, not UI, and keeps its own: DECISIONS, Sharing.)
