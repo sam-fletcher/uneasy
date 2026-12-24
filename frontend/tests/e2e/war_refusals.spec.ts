@@ -97,11 +97,17 @@ test('a peace vote on terms already turned down: the refusal takes the proposal 
 		accepted: false,
 	});
 	await relayNext(alice, /vote-peace/);
+	const turnedDown = await War.warState(g);
 	await accept.click();
 
-	await expect(alice.getByText('proposal is already resolved')).toBeVisible();
+	await expect.poll(() => relayedStatus(alice)).toBe(409);
 	await expect(alice.getByText('Peace proposal from carol')).toHaveCount(0);
 	await expect(accept).toHaveCount(0);
+	// The page takes the refusal's words off with the terms they were about, so they are
+	// not asserted on the way past: only that none is left.
+	await afterTwoFrames(alice);
+	await expect(alice.getByText('proposal is already resolved')).toHaveCount(0);
+	expect(await War.warState(g), 'the refused vote changed nothing').toEqual(turnedDown);
 });
 
 test('a cost already paid from elsewhere: the refusal takes the payment form away', async ({ browser }) => {

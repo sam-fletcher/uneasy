@@ -836,8 +836,10 @@ SELECT id, game_id, origin_plan_id, status, started_at_row, ended_at_row, end_re
 // war is still on) and what it writes are one step, and two taps of a button move once.
 // FOR NO KEY UPDATE, not FOR UPDATE: it conflicts with itself and with LockWarForJoin's
 // FOR UPDATE, but not with the KEY SHARE an insert referencing the war takes, so the
-// move's own ledger row and a post in the game go through. Never lock the games row for
-// this: that blocks every post and secret insert in the game.
+// move's own ledger row and a post in the game go through. The games row is not the lock
+// for this. The move does take it first, FOR SHARE, to read the phase (holdGameOpen,
+// handler/ended.go): that lets posts and secret inserts through, which FOR UPDATE on the
+// games row would block.
 func (q *Queries) LockWarForPayment(ctx context.Context, id int64) (War, error) {
 	row := q.db.QueryRow(ctx, lockWarForPayment, id)
 	var i War

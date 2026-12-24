@@ -392,6 +392,7 @@ func assetAndRecordMoves() []auditedMove {
 							auditExec(t, h, `DELETE FROM public_record_rows WHERE game_id = $1`, h.tg.Game.ID)
 						}
 					},
+					takes: `SELECT count(*) FROM public_record_rows WHERE game_id = $1`,
 				}
 			}},
 	}
@@ -601,6 +602,9 @@ func rollMoves() []auditedMove {
 
 // ── Make War's moves on a running war ────────────────────────────────────────
 
+// warsInGame is what noWarYet takes away.
+const warsInGame = `SELECT count(*) FROM wars WHERE game_id = $1`
+
 // noWarYet is what the lobby and the Prologue have: only a Make War plan's resolution
 // makes a war, and that is the Main Event's.
 func noWarYet(t *testing.T, h *planLifecycle) func(model.GamePhase) {
@@ -620,7 +624,8 @@ func warMoves() []auditedMove {
 					h := newPlanLifecycle(t, c.players)
 					r := c.setup(t, h)
 					return auditTry{
-						h: h, seat: r.idx, path: r.path, body: r.body, ok: r.okCode, really: noWarYet(t, h),
+						h: h, seat: r.idx, path: r.path, body: r.body, ok: r.okCode,
+						really: noWarYet(t, h), takes: warsInGame,
 					}
 				}
 			}
@@ -638,7 +643,7 @@ func warMoves() []auditedMove {
 			return auditTry{
 				h: h, seat: outIdx, path: warRoute(planID, "join-war"), ok: http.StatusOK,
 				body:   joinBody(gamepkg.WarSideDeclarer, breakPay(h.tg.Players[enemyIdx].ID, marg)),
-				really: noWarYet(t, h),
+				really: noWarYet(t, h), takes: warsInGame,
 			}
 		}},
 		{route: "POST /api/plans/{planId}/pay-battle-cost", open: mainOnly, setup: func(t *testing.T) auditTry {
@@ -651,7 +656,7 @@ func warMoves() []auditedMove {
 				body: map[string]any{
 					"opponent_id": h.tg.Players[enemyIdx].ID, "choice": "break_asset", "marginalia_id": marg,
 				},
-				really: noWarYet(t, h),
+				really: noWarYet(t, h), takes: warsInGame,
 			}
 		}},
 		{route: "POST /api/plans/{planId}/propose-peace", open: mainOnly, setup: held("make_war propose-peace")},
