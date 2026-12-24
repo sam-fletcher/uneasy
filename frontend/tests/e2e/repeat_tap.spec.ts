@@ -395,7 +395,7 @@ async function tableToScrollIn(browser: Browser, names: [string, string]) {
 	return { ctx, page, chat, feed: chat.locator('.feed'), game: g };
 }
 
-/** Keeps back the reads that catch the feed up after the newest post it holds (a reconnect's), until
+/** Keeps back the reads that catch the feed up (a reconnect's, which ask `after` a post), until
  *  `release()`. A send makes none: `count()` says how many have been asked for. */
 async function holdCatchUpReads(page: Page) {
 	const held: (() => Promise<void>)[] = [];

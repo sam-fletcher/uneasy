@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ChatPost, PostWindow } from '#lib/api/index.js';
 import { ApiError } from '#lib/api/client.js';
 import { SEVERITY } from '#lib/severity.js';
@@ -31,6 +31,8 @@ import {
 	postsToDraw,
 	isNewerCopy,
 	deleteOwnPost,
+	stopCatchUp,
+	filledIn,
 	type ChatFeedContext,
 	type FeedItem,
 } from './chatFeed';
@@ -63,8 +65,13 @@ function makePost(over: Partial<ChatPost> = {}): ChatPost {
 	};
 }
 
+// Every context made, so that a catch-up that failed does not try again into a later test.
+const made: ChatFeedContext[] = [];
+afterEach(() => made.splice(0).forEach(stopCatchUp));
+
+/** A context whose window a list has answered up to its newest post, unless `syncedTo` says otherwise. */
 function makeCtx(over: Partial<ChatFeedContext> = {}): ChatFeedContext {
-	return {
+	const ctx: ChatFeedContext = {
 		gameID: 1,
 		posts: [],
 		mode: 'live',
@@ -74,9 +81,12 @@ function makeCtx(over: Partial<ChatFeedContext> = {}): ChatFeedContext {
 		initialReadMarker: 0,
 		loadingOlder: false,
 		syncedAt: null,
+		syncedTo: over.posts?.at(-1)?.id ?? null,
 		ownPosts: [],
 		...over,
 	};
+	made.push(ctx);
+	return ctx;
 }
 
 beforeEach(() => {
@@ -1553,23 +1563,30 @@ describe('enterHistoryMode / returnToNow', () => {
 
 // A jump, "Return to now" and a long catch-up all replace the window. Each test
 // below answers the request for the OLD window last.
-describe('a late answer for a window that has been replaced', () => {
-	const page = (ids: number[], over: Partial<Awaited<ReturnType<typeof listGamePosts>>> = {}) => ({
-		posts: ids.map((id) => makePost({ id })),
-		has_more_before: false,
-		has_more_after: false,
-		last_read_post_id: 0,
-		...over,
-	});
-	/** Keeps every request out until the test answers it, in the order they were made. */
-	function heldRequests() {
-		const out: { answer: (w: ReturnType<typeof page>) => void; fail: (e: unknown) => void }[] = [];
-		vi.mocked(listGamePosts).mockImplementation(() => new Promise((answer, fail) => out.push({ answer, fail })));
-		return out;
-	}
-	const ids = (ctx: ChatFeedContext) => ctx.posts.map((p) => p.id);
-	const offline = () => new ApiError('offline', 0);
+const page = (ids: number[], over: Partial<Awaited<ReturnType<typeof listGamePosts>>> = {}) => ({
+	posts: ids.map((id) => makePost({ id })),
+	has_more_before: false,
+	has_more_after: false,
+	last_read_post_id: 0,
+	...over,
+});
+/** Keeps every request out until the test answers it, in the order they were made. */
+function heldRequests() {
+	const out: { answer: (w: ReturnType<typeof page>) => void; fail: (e: unknown) => void }[] = [];
+	vi.mocked(listGamePosts).mockImplementation(() => new Promise((answer, fail) => out.push({ answer, fail })));
+	return out;
+}
+const ids = (ctx: ChatFeedContext) => ctx.posts.map((p) => p.id);
+const offline = () => new ApiError('offline', 0);
+/** "Return to now" answered with `window`, and the catch-up it then makes finding nothing new. */
+async function landReturn(ctx: ChatFeedContext, out: ReturnType<typeof heldRequests>, window: ReturnType<typeof page>) {
+	const back = returnToNow(ctx);
+	out[out.length - 1].answer(window);
+	await back;
+	out[out.length - 1].answer(page([]));
+}
 
+describe('a late answer for a window that has been replaced', () => {
 	/** A live window of posts 500 and 501, with older ones to page to. */
 	const live = () => makeCtx({ posts: [makePost({ id: 500 }), makePost({ id: 501 })], hasMoreBefore: true });
 	/** The two ways a player replaces it. */
@@ -1580,9 +1597,12 @@ describe('a late answer for a window that has been replaced', () => {
 
 	describe.each(replacements)('after %s', (_, replace, shown) => {
 		async function swapWindow(ctx: ChatFeedContext, out: ReturnType<typeof heldRequests>) {
+			const asked = out.length;
 			const done = replace(ctx);
-			out[out.length - 1].answer(page([...shown], { has_more_before: true }));
+			out[asked].answer(page([...shown], { has_more_before: true }));
 			await done;
+			// "Return to now" then catches the window up: nothing new.
+			if (out.length > asked + 1) out[asked + 1].answer(page([]));
 		}
 
 		it('drops an older page asked for before it', async () => {
@@ -1617,7 +1637,7 @@ describe('a late answer for a window that has been replaced', () => {
 			out[0].answer(page([498, 499]));
 			await older;
 			expect(ctx.loadingOlder).toBe(true);
-			out[2].answer(page([30]));
+			out[out.length - 1].answer(page([30]));
 			await next;
 			expect(ids(ctx)).toEqual([30, ...shown]);
 			expect(ctx.loadingOlder).toBe(false);
@@ -1698,13 +1718,11 @@ describe('a late answer for a window that has been replaced', () => {
 		const jump = enterHistoryMode(ctx, 41);
 		out[1].answer(page([40, 41]));
 		await jump;
-		const back = returnToNow(ctx);
-		out[2].answer(page([500, 501]));
-		await back;
+		await landReturn(ctx, out, page([500, 501]));
 		out[0].answer(page([502]));
-		await vi.waitFor(() => expect(out).toHaveLength(4));
+		await vi.waitFor(() => expect(out).toHaveLength(5));
 		expect(listGamePosts).toHaveBeenLastCalledWith(1, expect.objectContaining({ afterID: 501 }));
-		out[3].answer(page([502]));
+		out[4].answer(page([502]));
 		await resync;
 		expect(ids(ctx)).toEqual([500, 501, 502]);
 	});
@@ -1763,13 +1781,11 @@ describe('a late answer for a window that has been replaced', () => {
 		const jump = enterHistoryMode(ctx, 41);
 		out[1].answer(page([40, 41]));
 		await jump;
-		const back = returnToNow(ctx);
-		out[2].answer(page([500, 501]));
-		await back;
+		await landReturn(ctx, out, page([500, 501]));
 		out[0].answer(page([900]));
-		await vi.waitFor(() => expect(out).toHaveLength(4));
+		await vi.waitFor(() => expect(out).toHaveLength(5));
 		expect(listGamePosts).toHaveBeenLastCalledWith(1, expect.objectContaining({ afterID: 501 }));
-		out[3].answer(page([502]));
+		out[4].answer(page([502]));
 		await first;
 		expect(ids(ctx)).toEqual([500, 501, 502]);
 	});
@@ -1783,13 +1799,11 @@ describe('a late answer for a window that has been replaced', () => {
 		const jump = enterHistoryMode(ctx, 41);
 		out[2].answer(page([40, 41]));
 		await jump;
-		const back = returnToNow(ctx);
-		out[3].answer(page([700, 701]));
-		await back;
+		await landReturn(ctx, out, page([700, 701]));
 		out[1].answer(page([900, 901]));
-		await vi.waitFor(() => expect(out).toHaveLength(5));
+		await vi.waitFor(() => expect(out).toHaveLength(6));
 		expect(listGamePosts).toHaveBeenLastCalledWith(1, expect.objectContaining({ afterID: 701 }));
-		out[4].answer(page([702]));
+		out[5].answer(page([702]));
 		await resync;
 		expect(ids(ctx)).toEqual([700, 701, 702]);
 	});
@@ -1809,6 +1823,302 @@ describe('a late answer for a window that has been replaced', () => {
 		});
 		await jump;
 		expect(ctx.posts.map((p) => p.body)).toEqual(['x', 'second edit']);
+	});
+});
+
+// The live window holds every post up to `syncedTo`, the newest a list answered with, and may lack some
+// between there and the newest post held. Each case is one way a post can arrive or be missed around it.
+describe('catching a window up: no post is left out', () => {
+	/** The posts the server has, answered as the posts route answers. */
+	function serve(table: number[]) {
+		vi.mocked(listGamePosts).mockImplementation(async (_, opts) => {
+			const after = opts?.afterID;
+			const sent = after == null ? table.slice(-100) : table.filter((id) => id > after).slice(0, 500);
+			const last = sent.at(-1);
+			return page(sent, { has_more_after: last != null && last < table[table.length - 1] });
+		});
+	}
+	const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+	const asked = () => vi.mocked(listGamePosts).mock.calls.map((c) => c[1]?.afterID);
+	const live = (id: number) => makePost({ id });
+
+	afterEach(() => vi.useRealTimers());
+
+	it('asks after the newest post a list answered, not a later one that came live', async () => {
+		serve([5, 6, 7]);
+		const ctx = makeCtx({ posts: [live(5)] });
+		appendLivePost(ctx, live(7)); // 6 was never delivered
+		await reconnectResync(ctx);
+		expect(asked()).toEqual([5]);
+		expect(ids(ctx)).toEqual([5, 6, 7]);
+		expect(ctx.syncedTo).toBe(7);
+	});
+
+	it('loads the whole window when no list has answered it, live posts and all', async () => {
+		serve([5, 6, 7]);
+		const ctx = makeCtx({ posts: [live(7)], syncedTo: null }); // the first read failed, then 7 arrived
+		await reconnectResync(ctx);
+		expect(asked()).toEqual([undefined]);
+		expect(ids(ctx)).toEqual([5, 6, 7]);
+		expect(ctx.syncedTo).toBe(7);
+	});
+
+	it('asks after 0 for a window answered with nothing', async () => {
+		serve([1, 2]);
+		const ctx = makeCtx({ posts: [live(2)], syncedTo: 0 });
+		await reconnectResync(ctx);
+		expect(asked()).toEqual([0]);
+		expect(ids(ctx)).toEqual([1, 2]);
+	});
+
+	it('tries a failed catch-up again after 2, 8 and 30 seconds, then leaves it', async () => {
+		vi.useFakeTimers();
+		vi.mocked(listGamePosts).mockRejectedValue(offline());
+		const ctx = makeCtx({ posts: [live(5)] });
+		await expect(reconnectResync(ctx)).rejects.toThrow('offline');
+		for (const [ms, tries] of [
+			[1999, 1],
+			[1, 2],
+			[8000, 3],
+			[30_000, 4],
+			[600_000, 4],
+		]) {
+			await vi.advanceTimersByTimeAsync(ms);
+			expect(listGamePosts).toHaveBeenCalledTimes(tries);
+		}
+	});
+
+	it('the retry fetches what was missed, and nothing is tried after it', async () => {
+		vi.useFakeTimers();
+		serve([5, 6, 7]);
+		vi.mocked(listGamePosts).mockRejectedValueOnce(offline());
+		const ctx = makeCtx({ posts: [live(5)] });
+		await expect(reconnectResync(ctx)).rejects.toThrow('offline');
+		appendLivePost(ctx, live(7));
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(ids(ctx)).toEqual([5, 6, 7]);
+		await vi.advanceTimersByTimeAsync(600_000);
+		expect(listGamePosts).toHaveBeenCalledTimes(2);
+	});
+
+	it('drops the retry waiting when a reconnect asks first', async () => {
+		vi.useFakeTimers();
+		serve([5, 6]);
+		vi.mocked(listGamePosts).mockRejectedValueOnce(offline());
+		const ctx = makeCtx({ posts: [live(5)] });
+		await expect(reconnectResync(ctx)).rejects.toThrow('offline');
+		await reconnectResync(ctx);
+		await vi.advanceTimersByTimeAsync(600_000);
+		expect(listGamePosts).toHaveBeenCalledTimes(2);
+	});
+
+	it('tries nothing again once the table is left, a read still out included', async () => {
+		vi.useFakeTimers();
+		const out = heldRequests();
+		const ctx = makeCtx({ posts: [live(5)] });
+		const resync = reconnectResync(ctx);
+		stopCatchUp(ctx);
+		out[0].fail(offline());
+		await expect(resync).rejects.toThrow('offline');
+		await vi.advanceTimersByTimeAsync(600_000);
+		expect(out).toHaveLength(1);
+	});
+
+	it('drops a retry that is waiting when the table is left', async () => {
+		vi.useFakeTimers();
+		vi.mocked(listGamePosts).mockRejectedValue(offline());
+		const ctx = makeCtx({ posts: [live(5)] });
+		await expect(reconnectResync(ctx)).rejects.toThrow('offline');
+		stopCatchUp(ctx);
+		await vi.advanceTimersByTimeAsync(600_000);
+		expect(listGamePosts).toHaveBeenCalledTimes(1);
+	});
+
+	describe('two catch-ups out at once', () => {
+		it('both ask after the same post, and the second answer adds no second copy', async () => {
+			const out = heldRequests();
+			const ctx = makeCtx({ posts: [live(5)] });
+			const older = reconnectResync(ctx);
+			const newer = reconnectResync(ctx);
+			expect(asked()).toEqual([5, 5]);
+			out[1].answer(page([6, 7]));
+			await newer;
+			out[0].answer(page([6]));
+			await older;
+			expect(ids(ctx)).toEqual([5, 6, 7]);
+			expect(ctx.syncedTo).toBe(7);
+		});
+
+		it('an earlier one failing after a later one landed tries nothing', async () => {
+			vi.useFakeTimers();
+			const out = heldRequests();
+			const ctx = makeCtx({ posts: [live(5)] });
+			const older = reconnectResync(ctx);
+			const newer = reconnectResync(ctx);
+			out[1].answer(page([6]));
+			await newer;
+			out[0].fail(offline());
+			await expect(older).rejects.toThrow('offline');
+			await vi.advanceTimersByTimeAsync(600_000);
+			expect(out).toHaveLength(2);
+		});
+
+		it('an earlier one landing leaves a later one’s retry to run', async () => {
+			vi.useFakeTimers();
+			const out = heldRequests();
+			const ctx = makeCtx({ posts: [live(5)] });
+			const older = reconnectResync(ctx);
+			const newer = reconnectResync(ctx);
+			out[1].fail(offline());
+			await expect(newer).rejects.toThrow('offline');
+			out[0].answer(page([6]));
+			await older;
+			await vi.advanceTimersByTimeAsync(2000);
+			expect(out).toHaveLength(3);
+		});
+	});
+
+	describe('around "Return to now"', () => {
+		const inHistory = () => makeCtx({ posts: [live(40), live(41)], mode: 'history', syncedTo: 90 });
+
+		it('fetches a post that arrived while it was out', async () => {
+			const out = heldRequests();
+			const ctx = inHistory();
+			const back = returnToNow(ctx);
+			appendLivePost(ctx, live(501)); // ignored by the history window
+			out[0].answer(page([500]));
+			await back;
+			expect(asked()).toEqual([undefined, 500]);
+			out[1].answer(page([501]));
+			await vi.waitFor(() => expect(ids(ctx)).toEqual([500, 501]));
+		});
+
+		it('keeps none of the history window it replaces', async () => {
+			serve([500]);
+			const ctx = makeCtx({ posts: [live(600)], mode: 'history' });
+			await returnToNow(ctx);
+			expect(ids(ctx)).toEqual([500]);
+		});
+
+		it('keeps a post that arrives between landing and the catch-up’s answer in order', async () => {
+			const out = heldRequests();
+			const ctx = inHistory();
+			const back = returnToNow(ctx);
+			out[0].answer(page([500]));
+			await back;
+			appendLivePost(ctx, live(502));
+			out[1].answer(page([501, 502]));
+			await vi.waitFor(() => expect(ids(ctx)).toEqual([500, 501, 502]));
+		});
+
+		it('catches up one that was already out when the connection came back', async () => {
+			const out = heldRequests();
+			const ctx = inHistory();
+			const back = returnToNow(ctx);
+			const reconnect = reconnectResync(ctx); // history: edits only, after the slice's newest
+			out[1].answer(page([], { has_more_after: true }));
+			await reconnect;
+			out[0].answer(page([500])); // read before 501 was posted
+			await back;
+			expect(asked()).toEqual([undefined, 41, 500]);
+			out[2].answer(page([501]));
+			await vi.waitFor(() => expect(ids(ctx)).toEqual([500, 501]));
+		});
+
+		it('tapped twice, catches up once, from the answer that landed', async () => {
+			const out = heldRequests();
+			const ctx = inHistory();
+			const first = returnToNow(ctx);
+			const second = returnToNow(ctx);
+			out[1].answer(page([501]));
+			await expect(second).resolves.toBe(true);
+			out[0].answer(page([500]));
+			await expect(first).resolves.toBe(false);
+			expect(asked()).toEqual([undefined, undefined, 501]);
+			expect(ids(ctx)).toEqual([501]);
+		});
+
+		it('still says it returned when the catch-up fails, and tries it again', async () => {
+			vi.useFakeTimers();
+			serve([500, 501]);
+			const ctx = inHistory();
+			vi.mocked(listGamePosts)
+				.mockResolvedValueOnce(page([500]))
+				.mockRejectedValueOnce(offline());
+			await expect(returnToNow(ctx)).resolves.toBe(true);
+			await vi.advanceTimersByTimeAsync(2000);
+			expect(ids(ctx)).toEqual([500, 501]);
+		});
+	});
+
+	describe('a gap too long for one answer', () => {
+		it('keeps a post that arrives while the window is loaded again', async () => {
+			const out = heldRequests();
+			const ctx = makeCtx({ posts: [live(5)] });
+			const resync = reconnectResync(ctx);
+			out[0].answer(page([6], { has_more_after: true }));
+			await vi.waitFor(() => expect(out).toHaveLength(2));
+			appendLivePost(ctx, live(902));
+			out[1].answer(page([900, 901]));
+			await resync;
+			expect(ids(ctx)).toEqual([900, 901, 902]);
+			expect(ctx.syncedTo).toBe(901); // 902 came live: the next catch-up asks after 901
+		});
+
+		it('does not take that kept post for the answer’s when settling the poster’s own copy', async () => {
+			const out = heldRequests();
+			const ctx = makeCtx({ posts: [live(5)], ownPosts: [live(901)] });
+			const resync = reconnectResync(ctx);
+			out[0].answer(page([6], { has_more_after: true }));
+			await vi.waitFor(() => expect(out).toHaveLength(2));
+			appendLivePost(ctx, live(902));
+			out[1].answer(page([900])); // read before 901 was posted
+			await resync;
+			expect(ctx.ownPosts.map((p) => p.id)).toEqual([901]);
+		});
+
+		it('asks on, not reloading, while the answers are all posts that came live', async () => {
+			serve(range(1, 1200));
+			const ctx = makeCtx({ posts: range(1, 1200).map(live), syncedTo: 1 });
+			await reconnectResync(ctx);
+			expect(asked()).toEqual([1, 501, 1001]);
+			expect(ctx.posts).toHaveLength(1200);
+			expect(ctx.syncedTo).toBe(1200);
+		});
+
+		// Edits past the cap are lost if asked on, however the posts end.
+		it('loads the window again when there are too many edits, whatever the answer ends on', async () => {
+			vi.mocked(listGamePosts)
+				.mockResolvedValueOnce(page([6], { edited_has_more: true }))
+				.mockResolvedValueOnce(page([5, 6]));
+			const ctx = makeCtx({ posts: [live(5), live(6)], syncedTo: 5 });
+			await reconnectResync(ctx);
+			expect(asked()).toEqual([5, undefined]);
+		});
+
+		it('loads the window again once the answers reach the gap past them', async () => {
+			serve(range(1, 1700));
+			const ctx = makeCtx({ posts: range(1, 600).map(live), syncedTo: 1 });
+			await reconnectResync(ctx);
+			expect(asked()).toEqual([1, 501, undefined]);
+			expect(ids(ctx)).toEqual(range(1601, 1700));
+		});
+	});
+});
+
+describe('filledIn', () => {
+	const of = (...held: number[]) => held.map((id) => makePost({ id }));
+
+	it('is true when posts appear between ones already held', () => {
+		expect(filledIn(of(1, 4), of(1, 2, 3, 4))).toBe(true);
+		expect(filledIn(of(1, 4), of(1, 2, 4, 5))).toBe(true);
+	});
+
+	it('is false for posts added at either end, and for another window', () => {
+		expect(filledIn(of(3, 4), of(1, 2, 3, 4))).toBe(false);
+		expect(filledIn(of(3, 4), of(3, 4, 5))).toBe(false);
+		expect(filledIn(of(1, 4), of(2, 3, 5))).toBe(false);
+		expect(filledIn(of(), of(1, 2))).toBe(false);
 	});
 });
 

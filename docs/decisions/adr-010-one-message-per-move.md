@@ -85,7 +85,9 @@ held event may be discarded and must not silence another request's.
 The page adds a post to the end of the feed without sorting, and after a reconnect it asks only for posts newer
 than its last one. So a post that jumps ahead of a waiting log line can leave the feed out of order, or lose the
 line. I tried a post in the middle of a slow trade, on a real server with 40ms added to each database trip, and
-again with a watcher's socket cut just after the post.
+again with a watcher's socket cut just after the post. *Amended 2026-12-24:* neither is true any more. The page puts
+an older post in its place by id, and a catch-up asks from the newest post a list has answered with, not the newest
+held (`lib/chatFeed.ts`).
 
 | Build | Out of order (16 runs) | Log lines missing until a reload (the 8 with the socket cut) |
 |---|---|---|
@@ -121,8 +123,7 @@ lines wait with it, a later post passed them there. So the page adds a message's
 and only the rest waits. With that, the order was right.
 
 **What stays.** The runs still out of order are today's fault: a post is saved and sent between a log line's
-save and its announcement. Placing posts by id would cure it, and belongs with
-[the chat window's other holes](../work/next/chat-live-window-holes.md).
+save and its announcement. Placing posts by id would cure it, and the page does now (the amendment under "Chat order").
 
 ## How long others wait
 

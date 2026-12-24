@@ -70,6 +70,7 @@ function renderFeed(posts: ChatPost[]) {
 					initialReadMarker: 999,
 					loadingOlder: false,
 					syncedAt: null,
+					syncedTo: null,
 					ownPosts: [],
 				},
 				players,

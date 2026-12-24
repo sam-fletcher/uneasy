@@ -11,6 +11,7 @@ import {
 import { afterTwoFrames, cleanupGameAfterEach, openPane, reloadTable, visitTable } from './helpers';
 import { playerContext } from './helpers/endgame';
 import { playTurnScene } from './helpers/turn_scene';
+import { expectLanded, settled } from './helpers/feed';
 import { E2E } from './baseUrl';
 
 // A tap on a plan or scene line in the Public Record takes the chat to the post
@@ -227,40 +228,6 @@ const scrollFeedTo = (feed: ReturnType<Page['locator']>, top: number | 'end') =>
 		el.dispatchEvent(new Event('scroll'));
 	}, top);
 
-/** Waits until the feed has stopped scrolling (a smooth scroll moves it every frame). */
-const settled = (feed: ReturnType<Page['locator']>) =>
-	feed.evaluate(
-		(el) =>
-			new Promise<void>((done) => {
-				let last = -1;
-				let still = 0;
-				const frame = () => {
-					if (el.scrollTop === last) {
-						if (++still >= 20) return done();
-					} else {
-						still = 0;
-						last = el.scrollTop;
-					}
-					requestAnimationFrame(frame);
-				};
-				frame();
-			}),
-	);
-/** The post is wholly inside the feed once its scroll has settled. `toBeInViewport()` holds at
- *  the first glimpse of any part of a post, so it passes mid-scroll, and for a post whose foot
- *  is cut off. */
-async function expectLanded(feed: ReturnType<Page['locator']>, post: ReturnType<Page['locator']>) {
-	await settled(feed);
-	await expect
-		.poll(() =>
-			post.evaluate((el) => {
-				const box = el.closest('.feed')!.getBoundingClientRect();
-				const at = el.getBoundingClientRect();
-				return at.top >= box.top - 1 && at.bottom <= box.bottom + 1;
-			}),
-		)
-		.toBe(true);
-}
 const read = async (ctx: BrowserContext, gameID: number) => {
 	const body = await (await ctx.request.get(`/api/tables/${gameID}/posts`)).json();
 	return { marker: body.last_read_post_id as number, newest: body.posts[body.posts.length - 1].id as number };
