@@ -5,6 +5,10 @@ package hub
 // read-only mirror fills in as it is typed. Nothing is stored. A secret's existence
 // is public and its text is not, so a kept-secret Spread Rumors rumor must not reach
 // the other clients with its text, whatever the sending client did.
+//
+// The notes of a Make War or Clandestinely Liaise draft are not secret, and the plan
+// carries them to every client at declaration, so the relay may pass them. The tests below
+// pin the rule, not that exception.
 
 import (
 	"encoding/json"

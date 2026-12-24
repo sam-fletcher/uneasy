@@ -113,7 +113,7 @@ var silentBoardRoutes = map[string]silentBoardRoute{
 const planNarration = "plan.<type>"
 
 // planBookkeeping are the plan.* posts that mark where a plan is, not what it
-// did. plan.prepared and plan.cancelled do account for a plan token (see
+// did. plan.declared, plan.prepared and plan.cancelled do account for a plan token (see
 // boardKindPosts), and nothing else.
 var planBookkeeping = []string{
 	"plan.prepared", "plan.declared", "plan.resolving", "plan.resolved.make", "plan.resolved.mar", "plan.cancelled",
@@ -533,7 +533,7 @@ func TestBoardGuardCatchesASilentChange(t *testing.T) {
 	})
 	require.Empty(t, posted.errs, "the same change with a log post must pass")
 
-	for _, other := range []string{"plan.resolving", "plan.resolved.make", "plan.resolved", "plan.prepared", "row.advanced", "phase.changed"} {
+	for _, other := range []string{"plan.resolving", "plan.resolved.make", "plan.resolved", "plan.prepared", "plan.declared", "row.advanced", "phase.changed"} {
 		peer = createBoardPeer(t, q, tg)
 		wrong := serve("/wrong/1", func(http.ResponseWriter, *http.Request) {
 			assert.NoError(t, q.DestroyAsset(t.Context(), peer))

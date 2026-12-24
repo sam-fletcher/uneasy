@@ -90,8 +90,6 @@ type delayScene struct {
 	startRow int16
 	notes    string
 	preparer int64
-	// declared is how many log lines already carry the notes (the declaration itself).
-	declared int
 }
 
 func newDelayScene(t *testing.T, h *planLifecycle, c delayCase) delayScene {
@@ -112,7 +110,6 @@ func newDelayScene(t *testing.T, h *planLifecycle, c delayCase) delayScene {
 		startRow: game.CurrentRow,
 		notes:    notes,
 		preparer: h.tg.Players[prepIdx].ID,
-		declared: logContaining(t, h, notes),
 	}
 }
 
@@ -146,7 +143,9 @@ func assertLandedOnce(t *testing.T, h *planLifecycle, round int, s delayScene, d
 	assert.Equalf(t, s.startRow+delay, *plan.RowNumber, "round %d: at the held row plus the delay", round)
 	assert.EqualValuesf(t, 0, plan.RowOrder, "round %d: placed once, in the first slot", round)
 	assert.NotEqualf(t, model.PlanCancelled, plan.Status, "round %d: not fallen through", round)
-	assert.Equalf(t, s.declared+1, logContaining(t, h, s.notes), "round %d: the landing is announced once", round)
+	// The notes first appear in the preparation line, once, when the plan lands. The
+	// declaration line carries none.
+	assert.Equalf(t, 1, logContaining(t, h, s.notes), "round %d: the landing is announced once", round)
 	assert.Equalf(t, 1, logContaining(t, h, "passes the focus"), "round %d: the focus is passed once", round)
 	game, err := h.q.GetGameByID(context.Background(), h.tg.Game.ID)
 	require.NoError(t, err)
@@ -208,7 +207,7 @@ func TestDelayReveal_SameSeatTwiceAtOnce_OneFace(t *testing.T) {
 				require.NoError(t, err)
 				assert.Falsef(t, reveal.IsComplete, "round %d: the other seat has not shown theirs", round)
 				assert.Nilf(t, planOf(t, h, s.plan.ID).RowNumber, "round %d: no row yet", round)
-				assert.Equalf(t, s.declared, logContaining(t, h, s.notes), "round %d: nothing more announced", round)
+				assert.Equalf(t, 0, logContaining(t, h, s.notes), "round %d: nothing more announced", round)
 			}
 		})
 	}

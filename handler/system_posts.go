@@ -221,10 +221,12 @@ func EmitPlanDeclared(ctx context.Context, q *dbgen.Queries, manager *hub.Manage
 	if plan.RowNumber != nil {
 		return
 	}
-	if plan.PlanType != model.PlanMakeWar && plan.PlanType != model.PlanClandestinelyLiaise {
+	if !isDelayRevealPlanType(plan.PlanType) {
 		return
 	}
-	// A game that cannot be read still gets its line, unanchored, rather than none.
+	// The row comes from the game. If that read fails, the line posts unanchored. That
+	// is a fallback in name only: inside the prepare transaction a failed read aborts
+	// the transaction, and the post goes with it.
 	var row *int16
 	if game, err := q.GetGameByID(ctx, plan.GameID); err == nil {
 		row = logRow(game)
@@ -239,8 +241,11 @@ func EmitPlanDeclared(ctx context.Context, q *dbgen.Queries, manager *hub.Manage
 }
 
 // declaredLogBody is the plan.declared line. Its names come from the same helpers
-// as the prepared line, so they stay pressable. A plan whose names do not resolve
-// falls back to a plain sentence that still names the plan.
+// as the prepared line, so they stay pressable. A name that does not resolve reads
+// as those helpers' fallback: an unresolved enemy as "Player N", an unresolved peer
+// as "an asset". When the plan has no enemy list or no peers at all, the line drops
+// the names and says only what was declared: "alice declared war." or "alice called
+// a secret meeting." The line is never empty.
 func declaredLogBody(
 	ctx context.Context,
 	q *dbgen.Queries,

@@ -44,6 +44,15 @@ func TestPreparedLine_DelayVotePostsOnlyWhenPlaced(t *testing.T) {
 			assert.Equal(t, model.SeverityImportant, declared[0].Severity, "same weight as the preparation line")
 			assert.Contains(t, declared[0].Body, "The delay vote decides when.")
 			assert.NotContains(t, declared[0].Body, s.notes, "the notes wait for the preparation line")
+			// The parties are named: the two peers for a liaison, the enemy for a war.
+			if c.name == "liaise" {
+				assert.Contains(t, declared[0].Body, "called a secret meeting between", "the meeting is named")
+				assert.Contains(t, declared[0].Body, "preparer's confidant", "the preparer's peer is named")
+				assert.Contains(t, declared[0].Body, "partner's confidant", "the partner's peer is named")
+			} else {
+				assert.Contains(t, declared[0].Body, "declared war on", "the war is named")
+				assert.Contains(t, declared[0].Body, nameOf(t, h, h.tg.Players[s.otherIdx].ID), "the enemy is named")
+			}
 			assert.Empty(t, plannedPosts(t, h, s.plan.ID, "plan.prepared"),
 				"declaring the plan posts no preparation line while it has no row")
 
