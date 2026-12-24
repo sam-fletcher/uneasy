@@ -344,7 +344,8 @@ test('spread propaganda make: no Apply gate, the artifact + changes are one step
 	await expect(alice.page.getByText('Your message sets society ablaze')).toBeVisible({ timeout: 10_000 });
 	await expect(alice.page.getByRole('button', { name: 'Apply choices' })).toHaveCount(0);
 	await expectHeading(bob.page, 'Waiting on alice. Create the artifact');
-	await expect(bob.page.getByText('Your message sets society ablaze')).toBeVisible(); // her words, as a copy
+	// Her screen as a copy: whose message it is is a fact, so it names her (design principle 10).
+	await expect(bob.page.getByText("alice's message sets society ablaze")).toBeVisible();
 
 	// The narration of the changes, the name and the first note are all required.
 	const create = alice.page.getByRole('button', { name: 'Create artifact' });

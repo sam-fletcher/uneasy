@@ -34,6 +34,7 @@
 <script lang="ts">
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { useReader } from '#lib/screenPlayerContext.js';
 	import CallArrow from '#lib/components/shared/CallArrow.svelte';
 	import '#lib/components/shared/actionButton.css';
 	import Chip from '#lib/components/shared/Chip.svelte';
@@ -109,6 +110,7 @@
 	const isFinalBout = $derived(duelRes.currentBout + (boutInProgress ? 0 : 1) >= totalBouts);
 
 	const viewer = $derived(viewerID === undefined ? currentPlayerID : viewerID);
+	const readerID = useReader();
 	const currentActorID = $derived(boutInProgress ? (latestBout?.responder_id ?? null) : duelRes.initiativeID);
 	const isMyTurn = $derived(amParticipant && currentPlayerID != null && currentActorID === currentPlayerID);
 
@@ -181,7 +183,8 @@
 		return v.die == null ? 'hidden die' : `die ${v.die}`;
 	}
 	function remainingLabel(v: RemainingStake, ownerID: number | null): string {
-		const mine = viewer != null && ownerID === viewer;
+		// A fact about whose die it is: named in a watcher's copy (design principle 10).
+		const mine = ownerID != null && ownerID === readerID();
 		const owner = mine ? 'Your' : `${playerName(players, ownerID)}'s`;
 		if (v.call != null) return `${owner} die under ${v.name}, opened the bout calling ${callWord(v.call)}`;
 		return v.die == null ? `${owner} hidden die under ${v.name}` : `${owner} die under ${v.name}`;

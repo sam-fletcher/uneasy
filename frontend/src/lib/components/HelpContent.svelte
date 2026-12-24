@@ -302,7 +302,7 @@
 			     opposite ends. Rank 1 is the top, and an attempt's difficulty is the rank counted
 			     from the easy end (the book's difficulty rule; lib/plans/difficulty.ts). -->
 			<figure class="diagram">
-				<DifficultyPiece view={EXAMPLE_DIFFICULTY} players={EXAMPLE_PLAYERS} screenPlayerID={YOU.id} />
+				<DifficultyPiece view={EXAMPLE_DIFFICULTY} players={EXAMPLE_PLAYERS} readerID={YOU.id} />
 				<figcaption>Your Knowledge rank is 2, so a Knowledge plan you attempt has difficulty 2.</figcaption>
 			</figure>
 		{/if}

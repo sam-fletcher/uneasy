@@ -37,12 +37,12 @@
 	let {
 		view,
 		players,
-		screenPlayerID = null,
+		readerID = null,
 	}: {
 		view: DifficultyView;
 		players: Player[];
-		/** Whose screen this is (`ctx.currentPlayerID`: the viewer's own, or on a watcher's copy the player it is a copy of). The gap's words say "you" to that player when they are the one outranked. */
-		screenPlayerID?: number | null;
+		/** The player a fact calls "you" (`readerOf(ctx)`: nobody in a watcher's copy). The gap's words say "you" to them when they are the one outranked. */
+		readerID?: number | null;
 	} = $props();
 
 	const numbers = Array.from({ length: MAX_DIFFICULTY }, (_, i) => i + 1);
@@ -67,7 +67,7 @@
 	const lo = $derived(Math.min(view.base < 1 ? view.value : view.base, view.value));
 	const hi = $derived(Math.max(view.base < 1 ? view.value : view.base, view.value));
 	const wordsRight = $derived(lo > MAX_DIFFICULTY / 2);
-	const words = $derived(view.pushes.map((p) => pushWords(p, screenPlayerID)).join(', '));
+	const words = $derived(view.pushes.map((p) => pushWords(p, readerID)).join(', '));
 
 	const summary = $derived(
 		`Difficulty ${view.value}.` +

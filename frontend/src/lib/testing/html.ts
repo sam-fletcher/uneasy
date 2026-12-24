@@ -24,3 +24,23 @@ export function text(html: string, { tags = ' ', trim = true }: TextOptions = {}
 		.replace(/\s+/g, ' ');
 	return trim ? flat.trim() : flat;
 }
+
+/**
+ * Rendered HTML with each PlayerName unwrapped to the name it shows, and Svelte's
+ * comments dropped. A watcher's copy draws a name where the player's own screen
+ * says "you" (design principle 10), so this is what lets a test swap those words
+ * and still compare the rest of the two screens as markup: `disabled`, `aria-*`
+ * and classes included. The name's own markup goes, so a name drawn in the wrong
+ * colour, or with an extra shape, passes: a name's look is checked in
+ * `components/plans/copyNames.test.ts`, for one line.
+ */
+export function namesUnwrapped(html: string): string {
+	// The two forms PlayerName draws: a labelled name (shape, then the name in its
+	// own span) and a bare one. One pattern for both would take a parent's `</span>`.
+	const open = '<span class="player-name(?: [^"]*)?"[^>]*>';
+	const labelled = `${open}\\s*<svg[\\s\\S]*?</svg>\\s*<span class="player-name-text">([^<]*)</span>\\s*</span>`;
+	return html
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(new RegExp(labelled, 'g'), '$1')
+		.replace(new RegExp(`${open}([^<]*)</span>`, 'g'), '$1');
+}

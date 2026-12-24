@@ -122,7 +122,7 @@
 				<PlayerName {players} id={pendingConsent.requested_by} /> asks to take
 			{/if}
 			{takeCount === 1 ? 'this asset' : `these ${takeCount} assets`} from you{#if recipientID !== pendingConsent.requested_by},
-				for{' '}{#if recipientID === currentPlayerID}you{:else}<PlayerName {players} id={recipientID} />{/if}{/if}:
+				for{' '}<PlayerName {players} id={recipientID} reader />{/if}:
 		</p>
 		<ul class="consent-assets">
 			{#each pendingConsent.asset_ids as aid (aid)}

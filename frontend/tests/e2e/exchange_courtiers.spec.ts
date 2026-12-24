@@ -263,9 +263,10 @@ test('mar by 2: riposte lets the preparer break the requested peer before bob ta
 
 	// The preparer is now the one who acts; the target and bystander wait.
 	await expect(alice.getByText(`Riposte: bob takes your ${PEER.alice}`)).toBeVisible();
-	// …and they see her own screen as a copy: her sentence, her buttons drawn greyed out.
+	// …and they see her own screen as a copy: her sentence, her buttons drawn greyed out. Whose peer
+	// it is is a fact, so the copy names her (design principle 10).
 	for (const watcher of [bob, carol]) {
-		await expect(watcher.getByText(`Riposte: bob takes your ${PEER.alice}`)).toBeVisible();
+		await expect(watcher.getByText(`Riposte: bob takes alice's ${PEER.alice}`)).toBeVisible();
 		await expect(watcher.getByRole('button', { name: 'Surrender intact' })).toBeDisabled();
 	}
 	// Still alice's until she decides.

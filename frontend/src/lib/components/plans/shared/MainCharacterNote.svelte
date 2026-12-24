@@ -3,28 +3,27 @@
   A plan may give away or trade a main character, as the book allows, and the replacement gate
   handles the loss once the plan ends; this line says so before the button is pressed.
 
-  "your" means the screen's own player (ctx.currentPlayerID), so a watcher's copy reads as the
-  actor's screen does. Another player's main character names its owner instead. Renders nothing
-  for an ordinary peer, or while no peer is chosen, so a panel can pass the chosen asset straight in.
+  It is a fact about whose the peer is (design principle 10): "your" to its owner on their own
+  screen, and the owner's name to anyone else and in every watcher's copy. Renders nothing for an
+  ordinary peer, or while no peer is chosen, so a panel can pass the chosen asset straight in.
 -->
 <script lang="ts">
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { useReader } from '#lib/screenPlayerContext.js';
 	import type { Asset, Player } from '#lib/api/index.js';
 
 	let {
 		asset,
-		currentPlayerID,
 		players,
 	}: {
 		/** The peer the picker has chosen, or nothing. */
 		asset: Pick<Asset, 'id' | 'name' | 'owner_id' | 'is_main_character'> | null | undefined;
-		/** The screen's own player: "your" when the main character is theirs. */
-		currentPlayerID: number | null;
 		players: Player[];
 	} = $props();
 
-	const mine = $derived(asset != null && asset.owner_id === currentPlayerID);
+	const readerID = useReader();
+	const mine = $derived(asset != null && asset.owner_id === readerID());
 </script>
 
 {#if asset?.is_main_character}

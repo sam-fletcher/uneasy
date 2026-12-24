@@ -4,7 +4,7 @@ import AssetCardSelectable from './AssetCardSelectable.svelte';
 import CardPicker from './plans/CardPicker.svelte';
 import SceneSetupForm from './SceneSetupForm.svelte';
 import { SECRET_COUNTS_KEY } from '#lib/secretCountsContext.js';
-import { SCREEN_PLAYER_KEY } from '#lib/screenPlayerContext.js';
+import { screenContext } from '#lib/screenPlayerContext.js';
 import { playerColor } from '#lib/playerColor.js';
 import type { Asset, Marginalium, Player } from '#lib/api/index.js';
 
@@ -122,7 +122,7 @@ describe('the at-risk red in a picker', () => {
 
 	it("takes the screen player from the plan root when no viewer is passed (a watcher's copy draws the copied player's)", () => {
 		// The context is the copied player: their card is red, the watcher's own is not.
-		const body = picker({}, new Map([[SCREEN_PLAYER_KEY, () => 2]]));
+		const body = picker({}, screenContext(2));
 		expect(redMarks(body)).toBe(2);
 		expect(body).toMatch(/Asset 2/);
 	});

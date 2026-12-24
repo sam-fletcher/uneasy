@@ -119,7 +119,8 @@ acting](../decisions/screen-anatomy/several-players-acting.md), "Watching and ha
 - **What is in it: the first waitee's own screen, by drawing the panel as them.** A copy is not
   designed; the plan panel is rendered with `ctx.currentPlayerID` set to `heading.copyOf` (the first
   of the server's acting ids; `lib/plans/copyContext.ts`), so every "am I the actor" a panel works out
-  is theirs, in their words ("you" included), and the copy matches their screen by construction. The
+  is theirs, in their words ("you" included, except in a fact, which names them: design principle 10), and
+  the copy matches their screen by construction. The
   test is literal: set it beside their screen; only the fade, greyed-out buttons that do nothing,
   and what the viewer may not see may differ. A panel therefore has **no branch of its own for a
   watcher**: write the actor's screen once. Two things need the real viewer, in `ctx.viewerID` /

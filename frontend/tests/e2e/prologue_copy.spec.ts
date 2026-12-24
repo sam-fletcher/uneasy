@@ -110,6 +110,61 @@ test('choosing: the chooser has their own live screen, everyone else a grey iner
 	await alice.page.locator('.prologue-view').evaluate((el) => (el.scrollTop = el.scrollHeight));
 	await shot(alice.page, 'choosing-watcher-below');
 
+	// A claimed tile says who holds what. "you" is bob's own screen only: the copy of it names him
+	// (design principle 10).
+	for (const s of [alice, bob]) for (const sh of sheets.sheets) await openSheet(s.page, sh.display_name);
+	const bobsTile = (p: Page) => p.locator('.choice-btn[aria-label$=", claimed by bob"]').first();
+	for (const s of [alice, bob]) await bobsTile(s.page).click();
+	const holders = (p: Page) => p.locator('.choice-detail .detail-card-text').filter({ hasText: /(owned|held)\s+by/ });
+	await expect(holders(bob.page).first()).toContainText(/by\s+you\b/);
+	await expect(holders(alice.page).first()).toContainText(/by\s+bob\b/);
+	await expect(alice.page.locator('.choice-detail')).not.toContainText(/by\s+you\b/);
+
+	for (const s of Object.values(seats)) await s.ctx.close();
+});
+
+// A card the chooser took in an earlier round can be neither made nor taken. Their own screen says "You
+// already hold" it; the copy says that they do, never that the card is new this round.
+test('choosing: a copy says who already holds a card from an earlier round', async ({ browser }) => {
+	// Round 3, with alice's claim made: in round 2 of the seed her claim takes both of bob's cards.
+	const { gameID, seats } = await openSeeded(browser, { round: 3, claims: 1 });
+	const { alice, bob } = seats;
+	await Promise.all([alice, bob].map((s) => visitTable(s.page, gameID)));
+	await expectHeading(alice.page, 'Waiting on bob and carol. Choose a tile');
+
+	const sheets = await (await bob.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
+	const { cards } = await (await bob.ctx.request.get(`/api/tables/${gameID}/prologue/cards`)).json();
+	const old = new Set(
+		cards
+			.filter((c: { player_id: number; moved_round: number }) => c.player_id === bob.id && c.moved_round !== 3)
+			.map((c: { card_suit: string; card_value: string }) => `${c.card_suit}::${c.card_value}`),
+	);
+	type Tile = { type: string; id: string; cards: { suit: string; value: string }[] };
+	const tile: Tile | undefined = sheets.sheets
+		.flatMap((sh: { type: string; choices: Omit<Tile, 'type'>[] }) => sh.choices.map((t) => ({ ...t, type: sh.type })))
+		.find(
+			(t: Tile) =>
+				t.cards.some((c) => old.has(`${c.suit}::${c.value}`)) &&
+				!sheets.claims.some(
+					(k: { sheet_type: string; tile_id: string }) => k.sheet_type === t.type && k.tile_id === t.id,
+				),
+		);
+	expect(tile, 'an unclaimed tile with a card bob has held since an earlier round').toBeDefined();
+	const sheet = sheets.sheets.find((sh: { type: string }) => sh.type === tile!.type);
+
+	const nothingToTake = async (p: Page) => {
+		await openSheet(p, sheet.display_name);
+		await p.locator(`[data-tile-key="${tile!.type}::${tile!.id}"]`).click();
+		const rows = p.locator('.choice-detail .detail-card-text').filter({ hasText: /nothing\s+to\s+take/ });
+		await expect(rows.first()).toBeVisible();
+		return (await rows.allTextContents()).map((t) => t.replace(/\s+/g, ' ').trim());
+	};
+	const bobsOwn = await nothingToTake(bob.page);
+	expect(bobsOwn.join(' | ')).toContain('You already hold');
+	expect(await nothingToTake(alice.page)).toEqual(
+		bobsOwn.map((t) => t.replace('You already hold', 'bob already holds')),
+	);
+
 	for (const s of Object.values(seats)) await s.ctx.close();
 });
 

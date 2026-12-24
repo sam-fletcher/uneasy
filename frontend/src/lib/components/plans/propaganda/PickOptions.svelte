@@ -14,6 +14,7 @@
 	import { makeChoice, getRoll, type Plan, type DiceRollDie } from '#lib/api/index.js';
 	import { counterPropLine } from '#lib/plans/interference.js';
 	import { plainSlots, playerSlot, possessiveSlot } from '#lib/slotText.js';
+	import { useReader } from '#lib/screenPlayerContext.js';
 	import Stepper from '../shared/Stepper.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import { MAR_OPTIONS } from '../shared';
@@ -33,6 +34,7 @@
 		error?: string;
 	} = $props();
 
+	const readerID = useReader();
 	const players = $derived(ctx.players);
 	const rankings = $derived(ctx.rankings);
 	const rollOutcome = $derived(ctx.rollOutcome);
@@ -193,7 +195,7 @@
 		{@const note = marNote(opt.key)}
 		{@const slots = { preparer: plan.preparer_id }}
 		<Stepper
-			label={plainSlots(opt.label, { players, ids: slots, readerID: ctx.currentPlayerID })}
+			label={plainSlots(opt.label, { players, ids: slots, readerID: readerID() })}
 			count={marCounts[opt.key] ?? 0}
 			onstep={(d) => bumpMar(opt.key, d)}
 			dimmed={(marCap[opt.key] ?? 0) === 0}

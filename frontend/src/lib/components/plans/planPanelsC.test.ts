@@ -785,7 +785,7 @@ describe("the host's extra Makes", () => {
 		} as unknown as PlanContext;
 		return strip(
 			render(HostFestivityPanel, {
-				context: screenOf(ctx.currentPlayerID),
+				context: screenOf(ctx.currentPlayerID, ctx.copy),
 				props: { ctx, plan: plan as never, mode: 'resolve' },
 			}).body,
 		);
@@ -897,7 +897,7 @@ describe("the host's pending Mar", () => {
 		} as unknown as PlanContext;
 		return strip(
 			render(HostFestivityPanel, {
-				context: screenOf(ctx.currentPlayerID),
+				context: screenOf(ctx.currentPlayerID, ctx.copy),
 				props: { ctx, plan: plan as never, mode: 'resolve' },
 			}).body,
 		);
@@ -1335,7 +1335,7 @@ describe("Make War's casus belli", () => {
 		} as PlanContext;
 		return strip(
 			render(MakeWarPanel, {
-				context: screenOf(ctx.currentPlayerID),
+				context: screenOf(ctx.currentPlayerID, ctx.copy),
 				props: { ctx, plan: plan as never, mode: 'resolve' },
 			}).body,
 		);

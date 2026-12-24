@@ -57,15 +57,18 @@ sentence that says whose something is names the player: `<PlayerName {players} i
 needs. "You" is a plain word, in the text's colour and never the player's own
 ([Colour](../decisions/screen-anatomy/colour.md)).
 
-- **The reader is the player the screen is drawn as** (`screenPlayerContext.ts`), so a watcher's copy reads as
-  the actor's screen does. A part of the viewer's own drawn below a copy is wrapped in `AsPlayer`. With no plan
-  root above it, the name is drawn plain.
+- **The reader is the player the screen is drawn as, and nobody in a watcher's copy** (`useReader`,
+  `screenPlayerContext.ts`; owner, 2026-12-24). In a copy every fact draws the name, for every watcher, the named
+  player included, while an instruction keeps the actor's words, "you" included. A part of the viewer's own drawn
+  below a copy is wrapped in `AsPlayer`, so it says "you" again. With no plan root above it, the name is drawn
+  plain. A "you" that a component picks by hand (a verb that changes with the name, a label built in a string)
+  asks the same reader, never the screen player (`readerOf(ctx)` outside a component).
 - **It is opt-in.** Records, finished lines, chips, the who-line, chat and the log never pass it.
 - **Write the sentence so no verb changes with the name**: "ravi insists you take a Mar", "None of your assets
   can bear the secret", never "you has" or "you takes". A name whose verb would change stays plain.
 - **In a string**, `<SlotText reader>` does the same for `{p12}` and named slots, with `{preparer's}` for the
-  possessive and a capital (`{Preparer}`) at a sentence start; `plainSlots` with `readerID` gives the matching
-  `aria-label`.
+  possessive and a capital (`{Preparer}`) at a sentence start; `plainSlots` with `readerID: useReader()()`
+  gives the matching `aria-label`.
 
 **A name that opens its peek** (DECISIONS "Asset peeks", owner, 2026-12-11). An asset's name in
 text can be pressed to read its card without leaving the screen, and typed text stays where it is.

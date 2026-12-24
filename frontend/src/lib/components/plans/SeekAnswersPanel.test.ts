@@ -79,7 +79,7 @@ function renderFor(opts: {
 		emitPrepDraft: () => {},
 	} as PlanContext;
 	return render(SeekAnswersPanel, {
-		context: screenOf(ctx.currentPlayerID),
+		context: screenOf(ctx.currentPlayerID, ctx.copy),
 		props: { ctx, plan: plan as never, mode: 'resolve' },
 	}).body;
 }
@@ -361,7 +361,7 @@ describe('the pre-roll, before the dice', () => {
 			emitPrepDraft: () => {},
 		} as PlanContext;
 		return render(SeekAnswersPanel, {
-			context: screenOf(ctx.currentPlayerID),
+			context: screenOf(ctx.currentPlayerID, ctx.copy),
 			props: { ctx, plan: plan as never, mode: 'resolve' },
 		}).body;
 	}

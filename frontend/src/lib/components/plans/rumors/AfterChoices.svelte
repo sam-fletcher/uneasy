@@ -257,7 +257,7 @@
 						</label>
 						<!-- Owner ruling, 2026-12-06: the box carries the retinue's who-can-read line, because
 						     splitting the source only works if players know each piece is found by taking or
-						     breaking its asset. A watcher's copy is left out: its "you" is the actor's. -->
+						     breaking its asset. A watcher's copy is left out, from when a copy would have read "you" here. -->
 						{#if !ctx.copy}
 							<p class="choices-note muted">
 								Only {#each hideReaders as readerID, i (readerID)}{i > 0 ? ' and ' : ''}<PlayerName

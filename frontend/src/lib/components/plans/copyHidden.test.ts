@@ -235,7 +235,7 @@ describe('Clandestinely Liaise: Secrets We Keep', () => {
 			copyOf,
 		);
 		return render(ClandestinelyLiaisePanel, {
-			context: screenOf(ctx.currentPlayerID),
+			context: screenOf(ctx.currentPlayerID, ctx.copy),
 			props: { ctx, plan: plan as never, mode: 'resolve' },
 		}).body;
 	};
@@ -318,8 +318,9 @@ describe('the duel: dice and stakes', () => {
 	});
 	const ravi = [stake(1, ACTOR, 6), stake(2, ACTOR, 6)]; // 6 is a leak the server never sends
 	const sol = [stake(3, VIEWER, 4), stake(4, VIEWER, 2)];
-	const draw = (viewer: number) =>
+	const draw = (viewer: number, context?: ReturnType<typeof screenOf>) =>
 		render(BoutsPhase, {
+			context,
 			props: {
 				plan: {
 					id: 9,
@@ -367,6 +368,16 @@ describe('the duel: dice and stakes', () => {
 		expect(textOf(html)).not.toMatch(/\b6\b/);
 	});
 
+	it('labels a die under a stake by its owner\'s name in a copy, "Your" only on their own screen', () => {
+		// The dice under stakes speak only to a screen reader. sol watches a copy of ravi's turn.
+		const labels = (html: string) => [...html.matchAll(/aria-label="([^"]*die under [^"]*)"/g)].map((m) => m[1]!);
+		const own = labels(draw(VIEWER, screenOf(VIEWER)));
+		expect(own.filter((l) => l.startsWith('Your '))).toHaveLength(2);
+		const copy = labels(draw(VIEWER, screenOf(ACTOR, true)));
+		expect(copy.filter((l) => l.startsWith('Your '))).toEqual([]);
+		expect(copy.filter((l) => l.startsWith("sol's "))).toHaveLength(2);
+	});
+
 	it('a bystander reads no face at all', () => {
 		expect(faces(draw(3))).toEqual([]);
 	});
@@ -399,7 +410,7 @@ describe('Things We Share: which assets "look at partner\'s secrets" offers', ()
 				props: { ctx, plan: plan as never, seats, initialChoice: 'look_at_secret' },
 				context: new Map<symbol, unknown>([
 					[SECRET_COUNTS_KEY, { known: () => known }],
-					...screenOf(ctx.currentPlayerID),
+					...screenOf(ctx.currentPlayerID, ctx.copy),
 				]),
 			}).body,
 		);

@@ -75,7 +75,7 @@ describe('PlanDifficulty', () => {
 		}),
 	});
 	// One Make Demands state, several screens (round 16: a screen is its player's own, or a 1:1 copy of
-	// the first waiting player's, in that player's words, "you" included).
+	// the first waiting player's; a copy's facts name the players, design principle 10).
 	const screen = (over: Record<string, unknown>) => {
 		const { plan: p, ctx: c } = demand();
 		return text(html({ plan: p, ctx: { ...(c as object), ...over } }));
@@ -85,11 +85,13 @@ describe('PlanDifficulty', () => {
 		expect(screen({ currentPlayerID: 1 })).toContain('+3: bea outranks you');
 	});
 
-	it("says it on a watcher's copy of the demander's screen too: the copy is the demander's, in their words", () => {
+	it("names both on a watcher's copy of the demander's screen", () => {
 		const copy = copyContext(ctx({ ...(demand().ctx as object), currentPlayerID: 3 }) as never, 1);
 		expect(copy.currentPlayerID).toBe(1);
 		expect(copy.viewerID).toBe(3);
-		expect(text(html({ plan: demand().plan, ctx: copy }))).toContain('+3: bea outranks you');
+		const t = text(html({ plan: demand().plan, ctx: copy }));
+		expect(t).toContain('+3: bea outranks ada');
+		expect(t).not.toMatch(/outranks you/);
 	});
 
 	it("names both players on an aider's own screen, where neither name is theirs", () => {

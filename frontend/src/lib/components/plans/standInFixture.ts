@@ -1,4 +1,4 @@
-import { SCREEN_PLAYER_KEY } from '#lib/screenPlayerContext.js';
+import { screenContext } from '#lib/screenPlayerContext.js';
 
 // The fixture for any panel test of a line that names who acts or who receives.
 //
@@ -23,9 +23,10 @@ import { SCREEN_PLAYER_KEY } from '#lib/screenPlayerContext.js';
 // The helper the panels use to name these two is `planActors` (shared.ts); the server's
 // are `AssetRecipientForPlan` and `actsForPreparer`. This file only builds the data.
 
-/** The context a plan root publishes: whose screen is drawn. A test that renders a panel or a step
- *  directly passes it, or no name reads "you" (PlayerName's `reader`). */
-export const screenOf = (playerID: number | null) => new Map([[SCREEN_PLAYER_KEY, () => playerID]]);
+/** The context a plan root publishes: whose screen is drawn, and whether it is a watcher's copy.
+ *  A test that renders a panel or a step directly passes it, as `screenOf(ctx.currentPlayerID,
+ *  ctx.copy)`, or no name reads "you" (PlayerName's `reader`). */
+export const screenOf = (playerID: number | null, copy?: boolean) => screenContext(playerID, copy);
 
 export const SEAT = { preparer: 1, standIn: 2, keeper: 3, other: 4 } as const;
 export type Seat = (typeof SEAT)[keyof typeof SEAT];

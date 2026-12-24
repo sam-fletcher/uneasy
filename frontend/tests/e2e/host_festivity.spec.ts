@@ -267,8 +267,8 @@ test('a make-roller insists; the host, not the guest, chooses the mar', async ({
 	// (Positive first: carol's page must have rendered the insist before "nothing" means anything.)
 	await expect(scoreRow(carol, 'alice')).toContainText('1 Mar to choose');
 	await expect(scoreRow(bob, 'alice')).toContainText('1 Mar to choose');
-	// bob sees the host's own screen as a copy ("you" is hers, round 16); the choice stays hers.
-	await expect(bob.getByText('insists you take a Mar')).toHaveCount(1);
+	// bob sees the host's own screen as a copy, which names her (design principle 10); the choice stays hers.
+	await expect(bob.getByText('insists alice take a Mar')).toHaveCount(1);
 	await expect(carol.getByRole('button', { name: 'Take this Mar' })).toHaveCount(0);
 	await expectStatus(
 		await act(g, 'bob', planID, 'resolve-host-mar', { insister_id: g.ids.bob, mar_option: 'accept_duels' }),
@@ -425,7 +425,7 @@ test('an insisted mar pauses the event: nobody else rolls, opts out, insists or 
 	await expect(stepHeading(alice)).toHaveText('Your move. The festivity');
 	// dave sees alice's own screen as a copy (her pending mar), and his own Roll and Opt out are moves
 	// the server refuses while the mar is owed, so they are not drawn at all.
-	await expect(dave.getByText('bob insists you take a Mar')).toBeVisible();
+	await expect(dave.getByText('bob insists alice take a Mar')).toBeVisible();
 	await expect(dave.getByRole('button', { name: 'Roll', exact: true })).toHaveCount(0);
 	await expect(dave.getByRole('button', { name: 'Opt out' })).toHaveCount(0);
 	// Carol holds an IOU of her own, but can't insist while bob's mar is owed.

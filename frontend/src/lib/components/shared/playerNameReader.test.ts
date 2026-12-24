@@ -41,6 +41,15 @@ describe('PlayerName, reader', () => {
 		expect(textOf(name(1, 1, { reader: false }))).toBe('ravi');
 	});
 
+	it("names the player in a watcher's copy of their own screen, capitals and possessives too", () => {
+		const copy = (props: Record<string, unknown> = {}) =>
+			render(PlayerName, { props: { players, id: 1, reader: true, ...props }, context: screenOf(1, true) }).body;
+		expect(textOf(copy())).toBe('ravi');
+		expect(textOf(copy({ possessive: true, start: true }))).toBe("ravi's");
+		// The look a name has to anyone else: its own span, in the player's colour.
+		expect(copy()).toBe(name(1, 2));
+	});
+
 	it('never calls a player it can\'t find "you"', () => {
 		expect(textOf(name(99, 99))).toBe('?');
 		expect(textOf(name(99, null, { possessive: true }))).toBe("?'s");
@@ -66,5 +75,15 @@ describe('slots read the same way', () => {
 		const words = "Your plan: you must take sol's peer";
 		expect(textOf(drawn)).toBe(words);
 		expect(plainSlots(text, { players, ids: { target: 1 }, readerID: 1 })).toBe(words);
+	});
+
+	it('names both players in a copy, at a sentence start too, and the aria words match', () => {
+		const drawn = render(SlotText, {
+			props: { text, players, ids: { target: 1 }, reader: true },
+			context: screenOf(1, true),
+		}).body;
+		const words = "ravi's plan: ravi must take sol's peer";
+		expect(textOf(drawn)).toBe(words);
+		expect(plainSlots(text, { players, ids: { target: 1 }, readerID: null })).toBe(words);
 	});
 });

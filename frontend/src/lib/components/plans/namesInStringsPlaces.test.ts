@@ -89,8 +89,10 @@ function ctxFor(plan: object, currentPlayerID: number, extra: Partial<PlanContex
 	} as PlanContext;
 }
 const panel = (component: Component<any>, plan: object, ctx: PlanContext) =>
-	render(component, { context: screenOf(ctx.currentPlayerID), props: { ctx, plan: plan as never, mode: 'resolve' } })
-		.body;
+	render(component, {
+		context: screenOf(ctx.currentPlayerID, ctx.copy),
+		props: { ctx, plan: plan as never, mode: 'resolve' },
+	}).body;
 
 describe('the Prologue claim modal: a take step names its holder', () => {
 	it('draws "<holder>\'s artifact" with the holder in their colour', () => {
@@ -349,7 +351,9 @@ describe('Secrets We Keep: a stand-in is told whose assets, and whose secret, in
 		} as never;
 		const ctx = ctxFor(plan, seat, { players: PLAYERS as never, plans: [plan, ...withDemand(9)] as never, assets: [] });
 		const seats = liaiseSeats(ctx, plan, clStateOf(plan));
-		return clean(render(SecretsWeKeep, { context: screenOf(ctx.currentPlayerID), props: { ctx, plan, seats } }).body);
+		return clean(
+			render(SecretsWeKeep, { context: screenOf(ctx.currentPlayerID, ctx.copy), props: { ctx, plan, seats } }).body,
+		);
 	}
 
 	/** The same screen when the seat the viewer fills has an asset to pick, so the form (and
@@ -379,7 +383,9 @@ describe('Secrets We Keep: a stand-in is told whose assets, and whose secret, in
 			assets: [owned(1, SEAT.preparer), owned(2, SEAT.other)] as never,
 		});
 		const seats = liaiseSeats(ctx, plan, clStateOf(plan));
-		return clean(render(SecretsWeKeep, { context: screenOf(ctx.currentPlayerID), props: { ctx, plan, seats } }).body);
+		return clean(
+			render(SecretsWeKeep, { context: screenOf(ctx.currentPlayerID, ctx.copy), props: { ctx, plan, seats } }).body,
+		);
 	}
 
 	it("the stand-in reads that none of <preparer>'s assets can bear it, the preparer in colour", () => {

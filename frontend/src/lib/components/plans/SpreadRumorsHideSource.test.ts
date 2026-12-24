@@ -89,8 +89,10 @@ function renderHide(opts: {
 		emitPrepDraft: () => {},
 		copy: opts.copy ?? false,
 	} as PlanContext;
-	return render(SpreadRumorsPanel, { context: screenOf(ctx.currentPlayerID), props: { ctx, plan, mode: 'resolve' } })
-		.body;
+	return render(SpreadRumorsPanel, {
+		context: screenOf(ctx.currentPlayerID, ctx.copy),
+		props: { ctx, plan, mode: 'resolve' },
+	}).body;
 }
 
 /** The markup's text with the tags dropped and whitespace collapsed, as a browser shows it. */

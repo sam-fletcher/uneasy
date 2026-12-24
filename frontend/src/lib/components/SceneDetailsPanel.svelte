@@ -222,10 +222,11 @@
 	}
 </script>
 
-<!-- "Played by …": "you" is a plain word, a player the roster can find is a <PlayerName>, and when
+<!-- "Played by …": "you" is a plain word on your own screen (never in a copy: design principle 10),
+     a player the roster can find is a <PlayerName>, and when
      there is none to find the old words stand in (`fallback`), as they did when this was a string. -->
 {#snippet playedBy(id: number | null, fallback: string)}
-	Played by {#if id === currentPlayerID}you{:else if players.some((p) => p.id === id)}<PlayerName
+	Played by {#if !copy && id === currentPlayerID}you{:else if players.some((p) => p.id === id)}<PlayerName
 			{players}
 			{id}
 		/>{:else}{fallback}{/if}
