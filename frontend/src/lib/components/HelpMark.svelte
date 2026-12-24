@@ -12,8 +12,14 @@
   slot is as tall as the row and the button is centred on it, so putting a mark
   in a row never moves the row's neighbours.
 
-  The slot starts after the words and pulls itself left so the glyph, not the
-  box, sits one gap after them. It is a flex child (callers are rows).
+  HOW FAR IT STANDS from the words is one distance for every mark, about where
+  the Make Demands hand's glyph stands. The owner said the "?" was cramped
+  against its words (2026-12-23); the distance is a reading of that, not their
+  choice. The narrowest box (44) starts one gap (--space-1) after the words with
+  the glyph centred in it, so the glyph stands 18px from them; a wider box
+  spreads equally either side of the same place (a 56 box reaches 2px back over
+  the words, which press nothing). It is a flex child (callers are rows), and a
+  row puts no gap of its own before it.
 
   `topic` names what the mark explains, for screen readers: "Help: the tracks".
   The request carries the sheet's column (#lib/sheetHost), so Help opens over the
@@ -55,7 +61,7 @@
 	const boxH = $derived(Math.max(MARK_MIN_HEIGHT, height));
 </script>
 
-<span class="help-mark-slot" style:--mark-w="{boxW}px" style:--mark-h="{boxH}px" style:--mark-glyph="{GLYPH}px">
+<span class="help-mark-slot" style:--mark-w="{boxW}px" style:--mark-h="{boxH}px" style:--mark-min="{MARK_MIN_WIDTH}px">
 	<!-- data-reads: it only reads, so a watcher's copy of this row (copyGuard) lets it open Help. -->
 	<button type="button" class="help-mark" data-reads aria-label="Help: {topic}" onclick={() => openHelp(tab, host)}>
 		<HelpGlyph size={GLYPH} />
@@ -68,8 +74,8 @@
 		flex: none;
 		align-self: stretch;
 		width: var(--mark-w);
-		/* The glyph (16px) lands one gap after the words, not the box's edge. */
-		margin-inline-start: calc((var(--mark-glyph) - var(--mark-w)) / 2 + var(--space-1));
+		/* A 44 box starts one gap after the words; a wider one is centred on the same place. */
+		margin-inline-start: calc(var(--space-1) + (var(--mark-min) - var(--mark-w)) / 2);
 	}
 	.help-mark {
 		position: absolute;

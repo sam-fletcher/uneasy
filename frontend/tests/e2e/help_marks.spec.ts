@@ -31,7 +31,7 @@ async function overlaps(scope: Locator) {
 		};
 		const label = (el: Element) =>
 			`${el.tagName.toLowerCase()}.${el.className || ''} "${(el.textContent ?? '').trim().slice(0, 30)}"`;
-		const out: { mark: string; box: { w: number; h: number }; hits: string[]; stolen: string[] }[] = [];
+		const out: { mark: string; box: { w: number; h: number }; gap: number; hits: string[]; stolen: string[] }[] = [];
 		for (const mark of root.querySelectorAll('.help-mark')) {
 			const m = mark.getBoundingClientRect();
 			const hits: string[] = [];
@@ -61,9 +61,14 @@ async function overlaps(scope: Locator) {
 					if (top && !mark.contains(top)) stolen.add(label(top.closest(CONTROLS) ?? top));
 				}
 			}
+			// From the end of the words before the mark to its glyph.
+			const words = document.createRange();
+			words.selectNodeContents(mark.parentElement!.previousElementSibling!);
+			const end = Math.max(...[...words.getClientRects()].map((r) => r.right));
 			out.push({
 				mark: mark.getAttribute('aria-label') ?? '',
 				box: { w: m.width, h: m.height },
+				gap: mark.querySelector('svg')!.getBoundingClientRect().left - end,
 				hits,
 				stolen: [...stolen],
 			});
@@ -81,6 +86,7 @@ async function expectBox(scope: Locator, size: { w: number; h: number }) {
 		expect(f.box.h).toBeCloseTo(size.h, 0);
 		expect(f.box.w, 'at least 44 wide').toBeGreaterThanOrEqual(44);
 		expect(f.box.h, 'never under 24 tall').toBeGreaterThanOrEqual(24);
+		expect(f.gap, `${f.mark}: from the words to the glyph`).toBeCloseTo(18, 0);
 		expect(f.hits, `${f.mark} covers another control`).toEqual([]);
 		expect(f.stolen, `a tap inside ${f.mark}'s box goes to something else`).toEqual([]);
 	}

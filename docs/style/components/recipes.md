@@ -165,7 +165,9 @@ more; `/dev/styleguide` shows every state.
   at the tab that explains it: the house `HelpGlyph` at 16px in deep gold, with
   an `aria-label` naming the topic ("Help: assets"). Its tap box fills the space
   between its neighbours, never under 44px wide or 24px tall, covering no other
-  control, the glyph centred in it: 44×44 where the row has room (the choosing
+  control, the glyph centred in it and standing 18px from the words, about where the demand's hand's glyph stands
+  (the smallest box starts one gap after them; a wider one is centred on the same place, and a row
+  adds no gap of its own): 44×44 where the row has room (the choosing
   screen's line, a retinue's title, the Rankings sheet's title), 56×28 and 56×24 where it sits between two controls (the
   asset form's marginalia label, an open card's MARGINALIA heading). The box hangs
   out of the row, so adding a mark never changes a row's height. Eight places have

@@ -30,7 +30,6 @@
 	.record-heading {
 		display: flex;
 		align-items: center;
-		gap: var(--space-2);
 		min-height: var(--size-tap);
 	}
 	h3 {
@@ -40,7 +39,9 @@
 		line-height: 1.3;
 		color: var(--color-text-gold);
 	}
+	/* The count's own gap, not the row's: the "?" sets how far it stands from the words. */
 	.count {
+		margin-inline-start: var(--space-2);
 		font-size: var(--text-small);
 		color: var(--color-text-secondary);
 	}
