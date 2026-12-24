@@ -1328,6 +1328,30 @@ describe('active roll fetch ordering', () => {
 		expect(getRollMock).toHaveBeenCalledTimes(ROLL_FETCH_TRIES);
 	});
 
+	it('marks a roll it gave up on unread, and asks for the table', async () => {
+		const loadGameState = vi.fn();
+		const ctx = makeCtx({ loadGameState });
+		getRollMock.mockRejectedValue(new Error('offline'));
+		handleWSMessage(ctx, created(makeRoll()));
+		await vi.advanceTimersByTimeAsync(ROLL_RETRY_MS * ROLL_FETCH_TRIES);
+		expect(ctx.activeRoll?.unread).toBe(true);
+		expect(loadGameState).toHaveBeenCalledTimes(1);
+	});
+
+	// A refetch for a roll already on screen that fails leaves the screen short of what it was for.
+	it('asks for the table too when the roll it gave up on is already on screen', async () => {
+		const loadGameState = vi.fn();
+		const shown = makeRoll();
+		const ctx = makeCtx({ loadGameState, activeRoll: shown, activeRollDice: [], activeRollParticipants: [] });
+		getRollMock.mockRejectedValue(new Error('offline'));
+		// The same event reads the plan, whose own failure would ask too.
+		getPlanMock.mockResolvedValue({ plan: makePlan({ id: 42 }) } as Awaited<ReturnType<typeof getPlan>>);
+		handleWSMessage(ctx, { type: EventTypes.DemandLeverageSet, payload: { plan_id: 42, roll_id: 9 } });
+		await vi.advanceTimersByTimeAsync(ROLL_RETRY_MS * ROLL_FETCH_TRIES);
+		expect(ctx.activeRoll).toBe(shown);
+		expect(loadGameState).toHaveBeenCalledTimes(1);
+	});
+
 	it('an event for the roll while it waits takes over, and the wait asks nothing more', async () => {
 		const ctx = makeCtx();
 		getRollMock.mockRejectedValueOnce(new Error('offline'));

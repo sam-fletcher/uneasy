@@ -476,6 +476,9 @@ export interface DiceRoll {
 	resolved_at: string | null;
 	// Set only on shake-up rolls (esteem/knowledge/power); null otherwise.
 	shake_up_category: 'esteem' | 'knowledge' | 'power' | null;
+	/** Set by the page, never sent: this roll is on screen as it was announced or cast, and its dice,
+	 *  votes and players have not been read yet. Any read of the roll replaces it, and clears this. */
+	unread?: boolean;
 }
 
 export interface DiceRollDie {

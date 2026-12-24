@@ -560,247 +560,257 @@
 {:else}
 	<section class="roll-step" aria-label="Dice roll">
 		<StepHeading {heading} />
-		{#if brief}<p class="roll-brief"><SlotText text={brief} {players} /></p>{/if}
+		<!-- On screen as announced or cast, its dice and players not read yet (ws-handlers, `showUnread`):
+		     drawn without them it would read as a roll with no dice and nobody on it. -->
+		{#if roll.unread}
+			<p class="muted-text">Loading…</p>
+		{:else}
+			{#if brief}<p class="roll-brief"><SlotText text={brief} {players} /></p>{/if}
 
-		{#if error}
-			<ErrorText message={error} />
-		{/if}
+			{#if error}
+				<ErrorText message={error} />
+			{/if}
 
-		<!-- Dice (always visible): the dice for the roll, and the dice against it. -->
-		{@render diceGroups()}
+			<!-- Dice (always visible): the dice for the roll, and the dice against it. -->
+			{@render diceGroups()}
 
-		<!-- ── Stage: decide_vote ──────────────────────────────────────────────── -->
-		{#if stage === 'decide_vote'}
-			<!-- The actor's own two buttons, for everyone: a player the game isn't waiting on sees the
+			<!-- ── Stage: decide_vote ──────────────────────────────────────────────── -->
+			{#if stage === 'decide_vote'}
+				<!-- The actor's own two buttons, for everyone: a player the game isn't waiting on sees the
 			     same screen greyed out, doing nothing (round 16: a copy is 1:1, so no watcher-only
 			     blank). The heading says on whom the game waits. -->
-			<div class="step-actions">
-				<button class="action-btn primary" onclick={onCallVote} disabled={busy || !isActor}>
-					Call difficulty vote
-				</button>
-				<button class="action-btn secondary" onclick={onSkipVote} disabled={busy || !isActor}> Skip vote </button>
-			</div>
-		{/if}
-
-		<!-- ── Stage: voting ───────────────────────────────────────────────────── -->
-		{#if stage === 'voting'}
-			<p class="muted-text">
-				Each vote moves the difficulty by one. {voteCount} of {players.length} have voted.
-			</p>
-			<!-- A vote is a choice, so it wears no meaning colour: the words and the
-			     order say which is which. Once cast it shows as picked and locked. -->
-			<div class="choice-row">
-				<Chip selected={myVote?.vote === -1} disabled={busy || myVote != null} onclick={() => onVote(-1)}>
-					Easier (−1)
-				</Chip>
-				<Chip selected={myVote?.vote === 1} disabled={busy || myVote != null} onclick={() => onVote(1)}>
-					Harder (+1)
-				</Chip>
-			</div>
-			{#if myVote}
-				<p class="muted-text">
-					{myVote.vote === 1 ? 'You voted +1 (harder).' : myVote.vote === -1 ? 'You voted −1 (easier).' : 'You voted.'}
-					The votes reveal together.
-				</p>
+				<div class="step-actions">
+					<button class="action-btn primary" onclick={onCallVote} disabled={busy || !isActor}>
+						Call difficulty vote
+					</button>
+					<button class="action-btn secondary" onclick={onSkipVote} disabled={busy || !isActor}> Skip vote </button>
+				</div>
 			{/if}
-		{/if}
 
-		<!-- ── Stage: leverage ─────────────────────────────────────────────────── -->
-		{#if stage === 'leverage'}
-			{#if isShakeUp && !isActor}
-				<!-- Shake-up rolls are actor-only. A non-roller is drawn the roller's own screen
-				     (a copy, `copy`), so this line is only for a viewer the game isn't waiting on
-				     and has no roller to copy. -->
-				<p class="muted-text"><PlayerName {players} id={roll.actor_id} /> is rolling for {shakeUpCategoryLabel}…</p>
-			{:else}
-				{#if !isShakeUp && !myReady && heldDecisions.length === 0}
-					<p class="roll-brief">
-						{isActor
-							? 'Leverage assets to add dice for the roll, then roll.'
-							: 'Leverage an asset to add a die for the roll or against it, or pass.'}
+			<!-- ── Stage: voting ───────────────────────────────────────────────────── -->
+			{#if stage === 'voting'}
+				<p class="muted-text">
+					Each vote moves the difficulty by one. {voteCount} of {players.length} have voted.
+				</p>
+				<!-- A vote is a choice, so it wears no meaning colour: the words and the
+			     order say which is which. Once cast it shows as picked and locked. -->
+				<div class="choice-row">
+					<Chip selected={myVote?.vote === -1} disabled={busy || myVote != null} onclick={() => onVote(-1)}>
+						Easier (−1)
+					</Chip>
+					<Chip selected={myVote?.vote === 1} disabled={busy || myVote != null} onclick={() => onVote(1)}>
+						Harder (+1)
+					</Chip>
+				</div>
+				{#if myVote}
+					<p class="muted-text">
+						{myVote.vote === 1
+							? 'You voted +1 (harder).'
+							: myVote.vote === -1
+								? 'You voted −1 (easier).'
+								: 'You voted.'}
+						The votes reveal together.
 					</p>
 				{/if}
+			{/if}
 
-				<!-- Aid or interfere. The actor always aids, so has no choice to make.
+			<!-- ── Stage: leverage ─────────────────────────────────────────────────── -->
+			{#if stage === 'leverage'}
+				{#if isShakeUp && !isActor}
+					<!-- Shake-up rolls are actor-only. A non-roller is drawn the roller's own screen
+				     (a copy, `copy`), so this line is only for a viewer the game isn't waiting on
+				     and has no roller to copy. -->
+					<p class="muted-text"><PlayerName {players} id={roll.actor_id} /> is rolling for {shakeUpCategoryLabel}…</p>
+				{:else}
+					{#if !isShakeUp && !myReady && heldDecisions.length === 0}
+						<p class="roll-brief">
+							{isActor
+								? 'Leverage assets to add dice for the roll, then roll.'
+								: 'Leverage an asset to add a die for the roll or against it, or pass.'}
+						</p>
+					{/if}
+
+					<!-- Aid or interfere. The actor always aids, so has no choice to make.
 				     Once a die is committed the side is locked: it stays shown as
 				     picked, and can't be pressed. -->
-				{#if !isActor}
-					<div class="choice-row">
-						<Chip
-							selected={effectiveIntent === 'aid'}
-							disabled={busy || intentLocked}
-							onclick={() => setDraftIntent('aid')}
-						>
-							Aid
-						</Chip>
-						<Chip
-							selected={effectiveIntent === 'interfere'}
-							disabled={busy || intentLocked}
-							onclick={() => setDraftIntent('interfere')}
-						>
-							Interfere
-						</Chip>
-					</div>
-				{/if}
+					{#if !isActor}
+						<div class="choice-row">
+							<Chip
+								selected={effectiveIntent === 'aid'}
+								disabled={busy || intentLocked}
+								onclick={() => setDraftIntent('aid')}
+							>
+								Aid
+							</Chip>
+							<Chip
+								selected={effectiveIntent === 'interfere'}
+								disabled={busy || intentLocked}
+								onclick={() => setDraftIntent('interfere')}
+							>
+								Interfere
+							</Chip>
+						</div>
+					{/if}
 
-				<!-- Banked dice (once a side is chosen, or I'm the actor). Rare and free,
+					<!-- Banked dice (once a side is chosen, or I'm the actor). Rare and free,
 				     so they lead the leverage choices above the asset list. Not offered
 				     on shake-up rolls — banked dice aren't spendable there (ruling 3). -->
-				{#if !isShakeUp && (isActor || effectiveIntent != null) && myUnspentBanked.length > 0}
-					<div class="leverage-group">
-						<span class="section-label">Banked dice</span>
-						<span class="section-note">{myUnspentBanked.length} unspent, free to spend.</span>
-						<div class="choice-row">
-							{#each myUnspentBanked as b (b.id)}
-								<Chip
-									selected={draftBankedIds.has(b.id)}
-									disabled={busy || myReady}
-									title="Spend this banked die on Ready (random face at resolution)"
-									onclick={() => toggleDraftBanked(b)}
-								>
-									<DieMark size={16} />
-									{draftBankedIds.has(b.id) ? 'Selected' : 'Spend a banked die'}
-								</Chip>
+					{#if !isShakeUp && (isActor || effectiveIntent != null) && myUnspentBanked.length > 0}
+						<div class="leverage-group">
+							<span class="section-label">Banked dice</span>
+							<span class="section-note">{myUnspentBanked.length} unspent, free to spend.</span>
+							<div class="choice-row">
+								{#each myUnspentBanked as b (b.id)}
+									<Chip
+										selected={draftBankedIds.has(b.id)}
+										disabled={busy || myReady}
+										title="Spend this banked die on Ready (random face at resolution)"
+										onclick={() => toggleDraftBanked(b)}
+									>
+										<DieMark size={16} />
+										{draftBankedIds.has(b.id) ? 'Selected' : 'Spend a banked die'}
+									</Chip>
+								{/each}
+							</div>
+						</div>
+					{/if}
+
+					<!-- My assets (once a side is chosen, or I'm the actor). Assets leveraged
+				     on a prior roll are filtered out; current-roll commits stay visible. -->
+					{#if (isActor || effectiveIntent != null) && visibleAssets.length > 0}
+						<div class="leverage-group">
+							<span class="section-label">Leverage from your retinue</span>
+							{#if leverageLasts}<span class="section-note">{leverageLasts}</span>{/if}
+							{#each visibleAssets as asset (asset.id)}
+								<AssetCardSelectable
+									{asset}
+									ownerColor={myColor}
+									knownSecretCount={secretCounts?.known(asset.id)}
+									viewerID={currentPlayerID}
+									leverageMode
+									leverageDrafted={draftAssetIds.has(asset.id)}
+									leverageDisabled={myReady || (isActor && actorLeverageBlocked)}
+									onToggleLeverage={toggleDraftAsset}
+								/>
 							{/each}
 						</div>
-					</div>
-				{/if}
+					{/if}
 
-				<!-- My assets (once a side is chosen, or I'm the actor). Assets leveraged
-				     on a prior roll are filtered out; current-roll commits stay visible. -->
-				{#if (isActor || effectiveIntent != null) && visibleAssets.length > 0}
-					<div class="leverage-group">
-						<span class="section-label">Leverage from your retinue</span>
-						{#if leverageLasts}<span class="section-note">{leverageLasts}</span>{/if}
-						{#each visibleAssets as asset (asset.id)}
-							<AssetCardSelectable
-								{asset}
-								ownerColor={myColor}
-								knownSecretCount={secretCounts?.known(asset.id)}
-								viewerID={currentPlayerID}
-								leverageMode
-								leverageDrafted={draftAssetIds.has(asset.id)}
-								leverageDisabled={myReady || (isActor && actorLeverageBlocked)}
-								onToggleLeverage={toggleDraftAsset}
-							/>
-						{/each}
-					</div>
-				{/if}
-
-				<!-- What the pick will cost. Leveraging an asset turns it, so it is
+					<!-- What the pick will cost. Leveraging an asset turns it, so it is
 				     said before the button that commits it. -->
-				{#if draftedAssetSlots.length > 0}
-					<Notice tone="warning">
-						<SlotText text={joinNames(draftedAssetSlots)} {players} {assets} /> will be leveraged.
-					</Notice>
-				{/if}
-				{#if draftBankedIds.size > 0}
-					<Notice tone="warning">
-						{draftBankedIds.size === 1 ? 'A banked die' : `${draftBankedIds.size} banked dice`} will be spent.
-					</Notice>
-				{/if}
+					{#if draftedAssetSlots.length > 0}
+						<Notice tone="warning">
+							<SlotText text={joinNames(draftedAssetSlots)} {players} {assets} /> will be leveraged.
+						</Notice>
+					{/if}
+					{#if draftBankedIds.size > 0}
+						<Notice tone="warning">
+							{draftBankedIds.size === 1 ? 'A banked die' : `${draftBankedIds.size} banked dice`} will be spent.
+						</Notice>
+					{/if}
 
-				<!-- The step's one main button names what it commits; the pass sits
+					<!-- The step's one main button names what it commits; the pass sits
 				     beside it. Already ready with dice left: the green "Ready ✓", and what a tap does is
 				     in its brackets: it only reopens the dice, since a commitment is one-way (DECISIONS,
 				     Screen anatomy, "Done, but you can still change it"). Ready with NO dice left never
 				     reaches here: that player watches a copy (MainEventView's `rollCopyOf`), and a copy is
 				     of a player the game waits on, who is never ready, so the green is never on a copy. -->
-				{#if myReady}
-					<div class="step-actions">
-						{#if isShakeUp}
-							<!-- The roller is the roll's only participant, so their Ready rolls at once and this
+					{#if myReady}
+						<div class="step-actions">
+							{#if isShakeUp}
+								<!-- The roller is the roll's only participant, so their Ready rolls at once and this
 							     is only the moment before the finished line: the busy "…" every button shows
 							     (2026-12-04: "Rolled" goes). -->
-							{#if retryOffered}
-								{@render tryAgain()}
+								{#if retryOffered}
+									{@render tryAgain()}
+								{:else}
+									<button class="action-btn primary" disabled>…</button>
+								{/if}
+							{:else if canCommit}
+								<button class="action-btn primary done-btn active" onclick={onUnready} disabled={busy}>
+									{busy ? '…' : 'Ready ✓ (tap to add dice)'}
+								</button>
+								{#if retryOffered}
+									{@render tryAgain()}
+								{/if}
 							{:else}
-								<button class="action-btn primary" disabled>…</button>
-							{/if}
-						{:else if canCommit}
-							<button class="action-btn primary done-btn active" onclick={onUnready} disabled={busy}>
-								{busy ? '…' : 'Ready ✓ (tap to add dice)'}
-							</button>
-							{#if retryOffered}
-								{@render tryAgain()}
-							{/if}
-						{:else}
-							<!-- Nothing left to add and no copy yet: the roll's ready update reached this tab a moment
+								<!-- Nothing left to add and no copy yet: the roll's ready update reached this tab a moment
 							     before the row state that names the waitee to copy. The busy "…" holds the moment, so
 							     the old disabled "Ready (nothing left to add)" never comes back (DECISIONS, Screen anatomy,
 							     "Done, but you can still change it"). The server readied them and will not undo it. If
 							     the roll stays open with everyone ready, the settling failed: the button tries it again. -->
-							{#if retryOffered}
-								{@render tryAgain()}
-							{:else}
-								<button class="action-btn primary" disabled>…</button>
+								{#if retryOffered}
+									{@render tryAgain()}
+								{:else}
+									<button class="action-btn primary" disabled>…</button>
+								{/if}
 							{/if}
-						{/if}
-					</div>
-				{:else if heldDecisions.length > 0}
-					<!-- The demand's decision comes first: the roll waits on it, and the server
+						</div>
+					{:else if heldDecisions.length > 0}
+						<!-- The demand's decision comes first: the roll waits on it, and the server
 					     refuses their Ready until it is made, so there is no button to press. -->
-					<Notice tone="warning">
-						The roll waits for your Make Demands choice: <SlotText text={joinNames(heldDecisions)} {players} />. Make it
-						under “{joinNames(heldForms)}”; Ready comes after.
-					</Notice>
-				{:else}
-					<div class="step-actions">
-						<button class="action-btn primary" onclick={onReadySubmit} disabled={busy || needsIntent}>
-							{busy ? '…' : mainLabel}
-						</button>
-						{#if hasDraft && !isActor && !isShakeUp}
-							<button class="action-btn secondary" onclick={onPass} disabled={busy}> Pass </button>
-						{/if}
-					</div>
-					{#if isLastToReady && !isActor && !isShakeUp}
-						<!-- Owner ruling 2026-12-03 (Dice rolls): the last Ready is the one that rolls. It is said
+						<Notice tone="warning">
+							The roll waits for your Make Demands choice: <SlotText text={joinNames(heldDecisions)} {players} />. Make
+							it under “{joinNames(heldForms)}”; Ready comes after.
+						</Notice>
+					{:else}
+						<div class="step-actions">
+							<button class="action-btn primary" onclick={onReadySubmit} disabled={busy || needsIntent}>
+								{busy ? '…' : mainLabel}
+							</button>
+							{#if hasDraft && !isActor && !isShakeUp}
+								<button class="action-btn secondary" onclick={onPass} disabled={busy}> Pass </button>
+							{/if}
+						</div>
+						{#if isLastToReady && !isActor && !isShakeUp}
+							<!-- Owner ruling 2026-12-03 (Dice rolls): the last Ready is the one that rolls. It is said
 						     right under the button that does it (2026-12-04, principle 3). The roller's own button
 						     says "Roll" instead, so they need no line. -->
-						<p class="muted-text">Readying now rolls the dice.</p>
+							<p class="muted-text">Readying now rolls the dice.</p>
+						{/if}
+						{#if needsIntent}
+							<p class="muted-text">Pick aid or interfere first.</p>
+						{/if}
 					{/if}
-					{#if needsIntent}
-						<p class="muted-text">Pick aid or interfere first.</p>
-					{/if}
-				{/if}
-				{#if !isShakeUp}
-					<p class="muted-text small">Opposing leverages will unready you.</p>
-				{/if}
-
-				{#if !isShakeUp}
-					<!-- Public commit feed -->
-					{#if commitFeed.length > 0}
-						<div class="leverage-group">
-							<span class="section-label">Commits this roll</span>
-							<ul class="plain-list">
-								{#each commitFeed as c (c.id)}
-									<li>
-										<span>
-											<PlayerName {players} id={c.playerID} label />
-											· {#if c.asset}<AssetName name={c.asset.name} id={c.asset.id} />{:else}banked die{/if} · {c.isInterference
-												? 'interfere'
-												: 'aid'}
-										</span>
-									</li>
-								{/each}
-							</ul>
-						</div>
+					{#if !isShakeUp}
+						<p class="muted-text small">Opposing leverages will unready you.</p>
 					{/if}
 
-					<!-- Where everyone stands: plain lines, not chips, since none of them
+					{#if !isShakeUp}
+						<!-- Public commit feed -->
+						{#if commitFeed.length > 0}
+							<div class="leverage-group">
+								<span class="section-label">Commits this roll</span>
+								<ul class="plain-list">
+									{#each commitFeed as c (c.id)}
+										<li>
+											<span>
+												<PlayerName {players} id={c.playerID} label />
+												· {#if c.asset}<AssetName name={c.asset.name} id={c.asset.id} />{:else}banked die{/if} · {c.isInterference
+													? 'interfere'
+													: 'aid'}
+											</span>
+										</li>
+									{/each}
+								</ul>
+							</div>
+						{/if}
+
+						<!-- Where everyone stands: plain lines, not chips, since none of them
 					     can be pressed. -->
-					<ul class="plain-list roster">
-						{#each participants as p (p.player_id)}
-							<li>
-								<span><PlayerName {players} id={p.player_id} label /> · {rosterStatus(p)}</span>
-							</li>
-						{/each}
-					</ul>
+						<ul class="plain-list roster">
+							{#each participants as p (p.player_id)}
+								<li>
+									<span><PlayerName {players} id={p.player_id} label /> · {rosterStatus(p)}</span>
+								</li>
+							{/each}
+						</ul>
 
-					<!-- Footer summary -->
-					<p class="footer-summary">
-						{aidCount} aid · {interfereCount} interfere
-					</p>
+						<!-- Footer summary -->
+						<p class="footer-summary">
+							{aidCount} aid · {interfereCount} interfere
+						</p>
+					{/if}
 				{/if}
 			{/if}
 		{/if}
