@@ -67,29 +67,36 @@ func (mwHandler) PreparedDescriptor(
 	if mw == nil || len(mw.EnemyPlayerIDs) == 0 {
 		return "", false
 	}
-	// One roster read for the whole enemy list: playerDisplayName is a
-	// GetPlayerByID apiece, and this runs on the prepare path where a war can
-	// name every other player at the table.
-	roster, err := q.GetPlayersByGame(ctx, plan.GameID)
+	names, err := warEnemyMarks(ctx, q, plan.GameID, mw.EnemyPlayerIDs)
 	if err != nil {
 		return "", false
+	}
+	return fmt.Sprintf("prepared Make War, declaring war on %s%s",
+		strings.Join(names, ", "), notesSuffix(plan)), true
+}
+
+// warEnemyMarks renders a war's declared enemies as log names, in the order
+// declared. One roster read for the whole list: playerDisplayName is a
+// GetPlayerByID apiece, and the prepare path can name every other player at the
+// table. An id that no longer resolves reads "Player N", as playerPlainName does.
+func warEnemyMarks(ctx context.Context, q *dbgen.Queries, gameID int64, ids []int64) ([]string, error) {
+	roster, err := q.GetPlayersByGame(ctx, gameID)
+	if err != nil {
+		return nil, err
 	}
 	nameByID := make(map[int64]string, len(roster))
 	for _, p := range roster {
 		nameByID[p.ID] = p.DisplayName
 	}
-	names := make([]string, 0, len(mw.EnemyPlayerIDs))
-	for _, id := range mw.EnemyPlayerIDs {
+	names := make([]string, 0, len(ids))
+	for _, id := range ids {
 		name, ok := nameByID[id]
 		if !ok {
-			// Same graceful fallback playerPlainName uses for an id that no
-			// longer resolves, so the log line still reads cleanly.
 			name = fmt.Sprintf("Player %d", id)
 		}
 		names = append(names, playerMark(id, name))
 	}
-	return fmt.Sprintf("prepared Make War, declaring war on %s%s",
-		strings.Join(names, ", "), notesSuffix(plan)), true
+	return names, nil
 }
 
 func (mwHandler) ValidatePreparation(ctx context.Context, v *ValidationContext) (*int16, string) {

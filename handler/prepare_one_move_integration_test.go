@@ -198,7 +198,9 @@ func TestPrepareOneMove_AStopAfterTheCommitLeavesNoPlanUnlogged(t *testing.T) {
 		t.Run(kind.name, func(t *testing.T) {
 			h, focus, body := kind.setup(t)
 			plansBefore := h.planCount()
-			prepared := systemPosts(t, h, "plan.prepared")
+			// A delay-vote declaration has no row yet, so its line is plan.declared; every other
+			// plan's line is plan.prepared. Either one is the plan's line.
+			lines := systemPosts(t, h, "plan.prepared") + systemPosts(t, h, "plan.declared")
 			secrets := systemPosts(t, h, "secret.written")
 			stop := newStopAt(h, anyWrite, false, true)
 			stop.armed.Store(true)
@@ -206,7 +208,8 @@ func TestPrepareOneMove_AStopAfterTheCommitLeavesNoPlanUnlogged(t *testing.T) {
 			code, resp := postVia(t, h, stoppedRouter(h, stop), focus, mdPreparePath(h), body)
 
 			require.Equalf(t, http.StatusCreated, code, "%v", resp)
-			assert.Equal(t, h.planCount()-plansBefore, systemPosts(t, h, "plan.prepared")-prepared,
+			assert.Equal(t, h.planCount()-plansBefore,
+				systemPosts(t, h, "plan.prepared")+systemPosts(t, h, "plan.declared")-lines,
 				"a plan on the record with no line")
 			if body.SecretAssetID != nil {
 				assert.Equal(t, secrets+1, systemPosts(t, h, "secret.written"), "a secret with no line")

@@ -116,7 +116,7 @@ const planNarration = "plan.<type>"
 // did. plan.prepared and plan.cancelled do account for a plan token (see
 // boardKindPosts), and nothing else.
 var planBookkeeping = []string{
-	"plan.prepared", "plan.resolving", "plan.resolved.make", "plan.resolved.mar", "plan.cancelled",
+	"plan.prepared", "plan.declared", "plan.resolving", "plan.resolved.make", "plan.resolved.mar", "plan.cancelled",
 	"plan.finale_collapse",
 	// The bare code EmitPlanResolved writes when a plan closes with no effect (fizzled)
 	// and for any other outcome: it narrates nothing the plan did.
@@ -163,7 +163,7 @@ var boardKindPosts = map[string][]string{
 	// Where a player's token for a plan type sits: placed on preparing, taken off
 	// when the plan falls through, or handed back with its whole sheet at an
 	// engrailed line.
-	"plan_token": {"plan.prepared", "plan.cancelled", "ranking.cleared", planNarration},
+	"plan_token": {"plan.declared", "plan.prepared", "plan.cancelled", "ranking.cleared", planNarration},
 	// A banked die is granted by a plan and spent by committing it to a roll.
 	"banked_die": {"roll.commit", planNarration},
 }

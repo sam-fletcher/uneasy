@@ -173,13 +173,19 @@ func preparedLogBody(preparer, label, notes string) string {
 	return fmt.Sprintf("%s prepared %s: %s", preparer, label, words)
 }
 
-// EmitPlanPrepared writes the boundary post for plan.prepared. The Public
-// Record sidebar's plan-tap gesture jumps to this post.
+// EmitPlanPrepared writes the boundary post for plan.prepared, anchored on the
+// plan's row. The Public Record sidebar's plan-tap gesture jumps to this post.
+//
+// It posts nothing while plan.RowNumber is nil. A Make War or Clandestinely Liaise
+// declaration has no row until its delay vote places it, and until then it is not a
+// preparation at all: a vote that falls past row 13 cancels the plan, and "nothing was
+// prepared" must not contradict a line already in the log (see
+// docs/rulings/plans-that-fall-through.md). placePlanOnRow calls this once the vote
+// places the plan, so the table hears of the preparation exactly once, on its row.
 func EmitPlanPrepared(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan dbgen.Plan) {
-	// plan.RowNumber is nullable while a variable-delay plan is waiting on
-	// its delay reveal; the row-anchored post is meaningless until a row
-	// exists, so EmitPlanPrepared is called a second time after the reveal
-	// resolves (see reveals.go).
+	if plan.RowNumber == nil {
+		return
+	}
 	planID := plan.ID
 	preparer := playerDisplayName(ctx, q, plan.PreparerID)
 	notes := ""
@@ -201,6 +207,61 @@ func EmitPlanPrepared(ctx context.Context, q *dbgen.Queries, manager *hub.Manage
 		model.SeverityImportant, body,
 		plan.RowNumber, &planID, nil,
 		map[string]any{"plan_type": string(plan.PlanType), "preparer_id": plan.PreparerID})
+}
+
+// EmitPlanDeclared writes the plan.declared line for a Make War or Clandestinely
+// Liaise declaration: the table's word on the plan while its delay vote is open.
+// The log never refers to an event it has not already introduced, so the line
+// names the plan's parties here, before any join, fall-through or placement can
+// mention them. It is posted at declaration, inside the prepare transaction, and
+// carries no notes: those appear in the prepared line once the vote places the
+// plan. It posts only for a plan with no row, which is what a delay vote is.
+// Anchored on the row being played, as the other Make War lines are.
+func EmitPlanDeclared(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan dbgen.Plan) {
+	if plan.RowNumber != nil {
+		return
+	}
+	if plan.PlanType != model.PlanMakeWar && plan.PlanType != model.PlanClandestinelyLiaise {
+		return
+	}
+	// A game that cannot be read still gets its line, unanchored, rather than none.
+	var row *int16
+	if game, err := q.GetGameByID(ctx, plan.GameID); err == nil {
+		row = logRow(game)
+	}
+	planID := plan.ID
+	preparer := playerDisplayName(ctx, q, plan.PreparerID)
+	resData := loadResolutionData(plan.ResolutionData)
+	EmitSystemPost(ctx, q, manager, plan.GameID, "plan.declared",
+		model.SeverityImportant, declaredLogBody(ctx, q, plan, preparer, &resData),
+		row, &planID, nil,
+		map[string]any{"plan_type": string(plan.PlanType), "preparer_id": plan.PreparerID})
+}
+
+// declaredLogBody is the plan.declared line. Its names come from the same helpers
+// as the prepared line, so they stay pressable. A plan whose names do not resolve
+// falls back to a plain sentence that still names the plan.
+func declaredLogBody(
+	ctx context.Context,
+	q *dbgen.Queries,
+	plan dbgen.Plan,
+	preparer string,
+	resData *ResolutionData,
+) string {
+	const tail = " The delay vote decides when."
+	if plan.PlanType == model.PlanMakeWar {
+		if mw := resData.MakeWar; mw != nil && len(mw.EnemyPlayerIDs) > 0 {
+			if names, err := warEnemyMarks(ctx, q, plan.GameID, mw.EnemyPlayerIDs); err == nil {
+				return fmt.Sprintf("%s declared war on %s.%s", preparer, strings.Join(names, ", "), tail)
+			}
+		}
+		return fmt.Sprintf("%s declared war.%s", preparer, tail)
+	}
+	if l := resData.Liaise; l != nil && l.PreparerPeerID != nil && l.PartnerPeerID != nil {
+		return fmt.Sprintf("%s called a secret meeting between %s and %s.%s", preparer,
+			assetDisplayName(ctx, q, *l.PreparerPeerID), assetDisplayName(ctx, q, *l.PartnerPeerID), tail)
+	}
+	return fmt.Sprintf("%s called a secret meeting.%s", preparer, tail)
 }
 
 // EmitPlanResolving writes the system post marking the moment a plan starts
