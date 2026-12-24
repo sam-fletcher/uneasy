@@ -634,7 +634,9 @@ describe("RetinueView: the rank strip is the rank chip, in the sheet's player's 
 describe('RetinueView: your own reminders, when they cannot reach you, are a row that opens Profile', () => {
 	// Viewer 2 is the sheet's owner on these; viewer 1 is someone else looking.
 	const activity = (reminder: PlayerActivity['reminder'], player_id = 2) =>
-		[{ player_id, last_active_at: null, reminder, reminder_due_at: null, last_sent_at: null }] as PlayerActivity[];
+		[
+			{ player_id, last_active_at: null, reminder, reminder_muted: false, reminder_due_at: null, last_sent_at: null },
+		] as PlayerActivity[];
 	const own = (reminder: PlayerActivity['reminder'], over: Record<string, unknown> = {}) =>
 		retinue([asset(1)], { viewerPlayerId: 2, playerActivity: activity(reminder), ...over });
 	const warningRow = (body: string) => body.match(/<a class="tap-row reminder-row[^"]*"[\s\S]*?<\/a>/)?.[0] ?? '';
@@ -689,13 +691,39 @@ describe('RetinueView: your own reminders, when they cannot reach you, are a row
 	it('says "Notified …" with the bell glyph first, for a table waiting on someone else', () => {
 		const sentAt = new Date(Date.now() - 8 * 3600_000).toISOString();
 		const reminded = [
-			{ player_id: 2, last_active_at: null, reminder: 'reminded', reminder_due_at: null, last_sent_at: sentAt },
+			{
+				player_id: 2,
+				last_active_at: null,
+				reminder: 'reminded',
+				reminder_muted: false,
+				reminder_due_at: null,
+				last_sent_at: sentAt,
+			},
 		] as PlayerActivity[];
 		const body = retinue([asset(1)], { viewerPlayerId: 1, playerActivity: reminded, isWaitedOn: true });
 		const line = body.match(/<p class="reminder-line[^"]*"[\s\S]*?<\/p>/)?.[0] ?? '';
 		expect(text(line)).toBe('Notified 8h ago');
 		expect(line.indexOf('<svg')).toBeGreaterThan(-1);
 		expect(line.indexOf('<svg')).toBeLessThan(line.indexOf('Notified'));
+	});
+
+	it('says the reminders are muted after the notification, and names no next time, for a muted wait', () => {
+		// The flag is what carries the mute from the server to the line: without it
+		// the line is the plain "Notified 8h ago" a muted wait would have had before.
+		const sentAt = new Date(Date.now() - 8 * 3600_000).toISOString();
+		const muted = [
+			{
+				player_id: 2,
+				last_active_at: null,
+				reminder: 'reminded',
+				reminder_muted: true,
+				reminder_due_at: null,
+				last_sent_at: sentAt,
+			},
+		] as PlayerActivity[];
+		const body = retinue([asset(1)], { viewerPlayerId: 1, playerActivity: muted, isWaitedOn: true });
+		const line = body.match(/<p class="reminder-line[^"]*"[\s\S]*?<\/p>/)?.[0] ?? '';
+		expect(text(line)).toBe('Notified 8h ago · reminders muted');
 	});
 });
 
