@@ -143,7 +143,7 @@
 				<AssetName {assets} id={plan.target_asset_id} /> if you give them
 				<AssetName {assets} id={scene.ftAssetID} />.
 			</p>
-			<div class="ft-actions">
+			<div class="form-actions">
 				<DemandHandBeside {plan} plans={ctx.plans} {players} gain="exchange_courtiers/step/fair_trade_accept">
 					<button class="action-btn primary" onclick={() => onFTAccept(plan)} disabled={ftDecideBusy}>
 						{ftDecideBusy ? '…' : 'Accept — exchange without rolling'}

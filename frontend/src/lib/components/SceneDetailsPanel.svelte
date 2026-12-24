@@ -431,10 +431,6 @@
 	.answer.active {
 		flex-basis: 100%;
 	}
-	.reply-own,
-	.end-btn {
-		align-self: center;
-	}
 
 	/* A plain line under a control or a heading. */
 	.note {

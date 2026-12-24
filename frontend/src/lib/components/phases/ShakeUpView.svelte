@@ -1033,7 +1033,7 @@
 								<!-- Nothing to say: who the table is waiting on is the who-line's. -->
 							{:else if extra === 0}
 								{#if titleNeedsNote}{@render titleNotePicker()}{/if}
-								<div class="pay-buttons">
+								<div class="form-actions">
 									<button class="action-btn primary" disabled={locked || !titleNoteReady} onclick={() => commit()}>
 										{busy ? '…' : 'Commit'}
 									</button>
@@ -1042,7 +1042,7 @@
 								<!-- ADR-008: the cost was raised and the spender can afford it: Pay or Abandon is
 							     their real choice, not a forced completion. Abandon never waits on the marginalia. -->
 								{#if titleNeedsNote}{@render titleNotePicker()}{/if}
-								<div class="pay-buttons">
+								<div class="form-actions">
 									<button class="action-btn primary" disabled={locked || !titleNoteReady} onclick={() => commit('pay')}>
 										{busy ? '…' : `Pay ${extra} more`}
 									</button>
@@ -1058,7 +1058,7 @@
 									The cost was raised to {runningCost}, {extra} more than you committed to — you only have {screenTokens}
 									token{screenTokens === 1 ? '' : 's'} left, so you can't pay it. The spend must be abandoned.
 								</Notice>
-								<div class="pay-buttons">
+								<div class="form-actions">
 									<button class="action-btn primary" disabled={locked} onclick={() => commit('abandon')}>
 										{busy ? '…' : 'Abandon'}
 									</button>
@@ -1467,13 +1467,6 @@
 	.title-note-input:focus {
 		outline: 2px solid var(--color-you);
 		outline-offset: 2px;
-	}
-	/* Pay and Abandon, centred under the line. */
-	.pay-buttons {
-		display: flex;
-		justify-content: center;
-		gap: var(--space-2);
-		flex-wrap: wrap;
 	}
 	/* The act track and the one explainer under it (About the Shake-Up) are one group, 4px apart. */
 	.rules {

@@ -414,10 +414,10 @@ describe('LobbyView', () => {
 	};
 
 	it("fills Invite while it is the host's next move, and outlines it once Start is", () => {
-		// Alone: Invite is filled and comes first; Start is greyed beside it.
+		// Alone: Invite is filled; Start is greyed above it. Start comes first whoever is seated.
 		const alone = html(LobbyView, props([alice], 1, true));
 		expect(inviteClass(alone)).toMatch(/\bprimary\b/);
-		expect(alone.indexOf('Invite friends')).toBeLessThan(alone.indexOf('Start Prologue'));
+		expect(alone.indexOf('Start Prologue')).toBeLessThan(alone.indexOf('Invite friends'));
 
 		// Someone has joined: Start is the filled one, Invite the gold outline after it.
 		const two = html(LobbyView, props([alice, bob], 1, true));

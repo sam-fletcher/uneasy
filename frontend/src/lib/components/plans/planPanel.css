@@ -278,32 +278,6 @@
 
 /* ── Controls ─────────────────────────────────────────────────────────────── */
 
-.form-actions {
-	display: flex;
-	gap: var(--space-2);
-	flex-wrap: wrap;
-}
-/* Left-aligned variant — for sub-form buttons that should sit at the
-   start of the row rather than centered. */
-.form-actions.start {
-	justify-content: flex-start;
-}
-
-/* Generic in-form row of inline children (chips, buttons, small inputs)
-   with consistent spacing. */
-.form-row {
-	display: flex;
-	gap: var(--space-2);
-	flex-wrap: wrap;
-	align-items: center;
-}
-
-.ft-actions {
-	display: flex;
-	gap: var(--space-2);
-	flex-wrap: wrap;
-}
-
 /* Inputs: 16px, so iOS doesn't zoom; the raised-twice surface for a control on
    the page's raised ground; the control border and corner. */
 .form-num,

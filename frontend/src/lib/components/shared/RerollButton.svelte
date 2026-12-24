@@ -20,7 +20,14 @@
 	const { onclick, disabled = false, label = 'Another suggestion' }: Props = $props();
 </script>
 
-<button type="button" class="action-btn secondary sp-reroll" title={label} aria-label={label} {disabled} {onclick}>
+<button
+	type="button"
+	class="action-btn secondary sp-reroll not-a-move"
+	title={label}
+	aria-label={label}
+	{disabled}
+	{onclick}
+>
 	<svg
 		viewBox="0 0 24 24"
 		width="18"

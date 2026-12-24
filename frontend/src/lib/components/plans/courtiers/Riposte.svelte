@@ -82,7 +82,7 @@
 					: 'has one marginalia left, and tearing it would destroy the peer'}, so it can only be surrendered intact.
 			</p>
 		{/if}
-		<div class="ft-actions">
+		<div class="form-actions">
 			{#if scene.canBreakFirst}
 				<button
 					class="action-btn primary"

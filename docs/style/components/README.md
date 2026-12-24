@@ -19,7 +19,7 @@ same-named rule in its own component first, then here.
 
 | file | what it is |
 |---|---|
-| `actionButton.css` | **the** button: main (a deep-gold fill), secondary (a deep-gold outline), greyed out; and the step's button row (`.step-actions`); see [Recipes](recipes.md). `buttonVariantGuard.test.ts` fails any `.action-btn` with no variant |
+| `actionButton.css` | **the** button: main (a deep-gold fill), secondary (a deep-gold outline), greyed out; and its two button rows (`.step-actions`, which the buttons fill, and `.form-actions`, which centres them); see [Recipes](recipes.md). `buttonVariantGuard.test.ts` fails any `.action-btn` with no variant |
 | `chip.css` + `Chip.svelte` | **the** chip: a fully rounded control for choosing among a few things. Selected = 2px bright gold border and bright gold text, no fill |
 | `optionCard.css` + `OptionCard.svelte` | **the** option card: one choice as a full-width row with a title, a sentence and optionally a level. A control, so the neutral control border. Selected = 2px bright gold border, no fill, and a tick. Locked = a hairline and faint words, with the reason under the sentence |
 | `checkbox.css` + `Checkbox.svelte` | **the** checkbox: the asset card's drawn box (24px, control border, a gold border and tick when ticked) with the words beside it and an optional explanation under them, in a tap row. There are no plain browser checkboxes; a test fails on one |

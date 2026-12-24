@@ -181,9 +181,7 @@
 	in the center.{/snippet}
 
 {#if total > 0}
-	<!-- The global centring rule reads data-step-part (shared/actionButton.css): the button
-	     here waits for a pick, but the Make above it is already only part of the step. -->
-	<div class="choices-section" data-step-part>
+	<div class="choices-section">
 		<p class="choices-header"><PlayerName {players} id={plan.preparer_id} reader possessive start /> Mar</p>
 		<p class="ft-prompt">
 			<PlayerName {players} id={insisterID} /> insists {@render them()} take a Mar.

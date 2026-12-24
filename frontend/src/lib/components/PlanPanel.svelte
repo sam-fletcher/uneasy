@@ -522,9 +522,7 @@
 				<!-- A failed load waits here: nothing else asks again. Refresh, below, is
 			     not behind it, so a player can always refresh or pass. -->
 				<ErrorText message={eligibilityError} variant="panel" />
-				<div class="form-actions">
-					<button class="action-btn secondary" data-reads onclick={() => loader.load()}>Try again</button>
-				</div>
+				<button class="action-btn secondary not-a-move" data-reads onclick={() => loader.load()}>Try again</button>
 			{:else if eligibility === null}
 				<p class="muted">Checking eligibility…</p>
 			{:else if planCells.size === 0}

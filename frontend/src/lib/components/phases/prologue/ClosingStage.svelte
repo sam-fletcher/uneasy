@@ -337,7 +337,7 @@
 						aria-label="New main character name"
 					/>
 					<button
-						class="action-btn secondary"
+						class="action-btn secondary not-a-move"
 						onclick={submitMcRename}
 						disabled={!mcRenameDraft.value.trim() || savingMcRename}
 					>
@@ -426,7 +426,7 @@
 						</li>
 					{/each}
 				</ul>
-				<button class="action-btn secondary" onclick={() => onOpenRetinue?.()}>Open Retinue</button>
+				<button class="action-btn secondary not-a-move" onclick={() => onOpenRetinue?.()}>Open Retinue</button>
 			</ChecklistRow>
 		{/if}
 
