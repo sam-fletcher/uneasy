@@ -1668,10 +1668,19 @@ test('cost of battle: the row moving on takes an outsider’s pick; it does not 
 		});
 		expect(res.status(), await res.text()).toBe(200);
 	};
+	// Each payment sends carol's page to read the wars again, and the row state can clear the step before the
+	// second answer lands. It has to land before the row is advanced: a list from before that payment still shows a
+	// cost owed, so `advanceTo` (which sends only the row state, unlike a real row change) sets off no read, and
+	// the late answer then takes the new step down.
+	const nothingOwed = carol.waitForResponse(
+		async (res) => res.url().endsWith('/wars') && (await res.json()).wars[0].outstanding_costs.length === 0,
+	);
 	await pay('bob', 'alice', "bob's holding");
 	await pay('alice', 'bob', "alice's holding");
 	await expect(carol.getByText('To pay this row, in order')).toHaveCount(0);
 	await expect(carol.getByText('Joining now is this row’s cost of battle')).toHaveCount(0);
+	await (await nothingOwed).finished();
+	await afterTwoFrames(carol);
 
 	// The cost falls due again: carol is offered the way in from the start, not with last row's pick.
 	await advanceTo(g, 6);
@@ -1740,6 +1749,9 @@ async function framesOfWake(page: Page) {
 		takes: () => page.evaluate(() => (window as unknown as { __takes: boolean[] }).__takes),
 	};
 }
+
+/** A held read can still be with the server as its test ends, and closing the context then fails the route's fetch. */
+const dropRoutes = (page: Page) => page.unrouteAll({ behavior: 'ignoreErrors' });
 
 /**
  * Bob surrenders while alice watches his copy (her tab asleep through it, or live). The panel's reads of the war
@@ -1820,6 +1832,7 @@ for (const wake of [false, true]) {
 		const first = drawn.indexOf(true);
 		const gone = drawn.slice(first).filter((t) => !t).length;
 		expect(gone, `frames with the Take button gone after it first showed: ${gone}`).toBe(0);
+		await dropRoutes(alice);
 	});
 }
 
@@ -1837,5 +1850,6 @@ for (const wake of [false, true]) {
 		// Counted once, not retried: the read sent after the surrender clears an error when it lands.
 		expect(await alice.getByText('down').count(), 'the failed read’s error over a war that is drawn right').toBe(0);
 		expect((await takes()).slice(-1)).toEqual([true]);
+		await dropRoutes(alice);
 	});
 }
