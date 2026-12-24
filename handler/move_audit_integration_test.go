@@ -181,6 +181,10 @@ type auditTry struct {
 	// the rows or wars a game in the lobby or Prologue never had, and does nothing in a
 	// later phase: what it takes stays gone, so those two phases are sent last.
 	really func(phase model.GamePhase)
+	// takes counts, for the game ($1), what really takes away. A move that leans on
+	// nothing and has a really must give it. It is counted before each later phase is
+	// sent, and that it counts the right thing is taken on trust.
+	takes string
 	// orElse ends the thing the other way it can end: a plan cancelled rather than
 	// resolved, a spend abandoned rather than committed (endsTwoWays).
 	orElse func()
@@ -359,6 +363,18 @@ func checkRefusals(t *testing.T, m auditedMove, gaps map[model.GamePhase]moveGap
 	slices.SortStableFunc(withTheThingEnded, func(a, b model.GamePhase) int { return early(a) - early(b) })
 	touched := false
 	for _, phase := range withTheThingEnded {
+		// What really takes away stays gone, and a later phase would then be refused for want
+		// of it, whatever the server reads. The order above keeps that from happening, and
+		// this looks for itself rather than trust it.
+		if a.really != nil && m.leans == "" {
+			require.NotEmptyf(t, a.takes, "%s: say in takes what really takes away", m.name())
+			if !slices.Contains(beforeTheEvent, phase) {
+				var left int
+				require.NoError(t, a.h.pool.QueryRow(context.Background(), a.takes, a.h.tg.Game.ID).Scan(&left))
+				require.NotZerof(t, left, "%s: %s is tried with what the move needs already taken away",
+					m.name(), phase)
+			}
+		}
 		if a.really != nil && (m.leans == "" || !touched) {
 			if m.leans != "" {
 				require.NotZerof(
