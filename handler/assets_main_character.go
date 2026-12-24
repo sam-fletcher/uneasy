@@ -361,6 +361,13 @@ func applyMainCharacterRequest(
 	isMainCharacter bool,
 	tearPosition *int16,
 ) bool {
+	// The swap is shut at the end anyway, its window being a row state of the Main Event;
+	// this says why (ended.go). No lock: nothing opens the window again, and a read that
+	// fails leaves the refusal to the checks that follow.
+	if g, gErr := q.GetGameByID(ctx, asset.GameID); gErr == nil && g.Phase == model.PhaseEnded {
+		respondErr(w, errGameEnded.Status, errGameEnded.Msg)
+		return false
+	}
 	if !applyMainCharacterChange(ctx, w, r, q, manager, asset, player, isMainCharacter, tearPosition) {
 		return false
 	}

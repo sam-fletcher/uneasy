@@ -37,17 +37,18 @@ export interface AllowedConsoleError {
 
 export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 	{
-		spec: ['scenes.spec.ts', 'make_demands.spec.ts'],
+		spec: ['scenes.spec.ts', 'make_demands.spec.ts', 'ended_game.spec.ts'],
 		test: [
+			'the game ends under an open editor',
 			'two players claim the same peer',
 			'a pick refused on a page that missed the last one',
 			'a leveraged asset cannot be picked',
 			'a refused leverage does not turn the button into a final none',
 		],
 		match:
-			/status of 409 .* @ \S+\/api\/(tables\/\d+\/scenes\/\d+\/claim-peer|plans\/\d+\/(draft-choice|demand-leverage))$/,
+			/status of 409 .* @ \S+\/api\/(tables\/\d+\/scenes\/\d+\/claim-peer|plans\/\d+\/(draft-choice|demand-leverage)|assets\/\d+\/secrets|laws\/\d+)$/,
 		reason:
-			'Each spec lets another request land between a page and its tap, so the tap is refused with a 409, to check the page shows why (and, for Make Demands, reads again). One entry for both specs, because the list is at its cap.',
+			'Each spec lets another request (or the end of the game) land between a page and its tap, so the tap is refused with a 409, to check the page shows why (and, for Make Demands, reads again). One entry for all of them, because the list is at its cap.',
 	},
 	{
 		spec: ['shake_up.spec.ts', 'shake_up_stale.spec.ts'],

@@ -507,7 +507,8 @@ SELECT id, game_id, player_id, category, option_key, target_asset_id, target_pla
 // FOR NO KEY UPDATE, not FOR UPDATE: the pick and round inserts reference the spend and
 // take a KEY SHARE lock on this row, and FOR UPDATE would block them and can deadlock. FOR
 // NO KEY UPDATE conflicts with itself and with UPDATE shake_up_spends (commit, abandon), not
-// with KEY SHARE. Never lock the games row for this: see LockGameForTurnEnd.
+// with KEY SHARE. The games row is no substitute for this lock: a pick and a withdraw
+// don't take it, and a commit takes it after this one, for another reason (LockGameForTurnEnd).
 func (q *Queries) LockShakeUpSpend(ctx context.Context, id int64) (ShakeUpSpend, error) {
 	row := q.db.QueryRow(ctx, lockShakeUpSpend, id)
 	var i ShakeUpSpend

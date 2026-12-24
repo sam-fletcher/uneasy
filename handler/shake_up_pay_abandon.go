@@ -353,6 +353,13 @@ func shakeUpCommitInTx(
 	if spend.PlayerID != playerID {
 		return none, httpErr(http.StatusForbidden, "only the spender can commit")
 	}
+	// The game's row, before any effect (ended.go). A commit changes assets and marginalia
+	// before it updates the row, so a write holding it SHARE and waiting on one of those
+	// would deadlock with the commit. Every commit takes it: claiming the monarch's title
+	// updates the row part way through, and which commit is the last isn't known yet.
+	if _, err := q.LockGameForTurnEnd(ctx, gameID); err != nil {
+		return none, failedErr(ctx, "could not lock the game", err)
+	}
 
 	// The spender cannot rush the commit (ruling 5): every other player who
 	// still holds a token must have picked in the round first, and no round may still be open.

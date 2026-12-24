@@ -2,7 +2,10 @@
   The Public Record's Laws and Rumors lists. These are long-form narrative
   records written by players (Propose Decree → laws; Spread Rumors and Host
   Festivity → rumors). Everyone at the table can read them; the player who
-  wrote one may edit it in place.
+  wrote one may edit it in place. Once the game has ended nothing in it changes
+  (owner, 2026-12-24: RULINGS, Turns, scenes and the record): there is no Edit
+  button, and an editor already open stays, with its words, and shows the
+  server's refusal under them.
 
   An entry is plain text between lines, not a card: boxes are for controls, and
   these entries are only read. The one control is the Edit button on your own.
@@ -67,6 +70,7 @@
 		type Truth,
 		type Plan,
 		type Player,
+		type GamePhase,
 	} from '#lib/api/index.js';
 	import { isNewEntry } from '#lib/lawsRumorsSeen.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
@@ -100,6 +104,8 @@
 		 *  it). The dots are drawn from it as it was when the list opened. */
 		seenLaws?: number | null;
 		seenRumors?: number | null;
+		/** The game's phase: at `ended` nothing is edited. */
+		phase?: GamePhase | null;
 	}
 
 	const {
@@ -115,6 +121,7 @@
 		assets = [],
 		seenLaws = null,
 		seenRumors = null,
+		phase = null,
 	}: Props = $props();
 
 	const markerOf = (k: 'laws' | 'rumors') => (k === 'laws' ? seenLaws : seenRumors);
@@ -172,12 +179,12 @@
 	const warPlanOf = (t: Treaty) => plans.find((p) => p.id === t.origin_plan_id) ?? null;
 
 	function canEditLaw(law: Law): boolean {
-		if (currentPlayerID == null) return false;
+		if (phase === 'ended' || currentPlayerID == null) return false;
 		if (law.signatory_id === currentPlayerID) return true;
 		return preparerOf(law.origin_plan_id) === currentPlayerID;
 	}
 	function canEditRumor(rumor: Rumor): boolean {
-		if (currentPlayerID == null) return false;
+		if (phase === 'ended' || currentPlayerID == null) return false;
 		if (rumor.source_player_id === currentPlayerID) return true;
 		return preparerOf(rumor.origin_plan_id) === currentPlayerID;
 	}
@@ -312,6 +319,8 @@
 	{:else}
 		<RecordField>{@render editText('Rumor text')}</RecordField>
 	{/if}
+	<!-- In the form, not at the head of the list, which can be a screen away. -->
+	{#if errorMsg}<ErrorText message={errorMsg} />{/if}
 	<div class="lr-row">
 		<button class="action-btn primary" onclick={save} disabled={saving || !draftText.value.trim()}>
 			{saving ? '…' : 'Save'}
@@ -321,8 +330,6 @@
 {/snippet}
 
 <aside class="laws-rumors">
-	{#if errorMsg}<ErrorText message={errorMsg} />{/if}
-
 	{#if kind === 'laws'}
 		<section class="lr-section" aria-label="Laws">
 			{#if laws.length === 0}

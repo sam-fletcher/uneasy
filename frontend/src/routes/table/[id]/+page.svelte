@@ -1866,6 +1866,7 @@
 							{assets}
 							seenLaws={lawsSeenRev}
 							seenRumors={rumorsSeenRev}
+							phase={game.phase}
 						/>
 					</div>
 				{/if}

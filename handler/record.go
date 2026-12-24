@@ -142,14 +142,25 @@ func CreateSceneEntry(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		ctx := r.Context()
 		row := int16(rowNum)
 
-		entry, err := s.Q.CreateSceneEntry(ctx, dbgen.CreateSceneEntryParams{
-			GameID:    gameID,
-			RowNumber: row,
-			AuthorID:  player.ID,
-			Body:      body.Body,
+		var entry dbgen.SceneEntry
+		err = s.InTx(ctx, func(q *dbgen.Queries) error {
+			if err := holdGameOpen(ctx, q, gameID, onceEnded); err != nil {
+				return err
+			}
+			var err error
+			entry, err = q.CreateSceneEntry(ctx, dbgen.CreateSceneEntryParams{
+				GameID:    gameID,
+				RowNumber: row,
+				AuthorID:  player.ID,
+				Body:      body.Body,
+			})
+			if err != nil {
+				return failedErr(ctx, "could not save entry", err)
+			}
+			return nil
 		})
 		if err != nil {
-			respondInternalErr(w, r, "could not save entry", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
 

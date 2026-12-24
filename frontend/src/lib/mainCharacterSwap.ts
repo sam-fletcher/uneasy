@@ -23,15 +23,16 @@ export function mainCharacterSwapOpen(
 	return rowState?.main_character_swap_open === true;
 }
 
-/** True once play has begun: from the Main Event on, the Shake-Up and the end
- *  included. Before that (the lobby, the whole Prologue, its closing step too)
- *  the "Make main character" control is not offered at all rather than offered
- *  and refused: no reason to change before play, and it sits badly with Titles,
- *  since the title goes on the main character (owner ruling 2026-12-11:
- *  DECISIONS, "Out-of-turn actions"). The server refuses the swap there
- *  anyway (`phase_not_main_event`). An unknown phase counts as not yet. */
+/** True while the game is being played: the Main Event and the Shake-Up. Before
+ *  that (the lobby, the whole Prologue, its closing step too) the "Make main
+ *  character" control is not offered at all rather than offered and refused: no
+ *  reason to change before play, and it sits badly with Titles, since the title
+ *  goes on the main character (owner ruling 2026-12-11: DECISIONS, "Out-of-turn
+ *  actions"). Nor once the game has ended, when nothing in it changes (RULINGS,
+ *  Turns, scenes and the record, 2026-12-24). The server refuses the swap in all
+ *  of those anyway. An unknown phase counts as not yet. */
 export function mainCharacterOffered(phase: GamePhase | null | undefined): boolean {
-	return phase === 'main_event' || phase === 'shake_up' || phase === 'ended';
+	return phase === 'main_event' || phase === 'shake_up';
 }
 
 /**

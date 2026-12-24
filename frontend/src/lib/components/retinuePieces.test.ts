@@ -340,6 +340,17 @@ describe('RetinueView: the at-risk count lives here', () => {
 		expect(text(body)).toContain('1 asset needs marginalia');
 	});
 
+	it('is gone, with the red on the cards, once the game has ended', () => {
+		const own = (phase: string) => retinue([atRisk(1)], { viewerPlayerId: 2, phase });
+		for (const [phase, warns] of [
+			['shake_up', true],
+			['ended', false],
+		] as const) {
+			expect(text(own(phase)).includes('needs marginalia'), phase).toBe(warns);
+			expect(/class="[^"]*\bat-risk\b/.test(own(phase)), phase).toBe(warns);
+		}
+	});
+
 	it('is absent when nothing is at risk, and ignores destroyed assets', () => {
 		expect(text(retinue([safe(1)]))).not.toContain('too few marginalia');
 		const dead = asset(2, { is_destroyed: true }, ['lost'], [1]);
@@ -727,19 +738,19 @@ describe('RetinueView: your own reminders, when they cannot reach you, are a row
 	});
 });
 
-describe('"Make main character" is offered only from the Main Event on', () => {
+describe('"Make main character" is offered only while the game is being played', () => {
 	// A shut card draws no foot under svelte/server (there is no DOM to open it), so the
 	// phase decision is tested as the function the button's {#if} asks, and the wiring of
 	// that {#if} and of the page's prop is pinned in source below. The browser run
 	// (retinue_pieces.spec.ts) is what sees the button itself.
-	it('is not offered in the lobby, the Prologue, or before the phase is known', () => {
-		for (const phase of ['lobby', 'prologue', null, undefined] as const) {
+	it('is not offered in the lobby, the Prologue, a finished game, or before the phase is known', () => {
+		for (const phase of ['lobby', 'prologue', 'ended', null, undefined] as const) {
 			expect(mainCharacterOffered(phase), String(phase)).toBe(false);
 		}
 	});
 
-	it('is offered in the Main Event, the Shake-Up and at the end (the closed-window line explains a refusal)', () => {
-		for (const phase of ['main_event', 'shake_up', 'ended'] as const) {
+	it('is offered in the Main Event and the Shake-Up (the closed-window line explains a refusal)', () => {
+		for (const phase of ['main_event', 'shake_up'] as const) {
 			expect(mainCharacterOffered(phase), phase).toBe(true);
 		}
 	});

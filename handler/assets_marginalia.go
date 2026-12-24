@@ -91,8 +91,8 @@ func insertPlayerMarginalia(
 }
 
 // announcePlayerMarginalia tells the table about a marginalia just inserted: the asset's news
-// dot, the broadcast and the log line. It is not part of the insert's transaction when there
-// is no lock to take (AddMarginalia): the news write is best-effort, and a failed statement
+// dot, the broadcast and the log line. It is not part of the insert's transaction on an
+// uncapped add (AddMarginalia): the news write is best-effort, and a failed statement
 // inside a transaction would abort it.
 func announcePlayerMarginalia(
 	ctx context.Context, q *dbgen.Queries, manager *hub.Manager,
@@ -152,20 +152,20 @@ func AddMarginalia(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// A request that carries a key claims it first (move_requests.go): a copy of an add
 		// that already landed answers with that marginalia as it stands now (200), before the
 		// count or the cap is looked at, since the first copy may be the one that filled the
-		// last slot. It takes no second slot and announces nothing.
+		// last slot. It takes no second slot and announces nothing. A repeat is answered so
+		// even once the game has ended: its first copy landed before (ended.go).
 		//
 		// A card asset while the Prologue's claims are open has a cap below four (the room
 		// kept for takes), and the count and the insert must not interleave with a claim
 		// taking the asset or with another add: they run under the game lock every claim
-		// takes. Every other add keeps the plain, lockless path it always had, apart from the
-		// short transaction that claims the key and inserts (so a copy that arrives while the
-		// first is running waits for it). The lock is not needed for them (nothing else bounds
-		// their count but the usual four, which the insert's position check backs), and taking
-		// it would queue every note in a game behind every claim for no reason. The asset and
-		// game are read again under the lock, since the take that was queued ahead may have
-		// moved the asset. The news, the broadcast and the log line of a lockless add come
-		// after its transaction has committed: the news write is best-effort, and a failed
-		// statement would abort a transaction it ran in.
+		// takes. Every other add has a short transaction of its own that holds the game SHARE
+		// (ended.go) and the asset, claims the key and inserts (so a copy that arrives while
+		// the first is running waits for it). It doesn't take the claims' lock: nothing bounds
+		// its count but the usual four, and SHARE lets other players' notes through, waiting
+		// only behind what writes the games row. Either path reads the asset again under its
+		// lock, since what was queued ahead may have moved it. The news, the broadcast and the
+		// log line of an uncapped add come after its transaction has committed: the news write
+		// is best-effort, and a failed statement would abort a transaction it ran in.
 		game, err := s.Q.GetGameByID(ctx, asset.GameID)
 		if err != nil {
 			respondInternalErr(w, r, "could not load the game", err)
@@ -220,6 +220,10 @@ func addMarginaliaUnderLock(
 		m, err = repeatedMarginalia(ctx, tx.Q, rowID, fresh.ID)
 		return m, true, err
 	}
+	// No SHARE lock here: this transaction holds the row already, and reads the phase from it.
+	if eErr := onceEnded[locked.Phase]; eErr != nil {
+		return m, false, eErr
+	}
 	m, err = addPlayerMarginalia(ctx, tx.Q, tx.Manager, &locked, &fresh, playerID, text)
 	if err != nil {
 		return m, false, err
@@ -229,12 +233,16 @@ func addMarginaliaUnderLock(
 
 // addMarginaliaPlain is AddMarginalia on any other asset: the claim, the count and the insert
 // are one short transaction, and the news, the broadcast and the log line follow its commit,
-// once, for the copy that inserted.
+// once, for the copy that inserted. asset is left as it was read under the lock.
 func addMarginaliaPlain(
 	ctx context.Context, s *db.Store, manager *hub.Manager, game *dbgen.Game,
 	asset *dbgen.Asset, playerID int64, key *pgtype.UUID, text string,
 ) (m dbgen.Marginalium, repeat bool, err error) {
 	err = s.InTx(ctx, func(q *dbgen.Queries) error {
+		phase, pErr := lockGameForChange(ctx, q, asset.GameID)
+		if pErr != nil {
+			return pErr
+		}
 		rowID, rep, cErr := claimMove(ctx, q, playerID, key, moveKindMarginalia)
 		if cErr != nil {
 			return cErr
@@ -244,6 +252,14 @@ func addMarginaliaPlain(
 			m, cErr = repeatedMarginalia(ctx, q, rowID, asset.ID)
 			return cErr
 		}
+		if eErr := onceEnded[phase]; eErr != nil {
+			return eErr
+		}
+		locked, oErr := lockOwnedAsset(ctx, q, asset.ID, playerID)
+		if oErr != nil {
+			return oErr
+		}
+		*asset = locked
 		var addErr error
 		m, addErr = insertPlayerMarginalia(ctx, q, game, asset, text)
 		if addErr != nil {
@@ -268,6 +284,44 @@ func repeatedMarginalia(ctx context.Context, q *dbgen.Queries, id, assetID int64
 		return dbgen.Marginalium{}, httpErr(http.StatusConflict, "That request was already used for another asset.")
 	}
 	return m, nil
+}
+
+// updateMarginaliaText rewords the intact marginalia at pos, in one transaction: the game's
+// row (ended.go), then the asset's lock, under which the note is found and written. A tear
+// locks its asset first too, so the note can't be torn between the check and the write.
+// asset is left as it was read under the lock.
+func updateMarginaliaText(
+	ctx context.Context, s *db.Store, asset *dbgen.Asset, playerID int64, pos int16, text string,
+) (dbgen.Marginalium, error) {
+	var updated dbgen.Marginalium
+	err := s.InTx(ctx, func(q *dbgen.Queries) error {
+		if err := holdGameOpen(ctx, q, asset.GameID, onceEnded); err != nil {
+			return err
+		}
+		locked, err := lockOwnedAsset(ctx, q, asset.ID, playerID)
+		if err != nil {
+			return err
+		}
+		*asset = locked
+		existing, err := q.ListMarginaliaByAsset(ctx, asset.ID)
+		if err != nil {
+			return lookupErr(ctx, err, http.StatusNotFound, "no marginalia at this position")
+		}
+		m := marginaliaByPosition(existing, pos)
+		if m == nil {
+			return httpErr(http.StatusNotFound, "no marginalia at this position")
+		}
+		if m.IsTorn {
+			return httpErr(http.StatusConflict, "marginalia is already torn")
+		}
+		// The row as the write leaves it, title and all, is what goes out.
+		updated, err = q.UpdateMarginaliaText(ctx, dbgen.UpdateMarginaliaTextParams{ID: m.ID, Text: text})
+		if err != nil {
+			return failedErr(ctx, "could not update marginalia", err)
+		}
+		return nil
+	})
+	return updated, err
 }
 
 // UpdateMarginalia handles PUT /api/assets/{assetId}/marginalia/{pos}.
@@ -306,41 +360,20 @@ func UpdateMarginalia(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		ctx := r.Context()
 
-		existing, err := s.Q.ListMarginaliaByAsset(ctx, asset.ID)
+		m, err := updateMarginaliaText(ctx, s, asset, player.ID, int16(pos), body.Text)
 		if err != nil {
-			respondLookup(r.Context(), w, err, http.StatusNotFound, "no marginalia at this position")
+			respondHTTPErr(w, r, err)
 			return
 		}
-		m := marginaliaByPosition(existing, int16(pos))
-		if m == nil {
-			respondErr(w, http.StatusNotFound, "no marginalia at this position")
-			return
-		}
-		if m.IsTorn {
-			respondErr(w, http.StatusConflict, "marginalia is already torn")
-			return
-		}
-
-		// The row after the write, not the one read above: a Shake-Up claim may have put a title
-		// on this marginalia in between, and the broadcast must not take it away.
-		updated, err := s.Q.UpdateMarginaliaText(ctx, dbgen.UpdateMarginaliaTextParams{
-			ID:   m.ID,
-			Text: body.Text,
-		})
-		if err != nil {
-			respondInternalErr(w, r, "could not update marginalia", err)
-			return
-		}
-		m = &updated
 
 		if h, ok := manager.Get(asset.GameID); ok {
 			h.SendEvent(ctx, model.EventMarginaliaUpdated, model.MarginaliaPayload{
 				AssetID:    asset.ID,
-				Marginalia: *m,
+				Marginalia: m,
 			})
 		}
 		if g, err := s.Q.GetGameByID(ctx, asset.GameID); err == nil {
-			EmitMarginaliaEdited(ctx, s.Q, manager, asset.GameID, *asset, *m, body.Text, player.ID, logRow(g))
+			EmitMarginaliaEdited(ctx, s.Q, manager, asset.GameID, *asset, m, body.Text, player.ID, logRow(g))
 		}
 
 		respond(w, http.StatusOK, map[string]any{"marginalia": m})
