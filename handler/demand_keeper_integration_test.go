@@ -767,8 +767,8 @@ func TestDemandKeeper_SpreadRumorsKeepsOwnAsset(t *testing.T) {
 	}
 }
 
-// The gift comes from the partner, so a partner who holds keep_assets keeps it, whether
-// the preparer picks it or a perform-steps winner does in their place.
+// The gift comes from the partner, so a partner who is the demander and holds keep_assets
+// keeps it, whether the preparer picks it or the partner does in their place.
 func TestDemandKeeper_LiaiseGiftStaysWithThePartner(t *testing.T) {
 	for _, standIn := range []bool{false, true} {
 		t.Run("stand-in="+strconv.FormatBool(standIn), func(t *testing.T) {
@@ -777,14 +777,10 @@ func TestDemandKeeper_LiaiseGiftStaysWithThePartner(t *testing.T) {
 			winners := game.DemandOptionWinners{game.DemandOptionKeepAssets: h.tg.Players[1].ID}
 			chooser := 0
 			if standIn {
-				winners[game.DemandOptionPerformSteps] = h.tg.Players[2].ID
-				chooser = 2
+				winners[game.DemandOptionPerformSteps] = h.tg.Players[1].ID
+				chooser = 1
 			}
-			demander := 1
-			if standIn {
-				demander = 2
-			}
-			h.seedMadeDemand(demander, m.plan.ID, winners)
+			h.seedMadeDemand(1, m.plan.ID, winners)
 			clGiftTake(t, h, m.plan.ID, chooser)
 
 			assets, err := h.q.ListAssetsByGame(t.Context(), h.tg.Game.ID)
@@ -794,11 +790,7 @@ func TestDemandKeeper_LiaiseGiftStaysWithThePartner(t *testing.T) {
 					assert.Equal(t, h.tg.Players[1].ID, a.OwnerID, "nothing moved")
 				}
 			}
-			want := h.mark(1) + " keeps **partner's locket**, under their demand."
-			if standIn {
-				want = "At " + h.mark(2) + "'s demand, " + h.mark(1) + " keeps **partner's locket**."
-			}
-			requireLogLine(t, h, want)
+			requireLogLine(t, h, h.mark(1)+" keeps **partner's locket**, under their demand.")
 		})
 	}
 }
@@ -821,8 +813,8 @@ func TestDemandKeeper_FestivityTakeCenterPeer(t *testing.T) {
 			func(h, _, _ string) string { return h + " took " + peer + " into their retinue." }},
 		{"the keeper owns it", 1, noKeeper, false,
 			func(_, g1, _ string) string { return g1 + " keeps " + peer + ", under their demand." }},
-		{"the keeper owns it, a stand-in takes", 1, 2, false,
-			func(_, g1, g2 string) string { return "At " + g2 + "'s demand, " + g1 + " keeps " + peer + "." }},
+		{"the keeper owns it and also stands in", 1, 1, false,
+			func(_, g1, _ string) string { return g1 + " keeps " + peer + ", under their demand." }},
 		{"a third player keeps", 2, noKeeper, false,
 			func(h, _, g2 string) string {
 				return h + " took " + peer + "; it went to " + g2 + " under " + g2 + "'s demand."

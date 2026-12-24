@@ -336,7 +336,7 @@ func applyTakeGift(
 			// Already the recipient's: a keep-assets winner who is the partner the gift
 			// came from, whoever picked it.
 			clLog(ctx, deps, &planCopy, model.SeverityImportant, demandKeepsLine(
-				ctx, deps.Q, &planCopy, choice.PlayerID, recipient, assetMark(asset.ID, asset.Name)))
+				ctx, deps.Q, choice.PlayerID, recipient, assetMark(asset.ID, asset.Name)))
 		} else if recipient == choice.PlayerID {
 			clLog(ctx, deps, &planCopy, model.SeverityImportant, fmt.Sprintf("%s took %s from their partner as a gift.",
 				demandActor(ctx, deps.Q, &planCopy, choice.PlayerID), assetMark(asset.ID, asset.Name)))

@@ -735,37 +735,18 @@ func clGiftTake(t *testing.T, h *planLifecycle, planID int64, preparerSeatIdx in
 	require.Equalf(t, http.StatusOK, code, "preparer's seat take_gift: %v", body)
 }
 
-// The perform-steps winner takes the gift in the preparer's seat; the gift goes to
-// the keep-assets winner. When that is the same player the line says so once; when it
-// is another player the line names them, since "their" would be ambiguous.
+// The perform-steps winner takes the gift in the preparer's seat and holds keep-assets
+// too, so the gift goes to them and the line names their demand once.
 func TestDemandLog_Liaise_TakeGiftAsStandIn(t *testing.T) {
-	cases := []struct {
-		name       string
-		keepAssets int
-		wantTail   func(h *planLifecycle) string
-	}{
-		{
-			"the stand-in also keeps the assets",
-			2,
-			func(h *planLifecycle) string { return "; it went to " + h.mark(2) + "." },
-		},
-		{"another player keeps the assets", 3, func(h *planLifecycle) string {
-			return "; it went to " + h.mark(3) + " under " + h.mark(3) + "'s demand."
-		}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			h := newPlanLifecycle(t, 4)
-			m := clDriveToThingsWeShare(t, h)
-			h.seedMadeDemand(2, m.plan.ID, gamepkg.DemandOptionWinners{
-				gamepkg.DemandOptionPerformSteps: h.tg.Players[2].ID,
-				gamepkg.DemandOptionKeepAssets:   h.tg.Players[c.keepAssets].ID,
-			})
-			clGiftTake(t, h, m.plan.ID, 2)
-			requireLogLine(t, h, demandedBy(h, 2, 0)+" took **partner's locket** as a gift"+c.wantTail(h))
-			noLogWith(t, h, "under their demand")
-		})
-	}
+	h := newPlanLifecycle(t, 3)
+	m := clDriveToThingsWeShare(t, h)
+	h.seedMadeDemand(2, m.plan.ID, gamepkg.DemandOptionWinners{
+		gamepkg.DemandOptionPerformSteps: h.tg.Players[2].ID,
+		gamepkg.DemandOptionKeepAssets:   h.tg.Players[2].ID,
+	})
+	clGiftTake(t, h, m.plan.ID, 2)
+	requireLogLine(t, h, demandedBy(h, 2, 0)+" took **partner's locket** as a gift; it went to "+h.mark(2)+".")
+	noLogWith(t, h, "under their demand")
 }
 
 // Only a keep-assets winner: today's line, untouched.

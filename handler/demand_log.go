@@ -81,28 +81,24 @@ func demandActor(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, seatID
 }
 
 // demandKeepsLine words a take by the asset's own owner, keeperID, made from seatID:
-// nothing moved. A stand-in who made the seat act is named first, as on every line of
-// theirs. Without one, the demand is mentioned only when the keeper is not the seat
-// taking, which makes them a keep-assets winner.
-func demandKeepsLine(
-	ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, seatID, keeperID int64, asset string,
-) string {
+// nothing moved. A keeper who is not the seat taking is a keep-assets winner, so the
+// line names their demand. It takes no "At <name>'s demand," lead: a stand-in there
+// is that same winner (see demandWentTo), and would be named twice.
+func demandKeepsLine(ctx context.Context, q *dbgen.Queries, seatID, keeperID int64, asset string) string {
 	keeper := playerDisplayName(ctx, q, keeperID)
-	if standIn := demandedSeatShown(ctx, q, plan, seatID); standIn != 0 {
-		return demandPrefix(ctx, q, standIn) + fmt.Sprintf("%s keeps %s.", keeper, asset)
-	}
 	if keeperID != seatID {
 		return fmt.Sprintf("%s keeps %s, under their demand.", keeper, asset)
 	}
 	return fmt.Sprintf("%s keeps %s.", keeper, asset)
 }
 
-// demandWentTo ends a line about a take a stand-in's seat made when a keep-assets
-// winner received it: it names them, and their demand unless the line already opens
-// with it (they are the stand-in too).
+// demandWentTo ends a line about a take from the preparer's seat that a keep-assets
+// winner received. Only the demander and the preparer draft the draws, so with a
+// stand-in (standIn != 0) the winner is always them and the line already opens with
+// their demand; without one the demand is named here.
 func demandWentTo(ctx context.Context, q *dbgen.Queries, recipientID, standIn int64) string {
 	name := playerDisplayName(ctx, q, recipientID)
-	if recipientID == standIn {
+	if standIn != 0 {
 		return fmt.Sprintf("; it went to %s.", name)
 	}
 	return fmt.Sprintf("; it went to %s under %s's demand.", name, name)

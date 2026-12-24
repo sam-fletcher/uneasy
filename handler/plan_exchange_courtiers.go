@@ -336,7 +336,7 @@ func applyExchangeCourtiersMake(
 		}
 		line := fmt.Sprintf("%s took the peer %s from %s.",
 			playerDisplayName(ctx, deps.Q, recipient), assetMark(ta.ID, ta.Name),
-			playerDisplayName(ctx, deps.Q, *plan.TargetPlayerID))
+			playerDisplayName(ctx, deps.Q, taken.OwnerID))
 		if recipient == taken.OwnerID {
 			line = ecKeepsLine(ctx, deps, recipient, ta)
 		}

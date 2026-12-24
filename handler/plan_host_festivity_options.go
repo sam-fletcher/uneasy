@@ -234,7 +234,7 @@ func hfTakeLine(ctx context.Context, fc *festivityOptionContext, peer string, ne
 	case kept && newOwner == fc.ActingPlayerID:
 		return fmt.Sprintf("%s took %s back into their retinue.", actor, peer)
 	case kept:
-		return demandKeepsLine(ctx, q, fc.plan, fc.ActingPlayerID, newOwner, peer)
+		return demandKeepsLine(ctx, q, fc.ActingPlayerID, newOwner, peer)
 	case newOwner == fc.ActingPlayerID:
 		return fmt.Sprintf("%s took %s into their retinue.", actor, peer)
 	}
