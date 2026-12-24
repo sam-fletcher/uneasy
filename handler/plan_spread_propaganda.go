@@ -680,13 +680,12 @@ func applyCoOpt(
 	spLog(ctx, deps, plan, model.SeverityImportant,
 		fmt.Sprintf("%s was the top interferer and may now spread propaganda of their own, or decline.",
 			playerDisplayName(ctx, deps.Q, topPlayerID)))
-	// The counter starts here, not through PlanResolution, so it posts its own
-	// "is resolving" line after the line above: the Public Record's tap for it
-	// jumps to that post. It was never prepared, so it gets no "prepared" line.
-	// The plan.resolving event carries the whole plan, so an open page adds the
-	// counter to the Public Record at once (PlanResolving in ws-handlers.ts).
+	// The counter starts here, not through PlanResolution. The plan.resolving event
+	// carries the whole plan, so an open page adds the counter to the Public Record at
+	// once (PlanResolving in ws-handlers.ts). Its "is resolving" log line waits for the
+	// parent's close (spPostCounterResolving), so it opens its own block in the chat
+	// after the parent's closing line, not inside the parent's block.
 	recursivePlan.Status = model.PlanResolving
-	EmitPlanResolving(ctx, deps.Q, deps.Manager, recursivePlan)
 	if fresh, err := deps.Q.GetPlanByID(ctx, recursivePlan.ID); err == nil {
 		broadcastEvent(ctx, deps.Manager, game.ID, model.EventPlanResolving, model.PlanPayload{Plan: fresh})
 	}
@@ -1343,4 +1342,26 @@ func spCounterWaitees(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, r
 		return []int64{child.PreparerID}
 	}
 	return nil
+}
+
+// spPostCounterResolving posts the "is resolving" line of the counter-propaganda
+// that a parent's mar created. It runs when the parent closes, inside the close's
+// transaction and after the parent's closing line, so the counter's block opens in
+// the chat after the parent's, not inside it. The parent closes once (its close is a
+// conditional store), so the line is posted once; a close that rolls back posts
+// nothing. A counter that is no longer resolving (already closed) gets no line.
+func spPostCounterResolving(ctx context.Context, tx *PlanDeps, parent *dbgen.Plan) {
+	rd := loadResolutionData(parent.ResolutionData)
+	if rd.SpreadPropaganda == nil || rd.SpreadPropaganda.RecursivePlanID == nil {
+		return
+	}
+	counter, err := tx.Q.GetPlanByID(ctx, *rd.SpreadPropaganda.RecursivePlanID)
+	if err != nil {
+		logFailure(ctx, "could not load the counter-propaganda to announce it", err, "parent_plan_id", parent.ID)
+		return
+	}
+	if counter.PlanType != model.PlanSpreadPropaganda || counter.Status != model.PlanResolving {
+		return
+	}
+	EmitPlanResolving(ctx, tx.Q, tx.Manager, counter)
 }

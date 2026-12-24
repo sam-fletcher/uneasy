@@ -89,50 +89,104 @@ func TestPlanResolvingPost_FestivityDuel(t *testing.T) {
 	assert.Less(t, preparedID, resolving.ID, "prepared, then resolving")
 }
 
-// TestPlanResolvingPost_SpreadPropagandaCounter: when the top interferer's
-// counter-propaganda is chosen, the counter starts resolving. It was never
-// prepared, so it has no prepared line, and its resolving line comes after the
-// "was the top interferer" line on the parent.
-func TestPlanResolvingPost_SpreadPropagandaCounter(t *testing.T) {
+// parentClosingPost is the post that closes a Spread Propaganda parent: its line
+// names the mar, and it belongs to the parent.
+func parentClosingPost(t *testing.T, h *planLifecycle, parentID int64) dbgen.ScenePost {
+	t.Helper()
+	posts, err := h.q.ListGamePosts(context.Background(), h.tg.Game.ID)
+	require.NoError(t, err)
+	var found []dbgen.ScenePost
+	for _, p := range posts {
+		if p.PlanID != nil && *p.PlanID == parentID && strings.Contains(p.Body, "marred") {
+			found = append(found, p)
+		}
+	}
+	require.Len(t, found, 1, "the parent closes with one marred line")
+	return found[0]
+}
+
+// counterResolvingLines counts the counter's plan.resolving posts so far.
+func counterResolvingLines(t *testing.T, h *planLifecycle, counterID int64) int {
+	t.Helper()
+	n := 0
+	for _, p := range postsWithCode(t, h.q, h.tg.Game.ID, "plan.resolving") {
+		if p.PlanID != nil && *p.PlanID == counterID {
+			n++
+		}
+	}
+	return n
+}
+
+// TestPlanResolvingPost_CounterAfterParentClosesAtOnce: the parent has no step
+// left after its mar, so it closes in the same request that creates the counter.
+// The counter's "is resolving" line comes after the parent's closing line, so its
+// block opens after the parent's and not inside it.
+func TestPlanResolvingPost_CounterAfterParentClosesAtOnce(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	parent, child, _ := spCounterPropToPreRoll(t, h)
+	require.Equal(t, model.PlanResolved, parent.Status, "the parent closed with the mar")
+
+	closing := parentClosingPost(t, h, parent.ID)
+	resolving := resolvingPostFor(t, h, child.ID)
+	assert.Equal(t, "Spread Propaganda is resolving.", resolving.Body)
+	assert.Less(t, resolvingLogID(t, h, "was the top interferer"), closing.ID, "the top-interferer line comes first")
+	assert.Less(t, closing.ID, resolving.ID, "the counter's line comes after the parent's closing line")
+	assert.Equal(t, 1, counterResolvingLines(t, h, child.ID), "posted once")
+}
+
+// TestPlanResolvingPost_CounterWaitsForParentSteps: the parent has a give_peer step
+// left after the mar, so the counter is created while the parent is still resolving.
+// Its line waits for the parent's close, which comes after the step; the counter has
+// no line before that, and exactly one after.
+func TestPlanResolvingPost_CounterWaitsForParentSteps(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	ctx := context.Background()
-
-	notes := "propaganda"
-	plan := h.prepare(PreparePlanRequest{
-		PlanType:         model.PlanSpreadPropaganda,
-		PreparationNotes: &notes,
-	})
-	require.NotNil(t, plan.RowNumber)
-	h.jumpToRow(*plan.RowNumber)
+	plan, preparerIdx := spPrepared(t, h)
 	roll := h.resolveAndCast(plan.ID)
-	require.NotNil(t, roll, "SP creates its roll on resolve")
-
-	preparerIdx := h.preparerIdxFor(plan.ID)
 	interfererIdx := (preparerIdx + 1) % len(h.tg.Players)
 	_, err := h.q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
 		RollID: roll.ID, PlayerID: h.tg.Players[interfererIdx].ID, IsInterference: true,
 	})
 	require.NoError(t, err)
 	h.forceRoll(roll.ID, "mar", 0)
-	h.makeChoice(plan.ID, "mar", []string{spOptCounterProp})
+	gift := h.seedPeer(preparerIdx, "doomed peer")
+	require.GreaterOrEqual(t, spMarBudget(t, h, plan.ID), 2)
+	h.makeChoice(plan.ID, "mar", []string{"give_peer", "counter_prop"})
 
-	plans, err := h.q.ListPlansByGame(ctx, h.tg.Game.ID)
+	child := *loadResolutionData(mustPlan(t, h, plan.ID).ResolutionData).SpreadPropaganda.RecursivePlanID
+	assert.Equal(t, model.PlanResolving, mustPlan(t, h, plan.ID).Status, "the parent still owes its give_peer")
+	assert.Equal(t, 0, counterResolvingLines(t, h, child), "no counter line before the parent closes")
+
+	code, body := h.post(preparerIdx, spPath(plan.ID, "give-peer"), map[string]any{
+		"peer_asset_id": gift, "to_player_id": h.tg.Players[(preparerIdx+2)%len(h.tg.Players)].ID,
+	})
+	require.Equalf(t, http.StatusOK, code, "give-peer: %v", body)
+	require.Equal(t, model.PlanResolved, mustPlan(t, h, plan.ID).Status)
+
+	closing := parentClosingPost(t, h, plan.ID)
+	resolving := resolvingPostFor(t, h, child)
+	assert.Less(t, closing.ID, resolving.ID, "the counter's line comes after the parent's closing line")
+	assert.Equal(t, 1, counterResolvingLines(t, h, child), "posted once")
+}
+
+// TestPlanResolvingPost_DeclinedCounterClosesItsBlock: a declined counter's own
+// closing line comes after its "is resolving" line, so its block closes on it.
+func TestPlanResolvingPost_DeclinedCounterClosesItsBlock(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	_, child, interfererIdx := spCounterPropToPreRoll(t, h)
+	code, body := h.post(interfererIdx, spPath(child.ID, "sp-decline-counter"), nil)
+	require.Equalf(t, http.StatusOK, code, "decline: %v", body)
+	require.Equal(t, model.PlanResolved, mustPlan(t, h, child.ID).Status)
+
+	resolving := resolvingPostFor(t, h, child.ID)
+	var last dbgen.ScenePost
+	posts, err := h.q.ListGamePosts(context.Background(), h.tg.Game.ID)
 	require.NoError(t, err)
-	var counter dbgen.Plan
-	for _, p := range plans {
-		if p.PlanType == model.PlanSpreadPropaganda && p.ID != plan.ID {
-			counter = p
+	for _, p := range posts {
+		if p.PlanID != nil && *p.PlanID == child.ID {
+			last = p
 		}
 	}
-	require.NotZero(t, counter.ID, "the counter-propaganda plan exists")
-
-	resolving := resolvingPostFor(t, h, counter.ID)
-	assert.Equal(t, "Spread Propaganda is resolving.", resolving.Body)
-
-	for _, p := range postsWithCode(t, h.q, h.tg.Game.ID, "plan.prepared") {
-		assert.False(t, p.PlanID != nil && *p.PlanID == counter.ID, "the counter was never prepared")
-	}
-	topLine := resolvingLogID(t, h, "was the top interferer")
-	require.NotZero(t, topLine)
-	assert.Less(t, topLine, resolving.ID, "the resolving line comes after the top-interferer line")
+	assert.Contains(t, last.Body, "is over", "the counter's last line is its closing line")
+	assert.Less(t, resolving.ID, last.ID, "the closing line comes after the counter's line")
 }

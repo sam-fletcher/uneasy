@@ -847,6 +847,7 @@ func storeCloseInTx(ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, resultS
 	*plan = refreshed
 	broadcastPlanResolved(ctx, tx.Manager, refreshed, resultStr)
 	EmitPlanResolved(ctx, tx.Q, tx.Manager, refreshed, resultStr)
+	spPostCounterResolving(ctx, tx, &refreshed)
 	return &refreshed, nil
 }
 
