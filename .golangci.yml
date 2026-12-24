@@ -5,7 +5,7 @@
 #
 # Only the linters and settings this codebase uses are kept: an entry is here
 # because it catches something an agent working on Uneasy would otherwise miss.
-# Pinned to golangci-lint v2.15.0 in the Makefile (GOLANGCI_VERSION).
+# Pinned to golangci-lint v2.16.0 in the Makefile (GOLANGCI_VERSION).
 
 # Based on https://github.com/maratori/golangci-lint-config
 
