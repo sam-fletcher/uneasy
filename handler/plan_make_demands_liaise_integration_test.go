@@ -134,7 +134,7 @@ func requireSceneCast(t *testing.T, h *planLifecycle, seats ...int) {
 // new one, who can then speak in character, and keeps what was already said.
 func TestMakeDemandsRulings_LiaiseReaimRecastsTheScene(t *testing.T) {
 	h, m := liaiseUnderDemand(t, game.DemandOptionKeepOrChangeTarget, 2)
-	own := h.seedPeer(2, "the winner's confidant")
+	own := h.seedPeer(2, "the Make Demands winner's confidant")
 	requireSceneCast(t, h, 0, 1)
 	code, body := h.postMessage(1, "I was here first.", h.mainCharacterID(1))
 	require.Equalf(t, http.StatusCreated, code, "the partner speaks before the re-aim: %v", body)
@@ -151,6 +151,12 @@ func TestMakeDemandsRulings_LiaiseReaimRecastsTheScene(t *testing.T) {
 	code, body = h.postMessage(1, "Still here?", h.mainCharacterID(1))
 	assert.Equalf(t, http.StatusBadRequest, code, "the old partner no longer does: %v", body)
 	assert.True(t, anyPostContains(t, h, "I was here first."), "what was said stays")
+
+	// The opening of a scene and a recast can seat one character at once.
+	scene, peers := h.activeScene(0)
+	require.NoError(t, h.q.InsertScenePeer(t.Context(), dbgen.InsertScenePeerParams{
+		SceneID: scene.ID, PeerAssetID: peers[0].PeerAssetID, ControllerPlayerID: peers[0].ControllerPlayerID,
+	}))
 }
 
 // The server validates the peer against the board as it stands now.

@@ -383,6 +383,7 @@ func (q *Queries) GetScenePeerByOwner(ctx context.Context, arg GetScenePeerByOwn
 const insertScenePeer = `-- name: InsertScenePeer :exec
 INSERT INTO scene_peers (scene_id, peer_asset_id, controller_player_id)
 VALUES ($1, $2, $3)
+ON CONFLICT (scene_id, peer_asset_id) DO NOTHING
 `
 
 type InsertScenePeerParams struct {
@@ -391,6 +392,8 @@ type InsertScenePeerParams struct {
 	ControllerPlayerID *int64 `db:"controller_player_id" json:"controller_player_id"`
 }
 
+// Seating a character already in the scene does nothing: the opening of a plan
+// scene and a recast of it can seat the same one at once.
 func (q *Queries) InsertScenePeer(ctx context.Context, arg InsertScenePeerParams) error {
 	_, err := q.db.Exec(ctx, insertScenePeer, arg.SceneID, arg.PeerAssetID, arg.ControllerPlayerID)
 	return err

@@ -487,7 +487,7 @@ func mdSettleAim(
 		if err := mdMoveAim(ctx, tx.Q, plan, resData, call); err != nil {
 			return roll, err
 		}
-		if err := recastPlanScene(ctx, tx.Q, tx.Manager, plan); err != nil {
+		if err := recastPlanScene(ctx, tx.Q, tx.Manager, plan, false); err != nil {
 			return roll, err
 		}
 	}

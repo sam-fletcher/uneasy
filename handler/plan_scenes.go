@@ -182,7 +182,12 @@ func AddPlanSceneParticipant(
 // every player not named (a Liaise's pair; not a council, which players join).
 // Nothing happens if the plan has no live scene. q and manager are the caller's
 // transaction's, and an error fails it.
-func recastPlanScene(ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan *dbgen.Plan) error {
+//
+// The cast is sent when a row changed, and always when the caller says screens
+// may hold another one (resend).
+func recastPlanScene(
+	ctx context.Context, q *dbgen.Queries, manager *hub.Manager, plan *dbgen.Plan, resend bool,
+) error {
 	h, _ := GetHandler(plan.PlanType)
 	stager, ok := h.(PlanSceneStager)
 	if !ok {
@@ -239,7 +244,7 @@ func recastPlanScene(ctx context.Context, q *dbgen.Queries, manager *hub.Manager
 		seated[playerID] = true
 		changed = true
 	}
-	if !changed {
+	if !changed && !resend {
 		return nil
 	}
 	resp, err := buildSceneResponse(ctx, q, scene)

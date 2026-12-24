@@ -108,8 +108,9 @@ func (clHandler) ResolvedDescriptor(_ context.Context, _ *dbgen.Queries, _ dbgen
 	return "", false
 }
 
-// PlanSceneParticipants: the preparer and their fixed partner — known from
-// prepare time (plan.TargetPlayerID), not dynamic. The meeting plays out
+// PlanSceneParticipants: the preparer and their partner (plan.TargetPlayerID),
+// named at preparation. A Make Demands winner can change the partner before the
+// meeting starts, and the scene is then recast from this (recastPlanScene). The meeting plays out
 // publicly at the table like any other scene (secrecy is diegetic, gated at
 // the choice level — see keep-secret — not the scene level).
 func (clHandler) PlanSceneParticipants(_ context.Context, _ *dbgen.Queries, plan *dbgen.Plan) ([]int64, error) {

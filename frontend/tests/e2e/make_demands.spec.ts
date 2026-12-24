@@ -1059,6 +1059,8 @@ test('keep or change target: a re-aimed liaison seats the new partner in its sce
 	await speakingAs(carol).click();
 	await expect(options(carol).filter({ hasText: mainOf(f.ids.carol) })).toHaveCount(1);
 	await carol.keyboard.press('Escape');
+	await expect(chat(bob).getByRole('textbox')).toBeVisible();
+	await expect(speakingAs(bob)).toHaveCount(0);
 
 	await H.call(f.api.bob, 'post', `/api/plans/${f.targetID}/demand-retarget`, {
 		target_player_id: f.ids.bob,

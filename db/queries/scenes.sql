@@ -80,8 +80,11 @@ SET ended_at = now()
 WHERE id = $1 AND ended_at IS NULL;
 
 -- name: InsertScenePeer :exec
+-- Seating a character already in the scene does nothing: the opening of a plan
+-- scene and a recast of it can seat the same one at once.
 INSERT INTO scene_peers (scene_id, peer_asset_id, controller_player_id)
-VALUES ($1, $2, $3);
+VALUES ($1, $2, $3)
+ON CONFLICT (scene_id, peer_asset_id) DO NOTHING;
 
 -- name: InsertScenePeers :exec
 -- Batched InsertScenePeer for scene creation: every present peer in one
