@@ -532,6 +532,8 @@ func announcePreparation(
 	counter *heldCounter,
 ) {
 	broadcastEvent(ctx, tx.Manager, plan.GameID, model.EventPlanPrepared, model.PlanPayload{Plan: plan})
+	// A delay-vote declaration says it is one; its preparation line waits for the row.
+	EmitPlanDeclared(ctx, tx.Q, tx.Manager, plan)
 	EmitPlanPrepared(ctx, tx.Q, tx.Manager, plan)
 	if stashed != nil {
 		announceSecret(ctx, tx.Q, tx.Manager, *stashed, plan.PreparerID,

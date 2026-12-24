@@ -787,7 +787,11 @@ func (c *Client) handleCommand(data []byte) {
 // have read it. So the rumor's text is never part of its draft. That a secret exists, and
 // which asset holds it, is public, so the flag and the holder pass. The text reaches the
 // table when the plan is prepared. Every other plan's prep text is posted in full in
-// plan.prepared at that moment, so its draft may carry it.
+// plan.prepared at that moment, so its draft may carry it. A Make War or Clandestinely
+// Liaise declaration is the exception the other way round: its notes are not secret, and
+// the plan itself carries them to every client at declaration (EventPlanPrepared sends the
+// whole plan, notes included), so a draft that carries them reveals nothing new. Their log
+// line waits for the row, and after a fall-through the log never shows them at all.
 //
 // The current client never sends the text. This is the backstop for a tab still running the
 // previous client after a deploy, which sent it with every draft, ticked or not, and for any

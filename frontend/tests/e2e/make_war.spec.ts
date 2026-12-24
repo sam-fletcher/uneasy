@@ -124,7 +124,8 @@ test('declaring war: enemies and a casus belli are both required, and the declar
 		})
 		.toEqual([g.ids.alice, [g.ids.bob]]);
 
-	await expectLogged(g, 'declaring war on');
+	// The declaration is public at once: its own line, before the vote places the war.
+	await expectLogged(g, 'declared war on');
 });
 
 test('declaring war: the server refuses a war on nobody, on yourself, or on someone outside the game', async ({
