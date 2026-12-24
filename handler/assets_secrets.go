@@ -125,7 +125,7 @@ func ReviseSecret(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
-		revised, changed, err := reviseSecret(ctx, s, asset.ID, secretID, player.ID, text)
+		revised, changed, err := reviseSecret(ctx, s, *asset, secretID, player.ID, text)
 		if err != nil {
 			respondHTTPErr(w, r, err)
 			return
@@ -148,13 +148,20 @@ func ReviseSecret(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 // reports whether the text changed. The conditions are the UPDATE's own WHERE
 // (ReviseSecret); the row is locked first so that a grant still in a plan's
 // uncommitted transaction is waited for, not missed (LockSecretOnAsset).
+//
+// The game's row is locked ahead of it (ended.go), so a revision sent as the game
+// ends is judged after the end. The refusal stays the view's: it says why this
+// secret is locked.
 func reviseSecret(
-	ctx context.Context, s *db.Store, assetID, secretID, playerID int64, text string,
+	ctx context.Context, s *db.Store, asset dbgen.Asset, secretID, playerID int64, text string,
 ) (dbgen.Secret, bool, error) {
 	var revised dbgen.Secret
 	var changed bool
 	err := s.InTx(ctx, func(q *dbgen.Queries) error {
-		old, err := q.LockSecretOnAsset(ctx, dbgen.LockSecretOnAssetParams{ID: secretID, AssetID: assetID})
+		if _, pErr := lockGameForChange(ctx, q, asset.GameID); pErr != nil {
+			return pErr
+		}
+		old, err := q.LockSecretOnAsset(ctx, dbgen.LockSecretOnAssetParams{ID: secretID, AssetID: asset.ID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return httpErr(http.StatusNotFound, "secret not found")
 		}

@@ -83,6 +83,12 @@ func writeSecretOnce(
 	key *pgtype.UUID, text string, n secretNotice,
 ) (secret dbgen.Secret, repeat bool, err error) {
 	err = s.InTx(ctx, func(q *dbgen.Queries) error {
+		// The game's row first, and the refusal after the claim: a repeat of a write that
+		// landed before the end is still answered with that write (ended.go).
+		phase, pErr := lockGameForChange(ctx, q, asset.GameID)
+		if pErr != nil {
+			return pErr
+		}
 		rowID, rep, cErr := claimMove(ctx, q, authorID, key, moveKindSecret)
 		if cErr != nil {
 			return cErr
@@ -91,6 +97,12 @@ func writeSecretOnce(
 			repeat = true
 			secret, cErr = repeatedSecret(ctx, q, rowID, asset.ID)
 			return cErr
+		}
+		if eErr := onceEnded[phase]; eErr != nil {
+			return eErr
+		}
+		if _, oErr := lockOwnedAsset(ctx, q, asset.ID, authorID); oErr != nil {
+			return oErr
 		}
 		var wErr error
 		secret, wErr = createSecret(ctx, q, asset.ID, authorID, text)

@@ -277,16 +277,11 @@ func UpdateAsset(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 				respondErr(w, http.StatusBadRequest, "name cannot be empty")
 				return
 			}
-			oldName := asset.Name
-			err := s.Q.UpdateAssetName(ctx, dbgen.UpdateAssetNameParams{
-				ID:   asset.ID,
-				Name: name,
-			})
+			oldName, err := renameAsset(ctx, s, asset, player.ID, name)
 			if err != nil {
-				respondInternalErr(w, r, "could not update name", err)
+				respondHTTPErr(w, r, err)
 				return
 			}
-			asset.Name = name
 			if name != oldName {
 				if g, gErr := s.Q.GetGameByID(ctx, asset.GameID); gErr == nil {
 					EmitAssetRenamed(ctx, s.Q, manager, asset.GameID, *asset, oldName, name, player.ID, logRow(g))
@@ -326,6 +321,32 @@ func UpdateAsset(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		respond(w, http.StatusOK, map[string]any{"asset": enriched})
 	}
+}
+
+// renameAsset names the asset, in one transaction: the game's row (ended.go), then the
+// asset's lock, then the write. asset is left as it was read under the lock, under its new
+// name, and the name it had there is returned.
+func renameAsset(
+	ctx context.Context, s *db.Store, asset *dbgen.Asset, playerID int64, name string,
+) (string, error) {
+	var oldName string
+	err := s.InTx(ctx, func(q *dbgen.Queries) error {
+		if err := holdGameOpen(ctx, q, asset.GameID, onceEnded); err != nil {
+			return err
+		}
+		locked, err := lockOwnedAsset(ctx, q, asset.ID, playerID)
+		if err != nil {
+			return err
+		}
+		if err = q.UpdateAssetName(ctx, dbgen.UpdateAssetNameParams{ID: asset.ID, Name: name}); err != nil {
+			return failedErr(ctx, "could not update name", err)
+		}
+		oldName = locked.Name
+		locked.Name = name
+		*asset = locked
+		return nil
+	})
+	return oldName, err
 }
 
 // ReplaceMainCharacterWithNewPeer handles

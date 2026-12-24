@@ -262,6 +262,24 @@ func (q *Queries) ListGamesWithActivity(ctx context.Context, arg ListGamesWithAc
 	return items, nil
 }
 
+const lockGameForChange = `-- name: LockGameForChange :one
+SELECT phase FROM games WHERE id = $1 FOR SHARE
+`
+
+// The game's phase, read under a shared lock on its row held until the transaction
+// ends: the first lock of a write that a finished game refuses (handler/ended.go).
+// FOR SHARE is the weakest mode that waits for, and holds off, the FOR NO KEY UPDATE
+// of the commit that ends the game; KEY SHARE would let it through. Holders of SHARE
+// don't block each other, or the inserts that reference the game. They do wait behind,
+// and delay, a transaction that locks or updates the row (step 5, a Prologue claim, a
+// Shake-Up commit, a row advance) for as long as that one transaction lasts.
+func (q *Queries) LockGameForChange(ctx context.Context, id int64) (model.GamePhase, error) {
+	row := q.db.QueryRow(ctx, lockGameForChange, id)
+	var phase model.GamePhase
+	err := row.Scan(&phase)
+	return phase, err
+}
+
 const lockGameForTurnEnd = `-- name: LockGameForTurnEnd :one
 SELECT id, join_code, created_at, facilitator_id, phase, current_row, focus_player_id, ending_mode, dummy_token_mode, prologue_ranking_step, shake_up_category, shake_up_step, throne_established, ending_vote_open FROM games WHERE id = $1 FOR NO KEY UPDATE
 `
@@ -278,6 +296,9 @@ SELECT id, join_code, created_at, facilitator_id, phase, current_row, focus_play
 // against a transaction that locks an owner's assets and then inserts such a row.
 // FOR NO KEY UPDATE conflicts with the mode UPDATE games takes (the move, the
 // row advance), so step-5 calls still serialise, and it lets KEY SHARE through.
+//
+// A Shake-Up commit takes it too, before its first effect, so that no write holding
+// the row SHARE (LockGameForChange) overlaps the commit that ends the game.
 func (q *Queries) LockGameForTurnEnd(ctx context.Context, id int64) (Game, error) {
 	row := q.db.QueryRow(ctx, lockGameForTurnEnd, id)
 	var i Game

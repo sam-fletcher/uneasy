@@ -153,14 +153,25 @@ func UpdateLaw(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			}
 		}
 
-		updated, err := s.Q.UpdateLawText(ctx, dbgen.UpdateLawTextParams{
-			ID:       lawID,
-			Text:     body.Text,
-			Addendum: addendum,
-			EditorID: &player.ID,
+		var updated dbgen.Law
+		err = s.InTx(ctx, func(q *dbgen.Queries) error {
+			if err := holdGameOpen(ctx, q, law.GameID, onceEnded); err != nil {
+				return err
+			}
+			var err error
+			updated, err = q.UpdateLawText(ctx, dbgen.UpdateLawTextParams{
+				ID:       lawID,
+				Text:     body.Text,
+				Addendum: addendum,
+				EditorID: &player.ID,
+			})
+			if err != nil {
+				return failedErr(ctx, "could not update law", err)
+			}
+			return nil
 		})
 		if err != nil {
-			respondInternalErr(w, r, "could not update law", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
 		if h, ok := manager.Get(law.GameID); ok {
@@ -238,13 +249,24 @@ func UpdateRumor(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			return
 		}
 
-		updated, err := s.Q.UpdateRumorText(ctx, dbgen.UpdateRumorTextParams{
-			ID:       rumorID,
-			Text:     body.Text,
-			EditorID: &player.ID,
+		var updated dbgen.Rumor
+		err = s.InTx(ctx, func(q *dbgen.Queries) error {
+			if err := holdGameOpen(ctx, q, rumor.GameID, onceEnded); err != nil {
+				return err
+			}
+			var err error
+			updated, err = q.UpdateRumorText(ctx, dbgen.UpdateRumorTextParams{
+				ID:       rumorID,
+				Text:     body.Text,
+				EditorID: &player.ID,
+			})
+			if err != nil {
+				return failedErr(ctx, "could not update rumor", err)
+			}
+			return nil
 		})
 		if err != nil {
-			respondInternalErr(w, r, "could not update rumor", err)
+			respondHTTPErr(w, r, err)
 			return
 		}
 		if h, ok := manager.Get(rumor.GameID); ok {

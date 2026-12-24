@@ -59,7 +59,8 @@ SELECT * FROM shake_up_spends WHERE id = $1;
 -- FOR NO KEY UPDATE, not FOR UPDATE: the pick and round inserts reference the spend and
 -- take a KEY SHARE lock on this row, and FOR UPDATE would block them and can deadlock. FOR
 -- NO KEY UPDATE conflicts with itself and with UPDATE shake_up_spends (commit, abandon), not
--- with KEY SHARE. Never lock the games row for this: see LockGameForTurnEnd.
+-- with KEY SHARE. The games row is no substitute for this lock: a pick and a withdraw
+-- don't take it, and a commit takes it after this one, for another reason (LockGameForTurnEnd).
 SELECT * FROM shake_up_spends WHERE id = $1 FOR NO KEY UPDATE;
 
 -- name: GetOpenShakeUpSpend :one

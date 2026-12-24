@@ -24,6 +24,8 @@ package handler
 //   - Preparing a plan, passing focus and refreshing lock the game's row (commitStepFive).
 //     A Make Demands counter-demand takes it too, after the demand's plan row, because
 //     every row shift holds it.
+//   - A write a finished game refuses holds the game's row SHARE, ahead of any asset, and
+//     a Shake-Up commit takes it ahead of its effects (ended.go).
 //   - One plan lock per transaction. A move that changes a second plan (a duel's
 //     festivity) does so in a second transaction after the first commits, driven by a
 //     marker saved in the first (pending_duel_plan_id) and a repair that is safe to run
