@@ -685,8 +685,10 @@ func applyCoOpt(
 	// once (PlanResolving in ws-handlers.ts). Its "is resolving" log line waits for the
 	// parent's close (spPostCounterResolving), so it opens its own block in the chat
 	// after the parent's closing line, not inside the parent's block.
-	recursivePlan.Status = model.PlanResolving
-	if fresh, err := deps.Q.GetPlanByID(ctx, recursivePlan.ID); err == nil {
+	if fresh, err := deps.Q.GetPlanByID(ctx, recursivePlan.ID); err != nil {
+		logFailure(ctx, "could not load the counter-propaganda to send its resolving event", err,
+			"recursive_plan_id", recursivePlan.ID)
+	} else {
 		broadcastEvent(ctx, deps.Manager, game.ID, model.EventPlanResolving, model.PlanPayload{Plan: fresh})
 	}
 
@@ -1350,18 +1352,18 @@ func spCounterWaitees(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, r
 // the chat after the parent's, not inside it. The parent closes once (its close is a
 // conditional store), so the line is posted once; a close that rolls back posts
 // nothing. A counter that is no longer resolving (already closed) gets no line.
-func spPostCounterResolving(ctx context.Context, tx *PlanDeps, parent *dbgen.Plan) {
+func spPostCounterResolving(ctx context.Context, tx *PlanDeps, parent *dbgen.Plan) error {
 	rd := loadResolutionData(parent.ResolutionData)
 	if rd.SpreadPropaganda == nil || rd.SpreadPropaganda.RecursivePlanID == nil {
-		return
+		return nil
 	}
 	counter, err := tx.Q.GetPlanByID(ctx, *rd.SpreadPropaganda.RecursivePlanID)
 	if err != nil {
-		logFailure(ctx, "could not load the counter-propaganda to announce it", err, "parent_plan_id", parent.ID)
-		return
+		return fmt.Errorf("load the counter-propaganda to announce it: %w", err)
 	}
 	if counter.PlanType != model.PlanSpreadPropaganda || counter.Status != model.PlanResolving {
-		return
+		return nil
 	}
 	EmitPlanResolving(ctx, tx.Q, tx.Manager, counter)
+	return nil
 }

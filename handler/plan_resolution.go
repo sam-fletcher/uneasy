@@ -830,7 +830,9 @@ func closeInTx(
 
 // storeCloseInTx is the close itself, through the move's transaction: the conditional store of the
 // result, then the plan.resolved event and the "resolved" line (with the scene's end), held until the
-// commit. The callers decide that the plan may close (closeInTx for a plan that closes itself,
+// commit. A Spread Propaganda parent that spawned a counter-propaganda also posts the counter's
+// "is resolving" line here, after its own closing line (spPostCounterResolving): the counter is
+// created while the parent is open, so this is where its line can come after the parent's. The callers decide that the plan may close (closeInTx for a plan that closes itself,
 // closeCompletedInTx for the Complete button). It returns the plan as closed, and nil when it was no
 // longer resolving.
 func storeCloseInTx(ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, resultStr string) (*dbgen.Plan, error) {
@@ -847,7 +849,9 @@ func storeCloseInTx(ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, resultS
 	*plan = refreshed
 	broadcastPlanResolved(ctx, tx.Manager, refreshed, resultStr)
 	EmitPlanResolved(ctx, tx.Q, tx.Manager, refreshed, resultStr)
-	spPostCounterResolving(ctx, tx, &refreshed)
+	if err := spPostCounterResolving(ctx, tx, &refreshed); err != nil {
+		return nil, err
+	}
 	return &refreshed, nil
 }
 

@@ -50,6 +50,21 @@ import {
 // Alice is the host; she sits at esteem rank 4, so a guest's roll is
 // difficulty 2 and /api/dev/force-roll can reach a make with two dice.
 
+/** The jump landed: the post that the tap names is wholly inside the chat's feed. */
+async function expectLandedOn(page: Page, planID: number) {
+	const post = page.locator(`[data-pane="chat"] .feed [data-code="plan.resolving"][data-plan-id="${planID}"]`);
+	await expect(post).toHaveCount(1);
+	await expect
+		.poll(() =>
+			post.evaluate((el) => {
+				const box = el.closest('.feed')!.getBoundingClientRect();
+				const at = el.getBoundingClientRect();
+				return at.top >= box.top - 1 && at.bottom <= box.bottom + 1;
+			}),
+		)
+		.toBe(true);
+}
+
 const track = cleanupGameAfterEach();
 closeContextsAfterEach();
 
@@ -628,14 +643,14 @@ test('a festivity duel: its Public Record line opens the "is resolving" post whi
 	const duelID = (await festivity(g, planID)).pending_duel_plan_id as number;
 
 	const record = alice.locator('[data-pane="record"]');
-	const feed = alice.locator('[data-pane="chat"] .feed');
 	const duelLine = () => record.getByRole('button', { name: /^Propose Duel by alice/ });
-	const resolvingCard = () => feed.getByRole('button', { name: /^Propose Duel (new in this span )?alice/ });
 
-	// While it resolves: the line is on the live record (no reload) and lands on the post.
+	// While it resolves: the line is on the live record (no reload), reads Resolving, and the
+	// tap lands on the duel's own block.
 	await openPane(alice, 'Public Record');
+	await expect(duelLine()).toHaveAttribute('aria-label', /Resolving/);
 	await duelLine().click();
-	await expect(resolvingCard()).toBeVisible();
+	await expectLandedOn(alice, duelID);
 
 	// After it has resolved: each duellist stakes a peer, then alice declares and carol answers.
 	const duel = {
@@ -689,7 +704,7 @@ test('a festivity duel: its Public Record line opens the "is resolving" post whi
 
 	await openPane(alice, 'Public Record');
 	await duelLine().click();
-	await expect(resolvingCard()).toBeVisible();
+	await expectLandedOn(alice, duelID);
 });
 
 test('mars the host settles herself: break_self tears her main character; a fallen-out peer rejoins broken at the end', async ({
