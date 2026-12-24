@@ -158,10 +158,10 @@ const CODE_MARK_OVERRIDES: Record<string, string> = {
 	// lines on the target plan included. A stand-in's step on another plan keeps that plan's code and mark (screen anatomy, "A demand on someone else's plan").
 	'plan.make_demands': 'demand',
 	'asset.refreshed': 'roll',
-	// A join is a line about the table seating someone (2026-12-12). The lobby family has no
-	// mark of its own, and the mark set is owner-approved and closed, so it takes the quotation
-	// marks of the scene family for now: a stopgap until the owner picks a shape.
-	'lobby.joined': 'scene',
+	// A join is a line about a player, so it wears that player's own shape in their colour
+	// (owner, 2026-12-24, "Log marks"). Not a LogMark: the panel draws PlayerShape itself,
+	// for the player `joinedPlayerID` names.
+	'lobby.joined': 'player',
 	// A newcomer Make Introductions delayed: a line about a peer, on the road or arrived.
 	'arrival.scheduled': 'asset',
 	'arrival.arrived': 'asset',
@@ -190,6 +190,17 @@ export function assetTypeForLogPost(
 	const id = data && typeof data === 'object' ? (data as Record<string, unknown>).asset_id : undefined;
 	if (typeof id !== 'number') return null;
 	return assets.find((a) => a.id === id)?.asset_type ?? null;
+}
+
+// ── Pure: whose shape a join line wears (the `player` family's mark) ──────────
+// The join's post says who joined in `system_data.player_id` (handler/tables.go has written
+// it since join lines began). Null for any other line, or a post that doesn't say: the slot
+// then stays empty, as an asset line's does when the client doesn't hold its asset.
+export function joinedPlayerID(post: { system_code: string | null; system_data: unknown }): number | null {
+	if (post.system_code !== 'lobby.joined') return null;
+	const data = post.system_data;
+	const id = data && typeof data === 'object' ? (data as Record<string, unknown>).player_id : undefined;
+	return typeof id === 'number' ? id : null;
 }
 
 // ── Pure: scene.started system_data (Phase 4a) ────────────────────────────

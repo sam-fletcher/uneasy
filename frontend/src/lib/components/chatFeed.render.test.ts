@@ -894,3 +894,29 @@ describe('the poster’s own post, beside the list', () => {
 		expect(html).not.toContain('a copy');
 	});
 });
+
+describe("a join line's mark", () => {
+	// The joiner's own shape in their colour (owner, 2026-12-24), read from the roster as
+	// it is now, so a line written long ago follows a player's look today.
+	const join = (playerID: number) =>
+		post({
+			system_code: 'lobby.joined',
+			system_data: { player_id: playerID },
+			severity: 50,
+			body: 'Wren joined the table',
+		});
+	const slotOf = (body: string) => body.match(/data-code="lobby\.joined"[\s\S]*?<span class="log-body/)?.[0] ?? '';
+
+	it('wears the shape of the player who joined, in their colour', () => {
+		const slot = slotOf(renderChat([join(2)]));
+		expect(slot).toContain('data-shape="triangle"');
+		expect(slot).toContain('fill="#8AD00B"');
+		expect(slot).not.toContain('viewBox="0 0 24 24"'); // no LogMark beside it
+	});
+
+	it('leaves the slot empty for a player the roster lacks', () => {
+		const slot = slotOf(renderChat([join(99)]));
+		expect(slot).toContain('log-mark');
+		expect(slot).not.toContain('<svg');
+	});
+});

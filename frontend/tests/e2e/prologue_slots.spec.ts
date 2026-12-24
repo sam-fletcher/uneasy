@@ -234,7 +234,7 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await openPane(page, 'Chat');
 	const lines = page.locator('.feed');
 	// The slot alice already holds scores the held value on every track (the owner's wording, 2026-12-10).
-	await expect(lines).toContainText(`gained no asset, and ${V.noAssetSlot.held} on every track`);
+	await expect(lines).toContainText(`gained no other asset, and ${V.noAssetSlot.held} on every track`);
 	await expect(lines).not.toContainText(/wild|gained\s+ANY/);
 	await expect(lines.locator('[data-code="prologue.slot_any"] .no-asset-glyph')).toHaveCount(1);
 	const text = (await lines.innerText()).replace(/\s+/g, ' ');
@@ -243,9 +243,9 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	expect(at('claimed')).toBeGreaterThan(-1);
 	expect(at(' took ')).toBeGreaterThan(at('claimed'));
 	expect(at('The mill-wheel was theirs to sell')).toBeGreaterThan(at(' took '));
-	expect(at('gained no asset')).toBeGreaterThan(at('The mill-wheel was theirs to sell'));
+	expect(at('gained no other asset')).toBeGreaterThan(at('The mill-wheel was theirs to sell'));
 	// The shot is of the claim's own lines, which are at the bottom of the feed.
-	await page.getByText('gained no asset').last().scrollIntoViewIfNeeded();
+	await page.getByText('gained no other asset').last().scrollIntoViewIfNeeded();
 	await shot(page, 'chat-lines');
 
 	for (const c of ctxs) await c.close();
@@ -397,14 +397,14 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 	await openPane(page, 'Chat');
 	const lines = page.locator('.feed');
 	// W was made by carol this round, so the slot scores the moved value on every track.
-	await expect(lines).toContainText(`gained no asset, and ${V.noAssetSlot.moved} on every track`);
+	await expect(lines).toContainText(`gained no other asset, and ${V.noAssetSlot.moved} on every track`);
 	const text = (await lines.innerText()).replace(/\s+/g, ' ');
 	const at = (s: string) => text.lastIndexOf(s);
 	expect(at(' took ')).toBeGreaterThan(at('claimed'));
 	expect(at('The pass was theirs to sell')).toBeGreaterThan(at(' took '));
-	expect(at('gained no asset')).toBeGreaterThan(at('The pass was theirs to sell'));
+	expect(at('gained no other asset')).toBeGreaterThan(at('The pass was theirs to sell'));
 	expect(text.slice(at(' took '), at('The pass was theirs to sell'))).not.toMatch(/gained|claimed/);
-	await page.getByText('gained no asset').last().scrollIntoViewIfNeeded();
+	await page.getByText('gained no other asset').last().scrollIntoViewIfNeeded();
 	await shot(page, 'chat-lines-take-note');
 
 	// The take's note is on the taken asset, now alice's, at the first open position.

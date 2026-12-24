@@ -43,7 +43,7 @@ Round 8 boards. What they decide:
   (`NoAssetGlyph`: one stroke, `M8 12h8`, shorter than Tabler's `minus`) at 13px, in the
   asset icon's place and the slot's own ink, then the code ANY. A heart's slot also reads
   ANY (its track is not chosen yet) and keeps its Peer icon. The claim sheet's "Nothing to
-  take" step, the detail rows under the grid and the chat's "gained a rank on ANY track"
+  take" step, the detail rows under the grid and the chat's "gained no other asset"
   line wear the same dash. The dashed outline (the empty marginalia slot, the
   dummies' slots, a cancelled die) stays the family for "an empty
   space to fill"; the dash means "nothing here", so the two are never swapped (owner,
@@ -61,7 +61,7 @@ Round 8 boards. What they decide:
   line below; each detail row under the grid leads its ranking side with the podium
   (`LogMark family="ranking"`, 16px, the glyph the Rankings row wears), then the
   weight, then the track ("ANY TRACK" for a slot ANY); and the chat reads "gained
-  ANY, with no asset" (or "gained 2 ANY, with no assets").
+  no other asset, and 16 on every track".
 - **The claim sheet says what you claim before the asset it gives you** (owner, 2026-12-15, DECISIONS,
   Screen anatomy, "Laws and rumors explained"; the "Name the new … asset…" wording for an asset that goes
   to another player is the design session's call there, not ruled on). A law or rumor is written first, in a step

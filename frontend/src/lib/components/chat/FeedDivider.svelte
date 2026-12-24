@@ -8,7 +8,8 @@
       day      faint, small        the calendar day changed ("Yesterday")
       unread   main parchment      where the new messages start ("4 new"); the
                                    count lives here and not on the tab
-      row      deep gold           a row of the game began: the game's own colour
+      row      deep gold           a boundary post (a row, a Prologue round, an act):
+                                   the game's own colour
 
   The weight is the only difference, so the three read as one family and the
   eye ranks them without having to read. Not a control: nothing here is pressed.

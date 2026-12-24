@@ -845,23 +845,21 @@ func EmitPrologueSlotAnys(
 	tile prologueTile,
 ) {
 	player := playerDisplayName(ctx, q, playerID)
-	body := prologueSlotAnyBody(player, count, points)
+	body := prologueSlotAnyBody(player, points)
 	// Prologue posts anchor no row (see EmitAssetCreated).
 	EmitSystemPost(ctx, q, manager, gameID, "prologue.slot_any",
 		model.SeverityDefault, body, nil, nil, nil,
 		map[string]any{"player_id": playerID, "count": count, "points": points, "round": round, "tile_id": tile.ID})
 }
 
-// prologueSlotAnyBody is the line's words: "alice gained no asset, and N on every track"
-// (owner, 2026-12-10, "Points replace ANY: the screens"; the held-card and two-slot variants are the
-// builder's, in the same shape). `points` is what the slots scored, summed: the values file's price for
-// each slot's kind, moved or held (game.SlotAnyKind, PointsValues.NoAssetPoints). ANY is no longer a
+// prologueSlotAnyBody is the line's words: "alice gained no other asset, and N on every track"
+// (owner, 2026-12-24, "Points replace ANY: the screens": "other", because the claim's lines above
+// it always say the player created the tile's own asset). A claim with two such slots reads the
+// same, with the points summed. `points` is what the slots scored: the values file's price for each
+// slot's kind, moved or held (game.SlotAnyKind, PointsValues.NoAssetPoints). ANY is no longer a
 // thing a player holds, so it is not in the line.
-func prologueSlotAnyBody(player string, count, points int) string {
-	if count > 1 {
-		return fmt.Sprintf("%s gained no assets, and %d on every track", player, points)
-	}
-	return fmt.Sprintf("%s gained no asset, and %d on every track", player, points)
+func prologueSlotAnyBody(player string, points int) string {
+	return fmt.Sprintf("%s gained no other asset, and %d on every track", player, points)
 }
 
 // emitAssetCreated writes the asset.created post. A non-nil claimedTile swaps the

@@ -157,7 +157,7 @@ func TestPeerTrack_SealedUntilTheRoundEnds(t *testing.T) {
 
 	lines := h.postBodies("prologue.round_ended")
 	require.Len(t, lines, 1)
-	assert.Contains(t, lines[0], "Round 1 is over.")
+	assert.NotContains(t, lines[0], "is over", "the boundary after it says the round changed")
 	assert.Contains(t, lines[0], "**Holding HK**")
 	assert.Contains(t, lines[0], "in Esteem")
 	assert.Contains(t, lines[0], fmt.Sprintf("@@%d|", h.players[0].ID), "the holder is named")
@@ -193,7 +193,6 @@ func TestPeerTrack_ATakeOverwritesAndSealsAgain(t *testing.T) {
 	require.Len(t, lines, 2)
 	assert.Contains(t, lines[1], "in Power")
 	assert.Contains(t, lines[1], "in Knowledge")
-	assert.Contains(t, lines[1], "Round 2 is over.")
 }
 
 // Nothing is written for a claim that fails the new checks, and the old tab gets the reload 409.
@@ -326,12 +325,12 @@ func TestPeerTrack_NoAssetSlotRecordsItsPoints(t *testing.T) {
 	assert.Contains(
 		t,
 		bodies[0],
-		fmt.Sprintf("gained no asset, and %d on every track", gamepkg.Values.NoAssetSlot["moved"]),
+		fmt.Sprintf("gained no other asset, and %d on every track", gamepkg.Values.NoAssetSlot["moved"]),
 	)
 	assert.Contains(
 		t,
 		bodies[1],
-		fmt.Sprintf("gained no asset, and %d on every track", gamepkg.Values.NoAssetSlot["held"]),
+		fmt.Sprintf("gained no other asset, and %d on every track", gamepkg.Values.NoAssetSlot["held"]),
 	)
 	for _, b := range bodies {
 		assert.NotContains(t, b, "ANY")
@@ -349,7 +348,7 @@ func TestPeerTrack_RoundEndLineInEveryRound(t *testing.T) {
 		h.expectOK(req(1, hailingTile(t, tiles[1])))
 		lines := h.postBodies("prologue.round_ended")
 		require.Len(t, lines, round+1)
-		assert.Contains(t, lines[round], fmt.Sprintf("Round %d is over.", round+1))
+		assert.Contains(t, lines[round], " serves ")
 	}
 	posts, err := h.q.ListGamePosts(t.Context(), h.game.ID)
 	require.NoError(t, err)

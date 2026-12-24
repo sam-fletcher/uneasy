@@ -61,6 +61,7 @@
 		filledIn,
 		markForCode,
 		assetTypeForLogPost,
+		joinedPlayerID,
 		reportReadMarker,
 		holdOwnPost,
 		postsToDraw,
@@ -1449,9 +1450,10 @@
 		so they are worth picking out). An asset line wears its asset's type icon, the
 		mark the app shows for that asset everywhere (assetTypeForLogPost says which
 		type; a line whose asset is not in the list gets an empty slot, never a crest).
-		Every other family is one of LogMark's.
+		A join line wears the joiner's shape in their colour, empty if the roster
+		lacks them. Every other family is one of LogMark's.
 	-->
-	{#snippet logMark(family: string | null, assetType: Asset['asset_type'] | null = null)}
+	{#snippet logMark(family: string | null, assetType: Asset['asset_type'] | null = null, joiner: Player | null = null)}
 		<span class="log-mark" aria-hidden="true">
 			{#if family === 'war'}
 				<BarbuteMark />
@@ -1462,6 +1464,8 @@
 				<NoAssetGlyph size={16} />
 			{:else if family === 'asset'}
 				{#if assetType}<AssetTypeIcon type={assetType} size={16} />{/if}
+			{:else if family === 'player'}
+				{#if joiner}<PlayerShape player={joiner} />{/if}
 			{:else}
 				<LogMark {family} />
 			{/if}
@@ -1676,7 +1680,11 @@
 					title={fmtFullTime(post.created_at)}
 					onclick={(e) => toggleTimeReveal(post.id, e.currentTarget)}
 				>
-					{@render logMark(markForCode(post.system_code), assetTypeForLogPost(post, assets))}
+					{@render logMark(
+						markForCode(post.system_code),
+						assetTypeForLogPost(post, assets),
+						playerByID(joinedPlayerID(post)),
+					)}
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 					<span class="log-body">{@html renderBody(post)}</span>
 					<span class="time-chip log-time">{fmtTime(post.created_at)}</span>
@@ -2515,6 +2523,11 @@
 	.log-mark :global(.type-icon),
 	.log-mark :global(.no-asset-glyph) {
 		color: inherit;
+	}
+	/* A join line's shape keeps its 12px (the size it has beside a name) in the
+	   middle of the 16px slot, and its own player colour. */
+	.log-mark :global(.player-shape) {
+		margin: auto;
 	}
 
 	/* Player-name and asset-name marks (hierarchy-plan S4). A log body that
