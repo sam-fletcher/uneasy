@@ -1,0 +1,26 @@
+---
+title: "Centre every button that makes or declines a move in Play, and stop Start Prologue moving"
+order: 344
+---
+
+The owner's rule of 2026-12-24 (DECISIONS, "A Play step's final main button is centred", the amendment): in Play, a
+button that makes or declines a move is centred, together with any button beside it, and what else is on the screen
+never changes that. Read the block for the test and for what stays put.
+
+What changes from today:
+
+- **The CSS** (`shared/actionButton.css`, under `.play-steps`). A row of two buttons is centred as a group; a lone
+  outline way out is centred; the rule that keeps a stacked form's button at the left goes, and so does
+  `data-step-part` (`festivity/HostPendingMar.svelte`), which only served it. Rows that already fill the width
+  (`.step-actions`) look the same.
+- **Outline buttons that make a move alone:** "Decline: spread nothing" (`propaganda/PreRoll.svelte`), the council's
+  "Decline" (`decree/JoinCouncil.svelte`), "Insist the host take a Mar" (`festivity/InsistFlow.svelte`). Go through
+  every other lone `.action-btn.secondary` in the Play pane by the block's test; the closing stage's small "Save"
+  buttons sit inside a checklist row, so they look like pieces of the step. List what you decided in the PR.
+- **The lobby** (`phases/LobbyView.svelte`): Start on its own line, Invite under it, in that order whether the host is
+  alone (Invite filled, Start greyed out) or not.
+- **Unchanged:** "Claim this tile", the sheets' buttons, and every line under a button.
+
+Update `docs/style/components/recipes.md` ("A Play step's final main button is centred") and the dev style guide's two
+examples, which describe the old rule. `centred_buttons.spec.ts` and a `host_festivity.spec.ts` test pin buttons at
+the left that now move. Check at 375px that a watcher's copy matches its actor's screen.
