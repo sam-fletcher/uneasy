@@ -5,8 +5,8 @@ checked: "Decisions, Several players acting: round 16 rules a copy is the actor'
 
 Asked on the "Taking over a plan" board, 2026-12-19. The owner kept two ideas apart:
 
-- **A. A fact names its player, and the name reads "you" to that player.** Ruled: design principle 10. Queued
-  as `next/step-sentences-you-is-the-reader.md`.
+- **A. A fact names its player, and the name reads "you" to that player.** Ruled: design principle 10, and built on
+  the demanded plans' steps (`shared/PlayerName.svelte`, `reader`).
 - **B. A watcher's copy reads from the watcher's seat**, so ravi watching sol's screen reads "your assets" where
   sol reads "ravi's assets", and kit never reads a "you" that means sol. Not ruled. The owner was "not against"
   it if it happens with no bespoke text.
