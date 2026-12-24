@@ -92,8 +92,8 @@ export interface TableSnapshot {
 	activeRollParticipants: RollParticipant[];
 	// The chat window rides along deliberately. Seeding it avoids an empty-feed
 	// flash, and it makes the reconnect cheaper rather than riskier:
-	// reconnectResync sees a non-empty window and issues an incremental `after`
-	// fetch instead of a full one, and if the gap turns out to exceed the
+	// reconnectResync sees an answered window (`chatSyncedTo`) and issues an
+	// incremental `after` fetch instead of a full one, and if the gap turns out to exceed the
 	// server's catch-up cap it re-windows from scratch on its own.
 	//
 	// Only ever captured in 'live' mode — a history window is a place the
@@ -107,6 +107,9 @@ export interface TableSnapshot {
 	// When the cached window was last fetched from "now" (the server's clock), so
 	// a restored window asks for the edits made since, not since the beginning.
 	chatSyncedAt: string | null;
+	// The newest post a list had answered with (ChatFeedContext.syncedTo), so a
+	// restored window still asks for what it never got. null with no posts kept.
+	chatSyncedTo: number | null;
 }
 
 interface Entry<T> {

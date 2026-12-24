@@ -36,13 +36,19 @@ export interface ChatFeedContext {
 	 *  can't hide an edit. null = unknown (a server that predates it, or a window
 	 *  never loaded), which asks for every edit among the posts held. */
 	syncedAt: string | null;
+	/** The newest post a list answer has held: up to it, the window has every post. null = no list has
+	 *  answered this window (never loaded, or only live posts on it); 0 = answered with nothing. Every
+	 *  catch-up asks for what follows it, and a live post never moves it: one can arrive past posts the
+	 *  page never got (a catch-up that failed, a window read before them, a lower id still waiting in the
+	 *  server's outbox when the socket drops). */
+	syncedTo: number | null;
 	/** The poster's own posts, kept BESIDE `posts` and never in it (ADR-010, "The poster's own
 	 *  words"): the post the server answered a Send with, drawn last in the feed until the list has
 	 *  held its id (`settleOwnPosts`). The message that carries a post usually reaches the page before
 	 *  the answer, and then no copy is made; it is the poster's own request they wait for, not other
-	 *  moves still in the server's outbox. Not in `posts`, because the list is a window of consecutive
-	 *  posts: a reconnect asks only for what follows its newest, so a copy in it would skip the log
-	 *  lines still waiting behind it. */
+	 *  moves still in the server's outbox. Not in `posts`, which holds only what the server's messages
+	 *  and lists brought: the read marker goes up to its newest, so a copy there could count log lines
+	 *  still waiting behind it as read. */
 	ownPosts: ChatPost[];
 }
 
@@ -706,6 +712,23 @@ export function mergePrepend(existing: ChatPost[], older: ChatPost[]): ChatPost[
 	return [...fresh, ...existing];
 }
 
+/** Whether `after` is `before` with posts filled in among it: every post still there, and a new one
+ *  between its first and last. Posts added at either end, or another window, are not. A reader who has
+ *  scrolled up is held in place for it (ChatPanel). */
+export function filledIn(before: ChatPost[], after: ChatPost[]): boolean {
+	if (before.length < 2 || after.length <= before.length) return false;
+	const had = new Set(before.map((p) => p.id));
+	const first = before[0].id;
+	const last = before[before.length - 1].id;
+	let kept = 0;
+	let filled = false;
+	for (const p of after) {
+		if (had.has(p.id)) kept++;
+		else if (p.id > first && p.id < last) filled = true;
+	}
+	return filled && kept === had.size;
+}
+
 // ── The poster's own post, beside the list ─────────────────────────────────
 
 /** The post the server answered a Send with, held beside the list until the list has it. Nothing
@@ -723,17 +746,17 @@ export function holdOwnPost(ctx: ChatFeedContext, answered: ChatPost): void {
 	ctx.ownPosts = [...ctx.ownPosts, post].sort((a, b) => a.id - b.id);
 }
 
-/** Forgets each held copy the list has caught up with: the list holds its id, or, when `windowLoaded`,
- *  a window has just been loaded from "now" whose newest post is the copy or after it (a "Return to now"
- *  reads only the newest 100, which can start past an old copy: it would sit at the bottom for good).
+/** Forgets each held copy the list has caught up with: the list holds its id, or a window has just been
+ *  loaded from "now" whose answer ends at or after it, `loadedTo` (a "Return to now" reads only the
+ *  newest 100, which can start past an old copy: it would sit at the bottom for good). The answer's last
+ *  post, not the list's: a live post kept beside the answer says nothing about the copy.
  *  A plain live post newer than the copy settles nothing: posts reach the page in the order the server
  *  sent them, not in id order, so the copy's own message may still be on its way. Ends at or after, not
  *  after: a window ending exactly on the post is the post. */
-export function settleOwnPosts(ctx: ChatFeedContext, windowLoaded = false): void {
+export function settleOwnPosts(ctx: ChatFeedContext, loadedTo = 0): void {
 	if (ctx.ownPosts.length === 0) return;
 	const held = new Set(ctx.posts.map((p) => p.id));
-	const newest = ctx.posts.length > 0 ? ctx.posts[ctx.posts.length - 1].id : null;
-	const keep = ctx.ownPosts.filter((p) => !held.has(p.id) && !(windowLoaded && newest != null && newest >= p.id));
+	const keep = ctx.ownPosts.filter((p) => !held.has(p.id) && p.id > loadedTo);
 	if (keep.length !== ctx.ownPosts.length) ctx.ownPosts = keep;
 }
 
@@ -912,15 +935,20 @@ export async function loadInitialWindow(ctx: ChatFeedContext, wanted: () => bool
 	if (!wanted()) return false;
 	noteNewWindow(ctx);
 	noteDeleted(ctx, result.posts);
-	ctx.posts = withDeleted(ctx, keepLiveEdits(ctx.posts, result.posts));
+	const answeredTo = result.posts.at(-1)?.id ?? 0;
+	// A live window being replaced may hold posts that arrived while this was out, which the answer
+	// was read too early to have. A history window takes no live posts, so has none to keep.
+	const arrived = ctx.mode === 'live' ? ctx.posts.filter((p) => p.id > answeredTo) : [];
+	ctx.posts = mergeAppend(withDeleted(ctx, keepLiveEdits(ctx.posts, result.posts)), arrived);
 	ctx.syncedAt = result.server_time ?? null;
+	ctx.syncedTo = answeredTo;
 	ctx.hasMoreBefore = result.has_more_before;
 	ctx.hasMoreAfter = false;
 	ctx.lastReadPostID = result.last_read_post_id;
 	ctx.initialReadMarker = result.last_read_post_id;
 	ctx.mode = 'live';
-	// A copy this window ends at or after is in it, or older than all of it: either way it is done.
-	settleOwnPosts(ctx, true);
+	// A copy the answer ends at or after is in it, or older than all of it: either way it is done.
+	settleOwnPosts(ctx, answeredTo);
 	return true;
 }
 
@@ -1001,76 +1029,140 @@ export async function rewindMarkerTo(ctx: ChatFeedContext, postID: number): Prom
 	if (movedBack) ctx.initialReadMarker = last_read_post_id;
 }
 
+// ── Catching up after a gap ────────────────────────────────────────────────
+
+/** How long after a catch-up that failed it is tried again, one try per entry. Then it is left to the
+ *  next reconnect. Quiet: nothing on screen says it failed. */
+const RETRY_AFTER_MS = [2_000, 8_000, 30_000];
+
+interface CatchUps {
+	/** The number of the latest attempt started. An earlier one's failure schedules nothing. */
+	latest: number;
+	retry?: ReturnType<typeof setTimeout>;
+	/** The table has been left: nothing is tried again. */
+	left: boolean;
+}
+
+const catchUps = new WeakMap<ChatFeedContext, CatchUps>();
+
+function catchUpState(ctx: ChatFeedContext): CatchUps {
+	let state = catchUps.get(ctx);
+	if (!state) catchUps.set(ctx, (state = { latest: 0, left: false }));
+	return state;
+}
+
 /**
  * Reconnect resync (Phase 2b). Replaces the old "refetch the whole feed on
- * every reconnect" — in live mode, fetches only what's newer than the last
- * loaded post; in history mode the window is intentionally not "now" (Return to
- * now handles catching up), so only what changed in it is asked for. Safe on
- * every (re)connect, including the first one — an empty window falls back to the
- * initial load.
+ * every reconnect" — in live mode, fetches only what follows `syncedTo`; in
+ * history mode the window is intentionally not "now" (Return to now handles
+ * catching up), so only what changed in it is asked for. Safe on every
+ * (re)connect, including the first one — a window no list has answered falls
+ * back to the initial load.
+ *
+ * Each call starts its own read, never joining one already out, which may have
+ * been made before the socket reopened. One that fails throws, and is also
+ * tried again after a while (`RETRY_AFTER_MS`): the rest of the table's resync
+ * can succeed without it, so nothing else would ask.
  *
  * It also asks which posts were edited or deleted since `syncedAt`. Each is
  * announced only by a `scene_post.edited` event, which a client that was offline
- * never received, and a post in the window is not "newer than the last loaded
- * one", so the plain `after` fetch would leave the old words up until a reload.
- * The whole feed up to there is asked about (`editedFrom` 0), not just the posts
- * held: a page of older posts can have been read before a delete whose event was
- * lost. The answer is applied post by post only where it is a later state than
- * the copy held (`isNewerCopy`), so an event that arrives live while this request
- * is out is never overwritten by the older copy the server read first. Too many
- * edits to send re-windows, as too many new posts do.
+ * never received, and a post up to `syncedTo` is not in the `after` fetch, so it
+ * would leave the old words up until a reload. The whole feed up to there is
+ * asked about (`editedFrom` 0), not just the posts held: a page of older posts
+ * can have been read before a delete whose event was lost. The answer is applied
+ * post by post only where it is a later state than the copy held
+ * (`isNewerCopy`), so an event that arrives live while this request is out is
+ * never overwritten by the older copy the server read first. Too many edits to
+ * send re-windows, as too many new posts do.
  *
  * If the window is replaced while a request is out, the answer is dropped and a
  * new live window is caught up instead: it may have been read before the posts
  * this one was after. A history window put up meanwhile needs none, unless it is
- * itself replaced. A "Return to now" already out when the connection came back
- * is caught up only if it lands while this request is still out
- * (docs/work/next/chat-live-window-holes.md).
+ * itself replaced.
  */
-export async function reconnectResync(ctx: ChatFeedContext): Promise<void> {
+export function reconnectResync(ctx: ChatFeedContext): Promise<void> {
+	return attemptCatchUp(ctx, 0);
+}
+
+async function attemptCatchUp(ctx: ChatFeedContext, retried: number): Promise<void> {
+	const state = catchUpState(ctx);
+	const mine = ++state.latest;
+	clearTimeout(state.retry);
+	try {
+		await catchUp(ctx);
+	} catch (e) {
+		if (mine === state.latest && !state.left && retried < RETRY_AFTER_MS.length) {
+			state.retry = setTimeout(() => {
+				// The last try's failure has nobody to tell.
+				attemptCatchUp(ctx, retried + 1).catch(() => {});
+			}, RETRY_AFTER_MS[retried]);
+		}
+		throw e;
+	}
+}
+
+/** Call when the table is left: no catch-up is tried again, one still out included. */
+export function stopCatchUp(ctx: ChatFeedContext): void {
+	const state = catchUpState(ctx);
+	state.left = true;
+	clearTimeout(state.retry);
+}
+
+async function catchUp(ctx: ChatFeedContext): Promise<void> {
 	const sameWindow = watchWindow(ctx);
 	const history = ctx.mode === 'history';
-	if (ctx.posts.length === 0) {
-		if (history) return;
+	if (history && ctx.posts.length === 0) return;
+	// Nothing to ask after: no list has answered this window.
+	if (!history && (ctx.posts.length === 0 || ctx.syncedTo === null)) {
 		if (!(await loadInitialWindow(ctx, sameWindow))) await catchUpNewWindow(ctx);
 		return;
 	}
-	const newestID = ctx.posts[ctx.posts.length - 1].id;
-	const result = await listGamePosts(ctx.gameID, {
-		afterID: newestID,
-		editedSince: ctx.syncedAt ?? EDITED_SINCE_EVER,
-		editedFrom: 0,
-	});
-	// A delete is true whatever has happened to the window since this was asked.
-	noteDeleted(ctx, [...(result.edited_posts ?? []), ...result.posts]);
-	if (!sameWindow()) return catchUpNewWindow(ctx);
-	if (history) {
-		// Nothing is appended and `syncedAt` stays: the live window still has to ask from it.
-		if (result.edited_has_more) await rereadSlice(ctx, sameWindow);
-		else adoptNewerCopies(ctx, result.edited_posts ?? []);
-		return;
+	for (;;) {
+		// A history slice asks after its newest post, which bounds the edits asked about.
+		const after = history ? ctx.posts[ctx.posts.length - 1].id : (ctx.syncedTo ?? 0);
+		const result = await listGamePosts(ctx.gameID, {
+			afterID: after,
+			editedSince: ctx.syncedAt ?? EDITED_SINCE_EVER,
+			editedFrom: 0,
+		});
+		// A delete is true whatever has happened to the window since this was asked.
+		noteDeleted(ctx, [...(result.edited_posts ?? []), ...result.posts]);
+		if (!sameWindow()) return catchUpNewWindow(ctx);
+		if (history) {
+			// Nothing is appended and `syncedAt` stays: the live window still has to ask from it.
+			if (result.edited_has_more) await rereadSlice(ctx, sameWindow);
+			else adoptNewerCopies(ctx, result.edited_posts ?? []);
+			return;
+		}
+		const last = result.posts.at(-1)?.id ?? after;
+		const cutShort = result.has_more_after || result.edited_has_more;
+		// Cut short, but ending on a post already held: the answer joins up with posts already held, so
+		// any gap inside it is filled. It is taken and the rest asked for. `after` rises each time, so
+		// this ends.
+		const stillHeld = !result.edited_has_more && last > after && ctx.posts.some((p) => p.id === last);
+		if (cutShort && !stillHeld) {
+			// The gap exceeded the server's catch-up cap: merging the answer would leave a hole between
+			// the window and "now". Re-window from scratch instead, exactly like a first load.
+			if (!(await loadInitialWindow(ctx, sameWindow))) await catchUpNewWindow(ctx);
+			return;
+		}
+		// The window may have changed while the request was out (live posts and
+		// edits), so merge into what is held now. A post already held that comes
+		// back newer is adopted; an unchanged or older copy is not.
+		adoptNewerCopies(ctx, [...(result.edited_posts ?? []), ...result.posts]);
+		ctx.posts = mergeAppend(ctx.posts, withDeleted(ctx, result.posts));
+		ctx.lastReadPostID = Math.max(ctx.lastReadPostID, result.last_read_post_id);
+		ctx.syncedAt = result.server_time ?? ctx.syncedAt;
+		ctx.syncedTo = Math.max(ctx.syncedTo ?? 0, last);
+		settleOwnPosts(ctx);
+		if (!cutShort) return;
 	}
-	if (result.has_more_after || result.edited_has_more) {
-		// The gap exceeded the server's catch-up cap, so this response is
-		// truncated — merging it would leave a hole between the window and
-		// "now". Re-window from scratch instead, exactly like a first load.
-		if (!(await loadInitialWindow(ctx, sameWindow))) await catchUpNewWindow(ctx);
-		return;
-	}
-	// The window may have changed while the request was out (live posts and
-	// edits), so merge into what is held now. A post already held that comes
-	// back newer is adopted; an unchanged or older copy is not.
-	adoptNewerCopies(ctx, [...(result.edited_posts ?? []), ...result.posts]);
-	ctx.posts = mergeAppend(ctx.posts, withDeleted(ctx, result.posts));
-	ctx.lastReadPostID = Math.max(ctx.lastReadPostID, result.last_read_post_id);
-	ctx.syncedAt = result.server_time ?? ctx.syncedAt;
-	settleOwnPosts(ctx);
 }
 
 /** The window was replaced while the catch-up was out. A live one is caught up in
  *  its turn; a history one was asked for after the connection came back. */
 async function catchUpNewWindow(ctx: ChatFeedContext): Promise<void> {
-	if (ctx.mode === 'live') await reconnectResync(ctx);
+	if (ctx.mode === 'live') await catchUp(ctx);
 }
 
 /** A history slice with more changes than one answer lists is read again, around
@@ -1108,11 +1200,20 @@ export async function enterHistoryMode(
  * when it landed. If the player taps for somewhere else first, it resolves false
  * at once, so nothing goes on saying "Loading…" for a window nobody wants, and
  * whatever the request answers later, a failure included, is ignored.
+ *
+ * A window that landed is then caught up once: the history window it replaced
+ * took no live posts, and the answer may have been read before the last of them,
+ * or before the connection came back. Not waited for (the window is up), and a
+ * failure there is tried again as any catch-up is.
  */
 export function returnToNow(ctx: ChatFeedContext): Promise<boolean> {
 	const choice = chooseWindow(ctx);
 	const overtaken = new Promise<boolean>((done) => choice.addEventListener('abort', () => done(false)));
-	return Promise.race([loadInitialWindow(ctx, () => !choice.aborted), overtaken]);
+	const landed = loadInitialWindow(ctx, () => !choice.aborted).then((shown) => {
+		if (shown) reconnectResync(ctx).catch(() => {});
+		return shown;
+	});
+	return Promise.race([landed, overtaken]);
 }
 
 function matchesAnchor(post: ChatPost, req: AnchorRequest): boolean {

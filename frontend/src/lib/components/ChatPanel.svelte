@@ -58,6 +58,7 @@
 		hasUnreadMention,
 		isNearBottom,
 		fetchOlderPage,
+		filledIn,
 		markForCode,
 		assetTypeForLogPost,
 		reportReadMarker,
@@ -638,6 +639,26 @@
 		holdScrollTop += feedEl.scrollTop - before;
 	}
 
+	// Posts went in above what the reader is on (an older page, a gap filled) and pushed it `moved` px:
+	// the feed follows by as much. Not a scroll of the reader's, so `lastScrollTop` goes with it, or
+	// `onScroll` would take them to be heading for the foot and carry them there. `scrollTop` is not
+	// written where nothing moved: a write ends a smooth scroll, and a phone's momentum.
+	function holdPlace(moved: number) {
+		if (!feedEl) return;
+		if (Math.abs(moved) >= 1) {
+			const before = feedEl.scrollTop;
+			setFeedScrollTop(before + moved);
+			lastScrollTop += feedEl.scrollTop - before;
+		}
+		// A jump under way is scrolled to again, written or not: a write ends its smooth scroll, and
+		// posts that went in above its target have moved it.
+		if (jumpSettling && jumpTarget != null) {
+			const target = feedEl.querySelector(`[data-post-id="${jumpTarget}"]`);
+			target?.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
+			startJumpSettle();
+		}
+	}
+
 	function scrollToBottomNow() {
 		const jumping = jumpSettling;
 		// The jump is over: an older page that lands now must not scroll back to its
@@ -716,14 +737,7 @@
 			oldAnchorOffset != null && newAnchorOffset != null
 				? newAnchorOffset - oldAnchorOffset
 				: feedEl.scrollHeight - oldScrollHeight;
-		setFeedScrollTop(feedEl.scrollTop + moved);
-		// Writing scrollTop ended the smooth scroll of a jump that was under way, and
-		// the older posts moved its target: scroll to it again.
-		if (jumpSettling && jumpTarget != null) {
-			const target = feedEl.querySelector(`[data-post-id="${jumpTarget}"]`);
-			target?.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
-			startJumpSettle();
-		}
+		holdPlace(moved);
 	}
 
 	// One-shot: on the first render where the panel is actually visible and
@@ -771,6 +785,28 @@
 			// folded into a scene's line), so it is looked for here, not only when the reader scrolls.
 			noteSeen();
 			scheduleReadReport();
+		});
+	});
+
+	// Posts filled in among the ones drawn (a catch-up reaching a gap, lib/chatFeed `filledIn`) would
+	// push down what a scrolled-up reader is on, since the feed turns the browser's own anchoring off:
+	// the post at the top of their view is held where it was. By its foot, which stays put if the post
+	// filled in above takes its byline. A reader following the tail stays at the foot instead.
+	let drawnBefore: ChatPost[] = [];
+	$effect.pre(() => {
+		const now = posts;
+		const before = drawnBefore;
+		drawnBefore = now;
+		if (!feedEl || untrack(() => stickToBottom) || !filledIn(before, now)) return;
+		const top = feedEl.getBoundingClientRect().top;
+		const held = [...feedEl.querySelectorAll('[data-post-id]')].find((el) => el.getBoundingClientRect().bottom > top);
+		if (!held) return;
+		const id = held.getAttribute('data-post-id');
+		const was = held.getBoundingClientRect().bottom;
+		void tick().then(() => {
+			const el = feedEl?.querySelector(`[data-post-id="${id}"]`);
+			if (!feedEl || !el) return;
+			holdPlace(el.getBoundingClientRect().bottom - was);
 		});
 	});
 
@@ -1070,11 +1106,11 @@
 	// reaches the page first. When the answer comes first (the message waits in the server's outbox
 	// behind other moves, or a phone missed it: the very case a repeated send answers), the page keeps
 	// a copy BESIDE the list and draws it last, until the list holds the post (lib/chatFeed
-	// `holdOwnPost`, ADR-010). Never IN the list: it is a window of consecutive posts, and the
-	// reconnect catch-up asks only for what follows its newest, so a copy in it would hide a log line
-	// or another player's post that is still on its way for good. No request is made, so nothing here
-	// can land after the reader has gone somewhere else, and nothing scrolls: the send already took the
-	// feed to its foot. In history the copy is held and not drawn.
+	// `holdOwnPost`, ADR-010). Never IN the list: that holds what the server's messages and lists
+	// brought, and the read marker goes up to its newest, so a copy there could count a log line or
+	// another player's post still on its way as read. No request is made, so nothing here can land
+	// after the reader has gone somewhere else, and nothing scrolls: the send already took the feed to
+	// its foot. In history the copy is held and not drawn.
 
 	// Keys the @ list did not take. Enter sends; ↑ in an empty box starts an edit of
 	// your latest message (owner, 2026-12-05: how a keyboard starts one), unless that

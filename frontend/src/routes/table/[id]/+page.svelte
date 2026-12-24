@@ -64,7 +64,7 @@
 		refetchSecrets,
 		type WSContext,
 	} from './ws-handlers';
-	import { reconnectResync, countUnread, hasUnreadMention, type ChatFeedContext } from '#lib/chatFeed.js';
+	import { reconnectResync, stopCatchUp, countUnread, hasUnreadMention, type ChatFeedContext } from '#lib/chatFeed.js';
 	import { chatWindowOf } from '#lib/chatEdit.js';
 	import {
 		applyToneView,
@@ -255,6 +255,8 @@
 	// The server's clock at the last fetch of the window from "now" (see
 	// ChatFeedContext.syncedAt). Plain `let`: nothing renders from it.
 	let chatSyncedAt: string | null = null;
+	// The newest post a chat list has answered with (lib/chatFeed, ChatFeedContext.syncedTo).
+	let chatSyncedTo: number | null = null;
 	// True once the window has been hidden since the last re-read
 	// (rereadSeenMarkers clears it). A hidden window has nobody reading at the
 	// divider, even when Chat is docked on screen; a return by focus alone never
@@ -313,6 +315,12 @@
 		},
 		set syncedAt(v) {
 			chatSyncedAt = v;
+		},
+		get syncedTo() {
+			return chatSyncedTo;
+		},
+		set syncedTo(v) {
+			chatSyncedTo = v;
 		},
 		get loadingOlder() {
 			return chatLoadingOlder;
@@ -1239,6 +1247,8 @@
 			chatLastReadPostID,
 			chatInitialReadMarker,
 			chatSyncedAt,
+			// Goes with the posts: null where they are not captured.
+			chatSyncedTo: chatFeedMode === 'live' ? chatSyncedTo : null,
 		};
 	}
 
@@ -1275,6 +1285,7 @@
 		chatLastReadPostID = s.chatLastReadPostID;
 		chatInitialReadMarker = s.chatInitialReadMarker;
 		chatSyncedAt = s.chatSyncedAt;
+		chatSyncedTo = s.chatSyncedTo;
 	}
 
 	// Resolves true when the snapshot landed and false when it didn't. It never
@@ -1329,13 +1340,13 @@
 				getVisibleSecrets(gameID).catch(() => null),
 				// Chat is available in every phase, so it resyncs unconditionally.
 				// reconnectResync (Chat Overhaul Phase 2b) does the right thing for
-				// both the very first load (empty window → full initial fetch) and
+				// both the very first load (never answered → full initial fetch) and
 				// every reconnect after that (live mode: cheap `after` fetch;
 				// history mode: only what was edited or deleted — "Return to now"
 				// fetches what is new on demand). This runs on every (re)connect per createConnection's
 				// contract, so it must never refetch the whole feed.
 				reconnectResync(chatFeed).catch(() => {
-					/* tolerate; WS events + the next resync keep us eventually consistent */
+					/* the chat does not take the table down with it, and tries again by itself */
 				}),
 			]);
 
@@ -1654,6 +1665,7 @@
 		clearTimeout(markerRereads.laws);
 		clearTimeout(markerRereads.rumors);
 		disconnect?.();
+		stopCatchUp(chatFeed);
 		tableUse?.stop();
 		handOff.destroy();
 		clearConnection();
