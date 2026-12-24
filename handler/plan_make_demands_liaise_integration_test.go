@@ -112,7 +112,6 @@ func TestMakeDemandsRulings_LiaiseReaimNamesTheNewPartnersPeer(t *testing.T) {
 	assert.Equalf(t, http.StatusOK, code, "the new partner is in: %v", body)
 }
 
-// The server validates the peer against the board as it stands now.
 // requireSceneCast checks the live scene holds exactly these players' main
 // characters, each spoken for by its owner.
 func requireSceneCast(t *testing.T, h *planLifecycle, seats ...int) {
@@ -154,6 +153,7 @@ func TestMakeDemandsRulings_LiaiseReaimRecastsTheScene(t *testing.T) {
 	assert.True(t, anyPostContains(t, h, "I was here first."), "what was said stays")
 }
 
+// The server validates the peer against the board as it stands now.
 func TestMakeDemandsRulings_LiaiseReaimRefusesAnIneligiblePeer(t *testing.T) {
 	h, m := liaiseUnderDemand(t, game.DemandOptionKeepOrChangeTarget, 2)
 	ctx := t.Context()
