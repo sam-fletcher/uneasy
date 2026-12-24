@@ -76,7 +76,12 @@ func computeWaitStateForGame(ctx context.Context, q *dbgen.Queries, game dbgen.G
 		if rErr != nil {
 			return model.WaitState{}, rErr
 		}
+		titleArrival := ""
+		if rs.LateArrival != nil {
+			titleArrival = rs.LateArrival.Name
+		}
 		return model.WaitState{
+			TitleArrival:    titleArrival,
 			Phase:           game.Phase,
 			Kind:            model.WaitStateKind(rs.Kind),
 			ActingPlayerIDs: rs.ActingPlayerIDs,

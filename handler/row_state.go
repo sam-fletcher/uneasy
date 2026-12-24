@@ -29,6 +29,7 @@ import (
 //  5. Plan resolving              → PlanResolving              (step 2, active)
 //     5x. Player owes a replacement main character → AwaitMainCharacterChoice
 //  6. Open delay-reveal plan      → AwaitDelayReveal           (Make War / CL)
+//     6.5. Delayed newcomer due    → AwaitLateArrival           (as the row opens)
 //  7. Follow-scene turn for a plan that just resolved on this row
 //     → SceneSetting / SceneActive / PostSceneAction (followSceneGate)
 //  8. Plan pending on current row → PlanPending                (step 2, queued)
@@ -177,6 +178,18 @@ func rowStateFromReads(
 		return model.RowState{Kind: model.RowStateAwaitDelayReveal, PlanID: &id, ActingPlayerIDs: ids}, nil
 	}
 
+	// 6.5. A delayed newcomer due on this row (Make Introductions' mar, p.52). Every
+	// gate above is either another moment (a roll, the vote before row 8, an open
+	// reveal, which is still the previous turn) or comes first: the cost of battle is
+	// step 1 of the row, and a main character it destroys is replaced before anything
+	// new begins. Every step below is the row going on: no plan starts (the
+	// auto-kickoff acts on plan_pending alone), no turn opens, and an Explosive
+	// Finale's row 13 is not called complete, until the newcomer is finished. A plan
+	// already resolving keeps the table; only a dev jump can put one over an arrival.
+	if rs, ok := lateArrivalGate(reads.dueArrivals); ok {
+		return rs, nil
+	}
+
 	// 7. Follow-scene turn for a plan that just resolved on this row.
 	// When two plans share a row, the rulebook inserts a full focus-player
 	// turn between them — set the scene (using the resolved plan's follow-on
@@ -240,7 +253,8 @@ type rowStateReads struct {
 	wars                 []dbgen.War
 	plans                []dbgen.Plan
 	missingMainCharacter []int64
-	recentResolved       *dbgen.Plan // nil: no plan has resolved on this row
+	dueArrivals          []dbgen.LateArrival // delayed newcomers whose row has come
+	recentResolved       *dbgen.Plan         // nil: no plan has resolved on this row
 	rowScenes            []dbgen.Scene
 	turnScene            *dbgen.Scene // nil: no focus player, or no turn scene yet
 }
@@ -253,7 +267,7 @@ type rowStateReads struct {
 func loadRowStateReads(ctx context.Context, q *dbgen.Queries, game *dbgen.Game) (*rowStateReads, error) {
 	out := &rowStateReads{}
 	gameID, row := game.ID, game.CurrentRow
-	var errs [7]error
+	var errs [8]error
 	run, wait := fanOut(q)
 	run(func() {
 		roll, err := q.GetOpenRollByGame(ctx, gameID)
@@ -282,6 +296,12 @@ func loadRowStateReads(ctx context.Context, q *dbgen.Queries, game *dbgen.Game) 
 	run(func() {
 		out.rowScenes, errs[6] = q.ListScenesForRow(ctx, dbgen.ListScenesForRowParams{GameID: gameID, RowNumber: row})
 	})
+	run(func() {
+		out.dueArrivals, errs[7] = q.ListDueLateArrivals(
+			ctx,
+			dbgen.ListDueLateArrivalsParams{GameID: gameID, RowNumber: row},
+		)
+	})
 	wait()
 	for _, err := range errs {
 		if err != nil {
@@ -289,7 +309,7 @@ func loadRowStateReads(ctx context.Context, q *dbgen.Queries, game *dbgen.Game) 
 		}
 	}
 	// The turn scene is the focus player's turn-kind scene on this row; both
-	// are in rowScenes already, so no eighth read.
+	// are in rowScenes already, so no read of its own.
 	if game.FocusPlayerID != nil {
 		out.turnScene = findTurnScene(out.rowScenes, *game.FocusPlayerID)
 	}

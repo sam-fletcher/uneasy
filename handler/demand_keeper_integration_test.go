@@ -2,7 +2,7 @@
 
 // handler/demand_keeper_integration_test.go — the Make Demands keep_assets winner
 // (the keeper): what the log says they get, and the two assets that reach them
-// through a second plan (RULINGS, Make Demands, "Keep-assets follows").
+// after or outside the demanded plan (RULINGS, Make Demands, "Keep-assets follows").
 
 package handler
 
@@ -320,109 +320,6 @@ func TestDemandKeeper_AnUnreadableFestivityFailsTheClaim(t *testing.T) {
 	assert.Equal(t, d.h.tg.Players[d.guest].ID, assetOwner(t, d.h, d.guestStake), "nothing moved")
 }
 
-// ── A delayed newcomer ───────────────────────────────────────────────────────
-
-// sendDelayed mars an introduction and delays its newcomer, returning the arrival plan,
-// resolving on its row. demands seeds Make Demands on the introduction.
-func sendDelayed(
-	t *testing.T, demands func(h *planLifecycle, prep int, introductionID int64),
-) (h *planLifecycle, prep int, arrival dbgen.Plan, draft game.DraftPeer) {
-	t.Helper()
-	h = newPlanLifecycle(t, 3)
-	h.jumpToRow(1) // early enough that no delay runs off the end of the record
-	planID, prep, drafts := miToMar(t, h, 1)
-	demands(h, prep, planID)
-	code, body := h.post(prep, miPath(planID, "introductions-mar"),
-		map[string]any{"draft_id": drafts[0].ID, "outcome": "delayed"})
-	require.Equalf(t, http.StatusOK, code, "delayed: %v", body)
-	ids := h.resolutionData(planID).MakeIntroductions.DelayedPeerPlanIDs
-	require.Len(t, ids, 1)
-	arrival = mustGetPlan(t, h, ids[0])
-	h.jumpToRow(*arrival.RowNumber)
-	require.Nil(t, h.resolve(arrival.ID))
-	return h, prep, mustGetPlan(t, h, arrival.ID), drafts[0]
-}
-
-func TestDemandKeeper_DelayedNewcomerJoinsTheKeeper(t *testing.T) {
-	keep := func(idx int, h *planLifecycle, id int64) { seedKeeper(h, idx, id) }
-	cases := []struct {
-		name string
-		// onIntroduction and onArrival seed demands; recipient is the index the newcomer joins.
-		onIntroduction func(h *planLifecycle, prep int, id int64)
-		onArrival      func(h *planLifecycle, prep int, id int64)
-		recipient      func(prep int) int
-	}{
-		{"no demand", nil, nil, func(p int) int { return p }},
-		{
-			"the preparer keeps",
-			func(h *planLifecycle, p int, id int64) { keep(p, h, id) }, nil,
-			func(p int) int { return p },
-		},
-		{
-			"a third player keeps",
-			func(h *planLifecycle, p int, id int64) { keep((p+2)%3, h, id) }, nil,
-			func(p int) int { return (p + 2) % 3 },
-		},
-		{
-			"a demand that marred",
-			func(h *planLifecycle, p int, id int64) {
-				keep((p+2)%3, h, id)
-				demands, err := h.q.GetPlansTargeting(context.Background(), &id)
-				require.NoError(h.t, err)
-				marred := marOutcome
-				require.NoError(h.t, h.q.SetPlanResult(context.Background(),
-					dbgen.SetPlanResultParams{ID: demands[0].ID, Result: &marred}))
-			}, nil,
-			func(p int) int { return p },
-		},
-		{
-			"the arrival's own demand leaves it with the preparer",
-			func(h *planLifecycle, p int, id int64) { keep((p+2)%3, h, id) },
-			func(h *planLifecycle, p int, id int64) { keep(p, h, id) },
-			func(p int) int { return p },
-		},
-		{
-			"a demand on the arrival itself",
-			func(h *planLifecycle, p int, id int64) { keep((p+2)%3, h, id) },
-			func(h *planLifecycle, p int, id int64) { keep((p+1)%3, h, id) },
-			func(p int) int { return (p + 1) % 3 },
-		},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			h, prep, arrival, draft := sendDelayed(t, func(h *planLifecycle, p int, id int64) {
-				if c.onIntroduction != nil {
-					c.onIntroduction(h, p, id)
-				}
-			})
-			if c.onArrival != nil {
-				c.onArrival(h, prep, arrival.ID)
-			}
-
-			code, body := h.post(prep, miPath(arrival.ID, "introductions-arrival"), arrivalBody(draft))
-			require.Equalf(t, http.StatusCreated, code, "arrival: %v", body)
-
-			gainsOwner := miAssetNamed(t, h, draft.Name)
-			require.NotNil(t, gainsOwner)
-			assert.Equal(t, h.tg.Players[c.recipient(prep)].ID, gainsOwner.OwnerID)
-		})
-	}
-}
-
-// A newcomer whose origin can't be read stays on the road; they are not handed to the preparer.
-func TestDemandKeeper_ADelayedNewcomerWithNoOriginStaysOnTheRoad(t *testing.T) {
-	h, prep, arrival, draft := sendDelayed(t, func(*planLifecycle, int, int64) {})
-	rd := h.resolutionData(arrival.ID)
-	rd.MakeIntroductions.OriginalPlanID = nil
-	require.NoError(t, saveResolutionData(context.Background(), h.q, arrival.ID, rd))
-
-	code, _ := h.post(prep, miPath(arrival.ID, "introductions-arrival"), arrivalBody(draft))
-
-	assert.Equal(t, http.StatusInternalServerError, code)
-	assert.Nil(t, miAssetNamed(t, h, draft.Name), "nobody joined anybody's retinue")
-	assert.Equal(t, model.PlanResolving, mustGetPlan(t, h, arrival.ID).Status)
-}
-
 // An older field shape in the festivity is readable, so it doesn't fail the claim.
 func TestDemandKeeper_AnOlderShapedFestivityStillNamesTheKeeper(t *testing.T) {
 	keeper := func(_, g int) int { return (g + 1) % 5 }
@@ -441,21 +338,6 @@ func TestDemandKeeper_AnOlderShapedFestivityStillNamesTheKeeper(t *testing.T) {
 	d.claim(t)
 
 	assert.Equal(t, d.h.tg.Players[keeper(d.host, d.guest)].ID, assetOwner(t, d.h, d.guestStake))
-}
-
-// Only keep-assets follows the newcomer: the introduction's perform-steps winner has no
-// say at the delayed arrival, which stays the preparer's.
-func TestDemandKeeper_DelayedArrivalStaysThePreparersToMake(t *testing.T) {
-	h, prep, arrival, draft := sendDelayed(t, func(*planLifecycle, int, int64) {})
-	standIn := (prep + 1) % 3
-	introduction := *h.resolutionData(arrival.ID).MakeIntroductions.OriginalPlanID
-	h.seedMadeDemand(standIn, introduction,
-		game.DemandOptionWinners{game.DemandOptionPerformSteps: h.tg.Players[standIn].ID})
-
-	code, body := h.post(standIn, miPath(arrival.ID, "introductions-arrival"), arrivalBody(draft))
-	assert.Equalf(t, http.StatusForbidden, code, "stand-in: %v", body)
-	code, body = h.post(prep, miPath(arrival.ID, "introductions-arrival"), arrivalBody(draft))
-	assert.Equalf(t, http.StatusCreated, code, "preparer: %v", body)
 }
 
 // ── Keeping your own asset ───────────────────────────────────────────────────

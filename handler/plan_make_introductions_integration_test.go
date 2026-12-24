@@ -414,75 +414,6 @@ func TestMakeIntroductions_Mar_BrokenJourney_ArrivesBrokenNotDestroyed(t *testin
 	assert.True(t, byText["limped in, half-starved"], "the journey's mark arrives torn")
 }
 
-// TestMakeIntroductions_Mar_Delayed_ArrivesOnSyntheticPlan proves a delayed peer
-// stays a draft while travelling — no asset to break, take or stake — and
-// materializes only when their synthetic arrival plan resolves.
-func TestMakeIntroductions_Mar_Delayed_ArrivesOnSyntheticPlan(t *testing.T) {
-	h := newPlanLifecycle(t, 3)
-	ctx := context.Background()
-
-	// Row 1 keeps every d6 result inside the record, so this never flakes into
-	// the "lost on the journey" branch.
-	h.jumpToRow(1)
-	planID, preparerIdx, drafts := miToMar(t, h, 1)
-
-	marPath := "/api/plans/" + strconv.FormatInt(planID, 10) + "/introductions-mar"
-	code, body := h.post(preparerIdx, marPath, map[string]any{
-		"draft_id": drafts[0].ID, "outcome": "delayed",
-	})
-	require.Equalf(t, http.StatusOK, code, "delayed: %v", body)
-	h.requireResolved(planID, "mar")
-
-	assert.Nil(t, miAssetNamed(t, h, drafts[0].Name),
-		"a peer still on the road owns no asset row")
-
-	parent, err := h.q.GetPlanByID(ctx, planID)
-	require.NoError(t, err)
-	parentMI := loadResolutionData(parent.ResolutionData).MakeIntroductions
-	require.NotNil(t, parentMI)
-	require.Len(t, parentMI.DelayedPeerPlanIDs, 1, "one synthetic arrival plan")
-
-	synthID := parentMI.DelayedPeerPlanIDs[0]
-	synth, err := h.q.GetPlanByID(ctx, synthID)
-	require.NoError(t, err)
-	synthMI := loadResolutionData(synth.ResolutionData).MakeIntroductions
-	require.NotNil(t, synthMI)
-	assert.True(t, synthMI.DelayedArrival)
-	require.NotNil(t, synthMI.DelayedDraft, "the draft rides on the synthetic plan")
-	assert.Equal(t, drafts[0].ID, synthMI.DelayedDraft.ID)
-
-	// Play forward to the arrival row and resolve the synthetic plan.
-	require.NotNil(t, synth.RowNumber)
-	h.jumpToRow(*synth.RowNumber)
-	require.Nil(t, h.resolve(synthID), "a delayed arrival has no roll")
-
-	completePath := "/api/plans/" + strconv.FormatInt(synthID, 10) + "/complete"
-	code, body = h.post(preparerIdx, completePath, nil)
-	require.Equalf(t, http.StatusConflict, code,
-		"the arrival plan should not complete before the peer turns up: %v", body)
-
-	arrivalPath := "/api/plans/" + strconv.FormatInt(synthID, 10) + "/introductions-arrival"
-	code, body = h.post(preparerIdx, arrivalPath, map[string]any{
-		"draft_id": drafts[0].ID, "name": drafts[0].Name, "marginalia": "road-worn but willing",
-	})
-	require.Equalf(t, http.StatusCreated, code, "delayed arrival: %v", body)
-
-	// The arrival is the plan's whole content, so submitting it closes the plan.
-	// A synthetic plan never rolled and so has no outcome CompletePlan could
-	// read — left to the preparer it would sit resolving and hold the row.
-	closed, err := h.q.GetPlanByID(ctx, synthID)
-	require.NoError(t, err)
-	assert.Equal(t, model.PlanResolved, closed.Status, "the arrival closes its own plan")
-
-	peer := miAssetNamed(t, h, drafts[0].Name)
-	require.NotNil(t, peer, "the delayed peer arrives on their row")
-	assert.Equal(t, h.tg.Players[preparerIdx].ID, peer.OwnerID)
-	margs, err := h.q.ListMarginaliaByAsset(ctx, peer.ID)
-	require.NoError(t, err)
-	require.Len(t, margs, 1)
-	assert.Equal(t, "road-worn but willing", margs[0].Text)
-}
-
 // TestMakeIntroductions_Mar_Delayed_LostLeavesNothing pins the other half of the
 // delayed outcome: a peer whose arrival row runs past the public record simply
 // never happens. Under the old model an asset had already been created and was
@@ -511,7 +442,9 @@ func TestMakeIntroductions_Mar_Delayed_LostLeavesNothing(t *testing.T) {
 	require.NoError(t, err)
 	parentMI := loadResolutionData(parent.ResolutionData).MakeIntroductions
 	require.NotNil(t, parentMI)
-	assert.Empty(t, parentMI.DelayedPeerPlanIDs, "no arrival plan is scheduled for a lost peer")
+	arrivals, err := h.q.ListLateArrivalsByGame(ctx, h.tg.Game.ID)
+	require.NoError(t, err)
+	assert.Empty(t, arrivals, "nothing is put on the record for a lost peer")
 	assert.Empty(t, parentMI.Arrivals, "and nothing ever materialized")
 
 	// No tombstone either: the asset never existed, so nothing was destroyed.

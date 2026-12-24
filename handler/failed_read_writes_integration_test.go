@@ -277,10 +277,9 @@ func TestFailedRead_ThePreparerDoesNotActInTheStandInsPlace(t *testing.T) {
 	h.seedMadeDemand(standInIdx, planID, game.DemandOptionWinners{
 		game.DemandOptionPerformSteps: h.tg.Players[standInIdx].ID,
 	})
-	// A delayed traveller turning up is the arrival form with no marginalia owed
-	// to anyone else.
+	// The arrival form, as a make opens it, with no marginalia owed to anyone else.
 	rd := h.resolutionData(planID)
-	rd.EnsureMakeIntroductions().DelayedArrival = true
+	rd.EnsureMakeIntroductions().MakePending = true
 	require.NoError(t, saveResolutionData(context.Background(), h.q, planID, rd))
 	path := "/api/plans/" + itoa(planID) + "/introductions-arrival"
 	arrival := map[string]any{"draft_id": drafts[0].ID, "marginalia": "travel-worn"}

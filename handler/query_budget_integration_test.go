@@ -83,7 +83,7 @@ func TestPlanEligibility_QueryCountIndependentOfRoster(t *testing.T) {
 // The table load's serial chain is the session lookup, the player+game join,
 // then one fan-out; the count here is the fan-out's width, not its depth.
 // Pinned so a new per-player or per-plan read shows up as a failing number.
-const gameStateQueryBudget = 19
+const gameStateQueryBudget = 20
 
 func TestGetGameState_QueryBudget(t *testing.T) {
 	h, counter := countedLifecycle(t, 5)

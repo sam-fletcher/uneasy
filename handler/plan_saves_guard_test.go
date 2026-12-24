@@ -75,7 +75,6 @@ var savesAllowed = map[string]saveEntry{
 	"clScheduleNewMeeting":   once("a new plan row, inside its creator's lock"),
 	"hfStampDuelType":        once("the duel plan a festivity has just created"),
 	"applyCoOpt":             once("the counter-propaganda plan it has just created, inside make-choice's lock"),
-	"scheduleDelayedArrival": once("the delayed arrival's new plan row, inside introductions-mar's lock"),
 
 	// ── under a plan lock of their own ──
 	"applyAutoChoiceOnRoll":   locked("locks the plan in the roll's transaction"),

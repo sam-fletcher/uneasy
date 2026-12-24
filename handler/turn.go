@@ -1106,20 +1106,23 @@ func rowAdvanceBlockReason(
 // (one round trip). Each keeps its own error: a check that could not read holds
 // the row, with its own reason.
 type rowAdvanceReads struct {
-	plans     []dbgen.Plan
-	plansErr  error
-	wars      []dbgen.War
-	warsErr   error
-	claims    []dbgen.WarSurrenderClaim
-	claimsErr error
+	plans       []dbgen.Plan
+	plansErr    error
+	wars        []dbgen.War
+	warsErr     error
+	claims      []dbgen.WarSurrenderClaim
+	claimsErr   error
+	arrivals    []dbgen.LateArrival // every one of the game's, arrived or not
+	arrivalsErr error
 }
 
-// load queues the three reads on run, a fanOut runner; reads is complete once its
+// load queues the reads on run, a fanOut runner; reads is complete once its
 // wait returns.
 func (reads *rowAdvanceReads) load(ctx context.Context, q *dbgen.Queries, gameID int64, run func(func())) {
 	run(func() { reads.plans, reads.plansErr = q.ListPlansByGame(ctx, gameID) })
 	run(func() { reads.wars, reads.warsErr = q.ListActiveWarsByGame(ctx, gameID) })
 	run(func() { reads.claims, reads.claimsErr = q.ListOpenSurrenderClaimsByGame(ctx, gameID) })
+	run(func() { reads.arrivals, reads.arrivalsErr = q.ListLateArrivalsByGame(ctx, gameID) })
 }
 
 // rowAdvanceBlockFromReads is rowAdvanceBlockReason for a caller that has made
@@ -1182,6 +1185,21 @@ func rowAdvanceBlockFromReads(
 	}
 	if len(reads.claims) > 0 {
 		return "opposing players must take an asset from each surrendered player before the row can advance"
+	}
+
+	// A delayed newcomer still to be finished holds the row too. The row state does not
+	// let a turn end over one, so nothing reaches this in play; like the resolving plan
+	// above, it is here because the gate is shared. Before the vote's check, which opens
+	// the vote.
+	if reads.arrivalsErr != nil {
+		logger.WarnContext(ctx, "row-advance gate: could not check delayed newcomers; skipping advance",
+			"err", reads.arrivalsErr)
+		return "could not verify delayed newcomers; the row holds until the next pass"
+	}
+	if slices.ContainsFunc(reads.arrivals, func(a dbgen.LateArrival) bool {
+		return a.AssetID == nil && a.RowNumber <= currentRow
+	}) {
+		return "a delayed newcomer must be described before the row can advance"
 	}
 
 	return endingVoteBlockReason(ctx, q, manager, game)

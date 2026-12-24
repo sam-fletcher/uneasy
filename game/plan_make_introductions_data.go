@@ -16,11 +16,9 @@ type MakeIntroductionsResolutionData struct {
 	Drafts []DraftPeer `json:"drafts,omitempty"`
 	// Arrivals records the drafts that have materialized into real assets,
 	// paired with the asset each became. A draft's presence here is what gates
-	// completion on the make path and on a delayed-arrival plan.
+	// completion on the make path. A delayed newcomer is not among them: their
+	// arrival is a late_arrivals row.
 	Arrivals []MIArrival `json:"arrivals,omitempty"`
-	// DelayedPeerPlanIDs records synthetic per-peer arrival plans spawned on
-	// future rows after the parent plan resolves.
-	DelayedPeerPlanIDs []int64 `json:"delayed_peer_plan_ids,omitempty"`
 
 	// MakePending is set when the roll made: every named draft still owes its
 	// arrival (the rule's "add marginalia to each") before the plan completes.
@@ -32,19 +30,6 @@ type MakeIntroductionsResolutionData struct {
 	// MarOutcomes records the per-peer mar resolution. One entry per resolved
 	// draft; completion is gated until every named draft has a Done entry.
 	MarOutcomes []MIMarOutcome `json:"mar_outcomes,omitempty"`
-
-	// ── Fields below are only set on synthetic delayed-arrival child plans ──
-
-	// DelayedArrival flags this plan row as a synthetic per-peer arrival
-	// (no roll; one delayed peer turns up on its row).
-	DelayedArrival bool `json:"delayed_arrival,omitempty"`
-	// DelayedDraft is the peer riding to this row. They materialize when the
-	// plan resolves, which is why a delayed peer cannot be broken, taken or
-	// staked while still on the road.
-	DelayedDraft *DraftPeer `json:"delayed_draft,omitempty"`
-	// OriginalPlanID is the parent MI plan whose roll spawned this synthetic
-	// arrival.
-	OriginalPlanID *int64 `json:"original_plan_id,omitempty"`
 }
 
 // MIArrival pairs a materialized draft with the asset it became.
@@ -62,8 +47,8 @@ type MIArrival struct {
 //   - "broken_arrival" → the peer arrives but isn't who the preparer thought
 //     (rulebook p.52 — a deception, nothing is broken); another player
 //     (AuthorPlayerID) writes the marginalia, and Done flips once they have.
-//   - "delayed"        → arrival rescheduled d6 rows ahead (synthetic plan), or
-//     the draft is dropped entirely when that row runs past the record.
+//   - "delayed"        → arrival put d6 rows ahead (a late_arrivals row), or the
+//     newcomer is lost when that row runs past the record.
 //   - "broken_journey" → the preparer writes both the peer's marginalia and the
 //     mark of the journey; the peer arrives with the latter torn.
 type MIMarOutcome struct {
@@ -93,19 +78,6 @@ func (r *ResolutionData) EnsureMakeIntroductions() *MakeIntroductionsResolutionD
 		r.MakeIntroductions = &MakeIntroductionsResolutionData{}
 	}
 	return r.MakeIntroductions
-}
-
-// Draft returns the named draft, or nil. On a synthetic delayed-arrival plan the
-// single travelling peer lives in DelayedDraft rather than Drafts, so both are
-// consulted — callers can then treat the two plan shapes alike.
-func (d *MakeIntroductionsResolutionData) Draft(draftID string) *DraftPeer {
-	if found := FindDraftPeer(d.Drafts, draftID); found != nil {
-		return found
-	}
-	if d.DelayedDraft != nil && d.DelayedDraft.ID == draftID {
-		return d.DelayedDraft
-	}
-	return nil
 }
 
 // HasArrived reports whether the named draft has already materialized.

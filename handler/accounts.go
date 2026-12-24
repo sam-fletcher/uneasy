@@ -251,13 +251,15 @@ func hashPasswordField(w http.ResponseWriter, r *http.Request, password string) 
 // tableWait is what the per-table wait-state computation yields for the profile
 // list: who the game is waiting on, and what the table's title names beyond the
 // games row: the plan (main event only), which rides on the same row-state
-// computation for free, whether the row is in a scene, and the open round while
+// computation for free, whether the row is in a scene, the delayed newcomer it is
+// held on, and the open round while
 // the Prologue's choosing is under way, which rides on the claim counts the
 // waitees were read from.
 type tableWait struct {
 	acting        []int64
 	titlePlan     *model.PlanType
 	titleScene    bool
+	titleArrival  string
 	prologueRound int
 }
 
@@ -302,7 +304,7 @@ func loadWaitStates(
 			}
 			out[g.ID] = tableWait{
 				acting: ws.ActingPlayerIDs, titlePlan: ws.TitlePlanType, titleScene: ws.TitleScene,
-				prologueRound: ws.PrologueRound,
+				titleArrival: ws.TitleArrival, prologueRound: ws.PrologueRound,
 			}
 		}(game)
 	}
@@ -487,7 +489,7 @@ func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 			// has none, and its zero values are the harmless defaults the page
 			// drops on the next load.
 			game := gameByID[row.GameID]
-			maps.Copy(entry, tableTitleFields(&game, wait.titlePlan, wait.titleScene, wait.prologueRound))
+			maps.Copy(entry, tableTitleFields(&game, wait))
 			out = append(out, entry)
 		}
 		respond(w, http.StatusOK, map[string]any{"tables": out})
@@ -497,14 +499,16 @@ func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 // tableTitleFields are the inputs to a table's title
 // (frontend/src/lib/tableTitle.ts): the games row's own fields, plus the plan
 // the current row is about, which the row state decided (RowState.TitlePlanType)
-// and is nil outside the main event, and the open Prologue round (0 unless the
+// and is nil outside the main event, the delayed newcomer it is held on ("" for
+// none), and the open Prologue round (0 unless the
 // Prologue's choosing is under way, which the title then names "Round 2").
-func tableTitleFields(game *dbgen.Game, titlePlan *model.PlanType, titleScene bool, prologueRound int) map[string]any {
+func tableTitleFields(game *dbgen.Game, wait tableWait) map[string]any {
 	return map[string]any{
 		"current_row":           game.CurrentRow,
-		"plan_type":             titlePlan,
-		"title_scene":           titleScene,
-		"prologue_round":        prologueRound,
+		"plan_type":             wait.titlePlan,
+		"title_scene":           wait.titleScene,
+		"title_arrival":         wait.titleArrival,
+		"prologue_round":        wait.prologueRound,
 		"prologue_ranking_step": game.PrologueRankingStep,
 		"ending_vote_open":      game.EndingVoteOpen,
 		"shake_up_category":     game.ShakeUpCategory,

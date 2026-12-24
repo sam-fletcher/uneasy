@@ -39,26 +39,6 @@ func TestFindAndRemoveDraftPeer(t *testing.T) {
 	assert.Len(t, drafts, 3, "the input slice is left alone")
 }
 
-func TestMIResolutionData_DraftLookupSpansBothShapes(t *testing.T) {
-	// A normal plan lists its peers in Drafts…
-	normal := &MakeIntroductionsResolutionData{
-		Drafts: []DraftPeer{{ID: "a", Name: "Ada"}},
-	}
-	require.NotNil(t, normal.Draft("a"))
-	assert.Nil(t, normal.Draft("t"))
-
-	// …while a synthetic delayed-arrival plan carries the one traveller
-	// separately. Draft() spans both so callers can treat them alike.
-	synthetic := &MakeIntroductionsResolutionData{
-		DelayedArrival: true,
-		DelayedDraft:   &DraftPeer{ID: "t", Name: "Traveller"},
-	}
-	found := synthetic.Draft("t")
-	require.NotNil(t, found)
-	assert.Equal(t, "Traveller", found.Name)
-	assert.Nil(t, synthetic.Draft("a"))
-}
-
 func TestMIResolutionData_HasArrivedAndMarOutcomeFor(t *testing.T) {
 	mi := &MakeIntroductionsResolutionData{
 		Drafts:   []DraftPeer{{ID: "a"}, {ID: "b"}},

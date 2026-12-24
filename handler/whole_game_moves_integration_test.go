@@ -144,6 +144,8 @@ func (g *wholeGame) candidates(me int64) []wgMove {
 		return []wgMove{post(g.table("/ending-vote"), obj{"mode": g.ending})}
 	case model.RowStateAwaitMainCharacterChoice:
 		return g.successorMoves(me)
+	case model.RowStateAwaitLateArrival:
+		return []wgMove{post(arrivePath(g.row.LateArrival.ID), obj{"marginalia": wgText})}
 	case model.RowStatePlanResolving, model.RowStateAwaitDemandCounter, model.RowStateAwaitDemandDraftPick,
 		model.RowStateAwaitDemandLeverage, model.RowStateAwaitDemandRetarget, model.RowStateAwaitPlanReAim,
 		model.RowStateAwaitFestivityGuestTurn, model.RowStateAwaitFestivityChallengeResponse,
@@ -557,11 +559,7 @@ func (g *wholeGame) introductionSteps(p dbgen.Plan, rd ResolutionData, step wgSt
 		names[i] = fmt.Sprintf("Newcomer %d", i+1)
 	}
 	step("finalize-peers", obj{"names": names})
-	drafts := slices.Clone(mi.Drafts)
-	if mi.DelayedDraft != nil {
-		drafts = append(drafts, *mi.DelayedDraft)
-	}
-	for _, d := range drafts {
+	for _, d := range mi.Drafts {
 		step("introductions-arrival", obj{"draft_id": d.ID, "name": d.Name, "marginalia": wgText})
 		step("introductions-marginalia", obj{"draft_id": d.ID, "text": wgText})
 		for _, outcome := range []string{"other_retinue", "broken_arrival", "delayed", "broken_journey"} {
