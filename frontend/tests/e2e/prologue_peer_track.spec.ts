@@ -195,11 +195,11 @@ test('a take of a peer, a two-heart tile, and a slot with no asset (ALL)', async
 	await openPane(page, 'Chat');
 	const feed = page.locator('.feed');
 	// The no-asset slot scores the held value on every track, and the claim's own lines name no track.
-	await expect(feed).toContainText(`gained no asset, and ${V.noAssetSlot.held} on every track`);
+	await expect(feed).toContainText(`gained no other asset, and ${V.noAssetSlot.held} on every track`);
 	await expect(feed).toContainText('Round 2 is over.');
 	await expect(feed).toContainText(/Lady\s+Joan\s+serves\s+.*bob.*\s+in\s+Knowledge/);
 	await expect(feed).not.toContainText('gained ANY');
-	await feed.getByText('gained no asset').last().scrollIntoViewIfNeeded();
+	await feed.getByText('gained no other asset').last().scrollIntoViewIfNeeded();
 	await shot(page, 'log-no-asset');
 	for (const c of ctxs) await c.close();
 });

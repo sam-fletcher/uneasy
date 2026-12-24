@@ -326,12 +326,12 @@ func TestPeerTrack_NoAssetSlotRecordsItsPoints(t *testing.T) {
 	assert.Contains(
 		t,
 		bodies[0],
-		fmt.Sprintf("gained no asset, and %d on every track", gamepkg.Values.NoAssetSlot["moved"]),
+		fmt.Sprintf("gained no other asset, and %d on every track", gamepkg.Values.NoAssetSlot["moved"]),
 	)
 	assert.Contains(
 		t,
 		bodies[1],
-		fmt.Sprintf("gained no asset, and %d on every track", gamepkg.Values.NoAssetSlot["held"]),
+		fmt.Sprintf("gained no other asset, and %d on every track", gamepkg.Values.NoAssetSlot["held"]),
 	)
 	for _, b := range bodies {
 		assert.NotContains(t, b, "ANY")

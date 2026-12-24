@@ -292,7 +292,7 @@ func TestSlots_ATakeOncePerRound(t *testing.T) {
 	assert.Equal(t, "prologue.slot_any", codes[len(codes)-1], "the ANY comes after the makes and takes")
 	// The line says what was gained, never "an ANY" held like a thing, and never "wild" (owner, 2026-12-10).
 	last := bodies[len(bodies)-1]
-	assert.Regexp(t, `gained no assets?, and \d+ on every track`, last) // the unit test pins each form
+	assert.Regexp(t, `gained no other asset, and \d+ on every track`, last) // the unit test pins the words
 	assert.Contains(t, last, " on every track")
 	assert.NotContains(t, last, "ANY")
 	assert.NotContains(t, last, "wild")
