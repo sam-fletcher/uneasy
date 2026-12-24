@@ -1494,3 +1494,91 @@ func TestLiaise_NoDemand_SeatsAreUnchanged(t *testing.T) {
 	clKeepSecret(t, h, m.plan.ID, 0)
 	h.assertWaitees("preparer in", model.RowStateLiaiseResolving, h.tg.Players[1].ID)
 }
+
+// TestLiaise_Redelay_FollowUpPreparedOnCurrentRow proves that the follow-up
+// meeting records the row the game is on when it is set up (prepared_at_row),
+// not the future row it resolves on. The esteem lockout and the "prepared this
+// plan on row N" copy both read prepared_at_row as "when it was prepared".
+func TestLiaise_Redelay_FollowUpPreparedOnCurrentRow(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	m, redelayID := clDriveToRedelay(t, h)
+	currentRow := h.tg.Game.CurrentRow
+
+	clSubmitReveal(t, h, redelayID, 0, 2)
+	clSubmitReveal(t, h, redelayID, 1, 1)
+
+	followUp := clFollowUpOf(t, h, m.plan.ID, currentRow+2)
+	assert.Equal(t, currentRow, followUp.PreparedAtRow,
+		"the follow-up was prepared on the current row, not on the row it resolves on")
+}
+
+// TestLiaise_FollowUp_ThenSpreadPropagandaCensuresEsteem proves the esteem ban
+// still works across a follow-up meeting: the preparer's next plan after the
+// meeting is set up is Spread Propaganda, which mars with the esteem lockout on
+// a later row. The lockout must apply, so an esteem plan is refused before the
+// meeting's row is reached. This fails if the follow-up's prepared_at_row is
+// later than the Spread Propaganda's, because the meeting then sorts first
+// and clears the lockout.
+func TestLiaise_FollowUp_ThenSpreadPropagandaCensuresEsteem(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
+	m, redelayID := clDriveToRedelay(t, h)
+	currentRow := h.tg.Game.CurrentRow
+	preparerID := h.tg.Players[0].ID
+
+	clSubmitReveal(t, h, redelayID, 0, 2)
+	clSubmitReveal(t, h, redelayID, 1, 1)
+	clFollowUpOf(t, h, m.plan.ID, currentRow+2)
+
+	// The game moves on one row, and the preparer's Spread Propaganda is
+	// prepared there and mars with the esteem lockout (option b "censured").
+	laterRow := currentRow + 1
+	require.NoError(t, h.q.SetCurrentRow(ctx, dbgen.SetCurrentRowParams{
+		ID: h.tg.Game.ID, CurrentRow: laterRow,
+	}))
+	sp, err := h.q.CreatePlan(ctx, dbgen.CreatePlanParams{
+		GameID:        h.tg.Game.ID,
+		PlanType:      model.PlanSpreadPropaganda,
+		Category:      model.CategoryEsteem,
+		PreparerID:    preparerID,
+		RowNumber:     new(laterRow),
+		RowOrder:      0,
+		PreparedAtRow: laterRow,
+	})
+	require.NoError(t, err)
+	spData, _ := json.Marshal(map[string]any{"spread_propaganda": map[string]any{"esteem_lockout": true}})
+	spDataStr := string(spData)
+	require.NoError(t, h.q.SetPlanResolutionData(ctx, dbgen.SetPlanResolutionDataParams{
+		ID: sp.ID, ResolutionData: &spDataStr,
+	}))
+
+	lockedOut, err := hasEsteemLockout(ctx, h.q, h.tg.Game.ID, preparerID)
+	require.NoError(t, err)
+	assert.True(t, lockedOut, "the Spread Propaganda mar must bar the next esteem plan")
+
+	game, err := h.q.GetGameByID(ctx, h.tg.Game.ID)
+	require.NoError(t, err)
+	handler, ok := GetHandler(model.PlanSpreadRumors)
+	require.True(t, ok)
+	why, _, _ := planIneligibilityReason(boardFor(t, h.q, game.ID), &game, preparerID,
+		model.PlanSpreadRumors, handler, lockedOut)
+	assert.Equal(t, ineligibleCensured, why.Code,
+		"an esteem plan is refused while the lockout holds, before the meeting's row")
+}
+
+// clFollowUpOf returns the follow-up Clandestinely Liaise scheduled on row, and
+// fails the test unless it exists.
+func clFollowUpOf(t *testing.T, h *planLifecycle, originalID int64, row int16) dbgen.Plan {
+	t.Helper()
+	plans, err := h.q.ListPlansByRow(context.Background(), dbgen.ListPlansByRowParams{
+		GameID: h.tg.Game.ID, RowNumber: new(row),
+	})
+	require.NoError(t, err)
+	for i := range plans {
+		if plans[i].PlanType == model.PlanClandestinelyLiaise && plans[i].ID != originalID {
+			return plans[i]
+		}
+	}
+	require.Failf(t, "missing follow-up", "a follow-up liaison must be scheduled on row %d", row)
+	return dbgen.Plan{}
+}
