@@ -11,6 +11,11 @@
   locked one isn't tappable. Someone else's retinue is the same cards with
   nothing to edit; the eyes say what the viewer can read.
 
+  ONCE THE GAME HAS ENDED nothing in it changes (owner, 2026-12-24: RULINGS, Turns, scenes
+  and the record), so your own retinue reads like anyone's: nothing that opens an editor,
+  and no at-risk red, since nothing can be broken. An editor already open when the game
+  ends stays, with its words, and Save shows the server's refusal in it.
+
   THE TOP OF THE SHEET, in order (round 18): the title row (the owner's shape
   and the title, with the presence beside it on someone else's sheet); the
   reminders (on your own sheet, a row that opens Profile when your reminders
@@ -165,9 +170,10 @@
 		/** The open round while the Prologue's claims are open, null otherwise. A card asset keeps room
 		 *  for the takes still possible, so its "+" is blocked until the cap rises (marginaliaCap.ts). */
 		prologueRound?: number | null;
-		/** The game's phase. "Make main character" is offered only from the Main Event on
+		/** The game's phase. "Make main character" is offered in the Main Event and the Shake-Up
 		 *  (mainCharacterSwap.ts), so this, not `prologueRound` (null at the Prologue's closing
-		 *  step too), is what hides it. Unknown reads as not yet. */
+		 *  step too), is what hides it; unknown reads as not yet. At `ended` nothing is offered
+		 *  that would change the game. */
 		phase?: GamePhase | null;
 		/** Until when a secret written now can be revised, as the server words it ("Row 3");
 		 *  null states no limit. */
@@ -195,6 +201,8 @@
 	const player = $derived(players.find((p) => p.id === playerId) ?? null);
 	const presence = $derived(members.find((m) => m.id === playerId) ?? null);
 	const isSelf = $derived(viewerPlayerId === playerId);
+	// The game has ended (the header comment): the server refuses every change.
+	const sealed = $derived(phase === 'ended');
 
 	// ── Presence & reminder lines ─────────────────────────────────────────────
 	// `now` is captured once when the sheet opens rather than ticking: these are
@@ -676,9 +684,10 @@
 
 	// A swap whose main character was destroyed or changed under it (another
 	// player's break, another tab) is cancelled: no card is in pick mode any more,
-	// so nothing on screen would end it.
+	// so nothing on screen would end it. A pick still open when the game ends is
+	// cancelled too: it holds no words to keep.
 	$effect(() => {
-		if (mcSwapStale({ to: mcSwapTo, from: mcSwapFrom }, ownedAssets)) cancelMcSwap();
+		if (sealed || mcSwapStale({ to: mcSwapTo, from: mcSwapFrom }, ownedAssets)) cancelMcSwap();
 	});
 
 	// Reset edit state when the player being viewed changes.
@@ -777,7 +786,7 @@
 					</span>
 				{/if}
 			</p>
-			{#if atRiskCount > 0 && isSelf}
+			{#if atRiskCount > 0 && isSelf && !sealed}
 				<!-- The at-risk count, for the owner only: the warning appears only
 				     where the viewer can act on it. Red is "something could be lost";
 				     the words say it too. The tear is the house mark for a note about
@@ -815,12 +824,13 @@
 					     (canEdit), faint words, "Destroyed" under the name. It affects
 					     no counts. -->
 					{@const dead = asset.is_destroyed}
-					{@const canEdit = isSelf && !dead}
+					{@const canEdit = isSelf && !dead && !sealed}
 					{@const isSwapCard = mcSwapTo != null && currentMC?.id === asset.id}
 					{@const renaming = renamingAssetId === asset.id}
 					{@const editedHere = editingAssetId === asset.id}
 					{@const known = secretsForAsset(asset.id)}
 					{@const revisedHere = known.some((s) => s.id === revisingSecretID)}
+					{@const writingHere = writingSecretFor === asset.id && !dead}
 					{@const hiddenSecrets = hiddenSecretsFor(asset)}
 					<!-- Room kept on a card asset for the takes still possible: its "+" stands, blocked, and says
 					     when it opens. Full is full (four): no "+" at all. -->
@@ -1022,8 +1032,9 @@
 					     still say how many it held): each you can read with the eye, how many are hidden from
 					     you with the struck eye, and (your own) a line that writes one. -->
 					{#snippet secretsSection()}
-						<!-- An open editor outlives a break that destroys the asset, so its words stay. -->
-						{#if revisedHere || (!dead && (canEdit || known.length > 0 || hiddenSecrets > 0))}
+						<!-- An open revision outlives a break that destroys the asset, so its words stay,
+						     and either editor outlives the game's end. -->
+						{#if revisedHere || writingHere || (!dead && (canEdit || known.length > 0 || hiddenSecrets > 0))}
 							<h3 class="sub-heading secrets-heading">Secrets</h3>
 							<ul class="card-lines">
 								{#each known as s (s.id)}
@@ -1110,70 +1121,68 @@
 										</span>
 									</li>
 								{/if}
-								{#if canEdit}
-									{#if writingSecretFor === asset.id}
-										<li class="card-line editing">
-											<div class="editor">
-												<textarea
-													class="editor-input"
-													placeholder="What is this asset helping you hide?"
-													bind:value={newSecretText.value}
-													disabled={secretSaving}
-													rows={4}
-													maxlength={TEXT_LIMITS.NARRATIVE}
-													onkeydown={(e) => {
-														if (e.key === 'Escape') {
-															e.preventDefault();
-															e.stopPropagation();
-															cancelSecret();
-														} else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-															e.preventDefault();
-															void saveSecret(asset); /* catches its own errors */
-														}
-													}}
-													use:focusOnMount></textarea>
-												{#if secretError}<ErrorText message={secretError} />{/if}
-												<!-- The book's three conditions for a secret, as one sentence: they sit
+								{#if writingHere}
+									<li class="card-line editing">
+										<div class="editor">
+											<textarea
+												class="editor-input"
+												placeholder="What is this asset helping you hide?"
+												bind:value={newSecretText.value}
+												disabled={secretSaving}
+												rows={4}
+												maxlength={TEXT_LIMITS.NARRATIVE}
+												onkeydown={(e) => {
+													if (e.key === 'Escape') {
+														e.preventDefault();
+														e.stopPropagation();
+														cancelSecret();
+													} else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+														e.preventDefault();
+														void saveSecret(asset); /* catches its own errors */
+													}
+												}}
+												use:focusOnMount></textarea>
+											{#if secretError}<ErrorText message={secretError} />{/if}
+											<!-- The book's three conditions for a secret, as one sentence: they sit
 												     here, not in the placeholder, because a placeholder vanishes as the
 												     player types (owner ruling 2026-12-05, DECISIONS "Writing a secret").
 												     The second line says who can read it: the owner, then whoever takes or
 												     breaks the asset. -->
-												<p class="secret-hint">
-													Anything your character could know or make true, as long as it fits the story so far and
-													decides nothing for another player’s character.
-												</p>
-												<p class="secret-hint faint">
-													Only you can read it. Whoever takes or breaks this asset learns it.{#if revisableUntil}{' '}You
-														can revise it until {revisableUntil} begins.{/if}
-												</p>
-												<div class="editor-actions">
-													<button
-														type="button"
-														class="action-btn secondary"
-														onclick={cancelSecret}
-														disabled={secretSaving}
-													>
-														Cancel
-													</button>
-													<button
-														type="button"
-														class="action-btn primary"
-														onclick={() => saveSecret(asset)}
-														disabled={secretSaving || !newSecretText.value.trim()}
-													>
-														{secretSaving ? '…' : 'Save'}
-													</button>
-												</div>
+											<p class="secret-hint">
+												Anything your character could know or make true, as long as it fits the story so far and decides
+												nothing for another player’s character.
+											</p>
+											<p class="secret-hint faint">
+												Only you can read it. Whoever takes or breaks this asset learns it.{#if revisableUntil}{' '}You
+													can revise it until {revisableUntil} begins.{/if}
+											</p>
+											<div class="editor-actions">
+												<button
+													type="button"
+													class="action-btn secondary"
+													onclick={cancelSecret}
+													disabled={secretSaving}
+												>
+													Cancel
+												</button>
+												<button
+													type="button"
+													class="action-btn primary"
+													onclick={() => saveSecret(asset)}
+													disabled={secretSaving || !newSecretText.value.trim()}
+												>
+													{secretSaving ? '…' : 'Save'}
+												</button>
 											</div>
-										</li>
-									{:else}
-										<li class="card-line add">
-											<button type="button" class="card-line-btn" onclick={() => startSecret(asset.id)}>
-												<span class="card-line-glyph" aria-hidden="true">+</span>
-												Write a secret
-											</button>
-										</li>
-									{/if}
+										</div>
+									</li>
+								{:else if canEdit}
+									<li class="card-line add">
+										<button type="button" class="card-line-btn" onclick={() => startSecret(asset.id)}>
+											<span class="card-line-glyph" aria-hidden="true">+</span>
+											Write a secret
+										</button>
+									</li>
 								{/if}
 							</ul>
 						{/if}
@@ -1252,6 +1261,7 @@
 							{asset}
 							ownerColor={playerColor(player)}
 							showOwner={false}
+							atRiskMark={!sealed}
 							bind:open={() => openState[asset.id] ?? false, (v) => (openState[asset.id] = v)}
 							holdOpen={editedHere || writingSecretFor === asset.id || revisedHere}
 							knownSecretCount={known.length}

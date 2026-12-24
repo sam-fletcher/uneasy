@@ -375,6 +375,15 @@ describe('Edit', () => {
 		expect(html).not.toContain('>Edit<');
 	});
 
+	it('is gone from every entry once the game has ended, and stays through the Shake-Up', () => {
+		const drawn = (kind: 'laws' | 'rumors', phase: string) =>
+			draw({ kind, laws: [law(1, 1, { signatory_id: 1 })], rumors: [rumor(1, 1, { source_player_id: 1 })], phase });
+		for (const kind of ['laws', 'rumors'] as const) {
+			expect(drawn(kind, 'shake_up'), kind).toContain('>Edit<');
+			expect(drawn(kind, 'ended'), kind).not.toContain('>Edit<');
+		}
+	});
+
 	it('is no longer the small "edit" text link', () => {
 		const html = draw({ laws: [law(1, 1, { signatory_id: 1 })], currentPlayerID: 1 });
 		expect(html).not.toContain('>edit<');
