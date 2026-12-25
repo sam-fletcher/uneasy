@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, openPane, stepHeading, visitTable } from './helpers';
+import { cleanupGameAfterEach, expectHeading, openPane, openRecordTab, stepHeading, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import { expectRollOpen } from './helpers/roll_open';
 
@@ -359,7 +359,22 @@ test('spread propaganda make: no Apply gate, the artifact + changes are one step
 		.getByPlaceholder('A description, a function, a fun fact', { exact: false })
 		.fill('Chalked on every guildhall');
 	await expect(create).toBeEnabled();
+	// Bob reads the Rumors tab first, so the dot that lights next is the new truth's.
+	const rumorsDot = bob.page
+		.getByRole('navigation', { name: 'Public Record' })
+		.getByRole('button', { name: /Rumors/ })
+		.getByRole('img', { name: 'new rumors' });
+	await openRecordTab(bob.page, 'Rumors');
+	await openRecordTab(bob.page, 'Events');
+	await expect(rumorsDot).toHaveCount(0);
 	await create.click();
+
+	// The changes join the truths on Bob's open page, with no reload (owner, 2026-12-25).
+	await expect(rumorsDot).toBeVisible({ timeout: 10_000 });
+	await openRecordTab(bob.page, 'Rumors');
+	await expect(bob.page.locator('.laws-rumors section[aria-label="Truths"] .lr-item')).toHaveText(
+		new RegExp(`${CHANGES}\\s*Caused\\s+by\\s*alice\\s*on\\s+Row\\s+5`),
+	);
 
 	// One step: the plan resolves on the artifact, nobody is asked to "Complete".
 	await expect.poll(() => planStatus(alice.ctx.request, t.planID), { timeout: 10_000 }).toBe('resolved');

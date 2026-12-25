@@ -6,6 +6,7 @@ import LawsRumors from './LawsRumors.svelte';
 import { declarations, styleOf } from './shared/cssTestKit';
 import type { Asset, Law, Plan, Player, Rumor, Treaty, Truth } from '#lib/api/index.js';
 import { text } from '#lib/testing/html.js';
+import { withDemand } from './plans/standInFixture';
 import { LAW_WORDS, LAWS_AND_RUMORS_WORDS, RUMOR_WORDS } from '#lib/lawsRumorsWords.js';
 
 /*
@@ -65,7 +66,8 @@ const rumor = (id: number, rev: number, over: Partial<Rumor> = {}): Rumor => ({
 	rev,
 	...over,
 });
-const plan = (id: number, preparer_id: number): Plan => ({ id, preparer_id, plan_type: 'propose_decree' }) as Plan;
+const plan = (id: number, preparer_id: number, over: Partial<Plan> = {}): Plan =>
+	({ id, preparer_id, plan_type: 'propose_decree', ...over }) as Plan;
 const asset = (id: number, owner_id: number, name: string): Asset =>
 	({ id, owner_id, name, is_destroyed: false }) as Asset;
 
@@ -100,10 +102,10 @@ const truth = (id: number, rev: number, words: string, question: string | null =
 });
 
 /*
- * Seek Answers' truths (owner's ruling, 2026-12-13): after the rumors, under a "Truths" gold
+ * The truths (owner's ruling, 2026-12-13): after the rumors, under a "Truths" gold
  * sub-heading with its own total beside it (owner, 2026-12-15; it was a faint "N truths" line) so none
- * reads as hearsay, an answer as its question and its answer. No entry repeats the word and none has a
- * byline.
+ * reads as hearsay, an answer as its question and its answer. No entry repeats the word. Their byline
+ * is pinned under "who, and on which row".
  */
 // The element of a group's heading: found by its own tag, so a "Truth" or "Treaty" elsewhere in the
 // markup (an aria-label, an entry's words) cannot stand in for it.
@@ -125,7 +127,7 @@ describe('truths on the Rumors tab', () => {
 	const drawn = (over: Record<string, unknown> = {}) =>
 		draw({ kind: 'rumors', rumors: [rumor(1, 5)], truths, ...over });
 
-	it('follow the rumors under their own heading, each its words alone', () => {
+	it('follow the rumors under their own heading, each its words alone without its plan', () => {
 		const html = drawn();
 		const [first, declared, answered] = items(html);
 		expect(text(first!)).toContain('Rumor number 1');
@@ -281,6 +283,96 @@ describe('a byline', () => {
 		});
 		expect(sheet).toContainEqual({ selector: '.player-name', prop: 'font-style', value: 'normal' });
 		expect(declarations(styleOf(SOURCE)).some((d) => d.selector.includes('lr-unknown'))).toBe(false);
+	});
+});
+
+/*
+ * Who and on which row (owner, 2026-12-25; DECISIONS, Screen anatomy, "Who, when and editing on the
+ * record"). The names come from the plan's preparer, never whoever typed, so a counter-propaganda (a
+ * plan of the rival's own) names the rival on its own row.
+ */
+describe('who, and on which row', () => {
+	const words = (html: string) => items(html).map((li) => text(li));
+	const decree = plan(10, 2, { row_number: 5 });
+
+	it('ends a law’s last byline with the row, once: the signatory’s, else the proposer’s', () => {
+		const [signed, unsigned] = words(
+			draw({
+				laws: [
+					law(1, 1, { origin_plan_id: 10, signatory_id: 3 }),
+					law(2, 2, { origin_plan_id: 10, signatory_id: null }),
+				],
+				plans: [decree],
+			}),
+		);
+		expect(signed).toBe('Law number 1 Proposed by Wren Signed by otto on Row 5');
+		expect(unsigned).toBe('Law number 2 Proposed by Wren on Row 5');
+	});
+
+	it('says "in the Prologue" for a law or rumor with no origin plan', () => {
+		expect(words(draw({ laws: [law(1, 1)] }))).toEqual(['Law number 1 Signed by otto in the Prologue']);
+		expect(words(draw({ kind: 'rumors', rumors: [rumor(1, 1)] }))).toEqual([
+			'Rumor number 1 Spread by Wren in the Prologue',
+		]);
+	});
+
+	it('gives a rumor its row, a hidden source included', () => {
+		const rumors = [rumor(1, 1, { origin_plan_id: 10 }), rumor(2, 2, { origin_plan_id: 10, source_player_id: null })];
+		expect(words(draw({ kind: 'rumors', rumors, plans: [decree] }))).toEqual([
+			'Rumor number 1 Spread by Wren on Row 5',
+			'Rumor number 2 Spread by Unknown on Row 5',
+		]);
+	});
+
+	const seek = plan(11, 2, { plan_type: 'seek_answers', row_number: 6 });
+	// The rival's counter-propaganda is a plan of its own.
+	const counter = plan(12, 3, { plan_type: 'spread_propaganda', row_number: 7 });
+	const truths = [
+		{ ...truth(1, 1, 'Learned.'), origin_plan_id: 11 },
+		{ ...truth(2, 2, 'Answered.', 'Asked?'), origin_plan_id: 11 },
+		{ ...truth(3, 3, 'Changed.'), origin_plan_id: 12 },
+	];
+
+	it('reads "Learned by" for Seek Answers and "Caused by" for Spread Propaganda', () => {
+		expect(words(draw({ kind: 'rumors', truths, plans: [seek, counter] }))).toEqual([
+			'Learned. Learned by Wren on Row 6',
+			'Asked? — Answered. Learned by Wren on Row 6',
+			'Changed. Caused by otto on Row 7',
+		]);
+	});
+
+	it('names the preparer where a Make Demands winner stood in for them', () => {
+		// The winner is player 2; the plan is Ash's (1).
+		const mine = plan(11, 1, { plan_type: 'seek_answers', row_number: 6 });
+		const plans = [mine, ...(withDemand(11) as Plan[])];
+		expect(words(draw({ kind: 'rumors', truths: [truths[0]], plans }))).toEqual(['Learned. Learned by Ash on Row 6']);
+	});
+
+	it('shows no wrong name or row while the origin plan is not on this page', () => {
+		const html = draw({
+			laws: [law(1, 1, { origin_plan_id: 10, signatory_id: 3 })],
+			plans: [],
+		});
+		expect(words(html)).toEqual(['Law number 1 Signed by otto']);
+		expect(words(draw({ kind: 'rumors', rumors: [rumor(1, 1, { origin_plan_id: 10 })] }))).toEqual([
+			'Rumor number 1 Spread by Wren',
+		]);
+		expect(words(draw({ kind: 'rumors', truths: [truths[0]] }))).toEqual(['Learned.']);
+	});
+
+	it('ends a treaty’s names with the row the war ended on, never the row it began', () => {
+		const began = plan(9, 1, { plan_type: 'make_war', row_number: 2, resolution_data: warPlan().resolution_data });
+		const [entry] = words(draw({ treaties: [treaty(1, 2, { ended_at_row: 6 })], plans: [began] }));
+		expect(entry).toMatch(/Agreed by Ash Wren on Row 6$/);
+		expect(entry).not.toContain('Row 2');
+	});
+
+	it('gives a treaty no row where the server sent none', () => {
+		for (const ended_at_row of [undefined, null]) {
+			const [entry] = words(draw({ treaties: [treaty(1, 2, { ended_at_row })], plans: [warPlan()] }));
+			expect(entry).toMatch(/Agreed by Ash Wren$/);
+			expect(entry).not.toContain('Row');
+		}
 	});
 });
 

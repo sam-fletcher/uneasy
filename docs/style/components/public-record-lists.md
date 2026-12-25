@@ -57,6 +57,11 @@ owner's signed-off drawing, not the sub-heading recipe the first build used. The
   by", "Signed by", "Spread by"). A hidden source reads "Unknown" in the unknown-player grey, upright, with **no**
   shape (see ["Inline text"](../inline-text.md)). A rumor's "About" line, above its text, names the asset, in italics
   as every asset name is, with the shape of whoever owns it now.
+- **Every entry ends its last byline with its row**, in the faint label colour ("Spread by ▲ bob on Row 3"), or
+  "in the Prologue" for one with no origin plan (DECISIONS, Screen anatomy, "Who, when and editing on the
+  record"). It wraps under the name as one piece where a long name leaves no room. A treaty's row is the one the
+  war ended on. Until the origin plan is on the page, no name or row taken from it is drawn; a treaty's
+  row comes with the treaty, so it is drawn all the same.
 - **The "new" dot** (`NewDot`, blue, inline here) ends the first line of an entry above the viewer's marker. It is drawn against the
   marker **as it was when the list opened**: the table page reports a list as seen the moment it
   is on screen, and the dot must outlive that. Switching list, or leaving and returning, opens
@@ -68,10 +73,12 @@ owner's signed-off drawing, not the sub-heading recipe the first build used. The
   treaty never reads as a law a decree could amend. Its heading is the gold sub-heading "Treaties" (`shared/subHeading.css`, an `h4` under the tab's heading) with its own total beside it ("Treaties 1": a plain number outside the `h4`, in `--color-text-secondary` at the label size, 12px where the tab headings' total is 14px, so it is no bigger than the heading it sits beside, on the heading's baseline) and no "?", as the laws' total sits beside the tab's own heading ("Laws 2"). A
   treaty is a plain entry like a law: the agreed terms, then two bylines, "Ending" with the war's
   name (`WarName`: the barbute and the red the war carries everywhere) and "Agreed by" with each
-  player who agreed (shape and name). It has **no Edit button**: everyone agreed to those words.
+  player who agreed (shape and name), then the row. It has **no Edit button**: everyone agreed to those words.
   It counts toward the Laws tab's "new" dot and draws its own dot as a law does.
 - **Truths** are a group of their own below the rumors, shown only when the table has one, under
   the gold sub-heading "Truths", with its own total beside it, drawn as the treaties' is, and no "?" (owner, 2026-12-15: the faint count line let truths look like a part of Rumors). The heading is the only mark: no entry repeats TRUTH there (the "Laws, rumors and
-  tones" card, which has no such heading, marks each one). A truth is its words alone, a question
-  before its answer in `--color-text-secondary`, with **no byline and no Edit button**. It counts
+  tones" card, which has no such heading, marks each one). A truth is its words, a question before
+  its answer in `--color-text-secondary`, then one byline: "Learned by" (Seek Answers) or "Caused by"
+  (Spread Propaganda), the **preparer** of the plan and never whoever typed the words, with **no Edit
+  button**. The "Laws, rumors and tones" card draws no bylines or rows. It counts
   toward the Rumors tab's "new" dot and draws its own dot as a rumor does.

@@ -10,8 +10,9 @@
   An entry is plain text between lines, not a card: boxes are for controls, and
   these entries are only read. The one control is the Edit button on your own.
 
-  Each entry carries a byline, so where a law or rumor came from is legible at a
-  glance, and every name in one comes with its player's shape:
+  Each entry carries a byline, so where it came from and on which row is legible at
+  a glance (DECISIONS, Screen anatomy, "Who, when and editing on the record"), and
+  every name in one comes with its player's shape:
     - Law:   "Proposed by" the origin plan's preparer, "Signed by" the
              signatory (often a different, higher-power player).
     - Rumor: "Spread by" the source player, or "Unknown" (the unknown-player
@@ -19,23 +20,31 @@
              hid themselves (Spread Rumors, hide-source).
              An "About" line above it names the asset the rumor is about, with
              the shape of whoever owns that asset.
+    - Truth: "Learned by" (Seek Answers) or "Caused by" (Spread Propaganda) the
+             origin plan's preparer, never whoever typed the words.
+  The row ends the LAST byline: "on Row 6", or "in the Prologue" where there is no
+  origin plan. While the origin plan isn't on this page yet, no name or row taken
+  from it is shown, and both appear when it arrives. A treaty's row comes with the
+  treaty, not from a plan.
 
   Treaties (a group of their own below the laws, shown only when the table has
   one): the peace terms every active participant of a war agreed to. Peace terms
   are kept, not enacted, so a treaty must never read as a law a decree could
   amend; it has no Edit button, because everyone agreed to those words and no
   one player may change them. Its byline names the war and everyone who agreed,
-  each with their shape. It comes from the server worked out from the accepted
+  each with their shape, then the row the war ended on (not the origin plan's, which
+  is when it began; none where the server didn't say). It comes from the server worked out from the accepted
   peace proposal, and counts toward the Laws tab's "new" dot like a law does.
 
   Truths (a group of their own below the rumors, shown only when the table has
   one): what a Seek Answers preparer learned before the roll, declared truths and
-  truthful answers (owner's ruling, 2026-12-13). A rumor can be disputed by
-  another; a truth can't be contradicted at all, so it must never read as
-  hearsay: the group's "Truths" sub-heading says which they are, and no entry
-  repeats it. An answer is shown as its question and its answer. No byline (a
-  truth mustn't be read through who wrote it) and no Edit button. They count
-  toward the Rumors tab's "new" dot like a rumor does.
+  truthful answers (owner's ruling, 2026-12-13), and Spread Propaganda's changes to
+  society (owner, 2026-12-25). A rumor can be disputed by another; a truth can't be
+  contradicted at all, so it must never read as hearsay: the group's "Truths"
+  sub-heading says which they are, and no entry repeats it. An answer is shown as
+  its question and its answer. The byline's words, learned and caused, treat the
+  fact as real rather than as somebody's claim. No Edit button. They count toward
+  the Rumors tab's "new" dot like a rumor does.
 
   Each list starts with its heading and the "?" that opens Help at its Public Record tab
   (RecordHeading, the same on all three tabs), the list's total beside it: "Laws 2". The
@@ -92,7 +101,7 @@
 		/** Agreed peace terms, listed below the laws. */
 		treaties?: Treaty[];
 		rumors: Rumor[];
-		/** Seek Answers' truths, listed below the rumors. */
+		/** Seek Answers' and Spread Propaganda's truths, listed below the rumors. */
 		truths?: Truth[];
 		plans: Plan[];
 		players: Player[];
@@ -163,6 +172,28 @@
 	function preparerOf(planID: number | null | undefined): number | null {
 		if (planID == null) return null;
 		return plans.find((p) => p.id === planID)?.preparer_id ?? null;
+	}
+
+	// ── Which row ─────────────────────────────────────────────────────────────
+	const onRow = (row: number | null | undefined) => (row == null ? null : `on Row ${row}`);
+
+	/** What ends a law's or rumor's last byline. With no origin plan it was written
+	 *  in the Prologue; with one that isn't on this page yet, null. */
+	function whenOf(planID: number | null | undefined): string | null {
+		if (planID == null) return 'in the Prologue';
+		return onRow(plans.find((p) => p.id === planID)?.row_number);
+	}
+
+	/** A truth's byline: whose plan it came of, never whoever typed it. Null while
+	 *  that plan isn't on this page. */
+	const TRUTH_LABELS: Partial<Record<Plan['plan_type'], string>> = {
+		seek_answers: 'Learned by',
+		spread_propaganda: 'Caused by',
+	};
+	function truthBylineOf(truth: Truth) {
+		const plan = plans.find((p) => p.id === truth.origin_plan_id);
+		const label = plan && TRUTH_LABELS[plan.plan_type];
+		return plan && label ? { label, who: plan.preparer_id, when: onRow(plan.row_number) } : null;
 	}
 
 	/** The asset a rumor is about and who owns it now, or null when the rumor
@@ -281,7 +312,7 @@
      (<PlayerName label>). A hidden source has neither: "Unknown" in the
      unknown-player grey, upright, which is how the component draws a player it
      can't resolve (a player you can't see, or can't find). -->
-{#snippet byline(label: string, who: Player | null, name: string, hidden = false)}
+{#snippet byline(label: string, who: Player | null, name: string, when: string | null, hidden = false)}
 	<span class="lr-byline">
 		<span class="lr-byline-label">{label}</span>
 		{#if hidden}
@@ -289,6 +320,7 @@
 		{:else}
 			<PlayerName player={who} {name} label />
 		{/if}
+		{#if when}<span class="lr-byline-label">{when}</span>{/if}
 	</span>
 {/snippet}
 
@@ -341,6 +373,7 @@
 				<ul class="lr-list">
 					{#each laws as law (law.id)}
 						{@const proposerID = preparerOf(law.origin_plan_id)}
+						{@const when = whenOf(law.origin_plan_id)}
 						<li class="lr-item">
 							{#if editingLawID === law.id}
 								{@render editForm(true, saveLaw)}
@@ -352,10 +385,16 @@
 								{#if law.addendum}<p class="lr-addendum">…{law.addendum}</p>{/if}
 								<div class="lr-bylines">
 									{#if proposerID != null}
-										{@render byline('Proposed by', playerOf(proposerID), playerName(proposerID))}
+										<!-- The row ends the last byline: this one only when nobody signed. -->
+										{@render byline(
+											'Proposed by',
+											playerOf(proposerID),
+											playerName(proposerID),
+											law.signatory_id == null ? when : null,
+										)}
 									{/if}
 									{#if law.signatory_id != null}
-										{@render byline('Signed by', playerOf(law.signatory_id), playerName(law.signatory_id))}
+										{@render byline('Signed by', playerOf(law.signatory_id), playerName(law.signatory_id), when)}
 									{/if}
 									{#if canEditLaw(law)}
 										{@render editButton(() => startEditLaw(law))}
@@ -378,6 +417,7 @@
 				<ul class="lr-list">
 					{#each treaties as treaty (treaty.id)}
 						{@const warPlan = warPlanOf(treaty)}
+						{@const endedOn = onRow(treaty.ended_at_row)}
 						<li class="lr-item">
 							<div class="lr-body">
 								<p class="lr-text">{treaty.terms}</p>
@@ -393,8 +433,14 @@
 								<div class="lr-byline lr-byline-wrap">
 									<span class="lr-byline-label">Agreed by</span>
 									<span class="lr-names">
-										{#each treaty.agreed_by as id (id)}
-											<PlayerName player={playerOf(id)} name={playerName(id)} label />
+										{#each treaty.agreed_by as id, i (id)}
+											<!-- The row stays with the last name, so it can't wrap away from it alone. -->
+											<span class="lr-byline">
+												<PlayerName player={playerOf(id)} name={playerName(id)} label />
+												{#if endedOn && i === treaty.agreed_by.length - 1}
+													<span class="lr-byline-label">{endedOn}</span>
+												{/if}
+											</span>
 										{/each}
 									</span>
 								</div>
@@ -442,6 +488,7 @@
 										'Spread by',
 										playerOf(rumor.source_player_id),
 										playerName(rumor.source_player_id),
+										whenOf(rumor.origin_plan_id),
 										hidden,
 									)}
 									{#if canEditRumor(rumor)}
@@ -456,7 +503,7 @@
 		</section>
 		{#if truths.length > 0}
 			<!-- A group of its own, so a truth never reads as hearsay; its heading is the
-			     only mark, and there is no byline (owner, 2026-12-13). Plain entries. -->
+			     only mark. Plain entries, with no Edit button. -->
 			<section class="lr-section" aria-label="Truths">
 				<div class="lr-group">
 					<h4 class="sub-heading">Truths</h4>
@@ -464,13 +511,19 @@
 				</div>
 				<ul class="lr-list">
 					{#each truths as truth (truth.id)}
-						<li class="lr-item lr-truth">
+						{@const by = truthBylineOf(truth)}
+						<li class="lr-item" class:lr-bare={by == null}>
 							<div class="lr-body">
 								<p class="lr-text">
 									{#if truth.question}<span class="lr-question">{truth.question}</span>{' — '}{/if}{truth.text}
 								</p>
 								{#if dotsFrom != null && isNewEntry(truth, dotsFrom)}<span class="lr-dot"><NewDot /></span>{/if}
 							</div>
+							{#if by}
+								<div class="lr-bylines">
+									{@render byline(by.label, playerOf(by.who), playerName(by.who), by.when)}
+								</div>
+							{/if}
 						</li>
 					{/each}
 				</ul>
@@ -577,8 +630,8 @@
 		color: var(--color-text-secondary);
 	}
 
-	/* With no byline row under it, a truth pads its own foot. */
-	.lr-truth {
+	/* With no byline row under it (its plan isn't here yet), a truth pads its own foot. */
+	.lr-bare {
 		padding-bottom: var(--space-3);
 	}
 	.lr-question {
@@ -595,10 +648,13 @@
 		min-height: var(--size-tap);
 		font-size: var(--text-small);
 	}
+	/* The label, the name and the row never break inside themselves; where a long
+	   name leaves no room, the row drops under as one piece. */
 	.lr-byline {
 		display: inline-flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-2);
+		gap: 0 var(--space-2);
 		white-space: nowrap;
 	}
 	.lr-byline-label {
