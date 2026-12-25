@@ -8,3 +8,7 @@ The server treats a plan's narration (a post anchored to a plan, also kept in th
 chat line the player wrote. Editing or deleting it would leave the chat line and the plan's stored copy
 saying different things. If you'd rather "your latest message" meant the last thing you posted of
 any kind, that needs the plan's stored copy to be rewritten with it.
+
+Words that are also on the Public Record are settled apart from this (owner, 2026-12-25): a law, a rumor or a truth is
+edited there, by whoever typed it, until the next row begins ([Turns, scenes and the
+record](../../rulings/turns-scenes-and-the-record.md)). What stays open is the chat post itself.
