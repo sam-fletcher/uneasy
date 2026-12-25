@@ -97,8 +97,10 @@ export function courtiersScene(ctx: PlanContext, plan: Plan) {
 	// keep-assets (the exchange's incoming side redirects to them).
 	const peerGoesTo = planActors(plan, plans).recipientID;
 
-	const pickerOptions =
-		(rollOutcome === 'make' ? MAKE_OPTIONS.exchange_courtiers : MAR_OPTIONS.exchange_courtiers) ?? [];
+	// In a watcher's copy an option that says what "you" gain names the target instead (design
+	// principle 10): `copyDesc`, drawn with the {target} slot.
+	const tierOptions = (rollOutcome === 'make' ? MAKE_OPTIONS.exchange_courtiers : MAR_OPTIONS.exchange_courtiers) ?? [];
+	const pickerOptions = ctx.copy ? tierOptions.map((o) => ({ ...o, desc: o.copyDesc ?? o.desc })) : tierOptions;
 
 	let choiceMargin: number | null = null;
 	if (activeRoll && activeRoll.result != null) {

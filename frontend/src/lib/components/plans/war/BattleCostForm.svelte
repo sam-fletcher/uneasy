@@ -24,6 +24,8 @@
 	import FormField from '../FormField.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import { untrack } from 'svelte';
+	import { useReader } from '#lib/screenPlayerContext.js';
+	import { playerName } from '../shared';
 	import { useSavedText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 
@@ -43,6 +45,9 @@
 		mode: 'cost' | 'entry';
 		opponents: number[];
 		players: Player[];
+		/** Who pays: the player this form is drawn as. They read "you"; a watcher's copy names
+		 *  them (design principle 10). */
+		payerID: number;
 		/** Assets owned by the current player with at least one intact
 		 *  marginalia. Each intact marginalia becomes a tap target via
 		 *  AssetCardSelectable's marginalia-pick mode. */
@@ -71,6 +76,7 @@
 		mode,
 		opponents,
 		players,
+		payerID,
 		marginaliaAssets,
 		unleveraged,
 		allowPeace,
@@ -185,6 +191,10 @@
 		}
 	}
 
+	const readerID = useReader();
+	const asYou = $derived(readerID() === payerID);
+	const payerName = $derived(playerName(players, payerID));
+
 	const defaultLabel = $derived(kind === 'propose_peace' ? 'Propose peace' : 'Pay cost');
 
 	const opponentPlayers = $derived(
@@ -231,7 +241,7 @@
 		label="Marginalium to tear"
 		items={marginaliaAssets}
 		{players}
-		emptyMessage="You have no intact marginalia."
+		emptyMessage={asYou ? 'You have no intact marginalia.' : `${payerName} has no intact marginalia.`}
 		marginaliaMode
 		selectedMarginaliaID={marginaliaID}
 		onSelectMarginalia={(mID) => (marginaliaID = mID)}
@@ -277,7 +287,9 @@
 		label="Surrender after this payment"
 		description={lastAssetBreak
 			? undefined
-			: "After this payment you surrender: each opponent who hasn't surrendered takes one asset of their choice from you."}
+			: asYou
+				? "After this payment you surrender: each opponent who hasn't surrendered takes one asset of their choice from you."
+				: `After this payment ${payerName} surrenders: each opponent who hasn't surrendered takes one asset of their choice from ${payerName}.`}
 		reason={lastAssetBreak
 			? 'This break destroys your last asset, so you surrender.'
 			: "Doesn't apply when proposing peace."}

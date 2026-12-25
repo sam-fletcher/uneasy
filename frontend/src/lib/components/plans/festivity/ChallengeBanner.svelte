@@ -8,6 +8,7 @@
 	import '#lib/components/shared/actionButton.css';
 	import { respondChallenge, type Player } from '#lib/api/index.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { useReader } from '#lib/screenPlayerContext.js';
 
 	type Challenge = { challenger_id: number; target_id: number; duel_type?: 'arms' | 'wits'; notes?: string };
 
@@ -28,6 +29,8 @@
 	} = $props();
 
 	const challengeIsForMe = $derived(currentPlayerID != null && challenge.target_id === currentPlayerID);
+	// The target reads "you"; a watcher's copy of their screen names them (design principle 10).
+	const readerID = useReader();
 
 	let respondBusy = $state(false);
 	let respondError = $state('');
@@ -69,7 +72,11 @@
 		<!-- Said on the page: a greyed button explained only by a tooltip says
 		     nothing on a touch screen, which has no hover. -->
 		{#if mustAccept}
-			<p class="choices-note muted">You must accept any duel challenge during this event, so you can't decline.</p>
+			<p class="choices-note muted">
+				{#if readerID() === challenge.target_id}You must accept any duel challenge during this event, so you can't
+					decline.{:else}<PlayerName {players} id={challenge.target_id} /> must accept any duel challenge during this event,
+					so they can't decline.{/if}
+			</p>
 		{/if}
 	{:else}
 		<p class="choices-note muted">Awaiting the target's response. All festivity actions are paused.</p>

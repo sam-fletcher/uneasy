@@ -37,7 +37,7 @@ A new spec has to hold up beside any other:
   per IP, of which `passkeys.spec.ts` and `join_link.spec.ts` use eight.
 - *A busier machine widens every gap.* Before acting on a page, wait for
   something only the state you mean can show. A player waiting on someone
-  else sees a copy of that player's screen, with the same words and cards, and
+  else sees a copy of that player's screen, with the same cards and, names aside, the same words, and
   a press on a copy does nothing.
 - *Let a page finish loading before the API moves the game on.* A request the
   page had out for the old state can then be refused, and the guard fails the

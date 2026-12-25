@@ -20,7 +20,7 @@ import { text as words } from '#lib/testing/html.js';
 
 // Round 16: every player sees one screen. In the Shake-Up the player the game waits on sees their
 // own live screen, and everyone else sees a copy of the FIRST waiting player's, drawn AS them (their
-// tokens, their words, "you" included): grey (`data-watching`) and inert (copyGuard), neither of
+// tokens, their instructions, "you" included, and their name where the words say whose): grey (`data-watching`) and inert (copyGuard), neither of
 // which the server markup carries. So for each step: set the copy beside the waiting player's own
 // screen and the only differences are what the switch and the guard add. A viewer's own reaction
 // (an out-of-turn adjust or pass the server would still accept) is drawn BELOW the copy, live, in
@@ -181,6 +181,8 @@ function spendStep(o: {
 	myPick?: ShakeUpPickView | null;
 	cant?: number;
 	act?: Tokens;
+	/** The asset the spend aims at: carol's Ines, unless a test says. */
+	target?: number;
 }): ShakeUpSnapshot {
 	const pending = o.pending ?? [];
 	return {
@@ -190,7 +192,7 @@ function spendStep(o: {
 		tokens: tokensRows(o.t, o.act),
 		options: OPTIONS as never,
 		open_spend: {
-			spend: spendBy(o.spender),
+			spend: spendBy(o.spender, o.target),
 			title_name: null,
 			round: o.round ?? 1,
 			round_open: pending.length > 0,
@@ -477,12 +479,26 @@ describe('the reaction window (sealed rounds: the game waits on the reactors who
 			spender: ALICE,
 			t: { [ALICE]: 1, [BOB]: 2, [CAROL]: 2, [DAVE]: 0 },
 			pending: [CAROL, BOB],
+			// Nobody who reacts owns it, so their screens and the copy say the same of it.
+			target: 10,
 		});
 		// The copy is carol's (first in the server's list) for alice; bob and carol each have their own live screen.
 		expect(switchOf(draw(two, ALICE))).toBe('true');
 		expect(switchOf(draw(two, BOB))).toBe('false');
 		expect(switchOf(draw(two, CAROL))).toBe('false');
 		expect(normalise(openStep(draw(two, ALICE)))).toBe(normalise(openStep(draw(two, CAROL))));
+	});
+
+	it('names the owner of a targeted card the copied reactor owns, where their own screen says "Your own"', () => {
+		const two = spendStep({
+			spender: ALICE,
+			t: { [ALICE]: 1, [BOB]: 2, [CAROL]: 2, [DAVE]: 0 },
+			pending: [CAROL, BOB],
+		});
+		expect(words(openStep(draw(two, CAROL)))).toContain('Your own');
+		const copy = words(openStep(draw(two, ALICE)));
+		expect(copy).not.toContain('Your own');
+		expect(copy).toContain('Owned by carol');
 	});
 
 	it("draws a stepper that goes as far as the reactor's own tokens, shut at the ends", () => {
@@ -594,10 +610,15 @@ describe('the pay screen (the game waits on the spender once the window has clos
 	describe("a raised cost the spender can't afford", () => {
 		// alice has no token left; the cost stands at CAN'T AFFORD (1). The copy is alice's screen: HER pool.
 		const snap = spendStep({ spender: ALICE, t: { [ALICE]: 0, [BOB]: 5, [CAROL]: 3, [DAVE]: 0 }, extra: 1 });
-		it('says what the spender has, to every viewer, and offers no Pay', () => {
-			for (const viewer of [ALICE, BOB, CAROL]) {
+		it('says what the spender has: "you" to her, her name in a copy, and offers no Pay', () => {
+			const own = words(copyPart(draw(snap, ALICE)));
+			expect(own).toContain("more than you committed to — you only have 0 tokens left, so you can't pay it.");
+			expect(own).not.toContain('Pay ');
+			for (const viewer of [BOB, CAROL]) {
 				const t = words(copyPart(draw(snap, viewer)));
-				expect(t, `as viewer ${viewer}`).toContain('you only have 0 tokens left');
+				expect(t, `as viewer ${viewer}`).toContain('more than alice committed to');
+				expect(t, `as viewer ${viewer}`).toContain("alice has only 0 tokens left and can't pay it.");
+				expect(t, `as viewer ${viewer}`).not.toMatch(/than you|you only|you can't/);
 				expect(t, `as viewer ${viewer}`).not.toContain('Pay ');
 			}
 		});

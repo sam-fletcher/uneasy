@@ -6,6 +6,8 @@
 	import { amendDecree, skipAmend, type Plan } from '#lib/api/index.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import EndsNote from '../shared/EndsNote.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { readsAsYou } from '#lib/plans/copyContext.js';
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
 	import { isRefusal } from '#lib/plans/stepError.js';
@@ -73,7 +75,14 @@
 
 {#if scene.myAmendTurn}
 	<div class="plan-form">
-		<p class="ft-prompt">Rewrite the law's text. The next council member amends your version.</p>
+		<p class="ft-prompt">
+			Rewrite the law's text. The next council member amends <PlayerName
+				players={ctx.players}
+				id={ctx.currentPlayerID}
+				reader
+				possessive
+			/> version.
+		</p>
 		<RecordField>
 			<label class="form-label">
 				<textarea
@@ -92,9 +101,13 @@
 				{amendBusy ? '…' : 'Leave unchanged'}
 			</button>
 		</div>
-		<EndsNote
-			show={scene.amendmentsRemaining === 1}
-			text="You are the last amender: amending or leaving it unchanged ends the amendments, and the signatory's addendum comes next."
-		/>
+		<EndsNote show={scene.amendmentsRemaining === 1}>
+			{#if readsAsYou(ctx, ctx.currentPlayerID)}You are{:else}<PlayerName
+					players={ctx.players}
+					id={ctx.currentPlayerID}
+				/>
+				is{/if} the last amender: amending or leaving it unchanged ends the amendments, and the signatory's addendum comes
+			next.
+		</EndsNote>
 	</div>
 {/if}

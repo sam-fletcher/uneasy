@@ -36,6 +36,7 @@
 	import { parseResolutionData, finaleSlotSpent } from './shared';
 	import QuotedText from './shared/QuotedText.svelte';
 	import OwnSettled from './shared/OwnSettled.svelte';
+	import AsPlayer from './shared/AsPlayer.svelte';
 
 	import PrepForm from './war/PrepForm.svelte';
 	import DelayReveal from './war/DelayReveal.svelte';
@@ -411,17 +412,20 @@
 				     then "Join a side", not the step's name: an outsider isn't in the step the copy is on
 				     (owner, 2026-12-24). -->
 				<StepHeading heading={whileYouWaitHeading(WAR_JOIN_LABEL)} />
-				<WarJoin
-					{war}
-					{plan}
-					{players}
-					{assets}
-					currentPlayerID={viewerID}
-					begun={plan.row_number != null}
-					onChanged={refreshWar}
-					onRefused={rereadAfterRefusal}
-					setError={setOwnError}
-				/>
+				<!-- Drawn as the viewer, not as the player the copy is of (AsPlayer). -->
+				<AsPlayer playerID={viewerID}>
+					<WarJoin
+						{war}
+						{plan}
+						{players}
+						{assets}
+						currentPlayerID={viewerID}
+						begun={plan.row_number != null}
+						onChanged={refreshWar}
+						onRefused={rereadAfterRefusal}
+						setError={setOwnError}
+					/>
+				</AsPlayer>
 				{#if ownError}<ErrorText message={ownError} variant="panel" />{/if}
 			</div>
 		{/if}

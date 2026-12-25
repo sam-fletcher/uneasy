@@ -750,8 +750,9 @@
 						<!-- The demand's decision comes first: the roll waits on it, and the server
 					     refuses their Ready until it is made, so there is no button to press. -->
 						<Notice tone="warning">
-							The roll waits for your Make Demands choice: <SlotText text={joinNames(heldDecisions)} {players} />. Make
-							it under “{joinNames(heldForms)}”; Ready comes after.
+							The roll waits for {#if copy}<PlayerName {players} id={currentPlayerID} possessive />{:else}your{/if} Make Demands
+							choice: <SlotText text={joinNames(heldDecisions)} {players} />. Make it under “{joinNames(heldForms)}”;
+							Ready comes after.
 						</Notice>
 					{:else}
 						<div class="step-actions">
@@ -773,7 +774,9 @@
 						{/if}
 					{/if}
 					{#if !isShakeUp}
-						<p class="muted-text small">Opposing leverages will unready you.</p>
+						<p class="muted-text small">
+							Opposing leverages will unready {#if copy}<PlayerName {players} id={currentPlayerID} />{:else}you{/if}.
+						</p>
 					{/if}
 
 					{#if !isShakeUp}

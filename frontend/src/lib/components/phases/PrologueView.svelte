@@ -624,6 +624,9 @@
 	const copyOf = $derived(prologueCopyOf({ copyStep, claimOpen: activeClaim != null, claimLanding, heading }));
 	const copy = $derived(copyOf != null);
 	const screenPlayerID = $derived(copyOf ?? currentPlayerID);
+	// Whose choices a category's pips are, for a screen reader: a watcher's copy names them
+	// (design principle 10).
+	const spentWhose = $derived(copy ? `${players.find((p) => p.id === screenPlayerID)?.display_name ?? '?'}'s` : 'your');
 	$effect(() => {
 		watchingCopy = copy;
 	});
@@ -731,7 +734,7 @@
 									<span
 										class="sheet-pips"
 										role="img"
-										aria-label={`${spentHere} of your three choices spent on ${sheet.display_name}`}
+										aria-label={`${spentHere} of ${spentWhose} three choices spent on ${sheet.display_name}`}
 									>
 										{#each Array(spentHere) as _, i (i)}
 											<span class="choice-pip"></span>

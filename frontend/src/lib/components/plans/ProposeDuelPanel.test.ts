@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
+import { screenOf } from './standInFixture';
 import { pieceIn } from './pieceTestKit';
 import ProposeDuelPanel from './ProposeDuelPanel.svelte';
 import type { PlanContext } from './types';
@@ -100,7 +101,10 @@ function renderDuel(opts: {
 		prepDraft: null,
 		emitPrepDraft: () => {},
 	} as PlanContext;
-	return render(ProposeDuelPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
+	return render(ProposeDuelPanel, {
+		context: screenOf(ctx.currentPlayerID, ctx.copy),
+		props: { ctx, plan: plan as never, mode: 'resolve' },
+	}).body;
 }
 
 describe('Propose Duel: the difficulty', () => {
@@ -193,9 +197,9 @@ describe('Propose Duel: the stake line', () => {
 		expect(textOf(html)).not.toContain('esteem allows');
 	});
 
-	it("is the same words on a watcher's copy of the duellist's screen: the chip is the duellist's, not the watcher's", () => {
+	it("names the duellist on a watcher's copy of their screen: the chip is the duellist's, not the watcher's", () => {
 		const html = renderDuel({ seat: CHALLENGER, phase: 'setup', peers: true, viewer: BYSTANDER });
-		expect(textOf(html)).toMatch(STAKE_LINE);
+		expect(textOf(html)).toMatch(/ravi\s*'s\s+EST\s+2\s+lets them stake up to 5 assets\./);
 		expect(html).toContain('aria-label="ravi, esteem rank 2"');
 	});
 

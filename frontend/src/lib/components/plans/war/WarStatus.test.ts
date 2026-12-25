@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
+import { screenContext } from '#lib/screenPlayerContext.js';
 import WarStatus from './WarStatus.svelte';
 import CostOfBattle from './CostOfBattle.svelte';
 import type { Plan, Player, WarStateResponse } from '#lib/api/index.js';
@@ -244,6 +245,7 @@ describe('CostOfBattle while an older war pays first', () => {
 			.replace(/\s+/g, ' ');
 	const draw = (war: WarStateResponse) =>
 		render(CostOfBattle, {
+			context: screenContext(1),
 			props: {
 				war,
 				planID: 1,

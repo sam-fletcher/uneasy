@@ -72,8 +72,15 @@ the reader declares it.
 "your" be false for the one acting. A watcher's copy is the exception to
 "you" being the reader: it shows the actor's words, so its "you" is the actor
 (Several players acting). In a copy a fact never says "you" or "your": it
-draws the name, for every watcher (owner, 2026-12-24). So the only "you" in a
-copy is the actor's, in an instruction.
+draws the name, for every watcher (owner, 2026-12-24). So a copy's "you" is the
+actor's, in an instruction or a label that says no one's ownership, or else the
+general "you" of rules text.
+
+A "you" typed into a sentence follows the same rule as one a name draws
+(owner, 2026-12-24), in every phase. A label over the player's cards that says
+whose they are is a fact, even where they pick from them ("alice's un-leveraged
+assets"); a label on what they write or call ("Your message", "Your call"), or
+one that tells them what to do, keeps "you".
 
 **Worked case (2026-12-24): a copy of giving up a peer.** alice's own screen
 reads "A peer leaves your retinue. Hand it to another player." bob, watching,

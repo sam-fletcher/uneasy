@@ -9,7 +9,9 @@
 	import { useSavedPrepText } from '#lib/savedText.svelte.js';
 	import PlayerChips from '../PlayerChips.svelte';
 	import CardPicker from '../CardPicker.svelte';
-	import { playersExcept, ownerIntactAssets } from '../shared';
+	import { playersExcept, ownerIntactAssets, playerName } from '../shared';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { readsAsYou } from '#lib/plans/copyContext.js';
 	import type { PlanContext } from '../types';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import FormField from '../FormField.svelte';
@@ -42,7 +44,8 @@
 	let prepError = $state('');
 
 	// `currentPlayerID` is the preparer on every screen, a copy included (PlanPanel), so the
-	// lists are the preparer's and the words are theirs ("Your meeting peer").
+	// lists are the preparer's. A line saying whose something is reads "you" to them and names
+	// them in a copy (design principle 10).
 	const otherPlayers = $derived(playersExcept(players, currentPlayerID));
 
 	// The peers the preparer could bring to the meeting (intact, owned).
@@ -146,8 +149,9 @@
 		</FormField>
 		<p class="choices-note muted">A liaison is a meeting between two specific peers, one from each of you.</p>
 		<p class="choices-note muted">Tip: discuss the choice with the other player in the chat first.</p>
+		{#snippet ownPeerLabel()}<PlayerName {players} id={currentPlayerID} reader possessive start /> meeting peer{/snippet}
 		<CardPicker
-			label="Your meeting peer"
+			label={ownPeerLabel}
 			items={preparerPeers}
 			{players}
 			emptyMessage="You have no peer to bring to the meeting."
@@ -160,7 +164,9 @@
 				label="Partner's meeting peer"
 				items={prepPartnerPeers}
 				{players}
-				emptyMessage="Your partner has no peer to bring to the meeting."
+				emptyMessage={readsAsYou(ctx, currentPlayerID)
+					? 'Your partner has no peer to bring to the meeting.'
+					: `${playerName(players, clPartnerID)} has no peer to bring to the meeting.`}
 				selected={clPartnerPeerID}
 				theirs={readOnly}
 				onSelect={(id) => (clPartnerPeerID = id)}
@@ -179,7 +185,10 @@
 				required></textarea>
 		</label>
 		<p class="choices-note muted">
-			Once prepared, you and your partner each reveal a die face to set the delay (average rounded up).
+			Once prepared, {#if readsAsYou(ctx, currentPlayerID)}you and your partner{:else}<PlayerName
+					{players}
+					id={currentPlayerID}
+				/> and their partner{/if} each reveal a die face to set the delay (average rounded up).
 		</p>
 		<!-- A watcher's copy draws the button too, greyed out and inert (round 16: the actor's buttons are drawn, never dropped). -->
 		<div class="form-actions">

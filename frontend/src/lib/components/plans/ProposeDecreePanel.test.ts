@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
+import { screenOf } from './standInFixture';
+import { namesUnwrapped } from '#lib/testing/html.js';
 import { pieceIn } from './pieceTestKit';
 import ProposeDecreePanel from './ProposeDecreePanel.svelte';
 import type { PlanContext } from './types';
@@ -13,6 +15,10 @@ import { copyContext } from '#lib/plans/copyContext.js';
 const PREPARER = 1;
 const OTHER = 2;
 const BYSTANDER = 3;
+/** A decider's own screen as a watcher's copy draws it: whose assets the picker holds names them
+ *  (design principle 10). */
+const named = (own: string, name: string) =>
+	namesUnwrapped(own).replaceAll('Your un-leveraged assets', `${name}'s un-leveraged assets`);
 const textOf = (html: string) =>
 	html
 		.replace(/<!--[\s\S]*?-->/g, '')
@@ -219,16 +225,18 @@ describe("Propose Decree: a watcher's copy is the first waitee's own screen", ()
 			prepDraft: null,
 			emitPrepDraft: () => {},
 		} as PlanContext;
+		const drawn = copyContext(ctx, opts.copyOf ?? null);
 		return render(ProposeDecreePanel, {
-			props: { ctx: copyContext(ctx, opts.copyOf ?? null), plan: plan as never, mode: 'resolve' },
+			context: screenOf(drawn.currentPlayerID, drawn.copy),
+			props: { ctx: drawn, plan: plan as never, mode: 'resolve' },
 		}).body;
 	}
 
 	const joinButtons = (html: string) => (html.match(/<button[^>]*>\s*(Join|Decline)\s*<\/button>/g) ?? []).length;
 
 	it("is the first decider's screen, markup for markup", () => {
-		const own = renderCouncil({ seat: SOL });
-		for (const viewer of [RAVI, null]) expect(renderCouncil({ seat: viewer, copyOf: SOL })).toBe(own);
+		const own = named(renderCouncil({ seat: SOL }), 'sol');
+		for (const viewer of [RAVI, null]) expect(namesUnwrapped(renderCouncil({ seat: viewer, copyOf: SOL }))).toBe(own);
 	});
 
 	it("is ONE joiner's screen, not one per undecided player", () => {
@@ -274,7 +282,7 @@ describe("Propose Decree: a watcher's copy is the first waitee's own screen", ()
 		const after = renderCouncil({ seat: RAVI, copyOf: MEI, council: [RAVI, SOL] });
 		expect(before).not.toBe(after);
 		expect(textOf(after)).toContain('Mei Ledger');
-		expect(after).toBe(renderCouncil({ seat: MEI, council: [RAVI, SOL] }));
+		expect(namesUnwrapped(after)).toBe(named(renderCouncil({ seat: MEI, council: [RAVI, SOL] }), 'mei'));
 	});
 
 	it("is the preparer's screen before the debate opens, with no word about who may join", () => {
@@ -285,9 +293,14 @@ describe("Propose Decree: a watcher's copy is the first waitee's own screen", ()
 		expect(textOf(copy)).not.toContain('once ravi has stated the decree');
 	});
 
-	it('says when the actor has nothing to leverage, so can only decline, as their own screen does', () => {
-		const t = textOf(renderCouncil({ seat: RAVI, copyOf: MEI, assets: ASSETS.filter((a) => a.owner_id !== MEI) }));
-		expect(t).toContain('You have no un-leveraged assets to offer');
+	it('says when the actor has nothing to leverage, so can only decline, naming them in a copy', () => {
+		const assets = ASSETS.filter((a) => a.owner_id !== MEI);
+		const t = textOf(renderCouncil({ seat: RAVI, copyOf: MEI, assets }));
+		expect(t).toMatch(/mei has no un-leveraged assets to offer, and can only decline\./);
+		expect(t).toMatch(/mei's un-leveraged assets/);
+		const own = textOf(renderCouncil({ seat: MEI, assets }));
+		expect(own).toContain('You have no un-leveraged assets to offer — you can only decline.');
+		expect(own).toContain('Your un-leveraged assets');
 	});
 
 	it('is gone once the roll is called', () => {

@@ -207,6 +207,9 @@ function normalise(html: string): string {
 		.replace(/\s+/g, ' ')
 		.trim();
 }
+/** A player's own screen as a watcher's copy draws it: what says whose something is names them
+ *  (design principle 10). */
+const named = (own: string, name: string) => own.replaceAll('of your three choices', `of ${name}'s three choices`);
 const words = (html: string) =>
 	html
 		.replace(/<!--[\s\S]*?-->/g, '')
@@ -231,7 +234,14 @@ describe('choosing a tile (the game waits on the player whose turn it is)', () =
 		// Without the viewer's own move under it (assets are the viewer's own business, so the
 		// comparison is drawn with none at risk), the whole screen is the chooser's.
 		const bare = draw(CHOOSING, viewer, []);
-		expect(normalise(bare)).toBe(normalise(draw(CHOOSING, BOB, [])));
+		expect(normalise(bare)).toBe(normalise(named(draw(CHOOSING, BOB, []), 'bob')));
+	});
+
+	it('says whose choices a category holds to a screen reader: "your" to the chooser, the name in a copy', () => {
+		expect(draw(CHOOSING, BOB)).toMatch(/aria-label="1 of your three choices spent on /);
+		const copy = draw(CHOOSING, ALICE);
+		expect(copy).toMatch(/aria-label="1 of bob's three choices spent on /);
+		expect(copy).not.toContain('of your three choices');
 	});
 
 	it("draws the chooser's choices left, not the viewer's, so it is bob's screen on alice's phone", () => {
@@ -281,7 +291,7 @@ describe('choosing a tile in a round with several players still to claim', () =>
 		// carol is not owed: she watches the first player in join order who is, which is alice.
 		const copy = draw(TWO, CAROL, []);
 		expect(switchOf(copy)).toBe('true');
-		expect(normalise(copy)).toBe(normalise(draw(TWO, ALICE, [])));
+		expect(normalise(copy)).toBe(normalise(named(draw(TWO, ALICE, []), 'alice')));
 		expect(draw(TWO, CAROL)).toContain('1 of 3 choices left');
 	});
 

@@ -9,6 +9,8 @@
 <script lang="ts">
 	import { castSpreadPropagandaRoll, declineCounterPropaganda, type Plan } from '#lib/api/index.js';
 	import PreRollStep from '../shared/PreRollStep.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { readsAsYou } from '#lib/plans/copyContext.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
 	import type { PropagandaScene } from './shared';
@@ -62,10 +64,18 @@
 	}
 </script>
 
+<!-- Who interfered is a fact about the counter's preparer, so a watcher's copy names them; what they are
+     told to do keeps its words (design principle 10). -->
+{#snippet counterPrompt()}{#if readsAsYou(ctx, ctx.currentPlayerID)}You{:else}<PlayerName
+			players={ctx.players}
+			id={ctx.currentPlayerID}
+		/>{/if} interfered, and the plan marred. Summarize the message you want the public to take from your own propaganda and
+	describe how you're spreading it, or decline.{/snippet}
+
 <PreRollStep
 	title={scene.isCounter ? 'Answer with propaganda of your own' : 'Spread your message'}
 	prompt={scene.isCounter
-		? "You interfered, and the plan marred. Summarize the message you want the public to take from your own propaganda and describe how you're spreading it, or decline."
+		? counterPrompt
 		: "Summarize the message you want the public to take from your propaganda and describe again how you've been spreading it."}
 	fields={[
 		{

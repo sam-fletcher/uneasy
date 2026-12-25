@@ -17,6 +17,7 @@
 	import { duelerOf, mainCharacterOf, type DuelRes } from './shared';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import RankChip from '#lib/components/shared/RankChip.svelte';
+	import { useReader } from '#lib/screenPlayerContext.js';
 
 	let {
 		plan,
@@ -72,27 +73,12 @@
 	// here. The duellist is always a peer, so this never reads as the player fighting.
 	const iHaveNoDueler = $derived(duelerOf(assets, currentPlayerID, myChampionID) == null);
 
+	// The duellist reads "you" here; a watcher's copy names them (design principle 10).
+	const readerID = useReader();
+	const asYou = $derived(currentPlayerID != null && readerID() === currentPlayerID);
+
 	// Duel-type framing carries the narrative weight (arms vs wits).
-	const heading = $derived(
-		duelRes.duelType === 'wits'
-			? 'Who speaks for you'
-			: duelRes.duelType === 'arms'
-				? 'Who fights for you'
-				: 'Who duels for you',
-	);
-	const verbPhrase = $derived(
-		myChampionID === null
-			? duelRes.duelType === 'wits'
-				? 'speaks for themselves'
-				: duelRes.duelType === 'arms'
-					? 'fights for themselves'
-					: 'duels for themselves'
-			: duelRes.duelType === 'wits'
-				? 'speaks for you'
-				: duelRes.duelType === 'arms'
-					? 'fights for you'
-					: 'duels for you',
-	);
+	const verb = $derived(duelRes.duelType === 'wits' ? 'speaks' : duelRes.duelType === 'arms' ? 'fights' : 'duels');
 
 	// The picker holds a *local* selection while open; nothing is persisted (and
 	// no log fires) until the duellist confirms. This avoids spamming the chat
@@ -173,7 +159,7 @@
 	     group is only the duellist's own choice, and a bystander has none. -->
 	{#if amParticipant}
 		<div class="choices-section">
-			<p class="choices-header">{heading}</p>
+			<p class="choices-header">Who {verb} for <PlayerName {players} id={currentPlayerID} reader /></p>
 			{#if changing}
 				<CardPicker
 					label="Choose a peer to duel in your stead"
@@ -190,18 +176,28 @@
 					<button type="button" class="action-btn secondary" onclick={() => (changing = false)}> Cancel </button>
 				</div>
 			{:else if iHaveNoDueler}
-				<p class="choices-note">You have no peer to put forward in this duel.</p>
+				<p class="choices-note">
+					{#if asYou}You have{:else}<PlayerName {players} id={currentPlayerID} /> has{/if} no peer to put forward in this
+					duel.
+				</p>
 			{:else}
 				<p class="choices-note">
 					{@render duelerName(currentPlayerID, myChampionID)}
-					{verbPhrase}.
+					{verb} for {#if myChampionID === null}themselves{:else}<PlayerName
+							{players}
+							id={currentPlayerID}
+							reader
+						/>{/if}.
 				</p>
 				{#if otherPeers.length > 0}
 					<button type="button" class="action-btn secondary not-a-move" onclick={openPicker}>
 						Send someone else
 					</button>
 				{:else}
-					<p class="choices-note muted">You have no other peer to send in your stead.</p>
+					<p class="choices-note muted">
+						{#if asYou}You have no other peer to send in your stead.{:else}<PlayerName {players} id={currentPlayerID} />
+							has no other peer to send in their stead.{/if}
+					</p>
 				{/if}
 			{/if}
 		</div>
@@ -223,14 +219,21 @@
 				<!-- The rank has not loaded: the stake line and the picker wait for it, so no cap
 				     the server would refuse is ever drawn. -->
 			{:else if effectiveMaxStakes < 1}
-				<Notice tone="warning">You have no assets available to stake, so you cannot answer this duel.</Notice>
+				<Notice tone="warning">
+					{#if asYou}You have no assets available to stake, so you cannot answer this duel.{:else}<PlayerName
+							{players}
+							id={currentPlayerID}
+						/> has no assets available to stake, and cannot answer this duel.{/if}
+				</Notice>
 			{:else}
-				<!-- The stake line is the duellist's own words (round 20, 2026-12-02: the chip is the one
-				     way to show a rank; the cap is the esteem rule in game.MaxStakes). A watcher's
-				     copy draws the same ones: a copy is 1:1, so the chip is the duellist's. -->
+				<!-- The stake line is about the duellist's rank (round 20, 2026-12-02: the chip is the one
+				     way to show a rank; the cap is the esteem rule in game.MaxStakes), so a watcher's copy
+				     names them (design principle 10). The name sits in a span: the line is a flex row, which
+				     would otherwise set the "'s" apart from it. -->
 				<p class="stake-line">
-					Your <RankChip {players} playerID={currentPlayerID} category="esteem" rank={myEsteemRank} />
-					lets you stake up to {myMaxStakes}
+					<span><PlayerName {players} id={currentPlayerID} reader possessive start /></span>
+					<RankChip {players} playerID={currentPlayerID} category="esteem" rank={myEsteemRank} />
+					lets {asYou ? 'you' : 'them'} stake up to {myMaxStakes}
 					{myMaxStakes === 1 ? 'asset' : 'assets'}.
 				</p>
 				<CardPicker

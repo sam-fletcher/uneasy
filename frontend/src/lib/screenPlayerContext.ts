@@ -11,7 +11,8 @@
 // 2. The reader: the player a fact about whose something is calls "you" (design principle 10,
 //    <PlayerName reader>). On a player's own screen it is the screen player. In a copy it is
 //    nobody, so every fact draws the name, for every watcher (owner, 2026-12-24). Only facts read
-//    it: an instruction keeps the actor's typed words in a copy, "you" included.
+//    it, whether they draw a name or pick a typed "you": an instruction keeps the actor's words in a
+//    copy, "you" included.
 //
 // Getters, like stepFrame and activeRollContext, so a caller always reads the current value.
 

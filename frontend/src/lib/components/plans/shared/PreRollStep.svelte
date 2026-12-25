@@ -43,19 +43,24 @@
 	import '../planPanel.css';
 	import { SavedJson, stringRecord, useSavedPlanText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import type { Player } from '#lib/api/index.js';
+	import type { Snippet } from 'svelte';
 
 	interface Props {
-		title: string;
+		/** A string, or a snippet where it names a player. */
+		title: string | Snippet;
 		/** The rulebook's pre-roll wording, unless the fields' labels say it between them. */
-		prompt?: string;
+		prompt?: string | Snippet;
 		fields: PreRollField[];
 		/** Whether the viewer performs the step. */
 		canAct: boolean;
 		busy?: boolean;
 		submitLabel?: string;
 		/** A watcher's copy saves nothing: the step is told which it is by the context itself,
-		 *  so no caller can forget to. */
-		ctx: { copy?: boolean };
+		 *  so no caller can forget to. The player it is drawn as is whose preparation note a
+		 *  field starts from. */
+		ctx: { copy?: boolean; players: Player[]; currentPlayerID: number | null };
 		/** Where this step's text is saved after `plan:` (lib/savedText), the plan's id first. */
 		step: string;
 		/** `sent` forgets the saved text: call it once the server has taken it. */
@@ -96,8 +101,12 @@
 
 {#if canAct}
 	<div class="pre-roll plan-form">
-		<p class="choices-header">{title}</p>
-		{#if prompt}<p class="choices-note">{prompt}</p>{/if}
+		<p class="choices-header">
+			{#if typeof title === 'string'}{title}{:else}{@render title()}{/if}
+		</p>
+		{#if prompt}<p class="choices-note">
+				{#if typeof prompt === 'string'}{prompt}{:else}{@render prompt()}{/if}
+			</p>{/if}
 		{#snippet field(f: PreRollField)}
 			<label class="form-label">
 				<span class="form-label-text">{f.label}</span>
@@ -118,7 +127,8 @@
 			{/if}
 			{#if f.draftLine !== false && f.draft && saved[f.key] === undefined}
 				<p class="choices-note muted">
-					Starts from your preparation note, which was only a sketch — change whatever the last few rows have changed.
+					Starts from <PlayerName players={ctx.players} id={ctx.currentPlayerID} reader possessive /> preparation note, which
+					was only a sketch — change whatever the last few rows have changed.
 				</p>
 			{/if}
 		{/each}

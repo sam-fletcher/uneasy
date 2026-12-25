@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { screenOf } from './standInFixture';
+import { screenOf, textOf } from './standInFixture';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from 'svelte/server';
+import { screenContext } from '#lib/screenPlayerContext.js';
+import { namesUnwrapped } from '#lib/testing/html.js';
 import BoutsPhase from './duel/BoutsPhase.svelte';
 import SetupPhase from './duel/SetupPhase.svelte';
 import GuestList from './festivity/GuestList.svelte';
@@ -540,6 +542,7 @@ describe("the duel's setup: who duels", () => {
 	const setup = (viewer: number, assetList: unknown[]) =>
 		strip(
 			render(SetupPhase, {
+				context: screenContext(viewer),
 				props: {
 					plan: duelPlan,
 					duelRes,
@@ -696,6 +699,39 @@ describe("a guest's turn at the festivity", () => {
 				},
 			}).body,
 		);
+
+	// What happens to the guest is a fact about them, so a watcher's copy of their turn names them; what
+	// they are told to do keeps its words (design principle 10).
+	it('names the guest in a watcher’s copy of their Mar options, and says "you" to the guest', () => {
+		const mars = (copy: boolean) =>
+			textOf(
+				namesUnwrapped(
+					render(SocializingTurn, {
+						context: screenContext(BOB, copy),
+						props: {
+							plan: festPlan,
+							fest: fest() as never,
+							players,
+							assets: [],
+							currentPlayerID: BOB,
+							myRollID: 3,
+							myEffectiveOutcome: 'mar',
+							ctx: festCtx(),
+							blockedByOtherRoll: false,
+							activeRollerID: null,
+							hostMarOwedBy: null,
+							onPlansChanged: () => {},
+						},
+					}).body,
+				),
+			).replace(/\s+/g, ' ');
+		expect(mars(false)).toContain('A rumor spreads about you');
+		expect(mars(false)).toContain('You must accept all duels');
+		expect(mars(true)).toContain('A rumor spreads about bob');
+		expect(mars(true)).toContain('bob must accept all duels');
+		expect(mars(true)).toContain('Break yourself');
+		expect(mars(true)).not.toContain('about you');
+	});
 
 	it('offers Roll as the main button and Opt out as a secondary one beside it', () => {
 		const body = turn({ myRollID: null, outcome: null });
@@ -1109,6 +1145,7 @@ describe('a duel challenge that cannot be declined', () => {
 	const banner = (mustAccept: boolean, viewer = BOB) =>
 		strip(
 			render(ChallengeBanner, {
+				context: screenContext(viewer),
 				props: {
 					planID: 5,
 					challenge: { challenger_id: ALICE, target_id: BOB },

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import { pieceIn } from './pieceTestKit';
+import { screenOf } from './standInFixture';
+import { namesUnwrapped } from '#lib/testing/html.js';
 import MakeIntroductionsPanel from './MakeIntroductionsPanel.svelte';
 import { introductionsScene } from './introductions/shared';
 import type { PlanContext } from './types';
@@ -94,8 +96,10 @@ function renderFor(currentPlayerID: number, branch: Branch = MAKE, copyOf?: numb
 		prepDraft: null,
 		emitPrepDraft: () => {},
 	} as PlanContext;
+	const drawn = copyContext(ctx, copyOf ?? null);
 	return render(MakeIntroductionsPanel, {
-		props: { ctx: copyContext(ctx, copyOf ?? null), plan: target as never, mode: 'resolve' },
+		context: screenOf(drawn.currentPlayerID, drawn.copy),
+		props: { ctx: drawn, plan: target as never, mode: 'resolve' },
 	}).body;
 }
 
@@ -194,7 +198,7 @@ describe('MakeIntroductionsPanel commit marker', () => {
 				},
 			});
 			expect(body).toContain('Write marginalia');
-			expect(body).toContain('joining your retinue');
+			expect(textOf(body)).toContain('joining your retinue');
 		});
 
 		it('mar, the author of a peer, while a fate is still to settle: no form (the fates come first)', () => {
@@ -205,7 +209,7 @@ describe('MakeIntroductionsPanel commit marker', () => {
 				},
 			});
 			expect(body).not.toContain('Write marginalia');
-			expect(body).not.toContain('joining your retinue');
+			expect(textOf(body)).not.toContain('joining your retinue');
 			expect(body).not.toContain('Resolve peer');
 		});
 
@@ -459,8 +463,12 @@ describe('Make Introductions: the mar in order', () => {
 		expect(textOf(settler)).not.toContain('Every newcomer is settled');
 	});
 
-	it("the writing step: a watcher's copy is the first writer's screen", () => {
-		expect(renderFor(PREPARER, writingStep, AUTHOR)).toBe(renderFor(AUTHOR, writingStep));
+	it("the writing step: a watcher's copy is the first writer's screen, naming them for whose retinue", () => {
+		const own = namesUnwrapped(renderFor(AUTHOR, writingStep));
+		expect(textOf(own)).toContain('is joining your retinue.');
+		expect(namesUnwrapped(renderFor(PREPARER, writingStep, AUTHOR))).toBe(
+			own.replace('is joining your retinue', "is joining sol's retinue").replace(/You are(?=\s+the\s+last)/, 'sol is'),
+		);
 	});
 
 	it('the writing step: the author of a "not who you thought" newcomer is asked who they really are', () => {

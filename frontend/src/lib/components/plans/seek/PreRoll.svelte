@@ -14,6 +14,7 @@
 <script lang="ts">
 	import { castSeekAnswersRoll, type Plan } from '#lib/api/index.js';
 	import PreRollStep from '../shared/PreRollStep.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import type { PlanContext } from '../types';
 	import type { SeekScene } from './shared';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
@@ -54,8 +55,10 @@
 	}
 </script>
 
+{#snippet title()}<PlayerName players={ctx.players} id={ctx.currentPlayerID} reader possessive start /> research{/snippet}
+
 <PreRollStep
-	title="Your research"
+	{title}
 	fields={[
 		{
 			// The key the single field saved under, so words half-typed across the

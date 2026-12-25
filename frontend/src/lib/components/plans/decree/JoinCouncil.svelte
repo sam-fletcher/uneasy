@@ -6,6 +6,8 @@
 <script lang="ts">
 	import { joinCouncil, declineCouncil, type Plan } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
+	import { readsAsYou } from '#lib/plans/copyContext.js';
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
 	import { isRefusal } from '#lib/plans/stepError.js';
@@ -82,11 +84,14 @@
 			Leverage one of your assets to join the debate. It becomes a die you can use in the roll, to help or to interfere.
 		</p>
 	</div>
+	{#snippet assetsLabel()}<PlayerName {players} id={ctx.currentPlayerID} reader possessive start /> un-leveraged assets{/snippet}
+	{#snippet noAssets()}{#if readsAsYou(ctx, ctx.currentPlayerID)}You have no un-leveraged assets to offer — you can only
+			decline.{:else}<PlayerName {players} id={ctx.currentPlayerID} /> has no un-leveraged assets to offer, and can only decline.{/if}{/snippet}
 	<CardPicker
-		label="Your un-leveraged assets"
+		label={assetsLabel}
 		items={scene.myUnleveragedAssets}
 		{players}
-		emptyMessage="You have no un-leveraged assets to offer — you can only decline."
+		emptyMessage={noAssets}
 		multi
 		max={1}
 		selectedMulti={selectedAssetIDs}

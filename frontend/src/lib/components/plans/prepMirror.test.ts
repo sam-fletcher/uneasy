@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
+import { screenOf } from './standInFixture';
 import ExchangeCourtiersPanel from './ExchangeCourtiersPanel.svelte';
 import ClandestinelyLiaisePanel from './ClandestinelyLiaisePanel.svelte';
 import DuelPrepForm from './duel/PrepForm.svelte';
@@ -99,7 +100,11 @@ describe('Exchange Courtiers: the target list', () => {
 describe('Clandestinely Liaise: the partner chips and the meeting-peer list', () => {
 	const DRAFT = { partner_id: TARGET, preparer_peer_id: 10, partner_peer_id: 11, notes: 'x' };
 	const render_ = (seat: number, assets = ASSETS) =>
-		render(ClandestinelyLiaisePanel, { props: { ctx: ctxFor(seat, DRAFT, assets), plan: null, mode: 'prep' } }).body;
+		render(ClandestinelyLiaisePanel, {
+			// The focus player's form, or a copy of it for anyone else (PlanPanel).
+			context: screenOf(PREPARER, seat !== PREPARER),
+			props: { ctx: ctxFor(seat, DRAFT, assets), plan: null, mode: 'prep' },
+		}).body;
 
 	it("the preparer's own form: everyone but themself, and their own peers as 'Your meeting peer'", () => {
 		const html = render_(PREPARER);
@@ -119,14 +124,16 @@ describe('Clandestinely Liaise: the partner chips and the meeting-peer list', ()
 			const html = render_(seat);
 			expect(chipNames(html)).toEqual(['bob', 'carol']);
 			const t = text(html);
-			// A copy is the preparer's own screen, "your" included (round 16), not a watcher's wording.
-			expect(t).toContain('Your meeting peer');
-			expect(t).not.toContain("alice's meeting peer");
+			// A copy is the preparer's own screen (round 16), but whose peer it is names them.
+			expect(t).toContain("alice's meeting peer");
+			expect(t).not.toContain('Your meeting peer');
 			expect(t).toContain('Mara');
 			expect(t).not.toContain(ownPeer);
 		},
 	);
 
+	// A preparer with no peer is never offered this form (every plan row reads "No peers"), so the
+	// line was left as it is, with no name for a copy.
 	it("the empty meeting-peer list is the preparer's words on every screen", () => {
 		const noAlicePeers = ASSETS.filter((a) => a.owner_id !== PREPARER);
 		expect(text(render_(TARGET, noAlicePeers))).toContain('You have no peer to bring to the meeting.');

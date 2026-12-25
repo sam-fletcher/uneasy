@@ -240,7 +240,7 @@ export function rankMarkName(mark: RankMark, shift: number): string {
 		case 'down':
 			return `Falls ${places(shift)} at the next rank update, even so`;
 		case 'hold':
-			return 'Defends your rank at the next rank update; it stops a fall';
+			return 'Holds the rank at the next rank update; it stops a fall';
 		default:
 			return '';
 	}

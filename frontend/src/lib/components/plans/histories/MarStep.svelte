@@ -43,7 +43,9 @@
 	{#if !scene.myMarSubmitted && currentPlayerID != null}
 		<PickMar {ctx} {plan} {scene} bind:error />
 	{:else}
-		<p class="choices-note muted">Your choice has been submitted.</p>
+		<p class="choices-note muted">
+			<PlayerName {players} id={currentPlayerID} reader possessive start /> choice has been submitted.
+		</p>
 	{/if}
 	<!-- Inside a copy the screen is drawn as the next chooser, so the viewer's own settled pick is
 	     drawn from the viewer. -->

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import PreRollStep from './PreRollStep.svelte';
+import { screenContext } from '#lib/screenPlayerContext.js';
+import { text } from '#lib/testing/html.js';
+import type { Player } from '#lib/api/index.js';
 
 /*
  * The pre-roll step is shared by Spread Propaganda and Spread Rumors, so what it
@@ -21,10 +24,12 @@ const props = {
 	prompt: "State the rumor you plan to spread and explain how you're spreading it.",
 	fields,
 	busy: false,
-	ctx: {},
+	ctx: { players: [], currentPlayerID: 1 },
 	step: '9:preroll',
 	onSubmit: () => {},
 };
+
+const ME = { id: 1, display_name: 'alice', token_color: null, seat_order: 0 } as never as Player;
 
 describe('PreRollStep', () => {
 	it('gives the actor the prompt, every field, and a submit that waits for text', () => {
@@ -40,9 +45,12 @@ describe('PreRollStep', () => {
 
 	it('starts a field from its preparation sketch, and says so', () => {
 		const sketched = [{ ...fields[0], draft: 'The duke owes money' }, fields[1]];
-		const { body } = render(PreRollStep, { props: { ...props, fields: sketched, canAct: true } });
+		const { body } = render(PreRollStep, {
+			props: { ...props, fields: sketched, canAct: true, ctx: { players: [ME], currentPlayerID: ME.id } },
+			context: screenContext(ME.id),
+		});
 		expect(body).toMatch(/<textarea[^>]*>The duke owes money<\/textarea>/);
-		expect(body).toContain('Starts from your preparation note');
+		expect(text(body)).toContain('Starts from your preparation note');
 	});
 
 	// Spread Rumors' rumor: its prompt says "You can edit your draft." instead, so the "Laws, rumors
