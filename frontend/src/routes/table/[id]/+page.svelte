@@ -143,6 +143,8 @@
 	import { createTableMotion, provideTableMotion } from '#lib/motion/tableMotion.js';
 	import { provideLandRead, provideReadAhead } from '#lib/handOffContext.js';
 	import { createHandOff, HAND_OFF_MAX_MS, within } from '#lib/handOff.js';
+	import type { OfStep } from '#lib/shakeUpStep.js';
+	import { draftToDraw } from '#lib/turnDraft.js';
 	import type { LoadReason } from '#lib/motion/watchGate.js';
 	import { hasNewEntries, seenThrough, type Revisioned } from '#lib/lawsRumorsSeen.js';
 	import {
@@ -360,13 +362,17 @@
 
 	// Ephemeral mirror of the focus player's in-flight scene-setup
 	// selections, fanned out so non-focus players can watch the form fill
-	// in. Reset on scene start so a stale draft doesn't reappear next round.
-	let sceneSetupDraft = $state<SceneSetupDraft | null>(null);
+	// in. Reset on scene start.
+	let sceneSetupDraft = $state<OfStep<SceneSetupDraft> | null>(null);
 
 	// Ephemeral mirror of the focus player's currently-highlighted plan card
-	// during the post-scene prep step. Cleared when a plan is prepared or
-	// the row advances, so a stale highlight doesn't reappear next turn.
-	let preparePlanDraft = $state<PreparePlanDraft | null>(null);
+	// during the post-scene prep step. Cleared when a plan is prepared.
+	let preparePlanDraft = $state<OfStep<PreparePlanDraft> | null>(null);
+
+	// Each is drawn only on the turn it was made on: a phone that slept through a turn change
+	// still holds it (#lib/turnDraft).
+	const shownSceneDraft = $derived(draftToDraw(sceneSetupDraft, game, recordRows));
+	const shownPlanDraft = $derived(draftToDraw(preparePlanDraft, game, recordRows));
 
 	async function refreshActiveScene() {
 		if (!game || game.phase !== 'main_event') {
@@ -2022,8 +2028,8 @@
 							onRollCast={(roll) => castRollAnswer(wsCtx, roll)}
 							{activeScene}
 							{activeScenePeers}
-							{sceneSetupDraft}
-							{preparePlanDraft}
+							sceneSetupDraft={shownSceneDraft}
+							preparePlanDraft={shownPlanDraft}
 							{newSteps}
 							onSceneRefresh={refreshActiveScene}
 							onOpenChat={openChat}
