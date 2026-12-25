@@ -177,7 +177,7 @@ describe('a card in leverage mode (the dice roll)', () => {
 	it('an uncommitted card keeps its die, on the outlined chip', () => {
 		const body = lev({ is_leveraged: false });
 		expect(body).toContain('aria-pressed="false"');
-		expect(body).toContain('aria-label="Leverage this asset for +1 die"');
+		expect(body).toContain('aria-label="Leverage Asset 5 for +1 die"');
 		expect(hasClass(body, 'lev-die')).toBe(false);
 	});
 

@@ -222,7 +222,7 @@ describe('AssetCardSelectable', () => {
 
 	it('draws the leverage toggle as a chip with the house die, not the emoji', () => {
 		const body = card({ leverageMode: true, leverageDrafted: true });
-		expect(body).toMatch(/class="lev-tap chip[^"]*\bselected\b/);
+		expect(body).toMatch(/<button type="button" class="lev-tap chip[^"]*\bselected\b/);
 		expect(body).toContain('aria-pressed="true"');
 		expect(body).toMatch(/class="die-mark[ "]/);
 		expect(body).not.toContain('🎲');
@@ -230,7 +230,7 @@ describe('AssetCardSelectable', () => {
 
 	it('a drafted die is only a chip that is not selected until it is', () => {
 		const body = card({ leverageMode: true });
-		expect(body).toMatch(/class="lev-tap chip svelte-[\w-]+"/);
+		expect(body).toMatch(/<button type="button" class="lev-tap chip svelte-[\w-]+"/);
 		expect(body).toContain('aria-pressed="false"');
 	});
 
@@ -568,6 +568,18 @@ describe('the pieces are drawn from the piece tokens', () => {
 		expect(picked.match(/<button[^>]*class="header[\s\S]*?<\/button>/)![0]).not.toContain('role="checkbox"');
 		expect(names(card(['one', 'two'], { marginaliaSelectable: true }))).toEqual(['Asset 7: one', 'Asset 7: two']);
 		expect(names(card([], { marginaliaSelectable: true }))).toEqual(['Asset 7']);
+	});
+
+	it('names each die toggle by its asset, and the toggle is a button beside the header, not inside it', () => {
+		const toggleName = (out: string) => out.match(/<button[^>]*class="lev-tap[^>]*aria-label="([^"]*)"/)?.[1];
+		const seven = html(AssetCardSelectable, { asset: asset(7, {}, []), ownerColor: PERIDOT, leverageMode: true });
+		const eight = html(AssetCardSelectable, { asset: asset(8, {}, []), ownerColor: PERIDOT, leverageMode: true });
+		expect(toggleName(seven)).toBe('Leverage Asset 7 for +1 die');
+		expect(toggleName(eight)).toBe('Leverage Asset 8 for +1 die');
+		const header = seven.match(/<button[^>]*class="header[\s\S]*?<\/button>/)![0];
+		expect(header).not.toContain('class="lev-tap ');
+		// The toggle's column stays in the header, as a hidden copy of the chip, so the name lines up.
+		expect(header).toContain('lev-tap-placeholder');
 	});
 
 	it('the placeholder prose class is .empty-note, never a bare .empty that collides with the tile slot', () => {

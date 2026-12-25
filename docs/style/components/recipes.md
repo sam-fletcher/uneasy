@@ -137,7 +137,7 @@ more; `/dev/styleguide` shows every state.
   **Selected** is the 2px bright gold border with no fill, plus a tick in the card's checkbox (the
   success tone's tick from `ToneMark`); the second pixel is an inset shadow, so picking never moves the
   card. Whose a card is shows as the owner's **shape** before the glyph (the retinue draws it once, by
-  its title), never as a coloured edge; gold alone says "picked". A card that can't be picked drops to
+  its title), never as a coloured edge; gold alone says "picked". The dice roll's die toggle (a chip) is drawn the same way, beside the header button and never inside it, and named by its card. A card that can't be picked drops to
   the neutral hairline and faint text; nothing fades with opacity, which would take words under the
   contrast floor. The **at-risk** count and caret go red on your own cards only, in the retinue and in every picker
   (see the [Colour section](../colour.md)), and the retinue says it in words as a danger notice. A marginalia tile (`.m-tile`) is a piece too; the retinue no longer

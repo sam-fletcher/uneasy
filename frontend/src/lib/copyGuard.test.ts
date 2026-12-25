@@ -76,6 +76,12 @@ describe('what a copy leaves still', () => {
 		expect(blockedInCopy(as(el('textarea', {}, copy)), root(copy))).toBe(true);
 	});
 
+	it("blocks a card's die toggle beside its header, and lets the header open", () => {
+		const row = el('div', {}, copy);
+		expect(blockedInCopy(as(el('button', { 'aria-pressed': 'false' }, row)), root(copy))).toBe(true);
+		expect(blockedInCopy(as(el('button', { 'aria-expanded': 'false' }, row)), root(copy))).toBe(false);
+	});
+
 	it('lets a disclosure open, and anything marked as only reading', () => {
 		expect(blockedInCopy(as(el('button', { 'aria-expanded': 'false' }, copy)), root(copy))).toBe(false);
 		expect(blockedInCopy(as(el('button', { 'data-reads': '' }, copy)), root(copy))).toBe(false);
