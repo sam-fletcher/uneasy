@@ -114,7 +114,9 @@
 		<!-- The demand against this plan: one finished line, between what was prepared and the roll. -->
 		{#if f}<DemandLine {plan} plans={f.plans ?? []} {players} />{/if}
 
-		{#if f?.roll}{@render f.roll()}{/if}
+		<!-- An open roll is the open step, so it takes the step gap above it, as every other open step does
+		     (planPanel.css .roll-slot.open). A finished roll is one of the lines above and takes none. -->
+		{#if f?.roll}<div class="roll-slot" class:open={f.rollOpen}>{@render f.roll()}</div>{/if}
 	</div>
 
 	<!-- The open step: its heading, any error and the panel's body. While the roll is

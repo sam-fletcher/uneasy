@@ -37,6 +37,13 @@
 	margin-bottom: var(--space-1);
 }
 
+/* The open roll is drawn in the finished lines' list (ResolvingCard), so it has no step gap from the list's
+   own rules: it takes the gap above it here, as every other open step gets from the card (the list's bottom
+   margin and the card's gap, 4 + 12 = 16). A finished roll is one of the lines and takes none. */
+.roll-slot.open {
+	margin-top: var(--space-4);
+}
+
 /* The old plan header. Only MakeWarPanel still draws one (its own piece moves
    it); a status word is plain text, so the "badge" is too. */
 .plan-header {
