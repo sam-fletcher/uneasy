@@ -36,7 +36,9 @@
   every token-holder but the spender picks once a round, so the game waits on those who haven't
   yet and each has their own live screen. A reactor who HAS picked keeps their own live screen too
   (`ownPicked`; R21-155): their pick is sealed, undoing it tells nobody anything, and it stays
-  undoable until the last pick lands and the round resolves. The spender and anyone holding no
+  undoable until the last pick lands and the round resolves. After a pick or a take-back the server
+  accepted, the controls stay shut until a read says what is there now; only a failed read draws the
+  answer instead (lib/shakeUpPick.ts). The spender and anyone holding no
   tokens watch a grey copy of the first waiting reactor's screen, nothing picked. Once the window
   has closed the cost is fixed: the spender pays or abandons, and everyone else watches a copy of that.
   The copy never draws anybody's open pick: only `my_pick`, the viewer's own, is ever sent, and a
@@ -70,9 +72,6 @@
 		DiceRollDie,
 		RollParticipant,
 		ShakeUpOptionInfo,
-		ShakeUpSpend,
-		ShakeUpRoundView,
-		ShakeUpPickView,
 		ShakeUpTokensRow,
 		ClaimableTitle,
 		ShakeUpSnapshot,
@@ -95,7 +94,15 @@
 		titleNoteWait,
 	} from '#lib/shakeUpTitle.js';
 	import { onStep, stepKey, type OfStep } from '#lib/shakeUpStep.js';
-	import { noError, shownError, type StepError } from '#lib/plans/stepError.js';
+	import {
+		afterFailedRead,
+		isHeld,
+		showsTap,
+		type AcceptedPick,
+		type OpenSpend,
+		type PickTap,
+	} from '#lib/shakeUpPick.js';
+	import { isRefusal, noError, shownError, type StepError } from '#lib/plans/stepError.js';
 	import { playerColor, playerColorByID } from '#lib/playerColor.js';
 	import { shakeUpWaitingOn, type WaitingOnState } from '#lib/waitingOn.js';
 	import { stepHeading } from '#lib/stepHeading.js';
@@ -166,19 +173,7 @@
 	let tokens = $state<ShakeUpTokensRow[]>([]);
 	let options = $state<ShakeUpOptionInfo[]>([]);
 	let claimableTitles = $state<ClaimableTitle[]>([]);
-	let openSpend = $state<{
-		spend: ShakeUpSpend;
-		title_name: string | null;
-		round: number;
-		round_open: boolean;
-		extra: number;
-		cant_afford: number;
-		rounds: ShakeUpRoundView[];
-		picked_ids: number[];
-		my_pick: ShakeUpPickView | null;
-		pending_reactor_ids: number[];
-		commit_ready: boolean;
-	} | null>(null);
+	let openSpend = $state<OpenSpend | null>(null);
 	let currentActor = $state<number | null>(null);
 	let currentRollerID = $state<number | null>(null);
 	// The act the snapshot's options belong to.
@@ -188,14 +183,20 @@
 	// `failed` explains one control the player just used. Sharing one
 	// variable meant a refresh could erase a message the player hadn't read.
 	let loadError = $state('');
-	let failed = $state<StepError>(noError);
+	// `lost` is a pick or take-back that heard no answer: its line goes once a read shows it landed.
+	let failed = $state<StepError & { lost?: PickTap }>(noError);
 	let busy = $state(false);
+	// The server's answer to an accepted pick or take-back, not drawn: the next read replaces it, and a
+	// failed one draws it (lib/shakeUpPick.ts).
+	let held = $state<AcceptedPick | null>(null);
+	const holding = $derived(isHeld(openSpend, held));
 	// False until the first snapshot arrives (fetched or passed in): before that, "nobody has
 	// a token" would be a guess drawn from empty state.
 	let loaded = $state(false);
 
 	function apply(data: ShakeUpSnapshot) {
 		loaded = true;
+		held = null;
 		tokens = data.tokens;
 		options = data.options ?? [];
 		claimableTitles = data.claimable_titles ?? [];
@@ -216,6 +217,9 @@
 	);
 	// An error stays for as long as what it was about is still open.
 	const actionError = $derived(shownError(failed, stepNow));
+	$effect(() => {
+		if (failed.lost && showsTap(openSpend, failed.lost)) failed = noError;
+	});
 	// An announce or a commit the server took. Its step is done: nothing on it can be sent again, and it
 	// keeps showing what was sent until the refetch brings the next one. `words` is the text field's.
 	let settled = $state<OfStep<{ words: string }> | null>(null);
@@ -240,6 +244,7 @@
 		},
 		(e) => {
 			loadError = e instanceof Error ? e.message : 'Could not load shake-up state.';
+			({ open: openSpend, held } = afterFailedRead(openSpend, held));
 		},
 	);
 	onDestroy(reads.destroy);
@@ -521,44 +526,51 @@
 	const myPick = $derived(copy ? null : (openSpend?.my_pick ?? null));
 	const shownMove = $derived(myPick ? myPick.move : copy ? 0 : move);
 	function step(delta: 1 | -1) {
-		if (copy || myPick || busy) return;
+		if (copy || myPick || busy || holding) return;
 		move = Math.max(-screenTokens, Math.min(screenTokens, move + delta));
 	}
 
-	// Sends the pick, then shows the server's state: after a 409 too (the round resolved, or a pick
-	// from another tab landed first), so the screen never keeps drawing what the server refused. `busy`
-	// is set before the first await, so a double tap sends one pick.
+	// A pick or a take-back. The server's acceptance is held (lib/shakeUpPick.ts) and a refusal or a lost
+	// answer says so; either way the screen then reads again, after a 409 too (the round resolved, or a
+	// pick from another tab landed first), so it never keeps drawing what the server refused. The read is
+	// not awaited: `busy` is every control's, so a read that hangs would hold the next round's too. It is
+	// sent right after the answer is held, with no await between, so no older read can replace or draw it.
+	// `busy` and then `holding` keep the controls shut, so two quick taps send one move.
 	async function pick() {
-		if (copy || !openSpend || busy || myPick) return;
+		if (copy || !openSpend || currentPlayerID == null || busy || holding || myPick) return;
 		busy = true;
 		failed = noError;
 		const step = stepNow;
+		const tap = { spendID: openSpend.spend.id, round: openSpend.round, viewerID: currentPlayerID, move };
 		try {
-			await shakeUpPick(gameID, openSpend.spend.id, openSpend.round, move);
-			await refresh();
+			const answer = await shakeUpPick(gameID, tap.spendID, tap.round, tap.move);
+			held = { ...tap, pick: answer.pick, resolved: answer.resolved };
 		} catch (e) {
-			failed = { step, text: e instanceof Error ? e.message : 'Could not react.' };
-			await refresh();
+			const text = e instanceof Error ? e.message : 'Could not react.';
+			failed = { step, text, lost: isRefusal(e) ? undefined : tap };
 		} finally {
 			busy = false;
 		}
+		void refresh();
 	}
 	// Takes the pick back, reopening the controls with what you had set.
 	async function withdraw() {
-		if (copy || !openSpend || !myPick || busy) return;
+		if (copy || !openSpend || currentPlayerID == null || !myPick || busy || holding) return;
 		busy = true;
 		failed = noError;
 		const step = stepNow;
+		const tap = { spendID: openSpend.spend.id, round: openSpend.round, viewerID: currentPlayerID, move: null };
 		move = myPick.move;
 		try {
-			await shakeUpWithdraw(gameID, openSpend.spend.id, openSpend.round);
-			await refresh();
+			await shakeUpWithdraw(gameID, tap.spendID, tap.round);
+			held = { ...tap, pick: null };
 		} catch (e) {
-			failed = { step, text: e instanceof Error ? e.message : 'Could not take the pick back.' };
-			await refresh();
+			const text = e instanceof Error ? e.message : 'Could not take the pick back.';
+			failed = { step, text, lost: isRefusal(e) ? undefined : tap };
 		} finally {
 			busy = false;
 		}
+		void refresh();
 	}
 
 	// ADR-008 "pay or abandon": intent is required once the cost was raised
@@ -965,7 +977,7 @@
 								cantAfford={openSpend?.cant_afford ?? 0}
 								{parts}
 								locked={myPick != null}
-								{busy}
+								busy={busy || holding}
 								onStep={step}
 								onPick={pick}
 								onUndo={withdraw}

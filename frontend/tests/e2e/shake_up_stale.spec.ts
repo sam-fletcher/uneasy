@@ -1,7 +1,17 @@
 import { test, expect, type Browser, type Page } from './fixtures';
 import { cleanupGameAfterEach, visitTable } from './helpers';
 import { playShakeUpToEnd, playerContext, seedGame } from './helpers/endgame';
-import { bringBack, cutSocket, failableReads, failNext, holdReads, openSockets, watchSockets } from './helpers/sockets';
+import {
+	bringBack,
+	cutSocket,
+	failableReads,
+	failNext,
+	holdReads,
+	mutableSocket,
+	openSockets,
+	watchSockets,
+	type Mute,
+} from './helpers/sockets';
 
 // What the Shake-Up screen does once the step it was drawn for is over. The server refuses every wrong
 // tap here, so each of these was a screen that misled: a pick still live in a later act, a pay screen
@@ -46,22 +56,6 @@ async function table(browser: Browser, tokens: number, prepare?: (page: Page) =>
 	const close = () => Promise.all(Object.values(ctxs).map((c) => c.close()));
 	return { id: seeded.game_id, seeded, ctxs, page, spender, other, post, snapshot, bump, announceAndRaise, close };
 }
-
-/** A socket that can be made to bring nothing while it stays open. Install before the page loads. */
-async function mutableSocket(page: Page) {
-	let muted = false;
-	await page.routeWebSocket(/\/ws(\?.*)?$/, (ws) => {
-		const server = ws.connectToServer();
-		server.onMessage((m) => {
-			if (!muted) ws.send(m);
-		});
-		ws.onMessage((m) => server.send(m));
-	});
-	return (on: boolean) => {
-		muted = on;
-	};
-}
-type Mute = Awaited<ReturnType<typeof mutableSocket>>;
 
 const announceButton = (p: Page) => p.getByRole('button', { name: /^Announce/ });
 const lit = (p: Page) => p.getByRole('group', { name: 'Option to spend a token on' }).locator('[aria-pressed="true"]');
