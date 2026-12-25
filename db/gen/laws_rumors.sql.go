@@ -219,11 +219,12 @@ type CreateTruthParams struct {
 }
 
 // ── Truths ───────────────────────────────────────────────────────────
-// A Seek Answers truth (migration 083): what the preparer learned before the
-// roll, a declared truth, or a truthful answer with its question. Listed on the Rumors tab under the rumors, so it draws from
-// the same sequence and counts against the same marker.
+// A truth (migration 083): from Seek Answers, what the preparer learned before the
+// roll, a declared truth, or a truthful answer with its question; from Spread
+// Propaganda, the changes society undergoes. Listed on the Rumors tab under the
+// rumors, so it draws from the same sequence and counts against the same marker.
 //
-// author_id is whoever typed it: the preparer, a Make Demands winner declaring in
+// author_id is whoever typed it: the preparer, a Make Demands winner typing in
 // their stead, or the answering player. It is stored, though nothing shows it, and
 // their marker follows the truth, as a rumor writer's does in CreateRumor. The
 // asker of a question did not type the answer, so it is new to them.

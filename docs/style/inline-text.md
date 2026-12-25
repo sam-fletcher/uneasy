@@ -114,7 +114,7 @@ with `assetMark(id, name)` (0 for a name with no asset yet), the post carries th
 **The "Laws, rumors and tones" link** (DECISIONS "Laws, rumors and tones while writing", owner,
 2026-12-12) goes under every field that states a new fact later play has to keep to: a law or
 treaty, a rumor, a marginalia, a Seek Answers truth or answer (what the preparer learned before the
-roll included), a scene's situation. Not a name, a secret, a question, chat, any other roll's
+roll included), Spread Propaganda's changes to society, a scene's situation. Not a name, a secret, a question, chat, any other roll's
 narration or a scene's record line. `RecordField` places it.
 
 - **It reads as a pressable name** (the same underline and states), in `--color-text-secondary` at

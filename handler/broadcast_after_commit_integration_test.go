@@ -761,6 +761,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 						require.Nil(t, h.resolutionData(planID).SpreadPropaganda.ArtifactID)
 						require.Zero(t, h.count(`SELECT count(*) FROM assets WHERE game_id = $1 AND name = 'A statue'`,
 							h.tg.Game.ID), "the rolled-back artifact was made")
+						require.Empty(t, saTruths(t, h), "the rolled-back step left a truth")
 					},
 				}
 			},
@@ -1121,8 +1122,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		"spread_rumors sr-counter-rumor": {post, post, model.EventPlanChoiceApplied, rowState},
 		"spread_propaganda give-peer":    {model.EventAssetTaken, grant, post, model.EventPlanResolved, post, rowState},
 		"spread_propaganda break-self":   {torn, grant, post, model.EventPlanResolved, post, rowState},
-		"spread_propaganda create-artifact": {model.EventAssetCreated, post, post, model.EventPlanChoiceApplied,
-			model.EventPlanResolved, post, rowState},
+		"spread_propaganda create-artifact": {model.EventAssetCreated, post, model.EventTruthDeclared, post,
+			model.EventPlanChoiceApplied, model.EventPlanResolved, post, rowState},
 		"spread_propaganda sp-forfeit-step": {post, model.EventPlanChoiceApplied, model.EventPlanResolved, post,
 			rowState},
 		"spread_propaganda sp-decline-counter": {post, model.EventPlanResolved, post, rowState},

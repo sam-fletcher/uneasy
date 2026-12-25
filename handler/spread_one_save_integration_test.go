@@ -102,6 +102,7 @@ func boardOf(t *testing.T, h *planLifecycle) string {
 			WHERE a.game_id = $1 ORDER BY m.id`,
 		`SELECT count(*) FROM scene_posts WHERE game_id = $1`,
 		`SELECT count(*) FROM rumors WHERE game_id = $1`,
+		`SELECT count(*) FROM truths WHERE game_id = $1`,
 		`SELECT count(*) FROM secrets s JOIN assets a ON a.id = s.asset_id WHERE a.game_id = $1`,
 		`SELECT count(*) FROM asset_news WHERE game_id = $1`,
 		`SELECT count(*) FROM dice_rolls WHERE game_id = $1`,
@@ -295,6 +296,7 @@ func TestSpreadOneSave_CreateArtifactAtOnce(t *testing.T) {
 	res := raceHeld(t, h, planID, tap, tap)
 	oneLands(t, res, http.StatusConflict, notResolving)
 	assert.Equal(t, before+1, artifacts(), "one artifact")
+	assert.Len(t, saTruths(t, h), 1, "one truth")
 	assert.Equal(t, 1, logLines(t, h, "authored a new artifact"))
 }
 
@@ -533,7 +535,7 @@ func spreadMoves() []spreadMove {
 					"narration": "Everything changes.", "name": "A statue", "marginalia": []string{"tall"},
 				})
 			},
-			writes: append([]string{"CreateAsset", "CreatePlayerMessage"}, closing...),
+			writes: append([]string{"CreateAsset", "CreatePlayerMessage", "CreateTruth"}, closing...),
 			reads:  []string{"GetPlansTargeting"},
 		},
 		{

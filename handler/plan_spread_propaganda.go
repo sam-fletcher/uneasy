@@ -535,6 +535,22 @@ func spCreateArtifactLocked(
 	} else {
 		postPlanNarration(ctx, tx, locked, player.ID, "The changes society undergoes: "+narration)
 	}
+	// The changes are a truth on the Public Record (owner, 2026-12-25; DECISIONS, Screen
+	// anatomy, "Who, when and editing on the record"), written in the same move, so a
+	// refused or repeated step writes none. The text is the narration alone; author_id is
+	// whoever typed it, a Make Demands stand-in included, and the line on the record names
+	// the plan's preparer instead.
+	truth, err := tx.Q.CreateTruth(ctx, dbgen.CreateTruthParams{
+		GameID:       locked.GameID,
+		OriginPlanID: locked.ID,
+		Text:         narration,
+		AuthorID:     &player.ID,
+	})
+	if err != nil {
+		return dbgen.Asset{}, failedErr(ctx, "could not record the changes society undergoes", err)
+	}
+	broadcastEvent(ctx, tx.Manager, locked.GameID, model.EventTruthDeclared,
+		model.TruthDeclaredPayload{Truth: truth})
 	spLog(ctx, tx, locked, model.SeverityDefault,
 		fmt.Sprintf("%s authored a new artifact, %s, embodying the societal shift, with marginalia: %s.",
 			demandActor(ctx, tx.Q, locked, locked.PreparerID), assetMark(asset.ID, asset.Name), curlyQuote(margText)))

@@ -92,7 +92,7 @@ const (
 	EventLawEnacted            = "law.enacted"             // PD: law created
 	EventLawUpdated            = "law.updated"             // law text/addendum edited
 	EventTreatyAgreed          = "treaty.agreed"           // Make War: peace terms accepted by all, kept as a treaty
-	EventTruthDeclared         = "truth.declared"          // SA: a truth declared, or a question answered
+	EventTruthDeclared         = "truth.declared"          // SA: learned before the roll, declared, or answered; SP: society changes
 	EventDecreeCouncilJoined   = "decree.council_joined"   // PD: player joined council
 	EventDecreeCouncilDeclined = "decree.council_declined" // PD: player declined to join
 	EventDecreeDebateStarted   = "decree.debate_started"   // PD: preparer opened the debate

@@ -929,3 +929,46 @@ func TestSpreadPropaganda_Make_NarratesTheChangesWithTheArtifact(t *testing.T) {
 	require.NotNil(t, loadResolutionData(mustPlan(t, h, plan.ID).ResolutionData).SpreadPropaganda.ArtifactID)
 	_ = ctx
 }
+
+// The changes society undergoes are a truth on the Public Record (owner, 2026-12-25): the
+// narration alone, written with the artifact, and typed by whoever held the seat.
+func TestSpreadPropaganda_TheChangesAreATruth(t *testing.T) {
+	const narration = "Guilds close their doors to the crown's tax collectors."
+	body := map[string]any{"narration": narration, "name": "The Bread Riots", "marginalia": []string{"Born in a queue"}}
+	for name, standIn := range map[string]bool{"the preparer": false, "a Make Demands stand-in": true} {
+		t.Run(name, func(t *testing.T) {
+			h := newPlanLifecycle(t, 3)
+			planID, prepIdx := spMade(t, h)
+			typer := prepIdx
+			if standIn {
+				typer = (prepIdx + 1) % 3
+				demanderWins(h, planID, typer)
+			}
+			listen := h.watch((prepIdx + 2) % 3)
+
+			// A step the server refuses, before the lock or under it, writes none.
+			code, resp := h.post(typer, srPath(planID, "create-artifact"),
+				map[string]any{"name": "The Bread Riots", "marginalia": []string{"Born in a queue"}})
+			require.Equalf(t, http.StatusBadRequest, code, "%v", resp)
+			code, resp = h.post((typer+1)%3, srPath(planID, "create-artifact"), body)
+			require.Equalf(t, http.StatusForbidden, code, "%v", resp)
+			require.Empty(t, saTruths(t, h), "a refused step left a truth")
+
+			code, resp = h.post(typer, srPath(planID, "create-artifact"), body)
+			require.Equalf(t, http.StatusOK, code, "create-artifact: %v", resp)
+
+			truths := saTruths(t, h)
+			require.Len(t, truths, 1)
+			assert.Equal(t, narration, truths[0].Text, "the narration alone")
+			assert.Nil(t, truths[0].Question)
+			assert.Equal(t, planID, truths[0].OriginPlanID)
+			require.NotNil(t, truths[0].AuthorID)
+			assert.Equal(t, h.tg.Players[typer].ID, *truths[0].AuthorID, "whoever typed it")
+			assert.Contains(t, eventTypes(t, listen()), model.EventTruthDeclared, "open pages are told")
+
+			code, _ = h.post(typer, srPath(planID, "create-artifact"), body)
+			require.Equal(t, http.StatusConflict, code)
+			assert.Len(t, saTruths(t, h), 1, "a repeated call writes no second truth")
+		})
+	}
+}

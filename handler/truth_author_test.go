@@ -11,8 +11,8 @@ import (
 	"uneasy/model"
 )
 
-// A truth has no byline: its author is stored for later and leaves the server nowhere
-// (owner, 2026-12-13). GET /state, GET /rumors and truth.declared all marshal the row
+// A truth's author is whoever typed it, stored for later, and leaves the server nowhere
+// (owner, 2026-12-13): the record's byline names the plan's preparer instead. GET /state, GET /rumors and truth.declared all marshal the row
 // itself, so the row's own tags are what keep it in.
 func TestATruthNeverCarriesItsAuthorOut(t *testing.T) {
 	author := int64(987654)

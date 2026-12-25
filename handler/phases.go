@@ -267,7 +267,7 @@ type gameStateReads struct {
 	// Agreed peace terms, which the Laws tab shows under the laws (migration 061).
 	treaties   []dbgen.ListTreatiesRow
 	treatiesOK bool
-	// Seek Answers' truths, which the Rumors tab shows under the rumors (migration 083).
+	// The truths (Seek Answers', Spread Propaganda's), which the Rumors tab shows under the rumors (migration 083).
 	truths     []dbgen.Truth
 	truthsOK   bool
 	rankings   []dbgen.Ranking

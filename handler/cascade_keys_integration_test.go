@@ -36,8 +36,8 @@ var uncascadedKeys = map[string]struct{ onDelete, why string }{
 	"scene_posts.scene_id": {"SET NULL", "a post outlives its scene, and cascades with its game"},
 	"player_cards.moved_choice_id": {"SET NULL", "a card outlives the claim that moved it, " +
 		"and cascades with its game"},
-	"truths.author_id": {"SET NULL", "a truth has no byline and stays without its author " +
-		"(migration 083); it cascades with its game"},
+	"truths.author_id": {"SET NULL", "a truth names its plan's preparer, not its author, so it stays " +
+		"without one (migration 083); it cascades with its game"},
 	"feedback_submissions.account_id": {"SET NULL", "a report to the owner outlives its account " +
 		"(migration 046)"},
 	"feedback_submissions.game_id": {"SET NULL", "a report to the owner outlives its game " +

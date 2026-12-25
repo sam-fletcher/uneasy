@@ -855,8 +855,9 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			break;
 		}
 		case EventTypes.TruthDeclared: {
-			// A declared truth or a truthful answer, listed on the Rumors tab. Public;
-			// replacing by id keeps a replay harmless.
+			// A truth, listed on the Rumors tab: what a Seek Answers preparer learned before
+			// the roll, a declared truth, a truthful answer, or Spread Propaganda's changes to
+			// society. Public; replacing by id keeps a replay harmless.
 			const { truth } = msg.payload as { truth: Truth };
 			if (truth) {
 				const idx = ctx.truths.findIndex((t) => t.id === truth.id);
