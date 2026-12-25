@@ -47,6 +47,7 @@
 	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '#lib/pageCache.js';
 	import { provideSavedTextOwner, pruneSaved, type TableProgress } from '#lib/savedText.svelte.js';
 	import { createResyncOrder } from '#lib/resyncOrder.js';
+	import { NOTHING_EDITABLE, type RecordEditable } from '#lib/recordEditable.js';
 	import { logBoundaryError } from '#lib/boundaryError.js';
 	import { reportRenderCrash } from '#lib/renderCrash.js';
 	import {
@@ -55,6 +56,7 @@
 		castRollAnswer,
 		tableReads,
 		startListRead,
+		startEditableRead,
 		readEndgame,
 		markWrites,
 		readPlans,
@@ -193,6 +195,8 @@
 	let treaties = $state<Treaty[]>([]);
 	let rumors = $state<Rumor[]>([]);
 	let truths = $state<Truth[]>([]);
+	// Which of the four lists' entries the viewer may edit now (#lib/recordEditable).
+	let recordEditable = $state<RecordEditable>(NOTHING_EDITABLE);
 	let members = $state<PresenceMember[]>([]);
 	// Durable per-seat presence ("last here 3h ago") and reminder reachability.
 	// Distinct from `members`, which is live socket state: this survives a
@@ -1036,6 +1040,12 @@
 		set truths(v) {
 			truths = v;
 		},
+		get recordEditable() {
+			return recordEditable;
+		},
+		set recordEditable(v) {
+			recordEditable = v;
+		},
 		get secrets() {
 			return secrets;
 		},
@@ -1233,6 +1243,7 @@
 			treaties,
 			rumors,
 			truths,
+			recordEditable,
 			members,
 			playerActivity,
 			secrets,
@@ -1274,6 +1285,7 @@
 		treaties = s.treaties;
 		rumors = s.rumors;
 		truths = s.truths;
+		recordEditable = s.recordEditable;
 		members = s.members;
 		playerActivity = s.playerActivity;
 		secrets = s.secrets;
@@ -1343,6 +1355,7 @@
 			// assigns, so what changed the list since is not undone (#lib/listReads).
 			const landAssets = startListRead(wsCtx, 'assets');
 			const landSecrets = startListRead(wsCtx, 'secrets');
+			const landEditable = startEditableRead(wsCtx);
 			const [data, assetData, secretData] = await Promise.all([
 				getGameState(gameID),
 				listAssets(gameID),
@@ -1385,6 +1398,7 @@
 			if (data.treaties) treaties = data.treaties;
 			if (data.rumors) rumors = data.rumors;
 			if (data.truths) truths = data.truths;
+			landEditable(data.record_editable);
 			// Assign-only, for the same reason as player_activity below: the
 			// payload is best-effort, and a resync that lost that one query
 			// shouldn't blank the dots.
@@ -1886,11 +1900,10 @@
 							{plans}
 							{players}
 							playerNames={playerNameMap}
-							{currentPlayerID}
 							{assets}
 							seenLaws={lawsSeenRev}
 							seenRumors={rumorsSeenRev}
-							phase={game.phase}
+							editable={recordEditable}
 						/>
 					</div>
 				{/if}

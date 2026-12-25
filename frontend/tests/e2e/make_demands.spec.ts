@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { expectHeading, expectWaitingOn, openPane, stepHeading, waitingOnNames } from './helpers';
+import { expectHeading, expectWaitingOn, openPane, openRecordTab, stepHeading, waitingOnNames } from './helpers';
 import * as H from './helpers/make_demands';
 
 // Regression specs for what the 12-plan UX audit and the Make Demands audit
@@ -740,6 +740,16 @@ test("perform steps: the roll stays the preparer's, then the winner takes over t
 	await expect.poll(async () => (await H.planOf(f, f.targetID)).status, { timeout: 10_000 }).toBe('resolved');
 	await expect.poll(() => H.postsText(f)).toContain('The seal was forged.');
 	await expect.poll(() => H.postsText(f)).toContain('The duke never left.');
+
+	// Whoever typed a truth may edit it: bob the two he declared in alice's place, alice only what
+	// she learned.
+	const editable = (p: Page) =>
+		p.locator('.laws-rumors section[aria-label="Truths"] .lr-item', {
+			has: p.getByRole('button', { name: 'Edit', exact: true }),
+		});
+	for (const p of [alice, bob]) await openRecordTab(p, 'Rumors');
+	await expect(editable(bob)).toHaveText([/The\s+seal\s+was\s+forged\./, /The\s+duke\s+never\s+left\./]);
+	await expect(editable(alice)).toHaveText([/I\s+read\s+the\s+ledgers\./]);
 });
 
 // The preparer is told who is choosing, not shown a picker the server would refuse.

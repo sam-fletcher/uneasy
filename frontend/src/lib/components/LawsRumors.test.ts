@@ -8,6 +8,7 @@ import type { Asset, Law, Plan, Player, Rumor, Treaty, Truth } from '#lib/api/in
 import { text } from '#lib/testing/html.js';
 import { withDemand } from './plans/standInFixture';
 import { LAW_WORDS, LAWS_AND_RUMORS_WORDS, RUMOR_WORDS } from '#lib/lawsRumorsWords.js';
+import { NOTHING_EDITABLE, type RecordEditable } from '#lib/recordEditable.js';
 
 /*
  * The Laws and Rumors lists, rendered through svelte/server (no jsdom). Pinned:
@@ -80,7 +81,6 @@ function draw(over: Record<string, unknown> = {}) {
 			plans: [],
 			players,
 			playerNames,
-			currentPlayerID: 1,
 			...over,
 		},
 	});
@@ -157,12 +157,6 @@ describe('truths on the Rumors tab', () => {
 		const [, seen, fresh] = items(drawn({ seenRumors: 6 }));
 		expect(seen).not.toContain('new-dot');
 		expect(fresh.indexOf('new-dot')).toBeGreaterThan(fresh.indexOf('paid in promises'));
-	});
-
-	it('cannot be edited, even by the writer of the rumor above them', () => {
-		const [own, declared, answered] = items(drawn({ currentPlayerID: 2 }));
-		expect(own).toContain('lr-edit');
-		expect(declared + answered).not.toContain('<button');
 	});
 
 	it('are listed with no rumors, and draw nothing when there are none', () => {
@@ -423,61 +417,40 @@ describe('a rumor\'s "About" line', () => {
 	});
 });
 
+/** `editable` as the server sends it, the lists not named empty. */
+const may = (over: Partial<RecordEditable>): RecordEditable => ({ ...NOTHING_EDITABLE, ...over });
+
 describe('Edit', () => {
-	it('is a bordered 44px button (the house secondary) on your own law', () => {
-		const html = draw({ laws: [law(1, 1, { signatory_id: 1 })], currentPlayerID: 1 });
+	const buttons = (html: string) => items(html).map((entry) => entry.includes('>Edit</button>'));
+
+	it('is a bordered 44px button (the house secondary) on an entry you may edit', () => {
+		const html = draw({ laws: [law(1, 1)], editable: may({ law_texts: [1] }) });
 		expect(html).toMatch(/<button class="action-btn secondary lr-edit[^"]*"[^>]*>Edit<\/button>/);
 	});
 
-	it("is on a law you proposed (its origin plan's preparer) as well as one you signed", () => {
+	it('is on a law whose text or addendum is yours, and on no other', () => {
+		const laws = [law(1, 1), law(2, 2), law(3, 3)];
+		expect(buttons(draw({ laws, editable: may({ law_texts: [1], law_addenda: [3] }) }))).toEqual([true, false, true]);
+	});
+
+	it('is on the rumors and truths you may edit, a hidden source and all', () => {
 		const html = draw({
-			laws: [law(1, 1, { origin_plan_id: 10, signatory_id: 3 })],
-			plans: [plan(10, 1)],
-			currentPlayerID: 1,
+			kind: 'rumors',
+			rumors: [rumor(1, 1, { source_player_id: null }), rumor(2, 2)],
+			truths: [truth(3, 3, 'mine'), truth(4, 4, 'theirs')],
+			editable: may({ rumors: [1], truths: [3] }),
 		});
-		expect(html).toContain('>Edit<');
+		expect(buttons(html)).toEqual([true, false, true, false]);
 	});
 
-	it('is not on a law you neither proposed nor signed', () => {
-		const html = draw({
-			laws: [law(1, 1, { origin_plan_id: 10, signatory_id: 3 })],
-			plans: [plan(10, 2)],
-			currentPlayerID: 1,
-		});
-		expect(html).not.toContain('>Edit<');
-	});
-
-	it('is on a rumor you spread, not on one someone else did', () => {
-		const mine = draw({ kind: 'rumors', rumors: [rumor(1, 1, { source_player_id: 1 })], currentPlayerID: 1 });
-		const theirs = draw({ kind: 'rumors', rumors: [rumor(1, 1, { source_player_id: 2 })], currentPlayerID: 1 });
-		expect(mine).toContain('>Edit<');
-		expect(theirs).not.toContain('>Edit<');
-	});
-
-	it('is on a rumor whose source is hidden only for the player who prepared it', () => {
-		const rumors = [rumor(1, 1, { source_player_id: null, origin_plan_id: 10 })];
-		const preparer = draw({ kind: 'rumors', rumors, plans: [plan(10, 1)], currentPlayerID: 1 });
-		const bystander = draw({ kind: 'rumors', rumors, plans: [plan(10, 1)], currentPlayerID: 3 });
-		expect(preparer).toContain('>Edit<');
-		expect(bystander).not.toContain('>Edit<');
-	});
-
-	it('is never offered to anyone when there is no current player', () => {
-		const html = draw({ laws: [law(1, 1, { signatory_id: 1 })], currentPlayerID: null });
-		expect(html).not.toContain('>Edit<');
-	});
-
-	it('is gone from every entry once the game has ended, and stays through the Shake-Up', () => {
-		const drawn = (kind: 'laws' | 'rumors', phase: string) =>
-			draw({ kind, laws: [law(1, 1, { signatory_id: 1 })], rumors: [rumor(1, 1, { source_player_id: 1 })], phase });
-		for (const kind of ['laws', 'rumors'] as const) {
-			expect(drawn(kind, 'shake_up'), kind).toContain('>Edit<');
-			expect(drawn(kind, 'ended'), kind).not.toContain('>Edit<');
-		}
+	it('is nowhere on the strength of the entry itself: your name on it gives none', () => {
+		const laws = [law(1, 1, { origin_plan_id: 10, signatory_id: 1 })];
+		expect(draw({ laws, plans: [plan(10, 1)] })).not.toContain('>Edit<');
+		expect(draw({ kind: 'rumors', rumors: [rumor(1, 1, { source_player_id: 1 })] })).not.toContain('>Edit<');
 	});
 
 	it('is no longer the small "edit" text link', () => {
-		const html = draw({ laws: [law(1, 1, { signatory_id: 1 })], currentPlayerID: 1 });
+		const html = draw({ laws: [law(1, 1)], editable: may({ law_texts: [1] }) });
 		expect(html).not.toContain('>edit<');
 		const decls = declarations(styleOf(SOURCE));
 		expect(decls.some((d) => d.selector === '.lr-edit' && d.prop === 'text-decoration')).toBe(false);
@@ -579,14 +552,13 @@ describe('Treaties', () => {
 		expect(html).not.toContain('Treaty terms 1');
 	});
 
-	it('has no Edit button, for anyone: everyone agreed to those words', () => {
-		// Player 1 declared the war and agreed to the terms; Wren (2) agreed too.
-		for (const currentPlayerID of [1, 2, 3]) {
-			const html = draw({ treaties: [treaty(1, 2)], plans: [warPlan()], currentPlayerID });
-			expect(html).toContain('Treaty terms 1');
-			expect(html).not.toContain('>Edit<');
-			expect(html).not.toContain('lr-edit');
-		}
+	it('has no Edit button, whatever you may edit: everyone agreed to those words', () => {
+		// The treaty's id is the law's and the rumor's too: no list of ids reaches it.
+		const editable = may({ law_texts: [1], law_addenda: [1], rumors: [1], truths: [1] });
+		const html = draw({ treaties: [treaty(1, 2)], plans: [warPlan()], editable });
+		expect(html).toContain('Treaty terms 1');
+		expect(html).not.toContain('>Edit<');
+		expect(html).not.toContain('lr-edit');
 	});
 
 	it('names the war and everyone who agreed, each with their shape', () => {

@@ -1,10 +1,13 @@
 import { test, expect } from './fixtures';
 import { cleanupGameAfterEach, openPane, openRecordTab, visitTable } from './helpers';
 import { playShakeUpToEnd, playerContext, seedGame } from './helpers/endgame';
+import { playTurnScene } from './helpers/turn_scene';
 
 // Once a game has ended nothing in it changes (RULINGS, Turns, scenes and the
 // record). The unit suite reads what a finished game's retinue and lists draw;
 // this is the part it can't: a tab left open across the end, with words in it.
+// The record closes sooner, at the next row, so its editor here is opened on
+// Row 1, while the seeded Prologue law is still its typer's to edit.
 
 const track = cleanupGameAfterEach();
 /** The server's refusal (handler/ended.go). */
@@ -14,7 +17,7 @@ test('the game ends under an open editor: the words stay and Save says why, and 
 	browser,
 }) => {
 	const names = ['end_alice', 'end_bob', 'end_carol'];
-	const seeded = await seedGame({ phase: 'shake_up', players: names, shake_up_tokens: 0, shake_up_step: 'rolling' });
+	const seeded = await seedGame({ phase: 'main_event', players: names });
 	track(seeded.game_id);
 	const ctxs = Object.fromEntries(
 		await Promise.all(names.map(async (n) => [n, await playerContext(browser, n)] as const)),
@@ -37,6 +40,17 @@ test('the game ends under an open editor: the words stay and Save says why, and 
 		await sheet.getByRole('button', { name: 'Write a secret' }).click();
 		const secret = sheet.getByPlaceholder('What is this asset helping you hide?');
 		await secret.fill('Written as the game ended.');
+
+		// On to the last row, whose turn starts the Shake-Up.
+		const moved = await ctxs.end_alice.request.post('/api/dev/advance-row', {
+			data: { game_id: seeded.game_id, advance_to: 13 },
+		});
+		expect(moved.ok(), `advance-row failed: ${await moved.text()}`).toBeTruthy();
+		await playTurnScene(ctxs.end_alice.request, seeded.game_id);
+		const refreshed = await ctxs.end_alice.request.post(`/api/tables/${seeded.game_id}/refresh-assets`, {
+			data: { asset_ids: [] },
+		});
+		expect(refreshed.ok(), `refresh failed: ${await refreshed.text()}`).toBeTruthy();
 
 		await playShakeUpToEnd((n) => ctxs[n].request, seeded.game_id, seeded.players);
 

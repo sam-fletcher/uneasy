@@ -1,3 +1,4 @@
+import type { RecordEditable } from '#lib/recordEditable.js';
 import { apiFetch, keyedPost } from './client';
 import type {
 	Game,
@@ -142,6 +143,9 @@ export function getGameState(id: string | number): Promise<{
 	treaties?: Treaty[];
 	truths?: Truth[];
 	rumors?: Rumor[];
+	/** What this player may edit on the record now (#lib/recordEditable). Best-effort
+	 *  server-side: absent means keep what you had. */
+	record_editable?: RecordEditable;
 	/** The viewer's own markers for the "new" dots on Laws and Rumors. Best-effort
 	 *  server-side, so absent if that one query failed. */
 	laws_rumors_seen?: LawsRumorsSeen;

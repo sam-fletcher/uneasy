@@ -1,11 +1,14 @@
 import { apiFetch } from './client';
+import type { RecordEditable } from '#lib/recordEditable.js';
 import type { Law, LawsRumorsSeen, Rumor, Treaty, Truth } from './types';
 
 export function listLaws(gameID: number): Promise<{ laws: Law[]; treaties: Treaty[]; seen_rev: number }> {
 	return apiFetch(`/tables/${gameID}/laws`);
 }
 
-export function updateLaw(lawID: number, patch: { text: string; addendum?: string | null }): Promise<{ law: Law }> {
+/** Saves the parts of a law this player typed; a part left out is left alone, and an empty addendum
+ *  removes one (only a Prologue law's). */
+export function updateLaw(lawID: number, patch: { text?: string; addendum?: string }): Promise<{ law: Law }> {
 	return apiFetch(`/laws/${lawID}`, {
 		method: 'PATCH',
 		body: JSON.stringify(patch),
@@ -21,6 +24,18 @@ export function updateRumor(rumorID: number, text: string): Promise<{ rumor: Rum
 		method: 'PATCH',
 		body: JSON.stringify({ text }),
 	});
+}
+
+export function updateTruth(truthID: number, text: string): Promise<{ truth: Truth }> {
+	return apiFetch(`/truths/${truthID}`, {
+		method: 'PATCH',
+		body: JSON.stringify({ text }),
+	});
+}
+
+/** What this player may edit on the record now, theirs alone. `GET /state` carries it too. */
+export function getRecordEditable(gameID: string | number): Promise<{ record_editable: RecordEditable }> {
+	return apiFetch(`/tables/${gameID}/record/editable`);
 }
 
 /** Records that the player has seen laws up to `seenRev` (the highest `rev` the

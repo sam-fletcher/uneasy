@@ -18,6 +18,8 @@ export interface ProposeDecreeResolutionData {
 	addendum?: string;
 	addendum_connector?: string;
 	addendum_placed?: boolean;
+	/** Who typed the addendum: the signatory, or the player standing in for them. */
+	addendum_author_id?: number;
 	/** Mar: non-preparer council amenders, lowest power first. */
 	amendment_order?: number[];
 	/** Mar: players who have already taken their amend turn. */

@@ -331,7 +331,8 @@ export interface Rumor {
 	created_at: string;
 	display_order: number;
 	/** See Law.rev. It carries nothing about who wrote or last edited the rumor:
-	 *  a hidden source stays null in `source_player_id`, and no editor is stored. */
+	 *  a hidden source stays null in `source_player_id`, and the typer the server
+	 *  stores is never sent (#lib/recordEditable says what you may edit). */
 	rev: number;
 }
 
@@ -339,7 +340,7 @@ export interface Rumor {
  *  a declared truth, or a truthful answer with its question (owner's ruling,
  *  2026-12-13), or Spread Propaganda's "The changes society undergoes" (owner,
  *  2026-12-25). The Rumors tab lists them after the rumors, in a group of their own.
- *  Public and never edited. */
+ *  Public, and edited only by whoever typed it, until the next row. */
 export interface Truth {
 	id: number;
 	game_id: number;
