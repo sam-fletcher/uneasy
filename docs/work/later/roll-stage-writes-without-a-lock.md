@@ -19,5 +19,4 @@ vote; read in the code, not run.
   rolls next on its own: if the first has already opened that roll, the second opens the following
   player's beside it, or starts the spending step while a roll is still open; if neither has opened it
   yet, one of the two inserts fails on that index.
-  The other way in, `POST /api/tables/{id}/rolls`, is mounted but no page calls it. The fix is to lock
-  the roll row and check `resolved_at` in `settleRoll`'s transaction for these too.
+  The fix is to lock the roll row and check `resolved_at` in `settleRoll`'s transaction for these too.
