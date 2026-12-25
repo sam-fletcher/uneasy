@@ -1,5 +1,5 @@
 import { test, expect, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, visitTable } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, visitTable } from './helpers';
 import * as ec from './helpers/exchange_courtiers';
 import * as sa from './helpers/seek_answers';
 import { answerNext, flakyAnswers, loseNext, relayNext, relayedStatus, releaseLost } from './helpers/lost_answer';
@@ -219,8 +219,11 @@ test('a re-aim turned down as a bad pick reads the plans and assets again', asyn
 	const reads = ['plans', 'assets'].map((what) =>
 		page.waitForResponse((r) => new URL(r.url()).pathname.endsWith(`/tables/${g.gameID}/${what}`)),
 	);
+	// The panel reads its own choices again too, and the line has to outlast that.
+	const reread = page.waitForResponse((r) => /\/reaim$/.test(r.url()) && r.request().method() === 'GET');
 	await page.getByRole('button', { name: 'Re-aim this plan' }).click();
-	await Promise.all(reads);
+	await Promise.all([...reads, reread]);
+	await afterTwoFrames(page);
 	await expect(page.getByText('That is not one of the choices.')).toBeVisible();
 });
 

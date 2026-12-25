@@ -50,6 +50,7 @@
 	import PlanSummaryLines from './plans/PlanSummaryLines.svelte';
 	import { delayWord, reasonParts, reasonWordFor, TRACK_LABEL } from '#lib/planRows.js';
 	import { EligibilityLoader, eligibilityInputsKey } from '#lib/planEligibility.js';
+	import { TABLE_RESYNCED } from '#lib/ws.js';
 	import { REGISTRY } from './plans/registry';
 	import { activeResolvingPlan } from '#lib/plans/resolutionData/host_festivity.js';
 	import LazyPlanPanel from './plans/LazyPlanPanel.svelte';
@@ -322,9 +323,11 @@
 
 	// A new row or a new focus player is a new step: what was open, loaded and
 	// highlighted belonged to the last one. (Eligibility is the FOCUS player's.)
+	// Keyed on the two VALUES: every reload of the table hands down a new game
+	// with the same ones, and must not shut the row a player is filling in.
+	const turn = $derived(`${currentRow}|${focusPlayerID}`);
 	$effect(() => {
-		void currentRow;
-		void focusPlayerID;
+		void turn;
 		untrack(() => {
 			loader.reset();
 			openRow = null;
@@ -334,16 +337,27 @@
 	});
 	// Declared after the reset on purpose: a new step resets first and then loads.
 	// The same step loads again when what the answers were computed from changed
-	// (a plan fell through at a delay vote, the step came back from a reveal), and
-	// a failed load waits for the Try again button.
+	// (a plan fell through at a delay vote, the step came back from a reveal). A
+	// failed load is not retried here: it waits for the Try again button, or for the
+	// page's next read of the table (below).
 	const inputsKey = $derived(eligibilityInputsKey({ plans, planTokens, suppressPrep, endingMode }));
+	const asking = $derived(prepEnabled && !needsResolution);
 	$effect(() => {
-		void currentRow;
-		void focusPlayerID;
+		void turn;
 		void inputsKey;
-		if (!prepEnabled || needsResolution) return;
+		if (!asking) return;
 		if (untrack(() => eligibilityError)) return;
 		void untrack(() => loader.load()); // load() reports its own failures to the panel
+	});
+	// The page has read the table again, as on a phone that was away: so do the answers, and a failed read
+	// from before is retried. An effect, not useWindowEvents: that one unsubscribes in onDestroy, which a
+	// server render runs with no window.
+	$effect(() => {
+		const onResync = () => {
+			if (asking) void loader.reread();
+		};
+		window.addEventListener(`uneasy:${TABLE_RESYNCED}`, onResync);
+		return () => window.removeEventListener(`uneasy:${TABLE_RESYNCED}`, onResync);
 	});
 
 	// What the rows show as open: the focus player reads their own state; a
@@ -519,8 +533,9 @@
 		     everyone watching them ("Waiting on otto"). -->
 			<StepHeading {heading} />
 			{#if eligibilityError}
-				<!-- A failed load waits here: nothing else asks again. Refresh, below, is
-			     not behind it, so a player can always refresh or pass. -->
+				<!-- A failed load waits here, until Try again or the page's next read of the
+			     table. Refresh, below, is not behind it, so a player can always refresh
+			     or pass. -->
 				<ErrorText message={eligibilityError} variant="panel" />
 				<button class="action-btn secondary not-a-move" data-reads onclick={() => loader.load()}>Try again</button>
 			{:else if eligibility === null}

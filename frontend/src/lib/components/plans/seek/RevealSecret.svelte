@@ -62,8 +62,11 @@
 			// No marks, then: the list is the same without them.
 		}
 	}
+	// Another plan's picker asks afresh, and this one asks again whenever the page loads the plans, which is how
+	// a phone that was away learns of a grant: each new plan object, not each new id. Keyed on the id's value
+	// it would not.
 	$effect(() => {
-		void plan.id; // another plan's picker asks afresh
+		void plan.id;
 		if (wantsMarks) void untrack(refreshMarks);
 	});
 	// A grant or a new secret changes who reads what. An effect, not useWindowEvents: that one

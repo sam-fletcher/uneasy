@@ -127,6 +127,8 @@
 			void refreshDuelState(); // catches its own errors
 		}
 	});
+	// Runs for each new `duelRes`, not only a new phase: a resync hands the page a new plan, which is how a
+	// bout declared while the phone was away is read. Keyed on the phase's value it would be missed.
 	$effect(() => {
 		void duelRes.phase;
 		if (mode === 'resolve' && plan) void refreshDuelState(); // catches its own errors
