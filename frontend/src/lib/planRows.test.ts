@@ -173,7 +173,7 @@ describe('the rank mark', () => {
 		expect(rankMarkName('up', 1)).toBe('Climbs one place at the next rank update');
 		expect(rankMarkName('up', 2)).toBe('Climbs two places at the next rank update');
 		expect(rankMarkName('down', 1)).toBe('Falls one place at the next rank update, even so');
-		expect(rankMarkName('hold', 0)).toBe('Defends your rank at the next rank update; it stops a fall');
+		expect(rankMarkName('hold', 0)).toBe('Holds the rank at the next rank update; it stops a fall');
 		expect(rankMarkName('', 0)).toBe('');
 	});
 
