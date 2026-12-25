@@ -45,16 +45,19 @@
 	import ClockMark from '#lib/components/shared/ClockMark.svelte';
 	import NewDot from '#lib/components/shared/NewDot.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
+	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
 	interface Props {
 		table: MyTable;
 		/** This table's bell request is in flight, so a second tap can't fire. */
 		mutePending?: boolean;
+		/** The last bell request for this table failed; drawn at the top of this row, above its title and bell (docs/style/errors.md). */
+		muteError?: string;
 		/** Ask the server to silence (true) or un-silence (false) this wait. */
 		onMute?: (table: MyTable, setMutedTo: boolean) => void;
 	}
 
-	const { table: t, mutePending = false, onMute }: Props = $props();
+	const { table: t, mutePending = false, muteError, onMute }: Props = $props();
 
 	const over = $derived(isOver(t));
 	const bell = $derived(tableBell(t));
@@ -77,7 +80,12 @@
 	}
 </script>
 
-<li class="table-row tap-row">
+<!-- data-action and data-error: the profile page scrolls a failed bell's row and message into view. -->
+<li class="table-row tap-row" data-action="mute:{t.game_id}">
+	<!-- Only while the bell is there: once the wait has passed, so has the failure. -->
+	{#if muteError && bell}<div class="row-error" data-error="mute:{t.game_id}">
+			<ErrorText message={muteError} />
+		</div>{/if}
 	<a class="table-link" href={resolve('/table/[id]', { id: String(t.game_id) })}>
 		<span class="title-line">
 			<span class="title">{tableTitle(t)}</span>
@@ -137,6 +145,7 @@
 	   ring (below). Only the extra padding of a two-line row is overridden. */
 	.table-row {
 		position: relative;
+		flex-wrap: wrap;
 		padding: var(--space-3) 0;
 		/* The bell's strike is cut in the colour it sits on. */
 		--bell-strike-bg: var(--color-bg);
@@ -279,5 +288,12 @@
 	}
 	.bell-static {
 		color: var(--color-warning);
+	}
+	/* The error line takes the row's full width, above the title and the bell. It sits
+	   above the link's overlay, so reading or tapping it never opens the table. */
+	.row-error {
+		flex: 1 1 100%;
+		position: relative;
+		z-index: 1;
 	}
 </style>

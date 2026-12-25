@@ -5,7 +5,7 @@
 	import { goto, preloadCode } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { readProfileSnapshot, writeProfileSnapshot } from '#lib/pageCache.js';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import {
 		getMe,
 		listMyTables,
@@ -24,6 +24,7 @@
 	import { addPasskey, passkeysSupported, passkeyErrorMessage, passkeyLine, cancelledByPlayer } from '#lib/passkey.js';
 	import { groupTables, yourMoveCount } from '#lib/tableGroups.js';
 	import { setBadge } from '#lib/appBadge.js';
+	import { tableBell } from '#lib/tableBell.js';
 	import { joinCodeFrom } from '#lib/joinLink.js';
 	import { newRequestID } from '#lib/savedText.svelte.js';
 	import TableRow from '#lib/components/profile/TableRow.svelte';
@@ -41,7 +42,50 @@
 	let me = $state<Account | null>(null);
 	let tables = $state<MyTable[]>([]);
 	let loading = $state(true);
-	let error = $state('');
+	// The load's error, kept apart from the actions' (docs/style/errors.md rule 1):
+	// cleared only by a read that works, load() or the background refresh of the tables, and
+	// drawn where the missing content would be.
+	let loadError = $state('');
+	// One failed action's message, drawn next to the control that raised it (rule 1). On this
+	// page that is just above the control's row, so a control at the foot of a phone screen
+	// still has its error on screen.
+	// Each action has its own key, so one action's try never clears another's error.
+	// Cleared by the next try at that action, and by cancelling its form.
+	type ActionKey =
+		| 'username'
+		| 'email'
+		| 'password'
+		| 'notifications'
+		| 'push'
+		| 'logout'
+		| 'create'
+		| 'join'
+		| 'passkey-add'
+		| `passkey-remove:${number}`
+		| `mute:${number}`;
+	let actionErrors = $state<Partial<Record<ActionKey, string>>>({});
+	const muteKey = (gameID: number): ActionKey => `mute:${gameID}`;
+	const removeKey = (passkeyID: number): ActionKey => `passkey-remove:${passkeyID}`;
+	// The line is added above its control and moves it down, so a control at the foot of the
+	// screen would be pushed off it. So scroll just enough to show both again, but only when
+	// the control was on screen as the answer came: a slow failure must not pull back a player
+	// who has scrolled away. Each control (or its row) carries data-action, and its line
+	// data-error, with the action's key.
+	function failAction(key: ActionKey, message: string) {
+		const control = document.querySelector(`[data-action="${key}"]`);
+		const box = control?.getBoundingClientRect();
+		const onScreen = box !== undefined && box.bottom > 0 && box.top < window.innerHeight;
+		actionErrors[key] = message;
+		if (!onScreen) return;
+		void tick().then(() => {
+			const nearest = { block: 'nearest', behavior: 'instant' } as const;
+			document.querySelector(`[data-error="${key}"]`)?.scrollIntoView(nearest);
+			control?.scrollIntoView(nearest);
+		});
+	}
+	function clearAction(key: ActionKey) {
+		delete actionErrors[key];
+	}
 
 	let editingUsername = $state(false);
 	let usernameDraft = $state('');
@@ -61,7 +105,6 @@
 	// password manager takes the prompt over and never answers (lib/passkey.ts
 	// waitForBrowser). Null whenever Add isn't waiting.
 	let passkeyWait = $state<AbortController | null>(null);
-	let passkeyError = $state('');
 	let canMakePasskeys = $state(false);
 	// The last way in can't be removed (DECISIONS "Profile lists passkeys; the
 	// last way in can't be removed"); the server refuses it too.
@@ -91,6 +134,7 @@
 	// to show what is true, not what was asked for.
 	async function toggleMute(t: MyTable, setMutedTo: boolean) {
 		if (mutingGames.includes(t.game_id)) return;
+		clearAction(muteKey(t.game_id));
 		mutingGames = [...mutingGames, t.game_id];
 		const previous = t.reminder_muted;
 		applyMuted(t.game_id, setMutedTo);
@@ -99,7 +143,7 @@
 			applyMuted(t.game_id, res.muted);
 		} catch (e) {
 			applyMuted(t.game_id, previous);
-			error = e instanceof Error ? e.message : 'Could not change reminders for that table.';
+			failAction(muteKey(t.game_id), e instanceof Error ? e.message : 'Could not change reminders for that table.');
 		} finally {
 			mutingGames = mutingGames.filter((id) => id !== t.game_id);
 		}
@@ -153,7 +197,6 @@
 		} else {
 			loading = true;
 		}
-		error = '';
 		try {
 			// Both in one round trip rather than two: listMyTables is
 			// session-authenticated and needs nothing from the account object, so
@@ -178,6 +221,7 @@
 			if (!res) throw new Error('Could not load your tables.');
 			tables = res.tables;
 			writeProfileSnapshot({ account: acct, tables: res.tables });
+			loadError = '';
 			// Only from the fetched list: the cached one painted above may be old.
 			void setBadge(yourMoveCount(res.tables));
 			// A failed read keeps the row's current state; without the catch it is an unhandled rejection.
@@ -187,7 +231,7 @@
 				})
 				.catch(() => {}); // the notification row fills in when this lands
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not load profile.';
+			loadError = e instanceof Error ? e.message : 'Could not load profile.';
 		} finally {
 			loading = false;
 		}
@@ -217,7 +261,7 @@
 
 	async function doAddPasskey() {
 		passkeyBusy = true;
-		passkeyError = '';
+		clearAction('passkey-add');
 		notice = '';
 		const wait = new AbortController();
 		passkeyWait = wait;
@@ -227,7 +271,7 @@
 			notice = 'Passkey added.';
 		} catch (e) {
 			// A cancelled wait ends quietly: the player chose to stop.
-			if (!cancelledByPlayer(e, wait.signal)) passkeyError = passkeyErrorMessage(e, 'add');
+			if (!cancelledByPlayer(e, wait.signal)) failAction('passkey-add', passkeyErrorMessage(e, 'add'));
 		} finally {
 			passkeyWait = null;
 			passkeyBusy = false;
@@ -237,14 +281,14 @@
 	async function doRemovePasskey(p: Passkey) {
 		if (lastWayIn) return;
 		passkeyBusy = true;
-		passkeyError = '';
+		clearAction(removeKey(p.id));
 		notice = '';
 		try {
 			await deletePasskey(p.id);
 			passkeys = (passkeys ?? []).filter((k) => k.id !== p.id);
 			notice = 'Passkey removed.';
 		} catch (e) {
-			passkeyError = e instanceof Error ? e.message : 'Could not remove the passkey.';
+			failAction(removeKey(p.id), e instanceof Error ? e.message : 'Could not remove the passkey.');
 		} finally {
 			passkeyBusy = false;
 		}
@@ -307,6 +351,12 @@
 		try {
 			const res = await withTimeout(listMyTables());
 			tables = res.tables;
+			// This read worked, so the load's error is over. It may have been about the account
+			// rather than the tables (a cached page, the account read fails, then this one comes):
+			// that clears too.
+			loadError = '';
+			// A reminder error is about one wait: once a table's bell has gone, so has it.
+			for (const t of res.tables) if (!tableBell(t)) clearAction(muteKey(t.game_id));
 		} catch {
 			// Leave the rows showing what they already had — a failed
 			// background refresh shouldn't replace a working page with an
@@ -360,29 +410,29 @@
 	});
 
 	async function saveUsername() {
-		error = '';
+		clearAction('username');
 		notice = '';
 		try {
 			me = { ...me, ...(await updateMe({ username: usernameDraft.trim() })) };
 			editingUsername = false;
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not update player name.';
+			failAction('username', e instanceof Error ? e.message : 'Could not update player name.');
 		}
 	}
 	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- parked with editingEmail and the commented-out email row (see the TODO there)
 	async function saveEmail() {
-		error = '';
+		clearAction('email');
 		notice = '';
 		try {
 			me = { ...me, ...(await updateMe({ email: emailDraft.trim() || null })) };
 			editingEmail = false;
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not update email.';
+			failAction('email', e instanceof Error ? e.message : 'Could not update email.');
 		}
 	}
 	async function savePassword() {
 		if (!passwordDraft) return;
-		error = '';
+		clearAction('password');
 		notice = '';
 		try {
 			const hadPassword = me?.has_password !== false;
@@ -391,18 +441,18 @@
 			editingPassword = false;
 			notice = hadPassword ? 'Password updated.' : 'Password added.';
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not update password.';
+			failAction('password', e instanceof Error ? e.message : 'Could not update password.');
 		}
 	}
 	async function toggleNotifications() {
 		if (!me) return;
-		error = '';
+		clearAction('notifications');
 		notice = '';
 		notificationsSaving = true;
 		try {
 			me = { ...me, ...(await updateMe({ notifications_on: me.notifications_on === false })) };
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not update notifications.';
+			failAction('notifications', e instanceof Error ? e.message : 'Could not update notifications.');
 		} finally {
 			notificationsSaving = false;
 		}
@@ -410,12 +460,12 @@
 
 	async function togglePush() {
 		if (!me) return;
-		error = '';
+		clearAction('push');
 		pushBusy = true;
 		try {
 			pushState = pushState === 'on' ? await disablePush() : await enablePush(me.vapid_public_key);
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not update push notifications.';
+			failAction('push', e instanceof Error ? e.message : 'Could not update push notifications.');
 			// disablePush unsubscribes the browser *before* telling the server,
 			// so a failed DELETE leaves the toggle claiming "on" when this
 			// device is already off. Re-read the real state so the control
@@ -432,11 +482,11 @@
 		// logout() reports failure now (it used to ignore res.ok entirely, so a
 		// failed logout looked exactly like a successful one and navigated away
 		// with the session cookie still live). Stay put and say so instead.
-		error = '';
+		clearAction('logout');
 		try {
 			await logout();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not log out.';
+			failAction('logout', e instanceof Error ? e.message : 'Could not log out.');
 			return;
 		}
 		void goto(resolve('/')); // navigation: nothing follows it
@@ -450,7 +500,7 @@
 
 	async function doCreate() {
 		busy = true;
-		error = '';
+		clearAction('create');
 		createKey ??= newRequestID();
 		try {
 			const { game } = await createTable(createKey);
@@ -458,7 +508,7 @@
 			void goto(resolve('/table/[id]', { id: String(game.id) })); // navigation: nothing follows it
 		} catch (e) {
 			if (sendKeyIsSpent(e)) createKey = null;
-			error = e instanceof Error ? e.message : 'Could not create table.';
+			failAction('create', e instanceof Error ? e.message : 'Could not create table.');
 			busy = false;
 		}
 	}
@@ -466,12 +516,12 @@
 		const code = joinCodeFrom(joinCode);
 		if (!code) return;
 		busy = true;
-		error = '';
+		clearAction('join');
 		try {
 			const { game } = await joinTable(code);
 			void goto(resolve('/table/[id]', { id: String(game.id) })); // navigation: nothing follows it
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not join table.';
+			failAction('join', e instanceof Error ? e.message : 'Could not join table.');
 			busy = false;
 		}
 	}
@@ -481,14 +531,14 @@
 	<p class="muted-text">Loading…</p>
 {:else if !me}
 	<div class="load-error">
-		<ErrorText message={error || 'Could not load your profile.'} />
+		<ErrorText message={loadError || 'Could not load your profile.'} />
 		<button class="action-btn primary" onclick={load}>Retry</button>
 	</div>
 {:else}
 	<div class="profile">
 		<p class="wordmark">Uneasy Lies <span class="the">the</span> Head</p>
 
-		{#if error}<ErrorText message={error} />{/if}
+		{#if loadError}<ErrorText message={loadError} />{/if}
 		{#if notice}<Notice tone="success" live>{notice}</Notice>{/if}
 
 		{#if tables.length > 0}
@@ -502,7 +552,12 @@
 						<h3 class="group-heading table-group-type" id={`group-${group.key}`}>{group.heading}</h3>
 						<ul class="table-list" aria-labelledby={`group-${group.key}`}>
 							{#each group.tables as t (t.game_id)}
-								<TableRow table={t} mutePending={mutingGames.includes(t.game_id)} onMute={toggleMute} />
+								<TableRow
+									table={t}
+									mutePending={mutingGames.includes(t.game_id)}
+									muteError={actionErrors[muteKey(t.game_id)]}
+									onMute={toggleMute}
+								/>
 							{/each}
 						</ul>
 					{/if}
@@ -513,6 +568,7 @@
 		<section class="section">
 			<h2>Join a table</h2>
 			<p class="hint">Have a code or an invite link? Enter it to take a seat.</p>
+			{#if actionErrors.join}<div data-error="join"><ErrorText message={actionErrors.join} /></div>{/if}
 			<div class="join">
 				<!-- Takes a pasted invite link as well as a code, and shows the code it
 				     found, so a paste reads as what will be joined. It used to stop at
@@ -527,11 +583,16 @@
 					}}
 					maxlength={200}
 				/>
-				<button class="action-btn primary" onclick={doJoin} disabled={busy || !joinCode.trim()}>Join</button>
+				<button class="action-btn primary" data-action="join" onclick={doJoin} disabled={busy || !joinCode.trim()}>
+					Join
+				</button>
 			</div>
+			{#if actionErrors.create}<div data-error="create"><ErrorText message={actionErrors.create} /></div>{/if}
 			<div class="create-row">
 				<span class="hint">Hosting a game?</span>
-				<button class="action-btn secondary" onclick={doCreate} disabled={busy}>Create a new table</button>
+				<button class="action-btn secondary" data-action="create" onclick={doCreate} disabled={busy}>
+					Create a new table
+				</button>
 			</div>
 		</section>
 
@@ -544,10 +605,14 @@
 			</p>
 			<div class="row push-row">
 				<span class="label">Your account</span>
+				{#if actionErrors.notifications}<div class="row-error" data-error="notifications">
+						<ErrorText message={actionErrors.notifications} />
+					</div>{/if}
 				<span>Notifications: {me.notifications_on === false ? 'Off' : 'On'}</span>
 				<button
 					class="action-btn secondary"
 					aria-label={me.notifications_on === false ? 'Turn on notifications' : 'Turn off notifications'}
+					data-action="notifications"
 					onclick={toggleNotifications}
 					disabled={notificationsSaving}
 				>
@@ -556,6 +621,9 @@
 			</div>
 			<div class="row push-row">
 				<span class="label">This device</span>
+				{#if actionErrors.push}<div class="row-error" data-error="push">
+						<ErrorText message={actionErrors.push} />
+					</div>{/if}
 				{#if me.vapid_public_key === '' && pushState !== 'unsupported' && pushState !== 'ios-needs-install'}
 					<span class="muted-text small">Push isn't configured on this server yet.</span>
 				{:else if pushState === 'unsupported'}
@@ -572,7 +640,7 @@
 					</div>
 				{:else}
 					<span>Push notifications: {pushState === 'on' ? 'On' : 'Off'}</span>
-					<button class="action-btn secondary" onclick={togglePush} disabled={pushBusy}>
+					<button class="action-btn secondary" data-action="push" onclick={togglePush} disabled={pushBusy}>
 						{pushBusy ? '…' : pushState === 'on' ? 'Turn off' : 'Turn on'}
 					</button>
 				{/if}
@@ -586,14 +654,18 @@
 			<h2>Account</h2>
 			<div class="row">
 				<span class="label">Player name</span>
+				{#if actionErrors.username}<div class="row-error" data-error="username">
+						<ErrorText message={actionErrors.username} />
+					</div>{/if}
 				{#if editingUsername}
 					<input aria-label="Player name" bind:value={usernameDraft} maxlength={TEXT_LIMITS.USERNAME} />
 					<CharCounter value={usernameDraft} max={TEXT_LIMITS.USERNAME} />
-					<button class="action-btn primary" onclick={saveUsername}>Save</button>
+					<button class="action-btn primary" data-action="username" onclick={saveUsername}>Save</button>
 					<button
 						class="action-btn secondary"
 						onclick={() => {
 							editingUsername = false;
+							clearAction('username');
 							usernameDraft = me?.username ?? '';
 						}}
 					>
@@ -615,10 +687,11 @@
 			<!-- TODO: Hook up backend email handling -->
 			<!-- <div class="row">
 				<span class="label">Email</span>
+				{#if actionErrors.email}<div class="row-error" data-error="email"><ErrorText message={actionErrors.email} /></div>{/if}
 				{#if editingEmail}
 					<input type="email" aria-label="Email" bind:value={emailDraft} />
-					<button class="action-btn primary" onclick={saveEmail}>Save</button>
-					<button class="action-btn secondary" onclick={() => { editingEmail = false; emailDraft = me?.email ?? ''; }}>Cancel</button>
+					<button class="action-btn primary" data-action="email" onclick={saveEmail}>Save</button>
+					<button class="action-btn secondary" onclick={() => { editingEmail = false; clearAction('email'); emailDraft = me?.email ?? ''; }}>Cancel</button>
 				{:else}
 					<span>{me.email ?? 'Not set. For notifications and password recovery.'}</span>
 					<button class="action-btn secondary" aria-label="Edit email" onclick={() => { editingEmail = true; }}>Edit</button>
@@ -626,6 +699,9 @@
 			</div> -->
 			<div class="row">
 				<span class="label">Password</span>
+				{#if actionErrors.password}<div class="row-error" data-error="password">
+						<ErrorText message={actionErrors.password} />
+					</div>{/if}
 				{#if editingPassword}
 					<input
 						type="password"
@@ -634,11 +710,14 @@
 						bind:value={passwordDraft}
 						placeholder={me.has_password === false ? 'Choose a password' : 'Enter a new password'}
 					/>
-					<button class="action-btn primary" onclick={savePassword} disabled={!passwordDraft}>Save</button>
+					<button class="action-btn primary" data-action="password" onclick={savePassword} disabled={!passwordDraft}>
+						Save
+					</button>
 					<button
 						class="action-btn secondary"
 						onclick={() => {
 							editingPassword = false;
+							clearAction('password');
 							passwordDraft = '';
 						}}
 					>
@@ -678,9 +757,13 @@
 						<ul class="passkey-list">
 							{#each passkeys as p (p.id)}
 								<li>
+									{#if actionErrors[removeKey(p.id)]}<div class="row-error" data-error={removeKey(p.id)}>
+											<ErrorText message={actionErrors[removeKey(p.id)] ?? ''} />
+										</div>{/if}
 									<span>{passkeyLine(p, new Date())}</span>
 									<button
 										class="action-btn secondary"
+										data-action={removeKey(p.id)}
 										aria-label="Remove passkey"
 										aria-disabled={lastWayIn || passkeyBusy}
 										aria-describedby={lastWayIn ? 'last-way-in' : undefined}
@@ -696,11 +779,20 @@
 						{#if lastWayIn}
 							<p class="hint" id="last-way-in">This is your only way to log in. Add a password before removing it.</p>
 						{/if}
-					{:else}
+					{/if}
+					{#if actionErrors['passkey-add']}<div class="row-error" data-error="passkey-add">
+							<ErrorText message={actionErrors['passkey-add']} />
+						</div>{/if}
+					{#if passkeys.length === 0}
 						<span class="not-set">None yet</span>
 					{/if}
 					{#if canMakePasskeys}
-						<button class="action-btn secondary" onclick={doAddPasskey} disabled={passkeyBusy}>
+						<button
+							class="action-btn secondary"
+							data-action="passkey-add"
+							onclick={doAddPasskey}
+							disabled={passkeyBusy}
+						>
 							{passkeyBusy ? '…' : 'Add a passkey'}
 						</button>
 						{#if passkeyWait}
@@ -710,13 +802,15 @@
 						<span class="muted-text small">This browser can't make passkeys.</span>
 					{/if}
 				{/if}
-				{#if passkeyError}<div class="passkey-error"><ErrorText message={passkeyError} /></div>{/if}
 			</div>
 		</section>
 
 		<div class="footer-actions">
+			{#if actionErrors.logout}<div class="row-error" data-error="logout">
+					<ErrorText message={actionErrors.logout} />
+				</div>{/if}
 			<button class="action-btn primary" onclick={() => (feedbackOpen = true)}>Send feedback</button>
-			<button class="action-btn secondary" onclick={doLogout}>Log out</button>
+			<button class="action-btn secondary" data-action="logout" onclick={doLogout}>Log out</button>
 		</div>
 	</div>
 
@@ -868,6 +962,7 @@
 	}
 	.passkey-list li {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-2);
 	}
@@ -876,7 +971,7 @@
 		min-width: 0;
 	}
 	.passkey-row .hint,
-	.passkey-error {
+	.row-error {
 		flex: 1 1 100%;
 	}
 	.row input {

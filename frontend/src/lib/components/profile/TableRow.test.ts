@@ -199,3 +199,13 @@ describe('TableRow: style', () => {
 		expect(on('.bell', 'height')).toEqual(['var(--size-tap)']);
 	});
 });
+
+// A failed bell's message belongs to the wait it was about (profile page, muteError).
+describe('TableRow: a failed bell', () => {
+	const failed = (t: MyTable) => render(TableRow, { props: { table: t, muteError: 'Could not change it.' } }).body;
+
+	it('says so while the bell is there, and not once it has gone', () => {
+		expect(failed(table({ waiting_on_player_ids: [ash.id] }))).toContain('Could not change it.');
+		expect(failed(table({ waiting_on_player_ids: [wren.id] }))).not.toContain('Could not change it.');
+	});
+});
