@@ -62,6 +62,52 @@ describe('the eligibility loader', () => {
 		expect(tag(shown)).toBe('newer');
 	});
 
+	it('a reread that fails over good answers leaves them and says nothing', async () => {
+		const { calls, shown, loader } = setup();
+		void loader.load();
+		calls[0].resolve(answer('held'));
+		await tick();
+		void loader.reread();
+		expect(tag(shown)).toBe('held');
+		calls[1].reject(new Error('Failed to fetch'));
+		await tick();
+		expect(tag(shown)).toBe('held');
+		expect(shown.error).toBe('');
+	});
+
+	it('a reread that overtakes a changed-inputs load reports its failure', async () => {
+		const { calls, shown, loader } = setup();
+		void loader.load();
+		calls[0].resolve(answer('before the war fell through'));
+		await tick();
+		void loader.load(); // the plans changed
+		void loader.reread(); // and the page announced its reload
+		calls[2].reject(new Error('Failed to fetch'));
+		await tick();
+		expect(shown.error).toBe('Failed to fetch');
+	});
+
+	it('a reread with nothing held reports its failure', async () => {
+		const { calls, shown, loader } = setup();
+		void loader.reread();
+		calls[0].reject(new Error('Failed to fetch'));
+		await tick();
+		expect(shown.error).toBe('Failed to fetch');
+	});
+
+	it('a reread keeps a shown error until its answer lands, then clears it', async () => {
+		const { calls, shown, loader } = setup();
+		void loader.load();
+		calls[0].reject(new Error('Failed to fetch'));
+		await tick();
+		void loader.reread();
+		expect(shown.error).toBe('Failed to fetch');
+		calls[1].resolve(answer('at last'));
+		await tick();
+		expect(shown.error).toBe('');
+		expect(tag(shown)).toBe('at last');
+	});
+
 	it('reports a failure, and a later load clears it', async () => {
 		const { calls, shown, loader } = setup();
 		void loader.load();

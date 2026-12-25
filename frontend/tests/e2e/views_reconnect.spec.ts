@@ -14,6 +14,7 @@ import {
 	type WarGame,
 } from './helpers/make_war';
 import * as MD from './helpers/make_demands';
+import * as EC from './helpers/exchange_courtiers';
 import * as HF from './helpers/host_festivity';
 import {
 	addPeer,
@@ -39,6 +40,7 @@ closeContextsAfterEach();
 MD.cleanupAfterEach();
 HF.closeContextsAfterEach();
 cleanupDuelsAfterEach();
+EC.closeContextsAfterEach();
 
 /** A page whose socket the spec can cut: the clock is installed first, so the backoff costs no real time. */
 async function sleeper(ctx: BrowserContext, gameID: number, prepare?: (page: Page) => Promise<unknown>): Promise<Page> {
@@ -659,7 +661,7 @@ test("a guest's opt-out made while the socket was down is on the host's scorecar
 	await expect(carol).toContainText('Kept to themselves', { timeout: 15_000 });
 });
 
-test('a war that fell through while the socket was down shows as attempted on the preparer’s rows once it is back', async ({
+test('a war that fell through while the socket was down shows as attempted on the preparer’s open row', async ({
 	browser,
 }) => {
 	const g = await seedWarGame(browser, PHONE);
@@ -668,12 +670,14 @@ test('a war that fell through while the socket was down shows as attempted on th
 	await runScene(g);
 	const alice = await sleeper(g.ctx.alice, g.gameID);
 	const war = alice.getByRole('button', { name: /^Make War/ });
-	await expect(war).toBeVisible({ timeout: 10_000 });
+	await war.click();
+	const declare = alice.getByRole('button', { name: 'Prepare Make War' });
+	await alice.locator('.plan-form').getByRole('button', { name: 'bob', exact: true }).click();
 	await expect(war).not.toContainText('Attempted');
 
 	// Declared and voted past row 13 with her phone asleep: the plan is cancelled, the turn stays hers, and
-	// the row is where it was. Current two ways today, and red only with both gone: the plans are in the reload
-	// key (lib/planEligibility), and the resync reassigns props that PlanPanel's effects read.
+	// the row is where it was. Read again two ways: the plans are in the reload key (lib/planEligibility), and
+	// the page's own announcement asks. Red only with both gone.
 	await cutSocket(alice);
 	await declareWar(g);
 	await revealFaces(g, { alice: 6, bob: 6 });
@@ -681,6 +685,166 @@ test('a war that fell through while the socket was down shows as attempted on th
 
 	await bringBack(alice);
 	await expect(war).toContainText('Attempted', { timeout: 15_000 });
+	await expect(war).toHaveAttribute('aria-expanded', 'true'); // still the row she had open, now with its reason
+	await expect(alice.getByText('fell through on this row')).toBeVisible();
+	await expect(declare).toHaveCount(0);
+});
+
+// ── Preparing a plan ──────────────────────────────────────────────────────────
+// A resync hands the page a new game and row state with the same row and focus player in them. Nothing
+// about the step has changed, so the open row and the picks in its form stay; the eligibility answers are
+// read again behind them.
+
+/** Counts the eligibility reads, and every time the panel says it is checking once the spec starts counting. */
+async function watchEligibility(page: Page) {
+	const seen = { reads: 0 };
+	page.on('response', (r) => void (/\/plan-eligibility$/.test(r.url()) && seen.reads++));
+	await page.addInitScript(() => {
+		const w = window as unknown as { __checkingSeen: number };
+		w.__checkingSeen = 0;
+		new MutationObserver(() => {
+			if (document.querySelector('.prep-section')?.textContent?.includes('Checking eligibility')) w.__checkingSeen++;
+		}).observe(document, { subtree: true, childList: true, characterData: true });
+	});
+	const zero = () => page.evaluate(() => ((window as unknown as { __checkingSeen: number }).__checkingSeen = 0));
+	const checking = () => page.evaluate(() => (window as unknown as { __checkingSeen: number }).__checkingSeen);
+	return { seen, zero, checking };
+}
+
+/** The phone sleeps and wakes with nothing changed; returns once the answers have been read again. */
+async function napAndWake(page: Page, seen: { reads: number }) {
+	const before = seen.reads;
+	await cutSocket(page);
+	await bringBack(page);
+	await expect.poll(() => seen.reads, { timeout: 15_000 }).toBeGreaterThan(before);
+	await afterTwoFrames(page);
+}
+
+/** alice's preparation step on a phone whose socket can be cut, Make War's row open with bob picked. */
+async function warFormOnAPhone(
+	browser: import('@playwright/test').Browser,
+	prepare?: (page: Page) => Promise<unknown>,
+) {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	await runScene(g);
+	let eligibility!: Awaited<ReturnType<typeof watchEligibility>>;
+	const alice = await sleeper(g.ctx.alice, g.gameID, async (page) => {
+		eligibility = await watchEligibility(page);
+		await prepare?.(page);
+	});
+	const war = alice.getByRole('button', { name: /^Make War/ });
+	const enemy = alice.locator('.plan-form').getByRole('button', { name: 'bob', exact: true });
+	const motive = alice.locator('.plan-form textarea');
+	await war.click();
+	await enemy.click();
+	await motive.fill('The border.');
+	await expect(enemy).toHaveAttribute('aria-pressed', 'true');
+	await eligibility.zero();
+	return { g, alice, war, enemy, motive, eligibility };
+}
+
+test('a phone that wakes mid-preparation keeps the open row and the war’s enemy pick', async ({ browser }) => {
+	const t = await warFormOnAPhone(browser);
+	await napAndWake(t.alice, t.eligibility.seen);
+	await expect(t.war).toHaveAttribute('aria-expanded', 'true');
+	await expect(t.enemy).toHaveAttribute('aria-pressed', 'true');
+	await expect(t.motive).toHaveValue('The border.');
+	expect(await t.eligibility.checking()).toBe(0);
+});
+
+test('a phone that wakes mid-preparation keeps a courtiers form’s target', async ({ browser }) => {
+	const g = await EC.seedECGame(browser, { viewport: { width: 375, height: 812 } });
+	track(g.gameID);
+	await EC.runScene(g);
+	let eligibility!: Awaited<ReturnType<typeof watchEligibility>>;
+	const alice = await sleeper(g.ctx.alice, g.gameID, async (page) => {
+		eligibility = await watchEligibility(page);
+	});
+	const row = alice.getByRole('button', { name: /^Exchange Courtiers/ });
+	await row.click();
+	const player = alice.locator('.plan-form').getByRole('button', { name: /^carol/ });
+	await player.click();
+	const peer = alice.locator('.card', { hasText: EC.PEER.carol }).getByRole('checkbox');
+	await peer.click();
+	await expect(peer).toBeChecked();
+	await eligibility.zero();
+
+	await napAndWake(alice, eligibility.seen);
+	await expect(row).toHaveAttribute('aria-expanded', 'true');
+	await expect(player).toHaveAttribute('aria-pressed', 'true');
+	await expect(peer).toBeChecked();
+	expect(await eligibility.checking()).toBe(0);
+});
+
+test('an eligibility read that fails on waking leaves the rows and the open form', async ({ browser }) => {
+	const t = await warFormOnAPhone(browser, (page) => failableReads(page, /\/plan-eligibility$/));
+	await cutSocket(t.alice);
+	await failNext(t.alice, 1);
+	await bringBack(t.alice);
+	await expect.poll(() => t.alice.evaluate(() => window.__failLeft), { timeout: 15_000 }).toBe(0);
+	await afterTwoFrames(t.alice);
+	await expect(t.war).toHaveAttribute('aria-expanded', 'true');
+	await expect(t.enemy).toHaveAttribute('aria-pressed', 'true');
+	await expect(t.alice.getByText(/Could\s+not\s+reach/)).toHaveCount(0);
+	await expect(t.alice.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+});
+
+test('an eligibility read that failed is tried again when the phone wakes', async ({ browser }) => {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	await runScene(g);
+	const alice = await sleeper(g.ctx.alice, g.gameID, async (page) => {
+		await failableReads(page, /\/plan-eligibility$/);
+		await page.addInitScript(() => void (window.__failLeft = 1));
+	});
+	const retry = alice.getByRole('button', { name: 'Try again' });
+	await expect(retry).toBeVisible({ timeout: 10_000 });
+
+	await cutSocket(alice);
+	await bringBack(alice);
+	await expect(alice.getByRole('button', { name: /^Make War/ })).toBeVisible({ timeout: 15_000 });
+	await expect(retry).toHaveCount(0);
+});
+
+test('the turn passing still shuts a row a watcher had opened', async ({ browser }) => {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	await runScene(g);
+	const carol = await sleeper(g.ctx.carol, g.gameID);
+	// By part of its name: a row in bob's copy also says that its plan would climb a place.
+	const war = carol.getByRole('button', { name: /Make War/ });
+	await war.click();
+	await expect(war).toHaveAttribute('aria-expanded', 'true');
+
+	// A new focus player with the record still on the same row, which happens when something holds the row
+	// (another plan due on it, unpaid battles). Sent by hand, as the server sends it ahead of any row change.
+	await carol.evaluate((bob) => {
+		const data = JSON.stringify({ type: 'focus.changed', payload: { player_id: bob, display_name: 'bob' } });
+		window.__sockets.sockets.at(-1)!.dispatchEvent(new MessageEvent('message', { data }));
+	}, g.ids.bob);
+	await expect(war).toHaveAttribute('aria-expanded', 'false');
+	await war.click();
+	await expect(war).toHaveAttribute('aria-expanded', 'true');
+
+	// Then a whole turn for real: alice refreshes, and bob's scene brings his own step on the next row.
+	const passed = await g.ctx.alice.request.post(`/api/tables/${g.gameID}/refresh-assets`, { data: { asset_ids: [] } });
+	expect(passed.ok(), await passed.text()).toBeTruthy();
+	await expect(war).toHaveCount(0, { timeout: 15_000 });
+	const scene = await g.ctx.bob.request.post(`/api/tables/${g.gameID}/scenes`, {
+		data: {
+			situation: 'Another quiet moment.',
+			location_custom: 'The stair',
+			time_elapsed: 'days',
+			present_peer_ids: [],
+		},
+	});
+	expect(scene.status(), await scene.text()).toBe(201);
+	const ended = await g.ctx.bob.request.post(`/api/tables/${g.gameID}/end-scene`, {
+		data: { record_line: 'That closes too.' },
+	});
+	expect(ended.ok(), await ended.text()).toBeTruthy();
+	await expect(war).toHaveAttribute('aria-expanded', 'false', { timeout: 15_000 });
 });
 
 // ── Re-aim ────────────────────────────────────────────────────────────────────
