@@ -24,6 +24,7 @@
 	import PickOptions from './propaganda/PickOptions.svelte';
 	import AfterChoices from './propaganda/AfterChoices.svelte';
 	import { BUFFET_TABS, propagandaScene } from './propaganda/shared';
+	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
@@ -33,16 +34,16 @@
 	const plans = $derived(ctx.plans);
 	const rollOutcome = $derived(ctx.rollOutcome);
 
-	// The error line ResolvingCard draws; every resolve step writes it.
-	let resError = $state('');
+	const scene = $derived(plan && mode !== 'prep' ? propagandaScene(ctx, plan) : null);
+	// The error line ResolvingCard draws. The cast form's is filed apart from the later steps', so it goes
+	// with the form, however late the answer (#lib/plans/stepLine).
+	const line = new StepLine(() => `${plan?.id}:${scene?.preRollDone === false ? 'cast' : 'later'}`);
 </script>
 
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
-{:else if plan}
-	{@const scene = propagandaScene(ctx, plan)}
-
-	<ResolvingCard {plan} {players} error={resError} showNotes={false}>
+{:else if plan && scene}
+	<ResolvingCard {plan} {players} error={line.text} showNotes={false}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 		<!-- How hard the roll is, for everyone, until the dice land. -->
 		{#if diceNotYetLanded(plan, ctx)}
@@ -64,14 +65,14 @@
 		{/if}
 
 		{#if !scene.preRollDone}
-			<PreRoll {ctx} {plan} {scene} bind:error={resError} />
+			<PreRoll {ctx} {plan} {scene} bind:error={line.text} />
 
 			<!-- While the dice are out the roll is the open step and carries its own
 		     heading, so there is nothing to say until it lands. -->
 		{:else if rollOutcome === 'mar' && !scene.choicesDone}
-			<PickOptions {ctx} {plan} {scene} bind:error={resError} />
+			<PickOptions {ctx} {plan} {scene} bind:error={line.text} />
 		{:else if scene.choicesDone}
-			<AfterChoices {ctx} {plan} {scene} bind:error={resError} />
+			<AfterChoices {ctx} {plan} {scene} bind:error={line.text} />
 		{/if}
 	</ResolvingCard>
 {/if}

@@ -7,7 +7,6 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
-	import { isRefusal } from '#lib/plans/stepError.js';
 
 	let {
 		ctx,
@@ -37,7 +36,6 @@
 			onPlansChanged();
 		} catch (e) {
 			report(e instanceof Error ? e.message : 'Could not call the roll.');
-			if (isRefusal(e)) onPlansChanged();
 		} finally {
 			callBusy = false;
 		}

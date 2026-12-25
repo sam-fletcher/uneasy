@@ -25,6 +25,7 @@
 	import PickChoice from './courtiers/PickChoice.svelte';
 	import AfterChoices from './courtiers/AfterChoices.svelte';
 	import { EC_BUFFET_TABS, courtiersScene } from './courtiers/shared';
+	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
@@ -35,17 +36,23 @@
 	const rollActive = $derived(ctx.rollActive);
 	const rollOutcome = $derived(ctx.rollOutcome);
 
-	// The error line ResolvingCard draws; every resolve step writes it.
-	let resError = $state('');
+	const scene = $derived(plan && mode !== 'prep' ? courtiersScene(ctx, plan) : null);
+	// The fair trade is two moves by two players: the target's offer, then the preparer's answer to it.
+	// Whether an offer stands, not which one: "the offer has changed" speaks to the answer still owed.
+	const step = $derived.by(() => {
+		if (scene == null || scene.ftAccepted != null || rollActive) return 'later';
+		return scene.ftAssetID == null ? 'offer' : 'answer';
+	});
+	// The error line ResolvingCard draws, filed under the step that sent it, so it is not drawn over the
+	// next, however late the answer (#lib/plans/stepLine).
+	const line = new StepLine(() => `${plan?.id}:${step}`);
 </script>
 
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
-{:else if plan}
-	{@const scene = courtiersScene(ctx, plan)}
-
+{:else if plan && scene}
 	<!-- The trade's subject is fixed at preparation, so the preparation line says it. -->
-	<ResolvingCard {plan} {players} error={resError}>
+	<ResolvingCard {plan} {players} error={line.text}>
 		{#snippet against()}for <PlayerName {players} id={plan.target_player_id} />'s <AssetName
 				{assets}
 				id={plan.target_asset_id}
@@ -60,13 +67,13 @@
 			<Buffet tabs={EC_BUFFET_TABS} />
 		{/if}
 		{#if scene.ftAccepted == null && !rollActive}
-			<FairTrade {ctx} {plan} {scene} bind:error={resError} />
+			<FairTrade {ctx} {plan} {scene} bind:error={line.text} />
 		{:else if rollActive && !scene.choicesDone}
 			<RollStakes {ctx} {plan} {scene} />
 		{:else if rollOutcome != null && !scene.choicesDone}
-			<PickChoice {ctx} {plan} {scene} outcome={rollOutcome} bind:error={resError} />
+			<PickChoice {ctx} {plan} {scene} outcome={rollOutcome} bind:error={line.text} />
 		{:else if scene.choicesDone || (rollOutcome == null && scene.ftAccepted === true)}
-			<AfterChoices {ctx} {plan} {scene} bind:error={resError} />
+			<AfterChoices {ctx} {plan} {scene} bind:error={line.text} />
 		{/if}
 	</ResolvingCard>
 {/if}

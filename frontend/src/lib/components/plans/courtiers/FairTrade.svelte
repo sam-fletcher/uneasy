@@ -44,6 +44,8 @@
 	// The peer picked for the offer, so the line under its button can say whose main character it is.
 	const offeredPeer = $derived(ftOfferedAssetID == null ? null : assets.find((a) => a.id === ftOfferedAssetID));
 
+	// A refused answer (the offer changed, a peer moved) makes the table page load again
+	// (#lib/api/casting), so it shows the table as it now is.
 	async function onFTOffer(p: Plan) {
 		if (!ftOfferedAssetID || ftOfferBusy) return;
 		ftOfferBusy = true;
@@ -67,8 +69,6 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not accept fair trade.';
-			// A refused answer (the offer changed, a peer moved) shows the table as it now is.
-			onPlansChanged();
 		} finally {
 			ftDecideBusy = false;
 		}
@@ -84,7 +84,6 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not decline fair trade.';
-			onPlansChanged();
 		} finally {
 			ftDecideBusy = false;
 		}

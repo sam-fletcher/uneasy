@@ -27,6 +27,7 @@
 		type Asset,
 		type DiceRoll,
 		type ReAimOption,
+		ApiError,
 	} from '#lib/api/index.js';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import PlayerChips from './PlayerChips.svelte';
@@ -125,11 +126,12 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not re-aim the plan.';
-			// Turned down: the pick is gone, or the plan is no longer paused.
-			if (isRefusal(e)) {
-				onPlansChanged();
-				loadOptions(plan.id);
-			}
+			// Turned down: the pick is gone, or the plan is no longer paused. The offers are this panel's own.
+			// The table page loads itself after most refusals (#lib/api/casting), but not after a 400, which
+			// this route answers for a pick that is no longer offered (reaimBadPickMsg): the lists the offers
+			// are drawn from may be stale.
+			if (isRefusal(e)) loadOptions(plan.id);
+			if (e instanceof ApiError && e.status === 400) onPlansChanged();
 		} finally {
 			busy = false;
 		}

@@ -42,6 +42,7 @@
 		type Account,
 	} from '#lib/api/index.js';
 	import { announceResync, createConnection, type LoadOutcome, type WSMessage } from '#lib/ws.js';
+	import { useWindowEvents } from '#lib/useWindowEvents.js';
 	import { clearConnection, publishConnection, setConnectionDown } from '#lib/connectionStatus.svelte.js';
 	import { readTableSnapshot, writeTableSnapshot, type TableSnapshot } from '#lib/pageCache.js';
 	import { provideSavedTextOwner, pruneSaved, type TableProgress } from '#lib/savedText.svelte.js';
@@ -1677,6 +1678,10 @@
 		assetNews.destroy();
 		motion.destroy();
 	});
+
+	// A call that can open a roll failed in a way that leaves this page perhaps behind (#lib/api/casting),
+	// and nothing may be coming to say what is true: load the table.
+	useWindowEvents(['cast_failed'], () => resync());
 
 	// ── Plan helpers ─────────────────────────────────────────────────────────
 	/** Re-fetches the plan list and tokens. Passed to MainEventView as

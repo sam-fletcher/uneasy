@@ -60,6 +60,7 @@
 		type PlayedDie,
 	} from './shared';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
 	let {
 		plan,
@@ -200,25 +201,29 @@
 	}
 
 	let pickedDeclaration = $state<'high' | 'low'>('high');
-	// A new bout starts from "Higher" again; last bout's call isn't the player's choice now.
+	// What was picked belongs to the bout it was picked in: the next starts from "Higher" with nothing
+	// picked, also when the page learns of it from a reload after a lost answer. The error line too
+	// (#lib/plans/stepLine).
+	const boutStep = $derived(`${plan.id}:${latestBout?.id}:${boutInProgress}`);
 	$effect(() => {
-		void latestBout?.id;
+		void boutStep;
 		pickedDeclaration = 'high';
+		pickedStakeID = null;
 	});
 	let boutBusy = $state(false);
-	let boutError = $state('');
+	const boutLine = new StepLine(() => boutStep);
 
 	async function submitDeclare() {
 		if (boutBusy || pickedStakeID == null) return;
 		boutBusy = true;
-		boutError = '';
+		boutLine.text = '';
 		try {
 			await boutDeclare(plan.id, pickedStakeID, pickedDeclaration);
 			pickedStakeID = null;
 			onPlansChanged();
 			await onRefresh();
 		} catch (e) {
-			boutError = e instanceof Error ? e.message : 'Could not declare bout.';
+			boutLine.text = e instanceof Error ? e.message : 'Could not declare bout.';
 		} finally {
 			boutBusy = false;
 		}
@@ -226,14 +231,14 @@
 	async function submitRespond() {
 		if (boutBusy || pickedStakeID == null) return;
 		boutBusy = true;
-		boutError = '';
+		boutLine.text = '';
 		try {
 			await boutRespond(plan.id, pickedStakeID);
 			pickedStakeID = null;
 			onPlansChanged();
 			await onRefresh();
 		} catch (e) {
-			boutError = e instanceof Error ? e.message : 'Could not respond.';
+			boutLine.text = e instanceof Error ? e.message : 'Could not respond.';
 		} finally {
 			boutBusy = false;
 		}
@@ -353,7 +358,7 @@
 					<Chip selected={pickedDeclaration === 'low'} onclick={() => (pickedDeclaration = 'low')}>Lower</Chip>
 				</div>
 			{/if}
-			{#if boutError}<ErrorText message={boutError} variant="panel" />{/if}
+			{#if boutLine.text}<ErrorText message={boutLine.text} variant="panel" />{/if}
 			<button
 				class="action-btn primary"
 				onclick={boutInProgress ? submitRespond : submitDeclare}
