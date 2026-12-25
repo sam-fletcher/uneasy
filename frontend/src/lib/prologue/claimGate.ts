@@ -14,7 +14,7 @@
 import type { StepHeading } from '#lib/stepHeading.js';
 
 export interface ClaimGateInput {
-	/** The step is one that has a copy (choosing, ordering, a declare with nothing to place). */
+	/** The step is one that has a copy (choosing; the closing has none). */
 	copyStep: boolean;
 	/** The viewer's claim modal is open: the POST is in flight, or the viewer is still filling it in. */
 	claimOpen: boolean;

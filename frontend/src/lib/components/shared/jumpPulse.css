@@ -2,12 +2,9 @@
    app has just scrolled the reader to, fading to nothing. Import as a side
    effect wherever a component adds `.jump-pulse` to an element.
 
-   Two callers, one object: ChatPanel's Public-Record jump, and the Prologue's
-   jump to a ranking row (PrologueView). Both are the same
-   sentence — "the thing you asked for is *here*" — so they get the same flash
-   rather than two near-identical keyframes.
+   One caller: ChatPanel's Public-Record jump.
 
-   Global (not scoped to a component) because both callers apply the class
+   Global (not scoped to a component) because the caller applies the class
    imperatively via classList after a scroll, which Svelte's style scoping
    cannot see.
 

@@ -8,7 +8,7 @@
 // What the sheet shows is frozen. `shown` is a copy of the table taken when the sheet opens (and
 // again after a refusal); everything the sheet says about a card, and the outcomes it sends with the
 // claim, read the copy, never the live props. A live sheet reshuffled suggestions under the player,
-// and a row that turned from a make into ANY while its name was being typed would skip a choice the
+// and a row that turned from a make into a slot with no asset while its name was being typed would skip a choice the
 // player was making, so a change on the table is announced by the server's refusal (409) instead.
 //
 // The props reach this class through `inputs`, an object of getters the component builds, so each
@@ -220,14 +220,14 @@ export class ClaimSheet {
 		// A card step is titled by the asset TYPE it makes ("Your new holding") and chipped with the
 		// track CODE it feeds ("POW") — the markup renders the chip in front of the title.
 		//
-		// Three titles, not two (Round 3, decision 7), and ANY has its own. A card another player holds
+		// Three titles, not two (Round 3, decision 7), and a slot with no asset has its own. A card another player holds
 		// used to read "Your new holding", which was wrong twice: the asset isn't new — you're
 		// transferring one that already carries someone else's name and marginalia — and the string was
 		// byte-identical to a MAKE step's, so on a two-card tile the ledger's two most different rows
 		// wore the same label. "dave's holding" is true, and a name where the other rows say "Your new"
 		// makes the two kinds of row tell apart at a glance. A slot that makes and takes nothing names
-		// no asset, so its title says what happens to the asset: "Nothing to take". The ANY is left to
-		// the code column, where ranks are shown (owner, 2026-12-10).
+		// no asset, so its title says what happens to the asset: "Nothing to take". What it scores is
+		// left to the code column, which reads ALL (owner, 2026-12-10).
 		this.steps = $derived(
 			deriveClaimSteps({
 				assetTitle: this.#assetTitle(),
@@ -339,7 +339,7 @@ export class ClaimSheet {
 		});
 	}
 
-	/** What the claim would do with this card, as the sheet shows it: make, take or ANY. */
+	/** What the claim would do with this card, as the sheet shows it: make, take or no asset. */
 	outcomeOf(slot: { suit: string; value: string }): SlotOutcome {
 		return slotOutcome(
 			this.shown.cards.find((c) => c.card_suit === slot.suit && c.card_value === slot.value),
@@ -359,7 +359,7 @@ export class ClaimSheet {
 	}
 
 	/** Whose asset a take step takes: the holder of the card, when the slot is a take and the
-	 *  holder is on the roster; null for a make, ANY, or a holder not found. Titles a take step
+	 *  holder is on the roster; null for a make, a slot with no asset, or a holder not found. Titles a take step
 	 *  (Round 3, decision 7). The one place the title's holder is decided: the string title
 	 *  (`steps`, also used in "Still need: …") and the markup that draws the name in colour both
 	 *  read it. */

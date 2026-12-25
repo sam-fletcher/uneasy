@@ -14,8 +14,8 @@ import type {
 import { MAX_MARGINALIA } from './marginaliaCap';
 
 export type CardSuit = 'C' | 'D' | 'S' | 'H';
-/** The three ranked tracks' suits. Hearts are wild and rank nothing on their
- *  own — they're declared as a suit during the hearts step instead. */
+/** The three ranked tracks' suits. A heart is a peer, and feeds none of them by
+ *  itself: whoever gains it picks its track on the claim sheet. */
 export type TrackSuit = 'C' | 'D' | 'S';
 
 const TRACK_SUITS: TrackSuit[] = ['C', 'D', 'S'];
@@ -68,9 +68,7 @@ export function trackLabel(suit: string): string {
  *
  * The heart gets a code rather than a glyph: it is categorically different (a
  * track you haven't picked yet, not a track), but a picture for the fourth
- * member of a set of words breaks the set and forces a legend. It earns a
- * *treatment* instead — the dashed border in shared/trackCode.css, borrowing
- * the old difficulty meter's dashed-means-not-yet idiom.
+ * member of a set of words breaks the set and forces a legend.
  *
  * That code is 'ANY' (Round 3, decision 1). POW/KNO/EST are the first syllable
  * of the track's own name, which is why they need no legend — the reader
@@ -84,8 +82,7 @@ export function trackLabel(suit: string): string {
  * wears on screen. Three layers, on purpose: the API says heart (storage), the
  * code says wild, the screen says ANY. So SheetTrackProfile.wild and friends keep
  * their names. (There was a dashed `.track-code.wild` box until the Round 8
- * redesign made codes plain text: the word ANY says it, and the dash survives
- * only on the board's marks for ANY, which have no word.)
+ * redesign made codes plain text: the word ANY says it.)
  */
 export function trackCode(suit: string): string {
 	return SUIT_MEANINGS.find((m) => m.suit === suit)?.code ?? '';
@@ -95,12 +92,10 @@ export function trackCode(suit: string): string {
  * The same three-letter code, addressed by track rather than by suit
  * ('power' → 'POW').
  *
- * Everything that draws a code during the *choosing* view holds a card, and a
- * card knows its suit — hence `trackCode`. The declare step is the other way
- * round: it holds a track (the step the server is on, or the track a spent ANY
- * card was locked into) and needs the code for it. Reading it back out of
- * SUIT_MEANINGS rather than typing 'POW' keeps the rename property Round 3
- * bought — one row moves the whole UI.
+ * The tiles and the claim sheet hold a card, and a card knows its suit, hence
+ * `trackCode`. <RankChip> holds a track and needs the code for it. Reading it
+ * back out of SUIT_MEANINGS rather than typing 'POW' keeps the rename property
+ * Round 3 bought — one row moves the whole UI.
  */
 export function codeForTrack(track: PrologueTrack): string {
 	return SUIT_MEANINGS.find((m) => m.track?.toLowerCase() === track)?.code ?? '';
@@ -138,8 +133,8 @@ export function assetTypeFor(suit: string): Asset['asset_type'] {
  * holds it, i.e. claiming that half of the tile makes a new asset.
  *
  * Companion to cardHoldStates, which answers what a card *means for the
- * viewer*; this answers *whose* it is, which is what the take chip's corner
- * dot needs to take a colour (playerColorByID). Two questions, deliberately
+ * viewer*; this answers *whose* it is, which is what a take slot needs to draw
+ * the holder's shape. Two questions, deliberately
  * two maps — widening the state map's values would drag its tests along for a
  * fact only the chip wants.
  */
@@ -224,13 +219,13 @@ export function sheetTrackProfile(sheet: PrologueSheet): SheetTrackProfile {
  *   make — nobody holds the card, so claiming makes its asset
  *   take — another player holds it and it has not moved this round, so claiming takes it
  *   any  — anything else: the card was made or moved this round, or the viewer already
- *          holds it. ANY is gained with no asset, and it can't be taken
+ *          holds it. No asset is gained and nothing can be taken: it scores on every track
  *
  * Mirrored in game/prologue_slots.go; both read game/testdata/slot_outcome_cases.json.
  *
- * "ANY" here is the slot's outcome. The code already calls a *heart* card an "ANY"
- * (a peer's code on the board); that is a different thing, so the identifiers here say
- * "slot" or "outcome" wherever both could be meant.
+ * The outcome is named 'any' from when such a slot read ANY; on screen it reads ALL.
+ * ANY is now a *heart* card's code (a peer's), a different thing, so the identifiers here
+ * say "slot" or "outcome" wherever both could be meant.
  */
 export type SlotOutcome = 'make' | 'take' | 'any';
 
@@ -274,9 +269,9 @@ export function expectedOutcomes(
 	}));
 }
 
-/** The word ANY. A slot with no asset used to wear it, and now wears ALL_CODE; it stays on a heart's
- *  slot (trackCode('H')), where the track is its holder's pick, and in the declare steps until the
- *  ranking item retires them. Its own constant so that changing one word never changes the other. */
+/** The word ANY: a track its holder picks. It is on a heart's slot (trackCode('H')) and on the
+ *  board's line for another player's sealed peer. A slot with no asset used to wear it, and now wears
+ *  ALL_CODE. Its own constant so that changing one word never changes the other. */
 export const ANY_CODE = 'ANY';
 
 /** The word a slot with no asset wears in place of a track code: it scores on every track (owner,
