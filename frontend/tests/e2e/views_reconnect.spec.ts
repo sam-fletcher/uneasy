@@ -12,6 +12,18 @@ import {
 	advanceTo,
 	type WarGame,
 } from './helpers/make_war';
+import * as MD from './helpers/make_demands';
+import * as HF from './helpers/host_festivity';
+import {
+	addPeer,
+	cleanupDuelsAfterEach,
+	declare,
+	duelState,
+	openDuel,
+	seedDuel,
+	section,
+	selectStakes,
+} from './helpers/propose_duel';
 import { bringBack, cutSocket, failableReads, failNext, holdReads, openSockets, watchSockets } from './helpers/sockets';
 
 // A phone that slept through a move must show it once the socket is back, without a reload. The socket
@@ -22,12 +34,16 @@ import { bringBack, cutSocket, failableReads, failNext, holdReads, openSockets, 
 
 const track = cleanupGameAfterEach();
 closeContextsAfterEach();
+MD.cleanupAfterEach();
+HF.closeContextsAfterEach();
+cleanupDuelsAfterEach();
 
 /** A page whose socket the spec can cut: the clock is installed first, so the backoff costs no real time. */
-async function sleeper(ctx: BrowserContext, gameID: number): Promise<Page> {
+async function sleeper(ctx: BrowserContext, gameID: number, prepare?: (page: Page) => Promise<unknown>): Promise<Page> {
 	const page = await ctx.newPage();
 	await page.clock.install();
 	await watchSockets(page);
+	await prepare?.(page);
 	await visitTable(page, gameID);
 	await expect.poll(() => openSockets(page)).toBe(1);
 	return page;
@@ -537,4 +553,130 @@ test('a failed resync read does not discard the row read that answers after it',
 	held.arm(false);
 	held.release();
 	await expect(band).toHaveCount(0, { timeout: 15_000 }); // the ended war goes with the late answer
+});
+
+// ── Also current without a listener of their own ─────────────────────────────
+// Each reads or draws again because of what a resync reassigns. A change to what one of them keys on would
+// lose that without a word. The Liaise marks' spec is beside its setup, in clandestinely_liaise.spec.ts.
+
+/** carol's asset with a secret on it, which alice does not read yet. */
+async function vaultWithSecret(f: MD.MDFixture): Promise<number> {
+	const made = await MD.call(f.api.carol, 'post', `/api/dev/tables/${f.gameID}/assets`, {
+		asset_type: 'holding',
+		name: 'Carol Vault',
+		is_main_character: false,
+		marginalia: ['a quiet corner'],
+	});
+	const id: number = made.asset.id;
+	await MD.call(f.api.carol, 'post', `/api/assets/${id}/secrets`, { text: 'The vault key is under the third stair.' });
+	return id;
+}
+
+test("a grant made while the socket was down marks the asset in a stand-in's reveal list once it is back", async ({
+	browser,
+}) => {
+	const f = await MD.seedMD({ target: 'seek_answers' });
+	await MD.prepareDemand(f);
+	await MD.reachRow(f);
+	await MD.rollDemand(f, 'make');
+	await MD.draftWants(f, {
+		bob: ['perform_steps', 'keep_assets'],
+		alice: ['control_leverage', 'keep_or_change_target'],
+	});
+	await MD.completeDemand(f);
+	await MD.startTarget(f);
+	const vault = await vaultWithSecret(f);
+	const { roll } = await MD.call(f.api.alice, 'post', `/api/plans/${f.targetID}/seek-cast-roll`, {
+		research: 'By candlelight.',
+		learned: 'I read the ledgers.',
+	});
+	await MD.call(f.api.alice, 'post', `/api/rolls/${roll.id}/skip-vote`);
+	await MD.call(f.api.alice, 'post', '/api/dev/force-roll', { roll_id: roll.id, result: 2 });
+	await MD.call(f.api.bob, 'post', `/api/plans/${f.targetID}/make-choice`, {
+		result: 'make',
+		choices: ['reveal_secret', 'reveal_secret'],
+	});
+
+	const bobCtx = await playerContext(browser, 'bob');
+	const bob = await sleeper(bobCtx, f.gameID);
+	const card = bob.locator('.card', { hasText: 'Carol Vault' });
+	const mark = 'alice already reads every secret here';
+	await card.getByRole('checkbox').click();
+	await expect(card).not.toContainText(mark);
+
+	await cutSocket(bob);
+	// The vault is taken to alice and back, as a plan's take would: alice now reads its secret.
+	for (const to of [f.ids.alice, f.ids.carol]) {
+		await MD.call(f.api.carol, 'post', '/api/dev/take-asset', { asset_id: vault, player_id: to });
+	}
+	await expect(card).not.toContainText(mark);
+
+	await bringBack(bob);
+	await expect(card).toContainText(mark, { timeout: 15_000 });
+	await expect(card.getByRole('checkbox'), 'the pick is left alone').toBeChecked();
+	await bobCtx.close();
+});
+
+test('a bout declared while the socket was down is in front of the responder once it is back', async ({ browser }) => {
+	const g = await seedDuel(browser, { viewport: PHONE });
+	const aIDs = [await addPeer(g, 'alice', 'Alice Peer 1')];
+	const bIDs = [await addPeer(g, 'bob', 'Bob Peer 1')];
+	await openDuel(g);
+	expect((await selectStakes(g, 'alice', aIDs)).ok()).toBeTruthy();
+	expect((await selectStakes(g, 'bob', bIDs)).ok()).toBeTruthy();
+	const bob = await sleeper(g.ctx.bob, g.gameID);
+	const bout = section(bob, 'Bout');
+	await expect(bout.locator('.stake-line')).toHaveCount(2, { timeout: 10_000 });
+	const call = bout.getByText('alice calls lower with Alice Peer 1.');
+
+	await cutSocket(bob);
+	const [stake] = (await duelState(g, 'alice')).stakes.filter((s) => s.player_id === g.ids.alice);
+	expect((await declare(g, 'alice', stake.id, 'low')).ok()).toBeTruthy();
+	await expect(call).toHaveCount(0); // nothing could reach him
+
+	await bringBack(bob);
+	await expect(call).toBeVisible({ timeout: 15_000 });
+});
+
+test("a guest's opt-out made while the socket was down is on the host's scorecard once it is back", async ({
+	browser,
+}) => {
+	const g = await HF.seedHFGame(browser);
+	track(g.gameID);
+	const planID = await HF.startFestivity(g);
+	const alice = await sleeper(g.ctx.alice, g.gameID);
+	const carol = HF.scoreRow(alice, 'carol');
+	await expect(carol).toBeVisible({ timeout: 10_000 });
+	await expect(carol).not.toContainText('Kept to themselves');
+
+	await cutSocket(alice);
+	await HF.optOut(g, 'carol', planID);
+	await expect(carol).not.toContainText('Kept to themselves');
+
+	await bringBack(alice);
+	await expect(carol).toContainText('Kept to themselves', { timeout: 15_000 });
+});
+
+test('a war that fell through while the socket was down shows as attempted on the preparer’s rows once it is back', async ({
+	browser,
+}) => {
+	const g = await seedWarGame(browser, PHONE);
+	track(g.gameID);
+	await advanceTo(g, 12); // late enough that a long delay runs past the end of the record
+	await runScene(g);
+	const alice = await sleeper(g.ctx.alice, g.gameID);
+	const war = alice.getByRole('button', { name: /^Make War/ });
+	await expect(war).toBeVisible({ timeout: 10_000 });
+	await expect(war).not.toContainText('Attempted');
+
+	// Declared and voted past row 13 with her phone asleep: the plan is cancelled, the turn stays hers, and
+	// the row is where it was. Current two ways today, and red only with both gone: the plans are in the reload
+	// key (lib/planEligibility), and the resync reassigns props that PlanPanel's effects read.
+	await cutSocket(alice);
+	await declareWar(g);
+	await revealFaces(g, { alice: 6, bob: 6 });
+	await expect(war).not.toContainText('Attempted');
+
+	await bringBack(alice);
+	await expect(war).toContainText('Attempted', { timeout: 15_000 });
 });

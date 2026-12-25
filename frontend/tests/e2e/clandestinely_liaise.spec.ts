@@ -2,6 +2,7 @@ import { test, expect, request as pwRequest, type BrowserContext, type Locator, 
 import { cleanupGameAfterEach, expectWaitingOn, stepHeading, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import { expectFadeSound } from './helpers/fadeAudit';
+import { bringBack, cutSocket, openSockets, watchSockets } from './helpers/sockets';
 import * as H from './helpers/make_demands';
 import {
 	NOTES,
@@ -842,8 +843,15 @@ test("perform_steps: the stand-in's look picker lists every asset with a secret 
 	const vault = await holding('Carol Vault', 'The vault key is under the third stair.');
 	await aliceLearns(ledger);
 
+	const cellar = await holding('Carol Cellar', 'The third barrel holds only water.');
+
 	await post(g, 'bob', url('advance-liaise'), {}, 200);
-	const { bob } = await openAll(g);
+	// bob's phone is one whose socket the spec can cut (helpers/sockets.ts).
+	const bob = await g.ctx.bob.newPage();
+	await bob.clock.install();
+	await watchSockets(bob);
+	await visitTable(bob, g.gameID);
+	await expect.poll(() => openSockets(bob)).toBe(1);
 	await post(g, 'carol', url('keep-secret'), { asset_id: carolPeer, text: BOB_SECRET }, 200);
 	await keepSecretInPanel(bob, 'Alice Confidant', ALICE_SECRET);
 	const share = await chooseShare(bob, "Look at partner's secrets");
@@ -860,8 +868,18 @@ test("perform_steps: the stand-in's look picker lists every asset with a secret 
 	await aliceLearns(vault);
 	await expect(vaultCard).toContainText(mark);
 
-	// A marked asset stays pickable: the pick goes through, and the look is alice's.
+	// A grant made while bob's phone was away marks its asset once it is back, and leaves the pick alone.
+	const cellarCard = share.locator('.card', { hasText: 'Carol Cellar' });
+	await expect(cellarCard).not.toContainText(mark);
 	await ledgerCard.getByRole('checkbox').click();
+	await cutSocket(bob);
+	await aliceLearns(cellar);
+	await expect(cellarCard).not.toContainText(mark);
+	await bringBack(bob);
+	await expect(cellarCard).toContainText(mark, { timeout: 15_000 });
+	await expect(ledgerCard.getByRole('checkbox')).toBeChecked();
+
+	// A marked asset stays pickable: the pick goes through, and the look is alice's.
 	await expect(share.getByRole('button', { name: 'Submit share choice' })).toBeEnabled();
 	await submitShare(share);
 	await expect
