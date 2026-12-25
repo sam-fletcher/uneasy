@@ -71,6 +71,24 @@ func (g backfillGame) rumor(planID, source any) int64 {
 		VALUES ($1, 'A rumor', $2, $3)`, g.tg.Game.ID, planID, source)
 }
 
+// truth is a declared truth (no question) or a truthful answer, with the author
+// the server before 090 had for it.
+func (g backfillGame) truth(planID int64, question any, author int) int64 {
+	g.t.Helper()
+	return g.insert(`INSERT INTO truths (game_id, origin_plan_id, question, text, author_id, rev)
+		VALUES ($1, $2, $3, 'A truth', $4, nextval('laws_rumors_rev_seq'))`,
+		g.tg.Game.ID, planID, question, g.player(author))
+}
+
+// edited is the line the server before 090 posted for an edit of a law or rumor.
+func (g backfillGame) edited(kind string, id int64, editor int) {
+	g.t.Helper()
+	g.exec(`INSERT INTO scene_posts (game_id, body, system_code, system_data)
+		VALUES ($1, 'edited', $2 || '.edited',
+			jsonb_build_object($2 || '_id', $3::bigint, 'editor_id', $4::bigint))`,
+		g.tg.Game.ID, kind, id, g.player(editor))
+}
+
 func (g backfillGame) typers(table, columns string, id int64) []*int64 {
 	g.t.Helper()
 	out := make([]*int64, 2)
@@ -164,6 +182,36 @@ func TestMigration090_Backfill(t *testing.T) {
 	g.demand(hosted)
 	rumor("a festivity under a demand: a stand-in types the host's", g.rumor(hosted, g.player(0)), nobody)
 
+	// Rewritten since, under the old rule: only what the editor typed stays theirs.
+	bySignatory := g.law(decree(made), 1)
+	g.edited("law", bySignatory, 1)
+	law("a decree its signatory has since edited", bySignatory, nobody, 1)
+	byPreparer := g.law(decree(made), 1)
+	g.edited("law", byPreparer, 0)
+	law("a decree its preparer has since edited", byPreparer, 0, nobody)
+	rewritten := g.rumor(sr(`{}`), g.player(2))
+	g.edited("rumor", rewritten, 0)
+	rumor("a rumor its preparer rewrote over its source", rewritten, nobody)
+	ownEdit := g.rumor(sr(`{}`), g.player(2))
+	g.edited("rumor", ownEdit, 2)
+	rumor("a rumor its own source edited", ownEdit, 2)
+
+	// Truths.
+	var truths []rumorCase
+	truth := func(name string, id int64, author int) { truths = append(truths, rumorCase{name, id, author}) }
+	seek := func(row int16) int64 { return g.plan(model.PlanSeekAnswers, row, `{}`) }
+	truth("a declared truth", g.truth(seek(3), nil, 0), 0)
+	sought := seek(3)
+	g.demand(sought)
+	truth("a declared truth under a demand", g.truth(sought, nil, 0), nobody)
+	truth("a truthful answer under a demand", g.truth(sought, "Why?", 2), 2)
+	past := seek(2)
+	g.demand(past)
+	truth("a declared truth under a demand, on a past row", g.truth(past, nil, 0), 0)
+	society := g.plan(model.PlanSpreadPropaganda, 3, `{}`)
+	g.demand(society)
+	truth("a change to society under a demand", g.truth(society, nil, 1), 1)
+
 	// Row 1 still, in the other game: what the Prologue wrote.
 	prologueLaw := first.law(nil, 2)
 	prologueRumor := first.rumor(nil, first.player(1))
@@ -183,6 +231,9 @@ func TestMigration090_Backfill(t *testing.T) {
 	}
 	for _, c := range rumors {
 		assert.Equalf(t, []*int64{seat(g, c.author)}, g.typers("rumors", "author_id", c.id), "rumor: %s", c.name)
+	}
+	for _, c := range truths {
+		assert.Equalf(t, []*int64{seat(g, c.author)}, g.typers("truths", "author_id", c.id), "truth: %s", c.name)
 	}
 	assert.Equal(t, []*int64{seat(first, 2), seat(first, 2)},
 		first.typers("laws", "text_author_id, addendum_author_id", prologueLaw), "a Prologue law on row 1")

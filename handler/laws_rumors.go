@@ -126,7 +126,7 @@ func UpdateLaw(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 
 		var updated dbgen.Law
 		err = s.InTx(ctx, func(q *dbgen.Queries) error {
-			updated, err = editLaw(ctx, q, law.GameID, lawID, player.ID, sent)
+			updated, err = editLaw(ctx, q, law, player.ID, sent)
 			return err
 		})
 		if err != nil {
@@ -187,17 +187,15 @@ func decodeLawEdit(w http.ResponseWriter, r *http.Request) (lawEdit, bool) {
 	return body, true
 }
 
-// editLaw is the save, in its transaction. The locks, in order: the game's row
-// (holdGameOpen, which holds off the row advance), then the law's, so the two
-// typers of one law run one after the other; then the marker.
-func editLaw(ctx context.Context, q *dbgen.Queries, gameID, lawID, playerID int64, sent lawEdit) (dbgen.Law, error) {
+// editLaw is the save, in its transaction: the game's row (holdGameOpen, which
+// holds off the row advance), who may edit, the write, and the editor's marker.
+// A law's two typers need no lock between them: each save writes only the parts
+// its player may edit, so neither can undo the other's words.
+func editLaw(ctx context.Context, q *dbgen.Queries, law dbgen.Law, playerID int64, sent lawEdit) (dbgen.Law, error) {
 	var none dbgen.Law
+	gameID, lawID := law.GameID, law.ID
 	if err := holdGameOpen(ctx, q, gameID, onceEnded); err != nil {
 		return none, err
-	}
-	law, err := q.LockLaw(ctx, lawID)
-	if err != nil {
-		return none, failedErr(ctx, "could not lock the law", err)
 	}
 	may, err := entryRights(ctx, q, "law", lawID, playerID, partLawText, partLawAddendum)
 	if err != nil {

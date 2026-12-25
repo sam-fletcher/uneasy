@@ -6,13 +6,15 @@
 -- A law has two typers, each for their own part: the decree's text is the
 -- preparer's (nobody's after a mar, when the council may have amended it) and
 -- the addendum is whoever placed it. A Prologue law's one typer has both. A
--- truth has carried author_id since migration 083. NULL means nobody.
+-- truth has carried author_id since migration 083, which the backfill below
+-- corrects. NULL means nobody.
 --
 -- None of these columns is ever serialized (sqlc.yaml): a rumor with a hidden
 -- source would name its writer.
 --
 -- One-way door: the down migration drops the columns, and who typed what cannot
--- be worked out again for rows written since.
+-- be worked out again for rows written since. The truth authors cleared below
+-- stay cleared.
 ALTER TABLE laws
   -- squawk-ignore adding-foreign-key-constraint -- the new column is all NULL and the table small
   ADD COLUMN text_author_id     BIGINT REFERENCES players(id) ON DELETE SET NULL,
@@ -117,6 +119,39 @@ FROM (
 ) s
 WHERE s.id = r.origin_plan_id AND s.sr IS NOT NULL AND r.source_player_id IS NULL
   AND r.id IN (SELECT entry_id FROM record_edit_rights WHERE part = 'rumor');
+
+-- Truths. Migration 083 credited every declared truth to the preparer, "even
+-- where a stand-in did" type it, so under a demand that author proves nothing.
+UPDATE truths t
+SET author_id = NULL
+FROM plans p
+WHERE p.id = t.origin_plan_id AND p.plan_type = 'seek_answers' AND t.question IS NULL
+  AND p.id IN (SELECT plan_id FROM pg_temp.demanded_plans)
+  AND t.id IN (SELECT entry_id FROM record_edit_rights WHERE part = 'truth');
+
+-- Words another player has since rewritten, as the old rule allowed, are no
+-- longer their typer's. Each such edit posted a line naming its editor.
+UPDATE laws l SET text_author_id = NULL
+WHERE EXISTS (
+  SELECT 1 FROM scene_posts e
+  WHERE e.game_id = l.game_id AND e.system_code = 'law.edited'
+    AND e.system_data ->> 'law_id' = l.id::text
+    AND e.system_data ->> 'editor_id' <> l.text_author_id::text
+);
+UPDATE laws l SET addendum_author_id = NULL
+WHERE EXISTS (
+  SELECT 1 FROM scene_posts e
+  WHERE e.game_id = l.game_id AND e.system_code = 'law.edited'
+    AND e.system_data ->> 'law_id' = l.id::text
+    AND e.system_data ->> 'editor_id' <> l.addendum_author_id::text
+);
+UPDATE rumors r SET author_id = NULL
+WHERE EXISTS (
+  SELECT 1 FROM scene_posts e
+  WHERE e.game_id = r.game_id AND e.system_code = 'rumor.edited'
+    AND e.system_data ->> 'rumor_id' = r.id::text
+    AND e.system_data ->> 'editor_id' <> r.author_id::text
+);
 
 -- squawk-ignore ban-drop-view -- a temporary view this migration made; no client reads it
 DROP VIEW pg_temp.demanded_plans;

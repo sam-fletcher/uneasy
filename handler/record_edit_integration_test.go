@@ -611,6 +611,28 @@ func TestRecordEdit_NothingNamesWhoTypedAnEntry(t *testing.T) {
 	assert.JSONEq(t, fmt.Sprintf(`{"rumor_id":%d}`, rumor.ID), string(data))
 }
 
+// At a festivity a Make Demands stand-in types the host's rumor, and the record
+// gives the host as its source. The line names nobody, the host included.
+func TestRecordEdit_AStandInsEditOfTheHostsRumorNamesNobody(t *testing.T) {
+	h := newPlanLifecycle(t, 2)
+	host, standIn := h.tg.Players[0].ID, h.tg.Players[1].ID
+	plan := recordPlan(h, 0, model.PlanHostFestivity)
+	rumor, err := h.q.CreateRumor(context.Background(), dbgen.CreateRumorParams{
+		GameID: h.tg.Game.ID, Text: "The host waters the wine.", OriginPlanID: &plan.ID,
+		SourcePlayerID: &host, AuthorID: &standIn,
+	})
+	require.NoError(t, err)
+	code, body := patchEntry(h, 1, "rumors", rumor.ID, `{"text":"Edited."}`)
+	require.Equalf(t, http.StatusOK, code, "%v", body)
+	var line string
+	var data []byte
+	require.NoError(t, h.pool.QueryRow(context.Background(),
+		`SELECT body, system_data FROM scene_posts WHERE game_id = $1 AND system_code = 'rumor.edited'`,
+		h.tg.Game.ID).Scan(&line, &data))
+	assert.Equal(t, "A rumor was edited to "+curlyQuote("Edited."), line)
+	assert.JSONEq(t, fmt.Sprintf(`{"rumor_id":%d}`, rumor.ID), string(data))
+}
+
 // A rumor's public source is already on the record, so the line may name them.
 func TestRecordEdit_ARumorsPublicSourceIsNamed(t *testing.T) {
 	h := newPlanLifecycle(t, 2)

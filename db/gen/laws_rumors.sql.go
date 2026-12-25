@@ -644,32 +644,6 @@ func (q *Queries) ListTruths(ctx context.Context, gameID int64) ([]Truth, error)
 	return items, nil
 }
 
-const lockLaw = `-- name: LockLaw :one
-SELECT id, game_id, text, addendum, origin_plan_id, signatory_id, created_at, is_active, display_order, rev, text_author_id, addendum_author_id FROM laws WHERE id = $1 FOR NO KEY UPDATE
-`
-
-// The law under its row lock, so two edits of one law (its two parts have two
-// typers) run one after the other. After holdGameOpen's lock on the game.
-func (q *Queries) LockLaw(ctx context.Context, id int64) (Law, error) {
-	row := q.db.QueryRow(ctx, lockLaw, id)
-	var i Law
-	err := row.Scan(
-		&i.ID,
-		&i.GameID,
-		&i.Text,
-		&i.Addendum,
-		&i.OriginPlanID,
-		&i.SignatoryID,
-		&i.CreatedAt,
-		&i.IsActive,
-		&i.DisplayOrder,
-		&i.Rev,
-		&i.TextAuthorID,
-		&i.AddendumAuthorID,
-	)
-	return i, err
-}
-
 const markLawsSeen = `-- name: MarkLawsSeen :one
 INSERT INTO player_laws_rumors_seen (player_id, laws_seen_rev)
 VALUES (

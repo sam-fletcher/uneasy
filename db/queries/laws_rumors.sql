@@ -62,11 +62,6 @@ RETURNING *;
 SELECT * FROM laws WHERE game_id = $1 AND is_active = TRUE
 ORDER BY display_order ASC, created_at ASC;
 
--- name: LockLaw :one
--- The law under its row lock, so two edits of one law (its two parts have two
--- typers) run one after the other. After holdGameOpen's lock on the game.
-SELECT * FROM laws WHERE id = $1 FOR NO KEY UPDATE;
-
 -- name: UpdateLawText :one
 -- Writes the parts named (text when not NULL, the addendum when set_addendum) and
 -- only if the editor may write each of them now: record_edit_rights, so an edit
