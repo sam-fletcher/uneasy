@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import type { Game, Plan, Player, RowState, RowStateKind, Scene } from '#lib/api/index.js';
+import { SAVED_OWNER_KEY, savedKey, writeSaved } from '#lib/savedText.svelte.js';
 import MainEventView from './MainEventView.svelte';
 
 /*
@@ -36,10 +37,13 @@ function view(
 	currentPlayerID: number | null = 2,
 	plans: Plan[] = [],
 	activeScene: Scene | null = null,
+	gameNow: Game = game,
+	context?: Map<symbol, unknown>,
 ): string {
 	const { body } = render(MainEventView, {
+		context,
 		props: {
-			game,
+			game: gameNow,
 			players,
 			rankings: [],
 			assets: [],
@@ -158,5 +162,35 @@ describe('the open step always has a heading', () => {
 	it('draws none when the game waits on no one (a beat the server ends itself)', () => {
 		expect(headings(view({ kind: 'finale_row_complete' }))).toEqual([]);
 		expect(headings(view(null))).toEqual([]);
+	});
+});
+
+// The page can hold row 0 in the Main Event until its opening load lands (no `row.advanced` announces
+// row 1), and the server is at row 1 or later from the first moment. The scene form's saved words and
+// opening-scene wording must not change when the 1 arrives (lib/turnDraft.ts, sceneFormRow). Its turn
+// is pinned beside that function's tests.
+describe('the scene form before row 1 has reached the page', () => {
+	const form = (current_row: number, context?: Map<symbol, unknown>) =>
+		view(state('scene_setting'), 1, [], null, { ...game, current_row }, context);
+
+	it('is row 1’s form already, with no time chips', () => {
+		expect(form(2)).toContain('Moments later');
+		expect(form(1)).not.toContain('Moments later');
+		expect(form(0)).not.toContain('Moments later');
+	});
+
+	it('files what is typed under row 1', () => {
+		const stored = new Map<string, string>();
+		vi.stubGlobal('window', {
+			addEventListener: () => {},
+			removeEventListener: () => {},
+			localStorage: {
+				getItem: (k: string) => stored.get(k) ?? null,
+				setItem: (k: string, v: string) => stored.set(k, v),
+			},
+		});
+		const alice = { gameID: 1, playerID: 1 };
+		writeSaved(savedKey(alice, 'row:1:scene:location'), 'The Orangery');
+		expect(form(0, new Map([[SAVED_OWNER_KEY, () => alice]]))).toContain('value="The Orangery"');
 	});
 });

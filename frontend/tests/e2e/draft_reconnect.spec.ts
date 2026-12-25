@@ -7,7 +7,9 @@ import { bringBack, cutSocket, holdReads, openSockets, watchSockets } from './he
 // What a watcher sees of the focus player's half-filled form is a broadcast draft, which the server
 // keeps no copy of (lib/turnDraft.ts). A phone that slept through a turn change still holds the last
 // draft it heard, and must not draw it on the next turn. Each case cuts carol's socket for real
-// (helpers/sockets.ts) and makes the moves over the API while the phone is quiet.
+// (helpers/sockets.ts) and makes the moves over the API while the phone is quiet. The scene setup
+// form also holds state of its own (picks, an idea walk), which must belong to the turn it was mounted
+// for: its cases are at the foot.
 
 const track = cleanupGameAfterEach();
 closeContextsAfterEach();
@@ -225,4 +227,131 @@ test('a draft that arrives while the Main Event’s opening load is out is kept'
 	await expect(carol.getByLabel(PLACE)).toHaveValue('The Orangery');
 
 	await Promise.all(seats.map((c) => c.close()));
+});
+
+// The form's own state. Its ideas are asked for when it is mounted, and its picks live only in it, so
+// there is one form to each turn (lib/turnDraft.ts, sceneTurnKey). Row 3 is an open row, which the two
+// noted peers give more than one idea, so there is a reroll.
+
+const form = (page: Page) => page.locator('.scene-setup');
+const idea = (page: Page) => form(page).locator('.idea:not(.ghost)');
+const reroll = (page: Page) => form(page).getByRole('button', { name: 'Another scene idea' });
+const holding = (page: Page) => form(page).getByRole('checkbox').first();
+const days = (page: Page) => form(page).getByRole('button', { name: 'Days later' });
+
+const seated: import('@playwright/test').BrowserContext[] = [];
+test.afterEach(async () => {
+	for (const c of seated.splice(0)) await c.close().catch(() => {});
+});
+
+/** Three players at row 3, alice to set the scene, on a table with two noted peers. */
+async function openRow(browser: import('@playwright/test').Browser): Promise<WarGame> {
+	const { game_id: id } = await seedGame({ phase: 'main_event', players: ['alice', 'bob', 'carol'], current_row: 3 });
+	track(id);
+	const [alice, bob, carol] = await Promise.all(['alice', 'bob', 'carol'].map((n) => playerContext(browser, n)));
+	seated.push(alice, bob, carol);
+	for (const [name, note] of [
+		['Captain Vell', 'Owes the crown a ship.'],
+		['Brother Ansel', 'Speaks for the chapter house.'],
+	]) {
+		const res = await alice.request.post(`/api/dev/tables/${id}/assets`, {
+			data: { asset_type: 'peer', name, marginalia: [note] },
+		});
+		expect(res.ok(), `add ${name}: ${await res.text()}`).toBeTruthy();
+	}
+	// The ids, plan and reveal of a WarGame go unused: playTurn and pass need only the contexts.
+	return { gameID: id, ids: { alice: 0, bob: 0, carol: 0 }, ctx: { alice, bob, carol }, planID: 0, revealID: 0 };
+}
+
+async function sleeper(g: WarGame, who: Who) {
+	const page = await g.ctx[who].newPage();
+	await page.clock.install();
+	await watchSockets(page);
+	await page.addInitScript(() => {
+		const w = window as unknown as { __resyncs: number };
+		w.__resyncs = 0;
+		window.addEventListener('uneasy:table.resynced', () => w.__resyncs++);
+	});
+	const ideaReads = { n: 0 };
+	page.on('request', (r) => {
+		if (r.url().endsWith('/scene-ideas')) ideaReads.n++;
+	});
+	await visitTable(page, g.gameID);
+	await expect.poll(() => openSockets(page)).toBe(1);
+	return { page, ideaReads };
+}
+
+/** alice picks a holding and a time, on the idea her reroll lands on. Returns that idea. */
+async function alicePicks(page: Page) {
+	await expect(idea(page)).toContainText('Set a scene');
+	const first = await idea(page).innerText();
+	for (let i = 0; i < 20 && (await idea(page).innerText()) === first; i++) await reroll(page).click();
+	await holding(page).click();
+	await days(page).click();
+	await expect(holding(page)).toHaveAttribute('aria-checked', 'true');
+	await expect(days(page)).toHaveAttribute('aria-pressed', 'true');
+	const shown = await idea(page).innerText();
+	expect(shown).not.toBe(first);
+	return shown;
+}
+
+test('a phone that wakes from watching a scene setup to its own gets a scene idea and a reroll', async ({
+	browser,
+}) => {
+	const g = await openRow(browser);
+	const alice = await g.ctx.alice.newPage();
+	await visitTable(alice, g.gameID);
+	const carol = await sleeper(g, 'carol');
+	await aliceFillsInScene(alice, carol.page);
+
+	await bothSleep(alice, carol.page);
+	await playTurn(g, 'alice');
+	await pass(g, 'alice');
+	await playTurn(g, 'bob');
+	await pass(g, 'bob'); // carol is now setting her scene
+	carol.ideaReads.n = 0;
+	await wake(carol.page);
+
+	await expectHeading(carol.page, /Your\s+move/);
+	await expect(idea(carol.page)).toContainText('Set a scene');
+	await expect(reroll(carol.page)).toBeVisible();
+	await expect(reroll(carol.page)).not.toHaveAttribute('aria-disabled', 'true');
+	await expect(carol.page.getByLabel(PLACE)).toHaveValue('');
+	expect(carol.ideaReads.n, 'the ideas are asked for once on her turn').toBe(1);
+});
+
+test('the focus player’s picks and idea stay on a phone that wakes on the same turn', async ({ browser }) => {
+	const g = await openRow(browser);
+	const alice = await sleeper(g, 'alice');
+	const shown = await alicePicks(alice.page);
+	alice.ideaReads.n = 0;
+
+	await cutSocket(alice.page);
+	await wake(alice.page);
+
+	await expect(holding(alice.page)).toHaveAttribute('aria-checked', 'true');
+	await expect(days(alice.page)).toHaveAttribute('aria-pressed', 'true');
+	await expect(idea(alice.page)).toHaveText(shown.trim());
+	expect(alice.ideaReads.n, 'the walk is not fetched again').toBe(0);
+});
+
+test('a player who wakes on their own later scene setup starts it clean', async ({ browser }) => {
+	const g = await openRow(browser);
+	const alice = await sleeper(g, 'alice');
+	await alicePicks(alice.page);
+	alice.ideaReads.n = 0;
+
+	await cutSocket(alice.page);
+	// Played from another device while this one sleeps.
+	for (const who of ['alice', 'bob', 'carol'] as const) {
+		await playTurn(g, who);
+		await pass(g, who);
+	}
+	await wake(alice.page);
+
+	await expectHeading(alice.page, /Your\s+move/);
+	await expect(holding(alice.page)).toHaveAttribute('aria-checked', 'false');
+	await expect(days(alice.page)).toHaveAttribute('aria-pressed', 'false');
+	await expect(idea(alice.page)).toContainText('Set a scene');
+	expect(alice.ideaReads.n, 'a new turn asks for its ideas').toBe(1);
 });
