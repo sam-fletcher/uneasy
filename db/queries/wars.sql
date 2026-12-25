@@ -167,7 +167,9 @@ RETURNING *;
 -- accepting votes of the war's ACTIVE participants, the same set the vote's
 -- tally counts (ListActiveWarParticipants). A player who accepted and then
 -- surrendered before the vote closed was no longer a party to the peace.
-SELECT p.id, p.war_id, w.origin_plan_id, p.terms, COALESCE(p.rev, 0)::BIGINT AS rev, p.resolved_at,
+-- ended_at_row is the row the war ended on, which the Laws tab prints after the
+-- names; the origin plan's row is when the war began.
+SELECT p.id, p.war_id, w.origin_plan_id, w.ended_at_row, p.terms, COALESCE(p.rev, 0)::BIGINT AS rev, p.resolved_at,
        COALESCE(array_agg(v.player_id ORDER BY v.player_id)
                 FILTER (WHERE v.accepted AND wp.player_id IS NOT NULL), '{}')::BIGINT[] AS agreed_by
 FROM war_peace_proposals p
@@ -177,7 +179,7 @@ LEFT JOIN war_participants wp
   ON wp.war_id = p.war_id AND wp.player_id = v.player_id
  AND wp.surrendered_at_row IS NULL
 WHERE w.game_id = $1 AND p.status = 'accepted'
-GROUP BY p.id, w.origin_plan_id
+GROUP BY p.id, w.origin_plan_id, w.ended_at_row
 ORDER BY p.rev ASC;
 
 -- name: UpsertPeaceVote :exec

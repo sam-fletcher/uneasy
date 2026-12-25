@@ -20,10 +20,10 @@ package handler
 // row carries a rev drawn from the same sequence, compared with the same
 // laws marker. They are read-only (no edit route exists), and public.
 //
-// Truths (migration 083). The Rumors tab also lists Seek Answers' declared
-// truths and truthful answers, and they count toward its "new" dot the same way,
-// against the rumors marker. Only Seek Answers writes them; they are read-only
-// and public.
+// Truths (migration 083). The Rumors tab also lists Seek Answers' truths (what was
+// learned, declared truths, truthful answers) and Spread Propaganda's changes to
+// society, and they count toward its "new" dot the same way, against the rumors
+// marker. Those two plans alone write them; they are read-only and public.
 //
 // Hidden sources: the markers live in their own table, never on players (whose
 // rows every player receives), and the rumor row stores no editor. The only

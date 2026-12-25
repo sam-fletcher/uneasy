@@ -1471,16 +1471,17 @@
 				// Last: it writes the plans and the scene, then lets go of anything still waiting.
 				landResync(plansData.plans, sceneData);
 			} else if (data.game.phase === 'shake_up' || data.game.phase === 'ended') {
-				// The endgame has no plans/scene, just the current shake-up roll
-				// (getActiveRollForGame is shake-up-aware) and the now-static Public
+				// The endgame has no scene, just the current shake-up roll
+				// (getActiveRollForGame is shake-up-aware), the now-static Public
 				// Record (rows 1-13 are frozen from here on — one fetch, no
-				// polling). Shake-up rolls never enter the voting stage, so
+				// polling) and the plans, which the record's entries are named
+				// from. Shake-up rolls never enter the voting stage, so
 				// activeRollVotes is left alone here — ShakeUpView passes
 				// DiceRollPanel a literal empty votes array.
-				// Parallel for the same reason as the round above: these two are
+				// Parallel for the same reason as the round above: these are
 				// independent, and serialising them cost an extra ~390ms hop in the
-				// endgame. The record is tolerated, so its failing still leaves the
-				// roll on screen. The roll is not: it is what the Shake-Up turns on,
+				// endgame. The record and the plans are tolerated, so their failing
+				// still leaves the roll on screen. The roll is not: it is what the Shake-Up turns on,
 				// and a failed read of it that was swallowed left a first load with no
 				// roll, nothing said and no second try (the events only patch a roll
 				// that is already on screen). Failing here keeps what the page holds,

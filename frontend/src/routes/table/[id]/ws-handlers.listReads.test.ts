@@ -4,10 +4,12 @@ import { EventTypes } from '#lib/ws.js';
 import {
 	getVisibleSecrets,
 	listBankedDice,
+	listPlans,
 	listPlanTokens,
 	type BankedDie,
 	type DiceRoll,
 	type DiceRollDie,
+	type Plan,
 	type PlanToken,
 	type RecordRow,
 	type Secret,
@@ -21,16 +23,18 @@ vi.mock('#lib/api/index.js', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/api/index.js')>()),
 	getVisibleSecrets: vi.fn(),
 	listBankedDice: vi.fn(),
+	listPlans: vi.fn(),
 	listPlanTokens: vi.fn(),
 	getRankings: vi.fn().mockRejectedValue(new Error('unstubbed')),
 }));
 const secretsMock = vi.mocked(getVisibleSecrets);
 const diceMock = vi.mocked(listBankedDice);
 const tokensMock = vi.mocked(listPlanTokens);
+const plansMock = vi.mocked(listPlans);
 beforeEach(() => {
 	// secret.visibility_grant also announces itself on window; vitest runs in node.
 	vi.stubGlobal('window', { dispatchEvent: vi.fn() });
-	for (const m of [secretsMock, diceMock, tokensMock]) {
+	for (const m of [secretsMock, diceMock, tokensMock, plansMock]) {
 		m.mockReset();
 		m.mockRejectedValue(new Error('unstubbed'));
 	}
@@ -232,5 +236,36 @@ describe('readEndgame: the endgame record takes a ticket like every other read',
 			),
 		).rejects.toThrow('roll');
 		expect(ctx.recordRows).toEqual([row(13, 'pending')]);
+	});
+
+	const kept = { id: 3, preparer_id: 1 } as Plan;
+	const roll = { id: 10 } as DiceRoll;
+	const readOn = (ctx: WSContext, rows: RecordRow[]) =>
+		readEndgame(
+			ctx,
+			async () => {
+				ctx.activeRoll = roll;
+			},
+			async () => ({ rows }),
+		);
+
+	it('a failed plans read leaves the roll and the record landed, and the plans on screen', async () => {
+		const ctx = makeCtx({ recordRows: [], plans: [kept] });
+		await expect(readOn(ctx, [row(13, 'resolved')])).resolves.toBeUndefined(); // the stub rejects
+		await flush();
+		expect(ctx.activeRoll).toEqual(roll);
+		expect(ctx.recordRows).toEqual([row(13, 'resolved')]);
+		expect(ctx.plans).toEqual([kept]);
+	});
+
+	it('nothing waits for the plans: they land when they answer', async () => {
+		const ctx = makeCtx({ recordRows: [], plans: [], landRead: (read) => read.apply() });
+		const landPlans = held<{ plans: Plan[] }>(plansMock);
+		await readOn(ctx, [row(13, 'resolved')]);
+		expect(ctx.recordRows).toEqual([row(13, 'resolved')]);
+		expect(ctx.plans).toEqual([]);
+		landPlans({ plans: [kept] });
+		await flush();
+		expect(ctx.plans).toEqual([kept]);
 	});
 });

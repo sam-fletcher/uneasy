@@ -293,6 +293,9 @@ export interface Treaty {
 	origin_plan_id: number;
 	/** The proposer's words. */
 	terms: string;
+	/** The row the war ended on (not the origin plan's, which is when it began). A
+	 *  tab left open across a deploy, or an older broadcast, has none. */
+	ended_at_row?: number | null;
 	/** Drawn when the proposal was accepted, from the same sequence as a law's,
 	 *  so a treaty is "new" against the viewer's laws marker exactly as a law is. */
 	rev: number;
@@ -334,7 +337,8 @@ export interface Rumor {
 
 /** A truth known to the table: what a Seek Answers preparer learned before the roll,
  *  a declared truth, or a truthful answer with its question (owner's ruling,
- *  2026-12-13). The Rumors tab lists them after the rumors, in a group of their own.
+ *  2026-12-13), or Spread Propaganda's "The changes society undergoes" (owner,
+ *  2026-12-25). The Rumors tab lists them after the rumors, in a group of their own.
  *  Public and never edited. */
 export interface Truth {
 	id: number;

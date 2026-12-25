@@ -3,8 +3,8 @@
   table's laws, rumors and tones in a peek (DECISIONS "Laws, rumors and tones while writing",
   owner, 2026-12-12; canvas LR5, LR6). It goes under every field that states a new fact of the
   fiction which later play must keep to: a law (a treaty included), a rumor, a marginalia, a
-  Seek Answers truth or truthful answer, a scene's situation. The test: does it state something
-  new that later play has to agree with? Not an asset's name, a secret, a question, chat, a
+  Seek Answers truth or truthful answer, Spread Propaganda's changes to society, a scene's
+  situation. The test: does it state something new that later play has to agree with? Not an asset's name, a secret, a question, chat, a
   roll's narration (how you act, not what is so) or a scene's line for the Public Record.
   <RecordField> places it; nothing else draws it.
 

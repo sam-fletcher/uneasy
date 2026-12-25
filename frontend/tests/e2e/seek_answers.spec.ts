@@ -713,7 +713,8 @@ test('seek answers make: a truth and an answer join the Rumors tab live, new to 
 	await reread;
 	await expect(chipDot(alice.page)).toHaveCount(0);
 	await openRecordTab(carol.page, 'Rumors');
-	await expect(truths(carol.page)).toHaveText([MESSAGE, 'The seal is warm.']);
+	await expect(truths(carol.page)).toContainText([MESSAGE, 'The seal is warm.']);
+	await expect(truths(carol.page).first()).toContainText(/Learned\s+by\s*alice\s*on\s+Row\s+\d+/);
 	// The group is headed by a gold sub-heading with its own total beside it and no "?" (the capitals are
 	// the recipe's). One rumor and two truths, so neither total can pass for the other.
 	const heading = carol.page.locator('.laws-rumors section[aria-label="Truths"] h4.sub-heading');

@@ -23,6 +23,7 @@ import (
 
 	dbgen "uneasy/db/gen"
 	"uneasy/game"
+	"uneasy/model"
 )
 
 // treatiesFor reads the treaties as seat idx sees them in GET /state, and the
@@ -104,11 +105,32 @@ func TestMakeWarHTTP_PeaceAcceptKeepsATreaty(t *testing.T) {
 	for i := range h.tg.Players {
 		require.Empty(t, treatiesFor(t, h, i), "an open proposal is not a treaty yet")
 	}
+	listen := h.watch(2)
 	votePeace(t, h, planID, enemyIdx, proposalID, true)
 
 	war, err := h.q.GetWarByOriginPlan(ctx, planID)
 	require.NoError(t, err)
 	require.Equal(t, "ended", war.Status)
+	// The war ends on the row after it began, so the two can't be mistaken.
+	plan := mustGetPlan(t, h, planID)
+	require.NotNil(t, plan.RowNumber)
+	endedRow := float64(warRow + 1)
+	require.NotEqual(t, endedRow, float64(*plan.RowNumber))
+	var sent []float64
+	for _, frame := range listen() {
+		var msg struct {
+			Type    string `json:"type"`
+			Payload struct {
+				Treaty map[string]any `json:"treaty"`
+			} `json:"payload"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(frame), &msg))
+		if msg.Type == model.EventTreatyAgreed {
+			row, _ := msg.Payload.Treaty["ended_at_row"].(float64)
+			sent = append(sent, row)
+		}
+	}
+	assert.Equal(t, []float64{endedRow}, sent, "the broadcast carries the row the war ended on")
 
 	// Every seat reads the same treaty: peace terms are public.
 	for i := range h.tg.Players {
@@ -119,6 +141,7 @@ func TestMakeWarHTTP_PeaceAcceptKeepsATreaty(t *testing.T) {
 		assert.EqualValues(t, proposalID, tr["id"])
 		assert.EqualValues(t, war.ID, tr["war_id"])
 		assert.EqualValues(t, planID, tr["origin_plan_id"], "the war's name comes from its declaring plan")
+		assert.EqualValues(t, endedRow, tr["ended_at_row"], "the row the war ended on")
 		assert.ElementsMatch(t,
 			[]any{float64(h.tg.Players[prepIdx].ID), float64(h.tg.Players[enemyIdx].ID)},
 			tr["agreed_by"], "the proposer and the accepter agreed")
