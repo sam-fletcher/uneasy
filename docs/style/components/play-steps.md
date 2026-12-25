@@ -151,7 +151,9 @@ step's container, never from a panel's own styles.
 the gap between groups has to be visibly bigger than the gap between a group's own lines:
 **24px (`--space-5`) between groups, 12px (`--space-3`) inside one.** `ResolvingCard` puts the
 panel's body in a `.step-groups` column once, so every panel's groups are 24px apart; the
-frame's own parts (the finished lines, the roll, the heading) keep the frame's 12px. A panel
+frame's own parts (the finished lines, the roll, the heading) are set apart by the step gap, 16px (`--space-4`),
+wherever an open step starts: the finished lines' list adds 4px to the frame's 12px, and an open roll takes the
+same 16px above it (`.roll-slot.open`, planPanel.css). A panel
 that nests groups inside one of its own (the festivity's body, the duel's setup, the demand
 overlay) wraps them in `.step-groups` too. A line that belongs to a group goes inside it: a
 line left outside, next to the group it belongs to, now sits 24px away from it.
