@@ -25,6 +25,7 @@ Paths starting `archive/` or `design/`, and a bracketed source such as `[PLANNIN
 - Touching accounts, passwords, passkeys, sessions, feedback or password reset → [Accounts, feedback and reset](accounts-feedback-and-reset.md)
 - Touching link previews, join links, invites or shareable posters → [Sharing](sharing.md)
 - Touching push notifications, reminders, the bell or presence → [Notifications](notifications.md)
+- Touching muting, what happens when a mute or the reminders end, or the Profile's Notifications section → [Quieter reminders](quieter-reminders.md)
 - Touching the Prologue's rounds, tiles, takes, ANY or the tie ladder → [The Prologue: simultaneous rounds](prologue-simultaneous-rounds.md)
 - Touching the Prologue's points: the numbers on tiles, the board, the round-end reveal, a peer's marginalia, the help → [The Prologue: points replace ANY](prologue-points-replace-any-the-screens.md)
 - Reviewing code, hunting a bug, or before reporting work done → [Recurring bug shapes](recurring-bug-shapes.md)
