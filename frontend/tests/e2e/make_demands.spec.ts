@@ -525,6 +525,10 @@ test("control leverage against a plan with no roll of the preparer's own is a du
 	);
 	await expect(bob.getByText("None of what's left does anything against this plan — pick whichever.")).toBeVisible();
 	await expect(card(bob, 'Control leverage')).toHaveAttribute('aria-disabled', 'false');
+	// The demand done, carol has the turn, and her page asks for scene ideas. startTarget
+	// plays that turn over the API, so the answer comes first: a request still out when
+	// the turn passes is refused, and the console guard fails that.
+	const ideas = carol.waitForResponse('**/scene-ideas');
 	await card(bob, 'Control leverage').click();
 	await bob.getByRole('button', { name: 'Pick option' }).click();
 	await expect
@@ -532,6 +536,7 @@ test("control leverage against a plan with no roll of the preparer's own is a du
 		.toEqual(['keep_or_change_target', 'perform_steps', 'keep_assets', 'control_leverage']);
 
 	await H.completeDemand(f);
+	await ideas;
 	await H.startTarget(f);
 
 	// Everyone sees the demand's finished line, which leaves out the draw that does nothing here

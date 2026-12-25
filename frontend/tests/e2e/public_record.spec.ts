@@ -365,6 +365,10 @@ test('a page opened afresh in the Shake-Up, or after the end, names who and on w
 	const others = await Promise.all(names.slice(1).map((n) => playerContext(browser, n)));
 	const contexts = [ctx, ...others];
 	try {
+		// Off the table before the API plays on. Left open, her page asks for a scene
+		// idea when the plan resolves, and the request can arrive after the turn has
+		// ended, which the server refuses with a 403 the console guard fails on.
+		await page.goto('about:blank');
 		// Alice's propaganda makes, so the record has an entry that came of a plan.
 		const post = async (path: string, data?: unknown) => {
 			const res = await ctx.request.post(`/api${path}`, { data });

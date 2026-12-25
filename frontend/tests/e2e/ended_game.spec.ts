@@ -24,7 +24,12 @@ test('the game ends under an open editor: the words stay and Save says why, and 
 	);
 	try {
 		const page = await ctxs.end_alice.newPage();
+		// Alice has the focus, so her page asks for scene ideas, here and again when the
+		// last row mounts a new form. Each is answered before the API moves on: a request
+		// still out when her turn ends is refused, and the console guard fails that.
+		const opened = page.waitForResponse('**/scene-ideas');
 		await visitTable(page, seeded.game_id);
+		await opened;
 
 		// A law half rewritten, then a secret half written over it.
 		await openRecordTab(page, 'Laws');
@@ -42,10 +47,12 @@ test('the game ends under an open editor: the words stay and Save says why, and 
 		await secret.fill('Written as the game ended.');
 
 		// On to the last row, whose turn starts the Shake-Up.
+		const lastRow = page.waitForResponse('**/scene-ideas');
 		const moved = await ctxs.end_alice.request.post('/api/dev/advance-row', {
 			data: { game_id: seeded.game_id, advance_to: 13 },
 		});
 		expect(moved.ok(), `advance-row failed: ${await moved.text()}`).toBeTruthy();
+		await lastRow;
 		await playTurnScene(ctxs.end_alice.request, seeded.game_id);
 		const refreshed = await ctxs.end_alice.request.post(`/api/tables/${seeded.game_id}/refresh-assets`, {
 			data: { asset_ids: [] },
