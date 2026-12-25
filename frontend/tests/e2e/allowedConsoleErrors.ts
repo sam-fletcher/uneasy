@@ -8,6 +8,12 @@
  * on purpose: they fake a server failure, cut the socket, or load a logged-out
  * page. Each such line is named here, with the spec that makes it and why.
  *
+ * A spec that fakes a failure itself does not belong here: it calls
+ * `expectFailedRequest` (fixtures.ts) just before causing it, which covers only
+ * that test's own lines and fails if the line never comes. This list is for what
+ * a spec cannot name or cannot count (a socket that cannot connect, a refusal
+ * that may or may not happen).
+ *
  * Keep it short. An entry is a place the suite agrees to stay blind, so it has
  * to be narrow: the spec's file name (always), the test within it when the line
  * comes from one test, and a pattern that names the URL or message rather than
@@ -131,6 +137,26 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 		match: /^canary: an allow-listed console\.error/,
 		reason: 'The canary that checks the allow-list lets a named line through.',
 	},
+];
+
+const GENERIC_URL = (status: string, path: string) =>
+	`Failed to load resource: the server responded with a status of ${status} @ http://localhost:1${path}`;
+
+/**
+ * What a catch-all would catch: a bare failed fetch, a script error, a 4xx or 5xx on
+ * some other route. No list entry may match one (src/lib/e2eFixtures.test.ts), and
+ * `expectFailedRequest` (expectedFailures.ts) refuses a declaration that would claim one.
+ */
+export const GENERIC_LINES: readonly string[] = [
+	'',
+	'some unrelated console error',
+	'Failed to fetch',
+	"TypeError: Cannot read properties of undefined (reading 'id')",
+	'Failed to load resource: net::ERR_FAILED',
+	GENERIC_URL('500 (Internal Server Error)', '/api/anything'),
+	GENERIC_URL('403 (Forbidden)', '/api/tables/1/laws'),
+	GENERIC_URL('404 (Not Found)', '/api/plans/1'),
+	GENERIC_URL('400 (Bad Request)', '/api/plans/1'),
 ];
 
 /** Which test a console.error came from: its spec file, and its own title. */

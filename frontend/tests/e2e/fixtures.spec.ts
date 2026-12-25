@@ -1,12 +1,13 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { BOUNDARY_ERROR_PREFIX } from '../../src/lib/boundaryError';
-import { test, expect, tableDeleted } from './fixtures';
+import { test, expect, tableDeleted, expectFailedRequest } from './fixtures';
 import { deleteGame } from './helpers';
 import { ALLOWED_CONSOLE_ERRORS } from './allowedConsoleErrors';
 
 // Canaries for fixtures.ts: each way a spec can get a page must be one the
 // guard hears, and each thing it fails on (the boundary line, an uncaught
-// exception, a console.error that is not on the allow-list) must fail. They need
+// exception, a console.error nothing accounts for, a declared failure that
+// never came) must fail. They need
 // no game and no server (about:blank logs to the console like any page), so
 // they cost milliseconds.
 //
@@ -230,5 +231,158 @@ test('...and so does an uncaught exception', async ({ page }) => {
 	await unlessGuarded(async () => {
 		tableDeleted();
 		await throwUncaught(page);
+	});
+});
+
+// expectFailedRequest. The fake origin answers `?fail=<status>` with that status and
+// `?fail=abort` by aborting, on any path, so no server is needed; the query is not
+// part of the path a declaration is matched against.
+const POSTS_PATH = '/api/tables/999/posts';
+const POSTS = { status: 500, path: /\/api\/tables\/\d+\/posts$/ } as const;
+/** The words Chrome uses for a 500, for an app to log as its own. */
+const CHROME_WORDS = 'Failed to load resource: the server responded with a status of 500 (Internal Server Error)';
+
+async function fakeSite(page: Page) {
+	await page.route('http://canary.test/**', (route) => {
+		const url = new URL(route.request().url());
+		const fail = url.searchParams.get('fail');
+		if (fail === 'abort') return route.abort();
+		if (fail) return route.fulfill({ status: Number(fail), contentType: 'application/json', body: '{}' });
+		// A script at an API path, so that its console.error says it came from that path.
+		if (url.searchParams.has('script'))
+			return route.fulfill({ contentType: 'text/javascript', body: `console.error(${JSON.stringify(CHROME_WORDS)})` });
+		return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>canary</title>' });
+	});
+	await page.goto('http://canary.test/');
+}
+
+/** Fetches `path` so that it fails, and waits for Chrome's line about it. */
+async function failRequest(page: Page, path: string, fail: number | 'abort' = 500) {
+	const logged = page.waitForEvent('console', (msg) => msg.type() === 'error');
+	await page.evaluate(
+		(url) =>
+			fetch(url).then(
+				() => undefined,
+				() => undefined,
+			),
+		`${path}?fail=${fail}`,
+	);
+	await logged;
+}
+
+test('a declared failure does not fail the test', async ({ page }) => {
+	await fakeSite(page);
+	expectFailedRequest(POSTS);
+	await failRequest(page, POSTS_PATH);
+});
+
+test('a declared failure on a page from browser.newContext() does not fail it either', async ({ browser }) => {
+	const ctx = await browser.newContext();
+	const page = await ctx.newPage();
+	await fakeSite(page);
+	expectFailedRequest({ ...POSTS, times: 2 });
+	await failRequest(page, POSTS_PATH);
+	await failRequest(page, POSTS_PATH);
+	await ctx.close();
+});
+
+test('an aborted request declared as such does not fail the test', async ({ page }) => {
+	await fakeSite(page);
+	expectFailedRequest({ status: 'aborted', path: POSTS.path });
+	await failRequest(page, POSTS_PATH, 'abort');
+});
+
+test("a declared failure that comes just after the test's body is waited for", async ({ page }) => {
+	await fakeSite(page);
+	expectFailedRequest(POSTS);
+	// Sent half a second from now, when the body is over: only the wait at the test's end can see it.
+	await page.evaluate((url) => {
+		setTimeout(() => void fetch(url), 500);
+	}, `${POSTS_PATH}?fail=500`);
+});
+
+// Serial, so the last two run in this order in one worker: what an earlier test declared
+// and never used must not be there for the next.
+test.describe.serial('a failure nothing declared, or not as declared', () => {
+	test('fails the test', async ({ page }) => {
+		test.fail();
+		await unlessGuarded(async () => {
+			await fakeSite(page);
+			await failRequest(page, POSTS_PATH);
+		});
+	});
+
+	test('one more than the declared once fails the test', async ({ page }) => {
+		test.fail();
+		await unlessGuarded(async () => {
+			await fakeSite(page);
+			expectFailedRequest({ ...POSTS, times: 1 });
+			await failRequest(page, POSTS_PATH);
+			await failRequest(page, POSTS_PATH);
+		});
+	});
+
+	test('another status on the same path fails the test', async ({ page }) => {
+		test.fail();
+		await unlessGuarded(async () => {
+			await fakeSite(page);
+			// Only the wrong one happens: were it taken for the declared one, nothing would be left to fail.
+			expectFailedRequest({ ...POSTS, status: 409 });
+			await failRequest(page, POSTS_PATH, 500);
+		});
+	});
+
+	test('the same status on another path fails the test', async ({ page }) => {
+		test.fail();
+		await unlessGuarded(async () => {
+			await fakeSite(page);
+			expectFailedRequest(POSTS);
+			await failRequest(page, '/api/tables/999/wars');
+		});
+	});
+
+	test("an app's console.error with Chrome's words, from the declared path, fails the test", async ({ page }) => {
+		test.fail();
+		await unlessGuarded(async () => {
+			await fakeSite(page);
+			expectFailedRequest(POSTS);
+			const logged = page.waitForEvent('console', (msg) => msg.type() === 'error');
+			await page.addScriptTag({ url: `${POSTS_PATH}?script` });
+			await logged;
+		});
+	});
+
+	test('a declared failure that never happens fails the test', async ({ page }) => {
+		test.fail();
+		await unlessGuarded(async () => {
+			await fakeSite(page);
+			expectFailedRequest(POSTS);
+		});
+	});
+
+	test('...even after the game is deleted, when console errors stop counting', async ({ page }) => {
+		test.fail();
+		await unlessGuarded(async () => {
+			await fakeSite(page);
+			expectFailedRequest(POSTS);
+			tableDeleted();
+		});
+	});
+
+	test('a declaration seen only in part fails the test...', async ({ page }) => {
+		test.fail();
+		await unlessGuarded(async () => {
+			await fakeSite(page);
+			expectFailedRequest({ ...POSTS, times: 2 });
+			await failRequest(page, POSTS_PATH);
+		});
+	});
+
+	test('...and what it did not use is gone by the next test', async ({ page }) => {
+		test.fail();
+		await unlessGuarded(async () => {
+			await fakeSite(page);
+			await failRequest(page, POSTS_PATH);
+		});
 	});
 });
