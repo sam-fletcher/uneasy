@@ -8,6 +8,8 @@ import { applyVoteCast } from '#lib/rollVotes.js';
 import { createTableReads, type MarkedReads, type ReadRule } from '#lib/listReads.js';
 import type { LoadReason } from '#lib/motion/watchGate.js';
 import type { StepRead } from '#lib/handOff.js';
+import type { OfStep } from '#lib/shakeUpStep.js';
+import { fileDraft } from '#lib/turnDraft.js';
 import {
 	getRoll,
 	listBankedDice,
@@ -108,8 +110,9 @@ export interface WSContext {
 	rowState: RowState | null;
 	activeScene: Scene | null;
 	activeScenePeers: ScenePeerView[];
-	sceneSetupDraft: SceneSetupDraft | null;
-	preparePlanDraft: PreparePlanDraft | null;
+	/** The drafts as last heard, each under its turn: drawn only while that is the turn (#lib/turnDraft). */
+	sceneSetupDraft: OfStep<SceneSetupDraft> | null;
+	preparePlanDraft: OfStep<PreparePlanDraft> | null;
 	activeRoll: DiceRoll | null;
 	activeRollDice: DiceRollDie[];
 	activeRollVotes: VoteView[];
@@ -349,8 +352,6 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		case EventTypes.FocusChanged: {
 			if (ctx.game) ctx.game = { ...ctx.game, focus_player_id: msg.payload.player_id as number };
 			// rowState is updated separately by RowStateChanged.
-			ctx.sceneSetupDraft = null;
-			ctx.preparePlanDraft = null;
 			break;
 		}
 		case EventTypes.PrologueTurnAdvanced: {
@@ -395,11 +396,11 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			break;
 		}
 		case EventTypes.SceneSetupDraft: {
-			ctx.sceneSetupDraft = msg.payload as SceneSetupDraft;
+			ctx.sceneSetupDraft = fileDraft(msg.payload as SceneSetupDraft, ctx.recordRows);
 			break;
 		}
 		case EventTypes.PreparePlanDraft: {
-			ctx.preparePlanDraft = msg.payload as PreparePlanDraft;
+			ctx.preparePlanDraft = fileDraft(msg.payload as PreparePlanDraft, ctx.recordRows);
 			break;
 		}
 		case EventTypes.RowStateChanged: {
