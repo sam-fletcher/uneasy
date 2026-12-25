@@ -52,9 +52,9 @@
 
 	The component is intentionally small: it doesn't mutate the asset or
 	tear marginalia. The one exception is leverage during a dice roll — pass
-	`leverageMode` to surface a die toggle in the header's left slot (used by
-	DiceRollPanel's draft-then-submit flow). The die toggle is a chip, so it
-	has the chip's three looks:
+	`leverageMode` to surface a die toggle beside the header button, in its left
+	column (used by DiceRollPanel's draft-then-submit flow). The die toggle is a
+	button of its own, named by its asset, and a chip, so it has the chip's three looks:
 	  - outlined        → not selected; tap to add it to your draft
 	  - gold-bordered   → drafted (leverageDrafted) or already committed
 	    (asset.is_leveraged); committed dice are locked
@@ -273,6 +273,8 @@
 	const leverageCommitted = $derived(asset.is_leveraged);
 	const leverageFilled = $derived(leverageCommitted || leverageDrafted);
 	const leverageLocked = $derived(leverageCommitted || leverageDisabled);
+	// The die toggle's slot: a leverage card with no pick box (and no marginalia pick) in its place.
+	const leverageSlot = $derived(leverageMode && !selectable && !(marginaliaSelectable && actSlot));
 	function handleLeverage() {
 		if (leverageLocked) return;
 		onToggleLeverage?.(asset);
@@ -393,40 +395,11 @@
 					     sibling; in marginalia-pick mode each line has its own, and this only keeps the
 					     name in line with the selectable variant. -->
 					<span class="select-tap-placeholder" aria-hidden="true"></span>
-				{:else if leverageMode}
-					<!-- Leverage draft toggle. Shares the left "act on this asset"
-				     slot with the checkbox; the two modes never appear together.
-				     It is a chip: picked is the bright gold border, locked is the
-				     chip's own disabled look. -->
-					<span
-						class="lev-tap chip"
-						class:selected={leverageFilled}
-						role="button"
-						tabindex={leverageLocked ? -1 : 0}
-						aria-pressed={leverageFilled}
-						aria-disabled={leverageLocked}
-						aria-label="Leverage this asset for +1 die"
-						title={leverageCommitted
-							? 'Committed to this roll'
-							: leverageDisabled
-								? 'Tap Ready ✓ to add dice'
-								: leverageDrafted
-									? 'Selected — commits when you press Ready'
-									: 'Select to leverage (+1 die)'}
-						onclick={(e) => {
-							e.stopPropagation();
-							handleLeverage();
-						}}
-						onkeydown={(e) => {
-							if (e.key === ' ' || e.key === 'Enter') {
-								e.preventDefault();
-								e.stopPropagation();
-								handleLeverage();
-							}
-						}}
-					>
-						+<DieMark size={18} />
-					</span>
+				{:else if leverageSlot}
+					<!-- The die toggle's column. The toggle is the button's sibling, laid over this (see
+					     .header-row), and named by its asset. This is a hidden copy of the chip, so the
+					     column is as wide as the chip, and the name lines up with the other cards'. -->
+					<span class="lev-tap-placeholder chip" aria-hidden="true">+<DieMark size={18} /></span>
 				{/if}
 
 				<span class="name-block">
@@ -527,6 +500,33 @@
 				>
 					{#if selected}<ToneMark tone="success" />{/if}
 				</span>
+			{:else if leverageSlot}
+				<!-- The die toggle is a button of its own, beside the header button and never inside it
+				     (a button's children are not reliably offered to a screen reader). Its name says its
+				     asset. Picked is the bright gold border; locked is the chip's own disabled look, and it
+				     can't be tapped or reached with Tab. Space and Enter are the button's own click: once. -->
+				<button
+					type="button"
+					class="lev-tap chip"
+					class:selected={leverageFilled}
+					tabindex={leverageLocked ? -1 : 0}
+					aria-pressed={leverageFilled}
+					aria-disabled={leverageLocked}
+					aria-label="Leverage {asset.name} for +1 die"
+					title={leverageCommitted
+						? 'Committed to this roll'
+						: leverageDisabled
+							? 'Tap Ready ✓ to add dice'
+							: leverageDrafted
+								? 'Selected — commits when you press Ready'
+								: 'Select to leverage (+1 die)'}
+					onclick={(e) => {
+						e.stopPropagation();
+						handleLeverage();
+					}}
+				>
+					+<DieMark size={18} />
+				</button>
 			{/if}
 		</div>
 	{/if}
@@ -737,8 +737,8 @@
 		outline: 2px solid var(--color-you);
 		outline-offset: -2px;
 	}
-	/* The row the button and a selectable card's box share: the box is laid over the
-	   button's first column, so the two look like one row and neither holds the other. */
+	/* The row the header button and the card's box or die toggle share: the box or the toggle
+	   is laid over the button's first column, so they look like one row and neither holds the other. */
 	.header-row {
 		position: relative;
 	}
@@ -970,16 +970,28 @@
 		}
 	}
 
-	/* Leverage draft toggle: the house chip, drawn 36px tall inside a 44px
-	   invisible tap target (::after) so it is comfortable to hit without
-	   inflating the header. Picked, locked and hover come from chip.css; only the
-	   size is this card's. Sits in the same left slot the checkbox uses. */
-	.lev-tap.chip {
-		position: relative;
+	/* Leverage draft toggle: the house chip, drawn 36px tall inside a 44px invisible tap target
+	   (::after) so it is comfortable to hit without inflating the header. Picked, locked and hover
+	   come from chip.css; only the size is this card's. It is the header button's sibling, laid over
+	   the button's first column as the box is (.header-row > .select-tap above). Its placeholder there
+	   is a hidden copy of the chip, so the column is the chip's own width, and the name lines up. */
+	.lev-tap.chip,
+	.lev-tap-placeholder.chip {
 		gap: var(--space-1);
 		min-height: 36px;
 		padding: 0 var(--space-2);
 		line-height: 1;
+	}
+	/* The chip's 36px, its border inside that, centred on the row the header button makes. */
+	.header-row > .lev-tap.chip {
+		position: absolute;
+		inset-block: 0;
+		left: var(--space-3);
+		margin-block: auto;
+		height: 36px;
+	}
+	.lev-tap-placeholder {
+		visibility: hidden;
 	}
 	/* Invisible tap target: extends the 36px chip out to ~44px on all sides. */
 	.lev-tap::after {
