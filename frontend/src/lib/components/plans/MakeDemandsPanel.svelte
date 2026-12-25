@@ -38,6 +38,7 @@
 	import { demandScene } from './demand/shared';
 	import { demandNarrationOpen } from '#lib/plans/resolutionData/make_demands.js';
 	import { ownRoll } from '#lib/plans/stepLabel.js';
+	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
@@ -45,8 +46,10 @@
 	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const rollOutcome = $derived(ctx.rollOutcome);
 
-	// The error line ResolvingCard draws; every resolve step writes it.
-	let resError = $state('');
+	const narrating = $derived(plan != null && demandNarrationOpen(plan, ownRoll(plan, ctx.activeRoll)));
+	// The error line ResolvingCard draws. The cast form's is filed apart from the later steps', so it goes
+	// with the form, however late the answer (#lib/plans/stepLine).
+	const line = new StepLine(() => `${plan?.id}:${narrating ? 'cast' : 'later'}`);
 </script>
 
 {#if mode === 'prep'}
@@ -55,7 +58,7 @@
 	{@const scene = demandScene(ctx, plan)}
 	{@const targetPlan = scene.targetPlan}
 
-	<ResolvingCard {plan} {players} error={resError}>
+	<ResolvingCard {plan} {players} error={line.text}>
 		{#snippet against()}
 			{#if targetPlan}
 				against <PlayerName {players} id={targetPlan.preparer_id} />'s {PLAN_SHORT[targetPlan.plan_type] ??
@@ -81,19 +84,19 @@
 		<!-- The demander's narration comes first, before any roll. Read from the stored state
 		     (a demand parked on a roll before the step existed is never pulled back into it),
 		     and from the plan's OWN roll: the table can hold another plan's. -->
-		{#if demandNarrationOpen(plan, ownRoll(plan, ctx.activeRoll))}
-			<Narrate {ctx} {plan} bind:error={resError} />
+		{#if narrating}
+			<Narrate {ctx} {plan} bind:error={line.text} />
 
 			<!-- While the dice are out the roll is the open step and carries its own heading,
 		     so there is nothing to say until it lands. -->
 		{:else if rollOutcome === 'make'}
-			<DraftPicker {ctx} {plan} {scene} bind:error={resError} />
+			<DraftPicker {ctx} {plan} {scene} bind:error={line.text} />
 		{:else if rollOutcome === 'mar'}
-			<CounterDemand {ctx} {plan} {scene} bind:error={resError} />
+			<CounterDemand {ctx} {plan} {scene} bind:error={line.text} />
 		{/if}
 
 		{#if scene.canComplete && currentPlayerID === plan.preparer_id}
-			<CompleteDemand {ctx} {plan} bind:error={resError} />
+			<CompleteDemand {ctx} {plan} bind:error={line.text} />
 		{/if}
 	</ResolvingCard>
 {/if}

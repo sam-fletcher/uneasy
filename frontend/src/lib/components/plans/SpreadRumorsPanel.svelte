@@ -47,6 +47,7 @@
 	import AfterChoices from './rumors/AfterChoices.svelte';
 	import { RumorPicks } from './rumors/picks.svelte';
 	import { rumorScene } from './rumors/shared';
+	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
@@ -56,9 +57,6 @@
 	const plans = $derived(ctx.plans);
 	const rollOutcome = $derived(ctx.rollOutcome);
 	const activeRoll = $derived(ctx.activeRoll);
-
-	// The error line ResolvingCard draws; every resolve step writes it.
-	let resError = $state('');
 
 	const srData = $derived(parseSpreadRumorsData(plan));
 
@@ -70,6 +68,9 @@
 	const rollForThisPlan = $derived(plan != null && activeRoll != null && activeRoll.plan_id === plan.id);
 	const hasCommittedChoices = $derived(plan != null && choicesCommitted(parseResolutionData(plan)));
 	const preRollDone = $derived((srData.pre_roll_done ?? false) || rollForThisPlan || hasCommittedChoices);
+	// The error line ResolvingCard draws. The cast form's is filed apart from the later steps', so it goes
+	// with the form, however late the answer (#lib/plans/stepLine).
+	const line = new StepLine(() => `${plan?.id}:${!preRollDone ? 'cast' : 'later'}`);
 
 	// ── The picks, held here ─────────────────────────────────────────────────
 	const picks = new RumorPicks();
@@ -107,7 +108,7 @@
 	<ResolvingCard
 		{plan}
 		{players}
-		error={resError}
+		error={line.text}
 		showNotes={false}
 		against={plan.target_asset_id ? aboutTarget : undefined}
 	>
@@ -152,20 +153,20 @@
 		{/if}
 
 		{#if !preRollDone}
-			<StateRumor {ctx} {plan} bind:error={resError} />
+			<StateRumor {ctx} {plan} bind:error={line.text} />
 
 			<!-- While the dice are out the roll is the open step and carries its own
 		     heading, so there is nothing to say until it lands. -->
 		{:else if scene.mar && !choicesDone && !srData.counter_rumor_text && pendingConsent == null}
-			<CounterRumor {ctx} {plan} {scene} bind:error={resError} />
+			<CounterRumor {ctx} {plan} {scene} bind:error={line.text} />
 		{:else if pendingConsent != null}
-			<TakeConsent {ctx} {plan} {scene} {pendingConsent} {picks} bind:error={resError} />
+			<TakeConsent {ctx} {plan} {scene} {pendingConsent} {picks} bind:error={line.text} />
 		{:else if rollOutcome != null && !choicesDone && scene.isActor && picks.takeStep === 'assets'}
-			<TakeAssets {ctx} {plan} {scene} {picks} bind:error={resError} />
+			<TakeAssets {ctx} {plan} {scene} {picks} bind:error={line.text} />
 		{:else if rollOutcome != null && !choicesDone}
-			<PickOptions {ctx} {plan} {scene} {picks} bind:error={resError} />
+			<PickOptions {ctx} {plan} {scene} {picks} bind:error={line.text} />
 		{:else if choicesDone}
-			<AfterChoices {ctx} {plan} {scene} bind:error={resError} />
+			<AfterChoices {ctx} {plan} {scene} bind:error={line.text} />
 		{/if}
 	</ResolvingCard>
 {/if}

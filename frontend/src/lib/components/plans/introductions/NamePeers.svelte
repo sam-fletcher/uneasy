@@ -12,7 +12,6 @@
 	import type { PlanContext } from '../types';
 	import type { IntroductionsScene } from './shared';
 	import { SavedJson, stringList, useSavedPlanText } from '#lib/savedText.svelte.js';
-	import { isRefusal } from '#lib/plans/stepError.js';
 
 	let {
 		ctx,
@@ -118,8 +117,8 @@
 			ctx.onRollCreated(res.roll);
 			onPlansChanged();
 		} catch (e) {
+			// The table page loads again if this failure leaves it behind (#lib/api/casting).
 			peersError = e instanceof Error ? e.message : 'Could not finalize peers.';
-			if (isRefusal(e)) onPlansChanged();
 		} finally {
 			peersBusy = false;
 		}

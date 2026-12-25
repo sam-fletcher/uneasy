@@ -46,6 +46,7 @@
 	import MarStep from './histories/MarStep.svelte';
 	import { InvokePicks } from './histories/picks.svelte';
 	import { BUFFET_TABS, chronicleScene } from './histories/shared';
+	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
@@ -55,8 +56,10 @@
 	const plans = $derived(ctx.plans);
 	const rollOutcome = $derived(ctx.rollOutcome);
 
-	// The error line ResolvingCard draws; every resolve step writes it.
-	let resError = $state('');
+	const scene = $derived(plan && mode !== 'prep' ? chronicleScene(ctx, plan) : null);
+	// The error line ResolvingCard draws. The cast form's is filed apart from the later steps', so it goes
+	// with the form, however late the answer (#lib/plans/stepLine).
+	const line = new StepLine(() => `${plan?.id}:${scene?.invokePhaseClosed === false ? 'cast' : 'later'}`);
 
 	// The artifacts ticked to invoke, held here because the difficulty piece reads them.
 	const picks = new InvokePicks();
@@ -64,8 +67,7 @@
 
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
-{:else if plan}
-	{@const scene = chronicleScene(ctx, plan)}
+{:else if plan && scene}
 	<!-- The piece (shared/PlanDifficulty) works out max(knowledge rank, #invoked), clamped
 	     to the book's 1–6 band, from the table's rankings: the rank is the ringed stop and the
 	     artifacts past it are the bracket. Before the cast the preparer's count is their live,
@@ -73,7 +75,7 @@
 	     cast, it is what the plan has recorded. -->
 	{@const liveInvokedCount = !scene.invokePhaseClosed && scene.isPreparer ? picks.selected.length : undefined}
 
-	<ResolvingCard {plan} {players} error={resError}>
+	<ResolvingCard {plan} {players} error={line.text}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 
 		<!-- The difficulty piece, read-only to all. It is the table's cue to help or
@@ -95,15 +97,15 @@
 		<!-- Pre-roll: choose artifacts + set the scene, one submit. Everyone sees
 		     the same UI; non-preparers see it read-only (no live selection). ── -->
 		{#if !scene.invokePhaseClosed}
-			<PreRoll {ctx} {plan} {scene} {picks} bind:error={resError} />
+			<PreRoll {ctx} {plan} {scene} {picks} bind:error={line.text} />
 		{/if}
 
 		<!-- While the dice are out the roll is the open step and carries its own
 		     heading, so there is nothing to say here until it lands. -->
 		{#if rollOutcome === 'make'}
-			<MakeStep {ctx} {plan} {scene} bind:error={resError} />
+			<MakeStep {ctx} {plan} {scene} bind:error={line.text} />
 		{:else if rollOutcome === 'mar'}
-			<MarStep {ctx} {plan} {scene} bind:error={resError} />
+			<MarStep {ctx} {plan} {scene} bind:error={line.text} />
 		{/if}
 	</ResolvingCard>
 {/if}

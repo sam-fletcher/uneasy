@@ -1308,8 +1308,9 @@ export const ROLL_RETRY_MS = 1500;
  * answers a roll whole or not at all (its dice, votes and participants come
  * together), so one failed ask leaves all three missing, and nothing else would
  * bring them. The screen is left as it is until an answer lands. After the last
- * failure, `roll` is what to show if the screen is empty of it: the roll as it
- * was announced.
+ * failure the page asks for the whole table, which reads the roll and is asked
+ * again until it lands (`loadGameState`); until then `roll`, as it was announced
+ * and marked unread, is what a screen empty of it shows.
  */
 function fetchRoll(ctx: WSContext, roll: DiceRoll) {
 	const state = rollFetchState(ctx);
@@ -1343,14 +1344,21 @@ function fetchRoll(ctx: WSContext, roll: DiceRoll) {
 				if (!claimLatest()) return;
 				// A resolution that got here first has already put the roll on screen;
 				// the announced roll predates it, so only fill an empty screen.
-				if (ctx.activeRoll?.id === roll.id) return;
-				ctx.activeRoll = roll;
-				ctx.activeRollDice = [];
-				ctx.activeRollVotes = [];
-				ctx.activeRollParticipants = [];
+				if (ctx.activeRoll?.id !== roll.id) showUnread(ctx, roll);
+				// Also for a roll already on screen: it has gone without what the fetch was for.
+				void ctx.loadGameState();
 			});
 	};
 	ask(ROLL_FETCH_TRIES);
+}
+
+/** Puts a roll on screen before its dice, votes and players have been read. The panel says it is
+ *  loading rather than drawing a roll with nobody on it. */
+function showUnread(ctx: WSContext, roll: DiceRoll): void {
+	ctx.activeRoll = { ...roll, unread: true };
+	ctx.activeRollDice = [];
+	ctx.activeRollVotes = [];
+	ctx.activeRollParticipants = [];
 }
 
 /**
@@ -1392,10 +1400,7 @@ export function castRollAnswer(ctx: WSContext, roll: DiceRoll): void {
 	if (ctx.activeRoll?.id === roll.id) return;
 	const fetchOut = state.inFlight?.id === roll.id;
 	if (state.announced.has(roll.id) && !fetchOut) return;
-	ctx.activeRoll = roll;
-	ctx.activeRollDice = [];
-	ctx.activeRollVotes = [];
-	ctx.activeRollParticipants = [];
+	showUnread(ctx, roll);
 	if (!fetchOut) {
 		state.announced.add(roll.id);
 		fetchRoll(ctx, roll);

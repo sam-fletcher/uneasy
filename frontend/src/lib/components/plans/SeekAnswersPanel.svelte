@@ -41,6 +41,7 @@
 	import { BUFFET_TABS, seekScene } from './seek/shared';
 	import { scopeHash, useSavedPlanText } from '#lib/savedText.svelte.js';
 	import { parseResolutionData } from './shared';
+	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
@@ -50,8 +51,10 @@
 	const plans = $derived(ctx.plans);
 	const rollOutcome = $derived(ctx.rollOutcome);
 
-	// The error line ResolvingCard draws; every resolve step writes it.
-	let resError = $state('');
+	const scene = $derived(plan && mode !== 'prep' ? seekScene(ctx, plan, (id) => secretCounts?.known(id) ?? 0) : null);
+	// The error line ResolvingCard draws. The cast form's is filed apart from the later steps', so it goes
+	// with the form, however late the answer (#lib/plans/stepLine).
+	const line = new StepLine(() => `${plan?.id}:${scene?.preRollDone === false ? 'cast' : 'later'}`);
 
 	// What the viewer has picked or typed and not yet sent, held here (see drafts.svelte.ts).
 	const drafts = new SeekDrafts((field) =>
@@ -74,10 +77,8 @@
 
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
-{:else if plan}
-	{@const scene = seekScene(ctx, plan, (id) => secretCounts?.known(id) ?? 0)}
-
-	<ResolvingCard {plan} {players} error={resError}>
+{:else if plan && scene}
+	<ResolvingCard {plan} {players} error={line.text}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 		<!-- How hard the roll is, for everyone, until the dice land. -->
 		{#if diceNotYetLanded(plan, ctx)}
@@ -87,16 +88,16 @@
 			<Buffet tabs={BUFFET_TABS} />
 		{/if}
 		{#if !scene.preRollDone}
-			<PreRoll {ctx} {plan} {scene} bind:error={resError} />
+			<PreRoll {ctx} {plan} {scene} bind:error={line.text} />
 
 			<!-- While the dice are out the roll is the open step and carries its own
 		     heading, so there is nothing to say until it lands. -->
 		{:else if rollOutcome != null && !scene.choicesDone}
-			<PickOptions {ctx} {plan} {scene} {drafts} bind:error={resError} />
+			<PickOptions {ctx} {plan} {scene} {drafts} bind:error={line.text} />
 		{:else if scene.pendingQuestion != null && scene.pendingQuestion.target_id === currentPlayerID}
-			<AnswerQuestion {ctx} {plan} {scene} pendingQuestion={scene.pendingQuestion} {drafts} bind:error={resError} />
+			<AnswerQuestion {ctx} {plan} {scene} pendingQuestion={scene.pendingQuestion} {drafts} bind:error={line.text} />
 		{:else if scene.choicesDone}
-			<AfterChoices {ctx} {plan} {scene} {drafts} bind:error={resError} />
+			<AfterChoices {ctx} {plan} {scene} {drafts} bind:error={line.text} />
 		{/if}
 	</ResolvingCard>
 {/if}

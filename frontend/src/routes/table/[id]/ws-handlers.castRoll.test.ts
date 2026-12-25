@@ -117,10 +117,12 @@ describe("castRollAnswer: the cast's own answer against the socket's word on the
 		expect(ctx.activeRoll).toBeUndefined(); // the fetch is out, nothing yet
 		castRollAnswer(ctx, makeRoll());
 		expect(ctx.activeRoll?.id).toBe(9); // no wait for the fetch
+		expect(ctx.activeRoll?.unread).toBe(true); // and nothing says who is on it yet
 		expect(getRollMock).toHaveBeenCalledTimes(1); // the answer asks for nothing more
 		landFetch();
 		await flush();
 		expect(ctx.activeRoll?.stage).toBe('leverage');
+		expect(ctx.activeRoll?.unread).toBeUndefined();
 		expect(ctx.activeRollParticipants).toHaveLength(2);
 	});
 

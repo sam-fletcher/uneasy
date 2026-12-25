@@ -202,6 +202,7 @@ function panel(
 		assets?: unknown[];
 		bankedDice?: unknown[];
 		copy?: boolean;
+		unread?: boolean;
 	} = {},
 ): string {
 	const { body } = render(DiceRollPanel, {
@@ -218,6 +219,7 @@ function panel(
 				result: over.stage === 'resolved' ? 2 : null,
 				outcome: over.outcome ?? null,
 				stage: over.stage ?? 'leverage',
+				unread: over.unread,
 			} as never,
 			dice: over.dice ?? baseDice(),
 			votes: [],
@@ -804,4 +806,25 @@ describe('DiceRollPanel: readied with nothing left and no copy yet', () => {
 		expect(html).toMatch(/action-btn primary" disabled[^>]*>…</);
 		expect(html).not.toMatch(/nothing left to add|no dice left\)|ready automatically|Ready ✓/);
 	});
+});
+
+describe('DiceRollPanel: a roll not read yet', () => {
+	for (const stage of ['decide_vote', 'voting', 'leverage'] as const) {
+		it(`at ${stage} it says it is loading, and draws no dice, votes, players or controls`, () => {
+			const html = panel({
+				stage,
+				unread: true,
+				dice: [],
+				participants: [],
+				heading: aHeading('the roll', { yours: true }),
+				currentPlayerID: ACTOR,
+			});
+			expect(html).toContain('The roll</span>');
+			expect(html).toContain('Loading…');
+			expect(html).not.toContain('rolls no dice');
+			expect(html).not.toContain('have voted');
+			expect(html).not.toContain('<button');
+			expect(html).not.toContain('dice-groups');
+		});
+	}
 });

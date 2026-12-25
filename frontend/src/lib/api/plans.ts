@@ -1,4 +1,5 @@
 import { apiFetch } from './client';
+import { canCast } from './casting';
 import type {
 	Plan,
 	PlanType,
@@ -74,10 +75,12 @@ export function fairTrade(
 	planID: number,
 	body: { action: 'offer'; offered_asset_id: number } | { action: 'accept' | 'decline'; offered_asset_id?: number },
 ): Promise<{ plan_id: number; roll?: DiceRoll; result?: string }> {
-	return apiFetch(`/plans/${planID}/fair-trade`, {
-		method: 'POST',
-		body: JSON.stringify(body),
-	});
+	return canCast(
+		apiFetch(`/plans/${planID}/fair-trade`, {
+			method: 'POST',
+			body: JSON.stringify(body),
+		}),
+	);
 }
 
 /**
@@ -110,10 +113,12 @@ export function getReAim(planID: number): Promise<ReAimInfo> {
  * a plan that rolls returns its new roll.
  */
 export function reAimPlan(planID: number, option: ReAimOption): Promise<{ plan_id: number; roll?: DiceRoll }> {
-	return apiFetch(`/plans/${planID}/reaim`, {
-		method: 'POST',
-		body: JSON.stringify(option),
-	});
+	return canCast(
+		apiFetch(`/plans/${planID}/reaim`, {
+			method: 'POST',
+			body: JSON.stringify(option),
+		}),
+	);
 }
 
 /** Record make/mar option choices after the dice roll resolves. */
@@ -197,10 +202,12 @@ export function finalizeIntroductionsPeers(
 	plan_id: number;
 	roll: DiceRoll;
 }> {
-	return apiFetch(`/plans/${planID}/finalize-peers`, {
-		method: 'POST',
-		body: JSON.stringify({ names }),
-	});
+	return canCast(
+		apiFetch(`/plans/${planID}/finalize-peers`, {
+			method: 'POST',
+			body: JSON.stringify({ names }),
+		}),
+	);
 }
 
 /**
@@ -260,10 +267,12 @@ export function castSeekAnswersRoll(
 	research: string,
 	learned: string,
 ): Promise<{ plan_id: number; roll?: DiceRoll }> {
-	return apiFetch(`/plans/${planID}/seek-cast-roll`, {
-		method: 'POST',
-		body: JSON.stringify({ research, learned }),
-	});
+	return canCast(
+		apiFetch(`/plans/${planID}/seek-cast-roll`, {
+			method: 'POST',
+			body: JSON.stringify({ research, learned }),
+		}),
+	);
 }
 
 /**
@@ -272,10 +281,12 @@ export function castSeekAnswersRoll(
  * posts it as the demander's scene post and only then opens the roll.
  */
 export function narrateDemand(planID: number, narration: string): Promise<{ plan_id: number; roll?: DiceRoll }> {
-	return apiFetch(`/plans/${planID}/demand-narrate`, {
-		method: 'POST',
-		body: JSON.stringify({ narration }),
-	});
+	return canCast(
+		apiFetch(`/plans/${planID}/demand-narrate`, {
+			method: 'POST',
+			body: JSON.stringify({ narration }),
+		}),
+	);
 }
 
 /**
@@ -294,10 +305,12 @@ export function castSpreadPropagandaRoll(
 	planID: number,
 	narration: string,
 ): Promise<{ plan_id: number; roll?: DiceRoll }> {
-	return apiFetch(`/plans/${planID}/sp-cast-roll`, {
-		method: 'POST',
-		body: JSON.stringify({ narration }),
-	});
+	return canCast(
+		apiFetch(`/plans/${planID}/sp-cast-roll`, {
+			method: 'POST',
+			body: JSON.stringify({ narration }),
+		}),
+	);
 }
 
 /**
@@ -310,10 +323,12 @@ export function castSpreadRumorsRoll(
 	rumor: string,
 	how: string,
 ): Promise<{ plan_id: number; roll?: DiceRoll }> {
-	return apiFetch(`/plans/${planID}/sr-cast-roll`, {
-		method: 'POST',
-		body: JSON.stringify({ rumor, how }),
-	});
+	return canCast(
+		apiFetch(`/plans/${planID}/sr-cast-roll`, {
+			method: 'POST',
+			body: JSON.stringify({ rumor, how }),
+		}),
+	);
 }
 
 /**
@@ -512,10 +527,12 @@ export function castChronicleRoll(
 	artifactIDs: number[],
 	scene?: string,
 ): Promise<{ plan_id: number; roll?: DiceRoll }> {
-	return apiFetch(`/plans/${planID}/cast-roll`, {
-		method: 'POST',
-		body: JSON.stringify({ artifact_ids: artifactIDs, scene: scene ?? '' }),
-	});
+	return canCast(
+		apiFetch(`/plans/${planID}/cast-roll`, {
+			method: 'POST',
+			body: JSON.stringify({ artifact_ids: artifactIDs, scene: scene ?? '' }),
+		}),
+	);
 }
 
 /**
@@ -586,7 +603,7 @@ export function declineCouncil(planID: number): Promise<PlanEcho> {
 
 /** Propose Decree — the current signatory closes the council and triggers the roll. */
 export function callRoll(planID: number): Promise<{ plan_id: number; roll?: DiceRoll }> {
-	return apiFetch(`/plans/${planID}/call-roll`, { method: 'POST' });
+	return canCast(apiFetch(`/plans/${planID}/call-roll`, { method: 'POST' }));
 }
 
 /**
@@ -836,10 +853,12 @@ export function boutDeclare(planID: number, stakeID: number, declaration: 'high'
 
 /** Propose Duel — responder picks their stake; server resolves the bout. */
 export function boutRespond(planID: number, stakeID: number): Promise<PlanEcho> {
-	return apiFetch(`/plans/${planID}/bout-respond`, {
-		method: 'POST',
-		body: JSON.stringify({ stake_id: stakeID }),
-	});
+	return canCast(
+		apiFetch(`/plans/${planID}/bout-respond`, {
+			method: 'POST',
+			body: JSON.stringify({ stake_id: stakeID }),
+		}),
+	);
 }
 
 // Host Festivity. Every player at the table attends as a guest by default —
@@ -847,10 +866,12 @@ export function boutRespond(planID: number, stakeID: number): Promise<PlanEcho> 
 
 /** Host Festivity — guest commits to rolling or opts out. */
 export function guestRoll(planID: number, action: 'roll' | 'opt_out'): Promise<{ plan_id: number; roll?: DiceRoll }> {
-	return apiFetch(`/plans/${planID}/guest-roll`, {
-		method: 'POST',
-		body: JSON.stringify({ action }),
-	});
+	return canCast(
+		apiFetch(`/plans/${planID}/guest-roll`, {
+			method: 'POST',
+			body: JSON.stringify({ action }),
+		}),
+	);
 }
 
 /** Host Festivity — guest submits their make/mar choice after rolling. */
