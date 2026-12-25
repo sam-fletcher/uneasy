@@ -193,7 +193,7 @@ func TestNotificationTick_AUsedTablesRideAlongIsSkippedBesideAPing(t *testing.T)
 		Slot: slotTime(slot), Steps: reminderSteps, PingAccountIds: []int64{g.waitee.AccountID},
 	})
 	require.NoError(t, err)
-	sendAccount(context.Background(), g.store, slog.Default(), g.used, groupByAccount(rows)[0], pings, slot)
+	sendAccount(context.Background(), g.store, slog.Default(), g.used, groupByAccount(rows, slot)[0], pings, slot)
 
 	require.Len(t, g.sent.all(), 1)
 	assert.EqualValues(t, 3, g.row().Step)

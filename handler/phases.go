@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+	"time"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -467,7 +468,7 @@ func GetGameState(s *db.Store) http.HandlerFunc {
 			"secret_revisable_until": secretRevisableUntil(game.Phase, game.CurrentRow),
 		}
 		if reads.activityOK {
-			result["player_activity"] = buildPlayerActivity(reads.activity)
+			result["player_activity"] = buildPlayerActivity(reads.activity, time.Now())
 		}
 		if reads.topicsOK {
 			result["tone_topics"] = reads.topics

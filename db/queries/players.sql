@@ -106,8 +106,8 @@ WHERE id = sqlc.arg(player_id)
 -- Everything the Retinue header's presence and reminder lines need, for the
 -- whole table, in one round trip.
 --
--- reminder_due_at, reminder_step, reminder_sent_at and reminder_muted come from
--- pending_notifications, whose rows exist ONLY for players ComputeWaitState
+-- reminder_due_at, reminder_step, reminder_sent_at, ladder_started_at and
+-- first_waiting_at come from pending_notifications, whose rows exist ONLY for players ComputeWaitState
 -- currently names AND whose account has notifications on
 -- (handler/push_notifications.go) — so a NULL here is not "no reminder ever",
 -- it's "no reminder pending right now". The caller pairs them with the switch
@@ -122,6 +122,7 @@ WHERE id = sqlc.arg(player_id)
 -- this same column.
 --
 -- time_zone lets the caller show the due time as quiet hours will move it.
+-- muted_until is the seat's mute, which needs no row.
 SELECT
   p.id AS player_id,
   p.last_active_at,
@@ -133,7 +134,9 @@ SELECT
   pn.due_at AS reminder_due_at,
   pn.step AS reminder_step,
   pn.last_sent_at AS reminder_sent_at,
-  COALESCE(pn.muted, FALSE) AS reminder_muted
+  pn.ladder_started_at,
+  pn.first_waiting_at,
+  p.muted_until
 FROM players p
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN pending_notifications pn ON pn.player_id = p.id

@@ -711,16 +711,11 @@ func TestPingTick_IgnoresAMutedWaitAndLeavesTheWaitAlone(t *testing.T) {
 	)
 	require.NoError(t, ps.q.EndScene(ctx, mustActiveSceneID(t, ps)))
 	require.NoError(t, reconcileWaitees(ctx, ps.q, ps.tg.Game.ID, time.Now()))
-	n, err := ps.q.SetPendingNotificationMuted(
-		ctx,
-		dbgen.SetPendingNotificationMutedParams{Muted: true, PlayerID: ps.pid(1)},
-	)
-	require.NoError(t, err)
-	require.Equal(t, int64(1), n)
+	muteSeat(t, ps.q, ps.pid(1), time.Now().Add(72*time.Hour))
 
 	_, out := ps.say(0, map[string]any{"body": tokP(ps.pid(1))})
 	ps.age(t, idOf(out))
-	_, err = ps.pool.Exec(
+	_, err := ps.pool.Exec(
 		ctx,
 		`UPDATE pending_notifications
 		 SET first_waiting_at = now() - interval '61 minutes', due_at = now() - interval '1 minute'
@@ -737,7 +732,9 @@ func TestPingTick_IgnoresAMutedWaitAndLeavesTheWaitAlone(t *testing.T) {
 	assert.Equal(t, mentionTitle, got[0].payload.Title)
 	after, err := ps.q.GetPendingNotification(ctx, ps.pid(1))
 	require.NoError(t, err)
-	assert.True(t, after.Muted)
+	seat, err := ps.q.GetPlayerByID(ctx, ps.pid(1))
+	require.NoError(t, err)
+	assert.True(t, seat.MutedUntil.Time.After(time.Now()), "the ping leaves the mute running")
 	assert.Equal(t, before.DueAt, after.DueAt, "a muted wait's timer is untouched by a ping")
 }
 

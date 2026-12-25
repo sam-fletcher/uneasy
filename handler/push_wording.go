@@ -25,6 +25,11 @@ const (
 	// quotes the message (owner, 2026-12-05).
 	mentionTitle = "Uneasy — you were mentioned"
 
+	// backOnTitle is the title of a push that carries the first reminder since a
+	// mute ran out (owner, 2026-12-25: DECISIONS "Quieter reminders"). It wins
+	// over every other title, to explain a buzz after silence.
+	backOnTitle = "Uneasy — reminders are back on"
+
 	// sceneTitle is the title of the first reminder of a wait that began with a
 	// scene, when it is the only table. Its words are the owner's (DECISIONS,
 	// "Who the scene waits on").
@@ -70,6 +75,8 @@ type pushMove struct {
 	reminded bool
 	// lastOne: others owed this step too and have acted.
 	lastOne bool
+	// backOn: this reminder is the first since the player's mute ran out.
+	backOn bool
 	// scene is set when the wait is a turn scene: every reminder about one names it.
 	scene *pushMoveScene
 	// opening is set on the first reminder of a wait that began with the scene.
@@ -126,11 +133,12 @@ type pushScene struct {
 // it. Several share a tag and open the profile, which lists the tables.
 func composePush(tables []pushTable) pushPayload {
 	var moves, pings []pushTable
-	reminding := false
+	reminding, backOn := false, false
 	for _, t := range tables {
 		if t.move != nil {
 			moves = append(moves, t)
 			reminding = reminding || t.move.reminded
+			backOn = backOn || t.move.backOn
 		}
 		if t.ping != nil {
 			pings = append(pings, t)
@@ -139,6 +147,10 @@ func composePush(tables []pushTable) pushPayload {
 
 	var title, body string
 	switch {
+	// The ordinary body, under a title of its own, however many tables.
+	case backOn:
+		title = backOnTitle
+		_, body = reminderTitleAndBody(moves, pings)
 	// One push over several tables gives the scene's table an ordinary entry.
 	case len(tables) == 1 && reminding && moves[0].move.opening != nil:
 		s := moves[0].move.opening

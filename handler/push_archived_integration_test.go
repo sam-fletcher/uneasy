@@ -131,7 +131,7 @@ func TestNotificationTick_TheBadgeCountsMutedButNotArchivedOrEndedTables(t *test
 	ended, _ := g.secondTable()
 	g.secondTable()
 	g.tick(g.at("13 10:15"))
-	g.exec(`UPDATE pending_notifications SET muted = TRUE WHERE player_id = $1`, mutedSeat.ID)
+	muteSeat(t, g.q, mutedSeat.ID, g.at("20 10:15"))
 	g.archive(archivedTable)
 	require.NoError(t, g.q.SetGamePhase(context.Background(),
 		dbgen.SetGamePhaseParams{ID: ended.Game.ID, Phase: model.PhaseEnded}))
@@ -157,8 +157,7 @@ func TestPingTick_ThePushCarriesTheBadge(t *testing.T) {
 		GameID: ps.tg.Game.ID, PlayerID: ps.pid(1),
 		Slot: slotTime(time.Now()), DueAt: slotTime(time.Now().Add(-time.Hour)),
 	}))
-	_, err := ps.pool.Exec(ctx, `UPDATE pending_notifications SET muted = TRUE WHERE player_id = $1`, ps.pid(1))
-	require.NoError(t, err)
+	muteSeat(t, ps.q, ps.pid(1), time.Now().Add(72*time.Hour))
 
 	sendDueNotifications(ctx, store, slog.Default(), noUse, time.Now())
 

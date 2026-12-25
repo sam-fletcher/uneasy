@@ -133,7 +133,7 @@ func TestGroupByAccount(t *testing.T) {
 		row(5, 10, &sub1, &endpoint1), row(5, 10, &sub2, &endpoint2),
 		row(5, 11, &sub1, &endpoint1), row(5, 11, &sub2, &endpoint2),
 		row(6, 20, nil, nil),
-	})
+	}, time.Date(2027, 12, 14, 20, 15, 0, 0, time.UTC))
 
 	require.Len(t, got, 2)
 	assert.Equal(t, int64(5), got[0].accountID)

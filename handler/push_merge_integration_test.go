@@ -136,9 +136,7 @@ func TestNotificationTick_AMutedOrEndedTableIsNotListed(t *testing.T) {
 	_, muted := g.secondTable()
 	ended, endedSeat := g.secondTable()
 	g.tick(g.at("13 10:15"))
-	_, err := g.q.SetPendingNotificationMuted(context.Background(),
-		dbgen.SetPendingNotificationMutedParams{Muted: true, PlayerID: muted.ID})
-	require.NoError(t, err)
+	muteSeat(t, g.q, muted.ID, g.at("20 10:15"))
 
 	// The ended game's row is cleared by the reconcile, so end it between that
 	// and the send, as a finale landing mid-tick would.
@@ -355,7 +353,7 @@ func (g *ladderGame) accounts(slot time.Time) []*accountWaits {
 		Slot: slotTime(slot), Steps: reminderSteps,
 	})
 	require.NoError(g.t, err)
-	return groupByAccount(rows)
+	return groupByAccount(rows, slot)
 }
 
 // Two ticks that both read the same due wait: only one claims it, so only one
