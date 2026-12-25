@@ -82,6 +82,7 @@ func TestWritePath_ProposeDecree(t *testing.T) {
 	pd.Outcome = marOutcome // a mar enacts the law without minting a resource asset
 	pd.AddendumPlaced = true
 	pd.Addendum = "salt is exempt"
+	pd.AddendumAuthorID = signatory.ID
 
 	require.NoError(t, pdEnactLaw(ctx, deps, &plan, resData, pdDemand{}, "", ""))
 
@@ -89,6 +90,8 @@ func TestWritePath_ProposeDecree(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, laws, 1)
 	wantOnlyWriterCaughtUp(t, q, tg.Players, 0, laws[0].Rev, false)
+	require.Nil(t, laws[0].TextAuthorID, "after a mar nobody edits the text")
+	require.Equal(t, &signatory.ID, laws[0].AddendumAuthorID)
 }
 
 // Spread Rumors: the preparer writes the rumor on a make; on a mar the target's
@@ -117,6 +120,7 @@ func TestWritePath_SpreadRumors(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, rumors, 1)
 		wantOnlyWriterCaughtUp(t, q, tg.Players, 0, rumors[0].Rev, true)
+		require.Equal(t, &tg.Players[0].ID, rumors[0].AuthorID)
 	})
 
 	t.Run("make with the source hidden: still the preparer", func(t *testing.T) {
@@ -131,6 +135,7 @@ func TestWritePath_SpreadRumors(t *testing.T) {
 		require.Len(t, rumors, 1)
 		require.Nil(t, rumors[0].SourcePlayerID, "the source is hidden on the record")
 		wantOnlyWriterCaughtUp(t, q, tg.Players, 0, rumors[0].Rev, true)
+		require.Equal(t, &tg.Players[0].ID, rumors[0].AuthorID, "hidden or not")
 	})
 
 	t.Run("mar: the counter-rumor's author wrote it, not the preparer", func(t *testing.T) {
@@ -145,6 +150,7 @@ func TestWritePath_SpreadRumors(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, rumors, 1)
 		wantOnlyWriterCaughtUp(t, q, tg.Players, 1, rumors[0].Rev, true)
+		require.Equal(t, &tg.Players[1].ID, rumors[0].AuthorID)
 	})
 }
 
@@ -176,6 +182,7 @@ func TestWritePath_HostFestivity(t *testing.T) {
 		})
 		require.NotNil(t, rumor.SourcePlayerID, "a made rumor names its spreader")
 		wantOnlyWriterCaughtUp(t, q, tg.Players, 1, rumor.Rev, true)
+		require.Equal(t, &tg.Players[1].ID, rumor.AuthorID)
 	})
 
 	t.Run("mar: a rumor about the guest is written by whoever is at the keyboard", func(t *testing.T) {
@@ -189,6 +196,7 @@ func TestWritePath_HostFestivity(t *testing.T) {
 		})
 		require.Nil(t, rumor.SourcePlayerID, "a marred rumor has no named source")
 		wantOnlyWriterCaughtUp(t, q, tg.Players, 2, rumor.Rev, true)
+		require.Equal(t, &tg.Players[2].ID, rumor.AuthorID)
 	})
 
 	t.Run("a host's mar settled by another player: the host did not write it", func(t *testing.T) {
@@ -250,6 +258,9 @@ func TestWritePath_InsideATransaction(t *testing.T) {
 		require.Len(t, rumors, 1)
 		wantOnlyWriterCaughtUp(t, q, tg.Players, 0, laws[0].Rev, false)
 		wantOnlyWriterCaughtUp(t, q, tg.Players, 0, rumors[0].Rev, true)
+		require.Equal(t, &tg.Players[0].ID, laws[0].TextAuthorID)
+		require.Equal(t, &tg.Players[0].ID, laws[0].AddendumAuthorID)
+		require.Equal(t, &tg.Players[0].ID, rumors[0].AuthorID)
 	})
 
 	t.Run("a writer who is not a seat here neither fails the insert nor poisons the transaction", func(t *testing.T) {

@@ -279,6 +279,10 @@ type gameStateReads struct {
 	// Private: the one thing in this struct that differs per viewer.
 	seen   dbgen.GetLawsRumorsSeenRow
 	seenOK bool
+	// The laws, rumors and truths the viewer may edit now (migration 090). Theirs
+	// alone, like the markers: the entries themselves never say who typed them.
+	editable   recordEditable
+	editableOK bool
 
 	rowState   model.RowState
 	rowStateOK bool
@@ -368,6 +372,12 @@ func loadGameStateReads(ctx context.Context, q *dbgen.Queries, game dbgen.Game, 
 		var e error
 		out.seen, e = q.GetLawsRumorsSeen(ctx, viewerID)
 		out.seenOK = e == nil
+	})
+	// Best-effort, like the markers: a failure leaves the field out of the load.
+	run(func() {
+		var e error
+		out.editable, e = loadRecordEditable(ctx, q, gameID, viewerID)
+		out.editableOK = e == nil
 	})
 
 	if game.Phase != model.PhaseLobby {
@@ -484,6 +494,9 @@ func GetGameState(s *db.Store) http.HandlerFunc {
 				"rankings": reads.seen.RankingsSeenUpdate,
 				"tones":    reads.seen.TonesSeenRev,
 			}
+		}
+		if reads.editableOK {
+			result["record_editable"] = reads.editable
 		}
 		if reads.rankingsOK {
 			result["rankings"] = reads.rankings

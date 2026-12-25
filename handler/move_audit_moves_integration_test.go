@@ -351,10 +351,11 @@ func assetAndRecordMoves() []auditedMove {
 				a.path += "/" + strconv.FormatInt(secretID, 10)
 				return a
 			}},
-		{route: "PATCH /api/laws/{lawId}", open: untilTheEnd, setup: func(t *testing.T) auditTry {
+		{route: "PATCH /api/laws/{lawId}", open: untilTheShakeUp, setup: func(t *testing.T) auditTry {
 			h := newPlanLifecycle(t, 2)
 			law, err := h.q.CreateLaw(context.Background(), dbgen.CreateLawParams{
 				GameID: h.tg.Game.ID, Text: "No swords at court.", SignatoryID: &h.tg.Players[0].ID,
+				TextAuthorID: &h.tg.Players[0].ID,
 			})
 			require.NoError(t, err)
 			return auditTry{
@@ -362,15 +363,30 @@ func assetAndRecordMoves() []auditedMove {
 				body: map[string]any{"text": "No blades at court."},
 			}
 		}},
-		{route: "PATCH /api/rumors/{rumorId}", open: untilTheEnd, setup: func(t *testing.T) auditTry {
+		{route: "PATCH /api/rumors/{rumorId}", open: untilTheShakeUp, setup: func(t *testing.T) auditTry {
 			h := newPlanLifecycle(t, 2)
 			rumor, err := h.q.CreateRumor(context.Background(), dbgen.CreateRumorParams{
 				GameID: h.tg.Game.ID, Text: "The duke is ill.", SourcePlayerID: &h.tg.Players[0].ID,
+				AuthorID: &h.tg.Players[0].ID,
 			})
 			require.NoError(t, err)
 			return auditTry{
 				h: h, path: "/api/rumors/" + strconv.FormatInt(rumor.ID, 10), ok: http.StatusOK,
 				body: map[string]any{"text": "The duke is dying."},
+			}
+		}},
+		{route: "PATCH /api/truths/{truthId}", open: untilTheShakeUp, setup: func(t *testing.T) auditTry {
+			h := newPlanLifecycle(t, 2)
+			plan := createPlanOnRow(t, h.q, &h.tg.Game, &h.tg.Players[0],
+				model.PlanSeekAnswers, model.CategoryKnowledge, 1)
+			truth, err := h.q.CreateTruth(context.Background(), dbgen.CreateTruthParams{
+				GameID: h.tg.Game.ID, OriginPlanID: plan.ID, Text: "The hold is empty.",
+				AuthorID: &h.tg.Players[0].ID,
+			})
+			require.NoError(t, err)
+			return auditTry{
+				h: h, path: "/api/truths/" + strconv.FormatInt(truth.ID, 10), ok: http.StatusOK,
+				body: map[string]any{"text": "The hold is bare."},
 			}
 		}},
 		// No screen calls this one (docs/work/later/write-routes-no-screen-calls.md).

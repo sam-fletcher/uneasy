@@ -53,6 +53,11 @@ type ProposeDecreeResolutionData struct {
 	Addendum          string `json:"addendum,omitempty"`
 	AddendumConnector string `json:"addendum_connector,omitempty"`
 	AddendumPlaced    bool   `json:"addendum_placed,omitempty"`
+	// AddendumAuthorID is who typed the addendum: the signatory, or the Make
+	// Demands winner signing for a preparer who is signatory. The law row, written
+	// later, takes it as who may edit the addendum. Both are named in the log, so it
+	// hides nothing to serve it with the plan.
+	AddendumAuthorID int64 `json:"addendum_author_id,omitempty"`
 
 	// Mar amendment chain. On a marred decree the non-preparer council members
 	// amend the law body in turn, lowest power first. AmendmentOrder is that

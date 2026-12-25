@@ -241,6 +241,8 @@ func Mount(r chi.Router, cfg RouteConfig) {
 			r.Put("/tables/{id}/seen/assets/{assetId}", MarkAssetSeen(store))
 			r.Put("/tables/{id}/seen/retinues/{playerId}", MarkRetinueSeen(store))
 			r.Patch("/rumors/{rumorId}", UpdateRumor(store, manager))
+			r.Patch("/truths/{truthId}", UpdateTruth(store, manager))
+			r.Get("/tables/{id}/record/editable", GetRecordEditable(store))
 
 			// Public record + scene threading
 			r.Get("/tables/{id}/record", GetFullRecord(store))

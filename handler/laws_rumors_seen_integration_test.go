@@ -83,13 +83,14 @@ func (h *lawsRumorsHarness) table(suffix string) string {
 	return "/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + suffix
 }
 
-// law makes a law as the given seat without going through any handler, so
+// law makes a law typed by the given seat without going through any handler, so
 // nobody's marker moves: it is exactly what "someone else wrote this" looks like.
 func (h *lawsRumorsHarness) law(text string, signatory int) dbgen.Law {
 	h.t.Helper()
 	sig := h.tg.Players[signatory].ID
 	l, err := h.q.CreateLaw(context.Background(), dbgen.CreateLawParams{
 		GameID: h.tg.Game.ID, Text: text, SignatoryID: &sig,
+		TextAuthorID: &sig, AddendumAuthorID: &sig,
 	})
 	require.NoError(h.t, err)
 	return l
@@ -98,7 +99,7 @@ func (h *lawsRumorsHarness) law(text string, signatory int) dbgen.Law {
 func (h *lawsRumorsHarness) rumor(text string, source *int64, originPlanID *int64) dbgen.Rumor {
 	h.t.Helper()
 	r, err := h.q.CreateRumor(context.Background(), dbgen.CreateRumorParams{
-		GameID: h.tg.Game.ID, Text: text, SourcePlayerID: source, OriginPlanID: originPlanID,
+		GameID: h.tg.Game.ID, Text: text, SourcePlayerID: source, OriginPlanID: originPlanID, AuthorID: source,
 	})
 	require.NoError(h.t, err)
 	return r
@@ -369,7 +370,7 @@ func TestGameState_CarriesTheViewersOwnMarkers(t *testing.T) {
 
 // TestHiddenSourceRumor_NothingNamesTheWriterOrEditor is the trap the migration
 // is built around. A rumor whose source is hidden (source_player_id NULL) is
-// still written, and later edited, by someone: its origin plan's preparer. The
+// still written, and later edited, by someone: whoever typed it. The
 // table sees the edit (the text and the revision change) but must learn nothing
 // that says who made it.
 func TestHiddenSourceRumor_NothingNamesTheWriterOrEditor(t *testing.T) {
@@ -377,7 +378,11 @@ func TestHiddenSourceRumor_NothingNamesTheWriterOrEditor(t *testing.T) {
 	ctx := context.Background()
 	author := h.tg.Players[0]
 	plan := createPlanOnRow(t, h.q, &h.tg.Game, &author, model.PlanSpreadRumors, model.CategoryEsteem, 1)
-	rumor := h.rumor("Someone has been selling the crown jewels.", nil, &plan.ID)
+	rumor, err := h.q.CreateRumor(ctx, dbgen.CreateRumorParams{
+		GameID: h.tg.Game.ID, Text: "Someone has been selling the crown jewels.",
+		OriginPlanID: &plan.ID, AuthorID: &author.ID,
+	})
+	require.NoError(t, err)
 	require.Nil(t, rumor.SourcePlayerID)
 
 	// The author has caught up with the rumor, as they would after writing it.
@@ -407,19 +412,22 @@ func TestHiddenSourceRumor_NothingNamesTheWriterOrEditor(t *testing.T) {
 		require.JSONEq(t, "null", string(after["source_player_id"]))
 	})
 
-	t.Run("the rumor row has no column that could name an editor", func(t *testing.T) {
-		// A tripwire for the next migration. Rumors rows are served whole to every
-		// player (ListRumors, GET /state, the rumor.* events), so any new column
-		// reaches the table. If one is genuinely needed, it must not be a
-		// player id, and this list is where to say so.
-		require.ElementsMatch(t,
-			[]string{"id", "game_id", "text", "target_asset_id", "origin_plan_id",
-				"source_player_id", "is_active", "created_at", "display_order", "rev"},
-			columnsOf(t, h, "rumors"))
-		require.ElementsMatch(t,
-			[]string{"id", "game_id", "text", "addendum", "origin_plan_id", "signatory_id",
-				"created_at", "is_active", "display_order", "rev"},
+	t.Run("nothing on the wire could name who typed an entry", func(t *testing.T) {
+		// A tripwire for the next migration. Rumors and laws rows are served whole
+		// to every player (ListRumors, GET /state, the rumor.* events), so a new
+		// column reaches the table unless sqlc.yaml keeps it out. A player id that
+		// isn't a public attribution must be kept out, and these lists are where
+		// to say so.
+		rumorWire := []string{"id", "game_id", "text", "target_asset_id", "origin_plan_id",
+			"source_player_id", "is_active", "created_at", "display_order", "rev"}
+		lawWire := []string{"id", "game_id", "text", "addendum", "origin_plan_id", "signatory_id",
+			"created_at", "is_active", "display_order", "rev"}
+		require.ElementsMatch(t, append([]string{"author_id"}, rumorWire...), columnsOf(t, h, "rumors"))
+		require.ElementsMatch(t, append([]string{"text_author_id", "addendum_author_id"}, lawWire...),
 			columnsOf(t, h, "laws"))
+		require.ElementsMatch(t, rumorWire, jsonKeys(t, dbgen.Rumor{}))
+		require.ElementsMatch(t, lawWire, jsonKeys(t, dbgen.Law{}))
+		require.NotContains(t, jsonKeys(t, dbgen.Truth{}), "author_id")
 	})
 
 	t.Run("markers are not on the players rows every seat receives", func(t *testing.T) {
@@ -472,6 +480,20 @@ func firstRumor(t *testing.T, listBody []byte) map[string]json.RawMessage {
 	require.NoError(t, json.Unmarshal(listBody, &out))
 	require.Len(t, out.Rumors, 1)
 	return out.Rumors[0]
+}
+
+// jsonKeys is the names a row goes out under.
+func jsonKeys(t *testing.T, row any) []string {
+	t.Helper()
+	buf, err := json.Marshal(row)
+	require.NoError(t, err)
+	var fields map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(buf, &fields))
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		keys = append(keys, k)
+	}
+	return keys
 }
 
 // columnsOf lists a table's columns, for the tripwires above.

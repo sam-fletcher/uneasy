@@ -806,6 +806,7 @@ func pdSetAddendumHandler(deps *PlanDeps) http.HandlerFunc {
 				pd.Addendum = addendum
 				pd.AddendumConnector = body.Connector
 				pd.AddendumPlaced = true
+				pd.AddendumAuthorID = player.ID // who may edit it (see pdEnactLaw)
 
 				// The signatory's seat acts: when that is the preparer and a Make Demands winner
 				// signed for them, the line reads "At bob's demand, alice placed …". A

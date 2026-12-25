@@ -581,6 +581,9 @@ func addLawOrRumor(
 			Text:        text,
 			SignatoryID: &pid,
 			WriterID:    &pid,
+			// The one typer of a Prologue law may edit both its parts.
+			TextAuthorID:     &pid,
+			AddendumAuthorID: &pid,
 		})
 		if err != nil {
 			return failedErr(ctx, "could not record law", err)
@@ -593,6 +596,7 @@ func addLawOrRumor(
 			Text:           text,
 			SourcePlayerID: &pid,
 			WriterID:       &pid,
+			AuthorID:       &pid,
 		})
 		if err != nil {
 			return failedErr(ctx, "could not record rumor", err)

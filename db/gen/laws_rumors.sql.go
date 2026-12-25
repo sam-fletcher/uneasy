@@ -9,6 +9,91 @@ import (
 	"context"
 )
 
+const ackLawEdit = `-- name: AckLawEdit :exec
+INSERT INTO player_laws_rumors_seen (player_id, laws_seen_rev)
+SELECT p.id, $1::BIGINT
+FROM players p
+WHERE p.id = $2::BIGINT
+  AND p.game_id = $3::BIGINT
+  AND NOT EXISTS (
+    SELECT 1 FROM laws l
+    WHERE l.game_id = p.game_id AND l.is_active AND l.id <> $4::BIGINT
+      AND l.rev > COALESCE(
+        (SELECT s.laws_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM war_peace_proposals t JOIN wars w ON w.id = t.war_id
+    WHERE w.game_id = p.game_id AND t.status = 'accepted'
+      AND t.rev > COALESCE(
+        (SELECT s.laws_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
+  )
+ON CONFLICT (player_id) DO UPDATE
+  SET laws_seen_rev = GREATEST(player_laws_rumors_seen.laws_seen_rev, EXCLUDED.laws_seen_rev)
+`
+
+type AckLawEditParams struct {
+	Rev      int64 `db:"rev" json:"rev"`
+	EditorID int64 `db:"editor_id" json:"editor_id"`
+	GameID   int64 `db:"game_id" json:"game_id"`
+	LawID    int64 `db:"law_id" json:"law_id"`
+}
+
+// The editor's marker follows their own edit when they were otherwise caught up
+// (the law being edited is left out of that check), as CreateLaw does for its
+// writer. Run in the edit's transaction, only after it wrote.
+func (q *Queries) AckLawEdit(ctx context.Context, arg AckLawEditParams) error {
+	_, err := q.db.Exec(ctx, ackLawEdit,
+		arg.Rev,
+		arg.EditorID,
+		arg.GameID,
+		arg.LawID,
+	)
+	return err
+}
+
+const ackRumorsEdit = `-- name: AckRumorsEdit :exec
+INSERT INTO player_laws_rumors_seen (player_id, rumors_seen_rev)
+SELECT p.id, $1::BIGINT
+FROM players p
+WHERE p.id = $2::BIGINT
+  AND p.game_id = $3::BIGINT
+  AND NOT EXISTS (
+    SELECT 1 FROM rumors l
+    WHERE l.game_id = p.game_id AND l.is_active AND l.id IS DISTINCT FROM $4::BIGINT
+      AND l.rev > COALESCE(
+        (SELECT s.rumors_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM truths t
+    WHERE t.game_id = p.game_id AND t.id IS DISTINCT FROM $5::BIGINT
+      AND t.rev > COALESCE(
+        (SELECT s.rumors_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
+  )
+ON CONFLICT (player_id) DO UPDATE
+  SET rumors_seen_rev = GREATEST(player_laws_rumors_seen.rumors_seen_rev, EXCLUDED.rumors_seen_rev)
+`
+
+type AckRumorsEditParams struct {
+	Rev      int64  `db:"rev" json:"rev"`
+	EditorID int64  `db:"editor_id" json:"editor_id"`
+	GameID   int64  `db:"game_id" json:"game_id"`
+	RumorID  *int64 `db:"rumor_id" json:"rumor_id"`
+	TruthID  *int64 `db:"truth_id" json:"truth_id"`
+}
+
+// AckLawEdit for the Rumors tab's one marker. The entry being edited (rumor_id or
+// truth_id) is left out of the "anything else unseen" check.
+func (q *Queries) AckRumorsEdit(ctx context.Context, arg AckRumorsEditParams) error {
+	_, err := q.db.Exec(ctx, ackRumorsEdit,
+		arg.Rev,
+		arg.EditorID,
+		arg.GameID,
+		arg.RumorID,
+		arg.TruthID,
+	)
+	return err
+}
+
 const createLaw = `-- name: CreateLaw :one
 
 
@@ -19,7 +104,7 @@ ack AS (
   INSERT INTO player_laws_rumors_seen (player_id, laws_seen_rev)
   SELECT p.id, new_rev.rev
   FROM players p, new_rev
-  WHERE p.id = $7::BIGINT
+  WHERE p.id = $9::BIGINT
     AND p.game_id = $1::BIGINT
     AND NOT EXISTS (
       SELECT 1 FROM laws l
@@ -36,22 +121,26 @@ ack AS (
   ON CONFLICT (player_id) DO UPDATE
     SET laws_seen_rev = GREATEST(player_laws_rumors_seen.laws_seen_rev, EXCLUDED.laws_seen_rev)
 )
-INSERT INTO laws (game_id, text, addendum, origin_plan_id, signatory_id, display_order, rev)
+INSERT INTO laws (game_id, text, addendum, origin_plan_id, signatory_id, display_order, rev,
+                  text_author_id, addendum_author_id)
 SELECT $1::BIGINT, $2::TEXT, $3::TEXT,
        $4::BIGINT, $5::BIGINT,
-       $6::SMALLINT, new_rev.rev
+       $6::SMALLINT, new_rev.rev,
+       $7::BIGINT, $8::BIGINT
 FROM new_rev
-RETURNING id, game_id, text, addendum, origin_plan_id, signatory_id, created_at, is_active, display_order, rev
+RETURNING id, game_id, text, addendum, origin_plan_id, signatory_id, created_at, is_active, display_order, rev, text_author_id, addendum_author_id
 `
 
 type CreateLawParams struct {
-	GameID       int64   `db:"game_id" json:"game_id"`
-	Text         string  `db:"text" json:"text"`
-	Addendum     *string `db:"addendum" json:"addendum"`
-	OriginPlanID *int64  `db:"origin_plan_id" json:"origin_plan_id"`
-	SignatoryID  *int64  `db:"signatory_id" json:"signatory_id"`
-	DisplayOrder int16   `db:"display_order" json:"display_order"`
-	WriterID     *int64  `db:"writer_id" json:"writer_id"`
+	GameID           int64   `db:"game_id" json:"game_id"`
+	Text             string  `db:"text" json:"text"`
+	Addendum         *string `db:"addendum" json:"addendum"`
+	OriginPlanID     *int64  `db:"origin_plan_id" json:"origin_plan_id"`
+	SignatoryID      *int64  `db:"signatory_id" json:"signatory_id"`
+	DisplayOrder     int16   `db:"display_order" json:"display_order"`
+	TextAuthorID     *int64  `db:"text_author_id" json:"text_author_id"`
+	AddendumAuthorID *int64  `db:"addendum_author_id" json:"addendum_author_id"`
+	WriterID         *int64  `db:"writer_id" json:"writer_id"`
 }
 
 // sqlc query file for laws and rumors.
@@ -71,8 +160,11 @@ type CreateLawParams struct {
 // selects FROM players, so an id that isn't a player at this game inserts
 // nothing and cannot trip the foreign key.
 //
-// Nothing records who wrote it: the only effect is on the writer's own private
-// marker row. Revs are allocated in call order, not commit order, so a marker
+// writer_id is not stored: its only effect is on the writer's own private marker
+// row. What is stored is who typed each part, which decides who may edit it
+// (record_edit_rights, migration 090): text_author_id and addendum_author_id, NULL
+// for nobody. They differ from writer_id after a mar (no text typer) and for an
+// addendum someone else placed. Revs are allocated in call order, not commit order, so a marker
 // can in principle pass a lower rev that commits a moment later and never show
 // that entry as new. Chat's id marker has the same narrow window.
 func (q *Queries) CreateLaw(ctx context.Context, arg CreateLawParams) (Law, error) {
@@ -83,6 +175,8 @@ func (q *Queries) CreateLaw(ctx context.Context, arg CreateLawParams) (Law, erro
 		arg.OriginPlanID,
 		arg.SignatoryID,
 		arg.DisplayOrder,
+		arg.TextAuthorID,
+		arg.AddendumAuthorID,
 		arg.WriterID,
 	)
 	var i Law
@@ -97,6 +191,8 @@ func (q *Queries) CreateLaw(ctx context.Context, arg CreateLawParams) (Law, erro
 		&i.IsActive,
 		&i.DisplayOrder,
 		&i.Rev,
+		&i.TextAuthorID,
+		&i.AddendumAuthorID,
 	)
 	return i, err
 }
@@ -110,7 +206,7 @@ ack AS (
   INSERT INTO player_laws_rumors_seen (player_id, rumors_seen_rev)
   SELECT p.id, new_rev.rev
   FROM players p, new_rev
-  WHERE p.id = $7::BIGINT
+  WHERE p.id = $8::BIGINT
     AND p.game_id = $1::BIGINT
     AND NOT EXISTS (
       SELECT 1 FROM rumors l
@@ -127,12 +223,12 @@ ack AS (
   ON CONFLICT (player_id) DO UPDATE
     SET rumors_seen_rev = GREATEST(player_laws_rumors_seen.rumors_seen_rev, EXCLUDED.rumors_seen_rev)
 )
-INSERT INTO rumors (game_id, text, target_asset_id, origin_plan_id, source_player_id, display_order, rev)
+INSERT INTO rumors (game_id, text, target_asset_id, origin_plan_id, source_player_id, display_order, rev, author_id)
 SELECT $1::BIGINT, $2::TEXT, $3::BIGINT,
        $4::BIGINT, $5::BIGINT,
-       $6::SMALLINT, new_rev.rev
+       $6::SMALLINT, new_rev.rev, $7::BIGINT
 FROM new_rev
-RETURNING id, game_id, text, target_asset_id, origin_plan_id, source_player_id, is_active, created_at, display_order, rev
+RETURNING id, game_id, text, target_asset_id, origin_plan_id, source_player_id, is_active, created_at, display_order, rev, author_id
 `
 
 type CreateRumorParams struct {
@@ -142,13 +238,16 @@ type CreateRumorParams struct {
 	OriginPlanID   *int64 `db:"origin_plan_id" json:"origin_plan_id"`
 	SourcePlayerID *int64 `db:"source_player_id" json:"source_player_id"`
 	DisplayOrder   int16  `db:"display_order" json:"display_order"`
+	AuthorID       *int64 `db:"author_id" json:"author_id"`
 	WriterID       *int64 `db:"writer_id" json:"writer_id"`
 }
 
 // ── Rumors ───────────────────────────────────────────────────────────
 // writer_id is the player who wrote the rumor's text, whether or not the rumor
 // hides its source (source_player_id is the public attribution and may be NULL
-// for a hidden one; writer_id is never stored). See CreateLaw for how the
+// for a hidden one; writer_id is not stored). author_id is who typed it, which
+// decides who may edit it (record_edit_rights): stored, and never serialized,
+// or a hidden source would be named. See CreateLaw for how the
 // writer's marker follows the rumor, and why that is part of this statement.
 // An unseen truth counts as unseen here: it shares the marker (migration 083).
 func (q *Queries) CreateRumor(ctx context.Context, arg CreateRumorParams) (Rumor, error) {
@@ -159,6 +258,7 @@ func (q *Queries) CreateRumor(ctx context.Context, arg CreateRumorParams) (Rumor
 		arg.OriginPlanID,
 		arg.SourcePlayerID,
 		arg.DisplayOrder,
+		arg.AuthorID,
 		arg.WriterID,
 	)
 	var i Rumor
@@ -173,6 +273,7 @@ func (q *Queries) CreateRumor(ctx context.Context, arg CreateRumorParams) (Rumor
 		&i.CreatedAt,
 		&i.DisplayOrder,
 		&i.Rev,
+		&i.AuthorID,
 	)
 	return i, err
 }
@@ -225,8 +326,9 @@ type CreateTruthParams struct {
 // rumors, so it draws from the same sequence and counts against the same marker.
 //
 // author_id is whoever typed it: the preparer, a Make Demands winner typing in
-// their stead, or the answering player. It is stored, though nothing shows it, and
-// their marker follows the truth, as a rumor writer's does in CreateRumor. The
+// their stead, or the answering player. It is stored and never serialized; it
+// decides who may edit the truth, and their marker follows the truth, as a rumor
+// writer's does in CreateRumor. The
 // asker of a question did not type the answer, so it is new to them.
 func (q *Queries) CreateTruth(ctx context.Context, arg CreateTruthParams) (Truth, error) {
 	row := q.db.QueryRow(ctx, createTruth,
@@ -251,7 +353,7 @@ func (q *Queries) CreateTruth(ctx context.Context, arg CreateTruthParams) (Truth
 }
 
 const getLawByID = `-- name: GetLawByID :one
-SELECT id, game_id, text, addendum, origin_plan_id, signatory_id, created_at, is_active, display_order, rev FROM laws WHERE id = $1
+SELECT id, game_id, text, addendum, origin_plan_id, signatory_id, created_at, is_active, display_order, rev, text_author_id, addendum_author_id FROM laws WHERE id = $1
 `
 
 func (q *Queries) GetLawByID(ctx context.Context, id int64) (Law, error) {
@@ -268,6 +370,8 @@ func (q *Queries) GetLawByID(ctx context.Context, id int64) (Law, error) {
 		&i.IsActive,
 		&i.DisplayOrder,
 		&i.Rev,
+		&i.TextAuthorID,
+		&i.AddendumAuthorID,
 	)
 	return i, err
 }
@@ -311,7 +415,7 @@ func (q *Queries) GetLawsRumorsSeen(ctx context.Context, id int64) (GetLawsRumor
 }
 
 const getRumorByID = `-- name: GetRumorByID :one
-SELECT id, game_id, text, target_asset_id, origin_plan_id, source_player_id, is_active, created_at, display_order, rev FROM rumors WHERE id = $1
+SELECT id, game_id, text, target_asset_id, origin_plan_id, source_player_id, is_active, created_at, display_order, rev, author_id FROM rumors WHERE id = $1
 `
 
 func (q *Queries) GetRumorByID(ctx context.Context, id int64) (Rumor, error) {
@@ -328,12 +432,72 @@ func (q *Queries) GetRumorByID(ctx context.Context, id int64) (Rumor, error) {
 		&i.CreatedAt,
 		&i.DisplayOrder,
 		&i.Rev,
+		&i.AuthorID,
 	)
 	return i, err
 }
 
+const getTruthByID = `-- name: GetTruthByID :one
+SELECT id, game_id, origin_plan_id, question, text, author_id, rev, created_at FROM truths WHERE id = $1
+`
+
+func (q *Queries) GetTruthByID(ctx context.Context, id int64) (Truth, error) {
+	row := q.db.QueryRow(ctx, getTruthByID, id)
+	var i Truth
+	err := row.Scan(
+		&i.ID,
+		&i.GameID,
+		&i.OriginPlanID,
+		&i.Question,
+		&i.Text,
+		&i.AuthorID,
+		&i.Rev,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const listEntryEditRights = `-- name: ListEntryEditRights :many
+
+SELECT part, player_id FROM record_edit_rights
+WHERE entry_id = $1::BIGINT AND part = ANY($2::TEXT[])
+`
+
+type ListEntryEditRightsParams struct {
+	EntryID int64    `db:"entry_id" json:"entry_id"`
+	Parts   []string `db:"parts" json:"parts"`
+}
+
+type ListEntryEditRightsRow struct {
+	Part     string `db:"part" json:"part"`
+	PlayerID *int64 `db:"player_id" json:"player_id"`
+}
+
+// ── Who may edit (migration 090) ─────────────────────────────────────
+// The open parts of one entry and who may edit each. No rows: the entry's row is
+// past, so nobody can. parts keeps a law's id from matching a rumor's.
+func (q *Queries) ListEntryEditRights(ctx context.Context, arg ListEntryEditRightsParams) ([]ListEntryEditRightsRow, error) {
+	rows, err := q.db.Query(ctx, listEntryEditRights, arg.EntryID, arg.Parts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEntryEditRightsRow{}
+	for rows.Next() {
+		var i ListEntryEditRightsRow
+		if err := rows.Scan(&i.Part, &i.PlayerID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLaws = `-- name: ListLaws :many
-SELECT id, game_id, text, addendum, origin_plan_id, signatory_id, created_at, is_active, display_order, rev FROM laws WHERE game_id = $1 AND is_active = TRUE
+SELECT id, game_id, text, addendum, origin_plan_id, signatory_id, created_at, is_active, display_order, rev, text_author_id, addendum_author_id FROM laws WHERE game_id = $1 AND is_active = TRUE
 ORDER BY display_order ASC, created_at ASC
 `
 
@@ -357,6 +521,8 @@ func (q *Queries) ListLaws(ctx context.Context, gameID int64) ([]Law, error) {
 			&i.IsActive,
 			&i.DisplayOrder,
 			&i.Rev,
+			&i.TextAuthorID,
+			&i.AddendumAuthorID,
 		); err != nil {
 			return nil, err
 		}
@@ -368,8 +534,46 @@ func (q *Queries) ListLaws(ctx context.Context, gameID int64) ([]Law, error) {
 	return items, nil
 }
 
+const listPlayerEditRights = `-- name: ListPlayerEditRights :many
+SELECT part, entry_id FROM record_edit_rights
+WHERE game_id = $1::BIGINT AND player_id = $2::BIGINT
+ORDER BY part, entry_id
+`
+
+type ListPlayerEditRightsParams struct {
+	GameID   int64 `db:"game_id" json:"game_id"`
+	PlayerID int64 `db:"player_id" json:"player_id"`
+}
+
+type ListPlayerEditRightsRow struct {
+	Part    string `db:"part" json:"part"`
+	EntryID int64  `db:"entry_id" json:"entry_id"`
+}
+
+// Everything this player may edit now: what their record_editable ids are built
+// from.
+func (q *Queries) ListPlayerEditRights(ctx context.Context, arg ListPlayerEditRightsParams) ([]ListPlayerEditRightsRow, error) {
+	rows, err := q.db.Query(ctx, listPlayerEditRights, arg.GameID, arg.PlayerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPlayerEditRightsRow{}
+	for rows.Next() {
+		var i ListPlayerEditRightsRow
+		if err := rows.Scan(&i.Part, &i.EntryID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRumors = `-- name: ListRumors :many
-SELECT id, game_id, text, target_asset_id, origin_plan_id, source_player_id, is_active, created_at, display_order, rev FROM rumors WHERE game_id = $1 AND is_active = TRUE
+SELECT id, game_id, text, target_asset_id, origin_plan_id, source_player_id, is_active, created_at, display_order, rev, author_id FROM rumors WHERE game_id = $1 AND is_active = TRUE
 ORDER BY display_order ASC, created_at ASC
 `
 
@@ -393,6 +597,7 @@ func (q *Queries) ListRumors(ctx context.Context, gameID int64) ([]Rumor, error)
 			&i.CreatedAt,
 			&i.DisplayOrder,
 			&i.Rev,
+			&i.AuthorID,
 		); err != nil {
 			return nil, err
 		}
@@ -405,10 +610,11 @@ func (q *Queries) ListRumors(ctx context.Context, gameID int64) ([]Rumor, error)
 }
 
 const listTruths = `-- name: ListTruths :many
-SELECT id, game_id, origin_plan_id, question, text, author_id, rev, created_at FROM truths WHERE game_id = $1 ORDER BY rev ASC
+SELECT id, game_id, origin_plan_id, question, text, author_id, rev, created_at FROM truths WHERE game_id = $1 ORDER BY id ASC
 `
 
-// A game's truths, oldest first. Public to the whole table.
+// A game's truths, oldest first. Public to the whole table. By id, not rev: an
+// edit draws a new rev and must not move the truth to the end.
 func (q *Queries) ListTruths(ctx context.Context, gameID int64) ([]Truth, error) {
 	rows, err := q.db.Query(ctx, listTruths, gameID)
 	if err != nil {
@@ -436,6 +642,32 @@ func (q *Queries) ListTruths(ctx context.Context, gameID int64) ([]Truth, error)
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockLaw = `-- name: LockLaw :one
+SELECT id, game_id, text, addendum, origin_plan_id, signatory_id, created_at, is_active, display_order, rev, text_author_id, addendum_author_id FROM laws WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// The law under its row lock, so two edits of one law (its two parts have two
+// typers) run one after the other. After holdGameOpen's lock on the game.
+func (q *Queries) LockLaw(ctx context.Context, id int64) (Law, error) {
+	row := q.db.QueryRow(ctx, lockLaw, id)
+	var i Law
+	err := row.Scan(
+		&i.ID,
+		&i.GameID,
+		&i.Text,
+		&i.Addendum,
+		&i.OriginPlanID,
+		&i.SignatoryID,
+		&i.CreatedAt,
+		&i.IsActive,
+		&i.DisplayOrder,
+		&i.Rev,
+		&i.TextAuthorID,
+		&i.AddendumAuthorID,
+	)
+	return i, err
 }
 
 const markLawsSeen = `-- name: MarkLawsSeen :one
@@ -549,56 +781,37 @@ func (q *Queries) SetRumorSourceHidden(ctx context.Context, id int64) error {
 }
 
 const updateLawText = `-- name: UpdateLawText :one
-WITH new_rev AS (
-  SELECT nextval('laws_rumors_rev_seq') AS rev
-),
-ack AS (
-  INSERT INTO player_laws_rumors_seen (player_id, laws_seen_rev)
-  SELECT p.id, new_rev.rev
-  FROM laws target
-  JOIN players p ON p.game_id = target.game_id
-  CROSS JOIN new_rev
-  WHERE target.id = $3::BIGINT
-    AND p.id = $4::BIGINT
-    AND NOT EXISTS (
-      SELECT 1 FROM laws l
-      WHERE l.game_id = p.game_id AND l.is_active AND l.id <> target.id
-        AND l.rev > COALESCE(
-          (SELECT s.laws_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
-    )
-    AND NOT EXISTS (
-      SELECT 1 FROM war_peace_proposals t JOIN wars w ON w.id = t.war_id
-      WHERE w.game_id = p.game_id AND t.status = 'accepted'
-        AND t.rev > COALESCE(
-          (SELECT s.laws_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
-    )
-  ON CONFLICT (player_id) DO UPDATE
-    SET laws_seen_rev = GREATEST(player_laws_rumors_seen.laws_seen_rev, EXCLUDED.laws_seen_rev)
-)
 UPDATE laws
-SET text = $1::TEXT,
-    addendum = $2::TEXT,
-    rev = (SELECT rev FROM new_rev)
-WHERE id = $3::BIGINT
-RETURNING id, game_id, text, addendum, origin_plan_id, signatory_id, created_at, is_active, display_order, rev
+SET text = COALESCE($1::TEXT, text),
+    addendum = CASE WHEN $2::BOOLEAN THEN $3::TEXT ELSE addendum END,
+    rev = nextval('laws_rumors_rev_seq')
+WHERE laws.id = $4::BIGINT
+  AND ($1::TEXT IS NULL OR EXISTS (
+    SELECT 1 FROM record_edit_rights r
+    WHERE r.part = 'law_text' AND r.entry_id = laws.id AND r.player_id = $5::BIGINT))
+  AND (NOT $2::BOOLEAN OR EXISTS (
+    SELECT 1 FROM record_edit_rights r
+    WHERE r.part = 'law_addendum' AND r.entry_id = laws.id AND r.player_id = $5::BIGINT))
+RETURNING id, game_id, text, addendum, origin_plan_id, signatory_id, created_at, is_active, display_order, rev, text_author_id, addendum_author_id
 `
 
 type UpdateLawTextParams struct {
-	Text     string  `db:"text" json:"text"`
-	Addendum *string `db:"addendum" json:"addendum"`
-	ID       int64   `db:"id" json:"id"`
-	EditorID *int64  `db:"editor_id" json:"editor_id"`
+	Text        *string `db:"text" json:"text"`
+	SetAddendum bool    `db:"set_addendum" json:"set_addendum"`
+	Addendum    *string `db:"addendum" json:"addendum"`
+	ID          int64   `db:"id" json:"id"`
+	EditorID    int64   `db:"editor_id" json:"editor_id"`
 }
 
-// An edit draws a fresh rev, so the law counts as new to everyone whose marker
-// is behind it (migration 058). editor_id is the player who made the edit; like
-// the writer in CreateLaw, their marker follows it when they were otherwise
-// caught up (the law being edited is left out of that check). Nobody is
-// recorded: who edited a law is not stored on the row, and for a rumor it must
-// never be (see UpdateRumorText).
+// Writes the parts named (text when not NULL, the addendum when set_addendum) and
+// only if the editor may write each of them now: record_edit_rights, so an edit
+// can't race the row. No row back means nothing was written. An edit draws a
+// fresh rev, so the law counts as new to everyone whose marker is behind it
+// (migration 058); AckLawEdit then moves the editor's own.
 func (q *Queries) UpdateLawText(ctx context.Context, arg UpdateLawTextParams) (Law, error) {
 	row := q.db.QueryRow(ctx, updateLawText,
 		arg.Text,
+		arg.SetAddendum,
 		arg.Addendum,
 		arg.ID,
 		arg.EditorID,
@@ -615,54 +828,33 @@ func (q *Queries) UpdateLawText(ctx context.Context, arg UpdateLawTextParams) (L
 		&i.IsActive,
 		&i.DisplayOrder,
 		&i.Rev,
+		&i.TextAuthorID,
+		&i.AddendumAuthorID,
 	)
 	return i, err
 }
 
 const updateRumorText = `-- name: UpdateRumorText :one
-WITH new_rev AS (
-  SELECT nextval('laws_rumors_rev_seq') AS rev
-),
-ack AS (
-  INSERT INTO player_laws_rumors_seen (player_id, rumors_seen_rev)
-  SELECT p.id, new_rev.rev
-  FROM rumors target
-  JOIN players p ON p.game_id = target.game_id
-  CROSS JOIN new_rev
-  WHERE target.id = $2::BIGINT
-    AND p.id = $3::BIGINT
-    AND NOT EXISTS (
-      SELECT 1 FROM rumors l
-      WHERE l.game_id = p.game_id AND l.is_active AND l.id <> target.id
-        AND l.rev > COALESCE(
-          (SELECT s.rumors_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
-    )
-    AND NOT EXISTS (
-      SELECT 1 FROM truths t
-      WHERE t.game_id = p.game_id
-        AND t.rev > COALESCE(
-          (SELECT s.rumors_seen_rev FROM player_laws_rumors_seen s WHERE s.player_id = p.id), 0)
-    )
-  ON CONFLICT (player_id) DO UPDATE
-    SET rumors_seen_rev = GREATEST(player_laws_rumors_seen.rumors_seen_rev, EXCLUDED.rumors_seen_rev)
-)
 UPDATE rumors
 SET text = $1::TEXT,
-    rev = (SELECT rev FROM new_rev)
-WHERE id = $2::BIGINT
-RETURNING id, game_id, text, target_asset_id, origin_plan_id, source_player_id, is_active, created_at, display_order, rev
+    rev = nextval('laws_rumors_rev_seq')
+WHERE rumors.id = $2::BIGINT
+  AND EXISTS (
+    SELECT 1 FROM record_edit_rights r
+    WHERE r.part = 'rumor' AND r.entry_id = rumors.id AND r.player_id = $3::BIGINT)
+RETURNING id, game_id, text, target_asset_id, origin_plan_id, source_player_id, is_active, created_at, display_order, rev, author_id
 `
 
 type UpdateRumorTextParams struct {
 	Text     string `db:"text" json:"text"`
 	ID       int64  `db:"id" json:"id"`
-	EditorID *int64 `db:"editor_id" json:"editor_id"`
+	EditorID int64  `db:"editor_id" json:"editor_id"`
 }
 
-// Draws a fresh rev (an edit counts as new, migration 058). Deliberately stores
-// no editor: rumors rows are served whole to every player, and a hidden-source
-// rumor is edited by its hidden author, so a column naming the editor would name
-// them. editor_id only moves the editor's own private marker (see UpdateLawText).
+// Writes only if the editor may edit it now (record_edit_rights), and draws a
+// fresh rev (an edit counts as new, migration 058). No row back means nothing was
+// written. AckRumorsEdit then moves the editor's own marker. rumors rows are
+// served whole to every player, so the typer column is never serialized.
 func (q *Queries) UpdateRumorText(ctx context.Context, arg UpdateRumorTextParams) (Rumor, error) {
 	row := q.db.QueryRow(ctx, updateRumorText, arg.Text, arg.ID, arg.EditorID)
 	var i Rumor
@@ -677,6 +869,41 @@ func (q *Queries) UpdateRumorText(ctx context.Context, arg UpdateRumorTextParams
 		&i.CreatedAt,
 		&i.DisplayOrder,
 		&i.Rev,
+		&i.AuthorID,
+	)
+	return i, err
+}
+
+const updateTruthText = `-- name: UpdateTruthText :one
+UPDATE truths
+SET text = $1::TEXT,
+    rev = nextval('laws_rumors_rev_seq')
+WHERE truths.id = $2::BIGINT
+  AND EXISTS (
+    SELECT 1 FROM record_edit_rights r
+    WHERE r.part = 'truth' AND r.entry_id = truths.id AND r.player_id = $3::BIGINT)
+RETURNING id, game_id, origin_plan_id, question, text, author_id, rev, created_at
+`
+
+type UpdateTruthTextParams struct {
+	Text     string `db:"text" json:"text"`
+	ID       int64  `db:"id" json:"id"`
+	EditorID int64  `db:"editor_id" json:"editor_id"`
+}
+
+// UpdateRumorText for a truth. The question of an answer isn't editable.
+func (q *Queries) UpdateTruthText(ctx context.Context, arg UpdateTruthTextParams) (Truth, error) {
+	row := q.db.QueryRow(ctx, updateTruthText, arg.Text, arg.ID, arg.EditorID)
+	var i Truth
+	err := row.Scan(
+		&i.ID,
+		&i.GameID,
+		&i.OriginPlanID,
+		&i.Question,
+		&i.Text,
+		&i.AuthorID,
+		&i.Rev,
+		&i.CreatedAt,
 	)
 	return i, err
 }
