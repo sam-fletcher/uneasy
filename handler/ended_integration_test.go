@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -34,6 +35,10 @@ type endedWrite struct {
 	refused                  string // the words at the end
 }
 
+// recordEdits are refused in the Shake-Up too: it is past every row, so nothing on the
+// record is open in it.
+var recordEdits = []string{"edit a law", "edit a rumor", "edit a truth"}
+
 // endedWrites gives seat 0 one of everything the refused routes change.
 func endedWrites(h *planLifecycle) []endedWrite {
 	h.t.Helper()
@@ -45,11 +50,18 @@ func endedWrites(h *planLifecycle) []endedWrite {
 		return id
 	}
 	law := insert(
-		`INSERT INTO laws (game_id, text, signatory_id, display_order) VALUES ($1, 'A law', $2, 1) RETURNING id`,
+		`INSERT INTO laws (game_id, text, signatory_id, display_order, text_author_id)
+		 VALUES ($1, 'A law', $2, 1, $2) RETURNING id`,
 	)
 	rumor := insert(
-		`INSERT INTO rumors (game_id, text, source_player_id, display_order) VALUES ($1, 'A rumor', $2, 1) RETURNING id`,
+		`INSERT INTO rumors (game_id, text, source_player_id, display_order, author_id)
+		 VALUES ($1, 'A rumor', $2, 1, $2) RETURNING id`,
 	)
+	plan := createPlanOnRow(h.t, h.q, &h.tg.Game, &h.tg.Players[0], model.PlanSeekAnswers, model.CategoryKnowledge, 1)
+	truth, err := h.q.CreateTruth(context.Background(), dbgen.CreateTruthParams{
+		GameID: game, OriginPlanID: plan.ID, Text: "A truth", AuthorID: &me,
+	})
+	require.NoError(h.t, err)
 
 	ended := errGameEnded.Msg
 	assetPath := fmt.Sprintf("/api/assets/%d", asset)
@@ -77,15 +89,17 @@ func endedWrites(h *planLifecycle) []endedWrite {
 		},
 		{"rename an asset", http.MethodPut, assetPath, `{"name":"The Glass"}`, http.StatusOK, ended},
 		{
-			"edit a law",
-			http.MethodPatch,
-			fmt.Sprintf("/api/laws/%d", law),
-			`{"text":"A new law"}`,
-			http.StatusOK,
-			ended,
+			name: "edit a law", method: http.MethodPatch, path: fmt.Sprintf("/api/laws/%d", law),
+			body: `{"text":"A new law"}`, landed: http.StatusOK, refused: ended,
 		},
-		{"edit a rumor", http.MethodPatch, fmt.Sprintf("/api/rumors/%d", rumor),
-			`{"text":"A new rumor"}`, http.StatusOK, ended},
+		{
+			name: "edit a rumor", method: http.MethodPatch, path: fmt.Sprintf("/api/rumors/%d", rumor),
+			body: `{"text":"A new rumor"}`, landed: http.StatusOK, refused: ended,
+		},
+		{
+			name: "edit a truth", method: http.MethodPatch, path: fmt.Sprintf("/api/truths/%d", truth.ID),
+			body: `{"text":"A new truth"}`, landed: http.StatusOK, refused: ended,
+		},
 		{"add a record entry", http.MethodPost, fmt.Sprintf("/api/tables/%d/rows/1/summary", game),
 			`{"body":"And then"}`, http.StatusCreated, ended},
 	}
@@ -111,6 +125,7 @@ func (h *planLifecycle) record() string {
 		     FROM secrets s JOIN assets a ON a.id = s.asset_id WHERE a.game_id = $1),
 		  (SELECT string_agg(text, ',' ORDER BY id) FROM laws WHERE game_id = $1),
 		  (SELECT string_agg(text, ',' ORDER BY id) FROM rumors WHERE game_id = $1),
+		  (SELECT string_agg(text, ',' ORDER BY id) FROM truths WHERE game_id = $1),
 		  (SELECT count(*) FROM scene_entries WHERE game_id = $1),
 		  (SELECT count(*) FROM move_requests))`, h.tg.Game.ID).Scan(&out))
 	return out
@@ -128,8 +143,12 @@ func TestEndedGame_EachWriteLandsInPlayAndIsRefusedAtTheEnd(t *testing.T) {
 			writes := endedWrites(h)
 			h.setPhase(phase)
 			for _, w := range writes {
+				want := w.landed
+				if phase == model.PhaseShakeUp && slices.Contains(recordEdits, w.name) {
+					want = http.StatusConflict
+				}
 				code, body := h.send(0, w.method, w.path, "", w.body)
-				assert.Equalf(t, w.landed, code, "%s: %v", w.name, body)
+				assert.Equalf(t, want, code, "%s: %v", w.name, body)
 			}
 		})
 	}

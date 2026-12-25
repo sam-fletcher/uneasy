@@ -355,7 +355,8 @@ func seedPlans(ctx context.Context, q *dbgen.Queries, gameID int64, players []db
 // last player. Neither has an origin plan, so the LawsRumors byline falls back
 // to the signatory / source (see lawAccent in LawsRumors.svelte). display_order
 // follows insertion order, so seeded entries sort before anything later plans
-// create.
+// create. Each is typed by the player it names, so they may edit it while the game
+// is on row 1 (a plan-less entry's row).
 func seedLawsRumors(ctx context.Context, q *dbgen.Queries, gameID int64, players []dbgen.Player, cfg seedConfig) error {
 	signatory := players[0].ID
 	for i, text := range cfg.laws {
@@ -364,6 +365,9 @@ func seedLawsRumors(ctx context.Context, q *dbgen.Queries, gameID int64, players
 			Text:         text,
 			SignatoryID:  &signatory,
 			DisplayOrder: int16(i),
+
+			TextAuthorID:     &signatory,
+			AddendumAuthorID: &signatory,
 		}); err != nil {
 			return fmt.Errorf("seed law %d: %w", i, err)
 		}
@@ -375,6 +379,7 @@ func seedLawsRumors(ctx context.Context, q *dbgen.Queries, gameID int64, players
 			Text:           text,
 			SourcePlayerID: &source,
 			DisplayOrder:   int16(i),
+			AuthorID:       &source,
 		}); err != nil {
 			return fmt.Errorf("seed rumor %d: %w", i, err)
 		}

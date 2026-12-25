@@ -261,10 +261,9 @@ func TestMakeWarHTTP_PeaceTreatyIsNotSkippedByALawEdit(t *testing.T) {
 	proposalID := proposePeace(t, h, planID, prepIdx, "Withdraw to the old border.")
 	votePeace(t, h, planID, enemyIdx, proposalID, true)
 
-	_, err = h.q.UpdateLawText(ctx, dbgen.UpdateLawTextParams{
-		ID: law.ID, Text: "No hounds.", EditorID: &editor.ID,
-	})
-	require.NoError(t, err)
+	require.NoError(t, h.q.AckLawEdit(ctx, dbgen.AckLawEditParams{
+		Rev: law.Rev + 1000, EditorID: editor.ID, GameID: h.tg.Game.ID, LawID: law.ID,
+	}))
 	assert.Equal(t, law.Rev, lawsMarker(t, h, 3),
 		"their own edit is not a reason to skip a treaty they haven't read")
 }

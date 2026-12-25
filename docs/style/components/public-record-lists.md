@@ -68,7 +68,13 @@ owner's signed-off drawing, not the sub-heading recipe the first build used. The
   it again against the newer marker. An edit made through the entry's own Edit button isn't new to
   its writer.
 - **Edit** is the house secondary button (`action-btn secondary`, 44px), shown only on an entry
-  you wrote.
+  you may still edit: your own words, until the next row begins (RULINGS, Turns, scenes and the record). The
+  server says which (`lib/recordEditable.ts`); nothing on the entry does. The form replaces the entry and holds
+  a field only for what you may change: where a law's text and addendum have two typers, the other part stays as
+  plain text in its place. A truthful answer's question stays as text above its field. A form open when the row
+  ends stays open with its words, and Save says why it can't, but only while the player stays on Laws or
+  Rumors (another pane keeps it too). Opening Events unmounts the list and closes the form, and once the row
+  has ended there is no Edit to reopen it with.
 - **Treaties** are a group of their own below the laws, shown only when the table has one, so a
   treaty never reads as a law a decree could amend. Its heading is the gold sub-heading "Treaties" (`shared/subHeading.css`, an `h4` under the tab's heading) with its own total beside it ("Treaties 1": a plain number outside the `h4`, in `--color-text-secondary` at the label size, 12px where the tab headings' total is 14px, so it is no bigger than the heading it sits beside, on the heading's baseline) and no "?", as the laws' total sits beside the tab's own heading ("Laws 2"). A
   treaty is a plain entry like a law: the agreed terms, then two bylines, "Ending" with the war's
@@ -79,6 +85,6 @@ owner's signed-off drawing, not the sub-heading recipe the first build used. The
   the gold sub-heading "Truths", with its own total beside it, drawn as the treaties' is, and no "?" (owner, 2026-12-15: the faint count line let truths look like a part of Rumors). The heading is the only mark: no entry repeats TRUTH there (the "Laws, rumors and
   tones" card, which has no such heading, marks each one). A truth is its words, a question before
   its answer in `--color-text-secondary`, then one byline: "Learned by" (Seek Answers) or "Caused by"
-  (Spread Propaganda), the **preparer** of the plan and never whoever typed the words, with **no Edit
-  button**. The "Laws, rumors and tones" card draws no bylines or rows. It counts
+  (Spread Propaganda), the **preparer** of the plan and never whoever typed the words. Whoever typed it gets
+  Edit, as on a rumor, and an edited truth keeps its place. The "Laws, rumors and tones" card draws no bylines or rows. It counts
   toward the Rumors tab's "new" dot and draws its own dot as a rumor does.

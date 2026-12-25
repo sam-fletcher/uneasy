@@ -7,7 +7,7 @@ import {
 	type BrowserContext,
 	type Page,
 } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, visitTable } from './helpers';
+import { cleanupGameAfterEach, expectHeading, openRecordTab, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import { expectRollOpen } from './helpers/roll_open';
 import { playTurnScene } from './helpers/turn_scene';
@@ -567,4 +567,11 @@ test("mar: break and hide land on the preparer's main character and the actor's 
 	const row = (await sheetRumors(t.alice.request, t.gameID)).find((r) => r.text === COUNTER)!;
 	expect(row.target_asset_id).toBe(mc);
 	expect(row.source_player_id).toBeNull();
+
+	// bob, the hidden source, typed it: his page alone offers Edit. alice, whose plan it is, gets none.
+	const entry = (page: Page) => page.locator('.laws-rumors .lr-item', { hasText: COUNTER });
+	for (const page of [bob, alice]) await openRecordTab(page, 'Rumors');
+	await expect(entry(bob).getByRole('button', { name: 'Edit' })).toBeVisible();
+	await expect(entry(alice)).toBeVisible();
+	await expect(entry(alice).getByRole('button', { name: 'Edit' })).toHaveCount(0);
 });

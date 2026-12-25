@@ -306,7 +306,7 @@ test('Laws: your own edit is not new to you, and only the writer gets Edit', asy
 });
 
 test('Rumors: plain entries, a name beside its shape, and no cards', async ({ browser }) => {
-	const { ctx, page } = await openTable(browser, {
+	const { ctx, page, tableId } = await openTable(browser, {
 		phase: 'main_event',
 		players: ['alice', 'bob'],
 		rumors: ['She reads letters that were never meant for her.'],
@@ -335,6 +335,15 @@ test('Rumors: plain entries, a name beside its shape, and no cards', async ({ br
 	await expect(page.locator('.laws-rumors .record-heading')).toContainText('Rumors');
 	await expect(page.locator('.laws-rumors .record-heading .count')).toHaveText('1');
 
+	// The seeded rumor's source is bob, who typed it: alice gets no Edit, bob does.
+	await expect(entry.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+	const bobCtx = await playerContext(browser, 'bob');
+	const bobPage = await bobCtx.newPage();
+	await visitTable(bobPage, tableId);
+	await openRecordTab(bobPage, 'Rumors');
+	await expect(bobPage.locator('.laws-rumors .lr-item').first().getByRole('button', { name: 'Edit' })).toBeVisible();
+
+	await bobCtx.close();
 	await ctx.close();
 });
 
@@ -356,6 +365,10 @@ test('a page opened afresh in the Shake-Up, or after the end, names who and on w
 	const others = await Promise.all(names.slice(1).map((n) => playerContext(browser, n)));
 	const contexts = [ctx, ...others];
 	try {
+		// Off the table before the API plays on. Left open, her page asks for a scene
+		// idea when the plan resolves, and the request can arrive after the turn has
+		// ended, which the server refuses with a 403 the console guard fails on.
+		await page.goto('about:blank');
 		// Alice's propaganda makes, so the record has an entry that came of a plan.
 		const post = async (path: string, data?: unknown) => {
 			const res = await ctx.request.post(`/api${path}`, { data });

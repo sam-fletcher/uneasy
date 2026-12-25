@@ -38,6 +38,10 @@ var uncascadedKeys = map[string]struct{ onDelete, why string }{
 		"and cascades with its game"},
 	"truths.author_id": {"SET NULL", "a truth names its plan's preparer, not its author, so it stays " +
 		"without one (migration 083); it cascades with its game"},
+	"laws.text_author_id": {"SET NULL", "who typed an entry only decides who may edit it " +
+		"(migration 090): without them it stays, editable by nobody; it cascades with its game"},
+	"laws.addendum_author_id": {"SET NULL", "as laws.text_author_id"},
+	"rumors.author_id":        {"SET NULL", "as laws.text_author_id"},
 	"feedback_submissions.account_id": {"SET NULL", "a report to the owner outlives its account " +
 		"(migration 046)"},
 	"feedback_submissions.game_id": {"SET NULL", "a report to the owner outlives its game " +

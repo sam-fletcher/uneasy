@@ -330,6 +330,8 @@ func (srHandler) ApplyChoice(
 		// the preparer on a make and the counter-rumor author on a mar. The id
 		// moves only that player's own private marker; it is not stored.
 		WriterID: &author,
+		// Who may edit it until the next row, hidden or not. Never serialized.
+		AuthorID: &author,
 	})
 	if err != nil {
 		return fmt.Errorf("could not create rumor: %w", err)

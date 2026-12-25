@@ -644,8 +644,8 @@ func saDeclareTruthHandler(deps *PlanDeps) http.HandlerFunc {
 				GameID:       plan.GameID,
 				OriginPlanID: plan.ID,
 				Text:         text,
-				// Whoever typed it, a Make Demands stand-in included: editing, if it
-				// comes, is for their typos (owner's ruling, 2026-12-13).
+				// Whoever typed it, a Make Demands stand-in included: only they may
+				// edit it, until the next row (RULINGS, Turns, scenes and the record).
 				AuthorID: &player.ID,
 			}); err != nil {
 				return fmt.Errorf("could not record declared truth: %w", err)

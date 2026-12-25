@@ -135,13 +135,14 @@ var leftoverCounts = map[leftover]string{
 }
 
 var (
-	lobbyOnly      = []model.GamePhase{model.PhaseLobby}
-	prologueOnly   = []model.GamePhase{model.PhasePrologue}
-	mainOnly       = []model.GamePhase{model.PhaseMainEvent}
-	shakeUpOnly    = []model.GamePhase{model.PhaseShakeUp}
-	beforeTheEvent = []model.GamePhase{model.PhaseLobby, model.PhasePrologue}
-	mainAndShakeUp = []model.GamePhase{model.PhaseMainEvent, model.PhaseShakeUp}
-	untilTheEnd    = []model.GamePhase{
+	lobbyOnly       = []model.GamePhase{model.PhaseLobby}
+	prologueOnly    = []model.GamePhase{model.PhasePrologue}
+	mainOnly        = []model.GamePhase{model.PhaseMainEvent}
+	shakeUpOnly     = []model.GamePhase{model.PhaseShakeUp}
+	beforeTheEvent  = []model.GamePhase{model.PhaseLobby, model.PhasePrologue}
+	mainAndShakeUp  = []model.GamePhase{model.PhaseMainEvent, model.PhaseShakeUp}
+	untilTheShakeUp = []model.GamePhase{model.PhaseLobby, model.PhasePrologue, model.PhaseMainEvent}
+	untilTheEnd     = []model.GamePhase{
 		model.PhaseLobby, model.PhasePrologue, model.PhaseMainEvent, model.PhaseShakeUp,
 	}
 	// noPhase: the move is never open on this kind of thing (a Shake-Up roll has no vote).

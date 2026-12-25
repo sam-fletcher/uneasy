@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { expectHeading, expectWaitingOn, openPane, stepHeading, waitingOnNames } from './helpers';
+import { expectHeading, expectWaitingOn, openPane, openRecordTab, stepHeading, waitingOnNames } from './helpers';
 import * as H from './helpers/make_demands';
 
 // Regression specs for what the 12-plan UX audit and the Make Demands audit
@@ -525,6 +525,10 @@ test("control leverage against a plan with no roll of the preparer's own is a du
 	);
 	await expect(bob.getByText("None of what's left does anything against this plan — pick whichever.")).toBeVisible();
 	await expect(card(bob, 'Control leverage')).toHaveAttribute('aria-disabled', 'false');
+	// The demand done, carol has the turn, and her page asks for scene ideas. startTarget
+	// plays that turn over the API, so the answer comes first: a request still out when
+	// the turn passes is refused, and the console guard fails that.
+	const ideas = carol.waitForResponse('**/scene-ideas');
 	await card(bob, 'Control leverage').click();
 	await bob.getByRole('button', { name: 'Pick option' }).click();
 	await expect
@@ -532,6 +536,7 @@ test("control leverage against a plan with no roll of the preparer's own is a du
 		.toEqual(['keep_or_change_target', 'perform_steps', 'keep_assets', 'control_leverage']);
 
 	await H.completeDemand(f);
+	await ideas;
 	await H.startTarget(f);
 
 	// Everyone sees the demand's finished line, which leaves out the draw that does nothing here
@@ -740,6 +745,16 @@ test("perform steps: the roll stays the preparer's, then the winner takes over t
 	await expect.poll(async () => (await H.planOf(f, f.targetID)).status, { timeout: 10_000 }).toBe('resolved');
 	await expect.poll(() => H.postsText(f)).toContain('The seal was forged.');
 	await expect.poll(() => H.postsText(f)).toContain('The duke never left.');
+
+	// Whoever typed a truth may edit it: bob the two he declared in alice's place, alice only what
+	// she learned.
+	const editable = (p: Page) =>
+		p.locator('.laws-rumors section[aria-label="Truths"] .lr-item', {
+			has: p.getByRole('button', { name: 'Edit', exact: true }),
+		});
+	for (const p of [alice, bob]) await openRecordTab(p, 'Rumors');
+	await expect(editable(bob)).toHaveText([/The\s+seal\s+was\s+forged\./, /The\s+duke\s+never\s+left\./]);
+	await expect(editable(alice)).toHaveText([/I\s+read\s+the\s+ledgers\./]);
 });
 
 // The preparer is told who is choosing, not shown a picker the server would refuse.

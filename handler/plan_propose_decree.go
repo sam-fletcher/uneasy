@@ -374,6 +374,18 @@ func pdEnactLaw(
 	// same as a rewrite), so neither is treated as the writer: a law they did not
 	// draft shows them the "new" dot.
 	writerID := plan.PreparerID
+	// Who may edit each part until the next row (RULINGS, Turns, scenes and the
+	// record): the preparer the text, except after a mar, when the council may have
+	// amended it and nobody does; whoever placed the addendum, the addendum. A
+	// decree parked between those steps when migration 090 landed has no addendum
+	// typer saved.
+	var textAuthorID, addendumAuthorID *int64
+	if pd.Outcome == makeOutcome {
+		textAuthorID = &writerID
+	}
+	if pd.AddendumAuthorID != 0 {
+		addendumAuthorID = &pd.AddendumAuthorID
+	}
 	law, err := deps.Q.CreateLaw(ctx, dbgen.CreateLawParams{
 		GameID:       plan.GameID,
 		Text:         pd.LawText,
@@ -382,6 +394,9 @@ func pdEnactLaw(
 		SignatoryID:  pd.SignatoryID,
 		DisplayOrder: displayOrder,
 		WriterID:     &writerID,
+
+		TextAuthorID:     textAuthorID,
+		AddendumAuthorID: addendumAuthorID,
 	})
 	if err != nil {
 		return fmt.Errorf("could not create law: %w", err)

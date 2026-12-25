@@ -1,11 +1,18 @@
 <!-- LawsRumors.svelte
   The Public Record's Laws and Rumors lists. These are long-form narrative
   records written by players (Propose Decree → laws; Spread Rumors and Host
-  Festivity → rumors). Everyone at the table can read them; the player who
-  wrote one may edit it in place. Once the game has ended nothing in it changes
-  (owner, 2026-12-24: RULINGS, Turns, scenes and the record): there is no Edit
-  button, and an editor already open stays, with its words, and shows the
-  server's refusal under them.
+  Festivity → rumors). Everyone at the table can read them.
+
+  Editing (owner, 2026-12-25: RULINGS, Turns, scenes and the record): only
+  whoever typed a law, a rumor or a truth may edit it, until the next row
+  begins. The Shake-Up counts as a row of its own, and nothing is edited once the
+  game has ended. The server says which entries those are (`editable`,
+  lib/recordEditable); nothing on an entry does. A law's text and addendum may
+  have two typers, so its form holds only the parts this player may change, the
+  other drawn as plain text in its place. An editor already open when the row
+  ends stays, with its words, and shows the server's refusal under them, for as
+  long as this list stays mounted: opening Events closes it. Its saved draft is
+  left where it is: nothing reads it without the Edit button, and age drops it.
 
   An entry is plain text between lines, not a card: boxes are for controls, and
   these entries are only read. The one control is the Edit button on your own.
@@ -30,7 +37,7 @@
   Treaties (a group of their own below the laws, shown only when the table has
   one): the peace terms every active participant of a war agreed to. Peace terms
   are kept, not enacted, so a treaty must never read as a law a decree could
-  amend; it has no Edit button, because everyone agreed to those words and no
+  amend; it is never edited, because everyone agreed to those words and no
   one player may change them. Its byline names the war and everyone who agreed,
   each with their shape, then the row the war ended on (not the origin plan's, which
   is when it began; none where the server didn't say). It comes from the server worked out from the accepted
@@ -43,8 +50,9 @@
   contradicted at all, so it must never read as hearsay: the group's "Truths"
   sub-heading says which they are, and no entry repeats it. An answer is shown as
   its question and its answer. The byline's words, learned and caused, treat the
-  fact as real rather than as somebody's claim. No Edit button. They count toward
-  the Rumors tab's "new" dot like a rumor does.
+  fact as real rather than as somebody's claim. A truth is edited as a rumor is,
+  an answer's question excepted, and keeps its place. They count toward the Rumors
+  tab's "new" dot like a rumor does.
 
   Each list starts with its heading and the "?" that opens Help at its Public Record tab
   (RecordHeading, the same on all three tabs), the list's total beside it: "Laws 2". The
@@ -72,6 +80,7 @@
 	import {
 		updateLaw,
 		updateRumor,
+		updateTruth,
 		type Asset,
 		type Law,
 		type Rumor,
@@ -79,7 +88,6 @@
 		type Truth,
 		type Plan,
 		type Player,
-		type GamePhase,
 	} from '#lib/api/index.js';
 	import { isNewEntry } from '#lib/lawsRumorsSeen.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
@@ -93,6 +101,7 @@
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 	import RecordHeading from '#lib/components/RecordHeading.svelte';
 	import { LAW_WORDS, RUMOR_WORDS } from '#lib/lawsRumorsWords.js';
+	import { NOTHING_EDITABLE, type RecordEditable } from '#lib/recordEditable.js';
 
 	interface Props {
 		/** Which list the pane is showing. */
@@ -106,15 +115,14 @@
 		plans: Plan[];
 		players: Player[];
 		playerNames: Map<number, string>;
-		currentPlayerID: number | null;
 		/** Every asset, for a rumor's "About" line. */
 		assets?: Asset[];
 		/** The viewer's seen marker for each list (null until the table has loaded
 		 *  it). The dots are drawn from it as it was when the list opened. */
 		seenLaws?: number | null;
 		seenRumors?: number | null;
-		/** The game's phase: at `ended` nothing is edited. */
-		phase?: GamePhase | null;
+		/** What the viewer may edit now; the entries that have an Edit button. */
+		editable?: RecordEditable;
 	}
 
 	const {
@@ -126,11 +134,10 @@
 		plans,
 		players,
 		playerNames,
-		currentPlayerID,
 		assets = [],
 		seenLaws = null,
 		seenRumors = null,
-		phase = null,
+		editable = NOTHING_EDITABLE,
 	}: Props = $props();
 
 	const markerOf = (k: 'laws' | 'rumors') => (k === 'laws' ? seenLaws : seenRumors);
@@ -209,58 +216,47 @@
 	 *  isn't on this client (the treaty then names no war rather than guessing). */
 	const warPlanOf = (t: Treaty) => plans.find((p) => p.id === t.origin_plan_id) ?? null;
 
-	function canEditLaw(law: Law): boolean {
-		if (phase === 'ended' || currentPlayerID == null) return false;
-		if (law.signatory_id === currentPlayerID) return true;
-		return preparerOf(law.origin_plan_id) === currentPlayerID;
-	}
-	function canEditRumor(rumor: Rumor): boolean {
-		if (phase === 'ended' || currentPlayerID == null) return false;
-		if (rumor.source_player_id === currentPlayerID) return true;
-		return preparerOf(rumor.origin_plan_id) === currentPlayerID;
-	}
+	// ── Editing ───────────────────────────────────────────────────────────────
+	// The entry open in the editor, one at a time, and the parts its form was
+	// opened with: they are kept here because the form stays as it is after the row
+	// that allowed it has ended.
+	type Editing = { kind: 'law' | 'rumor' | 'truth'; id: number; text: boolean; addendum: boolean };
+	let editing = $state<Editing | null>(null);
+	const isEditing = (kind: Editing['kind'], id: number) => editing?.kind === kind && editing.id === id;
 
-	// Editing state. Only one entry is edited at a time.
-	let editingLawID = $state<number | null>(null);
-	let editingRumorID = $state<number | null>(null);
 	// What is in the edit fields, saved per entry (lib/savedText). Untouched, they follow the entry.
-	const editedLaw = () => laws.find((l) => l.id === editingLawID);
+	const scopeOf = (part: 'text' | 'addendum') =>
+		editing?.[part] ? `game:${editing.kind}:${editing.id}:${part}` : null;
+	function editedEntry(): { text: string; addendum?: string | null } | undefined {
+		if (!editing) return undefined;
+		const { kind, id } = editing;
+		const list: { id: number; text: string; addendum?: string | null }[] =
+			kind === 'law' ? laws : kind === 'rumor' ? rumors : truths;
+		return list.find((e) => e.id === id);
+	}
 	const draftText = useSavedText(
-		() =>
-			editingLawID != null
-				? `game:law:${editingLawID}:text`
-				: editingRumorID != null
-					? `game:rumor:${editingRumorID}:text`
-					: null,
-		() => (editingLawID != null ? editedLaw()?.text : rumors.find((r) => r.id === editingRumorID)?.text) ?? '',
+		() => scopeOf('text'),
+		() => editedEntry()?.text ?? '',
 	);
 	const draftAddendum = useSavedText(
-		() => (editingLawID != null ? `game:law:${editingLawID}:addendum` : null),
-		() => editedLaw()?.addendum ?? '',
+		() => scopeOf('addendum'),
+		() => editedEntry()?.addendum ?? '',
 	);
 	let saving = $state(false);
 	let errorMsg = $state('');
 
 	// An editor opened afresh reads what was saved again, so words written against wording
 	// that has changed since are not offered back.
-	function startEditLaw(law: Law) {
-		if (editingLawID !== law.id) {
+	function startEdit(kind: Editing['kind'], id: number, text = true, addendum = false) {
+		if (!isEditing(kind, id)) {
 			draftText.reset();
 			draftAddendum.reset();
 		}
-		editingLawID = law.id;
-		editingRumorID = null;
-		errorMsg = '';
-	}
-	function startEditRumor(rumor: Rumor) {
-		if (editingRumorID !== rumor.id) draftText.reset();
-		editingRumorID = rumor.id;
-		editingLawID = null;
+		editing = { kind, id, text, addendum };
 		errorMsg = '';
 	}
 	function closeEdit() {
-		editingLawID = null;
-		editingRumorID = null;
+		editing = null;
 		errorMsg = '';
 	}
 	/** Cancel throws the words away; a save has already sent them. */
@@ -270,35 +266,31 @@
 		closeEdit();
 	}
 
-	async function saveLaw() {
-		if (editingLawID == null || saving || !draftText.value.trim()) return;
+	const canSave = () => !editing?.text || draftText.value.trim() !== '';
+
+	async function save() {
+		const open = editing;
+		if (!open || saving || !canSave()) return;
 		saving = true;
 		errorMsg = '';
 		try {
 			const sent = sendingAll(draftText, draftAddendum);
-			const { law } = await updateLaw(editingLawID, {
-				text: draftText.value.trim(),
-				addendum: draftAddendum.value.trim() ? draftAddendum.value.trim() : null,
-			});
+			const text = draftText.value.trim();
+			let rev: number;
+			if (open.kind === 'law') {
+				// Only the parts the form holds: the other is its own typer's to change.
+				const { law } = await updateLaw(open.id, {
+					...(open.text ? { text } : {}),
+					...(open.addendum ? { addendum: draftAddendum.value.trim() } : {}),
+				});
+				rev = law.rev;
+			} else if (open.kind === 'rumor') {
+				rev = (await updateRumor(open.id, text)).rumor.rev;
+			} else {
+				rev = (await updateTruth(open.id, text)).truth.rev;
+			}
 			sent();
-			ownEdits[`law:${law.id}`] = law.rev;
-			closeEdit();
-		} catch (e) {
-			errorMsg = e instanceof Error ? e.message : 'Could not save.';
-		} finally {
-			saving = false;
-		}
-	}
-
-	async function saveRumor() {
-		if (editingRumorID == null || saving || !draftText.value.trim()) return;
-		saving = true;
-		errorMsg = '';
-		try {
-			const sent = draftText.sending();
-			const { rumor } = await updateRumor(editingRumorID, draftText.value.trim());
-			sent();
-			ownEdits[`rumor:${rumor.id}`] = rumor.rev;
+			ownEdits[`${open.kind}:${open.id}`] = rev;
 			closeEdit();
 		} catch (e) {
 			errorMsg = e instanceof Error ? e.message : 'Could not save.';
@@ -333,11 +325,18 @@
 	></textarea>
 {/snippet}
 
-{#snippet editForm(withAddendum: boolean, save: () => void | Promise<void>)}
-	<!-- One link to a form: under the rumor, or under a law's last field, since the words and
-	     their addendum are one law. -->
-	{#if withAddendum}
+<!-- One "Laws, rumors and tones" link to a form: under the rumor or truth, or under a
+     law's last field, since the words and their addendum are one law. -->
+{#snippet lawForm(law: Law)}
+	{#if !editing?.text}
+		<div class="lr-body"><p class="lr-text">{law.text}</p></div>
+	{:else if editing.addendum}
 		{@render editText('Law text')}
+	{:else}
+		<RecordField>{@render editText('Law text')}</RecordField>
+		{#if law.addendum}<p class="lr-addendum">…{law.addendum}</p>{/if}
+	{/if}
+	{#if editing?.addendum}
 		<RecordField>
 			<input
 				type="text"
@@ -348,13 +347,20 @@
 				maxlength={TEXT_LIMITS.LONG_TEXT}
 			/>
 		</RecordField>
-	{:else}
-		<RecordField>{@render editText('Rumor text')}</RecordField>
 	{/if}
+	{@render formFoot()}
+{/snippet}
+
+{#snippet textForm(label: string)}
+	<RecordField>{@render editText(label)}</RecordField>
+	{@render formFoot()}
+{/snippet}
+
+{#snippet formFoot()}
 	<!-- In the form, not at the head of the list, which can be a screen away. -->
 	{#if errorMsg}<ErrorText message={errorMsg} />{/if}
 	<div class="lr-row">
-		<button class="action-btn primary" onclick={save} disabled={saving || !draftText.value.trim()}>
+		<button class="action-btn primary" onclick={save} disabled={saving || !canSave()}>
 			{saving ? '…' : 'Save'}
 		</button>
 		<button class="action-btn secondary" onclick={cancelEdit} disabled={saving}>Cancel</button>
@@ -375,8 +381,8 @@
 						{@const proposerID = preparerOf(law.origin_plan_id)}
 						{@const when = whenOf(law.origin_plan_id)}
 						<li class="lr-item">
-							{#if editingLawID === law.id}
-								{@render editForm(true, saveLaw)}
+							{#if isEditing('law', law.id)}
+								{@render lawForm(law)}
 							{:else}
 								<div class="lr-body">
 									<p class="lr-text">{law.text}</p>
@@ -396,8 +402,15 @@
 									{#if law.signatory_id != null}
 										{@render byline('Signed by', playerOf(law.signatory_id), playerName(law.signatory_id), when)}
 									{/if}
-									{#if canEditLaw(law)}
-										{@render editButton(() => startEditLaw(law))}
+									{#if editable.law_texts.includes(law.id) || editable.law_addenda.includes(law.id)}
+										{@render editButton(() =>
+											startEdit(
+												'law',
+												law.id,
+												editable.law_texts.includes(law.id),
+												editable.law_addenda.includes(law.id),
+											),
+										)}
 									{/if}
 								</div>
 							{/if}
@@ -463,8 +476,8 @@
 						{@const hidden = rumor.source_player_id == null}
 						{@const about = aboutOf(rumor)}
 						<li class="lr-item">
-							{#if editingRumorID === rumor.id}
-								{@render editForm(false, saveRumor)}
+							{#if isEditing('rumor', rumor.id)}
+								{@render textForm('Rumor text')}
 							{:else}
 								{#if about}
 									<div class="lr-about">
@@ -491,8 +504,8 @@
 										whenOf(rumor.origin_plan_id),
 										hidden,
 									)}
-									{#if canEditRumor(rumor)}
-										{@render editButton(() => startEditRumor(rumor))}
+									{#if editable.rumors.includes(rumor.id)}
+										{@render editButton(() => startEdit('rumor', rumor.id))}
 									{/if}
 								</div>
 							{/if}
@@ -503,7 +516,7 @@
 		</section>
 		{#if truths.length > 0}
 			<!-- A group of its own, so a truth never reads as hearsay; its heading is the
-			     only mark. Plain entries, with no Edit button. -->
+			     only mark. Plain entries. -->
 			<section class="lr-section" aria-label="Truths">
 				<div class="lr-group">
 					<h4 class="sub-heading">Truths</h4>
@@ -512,17 +525,26 @@
 				<ul class="lr-list">
 					{#each truths as truth (truth.id)}
 						{@const by = truthBylineOf(truth)}
-						<li class="lr-item" class:lr-bare={by == null}>
-							<div class="lr-body">
-								<p class="lr-text">
-									{#if truth.question}<span class="lr-question">{truth.question}</span>{' — '}{/if}{truth.text}
-								</p>
-								{#if dotsFrom != null && isNewEntry(truth, dotsFrom)}<span class="lr-dot"><NewDot /></span>{/if}
-							</div>
-							{#if by}
-								<div class="lr-bylines">
-									{@render byline(by.label, playerOf(by.who), playerName(by.who), by.when)}
+						{@const mine = editable.truths.includes(truth.id)}
+						{@const open = isEditing('truth', truth.id)}
+						<li class="lr-item" class:lr-bare={by == null && !mine && !open}>
+							{#if open}
+								<!-- The question was asked by someone else and isn't edited. -->
+								{#if truth.question}<div class="lr-body"><p class="lr-text lr-question">{truth.question}</p></div>{/if}
+								{@render textForm('Truth text')}
+							{:else}
+								<div class="lr-body">
+									<p class="lr-text">
+										{#if truth.question}<span class="lr-question">{truth.question}</span>{' — '}{/if}{truth.text}
+									</p>
+									{#if isNew(`truth:${truth.id}`, truth)}<span class="lr-dot"><NewDot /></span>{/if}
 								</div>
+								{#if by || mine}
+									<div class="lr-bylines">
+										{#if by}{@render byline(by.label, playerOf(by.who), playerName(by.who), by.when)}{/if}
+										{#if mine}{@render editButton(() => startEdit('truth', truth.id))}{/if}
+									</div>
+								{/if}
 							{/if}
 						</li>
 					{/each}

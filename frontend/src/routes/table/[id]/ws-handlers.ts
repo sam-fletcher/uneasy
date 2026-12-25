@@ -6,6 +6,7 @@
 import { EventTypes, type WSMessage } from '#lib/ws.js';
 import { applyVoteCast } from '#lib/rollVotes.js';
 import { createTableReads, type MarkedReads, type ReadRule } from '#lib/listReads.js';
+import { createRecordEditableReads, NOTHING_EDITABLE, type RecordEditable } from '#lib/recordEditable.js';
 import type { LoadReason } from '#lib/motion/watchGate.js';
 import type { StepRead } from '#lib/handOff.js';
 import type { OfStep } from '#lib/shakeUpStep.js';
@@ -19,6 +20,7 @@ import {
 	listPlanTokens,
 	getActiveScene,
 	getRankings,
+	getRecordEditable,
 } from '#lib/api/index.js';
 import type {
 	Game,
@@ -98,6 +100,8 @@ export interface WSContext {
 	treaties: Treaty[];
 	rumors: Rumor[];
 	truths: Truth[];
+	/** What the viewer may edit of the four lists above (#lib/recordEditable). */
+	recordEditable: RecordEditable;
 	/** Until when a secret written now can be revised ("Row 3"), as the server says it;
 	 *  null when it states no limit. */
 	secretRevisableUntil: string | null;
@@ -163,6 +167,43 @@ export function refetchSecrets(ctx: WSContext) {
 	getVisibleSecrets(ctx.gameID)
 		.then((d) => land(d.secrets))
 		.catch(() => {});
+}
+
+/** One clock per table page for the reads of what the viewer may edit (#lib/recordEditable). */
+const editableReadSets = new WeakMap<WSContext, ReturnType<typeof createRecordEditableReads>>();
+function editableReads(ctx: WSContext) {
+	let reads = editableReadSets.get(ctx);
+	if (!reads) {
+		reads = createRecordEditableReads();
+		editableReadSets.set(ctx, reads);
+	}
+	return reads;
+}
+
+/** A read that says what the viewer may edit is going out: call what this returns with its answer. A
+ *  read that failed, or brought none, changes nothing. */
+export function startEditableRead(ctx: WSContext): (answer: RecordEditable | undefined) => void {
+	const reads = editableReads(ctx);
+	const ticket = reads.send();
+	return (answer) => {
+		if (answer && reads.land(ticket)) ctx.recordEditable = answer;
+	};
+}
+
+/** An entry was added, and it may be one this player typed: the event is the whole table's, so it
+ *  can't say. */
+function refetchRecordEditable(ctx: WSContext) {
+	const land = startEditableRead(ctx);
+	getRecordEditable(ctx.gameID)
+		.then((d) => land(d.record_editable))
+		.catch(() => {});
+}
+
+/** The row ended, so nothing on the record can be edited: a new row starts with nothing written on
+ *  it, and what is written on it arrives as its own event. */
+function closeRecordEditing(ctx: WSContext) {
+	editableReads(ctx).rowEnded();
+	ctx.recordEditable = NOTHING_EDITABLE;
 }
 
 /** The viewer's unspent banked dice, read again. The page's own spend patches the list too, and two
@@ -263,6 +304,9 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		case EventTypes.PhaseChanged: {
 			const newPhase = msg.payload.phase as Game['phase'];
 			if (ctx.game) ctx.game = { ...ctx.game, phase: newPhase };
+			// The Shake-Up counts as a row of its own. Not on the Prologue's close: its entries are
+			// Row 1's and stay editable through it.
+			if (newPhase === 'shake_up' || newPhase === 'ended') closeRecordEditing(ctx);
 			// The player is watching this happen, so what it brings may move.
 			void ctx.loadGameState('live');
 			break;
@@ -375,6 +419,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		case EventTypes.RowAdvanced: {
 			const newRow = msg.payload.row_number as number;
 			if (ctx.game) ctx.game = { ...ctx.game, current_row: newRow };
+			closeRecordEditing(ctx);
 			// The update ahead is the next line from the new row, and from row 13
 			// there is none.
 			refreshProjectedRankings(ctx);
@@ -848,6 +893,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			if (law) {
 				const idx = ctx.laws.findIndex((l) => l.id === law.id);
 				ctx.laws = idx >= 0 ? ctx.laws.map((l) => (l.id === law.id ? law : l)) : [...ctx.laws, law];
+				refetchRecordEditable(ctx);
 			}
 			break;
 		}
@@ -870,7 +916,13 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			if (truth) {
 				const idx = ctx.truths.findIndex((t) => t.id === truth.id);
 				ctx.truths = idx >= 0 ? ctx.truths.map((t) => (t.id === truth.id ? truth : t)) : [...ctx.truths, truth];
+				refetchRecordEditable(ctx);
 			}
+			break;
+		}
+		case EventTypes.TruthUpdated: {
+			const { truth } = msg.payload as { truth: Truth };
+			if (truth) ctx.truths = ctx.truths.map((t) => (t.id === truth.id ? truth : t));
 			break;
 		}
 		case EventTypes.LawUpdated: {
@@ -883,6 +935,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			if (rumor) {
 				const idx = ctx.rumors.findIndex((r) => r.id === rumor.id);
 				ctx.rumors = idx >= 0 ? ctx.rumors.map((r) => (r.id === rumor.id ? rumor : r)) : [...ctx.rumors, rumor];
+				refetchRecordEditable(ctx);
 			}
 			break;
 		}

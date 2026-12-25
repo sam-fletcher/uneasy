@@ -1,11 +1,10 @@
 package handler
 
-// handler/laws_rumors.go — list and edit laws and rumors.
+// handler/laws_rumors.go — list and edit laws, rumors and truths.
 //
 // Laws and rumors are long-form narrative text created by Propose Decree and
-// Spread Rumors (plus Host Festivity's spread-rumor path). Once created, the
-// authoring player may revise the text as the fiction develops. Anyone at
-// the table can read them.
+// Spread Rumors (plus Host Festivity's spread-rumor path and the Prologue).
+// Anyone at the table can read them.
 //
 // "New" markers (migration 058). Every law and rumor carries a `rev` that is
 // drawn again on each edit, and each player has two private markers, the highest
@@ -23,29 +22,31 @@ package handler
 // Truths (migration 083). The Rumors tab also lists Seek Answers' truths (what was
 // learned, declared truths, truthful answers) and Spread Propaganda's changes to
 // society, and they count toward its "new" dot the same way, against the rumors
-// marker. Those two plans alone write them; they are read-only and public.
+// marker. Those two plans alone write them; they are public.
+//
+// Editing (owner, 2026-12-25: RULINGS, Turns, scenes and the record). A law, a
+// rumor or a truth can be edited only by whoever typed it, until the next row
+// begins; a treaty never. A law has two typers, one for its text and one for its
+// addendum. The rule is the record_edit_rights view (migration 090): an edit is
+// decided on it, its UPDATE carries it, and a player's `record_editable` ids are
+// read from it. A truth's question isn't editable.
 //
 // Hidden sources: the markers live in their own table, never on players (whose
-// rows every player receives), and the rumor row stores no editor. The only
-// thing a rumor's author or editor changes is their own marker row, which only
-// they are ever sent. That catch-up is part of the create and edit statements
-// themselves (CreateRumor, UpdateRumorText), so it is atomic with the write and
-// cannot fail apart from it.
-//
-// Authorization for edits:
-//   - Law:   the signatory (if set), else the origin plan's preparer.
-//   - Rumor: the source player (if set), else the origin plan's preparer.
-//     Rumors whose source was hidden (SourcePlayerID == nil) fall back to the
-//     origin plan's preparer — the hidden author still drafts the text.
+// rows every player receives), and who typed an entry is never serialized (see
+// sqlc.yaml). A player learns only what they themselves may edit. The log names
+// a rumor's editor only when they are its public source.
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -95,8 +96,12 @@ func listRecordTab[E, X any](
 }
 
 // UpdateLaw handles PATCH /api/laws/{lawId}.
-// Body: {"text": "...", "addendum"?: "..."}. The addendum field is optional;
-// when omitted the existing value is preserved.
+// Body: {"text"?: "...", "addendum"?: "..."}. A field left out (or null) is not
+// sent; an empty addendum clears it, which is refused for a decree that has one.
+// The text and the
+// addendum have their own typers (see writableLawParts), so a part the player may
+// not edit is ignored while it matches the law, and refuses the whole save when
+// it doesn't.
 func UpdateLaw(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		lawID, err := strconv.ParseInt(chi.URLParam(r, "lawId"), 10, 64)
@@ -114,61 +119,15 @@ func UpdateLaw(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		if !ok {
 			return
 		}
-
-		// Authorization: signatory, else origin plan's preparer.
-		if !canEditLaw(ctx, s.Q, &law, player.ID) {
-			respondErr(w, http.StatusForbidden, "only the signatory or plan preparer may edit this law")
-			return
-		}
-
-		var body struct {
-			Text     string  `json:"text"`
-			Addendum *string `json:"addendum"`
-		}
-		if err = json.NewDecoder(r.Body).Decode(&body); err != nil {
-			respondErr(w, http.StatusBadRequest, "invalid JSON")
-			return
-		}
-		text, ok := textField(w, "text", body.Text, maxLongTextLen)
+		sent, ok := decodeLawEdit(w, r)
 		if !ok {
 			return
-		}
-		body.Text = text
-		if body.Text == "" {
-			respondErr(w, http.StatusBadRequest, "text is required")
-			return
-		}
-
-		// Preserve existing addendum when the field is absent.
-		addendum := law.Addendum
-		if body.Addendum != nil {
-			addendumText, ok := textField(w, "addendum", *body.Addendum, maxLongTextLen)
-			if !ok {
-				return
-			}
-			if addendumText == "" {
-				addendum = nil
-			} else {
-				addendum = &addendumText
-			}
 		}
 
 		var updated dbgen.Law
 		err = s.InTx(ctx, func(q *dbgen.Queries) error {
-			if err := holdGameOpen(ctx, q, law.GameID, onceEnded); err != nil {
-				return err
-			}
-			var err error
-			updated, err = q.UpdateLawText(ctx, dbgen.UpdateLawTextParams{
-				ID:       lawID,
-				Text:     body.Text,
-				Addendum: addendum,
-				EditorID: &player.ID,
-			})
-			if err != nil {
-				return failedErr(ctx, "could not update law", err)
-			}
-			return nil
+			updated, err = editLaw(ctx, q, law, player.ID, sent)
+			return err
 		})
 		if err != nil {
 			respondHTTPErr(w, r, err)
@@ -177,25 +136,177 @@ func UpdateLaw(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		if h, ok := manager.Get(law.GameID); ok {
 			h.SendEvent(ctx, model.EventLawUpdated, model.LawUpdatedPayload{Law: updated})
 		}
+		// The addendum is quoted too: it may be all that changed.
+		words := updated.Text
+		if updated.Addendum != nil {
+			words += " " + *updated.Addendum
+		}
 		EmitSystemPost(ctx, s.Q, manager, law.GameID, "law.edited",
 			model.SeverityTrace,
-			fmt.Sprintf("%s edited a law to %s", playerDisplayName(ctx, s.Q, player.ID), curlyQuote(updated.Text)),
+			fmt.Sprintf("%s edited a law to %s", playerDisplayName(ctx, s.Q, player.ID), curlyQuote(words)),
 			nil, nil, nil,
 			map[string]any{"law_id": updated.ID, "editor_id": player.ID})
 		respond(w, http.StatusOK, map[string]any{"law": updated})
 	}
 }
 
-func canEditLaw(ctx context.Context, q *dbgen.Queries, law *dbgen.Law, playerID int64) bool {
-	if law.SignatoryID != nil && *law.SignatoryID == playerID {
-		return true
+// lawEdit is a law save's two parts, trimmed; nil is a part that wasn't sent.
+type lawEdit struct {
+	Text     *string `json:"text"`
+	Addendum *string `json:"addendum"`
+}
+
+func decodeLawEdit(w http.ResponseWriter, r *http.Request) (lawEdit, bool) {
+	var body lawEdit
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		respondErr(w, http.StatusBadRequest, "invalid JSON")
+		return body, false
 	}
-	if law.OriginPlanID != nil {
-		if plan, err := q.GetPlanByID(ctx, *law.OriginPlanID); err == nil && plan.PreparerID == playerID {
-			return true
+	if body.Text == nil && body.Addendum == nil {
+		respondErr(w, http.StatusBadRequest, "text is required")
+		return body, false
+	}
+	if body.Text != nil {
+		text, ok := textField(w, "text", *body.Text, maxLongTextLen)
+		if !ok {
+			return body, false
+		}
+		if text == "" {
+			respondErr(w, http.StatusBadRequest, "text is required")
+			return body, false
+		}
+		body.Text = &text
+	}
+	if body.Addendum != nil {
+		addendum, ok := textField(w, "addendum", *body.Addendum, maxLongTextLen)
+		if !ok {
+			return body, false
+		}
+		body.Addendum = &addendum
+	}
+	return body, true
+}
+
+// editLaw is the save, in its transaction: the game's row (holdGameOpen, which
+// holds off the row advance), who may edit, the write, and the editor's marker.
+// A law's two typers need no lock between them: each save writes only the parts
+// its player may edit, so neither can undo the other's words.
+func editLaw(ctx context.Context, q *dbgen.Queries, law dbgen.Law, playerID int64, sent lawEdit) (dbgen.Law, error) {
+	var none dbgen.Law
+	gameID, lawID := law.GameID, law.ID
+	if err := holdGameOpen(ctx, q, gameID, onceEnded); err != nil {
+		return none, err
+	}
+	may, err := entryRights(ctx, q, "law", lawID, playerID, partLawText, partLawAddendum)
+	if err != nil {
+		return none, err
+	}
+	write, err := writableLawParts(law, may, sent)
+	if err != nil {
+		return none, err
+	}
+	write.ID, write.EditorID = lawID, playerID
+	updated, err := q.UpdateLawText(ctx, write)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return none, rowClosedErr("law")
+	}
+	if err != nil {
+		return none, failedErr(ctx, "could not update law", err)
+	}
+	if err := q.AckLawEdit(ctx, dbgen.AckLawEditParams{
+		Rev: updated.Rev, EditorID: playerID, GameID: gameID, LawID: lawID,
+	}); err != nil {
+		return none, failedErr(ctx, "could not update law", err)
+	}
+	return updated, nil
+}
+
+// writableLawParts picks what a save writes: each part sent that the player may
+// edit. A part they may not edit is left alone when it says what the law already
+// says (an old tab sends both), and refuses the save when it says something else.
+func writableLawParts(law dbgen.Law, may map[string]bool, sent lawEdit) (dbgen.UpdateLawTextParams, error) {
+	var write dbgen.UpdateLawTextParams
+	onlyAddendum := httpErr(http.StatusForbidden,
+		"You can edit only this law's addendum. Reload the page to see its latest text.")
+	onlyText := httpErr(http.StatusForbidden,
+		"You can edit only this law's text. Reload the page to see its latest addendum.")
+
+	if sent.Text != nil {
+		switch {
+		case may[partLawText]:
+			write.Text = sent.Text
+		case *sent.Text != strings.TrimSpace(law.Text):
+			return write, onlyAddendum
 		}
 	}
-	return false
+	if sent.Addendum != nil {
+		stored := ""
+		if law.Addendum != nil {
+			stored = strings.TrimSpace(*law.Addendum)
+		}
+		switch {
+		case may[partLawAddendum]:
+			// A decree goes into effect with its signatory's addendum (RULINGS,
+			// Propose Decree), so an edit can reword it and not remove it. A
+			// Prologue law (no plan) never needed one.
+			if *sent.Addendum == "" && stored != "" && law.OriginPlanID != nil {
+				return write, httpErr(http.StatusBadRequest, "A decree's addendum can't be left blank.")
+			}
+			write.SetAddendum = true
+			if *sent.Addendum != "" {
+				write.Addendum = sent.Addendum
+			}
+		case *sent.Addendum != stored:
+			return write, onlyText
+		}
+	}
+	if write.Text == nil && !write.SetAddendum {
+		if may[partLawText] {
+			return write, onlyText
+		}
+		return write, onlyAddendum
+	}
+	return write, nil
+}
+
+// The parts record_edit_rights knows.
+const (
+	partLawText     = "law_text"
+	partLawAddendum = "law_addendum"
+	partRumor       = "rumor"
+	partTruth       = "truth"
+)
+
+// entryRights is which of an entry's parts the player may edit now, refusing one
+// who may edit none. A row that is past is refused first, since it is past for
+// everyone: who typed an entry from before migration 090 is not known. what names
+// the entry in the refusal.
+func entryRights(
+	ctx context.Context, q *dbgen.Queries, what string, entryID, playerID int64, parts ...string,
+) (map[string]bool, error) {
+	rows, err := q.ListEntryEditRights(ctx, dbgen.ListEntryEditRightsParams{EntryID: entryID, Parts: parts})
+	if err != nil {
+		return nil, failedErr(ctx, "could not check who may edit this", err)
+	}
+	if len(rows) == 0 {
+		return nil, rowClosedErr(what)
+	}
+	may := map[string]bool{}
+	for _, row := range rows {
+		if row.PlayerID != nil && *row.PlayerID == playerID {
+			may[row.Part] = true
+		}
+	}
+	if len(may) == 0 {
+		return nil, httpErr(http.StatusForbidden, "Only whoever wrote this "+what+" can change it.")
+	}
+	return may, nil
+}
+
+// rowClosedErr refuses a save that came after the entry's row, the Shake-Up
+// included (it counts as a row of its own).
+func rowClosedErr(what string) error {
+	return httpErr(http.StatusConflict, "A new row has started, so this "+what+" can no longer be changed.")
 }
 
 // ── Rumors ────────────────────────────────────────────────────────────────────
@@ -226,44 +337,22 @@ func UpdateRumor(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		if !ok {
 			return
 		}
-
-		if !canEditRumor(ctx, s.Q, &rumor, player.ID) {
-			respondErr(w, http.StatusForbidden, "only the source player or plan preparer may edit this rumor")
-			return
-		}
-
-		var body struct {
-			Text string `json:"text"`
-		}
-		if err = json.NewDecoder(r.Body).Decode(&body); err != nil || body.Text == "" {
-			respondErr(w, http.StatusBadRequest, "text is required")
-			return
-		}
-		text, ok := textField(w, "text", body.Text, maxLongTextLen)
+		text, ok := decodeEditText(w, r)
 		if !ok {
-			return
-		}
-		body.Text = text
-		if body.Text == "" {
-			respondErr(w, http.StatusBadRequest, "text is required")
 			return
 		}
 
 		var updated dbgen.Rumor
 		err = s.InTx(ctx, func(q *dbgen.Queries) error {
-			if err := holdGameOpen(ctx, q, rumor.GameID, onceEnded); err != nil {
-				return err
-			}
-			var err error
-			updated, err = q.UpdateRumorText(ctx, dbgen.UpdateRumorTextParams{
-				ID:       rumorID,
-				Text:     body.Text,
-				EditorID: &player.ID,
+			updated, err = editEntry(ctx, q, rumor.GameID, player.ID, recordEntry{
+				what: "rumor", part: partRumor, id: rumorID, rumorID: &rumorID,
+			}, func() (dbgen.Rumor, int64, error) {
+				row, err := q.UpdateRumorText(ctx, dbgen.UpdateRumorTextParams{
+					ID: rumorID, Text: text, EditorID: player.ID,
+				})
+				return row, row.Rev, err
 			})
-			if err != nil {
-				return failedErr(ctx, "could not update rumor", err)
-			}
-			return nil
+			return err
 		})
 		if err != nil {
 			respondHTTPErr(w, r, err)
@@ -272,25 +361,180 @@ func UpdateRumor(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		if h, ok := manager.Get(rumor.GameID); ok {
 			h.SendEvent(ctx, model.EventRumorUpdated, model.RumorUpdatedPayload{Rumor: updated})
 		}
+		// A rumor's editor is whoever typed it, which a hidden source keeps off the
+		// record and a festivity's mar rumor never says. So the line, and its data,
+		// name them only when they are the rumor's public source.
+		line := "A rumor was edited to " + curlyQuote(updated.Text)
+		data := map[string]any{"rumor_id": updated.ID}
+		if updated.SourcePlayerID != nil && *updated.SourcePlayerID == player.ID {
+			line = fmt.Sprintf("%s edited a rumor to %s",
+				playerDisplayName(ctx, s.Q, player.ID), curlyQuote(updated.Text))
+			data["editor_id"] = player.ID
+		}
 		EmitSystemPost(ctx, s.Q, manager, rumor.GameID, "rumor.edited",
-			model.SeverityTrace,
-			fmt.Sprintf("%s edited a rumor to %s", playerDisplayName(ctx, s.Q, player.ID), curlyQuote(updated.Text)),
-			nil, nil, nil,
-			map[string]any{"rumor_id": updated.ID, "editor_id": player.ID})
+			model.SeverityTrace, line, nil, nil, nil, data)
 		respond(w, http.StatusOK, map[string]any{"rumor": updated})
 	}
 }
 
-func canEditRumor(ctx context.Context, q *dbgen.Queries, rumor *dbgen.Rumor, playerID int64) bool {
-	if rumor.SourcePlayerID != nil && *rumor.SourcePlayerID == playerID {
-		return true
+// ── Truths ────────────────────────────────────────────────────────────────────
+
+// UpdateTruth handles PATCH /api/truths/{truthId}.
+// Body: {"text": "..."}.
+func UpdateTruth(s *db.Store, manager *hub.Manager) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		truthID, err := strconv.ParseInt(chi.URLParam(r, "truthId"), 10, 64)
+		if err != nil {
+			respondErr(w, http.StatusBadRequest, "invalid truth id")
+			return
+		}
+		ctx := r.Context()
+		truth, err := s.Q.GetTruthByID(ctx, truthID)
+		if err != nil {
+			respondLookup(r.Context(), w, err, http.StatusNotFound, "truth not found")
+			return
+		}
+		player, ok := requirePlayerInGame(w, r, s.Q, truth.GameID)
+		if !ok {
+			return
+		}
+		text, ok := decodeEditText(w, r)
+		if !ok {
+			return
+		}
+
+		var updated dbgen.Truth
+		err = s.InTx(ctx, func(q *dbgen.Queries) error {
+			updated, err = editEntry(ctx, q, truth.GameID, player.ID, recordEntry{
+				what: "truth", part: partTruth, id: truthID, truthID: &truthID,
+			}, func() (dbgen.Truth, int64, error) {
+				row, err := q.UpdateTruthText(ctx, dbgen.UpdateTruthTextParams{
+					ID: truthID, Text: text, EditorID: player.ID,
+				})
+				return row, row.Rev, err
+			})
+			return err
+		})
+		if err != nil {
+			respondHTTPErr(w, r, err)
+			return
+		}
+		if h, ok := manager.Get(truth.GameID); ok {
+			h.SendEvent(ctx, model.EventTruthUpdated, model.TruthUpdatedPayload{Truth: updated})
+		}
+		EmitSystemPost(ctx, s.Q, manager, truth.GameID, "truth.edited",
+			model.SeverityTrace,
+			fmt.Sprintf("%s edited a truth to %s", playerDisplayName(ctx, s.Q, player.ID), curlyQuote(updated.Text)),
+			nil, nil, nil,
+			map[string]any{"truth_id": updated.ID, "editor_id": player.ID})
+		respond(w, http.StatusOK, map[string]any{"truth": updated})
 	}
-	if rumor.OriginPlanID != nil {
-		if plan, err := q.GetPlanByID(ctx, *rumor.OriginPlanID); err == nil && plan.PreparerID == playerID {
-			return true
+}
+
+// decodeEditText reads a rumor's or a truth's save: {"text": "..."}.
+func decodeEditText(w http.ResponseWriter, r *http.Request) (string, bool) {
+	var body struct {
+		Text string `json:"text"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		respondErr(w, http.StatusBadRequest, "text is required")
+		return "", false
+	}
+	text, ok := textField(w, "text", body.Text, maxLongTextLen)
+	if !ok {
+		return "", false
+	}
+	if text == "" {
+		respondErr(w, http.StatusBadRequest, "text is required")
+		return "", false
+	}
+	return text, true
+}
+
+// recordEntry names an entry of the Rumors tab being edited: what to call it, its
+// part in record_edit_rights, and its id as a rumor's or a truth's for the marker.
+type recordEntry struct {
+	what, part       string
+	id               int64
+	rumorID, truthID *int64
+}
+
+// editEntry is a rumor's or a truth's save, in its transaction: the game's row
+// (holdGameOpen, which holds off the row advance), who may edit, the write (which
+// returns the entry and its new rev), and the editor's marker.
+func editEntry[E any](
+	ctx context.Context, q *dbgen.Queries, gameID, playerID int64, entry recordEntry,
+	write func() (E, int64, error),
+) (E, error) {
+	var none E
+	if err := holdGameOpen(ctx, q, gameID, onceEnded); err != nil {
+		return none, err
+	}
+	if _, err := entryRights(ctx, q, entry.what, entry.id, playerID, entry.part); err != nil {
+		return none, err
+	}
+	updated, rev, err := write()
+	if errors.Is(err, pgx.ErrNoRows) {
+		return none, rowClosedErr(entry.what)
+	}
+	if err != nil {
+		return none, failedErr(ctx, "could not save your change", err)
+	}
+	if err := q.AckRumorsEdit(ctx, dbgen.AckRumorsEditParams{
+		Rev: rev, EditorID: playerID, GameID: gameID, RumorID: entry.rumorID, TruthID: entry.truthID,
+	}); err != nil {
+		return none, failedErr(ctx, "could not save your change", err)
+	}
+	return updated, nil
+}
+
+// ── What the viewer may edit ──────────────────────────────────────────────────
+
+// recordEditable is the entries one player may edit now, sent to them alone. It
+// travels apart from the entries, which every player receives alike.
+type recordEditable struct {
+	LawTexts   []int64 `json:"law_texts"`
+	LawAddenda []int64 `json:"law_addenda"`
+	Rumors     []int64 `json:"rumors"`
+	Truths     []int64 `json:"truths"`
+}
+
+func loadRecordEditable(ctx context.Context, q *dbgen.Queries, gameID, playerID int64) (recordEditable, error) {
+	out := recordEditable{LawTexts: []int64{}, LawAddenda: []int64{}, Rumors: []int64{}, Truths: []int64{}}
+	rows, err := q.ListPlayerEditRights(ctx, dbgen.ListPlayerEditRightsParams{GameID: gameID, PlayerID: playerID})
+	if err != nil {
+		return out, err
+	}
+	for _, row := range rows {
+		switch row.Part {
+		case partLawText:
+			out.LawTexts = append(out.LawTexts, row.EntryID)
+		case partLawAddendum:
+			out.LawAddenda = append(out.LawAddenda, row.EntryID)
+		case partRumor:
+			out.Rumors = append(out.Rumors, row.EntryID)
+		case partTruth:
+			out.Truths = append(out.Truths, row.EntryID)
 		}
 	}
-	return false
+	return out, nil
+}
+
+// GetRecordEditable handles GET /api/tables/{id}/record/editable: the caller's own
+// record_editable, which GET /state carries too.
+func GetRecordEditable(s *db.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		gameID, player, ok := parseGamePlayer(w, r, s.Q)
+		if !ok {
+			return
+		}
+		editable, err := loadRecordEditable(r.Context(), s.Q, gameID, player.ID)
+		if err != nil {
+			respondInternalErr(w, r, "could not load what you may edit", err)
+			return
+		}
+		respond(w, http.StatusOK, map[string]any{"record_editable": editable})
+	}
 }
 
 // ── "New" markers ─────────────────────────────────────────────────────────────

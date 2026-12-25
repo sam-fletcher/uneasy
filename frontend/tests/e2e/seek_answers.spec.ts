@@ -730,6 +730,7 @@ test('seek answers make: a truth and an answer join the Rumors tab live, new to 
 		data: { target_id: t.ids.bob, question: 'Who paid for the forged seal?' },
 	});
 	expect(ask.ok(), `ask: ${await ask.text()}`).toBeTruthy();
+	await openRecordTab(bob.page, 'Rumors');
 	const ans = await bob.ctx.request.post(`/api/plans/${t.planID}/answer-question`, {
 		data: { answer: 'The treasurer.' },
 	});
@@ -743,6 +744,27 @@ test('seek answers make: a truth and an answer join the Rumors tab live, new to 
 	await openRecordTab(carol.page, 'Rumors');
 	await expect(truths(carol.page)).toHaveCount(3);
 	await expect(carol.page.locator('.laws-rumors section[aria-label="Truths"] .lr-group-count')).toHaveText('3');
+
+	// Each may edit what they typed and no more: alice what she learned and declared, bob his answer,
+	// whose button reached his open page with it, and carol nothing.
+	const editable = (page: Page) =>
+		truths(page).filter({ has: page.getByRole('button', { name: 'Edit', exact: true }) });
+	await expect(editable(alice.page)).toHaveText([/I\s+trace\s+the\s+seal/, /The\s+seal\s+is\s+warm\./]);
+	await expect(editable(bob.page)).toHaveText([/The\s+treasurer\./]);
+	await expect(editable(carol.page)).toHaveCount(0);
+
+	// An answer is rewritten under its question, and the truth keeps its place.
+	const answer = truths(bob.page).last();
+	await answer.getByRole('button', { name: 'Edit' }).click();
+	const field = answer.getByRole('textbox', { name: 'Truth text' });
+	await expect(field).toHaveValue('The treasurer.');
+	await expect(answer).toContainText('Who paid for the forged seal?');
+	await field.fill('The chancellor.');
+	await answer.getByRole('button', { name: 'Save' }).click();
+	await expect(field).toHaveCount(0);
+	await expect(truths(carol.page)).toContainText([MESSAGE, 'The seal is warm.', 'The chancellor.']);
+	await expect(truths(carol.page).last().getByRole('img', { name: 'new' })).toBeVisible();
+	await expect(answer.getByRole('img', { name: 'new' })).toHaveCount(0);
 });
 
 test('seek answers make: a pick with no valid target is carried by the forfeit hatch, and the plan resolves', async ({

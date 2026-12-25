@@ -13,6 +13,7 @@
 // nothing here is written back to the server, and the table page additionally
 // has a WebSocket that repairs anything stale within a second of connecting.
 
+import type { RecordEditable } from '#lib/recordEditable.js';
 import type {
 	Game,
 	Player,
@@ -72,6 +73,7 @@ export interface TableSnapshot {
 	treaties: Treaty[];
 	rumors: Rumor[];
 	truths: Truth[];
+	recordEditable: RecordEditable;
 	members: PresenceMember[];
 	playerActivity: PlayerActivity[];
 	secrets: Secret[];

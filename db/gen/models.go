@@ -193,16 +193,18 @@ type LateArrival struct {
 }
 
 type Law struct {
-	ID           int64              `db:"id" json:"id"`
-	GameID       int64              `db:"game_id" json:"game_id"`
-	Text         string             `db:"text" json:"text"`
-	Addendum     *string            `db:"addendum" json:"addendum"`
-	OriginPlanID *int64             `db:"origin_plan_id" json:"origin_plan_id"`
-	SignatoryID  *int64             `db:"signatory_id" json:"signatory_id"`
-	CreatedAt    pgtype.Timestamptz `db:"created_at" json:"created_at"`
-	IsActive     bool               `db:"is_active" json:"is_active"`
-	DisplayOrder int16              `db:"display_order" json:"display_order"`
-	Rev          int64              `db:"rev" json:"rev"`
+	ID               int64              `db:"id" json:"id"`
+	GameID           int64              `db:"game_id" json:"game_id"`
+	Text             string             `db:"text" json:"text"`
+	Addendum         *string            `db:"addendum" json:"addendum"`
+	OriginPlanID     *int64             `db:"origin_plan_id" json:"origin_plan_id"`
+	SignatoryID      *int64             `db:"signatory_id" json:"signatory_id"`
+	CreatedAt        pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	IsActive         bool               `db:"is_active" json:"is_active"`
+	DisplayOrder     int16              `db:"display_order" json:"display_order"`
+	Rev              int64              `db:"rev" json:"rev"`
+	TextAuthorID     *int64             `db:"text_author_id" json:"-"`
+	AddendumAuthorID *int64             `db:"addendum_author_id" json:"-"`
 }
 
 type LiaiseChoice struct {
@@ -451,6 +453,13 @@ type Ranking struct {
 	Rank     int16                 `db:"rank" json:"rank"`
 }
 
+type RecordEditRight struct {
+	Part     string `db:"part" json:"part"`
+	EntryID  int64  `db:"entry_id" json:"entry_id"`
+	GameID   int64  `db:"game_id" json:"game_id"`
+	PlayerID *int64 `db:"player_id" json:"player_id"`
+}
+
 type RenderCrashReport struct {
 	ID        int64              `db:"id" json:"id"`
 	AccountID *int64             `db:"account_id" json:"account_id"`
@@ -478,6 +487,7 @@ type Rumor struct {
 	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
 	DisplayOrder   int16              `db:"display_order" json:"display_order"`
 	Rev            int64              `db:"rev" json:"rev"`
+	AuthorID       *int64             `db:"author_id" json:"-"`
 }
 
 type Scene struct {

@@ -119,6 +119,7 @@ func applyFestivityRumor(ctx context.Context, fc *festivityOptionContext) error 
 		SourcePlayerID: src,
 		DisplayOrder:   int16(len(existing)),
 		WriterID:       &fc.AuthorID,
+		AuthorID:       &fc.AuthorID,
 	})
 	if err != nil {
 		return fmt.Errorf("create rumor: %w", err)

@@ -62,9 +62,18 @@ sql:
             go_type:
               import: "uneasy/model"
               type: "FeedbackKind"
-          # A truth's author is stored for later and shown nowhere (owner,
-          # 2026-12-13), and truths rows are served straight to the client.
+          # Who typed a truth, a rumor or either part of a law decides who may
+          # edit it (migration 090) and is never serialized: these rows are
+          # served straight to every player, and a rumor with a hidden source
+          # would be given away. A player is told only what they themselves may
+          # edit.
           - column: "truths.author_id"
+            go_struct_tag: 'json:"-"'
+          - column: "rumors.author_id"
+            go_struct_tag: 'json:"-"'
+          - column: "laws.text_author_id"
+            go_struct_tag: 'json:"-"'
+          - column: "laws.addendum_author_id"
             go_struct_tag: 'json:"-"'
           # scene_posts.system_data is served straight to the client (REST
           # + WS) as part of the raw dbgen struct. []byte marshals to a

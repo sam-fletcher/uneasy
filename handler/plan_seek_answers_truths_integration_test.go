@@ -377,14 +377,13 @@ func TestSeekAnswersTruths_NotSkippedByALaterRumorOrEdit(t *testing.T) {
 
 	mine, err := h.q.CreateRumor(ctx, dbgen.CreateRumorParams{
 		GameID: h.tg.Game.ID, Text: "Mine.", SourcePlayerID: &otherID, WriterID: &otherID,
+		OriginPlanID: &plan.ID, AuthorID: &otherID,
 	})
 	require.NoError(t, err)
 	assert.Zero(t, rumorsMarker(t, h, otherIdx), "the unseen truth keeps the rumor writer's marker")
-	_, err = h.q.UpdateRumorText(
-		ctx,
-		dbgen.UpdateRumorTextParams{ID: mine.ID, Text: "Mine, again.", EditorID: &otherID},
-	)
-	require.NoError(t, err)
+	code, body = h.send(otherIdx, http.MethodPatch, "/api/rumors/"+strconv.FormatInt(mine.ID, 10), "",
+		`{"text":"Mine, again."}`)
+	require.Equalf(t, http.StatusOK, code, "edit: %v", body)
 	assert.Zero(t, rumorsMarker(t, h, otherIdx), "and the rumor editor's")
 }
 
@@ -528,7 +527,7 @@ func TestMigration083_BackfillsTruthsFromSavedPlans(t *testing.T) {
 	// Written before the table goes: the rumor statement itself reads truths.
 	rumor, err := tq.CreateRumor(ctx, dbgen.CreateRumorParams{GameID: tg.Game.ID, Text: "An old rumor."})
 	require.NoError(t, err)
-	exec("DROP TABLE truths")
+	exec("DROP TABLE truths CASCADE") // and with it migration 090's view, which reads it
 
 	// The other game has no rumors, so a player there who has read nothing is
 	// caught up too.

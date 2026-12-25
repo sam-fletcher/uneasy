@@ -151,6 +151,9 @@ func TestSeed_WithLawsAndRumors(t *testing.T) {
 		require.NotNil(t, law.SignatoryID)
 		assert.Equal(t, seeded.Players[0].ID, *law.SignatoryID)
 		assert.Nil(t, law.OriginPlanID, "seeded law has no origin plan")
+		// Typed by the signatory, so the e2e specs can press Edit on row 1.
+		assert.Equal(t, &seeded.Players[0].ID, law.TextAuthorID)
+		assert.Equal(t, &seeded.Players[0].ID, law.AddendumAuthorID)
 	}
 
 	// The rumor is sourced to the last player.
@@ -160,6 +163,7 @@ func TestSeed_WithLawsAndRumors(t *testing.T) {
 	assert.Equal(t, "The chancellor keeps two sets of books.", rumors[0].Text)
 	require.NotNil(t, rumors[0].SourcePlayerID)
 	assert.Equal(t, seeded.Players[len(names)-1].ID, *rumors[0].SourcePlayerID)
+	assert.Equal(t, rumors[0].SourcePlayerID, rumors[0].AuthorID)
 
 	// No options => no seeded laws/rumors (the fixture layer stays opt-in; the
 	// dev handler is what adds the samples by default).
