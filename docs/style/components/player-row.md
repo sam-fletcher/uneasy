@@ -7,12 +7,18 @@ each fact gets **one** channel, and it is the same channel on every surface:
 | fact | channel |
 |---|---|
 | **identity** | the player's shape and their name in their colour; the current player always reads **You** |
-| **waiting on** | the clock mark: bright gold on you (`tone="you"`), secondary on anyone else |
+| **waiting on** | the clock mark: bright gold on you (`tone="you"`), secondary on anyone else. On the table page's player row only, another player who has muted reminders shows a struck bell in its place |
 | **at risk** | the red badge on your own chip's corner, with no number (the count is in the retinue). Other players' chips carry none |
 | **ready / not ready** | words in the row's trailing slot, never colour |
 
 There is no gold border, no glow and no ring: the clock is the one way to say the
-game is waiting on someone. Why only your own clock is gold, and where the clock
+game is waiting on someone, with one exception. **On another player's chip in the
+table page's player row, a struck bell (16px, the clock's secondary grey) takes the
+clock's place while they have the table muted** (owner, 2026-12-25; [Quieter
+reminders](../../decisions/quieter-reminders.md)). It appears only where a clock
+would, so it says both things, and the chip's label says "reminders muted". Your own
+chip keeps its gold clock while you are muted, and `TableRoster`, `TokenPips` and the
+profile's rows keep the clock. Why only your own clock is gold, and where the clock
 appears: the rulings [The header](../../decisions/screen-anatomy/the-header.md) and
 [Marks](../../decisions/screen-anatomy/marks.md). A player's colour only ever
 identifies that player; a selection and "you" are shown some other way
