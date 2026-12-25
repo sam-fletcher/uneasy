@@ -30,6 +30,7 @@ same-named rule in its own component first, then here.
 | `ClockMark.svelte` | the waiting glyph, in two tones: see [State channels on a player row](player-row.md) |
 | `BarbuteMark.svelte` | war's mark, in war red |
 | `ToneMark.svelte` | the four marks a notice wears (a warning triangle, a danger octagon, a success tick, an info "i"), drawn once. `Notice` takes its default mark from it; so does anything else that needs a tone's mark, including the tick in a selected card's checkbox |
+| `markRow.css` | a tone mark beside its words: the row `Notice` and `ErrorText` both draw, with the mark's box one line tall and the words starting beside it in centred text. Layout only; colour and size are each component's |
 | `FloorMark.svelte` | the floor arrow: an up arrow standing on a line, "from here up". It marks a Tones tile someone else holds (you can raise it further and come back down to it, never below), and the key's line that explains it. Colour is inherited (white on the tone fills) |
 | `StarMark.svelte` | the main character's star: solid for the main character, an outline for the control that makes one. `★` means only this, and no player's shape is ever a star |
 | `DieMark.svelte` | the die, in place of the 🎲 emoji; the Refresh heading's mark on the plan page, and the mark of a refresh line in the log (`LogMark` `roll`) |

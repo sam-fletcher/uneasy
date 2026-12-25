@@ -17,9 +17,7 @@
   colour, a picked card paints the tick bright gold. Decoration unless given a
   `label`; the notice's words, or the checkbox's own state, say what it means.
 
-  The warning triangle and the tick are drawn in the signed-off mockups. The
-  danger octagon and the info "i" are not yet signed off
-  (docs/work/questions/notice-marks.md; the one file to change is this one).
+  All four are signed off (DECISIONS "Screen anatomy" > "Marks").
 -->
 <script lang="ts">
 	interface Props {

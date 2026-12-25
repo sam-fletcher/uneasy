@@ -145,7 +145,8 @@ more; `/dev/styleguide` shows every state.
 - **Notices** (`Notice.svelte`). A mark and coloured text, like a log line. A
   notice inside the game sits inside a step, so it is a group and gets no box or
   tint. Pass a house mark of the noun as `mark` when one fits better than the
-  tone's default. The two strips about the app, not the game, are the exception:
+  tone's default. `shared/markRow.css` lays the mark out beside the words, for
+  `ErrorText` too, and starts the words beside the mark even in centred text. The two strips about the app, not the game, are the exception:
   they stand on the raised grey (`--color-surface`), at the very top of the screen,
   in `+layout.svelte`. The **connection warning** (`table/ConnectionNotice.svelte`)
   comes first: a warning `Notice` with a "Try now" button, shown while the table's

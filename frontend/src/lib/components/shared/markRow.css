@@ -1,0 +1,24 @@
+/* A tone mark beside its words: the one layout <Notice> and <ErrorText> both draw
+   with. Layout only. Colour and size are each component's (an error keeps the look
+   its caller gives it), so a rule here must not set them. */
+
+/* The words start beside the mark, however the parent centres its text: a wrapped
+   line in a centred page otherwise sits in the middle of a wide box, away from its
+   mark (the join page). */
+.mark-row {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-2);
+	text-align: start;
+}
+/* The mark is centred on the FIRST line, however many lines the words wrap to:
+   its box is exactly one line tall. */
+.mark-box {
+	display: flex;
+	align-items: center;
+	flex: none;
+	height: 1lh;
+}
+.mark-words {
+	min-width: 0;
+}
