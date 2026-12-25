@@ -195,10 +195,14 @@ export function startListRead<K extends ReadList>(ctx: WSContext, list: K): (ans
 }
 
 /**
- * The endgame's two reads of a load: the roll, which must succeed (a failure goes to the caller), and
- * the Public Record, which is tolerated. Its rows are frozen from here on, but a Main Event load still
- * out can land after this one, so the record's answer takes a ticket as the reads go out, like any
- * other, and an older load's rows cannot put a Row 13 plan back to pending.
+ * The endgame's reads of a load: the roll, which must succeed (a failure goes to the caller), and
+ * the Public Record and the plans, which are tolerated. The record's rows are frozen from here on, but
+ * a Main Event load still out can land after this one, so its answer takes a ticket as the reads go
+ * out, like any other, and an older load's rows cannot put a Row 13 plan back to pending.
+ *
+ * The plans name who each law, rumor, treaty and truth came from and on which row, and `GET /state`
+ * carries none. Nothing waits for them: they land when they answer, newest read winning
+ * (`readPlans`), and a failed read keeps what the page holds.
  */
 export async function readEndgame(
 	ctx: WSContext,
@@ -206,6 +210,10 @@ export async function readEndgame(
 	readRecord: () => Promise<{ rows: RecordRow[] }>,
 ): Promise<void> {
 	const land = startListRead(ctx, 'recordRows');
+	void readPlans(ctx).then(
+		(landPlans) => landPlans(),
+		() => {},
+	);
 	const [, record] = await Promise.all([
 		readRoll(),
 		readRecord().catch(() => null) /* the sidebar keeps what it has */,

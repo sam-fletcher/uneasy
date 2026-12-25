@@ -1,6 +1,7 @@
 import { test, expect, type Browser, type Page } from './fixtures';
 import { cleanupGameAfterEach, openPane, openRecordTab, tableTitle, visitTable, reloadTable } from './helpers';
 import { E2E } from './baseUrl';
+import { playShakeUpToEnd, playerContext } from './helpers/endgame';
 
 // The Public Record pane's contents: the Events list (a line per plan or scene,
 // the status word beside it, nothing else to tap) and the Laws and Rumors lists
@@ -335,4 +336,67 @@ test('Rumors: plain entries, a name beside its shape, and no cards', async ({ br
 	await expect(page.locator('.laws-rumors .record-heading .count')).toHaveText('1');
 
 	await ctx.close();
+});
+
+// Who and on which row come from the plans, which GET /state doesn't carry, so a page opened after
+// the Main Event has to read them for itself.
+test('a page opened afresh in the Shake-Up, or after the end, names who and on which row', async ({ browser }) => {
+	const names = ['rec_alice', 'rec_bob', 'rec_carol'];
+	const { ctx, page, tableId, players } = await openTable(
+		browser,
+		{
+			phase: 'main_event',
+			players: names,
+			current_row: 13,
+			rankings: { esteem: [0, 1, 2] },
+			plans: [{ preparer_idx: 0, plan_type: 'spread_propaganda', category: 'esteem', row: 13, row_order: 0 }],
+		},
+		'rec_alice',
+	);
+	const others = await Promise.all(names.slice(1).map((n) => playerContext(browser, n)));
+	const contexts = [ctx, ...others];
+	try {
+		// Alice's propaganda makes, so the record has an entry that came of a plan.
+		const post = async (path: string, data?: unknown) => {
+			const res = await ctx.request.post(`/api${path}`, { data });
+			expect(res.ok(), `${path}: ${await res.text()}`).toBeTruthy();
+		};
+		const plan = await planID(page, tableId, 'spread_propaganda');
+		await post(`/plans/${plan}/resolve`);
+		await post(`/plans/${plan}/sp-cast-roll`, { narration: 'Pamphlets.' });
+		const { roll } = await (await ctx.request.get(`/api/tables/${tableId}/rolls/active`)).json();
+		await post('/dev/force-roll', { roll_id: roll.id, outcome: 'make' });
+		await post(`/plans/${plan}/create-artifact`, {
+			narration: 'The guilds stop bowing.',
+			name: 'Grey ribbons',
+			marginalia: ['worn at the wrist'],
+		});
+		// Row 13 ends as any row does, and the Shake-Up begins.
+		await post(`/tables/${tableId}/scenes`, {
+			situation: 'The last evening.',
+			location_custom: 'The Orangery',
+			time_elapsed: 'days',
+			present_peer_ids: [],
+		});
+		await post(`/tables/${tableId}/end-scene`, { record_line: 'The last evening.' });
+		await post(`/tables/${tableId}/pass-focus`);
+
+		const phase = async () => (await (await ctx.request.get(`/api/tables/${tableId}/state`)).json()).game.phase;
+		const expectNamed = async () => {
+			const fresh = await ctx.newPage();
+			await visitTable(fresh, tableId);
+			await openRecordTab(fresh, 'Rumors');
+			await expect(fresh.locator('.laws-rumors section[aria-label="Truths"] .lr-item')).toHaveText(
+				/The\s+guilds\s+stop\s+bowing\.\s*Caused\s+by\s*rec_alice\s*on\s+Row\s+13/,
+			);
+			await fresh.close();
+		};
+		expect(await phase()).toBe('shake_up');
+		await expectNamed();
+		await playShakeUpToEnd((n) => contexts[names.indexOf(n)].request, tableId, players);
+		expect(await phase()).toBe('ended');
+		await expectNamed();
+	} finally {
+		await Promise.all(contexts.map((c) => c.close()));
+	}
 });
