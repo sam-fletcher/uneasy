@@ -136,6 +136,13 @@ test('pre-roll: everyone sees the live meter, only the preparer picks, one submi
 	await expectHeading(bob, 'Waiting on alice. Set the scene');
 	await expect(bob.getByRole('button', { name: 'Set the scene & gather your dice' })).toBeDisabled();
 	await expect(carol.getByPlaceholder('Describe the moment from the past')).toBeDisabled();
+	// The record's link only reads, so a copy's opens too (DECISIONS "Laws, rumors and tones while writing").
+	const record = (p: Page) => p.locator('.plan-form [data-record-peek]');
+	const card = (p: Page) => p.getByRole('group', { name: 'Laws, rumors and tones' });
+	await record(carol).click();
+	await expect(card(carol)).toBeVisible();
+	await record(carol).click();
+	await expect(card(carol)).toHaveCount(0);
 
 	// Invoking three artifacts raises the meter past the rank floor, live, for alice.
 	await pickArtifact(alice, "alice's artifact");
@@ -151,7 +158,14 @@ test('pre-roll: everyone sees the live meter, only the preparer picks, one submi
 	// The submit needs a scene.
 	const cast = alice.getByRole('button', { name: 'Set the scene & gather your dice' });
 	await expect(cast).toBeDisabled();
-	await alice.getByPlaceholder('Describe the moment from the past').fill('A cold archive, long ago.');
+	const sceneBox = alice.getByPlaceholder('Describe the moment from the past');
+	await sceneBox.fill('A cold archive, long ago.');
+	// Reading the record mid-sentence keeps the words.
+	await record(alice).click();
+	await expect(card(alice)).toBeVisible();
+	await record(alice).click();
+	await expect(card(alice)).toHaveCount(0);
+	await expect(sceneBox).toHaveValue('A cold archive, long ago.');
 	await expectNoHorizontalScroll(alice);
 	await cast.click();
 
