@@ -6,7 +6,7 @@
 // slept through. So nothing relies on clearing it: a draft is filed under its turn as it arrives,
 // and drawn only while that is still the turn on screen.
 
-import type { Game, RecordRow } from '#lib/api/index.js';
+import type { Game, Plan, RecordRow } from '#lib/api/index.js';
 import { onStep, type OfStep } from '#lib/shakeUpStep.js';
 
 /**
@@ -37,4 +37,37 @@ export function draftToDraw<T>(
 	record: readonly RecordRow[],
 ): T | null {
 	return onStep(held, turnKey(record, game?.focus_player_id));
+}
+
+/**
+ * The row a scene-setup form is for. The server is at row 1 or later all through the Main Event, but the
+ * page can still hold 0 until its opening load lands (no `row.advanced` announces row 1).
+ */
+export function sceneFormRow(game: Pick<Game, 'current_row'>): number {
+	return Math.max(game.current_row, 1);
+}
+
+/**
+ * The turn the scene-setup form is mounted for: MainEventView mounts one form to each. The form asks
+ * for its ideas as it mounts and holds its picks itself, and the row state is `scene_setting` both
+ * before and after a phone sleeps through turns, so the form on the page would otherwise stay.
+ *
+ * A reload that brings the same values gives the same key, and keeps the player's picks. The focus
+ * player and the row arrive with `game`. The record's newest line, which tells a draft's turn, lands
+ * after it, and would mount every new turn's form twice.
+ *
+ * A player can set two scenes on one row: each plan that resolves there is followed by a scene of its
+ * own (handler/row_state.go, followSceneGate), so the count of resolved plans tells those turns apart.
+ * `plans` also land after `game`, so a reload that wakes straight into a follow scene can mount the
+ * form twice: its ideas are asked for twice, and a phone that slept on a scene setup of its own can
+ * lose a pick made before the plans land. Accepted: nothing that arrives with `game` tells those turns
+ * apart, it takes a tap in that moment, and typed words are saved.
+ */
+export function sceneTurnKey(
+	game: Pick<Game, 'focus_player_id' | 'current_row'>,
+	plans: readonly Pick<Plan, 'row_number' | 'status'>[],
+): string {
+	const row = sceneFormRow(game);
+	const followed = plans.filter((p) => p.row_number === row && p.status === 'resolved').length;
+	return `${game.focus_player_id}|${row}|${followed}`;
 }

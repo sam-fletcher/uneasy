@@ -37,6 +37,7 @@
 	import WarName from '#lib/components/plans/war/WarName.svelte';
 	import type { PlanContext } from '#lib/components/plans/types.js';
 	import { copyContext } from '#lib/plans/copyContext.js';
+	import { sceneFormRow, sceneTurnKey } from '#lib/turnDraft.js';
 	import {
 		activeDemandAgainst,
 		demandWinnersFromPlan,
@@ -340,6 +341,9 @@
 					? heading.watching
 					: true),
 	);
+	// The scene form's row, and the turn one form is mounted for (lib/turnDraft.ts).
+	const sceneRow = $derived(sceneFormRow(game));
+	const sceneFormKey = $derived(sceneTurnKey(game, plans));
 	// The player the setup form is drawn AS (copyContext's `currentPlayerID`): the focus player, who
 	// alone sets the scene, on their own screen and on every copy of it. The form decides what the
 	// real viewer alone may do (read the draft, emit one, submit) from `readOnly`.
@@ -790,19 +794,21 @@
 					/>
 				</div>
 			{:else if rowState?.kind === 'scene_setting' && game.focus_player_id != null}
-				<div data-watching={sceneCopy} use:copyGuard={sceneCopy}>
-					<SceneSetupForm
-						gameID={game.id}
-						{assets}
-						{players}
-						currentPlayerID={sceneScreenPlayer}
-						onSceneStarted={onSceneRefresh}
-						readOnly={!isFocusPlayer}
-						draft={sceneSetupDraft}
-						isFirstScene={game.current_row === 1}
-						row={game.current_row}
-					/>
-				</div>
+				{#key sceneFormKey}
+					<div data-watching={sceneCopy} use:copyGuard={sceneCopy}>
+						<SceneSetupForm
+							gameID={game.id}
+							{assets}
+							{players}
+							currentPlayerID={sceneScreenPlayer}
+							onSceneStarted={onSceneRefresh}
+							readOnly={!isFocusPlayer}
+							draft={sceneSetupDraft}
+							isFirstScene={sceneRow === 1}
+							row={sceneRow}
+						/>
+					</div>
+				{/key}
 			{/if}
 
 			<!-- ── Plan panel ───────────────────────────────────────────────── -->
