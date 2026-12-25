@@ -16,6 +16,7 @@
     · Make Demands       — another plan on the same row
 -->
 <script lang="ts">
+	import { onDestroy, untrack } from 'svelte';
 	import EndsNote from './shared/EndsNote.svelte';
 	import './planPanel.css';
 	import '#lib/components/shared/actionButton.css';
@@ -36,6 +37,7 @@
 	import ReAimPlanCard from './ReAimPlanCard.svelte';
 	import { PLAN_SHORT, parseResolutionData } from './shared';
 	import { isRefusal } from '#lib/plans/stepError.js';
+	import { refresher } from '#lib/refresher.js';
 
 	interface Props {
 		plan: Plan;
@@ -53,33 +55,33 @@
 	const reason = $derived(parseResolutionData(plan).reaim?.reason ?? '');
 
 	// ── Options (server-authoritative) ────────────────────────────────────────
-	let options = $state<ReAimOption[]>([]);
-	let loaded = $state(false);
+	// null until a read has landed. The panel is mounted once per plan (PlanPanel's {#key}), so what it
+	// holds is never another plan's.
+	let options = $state<ReAimOption[] | null>(null);
 	let loadError = $state('');
-	// Drops a slow fetch for a plan that is no longer the one on screen.
-	let token = 0;
+	const offered = $derived(options ?? []);
+	// Only the newest answer lands; a failed read leaves the choices as they were and is asked once more.
+	const offers = refresher(
+		() => getReAim(plan.id),
+		(info) => {
+			options = info.options;
+			loadError = '';
+			dropGonePicks();
+		},
+		(e) => {
+			// Once choices are on screen a failed reread says nothing: they stay, the page has its own
+			// connection notice, and the server still refuses a pick that is gone.
+			if (options == null) loadError = e instanceof Error ? e.message : 'Could not load the choices.';
+		},
+	);
+	onDestroy(() => offers.destroy());
+	// Reads when the panel opens, and again whenever the page loads the plans, which is how a phone that was
+	// away catches up: so each new plan object, not each new id. Keyed on the id's value it would not
+	// (views_reconnect.spec.ts).
 	$effect(() => {
-		const id = plan.id;
-		loaded = false;
-		loadOptions(id);
+		void plan;
+		untrack(() => void offers.refresh());
 	});
-
-	/** Asks what may be aimed at now. What is drawn stays until the answer lands. */
-	function loadOptions(id: number) {
-		const mine = ++token;
-		loadError = '';
-		getReAim(id)
-			.then((info) => {
-				if (mine === token) {
-					options = info.options;
-					loaded = true;
-				}
-			})
-			.catch((e) => {
-				if (mine !== token) return;
-				loadError = e instanceof Error ? e.message : 'Could not load the choices.';
-			});
-	}
 
 	// ── Selection ─────────────────────────────────────────────────────────────
 	// One selected option at a time; the picker for each plan type narrows it.
@@ -87,9 +89,12 @@
 	let pickedAssetID = $state<number | null>(null);
 	let pickedPlanID = $state<number | null>(null);
 
+	// Null unless the pick's card is on screen: the page can learn a thing is destroyed (its card goes) before
+	// the offers are read again, and the button must not stay live for it.
 	const picked = $derived.by((): ReAimOption | null => {
+		if (assets.some((a) => a.id === pickedAssetID && a.is_destroyed)) return null;
 		return (
-			options.find((o) =>
+			offered.find((o) =>
 				plan.plan_type === 'make_demands'
 					? o.target_plan_id != null && o.target_plan_id === pickedPlanID
 					: plan.plan_type === 'exchange_courtiers'
@@ -100,19 +105,25 @@
 	});
 
 	// Exchange Courtiers: players who still have a peer to take, then their peers.
-	const optionPlayers = $derived(players.filter((p) => options.some((o) => o.target_player_id === p.id)));
+	const optionPlayers = $derived(players.filter((p) => offered.some((o) => o.target_player_id === p.id)));
 	const peerChoices = $derived(
 		assets.filter(
 			(a) =>
-				!a.is_destroyed && options.some((o) => o.target_asset_id === a.id && o.target_player_id === pickedPlayerID),
+				!a.is_destroyed && offered.some((o) => o.target_asset_id === a.id && o.target_player_id === pickedPlayerID),
 		),
 	);
 	// Spread Rumors: every living asset the server offered.
 	const assetChoices = $derived(
-		assets.filter((a) => !a.is_destroyed && options.some((o) => o.target_asset_id === a.id)),
+		assets.filter((a) => !a.is_destroyed && offered.some((o) => o.target_asset_id === a.id)),
 	);
 	// Make Demands: the offered plans, as readable cards.
-	const planChoices = $derived(plans.filter((p) => options.some((o) => o.target_plan_id === p.id)));
+	const planChoices = $derived(plans.filter((p) => offered.some((o) => o.target_plan_id === p.id)));
+
+	/** A pick the new list no longer offers is let go, so it cannot come back ticked if it is offered again. */
+	function dropGonePicks() {
+		if (!picked) pickedAssetID = pickedPlanID = null;
+		if (!optionPlayers.some((p) => p.id === pickedPlayerID)) pickedPlayerID = null;
+	}
 
 	let busy = $state(false);
 	let error = $state('');
@@ -130,7 +141,7 @@
 			// The table page loads itself after most refusals (#lib/api/casting), but not after a 400, which
 			// this route answers for a pick that is no longer offered (reaimBadPickMsg): the lists the offers
 			// are drawn from may be stale.
-			if (isRefusal(e)) loadOptions(plan.id);
+			if (isRefusal(e)) void offers.refresh();
 			if (e instanceof ApiError && e.status === 400) onPlansChanged();
 		} finally {
 			busy = false;
@@ -145,9 +156,9 @@
 
 		{#if !isPreparer}
 			<p class="choices-note">A plan may change its target when the original no longer makes sense.</p>
-		{:else if !loaded && !loadError}
+		{:else if options == null && !loadError}
 			<p class="choices-note">Loading the choices…</p>
-		{:else if loaded}
+		{:else if options != null}
 			<p class="ft-prompt">Choose a new target. The plan carries on from the top once you do.</p>
 
 			{#if plan.plan_type === 'exchange_courtiers'}

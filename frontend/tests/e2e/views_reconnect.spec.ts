@@ -1,4 +1,5 @@
-import { test, expect, type BrowserContext, type Page } from './fixtures';
+import { test, expect, request as pwRequest, type BrowserContext, type Page } from './fixtures';
+import { E2E } from './baseUrl';
 import { afterTwoFrames, cleanupGameAfterEach, openPane, stepHeading, visitTable } from './helpers';
 import { PHONE, playerContext, seedGame } from './helpers/endgame';
 import {
@@ -24,6 +25,7 @@ import {
 	section,
 	selectStakes,
 } from './helpers/propose_duel';
+import { playTurnScene } from './helpers/turn_scene';
 import { bringBack, cutSocket, failableReads, failNext, holdReads, openSockets, watchSockets } from './helpers/sockets';
 
 // A phone that slept through a move must show it once the socket is back, without a reload. The socket
@@ -679,4 +681,196 @@ test('a war that fell through while the socket was down shows as attempted on th
 
 	await bringBack(alice);
 	await expect(war).toContainText('Attempted', { timeout: 15_000 });
+});
+
+// ── Re-aim ────────────────────────────────────────────────────────────────────
+// The panel reads what a paused plan may be aimed at instead. It reads again for each new plan object, and
+// keeps what is on screen until the answer lands.
+
+/** A Spread Rumors paused because its subject was destroyed, and alice's sleeping phone on the re-aim step. */
+async function pausedRumor(
+	browser: import('@playwright/test').Browser,
+	prepare?: (page: Page) => Promise<unknown>,
+	onLoad?: (page: Page) => Promise<unknown>,
+) {
+	const seeder = await pwRequest.newContext({ baseURL: E2E });
+	const seed = await MD.call(seeder, 'post', '/api/dev/seed', {
+		phase: 'main_event',
+		players: ['alice', 'bob', 'carol'],
+		current_row: 1,
+	});
+	const id: number = seed.game_id;
+	track(id);
+	const [, bobID, carolID] = seed.players.map((p: { id: number }) => p.id);
+	const carolCtx = await playerContext(browser, 'carol');
+	const aliceCtx = await playerContext(browser, 'alice');
+	const api = aliceCtx.request;
+	const { assets } = (await (await api.get(`/api/tables/${id}/assets`)).json()) as {
+		assets: { id: number; owner_id: number; asset_type: string }[];
+	};
+	const idOf = (owner: number, type: string) => assets.find((a) => a.owner_id === owner && a.asset_type === type)!.id;
+	const destroy = (asset: number, owner: number) =>
+		MD.call(seeder, 'post', '/api/dev/tear-marginalia', { asset_id: asset, position: 1, player_id: owner });
+	const create = (name: string) =>
+		MD.call(carolCtx.request, 'post', `/api/dev/tables/${id}/assets`, {
+			asset_type: 'artifact',
+			name,
+			is_main_character: false,
+			marginalia: ['sealed'],
+		});
+	const subject = idOf(bobID, 'artifact');
+	await playTurnScene(api, id);
+	const { plan } = await MD.call(api, 'post', `/api/tables/${id}/prepare-plan`, {
+		plan_type: 'spread_rumors',
+		target_asset_id: subject,
+		preparation_notes: 'A debt was never paid.',
+	});
+	await destroy(subject, bobID);
+	await MD.call(api, 'post', '/api/dev/advance-row', { game_id: id, advance_to: plan.row_number });
+	const kick = await api.post(`/api/plans/${plan.id}/resolve`);
+	if (!kick.ok()) expect(await kick.text()).toMatch(/not in pending status|target is gone/);
+
+	// Every time the panel says it is loading, after the spec starts counting.
+	const page = await sleeper(aliceCtx, id, async (p) => {
+		await p.addInitScript(() => {
+			const w = window as unknown as { __loadingSeen: number };
+			w.__loadingSeen = 0;
+			new MutationObserver(() => {
+				if (document.querySelector('.reaim')?.textContent?.includes('Loading the choices')) w.__loadingSeen++;
+			}).observe(document, { subtree: true, childList: true, characterData: true });
+		});
+		await prepare?.(p);
+	});
+	const card = (name: string) => page.locator('.reaim .card', { hasText: name });
+	await onLoad?.(page);
+	await expect(card("carol's artifact")).toBeVisible({ timeout: 10_000 });
+	await page.evaluate(() => ((window as unknown as { __loadingSeen: number }).__loadingSeen = 0));
+	return {
+		page,
+		card,
+		create,
+		planID: plan.id as number,
+		close: () => Promise.all([seeder.dispose(), aliceCtx.close(), carolCtx.close()]),
+		carolArtifact: idOf(carolID, 'artifact'),
+		carolHolding: idOf(carolID, 'holding'),
+		destroyCarols: (asset: number) => destroy(asset, carolID),
+		button: page.getByRole('button', { name: 'Re-aim this plan' }),
+		loadingSeen: () => page.evaluate(() => (window as unknown as { __loadingSeen: number }).__loadingSeen),
+	};
+}
+
+test('a phone back on the re-aim step shows what can be picked now, with no Loading flash', async ({ browser }) => {
+	// Takes an asset out of the offers without destroying it, as a re-aim list can (a peer taken): the server's
+	// own answer, less whatever the spec is hiding.
+	const hidden = new Set<number>();
+	const t = await pausedRumor(browser, (page) =>
+		page.route(/\/reaim$/, async (route) => {
+			const res = await route.fetch();
+			const body = (await res.json()) as { options: { target_asset_id: number }[] };
+			body.options = body.options.filter((o) => !hidden.has(o.target_asset_id));
+			await route.fulfill({ response: res, json: body });
+		}),
+	);
+	await t.card("carol's artifact").getByRole('checkbox').click();
+	await expect(t.button).toBeEnabled();
+
+	await cutSocket(t.page);
+	await t.destroyCarols(t.carolArtifact);
+	await t.create('Carol Letter');
+	await bringBack(t.page);
+	await expect(t.card('Carol Letter'), 'the offers were read again').toBeVisible({ timeout: 15_000 });
+	await expect(t.card("carol's artifact")).toHaveCount(0);
+	await expect(t.button, 'the pick is gone').toBeDisabled();
+	await expect(t.card("carol's holding")).toBeVisible();
+
+	// A pick the offers drop is let go: offered again, it does not come back ticked.
+	await t.card("carol's holding").getByRole('checkbox').click();
+	await expect(t.button).toBeEnabled();
+	hidden.add(t.carolHolding);
+	await cutSocket(t.page);
+	await bringBack(t.page);
+	await expect(t.card("carol's holding")).toHaveCount(0, { timeout: 15_000 });
+	await expect(t.button).toBeDisabled();
+	hidden.clear();
+	await cutSocket(t.page);
+	await bringBack(t.page);
+	await expect(t.card("carol's holding")).toBeVisible({ timeout: 15_000 });
+	await expect(t.card("carol's holding").getByRole('checkbox')).not.toBeChecked();
+	await expect(t.button).toBeDisabled();
+	expect(await t.loadingSeen()).toBe(0);
+	await t.close();
+});
+
+test('a re-aim read that fails on waking leaves the choices, drops a destroyed pick, and asks again', async ({
+	browser,
+}) => {
+	const t = await pausedRumor(browser, (page) => failableReads(page, /\/reaim$/));
+	await t.card("carol's holding").getByRole('checkbox').click();
+	await expect(t.button).toBeEnabled();
+
+	await cutSocket(t.page);
+	await t.create('Carol Letter');
+	await failNext(t.page, 1);
+	await bringBack(t.page);
+	await expect.poll(() => t.page.evaluate(() => window.__failLeft), { timeout: 15_000 }).toBe(0);
+	await afterTwoFrames(t.page);
+	await expect(t.card("carol's holding").getByRole('checkbox'), 'the choices and the pick stay').toBeChecked();
+	await expect(t.button).toBeEnabled();
+	await expect(t.page.locator('.reaim').getByText('Choose a new target.')).toBeVisible();
+	await expect(t.page.getByText(/Failed\s+to\s+fetch|Could\s+not/)).toHaveCount(0);
+	await t.page.clock.runFor(4000); // the retry
+	await expect(t.card('Carol Letter')).toBeVisible({ timeout: 15_000 });
+	await expect(t.card("carol's holding").getByRole('checkbox')).toBeChecked();
+
+	// The pick is destroyed and the reads that would say so fail: its card goes with the assets, so the button does too.
+	await cutSocket(t.page);
+	await t.destroyCarols(t.carolHolding);
+	await failNext(t.page, 2);
+	await bringBack(t.page);
+	await expect(t.card("carol's holding")).toHaveCount(0, { timeout: 15_000 });
+	await t.page.clock.runFor(4000);
+	await expect.poll(() => t.page.evaluate(() => window.__failLeft)).toBe(0);
+	await expect(t.card('Carol Letter')).toBeVisible();
+	await expect(t.button).toBeDisabled();
+	await t.close();
+});
+
+test('a reload of the plans with nothing changed leaves the choices and the pick on screen', async ({ browser }) => {
+	let reads = 0;
+	const t = await pausedRumor(browser, async (page) => {
+		page.on('response', (r) => void (/\/reaim$/.test(r.url()) && reads++));
+	});
+	await t.card("carol's artifact").getByRole('checkbox').click();
+	const before = reads;
+
+	// The server's "this plan changed", for a plan that did not: the page fetches it and hands down a new object.
+	await t.page.evaluate((planID) => {
+		const data = JSON.stringify({ type: 'plan.choice_applied', payload: { plan_id: planID } });
+		window.__sockets.sockets.at(-1)!.dispatchEvent(new MessageEvent('message', { data }));
+	}, t.planID);
+	await expect.poll(() => reads).toBeGreaterThan(before);
+	await afterTwoFrames(t.page);
+	await expect(t.card("carol's artifact").getByRole('checkbox')).toBeChecked();
+	await expect(t.button).toBeEnabled();
+	expect(await t.loadingSeen()).toBe(0);
+	await t.close();
+});
+
+test('a first read of the re-aim choices that fails says so, and the retry that works takes the line away', async ({
+	browser,
+}) => {
+	const line = /Could\s+not\s+reach\s+the\s+server/;
+	const t = await pausedRumor(
+		browser,
+		async (page) => {
+			await failableReads(page, /\/reaim$/);
+			await page.addInitScript(() => void (window.__failLeft = 1));
+		},
+		async (page) => {
+			await expect(page.getByText(line)).toBeVisible({ timeout: 10_000 });
+			await page.clock.runFor(4000); // the retry
+		},
+	);
+	await expect(t.page.getByText(line)).toHaveCount(0);
+	await t.close();
 });
