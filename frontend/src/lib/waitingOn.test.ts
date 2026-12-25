@@ -382,6 +382,17 @@ describe('shakeUpWaitingOn', () => {
 		expect(got.waitees).toEqual([]);
 	});
 
+	// `player` takes a second argument, whom a demand is from: passed to `map` bare, it got the index.
+	it('a reaction window names its reactors, with no demand on any of them', () => {
+		const got = shakeUpWaitingOn(
+			shakeUpInput({ step: 2, openSpend: { spend: { player_id: 3 }, pendingReactorIDs: [7, 1], commitReady: false } }),
+		);
+		expect(got.waitees).toStrictEqual([
+			{ kind: 'player', playerID: 7 },
+			{ kind: 'player', playerID: 1 },
+		]);
+	});
+
 	it('step 2 with an open spend, all reactors clear, names the spender (not the next actor)', () => {
 		const got = shakeUpWaitingOn(
 			shakeUpInput({

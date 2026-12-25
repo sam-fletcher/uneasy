@@ -106,7 +106,8 @@ export async function holdReads(page: Page, urlPattern: RegExp) {
 	await page.route(urlPattern, async (route) => {
 		if (!armed || route.request().method() !== 'GET') return route.continue();
 		const answer = await route.fetch();
-		await new Promise<void>((open) => waiting.push(open));
+		// Disarmed while the server was answering: nobody would come to release it.
+		if (armed) await new Promise<void>((open) => waiting.push(open));
 		await route.fulfill({ response: answer });
 	});
 	return {
@@ -116,3 +117,19 @@ export async function holdReads(page: Page, urlPattern: RegExp) {
 		release: () => waiting.shift()?.(),
 	};
 }
+
+/** A socket that can be made to bring nothing while it stays open. Install before the page loads. */
+export async function mutableSocket(page: Page) {
+	let muted = false;
+	await page.routeWebSocket(/\/ws(\?.*)?$/, (ws) => {
+		const server = ws.connectToServer();
+		server.onMessage((m) => {
+			if (!muted) ws.send(m);
+		});
+		ws.onMessage((m) => server.send(m));
+	});
+	return (on: boolean) => {
+		muted = on;
+	};
+}
+export type Mute = Awaited<ReturnType<typeof mutableSocket>>;
