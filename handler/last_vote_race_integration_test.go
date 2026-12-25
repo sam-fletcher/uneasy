@@ -152,11 +152,8 @@ func TestVote_ARollWithNoPlanResolvesAgainstTheVotedDifficulty(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	_, err := h.pool.Exec(t.Context(), `UPDATE assets SET is_leveraged = TRUE WHERE game_id = $1`, h.tg.Game.ID)
 	require.NoError(t, err)
-	code, resp := h.post(0, "/api/tables/"+itoa(h.tg.Game.ID)+"/rolls",
-		map[string]any{"actor_id": h.tg.Players[0].ID, "difficulty": 1})
-	require.Equalf(t, http.StatusCreated, code, "create the roll: %v", resp)
-	rollID := asInt64(t, asMap(t, resp, "roll")["id"])
-	code, resp = h.post(0, rollPath(rollID, "call-vote"), nil)
+	rollID := h.openRollWithNoPlan(0, 1).ID
+	code, resp := h.post(0, rollPath(rollID, "call-vote"), nil)
 	require.Equalf(t, http.StatusOK, code, "call-vote: %v", resp)
 
 	for seat := range 3 {

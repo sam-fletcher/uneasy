@@ -4,12 +4,12 @@ package handler
 //
 // Server-driven flow:
 //
-//  1. POST /api/tables/{id}/rolls (CreateRoll): caller passes
-//     {actor_id, difficulty, scene_id?, plan_id?}. Server validates the
-//     actor against the optional context, creates the roll at
-//     stage='decide_vote', seeds one participant row per game player
-//     (actor with intent='aid', others with intent=NULL), and adds the
-//     actor's 2 base dice.
+//  1. A plan's cast makes the roll (createPlanRoll): at stage='decide_vote',
+//     with one participant row per game player (actor with intent='aid',
+//     others with intent=NULL) and the actor's 2 base dice. A festivity
+//     guest's roll is seeded the same way but starts at stage='leverage'. A
+//     duel's last roll has no participant rows, takes the bouts' dice and
+//     resolves as it is made.
 //
 //  2. Actor calls /call-vote (→ stage='voting') or /skip-vote
 //     (→ stage='leverage'). Skip path runs the leverage-entry
@@ -36,9 +36,7 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -48,7 +46,6 @@ import (
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
-	"uneasy/hub"
 	"uneasy/model"
 )
 
@@ -248,144 +245,6 @@ func GetActiveRollForGame(s *db.Store) http.HandlerFunc {
 			return
 		}
 		respondRoll(ctx, w, s.Q, roll, player.ID)
-	}
-}
-
-// ── CreateRoll ───────────────────────────────────────────────────────────────
-
-// validateActorContext checks that actorID is a player in gameID, and that
-// any provided sceneID / planID matches the actor (focus_player_id /
-// preparer_id respectively). Writes an error response and returns false on
-// any mismatch.
-func validateActorContext(
-	ctx context.Context,
-	w http.ResponseWriter,
-	q *dbgen.Queries,
-	gameID, actorID int64,
-	sceneID, planID *int64,
-) bool {
-	actor, err := q.GetPlayerByID(ctx, actorID)
-	if err != nil || actor.GameID != gameID {
-		respondLookup(ctx, w, err, http.StatusBadRequest, "actor is not a member of this table")
-		return false
-	}
-	if sceneID != nil {
-		scene, err := q.GetSceneByID(ctx, *sceneID)
-		if err != nil || scene.GameID != gameID {
-			respondLookup(ctx, w, err, http.StatusBadRequest, "scene not found")
-			return false
-		}
-		if scene.FocusPlayerID != actorID {
-			respondErr(w, http.StatusConflict, "actor must be the scene's focus player")
-			return false
-		}
-	}
-	if planID != nil {
-		plan, err := q.GetPlanByID(ctx, *planID)
-		if err != nil || plan.GameID != gameID {
-			respondLookup(ctx, w, err, http.StatusBadRequest, "plan not found")
-			return false
-		}
-		if plan.PreparerID != actorID {
-			respondErr(w, http.StatusConflict, "actor must be the plan's preparer")
-			return false
-		}
-	}
-	return true
-}
-
-// CreateRoll handles POST /api/tables/:id/rolls.
-//
-// Request body:
-//
-//	{"actor_id": N, "difficulty": 1..6, "scene_id": N?, "plan_id": N?}
-//
-// The caller specifies the actor explicitly. If scene_id is given, actor_id
-// must equal scene.focus_player_id; if plan_id is given, must equal
-// plan.preparer_id. Roll starts at stage='decide_vote' with one participant
-// row per game player (actor with intent='aid').
-func CreateRoll(s *db.Store, manager *hub.Manager) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		game, _, ok := parseGamePlayerGame(w, r, s.Q)
-		if !ok {
-			return
-		}
-		gameID := game.ID
-		if game.Phase != model.PhaseMainEvent {
-			respondErr(w, http.StatusConflict, "dice rolls require the main event phase")
-			return
-		}
-
-		var body struct {
-			ActorID    int64  `json:"actor_id"`
-			Difficulty int16  `json:"difficulty"`
-			SceneID    *int64 `json:"scene_id"`
-			PlanID     *int64 `json:"plan_id"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			respondErr(w, http.StatusBadRequest, "invalid JSON")
-			return
-		}
-		if body.Difficulty < 1 || body.Difficulty > 6 {
-			respondErr(w, http.StatusBadRequest, "difficulty must be between 1 and 6")
-			return
-		}
-		if body.ActorID == 0 {
-			respondErr(w, http.StatusBadRequest, "actor_id is required")
-			return
-		}
-
-		ctx := r.Context()
-		if !validateActorContext(ctx, w, s.Q, gameID, body.ActorID, body.SceneID, body.PlanID) {
-			return
-		}
-		// One in-flight interactive roll per game (friendly pre-check; the
-		// uq_one_open_roll_per_game index is the atomic backstop below).
-		if blockIfOpenRoll(ctx, w, r, s.Q, gameID) {
-			return
-		}
-
-		var roll dbgen.DiceRoll
-		err := s.InTx(ctx, func(q *dbgen.Queries) error {
-			r2, cErr := q.CreateDiceRoll(ctx, dbgen.CreateDiceRollParams{
-				GameID:     gameID,
-				PlanID:     body.PlanID,
-				RowNumber:  new(game.CurrentRow),
-				ActorID:    body.ActorID,
-				Difficulty: body.Difficulty,
-				Stage:      stageDecideVote,
-			})
-			if cErr != nil {
-				return cErr // preserved so a lost race maps to 409 below
-			}
-			roll = r2
-
-			for range 2 {
-				if _, dErr := q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
-					RollID:           roll.ID,
-					PlayerID:         body.ActorID,
-					IsInterference:   false,
-					LeveragedAssetID: nil,
-				}); dErr != nil {
-					return fmt.Errorf("could not create base dice: %w", dErr)
-				}
-			}
-			return seedRollParticipants(ctx, q, gameID, roll.ID, body.ActorID, body.PlanID)
-		})
-		if err != nil {
-			if isUniqueViolation(err, openRollConstraint) {
-				respondErr(w, http.StatusConflict, openRollBusyMsg)
-				return
-			}
-			respondHTTPErr(w, r, err)
-			return
-		}
-
-		broadcastEvent(ctx, manager, gameID, model.EventRollCreated, model.RollCreatedPayload{Roll: roll})
-		// A new roll immediately becomes the top-of-chain row-state gate
-		// (await_dice_roll), overriding whatever the row was showing before.
-		broadcastRowState(ctx, s.Q, manager, gameID)
-		respond(w, http.StatusCreated, map[string]any{"roll": roll})
 	}
 }
 

@@ -10,7 +10,7 @@ import type { DiceRoll, Plan } from '#lib/api/index.js';
 import { parseResolutionData } from '#lib/components/plans/shared.js';
 
 /** The roll, only if it is the plan's own (its `plan_id` is the plan). Anything else
- *  — a scene's roll (no plan), another plan's — is not this plan's to read. */
+ *  — a roll with no plan, another plan's — is not this plan's to read. */
 export function rollOwnedBy(roll: DiceRoll | null | undefined, plan: Plan | null | undefined): DiceRoll | null {
 	return roll != null && plan != null && roll.plan_id === plan.id ? roll : null;
 }
@@ -20,7 +20,7 @@ export function rollOwnedBy(roll: DiceRoll | null | undefined, plan: Plan | null
  *  answers still owes steps, and the table sees that roll in the parent's card — it
  *  has no card of its own for anyone but its preparer. It is drawn, but never read:
  *  its outcome is the counter's, not the parent's. A RESOLVED roll that is no one's
- *  here (another plan's, a scene's) is a finished step of something else: not drawn. */
+ *  here (another plan's, one with no plan) is a finished step of something else: not drawn. */
 export function rollDrawnOn(roll: DiceRoll | null | undefined, plan: Plan | null | undefined, plans: Plan[]): boolean {
 	if (roll == null || plan == null) return false;
 	// An open roll is always drawn. The card claims the roll step on mount, so the page

@@ -507,7 +507,7 @@
 
 	// The roll is one of the plan's steps, so while a plan is on screen its card
 	// draws it, between the finished steps and the open one. A plan's card says so
-	// through `rollClaimed`; with no card (a scene's roll) it is drawn below.
+	// through `rollClaimed`; with no card on screen it is drawn below.
 	let rollClaimed = $state(false);
 	// Open until it resolves; after that it is a finished line.
 	const rollOpen = $derived(activeRoll != null && activeRoll.stage !== 'resolved');
@@ -557,8 +557,8 @@
 
 	/**
 	 * The make/mar outcome of a plan-linked roll, once resolved.
-	 * Only set when the active roll is tied to a plan — free-scene rolls
-	 * don't drive the plan resolution flow.
+	 * Only set when the active roll is tied to a plan: no other roll drives
+	 * the plan resolution flow.
 	 */
 	const rollOutcome = $derived(
 		activeRoll?.plan_id != null && activeRoll.outcome != null ? (activeRoll.outcome as 'make' | 'mar') : null,
@@ -849,7 +849,7 @@
 
 			<!-- ── Dice roll step ───────────────────────────────────────────────
 			     Inside the plan's card when one is on screen (it claims the roll);
-			     here only when none is, e.g. a scene's roll. -->
+			     here only when none is. -->
 			{#if activeRoll && !rollClaimed}
 				{@render rollStep()}
 			{/if}

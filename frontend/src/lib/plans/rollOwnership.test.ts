@@ -24,7 +24,7 @@ describe('rollOwnedBy', () => {
 		expect(rollOwnedBy(roll(2, 'make'), FESTIVITY)).toBeNull();
 	});
 
-	it('does not hand a plan a scene’s roll, which belongs to no plan', () => {
+	it('does not hand a plan a roll with no plan', () => {
 		expect(rollOwnedBy(roll(null), DUEL)).toBeNull();
 	});
 
@@ -56,7 +56,7 @@ describe('rollDrawnOn', () => {
 		expect(rollDrawnOn(roll(11, 'mar'), DUEL, [DUEL, parent, counter])).toBe(false);
 	});
 
-	it('draws no resolved scene roll on a plan', () => {
+	it('draws no resolved roll without a plan on a plan', () => {
 		expect(rollDrawnOn(roll(null), DUEL, [DUEL])).toBe(false);
 	});
 
