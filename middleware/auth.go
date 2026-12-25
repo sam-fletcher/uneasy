@@ -121,6 +121,7 @@ func LoadPlayer(ctx context.Context, q *dbgen.Queries, accountID, gameID int64) 
 	if err != nil {
 		return nil, err
 	}
+	NoteSeat(ctx, &p)
 	return &p, nil
 }
 

@@ -396,37 +396,44 @@ func TestListMyTablesReminderFlags(t *testing.T) {
 	viewer := tg.Players[0] // scene_setting focus player, per seedBase
 	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID, time.Now()))
 
-	read := func() (muted, exhausted bool) {
+	read := func() (mutedUntil *time.Time, exhausted bool) {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodGet, "/api/accounts/me/tables", nil)
 		w := serveAs(t, q, viewer.AccountID, ListMyTables(store, hub.NewManager()), req)
 		require.Equal(t, http.StatusOK, w.Code)
 		var resp struct {
 			Tables []struct {
-				ReminderMuted     bool `json:"reminder_muted"`
-				ReminderExhausted bool `json:"reminder_exhausted"`
+				ReminderMutedUntil *time.Time `json:"reminder_muted_until"`
+				ReminderExhausted  bool       `json:"reminder_exhausted"`
 			} `json:"tables"`
 		}
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 		require.Len(t, resp.Tables, 1)
-		return resp.Tables[0].ReminderMuted, resp.Tables[0].ReminderExhausted
+		return resp.Tables[0].ReminderMutedUntil, resp.Tables[0].ReminderExhausted
 	}
 
 	muted, exhausted := read()
-	assert.False(t, muted)
+	assert.Nil(t, muted)
 	assert.False(t, exhausted, "a wait that just started is neither silenced nor exhausted")
-
-	_, err := q.SetPendingNotificationMuted(ctx, dbgen.SetPendingNotificationMutedParams{
-		PlayerID: viewer.ID, Muted: true,
-	})
-	require.NoError(t, err)
-	muted, _ = read()
-	assert.True(t, muted)
 
 	_, execErr := pool.Exec(ctx,
 		`UPDATE pending_notifications SET step = $2 WHERE player_id = $1`, viewer.ID, reminderSteps)
 	require.NoError(t, execErr)
+	_, exhausted = read()
+	assert.True(t, exhausted)
+
+	// Muted wins: the reminders start again when the mute ends.
+	until := time.Now().Add(72 * time.Hour).Truncate(time.Microsecond)
+	muteSeat(t, q, viewer.ID, until)
 	muted, exhausted = read()
-	assert.True(t, muted)
-	assert.True(t, exhausted, "both can hold at once — muting an exhausted wait is allowed")
+	require.NotNil(t, muted)
+	assert.True(t, until.Equal(*muted))
+	assert.False(t, exhausted)
+
+	// Once it is over the row is not muted, and its ladder is ahead of it again.
+	muteSeat(t, q, viewer.ID, time.Now().Add(time.Millisecond))
+	time.Sleep(5 * time.Millisecond)
+	muted, exhausted = read()
+	assert.Nil(t, muted, "a mute that is over is not served")
+	assert.False(t, exhausted)
 }

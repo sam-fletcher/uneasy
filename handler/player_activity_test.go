@@ -33,6 +33,7 @@ func ts(t time.Time) pgtype.Timestamptz {
 func TestReminderState_VerdictPerInputCombination(t *testing.T) {
 	due := time.Now().Add(6 * time.Hour)
 	sent := time.Now().Add(-8 * time.Hour)
+	muted := ts(time.Now().Add(72 * time.Hour))
 
 	cases := []struct {
 		name string
@@ -109,29 +110,30 @@ func TestReminderState_VerdictPerInputCombination(t *testing.T) {
 			want: model.ReminderReady,
 		},
 		{
-			// The mute is read after the states that outrank it, so each of those
-			// keeps its verdict whether or not the wait is muted.
-			name: "a muted wait with notifications off is off",
-			row:  dbgen.ListPlayerActivityByGameRow{HasPushDevice: true, ReminderMuted: true},
+			// Off and no device outrank the mute: each is true with or without it.
+			name: "a muted seat with notifications off is off",
+			row:  dbgen.ListPlayerActivityByGameRow{HasPushDevice: true, MutedUntil: muted},
 			want: model.ReminderOff,
 		},
 		{
-			name: "a muted wait with no device is no device",
-			row:  dbgen.ListPlayerActivityByGameRow{NotificationsOn: true, ReminderMuted: true, ReminderDueAt: ts(due)},
+			name: "a muted seat with no device is no device",
+			row:  dbgen.ListPlayerActivityByGameRow{NotificationsOn: true, MutedUntil: muted, ReminderDueAt: ts(due)},
 			want: model.ReminderNoDevice,
 		},
 		{
-			name: "a muted wait past its last reminder is exhausted",
+			// Its reminders start again when the mute ends.
+			name: "a muted wait past its last reminder is not exhausted",
 			row: dbgen.ListPlayerActivityByGameRow{
-				NotificationsOn: true, HasPushDevice: true, ReminderStep: stepLast, ReminderMuted: true,
+				NotificationsOn: true, HasPushDevice: true, ReminderStep: stepLast, MutedUntil: muted,
 				ReminderDueAt: ts(time.Now().Add(-72 * time.Hour)), ReminderSentAt: ts(sent),
+				FirstWaitingAt: ts(sent),
 			},
-			want: model.ReminderExhausted,
+			want: model.ReminderReminded,
 		},
 		{
 			name: "a muted wait that has had a push is reminded",
 			row: dbgen.ListPlayerActivityByGameRow{
-				NotificationsOn: true, HasPushDevice: true, ReminderStep: stepTwo, ReminderMuted: true,
+				NotificationsOn: true, HasPushDevice: true, ReminderStep: stepTwo, MutedUntil: muted,
 				ReminderDueAt: ts(due), ReminderSentAt: ts(sent),
 			},
 			want: model.ReminderReminded,
@@ -139,19 +141,40 @@ func TestReminderState_VerdictPerInputCombination(t *testing.T) {
 		{
 			name: "a muted wait with a timer and nothing sent is muted, not scheduled",
 			row: dbgen.ListPlayerActivityByGameRow{
-				NotificationsOn: true,
-				HasPushDevice:   true,
-				ReminderStep:    stepNone,
-				ReminderMuted:   true,
-				ReminderDueAt:   ts(due),
+				NotificationsOn: true, HasPushDevice: true, ReminderStep: stepNone,
+				MutedUntil: muted, ReminderDueAt: ts(due),
 			},
 			want: model.ReminderMuted,
+		},
+		{
+			// Muted before the check has seen the wait: there is no row yet.
+			name: "a muted seat with no wait row is muted",
+			row:  dbgen.ListPlayerActivityByGameRow{NotificationsOn: true, HasPushDevice: true, MutedUntil: muted},
+			want: model.ReminderMuted,
+		},
+		{
+			// The mute has run out and the check has yet to claim the wait: its
+			// ladder is ahead of it again.
+			name: "a wait whose mute ran out is not exhausted",
+			row: dbgen.ListPlayerActivityByGameRow{
+				NotificationsOn: true, HasPushDevice: true, ReminderStep: stepLast,
+				MutedUntil: ts(sent), FirstWaitingAt: ts(sent.Add(-time.Hour)), ReminderDueAt: ts(sent),
+			},
+			want: model.ReminderScheduled,
+		},
+		{
+			name: "a mute that ran out before the wait's ladder began is nothing to it",
+			row: dbgen.ListPlayerActivityByGameRow{
+				NotificationsOn: true, HasPushDevice: true, ReminderStep: stepLast,
+				MutedUntil: ts(sent), FirstWaitingAt: ts(sent), LadderStartedAt: ts(sent.Add(time.Hour)),
+			},
+			want: model.ReminderExhausted,
 		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, reminderState(tc.row))
+			assert.Equal(t, tc.want, reminderState(tc.row, time.Now()))
 		})
 	}
 }
@@ -166,9 +189,9 @@ func TestReminderDueAt_SuppressedWhenNothingCanBeSent(t *testing.T) {
 		ReminderStep:    stepNone,
 		ReminderDueAt:   ts(time.Now().Add(time.Hour)),
 	}
-	assert.Equal(t, model.ReminderNoDevice, reminderState(row))
-	assert.Nil(t, reminderDueAt(row))
-	assert.Nil(t, reminderSentAt(row))
+	assert.Equal(t, model.ReminderNoDevice, reminderState(row, time.Now()))
+	assert.Nil(t, reminderDueAt(row, time.Now()))
+	assert.Nil(t, reminderSentAt(row, time.Now()))
 }
 
 // A first reminder due in the player's night goes in their morning, and the
@@ -180,7 +203,7 @@ func TestReminderDueAt_MovesPastQuietHours(t *testing.T) {
 		ReminderDueAt: ts(time.Date(2026, 12, 14, 23, 45, 0, 0, time.UTC)),
 	}
 
-	got := reminderDueAt(row)
+	got := reminderDueAt(row, time.Now())
 
 	require.NotNil(t, got)
 	assert.Equal(t, time.Date(2026, 12, 15, 8, 0, 0, 0, time.UTC), got.UTC())
@@ -196,83 +219,83 @@ func TestReminderDueAt_ServedForRemindedWait(t *testing.T) {
 		ReminderDueAt:  ts(time.Date(2026, 12, 14, 23, 45, 0, 0, time.UTC)),
 		ReminderSentAt: ts(time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)),
 	}
-	require.Equal(t, model.ReminderReminded, reminderState(row))
+	require.Equal(t, model.ReminderReminded, reminderState(row, time.Now()))
 
-	got := reminderDueAt(row)
+	got := reminderDueAt(row, time.Now())
 
 	require.NotNil(t, got, "a reminded wait with a reminder queued must name its time")
 	assert.Equal(t, time.Date(2026, 12, 15, 8, 0, 0, 0, time.UTC), got.UTC())
 }
 
-// A muted wait is never reminded, so the line promises no next reminder for it.
-func TestReminderDueAt_NilForMutedRemindedWait(t *testing.T) {
-	row := dbgen.ListPlayerActivityByGameRow{
-		NotificationsOn: true, HasPushDevice: true, ReminderStep: stepTwo, ReminderMuted: true,
-		ReminderDueAt: ts(time.Now().Add(4 * time.Hour)), ReminderSentAt: ts(time.Now().Add(-8 * time.Hour)),
-	}
-	require.Equal(t, model.ReminderReminded, reminderState(row))
-	assert.Nil(t, reminderDueAt(row))
-	assert.NotNil(t, reminderSentAt(row), "a muted reminded wait still dates its last notification")
-}
-
-// A muted wait with a timer and nothing sent has no due time either: no
-// reminder will go, so "Reminder due in ~40m" would be the false promise.
-func TestReminderDueAt_NilForMutedScheduledWait(t *testing.T) {
-	row := dbgen.ListPlayerActivityByGameRow{
-		NotificationsOn: true, HasPushDevice: true, ReminderStep: stepNone, ReminderMuted: true,
-		ReminderDueAt: ts(time.Now().Add(40 * time.Minute)),
-	}
-	require.Equal(t, model.ReminderMuted, reminderState(row))
-	assert.Nil(t, reminderDueAt(row))
-	assert.Nil(t, reminderSentAt(row))
-}
-
-// Every state with the mute and without it: only a muted wait that has had a
-// push carries the flag, and the unmuted states never do.
-func TestReminderMutedAfterPush_OnlyForMutedRemindedWait(t *testing.T) {
-	sent := ts(time.Now().Add(-8 * time.Hour))
-	cases := []struct {
-		name string
-		row  dbgen.ListPlayerActivityByGameRow
-		want bool
+// A muted wait's next reminder goes when the mute ends (owner, 2026-12-25), held
+// past the player's quiet hours like any other, whatever its own timer says.
+func TestReminderDueAt_IsWhenTheMuteEnds(t *testing.T) {
+	london := "Europe/London"
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	cases := map[string]struct {
+		step      *int16
+		sent      pgtype.Timestamptz
+		until     time.Time
+		wantState model.ReminderState
+		want      time.Time
 	}{
-		{
-			"muted and reminded",
-			dbgen.ListPlayerActivityByGameRow{
-				NotificationsOn: true,
-				HasPushDevice:   true,
-				ReminderStep:    stepTwo,
-				ReminderMuted:   true,
-				ReminderSentAt:  sent,
-			},
-			true,
+		"nothing sent": {
+			step: stepNone, until: now.Add(72 * time.Hour),
+			wantState: model.ReminderMuted, want: now.Add(72 * time.Hour),
 		},
-		{"unmuted and reminded", dbgen.ListPlayerActivityByGameRow{
-			NotificationsOn: true, HasPushDevice: true, ReminderStep: stepTwo, ReminderSentAt: sent}, false},
-		{"muted and scheduled", dbgen.ListPlayerActivityByGameRow{
-			NotificationsOn: true, HasPushDevice: true, ReminderStep: stepNone, ReminderMuted: true,
-			ReminderDueAt: ts(time.Now())}, false},
-		{"muted and off", dbgen.ListPlayerActivityByGameRow{
-			HasPushDevice: true, ReminderMuted: true, ReminderSentAt: sent}, false},
-		{"muted and no device", dbgen.ListPlayerActivityByGameRow{
-			NotificationsOn: true, ReminderMuted: true, ReminderSentAt: sent}, false},
-		{
-			"muted and exhausted",
-			dbgen.ListPlayerActivityByGameRow{
-				NotificationsOn: true,
-				HasPushDevice:   true,
-				ReminderStep:    stepLast,
-				ReminderMuted:   true,
-				ReminderSentAt:  sent,
-			},
-			false,
+		"after a push": {
+			step: stepTwo, sent: ts(now.Add(-8 * time.Hour)), until: now.Add(72 * time.Hour),
+			wantState: model.ReminderReminded, want: now.Add(72 * time.Hour),
+		},
+		"ending in the night": {
+			step: stepTwo, sent: ts(now.Add(-8 * time.Hour)), until: time.Date(2026, 12, 15, 23, 30, 0, 0, time.UTC),
+			wantState: model.ReminderReminded, want: time.Date(2026, 12, 16, 8, 0, 0, 0, time.UTC),
+		},
+		"ran out, not yet claimed": {
+			step: stepLast, sent: ts(now.Add(-72 * time.Hour)), until: now.Add(-10 * time.Minute),
+			wantState: model.ReminderReminded, want: now.Add(-10 * time.Minute),
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, reminderMutedAfterPush(tc.row))
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			row := dbgen.ListPlayerActivityByGameRow{
+				NotificationsOn: true, HasPushDevice: true, TimeZone: &london, ReminderStep: tc.step,
+				MutedUntil: ts(tc.until), ReminderSentAt: tc.sent,
+				FirstWaitingAt: ts(now.Add(-200 * time.Hour)), ReminderDueAt: ts(now.Add(4 * time.Hour)),
+			}
+			assert.Equal(t, tc.wantState, reminderState(row, now))
+			if got := reminderDueAt(row, now); assert.NotNil(t, got) {
+				assert.Equal(t, tc.want, got.UTC())
+			}
 		})
 	}
+}
+
+// A muted seat with no wait's row is not one the table is waiting out, so when
+// its mute ends stays private.
+func TestReminderDueAt_NoneForAMutedSeatWithNoWait(t *testing.T) {
+	now := time.Now()
+	row := dbgen.ListPlayerActivityByGameRow{
+		NotificationsOn: true, HasPushDevice: true, MutedUntil: ts(now.Add(72 * time.Hour)),
+	}
+
+	assert.Equal(t, model.ReminderMuted, reminderState(row, now))
+	assert.Nil(t, reminderDueAt(row, now))
+}
+
+// The table is told that a seat is muted, whatever else its line says.
+func TestBuildPlayerActivity_FlagsEveryRunningMute(t *testing.T) {
+	now := time.Now()
+	out := buildPlayerActivity([]dbgen.ListPlayerActivityByGameRow{
+		{PlayerID: 1, NotificationsOn: true, MutedUntil: ts(now.Add(time.Hour))},
+		{PlayerID: 2, NotificationsOn: true, MutedUntil: ts(now.Add(-time.Hour))},
+		{PlayerID: 3, NotificationsOn: true},
+	}, now)
+
+	require.Len(t, out, 3)
+	assert.True(t, out[0].ReminderMuted, "no device or not, the chip marks it")
+	assert.False(t, out[1].ReminderMuted, "a mute that is over")
+	assert.False(t, out[2].ReminderMuted)
 }
 
 // "Last notified …" and "Notified …" both date from the last push that
@@ -283,14 +306,14 @@ func TestReminderSentAt_OnlyForRemindedAndExhausted(t *testing.T) {
 		NotificationsOn: true, HasPushDevice: true, ReminderStep: stepLast,
 		ReminderDueAt: ts(sent), ReminderSentAt: ts(sent),
 	}
-	if got := reminderSentAt(row); assert.NotNil(t, got) {
+	if got := reminderSentAt(row, time.Now()); assert.NotNil(t, got) {
 		assert.Equal(t, sent, got.UTC())
 	}
-	assert.Nil(t, reminderDueAt(row), "an exhausted wait's stale due time is never served")
+	assert.Nil(t, reminderDueAt(row, time.Now()), "an exhausted wait's stale due time is never served")
 
 	row.ReminderSentAt = pgtype.Timestamptz{}
-	assert.Equal(t, model.ReminderExhausted, reminderState(row))
-	assert.Nil(t, reminderSentAt(row))
+	assert.Equal(t, model.ReminderExhausted, reminderState(row, time.Now()))
+	assert.Nil(t, reminderSentAt(row, time.Now()))
 }
 
 func TestBuildPlayerActivity_MapsRowsAndNullsThrough(t *testing.T) {
@@ -311,7 +334,7 @@ func TestBuildPlayerActivity_MapsRowsAndNullsThrough(t *testing.T) {
 			// instead of rendering the zero time.
 			PlayerID: 8,
 		},
-	})
+	}, time.Now())
 
 	if assert.Len(t, out, 2) {
 		assert.Equal(t, int64(7), out[0].PlayerID)

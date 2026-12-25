@@ -281,19 +281,22 @@ func TestGetGameState_ReportsRemindedThenExhausted(t *testing.T) {
 	}
 	assert.False(t, got.ReminderMuted, "an unmuted reminded wait does not carry the mute into its line")
 
-	// A muted wait is never reminded, so the same wait promises no next time,
-	// though it still dates its last notification.
-	_, err = h.pool.Exec(ctx, `UPDATE pending_notifications SET muted = TRUE WHERE player_id = $1`, waitee.ID)
-	require.NoError(t, err)
-	got = h.activityFromState(1)[waitee.ID]
-	assert.Equal(t, model.ReminderReminded, got.Reminder)
-	assert.Nil(t, got.ReminderDueAt, "a muted wait must not promise a next reminder")
-	assert.NotNil(t, got.LastSentAt)
-	assert.True(t, got.ReminderMuted, "after a push the line must say the reminders are muted")
+	// Muted, the next reminder goes when the mute ends, and the line still dates
+	// the last notification. That outranks a wait past its last reminder.
+	until := time.Now().Add(96 * time.Hour)
+	muteSeat(t, h.q, waitee.ID, until)
+	for _, step := range []int{1, reminderSteps} {
+		set(step)
+		got = h.activityFromState(1)[waitee.ID]
+		assert.Equal(t, model.ReminderReminded, got.Reminder, "step %d", step)
+		if assert.NotNil(t, got.ReminderDueAt, "step %d", step) {
+			assert.WithinDuration(t, until, *got.ReminderDueAt, time.Minute)
+		}
+		assert.NotNil(t, got.LastSentAt)
+		assert.True(t, got.ReminderMuted)
+	}
 
-	// Unmute before the exhausted step, so its nil check cannot pass because of
-	// the mute rather than because the wait is exhausted.
-	_, err = h.pool.Exec(ctx, `UPDATE pending_notifications SET muted = FALSE WHERE player_id = $1`, waitee.ID)
+	_, err = h.pool.Exec(ctx, `UPDATE players SET muted_until = NULL WHERE id = $1`, waitee.ID)
 	require.NoError(t, err)
 	set(reminderSteps)
 	got = h.activityFromState(1)[waitee.ID]
@@ -369,56 +372,90 @@ func TestTouchActivity_AFailedZoneWriteStillCounts(t *testing.T) {
 	assert.Nil(t, zone, "the write really did fail")
 }
 
-// TestSetReminderMute_SilencesTheCurrentWait drives the bell's endpoint the way
-// the profile card does, and checks the flag actually landed on the row rather
-// than trusting the response.
-func TestSetReminderMute_SilencesTheCurrentWait(t *testing.T) {
+// sendMute is a tap in the bell's sheet by seat, and what it was answered.
+func (h *activityHarness) sendMute(t *testing.T, seat int, body string) (int, *time.Time) {
+	t.Helper()
+	rec := h.doBody(http.MethodPost, tablePath(h.tg.Game.ID, "reminder-mute"), seat, body)
+	var got struct {
+		MutedUntil *time.Time `json:"muted_until"`
+	}
+	if rec.Code == http.StatusOK {
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	}
+	return rec.Code, got.MutedUntil
+}
+
+// Each length mutes for that many days from the tap; a second tap only moves the
+// end; Unmute ends it and starts the wait's reminders again.
+func TestSetReminderMute_LengthsAndUnmute(t *testing.T) {
 	h := newActivityHarness(t, 2)
 	ctx := context.Background()
 	waitee := h.tg.Players[0] // scene_setting focus player, per seedBase
-	require.NoError(t, reconcileWaitees(ctx, h.q, h.tg.Game.ID, time.Now()))
+	require.NoError(t, reconcileWaitees(ctx, h.q, h.tg.Game.ID, time.Now().Add(-48*time.Hour)))
+	_, err := h.pool.Exec(ctx, `UPDATE pending_notifications SET step = 3 WHERE player_id = $1`, waitee.ID)
+	require.NoError(t, err)
 
-	rec := h.doBody(http.MethodPost, tablePath(h.tg.Game.ID, "reminder-mute"), 0, `{"muted":true}`)
-	require.Equal(t, http.StatusOK, rec.Code)
-	var body struct {
-		Muted bool `json:"muted"`
+	for _, days := range []int{3, 7, 21} {
+		code, until := h.sendMute(t, 0, fmt.Sprintf(`{"days":%d}`, days))
+		require.Equal(t, http.StatusOK, code)
+		require.NotNil(t, until, "%d days", days)
+		assert.WithinDuration(t, time.Now().Add(time.Duration(days)*24*time.Hour), *until, time.Minute)
+		stored := mutedUntil(t, h.q, waitee.ID)
+		require.NotNil(t, stored)
+		assert.True(t, until.Equal(*stored))
 	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
-	assert.True(t, body.Muted)
-
 	row, err := h.q.GetPendingNotification(ctx, waitee.ID)
 	require.NoError(t, err)
-	assert.True(t, row.Muted)
+	assert.EqualValues(t, 3, row.Step, "muting leaves the wait where it is")
 
-	rec = h.doBody(http.MethodPost, tablePath(h.tg.Game.ID, "reminder-mute"), 0, `{"muted":false}`)
-	require.Equal(t, http.StatusOK, rec.Code)
+	code, until := h.sendMute(t, 0, `{"unmute":true}`)
+	require.Equal(t, http.StatusOK, code)
+	assert.Nil(t, until)
+	assert.Nil(t, mutedUntil(t, h.q, waitee.ID))
 	row, err = h.q.GetPendingNotification(ctx, waitee.ID)
 	require.NoError(t, err)
-	assert.False(t, row.Muted)
+	assert.EqualValues(t, 0, row.Step)
+	assert.WithinDuration(t, time.Now().Add(time.Hour), row.DueAt.Time, time.Minute)
+
+	code, until = h.sendMute(t, 0, `{"unmute":true}`)
+	require.Equal(t, http.StatusOK, code, "unmuting twice is nothing")
+	assert.Nil(t, until)
 }
 
-// With no reminder pending there is nothing to silence — the table moved on
-// between the card being drawn and the bell being tapped. The endpoint answers
-// with the quiet it is actually keeping (none), so the card can correct itself
-// instead of showing a struck bell that means nothing.
-func TestSetReminderMute_ReportsFalseWhenNothingIsPending(t *testing.T) {
+// A mute needs no wait: the table may have moved on between the row being drawn
+// and the tap landing, or the check may not have seen the wait yet.
+func TestSetReminderMute_NeedsNoPendingRow(t *testing.T) {
 	h := newActivityHarness(t, 2)
 
 	// players[1] is not the focus player, so reconcile never gave them a row.
-	rec := h.doBody(http.MethodPost, tablePath(h.tg.Game.ID, "reminder-mute"), 1, `{"muted":true}`)
-	require.Equal(t, http.StatusOK, rec.Code)
-	var body struct {
-		Muted bool `json:"muted"`
-	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
-	assert.False(t, body.Muted, "no pending reminder means nothing was silenced")
+	code, until := h.sendMute(t, 1, `{"days":7}`)
+
+	require.Equal(t, http.StatusOK, code)
+	assert.NotNil(t, until)
+	assert.NotNil(t, mutedUntil(t, h.q, h.tg.Players[1].ID))
 }
 
-func TestSetReminderMute_RejectsNonMemberAndBadBody(t *testing.T) {
+// Only the new shape is read: an older tab's {"muted": …} is neither an unmute
+// nor a mute with no end.
+func TestSetReminderMute_RejectsOtherShapes(t *testing.T) {
 	h := newActivityHarness(t, 2)
+	code, until := h.sendMute(t, 0, `{"days":3}`)
+	require.Equal(t, http.StatusOK, code)
 
-	rec := h.doBody(http.MethodPost, tablePath(h.tg.Game.ID, "reminder-mute"), 0, `{}`)
-	assert.Equal(t, http.StatusBadRequest, rec.Code, "muted is required, not defaulted to false")
+	for _, body := range []string{
+		`{"muted":true}`, `{"muted":false}`, `{}`, ``, `not json`, `{"days":5}`, `{"days":0}`, `{"days":"3"}`,
+		`{"unmute":false}`, `{"days":7,"unmute":true}`, `{"days":7,"muted":true}`,
+	} {
+		code, _ := h.sendMute(t, 0, body)
+		assert.Equal(t, http.StatusBadRequest, code, "body %q", body)
+		stored := mutedUntil(t, h.q, h.tg.Players[0].ID)
+		require.NotNil(t, stored, "body %q", body)
+		assert.True(t, until.Equal(*stored), "body %q changed the mute", body)
+	}
+}
+
+func TestSetReminderMute_RejectsNonMember(t *testing.T) {
+	h := newActivityHarness(t, 2)
 
 	// A seat at a different table in the same database (openTestDB truncates,
 	// so a second harness would wipe this one's game).
@@ -433,10 +470,47 @@ func TestSetReminderMute_RejectsNonMemberAndBadBody(t *testing.T) {
 	req := httptest.NewRequest(
 		http.MethodPost,
 		tablePath(h.tg.Game.ID, "reminder-mute"),
-		strings.NewReader(`{"muted":true}`),
+		strings.NewReader(`{"days":3}`),
 	)
 	req.AddCookie(&http.Cookie{Name: "player_token", Value: tok})
-	rec = httptest.NewRecorder()
+	rec := httptest.NewRecorder()
 	h.router.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusForbidden, rec.Code)
+}
+
+// The table is told a seat is muted. When the mute ends reaches it only as the
+// next reminder's time, and only for a wait the check has given a row: player
+// rows go to everyone, so none may carry muted_until.
+func TestSetReminderMute_TheOthersNeverGetTheDate(t *testing.T) {
+	h := newActivityHarness(t, 2)
+	ctx := context.Background()
+	waitee := h.tg.Players[0] // scene_setting focus player, per seedBase
+	p256dh, auth := testSubscriptionKeys(t)
+	_, err := h.q.UpsertPushSubscription(ctx, dbgen.UpsertPushSubscriptionParams{
+		AccountID: waitee.AccountID, Endpoint: "https://push.example/abc",
+		P256dh: p256dh, Auth: auth,
+	})
+	require.NoError(t, err)
+	code, until := h.sendMute(t, 0, `{"days":21}`)
+	require.Equal(t, http.StatusOK, code)
+
+	for _, path := range []string{
+		tablePath(h.tg.Game.ID, "state"),
+		"/api/tables/" + itoa(h.tg.Game.ID),
+		"/api/accounts/me/tables",
+	} {
+		rec := h.doBody(http.MethodGet, path, 1, "")
+		require.Equal(t, http.StatusOK, rec.Code, path)
+		assert.NotContains(t, rec.Body.String(), `muted_until":"`, path)
+	}
+	got := h.activityFromState(1)[waitee.ID]
+	assert.Equal(t, model.ReminderMuted, got.Reminder)
+	assert.Nil(t, got.ReminderDueAt, "no wait's row, so no time that would give the date away")
+
+	require.NoError(t, reconcileWaitees(ctx, h.q, h.tg.Game.ID, time.Now()))
+	got = h.activityFromState(1)[waitee.ID]
+	if assert.NotNil(t, got.ReminderDueAt, "a wait with a row says when its next reminder goes") {
+		// A seeded account has no zone, so there are no quiet hours to move it.
+		assert.WithinDuration(t, *until, *got.ReminderDueAt, time.Second)
+	}
 }

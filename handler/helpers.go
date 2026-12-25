@@ -158,6 +158,7 @@ func parseGamePlayerGame(w http.ResponseWriter, r *http.Request, q *dbgen.Querie
 		respondLookup(r.Context(), w, err, http.StatusForbidden, "not a member of this table")
 		return dbgen.Game{}, nil, false
 	}
+	appMiddleware.NoteSeat(r.Context(), &row.Player)
 	return row.Game, &row.Player, true
 }
 

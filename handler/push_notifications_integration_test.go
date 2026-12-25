@@ -348,10 +348,8 @@ func TestReconcileWaitees_ActingStartsTheLadderAgain(t *testing.T) {
 	assert.True(t, slot.Add(time.Hour).Equal(row.DueAt.Time), "with its first reminder an hour on")
 }
 
-// TestSendDueNotifications_MutedWaitIsNeverSent: the profile card's bell sets
-// pending_notifications.muted, and a muted row is skipped by the send query
-// while still being re-bumped by nothing at all — it simply sits there, silent,
-// for as long as the wait lasts.
+// TestSendDueNotifications_MutedWaitIsNeverSent: a muted seat's wait is skipped
+// by the send query, and nothing about its row changes meanwhile.
 func TestSendDueNotifications_MutedWaitIsNeverSent(t *testing.T) {
 	pool := openTestDB(t)
 	q := dbgen.New(pool)
@@ -379,11 +377,7 @@ func TestSendDueNotifications_MutedWaitIsNeverSent(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID, time.Now()))
-	rowsAffected, err := q.SetPendingNotificationMuted(ctx, dbgen.SetPendingNotificationMutedParams{
-		PlayerID: waitee.ID, Muted: true,
-	})
-	require.NoError(t, err)
-	require.EqualValues(t, 1, rowsAffected)
+	muteSeat(t, q, waitee.ID, time.Now().Add(72*time.Hour))
 	_, execErr := pool.Exec(ctx,
 		`UPDATE pending_notifications SET due_at = now() - interval '1 minute' WHERE player_id = $1`, waitee.ID)
 	require.NoError(t, execErr)
@@ -391,46 +385,28 @@ func TestSendDueNotifications_MutedWaitIsNeverSent(t *testing.T) {
 	sendDueNotifications(ctx, store, slog.Default(), noUse, time.Now())
 	assert.Equal(t, 0, hits, "a muted wait sends nothing")
 
-	// Un-muting resumes it, without needing the timer rebuilt.
-	_, err = q.SetPendingNotificationMuted(ctx, dbgen.SetPendingNotificationMutedParams{
-		PlayerID: waitee.ID, Muted: false,
-	})
-	require.NoError(t, err)
+	// The same wait, audible again, is still due.
+	_, execErr = pool.Exec(ctx, `UPDATE players SET muted_until = NULL WHERE id = $1`, waitee.ID)
+	require.NoError(t, execErr)
 	sendDueNotifications(ctx, store, slog.Default(), noUse, time.Now())
-	assert.Equal(t, 1, hits, "un-muting resumes the same wait's reminders")
+	assert.Equal(t, 1, hits)
 }
 
-// TestReconcileWaitees_MuteSurvivesTicksButNotTheWait pins the two halves of
-// the per-wait scope, which is the whole reason the flag lives on this row
-// rather than on players:
-//
-//   - The reconciler runs every tick and must not clear a mute (its upsert is
-//     ON CONFLICT DO NOTHING, so the row — flag and all — is left alone).
-//   - When the table finally moves past this player their row is deleted, so
-//     the next time it comes back to them they are audible again, with nobody
-//     having had to remember to un-mute. A table that never moves stays quiet,
-//     which is the case the bell exists for.
-func TestReconcileWaitees_MuteSurvivesTicksButNotTheWait(t *testing.T) {
+// A mute is the seat's, not the wait's: neither the check's ticks nor the wait
+// ending without a move of the player's takes it away, so a table that comes
+// back to them before the date still finds them muted.
+func TestReconcileWaitees_AMuteOutlastsTheWait(t *testing.T) {
 	pool := openTestDB(t)
 	q := dbgen.New(pool)
 	ctx := context.Background()
 	tg := newTestGame(t, q, 2)
+	player := tg.Players[0]
+	until := time.Now().Add(72 * time.Hour).Truncate(time.Microsecond)
 
 	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID, time.Now()))
-	_, err := q.SetPendingNotificationMuted(ctx, dbgen.SetPendingNotificationMutedParams{
-		PlayerID: tg.Players[0].ID, Muted: true,
-	})
-	require.NoError(t, err)
+	muteSeat(t, q, player.ID, until)
 
-	// Many ticks pass with the table still stuck on the same player.
-	for range 3 {
-		require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID, time.Now()))
-	}
-	row, err := q.GetPendingNotification(ctx, tg.Players[0].ID)
-	require.NoError(t, err)
-	assert.True(t, row.Muted, "reconciling must not un-mute a wait that is still going")
-
-	// The table moves on, then comes back round to them.
+	// The table moves on without a move of theirs, then comes back round.
 	require.NoError(
 		t,
 		q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: tg.Game.ID, FocusPlayerID: &tg.Players[1].ID}),
@@ -438,28 +414,11 @@ func TestReconcileWaitees_MuteSurvivesTicksButNotTheWait(t *testing.T) {
 	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID, time.Now()))
 	require.NoError(
 		t,
-		q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: tg.Game.ID, FocusPlayerID: &tg.Players[0].ID}),
+		q.SetFocusPlayer(ctx, dbgen.SetFocusPlayerParams{ID: tg.Game.ID, FocusPlayerID: &player.ID}),
 	)
 	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID, time.Now()))
 
-	row, err = q.GetPendingNotification(ctx, tg.Players[0].ID)
+	got, err := q.GetPlayerByID(ctx, player.ID)
 	require.NoError(t, err)
-	assert.False(t, row.Muted, "a new wait is a new decision — the old mute must not carry over")
-}
-
-// TestSetPendingNotificationMuted_NoPendingRowMutesNothing: the game can move on
-// between the profile page drawing a bell and the player tapping it. There is
-// then nothing to silence, and the handler reports that rather than claiming a
-// quiet it isn't keeping.
-func TestSetPendingNotificationMuted_NoPendingRowMutesNothing(t *testing.T) {
-	pool := openTestDB(t)
-	q := dbgen.New(pool)
-	ctx := context.Background()
-	tg := newTestGame(t, q, 2)
-
-	rowsAffected, err := q.SetPendingNotificationMuted(ctx, dbgen.SetPendingNotificationMutedParams{
-		PlayerID: tg.Players[1].ID, Muted: true, // never a waitee, so never a row
-	})
-	require.NoError(t, err)
-	assert.EqualValues(t, 0, rowsAffected)
+	assert.True(t, until.Equal(got.MutedUntil.Time), "still muted until the date")
 }

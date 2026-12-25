@@ -488,7 +488,7 @@ func CreatePlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		// answered with that post (200) before the scene or the persona can refuse it (the
 		// scene may have ended since), and a first copy that is refused burns nothing.
 		ctx := r.Context()
-		post, repeat, sceneMoved, err := createPostOnce(ctx, s, gameID, player.ID, key, postDraft{
+		post, repeat, sceneMoved, err := createPostOnce(ctx, s, player, key, postDraft{
 			Body: body.Body, SpeakingAsAssetID: body.SpeakingAsAssetID, Voice: body.Voice,
 		})
 		if err != nil {
@@ -519,13 +519,18 @@ type postDraft struct {
 	Voice             string
 }
 
-// createPostOnce saves a player's post in one transaction, with its key claimed first. repeat is
+// createPostOnce saves player's post in one transaction, with its key claimed first. repeat is
 // true when the key was already used, and post is then the one the first copy made. sceneMoved is
 // true when the post may have changed who a turn scene waits on: it was in character or armed a
 // mention.
+//
+// Chat is not a move, so EndMuteOnMove passes this route by; an in-character line
+// in a turn scene is one (DECISIONS "Who the scene waits on"), so it ends the
+// player's mute here. A repeat of a post already saved does not.
 func createPostOnce(
-	ctx context.Context, s *db.Store, gameID, playerID int64, key *pgtype.UUID, draft postDraft,
+	ctx context.Context, s *db.Store, player *dbgen.Player, key *pgtype.UUID, draft postDraft,
 ) (post dbgen.ScenePost, repeat, sceneMoved bool, err error) {
+	gameID, playerID := player.GameID, player.ID
 	err = s.InTx(ctx, func(q *dbgen.Queries) error {
 		rowID, rep, cErr := claimMove(ctx, q, playerID, key, moveKindPost)
 		if cErr != nil {
@@ -602,17 +607,36 @@ func createPostOnce(
 			return fmt.Errorf("could not save post: %w", pErr)
 		}
 		if turnSceneID != 0 {
-			var speaker int64
-			if speakingAs != nil {
-				speaker = playerID
-			}
-			if sceneMoved, pErr = answerScenePost(ctx, q, turnSceneID, speaker, armed); pErr != nil {
+			sceneMoved, pErr = lineInTurnScene(ctx, q, turnSceneID, player, speakingAs != nil, armed)
+			if pErr != nil {
 				return fmt.Errorf("could not save post: %w", pErr)
 			}
 		}
 		return recordMove(ctx, q, playerID, key, post.ID)
 	})
 	return post, repeat, sceneMoved, err
+}
+
+// lineInTurnScene is what a new post does in a live turn scene: it answers for
+// its speaker when spoken in character, and calls back whoever it pings. moved
+// reports that either happened.
+//
+// Speaking in character is a move there, so it ends the player's mute. The test
+// is inCharacter, not moved: table-talk that pings someone moves the scene too.
+func lineInTurnScene(
+	ctx context.Context, q *dbgen.Queries, sceneID int64, player *dbgen.Player, inCharacter bool, armed []int64,
+) (moved bool, err error) {
+	var speaker int64
+	if inCharacter {
+		speaker = player.ID
+	}
+	if moved, err = answerScenePost(ctx, q, sceneID, speaker, armed); err != nil {
+		return false, err
+	}
+	if inCharacter && player.MutedUntil.Valid {
+		err = endSeatMute(ctx, q, player.ID, player.MutedUntil, time.Now())
+	}
+	return moved, err
 }
 
 // repeatedPost is the post a repeated send made, as it stands now (edited or deleted, if it

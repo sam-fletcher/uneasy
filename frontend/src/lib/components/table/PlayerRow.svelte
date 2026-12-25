@@ -7,7 +7,9 @@
 
       a clock       the game is waiting on this player. Bright gold on you,
                     secondary on everyone else. It slides in and out of the chip
-                    when the player is watching (ChipClock).
+                    when the player is watching (ChipClock). On another player
+                    who has muted the table, a struck bell stands in its place
+                    (owner, 2026-12-25).
       a red badge   on YOUR chip only, on its top-right corner: one or more of
                     your assets is one tear from destruction but still has an
                     empty marginalia slot (the door it opens is your retinue,
@@ -58,6 +60,8 @@
 		currentPlayerID: number | null;
 		/** Every player the game is waiting on. */
 		waitingPlayerIDs: Set<number>;
+		/** The players who have muted this table's reminders. */
+		mutedPlayerIDs?: ReadonlySet<number>;
 		/** Player id → how many of their assets are needlessly at risk. Only
 		 *  whether it is above zero is drawn. */
 		atRiskByPlayer: Map<number, number>;
@@ -75,6 +79,7 @@
 		players,
 		currentPlayerID,
 		waitingPlayerIDs,
+		mutedPlayerIDs = new Set(),
 		atRiskByPlayer,
 		newByPlayer = new Set(),
 		settled = true,
@@ -143,6 +148,7 @@
 		{#each players as player (player.id)}
 			{@const isMe = player.id === currentPlayerID}
 			{@const waiting = waitingPlayerIDs.has(player.id)}
+			{@const muted = !isMe && mutedPlayerIDs.has(player.id)}
 			{@const atRisk = isMe && (atRiskByPlayer.get(player.id) ?? 0) > 0}
 			{@const isNew = !atRisk && newByPlayer.has(player.id)}
 			<button
@@ -150,11 +156,11 @@
 				class="chip compact row-chip"
 				data-player-id={player.id}
 				title={player.display_name}
-				aria-label={`View ${player.display_name}'s retinue${isMe ? ' (you)' : ''}${waiting ? (isMe ? ' — your move' : ' — their move') : ''}${atRisk ? ' — some assets need marginalia' : ''}${isNew ? ' — something new' : ''}`}
+				aria-label={`View ${player.display_name}'s retinue${isMe ? ' (you)' : ''}${waiting ? (isMe ? ' — your move' : muted ? ' — their move, reminders muted' : ' — their move') : ''}${atRisk ? ' — some assets need marginalia' : ''}${isNew ? ' — something new' : ''}`}
 				onclick={() => onSelect(player.id)}
 			>
 				<PlayerName {player} name={isMe ? 'You' : player.display_name} label fixed />
-				<ChipClock {waiting} {isMe} />
+				<ChipClock {waiting} {isMe} {muted} />
 				{#if atRisk}
 					<!-- The chip's aria-label says it in words. -->
 					<CornerMark tone="act" />

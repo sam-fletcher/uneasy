@@ -9,6 +9,10 @@ package handler
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
@@ -139,19 +143,17 @@ func isHTTPSURL(s string) bool {
 }
 
 // SetReminderMute handles POST /api/tables/{id}/reminder-mute (session-authed,
-// table members only) — the profile card's bell.
+// table members only) — the profile row's bell and its sheet.
 //
-// Body: {"muted": true|false}. Silences reminders for the wait this player is
-// currently blocking, NOT for the table in general: the flag lives on the
-// pending_notifications row, whose lifetime is exactly that wait's, so the
-// reconciler clears it when the table next moves past them (migration 056 has
-// the full reasoning). Nothing else needs to un-mute anything.
+// Body: {"days": 3, 7 or 21} to mute this table's reminders for that long from
+// now, or {"unmute": true} (handler/mute.go). Anything else is refused and
+// changes nothing, the {"muted": …} an older tab sends included.
 //
-// Responds with the state that actually holds, which is not always the one
-// requested: the game can move on between the profile page drawing a bell and
-// the player tapping it, and with no pending row there is nothing to silence.
-// Reporting "muted" there would claim a quiet the server is not keeping, so the
-// response says false and the client corrects itself on its next refresh.
+// It needs no wait to be there: the table may not be waiting yet by the check's
+// reckoning, or any more, and the seat is muted all the same. Unmute, with the
+// wait still there, starts its reminders again, the first an hour away.
+//
+// Responds {"muted_until": <time> | null}.
 func SetReminderMute(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		_, player, ok := parseGamePlayer(w, r, s.Q)
@@ -159,20 +161,37 @@ func SetReminderMute(s *db.Store) http.HandlerFunc {
 			return
 		}
 		var body struct {
-			Muted *bool `json:"muted"`
+			Days   *int  `json:"days"`
+			Unmute *bool `json:"unmute"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Muted == nil {
-			respondErr(w, http.StatusBadRequest, "muted must be true or false")
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		valid := dec.Decode(&body) == nil &&
+			(body.Days != nil && body.Unmute == nil && slices.Contains(muteLengthDays, *body.Days) ||
+				body.Days == nil && body.Unmute != nil && *body.Unmute)
+		if !valid {
+			respondErr(w, http.StatusBadRequest, "Mutes have a length now. Reload the page.")
 			return
 		}
-		rows, err := s.Q.SetPendingNotificationMuted(r.Context(), dbgen.SetPendingNotificationMutedParams{
-			PlayerID: player.ID,
-			Muted:    *body.Muted,
+		now := time.Now()
+		if body.Days == nil {
+			if player.MutedUntil.Valid {
+				if err := endSeatMute(r.Context(), s.Q, player.ID, player.MutedUntil, now); err != nil {
+					respondInternalErr(w, r, "could not unmute reminders", err)
+					return
+				}
+			}
+			respond(w, http.StatusOK, map[string]any{"muted_until": nil})
+			return
+		}
+		until, err := s.Q.SetSeatMute(r.Context(), dbgen.SetSeatMuteParams{
+			PlayerID:   player.ID,
+			MutedUntil: pgtype.Timestamptz{Time: now.Add(time.Duration(*body.Days) * 24 * time.Hour), Valid: true},
 		})
 		if err != nil {
-			respondInternalErr(w, r, "could not update reminder mute", err)
+			respondInternalErr(w, r, "could not mute reminders", err)
 			return
 		}
-		respond(w, http.StatusOK, map[string]any{"muted": *body.Muted && rows > 0})
+		respond(w, http.StatusOK, map[string]any{"muted_until": timePtr(until)})
 	}
 }

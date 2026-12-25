@@ -180,17 +180,15 @@ export function touchActivity(gameID: string | number, timeZone: string): Promis
 	});
 }
 
-/** Silences (or restores) turn reminders for the wait this player is currently
- *  blocking at this table — the profile card's bell.
- *
- *  Returns the state that actually holds, which can differ from the one asked
- *  for: with no reminder pending (the table moved on since the card was drawn)
- *  there is nothing to silence, and the server says so rather than claiming a
- *  quiet it isn't keeping. */
-export function setReminderMute(gameID: string | number, muted: boolean): Promise<{ muted: boolean }> {
+/** What the bell's sheet asks for: a mute of 3, 7 or 21 days from now, or none. */
+export type MuteChange = { days: 3 | 7 | 21 } | { unmute: true };
+
+/** Mutes this table's reminders, or ends the mute. Returns when the mute ends,
+ *  null if there is none. */
+export function setReminderMute(gameID: string | number, change: MuteChange): Promise<{ muted_until: string | null }> {
 	return apiFetch(`/tables/${gameID}/reminder-mute`, {
 		method: 'POST',
-		body: JSON.stringify({ muted }),
+		body: JSON.stringify(change),
 	});
 }
 

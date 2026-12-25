@@ -38,7 +38,7 @@ function table(over: Partial<MyTable> = {}): MyTable {
 		players: [ash, wren],
 		waiting_on_player_ids: [],
 		unread_count: 0,
-		reminder_muted: false,
+		reminder_muted_until: null,
 		reminder_exhausted: false,
 		archived: false,
 		...over,
@@ -95,7 +95,7 @@ describe('TableRow: an archived table', () => {
 	});
 
 	it('shows no turn: no clock, no waiting words and no bell', () => {
-		for (const over of [{}, { reminder_muted: true }, { reminder_exhausted: true }]) {
+		for (const over of [{}, { reminder_muted_until: '2099-01-01T00:00:00Z' }, { reminder_exhausted: true }]) {
 			const body = html(quiet(over));
 			expect(body).not.toContain('clock-mark');
 			expect(body).not.toContain('waiting on');
@@ -152,8 +152,17 @@ describe('TableRow: the bell', () => {
 	it('is a button beside the link, only while the table waits on you', () => {
 		const waiting = html(table({ waiting_on_player_ids: [ash.id] }));
 		expect(waiting).toContain('<button');
-		expect(waiting).toContain('Stop reminding me about Row 6 · Seek Answers');
+		expect(waiting).toContain('Mute reminders for Row 6 · Seek Answers');
+		expect(waiting).toContain('>Mute</span>');
+		expect(waiting).toContain('aria-haspopup="dialog"');
 		expect(html(table({ waiting_on_player_ids: [wren.id] }))).not.toContain('<button');
+	});
+
+	it('says "Muted" under the struck bell while a mute runs', () => {
+		const body = html(table({ waiting_on_player_ids: [ash.id], reminder_muted_until: '2099-01-01T00:00:00Z' }));
+		expect(body).toContain('>Muted</span>');
+		expect(body).toContain('strike-under');
+		expect(body).toMatch(/class="bell[^"]*muted/);
 	});
 
 	it('is never nested inside the link, which cannot hold a button', () => {
@@ -191,12 +200,12 @@ describe('TableRow: style', () => {
 	});
 
 	it('is never faded (a finished table is not dimmed)', () => {
-		expect(decls.filter((d) => d.prop === 'opacity' && d.selector !== 'button.bell:disabled')).toEqual([]);
+		expect(decls.filter((d) => d.prop === 'opacity')).toEqual([]);
 	});
 
 	it('keeps the bell at the 44px touch minimum', () => {
-		expect(on('.bell', 'width')).toEqual(['var(--size-tap)']);
-		expect(on('.bell', 'height')).toEqual(['var(--size-tap)']);
+		expect(on('.bell', 'min-width')).toEqual(['var(--size-tap)']);
+		expect(on('.bell', 'min-height')).toEqual(['var(--size-tap)']);
 	});
 });
 

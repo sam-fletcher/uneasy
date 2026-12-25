@@ -77,13 +77,13 @@ export interface MyTable {
 	 *  CountUnreadPostsByAccount. Independent of waiting_on_player_ids: "the
 	 *  table has been talking", not "you owe a move". */
 	unread_count: number;
-	/** This player silenced the wait they are currently blocking, from the
-	 *  card's bell. Per-wait, not per-table: it clears itself when the table
-	 *  moves past them (migration 056). */
-	reminder_muted: boolean;
+	/** When this player's mute of this table ends, null if it isn't muted. Set
+	 *  from the row's bell; it also ends when they make a move there. The others
+	 *  learn it only as the next reminder's time (PlayerActivity). */
+	reminder_muted_until: string | null;
 	/** The wait has had its last reminder (the fifth has counted), so this
-	 *  table sends nothing more about it. Independent of `reminder_muted` — both
-	 *  mean "this table is sending nothing", for different reasons. */
+	 *  table sends nothing more about it. False while a mute runs, which the bell
+	 *  shows instead. */
 	reminder_exhausted: boolean;
 	/** Nobody has moved or posted in chat for a long while and the game hasn't
 	 *  ended. The server decides (ListGamesWithActivity); the client never
@@ -796,7 +796,16 @@ export interface PresenceMember {
  *  server-side facts (the account's switch, subscribed devices, where the
  *  wait's reminders stand), never a claim about delivery — see
  *  model.ReminderState for what the server can and cannot know. */
-export type ReminderState = 'scheduled' | 'reminded' | 'muted' | 'ready' | 'no_device' | 'off' | 'exhausted';
+export type ReminderState =
+	| 'scheduled'
+	| 'reminded'
+	| 'muted'
+	| 'ready'
+	| 'no_device'
+	| 'off'
+	| 'exhausted'
+	/** Never served: the page's own, for a mute mark it has dropped (lib/muteMarks.ts). Draws no line. */
+	| 'unknown';
 
 /** One seat's presence and reminder summary, served alongside the roster.
  *
@@ -808,12 +817,12 @@ export interface PlayerActivity {
 	player_id: number;
 	last_active_at: string | null;
 	reminder: ReminderState;
-	/** True for a muted wait that has had a push (state 'reminded'), so the line
-	 *  can say the reminders are muted after the last notification. A muted wait
-	 *  with nothing sent is state 'muted' instead. */
+	/** True whenever this player has muted the table, whatever the state. A muted
+	 *  wait with nothing sent is also state 'muted'. */
 	reminder_muted: boolean;
-	/** When the next push about this wait goes: set for 'scheduled', and for
-	 *  'reminded' while a reminder is still queued (not for a muted wait). */
+	/** When the next push about this wait goes: set for 'scheduled', for
+	 *  'reminded' while a reminder is still queued, and for a muted wait (when
+	 *  its mute ends and reminders start again). */
 	reminder_due_at: string | null;
 	/** When the last push about this wait (a reminder or a chat ping) was
 	 *  sent. Set for 'reminded', and for

@@ -486,8 +486,8 @@ func TestSceneReminders(t *testing.T) {
 	assert.Equal(t, "Uneasy — your move", last().Title, "not the scene's opening words again")
 	assert.Contains(t, last().Body, "in "+alice+"'s scene")
 
-	// A new scene, with a row left muted and spent from the last one.
-	g.exec(`UPDATE pending_notifications SET muted = true, step = 5 WHERE player_id = $1`, g.waitee.ID)
+	// A new scene, with a row left spent from the last one.
+	g.exec(`UPDATE pending_notifications SET step = 5 WHERE player_id = $1`, g.waitee.ID)
 	// A round of turns between, with no check in it.
 	step := func(seat int, path string, body map[string]any) {
 		code, out := ps.do("POST", seat, ps.tablePath(path), body)
@@ -505,10 +505,14 @@ func TestSceneReminders(t *testing.T) {
 		"present_peer_ids": []int64{ps.claimed.ID},
 	})
 	require.Equal(t, http.StatusCreated, code, "%v", out)
+	// Muted since their own turn in that round, which would have ended a mute.
+	muteSeat(t, g.q, g.waitee.ID, g.at("15 10:30"))
 	g.tick(g.at("15 10:15"))
 	row := g.row()
 	assert.EqualValues(t, 0, row.Step)
-	assert.False(t, row.Muted)
+	seat, err := g.q.GetPlayerByID(context.Background(), g.waitee.ID)
+	require.NoError(t, err)
+	assert.True(t, seat.MutedUntil.Valid, "a new scene remakes the row, which drops no mute")
 
 	// The owner's own reminders name the scene as theirs.
 	g.watch(ps.tg.Players[0])

@@ -283,7 +283,6 @@ type PendingNotification struct {
 	GameID           int64              `db:"game_id" json:"game_id"`
 	FirstWaitingAt   pgtype.Timestamptz `db:"first_waiting_at" json:"first_waiting_at"`
 	DueAt            pgtype.Timestamptz `db:"due_at" json:"due_at"`
-	Muted            bool               `db:"muted" json:"muted"`
 	Step             int16              `db:"step" json:"step"`
 	LastSentAt       pgtype.Timestamptz `db:"last_sent_at" json:"last_sent_at"`
 	LastOne          bool               `db:"last_one" json:"last_one"`
@@ -291,6 +290,7 @@ type PendingNotification struct {
 	SceneSpokePostID *int64             `db:"scene_spoke_post_id" json:"scene_spoke_post_id"`
 	SceneOpening     bool               `db:"scene_opening" json:"scene_opening"`
 	SceneWaiting     bool               `db:"scene_waiting" json:"scene_waiting"`
+	LadderStartedAt  pgtype.Timestamptz `db:"ladder_started_at" json:"ladder_started_at"`
 }
 
 type Plan struct {
@@ -335,6 +335,7 @@ type Player struct {
 	ShakeUpTokens  int16              `db:"shake_up_tokens" json:"shake_up_tokens"`
 	LastReadPostID int64              `db:"last_read_post_id" json:"last_read_post_id"`
 	LastActiveAt   pgtype.Timestamptz `db:"last_active_at" json:"last_active_at"`
+	MutedUntil     pgtype.Timestamptz `db:"muted_until" json:"-"`
 }
 
 type PlayerAssetSeen struct {

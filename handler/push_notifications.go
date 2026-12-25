@@ -239,7 +239,7 @@ type accountWaits struct {
 	// lastMoved and lastActive give the usual hour (usualHour).
 	lastMoved, lastActive pgtype.Timestamptz
 	waits                 []dbgen.ListNotificationWaitsRow // one per unmuted wait, longest first
-	mutedWaits            int                              // the waits the bell silenced
+	mutedWaits            int                              // the waits of muted seats
 	subs                  []dueSub
 }
 
@@ -256,8 +256,9 @@ type dueSub struct {
 	endpoint, p256dh, auth string
 }
 
-// groupByAccount groups rows, preserving their order.
-func groupByAccount(rows []dbgen.ListNotificationWaitsRow) []*accountWaits {
+// groupByAccount groups rows, preserving their order; slot says which seats are
+// still muted.
+func groupByAccount(rows []dbgen.ListNotificationWaitsRow, slot time.Time) []*accountWaits {
 	var out []*accountWaits
 	byID := make(map[int64]*accountWaits)
 	seenWait := make(map[int64]bool)
@@ -278,7 +279,7 @@ func groupByAccount(rows []dbgen.ListNotificationWaitsRow) []*accountWaits {
 		if !seenWait[row.PlayerID] {
 			seenWait[row.PlayerID] = true
 			// A muted wait is only counted: it is never listed, reminded or skipped.
-			if row.Muted {
+			if muteRunning(row.MutedUntil, slot) {
 				a.mutedWaits++
 			} else {
 				a.waits = append(a.waits, row)
@@ -297,9 +298,15 @@ func groupByAccount(rows []dbgen.ListNotificationWaitsRow) []*accountWaits {
 	return out
 }
 
+// ranOut is muteRanOut for a listed wait: its reminders start again, and the
+// first is due now, whatever step it had reached.
+func ranOut(w dbgen.ListNotificationWaitsRow, at time.Time) bool {
+	return muteRanOut(w.MutedUntil, w.LadderStartedAt, w.FirstWaitingAt, at)
+}
+
 // due reports whether a wait's next reminder has come due at by.
 func due(w dbgen.ListNotificationWaitsRow, by time.Time) bool {
-	return int(w.Step) < reminderSteps && !w.DueAt.Time.After(by)
+	return ranOut(w, by) || int(w.Step) < reminderSteps && !w.DueAt.Time.After(by)
 }
 
 // TableUse says when a player (one seat at one table) last used that table, or
@@ -432,7 +439,7 @@ func sendDueNotifications(
 		}
 	}
 	pings := claimDuePings(ctx, store, logger, found.claim, found.skip, found.stale)
-	for _, a := range groupByAccount(rows) {
+	for _, a := range groupByAccount(rows, slot) {
 		sendAccount(ctx, store, logger, used, a, pings[a.accountID], slot)
 		delete(pings, a.accountID)
 	}
@@ -563,21 +570,26 @@ func pushTables(
 	tables := make([]pushTable, 0, len(waits)+len(pings))
 	for _, w := range waits {
 		count, moved := counts[w.PlayerID]
-		if !moved {
+		fresh := ranOut(w, slot)
+		if !moved && !fresh {
 			count = int(w.Step)
 		}
+		reminded := moved && !skip[w.PlayerID]
 		t := pushTable{gameID: w.GameID, others: w.Tablemates, move: &pushMove{
 			waited:   slot.Sub(w.FirstWaitingAt.Time),
 			count:    count,
-			reminded: moved && !skip[w.PlayerID],
+			reminded: reminded,
 			lastOne:  w.LastOne,
+			backOn:   reminded && fresh,
 		}}
 		if w.SceneID != nil {
 			yours := w.SceneOwnerID == w.PlayerID
 			t.move.scene = &pushMoveScene{owner: w.SceneOwnerName, yours: yours}
 			// The first reminder of a wait that began with the scene keeps the
-			// words a scene's start had (DECISIONS, "Who the scene waits on").
-			if t.move.reminded && count == 1 && w.SceneOpening && !yours {
+			// words a scene's start had (DECISIONS, "Who the scene waits on"). A
+			// ladder started again after a mute takes the ordinary words.
+			restarted := fresh || w.LadderStartedAt.Valid
+			if t.move.reminded && count == 1 && w.SceneOpening && !yours && !restarted {
 				focus, own, free := sceneNames(ctx, q, logger, w.PlayerID, *w.SceneID)
 				t.move.opening = &pushScene{focus: focus, own: own, free: free}
 			}
@@ -778,7 +790,8 @@ func sendPush(ctx context.Context, endpoint, p256dh, auth string, payload []byte
 
 // advanceWaits moves waits up their ladders, in one statement: those in remind,
 // and the skipped due ones, which count as sent. It returns the reminder count of
-// each it moved. The ones in remind not yet due are ride-alongs, moved only if a
+// each it moved. A wait whose mute has run out starts its ladder again here, from
+// slot, and the statement clears the mute. The ones in remind not yet due are ride-alongs, moved only if a
 // due one was reminded about or pinged, skipped or not. last_sent_at, which the
 // retinue's "Notified …" line dates from, is set only where a push is really
 // going: not for a skipped wait, and not with no device to send to.
@@ -796,7 +809,7 @@ func advanceWaits(
 	if len(waits) == 0 {
 		return nil
 	}
-	params := dbgen.AdvancePendingNotificationsParams{Pinged: pinged}
+	params := dbgen.AdvancePendingNotificationsParams{Pinged: pinged, Slot: slotTime(slot)}
 	if len(a.subs) > 0 {
 		params.SentAt = slotTime(slot)
 	}
@@ -804,9 +817,13 @@ func advanceWaits(
 	for _, row := range waits {
 		w := reminderWait{
 			sent:      int(row.Step),
-			waitStart: row.FirstWaitingAt.Time,
+			waitStart: ladderStart(row.LadderStartedAt, row.FirstWaitingAt),
 			usual:     usualHour(a.lastMoved, a.lastActive, slot),
 			zone:      a.zone,
+		}
+		fresh := ranOut(row, slot)
+		if fresh {
+			w.sent, w.waitStart = 0, slot
 		}
 		sent, nextDue := w.advance(slot)
 		counts[row.PlayerID] = sent
@@ -817,6 +834,9 @@ func advanceWaits(
 		params.FromSteps = append(params.FromSteps, int32(row.Step))
 		params.ToSteps = append(params.ToSteps, int32(sent))
 		params.DueAts = append(params.DueAts, slotTime(nextDue))
+		params.MutedUntils = append(params.MutedUntils, row.MutedUntil)
+		params.LadderStarts = append(params.LadderStarts, row.LadderStartedAt)
+		params.Fresh = append(params.Fresh, fresh)
 	}
 	moved, err := store.Q.AdvancePendingNotifications(ctx, params)
 	if err != nil {

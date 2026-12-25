@@ -104,6 +104,9 @@ func Mount(r chi.Router, cfg RouteConfig) {
 			// Body size cap. Scoped to this group (not the outer /api Route)
 			// so the WebSocket route above is unaffected.
 			r.Use(appMiddleware.BodyLimit)
+			// A move ends the mute its player had on that table (handler/move_ends_mute.go).
+			// Outside the outbox below, so the table hears the move without waiting for it.
+			r.Use(EndMuteOnMove(store))
 			// What a move says goes out as one message, once the move's work is done
 			// (hub/outbox.go, ADR-010). Outside the announcer below: the announcer sends
 			// after the route has returned, and the outbox must still be open then.

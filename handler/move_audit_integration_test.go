@@ -10,7 +10,7 @@ package handler
 // that, held by a test and not by a general check on the live server: there a wrong entry
 // could stick a game, here it only fails.
 //
-// Every write route of the deployed table is either in noGameRoutes, with why, or in
+// Every write route of the deployed table is either in noGameRoutes (move_routes.go), with why, or in
 // auditedMoves (move_audit_moves_integration_test.go). A route added without a class
 // fails TestMoveAudit_EveryRouteIsClassified. An audited move is one of three kinds:
 //
@@ -29,7 +29,13 @@ package handler
 //     not show that the move works, or that this seat may make it: many of these requests
 //     are stopped next by their missing body.
 //
-// Not covered: whose turn it is (a move from the wrong seat), the exact step within a
+// The same two lists decide what EndMuteOnMove takes for a move, so this file also
+// holds that each audited move looks up the caller's seat, by which it learns the
+// table that moved.
+//
+// Not covered: which seat a move looks up (a route that looked up another
+// account's, or the caller's at another table, passes), whose turn it is (a move
+// from the wrong seat), the exact step within a
 // phase, two moves at the same instant, a repeat of a move that already landed, the
 // /api/dev routes, account routes, and chat. A route that does two things by its body
 // needs an entry for each (`as`), and nothing here finds a third. Nor does anything here
@@ -45,6 +51,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -55,52 +62,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	dbgen "uneasy/db/gen"
+	appMiddleware "uneasy/middleware"
 	"uneasy/model"
 )
-
-// noGameRoutes are the write routes that change no game, each with why.
-var noGameRoutes = map[string]string{
-	"POST /api/accounts":                 "account: signs up",
-	"PATCH /api/accounts/me":             "account: a new name follows the player into their games, finished ones too",
-	"POST /api/sessions":                 "account: signs in",
-	"DELETE /api/sessions":               "account: signs out",
-	"POST /api/passkeys/signup/begin":    "account: passkey",
-	"POST /api/passkeys/signup/finish":   "account: passkey",
-	"POST /api/passkeys/login/begin":     "account: passkey",
-	"POST /api/passkeys/login/finish":    "account: passkey",
-	"POST /api/passkeys/register/begin":  "account: passkey",
-	"POST /api/passkeys/register/finish": "account: passkey",
-	"DELETE /api/passkeys/{id}":          "account: passkey",
-
-	"POST /api/push-subscriptions":   "device: push notifications",
-	"DELETE /api/push-subscriptions": "device: push notifications",
-
-	"POST /api/feedback":        "to the owner: feedback",
-	"POST /api/reset-requests":  "to the owner: a password reset request",
-	"POST /api/password-resets": "account: redeems a password reset",
-	"POST /api/render-crashes":  "to the owner: a crash report",
-
-	"POST /api/tables": "makes a table: there is no game yet",
-
-	"POST /api/tables/{id}/activity":                "the player's own marker: last active",
-	"POST /api/tables/{id}/reminder-mute":           "the player's own setting: reminders",
-	"PUT /api/tables/{id}/read-marker":              "the player's own marker: chat read",
-	"POST /api/tables/{id}/read-marker/rewind":      "the player's own marker: chat read",
-	"PUT /api/tables/{id}/seen/laws":                "the player's own marker: seen",
-	"PUT /api/tables/{id}/seen/rumors":              "the player's own marker: seen",
-	"PUT /api/tables/{id}/seen/rankings":            "the player's own marker: seen",
-	"PUT /api/tables/{id}/seen/tones":               "the player's own marker: seen",
-	"PUT /api/tables/{id}/seen/assets/{assetId}":    "the player's own marker: seen",
-	"PUT /api/tables/{id}/seen/retinues/{playerId}": "the player's own marker: seen",
-
-	"POST /api/tables/{id}/posts":            "chat, open in every phase",
-	"PATCH /api/tables/{id}/posts/{postID}":  "chat, open in every phase",
-	"DELETE /api/tables/{id}/posts/{postID}": "chat, open in every phase",
-
-	"POST /api/tables/{id}/prologue/place-set-asides": "retired: answers an old tab",
-	"POST /api/tables/{id}/prologue/committed-hearts": "retired: answers an old tab",
-	"POST /api/tables/{id}/prologue/done":             "retired: answers an old tab",
-}
 
 // leftover is something a game can be in the middle of: what a move's refusal rests on,
 // and what the exits from a phase must leave none of.
@@ -149,6 +113,9 @@ var (
 	// The route's other entry holds the phase it is open in.
 	noPhase = []model.GamePhase{}
 )
+
+// routeParam is a {name} of a chi pattern.
+var routeParam = regexp.MustCompile(`\{[^}]+\}`)
 
 // auditedMove is one write move and the phases the server takes it in.
 type auditedMove struct {
@@ -265,6 +232,15 @@ func TestMoveAudit_EveryRouteIsClassified(t *testing.T) {
 	for route, why := range noGameRoutes {
 		assert.Truef(t, served[route], "%s is in noGameRoutes but not served: a stale entry", route)
 		assert.NotEmptyf(t, why, "%s gives no reason", route)
+		// EndMuteOnMove reads a request's pattern, which must be spelled as the list is.
+		method, pattern, _ := strings.Cut(route, " ")
+		rctx := chi.NewRouteContext()
+		require.Truef(t, routes.Match(rctx, method, routeParam.ReplaceAllString(pattern, "1")), "%s", route)
+		assert.Equal(t, pattern, rctx.RoutePattern())
+	}
+	for route, why := range seatlessMoves {
+		assert.Truef(t, audited[route], "%s is in seatlessMoves but no audited move: a stale entry", route)
+		assert.NotEmptyf(t, why, "%s gives no reason", route)
 	}
 	for route := range served {
 		assert.Truef(t, audited[route] || noGameRoutes[route] != "",
@@ -327,7 +303,7 @@ func checkRefusals(t *testing.T, m auditedMove, gaps map[model.GamePhase]moveGap
 			before = auditSnapshot(t, a.h.pool)
 		}
 		mark := len(eventTypes(t, frames()))
-		code, body := sendMove(t, m, a)
+		code, body, _ := sendMove(t, m, a)
 		assert.Truef(t, code >= 400 && code < 500,
 			"%s: accepted in %s, outside its phases: %d %v", m.name(), phase, code, body)
 		if says != "" {
@@ -416,7 +392,11 @@ func checkRefusals(t *testing.T, m auditedMove, gaps map[model.GamePhase]moveGap
 func checkLands(t *testing.T, m auditedMove, a auditTry, phase model.GamePhase) {
 	t.Helper()
 	setPhase(t, a.h, phase)
-	code, body := sendMove(t, m, a)
+	code, body, seated := sendMove(t, m, a)
+	if _, seatless := seatlessMoves[m.route]; !seatless {
+		assert.Truef(t, seated, "%s looks up no seat for the caller (LoadPlayer or parseGamePlayerGame), "+
+			"so it would end no mute: use one, or name it in seatlessMoves", m.route)
+	}
 	if !m.gateOnly {
 		assert.Equalf(t, a.ok, code, "%s: the control did not succeed in %s: %v", m.name(), phase, body)
 		return
@@ -446,7 +426,7 @@ func checkGapStillOpen(t *testing.T, m auditedMove, g moveGap) {
 		a.really(g.phase)
 	}
 	before := auditSnapshot(t, a.h.pool)
-	code, body := sendMove(t, m, a)
+	code, body, _ := sendMove(t, m, a)
 	assert.Equalf(t, g.answers, code,
 		"%s in %s no longer answers %d: if the server refuses it now, take its entry out of knownMoveGaps: %v",
 		g.move, g.phase, g.answers, body)
@@ -479,7 +459,9 @@ func setPhase(t *testing.T, h *planLifecycle, phase model.GamePhase) {
 	}))
 }
 
-func sendMove(t *testing.T, m auditedMove, a auditTry) (int, map[string]any) {
+// sendMove sends a move, and reports whether it looked up the caller's seat. The
+// holder is the test's own: EndMuteOnMove fills the one a request already carries.
+func sendMove(t *testing.T, m auditedMove, a auditTry) (code int, out map[string]any, seated bool) {
 	t.Helper()
 	method, _, _ := strings.Cut(m.route, " ")
 	requireMounted(t, a.h.router, method, a.path)
@@ -494,16 +476,19 @@ func sendMove(t *testing.T, m auditedMove, a auditTry) (int, map[string]any) {
 	if a.body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	ctx, holder := appMiddleware.WithSeatHolder(req.Context())
+	req = req.WithContext(ctx)
 	rec := httptest.NewRecorder()
 	// Not serveGuarded: whether a landed move wrote its log line is for each route's own
 	// tests, and a join adds its assets under a line that check doesn't count. What must
 	// not change here is compared table by table.
 	a.h.router.ServeHTTP(rec, req)
-	out := map[string]any{}
+	out = map[string]any{}
 	if rec.Body.Len() > 0 {
 		_ = json.Unmarshal(rec.Body.Bytes(), &out)
 	}
-	return rec.Code, out
+	_, seated = holder.Seat()
+	return rec.Code, out, seated
 }
 
 // auditSnapshot is every row of every table, as text, so two can be compared and the

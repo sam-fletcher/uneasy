@@ -108,6 +108,7 @@
 	import PublicRecord from '#lib/components/PublicRecord.svelte';
 	import TableTitleBar from '#lib/components/table/TableTitleBar.svelte';
 	import PlayerRow from '#lib/components/table/PlayerRow.svelte';
+	import { createMuteMarks } from '#lib/muteMarks.js';
 	import ShellColumn from '#lib/components/table/ShellColumn.svelte';
 	import PaneName from '#lib/components/table/PaneName.svelte';
 	import PaneTabs from '#lib/components/table/PaneTabs.svelte';
@@ -498,6 +499,14 @@
 		if (ws.some((w) => w.kind === 'everyone')) return new Set(players.map((p) => p.id));
 		return new Set(ws.flatMap((w) => (w.kind === 'player' ? [w.playerID] : [])));
 	});
+	// Who has muted the table. It comes with a full load only, so a player who
+	// stops being waited on has their mark dropped here (lib/muteMarks.ts).
+	const muteMarks = createMuteMarks();
+	$effect(() => {
+		const ids = waitingPlayerIDs;
+		untrack(() => (playerActivity = muteMarks.waiting(ids, playerActivity)));
+	});
+	const mutedPlayerIDs = $derived(new Set(playerActivity.filter((a) => a.reminder_muted).map((a) => a.player_id)));
 	const tonesLocked = $derived(
 		game != null && (game.phase === 'main_event' || game.phase === 'shake_up' || game.phase === 'ended'),
 	);
@@ -1356,6 +1365,7 @@
 			const landAssets = startListRead(wsCtx, 'assets');
 			const landSecrets = startListRead(wsCtx, 'secrets');
 			const landEditable = startEditableRead(wsCtx);
+			const activitySent = muteMarks.loadSent();
 			const [data, assetData, secretData] = await Promise.all([
 				getGameState(gameID),
 				listAssets(gameID),
@@ -1420,7 +1430,7 @@
 			// Assign-only: the payload is best-effort server-side, and a resync
 			// that lost the one query shouldn't blank a header line that was
 			// already correct.
-			if (data.player_activity) playerActivity = data.player_activity;
+			if (data.player_activity) playerActivity = muteMarks.settle(data.player_activity, activitySent);
 			// A phase with no row state (the endgame, a row not begun) answers "none": an older resync that is
 			// still waiting must not write its row state over that.
 			if (!(data.game.phase === 'main_event' && data.game.current_row > 0)) resyncOrder.landNoRow(ticket);
@@ -1845,6 +1855,7 @@
 		{players}
 		{currentPlayerID}
 		{waitingPlayerIDs}
+		{mutedPlayerIDs}
 		{atRiskByPlayer}
 		{newByPlayer}
 		settled={tableSettled}

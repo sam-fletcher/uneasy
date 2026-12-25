@@ -334,10 +334,10 @@ func loadGames(
 // against the cut-off itself. The other fields are sent as they are for an
 // archived table too; the profile page is what stops drawing them as a turn.
 //
-// reminder_muted and reminder_exhausted are the two reasons a table this player
-// owes a move to might still be sending them nothing — they silenced this wait
-// from the card's bell, or its last reminder has gone. Both are per-wait,
-// so both clear themselves once the table moves past this player.
+// reminder_muted_until and reminder_exhausted are the two reasons a table this
+// player owes a move to might still be sending them nothing: they muted it from
+// the row's bell (the mute's end, null when none is running; handler/mute.go),
+// or the wait's last reminder has gone.
 func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acct, ok := requireAccount(w, r)
@@ -386,10 +386,9 @@ func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 			unreadByPlayer[u.ViewerID] = u.UnreadCount
 		}
 
-		// Why each table is (or isn't) quiet, for the per-table bells. One row
-		// per pending reminder across all of this account's seats, so tables
-		// with no wait pending simply have no entry — which is the same thing
-		// the bell's visibility rule already keys on.
+		// Which tables have had their last reminder, for the per-table bells. One
+		// row per pending reminder across all of this account's seats, so tables
+		// with no wait pending simply have no entry. The mutes came with the seats.
 		reminderRows, err := s.Q.ListReminderStateByAccount(r.Context(), dbgen.ListReminderStateByAccountParams{
 			AccountID: acct.ID,
 			Steps:     reminderSteps,
@@ -413,6 +412,7 @@ func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 			return
 		}
 
+		now := time.Now()
 		out := make([]map[string]any, 0, len(rows))
 		for _, row := range rows {
 			roster := rosterByGame[row.GameID]
@@ -440,8 +440,8 @@ func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 			// mid-request.
 			unread := unreadByPlayer[row.ID]
 			// No pending row means no reminder is scheduled for this table, so
-			// neither flag can be true: nothing to silence and nothing that
-			// could have been given up on.
+			// nothing could have been given up on. The mute is the seat's, and
+			// needs no row.
 			reminder := reminderByPlayer[row.ID]
 			entry := map[string]any{
 				"game_id":               row.GameID,
@@ -453,7 +453,7 @@ func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 				"players":               players,
 				"waiting_on_player_ids": waitingOn,
 				"unread_count":          unread,
-				"reminder_muted":        reminder.Muted,
+				"reminder_muted_until":  runningMute(row.MutedUntil, now),
 				"reminder_exhausted":    reminder.Exhausted,
 				"archived":              archivedByID[row.GameID],
 			}

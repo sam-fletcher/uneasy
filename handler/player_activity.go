@@ -111,18 +111,22 @@ func timePtr(ts pgtype.Timestamptz) *time.Time {
 }
 
 // buildPlayerActivity converts ListPlayerActivityByGame rows into the served
-// shape. Split out from its caller so the verdict logic is unit-testable
-// without a database (mirrors formatDiscordMessage / composePush).
-func buildPlayerActivity(rows []dbgen.ListPlayerActivityByGameRow) []model.PlayerActivity {
+// shape, as they stand at now. Split out from its caller so the verdict logic is
+// unit-testable without a database (mirrors formatDiscordMessage / composePush).
+//
+// The table is told that a seat is muted. The mute's end reaches it only as
+// reminder_due_at, after quiet hours, and only for a seat with a wait's row
+// (reminderDueAt).
+func buildPlayerActivity(rows []dbgen.ListPlayerActivityByGameRow, now time.Time) []model.PlayerActivity {
 	out := make([]model.PlayerActivity, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, model.PlayerActivity{
 			PlayerID:      row.PlayerID,
 			LastActiveAt:  timePtr(row.LastActiveAt),
-			Reminder:      reminderState(row),
-			ReminderMuted: reminderMutedAfterPush(row),
-			ReminderDueAt: reminderDueAt(row),
-			LastSentAt:    reminderSentAt(row),
+			Reminder:      reminderState(row, now),
+			ReminderMuted: muteRunning(row.MutedUntil, now),
+			ReminderDueAt: reminderDueAt(row, now),
+			LastSentAt:    reminderSentAt(row, now),
 		})
 	}
 	return out
@@ -137,37 +141,38 @@ func buildPlayerActivity(rows []dbgen.ListPlayerActivityByGameRow) []model.Playe
 //     with a perfectly good timer and nothing to send to is the silent
 //     failure, and saying "reminder due in 6h" would be the exact false
 //     promise this type is documented not to make.
+//   - A muted seat is next (owner, 2026-12-25: "Reminders muted · next reminder
+//     in ~3d", or after a push "Notified 8h ago · muted, …"): reminded if a push
+//     has gone about this wait, else muted. It outranks exhausted, since the
+//     reminders start again when the mute ends.
 //   - Exhausted outranks the two below because all three are read off the same
 //     row. A wait past its last reminder keeps its row (and a due_at now in the
 //     past) but is never selected again, so trusting due_at here would announce
-//     a ping that is never coming.
+//     a ping that is never coming. A wait whose mute has run out, and that the
+//     check has yet to claim, has its ladder ahead of it again.
 //   - Reminded needs a send time: a step that came due with no device to send
 //     to counted, but nothing went. The time is of any push that went about the
 //     table, a ping at step 0 included (owner, 2026-12-20), so it no longer needs
-//     a step. A muted wait that has had a push is reminded too, with
-//     reminderMutedAfterPush set.
-//   - Muted is the verdict for a muted wait with nothing sent yet, which would
-//     otherwise be scheduled (owner, 2026-12-24: "Reminders muted", in place of
-//     "Reminder due in ~40m", which never came). A muted wait always has a timer,
-//     since its row's due_at is NOT NULL, so it is never ready. Off, no device,
-//     exhausted and reminded all come first: each is true with or without the
-//     mute, and tells the table more.
-func reminderState(row dbgen.ListPlayerActivityByGameRow) model.ReminderState {
+//     a step.
+func reminderState(row dbgen.ListPlayerActivityByGameRow, now time.Time) model.ReminderState {
 	step := 0
-	if row.ReminderStep != nil {
+	if row.ReminderStep != nil && !rowMuteRanOut(row, now) {
 		step = int(*row.ReminderStep)
 	}
+	muted := muteRunning(row.MutedUntil, now)
 	switch {
 	case !row.NotificationsOn:
 		return model.ReminderOff
 	case !row.HasPushDevice:
 		return model.ReminderNoDevice
+	case muted && row.ReminderSentAt.Valid:
+		return model.ReminderReminded
+	case muted:
+		return model.ReminderMuted
 	case step >= reminderSteps:
 		return model.ReminderExhausted
 	case row.ReminderSentAt.Valid:
 		return model.ReminderReminded
-	case row.ReminderMuted:
-		return model.ReminderMuted
 	case row.ReminderDueAt.Valid:
 		return model.ReminderScheduled
 	default:
@@ -175,35 +180,45 @@ func reminderState(row dbgen.ListPlayerActivityByGameRow) model.ReminderState {
 	}
 }
 
-// reminderMutedAfterPush is whether a reminded wait is muted, so its line says
-// so after the last notification. Only a reminded wait carries the flag: a muted
-// wait with nothing sent is the ReminderMuted state itself.
-func reminderMutedAfterPush(row dbgen.ListPlayerActivityByGameRow) bool {
-	return row.ReminderMuted && reminderState(row) == model.ReminderReminded
+// rowMuteRanOut is muteRanOut for a seat of the roster.
+func rowMuteRanOut(row dbgen.ListPlayerActivityByGameRow, now time.Time) bool {
+	return muteRanOut(row.MutedUntil, row.LadderStartedAt, row.FirstWaitingAt, now)
 }
 
 // reminderDueAt is the time the next push about this wait will really go, for
-// the two states with one coming: scheduled, and reminded with a reminder still
-// queued (owner, 2026-12-20: the line shows both). It is nil otherwise, so the
-// client never has to decide whether a due time it can see is meaningful. A
-// muted wait never gets one, since no reminder will go to it (owner, 2026-12-24),
-// and an exhausted wait keeps a stale due_at that nothing will ever send. One
-// that falls in the player's night waits for their morning.
-func reminderDueAt(row dbgen.ListPlayerActivityByGameRow) *time.Time {
-	state := reminderState(row)
-	pending := state == model.ReminderScheduled ||
-		(state == model.ReminderReminded && !row.ReminderMuted)
-	if !pending {
+// the states with one coming: scheduled, reminded with a reminder still queued
+// (owner, 2026-12-20: the line shows both), and muted. It is nil otherwise, so
+// the client never has to decide whether a due time it can see is meaningful. A
+// muted seat's next reminder goes when its mute ends (owner, 2026-12-25), and an
+// exhausted wait keeps a stale due_at that nothing will ever send. One that
+// falls in the player's night waits for their morning.
+//
+// A seat with no wait's row has no due time, muted or not: the date of a mute is
+// the player's own, and the table is told it only for a wait it is waiting out.
+// So a wait the check has not seen yet reads muted with no time until it has, and
+// a wait that has ended keeps its time until the check drops the row.
+func reminderDueAt(row dbgen.ListPlayerActivityByGameRow, now time.Time) *time.Time {
+	switch reminderState(row, now) {
+	case model.ReminderScheduled, model.ReminderReminded, model.ReminderMuted:
+	case model.ReminderReady, model.ReminderNoDevice, model.ReminderOff, model.ReminderExhausted:
 		return nil
 	}
-	due := afterQuietHours(row.ReminderDueAt.Time, loadZone(row.TimeZone))
+	// due_at is NOT NULL on a wait's row, so a NULL here is no row.
+	if !row.ReminderDueAt.Valid {
+		return nil
+	}
+	at := row.ReminderDueAt
+	if muteRunning(row.MutedUntil, now) || rowMuteRanOut(row, now) {
+		at = row.MutedUntil
+	}
+	due := afterQuietHours(at.Time, loadZone(row.TimeZone))
 	return &due
 }
 
 // reminderSentAt is when the last push went, for the two states that say so.
 // A muted wait still reports it: the line still dates the last notification.
-func reminderSentAt(row dbgen.ListPlayerActivityByGameRow) *time.Time {
-	if state := reminderState(row); state != model.ReminderReminded && state != model.ReminderExhausted {
+func reminderSentAt(row dbgen.ListPlayerActivityByGameRow, now time.Time) *time.Time {
+	if state := reminderState(row, now); state != model.ReminderReminded && state != model.ReminderExhausted {
 		return nil
 	}
 	return timePtr(row.ReminderSentAt)

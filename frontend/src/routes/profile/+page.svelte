@@ -15,6 +15,7 @@
 		joinTable,
 		sendKeyIsSpent,
 		setReminderMute,
+		type MuteChange,
 		listPasskeys,
 		deletePasskey,
 		type Account,
@@ -25,6 +26,10 @@
 	import { groupTables, yourMoveCount } from '#lib/tableGroups.js';
 	import { setBadge } from '#lib/appBadge.js';
 	import { tableBell } from '#lib/tableBell.js';
+	import { createMuteWrites, withMute } from '#lib/muteWrites.js';
+	import { mutedTitle } from '#lib/muteWords.js';
+	import { tableTitle } from '#lib/tableTitle.js';
+	import MuteSheet from '#lib/components/profile/MuteSheet.svelte';
 	import { joinCodeFrom } from '#lib/joinLink.js';
 	import { newRequestID } from '#lib/savedText.svelte.js';
 	import TableRow from '#lib/components/profile/TableRow.svelte';
@@ -122,35 +127,40 @@
 	// keeps the server's most-recently-joined-first order (lib/tableGroups.ts).
 	const groups = $derived(groupTables(tables));
 
-	// Tables whose bell is mid-request, so a double tap can't fire twice.
+	// ── The bell's sheet ─────────────────────────────────────────────────────
+	// One sheet for the page, over whichever table's bell was tapped
+	// (lib/muteWrites.ts has the write path).
+	let sheetGameID = $state<number | null>(null);
+	const sheetTable = $derived(tables.find((t) => t.game_id === sheetGameID) ?? null);
+	const sheetBell = $derived(sheetTable ? tableBell(sheetTable) : null);
+	// Tables with a write out, whose sheet's buttons are off.
 	let mutingGames = $state<number[]>([]);
+	const muteWrites = createMuteWrites(setReminderMute, (gameIDs) => (mutingGames = gameIDs));
 
-	// The bell silences the wait this table is currently blocking (per-wait, not
-	// per-table — see migration 056), so there is no separate un-mute state to
-	// keep anywhere: the server clears it when the table moves on.
-	//
-	// Optimistic, then corrected from the response rather than assumed: with no
-	// reminder pending the server keeps no quiet and says so, and the row has
-	// to show what is true, not what was asked for.
-	async function toggleMute(t: MyTable, setMutedTo: boolean) {
-		if (mutingGames.includes(t.game_id)) return;
-		clearAction(muteKey(t.game_id));
-		mutingGames = [...mutingGames, t.game_id];
-		const previous = t.reminder_muted;
-		applyMuted(t.game_id, setMutedTo);
-		try {
-			const res = await setReminderMute(t.game_id, setMutedTo);
-			applyMuted(t.game_id, res.muted);
-		} catch (e) {
-			applyMuted(t.game_id, previous);
-			failAction(muteKey(t.game_id), e instanceof Error ? e.message : 'Could not change reminders for that table.');
-		} finally {
-			mutingGames = mutingGames.filter((id) => id !== t.game_id);
-		}
+	// The small print (DECISIONS, "Quieter reminders"; the 30 days are
+	// Notifications, "Dead tables").
+	const MUTE_NOTES = [
+		'When it ends, your reminders start again. Making your move ends it early.',
+		'A table with no moves or chat for 30 days is archived.',
+	];
+
+	// Shutting the sheet drops its error, as cancelling a form does.
+	function closeMuteSheet() {
+		if (sheetGameID !== null) clearAction(muteKey(sheetGameID));
+		sheetGameID = null;
 	}
 
-	function applyMuted(gameID: number, muted: boolean) {
-		tables = tables.map((t) => (t.game_id === gameID ? { ...t, reminder_muted: muted } : t));
+	async function changeMute(gameID: number, change: MuteChange) {
+		clearAction(muteKey(gameID));
+		try {
+			const answer = await muteWrites.write(gameID, change);
+			if (!answer) return;
+			tables = tables.map((t) => (t.game_id === gameID ? withMute(t, answer.until) : t));
+			if (sheetGameID === gameID) sheetGameID = null;
+		} catch (e) {
+			// In the sheet while it is open, else on the table's row.
+			failAction(muteKey(gameID), e instanceof Error ? e.message : 'Could not change reminders for that table.');
+		}
 	}
 
 	// ── Notifications ────────────────────────────────────────────────────────
@@ -184,6 +194,19 @@
 		seededDrafts = { username: acct.username, email: acct.email ?? '' };
 	}
 
+	/** Takes a read of the tables, sent at `sent` (lib/muteWrites.ts). */
+	function showTables(read: MyTable[], sent: number) {
+		tables = muteWrites.settle(read, sent);
+		// A reminder error and the sheet belong to a bell you can press: once a table has none
+		// (no bell, or the reminders have ended), so have they. A sheet left chosen would open
+		// by itself when the bell came back.
+		for (const t of tables) {
+			if (tableBell(t)?.word) continue;
+			clearAction(muteKey(t.game_id));
+			if (sheetGameID === t.game_id) sheetGameID = null;
+		}
+	}
+
 	async function load() {
 		// Paint the tables we last saw before touching the network; the fetch
 		// below runs regardless and replaces them. Only on the first load —
@@ -207,6 +230,7 @@
 			// listMyTables 401s for a signed-out visitor exactly as getMe returns
 			// null, so the redirect below still fires; its rejection is caught
 			// here and discarded, because the getMe result is what decides.
+			const sent = muteWrites.readSent();
 			const tablesPromise = withTimeout(listMyTables()).catch(() => null);
 			// Beside the tables, not before them: the passkey row sits at the
 			// foot of the page and nothing above it waits on this.
@@ -219,8 +243,8 @@
 			applyAccount(acct);
 			const res = await tablesPromise;
 			if (!res) throw new Error('Could not load your tables.');
-			tables = res.tables;
-			writeProfileSnapshot({ account: acct, tables: res.tables });
+			showTables(res.tables, sent);
+			writeProfileSnapshot({ account: acct, tables });
 			loadError = '';
 			// Only from the fetched list: the cached one painted above may be old.
 			void setBadge(yourMoveCount(res.tables));
@@ -349,14 +373,13 @@
 		lastRefreshAt = now;
 		refreshing = true;
 		try {
+			const sent = muteWrites.readSent();
 			const res = await withTimeout(listMyTables());
-			tables = res.tables;
+			showTables(res.tables, sent);
 			// This read worked, so the load's error is over. It may have been about the account
 			// rather than the tables (a cached page, the account read fails, then this one comes):
 			// that clears too.
 			loadError = '';
-			// A reminder error is about one wait: once a table's bell has gone, so has it.
-			for (const t of res.tables) if (!tableBell(t)) clearAction(muteKey(t.game_id));
 		} catch {
 			// Leave the rows showing what they already had — a failed
 			// background refresh shouldn't replace a working page with an
@@ -554,9 +577,8 @@
 							{#each group.tables as t (t.game_id)}
 								<TableRow
 									table={t}
-									mutePending={mutingGames.includes(t.game_id)}
-									muteError={actionErrors[muteKey(t.game_id)]}
-									onMute={toggleMute}
+									muteError={sheetGameID === t.game_id ? undefined : actionErrors[muteKey(t.game_id)]}
+									onBell={(table) => (sheetGameID = table.game_id)}
 								/>
 							{/each}
 						</ul>
@@ -813,6 +835,21 @@
 			<button class="action-btn secondary" data-action="logout" onclick={doLogout}>Log out</button>
 		</div>
 	</div>
+
+	<MuteSheet
+		open={sheetBell !== null && sheetBell.word !== null}
+		onClose={closeMuteSheet}
+		title={sheetBell?.word === 'Muted' && sheetTable?.reminder_muted_until
+			? mutedTitle(sheetTable.reminder_muted_until)
+			: 'Mute reminders'}
+		sentence={sheetTable ? `${tableTitle(sheetTable)}. It stays your move, and pings still reach you.` : ''}
+		notes={MUTE_NOTES}
+		muted={sheetBell?.word === 'Muted'}
+		pending={sheetGameID !== null && mutingGames.includes(sheetGameID)}
+		error={sheetGameID !== null ? actionErrors[muteKey(sheetGameID)] : undefined}
+		onPick={(days) => sheetGameID !== null && void changeMute(sheetGameID, { days })}
+		onUnmute={() => sheetGameID !== null && void changeMute(sheetGameID, { unmute: true })}
+	/>
 
 	<RetinueSheet open={feedbackOpen} onClose={() => (feedbackOpen = false)}>
 		<div class="feedback-sheet">

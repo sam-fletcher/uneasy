@@ -25,7 +25,7 @@ function table(id: number): MyTable {
 		players: [{ id: 10, display_name: 'ash', token_color: null, seat_order: 1, online: false }],
 		waiting_on_player_ids: [10],
 		unread_count: 0,
-		reminder_muted: false,
+		reminder_muted_until: null,
 		reminder_exhausted: false,
 		archived: true,
 	};

@@ -30,19 +30,17 @@ const (
 	// or a chat ping, which can come before any reminder), and more reminders are
 	// still to come. LastSentAt carries when the last push of either kind went;
 	// ReminderDueAt, when set, when the next reminder goes (owner, 2026-12-20).
-	// A muted reminded wait is never reminded, so it carries no ReminderDueAt, and
-	// its PlayerActivity.ReminderMuted is set so the line can say so.
+	// A muted one carries PlayerActivity.ReminderMuted, so the line can say so,
+	// and its ReminderDueAt is when the mute ends.
 	ReminderReminded ReminderState = "reminded"
 
-	// ReminderMuted — the player muted this wait's reminders before any push went
-	// about it. Such a wait would otherwise be scheduled, so the line says
-	// "Reminders muted" (owner, 2026-12-24: the table sees the player chose this,
-	// not that they missed their notifications). It is never ready: a muted wait
-	// is a pending_notifications row, and that row's due_at is NOT NULL. It is
-	// plain, never a warning, and it carries no ReminderDueAt: no reminder will go. A tab on an older build
-	// draws nothing for a state it doesn't know, so it promises nothing either.
-	// Off, no device and exhausted still win over the mute: each is true with or
-	// without it, and tells the table more.
+	// ReminderMuted — the player muted this table's reminders and no push has
+	// gone about this wait. The line says "Reminders muted" and when the next
+	// reminder goes (owner, 2026-12-24 and 2026-12-25: the table sees the player
+	// chose this, not that they missed their notifications). It is plain, never a
+	// warning. Off and no device still win over the mute, each being true with or
+	// without it; the mute wins over exhausted, whose reminders start again when
+	// it ends.
 	ReminderMuted ReminderState = "muted"
 
 	// ReminderReady — the account has notifications on and at least one
@@ -87,14 +85,17 @@ type PlayerActivity struct {
 	LastActiveAt *time.Time `json:"last_active_at"`
 
 	Reminder ReminderState `json:"reminder"`
-	// ReminderMuted is set for a muted wait that has had a push (ReminderReminded),
-	// so the line can say the reminders are muted after the last notification.
-	// A muted wait with nothing sent is ReminderMuted as the state instead.
+	// ReminderMuted is set whenever the seat is muted, whatever the state: the
+	// player row marks it on their chip, and a reminded wait's line says so. A
+	// muted wait with nothing sent is also ReminderMuted as the state. For a seat
+	// with a wait's row, ReminderDueAt is the mute's end after quiet hours; no
+	// other field gives the end.
 	ReminderMuted bool `json:"reminder_muted"`
-	// ReminderDueAt is set for ReminderScheduled (when the reminder goes) and for
-	// ReminderReminded with a reminder still queued (when the next one goes). It
-	// is already moved past the player's quiet hours, and nil for every other state.
-	// A muted wait never has one: its reminders are never sent (owner, 2026-12-24).
+	// ReminderDueAt is set for ReminderScheduled (when the reminder goes), for
+	// ReminderReminded with a reminder still queued (when the next one goes) and
+	// for a muted wait (when the mute ends and they start again; owner,
+	// 2026-12-25). It is already moved past the player's quiet hours. It is nil
+	// for every other state, and for a muted seat with no wait's row.
 	ReminderDueAt *time.Time `json:"reminder_due_at"`
 	// LastSentAt is when the last push for this wait went. Set for
 	// ReminderReminded, and for ReminderExhausted when it is known (a wait

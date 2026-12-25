@@ -27,7 +27,8 @@
   the code to invite someone, which you do from the table itself.
 
   Two focusable things, in reading order: open the table, then (when this
-  table is waiting on you) the reminder bell. A <button> cannot sit inside an
+  table is waiting on you) the reminder bell, which says "Mute" or "Muted"
+  under its glyph and opens the mute sheet. A <button> cannot sit inside an
   <a>, so the row is a positioned box and the two are siblings; the link
   stretches over the whole row through ::after so the full row stays one
   tap target, and the bell sits above that overlay on its own layer. The
@@ -49,15 +50,14 @@
 
 	interface Props {
 		table: MyTable;
-		/** This table's bell request is in flight, so a second tap can't fire. */
-		mutePending?: boolean;
-		/** The last bell request for this table failed; drawn at the top of this row, above its title and bell (docs/style/errors.md). */
+		/** The last mute or Unmute for this table failed and its sheet is shut; drawn at the top of
+		 *  this row, above its title and bell (docs/style/errors.md). */
 		muteError?: string;
-		/** Ask the server to silence (true) or un-silence (false) this wait. */
-		onMute?: (table: MyTable, setMutedTo: boolean) => void;
+		/** The bell was tapped: open this table's mute sheet. */
+		onBell?: (table: MyTable) => void;
 	}
 
-	const { table: t, mutePending = false, muteError, onMute }: Props = $props();
+	const { table: t, muteError, onBell }: Props = $props();
 
 	const over = $derived(isOver(t));
 	const bell = $derived(tableBell(t));
@@ -111,24 +111,25 @@
 		</span>
 	</a>
 	{#if bell}
-		{#if bell.setMutedTo === null}
+		{#if bell.word === null}
 			<!-- Reminders stopped on their own, so this is a status, not a
-			     control: a button here would offer to silence something
-			     already silent. -->
+			     control: a button here would offer to mute something already
+			     silent. -->
 			<span class="bell bell-static" role="img" title={bell.title} aria-label={bell.label}>
 				<BellGlyph size={20} struck={bell.struck} />
 			</span>
 		{:else}
 			<button
 				class="bell"
+				class:muted={bell.struck}
 				type="button"
-				aria-pressed={bell.struck}
+				aria-haspopup="dialog"
 				title={bell.title}
 				aria-label={bell.label}
-				disabled={mutePending}
-				onclick={() => onMute?.(t, bell.setMutedTo as boolean)}
+				onclick={() => onBell?.(t)}
 			>
 				<BellGlyph size={20} struck={bell.struck} />
+				<span class="bell-word">{bell.word}</span>
 			</button>
 		{/if}
 	{/if}
@@ -242,18 +243,19 @@
 		white-space: nowrap;
 	}
 
-	/* 44px of tap target around a 20px glyph, the house minimum; the weight
-	   comes from the glyph, not the hit area. Above the link's overlay, so a tap
-	   on it never also opens the table. */
+	/* At least 44px each way, the house minimum, with the word under the 20px
+	   glyph: a bare icon was missed (DECISIONS, "Quieter reminders"). Above the
+	   link's overlay, so a tap on it never also opens the table. */
 	.bell {
 		position: relative;
 		z-index: 1;
 		flex: none;
 		display: flex;
+		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		width: var(--size-tap);
-		height: var(--size-tap);
+		min-width: var(--size-tap);
+		min-height: var(--size-tap);
 		padding: 0;
 		border: none;
 		border-radius: var(--radius-control);
@@ -263,6 +265,10 @@
 		   Not gold either: gold on this row already means you (the clock). */
 		color: var(--color-text);
 	}
+	.bell-word {
+		font-size: var(--text-label);
+		line-height: 1.2;
+	}
 	button.bell {
 		cursor: pointer;
 	}
@@ -270,20 +276,12 @@
 		outline: 2px solid var(--color-you);
 		outline-offset: -2px;
 	}
-	button.bell:disabled {
-		opacity: 0.5;
-		cursor: default;
-	}
-	/* The two struck states are told apart by colour, and colour alone has to do
-	   it: the other difference is the title attribute, which a touch device
-	   never shows. Which register each takes follows agency, not severity:
-	     * silenced by the player is their own undoable choice with nothing
-	       wrong about it, so it takes the quiet secondary text;
-	     * given up on is the system's doing and the genuinely new information
-	       (nobody is being nudged here any more), so it takes the warning
-	       orange, as the Retinue's reminder line does.
-	   Not red: that is spoken for by errors and things at risk. */
-	button.bell[aria-pressed='true'] {
+	/* Muted is the player's own choice with nothing wrong about it, so it takes
+	   the quiet secondary text. Given up on is the system's doing and the news
+	   that nobody is being reminded here, so it takes the warning orange, as the
+	   Retinue's reminder line does. Not red: that is for errors and things at
+	   risk. */
+	button.bell.muted {
 		color: var(--color-text-secondary);
 	}
 	.bell-static {
