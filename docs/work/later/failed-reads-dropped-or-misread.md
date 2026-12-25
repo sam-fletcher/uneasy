@@ -37,8 +37,6 @@ whose chooser is not its preparer.
 
 ## 3. A player is refused as though it were their mistake
 
-- `canEditLaw` and `canEditRumor` ([laws_rumors.go](../../../handler/laws_rumors.go)): an unreadable origin plan
-  reads as "not the preparer", a 403. Return the error to `respondLookup`; each has one caller.
 - Validators that return only a message (`clValidateMeetingPeer`, `miValidateOtherPlayer`,
   `validateExchangeCourtiersPlan`, and `ValidatePreparation` in
   [plan_contract.go](../../../handler/plan_contract.go)): a failed read says "not found", a 400 or 422.
