@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import {
 	ALLOWED_CONSOLE_ERRORS,
+	GENERIC_LINES,
 	isAllowedConsoleError,
 	type AllowedConsoleError,
 } from '../../tests/e2e/allowedConsoleErrors';
@@ -122,6 +123,8 @@ describe('e2e specs get `test` from the fixtures module', () => {
 		expect(src).toMatch(/context\.on\('weberror'/);
 		expect(src).toMatch(/msg\.type\(\) === 'error'/);
 		expect(src).toMatch(/isAllowedConsoleError\(/);
+		expect(src).toMatch(/declared\.claim\(/);
+		expect(src).toMatch(/declared\.unmet\(\)/);
 	});
 });
 
@@ -140,7 +143,7 @@ describe('the console.error allow-list', () => {
 	it('stays short: a long list means the harness should change instead', () => {
 		expect(
 			ALLOWED_CONSOLE_ERRORS.length,
-			`more than ${MAX_ENTRIES} allowed console errors: fix what logs them, or change the harness (as deleteGame does for a deleted table) instead of adding another`,
+			`more than ${MAX_ENTRIES} allowed console errors: a spec that fakes a failure calls expectFailedRequest (tests/e2e/fixtures.ts) instead of adding an entry; otherwise fix what logs it`,
 		).toBeLessThanOrEqual(MAX_ENTRIES);
 	});
 
@@ -181,22 +184,9 @@ describe('the console.error allow-list', () => {
 	});
 
 	it('keeps every pattern narrow: none matches a generic line, however it is scoped', () => {
-		// What a catch-all would catch. Each entry names one URL or one message, so none of
-		// these (a bare failed fetch, a script error, a 4xx or 5xx on some other route) matches.
-		const URL_LINE = (status: string, path: string) =>
-			`Failed to load resource: the server responded with a status of ${status} @ http://localhost:1${path}`;
-		const GENERIC = [
-			'',
-			'some unrelated console error',
-			'Failed to fetch',
-			"TypeError: Cannot read properties of undefined (reading 'id')",
-			'Failed to load resource: net::ERR_FAILED',
-			URL_LINE('500 (Internal Server Error)', '/api/anything'),
-			URL_LINE('403 (Forbidden)', '/api/tables/1/laws'),
-			URL_LINE('404 (Not Found)', '/api/plans/1'),
-			URL_LINE('400 (Bad Request)', '/api/plans/1'),
-		];
-		const wide = ALLOWED_CONSOLE_ERRORS.filter((a) => GENERIC.some((line) => a.match.test(line)));
+		// Each entry names one URL or one message, so none of the generic lines (a bare failed
+		// fetch, a script error, a 4xx or 5xx on some other route) matches it.
+		const wide = ALLOWED_CONSOLE_ERRORS.filter((a) => GENERIC_LINES.some((line) => a.match.test(line)));
 		expect(wide.map((a) => String(a.match))).toEqual([]);
 	});
 

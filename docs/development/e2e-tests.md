@@ -53,15 +53,38 @@ fails the test, naming the page and the stack, for any of three things:
   to log through `logBoundaryError`, so a new one can't go unheard.
 - **An exception nothing caught** (an event handler, an `$effect`, a promise
   nobody awaited). Always a failure; there is no allow-list for it.
-- **A `console.error` that is not on the allow-list.** Chrome logs one for every
-  4xx/5xx a page's own fetch gets, so the few specs that fake a server failure or
-  cut the socket on purpose are named in
-  [`allowedConsoleErrors.ts`](../../frontend/tests/e2e/allowedConsoleErrors.ts),
-  each with its spec, a pattern for the line and a reason. When a test fails on
-  one you didn't expect, look at what logged it first. Add an entry only if the
-  app is meant to log it, and keep it narrow: `make check-fast` fails when the
-  list passes ten, names a spec that is gone, or points at a finished tracker
-  item.
+- **A `console.error` nothing accounts for.** Chrome logs one for every
+  4xx/5xx a page's own fetch gets, so look at what logged it first.
+
+**A spec that fakes a failed request declares it**, just before causing it:
+
+```ts
+import { test, expectFailedRequest } from './fixtures';
+
+expectFailedRequest({ status: 409, path: /\/api\/accounts\/me$/ });
+await save.click(); // the request the route answers with a 409
+```
+
+It covers only Chrome's "Failed to load resource" line, for that status and that
+path, in that test, `times` times (default 1). `status: 'aborted'` is for
+`route.abort()`. Never a boundary line, an uncaught exception or a
+`console.error` the app wrote. A declared failure that never comes fails the
+test, even after `deleteGame`. The path is matched against the URL's path alone
+and must name one route: `/api/` to `$`, with only literal text, `\d+` for an id and
+`(a|b)` for a choice of words. Anything else (an optional part, a wildcard) is
+refused when declared.
+
+- The method isn't matched: a GET and a PATCH on one path look the same.
+- Overlapping declarations are used up in the order they were declared.
+- An extra failure that arrives after the test ends isn't seen, so "`times`" means
+  within the test.
+
+**What a spec cannot declare** (a socket that cannot connect, a refusal that may
+or may not happen) goes on
+[`allowedConsoleErrors.ts`](../../frontend/tests/e2e/allowedConsoleErrors.ts),
+with its spec, a pattern for the line and a reason. Keep it narrow: `make
+check-fast` fails when the list passes eleven, names a spec that is gone, or
+points at a finished tracker item.
 
 Delete a game through `deleteGame` (`helpers.ts`), not a raw request. Once a
 test deletes its game, its still-open pages get 403s and 404s from a table that

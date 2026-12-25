@@ -6,10 +6,11 @@
  */
 import { BOUNDARY_ERROR_PREFIX } from '../../src/lib/boundaryError';
 
-/** What a page did that fails the test, and which of the three it was. */
-export type Kind = 'boundary' | 'uncaught' | 'console.error';
+/** What fails the test, and which of the four it was. */
+export type Kind = 'boundary' | 'uncaught' | 'console.error' | 'unseen';
 
-/** One thing a page logged or threw: where the page was, and what it said. */
+/** One thing a page logged or threw, or a declared failure not seen: where the page was
+ *  ('' for a declaration, which has none), and what it said. */
 export type Caught = { kind: Kind; url: string; text: string };
 
 /** How many distinct lines each section of the failure message spells out (the rest are counted). */
@@ -26,9 +27,13 @@ const HEADLINE: Record<Kind, string[]> = {
 		'No boundary showed a fallback, so the assertions above may pass over whatever it left half done.',
 	],
 	'console.error': [
-		'A page logged a console.error during this test that tests/e2e/allowedConsoleErrors.ts does not name.',
-		'Fix what logs it. If the app is meant to (a spec that fakes a server failure, say), add a narrow entry there:',
-		'this spec, a pattern for the line, and why.',
+		'A page logged a console.error during this test that nothing accounts for.',
+		'Fix what logs it. If this spec fakes the failure on purpose, call expectFailedRequest (tests/e2e/fixtures.ts)',
+		'just before causing it. What a spec cannot declare goes on tests/e2e/allowedConsoleErrors.ts.',
+	],
+	unseen: [
+		'This test declared a failed request (expectFailedRequest) that the console never showed.',
+		'It may not have happened, or happened on another path, with another status, or fewer times than declared.',
 	],
 };
 
@@ -41,7 +46,9 @@ export function failureMessage(caught: Caught[]): string {
 			if (c.kind === kind && !distinct.has(`${c.url}\n${c.text}`)) distinct.set(`${c.url}\n${c.text}`, c);
 		const all = [...distinct.values()];
 		if (all.length === 0) continue;
-		const lines = all.slice(0, SHOWN).map((c) => `  page: ${c.url}\n  ${c.text.replaceAll('\n', '\n  ')}`);
+		const lines = all
+			.slice(0, SHOWN)
+			.map((c) => `${c.url ? `  page: ${c.url}\n` : ''}  ${c.text.replaceAll('\n', '\n  ')}`);
 		if (all.length > SHOWN) lines.push(`  … and ${all.length - SHOWN} more`);
 		sections.push([...HEADLINE[kind], '', ...lines].join('\n'));
 	}

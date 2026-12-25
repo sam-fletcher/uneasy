@@ -16,11 +16,13 @@
  *     `$effect` or a promise nobody awaits escapes every boundary, so there is
  *     no fallback and no boundary line, only a half-working page. Always a
  *     failure; there is no allow-list for it.
- *  3. **A `console.error` that tests/e2e/allowedConsoleErrors.ts does not
- *     name.** Chrome logs one for every 4xx/5xx a page's own fetch gets, so a
- *     handful of specs log on purpose (they fake a server failure, cut the
- *     socket); each is on that list with its spec and a reason. Anything else
- *     is new, and someone should look at it before it is allowed.
+ *  3. **A `console.error` nothing accounts for.** Chrome logs one for every
+ *     4xx/5xx a page's own fetch gets. A spec that fakes a failure calls
+ *     `expectFailedRequest({ status, path })` just before causing it, which
+ *     covers that test's own line and fails the test if the line never comes
+ *     (expectedFailures.ts). What a spec cannot declare (a socket that cannot
+ *     connect, say) is on tests/e2e/allowedConsoleErrors.ts with its spec and a
+ *     reason. Anything else is new, and someone should look at it first.
  *
  * So this watches every page's console and exceptions, and fails the test in
  * teardown. A listener sees each one the moment it happens, even when the
@@ -62,6 +64,7 @@ import { basename } from 'node:path';
 import { test as base, type BrowserContext } from '@playwright/test';
 import { BOUNDARY_ERROR_PREFIX } from '../../src/lib/boundaryError';
 import { isAllowedConsoleError } from './allowedConsoleErrors';
+import { ExpectedFailures, type ExpectedFailure } from './expectedFailures';
 import { failureMessage, uncaughtText, type Caught } from './guardReport';
 
 export * from '@playwright/test';
@@ -72,6 +75,32 @@ export * from '@playwright/test';
  */
 let tableGone = false;
 
+/** The running test's declared failures; null between tests. */
+let expected: ExpectedFailures | null = null;
+
+/** The most a test's end waits for a declared failure's line, which can arrive just after its answer. */
+const SETTLE_MS = 1000;
+
+/**
+ * Call just before causing a failure the page is meant to get:
+ * `expectFailedRequest({ status: 409, path: /\/api\/accounts\/me$/ })`, or
+ * `status: 'aborted'` for `route.abort()`; `times` when it happens more than
+ * once. It covers Chrome's "Failed to load resource" line only, for that status
+ * and path, that many times, in this test only, and the test fails if the line
+ * never comes. See expectedFailures.ts.
+ */
+export function expectFailedRequest(failure: ExpectedFailure): void {
+	if (!expected) throw new Error('expectFailedRequest: call it inside a test');
+	expected.declare(failure);
+}
+
+/** Waits, briefly, for the lines of declared failures not seen yet. */
+async function settle(declared: ExpectedFailures) {
+	const until = Date.now() + SETTLE_MS;
+	while (!tableGone && declared.unmet().length > 0 && Date.now() < until)
+		await new Promise((resolve) => setTimeout(resolve, 20));
+}
+
 /**
  * Call when a test deletes the game its pages are on. From here a page's
  * failed fetches are the table being gone, not the app, so `console.error`
@@ -81,12 +110,21 @@ export function tableDeleted(): void {
 	tableGone = true;
 }
 
-export const test = base.extend<{ boundaryGuard: { watch(context: BrowserContext): void } }>({
+export const test = base.extend<{
+	boundaryGuard: { watch(context: BrowserContext): void; settle(): Promise<void> };
+}>({
 	boundaryGuard: [
 		async ({ browser }, use, testInfo) => {
 			const caught: Caught[] = [];
 			const origin = { spec: basename(testInfo.file), title: testInfo.title };
 			tableGone = false;
+			// This test's own, which its listeners close over: a late line from an earlier
+			// test's page can't use up a declaration made here.
+			const declared = new ExpectedFailures();
+			expected = declared;
+			// One wait is enough, whichever teardown comes first: it listens to every context.
+			let waited: Promise<void> | undefined;
+			const settleOnce = () => (waited ??= settle(declared));
 			const watched = new WeakSet<BrowserContext>();
 			const watch = (context: BrowserContext) => {
 				if (watched.has(context)) return;
@@ -101,6 +139,7 @@ export const test = base.extend<{ boundaryGuard: { watch(context: BrowserContext
 						// Chrome's own network lines carry no URL in the text; it is in the location.
 						const where = msg.location().url;
 						const line = where ? `${text} @ ${where}` : text;
+						if (declared.claim({ text, url: where, args: msg.args().length })) return;
 						if (!isAllowedConsoleError(line, origin)) caught.push({ kind: 'console.error', url, text: line });
 					}
 				});
@@ -118,10 +157,14 @@ export const test = base.extend<{ boundaryGuard: { watch(context: BrowserContext
 			// test's contexts only, and stop afterwards.
 			browser.on('context', watch);
 			try {
-				await use({ watch });
+				await use({ watch, settle: settleOnce });
+				// A test that used neither the `page` nor the `context` fixture has not waited yet.
+				await settleOnce();
 			} finally {
 				browser.off('context', watch);
+				expected = null;
 			}
+			for (const miss of declared.unmet()) caught.push({ kind: 'unseen', url: '', text: miss });
 
 			// Throwing here, after the test body and its afterEach hooks, fails the
 			// test and is reported next to whatever the body itself ran into. The
@@ -146,5 +189,7 @@ export const test = base.extend<{ boundaryGuard: { watch(context: BrowserContext
 	context: async ({ context, boundaryGuard }, use) => {
 		boundaryGuard.watch(context);
 		await use(context);
+		// Before the context closes: a line still on its way would be lost.
+		await boundaryGuard.settle();
 	},
 });
