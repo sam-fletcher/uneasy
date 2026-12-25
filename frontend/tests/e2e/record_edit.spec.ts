@@ -1,5 +1,7 @@
 import { test, expect, expectFailedRequest, type Page } from './fixtures';
-import { cleanupGameAfterEach, openRecordTab } from './helpers';
+import { cleanupGameAfterEach, openRecordTab, visitTable } from './helpers';
+import { playerContext, seedGame } from './helpers/endgame';
+import { sleepySocket } from './helpers/make_demands';
 import {
 	actOK,
 	assets,
@@ -97,4 +99,29 @@ test('a decree’s text is its preparer’s and its addendum its signatory’s, 
 	await lists(alice).getByRole('button', { name: 'Cancel' }).click();
 	await expect(lists(alice)).toContainText(LAW);
 	await expect(editButton(alice)).toHaveCount(0);
+});
+
+test('a phone that slept through the row’s end loses the button when it wakes', async ({ browser }) => {
+	// The seeded Prologue law is alice's to edit on Row 1.
+	const seeded = await seedGame({ phase: 'main_event', players: ['alice', 'bob'] });
+	track(seeded.game_id);
+	const ctx = await playerContext(browser, 'alice');
+	try {
+		const page = await ctx.newPage();
+		await visitTable(page, seeded.game_id);
+		const socket = await sleepySocket(page);
+		await openRecordTab(page, 'Laws');
+		await expect(editButton(page)).toBeVisible();
+
+		socket.sleep();
+		const moved = await ctx.request.post('/api/dev/advance-row', {
+			data: { game_id: seeded.game_id, advance_to: 2 },
+		});
+		expect(moved.ok(), `advance-row failed: ${await moved.text()}`).toBeTruthy();
+		await socket.wake();
+
+		await expect(editButton(page)).toHaveCount(0);
+	} finally {
+		await ctx.close();
+	}
 });
