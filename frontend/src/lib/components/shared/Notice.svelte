@@ -18,10 +18,9 @@
 
   Marks: each tone has a default drawing, and they all live in ToneMark.svelte
   (so the player row's warning mark and a selected card's tick borrow the same
-  drawings). The warning triangle and the tick are drawn in the signed-off
-  mockups; danger (an octagon, the stop shape) and info (a
-  circled "i") are not yet signed off (see docs/work/questions/notice-marks.md).
-  Pass `mark` to use a house mark of the noun instead, which is often better:
+  drawings). All four are signed off (DECISIONS "Screen anatomy" > "Marks"):
+  danger is an octagon, the stop shape, and info a circled "i". A notice about
+  something that has a mark of its own wears that one instead, passed as `mark`:
   a <LogMark> of the family the notice is about.
 
   Set `live` for a notice that appears after an action, so a screen reader
@@ -29,6 +28,7 @@
   role="alert".
 -->
 <script lang="ts">
+	import './markRow.css';
 	import type { Snippet } from 'svelte';
 	import ToneMark from './ToneMark.svelte';
 
@@ -44,43 +44,29 @@
 	const { tone = 'warning', mark, live = false, children }: Props = $props();
 </script>
 
-<p class="notice" data-tone={tone} role={live ? 'status' : undefined}>
-	<span class="notice-mark" aria-hidden="true">
+<p class="notice mark-row" data-tone={tone} role={live ? 'status' : undefined}>
+	<span class="notice-mark mark-box" aria-hidden="true">
 		{#if mark}
 			{@render mark()}
 		{:else}
 			<ToneMark {tone} />
 		{/if}
 	</span>
-	<span class="notice-text">{@render children()}</span>
+	<span class="notice-text mark-words">{@render children()}</span>
 </p>
 
 <style>
+	/* The row and the mark's box are laid out in markRow.css. */
 	.notice {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-2);
 		margin: 0;
 		font-size: var(--text-small);
 		line-height: 1.4;
-	}
-	/* The mark is centred on the FIRST line, however many lines the words wrap
-	   to: its box is exactly one line tall. */
-	.notice-mark {
-		display: flex;
-		align-items: center;
-		flex: none;
-		height: 1lh;
 	}
 	.notice-mark :global(svg) {
 		display: block;
 		width: 16px;
 		height: 16px;
 	}
-	.notice-text {
-		min-width: 0;
-	}
-
 	.notice[data-tone='warning'] {
 		color: var(--color-warning);
 	}

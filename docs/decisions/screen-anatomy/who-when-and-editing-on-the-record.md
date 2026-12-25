@@ -21,6 +21,7 @@ Ruled on the board's own canvas (https://claude.ai/artifact/37VU3cb2HGCwyFDsaXrx
 
 - **Who may edit, and until when, is a ruling:** [Turns, scenes and the record](../../rulings/turns-scenes-and-the-record.md), "A law, a rumor or a truth can be edited only by whoever typed it, until the next row begins". Treaties are never edited.
 - **Edit shows only on an entry you may still edit** (`TR2-10`), opens the same form as a rumor's (`TR2-11`), and is gone once the next row begins (`TR2-12`).
+- **Where a law's text and addendum have two typers, each one's edit form holds only their own part (owner, 2026-12-25),** and the other part stands as plain text in its usual place. A Prologue law's one typer gets both. Rejected: showing both fields with the other one locked.
 - **A save that arrives too late keeps the typed words and says why** (`TR2-13`): "A new row has started, so this truth can no longer be changed.", the words chat uses for a message, with "law" or "rumor" in place of "truth".
 - **An edited truth is announced as an edited law or rumor is:** "*alice* edited a truth to “…”" in the log, hidden with the other edits, and the blue dot lights again for everyone else.
 

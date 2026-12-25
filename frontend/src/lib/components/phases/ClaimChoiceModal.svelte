@@ -18,7 +18,7 @@
        round ends. A made peer then writes how it serves, in a marginalia (the box appears once a
        track is picked, because its question names the track); a take adds only its own note.
        The sheet shows what the table was when it opened (`shown`), and does not follow it: a
-       row that turned from a make into ANY while its name was being typed would skip a choice
+       row that turned from a make into a slot with no asset while its name was being typed would skip a choice
        the player was making, so the change is announced instead, by the server's refusal.
 
   Each step collapses to a one-line summary once its trim checks pass; the
@@ -32,9 +32,9 @@
   The server refuses the claim (409, "This tile changed while you were choosing.") if any
   card's outcome under its lock differs. The sheet stays open on a refusal and nothing typed is
   cleared, a make's name included: the page reloads the table, the sheet takes a fresh snapshot,
-  and its rows now say what is true. A make that has become ANY keeps its name in memory, so it
+  and its rows now say what is true. A make that has become a slot with no asset keeps its name in memory, so it
   is there again if the slot turns back into a make before the sheet closes. A take's note is
-  kept the same way: it stays through a refusal, and if the slot becomes ANY it stays in memory
+  kept the same way: it stays through a refusal, and if the slot comes to bring no asset it stays in memory
   and comes back if the slot is a take of the same asset again.
 -->
 <script lang="ts">
@@ -246,10 +246,10 @@
 						<span class="step-summary" class:reason={step.outcome === 'any'}>
 							{#if step.outcome === 'any'}
 								<!-- A card you hold, or one made or moved this round, can be neither made nor
-								     taken: the line says why. The ANY stays in the code column on the left, where
-								     ranks are shown, and is never held like a thing (owner, 2026-12-10; house
-								     rule, DECISIONS "Simultaneous Prologue rounds"). It reads ALL, because a slot
-								     with no asset scores on every track ("Points replace ANY: the screens"). -->
+								     taken: the line says why. The code column on the left, where the tracks are
+								     shown, reads ALL, because a slot with no asset scores on every track (house
+								     rule, DECISIONS "Simultaneous Prologue rounds" and "Points replace ANY: the
+								     screens"). -->
 								{#if preview && preview.ownerID === currentPlayerID}
 									{#if preview.assetName}
 										You already hold <AssetName name={preview.assetName} id={preview.assetID} />.

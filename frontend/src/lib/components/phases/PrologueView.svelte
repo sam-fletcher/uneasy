@@ -18,20 +18,19 @@
   writes (prologueWaitingOn below): "Choose a tile",
   "Get ready for the Main Event". The title
   bar names the stage ("Prologue · Round 2"), so nothing in here says the
-  stage or whose move it is again. Each screen is ordered by its decision: the
-  board and the rules (as shut disclosures) first, then the choice and its main
-  button (docs/style/components/prologue.md, "The Prologue").
+  stage or whose move it is again. Each screen is ordered by its decision: in
+  choosing, the status line, the rules (a shut disclosure) and the Rankings row,
+  then the categories, which are the choice
+  (docs/style/components/prologue.md, "The Prologue").
 -->
 <script lang="ts">
 	import InControl from '#lib/components/shared/InControl.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import '#lib/components/shared/actionButton.css';
-	import '#lib/components/shared/doneButton.css';
 	import '#lib/components/shared/statusText.css';
 	import '#lib/components/shared/trackCode.css';
 	import '#lib/components/shared/choicePip.css';
-	import '#lib/components/shared/jumpPulse.css';
 	import { getPrologueSheets, getPrologueCards, listAssets, getPrologueClosingState } from '#lib/api/index.js';
 	import type {
 		Game,
@@ -419,11 +418,6 @@
 		sealed: sealedPeers(cards, roundState.round, players.length),
 	});
 
-	// (The per-player "Hands" grid is gone, Round 2 §1f: it duplicated the
-	// TrackBoard, which already shows every player's cards by track. The one
-	// thing it added was heart visibility, which the standing strip's
-	// "ANY n in hand" line now carries for the viewer.)
-
 	// ── Choosing accordion (PROLOGUE_CHOOSING_REDESIGN_PLAN.md S1) ───────────
 	// The category lines are in lib/prologue/sheetDescriptions.ts, keyed by the stable sheet type rather
 	// than the presentational display_name.
@@ -459,9 +453,9 @@
 	}
 
 	// What each held card would do for the screen player (the viewer's own, or the copy's) in the open
-	// round: make, take or ANY (choosing.ts, slotOutcome). A card the screen player already holds, or
-	// that was made or moved this round, is ANY, and the tile says so at a glance rather than only
-	// inside the expansion.
+	// round: make, take or no asset (choosing.ts, slotOutcome). A card the screen player already holds,
+	// or that was made or moved this round, brings no asset, and the tile says so at a glance rather
+	// than only inside the expansion.
 	const cardStates = $derived.by(() => cardHoldStates(cards, screenPlayerID, roundState.round));
 	function stateOf(suit: string, value: string): SlotOutcome {
 		return cardStates.get(`${suit}::${value}`) ?? 'make';
@@ -481,9 +475,9 @@
 		});
 	}
 
-	// Whose asset a take would come out of — the take chip's corner dot wears
-	// that player's own colour, so "from whom" survives the scan without the
-	// name (which is in the expansion). Absent for a fresh card.
+	// Whose asset a take would come out of — the take slot draws that player's
+	// shape, so "from whom" survives the scan without the name (which is in the
+	// expansion). Absent for a fresh card.
 	const holders = $derived(cardHolders(cards));
 	function holderOf(suit: string, value: string): number | undefined {
 		return holders.get(`${suit}::${value}`);
@@ -675,10 +669,9 @@
 	{#if loading}
 		<p class="muted-text">Loading prologue…</p>
 	{:else if mode === 'choosing'}
-		<!-- Ordered by the decision (a choice of tile): the status (how many tiles
-		     are claimed, how many choices you hold), then what you need in order to
-		     choose — the rules and where you stand, as disclosures — then the three
-		     categories, which are the choice. -->
+		<!-- Ordered by the decision (a choice of tile): the status (the ask and your
+		     pips), then the rules (a shut disclosure) and the Rankings row, then the
+		     three categories, which are the choice. -->
 		<div data-watching={copy} use:copyGuard={copy}>
 			<div class="choosing-stack">
 				<ChoiceStatus isMyTurn={isScreenTurn} unspent={screenPlayerID == null ? null : 3 - spent.total} />
@@ -893,8 +886,8 @@
 																	{:else if state === 'any'}
 																		<!-- A card you hold, or one made or moved this round, can neither be
 																	     made nor taken, so the asset side says why and that there is nothing
-																	     to take. What the slot gives instead (ANY) is the ranking
-																	     side's to say, never "ANY" held like a thing (owner, 2026-12-10; house
+																	     to take. What the slot gives instead (points on every track) is the
+																	     ranking side's to say (owner, 2026-12-10; house
 																	     rule, DECISIONS "Simultaneous Prologue rounds"). Who holds the card picks the
 																	     sentence, and `copy` picks only how it names them: a copy that fell through to
 																	     "new this round" would say it of a card held for rounds. -->

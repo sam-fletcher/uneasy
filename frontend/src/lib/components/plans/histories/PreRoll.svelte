@@ -10,6 +10,7 @@
 	import { castChronicleRoll, type Plan } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import FormField from '../FormField.svelte';
+	import RecordField from '#lib/components/shared/RecordField.svelte';
 	import type { PlanContext } from '../types';
 	import type { ChronicleScene } from './shared';
 	import type { InvokePicks } from './picks.svelte';
@@ -71,16 +72,20 @@
 		selectedMulti={picks.selected}
 		onSelectMulti={(ids) => (picks.selected = ids)}
 	/>
-	<FormField label="Set the scene (this goes to the chat)">
-		<textarea
-			rows={3}
-			bind:value={sceneText.value}
-			class="form-textarea"
-			maxlength={TEXT_LIMITS.LONG_TEXT}
-			placeholder="Describe the moment from the past you're shedding light on…"
-			disabled={!scene.isPreparer}
-			required></textarea>
-	</FormField>
+	<!-- What the scene from the past says, later play has to agree with, so it carries the record's
+	     link (DECISIONS "Laws, rumors and tones while writing"). -->
+	<RecordField>
+		<FormField label="Set the scene (this goes to the chat)">
+			<textarea
+				rows={3}
+				bind:value={sceneText.value}
+				class="form-textarea"
+				maxlength={TEXT_LIMITS.LONG_TEXT}
+				placeholder="Describe the moment from the past you're shedding light on…"
+				disabled={!scene.isPreparer}
+				required></textarea>
+		</FormField>
+	</RecordField>
 	{#if scene.isPreparer}
 		<button
 			class="action-btn primary"

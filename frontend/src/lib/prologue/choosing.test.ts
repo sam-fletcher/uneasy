@@ -278,8 +278,7 @@ describe('suit meaning labels', () => {
 		expect(trackLabel('S')).toBe('Esteem');
 	});
 
-	// Hearts are declared as a suit during the hearts step; on their own they
-	// rank nothing, so there is no track to name.
+	// A heart is a peer, whose holder picks its track; the card alone names none.
 	it('gives the wild heart no track', () => {
 		expect(trackLabel('H')).toBe('');
 	});
@@ -309,10 +308,9 @@ describe('suit meaning labels', () => {
 		}
 	});
 
-	// The declare step addresses the same table by track rather than by suit —
-	// it holds a step name, not a card. The two lookups have to land on the
-	// same row or a locked ANY would name a different track than the
-	// board column it was spent on.
+	// <RankChip> addresses the same table by track rather than by suit: it holds a
+	// track, not a card. The two lookups have to land on the same row, or its code
+	// would name another track than a tile's.
 	it('maps every track to the same code its suit gets', () => {
 		expect(codeForTrack('power')).toBe(trackCode('C'));
 		expect(codeForTrack('knowledge')).toBe(trackCode('D'));
@@ -370,7 +368,7 @@ describe('cardHolders', () => {
 		expect(holders.get('S::Q')).toBe(2);
 	});
 
-	// Absent, not null: an unheld card has no corner dot at all, because
+	// Absent, not null: an unheld card has no holder's shape at all, because
 	// claiming it makes a new asset rather than taking one.
 	it('omits cards nobody holds', () => {
 		expect(cardHolders(cards).has('C::K')).toBe(false);

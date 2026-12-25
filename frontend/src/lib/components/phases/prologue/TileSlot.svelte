@@ -17,7 +17,7 @@
              with no asset. It is drawn as a short dash (NoAssetGlyph: a slot that brings no
              asset) in the asset icon's place, then the word ALL (it scores on every track), in the
              slot's own plain ink (owner rulings 2026-12-09 and 2026-12-10). It is not dimmed or struck as the viewer's own card
-             used to be: dim alone is the CLAIMED signal in the grid, and ANY is worth having,
+             used to be: dim alone is the CLAIMED signal in the grid, and the slot is worth having,
              not dead. A heart's slot reads ANY (its track is not chosen yet) and wears its Peer
              icon: the glyph, and the word, tell it from a slot with no asset (ALL).
     'make'   nobody holds it: the claim makes a new asset

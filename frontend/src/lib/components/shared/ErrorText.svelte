@@ -22,10 +22,11 @@
   live region is fine, but the surrounding layout gap usually isn't.
 
   The look is a danger notice (docs/style/components/recipes.md "Notices"): the danger mark
-  beside the words, in the danger colour. The words say what went wrong, so the
-  colour is never the only signal.
+  beside the words, in the danger colour, in the row <Notice> draws with (markRow.css).
+  The words say what went wrong, so the colour is never the only signal.
 -->
 <script lang="ts">
+	import './markRow.css';
 	import ToneMark from './ToneMark.svelte';
 
 	interface Props {
@@ -42,31 +43,7 @@
 	const base = $derived(variant === 'panel' ? 'res-error' : 'error-text');
 </script>
 
-<p class="{base} error-notice{extra ? ' ' + extra : ''}" role="alert">
-	<span class="error-mark" aria-hidden="true"><ToneMark tone="danger" /></span>
-	<span class="error-words">{message}</span>
+<p class="{base} mark-row{extra ? ' ' + extra : ''}" role="alert">
+	<span class="error-mark mark-box" aria-hidden="true"><ToneMark tone="danger" /></span>
+	<span class="mark-words">{message}</span>
 </p>
-
-<style>
-	/* The mark is centred on the first line however many lines the words take,
-	   as in Notice: its box is exactly one line tall. The colour and size come
-	   from the classes above, so each caller keeps the look it had. */
-	/* The words start beside the mark, however the parent centres its text: a
-	   wrapped message in a centred page otherwise sits in the middle of a wide
-	   box, away from its mark (the join page). */
-	.error-notice {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-2);
-		text-align: start;
-	}
-	.error-mark {
-		display: flex;
-		align-items: center;
-		flex: none;
-		height: 1lh;
-	}
-	.error-words {
-		min-width: 0;
-	}
-</style>

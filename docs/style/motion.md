@@ -53,17 +53,18 @@ and `cardGlyph.css` are gone — don't reintroduce them.
 
 **Three layers, three words for the wild.** The API says `heart` (and
 `card_suit: 'H'`) — storage. The code says `wild`
-(`SheetTrackProfile.wild`, `isWild()`) — the concept, a
+(`SheetTrackProfile.wild`) — the concept, a
 card with no track yet. The screen says **`ANY`** — the label. Each layer keeps
 its own word on purpose (`adr/PROLOGUE_UX_ROUND3_PLAN.md`, decision 2); don't
 rename one to match another. (A code is plain text now, so the dashed `.wild`
-box it once wore is gone; the dash survives on the ranking board's marks for an
-ANY, which have no word to read.)
+box it once wore is gone.)
 
-**A code in a sentence needs different words than a code in a chip.** `ANY` is
+**A code in a sentence needs different words than a code on a tile.** `ANY` is
 a real English word, so in running prose it parses as the quantifier before it
-parses as the label: "your ANY cards" is broken grammar on first read. In a
-chip (`[ANY] 3 in hand`) it needs nothing. In prose, write the code styled
-(`.track-code`) and give it no noun, no "an" and no plural "s": "Each ANY counts
-toward whichever track you spend it on", "ANY 3" in a label, "2 ANY" in a
-sentence (owner, 2026-12-10, replacing Round 3's "a card marked ANY").
+parses as the label: "your ANY cards" is broken grammar on first read. Beside a
+glyph, as on a tile's slot, it needs nothing. In prose, write the code styled
+(`.track-code`) and give it no noun, no "an" and no plural "s", as the board's
+line for another player's sealed peer does: "+94 ANY when the round ends"
+(owner, 2026-12-10, replacing Round 3's "a card marked ANY"). Nothing is held or
+spent in ANY, so no count of it is written
+([the Prologue's rulings](../rulings/prologue.md)).
