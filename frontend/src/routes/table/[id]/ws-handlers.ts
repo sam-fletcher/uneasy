@@ -51,6 +51,7 @@ import type {
 	ProjectedRankings,
 } from '#lib/api/index.js';
 import { appendLivePost, replacePost, type ChatFeedContext } from '#lib/chatFeed.js';
+import { backoffRetry, type BackoffRetry } from '#lib/backoffRetry.js';
 import type { TypingWho } from '#lib/tableHeader.js';
 import { acceptToneEcho, type ToneWrite } from '#lib/toneWrites.js';
 import { adoptProjected, type LatestWins } from '#lib/projectedRankings.js';
@@ -64,7 +65,8 @@ import type { PrologueTable } from '#lib/prologue/table.svelte.js';
  */
 export interface WSContext {
 	readonly gameID: string;
-	/** The page's resync; it swallows its own failures, so callers need not wait on it. */
+	/** Asks for a load of the whole table. The connection runs it, and asks again until one lands
+	 *  (lib/ws, `resync`), so callers need not wait on it or hear of its failures. */
 	loadGameState: (why?: LoadReason) => void | Promise<unknown>;
 	/** Where a read's answer about the plans or the scene goes: it may have to wait for the row
 	 *  state (#lib/handOff). */
@@ -1097,11 +1099,36 @@ export async function readPlans(ctx: WSContext): Promise<() => void> {
 // Latest-wins for the scene: a read sent before the scene ended or started must not undo it.
 let sceneSeq = 0;
 
-/** Reads the scene in play and puts it on the page. A read that fails leaves the screen alone. */
+// The newest read sent has dropped every answer asked before it, so when it fails nothing else is coming:
+// it is asked again by itself, more slowly each time, until one lands. Not the whole table's job: the rest
+// of a load stands without the scene, and failing the load on it would reload the table for as long as this
+// one read failed.
+const sceneRetries = new WeakMap<WSContext, BackoffRetry>();
+function sceneRetry(ctx: WSContext): BackoffRetry {
+	let retry = sceneRetries.get(ctx);
+	if (!retry) {
+		retry = backoffRetry(() => void readActiveScene(ctx));
+		sceneRetries.set(ctx, retry);
+	}
+	return retry;
+}
+
+/** The page is going: ask for nothing more. */
+export function stopReadRetries(ctx: WSContext): void {
+	sceneRetry(ctx).destroy();
+}
+
+/** Reads the scene in play and puts it on the page. A read that fails leaves the screen alone, and
+ *  is asked again. */
 export async function readActiveScene(ctx: WSContext): Promise<void> {
 	const seq = ++sceneSeq;
 	const data = await getActiveScene(ctx.gameID).catch(() => null);
-	if (!data || seq !== sceneSeq) return;
+	if (seq !== sceneSeq) return;
+	if (!data) {
+		sceneRetry(ctx).failed();
+		return;
+	}
+	sceneRetry(ctx).succeeded();
 	ctx.landRead({
 		turnSceneID: data.scene?.kind === 'turn' ? data.scene.id : null,
 		apply: () => {
@@ -1117,7 +1144,7 @@ export async function readActiveScene(ctx: WSContext): Promise<void> {
  * sent before is older than what they will say, and is dropped. The returned step writes their answer
  * and then applies whatever is still waiting, in one frame. A read sent since is newer than the
  * resync's: whether it has landed, is waiting or is still out, it stands. A `scene` of null is a read
- * that failed, and leaves the screen's.
+ * that failed: it leaves the screen's, and is asked again.
  */
 export function startResync(ctx: WSContext, flush: () => void) {
 	const sent = ++planListSent;
@@ -1127,9 +1154,14 @@ export function startResync(ctx: WSContext, flush: () => void) {
 	const sceneAsked = ++sceneSeq;
 	return (plans: Plan[], scene: { scene: Scene | null; peers: ScenePeerView[] } | null) => {
 		if (planListApplied === sent) ctx.plans = mergePlans(ctx.plans, plans, since);
-		if (scene && sceneAsked === sceneSeq) {
-			ctx.activeScene = scene.scene;
-			ctx.activeScenePeers = scene.peers;
+		if (sceneAsked === sceneSeq) {
+			if (scene) {
+				ctx.activeScene = scene.scene;
+				ctx.activeScenePeers = scene.peers;
+				sceneRetry(ctx).succeeded();
+			} else {
+				sceneRetry(ctx).failed();
+			}
 		}
 		flush();
 	};
@@ -1385,5 +1417,6 @@ function dropRollFetchOfPlan(ctx: WSContext, planID: number) {
 function refreshAllPlans(ctx: WSContext) {
 	readPlans(ctx)
 		.then((land) => land())
-		.catch(() => {});
+		// The last thing that would have brought the plan up to date: load the table.
+		.catch(() => void ctx.loadGameState());
 }

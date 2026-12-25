@@ -24,7 +24,7 @@
 	import EndsNote from './shared/EndsNote.svelte';
 	import './planPanel.css';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
-	import { endFestivity, getRoll, type DiceRoll } from '#lib/api/index.js';
+	import { endFestivity } from '#lib/api/index.js';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
 	import { parseResolutionData, planActors, resolutionActorID } from './shared';
@@ -201,31 +201,10 @@
 	// waited on them (the step's own label, lib/plans/stepLabels/host_festivity.ts).
 	const ownHeading = whileYouWaitHeading(FESTIVITY_LABEL);
 
-	// ── Active roll outcome (fallback fetch) ─────────────────────────────────
-	// If our own roll has resolved but the parent's activeRoll is gone (e.g. it
-	// was cleared), fetch the roll once to recover the outcome.
-	let fetchedRollOutcome = $state<'make' | 'mar' | null>(null);
-	let fetchedForRollID = $state<number | null>(null);
-	$effect(() => {
-		const haveOwnActive = activeRoll && myRollID != null && activeRoll.id === myRollID;
-		if (haveOwnActive) {
-			fetchedRollOutcome = rollOutcome ?? null;
-			fetchedForRollID = myRollID;
-			return;
-		}
-		if (myRollID != null && myOutcome == null && fetchedForRollID !== myRollID) {
-			fetchedForRollID = myRollID;
-			getRoll(myRollID)
-				.then((r: { roll: DiceRoll }) => {
-					fetchedRollOutcome = r.roll.outcome ?? null;
-				})
-				.catch(() => {
-					fetchedRollOutcome = null;
-				});
-		}
-	});
+	// Our own roll's outcome, from the roll on screen. While our choice is owed, that roll is ours
+	// (the server lets no one else start one: TestHostFestivity_CurrentRollIsThePendingGuests).
 	const myEffectiveOutcome = $derived<'make' | 'mar' | null>(
-		(activeRoll && myRollID != null && activeRoll.id === myRollID ? rollOutcome : fetchedRollOutcome) ?? null,
+		activeRoll && myRollID != null && activeRoll.id === myRollID ? (rollOutcome ?? null) : null,
 	);
 
 	// ── Live refresh ─────────────────────────────────────────────────────────

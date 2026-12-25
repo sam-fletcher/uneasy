@@ -3,7 +3,7 @@ title: "Guard the page's game-state lists and the record row merge against answe
 order: 322
 ---
 
-**Rare:** needs a phase change's unbuffered load and another player's change at the same moment.
+**Rare:** needs an unbuffered load (below) and another player's change at the same moment.
 
 The roll footer's one missed line came from `assets`, and the same shape was then
 closed for the page's other whole-list reads (`lib/listReads.ts`: assets, visible
@@ -36,8 +36,9 @@ with `route`, change the list over the socket or the API, release).
 (`createTableReads().recordRows`, a marked list keyed by `row_number`), so an entry or
 plan only the answer has, in a row an event also touched during the read, stays missing
 until the next resync, and a plan the answer updated stays old if an event touched
-anything else in the row. Only the unbuffered loads (a phase change, the closing) are
-exposed; a reconnect buffers events until its load lands (`ws.ts`). Mark the entry or plan
+anything else in the row. Only the unbuffered loads are exposed: every one the page asks for with `resync()`
+(a phase change, the closing, a read or move that failed). A reconnect buffers events until its load lands
+(`ws.ts`). Mark the entry or plan
 the event changed, not the row: key the marking by `row:entry id` and `row:plan id`, merge
 the row from the two, and keep the plans' `row_order`.
 
@@ -47,8 +48,8 @@ carrying its cards.
 
 **After #518** (`lib/resyncOrder.ts`): the `game`, the players, the laws and the rest of the first round
 are now written only by the newest resync to have landed, which closes this item for two resyncs out at
-once. It does not cover a LIVE load (the one a `phase.changed` starts, which the socket does not buffer
-events for) meeting an event: the reviewer injected a `phase.changed` during a load outside a reconnect, and the
+once. It does not cover a load on the open socket (the one a `phase.changed` starts, or one after a failed
+read; the socket does not buffer events for either) meeting an event: the reviewer injected a `phase.changed` during a load outside a reconnect, and the
 page kept the new step but showed "Row 3" where the row was 4. `main` puts the whole old step back, so this
 is milder, but it is a mix that did not exist before. The event writes `game` (`ctx.game = { ...game, phase }`)
 and the load's older `game` lands over it; `rowState` is guarded against this, `game` is not.

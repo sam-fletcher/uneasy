@@ -51,7 +51,14 @@ const participants = [
 ] as RollDetail['participants'];
 
 function makeCtx(): WSContext {
-	return { assets: [], bankedDice: [], plans: [], recordRows: [], gameID: 1 } as unknown as WSContext;
+	return {
+		assets: [],
+		bankedDice: [],
+		plans: [],
+		recordRows: [],
+		gameID: 1,
+		loadGameState: () => {},
+	} as unknown as WSContext;
 }
 const created = (roll: DiceRoll) => ({ type: EventTypes.RollCreated, payload: { roll } });
 

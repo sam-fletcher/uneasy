@@ -778,6 +778,28 @@ func TestHostFestivity_RollAndChoiceLocksTable(t *testing.T) {
 	require.Equalf(t, http.StatusOK, code, "g2 opt-out after g1 concluded: %v", body)
 }
 
+// TestHostFestivity_CurrentRollIsThePendingGuests: while a guest still owes their
+// choice, the table's current roll is theirs, resolved or not, and not an earlier
+// guest's. The festivity panel counts on it: it reads a guest's outcome from the
+// roll on screen and asks for no other.
+func TestHostFestivity_CurrentRollIsThePendingGuests(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	plan, hostIdx := hfPrepareToSocializing(t, h)
+	g1 := (hostIdx + 1) % len(h.tg.Players)
+	g2 := (hostIdx + 2) % len(h.tg.Players)
+	hfGuestRoll(t, h, plan.ID, g1, "mar", "accept_duels", nil)
+
+	current := func() int64 {
+		code, body := h.get(g2, "/api/tables/"+strconv.FormatInt(h.tg.Game.ID, 10)+"/rolls/active")
+		require.Equalf(t, http.StatusOK, code, "rolls/active: %v", body)
+		return int64(body["roll"].(map[string]any)["id"].(float64))
+	}
+	rollID := hfStartRoll(t, h, plan.ID, g2)
+	assert.Equal(t, rollID, current(), "open")
+	h.forceRoll(rollID, "make", 0)
+	assert.Equal(t, rollID, current(), "resolved, the choice still owed")
+}
+
 // TestHostFestivity_EndEventGate proves the host may only wind the event down
 // once every guest has chosen, every earned make is taken, and every
 // outstanding mar (a successful guest's IOU) has been inflicted — and that

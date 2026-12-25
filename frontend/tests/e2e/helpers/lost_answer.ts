@@ -120,3 +120,20 @@ export const releaseLost = async (page: Page) => {
 /** Closes the page's sockets: it reconnects, and catches the chat up as it does after a dropped connection. */
 export const dropSockets = (page: Page) =>
 	page.evaluate(() => (window as unknown as Switches).__sockets.forEach((ws) => ws.close()));
+
+/** Answers the page's next POST to `pattern` inside the page, with `status`: the server never sees it, and
+ *  Chrome logs no failed load. */
+export const answerNext = (page: Page, pattern: RegExp, status: number, error: string) =>
+	page.evaluate(
+		([p, s, e]) => {
+			const real = window.fetch;
+			window.fetch = async (input, init) => {
+				const url = input instanceof Request ? input.url : String(input);
+				if (init?.method !== 'POST' || !new RegExp(p as string).test(url)) return real.call(window, input, init);
+				window.fetch = real;
+				const headers = { 'content-type': 'application/json' };
+				return new Response(JSON.stringify({ error: e }), { status: s as number, headers });
+			};
+		},
+		[pattern.source, status, error],
+	);
