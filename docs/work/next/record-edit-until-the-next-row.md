@@ -1,7 +1,6 @@
 ---
 title: "Laws, rumors and truths: only whoever typed one may edit it, until the next row begins"
 order: 342
-after: next/record-author-lines-and-propaganda-truths.md
 ---
 
 Build the ruling "A law, a rumor or a truth can be edited only by whoever typed it, until the next row begins"

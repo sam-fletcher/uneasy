@@ -1,6 +1,6 @@
 # Who, when and editing on the record (owner, 2026-12-25)
 
-Ruled on the board's own canvas (https://claude.ai/artifact/37VU3cb2HGCwyFDsaXrxLT; page `p1` what might join the record and four layouts, `p2` the author lines, the Edit limit and treaties; round files `design/rounds/tr1.py` and `tr2.py`). The owner's question: Seek Answers' truths are listed on the Rumors tab, so which other facts that players establish belong on the record, and does the layout need to change to hold them? Not built yet: the items are `record-author-lines-and-propaganda-truths` and `record-edit-until-the-next-row` in `docs/work/next/`.
+Ruled on the board's own canvas (https://claude.ai/artifact/37VU3cb2HGCwyFDsaXrxLT; page `p1` what might join the record and four layouts, `p2` the author lines, the Edit limit and treaties; round files `design/rounds/tr1.py` and `tr2.py`). The owner's question: Seek Answers' truths are listed on the Rumors tab, so which other facts that players establish belong on the record, and does the layout need to change to hold them? The first two parts below (what is on the record, who and when) are built. Editing is not: the item is `record-edit-until-the-next-row` in `docs/work/next/`.
 
 **What is on the record**
 
