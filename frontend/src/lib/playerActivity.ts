@@ -55,10 +55,11 @@ export type ReminderLine = {
 	/** True for the three states that mean "no ping will reach them" — the
 	 *  caller styles these as a warning and leaves the rest plain. */
 	unreachable: boolean;
-	/** True for "Notified …": the caller draws the bell glyph before it, so
-	 *  the line reads as the notification system's, as the bell on Profile
-	 *  does (owner, 2026-12-20). */
-	bell?: boolean;
+	/** The bell glyph the caller draws before it, so the line reads as the
+	 *  notification system's, as the bell on Profile does (owner, 2026-12-20):
+	 *  'on' before "Notified …", struck before anything said of a muted wait
+	 *  (owner, 2026-12-25). */
+	bell?: 'on' | 'struck';
 };
 
 /**
@@ -102,19 +103,21 @@ export function reminderLine(
 			// reach duePhrase, which would say "next reminder shortly".
 			const sent = sentPhrase(input.lastSentAt, now);
 			if (!sent) return null;
-			const next = input.reminderDueAt ? ` · next reminder ${duePhrase(input.reminderDueAt, now)}` : '';
-			// A muted wait names no next reminder. Its line says it is muted after the last
-			// notification: "Reminders muted" is the owner's ruling (2026-12-24); this
-			// combined form is the session's extension, not ruled (DECISIONS,
-			// Notifications, "What the table sees").
-			if (input.muted) return { text: `Notified ${sent} · reminders muted`, unreachable: false, bell: true };
-			return { text: `Notified ${sent}${next}`, unreachable: false, bell: true };
+			const next = input.reminderDueAt ? `next reminder ${duePhrase(input.reminderDueAt, now)}` : null;
+			// A muted wait's next reminder is the one its mute's end brings (owner,
+			// 2026-12-25).
+			if (input.muted) {
+				return { text: `Notified ${sent} · muted${next ? `, ${next}` : ''}`, unreachable: false, bell: 'struck' };
+			}
+			return { text: `Notified ${sent}${next ? ` · ${next}` : ''}`, unreachable: false, bell: 'on' };
 		}
-		case 'muted':
-			// Nothing has gone and none will: the player chose to mute this wait
-			// (owner, 2026-12-24). Plain, never a warning, with no time, since no
-			// reminder is coming.
-			return { text: 'Reminders muted', unreachable: false };
+		case 'muted': {
+			// Nothing has gone: the player chose to mute this table (owner,
+			// 2026-12-24 and 2026-12-25). Plain, never a warning, with when the
+			// reminders start again but not the date the mute ends.
+			const next = input.reminderDueAt ? ` · next reminder ${duePhrase(input.reminderDueAt, now)}` : '';
+			return { text: `Reminders muted${next}`, unreachable: false, bell: 'struck' };
+		}
 		case 'scheduled':
 			return { text: `Reminder due ${duePhrase(input.reminderDueAt, now)}`, unreachable: false };
 		case 'ready':

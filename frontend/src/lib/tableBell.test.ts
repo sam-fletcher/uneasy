@@ -18,56 +18,62 @@ function table(over: Partial<MyTable> = {}): MyTable {
 		players: [],
 		waiting_on_player_ids: [7],
 		unread_count: 0,
-		reminder_muted: false,
+		reminder_muted_until: null,
 		reminder_exhausted: false,
 		archived: false,
 		...over,
 	};
 }
 
+const NOW = Date.parse('2027-12-22T10:00:00Z');
+const RUNNING = '2027-12-29T10:00:00Z';
+
 describe('tableBell', () => {
-	it('offers to silence a table that is waiting on you', () => {
-		const bell = tableBell(table());
-		expect(bell?.struck).toBe(false);
-		expect(bell?.setMutedTo).toBe(true);
+	it('says "Mute" on a table that is waiting on you', () => {
+		const bell = tableBell(table(), NOW);
+		expect(bell).toMatchObject({ struck: false, word: 'Mute' });
 		// Named by the table's title, never its join code: the row doesn't show a code.
-		expect(bell?.label).toContain('Row 6');
+		// The name starts with the word shown, so saying it finds the button.
+		expect(bell?.label).toMatch(/^Mute reminders for .*Row 6/);
 		expect(bell?.label).not.toContain('AMGVBY');
 	});
 
-	it('shows the struck bell and offers to undo once silenced', () => {
-		const bell = tableBell(table({ reminder_muted: true }));
-		expect(bell?.struck).toBe(true);
-		expect(bell?.setMutedTo).toBe(false);
+	it('is struck and says "Muted" while a mute runs', () => {
+		const bell = tableBell(table({ reminder_muted_until: RUNNING }), NOW);
+		expect(bell).toMatchObject({ struck: true, word: 'Muted', title: 'Muted until Wed 29 Dec' });
+		expect(bell?.label).toMatch(/^Muted/);
 	});
 
-	// The mute is per-wait, so a table not currently waiting on you has no
-	// pending reminder to act on — and no muted state that could be stranded
-	// out of sight, which is the whole reason the scope is the wait.
-	it('renders nothing when the table is not waiting on you', () => {
-		expect(tableBell(table({ waiting_on_player_ids: [] }))).toBeNull();
-		expect(tableBell(table({ waiting_on_player_ids: [99] }))).toBeNull();
+	it('says "Mute" again once the mute has run out, or on a list from an older build', () => {
+		expect(tableBell(table({ reminder_muted_until: '2027-12-22T09:59:00Z' }), NOW)?.word).toBe('Mute');
+		const old = table();
+		delete (old as Partial<MyTable>).reminder_muted_until;
+		expect(tableBell(old, NOW)?.word).toBe('Mute');
+	});
+
+	it('renders nothing when the table is not waiting on you, muted or not', () => {
+		expect(tableBell(table({ waiting_on_player_ids: [] }), NOW)).toBeNull();
+		expect(tableBell(table({ waiting_on_player_ids: [99], reminder_muted_until: RUNNING }), NOW)).toBeNull();
 	});
 
 	it('renders nothing for an ended table, even mid-wait', () => {
-		expect(tableBell(table({ phase: 'ended' }))).toBeNull();
+		expect(tableBell(table({ phase: 'ended' }), NOW)).toBeNull();
 	});
 
 	it('renders nothing for an archived table, even mid-wait', () => {
-		expect(tableBell(table({ archived: true }))).toBeNull();
+		expect(tableBell(table({ archived: true }), NOW)).toBeNull();
 	});
 
 	it('reports an exhausted wait as struck but not as a control', () => {
-		const bell = tableBell(table({ reminder_exhausted: true }));
-		expect(bell?.struck).toBe(true);
-		// Nothing to toggle: the reminders already stopped on their own, and
-		// offering to silence them would claim an effect the tap cannot have.
-		expect(bell?.setMutedTo).toBeNull();
+		const bell = tableBell(table({ reminder_exhausted: true }), NOW);
+		// Nothing to mute: the reminders already stopped on their own, and
+		// offering to would claim an effect the tap cannot have.
+		expect(bell).toMatchObject({ struck: true, word: null });
 		expect(bell?.title).toContain('stopped');
 	});
 
-	it('lets an explicit mute outrank the give-up, since only it can be undone here', () => {
-		const bell = tableBell(table({ reminder_muted: true, reminder_exhausted: true }));
-		expect(bell?.setMutedTo).toBe(false);
+	it('lets a mute outrank the give-up, since those reminders start again', () => {
+		const bell = tableBell(table({ reminder_muted_until: RUNNING, reminder_exhausted: true }), NOW);
+		expect(bell?.word).toBe('Muted');
 	});
 });

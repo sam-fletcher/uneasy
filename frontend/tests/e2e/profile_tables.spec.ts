@@ -8,7 +8,8 @@ import { E2E } from './baseUrl';
 // unread") is pinned for the markup by TableRow.test.ts; this spec checks the
 // same page against a real server, with
 // real games in each state, and that the row still behaves as a row (the whole
-// of it opens the table, the bell beside it does not).
+// of it opens the table, the bell beside it does not), and the bell's sheet mutes
+// and unmutes.
 //
 // Every run uses brand-new accounts, so the profile lists exactly these games
 // and nothing left over from another spec.
@@ -139,7 +140,7 @@ test('archived tables sit in a shut group that opens, and stays open over a refe
 	await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 	await expect(row).toContainText('Row 6 · Seek Answers');
 	await expect(row).not.toContainText('waiting on');
-	await expect(page.getByRole('button', { name: /reminding me/ })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /reminders for/ })).toHaveCount(0);
 
 	// Coming back to the page refetches the list, once ten seconds have passed.
 	await page.clock.fastForward(11_000);
@@ -177,8 +178,8 @@ test('the app-icon badge is the number of tables waiting on you', async ({ page 
 		const json = await res.json();
 		for (const t of json.tables) {
 			if (t.game_id === quiet.id || allQuiet) t.archived = true;
-			// A silenced table is still waiting on you.
-			if (t.game_id === first.id) t.reminder_muted = true;
+			// A muted table is still waiting on you.
+			if (t.game_id === first.id) t.reminder_muted_until = '2099-01-01T00:00:00Z';
 		}
 		await route.fulfill({ response: res, json });
 	});
@@ -239,29 +240,89 @@ test('unread chat shows as "N unread" on the row it belongs to, and no other', a
 	await expect(page.locator(`a[href="/table/${theirs.id}"]`)).not.toContainText(/\d+\s+unread/);
 });
 
-test('the whole row opens the table, but its bell only silences reminders', async ({ page }) => {
+test('the whole row opens the table, but its bell only opens the mute sheet', async ({ page }) => {
 	const { me, other } = names();
 	const { mine, theirs } = await openProfile(page, me, other);
 
 	// The bell exists only on a table that is waiting on me.
-	const bell = page.getByRole('button', { name: /Stop reminding me about Row 6 · Seek Answers/ });
+	const bell = page.getByRole('button', { name: /reminders for Row 6 · Seek Answers/ });
 	await expect(bell).toHaveCount(1);
+	await expect(bell).toHaveText('Mute');
 	await expect(page.locator(`a[href="/table/${theirs.id}"]`)).toBeVisible();
 	const box = await bell.boundingBox();
 	expect(box!.width).toBeGreaterThanOrEqual(44);
 	expect(box!.height).toBeGreaterThanOrEqual(44);
 
-	// Tapping the bell asks the server and stays here.
-	const muted = page.waitForResponse((r) => r.url().includes(`/api/tables/${mine.id}/reminder-mute`));
+	// Tapping the bell stays here, and nothing is sent until a length is picked.
 	await bell.click();
-	await muted;
 	await expect(page).toHaveURL(/\/profile$/);
+	const sheet = page.getByRole('dialog');
+	await expect(sheet.getByRole('heading', { name: 'Mute reminders' })).toBeVisible();
+	await expect(sheet).toContainText('Row 6 · Seek Answers. It stays your move, and pings still reach you.');
+	await expect(sheet.getByRole('button', { name: 'Unmute' })).toHaveCount(0);
+	for (const length of ['3 days', '1 week', '3 weeks']) {
+		const button = sheet.getByRole('button', { name: new RegExp(`^${length} until `) });
+		expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+	}
+
+	// A length mutes, on the real server, and shuts the sheet.
+	await sheet.getByRole('button', { name: /^1 week/ }).click();
+	await expect(sheet).toHaveCount(0);
+	await expect(bell).toHaveText('Muted');
+	// eslint-disable-next-line no-restricted-syntax -- the profile page, not a table
+	await page.reload();
+	await expect(bell).toHaveText('Muted');
+
+	// Muted, the same tap offers Unmute as the main button.
+	await bell.click();
+	await expect(sheet.getByRole('heading', { name: /^Muted until / })).toBeVisible();
+	await expect(sheet).toContainText('Or mute from now for:');
+	const unmute = sheet.getByRole('button', { name: 'Unmute' });
+	await expect(unmute).toHaveClass(/primary/);
+	await unmute.click();
+	await expect(sheet).toHaveCount(0);
+	await expect(bell).toHaveText('Mute');
 
 	// Tapping anywhere else on the row, here its far right edge (the arrow), opens the table.
 	const row = page.locator(`a[href="/table/${mine.id}"]`);
 	const rowBox = (await row.locator('xpath=..').boundingBox())!;
 	await page.mouse.click(rowBox.x + rowBox.width - 4, rowBox.y + rowBox.height / 2);
 	await expect(page).toHaveURL(new RegExp(`/table/${mine.id}$`));
+});
+
+// A refresh can find the reminders ended under an open sheet. It shuts, and must not
+// open again by itself when the table's bell comes back.
+test('a sheet shut because its bell went does not come back with the bell', async ({ page }) => {
+	const { me, other } = names();
+	const mine = await seedRow6([me, other]);
+	let ended = false;
+	await page.route('**/api/accounts/me/tables', async (route) => {
+		const res = await route.fetch();
+		const json = await res.json();
+		for (const t of json.tables) if (t.game_id === mine.id) t.reminder_exhausted = ended;
+		await route.fulfill({ response: res, json });
+	});
+	await page.clock.install();
+	await devLogin(page.context().request, me);
+	await page.goto('/profile');
+	const comeBack = async () => {
+		await page.clock.fastForward(11_000);
+		await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+	};
+	const bell = page.getByRole('button', { name: /reminders for Row 6 · Seek Answers/ });
+	const sheet = page.getByRole('dialog');
+	await bell.click();
+	await expect(sheet).toBeVisible();
+
+	ended = true;
+	await comeBack();
+	await expect(bell).toHaveCount(0);
+	await expect(sheet).toHaveCount(0);
+
+	ended = false;
+	await comeBack();
+	await expect(bell).toBeVisible();
+	await expect(sheet).toHaveCount(0);
 });
 
 test('Join is grey until a code is typed, and creating a table is the secondary button', async ({ page }) => {

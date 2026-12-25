@@ -81,7 +81,7 @@ describe('reminderLine', () => {
 		expect(line('reminded', { lastSentAt: ago(8 * HOUR) })).toEqual({
 			text: 'Notified 8h ago',
 			unreachable: false,
-			bell: true,
+			bell: 'on',
 		});
 		// The same coarse buckets as "last here".
 		expect(line('reminded', { lastSentAt: ago(20 * MINUTE) })?.text).toBe('Notified recently');
@@ -93,7 +93,7 @@ describe('reminderLine', () => {
 		expect(line('reminded', { lastSentAt: ago(8 * HOUR), reminderDueAt: ahead(4 * HOUR) })).toEqual({
 			text: 'Notified 8h ago · next reminder in ~4h',
 			unreachable: false,
-			bell: true,
+			bell: 'on',
 		});
 	});
 
@@ -147,25 +147,22 @@ describe('reminderLine', () => {
 		expect(line('ready')).toEqual({ text: 'Reminders on', unreachable: false });
 	});
 
-	it('says reminders are muted, plainly, for a muted wait with nothing sent (not a warning)', () => {
-		expect(line('muted')).toEqual({ text: 'Reminders muted', unreachable: false });
-	});
-
-	it('never names a time for a muted wait, even if a due time were sent', () => {
-		// The server sends none for a muted wait; the line must not promise one either.
-		expect(line('muted', { reminderDueAt: ahead(40 * MINUTE) })?.text).toBe('Reminders muted');
-		expect(line('muted', { reminderDueAt: ago(10 * MINUTE) })?.text).not.toContain('shortly');
-	});
-
-	it('says the muted reminded wait was notified, then that its reminders are muted, with no next time', () => {
-		expect(line('reminded', { muted: true, lastSentAt: ago(8 * HOUR) })).toEqual({
-			text: 'Notified 8h ago · reminders muted',
+	it('says reminders are muted and when the next one goes, plainly, with the struck bell', () => {
+		expect(line('muted', { muted: true, reminderDueAt: ahead(3 * DAY) })).toEqual({
+			text: 'Reminders muted · next reminder in ~3d',
 			unreachable: false,
-			bell: true,
+			bell: 'struck',
 		});
-		expect(line('reminded', { muted: true, lastSentAt: ago(8 * HOUR), reminderDueAt: ahead(4 * HOUR) })?.text).toBe(
-			'Notified 8h ago · reminders muted',
-		);
+		expect(line('muted', { muted: true })?.text).toBe('Reminders muted');
+	});
+
+	it('says the muted reminded wait was notified, that it is muted, and when the next one goes', () => {
+		expect(line('reminded', { muted: true, lastSentAt: ago(8 * HOUR), reminderDueAt: ahead(3 * DAY) })).toEqual({
+			text: 'Notified 8h ago · muted, next reminder in ~3d',
+			unreachable: false,
+			bell: 'struck',
+		});
+		expect(line('reminded', { muted: true, lastSentAt: ago(8 * HOUR) })?.text).toBe('Notified 8h ago · muted');
 	});
 
 	it('leaves an unmuted reminded wait as it was, with no mute word', () => {

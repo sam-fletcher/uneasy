@@ -728,25 +728,26 @@ describe('RetinueView: your own reminders, when they cannot reach you, are a row
 		expect(text(line)).toBe('Notified 8h ago');
 		expect(line.indexOf('<svg')).toBeGreaterThan(-1);
 		expect(line.indexOf('<svg')).toBeLessThan(line.indexOf('Notified'));
+		expect(line).not.toContain('strike-under');
 	});
 
-	it('says the reminders are muted after the notification, and names no next time, for a muted wait', () => {
-		// The flag is what carries the mute from the server to the line: without it
-		// the line is the plain "Notified 8h ago" a muted wait would have had before.
+	it('leads a muted wait with the struck bell and says when the next reminder goes', () => {
 		const sentAt = new Date(Date.now() - 8 * 3600_000).toISOString();
+		const dueAt = new Date(Date.now() + 3 * 86_400_000).toISOString();
 		const muted = [
 			{
 				player_id: 2,
 				last_active_at: null,
 				reminder: 'reminded',
 				reminder_muted: true,
-				reminder_due_at: null,
+				reminder_due_at: dueAt,
 				last_sent_at: sentAt,
 			},
 		] as PlayerActivity[];
 		const body = retinue([asset(1)], { viewerPlayerId: 1, playerActivity: muted, isWaitedOn: true });
 		const line = body.match(/<p class="reminder-line[^"]*"[\s\S]*?<\/p>/)?.[0] ?? '';
-		expect(text(line)).toBe('Notified 8h ago · reminders muted');
+		expect(text(line)).toBe('Notified 8h ago · muted, next reminder in ~3d');
+		expect(line).toContain('strike-under');
 	});
 });
 

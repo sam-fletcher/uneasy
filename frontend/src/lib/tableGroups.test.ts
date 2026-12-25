@@ -18,7 +18,7 @@ function table(id: number, over: Partial<MyTable> = {}): MyTable {
 		players: [],
 		waiting_on_player_ids: [],
 		unread_count: 0,
-		reminder_muted: false,
+		reminder_muted_until: null,
 		reminder_exhausted: false,
 		archived: false,
 		...over,
@@ -108,7 +108,7 @@ describe('yourMoveCount', () => {
 	it('counts the tables waiting on you, muted ones included, and no others', () => {
 		const tables = [
 			yours(1),
-			yours(2, { reminder_muted: true }),
+			yours(2, { reminder_muted_until: '2027-01-01T00:00:00Z' }),
 			yours(3, { reminder_exhausted: true }),
 			theirs(4),
 			finished(5),

@@ -762,7 +762,7 @@
 					<Notice tone="warning">{reminder.text}</Notice>
 				{:else}
 					<p class="reminder-line">
-						{#if reminder.bell}<BellGlyph size={14} />{/if}
+						{#if reminder.bell}<BellGlyph size={14} struck={reminder.bell === 'struck'} />{/if}
 						{reminder.text}
 					</p>
 				{/if}

@@ -1,6 +1,7 @@
 <!--
   BellGlyph.svelte — the reminder bell on the profile page's table rows, and
-  its struck twin for a table that is sending nothing.
+  its struck twin for a table that is sending nothing. The struck one also marks a
+  muted player, on their player-row chip and before their retinue's reminder line.
 
   House icon idiom, same as HelpGlyph/CrownGlyph: 24×24 viewBox, stroke=
   currentColor, stroke-width 2, round caps/joins, colour from the caller.

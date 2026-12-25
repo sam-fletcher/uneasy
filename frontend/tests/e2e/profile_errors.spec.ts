@@ -142,12 +142,15 @@ test('a failed account edit shows its error above Save, with Save at the foot of
 	await expect(page.getByLabel('Player name', { exact: true })).toHaveCount(0);
 });
 
-test("a failed reminder change shows its error in that table's row, and it goes with the wait", async ({ page }) => {
+test('a failed mute shows its error in the sheet, or on the row once the sheet is shut', async ({ page }) => {
 	const { me, other } = names();
 	const id = await seedRow6([me, other]);
-	await page.route(`**/api/tables/${id}/reminder-mute`, (route) =>
-		route.fulfill({ status: 500, json: { error: 'Reminders could not be changed.' } }),
-	);
+	// Each mute is held until the test answers it with a failure.
+	const held: (() => void)[] = [];
+	await page.route(`**/api/tables/${id}/reminder-mute`, async (route) => {
+		await new Promise<void>((answer) => held.push(answer));
+		await route.fulfill({ status: 500, json: { error: 'Reminders could not be changed.' } });
+	});
 	// The turn passes and comes back by rewriting whom the real list says the table waits on.
 	let passed = false;
 	await page.route('**/api/accounts/me/tables', async (route) => {
@@ -160,17 +163,37 @@ test("a failed reminder change shows its error in that table's row, and it goes 
 	await devLogin(page.context().request, me);
 	await page.goto('/profile');
 
-	const bell = page.getByRole('button', { name: /Stop reminding me about Row 6 · Seek Answers/ });
-	await bell.scrollIntoViewIfNeeded();
-	expectFailedRequest({ status: 500, path: /\/api\/tables\/\d+\/reminder-mute$/ });
-	await bell.click();
-
+	const bell = page.getByRole('button', { name: /reminders for Row 6 · Seek Answers/ });
+	const sheet = page.getByRole('dialog');
+	const length = sheet.getByRole('button', { name: /^3 days/ });
 	const row = page.locator('li', { has: page.locator(`a[href="/table/${id}"]`) });
 	const error = row.getByRole('alert');
+	const fail = async () => {
+		await expect.poll(() => held.length).toBe(1);
+		expectFailedRequest({ status: 500, path: /\/api\/tables\/\d+\/reminder-mute$/ });
+		held.pop()!();
+	};
+
+	await bell.click();
+	await length.click();
+	// Off while the request is out, so a second tap sends nothing more.
+	await expect(length).toBeDisabled();
+	await fail();
+	await expect(sheet.getByRole('alert')).toHaveText('Reminders could not be changed.');
+	await expect(error).toHaveCount(0);
+	// The sheet unlocks after a failure, so the player can try again. Shutting it drops the error.
+	await expect(length).toBeEnabled();
+	await sheet.getByRole('button', { name: 'Close' }).click();
+	await expect(error).toHaveCount(0);
+	await expect(bell).toHaveText('Mute');
+
+	// Shut before the answer comes: the row says so.
+	await bell.click();
+	await length.click();
+	await sheet.getByRole('button', { name: 'Close' }).click();
+	await fail();
 	await expect(error).toHaveText('Reminders could not be changed.');
 	await expectAbove(error, row.locator(`a[href="/table/${id}"]`));
-	// The bell unlocks after a failure, so the player can try again.
-	await expect(bell).toBeEnabled();
 
 	// Coming back to the page refetches the list, once ten seconds have passed.
 	const comeBack = async () => {

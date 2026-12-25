@@ -16,10 +16,15 @@
 
   The window is absent when there is no clock, and as wide as the chip's padding when closed, so
   an idle chip is exactly as before; open, it adds the gap and the clock (20px).
+
+  ANOTHER PLAYER WHO HAS MUTED THE TABLE shows a struck bell in the clock's place, the same size
+  and grey, moving as the clock does (owner, 2026-12-25: DECISIONS, "Quieter reminders"). Your
+  own chip keeps the gold clock: it is how you know it's your move.
 -->
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
 	import ClockMark from '#lib/components/shared/ClockMark.svelte';
+	import BellGlyph from '#lib/components/BellGlyph.svelte';
 	import { createChipClock, restingClock, type ClockFrame } from '#lib/motion/chipClock.js';
 	import { useTableMotion } from '#lib/motion/tableMotion.js';
 
@@ -28,8 +33,17 @@
 		waiting: boolean;
 		/** The viewer's own chip: the bright gold clock, and it bounces on arrival. */
 		isMe: boolean;
+		/** This player has muted the table. Drawn only on another's chip. */
+		muted?: boolean;
 	}
-	const { waiting, isMe }: Props = $props();
+	const { waiting, isMe, muted = false }: Props = $props();
+
+	// The glyph a leaving mark slides out as is the one it was: the page drops the mute mark as
+	// the player leaves the waited-on set, and a bell must not turn into a clock on its way out.
+	let bell = $state(untrack(() => muted && !isMe));
+	$effect.pre(() => {
+		if (waiting) bell = muted && !isMe;
+	});
 
 	let frame = $state.raw<ClockFrame>(untrack(() => restingClock(waiting)));
 	const clock = untrack(() =>
@@ -54,7 +68,11 @@
 	<span class="clock-window" data-phase={frame.phase}>
 		<span class="slide">
 			<span class="hop" class:bounce={frame.bounce}>
-				<ClockMark tone={isMe ? 'you' : 'other'} />
+				{#if bell}
+					<span class="muted-mark" aria-hidden="true"><BellGlyph size={16} struck /></span>
+				{:else}
+					<ClockMark tone={isMe ? 'you' : 'other'} />
+				{/if}
 			</span>
 		</span>
 	</span>
@@ -86,6 +104,11 @@
 	.hop {
 		display: flex;
 		flex: none;
+	}
+	/* The clock's grey for another player. The strike is cut in the chip's own fill. */
+	.muted-mark {
+		display: flex;
+		color: var(--color-text-secondary);
 	}
 
 	/* Arriving: the window opens, then the clock slides in from its left edge. */

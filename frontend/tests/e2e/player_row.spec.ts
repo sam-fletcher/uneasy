@@ -1,5 +1,6 @@
 import { test, expect, type Browser, type Page } from './fixtures';
 import { cleanupGameAfterEach, visitTable } from './helpers';
+import { playTurnScene } from './helpers/turn_scene';
 import { E2E } from './baseUrl';
 
 // The player row under the title bar (PlayerRow.svelte), checked in a real
@@ -134,5 +135,52 @@ test('an overflowing row opens at the end when you are the last seat', async ({ 
 		await expect(page.locator('.player-row')).not.toHaveClass(/fade-right/);
 	} finally {
 		await ctx.close();
+	}
+});
+
+// Another player who has muted the table wears a struck bell in the clock's place
+// while they are waited on, and loses it once the turn passes from them, without a
+// reload: the mark comes only with the page's full load (DECISIONS, "Quieter
+// reminders").
+test("a muted player's chip has a struck bell, and the clock again once their turn has passed", async ({ browser }) => {
+	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	const bobCtx = await browser.newContext({ baseURL: E2E });
+	try {
+		for (const [c, name] of [
+			[ctx, 'alice'],
+			[bobCtx, 'bob'],
+		] as const) {
+			expect((await c.request.post(`/api/dev/login?username=${name}`)).ok()).toBeTruthy();
+		}
+		const seed = await ctx.request.post('/api/dev/seed', {
+			data: { phase: 'main_event', players: ['bob', 'alice'], current_row: 6 },
+		});
+		expect(seed.ok()).toBeTruthy();
+		const { game_id: tableId } = await seed.json();
+		track(tableId);
+		const mute = await bobCtx.request.post(`/api/tables/${tableId}/reminder-mute`, { data: { days: 3 } });
+		expect(mute.ok(), await mute.text()).toBeTruthy();
+
+		const page = await ctx.newPage();
+		await visitTable(page, tableId);
+		const bob = page.locator('nav[aria-label="Players"] [title="bob"]');
+		await expect(bob).toHaveAccessibleName(/their move, reminders muted/);
+		await expect(bob.locator('.muted-mark')).toHaveCount(1);
+		await expect(bob.locator('.clock-mark')).toHaveCount(0);
+
+		const takeTurn = async (request: typeof ctx.request) => {
+			await playTurnScene(request, tableId);
+			const passed = await request.post(`/api/tables/${tableId}/pass-focus`);
+			expect(passed.ok(), await passed.text()).toBeTruthy();
+		};
+		await takeTurn(bobCtx.request);
+		await expect(bob).not.toHaveAccessibleName(/their move/);
+		await takeTurn(ctx.request);
+		await expect(bob).toHaveAccessibleName(/their move$/);
+		await expect(bob.locator('.clock-mark')).toHaveCount(1);
+		await expect(bob.locator('.muted-mark')).toHaveCount(0);
+	} finally {
+		await ctx.close();
+		await bobCtx.close();
 	}
 });

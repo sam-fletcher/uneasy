@@ -7,33 +7,31 @@
 import type { MyTable } from '#lib/api/index.js';
 import { tableTitle } from '#lib/tableTitle.js';
 import { isYourMove } from '#lib/tableGroups.js';
+import { isMuted, mutedTitle } from '#lib/muteWords.js';
 
 export type TableBell = {
 	/** Draw the struck variant — this table is currently sending nothing. */
 	struck: boolean;
-	/** Accessible name for the button. */
+	/** The word under the glyph, and whether a tap opens the mute sheet. Null
+	 *  when the bell is not a control: an exhausted wait has already stopped on
+	 *  its own, and offering to mute it would promise an effect it can't have. */
+	word: 'Mute' | 'Muted' | null;
+	/** Accessible name. A control's starts with the word it shows. */
 	label: string;
 	/** Short line for the tooltip / title. */
 	title: string;
-	/** What a tap should ask the server for. Null when the bell is not a
-	 *  control — an exhausted wait has already stopped on its own, and
-	 *  offering to silence it would promise an effect it cannot have. */
-	setMutedTo: boolean | null;
 };
 
 /**
- * The bell appears only while the table is waiting on this player, because
- * that is exactly when a reminder can be pending — the mute is per-wait, not
- * per-table (migration 056), so outside a wait there is nothing to silence and
- * nothing that could be silenced.
- *
- * That also means a mute never becomes invisible: it lasts precisely as long as
- * the wait whose card is showing it, and the reconciler clears it when the
- * table moves on.
+ * The bell appears only while the table is waiting on this player. A mute is
+ * the player's on this table and outlasts the wait it was set in, so a muted
+ * table that is not waiting on them shows nothing until it is their move again
+ * (handler/mute.go; whether it should is not ruled:
+ * docs/work/questions/a-mute-outlasts-its-wait.md).
  */
-export function tableBell(t: MyTable): TableBell | null {
+export function tableBell(t: MyTable, now: number = Date.now()): TableBell | null {
 	// Not on a finished or archived table: neither shows a turn, and neither
-	// has a reminder left to silence.
+	// has a reminder left to mute.
 	if (!isYourMove(t)) return null;
 
 	// Named by the table's title, the words its row shows. The join code used to
@@ -41,28 +39,18 @@ export function tableBell(t: MyTable): TableBell | null {
 	// user can't match to anything on screen tells them nothing.
 	const name = tableTitle(t);
 
-	// Their own choice outranks the give-up: both mean silence, but only one of
-	// them is undoable from here, and that is the one worth offering.
-	if (t.reminder_muted) {
-		return {
-			struck: true,
-			label: `Turn reminders back on for ${name}`,
-			title: 'Reminders silenced for this turn',
-			setMutedTo: false,
-		};
+	// Muted outranks the give-up: those reminders start again when the mute ends.
+	if (isMuted(t.reminder_muted_until, now)) {
+		const title = mutedTitle(t.reminder_muted_until as string);
+		return { struck: true, word: 'Muted', label: `Muted: reminders for ${name}`, title };
 	}
 	if (t.reminder_exhausted) {
 		return {
 			struck: true,
+			word: null,
 			label: `Reminders have stopped for ${name}`,
 			title: 'This table has been waiting so long that reminders stopped on their own',
-			setMutedTo: null,
 		};
 	}
-	return {
-		struck: false,
-		label: `Stop reminding me about ${name}`,
-		title: 'Stop reminding me about this turn',
-		setMutedTo: true,
-	};
+	return { struck: false, word: 'Mute', label: `Mute reminders for ${name}`, title: 'Mute reminders' };
 }
