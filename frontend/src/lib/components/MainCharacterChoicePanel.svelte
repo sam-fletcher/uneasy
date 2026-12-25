@@ -26,6 +26,7 @@
 	import AssetCreationForm from '#lib/components/AssetCreationForm.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
+	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import EndsNote from '#lib/components/plans/shared/EndsNote.svelte';
 	import { sendingAll, useSavedText } from '#lib/savedText.svelte.js';
 
@@ -36,9 +37,12 @@
 		currentPlayerID: number | null;
 		/** Players who still owe a replacement choice (server-authoritative). */
 		actingPlayerIDs: number[];
+		/** A watcher's copy of `currentPlayerID`'s screen: its facts name them (design principle 10).
+		 *  This screen has no plan root above it to say so. */
+		copy?: boolean;
 	}
 
-	let { gameID, assets, players, currentPlayerID, actingPlayerIDs }: Props = $props();
+	let { gameID, assets, players, currentPlayerID, actingPlayerIDs, copy = false }: Props = $props();
 
 	const amActing = $derived(currentPlayerID != null && actingPlayerIDs.includes(currentPlayerID));
 
@@ -103,8 +107,13 @@
 <div class="mc-choice">
 	{#if amActing}
 		<p class="lede">
-			Your main character is no longer yours: they were taken, traded away or destroyed. Everyone needs one before play
-			goes on, so the table is waiting on you. The log says what happened to them.
+			{#if copy}<PlayerName {players} id={currentPlayerID} /> has lost their main character: taken, traded away or destroyed.
+				Everyone needs one before play goes on, so the table is waiting on <PlayerName
+					{players}
+					id={currentPlayerID}
+				/>. The log says what happened to them.{:else}Your main character is no longer yours: they were taken, traded
+				away or destroyed. Everyone needs one before play goes on, so the table is waiting on you. The log says what
+				happened to them.{/if}
 		</p>
 
 		{#if myPeers.length > 0}
@@ -123,8 +132,11 @@
 			</div>
 		{:else}
 			<Notice tone="warning">
-				You have no peers left to promote. You may conscript a brand new character — but the upheaval costs you: all of
-				your assets, including this new one, will become leveraged.
+				{#if copy}<PlayerName {players} id={currentPlayerID} /> has no peers left to promote. You may conscript a brand new
+					character — but the upheaval costs <PlayerName {players} id={currentPlayerID} />: all of their assets,
+					including this new one, will become leveraged.{:else}You have no peers left to promote. You may conscript a
+					brand new character — but the upheaval costs you: all of your assets, including this new one, will become
+					leveraged.{/if}
 			</Notice>
 			<AssetCreationForm
 				{gameID}

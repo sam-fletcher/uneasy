@@ -159,25 +159,28 @@
 			<p class="join-cost">{short.reason}</p>
 		{:else}
 			<p class="join-cost"><SlotText text={chosen.cost} {players} /></p>
-			{#each payAgainst as opp (opp)}
-				<div
-					class="join-pay"
-					role="group"
-					aria-label="Your payment against {players.find((p) => p.id === opp)?.display_name ?? 'an opponent'}"
-				>
-					<BattleCostForm
-						mode="entry"
-						opponents={[opp]}
-						fixedOpponentID={opp}
-						{players}
-						marginaliaAssets={myMarginaliaAssets}
-						unleveraged={myUnleveraged.filter((a) => !leverageElsewhere(opp).has(a.id))}
-						allowPeace={false}
-						allowSurrender={false}
-						onChange={(s) => (selections[opp] = s)}
-					/>
-				</div>
-			{/each}
+			{#if currentPlayerID != null}
+				{#each payAgainst as opp (opp)}
+					<div
+						class="join-pay"
+						role="group"
+						aria-label="Your payment against {players.find((p) => p.id === opp)?.display_name ?? 'an opponent'}"
+					>
+						<BattleCostForm
+							mode="entry"
+							opponents={[opp]}
+							fixedOpponentID={opp}
+							{players}
+							payerID={currentPlayerID}
+							marginaliaAssets={myMarginaliaAssets}
+							unleveraged={myUnleveraged.filter((a) => !leverageElsewhere(opp).has(a.id))}
+							allowPeace={false}
+							allowSurrender={false}
+							onChange={(s) => (selections[opp] = s)}
+						/>
+					</div>
+				{/each}
+			{/if}
 			{#if clash}
 				<p class="join-cost">Each payment needs its own note, or its own two assets.</p>
 			{/if}

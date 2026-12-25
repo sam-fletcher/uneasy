@@ -75,7 +75,8 @@ async function proposePeace(page: Page, opponent: string, terms: string) {
 }
 
 /** The payer's cost-of-battle form: a labelled group, since the heading above it already says the ask. */
-const costForm = (page: Page) => page.getByRole('group', { name: 'Your cost of battle' });
+// The payer's own screen says "Your"; a watcher's copy of it names the payer.
+const costForm = (page: Page, whose = 'Your') => page.getByRole('group', { name: `${whose} cost of battle` });
 
 /** Tick the (only) marginalia on `assetName`'s card in the "Your cost of battle" picker. */
 async function tearMarginalia(page: Page, assetName: string) {
@@ -316,12 +317,11 @@ test('cost of battle: owed per opponent, shown in the play area to everyone, and
 	for (const who of ['alice', 'bob'] as Who[]) {
 		await expect(stepHeading(pages[who])).toContainText('Waiting on carol. Pay the cost of battle');
 		// The copy (round 16): carol's own form, drawn and doing nothing, with nothing paid or picked.
-		await expect(costForm(pages[who])).toBeVisible();
-		await expect(costForm(pages[who]).getByRole('button', { name: 'Pay cost', exact: true })).toHaveAttribute(
-			'aria-disabled',
-			'true',
-		);
-		await expect(costForm(pages[who]).locator('[aria-pressed="true"]')).toHaveCount(1); // the form's resting "Break an asset"
+		await expect(costForm(pages[who], "carol's")).toBeVisible();
+		await expect(
+			costForm(pages[who], "carol's").getByRole('button', { name: 'Pay cost', exact: true }),
+		).toHaveAttribute('aria-disabled', 'true');
+		await expect(costForm(pages[who], "carol's").locator('[aria-pressed="true"]')).toHaveCount(1); // the form's resting "Break an asset"
 		await expectFadeSound(pages[who]); // the war-gate takeover, drawn as carol
 		await expectWaitingOn(pages[who], ['carol'], who);
 	}
@@ -382,8 +382,8 @@ test('cost of battle: paying by breaking tears the marginalia, hands the turn on
 	await expect(stepHeading(carol)).toContainText('Waiting on bob. Pay the cost of battle');
 	await expectWaitingOn(alice, ['bob'], 'alice');
 	// Carol has paid, so she is done: bob's own form is the copy she sees (round 16), drawn and doing nothing.
-	await expect(costForm(carol)).toBeVisible();
-	await expect(costForm(carol).getByRole('button', { name: 'Pay cost', exact: true })).toHaveAttribute(
+	await expect(costForm(carol, "bob's")).toBeVisible();
+	await expect(costForm(carol, "bob's").getByRole('button', { name: 'Pay cost', exact: true })).toHaveAttribute(
 		'aria-disabled',
 		'true',
 	);
@@ -789,8 +789,8 @@ test('a bystander who never joined sees the whole war but is never asked for any
 	await expect(carol.getByText('To pay this row, in order')).toBeVisible();
 	await expect(stepHeading(carol)).toContainText('Waiting on bob. Pay the cost of battle');
 	// A copy of bob's own form, drawn and doing nothing: carol is never asked for anything.
-	await expect(costForm(carol)).toBeVisible();
-	await expect(costForm(carol).getByRole('button', { name: 'Pay cost', exact: true })).toHaveAttribute(
+	await expect(costForm(carol, "bob's")).toBeVisible();
+	await expect(costForm(carol, "bob's").getByRole('button', { name: 'Pay cost', exact: true })).toHaveAttribute(
 		'aria-disabled',
 		'true',
 	);
@@ -1762,7 +1762,7 @@ async function framesOfWake(page: Page) {
 			[...document.querySelectorAll('.plan-panel button')].some((b) => (b.textContent ?? '').trim() === name);
 		const tick = () => {
 			const heading = document.querySelector('.step-heading')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
-			const form = document.querySelector('[role="group"][aria-label="Your cost of battle"]') !== null;
+			const form = document.querySelector('[role="group"][aria-label$="cost of battle"]') !== null;
 			w.__wake.push(`${heading} | take:${has('Take')} form:${form}`);
 			w.__takes.push(has('Take'));
 			requestAnimationFrame(tick);

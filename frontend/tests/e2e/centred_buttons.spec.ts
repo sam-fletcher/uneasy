@@ -263,7 +263,7 @@ test('a copied button stays centred with the watcher’s own move below it', asy
 	const { carol } = await openAll(g);
 
 	await expect(carol.getByRole('button', { name: 'Choose an option' })).toBeVisible();
-	const copy = carol.getByRole('group', { name: 'Your cost of battle' });
+	const copy = carol.getByRole('group', { name: "bob's cost of battle" });
 	await expectCentred(copy.getByRole('button', { name: 'Pay cost', exact: true }));
 });
 

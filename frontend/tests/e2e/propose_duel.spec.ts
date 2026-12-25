@@ -321,7 +321,7 @@ test('setup: who duels, blind stakes, what a bystander sees', async ({ browser }
 	await expect(alice.getByText('Who fights for you')).toBeVisible({ timeout: 10_000 });
 	await expect(alice.getByText('fights for themselves')).toBeVisible();
 	await expect(bob.getByText('Who fights for you')).toBeVisible();
-	await expect(carol.getByText('Who fights for you')).toBeVisible();
+	await expect(carol.getByText('Who fights for alice')).toBeVisible();
 	await expect(carol.getByText('The duellists are choosing their stakes.')).toHaveCount(0);
 	await expect(carol.getByRole('button', { name: /^Commit/ })).toBeDisabled();
 

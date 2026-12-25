@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from 'svelte/server';
+import { screenContext } from '#lib/screenPlayerContext.js';
 import SimultaneousRevealInput from './SimultaneousRevealInput.svelte';
 import CostOfBattle from './war/CostOfBattle.svelte';
 import WarStatus from './war/WarStatus.svelte';
@@ -241,6 +242,7 @@ const warPlan = {
 describe("the cost of battle: a copy is the payer's own form, empty", () => {
 	const draw = (currentPlayerID: number) =>
 		render(CostOfBattle, {
+			context: screenContext(currentPlayerID, true),
 			props: {
 				war: owing,
 				planID: 1,
@@ -257,7 +259,7 @@ describe("the cost of battle: a copy is the payer's own form, empty", () => {
 	it("is the payer's form, drawn from the payer's assets and nothing the viewer owns", () => {
 		// The page draws the takeover as ravi (the first payer), from the viewer's own payload of assets.
 		const html = draw(A);
-		expect(html).toContain('Your cost of battle');
+		expect(html).toContain("ravi's cost of battle");
 		expect(textOf(html)).toContain('RaviLedger');
 		expect(textOf(html)).not.toContain('SolSecretPact'); // the viewer's pact is not on ravi's form
 	});
@@ -395,7 +397,7 @@ describe("what is the viewer's own inside a copy of a war step", () => {
 		// Owner, 2026-12-03: "Your move" read as the game waiting on the viewer. The heading is "While you wait"
 		// over "Join a side" (owner, 2026-12-24), which is not the name of the step the copy is on.
 		expect(src).toMatch(
-			/<div data-watching="off" class="own-moves">[\s\S]*?<StepHeading heading=\{whileYouWaitHeading\(WAR_JOIN_LABEL\)\} \/>\s*<WarJoin\s[^>]*currentPlayerID=\{viewerID\}/,
+			/<div data-watching="off" class="own-moves">[\s\S]*?<StepHeading heading=\{whileYouWaitHeading\(WAR_JOIN_LABEL\)\} \/>[\s\S]*?<AsPlayer playerID=\{viewerID\}>\s*<WarJoin\s[^>]*currentPlayerID=\{viewerID\}/,
 		);
 		expect(src).not.toContain('Your move</h3>');
 	});

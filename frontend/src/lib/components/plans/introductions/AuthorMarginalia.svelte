@@ -11,6 +11,7 @@
 	import { introductionsMarginalia, type DraftPeer, type Plan } from '#lib/api/index.js';
 	import AssetCreationForm from '../../AssetCreationForm.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
+	import { readsAsYou } from '#lib/plans/copyContext.js';
 	import type { PlanContext } from '../types';
 	import type { IntroductionsScene } from './shared';
 	import { useSavedPlanText } from '#lib/savedText.svelte.js';
@@ -66,7 +67,8 @@
 <div class="plan-form">
 	<p class="ft-prompt">
 		{#if o?.outcome === 'other_retinue'}
-			<AssetName name={draft.name} /> is joining your retinue. Write the marginalia that defines them.
+			<AssetName name={draft.name} /> is joining <PlayerName {players} id={ctx.currentPlayerID} reader possessive /> retinue.
+			Write the marginalia that defines them.
 		{:else}
 			<AssetName name={draft.name} /> arrives, but isn't who <PlayerName {players} id={plan.preparer_id} />
 			thought they were. Write the marginalia that says who they really are.
@@ -85,8 +87,8 @@
 			{authorBusy ? '…' : 'Write marginalia'}
 		</button>
 	</div>
-	<EndsNote
-		show={authorEndsPlan}
-		text="You are the last one the plan is waiting on: Make Introductions resolves when you submit."
-	/>
+	<EndsNote show={authorEndsPlan}>
+		{#if readsAsYou(ctx, ctx.currentPlayerID)}You are{:else}<PlayerName {players} id={ctx.currentPlayerID} /> is{/if} the
+		last one the plan is waiting on: Make Introductions resolves when you submit.
+	</EndsNote>
 </div>

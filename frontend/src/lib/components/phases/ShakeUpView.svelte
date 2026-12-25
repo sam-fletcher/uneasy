@@ -30,7 +30,8 @@
   One screen for everyone (round 16, "Several players acting" in the decisions
   file): the player the game waits on sees their own live screen; every other player sees a
   grey, inert copy of the FIRST waiting player's screen, drawn AS that player (their tokens, their
-  words, "you" included). `screenPlayerID` is the player the screen is drawn as: the viewer
+  words). A line saying whose something is names that player in a copy, and an instruction keeps
+  its "you" (design principle 10). `screenPlayerID` is the player the screen is drawn as: the viewer
   on their own screen, the first waiting player on a copy. Reactions are sealed rounds (2026-12-03):
   every token-holder but the spender picks once a round, so the game waits on those who haven't
   yet and each has their own live screen. A reactor who HAS picked keeps their own live screen too
@@ -924,8 +925,8 @@
 								asset={spendTargetAsset}
 								ownerColor={playerColor(players.find((pl) => pl.id === spendTargetAsset.owner_id))}
 								viewerID={screenPlayerID}
-								ownerLabel={spendTargetAsset.owner_id === screenPlayerID ? 'Your own' : undefined}
-								ownerNote={spendTargetAsset.owner_id === screenPlayerID ? undefined : ownedBy}
+								ownerLabel={!copy && spendTargetAsset.owner_id === screenPlayerID ? 'Your own' : undefined}
+								ownerNote={!copy && spendTargetAsset.owner_id === screenPlayerID ? undefined : ownedBy}
 							/>
 						{/if}
 					</div>
@@ -1055,8 +1056,13 @@
 							     isn't offered, only Abandon. The purchase is lost with no say in it, so the
 							     loss (danger) tone. -->
 								<Notice tone="danger">
-									The cost was raised to {runningCost}, {extra} more than you committed to — you only have {screenTokens}
-									token{screenTokens === 1 ? '' : 's'} left, so you can't pay it. The spend must be abandoned.
+									{#if copy}The cost was raised to {runningCost}, {extra} more than <PlayerName
+											{players}
+											id={screenPlayerID}
+										/> committed to. <PlayerName {players} id={screenPlayerID} /> has only {screenTokens}
+										token{screenTokens === 1 ? '' : 's'} left and can't pay it. The spend must be abandoned.{:else}The
+										cost was raised to {runningCost}, {extra} more than you committed to — you only have {screenTokens}
+										token{screenTokens === 1 ? '' : 's'} left, so you can't pay it. The spend must be abandoned.{/if}
 								</Notice>
 								<div class="form-actions">
 									<button class="action-btn primary" disabled={locked} onclick={() => commit('abandon')}>

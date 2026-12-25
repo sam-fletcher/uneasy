@@ -89,7 +89,10 @@
 			dud.
 		</p>
 	{:else if scene.leverageFinalized}
-		<p class="choices-note">Your leverage decision is in — the roll is no longer held for you.</p>
+		<p class="choices-note">
+			<PlayerName {players} id={scene.winners.control_leverage ?? null} reader possessive start /> leverage decision is in
+			— the roll is no longer held for <PlayerName {players} id={scene.winners.control_leverage ?? null} reader />.
+		</p>
 		{#if leverageError}<ErrorText message={leverageError} variant="panel" />{/if}
 	{:else}
 		<p class="choices-note">

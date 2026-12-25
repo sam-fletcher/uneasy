@@ -592,13 +592,13 @@
 						     leveraged assets as the row number). It always ends the turn, even
 						     with none picked. -->
 							<!-- The focus player's own sentence and picker, for everyone: a watcher's
-						     copy is the same row, in the same words, faded and inert (round
-						     16, copies are 1:1). The actor's picks are not broadcast, so the
+						     copy is the same row, faded and inert (round 16, copies are 1:1),
+						     with the focus player's name where it says whose assets these are. The actor's picks are not broadcast, so the
 						     copy's picker and its count read as theirs does before they pick. -->
 							<p class="ft-prompt">
-								{refresh.max > 0
-									? `Instead of preparing a plan, refresh up to ${refresh.max} of your leveraged assets, so they can be used again.`
-									: 'None of your assets is leveraged. You can still refresh none, which passes your turn.'}
+								{#if refresh.max > 0}Instead of preparing a plan, refresh up to {refresh.max} of your leveraged assets, so
+									they can be used again.{:else}None of <PlayerName {players} id={subjectID} reader possessive /> assets is
+									leveraged. You can still refresh none, which passes your turn.{/if}
 							</p>
 							{@render refresh.picker()}
 							<!-- The button is drawn for a watcher too, greyed out and inert (round 16:

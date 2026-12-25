@@ -4,7 +4,7 @@ import { assetName } from '../shared';
 import type { FestivityAvailability } from '#lib/plans/resolutionData/host_festivity.js';
 
 // Shared make/mar option lists for the festivity sub-components. The
-// guest's own turn shows MAKE_OPTS or MAR_OPTS depending on roll outcome;
+// guest's own turn shows MAKE_OPTS or GUEST_MAR_OPTS depending on roll outcome;
 // the host's picker (the free make they take for each guest who marred or
 // opted out) offers the same list — a duel included (book p.61 gives the host
 // the whole make list).
@@ -41,7 +41,19 @@ export const MAR_OPTS = [
 	{ key: 'break_self', label: 'Break yourself', desc: '— Tear a marginalia on your main character.' },
 ];
 
-// The Mar list as the host's own card reads it (MAR_OPTS is the guests'). The list is printed in
+// The Mar list as a guest's own turn draws it (MAR_OPTS is the "What can happen?" tab's, general
+// rules text). What happens to the guest is a fact about them, so it names them (design principle 10):
+// drawn with <SlotText reader>, which reads "you" to the guest. "Break yourself" is an instruction.
+const GUEST_MAR_LABELS: Record<string, string> = {
+	rumor_about_you: 'A rumor spreads about {guest}',
+	accept_duels: '{Guest} must accept all duels',
+};
+export const GUEST_MAR_OPTS: typeof MAR_OPTS = MAR_OPTS.map((o) => ({
+	...o,
+	label: GUEST_MAR_LABELS[o.key] ?? o.label,
+}));
+
+// The Mar list as the host's own card reads it (GUEST_MAR_OPTS is the guests'). The list is printed in
 // the second person to the host (book p.61), but whoever answers it may be a Make Demands stand-in,
 // so every claim on the host names them (design principle 10). Drawn with <SlotText reader>: the
 // name reads "you" or "your" to the host. Same keys and order as MAR_OPTS.

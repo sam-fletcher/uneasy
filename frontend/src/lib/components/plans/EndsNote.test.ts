@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
+import { screenOf } from './standInFixture';
+import { text } from '#lib/testing/html.js';
 import SpreadPropagandaPanel from './SpreadPropagandaPanel.svelte';
 import MakeIntroductionsPanel from './MakeIntroductionsPanel.svelte';
 import MainCharacterChoicePanel from '../MainCharacterChoicePanel.svelte';
@@ -111,7 +113,10 @@ describe('Make Introductions mar says when a submit is the last', () => {
 			resolution_data: JSON.stringify({ make_introductions: mi }),
 		};
 		const ctx = ctxFor(plan, currentPlayerID, { rollOutcome: 'mar' });
-		return render(MakeIntroductionsPanel, { props: { ctx, plan: plan as never, mode: 'resolve' } }).body;
+		return render(MakeIntroductionsPanel, {
+			context: screenOf(currentPlayerID),
+			props: { ctx, plan: plan as never, mode: 'resolve' },
+		}).body;
 	}
 	const drafts = [
 		{ id: 'd1', name: 'Lady Vane' },
@@ -128,7 +133,7 @@ describe('Make Introductions mar says when a submit is the last', () => {
 				{ draft_id: 'd2', outcome: 'other_retinue', author_player_id: OTHER, done: false },
 			],
 		});
-		expect(body).toContain('You are the last one the plan is waiting on');
+		expect(text(body)).toContain('You are the last one the plan is waiting on');
 	});
 
 	it('does not say so while another newcomer is still unresolved', () => {
@@ -138,7 +143,7 @@ describe('Make Introductions mar says when a submit is the last', () => {
 			drafts,
 			mar_outcomes: [{ draft_id: 'd1', outcome: 'other_retinue', author_player_id: OTHER, done: false }],
 		});
-		expect(body).not.toContain('You are the last one');
+		expect(text(body)).not.toContain('You are the last one');
 	});
 });
 

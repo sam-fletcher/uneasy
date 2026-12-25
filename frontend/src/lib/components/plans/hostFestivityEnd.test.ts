@@ -208,7 +208,7 @@ describe('"While you wait": a viewer\'s own optional moves below a copy', () => 
 		expect(below).not.toBeNull();
 		expect(below).toMatch(/<span class="who-you[^"]*">While you wait<\/span>/);
 		expect(below).toContain('The festivity');
-		expect(below).toContain('Your hold over the host');
+		expect(textOf(below!)).toContain('Your hold over the host');
 		expect(below).not.toContain('Your move');
 		expect(below).not.toContain('sub-heading');
 		expect(below).not.toContain('End the event');
@@ -227,6 +227,12 @@ describe('"While you wait": a viewer\'s own optional moves below a copy', () => 
 		const theirs = draw({ viewer: CAROL, copyOf: HOST, unchosenHostMars: [BOB] });
 		expect(textOf(theirs)).toContain("alice's Mar");
 		expect(textOf(theirs)).not.toContain('Your Mar');
+	});
+
+	it('names the guest over their hold on the host in a watcher’s copy', () => {
+		const copy = textOf(draw({ viewer: BOB, copyOf: CAROL, ...IOU }));
+		expect(copy).toContain("carol's hold over the host");
+		expect(copy).not.toContain('Your hold over the host');
 	});
 
 	it('is not drawn at all when the viewer has no move: no empty "While you wait"', () => {

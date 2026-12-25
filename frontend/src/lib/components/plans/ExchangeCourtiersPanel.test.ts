@@ -104,7 +104,11 @@ const named = (own: string) =>
 		.replaceAll('You beat the difficulty', 'ravi beat the difficulty')
 		.replaceAll('transferred to you', 'transferred to ravi')
 		.replaceAll('break one of your assets', "break one of ravi's assets")
-		.replaceAll('sol takes your ', "sol takes ravi's ");
+		.replaceAll('sol takes your ', "sol takes ravi's ")
+		// The target's own options, on their screen: what "you" take.
+		.replaceAll('first, then you take it.', 'first, then sol takes it.')
+		.replaceAll('You take the requested peer.', 'sol takes the requested peer.')
+		.replace(/You have(?=\s+no\s+peers)/g, 'ravi has');
 
 describe('before the offer', () => {
 	it('says what the trade is for in the preparation line (the heading says who is proposing it)', () => {
@@ -114,7 +118,9 @@ describe('before the offer', () => {
 		const none = ASSETS.filter((a) => a.owner_id !== PREPARER);
 		const own = renderFor(PREPARER, {}, null, none);
 		expect(text(own)).toContain('You have no peers for sol to request in trade.');
-		expect(renderFor(BYSTANDER, {}, null, none, { copyOf: PREPARER })).toBe(own);
+		const copy = renderFor(BYSTANDER, {}, null, none, { copyOf: PREPARER });
+		expect(text(namesUnwrapped(copy))).toMatch(/ravi has\s+no\s+peers\s+for sol to request in trade\./);
+		expect(namesUnwrapped(copy)).toBe(named(own));
 	});
 	it('says it to the preparer too', () => {
 		expect(text(renderFor(PREPARER, {}))).toMatch(/prepared Exchange Courtiers for sol's Lord Vane/);
@@ -579,9 +585,14 @@ describe("the picks after the roll: a watcher's copy", () => {
 		it("is the target's own screen: sentence, the three options with the tiers out of reach, and the button", () => {
 			const own = renderFor(TARGET, declined, 'mar');
 			for (const viewer of [PREPARER, BYSTANDER])
-				expect(renderFor(viewer, declined, 'mar', ASSETS, { copyOf: TARGET })).toBe(own);
+				expect(namesUnwrapped(renderFor(viewer, declined, 'mar', ASSETS, { copyOf: TARGET }))).toBe(named(own));
 			const t = text(own);
 			expect(t).toContain("ravi's plan was marred by 1 — choose how you respond.");
+			expect(t).toContain('They may break the requested peer first, then you take it.');
+			expect(t).toContain('You take the requested peer.');
+			const copy = text(namesUnwrapped(renderFor(BYSTANDER, declined, 'mar', ASSETS, { copyOf: TARGET })));
+			expect(copy).toContain('They may break the requested peer first, then sol takes it.');
+			expect(copy).toContain('sol takes the requested peer.');
 			for (const w of ['A Fair Trade', 'Riposte', 'Forfeit']) expect(t).toContain(w);
 			// result 1 against difficulty 2: a margin of 1, so tiers 2 and 3 are out of reach.
 			expect(t).toContain('needs −2');

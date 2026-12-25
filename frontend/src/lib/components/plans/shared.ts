@@ -67,6 +67,9 @@ export interface PlanChoiceOption {
 	label: string;
 	/** One-line consequence, rendered under the title in card mode. */
 	desc?: string;
+	/** `desc` as a watcher's copy draws it, where `desc` says what "you" gain: a slot names who
+	 * that is (design principle 10). */
+	copyDesc?: string;
 	/** Viewer-neutral wording for read-only summaries of a pick (the label may
 	 * address the picker as "you", or hold a slot). Falls back to `label`. */
 	summary?: string;
@@ -100,8 +103,20 @@ export const MAKE_OPTIONS: Partial<Record<PlanType, PlanChoiceOption[]>> = {
 export const MAR_OPTIONS: Partial<Record<PlanType, PlanChoiceOption[]>> = {
 	exchange_courtiers: [
 		{ key: 'fair_trade', level: 1, label: 'A Fair Trade', desc: 'The offered trade goes through anyway.' },
-		{ key: 'riposte', level: 2, label: 'Riposte', desc: 'They may break the requested peer first, then you take it.' },
-		{ key: 'forfeit', level: 3, label: 'Forfeit', desc: 'You take the requested peer.' },
+		{
+			key: 'riposte',
+			level: 2,
+			label: 'Riposte',
+			desc: 'They may break the requested peer first, then you take it.',
+			copyDesc: 'They may break the requested peer first, then {target} takes it.',
+		},
+		{
+			key: 'forfeit',
+			level: 3,
+			label: 'Forfeit',
+			desc: 'You take the requested peer.',
+			copyDesc: '{Target} takes the requested peer.',
+		},
 	],
 	// Make Introductions mar is per-peer (other_retinue / broken_arrival /
 	// delayed / broken_journey) and rendered directly in MakeIntroductionsPanel,

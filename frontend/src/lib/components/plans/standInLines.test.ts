@@ -751,10 +751,13 @@ describe('Spread Rumors, who the take goes to', () => {
 	});
 
 	it("names that recipient in a watcher's copy of their screen", () => {
-		// The typed "from you" stays the actor's words; the fact about who receives names them.
+		// Whose asset it is and who receives are both facts, so a copy names both.
 		const t = consent(SEAT.other, true, 'make', SEAT.standIn, SEAT.keeper, SEAT.keeper);
-		expect(t).toContain(`${NAME[SEAT.standIn]} asks to take this asset from you, for ${NAME[SEAT.keeper]}:`);
-		expect(t).not.toContain('for you');
+		// The keeper owns the asset asked for too, so a copy of their screen names them twice.
+		expect(t).toContain(
+			`${NAME[SEAT.standIn]} asks to take this asset from ${NAME[SEAT.keeper]}, for ${NAME[SEAT.keeper]}:`,
+		);
+		expect(t).not.toMatch(/from you|for you/);
 	});
 
 	it('says "wants to take" when the asker is the one who receives', () => {

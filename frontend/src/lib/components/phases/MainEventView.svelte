@@ -346,8 +346,8 @@
 	const sceneScreenPlayer = $derived(sceneCopy ? (heading?.copyOf ?? game.focus_player_id) : currentPlayerID);
 
 	// A lost main character, as a copy: the first player who owes a replacement choice has their own
-	// screen (their words, their peers, the button) and everyone else sees it grey and still. The
-	// panel is drawn as them (`heading.copyOf`, the first of the server's acting ids).
+	// screen (their words, their peers, the button) and everyone else sees it grey and still, the
+	// words naming them where they say whose something is. The panel is drawn as them (`heading.copyOf`, the first of the server's acting ids).
 	const mcCopy = $derived(rowState?.kind === 'await_main_character_choice' && !!heading?.watching);
 
 	// Refresh-assets sub-step: which leveraged assets the focus player has
@@ -708,6 +708,7 @@
 						{players}
 						currentPlayerID={mcCopy ? (heading?.copyOf ?? currentPlayerID) : currentPlayerID}
 						actingPlayerIDs={mcActingIDs}
+						copy={mcCopy}
 					/>
 				</div>
 			{:else if warGateTakeover}

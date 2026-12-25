@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
+import { screenContext } from '#lib/screenPlayerContext.js';
+import { namesUnwrapped, text } from '#lib/testing/html.js';
 import TargetPlanDemandOverlay from './TargetPlanDemandOverlay.svelte';
 import { ACTIVE_ROLL_KEY } from './activeRollContext';
 
@@ -19,6 +21,8 @@ const LEVERAGE = 'Leverage none';
 
 function overlay(o: {
 	viewer: number;
+	/** Draw it as a watcher's copy of `viewer`'s screen. */
+	copy?: boolean;
 	targetType?: string;
 	status?: string;
 	rolled?: boolean;
@@ -74,7 +78,7 @@ function overlay(o: {
 			currentPlayerID: o.viewer,
 			onPlansChanged: () => {},
 		},
-		context: new Map([[ACTIVE_ROLL_KEY, () => roll]]),
+		context: new Map<symbol, () => unknown>([...screenContext(o.viewer, o.copy), [ACTIVE_ROLL_KEY, () => roll]]),
 	}).body;
 }
 
@@ -94,7 +98,7 @@ describe('TargetPlanDemandOverlay forms', () => {
 	it('gives the preparer who won retarget the form, without a roll held for them', () => {
 		const body = overlay({ viewer: ALICE, keepOrChange: ALICE, leverage: ALICE });
 		expect(body).toContain('Re-aim this plan');
-		expect(body).not.toContain('the roll waits on you');
+		expect(text(body)).not.toContain('the roll waits on you');
 		expect(body).not.toContain(LEVERAGE);
 	});
 
@@ -112,10 +116,25 @@ describe('TargetPlanDemandOverlay forms', () => {
 
 	it('replaces the leverage picker with a note once the decision is in (book p.67)', () => {
 		const body = overlay({ viewer: BOB, resolution: '{"demand_leverage_finalized":true}' });
-		expect(body).toContain('Your leverage decision is in');
+		expect(text(body)).toContain('Your leverage decision is in — the roll is no longer held for you.');
 		expect(body).not.toContain(LEVERAGE);
 		expect(body).not.toContain('Pick any number of assets');
 		expect(body).not.toContain('Submitting settles your leverage');
+	});
+
+	it('names the winner in a watcher’s copy of their screen, for both forms (design principle 10)', () => {
+		const settled = overlay({ viewer: BOB, copy: true, resolution: '{"demand_leverage_finalized":true}' });
+		expect(text(namesUnwrapped(settled))).toContain(
+			"bob's leverage decision is in — the roll is no longer held for bob.",
+		);
+		const aimed = overlay({ viewer: BOB, copy: true, retargetFinalized: true });
+		expect(text(namesUnwrapped(aimed))).toContain(
+			'bob has settled where this plan is aimed — the roll is no longer held for bob.',
+		);
+		const open = text(namesUnwrapped(overlay({ viewer: BOB, copy: true })));
+		expect(open).toContain("as much bob's call");
+		expect(open).toContain('so the roll waits on bob');
+		expect(open).not.toContain('waits on you');
 	});
 
 	it('drops both forms once the dice have landed', () => {
@@ -149,7 +168,7 @@ describe('TargetPlanDemandOverlay forms', () => {
 		for (const t of ['clandestinely_liaise', 'propose_duel']) {
 			const winner = overlay({ viewer: BOB, targetType: t, noRoll: true });
 			expect(winner).toContain(KEEP);
-			expect(winner).toContain('the plan waits on you before its first step');
+			expect(text(winner)).toContain('the plan waits on you before its first step');
 			expect(winner).not.toContain('the roll waits');
 		}
 	});
@@ -279,7 +298,7 @@ describe('TargetPlanDemandOverlay liaison re-aim', () => {
 				currentPlayerID: viewer,
 				onPlansChanged: () => {},
 			},
-			context: new Map([[ACTIVE_ROLL_KEY, () => null]]),
+			context: new Map<symbol, () => unknown>([...screenContext(viewer), [ACTIVE_ROLL_KEY, () => null]]),
 		}).body;
 	}
 

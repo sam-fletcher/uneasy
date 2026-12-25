@@ -12,6 +12,7 @@
 	import type { PlanContext } from '../types';
 	import type { SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';
+	import { readsAsYou } from '#lib/plans/copyContext.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 
 	let {
@@ -67,7 +68,7 @@
 </script>
 
 <div class="plan-form">
-	<p class="choices-header">A question for you</p>
+	<p class="choices-header">A question for <PlayerName {players} id={pendingQuestion.target_id} reader /></p>
 	<p class="ft-prompt"><PlayerName {players} id={plan.preparer_id} /> asks:</p>
 	<p class="q-quote"><Quote text={pendingQuestion.question} /></p>
 	<RecordField>
@@ -101,8 +102,14 @@
 	/>
 	{#if pendingQuestion.vetoable}
 		<p class="choices-note muted">
-			You outrank <PlayerName {players} id={plan.preparer_id} /> on knowledge, so you may veto this first question — they'll
-			have to ask another.
+			{#if readsAsYou(ctx, pendingQuestion.target_id)}You outrank <PlayerName {players} id={plan.preparer_id} /> on knowledge,
+				so you may veto this first question — they'll have to ask another.{:else}<PlayerName
+					{players}
+					id={pendingQuestion.target_id}
+				/> outranks <PlayerName {players} id={plan.preparer_id} /> on knowledge. You may veto this first question, and <PlayerName
+					{players}
+					id={plan.preparer_id}
+				/> will have to ask another.{/if}
 		</p>
 	{/if}
 </div>

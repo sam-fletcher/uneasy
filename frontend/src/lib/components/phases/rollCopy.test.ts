@@ -243,7 +243,9 @@ describe('a copy of a Make Demands winner who still owes a decision', () => {
 		const html = draw(CAROL, [BOB], room2, [], { ...withDemand, activeRoll: planRoll });
 		expect(switchOf(html)).toBe('true');
 		const t = words(step(html));
-		expect(t).toContain(REMINDER);
+		// Whose choice it is, is a fact about bob, so the copy names him (design principle 10).
+		expect(t).toMatch(/The roll waits for bob\s*'s Make Demands choice/);
+		expect(t).not.toContain(REMINDER);
 		expect(t).toMatch(/how many of alice\s*’s assets go onto the roll/);
 		expect(t).not.toContain('Readying now rolls the dice.');
 		expect(step(html)).not.toMatch(/action-btn primary/);

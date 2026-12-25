@@ -450,6 +450,17 @@ describe('DiceRollPanel for a Make Demands winner holding the roll', () => {
 		);
 	});
 
+	// A watcher's copy of the winner's screen: whose choice, and who gets unreadied, are facts about
+	// them, so it names them (design principle 10).
+	it('names the winner in a watcher’s copy, where their own screen says "your" and "you"', () => {
+		const draw = (copy: boolean) =>
+			plain(panel({ currentPlayerID: 1, heldDecisions: held, heldForms: ['Leverage on the roll'], copy }));
+		expect(draw(false)).toContain('The roll waits for your Make Demands choice:');
+		expect(draw(false)).toContain('Opposing leverages will unready you.');
+		expect(draw(true)).toContain("The roll waits for otto's Make Demands choice:");
+		expect(draw(true)).toContain('Opposing leverages will unready otto.');
+	});
+
 	it('leaves everyone else their Pass button', () => {
 		const html = panel({ currentPlayerID: 3 });
 		expect(html).not.toContain('Make Demands choice');

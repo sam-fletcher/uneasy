@@ -590,8 +590,10 @@ test('the host spends an earned make on a duel; a guest bound by accept_duels ca
 	await expect(
 		carol.getByText("You must accept any duel challenge during this event, so you can't decline."),
 	).toBeVisible();
-	// alice sees carol's own screen as a copy, so the same line, and her buttons greyed out.
-	await expect(alice.getByText("you can't decline")).toHaveCount(1);
+	// alice sees carol's own screen as a copy, so the line names carol, and her buttons greyed out.
+	await expect(
+		alice.getByText("carol must accept any duel challenge during this event, so they can't decline."),
+	).toBeVisible();
 	await expectStatus(await act(g, 'carol', planID, 'respond-challenge', { accept: false }), 409);
 	await expectStatus(await act(g, 'alice', planID, 'host-choice', { choice: 'spread_rumor', rumor_text: RUMOR }), 409);
 });

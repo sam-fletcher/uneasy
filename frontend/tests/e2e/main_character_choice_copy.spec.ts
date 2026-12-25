@@ -44,6 +44,8 @@ test('a main-character choice is a faded copy for everyone but the player who mu
 		const page = pages[watcher];
 		await expect(page.locator('.mc-choice')).toBeVisible();
 		await expect(page.locator('[data-watching="true"] .mc-choice')).toHaveCount(1);
+		// A copy says whose character is lost by name, never "your" (design principle 10).
+		await expect(page.locator('.mc-choice')).toContainText('alice has lost their main character');
 		expect((await fadeOf(page.locator('.mc-choice'))).filter, `${watcher}'s copy is faded`).toBe('grayscale(0.3)');
 		expect(await fadeOf(stepHeading(page).locator('[data-own]')), 'the who-line is theirs').toEqual({
 			filter: 'none',
@@ -53,6 +55,7 @@ test('a main-character choice is a faded copy for everyone but the player who mu
 		await expectFadeSound(page);
 	}
 	expect((await fadeOf(pages.alice.locator('.mc-choice'))).filter, "the chooser's own screen is live").toBe('none');
+	await expect(pages.alice.locator('.mc-choice')).toContainText('Your main character is no longer yours');
 	await shot(pages.alice, 'mc-choice-actor');
 
 	for (const c of Object.values(ctx)) await c.close();

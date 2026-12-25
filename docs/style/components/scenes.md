@@ -70,8 +70,8 @@ scene"), so neither draws one.
   server says yes, and a refusal shows as the chat's error line.
 - **Watchers see the focus player's screen, in the faded copy.** A watcher of a started scene is
   anyone with no character in it while none is free. Their copy is always the focus player's,
-  whoever the game is waiting on: the same pieces in the same words (except the line over "End the
-  scene", which names them), with the Public Record field empty and disabled and the buttons doing
+  whoever the game is waiting on: the same pieces in the same words (except that a fact about whose
+  something is, and the line over "End the scene", name them), with the Public Record field empty and disabled and the buttons doing
   nothing (the card disclosures still open). The setup
   form mirrors the focus player's
   draft, its controls drawn as the focus player sees them and dimmed only by the copy's fade,

@@ -159,6 +159,8 @@
 		const stepActor = plan != null && id != null && id === resolutionActorID(plan, plans);
 		const blocked = activeRollerID != null && activeRollerID !== id;
 		return {
+			/** Whose moves these are. */
+			playerID: id,
 			/** The viewer's own controls, not a watcher's copy of someone's: what they type is saved. */
 			live: own || !ctx.copy,
 			/** The introduced peer goes to someone other than `id`, the player these moves are worked
@@ -274,10 +276,10 @@
 			{onPlansChanged}
 		/>
 	{/if}
-	{#if m.iou}
+	{#if m.iou && m.playerID != null}
 		<div class="choices-section">
-			<p class="choices-header">Your hold over the host</p>
-			<InsistFlow plan={plan!} {onPlansChanged} />
+			<p class="choices-header"><PlayerName {players} id={m.playerID} reader possessive start /> hold over the host</p>
+			<InsistFlow plan={plan!} {players} playerID={m.playerID} {onPlansChanged} />
 		</div>
 	{/if}
 {/snippet}

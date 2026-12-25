@@ -22,7 +22,7 @@
 	import { destructionWarning } from '#lib/assetRisk.js';
 	import {
 		MAKE_OPTS,
-		MAR_OPTS,
+		GUEST_MAR_OPTS,
 		challengeReady,
 		centeredPeerCards,
 		centeredPeerPick,
@@ -34,6 +34,7 @@
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { sendingAll, useSavedPlanText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
+	import SlotText from '#lib/components/shared/SlotText.svelte';
 
 	let {
 		plan,
@@ -312,7 +313,8 @@
 		</div>
 		<!-- Until the dice land the roll is the open step and carries its own heading. -->
 	{:else if myEffectiveOutcome != null}
-		{@const opts = myEffectiveOutcome === 'make' ? MAKE_OPTS : MAR_OPTS}
+		{@const opts = myEffectiveOutcome === 'make' ? MAKE_OPTS : GUEST_MAR_OPTS}
+		{@const slotIDs = { guest: currentPlayerID }}
 		<p class="choices-header">
 			<span class="outcome-{myEffectiveOutcome}">
 				{myEffectiveOutcome === 'make' ? 'Make' : 'Mar'}
@@ -333,13 +335,15 @@
 							pickedDuelTargetID = null;
 						}}
 					>
-						{o.label}
+						<SlotText text={o.label} {players} ids={slotIDs} reader />
 					</Chip>
 				{/each}
 			</div>
 			{#each opts as o (o.key)}
 				{@const refused = optionRefusal(o.key)}
-				{#if refused != null}<p class="choices-note muted">{o.label} — {refused}.</p>{/if}
+				{#if refused != null}<p class="choices-note muted">
+						<SlotText text={o.label} {players} ids={slotIDs} reader /> — {refused}.
+					</p>{/if}
 			{/each}
 		</FormField>
 

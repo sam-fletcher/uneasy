@@ -17,6 +17,7 @@
 	import DemandHandBeside from '../demand/DemandHandBeside.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import MainCharacterNote from '../shared/MainCharacterNote.svelte';
+	import { readsAsYou } from '#lib/plans/copyContext.js';
 	import type { PlanContext } from '../types';
 	import type { CourtiersScene } from './shared';
 
@@ -127,7 +128,8 @@
 		<!-- The target can't name one of the preparer's peers if there are
 		     none; let the preparer proceed straight to the roll. -->
 		<p class="ft-prompt">
-			You have no peers for <PlayerName {players} id={plan.target_player_id} /> to request in trade.
+			{#if readsAsYou(ctx, plan.preparer_id)}You have{:else}<PlayerName {players} id={plan.preparer_id} /> has{/if} no peers
+			for <PlayerName {players} id={plan.target_player_id} /> to request in trade.
 		</p>
 		<button class="action-btn primary" onclick={() => onFTDecline(plan)} disabled={ftDecideBusy}>
 			{ftDecideBusy ? '…' : 'Proceed to dice roll'}

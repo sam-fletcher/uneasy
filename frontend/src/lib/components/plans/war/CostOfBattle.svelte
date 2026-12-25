@@ -10,7 +10,8 @@
 	import { payBattleCost, proposePeace, type Asset, type Player, type WarStateResponse } from '#lib/api/index.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import BattleCostForm, { type BattleSubmission } from './BattleCostForm.svelte';
-	import { assetsWithIntactMarginalia, ownerUnleveragedAssets } from '../shared';
+	import { assetsWithIntactMarginalia, ownerUnleveragedAssets, playerName } from '../shared';
+	import { useReader } from '#lib/screenPlayerContext.js';
 	import { useSavedText } from '#lib/savedText.svelte.js';
 	import { isRefusal } from '#lib/plans/stepError.js';
 	import { draftIsOnTheTable } from '#lib/warText.js';
@@ -64,6 +65,13 @@
 		!waitsOnOlder && !peaceOnTable && activePayerID != null && activePayerID === currentPlayerID,
 	);
 
+	// The payer reads "your"; a watcher's copy of their screen names them (design principle 10).
+	const readerID = useReader();
+	const costLabel = $derived(
+		currentPlayerID != null && readerID() === currentPlayerID
+			? 'Your cost of battle'
+			: `${playerName(players, currentPlayerID)}'s cost of battle`,
+	);
 	const myOwedOpponents = $derived(
 		war.outstanding_costs.filter((c) => c.payer_id === currentPlayerID).map((c) => c.opponent_id),
 	);
@@ -126,14 +134,15 @@
 	</div>
 {/if}
 
-{#if !settledInPlay && itsMyCostTurn && amFullParticipant}
+{#if !settledInPlay && itsMyCostTurn && amFullParticipant && currentPlayerID != null}
 	<!-- The heading above ("Your move", "Pay the cost of battle") is the visible
 	     title, so the group is named for a screen reader instead of repeating it. -->
-	<div class="choices-section" role="group" aria-label="Your cost of battle">
+	<div class="choices-section" role="group" aria-label={costLabel}>
 		<BattleCostForm
 			mode="cost"
 			opponents={myOwedOpponents}
 			{players}
+			payerID={currentPlayerID}
 			marginaliaAssets={myMarginaliaAssets}
 			unleveraged={myUnleveraged}
 			allowPeace

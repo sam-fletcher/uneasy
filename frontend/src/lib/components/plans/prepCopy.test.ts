@@ -17,6 +17,7 @@ import LiaisePrepForm from './liaise/PrepForm.svelte';
 import FestivityPrepForm from './festivity/PrepForm.svelte';
 import MainCharacterNote from './shared/MainCharacterNote.svelte';
 import { screenContext } from '#lib/screenPlayerContext.js';
+import { namesUnwrapped } from '#lib/testing/html.js';
 import { readsAsYou, screenCopyOf } from '#lib/plans/copyContext.js';
 import { viewerOf } from './types';
 import type { PlanContext } from './types';
@@ -157,27 +158,44 @@ function withoutRumorText(html: string): string {
 	);
 }
 
+/** Per form, each line that says whose something is: the preparer's words, then a copy's. */
+const FACTS: Record<string, [string, string][]> = {
+	'Clandestinely Liaise': [
+		['Your meeting peer', "alice's meeting peer"],
+		['you and your partner each reveal', 'alice and their partner each reveal'],
+	],
+};
+
 describe('a watcher’s copy of each preparation form is the preparer’s own screen', () => {
 	describe.each(FORMS)('%s', (name, Form) => {
 		const own = draw(Form, ALICE);
 		const fix = name === 'Spread Rumors' ? withoutRumorText : (h: string) => h;
 
+		// What a copy says instead of "you" and "your" (design principle 10): the lines that say whose
+		// something is name the preparer, and everything else is the same markup.
+		const facts = FACTS[name] ?? [];
+		const named = (h: string) =>
+			facts.reduce((s, [mine, theirs]) => s.replaceAll(mine, theirs), namesUnwrapped(normalise(h)));
+
 		it.each([
 			['bob', BOB],
 			['carol', CAROL],
-		])('draws the same markup for %s as for the preparer', (_, viewer) => {
-			expect(normalise(fix(draw(Form, viewer)))).toBe(normalise(fix(own)));
+		])('draws the preparer’s markup for %s, naming them where it says whose', (_, viewer) => {
+			expect(namesUnwrapped(normalise(fix(draw(Form, viewer))))).toBe(named(fix(own)));
 		});
 
-		it('says nothing in a watcher’s words', () => {
-			const copy = draw(Form, CAROL).replace(/<[^>]+>/g, ' ');
-			expect(copy).not.toMatch(/\balice['’]s\b|\balice has\b/);
+		it('says nothing in a watcher’s words beyond those lines', () => {
+			const copy = facts.reduce(
+				(s, [, theirs]) => s.replaceAll(theirs, ''),
+				namesUnwrapped(normalise(draw(Form, CAROL))),
+			);
+			expect(copy.replace(/<[^>]+>/g, ' ')).not.toMatch(/\balice['’]s\b|\balice has\b/);
 		});
 	});
 
 	it('draws a real form: the lists and words the comparison covers are there', () => {
 		// Guards the test itself: a form that rendered nothing would be "identical" to itself.
-		expect(draw(LiaisePrepForm, CAROL)).toContain('Your meeting peer');
+		expect(namesUnwrapped(normalise(draw(LiaisePrepForm, CAROL)))).toContain("alice's meeting peer");
 		expect(draw(DuelPrepForm, CAROL)).toContain('Challenger');
 		expect(draw(CourtiersPrepForm, CAROL)).toContain('Target player');
 	});

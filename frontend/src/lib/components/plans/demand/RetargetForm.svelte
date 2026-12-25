@@ -9,6 +9,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { demandRetarget, type Plan, type Player, type Asset } from '#lib/api/index.js';
+	import { useReader } from '#lib/screenPlayerContext.js';
 	import { parseLiaiseData } from '#lib/plans/resolutionData/liaise.js';
 	import { liaisePeersOf, DEMAND_FORM_LABELS } from '../shared';
 	import { retargetAssetLabel } from './retargetLabel';
@@ -58,6 +59,12 @@
 	// Exchange Courtiers, `ecHandler.ValidatePreparation` / `ReAimOptions`; change them together.
 	const isCourtiers = $derived(plan.plan_type === 'exchange_courtiers');
 	const isDuel = $derived(plan.plan_type === 'propose_duel');
+	// The winner reads "you" and "your"; a watcher's copy of their screen names them (design
+	// principle 10).
+	const readerID = useReader();
+	const winnerID = $derived(scene.winners.keep_or_change_target ?? null);
+	const asYou = $derived(winnerID != null && readerID() === winnerID);
+
 	/** Who a liaison, an exchange or a duel can be aimed at: anyone but the preparer. The page offers what
 	 *  the server's validation accepts, judged from the preparer's seat, so the winner may name themselves
 	 *  and never the preparer where the preparer couldn't (design principle 9, "Who a step may be aimed
@@ -146,16 +153,20 @@
 	<p class="choices-header">{DEMAND_FORM_LABELS.keep_or_change_target}</p>
 	{#if scene.retargetFinalized}
 		<p class="choices-note">
-			You've settled where this plan is aimed{scene.retargetHoldsRoll ? ' — the roll is no longer held for you' : ''}.
-			You may still adjust it until {scene.targetRolls ? 'the dice land' : 'the plan begins'}.
+			{#if asYou}You've{:else}<PlayerName {players} id={winnerID} /> has{/if} settled where this plan is aimed{#if scene.retargetHoldsRoll}{' '}—
+				the roll is no longer held for <PlayerName {players} id={winnerID} reader />{/if}. You may still adjust it until {scene.targetRolls
+				? 'the dice land'
+				: 'the plan begins'}.
 		</p>
 	{:else}
 		<p class="choices-note">
-			Keeping the target is as much your call as re-aiming it — but the table needs to hear which{scene.retargetHoldsRoll
-				? ', so the roll waits on you'
-				: scene.retargetHoldsPlan
-					? ', so the plan waits on you before its first step'
-					: ' you choose'}.
+			Keeping the target is as much <PlayerName {players} id={winnerID} reader possessive /> call as re-aiming it — but the
+			table needs to hear which{#if scene.retargetHoldsRoll}, so the roll waits on <PlayerName
+					{players}
+					id={winnerID}
+					reader
+				/>{:else if scene.retargetHoldsPlan}, so the plan waits on <PlayerName {players} id={winnerID} reader /> before its
+				first step{:else if asYou}{' '}you choose{:else}{' '}<PlayerName {players} id={winnerID} /> chooses{/if}.
 		</p>
 	{/if}
 	{#if retargetError}<ErrorText message={retargetError} variant="panel" />{/if}

@@ -63,6 +63,11 @@ needs. "You" is a plain word, in the text's colour and never the player's own
   below a copy is wrapped in `AsPlayer`, so it says "you" again. With no plan root above it, the name is drawn
   plain. A "you" that a component picks by hand (a verb that changes with the name, a label built in a string)
   asks the same reader, never the screen player (`readerOf(ctx)` outside a component).
+- **A "you" typed into a sentence follows the same rule** (owner, 2026-12-24): where it says whose something is, or
+  what the acting player has, lacks, gains, loses or ranks, a copy draws the name. A label over their cards that says
+  whose they are is such a fact, even where they pick from them ("ravi's meeting peer"), while a label on what they
+  write or call ("Your message", "Your call"), or one that tells them what to do ("Leverage one of your assets"),
+  keeps "you".
 - **It is opt-in.** Records, finished lines, chips, the who-line, chat and the log never pass it.
 - **Write the sentence so no verb changes with the name**: "ravi insists you take a Mar", "None of your assets
   can bear the secret", never "you has" or "you takes". A name whose verb would change stays plain.
