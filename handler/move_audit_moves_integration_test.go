@@ -231,13 +231,6 @@ func turnMoves() []auditedMove {
 					really: func(model.GamePhase) { vote(false) },
 				}
 			}},
-		{route: "POST /api/tables/{id}/rolls", open: mainOnly, setup: func(t *testing.T) auditTry {
-			h := newPlanLifecycle(t, 3)
-			return auditTry{
-				h: h, path: gameRoute(h, "rolls"), ok: http.StatusCreated,
-				body: map[string]any{"actor_id": h.tg.Players[0].ID, "difficulty": 3},
-			}
-		}},
 		{route: "POST /api/tables/{id}/replace-main-character", open: mainOnly,
 			setup: func(t *testing.T) auditTry {
 				h := newPlanLifecycle(t, 3)

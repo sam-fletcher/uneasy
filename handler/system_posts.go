@@ -667,7 +667,7 @@ func EmitDifficultyVoteResolved(
 // outcome: the result (distinct uncancelled faces) against the effective
 // difficulty, and whether that made or marred. For a plan roll this sits one
 // tier below the plan.resolved.* post — it's the dice-level detail behind the
-// plan outcome — and is the only log entry for an in-scene roll with no plan.
+// plan outcome.
 func EmitRollResolved(
 	ctx context.Context,
 	q *dbgen.Queries,

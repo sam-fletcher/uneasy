@@ -17,7 +17,6 @@ package handler
 import (
 	"context"
 	"errors"
-	"net/http"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -49,20 +48,4 @@ func gameHasOpenRoll(ctx context.Context, q *dbgen.Queries, gameID int64) (bool,
 		return false, err
 	}
 	return true, nil
-}
-
-// blockIfOpenRoll writes a 409 and returns true if the game already has an
-// in-flight interactive roll. On a DB error it writes a 500 and returns true so
-// the caller stops. Use as the friendly pre-check before creating a roll.
-func blockIfOpenRoll(ctx context.Context, w http.ResponseWriter, r *http.Request, q *dbgen.Queries, gameID int64) bool {
-	open, err := gameHasOpenRoll(ctx, q, gameID)
-	if err != nil {
-		respondInternalErr(w, r, "could not check for an in-progress roll", err)
-		return true
-	}
-	if open {
-		respondErr(w, http.StatusConflict, openRollBusyMsg)
-		return true
-	}
-	return false
 }

@@ -267,7 +267,6 @@ func Mount(r chi.Router, cfg RouteConfig) {
 
 			// Dice rolls (Phase 2e)
 			r.Get("/tables/{id}/rolls/active", GetActiveRollForGame(store))
-			r.Post("/tables/{id}/rolls", CreateRoll(store, manager))
 			r.Get("/tables/{id}/banked-dice", ListBankedDice(store))
 			r.Route("/rolls/{rollId}", func(r chi.Router) {
 				r.Get("/", GetRoll(store))

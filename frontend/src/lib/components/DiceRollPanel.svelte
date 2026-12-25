@@ -13,8 +13,8 @@
   step that acts on the result.
 
   MainEventView draws it either inside the plan's card (so it lands between the
-  finished steps and the open one) or alone when no plan is on screen (a
-  scene's roll). Shake-Up draws it too, with no heading.
+  finished steps and the open one) or alone when no plan is on screen.
+  Shake-Up draws it too, with no heading.
 -->
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';
