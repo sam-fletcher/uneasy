@@ -9,15 +9,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => ({ createPushSubscription: vi.fn(), deletePushSubscription: vi.fn() }));
 vi.mock('./api', () => api);
 
-/** A browser with permission granted, holding `held` as its subscription. */
-function browser({ held = false, unsubscribes = true } = {}) {
+/** A browser with permission granted, holding `held` as its subscription. `refuses` is how it says
+ *  no to giving one up: it answers false, or it throws. */
+function browser({ held = false, refuses }: { held?: boolean; refuses?: 'false' | 'throws' } = {}) {
 	let sub: object | null = null;
 	const make = () => ({
 		endpoint: 'https://push.example.test/device',
 		toJSON: () => ({}),
 		unsubscribe: async () => {
-			if (unsubscribes) sub = null;
-			return unsubscribes;
+			if (refuses === 'throws') throw new Error('push service unavailable');
+			if (!refuses) sub = null;
+			return !refuses;
 		},
 	});
 	if (held) sub = make();
@@ -53,16 +55,20 @@ describe('enablePush when saving the subscription fails', () => {
 		expect(await push.getPushState()).toBe('off');
 	});
 
-	it('still reads off when the browser will not undo it, and on once a retry is saved', async () => {
-		const device = browser({ unsubscribes: false });
-		api.createPushSubscription.mockRejectedValueOnce(new Error('no'));
-		await expect(push.enablePush('AAAA')).rejects.toThrow('no');
-		expect(device.subscribed()).toBe(true);
-		expect(await push.getPushState()).toBe('off');
-		api.createPushSubscription.mockResolvedValue({});
-		expect(await push.enablePush('AAAA')).toBe('on');
-		expect(await push.getPushState()).toBe('on');
-	});
+	it.each(['false', 'throws'] as const)(
+		'still reads off when the browser will not undo it (%s), and on once a retry is saved',
+		async (refuses) => {
+			const device = browser({ refuses });
+			api.createPushSubscription.mockRejectedValueOnce(new Error('no'));
+			// The save's own failure is what is reported, not the undo's.
+			await expect(push.enablePush('AAAA')).rejects.toThrow('no');
+			expect(device.subscribed()).toBe(true);
+			expect(await push.getPushState()).toBe('off');
+			api.createPushSubscription.mockResolvedValue({});
+			expect(await push.enablePush('AAAA')).toBe('on');
+			expect(await push.getPushState()).toBe('on');
+		},
+	);
 
 	it('keeps a subscription that was there before the tap', async () => {
 		const device = browser({ held: true });
