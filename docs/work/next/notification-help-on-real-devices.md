@@ -14,4 +14,5 @@ help has all deployed (`notification-test` is the last build), check them, and d
 - [ ] **A computer, in the installed app:** block notifications, then follow the steps. Chrome's page names the menu as far as Settings, not the switch in it; Edge's doesn't say.
 - [ ] Android, notifications blocked for the installed app: do the steps match the phone's Settings? After allowing them there, does the app notice on return, or only once it is closed and opened again? Chrome copies the setting when the app starts.
 - [ ] Android, blocked in Chrome with the app installed: after a reload, does the page say "Open the app…" rather than offer Install? And after an uninstall, does Install come back?
-- [ ] Someone's Android 12 or earlier, if there is one: blocked in Chrome, then installed. Do the app's steps and the line under them end with notifications on?
+- [ ] The owner's Android, blocked in Chrome: does Install come first? If only the steps show, Chrome isn't giving the page the phone's version.
+- [ ] Someone's Android 12 or earlier, if there is one: blocked in Chrome, does the page show only the steps, with no Install, and do they end with notifications on?

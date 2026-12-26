@@ -31,7 +31,7 @@ Under every list but the last: "No “Add to Home Screen”? Open this page in t
 Safari's sheet at 375×812 when `/profile#notifications` is opened, so it goes straight under the heading.
 
 *Blocked.* A warning notice: "Notifications are blocked. To allow them:". No list ends with a reload, though `NH3-30` and the `p2` boards do: once the player
-allows them, the page swaps the steps for "Turn both on" by itself (`onPushPermissionChange`, and a re-read on return to the page; tried in Chromium, both allowing and clearing the block). `install-button` later puts Install above Android Chrome's steps.
+allows them, the page swaps the steps for "Turn both on" by itself (`onPushPermissionChange`, and a re-read on return to the page; tried in Chromium, both allowing and clearing the block). `install-button` later puts Install above Android Chrome's steps, on Android 13 and later.
 
 | Case, told by | Lines | Source |
 |---|---|---|
