@@ -148,8 +148,11 @@ function duePhrase(dueAt: string | null, now: number): string {
 	// sense. An exhausted wait keeps a past due time too, but never reaches this
 	// function: the server reports it as 'exhausted' rather than 'scheduled'.
 	if (remaining < 5 * MINUTE) return 'shortly';
-	if (remaining < HOUR) return `in ~${Math.round(remaining / MINUTE)}m`;
-	if (remaining < DAY) return `in ~${Math.round(remaining / HOUR)}h`;
+	// Each unit is judged once rounded, so an hour off never reads "~60m", nor a day "~24h".
+	const minutes = Math.round(remaining / MINUTE);
+	if (minutes < 60) return `in ~${minutes}m`;
+	const hours = Math.round(remaining / HOUR);
+	if (hours < 24) return `in ~${hours}h`;
 	return `in ~${Math.round(remaining / DAY)}d`;
 }
 
