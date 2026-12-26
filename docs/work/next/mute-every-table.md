@@ -69,7 +69,8 @@ whole account; …" below them. So do the grey labels "Your account" and "This d
 
 A table's own mute is `players.muted_until`, on the seat, and needs no wait (`handler/mute.go`). Every query that reads it
 has to take the later of it and the account's: `ListNotificationWaits`, `ListReminderStateByAccount`,
-`AdvancePendingNotifications` and `EndSeatMute` (`db/queries/notifications.sql`), and `ListPlayerActivityByGame`
+`AdvancePendingNotifications`, `EndSeatMute` and `RestartEndedReminders` (`db/queries/notifications.sql`), and
+`ListPlayerActivityByGame`
 (`db/queries/players.sql`). The Profile's list takes it from the seat rows (`handler/accounts.go`, `runningMute`).
 `GREATEST` ignores a NULL, so it is that expression for reading. `AdvancePendingNotifications` and `EndSeatMute` also
 match the exact value they read and then clear it, so there the two mutes are matched and cleared separately.
