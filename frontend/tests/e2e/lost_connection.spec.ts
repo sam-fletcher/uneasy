@@ -222,7 +222,7 @@ test('a table whose account check failed asks again, and fills in without a relo
 	// Opening the table is reported as use, and the notifications button has its key.
 	await expect.poll(() => reports).toBeGreaterThan(0);
 	await page.getByRole('button', { name: /Turn on notifications/ }).click();
-	await page.getByRole('button', { name: 'Enable notifications' }).click();
+	await page.getByRole('button', { name: 'Turn on', exact: true }).click();
 	await expect.poll(() => page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBe(1);
 
 	await aliceCtx.close();

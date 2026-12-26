@@ -8,8 +8,9 @@ import EveryMutedLine from './EveryMutedLine.svelte';
 import type { PushState } from '#lib/push.js';
 
 /*
- * What the section says in each state (DECISIONS, "Quieter reminders"): the two
- * rows, the mute's button, and the one button or explanation at the foot.
+ * What the section says in each state (DECISIONS, "Quieter reminders" and "Notification
+ * help"): what can be done next, the two rows, the mute's button, and the button at the foot
+ * that turns this device off.
  * Rendered through svelte/server like TableRow.test.ts.
  */
 
@@ -22,6 +23,7 @@ type State = {
 	accountOn?: boolean;
 	mutedUntil?: string | null;
 	deviceBusy?: boolean;
+	nothingChanged?: boolean;
 };
 
 function draw(state: State = {}) {
@@ -76,7 +78,7 @@ describe('the Notifications section', () => {
 			expect(words, label).not.toMatch(/\b(On|Off|Muted|configured)\b/);
 			expect(bells, label).toBe(0);
 			expect(buttons, label).toEqual([]);
-			expect(body, label).toContain('notify-foot-space');
+			expect(body, label).toContain('notify-next-space');
 		}
 	});
 
@@ -88,6 +90,17 @@ describe('the Notifications section', () => {
 			expect(bells, JSON.stringify(state)).toBe(1);
 			expect(body.indexOf('M18 8a6')).toBeLessThan(body.indexOf('Reminders'));
 		}
+	});
+
+	it('on: nothing stands above the rows', () => {
+		expect(draw().body).not.toContain('notify-next');
+		expect(draw({ pushState: 'off' }).words).toMatch(/^Off on this device Turn both on Reminders: Off/);
+	});
+
+	it('draws the @ before Pings, as the bell stands before Reminders', () => {
+		const { body } = draw();
+		expect(body.split('M16 12v1.5').length - 1).toBe(1);
+		expect(body.indexOf('M16 12v1.5')).toBeLessThan(body.indexOf('Pings:'));
 	});
 
 	it('on: both rows on, Mute, and the quiet button that turns this device off', () => {
@@ -113,43 +126,53 @@ describe('the Notifications section', () => {
 		const { words, buttons, struck } = draw({ pushState: 'off' });
 		expect(words).toContain('Reminders: Off');
 		expect(words).toContain('Pings: Off');
-		expect(buttons).toEqual([{ word: 'Turn both on for this device', look: 'primary', disabled: false }]);
+		expect(buttons).toEqual([{ word: 'Turn both on', look: 'primary', disabled: false }]);
 		expect(struck).toBe(true);
+	});
+
+	it('says so when the last tap left the device off', () => {
+		expect(draw({ pushState: 'off', nothingChanged: true }).words).toContain('Nothing changed. You can try again.');
+		expect(draw({ pushState: 'off' }).words).not.toContain('Nothing changed');
 	});
 
 	it('a device that is off offers no Mute or Change while every table is muted', () => {
 		const { words, buttons } = draw({ pushState: 'off', mutedUntil: UNTIL });
 		expect(words).toContain('Reminders: Off');
-		expect(buttons.map((b) => b.word)).toEqual(['Turn both on for this device']);
+		expect(buttons.map((b) => b.word)).toEqual(['Turn both on']);
 	});
 
 	it('reads as off for an account that is switched off, though the browser is still subscribed', () => {
 		const { words, buttons } = draw({ pushState: 'on', accountOn: false });
 		expect(words).toContain('Reminders: Off');
 		expect(words).toContain('Pings: Off');
-		expect(buttons.map((b) => b.word)).toEqual(['Turn both on for this device']);
+		expect(buttons.map((b) => b.word)).toEqual(['Turn both on']);
 	});
 
-	it('puts the reason in place of the foot button where this browser cannot be turned on', () => {
+	it('puts what can be done above the rows where no button can turn this browser on', () => {
 		const cases: [State, string][] = [
-			[{ pushState: 'unsupported' }, "aren't supported in this browser"],
-			[{ pushState: 'ios-needs-install' }, 'Add Uneasy to your Home Screen'],
-			[{ pushState: 'denied' }, 'Blocked by your browser'],
+			[{ pushState: 'unsupported' }, "This browser can't show notifications."],
+			[{ pushState: 'ios-needs-install' }, 'Add to your Home Screen to get notifications:'],
+			[{ pushState: 'denied' }, 'Notifications are blocked. To allow them:'],
 			[{ serverCanPush: false }, "Push isn't configured on this server yet."],
 			// The browser's own limits come first: nothing the server does would change them.
-			[{ pushState: 'unsupported', serverCanPush: false }, "aren't supported in this browser"],
-			[{ pushState: 'ios-needs-install', serverCanPush: false }, 'Add Uneasy to your Home Screen'],
+			[{ pushState: 'unsupported', serverCanPush: false }, "This browser can't show notifications."],
+			[{ pushState: 'ios-needs-install', serverCanPush: false }, 'Add to your Home Screen'],
 		];
 		for (const [state, reason] of cases) {
 			const { words, buttons } = draw({ ...state, mutedUntil: UNTIL });
-			expect(words, reason).toContain(reason);
+			expect(words.indexOf(reason), reason).toBeGreaterThanOrEqual(0);
+			expect(words.indexOf(reason), reason).toBeLessThan(words.indexOf('Reminders:'));
 			expect(words, reason).toContain('Reminders: Off');
 			expect(words, reason).toContain('Pings: Off');
-			expect(buttons, reason).toEqual([]);
+			// Copy link, where the page has to be opened elsewhere; never a way to turn on or off.
+			expect(
+				buttons.map((b) => b.word).filter((w) => w !== 'Copy link'),
+				reason,
+			).toEqual([]);
 		}
 	});
 
-	it('switches the foot button off while its change is out', () => {
+	it('switches the device button off while its change is out', () => {
 		for (const pushState of ['on', 'off'] as const) {
 			const { buttons } = draw({ pushState, deviceBusy: true });
 			expect(buttons.at(-1)).toMatchObject({ word: '…', disabled: true });

@@ -3,12 +3,16 @@
   get (reminders, pings), and whether this device gets it (DECISIONS, "Quieter
   reminders").
 
-  Reminders and pings are turned on and off together, for this device, by the
-  one button at the foot. Between "on" and "off" sits the mute on every table,
-  which holds back reminders only and is the account's, not the device's.
+  Whatever the player can do next stands first, above the two rows (owner,
+  2026-12-26, DECISIONS "Notification help"): turning this device on, or the
+  steps where no button can (PushHelp). On, nothing stands there. Reminders and
+  pings are turned on and off together, for this device: on by that button, off
+  by the quiet one at the foot. Between "on" and "off" sits the mute on every
+  table, which holds back reminders only and is the account's, not the device's.
 
   Until this browser has been read, the section claims nothing: the rows keep
-  their places with no state, bell or button.
+  their places with no state, bell or button. An iPhone that hasn't added the
+  app, and a browser with no push, are told at once.
 
   A device that is off offers no Mute, even when another device is on: the line
   above "Your tables" (EveryMutedLine) is where a running mute is ended from
@@ -19,9 +23,10 @@
 -->
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';
+	import AtGlyph from '#lib/components/AtGlyph.svelte';
 	import BellGlyph from '#lib/components/BellGlyph.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
-	import PushBlockedHelp from '#lib/components/shared/PushBlockedHelp.svelte';
+	import PushHelp from '#lib/components/shared/PushHelp.svelte';
 	import { untilDate } from '#lib/muteWords.js';
 	import type { PushState } from '#lib/push.js';
 
@@ -37,6 +42,8 @@
 		mutedUntil: string | null;
 		/** A change to this device is out. */
 		deviceBusy: boolean;
+		/** The last tap on "Turn both on" left the device off: the prompt was closed without an answer. */
+		nothingChanged?: boolean;
 		deviceError?: string;
 		/** A change to the mute failed and its sheet is shut. */
 		muteError?: string;
@@ -52,6 +59,7 @@
 		accountOn,
 		mutedUntil,
 		deviceBusy,
+		nothingChanged = false,
 		deviceError,
 		muteError,
 		onMute,
@@ -59,9 +67,9 @@
 		onTurnOff,
 	}: Props = $props();
 
-	// What stands in for the button at the foot when this browser can't be turned on at all. A
-	// browser with no push at all, or an iPhone without the app on its home screen, says that
-	// whatever the server is set up to do.
+	// What stands in for the button when this browser can't be turned on at all. A browser with no
+	// push at all, or an iPhone without the app on its home screen, says that whatever the server is
+	// set up to do.
 	const cannot = $derived.by(() => {
 		if (pushState === null) return null;
 		if (pushState === 'unsupported' || pushState === 'ios-needs-install') return pushState;
@@ -72,13 +80,42 @@
 	const reminders = $derived(!on ? 'Off' : mutedUntil ? `Muted until ${untilDate(mutedUntil)}` : 'On');
 </script>
 
+{#snippet error()}
+	{#if deviceError}<div data-error="push"><ErrorText message={deviceError} /></div>{/if}
+{/snippet}
+
+<!-- What the player can do next. -->
+{#if pushState === null}
+	<!-- The button's place. -->
+	<div class="notify-next notify-next-space"></div>
+{:else if !on}
+	<div class="notify-next">
+		{@render error()}
+		{#if cannot === 'unconfigured'}
+			<p class="muted-text small">Push isn't configured on this server yet.</p>
+		{:else if cannot !== null}
+			<PushHelp need={cannot} />
+		{:else}
+			<div class="notify-head">
+				<span>Off on this device</span>
+				<button type="button" class="action-btn primary" data-action="push" disabled={deviceBusy} onclick={onTurnOn}>
+					{deviceBusy ? '…' : 'Turn both on'}
+				</button>
+			</div>
+			{#if nothingChanged}
+				<p class="muted-text small" role="status">Nothing changed. You can try again.</p>
+			{/if}
+		{/if}
+	</div>
+{/if}
+
 <div class="notify-rows">
 	<div class="notify-row">
 		{#if muteError}<div data-error="mute-every"><ErrorText message={muteError} /></div>{/if}
 		<div class="notify-head" data-action="mute-every">
 			<span class="notify-words">
 				{#if pushState === null}
-					<span class="notify-bell-space"></span>
+					<span class="notify-glyph-space"></span>
 					<span>Reminders</span>
 				{:else}
 					<BellGlyph size={16} struck={!on || mutedUntil !== null} />
@@ -103,36 +140,18 @@
 		</p>
 	</div>
 	<div class="notify-row">
-		<span>{pushState === null ? 'Pings' : `Pings: ${on ? 'On' : 'Off'}`}</span>
+		<span class="notify-words">
+			<AtGlyph size={16} />
+			<span>{pushState === null ? 'Pings' : `Pings: ${on ? 'On' : 'Off'}`}</span>
+		</span>
 		<p class="notify-hint">When someone @mentions you in chat.</p>
 	</div>
 </div>
 
-{#if deviceError}<div data-error="push"><ErrorText message={deviceError} /></div>{/if}
-{#if pushState === null}
-	<!-- The button's place. -->
-	<div class="notify-foot-space"></div>
-{:else if cannot === 'unconfigured'}
-	<p class="muted-text small">Push isn't configured on this server yet.</p>
-{:else if cannot === 'unsupported'}
-	<p class="muted-text small">Push notifications aren't supported in this browser.</p>
-{:else if cannot === 'ios-needs-install'}
-	<p class="muted-text small">
-		Add Uneasy to your Home Screen (Share → Add to Home Screen) to enable push on iPhone/iPad.
-	</p>
-{:else if cannot === 'denied'}
-	<div class="notify-blocked">
-		<PushBlockedHelp
-			lead="Blocked by your browser. We can't ask again from here — this switch only exists in your browser's own settings:"
-		/>
-	</div>
-{:else if on}
+{#if on}
+	{@render error()}
 	<button type="button" class="action-btn quiet" data-action="push" disabled={deviceBusy} onclick={onTurnOff}>
 		{deviceBusy ? '…' : 'Turn off both on this device'}
-	</button>
-{:else}
-	<button type="button" class="action-btn primary" data-action="push" disabled={deviceBusy} onclick={onTurnOn}>
-		{deviceBusy ? '…' : 'Turn both on for this device'}
 	</button>
 {/if}
 
@@ -140,6 +159,17 @@
 	/* The struck bell is cut in the colour it sits on: this section is on the page. */
 	.notify-rows {
 		--bell-strike-bg: var(--color-bg);
+	}
+	/* What to do next, with a line under it, as the rows have. */
+	.notify-next {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding-bottom: var(--space-3);
+		border-bottom: 1px solid var(--color-border);
+	}
+	.notify-next-space {
+		min-height: var(--size-tap);
 	}
 	/* A line under each row. */
 	.notify-row {
@@ -152,7 +182,10 @@
 	.notify-row:first-child {
 		padding-top: 0;
 	}
-	/* Words on the left, Mute or Change at the right end; the button's height is the row's. */
+	.notify-next + .notify-rows .notify-row:first-child {
+		padding-top: var(--space-3);
+	}
+	/* Words on the left, the button at the right end; the button's height is the row's. */
 	.notify-head {
 		display: flex;
 		align-items: center;
@@ -170,19 +203,16 @@
 		gap: var(--space-2);
 		min-width: 0;
 	}
-	.notify-bell-space {
+	.notify-glyph-space {
 		width: 16px;
 	}
-	.notify-foot-space {
-		min-height: var(--size-tap);
+	/* "Turn off both" stands at the right, as the section's other buttons do. */
+	.action-btn.quiet {
+		align-self: flex-end;
+		text-align: right;
 	}
 	.notify-hint {
 		font-size: var(--text-small);
 		color: var(--color-text-secondary);
-	}
-	.notify-blocked {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
 	}
 </style>

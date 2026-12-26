@@ -45,7 +45,16 @@
 	import FeedbackForm from '#lib/components/FeedbackForm.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { holdInPlace } from '#lib/holdInPlace.js';
-	import { getPushState, enablePush, disablePush, onPushPermissionChange, type PushState } from '#lib/push.js';
+	import {
+		getPushState,
+		enablePush,
+		disablePush,
+		onPushPermissionChange,
+		pushStateAtOnce,
+		turnOnError,
+		type PushState,
+	} from '#lib/push.js';
+	import { createPushReads } from '#lib/pushReads.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
 
@@ -271,8 +280,10 @@
 
 	// ── Notifications ────────────────────────────────────────────────────────
 	/** Null until this browser has been read, so the section claims nothing before then. */
-	let pushState = $state<PushState | null>(null);
+	let pushState = $state<PushState | null>(pushStateAtOnce());
 	let pushBusy = $state(false);
+	// The last tap on "Turn both on" left the device off: the prompt was closed without an answer.
+	let pushNothingChanged = $state(false);
 
 	// Reject if a fetch hangs (e.g. a wedged dev server) so the page can show a
 	// retry button instead of a permanent "Loading…".
@@ -502,27 +513,19 @@
 	// after they've allowed us. permissions.query's change event covers the
 	// same-tab case (Chrome's settings bubble doesn't blur the page), and
 	// Safari, which rejects that query, is covered by the visibility path.
-	// Device changes so far. A read sent before one of them is out of date when it answers.
-	let deviceChanges = 0;
+	// The page's own reads (a failed change makes its own, in deviceFailed): lib/pushReads.ts has
+	// the order they keep with a change, and what a browser that never answers reads as.
+	const pushReads = createPushReads({
+		current: () => pushState,
+		apply: (state) => {
+			// "Nothing changed" is about the last tap; a later change of state came from elsewhere.
+			if (state !== pushState) pushNothingChanged = false;
+			pushState = state;
+		},
+	});
 
-	// The page's own reads (a failed change makes its own, in deviceFailed): none is sent while a
-	// change to the device is out (the permission prompt blurs the page, and that read would see
-	// granted but not yet subscribed), and an answer sent before a later change is dropped.
 	function readPushState() {
-		if (pushBusy) return;
-		const sent = deviceChanges;
-		const read = getPushState();
-		void read
-			.then((s) => {
-				if (sent === deviceChanges) pushState = s;
-			})
-			.catch(() => {});
-		// A read that fails, or has not answered in a few seconds (a service worker that never
-		// becomes ready), keeps what was last read. With nothing read yet that is "off", which
-		// offers the button: a section that stayed blank would leave no way to try.
-		void withTimeout(read, 4000).catch(() => {
-			pushState ??= 'off';
-		});
+		pushReads.read();
 	}
 
 	onMount(() => {
@@ -589,47 +592,56 @@
 	// Turning a device on or off. Saving the device also turns the account's
 	// notifications on, for an account that once switched them off.
 	async function turnOn() {
-		if (!me) return;
-		clearAction('push');
-		const putBack = holdFocus('push', '[data-action="push"]');
-		deviceChanges++;
-		pushBusy = true;
-		try {
+		const account = me;
+		if (!account || pushBusy) return;
+		await changeDevice(turnOnError, async () => {
 			// enablePush itself, never a toggle: a browser that is already subscribed,
 			// on an account that is off, must be saved again, not unsubscribed.
-			pushState = await enablePush(me.vapid_public_key);
+			pushState = await enablePush(account.vapid_public_key);
+			pushNothingChanged = pushState === 'off';
 			if (pushState === 'on') {
-				me = { ...me, notifications_on: true };
-				patchProfileSnapshot(me.id, (stored) => ({
+				me = { ...(me ?? account), notifications_on: true };
+				patchProfileSnapshot(account.id, (stored) => ({
 					...stored,
 					account: { ...stored.account, notifications_on: true },
 				}));
 			}
-		} catch (e) {
-			await deviceFailed(e);
-		} finally {
-			pushBusy = false;
-		}
-		await putBack();
+		});
 	}
 
 	async function turnOff() {
+		if (pushBusy) return;
+		await changeDevice(
+			(e) => (e instanceof Error ? e.message : 'Could not update push notifications.'),
+			async () => {
+				pushState = await disablePush();
+			},
+		);
+	}
+
+	// The two device buttons are in different places, so the keyboard goes with whichever takes
+	// over. Nothing above the section changes, so the page stays where it is.
+	async function changeDevice(message: (e: unknown) => string, change: () => Promise<void>) {
 		clearAction('push');
+		pushNothingChanged = false;
 		const putBack = holdFocus('push', '[data-action="push"]');
-		deviceChanges++;
 		pushBusy = true;
 		try {
-			pushState = await disablePush();
-		} catch (e) {
-			await deviceFailed(e);
+			await pushReads.change(async () => {
+				try {
+					await change();
+				} catch (e) {
+					await deviceFailed(message(e));
+				}
+			});
 		} finally {
 			pushBusy = false;
 		}
 		await putBack();
 	}
 
-	async function deviceFailed(e: unknown) {
-		failAction('push', e instanceof Error ? e.message : 'Could not update push notifications.');
+	async function deviceFailed(message: string) {
+		failAction('push', message);
 		// disablePush unsubscribes the browser *before* telling the server,
 		// so a failed DELETE leaves the section claiming "On" when this
 		// device is already off. Re-read the real state so the control
@@ -778,6 +790,7 @@
 				accountOn={me.notifications_on !== false}
 				{mutedUntil}
 				deviceBusy={pushBusy}
+				nothingChanged={pushNothingChanged}
 				deviceError={actionErrors.push}
 				muteError={sheetKey === 'mute-every' ? undefined : actionErrors['mute-every']}
 				onMute={() => (sheet = { every: true, gameID: null })}
