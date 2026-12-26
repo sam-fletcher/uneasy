@@ -34,13 +34,13 @@ const (
 	// and its ReminderDueAt is when the mute ends.
 	ReminderReminded ReminderState = "reminded"
 
-	// ReminderMuted — the player muted this table's reminders and no push has
-	// gone about this wait. The line says "Reminders muted" and when the next
-	// reminder goes (owner, 2026-12-24 and 2026-12-25: the table sees the player
-	// chose this, not that they missed their notifications). It is plain, never a
-	// warning. Off and no device still win over the mute, each being true with or
-	// without it; the mute wins over exhausted, whose reminders start again when
-	// it ends.
+	// ReminderMuted — the player muted this table's reminders, or every table's,
+	// and no push has gone about this wait. The line says "Reminders muted" and
+	// when the next reminder goes (owner, 2026-12-24 and 2026-12-25: the table
+	// sees the player chose this, not that they missed their notifications). It
+	// is plain, never a warning. Off and no device still win over the mute, each
+	// being true with or without it; the mute wins over exhausted, whose
+	// reminders start again when it ends.
 	ReminderMuted ReminderState = "muted"
 
 	// ReminderReady — the account has notifications on and at least one

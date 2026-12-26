@@ -52,7 +52,7 @@ ON CONFLICT (player_id) DO UPDATE SET last_one = EXCLUDED.last_one, scene_waitin
 WHERE pn.last_one IS DISTINCT FROM EXCLUDED.last_one
    OR pn.scene_waiting IS DISTINCT FROM EXCLUDED.scene_waiting;
 
--- name: DeleteDepartedPendingNotifications :exec
+-- name: DeleteDepartedPendingNotifications :many
 -- Clears the timer for anyone in game_id no longer named by ComputeWaitState
 -- — clear-on-act falls out for free; acting then re-blocking starts a fresh
 -- ladder, which is correct. It runs before the upsert, and while the wait is a
@@ -62,11 +62,8 @@ WHERE pn.last_one IS DISTINCT FROM EXCLUDED.last_one
 -- (spoke_post_ids[i] for spoke_player_ids[i]; DECISIONS "Who the scene waits on").
 -- Only a LATER post starts it afresh: deleting your own last line moves that id
 -- back (to an earlier line, or 0), and deleting isn't speaking, so the ladder
--- keeps running. A table ceasing to wait on someone is also the one
--- sign of a move the tick sees, so it stamps accounts.last_moved_at, whose time
--- of day is that player's usual hour. Accepted gaps (owner, 2026-12-12): a move
--- made before any tick saw the wait is never stamped, and a game ending stamps
--- everyone who was waited on.
+-- keeps running. It returns the players whose rows it deleted, for
+-- StampLastMoved.
 --
 -- Each wait that ends is also counted by the reminder it ended after, in this
 -- statement so that it is counted by whichever tick deleted it and no other.
@@ -75,7 +72,8 @@ WHERE pn.last_one IS DISTINCT FROM EXCLUDED.last_one
 -- whose ladder was started again (ladder_started_at), counted apart: its step
 -- counts from the restart.
 --
--- A mute is on the seat (players.muted_until), so deleting a row drops none.
+-- No mute is kept on a wait's row (players.muted_until, accounts.muted_until),
+-- so deleting one drops none.
 WITH departed AS (
   DELETE FROM pending_notifications pn
   WHERE pn.game_id = sqlc.arg(game_id)::BIGINT
@@ -102,11 +100,23 @@ counted AS (
   ORDER BY 1
   ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.count
 )
+SELECT player_id FROM departed;
+
+-- name: StampLastMoved :exec
+-- A table ceasing to wait on someone is the one sign of a move the tick sees, so
+-- it stamps accounts.last_moved_at, whose time of day is that player's usual
+-- hour. Accepted gaps (owner, 2026-12-12): a move made before any tick saw the
+-- wait is never stamped, and a game ending stamps everyone who was waited on.
+--
+-- A statement of its own, after DeleteDepartedPendingNotifications: whoever
+-- holds an account's row may want its waits (EndAccountMute), so nothing may
+-- hold a wait while it locks an account. The cost: if this one fails, or the
+-- server dies between the two, that stamp is lost, the waits being gone.
 UPDATE accounts
 SET last_moved_at = sqlc.arg(slot)::timestamptz
-FROM departed d
-JOIN players p ON p.id = d.player_id
-WHERE accounts.id = p.account_id;
+FROM players p
+WHERE p.id = ANY(sqlc.arg(player_ids)::BIGINT[])
+  AND accounts.id = p.account_id;
 
 -- name: DeletePendingNotification :exec
 -- Clears a single player's timer outright — used when their account has turned
@@ -125,9 +135,18 @@ DELETE FROM pending_notifications WHERE player_id = $1;
 -- row; any other has no line to date. The caller passes only pings it will send:
 -- a ping skipped (table in use, archived table) or with no device to go to is
 -- never listed, so its wait keeps its last_sent_at.
-UPDATE pending_notifications
+--
+-- The players are all one account's. It may stamp several of that account's
+-- waits, so it takes the account row first (see EndAccountMute).
+WITH account AS (
+  SELECT a.id FROM accounts a
+  WHERE a.id = sqlc.arg(account_id)::BIGINT
+  FOR NO KEY UPDATE
+)
+UPDATE pending_notifications pn
 SET last_sent_at = sqlc.arg(sent_at)::timestamptz
-WHERE player_id = ANY(sqlc.arg(player_ids)::BIGINT[]);
+FROM account
+WHERE pn.player_id = ANY(sqlc.arg(player_ids)::BIGINT[]);
 
 -- name: ListNotificationWaits :many
 -- Every wait of every account this tick may push to, one row per (wait,
@@ -137,11 +156,12 @@ WHERE player_id = ANY(sqlc.arg(player_ids)::BIGINT[]);
 -- still gets one row per wait (subscription fields NULL) via the LEFT JOIN, so
 -- its ladders still move on.
 --
--- Ended games are never listed. A muted seat's wait comes back with its
--- muted_until: while that is after slot it is never listed in a push, reminded
--- or a reason for one, but its table is still waiting on the player, so the
--- app-icon badge counts it. Once it is not, and the wait's ladder began before
--- it, the mute has run out on this wait: it is due now, whatever its step
+-- Ended games are never listed. A wait comes back with its seat's muted_until
+-- and its account's (account_muted_until), and is muted until the later of the
+-- two: while that is after slot it is never listed in a push, reminded or a
+-- reason for one, but its table is still waiting on the player, so the app-icon
+-- badge counts it. Once it is not, and the wait's ladder began before it, the
+-- mute has run out on this wait: it is due now, whatever its step
 -- (handler/mute.go). Archived tables come back too,
 -- and the caller drops them (ListGamesWithActivity is the one definition of
 -- archived). A row whose step has reached steps has had its last reminder: it is
@@ -162,6 +182,7 @@ SELECT
   pn.last_one,
   pn.ladder_started_at,
   p.muted_until,
+  a.muted_until AS account_muted_until,
   ARRAY(
     SELECT o.display_name FROM players o
     WHERE o.game_id = pn.game_id AND o.id <> pn.player_id
@@ -197,11 +218,14 @@ WHERE g.phase <> 'ended'
       SELECT dp.account_id
       FROM pending_notifications d
       JOIN players dp ON dp.id = d.player_id
-      WHERE (dp.muted_until IS NULL OR dp.muted_until <= sqlc.arg(slot)::timestamptz)
+      JOIN accounts da ON da.id = dp.account_id
+      -- GREATEST passes over a NULL: it is the later of the two mutes.
+      WHERE (GREATEST(dp.muted_until, da.muted_until) IS NULL
+          OR GREATEST(dp.muted_until, da.muted_until) <= sqlc.arg(slot)::timestamptz)
         AND (
           (d.due_at <= sqlc.arg(slot)::timestamptz AND d.step < sqlc.arg(steps)::int)
           -- A mute that has run out on this wait.
-          OR COALESCE(d.ladder_started_at, d.first_waiting_at) < dp.muted_until
+          OR COALESCE(d.ladder_started_at, d.first_waiting_at) < GREATEST(dp.muted_until, da.muted_until)
         )
     )
   )
@@ -214,14 +238,19 @@ ORDER BY a.id, pn.first_waiting_at, pn.game_id, ps.id;
 -- two overlapping ticks cannot both send or count one, and a wait deleted since
 -- it was listed is not returned. waiting_since tells a wait from one that ended
 -- and was re-made at the same step in between. A mute, an Unmute or a move that
--- landed since the list changes muted_until or ladder_started_at, each matched
+-- landed since the list changes a muted_until or ladder_started_at, each matched
 -- against what was listed, so that wait is not returned either.
 --
 -- fresh[i] marks a wait whose mute has run out: claiming it starts its ladder
--- again from slot and clears the seat's mute, skipped or not.
+-- again from slot and clears the seat's mute, skipped or not. The account's mute
+-- is left as it is (handler/mute.go): a ladder that began after it ended is one
+-- it has nothing more to say to.
 --
--- The seats are locked first, in id order, and then the waits: the order
--- EndSeatMute takes them in, so that neither can deadlock the other.
+-- The waits are all one account's (account_id, whose muted_until was listed as
+-- account_muted_until). The account is locked first, then the seats in id order,
+-- then the waits, the order EndAccountMute takes them in. A SELECT in a WITH is
+-- run, and its lock taken, only if something reads it: so seats joins account,
+-- and both updates join seats.
 --
 -- rides[i] marks a ride-along: it moves only with a push that is going anyway,
 -- for a due wait this statement moved and did not skip, or for a ping (pinged).
@@ -247,9 +276,17 @@ WITH moves AS (
          unnest(sqlc.arg(ladder_starts)::timestamptz[]) AS ladder_started_at,
          unnest(sqlc.arg(fresh)::BOOLEAN[]) AS fresh
 ),
+account AS (
+  SELECT a.id
+  FROM accounts a
+  WHERE a.id = sqlc.arg(account_id)::BIGINT
+    AND a.muted_until IS NOT DISTINCT FROM sqlc.narg(account_muted_until)::timestamptz
+  FOR NO KEY UPDATE
+),
 seats AS (
   SELECT p.id
   FROM players p
+  JOIN account ON account.id = p.account_id
   JOIN moves m ON m.player_id = p.id
   WHERE p.muted_until IS NOT DISTINCT FROM m.muted_until
   ORDER BY p.id
@@ -295,6 +332,7 @@ riding AS (
 unmuted AS (
   UPDATE players SET muted_until = NULL
   WHERE id IN (SELECT player_id FROM owed WHERE owed.fresh)
+    AND muted_until IS NOT NULL
 ),
 counted AS (
   INSERT INTO notification_stats (name, count)
@@ -326,13 +364,98 @@ SET muted_until = sqlc.arg(muted_until)::timestamptz
 WHERE id = sqlc.arg(player_id)::BIGINT
 RETURNING muted_until;
 
+-- name: SetAccountMute :one
+-- Silences every one of this account's reminders until muted_until, from the
+-- Profile. A wait that starts while it runs is silent too.
+UPDATE accounts
+SET muted_until = sqlc.arg(muted_until)::timestamptz
+WHERE id = sqlc.arg(account_id)::BIGINT
+RETURNING muted_until;
+
+-- name: EndAccountMute :one
+-- The player ends the mute on every table: Unmute (moved_at NULL), or a move at
+-- the table of seat moved_at, which ends that table's own mute too. Each mute is
+-- matched against the value the caller read and ended on its own: one set since
+-- is left, and the other still ends.
+--
+-- A wait starts its ladder again if it began before the end of a mute that this
+-- takes off its seat, unless another mute is still running on it. A wait whose
+-- ladder began after that end was never muted, and keeps its ladder. (In ends,
+-- lifted is the later end of the mutes taken off a seat, kept of those left.)
+--
+-- The account is locked first, then its seats in id order, then the waits. The
+-- account row is what stops two statements that each lock several of one
+-- player's waits from deadlocking: every one of them takes it first
+-- (AdvancePendingNotifications, StampPingedWaits). A statement that touches one
+-- seat alone takes the seat, then the wait: EndSeatMute, and
+-- RestartEndedReminders once it has the account. A SELECT in a WITH is run only
+-- if something reads it, and the values are the locked rows', so read the mutes
+-- from account and seats and not from the tables again.
+--
+-- Returns the account's muted_until as this leaves it.
+WITH account AS (
+  SELECT a.id, a.muted_until,
+    COALESCE(a.muted_until = sqlc.arg(account_muted_until)::timestamptz, FALSE)::boolean AS ended
+  FROM accounts a
+  WHERE a.id = sqlc.arg(account_id)::BIGINT
+  FOR NO KEY UPDATE
+),
+seats AS (
+  SELECT p.id,
+    COALESCE(p.id = sqlc.narg(moved_at)::BIGINT
+      AND p.muted_until = sqlc.narg(seat_muted_until)::timestamptz, FALSE)::boolean AS own_ended,
+    account.ended AS account_ended,
+    account.muted_until AS account_until,
+    p.muted_until AS own_until
+  FROM players p
+  JOIN account ON account.id = p.account_id
+  ORDER BY p.id
+  FOR NO KEY UPDATE OF p
+),
+ends AS (
+  SELECT id,
+    GREATEST(
+      CASE WHEN account_ended THEN account_until END,
+      CASE WHEN own_ended THEN own_until END
+    ) AS lifted,
+    GREATEST(
+      CASE WHEN NOT account_ended THEN account_until END,
+      CASE WHEN NOT own_ended THEN own_until END
+    ) AS kept
+  FROM seats
+),
+restarted AS (
+  UPDATE pending_notifications pn
+  SET step = 0,
+      ladder_started_at = sqlc.arg(started_at)::timestamptz,
+      due_at = sqlc.arg(due_at)::timestamptz
+  FROM ends
+  WHERE pn.player_id = ends.id
+    AND COALESCE(pn.ladder_started_at, pn.first_waiting_at) < ends.lifted
+    AND (ends.kept IS NULL OR ends.kept <= sqlc.arg(started_at)::timestamptz)
+),
+seat_cleared AS (
+  UPDATE players SET muted_until = NULL
+  FROM seats
+  WHERE players.id = seats.id AND seats.own_ended
+),
+account_cleared AS (
+  UPDATE accounts SET muted_until = NULL
+  FROM account
+  WHERE accounts.id = account.id AND account.ended
+)
+SELECT (CASE WHEN account.ended THEN NULL ELSE account.muted_until END)::timestamptz AS muted_until
+FROM account;
+
 -- name: EndSeatMute :exec
 -- The player ends their own mute: Unmute, or a move at its table. If the wait
 -- it had muted is still there, that wait's ladder starts again. A wait whose
 -- ladder began after the mute ran out was never muted, and keeps its ladder.
 --
 -- muted_until is the value the caller read: a mute set since then is left. The
--- seat is locked first, then the wait, as AdvancePendingNotifications does.
+-- seat is locked first, then the wait, the order every statement takes those two
+-- in. A move by a player with a mute on every table goes to EndAccountMute
+-- instead.
 WITH seat AS (
   SELECT p.id, p.muted_until FROM players p
   WHERE p.id = sqlc.arg(player_id)::BIGINT
@@ -361,13 +484,23 @@ WHERE players.id = seat.id;
 -- exhausted of ListReminderStateByAccount: a running mute keeps the ladder, and
 -- so does one that has run out and that the check has yet to claim.
 --
--- The seat is locked first, then the wait, as AdvancePendingNotifications does.
--- Returns the seat's muted_until as it is under that lock, whether or not there
--- was anything to restart.
-WITH seat AS (
-  SELECT p.id, p.muted_until FROM players p
-  WHERE p.id = sqlc.arg(player_id)::BIGINT
+-- The account is locked first, then the seat, then the wait, as
+-- AdvancePendingNotifications does. A mute on the account keeps a ladder as the
+-- seat's own does: the later of the two is what counts.
+--
+-- Returns the seat's own muted_until as it is under that lock, whether or not
+-- there was anything to restart.
+WITH account AS (
+  SELECT a.id, a.muted_until FROM accounts a
+  WHERE a.id = (SELECT account_id FROM players WHERE players.id = sqlc.arg(player_id)::BIGINT)
   FOR NO KEY UPDATE
+),
+seat AS (
+  SELECT p.id, p.muted_until, GREATEST(p.muted_until, account.muted_until) AS quiet_until
+  FROM players p
+  JOIN account ON account.id = p.account_id
+  WHERE p.id = sqlc.arg(player_id)::BIGINT
+  FOR NO KEY UPDATE OF p
 ),
 restarted AS (
   UPDATE pending_notifications pn
@@ -377,14 +510,15 @@ restarted AS (
   FROM seat
   WHERE pn.player_id = seat.id
     AND pn.step >= sqlc.arg(steps)::int
-    AND (seat.muted_until IS NULL
-      OR COALESCE(pn.ladder_started_at, pn.first_waiting_at) >= seat.muted_until)
+    AND (seat.quiet_until IS NULL
+      OR COALESCE(pn.ladder_started_at, pn.first_waiting_at) >= seat.quiet_until)
 )
 SELECT muted_until FROM seat;
 
 -- name: ListReminderStateByAccount :many
 -- Which of this account's waits have had their last reminder, for the profile
--- page's per-table bells (the mute itself is on the seat, ListPlayersByAccount).
+-- page's per-table bells (a table's own mute is on the seat,
+-- ListPlayersByAccount; the one on every table comes with the session).
 -- A wait whose ladder a mute will start again, or has yet to since it ran out,
 -- is not exhausted. RestartEndedReminders restarts exactly the exhausted ones,
 -- so change the two together.
@@ -392,10 +526,12 @@ SELECT
   pn.player_id,
   pn.game_id,
   (pn.step >= sqlc.arg(steps)::int
-    AND (p.muted_until IS NULL
-      OR COALESCE(pn.ladder_started_at, pn.first_waiting_at) >= p.muted_until))::boolean AS exhausted
+    AND (GREATEST(p.muted_until, a.muted_until) IS NULL
+      OR COALESCE(pn.ladder_started_at, pn.first_waiting_at)
+        >= GREATEST(p.muted_until, a.muted_until)))::boolean AS exhausted
 FROM pending_notifications pn
 JOIN players p ON p.id = pn.player_id
+JOIN accounts a ON a.id = p.account_id
 WHERE p.account_id = sqlc.arg(account_id)::BIGINT
 ORDER BY pn.game_id;
 
@@ -405,9 +541,9 @@ ORDER BY pn.game_id;
 -- and held through the target's quiet hours). Finds every post_mentions row that
 -- is unannounced, still unread and written at or before due_before, for an
 -- account with notifications on. A wait's five-reminder limit does not apply,
--- and neither does the seat's mute (players.muted_until): pings get through it, and
--- this table never reads pending_notifications. An ended game sends nothing, as the wait path never
--- reaches one either.
+-- and neither does a mute, the seat's (players.muted_until) or the account's:
+-- pings get through both, and this table never reads pending_notifications. An
+-- ended game sends nothing, as the wait path never reaches one either.
 --
 -- It only lists: the caller drops the targets who are in their quiet hours, then
 -- ClaimDueMentions stamps the rest, so a held ping is left exactly as it was.

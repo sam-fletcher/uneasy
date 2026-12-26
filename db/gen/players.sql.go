@@ -279,7 +279,8 @@ SELECT
   pn.last_sent_at AS reminder_sent_at,
   pn.ladder_started_at,
   pn.first_waiting_at,
-  p.muted_until
+  p.muted_until,
+  a.muted_until AS account_muted_until
 FROM players p
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN pending_notifications pn ON pn.player_id = p.id
@@ -288,17 +289,18 @@ ORDER BY p.id
 `
 
 type ListPlayerActivityByGameRow struct {
-	PlayerID        int64              `db:"player_id" json:"player_id"`
-	LastActiveAt    pgtype.Timestamptz `db:"last_active_at" json:"last_active_at"`
-	NotificationsOn bool               `db:"notifications_on" json:"notifications_on"`
-	TimeZone        *string            `db:"time_zone" json:"time_zone"`
-	HasPushDevice   bool               `db:"has_push_device" json:"has_push_device"`
-	ReminderDueAt   pgtype.Timestamptz `db:"reminder_due_at" json:"reminder_due_at"`
-	ReminderStep    *int16             `db:"reminder_step" json:"reminder_step"`
-	ReminderSentAt  pgtype.Timestamptz `db:"reminder_sent_at" json:"reminder_sent_at"`
-	LadderStartedAt pgtype.Timestamptz `db:"ladder_started_at" json:"ladder_started_at"`
-	FirstWaitingAt  pgtype.Timestamptz `db:"first_waiting_at" json:"first_waiting_at"`
-	MutedUntil      pgtype.Timestamptz `db:"muted_until" json:"-"`
+	PlayerID          int64              `db:"player_id" json:"player_id"`
+	LastActiveAt      pgtype.Timestamptz `db:"last_active_at" json:"last_active_at"`
+	NotificationsOn   bool               `db:"notifications_on" json:"notifications_on"`
+	TimeZone          *string            `db:"time_zone" json:"time_zone"`
+	HasPushDevice     bool               `db:"has_push_device" json:"has_push_device"`
+	ReminderDueAt     pgtype.Timestamptz `db:"reminder_due_at" json:"reminder_due_at"`
+	ReminderStep      *int16             `db:"reminder_step" json:"reminder_step"`
+	ReminderSentAt    pgtype.Timestamptz `db:"reminder_sent_at" json:"reminder_sent_at"`
+	LadderStartedAt   pgtype.Timestamptz `db:"ladder_started_at" json:"ladder_started_at"`
+	FirstWaitingAt    pgtype.Timestamptz `db:"first_waiting_at" json:"first_waiting_at"`
+	MutedUntil        pgtype.Timestamptz `db:"muted_until" json:"-"`
+	AccountMutedUntil pgtype.Timestamptz `db:"account_muted_until" json:"-"`
 }
 
 // Everything the Retinue header's presence and reminder lines need, for the
@@ -320,7 +322,8 @@ type ListPlayerActivityByGameRow struct {
 // this same column.
 //
 // time_zone lets the caller show the due time as quiet hours will move it.
-// muted_until is the seat's mute, which needs no row.
+// muted_until is the seat's mute, which needs no row, and account_muted_until
+// the one on every table: the seat is muted until the later of the two.
 func (q *Queries) ListPlayerActivityByGame(ctx context.Context, gameID int64) ([]ListPlayerActivityByGameRow, error) {
 	rows, err := q.db.Query(ctx, listPlayerActivityByGame, gameID)
 	if err != nil {
@@ -342,6 +345,7 @@ func (q *Queries) ListPlayerActivityByGame(ctx context.Context, gameID int64) ([
 			&i.LadderStartedAt,
 			&i.FirstWaitingAt,
 			&i.MutedUntil,
+			&i.AccountMutedUntil,
 		); err != nil {
 			return nil, err
 		}

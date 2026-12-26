@@ -69,7 +69,7 @@ func (q *Queries) DeleteSessionsForAccount(ctx context.Context, accountID int64)
 const getSessionWithAccount = `-- name: GetSessionWithAccount :one
 SELECT
   s.token, s.account_id, s.created_at, s.last_seen,
-  a.id AS a_id, a.username, a.password_hash, a.email, a.notifications_on, a.time_zone,
+  a.id AS a_id, a.username, a.password_hash, a.email, a.notifications_on, a.time_zone, a.muted_until,
   a.created_at AS a_created_at, a.updated_at AS a_updated_at
 FROM sessions s
 JOIN accounts a ON a.id = s.account_id
@@ -88,6 +88,7 @@ type GetSessionWithAccountRow struct {
 	Email           *string            `db:"email" json:"email"`
 	NotificationsOn bool               `db:"notifications_on" json:"notifications_on"`
 	TimeZone        *string            `db:"time_zone" json:"time_zone"`
+	MutedUntil      pgtype.Timestamptz `db:"muted_until" json:"-"`
 	ACreatedAt      pgtype.Timestamptz `db:"a_created_at" json:"a_created_at"`
 	AUpdatedAt      pgtype.Timestamptz `db:"a_updated_at" json:"a_updated_at"`
 }
@@ -106,6 +107,7 @@ func (q *Queries) GetSessionWithAccount(ctx context.Context, token string) (GetS
 		&i.Email,
 		&i.NotificationsOn,
 		&i.TimeZone,
+		&i.MutedUntil,
 		&i.ACreatedAt,
 		&i.AUpdatedAt,
 	)

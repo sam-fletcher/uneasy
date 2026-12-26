@@ -19,8 +19,9 @@ import (
 )
 
 // restartEndedReminders starts a seat's ladder again from now, if its wait has
-// had its last reminder and no mute is keeping the ladder; otherwise it changes
-// nothing. It returns the seat's muted_until.
+// had its last reminder and no mute is keeping the ladder, the seat's own or the
+// one on every table; otherwise it changes nothing. It returns the seat's own
+// muted_until.
 func restartEndedReminders(
 	ctx context.Context, q *dbgen.Queries, playerID int64, now time.Time,
 ) (pgtype.Timestamptz, error) {
@@ -37,8 +38,9 @@ func restartEndedReminders(
 //
 // A tap that finds nothing to restart is a success too: the page it came from
 // was behind (another device had tapped, or muted the table, or the player had
-// moved). So the answer is the one thing that can still be keeping the
-// reminders quiet, the mute, and the row draws itself from it.
+// moved). So the answer is the table's own mute, and the row draws itself from
+// it. A mute on every table keeps the wait too and isn't in the answer: the next
+// read of the tables has it.
 //
 // Responds {"muted_until": <time> | null}.
 func RestartReminders(s *db.Store) http.HandlerFunc {

@@ -151,7 +151,8 @@ func isHTTPSURL(s string) bool {
 //
 // It needs no wait to be there: the table may not be waiting yet by the check's
 // reckoning, or any more, and the seat is muted all the same. Unmute, with the
-// wait still there, starts its reminders again, the first an hour away.
+// wait still there, starts its reminders again, the first an hour away. It
+// leaves a mute on every table as it is.
 //
 // Responds {"muted_until": <time> | null}.
 func SetReminderMute(s *db.Store) http.HandlerFunc {
@@ -160,21 +161,13 @@ func SetReminderMute(s *db.Store) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		var body struct {
-			Days   *int  `json:"days"`
-			Unmute *bool `json:"unmute"`
-		}
-		dec := json.NewDecoder(r.Body)
-		dec.DisallowUnknownFields()
-		valid := dec.Decode(&body) == nil &&
-			(body.Days != nil && body.Unmute == nil && slices.Contains(muteLengthDays, *body.Days) ||
-				body.Days == nil && body.Unmute != nil && *body.Unmute)
-		if !valid {
+		days, ok := readMuteChange(r)
+		if !ok {
 			respondErr(w, http.StatusBadRequest, "Mutes have a length now. Reload the page.")
 			return
 		}
 		now := time.Now()
-		if body.Days == nil {
+		if days == 0 {
 			if player.MutedUntil.Valid {
 				if err := endSeatMute(r.Context(), s.Q, player.ID, player.MutedUntil, now); err != nil {
 					respondInternalErr(w, r, "could not unmute reminders", err)
@@ -186,7 +179,7 @@ func SetReminderMute(s *db.Store) http.HandlerFunc {
 		}
 		until, err := s.Q.SetSeatMute(r.Context(), dbgen.SetSeatMuteParams{
 			PlayerID:   player.ID,
-			MutedUntil: pgtype.Timestamptz{Time: now.Add(time.Duration(*body.Days) * 24 * time.Hour), Valid: true},
+			MutedUntil: muteUntil(now, days),
 		})
 		if err != nil {
 			respondInternalErr(w, r, "could not mute reminders", err)
@@ -194,4 +187,72 @@ func SetReminderMute(s *db.Store) http.HandlerFunc {
 		}
 		respond(w, http.StatusOK, map[string]any{"muted_until": timePtr(until)})
 	}
+}
+
+// SetMuteEveryTable handles POST /api/accounts/me/reminder-mute
+// (session-authed): the mute on every table, the account's own.
+//
+// Body: {"days": 3, 7 or 21} to mute for that long from now, replacing any mute
+// already on, or {"unmute": true} (handler/mute.go). Each table's own mute is
+// left as it is.
+//
+// Responds {"muted_until": <time> | null}, the mute on every table as it now is.
+func SetMuteEveryTable(s *db.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		acct, ok := requireAccount(w, r)
+		if !ok {
+			return
+		}
+		days, ok := readMuteChange(r)
+		if !ok {
+			respondErr(w, http.StatusBadRequest, "Mute for 3, 7 or 21 days, or unmute.")
+			return
+		}
+		now := time.Now()
+		if days == 0 {
+			var left pgtype.Timestamptz
+			if acct.MutedUntil.Valid {
+				var err error
+				left, err = endAccountMute(r.Context(), s.Q, acct.ID, acct.MutedUntil, nil, now)
+				if err != nil {
+					respondInternalErr(w, r, "could not unmute reminders", err)
+					return
+				}
+			}
+			respond(w, http.StatusOK, map[string]any{"muted_until": runningMute(left, now)})
+			return
+		}
+		until, err := s.Q.SetAccountMute(r.Context(), dbgen.SetAccountMuteParams{
+			AccountID:  acct.ID,
+			MutedUntil: muteUntil(now, days),
+		})
+		if err != nil {
+			respondInternalErr(w, r, "could not mute reminders", err)
+			return
+		}
+		respond(w, http.StatusOK, map[string]any{"muted_until": timePtr(until)})
+	}
+}
+
+// readMuteChange reads a mute route's body: {"days": 3, 7 or 21}, or
+// {"unmute": true}, which comes back as 0 days. Anything else is not ok.
+func readMuteChange(r *http.Request) (days int, ok bool) {
+	var body struct {
+		Days   *int  `json:"days"`
+		Unmute *bool `json:"unmute"`
+	}
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if dec.Decode(&body) != nil {
+		return 0, false
+	}
+	if body.Days == nil {
+		return 0, body.Unmute != nil && *body.Unmute
+	}
+	return *body.Days, body.Unmute == nil && slices.Contains(muteLengthDays, *body.Days)
+}
+
+// muteUntil is when a mute of this many days, set at now, ends.
+func muteUntil(now time.Time, days int) pgtype.Timestamptz {
+	return pgtype.Timestamptz{Time: now.Add(time.Duration(days) * 24 * time.Hour), Valid: true}
 }

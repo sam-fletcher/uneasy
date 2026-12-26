@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	dbgen "uneasy/db/gen"
 )
@@ -27,6 +28,9 @@ type Account struct {
 	Email    *string
 	// NotificationsOn is the account's one switch for turn reminders and pings.
 	NotificationsOn bool
+	// MutedUntil is the mute on every table (handler/mute.go), as it was when the
+	// request came in. It may be over.
+	MutedUntil pgtype.Timestamptz
 	// TimeZone is the IANA zone the table page last reported; nil until it has.
 	TimeZone *string
 	// HasPassword is false for an account made with a passkey and no password
@@ -85,6 +89,7 @@ func EnsureSession(q *dbgen.Queries) func(http.Handler) http.Handler {
 					Username:        row.Username,
 					Email:           row.Email,
 					NotificationsOn: row.NotificationsOn,
+					MutedUntil:      row.MutedUntil,
 					TimeZone:        row.TimeZone,
 					HasPassword:     row.PasswordHash != nil,
 				})

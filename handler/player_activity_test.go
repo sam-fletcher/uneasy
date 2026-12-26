@@ -271,6 +271,33 @@ func TestReminderDueAt_IsWhenTheMuteEnds(t *testing.T) {
 	}
 }
 
+// The mute on every table counts as a seat's own does, and the later of the two
+// is when the next reminder goes.
+func TestBuildPlayerActivity_TheLaterMuteCounts(t *testing.T) {
+	now := time.Now()
+	sooner, later := now.Add(24*time.Hour), now.Add(72*time.Hour)
+	row := func(seat, every pgtype.Timestamptz) dbgen.ListPlayerActivityByGameRow {
+		return dbgen.ListPlayerActivityByGameRow{
+			NotificationsOn: true, HasPushDevice: true, MutedUntil: seat, AccountMutedUntil: every,
+			ReminderDueAt: ts(now.Add(time.Hour)),
+		}
+	}
+	out := buildPlayerActivity([]dbgen.ListPlayerActivityByGameRow{
+		row(pgtype.Timestamptz{}, ts(later)),
+		row(ts(sooner), ts(later)),
+		row(ts(later), ts(sooner)),
+		row(ts(later), ts(now.Add(-time.Hour))),
+	}, now)
+
+	require.Len(t, out, 4)
+	for i, a := range out {
+		assert.True(t, a.ReminderMuted, "row %d", i)
+		if assert.NotNil(t, a.ReminderDueAt, "row %d", i) {
+			assert.True(t, later.Equal(*a.ReminderDueAt), "row %d: %v", i, a.ReminderDueAt)
+		}
+	}
+}
+
 // A muted seat with no wait's row is not one the table is waiting out, so when
 // its mute ends stays private.
 func TestReminderDueAt_NoneForAMutedSeatWithNoWait(t *testing.T) {

@@ -33,7 +33,7 @@ The suite is split into two layers:
   (`handler/move_audit_moves_integration_test.go`) with the phases it is open in,
   or a line in `noGameRoutes` (`handler/move_routes.go`) if it changes no game;
   `TestMoveAudit_EveryRouteIsClassified` fails without one. The server reads that
-  list too: a write route not in it is a move, and ends the caller's mute.
+  list too: a write route not in it is a move, and ends the caller's mutes.
 
 Common commands:
 

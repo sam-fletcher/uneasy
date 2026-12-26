@@ -22,6 +22,7 @@ type Account struct {
 	NotificationsOn    bool               `db:"notifications_on" json:"notifications_on"`
 	TimeZone           *string            `db:"time_zone" json:"time_zone"`
 	LastMovedAt        pgtype.Timestamptz `db:"last_moved_at" json:"last_moved_at"`
+	MutedUntil         pgtype.Timestamptz `db:"muted_until" json:"-"`
 }
 
 type AccountMoveRequest struct {

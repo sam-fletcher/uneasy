@@ -114,9 +114,9 @@ func timePtr(ts pgtype.Timestamptz) *time.Time {
 // shape, as they stand at now. Split out from its caller so the verdict logic is
 // unit-testable without a database (mirrors formatDiscordMessage / composePush).
 //
-// The table is told that a seat is muted. The mute's end reaches it only as
-// reminder_due_at, after quiet hours, and only for a seat with a wait's row
-// (reminderDueAt).
+// The table is told that a seat is muted, whichever mute it is. The mute's end
+// reaches it only as reminder_due_at, after quiet hours, and only for a seat with
+// a wait's row (reminderDueAt).
 func buildPlayerActivity(rows []dbgen.ListPlayerActivityByGameRow, now time.Time) []model.PlayerActivity {
 	out := make([]model.PlayerActivity, 0, len(rows))
 	for _, row := range rows {
@@ -124,7 +124,7 @@ func buildPlayerActivity(rows []dbgen.ListPlayerActivityByGameRow, now time.Time
 			PlayerID:      row.PlayerID,
 			LastActiveAt:  timePtr(row.LastActiveAt),
 			Reminder:      reminderState(row, now),
-			ReminderMuted: muteRunning(row.MutedUntil, now),
+			ReminderMuted: muteRunning(rowMute(row), now),
 			ReminderDueAt: reminderDueAt(row, now),
 			LastSentAt:    reminderSentAt(row, now),
 		})
@@ -159,7 +159,7 @@ func reminderState(row dbgen.ListPlayerActivityByGameRow, now time.Time) model.R
 	if row.ReminderStep != nil && !rowMuteRanOut(row, now) {
 		step = int(*row.ReminderStep)
 	}
-	muted := muteRunning(row.MutedUntil, now)
+	muted := muteRunning(rowMute(row), now)
 	switch {
 	case !row.NotificationsOn:
 		return model.ReminderOff
@@ -180,9 +180,15 @@ func reminderState(row dbgen.ListPlayerActivityByGameRow, now time.Time) model.R
 	}
 }
 
+// rowMute is the end of a seat of the roster's mute: its own, or the one on
+// every table, whichever is later.
+func rowMute(row dbgen.ListPlayerActivityByGameRow) pgtype.Timestamptz {
+	return laterMute(row.MutedUntil, row.AccountMutedUntil)
+}
+
 // rowMuteRanOut is muteRanOut for a seat of the roster.
 func rowMuteRanOut(row dbgen.ListPlayerActivityByGameRow, now time.Time) bool {
-	return muteRanOut(row.MutedUntil, row.LadderStartedAt, row.FirstWaitingAt, now)
+	return muteRanOut(rowMute(row), row.LadderStartedAt, row.FirstWaitingAt, now)
 }
 
 // reminderDueAt is the time the next push about this wait will really go, for
@@ -208,8 +214,8 @@ func reminderDueAt(row dbgen.ListPlayerActivityByGameRow, now time.Time) *time.T
 		return nil
 	}
 	at := row.ReminderDueAt
-	if muteRunning(row.MutedUntil, now) || rowMuteRanOut(row, now) {
-		at = row.MutedUntil
+	if muteRunning(rowMute(row), now) || rowMuteRanOut(row, now) {
+		at = rowMute(row)
 	}
 	due := afterQuietHours(at.Time, loadZone(row.TimeZone))
 	return &due

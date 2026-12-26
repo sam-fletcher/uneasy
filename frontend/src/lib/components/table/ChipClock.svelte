@@ -17,8 +17,8 @@
   The window is absent when there is no clock, and as wide as the chip's padding when closed, so
   an idle chip is exactly as before; open, it adds the gap and the clock (20px).
 
-  ANOTHER PLAYER WHO HAS MUTED THE TABLE shows a struck bell in the clock's place, the same size
-  and grey, moving as the clock does (owner, 2026-12-25: DECISIONS, "Quieter reminders"). Your
+  ANOTHER PLAYER WHO HAS MUTED THE TABLE, or every table, shows a struck bell in the clock's
+  place, the same size and grey, moving as the clock does (owner, 2026-12-25: DECISIONS, "Quieter reminders"). Your
   own chip keeps the gold clock: it is how you know it's your move.
 -->
 <script lang="ts">
@@ -33,7 +33,7 @@
 		waiting: boolean;
 		/** The viewer's own chip: the bright gold clock, and it bounces on arrival. */
 		isMe: boolean;
-		/** This player has muted the table. Drawn only on another's chip. */
+		/** This player has muted the table, or every table. Drawn only on another's chip. */
 		muted?: boolean;
 	}
 	const { waiting, isMe, muted = false }: Props = $props();

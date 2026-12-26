@@ -122,7 +122,8 @@ WHERE id = sqlc.arg(player_id)
 -- this same column.
 --
 -- time_zone lets the caller show the due time as quiet hours will move it.
--- muted_until is the seat's mute, which needs no row.
+-- muted_until is the seat's mute, which needs no row, and account_muted_until
+-- the one on every table: the seat is muted until the later of the two.
 SELECT
   p.id AS player_id,
   p.last_active_at,
@@ -136,7 +137,8 @@ SELECT
   pn.last_sent_at AS reminder_sent_at,
   pn.ladder_started_at,
   pn.first_waiting_at,
-  p.muted_until
+  p.muted_until,
+  a.muted_until AS account_muted_until
 FROM players p
 JOIN accounts a ON a.id = p.account_id
 LEFT JOIN pending_notifications pn ON pn.player_id = p.id

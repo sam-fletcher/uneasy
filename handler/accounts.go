@@ -336,9 +336,10 @@ func loadGames(
 //
 // reminder_muted_until and reminder_exhausted are the two reasons a table this
 // player owes a move to might still be sending them nothing: they muted it from
-// the row's bell (the mute's end, null when none is running; handler/mute.go),
-// or the wait's last reminder has gone, which the row offers to restart
-// (handler/reminder_restart.go).
+// the row's bell (the table's own mute's end, null when none is running;
+// handler/mute.go), or the wait's last reminder has gone, which the row offers to
+// restart (handler/reminder_restart.go). muted_until, beside tables, is the mute
+// on every table, which quietens each row whatever its own says.
 func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acct, ok := requireAccount(w, r)
@@ -441,8 +442,8 @@ func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 			// mid-request.
 			unread := unreadByPlayer[row.ID]
 			// No pending row means no reminder is scheduled for this table, so
-			// nothing could have been given up on. The mute is the seat's, and
-			// needs no row.
+			// nothing could have been given up on. A mute needs no row: the
+			// table's own is on the seat.
 			reminder := reminderByPlayer[row.ID]
 			entry := map[string]any{
 				"game_id":               row.GameID,
@@ -465,7 +466,10 @@ func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 			maps.Copy(entry, tableTitleFields(&game, wait))
 			out = append(out, entry)
 		}
-		respond(w, http.StatusOK, map[string]any{"tables": out})
+		respond(w, http.StatusOK, map[string]any{
+			"tables":      out,
+			"muted_until": runningMute(acct.MutedUntil, now),
+		})
 	}
 }
 

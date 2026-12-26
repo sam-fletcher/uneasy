@@ -192,7 +192,6 @@ func reconcileWaitees(ctx context.Context, q *dbgen.Queries, gameID int64, slot 
 	// While the wait is a turn scene, the delete also drops the rows of ladders
 	// that should start afresh, so it runs before the upsert.
 	departed := dbgen.DeleteDepartedPendingNotificationsParams{
-		Slot:           slotTime(slot),
 		GameID:         gameID,
 		PlayerIds:      playerIDs,
 		SpokePlayerIds: []int64{},
@@ -206,8 +205,15 @@ func reconcileWaitees(ctx context.Context, q *dbgen.Queries, gameID int64, slot 
 			departed.SpokePostIds = append(departed.SpokePostIds, post)
 		}
 	}
-	if err := q.DeleteDepartedPendingNotifications(ctx, departed); err != nil {
+	gone, err := q.DeleteDepartedPendingNotifications(ctx, departed)
+	if err != nil {
 		return err
+	}
+	if len(gone) > 0 {
+		stamp := dbgen.StampLastMovedParams{Slot: slotTime(slot), PlayerIds: gone}
+		if err := q.StampLastMoved(ctx, stamp); err != nil {
+			return err
+		}
 	}
 	for _, playerID := range ws.ActingPlayerIDs {
 		params := dbgen.UpsertPendingNotificationParams{
@@ -235,7 +241,9 @@ func reconcileWaitees(ctx context.Context, q *dbgen.Queries, gameID int64, slot 
 type accountWaits struct {
 	accountID       int64
 	notificationsOn bool
-	zone            *time.Location
+	// mutedUntil is the mute on every table, as listed: the claim matches it.
+	mutedUntil pgtype.Timestamptz
+	zone       *time.Location
 	// lastMoved and lastActive give the usual hour (usualHour).
 	lastMoved, lastActive pgtype.Timestamptz
 	waits                 []dbgen.ListNotificationWaitsRow // one per unmuted wait, longest first
@@ -269,6 +277,7 @@ func groupByAccount(rows []dbgen.ListNotificationWaitsRow, slot time.Time) []*ac
 			a = &accountWaits{
 				accountID:       row.AccountID,
 				notificationsOn: row.NotificationsOn,
+				mutedUntil:      row.AccountMutedUntil,
 				zone:            loadZone(row.TimeZone),
 				lastMoved:       row.LastMovedAt,
 				lastActive:      row.LastActiveAt,
@@ -279,7 +288,7 @@ func groupByAccount(rows []dbgen.ListNotificationWaitsRow, slot time.Time) []*ac
 		if !seenWait[row.PlayerID] {
 			seenWait[row.PlayerID] = true
 			// A muted wait is only counted: it is never listed, reminded or skipped.
-			if muteRunning(row.MutedUntil, slot) {
+			if muteRunning(waitMute(row), slot) {
 				a.mutedWaits++
 			} else {
 				a.waits = append(a.waits, row)
@@ -298,10 +307,16 @@ func groupByAccount(rows []dbgen.ListNotificationWaitsRow, slot time.Time) []*ac
 	return out
 }
 
+// waitMute is the end of a listed wait's mute: its seat's own, or the one on
+// every table, whichever is later.
+func waitMute(w dbgen.ListNotificationWaitsRow) pgtype.Timestamptz {
+	return laterMute(w.MutedUntil, w.AccountMutedUntil)
+}
+
 // ranOut is muteRanOut for a listed wait: its reminders start again, and the
 // first is due now, whatever step it had reached.
 func ranOut(w dbgen.ListNotificationWaitsRow, at time.Time) bool {
-	return muteRanOut(w.MutedUntil, w.LadderStartedAt, w.FirstWaitingAt, at)
+	return muteRanOut(waitMute(w), w.LadderStartedAt, w.FirstWaitingAt, at)
 }
 
 // due reports whether a wait's next reminder has come due at by.
@@ -551,7 +566,9 @@ func stampPings(
 	for _, p := range pings {
 		ids = append(ids, p.playerID)
 	}
-	err := store.Q.StampPingedWaits(ctx, dbgen.StampPingedWaitsParams{SentAt: slotTime(slot), PlayerIds: ids})
+	err := store.Q.StampPingedWaits(ctx, dbgen.StampPingedWaitsParams{
+		AccountID: a.accountID, SentAt: slotTime(slot), PlayerIds: ids,
+	})
 	if err != nil {
 		logger.WarnContext(ctx, "push notify: stamp pinged waits failed", "err", err, "account_id", a.accountID)
 	}
@@ -793,7 +810,7 @@ func sendPush(ctx context.Context, endpoint, p256dh, auth string, payload []byte
 // advanceWaits moves waits up their ladders, in one statement: those in remind,
 // and the skipped due ones, which count as sent. It returns the reminder count of
 // each it moved. A wait whose mute has run out starts its ladder again here, from
-// slot, and the statement clears the mute. The ones in remind not yet due are ride-alongs, moved only if a
+// slot, and the statement clears the seat's mute. The ones in remind not yet due are ride-alongs, moved only if a
 // due one was reminded about or pinged, skipped or not. last_sent_at, which the
 // retinue's "Notified …" line dates from, is set only where a push is really
 // going: not for a skipped wait, and not with no device to send to.
@@ -811,7 +828,9 @@ func advanceWaits(
 	if len(waits) == 0 {
 		return nil
 	}
-	params := dbgen.AdvancePendingNotificationsParams{Pinged: pinged, Slot: slotTime(slot)}
+	params := dbgen.AdvancePendingNotificationsParams{
+		AccountID: a.accountID, AccountMutedUntil: a.mutedUntil, Pinged: pinged, Slot: slotTime(slot),
+	}
 	if len(a.subs) > 0 {
 		params.SentAt = slotTime(slot)
 	}

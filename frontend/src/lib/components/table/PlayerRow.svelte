@@ -8,7 +8,7 @@
       a clock       the game is waiting on this player. Bright gold on you,
                     secondary on everyone else. It slides in and out of the chip
                     when the player is watching (ChipClock). On another player
-                    who has muted the table, a struck bell stands in its place
+                    who has muted the table, or every table, a struck bell stands in its place
                     (owner, 2026-12-25).
       a red badge   on YOUR chip only, on its top-right corner: one or more of
                     your assets is one tear from destruction but still has an
@@ -60,7 +60,7 @@
 		currentPlayerID: number | null;
 		/** Every player the game is waiting on. */
 		waitingPlayerIDs: Set<number>;
-		/** The players who have muted this table's reminders. */
+		/** The players who have muted this table's reminders, or every table's. */
 		mutedPlayerIDs?: ReadonlySet<number>;
 		/** Player id → how many of their assets are needlessly at risk. Only
 		 *  whether it is above zero is drawn. */

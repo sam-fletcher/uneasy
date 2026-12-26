@@ -1,11 +1,21 @@
 ---
-title: "Mute every table, and a Notifications section built around reminders and pings"
+title: "The Notifications section, built around reminders and pings, with Mute for every table"
 order: 162
-after: next/restart-ended-reminders.md
 ---
 
 The rulings, with what lost: DECISIONS "Quieter reminders". The boards named here are on a canvas only the owner can
 open (https://claude.ai/artifact/NY4m6J7gxszU54bY2TTxrc), so every string and look you need is written out below.
+
+## The server half is built
+
+- `POST /api/accounts/me/reminder-mute` takes `{"days": 3, 7 or 21}` or `{"unmute": true}` and answers
+  `{"muted_until": <time> | null}`, the mute on every table as it now is.
+- `GET /api/accounts/me/tables` has a top-level `muted_until`, that mute while it runs. Each table's
+  `reminder_muted_until` is still its own, so the client takes the later of the two.
+- A move ends it, the check restarts the reminders when it runs out, "Restart reminders" leaves a muted wait alone and
+  answers the table's own mute, and the chip and retinue already say "muted" for it (`handler/mute.go`).
+
+No screen calls the route yet. What follows is the screens.
 
 ## The Notifications section (`routes/profile/+page.svelte`)
 
@@ -36,20 +46,20 @@ whole account; …" below them. So do the grey labels "Your account" and "This d
 
 - **The sheet** is the bell's (`components/profile/MuteSheet.svelte`, which takes its title, sentence and small print),
   with these words (`QR5-17`): "At every table. It stays your move where it is, and pings still
-  reach you." and "When it ends, your reminders start again. Making a move at any table ends it early." Change opens its
-  muted form.
+  reach you." and "When it ends, your reminders start again. Making a move at any table ends it early.", and the table
+  sheet's 30-day line. Change opens its muted form.
 - **While it runs,** a line above "Your tables" on every device (`QR5-16`): the struck bell at 16px, "Reminders muted until
   1 Jan", under it "Pings still reach you" at `--text-small` in secondary text, and a secondary "Unmute" at the right, with
-  a thin line above and below. Every waiting row's bell reads "Muted" and opens this mute's sheet. The table sees what a
-  table's own mute shows. "Reminders have ended" gives way to it.
-- It covers waits that begin while it runs. With a table's own mute running too, the later end counts.
-- **When it ends,** every table waiting on the player starts its ladder again, in one push if it ran out. A wait whose five
-  reminders had gone starts again with the others.
-- **A move at any table ends it,** and leaves other tables' own mutes running. A move ends a mute in two places, and
-  both need this one: `EndMuteOnMove` (`handler/move_ends_mute.go`), and the posts route for an in-character scene line
-  (`lineInTurnScene`, `handler/posts.go`), since chat is exempt from the first. Both act on the caller's seat, which
-  carries only the table's own mute, so the account's end time has to reach them too. Not through a wait ending in the
-  30-minute check: that misses a turn taken and handed back between two checks, and counts a wait someone else ended.
+  a thin line above and below. It shows with no tables too. Every waiting row's bell reads "Muted" and opens this mute's
+  sheet, even where the table's own mute ends later; its Unmute ends this mute only, and a row whose own mute still runs
+  then stays "Muted" and opens its own. "Reminders have ended" gives way to it.
+
+## The client's writes
+
+- One page-wide "a reminder write is out" flag (`lib/muteWrites.ts`): while one is, no other starts.
+- An answer for every table also clears `reminder_exhausted` on every table, and is laid over a read sent before it.
+- The stored profile (`lib/pageCache.ts`) carries this mute as well as the tables; its patch keeps the copy's age and
+  touches only the same account's.
 
 ## The account switch goes
 
@@ -57,26 +67,20 @@ whole account; …" below them. So do the grey labels "Your account" and "This d
   Deleting their subscriptions instead would leave the browser subscribed, and the page reading "On" (`push.ts` asks the
   browser, not the server).
 - **Every way of turning notifications on sets it true,** in the statement that saves the subscription
-  (`CreatePushSubscription`). Both callers of `enablePush` run only on a tap: the Profile and `enablePushFromLobby`
-  (`LobbyView.svelte`), which today subscribes a device whose account switch is off, gets the player nothing, and would
-  have no switch left to explain it. `enablePush` returns only the push state, so after "Turn both on" set the page's own
-  `me.notifications_on` to true as well, or the section goes on reading "Off".
-- `PATCH /api/accounts/me` stops taking `notifications_on`. An old tab that sends it is refused, not ignored.
+  (`UpsertPushSubscription`, behind `CreatePushSubscription`), which then locks the account row only when it was off. Both callers of `enablePush` run only
+  on a tap: the Profile and `enablePushFromLobby` (`LobbyView.svelte`), which today subscribes a device whose account
+  switch is off, gets the player nothing, and would have no switch left to explain it. `enablePush` returns only the push
+  state, so after "Turn both on" set the page's own `me.notifications_on` to true as well, or the section goes on reading
+  "Off".
+- "Turn both on" calls `enablePush` itself, not `togglePush`, which would call `disablePush` for a subscribed browser
+  whose account is off.
+- `PATCH /api/accounts/me` stops taking `notifications_on`. An old tab that sends it is refused, not ignored, with 400
+  "Notifications are on or off per device now. Reload the page." (`json.Unmarshal` ignores unknown fields, so it takes an
+  explicit check.)
 - "Reminders off — reach them another way" is the table's line for a player with no device on, replacing "No device set up
   for reminders".
 
-## Where a table's mute is read
+## For the PR
 
-A table's own mute is `players.muted_until`, on the seat, and needs no wait (`handler/mute.go`). Every query that reads it
-has to take the later of it and the account's: `ListNotificationWaits`, `ListReminderStateByAccount`,
-`AdvancePendingNotifications`, `EndSeatMute` and `RestartEndedReminders` (`db/queries/notifications.sql`), and
-`ListPlayerActivityByGame`
-(`db/queries/players.sql`). The Profile's list takes it from the seat rows (`handler/accounts.go`, `runningMute`).
-`GREATEST` ignores a NULL, so it is that expression for reading. `AdvancePendingNotifications` and `EndSeatMute` also
-match the exact value they read and then clear it, so there the two mutes are matched and cleared separately.
-`muted_until` is kept out of every payload (`sqlc.yaml`,
-`json:"-"`); give the account's the same.
-
-## Migration
-
-An end time for the mute on `accounts`. There is nothing running to convert: a table's own mute stays its own.
+Reverting it alone leaves the server honouring mutes with no screen to see or end one. Its body says how to clear them
+(`accounts.muted_until` back to NULL, by the owner).

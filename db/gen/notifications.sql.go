@@ -24,9 +24,17 @@ WITH moves AS (
          unnest($9::timestamptz[]) AS ladder_started_at,
          unnest($10::BOOLEAN[]) AS fresh
 ),
+account AS (
+  SELECT a.id
+  FROM accounts a
+  WHERE a.id = $11::BIGINT
+    AND a.muted_until IS NOT DISTINCT FROM $12::timestamptz
+  FOR NO KEY UPDATE
+),
 seats AS (
   SELECT p.id
   FROM players p
+  JOIN account ON account.id = p.account_id
   JOIN moves m ON m.player_id = p.id
   WHERE p.muted_until IS NOT DISTINCT FROM m.muted_until
   ORDER BY p.id
@@ -36,11 +44,11 @@ owed AS (
   UPDATE pending_notifications pn
   SET step = m.to_step,
       due_at = m.due_at,
-      ladder_started_at = CASE WHEN m.fresh THEN $11::timestamptz
+      ladder_started_at = CASE WHEN m.fresh THEN $13::timestamptz
                                ELSE pn.ladder_started_at
                           END,
       last_sent_at = CASE WHEN m.skipped THEN pn.last_sent_at
-                          ELSE COALESCE($12::timestamptz, pn.last_sent_at)
+                          ELSE COALESCE($14::timestamptz, pn.last_sent_at)
                      END
   FROM moves m
   JOIN seats s ON s.id = m.player_id
@@ -56,12 +64,12 @@ riding AS (
   SET step = m.to_step,
       due_at = m.due_at,
       last_sent_at = CASE WHEN m.skipped THEN pn.last_sent_at
-                          ELSE COALESCE($12::timestamptz, pn.last_sent_at)
+                          ELSE COALESCE($14::timestamptz, pn.last_sent_at)
                      END
   FROM moves m
   JOIN seats s ON s.id = m.player_id
   WHERE m.rides
-    AND ($13::BOOLEAN OR EXISTS (SELECT 1 FROM owed WHERE NOT owed.skipped))
+    AND ($15::BOOLEAN OR EXISTS (SELECT 1 FROM owed WHERE NOT owed.skipped))
     AND pn.player_id = m.player_id
     AND pn.first_waiting_at = m.first_waiting_at
     AND pn.step = m.from_step
@@ -71,6 +79,7 @@ riding AS (
 unmuted AS (
   UPDATE players SET muted_until = NULL
   WHERE id IN (SELECT player_id FROM owed WHERE owed.fresh)
+    AND muted_until IS NOT NULL
 ),
 counted AS (
   INSERT INTO notification_stats (name, count)
@@ -86,19 +95,21 @@ SELECT player_id FROM riding
 `
 
 type AdvancePendingNotificationsParams struct {
-	PlayerIds    []int64              `db:"player_ids" json:"player_ids"`
-	WaitingSince []pgtype.Timestamptz `db:"waiting_since" json:"waiting_since"`
-	FromSteps    []int32              `db:"from_steps" json:"from_steps"`
-	ToSteps      []int32              `db:"to_steps" json:"to_steps"`
-	DueAts       []pgtype.Timestamptz `db:"due_ats" json:"due_ats"`
-	Rides        []bool               `db:"rides" json:"rides"`
-	Skips        []bool               `db:"skips" json:"skips"`
-	MutedUntils  []pgtype.Timestamptz `db:"muted_untils" json:"muted_untils"`
-	LadderStarts []pgtype.Timestamptz `db:"ladder_starts" json:"ladder_starts"`
-	Fresh        []bool               `db:"fresh" json:"fresh"`
-	Slot         pgtype.Timestamptz   `db:"slot" json:"slot"`
-	SentAt       pgtype.Timestamptz   `db:"sent_at" json:"sent_at"`
-	Pinged       bool                 `db:"pinged" json:"pinged"`
+	PlayerIds         []int64              `db:"player_ids" json:"player_ids"`
+	WaitingSince      []pgtype.Timestamptz `db:"waiting_since" json:"waiting_since"`
+	FromSteps         []int32              `db:"from_steps" json:"from_steps"`
+	ToSteps           []int32              `db:"to_steps" json:"to_steps"`
+	DueAts            []pgtype.Timestamptz `db:"due_ats" json:"due_ats"`
+	Rides             []bool               `db:"rides" json:"rides"`
+	Skips             []bool               `db:"skips" json:"skips"`
+	MutedUntils       []pgtype.Timestamptz `db:"muted_untils" json:"muted_untils"`
+	LadderStarts      []pgtype.Timestamptz `db:"ladder_starts" json:"ladder_starts"`
+	Fresh             []bool               `db:"fresh" json:"fresh"`
+	AccountID         int64                `db:"account_id" json:"account_id"`
+	AccountMutedUntil pgtype.Timestamptz   `db:"account_muted_until" json:"account_muted_until"`
+	Slot              pgtype.Timestamptz   `db:"slot" json:"slot"`
+	SentAt            pgtype.Timestamptz   `db:"sent_at" json:"sent_at"`
+	Pinged            bool                 `db:"pinged" json:"pinged"`
 }
 
 // Moves waits up their ladders, the i-th from from_steps[i] to to_steps[i], and
@@ -107,14 +118,19 @@ type AdvancePendingNotificationsParams struct {
 // two overlapping ticks cannot both send or count one, and a wait deleted since
 // it was listed is not returned. waiting_since tells a wait from one that ended
 // and was re-made at the same step in between. A mute, an Unmute or a move that
-// landed since the list changes muted_until or ladder_started_at, each matched
+// landed since the list changes a muted_until or ladder_started_at, each matched
 // against what was listed, so that wait is not returned either.
 //
 // fresh[i] marks a wait whose mute has run out: claiming it starts its ladder
-// again from slot and clears the seat's mute, skipped or not.
+// again from slot and clears the seat's mute, skipped or not. The account's mute
+// is left as it is (handler/mute.go): a ladder that began after it ended is one
+// it has nothing more to say to.
 //
-// The seats are locked first, in id order, and then the waits: the order
-// EndSeatMute takes them in, so that neither can deadlock the other.
+// The waits are all one account's (account_id, whose muted_until was listed as
+// account_muted_until). The account is locked first, then the seats in id order,
+// then the waits, the order EndAccountMute takes them in. A SELECT in a WITH is
+// run, and its lock taken, only if something reads it: so seats joins account,
+// and both updates join seats.
 //
 // rides[i] marks a ride-along: it moves only with a push that is going anyway,
 // for a due wait this statement moved and did not skip, or for a ping (pinged).
@@ -141,6 +157,8 @@ func (q *Queries) AdvancePendingNotifications(ctx context.Context, arg AdvancePe
 		arg.MutedUntils,
 		arg.LadderStarts,
 		arg.Fresh,
+		arg.AccountID,
+		arg.AccountMutedUntil,
 		arg.Slot,
 		arg.SentAt,
 		arg.Pinged,
@@ -239,17 +257,17 @@ func (q *Queries) ClaimDueMentions(ctx context.Context, arg ClaimDueMentionsPara
 	return items, nil
 }
 
-const deleteDepartedPendingNotifications = `-- name: DeleteDepartedPendingNotifications :exec
+const deleteDepartedPendingNotifications = `-- name: DeleteDepartedPendingNotifications :many
 WITH departed AS (
   DELETE FROM pending_notifications pn
-  WHERE pn.game_id = $2::BIGINT
-    AND (pn.player_id != ALL($3::BIGINT[])
-      OR ($4::BIGINT IS NOT NULL AND (
-        pn.scene_id IS DISTINCT FROM $4::BIGINT
+  WHERE pn.game_id = $1::BIGINT
+    AND (pn.player_id != ALL($2::BIGINT[])
+      OR ($3::BIGINT IS NOT NULL AND (
+        pn.scene_id IS DISTINCT FROM $3::BIGINT
         OR NOT COALESCE(pn.scene_spoke_post_id >= (
           SELECT m.spoke FROM (
-            SELECT unnest($5::BIGINT[]) AS player_id,
-                   unnest($6::BIGINT[]) AS spoke
+            SELECT unnest($4::BIGINT[]) AS player_id,
+                   unnest($5::BIGINT[]) AS spoke
           ) m WHERE m.player_id = pn.player_id
         ), FALSE)
       )))
@@ -266,20 +284,15 @@ counted AS (
   ORDER BY 1
   ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.count
 )
-UPDATE accounts
-SET last_moved_at = $1::timestamptz
-FROM departed d
-JOIN players p ON p.id = d.player_id
-WHERE accounts.id = p.account_id
+SELECT player_id FROM departed
 `
 
 type DeleteDepartedPendingNotificationsParams struct {
-	Slot           pgtype.Timestamptz `db:"slot" json:"slot"`
-	GameID         int64              `db:"game_id" json:"game_id"`
-	PlayerIds      []int64            `db:"player_ids" json:"player_ids"`
-	SceneID        *int64             `db:"scene_id" json:"scene_id"`
-	SpokePlayerIds []int64            `db:"spoke_player_ids" json:"spoke_player_ids"`
-	SpokePostIds   []int64            `db:"spoke_post_ids" json:"spoke_post_ids"`
+	GameID         int64   `db:"game_id" json:"game_id"`
+	PlayerIds      []int64 `db:"player_ids" json:"player_ids"`
+	SceneID        *int64  `db:"scene_id" json:"scene_id"`
+	SpokePlayerIds []int64 `db:"spoke_player_ids" json:"spoke_player_ids"`
+	SpokePostIds   []int64 `db:"spoke_post_ids" json:"spoke_post_ids"`
 }
 
 // Clears the timer for anyone in game_id no longer named by ComputeWaitState
@@ -291,11 +304,8 @@ type DeleteDepartedPendingNotificationsParams struct {
 // (spoke_post_ids[i] for spoke_player_ids[i]; DECISIONS "Who the scene waits on").
 // Only a LATER post starts it afresh: deleting your own last line moves that id
 // back (to an earlier line, or 0), and deleting isn't speaking, so the ladder
-// keeps running. A table ceasing to wait on someone is also the one
-// sign of a move the tick sees, so it stamps accounts.last_moved_at, whose time
-// of day is that player's usual hour. Accepted gaps (owner, 2026-12-12): a move
-// made before any tick saw the wait is never stamped, and a game ending stamps
-// everyone who was waited on.
+// keeps running. It returns the players whose rows it deleted, for
+// StampLastMoved.
 //
 // Each wait that ends is also counted by the reminder it ended after, in this
 // statement so that it is counted by whichever tick deleted it and no other.
@@ -304,17 +314,32 @@ type DeleteDepartedPendingNotificationsParams struct {
 // whose ladder was started again (ladder_started_at), counted apart: its step
 // counts from the restart.
 //
-// A mute is on the seat (players.muted_until), so deleting a row drops none.
-func (q *Queries) DeleteDepartedPendingNotifications(ctx context.Context, arg DeleteDepartedPendingNotificationsParams) error {
-	_, err := q.db.Exec(ctx, deleteDepartedPendingNotifications,
-		arg.Slot,
+// No mute is kept on a wait's row (players.muted_until, accounts.muted_until),
+// so deleting one drops none.
+func (q *Queries) DeleteDepartedPendingNotifications(ctx context.Context, arg DeleteDepartedPendingNotificationsParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, deleteDepartedPendingNotifications,
 		arg.GameID,
 		arg.PlayerIds,
 		arg.SceneID,
 		arg.SpokePlayerIds,
 		arg.SpokePostIds,
 	)
-	return err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var player_id int64
+		if err := rows.Scan(&player_id); err != nil {
+			return nil, err
+		}
+		items = append(items, player_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deletePendingNotification = `-- name: DeletePendingNotification :exec
@@ -341,6 +366,105 @@ type DeletePushSubscriptionByEndpointParams struct {
 func (q *Queries) DeletePushSubscriptionByEndpoint(ctx context.Context, arg DeletePushSubscriptionByEndpointParams) error {
 	_, err := q.db.Exec(ctx, deletePushSubscriptionByEndpoint, arg.Endpoint, arg.AccountID)
 	return err
+}
+
+const endAccountMute = `-- name: EndAccountMute :one
+WITH account AS (
+  SELECT a.id, a.muted_until,
+    COALESCE(a.muted_until = $1::timestamptz, FALSE)::boolean AS ended
+  FROM accounts a
+  WHERE a.id = $2::BIGINT
+  FOR NO KEY UPDATE
+),
+seats AS (
+  SELECT p.id,
+    COALESCE(p.id = $3::BIGINT
+      AND p.muted_until = $4::timestamptz, FALSE)::boolean AS own_ended,
+    account.ended AS account_ended,
+    account.muted_until AS account_until,
+    p.muted_until AS own_until
+  FROM players p
+  JOIN account ON account.id = p.account_id
+  ORDER BY p.id
+  FOR NO KEY UPDATE OF p
+),
+ends AS (
+  SELECT id,
+    GREATEST(
+      CASE WHEN account_ended THEN account_until END,
+      CASE WHEN own_ended THEN own_until END
+    ) AS lifted,
+    GREATEST(
+      CASE WHEN NOT account_ended THEN account_until END,
+      CASE WHEN NOT own_ended THEN own_until END
+    ) AS kept
+  FROM seats
+),
+restarted AS (
+  UPDATE pending_notifications pn
+  SET step = 0,
+      ladder_started_at = $5::timestamptz,
+      due_at = $6::timestamptz
+  FROM ends
+  WHERE pn.player_id = ends.id
+    AND COALESCE(pn.ladder_started_at, pn.first_waiting_at) < ends.lifted
+    AND (ends.kept IS NULL OR ends.kept <= $5::timestamptz)
+),
+seat_cleared AS (
+  UPDATE players SET muted_until = NULL
+  FROM seats
+  WHERE players.id = seats.id AND seats.own_ended
+),
+account_cleared AS (
+  UPDATE accounts SET muted_until = NULL
+  FROM account
+  WHERE accounts.id = account.id AND account.ended
+)
+SELECT (CASE WHEN account.ended THEN NULL ELSE account.muted_until END)::timestamptz AS muted_until
+FROM account
+`
+
+type EndAccountMuteParams struct {
+	AccountMutedUntil pgtype.Timestamptz `db:"account_muted_until" json:"account_muted_until"`
+	AccountID         int64              `db:"account_id" json:"account_id"`
+	MovedAt           *int64             `db:"moved_at" json:"moved_at"`
+	SeatMutedUntil    pgtype.Timestamptz `db:"seat_muted_until" json:"seat_muted_until"`
+	StartedAt         pgtype.Timestamptz `db:"started_at" json:"started_at"`
+	DueAt             pgtype.Timestamptz `db:"due_at" json:"due_at"`
+}
+
+// The player ends the mute on every table: Unmute (moved_at NULL), or a move at
+// the table of seat moved_at, which ends that table's own mute too. Each mute is
+// matched against the value the caller read and ended on its own: one set since
+// is left, and the other still ends.
+//
+// A wait starts its ladder again if it began before the end of a mute that this
+// takes off its seat, unless another mute is still running on it. A wait whose
+// ladder began after that end was never muted, and keeps its ladder. (In ends,
+// lifted is the later end of the mutes taken off a seat, kept of those left.)
+//
+// The account is locked first, then its seats in id order, then the waits. The
+// account row is what stops two statements that each lock several of one
+// player's waits from deadlocking: every one of them takes it first
+// (AdvancePendingNotifications, StampPingedWaits). A statement that touches one
+// seat alone takes the seat, then the wait: EndSeatMute, and
+// RestartEndedReminders once it has the account. A SELECT in a WITH is run only
+// if something reads it, and the values are the locked rows', so read the mutes
+// from account and seats and not from the tables again.
+//
+// Returns the account's muted_until as this leaves it.
+func (q *Queries) EndAccountMute(ctx context.Context, arg EndAccountMuteParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, endAccountMute,
+		arg.AccountMutedUntil,
+		arg.AccountID,
+		arg.MovedAt,
+		arg.SeatMutedUntil,
+		arg.StartedAt,
+		arg.DueAt,
+	)
+	var muted_until pgtype.Timestamptz
+	err := row.Scan(&muted_until)
+	return muted_until, err
 }
 
 const endSeatMute = `-- name: EndSeatMute :exec
@@ -376,7 +500,9 @@ type EndSeatMuteParams struct {
 // ladder began after the mute ran out was never muted, and keeps its ladder.
 //
 // muted_until is the value the caller read: a mute set since then is left. The
-// seat is locked first, then the wait, as AdvancePendingNotifications does.
+// seat is locked first, then the wait, the order every statement takes those two
+// in. A move by a player with a mute on every table goes to EndAccountMute
+// instead.
 func (q *Queries) EndSeatMute(ctx context.Context, arg EndSeatMuteParams) error {
 	_, err := q.db.Exec(ctx, endSeatMute,
 		arg.PlayerID,
@@ -441,9 +567,9 @@ type ListDueMentionsRow struct {
 // and held through the target's quiet hours). Finds every post_mentions row that
 // is unannounced, still unread and written at or before due_before, for an
 // account with notifications on. A wait's five-reminder limit does not apply,
-// and neither does the seat's mute (players.muted_until): pings get through it, and
-// this table never reads pending_notifications. An ended game sends nothing, as the wait path never
-// reaches one either.
+// and neither does a mute, the seat's (players.muted_until) or the account's:
+// pings get through both, and this table never reads pending_notifications. An
+// ended game sends nothing, as the wait path never reaches one either.
 //
 // It only lists: the caller drops the targets who are in their quiet hours, then
 // ClaimDueMentions stamps the rest, so a held ping is left exactly as it was.
@@ -497,6 +623,7 @@ SELECT
   pn.last_one,
   pn.ladder_started_at,
   p.muted_until,
+  a.muted_until AS account_muted_until,
   ARRAY(
     SELECT o.display_name FROM players o
     WHERE o.game_id = pn.game_id AND o.id <> pn.player_id
@@ -532,11 +659,14 @@ WHERE g.phase <> 'ended'
       SELECT dp.account_id
       FROM pending_notifications d
       JOIN players dp ON dp.id = d.player_id
-      WHERE (dp.muted_until IS NULL OR dp.muted_until <= $2::timestamptz)
+      JOIN accounts da ON da.id = dp.account_id
+      -- GREATEST passes over a NULL: it is the later of the two mutes.
+      WHERE (GREATEST(dp.muted_until, da.muted_until) IS NULL
+          OR GREATEST(dp.muted_until, da.muted_until) <= $2::timestamptz)
         AND (
           (d.due_at <= $2::timestamptz AND d.step < $3::int)
           -- A mute that has run out on this wait.
-          OR COALESCE(d.ladder_started_at, d.first_waiting_at) < dp.muted_until
+          OR COALESCE(d.ladder_started_at, d.first_waiting_at) < GREATEST(dp.muted_until, da.muted_until)
         )
     )
   )
@@ -550,29 +680,30 @@ type ListNotificationWaitsParams struct {
 }
 
 type ListNotificationWaitsRow struct {
-	PlayerID         int64              `db:"player_id" json:"player_id"`
-	GameID           int64              `db:"game_id" json:"game_id"`
-	Step             int16              `db:"step" json:"step"`
-	FirstWaitingAt   pgtype.Timestamptz `db:"first_waiting_at" json:"first_waiting_at"`
-	DueAt            pgtype.Timestamptz `db:"due_at" json:"due_at"`
-	LastOne          bool               `db:"last_one" json:"last_one"`
-	LadderStartedAt  pgtype.Timestamptz `db:"ladder_started_at" json:"ladder_started_at"`
-	MutedUntil       pgtype.Timestamptz `db:"muted_until" json:"-"`
-	Tablemates       []string           `db:"tablemates" json:"tablemates"`
-	SceneOpening     bool               `db:"scene_opening" json:"scene_opening"`
-	SceneID          *int64             `db:"scene_id" json:"scene_id"`
-	SceneOwnerID     int64              `db:"scene_owner_id" json:"scene_owner_id"`
-	SceneOwnerName   string             `db:"scene_owner_name" json:"scene_owner_name"`
-	AccountID        int64              `db:"account_id" json:"account_id"`
-	NotificationsOn  bool               `db:"notifications_on" json:"notifications_on"`
-	TimeZone         *string            `db:"time_zone" json:"time_zone"`
-	LastMovedAt      pgtype.Timestamptz `db:"last_moved_at" json:"last_moved_at"`
-	LastActiveAt     pgtype.Timestamptz `db:"last_active_at" json:"last_active_at"`
-	SeatLastActiveAt pgtype.Timestamptz `db:"seat_last_active_at" json:"seat_last_active_at"`
-	SubscriptionID   *int64             `db:"subscription_id" json:"subscription_id"`
-	Endpoint         *string            `db:"endpoint" json:"endpoint"`
-	P256dh           *string            `db:"p256dh" json:"p256dh"`
-	Auth             *string            `db:"auth" json:"auth"`
+	PlayerID          int64              `db:"player_id" json:"player_id"`
+	GameID            int64              `db:"game_id" json:"game_id"`
+	Step              int16              `db:"step" json:"step"`
+	FirstWaitingAt    pgtype.Timestamptz `db:"first_waiting_at" json:"first_waiting_at"`
+	DueAt             pgtype.Timestamptz `db:"due_at" json:"due_at"`
+	LastOne           bool               `db:"last_one" json:"last_one"`
+	LadderStartedAt   pgtype.Timestamptz `db:"ladder_started_at" json:"ladder_started_at"`
+	MutedUntil        pgtype.Timestamptz `db:"muted_until" json:"-"`
+	AccountMutedUntil pgtype.Timestamptz `db:"account_muted_until" json:"-"`
+	Tablemates        []string           `db:"tablemates" json:"tablemates"`
+	SceneOpening      bool               `db:"scene_opening" json:"scene_opening"`
+	SceneID           *int64             `db:"scene_id" json:"scene_id"`
+	SceneOwnerID      int64              `db:"scene_owner_id" json:"scene_owner_id"`
+	SceneOwnerName    string             `db:"scene_owner_name" json:"scene_owner_name"`
+	AccountID         int64              `db:"account_id" json:"account_id"`
+	NotificationsOn   bool               `db:"notifications_on" json:"notifications_on"`
+	TimeZone          *string            `db:"time_zone" json:"time_zone"`
+	LastMovedAt       pgtype.Timestamptz `db:"last_moved_at" json:"last_moved_at"`
+	LastActiveAt      pgtype.Timestamptz `db:"last_active_at" json:"last_active_at"`
+	SeatLastActiveAt  pgtype.Timestamptz `db:"seat_last_active_at" json:"seat_last_active_at"`
+	SubscriptionID    *int64             `db:"subscription_id" json:"subscription_id"`
+	Endpoint          *string            `db:"endpoint" json:"endpoint"`
+	P256dh            *string            `db:"p256dh" json:"p256dh"`
+	Auth              *string            `db:"auth" json:"auth"`
 }
 
 // Every wait of every account this tick may push to, one row per (wait,
@@ -582,11 +713,12 @@ type ListNotificationWaitsRow struct {
 // still gets one row per wait (subscription fields NULL) via the LEFT JOIN, so
 // its ladders still move on.
 //
-// Ended games are never listed. A muted seat's wait comes back with its
-// muted_until: while that is after slot it is never listed in a push, reminded
-// or a reason for one, but its table is still waiting on the player, so the
-// app-icon badge counts it. Once it is not, and the wait's ladder began before
-// it, the mute has run out on this wait: it is due now, whatever its step
+// Ended games are never listed. A wait comes back with its seat's muted_until
+// and its account's (account_muted_until), and is muted until the later of the
+// two: while that is after slot it is never listed in a push, reminded or a
+// reason for one, but its table is still waiting on the player, so the app-icon
+// badge counts it. Once it is not, and the wait's ladder began before it, the
+// mute has run out on this wait: it is due now, whatever its step
 // (handler/mute.go). Archived tables come back too,
 // and the caller drops them (ListGamesWithActivity is the one definition of
 // archived). A row whose step has reached steps has had its last reminder: it is
@@ -616,6 +748,7 @@ func (q *Queries) ListNotificationWaits(ctx context.Context, arg ListNotificatio
 			&i.LastOne,
 			&i.LadderStartedAt,
 			&i.MutedUntil,
+			&i.AccountMutedUntil,
 			&i.Tablemates,
 			&i.SceneOpening,
 			&i.SceneID,
@@ -715,10 +848,12 @@ SELECT
   pn.player_id,
   pn.game_id,
   (pn.step >= $1::int
-    AND (p.muted_until IS NULL
-      OR COALESCE(pn.ladder_started_at, pn.first_waiting_at) >= p.muted_until))::boolean AS exhausted
+    AND (GREATEST(p.muted_until, a.muted_until) IS NULL
+      OR COALESCE(pn.ladder_started_at, pn.first_waiting_at)
+        >= GREATEST(p.muted_until, a.muted_until)))::boolean AS exhausted
 FROM pending_notifications pn
 JOIN players p ON p.id = pn.player_id
+JOIN accounts a ON a.id = p.account_id
 WHERE p.account_id = $2::BIGINT
 ORDER BY pn.game_id
 `
@@ -735,7 +870,8 @@ type ListReminderStateByAccountRow struct {
 }
 
 // Which of this account's waits have had their last reminder, for the profile
-// page's per-table bells (the mute itself is on the seat, ListPlayersByAccount).
+// page's per-table bells (a table's own mute is on the seat,
+// ListPlayersByAccount; the one on every table comes with the session).
 // A wait whose ladder a mute will start again, or has yet to since it ran out,
 // is not exhausted. RestartEndedReminders restarts exactly the exhausted ones,
 // so change the two together.
@@ -777,10 +913,17 @@ func (q *Queries) PrunePushSubscription(ctx context.Context, id int64) error {
 }
 
 const restartEndedReminders = `-- name: RestartEndedReminders :one
-WITH seat AS (
-  SELECT p.id, p.muted_until FROM players p
-  WHERE p.id = $1::BIGINT
+WITH account AS (
+  SELECT a.id, a.muted_until FROM accounts a
+  WHERE a.id = (SELECT account_id FROM players WHERE players.id = $1::BIGINT)
   FOR NO KEY UPDATE
+),
+seat AS (
+  SELECT p.id, p.muted_until, GREATEST(p.muted_until, account.muted_until) AS quiet_until
+  FROM players p
+  JOIN account ON account.id = p.account_id
+  WHERE p.id = $1::BIGINT
+  FOR NO KEY UPDATE OF p
 ),
 restarted AS (
   UPDATE pending_notifications pn
@@ -790,8 +933,8 @@ restarted AS (
   FROM seat
   WHERE pn.player_id = seat.id
     AND pn.step >= $4::int
-    AND (seat.muted_until IS NULL
-      OR COALESCE(pn.ladder_started_at, pn.first_waiting_at) >= seat.muted_until)
+    AND (seat.quiet_until IS NULL
+      OR COALESCE(pn.ladder_started_at, pn.first_waiting_at) >= seat.quiet_until)
 )
 SELECT muted_until FROM seat
 `
@@ -811,9 +954,12 @@ type RestartEndedRemindersParams struct {
 // exhausted of ListReminderStateByAccount: a running mute keeps the ladder, and
 // so does one that has run out and that the check has yet to claim.
 //
-// The seat is locked first, then the wait, as AdvancePendingNotifications does.
-// Returns the seat's muted_until as it is under that lock, whether or not there
-// was anything to restart.
+// The account is locked first, then the seat, then the wait, as
+// AdvancePendingNotifications does. A mute on the account keeps a ladder as the
+// seat's own does: the later of the two is what counts.
+//
+// Returns the seat's own muted_until as it is under that lock, whether or not
+// there was anything to restart.
 func (q *Queries) RestartEndedReminders(ctx context.Context, arg RestartEndedRemindersParams) (pgtype.Timestamptz, error) {
 	row := q.db.QueryRow(ctx, restartEndedReminders,
 		arg.PlayerID,
@@ -821,6 +967,27 @@ func (q *Queries) RestartEndedReminders(ctx context.Context, arg RestartEndedRem
 		arg.DueAt,
 		arg.Steps,
 	)
+	var muted_until pgtype.Timestamptz
+	err := row.Scan(&muted_until)
+	return muted_until, err
+}
+
+const setAccountMute = `-- name: SetAccountMute :one
+UPDATE accounts
+SET muted_until = $1::timestamptz
+WHERE id = $2::BIGINT
+RETURNING muted_until
+`
+
+type SetAccountMuteParams struct {
+	MutedUntil pgtype.Timestamptz `db:"muted_until" json:"muted_until"`
+	AccountID  int64              `db:"account_id" json:"account_id"`
+}
+
+// Silences every one of this account's reminders until muted_until, from the
+// Profile. A wait that starts while it runs is silent too.
+func (q *Queries) SetAccountMute(ctx context.Context, arg SetAccountMuteParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, setAccountMute, arg.MutedUntil, arg.AccountID)
 	var muted_until pgtype.Timestamptz
 	err := row.Scan(&muted_until)
 	return muted_until, err
@@ -848,15 +1015,49 @@ func (q *Queries) SetSeatMute(ctx context.Context, arg SetSeatMuteParams) (pgtyp
 	return muted_until, err
 }
 
+const stampLastMoved = `-- name: StampLastMoved :exec
+UPDATE accounts
+SET last_moved_at = $1::timestamptz
+FROM players p
+WHERE p.id = ANY($2::BIGINT[])
+  AND accounts.id = p.account_id
+`
+
+type StampLastMovedParams struct {
+	Slot      pgtype.Timestamptz `db:"slot" json:"slot"`
+	PlayerIds []int64            `db:"player_ids" json:"player_ids"`
+}
+
+// A table ceasing to wait on someone is the one sign of a move the tick sees, so
+// it stamps accounts.last_moved_at, whose time of day is that player's usual
+// hour. Accepted gaps (owner, 2026-12-12): a move made before any tick saw the
+// wait is never stamped, and a game ending stamps everyone who was waited on.
+//
+// A statement of its own, after DeleteDepartedPendingNotifications: whoever
+// holds an account's row may want its waits (EndAccountMute), so nothing may
+// hold a wait while it locks an account. The cost: if this one fails, or the
+// server dies between the two, that stamp is lost, the waits being gone.
+func (q *Queries) StampLastMoved(ctx context.Context, arg StampLastMovedParams) error {
+	_, err := q.db.Exec(ctx, stampLastMoved, arg.Slot, arg.PlayerIds)
+	return err
+}
+
 const stampPingedWaits = `-- name: StampPingedWaits :exec
-UPDATE pending_notifications
+WITH account AS (
+  SELECT a.id FROM accounts a
+  WHERE a.id = $3::BIGINT
+  FOR NO KEY UPDATE
+)
+UPDATE pending_notifications pn
 SET last_sent_at = $1::timestamptz
-WHERE player_id = ANY($2::BIGINT[])
+FROM account
+WHERE pn.player_id = ANY($2::BIGINT[])
 `
 
 type StampPingedWaitsParams struct {
 	SentAt    pgtype.Timestamptz `db:"sent_at" json:"sent_at"`
 	PlayerIds []int64            `db:"player_ids" json:"player_ids"`
+	AccountID int64              `db:"account_id" json:"account_id"`
 }
 
 // Dates the retinue's "Notified …" line from pings claimed for sending to an
@@ -869,8 +1070,11 @@ type StampPingedWaitsParams struct {
 // row; any other has no line to date. The caller passes only pings it will send:
 // a ping skipped (table in use, archived table) or with no device to go to is
 // never listed, so its wait keeps its last_sent_at.
+//
+// The players are all one account's. It may stamp several of that account's
+// waits, so it takes the account row first (see EndAccountMute).
 func (q *Queries) StampPingedWaits(ctx context.Context, arg StampPingedWaitsParams) error {
-	_, err := q.db.Exec(ctx, stampPingedWaits, arg.SentAt, arg.PlayerIds)
+	_, err := q.db.Exec(ctx, stampPingedWaits, arg.SentAt, arg.PlayerIds, arg.AccountID)
 	return err
 }
 
