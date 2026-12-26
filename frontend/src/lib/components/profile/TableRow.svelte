@@ -23,24 +23,30 @@
   An archived table's row reads the same, title and all, but shows no turn: no
   clock, no bell (owner, 2026-12-12). The group it sits in says why.
 
+  Once this table's reminders have ended, the bell gives way to a third line
+  across the row's full width: the struck bell, "Reminders have ended" and
+  "Restart reminders" (owner, 2026-12-25).
+
   No join code. Who is seated is how you recognise a table, and you only need
   the code to invite someone, which you do from the table itself.
 
   Two focusable things, in reading order: open the table, then (when this
   table is waiting on you) the reminder bell, which says "Mute" or "Muted"
-  under its glyph and opens the mute sheet. A <button> cannot sit inside an
-  <a>, so the row is a positioned box and the two are siblings; the link
-  stretches over the whole row through ::after so the full row stays one
-  tap target, and the bell sits above that overlay on its own layer. The
-  arrow is drawn beneath the overlay, so a tap on it opens the table too.
+  under its glyph and opens the mute sheet, or the ended line's button. A
+  <button> cannot sit inside an <a>, so the row is a positioned box and the two
+  are siblings; the link stretches over the whole row through ::after so the
+  full row stays one tap target, and the bell and the ended line sit above that
+  overlay on their own layer. The arrow is drawn beneath the overlay, so a tap
+  on it opens the table too.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import '#lib/components/shared/actionButton.css';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import '#lib/components/shared/tapRow.css';
 	import type { MyTable } from '#lib/api/index.js';
 	import { tableTitle } from '#lib/tableTitle.js';
-	import { tableBell } from '#lib/tableBell.js';
+	import { remindersEnded, tableBell } from '#lib/tableBell.js';
 	import { isOver } from '#lib/tableGroups.js';
 	import BellGlyph from '#lib/components/BellGlyph.svelte';
 	import ClockMark from '#lib/components/shared/ClockMark.svelte';
@@ -53,14 +59,24 @@
 		/** The last mute or Unmute for this table failed and its sheet is shut; drawn at the top of
 		 *  this row, above its title and bell (docs/style/errors.md). */
 		muteError?: string;
+		/** The last "Restart reminders" for this table failed; drawn in the same place. */
+		restartError?: string;
+		/** A reminder write for this table is out, so "Restart reminders" is off. */
+		pending?: boolean;
 		/** The bell was tapped: open this table's mute sheet. */
 		onBell?: (table: MyTable) => void;
+		/** "Restart reminders" was tapped. */
+		onRestart?: (table: MyTable) => void;
 	}
 
-	const { table: t, muteError, onBell }: Props = $props();
+	const { table: t, muteError, restartError, pending = false, onBell, onRestart }: Props = $props();
 
 	const over = $derived(isOver(t));
 	const bell = $derived(tableBell(t));
+	const ended = $derived(remindersEnded(t));
+	// An error belongs to the control that raised it, and goes with it.
+	const failed = $derived(bell ? muteError : ended ? restartError : undefined);
+	const failedKey = $derived(`${bell ? 'mute' : 'restart'}:${t.game_id}`);
 	// Unread chat shows whatever the phase. The dot means "new since you looked",
 	// and that holds on a finished table too (R19-40-A): a debrief posted after
 	// the game ends is exactly what a player should see. The Finished heading
@@ -80,11 +96,11 @@
 	}
 </script>
 
-<!-- data-action and data-error: the profile page scrolls a failed bell's row and message into view. -->
+<!-- data-action and data-error: the profile page scrolls a failed control and its message into view. -->
 <li class="table-row tap-row" data-action="mute:{t.game_id}">
-	<!-- Only while the bell is there: once the wait has passed, so has the failure. -->
-	{#if muteError && bell}<div class="row-error" data-error="mute:{t.game_id}">
-			<ErrorText message={muteError} />
+	<!-- Only while its control is there: once the wait has passed, so has the failure. -->
+	{#if failed}<div class="row-error" data-error={failedKey}>
+			<ErrorText message={failed} />
 		</div>{/if}
 	<a class="table-link" href={resolve('/table/[id]', { id: String(t.game_id) })}>
 		<span class="title-line">
@@ -111,29 +127,39 @@
 		</span>
 	</a>
 	{#if bell}
-		{#if bell.word === null}
-			<!-- Reminders stopped on their own, so this is a status, not a
-			     control: a button here would offer to mute something already
-			     silent. -->
-			<span class="bell bell-static" role="img" title={bell.title} aria-label={bell.label}>
-				<BellGlyph size={20} struck={bell.struck} />
-			</span>
-		{:else}
-			<button
-				class="bell"
-				class:muted={bell.struck}
-				type="button"
-				aria-haspopup="dialog"
-				title={bell.title}
-				aria-label={bell.label}
-				onclick={() => onBell?.(t)}
-			>
-				<BellGlyph size={20} struck={bell.struck} />
-				<span class="bell-word">{bell.word}</span>
-			</button>
-		{/if}
+		<button
+			class="bell"
+			class:muted={bell.struck}
+			type="button"
+			aria-haspopup="dialog"
+			title={bell.title}
+			aria-label={bell.label}
+			onclick={() => onBell?.(t)}
+		>
+			<BellGlyph size={20} struck={bell.struck} />
+			<span class="bell-word">{bell.word}</span>
+		</button>
 	{/if}
 	<RowMark kind="arrow" />
+	<!-- After the arrow, which stays with the title and names: this takes a line of its own. -->
+	{#if ended}
+		<div class="ended">
+			<span class="ended-words">
+				<BellGlyph size={16} struck />
+				Reminders have ended
+			</span>
+			<button
+				class="action-btn secondary"
+				type="button"
+				data-action="restart:{t.game_id}"
+				aria-label="Restart reminders for {tableTitle(t)}"
+				disabled={pending}
+				onclick={() => onRestart?.(t)}
+			>
+				Restart reminders
+			</button>
+		</div>
+	{/if}
 </li>
 
 <style>
@@ -269,23 +295,43 @@
 		font-size: var(--text-label);
 		line-height: 1.2;
 	}
-	button.bell {
+	.bell {
 		cursor: pointer;
 	}
-	button.bell:focus-visible {
+	.bell:focus-visible {
 		outline: 2px solid var(--color-you);
 		outline-offset: -2px;
 	}
 	/* Muted is the player's own choice with nothing wrong about it, so it takes
-	   the quiet secondary text. Given up on is the system's doing and the news
-	   that nobody is being reminded here, so it takes the warning orange, as the
-	   Retinue's reminder line does. Not red: that is for errors and things at
-	   risk. */
-	button.bell.muted {
+	   the quiet secondary text. */
+	.bell.muted {
 		color: var(--color-text-secondary);
 	}
-	.bell-static {
+	/* Reminders that ended are the system's doing, and the news that nobody is
+	   being reminded here, so the line takes the warning orange, as the
+	   Retinue's reminder line does. Not red: that is for errors and things at
+	   risk. It takes the row's full width, above the link's overlay, so a tap on
+	   it never opens the table. In a narrow row the button wraps under the
+	   words and stays at the right end. */
+	.ended {
+		flex: 1 1 100%;
+		position: relative;
+		z-index: 1;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		font-size: var(--text-small);
 		color: var(--color-warning);
+	}
+	.ended-words {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.ended .action-btn {
+		margin-left: auto;
+		align-self: center;
 	}
 	/* The error line takes the row's full width, above the title and the bell. It sits
 	   above the link's overlay, so reading or tapping it never opens the table. */

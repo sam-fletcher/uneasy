@@ -192,6 +192,20 @@ export function setReminderMute(gameID: string | number, change: MuteChange): Pr
 	});
 }
 
+/** What the profile's row can ask about one table's reminders: a mute or
+ *  Unmute from the bell, or "Restart reminders" once the last has gone. */
+export type ReminderChange = MuteChange | { restart: true };
+
+/** Sends a change to this table's reminders. Returns when its mute ends, null
+ *  if there is none. A restart that finds nothing to restart succeeds too. */
+export function changeReminders(
+	gameID: string | number,
+	change: ReminderChange,
+): Promise<{ muted_until: string | null }> {
+	if ('restart' in change) return apiFetch(`/tables/${gameID}/reminder-restart`, { method: 'POST' });
+	return setReminderMute(gameID, change);
+}
+
 // ── Phase Transitions ────────────────────────────────────────────────────────
 
 export function startPrologue(gameID: string | number): Promise<{ phase: GamePhase }> {

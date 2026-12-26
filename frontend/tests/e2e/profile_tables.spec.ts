@@ -310,7 +310,7 @@ test('a sheet shut because its bell went does not come back with the bell', asyn
 		await page.clock.fastForward(11_000);
 		await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 	};
-	const bell = page.getByRole('button', { name: /reminders for Row 6 · Seek Answers/ });
+	const bell = page.getByRole('button', { name: /^(Mute|Muted:) reminders for Row 6 · Seek Answers/ });
 	const sheet = page.getByRole('dialog');
 	await bell.click();
 	await expect(sheet).toBeVisible();
@@ -319,11 +319,133 @@ test('a sheet shut because its bell went does not come back with the bell', asyn
 	await comeBack();
 	await expect(bell).toHaveCount(0);
 	await expect(sheet).toHaveCount(0);
+	await expect(page.getByText('Reminders have ended')).toBeVisible();
 
 	ended = false;
 	await comeBack();
 	await expect(bell).toBeVisible();
 	await expect(sheet).toHaveCount(0);
+});
+
+// No dev route ages a wait, so the list is rewritten to say the reminders have ended; the tap
+// goes to the real route. What it restarts is pinned by reminder_restart_integration_test.go.
+test('ended reminders take a line under the players, and its button restarts them in place', async ({ page }) => {
+	const { me, other } = names();
+	// Five long names, so the players take two lines.
+	const mine = await seedRow6([me, other, `${other}tobias`, `${other}isolde`, `${other}benedict`]);
+	await page.route('**/api/accounts/me/tables', async (route) => {
+		const res = await route.fetch();
+		const json = await res.json();
+		for (const t of json.tables) t.reminder_exhausted = true;
+		await route.fulfill({ response: res, json });
+	});
+	await devLogin(page.context().request, me);
+	await page.goto('/profile');
+
+	const row = page.locator('li', { has: page.locator(`a[href="/table/${mine.id}"]`) });
+	const words = row.getByText('Reminders have ended');
+	const restart = row.getByRole('button', { name: 'Restart reminders for Row 6 · Seek Answers' });
+	const box = async (of: typeof words) => (await of.boundingBox())!;
+	const overflow = () =>
+		page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+	// One line under the players, as wide as the row, with the button at its right end.
+	const rowBox = await box(row);
+	const players = await box(row.locator('.players'));
+	const wordsBox = await box(words);
+	const button = await box(restart);
+	expect(wordsBox.y).toBeGreaterThanOrEqual(players.y + players.height);
+	expect(wordsBox.y + wordsBox.height / 2).toBeGreaterThan(button.y);
+	expect(wordsBox.y + wordsBox.height / 2).toBeLessThan(button.y + button.height);
+	expect(button.x + button.width).toBeCloseTo(rowBox.x + rowBox.width, 0);
+	expect(button.height).toBeGreaterThanOrEqual(44);
+	// The arrow stays up beside the title and names.
+	const arrow = await box(row.locator('.row-mark'));
+	expect(arrow.y + arrow.height).toBeLessThanOrEqual(wordsBox.y);
+	await expect(row.getByRole('button', { name: /^(Mute|Muted)/ })).toHaveCount(0);
+
+	await page.setViewportSize({ width: 320, height: 800 });
+	expect(await overflow()).toBeLessThanOrEqual(0);
+	await page.setViewportSize({ width: 375, height: 812 });
+
+	// A tap on the line's words, or between them and the button, stays on this page.
+	await page.mouse.click(wordsBox.x + wordsBox.width / 2, wordsBox.y + wordsBox.height / 2);
+	await page.mouse.click((wordsBox.x + wordsBox.width + button.x) / 2, button.y + button.height / 2);
+	await expect(page).toHaveURL(/\/profile$/);
+
+	const sent = page.waitForResponse(`**/api/tables/${mine.id}/reminder-restart`);
+	await restart.click();
+	expect((await sent).status()).toBe(200);
+	await expect(words).toHaveCount(0);
+	const bell = row.getByRole('button', { name: 'Mute reminders for Row 6 · Seek Answers' });
+	await expect(bell).toBeVisible();
+	// A tap starts no focus ring on the bell.
+	await page.waitForTimeout(200);
+	expect(await bell.evaluate((b) => b.matches(':focus-visible'))).toBe(false);
+	await expect(page).toHaveURL(/\/profile$/);
+});
+
+// The button is gone once the restart works, and the page is painted from a snapshot on the way
+// back to it, so both have to hear of the restart.
+test('a restart leaves a keyboard player on the bell, and the row stays restarted on coming back', async ({ page }) => {
+	const { me, other } = names();
+	const mine = await seedRow6([me, other]);
+	// The first read says the reminders have ended. The read on coming back is held, so the
+	// row can only be drawn from what the page kept.
+	let reads = 0;
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/api/accounts/me/tables', async (route) => {
+		const res = await route.fetch();
+		const json = await res.json();
+		if (++reads > 1) await held;
+		else for (const t of json.tables) t.reminder_exhausted = true;
+		await route.fulfill({ response: res, json });
+	});
+	await devLogin(page.context().request, me);
+	await page.goto('/profile');
+
+	const bell = page.getByRole('button', { name: 'Mute reminders for Row 6 · Seek Answers' });
+	await page.getByRole('button', { name: /^Restart reminders/ }).press('Enter');
+	await expect(bell).toBeFocused();
+
+	await page.locator(`a[href="/table/${mine.id}"]`).click();
+	await expect(page).toHaveURL(new RegExp(`/table/${mine.id}$`));
+	await page.goBack();
+	await expect(bell).toBeVisible();
+	await expect(page.getByText('Reminders have ended')).toHaveCount(0);
+	// The read on coming back is out, and held: nothing from it has been drawn.
+	await expect.poll(() => reads).toBe(2);
+	release();
+	await page.unrouteAll({ behavior: 'wait' });
+});
+
+test('a restart answered after the player has moved on leaves their focus where it is', async ({ page }) => {
+	const { me, other } = names();
+	const mine = await seedRow6([me, other]);
+	await page.route('**/api/accounts/me/tables', async (route) => {
+		const res = await route.fetch();
+		const json = await res.json();
+		for (const t of json.tables) t.reminder_exhausted = true;
+		await route.fulfill({ response: res, json });
+	});
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route(`**/api/tables/${mine.id}/reminder-restart`, async (route) => {
+		await held;
+		await route.continue();
+	});
+	await devLogin(page.context().request, me);
+	await page.goto('/profile');
+
+	const restart = page.getByRole('button', { name: /^Restart reminders/ });
+	await restart.press('Enter');
+	await expect(restart).toBeDisabled();
+	const code = page.getByLabel('Join code or link');
+	await code.focus();
+	release();
+	await expect(page.getByRole('button', { name: 'Mute reminders for Row 6 · Seek Answers' })).toBeVisible();
+	await expect(code).toBeFocused();
 });
 
 test('Join is grey until a code is typed, and creating a table is the secondary button', async ({ page }) => {

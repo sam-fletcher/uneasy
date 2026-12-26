@@ -82,8 +82,8 @@ export interface MyTable {
 	 *  learn it only as the next reminder's time (PlayerActivity). */
 	reminder_muted_until: string | null;
 	/** The wait has had its last reminder (the fifth has counted), so this
-	 *  table sends nothing more about it. False while a mute runs, which the bell
-	 *  shows instead. */
+	 *  table sends nothing more about it until the player restarts them from the
+	 *  row. False while a mute runs, which the bell shows instead. */
 	reminder_exhausted: boolean;
 	/** Nobody has moved or posted in chat for a long while and the game hasn't
 	 *  ended. The server decides (ListGamesWithActivity); the client never

@@ -4,6 +4,7 @@ import {
 	writeTableSnapshot,
 	readProfileSnapshot,
 	writeProfileSnapshot,
+	patchProfileSnapshot,
 	clearPageCache,
 	type TableSnapshot,
 } from './pageCache';
@@ -123,6 +124,44 @@ describe('profile snapshot', () => {
 		expect(readProfileSnapshot()?.account.username).toBe('alice');
 		vi.advanceTimersByTime(5 * 60_000 + 1);
 		expect(readProfileSnapshot()).toBeNull();
+	});
+});
+
+describe('patchProfileSnapshot', () => {
+	const stored = [
+		{ game_id: 1, unread_count: 0 },
+		{ game_id: 2, unread_count: 0 },
+	] as MyTable[];
+	const change = (tables: MyTable[]) => tables.map((t) => (t.game_id === 1 ? { ...t, unread_count: 9 } : t));
+	const counts = () => readProfileSnapshot()?.tables.map((t) => t.unread_count);
+
+	it('patches the stored row, under the same account', () => {
+		writeProfileSnapshot({ account: acct, tables: stored });
+		patchProfileSnapshot(acct.id, change);
+		expect(counts()).toEqual([9, 0]);
+		expect(readProfileSnapshot()?.account).toBe(acct);
+	});
+
+	it('does not renew the age: a patched copy still expires on time', () => {
+		vi.useFakeTimers();
+		writeProfileSnapshot({ account: acct, tables: stored });
+		vi.advanceTimersByTime(4 * 60_000);
+		patchProfileSnapshot(acct.id, change);
+		vi.advanceTimersByTime(60_000 + 1);
+		expect(readProfileSnapshot()).toBeNull();
+	});
+
+	it('brings nothing back after a sign-out', () => {
+		writeProfileSnapshot({ account: acct, tables: stored });
+		clearPageCache();
+		patchProfileSnapshot(acct.id, change);
+		expect(readProfileSnapshot()).toBeNull();
+	});
+
+	it("leaves another account's copy alone", () => {
+		writeProfileSnapshot({ account: acct, tables: stored });
+		patchProfileSnapshot(acct.id + 1, change);
+		expect(counts()).toEqual([0, 0]);
 	});
 });
 

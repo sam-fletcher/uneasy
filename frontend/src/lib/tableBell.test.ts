@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { tableBell } from './tableBell';
+import { remindersEnded, tableBell } from './tableBell';
 import type { MyTable } from '#lib/api/index.js';
 
 function table(over: Partial<MyTable> = {}): MyTable {
@@ -64,16 +64,22 @@ describe('tableBell', () => {
 		expect(tableBell(table({ archived: true }), NOW)).toBeNull();
 	});
 
-	it('reports an exhausted wait as struck but not as a control', () => {
-		const bell = tableBell(table({ reminder_exhausted: true }), NOW);
-		// Nothing to mute: the reminders already stopped on their own, and
-		// offering to would claim an effect the tap cannot have.
-		expect(bell).toMatchObject({ struck: true, word: null });
-		expect(bell?.title).toContain('stopped');
+	it('gives way to the ended line once the last reminder has gone', () => {
+		const ended = table({ reminder_exhausted: true });
+		expect(tableBell(ended, NOW)).toBeNull();
+		expect(remindersEnded(ended, NOW)).toBe(true);
+		expect(remindersEnded(table(), NOW)).toBe(false);
 	});
 
-	it('lets a mute outrank the give-up, since those reminders start again', () => {
-		const bell = tableBell(table({ reminder_muted_until: RUNNING, reminder_exhausted: true }), NOW);
-		expect(bell?.word).toBe('Muted');
+	it('lets a mute outrank the ended line, since those reminders start again', () => {
+		const muted = table({ reminder_muted_until: RUNNING, reminder_exhausted: true });
+		expect(tableBell(muted, NOW)?.word).toBe('Muted');
+		expect(remindersEnded(muted, NOW)).toBe(false);
+	});
+
+	it('offers no restart where no bell would be: not your move, ended or archived', () => {
+		for (const over of [{ waiting_on_player_ids: [] }, { phase: 'ended' as const }, { archived: true }]) {
+			expect(remindersEnded(table({ reminder_exhausted: true, ...over }), NOW)).toBe(false);
+		}
 	});
 });

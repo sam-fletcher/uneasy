@@ -86,8 +86,8 @@ export function reminderLine(
 			return { text: 'No device set up for reminders', unreachable: true };
 		case 'exhausted': {
 			// The wait has had its last reminder (owner, 2026-12-12; the server's
-			// handler/reminder_ladder.go), so the only thing left that can reach
-			// this player is a person. A wait that was already this old when the
+			// handler/reminder_ladder.go), so unless this player restarts them
+			// from their Profile, only a person can reach them. A wait that was already this old when the
 			// five-reminder schedule arrived has no send time to name.
 			const sent = sentPhrase(input.lastSentAt, now);
 			return {

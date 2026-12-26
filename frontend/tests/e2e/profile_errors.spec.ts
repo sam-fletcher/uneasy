@@ -211,6 +211,56 @@ test('a failed mute shows its error in the sheet, or on the row once the sheet i
 	await expect(error, "the last wait's failure is not about this one").toHaveCount(0);
 });
 
+// No dev route ages a wait, so the list is rewritten to say the reminders have ended.
+test('a failed restart shows its error on the row, until the line it came from goes', async ({ page }) => {
+	const { me, other } = names();
+	const id = await seedRow6([me, other]);
+	const held: (() => void)[] = [];
+	await page.route(`**/api/tables/${id}/reminder-restart`, async (route) => {
+		await new Promise<void>((answer) => held.push(answer));
+		await route.fulfill({ status: 500, json: { error: 'could not restart reminders' } });
+	});
+	let ended = true;
+	await page.route('**/api/accounts/me/tables', async (route) => {
+		const res = await route.fetch();
+		const json = await res.json();
+		for (const t of json.tables) t.reminder_exhausted = ended;
+		await route.fulfill({ response: res, json });
+	});
+	await page.clock.install();
+	await devLogin(page.context().request, me);
+	await page.goto('/profile');
+
+	const row = page.locator('li', { has: page.locator(`a[href="/table/${id}"]`) });
+	const restart = row.getByRole('button', { name: /^Restart reminders/ });
+	const error = row.getByRole('alert');
+	await restart.click();
+	// Off while the request is out, so a second tap sends nothing more.
+	await expect(restart).toBeDisabled();
+	await expect.poll(() => held.length).toBe(1);
+	expectFailedRequest({ status: 500, path: /\/api\/tables\/\d+\/reminder-restart$/ });
+	held.pop()!();
+	await expect(error).toHaveText('could not restart reminders');
+	await expectAbove(error, restart);
+	await expect(restart).toBeEnabled();
+	await expect(page).toHaveURL(/\/profile$/);
+
+	// A later read finds them going again: the line and its error leave together.
+	const comeBack = async () => {
+		await page.clock.fastForward(11_000);
+		await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+	};
+	ended = false;
+	await comeBack();
+	await expect(restart).toHaveCount(0);
+	await expect(error).toHaveCount(0);
+
+	ended = true;
+	await comeBack();
+	await expect(restart).toBeVisible();
+	await expect(error, "the last wait's failure is not about this one").toHaveCount(0);
+});
+
 /** Answers the first read of the account with a 500, and lets the rest through. */
 async function failFirstAccountRead(page: Page, message: string) {
 	let calls = 0;
