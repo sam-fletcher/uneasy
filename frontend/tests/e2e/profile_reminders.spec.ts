@@ -408,6 +408,36 @@ test('a lobby drawn from before still reads "on" while the account has not answe
 	await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
+// With no account there is no push key, so a tap could only fail.
+test('a lobby drawn from before holds its button off until the account has answered', async ({ page }) => {
+	const { me } = names();
+	await devLogin(page.context().request, me);
+	const { game } = await (await page.context().request.post('/api/tables')).json();
+	created.push(game.id);
+	await fakePush(page, 'off');
+	let holding = false;
+	const held: import('@playwright/test').Route[] = [];
+	await page.route('**/api/accounts/me', (route) => (holding ? void held.push(route) : route.fallback()));
+	await page.goto('/profile');
+	const table = page.locator(`a.table-link[href="/table/${game.id}"]`);
+	const row = page.getByRole('button', { name: /^Turn on notifications/ });
+	const enable = page.getByRole('button', { name: 'Enable notifications' });
+
+	await table.click();
+	await expect(row.locator('.status-word')).toHaveText('off');
+	await page.locator('a.home').click();
+	await expect(table).toBeVisible();
+	holding = true;
+	await table.click();
+	await row.click();
+	await expect(enable).toBeDisabled();
+
+	holding = false;
+	for (const route of held.splice(0)) await route.fallback();
+	await enable.click();
+	await expect(row.locator('.status-word')).toHaveText('on');
+});
+
 test('the section claims nothing until the browser answers, offers the button if it never does, and takes a late answer', async ({
 	page,
 }) => {
