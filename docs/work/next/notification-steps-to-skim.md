@@ -30,9 +30,10 @@ Under every list but the last: "No “Add to Home Screen”? Open this page in t
 "the Safari app", because that player may think they are in Safari (the session's wording; `NH3-40` says "in Safari"). The iPhone Safari 26 list must stay above
 Safari's sheet at 375×812 when `/profile#notifications` is opened, so it goes straight under the heading.
 
-*Blocked.* A warning notice: "Notifications are blocked. To allow them:". Every browser's list ends "[reload] *Reload* this page"; the installed apps' don't.
+*Blocked.* A warning notice: "Notifications are blocked. To allow them:". No list ends with a reload, though `NH3-30` and the `p2` boards do: once the player
+allows them, the page swaps the steps for "Turn both on" by itself (`onPushPermissionChange`, and a re-read on return to the page; tried in Chromium, both allowing and clearing the block). `install-button` later puts Install above Android Chrome's steps.
 
-| Case, told by | Lines before the ending | Source |
+| Case, told by | Lines | Source |
 |---|---|---|
 | Android Chrome (`Android`, `Chrome/`, no `EdgA`, `SamsungBrowser`, `OPR`) | [sliders] left of the web address · [three sliders] *Permissions* · [bell] *Notifications* on | the owner's phone, 2026-12-26; [Google](https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid) gives the longer way, ⋮ then Site controls |
 | Other Android browsers | Your browser's menu or settings · *Permissions* or *Site settings* · [bell] *Notifications*: *Allow*; under it "Can't find it? Open this page in Chrome." | general, unconfirmed by design |
