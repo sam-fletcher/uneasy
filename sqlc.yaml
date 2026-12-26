@@ -81,6 +81,10 @@ sql:
           # is due (DECISIONS "Quieter reminders").
           - column: "players.muted_until"
             go_struct_tag: 'json:"-"'
+          # The mute on every table: the row never carries it out. Its own player
+          # is told when it ends, by GET /api/accounts/me/tables.
+          - column: "accounts.muted_until"
+            go_struct_tag: 'json:"-"'
           # scene_posts.system_data is served straight to the client (REST
           # + WS) as part of the raw dbgen struct. []byte marshals to a
           # base64 string; json.RawMessage marshals through as the object it

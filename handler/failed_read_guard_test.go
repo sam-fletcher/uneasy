@@ -60,6 +60,7 @@ var failedReadAllowed = map[string]string{
 var accountReaders = map[string]bool{
 	"helpers.go:requireAccount":       true,
 	"player_activity.go:saveTimeZone": true, // optional: a route that has already required a player
+	"mute.go:endMutesOnMove":          true, // given a seat, so the route has already required a player
 }
 
 var (

@@ -1,14 +1,16 @@
 package handler
 
-// move_ends_mute.go — a move ends its own table's mute (owner, 2026-12-25:
-// DECISIONS "Quieter reminders"). It can't rest on the reminder check, which sees
+// move_ends_mute.go — a move ends its own table's mute and the one on every
+// table (owner, 2026-12-25: DECISIONS "Quieter reminders"; handler/mute.go). It
+// can't rest on the reminder check, which sees
 // a move only as a wait that has gone: a turn taken and handed back between two
 // checks keeps its row, and so would keep its mute.
 //
 // So every write request carries an empty seat holder, the seat lookups fill it
 // with the caller's player row, and once the handler has answered a move with a
-// 2xx the mute that row carries is ended. A seat with no mute costs nothing: the
-// lookup was made anyway.
+// 2xx the mute that row carries is ended, with the account's, which came with the
+// request's session. A player with neither costs nothing: both reads were made
+// anyway. A move with no seat (joining a table) ends neither.
 //
 // Chat is not a move, except an in-character line in an open turn scene, which
 // createPostOnce handles itself.
@@ -29,8 +31,8 @@ import (
 // move may have used most of its request's deadline.
 const endMuteTimeout = 5 * time.Second
 
-// EndMuteOnMove ends the caller's mute at a table when a move of theirs lands
-// there. The move's status is written by then, so a failure here is logged and
+// EndMuteOnMove ends the caller's mutes when a move of theirs lands at a
+// table. The move's status is written by then, so a failure here is logged and
 // never turns it into an error. A small answer is normally not flushed until
 // this returns, though, so a muted player's move waits for this one statement,
 // capped at endMuteTimeout.
@@ -62,12 +64,9 @@ func EndMuteOnMove(s *db.Store) func(http.Handler) http.Handler {
 				}
 				return
 			}
-			if !seat.MutedUntil.Valid {
-				return
-			}
 			endCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), endMuteTimeout)
 			defer cancel()
-			if err := endSeatMute(endCtx, s.Q, seat.ID, seat.MutedUntil, time.Now()); err != nil {
+			if err := endMutesOnMove(endCtx, s.Q, &seat, time.Now()); err != nil {
 				loggerFromContext(ctx).ErrorContext(endCtx, "could not end the mute after a move",
 					"err", err, "method", r.Method, "route", route, "player_id", seat.ID)
 			}

@@ -503,7 +503,7 @@
 		if (ws.some((w) => w.kind === 'everyone')) return new Set(players.map((p) => p.id));
 		return new Set(ws.flatMap((w) => (w.kind === 'player' ? [w.playerID] : [])));
 	});
-	// Who has muted the table. It comes with a full load only, so a player who
+	// Who has muted the table, or every table. It comes with a full load only, so a player who
 	// stops being waited on has their mark dropped here (lib/muteMarks.ts).
 	const muteMarks = createMuteMarks();
 	$effect(() => {

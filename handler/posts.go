@@ -526,7 +526,7 @@ type postDraft struct {
 //
 // Chat is not a move, so EndMuteOnMove passes this route by; an in-character line
 // in a turn scene is one (DECISIONS "Who the scene waits on"), so it ends the
-// player's mute here. A repeat of a post already saved does not.
+// player's mutes here (handler/mute.go). A repeat of a post already saved does not.
 func createPostOnce(
 	ctx context.Context, s *db.Store, player *dbgen.Player, key *pgtype.UUID, draft postDraft,
 ) (post dbgen.ScenePost, repeat, sceneMoved bool, err error) {
@@ -621,7 +621,7 @@ func createPostOnce(
 // its speaker when spoken in character, and calls back whoever it pings. moved
 // reports that either happened.
 //
-// Speaking in character is a move there, so it ends the player's mute. The test
+// Speaking in character is a move there, so it ends the player's mutes. The test
 // is inCharacter, not moved: table-talk that pings someone moves the scene too.
 func lineInTurnScene(
 	ctx context.Context, q *dbgen.Queries, sceneID int64, player *dbgen.Player, inCharacter bool, armed []int64,
@@ -633,8 +633,8 @@ func lineInTurnScene(
 	if moved, err = answerScenePost(ctx, q, sceneID, speaker, armed); err != nil {
 		return false, err
 	}
-	if inCharacter && player.MutedUntil.Valid {
-		err = endSeatMute(ctx, q, player.ID, player.MutedUntil, time.Now())
+	if inCharacter {
+		err = endMutesOnMove(ctx, q, player, time.Now())
 	}
 	return moved, err
 }

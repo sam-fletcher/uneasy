@@ -110,6 +110,23 @@ func TestRestartReminders_LeavesAWaitThatHasNotEnded(t *testing.T) {
 		"a mute that has run out": {arrange: func(g *ladderGame) {
 			muteSeat(g.t, g.q, g.waitee.ID, time.Now().Add(-time.Minute))
 		}},
+		// It answers the table's own mute, and there is none.
+		"a running mute on every table": {arrange: func(g *ladderGame) {
+			muteAll(g.t, g.q, g.tg.Players[0].AccountID, time.Now().Add(week))
+		}},
+		"a mute on every table that has run out": {arrange: func(g *ladderGame) {
+			muteAll(g.t, g.q, g.tg.Players[0].AccountID, time.Now().Add(-time.Minute))
+		}},
+		// Of the two the later counts: here one ran out before the wait began, and
+		// the other since.
+		"the table's ran out before the wait, every table's since": {arrange: func(g *ladderGame) {
+			muteSeat(g.t, g.q, g.waitee.ID, time.Now().Add(-10*24*time.Hour))
+			muteAll(g.t, g.q, g.tg.Players[0].AccountID, time.Now().Add(-time.Minute))
+		}},
+		"every table's ran out before the wait, the table's since": {arrange: func(g *ladderGame) {
+			muteAll(g.t, g.q, g.tg.Players[0].AccountID, time.Now().Add(-10*24*time.Hour))
+			muteSeat(g.t, g.q, g.waitee.ID, time.Now().Add(-time.Minute))
+		}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -117,6 +134,7 @@ func TestRestartReminders_LeavesAWaitThatHasNotEnded(t *testing.T) {
 			g.endWait(g.waitee.ID, g.tg.Game.ID, time.Now().Add(-9*24*time.Hour))
 			tc.arrange(g)
 			row, mute := g.row(), mutedUntil(t, g.q, g.waitee.ID)
+			assert.False(t, g.exhausted(0), "the Profile is not told the reminders have ended")
 
 			code, answered := g.tapRestart(0)
 

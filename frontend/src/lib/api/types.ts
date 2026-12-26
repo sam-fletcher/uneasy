@@ -808,8 +808,8 @@ export interface PlayerActivity {
 	player_id: number;
 	last_active_at: string | null;
 	reminder: ReminderState;
-	/** True whenever this player has muted the table, whatever the state. A muted
-	 *  wait with nothing sent is also state 'muted'. */
+	/** True whenever this player has muted the table, or every table, whatever the
+	 *  state. A muted wait with nothing sent is also state 'muted'. */
 	reminder_muted: boolean;
 	/** When the next push about this wait goes: set for 'scheduled', for
 	 *  'reminded' while a reminder is still queued, and for a muted wait (when

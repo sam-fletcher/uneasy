@@ -119,6 +119,7 @@ func Mount(r chi.Router, cfg RouteConfig) {
 			r.Get("/accounts/me", GetMe())
 			r.Patch("/accounts/me", UpdateMe(store))
 			r.Get("/accounts/me/tables", ListMyTables(store, manager))
+			r.Post("/accounts/me/reminder-mute", SetMuteEveryTable(store))
 			r.With(credentialLimit).Post("/sessions", CreateSession(store))
 			r.Delete("/sessions", DeleteSession(store))
 
