@@ -352,6 +352,10 @@
 	// row_state.changed events. While loading, null; outside main_event
 	// the server sends kind='phase_not_main_event'.
 	let rowState = $state<RowState | null>(null);
+	// The first load's row state, for the title alone. `rowState` waits for that load's second round of reads
+	// (so a war's panel is drawn whole), but the title bar is on screen as soon as `game` is, and would read a
+	// plain "Row 4" meanwhile. Gives way to any `rowState` that names a step, and is dropped once a load lands.
+	let firstRowState = $state<RowState | null>(null);
 
 	// ── Scene state (SCENES_PLAN.md) ──────────────────────────────────────────
 	// activeScene is the currently-running scene (location/time/peers), or
@@ -815,20 +819,20 @@
 		}
 	}
 
-	// The table's one title ("Row 6 · Seek Answers", "Row 6 · Scene"). The plan
-	// and the scene flag come from the row state, which the server decides once,
+	// The table's one title ("Row 6 · Seek Answers", "Row 6 · Scene"). The row's
+	// step and its plan come from the row state, which the server decides once,
 	// so this and the profile page's row for this table cannot disagree.
+	const titleRow = $derived(rowState?.title_step ? rowState : firstRowState);
 	const title = $derived(
 		game
 			? tableTitle({
 					phase: game.phase,
 					current_row: game.current_row,
-					plan_type: rowState?.title_plan_type ?? null,
-					title_scene: rowState?.title_scene ?? false,
-					title_arrival: rowState?.late_arrival?.name,
+					title_step: titleRow?.title_step,
+					plan_type: titleRow?.title_plan_type ?? null,
+					outer_plan_type: titleRow?.title_outer_plan_type,
 					prologue_round: prologue.rounds.titleRound,
 					prologue_ranking_step: game.prologue_ranking_step,
-					ending_vote_open: game.ending_vote_open,
 					shake_up_category: game.shake_up_category,
 				})
 			: '',
@@ -1389,6 +1393,7 @@
 			// one that fails its first round changes nothing.
 			if (!resyncOrder.landRound(ticket)) return null;
 			game = data.game;
+			if (!gameStateLoaded) firstRowState = data.row_state ?? null;
 			secretRevisableUntil = data.secret_revisable_until ?? null;
 			// Newer by claims_made than what a turn event already told us, or the first we hold.
 			if (data.prologue_round_state) prologue.rounds.apply(data.prologue_round_state);
@@ -1526,6 +1531,7 @@
 			const wasLoaded = gameStateLoaded;
 			gameStateLoaded = true;
 			tableSettled = true;
+			firstRowState = null;
 			// Opening the table is use, reported once it has loaded with a seat
 			// (the endpoint 403s a non-member), whichever try that took. Only in a
 			// visible tab: a browser restoring its tabs loads the background ones

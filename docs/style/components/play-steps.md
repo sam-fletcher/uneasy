@@ -53,8 +53,8 @@ edge](../../decisions/screen-anatomy/tighter-names-and-the-title-bars-edge.md).
 `lib/plans/stepLabels/`) is a lower-case phrase that names the step; the heading capitalises
 it. It never has to finish a sentence, so it can say anything a step could be called, but it
 still never speaks to the reader ("what have you learned?" fails for a watcher, since every
-viewer reads the same words), and never names the plan: the title bar and the first finished
-line already do. When several things are owed at once and no one of them is the step, it
+viewer reads the same words), and never names the plan: the title bar (while the plan is
+being played) and the first finished line already do. When several things are owed at once and no one of them is the step, it
 names what they share ("carry out the picks").
 
 **Say it once.** The who-line says who the game is waiting on and the heading says what for,

@@ -66,7 +66,6 @@ function game(over: Partial<Game> = {}): Game {
 		current_row: 0,
 		focus_player_id: null,
 		ending_mode: null,
-		ending_vote_open: false,
 		dummy_token_mode: 'static',
 		prologue_ranking_step: null,
 		shake_up_category: null,

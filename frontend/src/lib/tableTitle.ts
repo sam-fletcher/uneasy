@@ -3,25 +3,25 @@
 // The redesign gives every table a single title, shown in the table page's
 // title bar and, in the same words, on the profile page's row for it:
 //
-//   Lobby · Prologue · Round 2 · Row 6 · Seek Answers · Row 6 · Scene · Shake-Up · Esteem · Game over
+//   Lobby · Prologue · Round 2 · Row 6 · Seek Answers · Row 6 · Scene · Shake-Up · Esteem · Game Over
 //
 // It names the middle level of detail. The phase alone is too coarse to earn the
-// space, and the step belongs to the play area (DECISIONS, Screen anatomy), so
-// the title names the row and its plan (or "Scene" while the row is in a scene),
-// the Prologue's round while its choosing is open (and its ranking steps after), the
-// Shake-Up's category. Both surfaces call tableTitle, so
-// they cannot disagree.
+// space, and the finer step belongs to the play area (DECISIONS, Screen anatomy),
+// so the title names the row and its step (the plan's name while a plan is being
+// played), the Prologue's round while its choosing is open (and its ranking steps
+// after), the Shake-Up's category. Both surfaces call tableTitle, so they cannot
+// disagree.
 //
 // Pure: no Svelte, no fetches. The input is shaped like the fields `Game` and
-// `MyTable` already carry, so either passes straight in. `plan_type` is the one
-// field neither `Game` has: the plan the Main Event row is about. `title_scene`
-// is the other: whether the row is in a scene. The server decides both once
-// (handler/table_title.go) and sends them on the row state, which the table page
-// reads as `rowState.title_plan_type` and `rowState.title_scene`, and the profile
-// list gets as `MyTable.plan_type` and `MyTable.title_scene`. There is no
-// client-side pick to keep in step with them.
+// `MyTable` already carry, so either passes straight in. `Game` has no field for
+// three of them: `title_step` (which step of the row the table is on), `plan_type`
+// and `outer_plan_type`. The server decides all three once
+// (handler/table_title.go). The table page reads them off the row state, as
+// `title_step`, `title_plan_type` and `title_outer_plan_type`; the profile list
+// gets them as `MyTable.title_step`, `plan_type` and `outer_plan_type`. There is
+// no client-side pick to keep in step with them.
 
-import type { GamePhase, PlanType, PrologueRankingStep } from '#lib/api/index.js';
+import type { GamePhase, PlanType, PrologueRankingStep, TitleStep } from '#lib/api/index.js';
 import { PLAN_SHORT } from '#lib/components/plans/shared.js';
 
 /** Everything a title is built from. Field names match `Game` and `MyTable`. */
@@ -29,24 +29,21 @@ export interface TableTitleInput {
 	phase: GamePhase;
 	/** The Main Event row (1–13); 0 before the first. */
 	current_row: number;
-	/** The plan the current row is about: `rowState.title_plan_type` on the table
-	 *  page, `plan_type` from the profile list. Only read in the Main Event. */
+	/** Which step of the row the table is on: `rowState.title_step` on the table page,
+	 *  `title_step` from the profile list. "" or absent when the server has not said,
+	 *  and the title is then the bare row. Main Event only. */
+	title_step?: TitleStep | '';
+	/** The plan the title names: `rowState.title_plan_type` on the table page, `plan_type`
+	 *  from the profile list. Read only when the step is `plan`. */
 	plan_type: PlanType | null;
-	/** True while the row is in a scene: a turn-scene being set up or played out,
-	 *  a plan's follow-scene included. The title says "Scene". The server decides
-	 *  it (`title_scene`), and never sets it while a plan is resolving, so an
-	 *  absent field reads as false. Main Event only. */
-	title_scene?: boolean;
-	/** The delayed newcomer the row is held on (`rowState.late_arrival` on the table page,
-	 *  `title_arrival` from the profile list). The title names them. Main Event only. */
-	title_arrival?: string;
+	/** The plan that one is resolving inside, if any: `title_outer_plan_type` /
+	 *  `outer_plan_type`. The title then names both, this one first. */
+	outer_plan_type?: PlanType | null;
 	/** The open Prologue round while the choosing is under way: `prologue_round_state.round` on
 	 *  the table page, `prologue_round` from the profile list. Absent (or 0) when it is not known
 	 *  yet, and the title then falls back to the stage's own name. Prologue choosing only. */
 	prologue_round?: number;
 	prologue_ranking_step: PrologueRankingStep | null;
-	/** True while the row 7 → 8 advance waits on the ending vote. */
-	ending_vote_open: boolean;
 	shake_up_category: string | null;
 }
 
@@ -59,6 +56,8 @@ const TRACK_NAME: Record<string, string> = {
 };
 
 const capitalise = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s);
+/** A name the client has no words of its own for, made a title: every word takes a capital. */
+const titleWords = (s: string): string => s.split('_').map(capitalise).join(' ');
 const trackName = (track: string): string => TRACK_NAME[track] ?? capitalise(track);
 
 /** The Prologue step's own words. null is the first stage, where the players claim tiles in
@@ -68,46 +67,73 @@ const trackName = (track: string): string => TRACK_NAME[track] ?? capitalise(tra
 function prologueStepName(step: PrologueRankingStep | null, round: number | undefined): string {
 	if (step == null) return round && round > 0 ? `Round ${round}` : 'Asset Creation';
 	if (step === 'closing') return 'Closing';
-	return capitalise(String(step).replaceAll('_', ' '));
+	return titleWords(String(step));
+}
+
+/** The words for each step of a row but a plan, whose name is the words. A finished row
+ *  with nothing left to do has none: the title is the bare row. */
+const ROW_STEP_NAME: Record<Exclude<TitleStep, 'plan'>, string> = {
+	war: 'Ongoing War',
+	arrival: 'Late Arrival',
+	scene: 'Scene',
+	prepare: 'Prepare',
+	main_character: 'Main Character',
+	ending_vote: 'Ending Vote',
+	row_over: '',
+};
+
+/** Short names for a plan resolving inside another, where both must fit one line
+ *  (owner, 2026-12-25). Alone, each keeps its own name. */
+const NESTED_NAME: Partial<Record<PlanType, string>> = {
+	host_festivity: 'Festivity',
+	propose_duel: 'Duel',
+};
+
+const planName = (plan: PlanType): string => PLAN_SHORT[plan] ?? plan;
+
+/** What the title says after "Row 6", "" for nothing. */
+function rowStepName(t: TableTitleInput): string {
+	if (!t.title_step) return '';
+	// A step this client has not heard of says nothing, rather than a wrong name.
+	if (t.title_step !== 'plan') return ROW_STEP_NAME[t.title_step] ?? '';
+	if (!t.plan_type) return '';
+	if (!t.outer_plan_type) return planName(t.plan_type);
+	return [t.outer_plan_type, t.plan_type].map((p) => NESTED_NAME[p] ?? planName(p)).join(SEPARATOR);
 }
 
 /**
  * The table's title.
  *
- * | State                              | Title                          |
- * |------------------------------------|--------------------------------|
- * | lobby                              | Lobby                          |
- * | prologue, choosing, round 2        | Prologue · Round 2             |
- * | prologue, choosing, round unknown  | Prologue · Asset Creation      |
- * | prologue, closing                  | Prologue · Closing             |
- * | Main Event, a plan resolving       | Row 6 · Seek Answers           |
- * | Main Event, a scene (any kind)     | Row 6 · Scene                  |
- * | Main Event, a delayed newcomer due | Row 6 · Sir Oswin arrives      |
- * | Main Event, post-scene step        | Row 6 · Seek Answers           |
- * | Main Event, row with no plan       | Row 6                          |
- * | Main Event, ending vote            | Row 7 · Ending vote            |
- * | Shake-Up, a category               | Shake-Up · Esteem              |
- * | Shake-Up, before the first         | Shake-Up                       |
- * | game over                          | Game over                      |
- * | Main Event before row 1            | Main Event      (unreachable)  |
- * | a retired or unknown phase        | its name, plainly               |
+ * | State                                   | Title                     |
+ * |-----------------------------------------|---------------------------|
+ * | lobby                                   | Lobby                     |
+ * | prologue, choosing, round 2             | Prologue · Round 2        |
+ * | prologue, choosing, round unknown       | Prologue · Asset Creation |
+ * | prologue, closing                       | Prologue · Closing        |
+ * | Main Event, a cost of battle or spoils  | Row 6 · Ongoing War       |
+ * | Main Event, inside a plan               | Row 6 · Seek Answers      |
+ * | Main Event, a duel at a festivity       | Row 6 · Festivity · Duel  |
+ * | Main Event, a delayed newcomer due      | Row 6 · Late Arrival      |
+ * | Main Event, a scene (any kind)          | Row 6 · Scene             |
+ * | Main Event, the step after the scene    | Row 6 · Prepare           |
+ * | Main Event, a main character owed       | Row 6 · Main Character    |
+ * | Main Event, ending vote                 | Row 7 · Ending Vote       |
+ * | Main Event, nothing left to do on a row | Row 13                    |
+ * | Shake-Up, a category                    | Shake-Up · Esteem         |
+ * | Shake-Up, before the first              | Shake-Up                  |
+ * | game over                               | Game Over                 |
+ * | Main Event before row 1                 | Main Event (unreachable)  |
+ * | a retired or unknown phase              | its name, plainly         |
  *
- * A row with nothing yet reads "Row 6", and a row names its plan. Whenever the
- * row is in a scene, set up or played out, a plan's follow-scene included, the
- * title reads "Row 6 · Scene" instead (owner, 2026-12-07, superseding the
- * 2026-11-27 ruling that a scene keeps the row's "Row 6"). The plan's name holds
- * only while the plan resolves (the row state is never a scene then); in the
- * post-scene step it comes back. The owner ruled the wording of these titles (the
- * decisions file, "Screens outside a plan", 2026-11-27 and 2026-11-28; the
- * Prologue's first step renamed 2026-12-07): "Lobby", "Prologue ·
- * Round 2", "Prologue · Closing", "Row 6 · Seek Answers", "Row 7 · Ending
- * vote", "Shake-Up · Esteem" and "Game over". The Prologue's choosing names its
- * round, "Prologue · Round 2" (owner, 2026-12-09, replacing "Prologue · Asset
- * Creation", which stays only as the fallback while the round is not known). The
- * other fallbacks ("Main Event", "Shake-Up" with no category, an unknown phase)
- * were not ruled.
- * After the plan resolves and its scene is over, the post-scene step names the
- * row's plan again.
+ * Every word of a title takes a capital (owner, 2026-12-25).
+ *
+ * In the Main Event the title names the step of the row, never something smaller
+ * happening inside it; a whole plan resolving inside another names both (owner,
+ * 2026-12-25; docs/decisions/screen-anatomy/the-title-names-the-rows-step.md). The
+ * other phases' wording was ruled on 2026-11-27 and 2026-11-28 ("Screens outside a
+ * plan", the Prologue's first step renamed 2026-12-07), and its round naming on
+ * 2026-12-09. The fallbacks ("Main Event", "Shake-Up" with no category, an unknown
+ * phase) were not ruled.
  */
 export function tableTitle(t: TableTitleInput): string {
 	switch (t.phase) {
@@ -119,24 +145,13 @@ export function tableTitle(t: TableTitleInput): string {
 			// Unreachable too: advanceToMainEvent sets current_row to 1 before it
 			// flips the phase. Here for a test seed that skips that.
 			if (t.current_row < 1) return 'Main Event';
-			const row = `Row ${t.current_row}`;
-			// The vote outranks the plan: the flag is only set once the row's own
-			// business is done (ComputeRowState, endgameVoteGate).
-			if (t.ending_vote_open) return [row, 'Ending vote'].join(SEPARATOR);
-			if (t.title_arrival) return [row, `${t.title_arrival} arrives`].join(SEPARATOR);
-			// The server sends title_scene exactly when the row state is a scene
-			// kind (titleScene in handler/table_title.go): a turn-scene set up or
-			// played out, a plan's follow-scene included. A resolving plan never
-			// reaches it (the row state is never a scene kind then), so Scene
-			// never hides the name of a plan that is resolving.
-			if (t.title_scene) return [row, 'Scene'].join(SEPARATOR);
-			return t.plan_type ? [row, PLAN_SHORT[t.plan_type] ?? t.plan_type].join(SEPARATOR) : row;
+			return [`Row ${t.current_row}`, rowStepName(t)].filter(Boolean).join(SEPARATOR);
 		}
 		case 'shake_up':
 			return t.shake_up_category ? ['Shake-Up', trackName(t.shake_up_category)].join(SEPARATOR) : 'Shake-Up';
 		case 'ended':
-			return 'Game over';
+			return 'Game Over';
 	}
 	// A phase this client has not heard of: say it plainly rather than nothing.
-	return capitalise(String(t.phase).replaceAll('_', ' '));
+	return titleWords(String(t.phase));
 }

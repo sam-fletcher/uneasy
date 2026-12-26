@@ -762,11 +762,11 @@ test('a delayed newcomer: their row opens on them, and their player brings them 
 		tell = (msg) => ws.send(JSON.stringify(msg));
 	});
 	await reloadTable(alice);
-	await expect(tableTitle(alice)).toHaveText(`Row ${row} · Sir Oswin arrives`);
+	await expect(tableTitle(alice)).toHaveText(`Row ${row} · Late Arrival`);
 	const profile = await alice.context().newPage();
 	await profile.goto('/profile');
 	const onProfile = profile.locator(`a[href="/table/${f.gameID}"]`);
-	await expect(onProfile).toContainText(`Row ${row} · Sir Oswin arrives`);
+	await expect(onProfile).toContainText(`Row ${row} · Late Arrival`);
 	await profile.close();
 
 	// Alice's to write, a copy for bob, and what she has typed outlives a reload and a refusal.

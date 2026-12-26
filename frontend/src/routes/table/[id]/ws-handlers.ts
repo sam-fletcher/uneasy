@@ -978,7 +978,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			const mode = (msg.payload as { mode: string }).mode;
 			// The tally also closed the window and completed the deferred row
 			// advance; row.advanced / row_state.changed carry the rest.
-			if (ctx.game) ctx.game = { ...ctx.game, ending_mode: mode, ending_vote_open: false };
+			if (ctx.game) ctx.game = { ...ctx.game, ending_mode: mode };
 			break;
 		}
 		case EventTypes.EndgameVoteCast: {

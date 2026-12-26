@@ -32,7 +32,8 @@ export type Waitee =
 /** Who the game is waiting on, and for what. `stepLabel` is the step alone, the
  *  open step's heading under its who-line ("Your move", "Waiting on otto"): a
  *  lower-case phrase (the heading capitalises it) that never repeats the plan's
- *  name (the title bar and the finished steps above already say that). */
+ *  name (the finished steps above already say that, as does the title bar while the
+ *  plan is being played). */
 export interface WaitingOnState {
 	waitees: Waitee[];
 	stepLabel?: string;
@@ -268,8 +269,8 @@ function mainEventWaitingState(input: MainEventWaitingOnInput): WaitingOnState {
 				stepAsset: rowState.late_arrival?.name,
 			};
 		case 'await_delay_reveal': {
-			// Both plans (Make War, Clandestinely Liaise) reveal the same way, and the
-			// title bar names the plan, so one phrase does.
+			// Both plans (Make War, Clandestinely Liaise) reveal the same way, so one
+			// phrase does. The title bar says "Prepare" here, not the plan's name.
 			return { waitees: actingWaitees(), stepLabel: DELAY_REVEAL_LABEL };
 		}
 		case 'await_battle_cost':

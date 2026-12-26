@@ -399,7 +399,7 @@ test('the ended screen is "Final standings": one heading, no who-line, and the r
 
 	const page = await ctxs.alice.newPage();
 	await visitTable(page, seeded.game_id);
-	await expect(tableTitle(page)).toHaveText('Game over');
+	await expect(tableTitle(page)).toHaveText('Game Over');
 
 	// One heading, the table page's, with no who-line (nobody is owed anything), and
 	// none of the view's own ("Game Over", "Final Rankings").

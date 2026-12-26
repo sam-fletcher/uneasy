@@ -122,6 +122,8 @@ func requireRevealHoldsTheTable(t *testing.T, h *planLifecycle, d delayDeclarati
 	rs := h.rowState()
 	require.NotNil(t, rs.PlanID)
 	assert.Equal(t, d.plan.ID, *rs.PlanID, "the row state names the plan the reveal is for")
+	assert.Equal(t, model.TitleStepPrepare, rs.TitleStep, "the title: the step after the scene")
+	assert.Nil(t, rs.TitlePlanType)
 	assert.False(t, rs.MainCharacterSwapOpen, "no swap during a reveal, as on a fresh row")
 }
 
@@ -219,11 +221,6 @@ func TestDelayReveal_HoldsTheRowsSecondPlan(t *testing.T) {
 
 			d := declareDelayPlan(t, h, planType)
 			requireRevealHoldsTheTable(t, h, d, d.prep, d.other)
-			// The title stays on the plan whose turn this still is.
-			rs := h.rowState()
-			require.NotNil(t, rs.TitlePlanType)
-			assert.Equal(t, model.PlanMakeIntroductions, *rs.TitlePlanType)
-			assert.False(t, rs.TitleScene)
 			assert.Equal(t, model.PlanPending, mustGetPlan(t, h, second.ID).Status, "the second plan waits")
 			code, body := h.post(2, "/api/plans/"+strconv.FormatInt(second.ID, 10)+"/resolve", nil)
 			assert.Equalf(t, http.StatusConflict, code, "nor can it be started by hand: %v", body)

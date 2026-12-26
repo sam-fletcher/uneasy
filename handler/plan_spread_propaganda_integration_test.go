@@ -788,6 +788,7 @@ func TestSpreadPropaganda_CounterPropWaitsForTheParentsSteps(t *testing.T) {
 	require.Equal(t, model.PlanResolving, parent.Status, "give_peer is still owed")
 	// The parent's step is in front: the preparer alone is owed, not the interferer.
 	h.assertWaitees("parent step first", model.RowStatePlanResolving, h.tg.Players[prepIdx].ID)
+	requireTitle(t, h.q, h.store, h.tg, model.TitleStepPlan, model.PlanSpreadPropaganda, "", "the parent's step")
 
 	// The interferer can neither cast nor decline yet.
 	childID := *loadResolutionData(parent.ResolutionData).SpreadPropaganda.RecursivePlanID
@@ -815,6 +816,8 @@ func TestSpreadPropaganda_CounterPropWaitsForTheParentsSteps(t *testing.T) {
 	})
 	require.Equalf(t, http.StatusOK, code, "give-peer: %v", body)
 	h.assertWaitees("counter step", model.RowStateAwaitCounterPropaganda, h.tg.Players[interfererIdx].ID)
+	// The counter is a second plan of the same kind: the title does not change.
+	requireTitle(t, h.q, h.store, h.tg, model.TitleStepPlan, model.PlanSpreadPropaganda, "", "the counter's step")
 	code, body = h.post(interfererIdx, spPath(childID, "sp-decline-counter"), nil)
 	require.Equalf(t, http.StatusOK, code, "decline once the parent is done: %v", body)
 }

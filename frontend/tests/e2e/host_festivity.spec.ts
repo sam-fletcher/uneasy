@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane, stepHeading } from './helpers';
+import { cleanupGameAfterEach, openPane, stepHeading, tableTitle } from './helpers';
 import { declare, duelState, respond, section, selectStakes, type Duel } from './helpers/propose_duel';
 import { expectRollOpen } from './helpers/roll_open';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
@@ -621,8 +621,13 @@ test("a duel the festivity spawns does not show the festivity guest's roll befor
 		preparation_notes: 'The orchard gate.',
 	});
 	expect(challenge.ok(), await challenge.text()).toBeTruthy();
+	await expect(tableTitle(alice)).toHaveText(/^Row\s+\d+\s+·\s+Host\s+Festivity$/);
 	await carol.getByRole('button', { name: 'Accept challenge' }).click();
 	await expect.poll(async () => (await festivity(g, planID)).pending_duel_plan_id ?? null).not.toBeNull();
+	// A plan resolving inside another names both, live, at both seats (DECISIONS, "The title names the
+	// row's step").
+	await expect(tableTitle(alice)).toHaveText(/^Row\s+\d+\s+·\s+Festivity\s+·\s+Duel$/);
+	await expect(tableTitle(carol)).toHaveText(/^Row\s+\d+\s+·\s+Festivity\s+·\s+Duel$/);
 
 	// The duel is on screen for carol (its stakes step) and no roll is drawn on it.
 	await expect(carol.getByText('The stakes', { exact: false }).first()).toBeVisible();

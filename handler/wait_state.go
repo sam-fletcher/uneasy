@@ -76,19 +76,15 @@ func computeWaitStateForGame(ctx context.Context, q *dbgen.Queries, game dbgen.G
 		if rErr != nil {
 			return model.WaitState{}, rErr
 		}
-		titleArrival := ""
-		if rs.LateArrival != nil {
-			titleArrival = rs.LateArrival.Name
-		}
 		return model.WaitState{
-			TitleArrival:    titleArrival,
-			Phase:           game.Phase,
-			Kind:            model.WaitStateKind(rs.Kind),
-			ActingPlayerIDs: rs.ActingPlayerIDs,
-			TitlePlanType:   rs.TitlePlanType,
-			TitleScene:      rs.TitleScene,
-			SceneMarks:      rs.SceneMarks,
-			LastOfSeveral:   rs.Kind == model.RowStateAwaitEndgameVote && len(rs.ActingPlayerIDs) == 1,
+			Phase:              game.Phase,
+			Kind:               model.WaitStateKind(rs.Kind),
+			ActingPlayerIDs:    rs.ActingPlayerIDs,
+			TitleStep:          rs.TitleStep,
+			TitlePlanType:      rs.TitlePlanType,
+			TitleOuterPlanType: rs.TitleOuterPlanType,
+			SceneMarks:         rs.SceneMarks,
+			LastOfSeveral:      rs.Kind == model.RowStateAwaitEndgameVote && len(rs.ActingPlayerIDs) == 1,
 		}, nil
 
 	case model.PhaseShakeUp:
