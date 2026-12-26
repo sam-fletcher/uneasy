@@ -1,4 +1,12 @@
-import { test, expect, expectFailedRequest, request as pwRequest, type APIRequestContext, type Page } from './fixtures';
+import {
+	test,
+	expect,
+	expectFailedRequest,
+	request as pwRequest,
+	type APIRequestContext,
+	type Locator,
+	type Page,
+} from './fixtures';
 import { deleteGame, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
@@ -547,3 +555,55 @@ test('the keyboard stays put as the device button and the line above the tables 
 	await expect(lineWords(page)).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Your tables' })).toBeFocused();
 });
+
+const topOf = async (control: Locator) => (await control.boundingBox())!.y;
+
+// The line above "Your tables" comes and goes with the mute. The control used must not ride on
+// it, with the browser's scroll anchoring (Chrome, Firefox) or without it (Safari).
+for (const anchoring of ['on', 'off']) {
+	test(`muting and unmuting every table leave the control used where it was (scroll anchoring ${anchoring})`, async ({
+		page,
+	}) => {
+		const { me, other } = names();
+		const id = await seedRow6([me, other]);
+		await seedRow6([me, other]);
+		await devLogin(page.context().request, me);
+		await fakePush(page, 'on');
+		await page.setViewportSize({ width: 375, height: 667 });
+		await page.goto('/profile');
+		if (anchoring === 'off') await page.addStyleTag({ content: '* { overflow-anchor: none !important; }' });
+		const sheet = sheetOf(page);
+		const inMiddle = (control: Locator) => control.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+		const stays = async (control: Locator, from: number) =>
+			expect(Math.abs((await topOf(control)) - from)).toBeLessThanOrEqual(2);
+
+		// From the section, both ways. The page is taller with the line than without it.
+		const button = section(page).getByRole('button', { name: /every table/ });
+		await inMiddle(button);
+		let from = await topOf(button);
+		await button.click();
+		await sheet.getByRole('button', { name: /^3 days/ }).click();
+		await expect(lineWords(page)).toHaveCount(1);
+		await expect(sheet).toHaveCount(0);
+		await stays(button, from);
+		await button.click();
+		await sheet.getByRole('button', { name: 'Unmute' }).click();
+		await expect(lineWords(page)).toHaveCount(0);
+		await expect(sheet).toHaveCount(0);
+		await stays(button, from);
+
+		// From a row's sheet, which can only end it. The row is put near the top of the screen,
+		// with room above it for the line to go.
+		await button.click();
+		await sheet.getByRole('button', { name: /^3 days/ }).click();
+		await expect(lineWords(page)).toHaveCount(1);
+		const bell = rowOf(page, id).locator('.bell');
+		await bell.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 40));
+		from = await topOf(bell);
+		await bell.click();
+		await sheet.getByRole('button', { name: 'Unmute' }).click();
+		await expect(lineWords(page)).toHaveCount(0);
+		await expect(sheet).toHaveCount(0);
+		await stays(bell, from);
+	});
+}

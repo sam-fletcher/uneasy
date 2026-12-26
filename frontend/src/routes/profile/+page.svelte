@@ -44,6 +44,7 @@
 	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
 	import FeedbackForm from '#lib/components/FeedbackForm.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { holdInPlace } from '#lib/holdInPlace.js';
 	import { getPushState, enablePush, disablePush, onPushPermissionChange, type PushState } from '#lib/push.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
@@ -234,6 +235,11 @@
 		try {
 			const answer = await muteWrites.writeEvery(change);
 			if (!answer) return;
+			// The line above "Your tables" may come or go, and on an iPhone the page would jump by its
+			// height as the sheet shuts. The control the player used stays put. Unmute on the line
+			// itself is the exception: the line goes and the page closes up.
+			const settle =
+				key === 'mute-line' ? null : holdInPlace(`[data-action="${key}"] ${key === 'mute-every' ? 'button' : '.bell'}`);
 			everyUntil = answer.until;
 			tables = tables.map(withEveryMute);
 			if (me) {
@@ -247,6 +253,10 @@
 			everyFailed.clear();
 			if (sheet?.every) sheet = null;
 			shutStaleSheet();
+			if (settle) {
+				await tick();
+				settle();
+			}
 		} catch (e) {
 			failAction(key, e instanceof Error ? e.message : 'Could not change your reminders.');
 			everyFailed.add(key);
