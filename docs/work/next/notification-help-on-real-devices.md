@@ -1,0 +1,15 @@
+---
+title: "For the owner: notification help on real devices"
+order: 99
+blocked: next/notification-test.md
+---
+
+The words come from the browser makers' pages, the iOS simulator and the owner's Android phone. These could not be tried. Once the notification
+help has all deployed (`notification-test` is the last build), check them, and delete this file (or edit what's left) in the coordinator's next setup PR.
+
+- [ ] **A Mac's Safari:** block the site's notifications, then follow the steps the Profile shows. Do they end with it allowed, and does the page then offer "Turn both on" without a reload? The same in Firefox on any computer.
+- [ ] **Someone's iPhone:** follow the steps from Safari, open the app, log in, turn notifications on. Does "Notifications are on" appear, and does "Send a test"?
+- [ ] The same iPhone, in Chrome: is Share right of the web address, with "Add to Home Screen" in it?
+- [ ] **Android:** turn on in Chrome, tap Install, open the app. The Profile should say "Notifications are off" with no reload, and a turn on there should put both right.
+- [ ] **A computer, in the installed app:** block notifications, then follow the steps. Chrome's page names the menu as far as Settings, not the switch in it; Edge's doesn't say.
+- [ ] Android, notifications blocked for the installed app: do the steps match the phone's Settings?
