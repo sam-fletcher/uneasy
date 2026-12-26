@@ -169,16 +169,31 @@
 		DEAD_TABLES_NOTE,
 	];
 
-	// "Restart reminders" is switched off while it is out and gone once it has worked, which
-	// would drop a player who was on it to the top of the page. They are put on the bell that
-	// takes its place, unless they have gone elsewhere since.
+	// A control that is switched off while its write is out, and may be gone once it has worked,
+	// would drop a player who was on it to the top of the page. Call before the write. What it
+	// returns puts them on `next`, unless they have gone elsewhere since. After a tap this draws
+	// no ring: the browser draws one only for someone using the keyboard.
+	function holdFocus(control: string, next: string) {
+		const held = document.activeElement?.closest(`[data-action="${control}"]`) != null;
+		return async () => {
+			if (!held) return;
+			await tick();
+			if (document.activeElement && document.activeElement !== document.body) return;
+			document.querySelector<HTMLElement>(next)?.focus({ preventScroll: true });
+		};
+	}
+
 	async function restartReminders(gameID: number) {
-		const held = document.activeElement?.getAttribute('data-action') === restartKey(gameID);
+		const putBack = holdFocus(restartKey(gameID), `[data-action="${muteKey(gameID)}"] .bell`);
 		await writeReminders(gameID, { restart: true });
-		if (!held) return;
-		await tick();
-		if (document.activeElement && document.activeElement !== document.body) return;
-		document.querySelector<HTMLElement>(`[data-action="${muteKey(gameID)}"] .bell`)?.focus({ preventScroll: true });
+		await putBack();
+	}
+
+	// The line goes once the mute has ended: its place is taken by the heading under it.
+	async function unmuteFromLine() {
+		const putBack = holdFocus('mute-line', '[data-action="mute-line"] button, #tables-heading, #join-heading');
+		await writeEveryReminders({ unmute: true }, 'mute-line');
+		await putBack();
 	}
 
 	// Shutting the sheet drops its error, as cancelling a form does.
@@ -563,6 +578,7 @@
 	async function turnOn() {
 		if (!me) return;
 		clearAction('push');
+		const putBack = holdFocus('push', '[data-action="push"]');
 		pushBusy = true;
 		try {
 			// enablePush itself, never a toggle: a browser that is already subscribed,
@@ -580,10 +596,12 @@
 		} finally {
 			pushBusy = false;
 		}
+		await putBack();
 	}
 
 	async function turnOff() {
 		clearAction('push');
+		const putBack = holdFocus('push', '[data-action="push"]');
 		pushBusy = true;
 		try {
 			pushState = await disablePush();
@@ -592,6 +610,7 @@
 		} finally {
 			pushBusy = false;
 		}
+		await putBack();
 	}
 
 	async function deviceFailed(e: unknown) {
@@ -673,13 +692,13 @@
 				until={mutedUntil}
 				pending={writing}
 				error={actionErrors['mute-line']}
-				onUnmute={() => void writeEveryReminders({ unmute: true }, 'mute-line')}
+				onUnmute={() => void unmuteFromLine()}
 			/>
 		{/if}
 
 		{#if tables.length > 0}
 			<section class="section" aria-labelledby="tables-heading">
-				<h2 id="tables-heading">Your tables</h2>
+				<h2 id="tables-heading" tabindex="-1">Your tables</h2>
 				<!-- Keyed, so a refetch leaves an opened Archived group open. -->
 				{#each groups as group (group.key)}
 					{#if group.key === 'archived'}
@@ -706,7 +725,7 @@
 		{/if}
 
 		<section class="section">
-			<h2>Join a table</h2>
+			<h2 id="join-heading" tabindex="-1">Join a table</h2>
 			<p class="hint">Have a code or an invite link? Enter it to take a seat.</p>
 			{#if actionErrors.join}<div data-error="join"><ErrorText message={actionErrors.join} /></div>{/if}
 			<div class="join">

@@ -457,3 +457,32 @@ test("a table's own sheet, opened while every table is being muted, shuts when t
 	await expect(lineWords(page)).toBeVisible();
 	await expect(sheetOf(page)).toHaveCount(0);
 });
+
+test('the keyboard stays put as the device button and the line above the tables change', async ({ page }) => {
+	const { me, other } = names();
+	await seedRow6([me, other]);
+	await devLogin(page.context().request, me);
+	expect(
+		(await page.context().request.post('/api/accounts/me/reminder-mute', { data: { days: 3 } })).ok(),
+	).toBeTruthy();
+	await fakePush(page, 'on');
+	await page.goto('/profile');
+	const off = section(page).getByRole('button', { name: 'Turn off both on this device' });
+	const on = section(page).getByRole('button', { name: 'Turn both on for this device' });
+	const ringed = () => page.evaluate(() => document.activeElement?.matches(':focus-visible'));
+
+	// A tap: where the browser focused the button, the next one takes over with no ring.
+	await off.click();
+	await expect(on).toBeFocused();
+	expect(await ringed()).toBe(false);
+
+	await on.press('Enter');
+	await expect(off).toBeFocused();
+	expect(await ringed()).toBe(true);
+	await off.press('Enter');
+	await expect(on).toBeFocused();
+
+	await page.getByRole('button', { name: 'Unmute' }).press('Enter');
+	await expect(lineWords(page)).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: 'Your tables' })).toBeFocused();
+});
