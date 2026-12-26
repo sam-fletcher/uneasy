@@ -1,5 +1,5 @@
 import { test, expect, expectFailedRequest, request as pwRequest, type APIRequestContext, type Page } from './fixtures';
-import { deleteGame } from './helpers';
+import { deleteGame, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // The Profile's Notifications section and the mute on every table (DECISIONS,
@@ -352,5 +352,26 @@ test('one button turns this device off and on, and turns a switched-off account 
 	sent.length = 0;
 	await on.click();
 	await expect(section(page)).toContainText('Reminders: On');
+	expect(sent).toEqual(['POST']);
+});
+
+// The lobby's row turns a device on the same way, for the player the switch left behind.
+test('the lobby reads "on" only when the account is on too, and its button switches it on', async ({ page }) => {
+	const { me } = names();
+	await devLogin(page.context().request, me);
+	const { game } = await (await page.context().request.post('/api/tables')).json();
+	created.push(game.id);
+	await fakePush(page, 'on', { off: true });
+	const sent: string[] = [];
+	page.on('request', (r) => {
+		if (r.url().endsWith('/api/push-subscriptions')) sent.push(r.method());
+	});
+	await visitTable(page, game.id);
+
+	const row = page.getByRole('button', { name: /^Turn on notifications/ });
+	await expect(row).toContainText(/\boff\b/);
+	await row.click();
+	await page.getByRole('button', { name: 'Enable notifications' }).click();
+	await expect(row).toContainText(/\bon\b/);
 	expect(sent).toEqual(['POST']);
 });

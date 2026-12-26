@@ -55,6 +55,7 @@
 		waitingPlayerIDs,
 		isFacilitator,
 		vapidPublicKey,
+		accountOn = $bindable(),
 		tonesSetCount,
 		onOpenTones,
 		onOpenHelp,
@@ -69,6 +70,9 @@
 		waitingPlayerIDs: Set<number>;
 		isFacilitator: boolean;
 		vapidPublicKey: string;
+		/** False for an account that switched notifications off and has not turned
+		 *  a device on since. */
+		accountOn: boolean;
 		/** Tone topics the table has actually taken a position on. */
 		tonesSetCount: number;
 		onOpenTones: () => void;
@@ -152,8 +156,12 @@
 	// changed" annotation, which describes the last click and nothing else.
 	let pushAttempted = $state(false);
 
+	// "On" takes the account too (DECISIONS, "Quieter reminders"): a switched-off one gets nothing
+	// from a subscribed browser until the device is saved again, which is what the button does.
+	const deviceState = $derived<PushState>(pushState === 'on' && !accountOn ? 'off' : pushState);
+
 	const pushChip = $derived.by<{ text: string; tone: 'on' | 'off' } | undefined>(() => {
-		switch (pushState) {
+		switch (deviceState) {
 			case 'on':
 				return { text: 'on', tone: 'on' };
 			case 'denied':
@@ -172,6 +180,8 @@
 		pushError = '';
 		try {
 			pushState = await enablePush(vapidPublicKey);
+			// Saved, so the server has switched the account on.
+			if (pushState === 'on' && vapidPublicKey) accountOn = true;
 		} catch (e) {
 			pushError = e instanceof Error ? e.message : 'Could not turn on notifications.';
 			pushState = await getPushState().catch(() => pushState);
@@ -330,16 +340,16 @@
 				id="lobby-push-body"
 				state={pushChip}
 			>
-				{#if pushState === 'on'}
+				{#if deviceState === 'on'}
 					<p class="muted-text">
 						We'll tell you when the table is waiting on you. Change this any time in your Profile.
 					</p>
-				{:else if pushState === 'ios-needs-install'}
+				{:else if deviceState === 'ios-needs-install'}
 					<p class="muted-text">
 						iPhone and iPad only deliver notifications to installed apps: tap the Share icon, then "Add to Home Screen".
 						Open Uneasy from there and turn them on.
 					</p>
-				{:else if pushState === 'denied'}
+				{:else if deviceState === 'denied'}
 					<div role="status">
 						<PushBlockedHelp
 							lead="Your browser has notifications blocked for this site. That's a browser setting, so we can't ask again from here — but you can undo it:"
