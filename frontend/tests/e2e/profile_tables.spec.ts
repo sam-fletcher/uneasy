@@ -205,9 +205,9 @@ test("a row says the table's title and its players, and shows no join code", asy
 	// The game is waiting on me here, and the row says so in words as well as the clock.
 	await expect(row).toContainText('the game is waiting on you');
 
-	// A finished table reads "Game over" and waits on no one.
+	// A finished table reads "Game Over" and waits on no one.
 	const finishedRow = page.locator(`a[href="/table/${done.id}"]`);
-	await expect(finishedRow).toContainText('Game over');
+	await expect(finishedRow).toContainText('Game Over');
 	await expect(finishedRow).not.toContainText('waiting on');
 
 	// The code is for inviting someone, which is done from the table, not here.
@@ -236,7 +236,7 @@ test('unread chat shows as "N unread" on the row it belongs to, and no other', a
 	await expect(page.locator(`a[href="/table/${mine.id}"]`)).toContainText('2 unread');
 	const finishedRow = page.locator(`a[href="/table/${done.id}"]`);
 	await expect(finishedRow).toContainText('2 unread');
-	await expect(finishedRow).toContainText('Game over');
+	await expect(finishedRow).toContainText('Game Over');
 	await expect(page.locator(`a[href="/table/${theirs.id}"]`)).not.toContainText(/\d+\s+unread/);
 });
 

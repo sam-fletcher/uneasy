@@ -104,16 +104,13 @@ func computeRowStateForGame(ctx context.Context, q *dbgen.Queries, game dbgen.Ga
 	if err := fillSceneWaits(ctx, q, &rs, reads.rowScenes); err != nil {
 		return model.RowState{}, err
 	}
-	// The same snapshot that decided the gates decides the title, so a row
-	// state and its title plan can never describe two different moments.
-	rs.TitlePlanType = titlePlan(&game, reads.plans, reads.recentResolved, reads.rowScenes)
-	rs.TitleScene = titleScene(rs.Kind)
+	setRowTitle(ctx, &rs, reads)
 	rs.MainCharacterSwapOpen = mainCharacterSwapOpen(rs.Kind)
 	return rs, nil
 }
 
 // rowStateFromReads runs the precedence chain over a snapshot of the facts it
-// reads. Split from computeRowStateForGame so the title plan is attached once,
+// reads. Split from computeRowStateForGame so the title is attached once,
 // after any of the chain's many early returns.
 func rowStateFromReads(
 	ctx context.Context,

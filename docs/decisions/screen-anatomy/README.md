@@ -12,6 +12,7 @@ Paths starting `archive/` or `design/`, and a bracketed source such as `[PLANNIN
 
 - Adding a line that restates a fact shown elsewhere, or ordering a screen → [What the screen answers](what-the-screen-answers.md)
 - Touching the title bar, the player row's place, the step heading as the current ask, or the waiting glyph → [The header](the-header.md)
+- Changing what a table's title says in the Main Event, or adding a row state → [The title names the row's step (owner, 2026-12-25)](the-title-names-the-rows-step.md)
 - Touching the three panes, the tab bar, where wars or Tones live, or which tab the table opens on → [Panes and tabs](panes-and-tabs.md)
 - Adding a mark, dot or count to a tab or the chrome → [Attention](attention.md)
 - Changing how a plan's steps, finished steps or the roll sit in Play → [The play area](the-play-area.md)

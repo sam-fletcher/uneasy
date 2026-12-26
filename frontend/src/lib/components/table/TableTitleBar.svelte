@@ -39,10 +39,10 @@
   so it carries the turn a newly mounted heading can't (owner, 2026-12-11, "Motion").
 
   The title names the middle level of detail ("Row 6 · Seek Answers",
-  "Row 6 · Scene", "Prologue · Round 2"): the phase alone is too coarse
-  to earn the space, and the step belongs to the Play pane. It is built by
-  tableTitle() from the game, the row state's `title_plan_type` and
-  `title_scene`, and the Prologue's open round, the same words the profile page shows for this table. The bar
+  "Row 6 · Prepare", "Prologue · Round 2"): the phase alone is too coarse
+  to earn the space, and the finer step belongs to the Play pane. It is built by
+  tableTitle() from the game, the row state's `title_step` and its plan
+  fields, and the Prologue's open round, the same words the profile page shows for this table. The bar
   sits above the columns at the width of the group, because it is about the whole
   table and not one pane.
 -->

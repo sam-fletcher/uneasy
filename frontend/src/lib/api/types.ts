@@ -49,24 +49,22 @@ export interface MyTable {
 	player_id: number;
 	/** The fields below, with `phase`, are what the table's title is built from
 	 *  (#lib/tableTitle). The server sends them so a profile row can say the same
-	 *  words the table's own title bar does. Plain reads of the games row, except
-	 *  `plan_type`. */
+	 *  words the table's own title bar does. `current_row`, `prologue_ranking_step`
+	 *  and `shake_up_category` are plain reads of the games row; the server works
+	 *  the rest out. */
 	current_row: number;
-	/** Type of the plan the current row is about (the server's titlePlan; the
-	 *  client's twin is titlePlanType in #lib/tableTitle). Null outside the Main
-	 *  Event, and on a row with no plan. */
+	/** Which step of the row the table's title names, "" outside the Main Event. Decided
+	 *  server-side (setRowTitle), as are the two fields below. Absent on a list cached by
+	 *  an older build. */
+	title_step?: TitleStep | '';
+	/** The plan the title names, with the step `plan` only. */
 	plan_type: PlanType | null;
-	/** True while the row is in a scene (a turn-scene set up or played out, a
-	 *  plan's follow-scene included): the title says "Scene". Never true while a
-	 *  plan resolves. Decided server-side (titleScene), beside `plan_type`. */
-	title_scene?: boolean;
-	/** The delayed newcomer the row is held on, by name; "" or absent for none. */
-	title_arrival?: string;
+	/** The plan that one is resolving inside (a festivity around its duel). */
+	outer_plan_type?: PlanType | null;
 	/** The open Prologue round (1–3) while the choosing is under way, so the title reads
 	 *  "Prologue · Round 2"; 0 or absent otherwise. Decided server-side, from the claim counts. */
 	prologue_round?: number;
 	prologue_ranking_step: PrologueRankingStep | null;
-	ending_vote_open: boolean;
 	shake_up_category: string | null;
 	/** Full roster in join order — the facilitator is always first. */
 	players: MyTablePlayer[];
@@ -100,14 +98,6 @@ export interface Game {
 	current_row: number;
 	focus_player_id: number | null;
 	ending_mode: string | null;
-	/**
-	 * True while the row 7 → 8 advance is paused on the ending-mode vote. The
-	 * server's single window authority for accepting votes — but NOT what drives
-	 * the vote UI: that follows the `await_endgame_vote` row-state kind, which is
-	 * the same signal every other blocking beat uses
-	 * (adr/ENDGAME_VOTE_AND_FINALE_PLAN.md §7).
-	 */
-	ending_vote_open: boolean;
 	dummy_token_mode: string;
 	prologue_ranking_step: PrologueRankingStep | null;
 	shake_up_category: string | null;
@@ -592,6 +582,7 @@ export interface KeptSecret {
 // #lib/plans/resolutionData/<name>.ts and is re-exported here so the
 // shared ResolutionData interface can reference it.
 export type { LiaiseResolutionData } from '#lib/plans/resolutionData/liaise.js';
+import type { TitleStep } from './tables';
 import type { LiaiseResolutionData } from '#lib/plans/resolutionData/liaise.js';
 export type { SpreadPropagandaResolutionData } from '#lib/plans/resolutionData/spread_propaganda.js';
 import type { SpreadPropagandaResolutionData } from '#lib/plans/resolutionData/spread_propaganda.js';

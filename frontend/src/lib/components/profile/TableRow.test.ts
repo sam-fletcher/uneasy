@@ -30,9 +30,9 @@ function table(over: Partial<MyTable> = {}): MyTable {
 		joined_at: '2026-08-01T00:00:00Z',
 		phase: 'main_event',
 		current_row: 6,
+		title_step: 'plan',
 		plan_type: 'seek_answers',
 		prologue_ranking_step: null,
-		ending_vote_open: false,
 		shake_up_category: null,
 		player_id: ash.id,
 		players: [ash, wren],
@@ -77,12 +77,12 @@ describe('TableRow: first line', () => {
 	});
 
 	// A finished table shows unread chat like any other (R19-40-A): the dot means
-	// "new since you looked" wherever the row sits. It still reads "Game over".
-	it('shows the blue dot and "N unread" on a finished table, and still says Game over', () => {
+	// "new since you looked" wherever the row sits. It still reads "Game Over".
+	it('shows the blue dot and "N unread" on a finished table, and still says Game Over', () => {
 		const body = html(table({ phase: 'ended', unread_count: 5 }));
 		expect(body).toContain('new-dot');
 		expect(body).toContain('5 unread');
-		expect(body).toContain('Game over');
+		expect(body).toContain('Game Over');
 	});
 });
 

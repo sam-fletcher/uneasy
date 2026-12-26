@@ -30,6 +30,10 @@ export function joinTable(joinCode: string): Promise<{ game: Game; player: Playe
 	});
 }
 
+// Which step of a main-event row the table's title names. Mirrors model.TitleStep.
+export type TitleStep =
+	'plan' | 'war' | 'arrival' | 'scene' | 'prepare' | 'main_character' | 'ending_vote' | 'row_over';
+
 // RowStateKind names the rulebook step (or pre-step gate) a main-event row
 // is currently in. Authoritative — computed server-side from plans, scenes,
 // wars, and reveals. See model/row_state.go for the precedence chain.
@@ -114,16 +118,14 @@ export interface RowState {
 	 *  is made; the client only draws it. Absent when nobody acts under a demand. */
 	demanded_player_ids?: number[] | null;
 	demanded_from_id?: number | null;
-	/** The plan the row is about, for the table's title ("Row 6 · Seek Answers").
-	 *  Set on every main-event state, whatever its kind; absent when the row has
-	 *  no plan. Decided server-side (titlePlan), so the profile list's `plan_type`
-	 *  and the title bar cannot disagree. See #lib/tableTitle. */
+	/** Which step of the row the table's title names ("Row 6 · Scene", "Row 6 · Prepare").
+	 *  Set on every main-event state. Decided server-side (setRowTitle), so the profile
+	 *  list's `title_step` and the title bar cannot disagree. See #lib/tableTitle. */
+	title_step?: TitleStep;
+	/** The plan the title names, with the step `plan` only. */
 	title_plan_type?: PlanType | null;
-	/** True while the row is in a scene (a turn-scene set up or played out, a
-	 *  plan's follow-scene included): the title says "Scene". Never true while a
-	 *  plan resolves. Decided server-side (titleScene), beside `title_plan_type`.
-	 *  Absent means false. */
-	title_scene?: boolean;
+	/** The plan that one is resolving inside (a festivity around its duel). */
+	title_outer_plan_type?: PlanType | null;
 	/** The server's answer to "may a main character be replaced now?" (the scene states
 	 *  and the plan step after them). Absent means closed. */
 	main_character_swap_open?: boolean;

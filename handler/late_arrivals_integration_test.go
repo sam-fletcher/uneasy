@@ -454,7 +454,7 @@ func TestLateArrival_TitlesTheTableInTheProfileList(t *testing.T) {
 	h.router.ServeHTTP(rec, req)
 
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Contains(t, rec.Body.String(), `"title_arrival":"Sir Oswin"`)
+	assert.Contains(t, rec.Body.String(), `"title_step":"arrival"`)
 	assert.Contains(t, rec.Body.String(), fmt.Sprintf(`"waiting_on_player_ids":[%d]`, h.tg.Players[0].ID))
 }
 

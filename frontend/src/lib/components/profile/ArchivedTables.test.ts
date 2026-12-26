@@ -19,7 +19,6 @@ function table(id: number): MyTable {
 		current_row: id,
 		plan_type: null,
 		prologue_ranking_step: null,
-		ending_vote_open: false,
 		shake_up_category: null,
 		player_id: 10,
 		players: [{ id: 10, display_name: 'ash', token_color: null, seat_order: 1, online: false }],

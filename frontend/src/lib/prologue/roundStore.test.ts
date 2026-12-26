@@ -12,7 +12,6 @@ const titleOf = (rounds: RoundStore) =>
 		plan_type: null,
 		prologue_round: rounds.titleRound,
 		prologue_ranking_step: null,
-		ending_vote_open: false,
 		shake_up_category: null,
 	});
 

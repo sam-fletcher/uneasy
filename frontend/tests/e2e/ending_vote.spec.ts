@@ -46,7 +46,7 @@ test('the ending vote is two chips, the pick is bright gold, and the last vote c
 	const panel = (page: typeof alice) => page.locator('.endgame-vote');
 	await expect(panel(alice)).toBeVisible();
 	await expect(panel(bob)).toBeVisible();
-	await expect(tableTitle(alice)).toContainText('Ending vote');
+	await expect(tableTitle(alice)).toContainText('Ending Vote');
 	// One heading, the step's: the panel draws none, and no line repeats who is still to vote.
 	await expectHeading(alice, /^Your\s+move\s+·\s+also\s+\w+\s+and\s+others\.\s+How\s+will\s+the\s+game\s+end\?$/);
 	await expect(panel(alice).locator('h2, h3')).toHaveCount(0);

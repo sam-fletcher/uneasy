@@ -267,6 +267,34 @@ const (
 	RowStateSceneSetting RowStateKind = "scene_setting"
 )
 
+// TitleStep is which step of the row the table's title names. The words are the
+// client's (frontend/src/lib/tableTitle.ts).
+type TitleStep string
+
+const (
+	// TitleStepPlan is everything inside a plan's resolution, its own scenes and
+	// rolls included: the title is the plan's name.
+	TitleStepPlan TitleStep = "plan"
+	// TitleStepWar is a cost of battle owed, a peace offer voted on there
+	// included, or spoils being taken after a surrender.
+	TitleStepWar TitleStep = "war"
+	// TitleStepArrival is a delayed newcomer's arrival holding the row.
+	TitleStepArrival TitleStep = "arrival"
+	// TitleStepScene is the row's scene being set or played, a plan's follow
+	// scene included.
+	TitleStepScene TitleStep = "scene"
+	// TitleStepPrepare is the step after the scene: preparing a plan or
+	// refreshing, a delay reveal included.
+	TitleStepPrepare TitleStep = "prepare"
+	// TitleStepMainCharacter is a replacement main character owed.
+	TitleStepMainCharacter TitleStep = "main_character"
+	// TitleStepEndingVote is the vote before row 8.
+	TitleStepEndingVote TitleStep = "ending_vote"
+	// TitleStepRowOver is a row with nothing left to do, which the server moves
+	// on from by itself: the title is the bare row.
+	TitleStepRowOver TitleStep = "row_over"
+)
+
 // RowState is the single source of truth for "which step of the row are we
 // in?" — computed server-side from the persisted state of games, plans,
 // scenes, wars, and reveals. Carried in every main-event game-state snapshot
@@ -348,21 +376,17 @@ type RowState struct {
 	// SceneMarks is set with SceneTurn, for the reminder check only.
 	SceneMarks *SceneMarks `json:"-"`
 
-	// TitlePlanType is the type of the plan the row is about, which the table's
-	// title names ("Row 6 · Seek Answers"). Set on every main-event state, whatever
-	// its Kind, and nil when the row has no plan. Decided once, server-side, from
-	// the same facts as the gates above (titlePlan in handler/table_title.go), so
-	// the table's title bar and the profile list read one answer and cannot
-	// disagree.
-	TitlePlanType *PlanType `json:"title_plan_type,omitempty"`
+	// TitleStep is the step of the row the table's title names ("Row 6 · Scene",
+	// "Row 6 · Prepare"). Set on every main-event state. Decided once, server-side,
+	// from the Kind the gates chose (setRowTitle in handler/table_title.go), so the
+	// table's title bar and the profile list read one answer and cannot disagree.
+	TitleStep TitleStep `json:"title_step,omitempty"`
 
-	// TitleScene is whether the row's title says "Scene" ("Row 6 · Scene"): the
-	// row state is SceneSetting or SceneActive, which includes a plan's own
-	// follow-scene. The plan's name holds only while the plan resolves, and the
-	// row state is never a scene kind then (planResolvingGate runs first); the
-	// post-scene step names the row's plan again. Decided once, server-side,
-	// beside TitlePlanType (titleScene in handler/table_title.go).
-	TitleScene bool `json:"title_scene,omitempty"`
+	// TitlePlanType is the plan the title names, with TitleStepPlan and no other
+	// step. TitleOuterPlanType is the plan that one is resolving inside ("Row 6 ·
+	// Festivity · Duel"), nil when it is inside none.
+	TitlePlanType      *PlanType `json:"title_plan_type,omitempty"`
+	TitleOuterPlanType *PlanType `json:"title_outer_plan_type,omitempty"`
 
 	// MainCharacterSwapOpen is whether a player who already has a main character
 	// may replace it now: true only in a turn's scene and the plan step after it.

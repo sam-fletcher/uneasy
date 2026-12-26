@@ -87,7 +87,7 @@ test('the end screen names each player in their colour', async ({ browser }) => 
 
 	const page = await ctxs.alice.newPage();
 	await visitTable(page, seeded.game_id);
-	await expect(tableTitle(page)).toHaveText('Game over');
+	await expect(tableTitle(page)).toHaveText('Game Over');
 	await expectColouredNames(recap(page), 'the end screen');
 	for (const ctx of Object.values(ctxs)) await ctx.close();
 });

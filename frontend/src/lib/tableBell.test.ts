@@ -12,7 +12,6 @@ function table(over: Partial<MyTable> = {}): MyTable {
 		current_row: 6,
 		plan_type: null,
 		prologue_ranking_step: null,
-		ending_vote_open: false,
 		shake_up_category: null,
 		player_id: 7,
 		players: [],

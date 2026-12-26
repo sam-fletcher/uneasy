@@ -57,16 +57,12 @@ type WaitState struct {
 	// name (a festivity guest choosing after others owed a turn), and a wrong
 	// "last one" is worse than none.
 	LastOfSeveral bool `json:"-"`
-	// TitlePlanType is the RowState's, carried so the profile list can title a
-	// table from the one computation it already runs per table. Main event only.
-	TitlePlanType *PlanType `json:"title_plan_type,omitempty"`
-	// TitleScene is the RowState's, for the same reason: the profile list titles
-	// a row "Scene" while it is in a scene (set up or played out). Main event only.
-	TitleScene bool `json:"title_scene,omitempty"`
-	// TitleArrival is the name of the delayed newcomer the row is held on
-	// (RowState.LateArrival), "" for none: the profile list titles a row
-	// "Sir Oswin arrives" as the table's own page does. Main event only.
-	TitleArrival string `json:"title_arrival,omitempty"`
+	// TitleStep, TitlePlanType and TitleOuterPlanType are the RowState's, carried so
+	// the profile list can title a table from the one computation it already runs
+	// per table. Main event only.
+	TitleStep          TitleStep `json:"title_step,omitempty"`
+	TitlePlanType      *PlanType `json:"title_plan_type,omitempty"`
+	TitleOuterPlanType *PlanType `json:"title_outer_plan_type,omitempty"`
 	// PrologueRound is the open round while the Prologue's choosing is under way (1–3;
 	// absent otherwise): the profile list titles a table "Prologue · Round 2". It comes
 	// from the claim counts computePrologueWaitees already reads for the waitees.

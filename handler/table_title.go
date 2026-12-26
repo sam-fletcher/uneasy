@@ -1,98 +1,141 @@
 package handler
 
-// handler/table_title.go — which plan a table's title names.
+// handler/table_title.go — what a table's title names in the Main Event.
 //
 // A table has one title, shown in its title bar and on the profile page's row
-// for it: "Row 6 · Seek Answers", "Row 6 · Scene", "Prologue · Round 2",
-// "Lobby", "Game over". The words are built client-side from a handful of
-// fields (frontend/src/lib/tableTitle.ts); this file picks the two that are not
-// plain columns of the games row: the plan a Main Event row is about, and
-// whether the row is in a scene.
+// for it: "Row 6 · Seek Answers", "Row 6 · Prepare", "Prologue · Round 2",
+// "Lobby", "Game Over". The words are built client-side from a handful of
+// fields (frontend/src/lib/tableTitle.ts); this file picks the ones that are not
+// plain columns of the games row: which step of the row the table is on, and,
+// when that step is a plan, which plan.
 //
-// Both are decided here, once, and attached to the RowState
-// (RowState.TitlePlanType and RowState.TitleScene), which the table page
-// already receives live and which the profile list already computes per table.
-// There is deliberately no client-side twin: the pick needs the row's scenes
-// (the follow-scene gate below), which the client does not hold as a list, and
-// two implementations of a rule that reads scenes were a drift waiting to
-// happen.
+// The rule (owner, 2026-12-25; docs/decisions/screen-anatomy/
+// the-title-names-the-rows-step.md): the title names the step of the row, never
+// something smaller happening inside that step, so a dice roll or a delay reveal
+// keeps its step's title. The one exception is a whole plan resolving inside
+// another, which names both, the outer plan first. "Row 6" alone is for when
+// nobody has anything to do.
+//
+// The choice is made here, once, from the row state the gates have just decided,
+// and attached to it (RowState.TitleStep, TitlePlanType, TitleOuterPlanType),
+// which the table page already receives live and which the profile list already
+// computes per table. There is deliberately no client-side twin, and no second
+// copy of the gate order.
 
 import (
+	"context"
 	"slices"
 
 	dbgen "uneasy/db/gen"
 	"uneasy/model"
 )
 
-// titlePlan returns the type of the plan the Main Event row game.CurrentRow is
-// about, or nil when the row has none. plans is the game's plans in the
-// order ListPlansByGame returns them (row_number, row_order); recent is the plan
-// that most recently resolved on this row (nil if none); scenes are the row's
-// scenes. All three come from the RowState snapshot (rowStateReads).
+// titleStepFor is the step of the row a row-state kind belongs to. "" is for
+// phase_not_main_event alone: every other kind has a step, so that no title
+// falls back to a bare "Row 6" for want of one. The switch has no default, so a
+// kind added to model fails the linter here until it is given a step.
 //
-// The rule follows the order the table actually plays a row in, so the title
-// names the plan the table is on rather than the one it will be on next:
+// Two kinds the server moves on from by itself, which a player sees only if
+// that move fails (both this session's choice): plan_pending names the plan,
+// which is still to be resolved, and finale_row_complete is row_over, drawn as
+// a bare "Row 13", since nobody has anything left to do.
 //
-//  1. The plan being resolved, wherever it sits. A Host Festivity paused under
-//     the duel it spawned gives way to the duel (planSuspendedByNested, the rule
-//     the waiting-on set and the play area use). The first in order if several.
-//  2. Otherwise, while a resolved plan's follow-scene turn is still being played
-//     (followSceneGate, ComputeRowState's step 7, which runs before "plan
-//     pending"), that resolved plan. With two plans on a row the table stays on
-//     the first until its setter has passed focus, and only then moves to the second.
-//  3. Otherwise the next plan waiting on the row: the lowest row_order
-//     (topPendingPlanOnRow, ComputeRowState's pre-kickoff step).
-//  4. Otherwise the plan that last resolved on the row, so the post-scene step
-//     (and anything else after the plan) names it again instead of dropping to
-//     a bare "Row 6" the moment its plan finishes.
-//
-// This is the plan's name, not the whole title: while the row is in a scene
-// the title says "Scene" instead (titleScene), and the client lets that win.
-//
-// A plan still waiting on its delay reveal (row_number NULL: Make War,
-// Clandestinely Liaise) is on no row yet and is never named; a plan that fell
-// through (cancelled) never is either. While that reveal is open the pick is
-// made as if it weren't: a fresh row has no plan to name, and a turn that
-// follows a resolved plan still names that plan.
-func titlePlan(game *dbgen.Game, plans []dbgen.Plan, recent *dbgen.Plan, scenes []dbgen.Scene) *model.PlanType {
-	var resolving []dbgen.Plan
-	for _, p := range plans {
-		if p.Status == model.PlanResolving {
-			resolving = append(resolving, p)
-		}
+// An open dice roll is a plan's: every interactive roll is made by one
+// (createPlanRoll, the festivity's guest rolls and the duel's last roll). A
+// Shake-Up's rolls are no part of the Main Event.
+func titleStepFor(kind model.RowStateKind) model.TitleStep {
+	switch kind {
+	case model.RowStateAwaitBattleCost,
+		model.RowStateAwaitSurrenderClaim:
+		return model.TitleStepWar
+
+	case model.RowStatePlanPending,
+		model.RowStatePlanResolving,
+		model.RowStateAwaitDiceRoll,
+		model.RowStateAwaitDemandCounter,
+		model.RowStateAwaitDemandDraftPick,
+		model.RowStateAwaitDemandLeverage,
+		model.RowStateAwaitDemandRetarget,
+		model.RowStateAwaitPlanReAim,
+		model.RowStateAwaitFestivityGuestTurn,
+		model.RowStateAwaitFestivityChallengeResponse,
+		model.RowStateAwaitDuelStaking,
+		model.RowStateAwaitDuelBout,
+		model.RowStateAwaitTakeConsent,
+		model.RowStateAwaitQuestionAnswer,
+		model.RowStateLiaiseResolving,
+		model.RowStateAwaitCourtierResponse,
+		model.RowStateAwaitIntroductionsMarginalia,
+		model.RowStateAwaitChronicleChoices,
+		model.RowStateAwaitCounterPropaganda:
+		return model.TitleStepPlan
+
+	case model.RowStateAwaitLateArrival:
+		return model.TitleStepArrival
+
+	case model.RowStateSceneSetting,
+		model.RowStateSceneActive:
+		return model.TitleStepScene
+
+	// The step after the scene. A delay reveal is the preparer's step still in
+	// flight: the plan is not on a row yet.
+	case model.RowStatePostSceneAction,
+		model.RowStateAwaitDelayReveal:
+		return model.TitleStepPrepare
+
+	case model.RowStateAwaitMainCharacterChoice:
+		return model.TitleStepMainCharacter
+
+	case model.RowStateAwaitEndgameVote:
+		return model.TitleStepEndingVote
+
+	case model.RowStateFinaleRowComplete:
+		return model.TitleStepRowOver
+
+	case model.RowStatePhaseNotMainEvent:
+		return ""
 	}
-	if len(resolving) > 0 {
-		pick := resolving[0]
-		if i := slices.IndexFunc(resolving, func(p dbgen.Plan) bool {
-			return !planSuspendedByNested(&p, resolving)
-		}); i >= 0 {
-			pick = resolving[i]
-		}
-		return &pick.PlanType
-	}
-	if _, onFollowScene := followSceneGate(game, recent, scenes); onFollowScene {
-		return &recent.PlanType
-	}
-	if top := topPendingPlanOnRow(plans, game.CurrentRow); top != nil {
-		return &top.PlanType
-	}
-	if recent != nil {
-		return &recent.PlanType
-	}
-	return nil
+	return ""
 }
 
-// titleScene reports whether a Main Event row's title says "Scene" instead of
-// a plan's name: the row state is scene_setting or scene_active, the focus
-// player's turn-scene being set up or played out. That includes a plan's own
-// follow-scene (owner, "Screens outside a plan" in the decisions file,
-// 2026-12-07).
-//
-// The plan's name holds only while the plan is resolving, and no scene ever
-// takes its place there: ComputeRowState's planResolvingGate runs above every
-// scene kind, so the row state is never a scene kind while a plan resolves.
-// Once the scene ends, the post-scene step is not a scene kind either, and
-// titlePlan's pick names the row's plan again.
-func titleScene(kind model.RowStateKind) bool {
-	return kind == model.RowStateSceneSetting || kind == model.RowStateSceneActive
+// setRowTitle fills the row state's title fields from the kind the gates chose
+// and the same snapshot they read, so a state and its title can never describe
+// two different moments.
+func setRowTitle(ctx context.Context, rs *model.RowState, reads *rowStateReads) {
+	step := titleStepFor(rs.Kind)
+	if step != model.TitleStepPlan {
+		rs.TitleStep = step
+		return
+	}
+	// The plan the gates named. A dice roll's state names the roll instead, and
+	// the roll names its plan.
+	planID := rs.PlanID
+	if rs.Kind == model.RowStateAwaitDiceRoll && reads.openRoll != nil {
+		planID = reads.openRoll.PlanID
+	}
+	i := slices.IndexFunc(reads.plans, func(p dbgen.Plan) bool { return planID != nil && p.ID == *planID })
+	if i < 0 {
+		// Nothing makes such a state. No step, so the title is the bare row.
+		loggerFromContext(ctx).ErrorContext(ctx, "row title: no plan for a plan's step", "kind", rs.Kind)
+		return
+	}
+	plan := reads.plans[i]
+	rs.TitleStep = step
+	rs.TitlePlanType = &plan.PlanType
+	if outer := planAround(plan, reads.plans); outer != nil {
+		rs.TitleOuterPlanType = &outer.PlanType
+	}
+}
+
+// planAround is the plan that inner is resolving inside, or nil: the one
+// resolving plan paused for this very one (planSuspendedByNested), which today
+// is a Host Festivity under the duel accepted at it. A Propose Duel prepared the
+// ordinary way has none, whatever else is resolving.
+func planAround(inner dbgen.Plan, plans []dbgen.Plan) *dbgen.Plan {
+	for i := range plans {
+		if plans[i].Status == model.PlanResolving && planSuspendedByNested(&plans[i], []dbgen.Plan{inner}) {
+			return &plans[i]
+		}
+	}
+	return nil
 }

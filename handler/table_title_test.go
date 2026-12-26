@@ -1,260 +1,205 @@
 package handler
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"strconv"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/require"
 
 	dbgen "uneasy/db/gen"
 	"uneasy/model"
 )
 
-// The pick is a function of the row state's own snapshot, so it is tested the
-// way the gates are: by building the snapshot. No database.
+// The title's choice is a function of the row state the gates decided and the
+// snapshot they read, so it is tested the way the gates are: by building both.
+// No database.
 
-const (
-	focusA int64 = 1 // the player who set the first plan's follow-scene
-	focusB int64 = 2
-)
+// rowStateKinds reads every RowStateKind constant out of model's source, so that
+// a kind added later is checked without anyone adding it to a list here. It sees
+// `X RowStateKind = "x"` and `X = RowStateKind("x")`; any other way of declaring
+// one is left to the exhaustive linter, which titleStepFor's switch answers to.
+func rowStateKinds(t *testing.T) []model.RowStateKind {
+	t.Helper()
+	files, err := filepath.Glob("../model/*.go")
+	require.NoError(t, err)
 
-func tPlan(id int64, t model.PlanType, status model.PlanStatus, row *int16, order int16) dbgen.Plan {
-	return dbgen.Plan{ID: id, PlanType: t, Status: status, RowNumber: row, RowOrder: order}
-}
-
-//go:fix inline
-func festivityDataPointingAt(duelID string) *string {
-	s := `{"festivity":{"pending_duel_plan_id":` + duelID + `}}`
-	return &s
-}
-
-// followScene is the turn-scene a focus player sets after plan 1 resolves,
-// ended or not.
-func followScene(focus int64, ended bool) dbgen.Scene {
-	planID := int64(1)
-	return dbgen.Scene{
-		ID: 101, FocusPlayerID: focus, Kind: model.SceneKindTurn,
-		ResolvedPlanID: &planID, EndedAt: pgtype.Timestamptz{Valid: ended},
+	var kinds []model.RowStateKind
+	add := func(e ast.Expr) {
+		lit, ok := e.(*ast.BasicLit)
+		require.True(t, ok, "a RowStateKind that is not a string literal")
+		s, err := strconv.Unquote(lit.Value)
+		require.NoError(t, err)
+		kinds = append(kinds, model.RowStateKind(s))
 	}
+	isKind := func(e ast.Expr) bool {
+		id, ok := e.(*ast.Ident)
+		return ok && id.Name == "RowStateKind"
+	}
+	for _, f := range files {
+		file, err := parser.ParseFile(token.NewFileSet(), f, nil, 0)
+		require.NoError(t, err)
+		ast.Inspect(file, func(n ast.Node) bool {
+			spec, ok := n.(*ast.ValueSpec)
+			if !ok {
+				return true
+			}
+			for _, v := range spec.Values {
+				if call, ok := v.(*ast.CallExpr); ok && isKind(call.Fun) {
+					add(call.Args[0])
+				} else if isKind(spec.Type) {
+					add(v)
+				}
+			}
+			return true
+		})
+	}
+	// A parse that found nothing would pass everything below.
+	require.Contains(t, kinds, model.RowStateSceneSetting)
+	require.Contains(t, kinds, model.RowStatePlanResolving)
+	return kinds
 }
 
-// The title says "Scene" whenever the row state is a scene kind: a turn-scene
-// being set up or played out, a plan's follow-scene included (owner, 2026-12-07).
-// Every other kind keeps the plan's name. A plan's own scenes never reach this
-// function with a scene kind, because planResolvingGate runs above them; that is
-// pinned against the real chain in TestTitleScene_ResolvingPlanNeverSaysScene.
-func TestTitleScene(t *testing.T) {
-	tests := []struct {
+// The owner's table (2026-12-25), by the kinds that are not inside a plan's
+// resolution: every other kind is a plan's. A kind nobody has given a step falls
+// here, so that no title drops to a bare "Row 6" for want of one.
+func TestTitleStep_EveryRowStateKind(t *testing.T) {
+	outsideAPlan := []struct {
 		kind model.RowStateKind
-		want bool
+		step model.TitleStep
 	}{
-		{model.RowStateSceneSetting, true},
-		{model.RowStateSceneActive, true},
-		{model.RowStatePostSceneAction, false},
-		{model.RowStatePlanPending, false},
-		{model.RowStatePlanResolving, false},
-		{model.RowStateAwaitEndgameVote, false},
+		{model.RowStatePhaseNotMainEvent, ""},
+		{model.RowStateAwaitBattleCost, model.TitleStepWar},
+		{model.RowStateAwaitSurrenderClaim, model.TitleStepWar},
+		{model.RowStateAwaitLateArrival, model.TitleStepArrival},
+		{model.RowStateSceneSetting, model.TitleStepScene},
+		{model.RowStateSceneActive, model.TitleStepScene},
+		{model.RowStatePostSceneAction, model.TitleStepPrepare},
+		{model.RowStateAwaitDelayReveal, model.TitleStepPrepare},
+		{model.RowStateAwaitMainCharacterChoice, model.TitleStepMainCharacter},
+		{model.RowStateAwaitEndgameVote, model.TitleStepEndingVote},
+		{model.RowStateFinaleRowComplete, model.TitleStepRowOver},
 	}
-	for _, tt := range tests {
-		require.Equal(t, tt.want, titleScene(tt.kind), string(tt.kind))
+	for _, kind := range rowStateKinds(t) {
+		want := model.TitleStepPlan
+		for _, o := range outsideAPlan {
+			if o.kind == kind {
+				want = o.step
+			}
+		}
+		require.Equal(t, want, titleStepFor(kind), string(kind))
 	}
 }
 
-// A plan's follow-scene is a scene like any other: while it is owed or played,
-// followSceneGate reports a scene kind, so the title says "Scene". Once it has
-// ended the setter owes the post-scene step, which names the plan again.
-func TestTitleScene_FollowScene(t *testing.T) {
-	const row int16 = 6
-	focus := focusA
-	game := &dbgen.Game{CurrentRow: row, FocusPlayerID: &focus}
-	seek := tPlan(1, model.PlanSeekAnswers, model.PlanResolved, new(row), 0)
-
-	tests := []struct {
-		name   string
-		scenes []dbgen.Scene
-		want   bool
-	}{
-		{"follow-scene owed (scene_setting)", nil, true},
-		{"follow-scene being played (scene_active)", []dbgen.Scene{followScene(focusA, false)}, true},
-		{"follow-scene ended, post-scene step", []dbgen.Scene{followScene(focusA, true)}, false},
-	}
-	for _, tt := range tests {
-		rs, ok := followSceneGate(game, &seek, tt.scenes)
-		require.True(t, ok, tt.name)
-		require.Equal(t, tt.want, titleScene(rs.Kind), tt.name)
-	}
+func titlePlanFixture(id int64, t model.PlanType, status model.PlanStatus) dbgen.Plan {
+	return dbgen.Plan{ID: id, PlanType: t, Status: status}
 }
 
-func TestTitlePlan(t *testing.T) {
-	const row int16 = 6
-	game := func(focus int64) *dbgen.Game {
-		return &dbgen.Game{CurrentRow: row, FocusPlayerID: &focus}
-	}
-	seek := tPlan(1, model.PlanSeekAnswers, model.PlanResolved, new(row), 0)
-	propaganda := tPlan(2, model.PlanSpreadPropaganda, model.PlanPending, new(row), 1)
+// pausedFestivity is a resolving Host Festivity paused for the duel duelID.
+func pausedFestivity(duelID int64) dbgen.Plan {
+	p := titlePlanFixture(1, model.PlanHostFestivity, model.PlanResolving)
+	p.ResolutionData = new(`{"festivity":{"pending_duel_plan_id":` + strconv.FormatInt(duelID, 10) + `}}`)
+	return p
+}
+
+// The plan the title names, and the one around it.
+func TestSetRowTitle(t *testing.T) {
+	const duelID int64 = 2
+	duel := titlePlanFixture(duelID, model.PlanProposeDuel, model.PlanResolving)
+	seek := titlePlanFixture(3, model.PlanSeekAnswers, model.PlanResolving)
+	war := titlePlanFixture(4, model.PlanMakeWar, model.PlanPending)
+	finishedFestivity := pausedFestivity(duelID)
+	finishedFestivity.Status = model.PlanResolved
+	roll := func(planID *int64) *dbgen.DiceRoll { return &dbgen.DiceRoll{ID: 9, PlanID: planID} }
 
 	tests := []struct {
-		name   string
-		game   *dbgen.Game
-		plans  []dbgen.Plan
-		recent *dbgen.Plan
-		scenes []dbgen.Scene
-		want   *model.PlanType
+		name      string
+		rs        model.RowState
+		reads     rowStateReads
+		wantStep  model.TitleStep
+		wantPlan  model.PlanType // "" for none
+		wantOuter model.PlanType // "" for none
 	}{
 		{
-			name: "a row with no plan", game: game(focusA), want: nil,
+			name:     "the plan the row state names",
+			rs:       model.RowState{Kind: model.RowStatePlanResolving, PlanID: &seek.ID},
+			reads:    rowStateReads{plans: []dbgen.Plan{duel, seek}},
+			wantStep: model.TitleStepPlan, wantPlan: model.PlanSeekAnswers,
 		},
 		{
-			name: "the plan being resolved", game: game(focusA),
-			plans: []dbgen.Plan{tPlan(1, model.PlanSeekAnswers, model.PlanResolving, new(row), 0)},
-			want:  new(model.PlanSeekAnswers),
+			name:     "a duel accepted at a festivity names both",
+			rs:       model.RowState{Kind: model.RowStateAwaitDuelBout, PlanID: &duel.ID},
+			reads:    rowStateReads{plans: []dbgen.Plan{pausedFestivity(duelID), duel}},
+			wantStep: model.TitleStepPlan, wantPlan: model.PlanProposeDuel, wantOuter: model.PlanHostFestivity,
 		},
 		{
-			name: "a pending plan before kickoff", game: game(focusA),
-			plans: []dbgen.Plan{tPlan(1, model.PlanProposeDecree, model.PlanPending, new(row), 0)},
-			want:  new(model.PlanProposeDecree),
+			name: "a duel prepared the ordinary way, beside a festivity paused for another",
+			rs:   model.RowState{Kind: model.RowStateAwaitDuelBout, PlanID: &duel.ID},
+			reads: rowStateReads{plans: []dbgen.Plan{
+				pausedFestivity(duelID + 100),
+				titlePlanFixture(duelID+100, model.PlanProposeDuel, model.PlanResolving),
+				duel,
+			}},
+			wantStep: model.TitleStepPlan, wantPlan: model.PlanProposeDuel,
 		},
 		{
-			name: "two pending plans: the lowest row_order", game: game(focusA),
-			plans: []dbgen.Plan{
-				tPlan(1, model.PlanMakeIntroductions, model.PlanPending, new(row), 0),
-				tPlan(2, model.PlanHostFestivity, model.PlanPending, new(row), 1),
-			},
-			want: new(model.PlanMakeIntroductions),
+			name:     "a festivity that has ended is around nothing",
+			rs:       model.RowState{Kind: model.RowStateAwaitDuelBout, PlanID: &duel.ID},
+			reads:    rowStateReads{plans: []dbgen.Plan{finishedFestivity, duel}},
+			wantStep: model.TitleStepPlan, wantPlan: model.PlanProposeDuel,
 		},
 		{
-			name: "a resolving plan on another row is still the one being played", game: game(focusA),
-			plans: []dbgen.Plan{
-				tPlan(1, model.PlanMakeDemands, model.PlanResolved, new(row), 0),
-				tPlan(2, model.PlanExchangeCourtiers, model.PlanResolving, new(int16(9)), 0),
-			},
-			want: new(model.PlanExchangeCourtiers),
+			name:     "a dice roll names its plan",
+			rs:       model.RowState{Kind: model.RowStateAwaitDiceRoll},
+			reads:    rowStateReads{plans: []dbgen.Plan{seek, war}, openRoll: roll(&seek.ID)},
+			wantStep: model.TitleStepPlan, wantPlan: model.PlanSeekAnswers,
 		},
 		{
-			name: "a festivity paused under the duel it spawned names the duel", game: game(focusA),
-			plans: []dbgen.Plan{
-				{ID: 1, PlanType: model.PlanHostFestivity, Status: model.PlanResolving, RowNumber: new(row),
-					ResolutionData: festivityDataPointingAt("2")},
-				tPlan(2, model.PlanProposeDuel, model.PlanResolving, new(row), 1),
-			},
-			want: new(model.PlanProposeDuel),
+			name:  "a dice roll with no plan, which nothing makes, names no step",
+			rs:    model.RowState{Kind: model.RowStateAwaitDiceRoll},
+			reads: rowStateReads{plans: []dbgen.Plan{seek}, openRoll: roll(nil)},
 		},
 		{
-			name: "a festivity whose duel has ended is the festivity again", game: game(focusA),
-			plans: []dbgen.Plan{
-				{ID: 1, PlanType: model.PlanHostFestivity, Status: model.PlanResolving, RowNumber: new(row),
-					ResolutionData: festivityDataPointingAt("2")},
-				tPlan(2, model.PlanProposeDuel, model.PlanResolved, new(row), 1),
-			},
-			want: new(model.PlanHostFestivity),
-		},
-		{
-			name: "two plans resolving at once, neither suspended: the first", game: game(focusA),
-			plans: []dbgen.Plan{
-				tPlan(1, model.PlanSpreadPropaganda, model.PlanResolving, new(row), 0),
-				tPlan(2, model.PlanSpreadPropaganda, model.PlanResolving, new(row), 1),
-			},
-			want: new(model.PlanSpreadPropaganda),
-		},
-
-		// Two plans on one row: the table stays on the first through its
-		// follow-scene turn, then moves to the second (followSceneGate, step 7).
-		{
-			name: "plan 1 resolved, its follow-scene not yet set: still plan 1", game: game(focusA),
-			plans: []dbgen.Plan{seek, propaganda}, recent: &seek,
-			want: new(model.PlanSeekAnswers),
-		},
-		{
-			name: "its follow-scene is being played: still plan 1", game: game(focusA),
-			plans: []dbgen.Plan{seek, propaganda}, recent: &seek,
-			scenes: []dbgen.Scene{followScene(focusA, false)},
-			want:   new(model.PlanSeekAnswers),
-		},
-		{
-			name:   "the follow-scene ended and its setter holds focus (prepare a plan): still plan 1",
-			game:   game(focusA),
-			plans:  []dbgen.Plan{seek, propaganda},
-			recent: &seek,
-			scenes: []dbgen.Scene{followScene(focusA, true)},
-			want:   new(model.PlanSeekAnswers),
-		},
-		{
-			name: "the setter passed focus: the gate clears and the table moves to plan 2", game: game(focusB),
-			plans: []dbgen.Plan{seek, propaganda}, recent: &seek,
-			scenes: []dbgen.Scene{followScene(focusA, true)},
-			want:   new(model.PlanSpreadPropaganda),
-		},
-		{
-			name: "a plan resolving beats a follow-scene gate", game: game(focusA),
-			plans: []dbgen.Plan{
-				seek, tPlan(2, model.PlanSpreadPropaganda, model.PlanResolving, new(row), 1),
-			},
-			recent: &seek,
-			scenes: []dbgen.Scene{followScene(focusB, true)},
-			want:   new(model.PlanSpreadPropaganda),
-		},
-
-		// With nothing pending, the row keeps the name of the plan it played.
-		{
-			name: "the only plan resolved and its follow-scene is running", game: game(focusA),
-			plans: []dbgen.Plan{seek}, recent: &seek,
-			scenes: []dbgen.Scene{followScene(focusA, false)},
-			want:   new(model.PlanSeekAnswers),
-		},
-		{
-			name: "every plan resolved and the turn passed on: the row keeps the last one's name", game: game(focusB),
-			plans: []dbgen.Plan{seek}, recent: &seek,
-			scenes: []dbgen.Scene{followScene(focusA, true)},
-			want:   new(model.PlanSeekAnswers),
-		},
-
-		// What is never named.
-		{
-			name: "plans on other rows are not this row's", game: game(focusA),
-			plans: []dbgen.Plan{
-				tPlan(1, model.PlanSeekAnswers, model.PlanResolved, new(int16(5)), 0),
-				tPlan(2, model.PlanMakeWar, model.PlanPending, new(int16(9)), 0),
-			},
-			want: nil,
-		},
-		{
-			name: "a plan waiting on its delay reveal has no row", game: game(focusA),
-			plans: []dbgen.Plan{
-				tPlan(1, model.PlanMakeWar, model.PlanPending, nil, 0),
-				tPlan(2, model.PlanClandestinelyLiaise, model.PlanPending, nil, 0),
-			},
-			want: nil,
-		},
-		{
-			name: "a plan that fell through is never named", game: game(focusA),
-			plans: []dbgen.Plan{tPlan(1, model.PlanMakeWar, model.PlanCancelled, new(row), 0)},
-			want:  nil,
+			name:     "a delay reveal is the step after the scene, not its plan",
+			rs:       model.RowState{Kind: model.RowStateAwaitDelayReveal, PlanID: &war.ID},
+			reads:    rowStateReads{plans: []dbgen.Plan{war}},
+			wantStep: model.TitleStepPrepare,
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := titlePlan(tc.game, tc.plans, tc.recent, tc.scenes)
-			if tc.want == nil {
-				require.Nil(t, got)
-				return
-			}
-			require.NotNil(t, got)
-			require.Equal(t, *tc.want, *got)
+			rs := tc.rs
+			setRowTitle(t.Context(), &rs, &tc.reads)
+			require.Equal(t, tc.wantStep, rs.TitleStep)
+			requirePlanTypeIs(t, tc.wantPlan, rs.TitlePlanType)
+			requirePlanTypeIs(t, tc.wantOuter, rs.TitleOuterPlanType)
 		})
 	}
 }
 
-// Row 13 under an Explosive Finale has no scenes, so no plan there owes a
-// follow-scene turn (followSceneGate stands down): the second plan is named the
-// moment the first resolves.
-func TestTitlePlan_FinaleRowHasNoFollowScenes(t *testing.T) {
-	finale := EndingModeExplosiveFinale
-	game := &dbgen.Game{CurrentRow: publicRecordRowCount, EndingMode: &finale}
-	row := new(int16(publicRecordRowCount))
-	first := tPlan(1, model.PlanSeekAnswers, model.PlanResolved, row, 0)
-	second := tPlan(2, model.PlanSpreadPropaganda, model.PlanPending, row, 1)
+// TestSetRowTitle_APlanStepWithNoPlanIsLogged: the bare row is a fault there, so
+// it must not pass in silence.
+func TestSetRowTitle_APlanStepWithNoPlanIsLogged(t *testing.T) {
+	buf := captureLog(t)
+	missing := int64(7)
+	rs := model.RowState{Kind: model.RowStatePlanResolving, PlanID: &missing}
 
-	got := titlePlan(game, []dbgen.Plan{first, second}, &first, nil)
+	setRowTitle(t.Context(), &rs, &rowStateReads{})
+
+	require.Empty(t, rs.TitleStep)
+	require.Contains(t, buf.String(), "level=ERROR")
+	require.Contains(t, buf.String(), "no plan for a plan's step")
+}
+
+func requirePlanTypeIs(t *testing.T, want model.PlanType, got *model.PlanType) {
+	t.Helper()
+	if want == "" {
+		require.Nil(t, got)
+		return
+	}
 	require.NotNil(t, got)
-	require.Equal(t, model.PlanSpreadPropaganda, *got)
+	require.Equal(t, want, *got)
 }
