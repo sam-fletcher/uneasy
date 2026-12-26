@@ -16,29 +16,20 @@ export interface PushPayload {
 
 /** The parts of ServiceWorkerGlobalScope a push needs. */
 export interface PushWorker {
-	clients: {
-		matchAll(options: {
-			type: 'window';
-			includeUncontrolled: boolean;
-		}): Promise<ReadonlyArray<{ url: string; focused?: boolean }>>;
-	};
 	registration: {
 		showNotification(title: string, options?: NotificationOptions): Promise<void>;
 	};
 }
 
 export async function receivePush(payload: PushPayload, worker: PushWorker, badge: BadgeTarget): Promise<void> {
-	// The badge first: a push whose notification is suppressed below still
-	// brings the count up to date.
+	// The badge first, so the count is right whatever the notification does.
 	if (typeof payload.badge === 'number') await setBadge(payload.badge, badge);
 
-	const windows = await worker.clients.matchAll({ type: 'window', includeUncontrolled: true });
-	// Don't interrupt a player who already has this table open and focused in
-	// front of them — they don't need a system notification to tell them what
-	// they're already looking at.
-	const alreadyFocused = windows.some((c) => new URL(c.url).pathname === payload.url && c.focused);
-	if (alreadyFocused) return;
-
+	// Always show the notification, even when the page it opens is already
+	// focused. Safari ends a site's subscriptions after three pushes that show
+	// nothing, and a player who keeps a page in front would otherwise be cut off
+	// with nothing to tell them why.
+	//
 	// `renotify` is supported by Chromium but missing from TypeScript's DOM
 	// typings (6.0 dropped it), so the type adds it back.
 	const options: NotificationOptions & { renotify?: boolean } = {

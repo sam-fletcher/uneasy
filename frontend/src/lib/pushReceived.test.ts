@@ -4,14 +4,13 @@ import type { BadgeTarget } from './appBadge';
 
 const push: PushPayload = { title: 'Uneasy — your move', body: 'Waiting on you', tag: 'game-7', url: '/table/7' };
 
-/** A worker with the given open windows, recording what it was asked to do, in order. */
-function fakeWorker(windows: { url: string; focused?: boolean }[] = []) {
+/** A worker, recording what it was asked to do, in order. */
+function fakeWorker() {
 	const calls: string[] = [];
 	const showNotification = vi.fn(async () => {
 		calls.push('show');
 	});
 	const worker: PushWorker = {
-		clients: { matchAll: async () => windows },
 		registration: { showNotification },
 	};
 	const badge = {
@@ -52,21 +51,19 @@ describe('receivePush', () => {
 		expect(w.calls).toEqual(['show']);
 	});
 
-	it('still updates the badge when the focused table suppresses the notification', async () => {
-		const w = fakeWorker(focusedTable);
-		await receivePush({ ...push, badge: 2 }, w.worker, w.badge);
-		expect(w.calls).toEqual(['badge 2']);
-	});
-
-	it('shows the notification over a window that is not focused, or is another page', async () => {
-		for (const windows of [
-			[{ url: 'https://uneasy.test/table/7', focused: false }],
-			[{ url: 'https://uneasy.test/profile', focused: true }],
-		]) {
-			const w = fakeWorker(windows);
-			await receivePush(push, w.worker, w.badge);
-			expect(w.calls).toEqual(['show']);
-		}
+	it('shows the notification, after the badge, even when its page is open and focused', async () => {
+		const w = fakeWorker();
+		// A window at the push's own address is open and focused. The old code
+		// returned here without showing anything.
+		const worker = { ...w.worker, clients: { matchAll: async () => focusedTable } };
+		await receivePush({ ...push, badge: 2 }, worker, w.badge);
+		expect(w.calls).toEqual(['badge 2', 'show']);
+		expect(w.showNotification).toHaveBeenCalledWith(push.title, {
+			body: push.body,
+			tag: push.tag,
+			renotify: true,
+			data: { url: push.url },
+		});
 	});
 
 	it('shows the notification where the browser has no badge, or refuses it', async () => {
