@@ -14,7 +14,7 @@ each fact gets **one** channel, and it is the same channel on every surface:
 There is no gold border, no glow and no ring: the clock is the one way to say the
 game is waiting on someone, with one exception. **On another player's chip in the
 table page's player row, a struck bell (16px, the clock's secondary grey) takes the
-clock's place while they have the table muted** (owner, 2026-12-25; [Quieter
+clock's place while they have the table, or every table, muted** (owner, 2026-12-25; [Quieter
 reminders](../../decisions/quieter-reminders.md)). It appears only where a clock
 would, so it says both things, and the chip's label says "reminders muted". Your own
 chip keeps its gold clock while you are muted, and `TableRoster`, `TokenPips` and the
