@@ -11,7 +11,9 @@ export interface Account {
 	id: number;
 	username: string;
 	email: string | null;
-	/** The one switch for turn reminders and pings, for the whole account. */
+	/** False only for an account that switched its reminders and pings off, when
+	 *  there was one switch for the whole account, and has not turned a device on
+	 *  since: saving a device sets it true, and nothing sets it false. */
 	notifications_on: boolean;
 	/** False for an account made with a passkey and no password. */
 	has_password: boolean;

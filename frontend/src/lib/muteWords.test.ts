@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { isMuted, muteEnd, mutedTitle, untilWords } from './muteWords';
+import { isMuted, muteEnd, mutedTitle, untilDate, untilWords } from './muteWords';
 
 // A mute's days are read in the player's own zone. These run in London, where
 // the clocks change on 28 March and 31 October 2027.
@@ -54,5 +54,14 @@ describe('isMuted', () => {
 		expect(isMuted('2027-12-22T10:00:00Z', now)).toBe(false);
 		expect(isMuted(null, now)).toBe(false);
 		expect(isMuted(undefined, now)).toBe(false);
+	});
+});
+
+describe('untilDate', () => {
+	// The lines with the struck bell have no weekday: with it they wrap on a phone.
+	it("is the date alone, read in the player's zone", () => {
+		expect(untilDate('2028-01-01T12:00:00Z')).toBe('1 Jan');
+		// Half an hour into 11 September in London.
+		expect(untilDate('2027-09-10T23:30:00Z')).toBe('11 Sep');
 	});
 });

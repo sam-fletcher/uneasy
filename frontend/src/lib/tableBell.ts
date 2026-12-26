@@ -19,38 +19,45 @@ export type TableBell = {
 	label: string;
 	/** Short line for the tooltip / title. */
 	title: string;
+	/** The sheet the tap opens is the one for every table, not this table's. */
+	everyTable: boolean;
 };
 
 /**
  * Whether the row offers "Restart reminders" across it, in the bell's place:
  * the wait has had its last reminder (owner, 2026-12-25: DECISIONS "Quieter
- * reminders"). A running mute wins, since its reminders start again when it
- * ends.
+ * reminders"). A running mute wins, the table's own or the one on every table
+ * (`everyUntil`), since its reminders start again when it ends.
  */
-export function remindersEnded(t: MyTable, now: number = Date.now()): boolean {
-	return isYourMove(t) && t.reminder_exhausted && !isMuted(t.reminder_muted_until, now);
+export function remindersEnded(t: MyTable, everyUntil: string | null, now: number = Date.now()): boolean {
+	return isYourMove(t) && t.reminder_exhausted && !isMuted(t.reminder_muted_until, now) && !isMuted(everyUntil, now);
 }
 
 /**
+ * While every table is muted (`everyUntil`), each bell reads "Muted" and opens
+ * that mute's sheet, even where the table's own ends later; once it is over, a
+ * table whose own mute still runs says "Muted" still, and opens its own.
+ *
  * The bell appears only while the table is waiting on this player, and not once
  * their reminders have ended. A mute is the player's on this table and outlasts
  * the wait it was set in, so a muted table that is not waiting on them shows
  * nothing until it is their move again (handler/mute.go; whether it should is
  * not ruled: docs/work/questions/a-mute-outlasts-its-wait.md).
  */
-export function tableBell(t: MyTable, now: number = Date.now()): TableBell | null {
+export function tableBell(t: MyTable, everyUntil: string | null, now: number = Date.now()): TableBell | null {
 	// Not on a finished or archived table: neither shows a turn, and neither
 	// has a reminder left to mute.
-	if (!isYourMove(t) || remindersEnded(t, now)) return null;
+	if (!isYourMove(t) || remindersEnded(t, everyUntil, now)) return null;
 
 	// Named by the table's title, the words its row shows. The join code used to
 	// do this job, but the row no longer shows one, and a name a screen-reader
 	// user can't match to anything on screen tells them nothing.
 	const name = tableTitle(t);
 
-	if (isMuted(t.reminder_muted_until, now)) {
-		const title = mutedTitle(t.reminder_muted_until as string);
-		return { struck: true, word: 'Muted', label: `Muted: reminders for ${name}`, title };
+	const everyTable = isMuted(everyUntil, now);
+	if (everyTable || isMuted(t.reminder_muted_until, now)) {
+		const title = mutedTitle((everyTable ? everyUntil : t.reminder_muted_until) as string);
+		return { struck: true, word: 'Muted', label: `Muted: reminders for ${name}`, title, everyTable };
 	}
-	return { struck: false, word: 'Mute', label: `Mute reminders for ${name}`, title: 'Mute reminders' };
+	return { struck: false, word: 'Mute', label: `Mute reminders for ${name}`, title: 'Mute reminders', everyTable };
 }

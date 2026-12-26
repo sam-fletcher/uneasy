@@ -2,8 +2,9 @@
    app. Import this file as a side effect wherever a component needs
    .action-btn (directly, or transitively via planPanel.css).
 
-   FIVE LOOKS, ONE JOB EACH. FILLED IS THE STEP'S NEXT MOVE; AN OUTLINE IS
-   ANYTHING ELSE YOU CAN PRESS (owner, 2026-12-04, "The square buttons").
+   SIX LOOKS, ONE JOB EACH. FILLED IS THE STEP'S NEXT MOVE; AN OUTLINE IS
+   ANYTHING ELSE YOU CAN PRESS (owner, 2026-12-04, "The square buttons"), bar
+   the quiet look below (owner, 2026-12-25).
      .primary    the MAIN button: deep gold fill, dark ink. The only filled
                  thing in a step, so a step has one. It is deep gold, not
                  bright, because bright gold marks only your picks, your focus
@@ -28,6 +29,11 @@
      .submitted  greyed out with a green tick: done for good, nothing to
                  change (SimultaneousRevealInput). It is a disabled button, so
                  it is the greyed-out look with a tick in front.
+     .quiet      secondary-grey underlined words, no box: only for an action the
+                 app advises against (owner, 2026-12-25). The one case is "Turn
+                 off both on this device" (profile/NotificationsSection). Its
+                 words start at the column's edge, and greyed out it is faint
+                 words, still with no box.
 
    A BARE .action-btn IS A BUG: with no variant the browser draws its own
    light-grey button. shared/buttonVariantGuard.test.ts fails one.
@@ -64,6 +70,18 @@
 	border-color: var(--color-accent-hover);
 }
 
+.action-btn.quiet {
+	padding-inline: 0;
+	min-width: var(--size-tap);
+	background: transparent;
+	color: var(--color-text-secondary);
+	text-decoration: underline;
+	text-align: left;
+}
+.action-btn.quiet:hover:not(:disabled):not([aria-disabled='true']) {
+	color: var(--color-text);
+}
+
 /* The focus ring is bright gold: it is yours, the keyboard user's. */
 .action-btn:focus-visible {
 	outline: 2px solid var(--color-you);
@@ -81,6 +99,12 @@
 	border-color: transparent;
 	color: var(--color-text-faint);
 	cursor: not-allowed;
+}
+
+.action-btn.quiet:disabled,
+.action-btn.quiet[aria-disabled='true']:not([data-copy-inert]) {
+	background: transparent;
+	color: var(--color-text-faint);
 }
 
 /* Submitted: the greyed-out look (it is a disabled button) with a tick in front of the word, set

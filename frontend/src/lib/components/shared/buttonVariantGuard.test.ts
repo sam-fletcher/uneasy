@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { stripComments } from './cssTestKit';
 
 /*
- * Every square button is one of five looks (docs/style/components/recipes.md "Buttons"): main
+ * Every square button is one of six looks (docs/style/components/recipes.md "Buttons"): main
  * (`.primary`), secondary (`.secondary`), greyed out (`:disabled`, or the
- * `.submitted` lock), and done (`.done-btn.active`, always on top of one of the
- * first two). `.action-btn` on its own draws NOTHING of the five: the browser
+ * `.submitted` lock), done (`.done-btn.active`, always on top of one of the
+ * first two), and quiet (`.quiet`). `.action-btn` on its own draws NOTHING of the six: the browser
  * paints its own light-grey button. Spread Rumors' take step "Back" shipped that
  * way, and nobody noticed because it still worked.
  *
@@ -48,7 +48,7 @@ function markupOf(source: string): string {
 const TAG = /<[a-zA-Z][\w-]*\b(?:"[^"]*"|'[^']*'|\{[^}]*\}|[^>"'{])*>/g;
 const HAS_HOUSE_CLASS = /(?:\bclass\s*=\s*(?:"[^"]*"|'[^']*'|\{[^}]*\}))/;
 const IS_ACTION_BTN = /(?<![\w-])action-btn(?![\w-])/;
-const VARIANT = /(?<![\w-])(?:primary|secondary|submitted)(?![\w-])/;
+const VARIANT = /(?<![\w-])(?:primary|secondary|submitted|quiet)(?![\w-])/;
 
 /** Every element in some markup with the `.action-btn` class and no variant, as its tag text. */
 export function bareActionButtons(markup: string): string[] {
@@ -71,7 +71,7 @@ describe('every .action-btn is one of the looks', () => {
 		}
 		expect(
 			offenders,
-			"a bare .action-btn draws as the browser's own button: add .primary (the step's next move) or .secondary (anything else you can press)",
+			"a bare .action-btn draws as the browser's own button: add .primary (the step's next move), .secondary (anything else you can press) or .quiet (an action the app advises against)",
 		).toEqual([]);
 	});
 
@@ -93,6 +93,7 @@ describe('every .action-btn is one of the looks', () => {
 		it('lets a variant arrive as a word, a class directive or a class expression', () => {
 			expect(bareActionButtons('<button class="action-btn secondary lr-edit">Edit</button>')).toEqual([]);
 			expect(bareActionButtons('<button class="action-btn submitted" disabled>Submitted</button>')).toEqual([]);
+			expect(bareActionButtons('<button class="action-btn quiet">Turn off both on this device</button>')).toEqual([]);
 			// the landing page's submit, and the Prologue's "I'm done"
 			expect(
 				bareActionButtons(`<button

@@ -74,7 +74,7 @@ describe('reminderLine', () => {
 	});
 
 	it('flags the silent failure: notifications on with no subscribed device', () => {
-		expect(line('no_device')).toEqual({ text: 'No device set up for reminders', unreachable: true });
+		expect(line('no_device')).toEqual({ text: 'Reminders off — reach them another way', unreachable: true });
 	});
 
 	it('says when the player was last notified, plainly, while there are more to come', () => {

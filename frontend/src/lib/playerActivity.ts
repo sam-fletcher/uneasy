@@ -80,10 +80,11 @@ export function reminderLine(
 	now: number,
 ): ReminderLine | null {
 	switch (input.reminder) {
+		// Switched off for the account, or no device turned on: to the player those
+		// are one thing (DECISIONS, "Quieter reminders").
 		case 'off':
-			return { text: 'Reminders off — reach them another way', unreachable: true };
 		case 'no_device':
-			return { text: 'No device set up for reminders', unreachable: true };
+			return { text: 'Reminders off — reach them another way', unreachable: true };
 		case 'exhausted': {
 			// The wait has had its last reminder (owner, 2026-12-12; the server's
 			// handler/reminder_ladder.go), so unless this player restarts them

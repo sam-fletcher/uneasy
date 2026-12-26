@@ -5,12 +5,12 @@
   reset a permission and no way to prompt a second time (Chrome resolves the
   request 'denied' on the spot and shows its own blocked bubble). The switch
   is in browser settings, in a different place per browser — deriveBlockedHelp
-  picks the branch, this renders it. Shown by the Profile push row and by the
+  picks the branch, this renders it. Shown by the Profile's Notifications section and by the
   lobby soft-ask once an attempt has actually been refused.
 
   Drawn as a warning notice (its `lead`, the mark and orange text) with the
   steps under it as a plain ordered list. Ruled 2026-11-30 (R14-34-push-notice),
-  like the retinue's "No device set up for reminders": a notice is a mark and
+  like the retinue's reminder line: a notice is a mark and
   coloured text, and a list of steps is a plain list. Each caller passes its own
   lead-in, so its wording stays where it was.
 -->
