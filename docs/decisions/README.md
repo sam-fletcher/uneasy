@@ -21,7 +21,7 @@ Paths starting `archive/` or `design/`, and a bracketed source such as `[PLANNIN
 - Adding or merging a colour token or palette step → [Visual language: why](visual-language-why.md)
 - Creating a row in `plans` from the game's own code, or storing anything new that waits on a row → [What counts as a plan](what-counts-as-a-plan.md)
 - Showing or reporting an error, or choosing an error status code → [Errors](errors.md)
-- Touching hosting, deploys, the CSP, dev routes or rate limits → [Hosting and operations](hosting-and-operations.md)
+- Touching hosting, deploys, the CSP, dev routes, rate limits or which browsers we support → [Hosting and operations](hosting-and-operations.md)
 - Touching accounts, passwords, passkeys, sessions, feedback or password reset → [Accounts, feedback and reset](accounts-feedback-and-reset.md)
 - Touching link previews, join links, invites or shareable posters → [Sharing](sharing.md)
 - Touching push notifications, reminders, the bell or presence → [Notifications](notifications.md)
