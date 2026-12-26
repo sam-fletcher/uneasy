@@ -4,7 +4,7 @@
 	import '#lib/components/shared/statusText.css';
 	import { goto, preloadCode } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { readProfileSnapshot, writeProfileSnapshot } from '#lib/pageCache.js';
+	import { patchProfileSnapshot, readProfileSnapshot, writeProfileSnapshot } from '#lib/pageCache.js';
 	import { onMount, tick } from 'svelte';
 	import {
 		getMe,
@@ -14,8 +14,8 @@
 		createTable,
 		joinTable,
 		sendKeyIsSpent,
-		setReminderMute,
-		type MuteChange,
+		changeReminders,
+		type ReminderChange,
 		listPasskeys,
 		deletePasskey,
 		type Account,
@@ -25,7 +25,7 @@
 	import { addPasskey, passkeysSupported, passkeyErrorMessage, passkeyLine, cancelledByPlayer } from '#lib/passkey.js';
 	import { groupTables, yourMoveCount } from '#lib/tableGroups.js';
 	import { setBadge } from '#lib/appBadge.js';
-	import { tableBell } from '#lib/tableBell.js';
+	import { remindersEnded, tableBell } from '#lib/tableBell.js';
 	import { createMuteWrites, withMute } from '#lib/muteWrites.js';
 	import { mutedTitle } from '#lib/muteWords.js';
 	import { tableTitle } from '#lib/tableTitle.js';
@@ -67,9 +67,11 @@
 		| 'join'
 		| 'passkey-add'
 		| `passkey-remove:${number}`
-		| `mute:${number}`;
+		| `mute:${number}`
+		| `restart:${number}`;
 	let actionErrors = $state<Partial<Record<ActionKey, string>>>({});
 	const muteKey = (gameID: number): ActionKey => `mute:${gameID}`;
+	const restartKey = (gameID: number): ActionKey => `restart:${gameID}`;
 	const removeKey = (passkeyID: number): ActionKey => `passkey-remove:${passkeyID}`;
 	// The line is added above its control and moves it down, so a control at the foot of the
 	// screen would be pushed off it. So scroll just enough to show both again, but only when
@@ -133,9 +135,10 @@
 	let sheetGameID = $state<number | null>(null);
 	const sheetTable = $derived(tables.find((t) => t.game_id === sheetGameID) ?? null);
 	const sheetBell = $derived(sheetTable ? tableBell(sheetTable) : null);
-	// Tables with a write out, whose sheet's buttons are off.
-	let mutingGames = $state<number[]>([]);
-	const muteWrites = createMuteWrites(setReminderMute, (gameIDs) => (mutingGames = gameIDs));
+	// Tables with a reminder write out, whose sheet's buttons, or "Restart
+	// reminders", are off.
+	let writingGames = $state<number[]>([]);
+	const muteWrites = createMuteWrites(changeReminders, (gameIDs) => (writingGames = gameIDs));
 
 	// The small print (DECISIONS, "Quieter reminders"; the 30 days are
 	// Notifications, "Dead tables").
@@ -144,22 +147,38 @@
 		'A table with no moves or chat for 30 days is archived.',
 	];
 
+	// "Restart reminders" is switched off while it is out and gone once it has worked, which
+	// would drop a player who was on it to the top of the page. They are put on the bell that
+	// takes its place, unless they have gone elsewhere since.
+	async function restartReminders(gameID: number) {
+		const held = document.activeElement?.getAttribute('data-action') === restartKey(gameID);
+		await writeReminders(gameID, { restart: true });
+		if (!held) return;
+		await tick();
+		if (document.activeElement && document.activeElement !== document.body) return;
+		document.querySelector<HTMLElement>(`[data-action="${muteKey(gameID)}"] .bell`)?.focus({ preventScroll: true });
+	}
+
 	// Shutting the sheet drops its error, as cancelling a form does.
 	function closeMuteSheet() {
 		if (sheetGameID !== null) clearAction(muteKey(sheetGameID));
 		sheetGameID = null;
 	}
 
-	async function changeMute(gameID: number, change: MuteChange) {
-		clearAction(muteKey(gameID));
+	async function writeReminders(gameID: number, change: ReminderChange) {
+		const key = 'restart' in change ? restartKey(gameID) : muteKey(gameID);
+		clearAction(key);
 		try {
 			const answer = await muteWrites.write(gameID, change);
 			if (!answer) return;
-			tables = tables.map((t) => (t.game_id === gameID ? withMute(t, answer.until) : t));
+			const answered = (t: MyTable) => (t.game_id === gameID ? withMute(t, answer.until) : t);
+			tables = tables.map(answered);
+			// The snapshot too, or coming back to this page paints the row as it was.
+			if (me) patchProfileSnapshot(me.id, (stored) => stored.map(answered));
 			if (sheetGameID === gameID) sheetGameID = null;
 		} catch (e) {
-			// In the sheet while it is open, else on the table's row.
-			failAction(muteKey(gameID), e instanceof Error ? e.message : 'Could not change reminders for that table.');
+			// A mute's shows in the sheet while it is open, else, like a restart's, on the table's row.
+			failAction(key, e instanceof Error ? e.message : 'Could not change reminders for that table.');
 		}
 	}
 
@@ -197,11 +216,12 @@
 	/** Takes a read of the tables, sent at `sent` (lib/muteWrites.ts). */
 	function showTables(read: MyTable[], sent: number) {
 		tables = muteWrites.settle(read, sent);
-		// A reminder error and the sheet belong to a bell you can press: once a table has none
-		// (no bell, or the reminders have ended), so have they. A sheet left chosen would open
-		// by itself when the bell came back.
+		// A reminder error and the sheet belong to a control: once a table has lost it (the bell,
+		// or the line that stands in for it when the reminders have ended), so have they. A sheet
+		// left chosen would open by itself when the bell came back.
 		for (const t of tables) {
-			if (tableBell(t)?.word) continue;
+			if (!remindersEnded(t)) clearAction(restartKey(t.game_id));
+			if (tableBell(t)) continue;
 			clearAction(muteKey(t.game_id));
 			if (sheetGameID === t.game_id) sheetGameID = null;
 		}
@@ -578,7 +598,10 @@
 								<TableRow
 									table={t}
 									muteError={sheetGameID === t.game_id ? undefined : actionErrors[muteKey(t.game_id)]}
+									restartError={actionErrors[restartKey(t.game_id)]}
+									pending={writingGames.includes(t.game_id)}
 									onBell={(table) => (sheetGameID = table.game_id)}
+									onRestart={(table) => void restartReminders(table.game_id)}
 								/>
 							{/each}
 						</ul>
@@ -837,7 +860,7 @@
 	</div>
 
 	<MuteSheet
-		open={sheetBell !== null && sheetBell.word !== null}
+		open={sheetBell !== null}
 		onClose={closeMuteSheet}
 		title={sheetBell?.word === 'Muted' && sheetTable?.reminder_muted_until
 			? mutedTitle(sheetTable.reminder_muted_until)
@@ -845,10 +868,10 @@
 		sentence={sheetTable ? `${tableTitle(sheetTable)}. It stays your move, and pings still reach you.` : ''}
 		notes={MUTE_NOTES}
 		muted={sheetBell?.word === 'Muted'}
-		pending={sheetGameID !== null && mutingGames.includes(sheetGameID)}
+		pending={sheetGameID !== null && writingGames.includes(sheetGameID)}
 		error={sheetGameID !== null ? actionErrors[muteKey(sheetGameID)] : undefined}
-		onPick={(days) => sheetGameID !== null && void changeMute(sheetGameID, { days })}
-		onUnmute={() => sheetGameID !== null && void changeMute(sheetGameID, { unmute: true })}
+		onPick={(days) => sheetGameID !== null && void writeReminders(sheetGameID, { days })}
+		onUnmute={() => sheetGameID !== null && void writeReminders(sheetGameID, { unmute: true })}
 	/>
 
 	<RetinueSheet open={feedbackOpen} onClose={() => (feedbackOpen = false)}>

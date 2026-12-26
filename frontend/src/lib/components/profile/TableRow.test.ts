@@ -170,12 +170,45 @@ describe('TableRow: the bell', () => {
 		const link = body.slice(body.indexOf('<a '), body.indexOf('</a>'));
 		expect(link).not.toContain('<button');
 	});
+});
 
-	it('is a status, not a button, once reminders have stopped on their own', () => {
-		const body = html(table({ waiting_on_player_ids: [ash.id], reminder_exhausted: true }));
-		expect(body).not.toContain('<button');
-		expect(body).toContain('role="img"');
-		expect(body).toContain('Reminders have stopped');
+describe('TableRow: reminders that have ended', () => {
+	const ended = (over: Partial<MyTable> = {}) =>
+		table({ waiting_on_player_ids: [ash.id], reminder_exhausted: true, ...over });
+
+	it('says so under the players and offers to restart them, with no bell beside the arrow', () => {
+		const body = html(ended());
+		expect(body).toContain('Reminders have ended');
+		expect(body).toContain('Restart reminders');
+		// Named by the table, starting with the words on the button.
+		expect(body).toContain('aria-label="Restart reminders for Row 6 · Seek Answers"');
+		expect(body).not.toMatch(/class="bell[ "]/);
+		expect(body).not.toContain('aria-haspopup');
+		// After the arrow, which stays on the first line with the title and names.
+		expect(body.indexOf('row-mark')).toBeLessThan(body.indexOf('Reminders have ended'));
+		const link = body.slice(body.indexOf('<a '), body.indexOf('</a>'));
+		expect(link).not.toContain('<button');
+	});
+
+	it('is the muted bell instead while a mute runs', () => {
+		const body = html(ended({ reminder_muted_until: '2099-01-01T00:00:00Z' }));
+		expect(body).toContain('>Muted</span>');
+		expect(body).not.toContain('Reminders have ended');
+	});
+
+	it('has its button off while a write for the table is out', () => {
+		const button = (pending: boolean) =>
+			render(TableRow, { props: { table: ended(), pending } }).body.match(/<button[^>]*>/)![0];
+		expect(button(false)).not.toContain('disabled');
+		expect(button(true)).toContain('disabled');
+	});
+
+	it("draws its own failed tap, and not a failed mute's", () => {
+		const body = render(TableRow, {
+			props: { table: ended(), restartError: 'Could not restart.', muteError: 'Could not mute.' },
+		}).body;
+		expect(body).toContain('Could not restart.');
+		expect(body).not.toContain('Could not mute.');
 	});
 });
 

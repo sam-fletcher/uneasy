@@ -60,10 +60,12 @@ const (
 	ReminderOff ReminderState = "off"
 
 	// ReminderExhausted — the last reminder for this wait has gone, and no more
-	// will. A wait gets five (handler/reminder_ladder.go), because the only
-	// things that ever clear a timer are the player acting and the game ending —
-	// neither of which happens to a game a group has quietly abandoned, and a
-	// table nobody intends to finish should not nag its last waitee forever.
+	// will unless its player restarts them from their Profile
+	// (handler/reminder_restart.go). A wait gets five
+	// (handler/reminder_ladder.go), because the only things that ever clear a
+	// timer are the player acting and the game ending — neither of which happens
+	// to a game a group has quietly abandoned, and a table nobody intends to
+	// finish should not nag its last waitee forever.
 	//
 	// It is a distinct verdict rather than a flavour of "off" because it is
 	// nobody's setting: the player still has notifications on and a device, and

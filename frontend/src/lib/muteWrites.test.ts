@@ -38,6 +38,16 @@ describe('createMuteWrites', () => {
 		expect(asked).toHaveLength(2);
 	});
 
+	it('lets no restart out beside a mute for the same table, nor a mute beside a restart', async () => {
+		const { writes, asked } = held();
+		void writes.write(1, { restart: true });
+		expect(await writes.write(1, { days: 3 })).toBeNull();
+		expect(await writes.write(1, { restart: true })).toBeNull();
+		void writes.write(2, { days: 3 });
+		expect(await writes.write(2, { restart: true })).toBeNull();
+		expect(asked).toHaveLength(2);
+	});
+
 	it('does not hold one table up for another', () => {
 		const { writes, asked } = held();
 		void writes.write(1, { days: 3 });
@@ -77,6 +87,16 @@ describe('createMuteWrites', () => {
 		await tap;
 		const sent = writes.readSent();
 		expect(writes.settle([row(1)], sent)).toEqual([row(1)]);
+	});
+
+	// A read goes out while the reminders are still ended, and lands after the restart.
+	it('keeps the line from coming back over a restart', async () => {
+		const { writes, asked } = held();
+		const sent = writes.readSent();
+		const tap = writes.write(1, { restart: true });
+		asked[0].resolve(null);
+		await tap;
+		expect(writes.settle([row(1, null, true)], sent)).toEqual([row(1)]);
 	});
 
 	it('applies the same to an Unmute', async () => {

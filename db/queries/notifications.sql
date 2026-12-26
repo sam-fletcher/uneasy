@@ -145,9 +145,9 @@ WHERE player_id = ANY(sqlc.arg(player_ids)::BIGINT[]);
 -- (handler/mute.go). Archived tables come back too,
 -- and the caller drops them (ListGamesWithActivity is the one definition of
 -- archived). A row whose step has reached steps has had its last reminder: it is
--- listed but never due, and stays until the player acts or the game ends, which
--- is what lets ListPlayerActivityByGame report the state. Quiet hours are not
--- applied here.
+-- listed but never due, and stays until the player acts, restarts the reminders
+-- (RestartEndedReminders) or the game ends, which is what lets
+-- ListPlayerActivityByGame report the state. Quiet hours are not applied here.
 --
 -- tablemates is the push's wording, in seat order (GetPlayersByGame).
 -- last_moved_at and last_active_at feed the usual hour of the later steps.
@@ -352,11 +352,42 @@ UPDATE players SET muted_until = NULL
 FROM seat
 WHERE players.id = seat.id;
 
+-- name: RestartEndedReminders :one
+-- "Restart reminders" on the Profile's row (handler/reminder_restart.go): this
+-- seat's wait, if it has had its last reminder, starts its ladder again. Whether
+-- it has is decided here, under the row lock, and by no read before it, so a
+-- page left open cannot reset a ladder that is still running: a new wait's, or
+-- one a first tap has just restarted. "Has had its last reminder" is the
+-- exhausted of ListReminderStateByAccount: a running mute keeps the ladder, and
+-- so does one that has run out and that the check has yet to claim.
+--
+-- The seat is locked first, then the wait, as AdvancePendingNotifications does.
+-- Returns the seat's muted_until as it is under that lock, whether or not there
+-- was anything to restart.
+WITH seat AS (
+  SELECT p.id, p.muted_until FROM players p
+  WHERE p.id = sqlc.arg(player_id)::BIGINT
+  FOR NO KEY UPDATE
+),
+restarted AS (
+  UPDATE pending_notifications pn
+  SET step = 0,
+      ladder_started_at = sqlc.arg(started_at)::timestamptz,
+      due_at = sqlc.arg(due_at)::timestamptz
+  FROM seat
+  WHERE pn.player_id = seat.id
+    AND pn.step >= sqlc.arg(steps)::int
+    AND (seat.muted_until IS NULL
+      OR COALESCE(pn.ladder_started_at, pn.first_waiting_at) >= seat.muted_until)
+)
+SELECT muted_until FROM seat;
+
 -- name: ListReminderStateByAccount :many
 -- Which of this account's waits have had their last reminder, for the profile
 -- page's per-table bells (the mute itself is on the seat, ListPlayersByAccount).
 -- A wait whose ladder a mute will start again, or has yet to since it ran out,
--- is not exhausted.
+-- is not exhausted. RestartEndedReminders restarts exactly the exhausted ones,
+-- so change the two together.
 SELECT
   pn.player_id,
   pn.game_id,

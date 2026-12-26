@@ -175,6 +175,16 @@ export function writeProfileSnapshot(value: ProfileSnapshot): void {
 	profileCache = { at: Date.now(), value };
 }
 
+/** Lays a change the server has just answered over the stored profile tables, so
+ *  that coming back to the page doesn't paint them as they were. It makes no
+ *  copy, so nothing a sign-out wiped comes back, and it touches only the copy of
+ *  the account that made the change. The copy keeps its age: the rest of it is
+ *  no newer than it was. */
+export function patchProfileSnapshot(accountID: number, change: (tables: MyTable[]) => MyTable[]): void {
+	if (profileCache?.value.account.id !== accountID) return;
+	profileCache.value = { ...profileCache.value, tables: change(profileCache.value.tables) };
+}
+
 /** Wipes every snapshot. Must be called on sign-out: these hold one account's
  *  roster, tables and secrets, and a second person signing in on the same
  *  browser must never be painted the first one's data, however briefly. */

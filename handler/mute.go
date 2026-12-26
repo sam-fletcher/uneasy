@@ -11,6 +11,9 @@ package handler
 //   - The player ends it, by Unmute or by a move at that table: endSeatMute,
 //     which starts the ladder again with the first reminder an hour away.
 //
+// A ladder also starts again by "Restart reminders", once it has sent its last
+// (reminder_restart.go).
+//
 // The ladder's own day 0 is pending_notifications.ladder_started_at, NULL until
 // a ladder is started again. first_waiting_at does not move: it is how long the
 // table has waited.

@@ -135,6 +135,9 @@ describe('reminderLine', () => {
 	it('uses minutes under an hour and days beyond one', () => {
 		expect(line('scheduled', { reminderDueAt: ahead(40 * MINUTE) })?.text).toBe('Reminder due in ~40m');
 		expect(line('scheduled', { reminderDueAt: ahead(3 * DAY) })?.text).toBe('Reminder due in ~3d');
+		// Just short of the next unit reads as one of it.
+		expect(line('scheduled', { reminderDueAt: ahead(HOUR - MINUTE / 3) })?.text).toBe('Reminder due in ~1h');
+		expect(line('scheduled', { reminderDueAt: ahead(DAY - 20 * MINUTE) })?.text).toBe('Reminder due in ~1d');
 	});
 
 	it('says "shortly" for an already-due timer rather than a negative one', () => {

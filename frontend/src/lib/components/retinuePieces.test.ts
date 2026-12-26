@@ -692,7 +692,8 @@ describe('RetinueView: your own reminders, when they cannot reach you, are a row
 		expect(css.find((d) => d.selector === '.reminder-words' && d.prop === 'color')?.value).toBe('var(--color-warning)');
 	});
 
-	it('is absent for exhausted, ready, scheduled and reminded, which Profile cannot change', () => {
+	// Profile can restart an exhausted wait, but on your own sheet you are already at the table.
+	it('is absent for exhausted, ready, scheduled and reminded: only off and no device warn you here', () => {
 		for (const reminder of ['exhausted', 'ready', 'scheduled', 'reminded'] as const) {
 			const body = own(reminder);
 			expect(body, reminder).not.toContain('reminder-row');
