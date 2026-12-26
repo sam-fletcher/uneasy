@@ -3,9 +3,10 @@
 The [shared pieces](README.md), as one list of rules. The files' header comments say
 more; `/dev/styleguide` shows every state.
 
-- **Buttons** (`actionButton.css`, `doneButton.css`). Five looks, and every square
+- **Buttons** (`actionButton.css`, `doneButton.css`). Six looks, and every square
   button is one of them. **Filled is the step's next move; an outline is anything
-  else you can press.** The ruling, with what lost: [The square
+  else you can press**, except an action the app advises against, which is quiet.
+  The ruling, with what lost: [The square
   buttons](../../decisions/screen-anatomy/the-square-buttons.md).
   1. **Main**: a deep-gold fill with dark ink. One per step, the only filled button.
   2. **Secondary**: no fill, a 1px deep-gold border (`--color-accent`), deep-gold
@@ -24,6 +25,10 @@ more; `/dev/styleguide` shows every state.
      Gold outline is a way out; green outline is changing what you've done.
   5. **Submitted** (`.action-btn.submitted`): greyed out with a green tick. Done
      for good, nothing to change.
+  6. **Quiet** (`.action-btn.quiet`): secondary-grey underlined words, no box, only
+     for an action the app advises against. The one case is Profile's "Turn off
+     both on this device". Its words start at the column's edge; greyed out it is
+     faint words, still with no box.
 
   A button with no variant is a bug: the browser draws its own light-grey one.
   44px tall at least; the corner is `--radius-control`. The "?" help marks are
