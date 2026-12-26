@@ -5,7 +5,7 @@ import "time"
 // ReminderState summarises whether turn reminders will actually reach a
 // player. It is deliberately a verdict rather than the raw settings: the UI
 // needs to answer "can I expect a ping to reach them, or do I message them
-// another way?", and the three inputs (the account's switch, device count,
+// another way?", and the three inputs (accounts.notifications_on, device count,
 // pending timer) only mean something together.
 //
 // What this can and cannot know is worth stating, because the gap is the
@@ -49,10 +49,10 @@ const (
 	// waitee.
 	ReminderReady ReminderState = "ready"
 
-	// ReminderNoDevice — notifications are on but no browser has ever completed
-	// a subscription (or the last one was pruned as dead). This is the silent
-	// failure the whole feature exists to surface: the player believes they
-	// are covered and no ping can reach them.
+	// ReminderNoDevice — the account is not switched off, but it has no device
+	// subscribed: none was ever turned on, the player turned their last one off,
+	// or it was pruned as dead. No push can reach them, and in the first and
+	// last case they may believe one will.
 	ReminderNoDevice ReminderState = "no_device"
 
 	// ReminderOff — the account has notifications off. A deliberate choice, not

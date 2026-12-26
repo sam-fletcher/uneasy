@@ -14,7 +14,7 @@
 		until: string;
 		/** A reminder write is out, so Unmute is off. */
 		pending: boolean;
-		/** A failed Unmute from here, or a failed change in a sheet since shut. */
+		/** A failed Unmute from here. A failed change in a sheet shows by what opened the sheet. */
 		error?: string;
 		onUnmute: () => void;
 	}
