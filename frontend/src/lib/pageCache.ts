@@ -126,6 +126,8 @@ const tableCache = new Map<string, Entry<TableSnapshot>>();
 export interface ProfileSnapshot {
 	account: Account;
 	tables: MyTable[];
+	/** The mute on every table while it runs, else null. */
+	muted_until: string | null;
 }
 
 let profileCache: Entry<ProfileSnapshot> | null = null;
@@ -175,14 +177,14 @@ export function writeProfileSnapshot(value: ProfileSnapshot): void {
 	profileCache = { at: Date.now(), value };
 }
 
-/** Lays a change the server has just answered over the stored profile tables, so
- *  that coming back to the page doesn't paint them as they were. It makes no
- *  copy, so nothing a sign-out wiped comes back, and it touches only the copy of
- *  the account that made the change. The copy keeps its age: the rest of it is
- *  no newer than it was. */
-export function patchProfileSnapshot(accountID: number, change: (tables: MyTable[]) => MyTable[]): void {
+/** Lays a change the server has just answered over the stored profile, so that
+ *  coming back to the page doesn't paint it as it was. It makes no copy, so
+ *  nothing a sign-out wiped comes back, and it touches only the copy of the
+ *  account that made the change. The copy keeps its age: the rest of it is no
+ *  newer than it was. */
+export function patchProfileSnapshot(accountID: number, change: (stored: ProfileSnapshot) => ProfileSnapshot): void {
 	if (profileCache?.value.account.id !== accountID) return;
-	profileCache.value = { ...profileCache.value, tables: change(profileCache.value.tables) };
+	profileCache.value = change(profileCache.value);
 }
 
 /** Wipes every snapshot. Must be called on sign-out: these hold one account's

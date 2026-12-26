@@ -8,7 +8,7 @@ import { declarations, styleOf } from './cssTestKit';
 /*
  * The notifications-blocked help (profile and lobby). Ruled 2026-11-30
  * (R14-34-push-notice): its first line is a warning notice, the same as the
- * retinue's "No device set up for reminders", and the steps follow as a plain
+ * retinue's reminder line, and the steps follow as a plain
  * ordered list. The orange rule down the list's left edge was neither a
  * notice nor a list, so it goes.
  */

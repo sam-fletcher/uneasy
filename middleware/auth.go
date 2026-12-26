@@ -26,7 +26,9 @@ type Account struct {
 	ID       int64
 	Username string
 	Email    *string
-	// NotificationsOn is the account's one switch for turn reminders and pings.
+	// NotificationsOn is false only for an account that switched its reminders
+	// and pings off, while there was one switch for them all, and has not turned
+	// a device on since. Saving a device sets it true and nothing sets it false.
 	NotificationsOn bool
 	// MutedUntil is the mute on every table (handler/mute.go), as it was when the
 	// request came in. It may be over.

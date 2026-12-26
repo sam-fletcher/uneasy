@@ -1,8 +1,8 @@
 //go:build integration
 
-// handler/accounts_notifications_integration_test.go — round-trip coverage for
-// PATCH /api/accounts/me's notification switch (notifications_on), and for the
-// account JSON, which no longer carries the dropped notify_cadence_hours.
+// handler/accounts_notifications_integration_test.go — PATCH /api/accounts/me
+// refusing the account-wide notifications switch that is gone, and the account
+// JSON, which no longer carries the dropped notify_cadence_hours.
 
 package handler
 
@@ -27,50 +27,41 @@ func patchMe(t *testing.T, q *dbgen.Queries, store *db.Store, acctID int64, body
 	return serveAs(t, q, acctID, UpdateMe(store), req)
 }
 
-func TestUpdateMe_NotificationsSwitch(t *testing.T) {
+// A tab left open from before the switch went still sends it. It is refused,
+// not ignored: an ignored field would answer 200 and leave the player thinking
+// they had turned notifications off.
+func TestUpdateMe_RefusesTheOldSwitch(t *testing.T) {
 	pool := openTestDB(t)
 	q := dbgen.New(pool)
 	store := db.NewStore(pool)
 	ctx := context.Background()
 
-	acct, err := q.CreateAccount(ctx, dbgen.CreateAccountParams{
-		Username: "notify-" + randSuffix(), PasswordHash: "x",
-	})
+	name := "notify-" + randSuffix()
+	acct, err := q.CreateAccount(ctx, dbgen.CreateAccountParams{Username: name, PasswordHash: "x"})
 	require.NoError(t, err)
 	require.True(t, acct.NotificationsOn, "a new account starts on")
 
-	cases := []struct {
-		name, body string
-		wantOn     bool
-	}{
-		{"off", `{"notifications_on": false}`, false},
-		{"neither field leaves it off", `{"username":"` + acct.Username + `"}`, false},
-		{"a null notifications_on is no change", `{"notifications_on": null}`, false},
-		{"on", `{"notifications_on": true}`, true},
-		{"neither field leaves it on", `{"username":"` + acct.Username + `"}`, true},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			w := patchMe(t, q, store, acct.ID, tc.body)
-			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-
-			var got struct {
-				NotificationsOn bool `json:"notifications_on"`
-			}
-			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
-			assert.Equal(t, tc.wantOn, got.NotificationsOn)
+	for label, body := range map[string]string{
+		"off":                  `{"notifications_on": false}`,
+		"on":                   `{"notifications_on": true}`,
+		"beside another field": `{"username":"renamed-` + randSuffix() + `","notifications_on": false}`,
+	} {
+		t.Run(label, func(t *testing.T) {
+			w := patchMe(t, q, store, acct.ID, body)
+			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+			assert.Contains(t, w.Body.String(), "Notifications are on or off per device now. Reload the page.")
 
 			stored, err := q.GetAccountByID(ctx, acct.ID)
 			require.NoError(t, err)
-			assert.Equal(t, tc.wantOn, stored.NotificationsOn)
+			assert.True(t, stored.NotificationsOn)
+			assert.Equal(t, name, stored.Username, "nothing else in the body is applied")
 		})
 	}
 }
 
 // The account JSON, from GET and from the PATCH reply, no longer has
 // notify_cadence_hours, and a PATCH that names only that field is treated like
-// one with no known field: the switch stays where it was.
+// one with no known field: notifications stay as they were.
 func TestAccountJSON_HasNoCadenceField(t *testing.T) {
 	pool := openTestDB(t)
 	q := dbgen.New(pool)
@@ -100,5 +91,5 @@ func TestAccountJSON_HasNoCadenceField(t *testing.T) {
 
 	stored, err := q.GetAccountByID(context.Background(), acct.ID)
 	require.NoError(t, err)
-	assert.True(t, stored.NotificationsOn, "a PATCH with only the old field leaves the switch alone")
+	assert.True(t, stored.NotificationsOn, "a PATCH with only the old field turns nothing off")
 }

@@ -28,10 +28,21 @@ export function muteEnd(days: MuteDays, now: number): number {
 	return now + days * DAY_MS;
 }
 
+/** "1 Jan". */
+function dateName(at: number): string {
+	const d = new Date(at);
+	return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+
 /** "Fri 1 Jan". */
 function dayName(at: number): string {
-	const d = new Date(at);
-	return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+	return `${WEEKDAYS[new Date(at).getDay()]} ${dateName(at)}`;
+}
+
+/** "1 Jan", for the lines that have the struck bell in front of them: with the
+ *  weekday too they wrap on a phone (DECISIONS, "Quieter reminders"). */
+export function untilDate(until: string): string {
+	return dateName(Date.parse(until));
 }
 
 /** Calendar days from one instant's date to another's, in the player's zone.

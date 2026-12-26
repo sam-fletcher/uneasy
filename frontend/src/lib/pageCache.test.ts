@@ -5,6 +5,7 @@ import {
 	readProfileSnapshot,
 	writeProfileSnapshot,
 	patchProfileSnapshot,
+	type ProfileSnapshot,
 	clearPageCache,
 	type TableSnapshot,
 } from './pageCache';
@@ -119,7 +120,7 @@ describe('bounded retention', () => {
 describe('profile snapshot', () => {
 	it('round-trips and expires on the same clock', () => {
 		vi.useFakeTimers();
-		writeProfileSnapshot({ account: acct, tables: [{ game_id: 1 } as MyTable] });
+		writeProfileSnapshot({ account: acct, tables: [{ game_id: 1 } as MyTable], muted_until: null });
 		expect(readProfileSnapshot()?.tables).toHaveLength(1);
 		expect(readProfileSnapshot()?.account.username).toBe('alice');
 		vi.advanceTimersByTime(5 * 60_000 + 1);
@@ -132,19 +133,28 @@ describe('patchProfileSnapshot', () => {
 		{ game_id: 1, unread_count: 0 },
 		{ game_id: 2, unread_count: 0 },
 	] as MyTable[];
-	const change = (tables: MyTable[]) => tables.map((t) => (t.game_id === 1 ? { ...t, unread_count: 9 } : t));
+	const change = (copy: ProfileSnapshot) => ({
+		...copy,
+		tables: copy.tables.map((t) => (t.game_id === 1 ? { ...t, unread_count: 9 } : t)),
+	});
 	const counts = () => readProfileSnapshot()?.tables.map((t) => t.unread_count);
 
 	it('patches the stored row, under the same account', () => {
-		writeProfileSnapshot({ account: acct, tables: stored });
+		writeProfileSnapshot({ account: acct, tables: stored, muted_until: null });
 		patchProfileSnapshot(acct.id, change);
 		expect(counts()).toEqual([9, 0]);
 		expect(readProfileSnapshot()?.account).toBe(acct);
 	});
 
+	it('carries the mute on every table, which the page paints from the copy', () => {
+		writeProfileSnapshot({ account: acct, tables: stored, muted_until: null });
+		patchProfileSnapshot(acct.id, (copy) => ({ ...copy, muted_until: '2099-01-01T00:00:00Z' }));
+		expect(readProfileSnapshot()?.muted_until).toBe('2099-01-01T00:00:00Z');
+	});
+
 	it('does not renew the age: a patched copy still expires on time', () => {
 		vi.useFakeTimers();
-		writeProfileSnapshot({ account: acct, tables: stored });
+		writeProfileSnapshot({ account: acct, tables: stored, muted_until: null });
 		vi.advanceTimersByTime(4 * 60_000);
 		patchProfileSnapshot(acct.id, change);
 		vi.advanceTimersByTime(60_000 + 1);
@@ -152,14 +162,14 @@ describe('patchProfileSnapshot', () => {
 	});
 
 	it('brings nothing back after a sign-out', () => {
-		writeProfileSnapshot({ account: acct, tables: stored });
+		writeProfileSnapshot({ account: acct, tables: stored, muted_until: null });
 		clearPageCache();
 		patchProfileSnapshot(acct.id, change);
 		expect(readProfileSnapshot()).toBeNull();
 	});
 
 	it("leaves another account's copy alone", () => {
-		writeProfileSnapshot({ account: acct, tables: stored });
+		writeProfileSnapshot({ account: acct, tables: stored, muted_until: null });
 		patchProfileSnapshot(acct.id + 1, change);
 		expect(counts()).toEqual([0, 0]);
 	});
@@ -170,7 +180,7 @@ describe('clearPageCache', () => {
 	// and sign-out must leave nothing for the next person on this browser.
 	it('drops both table snapshots and profile tables', () => {
 		writeTableSnapshot(7, snap());
-		writeProfileSnapshot({ account: acct, tables: [{ game_id: 1 } as MyTable] });
+		writeProfileSnapshot({ account: acct, tables: [{ game_id: 1 } as MyTable], muted_until: null });
 		clearPageCache();
 		expect(readTableSnapshot(7)).toBeNull();
 		expect(readProfileSnapshot()).toBeNull();

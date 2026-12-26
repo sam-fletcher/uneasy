@@ -1,5 +1,6 @@
 import { ApiError, apiFetch } from './client';
 import type { Account, MyTable } from './types';
+import type { MuteChange } from './tables';
 // Value import, but pageCache imports only *types* back from #lib/api, and
 // type imports are erased — so this does not create a runtime cycle.
 import { clearPageCache } from '#lib/pageCache.js';
@@ -78,18 +79,22 @@ export function getMe(): Promise<Account | null> {
 	return pending;
 }
 
-export function updateMe(patch: {
-	username?: string;
-	email?: string | null;
-	password?: string;
-	notifications_on?: boolean;
-}): Promise<Account> {
+export function updateMe(patch: { username?: string; email?: string | null; password?: string }): Promise<Account> {
 	return apiFetch<Account>('/accounts/me', {
 		method: 'PATCH',
 		body: JSON.stringify(patch),
 	});
 }
 
-export function listMyTables(): Promise<{ tables: MyTable[] }> {
+/** The account's tables, and the mute on every table while it runs. Each
+ *  table's `reminder_muted_until` is its own mute, so the later of the two is
+ *  what holds. */
+export function listMyTables(): Promise<{ tables: MyTable[]; muted_until: string | null }> {
 	return apiFetch('/accounts/me/tables');
+}
+
+/** Mutes reminders at every table, or ends that mute, leaving each table's own
+ *  as it is. Returns when the mute on every table ends, null if there is none. */
+export function changeEveryReminders(change: MuteChange): Promise<{ muted_until: string | null }> {
+	return apiFetch('/accounts/me/reminder-mute', { method: 'POST', body: JSON.stringify(change) });
 }

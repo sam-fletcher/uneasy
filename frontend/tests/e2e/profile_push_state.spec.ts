@@ -29,4 +29,6 @@ test('a failed push-state read does not escape the profile load', async ({ page 
 	await expect
 		.poll(() => page.evaluate(() => (window as unknown as { __pushReads: number }).__pushReads))
 		.toBeGreaterThan(0);
+	// Nothing was ever read, so the section offers to turn the device on rather than stay blank.
+	await expect(page.getByText('Reminders: Off')).toBeVisible();
 });

@@ -251,3 +251,17 @@ describe('TableRow: a failed bell', () => {
 		expect(failed(table({ waiting_on_player_ids: [wren.id] }))).not.toContain('Could not change it.');
 	});
 });
+
+// While every table is muted the row's bell is that mute's, and nothing says the
+// reminders have ended: they start again when it does.
+describe('TableRow: while every table is muted', () => {
+	const EVERY = '2099-01-01T00:00:00Z';
+	const waiting = table({ waiting_on_player_ids: [ash.id], reminder_exhausted: true });
+	const row = (everyMutedUntil: string | null) => render(TableRow, { props: { table: waiting, everyMutedUntil } }).body;
+
+	it('draws a "Muted" bell in place of the ended line', () => {
+		expect(row(EVERY)).toContain('Muted: reminders for Row 6 · Seek Answers');
+		expect(row(EVERY)).not.toContain('Reminders have ended');
+		expect(row(null)).toContain('Reminders have ended');
+	});
+});

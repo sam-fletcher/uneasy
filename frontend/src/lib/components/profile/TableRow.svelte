@@ -25,14 +25,16 @@
 
   Once this table's reminders have ended, the bell gives way to a third line
   across the row's full width: the struck bell, "Reminders have ended" and
-  "Restart reminders" (owner, 2026-12-25).
+  "Restart reminders" (owner, 2026-12-25). While every table is muted no row
+  says that, and every bell reads "Muted" (lib/tableBell.ts).
 
   No join code. Who is seated is how you recognise a table, and you only need
   the code to invite someone, which you do from the table itself.
 
   Two focusable things, in reading order: open the table, then (when this
   table is waiting on you) the reminder bell, which says "Mute" or "Muted"
-  under its glyph and opens the mute sheet, or the ended line's button. A
+  under its glyph and opens a mute sheet (this table's, or the one for every
+  table while that mute runs), or the ended line's button. A
   <button> cannot sit inside an <a>, so the row is a positioned box and the two
   are siblings; the link stretches over the whole row through ::after so the
   full row stays one tap target, and the bell and the ended line sit above that
@@ -61,19 +63,29 @@
 		muteError?: string;
 		/** The last "Restart reminders" for this table failed; drawn in the same place. */
 		restartError?: string;
-		/** A reminder write for this table is out, so "Restart reminders" is off. */
+		/** A reminder write is out, so "Restart reminders" is off. */
 		pending?: boolean;
-		/** The bell was tapped: open this table's mute sheet. */
+		/** The mute on every table while it runs, else null. */
+		everyMutedUntil?: string | null;
+		/** The bell was tapped: open its mute sheet. */
 		onBell?: (table: MyTable) => void;
 		/** "Restart reminders" was tapped. */
 		onRestart?: (table: MyTable) => void;
 	}
 
-	const { table: t, muteError, restartError, pending = false, onBell, onRestart }: Props = $props();
+	const {
+		table: t,
+		muteError,
+		restartError,
+		pending = false,
+		everyMutedUntil = null,
+		onBell,
+		onRestart,
+	}: Props = $props();
 
 	const over = $derived(isOver(t));
-	const bell = $derived(tableBell(t));
-	const ended = $derived(remindersEnded(t));
+	const bell = $derived(tableBell(t, everyMutedUntil));
+	const ended = $derived(remindersEnded(t, everyMutedUntil));
 	// An error belongs to the control that raised it, and goes with it.
 	const failed = $derived(bell ? muteError : ended ? restartError : undefined);
 	const failedKey = $derived(`${bell ? 'mute' : 'restart'}:${t.game_id}`);

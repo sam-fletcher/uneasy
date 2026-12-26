@@ -15,6 +15,8 @@
 		joinTable,
 		sendKeyIsSpent,
 		changeReminders,
+		changeEveryReminders,
+		type MuteChange,
 		type ReminderChange,
 		listPasskeys,
 		deletePasskey,
@@ -26,10 +28,12 @@
 	import { groupTables, yourMoveCount } from '#lib/tableGroups.js';
 	import { setBadge } from '#lib/appBadge.js';
 	import { remindersEnded, tableBell } from '#lib/tableBell.js';
-	import { createMuteWrites, withMute } from '#lib/muteWrites.js';
-	import { mutedTitle } from '#lib/muteWords.js';
+	import { createMuteWrites, withEveryMute, withMute } from '#lib/muteWrites.js';
+	import { isMuted, mutedTitle } from '#lib/muteWords.js';
 	import { tableTitle } from '#lib/tableTitle.js';
 	import MuteSheet from '#lib/components/profile/MuteSheet.svelte';
+	import EveryMutedLine from '#lib/components/profile/EveryMutedLine.svelte';
+	import NotificationsSection from '#lib/components/profile/NotificationsSection.svelte';
 	import { joinCodeFrom } from '#lib/joinLink.js';
 	import { newRequestID } from '#lib/savedText.svelte.js';
 	import TableRow from '#lib/components/profile/TableRow.svelte';
@@ -39,10 +43,11 @@
 	import CharCounter from '#lib/components/CharCounter.svelte';
 	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
 	import FeedbackForm from '#lib/components/FeedbackForm.svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { holdInPlace } from '#lib/holdInPlace.js';
 	import { getPushState, enablePush, disablePush, onPushPermissionChange, type PushState } from '#lib/push.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
-	import PushBlockedHelp from '#lib/components/shared/PushBlockedHelp.svelte';
 
 	let me = $state<Account | null>(null);
 	let tables = $state<MyTable[]>([]);
@@ -60,8 +65,9 @@
 		| 'username'
 		| 'email'
 		| 'password'
-		| 'notifications'
 		| 'push'
+		| 'mute-every'
+		| 'mute-line'
 		| 'logout'
 		| 'create'
 		| 'join'
@@ -129,64 +135,143 @@
 	// keeps the server's most-recently-joined-first order (lib/tableGroups.ts).
 	const groups = $derived(groupTables(tables));
 
-	// ── The bell's sheet ─────────────────────────────────────────────────────
-	// One sheet for the page, over whichever table's bell was tapped
-	// (lib/muteWrites.ts has the write path).
-	let sheetGameID = $state<number | null>(null);
-	const sheetTable = $derived(tables.find((t) => t.game_id === sheetGameID) ?? null);
-	const sheetBell = $derived(sheetTable ? tableBell(sheetTable) : null);
-	// Tables with a reminder write out, whose sheet's buttons, or "Restart
-	// reminders", are off.
-	let writingGames = $state<number[]>([]);
-	const muteWrites = createMuteWrites(changeReminders, (gameIDs) => (writingGames = gameIDs));
+	// ── The mute sheet ───────────────────────────────────────────────────────
+	// One sheet for the page: over the table whose bell was tapped, or for every
+	// table (lib/muteWrites.ts has the write path).
+
+	// The mute on every table, as the last read or answer had it.
+	let everyUntil = $state<string | null>(null);
+	/** The same while it runs, else null. */
+	const mutedUntil = $derived(isMuted(everyUntil, Date.now()) ? everyUntil : null);
+
+	// `every` says which mute the sheet is for; `gameID` whose bell opened it,
+	// null when it was opened from the Notifications section.
+	let sheet = $state<{ every: boolean; gameID: number | null } | null>(null);
+	const sheetTable = $derived(sheet && !sheet.every ? (tables.find((t) => t.game_id === sheet?.gameID) ?? null) : null);
+	// The table's own mute: its sheet is not offered while every table is muted.
+	const sheetOwnMute = $derived(
+		sheetTable && isMuted(sheetTable.reminder_muted_until, Date.now()) ? sheetTable.reminder_muted_until : null,
+	);
+	const sheetMute = $derived(sheet?.every ? mutedUntil : sheetOwnMute);
+	/** Where a failed change in the open sheet belongs once it is shut: by the control that opened it. */
+	const sheetKey = $derived<ActionKey | null>(
+		sheet === null ? null : sheet.gameID === null ? 'mute-every' : muteKey(sheet.gameID),
+	);
+	// A reminder write is out: no other starts, so the buttons that would start one are off.
+	let writing = $state(false);
+	const muteWrites = createMuteWrites(changeReminders, changeEveryReminders, (out) => (writing = out));
 
 	// The small print (DECISIONS, "Quieter reminders"; the 30 days are
 	// Notifications, "Dead tables").
-	const MUTE_NOTES = [
-		'When it ends, your reminders start again. Making your move ends it early.',
-		'A table with no moves or chat for 30 days is archived.',
+	const DEAD_TABLES_NOTE = 'A table with no moves or chat for 30 days is archived.';
+	const MUTE_NOTES = ['When it ends, your reminders start again. Making your move ends it early.', DEAD_TABLES_NOTE];
+	const EVERY_NOTES = [
+		'When it ends, your reminders start again. Making a move at any table ends it early.',
+		DEAD_TABLES_NOTE,
 	];
 
-	// "Restart reminders" is switched off while it is out and gone once it has worked, which
-	// would drop a player who was on it to the top of the page. They are put on the bell that
-	// takes its place, unless they have gone elsewhere since.
+	// A control that is switched off while its write is out, and may be gone once it has worked,
+	// would drop a player who was on it to the top of the page. Call before the write. What it
+	// returns puts them on `next`, unless they have gone elsewhere since. After a tap this draws
+	// no ring: the browser draws one only for someone using the keyboard.
+	function holdFocus(control: string, next: string) {
+		const held = document.activeElement?.closest(`[data-action="${control}"]`) != null;
+		return async () => {
+			if (!held) return;
+			await tick();
+			if (document.activeElement && document.activeElement !== document.body) return;
+			document.querySelector<HTMLElement>(next)?.focus({ preventScroll: true });
+		};
+	}
+
 	async function restartReminders(gameID: number) {
-		const held = document.activeElement?.getAttribute('data-action') === restartKey(gameID);
+		const putBack = holdFocus(restartKey(gameID), `[data-action="${muteKey(gameID)}"] .bell`);
 		await writeReminders(gameID, { restart: true });
-		if (!held) return;
-		await tick();
-		if (document.activeElement && document.activeElement !== document.body) return;
-		document.querySelector<HTMLElement>(`[data-action="${muteKey(gameID)}"] .bell`)?.focus({ preventScroll: true });
+		await putBack();
+	}
+
+	// The line goes once the mute has ended: its place is taken by the heading under it.
+	async function unmuteFromLine() {
+		const putBack = holdFocus('mute-line', '[data-action="mute-line"] button, #tables-heading, #join-heading');
+		await writeEveryReminders({ unmute: true }, 'mute-line');
+		await putBack();
 	}
 
 	// Shutting the sheet drops its error, as cancelling a form does.
 	function closeMuteSheet() {
-		if (sheetGameID !== null) clearAction(muteKey(sheetGameID));
-		sheetGameID = null;
+		if (sheetKey !== null) clearAction(sheetKey);
+		sheet = null;
 	}
+
+	// A sheet a bell opened goes once that bell would open the other one.
+	function shutStaleSheet() {
+		if (sheet && sheet.gameID !== null && sheet.every !== (mutedUntil !== null)) sheet = null;
+	}
+
+	// The controls showing a failed change to the mute on every table. A later success ends them all.
+	const everyFailed = new SvelteSet<ActionKey>();
 
 	async function writeReminders(gameID: number, change: ReminderChange) {
 		const key = 'restart' in change ? restartKey(gameID) : muteKey(gameID);
 		clearAction(key);
+		everyFailed.delete(key);
 		try {
 			const answer = await muteWrites.write(gameID, change);
 			if (!answer) return;
 			const answered = (t: MyTable) => (t.game_id === gameID ? withMute(t, answer.until) : t);
 			tables = tables.map(answered);
 			// The snapshot too, or coming back to this page paints the row as it was.
-			if (me) patchProfileSnapshot(me.id, (stored) => stored.map(answered));
-			if (sheetGameID === gameID) sheetGameID = null;
+			if (me) patchProfileSnapshot(me.id, (stored) => ({ ...stored, tables: stored.tables.map(answered) }));
+			if (sheet?.gameID === gameID) sheet = null;
 		} catch (e) {
 			// A mute's shows in the sheet while it is open, else, like a restart's, on the table's row.
 			failAction(key, e instanceof Error ? e.message : 'Could not change reminders for that table.');
 		}
 	}
 
+	/** Mutes every table, or ends that mute. `key` is the control that asked. */
+	async function writeEveryReminders(change: MuteChange, key: ActionKey) {
+		clearAction(key);
+		try {
+			const answer = await muteWrites.writeEvery(change);
+			if (!answer) return;
+			// The line above "Your tables" may come or go, and on an iPhone the page would jump by its
+			// height as the sheet shuts. The control the player used stays put. Unmute on the line
+			// itself is the exception: the line goes and the page closes up.
+			const settle =
+				key === 'mute-line' ? null : holdInPlace(`[data-action="${key}"] ${key === 'mute-every' ? 'button' : '.bell'}`);
+			everyUntil = answer.until;
+			tables = tables.map(withEveryMute);
+			if (me) {
+				patchProfileSnapshot(me.id, (stored) => ({
+					...stored,
+					muted_until: answer.until,
+					tables: stored.tables.map(withEveryMute),
+				}));
+			}
+			for (const failed of everyFailed) clearAction(failed);
+			everyFailed.clear();
+			if (sheet?.every) sheet = null;
+			shutStaleSheet();
+			if (settle) {
+				await tick();
+				settle();
+			}
+		} catch (e) {
+			failAction(key, e instanceof Error ? e.message : 'Could not change your reminders.');
+			everyFailed.add(key);
+		}
+	}
+
+	function pickInSheet(change: MuteChange) {
+		if (!sheet || !sheetKey) return;
+		if (sheet.every) void writeEveryReminders(change, sheetKey);
+		else if (sheet.gameID !== null) void writeReminders(sheet.gameID, change);
+	}
+
 	// ── Notifications ────────────────────────────────────────────────────────
-	// The account's one switch. It reads `!== false` below: a profile snapshot
-	// cached by an older build has no notifications_on, and on is the default.
-	let notificationsSaving = $state(false);
-	let pushState = $state<PushState>('off');
+	/** Null until this browser has been read, so the section claims nothing before then. */
+	let pushState = $state<PushState | null>(null);
 	let pushBusy = $state(false);
 
 	// Reject if a fetch hangs (e.g. a wedged dev server) so the page can show a
@@ -214,17 +299,21 @@
 	}
 
 	/** Takes a read of the tables, sent at `sent` (lib/muteWrites.ts). */
-	function showTables(read: MyTable[], sent: number) {
-		tables = muteWrites.settle(read, sent);
+	function showTables(read: { tables: MyTable[]; muted_until: string | null }, sent: number) {
+		const settled = muteWrites.settle(read, sent);
+		tables = settled.tables;
+		everyUntil = settled.muted_until;
 		// A reminder error and the sheet belong to a control: once a table has lost it (the bell,
 		// or the line that stands in for it when the reminders have ended), so have they. A sheet
 		// left chosen would open by itself when the bell came back.
 		for (const t of tables) {
-			if (!remindersEnded(t)) clearAction(restartKey(t.game_id));
-			if (tableBell(t)) continue;
+			if (!remindersEnded(t, mutedUntil)) clearAction(restartKey(t.game_id));
+			if (tableBell(t, mutedUntil)) continue;
 			clearAction(muteKey(t.game_id));
-			if (sheetGameID === t.game_id) sheetGameID = null;
+			if (sheet?.gameID === t.game_id) sheet = null;
 		}
+		if (!mutedUntil) clearAction('mute-line');
+		shutStaleSheet();
 	}
 
 	async function load() {
@@ -236,6 +325,7 @@
 		if (cached && !me) {
 			applyAccount(cached.account);
 			tables = cached.tables;
+			everyUntil = cached.muted_until;
 			loading = false;
 		} else {
 			loading = true;
@@ -263,17 +353,13 @@
 			applyAccount(acct);
 			const res = await tablesPromise;
 			if (!res) throw new Error('Could not load your tables.');
-			showTables(res.tables, sent);
-			writeProfileSnapshot({ account: acct, tables });
+			showTables(res, sent);
+			writeProfileSnapshot({ account: acct, tables, muted_until: everyUntil });
 			loadError = '';
 			// Only from the fetched list: the cached one painted above may be old.
 			void setBadge(yourMoveCount(res.tables));
-			// A failed read keeps the row's current state; without the catch it is an unhandled rejection.
-			void getPushState()
-				.then((s) => {
-					pushState = s;
-				})
-				.catch(() => {}); // the notification row fills in when this lands
+			// The Notifications section fills in when this lands.
+			readPushState();
 		} catch (e) {
 			loadError = e instanceof Error ? e.message : 'Could not load profile.';
 		} finally {
@@ -395,7 +481,7 @@
 		try {
 			const sent = muteWrites.readSent();
 			const res = await withTimeout(listMyTables());
-			showTables(res.tables, sent);
+			showTables(res, sent);
 			// This read worked, so the load's error is over. It may have been about the account
 			// rather than the tables (a cached page, the account read fails, then this one comes):
 			// that clears too.
@@ -416,35 +502,48 @@
 	// after they've allowed us. permissions.query's change event covers the
 	// same-tab case (Chrome's settings bubble doesn't blur the page), and
 	// Safari, which rejects that query, is covered by the visibility path.
-	function refreshPushState() {
-		// Not mid-toggle: the permission prompt blurs the page, so this fires
-		// *during* enablePush. That read would see granted-but-not-yet-
-		// subscribed ('off') and could land after togglePush's own 'on'.
+	// Device changes so far. A read sent before one of them is out of date when it answers.
+	let deviceChanges = 0;
+
+	// The page's own reads (a failed change makes its own, in deviceFailed): none is sent while a
+	// change to the device is out (the permission prompt blurs the page, and that read would see
+	// granted but not yet subscribed), and an answer sent before a later change is dropped.
+	function readPushState() {
 		if (pushBusy) return;
-		void getPushState()
+		const sent = deviceChanges;
+		const read = getPushState();
+		void read
 			.then((s) => {
-				pushState = s;
+				if (sent === deviceChanges) pushState = s;
 			})
 			.catch(() => {});
+		// A read that fails, or has not answered in a few seconds (a service worker that never
+		// becomes ready), keeps what was last read. With nothing read yet that is "off", which
+		// offers the button: a section that stayed blank would leave no way to try.
+		void withTimeout(read, 4000).catch(() => {
+			pushState ??= 'off';
+		});
 	}
 
 	onMount(() => {
 		// `load()` is the initial fetch; count it so returning to a
 		// just-opened page doesn't immediately refetch.
 		lastRefreshAt = Date.now();
+		// Read at once, not only when the tables are in: the section stays blank until this lands.
+		readPushState();
 		const onVisibility = () => {
 			if (document.visibilityState === 'visible') {
 				void refreshTables();
-				refreshPushState();
+				readPushState();
 			}
 		};
 		const onFocus = () => {
 			void refreshTables();
-			refreshPushState();
+			readPushState();
 		};
 		document.addEventListener('visibilitychange', onVisibility);
 		window.addEventListener('focus', onFocus);
-		const unsubscribePermission = onPushPermissionChange(refreshPushState);
+		const unsubscribePermission = onPushPermissionChange(readPushState);
 		return () => {
 			document.removeEventListener('visibilitychange', onVisibility);
 			window.removeEventListener('focus', onFocus);
@@ -487,38 +586,57 @@
 			failAction('password', e instanceof Error ? e.message : 'Could not update password.');
 		}
 	}
-	async function toggleNotifications() {
-		if (!me) return;
-		clearAction('notifications');
-		notice = '';
-		notificationsSaving = true;
-		try {
-			me = { ...me, ...(await updateMe({ notifications_on: me.notifications_on === false })) };
-		} catch (e) {
-			failAction('notifications', e instanceof Error ? e.message : 'Could not update notifications.');
-		} finally {
-			notificationsSaving = false;
-		}
-	}
-
-	async function togglePush() {
+	// Turning a device on or off. Saving the device also turns the account's
+	// notifications on, for an account that once switched them off.
+	async function turnOn() {
 		if (!me) return;
 		clearAction('push');
+		const putBack = holdFocus('push', '[data-action="push"]');
+		deviceChanges++;
 		pushBusy = true;
 		try {
-			pushState = pushState === 'on' ? await disablePush() : await enablePush(me.vapid_public_key);
+			// enablePush itself, never a toggle: a browser that is already subscribed,
+			// on an account that is off, must be saved again, not unsubscribed.
+			pushState = await enablePush(me.vapid_public_key);
+			if (pushState === 'on') {
+				me = { ...me, notifications_on: true };
+				patchProfileSnapshot(me.id, (stored) => ({
+					...stored,
+					account: { ...stored.account, notifications_on: true },
+				}));
+			}
 		} catch (e) {
-			failAction('push', e instanceof Error ? e.message : 'Could not update push notifications.');
-			// disablePush unsubscribes the browser *before* telling the server,
-			// so a failed DELETE leaves the toggle claiming "on" when this
-			// device is already off. Re-read the real state so the control
-			// isn't lying while the error explains what didn't happen. (The
-			// orphaned server row self-heals: the sender prunes on 404/410 —
-			// handler/push_notifications.go:247.)
-			pushState = await getPushState().catch(() => pushState);
+			await deviceFailed(e);
 		} finally {
 			pushBusy = false;
 		}
+		await putBack();
+	}
+
+	async function turnOff() {
+		clearAction('push');
+		const putBack = holdFocus('push', '[data-action="push"]');
+		deviceChanges++;
+		pushBusy = true;
+		try {
+			pushState = await disablePush();
+		} catch (e) {
+			await deviceFailed(e);
+		} finally {
+			pushBusy = false;
+		}
+		await putBack();
+	}
+
+	async function deviceFailed(e: unknown) {
+		failAction('push', e instanceof Error ? e.message : 'Could not update push notifications.');
+		// disablePush unsubscribes the browser *before* telling the server,
+		// so a failed DELETE leaves the section claiming "On" when this
+		// device is already off. Re-read the real state so the control
+		// isn't lying while the error explains what didn't happen. (The
+		// orphaned server row self-heals: the sender prunes on 404/410 —
+		// handler/push_notifications.go.)
+		pushState = await getPushState().catch(() => pushState);
 	}
 
 	async function doLogout() {
@@ -584,9 +702,18 @@
 		{#if loadError}<ErrorText message={loadError} />{/if}
 		{#if notice}<Notice tone="success" live>{notice}</Notice>{/if}
 
+		{#if mutedUntil}
+			<EveryMutedLine
+				until={mutedUntil}
+				pending={writing}
+				error={actionErrors['mute-line']}
+				onUnmute={() => void unmuteFromLine()}
+			/>
+		{/if}
+
 		{#if tables.length > 0}
 			<section class="section" aria-labelledby="tables-heading">
-				<h2 id="tables-heading">Your tables</h2>
+				<h2 id="tables-heading" tabindex="-1">Your tables</h2>
 				<!-- Keyed, so a refetch leaves an opened Archived group open. -->
 				{#each groups as group (group.key)}
 					{#if group.key === 'archived'}
@@ -597,10 +724,12 @@
 							{#each group.tables as t (t.game_id)}
 								<TableRow
 									table={t}
-									muteError={sheetGameID === t.game_id ? undefined : actionErrors[muteKey(t.game_id)]}
+									muteError={sheetKey === muteKey(t.game_id) ? undefined : actionErrors[muteKey(t.game_id)]}
 									restartError={actionErrors[restartKey(t.game_id)]}
-									pending={writingGames.includes(t.game_id)}
-									onBell={(table) => (sheetGameID = table.game_id)}
+									pending={writing}
+									everyMutedUntil={mutedUntil}
+									onBell={(table) =>
+										(sheet = { every: tableBell(table, mutedUntil)?.everyTable === true, gameID: table.game_id })}
 									onRestart={(table) => void restartReminders(table.game_id)}
 								/>
 							{/each}
@@ -611,7 +740,7 @@
 		{/if}
 
 		<section class="section">
-			<h2>Join a table</h2>
+			<h2 id="join-heading" tabindex="-1">Join a table</h2>
 			<p class="hint">Have a code or an invite link? Enter it to take a seat.</p>
 			{#if actionErrors.join}<div data-error="join"><ErrorText message={actionErrors.join} /></div>{/if}
 			<div class="join">
@@ -643,56 +772,18 @@
 
 		<section class="section">
 			<h2 id="notifications">Notifications</h2>
-			<!-- The schedule in a sentence: handler/reminder_ladder.go (owner, 2026-12-12). -->
-			<p class="hint">
-				If a table is waiting on you, we'll remind you after an hour, then less often over a week, never between 11pm
-				and 8am your time.
-			</p>
-			<div class="row push-row">
-				<span class="label">Your account</span>
-				{#if actionErrors.notifications}<div class="row-error" data-error="notifications">
-						<ErrorText message={actionErrors.notifications} />
-					</div>{/if}
-				<span>Notifications: {me.notifications_on === false ? 'Off' : 'On'}</span>
-				<button
-					class="action-btn secondary"
-					aria-label={me.notifications_on === false ? 'Turn on notifications' : 'Turn off notifications'}
-					data-action="notifications"
-					onclick={toggleNotifications}
-					disabled={notificationsSaving}
-				>
-					{notificationsSaving ? '…' : me.notifications_on === false ? 'Turn on' : 'Turn off'}
-				</button>
-			</div>
-			<div class="row push-row">
-				<span class="label">This device</span>
-				{#if actionErrors.push}<div class="row-error" data-error="push">
-						<ErrorText message={actionErrors.push} />
-					</div>{/if}
-				{#if me.vapid_public_key === '' && pushState !== 'unsupported' && pushState !== 'ios-needs-install'}
-					<span class="muted-text small">Push isn't configured on this server yet.</span>
-				{:else if pushState === 'unsupported'}
-					<span class="muted-text small">Push notifications aren't supported in this browser.</span>
-				{:else if pushState === 'ios-needs-install'}
-					<span class="muted-text small">
-						Add Uneasy to your Home Screen (Share → Add to Home Screen) to enable push on iPhone/iPad.
-					</span>
-				{:else if pushState === 'denied'}
-					<div class="push-blocked-row">
-						<PushBlockedHelp
-							lead="Blocked by your browser. We can't ask again from here — this switch only exists in your browser's own settings:"
-						/>
-					</div>
-				{:else}
-					<span>Push notifications: {pushState === 'on' ? 'On' : 'Off'}</span>
-					<button class="action-btn secondary" data-action="push" onclick={togglePush} disabled={pushBusy}>
-						{pushBusy ? '…' : pushState === 'on' ? 'Turn off' : 'Turn on'}
-					</button>
-				{/if}
-			</div>
-			<p class="hint push-hint">
-				Reminders apply to your whole account; push must be turned on separately on each device you want them on.
-			</p>
+			<NotificationsSection
+				{pushState}
+				serverCanPush={me.vapid_public_key !== ''}
+				accountOn={me.notifications_on !== false}
+				{mutedUntil}
+				deviceBusy={pushBusy}
+				deviceError={actionErrors.push}
+				muteError={sheetKey === 'mute-every' ? undefined : actionErrors['mute-every']}
+				onMute={() => (sheet = { every: true, gameID: null })}
+				onTurnOn={() => void turnOn()}
+				onTurnOff={() => void turnOff()}
+			/>
 		</section>
 
 		<section class="section">
@@ -860,18 +951,20 @@
 	</div>
 
 	<MuteSheet
-		open={sheetBell !== null}
+		open={sheet !== null && (sheet.every || sheetTable !== null)}
 		onClose={closeMuteSheet}
-		title={sheetBell?.word === 'Muted' && sheetTable?.reminder_muted_until
-			? mutedTitle(sheetTable.reminder_muted_until)
-			: 'Mute reminders'}
-		sentence={sheetTable ? `${tableTitle(sheetTable)}. It stays your move, and pings still reach you.` : ''}
-		notes={MUTE_NOTES}
-		muted={sheetBell?.word === 'Muted'}
-		pending={sheetGameID !== null && writingGames.includes(sheetGameID)}
-		error={sheetGameID !== null ? actionErrors[muteKey(sheetGameID)] : undefined}
-		onPick={(days) => sheetGameID !== null && void writeReminders(sheetGameID, { days })}
-		onUnmute={() => sheetGameID !== null && void writeReminders(sheetGameID, { unmute: true })}
+		title={sheetMute ? mutedTitle(sheetMute) : 'Mute reminders'}
+		sentence={sheet?.every
+			? 'At every table. It stays your move where it is, and pings still reach you.'
+			: sheetTable
+				? `${tableTitle(sheetTable)}. It stays your move, and pings still reach you.`
+				: ''}
+		notes={sheet?.every ? EVERY_NOTES : MUTE_NOTES}
+		muted={sheetMute !== null}
+		pending={writing}
+		error={sheetKey ? actionErrors[sheetKey] : undefined}
+		onPick={(days) => pickInSheet({ days })}
+		onUnmute={() => pickInSheet({ unmute: true })}
 	/>
 
 	<RetinueSheet open={feedbackOpen} onClose={() => (feedbackOpen = false)}>
@@ -985,7 +1078,7 @@
 		padding-top: var(--space-2);
 	}
 
-	/* ── Notifications and Account: label, value, control, a line between ─── */
+	/* ── Account: label, value, control, a line between ─────────────────── */
 	.row {
 		display: flex;
 		align-items: center;
@@ -1042,21 +1135,6 @@
 		flex: 1;
 		min-width: 0;
 	}
-	.push-row {
-		border-bottom: none;
-	}
-	/* The blocked case is a paragraph plus a numbered list, not a value that can
-	   sit inline next to its label like the other rows' controls. */
-	.push-blocked-row {
-		flex: 1 1 100%;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-	.push-hint {
-		margin-top: calc(-1 * var(--space-1));
-	}
-
 	/* Renders in place of .profile, so it carries the same gutter: main.flush no
 	   longer supplies one. */
 	.load-error {

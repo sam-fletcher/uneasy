@@ -1133,8 +1133,12 @@ func (q *Queries) UpsertPendingNotification(ctx context.Context, arg UpsertPendi
 
 const upsertPushSubscription = `-- name: UpsertPushSubscription :one
 
+WITH switched_on AS (
+  UPDATE accounts SET notifications_on = true, updated_at = now()
+  WHERE id = $1::BIGINT AND NOT notifications_on
+)
 INSERT INTO push_subscriptions (account_id, endpoint, p256dh, auth)
-VALUES ($1, $2, $3, $4)
+VALUES ($1::BIGINT, $2, $3, $4)
 ON CONFLICT (endpoint) DO UPDATE SET
   account_id = EXCLUDED.account_id,
   p256dh = EXCLUDED.p256dh,
@@ -1154,6 +1158,11 @@ type UpsertPushSubscriptionParams struct {
 // opted push into) and pending_notifications (one row per (player, game)
 // currently named by ComputeWaitState — the reconciler's per-waitee timer;
 // see handler/push_notifications.go).
+// Saves a device, and turns the account's notifications on in the same
+// statement: turning a device on is the only way to turn them on (DECISIONS,
+// "Quieter reminders"). An account that was switched off keeps the switch off
+// until then. The account row is locked only when it was off, so the usual
+// save waits on no one. A data-modifying WITH runs even though nothing reads it.
 func (q *Queries) UpsertPushSubscription(ctx context.Context, arg UpsertPushSubscriptionParams) (PushSubscription, error) {
 	row := q.db.QueryRow(ctx, upsertPushSubscription,
 		arg.AccountID,

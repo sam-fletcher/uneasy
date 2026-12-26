@@ -741,7 +741,7 @@
 	<Section
 		id="buttons"
 		title="Buttons"
-		blurb="Five looks, and every square button is one of them. Filled is the step's next move; an outline is anything else you can press. Main is the one deep-gold fill. Secondary is a deep-gold outline. Done (but you can still change it) is a green outline. Greyed out can't be pressed yet. Submitted is done for good. Always at least 44px tall."
+		blurb="Six looks, and every square button is one of them. Filled is the step's next move; an outline is anything else you can press. Main is the one deep-gold fill. Secondary is a deep-gold outline. Done (but you can still change it) is a green outline. Greyed out can't be pressed yet. Submitted is done for good. Quiet (underlined words, no box) is only for an action the app advises against. Always at least 44px tall."
 	>
 		<div class="specimens compact">
 			<Cell label="1 · main · .action-btn.primary: the step's one filled button">
@@ -760,6 +760,14 @@
 				<button class="action-btn submitted" disabled aria-disabled="true">
 					<ToneMark tone="success" /> Submitted
 				</button>
+			</Cell>
+			<Cell
+				label="6 · quiet · .action-btn.quiet: secondary-grey underlined words, no box, only for an action the app advises against"
+			>
+				<button class="action-btn quiet">Turn off both on this device</button>
+			</Cell>
+			<Cell label="greyed out · quiet: faint words, still no box">
+				<button class="action-btn quiet" disabled>Turn off both on this device</button>
 			</Cell>
 			<Cell
 				label="the secondary beside a field and an option card: they keep the raised fill and grey border, so only the button is gold"

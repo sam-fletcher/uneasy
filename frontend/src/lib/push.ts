@@ -187,6 +187,11 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
 	}
 }
 
+// The endpoint of a subscription the server never took and the browser would not give up. The
+// browser holds it but nothing can be sent to it, so this page reads the device as off, and no
+// screen says a push can arrive. A reload forgets it.
+let unsaved: string | null = null;
+
 async function getExistingSubscription(): Promise<PushSubscription | null> {
 	if (!isPushApiSupported()) return null;
 	const registration = await navigator.serviceWorker.ready.catch(() => null);
@@ -202,7 +207,7 @@ export async function getPushState(): Promise<PushState> {
 		isStandalone: isStandalonePWA(),
 		apiSupported,
 		permission: apiSupported ? Notification.permission : 'default',
-		subscribed: sub !== null,
+		subscribed: sub !== null && sub.endpoint !== unsaved,
 	});
 }
 
@@ -222,14 +227,25 @@ export async function enablePush(vapidPublicKey: string): Promise<PushState> {
 	if (permission !== 'granted') return getPushState();
 
 	const registration = await navigator.serviceWorker.ready;
-	let sub = await registration.pushManager.getSubscription();
-	if (!sub) {
-		sub = await registration.pushManager.subscribe({
+	const existing = await registration.pushManager.getSubscription();
+	const sub =
+		existing ??
+		(await registration.pushManager.subscribe({
 			userVisibleOnly: true,
 			applicationServerKey: urlBase64ToUint8Array(vapidPublicKey) as BufferSource,
-		});
+		}));
+	try {
+		await createPushSubscription(sub.toJSON());
+	} catch (e) {
+		// The browser and the server have to agree, or the device reads "On" with nowhere to send,
+		// after a reload too. Only a subscription made here: the server may hold an older one.
+		if (!existing) {
+			const gone = await sub.unsubscribe().catch(() => false);
+			if (!gone) unsaved = sub.endpoint;
+		}
+		throw e;
 	}
-	await createPushSubscription(sub.toJSON());
+	unsaved = null;
 	return getPushState();
 }
 
