@@ -310,7 +310,7 @@ type ListPlayerActivityByGameRow struct {
 // first_waiting_at come from pending_notifications, whose rows exist ONLY for players ComputeWaitState
 // currently names AND whose account has notifications on
 // (handler/push_notifications.go) — so a NULL here is not "no reminder ever",
-// it's "no reminder pending right now". The caller pairs them with the switch
+// it's "no reminder pending right now". The caller pairs them with notifications_on
 // and device columns to say which of those it is. A step that has reached the
 // ladder's last means no more will come, though the row survives with a due_at
 // in the past.

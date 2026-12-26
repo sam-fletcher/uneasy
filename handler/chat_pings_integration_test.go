@@ -21,6 +21,7 @@ import (
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 	"github.com/coder/websocket"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -591,11 +592,13 @@ func subscribeDevice(t *testing.T, q *dbgen.Queries, accountID int64, endpoint s
 	require.NoError(t, err)
 }
 
-func setNotifications(t *testing.T, q *dbgen.Queries, accountID int64, on bool) {
+// setNotifications sets the account-wide flag directly. No screen turns it off
+// any more: it is off only for an account that switched it off before, until it
+// turns a device on.
+func setNotifications(t *testing.T, pool *pgxpool.Pool, accountID int64, on bool) {
 	t.Helper()
-	_, err := q.UpdateAccountNotifications(context.Background(), dbgen.UpdateAccountNotificationsParams{
-		ID: accountID, NotificationsOn: on,
-	})
+	_, err := pool.Exec(context.Background(),
+		`UPDATE accounts SET notifications_on = $2 WHERE id = $1`, accountID, on)
 	require.NoError(t, err)
 }
 
@@ -789,14 +792,14 @@ func TestPingTick_ASameTickWaitAndPingShareOnePush(t *testing.T) {
 func TestPingTick_NotificationsOffSendsNothingAndLosesNothing(t *testing.T) {
 	ps := newPingScene(t, 2)
 	sent := ps.pingTick(t, 1)
-	setNotifications(t, ps.q, ps.tg.Players[1].AccountID, false)
+	setNotifications(t, ps.pool, ps.tg.Players[1].AccountID, false)
 	_, out := ps.say(0, map[string]any{"body": tokP(ps.pid(1))})
 	ps.age(t, idOf(out))
 	ps.tick(t)
 	assert.Empty(t, sent.all())
 	assert.False(t, ps.announced(t, idOf(out), ps.pid(1)))
 
-	setNotifications(t, ps.q, ps.tg.Players[1].AccountID, true)
+	setNotifications(t, ps.pool, ps.tg.Players[1].AccountID, true)
 	ps.tick(t)
 	assert.Len(t, sent.all(), 1, "switching reminders back on delivers what was pending")
 }

@@ -45,14 +45,6 @@ UPDATE accounts SET password_hash = sqlc.arg(password_hash)::text, updated_at = 
 WHERE id = $1
 RETURNING *;
 
--- name: UpdateAccountNotifications :one
--- Turns turn reminders and pings on or off (the reminder ladder, migration 080).
-UPDATE accounts
-SET notifications_on = sqlc.arg(notifications_on)::boolean,
-    updated_at = now()
-WHERE id = $1
-RETURNING *;
-
 -- name: UpdateAccountTimeZone :exec
 -- The browser's IANA zone, for quiet hours. Callers write only when it differs.
 UPDATE accounts SET time_zone = sqlc.arg(time_zone)::text, updated_at = now()

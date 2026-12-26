@@ -63,14 +63,14 @@ func TestReconcileWaitees_OffInsertsNothing_ThenEnablingMidWaitInserts(t *testin
 	tg := newTestGame(t, q, 2)
 	waitee := tg.Players[0] // scene_setting focus player, per seedBase
 
-	setNotifications(t, q, waitee.AccountID, false)
+	setNotifications(t, pool, waitee.AccountID, false)
 
 	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID, time.Now()))
 	rows, err := q.ListPendingNotificationsByGame(ctx, tg.Game.ID)
 	require.NoError(t, err)
 	assert.Empty(t, rows, "off → no timer, even though this player is the named waitee")
 
-	setNotifications(t, q, waitee.AccountID, true)
+	setNotifications(t, pool, waitee.AccountID, true)
 
 	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID, time.Now()))
 	rows, err = q.ListPendingNotificationsByGame(ctx, tg.Game.ID)
@@ -269,7 +269,7 @@ func TestSendDueNotifications_SwitchedOffClearsAndSendsNothing(t *testing.T) {
 		`UPDATE pending_notifications SET due_at = now() - interval '1 minute' WHERE player_id = $1`, waitee.ID)
 	require.NoError(t, execErr)
 
-	setNotifications(t, q, waitee.AccountID, false)
+	setNotifications(t, pool, waitee.AccountID, false)
 
 	sendDueNotifications(ctx, store, slog.Default(), noUse, time.Now())
 

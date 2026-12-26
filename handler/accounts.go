@@ -122,8 +122,8 @@ func GetMe() http.HandlerFunc {
 
 // UpdateMe handles PATCH /api/accounts/me.
 //
-// Body fields are all optional: {"username": ..., "email": ..., "password": ...,
-// "notifications_on": ...}. Omitting notifications_on leaves the switch alone.
+// Body fields are all optional: {"username": ..., "email": ..., "password": ...}.
+// A body that sends notifications_on is refused (see below).
 func UpdateMe(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acct, ok := requireAccount(w, r)
@@ -138,13 +138,22 @@ func UpdateMe(s *db.Store) http.HandlerFunc {
 		}
 
 		var body struct {
-			Username        *string `json:"username"`
-			Email           *string `json:"email"`
-			Password        *string `json:"password"`
-			NotificationsOn *bool   `json:"notifications_on"`
+			Username *string `json:"username"`
+			Email    *string `json:"email"`
+			Password *string `json:"password"`
+			// The account-wide switch is gone: saving a device turns notifications
+			// on (CreatePushSubscription). A tab left open from before still
+			// sends this, and Unmarshal ignores a field it doesn't know, so
+			// without this it would be told its switch had worked.
+			NotificationsOn json.RawMessage `json:"notifications_on"`
 		}
 		if err := json.Unmarshal(bodyBytes, &body); err != nil {
 			respondErr(w, http.StatusBadRequest, "invalid JSON")
+			return
+		}
+
+		if body.NotificationsOn != nil {
+			respondErr(w, http.StatusBadRequest, "Notifications are on or off per device now. Reload the page.")
 			return
 		}
 
@@ -182,7 +191,7 @@ func UpdateMe(s *db.Store) http.HandlerFunc {
 			newPasswordHash = hash
 		}
 		err = s.InTx(ctx, func(q *dbgen.Queries) error {
-			return updateAccountFields(ctx, q, acct, newUsername, newEmail, newPasswordHash, body.NotificationsOn)
+			return updateAccountFields(ctx, q, acct, newUsername, newEmail, newPasswordHash)
 		})
 		if err != nil {
 			respondHTTPErr(w, r, err)
@@ -505,7 +514,7 @@ func accountResponse(a *dbgen.Account) map[string]any {
 // updateAccountFields applies the given account field updates within a
 // transaction. A nil field is left untouched.
 func updateAccountFields(ctx context.Context, q *dbgen.Queries, acct *appMiddleware.Account,
-	newUsername, newEmail *string, newPasswordHash *string, notificationsOn *bool,
+	newUsername, newEmail *string, newPasswordHash *string,
 ) error {
 	if newUsername != nil {
 		if existing, err := q.GetAccountByUsername(ctx, *newUsername); err == nil && existing.ID != acct.ID {
@@ -544,14 +553,6 @@ func updateAccountFields(ctx context.Context, q *dbgen.Queries, acct *appMiddlew
 			PasswordHash: *newPasswordHash,
 		}); err != nil {
 			return failedErr(ctx, "could not update password", err)
-		}
-	}
-	if notificationsOn != nil {
-		if _, err := q.UpdateAccountNotifications(ctx, dbgen.UpdateAccountNotificationsParams{
-			ID:              acct.ID,
-			NotificationsOn: *notificationsOn,
-		}); err != nil {
-			return failedErr(ctx, "could not update notifications", err)
 		}
 	}
 	return nil

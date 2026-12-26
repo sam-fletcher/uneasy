@@ -151,7 +151,7 @@ func TestPingAge_TurnedBackOnAfterWeeksAwayIsNotPushedOldPings(t *testing.T) {
 	ps := newPingScene(t, 2)
 	sent := ps.pingTick(t, 1)
 	accountID := ps.tg.Players[1].AccountID
-	setNotifications(t, ps.q, accountID, false)
+	setNotifications(t, ps.pool, accountID, false)
 	_, out := ps.say(0, map[string]any{"body": tokP(ps.pid(1))})
 	id := idOf(out)
 	ps.setMentionAge(t, id, tickSlot().Add(-21*24*time.Hour))
@@ -160,7 +160,7 @@ func TestPingAge_TurnedBackOnAfterWeeksAwayIsNotPushedOldPings(t *testing.T) {
 	assert.Empty(t, sent.all())
 	assert.False(t, ps.announced(t, id, ps.pid(1)), "switched off: not listed, so untouched")
 
-	setNotifications(t, ps.q, accountID, true)
+	setNotifications(t, ps.pool, accountID, true)
 	slot := tickSlot()
 	ps.tickAt(t, slot)
 

@@ -5,8 +5,17 @@
 -- see handler/push_notifications.go).
 
 -- name: UpsertPushSubscription :one
+-- Saves a device, and turns the account's notifications on in the same
+-- statement: turning a device on is the only way to turn them on (DECISIONS,
+-- "Quieter reminders"). An account that was switched off keeps the switch off
+-- until then. The account row is locked only when it was off, so the usual
+-- save waits on no one. A data-modifying WITH runs even though nothing reads it.
+WITH switched_on AS (
+  UPDATE accounts SET notifications_on = true, updated_at = now()
+  WHERE id = sqlc.arg(account_id)::BIGINT AND NOT notifications_on
+)
 INSERT INTO push_subscriptions (account_id, endpoint, p256dh, auth)
-VALUES ($1, $2, $3, $4)
+VALUES (sqlc.arg(account_id)::BIGINT, sqlc.arg(endpoint), sqlc.arg(p256dh), sqlc.arg(auth))
 ON CONFLICT (endpoint) DO UPDATE SET
   account_id = EXCLUDED.account_id,
   p256dh = EXCLUDED.p256dh,

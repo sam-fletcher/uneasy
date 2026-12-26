@@ -199,7 +199,7 @@ func TestGetGameState_ServesPlayerActivity(t *testing.T) {
 
 	require.Equal(t, http.StatusNoContent, h.ping(0).Code)
 
-	setNotifications(t, h.q, other.AccountID, false)
+	setNotifications(t, h.pool, other.AccountID, false)
 
 	byPlayer := h.activityFromState(0)
 	require.Len(t, byPlayer, 2)

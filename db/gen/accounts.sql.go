@@ -237,39 +237,6 @@ func (q *Queries) UpdateAccountEmail(ctx context.Context, arg UpdateAccountEmail
 	return i, err
 }
 
-const updateAccountNotifications = `-- name: UpdateAccountNotifications :one
-UPDATE accounts
-SET notifications_on = $2::boolean,
-    updated_at = now()
-WHERE id = $1
-RETURNING id, username, password_hash, email, created_at, updated_at, webauthn_user_handle, notifications_on, time_zone, last_moved_at, muted_until
-`
-
-type UpdateAccountNotificationsParams struct {
-	ID              int64 `db:"id" json:"id"`
-	NotificationsOn bool  `db:"notifications_on" json:"notifications_on"`
-}
-
-// Turns turn reminders and pings on or off (the reminder ladder, migration 080).
-func (q *Queries) UpdateAccountNotifications(ctx context.Context, arg UpdateAccountNotificationsParams) (Account, error) {
-	row := q.db.QueryRow(ctx, updateAccountNotifications, arg.ID, arg.NotificationsOn)
-	var i Account
-	err := row.Scan(
-		&i.ID,
-		&i.Username,
-		&i.PasswordHash,
-		&i.Email,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.WebauthnUserHandle,
-		&i.NotificationsOn,
-		&i.TimeZone,
-		&i.LastMovedAt,
-		&i.MutedUntil,
-	)
-	return i, err
-}
-
 const updateAccountPassword = `-- name: UpdateAccountPassword :one
 UPDATE accounts SET password_hash = $2::text, updated_at = now()
 WHERE id = $1
