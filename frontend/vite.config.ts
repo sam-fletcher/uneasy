@@ -2,8 +2,10 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
 
-// No build.target on purpose: Vite 8's default floor (Safari 16.4, Chrome 111,
-// Firefox 114) is the owner's choice. Every iPhone from the iPhone 8 on runs iOS 16.4+.
+// No build.target on purpose: Vite 8's default (Safari 16.4, Chrome 111, Firefox 114)
+// is the owner's choice. Every iPhone from the iPhone 8 on runs iOS 16.4+. The oldest
+// browsers we support are newer, Chrome 117 and Firefox 121, because our CSS uses
+// subgrid and :has(): docs/decisions/hosting-and-operations.md.
 export default defineConfig({
 	plugins: [
 		sveltekit({
