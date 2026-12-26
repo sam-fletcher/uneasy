@@ -35,7 +35,7 @@ allows them, the page swaps the steps for "Turn both on" by itself (`onPushPermi
 
 | Case, told by | Lines | Source |
 |---|---|---|
-| Android Chrome (`Android`, `Chrome/`, no `EdgA`, `SamsungBrowser`, `OPR`) | [sliders] left of the web address · [three sliders] *Permissions* · [bell] *Notifications* on | the owner's phone, 2026-12-26; [Google](https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid) gives the longer way, ⋮ then Site controls |
+| Android Chrome (`Android`, `Chrome/`, no `EdgA`, `SamsungBrowser`, `OPR`, nor `navigator.brave`) | [sliders] left of the web address · [three sliders] *Permissions* · [bell] *Notifications* on | the owner's phone, 2026-12-26; [Google](https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid) gives the longer way, ⋮ then Site controls |
 | Other Android browsers | Your browser's menu or settings · *Permissions* or *Site settings* · [bell] *Notifications*: *Allow*; under it "Can't find it? Open this page in Chrome." | general, unconfirmed by design |
 | Android, installed app | [gear] Your phone's *Settings* · [bell] *Notifications* · *App notifications* · [toggle] *Uneasy* on | the owner's phone lists it there; [Google](https://support.google.com/android/answer/9079661) |
 | iPhone, installed app | [gear] The *Settings* app · [bell] *Notifications* · *Uneasy* · [toggle] *Allow Notifications* on | [Apple](https://support.apple.com/en-us/guide/iphone/iph7c3d96bab/ios) |
