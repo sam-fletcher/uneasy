@@ -43,6 +43,7 @@
 	import CharCounter from '#lib/components/CharCounter.svelte';
 	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
 	import FeedbackForm from '#lib/components/FeedbackForm.svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { getPushState, enablePush, disablePush, onPushPermissionChange, type PushState } from '#lib/push.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
@@ -186,9 +187,18 @@
 		sheet = null;
 	}
 
+	// A sheet a bell opened goes once that bell would open the other one.
+	function shutStaleSheet() {
+		if (sheet && sheet.gameID !== null && sheet.every !== (mutedUntil !== null)) sheet = null;
+	}
+
+	// The controls showing a failed change to the mute on every table. A later success ends them all.
+	const everyFailed = new SvelteSet<ActionKey>();
+
 	async function writeReminders(gameID: number, change: ReminderChange) {
 		const key = 'restart' in change ? restartKey(gameID) : muteKey(gameID);
 		clearAction(key);
+		everyFailed.delete(key);
 		try {
 			const answer = await muteWrites.write(gameID, change);
 			if (!answer) return;
@@ -218,11 +228,13 @@
 					tables: stored.tables.map(withEveryMute),
 				}));
 			}
-			clearAction('mute-every');
-			clearAction('mute-line');
+			for (const failed of everyFailed) clearAction(failed);
+			everyFailed.clear();
 			if (sheet?.every) sheet = null;
+			shutStaleSheet();
 		} catch (e) {
 			failAction(key, e instanceof Error ? e.message : 'Could not change your reminders.');
+			everyFailed.add(key);
 		}
 	}
 
@@ -276,8 +288,7 @@
 			if (sheet?.gameID === t.game_id) sheet = null;
 		}
 		if (!mutedUntil) clearAction('mute-line');
-		// A sheet a bell opened goes once that bell would open the other one.
-		if (sheet && sheet.gameID !== null && sheet.every !== (mutedUntil !== null)) sheet = null;
+		shutStaleSheet();
 	}
 
 	async function load() {

@@ -394,3 +394,66 @@ test('the section says neither "On" nor "Off" until the browser has answered', a
 	await expect(section(page)).toContainText('Reminders: Off');
 	await expect(section(page).getByRole('button', { name: 'Turn both on for this device' })).toBeVisible();
 });
+
+/** Holds the writes to the mute on every table until told how to answer the next one. */
+async function holdEveryWrites(page: Page) {
+	const held: import('@playwright/test').Route[] = [];
+	await page.route('**/api/accounts/me/reminder-mute', (route) => void held.push(route));
+	return async (answer: 'ok' | 'fail') => {
+		await expect.poll(() => held.length).toBeGreaterThan(0);
+		const route = held.shift()!;
+		if (answer === 'ok') return route.fallback();
+		expectFailedRequest({ status: 500, path: /\/api\/accounts\/me\/reminder-mute$/ });
+		return route.fulfill({ status: 500, json: { error: 'The server would not.' } });
+	};
+}
+
+test('a mute that failed from a bell stops showing once a later one works', async ({ page }) => {
+	const { me, other } = names();
+	const id = await seedRow6([me, other]);
+	await devLogin(page.context().request, me);
+	expect(
+		(await page.context().request.post('/api/accounts/me/reminder-mute', { data: { days: 3 } })).ok(),
+	).toBeTruthy();
+	await page.goto('/profile');
+	const answer = await holdEveryWrites(page);
+
+	await rowOf(page, id)
+		.getByRole('button', { name: /^Muted/ })
+		.click();
+	await sheetOf(page)
+		.getByRole('button', { name: /^1 week/ })
+		.click();
+	await sheetOf(page).getByRole('button', { name: 'Close' }).click();
+	await answer('fail');
+	await expect(rowOf(page, id)).toContainText('The server would not.');
+
+	await page.getByRole('button', { name: 'Unmute' }).click();
+	await answer('ok');
+	await expect(lineWords(page)).toHaveCount(0);
+	await expect(page.getByText('The server would not.')).toHaveCount(0);
+});
+
+test("a table's own sheet, opened while every table is being muted, shuts when that takes its bell", async ({
+	page,
+}) => {
+	const { me, other } = names();
+	const id = await seedRow6([me, other]);
+	await devLogin(page.context().request, me);
+	await fakePush(page, 'on');
+	await page.goto('/profile');
+	const answer = await holdEveryWrites(page);
+
+	await muteAll(page).click();
+	await sheetOf(page)
+		.getByRole('button', { name: /^3 days/ })
+		.click();
+	await sheetOf(page).getByRole('button', { name: 'Close' }).click();
+	await expect(sheetOf(page)).toHaveCount(0);
+	await rowOf(page, id).getByRole('button', { name: /^Mute/ }).click();
+	await expect(sheetOf(page)).toBeVisible();
+
+	await answer('ok');
+	await expect(lineWords(page)).toBeVisible();
+	await expect(sheetOf(page)).toHaveCount(0);
+});
