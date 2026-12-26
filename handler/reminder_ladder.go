@@ -21,7 +21,9 @@ package handler
 import "time"
 
 const (
-	// reminderSteps is how many reminders one wait gets.
+	// reminderSteps is how many reminders one ladder sends. A wait gets one
+	// ladder, and another each time it is started again (mute.go,
+	// reminder_restart.go).
 	reminderSteps = 5
 
 	firstReminderDelay  = time.Hour

@@ -34,6 +34,7 @@ var noGameRoutes = map[string]string{
 
 	"POST /api/tables/{id}/activity":                "the player's own marker: last active",
 	"POST /api/tables/{id}/reminder-mute":           "the player's own setting: reminders",
+	"POST /api/tables/{id}/reminder-restart":        "the player's own setting: reminders",
 	"PUT /api/tables/{id}/read-marker":              "the player's own marker: chat read",
 	"POST /api/tables/{id}/read-marker/rewind":      "the player's own marker: chat read",
 	"PUT /api/tables/{id}/seen/laws":                "the player's own marker: seen",

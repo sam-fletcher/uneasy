@@ -337,7 +337,8 @@ func loadGames(
 // reminder_muted_until and reminder_exhausted are the two reasons a table this
 // player owes a move to might still be sending them nothing: they muted it from
 // the row's bell (the mute's end, null when none is running; handler/mute.go),
-// or the wait's last reminder has gone.
+// or the wait's last reminder has gone, which the row offers to restart
+// (handler/reminder_restart.go).
 func ListMyTables(s *db.Store, m *hub.Manager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acct, ok := requireAccount(w, r)

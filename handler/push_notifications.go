@@ -408,8 +408,9 @@ func usualHour(lastMoved, lastActive pgtype.Timestamptz, slot time.Time) time.Ti
 //
 // An account in its quiet hours is left exactly as it was, so the first tick
 // from 08:00 finds the same rows still due. A wait that has had its last
-// reminder is never due again: its row sits until the player acts or the game
-// moves and reconcileWaitees clears it.
+// reminder is not due again unless its player restarts it
+// (reminder_restart.go): its row sits until they act or the game moves and
+// reconcileWaitees clears it.
 //
 // A player who moves after this tick's reconcile is still listed: the row is
 // cleared, and counted, at the next one.
@@ -587,7 +588,8 @@ func pushTables(
 			t.move.scene = &pushMoveScene{owner: w.SceneOwnerName, yours: yours}
 			// The first reminder of a wait that began with the scene keeps the
 			// words a scene's start had (DECISIONS, "Who the scene waits on"). A
-			// ladder started again after a mute takes the ordinary words.
+			// ladder started again, after a mute or by a restart, takes the
+			// ordinary words.
 			restarted := fresh || w.LadderStartedAt.Valid
 			if t.move.reminded && count == 1 && w.SceneOpening && !yours && !restarted {
 				focus, own, free := sceneNames(ctx, q, logger, w.PlayerID, *w.SceneID)

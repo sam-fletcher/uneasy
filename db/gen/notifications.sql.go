@@ -590,9 +590,9 @@ type ListNotificationWaitsRow struct {
 // (handler/mute.go). Archived tables come back too,
 // and the caller drops them (ListGamesWithActivity is the one definition of
 // archived). A row whose step has reached steps has had its last reminder: it is
-// listed but never due, and stays until the player acts or the game ends, which
-// is what lets ListPlayerActivityByGame report the state. Quiet hours are not
-// applied here.
+// listed but never due, and stays until the player acts, restarts the reminders
+// (RestartEndedReminders) or the game ends, which is what lets
+// ListPlayerActivityByGame report the state. Quiet hours are not applied here.
 //
 // tablemates is the push's wording, in seat order (GetPlayersByGame).
 // last_moved_at and last_active_at feed the usual hour of the later steps.
@@ -737,7 +737,8 @@ type ListReminderStateByAccountRow struct {
 // Which of this account's waits have had their last reminder, for the profile
 // page's per-table bells (the mute itself is on the seat, ListPlayersByAccount).
 // A wait whose ladder a mute will start again, or has yet to since it ran out,
-// is not exhausted.
+// is not exhausted. RestartEndedReminders restarts exactly the exhausted ones,
+// so change the two together.
 func (q *Queries) ListReminderStateByAccount(ctx context.Context, arg ListReminderStateByAccountParams) ([]ListReminderStateByAccountRow, error) {
 	rows, err := q.db.Query(ctx, listReminderStateByAccount, arg.Steps, arg.AccountID)
 	if err != nil {
@@ -773,6 +774,56 @@ ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.cou
 func (q *Queries) PrunePushSubscription(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, prunePushSubscription, id)
 	return err
+}
+
+const restartEndedReminders = `-- name: RestartEndedReminders :one
+WITH seat AS (
+  SELECT p.id, p.muted_until FROM players p
+  WHERE p.id = $1::BIGINT
+  FOR NO KEY UPDATE
+),
+restarted AS (
+  UPDATE pending_notifications pn
+  SET step = 0,
+      ladder_started_at = $2::timestamptz,
+      due_at = $3::timestamptz
+  FROM seat
+  WHERE pn.player_id = seat.id
+    AND pn.step >= $4::int
+    AND (seat.muted_until IS NULL
+      OR COALESCE(pn.ladder_started_at, pn.first_waiting_at) >= seat.muted_until)
+)
+SELECT muted_until FROM seat
+`
+
+type RestartEndedRemindersParams struct {
+	PlayerID  int64              `db:"player_id" json:"player_id"`
+	StartedAt pgtype.Timestamptz `db:"started_at" json:"started_at"`
+	DueAt     pgtype.Timestamptz `db:"due_at" json:"due_at"`
+	Steps     int32              `db:"steps" json:"steps"`
+}
+
+// "Restart reminders" on the Profile's row (handler/reminder_restart.go): this
+// seat's wait, if it has had its last reminder, starts its ladder again. Whether
+// it has is decided here, under the row lock, and by no read before it, so a
+// page left open cannot reset a ladder that is still running: a new wait's, or
+// one a first tap has just restarted. "Has had its last reminder" is the
+// exhausted of ListReminderStateByAccount: a running mute keeps the ladder, and
+// so does one that has run out and that the check has yet to claim.
+//
+// The seat is locked first, then the wait, as AdvancePendingNotifications does.
+// Returns the seat's muted_until as it is under that lock, whether or not there
+// was anything to restart.
+func (q *Queries) RestartEndedReminders(ctx context.Context, arg RestartEndedRemindersParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, restartEndedReminders,
+		arg.PlayerID,
+		arg.StartedAt,
+		arg.DueAt,
+		arg.Steps,
+	)
+	var muted_until pgtype.Timestamptz
+	err := row.Scan(&muted_until)
+	return muted_until, err
 }
 
 const setSeatMute = `-- name: SetSeatMute :one

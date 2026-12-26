@@ -174,6 +174,7 @@ func Mount(r chi.Router, cfg RouteConfig) {
 			r.Get("/tables/{id}/state", GetGameState(store))
 			r.Post("/tables/{id}/activity", TouchActivity(store))
 			r.Post("/tables/{id}/reminder-mute", SetReminderMute(store))
+			r.Post("/tables/{id}/reminder-restart", RestartReminders(store))
 
 			// Phase transitions (facilitator actions)
 			r.Post("/tables/{id}/start-prologue", StartPrologue(store, manager))
