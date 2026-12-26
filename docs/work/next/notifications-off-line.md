@@ -26,7 +26,7 @@ Chrome tab would read Off there until a reload. Ask for the account again:
 - on any of these screens, when a read of the browser finds a subscription the list lacks: once per endpoint, so a taken-over browser doesn't ask in a loop;
 - on return to the Profile, with the tables' own re-read and its debounce.
 
-**When the server's answer is missing.** If the account can't be read (failed, or no answer within the 4 seconds `readPushState` allows the browser), or the answer has no `push_devices` (a server rolled back), the list is
+**When the server's answer is missing.** If the account can't be read (failed, or no answer within the 4 seconds the browser is allowed (`READ_LIMIT_MS` in `lib/pushReads.ts`)), or the answer has no `push_devices` (a server rolled back), the list is
 unknown, which is not the same as empty. Then this browser is on or off as it is judged today, without the list; there is no line; and the bells are as today. The section is never left blank. The next
 return to the page asks again, and an answer that arrives late is used. If a re-read fails, the last answer stands.
 
