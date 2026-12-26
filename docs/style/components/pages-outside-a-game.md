@@ -14,7 +14,7 @@ rule here applies the [recipes](recipes.md) to a screen that has no game in it.
 - **A main button marks where we want the eye to go.** A screen may have more than
   one when more than one thing on it deserves the eye, each chosen for that reason
   (owner, 2026-12-04): Profile's Join and Send feedback; Help's Send feedback. So is
-  Profile's "Turn both on for this device" while this device is off (owner,
+  Profile's "Turn both on" while this device is off (owner,
   2026-12-25, [Quieter reminders](../../decisions/quieter-reminders.md)). The
   sign-in and reset pages each have one. A play step still has its one main button,
   the move it commits: this rule is about screens with separate jobs, not a second
