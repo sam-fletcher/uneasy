@@ -262,7 +262,8 @@ test('the whole row opens the table, but its bell only opens the mute sheet', as
 	await expect(sheet.getByRole('button', { name: 'Unmute' })).toHaveCount(0);
 	for (const length of ['3 days', '1 week', '3 weeks']) {
 		const button = sheet.getByRole('button', { name: new RegExp(`^${length} until `) });
-		expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+		// Rounded: the sheet's buttons can measure 43.99994 where the layout says 44.
+		expect(Math.round((await button.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
 	}
 
 	// A length mutes, on the real server, and shuts the sheet.
