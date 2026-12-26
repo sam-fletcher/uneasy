@@ -400,23 +400,60 @@ test('a lobby drawn from before still reads "on" while the account has not answe
 	await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
-test('the section says neither "On" nor "Off" until the browser has answered', async ({ page }) => {
+test('the section claims nothing until the browser answers, offers the button if it never does, and takes a late answer', async ({
+	page,
+}) => {
 	const { me } = names();
 	await devLogin(page.context().request, me);
-	await fakePush(page, 'off');
+	await page.clock.install();
+	await fakePush(page, 'on');
 	await page.addInitScript(() => {
-		const held: ((sub: null) => void)[] = [];
-		(window as unknown as { answer: () => void }).answer = () => held.forEach((resolve) => resolve(null));
-		PushManager.prototype.getSubscription = () => new Promise<null>((resolve) => held.push(resolve));
+		const read = PushManager.prototype.getSubscription;
+		const held: (() => void)[] = [];
+		(window as unknown as { answer: () => void }).answer = () => held.forEach((release) => release());
+		PushManager.prototype.getSubscription = function () {
+			return new Promise((resolve) => held.push(() => resolve(read.call(this))));
+		};
 	});
 	await page.goto('/profile');
 
 	await expect(section(page)).toContainText('When someone @mentions you in chat.');
 	await expect(section(page)).not.toContainText(/Reminders:|Pings:/);
 	await expect(section(page).getByRole('button')).toHaveCount(0);
-	await page.evaluate(() => (window as unknown as { answer: () => void }).answer());
+	// Stands for a service worker that never becomes ready: either way the read never answers.
+	await page.clock.fastForward(5_000);
 	await expect(section(page)).toContainText('Reminders: Off');
 	await expect(section(page).getByRole('button', { name: 'Turn both on for this device' })).toBeVisible();
+	await page.evaluate(() => (window as unknown as { answer: () => void }).answer());
+	await expect(section(page)).toContainText('Reminders: On');
+});
+
+test('a read of this device sent before a tap does not undo it', async ({ page }) => {
+	const { me } = names();
+	await devLogin(page.context().request, me);
+	await fakePush(page, 'on');
+	// The second read (the load's own, after the one at mount) is answered late, with what it saw.
+	await page.addInitScript(() => {
+		const read = PushManager.prototype.getSubscription;
+		let reads = 0;
+		PushManager.prototype.getSubscription = async function () {
+			const seen = await read.call(this);
+			if (++reads !== 2) return seen;
+			return new Promise((resolve) => {
+				(window as unknown as { answer: () => void }).answer = () => resolve(seen);
+			});
+		};
+	});
+	await page.goto('/profile');
+	await page.waitForFunction(() => 'answer' in window);
+
+	await section(page).getByRole('button', { name: 'Turn off both on this device' }).click();
+	await expect(section(page)).toContainText('Reminders: Off');
+	await page.evaluate(async () => {
+		(window as unknown as { answer: () => void }).answer();
+		await new Promise((r) => setTimeout(r, 100));
+	});
+	await expect(section(page)).toContainText('Reminders: Off');
 });
 
 /** Holds the writes to the mute on every table until told how to answer the next one. */

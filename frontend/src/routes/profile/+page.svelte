@@ -492,45 +492,48 @@
 	// after they've allowed us. permissions.query's change event covers the
 	// same-tab case (Chrome's settings bubble doesn't blur the page), and
 	// Safari, which rejects that query, is covered by the visibility path.
-	function refreshPushState() {
-		// Not mid-change: the permission prompt blurs the page, so this fires
-		// *during* enablePush. That read would see granted-but-not-yet-
-		// subscribed ('off') and could land after turnOn's own 'on'.
-		if (pushBusy) return;
-		readPushState();
-	}
+	// Device changes so far. A read sent before one of them is out of date when it answers.
+	let deviceChanges = 0;
 
-	// A failed read keeps what was last read. With nothing read yet it is "off", which offers the
-	// button: a section that stayed blank would leave no way to try.
+	// The page's own reads (a failed change makes its own, in deviceFailed): none is sent while a
+	// change to the device is out (the permission prompt blurs the page, and that read would see
+	// granted but not yet subscribed), and an answer sent before a later change is dropped.
 	function readPushState() {
-		void getPushState()
+		if (pushBusy) return;
+		const sent = deviceChanges;
+		const read = getPushState();
+		void read
 			.then((s) => {
-				pushState = s;
+				if (sent === deviceChanges) pushState = s;
 			})
-			.catch(() => {
-				pushState ??= 'off';
-			});
+			.catch(() => {});
+		// A read that fails, or has not answered in a few seconds (a service worker that never
+		// becomes ready), keeps what was last read. With nothing read yet that is "off", which
+		// offers the button: a section that stayed blank would leave no way to try.
+		void withTimeout(read, 4000).catch(() => {
+			pushState ??= 'off';
+		});
 	}
 
 	onMount(() => {
 		// `load()` is the initial fetch; count it so returning to a
 		// just-opened page doesn't immediately refetch.
 		lastRefreshAt = Date.now();
-		// Read at once, not only when the tables are in: the section would say "Off" until then.
-		refreshPushState();
+		// Read at once, not only when the tables are in: the section stays blank until this lands.
+		readPushState();
 		const onVisibility = () => {
 			if (document.visibilityState === 'visible') {
 				void refreshTables();
-				refreshPushState();
+				readPushState();
 			}
 		};
 		const onFocus = () => {
 			void refreshTables();
-			refreshPushState();
+			readPushState();
 		};
 		document.addEventListener('visibilitychange', onVisibility);
 		window.addEventListener('focus', onFocus);
-		const unsubscribePermission = onPushPermissionChange(refreshPushState);
+		const unsubscribePermission = onPushPermissionChange(readPushState);
 		return () => {
 			document.removeEventListener('visibilitychange', onVisibility);
 			window.removeEventListener('focus', onFocus);
@@ -579,6 +582,7 @@
 		if (!me) return;
 		clearAction('push');
 		const putBack = holdFocus('push', '[data-action="push"]');
+		deviceChanges++;
 		pushBusy = true;
 		try {
 			// enablePush itself, never a toggle: a browser that is already subscribed,
@@ -602,6 +606,7 @@
 	async function turnOff() {
 		clearAction('push');
 		const putBack = holdFocus('push', '[data-action="push"]');
+		deviceChanges++;
 		pushBusy = true;
 		try {
 			pushState = await disablePush();
