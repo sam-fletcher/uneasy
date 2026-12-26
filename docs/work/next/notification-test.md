@@ -6,7 +6,7 @@ after: next/install-button.md
 
 Ruled 2026-12-26: [Notification help](../../decisions/notification-help.md). Canvas
 https://claude.ai/artifact/5iMnobCaYoE1kADmCbdek5: `NH2-40` opened, `NH2-41` arrived, `NH2-42` No, `NH2-43` Yes, `NH2-44` lost.
-Needs `push-always-shows` on `main` first, and `notifications-off-line` for what the routes answer. Shares `NotificationsSection.svelte`, `LobbyView.svelte` and
+Needs `notifications-off-line` for what the routes answer. Shares `NotificationsSection.svelte`, `LobbyView.svelte` and
 `lib/push.ts` with `install-button`: one after the other.
 
 **The row:** a `HelpDisclosure` titled "Not getting them?" under Pings, only when this browser is on. Buttons at the right, all secondary.
@@ -47,6 +47,7 @@ Needs `push-always-shows` on `main` first, and `notifications-off-line` for what
 - Send with `sendPushFunc`, and prune on 404 or 410 as `deliverPush` does. A test whose subscription is gone says so in its answer, and the page goes straight to the lost state. A failed "Notifications are on" never fails the save,
   and it goes out after the save has been answered, on a context of its own: a slow push service would otherwise hold the button for up to ten seconds (`pushPostTimeout`).
 - **Five tests an hour per account,** counted in the database as `handler/render_crash.go` does (its own number is ten). That needs a migration: a small table of account and time. The turned-on push doesn't count.
+- A tap on a notification looks for an open page by its full address (`notificationclick` in `service-worker/index.ts`), so a player at `/profile#notifications` who taps the test, whose `url` is `/profile`, gets a second Profile. Match on the path, and test it.
 
 **Try again** sends one push, the test. In the tap: unsubscribe, subscribe, then one `POST` that carries the new subscription, the old endpoint to delete with it (the account's own only), and the test's id, which sends
 the test in place of "Notifications are on". It counts towards the five; past them the device is still saved, and the page says so with the limit's words. Permission is already granted, so it isn't asked again.
