@@ -432,7 +432,7 @@
 	// onMount's auth check) and handed to LobbyView, which owns the rest of
 	// the push-enable flow (its own pushState/dismissal/enable logic).
 	let vapidPublicKey = $state('');
-	let accountNotificationsOn = $state(false);
+	let accountNotificationsOn = $state<boolean | null>(null);
 
 	const blockingPlayerID = $derived.by(() => {
 		if (!game) return null;

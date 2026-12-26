@@ -369,11 +369,35 @@ test('the lobby reads "on" only when the account is on too, and its button switc
 	await visitTable(page, game.id);
 
 	const row = page.getByRole('button', { name: /^Turn on notifications/ });
-	await expect(row).toContainText(/\boff\b/);
+	await expect(row.locator('.status-word')).toHaveText('off');
 	await row.click();
 	await page.getByRole('button', { name: 'Enable notifications' }).click();
-	await expect(row).toContainText(/\bon\b/);
+	await expect(row.locator('.status-word')).toHaveText('on');
 	expect(sent).toEqual(['POST']);
+});
+
+// A stored lobby is drawn at once; the account it needs comes from a read of its own.
+test('a lobby drawn from before still reads "on" while the account has not answered', async ({ page }) => {
+	const { me } = names();
+	await devLogin(page.context().request, me);
+	const { game } = await (await page.context().request.post('/api/tables')).json();
+	created.push(game.id);
+	await fakePush(page, 'on');
+	let held = false;
+	await page.route('**/api/accounts/me', (route) => (held ? undefined : route.fallback()));
+	await page.goto('/profile');
+	const table = page.locator(`a.table-link[href="/table/${game.id}"]`);
+	const state = page.getByRole('button', { name: /^Turn on notifications/ }).locator('.status-word');
+
+	// Tapping through, not goto: a full load would drop the stored page.
+	await table.click();
+	await expect(state).toHaveText('on');
+	await page.locator('a.home').click();
+	await expect(table).toBeVisible();
+	held = true;
+	await table.click();
+	await expect(state).toHaveText('on');
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('the section says neither "On" nor "Off" until the browser has answered', async ({ page }) => {

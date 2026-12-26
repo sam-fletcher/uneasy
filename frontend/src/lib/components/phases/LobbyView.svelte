@@ -71,8 +71,8 @@
 		isFacilitator: boolean;
 		vapidPublicKey: string;
 		/** False for an account that switched notifications off and has not turned
-		 *  a device on since. */
-		accountOn: boolean;
+		 *  a device on since. Null until the account has been read. */
+		accountOn: boolean | null;
 		/** Tone topics the table has actually taken a position on. */
 		tonesSetCount: number;
 		onOpenTones: () => void;
@@ -157,8 +157,9 @@
 	let pushAttempted = $state(false);
 
 	// "On" takes the account too (DECISIONS, "Quieter reminders"): a switched-off one gets nothing
-	// from a subscribed browser until the device is saved again, which is what the button does.
-	const deviceState = $derived<PushState>(pushState === 'on' && !accountOn ? 'off' : pushState);
+	// from a subscribed browser until the device is saved again, which is what the button does. Only
+	// an account known to be off: a stored lobby is drawn before the account has answered.
+	const deviceState = $derived<PushState>(pushState === 'on' && accountOn === false ? 'off' : pushState);
 
 	const pushChip = $derived.by<{ text: string; tone: 'on' | 'off' } | undefined>(() => {
 		switch (deviceState) {
@@ -368,7 +369,11 @@
 						</p>
 					{/if}
 					<div class="row-actions">
-						<button class="action-btn secondary not-a-move" onclick={enablePushFromLobby} disabled={pushBusy}>
+						<button
+							class="action-btn secondary not-a-move"
+							onclick={enablePushFromLobby}
+							disabled={pushBusy || accountOn === null}
+						>
 							{pushBusy ? '…' : 'Enable notifications'}
 						</button>
 					</div>
