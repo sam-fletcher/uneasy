@@ -375,3 +375,22 @@ test('the lobby reads "on" only when the account is on too, and its button switc
 	await expect(row).toContainText(/\bon\b/);
 	expect(sent).toEqual(['POST']);
 });
+
+test('the section says neither "On" nor "Off" until the browser has answered', async ({ page }) => {
+	const { me } = names();
+	await devLogin(page.context().request, me);
+	await fakePush(page, 'off');
+	await page.addInitScript(() => {
+		const held: ((sub: null) => void)[] = [];
+		(window as unknown as { answer: () => void }).answer = () => held.forEach((resolve) => resolve(null));
+		PushManager.prototype.getSubscription = () => new Promise<null>((resolve) => held.push(resolve));
+	});
+	await page.goto('/profile');
+
+	await expect(section(page)).toContainText('When someone @mentions you in chat.');
+	await expect(section(page)).not.toContainText(/Reminders:|Pings:/);
+	await expect(section(page).getByRole('button')).toHaveCount(0);
+	await page.evaluate(() => (window as unknown as { answer: () => void }).answer());
+	await expect(section(page)).toContainText('Reminders: Off');
+	await expect(section(page).getByRole('button', { name: 'Turn both on for this device' })).toBeVisible();
+});

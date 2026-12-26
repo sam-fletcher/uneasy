@@ -17,7 +17,7 @@ const UNTIL = '2099-06-15T12:00:00Z';
 const source = readFileSync(join(__dirname, 'NotificationsSection.svelte'), 'utf8');
 
 type State = {
-	pushState?: PushState;
+	pushState?: PushState | null;
 	serverCanPush?: boolean;
 	accountOn?: boolean;
 	mutedUntil?: string | null;
@@ -65,6 +65,18 @@ describe('the Notifications section', () => {
 		for (const pseudos of [['first-child'], ['last-child']]) {
 			const row = { classes: ['notify-row'], pseudos };
 			expect(winning(rules, 'border-bottom', row), pseudos[0]).toBe('1px solid var(--color-border)');
+		}
+	});
+
+	it('claims nothing until this browser has been read: both rows, no state, bell or button', () => {
+		for (const state of [{}, { mutedUntil: UNTIL }, { serverCanPush: false }, { accountOn: false }]) {
+			const { words, buttons, bells, body } = draw({ ...state, pushState: null });
+			const label = JSON.stringify(state);
+			expect(words, label).toMatch(/Reminders When a table .* Pings When someone/);
+			expect(words, label).not.toMatch(/\b(On|Off|Muted|configured)\b/);
+			expect(bells, label).toBe(0);
+			expect(buttons, label).toEqual([]);
+			expect(body, label).toContain('notify-foot-space');
 		}
 	});
 

@@ -233,7 +233,8 @@
 	}
 
 	// ── Notifications ────────────────────────────────────────────────────────
-	let pushState = $state<PushState>('off');
+	/** Null until this browser has been read, so the section claims nothing before then. */
+	let pushState = $state<PushState | null>(null);
 	let pushBusy = $state(false);
 
 	// Reject if a fetch hangs (e.g. a wedged dev server) so the page can show a
@@ -321,12 +322,8 @@
 			loadError = '';
 			// Only from the fetched list: the cached one painted above may be old.
 			void setBadge(yourMoveCount(res.tables));
-			// A failed read keeps the row's current state; without the catch it is an unhandled rejection.
-			void getPushState()
-				.then((s) => {
-					pushState = s;
-				})
-				.catch(() => {}); // the Notifications section fills in when this lands
+			// The Notifications section fills in when this lands.
+			readPushState();
 		} catch (e) {
 			loadError = e instanceof Error ? e.message : 'Could not load profile.';
 		} finally {
@@ -474,11 +471,19 @@
 		// *during* enablePush. That read would see granted-but-not-yet-
 		// subscribed ('off') and could land after turnOn's own 'on'.
 		if (pushBusy) return;
+		readPushState();
+	}
+
+	// A failed read keeps what was last read. With nothing read yet it is "off", which offers the
+	// button: a section that stayed blank would leave no way to try.
+	function readPushState() {
 		void getPushState()
 			.then((s) => {
 				pushState = s;
 			})
-			.catch(() => {});
+			.catch(() => {
+				pushState ??= 'off';
+			});
 	}
 
 	onMount(() => {

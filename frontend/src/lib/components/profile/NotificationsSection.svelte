@@ -7,6 +7,9 @@
   one button at the foot. Between "on" and "off" sits the mute on every table,
   which holds back reminders only and is the account's, not the device's.
 
+  Until this browser has been read, the section claims nothing: the rows keep
+  their places with no state, bell or button.
+
   A device that is off offers no Mute, even when another device is on: the line
   above "Your tables" (EveryMutedLine) is where a running mute is ended from
   such a device.
@@ -23,7 +26,8 @@
 	import type { PushState } from '#lib/push.js';
 
 	interface Props {
-		pushState: PushState;
+		/** Null until this browser has been read. */
+		pushState: PushState | null;
 		/** The server has push keys; without them no device can be turned on. */
 		serverCanPush: boolean;
 		/** False for an account that switched notifications off and has not turned
@@ -59,6 +63,7 @@
 	// browser with no push at all, or an iPhone without the app on its home screen, says that
 	// whatever the server is set up to do.
 	const cannot = $derived.by(() => {
+		if (pushState === null) return null;
 		if (pushState === 'unsupported' || pushState === 'ios-needs-install') return pushState;
 		if (!serverCanPush) return 'unconfigured';
 		return pushState === 'denied' ? 'denied' : null;
@@ -72,8 +77,13 @@
 		{#if muteError}<div data-error="mute-every"><ErrorText message={muteError} /></div>{/if}
 		<div class="notify-head" data-action="mute-every">
 			<span class="notify-words">
-				<BellGlyph size={16} struck={!on || mutedUntil !== null} />
-				<span>Reminders: {reminders}</span>
+				{#if pushState === null}
+					<span class="notify-bell-space"></span>
+					<span>Reminders</span>
+				{:else}
+					<BellGlyph size={16} struck={!on || mutedUntil !== null} />
+					<span>Reminders: {reminders}</span>
+				{/if}
 			</span>
 			{#if on}
 				<button
@@ -93,13 +103,16 @@
 		</p>
 	</div>
 	<div class="notify-row">
-		<span>Pings: {on ? 'On' : 'Off'}</span>
+		<span>{pushState === null ? 'Pings' : `Pings: ${on ? 'On' : 'Off'}`}</span>
 		<p class="notify-hint">When someone @mentions you in chat.</p>
 	</div>
 </div>
 
 {#if deviceError}<div data-error="push"><ErrorText message={deviceError} /></div>{/if}
-{#if cannot === 'unconfigured'}
+{#if pushState === null}
+	<!-- The button's place. -->
+	<div class="notify-foot-space"></div>
+{:else if cannot === 'unconfigured'}
 	<p class="muted-text small">Push isn't configured on this server yet.</p>
 {:else if cannot === 'unsupported'}
 	<p class="muted-text small">Push notifications aren't supported in this browser.</p>
@@ -156,6 +169,12 @@
 		align-items: center;
 		gap: var(--space-2);
 		min-width: 0;
+	}
+	.notify-bell-space {
+		width: 16px;
+	}
+	.notify-foot-space {
+		min-height: var(--size-tap);
 	}
 	.notify-hint {
 		font-size: var(--text-small);
