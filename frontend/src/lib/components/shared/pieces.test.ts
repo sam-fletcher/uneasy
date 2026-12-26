@@ -7,7 +7,7 @@ import Chip from './Chip.svelte';
 import Notice from './Notice.svelte';
 import OptionCard from './OptionCard.svelte';
 import RowMark from './RowMark.svelte';
-import { declarations, styleOf, winning, type El } from './cssTestKit';
+import { compoundOnly, declarations, styleOf, winning, type El } from './cssTestKit';
 
 /*
  * The shared recipes (chip, notice, row mark, and the stylesheets behind the
@@ -305,6 +305,31 @@ describe('actionButton.css', () => {
 		expect(rule(btn, ".action-btn.secondary:hover:not(:disabled):not([aria-disabled='true'])")).toContain(
 			'var(--color-accent-hover)',
 		);
+	});
+
+	// DECISIONS "The square buttons": only for an action the app advises against. Run through the
+	// cascade, since the greyed rule every button shares would otherwise give it a filled box.
+	it('quiet is underlined secondary words with no box in any state, greyed out included', () => {
+		const rules = compoundOnly(btn);
+		const el = (pseudos: string[] = [], attrs: Record<string, string> = {}): El => ({
+			classes: ['action-btn', 'quiet'],
+			pseudos,
+			attrs,
+		});
+		const off = [el(['disabled']), el(['hover', 'disabled']), el([], { 'aria-disabled': 'true' })];
+		for (const state of [el(), el(['hover']), el(['focus-visible']), ...off]) {
+			const label = JSON.stringify(state);
+			expect(winning(rules, 'text-decoration', state), label).toBe('underline');
+			expect(winning(rules, 'background', state), label).toBe('transparent');
+			// The base rule's transparent border is the only one it may have.
+			expect(winning(rules, 'border', state), label).toBe('1px solid transparent');
+			expect(winning(rules, 'border-color', state) ?? 'transparent', label).toBe('transparent');
+			// Its words start at the column's edge.
+			expect(winning(rules, 'padding-inline', state), label).toBe('0');
+		}
+		expect(winning(rules, 'color', el())).toBe('var(--color-text-secondary)');
+		expect(winning(rules, 'color', el(['hover']))).toBe('var(--color-text)');
+		for (const state of off) expect(winning(rules, 'color', state)).toBe('var(--color-text-faint)');
 	});
 
 	it('never draws the focus ring in the deep gold', () => {

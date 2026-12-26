@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { compoundOnly, styleOf, winning } from '../shared/cssTestKit';
 import NotificationsSection from './NotificationsSection.svelte';
 import EveryMutedLine from './EveryMutedLine.svelte';
 import type { PushState } from '#lib/push.js';
@@ -11,6 +14,7 @@ import type { PushState } from '#lib/push.js';
  */
 
 const UNTIL = '2099-06-15T12:00:00Z';
+const source = readFileSync(join(__dirname, 'NotificationsSection.svelte'), 'utf8');
 
 type State = {
 	pushState?: PushState;
@@ -45,10 +49,35 @@ function draw(state: State = {}) {
 		look: attrs.match(/class="action-btn (\w+)/)?.[1],
 		disabled: /\bdisabled\b/.test(attrs),
 	}));
-	return { body, words, buttons, struck: body.includes('strike-under') };
+	// The bell's outline, as BellGlyph draws it, struck or not.
+	const bells = body.split('M18 8a6 6 0 0 0-12 0').length - 1;
+	return { body, words, buttons, bells, struck: body.includes('strike-under') };
 }
 
 describe('the Notifications section', () => {
+	it('says what each row is, under it, with a line under each row', () => {
+		const { words, body } = draw();
+		expect(words).toMatch(
+			/Reminders: On Mute When a table is waiting on you\. After an hour, then less often over a week, never between 11pm and 8am\. Pings: On When someone @mentions you in chat\./,
+		);
+		expect(body.match(/class="notify-row\b/g)).toHaveLength(2);
+		const rules = compoundOnly(styleOf(source));
+		for (const pseudos of [['first-child'], ['last-child']]) {
+			const row = { classes: ['notify-row'], pseudos };
+			expect(winning(rules, 'border-bottom', row), pseudos[0]).toBe('1px solid var(--color-border)');
+		}
+	});
+
+	// The bell means reminders, so it stands before "Reminders" and nowhere else here.
+	it('draws one bell, in every state', () => {
+		const states: State[] = [{}, { mutedUntil: UNTIL }, { pushState: 'off' }, { pushState: 'denied' }];
+		for (const state of states) {
+			const { bells, body } = draw(state);
+			expect(bells, JSON.stringify(state)).toBe(1);
+			expect(body.indexOf('M18 8a6')).toBeLessThan(body.indexOf('Reminders'));
+		}
+	});
+
 	it('on: both rows on, Mute, and the quiet button that turns this device off', () => {
 		const { words, buttons, struck } = draw();
 		expect(words).toContain('Reminders: On');
@@ -123,6 +152,7 @@ describe('the line above "Your tables"', () => {
 	it('says when the mute ends and that pings still get through, with Unmute off while a write is out', () => {
 		expect(line(false)).toContain('Reminders muted until 15 Jun');
 		expect(line(false)).toContain('Pings still reach you');
+		expect(line(false)).toContain('strike-under');
 		expect(line(false)).toMatch(/<button[^>]*class="action-btn secondary[^"]*"[^>]*>Unmute<\/button>/);
 		expect(line(false)).not.toMatch(/<button[^>]*\bdisabled\b/);
 		expect(line(true)).toMatch(/<button[^>]*\bdisabled\b/);
