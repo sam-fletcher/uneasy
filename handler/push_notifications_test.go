@@ -91,25 +91,6 @@ func TestSendPush_PrunesOn404NotFound(t *testing.T) {
 	assert.True(t, prune)
 }
 
-func TestSendPush_DoesNotPruneOnServerError(t *testing.T) {
-	t.Cleanup(func() { SetVAPIDKeys("", "", "") })
-	priv, pub, err := webpush.GenerateVAPIDKeys()
-	require.NoError(t, err)
-	SetVAPIDKeys(pub, priv, "mailto:test@example.com")
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	}))
-	defer srv.Close()
-
-	p256dh, auth := testSubscriptionKeys(t)
-	payload := []byte(`{"title":"Uneasy — your move"}`)
-
-	prune, err := sendPush(context.Background(), srv.URL, p256dh, auth, payload)
-	require.NoError(t, err)
-	assert.False(t, prune)
-}
-
 // Rows come one per (wait, subscription): an account with two waits and two
 // devices is one entry with two of each, and one with no device still gets its
 // waits, so that they can be moved up the ladder or cleared.
@@ -179,4 +160,28 @@ func TestRemindable(t *testing.T) {
 	assert.Equal(t, []int64{1}, players(account(0, withDue...).remindable(slot, false, nil)), "no device, no push")
 	assert.Empty(t, account(1, withDue...).remindable(slot, false, map[int64]bool{1: true}),
 		"a skipped wait is no push to ride")
+}
+
+// A refused message must not read as sent: a test notification says so to the
+// player. 404 and 410 are the pruning cases, covered above.
+func TestSendPush_AnythingButSuccessIsAFailure(t *testing.T) {
+	t.Cleanup(func() { SetVAPIDKeys("", "", "") })
+	priv, pub, err := webpush.GenerateVAPIDKeys()
+	require.NoError(t, err)
+	SetVAPIDKeys(pub, priv, "mailto:test@example.com")
+	p256dh, auth := testSubscriptionKeys(t)
+
+	for status, sent := range map[int]bool{
+		http.StatusOK: true, http.StatusCreated: true, http.StatusAccepted: true,
+		http.StatusBadRequest: false, http.StatusForbidden: false, http.StatusRequestEntityTooLarge: false,
+		http.StatusTooManyRequests: false, http.StatusInternalServerError: false,
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+		}))
+		prune, err := sendPush(context.Background(), srv.URL, p256dh, auth, []byte(`{}`))
+		srv.Close()
+		assert.False(t, prune, "status %d", status)
+		assert.Equal(t, sent, err == nil, "status %d: %v", status, err)
+	}
 }

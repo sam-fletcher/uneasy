@@ -9,9 +9,10 @@ package handler
 // in push_wording.go.
 //
 // NOT notify.go — that's the unrelated Discord webhook for feedback/reset-
-// request submissions (adr/FEEDBACK_AND_RESET_PLAN.md). This file's sole
-// caller is the ticker goroutine in cmd/server/main.go (the same pattern as
-// expireSessionsDaily); it never runs on the request path.
+// request submissions (adr/FEEDBACK_AND_RESET_PLAN.md). The tick runs from the
+// ticker goroutine in cmd/server/main.go (the same pattern as
+// expireSessionsDaily), never on the request path. A request's two pushes
+// (push_at_once.go) share the send, sendPushFunc, and a test shares pushOne.
 //
 // Every time it stamps or compares is the tick's scheduled slot, passed in, not
 // now(): sends run one at a time, so now() drifts past the slot, and a due time
@@ -20,6 +21,7 @@ package handler
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -769,24 +771,44 @@ var sendPushFunc = sendPush
 // deliverPush sends payload to every subscription, pruning the dead ones.
 func deliverPush(ctx context.Context, store *db.Store, logger *slog.Logger, subs []dueSub, payload []byte) {
 	for _, sub := range subs {
-		prune, sendErr := sendPushFunc(ctx, sub.endpoint, sub.p256dh, sub.auth, payload)
-		if sendErr != nil {
-			logger.WarnContext(ctx, "push notify: send failed", "err", sendErr, "subscription_id", sub.id)
-			continue
-		}
-		if prune {
-			if err := store.Q.PrunePushSubscription(ctx, sub.id); err != nil {
-				logger.WarnContext(ctx, "push notify: prune failed", "err", err, "subscription_id", sub.id)
-			}
-		}
+		pushOne(ctx, store, logger, sub, payload)
 	}
+}
+
+// pushOutcome is what became of one send.
+type pushOutcome int
+
+const (
+	pushSent pushOutcome = iota
+	// pushGone: the push service no longer knows the subscription, and its row is pruned.
+	pushGone
+	pushFailed
+)
+
+// pushOne sends payload to one subscription, pruning it if the push service
+// reports it gone. A prune that fails is logged and the answer is still pushGone:
+// the next send to the row finds the same.
+func pushOne(ctx context.Context, store *db.Store, logger *slog.Logger, sub dueSub, payload []byte) pushOutcome {
+	prune, sendErr := sendPushFunc(ctx, sub.endpoint, sub.p256dh, sub.auth, payload)
+	if sendErr != nil {
+		logger.WarnContext(ctx, "push notify: send failed", "err", sendErr, "subscription_id", sub.id)
+		return pushFailed
+	}
+	if !prune {
+		return pushSent
+	}
+	if err := store.Q.PrunePushSubscription(ctx, sub.id); err != nil {
+		logger.WarnContext(ctx, "push notify: prune failed", "err", err, "subscription_id", sub.id)
+	}
+	return pushGone
 }
 
 // sendPush POSTs one encrypted push message to a subscription's endpoint.
 // Returns prune=true when the relay responds 404/410 — the standard signal
 // that the subscription is dead and its row should be deleted, per the Web
-// Push protocol. No retries: the wait moves up its ladder regardless, so the
-// next word is the next reminder.
+// Push protocol — and an error for any other answer that isn't a 2xx, so that a
+// refused message never reads as sent. No retries: the wait moves up its ladder
+// regardless, so the next word is the next reminder.
 func sendPush(ctx context.Context, endpoint, p256dh, auth string, payload []byte) (prune bool, err error) {
 	sendCtx, cancel := context.WithTimeout(ctx, pushPostTimeout)
 	defer cancel()
@@ -804,7 +826,13 @@ func sendPush(ctx context.Context, endpoint, p256dh, auth string, payload []byte
 		return false, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	return resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone, nil
+	switch {
+	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone:
+		return true, nil
+	case resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices:
+		return false, fmt.Errorf("push service answered %s", resp.Status)
+	}
+	return false, nil
 }
 
 // advanceWaits moves waits up their ladders, in one statement: those in remind,
