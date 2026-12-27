@@ -108,9 +108,8 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 		requestDone();
 	}
 
-	// A 204 (logout, delete-push-subscription) and a bodiless 405 both land
-	// here as ''. JSON.parse('') throws, so guard on emptiness rather than
-	// leaning on the catch.
+	// A 204 (logout) and a bodiless 405 both land here as ''. JSON.parse('')
+	// throws, so guard on emptiness rather than leaning on the catch.
 	let body: unknown = null;
 	if (text !== '') {
 		try {

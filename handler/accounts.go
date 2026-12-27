@@ -103,20 +103,29 @@ func CreateAccount(s *db.Store) http.HandlerFunc {
 }
 
 // GetMe handles GET /api/accounts/me.
-func GetMe() http.HandlerFunc {
+func GetMe(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acct, ok := requireAccount(w, r)
 		if !ok {
 			return
 		}
-		respond(w, http.StatusOK, map[string]any{
+		answer := map[string]any{
 			"id":               acct.ID,
 			"username":         acct.Username,
 			"email":            acct.Email,
 			"notifications_on": acct.NotificationsOn,
 			"has_password":     acct.HasPassword,
 			"vapid_public_key": vapidPublicKey,
-		})
+		}
+		// Signing in, every page's layout and finding your seat at a table wait on
+		// this answer, so a failed read of the devices leaves the list out, which
+		// the page takes as unknown, rather than answer 500.
+		if devices, err := pushDevices(r.Context(), s.Q, acct.ID); err != nil {
+			logFailure(r.Context(), "read failed", err, "reading", "the account's devices")
+		} else {
+			answer["push_devices"] = devices
+		}
+		respond(w, http.StatusOK, answer)
 	}
 }
 
