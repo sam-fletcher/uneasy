@@ -81,7 +81,7 @@ func (h *planLifecycle) warRecord() string {
 		SELECT concat_ws(' | ',
 		  (SELECT count(*) FROM scene_posts WHERE game_id = $1),
 		  (SELECT string_agg(concat_ws(',', status, end_reason), ';' ORDER BY id) FROM wars WHERE game_id = $1),
-		  (SELECT string_agg(concat_ws(',', p.player_id, p.side, p.surrendered_at_row), ';' ORDER BY p.player_id)
+		  (SELECT string_agg(concat_ws(',', p.player_id, p.side, p.surrendered_at_row), ';' ORDER BY p.war_id, p.player_id)
 		     FROM war_participants p JOIN wars w ON w.id = p.war_id WHERE w.game_id = $1),
 		  (SELECT count(*) FROM war_battle_costs c JOIN wars w ON w.id = c.war_id WHERE w.game_id = $1),
 		  (SELECT string_agg(r.status, ';' ORDER BY r.id)
