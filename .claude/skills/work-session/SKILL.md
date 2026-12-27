@@ -136,6 +136,16 @@ lines needs a sentence in the PR saying why.
    it empty input, then write the violation each way a later session might by
    accident (another syntax, through a JOIN or a helper, a method passed as a
    value). Each one fails, or the check's comment names it as not covered.
+
+   **A new "is not there" check** in a browser spec (`toHaveCount(0)`,
+   `not.toBeVisible`) is a test of its own, even inside a longer one: see that
+   line, or the wait added for it, fail. For a thing that goes, hold back the
+   answer that removes it; for a thing that must never show, make it appear
+   late. One breakage can cover checks behind the same wait; a check that only
+   sets the scene before the action needs none. `docs/development/e2e-tests.md`,
+   "Waiting in a spec", says how to write one that can fail. In December 2026,
+   112 of the 760 read could pass for nothing, some of them guarding hidden
+   information.
 4. **UI changes:** look at 375px, before and after, at each screen that
    changed: the actor's, and any other player's own live screen (the
    `drive-plan` skill). A watcher's copy is drawn from the actor's screen
