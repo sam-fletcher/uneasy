@@ -140,3 +140,15 @@ export const answerNext = (page: Page, pattern: RegExp, status: number, error: s
 		},
 		[pattern.source, status, error],
 	);
+
+/** The page's next POST to `pattern` never reaches the server: it fails as with no network. */
+export const dropNext = (page: Page, pattern: RegExp) =>
+	page.evaluate((p) => {
+		const real = window.fetch;
+		window.fetch = async (input, init) => {
+			const url = input instanceof Request ? input.url : String(input);
+			if (init?.method !== 'POST' || !new RegExp(p).test(url)) return real.call(window, input, init);
+			window.fetch = real;
+			throw new TypeError('Failed to fetch');
+		};
+	}, pattern.source);

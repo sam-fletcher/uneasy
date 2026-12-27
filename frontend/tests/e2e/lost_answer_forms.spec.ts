@@ -2,7 +2,7 @@ import { test, expect, request as pwRequest, type Browser, type BrowserContext, 
 import { E2E } from './baseUrl';
 import { cleanupGameAfterEach, expectWaitingOn, visitTable } from './helpers';
 import { holdReads } from './helpers/sockets';
-import { answerNext, flakyAnswers, loseNext, OFFLINE } from './helpers/lost_answer';
+import { answerNext, dropNext, flakyAnswers, loseNext, OFFLINE } from './helpers/lost_answer';
 import { playTurnScene } from './helpers/turn_scene';
 import * as SA from './helpers/seek_answers';
 import * as CH from './helpers/chronicle_histories';
@@ -11,6 +11,7 @@ import * as CL from './helpers/clandestinely_liaise';
 import * as Duel from './helpers/propose_duel';
 import * as HF from './helpers/host_festivity';
 import * as War from './helpers/make_war';
+import * as MD from './helpers/make_demands';
 
 // A move lands and its answer is lost, on a page whose socket brings nothing. The form must load the table
 // itself and move on with it: the heading, the player row and the form, with no error left over. One test
@@ -23,6 +24,7 @@ CL.closeContextsAfterEach();
 HF.closeContextsAfterEach();
 War.closeContextsAfterEach();
 Duel.cleanupDuelsAfterEach();
+MD.cleanupAfterEach();
 
 const PHONE = { width: 375, height: 812 };
 const opened: BrowserContext[] = [];
@@ -107,6 +109,57 @@ test('a refused truth keeps its words; one that landed is cleared however late t
 	await expect(page.getByText('1 remaining.')).toBeVisible();
 	await expect(truthBox(page)).toHaveValue('');
 	await expectNoOfflineLine(page);
+});
+
+test('a second truth that never arrived keeps its words when the first turns out to have landed', async ({
+	browser,
+}) => {
+	const t = await twoTruthsOwed(browser);
+	const page = await t.alice.ctx.newPage();
+	await flakyAnswers(page, '.');
+	const state = await holdReads(page, /\/api\/tables\/\d+\/state/);
+	await visitTable(page, t.gameID);
+	await truthBox(page).fill('The wells are salted.');
+	state.arm(true);
+	await loseNext(page, /declare-truth/);
+	await declare(page).click();
+	await expect.poll(() => state.held()).toBeGreaterThan(0);
+	await expect(declare(page)).toBeEnabled({ timeout: 10_000 });
+
+	const second = 'The bridge at Orrin is down.';
+	await truthBox(page).fill(second);
+	await dropNext(page, /declare-truth/);
+	await declare(page).click();
+	await expect(declare(page)).toBeEnabled({ timeout: 10_000 });
+	state.arm(false);
+	while (state.held() > 0) state.release();
+
+	await expect(page.getByText('1 remaining.')).toBeVisible();
+	await expect(truthBox(page)).toHaveValue(second);
+});
+
+test("a truth's late load is not taken for the next one, which never arrived", async ({ browser }) => {
+	const t = await twoTruthsOwed(browser);
+	const page = await t.alice.ctx.newPage();
+	await flakyAnswers(page, '.');
+	const reads = await holdReads(page, /\/api\/(tables|plans)\//);
+	await visitTable(page, t.gameID);
+	await truthBox(page).fill('The wells are salted.');
+	reads.arm(true);
+	await declare(page).click(); // answered, but the page has not loaded what it did
+	await expect(truthBox(page)).toHaveValue('');
+	await expect(page.getByText('2 remaining.')).toBeVisible();
+
+	const second = 'The bridge at Orrin is down.';
+	await truthBox(page).fill(second);
+	await dropNext(page, /declare-truth/);
+	await declare(page).click();
+	await expect(declare(page)).toBeEnabled({ timeout: 10_000 });
+	reads.arm(false);
+	while (reads.held() > 0) reads.release();
+
+	await expect(page.getByText('1 remaining.')).toBeVisible();
+	await expect(truthBox(page)).toHaveValue(second);
 });
 
 test('a preparation that landed with its answer lost leaves no form behind', async ({ browser }) => {
@@ -228,6 +281,41 @@ test("a host's Make that landed with its answer lost is not left picked to be ta
 	await expectNoOfflineLine(alice);
 });
 
+test("a host's second rumor that never arrived keeps its words when the first turns out to have landed", async ({
+	browser,
+}) => {
+	const g = await HF.seedHFGame(browser);
+	track(g.gameID);
+	const planID = await HF.startFestivity(g);
+	await HF.optOut(g, 'bob', planID);
+	const alice = await g.ctx.alice.newPage();
+	await flakyAnswers(alice, '.');
+	const state = await holdReads(alice, /\/api\/tables\/\d+\/state/);
+	await visitTable(alice, g.gameID);
+	const chip = alice.getByRole('button', { name: 'Spread a new rumor' });
+	const words = alice.getByRole('textbox', { name: 'Rumor text' });
+	const take = alice.getByRole('button', { name: 'Take this Make (2 left)' });
+	await chip.click();
+	await words.fill('The host waters the wine.');
+	state.arm(true);
+	await loseNext(alice, /host-choice/);
+	await take.click();
+	await expect.poll(() => state.held()).toBeGreaterThan(0);
+	await expect(take).toBeEnabled({ timeout: 10_000 });
+
+	const second = 'The band has not been paid.';
+	await words.fill(second);
+	await dropNext(alice, /host-choice/);
+	await take.click();
+	await expect(take).toBeEnabled({ timeout: 10_000 });
+	state.arm(false);
+	while (state.held() > 0) state.release();
+
+	await expect(alice.getByText('1 of 2 taken')).toBeVisible();
+	await expect(words).toHaveValue(second);
+	await expect(chip).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('a refused line is not brought back when its step comes round again', async ({ browser }) => {
 	const g = await HF.seedHFGame(browser);
 	track(g.gameID);
@@ -272,6 +360,74 @@ test('a delay face that landed with its answer lost is shown as handed in, with 
 	const ballot = alice.getByRole('group', { name: 'Your locked ballot' });
 	await expect(ballot.getByRole('button', { name: 'Your pick 3' })).toHaveAttribute('aria-pressed', 'true');
 	await expectNoOfflineLine(alice);
+});
+
+/** A liaison at its parting, where bob is the partner and has also won alice's seat by Make Demands. */
+async function bothSeatsAtTheParting() {
+	const f: MD.MDFixture = { ...(await MD.seedTable()), targetID: 0, demandID: 0, row: 0 };
+	const peerOf = async (who: MD.Name) =>
+		(
+			await MD.call(f.api[who], 'post', `/api/dev/tables/${f.gameID}/assets`, {
+				asset_type: 'peer',
+				name: `${who}'s confidant`,
+				is_main_character: false,
+				marginalia: ['trusted go-between'],
+			})
+		).asset.id as number;
+	const [alices, bobs] = [await peerOf('alice'), await peerOf('bob')];
+
+	await MD.runScene(f, 'alice');
+	const { plan } = await MD.call(f.api.alice, 'post', `/api/tables/${f.gameID}/prepare-plan`, {
+		plan_type: 'clandestinely_liaise',
+		target_player_id: f.ids.bob,
+		preparer_peer_id: alices,
+		partner_peer_id: bobs,
+		preparation_notes: 'A quiet word.',
+	});
+	const delay = (await MD.resolutionOf(f, plan.id)).liaise.delay_reveal_id;
+	for (const who of ['alice', 'bob'] as const) {
+		await MD.call(f.api[who], 'post', `/api/reveals/${delay}/submit`, { face: 6 });
+	}
+	f.targetID = plan.id;
+	f.row = (await MD.planOf(f, plan.id)).row_number;
+
+	await MD.prepareDemand(f);
+	await MD.reachRow(f);
+	await MD.rollDemand(f, 'make');
+	await MD.draftWants(f, {
+		bob: ['perform_steps', 'keep_assets'],
+		alice: ['control_leverage', 'keep_or_change_target'],
+	});
+	await MD.completeDemand(f);
+	await MD.startTarget(f);
+	const bob = (path: string, data: object = {}) => MD.call(f.api.bob, 'post', `/api/plans/${plan.id}/${path}`, data);
+	await MD.call(f.api.alice, 'post', `/api/plans/${plan.id}/demand-retarget`, { keep: true });
+	await bob('advance-liaise');
+	for (const asset_id of [bobs, alices]) await bob('keep-secret', { asset_id, text: 'We met by the lake.' });
+	for (const target_asset_id of [alices, bobs]) {
+		await bob('share-choice', { choice: 'look_at_secret', target_asset_id });
+	}
+	return f;
+}
+
+test('one player at both seats: a parting face that landed unanswered is not carried to the other seat', async ({
+	browser,
+}) => {
+	const f = await bothSeatsAtTheParting();
+	const ctx = await browser.newContext({ baseURL: E2E, viewport: PHONE });
+	opened.push(ctx);
+	await ctx.request.post('/api/dev/login?username=bob');
+	const bob = await deafPage(ctx, f.gameID);
+	const face = bob.getByRole('button', { name: 'Pick 3' });
+	const submit = bob.getByRole('button', { name: 'Submit', exact: true });
+	await face.click();
+	await loseNext(bob, /submit/);
+	await submit.click();
+
+	await expect(bob.getByText('1 of 2 submitted.')).toBeVisible();
+	await expect(face).toHaveAttribute('aria-pressed', 'false');
+	await expect(submit).toBeDisabled();
+	await expectNoOfflineLine(bob);
 });
 
 test("a lost battle cost's line does not stand over the same player's next payment", async ({ browser }) => {
