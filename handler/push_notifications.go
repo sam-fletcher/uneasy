@@ -21,10 +21,13 @@ package handler
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
+	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"time"
 
@@ -876,22 +879,59 @@ const (
 // Google's push service can answer "gone" for one it doesn't know yet
 // (savedPushWaits). What to do about it, and what to log, is the caller's.
 func pushOne(ctx context.Context, store *db.Store, logger *slog.Logger, sub dueSub, payload []byte) pushOutcome {
+	start := time.Now()
 	prune, sendErr := sendPushFunc(ctx, sub.endpoint, sub.p256dh, sub.auth, payload)
 	if sendErr != nil {
 		logger.WarnContext(ctx, "push notify: send failed", "err", sendErr, "subscription_id", sub.id)
 		return pushFailed
 	}
 	if !prune {
+		// Logged so that a player who says a notification never came can be
+		// checked against the logs (docs/OPERATIONS.md). Only the push service's
+		// host is logged: the rest of the endpoint is a secret address.
+		logger.InfoContext(ctx, "push notify: accepted", "subscription_id", sub.id,
+			"push_host", endpointHost(sub.endpoint), "duration_ms", time.Since(start).Milliseconds())
 		return pushSent
 	}
 	kept, err := store.Q.PrunePushSubscription(ctx, sub.id)
 	if err != nil {
 		logger.WarnContext(ctx, "push notify: prune failed", "err", err, "subscription_id", sub.id)
+		return pushGone
 	}
 	if kept {
 		return pushNotKnownYet
 	}
+	// The push service said gone and the row is removed. The line lets a player's
+	// missing notification be traced to a dead device (docs/OPERATIONS.md).
+	logger.InfoContext(ctx, "push notify: device gone, removed", "subscription_id", sub.id,
+		"push_host", endpointHost(sub.endpoint))
 	return pushGone
+}
+
+// withoutEndpoint is a failed send's cause without the endpoint. The HTTP client
+// and url.Parse wrap the cause in a *url.Error whose text is the whole request
+// address, secret path included, and a dial error's *net.OpError adds the host
+// and port. Both wrappers go; the operation and the cause stay, and errors.Is
+// still finds a cause such as context.Canceled.
+func withoutEndpoint(err error) error {
+	if uerr, ok := errors.AsType[*url.Error](err); ok {
+		err = uerr.Err
+	}
+	if opErr, ok := errors.AsType[*net.OpError](err); ok {
+		return fmt.Errorf("%s: %w", opErr.Op, opErr.Err)
+	}
+	return err
+}
+
+// endpointHost is the push service's host name, the one part of a subscription's
+// endpoint that may be logged. The rest of the address is a secret. "" if it
+// doesn't parse.
+func endpointHost(endpoint string) string {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
 }
 
 // sendPush POSTs one encrypted push message to a subscription's endpoint.
@@ -904,6 +944,10 @@ func sendPush(ctx context.Context, endpoint, p256dh, auth string, payload []byte
 	sendCtx, cancel := context.WithTimeout(ctx, pushPostTimeout)
 	defer cancel()
 
+	// Urgency high: with no Urgency header a push counts as "normal", which the
+	// push service may hold while a phone sleeps (Doze). Every push here shows a
+	// notification, which is what high is for, so every one asks for it
+	// (docs/decisions/notifications.md).
 	resp, err := webpush.SendNotificationWithContext(sendCtx, payload, &webpush.Subscription{
 		Endpoint: endpoint,
 		Keys:     webpush.Keys{Auth: auth, P256dh: p256dh},
@@ -912,17 +956,18 @@ func sendPush(ctx context.Context, endpoint, p256dh, auth string, payload []byte
 		VAPIDPublicKey:  vapidPublicKey,
 		VAPIDPrivateKey: vapidPrivateKey,
 		TTL:             pushTTLSeconds,
+		Urgency:         webpush.UrgencyHigh,
 		HTTPClient:      pushClient,
 	})
 	if err != nil {
-		return false, err
+		return false, withoutEndpoint(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	switch {
 	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone:
 		return true, nil
 	case resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices:
-		return false, fmt.Errorf("push service answered %s", resp.Status)
+		return false, fmt.Errorf("push service answered %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
 	}
 	return false, nil
 }

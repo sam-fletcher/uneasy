@@ -8,8 +8,10 @@ package handler
 // push_notifications_integration_test.go.
 
 import (
+	"bytes"
 	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -92,6 +94,138 @@ func TestSendPush_PrunesOn404NotFound(t *testing.T) {
 	prune, err := sendPush(context.Background(), srv.URL, p256dh, auth, payload)
 	require.NoError(t, err)
 	assert.True(t, prune)
+}
+
+// Every push asks for high urgency, which is what keeps the push service from
+// holding one while a phone sleeps. A reminder and a test push both go through
+// pushOne, so both are sent here; the header does not depend on the payload.
+func TestPushOne_AsksForHighUrgency(t *testing.T) {
+	t.Cleanup(func() { SetVAPIDKeys("", "", "") })
+	priv, pub, err := webpush.GenerateVAPIDKeys()
+	require.NoError(t, err)
+	SetVAPIDKeys(pub, priv, "mailto:test@example.com")
+
+	got := make(chan string, 2)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got <- r.Header.Get("Urgency")
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer srv.Close()
+
+	p256dh, auth := testSubscriptionKeys(t)
+	sub := dueSub{id: 1, endpoint: srv.URL + "/send/abc", p256dh: p256dh, auth: auth}
+	reminder := []byte(`{"title":"Uneasy — your move"}`)
+	testPush := []byte(`{"title":"Uneasy — a test"}`)
+
+	for _, payload := range [][]byte{reminder, testPush} {
+		require.Equal(t, pushSent, pushOne(context.Background(), nil, slog.New(slog.DiscardHandler), sub, payload))
+	}
+	assert.Equal(t, "high", <-got, "reminder")
+	assert.Equal(t, "high", <-got, "test push")
+}
+
+// An accepted push is logged with the push service's host and the send's time,
+// never the endpoint's path (a secret address) or the subscription's keys.
+func TestPushOne_LogsAnAcceptedPushWithoutTheEndpointsSecret(t *testing.T) {
+	t.Cleanup(func() { SetVAPIDKeys("", "", "") })
+	priv, pub, err := webpush.GenerateVAPIDKeys()
+	require.NoError(t, err)
+	SetVAPIDKeys(pub, priv, "mailto:test@example.com")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer srv.Close()
+
+	p256dh, auth := testSubscriptionKeys(t)
+	sub := dueSub{id: 42, endpoint: srv.URL + "/wp/SECRET-PATH-TOKEN", p256dh: p256dh, auth: auth}
+
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	assert.Equal(t, pushSent, pushOne(context.Background(), nil, logger, sub, []byte(`{"title":"Uneasy"}`)))
+
+	out := logs.String()
+	assert.Contains(t, out, "push notify: accepted")
+	assert.Contains(t, out, "subscription_id=42")
+	assert.Contains(t, out, "push_host=127.0.0.1")
+	assert.Contains(t, out, "duration_ms=")
+	assert.NotContains(t, out, "SECRET-PATH-TOKEN", "the endpoint's path is a secret")
+	assert.NotContains(t, out, srv.Listener.Addr().String(), "the port is part of the endpoint's address")
+	assert.NotContains(t, out, p256dh, "the subscription's keys are never logged")
+	assert.NotContains(t, out, auth, "the subscription's keys are never logged")
+}
+
+// A refused push is logged as a failure and never as accepted.
+func TestPushOne_ARefusedPushIsNotLoggedAsAccepted(t *testing.T) {
+	t.Cleanup(func() { SetVAPIDKeys("", "", "") })
+	priv, pub, err := webpush.GenerateVAPIDKeys()
+	require.NoError(t, err)
+	SetVAPIDKeys(pub, priv, "mailto:test@example.com")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	p256dh, auth := testSubscriptionKeys(t)
+	sub := dueSub{id: 7, endpoint: srv.URL + "/send/abc", p256dh: p256dh, auth: auth}
+
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	assert.Equal(t, pushFailed, pushOne(context.Background(), nil, logger, sub, []byte(`{"title":"Uneasy"}`)))
+
+	out := logs.String()
+	assert.Contains(t, out, "push notify: send failed")
+	assert.Contains(t, out, "push service answered 500 Internal Server Error")
+	assert.NotContains(t, out, "push notify: accepted")
+}
+
+// A send that fails before any answer (here a refused connection to a closed
+// server) logs its cause and never the endpoint: the request's address, secret
+// path and port are in the error text the HTTP client wraps around the cause.
+func TestPushOne_AFailedSendLogsItsCauseNotTheEndpoint(t *testing.T) {
+	t.Cleanup(func() { SetVAPIDKeys("", "", "") })
+	priv, pub, err := webpush.GenerateVAPIDKeys()
+	require.NoError(t, err)
+	SetVAPIDKeys(pub, priv, "mailto:test@example.com")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	srv.Close()
+
+	p256dh, auth := testSubscriptionKeys(t)
+	sub := dueSub{id: 9, endpoint: srv.URL + "/wp/SECRET-PATH-TOKEN", p256dh: p256dh, auth: auth}
+
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	assert.Equal(t, pushFailed, pushOne(context.Background(), nil, logger, sub, []byte(`{"title":"Uneasy"}`)))
+
+	out := logs.String()
+	assert.Contains(t, out, "push notify: send failed")
+	assert.Contains(t, out, "connection refused", "the cause stays")
+	assert.NotContains(t, out, "SECRET-PATH-TOKEN", "the endpoint's path is a secret")
+	assert.NotContains(t, out, srv.Listener.Addr().String(), "the port is part of the endpoint's address")
+	assert.NotContains(t, out, "push notify: accepted")
+}
+
+// A failed send still answers errors.Is for its cause, and its error names no endpoint.
+func TestSendPush_AFailedSendKeepsItsCause(t *testing.T) {
+	t.Cleanup(func() { SetVAPIDKeys("", "", "") })
+	priv, pub, err := webpush.GenerateVAPIDKeys()
+	require.NoError(t, err)
+	SetVAPIDKeys(pub, priv, "mailto:test@example.com")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer srv.Close()
+
+	p256dh, auth := testSubscriptionKeys(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err = sendPush(ctx, srv.URL+"/send/SECRET-PATH-TOKEN", p256dh, auth, []byte(`{}`))
+	require.Error(t, err)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.NotContains(t, err.Error(), "SECRET-PATH-TOKEN")
 }
 
 // A save's push goes 3, 8 and 13 seconds after it, which leaves a test time to

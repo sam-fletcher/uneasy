@@ -7,8 +7,11 @@ package handler
 // last one" and the counts. The words themselves are in push_wording_test.go.
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -354,6 +357,42 @@ func TestDeliverPush_CountsAPrunedSubscriptionOnce(t *testing.T) {
 	deliverPush(context.Background(), db.NewStore(g.pool), slog.Default(), subs, []byte(`{}`))
 
 	assert.Equal(t, map[string]int64{"subscription_gone": 1}, g.stats())
+}
+
+// A push service's "gone" for a device saved over a minute ago removes the device
+// and logs the removal, once. For one saved in the last minute the row is kept
+// and nothing is logged here (its callers log that). The endpoint's path never
+// appears in the line.
+func TestPushOne_LogsARemovedDeviceAndNotAJustSavedOne(t *testing.T) {
+	g := newLadderGame(t)
+	previous := sendPushFunc
+	sendPushFunc = func(context.Context, string, string, string, []byte) (bool, error) { return true, nil }
+	t.Cleanup(func() { sendPushFunc = previous })
+
+	var id int64
+	require.NoError(t, g.pool.QueryRow(context.Background(),
+		`SELECT id FROM push_subscriptions WHERE account_id = $1`, g.waitee.AccountID).Scan(&id))
+	sub := dueSub{id: id, endpoint: "https://push.example.test/SECRET-PATH-TOKEN"}
+	savedAgo := func(ago string) {
+		g.exec(`UPDATE push_subscriptions SET created_at = now() - $2::text::interval WHERE id = $1`, id, ago)
+	}
+
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	store := db.NewStore(g.pool)
+
+	savedAgo("50 seconds")
+	assert.Equal(t, pushNotKnownYet, pushOne(context.Background(), store, logger, sub, []byte(`{}`)))
+	assert.NotContains(t, logs.String(), "device gone, removed")
+
+	savedAgo("70 seconds")
+	assert.Equal(t, pushGone, pushOne(context.Background(), store, logger, sub, []byte(`{}`)))
+
+	out := logs.String()
+	assert.Equal(t, 1, strings.Count(out, "device gone, removed"))
+	assert.Contains(t, out, "subscription_id="+strconv.FormatInt(id, 10))
+	assert.Contains(t, out, "push_host=push.example.test")
+	assert.NotContains(t, out, "SECRET-PATH-TOKEN")
 }
 
 // accounts reads the accounts a tick at slot would push to.
