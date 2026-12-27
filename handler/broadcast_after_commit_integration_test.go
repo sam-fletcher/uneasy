@@ -1054,6 +1054,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	cases = append(cases, reaimHeldCases()...)
 	cases = append(cases, chronicleMarHeldCases()...)
 	cases = append(cases, duelHeldCases()...)
+	cases = append(cases, festivityHeldCases()...)
 	// Recorded from origin/main before the change (BROADCAST_BASELINE=1).
 	const (
 		torn, grant, destroyed = model.EventMarginaliaTorn, model.EventSecretVisibilityGrant, model.EventAssetDestroyed
@@ -1239,6 +1240,23 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	// itself: the transaction's events go out at the commit, ahead of the route's own.
 	want["propose_duel bout-respond (the last bout)"] = []string{post, post, model.EventRollCreated,
 		model.EventDuelBoutsComplete, post, model.EventRollResolved, model.EventDuelBoutResolved, rowState}
+	want["host_festivity guest-roll (roll)"] = []string{model.EventRollCreated, model.EventFestivityGuestRolled,
+		model.EventRollStageChanged, rowState}
+	want["host_festivity guest-roll (opt out)"] = []string{post, model.EventFestivityGuestRolled, rowState}
+	want["host_festivity guest-choice (break_self)"] = []string{torn, grant, destroyed, post, post, post,
+		model.EventFestivityGuestChose, rowState}
+	want["host_festivity host-choice (spread_rumor)"] = []string{model.EventRumorCreated, post,
+		model.EventFestivityHostChose, rowState}
+	want["host_festivity challenge-duel"] = []string{post, model.EventFestivityChallengeIssued, rowState}
+	want["host_festivity respond-challenge (accept)"] = []string{post, post, post,
+		model.EventFestivityDuelTriggered, model.EventPlanResolving, rowState}
+	want["host_festivity insist-host-mar"] = []string{post, model.EventFestivityInsistHostMar, rowState}
+	want["host_festivity resolve-host-mar (break_self)"] = []string{torn, grant, destroyed, post, post, post,
+		model.EventFestivityUpdated, rowState}
+	// The unclaimed make's line, the fallen-out peer's break, the newcomer, then the
+	// plan's close and the scene it ends.
+	want["host_festivity end-event"] = []string{post, torn, grant, post, model.EventAssetCreated, post, post,
+		model.EventPlanResolved, post, post, model.EventSceneEnded, rowState}
 	// Every site heldSiteCovered credits to a case must have that case here.
 	names := map[string]bool{}
 	for _, c := range cases {
@@ -1582,5 +1600,156 @@ func duelHeldCases() []heldRouteCase {
 				}
 			},
 		},
+	}
+}
+
+// festivityHeldCases are Host Festivity's eight routes, each a caller of hfRunLocked.
+// What a route's helpers say is held until that transaction commits; the route's own
+// event and row state follow it.
+func festivityHeldCases() []heldRouteCase {
+	ctx := context.Background()
+	// festivity is a socialising festivity: its plan, the host's seat and two guests'.
+	festivity := func(t *testing.T, h *planLifecycle) (planID int64, host, guest, other int) {
+		plan, host := hfPrepareToSocializing(t, h)
+		return plan.ID, host, (host + 1) % 3, (host + 2) % 3
+	}
+	// rolled has guest roll and settles the roll to outcome.
+	rolled := func(t *testing.T, h *planLifecycle, planID int64, guest int, outcome string) {
+		h.forceRoll(hfStartRoll(t, h, planID, guest), outcome, 0)
+	}
+	// route is a festivity move whose writes show in the plan's state.
+	route := func(h *planLifecycle, planID int64, idx int, name string, okCode int, body any) heldRoute {
+		before := h.planStateText(planID)
+		return heldRoute{
+			idx: idx, path: planPath(planID, name), body: body, okCode: okCode, plan: true,
+			unchanged: func(t *testing.T) {
+				require.Equal(t, before, h.planStateText(planID), "the rolled-back move changed the festivity")
+			},
+			changed: func(t *testing.T) {
+				require.NotEqual(t, before, h.planStateText(planID), "the move left the festivity as it was")
+			},
+		}
+	}
+	// also adds a check of the board beside the plan's state: read must give the same
+	// answer after a rollback, and another after the commit.
+	also := func(t *testing.T, r heldRoute, what string, read func(t *testing.T) any) heldRoute {
+		before, unchanged, changed := read(t), r.unchanged, r.changed
+		r.unchanged = func(t *testing.T) {
+			unchanged(t)
+			require.Equalf(t, before, read(t), "the rolled-back move changed %s", what)
+		}
+		r.changed = func(t *testing.T) {
+			changed(t)
+			require.NotEqualf(t, before, read(t), "the move left %s as it was", what)
+		}
+		return r
+	}
+	// torn reads whether marginalia id is torn.
+	torn := func(h *planLifecycle, id int64) func(t *testing.T) any {
+		return func(t *testing.T) any {
+			m, err := h.q.GetMarginaliaByID(ctx, id)
+			require.NoError(t, err)
+			return m.IsTorn
+		}
+	}
+	rumors := func(h *planLifecycle) func(t *testing.T) any {
+		return func(*testing.T) any {
+			return h.count(`SELECT count(*) FROM rumors WHERE game_id = $1`, h.tg.Game.ID)
+		}
+	}
+	rolls := func(h *planLifecycle, planID int64) func(t *testing.T) any {
+		return func(*testing.T) any { return h.rollCount(planID) }
+	}
+	move := func(name string, setup func(*testing.T, *planLifecycle) heldRoute) heldRouteCase {
+		return heldRouteCase{name: "host_festivity " + name, players: 3, setup: setup}
+	}
+	return []heldRouteCase{
+		move("guest-roll (roll)", func(t *testing.T, h *planLifecycle) heldRoute {
+			planID, _, guest, _ := festivity(t, h)
+			r := route(h, planID, guest, "guest-roll", http.StatusCreated, map[string]any{"action": "roll"})
+			return also(t, r, "the dice rolls", rolls(h, planID))
+		}),
+		move("guest-roll (opt out)", func(t *testing.T, h *planLifecycle) heldRoute {
+			planID, _, guest, _ := festivity(t, h)
+			return route(h, planID, guest, "guest-roll", http.StatusOK, map[string]any{"action": "opt_out"})
+		}),
+		// The guest's mar tears their main character's last note: the tear, the destruction
+		// and the lines are all inside the transaction.
+		move("guest-choice (break_self)", func(t *testing.T, h *planLifecycle) heldRoute {
+			planID, host, guest, _ := festivity(t, h)
+			mc, margs := hfSeedMCMarginalia(t, h, guest, 1)
+			h.seedSecret(mc, host, "A bastard's child.")
+			rolled(t, h, planID, guest, marOutcome)
+			r := route(h, planID, guest, "guest-choice", http.StatusOK,
+				map[string]any{"choice": "break_self", "marginalia_id": margs[0]})
+			return also(t, r, "the main character's note", torn(h, margs[0]))
+		}),
+		move("host-choice (spread_rumor)", func(t *testing.T, h *planLifecycle) heldRoute {
+			planID, host, _, _ := festivity(t, h)
+			r := route(h, planID, host, "host-choice", http.StatusOK,
+				map[string]any{"choice": "spread_rumor", "rumor_text": "The wine is watered."})
+			return also(t, r, "the rumors", rumors(h))
+		}),
+		move("challenge-duel", func(t *testing.T, h *planLifecycle) heldRoute {
+			planID, _, guest, other := festivity(t, h)
+			rolled(t, h, planID, guest, makeOutcome)
+			return route(h, planID, guest, "challenge-duel", http.StatusCreated,
+				hfChallengeBody(h.tg.Players[other].ID))
+		}),
+		// Accepting makes the nested duel (its plan, its prepared line, its setup) in the
+		// same transaction as the festivity's pause on it.
+		move("respond-challenge (accept)", func(t *testing.T, h *planLifecycle) heldRoute {
+			planID, host, guest, _ := festivity(t, h)
+			code, body := hfHostDuel(t, h, planID, host, h.tg.Players[guest].ID)
+			require.Equalf(t, http.StatusCreated, code, "the challenge: %v", body)
+			r := route(h, planID, guest, "respond-challenge", http.StatusCreated, map[string]any{"accept": true})
+			return also(t, r, "the duel plans", func(*testing.T) any {
+				return h.count(`SELECT count(*) FROM plans WHERE game_id = $1 AND plan_type = $2`,
+					h.tg.Game.ID, model.PlanProposeDuel)
+			})
+		}),
+		move("insist-host-mar", func(t *testing.T, h *planLifecycle) heldRoute {
+			planID, _, guest, _ := festivity(t, h)
+			hfGuestRoll(t, h, planID, guest, makeOutcome, "spread_rumor", map[string]any{"rumor_text": "a whisper"})
+			return route(h, planID, guest, "insist-host-mar", http.StatusOK, nil)
+		}),
+		move("resolve-host-mar (break_self)", func(t *testing.T, h *planLifecycle) heldRoute {
+			planID, host, guest, _ := festivity(t, h)
+			mc, margs := hfSeedMCMarginalia(t, h, host, 1)
+			h.seedSecret(mc, guest, "The host is in debt.")
+			hfGuestRoll(t, h, planID, guest, makeOutcome, "spread_rumor", map[string]any{"rumor_text": "a whisper"})
+			code, body := h.post(guest, planPath(planID, "insist-host-mar"), nil)
+			require.Equalf(t, http.StatusOK, code, "the insistence: %v", body)
+			r := route(h, planID, host, "resolve-host-mar", http.StatusOK, map[string]any{
+				"insister_id": h.tg.Players[guest].ID, "mar_option": "break_self", "marginalia_id": margs[0],
+			})
+			return also(t, r, "the host's note", torn(h, margs[0]))
+		}),
+		// Ending settles what is left in the centre (a fallen-out peer goes back broken,
+		// an unclaimed newcomer arrives) and resolves the plan, all at once.
+		move("end-event", func(t *testing.T, h *planLifecycle) heldRoute {
+			planID, host, guest, other := festivity(t, h)
+			peer, first := h.seedPeerWithMarginalia(guest, "Old Friend")
+			_, err := h.q.CreateMarginalia(ctx, dbgen.CreateMarginaliaParams{
+				AssetID: peer, Position: 2, Text: "another note",
+			})
+			require.NoError(t, err)
+			hfGuestRoll(t, h, planID, guest, marOutcome, "disagreement", map[string]any{"asset_id": peer})
+			code, body := h.post(other, planPath(planID, "guest-roll"), map[string]any{"action": "opt_out"})
+			require.Equalf(t, http.StatusOK, code, "the other guest opts out: %v", body)
+			// Hosting, the mar and the opt-out: three makes, one of them an introduction
+			// nobody claims.
+			for _, taken := range []map[string]any{
+				{"choice": "introduce_peer", "peer_name": "A Stranger", "peer_marginalia": []string{"a trait"}},
+				{"choice": "spread_rumor", "rumor_text": "The band is drunk."},
+			} {
+				code, body = h.post(host, planPath(planID, "host-choice"), taken)
+				require.Equalf(t, http.StatusOK, code, "the host's make: %v", body)
+			}
+			r := route(h, planID, host, "end-event", http.StatusOK, nil)
+			r = also(t, r, "the fallen-out peer's note", torn(h, first))
+			r = also(t, r, "the newcomer", func(t *testing.T) any { return miAssetNamed(t, h, "A Stranger") != nil })
+			return also(t, r, "the plan's status", func(t *testing.T) any { return mustGetPlan(t, h, planID).Status })
+		}),
 	}
 }

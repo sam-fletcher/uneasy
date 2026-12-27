@@ -118,6 +118,15 @@ var heldSiteCovered = map[string][]string{
 	"plan_propose_duel_setup.go:pduelSelectStakesHandler":  {"propose_duel select-stakes (the second commit)"},
 	"plan_propose_duel_bouts.go:pduelBoutDeclareHandler":   {"propose_duel bout-declare"},
 	"plan_propose_duel_bouts.go:pduelBoutRespondHandler":   {"propose_duel bout-respond (the last bout)"},
+	"plan_host_festivity.go:hfGuestRollHandler": {
+		"host_festivity guest-roll (roll)", "host_festivity guest-roll (opt out)"},
+	"plan_host_festivity.go:hfGuestChoiceHandler":             {"host_festivity guest-choice (break_self)"},
+	"plan_host_festivity_routes.go:hfHostChoiceHandler":       {"host_festivity host-choice (spread_rumor)"},
+	"plan_host_festivity_routes.go:hfChallengeDuelHandler":    {"host_festivity challenge-duel"},
+	"plan_host_festivity_routes.go:hfRespondChallengeHandler": {"host_festivity respond-challenge (accept)"},
+	"plan_host_festivity_routes.go:hfInsistHostMarHandler":    {"host_festivity insist-host-mar"},
+	"plan_host_festivity_routes.go:hfResolveHostMarHandler":   {"host_festivity resolve-host-mar (break_self)"},
+	"plan_host_festivity.go:hfEndEventHandler":                {"host_festivity end-event"},
 }
 
 // heldSiteExempt are sites that need no case, each with the reason. Never a route that
@@ -158,15 +167,7 @@ var heldSiteExempt = map[string]string{
 // heldSiteExempt with the reason it needs none, and never heldPredatesGuard, which would be
 // false of it. Deleting a line here when its case lands is the only edit it takes.
 var heldSiteNotYetCovered = map[string]string{
-	"plan_host_festivity.go:hfEndEventHandler":                   heldPredatesGuard,
-	"plan_host_festivity.go:hfGuestChoiceHandler":                heldPredatesGuard,
-	"plan_host_festivity.go:hfGuestRollHandler":                  heldPredatesGuard,
-	"plan_host_festivity_routes.go:hfChallengeDuelHandler":       heldPredatesGuard,
-	"plan_host_festivity_routes.go:hfHostChoiceHandler":          heldPredatesGuard,
-	"plan_host_festivity_routes.go:hfInsistHostMarHandler":       heldPredatesGuard,
-	"plan_host_festivity_routes.go:hfResolveHostMarHandler":      heldPredatesGuard,
-	"plan_host_festivity_routes.go:hfRespondChallengeHandler":    heldPredatesGuard,
-	"turn.go:RefreshAssets":                                      heldPredatesGuard,
+	"turn.go:RefreshAssets": heldPredatesGuard,
 	"plan_clandestinely_liaise_phases.go:clAdvanceLiaiseHandler": heldPredatesGuard,
 	"plan_clandestinely_liaise_phases.go:clKeepSecretHandler":    heldPredatesGuard,
 	"plan_make_demands_narration.go:mdNarrateHandler":            heldPredatesGuard,
