@@ -228,7 +228,8 @@ describe('every order of up to four sends and the loads between them', () => {
 		}
 		expect(orders).toBeGreaterThan(2_000_000);
 		expect([...failures].slice(0, 8)).toEqual([]);
-	});
+		// Over two million orders take 2 to 4 s on CI, too near the usual 5 s limit on a slow machine.
+	}, 30_000);
 });
 
 describe("a lost send's draft", () => {
