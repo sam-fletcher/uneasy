@@ -32,14 +32,15 @@ turn over like a ledger line (`shared/LedgerTurn.svelte`: the step heading's
 who-line and label, and the table's title). Each has its own timings in a
 comment at its top.
 
-**Not built yet, and waiting on the owner:** the roll's reveal (the dice, the
-Make or Mar) gets a design board of its own
-([question](../work/questions/motion-roll-reveal.md)); so do your own screen
-turning into a watcher's copy and a finished step folding shut
-([question](../work/questions/motion-own-claim-to-copy.md)). Each arrives in one
-frame today. Don't animate one before its question is answered. The red badge, the
-blue dot and an arriving chat message don't move: they are other people's
-changes (the coordinator's reading of the owner's 2026-12-27 rule).
+**Ruled, not built yet:** the roll's reveal
+([The roll's sheet](../decisions/screen-anatomy/the-rolls-sheet.md), built by
+[roll-sheet](../work/next/roll-sheet.md)), and what moves right after your own
+move ([Motion](../decisions/screen-anatomy/motion.md), "Right after your own
+move", built by
+[motion-after-your-own-move](../work/next/motion-after-your-own-move.md)).
+Each arrives in one frame today. The red badge, the blue dot and an arriving
+chat message don't move: they are other people's changes (the coordinator's
+reading of the owner's 2026-12-27 rule).
 
 **No playing cards.** Suits and card faces were retired from the game UI on
 2026-08-04 (`adr/PROLOGUE_UX_ROUND2_PLAN.md`, decision 1 + the Session 3

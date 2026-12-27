@@ -11,7 +11,7 @@ Ruled on the Motion board (canvas https://claude.ai/artifact/Ve5ktsEozyT3b9Eb577
 General rules, worded for screens not drawn yet (owner, 2026-12-11, from the choices above):
 
 - **Motion is worth most right after your own action (owner, 2026-12-27).** The game is played over days, so a change made by someone else is mostly met later, already done. New motion goes to the moment after a player's own tap, for the player who tapped. **The one exception is a dice roll:** dice are the only randomness in the game, and the tension of not knowing is what randomness is for, so its reveal should give everything it can. What is built (the clock, the who-line) stays (the coordinator's reading).
-- **Motion only for a change made while you are watching.** Opening the game, switching tabs or coming back after time away shows the state as it is, still. **The test:** did this change while the player was looking at it? If not, it arrives still.
+- **Motion only for a change made while you are watching.** Opening the game, switching tabs or coming back after time away shows the state as it is, still. **The test:** did this change while the player was looking at it? If not, it arrives still. **One exception (owner, 2026-12-27):** a roll you weren't there for waits in its sheet, and its dice fall when you tap ([The roll's sheet](the-rolls-sheet.md)).
 - **Each part moves at its own natural pace.** A mark (a clock) 150–200 ms; a line of words 200–250 ms; a flourish up to about half a second. Arriving eases out (fast, then settling); leaving eases in (slow, then gone).
 - **Cause before effect.** When one change moves several things, the mark that says who moves first, and the words follow a beat later.
 - **A flourish only for you.** Something may bounce only when the change is about the viewer, such as it becoming their move. Changes about other players only slide or fade.
@@ -19,3 +19,15 @@ General rules, worded for screens not drawn yet (owner, 2026-12-11, from the cho
 - **Reduced motion keeps the feedback and drops the movement.** Fades and colour changes stay, at 120 ms; slides, bounces, turns and growth go. This is how the house rule "reduced motion removes the travel, not the feedback" (Visual language: why, Prologue screens) reads from now on.
 
 Set aside, each a question file: how your own screen turns into the muted copy when you stop blocking (`motion-own-claim-to-copy`, from the Watching board; pass 1 row 4 drew it); a finished step folding shut (pass 1 row 5), now part of the same question; and the roll's reveal, the Make/Mar and the dice, which the Colour ruling promised its drama and which wants a board of its own. **Dropped 2026-12-27, the coordinator's reading of the rule above, told to the owner:** motion for the red badge and blue dot arriving and for chat messages arriving (pass 1 row 5, `MO1-50`, `MO1-52`). They are other people's changes, so they go on appearing in one frame.
+
+**All three answered 2026-12-27 (owner), on the Dice board.** The roll's reveal has its own block, [The roll's sheet](the-rolls-sheet.md). The other two are ruled below.
+
+## Right after your own move (owner, 2026-12-27)
+
+Dice board, page `p6`. For the player who tapped only; the same change made by someone else arrives still. Build item `motion-after-your-own-move`.
+
+- **When the same screen passes to someone else, it dims where it is, as your clock leaves (`D6-03`).** After a Prologue claim your name lands on the tile (200 ms), and in the same moment the clock starts to leave your chip and the page dims into the faded copy (300 ms, ease-in-out), with no scroll. The who-line turns after the clock, as ruled. The clock leaving and the page dimming say one thing, so they are one motion, and the tap is answered at once. Rejected: dimming once the clock has crossed (`D6-02`; the page waits a beat before it reacts); as built, one frame (`D6-01`); the earlier board's blind (`MO1-42`) and its scroll to the top (`MO1-43`).
+- **When the plan's next step takes the place of yours, it settles in (`D6-13`).** Yours fades out (100 ms, ease-in) and the next one rises 8px into its place as it fades in (220 ms, ease-out, starting 80 ms in), the way the heading above it turns. If the next step is someone else's, it settles in already faded, as the clock crosses (`D6-14`). The new step can be used from its first frame.
+- **A finished step does not fold into a line (`D6-12`, the earlier `MO1-51`).** Most steps leave no finished line to fold into, so each plan would need one written, and the page would change height under the player's thumb. The one step that did become a line is the roll, and its sheet covers that moment.
+- **When your tap is the last before a roll, only the sheet moves (`D6-21`).** Play changes behind it without motion and is there when you leave it. The rule: nothing moves behind a sheet.
+- **Reduced motion (`D6-22`, `D6-23`):** the dim and the change of step are 120 ms fades, with no rise.
