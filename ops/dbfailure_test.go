@@ -212,13 +212,28 @@ func TestIsConnectFailure(t *testing.T) {
 	assert.True(t, IsConnectFailure(errDown))
 }
 
-type recordingTracer struct{ starts, ends int }
+type recordingTracer struct{ starts, ends, batchStarts, batchQueries, batchEnds int }
+
+type innerBatchKey struct{}
 
 func (r *recordingTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
 	r.starts++
 	return ctx
 }
 func (r *recordingTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) { r.ends++ }
+
+func (r *recordingTracer) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
+	r.batchStarts++
+	return context.WithValue(ctx, innerBatchKey{}, r)
+}
+
+func (r *recordingTracer) TraceBatchQuery(context.Context, *pgx.Conn, pgx.TraceBatchQueryData) {
+	r.batchQueries++
+}
+
+func (r *recordingTracer) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {
+	r.batchEnds++
+}
 
 // The tracer is the glue between pgx and the monitor: check each kind of
 // outcome reaches the right monitor method.
@@ -271,4 +286,21 @@ func TestDBTracer_RoutesBatchOutcomes(t *testing.T) {
 	end(nil)
 	require.Len(t, w.Messages(), 2)
 	assert.Contains(t, w.Messages()[1], "recovered")
+}
+
+// The dev trip counter is the Inner tracer: it hears of a batch only through here, and
+// finds what it noted at the start on the context it returned.
+func TestDBTracer_PassesABatchOnToInner(t *testing.T) {
+	m, _, _ := newMonitor()
+	inner := &recordingTracer{}
+	tr := DBTracer{Monitor: m, Inner: inner}
+
+	ctx := tr.TraceBatchStart(context.Background(), nil, pgx.TraceBatchStartData{Batch: &pgx.Batch{}})
+	tr.TraceBatchQuery(ctx, nil, pgx.TraceBatchQueryData{})
+	tr.TraceBatchEnd(ctx, nil, pgx.TraceBatchEndData{})
+
+	assert.Same(t, inner, ctx.Value(innerBatchKey{}), "the inner tracer's context")
+	assert.Equal(t, 1, inner.batchStarts)
+	assert.Equal(t, 1, inner.batchQueries)
+	assert.Equal(t, 1, inner.batchEnds)
 }

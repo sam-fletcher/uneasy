@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -180,6 +181,33 @@ func TestRowStateReadsNeedsABatch(t *testing.T) {
 }
 
 type noBatches struct{ dbgen.DBTX }
+
+// A wrapper's transaction must see a batched read too. An embedded pgx.Tx brings a
+// SendBatch of its own, so losing the wrapper's would fail nothing else.
+func TestRowStateReads_AWrappedTransactionSeesTheBatch(t *testing.T) {
+	pool := openTestDB(t)
+	ctx := context.Background()
+	g := newTestGame(t, dbgen.New(pool), 2)
+	hooked := 0
+	noted := &recordingDB{pool: pool}
+	wrappers := map[string]interface {
+		Begin(ctx context.Context) (pgx.Tx, error)
+	}{
+		"queryHook":   &queryHook{pool: pool, name: "ListPlansByGame", before: func() { hooked++ }, inTx: true},
+		"recordingDB": noted,
+	}
+
+	for name, wrapper := range wrappers {
+		tx, err := wrapper.Begin(ctx)
+		require.NoError(t, err)
+		_, err = dbgen.New(pool).WithTx(tx).RowStateReads(ctx, g.Game.ID, g.Game.CurrentRow)
+		require.NoError(t, err, name)
+		require.NoError(t, tx.Rollback(ctx))
+	}
+
+	assert.Equal(t, 1, hooked, "hookedTx")
+	assert.Contains(t, noted.seen, "ListPlansByGame", "noteTx")
+}
 
 // The re-check of the row state under the game's lock reads in the batch: a read
 // that fails there answers 500, and the turn neither ends nor writes anything.
