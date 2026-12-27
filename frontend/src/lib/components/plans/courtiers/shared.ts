@@ -162,3 +162,19 @@ export function courtiersScene(ctx: PlanContext, plan: Plan) {
 }
 
 export type CourtiersScene = ReturnType<typeof courtiersScene>;
+
+/** The step the panel's error line is filed under (#lib/plans/stepLine). The fair trade is two moves by two
+ *  players, the target's offer and the preparer's answer to it: whether an offer stands, not which one, since
+ *  "the offer has changed" speaks to the answer still owed. After the roll, the pick, then what it left owed. */
+export function courtiersStep(
+	scene: Pick<
+		CourtiersScene,
+		'ftAccepted' | 'ftAssetID' | 'choicesDone' | 'messyRequired' | 'messyDone' | 'ripostePending'
+	>,
+	rollActive: boolean,
+): string {
+	if (scene.ftAccepted == null && !rollActive) return scene.ftAssetID == null ? 'offer' : 'answer';
+	if (!scene.choicesDone) return 'pick';
+	if (scene.messyRequired && !scene.messyDone) return 'messy';
+	return scene.ripostePending ? 'riposte' : 'done';
+}
