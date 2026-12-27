@@ -408,11 +408,11 @@ func warBoard(t *testing.T, h *planLifecycle) string {
 	require.NoError(t, h.pool.QueryRow(context.Background(), `
 		SELECT json_build_object(
 		  'wars', (SELECT json_agg(json_build_array(status, end_reason) ORDER BY id) FROM wars WHERE game_id = g.id),
-		  'sides', (SELECT json_agg(json_build_array(p.war_id, p.player_id, p.surrendered_at_row) ORDER BY 1, 2)
+		  'sides', (SELECT json_agg(json_build_array(p.war_id, p.player_id, p.surrendered_at_row) ORDER BY p.war_id, p.player_id)
 		            FROM war_participants p JOIN wars w ON w.id = p.war_id WHERE w.game_id = g.id),
 		  'proposals', (SELECT json_agg(json_build_array(p.id, p.status, p.rev IS NOT NULL) ORDER BY p.id)
 		                FROM war_peace_proposals p JOIN wars w ON w.id = p.war_id WHERE w.game_id = g.id),
-		  'votes', (SELECT json_agg(json_build_array(v.proposal_id, v.player_id, v.accepted) ORDER BY 1, 2)
+		  'votes', (SELECT json_agg(json_build_array(v.proposal_id, v.player_id, v.accepted) ORDER BY v.proposal_id, v.player_id)
 		            FROM war_peace_votes v JOIN war_peace_proposals p ON p.id = v.proposal_id
 		            JOIN wars w ON w.id = p.war_id WHERE w.game_id = g.id),
 		  'claims', (SELECT json_agg(json_build_array(c.id, c.asset_id) ORDER BY c.id)
