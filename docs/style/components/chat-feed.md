@@ -80,7 +80,8 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   `data-post-id` (nothing counts it as read or new), no time and no "⋯" while on its way, and a tap
   does nothing. **The words are one step quieter until the server has them:**
   `--color-text-secondary`, and `--color-text-faint` for table talk in a scene; never opacity.
-  A span holding one is never folded. The box empties at the tap and Send never waits.
+  A span holding one is never folded, and its header does nothing meanwhile; one you had folded
+  opens for your send and stays open. The box empties at the tap and Send never waits.
   - **"Sending…"** takes the writing line 3s after the tap. That line is a full line tall whether
     or not it says anything, and never names you.
   - **A failed one has a row under it** (`chat/UnsentRow`): the reason in the error style and one

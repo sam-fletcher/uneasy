@@ -142,6 +142,8 @@ describe('a message that gets through', () => {
 
 	it('is settled by the live message before the answer, and the late answer starts nothing', async () => {
 		const { outbox, calls, sent } = tab();
+		const answered: (string | undefined)[] = [];
+		outbox.onSent((_, to) => answered.push(to?.words));
 		outbox.send(draft('a'));
 		outbox.send(draft('b'));
 		outbox.seen([posted('a')]);
@@ -153,6 +155,8 @@ describe('a message that gets through', () => {
 		calls[0].answer(posted('a'));
 		await after();
 		expect(sent.map((p) => p.request_id)).toEqual(['a', 'a']);
+		// Its words are not offered back: the message left the queue before the answer came.
+		expect(answered).toEqual([undefined, undefined]);
 		expect(states(outbox)).toEqual(['b waiting?']);
 		expect(calls.map((c) => c.draft.id)).toEqual(['a', 'b']);
 	});
@@ -597,6 +601,39 @@ describe('two tabs', () => {
 		one.page.on!.stored('a');
 		expect(states(one.outbox)).toEqual(['a refused']);
 		expect(one.outbox.messages[0].reason).toBe('The scene has ended.');
+	});
+
+	it("does not write its own certainty over another tab's doubt", async () => {
+		const store = new Store();
+		const one = tab(store);
+		one.page.isOnline = false;
+		one.outbox.send(draft('a'));
+		await after(40_000);
+		const two = tab(store);
+		two.outbox.sendAgain('a');
+		// Tab one was frozen: it never heard of that try, and wakes an hour later.
+		one.page.hide();
+		vi.setSystemTime(Date.now() + VISIT_HIDDEN_MS + 1);
+		one.page.show();
+		expect(JSON.parse(store.read('a')!).maybeSaved).toBe(true);
+		expect(states(one.outbox)).toEqual(['a stuck? old']);
+	});
+
+	// The chat's Edit on such a one asks first.
+	it('can leave a refused message in doubt, when the other tab tries it after the refusal', async () => {
+		const store = new Store();
+		const one = tab(store);
+		one.page.isOnline = false;
+		one.outbox.send(draft('a'));
+		await after(40_000);
+		const two = tab(store);
+		one.page.isOnline = true;
+		one.outbox.sendAgain('a');
+		one.calls[0].fail(refusal(400, 'The scene has ended.'));
+		await after();
+		two.outbox.sendAgain('a');
+		one.page.on!.stored('a');
+		expect(states(one.outbox)).toEqual(['a refused?']);
 	});
 
 	it('a tab drops what the other sends or deletes', async () => {

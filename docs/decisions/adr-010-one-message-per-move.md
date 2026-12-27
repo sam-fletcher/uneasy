@@ -117,7 +117,7 @@ the live site that is already about 0.7s with the words nowhere on screen. The r
   ([Your own chat message, from the tap](your-own-chat-message.md)). While the reader is back in history it, and the
   answered copy, are drawn above the message box, not left undrawn.
 - **Its tests,** one each: the message before the answer, the answer before the message, a reconnect, "Return to
-  now", no copy while the reader is back in history, a second post sent while the first waits, and no copy
+  now", no copy in the feed while the reader is back in history (it is above the box), a second post sent while the first waits, and no copy
   left at the bottom after "Return to now" loads a window that has moved past the post, whether it was sent from
   the live feed or from history.
 

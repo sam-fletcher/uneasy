@@ -28,6 +28,7 @@
 	import '#lib/components/shared/jumpPulse.css';
 	import '#lib/components/shared/inlineText.css';
 	import { onMount, onDestroy, tick, untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import {
 		claimScenePeer,
 		editPlayerPost,
@@ -74,7 +75,7 @@
 	import { copyTextOf, latestOwnID, messageRights, namesForEdit } from '#lib/chatEdit.js';
 	import { longPress } from '#lib/longPress.js';
 	import { useChatOutbox } from '#lib/chatOutboxState.svelte.js';
-	import { drawOrder, standInPost, unsentRows } from '#lib/chatUnsent.js';
+	import { drawOrder, standInID, standInPost, unsentRows } from '#lib/chatUnsent.js';
 	import {
 		planHeaderName,
 		planMarkFamily,
@@ -579,7 +580,8 @@
 	}
 
 	function toggleSceneExpanded(group: SceneGroupItem) {
-		if (isSceneLive(group)) return;
+		// Held open: a tap would show nothing, and store a fold to snap shut later.
+		if (isSceneLive(group) || holdsUnsent(group.items)) return;
 		sceneExpandOverrides = { ...sceneExpandOverrides, [group.sceneID]: !isSceneExpanded(group) };
 	}
 
@@ -601,6 +603,7 @@
 	}
 
 	function togglePlanExpanded(group: PlanGroupItem) {
+		if (holdsUnsent(group.items)) return;
 		planExpandOverrides = { ...planExpandOverrides, [group.planID]: !isPlanExpanded(group) };
 	}
 
@@ -635,6 +638,11 @@
 	function isContainerExpanded(item: ContainerItem): boolean {
 		return item.kind === 'scene-group' ? isSceneExpanded(item) : isPlanExpanded(item);
 	}
+	function isFolded(item: ContainerItem): boolean {
+		return (
+			(item.kind === 'scene-group' ? sceneExpandOverrides[item.sceneID] : planExpandOverrides[item.planID]) === false
+		);
+	}
 	function forceExpandContainer(item: ContainerItem) {
 		if (item.kind === 'scene-group') {
 			sceneExpandOverrides = { ...sceneExpandOverrides, [item.sceneID]: true };
@@ -642,6 +650,23 @@
 			planExpandOverrides = { ...planExpandOverrides, [item.planID]: true };
 		}
 	}
+
+	// A span you folded opens for your own send, and stays open: folding again as the server takes
+	// the message would move it out of sight. By request id, until the feed has drawn it (from a
+	// history window it can't yet).
+	const toShow = new SvelteSet<string>();
+	$effect(() => {
+		const items = feedItems;
+		untrack(() => {
+			for (const requestID of toShow) {
+				const post = [...posts, ...feed.ownPosts].find((p) => p.request_id === requestID);
+				const postID = post?.id ?? standInID(requestID);
+				if (!containsPostID(items, postID)) continue;
+				findCollapsingContainers(items, postID).filter(isFolded).forEach(forceExpandContainer);
+				toShow.delete(requestID);
+			}
+		});
+	});
 
 	// ── Scroll behavior (Phase 2c) ─────────────────────────────────────────────
 	// Auto-follow the tail only while the reader is at (or returns to) the
@@ -1123,9 +1148,10 @@
 			error = e instanceof Error ? e.message : 'Could not send.';
 			return;
 		}
+		// The box's own send key, so words that came back from an earlier try keep their id.
+		const id = newBody.sendKey();
 		const taken = outbox.send({
-			// The box's own send key, so words that came back from an earlier try keep their id.
-			id: newBody.sendKey(),
+			id,
 			maybeSaved: newBody.sendMaybeSaved,
 			words: body,
 			wire,
@@ -1136,6 +1162,10 @@
 			voice: speakingAsAssetID != null ? voice : null,
 		});
 		if (!taken) return;
+		// Words put back may have a post already: the queue is told now, not at the list's next
+		// change. Not of a deleted one, whose words the answer to this send gives back.
+		outbox.seen([...posts, ...feed.ownPosts].filter((p) => !p.deleted_at));
+		toShow.add(id);
 		newBody.value = '';
 		setPicks([]);
 		newBody.forgetSendKey();
@@ -1169,6 +1199,7 @@
 	// ── A message that did not get through ────────────────────────────────────
 	function sendAgain(id: string) {
 		closeUnsentSheet();
+		for (const m of unsent) toShow.add(m.id);
 		outbox.sendAgain(id);
 		goToSent();
 	}

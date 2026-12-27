@@ -98,7 +98,7 @@ describe('typingNames', () => {
 			typingNames(
 				[
 					{ playerID: 1, name: 'ada', assetID: null },
-					{ playerID: 1, name: 'bob', assetID: 20 },
+					{ playerID: 2, name: 'bob', assetID: 20 },
 				],
 				peerName,
 			),

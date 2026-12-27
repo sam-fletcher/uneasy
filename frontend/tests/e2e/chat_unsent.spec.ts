@@ -67,9 +67,10 @@ const backOnline = async (page: Page) => {
 const giveUp = (page: Page) => page.clock.runFor(25_000);
 
 /** alice's phone on the chat of a fresh table, with bob to read what reaches the server. */
-async function table(browser: Browser, prepare?: (page: Page, gameID: number) => Promise<void>) {
+async function table(browser: Browser, prepare?: (page: Page, gameID: number) => Promise<void>, seed: object = {}) {
 	const reset = await pwRequest.newContext({ baseURL: E2E });
-	const seeded = await reset.post('/api/dev/seed', { data: { phase: 'main_event', players: ['alice', 'bob'] } });
+	const data = { phase: 'main_event', players: ['alice', 'bob'], ...seed };
+	const seeded = await reset.post('/api/dev/seed', { data });
 	const gameID: number = (await seeded.json()).game_id;
 	track(gameID);
 	await reset.dispose();
@@ -90,6 +91,14 @@ async function table(browser: Browser, prepare?: (page: Page, gameID: number) =>
 		const { posts } = (await res.json()) as { posts: { author_id: number | null; body: string }[] };
 		return posts.filter((p) => p.author_id != null).map((p) => p.body);
 	};
+	/** The same, with who each was spoken as, and how. */
+	const onServerAs = async () => {
+		const res = await bob.request.get(`/api/tables/${gameID}/posts`);
+		const { posts } = (await res.json()) as {
+			posts: { author_id: number | null; body: string; speaking_as_asset_id: number | null; voice: string | null }[];
+		};
+		return posts.filter((p) => p.author_id != null).map((p) => [p.body, p.speaking_as_asset_id, p.voice]);
+	};
 	const send = async (words: string) => {
 		await box.fill(words);
 		await box.press('Enter');
@@ -99,7 +108,7 @@ async function table(browser: Browser, prepare?: (page: Page, gameID: number) =>
 		await ctx.close();
 		await bob.close();
 	};
-	return { gameID, ctx, bob, page, chat, feed, box, onServer, send, close };
+	return { gameID, ctx, bob, page, chat, feed, box, onServer, onServerAs, send, close };
 }
 
 /** Every message drawn, settled or not, as its words, in order: without the name a later message of
@@ -205,12 +214,12 @@ test('two that can’t get through share one row, and go first, in order, with t
 		// The Chat tab says so from another pane.
 		await openPane(page, 'Play');
 		const tab = page.getByRole('navigation', { name: 'Panes' }).getByRole('button', { name: 'Chat' });
-		const badge = tab.getByRole('img', { name: 'a message was not sent' });
+		const badge = tab.getByRole('img', { name: 'a message may not have been sent' });
 		await expect(badge).toBeVisible();
 		await openPane(page, 'Chat');
 		// From three columns up no tab names the pane: its heading wears the badge.
 		await page.setViewportSize({ width: 1280, height: 800 });
-		await expect(chat.locator('h2').getByRole('img', { name: 'a message was not sent' })).toBeVisible();
+		await expect(chat.locator('h2').getByRole('img', { name: 'a message may not have been sent' })).toBeVisible();
 		await page.setViewportSize({ width: 375, height: 812 });
 
 		await backOnline(page);
@@ -372,6 +381,109 @@ test('an uncertain message put back and sent while offline is still only perhaps
 	}
 });
 
+test('a span you folded opens for your own message, and keeps it when the server has it', async ({ browser }) => {
+	const at = await table(
+		browser,
+		async (p, gameID) => {
+			const { plans } = (await (await p.request.get(`/api/tables/${gameID}/plans`)).json()) as {
+				plans: { id: number }[];
+			};
+			const resolving = await p.request.post(`/api/plans/${plans[0].id}/resolve`);
+			expect(resolving.ok(), await resolving.text()).toBeTruthy();
+		},
+		{
+			current_row: 5,
+			plans: [{ preparer_idx: 0, plan_type: 'seek_answers', category: 'knowledge', row: 5, row_order: 0 }],
+		},
+	);
+	const { page, chat, feed, send, close } = at;
+	try {
+		const header = chat.locator('.plan-header');
+		await expect(header).toHaveAttribute('aria-expanded', 'true');
+		await header.click();
+		await expect(header).toHaveAttribute('aria-expanded', 'false');
+		await flip(page, { __hold: true });
+		await send('to the ledgers');
+		await expect(unsent(feed)).toBeVisible();
+		await release(page);
+		await expect(settled(feed, 'to the ledgers')).toBeVisible();
+		await expect(header).toHaveAttribute('aria-expanded', 'true');
+
+		// The header does nothing while a message is on its way, then or once it has arrived.
+		await flip(page, { __hold: true });
+		await send('and back');
+		await header.click();
+		await release(page);
+		await expect(settled(feed, 'and back')).toBeVisible();
+		await expect(unsent(feed)).toHaveCount(0);
+		await expect(header).toHaveAttribute('aria-expanded', 'true');
+	} finally {
+		await close();
+	}
+});
+
+test('a message put back whose post has turned up leaves no badge when sent again offline', async ({ browser }) => {
+	const at = await deafTable(browser);
+	const { page, chat, feed, box, close } = at;
+	try {
+		await putBackSaved(at, 'over the wall');
+		// The catch-up after a dropped socket brings the post itself.
+		await dropSockets(page);
+		await page.clock.runFor(5000);
+		await expect(settled(feed, 'over the wall')).toBeVisible();
+		await flip(page, { __offline: true });
+		await box.press('Enter');
+		await expect(box).toHaveValue('');
+		await giveUp(page);
+		await expect(chat.locator('.unsent-row')).toHaveCount(0);
+		await expect(page.getByRole('img', { name: 'a message may not have been sent' })).toHaveCount(0);
+	} finally {
+		await close();
+	}
+});
+
+test('words sent again after the page saw their message deleted come back too', async ({ browser }) => {
+	const at = await deafTable(browser);
+	const { gameID, page, chat, box, close } = at;
+	try {
+		await putBackSaved(at, 'over the wall');
+		await deleteNewest(page, gameID);
+		await dropSockets(page);
+		await page.clock.runFor(5000);
+		await expect(chat.locator('.feed')).toContainText('deleted a message');
+		await box.press('Enter');
+		await expect(chat.locator('.error-text')).toHaveText('That message was deleted. Send again to post these words.');
+		await expect(box).toHaveValue('over the wall');
+	} finally {
+		await close();
+	}
+});
+
+// As two tabs can leave it: refused in one, while the other's try of it was still out.
+test('Edit asks first on a refused message that another try may yet save', async ({ browser }) => {
+	const { page, chat, send, close } = await table(browser, (p) => p.clock.install());
+	try {
+		await flip(page, { __offline: true });
+		await send('maybe mine');
+		await giveUp(page);
+		await page.evaluate(() => {
+			const key = Object.keys(localStorage).find((k) => k.includes(':game:outbox:'))!;
+			const saved = JSON.parse(localStorage.getItem(key)!) as { v: string };
+			const refused = { state: 'refused', reason: 'The scene has ended.', maybeSaved: true };
+			saved.v = JSON.stringify({ ...JSON.parse(saved.v), ...refused });
+			localStorage.setItem(key, JSON.stringify(saved));
+		});
+		await reloadTable(page);
+		await openPane(page, 'Chat');
+		const row = chat.locator('.unsent-row');
+		await expect(row).toContainText('This may not have been sent. The scene has ended.');
+		await row.getByRole('button', { name: 'Edit' }).click();
+		await expect(page.getByRole('dialog')).toContainText('sending it again after a change will post it twice');
+	} finally {
+		await close();
+	}
+});
+
 /** Deletes the newest post, as another tab of the writer's would. */
 async function deleteNewest(page: Page, gameID: number) {
 	const { posts } = (await (await page.request.get(`/api/tables/${gameID}/posts`)).json()) as {
@@ -454,22 +566,95 @@ test('words sent again after another message was deleted are not posted twice', 
 
 // A key is for the message as it was sent, speaker included: under another speaker it is a new one,
 // which the old id would answer with the line already posted.
+/** Starts a scene, so that the box can speak as alice's main character, and returns it. */
+async function startScene({ gameID, page }: Awaited<ReturnType<typeof table>>) {
+	const scene = await page.request.post(`/api/tables/${gameID}/scenes`, {
+		data: { situation: 'A quiet moment.', location_custom: 'The Mill', time_elapsed: 'days', present_peer_ids: [] },
+	});
+	expect(scene.ok(), await scene.text()).toBeTruthy();
+	const { assets } = (await (await page.request.get(`/api/tables/${gameID}/assets`)).json()) as {
+		assets: { id: number; name: string; is_main_character: boolean }[];
+	};
+	await reloadTable(page);
+	await openPane(page, 'Chat');
+	return assets.find((a) => a.is_main_character && a.name.startsWith('alice'))!;
+}
+
+const speaker = (chat: Locator) => chat.getByRole('button', { name: /Speaking as/ });
+async function speakAs(chat: Locator, name: string) {
+	await speaker(chat).click();
+	await chat.locator('.persona-menu').getByRole('option', { name, exact: true }).click();
+}
+
 test('words put back and sent under another speaker are a new message', async ({ browser }) => {
 	const at = await deafTable(browser);
-	const { gameID, page, chat, box, onServer, close } = at;
+	const { page, chat, feed, box, onServerAs, close } = at;
 	try {
-		const scene = await page.request.post(`/api/tables/${gameID}/scenes`, {
-			data: { situation: 'A quiet moment.', location_custom: 'The Mill', time_elapsed: 'days', present_peer_ids: [] },
-		});
-		expect(scene.ok(), await scene.text()).toBeTruthy();
-		await reloadTable(page);
-		await openPane(page, 'Chat');
+		const mc = await startScene(at);
+		await speakAs(chat, 'alice');
 		await putBackSaved(at, 'well met');
-		await chat.getByRole('button', { name: /Speaking as/ }).click();
-		await chat.locator('.persona-menu').getByRole('option').first().click();
+		await speakAs(chat, mc.name);
 		await box.press('Enter');
 		await expect(box).toHaveValue('');
-		await expect.poll(onServer).toEqual(['well met', 'well met']);
+		await expect.poll(onServerAs).toEqual([
+			['well met', null, null],
+			['well met', mc.id, 'says'],
+		]);
+		// The one just made is on screen under the character, whatever the page has heard of the first.
+		await expect(feed.locator('.message', { hasText: 'well met' }).last()).toContainText(mc.name);
+		await flip(page, { __dead: false });
+	} finally {
+		await close();
+	}
+});
+
+test('putting back a character’s Does line brings back who was speaking, and how', async ({ browser }) => {
+	const at = await table(browser, (p) => p.clock.install());
+	const { page, chat, feed, box, onServerAs, close } = at;
+	try {
+		const mc = await startScene(at);
+		await speakAs(chat, mc.name);
+		const does = chat.locator('.voice-toggle button', { hasText: 'Does' });
+		await does.click();
+		await flip(page, { __offline: true });
+		await box.fill('shuts the window.');
+		await box.press('Enter');
+		await giveUp(page);
+		await expect(chat.locator('.unsent-row')).toContainText('Not sent.');
+
+		// The box is someone else's by now, and back on Says.
+		await chat.locator('.voice-toggle button', { hasText: 'Says' }).click();
+		await speakAs(chat, 'alice');
+		await unsent(feed).hover();
+		await unsent(feed).getByRole('button', { name: 'Message actions' }).click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Put back in the message box' }).click();
+		await expect(speaker(chat)).toContainText(mc.name);
+		await expect(does).toHaveAttribute('aria-checked', 'true');
+		await backOnline(page);
+		await box.press('Enter');
+		await expect.poll(onServerAs).toEqual([['shuts the window.', mc.id, 'does']]);
+	} finally {
+		await close();
+	}
+});
+
+test('Send ends your writing line for the others at once', async ({ browser }) => {
+	const { gameID, bob, page, chat, box, close } = await table(browser, (p) => p.clock.install());
+	try {
+		const bobPage = await bob.newPage();
+		await bobPage.clock.install();
+		await visitTable(bobPage, gameID);
+		await openPane(bobPage, 'Chat');
+		const line = bobPage.locator('[data-pane="chat"] .typing');
+		await box.pressSequentially('on my way');
+		await expect(line).toHaveText('alice is writing…');
+		// Neither page's clock moves from here, so no timer can take the line down: only the Send.
+		// The post is held, so it isn't the message's arrival either.
+		for (const p of [page, bobPage]) await p.clock.pauseAt((await p.evaluate(() => Date.now())) + 100);
+		await flip(page, { __hold: true });
+		await box.press('Enter');
+		await expect(line).toHaveText('');
+		await expect(chat.locator('.message.unsent')).toHaveCount(1);
 	} finally {
 		await close();
 	}

@@ -38,7 +38,7 @@
 	{:else if marked === 'mention'}
 		<CornerMark tone="act" label="you were mentioned" />
 	{:else if marked === 'unsent'}
-		<CornerMark tone="act" label="a message was not sent" />
+		<CornerMark tone="act" label="a message may not have been sent" />
 	{:else}
 		<NewDot corner label="new messages" />
 	{/if}

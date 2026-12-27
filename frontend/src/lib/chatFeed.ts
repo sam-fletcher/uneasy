@@ -744,8 +744,9 @@ export function filledIn(before: ChatPost[], after: ChatPost[]): boolean {
 
 /** The post the server answered a Send with, held beside the list until the list has it. Nothing
  *  is held if the list already does (the usual order: the message came before the answer), or if
- *  the copy is already held. In history mode it is held but not drawn (`postsToDraw`): the window
- *  there takes no live posts, so the list may never hold it, and "Return to now" settles it. */
+ *  the copy is already held. In history mode the feed doesn't draw it (`postsToDraw`; ChatPanel
+ *  shows it above the message box): the window there takes no live posts, so the list may never
+ *  hold it, and "Return to now" settles it. */
 export function holdOwnPost(ctx: ChatFeedContext, answered: ChatPost): void {
 	noteDeleted(ctx, [answered]);
 	const [post] = withDeleted(ctx, [answered]);

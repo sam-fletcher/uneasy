@@ -79,7 +79,8 @@ export function unsentRows(messages: readonly OutboxMessage[]): Map<string, Unse
 	const together = messages.filter((m) => m.state === 'stuck' && !m.earlier);
 	for (const m of messages) {
 		if (m.state === 'refused') {
-			rows.set(m.id, { text: `Not sent. ${m.reason}`, button: m.editable ? 'edit' : null, messageID: m.id });
+			const text = notSent(1, m.maybeSaved, m.reason);
+			rows.set(m.id, { text, button: m.editable ? 'edit' : null, messageID: m.id });
 		} else if (m.state === 'stuck' && m.earlier) {
 			rows.set(m.id, { text: notSent(1, m.maybeSaved), button: 'send', messageID: m.id });
 		}

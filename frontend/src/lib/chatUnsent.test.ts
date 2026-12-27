@@ -59,6 +59,13 @@ describe('the rows under failed messages', () => {
 		]);
 	});
 
+	it('never says "Not sent." of a refused one that another try may yet save', () => {
+		const rows = unsentRows([message('a', { state: 'refused', reason: 'The scene has ended.', maybeSaved: true })]);
+		expect([...rows.values()]).toEqual([
+			{ text: 'This may not have been sent. The scene has ended.', button: 'edit', messageID: 'a' },
+		]);
+	});
+
 	it('gives each from an earlier visit, and each refused, a row of its own', () => {
 		const rows = unsentRows([
 			message('old', { earlier: true }),
