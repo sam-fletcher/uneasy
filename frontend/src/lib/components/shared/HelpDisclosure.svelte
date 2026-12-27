@@ -36,13 +36,15 @@
 		subtitle?: string;
 		/** Start expanded. Off by default — local help is quiet until asked. */
 		defaultOpen?: boolean;
+		/** The row is being opened. */
+		onOpen?: () => void;
 		/** The help itself. */
 		children: Snippet;
 	}
 
-	const { title, subtitle, id, defaultOpen = false, children }: Props = $props();
+	const { title, subtitle, id, defaultOpen = false, onOpen, children }: Props = $props();
 </script>
 
-<ChecklistRow {title} {subtitle} {id} action="expand" glyph="help" {defaultOpen}>
+<ChecklistRow {title} {subtitle} {id} action="expand" glyph="help" {defaultOpen} {onOpen}>
 	{@render children()}
 </ChecklistRow>
