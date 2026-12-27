@@ -13,7 +13,8 @@ visit rule and storage, is `lib/chatOutbox.ts`; nothing draws it yet. **What is 
 queues into it (`chatOutboxFor`), the feed draws `messages` beside the list, and the trap and "Done when" lists
 below apply to that. It takes the id and `maybeSaved` from the box (`sendKey()`, `sendMaybeSaved`), and Put back gives
 both back (`restoreSent`), so unchanged words keep their id and an uncertain one stays uncertain. A stuck message's
-`reason` is the server's words when its login or seat stopped it: show them after "Not sent.".
+`reason` is the server's words when its login or seat stopped it: show them after "Not sent.", or after "This may
+not have been sent." when an earlier try went unanswered.
 
 **Today.** Tapping Send empties the box and dims the Send icon. The message is then nowhere on screen until the
 server has saved it and its live message or its answer reaches the page, about 0.7 s on the live site (ADR-010). A second message can't be sent meanwhile:

@@ -257,6 +257,17 @@ describe('a refusal', () => {
 		expect(calls.map((c) => c.draft.id)).toEqual(['a', 'b']);
 	});
 
+	it('stays refused after an hour away, and offers no Send again', async () => {
+		const { outbox, page, calls } = tab();
+		outbox.send(draft('a'));
+		calls[0].fail(refusal(400, 'The scene has ended.'));
+		await after();
+		page.hide();
+		await after(VISIT_HIDDEN_MS + 1);
+		page.show();
+		expect(states(outbox)).toEqual(['a refused']);
+	});
+
 	it('offers no edit with no seat to send from', async () => {
 		const { outbox, calls } = tab();
 		outbox.send(draft('a'));
