@@ -16,11 +16,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/coder/websocket"
@@ -684,9 +686,11 @@ func (c *Client) writePump(ctx context.Context) {
 // unless the player had already gone. A closed tab leaves readPump to see the close
 // frame first, so by the time this runs there is nothing left to close: the library
 // answers net.ErrClosed, or the peer's own close status when its close frame
-// crossed ours. Both are an ordinary disconnect, matched on the error and never on
-// its text. Anything else (a connection that broke under us, a write that timed out)
-// is still an error.
+// crossed ours. A peer that ends its connection without a close frame (a browser
+// killed, a proxy cutting the connection) answers io.EOF, ECONNRESET or EPIPE. All
+// of these are an ordinary disconnect, matched on the error and never on its text.
+// Anything not listed (a peer that never answers our close, which fails with
+// context deadline exceeded; a malformed frame from the peer) is still an error.
 func (c *Client) closeConn(ctx context.Context) {
 	err := c.conn.Close(websocket.StatusNormalClosure, "")
 	if err != nil && !alreadyClosed(err) {
@@ -694,10 +698,16 @@ func (c *Client) closeConn(ctx context.Context) {
 	}
 }
 
-// alreadyClosed reports whether err from Conn.Close says the connection had
-// already closed: net.ErrClosed, or the status of a close frame the peer sent.
+// alreadyClosed reports whether err from Conn.Close says the player had already
+// gone: net.ErrClosed, the status of a close frame the peer sent, or the peer's
+// connection ending without one (io.EOF, ECONNRESET, or EPIPE when our close frame
+// is written to a socket the peer has reset).
 func alreadyClosed(err error) bool {
-	return errors.Is(err, net.ErrClosed) || websocket.CloseStatus(err) != -1
+	return errors.Is(err, net.ErrClosed) ||
+		errors.Is(err, io.EOF) ||
+		errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, syscall.EPIPE) ||
+		websocket.CloseStatus(err) != -1
 }
 
 // handleCommand processes a message sent from the client (e.g. typing.start).

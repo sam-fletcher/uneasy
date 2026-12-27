@@ -6,6 +6,7 @@ package hub
 // network can, and read what coder/websocket returns.
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -100,23 +102,92 @@ func TestCloseOfALiveConnectionIsNotAnError(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-func TestCloseAfterAnAbruptDropIsStillAnError(t *testing.T) {
-	// The peer's network went and no close frame came: Close fails reading the
-	// frame header (io.EOF). Not net.ErrClosed and not a close status, so it keeps
-	// its ERROR line (see docs/work/next/hub-abrupt-drop-logged-as-error.md).
+func TestCloseAfterAnAbruptDropIsAnOrdinaryDisconnect(t *testing.T) {
+	// The peer closed its TCP connection without sending a close frame: Close fails
+	// reading the frame header (io.EOF). That is still a player leaving, not an error.
 	err := closeAfter(t, readThenClose, func(c *websocket.Conn) { _ = c.CloseNow() })
 	require.Error(t, err)
-	assert.False(t, alreadyClosed(err), "got %v", err)
+	assert.True(t, alreadyClosed(err), "got %v", err)
 }
 
 func TestAlreadyClosedMatchesTheErrorAndNeverItsText(t *testing.T) {
 	assert.True(t, alreadyClosed(net.ErrClosed))
 	assert.True(t, alreadyClosed(fmt.Errorf("failed to close WebSocket: %w", net.ErrClosed)))
 	assert.True(t, alreadyClosed(websocket.CloseError{Code: websocket.StatusGoingAway}))
-	assert.False(t, alreadyClosed(io.EOF))
+	assert.True(t, alreadyClosed(io.EOF))
+	assert.True(t, alreadyClosed(fmt.Errorf("failed to close WebSocket: %w", io.EOF)))
+	assert.True(t, alreadyClosed(&net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}))
+	assert.True(t, alreadyClosed(&net.OpError{Op: "write", Net: "tcp", Err: syscall.EPIPE}))
+	// Not listed, so still errors: a deadline (a peer that never answers our close),
+	// an unexpected EOF, and a message that only shares the words of net.ErrClosed's text.
 	assert.False(t, alreadyClosed(context.DeadlineExceeded))
-	// The old words in another error: a match on text would swallow it.
+	assert.False(t, alreadyClosed(io.ErrUnexpectedEOF))
 	assert.False(t, alreadyClosed(errors.New("use of closed network connection")))
+}
+
+// closeAfterRaw is closeAfter for a peer that answers in bytes: after the handshake
+// it gets the raw TCP connection, so it can send frames no client library would.
+func closeAfterRaw(
+	t *testing.T,
+	serve func(conn *websocket.Conn) error,
+	peer func(nc net.Conn, br *bufio.Reader),
+) error {
+	t.Helper()
+	result := make(chan error, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			result <- err
+			return
+		}
+		result <- serve(conn)
+	}))
+	t.Cleanup(srv.Close)
+
+	nc, err := net.Dial("tcp", srv.Listener.Addr().String())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = nc.Close() })
+	_, err = io.WriteString(nc, "GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\n"+
+		"Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n")
+	require.NoError(t, err)
+	br := bufio.NewReader(nc)
+	resp, err := http.ReadResponse(br, nil)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusSwitchingProtocols, resp.StatusCode)
+	_ = resp.Body.Close()
+
+	peer(nc, br)
+
+	select {
+	case err := <-result:
+		return err
+	case <-time.After(10 * time.Second):
+		t.Fatal("the server never finished closing")
+		return nil
+	}
+}
+
+func TestCloseErrorThatIsNoDisconnectIsLoggedAsAnError(t *testing.T) {
+	// Our close frame goes out, and the peer answers with a masked frame whose opcode
+	// is reserved, which no client may send. Close fails with that, which is neither a
+	// disconnect nor a close status, so closeConn must still log it at ERROR.
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	err := closeAfterRaw(t, func(conn *websocket.Conn) error {
+		c := NewClient(NewManager().GetOrCreate(7), conn, dbgen.Player{ID: 1, DisplayName: "p", AccountID: 1}, logger)
+		c.closeConn(context.Background())
+		return nil
+	}, func(nc net.Conn, br *bufio.Reader) {
+		closeFrame := make([]byte, 4) // FIN and opcode 8, then the two-byte status
+		_, err := io.ReadFull(br, closeFrame)
+		require.NoError(t, err)
+		require.Equal(t, byte(0x88), closeFrame[0])
+		_, err = nc.Write([]byte{0x83, 0x80, 0, 0, 0, 0}) // FIN, opcode 3, masked, empty
+		require.NoError(t, err)
+	})
+	require.NoError(t, err)
+	assert.Contains(t, logs.String(), "level=ERROR")
+	assert.Contains(t, logs.String(), "writePump: close connection")
 }
 
 // logOf runs writePump on a connection whose peer then acts, and returns what the
@@ -163,10 +234,10 @@ func TestWritePumpSaysNothingWhenThePlayerClosedTheTab(t *testing.T) {
 	assert.NotContains(t, logs, "close connection")
 }
 
-func TestWritePumpKeepsTheErrorWhenTheConnectionBrokeUnderUs(t *testing.T) {
+func TestWritePumpSaysNothingWhenThePlayerDroppedWithoutAClose(t *testing.T) {
 	logs := logOf(t, func(c *websocket.Conn) { _ = c.CloseNow() })
-	assert.Contains(t, logs, "level=ERROR")
-	assert.Contains(t, logs, "writePump: close connection")
+	assert.NotContains(t, logs, "level=ERROR")
+	assert.NotContains(t, logs, "close connection")
 }
 
 // writePump's other way out: the server's context ends (the handler is returning)
