@@ -249,3 +249,26 @@ func TestDBTracer_RoutesOutcomes(t *testing.T) {
 	assert.Equal(t, 1, inner.starts)
 	assert.Equal(t, 5, inner.ends, "dev counter still sees every query")
 }
+
+// A batch gets one verdict, from its end, which carries the error of whatever failed: a
+// statement, or preparing or sending the batch, when no statement is traced at all.
+func TestDBTracer_RoutesBatchOutcomes(t *testing.T) {
+	m, _, w := newMonitor()
+	tr := DBTracer{Monitor: m}
+	end := func(err error) {
+		ctx := tr.TraceBatchStart(context.Background(), nil, pgx.TraceBatchStartData{Batch: &pgx.Batch{}})
+		tr.TraceBatchEnd(ctx, nil, pgx.TraceBatchEndData{Err: err})
+	}
+
+	end(nil)
+	end(&pgconn.PgError{Code: "23505"})
+	end(context.Canceled)
+	assert.Empty(t, w.Messages(), "ordinary outcomes are silent")
+
+	end(fmt.Errorf("error preprocessing batch (prepare): %w", &pgconn.PgError{Code: "57P01"}))
+	require.Len(t, w.Messages(), 1, "a batch that failed is an outage")
+
+	end(nil)
+	require.Len(t, w.Messages(), 2)
+	assert.Contains(t, w.Messages()[1], "recovered")
+}

@@ -275,13 +275,31 @@ type statementNames struct {
 var statementName = regexp.MustCompile(`-- name: (\w+) `)
 
 func (s *statementNames) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
-	if m := statementName.FindStringSubmatch(d.SQL); m != nil {
+	s.note(d.SQL)
+	return ctx
+}
+
+func (s *statementNames) note(sql string) {
+	if m := statementName.FindStringSubmatch(sql); m != nil {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.names = append(s.names, m[1])
 	}
+}
+
+// A batch's statements are never traced as queries, so they are named here.
+func (s *statementNames) TraceBatchStart(
+	ctx context.Context, _ *pgx.Conn, d pgx.TraceBatchStartData,
+) context.Context {
+	for _, q := range d.Batch.QueuedQueries {
+		s.note(q.SQL)
+	}
 	return ctx
 }
+
+func (s *statementNames) TraceBatchQuery(context.Context, *pgx.Conn, pgx.TraceBatchQueryData) {}
+
+func (s *statementNames) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {}
 
 func (s *statementNames) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 

@@ -48,7 +48,7 @@ A laptop's database answers in a millisecond, so two moves that overlap in produ
 about 18 round trips at about 25ms) never overlap on your machine, and a race that needs time can't
 show. Start the server with `UNEASY_DB_TRIP_DELAY=25ms` (any Go duration) and every statement waits
 that long before it goes to the database. Statements sent together are held together, so a fan-out
-costs one round trip, as it does in production. It works under `UNEASY_DEV=1` or `DEV_MODE=true`
+or a batch costs one round trip, as it does in production. It works under `UNEASY_DEV=1` or `DEV_MODE=true`
 only: the production server has no query tracer at all, so the variable does nothing there
 (`TestDBTripDelayIsDevOnly`). A delay that is empty or not a duration means none.
 

@@ -63,6 +63,11 @@ func rowStateKinds(t *testing.T) []model.RowStateKind {
 	return kinds
 }
 
+// titleReads is the row state's reads as far as a title looks at them.
+func titleReads(plans []dbgen.Plan, openRoll *dbgen.DiceRoll) rowStateReads {
+	return rowStateReads{Plans: plans, OpenRoll: openRoll}
+}
+
 // The owner's table (2026-12-25), by the kinds that are not inside a plan's
 // resolution: every other kind is a plan's. A kind nobody has given a step falls
 // here, so that no title drops to a bare "Row 6" for want of one.
@@ -126,46 +131,46 @@ func TestSetRowTitle(t *testing.T) {
 		{
 			name:     "the plan the row state names",
 			rs:       model.RowState{Kind: model.RowStatePlanResolving, PlanID: &seek.ID},
-			reads:    rowStateReads{plans: []dbgen.Plan{duel, seek}},
+			reads:    titleReads([]dbgen.Plan{duel, seek}, nil),
 			wantStep: model.TitleStepPlan, wantPlan: model.PlanSeekAnswers,
 		},
 		{
 			name:     "a duel accepted at a festivity names both",
 			rs:       model.RowState{Kind: model.RowStateAwaitDuelBout, PlanID: &duel.ID},
-			reads:    rowStateReads{plans: []dbgen.Plan{pausedFestivity(duelID), duel}},
+			reads:    titleReads([]dbgen.Plan{pausedFestivity(duelID), duel}, nil),
 			wantStep: model.TitleStepPlan, wantPlan: model.PlanProposeDuel, wantOuter: model.PlanHostFestivity,
 		},
 		{
 			name: "a duel prepared the ordinary way, beside a festivity paused for another",
 			rs:   model.RowState{Kind: model.RowStateAwaitDuelBout, PlanID: &duel.ID},
-			reads: rowStateReads{plans: []dbgen.Plan{
+			reads: titleReads([]dbgen.Plan{
 				pausedFestivity(duelID + 100),
 				titlePlanFixture(duelID+100, model.PlanProposeDuel, model.PlanResolving),
 				duel,
-			}},
+			}, nil),
 			wantStep: model.TitleStepPlan, wantPlan: model.PlanProposeDuel,
 		},
 		{
 			name:     "a festivity that has ended is around nothing",
 			rs:       model.RowState{Kind: model.RowStateAwaitDuelBout, PlanID: &duel.ID},
-			reads:    rowStateReads{plans: []dbgen.Plan{finishedFestivity, duel}},
+			reads:    titleReads([]dbgen.Plan{finishedFestivity, duel}, nil),
 			wantStep: model.TitleStepPlan, wantPlan: model.PlanProposeDuel,
 		},
 		{
 			name:     "a dice roll names its plan",
 			rs:       model.RowState{Kind: model.RowStateAwaitDiceRoll},
-			reads:    rowStateReads{plans: []dbgen.Plan{seek, war}, openRoll: roll(&seek.ID)},
+			reads:    titleReads([]dbgen.Plan{seek, war}, roll(&seek.ID)),
 			wantStep: model.TitleStepPlan, wantPlan: model.PlanSeekAnswers,
 		},
 		{
 			name:  "a dice roll with no plan, which nothing makes, names no step",
 			rs:    model.RowState{Kind: model.RowStateAwaitDiceRoll},
-			reads: rowStateReads{plans: []dbgen.Plan{seek}, openRoll: roll(nil)},
+			reads: titleReads([]dbgen.Plan{seek}, roll(nil)),
 		},
 		{
 			name:     "a delay reveal is the step after the scene, not its plan",
 			rs:       model.RowState{Kind: model.RowStateAwaitDelayReveal, PlanID: &war.ID},
-			reads:    rowStateReads{plans: []dbgen.Plan{war}},
+			reads:    titleReads([]dbgen.Plan{war}, nil),
 			wantStep: model.TitleStepPrepare,
 		},
 	}

@@ -110,19 +110,19 @@ func setRowTitle(ctx context.Context, rs *model.RowState, reads *rowStateReads) 
 	// The plan the gates named. A dice roll's state names the roll instead, and
 	// the roll names its plan.
 	planID := rs.PlanID
-	if rs.Kind == model.RowStateAwaitDiceRoll && reads.openRoll != nil {
-		planID = reads.openRoll.PlanID
+	if rs.Kind == model.RowStateAwaitDiceRoll && reads.OpenRoll != nil {
+		planID = reads.OpenRoll.PlanID
 	}
-	i := slices.IndexFunc(reads.plans, func(p dbgen.Plan) bool { return planID != nil && p.ID == *planID })
+	i := slices.IndexFunc(reads.Plans, func(p dbgen.Plan) bool { return planID != nil && p.ID == *planID })
 	if i < 0 {
 		// Nothing makes such a state. No step, so the title is the bare row.
 		loggerFromContext(ctx).ErrorContext(ctx, "row title: no plan for a plan's step", "kind", rs.Kind)
 		return
 	}
-	plan := reads.plans[i]
+	plan := reads.Plans[i]
 	rs.TitleStep = step
 	rs.TitlePlanType = &plan.PlanType
-	if outer := planAround(plan, reads.plans); outer != nil {
+	if outer := planAround(plan, reads.Plans); outer != nil {
 		rs.TitleOuterPlanType = &outer.PlanType
 	}
 }

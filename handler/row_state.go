@@ -101,7 +101,7 @@ func computeRowStateForGame(ctx context.Context, q *dbgen.Queries, game dbgen.Ga
 	if err != nil {
 		return model.RowState{}, err
 	}
-	if err := fillSceneWaits(ctx, q, &rs, reads.rowScenes); err != nil {
+	if err := fillSceneWaits(ctx, q, &rs, reads.RowScenes); err != nil {
 		return model.RowState{}, err
 	}
 	setRowTitle(ctx, &rs, reads)
@@ -121,7 +121,7 @@ func rowStateFromReads(
 	gameID := game.ID
 
 	// 2. Open interactive dice roll — top-of-chain gate, above everything else.
-	if rs, ok, gErr := diceRollGate(ctx, q, reads.openRoll); gErr != nil {
+	if rs, ok, gErr := diceRollGate(ctx, q, reads.OpenRoll); gErr != nil {
 		return model.RowState{}, gErr
 	} else if ok {
 		return rs, nil
@@ -137,13 +137,13 @@ func rowStateFromReads(
 
 	// 3/4. War-conflict gates (open surrender claim, then outstanding battle
 	// costs) — the highest-priority unresolved blocks, above plan resolution.
-	if rs, ok, gErr := warConflictGate(ctx, q, gameID, game.CurrentRow, reads.claims, reads.wars); gErr != nil {
+	if rs, ok, gErr := warConflictGate(ctx, q, gameID, game.CurrentRow, reads.Claims, reads.Wars); gErr != nil {
 		return model.RowState{}, gErr
 	} else if ok {
 		return rs, nil
 	}
 
-	plans := reads.plans
+	plans := reads.Plans
 
 	// 5. Plan currently resolving.
 	if rs, ok := planResolvingGate(ctx, q, plans); ok {
@@ -157,7 +157,7 @@ func rowStateFromReads(
 	// (a resolution that *caused* the loss finishes first, including its
 	// post-commit sub-flows) but above the follow-scene/pending/turn states, so
 	// the obligation surfaces before any new turn or plan kickoff.
-	if rs, ok := mainCharacterChoiceGate(reads.missingMainCharacter); ok {
+	if rs, ok := mainCharacterChoiceGate(reads.MissingMainCharacter); ok {
 		return rs, nil
 	}
 
@@ -183,7 +183,7 @@ func rowStateFromReads(
 	// auto-kickoff acts on plan_pending alone), no turn opens, and an Explosive
 	// Finale's row 13 is not called complete, until the newcomer is finished. A plan
 	// already resolving keeps the table; only a dev jump can put one over an arrival.
-	if rs, ok := lateArrivalGate(reads.dueArrivals); ok {
+	if rs, ok := lateArrivalGate(reads.DueArrivals); ok {
 		return rs, nil
 	}
 
@@ -197,7 +197,7 @@ func rowStateFromReads(
 	// while the resolved plan's follow-scene turn is still in progress (its
 	// setter still holds focus); once they pass, it falls through to the
 	// pending-plan step so the next plan resolves for the new focus player.
-	if rs, ok := followSceneGate(game, reads.recentResolved, reads.rowScenes); ok {
+	if rs, ok := followSceneGate(game, reads.RecentResolved, reads.RowScenes); ok {
 		return rs, nil
 	}
 
@@ -242,73 +242,29 @@ func rowStateFromReads(
 	return model.RowState{Kind: model.RowStatePostSceneAction, ActingPlayerIDs: focusActingIDs(game)}, nil
 }
 
-// rowStateReads is the snapshot computeRowStateForGame's gates read from:
-// the first read of every gate, fetched together (see loadRowStateReads).
+// rowStateReads is the snapshot computeRowStateForGame's gates read from: the
+// first read of every gate, fetched together (dbgen.RowStateReads), and the
+// turn scene picked out of them.
 type rowStateReads struct {
-	openRoll             *dbgen.DiceRoll // nil: no open interactive roll
-	claims               []dbgen.WarSurrenderClaim
-	wars                 []dbgen.War
-	plans                []dbgen.Plan
-	missingMainCharacter []int64
-	dueArrivals          []dbgen.LateArrival // delayed newcomers whose row has come
-	recentResolved       *dbgen.Plan         // nil: no plan has resolved on this row
-	rowScenes            []dbgen.Scene
-	turnScene            *dbgen.Scene // nil: no focus player, or no turn scene yet
+	dbgen.RowStateReads
+
+	turnScene *dbgen.Scene // nil: no focus player, or no turn scene yet
 }
 
-// loadRowStateReads fetches the gates' reads in one fan-out (concurrent on a
-// pool-backed q, inline on a transaction's — see fanOut). Before this the
-// chain was eight to ten serial statements on every mutation, since
-// broadcastRowState runs after each one; now it is the game row plus one
-// round trip in the common case.
+// loadRowStateReads fetches the gates' reads in one batch, one round trip on a
+// pool and inside a transaction alike. Before this the chain was eight to ten
+// serial statements on every mutation, since broadcastRowState runs after each
+// one; now it is the game row plus one round trip in the common case.
 func loadRowStateReads(ctx context.Context, q *dbgen.Queries, game *dbgen.Game) (*rowStateReads, error) {
-	out := &rowStateReads{}
-	gameID, row := game.ID, game.CurrentRow
-	var errs [8]error
-	run, wait := fanOut(q)
-	run(func() {
-		roll, err := q.GetOpenRollByGame(ctx, gameID)
-		switch {
-		case err == nil:
-			out.openRoll = &roll
-		case !isNoRows(err):
-			errs[0] = err
-		}
-	})
-	run(func() { out.claims, errs[1] = q.ListOpenSurrenderClaimsByGame(ctx, gameID) })
-	run(func() { out.wars, errs[2] = q.ListActiveWarsByGame(ctx, gameID) })
-	run(func() { out.plans, errs[3] = q.ListPlansByGame(ctx, gameID) })
-	run(func() { out.missingMainCharacter, errs[4] = q.ListPlayersMissingMainCharacter(ctx, gameID) })
-	run(func() {
-		recent, err := q.GetMostRecentResolvedPlanOnRow(ctx, dbgen.GetMostRecentResolvedPlanOnRowParams{
-			GameID: gameID, RowNumber: new(row),
-		})
-		switch {
-		case err == nil:
-			out.recentResolved = &recent
-		case !isNoRows(err):
-			errs[5] = err
-		}
-	})
-	run(func() {
-		out.rowScenes, errs[6] = q.ListScenesForRow(ctx, dbgen.ListScenesForRowParams{GameID: gameID, RowNumber: row})
-	})
-	run(func() {
-		out.dueArrivals, errs[7] = q.ListDueLateArrivals(
-			ctx,
-			dbgen.ListDueLateArrivalsParams{GameID: gameID, RowNumber: row},
-		)
-	})
-	wait()
-	for _, err := range errs {
-		if err != nil {
-			return nil, err
-		}
+	reads, err := q.RowStateReads(ctx, game.ID, game.CurrentRow)
+	if err != nil {
+		return nil, err
 	}
+	out := &rowStateReads{RowStateReads: *reads}
 	// The turn scene is the focus player's turn-kind scene on this row; both
-	// are in rowScenes already, so no read of its own.
+	// are in RowScenes already, so no read of its own.
 	if game.FocusPlayerID != nil {
-		out.turnScene = findTurnScene(out.rowScenes, *game.FocusPlayerID)
+		out.turnScene = findTurnScene(out.RowScenes, *game.FocusPlayerID)
 	}
 	return out, nil
 }

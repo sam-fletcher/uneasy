@@ -34,10 +34,21 @@ import (
 // runs with UNEASY_DB_TRIP_DELAY set (docs/development/dev-testing-workflow.md).
 var slowTracer = appMiddleware.QueryTracer{Delay: 20 * time.Millisecond}
 
-// tripLifecycle is a planLifecycle whose requests are traced as the dev server's
-// are, and a function that posts as the focus player and returns the round trips
-// spent before the row state went out.
+// tripLifecycle is tracedLifecycle for a turn's requests: they are posted by the
+// focus player, to a path under the table.
 func tripLifecycle(t *testing.T, n int) (*planLifecycle, func(path string, body any) int) {
+	t.Helper()
+	h, trips := tracedLifecycle(t, n)
+	return h, func(path string, body any) int {
+		t.Helper()
+		return trips(h.focusPlayerIdx(), budgetPath(h, path), body)
+	}
+}
+
+// tracedLifecycle is a planLifecycle whose requests are traced as the dev server's
+// are, and a function that posts and returns the round trips spent before the row
+// state went out.
+func tracedLifecycle(t *testing.T, n int) (*planLifecycle, func(playerIdx int, path string, body any) int) {
 	t.Helper()
 	openTestDB(t) // migrates and truncates
 
@@ -56,7 +67,7 @@ func tripLifecycle(t *testing.T, n int) (*planLifecycle, func(path string, body 
 	logger := slog.New(slog.NewJSONHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	h.router = appMiddleware.QueryTraceLog(logger)(h.router)
 
-	return h, func(path string, body any) int {
+	return h, func(playerIdx int, path string, body any) int {
 		t.Helper()
 		var warm []*pgxpool.Conn
 		for range 8 {
@@ -69,7 +80,7 @@ func tripLifecycle(t *testing.T, n int) (*planLifecycle, func(path string, body 
 		}
 
 		logged.Reset()
-		code, resp := h.post(h.focusPlayerIdx(), budgetPath(h, path), body)
+		code, resp := h.post(playerIdx, path, body)
 		require.Lessf(t, code, http.StatusMultipleChoices, "%s: %v", path, resp)
 
 		lines := strings.Split(strings.TrimSpace(logged.String()), "\n")
@@ -101,10 +112,8 @@ func assertTripBudget(t *testing.T, what string, got, budget int) {
 
 // ── A turn end that advances the row ─────────────────────────────────────────
 
-// Refreshing ends the turn. Eight of these are step five's re-check of the row
-// state under the game's lock, which reads one statement at a time because it
-// runs inside the transaction.
-const turnEndRowAdvanceTripBudget = 23
+// Refreshing ends the turn.
+const turnEndRowAdvanceTripBudget = 16
 
 func TestHandOffTrips_TurnEndAdvancingTheRow(t *testing.T) {
 	h, trips := tripLifecycle(t, 5)
@@ -118,7 +127,7 @@ func TestHandOffTrips_TurnEndAdvancingTheRow(t *testing.T) {
 }
 
 // Preparing a plan ends the turn too, after its own checks and writes.
-const prepareRowAdvanceTripBudget = 29
+const prepareRowAdvanceTripBudget = 22
 
 func TestHandOffTrips_PreparePlanAdvancingTheRow(t *testing.T) {
 	h, trips := tripLifecycle(t, 5)
@@ -136,7 +145,7 @@ func TestHandOffTrips_PreparePlanAdvancingTheRow(t *testing.T) {
 
 // ── A row advance across the ranking update ──────────────────────────────────
 
-const rankingRowAdvanceTripBudget = 25
+const rankingRowAdvanceTripBudget = 18
 
 // countRankingRowAdvance ends the turn on row 4 with a plan token held in two
 // categories, so the pass crosses the engrailed line.
@@ -179,7 +188,7 @@ func TestHandOffTrips_RankingUpdateIndependentOfRoster(t *testing.T) {
 
 // No row advance: the marker passes and the row's second plan kicks off, which
 // reads and writes what that plan type needs.
-const nextPlanKickoffTripBudget = 30
+const nextPlanKickoffTripBudget = 23
 
 func TestHandOffTrips_TurnEndStartingTheNextPlan(t *testing.T) {
 	ctx := context.Background()
@@ -218,4 +227,22 @@ func TestHandOffTrips_TurnEndStartingTheNextPlan(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, model.PlanResolving, started.Status)
 	assertTripBudget(t, "turn end, next plan", got, nextPlanKickoffTripBudget)
+}
+
+// ── A plan closing ───────────────────────────────────────────────────────────
+
+// The last choice of a marred Exchange Courtiers closes the plan in its own
+// transaction, which reads the row state for the closing post's "Next: …"; the
+// row state the table draws from is read again after the commit.
+const planCloseTripBudget = 30
+
+func TestHandOffTrips_PlanClosingOnItsLastChoice(t *testing.T) {
+	h, trips := tracedLifecycle(t, 5)
+	plan, _, targetIdx, _, _ := ecToMarWithRequest(t, h)
+
+	got := trips(targetIdx, planPath(plan.ID, "make-choice"),
+		map[string]any{"result": "mar", "choices": []string{"forfeit"}})
+
+	h.requireResolved(plan.ID, marOutcome)
+	assertTripBudget(t, "plan closing", got, planCloseTripBudget)
 }

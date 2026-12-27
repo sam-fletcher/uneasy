@@ -148,6 +148,26 @@ func (s *stopAt) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row 
 	return s.pool.QueryRow(ctx, sql, args...)
 }
 
+// stoppedBatch is stop over each statement of a batch. The first it refuses fails
+// the whole batch, as nothing after a failed statement runs. Every database wrapper
+// here needs a SendBatch: a batch reaches the database through none of Exec, Query
+// and QueryRow, so one without it is slipped past (an embedded pgx.Tx promotes its own).
+func stoppedBatch(b *pgx.Batch, stop func(sql string) error) error {
+	for _, q := range b.QueuedQueries {
+		if err := stop(q.SQL); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *stopAt) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
+	if err := stoppedBatch(b, func(sql string) error { return s.stops(sql, false) }); err != nil {
+		return pgx.FailedBatchResults(b, err)
+	}
+	return s.pool.SendBatch(ctx, b)
+}
+
 type stopTx struct {
 	pgx.Tx
 
@@ -184,6 +204,13 @@ func (t *stopTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row 
 		return errRow{err}
 	}
 	return t.Tx.QueryRow(ctx, sql, args...)
+}
+
+func (t *stopTx) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
+	if err := stoppedBatch(b, func(sql string) error { return t.stopped(ctx, sql) }); err != nil {
+		return pgx.FailedBatchResults(b, err)
+	}
+	return t.Tx.SendBatch(ctx, b)
 }
 
 // stopped is stops, in the transaction, poisoning it first when the stop asks for that.

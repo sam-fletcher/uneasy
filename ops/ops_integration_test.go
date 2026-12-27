@@ -81,3 +81,35 @@ func TestDBTracer_RealDatabaseNoRowsIsHealthy(t *testing.T) {
 	require.Len(t, msgs, 2)
 	assert.Contains(t, msgs[1], "recovered")
 }
+
+// A statement in a batch is never traced as a query, so a batch needs its own hooks to
+// reach the alert. A healthy one, with "no rows" among its results, stays silent.
+func TestDBTracer_RealDatabaseBatch(t *testing.T) {
+	m, _, w := newMonitor()
+	pool := openDB(t, DBTracer{Monitor: m})
+	ctx := context.Background()
+
+	// A pgx.Batch is sent once.
+	healthy := func() error {
+		b := &pgx.Batch{}
+		b.Queue("SELECT 1 WHERE FALSE").QueryRow(func(row pgx.Row) error {
+			assert.ErrorIs(t, row.Scan(new(int)), pgx.ErrNoRows)
+			return nil
+		})
+		return pool.SendBatch(ctx, b).Close()
+	}
+	require.NoError(t, healthy())
+	assert.Empty(t, w.Messages())
+
+	// The server drops the connection at the second statement.
+	dying := &pgx.Batch{}
+	dying.Queue("SELECT 1")
+	dying.Queue("SELECT pg_terminate_backend(pg_backend_pid())")
+	require.Error(t, pool.SendBatch(ctx, dying).Close())
+	msgs := w.Messages()
+	require.Len(t, msgs, 1)
+	assert.Contains(t, msgs[0], "Database failing")
+
+	require.NoError(t, healthy())
+	require.Len(t, w.Messages(), 2, "a batch that works ends the outage")
+}
