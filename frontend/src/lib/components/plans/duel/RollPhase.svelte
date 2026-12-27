@@ -54,6 +54,7 @@
 	import type { DuelRes } from './shared';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 
 	let {
 		plan,
@@ -145,6 +146,7 @@
 			onPlansChanged();
 		} catch (e) {
 			takeError = e instanceof Error ? e.message : 'Could not apply duel result.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			takeBusy = false;
 		}

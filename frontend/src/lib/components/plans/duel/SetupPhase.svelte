@@ -18,6 +18,9 @@
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import RankChip from '#lib/components/shared/RankChip.svelte';
 	import { useReader } from '#lib/screenPlayerContext.js';
+	import { untrack } from 'svelte';
+	import { afterFailedMove, waitAWhile } from '#lib/plans/stepError.js';
+	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
 	let {
 		plan,
@@ -86,7 +89,13 @@
 	let changing = $state(false);
 	let pendingDuelerID = $state<number | null>(null);
 	let championBusy = $state(false);
-	let championError = $state('');
+	// Both belong to the duellist the picker was opened over: once that changes, here or in another tab,
+	// the picker closes and its line goes (#lib/plans/stepLine).
+	const championLine = new StepLine(() => `${plan.id}:${myChampionID}`);
+	$effect(() => {
+		void myChampionID;
+		untrack(() => (changing = false));
+	});
 	function openPicker() {
 		pendingDuelerID = myDuelerID;
 		changing = true;
@@ -97,13 +106,14 @@
 		// stored as a nil champion.
 		const target = pendingDuelerID == null || pendingDuelerID === myMC?.id ? null : pendingDuelerID;
 		championBusy = true;
-		championError = '';
+		championLine.text = '';
 		try {
 			await electChampion(plan.id, target);
 			changing = false;
 			onPlansChanged();
 		} catch (e) {
-			championError = e instanceof Error ? e.message : 'Could not set your duellist.';
+			championLine.text = e instanceof Error ? e.message : 'Could not set your duellist.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			championBusy = false;
 		}
@@ -143,6 +153,9 @@
 			await onRefresh();
 		} catch (e) {
 			stakeError = e instanceof Error ? e.message : 'Could not commit your stakes.';
+			// My stakes come with the duel's own read, not the table's.
+			await afterFailedMove(e, onPlansChanged);
+			await waitAWhile(onRefresh());
 		} finally {
 			stakeBusy = false;
 		}
@@ -168,7 +181,7 @@
 					selected={pendingDuelerID}
 					onSelect={(id) => (pendingDuelerID = id)}
 				/>
-				{#if championError}<ErrorText message={championError} variant="panel" />{/if}
+				{#if championLine.text}<ErrorText message={championLine.text} variant="panel" />{/if}
 				<div class="step-actions">
 					<button class="action-btn primary" onclick={confirmDueler} disabled={championBusy}>
 						{championBusy ? '…' : 'Confirm'}

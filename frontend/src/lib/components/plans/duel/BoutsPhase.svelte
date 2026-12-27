@@ -61,6 +61,7 @@
 	} from './shared';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
+	import { afterFailedMove, waitAWhile } from '#lib/plans/stepError.js';
 
 	let {
 		plan,
@@ -224,6 +225,8 @@
 			await onRefresh();
 		} catch (e) {
 			boutLine.text = e instanceof Error ? e.message : 'Could not declare bout.';
+			await afterFailedMove(e, onPlansChanged);
+			await waitAWhile(onRefresh());
 		} finally {
 			boutBusy = false;
 		}
@@ -239,6 +242,8 @@
 			await onRefresh();
 		} catch (e) {
 			boutLine.text = e instanceof Error ? e.message : 'Could not respond.';
+			await afterFailedMove(e, onPlansChanged);
+			await waitAWhile(onRefresh());
 		} finally {
 			boutBusy = false;
 		}
