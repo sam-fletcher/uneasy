@@ -120,13 +120,15 @@ var heldSiteCovered = map[string][]string{
 	"plan_propose_duel_bouts.go:pduelBoutRespondHandler":   {"propose_duel bout-respond (the last bout)"},
 	"plan_host_festivity.go:hfGuestRollHandler": {
 		"host_festivity guest-roll (roll)", "host_festivity guest-roll (opt out)"},
-	"plan_host_festivity.go:hfGuestChoiceHandler":             {"host_festivity guest-choice (break_self)"},
-	"plan_host_festivity_routes.go:hfHostChoiceHandler":       {"host_festivity host-choice (spread_rumor)"},
-	"plan_host_festivity_routes.go:hfChallengeDuelHandler":    {"host_festivity challenge-duel"},
-	"plan_host_festivity_routes.go:hfRespondChallengeHandler": {"host_festivity respond-challenge (accept)"},
-	"plan_host_festivity_routes.go:hfInsistHostMarHandler":    {"host_festivity insist-host-mar"},
-	"plan_host_festivity_routes.go:hfResolveHostMarHandler":   {"host_festivity resolve-host-mar (break_self)"},
-	"plan_host_festivity.go:hfEndEventHandler":                {"host_festivity end-event"},
+	"plan_host_festivity.go:hfGuestChoiceHandler":                {"host_festivity guest-choice (break_self)"},
+	"plan_host_festivity_routes.go:hfHostChoiceHandler":          {"host_festivity host-choice (spread_rumor)"},
+	"plan_host_festivity_routes.go:hfChallengeDuelHandler":       {"host_festivity challenge-duel"},
+	"plan_host_festivity_routes.go:hfRespondChallengeHandler":    {"host_festivity respond-challenge (accept)"},
+	"plan_host_festivity_routes.go:hfInsistHostMarHandler":       {"host_festivity insist-host-mar"},
+	"plan_host_festivity_routes.go:hfResolveHostMarHandler":      {"host_festivity resolve-host-mar (break_self)"},
+	"plan_host_festivity.go:hfEndEventHandler":                   {"host_festivity end-event"},
+	"plan_clandestinely_liaise_phases.go:clAdvanceLiaiseHandler": {"clandestinely_liaise advance-liaise"},
+	"plan_clandestinely_liaise_phases.go:clKeepSecretHandler":    {"clandestinely_liaise keep-secret (the second)"},
 }
 
 // heldSiteExempt are sites that need no case, each with the reason. Never a route that
@@ -167,20 +169,18 @@ var heldSiteExempt = map[string]string{
 // heldSiteExempt with the reason it needs none, and never heldPredatesGuard, which would be
 // false of it. Deleting a line here when its case lands is the only edit it takes.
 var heldSiteNotYetCovered = map[string]string{
-	"turn.go:RefreshAssets": heldPredatesGuard,
-	"plan_clandestinely_liaise_phases.go:clAdvanceLiaiseHandler": heldPredatesGuard,
-	"plan_clandestinely_liaise_phases.go:clKeepSecretHandler":    heldPredatesGuard,
-	"plan_make_demands_narration.go:mdNarrateHandler":            heldPredatesGuard,
-	"plan_make_war_join.go:mwJoinDuringDelayVote":                heldPredatesGuard,
-	"plan_propose_decree_routes.go:pdDeclineCouncilHandler":      heldPredatesGuard,
-	"plan_propose_decree_routes.go:pdJoinCouncilHandler":         heldPredatesGuard,
-	"prologue_closing.go:ClosingReady":                           heldPredatesGuard,
-	"shake_up_pay_abandon.go:ShakeUpAnnounce":                    heldPredatesGuard,
-	"shake_up_pay_abandon.go:ShakeUpCommit":                      heldPredatesGuard,
-	"shake_up_rounds.go:ShakeUpPick":                             heldPredatesGuard,
-	"shake_up_rounds.go:ShakeUpWithdraw":                         heldPredatesGuard,
-	"tables.go:CreateTable":                                      heldPredatesGuard,
-	"tables.go:JoinTable":                                        heldPredatesGuard,
+	"turn.go:RefreshAssets":                                 heldPredatesGuard,
+	"plan_make_demands_narration.go:mdNarrateHandler":       heldPredatesGuard,
+	"plan_make_war_join.go:mwJoinDuringDelayVote":           heldPredatesGuard,
+	"plan_propose_decree_routes.go:pdDeclineCouncilHandler": heldPredatesGuard,
+	"plan_propose_decree_routes.go:pdJoinCouncilHandler":    heldPredatesGuard,
+	"prologue_closing.go:ClosingReady":                      heldPredatesGuard,
+	"shake_up_pay_abandon.go:ShakeUpAnnounce":               heldPredatesGuard,
+	"shake_up_pay_abandon.go:ShakeUpCommit":                 heldPredatesGuard,
+	"shake_up_rounds.go:ShakeUpPick":                        heldPredatesGuard,
+	"shake_up_rounds.go:ShakeUpWithdraw":                    heldPredatesGuard,
+	"tables.go:CreateTable":                                 heldPredatesGuard,
+	"tables.go:JoinTable":                                   heldPredatesGuard,
 }
 
 // heldPredatesGuard is the reason shared by the sites older than this guard.

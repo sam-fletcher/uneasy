@@ -1055,6 +1055,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	cases = append(cases, chronicleMarHeldCases()...)
 	cases = append(cases, duelHeldCases()...)
 	cases = append(cases, festivityHeldCases()...)
+	cases = append(cases, liaiseHeldCases()...)
 	// Recorded from origin/main before the change (BROADCAST_BASELINE=1).
 	const (
 		torn, grant, destroyed = model.EventMarginaliaTorn, model.EventSecretVisibilityGrant, model.EventAssetDestroyed
@@ -1257,6 +1258,9 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	// plan's close and the scene it ends.
 	want["host_festivity end-event"] = []string{post, torn, grant, post, model.EventAssetCreated, post, post,
 		model.EventPlanResolved, post, post, model.EventSceneEnded, rowState}
+	want["clandestinely_liaise advance-liaise"] = []string{model.EventLiaisePhaseChanged, rowState}
+	want["clandestinely_liaise keep-secret (the second)"] = []string{model.EventSecretCreated, post,
+		model.EventLiaiseKeepSecretSubmitted, model.EventLiaisePhaseChanged, rowState}
 	// Every site heldSiteCovered credits to a case must have that case here.
 	names := map[string]bool{}
 	for _, c := range cases {
@@ -1751,5 +1755,74 @@ func festivityHeldCases() []heldRouteCase {
 			r = also(t, r, "the newcomer", func(t *testing.T) any { return miAssetNamed(t, h, "A Stranger") != nil })
 			return also(t, r, "the plan's status", func(t *testing.T) any { return mustGetPlan(t, h, planID).Status })
 		}),
+	}
+}
+
+// liaiseHeldCases are Clandestinely Liaise's advance and its second kept secret.
+func liaiseHeldCases() []heldRouteCase {
+	ctx := context.Background()
+	// meeting is a liaison started, waiting in its first phase. The preparer is seat 0
+	// and the partner seat 1.
+	meeting := func(t *testing.T, h *planLifecycle) int64 {
+		preparerPeer, _ := h.seedPeerWithMarginalia(0, "preparer's confidant")
+		partnerPeer, _ := h.seedPeerWithMarginalia(1, "partner's confidant")
+		partnerID := h.tg.Players[1].ID
+		notes := "a meeting under the bridge"
+		plan := h.prepare(PreparePlanRequest{
+			PlanType: model.PlanClandestinelyLiaise, TargetPlayerID: &partnerID,
+			PreparerPeerID: &preparerPeer, PartnerPeerID: &partnerPeer, PreparationNotes: &notes,
+		})
+		rd := loadResolutionData(plan.ResolutionData)
+		ld := rd.EnsureLiaise()
+		require.NotNil(t, ld.DelayRevealID)
+		clSubmitReveal(t, h, *ld.DelayRevealID, 0, 2)
+		clSubmitReveal(t, h, *ld.DelayRevealID, 1, 2)
+		refreshed := mustGetPlan(t, h, plan.ID)
+		require.NotNil(t, refreshed.RowNumber)
+		h.jumpToRow(*refreshed.RowNumber)
+		require.Nil(t, h.resolve(plan.ID))
+		return plan.ID
+	}
+	phase := func(t *testing.T, h *planLifecycle, planID int64) LiaisePhase {
+		rd := h.resolutionData(planID)
+		return rd.EnsureLiaise().Phase
+	}
+	return []heldRouteCase{
+		{
+			name: "clandestinely_liaise advance-liaise", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID := meeting(t, h)
+				at := func(t *testing.T, want LiaisePhase) {
+					require.Equal(t, want, phase(t, h, planID), "the meeting's phase")
+				}
+				return heldRoute{
+					idx: 0, path: planPath(planID, "advance-liaise"), okCode: http.StatusOK, plan: true,
+					unchanged: func(t *testing.T) { at(t, LiaiseTogetherAtLast) },
+					changed:   func(t *testing.T) { at(t, LiaiseSecretsWeKeep) },
+				}
+			},
+		},
+		{
+			// The second secret is stored and moves the meeting on.
+			name: "clandestinely_liaise keep-secret (the second)", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID := meeting(t, h)
+				clAdvance(t, h, planID)
+				clKeepSecret(t, h, planID, 0)
+				mine := h.mainCharacterID(1)
+				kept := func(t *testing.T, secrets int, want LiaisePhase) {
+					got, err := h.q.ListSecretsByAsset(ctx, mine)
+					require.NoError(t, err)
+					require.Len(t, got, secrets, "the partner's secrets")
+					require.Equal(t, want, phase(t, h, planID), "the meeting's phase")
+				}
+				return heldRoute{
+					idx: 1, path: planPath(planID, "keep-secret"), okCode: http.StatusOK, plan: true,
+					body:      map[string]any{"asset_id": mine},
+					unchanged: func(t *testing.T) { kept(t, 0, LiaiseSecretsWeKeep) },
+					changed:   func(t *testing.T) { kept(t, 1, LiaiseThingsWeShare) },
+				}
+			},
+		},
 	}
 }
