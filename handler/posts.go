@@ -499,6 +499,10 @@ func CreatePlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respond(w, http.StatusOK, map[string]any{"post": post})
 			return
 		}
+		// An in-character line in a turn scene is a move (move_ends_mute.go).
+		if sceneMoved && post.SpeakingAsAssetID != nil {
+			manager.NoteMoved(player.ID, time.Now())
+		}
 
 		if h, ok := manager.Get(gameID); ok {
 			h.SendChat(ctx, model.EventScenePostCreated, model.ScenePostCreatedPayload{Post: post})

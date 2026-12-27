@@ -78,6 +78,9 @@ const (
 	timeOutWrite    = 0 // 0 = no write timeout (needed for WebSocket and SSE)
 	timeOutIdle     = 60 * time.Second
 	timeOutShutdown = 10 * time.Second
+	// timeOutMovedWaits bounds the one write made after the drain. The two
+	// together stay under the platform's draining seconds (DECISIONS, hosting).
+	timeOutMovedWaits = 3 * time.Second
 )
 
 // poolMaxConnIdleTime closes pool connections that sit unused, rather than
@@ -266,15 +269,29 @@ func runServer(
 	case <-ctx.Done():
 	}
 
+	return shutDown(logger, srv, store, manager)
+}
+
+// shutDown drains the running requests, then does what would otherwise be lost
+// with the process.
+func shutDown(logger *slog.Logger, srv *http.Server, store *db.Store, manager *hub.Manager) error {
 	logger.Info("shutdown signal received, draining requests")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), timeOutShutdown)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("graceful shutdown: %w", err)
+	drainErr := srv.Shutdown(shutdownCtx)
+	if drainErr == nil {
+		// A push sent after its request was answered may still be out, and would
+		// be lost with the process: wait for them, on the same deadline.
+		handler.WaitForPushes(shutdownCtx)
 	}
-	// A push sent after its request was answered may still be out, and would be
-	// lost with the process: wait for them, on the same deadline.
-	handler.WaitForPushes(shutdownCtx)
+	// The memory of who has moved dies with the process, so the waits those moves
+	// ended are cleared now. Only if somebody moved; a failure is logged.
+	movedCtx, movedCancel := context.WithTimeout(context.Background(), timeOutMovedWaits)
+	defer movedCancel()
+	handler.ClearMovedWaits(movedCtx, store.Q, logger, manager.Moves(), time.Now())
+	if drainErr != nil {
+		return fmt.Errorf("graceful shutdown: %w", drainErr)
+	}
 	logger.Info("server stopped")
 	return nil
 }

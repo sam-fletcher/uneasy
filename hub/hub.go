@@ -80,6 +80,8 @@ type Manager struct {
 	// lastUsed is when each player last used their table (table_use.go). Guarded
 	// by mu, like presence.
 	lastUsed map[int64]time.Time
+	// lastMoved is when each player last made a move (moves.go). Guarded by mu.
+	lastMoved map[int64]time.Time
 	// hold is set only on the stand-in a Held hands out (see held.go): its hubs keep
 	// what they are sent instead of delivering it.
 	hold *Held
@@ -97,10 +99,11 @@ type Manager struct {
 // NewManager returns a ready Manager.
 func NewManager() *Manager {
 	return &Manager{
-		hubs:     make(map[int64]*Hub),
-		presence: make(map[int64]int),
-		lastUsed: make(map[int64]time.Time),
-		rows:     rowOrder{issued: make(map[int64]uint64), sent: make(map[int64]uint64)},
+		hubs:      make(map[int64]*Hub),
+		presence:  make(map[int64]int),
+		lastUsed:  make(map[int64]time.Time),
+		lastMoved: make(map[int64]time.Time),
+		rows:      rowOrder{issued: make(map[int64]uint64), sent: make(map[int64]uint64)},
 
 		outboxLimit: OutboxLimit,
 		log:         slog.New(slog.DiscardHandler),

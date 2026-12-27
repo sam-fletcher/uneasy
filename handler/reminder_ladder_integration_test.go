@@ -182,7 +182,7 @@ func TestNotificationTick_UsualHourFallsBack(t *testing.T) {
 	})
 }
 
-// A table ceasing to wait on someone is the one sign of a move the tick sees.
+// A table ceasing to wait on someone is a sign of a move the tick sees.
 func TestNotificationTick_StampsTheMoveWhenAWaitEnds(t *testing.T) {
 	g := newLadderGame(t)
 	ctx := context.Background()

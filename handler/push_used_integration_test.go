@@ -23,6 +23,7 @@ import (
 type fakeUse map[int64]time.Time
 
 func (f fakeUse) LastUsed(playerID int64) time.Time { return f[playerID] }
+func (fakeUse) Moves() map[int64]time.Time          { return nil }
 
 // noUse is a hub that has heard from nobody.
 var noUse = fakeUse(nil)
