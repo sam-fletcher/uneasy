@@ -398,14 +398,8 @@ func seedResolvingDemand(
 
 	// Ranks are required because mdDraftPickers consults the power-rank
 	// table to pick the first drafter.
-	require.NoError(t, q.UpsertRanking(ctx, dbgen.UpsertRankingParams{
-		GameID: tg.Game.ID, PlayerID: &tg.Players[demanderIdx].ID,
-		Category: model.CategoryPower, Rank: 1,
-	}))
-	require.NoError(t, q.UpsertRanking(ctx, dbgen.UpsertRankingParams{
-		GameID: tg.Game.ID, PlayerID: &tg.Players[targetPreparerIdx].ID,
-		Category: model.CategoryPower, Rank: 2,
-	}))
+	pinRank(t, q, tg.Game.ID, tg.Players[demanderIdx].ID, model.CategoryPower, 1)
+	pinRank(t, q, tg.Game.ID, tg.Players[targetPreparerIdx].ID, model.CategoryPower, 2)
 
 	target := createPlanOnRow(t, q, &tg.Game, &tg.Players[targetPreparerIdx],
 		model.PlanProposeDecree, model.CategoryPower, tg.Game.CurrentRow)

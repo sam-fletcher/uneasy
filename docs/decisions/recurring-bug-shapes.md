@@ -67,7 +67,7 @@ These predicted most of the audit's findings, so check for them first.
 
 **Tests**
 
-- **A fixture that breaks an invariant can pass for the wrong reason.** About 259 plan tests ran with a second main character per player. [notes/seed-one-mc]
+- **A fixture that breaks an invariant can pass for the wrong reason.** About 259 plan tests ran with a second main character per player. [notes/seed-one-mc] Move a seeded rank with `pinRank`, or a player holds two.
 - **A seed that skips the real endpoint tests the state, not the path.** The old Shake-Up roll route failed on every call and no test noticed. Mount every route a plan exposes. [SHAKEUP_OVERHAUL, MAKE_DEMANDS_AUDIT]
 - **Every authority gate needs a reject test and an allow test.** [FACILITATOR_POWERS_AUDIT]
 - **Test a hidden-information mask on the HTTP response the other seat receives,** not only on the view function. [notes/duel-hidden-info]

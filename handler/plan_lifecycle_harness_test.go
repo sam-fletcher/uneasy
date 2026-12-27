@@ -486,6 +486,45 @@ func (h *planLifecycle) mainCharacterID(idx int) int64 {
 	return mc.ID
 }
 
+// pinRank moves playerID to target on a category's track, and whoever held that
+// slot, a dummy token included, to the slot playerID left. A ranking row is keyed by
+// its slot, not its player, so writing the player alone into a dummy's slot leaves
+// them holding two ranks, and GetRanking returns whichever Postgres happens to read
+// first. Both slots are written in one statement.
+func pinRank(
+	t *testing.T, q *dbgen.Queries, gameID, playerID int64, category model.RankingCategory, target int16,
+) {
+	t.Helper()
+	ctx := context.Background()
+	ranks, err := q.ListRankingsByGame(ctx, gameID)
+	require.NoError(t, err)
+
+	var curRank int16
+	var occupant *int64
+	for _, r := range ranks {
+		if r.Category != category {
+			continue
+		}
+		if r.PlayerID != nil && *r.PlayerID == playerID {
+			curRank = r.Rank
+		}
+		if r.Rank == target {
+			occupant = r.PlayerID
+		}
+	}
+	require.NotZerof(t, curRank, "player %d holds no %s rank", playerID, category)
+	if curRank == target {
+		return
+	}
+	slots, err := json.Marshal([]rankingSlot{
+		{PlayerID: &playerID, Category: category, Rank: target},
+		{PlayerID: occupant, Category: category, Rank: curRank},
+	})
+	require.NoError(t, err)
+	_, err = q.UpsertRankings(ctx, dbgen.UpsertRankingsParams{GameID: gameID, Slots: slots})
+	require.NoError(t, err)
+}
+
 // assetID is a convenience helper for tests that need a target asset on
 // a peer. Creates the peer owned by players[ownerIdx] and returns its ID.
 func (h *planLifecycle) seedPeer(ownerIdx int, name string) int64 {

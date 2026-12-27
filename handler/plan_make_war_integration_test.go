@@ -49,40 +49,10 @@ func anyContains(xs []string, sub string) bool {
 	return false
 }
 
-// pinPowerRank forces playerID into a specific power rank by swapping slots
-// with the current occupant (the (game,category,rank) row keys the slot).
+// pinPowerRank puts playerID in a power rank (pinRank).
 func pinPowerRank(t *testing.T, h *planLifecycle, playerID int64, target int16) {
 	t.Helper()
-	ctx := context.Background()
-	ranks, err := h.q.ListRankingsByGame(ctx, h.tg.Game.ID)
-	require.NoError(t, err)
-
-	var curRank int16
-	var occupant *int64
-	for _, r := range ranks {
-		if r.Category != model.CategoryPower || r.PlayerID == nil {
-			continue
-		}
-		if *r.PlayerID == playerID {
-			curRank = r.Rank
-		}
-		if r.Rank == target {
-			id := *r.PlayerID
-			occupant = &id
-		}
-	}
-	if curRank == target {
-		return
-	}
-	pid := playerID
-	require.NoError(t, h.q.UpsertRanking(ctx, dbgen.UpsertRankingParams{
-		GameID: h.tg.Game.ID, PlayerID: &pid, Category: model.CategoryPower, Rank: target,
-	}))
-	if occupant != nil && curRank != 0 {
-		require.NoError(t, h.q.UpsertRanking(ctx, dbgen.UpsertRankingParams{
-			GameID: h.tg.Game.ID, PlayerID: occupant, Category: model.CategoryPower, Rank: curRank,
-		}))
-	}
+	pinRank(t, h.q, h.tg.Game.ID, playerID, model.CategoryPower, target)
 }
 
 // warRoute builds the /api/plans/{id}/{name} extra-route path.

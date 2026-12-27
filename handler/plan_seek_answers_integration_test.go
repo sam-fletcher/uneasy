@@ -547,42 +547,10 @@ func mustGetPlan(t *testing.T, h *planLifecycle, planID int64) dbgen.Plan {
 	return p
 }
 
-// saPinKnowledgeRank deterministically sets a player's knowledge rank by
-// swapping rank slots. The ranking table keys each (game, category, rank) slot
-// to one player, so we move the player into the target slot and relocate the
-// previous occupant into the player's old slot.
+// saPinKnowledgeRank puts playerID in a knowledge rank (pinRank).
 func saPinKnowledgeRank(t *testing.T, h *planLifecycle, playerID int64, target int16) {
 	t.Helper()
-	ctx := context.Background()
-	ranks, err := h.q.ListRankingsByGame(ctx, h.tg.Game.ID)
-	require.NoError(t, err)
-
-	var curRank int16
-	var occupant *int64
-	for _, r := range ranks {
-		if r.Category != model.CategoryKnowledge || r.PlayerID == nil {
-			continue
-		}
-		if *r.PlayerID == playerID {
-			curRank = r.Rank
-		}
-		if r.Rank == target {
-			id := *r.PlayerID
-			occupant = &id
-		}
-	}
-	if curRank == target {
-		return
-	}
-	pid := playerID
-	require.NoError(t, h.q.UpsertRanking(ctx, dbgen.UpsertRankingParams{
-		GameID: h.tg.Game.ID, PlayerID: &pid, Category: model.CategoryKnowledge, Rank: target,
-	}))
-	if occupant != nil && curRank != 0 {
-		require.NoError(t, h.q.UpsertRanking(ctx, dbgen.UpsertRankingParams{
-			GameID: h.tg.Game.ID, PlayerID: occupant, Category: model.CategoryKnowledge, Rank: curRank,
-		}))
-	}
+	pinRank(t, h.q, h.tg.Game.ID, playerID, model.CategoryKnowledge, target)
 }
 
 // saAllLogBodies joins every action-log post body for substring assertions.
