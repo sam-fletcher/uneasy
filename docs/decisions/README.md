@@ -30,6 +30,7 @@ Paths starting `archive/` or `design/`, and a bracketed source such as `[PLANNIN
 - Touching the steps for turning notifications on (iPhone, blocked browsers), installing the app, the test notification, "Notifications are off", or what the UI calls the game → [Notification help](notification-help.md)
 - Touching the Prologue's rounds, tiles, takes, ANY or the tie ladder → [The Prologue: simultaneous rounds](prologue-simultaneous-rounds.md)
 - Touching the Prologue's points: the numbers on tiles, the board, the round-end reveal, a peer's marginalia, the help → [The Prologue: points replace ANY](prologue-points-replace-any-the-screens.md)
+- Touching how a Prologue claim looks in the chat (its row, counts, colours, glyphs, order), or the round and act pips on the Public Record → [The Prologue's chat](the-prologues-chat.md)
 - Reviewing code, hunting a bug, or before reporting work done → [Recurring bug shapes](recurring-bug-shapes.md)
 - Picking up something shelved, like @mentions, Long Campaign or email reset → [Deferred designs](deferred-designs.md)
 - Reading the private archive → [Things the old docs get wrong](things-the-old-docs-get-wrong.md)
