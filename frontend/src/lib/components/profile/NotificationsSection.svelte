@@ -10,7 +10,7 @@
   by the quiet one at the foot. Between "on" and "off" sits the mute on every
   table, which holds back reminders only and is the account's, not the device's.
 
-  Until this browser has been read, the section claims nothing: the rows keep
+  Until this browser and the account have been read, the section claims nothing: the rows keep
   their places with no state, bell or button. An iPhone that hasn't added the
   app, and a browser with no push, are told at once.
 
@@ -31,13 +31,11 @@
 	import type { PushState } from '#lib/push.js';
 
 	interface Props {
-		/** Null until this browser has been read. */
+		/** Whether this browser is on (lib/pushDevices.ts `browserState`, the account's part with it).
+		 *  Null until this browser and the account have been read. */
 		pushState: PushState | null;
 		/** The server has push keys; without them no device can be turned on. */
 		serverCanPush: boolean;
-		/** False for an account that switched notifications off and has not turned
-		 *  a device on since. No screen turns it off any more. */
-		accountOn: boolean;
 		/** The mute on every table while it runs, else null. */
 		mutedUntil: string | null;
 		/** A change to this device is out. */
@@ -56,7 +54,6 @@
 	const {
 		pushState,
 		serverCanPush,
-		accountOn,
 		mutedUntil,
 		deviceBusy,
 		nothingChanged = false,
@@ -76,7 +73,7 @@
 		if (!serverCanPush) return 'unconfigured';
 		return pushState === 'denied' ? 'denied' : null;
 	});
-	const on = $derived(cannot === null && pushState === 'on' && accountOn);
+	const on = $derived(cannot === null && pushState === 'on');
 	const reminders = $derived(!on ? 'Off' : mutedUntil ? `Muted until ${untilDate(mutedUntil)}` : 'On');
 </script>
 

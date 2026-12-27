@@ -129,6 +129,7 @@
 	import WatcherPingRow from '#lib/components/shared/WatcherPingRow.svelte';
 	import { copyPresence, pingRowVisible, type CopyPresence } from '#lib/pingMe.js';
 	import { trackPushState } from '#lib/pushState.svelte.js';
+	import { pushDevices } from '#lib/pushDevices.js';
 	import EndedView from '#lib/components/phases/EndedView.svelte';
 	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
 	import LawsRumors from '#lib/components/LawsRumors.svelte';
@@ -428,6 +429,9 @@
 	let tonesOpen = $state(false);
 
 	// ── Lobby push soft-ask ──────────────────────────────────────────────────
+	// Whether this device is on waits for the server's own answer, not one from an earlier screen
+	// (lib/pushDevices.ts).
+	pushDevices.screenOpened();
 	// vapidPublicKey is fetched once here (from getMe, alongside the rest of
 	// onMount's auth check) and handed to LobbyView, which owns the rest of
 	// the push-enable flow (its own pushState/dismissal/enable logic).

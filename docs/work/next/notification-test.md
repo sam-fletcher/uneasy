@@ -6,8 +6,8 @@ after: next/install-button.md
 
 Ruled 2026-12-26: [Notification help](../../decisions/notification-help.md). Canvas
 https://claude.ai/artifact/5iMnobCaYoE1kADmCbdek5: `NH2-40` opened, `NH2-41` arrived, `NH2-42` No, `NH2-43` Yes, `NH2-44` lost.
-Needs `notifications-off-line` for what the routes answer. Shares `NotificationsSection.svelte`, `LobbyView.svelte` and
-`lib/push.ts` with `install-button`: one after the other.
+Needs `notifications-off-line` for what the routes answer. Shares `NotificationsSection.svelte`, `LobbyView.svelte`,
+`lib/push.ts` and `lib/pushDevices.ts` with `install-button`: one after the other.
 
 **The row:** a `HelpDisclosure` titled "Not getting them?" under Pings, only when this browser is on. Buttons at the right, all secondary.
 
@@ -51,6 +51,7 @@ Needs `notifications-off-line` for what the routes answer. Shares `Notifications
 
 **Try again** sends one push, the test. In the tap: unsubscribe, subscribe, then one `POST` that carries the new subscription, the old endpoint to delete with it (the account's own only), and the test's id, which sends
 the test in place of "Notifications are on". It counts towards the five; past them the device is still saved, and the page says so with the limit's words. Permission is already granted, so it isn't asked again.
+It goes through `pushDevices.change` and `write` (`lib/pushDevices.ts`). The old endpoint must also be forgotten there, which a save doesn't do (it only remembers), or the next read sends a needless `DELETE`.
 
 **Knowing it arrived.** The payload carries the test's id. Once the service worker has shown it, it posts that id to the site's open pages, and the page waits for its latest one. A late arrival, after "It hasn't got here",
 moves the page on to "It got here. Did you see it?" as long as "Try again" hasn't been tapped; an older id is ignored. A service worker from before this change posts nothing, which reads as lost.

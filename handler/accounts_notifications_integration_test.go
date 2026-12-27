@@ -74,7 +74,7 @@ func TestAccountJSON_HasNoCadenceField(t *testing.T) {
 	require.True(t, acct.NotificationsOn, "a new account starts on")
 
 	getReq := httptest.NewRequest(http.MethodGet, "/api/accounts/me", nil)
-	getW := serveAs(t, q, acct.ID, GetMe(), getReq)
+	getW := serveAs(t, q, acct.ID, GetMe(store), getReq)
 	require.Equal(t, http.StatusOK, getW.Code, getW.Body.String())
 
 	// null is the case that tells the two apart: the old handling read it as

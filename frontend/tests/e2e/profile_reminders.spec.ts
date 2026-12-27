@@ -8,6 +8,7 @@ import {
 	type Page,
 } from './fixtures';
 import { deleteGame, visitTable } from './helpers';
+import { fakeEndpoint, fakePush, noPushKeys, saveDevice } from './helpers/push';
 import { E2E } from './baseUrl';
 
 // The Profile's Notifications section and the mute on every table (DECISIONS,
@@ -46,43 +47,6 @@ async function seedRow6(players: string[]): Promise<number> {
 	await fixture.dispose();
 	created.push(body.game_id);
 	return body.game_id;
-}
-
-/**
- * Makes this browser look able to take pushes: a headless one has no push
- * service. The subscription is a stand-in that the real server stores, and the
- * account read is given a key, whether or not this server has push set up.
- * `accountOff` draws an account that switched notifications off before the
- * switch went, which no route can set any more.
- */
-async function fakePush(page: Page, device: 'on' | 'off', account: { off: boolean } = { off: false }) {
-	await page.addInitScript((start) => {
-		let permission = start === 'on' ? 'granted' : 'default';
-		Object.defineProperty(Notification, 'permission', { configurable: true, get: () => permission });
-		Notification.requestPermission = async () => (permission = 'granted') as NotificationPermission;
-		const make = () => {
-			const endpoint = `https://push.example.test/${Math.random().toString(36).slice(2)}`;
-			return {
-				endpoint,
-				toJSON: () => ({ endpoint, keys: { p256dh: 'k', auth: 'a' } }),
-				unsubscribe: async () => {
-					sub = null;
-					return true;
-				},
-			} as unknown as PushSubscription;
-		};
-		let sub: PushSubscription | null = start === 'on' ? make() : null;
-		PushManager.prototype.getSubscription = async () => sub;
-		PushManager.prototype.subscribe = async () => (sub = make());
-	}, device);
-	await page.route('**/api/accounts/me', async (route) => {
-		if (route.request().method() !== 'GET') return route.fallback();
-		const res = await route.fetch();
-		const json = await res.json();
-		json.vapid_public_key = 'BAAAAAAA';
-		if (account.off) json.notifications_on = false;
-		await route.fulfill({ response: res, json });
-	});
 }
 
 const section = (page: Page) => page.locator('section', { has: page.locator('#notifications') });
@@ -208,6 +172,8 @@ test('the line shows with no tables, on a device that is off, which offers no Mu
 	await devLogin(page.context().request, me);
 	const muted = await page.context().request.post('/api/accounts/me/reminder-mute', { data: { days: 7 } });
 	expect(muted.ok()).toBeTruthy();
+	// Another device of the account is on, so the mute still quietens something.
+	await saveDevice(page, fakeEndpoint());
 	await fakePush(page, 'off');
 	await page.goto('/profile');
 
@@ -385,11 +351,15 @@ test('the lobby reads "on" only when the account is on too, and its button switc
 });
 
 // A stored lobby is drawn at once; the account it needs comes from a read of its own.
-test('a lobby drawn from before still reads "on" while the account has not answered', async ({ page }) => {
+// Whether a subscribed browser is on takes the server's answer, never a stored copy of the account.
+test('a lobby drawn from before claims nothing until the account answers, then "on" if it never does', async ({
+	page,
+}) => {
 	const { me } = names();
 	await devLogin(page.context().request, me);
 	const { game } = await (await page.context().request.post('/api/tables')).json();
 	created.push(game.id);
+	await page.clock.install();
 	await fakePush(page, 'on');
 	let held = false;
 	await page.route('**/api/accounts/me', (route) => (held ? undefined : route.fallback()));
@@ -404,6 +374,10 @@ test('a lobby drawn from before still reads "on" while the account has not answe
 	await expect(table).toBeVisible();
 	held = true;
 	await table.click();
+	await expect(page.getByRole('button', { name: /^Turn on notifications/ })).toBeVisible();
+	await expect(state).toHaveCount(0);
+	// The account's read has had its limit: the browser is judged by itself, as before.
+	await page.clock.fastForward(5_000);
 	await expect(state).toHaveText('on');
 	await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
@@ -554,6 +528,7 @@ test('a mute that failed from a bell stops showing once a later one works', asyn
 	expect(
 		(await page.context().request.post('/api/accounts/me/reminder-mute', { data: { days: 3 } })).ok(),
 	).toBeTruthy();
+	await noPushKeys(page);
 	await page.goto('/profile');
 	const answer = await holdEveryWrites(page);
 
@@ -604,6 +579,8 @@ test('the keyboard stays put as the device button and the line above the tables 
 	expect(
 		(await page.context().request.post('/api/accounts/me/reminder-mute', { data: { days: 3 } })).ok(),
 	).toBeTruthy();
+	// Another device stays on, so the mute's line stays when this one is turned off.
+	await saveDevice(page, fakeEndpoint());
 	await fakePush(page, 'on');
 	await page.goto('/profile');
 	const off = section(page).getByRole('button', { name: 'Turn off both on this device' });

@@ -5,8 +5,16 @@ package handler
 // PushSubscription objects the Session 4 service worker will create. Kept
 // separate from push_notifications.go, which owns the reconcile+send tick
 // that reads these rows back out.
+//
+// The account's answers (GET /api/accounts/me and both routes here) say which
+// devices are saved, so a page never works that out for itself: turning this
+// phone off may leave a laptop on (DECISIONS "Notification help";
+// frontend/src/lib/pushDevices.ts reads it).
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -28,6 +36,45 @@ const (
 	maxPushKeyLen      = 256
 )
 
+// pushDevices is the account's saved devices as its answers name them: the
+// SHA-256 of each endpoint's UTF-8 bytes, in lowercase hex. A hash, since an
+// endpoint is an address to push to. Never nil: an empty list means no device,
+// and a missing one means the server didn't say.
+func pushDevices(ctx context.Context, q *dbgen.Queries, accountID int64) ([]string, error) {
+	subs, err := q.ListPushSubscriptionsByAccount(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	devices := make([]string, 0, len(subs))
+	for _, sub := range subs {
+		sum := sha256.Sum256([]byte(sub.Endpoint))
+		devices = append(devices, hex.EncodeToString(sum[:]))
+	}
+	return devices, nil
+}
+
+// addDeviceState puts in a write's answer whose it is (another tab may have
+// signed in as someone else since the page was drawn), and whether that account
+// can be reached now: notifications_on and push_devices, read after the write,
+// since the session's account was loaded before it. The write is in, so a read
+// that fails leaves the two out, which the page takes as unknown, rather than
+// answer 500 for a change that was made.
+func addDeviceState(ctx context.Context, q *dbgen.Queries, accountID int64, answer map[string]any) {
+	answer["id"] = accountID
+	acct, err := q.GetAccountByID(ctx, accountID)
+	if err != nil {
+		logFailure(ctx, "read failed", err, "reading", "the account after a device change")
+		return
+	}
+	devices, err := pushDevices(ctx, q, accountID)
+	if err != nil {
+		logFailure(ctx, "read failed", err, "reading", "the devices after a device change")
+		return
+	}
+	answer["notifications_on"] = acct.NotificationsOn
+	answer["push_devices"] = devices
+}
+
 // CreatePushSubscription handles POST /api/push-subscriptions (session-authed).
 //
 // Body: {"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}} — the
@@ -35,6 +82,8 @@ const (
 // Upserts on endpoint: a device re-subscribing (e.g. after key rotation)
 // replaces its old keys and account link rather than erroring on the unique
 // constraint.
+//
+// Responds 201 with the row, and addDeviceState's fields.
 func CreatePushSubscription(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acct, ok := requireAccount(w, r)
@@ -93,7 +142,9 @@ func CreatePushSubscription(s *db.Store) http.HandlerFunc {
 			respondInternalErr(w, r, "could not save push subscription", err)
 			return
 		}
-		respond(w, http.StatusCreated, map[string]any{"subscription": sub})
+		answer := map[string]any{"subscription": sub}
+		addDeviceState(r.Context(), s.Q, acct.ID, answer)
+		respond(w, http.StatusCreated, answer)
 	}
 }
 
@@ -102,6 +153,7 @@ func CreatePushSubscription(s *db.Store) http.HandlerFunc {
 // Body: {"endpoint": "..."}. Idempotent, like DeleteSession: deleting an
 // endpoint that doesn't exist (or belongs to another account) is a no-op,
 // not an error — a device that's already unsubscribed shouldn't see a 404.
+// Responds 200 with addDeviceState's fields.
 func DeletePushSubscription(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acct, ok := requireAccount(w, r)
@@ -128,7 +180,9 @@ func DeletePushSubscription(s *db.Store) http.HandlerFunc {
 			respondInternalErr(w, r, "could not remove push subscription", err)
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		answer := map[string]any{}
+		addDeviceState(r.Context(), s.Q, acct.ID, answer)
+		respond(w, http.StatusOK, answer)
 	}
 }
 

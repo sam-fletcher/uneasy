@@ -22,6 +22,9 @@ Ruled by the owner on 2026-12-26, on the "Notification help" board (canvas https
 - *The session's details, not ruled:*
   - On a computer Install has no second line, since its reason is an Android one.
   - "Notifications are off" takes the place of "Reminders muted until…" while no device can be reached, and hides "Reminders have ended" with it: neither means anything then.
+  - On a return to the Profile where the line showed last time, its place is kept blank and the rows' bells held back while the account is read again, so the tables don't move under a finger. A line that is newly true pushes the page down once.
+  - A browser remembers every endpoint it has saved for the account, not only the last, until the server has deleted it: a save whose answer was lost would otherwise be overwritten by the next tap and leave a row the table counts.
+  - A server that can't push counts as not saying: no line, the bells as they are, and the "Ping me" row by the browser alone.
   - A test counts as lost after 20 seconds; one that arrives later still counts as arrived.
   - No device is saved without a tap, and a browser the server doesn't hold for this account reads Off, even if another account turned it on there.
   - Other browsers that are blocked show only their steps: on a computer an installed app is expected to share its browser's setting, and other Android browsers are untried. Brave counts as one of those. A browser we can't tell from Chrome gets Chrome's words.

@@ -6,6 +6,7 @@
 import { apiFetch } from './client';
 import type { Account, Passkey } from './types';
 import { clearPageCache } from '#lib/pageCache.js';
+import { accountChanged } from './accounts';
 
 /** A begin response, as the server sends it: binary fields are base64url. */
 export type PasskeyOptionsJSON = { publicKey: Record<string, unknown> };
@@ -17,8 +18,13 @@ export function beginPasskeySignup(username: string): Promise<PasskeyOptionsJSON
 	return apiFetch('/passkeys/signup/begin', { method: 'POST', body: JSON.stringify({ username }) });
 }
 
-export function finishPasskeySignup(credential: PasskeyCredentialJSON): Promise<Account> {
-	return apiFetch('/passkeys/signup/finish', { method: 'POST', body: JSON.stringify(credential) });
+export async function finishPasskeySignup(credential: PasskeyCredentialJSON): Promise<Account> {
+	const account = await apiFetch<Account>('/passkeys/signup/finish', {
+		method: 'POST',
+		body: JSON.stringify(credential),
+	});
+	accountChanged();
+	return account;
 }
 
 export function beginPasskeyLogin(): Promise<PasskeyOptionsJSON> {
@@ -29,7 +35,12 @@ export async function finishPasskeyLogin(credential: PasskeyCredentialJSON): Pro
 	// As with password login (accounts.ts): whoever was here before is not
 	// who is here now.
 	clearPageCache();
-	return await apiFetch('/passkeys/login/finish', { method: 'POST', body: JSON.stringify(credential) });
+	const account = await apiFetch<Account>('/passkeys/login/finish', {
+		method: 'POST',
+		body: JSON.stringify(credential),
+	});
+	accountChanged();
+	return account;
 }
 
 export function beginPasskeyRegistration(): Promise<PasskeyOptionsJSON> {

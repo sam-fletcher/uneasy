@@ -20,6 +20,9 @@ export interface Account {
 	/** Base64url VAPID public key for pushManager.subscribe; empty string if
 	 *  the server has no VAPID keys configured (unset in dev by default). */
 	vapid_public_key: string;
+	/** The SHA-256, in lowercase hex, of each push endpoint saved for this account
+	 *  (GET /api/accounts/me). Missing from an older server, which is unknown, not none. */
+	push_devices?: string[];
 }
 
 /** One of the account's passkeys, as Profile lists it. A site can't learn

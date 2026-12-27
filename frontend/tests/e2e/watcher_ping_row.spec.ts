@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
 import { cleanupGameAfterEach, expectHeading, visitTable } from './helpers';
 import { E2E } from './baseUrl';
@@ -30,26 +31,42 @@ const PHASE_GAP = 16;
 const PAST_THE_CAP = 3120;
 closeContextsAfterEach();
 
+const ENDPOINT = 'https://push.invalid/x';
+
 type PushStub = 'off' | 'denied' | 'on' | 'unsupported';
 
 /** Makes this context's browser report a push state (lib/push.ts reads these three things). The test
  *  can change it later by setting `window.__push` and firing `focus`, as if the player came back from
  *  the browser's settings. */
 async function stubPush(ctx: BrowserContext, initial: PushStub) {
-	await ctx.addInitScript((first) => {
-		const w = window as unknown as { __push: string };
-		w.__push = first;
-		if (first === 'unsupported') {
-			delete (window as unknown as { PushManager?: unknown }).PushManager; // `'PushManager' in window` is what lib/push.ts asks
-			return;
-		}
-		Object.defineProperty(Notification, 'permission', {
-			configurable: true,
-			get: () => (w.__push === 'denied' ? 'denied' : w.__push === 'on' ? 'granted' : 'default'),
+	// The server's part, whatever the e2e server is set up with: it can push, and holds the one
+	// endpoint the stub's "on" subscribes with.
+	await ctx.route('**/api/accounts/me', async (route) => {
+		if (route.request().method() !== 'GET') return route.fallback();
+		const res = await route.fetch();
+		const push_devices = [createHash('sha256').update(ENDPOINT).digest('hex')];
+		await route.fulfill({
+			response: res,
+			json: { ...(await res.json()), vapid_public_key: 'BAAAAAAA', push_devices },
 		});
-		PushManager.prototype.getSubscription = () =>
-			Promise.resolve(w.__push === 'on' ? ({ endpoint: 'https://push.invalid/x' } as PushSubscription) : null);
-	}, initial);
+	});
+	await ctx.addInitScript(
+		({ first, endpoint }) => {
+			const w = window as unknown as { __push: string };
+			w.__push = first;
+			if (first === 'unsupported') {
+				delete (window as unknown as { PushManager?: unknown }).PushManager; // `'PushManager' in window` is what lib/push.ts asks
+				return;
+			}
+			Object.defineProperty(Notification, 'permission', {
+				configurable: true,
+				get: () => (w.__push === 'denied' ? 'denied' : w.__push === 'on' ? 'granted' : 'default'),
+			});
+			PushManager.prototype.getSubscription = () =>
+				Promise.resolve(w.__push === 'on' ? ({ endpoint } as PushSubscription) : null);
+		},
+		{ first: initial, endpoint: ENDPOINT },
+	);
 }
 
 async function setPush(page: Page, to: PushStub) {

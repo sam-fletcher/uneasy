@@ -6,11 +6,39 @@ import type { MuteChange } from './tables';
 import { clearPageCache } from '#lib/pageCache.js';
 import { clearAllSaved } from '#lib/savedText.svelte.js';
 
-export function createAccount(body: { username: string; password: string; email?: string | null }): Promise<Account> {
-	return apiFetch<Account>('/accounts', {
+/** Told of each read of the account as it is sent, and of a sign-in or -out (lib/pushDevices.ts). */
+export interface AccountReads {
+	send: () => { answered: (account: Account | null) => void; failed: () => void };
+	signedInOrOut: () => void;
+}
+let reads: AccountReads | null = null;
+export function watchAccountReads(watcher: AccountReads): void {
+	reads = watcher;
+}
+
+/** Lets the next getMe send a request of its own, not join one already out, whose answer may be from
+ *  before what has just happened. */
+export function forgetAccountRead(): void {
+	inFlightMe = null;
+}
+
+/** Whoever is signed in has just changed. */
+export function accountChanged(): void {
+	forgetAccountRead();
+	reads?.signedInOrOut();
+}
+
+export async function createAccount(body: {
+	username: string;
+	password: string;
+	email?: string | null;
+}): Promise<Account> {
+	const account = await apiFetch<Account>('/accounts', {
 		method: 'POST',
 		body: JSON.stringify(body),
 	});
+	accountChanged();
+	return account;
 }
 
 export async function login(username: string, password: string): Promise<Account> {
@@ -18,10 +46,12 @@ export async function login(username: string, password: string): Promise<Account
 	// as well as out covers the case logout can't: a session that expired, or a
 	// browser handed to someone else, where nobody ever pressed sign out.
 	clearPageCache();
-	return await apiFetch<Account>('/sessions', {
+	const account = await apiFetch<Account>('/sessions', {
 		method: 'POST',
 		body: JSON.stringify({ username, password }),
 	});
+	accountChanged();
+	return account;
 }
 
 // Returns 204 No Content. Used to be a raw fetch that never checked res.ok,
@@ -37,6 +67,7 @@ export async function logout(): Promise<void> {
 	// Unsent words are this account's too, and they outlive the tab (lib/savedText).
 	// Sign-out only: an expired session signing back in must find them.
 	clearAllSaved();
+	accountChanged();
 }
 
 /** Null means "not logged in" — a 401 here is the ordinary logged-out answer,
@@ -56,10 +87,18 @@ export function getMe(): Promise<Account | null> {
 	if (inFlightMe) return inFlightMe;
 
 	const pending = (async () => {
+		// Here, where the request is really sent: its order with a write is counted from now.
+		const read = reads?.send();
 		try {
-			return await apiFetch<Account>('/accounts/me');
+			const account = await apiFetch<Account>('/accounts/me');
+			read?.answered(account);
+			return account;
 		} catch (e) {
-			if (e instanceof ApiError && e.status === 401) return null;
+			if (e instanceof ApiError && e.status === 401) {
+				read?.answered(null);
+				return null;
+			}
+			read?.failed();
 			throw e;
 		}
 	})();

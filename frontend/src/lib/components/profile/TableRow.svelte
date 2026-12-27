@@ -26,7 +26,8 @@
   Once this table's reminders have ended, the bell gives way to a third line
   across the row's full width: the struck bell, "Reminders have ended" and
   "Restart reminders" (owner, 2026-12-25). While every table is muted no row
-  says that, and every bell reads "Muted" (lib/tableBell.ts).
+  says that, and every bell reads "Muted" (lib/tableBell.ts). While no device
+  can be reached, no row has either (`cutOff`).
 
   No join code. Who is seated is how you recognise a table, and you only need
   the code to invite someone, which you do from the table itself.
@@ -67,6 +68,8 @@
 		pending?: boolean;
 		/** The mute on every table while it runs, else null. */
 		everyMutedUntil?: string | null;
+		/** No device of the account can be reached: no bell, "Muted" or ended line. */
+		cutOff?: boolean;
 		/** The bell was tapped: open its mute sheet. */
 		onBell?: (table: MyTable) => void;
 		/** "Restart reminders" was tapped. */
@@ -79,13 +82,14 @@
 		restartError,
 		pending = false,
 		everyMutedUntil = null,
+		cutOff = false,
 		onBell,
 		onRestart,
 	}: Props = $props();
 
 	const over = $derived(isOver(t));
-	const bell = $derived(tableBell(t, everyMutedUntil));
-	const ended = $derived(remindersEnded(t, everyMutedUntil));
+	const bell = $derived(tableBell(t, everyMutedUntil, Date.now(), cutOff));
+	const ended = $derived(remindersEnded(t, everyMutedUntil, Date.now(), cutOff));
 	// An error belongs to the control that raised it, and goes with it.
 	const failed = $derived(bell ? muteError : ended ? restartError : undefined);
 	const failedKey = $derived(`${bell ? 'mute' : 'restart'}:${t.game_id}`);
