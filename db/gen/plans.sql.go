@@ -700,8 +700,9 @@ func (q *Queries) SetPlanResult(ctx context.Context, arg SetPlanResultParams) er
 	return err
 }
 
-const setPlanResultIfResolving = `-- name: SetPlanResultIfResolving :execrows
+const setPlanResultIfResolving = `-- name: SetPlanResultIfResolving :one
 UPDATE plans SET result = $2, resolved_at = now(), status = 'resolved' WHERE id = $1 AND status = 'resolving'
+RETURNING id, game_id, plan_type, category, preparer_id, target_player_id, target_asset_id, row_number, row_order, prepared_at_row, status, result, resolved_at, preparation_notes, resolution_data, targeted_plan_id, demand_option_winners, is_finale_bonus
 `
 
 type SetPlanResultIfResolvingParams struct {
@@ -709,15 +710,33 @@ type SetPlanResultIfResolvingParams struct {
 	Result *string `db:"result" json:"result"`
 }
 
-// Closes a plan only if it is still resolving, and says whether this call did: two
-// requests that each land the last step of a plan both try to close it, and only
-// the first may announce it.
-func (q *Queries) SetPlanResultIfResolving(ctx context.Context, arg SetPlanResultIfResolvingParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setPlanResultIfResolving, arg.ID, arg.Result)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+// Closes a plan only if it is still resolving, and returns it as closed, or no row
+// when it was not: two requests that each land the last step of a plan both try
+// to close it, and only the first may announce it.
+func (q *Queries) SetPlanResultIfResolving(ctx context.Context, arg SetPlanResultIfResolvingParams) (Plan, error) {
+	row := q.db.QueryRow(ctx, setPlanResultIfResolving, arg.ID, arg.Result)
+	var i Plan
+	err := row.Scan(
+		&i.ID,
+		&i.GameID,
+		&i.PlanType,
+		&i.Category,
+		&i.PreparerID,
+		&i.TargetPlayerID,
+		&i.TargetAssetID,
+		&i.RowNumber,
+		&i.RowOrder,
+		&i.PreparedAtRow,
+		&i.Status,
+		&i.Result,
+		&i.ResolvedAt,
+		&i.PreparationNotes,
+		&i.ResolutionData,
+		&i.TargetedPlanID,
+		&i.DemandOptionWinners,
+		&i.IsFinaleBonus,
+	)
+	return i, err
 }
 
 const setPlanRowAndOrder = `-- name: SetPlanRowAndOrder :exec

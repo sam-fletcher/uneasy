@@ -886,20 +886,16 @@ func storeCloseInTx(ctx context.Context, tx *PlanDeps, plan *dbgen.Plan, resultS
 	closed, err := setPlanResultIfResolving(ctx, tx.Q, dbgen.SetPlanResultIfResolvingParams{
 		ID: plan.ID, Result: storedPlanResult(resultStr),
 	})
-	if err != nil || !closed {
+	if err != nil || closed == nil {
 		return nil, err
 	}
-	refreshed, err := tx.Q.GetPlanByID(ctx, plan.ID)
-	if err != nil {
-		return nil, fmt.Errorf("reload the closed plan: %w", err)
-	}
-	*plan = refreshed
-	broadcastPlanResolved(ctx, tx.Manager, refreshed, resultStr)
-	EmitPlanResolved(ctx, tx.Q, tx.Manager, refreshed, resultStr)
-	if err := spPostCounterResolving(ctx, tx, &refreshed); err != nil {
+	*plan = *closed
+	broadcastPlanResolved(ctx, tx.Manager, *closed, resultStr)
+	EmitPlanResolved(ctx, tx.Q, tx.Manager, *closed, resultStr)
+	if err := spPostCounterResolving(ctx, tx, closed); err != nil {
 		return nil, err
 	}
-	return &refreshed, nil
+	return closed, nil
 }
 
 // afterPlanClosed is what a close that committed still owes the table: free the

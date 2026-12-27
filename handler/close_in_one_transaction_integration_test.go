@@ -648,3 +648,22 @@ func TestCloseInOneTransaction_TheLogReadsInTheOrderItAlwaysDid(t *testing.T) {
 		assert.Contains(t, lines[resolved], "take their turn at the festivity", "the festivity the duel paused")
 	})
 }
+
+// Closing a plan that is no longer resolving closes nothing and is no error: the
+// request that lost the race to close it must not answer 500.
+func TestSetPlanResultIfResolving_AnAlreadyClosedPlanIsNotAFailure(t *testing.T) {
+	h := newPlanLifecycle(t, 2)
+	plan := h.pendingPlanOnRow(0, model.PlanSeekAnswers, 0)
+	h.setPlanStatus(plan.ID, model.PlanResolving)
+	outcome := makeOutcome
+	arg := dbgen.SetPlanResultIfResolvingParams{ID: plan.ID, Result: &outcome}
+
+	closed, err := setPlanResultIfResolving(context.Background(), h.q, arg)
+	require.NoError(t, err)
+	require.NotNil(t, closed)
+	assert.Equal(t, model.PlanResolved, closed.Status)
+
+	closed, err = setPlanResultIfResolving(context.Background(), h.q, arg)
+	require.NoError(t, err)
+	assert.Nil(t, closed)
+}

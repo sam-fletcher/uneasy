@@ -249,9 +249,8 @@ number, and the page draws the newest. I checked it against three frameworks.
   would cut it to under 0.1s. The fixed delay isn't in it: requests sent together pay that side by side. So either
   fewer trips or better hosting would change the answer.
 - **The agreed single-save work doesn't cut trips.** Inside one transaction, reads that ran side by side take
-  turns, unless they go as one batch, as the row state's now do (`dbgen.RowStateReads`); another item is left
-  ([resolving a plan](../work/next/hand-off-plan-resolve-trips.md)). But it does make moves on the same *plan* take turns,
-  which is where double taps did harm.
+  turns, unless they go as one batch, as the row state's now do (`dbgen.RowStateReads`). But it does make moves
+  on the same *plan* take turns, which is where double taps did harm.
 
 **Secrets.** I rejected sending the whole table because one missed filter shows a secret. That was half the story:
 about ten of our answers already differ by player, each with its own filter, and each can be missed too. What
