@@ -204,21 +204,17 @@ test('a chat post whose answer was lost lands once when the player sends again, 
 		await loseNext(page, /\/api\/tables\/\d+\/posts$/);
 		await box.fill('ha ha');
 		await box.press('Enter');
-		await expect(chat.locator('.error-text')).toContainText(OFFLINE);
-		await expect(box).toHaveValue('ha ha'); // the words come back for the retry
-
-		await box.press('Enter');
-
 		await expect(box).toHaveValue('');
-		// The message first: the box and the error line are cleared as the send goes out.
+
+		// The app sends it again itself, under the same id, and is answered with the post that landed.
+		await expect(chat.locator('.message[data-post-id]', { hasText: 'ha ha' })).toHaveCount(1);
 		await expect(sent).toHaveCount(1);
-		await expect(chat.locator('.error-text')).toHaveCount(0);
+		await expect.poll(() => keys.length).toBe(2);
 		const feed = await (await page.request.get(`/api/tables/${g.game_id}/posts`)).json();
 		expect(
 			(feed.posts as { body: string }[]).filter((p) => p.body === 'ha ha'),
 			'posted once',
 		).toHaveLength(1);
-		expect(keys).toHaveLength(2);
 		expect(keys[1], 'the second send is the same request').toBe(keys[0]);
 
 		// The same words again, on purpose: the first one went through, so this is a new message.
@@ -244,19 +240,20 @@ test('a chat message typed while a lost send is out has a request of its own', a
 		await box.fill('the first');
 		await box.press('Enter');
 		await box.fill('the second, typed while it was out');
-		await releaseLost(page);
-		await expect(chat.locator('.error-text')).toContainText('Unsent message: the first');
 		await box.press('Enter');
 		await expect(box).toHaveValue('');
+		await releaseLost(page);
 
-		await expect.poll(() => keys.length).toBe(2);
-		expect(keys[1], 'not the first message’s request').not.toBe(keys[0]);
+		// The first goes again, then the second, each under its own id.
+		await expect.poll(() => keys.length).toBe(3);
+		expect(keys[1], 'the retry is the first message’s request').toBe(keys[0]);
+		expect(keys[2], 'not the first message’s request').not.toBe(keys[0]);
 		await expect
 			.poll(async () => {
 				const feed = await (await page.request.get(`/api/tables/${g.game_id}/posts`)).json();
 				return (feed.posts as { body: string }[]).map((p) => p.body);
 			})
-			.toEqual(expect.arrayContaining(['the first', 'the second, typed while it was out']));
+			.toEqual(['the first', 'the second, typed while it was out']);
 	} finally {
 		await ctx.close();
 	}
@@ -297,74 +294,6 @@ test('a post another player made while the socket was down is not lost when your
 		);
 	} finally {
 		await leo.close();
-		await ctx.close();
-	}
-});
-
-test('a message sent again after the player changed who speaks is a new message, not the old one answered', async ({
-	browser,
-}) => {
-	const fixture = await pwRequest.newContext({ baseURL: E2E });
-	const seeded = await fixture.post('/api/dev/seed', {
-		data: { phase: 'main_event', current_row: 3, players: ['rt_max', 'rt_nia', 'rt_oz'] },
-	});
-	const g = (await seeded.json()) as Seeded;
-	track(g.game_id);
-	await fixture.dispose();
-	const { ctx, page } = await playerPage(browser, 'rt_max', g.game_id, 'scene_post\\.created');
-	const keys = recordKeys(page, /\/api\/tables\/\d+\/posts$/);
-	try {
-		// A scene (the focus player's own main character is in it), so the box can speak as a character.
-		const max = g.players.find((p) => p.display_name === 'rt_max')!.id;
-		const assets = (
-			(await (await ctx.request.get(`/api/tables/${g.game_id}/assets`)).json()) as {
-				assets: { id: number; name: string; owner_id: number; is_main_character: boolean }[];
-			}
-		).assets;
-		const mc = assets.find((a) => a.owner_id === max && a.is_main_character)!;
-		const scene = await ctx.request.post(`/api/tables/${g.game_id}/scenes`, {
-			data: {
-				situation: 'A quiet moment.',
-				location_custom: 'The Mill',
-				time_elapsed: 'days',
-				present_peer_ids: [],
-			},
-		});
-		expect(scene.ok(), await scene.text()).toBeTruthy();
-		await reloadTable(page);
-		await openPane(page, 'Chat');
-		const chat = page.locator('[aria-label="Chat"]');
-		const box = chat.getByPlaceholder('Write a message…');
-
-		// As yourself: it lands, and the answer is lost.
-		await loseNext(page, /\/api\/tables\/\d+\/posts$/);
-		await box.fill('well met');
-		await box.press('Enter');
-		await expect(chat.locator('.error-text')).toContainText(OFFLINE);
-
-		// Now speak as the character, and send the same words again.
-		await chat.getByRole('button', { name: /Speaking as/ }).click();
-		await chat.locator('.persona-menu').getByRole('option', { name: mc.name }).click();
-		await expect(box).toHaveValue('well met');
-		await box.press('Enter');
-
-		// Its answer draws it: the error line is cleared as the send goes out.
-		await expect(chat.locator('.message', { hasText: 'well met' }).last()).toContainText(mc.name);
-		await expect(chat.locator('.error-text')).toHaveCount(0);
-		await expect.poll(() => keys.length).toBe(2);
-		expect(keys[1], 'a different message: a different request').not.toBe(keys[0]);
-		await expect
-			.poll(async () => {
-				const feed = await (await ctx.request.get(`/api/tables/${g.game_id}/posts`)).json();
-				return (feed.posts as { body: string; speaking_as_asset_id: number | null }[])
-					.filter((p) => p.body === 'well met')
-					.map((p) => p.speaking_as_asset_id)
-					.sort();
-			})
-			.toEqual([null, mc.id].sort());
-		// The one the player just made is on screen under the character.
-		await expect(chat.locator('.message', { hasText: 'well met' }).last()).toContainText(mc.name);
-	} finally {
 		await ctx.close();
 	}
 });

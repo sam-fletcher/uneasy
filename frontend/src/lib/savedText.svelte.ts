@@ -27,8 +27,8 @@
 // the server took the draft, when the player cancels, and the moment the player edits it by any
 // amount, the box emptied included, even if they end up with the same words (they have then
 // written something new, and meaning it twice must land twice). Chat empties the box as it sends
-// and puts the words back if the send fails: the send holds its key meanwhile, and `restoreSent`
-// puts the words and the key back together, so a message typed in between has a key of its own.
+// and hands the key to the queued message (lib/chatOutbox), so what is typed next has a key of its
+// own; `restoreSent` puts words and key back together when the player takes a message back.
 //
 // Clearing follows the submit, not the tap: `const sent = field.sending()` before the request,
 // `sent()` after it succeeds. A refused request keeps the text. `sending` fixes the key at
@@ -319,9 +319,9 @@ export class SavedText {
 		this.#write(next);
 	}
 
-	/** Puts back words a failed send took out of the box, with the key that send carried: the
-	 *  page's own change, not an edit, so the draft keeps the key it was sent under. `maybeSaved`
-	 *  keeps with the key that the server may already have them. */
+	/** Puts back words a send took out of the box, with the key that send carried: the page's own
+	 *  change, not an edit, so the draft keeps the key it was sent under. `maybeSaved` keeps with the
+	 *  key that the server may already have them. */
 	restoreSent(text: string, id: string, maybeSaved = false): void {
 		this.#write(text);
 		this.#setSendKey(this.#key(), id, text, maybeSaved);

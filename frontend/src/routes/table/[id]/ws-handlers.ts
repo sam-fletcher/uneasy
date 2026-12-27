@@ -57,6 +57,7 @@ import type {
 import { appendLivePost, replacePost, type ChatFeedContext } from '#lib/chatFeed.js';
 import { backoffRetry, type BackoffRetry } from '#lib/backoffRetry.js';
 import type { TypingWho } from '#lib/tableHeader.js';
+import { chatOutboxSeen } from '#lib/chatOutbox.js';
 import { acceptToneEcho, type ToneWrite } from '#lib/toneWrites.js';
 import { adoptProjected, type LatestWins } from '#lib/projectedRankings.js';
 import { hasRoundState } from '#lib/prologue/claimApply.js';
@@ -337,7 +338,11 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 			const t = ctx.typingTimeouts.get(player_id);
 			if (t) clearTimeout(t);
 			if (typing) {
-				ctx.typingMap.set(player_id, { name: display_name, assetID: speaking_as_asset_id ?? null });
+				ctx.typingMap.set(player_id, {
+					playerID: player_id,
+					name: display_name,
+					assetID: speaking_as_asset_id ?? null,
+				});
 				ctx.typingTimeouts.set(
 					player_id,
 					setTimeout(() => {
@@ -477,6 +482,8 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		case EventTypes.ScenePostCreated: {
 			const post = msg.payload.post as ChatPost;
 			appendLivePost(ctx.chatFeed, post);
+			// A history window takes no live post, and yours must still leave the queue.
+			chatOutboxSeen(ctx.chatFeed.gameID, post);
 			break;
 		}
 		case EventTypes.ScenePostEdited: {

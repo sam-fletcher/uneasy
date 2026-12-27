@@ -69,6 +69,7 @@
 		type WSContext,
 	} from './ws-handlers';
 	import { reconnectResync, stopCatchUp, countUnread, hasUnreadMention, type ChatFeedContext } from '#lib/chatFeed.js';
+	import { useChatOutbox } from '#lib/chatOutboxState.svelte.js';
 	import { chatWindowOf } from '#lib/chatEdit.js';
 	import {
 		applyToneView,
@@ -367,7 +368,13 @@
 	// A writer speaking as a peer that is in the active scene is named by the peer.
 	const scenePeersNamed = $derived(scenePeerAssets(activeScene, activeScenePeers, assets));
 	const typingLabel = $derived(
-		typingIndicatorLabel(typingNames(typingWho, (id) => scenePeersNamed.find((a) => a.id === id)?.name ?? null)),
+		typingIndicatorLabel(
+			// The server tells every seat, yours included: the line names only the others.
+			typingNames(
+				typingWho.filter((w) => w.playerID !== currentPlayerID),
+				(id) => scenePeersNamed.find((a) => a.id === id)?.name ?? null,
+			),
+		),
 	);
 
 	// Ephemeral mirror of the focus player's in-flight scene-setup
@@ -586,6 +593,11 @@
 	const hasUnreadChat = $derived(countUnread(chatFeedPosts, chatLastReadPostID, currentPlayerID) > 0);
 	// An unread message that pings me turns the Chat dot red (hasUnreadMention).
 	const hasUnreadChatMention = $derived(hasUnreadMention(chatFeedPosts, chatLastReadPostID, currentPlayerID));
+	// A message of yours that stopped trying, or was refused: only acting on it clears it (Marks).
+	const outbox = useChatOutbox(() =>
+		game && currentPlayerID != null ? { gameID: game.id, playerID: currentPlayerID } : null,
+	);
+	const hasUnsentChat = $derived(outbox.messages.some((m) => m.state !== 'waiting'));
 
 	// ── Laws and Rumors: what is new to me ────────────────────────────────────
 	// The server keeps the highest `rev` of each list this player has seen
@@ -609,6 +621,7 @@
 			yourMove: isMyMove,
 			unreadChat: hasUnreadChat,
 			unreadMention: hasUnreadChatMention,
+			unsent: hasUnsentChat,
 		}),
 	);
 

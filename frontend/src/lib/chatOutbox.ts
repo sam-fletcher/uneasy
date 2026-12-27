@@ -702,6 +702,11 @@ export function chatOutboxFor(owner: SavedTextOwner): ChatOutbox {
 	return outbox;
 }
 
+/** A post heard live: if it is one of yours, its message has arrived. Only a queue already made. */
+export function chatOutboxSeen(gameID: string | number, post: ChatPost): void {
+	outboxes.get(`${gameID}:${post.author_id}`)?.seen([post]);
+}
+
 /** Whoever is signed in is changing: nothing queued may be sent as somebody else. */
 export function stopChatOutboxes(): void {
 	for (const outbox of outboxes.values()) outbox.stop();

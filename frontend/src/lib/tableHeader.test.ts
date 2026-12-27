@@ -83,22 +83,22 @@ describe('typingNames', () => {
 	const peerName = (id: number) => peers.get(id) ?? null;
 
 	it('names the peer while its writer speaks as one in the scene', () => {
-		const names = typingNames([{ name: 'bob', assetID: 20 }], peerName);
+		const names = typingNames([{ playerID: 1, name: 'bob', assetID: 20 }], peerName);
 		expect(names).toEqual(['Lord Bram']);
 		expect(typingIndicatorLabel(names)).toBe('Lord Bram is writing…');
 	});
 
 	it('names the player as yourself, and for a peer that is not in the scene', () => {
-		expect(typingNames([{ name: 'bob', assetID: null }], peerName)).toEqual(['bob']);
-		expect(typingNames([{ name: 'bob', assetID: 99 }], peerName)).toEqual(['bob']);
+		expect(typingNames([{ playerID: 1, name: 'bob', assetID: null }], peerName)).toEqual(['bob']);
+		expect(typingNames([{ playerID: 1, name: 'bob', assetID: 99 }], peerName)).toEqual(['bob']);
 	});
 
 	it('keeps the order of who started typing', () => {
 		expect(
 			typingNames(
 				[
-					{ name: 'ada', assetID: null },
-					{ name: 'bob', assetID: 20 },
+					{ playerID: 1, name: 'ada', assetID: null },
+					{ playerID: 1, name: 'bob', assetID: 20 },
 				],
 				peerName,
 			),

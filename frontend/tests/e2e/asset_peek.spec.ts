@@ -486,6 +486,10 @@ async function expectChipAbove(row: Locator) {
 test("chat: hovering a log line shows its time without moving the line's words", async ({ browser }) => {
 	const { page, chat } = await sceneChat(browser);
 	await page.setViewportSize({ width: 1280, height: 800 });
+	// Wait for the wide layout before posting the line below. At a phone's width it lands under the
+	// fold, and the feed's "1 new below" chip then stays over the foot after the page widens, where
+	// it can take the hover meant for the line.
+	await expect(chat.getByRole('heading', { name: 'Chat' })).toBeVisible();
 	const gameID = Number(new URL(page.url()).pathname.split('/').pop());
 	// A name of short words and a long note, so the line wraps and any loss of width shows.
 	const res = await page.context().request.post(`/api/dev/tables/${gameID}/assets`, {

@@ -482,8 +482,6 @@ describe('the composer', () => {
 		expect(body).toMatch(/<textarea[^>]*rows="1"/);
 		expect(body).toContain('aria-label="Mention someone"');
 		expect(body).toMatch(/<button[^>]*aria-label="Send"/);
-		// Not busy until a send is in flight: the plane dims, the "…" is gone.
-		expect(body).toMatch(/aria-label="Send"[^>]*aria-busy="false"/);
 		expect(body).not.toMatch(/>…</);
 	});
 
@@ -889,9 +887,12 @@ describe('the poster’s own post, beside the list', () => {
 		expect(html.split('in both')).toHaveLength(2);
 	});
 
-	it('is not drawn while the reader is in history', () => {
+	it('is drawn above the message box, not in the feed, while the reader is in history', () => {
 		const html = renderChat([words('an old one')], { feed: { mode: 'history', ownPosts: [words('a copy')] } });
-		expect(html).not.toContain('a copy');
+		const box = html.indexOf('class="above-box');
+		expect(box).toBeGreaterThan(-1);
+		expect(html.indexOf('a copy')).toBeGreaterThan(box);
+		expect(html.split('a copy')).toHaveLength(2);
 	});
 });
 

@@ -30,7 +30,6 @@
 	import { onMount, onDestroy, tick, untrack } from 'svelte';
 	import {
 		claimScenePeer,
-		createPlayerPost,
 		editPlayerPost,
 		type Asset,
 		type ChatPost,
@@ -74,6 +73,8 @@
 	} from '#lib/chatFeed.js';
 	import { copyTextOf, latestOwnID, messageRights, namesForEdit } from '#lib/chatEdit.js';
 	import { longPress } from '#lib/longPress.js';
+	import { useChatOutbox } from '#lib/chatOutboxState.svelte.js';
+	import { drawOrder, standInPost, unsentRows } from '#lib/chatUnsent.js';
 	import {
 		planHeaderName,
 		planMarkFamily,
@@ -99,6 +100,8 @@
 	import ComposerField from '#lib/components/chat/ComposerField.svelte';
 	import MentionedText from '#lib/components/chat/MentionedText.svelte';
 	import MessageSheet from '#lib/components/chat/MessageSheet.svelte';
+	import UnsentRow from '#lib/components/chat/UnsentRow.svelte';
+	import UnsentSheet from '#lib/components/chat/UnsentSheet.svelte';
 	import VoiceToggle from '#lib/components/chat/VoiceToggle.svelte';
 	import SpanHeader from '#lib/components/chat/SpanHeader.svelte';
 	import BarbuteMark from '#lib/components/shared/BarbuteMark.svelte';
@@ -343,9 +346,7 @@
 	// before sending again means a different message, which a repeated key would answer with the first
 	// (the line staying under the wrong speaker). The app's own reset of the persona (a scene ending)
 	// is not a change of the player's and doesn't count.
-	let personaChanges = 0;
 	function playerChangedPersona() {
-		personaChanges++;
 		newBody.forgetSendKey();
 	}
 	function setVoice(next: Voice) {
@@ -483,6 +484,40 @@
 	// character, its owning retinue's (a character always wears its owner's colour).
 	const playerByID = (id: number | null) => (id == null ? null : (players.find((p) => p.id === id) ?? null));
 
+	// ── Your unsent messages (DECISIONS "Your own chat message, from the tap") ──
+	// The queue holds them (lib/chatOutbox); here they are drawn, at the foot of the feed, as
+	// stand-ins that are never in the list (lib/chatUnsent). The server's copy takes over from the
+	// answer or the live message, whichever comes first, and is held beside the list until the list
+	// has it (`holdOwnPost`).
+	const outbox = useChatOutbox(
+		() => (currentPlayerID == null ? null : { gameID: Number(gameID), playerID: currentPlayerID }),
+		(post, answered) => {
+			holdOwnPost(feed, post);
+			if (answered && post.deleted_at) wordsBack(answered);
+		},
+	);
+	// A list, or a live message the list took, settles each message whose request id it carries.
+	$effect(() => {
+		const have = [...posts, ...feed.ownPosts];
+		untrack(() => outbox.seen(have));
+	});
+	// Never both the message and its post: a post can be drawn before the queue has been told.
+	const unsent = $derived.by(() => {
+		const have = new Set([...posts, ...feed.ownPosts].map((p) => p.request_id));
+		return drawOrder(outbox.messages.filter((m) => !have.has(m.id)));
+	});
+	const standIns = $derived.by(() => {
+		if (currentPlayerID == null) return [];
+		const after = postsToDraw(feed).at(-1)?.created_at ?? null;
+		return unsent.map((m) => standInPost(m, { gameID: Number(gameID), playerID: currentPlayerID, after }));
+	});
+	const unsentByStandIn = $derived(new Map(standIns.map((p, i) => [p.id, unsent[i]])));
+	const rows = $derived(unsentRows(unsent));
+	// A row ends its speaker's run: the message under it says who again.
+	const afterRow = $derived(new Set(unsent.slice(1).flatMap((m, i) => (rows.has(unsent[i].id) ? [m.id] : []))));
+	// What a new row or a settled message changes, for the feed to follow.
+	const unsentShape = $derived(unsent.map((m) => `${m.id}:${m.state}`).join());
+
 	// Render list: day dividers + the "New messages" divider (Phase 2a).
 	// `feed.initialReadMarker` is a snapshot taken when the window was last
 	// (re)loaded from scratch, so the divider holds still while the live
@@ -490,7 +525,29 @@
 	// What the feed draws is the list and, last, the poster's own post the list lacks (ADR-010). Only the
 	// drawing sees it: what counts as read, as new, or as the newest seen is the list's.
 	const drawnPosts = $derived(postsToDraw(feed).filter((p) => p.author_id != null || p.severity >= severityThreshold));
-	const feedItems = $derived(buildFeedItems(drawnPosts, { unreadAfterID: feed.initialReadMarker, currentPlayerID }));
+	// The unsent are drawn in the live window only; while history is up they sit above the box.
+	const shownUnsent = $derived(feed.mode === 'live' ? standIns : []);
+	const feedItems = $derived(
+		buildFeedItems([...drawnPosts, ...shownUnsent], { unreadAfterID: feed.initialReadMarker, currentPlayerID }),
+	);
+	// Above the box in history: the unsent, and one sent from there that no list has yet.
+	const aboveBox = $derived.by<FeedItem[]>(() => {
+		if (feed.mode !== 'history') return [];
+		const held = new Set(posts.map((p) => p.id));
+		return [...feed.ownPosts.filter((p) => !held.has(p.id)), ...standIns].map((post) => ({
+			kind: 'post',
+			key: `post-${post.id}`,
+			post,
+			continuesRun: false,
+			continuesSpeaker: false,
+		}));
+	});
+	let aboveBoxEl = $state<HTMLElement | null>(null);
+	$effect(() => {
+		void aboveBox.length;
+		void unsentShape;
+		void tick().then(() => aboveBoxEl?.scrollTo({ top: aboveBoxEl.scrollHeight }));
+	});
 
 	// ── Scene containers (Phase 4c) ────────────────────────────────────────────
 	// Expansion is in-memory only (per session, per the plan) — a plain map of
@@ -507,8 +564,15 @@
 		return activeScene != null && group.sceneID === activeScene.id;
 	}
 
+	// An unsent message is never folded away.
+	function holdsUnsent(items: FeedItem[]): boolean {
+		return items.some((i) =>
+			i.kind === 'post' ? i.post.id < 0 : (i.kind === 'scene-group' || i.kind === 'plan-group') && holdsUnsent(i.items),
+		);
+	}
+
 	function isSceneExpanded(group: SceneGroupItem): boolean {
-		if (isSceneLive(group)) return true;
+		if (isSceneLive(group) || holdsUnsent(group.items)) return true;
 		const override = sceneExpandOverrides[group.sceneID];
 		if (override != null) return override;
 		return group.open || group.unreadDividerInside;
@@ -530,6 +594,7 @@
 	let planExpandOverrides = $state<Record<number, boolean>>({});
 
 	function isPlanExpanded(group: PlanGroupItem): boolean {
+		if (holdsUnsent(group.items)) return true;
 		const override = planExpandOverrides[group.planID];
 		if (override != null) return override;
 		return group.open || group.unreadDividerInside;
@@ -756,6 +821,7 @@
 	let didInitialScroll = false;
 	$effect(() => {
 		void posts.length;
+		void unsentShape;
 		if (!feedEl) return;
 		if (!didInitialScroll) {
 			if (!visible || posts.length === 0) return;
@@ -1018,7 +1084,6 @@
 			newBody.value,
 		),
 	);
-	let sending = $state(false);
 	let error = $state('');
 	let lastTypingSent = 0;
 	let typingStopTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -1030,93 +1095,149 @@
 			lastTypingSent = now;
 		}
 		if (typingStopTimeout) clearTimeout(typingStopTimeout);
-		typingStopTimeout = setTimeout(() => {
-			window.dispatchEvent(new CustomEvent('uneasy:typing', { detail: { typing: false } }));
-		}, 2000);
+		typingStopTimeout = setTimeout(stopTyping, 2000);
 	}
 
-	async function send() {
+	function stopTyping() {
+		if (typingStopTimeout) clearTimeout(typingStopTimeout);
+		typingStopTimeout = null;
+		lastTypingSent = 0;
+		window.dispatchEvent(new CustomEvent('uneasy:typing', { detail: { typing: false } }));
+	}
+
+	// The tap puts the message in the queue, which draws it, stores it and sends it (lib/chatOutbox);
+	// then the box is empty and ready for the next. In that order: the queue has the words before the
+	// box lets them go.
+	function send() {
 		const body = newBody.value.trim();
-		if (!body || sending) return;
-		sending = true;
+		if (!body) return;
 		error = '';
 		// What is sent is what is in the box, with each name picked from the @ list
 		// that is still there, word for word, turned into its id token. A name the
 		// player has edited since stays plain text and pings nobody.
-		const sentPicks = picks;
-		const sentVoice = speakingAsAssetID != null ? voice : null;
-		// Clear the box up front rather than after the await. The compose
-		// textarea is deliberately never `disabled` (see the markup below), so
-		// the user can keep typing while the POST is in flight; clearing on
-		// success would eat whatever they'd typed in the meantime. On failure
-		// we put the text back, but only if they haven't started a new message.
-		//
-		// The request carries the draft's send key (SavedText.sendKey): when the answer is
-		// lost, the words come back into the box and the next tap sends the same key, so a
-		// post that did land is answered, not posted twice. The send holds its key while the
-		// box is empty and puts it back with the words (restoreSent); anything the player
-		// types meanwhile is a new message with a key of its own.
-		let key: string | undefined;
-		const personaAtSend = personaChanges;
-		let answered: ChatPost | null = null;
+		let wire: string;
 		try {
-			// Built inside the try: an engine without regex lookbehind throws here, and
-			// the send must fail like any other (the text stays) rather than leave Send
-			// stuck on "sending".
-			const wire = applyPickedMentions(body, sentPicks);
-			key = newBody.sendKey();
-			newBody.value = '';
-			setPicks([]);
-			// A send starts the next message over: an Escape on the last one's "@" must
-			// not keep the list shut for this one's.
-			composer?.resetMentions();
-			// The client always sends a voice with a peer post; the server accepts a
-			// peer post without one only so the deploy can't break peer speech.
-			({ post: answered } = await createPlayerPost(gameID, wire, {
-				speakingAsAssetID,
-				voice: sentVoice,
-				key,
-				playerID: currentPlayerID,
-			}));
-			newBody.forgetSendKey();
-			// A repeat of a send whose message has since been deleted (from another
-			// tab, say): nothing was posted, so the words go back, with a new key.
-			if (answered.deleted_at) {
-				error = 'That message was deleted.';
-				if (!newBody.value) {
-					error += ' Send again to post these words.';
-					newBody.value = body;
-					setPicks(sentPicks);
-				} else error += ' Unsent message: ' + body;
-			}
-			// Sending your own message should always land you
-			// back at the tail, even if you'd scrolled up to read history.
-			scrollToBottomNow();
+			// An engine without regex lookbehind throws here: the text stays.
+			wire = applyPickedMentions(body, picks);
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not send.';
-			if (!newBody.value) {
-				// The key goes back with the words, unless the player changed who speaks meanwhile:
-				// then it is a different message, and the first one's key must not answer it.
-				if (key && personaAtSend === personaChanges) newBody.restoreSent(body, key);
-				else newBody.value = body;
-				setPicks(sentPicks);
-			} else error += ' Unsent message: ' + body;
-		} finally {
-			sending = false;
+			return;
 		}
-		// The words are on screen from the answer, beside the list and never in it (lib/chatFeed `holdOwnPost`).
-		if (answered) holdOwnPost(feed, answered);
+		const taken = outbox.send({
+			// The box's own send key, so words that came back from an earlier try keep their id.
+			id: newBody.sendKey(),
+			maybeSaved: newBody.sendMaybeSaved,
+			words: body,
+			wire,
+			picks,
+			speakingAsAssetID,
+			// The client always sends a voice with a peer post; the server accepts a
+			// peer post without one only so the deploy can't break peer speech.
+			voice: speakingAsAssetID != null ? voice : null,
+		});
+		if (!taken) return;
+		newBody.value = '';
+		setPicks([]);
+		newBody.forgetSendKey();
+		// A send starts the next message over: an Escape on the last one's "@" must
+		// not keep the list shut for this one's.
+		composer?.resetMentions();
+		stopTyping();
+		goToSent();
 	}
 
-	// The post the server answered is on screen from the message that carries it, which usually
-	// reaches the page first. When the answer comes first (the message waits in the server's outbox
-	// behind other moves, or a phone missed it: the very case a repeated send answers), the page keeps
-	// a copy BESIDE the list and draws it last, until the list holds the post (lib/chatFeed
-	// `holdOwnPost`, ADR-010). Never IN the list: that holds what the server's messages and lists
-	// brought, and the read marker goes up to its newest, so a copy there could count a log line or
-	// another player's post still on its way as read. No request is made, so nothing here can land
-	// after the reader has gone somewhere else, and nothing scrolls: the send already took the feed to
-	// its foot. In history the copy is held and not drawn.
+	// Sending your own message should always land you back at the tail, even if you'd scrolled up
+	// to read history. From a history window that means "Return to now" too, not waited for.
+	function goToSent() {
+		if (feed.mode === 'history') void toNow.run();
+		else scrollToBottomNow();
+	}
+
+	// A repeated try can be answered with a message since deleted (from another tab, say): nothing
+	// was posted, so the words go back, to be sent as a new message.
+	function wordsBack(sent: { words: string; picks: PickedMention[] }) {
+		error = 'That message was deleted.';
+		if (newBody.value) {
+			error += ` Unsent message: ${sent.words}`;
+			return;
+		}
+		error += ' Send again to post these words.';
+		newBody.value = sent.words;
+		setPicks(sent.picks);
+	}
+
+	// ── A message that did not get through ────────────────────────────────────
+	function sendAgain(id: string) {
+		closeUnsentSheet();
+		outbox.sendAgain(id);
+		goToSent();
+	}
+
+	/** Back into the box. With words already there, the two are one new message, the unsent first.
+	 *  Into an empty box it is the same message again: its speaker, its voice and, if that speaker
+	 *  can still speak, its id, so an unchanged resend can't post twice. */
+	function putBack(id: string) {
+		closeUnsentSheet();
+		const message = outbox.take(id);
+		if (!message) return;
+		const speaker = message.speakingAsAssetID;
+		if (newBody.value.trim()) {
+			newBody.value = `${message.words}\n${newBody.value}`;
+			setPicks([...message.picks, ...picks]);
+		} else if (speaker == null || personae.some((p) => p.kind === 'asset' && p.assetID === speaker)) {
+			selectedPersonaID = speaker ?? 'self';
+			if (message.voice) voice = message.voice;
+			newBody.restoreSent(message.words, message.id, message.maybeSaved);
+			setPicks(message.picks);
+		} else {
+			newBody.value = message.words;
+			setPicks(message.picks);
+		}
+		if (window.matchMedia('(pointer: fine)').matches) composer?.focus();
+	}
+
+	let unsentSheetID = $state<string | null>(null);
+	let askPutBack = $state(false);
+	const unsentSheetMessage = $derived(unsent.find((m) => m.id === unsentSheetID && m.state !== 'waiting') ?? null);
+	// It went, or is on its way again, while the sheet was open.
+	$effect(() => {
+		if (unsentSheetID != null && unsentSheetMessage == null) closeUnsentSheet();
+	});
+	const unsentSheetText = $derived.by(() => {
+		if (!unsentSheetMessage || currentPlayerID == null) return '';
+		return shownText(
+			standInPost(unsentSheetMessage, { gameID: Number(gameID), playerID: currentPlayerID, after: null }),
+		);
+	});
+
+	function openUnsentSheet(id: string) {
+		askPutBack = false;
+		unsentSheetID = id;
+	}
+	function closeUnsentSheet() {
+		unsentSheetID = null;
+		askPutBack = false;
+	}
+	/** The row's Edit: asks first if the server may have it, as the sheet's Put back does. */
+	function editUnsent(id: string) {
+		if (!unsent.find((m) => m.id === id)?.maybeSaved) return putBack(id);
+		askPutBack = true;
+		unsentSheetID = id;
+	}
+	async function copyUnsent() {
+		const text = unsentSheetText;
+		closeUnsentSheet();
+		try {
+			await navigator.clipboard.writeText(text);
+		} catch {
+			error = 'Could not copy the text.';
+		}
+	}
+	function deleteUnsent() {
+		const id = unsentSheetID;
+		closeUnsentSheet();
+		if (id != null) outbox.take(id);
+	}
 
 	// Keys the @ list did not take. Enter sends; ↑ in an empty box starts an edit of
 	// your latest message (owner, 2026-12-05: how a keyboard starts one), unless that
@@ -1131,6 +1252,9 @@
 			e.key === 'ArrowUp' &&
 			newBody.value === '' &&
 			latestID != null &&
+			// Your latest is then one the list does not have yet.
+			!unsent.some((m) => m.state === 'waiting') &&
+			!feed.ownPosts.some((p) => p.id > latestID) &&
 			!posts.find((p) => p.id === latestID)?.deleted_at &&
 			!e.shiftKey &&
 			!e.altKey &&
@@ -1409,7 +1533,10 @@
 <div class="panel">
 	<header class="panel-header">
 		{#if showName}
-			<PaneName pane="chat" marked={unreadMention ? 'mention' : unreadCount > 0} />
+			<PaneName
+				pane="chat"
+				marked={unsent.some((m) => m.state !== 'waiting') ? 'unsent' : unreadMention ? 'mention' : unreadCount > 0}
+			/>
 		{/if}
 		<!-- Two halves and, from three columns up, the column's name before them.
 		     On a phone there is no heading: the tab already says "Chat". The switch
@@ -1720,7 +1847,11 @@
 				{@const frame = saysFrame(post.body)}
 				{@const mentionsMe = mentionsPlayer(post, currentPlayerID)}
 				{@const editingThis = editing != null && editing.postID === post.id}
-				{@const grouped = item.continuesSpeaker && voice !== 'does' && !editingThis}
+				{@const mine = unsentByStandIn.get(post.id)}
+				{@const failed = mine != null && mine.state !== 'waiting' ? mine : null}
+				{@const row = mine ? rows.get(mine.id) : undefined}
+				{@const continues = item.continuesSpeaker && !editingThis && !(mine && afterRow.has(mine.id))}
+				{@const grouped = continues && voice !== 'does'}
 				<!-- The edit field's @ list is the scene the post was written in, if that
 				     scene is the one running; the live scene's peers are not its candidates. -->
 				{@const sceneOfPost = activeScene != null && activeScene.id === post.scene_id ? activeScene : null}
@@ -1734,22 +1865,34 @@
 				<!-- A tap shows the time; a long-press (touch) opens the message's sheet,
 				     and the "⋯" (hover or focus) does the same for a mouse and a keyboard.
 				     While the message is being edited neither applies: the press is the
-				     field's. -->
+				     field's. An unsent message has no time: once it has failed, a tap opens
+				     its sheet, and while it is on its way a tap does nothing. -->
 				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 				<div
 					class="message"
-					data-post-id={post.id}
+					data-post-id={mine ? undefined : post.id}
+					data-unsent={mine?.id}
+					class:unsent={mine != null}
 					class:own={post.author_id === currentPlayerID}
 					class:in-character={inScene && inCharacter}
 					class:table-talk={inScene && !inCharacter}
 					class:mentions-me={mentionsMe}
-					class:continues-speaker={item.continuesSpeaker && !editingThis}
+					class:continues-speaker={continues}
 					class:show-time={revealedTimeID === post.id}
 					class:editing={editingThis}
 					style:--player-color={color}
-					title={editingThis ? undefined : fmtFullTime(post.created_at)}
-					onclick={editingThis ? undefined : (e) => toggleTimeReveal(post.id, e.currentTarget)}
-					use:longPress={{ onLongPress: () => openSheet(post.id), enabled: !editingThis && listIDs.has(post.id) }}
+					title={editingThis || mine ? undefined : fmtFullTime(post.created_at)}
+					onclick={editingThis || (mine && !failed)
+						? undefined
+						: (e) => {
+								if (!failed) toggleTimeReveal(post.id, e.currentTarget);
+								// A name in the words opens its own card.
+								else if (!(e.target as Element).closest('button, a')) openUnsentSheet(failed.id);
+							}}
+					use:longPress={{
+						onLongPress: () => (failed ? openUnsentSheet(failed.id) : openSheet(post.id)),
+						enabled: failed != null || (!editingThis && listIDs.has(post.id)),
+					}}
 				>
 					{#if editingThis && editing}
 						{@const ed = editing}
@@ -1880,13 +2023,13 @@
 								</span>{/if}
 						</span>
 					{/if}
-					{#if !editingThis}
-						<div class="time-chip msg-chip">
-							<span class="msg-time">{fmtTime(post.created_at)}</span>
+					{#if !editingThis && (!mine || failed)}
+						<div class="time-chip msg-chip" class:only-more={failed != null}>
+							{#if !failed}<span class="msg-time">{fmtTime(post.created_at)}</span>{/if}
 							<!-- The way in for a mouse and a keyboard, where there is no long-press: shown
 							     on hover or focus (never on a touch screen), a 44px tap area. Three
 							     dots drawn, not typed. -->
-							{#if listIDs.has(post.id)}
+							{#if failed || listIDs.has(post.id)}
 								<button
 									type="button"
 									class="msg-more"
@@ -1894,7 +2037,8 @@
 									aria-haspopup="dialog"
 									onclick={(e) => {
 										e.stopPropagation();
-										openSheet(post.id);
+										if (failed) openUnsentSheet(failed.id);
+										else openSheet(post.id);
 									}}
 								>
 									<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
@@ -1905,6 +2049,7 @@
 						</div>
 					{/if}
 				</div>
+				{#if row}<UnsentRow {row} onSendAgain={sendAgain} onEdit={editUnsent} />{/if}
 			{/if}
 		{/if}
 	{/snippet}
@@ -1918,7 +2063,7 @@
 					</Chip>
 				</div>
 			{/if}
-			{#if drawnPosts.length === 0}
+			{#if drawnPosts.length === 0 && shownUnsent.length === 0}
 				<p class="empty">
 					{posts.length === 0 && feed.ownPosts.length === 0
 						? 'No messages yet. Say something.'
@@ -1947,7 +2092,17 @@
 		{/if}
 	</div>
 
-	<div class="typing" aria-live="polite">{typingLabel}</div>
+	<!-- An unsent message is never hidden: in a history window, which can't hold it, it is here. -->
+	{#if aboveBox.length > 0}
+		<div class="above-box" bind:this={aboveBoxEl}>
+			{#each aboveBox as item (item.key)}
+				{@render feedEntry(item, false)}
+			{/each}
+		</div>
+	{/if}
+
+	<!-- Said once however many messages are on their way, in place of who is writing. -->
+	<div class="typing" aria-live="polite">{outbox.slow ? 'Sending…' : typingLabel}</div>
 
 	{#if toNow.error}<ErrorText message={toNow.error} extra="error" />{/if}
 	{#if error}<ErrorText message={error} extra="error" />{/if}
@@ -1957,7 +2112,7 @@
 	     1. The textarea is never `disabled` — disabling a focused element
 	        blurs it, and on mobile that blur closes the soft keyboard, which
 	        a later programmatic .focus() can't reopen (it's past the user
-	        gesture). Double-submit is already guarded inside send().
+	        gesture). A second Enter finds the box empty.
 	     2. The Send and @ buttons swallow mousedown's default, so clicking them
 	        never moves focus off the textarea — otherwise the button ends up
 	        focused, then goes disabled as the box empties, and focus falls to <body>.
@@ -2088,16 +2243,14 @@
 			/>
 			<!-- Greyed out (the house button's disabled look) until there is something
 			     to send: it says "nothing to do yet" without spending the main
-			     button's deep gold. While a send is in flight the plane dims in place
-			     of a "…", and the button is busy. -->
+			     button's deep gold. It never waits for an earlier message. -->
 			<button
 				type="button"
 				class="action-btn primary send"
 				aria-label="Send"
-				aria-busy={sending ? 'true' : 'false'}
 				onmousedown={(e) => e.preventDefault()}
 				onclick={send}
-				disabled={sending || !newBody.value.trim()}
+				disabled={!newBody.value.trim()}
 			>
 				<span class="send-glyph"><SendGlyph size={20} /></span>
 			</button>
@@ -2118,6 +2271,19 @@
 		onCopy={copyText}
 		onUnread={unreadFromHere}
 		onDelete={deleteMessage}
+	/>
+	<UnsentSheet
+		open={unsentSheetMessage != null}
+		onClose={closeUnsentSheet}
+		text={unsentSheetText}
+		uncertain={unsentSheetMessage?.maybeSaved ?? false}
+		{askPutBack}
+		canSend={unsentSheetMessage?.state === 'stuck'}
+		canPutBack={unsentSheetMessage?.editable ?? false}
+		onSendAgain={() => unsentSheetID != null && sendAgain(unsentSheetID)}
+		onPutBack={() => unsentSheetID != null && putBack(unsentSheetID)}
+		onCopy={copyUnsent}
+		onDelete={deleteUnsent}
 	/>
 </div>
 
@@ -2353,6 +2519,21 @@
 	}
 	@media (hover: none) {
 		.msg-more {
+			display: none;
+		}
+	}
+
+	/* The quiet shade means "only you can see this so far", so a failed message wears it too
+	   (board OM1-11): the words one step down, never by opacity; names keep their colours. */
+	.message.unsent .msg-body {
+		color: var(--color-text-secondary);
+	}
+	.message.unsent.table-talk .msg-body {
+		color: var(--color-text-faint);
+	}
+	/* An unsent message's chip holds only the "⋯", which a touch screen has no use for. */
+	@media (hover: none) {
+		.msg-chip.only-more {
 			display: none;
 		}
 	}
@@ -2766,10 +2947,25 @@
 
 	/* ── Typing + compose ─────────────────────────────────────────────────── */
 
+	/* A history window can't hold an unsent message: a short list of its own above the box,
+	   which scrolls so the history keeps most of the screen. */
+	.above-box {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3);
+		max-height: 40%;
+		overflow-y: auto;
+		flex-shrink: 0;
+		padding: var(--space-2) var(--space-4);
+		border-top: 1px solid var(--color-border);
+	}
+
+	/* A whole line's height, empty or not, so filling it moves nothing. */
 	.typing {
 		font-size: var(--text-label);
 		color: var(--color-text-faint);
-		min-height: 1.2em;
+		line-height: 1.5;
+		min-height: 1.5em;
 		padding: 0 var(--space-4);
 		flex-shrink: 0;
 	}
@@ -2816,9 +3012,6 @@
 	}
 	.send-glyph {
 		display: flex;
-	}
-	.send[aria-busy='true'] .send-glyph {
-		opacity: 0.5;
 	}
 
 	/* ── Player tag in messages ──────────────────────────────────────────── */

@@ -60,6 +60,7 @@ export function atRiskForPhase(phase: GamePhase | undefined, assets: Asset[]): M
 
 /** Someone typing: the player, and the peer they speak as while they do. */
 export interface TypingWho {
+	playerID: number;
 	name: string;
 	assetID: number | null;
 }
