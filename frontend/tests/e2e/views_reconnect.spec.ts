@@ -389,6 +389,7 @@ test('a read of the delay vote that fails after a reconnect is asked again, and 
 	await page.clock.install();
 	await watchSockets(page);
 	await failableReads(page, /\/reveals\/\d+$/);
+	const reads = await holdReads(page, /\/reveals\/\d+$/);
 	await visitTable(page, g.gameID);
 	await expect.poll(() => openSockets(page)).toBe(1);
 	await expect(page.getByRole('button', { name: 'Pick 2' })).toBeVisible({ timeout: 10_000 });
@@ -396,10 +397,16 @@ test('a read of the delay vote that fails after a reconnect is asked again, and 
 	await cutSocket(page);
 	await revealFaces(g, { alice: 2 });
 	await failNext(page, 1); // the resync's read fails; the retry a few seconds on finds alice's face
+	reads.arm(true); // ...and is held, so that the failure's message is seen while nothing has answered
 	await bringBack(page);
 	await runRetry(page);
+	await expect.poll(() => reads.held()).toBeGreaterThan(0);
+	const message = page.getByText(/Could\s+not\s+reach\s+the\s+server/);
+	await expect(message).toBeVisible();
+	reads.arm(false);
+	while (reads.held() > 0) reads.release();
 	await expect(page.getByText('1 of 2 submitted.')).toBeVisible({ timeout: 15_000 });
-	await expect(page.getByText(/Could\s+not\s+reach\s+the\s+server/)).toHaveCount(0);
+	await expect(message).toHaveCount(0);
 });
 
 // ── Views that are current after a reconnect, pinned ─────────────────────────────
@@ -673,6 +680,7 @@ test('a war that fell through while the socket was down shows as attempted on th
 	await war.click();
 	const declare = alice.getByRole('button', { name: 'Prepare Make War' });
 	await alice.locator('.plan-form').getByRole('button', { name: 'bob', exact: true }).click();
+	await expect(declare).toBeVisible();
 	await expect(war).not.toContainText('Attempted');
 
 	// Declared and voted past row 13 with her phone asleep: the plan is cancelled, the turn stays hers, and

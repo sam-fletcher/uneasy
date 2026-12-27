@@ -140,6 +140,14 @@ test("your retinue: one shut card per asset, the die for 'Leveraged', X/Y, the a
 
 test("someone else's retinue shows the cards and the eyes, and nothing to edit or warn about", async ({ browser }) => {
 	const g = await seed(['ret_cara', 'ret_dan']);
+	// A second peer for dan: his main character is never offered "Make main character", even to him.
+	const dan = await pwRequest.newContext({ baseURL: E2E });
+	await dan.post('/api/dev/login?username=ret_dan');
+	const made = await dan.post(`/api/dev/tables/${g.game_id}/assets`, {
+		data: { asset_type: 'peer', name: 'Spare Hand', is_main_character: false, marginalia: ['unleveraged'] },
+	});
+	expect(made.ok(), await made.text()).toBeTruthy();
+	await dan.dispose();
 	const { ctx, page } = await playerPage(browser, 'ret_cara', g.game_id);
 	try {
 		const sheet = await openRetinue(page, 'ret_dan');
@@ -152,11 +160,17 @@ test("someone else's retinue shows the cards and the eyes, and nothing to edit o
 		await expect(sheet.locator('[data-tone="danger"]')).toHaveCount(0);
 		expect((await paint(sheet.locator('.card .count').first())).color).not.toBe(await resolve(page, '--color-danger'));
 		// Open a card: his notes, and nothing here is Cara's to edit.
-		await sheet.locator('.card button.header').first().click();
-		for (const name of ['Add a marginalia', 'Write a secret', 'Rename', 'Make main character']) {
-			await expect(sheet.getByRole('button', { name })).toHaveCount(0);
+		for (const header of [
+			sheet.locator('.card button.header').first(),
+			sheet.locator('.card', { hasText: 'Spare Hand' }).locator('button.header'),
+		]) {
+			await header.click();
+			await expect(header).toHaveAttribute('aria-expanded', 'true');
+			for (const name of ['Add a marginalia', 'Write a secret', 'Rename', 'Make main character']) {
+				await expect(sheet.getByRole('button', { name })).toHaveCount(0);
+			}
+			await expect(sheet.locator('.card-line-btn')).toHaveCount(0);
 		}
-		await expect(sheet.locator('.card-line-btn')).toHaveCount(0);
 	} finally {
 		await ctx.close();
 	}
@@ -321,9 +335,9 @@ test('conscripting a character: no preview card, the form is headed in gold, the
 
 		// No preview card: the form's fields are the form. Its sub-heading names
 		// the new piece, in deep gold, and nothing around the form is boxed.
-		await expect(panel.locator('.acf-preview')).toHaveCount(0);
 		const heading = panel.locator('.acf-heading');
 		await expect(heading).toHaveText(/New\s+peer/i);
+		await expect(panel.locator('.card')).toHaveCount(0);
 		expect((await paint(heading)).color).toBe(await resolve(page, '--color-text-gold'));
 		expect((await paint(panel.locator('.acf'))).borderWidth).toBe('0px');
 

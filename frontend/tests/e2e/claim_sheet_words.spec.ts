@@ -63,6 +63,10 @@ test('a law, a rumor, a title and a homeland: the claim first and open, the asse
 
 	// ── The tiles themselves say nothing of what a law is: the sentence is the sheet's.
 	await expect(page.locator('[data-tile-key="laws_rumors::popular_law"]')).not.toContainText('story you');
+	// The tile is still open under the closed sheet: its own words, below the button, say nothing of it either.
+	const openedTile = page.locator('#choice-laws_rumors-popular_law-detail');
+	await expect(openedTile).toBeVisible();
+	await expect(openedTile).not.toContainText('story you');
 
 	// ── A rumor, and the other kinds of rumor: the same words, whatever the tile is called.
 	for (const [id, title] of [

@@ -202,12 +202,13 @@ test('the demands roll: the actor may skip the vote, everyone else waits on them
 		// Everyone else sees bob's own two buttons, greyed out and doing nothing (round 16).
 		await expect(pages[n].getByRole('button', { name: 'Skip vote' })).toBeDisabled();
 		await expectWaitingOn(pages[n], ['bob'], n);
+		await expect(stepHeading(pages[n])).toContainText(/difficulty\s+vote/i);
 	}
 
 	await pages.bob.getByRole('button', { name: 'Skip vote' }).click();
 	for (const n of H.PLAYERS) {
 		await expect(pages[n].getByRole('button', { name: 'Skip vote' })).toHaveCount(0);
-		await expect(pages[n].getByText('Waiting for bob to decide about a difficulty vote…')).toHaveCount(0);
+		await expect(stepHeading(pages[n])).not.toContainText(/difficulty\s+vote/i);
 	}
 	const { roll } = await H.call(f.api.alice, 'get', `/api/tables/${f.gameID}/rolls/active`);
 	expect(roll.stage).not.toBe('decide_vote');
@@ -272,8 +273,8 @@ test('the draft: duds are greyed with a reason while a live option remains, and 
 	// disabled, saying who took it. The watcher's copy of the next picker's screen says the same, and
 	// the picker's own pick reads "Taken by you" on their screen.
 	await expect(draftCards(pages.carol)).toHaveCount(4);
-	await expect(card(pages.carol, 'Control leverage')).toBeDisabled();
 	await expect(card(pages.carol, 'Control leverage')).toContainText(`Taken by ${first}`);
+	await expect(card(pages.carol, 'Control leverage')).toBeDisabled();
 
 	// The second picker takes the other live option; now only duds remain.
 	await expectHeading(other, /^Your\s+move(?:\s+·\s+also\s+.+)?\.\s+Draft\s+pick$/);
@@ -321,14 +322,18 @@ async function draftOf(f: H.MDFixture): Promise<[string, string][]> {
  * options are drafted before the duds), the demand is done and
  * alice has cast her roll. Returns the open roll's id, at the leverage stage.
  */
-async function leverageHeld(f: H.MDFixture, aliceSpends: number[] = []): Promise<number> {
+async function leverageHeld(
+	f: H.MDFixture,
+	aliceSpends: number[] = [],
+	wants: Parameters<typeof H.draftWants>[1] = {
+		bob: ['control_leverage', 'keep_assets'],
+		alice: ['perform_steps', 'keep_or_change_target'],
+	},
+): Promise<number> {
 	await H.prepareDemand(f);
 	await H.reachRow(f);
 	await H.rollDemand(f, 'make', aliceSpends);
-	await H.draftWants(f, {
-		bob: ['control_leverage', 'keep_assets'],
-		alice: ['perform_steps', 'keep_or_change_target'],
-	});
+	await H.draftWants(f, wants);
 	await H.completeDemand(f);
 	await H.startTarget(f);
 	const cast = await H.call(f.api.alice, 'post', `/api/plans/${f.targetID}/seek-cast-roll`, {
@@ -561,7 +566,6 @@ test("control leverage against a plan with no roll of the preparer's own is a du
 	await expectWaitingOn(alice, ['alice'], 'alice', 'including');
 	await expectWaitingOn(carol, ['alice'], 'carol', 'including');
 	for (const p of [alice, carol]) await expect.poll(() => waitingOnNames(p)).not.toContain('bob');
-	for (const p of [alice, carol]) await expect(stepHeading(p)).not.toContainText('Leverage on the roll');
 });
 
 /**
@@ -569,14 +573,17 @@ test("control leverage against a plan with no roll of the preparer's own is a du
  * holding), alice keeps the rest, and alice has stated the rumor and skipped
  * the vote, so the roll is open. Returns the roll id.
  */
-async function retargetHeld(f: H.MDFixture): Promise<number> {
+async function retargetHeld(
+	f: H.MDFixture,
+	wants: Parameters<typeof H.draftWants>[1] = {
+		bob: ['keep_or_change_target', 'keep_assets'],
+		alice: ['control_leverage', 'perform_steps'],
+	},
+): Promise<number> {
 	await H.prepareDemand(f);
 	await H.reachRow(f);
 	await H.rollDemand(f, 'make');
-	await H.draftWants(f, {
-		bob: ['keep_or_change_target', 'keep_assets'],
-		alice: ['control_leverage', 'perform_steps'],
-	});
+	await H.draftWants(f, wants);
 	await H.completeDemand(f);
 	await H.startTarget(f);
 	const cast = await H.call(f.api.alice, 'post', `/api/plans/${f.targetID}/sr-cast-roll`, {
@@ -757,6 +764,8 @@ test("perform steps: the roll stays the preparer's, then the winner takes over t
 		});
 	for (const p of [alice, bob]) await openRecordTab(p, 'Rumors');
 	await expect(editable(bob)).toHaveText([/The\s+seal\s+was\s+forged\./, /The\s+duke\s+never\s+left\./]);
+	// Her own truth has been there since the cast: wait for bob's last before counting what she may edit.
+	await expect(alice.locator('.laws-rumors section[aria-label="Truths"]')).toContainText(/The\s+duke\s+never\s+left\./);
 	await expect(editable(alice)).toHaveText([/I\s+read\s+the\s+ledgers\./]);
 });
 
@@ -795,6 +804,8 @@ test('a marred demand: the target preparer places the counter-demand, the demand
 
 	// Placing it is the last step: the demand completes itself, no click to agree.
 	await expect.poll(async () => (await H.planOf(f, f.demandID)).status, { timeout: 10_000 }).toBe('resolved');
+	// bob's page has left the counter step (her greyed button was on it), so what it lacks now is what it drew since.
+	await expect(bob.getByRole('button', { name: 'Place counter-demand' })).toHaveCount(0);
 	await expect(bob.getByRole('button', { name: 'Complete plan' })).toHaveCount(0);
 	// A marred demand wins nobody any of the four options.
 	expect((await H.planOf(f, f.demandID)).result).toBe('mar');
@@ -808,7 +819,7 @@ test('perform steps: the banner does not promise spoils from a plan that awards 
 	const { alice, bob, carol } = await H.openPages(browser, f);
 	for (const p of [alice, bob, carol]) {
 		await expect(p.getByText(/bob's\s+demand:/)).toBeVisible();
-		await expect(p.getByText('Any assets this plan would have given alice go to bob instead.')).toHaveCount(0);
+		await expect(p.getByText(/bob's\s+demand:.*keeps\s+the\s+assets/)).toHaveCount(0);
 	}
 });
 
@@ -853,25 +864,35 @@ test('overlay: on a plan with nothing to re-aim, keep-or-change-target is a dud 
 
 test('overlay: once the dice have landed, the leverage form is gone', async ({ browser }) => {
 	const f = await H.seedMD({ target: 'seek_answers' });
-	const rollID = await leverageHeld(f);
+	const rollID = await leverageHeld(f, [], {
+		bob: ['control_leverage', 'perform_steps'],
+		alice: ['keep_assets', 'keep_or_change_target'],
+	});
 	const { bob } = await H.openPages(browser, f);
+	const form = bob.locator('.demand-form', { hasText: 'Leverage on the roll' });
 	await bob.getByRole('button', { name: 'Leverage none — let the roll fail' }).click();
 	// The click returns before the decision reaches the server, and bob's own ready is refused until
 	// it has: wait for it to land, so the readies below are the ones that resolve the roll.
 	await expect.poll(() => decisionStored(f, 'demand_leverage_finalized')).toBe(true);
+	await expect(form.getByText('Your leverage decision is in')).toBeVisible(); // settled, the form still up
 	for (const n of H.PLAYERS) await H.call(f.api[n], 'post', `/api/rolls/${rollID}/ready`, { is_ready: true });
 	await expect.poll(async () => (await rollOf(f)).result).not.toBeNull();
-	await expect(bob.getByRole('button', { name: 'Leverage none — let the roll fail' })).toHaveCount(0);
+	await expect(form).toHaveCount(0);
 });
 
 test('overlay: once the dice have landed, the retarget form is gone — the server no longer takes it', async ({
 	browser,
 }) => {
 	const f = await H.seedMD({ target: 'spread_rumors' });
-	const rollID = await retargetHeld(f);
+	const rollID = await retargetHeld(f, {
+		bob: ['keep_or_change_target', 'perform_steps'],
+		alice: ['control_leverage', 'keep_assets'],
+	});
 	const { bob } = await H.openPages(browser, f);
+	const adjust = bob.getByText('You may still adjust it until');
 	await bob.getByRole('button', { name: 'Keep the current target' }).click();
 	await expect.poll(() => decisionStored(f, 'demand_retarget_finalized')).toBe(true);
+	await expect(adjust).toBeVisible();
 	for (const n of H.PLAYERS) await H.call(f.api[n], 'post', `/api/rolls/${rollID}/ready`, { is_ready: true });
 	await expect.poll(async () => (await rollOf(f)).result).not.toBeNull();
 	// "Keep" again is only a repeat of the stored call; a new aim is refused.
@@ -881,8 +902,8 @@ test('overlay: once the dice have landed, the retarget form is gone — the serv
 		data: { target_asset_id: await H.assetOf(f.api.bob, f.gameID, f.ids.carol) },
 	});
 	expect(late.status()).toBe(409);
+	await expect(adjust).toHaveCount(0);
 	await expect(bob.getByRole('button', { name: 'Re-aim this plan' })).toHaveCount(0);
-	await expect(bob.getByText('You may still adjust it until the plan resolves.')).toHaveCount(0);
 });
 
 // A pick whose card has left the picker must leave the send too, or every tap is refused alike.

@@ -167,6 +167,8 @@ test('pre-roll: everyone sees the live meter, only the preparer picks, one submi
 	await expect(card(alice)).toHaveCount(0);
 	await expect(sceneBox).toHaveValue('A cold archive, long ago.');
 	await expectNoHorizontalScroll(alice);
+	// bob's screen carries the picker until the cast, so that its going means something.
+	await expect(bob.getByText('Invoke artifacts to shed light on')).toBeVisible();
 	await cast.click();
 
 	// The roll exists with difficulty 2, and the invocations are recorded.
@@ -179,9 +181,9 @@ test('pre-roll: everyone sees the live meter, only the preparer picks, one submi
 	// The invoke phase is closed for good: the picker is gone for all and the invoked
 	// list is shown instead. The meter stays (it is the table's cue to help or
 	// interfere), no longer a "starting" one, at the roll's difficulty.
-	await expect(bob.getByText('Invoked artifacts')).toBeVisible();
-	await expect(bob.getByText('Invoke artifacts to shed light on')).toHaveCount(0);
 	for (const p of [alice, bob, carol]) {
+		await expect(p.getByText('Invoked artifacts')).toBeVisible();
+		await expect(p.getByText('Invoke artifacts to shed light on')).toHaveCount(0);
 		await expect(p.locator('.piece')).toHaveAttribute('data-value', '2');
 		await expect(p.locator('.piece .lab', { hasText: 'Difficulty' })).toBeVisible();
 	}
@@ -683,16 +685,17 @@ test("another player's mar choice reaches open panels and the clocks without a r
 	const { planID } = await rolledCH(g, ['bob', 'carol'], 'mar');
 	const { alice, carol } = await openAll(g);
 	await expect(alice.getByText('Submitted so far')).toBeVisible();
+	// Both pages' clocks name bob while he has still to choose.
+	for (const p of [alice, carol]) await expect.poll(() => waitingOnNames(p)).toContain('bob');
 	await expectStatus(
 		await g.ctx.bob.request.post(`/api/plans/${planID}/mar-choice`, { data: { choice: 'echo_present' } }),
 		200,
 	);
+	// bob has chosen, so the clocks must stop naming him and still name alice.
 	for (const p of [alice, carol]) {
-		await expect(p.getByText('Submitted so far')).toBeVisible();
+		await expect.poll(() => waitingOnNames(p)).not.toContain('bob');
 	}
-	// bob has chosen, so the clocks must stop naming him and still name carol.
 	await expect.poll(() => waitingOnNames(alice)).toContain('carol');
-	await expect.poll(() => waitingOnNames(alice)).not.toContain('bob');
 });
 
 test("the Buffet's Mar tab says every player chooses, the preparer included", async ({ browser }) => {
@@ -721,7 +724,7 @@ test('pre-roll: the piece has no "lower is better" note, and the scene field say
 	const { g } = await resolvingGame(browser, PHONE);
 	const { alice } = await openAll(g);
 	await expect(alice.locator('.piece')).toBeVisible();
-	await expect(alice.locator('.piece')).not.toContainText(/status/i);
+	await expect(alice.locator('.plan-panel.resolving')).not.toContainText(/is\s+better/i);
 	await expect(alice.getByText('Set the scene (this goes to the chat)')).toBeVisible();
 	await alice.screenshot({ path: 'test-results/chronicle-preroll-375.png', fullPage: true });
 });

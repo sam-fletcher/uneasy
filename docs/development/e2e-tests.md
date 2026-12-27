@@ -128,6 +128,15 @@ is long and flaky when it is short, so ask what the spec is really waiting for:
   pushed earlier has arrived. `afterTwoFrames(page)` covers the page acting on
   an answer it was just handed. Where neither fits, a short real wait is fine,
   with a comment saying what it proves.
+- *Before `toHaveCount(0)` or `not.toBeVisible`, make sure it can fail.* Wait
+  for something on *that* page when the spec was last waiting on another; to
+  prove a thing went, see it there first; and check the locator can match at
+  all. `getByRole` skips hidden elements, so inside a pane that is out of view
+  it counts 0 whatever the pane holds (use `locator('button', { hasText })`
+  there). A container that matches nothing passes the same way: no header
+  inside the table page is a `banner` landmark. Wait on the reading page even
+  when what the other did is a draft that is never sent: the check is there for
+  the day it is.
 
 **Opening a table: `visitTable(page, gameID)`, and `reloadTable(page)` to
 reload it** (`helpers.ts`), never a plain `goto` or `reload`. A plain one returns

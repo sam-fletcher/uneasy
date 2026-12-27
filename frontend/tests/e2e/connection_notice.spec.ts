@@ -1,6 +1,6 @@
 import { test, expect, type BrowserContext, type Page } from './fixtures';
 import { createServer } from 'node:net';
-import { cleanupGameAfterEach, openPane, tableTitle, visitTable } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, openPane, tableTitle, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // The table says so when its live connection drops, and takes the notice away
@@ -224,12 +224,31 @@ test('"Try now" retries at once and clears the notice when the connection is bac
 
 	// Still unreachable: the attempt fails and the strip stays. The button never
 	// changes: no "Trying…" label, no aria-disabled, whether or not an attempt is
-	// in flight.
+	// in flight. A retrying assertion would wait out a label that shows only while
+	// one is, so every state the strip's button passes through is recorded.
+	await page.locator('.connection-notice').evaluate((strip) => {
+		const seen = new Set<string>();
+		(window as unknown as { __tryNow: Set<string> }).__tryNow = seen;
+		const read = () => {
+			for (const b of strip.querySelectorAll('button'))
+				seen.add(`${b.textContent!.trim()}|${b.getAttribute('aria-disabled')}`);
+		};
+		read();
+		new MutationObserver(read).observe(strip, {
+			subtree: true,
+			childList: true,
+			characterData: true,
+			attributes: true,
+		});
+	});
+	const refusedBefore = await closedSockets(page);
 	await tryNow.click();
+	await expect.poll(() => closedSockets(page), { message: 'the attempt was refused' }).toBeGreaterThan(refusedBefore);
+	await afterTwoFrames(page);
 	await expect(notice(page)).toBeVisible();
-	await expect(tryNow).toBeVisible();
-	await expect(tryNow).not.toHaveAttribute('aria-disabled', /.*/);
-	await expect(page.getByRole('button', { name: 'Trying…' })).toHaveCount(0);
+	expect(await page.evaluate(() => [...(window as unknown as { __tryNow: Set<string> }).__tryNow])).toEqual([
+		'Try now|null',
+	]);
 
 	// Reachable again, and the next retry could be many seconds off (the backoff
 	// has grown): the button does not wait for it.
@@ -396,6 +415,9 @@ test('going from one table to another does not carry the warning or the old conn
 
 	await dropUntilNotice(page);
 	await restore(page); // table B must be reachable
+	/** How many sockets the page has ever opened to table A. */
+	const socketsToA = () =>
+		page.evaluate((id) => window.__sockets.sockets.filter((s) => s.url.includes(`/tables/${id}/ws`)).length, gameID);
 
 	await clientNavigate(page, `/table/${other}`);
 	await expect(page).toHaveURL(new RegExp(`/table/${other}$`));
@@ -413,16 +435,11 @@ test('going from one table to another does not carry the warning or the old conn
 			),
 		)
 		.toBe(1);
-	await expect
-		.poll(() =>
-			page.evaluate(
-				(id) =>
-					window.__sockets.sockets.filter((s) => s.readyState === WebSocket.OPEN && s.url.includes(`/tables/${id}/ws`))
-						.length,
-				gameID,
-			),
-		)
-		.toBe(0);
+	// A's sockets were already shut by the cut, so none being open says little. A retry loop left running for A
+	// would open another: run the clock past its longest wait.
+	const made = await socketsToA();
+	await page.clock.runFor(31_000);
+	expect(await socketsToA(), 'no new socket to the table left behind').toBe(made);
 });
 
 test('a player who was cut off while a message was edited sees the new words once back', async ({ browser }) => {

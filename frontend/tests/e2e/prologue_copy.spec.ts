@@ -282,7 +282,8 @@ test('choosing: a watcher follows the round as claims land', async ({ browser })
 	// The round is the title bar's, and the status line holds no round and no count.
 	for (const s of [alice, bob, carol]) await expect(tableTitle(s.page)).toHaveText('Prologue · Round 2');
 	await expect(alice.page.getByText(/Round\s+\d\s+of\s+3|tiles\s+chosen/)).toHaveCount(0);
-	await expect(alice.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(0);
+	for (const s of [alice, bob, carol])
+		await expect(s.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(0);
 
 	// alice claims first: she is a watcher now, of bob (the first still owed); bob and carol are still live.
 	await claimTile(alice.ctx.request, gameID, alice.id, 'titles', 'The Paramour', 9);
@@ -290,6 +291,7 @@ test('choosing: a watcher follows the round as claims land', async ({ browser })
 	await expect(alice.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(1);
 	await expectHeading(bob.page, 'Your move · also carol. Choose a tile');
 	await expect(bob.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(0);
+	await expectHeading(carol.page, 'Your move · also bob. Choose a tile');
 	await expect(carol.page.locator('.prologue-view [data-watching="true"]')).toHaveCount(0);
 	// The round has not turned over, so the title bar still says round 2 on every screen.
 	for (const s of [alice, bob, carol]) await expect(tableTitle(s.page)).toHaveText('Prologue · Round 2');

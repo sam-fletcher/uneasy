@@ -366,7 +366,10 @@ for (const [name, viewport] of [
 		const play = playColumn(page);
 		const wars = play.getByRole('button', { name: /alice’s war on bob/ });
 		await expect(wars).toBeVisible();
-		await expect(page.getByRole('banner').getByRole('button', { name: /war on/ })).toHaveCount(0);
+		// (The bar is no `banner` landmark inside the table's page, so it is found by its class.)
+		const titleBar = page.locator('header.title-bar');
+		await expect(titleBar.getByRole('button', { name: /How to play/ })).toBeVisible();
+		await expect(titleBar.getByRole('button', { name: /\bwars?\b/i })).toHaveCount(0);
 
 		await wars.click();
 		const dialog = page.getByRole('dialog');
