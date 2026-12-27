@@ -93,6 +93,15 @@
 	};
 	const line = new StepLine(() => `${plan?.id}:${openStep()}`);
 
+	// A request out means the "choose the assets" screen is done with, also when the request's answer was
+	// lost: left there, it would come back asking for none once the owner declines.
+	$effect(() => {
+		if (srData.pending_take_consent != null && picks.takeStep === 'assets') {
+			picks.takeStep = 'options';
+			picks.takeSelected = [];
+		}
+	});
+
 	let lastPlanID = $state<number | null>(null);
 	$effect(() => {
 		if (plan && plan.id !== lastPlanID) {
