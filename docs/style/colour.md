@@ -195,7 +195,7 @@ spacing; the most a list needs is a divider line between its rows.
 
 | job | token | for |
 |---|---|---|
-| **deep gold**: the game | `--color-accent` (as text: `--color-text-gold`) | the brand, the main button, crowns, the viewer's own score on the Prologue board, important log lines, headings' *words* and, in the steps a player follows in their browser or phone, each name to look for and its icon (`--color-text-gold`, `shared/PushHelp`) |
+| **deep gold**: the game | `--color-accent` (as text: `--color-text-gold`) | the brand, the main button, crowns, the viewer's own score on the Prologue board, important log lines, headings' *words* and, in the steps a player follows in their browser or phone, each name to look for and its icon (`--color-text-gold`, `shared/StepList`) |
 | **bright gold**: you | `--color-you` | the border of what you've picked, your focus ring, the waiting glyph on your chip (never on Play: that is the red badge) |
 
 Keep bright gold off headings and off fills. **A selected thing gets a 2px
