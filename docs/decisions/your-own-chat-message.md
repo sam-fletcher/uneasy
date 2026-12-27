@@ -37,5 +37,8 @@ Ruled by the owner on 2026-12-27 (yes to all seven questions) on [the board's ca
 - A refusal settles the doubt about earlier tries: the game looks for the message's id before anything else about the board, so had one been saved it would have answered with it. The line then reads "Not sent.", and Edit doesn't ask first. A refusal for being signed out or having no seat comes before that look, so it settles nothing.
 - A message put back in the box unchanged is still the same message: if it may have been saved, it stays so, even if the next send makes no try.
 - A message is sent under the seat that wrote it: the page says which seat, and the server refuses it if someone else has since signed in on that browser. A tab left open from before this says none, and is taken as before.
+- A message still on its way is drawn above any that have failed: it will land there when the server has it, so nothing moves. A failed one stays at the foot.
+- A refused message's sheet offers no Send again, for the reason its button is Edit.
+- After a reload the page knows a message was saved only once it has loaded it. One with more than a page of posts after it reads as perhaps not sent until the player scrolls back to it or sends it again, which posts nothing new.
 
 **Other apps, checked 2026-12-27.** WhatsApp's help describes a clock on a message not yet sent. Apple's describes a red mark, "Not Delivered" and Try Again. Discord was seen only through search summaries of user posts: a failed message turns red, which a colour-blind user missed, and sending again can post twice. None was tried by hand.
