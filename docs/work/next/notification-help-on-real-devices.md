@@ -28,3 +28,4 @@ help has all deployed (the Profile's "Not getting them?" row is the last build),
 - [ ] Android, the installed app: "Send a test", then "No". Is the app listed under App notifications by its own name, as "Uneasy is on" says?
 - [ ] A phone, "Try again": if a test ever reads "It hasn't got here", tap it. Does a new test arrive, and does the section go on saying "On" meanwhile?
 - [ ] A computer: does the test's banner appear on screen? It was seen to reach desktop Chrome's list of notifications, not seen on a screen.
+- [ ] **Android, idle:** a reminder reaches an Android phone that has lain idle and unplugged for an hour or more. (Pushes now go with high urgency, 2026-12-27; check the next idle phone, and whether its "push notify: accepted" line is in the logs.)
