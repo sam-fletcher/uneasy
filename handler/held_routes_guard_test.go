@@ -113,7 +113,11 @@ var heldSiteCovered = map[string][]string{
 	"plan_propose_decree_routes.go:pdSetAddendumHandler": {"propose_decree set-addendum"},
 	"plan_propose_decree_routes.go:pdEnactLawHandler": {"propose_decree enact-law (make)",
 		"propose_decree enact-law (mar)"},
-	"plan_chronicle_histories.go:chMarChoiceHandler": {"chronicle_histories mar-choice (break_artifact)"},
+	"plan_chronicle_histories.go:chMarChoiceHandler":       {"chronicle_histories mar-choice (break_artifact)"},
+	"plan_propose_duel_setup.go:pduelElectChampionHandler": {"propose_duel elect-champion"},
+	"plan_propose_duel_setup.go:pduelSelectStakesHandler":  {"propose_duel select-stakes (the second commit)"},
+	"plan_propose_duel_bouts.go:pduelBoutDeclareHandler":   {"propose_duel bout-declare"},
+	"plan_propose_duel_bouts.go:pduelBoutRespondHandler":   {"propose_duel bout-respond (the last bout)"},
 }
 
 // heldSiteExempt are sites that need no case, each with the reason. Never a route that
@@ -169,10 +173,6 @@ var heldSiteNotYetCovered = map[string]string{
 	"plan_make_war_join.go:mwJoinDuringDelayVote":                heldPredatesGuard,
 	"plan_propose_decree_routes.go:pdDeclineCouncilHandler":      heldPredatesGuard,
 	"plan_propose_decree_routes.go:pdJoinCouncilHandler":         heldPredatesGuard,
-	"plan_propose_duel_bouts.go:pduelBoutDeclareHandler":         heldPredatesGuard,
-	"plan_propose_duel_bouts.go:pduelBoutRespondHandler":         heldPredatesGuard,
-	"plan_propose_duel_setup.go:pduelElectChampionHandler":       heldPredatesGuard,
-	"plan_propose_duel_setup.go:pduelSelectStakesHandler":        heldPredatesGuard,
 	"prologue_closing.go:ClosingReady":                           heldPredatesGuard,
 	"shake_up_pay_abandon.go:ShakeUpAnnounce":                    heldPredatesGuard,
 	"shake_up_pay_abandon.go:ShakeUpCommit":                      heldPredatesGuard,

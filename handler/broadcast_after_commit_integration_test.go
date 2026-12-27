@@ -1053,6 +1053,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	cases = append(cases, warHeldCases()...)
 	cases = append(cases, reaimHeldCases()...)
 	cases = append(cases, chronicleMarHeldCases()...)
+	cases = append(cases, duelHeldCases()...)
 	// Recorded from origin/main before the change (BROADCAST_BASELINE=1).
 	const (
 		torn, grant, destroyed = model.EventMarginaliaTorn, model.EventSecretVisibilityGrant, model.EventAssetDestroyed
@@ -1226,6 +1227,18 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	cases = append(cases, makeDemandsHeldCases()...)
 	cases = append(cases, prepareHeldCases()...)
 	want["chronicle_histories mar-choice (break_artifact)"] = []string{torn, grant, destroyed, post, post, rowState}
+	want["propose_duel elect-champion"] = []string{model.EventDuelChampionElected, post, rowState}
+	want["propose_duel select-stakes (the second commit)"] = []string{
+		post,
+		post,
+		model.EventDuelStakesSelected,
+		rowState,
+	}
+	want["propose_duel bout-declare"] = []string{model.EventDuelBoutDeclared, post, rowState}
+	// The two dice and the settling lines, the roll and its outcome, and last the bout
+	// itself: the transaction's events go out at the commit, ahead of the route's own.
+	want["propose_duel bout-respond (the last bout)"] = []string{post, post, model.EventRollCreated,
+		model.EventDuelBoutsComplete, post, model.EventRollResolved, model.EventDuelBoutResolved, rowState}
 	// Every site heldSiteCovered credits to a case must have that case here.
 	names := map[string]bool{}
 	for _, c := range cases {
@@ -1459,4 +1472,115 @@ func chronicleMarHeldCases() []heldRouteCase {
 			}
 		},
 	}}
+}
+
+// duelHeldCases are Propose Duel's champion, stakes and bouts.
+func duelHeldCases() []heldRouteCase {
+	ctx := context.Background()
+	duelState := func(t *testing.T, h *planLifecycle, planID int64) game.DuelResolutionData {
+		rd := h.resolutionData(planID)
+		return *rd.EnsureDuel()
+	}
+	// toBouts is a duel with one stake a side, its dice set for a make, at its first bout.
+	toBouts := func(t *testing.T, h *planLifecycle) (planID int64, prepIdx, targIdx int) {
+		prep := h.focusPlayerIdx()
+		targIdx = (prep + 1) % len(h.tg.Players)
+		mine, theirs := h.seedPeer(prep, "my stake"), h.seedPeer(targIdx, "their stake")
+		planID, prepIdx = seedDuelToBouts(t, h, targIdx, []int64{mine}, []int64{theirs})
+		pinDuelDice(t, h, planID, prepIdx, targIdx, 6, 1)
+		return planID, prepIdx, targIdx
+	}
+	declare := func(t *testing.T, h *planLifecycle, planID int64, prepIdx int) map[string]any {
+		return map[string]any{
+			"stake_id":    firstUnresolvedStakeID(t, h, planID, h.tg.Players[prepIdx].ID),
+			"declaration": "high",
+		}
+	}
+	return []heldRouteCase{
+		{
+			// Nothing in the transaction announces: the election's event and line follow it.
+			name: "propose_duel elect-champion", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, prepIdx, _ := seedDuelInSetup(t, h)
+				champion := h.seedPeer(prepIdx, "a champion")
+				elected := func(t *testing.T, want bool) {
+					require.Equal(t, want, duelState(t, h, planID).PreparerChampionDeclared, "the election")
+				}
+				return heldRoute{
+					idx: prepIdx, path: duelRoute(planID, "elect-champion"), okCode: http.StatusOK, plan: true,
+					body:      map[string]any{"asset_id": champion},
+					unchanged: func(t *testing.T) { elected(t, false) },
+					changed:   func(t *testing.T) { elected(t, true) },
+				}
+			},
+		},
+		{
+			// The second commit reveals both counts and moves the duel to its bouts.
+			name: "propose_duel select-stakes (the second commit)", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, prepIdx, targIdx := seedDuelInSetup(t, h)
+				mine := h.seedPeer(prepIdx, "my stake")
+				theirs := h.seedPeer(targIdx, "their stake")
+				code, body := h.post(prepIdx, duelRoute(planID, "select-stakes"),
+					map[string]any{"asset_ids": []int64{mine}})
+				require.Equalf(t, http.StatusOK, code, "the first commit: %v", body)
+				staked := func(t *testing.T, stakes int, phase game.DuelPhase) {
+					require.Equal(t, stakes,
+						h.count(`SELECT count(*) FROM duel_staked_assets WHERE plan_id = $1`, planID), "the stakes")
+					require.Equal(t, phase, duelState(t, h, planID).Phase, "the duel's phase")
+				}
+				return heldRoute{
+					idx: targIdx, path: duelRoute(planID, "select-stakes"), okCode: http.StatusOK, plan: true,
+					body:      map[string]any{"asset_ids": []int64{theirs}},
+					unchanged: func(t *testing.T) { staked(t, 1, duelPhaseSetup) },
+					changed:   func(t *testing.T) { staked(t, 2, duelPhaseBouts) },
+				}
+			},
+		},
+		{
+			name: "propose_duel bout-declare", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, prepIdx, _ := toBouts(t, h)
+				declared := func(t *testing.T, bouts int) {
+					require.Equal(t, bouts,
+						h.count(`SELECT count(*) FROM duel_bouts WHERE plan_id = $1`, planID), "the bouts")
+					require.EqualValues(t, bouts, duelState(t, h, planID).CurrentBout, "the bout counter")
+				}
+				return heldRoute{
+					idx: prepIdx, path: duelRoute(planID, "bout-declare"), okCode: http.StatusOK, plan: true,
+					body:      declare(t, h, planID, prepIdx),
+					unchanged: func(t *testing.T) { declared(t, 0) },
+					changed:   func(t *testing.T) { declared(t, 1) },
+				}
+			},
+		},
+		{
+			// The last bout: its result, the initiative, the final roll with its dice, and
+			// the roll settled, all in one transaction.
+			name: "propose_duel bout-respond (the last bout)", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, prepIdx, targIdx := toBouts(t, h)
+				code, body := h.post(prepIdx, duelRoute(planID, "bout-declare"), declare(t, h, planID, prepIdx))
+				require.Equalf(t, http.StatusOK, code, "the declare: %v", body)
+				answered := func(t *testing.T, want bool) {
+					bout, err := h.q.GetLatestDuelBout(ctx, planID)
+					require.NoError(t, err)
+					require.Equal(t, want, bout.ResolvedAt.Valid, "the bout")
+					rolls := 0
+					if want {
+						rolls = 1
+					}
+					require.Equal(t, rolls, h.rollCount(planID), "the final roll")
+				}
+				return heldRoute{
+					idx: targIdx, path: duelRoute(planID, "bout-respond"), okCode: http.StatusOK, plan: true,
+					body: map[string]any{
+						"stake_id": firstUnresolvedStakeID(t, h, planID, h.tg.Players[targIdx].ID),
+					},
+					unchanged: func(t *testing.T) { answered(t, false) },
+					changed:   func(t *testing.T) { answered(t, true) },
+				}
+			},
+		},
+	}
 }
