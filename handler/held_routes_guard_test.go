@@ -27,8 +27,7 @@ import (
 // inTx, or to InTx with a callback handed a *PlanDeps) and requires it to be either
 //
 //   - in heldSiteCovered, naming the held-route case that forces it to roll back, or
-//   - in heldSiteExempt, with the reason it needs no case, or
-//   - in heldSiteNotYetCovered, the sites that predate this guard.
+//   - in heldSiteExempt, with the reason it needs no case.
 //
 // The unit is the function that contains the call (file:function), not the route: a helper
 // like commitStepFive serves two routes, and the case that drives one drives its call.
@@ -113,10 +112,37 @@ var heldSiteCovered = map[string][]string{
 	"plan_propose_decree_routes.go:pdSetAddendumHandler": {"propose_decree set-addendum"},
 	"plan_propose_decree_routes.go:pdEnactLawHandler": {"propose_decree enact-law (make)",
 		"propose_decree enact-law (mar)"},
+	"plan_chronicle_histories.go:chMarChoiceHandler":       {"chronicle_histories mar-choice (break_artifact)"},
+	"plan_propose_duel_setup.go:pduelElectChampionHandler": {"propose_duel elect-champion"},
+	"plan_propose_duel_setup.go:pduelSelectStakesHandler":  {"propose_duel select-stakes (the second commit)"},
+	"plan_propose_duel_bouts.go:pduelBoutDeclareHandler":   {"propose_duel bout-declare"},
+	"plan_propose_duel_bouts.go:pduelBoutRespondHandler":   {"propose_duel bout-respond (the last bout)"},
+	"plan_host_festivity.go:hfGuestRollHandler": {
+		"host_festivity guest-roll (roll)", "host_festivity guest-roll (opt out)"},
+	"plan_host_festivity.go:hfGuestChoiceHandler":                {"host_festivity guest-choice (break_self)"},
+	"plan_host_festivity_routes.go:hfHostChoiceHandler":          {"host_festivity host-choice (spread_rumor)"},
+	"plan_host_festivity_routes.go:hfChallengeDuelHandler":       {"host_festivity challenge-duel"},
+	"plan_host_festivity_routes.go:hfRespondChallengeHandler":    {"host_festivity respond-challenge (accept)"},
+	"plan_host_festivity_routes.go:hfInsistHostMarHandler":       {"host_festivity insist-host-mar"},
+	"plan_host_festivity_routes.go:hfResolveHostMarHandler":      {"host_festivity resolve-host-mar (break_self)"},
+	"plan_host_festivity.go:hfEndEventHandler":                   {"host_festivity end-event"},
+	"plan_clandestinely_liaise_phases.go:clAdvanceLiaiseHandler": {"clandestinely_liaise advance-liaise"},
+	"plan_clandestinely_liaise_phases.go:clKeepSecretHandler":    {"clandestinely_liaise keep-secret (the second)"},
+	"plan_make_demands_narration.go:mdNarrateHandler":            {"make_demands demand-narrate"},
+	"plan_make_war_join.go:mwJoinDuringDelayVote":                {"make_war join-war (during the delay vote)"},
+	"plan_propose_decree_routes.go:pdJoinCouncilHandler":         {"propose_decree join-council"},
+	"plan_propose_decree_routes.go:pdDeclineCouncilHandler":      {"propose_decree decline-council"},
+	"prologue_closing.go:ClosingReady":                           {"prologue closing-ready (the last)"},
+	"turn.go:RefreshAssets":                                      {"turn refresh-assets"},
+	"shake_up_pay_abandon.go:ShakeUpAnnounce":                    {"shake-up spend (announce)"},
+	"shake_up_rounds.go:ShakeUpPick":                             {"shake-up pick (the last in the round)"},
+	"shake_up_rounds.go:ShakeUpWithdraw":                         {"shake-up withdraw"},
+	"shake_up_pay_abandon.go:ShakeUpCommit":                      {"shake-up commit (pay a raised cost)"},
+	"tables.go:JoinTable":                                        {"tables join"},
 }
 
 // heldSiteExempt are sites that need no case, each with the reason. Never a route that
-// simply has not been given a case: that is heldSiteNotYetCovered.
+// simply has not been given a case.
 var heldSiteExempt = map[string]string{
 	"plan_resolution.go:onResolveLocked": "the kickoff's hook, inside whichever request starts the plan, after " +
 		"the flip has committed and been announced, so a rollback there is not a silent request. " +
@@ -124,6 +150,8 @@ var heldSiteExempt = map[string]string{
 	"plan_make_demands_counter.go:answerPendingCounterDemand": "a savepoint of PreparePlan's transaction: it only " +
 		"writes rows and announces nothing, and its caller (PreparePlan) announces, held",
 	"prologue_ranking.go:SettleParkedRankings": "runs once at server start, not in a request; every event it makes is held like any other",
+	"tables.go:CreateTable": "announces nothing anyone can hear: the game it makes gets its hub only after " +
+		"the commit (manager.GetOrCreate), so there is no socket for the main character's event to reach",
 	"plan_host_festivity_lock.go:hfRunLocked": "a wrapper (heldWrappers): the one transaction every Host Festivity " +
 		"route runs in. Its callers are the sites",
 	"turn.go:commitStepFive": "a wrapper (heldWrappers): step five's transaction, for Pass Focus and Refresh Assets. " +
@@ -142,48 +170,6 @@ var heldSiteExempt = map[string]string{
 		"TestCloseInOneTransaction_ARollAndTheOutcomeItAppliesAreOneMove forces it to roll back and checks " +
 		"nothing is announced, and TestCloseInOneTransaction_TwoRequestsSettleARollOnce that it commits once",
 }
-
-// heldSiteNotYetCovered are the sites that predate this guard and have no case yet, each with
-// the reason it is still here. Their transactions are still held (InTx cannot be opened any
-// other way), and the static guard in broadcast_after_commit_test.go checks that their
-// closures never reach the outer Manager; what they lack is the table's proof that a forced
-// rollback announces nothing and a commit announces in order.
-//
-// This list never grows. A new transactional route gets a case in the table, or an entry in
-// heldSiteExempt with the reason it needs none, and never heldPredatesGuard, which would be
-// false of it. Deleting a line here when its case lands is the only edit it takes.
-var heldSiteNotYetCovered = map[string]string{
-	"plan_host_festivity.go:hfEndEventHandler":                   heldPredatesGuard,
-	"plan_host_festivity.go:hfGuestChoiceHandler":                heldPredatesGuard,
-	"plan_host_festivity.go:hfGuestRollHandler":                  heldPredatesGuard,
-	"plan_host_festivity_routes.go:hfChallengeDuelHandler":       heldPredatesGuard,
-	"plan_host_festivity_routes.go:hfHostChoiceHandler":          heldPredatesGuard,
-	"plan_host_festivity_routes.go:hfInsistHostMarHandler":       heldPredatesGuard,
-	"plan_host_festivity_routes.go:hfResolveHostMarHandler":      heldPredatesGuard,
-	"plan_host_festivity_routes.go:hfRespondChallengeHandler":    heldPredatesGuard,
-	"turn.go:RefreshAssets":                                      heldPredatesGuard,
-	"plan_chronicle_histories.go:chMarChoiceHandler":             heldPredatesGuard,
-	"plan_clandestinely_liaise_phases.go:clAdvanceLiaiseHandler": heldPredatesGuard,
-	"plan_clandestinely_liaise_phases.go:clKeepSecretHandler":    heldPredatesGuard,
-	"plan_make_demands_narration.go:mdNarrateHandler":            heldPredatesGuard,
-	"plan_make_war_join.go:mwJoinDuringDelayVote":                heldPredatesGuard,
-	"plan_propose_decree_routes.go:pdDeclineCouncilHandler":      heldPredatesGuard,
-	"plan_propose_decree_routes.go:pdJoinCouncilHandler":         heldPredatesGuard,
-	"plan_propose_duel_bouts.go:pduelBoutDeclareHandler":         heldPredatesGuard,
-	"plan_propose_duel_bouts.go:pduelBoutRespondHandler":         heldPredatesGuard,
-	"plan_propose_duel_setup.go:pduelElectChampionHandler":       heldPredatesGuard,
-	"plan_propose_duel_setup.go:pduelSelectStakesHandler":        heldPredatesGuard,
-	"prologue_closing.go:ClosingReady":                           heldPredatesGuard,
-	"shake_up_pay_abandon.go:ShakeUpAnnounce":                    heldPredatesGuard,
-	"shake_up_pay_abandon.go:ShakeUpCommit":                      heldPredatesGuard,
-	"shake_up_rounds.go:ShakeUpPick":                             heldPredatesGuard,
-	"shake_up_rounds.go:ShakeUpWithdraw":                         heldPredatesGuard,
-	"tables.go:CreateTable":                                      heldPredatesGuard,
-	"tables.go:JoinTable":                                        heldPredatesGuard,
-}
-
-// heldPredatesGuard is the reason shared by the sites older than this guard.
-const heldPredatesGuard = "older than the guard: docs/work/next/held-route-cases.md"
 
 // heldWrappers are functions that open a held transaction on their callers' behalf, so the
 // call to inTx sits in the wrapper and the routes sit one level up. Without this a new Host
@@ -287,8 +273,7 @@ func TestEveryHeldTransactionIsInTheHeldRouteTable(t *testing.T) {
 	for site, pos := range sites {
 		_, covered := heldSiteCovered[site]
 		_, exempt := heldSiteExempt[site]
-		_, legacy := heldSiteNotYetCovered[site]
-		if !covered && !exempt && !legacy {
+		if !covered && !exempt {
 			missing = append(missing, site+" ("+pos+")")
 		}
 	}
@@ -306,19 +291,12 @@ func TestEveryHeldTransactionIsInTheHeldRouteTable(t *testing.T) {
 	}
 	for s := range heldSiteCovered {
 		check(s, "heldSiteCovered")
-		_, exempt := heldSiteExempt[s]
-		if _, legacy := heldSiteNotYetCovered[s]; exempt || legacy {
-			stale = append(stale, s+" is covered and also listed as exempt or not-yet-covered")
+		if _, exempt := heldSiteExempt[s]; exempt {
+			stale = append(stale, s+" is covered and also listed as exempt")
 		}
 	}
 	for s := range heldSiteExempt {
 		check(s, "heldSiteExempt")
-		if _, legacy := heldSiteNotYetCovered[s]; legacy {
-			stale = append(stale, s+" is exempt and also listed as not-yet-covered")
-		}
-	}
-	for s := range heldSiteNotYetCovered {
-		check(s, "heldSiteNotYetCovered")
 	}
 	sort.Strings(stale)
 	assert.Empty(t, stale, "these entries name no held transaction in the package any more (the function moved, "+
@@ -326,9 +304,7 @@ func TestEveryHeldTransactionIsInTheHeldRouteTable(t *testing.T) {
 }
 
 func TestHeldRouteSites_EveryListedSiteSaysWhy(t *testing.T) {
-	for _, list := range []map[string]string{heldSiteExempt, heldSiteNotYetCovered} {
-		for site, reason := range list {
-			assert.NotEmptyf(t, strings.TrimSpace(reason), "%s is listed with no reason", site)
-		}
+	for site, reason := range heldSiteExempt {
+		assert.NotEmptyf(t, strings.TrimSpace(reason), "%s is listed with no reason", site)
 	}
 }
