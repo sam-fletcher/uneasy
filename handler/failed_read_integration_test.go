@@ -75,6 +75,19 @@ func (f *failingQuery) QueryRow(ctx context.Context, sql string, args ...any) pg
 	return f.pool.QueryRow(ctx, sql, args...)
 }
 
+func (f *failingQuery) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
+	err := stoppedBatch(b, func(sql string) error {
+		if f.breaks(sql) {
+			return errReadFailed
+		}
+		return nil
+	})
+	if err != nil {
+		return pgx.FailedBatchResults(b, err)
+	}
+	return f.pool.SendBatch(ctx, b)
+}
+
 type failedRow struct{}
 
 func (failedRow) Scan(...any) error { return errReadFailed }

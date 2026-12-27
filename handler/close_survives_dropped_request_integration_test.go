@@ -64,6 +64,36 @@ func (t *hookedTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Ro
 	return t.Tx.QueryRow(ctx, sql, args...)
 }
 
+func (t *hookedTx) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
+	return t.hook.hookedBatch(ctx, b, t.Tx.SendBatch)
+}
+
+// hookedBatch runs the hooks around a batch that holds the named query: before
+// ahead of sending it, after once its results have been read.
+func (q *queryHook) hookedBatch(
+	ctx context.Context, b *pgx.Batch, send func(context.Context, *pgx.Batch) pgx.BatchResults,
+) pgx.BatchResults {
+	var after []func()
+	for _, queued := range b.QueuedQueries {
+		after = append(after, q.hooked(ctx, queued.SQL))
+	}
+	return closeHooked{BatchResults: send(ctx, b), after: after}
+}
+
+type closeHooked struct {
+	pgx.BatchResults
+
+	after []func()
+}
+
+func (c closeHooked) Close() error {
+	err := c.BatchResults.Close()
+	for _, after := range c.after {
+		after()
+	}
+	return err
+}
+
 func (q *queryHook) named(sql string) bool { return strings.Contains(sql, "-- name: "+q.name+" ") }
 
 // hooked runs the hooks around one call of the named query: before now, after when the
@@ -107,6 +137,10 @@ func (q *queryHook) Query(ctx context.Context, sql string, args ...any) (pgx.Row
 func (q *queryHook) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 	defer q.hooked(ctx, sql)()
 	return q.pool.QueryRow(ctx, sql, args...)
+}
+
+func (q *queryHook) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
+	return q.hookedBatch(ctx, b, q.pool.SendBatch)
 }
 
 // cancelAfterStore is a Queries whose request goes away the moment the named query has

@@ -166,6 +166,19 @@ func (t *noteTx) QueryRow(ctx context.Context, sql string, a ...any) pgx.Row {
 	t.r.note(sql)
 	return t.Tx.QueryRow(ctx, sql, a...)
 }
+func (t *noteTx) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
+	t.r.noteBatch(b)
+	return t.Tx.SendBatch(ctx, b)
+}
+func (r *recordingDB) noteBatch(b *pgx.Batch) {
+	for _, q := range b.QueuedQueries {
+		r.note(q.SQL)
+	}
+}
+func (r *recordingDB) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
+	r.noteBatch(b)
+	return r.pool.SendBatch(ctx, b)
+}
 func (r *recordingDB) Exec(ctx context.Context, sql string, a ...any) (pgconn.CommandTag, error) {
 	r.note(sql)
 	return r.pool.Exec(ctx, sql, a...)
