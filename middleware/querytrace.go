@@ -92,8 +92,8 @@ func MarkRowState(ctx context.Context) {
 }
 
 // QueryTracer is a pgx.QueryTracer, and a pgx.BatchTracer, that charges each
-// statement to the request whose context it runs under. Set it on the pool config
-// (cfg.ConnConfig.Tracer) in dev only.
+// statement to the request whose context it runs under. In dev only, cmd/server
+// sets it as the Inner of ops.DBTracer, the pool config's tracer.
 //
 // With a Delay it also holds every statement open that long before it runs, so a
 // laptop's database answers as slowly as production's (about 25ms a round trip)
