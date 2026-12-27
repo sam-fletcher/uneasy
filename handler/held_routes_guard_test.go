@@ -116,7 +116,8 @@ var heldSiteCovered = map[string][]string{
 	"plan_propose_duel_setup.go:pduelElectChampionHandler": {"propose_duel elect-champion"},
 	"plan_propose_duel_setup.go:pduelSelectStakesHandler":  {"propose_duel select-stakes (the second commit)"},
 	"plan_propose_duel_bouts.go:pduelBoutDeclareHandler":   {"propose_duel bout-declare"},
-	"plan_propose_duel_bouts.go:pduelBoutRespondHandler":   {"propose_duel bout-respond (the last bout)"},
+	"plan_propose_duel_bouts.go:pduelBoutRespondHandler": {"propose_duel bout-respond (the last bout)",
+		"propose_duel bout-respond (the last bout, the claim forced)"},
 	"plan_host_festivity.go:hfGuestRollHandler": {
 		"host_festivity guest-roll (roll)", "host_festivity guest-roll (opt out)"},
 	"plan_host_festivity.go:hfGuestChoiceHandler":                {"host_festivity guest-choice (break_self)"},

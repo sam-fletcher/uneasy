@@ -1049,12 +1049,8 @@ func TestComputeRowState_AwaitDemandDraftPick(t *testing.T) {
 
 	// P0 is demander (rank 1, higher esteem → picks first).
 	// P1 is target-plan preparer (rank 2).
-	require.NoError(t, q.UpsertRanking(ctx, dbgen.UpsertRankingParams{
-		GameID: tg.Game.ID, PlayerID: &tg.Players[0].ID, Category: model.CategoryPower, Rank: 1,
-	}))
-	require.NoError(t, q.UpsertRanking(ctx, dbgen.UpsertRankingParams{
-		GameID: tg.Game.ID, PlayerID: &tg.Players[1].ID, Category: model.CategoryPower, Rank: 2,
-	}))
+	pinRank(t, q, tg.Game.ID, tg.Players[0].ID, model.CategoryPower, 1)
+	pinRank(t, q, tg.Game.ID, tg.Players[1].ID, model.CategoryPower, 2)
 
 	target := createPlanOnRow(t, q, &tg.Game, &tg.Players[1],
 		model.PlanProposeDecree, model.CategoryPower, tg.Game.CurrentRow)
