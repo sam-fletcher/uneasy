@@ -29,6 +29,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	"uneasy/game"
 	"uneasy/model"
@@ -1058,6 +1059,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	cases = append(cases, liaiseHeldCases()...)
 	cases = append(cases, demandNarrateAndWarVoteHeldCases()...)
 	cases = append(cases, councilHeldCases()...)
+	cases = append(cases, closingAndTurnHeldCases()...)
 	// Recorded from origin/main before the change (BROADCAST_BASELINE=1).
 	const (
 		torn, grant, destroyed = model.EventMarginaliaTorn, model.EventSecretVisibilityGrant, model.EventAssetDestroyed
@@ -1268,6 +1270,10 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	want["propose_decree join-council"] = []string{model.EventAssetLeveraged, model.EventSceneStarted,
 		model.EventDecreeCouncilJoined, post, rowState}
 	want["propose_decree decline-council"] = []string{model.EventDecreeCouncilDeclined, post, rowState}
+	want["prologue closing-ready (the last)"] = []string{model.EventFocusChanged, rowState, model.EventPhaseChanged,
+		post, model.EventPrologueClosingReadyChg}
+	want["turn refresh-assets"] = []string{model.EventAssetRefreshed, post, model.EventFocusChanged, post,
+		model.EventRowAdvanced, post, rowState}
 	// Every site heldSiteCovered credits to a case must have that case here.
 	names := map[string]bool{}
 	for _, c := range cases {
@@ -1923,6 +1929,88 @@ func councilHeldCases() []heldRouteCase {
 					idx: joiner, path: planPath(planID, "decline-council"), okCode: http.StatusOK, plan: true,
 					unchanged: func(t *testing.T) { declined(t, false) },
 					changed:   func(t *testing.T) { declined(t, true) },
+				}
+			},
+		},
+	}
+}
+
+// adopt points the harness at another game, with a session for each of its players:
+// for a route the seeded main-event game cannot be brought to. The frames are then that
+// game's.
+func (h *planLifecycle) adopt(g dbgen.Game, players []dbgen.Player) {
+	h.t.Helper()
+	h.tg = testGame{Game: g, Players: players}
+	h.tokens = nil
+	for _, p := range players {
+		h.addSession(p.AccountID)
+	}
+}
+
+// addSession signs accountID in and returns the playerIdx post takes for that session.
+func (h *planLifecycle) addSession(accountID int64) int {
+	h.t.Helper()
+	token, err := db.NewCookieToken()
+	require.NoError(h.t, err)
+	_, err = h.q.CreateSession(context.Background(), dbgen.CreateSessionParams{Token: token, AccountID: accountID})
+	require.NoError(h.t, err)
+	h.tokens = append(h.tokens, token)
+	return len(h.tokens) - 1
+}
+
+// closingAndTurnHeldCases are the Prologue's last Ready and step five's refresh.
+func closingAndTurnHeldCases() []heldRouteCase {
+	ctx := context.Background()
+	return []heldRouteCase{
+		{
+			// The last Ready starts the main event: the record's rows, the focus, the
+			// phase and the lines are in the Ready's transaction.
+			name: "prologue closing-ready (the last)", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				g, players := newClosingGame(t, h.q, 4) // at four there is no extra peer to make
+				h.adopt(g, players)
+				path := "/api/tables/" + strconv.FormatInt(g.ID, 10) + "/prologue/closing-ready"
+				ready := map[string]any{"ready": true}
+				for seat := range 3 {
+					code, body := h.post(seat, path, ready)
+					require.Equalf(t, http.StatusOK, code, "ready: %v", body)
+				}
+				at := func(t *testing.T, readies int, phase model.GamePhase) {
+					got, err := h.q.GetGameByID(ctx, g.ID)
+					require.NoError(t, err)
+					require.Equal(t, phase, got.Phase, "the game's phase")
+					require.Equal(t, readies,
+						h.count(`SELECT count(*) FROM prologue_closing_ready WHERE game_id = $1 AND ready`, g.ID),
+						"the Readies")
+				}
+				return heldRoute{
+					idx: 3, path: path, okCode: http.StatusOK, body: ready,
+					unchanged: func(t *testing.T) { at(t, 3, model.PhasePrologue) },
+					changed:   func(t *testing.T) { at(t, 4, model.PhaseMainEvent) },
+				}
+			},
+		},
+		{
+			// The refresh and the focus pass commit together; everything they say
+			// follows the commit.
+			name: "turn refresh-assets", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				focus := h.focusPlayerIdx()
+				h.finishTurnScene(focus)
+				peer := h.seedPeer(focus, "a tired peer")
+				_, err := h.pool.Exec(ctx, `UPDATE assets SET is_leveraged = true WHERE id = $1`, peer)
+				require.NoError(t, err)
+				at := func(t *testing.T, refreshed bool) {
+					a, err := h.q.GetAssetByID(ctx, peer)
+					require.NoError(t, err)
+					require.Equal(t, !refreshed, a.IsLeveraged, "the asset")
+					require.Equal(t, !refreshed, h.focusPlayerIdx() == focus, "the focus marker's holder")
+				}
+				return heldRoute{
+					idx: focus, okCode: http.StatusOK, body: map[string]any{"asset_ids": []int64{peer}},
+					path:      "/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + "/refresh-assets",
+					unchanged: func(t *testing.T) { at(t, false) },
+					changed:   func(t *testing.T) { at(t, true) },
 				}
 			},
 		},
