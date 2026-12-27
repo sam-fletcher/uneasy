@@ -302,7 +302,8 @@
 	});
 	// A tap in the section can bring the line above the tables, or take it away, with its own answer
 	// or a later read. An iPhone would jump by the line's height, so the section is held where it is
-	// across that one change.
+	// across that one change. A tap that changes nothing up there leaves it armed, so a return to the
+	// page with no device change out disarms it (`comeBack`).
 	let holdSection = false;
 	$effect.pre(() => {
 		void cutOff;
@@ -582,6 +583,14 @@
 		pushReads.read();
 	}
 
+	// A return to the page: a change to the line from here on is not the tap's. The browser's prompt
+	// closing is a return too, while the tap is still out.
+	function comeBack() {
+		if (!pushBusy) holdSection = false;
+		void refreshTables();
+		readPushState();
+	}
+
 	onMount(() => {
 		// `load()` is the initial fetch; count it so returning to a
 		// just-opened page doesn't immediately refetch.
@@ -591,20 +600,15 @@
 		const onVisibility = () => {
 			if (document.visibilityState === 'visible') {
 				install.draw(); // not on focus, which a prompt fires as it closes
-				void refreshTables();
-				readPushState();
+				comeBack();
 			}
 		};
-		const onFocus = () => {
-			void refreshTables();
-			readPushState();
-		};
 		document.addEventListener('visibilitychange', onVisibility);
-		window.addEventListener('focus', onFocus);
+		window.addEventListener('focus', comeBack);
 		const unsubscribePermission = onPushPermissionChange(readPushState);
 		return () => {
 			document.removeEventListener('visibilitychange', onVisibility);
-			window.removeEventListener('focus', onFocus);
+			window.removeEventListener('focus', comeBack);
 			unsubscribePermission();
 		};
 	});
