@@ -16,6 +16,7 @@
 // while one skip is in flight the others are disabled, as before.
 
 import { SavedText } from '#lib/savedText.svelte.js';
+import { UnansweredMove } from '#lib/plans/unansweredMove.svelte.js';
 
 export type SeekTextField = 'truth' | 'ask' | 'answer';
 
@@ -69,4 +70,18 @@ export class SeekDrafts {
 	}
 
 	forfeitBusy = $state(false);
+
+	/** The sends of each owed step that had no answer, until the server's count shows them landed. */
+	readonly owed = {
+		break: new UnansweredMove(),
+		penalty: new UnansweredMove(),
+		reveal: new UnansweredMove(),
+		truth: new UnansweredMove(),
+		ask: new UnansweredMove(),
+	};
+
+	/** The panel passes the server's counts on as they change. */
+	seen(done: Record<keyof SeekDrafts['owed'], number>) {
+		for (const k of Object.keys(this.owed) as (keyof SeekDrafts['owed'])[]) this.owed[k].seen(done[k]);
+	}
 }

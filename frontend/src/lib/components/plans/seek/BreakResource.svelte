@@ -5,10 +5,12 @@
 -->
 <script lang="ts">
 	import { breakResource, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import { destructionWarning } from '#lib/assetRisk.js';
+	import { tearOffered } from '../shared';
 	import type { PlanContext } from '../types';
 	import { forfeitStep, LAST_STEP_TEXT as lastText, type SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';
@@ -36,20 +38,31 @@
 	const brRemaining = $derived(scene.brRemaining);
 
 	let brBusy = $state(false);
+	// A pick no longer on offer is not a pick.
+	const picked = $derived(tearOffered(scene.brResourcesWithMarginalia, drafts.brAssetID, drafts.brMargID));
 	// Destruction warning for the currently-selected break target.
-	const brWarn = $derived(destructionWarning(assets.find((a) => a.id === drafts.brAssetID)));
+	const brWarn = $derived(picked ? destructionWarning(assets.find((a) => a.id === drafts.brAssetID)) : null);
 
 	async function submitBreakResource(p: Plan) {
-		if (brBusy || drafts.brAssetID == null || drafts.brMargID == null) return;
+		if (brBusy || !picked || drafts.brAssetID == null || drafts.brMargID == null) return;
 		brBusy = true;
 		error = '';
 		try {
-			await breakResource(p.id, drafts.brAssetID, drafts.brMargID);
+			const [assetID, margID] = [drafts.brAssetID, drafts.brMargID];
+			drafts.owed.break.sent(scene.done.break, [assetID, margID], () => {
+				if (drafts.brAssetID !== assetID || drafts.brMargID !== margID) return;
+				drafts.brAssetID = null;
+				drafts.brMargID = null;
+			});
+			await breakResource(p.id, assetID, margID);
+			drafts.owed.break.answered();
 			drafts.brAssetID = null;
 			drafts.brMargID = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not break resource.';
+			drafts.owed.break.failed(e);
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			brBusy = false;
 		}
@@ -66,8 +79,8 @@
 		emptyMessage="No resource can be broken."
 		showOwner
 		marginaliaMode
-		selectedMarginaliaID={drafts.brMargID}
-		selectedAssetID={drafts.brAssetID}
+		selectedMarginaliaID={picked ? drafts.brMargID : null}
+		selectedAssetID={picked ? drafts.brAssetID : null}
 		onSelectMarginalia={(mID, parent) => {
 			drafts.brMargID = mID;
 			drafts.brAssetID = parent?.id ?? null;
@@ -87,11 +100,7 @@
 			</button>
 			<EndsNote show={scene.totalOwed === brRemaining} text={lastText} />
 		{:else}
-			<button
-				class="action-btn primary"
-				onclick={() => submitBreakResource(plan)}
-				disabled={brBusy || drafts.brAssetID == null || drafts.brMargID == null}
-			>
+			<button class="action-btn primary" onclick={() => submitBreakResource(plan)} disabled={brBusy || !picked}>
 				{brBusy ? '…' : 'Break resource'}
 			</button>
 			<EndsNote show={scene.totalOwed === 1} text={lastText} />

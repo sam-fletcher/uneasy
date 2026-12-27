@@ -12,6 +12,7 @@
 import { forfeitSeekStep, type Plan } from '#lib/api/index.js';
 import type { BuffetTab } from '#lib/components/plans/shared/Buffet.svelte';
 import { hiddenCount } from '#lib/secretCounts.js';
+import { afterFailedMove } from '#lib/plans/stepError.js';
 import {
 	choicesCommitted,
 	parseResolutionData,
@@ -76,6 +77,7 @@ export async function forfeitStep(
 		onDone();
 	} catch (e) {
 		setError(e instanceof Error ? e.message : 'Could not skip step.');
+		await afterFailedMove(e, onDone);
 	} finally {
 		drafts.forfeitBusy = false;
 	}
@@ -233,6 +235,16 @@ export function seekScene(ctx: PlanContext, plan: Plan, known: (assetID: number)
 		isPreparer,
 		amChoiceActor,
 		saData,
+		// How many of each owed step are done, as the server counts them: what tells a form that a send whose
+		// answer was lost has landed (#lib/plans/unansweredMove). A question put counts from when it goes
+		// out. A vetoed one stops counting, so its words stay in the box for the one asked in its place.
+		done: {
+			break: breakDone,
+			penalty: marApplied,
+			reveal: revealDone,
+			truth: declareTruthDone,
+			ask: askQuestionDone + (pendingQuestion != null ? 1 : 0),
+		},
 		preRollDone,
 		existingChoices,
 		choicesDone,
@@ -265,3 +277,26 @@ export function seekScene(ctx: PlanContext, plan: Plan, known: (assetID: number)
 }
 
 export type SeekScene = ReturnType<typeof seekScene>;
+
+/** The step the panel's error line is filed under (#lib/plans/stepLine): the cast, the pick, the question
+ *  that is out, or what is still owed after the picks. Another player's answer or veto moves it only while
+ *  the actor has no other move (a question out holds the rest back). */
+export function seekStep(
+	s: Pick<
+		SeekScene,
+		| 'preRollDone'
+		| 'choicesDone'
+		| 'pendingQuestion'
+		| 'askVetoedTargetID'
+		| 'brRemaining'
+		| 'rsRemaining'
+		| 'dtRemaining'
+		| 'aqRemaining'
+		| 'marRemaining'
+	>,
+): string {
+	if (!s.preRollDone) return 'cast';
+	if (!s.choicesDone) return 'pick';
+	if (s.pendingQuestion != null) return `question:${s.pendingQuestion.target_id}:${s.pendingQuestion.question}`;
+	return `after:${s.brRemaining}:${s.rsRemaining}:${s.dtRemaining}:${s.aqRemaining}:${s.marRemaining}:${s.askVetoedTargetID}`;
+}
