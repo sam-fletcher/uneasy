@@ -5,7 +5,7 @@
 	import { goto, preloadCode } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { patchProfileSnapshot, readProfileSnapshot, writeProfileSnapshot } from '#lib/pageCache.js';
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import {
 		getMe,
 		listMyTables,
@@ -33,6 +33,7 @@
 	import { tableTitle } from '#lib/tableTitle.js';
 	import MuteSheet from '#lib/components/profile/MuteSheet.svelte';
 	import EveryMutedLine from '#lib/components/profile/EveryMutedLine.svelte';
+	import NotificationsOffLine from '#lib/components/profile/NotificationsOffLine.svelte';
 	import NotificationsSection from '#lib/components/profile/NotificationsSection.svelte';
 	import { joinCodeFrom } from '#lib/joinLink.js';
 	import { newRequestID } from '#lib/savedText.svelte.js';
@@ -46,14 +47,14 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { holdInPlace } from '#lib/holdInPlace.js';
 	import {
-		getPushState,
+		readPush,
 		enablePush,
 		disablePush,
 		onPushPermissionChange,
-		pushStateAtOnce,
+		pushReadingAtOnce,
 		turnOnError,
-		type PushState,
 	} from '#lib/push.js';
+	import { browserState, pushDevices, reachable, type PushReading } from '#lib/pushDevices.js';
 	import { createPushReads } from '#lib/pushReads.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
@@ -279,8 +280,52 @@
 	}
 
 	// ── Notifications ────────────────────────────────────────────────────────
-	/** Null until this browser has been read, so the section claims nothing before then. */
-	let pushState = $state<PushState | null>(pushStateAtOnce());
+	// What the server says about the account's devices waits for its own answer, never the stored
+	// copy of the account the page paints from (lib/pushDevices.ts).
+	pushDevices.screenOpened();
+	let reading = $state<PushReading | null>(pushReadingAtOnce());
+	/** Null until this browser and the account have been read, so the section claims nothing before
+	 *  then. */
+	const pushState = $derived(browserState(reading, $pushDevices, me?.notifications_on));
+	// "Notifications are off", above the tables, while no device can be reached. On a revisit where
+	// it showed last time its place is kept, and the bells held back with it, until the answer.
+	const reach = $derived(reachable($pushDevices));
+	const lineHeld = $derived($pushDevices.pending && pushDevices.lineShowedLast());
+	const cutOff = $derived(reach === false || lineHeld);
+	$effect(() => {
+		if (reach !== null) pushDevices.noteLine(!reach);
+	});
+	// A tap in the section can bring the line above the tables, or take it away, with its own answer
+	// or a later read. An iPhone would jump by the line's height, so the section is held where it is
+	// across that one change.
+	let holdSection = false;
+	$effect.pre(() => {
+		void cutOff;
+		untrack(() => {
+			if (!holdSection) return;
+			holdSection = false;
+			const settle = holdInPlace('[data-section="notifications"]');
+			void tick().then(settle);
+		});
+	});
+	// A table that loses its bell loses the bell's sheet and error with it, as in showTables.
+	$effect(() => {
+		if (!cutOff) return;
+		untrack(() => {
+			if (sheet && sheet.gameID !== null) sheet = null;
+			for (const t of tables) {
+				clearAction(muteKey(t.game_id));
+				clearAction(restartKey(t.game_id));
+			}
+			clearAction('mute-line');
+		});
+	});
+	/** The line's tap: the Notifications section, with the focus. */
+	function openNotifications() {
+		const heading = document.getElementById('notifications');
+		heading?.scrollIntoView();
+		heading?.focus({ preventScroll: true });
+	}
 	let pushBusy = $state(false);
 	// The last tap on "Turn both on" left the device off: the prompt was closed without an answer.
 	let pushNothingChanged = $state(false);
@@ -318,8 +363,8 @@
 		// or the line that stands in for it when the reminders have ended), so have they. A sheet
 		// left chosen would open by itself when the bell came back.
 		for (const t of tables) {
-			if (!remindersEnded(t, mutedUntil)) clearAction(restartKey(t.game_id));
-			if (tableBell(t, mutedUntil)) continue;
+			if (!remindersEnded(t, mutedUntil, Date.now(), cutOff)) clearAction(restartKey(t.game_id));
+			if (tableBell(t, mutedUntil, Date.now(), cutOff)) continue;
 			clearAction(muteKey(t.game_id));
 			if (sheet?.gameID === t.game_id) sheet = null;
 		}
@@ -491,6 +536,9 @@
 		refreshing = true;
 		try {
 			const sent = muteWrites.readSent();
+			// The account with the tables: a device turned on or off elsewhere shows here
+			// (lib/pushDevices.ts takes the answer; a failed read leaves the last one).
+			void getMe().catch(() => {});
 			const res = await withTimeout(listMyTables());
 			showTables(res, sent);
 			// This read worked, so the load's error is over. It may have been about the account
@@ -507,7 +555,8 @@
 	}
 
 	// Push state is read from the browser, not the server, so it's free of the
-	// debounce and the DB-cost reasoning above — re-read it on every return.
+	// debounce and the DB-cost reasoning above — re-read it on every return. (A read
+	// that finds a lost subscription does send a request: lib/pushDevices.ts.)
 	// Fixing a block happens in browser settings, i.e. necessarily away from
 	// this page; without a re-read the row keeps insisting they're blocked
 	// after they've allowed us. permissions.query's change event covers the
@@ -516,11 +565,11 @@
 	// The page's own reads (a failed change makes its own, in deviceFailed): lib/pushReads.ts has
 	// the order they keep with a change, and what a browser that never answers reads as.
 	const pushReads = createPushReads({
-		current: () => pushState,
-		apply: (state) => {
+		current: () => reading,
+		apply: (next) => {
 			// "Nothing changed" is about the last tap; a later change of state came from elsewhere.
-			if (state !== pushState) pushNothingChanged = false;
-			pushState = state;
+			if (next.state !== reading?.state) pushNothingChanged = false;
+			reading = next;
 		},
 	});
 
@@ -597,9 +646,9 @@
 		await changeDevice(turnOnError, async () => {
 			// enablePush itself, never a toggle: a browser that is already subscribed,
 			// on an account that is off, must be saved again, not unsubscribed.
-			pushState = await enablePush(account.vapid_public_key);
-			pushNothingChanged = pushState === 'off';
-			if (pushState === 'on') {
+			reading = await enablePush(account.vapid_public_key);
+			pushNothingChanged = reading.state === 'off';
+			if (reading.state === 'on') {
 				me = { ...(me ?? account), notifications_on: true };
 				patchProfileSnapshot(account.id, (stored) => ({
 					...stored,
@@ -614,17 +663,18 @@
 		await changeDevice(
 			(e) => (e instanceof Error ? e.message : 'Could not update push notifications.'),
 			async () => {
-				pushState = await disablePush();
+				reading = await disablePush();
 			},
 		);
 	}
 
 	// The two device buttons are in different places, so the keyboard goes with whichever takes
-	// over. Nothing above the section changes, so the page stays where it is.
+	// over.
 	async function changeDevice(message: (e: unknown) => string, change: () => Promise<void>) {
 		clearAction('push');
 		pushNothingChanged = false;
 		const putBack = holdFocus('push', '[data-action="push"]');
+		holdSection = true;
 		pushBusy = true;
 		try {
 			await pushReads.change(async () => {
@@ -645,10 +695,10 @@
 		// disablePush unsubscribes the browser *before* telling the server,
 		// so a failed DELETE leaves the section claiming "On" when this
 		// device is already off. Re-read the real state so the control
-		// isn't lying while the error explains what didn't happen. (The
-		// orphaned server row self-heals: the sender prunes on 404/410 —
-		// handler/push_notifications.go.)
-		pushState = await getPushState().catch(() => pushState);
+		// isn't lying while the error explains what didn't happen. The row
+		// left on the server is reported again from that reading
+		// (lib/pushDevices.ts).
+		reading = await readPush().catch(() => reading);
 	}
 
 	async function doLogout() {
@@ -714,7 +764,11 @@
 		{#if loadError}<ErrorText message={loadError} />{/if}
 		{#if notice}<Notice tone="success" live>{notice}</Notice>{/if}
 
-		{#if mutedUntil}
+		<!-- "Notifications are off" takes the mute line's place: with no device to reach, a mute
+		     quietens nothing. -->
+		{#if cutOff}
+			<NotificationsOffLine held={lineHeld} onOpen={openNotifications} />
+		{:else if mutedUntil}
 			<EveryMutedLine
 				until={mutedUntil}
 				pending={writing}
@@ -740,6 +794,7 @@
 									restartError={actionErrors[restartKey(t.game_id)]}
 									pending={writing}
 									everyMutedUntil={mutedUntil}
+									{cutOff}
 									onBell={(table) =>
 										(sheet = { every: tableBell(table, mutedUntil)?.everyTable === true, gameID: table.game_id })}
 									onRestart={(table) => void restartReminders(table.game_id)}
@@ -782,12 +837,11 @@
 			</div>
 		</section>
 
-		<section class="section">
-			<h2 id="notifications">Notifications</h2>
+		<section class="section" data-section="notifications">
+			<h2 id="notifications" tabindex="-1">Notifications</h2>
 			<NotificationsSection
 				{pushState}
 				serverCanPush={me.vapid_public_key !== ''}
-				accountOn={me.notifications_on !== false}
 				{mutedUntil}
 				deviceBusy={pushBusy}
 				nothingChanged={pushNothingChanged}

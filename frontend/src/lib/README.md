@@ -55,7 +55,9 @@ under `tests/` import with relative paths and never go through this.)
   `succession.ts` (secret-existence and monarch-succession display rules),
   `severity.ts` / `textLimits.ts` (mirrors of Go-side constants — see each
   file's header comment for which one), `push.ts` (web push
-  subscription flow), and a handful of small single-purpose helpers
+  subscription flow), `pushDevices.ts` (what the server says about the account's
+  devices: whether it can be reached, whether this browser is on, and lost
+  subscriptions to report), and a handful of small single-purpose helpers
   (`playerColor.ts`, `highlight.ts`, `warGate.ts`,
   `warStayOuts.ts`, `warText.ts` (the war band's and the war panel's wording), `tableHeader.ts`, `assetRisk.ts`, `sceneIdeas.ts`, `useWindowEvents.ts`).
   Most of these exist specifically so their logic is unit-testable

@@ -1,11 +1,12 @@
 // lib/push.ts — web push permission/subscription orchestration
 // (adr/NOTIFICATIONS_PLAN.md Session 4). Wraps the browser Push API +
 // service worker registration + the POST/DELETE /api/push-subscriptions
-// round trip behind one small state machine so Profile and the lobby's
-// row can share it, and picks the steps each browser needs (below).
+// round trip, and picks the steps each browser needs (below). What this
+// browser's reading means beside the server's list is lib/pushDevices.ts.
 
 import { createPushSubscription, deletePushSubscription } from './api';
 import { ApiError } from './api/client';
+import { pushDevices, type PushReading } from './pushDevices';
 
 export type PushState = 'unsupported' | 'ios-needs-install' | 'denied' | 'off' | 'on';
 
@@ -81,6 +82,12 @@ export function pushStateAtOnce(): PushState | null {
 		subscribed: false,
 	});
 	return state === 'off' ? null : state;
+}
+
+/** The same as a reading, for a screen to start from. */
+export function pushReadingAtOnce(): PushReading | null {
+	const state = pushStateAtOnce();
+	return state === null ? null : { state, hash: null, unsaved: false };
 }
 
 // ── The steps ────────────────────────────────────────────────────────────────
@@ -366,8 +373,8 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
 }
 
 // The endpoint of a subscription the server never took and the browser would not give up. The
-// browser holds it but nothing can be sent to it, so this page reads the device as off, and no
-// screen says a push can arrive. A reload forgets it.
+// browser holds it but nothing can be sent to it, so this page reads the device as off, unless the
+// server's list says it holds it after all. A reload forgets it.
 let unsaved: string | null = null;
 
 async function getExistingSubscription(): Promise<PushSubscription | null> {
@@ -377,62 +384,98 @@ async function getExistingSubscription(): Promise<PushSubscription | null> {
 	return registration.pushManager.getSubscription();
 }
 
-export async function getPushState(): Promise<PushState> {
+/** The SHA-256 of an endpoint's UTF-8 bytes in lowercase hex, as the server lists them. Null without
+ *  `crypto.subtle`, which needs a secure context, as push does. */
+export async function hashEndpoint(endpoint: string): Promise<string | null> {
+	if (!globalThis.crypto?.subtle) return null;
+	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint));
+	return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Reads this browser. Every read goes through pushDevices, which reports a lost subscription. */
+export async function readPush(): Promise<PushReading> {
 	const apiSupported = isPushApiSupported();
-	const sub = apiSupported ? await getExistingSubscription() : null;
-	return derivePushState({
+	const seen = apiSupported
+		? await pushDevices.read(async () => {
+				const registration = await navigator.serviceWorker.ready.catch(() => null);
+				if (!registration) return null;
+				const sub = await registration.pushManager.getSubscription();
+				const hash = sub ? await hashEndpoint(sub.endpoint) : null;
+				return { endpoint: sub?.endpoint ?? null, hash, permission: Notification.permission };
+			})
+		: null;
+	const endpoint = seen?.endpoint ?? null;
+	const state = derivePushState({
 		isIOS: isIOSDevice(),
 		isStandalone: isStandalonePWA(),
 		apiSupported,
-		permission: apiSupported ? Notification.permission : 'default',
-		subscribed: sub !== null && sub.endpoint !== unsaved,
+		permission: seen?.permission ?? (apiSupported ? Notification.permission : 'default'),
+		subscribed: endpoint !== null,
 	});
+	return { state, hash: seen?.hash ?? null, unsaved: endpoint !== null && endpoint === unsaved };
+}
+
+// A change that failed is followed by one read outside it, so that a subscription it lost is
+// reported now and not at the next return to the page.
+async function changeDevice(change: () => Promise<PushReading>): Promise<PushReading> {
+	try {
+		return await pushDevices.change(change);
+	} catch (e) {
+		void readPush().catch(() => {});
+		throw e;
+	}
 }
 
 // Requests permission and subscribes. Must be called from a user gesture
 // (a click handler) — browsers ignore or auto-deny permission requests that
-// aren't. Returns the resulting state either way.
-export async function enablePush(vapidPublicKey: string): Promise<PushState> {
-	if (!isPushApiSupported() || !vapidPublicKey) return getPushState();
+// aren't. Returns the resulting reading either way.
+export function enablePush(vapidPublicKey: string): Promise<PushReading> {
+	return changeDevice(async () => {
+		if (!isPushApiSupported() || !vapidPublicKey) return readPush();
 
-	// Asking again once we're blocked cannot produce a prompt: the promise
-	// resolves 'denied' immediately and Chrome pops its own "Notifications
-	// blocked" bubble by the address bar, which reads to the player as the app
-	// misbehaving. Bail out so the caller shows blockedSteps instead.
-	if (Notification.permission === 'denied') return getPushState();
+		// Asking again once we're blocked cannot produce a prompt: the promise
+		// resolves 'denied' immediately and Chrome pops its own "Notifications
+		// blocked" bubble by the address bar, which reads to the player as the app
+		// misbehaving. Bail out so the caller shows blockedSteps instead.
+		if (Notification.permission === 'denied') return readPush();
 
-	const permission = await Notification.requestPermission();
-	if (permission !== 'granted') return getPushState();
+		const permission = await Notification.requestPermission();
+		if (permission !== 'granted') return readPush();
 
-	const registration = await navigator.serviceWorker.ready;
-	const existing = await registration.pushManager.getSubscription();
-	const sub =
-		existing ??
-		(await registration.pushManager.subscribe({
-			userVisibleOnly: true,
-			applicationServerKey: urlBase64ToUint8Array(vapidPublicKey) as BufferSource,
-		}));
-	try {
-		await createPushSubscription(sub.toJSON());
-	} catch (e) {
-		// The browser and the server have to agree, or the device reads "On" with nowhere to send,
-		// after a reload too. Only a subscription made here: the server may hold an older one.
-		if (!existing) {
-			const gone = await sub.unsubscribe().catch(() => false);
-			if (!gone) unsaved = sub.endpoint;
+		const registration = await navigator.serviceWorker.ready;
+		const existing = await registration.pushManager.getSubscription();
+		const sub =
+			existing ??
+			(await registration.pushManager.subscribe({
+				userVisibleOnly: true,
+				applicationServerKey: urlBase64ToUint8Array(vapidPublicKey) as BufferSource,
+			}));
+		try {
+			await pushDevices.write('save', sub.endpoint, () => createPushSubscription(sub.toJSON()));
+		} catch (e) {
+			// The browser and the server have to agree, or the device reads "On" with nowhere to send,
+			// after a reload too. Only a subscription made here: the server may hold an older one.
+			if (!existing) {
+				const gone = await sub.unsubscribe().catch(() => false);
+				if (!gone) unsaved = sub.endpoint;
+			}
+			throw e;
 		}
-		throw e;
-	}
-	unsaved = null;
-	return getPushState();
+		unsaved = null;
+		return readPush();
+	});
 }
 
-export async function disablePush(): Promise<PushState> {
-	const sub = await getExistingSubscription();
-	if (sub) {
-		const endpoint = sub.endpoint;
-		await sub.unsubscribe();
-		await deletePushSubscription(endpoint);
-	}
-	return getPushState();
+export function disablePush(): Promise<PushReading> {
+	return changeDevice(async () => {
+		const sub = await getExistingSubscription();
+		if (sub) {
+			const endpoint = sub.endpoint;
+			// Forgotten only once the DELETE has succeeded; until then a later read sends it again.
+			pushDevices.remember(endpoint);
+			await sub.unsubscribe();
+			await pushDevices.write('remove', endpoint, () => deletePushSubscription(endpoint));
+		}
+		return readPush();
+	});
 }

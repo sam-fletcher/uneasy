@@ -1,5 +1,6 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type Page } from './fixtures';
 import { deleteGame } from './helpers';
+import { noPushKeys } from './helpers/push';
 import { E2E } from './baseUrl';
 
 // The profile page's table list: groups under small headings (the last, the
@@ -15,6 +16,10 @@ import { E2E } from './baseUrl';
 // and nothing left over from another spec.
 
 test.use({ viewport: { width: 375, height: 812 } });
+
+// The bells here are the ones a table with a device to ring has: a server that can't push asks about
+// none, whatever the e2e server is set up with.
+test.beforeEach(({ page }) => noPushKeys(page));
 
 const created: number[] = [];
 test.afterEach(async ({ request }) => {

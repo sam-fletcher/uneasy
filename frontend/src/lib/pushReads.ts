@@ -10,20 +10,22 @@
 //
 // Plain module so the orders are unit-tested: its inputs are the read and the change, never a view.
 
-import { getPushState, type PushState } from './push';
+import { readPush } from './push';
+import { READ_LIMIT_MS, type PushReading } from './pushDevices';
 
-export const READ_LIMIT_MS = 4000;
+export { READ_LIMIT_MS };
 
 export function createPushReads(
-	screen: { current: () => PushState | null; apply: (state: PushState) => void },
-	readState: () => Promise<PushState> = getPushState,
+	screen: { current: () => PushReading | null; apply: (reading: PushReading) => void },
+	readState: () => Promise<PushReading> = readPush,
 ) {
 	// Changes to the device so far. A read sent before one of them is out of date when it answers.
 	let changes = 0;
 	let out = 0;
 
+	// Not a reading of the browser, so nothing is reported on the strength of it.
 	const giveUp = () => {
-		if (screen.current() === null) screen.apply('off');
+		if (screen.current() === null) screen.apply({ state: 'off', hash: null, unsaved: false });
 	};
 
 	return {

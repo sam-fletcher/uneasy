@@ -37,13 +37,14 @@
 	import { startPrologue } from '#lib/api/index.js';
 	import type { Game, Player, PresenceMember } from '#lib/api/index.js';
 	import {
-		getPushState,
+		readPush,
 		enablePush,
 		onPushPermissionChange,
-		pushStateAtOnce,
+		pushReadingAtOnce,
 		turnOnError,
 		type PushState,
 	} from '#lib/push.js';
+	import { browserState, pushDevices, type PushReading } from '#lib/pushDevices.js';
 	import { createPushReads } from '#lib/pushReads.js';
 	import PushHelp from '#lib/components/shared/PushHelp.svelte';
 	import ChecklistRow from '#lib/components/shared/ChecklistRow.svelte';
@@ -162,7 +163,11 @@
 	// read, bar what can be told at once (an iPhone without the app, a browser
 	// with no push). lib/pushReads.ts has the read's time limit and the order it
 	// keeps with a tap.
-	let pushState = $state<PushState | null>(pushStateAtOnce());
+	let reading = $state<PushReading | null>(pushReadingAtOnce());
+	// Whether this browser is on, by the server's list (lib/pushDevices.ts). A switched-off account
+	// (DECISIONS, "Quieter reminders") reads off: it gets nothing from a subscribed browser until the
+	// device is saved again, which is what the button does.
+	const pushState = $derived(browserState(reading, $pushDevices, accountOn));
 	let pushBusy = $state(false);
 	let pushError = $state('');
 	// The last tap left the device off: the browser's prompt was closed without an answer.
@@ -171,14 +176,11 @@
 	// A server without push keys, once the account has answered (`accountOn` is null until it has).
 	const unconfigured = $derived(accountOn !== null && vapidPublicKey === '');
 
-	// What the row draws. "On" takes the account too (DECISIONS, "Quieter reminders"): a switched-off
-	// one gets nothing from a subscribed browser until the device is saved again, which is what the
-	// button does. Only an account known to be off: a stored lobby is drawn before the account has
-	// answered. A server that can't push draws the row as for off, and a tap says so; an iPhone
-	// without the app, and a browser with no push, say that first.
+	// What the row draws. A server that can't push draws the row as for off, and a tap says so; an
+	// iPhone without the app, and a browser with no push, say that first.
 	const deviceState = $derived.by<PushState | null>(() => {
 		if (pushState === null || pushState === 'unsupported' || pushState === 'ios-needs-install') return pushState;
-		if (unconfigured || (pushState === 'on' && accountOn === false)) return 'off';
+		if (unconfigured) return 'off';
 		return pushState;
 	});
 
@@ -196,12 +198,12 @@
 	});
 
 	const pushReads = createPushReads({
-		current: () => pushState,
-		apply: (state) => {
+		current: () => reading,
+		apply: (next) => {
 			// "Nothing changed" describes the last tap. A change of state since can only have come from
 			// browser settings, which makes it stale.
-			if (state !== pushState) pushNothingChanged = false;
-			pushState = state;
+			if (next.state !== reading?.state) pushNothingChanged = false;
+			reading = next;
 		},
 	});
 
@@ -217,13 +219,13 @@
 		try {
 			await pushReads.change(async () => {
 				try {
-					pushState = await enablePush(vapidPublicKey);
-					pushNothingChanged = pushState === 'off';
+					reading = await enablePush(vapidPublicKey);
+					pushNothingChanged = reading.state === 'off';
 					// Saved, so the server has switched the account on.
-					if (pushState === 'on') accountOn = true;
+					if (reading.state === 'on') accountOn = true;
 				} catch (e) {
 					pushError = turnOnError(e);
-					pushState = await getPushState().catch(() => pushState);
+					reading = await readPush().catch(() => reading);
 				}
 			});
 		} finally {

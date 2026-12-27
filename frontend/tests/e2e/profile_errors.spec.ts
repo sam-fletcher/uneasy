@@ -8,6 +8,7 @@ import {
 	type Page,
 } from './fixtures';
 import { afterTwoFrames, deleteGame } from './helpers';
+import { noPushKeys } from './helpers/push';
 import { E2E } from './baseUrl';
 
 // A failed action on the profile page shows its error beside the control that
@@ -17,6 +18,10 @@ import { E2E } from './baseUrl';
 // page, at the phone size.
 
 test.use({ viewport: { width: 375, height: 667 } });
+
+// The bells here are the ones a table with a device to ring has: a server that can't push asks about
+// none, whatever the e2e server is set up with.
+test.beforeEach(({ page }) => noPushKeys(page));
 
 const created: number[] = [];
 test.afterEach(async ({ request }) => {

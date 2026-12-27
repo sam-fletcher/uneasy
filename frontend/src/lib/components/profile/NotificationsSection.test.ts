@@ -20,7 +20,6 @@ const source = readFileSync(join(__dirname, 'NotificationsSection.svelte'), 'utf
 type State = {
 	pushState?: PushState | null;
 	serverCanPush?: boolean;
-	accountOn?: boolean;
 	mutedUntil?: string | null;
 	deviceBusy?: boolean;
 	nothingChanged?: boolean;
@@ -32,7 +31,6 @@ function draw(state: State = {}) {
 		props: {
 			pushState: 'on',
 			serverCanPush: true,
-			accountOn: true,
 			mutedUntil: null,
 			deviceBusy: false,
 			onMute: nothing,
@@ -71,7 +69,7 @@ describe('the Notifications section', () => {
 	});
 
 	it('claims nothing until this browser has been read: both rows, no state, bell or button', () => {
-		for (const state of [{}, { mutedUntil: UNTIL }, { serverCanPush: false }, { accountOn: false }]) {
+		for (const state of [{}, { mutedUntil: UNTIL }, { serverCanPush: false }]) {
 			const { words, buttons, bells, body } = draw({ ...state, pushState: null });
 			const label = JSON.stringify(state);
 			expect(words, label).toMatch(/Reminders When a table .* Pings When someone/);
@@ -138,13 +136,6 @@ describe('the Notifications section', () => {
 	it('a device that is off offers no Mute or Change while every table is muted', () => {
 		const { words, buttons } = draw({ pushState: 'off', mutedUntil: UNTIL });
 		expect(words).toContain('Reminders: Off');
-		expect(buttons.map((b) => b.word)).toEqual(['Turn both on']);
-	});
-
-	it('reads as off for an account that is switched off, though the browser is still subscribed', () => {
-		const { words, buttons } = draw({ pushState: 'on', accountOn: false });
-		expect(words).toContain('Reminders: Off');
-		expect(words).toContain('Pings: Off');
 		expect(buttons.map((b) => b.word)).toEqual(['Turn both on']);
 	});
 

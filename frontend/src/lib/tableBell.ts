@@ -27,9 +27,18 @@ export type TableBell = {
  * Whether the row offers "Restart reminders" across it, in the bell's place:
  * the wait has had its last reminder (owner, 2026-12-25: DECISIONS "Quieter
  * reminders"). A running mute wins, the table's own or the one on every table
- * (`everyUntil`), since its reminders start again when it ends.
+ * (`everyUntil`), since its reminders start again when it ends. Not while the
+ * account is cut off (`cutOff`): no device can be reached, so there is nothing
+ * to restart, and "Notifications are off" says so above the tables (DECISIONS
+ * "Notification help").
  */
-export function remindersEnded(t: MyTable, everyUntil: string | null, now: number = Date.now()): boolean {
+export function remindersEnded(
+	t: MyTable,
+	everyUntil: string | null,
+	now: number = Date.now(),
+	cutOff = false,
+): boolean {
+	if (cutOff) return false;
 	return isYourMove(t) && t.reminder_exhausted && !isMuted(t.reminder_muted_until, now) && !isMuted(everyUntil, now);
 }
 
@@ -42,12 +51,18 @@ export function remindersEnded(t: MyTable, everyUntil: string | null, now: numbe
  * their reminders have ended. A mute is the player's on this table and outlasts
  * the wait it was set in, so a muted table that is not waiting on them shows
  * nothing until it is their move again (handler/mute.go; whether it should is
- * not ruled: docs/work/questions/a-mute-outlasts-its-wait.md).
+ * not ruled: docs/work/questions/a-mute-outlasts-its-wait.md). No bell while the
+ * account is cut off (`cutOff`): there is nothing to mute.
  */
-export function tableBell(t: MyTable, everyUntil: string | null, now: number = Date.now()): TableBell | null {
+export function tableBell(
+	t: MyTable,
+	everyUntil: string | null,
+	now: number = Date.now(),
+	cutOff = false,
+): TableBell | null {
 	// Not on a finished or archived table: neither shows a turn, and neither
 	// has a reminder left to mute.
-	if (!isYourMove(t) || remindersEnded(t, everyUntil, now)) return null;
+	if (cutOff || !isYourMove(t) || remindersEnded(t, everyUntil, now)) return null;
 
 	// Named by the table's title, the words its row shows. The join code used to
 	// do this job, but the row no longer shows one, and a name a screen-reader

@@ -4,7 +4,7 @@
 // decide it, and each is read in one place:
 //
 //   1. the viewer sees a copy right now  -> `copyPresence`, read off the fade's own switch
-//   2. this device won't get a push      -> `pingRowVisible`, from lib/push.ts's state
+//   2. this device won't get a push      -> `pingRowVisible`, from lib/pushDevices.ts `browserState`
 //
 // Nothing here fires the browser's permission prompt: the row only links to the Profile.
 

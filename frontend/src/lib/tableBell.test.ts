@@ -77,6 +77,13 @@ describe('tableBell', () => {
 		expect(remindersEnded(muted, null, NOW)).toBe(false);
 	});
 
+	it('shows neither while no device of the account can be reached', () => {
+		for (const t of [table(), table({ reminder_muted_until: RUNNING }), table({ reminder_exhausted: true })]) {
+			expect(tableBell(t, null, NOW, true)).toBeNull();
+			expect(remindersEnded(t, null, NOW, true)).toBe(false);
+		}
+	});
+
 	it('offers no restart where no bell would be: not your move, ended or archived', () => {
 		for (const over of [{ waiting_on_player_ids: [] }, { phase: 'ended' as const }, { archived: true }]) {
 			expect(remindersEnded(table({ reminder_exhausted: true, ...over }), null, NOW)).toBe(false);

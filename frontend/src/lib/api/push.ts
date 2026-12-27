@@ -4,7 +4,17 @@
 
 import { apiFetch } from './client';
 
-export function createPushSubscription(sub: PushSubscriptionJSON): Promise<{ subscription: unknown }> {
+/** What both routes answer about the account, read after the write (handler/push_subscriptions.go).
+ *  Every field is optional: an older server sends none of them, and the list and switch are left out
+ *  if they could not be read. */
+export interface DeviceAnswer {
+	/** Whose answer it is: another tab may have signed in as someone else. */
+	id?: number;
+	notifications_on?: boolean;
+	push_devices?: string[];
+}
+
+export function createPushSubscription(sub: PushSubscriptionJSON): Promise<DeviceAnswer> {
 	return apiFetch('/push-subscriptions', {
 		method: 'POST',
 		body: JSON.stringify({
@@ -14,12 +24,10 @@ export function createPushSubscription(sub: PushSubscriptionJSON): Promise<{ sub
 	});
 }
 
-// Returns 204 No Content. This used to be a raw fetch because apiFetch's
-// res.json() threw on an empty body — and, because it also never checked
-// res.ok, a failed unsubscribe reported success and the toggle flipped anyway.
-// apiFetch handles 204 now.
-export async function deletePushSubscription(endpoint: string): Promise<void> {
-	await apiFetch<void>('/push-subscriptions', {
+// An older server answers 204 with no body, which comes back null. apiFetch checks res.ok, so a
+// failed unsubscribe throws.
+export async function deletePushSubscription(endpoint: string): Promise<DeviceAnswer | null> {
+	return apiFetch('/push-subscriptions', {
 		method: 'DELETE',
 		body: JSON.stringify({ endpoint }),
 	});

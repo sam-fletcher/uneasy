@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPushReads, READ_LIMIT_MS } from './pushReads';
 import type { PushState } from './push';
+import type { PushReading } from './pushDevices';
 
 /** A screen, and a browser whose answers the test gives one at a time. */
 function rig() {
 	const screen = { state: null as PushState | null };
 	const answers: { resolve: (s: PushState) => void; reject: (e: Error) => void }[] = [];
+	const reading = (state: PushState): PushReading => ({ state, hash: null, unsaved: false });
 	const reads = createPushReads(
-		{ current: () => screen.state, apply: (s) => (screen.state = s) },
-		() => new Promise((resolve, reject) => answers.push({ resolve, reject })),
+		{ current: () => screen.state && reading(screen.state), apply: (r) => (screen.state = r.state) },
+		() => new Promise((resolve, reject) => answers.push({ resolve: (state) => resolve(reading(state)), reject })),
 	);
 	return { screen, answers, reads };
 }
