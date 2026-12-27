@@ -7,7 +7,8 @@ import {
 	type BrowserContext,
 	type Page,
 } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, openRecordTab, visitTable } from './helpers';
+import { cleanupGameAfterEach, expectHeading, expectWaitingOn, openRecordTab, visitTable } from './helpers';
+import { flakyAnswers, relayNext } from './helpers/lost_answer';
 import { E2E } from './baseUrl';
 import { expectRollOpen } from './helpers/roll_open';
 import { playTurnScene } from './helpers/turn_scene';
@@ -574,4 +575,33 @@ test("mar: break and hide land on the preparer's main character and the actor's 
 	await expect(entry(bob).getByRole('button', { name: 'Edit' })).toBeVisible();
 	await expect(entry(alice)).toBeVisible();
 	await expect(entry(alice).getByRole('button', { name: 'Edit' })).toHaveCount(0);
+});
+
+test('take consent: an answer refused because it was given elsewhere moves the heading on', async ({ browser }) => {
+	const t = await openTable(browser, { roll: 'make' });
+	const bob = await t.bob.newPage();
+	await flakyAnswers(bob, '.'); // no live event reaches this page
+	const take = [t.asset("bob's artifact")];
+	await ok(
+		await t.alice.request.post(`/api/plans/${t.planID}/request-take-consent`, {
+			data: { result: 'make', choices: ['take_asset', 'leverage_target'], take_asset_ids: take },
+		}),
+		'request-take-consent',
+	);
+	await visitTable(bob, t.gameID);
+	const agree = bob.getByRole('button', { name: 'Agree', exact: true });
+	await expect(agree).toBeEnabled();
+
+	await ok(
+		await t.bob.request.post(`/api/plans/${t.planID}/respond-take-consent`, {
+			data: { agree: false, asset_ids: take },
+		}),
+		'respond-take-consent',
+	);
+	await relayNext(bob, /respond-take-consent/);
+	await agree.click();
+
+	await expectWaitingOn(bob, ['alice'], 'bob');
+	await expect(bob.getByText('Consent needed')).toHaveCount(0);
+	await expect(bob.getByRole('alert')).toHaveCount(0); // the reason was about a request the table is past
 });

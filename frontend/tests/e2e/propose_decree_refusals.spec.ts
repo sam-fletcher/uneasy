@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, visitTable } from './helpers';
+import { cleanupGameAfterEach, expectHeading, expectWaitingOn, visitTable } from './helpers';
+import { holdReads } from './helpers/sockets';
 import {
 	actOK,
 	closeContextsAfterEach,
@@ -10,9 +11,9 @@ import {
 	spareAsset,
 } from './helpers/propose_decree';
 
-// What a decree's page does when the server says no. A refusal (a 4xx) may be news the page missed, so it
-// reads the plan again; its line stays while the step it was about is in front, and goes when that step does.
-// A server failure keeps the form and the text and reads nothing.
+// What a decree's page does when the server says no, or fails. Either may be news the page missed, so it
+// loads the table: the heading, the player row's marks and the form move on together. A refusal's line stays
+// while the step it was about is in front, and goes when that step does; what the player typed or picked stays.
 
 const track = cleanupGameAfterEach();
 closeContextsAfterEach();
@@ -75,9 +76,10 @@ const answerNext = (page: Page, route: string, status: number, error: string) =>
 		[`/${route}`, status, error] as const,
 	);
 
-const isPlansRead = (url: string) => /\/api\/tables\/\d+\/plans$/.test(url);
+const TABLE_STATE = /\/api\/tables\/\d+\/state$/;
+const isTableRead = (url: string) => TABLE_STATE.test(url);
 
-test('a refusal rereads the plan: a page that missed the move goes to the step it is now at', async ({ browser }) => {
+test('a refusal loads the table: a page that missed the move goes to the step it is now at', async ({ browser }) => {
 	const { g, planID, carol, words, submit } = await carolAmending(browser, { deaf: true });
 	await words.fill('No private armies, anywhere.');
 	// carol takes her turn on another device, and this page hears nothing of it.
@@ -88,37 +90,43 @@ test('a refusal rereads the plan: a page that missed the move goes to the step i
 	await answerNext(carol, 'amend-decree', 409, NOT_YET);
 	await submit.click();
 
-	// bob's turn now: her form is gone, and the refusal's line went with the step it was about. (The page holds
-	// a read of the plans for the row state it never hears, up to lib/handOff's 3s.)
-	// The form first: the button reads "…" while its request is out, so its name is gone at once.
-	await expect(words).toHaveCount(0, { timeout: 10_000 });
-	await expect(submit).toHaveCount(0);
+	// bob's turn now: the heading and the player row say so, her screen is a copy of his with its button greyed,
+	// and the refusal's line went with the step it was about.
+	await expectWaitingOn(carol, ['bob'], 'carol');
+	await expectHeading(carol, 'Waiting on bob. Amend the law');
+	await expect(submit).toBeDisabled();
 	await expect(carol.getByText(NOT_YET)).toHaveCount(0);
 });
 
-test('a refusal keeps its line and the typed text while the step is in front; a failure rereads nothing', async ({
+test('a refusal or a failure keeps the line, the words, the focus and the place while the step is in front', async ({
 	browser,
 }) => {
 	const { carol, words, submit } = await carolAmending(browser);
+	const table = await holdReads(carol, TABLE_STATE);
 	await words.fill('No private armies, anywhere.');
 
-	await answerNext(carol, 'amend-decree', 409, NOT_YET);
-	const reread = carol.waitForResponse((r) => isPlansRead(r.url()));
-	await submit.click();
-	await reread;
-	await expect(carol.getByText(NOT_YET)).toBeVisible();
-	await expect(words).toHaveValue('No private armies, anywhere.');
+	for (const [status, error] of [
+		[409, NOT_YET],
+		[500, 'could not save amendment'],
+	] as const) {
+		await answerNext(carol, 'amend-decree', status, error);
+		table.arm(true);
+		await submit.click();
+		await expect(carol.getByText(error)).toBeVisible();
+		await expect.poll(() => table.held()).toBe(1);
+		// The load is out: no second tap for this move. (A busy button reads "…", so it is found by its place.)
+		await expect(carol.locator('.action-btn.primary:not(.send)')).toBeDisabled();
+		await words.focus();
+		const before = await words.boundingBox();
 
-	let reads = 0;
-	carol.on('request', (r) => {
-		if (isPlansRead(r.url())) reads++;
-	});
-	await answerNext(carol, 'amend-decree', 500, 'could not save amendment');
-	await submit.click();
-	await expect(carol.getByText('could not save amendment')).toBeVisible();
-	await expect(carol.getByText(NOT_YET)).toHaveCount(0);
-	await expect(words).toHaveValue('No private armies, anywhere.');
-	expect(reads, 'a server failure reads nothing again').toBe(0);
+		table.arm(false);
+		table.release();
+		await expect(submit).toBeEnabled();
+		await expect(carol.getByText(error)).toBeVisible();
+		await expect(words).toHaveValue('No private armies, anywhere.');
+		await expect(words).toBeFocused();
+		expect(await words.boundingBox()).toEqual(before);
+	}
 });
 
 test('a refusal’s line goes when the amender changes', async ({ browser }) => {
@@ -156,9 +164,10 @@ test('a picked asset stays while the decision is still owed, through a refusal a
 	await expect(picked).toHaveCount(1);
 
 	await answerNext(bob, 'join-council', 409, 'not just yet');
-	const reread = bob.waitForResponse((r) => isPlansRead(r.url()));
+	const reread = bob.waitForResponse((r) => isTableRead(r.url()));
 	await join.click();
 	await reread;
+	await expect(join).toBeEnabled(); // busy until the load is on the page
 	await expect(bob.getByText('not just yet')).toBeVisible();
 	await expect(picked).toHaveCount(1);
 	await expect(join).toBeEnabled();
@@ -185,9 +194,10 @@ test('the addendum’s chosen connector and words stay through a refusal', async
 	await words.fill('the city watch keeps its pikes.');
 
 	await answerNext(bob, 'set-addendum', 409, 'not just yet');
-	const reread = bob.waitForResponse((r) => isPlansRead(r.url()));
+	const reread = bob.waitForResponse((r) => isTableRead(r.url()));
 	await bob.getByRole('button', { name: 'Place addendum' }).click();
 	await reread;
+	await expect(bob.getByRole('button', { name: 'Place addendum' })).toBeEnabled();
 	await expect(bob.getByText('not just yet')).toBeVisible();
 	await expect(but).toHaveAttribute('aria-pressed', 'true');
 	await expect(words).toHaveValue('the city watch keeps its pikes.');

@@ -7,20 +7,20 @@
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';
 	import { withdrawPeace } from '#lib/api/index.js';
-	import { isRefusal } from '#lib/plans/stepError.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 
 	let {
 		planID,
 		proposalID,
 		onChanged,
-		onRefused,
+		rereadWar,
 		setError,
 	}: {
 		planID: number;
 		proposalID: number;
 		onChanged: () => Promise<void> | void;
-		/** The server turned the withdrawal down: read the war again. */
-		onRefused: () => void;
+		/** Reads the war and the assets again, after a move refused for what was sent (a 400). */
+		rereadWar: () => void;
 		setError: (msg: string) => void;
 	} = $props();
 
@@ -36,7 +36,7 @@
 			await onChanged();
 		} catch (e) {
 			report(e instanceof Error ? e.message : 'Could not withdraw.');
-			if (isRefusal(e)) onRefused();
+			await afterFailedMove(e, rereadWar);
 		} finally {
 			busy = false;
 		}

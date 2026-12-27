@@ -44,7 +44,7 @@
 		begun,
 		settledInPlay = false,
 		onChanged,
-		onRefused,
+		rereadWar,
 		setError,
 	}: {
 		war: WarStateResponse;
@@ -60,8 +60,8 @@
 		 *  is there, and the sheet's pointer line says so. */
 		settledInPlay?: boolean;
 		onChanged: () => Promise<void> | void;
-		/** The server turned a join down: read the war and the assets again. */
-		onRefused: () => void;
+		/** Reads the war and the assets again, after a move refused for what was sent (a 400). */
+		rereadWar: () => void;
 		setError: (msg: string) => void;
 	} = $props();
 
@@ -116,7 +116,7 @@
 	</div>
 
 	{#if showChoices}
-		<WarJoin {war} {plan} {players} {assets} {currentPlayerID} {begun} {onChanged} {onRefused} {setError} />
+		<WarJoin {war} {plan} {players} {assets} {currentPlayerID} {begun} {onChanged} {rereadWar} {setError} />
 	{/if}
 
 	<!-- A war rolls nothing, so there is no make or mar to preview: what it can bring is

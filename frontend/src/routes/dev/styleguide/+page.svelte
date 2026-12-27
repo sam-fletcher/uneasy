@@ -1541,7 +1541,7 @@
 					amParticipant={false}
 					begun
 					onChanged={() => {}}
-					onRefused={() => {}}
+					rereadWar={() => {}}
 					setError={() => {}}
 				/>
 			</div>
@@ -1556,7 +1556,7 @@
 					amParticipant={false}
 					begun
 					onChanged={() => {}}
-					onRefused={() => {}}
+					rereadWar={() => {}}
 					setError={() => {}}
 				/>
 			</div>
@@ -1579,7 +1579,7 @@
 		amParticipant={false}
 		begun
 		onChanged={() => {}}
-		onRefused={() => {}}
+		rereadWar={() => {}}
 		setError={() => {}}
 	/>
 </WarSheet>

@@ -83,6 +83,9 @@ export async function flakyAnswers(page: Page, blind: string) {
 	}, blind);
 }
 
+/** From now on the page hears no live event: its socket stays up and brings nothing. */
+export const goDeaf = (page: Page) => page.evaluate(() => void ((window as unknown as Switches).__block = '.'));
+
 /** Loses the answer of the next POST to `pattern`; with `hold`, it stays out (the player is waiting, and can
  *  keep typing) until `releaseLost`. */
 export const loseNext = (page: Page, pattern: RegExp, hold = false) =>

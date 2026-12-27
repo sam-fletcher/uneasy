@@ -13,7 +13,7 @@
 	import { assetsWithIntactMarginalia, ownerUnleveragedAssets, playerName } from '../shared';
 	import { useReader } from '#lib/screenPlayerContext.js';
 	import { useSavedText } from '#lib/savedText.svelte.js';
-	import { isRefusal } from '#lib/plans/stepError.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { draftIsOnTheTable } from '#lib/warText.js';
 
 	let {
@@ -25,7 +25,7 @@
 		amFullParticipant,
 		settledInPlay = false,
 		onChanged,
-		onRefused,
+		rereadWar,
 		setError,
 	}: {
 		war: WarStateResponse;
@@ -38,8 +38,8 @@
 		 *  still to pay and the payer's form there. */
 		settledInPlay?: boolean;
 		onChanged: () => Promise<void> | void;
-		/** The server turned a payment or a proposal down: read the war and the assets again. */
-		onRefused: () => void;
+		/** Reads the war and the assets again, after a move refused for what was sent (a 400). */
+		rereadWar: () => void;
 		setError: (msg: string) => void;
 	} = $props();
 
@@ -105,7 +105,7 @@
 			await onChanged();
 		} catch (e) {
 			setError(e instanceof Error ? e.message : 'Could not pay cost.');
-			if (isRefusal(e)) onRefused();
+			await afterFailedMove(e, rereadWar);
 			throw e;
 		}
 	}

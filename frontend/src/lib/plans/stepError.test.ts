@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/api/index.js';
-import { isRefusal, noError, shownError, writeError } from './stepError';
+import { TABLE_BEHIND_EVENT } from '#lib/api/tableBehind.js';
+import { HAND_OFF_MAX_MS } from '#lib/handOff.js';
+import { TABLE_RESYNCED } from '#lib/ws.js';
+import { afterFailedMove, isRefusal, noError, shownError, writeError } from './stepError';
 
 // `d1` and `d2` are two newcomers' arrival forms; 'sent' is the line cleared as the move goes.
 const sent = writeError(noError, '', 'd1');
@@ -33,5 +36,47 @@ describe('isRefusal', () => {
 		expect(isRefusal(new ApiError('already', 409))).toBe(true);
 		expect(isRefusal(new ApiError('broke', 500))).toBe(false);
 		expect(isRefusal(new TypeError('offline'))).toBe(false);
+	});
+});
+
+describe('afterFailedMove', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	/** Sends a failed move to it, and reports what it did and whether it is done. */
+	async function failed(err: unknown) {
+		vi.useFakeTimers();
+		const page = new EventTarget();
+		vi.stubGlobal('window', page);
+		const did = { asked: 0, lists: 0, done: false };
+		page.addEventListener(TABLE_BEHIND_EVENT, () => did.asked++);
+		void afterFailedMove(err, () => did.lists++).then(() => (did.done = true));
+		await vi.advanceTimersByTimeAsync(0);
+		return { did, page };
+	}
+
+	it('loads the table when the page may be behind, and is done only when it is on the page', async () => {
+		for (const err of [new ApiError('already', 409), new ApiError('broke', 500), new TypeError('offline')]) {
+			const { did, page } = await failed(err);
+			expect(did).toEqual({ asked: 1, lists: 0, done: false });
+			page.dispatchEvent(new Event(`uneasy:${TABLE_RESYNCED}`));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(did.done).toBe(true);
+		}
+	});
+
+	it('stops waiting for a load that never comes', async () => {
+		const { did } = await failed(new ApiError('already', 409));
+		await vi.advanceTimersByTimeAsync(HAND_OFF_MAX_MS - 1);
+		expect(did.done).toBe(false);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(did.done).toBe(true);
+	});
+
+	it('reads only the lists after a refusal of what was sent', async () => {
+		const { did } = await failed(new ApiError('say something', 400));
+		expect(did).toEqual({ asked: 0, lists: 1, done: true });
 	});
 });

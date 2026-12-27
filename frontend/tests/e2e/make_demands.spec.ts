@@ -1,5 +1,15 @@
 import { test, expect, expectFailedRequest, type Page } from './fixtures';
-import { expectHeading, expectWaitingOn, openPane, openRecordTab, stepHeading, waitingOnNames } from './helpers';
+import {
+	expectHeading,
+	expectWaitingOn,
+	openPane,
+	openRecordTab,
+	stepHeading,
+	visitTable,
+	waitingOnNames,
+} from './helpers';
+import { E2E } from './baseUrl';
+import { answerNext, flakyAnswers, relayNext } from './helpers/lost_answer';
 import * as H from './helpers/make_demands';
 
 // Regression specs for what the 12-plan UX audit and the Make Demands audit
@@ -151,7 +161,7 @@ test('a double tap on the narration posts it once and opens one roll', async () 
 	expect(((await H.postsText(f)).match(/Twice-tapped words/g) ?? []).length).toBe(1);
 });
 
-test('a pick refused on a page that missed the last one reads the draft again and keeps the reason until the next turn', async ({
+test('a pick refused on a page that missed the last one reads the draft again, and its reason goes with the pick it was about', async ({
 	browser,
 }) => {
 	const f = await H.seedMD({ target: 'seek_answers' });
@@ -173,16 +183,14 @@ test('a pick refused on a page that missed the last one reads the draft again an
 	expectFailedRequest({ status: 409, path: /\/api\/plans\/\d+\/draft-choice$/ });
 	await pick.click();
 
+	// The load shows the pick already taken: the other player's turn, with nothing said about this one.
 	const why = page.getByRole('alert').filter({ hasText: 'it is not your turn to pick' });
-	await expect(why).toBeVisible();
 	await expect(page.getByText('1 of 4 picked.')).toBeVisible();
-
-	// Awake, it draws the other player's turn, with the reason still up.
+	await expect(why).toHaveCount(0);
 	await socket.wake();
 	await expect(card(page, 'Keep assets')).toBeDisabled();
-	await expect(why).toBeVisible();
 
-	// The other player picks: the turn is this one's again, and the old refusal goes.
+	// The other player picks: the turn is this one's again, and the old refusal does not come back.
 	await H.call(f.api[second], 'post', `/api/plans/${f.demandID}/draft-choice`, { option: 'control_leverage' });
 	await expect(page.getByText('2 of 4 picked.')).toBeVisible();
 	await expect(why).toHaveCount(0);
@@ -1122,4 +1130,43 @@ test('keep or change target: a re-aimed liaison seats the new partner in its sce
 		await speakingAs(carol).click();
 		await expect(options(carol).filter({ hasText: mainOf(f.ids.carol) })).toHaveCount(0);
 	}
+});
+
+test('draft: a pick refused on a page that missed the draft’s turn moves the heading on with the cards', async ({
+	browser,
+}) => {
+	const f = await H.seedMD({ target: 'seek_answers' });
+	await H.prepareDemand(f);
+	await H.reachRow(f);
+	await H.rollDemand(f, 'make');
+	const who = await H.firstPicker(f);
+	const other = who === 'alice' ? 'bob' : 'alice';
+	const context = await browser.newContext({ baseURL: E2E, viewport: { width: 375, height: 812 } });
+	await context.request.post(`/api/dev/login?username=${who}`);
+	const page = await context.newPage();
+	await flakyAnswers(page, '.'); // no live message reaches this page
+	await visitTable(page, f.gameID);
+	await card(page, OPTION_LABEL.control_leverage).click();
+	const pick = page.getByRole('button', { name: 'Pick option' });
+	await expect(pick).toBeEnabled();
+
+	// Refused while the turn is still this page's: the card it chose and the reason come through the load.
+	await answerNext(page, /draft-choice/, 409, 'not just yet');
+	const loaded = page.waitForResponse(/\/api\/tables\/\d+\/state$/);
+	await pick.click();
+	await loaded;
+	await expect(pick).toBeEnabled(); // busy until the load is on the page
+	await expect(page.getByRole('alert').filter({ hasText: 'not just yet' })).toBeVisible();
+	await expect(card(page, OPTION_LABEL.control_leverage)).toHaveAttribute('aria-pressed', 'true');
+
+	// The turn is taken on another device; the tap here is one too late.
+	await H.call(f.api[who], 'post', `/api/plans/${f.demandID}/draft-choice`, { option: 'perform_steps' });
+	await relayNext(page, /draft-choice/);
+	await pick.click();
+
+	await expectWaitingOn(page, [other], who);
+	await expectHeading(page, `Waiting on ${other}. Draft pick`);
+	await expect(pick).toBeDisabled(); // the other player's screen, as a copy
+	await expect(page.getByRole('alert')).toHaveCount(0); // the reason was about a pick the table is past
+	await context.close();
 });

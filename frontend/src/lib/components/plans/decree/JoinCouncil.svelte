@@ -10,7 +10,7 @@
 	import { readsAsYou } from '#lib/plans/copyContext.js';
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
-	import { isRefusal } from '#lib/plans/stepError.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 
 	let {
 		ctx,
@@ -53,7 +53,7 @@
 			onPlansChanged();
 		} catch (e) {
 			report(e instanceof Error ? e.message : 'Could not join council.');
-			if (isRefusal(e)) onPlansChanged();
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			joinBusy = false;
 		}
@@ -70,7 +70,7 @@
 			onPlansChanged();
 		} catch (e) {
 			report(e instanceof Error ? e.message : 'Could not decline.');
-			if (isRefusal(e)) onPlansChanged();
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			joinBusy = false;
 		}

@@ -13,7 +13,7 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
-	import { isRefusal } from '#lib/plans/stepError.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { sendingAll, useSavedPlanText } from '#lib/savedText.svelte.js';
 
 	let {
@@ -63,7 +63,7 @@
 			onPlansChanged();
 		} catch (e) {
 			report(e instanceof Error ? e.message : 'Could not enact the law.');
-			if (isRefusal(e)) onPlansChanged();
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			enactBusy = false;
 		}

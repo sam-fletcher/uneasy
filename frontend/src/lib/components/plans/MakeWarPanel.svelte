@@ -156,9 +156,11 @@
 		}
 	}
 
-	// The server turned a move down: the war, or what the move would have spent or taken, moved on
-	// without this page. A refusal sends nothing, so read both again. The assets come with the plans.
-	function rereadAfterRefusal() {
+	// A move refused for what was sent (a 400: a join that no longer pays each opponent) may mean the war,
+	// or what the move would have spent, moved on without this page: read both again. The assets come with
+	// the plans. A move that left the page behind loads the whole table instead (#lib/plans/stepError),
+	// and that load reads the war too (TABLE_RESYNCED, below).
+	function rereadWar() {
 		void refreshWar(); // catches its own errors
 		ctx.onPlansChanged();
 	}
@@ -351,7 +353,7 @@
 					{amFullParticipant}
 					waitsOnOlder={war?.waits_on_older_war ?? false}
 					onChanged={refreshWar}
-					onRefused={rereadAfterRefusal}
+					{rereadWar}
 					setError={reportFor(copyOfKey, proposal.id)}
 				/>
 			{/if}
@@ -367,7 +369,7 @@
 					{players}
 					{assets}
 					onChanged={refreshWar}
-					onRefused={rereadAfterRefusal}
+					{rereadWar}
 					setError={reportFor(copyOfKey)}
 				/>
 			{/if}
@@ -382,7 +384,7 @@
 					{amFullParticipant}
 					settledInPlay={pointToPlay}
 					onChanged={refreshWar}
-					onRefused={rereadAfterRefusal}
+					{rereadWar}
 					setError={reportFor(copyOfKey)}
 				/>
 
@@ -396,7 +398,7 @@
 					begun={plan.row_number != null}
 					settledInPlay={pointToPlay}
 					onChanged={refreshWar}
-					onRefused={rereadAfterRefusal}
+					{rereadWar}
 					setError={reportFor(copyOfKey)}
 				/>
 			{/if}
@@ -422,7 +424,7 @@
 						currentPlayerID={viewerID}
 						begun={plan.row_number != null}
 						onChanged={refreshWar}
-						onRefused={rereadAfterRefusal}
+						{rereadWar}
 						setError={setOwnError}
 					/>
 				</AsPlayer>
@@ -438,7 +440,7 @@
 					planID={plan.id}
 					proposalID={proposal.id}
 					onChanged={refreshWar}
-					onRefused={rereadAfterRefusal}
+					{rereadWar}
 					setError={reportOwnFor(proposal.id)}
 				/>
 				{#if ownError}<ErrorText message={ownError} variant="panel" />{/if}

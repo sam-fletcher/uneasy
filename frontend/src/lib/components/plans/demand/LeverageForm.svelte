@@ -14,7 +14,7 @@
   the roll open.
 -->
 <script lang="ts">
-	import { isRefusal } from '#lib/plans/stepError.js';
+	import { afterFailedMove, isRefusal } from '#lib/plans/stepError.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { demandLeverage, type Plan, type Player, type Asset } from '#lib/api/index.js';
@@ -38,7 +38,7 @@
 		/** The picks, held by the overlay: the form shows only while this plan's roll is open, so
 		 *  a roll that blinks out of context (a socket reconnect) must not take them with it. */
 		selectedLeverageIDs?: number[];
-		/** Reads the plans and assets again, for a page a refusal shows to be out of date. */
+		/** Reads the plans and assets again, after a move refused for what was sent (a 400). */
 		onPlansChanged: () => void;
 	} = $props();
 
@@ -67,10 +67,8 @@
 			selectedLeverageIDs = [];
 		} catch (e) {
 			leverageError = e instanceof Error ? e.message : 'Could not leverage assets.';
-			if (isRefusal(e)) {
-				refusedPicks = sent;
-				onPlansChanged();
-			}
+			if (isRefusal(e)) refusedPicks = sent;
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			leverageBusy = false;
 		}

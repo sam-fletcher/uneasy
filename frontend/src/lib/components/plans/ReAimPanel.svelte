@@ -138,7 +138,7 @@
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not re-aim the plan.';
 			// Turned down: the pick is gone, or the plan is no longer paused. The offers are this panel's own.
-			// The table page loads itself after most refusals (#lib/api/casting), but not after a 400, which
+			// The table page loads itself after most refusals (#lib/api/tableBehind), but not after a 400, which
 			// this route answers for a pick that is no longer offered (reaimBadPickMsg): the lists the offers
 			// are drawn from may be stale.
 			if (isRefusal(e)) void offers.refresh();

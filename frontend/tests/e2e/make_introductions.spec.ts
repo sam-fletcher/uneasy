@@ -12,6 +12,7 @@ import {
 import { expectRollOpen } from './helpers/roll_open';
 import { E2E } from './baseUrl';
 import { playTurnScene } from './helpers/turn_scene';
+import { flakyAnswers, goDeaf, relayNext } from './helpers/lost_answer';
 
 // Regression specs for what the 12-plan UX audit fixed in Make Introductions:
 //
@@ -434,6 +435,7 @@ test('arrival: a refusal rereads the plan, and its line goes only if the step mo
 
 	// Refused with nothing changed: the reread finds the same newcomer, and the line stays.
 	await tapRefused(alice, f, arrive, '/introductions-arrival', 'not just now');
+	await expect(arrive).toBeEnabled(); // busy until the table is read
 	await expect(alice.getByText('not just now')).toBeVisible();
 	await expect(alice.locator('.acf-fixed-name')).toHaveText('Lady Ashby');
 
@@ -506,8 +508,10 @@ test('mar: a marginalia refused because another tab wrote it moves the page on',
 	await boxes.first().fill('A cousin with debts.');
 	await expect(boxes.nth(1)).toHaveValue(''); // each newcomer has their own words
 
-	// Refused with nothing changed: what was written stays.
+	// Refused with nothing changed: what was written stays, and so does the line.
 	await tapRefused(bob, f, writes.first(), '/introductions-marginalia', 'not just now');
+	await expect(writes.first()).toBeEnabled(); // busy until the table is read
+	await expect(bob.getByText('not just now')).toBeVisible();
 	await expect(boxes.first()).toHaveValue('A cousin with debts.');
 
 	deafen();
@@ -854,4 +858,44 @@ test('mar: a bystander sees the fates hand over to the writing live, without a r
 	await pages.alice.getByRole('button', { name: 'bob', exact: true }).click();
 	await pages.alice.getByRole('button', { name: 'Resolve peer' }).click();
 	await expect(pages.carol.getByText('Waiting on bob. Describe a newcomer')).toBeVisible({ timeout: 10_000 });
+});
+
+test('mar: a marginalia refused after the last one owed was written elsewhere moves the heading on', async ({
+	browser,
+}) => {
+	const f = await setup(2);
+	const c = await browser.newContext({ baseURL: E2E, viewport: { width: 375, height: 812 } });
+	opened.push(closer(c));
+	await c.request.post('/api/dev/login?username=bob');
+	const bob = await c.newPage();
+	await flakyAnswers(bob, '(?!)'); // heard until deafened
+	await visitTable(bob, f.gameID);
+	await api(f.ctx.alice, 'post', `/api/plans/${f.planID}/finalize-peers`, { names: ['Lady Ashby', 'Sir Oswin'] });
+	await forceRoll(f, 'mar');
+	const [first, second] = await draftsOf(f);
+	for (const [draft, outcome, target] of [
+		[first, 'other_retinue', f.ids.bob],
+		[second, 'broken_arrival', f.ids.carol],
+	] as const) {
+		await api(f.ctx.alice, 'post', `/api/plans/${f.planID}/introductions-mar`, {
+			draft_id: draft.id,
+			outcome,
+			target_player_id: target,
+		});
+	}
+	const write = bob.getByRole('button', { name: 'Write marginalia' });
+	await expect(write).toBeVisible({ timeout: 10_000 });
+	await bob.locator('.acf textarea').first().fill('A cousin with debts.');
+
+	// bob writes his on another device; this page misses it, and its tap is one too late.
+	await goDeaf(bob);
+	await api(f.ctx.bob, 'post', `/api/plans/${f.planID}/introductions-marginalia`, {
+		draft_id: first.id,
+		text: 'Written in another tab.',
+	});
+	await relayNext(bob, /introductions-marginalia/);
+	await write.click();
+
+	await expectWaitingOn(bob, ['carol'], 'bob');
+	await expect(bob.locator('.acf textarea')).toHaveValue(''); // carol's form, as a copy
 });

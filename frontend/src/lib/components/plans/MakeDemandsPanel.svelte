@@ -47,15 +47,22 @@
 	const rollOutcome = $derived(ctx.rollOutcome);
 
 	const narrating = $derived(plan != null && demandNarrationOpen(plan, ownRoll(plan, ctx.activeRoll)));
-	// The error line ResolvingCard draws. The cast form's is filed apart from the later steps', so it goes
-	// with the form, however late the answer (#lib/plans/stepLine).
-	const line = new StepLine(() => `${plan?.id}:${narrating ? 'cast' : 'later'}`);
+	const scene = $derived(plan && mode !== 'prep' ? demandScene(ctx, plan) : null);
+
+	// The error line ResolvingCard draws, filed under the step it was sent from, so it goes when the table
+	// moves on, however late the answer or the news (#lib/plans/stepLine). Each pick of the draft is a step.
+	const openStep = () => {
+		if (narrating) return 'cast';
+		if (rollOutcome === 'make') return `draft:${scene?.draftChoices.length}`;
+		if (rollOutcome === 'mar') return scene?.counterPlaced ? 'complete' : 'counter';
+		return 'roll';
+	};
+	const line = new StepLine(() => `${plan?.id}:${openStep()}`);
 </script>
 
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
-{:else if plan}
-	{@const scene = demandScene(ctx, plan)}
+{:else if plan && scene}
 	{@const targetPlan = scene.targetPlan}
 
 	<ResolvingCard {plan} {players} error={line.text}>

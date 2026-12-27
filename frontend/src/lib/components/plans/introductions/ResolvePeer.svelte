@@ -21,7 +21,7 @@
 	import { MI_MAR_OPTIONS, type IntroductionsScene } from './shared';
 	import { sendingAll, useSavedPlanText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
-	import { isRefusal } from '#lib/plans/stepError.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 
 	let {
 		ctx,
@@ -125,7 +125,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not resolve peer.';
-			if (isRefusal(e)) onPlansChanged();
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			marBusy = false;
 		}

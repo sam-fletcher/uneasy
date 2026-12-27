@@ -4,7 +4,7 @@
   (see `counterTargetablePlans` in demand/shared.ts for which). Everyone else waits.
 -->
 <script lang="ts">
-	import { isRefusal } from '#lib/plans/stepError.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import OptionCard from '#lib/components/shared/OptionCard.svelte';
 	import { counterDemand, type Plan } from '#lib/api/index.js';
@@ -52,8 +52,8 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not place counter-demand.';
-			// A refusal can mean this page missed a change to the record, so read it again.
-			if (isRefusal(e)) onPlansChanged();
+			// A refusal can mean this page missed a change to the record.
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			counterBusy = false;
 		}
