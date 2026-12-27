@@ -1,35 +1,39 @@
 ---
-title: "Read the e2e absence checks that were not read for the page-has-drawn shape"
+title: "Read the e2e absence checks added since mid-December"
 order: 337
 ---
 
-The PR that added `visitTable` (`frontend/tests/e2e/helpers.ts`) read the
-absence checks that guard hidden information, plus the ones the scan below
-flagged on a player's page. The rest were not read one by one. `visitTable` and
-`reloadTable` already cover the "page never drew" shape for every table a spec
-opens (and a lint rule keeps a new spec from using a plain `goto`). What is left is the other shape: an absence check on page B, straight
-after the spec waited for something on page A, or right after an action, where
-nothing shows page B has caught up (or ever showed the thing that should now be
-gone).
+An absence check can pass for nothing: page B has not caught up, the thing was
+never shown there, or the locator cannot match it.
+[docs/development/e2e-tests.md](../../development/e2e-tests.md), "Waiting in a
+spec", says how to write one that can fail.
+
+**Read:** every check in the specs that existed, and had not yet been read,
+when this item was filed. **Not read:** checks added after 2026-12-15 (commit
+`909c82b46`) to other specs, except `chat_jump_lands`, read on 2026-12-17. The
+numbers are added lines that match the count below.
+
+- **First, the ones about votes, picks, rolls and hands:** `war_refusals` 14,
+  `demand_hand` 10, `roll_lost_answers` 9, `shake_up_stale` 7,
+  `shake_up_pick` 5, `propose_decree_refusals` 5, `roll_retry` 2,
+  `propose_decree_lost_answer` 2, `roll_open_gap` 1.
+- **Then:** `repeat_tap` 9, `record_edit` 7, `make_introductions` 6,
+  `ended_game` 5, `step_handoff` 4, `chat_holes` 3, `draft_reconnect` 3,
+  `spread_propaganda` 3, `centred_buttons` 2, `clandestinely_liaise` 2,
+  `player_row` 2, `delay_reveal_follow_turn` 1, `exchange_courtiers` 1,
+  `leverage_die_names` 1, `page_reload_failed` 1, `public_record` 1,
+  `roll_footer` 1, `spread_rumors` 1.
+- **The Profile's specs:** `profile_reminders` 29, `profile_errors` 14,
+  `profile_notifications_off` 12, `profile_tables` 10, `profile_install` 8,
+  `profile_push_state` 8.
 
 **Count.** `git grep -n -E 'toHaveCount\(0\)|not\.toBeVisible\(|toBeHidden\(|not\.toContainText\(|not\.toHaveText\(|not\.toBeAttached\(' -- frontend/tests/e2e`
-finds 753 lines in 75 files (2026-12-24; it was 620 in 62 at the first tally, so the pile grows faster than it is read).
+finds 908 lines in 92 files (2026-12-27).
 
-**Not read** (everything not named in the PR's tally): `chat`, `retinue_pieces`,
-`asset_peek`, `table_shell`, `host_festivity`, `chronicle_histories`, `scenes`,
-`plan_rows`, `help_marks`, `finished_lines`, `rankings_sheet`, `tones_*`,
-`seen_across_devices`, `lost_connection`, `connection_notice`, `prologue_copy`,
-`seek_answers`, `claim_sheet_words` (two checks, lines 45 and 65), `shake_up_title`, `shake_up_reconnect`, `views_reconnect` (landed on `main` after the tally), the rest of `propose_decree` (its carol check was fixed in the
-PR) and the rest of `make_war`, `make_demands`, `propose_duel` and `shake_up`
-outside the lines the PR names.
-
-**What to look for in each.** One of these, and fix only those:
-- page B is asserted absent but the last positive wait in the test was on page A;
-- the thing was never shown on that page before, so "gone" proves nothing (a transition check needs the thing present first);
-- the check looks for something narrower than the claim in its comment (the parting spec's `toHaveCount(0)` on a section that is always there).
-
-**How to wait.** The page's own step heading or who-line changing is the best
-signal (`stepHeading(page)`, `expectWaitingOn`); `serverHasCaughtUp` with
-`watchFrames` when nothing on screen changes. A hidden-information check that
-turns out to fail is a possible leak: take it to the coordinator before
-touching the assertion.
+**Fix only these:** page B is asserted absent but the last positive wait was on
+page A; the thing was never shown on that page, so "gone" proves nothing; the
+check looks for something narrower than its claim, or for something that cannot
+match. The page's own heading or who-line changing is the best thing to wait on
+(`stepHeading`, `expectWaitingOn`); `serverHasCaughtUp` with `watchFrames` when
+nothing on screen changes. A hidden-information check that turns out to fail is
+a possible leak: take it to the coordinator before touching the assertion.
