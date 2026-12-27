@@ -228,6 +228,37 @@ test("a host's Make that landed with its answer lost is not left picked to be ta
 	await expectNoOfflineLine(alice);
 });
 
+test('a refused line is not brought back when its step comes round again', async ({ browser }) => {
+	const g = await HF.seedHFGame(browser);
+	track(g.gameID);
+	const planID = await HF.startFestivity(g);
+	await HF.optOut(g, 'bob', planID);
+	await HF.optOut(g, 'carol', planID);
+	await HF.optOut(g, 'dave', planID);
+	const alice = await g.ctx.alice.newPage();
+	await flakyAnswers(alice, '(?!)'); // hears everything
+	await visitTable(alice, g.gameID);
+	const end = alice.getByRole('button', { name: 'End the event' });
+	await answerNext(alice, /end-event/, 409, 'that was refused');
+	await end.click();
+	await expect(alice.getByText('that was refused')).toBeVisible();
+
+	// A challenge takes the End button away, and declining it brings the button back.
+	const challenge = await HF.act(g, 'alice', planID, 'host-choice', {
+		choice: 'challenge_duel',
+		target_player_id: g.ids.bob,
+		duel_type: 'arms',
+		preparation_notes: 'The lawn.',
+	});
+	expect(challenge.ok(), await challenge.text()).toBeTruthy();
+	await expectWaitingOn(alice, ['bob'], 'alice');
+	const declined = await HF.act(g, 'bob', planID, 'respond-challenge', { accept: false });
+	expect(declined.ok(), await declined.text()).toBeTruthy();
+
+	await expect(end).toBeEnabled();
+	await expect(alice.getByText('that was refused')).toHaveCount(0);
+});
+
 test('a delay face that landed with its answer lost is shown as handed in, with no line', async ({ browser }) => {
 	const g = await CL.seedLiaise(browser, 'prepared');
 	track(g.gameID);
