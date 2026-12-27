@@ -3,8 +3,8 @@
  * lines that account for them: what `expectFailedRequest` (fixtures.ts) records.
  *
  * Chrome writes a red "Failed to load resource" line for every 4xx/5xx a page's own
- * fetch gets, and the guard fails a test on it. A spec that fakes a failure declares
- * it first. A declaration is narrower than an entry in allowedConsoleErrors.ts: it
+ * fetch gets, and the guard fails a test on it. A spec that causes a failure (faked, or a
+ * refusal it provokes) declares it first. A declaration is narrower than an entry in allowedConsoleErrors.ts: it
  * covers only Chrome's own line, for one status (or an aborted request) on one path,
  * `times` times within the one test; and a declared failure that never happens
  * fails the test too, so a stale one cannot go on hiding things.

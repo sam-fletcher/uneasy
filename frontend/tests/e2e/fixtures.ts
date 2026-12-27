@@ -17,7 +17,8 @@
  *     no fallback and no boundary line, only a half-working page. Always a
  *     failure; there is no allow-list for it.
  *  3. **A `console.error` nothing accounts for.** Chrome logs one for every
- *     4xx/5xx a page's own fetch gets. A spec that fakes a failure calls
+ *     4xx/5xx a page's own fetch gets. A spec that causes a failure (faked, or
+ *     a refusal it provokes) calls
  *     `expectFailedRequest({ status, path })` just before causing it, which
  *     covers that test's own line and fails the test if the line never comes
  *     (expectedFailures.ts). What a spec cannot declare (a socket that cannot

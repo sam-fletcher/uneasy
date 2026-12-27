@@ -1,4 +1,4 @@
-import { test, expect, type Browser } from './fixtures';
+import { test, expect, expectFailedRequest, type Browser } from './fixtures';
 import { cleanupGameAfterEach, openPane, visitTable, reloadTable } from './helpers';
 import { E2E } from './baseUrl';
 import { claimTile, completePeerSteps, openPrologue as openFreshPrologue } from './helpers/prologue_claim';
@@ -196,6 +196,7 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	await expect(makeName).toHaveValue('Granary of Hale');
 	expect(await examples(), 'the examples are not reshuffled by carol claiming').toEqual(before);
 	await completePeerSteps(sheet);
+	expectFailedRequest({ status: 409, path: /\/api\/tables\/\d+\/prologue\/choose$/ });
 	await page.getByRole('button', { name: /^Claim \(/ }).click();
 	await expect(sheet.getByRole('alert')).toContainText('This tile changed while you were choosing.');
 	// The sheet now shows the table as it is: the make has become ANY. Nothing typed is gone.
@@ -379,6 +380,7 @@ test('a take asks for a note, the claim keeps it, and a card asset keeps room fo
 	await claimOver(2, t.later);
 	await expect(page.locator(`[data-tile-key="hailing_from::${t.later.id}"]`)).toContainText('carol');
 	await completePeerSteps(sheet);
+	expectFailedRequest({ status: 409, path: /\/api\/tables\/\d+\/prologue\/choose$/ });
 	await page.getByRole('button', { name: /^Claim \(/ }).click();
 	await expect(sheet.getByRole('alert')).toContainText('This tile changed while you were choosing.');
 	// The make is now ANY (a plain row); the take is still a take, with its note.
@@ -536,6 +538,7 @@ test('a sheet whose tile was claimed by someone else says so and turns Claim off
 	await expect(tile).toContainText('bob'); // his claim has reached alice's page
 
 	const claim = alice.page.getByRole('button', { name: /^Claim \(/ });
+	expectFailedRequest({ status: 409, path: /\/api\/tables\/\d+\/prologue\/choose$/ });
 	await claim.click();
 	await expect(modal.getByRole('alert')).toContainText('claimed by another player');
 	await expect(claim).toHaveAttribute('aria-disabled', 'true');

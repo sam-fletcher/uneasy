@@ -28,7 +28,7 @@ const HEADLINE: Record<Kind, string[]> = {
 	],
 	'console.error': [
 		'A page logged a console.error during this test that nothing accounts for.',
-		'Fix what logs it. If this spec fakes the failure on purpose, call expectFailedRequest (tests/e2e/fixtures.ts)',
+		'Fix what logs it. If this spec causes the failure on purpose, call expectFailedRequest (tests/e2e/fixtures.ts)',
 		'just before causing it. What a spec cannot declare goes on tests/e2e/allowedConsoleErrors.ts.',
 	],
 	unseen: [

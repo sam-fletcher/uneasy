@@ -1,4 +1,12 @@
-import { test, expect, request as pwRequest, type Browser, type BrowserContext, type Page } from './fixtures';
+import {
+	test,
+	expect,
+	expectFailedRequest,
+	request as pwRequest,
+	type Browser,
+	type BrowserContext,
+	type Page,
+} from './fixtures';
 import { cleanupGameAfterEach, openPane, stepHeading, visitTable } from './helpers';
 import * as sa from './helpers/seek_answers';
 import { E2E } from './baseUrl';
@@ -456,6 +464,7 @@ test('claiming in chat: when two players claim the same peer, the one who loses 
 		expect(won.ok(), `bob's claim: ${await won.text()}`).toBeTruthy();
 		await route.continue();
 	});
+	expectFailedRequest({ status: 409, path: /\/api\/tables\/\d+\/scenes\/\d+\/claim-peer$/ });
 	await option.click();
 
 	await expect(carolChat.locator('.error-text')).toContainText('Someone else just claimed them.', {

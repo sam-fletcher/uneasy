@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, expectFailedRequest } from './fixtures';
 import { cleanupGameAfterEach, openPane, openRecordTab, visitTable } from './helpers';
 import { playShakeUpToEnd, playerContext, seedGame } from './helpers/endgame';
 import { playTurnScene } from './helpers/turn_scene';
@@ -66,6 +66,7 @@ test('the game ends under an open editor: the words stay and Save says why, and 
 		await expect(sheet.getByRole('button', { name: /^Add a marginalia/ })).toHaveCount(0);
 		await expect(sheet).not.toContainText('marginalia. One break');
 		await expect(secret).toHaveValue('Written as the game ended.');
+		expectFailedRequest({ status: 409, path: /\/api\/assets\/\d+\/secrets$/ });
 		await sheet.getByRole('button', { name: 'Save' }).click();
 		await expect(sheet.getByText(REFUSAL)).toBeVisible();
 		await expect(secret).toHaveValue('Written as the game ended.');
@@ -75,6 +76,7 @@ test('the game ends under an open editor: the words stay and Save says why, and 
 
 		await openRecordTab(page, 'Laws');
 		await expect(lawText).toHaveValue('Rewritten as the game ended.');
+		expectFailedRequest({ status: 409, path: /\/api\/laws\/\d+$/ });
 		await lists.getByRole('button', { name: 'Save' }).click();
 		await expect(lists.getByText(REFUSAL)).toBeVisible();
 		await expect(lawText).toHaveValue('Rewritten as the game ended.');

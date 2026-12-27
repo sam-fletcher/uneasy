@@ -1,4 +1,4 @@
-import { test, expect, request as pwRequest, type BrowserContext, type Page } from './fixtures';
+import { test, expect, expectFailedRequest, request as pwRequest, type BrowserContext, type Page } from './fixtures';
 import { E2E } from './baseUrl';
 import {
 	afterTwoFrames,
@@ -1017,10 +1017,13 @@ test('the war band: a war that ends takes an open sheet with it, and a failed re
 	// Bob, who is the one paying, loses the list too.
 	await bob.route(wars, (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' }));
 	const failedList = carol.waitForResponse((r) => /\/wars$/.test(r.url()) && r.status() === 500);
+	const bobsFailed = bob.waitForResponse((r) => /\/wars$/.test(r.url()) && r.status() === 500);
 	const propose = await g.ctx.bob.request.post(`/api/plans/${g.planID}/propose-peace`, { data: { terms: 'A pause.' } });
 	expect(propose.status()).toBe(200);
 	await failedList; // the read the event asked for has failed: look now
+	await bobsFailed; // and bob's own, before his panel is looked at
 	await afterTwoFrames(carol);
+	await afterTwoFrames(bob);
 	await expect(sheet, 'a failed list closed the sheet').toBeVisible();
 	await expect(band(), 'a failed list took the band').toBeVisible();
 	// The war still holds the row, so its panel is in the play area, drawn from the same list.
@@ -1375,8 +1378,13 @@ test('cost of battle: a payment whose answer was lost leaves no error in the nex
 	const form = costForm(bob);
 	await form.getByRole('button', { name: 'alice', exact: true }).click();
 	await tearMarginalia(bob, "bob's holding");
+	expectFailedRequest({ status: 'aborted', path: /\/api\/plans\/\d+\/pay-battle-cost$/ });
+	// The heading moves on by the socket, which can beat the lost answer: wait for the loss itself, or the
+	// test can end before it, and the alert is looked for before it could have been raised.
+	const lost = bob.waitForEvent('requestfailed', (r) => /\/pay-battle-cost$/.test(r.url()));
 	await form.getByRole('button', { name: 'Pay cost' }).click();
 	await expect(stepHeading(bob)).toContainText('alice', { timeout: 10_000 });
+	await lost;
 	await afterTwoFrames(bob);
 	await expect(bob.locator('.plan-panel').getByRole('alert')).toHaveCount(0);
 });
@@ -1397,6 +1405,7 @@ test('cost of battle: an outsider’s refused Join shows beside her move, and no
 		.locator('.card', { hasText: "carol's holding" })
 		.locator('.m-tap')
 		.click();
+	expectFailedRequest({ status: 409, path: /\/api\/plans\/\d+\/join-war$/ });
 	await carol.getByRole('button', { name: 'Join alice’s side' }).click();
 	const refused = carol.getByText('REFUSED BY TEST');
 	await expect(refused).toBeVisible();
@@ -1608,6 +1617,7 @@ test('cost of battle: a failed re-read keeps the war and the pick on screen, and
 		}
 		return route.fallback();
 	});
+	expectFailedRequest({ status: 500, path: /\/api\/plans\/\d+\/war-state$/ });
 	await socket.wake();
 	await expect(stepHeading(carol)).toContainText('alice', { timeout: 15_000 });
 	// The read that failed leaves the war and the pick where they were...
@@ -1629,6 +1639,7 @@ test('cost of battle: an error shown on the payer’s own screen goes when the s
 	const form = costForm(bob);
 	await form.getByRole('button', { name: 'alice', exact: true }).click();
 	await tearMarginalia(bob, "bob's holding");
+	expectFailedRequest({ status: 'aborted', path: /\/api\/plans\/\d+\/pay-battle-cost$/ });
 	await form.getByRole('button', { name: 'Pay cost' }).click();
 	await expect(bob.locator('.plan-panel').getByRole('alert')).toBeVisible();
 
@@ -1814,6 +1825,7 @@ async function watchSurrender(
 		await route.fulfill({ response }).catch(() => {});
 	});
 	const frames = await framesOfWake(alice);
+	if (held?.fail) expectFailedRequest({ status: 500, path: /\/api\/plans\/\d+\/war-state$/ });
 	if (held) await alice.evaluate(() => window.dispatchEvent(new CustomEvent('uneasy:war.battle_cost_paid')));
 	if (wake) socket.sleep();
 	const res = await g.ctx.bob.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {

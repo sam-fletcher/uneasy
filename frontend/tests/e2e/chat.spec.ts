@@ -1,4 +1,4 @@
-import { test, expect, request as pwRequest, type APIRequestContext } from './fixtures';
+import { test, expect, expectFailedRequest, request as pwRequest, type APIRequestContext } from './fixtures';
 import { afterTwoFrames, cleanupGameAfterEach, openPane, visitTable, reloadTable } from './helpers';
 import { E2E } from './baseUrl';
 import { playTurnScene } from './helpers/turn_scene';
@@ -1018,6 +1018,7 @@ test('a failed send restores the text, but never clobbers a draft typed while in
 
 	// Nothing typed since: the failed text comes straight back, ready to retry.
 	await box.fill('doomed message');
+	expectFailedRequest({ status: 500, path: /\/api\/tables\/\d+\/posts$/ });
 	await box.press('Enter');
 	await expect(chat.locator('.error-text')).toContainText('simulated send failure');
 	await expect(box).toHaveValue('doomed message');
@@ -1026,6 +1027,7 @@ test('a failed send restores the text, but never clobbers a draft typed while in
 	// A new draft started during the in-flight window wins; the failed message
 	// is surfaced in the error line rather than pasted over the draft.
 	await box.fill('another doomed message');
+	expectFailedRequest({ status: 500, path: /\/api\/tables\/\d+\/posts$/ });
 	await box.press('Enter');
 	await box.fill('a draft typed while in flight');
 	await expect(chat.locator('.error-text')).toContainText('Unsent message: another doomed message');
@@ -1846,6 +1848,7 @@ test("a failed save keeps the edit field: the row moving on from an older messag
 	// Another tab of alice's posts, and the row moves on: this one is locked.
 	await alice.ctx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'the newer one' } });
 	await advanceTo(alice.ctx.request, tableId, 2);
+	expectFailedRequest({ status: 409, path: /\/api\/tables\/\d+\/posts\/\d+$/ });
 	await editing.getByRole('button', { name: 'Save' }).click();
 	await expect(editing).toContainText('A new row has started, so this message can no longer be changed.');
 	await expect(field).toHaveValue('the older one, changed');
