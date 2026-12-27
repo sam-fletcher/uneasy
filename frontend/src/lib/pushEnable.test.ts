@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /*
- * enablePush over a stand-in browser: which subscription it saves, and what is
- * left behind when the server does not take it. Both the Profile and the lobby
- * turn a device on through it.
+ * enablePush and renewPush ("Try again") over a stand-in browser: which
+ * subscription each saves, and what is left behind when the server does not take
+ * it.
  */
 
 const api = vi.hoisted(() => ({
@@ -57,7 +57,7 @@ function browser({
 	// Another tab replacing the subscription. As in Chromium, `unsubscribe` on an older object takes
 	// whatever is held.
 	const replace = () => void (sub = make());
-	return { subscribed: () => sub !== null, endpoint: () => sub?.endpoint, replace };
+	return { subscribed: () => sub !== null, endpoint: () => sub?.endpoint, replace, pushManager };
 }
 
 // push.ts remembers a subscription it could not undo, so each case loads its own.
@@ -351,6 +351,260 @@ describe('enablePush over a subscription already held', () => {
 		signedIn([]);
 
 		expect(devices.pushDevices.spent(FIRST, null)).toBe(false);
+	});
+});
+
+describe('renewPush, "Try again"', () => {
+	/** As account 7, for the test "t". */
+	const renew = ({ account = 7, late = () => {} } = {}) => push.renewPush('AAAA', account, 't', late);
+	const listed = async (...endpoints: string[]) =>
+		Promise.all(endpoints.map(async (e) => (await push.hashEndpoint(e))!));
+
+	/** Holds `method` back until `release` is called. */
+	function hold(device: ReturnType<typeof browser>, method: 'getSubscription' | 'subscribe') {
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		// Either method, so the pair is typed loosely.
+		const manager = device.pushManager as Record<typeof method, () => Promise<unknown>>;
+		const run = manager[method];
+		const called = vi.fn();
+		manager[method] = async () => {
+			called();
+			await gate;
+			return run();
+		};
+		return { called, release };
+	}
+
+	it('saves a new subscription in place of the old, asking for the test, and forgets the old', async () => {
+		const device = browser({ held: true });
+		const memo = signedIn(await listed(FIRST), { remembered: { 7: [FIRST] } });
+		api.createPushSubscription.mockResolvedValue({ id: 7, test: 'sending', push_devices: await listed(SECOND) });
+
+		const { renewal, reading } = await renew();
+
+		expect(renewal).toBe('sending');
+		expect(api.createPushSubscription.mock.calls).toEqual([[expect.anything(), { old_endpoint: FIRST, test_id: 't' }]]);
+		expect(saved()).toEqual([SECOND]);
+		expect(device.endpoint()).toBe(SECOND);
+		expect(await reads(reading!)).toBe('on');
+		expect(JSON.parse(memo())[7]).toEqual([SECOND]);
+		await push.readPush();
+		expect(api.deletePushSubscription).not.toHaveBeenCalled();
+	});
+
+	it.each(['limited', 'unavailable'] as const)('passes on that the test is %s', async (test) => {
+		browser({ held: true });
+		signedIn(await listed(FIRST));
+		api.createPushSubscription.mockResolvedValue({ test });
+
+		expect((await renew()).renewal).toBe(test);
+	});
+
+	it('subscribes and saves where the browser holds none', async () => {
+		browser();
+		signedIn([]);
+		api.createPushSubscription.mockResolvedValue({});
+
+		await renew();
+
+		expect(api.createPushSubscription.mock.calls).toEqual([[expect.anything(), { test_id: 't' }]]);
+		expect(saved()).toEqual([FIRST]);
+	});
+
+	it.each(['default', 'denied'])('touches nothing where permission is %s', async (permission) => {
+		const device = browser({ held: true });
+		signedIn([]);
+		vi.stubGlobal('Notification', { permission });
+
+		expect((await renew()).renewal).toBe('blocked');
+
+		expect(device.endpoint()).toBe(FIRST);
+		expect(api.getMe).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['the account read fails', () => api.getMe.mockRejectedValue(new Error('offline')), 7],
+		['the page is signed out', () => api.getMe.mockResolvedValue(null), 7],
+		['another account has signed in', () => api.getMe.mockResolvedValue(accountWith([], { id: 8 })), 7],
+		['the screen is another account’s', () => {}, 8],
+	])('gives nothing up when %s', async (_, readGoes, account) => {
+		const device = browser({ held: true });
+		signedIn([]);
+		readGoes();
+
+		await expect(renew({ account })).rejects.toThrow();
+
+		expect(device.endpoint()).toBe(FIRST);
+		expect(saved()).toEqual([]);
+	});
+
+	it('gives nothing up, and says so, when another tab replaced it during the read', async () => {
+		const device = browser({ held: true });
+		signedIn([]);
+		// On this module's own method: an earlier case's last read of the browser can still call getMe.
+		const read = devices.pushDevices.readAccount;
+		vi.spyOn(devices.pushDevices, 'readAccount').mockImplementation(() => (device.replace(), read()));
+
+		expect((await renew()).renewal).toBe('replaced');
+
+		expect(device.endpoint()).toBe(SECOND);
+		expect(saved()).toEqual([]);
+	});
+
+	it.each(['false', 'throws'] as const)('stops where the browser keeps the old one (%s)', async (refuses) => {
+		const device = browser({ held: true, refuses });
+		signedIn(await listed(FIRST));
+
+		await expect(renew()).rejects.toThrow();
+
+		expect(device.endpoint()).toBe(FIRST);
+		expect(saved()).toEqual([]);
+	});
+
+	it('has the old one deleted when no new one can be made', async () => {
+		browser({ held: true, noNew: true });
+		signedIn(await listed(FIRST));
+		api.deletePushSubscription.mockResolvedValue({});
+
+		await expect(renew()).rejects.toThrow('push service error');
+
+		await vi.waitFor(() => expect(api.deletePushSubscription).toHaveBeenCalledWith(FIRST));
+	});
+
+	it('keeps the new one when it cannot be saved, reading off, for "Turn both on" to save', async () => {
+		const device = browser({ held: true });
+		signedIn(await listed(FIRST));
+		api.createPushSubscription.mockRejectedValueOnce(new Error('no'));
+		// The list comes back with the DELETE of the old one, and lists neither.
+		api.deletePushSubscription.mockResolvedValue({ id: 7, notifications_on: true, push_devices: [] });
+
+		await expect(renew()).rejects.toThrow('no');
+
+		expect(device.endpoint()).toBe(SECOND);
+		expect(await reads()).toBe('off');
+		// The server still has the old row, as far as the page knows.
+		await vi.waitFor(() => expect(api.deletePushSubscription).toHaveBeenCalledWith(FIRST));
+		api.createPushSubscription.mockResolvedValue({});
+		expect(await reads(await push.enablePush('AAAA'))).toBe('on');
+		expect(saved()).toEqual([SECOND, SECOND]);
+	});
+
+	it('gives up one whose save landed, only its answer lost, once the push service has dropped it', async () => {
+		const device = browser({ held: true });
+		const account = signedIn(await listed(FIRST));
+		api.createPushSubscription.mockRejectedValueOnce(new Error('lost'));
+		// The server did save it, and deleted the old one.
+		api.deletePushSubscription.mockResolvedValue({ id: 7, notifications_on: true, push_devices: await listed(SECOND) });
+		await expect(renew()).rejects.toThrow('lost');
+		await vi.waitFor(() => expect(api.deletePushSubscription).toHaveBeenCalled());
+		account.answer(await listed(SECOND));
+		await vi.waitFor(async () => expect(await reads()).toBe('on'));
+
+		// Later the server drops it.
+		account.answer([]);
+		api.createPushSubscription.mockResolvedValue({});
+		await push.enablePush('AAAA');
+
+		expect(device.endpoint()).not.toBe(SECOND);
+		expect(saved().at(-1)).toBe(device.endpoint());
+	});
+
+	it('stops waiting for the browser after the save, and says when it answers', async () => {
+		vi.useFakeTimers();
+		const device = browser({ held: true });
+		signedIn(await listed(FIRST));
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => (release = resolve));
+		api.createPushSubscription.mockImplementation(async () => {
+			// The browser stops answering from here.
+			const run = device.pushManager.getSubscription;
+			device.pushManager.getSubscription = async () => {
+				await gate;
+				return run();
+			};
+			return {};
+		});
+		const late = vi.fn();
+		const done = renew({ late });
+		await vi.waitFor(() => expect(api.createPushSubscription).toHaveBeenCalled());
+
+		await vi.advanceTimersByTimeAsync(devices.READ_LIMIT_MS);
+
+		expect(await done).toEqual({ renewal: 'sending', reading: null });
+		expect(late).not.toHaveBeenCalled();
+		release();
+		await vi.waitFor(() => expect(late).toHaveBeenCalled());
+	});
+
+	/** A renewal held at `method`, on fake timers. */
+	async function heldAt(method: 'getSubscription' | 'subscribe') {
+		vi.useFakeTimers();
+		const device = browser({ held: true });
+		signedIn(await listed(FIRST));
+		const gate = hold(device, method);
+		const late = vi.fn();
+		const failed = expect(renew({ late })).rejects.toThrow('too long');
+		await vi.waitFor(() => expect(gate.called).toHaveBeenCalled());
+		return { device, late, failed, release: gate.release };
+	}
+
+	it('gives nothing up once it has been given up on', async () => {
+		const { device, late, failed, release } = await heldAt('getSubscription');
+
+		await vi.advanceTimersByTimeAsync(push.SWAP_LIMIT_MS);
+		await failed;
+		release();
+
+		await vi.waitFor(() => expect(late).toHaveBeenCalled());
+		expect(device.endpoint()).toBe(FIRST);
+		expect(saved()).toEqual([]);
+	});
+
+	it('gives nothing up after a sleep past the limit, ahead of the timer', async () => {
+		const { device, release } = await (async () => {
+			vi.useFakeTimers();
+			const device = browser({ held: true });
+			signedIn(await listed(FIRST));
+			return { device, ...hold(device, 'getSubscription') };
+		})();
+		const failed = expect(renew()).rejects.toThrow('Too late');
+		await vi.advanceTimersByTimeAsync(0);
+
+		vi.setSystemTime(Date.now() + push.SWAP_LIMIT_MS);
+		release();
+
+		await failed;
+		expect(device.endpoint()).toBe(FIRST);
+		expect(saved()).toEqual([]);
+	});
+
+	it('goes on to the save once the old one is given up, and says when it has', async () => {
+		const { device, late, failed, release } = await heldAt('subscribe');
+		api.createPushSubscription.mockResolvedValue({});
+
+		await vi.advanceTimersByTimeAsync(push.SWAP_LIMIT_MS);
+		await failed;
+		expect(late).not.toHaveBeenCalled();
+		release();
+
+		await vi.waitFor(() => expect(late).toHaveBeenCalled());
+		expect(saved()).toEqual([SECOND]);
+		expect(device.endpoint()).toBe(SECOND);
+	});
+
+	it('reads the new one off while its save is out, though the list is unknown', async () => {
+		vi.useFakeTimers();
+		browser({ held: true });
+		signedIn(await listed(FIRST));
+		api.createPushSubscription.mockReturnValue(new Promise(() => {}));
+		const failed = expect(renew()).rejects.toThrow('too long');
+		await vi.waitFor(() => expect(api.createPushSubscription).toHaveBeenCalled());
+
+		await vi.advanceTimersByTimeAsync(push.SWAP_LIMIT_MS);
+		await failed;
+
+		expect(await reads()).toBe('off');
 	});
 });
 

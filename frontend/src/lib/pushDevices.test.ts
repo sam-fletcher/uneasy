@@ -155,6 +155,35 @@ describe('the account read before a subscription is given up', () => {
 	});
 });
 
+describe('a save that replaces a device', () => {
+	it.each([
+		['once it is answered', true, ['new']],
+		['not while its answer is lost', false, ['old', 'new']],
+	])('forgets the old one %s', async (_, answered, kept) => {
+		const r = rig({ 7: ['old'] });
+		await r.load();
+		const post = request<DeviceAnswer>();
+		const done = r.devices.write('save', 'new', () => post.promise, 'old').catch(() => {});
+
+		await (answered ? post.answer({ id: 7 }) : post.fail());
+		await done;
+
+		expect(r.memo()).toEqual(kept);
+	});
+
+	it('goes on remembering one saved over itself', async () => {
+		const r = rig({ 7: ['old'] });
+		await r.load();
+		const post = request<DeviceAnswer>();
+		const done = r.devices.write('save', 'old', () => post.promise, 'old');
+
+		await post.answer({ id: 7 });
+		await done;
+
+		expect(r.memo()).toEqual(['old']);
+	});
+});
+
 describe('the two facts', () => {
 	const listed = { pending: false, on: true, devices: hashes('E') };
 

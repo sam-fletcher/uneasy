@@ -11,8 +11,8 @@
 // 2. An answer about another account is ignored.
 // 3. A reading of this browser is acted on once, when the account is known, and never one taken
 //    during a change to the device.
-// 4. Endpoints are remembered per account, and forgotten once the server has deleted them, or saved
-//    them for another account.
+// 4. Endpoints are remembered per account, and forgotten once the server has deleted them (by a
+//    DELETE, or a save that replaces them), or saved them for another account.
 // 5. A save waits, briefly, for a delete of the same endpoint.
 //
 // Plain module so the orders are unit-tested: its inputs are the requests and the browser's answers.
@@ -236,11 +236,13 @@ export function createPushDevices(deps: PushDevicesDeps) {
 	}
 
 	// ── Writes ────────────────────────────────────────────────────────────
-	/** Sends a write of one device: POST (`save`) or DELETE (`remove`). */
+	/** Sends a write of one device: POST (`save`) or DELETE (`remove`). `replaces` is a device the
+	 *  save deletes with it. */
 	async function write(
 		kind: 'save' | 'remove',
 		endpoint: string,
 		send: () => Promise<DeviceAnswer | null>,
+		replaces?: string,
 	): Promise<void> {
 		const forAccount = accountID;
 		const session = signIn;
@@ -276,6 +278,7 @@ export function createPushDevices(deps: PushDevicesDeps) {
 			const ours = !failed && !theirs && session === signIn;
 			if (ours && kind === 'remove') drop(endpoint, forAccount);
 			if (ours && kind === 'save' && forAccount !== null) forgetElsewhere(endpoint, forAccount);
+			if (ours && replaces !== undefined && replaces !== endpoint) drop(replaces, forAccount);
 			if (ours && !overlapped) take(kind, answer);
 			else readDue = true;
 			if (!others) {
