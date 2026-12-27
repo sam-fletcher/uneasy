@@ -5,6 +5,7 @@
 	import '#lib/components/shared/actionButton.css';
 	import { onDestroy } from 'svelte';
 	import { preparePlan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { useSavedPrepText } from '#lib/savedText.svelte.js';
 	import DifficultyList from '../DifficultyList.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
@@ -74,6 +75,7 @@
 			onPlanPrepared();
 		} catch (e) {
 			prepError = e instanceof Error ? e.message : 'Could not prepare plan.';
+			await afterFailedMove(e, ctx.onPlansChanged);
 		} finally {
 			prepBusy = false;
 		}
