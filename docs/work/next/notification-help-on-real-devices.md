@@ -11,6 +11,7 @@ help has all deployed (`notification-test` is the last build), check them, and d
 - [ ] **Someone's iPhone:** follow the steps from Safari, open the app, log in, turn notifications on. Does "Notifications are on" appear, and does "Send a test"?
 - [ ] The same iPhone, in Chrome: is Share right of the web address, with "Add to Home Screen" in it?
 - [ ] **Android:** turn on in Chrome, tap Install, open the app. The Profile should say "Notifications are off" with no reload, and a turn on there should put both right.
+- [ ] Android: after "Turn both on", does "Notifications are on" arrive, in Chrome and in the installed app?
 - [ ] **A computer, in the installed app:** block notifications, then follow the steps. Chrome's page names the menu as far as Settings, not the switch in it; Edge's doesn't say.
 - [ ] Android, notifications blocked for the installed app: do the steps match the phone's Settings? After allowing them there, does the app notice on return, or only once it is closed and opened again? Chrome copies the setting when the app starts.
 - [ ] Android, blocked in Chrome with the app installed: after a reload, does the page say "Once it's installed, open the app…" rather than offer Install? And after an uninstall, does Install come back?
