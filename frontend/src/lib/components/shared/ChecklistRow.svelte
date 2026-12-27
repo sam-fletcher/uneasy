@@ -72,6 +72,8 @@
 		defaultOpen?: boolean;
 		/** action='navigate' */
 		onSelect?: () => void;
+		/** action='expand': the row is being opened. */
+		onOpen?: () => void;
 		children?: Snippet;
 	}
 
@@ -86,6 +88,7 @@
 		id,
 		defaultOpen = false,
 		onSelect,
+		onOpen,
 		children,
 	}: Props = $props();
 
@@ -159,7 +162,10 @@
 			class="tap-row row-head"
 			aria-expanded={open}
 			aria-controls={open ? id : undefined}
-			onclick={() => (open = !open)}
+			onclick={() => {
+				if (!open) onOpen?.();
+				open = !open;
+			}}
 		>
 			<InControl>{@render headContent()}</InControl>
 			<RowMark kind="caret" {open} />

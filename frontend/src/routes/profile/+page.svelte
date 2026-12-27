@@ -56,6 +56,7 @@
 	} from '#lib/push.js';
 	import { browserState, pushDevices, reachable, type PushReading } from '#lib/pushDevices.js';
 	import { createPushReads } from '#lib/pushReads.js';
+	import { install, installScreen } from '#lib/install.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
 
@@ -287,6 +288,10 @@
 	/** Null until this browser and the account have been read, so the section claims nothing before
 	 *  then. */
 	const pushState = $derived(browserState(reading, $pushDevices, me?.notifications_on));
+	// "Play on the app" (lib/install.ts): the section waits for its first drawing too, and a return to
+	// the page takes a new one.
+	install.draw();
+	const installing = $derived(installScreen(pushState, me?.vapid_public_key !== '', $install));
 	// "Notifications are off", above the tables, while no device can be reached. On a revisit where
 	// it showed last time its place is kept, and the bells held back with it, until the answer.
 	const reach = $derived(reachable($pushDevices));
@@ -297,7 +302,8 @@
 	});
 	// A tap in the section can bring the line above the tables, or take it away, with its own answer
 	// or a later read. An iPhone would jump by the line's height, so the section is held where it is
-	// across that one change.
+	// across that one change. A tap that changes nothing up there leaves it armed, so a return to the
+	// page with no device change out disarms it (`comeBack`).
 	let holdSection = false;
 	$effect.pre(() => {
 		void cutOff;
@@ -577,6 +583,14 @@
 		pushReads.read();
 	}
 
+	// A return to the page: a change to the line from here on is not the tap's. The browser's prompt
+	// closing is a return too, while the tap is still out.
+	function comeBack() {
+		if (!pushBusy) holdSection = false;
+		void refreshTables();
+		readPushState();
+	}
+
 	onMount(() => {
 		// `load()` is the initial fetch; count it so returning to a
 		// just-opened page doesn't immediately refetch.
@@ -585,20 +599,16 @@
 		readPushState();
 		const onVisibility = () => {
 			if (document.visibilityState === 'visible') {
-				void refreshTables();
-				readPushState();
+				install.draw(); // not on focus, which a prompt fires as it closes
+				comeBack();
 			}
 		};
-		const onFocus = () => {
-			void refreshTables();
-			readPushState();
-		};
 		document.addEventListener('visibilitychange', onVisibility);
-		window.addEventListener('focus', onFocus);
+		window.addEventListener('focus', comeBack);
 		const unsubscribePermission = onPushPermissionChange(readPushState);
 		return () => {
 			document.removeEventListener('visibilitychange', onVisibility);
-			window.removeEventListener('focus', onFocus);
+			window.removeEventListener('focus', comeBack);
 			unsubscribePermission();
 		};
 	});
@@ -840,7 +850,7 @@
 		<section class="section" data-section="notifications">
 			<h2 id="notifications" tabindex="-1">Notifications</h2>
 			<NotificationsSection
-				{pushState}
+				pushState={installing.shown}
 				serverCanPush={me.vapid_public_key !== ''}
 				{mutedUntil}
 				deviceBusy={pushBusy}
@@ -850,6 +860,8 @@
 				onMute={() => (sheet = { every: true, gameID: null })}
 				onTurnOn={() => void turnOn()}
 				onTurnOff={() => void turnOff()}
+				install={installing.row}
+				onInstall={() => install.tap()}
 			/>
 		</section>
 

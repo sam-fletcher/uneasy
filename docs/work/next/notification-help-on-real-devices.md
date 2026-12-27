@@ -15,4 +15,9 @@ help has all deployed (`notification-test` is the last build), check them, and d
 - [ ] Android, notifications blocked for the installed app: do the steps match the phone's Settings? After allowing them there, does the app notice on return, or only once it is closed and opened again? Chrome copies the setting when the app starts.
 - [ ] Android, blocked in Chrome with the app installed: after a reload, does the page say "Once it's installed, open the app…" rather than offer Install? And after an uninstall, does Install come back?
 - [ ] The owner's Android, blocked in Chrome: does Install come first? If only the steps show, Chrome isn't giving the page the phone's version.
+- [ ] Android: open Chrome's own ⋮ menu and compare its words with the steps under Install ("Install and create shortcut", then "Install"). The steps show only while Chrome isn't offering, which a phone that has been on the site before may never see. Does Chrome's own prompt come within 30 seconds of a first visit?
+- [ ] Android and a computer's Chrome: Chrome's own install banner no longer appears on the site.
+- [ ] Android: cancel Chrome's prompt, then tap Install again straight away. Does the prompt come back?
+- [ ] Android with the app already on the phone: open the page in Chrome. There should be no Install. Uninstall it: Install should be back by the second time you come back to the page.
+- [ ] Android: install from the row, and watch Chrome's tab. Does the row go at once, both by the prompt and by Chrome's own menu?
 - [ ] Someone's Android 12 or earlier, if there is one: blocked in Chrome, does the page show only the steps, with no Install, and do they end with notifications on?

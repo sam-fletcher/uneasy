@@ -192,6 +192,34 @@ test('coming back keeps the line’s place while the account is read again', asy
 	expect((await heading.boundingBox())!.y).toBe(at);
 });
 
+// Another device is on, so turning this one off brings no line. The line that comes much later, from a
+// change made elsewhere, is not the tap's: the page stays where the player has it.
+test('a line that arrives after a return to the page does not scroll it', async ({ page }) => {
+	const me = name();
+	await seedMyMove(page, me);
+	await fakePush(page, 'on');
+	const elsewhere = fakeEndpoint();
+	await saveDevice(page, elsewhere);
+	await page.clock.install();
+	await page.setViewportSize({ width: 375, height: 667 });
+	await page.goto('/profile');
+	await page.addStyleTag({ content: '* { overflow-anchor: none !important; }' });
+	await expect(section(page)).toContainText('Reminders: On');
+	const heading = page.locator('#notifications');
+	await heading.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+	await turnOff(page).click();
+	await expect(section(page)).toContainText('Reminders: Off');
+	await expect(offLine(page)).toHaveCount(0);
+	const scrolled = await page.evaluate(() => window.scrollY);
+
+	const gone = await page.context().request.delete('/api/push-subscriptions', { data: { endpoint: elsewhere } });
+	expect(gone.ok(), 'removing the other device failed').toBeTruthy();
+	await comeBack(page);
+	await expect(offLine(page)).toBeAttached();
+	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+	expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+});
+
 // The line comes and goes above the section the button is in. Safari has no scroll anchoring to
 // hold the page, so it is switched off here.
 test('turning the only device off and on leaves the Notifications section where it was', async ({ page }) => {

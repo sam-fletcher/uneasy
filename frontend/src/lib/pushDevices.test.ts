@@ -158,6 +158,21 @@ describe('the two facts', () => {
 	});
 });
 
+describe('whether the "Notifications are off" line was drawn last', () => {
+	it.each<[string, (r: ReturnType<typeof rig>) => Promise<unknown>]>([
+		['another tab signs in as someone else', (r) => r.load({ id: 8 })],
+		['this one signs in or out', async () => accountChanged()],
+	])('is forgotten when %s', async (_, change) => {
+		const r = rig();
+		await r.load();
+		r.devices.noteLine(true);
+		await r.load(); // the same account keeps it
+		expect(r.devices.lineShowedLast()).toBe(true);
+		await change(r);
+		expect(r.devices.lineShowedLast()).toBe(false);
+	});
+});
+
 describe('the answer about the account', () => {
 	it('is unknown after its limit, and takes a late answer', async () => {
 		const { devices, me } = rig();
