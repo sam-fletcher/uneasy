@@ -63,7 +63,8 @@ const (
 //   - ?around=<id>&limit=N: a window centred on <id>, for jump-to-anchor.
 //
 // Every mode returns the same envelope: {posts, has_more_before,
-// has_more_after, last_read_post_id}. The default and ?after= modes also add
+// has_more_after, last_read_post_id}. The reader's own posts carry the request id
+// they were sent with (chatPost). The default and ?after= modes also add
 // server_time (the database clock, read before the posts were), which a client
 // keeps and sends back as edited_since.
 //
@@ -113,7 +114,7 @@ func ListGamePosts(s *db.Store) http.HandlerFunc {
 				return
 			}
 			reversePosts(posts)
-			writePostWindow(w, r, ctx, s.Q, gameID, player, posts)
+			writePostWindow(w, r, ctx, s.Q, gameID, player, posts, nil)
 
 		case query.Get("around") != "":
 			aroundID, err := strconv.ParseInt(query.Get("around"), 10, 64)
@@ -143,7 +144,7 @@ func ListGamePosts(s *db.Store) http.HandlerFunc {
 				return
 			}
 			before = append(before, after...)
-			writePostWindow(w, r, ctx, s.Q, gameID, player, before)
+			writePostWindow(w, r, ctx, s.Q, gameID, player, before, nil)
 
 		default:
 			serverTime, err := s.Q.DatabaseNow(ctx)
@@ -156,7 +157,7 @@ func ListGamePosts(s *db.Store) http.HandlerFunc {
 				respondInternalErr(w, r, "could not load posts", err)
 				return
 			}
-			writePostWindow(w, r, ctx, s.Q, gameID, player, posts, map[string]any{"server_time": serverTime.Time})
+			writePostWindow(w, r, ctx, s.Q, gameID, player, posts, nil, map[string]any{"server_time": serverTime.Time})
 		}
 	}
 }
@@ -204,8 +205,9 @@ func writeCatchUp(w http.ResponseWriter, r *http.Request, q *dbgen.Queries, game
 		return
 	}
 	extra := map[string]any{"server_time": serverTime.Time}
+	var edited []dbgen.ScenePost
 	if wantEdits {
-		edited, err := q.ListEditedPostsInRange(ctx, dbgen.ListEditedPostsInRangeParams{
+		edited, err = q.ListEditedPostsInRange(ctx, dbgen.ListEditedPostsInRangeParams{
 			GameID: gameID, FromID: editedFrom, ToID: afterID,
 			Since:          pgtype.Timestamptz{Time: editedSince, Valid: true},
 			OverlapSeconds: editedOverlapSeconds,
@@ -219,9 +221,8 @@ func writeCatchUp(w http.ResponseWriter, r *http.Request, q *dbgen.Queries, game
 		if len(edited) > catchUpCap {
 			edited = edited[:catchUpCap]
 		}
-		extra["edited_posts"] = edited
 	}
-	writePostWindow(w, r, ctx, q, gameID, player, posts, extra)
+	writePostWindow(w, r, ctx, q, gameID, player, posts, edited, extra)
 }
 
 // buildInitialWindow implements the Phase 1b initial-window algorithm:
@@ -274,7 +275,8 @@ func buildInitialWindow(ctx context.Context, q *dbgen.Queries, gameID, lastRead 
 }
 
 // writePostWindow computes the has_more_before/after flags relative to the
-// returned posts' id bounds and writes the standard envelope.
+// returned posts' id bounds and writes the standard envelope. edited is nil for a
+// read that didn't ask for the edits, and the field is then left out.
 func writePostWindow(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -282,35 +284,36 @@ func writePostWindow(
 	q *dbgen.Queries,
 	gameID int64,
 	player *dbgen.Player,
-	posts []dbgen.ScenePost,
+	posts, edited []dbgen.ScenePost,
 	extra ...map[string]any,
 ) {
-	var hasBefore, hasAfter bool
+	var bounds dbgen.GamePostWindowBoundsRow
 	if len(posts) > 0 {
 		var err error
-		hasBefore, err = q.GamePostExistsBefore(ctx, dbgen.GamePostExistsBeforeParams{
-			GameID: gameID, ID: posts[0].ID,
+		bounds, err = q.GamePostWindowBounds(ctx, dbgen.GamePostWindowBoundsParams{
+			GameID: gameID, FirstID: posts[0].ID, LastID: posts[len(posts)-1].ID,
 		})
 		if err != nil {
 			respondInternalErr(w, r, "could not check post window bounds", err)
 			return
 		}
-		hasAfter, err = q.GamePostExistsAfter(ctx, dbgen.GamePostExistsAfterParams{
-			GameID: gameID, ID: posts[len(posts)-1].ID,
-		})
-		if err != nil {
-			respondInternalErr(w, r, "could not check post window bounds", err)
-			return
-		}
+	}
+	ids, err := ownRequestIDs(ctx, q, player.ID, posts, edited)
+	if err != nil {
+		respondInternalErr(w, r, "could not load posts", err)
+		return
 	}
 	out := map[string]any{
-		"posts":             posts,
-		"has_more_before":   hasBefore,
-		"has_more_after":    hasAfter,
+		"posts":             chatPosts(posts, ids),
+		"has_more_before":   bounds.HasBefore,
+		"has_more_after":    bounds.HasAfter,
 		"last_read_post_id": player.LastReadPostID,
 	}
-	// Fields only some modes add (server_time, edited_posts): additions to the
-	// envelope, never changes to its original four.
+	if edited != nil {
+		out["edited_posts"] = chatPosts(edited, ids)
+	}
+	// Fields only some modes add (server_time): additions to the envelope, never
+	// changes to its original four.
 	for _, m := range extra {
 		maps.Copy(out, m)
 	}
@@ -444,7 +447,9 @@ func GetPostAnchor(s *db.Store) http.HandlerFunc {
 // CreatePlayerPost handles POST /api/tables/{id}/posts.
 //
 // Inserts a free-text player message into the game's chat feed and
-// broadcasts it. Player messages are not pinned to a row or plan; the
+// broadcasts it, with the request id it was sent under (chatPost). player_id, when
+// the page sends it, is whose message it is: a mismatch with the signed-in seat is
+// refused before the request id is claimed. Player messages are not pinned to a row or plan; the
 // row_number/plan_id columns exist only for system-emitted entries. If a
 // scene is active, the post is stamped with its scene_id — in-character or
 // not (single-chronology decision, adr/CHAT_OVERHAUL_PLAN.md Phase 1e).
@@ -467,9 +472,25 @@ func CreatePlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			// plain in-character post). Quotes are added at render time, so
 			// Body is stored exactly as typed.
 			Voice string `json:"voice"`
+			// PlayerID is the seat the page wrote it from; an old page sends none.
+			PlayerID int64 `json:"player_id"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			respondErr(w, http.StatusBadRequest, "invalid JSON")
+			respondErr(w, http.StatusBadRequest, "That message couldn't be read.")
+			return
+		}
+		// A login in another tab changes the cookie under a page still holding messages to
+		// send, and the new account may sit at this table too: those words are not theirs.
+		// A 401, like no login at all: it says nothing about an earlier try of the same id.
+		if body.PlayerID != 0 && body.PlayerID != player.ID {
+			respondErr(w, http.StatusUnauthorized, "You're signed in as someone else now.")
+			return
+		}
+		// The page shows a refusal's words after "Not sent.", so each one a message of its own can
+		// meet is a sentence, here and in what this handler calls.
+		if len([]rune(strings.TrimSpace(body.Body))) > maxLongTextLen {
+			respondErr(w, http.StatusBadRequest,
+				fmt.Sprintf("That message is too long. The most is %d characters.", maxLongTextLen))
 			return
 		}
 		text, ok := textField(w, "body", body.Body, maxLongTextLen)
@@ -478,7 +499,7 @@ func CreatePlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 		body.Body = text
 		if body.Body == "" {
-			respondErr(w, http.StatusBadRequest, "body is required")
+			respondErr(w, http.StatusBadRequest, "That message is empty.")
 			return
 		}
 
@@ -495,8 +516,9 @@ func CreatePlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 			respondHTTPErr(w, r, err)
 			return
 		}
+		sent := chatPost{ScenePost: post, RequestID: key}
 		if repeat {
-			respond(w, http.StatusOK, map[string]any{"post": post})
+			respond(w, http.StatusOK, map[string]any{"post": sent})
 			return
 		}
 		// An in-character line in a turn scene is a move (move_ends_mute.go).
@@ -505,14 +527,14 @@ func CreatePlayerPost(s *db.Store, manager *hub.Manager) http.HandlerFunc {
 		}
 
 		if h, ok := manager.Get(gameID); ok {
-			h.SendChat(ctx, model.EventScenePostCreated, model.ScenePostCreatedPayload{Post: post})
+			h.SendChat(ctx, model.EventScenePostCreated, model.ScenePostCreatedPayload{Post: sent})
 		}
 		// After the post: the row state joins the outbox only now, so the post
 		// keeps its place in the feed (ADR-010, "Chat order").
 		if sceneMoved {
 			broadcastRowState(ctx, s.Q, manager, gameID)
 		}
-		respond(w, http.StatusCreated, map[string]any{"post": post})
+		respond(w, http.StatusCreated, map[string]any{"post": sent})
 	}
 }
 

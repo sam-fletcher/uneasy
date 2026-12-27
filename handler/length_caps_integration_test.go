@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -151,5 +152,6 @@ func TestCreatePlayerPost_RejectsOverlongBody(t *testing.T) {
 		"body": strings.Repeat("d", maxLongTextLen+1),
 	})
 	require.Equalf(t, http.StatusBadRequest, code, "overlong chat post rejected: %v", out)
-	require.Contains(t, out["error"], "body")
+	// Read after "Not sent." on the message, so a sentence, not the field's name.
+	require.Equal(t, fmt.Sprintf("That message is too long. The most is %d characters.", maxLongTextLen), out["error"])
 }

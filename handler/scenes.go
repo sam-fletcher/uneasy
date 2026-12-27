@@ -44,6 +44,13 @@ func loadActiveScene(ctx context.Context, q *dbgen.Queries, gameID int64) (*dbge
 	return &scene, nil
 }
 
+// The words validateSpeakingAs refuses with are read after "Not sent." on the message
+// (DECISIONS "Your own chat message, from the tap"), so each is a sentence.
+const (
+	speakerNotFound = "That character can't be found."
+	notInScene      = " isn't in this scene, so can't speak."
+)
+
 // validateSpeakingAs returns nil if the (player, asset) attribution is
 // permitted given the active scene state, or an HTTP-friendly error message.
 //
@@ -73,29 +80,30 @@ func validateSpeakingAs(
 
 	asset, err := q.GetAssetByID(ctx, assetID)
 	if err != nil {
-		return lookupStatus(ctx, err, http.StatusBadRequest, "speak-as asset not found")
+		return lookupStatus(ctx, err, http.StatusBadRequest, speakerNotFound)
 	}
 	if asset.GameID != gameID {
-		return http.StatusBadRequest, "speak-as asset is not part of this game"
+		return http.StatusBadRequest, speakerNotFound
 	}
 	if asset.IsDestroyed {
-		return http.StatusBadRequest, "speak-as asset is destroyed"
+		return http.StatusBadRequest, asset.Name + " has been destroyed and can't speak."
 	}
 
 	// Speaking as a character is only permitted while a scene is active.
 	if scene == nil {
-		return http.StatusBadRequest, "you can only speak as a character during a scene"
+		// The page offers a character only during a scene, so theirs has ended.
+		return http.StatusBadRequest, "The scene has ended, so " + asset.Name + " can't speak."
 	}
 
 	speaker := sceneSpeakerOf(ctx, q, scene, asset)
 	switch {
 	case !speaker.present:
-		return http.StatusBadRequest, "that character is not in the current scene"
+		return http.StatusBadRequest, asset.Name + notInScene
 	case speaker.playerID != playerID && speaker.viaPeerRow:
-		return http.StatusForbidden, "that character is not yours to speak as"
+		return http.StatusForbidden, asset.Name + " isn't yours to speak for."
 	case speaker.playerID != playerID:
 		// The focus player's implicit main character, asked for by someone else.
-		return http.StatusBadRequest, "that character is not in the current scene"
+		return http.StatusBadRequest, asset.Name + notInScene
 	}
 	return 0, ""
 }

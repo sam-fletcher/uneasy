@@ -101,6 +101,44 @@ func (q *Queries) GetMoveRequest(ctx context.Context, arg GetMoveRequestParams) 
 	return i, err
 }
 
+const listPostRequestIDs = `-- name: ListPostRequestIDs :many
+SELECT row_id, request_id FROM move_requests
+WHERE player_id = $1::BIGINT AND kind = 'post' AND row_id = ANY($2::BIGINT[])
+`
+
+type ListPostRequestIDsParams struct {
+	PlayerID int64   `db:"player_id" json:"player_id"`
+	PostIds  []int64 `db:"post_ids" json:"post_ids"`
+}
+
+type ListPostRequestIDsRow struct {
+	RowID     *int64      `db:"row_id" json:"row_id"`
+	RequestID pgtype.UUID `db:"request_id" json:"request_id"`
+}
+
+// The request ids a player's posts were sent with, for the posts of a chat list that are theirs:
+// the page matches them to the messages it is still sending (handler/chat_post.go). Found by
+// the primary key's player_id, so it reads only that player's own claims.
+func (q *Queries) ListPostRequestIDs(ctx context.Context, arg ListPostRequestIDsParams) ([]ListPostRequestIDsRow, error) {
+	rows, err := q.db.Query(ctx, listPostRequestIDs, arg.PlayerID, arg.PostIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPostRequestIDsRow{}
+	for rows.Next() {
+		var i ListPostRequestIDsRow
+		if err := rows.Scan(&i.RowID, &i.RequestID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setAccountMoveRequestRow = `-- name: SetAccountMoveRequestRow :exec
 UPDATE account_move_requests SET row_id = $3 WHERE account_id = $1 AND request_id = $2
 `

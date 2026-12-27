@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -172,10 +173,26 @@ func requirePlayerInGame(w http.ResponseWriter, r *http.Request, q *dbgen.Querie
 	}
 	player, err := appMiddleware.LoadPlayer(r.Context(), q, account.ID, gameID)
 	if err != nil {
-		respondLookup(r.Context(), w, err, http.StatusForbidden, "not a member of this table")
+		respondNotMember(r.Context(), w, err)
 		return nil, false
 	}
 	return player, true
+}
+
+// codeNotMember marks the refusal of somebody with no seat at the table, beside its words. It
+// shares its 403 with refusals that changing the request can fix ("isn't yours to speak for"),
+// and the chat offers Edit only for those (frontend lib/chatOutbox).
+const codeNotMember = "not_member"
+
+// respondNotMember answers a seat lookup that failed: 403 with codeNotMember when there is no
+// seat, 500 when it couldn't be read.
+func respondNotMember(ctx context.Context, w http.ResponseWriter, err error) {
+	status, msg := lookupStatus(ctx, err, http.StatusForbidden, "You're not a member of this table.")
+	answer := map[string]string{"error": msg}
+	if status == http.StatusForbidden {
+		answer["code"] = codeNotMember
+	}
+	respond(w, status, answer)
 }
 
 // requireAccount returns the signed-in account. Without one it answers and
@@ -185,7 +202,7 @@ func requireAccount(w http.ResponseWriter, r *http.Request) (*appMiddleware.Acco
 	if account := appMiddleware.AccountFromContext(r.Context()); account != nil {
 		return account, true
 	}
-	respondLookup(r.Context(), w, appMiddleware.SessionErr(r.Context()), http.StatusUnauthorized, "log in first")
+	respondLookup(r.Context(), w, appMiddleware.SessionErr(r.Context()), http.StatusUnauthorized, "Log in first.")
 	return nil, false
 }
 

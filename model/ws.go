@@ -306,7 +306,7 @@ type ToneUpdatedPayload struct {
 
 // ScenePostCreatedPayload is the payload for EventScenePostCreated.
 type ScenePostCreatedPayload struct {
-	Post any `json:"post"` // dbgen.ScenePost
+	Post any `json:"post"` // dbgen.ScenePost; a player's own chat post also has request_id
 }
 
 // ScenePostEditedPayload is the payload for EventScenePostEdited.
