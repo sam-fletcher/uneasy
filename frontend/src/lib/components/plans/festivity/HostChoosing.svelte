@@ -41,6 +41,8 @@
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { useSavedTextOwner } from '#lib/savedText.svelte.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
+	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	let {
@@ -117,7 +119,8 @@
 	});
 
 	let hostPickerBusy = $state(false);
-	let hostPickerError = $state('');
+	// Filed under the count of makes taken, so it goes once one lands (#lib/plans/stepLine).
+	const line = new StepLine(() => `${plan.id}:${taken}`);
 
 	// Whether the picked make has its required sub-input filled in — mirrors the
 	// per-choice checks in submitHostChoice so the button stays disabled (the
@@ -152,7 +155,7 @@
 		const hostPickedChoice = draft.picked;
 		if (hostPickerBusy || !hostPickedChoice) return;
 		hostPickerBusy = true;
-		hostPickerError = '';
+		line.text = '';
 		// Taken before the request: the echo can move the card on before the reply.
 		const sent = draft.sending();
 		try {
@@ -169,11 +172,11 @@
 			} = { choice: hostPickedChoice };
 			if (draft.picked === 'challenge_duel') {
 				if (draft.duelTargetID == null) {
-					hostPickerError = 'Pick someone to challenge.';
+					line.text = 'Pick someone to challenge.';
 					return;
 				}
 				if (!draft.duelPlace.trim()) {
-					hostPickerError = 'Describe the location of the duel.';
+					line.text = 'Describe the location of the duel.';
 					return;
 				}
 				body.target_player_id = draft.duelTargetID;
@@ -182,14 +185,14 @@
 			}
 			if (draft.picked === 'spread_rumor') {
 				if (!draft.rumor.trim()) {
-					hostPickerError = 'Enter the rumor.';
+					line.text = 'Enter the rumor.';
 					return;
 				}
 				body.rumor_text = draft.rumor.trim();
 			}
 			if (draft.picked === 'introduce_peer') {
 				if (!draft.peerName.trim() || !draft.peerMarginalia.trim()) {
-					hostPickerError = 'Name the new peer, with one marginalia.';
+					line.text = 'Name the new peer, with one marginalia.';
 					return;
 				}
 				body.peer_name = draft.peerName.trim();
@@ -197,22 +200,26 @@
 			}
 			if (draft.picked === 'take_center_peer') {
 				if (draft.assetID == null) {
-					hostPickerError = 'Pick a centered peer.';
+					line.text = 'Pick a centered peer.';
 					return;
 				}
 				// A draft peer travels as draft_id; a real one as asset_id.
 				const pick = centeredPeerPick(fest, draft.assetID);
 				if (pick == null) {
-					hostPickerError = 'That peer is no longer available.';
+					line.text = 'That peer is no longer available.';
 					return;
 				}
 				Object.assign(body, pick);
 			}
+			draft.unanswered.sent(taken, body, draft.sendingUnlessEdited());
 			await hostChoice(plan.id, body);
+			draft.unanswered.answered();
 			sent();
 			onPlansChanged();
 		} catch (e) {
-			hostPickerError = e instanceof Error ? e.message : 'Could not take the make.';
+			line.text = e instanceof Error ? e.message : 'Could not take the make.';
+			draft.unanswered.failed(e);
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			hostPickerBusy = false;
 		}
@@ -317,7 +324,7 @@
 			</FormField>
 			<DuelTermsFields bind:duelType={draft.duelType} bind:place={draft.duelPlace} />
 		{/if}
-		{#if hostPickerError}<ErrorText message={hostPickerError} variant="panel" />{/if}
+		{#if line.text}<ErrorText message={line.text} variant="panel" />{/if}
 		<button class="action-btn primary" onclick={submitHostChoice} disabled={hostPickerBusy || !hostChoiceReady}>
 			{hostPickerBusy ? '…' : `Take this Make (${remaining} left)`}
 		</button>

@@ -136,4 +136,52 @@ describe('a reply that arrives after the card has moved on', () => {
 		expect(saved('plan:33:hostmake:rumor')).toBe('of the second night');
 		expect(hostMakeDraft.picked).toBe('spread_rumor');
 	});
+
+	it('for a make whose answer was lost, drops what still reads as sent and keeps what was edited', () => {
+		hostMakeDraft.begin(34, HOST);
+		hostMakeDraft.picked = 'spread_rumor';
+		hostMakeDraft.rumor = 'as it was sent';
+		const landed = hostMakeDraft.sendingUnlessEdited();
+		hostMakeDraft.picked = 'introduce_peer';
+		hostMakeDraft.peerName = 'typed since';
+		landed();
+
+		expect(saved('plan:34:hostmake:rumor')).toBeNull();
+		expect(hostMakeDraft.peerName).toBe('typed since');
+		expect(hostMakeDraft.picked).toBe('introduce_peer');
+	});
+
+	it('for a lost answer, keeps the pick that shows words edited since', () => {
+		hostMakeDraft.begin(36, HOST);
+		hostMakeDraft.picked = 'spread_rumor';
+		hostMakeDraft.rumor = 'as it was sent';
+		const landed = hostMakeDraft.sendingUnlessEdited();
+		hostMakeDraft.rumor = 'rewritten since';
+		landed();
+
+		expect(hostMakeDraft.picked).toBe('spread_rumor');
+		expect(hostMakeDraft.rumor).toBe('rewritten since');
+	});
+
+	it("waits for nothing from another plan's makes", () => {
+		hostMakeDraft.begin(37, HOST);
+		hostMakeDraft.unanswered.sent(0, 'on the old plan', vi.fn());
+		hostMakeDraft.begin(38, HOST);
+		const landed = vi.fn();
+		hostMakeDraft.unanswered.sent(0, 'on the new one', landed);
+		hostMakeDraft.unanswered.seen(1);
+
+		expect(landed).toHaveBeenCalledTimes(1);
+	});
+
+	it('clears the picks too when nothing was touched, a peer the card dropped included', () => {
+		hostMakeDraft.begin(35, HOST);
+		hostMakeDraft.picked = 'take_center_peer';
+		hostMakeDraft.assetID = 4;
+		const landed = hostMakeDraft.sendingUnlessEdited();
+		hostMakeDraft.assetID = null; // the card, finding the peer no longer on offer
+		landed();
+
+		expect(hostMakeDraft.picked).toBeNull();
+	});
 });

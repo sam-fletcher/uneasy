@@ -38,6 +38,8 @@
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { useSavedTextOwner } from '#lib/savedText.svelte.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
+	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 
 	let {
@@ -127,7 +129,8 @@
 	});
 
 	let busy = $state(false);
-	let error = $state('');
+	// Filed under the insistence it answers, so it is not drawn over the next (#lib/plans/stepLine).
+	const line = new StepLine(() => `${plan.id}:${insisterID}`);
 
 	// Mirrors the checks in submit() so the button stays disabled until the chosen
 	// option has what it needs (the server validates again).
@@ -150,7 +153,7 @@
 		const picked = draft.picked;
 		if (busy || !picked || !ready || insisterID == null) return;
 		busy = true;
-		error = '';
+		line.text = '';
 		// Taken before the request: the echo can move the card on before the reply.
 		const sent = draft.sending();
 		try {
@@ -165,7 +168,8 @@
 			sent();
 			onPlansChanged();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Could not settle the mar.';
+			line.text = e instanceof Error ? e.message : 'Could not settle the mar.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			busy = false;
 		}
@@ -253,7 +257,7 @@
 				/>
 			{/if}
 
-			{#if error}<ErrorText message={error} variant="panel" />{/if}
+			{#if line.text}<ErrorText message={line.text} variant="panel" />{/if}
 			{#if draft.picked}
 				<button class="action-btn primary" onclick={submit} disabled={busy || !ready}>
 					{busy ? '…' : 'Take this Mar'}
