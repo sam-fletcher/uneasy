@@ -40,6 +40,13 @@ section:
   stacked PR, so do commits missing from the branch it targets. A stacked
   PR once passed review while the branch below had moved, and its merge
   build failed.
+  **Not a PR into `main` that changes only Markdown under `docs/`.** It
+  needs no rebase if it merges without a conflict, no missing commit changes
+  a ruling or instruction it relies on, and `python3 scripts/check_docs.py`
+  and `python3 docs/work/tracker.py --check` pass on a scratch copy of the
+  merge (`git merge-tree --write-tree origin/main <head>`, then `git archive`
+  that tree). The pre-check still prints its line. The rebase is there for
+  code, where two changes can merge cleanly and still break each other.
 - **Public repo:** a personal-path hit exits non-zero and is a must-fix. Read
   the other hits: a passing mention of a private file is the existing
   style; copied private text or a long rulebook passage is a must-fix.
