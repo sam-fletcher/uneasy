@@ -8,7 +8,7 @@ import {
 	reloadTable,
 } from './helpers';
 import { expectRollOpen } from './helpers/roll_open';
-import { flakyAnswers, loseNext, relayNext, OFFLINE } from './helpers/lost_answer';
+import { answerNext, flakyAnswers, loseNext, relayNext, OFFLINE } from './helpers/lost_answer';
 import { holdReads } from './helpers/sockets';
 import {
 	seedCHGame,
@@ -274,8 +274,10 @@ test('make: a choice whose answer was lost, tapped again, is not a second choice
 	await loseNext(alice, /\/make-step$/);
 	await alice.getByRole('button', { name: 'Submit choice' }).click();
 
-	await expect(alice.getByText(OFFLINE)).toBeVisible();
+	// The pick landed: the page has moved on to the second, and the lost answer's line with it.
 	await expect(alice.getByText('1 of 2 choices remaining')).toBeVisible();
+	await expect(alice.getByRole('button', { name: 'Submit choice' })).toBeEnabled();
+	await expect(alice.getByText(OFFLINE)).toHaveCount(0);
 	await alice.getByRole('button', { name: 'Submit choice' }).click();
 
 	await expect(alice.getByPlaceholder('Describe this beat of the scene')).toHaveValue('');
@@ -337,9 +339,9 @@ test('make: a refused reworded choice refreshes the count, and the next tap is t
 	await words.fill('The ledger is ripped.');
 	await loseNext(alice, /\/make-step$/);
 	await submit.click();
-	await expect(alice.getByText(OFFLINE)).toBeVisible();
 	await expect(alice.getByText('1 of 2 choices remaining')).toBeVisible();
 	await expect(submit).toBeEnabled();
+	await expect(alice.getByText(OFFLINE)).toHaveCount(0); // it spoke of the first pick, which landed
 	await expect(words).toHaveValue('The ledger is ripped.');
 
 	await words.fill('The ledger is burned.');
@@ -808,4 +810,34 @@ test('make: a choice refused after the scene was wrapped elsewhere moves the hea
 
 	await expectWaitingOn(alice, ['bob'], 'alice');
 	await expect(alice.getByText('choices remaining')).toHaveCount(0);
+});
+
+// The line is about the pick it was sent from: kept through a load that leaves that pick in front, gone once
+// the load shows the pick landed and only its answer was lost.
+test('make: a refusal stays through the load, and a lost last choice leaves no line over the wrap', async ({
+	browser,
+}) => {
+	const g = await seedCHGame(browser, PHONE);
+	track(g.gameID);
+	const { planID } = await rolledCH(g, ['bob', 'carol'], 'make');
+	const first = { data: { option: 'total_control' } };
+	await expectStatus(await g.ctx.alice.request.post(`/api/plans/${planID}/make-step`, first), 200);
+	const alice = await g.ctx.alice.newPage();
+	await flakyAnswers(alice, '.'); // no live event reaches her
+	await visitTable(alice, g.gameID);
+	await chooseOption(alice, OPT.echo);
+	const submit = alice.getByRole('button', { name: 'Submit choice' });
+	await expect(submit).toBeEnabled();
+
+	await answerNext(alice, /\/make-step$/, 409, 'not just yet');
+	const loaded = alice.waitForResponse(/\/api\/tables\/\d+\/state$/);
+	await submit.click();
+	await loaded;
+	await expect(submit).toBeEnabled(); // busy until the load is on the page
+	await expect(alice.getByRole('alert').filter({ hasText: 'not just yet' })).toBeVisible();
+
+	await loseNext(alice, /\/make-step$/);
+	await submit.click();
+	await expect(alice.getByRole('button', { name: 'Wrap the scene' })).toBeVisible();
+	await expect(alice.getByRole('alert')).toHaveCount(0);
 });

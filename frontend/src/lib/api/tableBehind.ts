@@ -8,8 +8,10 @@
 // still gets the failure and says why.
 //
 // The calls behind a plan's form that can open a dice roll go through `canCast` (tableBehind.test.ts
-// lists them). A plan's other moves ask from the form (`afterFailedMove`, #lib/plans/stepError), which
-// also waits for the load.
+// lists them). Some other forms ask for themselves (`afterFailedMove`, #lib/plans/stepError), which also
+// waits for the load: a decree's council, debate, amend, addendum and enact, a demand's draft, counter,
+// retarget and leverage, the introductions after naming, a histories make pick, the answer to a rumor's
+// take, and a war's moves. Every other form only shows the error.
 
 import { ApiError } from './client';
 

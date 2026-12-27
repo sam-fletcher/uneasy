@@ -603,4 +603,5 @@ test('take consent: an answer refused because it was given elsewhere moves the h
 
 	await expectWaitingOn(bob, ['alice'], 'bob');
 	await expect(bob.getByText('Consent needed')).toHaveCount(0);
+	await expect(bob.getByRole('alert')).toHaveCount(0); // the reason was about a request the table is past
 });

@@ -161,7 +161,7 @@ test('a double tap on the narration posts it once and opens one roll', async () 
 	expect(((await H.postsText(f)).match(/Twice-tapped words/g) ?? []).length).toBe(1);
 });
 
-test('a pick refused on a page that missed the last one reads the draft again and keeps the reason until the next turn', async ({
+test('a pick refused on a page that missed the last one reads the draft again, and its reason goes with the pick it was about', async ({
 	browser,
 }) => {
 	const f = await H.seedMD({ target: 'seek_answers' });
@@ -183,16 +183,14 @@ test('a pick refused on a page that missed the last one reads the draft again an
 	expectFailedRequest({ status: 409, path: /\/api\/plans\/\d+\/draft-choice$/ });
 	await pick.click();
 
+	// The load shows the pick already taken: the other player's turn, with nothing said about this one.
 	const why = page.getByRole('alert').filter({ hasText: 'it is not your turn to pick' });
-	await expect(why).toBeVisible();
 	await expect(page.getByText('1 of 4 picked.')).toBeVisible();
-
-	// Awake, it draws the other player's turn, with the reason still up.
+	await expect(why).toHaveCount(0);
 	await socket.wake();
 	await expect(card(page, 'Keep assets')).toBeDisabled();
-	await expect(why).toBeVisible();
 
-	// The other player picks: the turn is this one's again, and the old refusal goes.
+	// The other player picks: the turn is this one's again, and the old refusal does not come back.
 	await H.call(f.api[second], 'post', `/api/plans/${f.demandID}/draft-choice`, { option: 'control_leverage' });
 	await expect(page.getByText('2 of 4 picked.')).toBeVisible();
 	await expect(why).toHaveCount(0);
@@ -1169,5 +1167,6 @@ test('draft: a pick refused on a page that missed the draft’s turn moves the h
 	await expectWaitingOn(page, [other], who);
 	await expectHeading(page, `Waiting on ${other}. Draft pick`);
 	await expect(pick).toBeDisabled(); // the other player's screen, as a copy
+	await expect(page.getByRole('alert')).toHaveCount(0); // the reason was about a pick the table is past
 	await context.close();
 });

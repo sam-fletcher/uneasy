@@ -57,9 +57,17 @@
 	const rollOutcome = $derived(ctx.rollOutcome);
 
 	const scene = $derived(plan && mode !== 'prep' ? chronicleScene(ctx, plan) : null);
-	// The error line ResolvingCard draws. The cast form's is filed apart from the later steps', so it goes
-	// with the form, however late the answer (#lib/plans/stepLine).
-	const line = new StepLine(() => `${plan?.id}:${scene?.invokePhaseClosed === false ? 'cast' : 'later'}`);
+	// The error line ResolvingCard draws, filed under the step it was sent from, so it goes when the table
+	// moves on, however late the answer or the news (#lib/plans/stepLine). Each pick of a make is a step.
+	// A mar's picks go in any order, so there the step is the screen's own: whose it is, and whether they
+	// have chosen. Another player's pick leaves it in front.
+	const openStep = () => {
+		if (!scene) return '';
+		if (!scene.invokePhaseClosed) return 'cast';
+		if (rollOutcome === 'mar') return `mar:${currentPlayerID}:${scene.myMarSubmitted}:${scene.allMarSubmitted}`;
+		return `make:${scene.makeRemaining}`;
+	};
+	const line = new StepLine(() => `${plan?.id}:${openStep()}`);
 
 	// The artifacts ticked to invoke, held here because the difficulty piece reads them.
 	const picks = new InvokePicks();

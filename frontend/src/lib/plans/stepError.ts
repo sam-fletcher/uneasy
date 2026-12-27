@@ -28,7 +28,7 @@ function tableRead(): Promise<void> {
 }
 
 /**
- * What a plan's form does when its move fails, before it frees its button. If the page may be behind
+ * What a form calls when its move fails, before it frees its button. If the page may be behind
  * (#lib/api/tableBehind) it loads the table, so the heading, the Waiting On bar and the form move on
  * together. Any other refusal leaves the step in front, so only the lists its choices are drawn from can
  * be old: `rereadLists` reads those.

@@ -68,10 +68,6 @@
 	const rollForThisPlan = $derived(plan != null && activeRoll != null && activeRoll.plan_id === plan.id);
 	const hasCommittedChoices = $derived(plan != null && choicesCommitted(parseResolutionData(plan)));
 	const preRollDone = $derived((srData.pre_roll_done ?? false) || rollForThisPlan || hasCommittedChoices);
-	// The error line ResolvingCard draws. The cast form's is filed apart from the later steps', so it goes
-	// with the form, however late the answer (#lib/plans/stepLine).
-	const line = new StepLine(() => `${plan?.id}:${!preRollDone ? 'cast' : 'later'}`);
-
 	// ── The picks, held here ─────────────────────────────────────────────────
 	const picks = new RumorPicks();
 
@@ -83,6 +79,19 @@
 			picks.counts = { ...picks.counts, take_asset: 0 };
 		}
 	});
+
+	// The error line ResolvingCard draws, filed under the step it was sent from, so it goes when the table
+	// moves on, however late the answer or the news (#lib/plans/stepLine). A take-asset request's screen
+	// keeps one name whatever the request says: ConsentErrorLine decides when its line is out of date. A
+	// declined request leads back to the picks, which are not the step they were before it.
+	const openStep = () => {
+		if (!preRollDone) return 'cast';
+		if (srData.pending_take_consent != null) return 'consent';
+		if (hasCommittedChoices) return `after:${srData.break_target_done ?? 0}:${srData.hide_source_done ?? 0}`;
+		if (rollOutcome === 'mar' && !srData.counter_rumor_text) return 'counter';
+		return `picks:${takeAssetDenied}`;
+	};
+	const line = new StepLine(() => `${plan?.id}:${openStep()}`);
 
 	let lastPlanID = $state<number | null>(null);
 	$effect(() => {
