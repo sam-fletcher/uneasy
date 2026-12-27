@@ -1148,8 +1148,13 @@
 			error = e instanceof Error ? e.message : 'Could not send.';
 			return;
 		}
-		// The box's own send key, so words that came back from an earlier try keep their id.
-		const id = newBody.sendKey();
+		// The box's own send key, so words that came back from an earlier try keep their id. Not that
+		// of a message since deleted, which would answer with the empty line: these go as a new one.
+		let id = newBody.sendKey();
+		if ([...posts, ...feed.ownPosts].some((p) => p.request_id === id && p.deleted_at)) {
+			newBody.forgetSendKey();
+			id = newBody.sendKey();
+		}
 		const taken = outbox.send({
 			id,
 			maybeSaved: newBody.sendMaybeSaved,
@@ -1162,9 +1167,8 @@
 			voice: speakingAsAssetID != null ? voice : null,
 		});
 		if (!taken) return;
-		// Words put back may have a post already: the queue is told now, not at the list's next
-		// change. Not of a deleted one, whose words the answer to this send gives back.
-		outbox.seen([...posts, ...feed.ownPosts].filter((p) => !p.deleted_at));
+		// Words put back may have a post already: the queue is told now, not at the list's next change.
+		outbox.seen([...posts, ...feed.ownPosts]);
 		toShow.add(id);
 		newBody.value = '';
 		setPicks([]);
@@ -1199,8 +1203,8 @@
 	// ── A message that did not get through ────────────────────────────────────
 	function sendAgain(id: string) {
 		closeUnsentSheet();
-		for (const m of unsent) toShow.add(m.id);
 		outbox.sendAgain(id);
+		for (const m of outbox.messages) if (m.state === 'waiting') toShow.add(m.id);
 		goToSent();
 	}
 

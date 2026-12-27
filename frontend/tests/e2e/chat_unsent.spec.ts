@@ -442,9 +442,9 @@ test('a message put back whose post has turned up leaves no badge when sent agai
 	}
 });
 
-test('words sent again after the page saw their message deleted come back too', async ({ browser }) => {
+test('words sent again after the page saw their message deleted are posted', async ({ browser }) => {
 	const at = await deafTable(browser);
-	const { gameID, page, chat, box, close } = at;
+	const { gameID, page, chat, feed, box, onServer, close } = at;
 	try {
 		await putBackSaved(at, 'over the wall');
 		await deleteNewest(page, gameID);
@@ -452,8 +452,9 @@ test('words sent again after the page saw their message deleted come back too', 
 		await page.clock.runFor(5000);
 		await expect(chat.locator('.feed')).toContainText('deleted a message');
 		await box.press('Enter');
-		await expect(chat.locator('.error-text')).toHaveText('That message was deleted. Send again to post these words.');
-		await expect(box).toHaveValue('over the wall');
+		await expect(box).toHaveValue('');
+		await expect.poll(onServer).toContain('over the wall');
+		await expect(settled(feed, 'over the wall')).toBeVisible();
 	} finally {
 		await close();
 	}
@@ -564,8 +565,6 @@ test('words sent again after another message was deleted are not posted twice', 
 	}
 });
 
-// A key is for the message as it was sent, speaker included: under another speaker it is a new one,
-// which the old id would answer with the line already posted.
 /** Starts a scene, so that the box can speak as alice's main character, and returns it. */
 async function startScene({ gameID, page }: Awaited<ReturnType<typeof table>>) {
 	const scene = await page.request.post(`/api/tables/${gameID}/scenes`, {
@@ -586,6 +585,8 @@ async function speakAs(chat: Locator, name: string) {
 	await chat.locator('.persona-menu').getByRole('option', { name, exact: true }).click();
 }
 
+// A key is for the message as it was sent, speaker included: under another speaker it is a new one,
+// which the old id would answer with the line already posted.
 test('words put back and sent under another speaker are a new message', async ({ browser }) => {
 	const at = await deafTable(browser);
 	const { page, chat, feed, box, onServerAs, close } = at;

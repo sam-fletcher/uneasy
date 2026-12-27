@@ -263,6 +263,8 @@ export class ChatOutbox {
 			if (post.author_id !== this.#deps.playerID || !post.request_id) continue;
 			const e = this.#find(post.request_id);
 			if (e) {
+				// Deleted while on its way: left to the answer, which gives the words back.
+				if (post.deleted_at && e.state === 'waiting') continue;
 				this.#settle(e, post);
 				settled = true;
 			} else {
