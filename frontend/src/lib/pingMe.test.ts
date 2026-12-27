@@ -7,16 +7,14 @@ const states: PushState[] = ['off', 'denied', 'ios-needs-install', 'on', 'unsupp
 describe('"Ping me when it\'s my move" shows to a watcher whose device will not get a push', () => {
 	const watching = { copy: 'on', yourMove: false } as const;
 
-	it('shows for off, blocked and not-yet-installed while a copy is on screen', () => {
-		for (const pushState of ['off', 'denied', 'ios-needs-install'] as const) {
+	it('shows for every state but on while a copy is on screen', () => {
+		for (const pushState of ['off', 'denied', 'ios-needs-install', 'unsupported'] as const) {
 			expect(pingRowVisible({ ...watching, pushState }), pushState).toBe(true);
 		}
 	});
 
-	// Push on needs no offer; where the browser can't do push the Profile has nothing to offer.
-	it('is hidden when push is on, and where the browser cannot do push at all', () => {
+	it('is hidden when push is on', () => {
 		expect(pingRowVisible({ ...watching, pushState: 'on' })).toBe(false);
-		expect(pingRowVisible({ ...watching, pushState: 'unsupported' })).toBe(false);
 	});
 
 	it('is hidden when no copy is on screen, whatever the push state (the actor, a done-but-changeable player)', () => {

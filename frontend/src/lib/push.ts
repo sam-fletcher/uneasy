@@ -1,10 +1,11 @@
 // lib/push.ts — web push permission/subscription orchestration
 // (adr/NOTIFICATIONS_PLAN.md Session 4). Wraps the browser Push API +
 // service worker registration + the POST/DELETE /api/push-subscriptions
-// round trip behind one small state machine so Profile and the lobby
-// soft-ask can share it.
+// round trip behind one small state machine so Profile and the lobby's
+// row can share it, and picks the steps each browser needs (below).
 
 import { createPushSubscription, deletePushSubscription } from './api';
+import { ApiError } from './api/client';
 
 export type PushState = 'unsupported' | 'ios-needs-install' | 'denied' | 'off' | 'on';
 
@@ -21,12 +22,14 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array {
 	return bytes;
 }
 
-// iPadOS reports as "MacIntel" but, unlike a real Mac, exposes touch points.
+// An iPad reports as a Mac; unlike a real one, it has touch points.
+export function isIOSUserAgent(ua: string, touchPoints: number): boolean {
+	return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1);
+}
+
 export function isIOSDevice(): boolean {
 	if (typeof navigator === 'undefined') return false;
-	return (
-		/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-	);
+	return isIOSUserAgent(navigator.userAgent, navigator.maxTouchPoints);
 }
 
 export function isStandalonePWA(): boolean {
@@ -66,91 +69,266 @@ export function derivePushState(input: {
 	return 'off';
 }
 
-// Recovery steps for the one state we cannot fix in code: once the browser
-// has this origin blocked, no API resets it and no second prompt is possible
-// (see enablePush). All we can do is tell the player exactly where the switch
-// lives, which differs per browser — hence a pure function over the UA string
-// so the branches are unit-testable without a real browser.
-export type BlockedHelp = {
-	steps: string[];
-	/** Desktop only: the OS can mute the browser even after the site is allowed. */
-	note?: string;
+/** What can be told about this browser before its subscription has been read: an iPhone without the
+ *  app on its Home Screen, and a browser with no push at all. Null means read it. */
+export function pushStateAtOnce(): PushState | null {
+	if (typeof window === 'undefined') return null;
+	const state = derivePushState({
+		isIOS: isIOSDevice(),
+		isStandalone: isStandalonePWA(),
+		apiSupported: isPushApiSupported(),
+		permission: 'default',
+		subscribed: false,
+	});
+	return state === 'off' ? null : state;
+}
+
+// ── The steps ────────────────────────────────────────────────────────────────
+// What a player has to do in their own browser or phone, one tap a line (owner, 2026-12-26,
+// DECISIONS "Notification help"). Which list is told by these four facts, in pure functions so
+// each case is unit-tested by user agent.
+//
+// Beside each case is where its words come from, for whoever finds a step out of date. "Second
+// hand", "not checked" and "unconfirmed" mean what they say: change those freely on a real report.
+// `docs/work/next/notification-help-on-real-devices.md` is the pass on real devices still to do.
+
+export type Device = {
+	ua: string;
+	touchPoints: number;
+	/** Opened from the Home Screen or as an installed app, so there is no address bar. */
+	standalone: boolean;
+	/** Brave says it is Chrome in its user agent, and only `navigator.brave` tells them apart. */
+	brave: boolean;
 };
 
-export function deriveBlockedHelp(input: { ua: string; isIOS: boolean }): BlockedHelp {
-	const { ua, isIOS } = input;
-	const retry = 'Reload this page and turn notifications on again.';
+export function readDevice(): Device {
+	const nav = typeof navigator === 'undefined' ? undefined : navigator;
+	return {
+		ua: nav?.userAgent ?? '',
+		touchPoints: nav?.maxTouchPoints ?? 0,
+		standalone: isStandalonePWA(),
+		brave: nav !== undefined && 'brave' in nav,
+	};
+}
 
-	// iOS reaches here only as an installed home-screen app (an un-installed
-	// one is 'ios-needs-install'), and there the switch is in iOS Settings
-	// rather than anywhere in the browser.
-	if (isIOS) {
+/** The button a line's icon draws, as the player sees it (shared/StepGlyph.svelte). */
+export type StepIcon =
+	| 'menu'
+	| 'share'
+	| 'chevron'
+	| 'plus'
+	| 'sliders'
+	| 'permissions'
+	| 'bell'
+	| 'gear'
+	| 'toggle'
+	| 'lock'
+	| 'cross'
+	| 'dots';
+
+export type Step = {
+	/** None where nobody has confirmed what the button looks like. */
+	icon?: StepIcon;
+	/** Each name to look for is between asterisks, and drawn deep gold. */
+	words: string;
+	/** For a line that is only an icon and a place: the button's name, said by a screen reader. */
+	name?: string;
+};
+
+export type Steps = {
+	steps: Step[];
+	/** A line under the list, for when the steps don't match what the player sees. */
+	footnote?: string;
+};
+
+/** The words of a step, split at the asterisks: the odd pieces are the names. */
+export function stepWords(words: string): { text: string; name: boolean }[] {
+	return words
+		.split('*')
+		.map((text, i) => ({ text, name: i % 2 === 1 }))
+		.filter((piece) => piece.text !== '');
+}
+
+// Safari's own user agent ends "(KHTML, like Gecko) Version/x [Mobile/y] Safari/z". Another browser
+// on the same engine puts its own name in (CriOS, EdgiOS) or after it (Ddg), and a page inside
+// another app usually lacks "Safari/". The iOS number is frozen, so Version/ is what says which.
+const SAFARI = /\(KHTML, like Gecko\) Version\/(\d+)[\d.]*(?: Mobile\/\w+)? Safari\/[\d.]+$/;
+
+const SHARE: Step = { icon: 'share', words: '*Share*' };
+const VIEW_MORE: Step = { icon: 'chevron', words: '*View More*' };
+const ADD_TO_HOME: Step = { icon: 'plus', words: '*Add to Home Screen*' };
+const HOME_ENDING: Step[] = [{ words: '*Add*, at the top' }, { words: 'Open it from there and log in' }];
+const NO_ADD_TO_HOME = 'No “Add to Home Screen”? Open this page in the Safari app.';
+
+/** iPhone and iPad, not installed. `copyLink`: the page must be opened in another browser. */
+export function installSteps(device: Device): Steps & { copyLink: boolean } {
+	const iPad = !/iPhone|iPod/.test(device.ua);
+	const safari = device.brave ? null : SAFARI.exec(device.ua);
+	// The Safari 26 list, which a player sent over from another browser gets too. Seen in the
+	// iOS 27.2 simulator; https://support.apple.com/en-us/guide/iphone/iphea86e5236/ios
+	const newIPhone: Step[] = [
+		{ icon: 'menu', words: 'in the address bar', name: 'Page menu' },
+		SHARE,
+		VIEW_MORE,
+		ADD_TO_HOME,
+	];
+	// https://support.apple.com/en-us/guide/ipad/ipad8f1f7a29/ipados
+	const iPadList: Step[] = [SHARE, VIEW_MORE, ADD_TO_HOME];
+	const chrome = !device.brave && /CriOS\//.test(device.ua);
+
+	if (chrome) {
+		// https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DiOS
+		return {
+			steps: [{ icon: 'share', words: '*Share*, right of the web address' }, ADD_TO_HOME, ...HOME_ENDING],
+			footnote: NO_ADD_TO_HOME,
+			copyLink: false,
+		};
+	}
+	if (safari) {
+		// Before iOS 26: https://support.apple.com/en-us/guide/iphone/iph42ab2f3a7/18.0/ios/18.0
+		const older: Step[] = [SHARE, { words: 'Scroll down' }, ADD_TO_HOME];
+		const list = iPad ? iPadList : Number(safari[1]) >= 26 ? newIPhone : older;
+		return { steps: [...list, ...HOME_ENDING], footnote: NO_ADD_TO_HOME, copyLink: false };
+	}
+	// Any other browser: over to Safari, then its own steps, sourced above.
+	const toSafari: Step = { words: 'Open this page in *Safari*. No need to log in there.' };
+	return { steps: [toSafari, ...(iPad ? iPadList : newIPhone), ...HOME_ENDING], copyLink: true };
+}
+
+const BELL_ALLOW: Step = { icon: 'bell', words: '*Notifications*: *Allow*' };
+const ADDRESS_BAR = 'left of the web address';
+const SITE_INFORMATION = 'Site information';
+
+/** The browser has notifications blocked, which no code of ours can clear: there is no API to reset
+ *  a permission and no second prompt. No list ends with a reload, since the page notices the change
+ *  by itself (`onPushPermissionChange`, and a re-read on return). */
+export function blockedSteps(device: Device): Steps {
+	const { ua, brave } = device;
+	const android = /Android/.test(ua);
+	const mac = /Macintosh|Mac OS X/.test(ua);
+
+	// iOS only reaches here as a Home Screen app: one that isn't is 'ios-needs-install'.
+	if (isIOSUserAgent(ua, device.touchPoints)) {
+		// https://support.apple.com/en-us/guide/iphone/iph7c3d96bab/ios
 		return {
 			steps: [
-				'Open the iOS Settings app and tap Notifications.',
-				'Find Uneasy in the list and turn Allow Notifications on.',
-				'Reopen Uneasy from your Home Screen and turn notifications on again.',
+				{ icon: 'gear', words: 'The *Settings* app' },
+				{ icon: 'bell', words: '*Notifications*' },
+				{ words: '*Uneasy*' },
+				{ icon: 'toggle', words: '*Allow Notifications* on' },
 			],
 		};
 	}
 
-	// Android before browser family: Chrome, Edge and Firefox all hide this
-	// behind the same address-bar icon there.
-	if (/Android/.test(ua)) {
+	// An installed app has no address bar, so it is told before the browser.
+	if (device.standalone) {
+		if (android) {
+			// The owner's phone lists it there, 2026-12-26;
+			// https://support.google.com/android/answer/9079661
+			return {
+				steps: [
+					{ icon: 'gear', words: "Your phone's *Settings*" },
+					{ icon: 'bell', words: '*Notifications*' },
+					{ words: '*App notifications*' },
+					{ icon: 'toggle', words: '*Uneasy* on' },
+				],
+			};
+		}
+		// On a Mac, an app that isn't Chrome's family is Safari's: told by what it lacks, since nobody
+		// has read the user agent of an app added from Safari.
+		if (mac && !/Chrome\//.test(ua)) {
+			// https://support.apple.com/en-us/104996
+			return {
+				steps: [
+					{ words: '*System Settings*' },
+					{ icon: 'bell', words: '*Notifications*' },
+					{ words: '*Uneasy*' },
+					{ words: 'Allowed' },
+				],
+			};
+		}
+		if (/Chrome\//.test(ua) && !/Edg\/|OPR\//.test(ua) && !brave) {
+			// As far as Settings: https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DDesktop
+			// The last line is not checked.
+			return {
+				steps: [
+					{ icon: 'dots', words: 'at the top right of the window', name: 'Menu' },
+					{ words: '*App info*' },
+					{ words: '*Settings*' },
+					BELL_ALLOW,
+				],
+			};
+		}
+		// Edge and any other: general, unconfirmed by design.
 		return {
-			steps: [
-				'Tap the icon just left of the web address, then tap Permissions.',
-				"If you don't see Notifications in the list, you first need to turn Notifications on for the browser itself.",
-				'Set Notifications to Allow.',
-				retry,
-			],
+			steps: [{ words: "The app's own menu, at the top of the window" }, { words: 'Its settings' }, BELL_ALLOW],
 		};
 	}
 
-	const note = /Mac OS X/.test(ua)
-		? "If your Mac itself is muting your browser, allowing here won't be enough — check System Settings → Notifications."
-		: /Windows/.test(ua)
-			? "If Windows itself is muting your browser, allowing here won't be enough — check Settings → System → Notifications."
-			: undefined;
+	if (android) {
+		if (/Chrome\//.test(ua) && !/EdgA|SamsungBrowser|OPR/.test(ua) && !brave) {
+			// Chrome, as seen on the owner's phone, 2026-12-26. Google gives a longer way, ⋮ then Site
+			// controls: https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid
+			return {
+				steps: [
+					{ icon: 'sliders', words: ADDRESS_BAR, name: SITE_INFORMATION },
+					{ icon: 'permissions', words: '*Permissions*' },
+					{ icon: 'bell', words: '*Notifications* on' },
+				],
+			};
+		}
+		// Other Android browsers: general, unconfirmed by design.
+		return {
+			steps: [{ words: "Your browser's menu or settings" }, { words: '*Permissions* or *Site settings*' }, BELL_ALLOW],
+			footnote: "Can't find it? Open this page in Chrome.",
+		};
+	}
 
 	if (/Firefox\//.test(ua)) {
+		// Second hand: https://support.mozilla.org/en-US/kb/site-permissions-panel
 		return {
 			steps: [
-				'Click the lock icon just left of the web address.',
-				'Next to “Send Notifications: Blocked”, click the × to clear the setting.',
-				retry,
+				{ icon: 'sliders', words: ADDRESS_BAR, name: SITE_INFORMATION },
+				{ icon: 'cross', words: 'beside *Send notifications*', name: 'Cross' },
 			],
-			note,
 		};
 	}
-
-	// Edge reports both "Edg/" and "Chrome/"; the steps are identical anyway.
-	if (/Chrome\/|Chromium\//.test(ua)) {
+	if (brave || /Edg\//.test(ua)) {
+		// Edge: https://support.microsoft.com/en-us/edge/manage-website-notifications-in-microsoft-edge
+		// Brave: from its help page, second hand.
 		return {
 			steps: [
-				'Click the icon just left of the web address (a bell, sliders, or a lock).',
-				'Set Notifications to Allow.',
-				retry,
+				{ icon: brave ? 'sliders' : 'lock', words: ADDRESS_BAR, name: SITE_INFORMATION },
+				{ icon: 'gear', words: '*Site settings*' },
+				BELL_ALLOW,
 			],
-			note,
 		};
 	}
-
-	if (/Safari\//.test(ua)) {
+	if (mac && SAFARI.test(ua)) {
+		// Not checked on a Mac: https://support.apple.com/guide/safari/customize-website-notifications-sfri40734/mac
 		return {
 			steps: [
-				'Open Safari → Settings → Websites → Notifications.',
-				'Find this site in the list and set it to Allow.',
-				'Come back here and turn notifications on again.',
+				{ words: '*Safari › Settings*, in the menu bar' },
+				{ words: '*Websites › Notifications*' },
+				{ words: 'This site: *Allow*' },
 			],
-			note,
 		};
 	}
-
+	// Chrome, and anything unknown built on it:
+	// https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DDesktop
 	return {
-		steps: ["Open your browser's settings for this site.", 'Set Notifications to Allow.', retry],
-		note,
+		steps: [
+			{ icon: 'sliders', words: ADDRESS_BAR, name: SITE_INFORMATION },
+			{ icon: 'toggle', words: '*Notifications* on' },
+		],
 	};
+}
+
+/** What the player is told when the browser fails to turn a device on: its own words are no use to
+ *  them (Brave with its Google push setting off says `AbortError`). The server's are written for
+ *  players, the offline one among them. */
+export function turnOnError(e: unknown): string {
+	return e instanceof ApiError ? e.message : "Couldn't turn notifications on. Try again, or use another browser.";
 }
 
 // Calls back whenever the notification permission changes — including from
@@ -220,7 +398,7 @@ export async function enablePush(vapidPublicKey: string): Promise<PushState> {
 	// Asking again once we're blocked cannot produce a prompt: the promise
 	// resolves 'denied' immediately and Chrome pops its own "Notifications
 	// blocked" bubble by the address bar, which reads to the player as the app
-	// misbehaving. Bail out so the caller shows deriveBlockedHelp instead.
+	// misbehaving. Bail out so the caller shows blockedSteps instead.
 	if (Notification.permission === 'denied') return getPushState();
 
 	const permission = await Notification.requestPermission();

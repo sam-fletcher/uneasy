@@ -214,7 +214,7 @@ test('the line shows with no tables, on a device that is off, which offers no Mu
 	await expect(lineWords(page)).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Your tables' })).toHaveCount(0);
 	await expect(section(page)).toContainText('Reminders: Off');
-	await expect(section(page).getByRole('button')).toHaveText(['Turn both on for this device']);
+	await expect(section(page).getByRole('button')).toHaveText(['Turn both on']);
 	await page.getByRole('button', { name: 'Unmute' }).click();
 	await expect(lineWords(page)).toHaveCount(0);
 });
@@ -340,7 +340,7 @@ test('one button turns this device off and on, and turns a switched-off account 
 	await page.goto('/profile');
 
 	const off = section(page).getByRole('button', { name: 'Turn off both on this device' });
-	const on = section(page).getByRole('button', { name: 'Turn both on for this device' });
+	const on = section(page).getByRole('button', { name: 'Turn both on' });
 	await expect(off).toBeVisible();
 	expect(Math.round((await off.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
 	await off.click();
@@ -379,7 +379,7 @@ test('the lobby reads "on" only when the account is on too, and its button switc
 	const row = page.getByRole('button', { name: /^Turn on notifications/ });
 	await expect(row.locator('.status-word')).toHaveText('off');
 	await row.click();
-	await page.getByRole('button', { name: 'Enable notifications' }).click();
+	await page.getByRole('button', { name: 'Turn on', exact: true }).click();
 	await expect(row.locator('.status-word')).toHaveText('on');
 	expect(sent).toEqual(['POST']);
 });
@@ -421,7 +421,7 @@ test('a lobby drawn from before holds its button off until the account has answe
 	await page.goto('/profile');
 	const table = page.locator(`a.table-link[href="/table/${game.id}"]`);
 	const row = page.getByRole('button', { name: /^Turn on notifications/ });
-	const enable = page.getByRole('button', { name: 'Enable notifications' });
+	const enable = page.getByRole('button', { name: 'Turn on', exact: true });
 
 	await table.click();
 	await expect(row.locator('.status-word')).toHaveText('off');
@@ -461,7 +461,7 @@ test('the section claims nothing until the browser answers, offers the button if
 	// Stands for a service worker that never becomes ready: either way the read never answers.
 	await page.clock.fastForward(5_000);
 	await expect(section(page)).toContainText('Reminders: Off');
-	await expect(section(page).getByRole('button', { name: 'Turn both on for this device' })).toBeVisible();
+	await expect(section(page).getByRole('button', { name: 'Turn both on' })).toBeVisible();
 	await page.evaluate(() => (window as unknown as { answer: () => void }).answer());
 	await expect(section(page)).toContainText('Reminders: On');
 });
@@ -492,6 +492,46 @@ test('a read of this device sent before a tap does not undo it', async ({ page }
 		await new Promise((r) => setTimeout(r, 100));
 	});
 	await expect(section(page)).toContainText('Reminders: Off');
+});
+
+test('in the lobby too, a read of this device sent before a tap does not undo it', async ({ page }) => {
+	const { me } = names();
+	await devLogin(page.context().request, me);
+	const { game } = await (await page.context().request.post('/api/tables')).json();
+	created.push(game.id);
+	await fakePush(page, 'off');
+	// While `holding`, a read is answered late, with what it saw: no subscription.
+	await page.addInitScript(() => {
+		const read = PushManager.prototype.getSubscription;
+		const w = window as unknown as { holding: boolean; held: (() => void)[] };
+		w.holding = false;
+		w.held = [];
+		PushManager.prototype.getSubscription = async function () {
+			const seen = await read.call(this);
+			if (!w.holding) return seen;
+			return new Promise((resolve) => w.held.push(() => resolve(seen)));
+		};
+	});
+	await visitTable(page, game.id);
+	const row = page.getByRole('button', { name: /^Turn on notifications/ });
+	await expect(row.locator('.status-word')).toHaveText('off');
+	await row.click();
+
+	// Coming back to the page reads the device twice: for the table's "Ping me" row, and for this
+	// one. Both are held, since which of them asks first is not this test's business.
+	await page.evaluate(() => {
+		(window as unknown as { holding: boolean }).holding = true;
+		window.dispatchEvent(new Event('focus'));
+	});
+	await page.waitForFunction(() => (window as unknown as { held: unknown[] }).held.length >= 2);
+	await page.evaluate(() => ((window as unknown as { holding: boolean }).holding = false));
+	await page.getByRole('button', { name: 'Turn on', exact: true }).click();
+	await expect(row.locator('.status-word')).toHaveText('on');
+	await page.evaluate(async () => {
+		(window as unknown as { held: (() => void)[] }).held.forEach((answer) => answer());
+		await new Promise((r) => setTimeout(r, 100));
+	});
+	await expect(row.locator('.status-word')).toHaveText('on');
 });
 
 /** Holds the writes to the mute on every table until told how to answer the next one. */
@@ -567,7 +607,7 @@ test('the keyboard stays put as the device button and the line above the tables 
 	await fakePush(page, 'on');
 	await page.goto('/profile');
 	const off = section(page).getByRole('button', { name: 'Turn off both on this device' });
-	const on = section(page).getByRole('button', { name: 'Turn both on for this device' });
+	const on = section(page).getByRole('button', { name: 'Turn both on' });
 	const ringed = () => page.evaluate(() => document.activeElement?.matches(':focus-visible'));
 
 	// A tap: where the browser focused the button, the next one takes over with no ring.

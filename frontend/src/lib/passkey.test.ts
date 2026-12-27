@@ -107,7 +107,9 @@ describe('passkeyErrorMessage', () => {
 	});
 
 	it('sends a device that already has a passkey to log in with it', () => {
-		expect(passkeyErrorMessage(dom('InvalidStateError'), 'signup')).toContain('Log in with it');
+		expect(passkeyErrorMessage(dom('InvalidStateError'), 'signup')).toBe(
+			'This device already has a passkey. Log in with it instead.',
+		);
 	});
 
 	it("passes the server's own words through", () => {

@@ -134,8 +134,8 @@ acting](../decisions/screen-anatomy/several-players-acting.md), "Watching and ha
   no stylesheet draws a look for that marker (see "A copy's buttons" below).
 - **The row above a copy: "Ping me when it's my move ›"** (`WatcherPingRow`, `lib/pingMe.ts`; the 2026-12-08
   ruling). A tap row led by the notifications bell and ending in the arrow, the first line of the play column, for a viewer looking at a copy on a
-  device that won't get a push (push off, blocked, or iPhone Safari not yet on the Home Screen; hidden when it
-  is on or the browser can't do push). It is **the viewer's own and is never faded**: it sits in the page's
+  device that won't get a push (push off, blocked, iPhone Safari not yet on the Home Screen, or a browser with
+  no push at all; hidden when it is on). It is **the viewer's own and is never faded**: it sits in the page's
   play column, outside every `[data-watching]` box, so the fade can't reach it and it needs no `data-own`.
   It is an offer: the bell (decorative; the words name the row), no warning mark, no orange. It opens `/profile#notifications` and never asks the browser
   itself. **How the page knows a copy is on screen:** `copyPresence` reads the fade's own switch
@@ -195,7 +195,7 @@ spacing; the most a list needs is a divider line between its rows.
 
 | job | token | for |
 |---|---|---|
-| **deep gold**: the game | `--color-accent` (as text: `--color-text-gold`) | the brand, the main button, crowns, the viewer's own score on the Prologue board, important log lines, and headings' *words* (`--color-text-gold`) |
+| **deep gold**: the game | `--color-accent` (as text: `--color-text-gold`) | the brand, the main button, crowns, the viewer's own score on the Prologue board, important log lines, headings' *words* and, in the steps a player follows in their browser or phone, each name to look for and its icon (`--color-text-gold`, `shared/PushHelp`) |
 | **bright gold**: you | `--color-you` | the border of what you've picked, your focus ring, the waiting glyph on your chip (never on Play: that is the red badge) |
 
 Keep bright gold off headings and off fills. **A selected thing gets a 2px

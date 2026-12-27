@@ -36,8 +36,16 @@
 	import '#lib/components/shared/subHeading.css';
 	import { startPrologue } from '#lib/api/index.js';
 	import type { Game, Player, PresenceMember } from '#lib/api/index.js';
-	import { getPushState, enablePush, onPushPermissionChange, type PushState } from '#lib/push.js';
-	import PushBlockedHelp from '#lib/components/shared/PushBlockedHelp.svelte';
+	import {
+		getPushState,
+		enablePush,
+		onPushPermissionChange,
+		pushStateAtOnce,
+		turnOnError,
+		type PushState,
+	} from '#lib/push.js';
+	import { createPushReads } from '#lib/pushReads.js';
+	import PushHelp from '#lib/components/shared/PushHelp.svelte';
 	import ChecklistRow from '#lib/components/shared/ChecklistRow.svelte';
 	import TableRoster from '#lib/components/shared/TableRoster.svelte';
 	import FlagGlyph from '../FlagGlyph.svelte';
@@ -149,17 +157,30 @@
 	// work could be invisible for good after a single "Not now" (D5, finding
 	// 5). A 44px collapsed row carrying a status chip cannot nag, so there is
 	// nothing left to dismiss and no key to remember.
-	let pushState = $state<PushState>('unsupported');
+	//
+	// The row shows in every browser and claims nothing until this one has been
+	// read, bar what can be told at once (an iPhone without the app, a browser
+	// with no push). lib/pushReads.ts has the read's time limit and the order it
+	// keeps with a tap.
+	let pushState = $state<PushState | null>(pushStateAtOnce());
 	let pushBusy = $state(false);
 	let pushError = $state('');
-	// Whether *this* visit asked the browser. All it gates now is the "nothing
-	// changed" annotation, which describes the last click and nothing else.
-	let pushAttempted = $state(false);
+	// The last tap left the device off: the browser's prompt was closed without an answer.
+	let pushNothingChanged = $state(false);
 
-	// "On" takes the account too (DECISIONS, "Quieter reminders"): a switched-off one gets nothing
-	// from a subscribed browser until the device is saved again, which is what the button does. Only
-	// an account known to be off: a stored lobby is drawn before the account has answered.
-	const deviceState = $derived<PushState>(pushState === 'on' && accountOn === false ? 'off' : pushState);
+	// A server without push keys, once the account has answered (`accountOn` is null until it has).
+	const unconfigured = $derived(accountOn !== null && vapidPublicKey === '');
+
+	// What the row draws. "On" takes the account too (DECISIONS, "Quieter reminders"): a switched-off
+	// one gets nothing from a subscribed browser until the device is saved again, which is what the
+	// button does. Only an account known to be off: a stored lobby is drawn before the account has
+	// answered. A server that can't push draws the row as for off, and a tap says so; an iPhone
+	// without the app, and a browser with no push, say that first.
+	const deviceState = $derived.by<PushState | null>(() => {
+		if (pushState === null || pushState === 'unsupported' || pushState === 'ios-needs-install') return pushState;
+		if (unconfigured || (pushState === 'on' && accountOn === false)) return 'off';
+		return pushState;
+	});
 
 	const pushChip = $derived.by<{ text: string; tone: 'on' | 'off' } | undefined>(() => {
 		switch (deviceState) {
@@ -167,67 +188,67 @@
 				return { text: 'on', tone: 'on' };
 			case 'denied':
 				return { text: 'blocked', tone: 'off' };
-			case 'ios-needs-install':
-				return { text: 'add to home', tone: 'off' };
 			case 'off':
 				return { text: 'off', tone: 'off' };
 			default:
-				return undefined; // 'unsupported' — the row doesn't render
+				return undefined; // not read yet, or nothing to switch: no state word
 		}
 	});
 
+	const pushReads = createPushReads({
+		current: () => pushState,
+		apply: (state) => {
+			// "Nothing changed" describes the last tap. A change of state since can only have come from
+			// browser settings, which makes it stale.
+			if (state !== pushState) pushNothingChanged = false;
+			pushState = state;
+		},
+	});
+
 	async function enablePushFromLobby() {
-		pushBusy = true;
+		if (pushBusy) return;
 		pushError = '';
+		pushNothingChanged = false;
+		if (!vapidPublicKey) {
+			pushError = "Push isn't configured on this server yet.";
+			return;
+		}
+		pushBusy = true;
 		try {
-			pushState = await enablePush(vapidPublicKey);
-			// Saved, so the server has switched the account on.
-			if (pushState === 'on' && vapidPublicKey) accountOn = true;
-		} catch (e) {
-			pushError = e instanceof Error ? e.message : 'Could not turn on notifications.';
-			pushState = await getPushState().catch(() => pushState);
+			await pushReads.change(async () => {
+				try {
+					pushState = await enablePush(vapidPublicKey);
+					pushNothingChanged = pushState === 'off';
+					// Saved, so the server has switched the account on.
+					if (pushState === 'on') accountOn = true;
+				} catch (e) {
+					pushError = turnOnError(e);
+					pushState = await getPushState().catch(() => pushState);
+				}
+			});
 		} finally {
-			pushAttempted = true;
 			pushBusy = false;
 		}
 	}
 
-	function refreshPushState() {
-		// Not mid-request: the permission prompt blurs the page, so the focus
-		// handler below fires *during* enablePush. That read would see
-		// granted-but-not-yet-subscribed ('off') and could land after
-		// enablePush's own 'on', flipping the chip back to the ask.
-		if (pushBusy) return;
-		void getPushState()
-			.then((s) => {
-				// The "nothing changed" annotation describes the last click. A
-				// state change since then can only have come from browser
-				// settings, which makes it stale — drop it so a player who has
-				// just un-blocked us gets the clean ask back.
-				if (s !== pushState) pushAttempted = false;
-				pushState = s;
-			})
-			.catch(() => {});
-	}
-
 	onMount(() => {
-		refreshPushState();
+		pushReads.read();
 		// Following the recovery steps happens in browser settings, not here, so
 		// re-read on the way back — otherwise the row keeps insisting they're
 		// blocked after they've allowed us. The permission event covers the
 		// same-tab case; the focus/visibility pair covers Safari, which rejects
 		// permissions.query for notifications. This reads the browser, not the
 		// server, so it costs nothing per fire.
-		const unsubscribePermission = onPushPermissionChange(refreshPushState);
+		const unsubscribePermission = onPushPermissionChange(pushReads.read);
 		const onVisibility = () => {
-			if (document.visibilityState === 'visible') refreshPushState();
+			if (document.visibilityState === 'visible') pushReads.read();
 		};
 		document.addEventListener('visibilitychange', onVisibility);
-		window.addEventListener('focus', refreshPushState);
+		window.addEventListener('focus', pushReads.read);
 		return () => {
 			unsubscribePermission();
 			document.removeEventListener('visibilitychange', onVisibility);
-			window.removeEventListener('focus', refreshPushState);
+			window.removeEventListener('focus', pushReads.read);
 		};
 	});
 </script>
@@ -332,54 +353,44 @@
 			onSelect={onOpenHelp}
 		/>
 
-		{#if pushChip}
-			<ChecklistRow
-				title="Turn on notifications"
-				subtitle="Moves might be days apart."
-				glyph={bellGlyph}
-				action="expand"
-				id="lobby-push-body"
-				state={pushChip}
-			>
-				{#if deviceState === 'on'}
-					<p class="muted-text">
-						We'll tell you when the table is waiting on you. Change this any time in your Profile.
-					</p>
-				{:else if deviceState === 'ios-needs-install'}
-					<p class="muted-text">
-						iPhone and iPad only deliver notifications to installed apps: tap the Share icon, then "Add to Home Screen".
-						Open Uneasy from there and turn them on.
-					</p>
-				{:else if deviceState === 'denied'}
-					<div role="status">
-						<PushBlockedHelp
-							lead="Your browser has notifications blocked for this site. That's a browser setting, so we can't ask again from here — but you can undo it:"
-						/>
+		<ChecklistRow
+			title={deviceState === 'ios-needs-install' ? 'Add to your Home Screen' : 'Turn on notifications'}
+			subtitle={deviceState === 'ios-needs-install' ? "To hear when it's your move." : 'Moves might be days apart.'}
+			glyph={bellGlyph}
+			action="expand"
+			id="lobby-push-body"
+			state={pushChip}
+		>
+			{#if deviceState === 'on'}
+				<p>We'll tell you when it's your move.</p>
+			{:else if deviceState === 'ios-needs-install' || deviceState === 'unsupported'}
+				<PushHelp need={deviceState} lead={false} />
+			{:else if deviceState === 'denied'}
+				<div role="status">
+					<PushHelp need="denied" />
+				</div>
+			{:else if deviceState === 'off'}
+				<div class="push-turn-on">
+					<div class="push-words">
+						<span>Notifications</span>
+						<span class="push-hint">We'll tell you when it's your move.</span>
 					</div>
-				{:else}
-					<p class="muted-text">
-						Turn them on for this device and we'll tell you when it's your turn, so you don't have to keep checking
-						back. You can change this any time in your Profile.
-					</p>
-					{#if pushError}
-						<ErrorText message={pushError} />
-					{:else if pushAttempted}
-						<p class="muted-text" role="status">
-							Nothing changed — the browser prompt was closed without an answer. You can try again.
-						</p>
-					{/if}
-					<div class="row-actions">
-						<button
-							class="action-btn secondary not-a-move"
-							onclick={enablePushFromLobby}
-							disabled={pushBusy || accountOn === null}
-						>
-							{pushBusy ? '…' : 'Enable notifications'}
-						</button>
-					</div>
+					<button
+						type="button"
+						class="action-btn primary not-a-move"
+						onclick={enablePushFromLobby}
+						disabled={pushBusy || accountOn === null}
+					>
+						{pushBusy ? '…' : 'Turn on'}
+					</button>
+				</div>
+				{#if pushError}
+					<ErrorText message={pushError} />
+				{:else if pushNothingChanged}
+					<p class="muted-text" role="status">Nothing changed. You can try again.</p>
 				{/if}
-			</ChecklistRow>
-		{/if}
+			{/if}
+		</ChecklistRow>
 
 		<!-- Tones live in a sheet, so this is an arrow, not a caret (D1). R2:
 		     an invitation, not a deadline — the lock is the closing stage's
@@ -483,9 +494,26 @@
 	}
 
 	/* ── Row bodies ───────────────────────────────────────────────────────── */
-	.row-actions {
+	/* Words on the left, the button at the right. */
+	.push-turn-on {
 		display: flex;
-		gap: var(--space-2);
-		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+	}
+	.push-words {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		min-width: 0;
+	}
+	.push-hint {
+		color: var(--color-text-secondary);
+		font-size: var(--text-small);
+		line-height: 1.35;
+	}
+	.push-turn-on .action-btn {
+		flex: none;
+		align-self: center;
 	}
 </style>

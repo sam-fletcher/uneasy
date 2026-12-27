@@ -20,7 +20,7 @@ A row "Play on the app" with "Install" at the right, secondary unless this file 
 - The Profile's Notifications section: under the Turn on row, or alone at the top once notifications are on. The lobby's notification row: under Turn on, and still there once they are on. Never instead of Turn on.
 - Never inside the installed app, nor on an iPhone, whose steps are the installing.
 
-**When, on Android Chrome** (told as in `notification-steps-to-skim`): always, from the first draw, until the app is installed; the one exception is a block on Android 12 and earlier or an unknown version, below. Chrome only offers installing (`beforeinstallprompt`) after a tap and
+**When, on Android Chrome** (told as `blockedSteps` in `lib/push.ts` tells it): always, from the first draw, until the app is installed; the one exception is a block on Android 12 and earlier or an unknown version, below. Chrome only offers installing (`beforeinstallprompt`) after a tap and
 30 seconds on the site ([web.dev](https://web.dev/articles/install-criteria)), so a row that waited for the offer would usually arrive late and push down what the player is reading. Instead the button is always there:
 
 - offer in hand: a tap opens Chrome's own install prompt;
@@ -52,8 +52,8 @@ The value looks like "13.0.0". Compare its first part as a number, since "9" sor
 The app can still be installed from Chrome's menu on an old phone, so the installed Android app's blocked list has one line under it, unless the version is known to be 13 or later:
 "Still blocked? Open this page in Chrome and allow them there."
 
-**Waiting for the answers.** The section draws nothing until the push state, the Android version and `getInstalledRelatedApps` have each answered or run out of time: the Profile's 4 seconds (`readPushState` in `routes/profile/+page.svelte`), run side by side, not one after another.
-The lobby has no limit today and needs the same one. An answer that comes later waits for the next draw, so the row never changes under a tap.
+**Waiting for the answers.** The section draws nothing until the push state, the Android version and `getInstalledRelatedApps` have each answered or run out of time: the Profile's 4 seconds (`READ_LIMIT_MS` in `lib/pushReads.ts`), run side by side, not one after another.
+The lobby's read has the same limit (`lib/pushReads.ts`). An answer that comes later waits for the next draw, so the row never changes under a tap.
 
 **Other Android browsers.** Brave (`navigator.brave`) is not Chrome here: it gets the steps for other Android browsers, and Install only while it offers it. Another browser built on Chromium that can't be told from Chrome gets Chrome's
 behaviour and words; its menus may differ a little, and we accept that.

@@ -148,16 +148,28 @@ test("the Prologue's choosing copy: a watcher with push off or blocked gets the 
 	for (const c of ctxs) await c.close();
 });
 
-test('where the browser can do no push at all, the Profile has nothing to offer: no row', async ({ browser }) => {
+test('where the browser can do no push at all the row shows too: the Profile says which can', async ({ browser }) => {
 	const { gameID, ctxs, pages } = await openPrologue(browser, {
 		alice: 'unsupported',
 		bob: 'unsupported',
 		carol: 'unsupported',
 	});
 	await Promise.all(pages.map((p) => visitTable(p, gameID)));
-	await expect(pages[0].locator('[data-watching]').first()).toBeAttached();
-	await pages[0].waitForTimeout(500);
-	for (const p of pages) await expect(row(p)).toHaveCount(0);
+	// Everyone claims at once, so all three are choosers until someone has claimed.
+	const sheetData = await (await ctxs[0].request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
+	const { players } = await (await ctxs[0].request.get(`/api/tables/${gameID}`)).json();
+	const hailing = sheetData.sheets.find((x: { type: string }) => x.type === 'hailing_from');
+	await claimTile(
+		ctxs[0].request,
+		gameID,
+		players[0].id,
+		'hailing_from',
+		hailing.choices[0].name,
+		hailing.choices[0].id,
+	);
+	await expect(row(pages[0])).toBeVisible();
+	await row(pages[0]).click();
+	await expect(pages[0].getByText("This browser can't show notifications.")).toBeVisible();
 	for (const c of ctxs) await c.close();
 });
 

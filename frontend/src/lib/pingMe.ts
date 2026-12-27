@@ -35,15 +35,14 @@ export const COPY_HOLD_MS = 250;
  * (`yourMove`, the heading's own "Your move"), what is on screen is their live screen, and the row
  * leaves in that same frame.
  *
- * Off and blocked are the two a player can fix from the Profile. `ios-needs-install` (iPhone
- * Safari, not yet on the Home Screen) shows it too: the decision's reason for hiding the row
- * "where the browser can't do push at all" is that the Profile has nothing to offer there, and
- * for this state the Profile does (the steps to install the app). Only `unsupported` is hidden,
- * with `on`. `null` is "not read yet": no row rather than a flash of one.
+ * Every state but `on`: the Profile has something to say in each. Off and blocked are fixed
+ * there, `ios-needs-install` (iPhone Safari, not yet on the Home Screen) gets the steps to add
+ * the app, and `unsupported` is told which browsers can (owner, 2026-12-26, DECISIONS
+ * "Notification help"). `null` is "not read yet": no row rather than a flash of one.
  */
 export function pingRowVisible(input: { copy: CopyPresence; yourMove: boolean; pushState: PushState | null }): boolean {
 	if (input.copy === 'off' || (input.copy === 'held' && input.yourMove)) return false;
-	return input.pushState === 'off' || input.pushState === 'denied' || input.pushState === 'ios-needs-install';
+	return input.pushState !== null && input.pushState !== 'on';
 }
 
 /** True when a watcher's copy is drawn anywhere under `root`. */

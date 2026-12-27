@@ -156,8 +156,10 @@ It reads `<style>` blocks and style attributes: `style="…"`, `style={…}` and
 - **Inline text** has three kinds, each with its own component: see ["Inline
   text"](style/inline-text.md).
 - **Bold** is reserved for standalone numeric counters (rank/status
-  numbers, badge counts), plus the label of the main button, where dark ink on
-  a gold fill needs the weight to stay legible. Names, labels, and values stay
+  numbers, badge counts), the label of the main button, where dark ink on
+  a gold fill needs the weight to stay legible, and the names to look for in a
+  step's list (`shared/PushHelp`), which players skim for, as the
+  [Notification help](decisions/notification-help.md) board draws them. Names, labels, and values stay
   regular weight.
 - **Headings are not an exception.** `+layout.svelte` resets `h1`–`h6` to
   weight 400, because the UA default would otherwise put every heading in

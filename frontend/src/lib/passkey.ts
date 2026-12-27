@@ -300,7 +300,7 @@ export function passkeyErrorMessage(e: unknown, action: PasskeyAction): string {
 					: 'No passkey was made.';
 		case 'InvalidStateError':
 			return action === 'signup'
-				? 'This device already has a passkey for Uneasy. Log in with it instead.'
+				? 'This device already has a passkey. Log in with it instead.'
 				: 'This device already has a passkey for your account.';
 		case 'SecurityError':
 			return "Passkeys don't work on this web address.";
