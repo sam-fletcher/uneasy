@@ -297,8 +297,9 @@ type DeleteDepartedPendingNotificationsParams struct {
 
 // Clears the timer for anyone in game_id no longer named by ComputeWaitState
 // — clear-on-act falls out for free; acting then re-blocking starts a fresh
-// ladder, which is correct. It runs before the upsert, and while the wait is a
-// turn scene (scene_id set) it also clears rows whose ladder should start
+// ladder, which is correct (between two checks, where this can't see it,
+// DeleteMovedPendingNotifications does). It runs before the upsert, and while
+// the wait is a turn scene (scene_id set) it also clears rows whose ladder should start
 // afresh, though the player never dropped out between two checks: one from
 // before this scene, or from before the player's last in-character post
 // (spoke_post_ids[i] for spoke_player_ids[i]; DECISIONS "Who the scene waits on").
@@ -324,6 +325,80 @@ func (q *Queries) DeleteDepartedPendingNotifications(ctx context.Context, arg De
 		arg.SpokePlayerIds,
 		arg.SpokePostIds,
 	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var player_id int64
+		if err := rows.Scan(&player_id); err != nil {
+			return nil, err
+		}
+		items = append(items, player_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteMovedPendingNotifications = `-- name: DeleteMovedPendingNotifications :many
+WITH moves AS (
+  SELECT unnest($1::BIGINT[]) AS player_id,
+         unnest($2::timestamptz[]) AS moved_at
+),
+stale AS (
+  SELECT pn.player_id, p.account_id
+  FROM moves m
+  JOIN pending_notifications pn ON pn.player_id = m.player_id AND pn.first_waiting_at < m.moved_at
+  JOIN players p ON p.id = pn.player_id
+),
+locked AS (
+  SELECT a.id FROM accounts a
+  WHERE a.id IN (SELECT account_id FROM stale)
+  ORDER BY a.id
+  FOR NO KEY UPDATE
+),
+departed AS (
+  DELETE FROM pending_notifications pn
+  USING stale, locked
+  WHERE pn.player_id = stale.player_id
+    AND locked.id = stale.account_id
+  RETURNING pn.player_id, pn.step, pn.last_sent_at, pn.ladder_started_at
+),
+counted AS (
+  INSERT INTO notification_stats (name, count)
+  SELECT 'wait_ended_after_' || step
+           || CASE WHEN step > 0 AND last_sent_at IS NULL THEN '_no_push' ELSE '' END
+           || CASE WHEN ladder_started_at IS NOT NULL THEN '_restarted' ELSE '' END,
+         count(*)
+  FROM departed
+  GROUP BY 1
+  ORDER BY 1
+  ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.count
+)
+SELECT player_id FROM departed
+`
+
+type DeleteMovedPendingNotificationsParams struct {
+	PlayerIds []int64              `db:"player_ids" json:"player_ids"`
+	MovedAts  []pgtype.Timestamptz `db:"moved_ats" json:"moved_ats"`
+}
+
+// Ends the waits first seen before their player's last move (moved_ats[i] for
+// player_ids[i]): that wait is over, though the player may be waited on again by
+// the time the check looks, and the upsert then starts a fresh ladder. It
+// compares first_waiting_at, not ladder_started_at, which ending a mute moves
+// past the move. Run twice with the same moves it does nothing the second time,
+// and it leaves a row made since the move, whichever server made it. It returns
+// the players whose rows it deleted, for StampLastMoved. Each is counted as
+// DeleteDepartedPendingNotifications counts one; change the two together.
+//
+// One account's waits at several tables can go at once, so its row is locked
+// first (EndAccountMute), and the delete joins the lock so that it is taken.
+func (q *Queries) DeleteMovedPendingNotifications(ctx context.Context, arg DeleteMovedPendingNotificationsParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, deleteMovedPendingNotifications, arg.PlayerIds, arg.MovedAts)
 	if err != nil {
 		return nil, err
 	}
@@ -1072,15 +1147,16 @@ type StampLastMovedParams struct {
 	PlayerIds []int64            `db:"player_ids" json:"player_ids"`
 }
 
-// A table ceasing to wait on someone is the one sign of a move the tick sees, so
-// it stamps accounts.last_moved_at, whose time of day is that player's usual
-// hour. Accepted gaps (owner, 2026-12-12): a move made before any tick saw the
-// wait is never stamped, and a game ending stamps everyone who was waited on.
+// A wait the check deletes is its sign of a move, whether the table stopped
+// waiting on the player or they moved and are waited on again, so this stamps
+// accounts.last_moved_at, whose time of day is that player's usual hour.
+// Accepted gaps (owner, 2026-12-12): a move made before any tick saw the wait
+// is never stamped, and a game ending stamps everyone who was waited on.
 //
-// A statement of its own, after DeleteDepartedPendingNotifications: whoever
-// holds an account's row may want its waits (EndAccountMute), so nothing may
-// hold a wait while it locks an account. The cost: if this one fails, or the
-// server dies between the two, that stamp is lost, the waits being gone.
+// A statement of its own, after the delete: whoever holds an account's row may
+// want its waits (EndAccountMute), so nothing may hold a wait while it locks an
+// account. The cost: if this one fails, or the server dies between the two,
+// that stamp is lost, the waits being gone.
 func (q *Queries) StampLastMoved(ctx context.Context, arg StampLastMovedParams) error {
 	_, err := q.db.Exec(ctx, stampLastMoved, arg.Slot, arg.PlayerIds)
 	return err

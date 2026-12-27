@@ -156,6 +156,8 @@ func tablematesOf(ctx context.Context, q *dbgen.Queries, logger *slog.Logger, ga
 func RunNotificationTick(
 	ctx context.Context, store *db.Store, logger *slog.Logger, used TableUse, slot time.Time,
 ) {
+	// Before the reconcile, whose upsert then starts these waits afresh.
+	ClearMovedWaits(ctx, store.Q, logger, used.Moves(), slot)
 	gameIDs, err := store.Q.ListGamesNeedingNotificationReconcile(ctx)
 	if err != nil {
 		logger.ErrorContext(ctx, "notification tick: list games failed", "err", err)
@@ -174,10 +176,49 @@ func slotTime(t time.Time) pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: t, Valid: true}
 }
 
+// ClearMovedWaits ends the waits first seen before their player's last move,
+// as remembered in moves. Comparing two checks can't see those: a player who
+// moves and is waited on again in between looks like one long wait, and would
+// inherit its place on the ladder (DECISIONS, Notifications). It sends nothing
+// when nobody has moved. A failure is logged and left: the moves are still
+// remembered at the next check.
+//
+// The check runs it at slot, and the server once more as it shuts down, before
+// the memory goes (at is then the time).
+func ClearMovedWaits(
+	ctx context.Context, q *dbgen.Queries, logger *slog.Logger, moves map[int64]time.Time, at time.Time,
+) {
+	if len(moves) == 0 {
+		return
+	}
+	var params dbgen.DeleteMovedPendingNotificationsParams
+	for playerID, moved := range moves {
+		params.PlayerIds = append(params.PlayerIds, playerID)
+		params.MovedAts = append(params.MovedAts, slotTime(moved))
+	}
+	gone, err := q.DeleteMovedPendingNotifications(ctx, params)
+	if err != nil {
+		logger.ErrorContext(ctx, "notification tick: clear moved waits failed", "err", err)
+		return
+	}
+	if err := stampMoved(ctx, q, gone, at); err != nil {
+		logger.ErrorContext(ctx, "notification tick: stamp last moved failed", "err", err)
+	}
+}
+
+// stampMoved dates the usual hour of the players whose waits have just ended.
+func stampMoved(ctx context.Context, q *dbgen.Queries, playerIDs []int64, at time.Time) error {
+	if len(playerIDs) == 0 {
+		return nil
+	}
+	return q.StampLastMoved(ctx, dbgen.StampLastMovedParams{Slot: slotTime(at), PlayerIds: playerIDs})
+}
+
 // reconcileWaitees deletes any pending_notifications row for a player
 // ComputeWaitState no longer names for gameID, then upserts one for each it does
 // (skipping accounts with notifications off) — clear-on-act falls out for free,
-// and re-blocking later starts a fresh ladder.
+// and re-blocking later starts a fresh ladder. A wait that ended and began again
+// since the last check looks unchanged here: ClearMovedWaits has dropped it.
 func reconcileWaitees(ctx context.Context, q *dbgen.Queries, gameID int64, slot time.Time) error {
 	ws, err := ComputeWaitState(ctx, q, gameID)
 	if err != nil {
@@ -211,11 +252,8 @@ func reconcileWaitees(ctx context.Context, q *dbgen.Queries, gameID int64, slot 
 	if err != nil {
 		return err
 	}
-	if len(gone) > 0 {
-		stamp := dbgen.StampLastMovedParams{Slot: slotTime(slot), PlayerIds: gone}
-		if err := q.StampLastMoved(ctx, stamp); err != nil {
-			return err
-		}
+	if err := stampMoved(ctx, q, gone, slot); err != nil {
+		return err
 	}
 	for _, playerID := range ws.ActingPlayerIDs {
 		params := dbgen.UpsertPendingNotificationParams{
@@ -337,11 +375,14 @@ func due(w dbgen.ListNotificationWaitsRow, by time.Time) bool {
 	return ranOut(w, by) || int(w.Step) < reminderSteps && !w.DueAt.Time.After(by)
 }
 
-// TableUse says when a player (one seat at one table) last used that table, or
-// the zero time when nothing is remembered. The hub is it: what its pages have
-// reported since the server started.
+// TableUse is what is remembered, since the server started, of each player (one
+// seat at one table). The hub is it.
 type TableUse interface {
+	// LastUsed is when they last used that table, as their pages reported it, or
+	// the zero time when nothing is remembered.
 	LastUsed(playerID int64) time.Time
+	// Moves is when each last made a move, for those remembered.
+	Moves() map[int64]time.Time
 }
 
 // tableUseWindow: any reminder or ping for a player who used that table within

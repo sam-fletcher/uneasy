@@ -248,6 +248,8 @@ func TestRestartReminders_LandingWhileTheCheckIsSending(t *testing.T) {
 // useHook is a TableUse that runs itself when asked, and remembers no use.
 type useHook func()
 
+func (useHook) Moves() map[int64]time.Time { return nil }
+
 func (f useHook) LastUsed(int64) time.Time {
 	f()
 	return time.Time{}
