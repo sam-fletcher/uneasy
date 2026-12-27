@@ -140,6 +140,7 @@ var boardKindPosts = map[string][]string{
 		// A Shake-Up spend narrates its own concrete effect in one post rather than
 		// re-firing asset.* (system_posts.go, the "Shake-Up" section comment).
 		"shake_up.committed",
+		"lobby.joined", // a newcomer's main character arrives with them
 	},
 	"marginalia": {
 		"marginalia.added", "marginalia.edited", "marginalia.torn",
@@ -158,7 +159,7 @@ var boardKindPosts = map[string][]string{
 	"law":   {"law.enacted", "law.edited", planNarration},
 	"rumor": {"rumor.created", "rumor.edited", planNarration},
 	// The Shake-Up token pool and the spends being weighed.
-	"shake_up_tokens": {"shake_up.*"},
+	"shake_up_tokens": {"shake_up.*", "lobby.joined"}, // a newcomer's empty pool
 	"shake_up_spend":  {"shake_up.*"},
 	// Where a player's token for a plan type sits: placed on preparing, taken off
 	// when the plan falls through, or handed back with its whole sheet at an

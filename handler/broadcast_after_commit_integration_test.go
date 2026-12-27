@@ -1062,6 +1062,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	cases = append(cases, councilHeldCases()...)
 	cases = append(cases, closingAndTurnHeldCases()...)
 	cases = append(cases, shakeUpHeldCases()...)
+	cases = append(cases, joinTableHeldCase())
 	// Recorded from origin/main before the change (BROADCAST_BASELINE=1).
 	const (
 		torn, grant, destroyed = model.EventMarginaliaTorn, model.EventSecretVisibilityGrant, model.EventAssetDestroyed
@@ -1281,6 +1282,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	want["shake-up withdraw"] = []string{model.EventShakeUpPickWithdrawn}
 	want["shake-up commit (pay a raised cost)"] = []string{model.EventAssetTaken, grant, post,
 		model.EventShakeUpSpendCommitted}
+	want["tables join"] = []string{model.EventPlayerJoined, model.EventAssetCreated, post}
 	// Every site heldSiteCovered credits to a case must have that case here.
 	names := map[string]bool{}
 	for _, c := range cases {
@@ -2145,6 +2147,36 @@ func shakeUpHeldCases() []heldRouteCase {
 					changed:   func(t *testing.T) { at(t, spender, 3) },
 				}
 			},
+		},
+	}
+}
+
+// joinTableHeldCase is a newcomer joining a table still in its lobby. Create table, its
+// sibling, is exempt (heldSiteExempt): nobody can be connected to a game it has not made.
+func joinTableHeldCase() heldRouteCase {
+	ctx := context.Background()
+	return heldRouteCase{
+		name: "tables join", players: 3,
+		setup: func(t *testing.T, h *planLifecycle) heldRoute {
+			require.NoError(t, h.q.SetGamePhase(ctx, dbgen.SetGamePhaseParams{
+				ID: h.tg.Game.ID, Phase: model.PhaseLobby,
+			}))
+			h.jumpToRow(0) // a lobby's row: the join's line is unanchored
+			acct, err := h.q.CreateAccount(ctx, dbgen.CreateAccountParams{
+				Username: "joiner-" + randSuffix(), PasswordHash: "x",
+			})
+			require.NoError(t, err)
+			seated := func(t *testing.T, n int) {
+				require.Equal(t, n, h.count(`SELECT count(*) FROM players WHERE game_id = $1 AND account_id = $2`,
+					h.tg.Game.ID, acct.ID), "the seat")
+				require.Len(t, h.logBodies("lobby.joined"), n, "the join's line")
+			}
+			return heldRoute{
+				idx: h.addSession(acct.ID), path: "/api/tables/join", okCode: http.StatusCreated,
+				body:      map[string]any{"join_code": h.tg.Game.JoinCode},
+				unchanged: func(t *testing.T) { seated(t, 0) },
+				changed:   func(t *testing.T) { seated(t, 1) },
+			}
 		},
 	}
 }

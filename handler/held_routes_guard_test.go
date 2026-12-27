@@ -139,6 +139,7 @@ var heldSiteCovered = map[string][]string{
 	"shake_up_rounds.go:ShakeUpPick":                             {"shake-up pick (the last in the round)"},
 	"shake_up_rounds.go:ShakeUpWithdraw":                         {"shake-up withdraw"},
 	"shake_up_pay_abandon.go:ShakeUpCommit":                      {"shake-up commit (pay a raised cost)"},
+	"tables.go:JoinTable":                                        {"tables join"},
 }
 
 // heldSiteExempt are sites that need no case, each with the reason. Never a route that
@@ -150,6 +151,8 @@ var heldSiteExempt = map[string]string{
 	"plan_make_demands_counter.go:answerPendingCounterDemand": "a savepoint of PreparePlan's transaction: it only " +
 		"writes rows and announces nothing, and its caller (PreparePlan) announces, held",
 	"prologue_ranking.go:SettleParkedRankings": "runs once at server start, not in a request; every event it makes is held like any other",
+	"tables.go:CreateTable": "announces nothing anyone can hear: the game it makes gets its hub only after " +
+		"the commit (manager.GetOrCreate), so there is no socket for the main character's event to reach",
 	"plan_host_festivity_lock.go:hfRunLocked": "a wrapper (heldWrappers): the one transaction every Host Festivity " +
 		"route runs in. Its callers are the sites",
 	"turn.go:commitStepFive": "a wrapper (heldWrappers): step five's transaction, for Pass Focus and Refresh Assets. " +
@@ -178,10 +181,7 @@ var heldSiteExempt = map[string]string{
 // This list never grows. A new transactional route gets a case in the table, or an entry in
 // heldSiteExempt with the reason it needs none, and never heldPredatesGuard, which would be
 // false of it. Deleting a line here when its case lands is the only edit it takes.
-var heldSiteNotYetCovered = map[string]string{
-	"tables.go:CreateTable": heldPredatesGuard,
-	"tables.go:JoinTable":   heldPredatesGuard,
-}
+var heldSiteNotYetCovered = map[string]string{}
 
 // heldPredatesGuard is the reason shared by the sites older than this guard.
 const heldPredatesGuard = "older than the guard: docs/work/next/held-route-cases.md"
