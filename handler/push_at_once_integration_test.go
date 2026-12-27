@@ -15,8 +15,10 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -549,7 +551,7 @@ func TestPushTurnedOn_ASlowPushServiceHoldsNothingUp(t *testing.T) {
 }
 
 // The push waits before it goes. A device turned off in that wait gets none, and
-// one saved again in it gets its push under the new keys.
+// one saved again in it gets one push, under the new keys.
 func TestPushTurnedOn_WaitsThenReadsTheDeviceAgain(t *testing.T) {
 	a := newAtOnce(t)
 	p := a.player()
@@ -583,7 +585,7 @@ func TestPushTurnedOn_WaitsThenReadsTheDeviceAgain(t *testing.T) {
 	for range 3 {
 		select {
 		case d := <-waits:
-			assert.Equal(t, savedPushDelay, d)
+			assert.Equal(t, savedPushWaits[0], d)
 		case <-time.After(5 * time.Second):
 			t.Fatal("a send didn't wait")
 		}
@@ -593,14 +595,122 @@ func TestPushTurnedOn_WaitsThenReadsTheDeviceAgain(t *testing.T) {
 	free()
 	waitForPushes()
 
-	assert.Equal(t, []sentPush{{kept, turnedOnPush()}, {kept, turnedOnPush()}}, a.sent.all())
+	assert.Equal(t, []sentPush{{kept, turnedOnPush()}}, a.sent.all(), "two saves close together send once")
 	var body struct {
 		Keys struct {
 			P256dh string `json:"p256dh"`
 		} `json:"keys"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(again), &body))
-	assert.Equal(t, []string{body.Keys.P256dh, body.Keys.P256dh}, []string{<-keys, <-keys})
+	assert.Equal(t, body.Keys.P256dh, <-keys)
+}
+
+// goneFirst makes the first n sends from here on report their device gone and the
+// rest succeed, recording them all.
+func (a *atOnce) goneFirst(n int32) {
+	record := sendPushFunc
+	var sends atomic.Int32
+	sendPushFunc = func(ctx context.Context, endpoint, p256dh, auth string, payload []byte) (bool, error) {
+		_, _ = record(ctx, endpoint, p256dh, auth, payload)
+		return sends.Add(1) <= n, nil
+	}
+}
+
+// onWait runs before as the nth wait of the saves' pushes begins, counting from 1
+// across all of them, and returns the waits so far. capturePushes puts it back.
+func (a *atOnce) onWait(before func(n int)) func() []time.Duration {
+	var mu sync.Mutex
+	var waits []time.Duration
+	savedPushWait = func(d time.Duration) {
+		mu.Lock()
+		waits = append(waits, d)
+		n := len(waits)
+		mu.Unlock()
+		before(n)
+	}
+	return func() []time.Duration {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(waits)
+	}
+}
+
+// A push service that doesn't know a new subscription yet is asked again, three
+// times in all, and the device is kept whatever it says.
+func TestPushTurnedOn_AGoneAnswerIsSentAgain(t *testing.T) {
+	for name, tc := range map[string]struct {
+		gone  int32
+		sends int
+	}{
+		"taken at the second send":   {gone: 1, sends: 2},
+		"taken at the third":         {gone: 2, sends: 3},
+		"gone three times, given up": {gone: 99, sends: 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newAtOnce(t)
+			p := a.player()
+			endpoint := "https://push.test/later/" + randSuffix()
+			a.goneFirst(tc.gone)
+			waits := a.onWait(func(int) {})
+
+			a.save(p, endpoint, map[string]any{"test_id": "id"})
+
+			want := sentPush{endpoint, testPush("id")}
+			assert.Equal(t, slices.Repeat([]sentPush{want}, tc.sends), a.sent.all())
+			assert.Equal(t, savedPushWaits[:tc.sends], waits())
+			assert.True(t, a.holds(p, endpoint))
+			assert.Zero(t, a.count(`SELECT count(*) FROM notification_stats WHERE name = 'subscription_gone'`))
+		})
+	}
+}
+
+// Only "gone" is sent again: any other failure may have been delivered.
+func TestPushTurnedOn_AnotherFailureIsNotSentAgain(t *testing.T) {
+	a := newAtOnce(t)
+	p := a.player()
+	a.answerSends(false, errors.New("push service answered 500"))
+	waits := a.onWait(func(int) {})
+
+	a.save(p, "https://push.test/500/"+randSuffix(), nil)
+
+	assert.Len(t, a.sent.all(), 1)
+	assert.Len(t, waits(), 1)
+}
+
+func TestPushTurnedOn_TurnedOffBetweenSendsStops(t *testing.T) {
+	a := newAtOnce(t)
+	p := a.player()
+	endpoint := "https://push.test/between/" + randSuffix()
+	a.goneFirst(99)
+	a.onWait(func(n int) {
+		if n == 2 {
+			body := `{"endpoint":"` + endpoint + `"}`
+			assert.Equal(t, http.StatusOK, a.send(p, http.MethodDelete, "/push-subscriptions", body).Code)
+		}
+	})
+
+	a.save(p, endpoint, nil)
+
+	assert.Len(t, a.sent.all(), 1)
+}
+
+// A save of the same device while the first is between sends takes over: its push
+// goes, and the first save's goes no more.
+func TestPushTurnedOn_SavedAgainBetweenSendsDoesNotDouble(t *testing.T) {
+	a := newAtOnce(t)
+	p := a.player()
+	endpoint := "https://push.test/twice/" + randSuffix()
+	again := a.saveBody(endpoint, nil)
+	a.goneFirst(1)
+	a.onWait(func(n int) {
+		if n == 2 {
+			assert.Equal(t, http.StatusCreated, a.send(p, http.MethodPost, "/push-subscriptions", again).Code)
+		}
+	})
+
+	a.save(p, endpoint, map[string]any{"test_id": "first"})
+
+	assert.Equal(t, []sentPush{{endpoint, testPush("first")}, {endpoint, turnedOnPush()}}, a.sent.all())
 }
 
 // A save that locks both the account's row and a device's takes the account's

@@ -5,13 +5,14 @@ package handler
 // (push_subscriptions.go), and the test a player asks for
 // (POST /api/push-subscriptions/test).
 //
-// Both go from a request, at once (a save's after a short wait, savedPushDelay),
-// to the one device in front of the player. So quiet hours, mutes and having used
-// a table in the last hour hold neither back, and neither touches a ladder, a
-// wait or last_sent_at (the retinue's "Notified …"), or the app-icon badge. Their
-// words are in push_wording.go, and they go out through the reminders' pushOne
-// (push_notifications.go). A device reported gone is pruned only if it wasn't
-// saved in the last minute, so a save's push never prunes.
+// Both go from a request, at once (a save's after a short wait, and again if
+// refused as unknown: savedPushWaits), to the one device in front of the player.
+// So quiet hours, mutes and having used a table in the last hour hold neither
+// back, and neither touches a ladder, a wait or last_sent_at (the retinue's
+// "Notified …"), or the app-icon badge. Their words are in push_wording.go, and
+// they go out through the reminders' pushOne (push_notifications.go). A device
+// reported gone is pruned only if it wasn't saved in the last minute, so a
+// save's push never prunes.
 
 import (
 	"context"
@@ -36,21 +37,22 @@ const pushTestLimit = 5
 // maxPushTestIDLen bounds the id a page gives its test: a UUID is 36.
 const maxPushTestIDLen = 64
 
-// savedPushDelay is how long the push after a save waits. A subscription is made
-// an instant before it is saved, and Google's push service may not know it yet:
-// pushes sent then were answered 410 "unsubscribed or expired", or accepted and
-// delivered late or never. 3 seconds is usually enough, not always: 2 of 12 real
-// turn-ons were still answered 410, and nothing sends those again (desktop
-// Chrome, 2026-12-26).
-const savedPushDelay = 3 * time.Second
+// savedPushWaits are the waits before each send of the push after a save: it
+// goes about 3, 8 and 13 seconds after, until the push service takes it. A
+// subscription is made an instant before it is saved, and Google's push service
+// may not know it yet: pushes sent then were answered 410 "unsubscribed or
+// expired", or accepted and delivered late or never. 2 of 12 real turn-ons were
+// still answered 410 at 3 seconds (desktop Chrome, 2026-12-26). The last send
+// leaves the push time to arrive inside the 20 seconds a page waits for a test.
+var savedPushWaits = [...]time.Duration{3 * time.Second, 5 * time.Second, 5 * time.Second}
 
-// savedPushWait sits out savedPushDelay. A variable so that tests can hold a
-// send back, or not wait at all.
+// savedPushWait sits out one of savedPushWaits. A variable so that tests can act
+// between sends, or not wait at all.
 var savedPushWait = time.Sleep
 
-// savedPushTimeout bounds what follows that wait: the send (pushPostTimeout) and
-// the read before it.
-const savedPushTimeout = pushPostTimeout + 5*time.Second
+// savedPushTimeout bounds a save's whole run: the waits (13 seconds), every send
+// taking all of its pushPostTimeout, and the reads between them.
+const savedPushTimeout = 45 * time.Second
 
 // The words a test's answer carries in "result", and a save's in "test". The page
 // picks what it says from these, so they don't change.
@@ -91,17 +93,17 @@ func deviceOf(sub dbgen.PushSubscription, justSaved bool) dueSub {
 	return dueSub{id: sub.ID, endpoint: sub.Endpoint, p256dh: sub.P256dh, auth: sub.Auth, justSaved: justSaved}
 }
 
-// pushesOut counts the sends still out after their requests were answered, so
+// pushesOut counts the runs still going after their requests were answered, so
 // that a server shutting down can wait for them (WaitForPushes).
 var pushesOut sync.WaitGroup
 
-// pushAfterSave sends p to the device a request has just saved, savedPushDelay
-// later and without holding up that request: a slow push service would otherwise
-// keep the player's button busy for as long as pushPostTimeout. It has a context
-// of its own, which the request's end doesn't cancel. A failure is logged and
-// nothing else, and the device is never deleted, since it was just saved
-// (pushOne): a player whose browser says on would have nothing saved here. One
-// that really has gone is pruned by a later reminder or test.
+// pushAfterSave sends p to the device a request has just saved, after that
+// request and without holding it up: a slow push service would otherwise keep the
+// player's button busy for as long as pushPostTimeout. It has a context of its
+// own, which the request's end doesn't cancel. A failure is logged and nothing
+// else, and the device is never deleted, since it was just saved (pushOne): a
+// player whose browser says on would have nothing saved here. One that really has
+// gone is pruned by a later reminder or test.
 func pushAfterSave(ctx context.Context, store *db.Store, sub dbgen.PushSubscription, p pushPayload) {
 	logger := loggerFromContext(ctx)
 	if !canPush() {
@@ -112,35 +114,56 @@ func pushAfterSave(ctx context.Context, store *db.Store, sub dbgen.PushSubscript
 	own := context.WithoutCancel(ctx)
 	wait := savedPushWait
 	pushesOut.Go(func() {
-		wait(savedPushDelay)
-		sendCtx, cancel := context.WithTimeout(own, savedPushTimeout)
+		runCtx, cancel := context.WithTimeout(own, savedPushTimeout)
 		defer cancel()
-		sendSaved(sendCtx, store, logger, sub, p)
+		sendSaved(runCtx, store, logger, sub, p, wait)
 	})
 }
 
-// sendSaved is pushAfterSave's send, once the wait is over. The device is read
-// again: it may have been turned off, taken over by another account or saved with
-// new keys in the meantime.
+// sendSaved is pushAfterSave's run: a send after each of savedPushWaits, for as
+// long as the push service doesn't know the device. Any other refusal, or an
+// error, ends it, since that push may have been delivered.
+//
+// The device is read again before each send. The run ends if it has been turned
+// off or taken over by another account, or saved again: that save has a run of
+// its own, so two saves close together don't send twice.
 func sendSaved(
 	ctx context.Context, store *db.Store, logger *slog.Logger, sub dbgen.PushSubscription, p pushPayload,
+	wait func(time.Duration),
 ) {
-	current, err := store.Q.GetPushSubscriptionByEndpoint(ctx, dbgen.GetPushSubscriptionByEndpointParams{
-		Endpoint: sub.Endpoint, AccountID: sub.AccountID,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return // nothing to say
-	}
-	if err != nil {
-		logger.WarnContext(ctx, "push notify: read a saved device failed", "err", err, "subscription_id", sub.ID)
-		return
-	}
 	payload, err := json.Marshal(p)
 	if err != nil {
 		logger.ErrorContext(ctx, "push notify: encode payload failed", "err", err, "subscription_id", sub.ID)
 		return
 	}
-	pushOne(ctx, store, logger, deviceOf(current.PushSubscription, true), payload)
+	for i, d := range savedPushWaits {
+		wait(d)
+		current, err := store.Q.GetPushSubscriptionByEndpoint(ctx, dbgen.GetPushSubscriptionByEndpointParams{
+			Endpoint: sub.Endpoint, AccountID: sub.AccountID,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return // nothing to say
+		}
+		if err != nil {
+			logger.WarnContext(ctx, "push notify: read a saved device failed", "err", err, "subscription_id", sub.ID)
+			return
+		}
+		// Every save stamps the row (UpsertPushSubscription).
+		if !current.PushSubscription.CreatedAt.Time.Equal(sub.CreatedAt.Time) {
+			return
+		}
+		outcome := pushOne(ctx, store, logger, deviceOf(current.PushSubscription, true), payload)
+		if outcome == pushNotKnownYet {
+			continue
+		}
+		if outcome == pushSent && i > 0 {
+			logger.InfoContext(ctx, "push notify: a just-saved device took a later send",
+				"subscription_id", sub.ID, "send", i+1)
+		}
+		return
+	}
+	logger.WarnContext(ctx, "push notify: gave up on a just-saved device the push service doesn't know",
+		"subscription_id", sub.ID, "sends", len(savedPushWaits))
 }
 
 // WaitForPushes returns once no push is still out, or when ctx ends. Call it when
@@ -259,6 +282,10 @@ func CreatePushTest(s *db.Store) http.HandlerFunc {
 			gone := answer(testResultGone)
 			addDeviceState(ctx, s.Q, acct.ID, gone)
 			respond(w, http.StatusOK, gone)
+		case pushNotKnownYet:
+			loggerFromContext(ctx).WarnContext(ctx, "push notify: a just-saved device is unknown to the push service",
+				"subscription_id", found.PushSubscription.ID)
+			respond(w, http.StatusOK, answer(testResultFailed))
 		case pushFailed:
 			respond(w, http.StatusOK, answer(testResultFailed))
 		}

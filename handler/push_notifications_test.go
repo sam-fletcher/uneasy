@@ -91,6 +91,22 @@ func TestSendPush_PrunesOn404NotFound(t *testing.T) {
 	assert.True(t, prune)
 }
 
+// A save's push goes 3, 8 and 13 seconds after it, which leaves a test time to
+// arrive inside the page's 20. The limit on the run must not cut off the last
+// send, even when the push service takes all of pushPostTimeout over each, and
+// must end inside the minute in which the device is never pruned.
+func TestSavedPush_Times(t *testing.T) {
+	var after []time.Duration
+	var total time.Duration
+	for _, d := range savedPushWaits {
+		total += d
+		after = append(after, total)
+	}
+	assert.Equal(t, []time.Duration{3 * time.Second, 8 * time.Second, 13 * time.Second}, after)
+	assert.Greater(t, savedPushTimeout, total+time.Duration(len(savedPushWaits))*pushPostTimeout)
+	assert.Less(t, savedPushTimeout, time.Minute)
+}
+
 // Rows come one per (wait, subscription): an account with two waits and two
 // devices is one entry with two of each, and one with no device still gets its
 // waits, so that they can be moved up the ladder or cleared.

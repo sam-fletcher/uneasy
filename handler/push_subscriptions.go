@@ -196,8 +196,9 @@ func storeDevice(
 // Responds 201 with the row, addDeviceState's fields, and, when there was a
 // test_id, "test": "sending", "limited" or "unavailable".
 //
-// Either push goes after the answer, a few seconds on (pushAfterSave), so a slow
-// push service holds up nothing, and a failed one never fails the save.
+// Either push goes after the answer, a few seconds on and again if the push
+// service doesn't know the device yet (pushAfterSave), so a slow push service
+// holds up nothing, and a failed one never fails the save.
 func CreatePushSubscription(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acct, ok := requireAccount(w, r)

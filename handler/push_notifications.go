@@ -785,6 +785,9 @@ const (
 	pushSent pushOutcome = iota
 	// pushGone: the push service no longer knows the subscription, and its row is pruned.
 	pushGone
+	// pushNotKnownYet: the push service said gone of a subscription saved moments
+	// ago, which isn't believed. Nothing is pruned, and the push was not delivered.
+	pushNotKnownYet
 	pushFailed
 )
 
@@ -792,9 +795,9 @@ const (
 // reports it gone. A prune that fails is logged and the answer is still pushGone:
 // the next send to the row finds the same.
 //
-// A subscription saved moments ago is not pruned, and the send has only failed:
-// Google's push service can answer "gone" for one it doesn't know yet
-// (savedPushDelay).
+// A subscription saved moments ago is not pruned: Google's push service can
+// answer "gone" for one it doesn't know yet (savedPushWaits). What to do about
+// it, and what to log, is the caller's.
 func pushOne(ctx context.Context, store *db.Store, logger *slog.Logger, sub dueSub, payload []byte) pushOutcome {
 	prune, sendErr := sendPushFunc(ctx, sub.endpoint, sub.p256dh, sub.auth, payload)
 	if sendErr != nil {
@@ -805,9 +808,7 @@ func pushOne(ctx context.Context, store *db.Store, logger *slog.Logger, sub dueS
 		return pushSent
 	}
 	if sub.justSaved {
-		logger.WarnContext(ctx, "push notify: a just-saved device is unknown to the push service",
-			"subscription_id", sub.id)
-		return pushFailed
+		return pushNotKnownYet
 	}
 	if err := store.Q.PrunePushSubscription(ctx, sub.id); err != nil {
 		logger.WarnContext(ctx, "push notify: prune failed", "err", err, "subscription_id", sub.id)
