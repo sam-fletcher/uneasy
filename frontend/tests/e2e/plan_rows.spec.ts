@@ -1,4 +1,4 @@
-import { test, expect, request as pwRequest } from './fixtures';
+import { test, expect, expectFailedRequest, request as pwRequest } from './fixtures';
 import { cleanupGameAfterEach, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS } from '../../src/lib/planSummaries';
@@ -121,6 +121,7 @@ test('a failed eligibility load still leaves Refresh, and Try again loads the ro
 	await page.route('**/plan-eligibility', (route) =>
 		fail ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }) : route.continue(),
 	);
+	expectFailedRequest({ status: 500, path: /\/api\/tables\/\d+\/plan-eligibility$/ });
 	await visitTable(page, gameID);
 
 	await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();

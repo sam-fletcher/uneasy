@@ -138,12 +138,12 @@ describe('e2e specs get `test` from the fixtures module', () => {
  */
 describe('the console.error allow-list', () => {
 	// Longer than this and the list costs more than it buys (see allowedConsoleErrors.ts).
-	const MAX_ENTRIES = 11;
+	const MAX_ENTRIES = 5;
 
 	it('stays short: a long list means the harness should change instead', () => {
 		expect(
 			ALLOWED_CONSOLE_ERRORS.length,
-			`more than ${MAX_ENTRIES} allowed console errors: a spec that fakes a failure calls expectFailedRequest (tests/e2e/fixtures.ts) instead of adding an entry; otherwise fix what logs it`,
+			`more than ${MAX_ENTRIES} allowed console errors: a spec that causes a failure calls expectFailedRequest (tests/e2e/fixtures.ts) instead of adding an entry; otherwise fix what logs it`,
 		).toBeLessThanOrEqual(MAX_ENTRIES);
 	});
 
@@ -202,18 +202,19 @@ describe('the console.error allow-list', () => {
 		expect(isAllowedConsoleError(LINE, { spec: 'make_war.spec.ts', title: 'any Make War test' })).toBe(false);
 	});
 
-	it("pins the cross-spec canary's line: allowed for chat's failed-send test, and nowhere else", () => {
+	it("pins the cross-spec canary's line: allowed for make_war's failed-list test, and nowhere else", () => {
 		// tests/e2e/fixtures.spec.ts logs this line and requires it to fail there. Without this,
 		// that canary would pass for the wrong reason if the entry's pattern stopped matching it.
 		const LINE =
-			'Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ http://canary.test/api/tables/999/posts';
-		const chatTest = {
-			spec: 'chat.spec.ts',
-			title: 'a failed send restores the text, but never clobbers a draft typed while in flight',
+			'Failed to load resource: the server responded with a status of 500 (Internal Server Error) @ http://canary.test/api/tables/999/wars';
+		const warTest = {
+			spec: 'make_war.spec.ts',
+			title:
+				'the war band: a war that ends takes an open sheet with it, and a failed refresh leaves the band and sheet as they were',
 		};
-		expect(isAllowedConsoleError(LINE, chatTest)).toBe(true);
-		expect(isAllowedConsoleError(LINE, { ...chatTest, title: 'any other chat test' })).toBe(false);
-		expect(isAllowedConsoleError(LINE, { spec: 'fixtures.spec.ts', title: chatTest.title })).toBe(false);
+		expect(isAllowedConsoleError(LINE, warTest)).toBe(true);
+		expect(isAllowedConsoleError(LINE, { ...warTest, title: 'any other war test' })).toBe(false);
+		expect(isAllowedConsoleError(LINE, { spec: 'fixtures.spec.ts', title: warTest.title })).toBe(false);
 	});
 });
 

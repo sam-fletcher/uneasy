@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page } from './fixtures';
+import { test, expect, expectFailedRequest, type Browser, type Page } from './fixtures';
 import { cleanupGameAfterEach, visitTable } from './helpers';
 import { playShakeUpToEnd, playerContext, seedGame } from './helpers/endgame';
 import {
@@ -137,6 +137,7 @@ test('a Pay refused because another device settled the spend: usable while it is
 	reads.arm(true);
 	const sp = (await t.snapshot()).open_spend;
 	await t.post(t.spender, 'commit', { spend_id: sp.spend.id, intent: 'abandon' });
+	expectFailedRequest({ status: 409, path: /\/api\/tables\/\d+\/shake-up\/commit$/ });
 	await pay.click();
 	// A refusal leaves the screen usable: it is still drawing this spend.
 	await expect(t.page.locator('[role="alert"]')).toContainText('not open');

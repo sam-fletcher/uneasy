@@ -56,13 +56,14 @@ fails the test, naming the page and the stack, for any of three things:
 - **A `console.error` nothing accounts for.** Chrome logs one for every
   4xx/5xx a page's own fetch gets, so look at what logged it first.
 
-**A spec that fakes a failed request declares it**, just before causing it:
+**A spec that causes a failed request declares it**, just before causing it,
+whether it fakes the answer or provokes a real refusal:
 
 ```ts
 import { test, expectFailedRequest } from './fixtures';
 
 expectFailedRequest({ status: 409, path: /\/api\/accounts\/me$/ });
-await save.click(); // the request the route answers with a 409
+await save.click(); // the request that gets the 409
 ```
 
 It covers only Chrome's "Failed to load resource" line, for that status and that
@@ -79,11 +80,11 @@ refused when declared.
 - An extra failure that arrives after the test ends isn't seen, so "`times`" means
   within the test.
 
-**What a spec cannot declare** (a socket that cannot connect, a refusal that may
-or may not happen) goes on
+**What a spec cannot declare** (a socket that cannot connect, a read the page
+asks again on a timer) goes on
 [`allowedConsoleErrors.ts`](../../frontend/tests/e2e/allowedConsoleErrors.ts),
 with its spec, a pattern for the line and a reason. Keep it narrow: `make
-check-fast` fails when the list passes eleven, names a spec that is gone, or
+check-fast` fails when the list passes five, names a spec that is gone, or
 points at a finished tracker item.
 
 Delete a game through `deleteGame` (`helpers.ts`), not a raw request. Once a

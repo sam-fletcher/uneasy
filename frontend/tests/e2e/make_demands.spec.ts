@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, expect, expectFailedRequest, type Page } from './fixtures';
 import { expectHeading, expectWaitingOn, openPane, openRecordTab, stepHeading, waitingOnNames } from './helpers';
 import * as H from './helpers/make_demands';
 
@@ -170,6 +170,7 @@ test('a pick refused on a page that missed the last one reads the draft again an
 	// The same player picks from somewhere else while this page is asleep.
 	socket.sleep();
 	await H.call(f.api[first], 'post', `/api/plans/${f.demandID}/draft-choice`, { option: 'keep_assets' });
+	expectFailedRequest({ status: 409, path: /\/api\/plans\/\d+\/draft-choice$/ });
 	await pick.click();
 
 	const why = page.getByRole('alert').filter({ hasText: 'it is not your turn to pick' });
@@ -424,6 +425,7 @@ test('control leverage: a leveraged asset cannot be picked, and a page that miss
 	await H.call(f.api.bob, 'post', `/api/plans/${f.targetID}/demand-leverage`, { asset_ids: [free.id] });
 
 	// The page has heard none of it, so it still offers "none", which is no longer the decision.
+	expectFailedRequest({ status: 409, path: /\/api\/plans\/\d+\/demand-leverage$/ });
 	await none.click();
 	await expect(bob.getByRole('alert')).toContainText('already settled');
 	await expect(bob.getByText('Your leverage decision is in')).toBeVisible();
@@ -446,6 +448,7 @@ test('control leverage: a refused leverage does not turn the button into a final
 	await card.click();
 	socket.sleep();
 	await H.call(f.api.alice, 'post', `/api/dev/assets/${picked.id}/leverage`);
+	expectFailedRequest({ status: 409, path: /\/api\/plans\/\d+\/demand-leverage$/ });
 	await bob.getByRole('button', { name: 'Leverage 1 asset' }).click();
 
 	await expect(bob.getByRole('alert')).toContainText('already leveraged');

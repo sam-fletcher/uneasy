@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, expect, expectFailedRequest, type Page } from './fixtures';
 import { cleanupGameAfterEach } from './helpers';
 import { playerContext } from './helpers/endgame';
 import { E2E } from './baseUrl';
@@ -87,6 +87,7 @@ test('a link to a game under way, or to no table, says why and offers your table
 
 	// Carol was never seated: the lobby is closed.
 	const carol = await carolCtx.newPage();
+	expectFailedRequest({ status: 409, path: /\/api\/tables\/join$/ });
 	await carol.goto(`/join/${game.join_code}`);
 	await expect(carol.getByText('This game has already started, so no one new can join.')).toBeVisible();
 	await expect(carol.getByRole('button', { name: 'Try again' })).toHaveCount(0);
@@ -94,6 +95,7 @@ test('a link to a game under way, or to no table, says why and offers your table
 	await carol.waitForURL('**/profile');
 
 	// A code that names no table.
+	expectFailedRequest({ status: 404, path: /\/api\/tables\/join$/ });
 	await carol.goto('/join/ZZZZZZ');
 	await expect(carol.getByText('No table has this code. Check the link, or ask for a new one.')).toBeVisible();
 

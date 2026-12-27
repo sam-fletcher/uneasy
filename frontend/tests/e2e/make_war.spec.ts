@@ -1,4 +1,4 @@
-import { test, expect, request as pwRequest, type BrowserContext, type Page } from './fixtures';
+import { test, expect, expectFailedRequest, request as pwRequest, type BrowserContext, type Page } from './fixtures';
 import { E2E } from './baseUrl';
 import {
 	afterTwoFrames,
@@ -1375,6 +1375,7 @@ test('cost of battle: a payment whose answer was lost leaves no error in the nex
 	const form = costForm(bob);
 	await form.getByRole('button', { name: 'alice', exact: true }).click();
 	await tearMarginalia(bob, "bob's holding");
+	expectFailedRequest({ status: 'aborted', path: /\/api\/plans\/\d+\/pay-battle-cost$/ });
 	await form.getByRole('button', { name: 'Pay cost' }).click();
 	await expect(stepHeading(bob)).toContainText('alice', { timeout: 10_000 });
 	await afterTwoFrames(bob);
@@ -1397,6 +1398,7 @@ test('cost of battle: an outsider’s refused Join shows beside her move, and no
 		.locator('.card', { hasText: "carol's holding" })
 		.locator('.m-tap')
 		.click();
+	expectFailedRequest({ status: 409, path: /\/api\/plans\/\d+\/join-war$/ });
 	await carol.getByRole('button', { name: 'Join alice’s side' }).click();
 	const refused = carol.getByText('REFUSED BY TEST');
 	await expect(refused).toBeVisible();
@@ -1608,6 +1610,7 @@ test('cost of battle: a failed re-read keeps the war and the pick on screen, and
 		}
 		return route.fallback();
 	});
+	expectFailedRequest({ status: 500, path: /\/api\/plans\/\d+\/war-state$/ });
 	await socket.wake();
 	await expect(stepHeading(carol)).toContainText('alice', { timeout: 15_000 });
 	// The read that failed leaves the war and the pick where they were...
@@ -1629,6 +1632,7 @@ test('cost of battle: an error shown on the payer’s own screen goes when the s
 	const form = costForm(bob);
 	await form.getByRole('button', { name: 'alice', exact: true }).click();
 	await tearMarginalia(bob, "bob's holding");
+	expectFailedRequest({ status: 'aborted', path: /\/api\/plans\/\d+\/pay-battle-cost$/ });
 	await form.getByRole('button', { name: 'Pay cost' }).click();
 	await expect(bob.locator('.plan-panel').getByRole('alert')).toBeVisible();
 
@@ -1814,6 +1818,7 @@ async function watchSurrender(
 		await route.fulfill({ response }).catch(() => {});
 	});
 	const frames = await framesOfWake(alice);
+	if (held?.fail) expectFailedRequest({ status: 500, path: /\/api\/plans\/\d+\/war-state$/ });
 	if (held) await alice.evaluate(() => window.dispatchEvent(new CustomEvent('uneasy:war.battle_cost_paid')));
 	if (wake) socket.sleep();
 	const res = await g.ctx.bob.request.post(`/api/plans/${g.planID}/pay-battle-cost`, {

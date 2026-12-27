@@ -162,26 +162,28 @@ test('a console.error from a page opened with browser.newContext() fails the tes
 	});
 });
 
-// The entry chat.spec.ts's failed-send test relies on. This canary's title carries that test's
-// title, so the only thing that differs from the allowed case is the spec file: a line allowed
-// for one spec must still fail a test in another, even one with the same title.
-const CHAT_ENTRY = ALLOWED_CONSOLE_ERRORS.find((a) => a.spec === 'chat.spec.ts' && a.test !== undefined)!;
+// The entry make_war.spec.ts's two failed-list tests rely on. This canary's title carries one of
+// those titles, so the only thing that differs from the allowed case is the spec file: a line
+// allowed for one spec must still fail a test in another, even one with the same title.
+const WAR_ENTRY = ALLOWED_CONSOLE_ERRORS.find(
+	(a) => [a.spec].flat().includes('make_war.spec.ts') && a.test !== undefined,
+)!;
 
-test(`${CHAT_ENTRY.test}: chat's faked 500 is allowed in chat.spec.ts, and still fails a test in this spec`, async ({
+test(`${[WAR_ENTRY.test].flat()[0]}: make_war's faked 500 is allowed there, and still fails a test in this spec`, async ({
 	page,
 }) => {
 	test.fail();
 	await unlessGuarded(async () => {
 		// The page is a fake origin, answered by routes, so no server is needed. The 500 is the
-		// line chat.spec.ts allows for its failed-send test; here, in fixtures.spec.ts, it must count.
+		// line the list allows make_war.spec.ts; here, in fixtures.spec.ts, it must count.
 		await page.route('http://canary.test/**', (route) =>
-			route.request().url().endsWith('/api/tables/999/posts')
+			route.request().url().endsWith('/api/tables/999/wars')
 				? route.fulfill({ status: 500, contentType: 'application/json', body: '{}' })
 				: route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>canary</title>' }),
 		);
 		await page.goto('http://canary.test/');
 		const logged = page.waitForEvent('console', (msg) => msg.type() === 'error');
-		await page.evaluate(() => fetch('/api/tables/999/posts', { method: 'POST' }).then(() => undefined));
+		await page.evaluate(() => fetch('/api/tables/999/wars').then(() => undefined));
 		await logged;
 	});
 });
