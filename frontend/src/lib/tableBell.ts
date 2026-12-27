@@ -49,10 +49,9 @@ export function remindersEnded(
  *
  * The bell appears only while the table is waiting on this player, and not once
  * their reminders have ended. A mute is the player's on this table and outlasts
- * the wait it was set in, so a muted table that is not waiting on them shows
- * nothing until it is their move again (handler/mute.go; whether it should is
- * not ruled: docs/work/questions/a-mute-outlasts-its-wait.md). No bell while the
- * account is cut off (`cutOff`): there is nothing to mute.
+ * the wait it was set in (owner, 2026-12-27; handler/mute.go), so a muted table
+ * that is not waiting on them shows nothing until it is their move again. No bell
+ * while the account is cut off (`cutOff`): there is nothing to mute.
  */
 export function tableBell(
 	t: MyTable,

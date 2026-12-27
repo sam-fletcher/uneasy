@@ -32,8 +32,8 @@ package handler
 // table has waited.
 //
 // Someone else's action ending the wait leaves the mute as it is, so a table
-// that comes back to the player before the date still finds them muted. Not
-// ruled by the owner: docs/work/questions/a-mute-outlasts-its-wait.md.
+// that comes back to the player before the date still finds them muted (owner,
+// 2026-12-27: they picked a length of time, and only their own move cuts it short).
 
 import (
 	"context"
