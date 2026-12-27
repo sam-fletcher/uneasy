@@ -137,6 +137,7 @@ func TestCreatePushSubscription_TurnsNotificationsOnAndTheReminderGoes(t *testin
 	require.NoError(t, err)
 	assert.True(t, acct.NotificationsOn)
 
+	savedAnHourAgo(t, pool, waitee.AccountID) // a reminder waits out a new device's first minute
 	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID, time.Now()))
 	_, err = pool.Exec(ctx,
 		`UPDATE pending_notifications SET due_at = now() - interval '1 minute' WHERE player_id = $1`, waitee.ID)

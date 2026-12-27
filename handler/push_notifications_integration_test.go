@@ -17,6 +17,7 @@ import (
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -101,6 +102,15 @@ func TestReconcileWaitees_NobodyWaitingClearsEveryTimer(t *testing.T) {
 	assert.Empty(t, rows, "nobody waiting → every timer for the game is cleared")
 }
 
+// savedAnHourAgo ages an account's devices past the minute in which a reminder
+// waits for a new one, and in which a new one is never pruned.
+func savedAnHourAgo(t *testing.T, pool *pgxpool.Pool, accountID int64) {
+	t.Helper()
+	_, err := pool.Exec(context.Background(),
+		`UPDATE push_subscriptions SET created_at = now() - interval '1 hour' WHERE account_id = $1`, accountID)
+	require.NoError(t, err)
+}
+
 // TestSendDueNotifications_SendsAndAdvances drives a full send: a due
 // notification with a real (test-generated) subscription pointing at an
 // httptest.Server relay gets sent, and the wait moves up its ladder.
@@ -130,6 +140,7 @@ func TestSendDueNotifications_SendsAndAdvances(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	savedAnHourAgo(t, pool, waitee.AccountID)
 	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID, time.Now()))
 	before, err := q.GetPendingNotification(ctx, waitee.ID)
 	require.NoError(t, err)
@@ -176,6 +187,7 @@ func TestSendDueNotifications_PrunesOn410(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	savedAnHourAgo(t, pool, waitee.AccountID)
 	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID, time.Now()))
 	before, err := q.GetPendingNotification(ctx, waitee.ID)
 	require.NoError(t, err)
@@ -376,6 +388,7 @@ func TestSendDueNotifications_MutedWaitIsNeverSent(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	savedAnHourAgo(t, pool, waitee.AccountID)
 	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID, time.Now()))
 	muteSeat(t, q, waitee.ID, time.Now().Add(72*time.Hour))
 	_, execErr := pool.Exec(ctx,

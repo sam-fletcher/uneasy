@@ -11,8 +11,9 @@ package handler
 // back, and neither touches a ladder, a wait or last_sent_at (the retinue's
 // "Notified …"), or the app-icon badge. Their words are in push_wording.go, and
 // they go out through the reminders' pushOne (push_notifications.go). A device
-// reported gone is pruned only if it wasn't saved in the last minute, so a
-// save's push never prunes.
+// reported gone is pruned only if it wasn't saved in the last minute, and a
+// save's sends all fall inside that minute (savedPushTimeout), so they never
+// prune.
 
 import (
 	"context"
@@ -51,7 +52,8 @@ var savedPushWaits = [...]time.Duration{3 * time.Second, 5 * time.Second, 5 * ti
 var savedPushWait = time.Sleep
 
 // savedPushTimeout bounds a save's whole run: the waits (13 seconds), every send
-// taking all of its pushPostTimeout, and the reads between them.
+// taking all of its pushPostTimeout, and the reads between them. It is under the
+// minute in which a saved device is never pruned (PrunePushSubscription).
 const savedPushTimeout = 45 * time.Second
 
 // The words a test's answer carries in "result", and a save's in "test". The page
@@ -87,10 +89,9 @@ func claimPushTest(ctx context.Context, q *dbgen.Queries, accountID int64) (bool
 	return true, q.InsertPushTest(ctx, &accountID)
 }
 
-// deviceOf is a saved device as the send wants it. justSaved keeps it from being
-// pruned (pushOne).
-func deviceOf(sub dbgen.PushSubscription, justSaved bool) dueSub {
-	return dueSub{id: sub.ID, endpoint: sub.Endpoint, p256dh: sub.P256dh, auth: sub.Auth, justSaved: justSaved}
+// deviceOf is a saved device as the send wants it.
+func deviceOf(sub dbgen.PushSubscription) dueSub {
+	return dueSub{id: sub.ID, endpoint: sub.Endpoint, p256dh: sub.P256dh, auth: sub.Auth}
 }
 
 // pushesOut counts the runs still going after their requests were answered, so
@@ -101,9 +102,9 @@ var pushesOut sync.WaitGroup
 // request and without holding it up: a slow push service would otherwise keep the
 // player's button busy for as long as pushPostTimeout. It has a context of its
 // own, which the request's end doesn't cancel. A failure is logged and nothing
-// else, and the device is never deleted, since it was just saved (pushOne): a
-// player whose browser says on would have nothing saved here. One that really has
-// gone is pruned by a later reminder or test.
+// else, and the device is never deleted, since it was just saved
+// (PrunePushSubscription): a player whose browser says on would have nothing
+// saved here. One that really has gone is pruned by a later reminder or test.
 func pushAfterSave(ctx context.Context, store *db.Store, sub dbgen.PushSubscription, p pushPayload) {
 	logger := loggerFromContext(ctx)
 	if !canPush() {
@@ -149,10 +150,10 @@ func sendSaved(
 			return
 		}
 		// Every save stamps the row (UpsertPushSubscription).
-		if !current.PushSubscription.CreatedAt.Time.Equal(sub.CreatedAt.Time) {
+		if !current.CreatedAt.Time.Equal(sub.CreatedAt.Time) {
 			return
 		}
-		outcome := pushOne(ctx, store, logger, deviceOf(current.PushSubscription, true), payload)
+		outcome := pushOne(ctx, store, logger, deviceOf(current), payload)
 		if outcome == pushNotKnownYet {
 			continue
 		}
@@ -275,7 +276,7 @@ func CreatePushTest(s *db.Store) http.HandlerFunc {
 			respondInternalErr(w, r, "could not word the test notification", err)
 			return
 		}
-		switch pushOne(ctx, s, loggerFromContext(ctx), deviceOf(found.PushSubscription, found.JustSaved), payload) {
+		switch pushOne(ctx, s, loggerFromContext(ctx), deviceOf(found), payload) {
 		case pushSent:
 			respond(w, http.StatusOK, answer(testResultSent))
 		case pushGone:
@@ -284,7 +285,7 @@ func CreatePushTest(s *db.Store) http.HandlerFunc {
 			respond(w, http.StatusOK, gone)
 		case pushNotKnownYet:
 			loggerFromContext(ctx).WarnContext(ctx, "push notify: a just-saved device is unknown to the push service",
-				"subscription_id", found.PushSubscription.ID)
+				"subscription_id", found.ID)
 			respond(w, http.StatusOK, answer(testResultFailed))
 		case pushFailed:
 			respond(w, http.StatusOK, answer(testResultFailed))

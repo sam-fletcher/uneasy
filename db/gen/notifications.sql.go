@@ -538,8 +538,7 @@ func (q *Queries) GetPendingNotification(ctx context.Context, playerID int64) (P
 }
 
 const getPushSubscriptionByEndpoint = `-- name: GetPushSubscriptionByEndpoint :one
-SELECT push_subscriptions.id, push_subscriptions.account_id, push_subscriptions.endpoint, push_subscriptions.p256dh, push_subscriptions.auth, push_subscriptions.created_at, (created_at > now() - interval '1 minute')::boolean AS just_saved
-FROM push_subscriptions WHERE endpoint = $1 AND account_id = $2
+SELECT id, account_id, endpoint, p256dh, auth, created_at FROM push_subscriptions WHERE endpoint = $1 AND account_id = $2
 `
 
 type GetPushSubscriptionByEndpointParams struct {
@@ -547,25 +546,17 @@ type GetPushSubscriptionByEndpointParams struct {
 	AccountID int64  `db:"account_id" json:"account_id"`
 }
 
-type GetPushSubscriptionByEndpointRow struct {
-	PushSubscription PushSubscription `db:"push_subscription" json:"push_subscription"`
-	JustSaved        bool             `db:"just_saved" json:"just_saved"`
-}
-
 // One of the account's own devices; another account's endpoint finds no row.
-// just_saved: saved within the last minute, when the push service may not know
-// the subscription yet (handler/push_at_once.go).
-func (q *Queries) GetPushSubscriptionByEndpoint(ctx context.Context, arg GetPushSubscriptionByEndpointParams) (GetPushSubscriptionByEndpointRow, error) {
+func (q *Queries) GetPushSubscriptionByEndpoint(ctx context.Context, arg GetPushSubscriptionByEndpointParams) (PushSubscription, error) {
 	row := q.db.QueryRow(ctx, getPushSubscriptionByEndpoint, arg.Endpoint, arg.AccountID)
-	var i GetPushSubscriptionByEndpointRow
+	var i PushSubscription
 	err := row.Scan(
-		&i.PushSubscription.ID,
-		&i.PushSubscription.AccountID,
-		&i.PushSubscription.Endpoint,
-		&i.PushSubscription.P256dh,
-		&i.PushSubscription.Auth,
-		&i.PushSubscription.CreatedAt,
-		&i.JustSaved,
+		&i.ID,
+		&i.AccountID,
+		&i.Endpoint,
+		&i.P256dh,
+		&i.Auth,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -677,7 +668,11 @@ SELECT
   ps.id AS subscription_id,
   ps.endpoint,
   ps.p256dh,
-  ps.auth
+  ps.auth,
+  -- Saved within a minute of the slot, or since: the push service may not know
+  -- the subscription yet (handler/push_notifications.go, onlyJustSaved). False
+  -- where there is no subscription.
+  COALESCE(ps.created_at > $1::timestamptz - interval '1 minute', false)::boolean AS just_saved
 FROM pending_notifications pn
 JOIN games g ON g.id = pn.game_id
 JOIN players p ON p.id = pn.player_id
@@ -687,7 +682,7 @@ LEFT JOIN scenes s ON s.id = pn.scene_id AND pn.scene_waiting
 LEFT JOIN players owner ON owner.id = s.focus_player_id
 WHERE g.phase <> 'ended'
   AND (
-    a.id = ANY($1::BIGINT[])
+    a.id = ANY($2::BIGINT[])
     OR a.id IN (
       SELECT dp.account_id
       FROM pending_notifications d
@@ -695,9 +690,9 @@ WHERE g.phase <> 'ended'
       JOIN accounts da ON da.id = dp.account_id
       -- GREATEST passes over a NULL: it is the later of the two mutes.
       WHERE (GREATEST(dp.muted_until, da.muted_until) IS NULL
-          OR GREATEST(dp.muted_until, da.muted_until) <= $2::timestamptz)
+          OR GREATEST(dp.muted_until, da.muted_until) <= $1::timestamptz)
         AND (
-          (d.due_at <= $2::timestamptz AND d.step < $3::int)
+          (d.due_at <= $1::timestamptz AND d.step < $3::int)
           -- A mute that has run out on this wait.
           OR COALESCE(d.ladder_started_at, d.first_waiting_at) < GREATEST(dp.muted_until, da.muted_until)
         )
@@ -707,8 +702,8 @@ ORDER BY a.id, pn.first_waiting_at, pn.game_id, ps.id
 `
 
 type ListNotificationWaitsParams struct {
-	PingAccountIds []int64            `db:"ping_account_ids" json:"ping_account_ids"`
 	Slot           pgtype.Timestamptz `db:"slot" json:"slot"`
+	PingAccountIds []int64            `db:"ping_account_ids" json:"ping_account_ids"`
 	Steps          int32              `db:"steps" json:"steps"`
 }
 
@@ -737,6 +732,7 @@ type ListNotificationWaitsRow struct {
 	Endpoint          *string            `db:"endpoint" json:"endpoint"`
 	P256dh            *string            `db:"p256dh" json:"p256dh"`
 	Auth              *string            `db:"auth" json:"auth"`
+	JustSaved         bool               `db:"just_saved" json:"just_saved"`
 }
 
 // Every wait of every account this tick may push to, one row per (wait,
@@ -764,7 +760,7 @@ type ListNotificationWaitsRow struct {
 // seat_last_active_at is the same column for this wait's table alone: the
 // fallback for whether the player used that table in the last hour.
 func (q *Queries) ListNotificationWaits(ctx context.Context, arg ListNotificationWaitsParams) ([]ListNotificationWaitsRow, error) {
-	rows, err := q.db.Query(ctx, listNotificationWaits, arg.PingAccountIds, arg.Slot, arg.Steps)
+	rows, err := q.db.Query(ctx, listNotificationWaits, arg.Slot, arg.PingAccountIds, arg.Steps)
 	if err != nil {
 		return nil, err
 	}
@@ -797,6 +793,7 @@ func (q *Queries) ListNotificationWaits(ctx context.Context, arg ListNotificatio
 			&i.Endpoint,
 			&i.P256dh,
 			&i.Auth,
+			&i.JustSaved,
 		); err != nil {
 			return nil, err
 		}
@@ -928,21 +925,35 @@ func (q *Queries) ListReminderStateByAccount(ctx context.Context, arg ListRemind
 	return items, nil
 }
 
-const prunePushSubscription = `-- name: PrunePushSubscription :exec
+const prunePushSubscription = `-- name: PrunePushSubscription :one
 WITH gone AS (
-  DELETE FROM push_subscriptions WHERE id = $1::BIGINT RETURNING id
+  DELETE FROM push_subscriptions
+  WHERE id = $1::BIGINT AND created_at <= now() - interval '1 minute'
+  RETURNING id
+),
+counted AS (
+  INSERT INTO notification_stats (name, count)
+  SELECT 'subscription_gone', count(*) FROM gone
+  HAVING count(*) > 0
+  ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.count
 )
-INSERT INTO notification_stats (name, count)
-SELECT 'subscription_gone', count(*) FROM gone
-HAVING count(*) > 0
-ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.count
+SELECT (EXISTS (SELECT 1 FROM push_subscriptions WHERE id = $1::BIGINT)
+  AND NOT EXISTS (SELECT 1 FROM gone))::boolean AS kept
 `
 
 // Deletes a subscription the push service reports gone (404/410) and counts it,
 // in one statement so that two ticks finding the same one count it once.
-func (q *Queries) PrunePushSubscription(ctx context.Context, id int64) error {
-	_, err := q.db.Exec(ctx, prunePushSubscription, id)
-	return err
+//
+// One saved in the last minute is kept, whoever sent to it: Google's push
+// service can answer "gone" for a subscription it doesn't know yet, and the
+// player who just turned notifications on would be left with no device. The age
+// is judged here, at the delete, so that a save landing after a sender read the
+// row still counts. kept reports that this is why the row is still there.
+func (q *Queries) PrunePushSubscription(ctx context.Context, id int64) (bool, error) {
+	row := q.db.QueryRow(ctx, prunePushSubscription, id)
+	var kept bool
+	err := row.Scan(&kept)
+	return kept, err
 }
 
 const restartEndedReminders = `-- name: RestartEndedReminders :one

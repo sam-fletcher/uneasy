@@ -264,8 +264,7 @@ func (a *accountWaits) badge() int {
 type dueSub struct {
 	id                     int64
 	endpoint, p256dh, auth string
-	// justSaved: saved moments ago, so "gone" isn't believed (pushOne). The
-	// tick doesn't ask.
+	// justSaved: saved within a minute of the tick's slot (onlyJustSaved).
 	justSaved bool
 }
 
@@ -302,14 +301,23 @@ func groupByAccount(rows []dbgen.ListNotificationWaitsRow, slot time.Time) []*ac
 		if row.SubscriptionID != nil && !seenSub[*row.SubscriptionID] {
 			seenSub[*row.SubscriptionID] = true
 			a.subs = append(a.subs, dueSub{
-				id:       *row.SubscriptionID,
-				endpoint: *row.Endpoint,
-				p256dh:   *row.P256dh,
-				auth:     *row.Auth,
+				id:        *row.SubscriptionID,
+				endpoint:  *row.Endpoint,
+				p256dh:    *row.P256dh,
+				auth:      *row.Auth,
+				justSaved: row.JustSaved,
 			})
 		}
 	}
 	return out
+}
+
+// onlyJustSaved reports whether every device this account has was saved moments
+// ago, too new to be sure the push service knows it. Its reminders then wait for
+// the next tick outside quiet hours: the claim comes before the send, so one
+// refused now would use up a step of the ladder.
+func (a *accountWaits) onlyJustSaved() bool {
+	return len(a.subs) > 0 && !slices.ContainsFunc(a.subs, func(s dueSub) bool { return !s.justSaved })
 }
 
 // waitMute is the end of a listed wait's mute: its seat's own, or the one on
@@ -521,6 +529,11 @@ func sendAccount(
 	}
 	if inQuietHours(slot, a.zone) {
 		return // their pings were held back too: same zone, same slot
+	}
+	// A ping is claimed already and won't come round again, so with one the push
+	// goes now.
+	if len(pings) == 0 && a.onlyJustSaved() {
+		return
 	}
 	skip := a.skippable(used, slot)
 	remind := a.remindable(slot, len(pings) > 0, skip)
@@ -789,10 +802,15 @@ var pushClient = &http.Client{
 // would go out (title, body, tag) without decrypting a real push message.
 var sendPushFunc = sendPush
 
-// deliverPush sends payload to every subscription, pruning the dead ones.
+// deliverPush sends payload to every subscription, pruning the dead ones. A
+// refusal, a just-saved device's "gone" included, is logged and nothing more: the
+// reminder or ping it was counts as sent.
 func deliverPush(ctx context.Context, store *db.Store, logger *slog.Logger, subs []dueSub, payload []byte) {
 	for _, sub := range subs {
-		pushOne(ctx, store, logger, sub, payload)
+		if pushOne(ctx, store, logger, sub, payload) == pushNotKnownYet {
+			logger.WarnContext(ctx, "push notify: a just-saved device is unknown to the push service",
+				"subscription_id", sub.id)
+		}
 	}
 }
 
@@ -813,9 +831,9 @@ const (
 // reports it gone. A prune that fails is logged and the answer is still pushGone:
 // the next send to the row finds the same.
 //
-// A subscription saved moments ago is not pruned: Google's push service can
-// answer "gone" for one it doesn't know yet (savedPushWaits). What to do about
-// it, and what to log, is the caller's.
+// A subscription saved in the last minute is not pruned (PrunePushSubscription):
+// Google's push service can answer "gone" for one it doesn't know yet
+// (savedPushWaits). What to do about it, and what to log, is the caller's.
 func pushOne(ctx context.Context, store *db.Store, logger *slog.Logger, sub dueSub, payload []byte) pushOutcome {
 	prune, sendErr := sendPushFunc(ctx, sub.endpoint, sub.p256dh, sub.auth, payload)
 	if sendErr != nil {
@@ -825,11 +843,12 @@ func pushOne(ctx context.Context, store *db.Store, logger *slog.Logger, sub dueS
 	if !prune {
 		return pushSent
 	}
-	if sub.justSaved {
-		return pushNotKnownYet
-	}
-	if err := store.Q.PrunePushSubscription(ctx, sub.id); err != nil {
+	kept, err := store.Q.PrunePushSubscription(ctx, sub.id)
+	if err != nil {
 		logger.WarnContext(ctx, "push notify: prune failed", "err", err, "subscription_id", sub.id)
+	}
+	if kept {
+		return pushNotKnownYet
 	}
 	return pushGone
 }

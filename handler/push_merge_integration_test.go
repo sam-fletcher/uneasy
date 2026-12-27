@@ -339,6 +339,16 @@ func TestDeliverPush_CountsAPrunedSubscriptionOnce(t *testing.T) {
 	require.NoError(t, g.pool.QueryRow(context.Background(),
 		`SELECT id FROM push_subscriptions WHERE account_id = $1`, g.waitee.AccountID).Scan(&id))
 	subs := []dueSub{{id: id}}
+	savedAgo := func(ago string) {
+		g.exec(`UPDATE push_subscriptions SET created_at = now() - $2::text::interval WHERE id = $1`, id, ago)
+	}
+
+	// Saved in the last minute, it is kept: a reminder or a ping can find a new
+	// device before the push service knows it.
+	savedAgo("50 seconds")
+	deliverPush(context.Background(), db.NewStore(g.pool), slog.Default(), subs, []byte(`{}`))
+	assert.Empty(t, g.stats())
+	savedAgo("70 seconds")
 
 	deliverPush(context.Background(), db.NewStore(g.pool), slog.Default(), subs, []byte(`{}`))
 	deliverPush(context.Background(), db.NewStore(g.pool), slog.Default(), subs, []byte(`{}`))

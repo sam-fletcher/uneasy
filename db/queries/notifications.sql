@@ -34,24 +34,33 @@ RETURNING *;
 
 -- name: GetPushSubscriptionByEndpoint :one
 -- One of the account's own devices; another account's endpoint finds no row.
--- just_saved: saved within the last minute, when the push service may not know
--- the subscription yet (handler/push_at_once.go).
-SELECT sqlc.embed(push_subscriptions), (created_at > now() - interval '1 minute')::boolean AS just_saved
-FROM push_subscriptions WHERE endpoint = $1 AND account_id = $2;
+SELECT * FROM push_subscriptions WHERE endpoint = $1 AND account_id = $2;
 
 -- name: DeletePushSubscriptionByEndpoint :exec
 DELETE FROM push_subscriptions WHERE endpoint = $1 AND account_id = $2;
 
--- name: PrunePushSubscription :exec
+-- name: PrunePushSubscription :one
 -- Deletes a subscription the push service reports gone (404/410) and counts it,
 -- in one statement so that two ticks finding the same one count it once.
+--
+-- One saved in the last minute is kept, whoever sent to it: Google's push
+-- service can answer "gone" for a subscription it doesn't know yet, and the
+-- player who just turned notifications on would be left with no device. The age
+-- is judged here, at the delete, so that a save landing after a sender read the
+-- row still counts. kept reports that this is why the row is still there.
 WITH gone AS (
-  DELETE FROM push_subscriptions WHERE id = sqlc.arg(id)::BIGINT RETURNING id
+  DELETE FROM push_subscriptions
+  WHERE id = sqlc.arg(id)::BIGINT AND created_at <= now() - interval '1 minute'
+  RETURNING id
+),
+counted AS (
+  INSERT INTO notification_stats (name, count)
+  SELECT 'subscription_gone', count(*) FROM gone
+  HAVING count(*) > 0
+  ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.count
 )
-INSERT INTO notification_stats (name, count)
-SELECT 'subscription_gone', count(*) FROM gone
-HAVING count(*) > 0
-ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.count;
+SELECT (EXISTS (SELECT 1 FROM push_subscriptions WHERE id = sqlc.arg(id)::BIGINT)
+  AND NOT EXISTS (SELECT 1 FROM gone))::boolean AS kept;
 
 -- name: UpsertPendingNotification :exec
 -- Starts a waitee's ladder, skipping accounts with notifications off via the
@@ -229,7 +238,11 @@ SELECT
   ps.id AS subscription_id,
   ps.endpoint,
   ps.p256dh,
-  ps.auth
+  ps.auth,
+  -- Saved within a minute of the slot, or since: the push service may not know
+  -- the subscription yet (handler/push_notifications.go, onlyJustSaved). False
+  -- where there is no subscription.
+  COALESCE(ps.created_at > sqlc.arg(slot)::timestamptz - interval '1 minute', false)::boolean AS just_saved
 FROM pending_notifications pn
 JOIN games g ON g.id = pn.game_id
 JOIN players p ON p.id = pn.player_id
