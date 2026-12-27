@@ -4,15 +4,16 @@
  * tests/e2e/fixtures.ts fails any test whose page logs a `console.error` (and
  * any test whose page throws something nothing caught, which has no
  * allow-list: that is always a bug). Chrome writes a red "Failed to load
- * resource" line for every 4xx/5xx a page's own fetch gets, so a few specs log
- * on purpose: they fake a server failure, cut the socket, or load a logged-out
- * page. Each such line is named here, with the spec that makes it and why.
+ * resource" line for every 4xx/5xx a page's own fetch gets, so some specs make
+ * such lines with nothing wrong.
  *
  * A failure a spec causes on purpose does not belong here, whether it fakes it
  * or provokes a real refusal: the spec calls `expectFailedRequest` (fixtures.ts)
  * just before causing it, which covers only that test's own lines and fails if
  * the line never comes. This list is for what a spec cannot name or cannot
- * count (a socket that cannot connect, a read the page asks again on a timer).
+ * count (a socket that cannot connect, a read the page asks again on a timer, the
+ * 401 a logged-out page gets as it loads). Each entry names the spec that makes
+ * its line, and why.
  *
  * Keep it short. An entry is a place the suite agrees to stay blind, so it has
  * to be narrow: the spec's file name (always), the test within it when the line
@@ -73,7 +74,7 @@ export const ALLOWED_CONSOLE_ERRORS: readonly AllowedConsoleError[] = [
 		],
 		match: /status of 401 .* @ \S+\/api\/accounts\/me$/,
 		reason:
-			'Each opens a page logged out (the style guide, the entry screen, an invite link), and a 401 is how /accounts/me says so (getMe treats it as the answer, not a failure).',
+			'Each opens pages logged out (the style guide, the entry screen, an invite link), where a 401 is how /accounts/me says so (getMe treats it as the answer): it comes with every such page load, not from anything one test does on purpose, so no test can declare a number of them.',
 	},
 	{
 		// The guard's own canary (tests/e2e/fixtures.spec.ts): an allow-listed line must not fail a test.
