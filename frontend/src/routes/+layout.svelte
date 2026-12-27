@@ -63,7 +63,10 @@
 
 {#if showHeader && me}
 	<header class="site-header">
-		<h1 class="page-title">{pageTitle}</h1>
+		<!-- Not drawn empty: once the bar wraps, it would be a blank line above the links. -->
+		{#if pageTitle}
+			<h1 class="page-title">{pageTitle}</h1>
+		{/if}
 		<div class="header-actions">
 			<a
 				class="top-link"
@@ -216,9 +219,12 @@
 	}
 
 	/* The same height as the table page's title bar, so the two bars line up.
-	   A thin rule divides it from the page; it takes no fill. */
+	   A thin rule divides it from the page; it takes no fill. At large text sizes
+	   it wraps, and grows, so that nothing is pushed off the side. The rem flex
+	   bases below follow the reader's text size, so no breakpoint is needed. */
 	.site-header {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		min-height: var(--layout-title-bar);
@@ -235,17 +241,32 @@
 	   chip used to supply. */
 	.page-title {
 		margin: 0;
+		/* Room above and below on a line of its own. Beside the links at ordinary
+		   size it is shorter than they are, so it moves nothing. From half as large
+		   again it is the taller of the two, and larger still, on a screen wide
+		   enough for them to share a line, the bar grows to fit it. */
+		padding-block: var(--space-2);
 		font-size: var(--text-label);
 		color: var(--color-accent);
 		text-transform: uppercase;
 		letter-spacing: 0.1em;
 	}
+	/* 13rem is less than a 320px screen leaves beside the title at ordinary text
+	   size, so the links stay on its line there, and take their own when the text
+	   is large. */
 	.header-actions {
+		flex: 1 1 13rem;
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
 		align-items: center;
 		gap: var(--space-1);
 	}
+	/* Each link asks for less than its words, so that at ordinary size they share
+	   a narrow line, squeezing, and only move down when they can't. */
 	.top-link {
+		flex: 1 1 5rem;
+		max-width: max-content;
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);

@@ -1,5 +1,6 @@
-import { test, expect, type APIRequestContext, type Page } from './fixtures';
-import { fakeEndpoint, fakePush } from './helpers/push';
+import { test, expect, type APIRequestContext, type Locator, type Page } from './fixtures';
+import { fakeEndpoint, fakePush, saveDevice } from './helpers/push';
+import { setTextSize } from './helpers/textSize';
 
 // "Not getting them?" on the Profile (DECISIONS "Notification help"), at the phone size. The test
 // route is stood in for, and so is the service worker's message that a test has been shown: a
@@ -43,6 +44,12 @@ const section = (page: Page) => page.locator('section', { has: page.locator('#no
 const row = (page: Page) => section(page).locator('[data-push-test-row]');
 const opener = (page: Page) => row(page).getByRole('button', { name: 'Not getting them?' });
 const tap = (page: Page, name: string) => row(page).getByRole('button', { name, exact: true }).click();
+const SENDING = 'Sending. This can take a little while.';
+/** The sentence beside the button, not the copy a screen reader is told. */
+const sending = (page: Page) => row(page).locator('.ask').getByText(SENDING);
+const turnOff = (page: Page) => section(page).getByRole('button', { name: 'Turn off both on this device' });
+/** How far down the page, so that Playwright scrolling to a button before a tap changes nothing. */
+const top = (target: Locator) => target.evaluate((n) => n.getBoundingClientRect().top + scrollY);
 
 test('a test that arrives: No lists what may hide it, Yes says the device works', async ({ page }) => {
 	await devLogin(page.context().request);
@@ -54,10 +61,18 @@ test('a test that arrives: No lists what may hide it, Yes says the device works'
 	await expect(row(page)).toContainText('Send one to this device');
 	await tap(page, 'Send a test');
 	await expect(row(page).getByRole('button', { name: 'Sending' })).toHaveAttribute('aria-disabled', 'true');
+	await expect(sending(page)).toBeVisible();
+	// Said once: one live line carries it.
+	await expect(page.locator('[role="status"], [role="alert"], [aria-live]').filter({ hasText: SENDING })).toHaveCount(
+		1,
+	);
 	await expect.poll(() => sent.length).toBe(1);
 
+	const waiting = await top(turnOff(page));
 	await shown(page, sent[0]);
 	await expect(row(page)).toContainText('It got here. Did you see it?');
+	await expect(row(page)).not.toContainText(SENDING);
+	expect(Math.abs((await top(turnOff(page))) - waiting)).toBeLessThan(1);
 	// The button the player was on is gone: the first new one has the focus.
 	await expect(row(page).getByRole('button', { name: 'No', exact: true })).toBeFocused();
 	await tap(page, 'No');
@@ -70,11 +85,10 @@ test('a test that arrives: No lists what may hide it, Yes says the device works'
 	await shown(page, sent[0]);
 	await expect(row(page).getByRole('button', { name: 'Sending' })).toBeVisible();
 	// Its arrival, which nobody tapped for, must not pull "Turn off both" up under a finger.
-	const turnOff = section(page).getByRole('button', { name: 'Turn off both on this device' });
-	const before = (await turnOff.boundingBox())!.y;
+	const before = await top(turnOff(page));
 	await shown(page, sent[1]);
 	await expect(row(page)).toContainText('It got here. Did you see it?');
-	expect((await turnOff.boundingBox())!.y).toBeGreaterThanOrEqual(before);
+	expect(await top(turnOff(page))).toBeGreaterThanOrEqual(before);
 	await tap(page, 'Yes');
 	await expect(row(page)).toContainText('This device works.');
 
@@ -113,14 +127,52 @@ test('a test that never arrives: "Try again" swaps the subscription and the new 
 			if (!node.textContent!.includes('Turn off both on this device')) node.setAttribute('data-flashed', '');
 		}).observe(node, { childList: true, characterData: true, subtree: true });
 	});
+	const button = row(page).getByRole('button', { name: /^(Try again|Sending)$/ });
+	const tapped = await top(button);
 	await tap(page, 'Try again');
+	await expect(sending(page)).toBeVisible();
+	// The old warning is not left beside it, and the button stays under the finger.
+	await expect(row(page).getByText("It hasn't got here.")).toBeHidden();
+	expect(Math.abs((await top(button)) - tapped)).toBeLessThan(2);
 	await expect.poll(() => saves.length).toBe(1);
 	expect(saves[0].old_endpoint).toBe(endpoint);
 	expect(saves[0].endpoint).not.toBe(endpoint);
-	await expect(section(page).getByRole('button', { name: 'Turn off both on this device' })).toBeEnabled();
+	await expect(turnOff(page)).toBeEnabled();
+	const waiting = await top(turnOff(page));
 	await shown(page, saves[0].test_id!);
 	await expect(row(page)).toContainText('It got here. Did you see it?');
+	await expect(row(page)).not.toContainText(SENDING);
+	expect(Math.abs((await top(turnOff(page))) - waiting)).toBeLessThan(1);
 	await expect(section(page)).not.toHaveAttribute('data-flashed');
+});
+
+// Here the sentence wraps to several lines, so the body is taller while the test is out than any
+// words it ends on.
+test('at twice the text size, neither the tap nor the answer pulls "Turn off both" up', async ({ page }) => {
+	await devLogin(page.context().request);
+	await fakePush(page, 'on');
+	let answer: ((result: string) => Promise<void>) | undefined;
+	await page.route('**/api/push-subscriptions/test', (route) => {
+		answer = (result) => route.fulfill({ json: { result } });
+	});
+	await setTextSize(page, 32);
+	await page.goto('/profile');
+	await opener(page).click();
+
+	// The second failure leaves the same words up as the first.
+	for (const name of ['Send a test', 'Send another']) {
+		answer = undefined;
+		const atTap = await top(turnOff(page));
+		await tap(page, name);
+		await expect(sending(page)).toBeVisible();
+		expect(await top(turnOff(page))).toBeGreaterThan(atTap - 1);
+		await expect.poll(() => !!answer).toBe(true);
+		const waiting = await top(turnOff(page));
+		await answer!('failed');
+		await expect(row(page).getByRole('alert')).toBeVisible();
+		await expect(row(page)).not.toContainText(SENDING);
+		expect(await top(turnOff(page))).toBeGreaterThan(waiting - 1);
+	}
 });
 
 test('the server does not hold the device: lost, and the row stays where it was', async ({ page }) => {
@@ -181,10 +233,54 @@ test('"Try again" on a browser that stops answering: the buttons come back', asy
 	await expect(page.locator('body')).toHaveAttribute('data-asked');
 	// 20 seconds, and "Try again" gives up. Then the section is read again, which is silent too.
 	await page.clock.fastForward(20_000);
-	const turnOff = section(page).getByRole('button', { name: 'Turn off both on this device' });
-	await expect(turnOff).toBeDisabled();
+	await expect(turnOff(page)).toBeDisabled();
 	await page.clock.fastForward(4_000);
 
-	await expect(turnOff).toBeEnabled();
+	await expect(turnOff(page)).toBeEnabled();
 	await expect(row(page)).toContainText("Couldn't set it up. Try again in a moment.");
+
+	// Tapped again, those words are hidden where they are, so the button doesn't jump up.
+	const button = row(page).getByRole('button', { name: /^(Try again|Sending)$/ });
+	const tapped = await top(button);
+	await tap(page, 'Try again');
+	await expect(sending(page)).toBeVisible();
+	await expect(row(page).getByText("Couldn't set it up.")).toBeHidden();
+	expect(Math.abs((await top(button)) - tapped)).toBeLessThan(2);
+});
+
+test('"Try again" finding the device set up in another tab: the row starts over without pulling "Turn off both" up', async ({
+	page,
+}) => {
+	await devLogin(page.context().request);
+	await fakePush(page, 'on');
+	await page.route('**/api/push-subscriptions/test', (route) => route.fulfill({ json: { result: 'unknown_device' } }));
+	await page.goto('/profile');
+	await opener(page).click();
+	await answerTaken(page, () => tap(page, 'Send a test'));
+	await expect(row(page)).toContainText("It hasn't got here.");
+
+	// A first try that fails, so that there is a line of words to lose.
+	await page.evaluate(() => {
+		const get = PushManager.prototype.getSubscription;
+		PushManager.prototype.getSubscription = async () => {
+			PushManager.prototype.getSubscription = get;
+			throw new Error('No answer.');
+		};
+	});
+	await tap(page, 'Try again');
+	await expect(row(page)).toContainText("Couldn't set it up.");
+	await expect(turnOff(page)).toBeEnabled();
+
+	// Another tab sets the device up while the second try reads the account.
+	const theirs = fakeEndpoint();
+	await saveDevice(page, theirs);
+	await page.route('**/api/accounts/me', async (route) => {
+		await page.evaluate((endpoint) => sessionStorage.setItem('fake-push-subscription', endpoint), theirs);
+		await route.fallback();
+	});
+	const before = await top(turnOff(page));
+	await tap(page, 'Try again');
+	await expect(row(page)).toContainText('Send one to this device');
+	await expect(turnOff(page)).toBeEnabled();
+	expect(await top(turnOff(page))).toBeGreaterThan(before - 1);
 });

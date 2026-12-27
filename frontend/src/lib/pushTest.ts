@@ -5,7 +5,8 @@
 // 1. Each tap that sends makes a new id. The service worker's message for the newest one wins,
 //    whatever the server says or fails to say; an older id is ignored.
 // 2. A request's answer counts only for the newest id, and only while it is still awaited.
-// 3. While a test is out the row keeps the words it had, and no second tap sends.
+// 3. While a test is out the view keeps the words it had (PushTestRow says it is sending), and no
+//    second tap sends.
 // 4. A request has 20 s to answer. A test the server took has 20 s more to arrive, and a second on
 //    top, so that a message held while the phone slept is heard first.
 // 5. Turning the device on or off, or losing permission, resets the row. A device that merely reads
@@ -90,7 +91,7 @@ export function createPushTest(deps: PushTestDeps) {
 		stopClock();
 		newest = deps.newID();
 		asking = true;
-		set({ busy: true, error: '', attempt: view.attempt + 1 });
+		set({ busy: true, attempt: view.attempt + 1 });
 		return newest;
 	}
 	const awaited = (id: string) => asking && id === newest;

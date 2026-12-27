@@ -2,10 +2,15 @@
   "Not getting them?" on the Profile: send this device a test, say whether it showed, and what to do
   if it didn't (DECISIONS "Notification help"). lib/pushTest.ts holds what it says; this draws it.
 
+  While a test is out the words beside the button say so, and the last send's warning or error is
+  hidden, its place kept, so that it doesn't read as this one failing. The tap that sends shortens
+  nothing and the button stays at the top of its row, so that tap moves neither the button nor what
+  is below the row up. An answer can still add lines and push them down.
+
   The row's header never moves: everything grows under it. "Turn off both on this device" sits just
   below in the same column as these buttons and acts on one tap, so from a send on the body keeps
-  the height of its "lost" words, and a change nobody tapped for (the test arriving, or 20 seconds
-  running out) never makes it shorter.
+  the height of its "lost" words, and a change nobody tapped for (the test arriving, 20 seconds
+  running out, "Try again" finding the device set up in another tab) never makes it shorter.
 -->
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';
@@ -30,11 +35,13 @@
 
 	const { view, list, onSend, onTryAgain, onSaw, onOpen }: Props = $props();
 
+	// The owner's words (DECISIONS "Notification help").
+	const SENDING = 'Sending. This can take a little while.';
 	const hiding = $derived(`Something on your ${list.thing} may be hiding it.`);
 	// What a screen reader is told. A failed send is an alert already (ErrorText).
 	const said = $derived(
 		view.busy
-			? 'Sending'
+			? SENDING
 			: {
 					ready: '',
 					failed: '',
@@ -64,11 +71,18 @@
 	});
 
 	let body = $state<HTMLDivElement>();
-	/** The body's height before a change nobody tapped for. */
+	/** The body's height before a change that mustn't shorten it: one nobody tapped for, or the tap
+	 *  that sends. Read on every change of the view, a test ending included: an answer can leave the
+	 *  same words up and take the sending ones away. */
 	let held = $state(0);
+	/** A test was out at the last change, so a "ready" now came by itself: "Try again" found the
+	 *  device set up in another tab. (A tap that resets a test that is out takes the row away.) */
+	let wasBusy = false;
 	$effect.pre(() => {
-		const tapped = view.shows === 'ready' || view.shows === 'yes' || view.shows === 'no';
+		const { busy, shows } = view;
 		untrack(() => {
+			const tapped = !busy && (shows === 'yes' || shows === 'no' || (shows === 'ready' && !wasBusy));
+			wasBusy = busy;
 			held = tapped ? 0 : (body?.offsetHeight ?? 0);
 		});
 	});
@@ -86,14 +100,19 @@
 	</button>
 {/snippet}
 
+<!-- A button that sends a test, and the words beside it. -->
+{#snippet sends(words: string, name: string, onclick: () => void)}
+	<div class="ask sends">
+		<p>{view.busy ? SENDING : words}</p>
+		{@render button(name, onclick)}
+	</div>
+{/snippet}
+
 <div bind:this={root} data-push-test-row>
 	<HelpDisclosure title="Not getting them?" id="push-test-body" {onOpen}>
 		<div class="test" class:sent={view.attempt > 0} style:--held="{held}px" bind:this={body}>
 			{#if view.shows === 'ready'}
-				<div class="ask">
-					<p>Send one to this device</p>
-					{@render button('Send a test', onSend)}
-				</div>
+				{@render sends('Send one to this device', 'Send a test', onSend)}
 			{:else if view.shows === 'arrived'}
 				<div class="ask wraps">
 					<p>It got here. Did you see it?</p>
@@ -118,25 +137,22 @@
 					<p>{hiding}</p>
 					<p>Check your computer's own notification settings.</p>
 				{/if}
-				<div class="ask">
-					<p>Checked?</p>
-					{@render button('Send another', onSend)}
-				</div>
+				{@render sends('Checked?', 'Send another', onSend)}
 			{:else if view.shows === 'lost'}
-				<Notice tone="warning">It hasn't got here.</Notice>
-				{#if view.error}<ErrorText message={view.error} />{/if}
-				<div class="ask">
-					<p>Set this device up again</p>
-					{@render button('Try again', onTryAgain)}
-				</div>
+				<div class:out={view.busy}><Notice tone="warning">It hasn't got here.</Notice></div>
+				{#if view.error}
+					<!-- Redrawn after each try, as the failed send's words are below. -->
+					{#key view.attempt - (view.busy ? 1 : 0)}
+						<div class:out={view.busy}><ErrorText message={view.error} /></div>
+					{/key}
+				{/if}
+				{@render sends('Set this device up again', 'Try again', onTryAgain)}
 			{:else if view.shows === 'failed'}
 				<!-- Redrawn after each send, so that a second failure is announced too. -->
 				{#key view.attempt - (view.busy ? 1 : 0)}
-					<ErrorText message="Couldn't send it. Try again in a moment." />
+					<div class:out={view.busy}><ErrorText message="Couldn't send it. Try again in a moment." /></div>
 				{/key}
-				<div class="buttons">
-					{@render button('Send another', onSend)}
-				</div>
+				{@render sends('', 'Send another', onSend)}
 			{:else}
 				<p>You've sent five this hour. Try again later.</p>
 			{/if}
@@ -170,12 +186,28 @@
 	.ask p {
 		min-width: 0;
 	}
+	/* The button keeps to the top, whatever the words beside it wrap to; one line of them still sits
+	   level with it. */
+	.sends {
+		align-items: flex-start;
+	}
+	.sends p {
+		display: flex;
+		align-items: center;
+		min-height: var(--size-tap);
+	}
+	.sends .action-btn {
+		align-self: flex-start;
+	}
 	/* The two answers go under the question where they don't fit beside it. */
 	.wraps {
 		flex-wrap: wrap;
 	}
 	.wraps .buttons {
 		margin-left: auto;
+	}
+	.out {
+		visibility: hidden;
 	}
 	.action-btn {
 		flex: none;

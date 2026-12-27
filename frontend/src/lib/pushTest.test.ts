@@ -339,8 +339,9 @@ describe('"Try again"', () => {
 		await r.renewals[0]!.fail(error);
 
 		expect(r.view()).toMatchObject({ shows: 'lost', busy: false, error: words });
+		// Kept while the next try is out: taking it away would move the button that was tapped.
 		r.retry();
-		expect(r.view().error).toBe('');
+		expect(r.view()).toMatchObject({ busy: true, error: words });
 	});
 
 	it.each(['sending', 'failure'] as const)(
