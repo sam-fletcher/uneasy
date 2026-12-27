@@ -53,3 +53,34 @@ func TestQueryTracerWithoutDelayDoesNotWait(t *testing.T) {
 		t.Fatalf("a tracer with no delay waited %v", time.Since(start))
 	}
 }
+
+// A batch is as many queries as it holds and one round trip, held open once. pgx ends a
+// batch twice when it failed before it was sent: the second end must not close it again, or
+// no later statement would open a trip.
+func TestQueryTracerCountsABatchAsOneTrip(t *testing.T) {
+	const delay = 40 * time.Millisecond
+	tracer := QueryTracer{Delay: delay}
+	stats := &queryStats{}
+	ctx := context.WithValue(context.Background(), queryStatsKey{}, stats)
+	batch := &pgx.Batch{}
+	for range 8 {
+		batch.Queue("SELECT 1")
+	}
+
+	start := time.Now()
+	batchCtx := tracer.TraceBatchStart(ctx, nil, pgx.TraceBatchStartData{Batch: batch})
+	if took := time.Since(start); took < delay || took > 4*delay {
+		t.Fatalf("a batch of 8 was held %v, want one delay of %v", took, delay)
+	}
+	tracer.TraceBatchEnd(batchCtx, nil, pgx.TraceBatchEndData{})
+	tracer.TraceBatchEnd(batchCtx, nil, pgx.TraceBatchEndData{})
+
+	tracer.TraceQueryEnd(tracer.TraceQueryStart(ctx, nil, pgxStart()), nil, pgx.TraceQueryEndData{})
+
+	if got := stats.n.Load(); got != 9 {
+		t.Fatalf("counted %d statements, want 9", got)
+	}
+	if got := stats.trips.Load(); got != 2 {
+		t.Fatalf("a batch and then a statement counted as %d round trips, want 2", got)
+	}
+}

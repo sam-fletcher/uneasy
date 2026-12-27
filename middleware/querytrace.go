@@ -16,11 +16,12 @@ package middleware
 //
 // Mechanics: QueryTraceLog stashes a counter on the request context; pgx
 // hands that same context to QueryTracer for every Query/QueryRow/Exec
-// (BEGIN/COMMIT included), which bumps the counter when one is present and
-// is a no-op otherwise (background goroutines, startup). Concurrent
-// statements from a fan-out all count towards queries; trips is the number
-// of round trips the request's serial chain took, counting a statement that
-// starts while others are still in flight as part of the same trip. Under
+// (BEGIN/COMMIT included) and every batch, which bumps the counter when one is
+// present and is a no-op otherwise (background goroutines, startup). Concurrent
+// statements from a fan-out, and the statements of a batch, all count towards
+// queries; trips is the number of round trips the request's serial chain took,
+// counting a statement that starts while others are still in flight as part of
+// the same trip, and a batch as one. Under
 // the production cost model (~25ms per trip, with concurrent statements
 // costing one) trips is the number to rank by; queries is the DB's work.
 // row_state_trips is trips as it stood when the request sent its first row
@@ -55,7 +56,30 @@ type queryStats struct {
 type (
 	queryStatsKey struct{}
 	queryStartKey struct{}
+	batchTraceKey struct{}
 )
+
+// batchTrace is one batch in flight. pgx ends a batch twice when it failed
+// before it was sent, and only the first end may close it: a second would leave
+// inFlight negative and every later trip uncounted.
+type batchTrace struct {
+	start time.Time
+	ended atomic.Bool
+}
+
+// begin counts statements that are about to go to the database together.
+func (s *queryStats) begin(statements int) {
+	s.n.Add(int64(statements))
+	if s.inFlight.Add(1) == 1 {
+		s.trips.Add(1)
+	}
+}
+
+// end closes what begin opened at start.
+func (s *queryStats) end(start time.Time) {
+	s.inFlight.Add(-1)
+	s.ns.Add(int64(time.Since(start)))
+}
 
 // MarkRowState records how many round trips the request had spent when its
 // first row_state.changed went out. That, not the request's whole chain, is what
@@ -67,8 +91,8 @@ func MarkRowState(ctx context.Context) {
 	}
 }
 
-// QueryTracer is a pgx.QueryTracer that charges each statement to the
-// request whose context it runs under. Set it on the pool config
+// QueryTracer is a pgx.QueryTracer, and a pgx.BatchTracer, that charges each
+// statement to the request whose context it runs under. Set it on the pool config
 // (cfg.ConnConfig.Tracer) in dev only.
 //
 // With a Delay it also holds every statement open that long before it runs, so a
@@ -81,20 +105,20 @@ type QueryTracer struct {
 	Delay time.Duration
 }
 
+var (
+	_ pgx.QueryTracer = QueryTracer{}
+	_ pgx.BatchTracer = QueryTracer{}
+)
+
 // TraceQueryStart implements pgx.QueryTracer.
 func (t QueryTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
 	stats, ok := ctx.Value(queryStatsKey{}).(*queryStats)
 	if ok {
-		stats.n.Add(1)
-		if stats.inFlight.Add(1) == 1 {
-			stats.trips.Add(1)
-		}
+		stats.begin(1)
 		ctx = context.WithValue(ctx, queryStartKey{}, time.Now())
 	}
 	// After the counting, so that statements started together overlap in it: one trip.
-	if t.Delay > 0 {
-		time.Sleep(t.Delay)
-	}
+	t.wait()
 	return ctx
 }
 
@@ -104,9 +128,43 @@ func (t QueryTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.Trace
 	if !ok {
 		return
 	}
-	stats.inFlight.Add(-1)
 	if start, ok := ctx.Value(queryStartKey{}).(time.Time); ok {
-		stats.ns.Add(int64(time.Since(start)))
+		stats.end(start)
+	}
+}
+
+// TraceBatchStart implements pgx.BatchTracer: a batch is as many queries as it
+// holds, and one trip, held open once.
+func (t QueryTracer) TraceBatchStart(
+	ctx context.Context, _ *pgx.Conn, data pgx.TraceBatchStartData,
+) context.Context {
+	stats, ok := ctx.Value(queryStatsKey{}).(*queryStats)
+	if ok {
+		stats.begin(data.Batch.Len())
+		ctx = context.WithValue(ctx, batchTraceKey{}, &batchTrace{start: time.Now()})
+	}
+	t.wait()
+	return ctx
+}
+
+// TraceBatchQuery implements pgx.BatchTracer. The batch is counted whole.
+func (QueryTracer) TraceBatchQuery(context.Context, *pgx.Conn, pgx.TraceBatchQueryData) {}
+
+// TraceBatchEnd implements pgx.BatchTracer.
+func (QueryTracer) TraceBatchEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchEndData) {
+	stats, ok := ctx.Value(queryStatsKey{}).(*queryStats)
+	if !ok {
+		return
+	}
+	if batch, ok := ctx.Value(batchTraceKey{}).(*batchTrace); ok && batch.ended.CompareAndSwap(false, true) {
+		stats.end(batch.start)
+	}
+}
+
+// wait holds a trip open for Delay.
+func (t QueryTracer) wait() {
+	if t.Delay > 0 {
+		time.Sleep(t.Delay)
 	}
 }
 
