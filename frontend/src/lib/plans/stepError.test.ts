@@ -3,7 +3,7 @@ import { ApiError } from '#lib/api/index.js';
 import { TABLE_BEHIND_EVENT } from '#lib/api/tableBehind.js';
 import { HAND_OFF_MAX_MS } from '#lib/handOff.js';
 import { TABLE_RESYNCED } from '#lib/ws.js';
-import { afterFailedMove, isRefusal, noError, shownError, writeError } from './stepError';
+import { afterFailedMove, isRefusal, noError, shownError, spentError, waitAWhile, writeError } from './stepError';
 
 // `d1` and `d2` are two newcomers' arrival forms; 'sent' is the line cleared as the move goes.
 const sent = writeError(noError, '', 'd1');
@@ -28,6 +28,42 @@ describe("a step's error line", () => {
 		const first = writeError(sent, 'old', 'd1');
 		const next = writeError(writeError(first, '', 'd2'), 'new', 'd2');
 		expect(shownError(next, 'd2')).toBe('new');
+	});
+});
+
+describe('a line whose step the page has left', () => {
+	it('is kept while its step is in front', () => {
+		const refused = writeError(sent, 'marginalia is required', 'd1');
+		expect(spentError(refused, 'd1')).toBe(refused);
+	});
+
+	it("can't come back with the step, as after a consent asked and lapsed", () => {
+		const left = spentError(writeError(sent, 'old', 'd1'), 'consent');
+		expect(shownError(spentError(left, 'd1'), 'd1')).toBe('');
+	});
+
+	it('is never drawn when its answer arrives after the page left and came back', () => {
+		const left = spentError(sent, 'consent');
+		expect(shownError(writeError(left, 'late', 'd1'), 'd1')).toBe('');
+	});
+});
+
+describe('waitAWhile', () => {
+	afterEach(() => vi.useRealTimers());
+
+	it('ends with the read, or with its failure', async () => {
+		await expect(waitAWhile(Promise.resolve(1))).resolves.toBeUndefined();
+		await expect(waitAWhile(Promise.reject(new Error('offline')))).resolves.toBeUndefined();
+	});
+
+	it('gives a read that never answers up after the longest wait', async () => {
+		vi.useFakeTimers();
+		let done = false;
+		void waitAWhile(new Promise(() => {})).then(() => (done = true));
+		await vi.advanceTimersByTimeAsync(HAND_OFF_MAX_MS - 1);
+		expect(done).toBe(false);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(done).toBe(true);
 	});
 });
 

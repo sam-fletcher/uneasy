@@ -27,6 +27,19 @@ function tableRead(): Promise<void> {
 	});
 }
 
+/** A panel's own read after a failed move (a duel's state, a reveal), waited for no longer than the
+ *  table is, so a bad connection can't hold the button for good. */
+export function waitAWhile(read: unknown): Promise<void> {
+	return new Promise((resolve) => {
+		const done = () => {
+			clearTimeout(timer);
+			resolve();
+		};
+		const timer = setTimeout(done, HAND_OFF_MAX_MS);
+		void Promise.resolve(read).then(done, done);
+	});
+}
+
 /**
  * What a form calls when its move fails, before it frees its button. If the page may be behind
  * (#lib/api/tableBehind) it loads the table, so the heading, the Waiting On bar and the form move on
@@ -58,6 +71,13 @@ export const noError: StepError = { step: '', text: '' };
  */
 export function writeError(line: StepError, text: string, openStep: string): StepError {
 	return { step: text === '' ? openStep : line.step, text };
+}
+
+/** The line once the page has been seen on `openStep`: one sent from another step is over, so it can't
+ *  come back if the page returns to that step (a consent asked and lapsed, terms opened and closed). An
+ *  answer still on its way is filed under no step, and is never drawn. */
+export function spentError(line: StepError, openStep: string): StepError {
+	return line.step === '' || line.step === openStep ? line : noError;
 }
 
 /** What to draw while `openStep` is the step on screen. */
