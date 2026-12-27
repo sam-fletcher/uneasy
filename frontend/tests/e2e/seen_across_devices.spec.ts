@@ -366,6 +366,9 @@ test("a divider this device's own reading left behind survives a return that onl
 	const chat = phone.page.locator('[aria-label="Chat"]');
 	await expect(chat.getByRole('separator', { name: /new message/ })).toBeVisible();
 	await expect(chatTab(phone.page).getByRole('img', { name: 'new messages' })).toHaveCount(0, { timeout: 10_000 });
+	// The Laws dot is lit, so that its going later says the return's re-read has been applied.
+	await openPane(phone.page, 'Public Record');
+	await expect(lawsChip(phone.page).getByRole('img')).toBeVisible();
 	await openPane(phone.page, 'Play');
 
 	const laptop = await device(browser, 'alice', LAPTOP);
@@ -416,6 +419,7 @@ test('a docked Chat whose window was hidden: a read on another device moves the 
 	const column = laptop.page.getByRole('complementary', { name: 'Chat' });
 	await expect(column.getByText('three')).toBeVisible();
 	await expect(column.getByRole('separator', { name: /new message/ })).toBeVisible();
+	await expect(column.locator('.pane-name').getByRole('img', { name: 'new messages' })).toBeVisible();
 
 	// Another device reads them: the phone opens Chat.
 	await open(phone.page, gameID);

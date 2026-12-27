@@ -1,5 +1,13 @@
 import { test, expect, type APIRequestContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, reloadTable, visitTable } from './helpers';
+import {
+	afterTwoFrames,
+	cleanupGameAfterEach,
+	expectHeading,
+	reloadTable,
+	serverHasCaughtUp,
+	visitTable,
+	watchFrames,
+} from './helpers';
 import { playerContext, seedGame } from './helpers/endgame';
 
 // "Claim a new title" on a peer whose four marginalia are full (owner, 2026-12-15): the title
@@ -67,11 +75,19 @@ async function openPowerSpend(browser: import('@playwright/test').Browser, notes
 	const peer = (await peersOf(spenderCtx.request, seeded.game_id, spender.id)).find((a) => a.id === peerID)!;
 
 	const pages: Record<string, Page> = {};
+	const frames: Record<string, string[]> = {};
 	for (const n of Object.keys(ctxs)) {
 		pages[n] = await ctxs[n].newPage();
+		frames[n] = watchFrames(pages[n]);
 		await visitTable(pages[n], seeded.game_id);
 	}
 	return {
+		/** Before reading the other player's page for something a tap of the spender's must NOT have put there. */
+		otherCaughtUp: async () => {
+			const n = other.display_name;
+			await serverHasCaughtUp(frames[n], ctxs[n].request, seeded.game_id);
+			await afterTwoFrames(pages[n]);
+		},
 		id: seeded.game_id,
 		spender,
 		other,
@@ -103,6 +119,8 @@ async function otherLetsItStand(g: Game) {
 const chip = (p: Page, name: string) => p.getByRole('button', { name: new RegExp(`^View ${name}'s retinue`) });
 const picker = (p: Page) => p.locator('.title-note');
 const tiles = (p: Page) => picker(p).locator('.su-note');
+/** The claim's line is pushed after its broadcast on the same socket: once it is in, the page has had both. */
+const claimHeard = (p: Page) => expect(p.getByText(/to\s+claim\s+the\s+title/)).toHaveCount(1);
 const field = (p: Page) => picker(p).getByRole('textbox', { name: 'The marginalia as it will read' });
 
 async function titledPeer(g: Game): Promise<PeerRow> {
@@ -148,7 +166,8 @@ test('a claim whose peer filled up while it was open: pick a marginalia, word it
 	// ...the title first, in the player's own words from the announce, not the bare name.
 	await expect(field(spender)).toHaveValue('Ears in every wall — a fourth, added while it was open');
 	await expect(commit).toBeEnabled();
-	await expect(other.locator('.title-note textarea'), 'a copy never shows what the spender typed').toHaveCount(0);
+	await g.otherCaughtUp();
+	await expect(other.locator('.title-note textarea'), 'a pick draws no field in a copy').toHaveCount(0);
 	await spender.screenshot({ path: 'test-results/title-picker-editing.png' });
 
 	// What is typed is kept, whatever happens to the marginalia meanwhile: the spender edits the same
@@ -162,6 +181,13 @@ test('a claim whose peer filled up while it was open: pick a marginalia, word it
 	await expect(tiles(spender)).toHaveCount(4);
 	await tiles(spender).nth(3).click();
 	await expect(field(spender)).toHaveValue('Keeps the realm’s secrets — The Spymaster');
+	// The copy has heard of the edit, so it is drawing what there is now: nothing the spender typed.
+	await expect(tiles(other).nth(3)).toContainText('a fourth, reworded in the retinue');
+	await g.otherCaughtUp(); // and of anything the pick just made might have sent
+	await expect(other.locator('.title-note textarea'), 'a copy has no field').toHaveCount(0);
+	await expect(other.locator('.title-note'), 'a copy never shows what the spender typed').not.toContainText(
+		'Keeps the realm',
+	);
 	// Another pick and back again keeps them too.
 	await tiles(spender).nth(0).click();
 	await expect(field(spender)).toHaveValue('Ears in every wall — old marginalia 1');
@@ -199,7 +225,9 @@ test('a claim whose peer filled up while it was open: pick a marginalia, word it
 	// One log line for the claim, quoting the words, and no separate "edited" line.
 	await expect(spender.getByText(/to\s+claim\s+the\s+title/)).toHaveCount(1);
 	await expect(spender.locator('.log-quote', { hasText: 'Keeps the realm’s secrets — The Spymaster' })).toHaveCount(1);
-	await expect(spender.getByText(/edited/i)).toHaveCount(0);
+	// (The chat hides an edit's line as bookkeeping, so the log is read: the one edit is the retinue's, above.)
+	const log = await (await g.spenderCtx.request.get(`/api/tables/${g.id}/posts`)).text();
+	expect(log.match(/marginalia\.edited/g), 'no separate "edited" line for the claim').toHaveLength(1);
 	await g.close();
 });
 
@@ -300,7 +328,7 @@ for (const typed of [false, true]) {
 		await spender.getByRole('button', { name: 'Commit' }).click();
 		// The claim lands on the server and its broadcast reaches both screens; the refetches are held.
 		await expect.poll(async () => (await titledPeer(g)).marginalia[3].title).toBe('spymaster');
-		await spender.waitForTimeout(600);
+		for (const page of [spender, other]) await claimHeard(page);
 
 		for (const [who, page] of [
 			['the spender', spender],
@@ -378,10 +406,10 @@ test('a commit whose answer arrives after its broadcast and the refetch: no erro
 	await spender.getByRole('button', { name: 'Commit' }).click();
 	await expect(spender.locator('.spend-panel'), 'the broadcast and refetch closed the spend first').toHaveCount(0);
 	release();
-	await spender.waitForTimeout(500);
+	await expect.poll(saved, { message: 'the saved copy went with the accepted commit' }).toEqual([]);
+	await afterTwoFrames(spender);
 	await expect(spender.getByText(/Cannot\s+read\s+properties/)).toHaveCount(0);
 	await expect(spender.locator('[role="alert"]'), 'no error is shown for a claim that worked').toHaveCount(0);
-	expect(await saved(), 'the saved copy went with the accepted commit').toEqual([]);
 	expect((await titledPeer(g)).marginalia[3].text).toBe('Words I typed myself — The Spymaster');
 	await g.close();
 });
@@ -409,9 +437,11 @@ test('a commit answered before its broadcast: the words are kept and locked, and
 
 	holding = true;
 	const release = await holdSnapshots(spender);
+	const answered = spender.waitForResponse((r) => r.url().endsWith('/shake-up/commit'));
 	await spender.getByRole('button', { name: 'Commit' }).click();
-	await expect.poll(async () => (await titledPeer(g)).marginalia[3].title).toBe('spymaster');
-	await spender.waitForTimeout(600);
+	await (await answered).finished();
+	await afterTwoFrames(spender);
+	expect((await titledPeer(g)).marginalia[3].title).toBe('spymaster');
 	await expect(field(spender), 'the field keeps what was sent').toHaveValue(words);
 	await expect(field(spender), 'and is locked').toBeDisabled();
 	await expect(spender.getByRole('button', { name: 'Commit' }), 'nothing more can be sent').toBeDisabled();
@@ -513,7 +543,7 @@ test('a claim that fills the last slot, with a slow refetch: no picker appears f
 	const releaseOther = await holdSnapshots(other);
 	await spender.getByRole('button', { name: 'Commit' }).click();
 	await expect.poll(async () => (await titledPeer(g)).marginalia.length).toBe(4);
-	await spender.waitForTimeout(600);
+	for (const page of [spender, other]) await claimHeard(page);
 	await expect(picker(spender)).toHaveCount(0);
 	await expect(picker(other)).toHaveCount(0);
 

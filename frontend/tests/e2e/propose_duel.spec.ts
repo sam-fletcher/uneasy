@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type BrowserContext, type Locator, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, stepHeading, visitTable } from './helpers';
+import { cleanupGameAfterEach, expectHeading, serverHasCaughtUp, stepHeading, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 import {
 	cleanupDuelsAfterEach,
@@ -87,6 +87,13 @@ async function tickTake(page: Page, names: string[]) {
 	});
 	await expect(button).toBeEnabled();
 	return button;
+}
+
+/** Nothing left to press: the plan's card has left the page, and with it every button it drew. */
+async function expectDuelOver(page: Page) {
+	await expect(page.locator('.plan-panel.resolving')).toHaveCount(0);
+	await expect(section(page, 'Bout')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /Complete plan|Apply result|^Take |^Spare / })).toHaveCount(0);
 }
 
 const track = cleanupGameAfterEach();
@@ -237,10 +244,8 @@ test('propose duel: setup → staking → bouts → final roll → settles itsel
 	expect(['make', 'mar']).toContain(settled.result);
 
 	// The duel panel is gone for both players — nothing is left to click.
-	await expect(section(alice, 'Bout')).toHaveCount(0);
-	await expect(section(bob, 'Bout')).toHaveCount(0);
-	await expect(alice.getByRole('button', { name: /Complete plan|Apply result|^Take / })).toHaveCount(0);
-	await expect(bob.getByRole('button', { name: /Complete plan|Apply result|^Take / })).toHaveCount(0);
+	await expectDuelOver(alice);
+	await expectDuelOver(bob);
 
 	// The claim really moved the asset: a make is the preparer's win, a mar the
 	// target's, and the loser's lone staked peer changes hands.
@@ -359,6 +364,8 @@ test('setup: who duels, blind stakes, what a bystander sees', async ({ browser }
 	// Nor does her stake COUNT leak through the plan: resolution_data goes to every
 	// client, so the counts are only written once both have committed.
 	for (const w of ['bob', 'carol'] as Who[]) {
+		// Whatever the commit pushed at this page has arrived once a later message has.
+		await serverHasCaughtUp(frames[w], g.ctx[w].request, g.gameID);
 		expect(await planJSON(g, w), `${w} must not read a stake count yet`).not.toMatch(/stake_count/);
 		expect(frames[w].join('\n'), `${w}'s socket frames carry no stake count`).not.toMatch(/stake_count/);
 	}
@@ -530,10 +537,7 @@ test('make: the winner takes the loser’s stake, everything staked is leveraged
 	expect(assets.find((a) => a.name === 'Alice Peer 1')).toMatchObject({ owner_id: g.ids.alice, is_leveraged: true });
 
 	// Nobody has anything left to click — not the winner, not the loser, not a bystander.
-	for (const page of [alice, bob, carol]) {
-		await expect(section(page, 'Bout')).toHaveCount(0);
-		await expect(page.getByRole('button', { name: /Complete plan|Apply result|^Take / })).toHaveCount(0);
-	}
+	for (const page of [alice, bob, carol]) await expectDuelOver(page);
 	// And the Waiting On bar no longer holds the duel's seats.
 	expect((await rowState(g)).kind).not.toMatch(/await_duel/);
 });
@@ -554,6 +558,7 @@ test('make with a real pick: the preparer chooses which of the target’s stakes
 	await expect(claim.getByRole('button', { name: /^Spare/ })).toHaveCount(0);
 	await expectHeading(bob, 'Waiting on alice. Take staked assets');
 	await expectHeading(carol, 'Waiting on alice. Take staked assets');
+	for (const page of [alice, bob, carol]) await expect(takeSection(page)).toBeVisible();
 	expect(await rowState(g)).toMatchObject({ kind: 'plan_resolving' });
 	// The picker is capped at the budget: a third card cannot be ticked.
 	await claim.locator('.card', { hasText: 'Bob Peer 1' }).getByRole('checkbox').click();
@@ -595,10 +600,11 @@ test('bout 2: both duellists agree whose turn it is', async ({ browser }) => {
 		`Waiting on ${next}. Declare the bout`,
 	);
 	await expect(section(pages[next], 'Bout').getByRole('button', { name: 'Declare' })).toBeVisible();
-	await expect(
-		section(pages[other], 'Bout').getByRole('button', { name: 'Declare' }),
-		`${other}'s page offers a turn it does not have`,
-	).toBeDisabled(); // the declarer's own button, as a copy
+	// Declare reads disabled until a stake is picked, whoever's turn it is, so it says nothing here: the other
+	// duellist's page must say it is the declarer it waits on.
+	await expect(stepHeading(pages[other]), `${other}'s page offers a turn it does not have`).toHaveText(
+		`Waiting on ${next}. Declare the bout`,
+	);
 });
 
 test('a new bout starts from Higher, not from the call the player made last bout', async ({ browser }) => {
@@ -689,10 +695,7 @@ test.describe('the take after a mar is the opponent’s choice', () => {
 		expect(assets.find((a) => a.name === 'Bob Peer 1')).toMatchObject({ owner_id: g.ids.bob, is_leveraged: true });
 
 		// The preparer just lost: no "Complete plan" lands on her. Same for the rest.
-		for (const page of [alice, bob, carol]) {
-			await expect(section(page, 'Bout')).toHaveCount(0);
-			await expect(page.getByRole('button', { name: /Complete plan|Apply result|^Take / })).toHaveCount(0);
-		}
+		for (const page of [alice, bob, carol]) await expectDuelOver(page);
 	});
 
 	test('mar: the target spares the loser — nothing moves, everything is leveraged, and it is logged', async ({
@@ -705,6 +708,7 @@ test.describe('the take after a mar is the opponent’s choice', () => {
 
 		const claim = takeSection(bob);
 		await expect(claim.getByRole('button', { name: 'Spare alice' })).toBeVisible({ timeout: 10_000 });
+		for (const page of [alice, carol]) await expect(takeSection(page)).toBeVisible();
 		await claim.getByRole('button', { name: 'Spare alice' }).click();
 
 		await expect.poll(async () => (await planWithData(g)).plan.status, { timeout: 10_000 }).toBe('resolved');
@@ -730,7 +734,8 @@ test.describe('the take after a mar is the opponent’s choice', () => {
 		await expect(claim.getByRole('button', { name: 'Spare alice' })).toBeVisible();
 		await expectHeading(alice, 'Waiting on bob. Take staked assets or spare them');
 		await expectHeading(carol, 'Waiting on bob. Take staked assets or spare them');
-		await expect(takeSection(alice).getByRole('button', { name: /^Take/ })).toHaveCount(0);
+		// Her copy draws his button, dead: with nothing ticked a live one would read the same.
+		await expect(takeSection(alice).getByRole('button', { name: 'Spare alice' })).toBeDisabled();
 		expect((await planWithData(g)).plan.status).toBe('resolving');
 		// The bar names the mar winner, not the preparer.
 		expect(await rowState(g)).toMatchObject({ kind: 'plan_resolving', acting_player_ids: [g.ids.bob] });
@@ -746,6 +751,7 @@ test.describe('the take after a mar is the opponent’s choice', () => {
 		expect((await claimRoute('bob', [g.aliceAssets[1], g.aliceAssets[2]])).status(), 'over budget').toBe(422);
 		expect((await planWithData(g)).plan.status).toBe('resolving');
 
+		for (const page of [alice, bob, carol]) await expect(takeSection(page)).toBeVisible({ timeout: 10_000 });
 		await (await tickTake(bob, ['Alice Peer 2'])).click();
 		await expect.poll(async () => (await planWithData(g)).plan.status, { timeout: 10_000 }).toBe('resolved');
 		expect((await planWithData(g)).plan.result).toBe('mar');

@@ -7,7 +7,15 @@ import {
 	type Locator,
 	type Page,
 } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, openRecordTab, stepHeading, visitTable, reloadTable } from './helpers';
+import {
+	cleanupGameAfterEach,
+	expectHeading,
+	openRecordTab,
+	stepHeading,
+	visitTable,
+	reloadTable,
+	serverHasCaughtUp,
+} from './helpers';
 import { E2E } from './baseUrl';
 import * as sa from './helpers/seek_answers';
 import * as H from './helpers/make_demands';
@@ -273,6 +281,7 @@ test('seek answers: ask → veto → re-ask → answer each reach the other side
 			timeout: 10_000,
 		})
 		.toBe('resolved');
+	await expect(alice.locator('.plan-panel.resolving')).toHaveCount(0); // her page has heard
 	await expect(alice.getByRole('button', { name: 'Complete plan' })).toHaveCount(0);
 });
 
@@ -515,7 +524,8 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 
 	// Nothing else is owed: the plan resolves itself, with no "Complete plan" to click.
 	await expect.poll(() => sa.planStatus(alice.ctx.request, t.planID), { timeout: 10_000 }).toBe('resolved');
-	await expect(a.getByRole('button', { name: 'Complete plan' })).toHaveCount(0);
+	await expect(alice.page.locator('.plan-panel.resolving')).toHaveCount(0); // her page has heard
+	await expect(alice.page.getByRole('button', { name: 'Complete plan' })).toHaveCount(0);
 	const after = await sa.listAssets(alice.ctx.request, t.gameID);
 	const broken = (id: number) => {
 		const x = after.find((y) => y.id === id)!;
@@ -529,6 +539,7 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 	const aliceSees = await sa.everythingVisibleTo(alice.ctx.request, t, [bobHolding.id]);
 	expect(aliceSees.includes(SECRET), 'the learner reads the secret').toBe(true);
 	const carolSees = await sa.everythingVisibleTo(carol.ctx.request, t, [bobHolding.id]);
+	await serverHasCaughtUp(carolFrames, carol.ctx.request, t.gameID); // everything pushed to her is in
 	// The leak paths were exercised: the secret's creation and the grant to alice both
 	// went out over carol's socket, as events without the text.
 	expect(
@@ -553,6 +564,11 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 	// draws no secret eye; existence is checked on the secrets API above.
 	// The glyph-first order is the one asset card (ca99a875, PR #225), which replaced the old name-first row.
 	await expect(carol.page.getByRole('button', { name: "Holding bob's holding 1" })).toBeVisible({ timeout: 10_000 });
+	// Secret text is only drawn inside an opened card, so open the one that holds it: she is told there is one.
+	await carol.page.getByRole('button', { name: /^View bob's retinue/ }).click();
+	const bobsRetinue = carol.page.getByRole('dialog');
+	await bobsRetinue.locator('.card button.header', { hasText: "bob's holding" }).click();
+	await expect(bobsRetinue).toContainText(/1\s+secret,\s+hidden\s+from\s+you/);
 	expect((await carol.page.content()).includes(SECRET), "secret text rendered in a bystander's page").toBe(false);
 	// The log tells the table what happened to the board, never what was written.
 	const posts = await (await carol.ctx.request.get(`/api/tables/${t.gameID}/posts`)).text();
@@ -699,6 +715,7 @@ test('seek answers make: a truth and an answer join the Rumors tab live, new to 
 	for (const p of [alice, bob, carol]) {
 		await openRecordTab(p.page, 'Rumors');
 		await expect(entries(p.page).first()).toBeVisible();
+		await expect(truths(p.page)).toContainText([MESSAGE]); // the cast's truth is in, and read with it
 		await openRecordTab(p.page, 'Events');
 		await expect(chipDot(p.page)).toHaveCount(0);
 	}
@@ -764,6 +781,7 @@ test('seek answers make: a truth and an answer join the Rumors tab live, new to 
 	await expect(field).toHaveCount(0);
 	await expect(truths(carol.page)).toContainText([MESSAGE, 'The seal is warm.', 'The chancellor.']);
 	await expect(truths(carol.page).last().getByRole('img', { name: 'new' })).toBeVisible();
+	await expect(answer).toContainText('The chancellor.'); // the socket has brought bob his own edit back
 	await expect(answer.getByRole('img', { name: 'new' })).toHaveCount(0);
 });
 
@@ -782,7 +800,7 @@ test('seek answers make: a pick with no valid target is carried by the forfeit h
 	await expect(sa.more(alice.page, sa.OPT.revealSecret)).toBeDisabled();
 	await expect(alice.page.getByText('no valid targets')).toBeVisible();
 	// A make owes no flaw, so the picks say nothing about one.
-	await expect(alice.page.getByText('must also describe a flaw')).toHaveCount(0);
+	await expect(alice.page.getByText(/also\s+describe\s+a\s+flaw/)).toHaveCount(0);
 
 	const commit = await alice.ctx.request.post(`/api/plans/${t.planID}/make-choice`, {
 		data: { result: 'make', choices: ['reveal_secret', 'reveal_secret'] },

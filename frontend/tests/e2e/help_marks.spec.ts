@@ -33,6 +33,8 @@ async function overlaps(scope: Locator) {
 			`${el.tagName.toLowerCase()}.${el.className || ''} "${(el.textContent ?? '').trim().slice(0, 30)}"`;
 		const out: { mark: string; box: { w: number; h: number }; gap: number; hits: string[]; stolen: string[] }[] = [];
 		for (const mark of root.querySelectorAll('.help-mark')) {
+			// Only a point on screen can be asked what is under it.
+			mark.scrollIntoView({ block: 'center', behavior: 'instant' });
 			const m = mark.getBoundingClientRect();
 			const hits: string[] = [];
 			// Only what is on the same layer: a control under the sheet the mark is in is covered by its
@@ -58,7 +60,8 @@ async function overlaps(scope: Locator) {
 					const cy = Math.min(Math.max(y, m.top + radius), m.bottom - radius);
 					if (Math.hypot(x - cx, y - cy) > radius) continue;
 					const top = document.elementFromPoint(x, y);
-					if (top && !mark.contains(top)) stolen.add(label(top.closest(CONTROLS) ?? top));
+					if (!top) stolen.add('a point off screen, which nothing was asked about');
+					else if (!mark.contains(top)) stolen.add(label(top.closest(CONTROLS) ?? top));
 				}
 			}
 			// From the end of the words before the mark to its glyph.

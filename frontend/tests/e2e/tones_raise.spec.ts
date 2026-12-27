@@ -1,5 +1,5 @@
-import { test, expect, type Browser, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, openTones, tableTitle, visitTable } from './helpers';
+import { test, expect, type Browser, type BrowserContext, type Page, type Response } from './fixtures';
+import { afterTwoFrames, cleanupGameAfterEach, openTones, tableTitle, visitTable } from './helpers';
 import { E2E } from './baseUrl';
 
 // "Anyone can raise a tone; only the player who raised it can lower it"
@@ -62,6 +62,26 @@ const isPut = (r: { request(): { method(): string }; url(): string }) =>
 const tile = (page: Page) => page.locator('.tone-tile').first();
 const floorArrow = (page: Page) => tile(page).locator('.tone-tile-floor');
 
+/**
+ * Waits for the page to have drawn what a tone request brought it: the arrow's absence means nothing before
+ * that. Call it before the write, and await what it returns after.
+ */
+function drawnAnswer(page: Page, matches: (r: Response) => boolean | Promise<boolean>) {
+	const answered = page.waitForResponse(matches);
+	return async () => {
+		await (await answered).finished();
+		await afterTwoFrames(page);
+	};
+}
+
+/** The page's own read of its view, once it says the other players hold the first tile at `floor`. */
+const toneRead = (page: Page, topicID: number, floor: string) =>
+	drawnAnswer(page, async (r) => {
+		if (r.request().method() !== 'GET' || !/\/tone$/.test(r.url())) return false;
+		const { topics } = (await r.json()) as { topics: { id: number; floor_status: string }[] };
+		return topics.some((t) => t.id === topicID && t.floor_status === floor);
+	});
+
 test('a tile someone raised wears the arrow, can be raised further, and comes back down to their level, never below', async ({
 	browser,
 }) => {
@@ -122,27 +142,30 @@ test('a tile under someone’s Never has nothing higher: it sends nothing, wiggl
 });
 
 test('a write hidden under a stricter setting moves your floor without moving the tile', async ({ browser }) => {
-	const { alice, bobSets } = await setup(browser);
+	const { alice, bobSets, topicID } = await setup(browser);
 
 	// Alice holds Never. The tile is hers, so no arrow.
+	const wrote = drawnAnswer(alice, (r) => isPut(r) && r.request().postDataJSON().status === 'never');
 	await tile(alice).click();
 	await tile(alice).click();
 	await tile(alice).click();
+	await wrote();
 	await expect(tile(alice)).toHaveAttribute('data-status', 'never');
 	await expect(floorArrow(alice)).toHaveCount(0);
 
 	// Bob goes to Include: hidden under Alice's Never. Alice's tile stays; her floor
 	// is now Include, which is below the tile, so there is still no arrow.
+	const heardInclude = toneRead(alice, topicID, 'include');
 	await bobSets('include');
+	await heardInclude();
 	await expect(tile(alice)).toHaveAttribute('data-status', 'never');
 	await expect(floorArrow(alice)).toHaveCount(0);
 
 	// Then Bob goes to Never too: the tile is the same, and now it is his as well.
 	// Two Nevers are a tie: Alice's is as strict as his, so there is still no arrow.
-	// Wait for her view to come back first, so the empty count is not just "too early".
-	const refreshed = alice.waitForResponse((r) => r.request().method() === 'GET' && /\/tone$/.test(r.url()));
+	const heardNever = toneRead(alice, topicID, 'never');
 	await bobSets('never');
-	await refreshed;
+	await heardNever();
 	await expect(tile(alice)).toHaveAttribute('data-status', 'never');
 	await expect(floorArrow(alice)).toHaveCount(0);
 });
@@ -150,7 +173,7 @@ test('a write hidden under a stricter setting moves your floor without moving th
 test('two Nevers lock no one: a tap clears yours and the arrow appears, the next finds nothing higher, and the other player takes the tile down', async ({
 	browser,
 }) => {
-	const { alice, bobSets, openBob } = await setup(browser);
+	const { alice, bobSets, openBob, topicID } = await setup(browser);
 	const bob = await openBob();
 
 	// Both hold Never: a tie. Alice taps up to it on her sheet. Bob's Never goes in through
@@ -164,10 +187,10 @@ test('two Nevers lock no one: a tap clears yours and the arrow appears, the next
 	await expect(tile(alice)).toHaveAttribute('data-status', 'never');
 	await expect(tile(bob)).toHaveAttribute('data-status', 'never'); // Alice's, over his nothing
 	await expect(floorArrow(bob)).toHaveCount(1);
-	const bobRefreshed = bob.waitForResponse((r) => r.request().method() === 'GET' && /\/tone$/.test(r.url()));
-	const aliceRefreshed = alice.waitForResponse((r) => r.request().method() === 'GET' && /\/tone$/.test(r.url()));
+	const bobRefreshed = toneRead(bob, topicID, 'never');
+	const aliceRefreshed = toneRead(alice, topicID, 'never');
 	await bobSets('never');
-	await Promise.all([bobRefreshed, aliceRefreshed]);
+	await Promise.all([bobRefreshed(), aliceRefreshed()]);
 	// Neither sheet shows an arrow now: each one's own Never is as strict as the other's.
 	await expect(floorArrow(alice)).toHaveCount(0);
 	await expect(floorArrow(bob)).toHaveCount(0);
@@ -175,6 +198,7 @@ test('two Nevers lock no one: a tap clears yours and the arrow appears, the next
 	// Alice taps: it wraps like any other top. Her own is cleared, the tile stays Never
 	// (Bob still holds it), and now the arrow appears on her sheet: it is Bob's alone.
 	const cleared = alice.waitForResponse(isPut);
+	const bobHeardCleared = toneRead(bob, topicID, 'default');
 	await tile(alice).click();
 	expect(await (await cleared).json()).toMatchObject({
 		status: 'never',
@@ -183,6 +207,7 @@ test('two Nevers lock no one: a tap clears yours and the arrow appears, the next
 	});
 	await expect(tile(alice)).toHaveAttribute('data-status', 'never');
 	await expect(floorArrow(alice)).toHaveCount(1);
+	await bobHeardCleared();
 	await expect(floorArrow(bob)).toHaveCount(0); // his is the only one left: nothing above it
 
 	// Her next tap finds nothing higher: no write, the tile wiggles, the key lights.

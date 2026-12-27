@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane, stepHeading, tableTitle } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, openPane, stepHeading, tableTitle } from './helpers';
 import { declare, duelState, respond, section, selectStakes, type Duel } from './helpers/propose_duel';
 import { expectRollOpen } from './helpers/roll_open';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
@@ -124,7 +124,7 @@ test('the host never rolls: guests get Roll and Opt out, the host gets the make 
 		await expect(guest.getByRole('img', { name: /^Difficulty 2\./ })).toBeVisible();
 		await expect(guest.getByRole('button', { name: 'Roll', exact: true })).toBeEnabled();
 		await expect(guest.getByRole('button', { name: 'Opt out' })).toBeEnabled();
-		await expect(guest.getByText('Your extra Makes')).toHaveCount(0);
+		await expect(guest.getByText(/extra\s+Makes/)).toHaveCount(0);
 		await expect(guest.getByRole('button', { name: 'End the event' })).toHaveCount(0);
 		await expect(scoreRow(guest, 'bob')).toContainText('Yet to make their mark');
 	}
@@ -277,6 +277,9 @@ test('a make-roller insists; the host, not the guest, chooses the mar', async ({
 	await expect(scoreRow(bob, 'alice')).toContainText('1 Mar to choose');
 	// bob sees the host's own screen as a copy, which names her (design principle 10); the choice stays hers.
 	await expect(bob.getByText('insists alice take a Mar')).toHaveCount(1);
+	// "Take this Mar" is only drawn after a pick, so try one on carol's copy: it takes none.
+	await carol.getByRole('button', { name: /must accept all duels/ }).click({ force: true }); // a copy names alice
+	await afterTwoFrames(carol);
 	await expect(carol.getByRole('button', { name: 'Take this Mar' })).toHaveCount(0);
 	await expectStatus(
 		await act(g, 'bob', planID, 'resolve-host-mar', { insister_id: g.ids.bob, mar_option: 'accept_duels' }),
@@ -335,16 +338,15 @@ test('one roll at a time: while a roll-and-choice is open, nobody else may act �
 	// The dice are done: the game now waits on bob alone, so carol sees his own choice screen as a copy
 	// (round 16) and not her own wait line.
 	await expect(carol.getByText('Waiting for bob to finish their roll…')).toHaveCount(0);
-	await expect(alice.getByRole('button', { name: 'End the event' })).toHaveCount(0);
 	// The host's own make is an optional move the server refuses while bob's choice is open: not drawn,
 	// no wait line and no "While you wait" heading over nothing (round 16).
 	await expect(alice.getByText('Waiting for bob to finish their roll…')).toHaveCount(0);
+	// Her wait line going is how we know she has heard the dice: only now can "no button" mean anything.
+	await expect(alice.getByRole('button', { name: 'End the event' })).toHaveCount(0);
 	await expect(alice.locator('.step-heading', { hasText: 'While you wait' })).toHaveCount(0);
 
 	// Bob concludes; the table is free again, and the host's picker is back.
 	await choose(g, 'bob', planID, { choice: 'spread_rumor', rumor_text: RUMOR });
-	await expect(carol.getByText('Waiting for bob to finish their roll…')).toHaveCount(0);
-	await expect(alice.getByText('Waiting for bob to finish their roll…')).toHaveCount(0);
 	await expect(alice.getByText('Take a Make — pick one')).toBeVisible();
 	await expect(carol.getByRole('button', { name: 'Roll', exact: true })).toBeEnabled();
 	await optOut(g, 'carol', planID);
@@ -384,7 +386,7 @@ test("the host's Make picker and pending Mar keep what she typed through a duel 
 
 	// Carol waves it off. The cards come back with the picks and the words in them.
 	await carol.getByRole('button', { name: 'Decline' }).click();
-	await expect(alice.getByText('Awaiting the target')).toHaveCount(0);
+	await expect(alice.getByRole('button', { name: 'Accept challenge' })).toHaveCount(0); // she has heard
 	await expect(mar.getByRole('textbox', { name: 'The rumor about you' })).toHaveValue(MAR_RUMOR);
 	await expect(make.getByRole('textbox', { name: 'Rumor text' })).toHaveValue(RUMOR);
 	await mar.getByRole('button', { name: 'Take this Mar' }).click();

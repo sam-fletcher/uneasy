@@ -324,7 +324,7 @@ test('scene details: one scene for all, each with their own buttons below it; th
 	await expect(aliceScene).not.toContainText('Focus:');
 	// Captain Vell is nobody's yet; alice cannot claim, and nothing in Play can.
 	await expect(aliceScene.getByText('Not claimed in chat yet')).toBeVisible();
-	await expect(aliceScene.getByRole('button', { name: 'Take over' })).toHaveCount(0);
+	await expect(aliceScene.getByRole('button', { name: 'Claim a character' })).toHaveCount(0);
 	// No box of its own: the only boxes are the cards, the field and the button.
 	expect(await boxless(alice.page, '.scene-details')).toEqual(NO_BOX);
 	expect(await boxless(alice.page, '.scene-details .sentence')).toEqual(NO_BOX);
@@ -420,6 +420,10 @@ test('claiming in chat: the speaker list offers the peers nobody plays; the pick
 		await expect(claimPart(chatOf(alice.page))).toHaveCount(0);
 	}
 
+	// Before the claim, carol may pick him: her list is there, and her Play says nobody has him.
+	await expect(speakingAs(chatOf(carol.page))).toBeVisible();
+	await expect(details(carol.page).getByText('Not claimed in chat yet')).toHaveCount(1);
+
 	// Bob's list gains CLAIM AND SPEAK AS, holding Captain Vell, in a 44px option.
 	const bobChat = chatOf(bob.page);
 	await speakingAs(bobChat).click();
@@ -437,10 +441,13 @@ test('claiming in chat: the speaker list offers the peers nobody plays; the pick
 	await expect(claimed.locator('svg')).toHaveCount(1);
 	// Everyone sees it in Play, and carol's list no longer offers him.
 	await expect(details(alice.page).getByText('Played by bob')).toHaveCount(2, { timeout: 10_000 });
-	await expect(details(carol.page).getByText('Not claimed in chat yet')).toHaveCount(0, { timeout: 10_000 });
+	await expect(details(carol.page).getByText('Played by bob')).toHaveCount(2, { timeout: 10_000 });
+	await expect(details(carol.page).getByText('Not claimed in chat yet')).toHaveCount(0);
 	await expect(speakingAs(chatOf(carol.page))).toHaveCount(0);
-	// And Play has nothing to press.
-	await expect(details(bob.page).getByRole('button', { name: 'Take over' })).toHaveCount(0);
+	// And Play leaves bob nothing to claim.
+	await expect(details(bob.page).getByText('Played by you')).toHaveCount(2);
+	// (His Play pane is behind Chat, where a lookup by role finds nothing whatever is there.)
+	await expect(details(bob.page).locator('button', { hasText: 'Claim a character' })).toHaveCount(0);
 });
 
 test('claiming in chat: when two players claim the same peer, the one who loses sees why and their box stays as it was', async ({
@@ -525,10 +532,9 @@ test("the follow-up scene after a plan offers the plan's prompt as its idea, and
 			},
 		});
 		expect(started.status(), `start scene: ${await started.text()}`).toBe(201);
-		for (const s of [t.alice, t.bob]) {
-			await expect(details(s.page)).toBeVisible({ timeout: 10_000 });
-			await expect(details(s.page).locator('.prompt')).toHaveCount(0);
-		}
+		for (const s of [t.alice, t.bob]) await expect(details(s.page)).toBeVisible({ timeout: 10_000 });
+		const { scene } = await (await api.get(`/api/tables/${t.gameID}/scenes/active`)).json();
+		expect(scene.prompt, 'the started scene keeps none').toBe('');
 	} finally {
 		for (const c of opened2) await c.close().catch(() => {});
 	}

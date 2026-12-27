@@ -677,6 +677,13 @@ test('the dot on the Chat column name clears once new messages have been seen', 
 
 	const alicePage = await aliceCtx.newPage();
 	await alicePage.setViewportSize({ width: 1280, height: 800 }); // three columns
+	// Alice's report that she has read is held each time, so the dot is seen lit before it goes.
+	let report!: () => void;
+	let reported = new Promise<void>((done) => (report = done));
+	await alicePage.route(/\/read-marker$/, async (route) => {
+		await reported;
+		await route.continue();
+	});
 	await visitTable(alicePage, tableId);
 	const chat = alicePage.getByRole('complementary', { name: 'Chat' });
 	// The column name carries the same blue dot as the tab would, and no number.
@@ -685,12 +692,17 @@ test('the dot on the Chat column name clears once new messages have been seen', 
 	await expect(chat.getByText('waiting for you')).toBeVisible();
 	await expect(name).not.toContainText(/\d/);
 	// It was on screen at the bottom of the feed, so the dot goes by itself.
+	await expect(name.getByRole('img', { name: 'new messages' })).toBeVisible();
+	report();
 	await expect(name.getByRole('img', { name: 'new messages' })).toHaveCount(0, { timeout: 10_000 });
+	reported = new Promise<void>((done) => (report = done));
 
 	// A message that arrives while the column is on screen and at the bottom is
 	// seen at once, so the dot does not linger.
 	await bobCtx.request.post(`/api/tables/${tableId}/posts`, { data: { body: 'and another' } });
 	await expect(chat.getByText('and another')).toBeVisible();
+	await expect(name.getByRole('img', { name: 'new messages' })).toBeVisible();
+	report();
 	await expect(name.getByRole('img', { name: 'new messages' })).toHaveCount(0, { timeout: 10_000 });
 
 	await aliceCtx.close();
@@ -1501,6 +1513,9 @@ test('a long-press opens the sheet, and does not also toggle the time; a tap sti
 
 	// A press that is lifted early is a tap, and opens nothing.
 	await longPressOn(msg, 150);
+	// Past the hold's own length: a timer the lift left running would open the sheet now.
+	await alice.page.clock.runFor(650);
+	await afterTwoFrames(alice.page);
 	await expect(sheet).toHaveCount(0);
 
 	// A long-press whose closing tap never comes (a context menu took it) must not eat the

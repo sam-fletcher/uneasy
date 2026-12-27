@@ -211,7 +211,7 @@ test('every plan’s row shows its own summary; one that can’t be picked shows
 		const delayText = ROWS[plan] === null ? delayByVote : `${ROWS[plan]} ${delayRows}`;
 		await expect(body.locator('dt')).toHaveText([involves, delay, ...summary.outcomes.map((o) => o.label)]);
 		await expect(body.locator('dd')).toHaveText([summary.involves, delayText, ...summary.outcomes.map((o) => o.text)]);
-		await expect(body).not.toContainText(/resolves\s+on\s+row/i);
+		await expect(body).not.toContainText(/\bon\s+row\s+\d/i);
 	};
 
 	// A fresh table has nothing to demand against.

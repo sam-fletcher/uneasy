@@ -1,5 +1,6 @@
 import { createServer } from 'node:net';
 import type { Page } from '@playwright/test';
+import { expect } from '../fixtures';
 
 // Cutting a page's live socket for real, and bringing it back, the way connection_notice.spec.ts and
 // prologue_reconnect.spec.ts do (their headers say why Playwright's setOffline does not): an init script
@@ -46,13 +47,14 @@ export async function watchSockets(page: Page): Promise<void> {
 export const openSockets = (page: Page) =>
 	page.evaluate(() => window.__sockets.sockets.filter((s) => s.readyState === WebSocket.OPEN).length);
 
-/** The page's socket goes away, and every reconnect fails until `bringBack`. Waits until it is closed. */
+/** The page's socket goes away, and every reconnect fails until `bringBack`. Fails the test if a socket is
+ *  still open afterwards, so no spec goes on with a page that was never cut. */
 export async function cutSocket(page: Page): Promise<void> {
 	await page.evaluate(() => {
 		window.__sockets.blocked = true;
 		for (const s of window.__sockets.sockets) s.close();
 	});
-	for (let i = 0; i < 100 && (await openSockets(page)) > 0; i++) await page.waitForTimeout(50);
+	await expect.poll(() => openSockets(page), { message: 'the socket is cut' }).toBe(0);
 }
 
 /** The connection returns; the page's own retry finds it (the fake clock runs the backoff at once). */

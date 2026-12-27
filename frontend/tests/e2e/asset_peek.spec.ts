@@ -1,5 +1,5 @@
 import { test, expect, request as pwRequest, type Browser, type Locator, type Page } from './fixtures';
-import { cleanupGameAfterEach, openPane, visitTable, reloadTable } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, openPane, visitTable, reloadTable } from './helpers';
 import { E2E } from './baseUrl';
 import { claimTile, openPrologue } from './helpers/prologue_claim';
 import {
@@ -63,7 +63,7 @@ async function takeSheet(browser: Browser, viewport = PHONE) {
 	await step.getByRole('button').first().click();
 	const box = step.getByRole('textbox', { name: /^Why does .* let you take/ });
 	await box.fill('The pass was theirs to sell');
-	return { gameID, page, sheet, step, box };
+	return { gameID, seats, page, sheet, step, box };
 }
 
 test('the take step: a name opens its card over the sheet, and every way out closes only the card', async ({
@@ -698,11 +698,15 @@ const link = (root: Page | Locator) => root.locator('[data-record-peek]');
 
 test('the link: one peek at a time with a name, every way out keeps the sheet and the words', async ({ browser }) => {
 	test.setTimeout(90000);
-	const { page, sheet, step, box } = await takeSheet(browser);
+	const { gameID, seats, page, sheet, step, box } = await takeSheet(browser);
 	const seen: string[] = [];
 	page.on('request', (r) => {
 		if (r.url().includes('/seen/')) seen.push(r.url());
 	});
+	// A law of bob's on the record: with nothing there, reading the card could mark nothing anyway.
+	const { sheets } = await (await seats.alice.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
+	const law = (sheets as { type: string; choices: Tile[] }[]).find((s) => s.type === 'laws_rumors')!.choices[0]!;
+	await claimTile(seats.bob.ctx.request, gameID, seats.bob.id, 'laws_rumors', law.name, law.id);
 	const record = link(step);
 	const stillTyped = async () => {
 		await expect(peek(page)).toHaveCount(0);
@@ -744,7 +748,9 @@ test('the link: one peek at a time with a name, every way out keeps the sheet an
 	await expect(record).toHaveAttribute('aria-expanded', 'true');
 	await expect(name).toHaveAttribute('aria-expanded', 'false');
 
-	// Reading it marks nothing seen.
+	// Reading it, with bob's law in it, marks nothing seen.
+	await expect(peek(page)).toContainText('No one sits before the crown does.');
+	await afterTwoFrames(page);
 	expect(seen).toEqual([]);
 });
 
