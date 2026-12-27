@@ -9,8 +9,11 @@ package handler
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -200,4 +203,87 @@ func TestSendPush_AnythingButSuccessIsAFailure(t *testing.T) {
 		assert.False(t, prune, "status %d", status)
 		assert.Equal(t, sent, err == nil, "status %d: %v", status, err)
 	}
+}
+
+// A redirect is followed only if the message goes with it, and only to https: a
+// saved address must be https, and after a 301, 302 or 303 the next request is an
+// empty GET, whose 2xx would read as sent.
+func TestSendPush_FollowsARedirectOnlyWithTheMessageToHTTPS(t *testing.T) {
+	p256dh, auth := pushKeys(t)
+
+	for name, tc := range map[string]struct {
+		start    func(http.Handler) *httptest.Server
+		code     int
+		followed bool
+	}{
+		"307 to plain http": {httptest.NewServer, http.StatusTemporaryRedirect, false},
+		"307 to https":      {httptest.NewTLSServer, http.StatusTemporaryRedirect, true},
+		"308 to https":      {httptest.NewTLSServer, http.StatusPermanentRedirect, true},
+		"301 to https":      {httptest.NewTLSServer, http.StatusMovedPermanently, false},
+		"302 to https":      {httptest.NewTLSServer, http.StatusFound, false},
+		"303 to https":      {httptest.NewTLSServer, http.StatusSeeOther, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var reached atomic.Int32
+			target := tc.start(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				reached.Add(1)
+				body, err := io.ReadAll(r.Body)
+				assert.NoError(t, err)
+				assert.Equal(t, http.MethodPost, r.Method)
+				assert.NotEmpty(t, body)
+				w.WriteHeader(http.StatusCreated)
+			}))
+			defer target.Close()
+			front := httptest.NewTLSServer(http.RedirectHandler(target.URL, tc.code))
+			defer front.Close()
+			trustTestTLS(t, front)
+
+			prune, err := sendPush(context.Background(), front.URL, p256dh, auth, []byte(`{}`))
+
+			assert.False(t, prune)
+			if tc.followed {
+				require.NoError(t, err)
+				assert.EqualValues(t, 1, reached.Load())
+				return
+			}
+			require.ErrorContains(t, err, strconv.Itoa(tc.code))
+			assert.Zero(t, reached.Load(), "the redirect is not followed")
+		})
+	}
+}
+
+func TestSendPush_StopsAfterTenRedirects(t *testing.T) {
+	p256dh, auth := pushKeys(t)
+	var hits atomic.Int32
+	var front *httptest.Server
+	front = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		http.Redirect(w, r, front.URL, http.StatusTemporaryRedirect)
+	}))
+	defer front.Close()
+	trustTestTLS(t, front)
+
+	_, err := sendPush(context.Background(), front.URL, p256dh, auth, []byte(`{}`))
+
+	require.ErrorContains(t, err, "307")
+	assert.EqualValues(t, 10, hits.Load())
+}
+
+// pushKeys sets VAPID keys for the test and returns a subscription's.
+func pushKeys(t *testing.T) (p256dh, auth string) {
+	t.Helper()
+	priv, pub, err := webpush.GenerateVAPIDKeys()
+	require.NoError(t, err)
+	SetVAPIDKeys(pub, priv, "mailto:test@example.com")
+	t.Cleanup(func() { SetVAPIDKeys("", "", "") })
+	return testSubscriptionKeys(t)
+}
+
+// trustTestTLS has pushes accept an httptest TLS server's certificate, which
+// every one of them shares, until the test ends.
+func trustTestTLS(t *testing.T, srv *httptest.Server) {
+	t.Helper()
+	old := pushClient.Transport
+	pushClient.Transport = srv.Client().Transport
+	t.Cleanup(func() { pushClient.Transport = old })
 }

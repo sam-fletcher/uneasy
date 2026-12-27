@@ -767,6 +767,24 @@ func claimDuePings(
 	return out
 }
 
+// maxPushRedirects is how many a push follows, as Go's own client would.
+const maxPushRedirects = 10
+
+// pushClient posts every push. It follows a redirect only if the message goes
+// with it, and only to another https address: a saved address is checked to be
+// https (isHTTPSURL), and a redirect to plain http would undo that. A redirect it
+// won't follow is the answer, and so a failed send.
+var pushClient = &http.Client{
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		// After a 301, 302 or 303 Go asks again with a GET and no body, whose 2xx
+		// would read as a push sent. A 307 or 308 posts the message again.
+		if req.Method != via[0].Method || req.URL.Scheme != "https" || len(via) >= maxPushRedirects {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	},
+}
+
 // sendPushFunc is sendPush behind a variable so tests can capture exactly what
 // would go out (title, body, tag) without decrypting a real push message.
 var sendPushFunc = sendPush
@@ -834,6 +852,7 @@ func sendPush(ctx context.Context, endpoint, p256dh, auth string, payload []byte
 		VAPIDPublicKey:  vapidPublicKey,
 		VAPIDPrivateKey: vapidPrivateKey,
 		TTL:             pushTTLSeconds,
+		HTTPClient:      pushClient,
 	})
 	if err != nil {
 		return false, err
