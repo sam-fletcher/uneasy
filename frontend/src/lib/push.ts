@@ -4,9 +4,9 @@
 // round trip, and picks the steps each browser needs (below). What this
 // browser's reading means beside the server's list is lib/pushDevices.ts.
 
-import { createPushSubscription, deletePushSubscription } from './api';
+import { createPushSubscription, deletePushSubscription, type Account } from './api';
 import { ApiError } from './api/client';
-import { pushDevices, type PushReading } from './pushDevices';
+import { pushDevices, READ_LIMIT_MS, type PushReading } from './pushDevices';
 
 export type PushState = 'unsupported' | 'ios-needs-install' | 'denied' | 'off' | 'on';
 
@@ -447,6 +447,75 @@ async function changeDevice(change: () => Promise<PushReading>): Promise<PushRea
 	}
 }
 
+function subscribe(registration: ServiceWorkerRegistration, vapidPublicKey: string): Promise<PushSubscription> {
+	return registration.pushManager.subscribe({
+		userVisibleOnly: true,
+		applicationServerKey: urlBase64ToUint8Array(vapidPublicKey) as BufferSource,
+	});
+}
+
+/** Gives up `old` and makes a new subscription, at a new endpoint. The old one is remembered first,
+ *  so that a later read DELETEs any row left for it. Null if the browser would not give it up, which
+ *  changes nothing. A failed subscribe throws, and leaves the browser with none. */
+async function subscribeAfresh(
+	registration: ServiceWorkerRegistration,
+	old: PushSubscription,
+	vapidPublicKey: string,
+): Promise<PushSubscription | null> {
+	pushDevices.remember(old.endpoint);
+	const gone = await old.unsubscribe().catch(() => false);
+	return gone ? subscribe(registration, vapidPublicKey) : null;
+}
+
+/** `pushDevices.readAccount` within READ_LIMIT_MS, for use inside a change before a subscription is
+ *  given up: past the limit it throws, and the change goes no further. The clock is read as well,
+ *  since a phone that slept can hand over a late answer ahead of its timer. */
+async function accountNow(): Promise<Account> {
+	const deadline = Date.now() + READ_LIMIT_MS;
+	const late = () => new Error('The account was too slow to answer.');
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const limit = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => reject(late()), READ_LIMIT_MS);
+	});
+	try {
+		const account = await Promise.race([pushDevices.readAccount(), limit]);
+		if (Date.now() >= deadline) throw late();
+		return account;
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/** The account read afresh before `old` is given up, and what the browser holds once it has
+ *  answered. `changed`: another tab replaced or dropped `old` meanwhile, so it must not be given up,
+ *  since `unsubscribe` on it takes whatever the registration holds by then. */
+async function readBeforeGivingUp(registration: ServiceWorkerRegistration, old: PushSubscription) {
+	const account = await accountNow();
+	const held = await registration.pushManager.getSubscription();
+	return { account, held, changed: held?.endpoint !== old.endpoint };
+}
+
+/** The subscription a turn-on saves, and whether it was made here. A held one is saved as it is,
+ *  unless saving it again would read On with nothing arriving (`pushDevices.spent`). The list the
+ *  page holds may be older than the subscription (turned on in the installed app or another tab),
+ *  and giving up a working one can lose the device, so the server is asked again first. */
+async function subscriptionToSave(
+	registration: ServiceWorkerRegistration,
+	vapidPublicKey: string,
+): Promise<{ sub: PushSubscription; made: boolean }> {
+	const make = async () => ({ sub: await subscribe(registration, vapidPublicKey), made: true });
+	const existing = await registration.pushManager.getSubscription();
+	if (!existing) return make();
+	const asItIs = { sub: existing, made: false };
+	const hash = await hashEndpoint(existing.endpoint);
+	if (!pushDevices.spent(existing.endpoint, hash)) return asItIs;
+	const { account, held, changed } = await readBeforeGivingUp(registration, existing);
+	if (changed) return held ? { sub: held, made: false } : make();
+	if (!pushDevices.spent(existing.endpoint, hash, account.push_devices ?? null)) return asItIs;
+	const fresh = await subscribeAfresh(registration, existing, vapidPublicKey);
+	return fresh ? { sub: fresh, made: true } : asItIs;
+}
+
 // Requests permission and subscribes. Must be called from a user gesture
 // (a click handler) — browsers ignore or auto-deny permission requests that
 // aren't. Returns the resulting reading either way.
@@ -464,19 +533,13 @@ export function enablePush(vapidPublicKey: string): Promise<PushReading> {
 		if (permission !== 'granted') return readPush();
 
 		const registration = await navigator.serviceWorker.ready;
-		const existing = await registration.pushManager.getSubscription();
-		const sub =
-			existing ??
-			(await registration.pushManager.subscribe({
-				userVisibleOnly: true,
-				applicationServerKey: urlBase64ToUint8Array(vapidPublicKey) as BufferSource,
-			}));
+		const { sub, made } = await subscriptionToSave(registration, vapidPublicKey);
 		try {
 			await pushDevices.write('save', sub.endpoint, () => createPushSubscription(sub.toJSON()));
 		} catch (e) {
 			// The browser and the server have to agree, or the device reads "On" with nowhere to send,
 			// after a reload too. Only a subscription made here: the server may hold an older one.
-			if (!existing) {
+			if (made) {
 				const gone = await sub.unsubscribe().catch(() => false);
 				if (!gone) unsaved = sub.endpoint;
 			}

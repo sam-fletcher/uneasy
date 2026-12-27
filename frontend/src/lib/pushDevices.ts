@@ -3,14 +3,16 @@
 // help").
 //
 // The rules:
-// 1. The answer is the server's latest: a read is dropped if a write settled, or someone signed in or
-//    out, after it was sent (only then are two reads ever out, as they otherwise share a request). A
-//    write whose answer isn't taken (it failed, overlapped another, or belongs to someone who has
-//    gone) is followed by a read, and a save by one at once while another write is still out.
+// 1. The answer is the server's latest: a read is dropped if, after it was sent, a write settled,
+//    someone signed in or out, or the account was asked for afresh (`readAccount`). Only then are two
+//    reads ever out, as they otherwise share a request. A write whose answer isn't taken (it failed,
+//    overlapped another, or belongs to someone who has gone) is followed by a read, and a save by
+//    one at once while another write is still out.
 // 2. An answer about another account is ignored.
 // 3. A reading of this browser is acted on once, when the account is known, and never one taken
 //    during a change to the device.
-// 4. Endpoints are remembered per account, and forgotten once the server has deleted them.
+// 4. Endpoints are remembered per account, and forgotten once the server has deleted them, or saved
+//    them for another account.
 // 5. A save waits, briefly, for a delete of the same endpoint.
 //
 // Plain module so the orders are unit-tested: its inputs are the requests and the browser's answers.
@@ -82,8 +84,8 @@ type Remembered = Record<string, string[]>;
 type Reading = BrowserLook & { remembered: Remembered; changes: number };
 
 export interface PushDevicesDeps {
-	/** Reads the account again. Its answer arrives through `accountRead`. */
-	ask: () => Promise<unknown>;
+	/** Reads the account again. Its answer arrives through `accountRead`. Null is signed out. */
+	ask: () => Promise<Account | null>;
 	/** Makes the next read a request of its own, not one that joins a read already out. */
 	forgetRead: () => void;
 	/** DELETE /api/push-subscriptions. */
@@ -206,6 +208,13 @@ export function createPushDevices(deps: PushDevicesDeps) {
 		}
 	}
 
+	/** The server keeps one row an endpoint and a save takes it over, so no other account has it now. */
+	function forgetElsewhere(endpoint: string, keeper: number) {
+		for (const id of Object.keys(remembered()).map(Number)) {
+			if (id !== keeper) drop(endpoint, id);
+		}
+	}
+
 	/** Sends a DELETE for each remembered endpoint that can no longer receive, one at a time. */
 	async function report(id: number, reading: Reading) {
 		if (reporting) return;
@@ -266,6 +275,7 @@ export function createPushDevices(deps: PushDevicesDeps) {
 			const theirs = answer?.id !== undefined && forAccount !== null && answer.id !== forAccount;
 			const ours = !failed && !theirs && session === signIn;
 			if (ours && kind === 'remove') drop(endpoint, forAccount);
+			if (ours && kind === 'save' && forAccount !== null) forgetElsewhere(endpoint, forAccount);
 			if (ours && !overlapped) take(kind, answer);
 			else readDue = true;
 			if (!others) {
@@ -386,6 +396,29 @@ export function createPushDevices(deps: PushDevicesDeps) {
 		},
 
 		write,
+		/** Whether the browser's subscription is one to give up rather than save: the list is known and
+		 *  lacks it, so the server has dropped it or never had it, and the push service may no longer
+		 *  know it. Never one another account saved in this browser: its row is that account's until a
+		 *  save takes it over, and with a new subscription it would stay, counted as reachable. The
+		 *  list is the one held, or `devices`. */
+		spent(endpoint: string, hash: string | null, devices: string[] | null = value().devices): boolean {
+			if (hash === null || devices === null || devices.includes(hash)) return false;
+			const memo = remembered();
+			return !Object.keys(memo)
+				.map(Number)
+				.some((id) => id !== accountID && endpointsOf(memo, id).includes(endpoint));
+		},
+		/** The account read now, for a caller about to act on it: a request of its own, since a read
+		 *  already out may have been sent before what it has to see. Throws if it fails, or if the
+		 *  account is no longer the one the page held. */
+		async readAccount(): Promise<Account> {
+			const id = accountID;
+			staleBefore = ++stamps;
+			deps.forgetRead();
+			const account = await deps.ask();
+			if (!account || account.id !== id) throw new Error('The account could not be read again.');
+			return account;
+		},
 		/** Before unsubscribing, so that a DELETE that fails is sent again. */
 		remember(endpoint: string) {
 			remember(endpoint);

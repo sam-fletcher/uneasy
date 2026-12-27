@@ -128,6 +128,33 @@ const reading = (over: Partial<PushReading> = {}): PushReading => ({
 	...over,
 });
 
+describe('the account read before a subscription is given up', () => {
+	it('is a request of its own, not one that joins a read already out', async () => {
+		const r = rig();
+		await r.load();
+		void getMe(); // out since before the tap
+
+		const now = r.devices.readAccount();
+
+		expect(r.gets).toHaveLength(3);
+		await r.me({ push_devices: hashes('E') });
+		expect((await now).push_devices).toEqual(hashes('E'));
+	});
+
+	it('drops the older read when it answers after this one', async () => {
+		const r = rig();
+		await r.load();
+		void getMe();
+		const now = r.devices.readAccount();
+		await r.me({ push_devices: hashes('E') });
+		await now;
+
+		await r.gets[1]!.answer(new Response(JSON.stringify(account({ push_devices: [] }))));
+
+		expect(r.devices.account.devices).toEqual(hashes('E'));
+	});
+});
+
 describe('the two facts', () => {
 	const listed = { pending: false, on: true, devices: hashes('E') };
 

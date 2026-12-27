@@ -248,3 +248,22 @@ test('turning the only device off and on leaves the Notifications section where 
 	await expect(offLine(page)).toHaveCount(0);
 	await expect.poll(async () => Math.abs((await top()) - from)).toBeLessThanOrEqual(2);
 });
+
+test('a device the server has dropped is turned on again with a new subscription', async ({ page }) => {
+	await seedMyMove(page, name());
+	const endpoint = await fakePush(page, 'on');
+	await page.goto('/profile');
+	await expect(section(page)).toContainText('Reminders: On');
+
+	// As the server does when the push service says it no longer knows the device. The browser is
+	// never told, and goes on holding the subscription.
+	expect((await page.context().request.delete('/api/push-subscriptions', { data: { endpoint } })).ok()).toBeTruthy();
+	// eslint-disable-next-line no-restricted-syntax -- the profile page, not a table
+	await page.reload();
+	await expect(section(page)).toContainText('Off on this device');
+
+	const save = page.waitForRequest((r) => r.url().endsWith('/api/push-subscriptions') && r.method() === 'POST');
+	await turnOn(page).click();
+	expect((await save).postDataJSON().endpoint).not.toBe(endpoint);
+	await expect(section(page)).toContainText('Reminders: On');
+});
