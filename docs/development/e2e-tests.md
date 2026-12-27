@@ -137,6 +137,11 @@ is long and flaky when it is short, so ask what the spec is really waiting for:
   inside the table page is a `banner` landmark. Wait on the reading page even
   when what the other did is a draft that is never sent: the check is there for
   the day it is.
+- *Some things go at the tap, before any answer.* A button relabels itself "…"
+  while its request is out, so the button *named* "Submit amendment" counts 0
+  whatever the server says, and the chat clears its box and error line as it
+  sends. Wait for what the answer draws (the form gone, the message listed),
+  then check the rest.
 
 **Opening a table: `visitTable(page, gameID)`, and `reloadTable(page)` to
 reload it** (`helpers.ts`), never a plain `goto` or `reload`. A plain one returns

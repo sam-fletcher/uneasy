@@ -83,7 +83,10 @@ test('no device on: the line, no bell on any row, and a tap goes to the section'
 	expect((await offLine(page).boundingBox())!.y).toBeLessThan(tablesAt);
 	// It takes the place of the mute's line, and no row has anything to mute or restart.
 	await expect(muteLine(page)).toHaveCount(0);
-	for (const id of [plain, ended]) await expect(rowOf(page, id).getByRole('button')).toHaveCount(0);
+	for (const id of [plain, ended]) {
+		await expect(rowOf(page, id)).toBeVisible(); // a row that isn't there has no button either
+		await expect(rowOf(page, id).getByRole('button')).toHaveCount(0);
+	}
 	await expect(page.getByText('Reminders have ended')).toHaveCount(0);
 	await expect(section(page)).toContainText('Reminders: Off');
 
@@ -143,6 +146,8 @@ test('a browser another account has taken over reads Off, and saves nothing with
 	expect(sent).toEqual([]);
 	await turnOn(page).click();
 	await expect(section(page)).toContainText('Reminders: On');
+	// A save sent without a tap, after the check above, would be here too.
+	expect(sent).toEqual(['POST']);
 	await expect(offLine(page)).toHaveCount(0);
 });
 
@@ -159,6 +164,7 @@ test('a lost subscription is reported as the page opens, and the line comes', as
 	await page.reload();
 	await expect(offLine(page)).toBeVisible();
 	await expect(section(page)).toContainText('Off on this device');
+	await expect(rowOf(page, id)).toBeVisible();
 	await expect(rowOf(page, id).getByRole('button')).toHaveCount(0);
 	expect(sent).toEqual(['DELETE']);
 });

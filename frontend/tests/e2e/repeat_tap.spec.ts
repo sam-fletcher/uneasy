@@ -210,8 +210,9 @@ test('a chat post whose answer was lost lands once when the player sends again, 
 		await box.press('Enter');
 
 		await expect(box).toHaveValue('');
-		await expect(chat.locator('.error-text')).toHaveCount(0);
+		// The message first: the box and the error line are cleared as the send goes out.
 		await expect(sent).toHaveCount(1);
+		await expect(chat.locator('.error-text')).toHaveCount(0);
 		const feed = await (await page.request.get(`/api/tables/${g.game_id}/posts`)).json();
 		expect(
 			(feed.posts as { body: string }[]).filter((p) => p.body === 'ha ha'),
@@ -347,6 +348,8 @@ test('a message sent again after the player changed who speaks is a new message,
 		await expect(box).toHaveValue('well met');
 		await box.press('Enter');
 
+		// Its answer draws it: the error line is cleared as the send goes out.
+		await expect(chat.locator('.message', { hasText: 'well met' }).last()).toContainText(mc.name);
 		await expect(chat.locator('.error-text')).toHaveCount(0);
 		await expect.poll(() => keys.length).toBe(2);
 		expect(keys[1], 'a different message: a different request').not.toBe(keys[0]);

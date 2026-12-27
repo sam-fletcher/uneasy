@@ -1,5 +1,13 @@
 import { test, expect, request as pwRequest, type APIRequestContext, type BrowserContext, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, openPane, openRecordTab, stepHeading, visitTable } from './helpers';
+import {
+	afterTwoFrames,
+	cleanupGameAfterEach,
+	expectHeading,
+	openPane,
+	openRecordTab,
+	stepHeading,
+	visitTable,
+} from './helpers';
 import { E2E } from './baseUrl';
 import { expectRollOpen } from './helpers/roll_open';
 
@@ -184,6 +192,7 @@ test('spread propaganda mar: pre-roll, Buffet, capped stepper picks, break-yours
 
 	// A secret on the asset alice will break, written once both tables are open so the
 	// live event has a watcher. Existence is public, the text is not.
+	const secretsRead = bob.page.waitForResponse(/\/secrets\/visible$/);
 	const secretRes = await alice.ctx.request.post(`/api/assets/${holding.id}/secrets`, { data: { text: SECRET } });
 	expect(secretRes.ok(), `write secret: ${await secretRes.text()}`).toBeTruthy();
 
@@ -200,6 +209,9 @@ test('spread propaganda mar: pre-roll, Buffet, capped stepper picks, break-yours
 	const retinue = bob.page.getByRole('dialog');
 	await retinue.getByText(holding.name).first().click();
 	await expect(retinue.getByText('1 secret, hidden from you')).toBeVisible();
+	// The read that would bring the text, if the server sent it, has landed and been drawn.
+	await (await secretsRead).finished();
+	await afterTwoFrames(bob.page);
 	expect((await bob.page.content()).includes(SECRET), "secret text rendered in a bystander's page").toBe(false);
 	await bob.page.goBack(); // the phone's spelling of the sheet's close button
 	await expect(bob.page.getByRole('dialog')).toHaveCount(0);

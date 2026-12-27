@@ -85,6 +85,7 @@ test('a decree’s text is its preparer’s and its addendum its signatory’s, 
 	await expect(lists(alice)).toContainText('salt is taxed');
 	await expect(lawText(alice)).toHaveValue('No private armies anywhere.');
 
+	await expect(editButton(bob)).toBeVisible();
 	const moved = await g.ctx.alice.request.post('/api/dev/advance-row', {
 		data: { game_id: g.gameID, advance_to: (await currentRow(g)) + 1 },
 	});

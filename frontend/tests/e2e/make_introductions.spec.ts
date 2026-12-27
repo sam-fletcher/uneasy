@@ -778,6 +778,7 @@ test('a delayed newcomer: their row opens on them, and their player brings them 
 	await reloadTable(bob);
 	await expect(bob.locator('.acf textarea').first()).toHaveValue('');
 	await expectWaitingOn(bob, ['alice'], 'bob');
+	await expect(bob.getByRole('button', { name: 'They arrive' })).toBeVisible();
 	await answerNextPost(alice, '/arrive', 409, 'not just now');
 	await arrive.click();
 	await expect(alice.getByText('not just now')).toBeVisible();

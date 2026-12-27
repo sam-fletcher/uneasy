@@ -42,6 +42,9 @@ test('the game ends under an open editor: the words stay and Save says why, and 
 		await page.getByRole('button', { name: /^View end_alice's retinue/ }).click();
 		const sheet = page.getByRole('dialog');
 		await sheet.locator('.card button.header').first().click();
+		await expect(sheet.getByRole('button', { name: 'Rename' })).not.toHaveCount(0);
+		await expect(sheet.getByRole('button', { name: /^Add a marginalia/ })).not.toHaveCount(0);
+		await expect(sheet).toContainText('marginalia. One break');
 		await sheet.getByRole('button', { name: 'Write a secret' }).click();
 		const secret = sheet.getByPlaceholder('What is this asset helping you hide?');
 		await secret.fill('Written as the game ended.');

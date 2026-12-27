@@ -32,7 +32,10 @@ test('amend: an answer lost after it landed is one turn, and the next tap moves 
 
 	await relayNext(carol, /\/amend-decree$/);
 	await submit.click();
-	await expect(submit).toHaveCount(0, { timeout: 10_000 });
+	// The form goes when the refusal's reread of the plans lands. Not the button: that reads "…"
+	// from the tap, and the line about the lost answer is cleared as the tap is sent.
+	await expect(words).toHaveCount(0, { timeout: 10_000 });
+	await expect(submit).toHaveCount(0);
 	await expect(carol.getByText(OFFLINE)).toHaveCount(0);
 	await expect(carol.getByText('it is not your turn to amend the law')).toHaveCount(0);
 

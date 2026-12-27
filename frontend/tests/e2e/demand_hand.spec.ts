@@ -158,7 +158,7 @@ test('the hand: beside the take on every screen, named for the Make Demands winn
 		await expect(page.locator('h2.step-heading'), who).toHaveAccessibleName(/demanded from (you|alice)\. /);
 		await expect(page.locator('h2.step-heading'), who).not.toHaveAccessibleName(/About/);
 		// Beside the option's row, never inside its buttons.
-		await expect(page.locator(`${TAKE} .stepper-row button button`)).toHaveCount(0);
+		await expect(page.locator(`button ${TAKE}`)).toHaveCount(0);
 		await expect(page.locator(`.stepper-row ${TAKE}`)).toHaveCount(0);
 	}
 });

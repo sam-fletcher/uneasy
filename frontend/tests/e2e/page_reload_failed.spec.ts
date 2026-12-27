@@ -62,6 +62,12 @@ async function holdFirst(page: Page, url: RegExp) {
 	return held;
 }
 
+/** bob's page at alice's pre-roll: a copy that draws her form, which the load after her cast replaces. */
+async function openAtTheForm(page: Page, gameID: number) {
+	await visitTable(page, gameID);
+	await expect(sa.methodsField(page)).toBeVisible();
+}
+
 async function expectTheRoll(t: sa.Table) {
 	await expect(rollStep(t.bob.page), 'bob has the roll alice cast').toBeVisible({ timeout: 15_000 });
 	await expect(sa.methodsField(t.bob.page), 'and not the form it replaced').toHaveCount(0);
@@ -74,7 +80,7 @@ test('an older resync that took over and then fails does not leave the newer one
 	const socket = await socketRig(page);
 	const state = await holdFirst(page, STATE);
 	const roll = await holdFirst(page, ROLL);
-	await visitTable(page, t.gameID);
+	await openAtTheForm(page, t.gameID);
 
 	socket.down = true;
 	await socket.drop();
@@ -104,7 +110,7 @@ test('a load that hung, then answers after a newer one, takes nothing from it', 
 	const socket = await socketRig(page);
 	const state = await holdFirst(page, STATE);
 	const roll = await holdFirst(page, ROLL);
-	await visitTable(page, t.gameID);
+	await openAtTheForm(page, t.gameID);
 
 	socket.down = true;
 	await socket.drop();
@@ -137,7 +143,7 @@ test("an older phase change's load that took over and then fails does not leave 
 	const socket = await socketRig(page);
 	const state = await holdFirst(page, STATE);
 	const roll = await holdFirst(page, ROLL);
-	await visitTable(page, t.gameID);
+	await openAtTheForm(page, t.gameID);
 
 	state.armed = true;
 	socket.say('phase.changed', { phase: 'main_event' }); // the load: its first answer is held
@@ -163,7 +169,7 @@ test("a phase change's load that fails is asked again", async ({ browser }) => {
 	const page = t.bob.page;
 	await failableReads(page, STATE);
 	const socket = await socketRig(page);
-	await visitTable(page, t.gameID);
+	await openAtTheForm(page, t.gameID);
 
 	socket.deaf = true; // the cast reaches bob only through the load below
 	await cast(t);
@@ -178,7 +184,7 @@ test('a load on an open socket keeps who is here, and a reconnect still hears wh
 	const t = await sa.setUp(browser, track, opened);
 	const page = t.bob.page;
 	const socket = await socketRig(page);
-	await visitTable(page, t.gameID);
+	await openAtTheForm(page, t.gameID);
 	await visitTable(t.alice.page, t.gameID);
 	const alices = page.getByRole('button', { name: "View alice's retinue" });
 	const here = page.getByText('here now');

@@ -125,6 +125,8 @@ test("a fair trade offer that fails keeps the target's pick", async ({ browser }
 		await expect(card(page, ec.PEER.alice)).toBeChecked();
 	}
 	await page.getByRole('button', { name: 'Propose trade' }).click();
+	// The offer's own button reads "…" while it is out, so wait for the screen after it.
+	await expect(page.getByRole('button', { name: /^Accept/ })).toBeDisabled();
 	await expect(page.getByRole('button', { name: 'Propose trade' })).toHaveCount(0);
 });
 
@@ -196,6 +198,8 @@ test("a re-aim that fails keeps the preparer's picks", async ({ browser }) => {
 		await expect(card(page, ec.PEER.carol)).toBeChecked();
 	}
 	await page.getByRole('button', { name: 'Re-aim this plan' }).click();
+	// The button reads "…" while the re-aim is out, so wait for the panel that holds it to go.
+	await expect(page.locator('.reaim')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Re-aim this plan' })).toHaveCount(0);
 });
 
