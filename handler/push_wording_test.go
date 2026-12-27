@@ -250,3 +250,25 @@ func TestWaitedFor(t *testing.T) {
 		assert.Equal(t, want, waitedFor(d), d)
 	}
 }
+
+// The two pushes sent at once leave the app icon alone, so their JSON has no
+// badge at all: an older worker, too, reads an absent one as no change.
+func TestPush_AtOncePayloads(t *testing.T) {
+	for _, tc := range []struct {
+		p    pushPayload
+		want string
+	}{
+		{turnedOnPush(), `{"title":"Notifications are on","body":"","tag":"turned-on","url":"/profile"}`},
+		{testPush("abc"), `{"title":"Test notification","body":"This device can hear from your tables.",` +
+			`"tag":"test","url":"/profile","test_id":"abc"}`},
+	} {
+		raw, err := json.Marshal(tc.p)
+		require.NoError(t, err)
+		assert.JSONEq(t, tc.want, string(raw))
+	}
+
+	// A reminder with nothing waiting still sends its 0, which clears the icon.
+	raw, err := encodePush([]pushTable{pingedBy(1, "otto", "otto")}, 0)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"badge":0`)
+}

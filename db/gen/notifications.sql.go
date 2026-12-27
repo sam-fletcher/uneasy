@@ -537,6 +537,39 @@ func (q *Queries) GetPendingNotification(ctx context.Context, playerID int64) (P
 	return i, err
 }
 
+const getPushSubscriptionByEndpoint = `-- name: GetPushSubscriptionByEndpoint :one
+SELECT push_subscriptions.id, push_subscriptions.account_id, push_subscriptions.endpoint, push_subscriptions.p256dh, push_subscriptions.auth, push_subscriptions.created_at, (created_at > now() - interval '1 minute')::boolean AS just_saved
+FROM push_subscriptions WHERE endpoint = $1 AND account_id = $2
+`
+
+type GetPushSubscriptionByEndpointParams struct {
+	Endpoint  string `db:"endpoint" json:"endpoint"`
+	AccountID int64  `db:"account_id" json:"account_id"`
+}
+
+type GetPushSubscriptionByEndpointRow struct {
+	PushSubscription PushSubscription `db:"push_subscription" json:"push_subscription"`
+	JustSaved        bool             `db:"just_saved" json:"just_saved"`
+}
+
+// One of the account's own devices; another account's endpoint finds no row.
+// just_saved: saved within the last minute, when the push service may not know
+// the subscription yet (handler/push_at_once.go).
+func (q *Queries) GetPushSubscriptionByEndpoint(ctx context.Context, arg GetPushSubscriptionByEndpointParams) (GetPushSubscriptionByEndpointRow, error) {
+	row := q.db.QueryRow(ctx, getPushSubscriptionByEndpoint, arg.Endpoint, arg.AccountID)
+	var i GetPushSubscriptionByEndpointRow
+	err := row.Scan(
+		&i.PushSubscription.ID,
+		&i.PushSubscription.AccountID,
+		&i.PushSubscription.Endpoint,
+		&i.PushSubscription.P256dh,
+		&i.PushSubscription.Auth,
+		&i.PushSubscription.CreatedAt,
+		&i.JustSaved,
+	)
+	return i, err
+}
+
 const listDueMentions = `-- name: ListDueMentions :many
 SELECT pm.post_id, pm.player_id, pm.created_at, p.game_id, a.id AS account_id, a.time_zone, p.last_active_at
 FROM post_mentions pm
@@ -1136,13 +1169,16 @@ const upsertPushSubscription = `-- name: UpsertPushSubscription :one
 WITH switched_on AS (
   UPDATE accounts SET notifications_on = true, updated_at = now()
   WHERE id = $1::BIGINT AND NOT notifications_on
+  RETURNING id
 )
 INSERT INTO push_subscriptions (account_id, endpoint, p256dh, auth)
-VALUES ($1::BIGINT, $2, $3, $4)
+SELECT $1::BIGINT, $2::TEXT, $3::TEXT, $4::TEXT
+FROM (SELECT count(*) FROM switched_on) AS account_first
 ON CONFLICT (endpoint) DO UPDATE SET
   account_id = EXCLUDED.account_id,
   p256dh = EXCLUDED.p256dh,
-  auth = EXCLUDED.auth
+  auth = EXCLUDED.auth,
+  created_at = now()
 RETURNING id, account_id, endpoint, p256dh, auth, created_at
 `
 
@@ -1162,7 +1198,14 @@ type UpsertPushSubscriptionParams struct {
 // statement: turning a device on is the only way to turn them on (DECISIONS,
 // "Quieter reminders"). An account that was switched off keeps the switch off
 // until then. The account row is locked only when it was off, so the usual
-// save waits on no one. A data-modifying WITH runs even though nothing reads it.
+// save waits on no one.
+//
+// The INSERT reads switched_on so that the account is written before the device's
+// row is touched. Every save that locks both takes them in that order
+// (storeDevice), so two at once can't each hold what the other wants.
+//
+// created_at is when the device was last saved: saving it again resets it
+// (GetPushSubscriptionByEndpoint's just_saved).
 func (q *Queries) UpsertPushSubscription(ctx context.Context, arg UpsertPushSubscriptionParams) (PushSubscription, error) {
 	row := q.db.QueryRow(ctx, upsertPushSubscription,
 		arg.AccountID,

@@ -58,7 +58,7 @@ func TestNotificationTick_AnArchivedTableIsNeitherRemindedNorListed(t *testing.T
 	assert.Equal(t, "game-"+itoa(g.tg.Game.ID), got[0].payload.Tag, "the live table only")
 	assert.Contains(t, got[0].payload.Body, g.tg.Players[1].DisplayName)
 	assert.NotContains(t, got[0].payload.Body, b.Players[1].DisplayName)
-	assert.Equal(t, 1, got[0].payload.Badge)
+	assert.Equal(t, new(1), got[0].payload.Badge)
 	assert.EqualValues(t, 1, g.row().Step, "the live table moves on")
 	assert.Equal(t, before, g.rowOf(bSeat.ID), "the archived wait is left exactly as it was")
 }
@@ -141,7 +141,7 @@ func TestNotificationTick_TheBadgeCountsMutedButNotArchivedOrEndedTables(t *test
 	require.Len(t, g.sent.all(), 1)
 	got := g.sent.all()[0].payload
 	assert.Equal(t, "Uneasy — your move at 2 tables", got.Title, "the listing leaves the muted one out")
-	assert.Equal(t, 3, got.Badge)
+	assert.Equal(t, new(3), got.Badge)
 	assert.EqualValues(t, 0, g.rowOf(mutedSeat.ID).Step, "a muted wait is counted, not reminded")
 }
 
@@ -163,7 +163,7 @@ func TestPingTick_ThePushCarriesTheBadge(t *testing.T) {
 
 	require.Len(t, sent.all(), 1)
 	assert.Equal(t, mentionTitle, sent.all()[0].payload.Title)
-	assert.Equal(t, 1, sent.all()[0].payload.Badge)
+	assert.Equal(t, new(1), sent.all()[0].payload.Badge)
 }
 
 // A ping on an archived table is stamped and never sent, so it can't turn up

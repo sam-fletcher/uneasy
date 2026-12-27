@@ -75,6 +75,107 @@ func addDeviceState(ctx context.Context, q *dbgen.Queries, accountID int64, answ
 	answer["push_devices"] = devices
 }
 
+// deviceSave is what one save of a device asks for, checked.
+type deviceSave struct {
+	endpoint, p256dh, auth string
+	// oldEndpoint and testID are "" when the save didn't carry them.
+	oldEndpoint, testID string
+}
+
+// readDeviceSave reads a save's body, answering 400 and returning false for one
+// that can't be saved. Every field is checked before anything is written.
+func readDeviceSave(w http.ResponseWriter, r *http.Request) (deviceSave, bool) {
+	var body struct {
+		Endpoint string `json:"endpoint"`
+		Keys     struct {
+			P256dh string `json:"p256dh"`
+			Auth   string `json:"auth"`
+		} `json:"keys"`
+		OldEndpoint string `json:"old_endpoint"`
+		TestID      string `json:"test_id"`
+	}
+	var save deviceSave
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		respondErr(w, http.StatusBadRequest, "invalid JSON")
+		return save, false
+	}
+
+	var ok bool
+	if save.endpoint, ok = textField(w, "endpoint", body.Endpoint, maxPushEndpointLen); !ok {
+		return save, false
+	}
+	if save.endpoint == "" {
+		respondErr(w, http.StatusBadRequest, "endpoint is required")
+		return save, false
+	}
+	if !isHTTPSURL(save.endpoint) {
+		respondErr(w, http.StatusBadRequest, "endpoint must be an https:// URL")
+		return save, false
+	}
+	if save.p256dh, ok = textField(w, "p256dh", body.Keys.P256dh, maxPushKeyLen); !ok {
+		return save, false
+	}
+	if save.p256dh == "" {
+		respondErr(w, http.StatusBadRequest, "keys.p256dh is required")
+		return save, false
+	}
+	if save.auth, ok = textField(w, "auth", body.Keys.Auth, maxPushKeyLen); !ok {
+		return save, false
+	}
+	if save.auth == "" {
+		respondErr(w, http.StatusBadRequest, "keys.auth is required")
+		return save, false
+	}
+	if save.oldEndpoint, ok = textField(w, "old_endpoint", body.OldEndpoint, maxPushEndpointLen); !ok {
+		return save, false
+	}
+	save.testID, ok = textField(w, "test_id", body.TestID, maxPushTestIDLen)
+	return save, ok
+}
+
+// storeDevice saves the device in one transaction with what comes with it: the
+// old endpoint's delete, and the count of the test it asks for. limited says that
+// count had no room, and the save has still gone ahead.
+func storeDevice(
+	ctx context.Context, s *db.Store, accountID int64, save deviceSave,
+) (sub dbgen.PushSubscription, limited bool, err error) {
+	err = s.InTx(ctx, func(q *dbgen.Queries) error {
+		// The account's row before any device's, as a save that turns the account
+		// on takes them (UpsertPushSubscription): with two orders, two saves at once
+		// could each hold what the other wants. claimPushTest takes it too.
+		if save.oldEndpoint != "" {
+			if _, err := q.LockAccountForPush(ctx, accountID); err != nil {
+				return err
+			}
+		}
+		if save.testID != "" && canPush() {
+			claimed, err := claimPushTest(ctx, q, accountID)
+			if err != nil {
+				return err
+			}
+			limited = !claimed
+		}
+		// Before the save, so that an old endpoint that is also the new one
+		// leaves the device saved.
+		if save.oldEndpoint != "" {
+			if err := q.DeletePushSubscriptionByEndpoint(ctx, dbgen.DeletePushSubscriptionByEndpointParams{
+				Endpoint: save.oldEndpoint, AccountID: accountID,
+			}); err != nil {
+				return err
+			}
+		}
+		var err error
+		sub, err = q.UpsertPushSubscription(ctx, dbgen.UpsertPushSubscriptionParams{
+			AccountID: accountID,
+			Endpoint:  save.endpoint,
+			P256dh:    save.p256dh,
+			Auth:      save.auth,
+		})
+		return err
+	})
+	return sub, limited, err
+}
+
 // CreatePushSubscription handles POST /api/push-subscriptions (session-authed).
 //
 // Body: {"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}} — the
@@ -83,68 +184,57 @@ func addDeviceState(ctx context.Context, q *dbgen.Queries, accountID int64, answ
 // replaces its old keys and account link rather than erroring on the unique
 // constraint.
 //
-// Responds 201 with the row, and addDeviceState's fields.
+// Two more fields are optional, for "Try again", which unsubscribes and
+// subscribes afresh in one tap (DECISIONS, "Notification help"):
+//
+//   - "old_endpoint": a device to delete with this save, the account's own only
+//     (another's is left alone). The two succeed or fail together.
+//   - "test_id": send the test notification carrying this id, in place of
+//     "Notifications are on". It counts towards the five in an hour; past them
+//     the device is still saved and nothing is sent.
+//
+// Responds 201 with the row, addDeviceState's fields, and, when there was a
+// test_id, "test": "sending", "limited" or "unavailable".
+//
+// Either push goes after the answer, a few seconds on (pushAfterSave), so a slow
+// push service holds up nothing, and a failed one never fails the save.
 func CreatePushSubscription(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		acct, ok := requireAccount(w, r)
 		if !ok {
 			return
 		}
-
-		var body struct {
-			Endpoint string `json:"endpoint"`
-			Keys     struct {
-				P256dh string `json:"p256dh"`
-				Auth   string `json:"auth"`
-			} `json:"keys"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			respondErr(w, http.StatusBadRequest, "invalid JSON")
-			return
-		}
-
-		endpoint, ok := textField(w, "endpoint", body.Endpoint, maxPushEndpointLen)
+		save, ok := readDeviceSave(w, r)
 		if !ok {
 			return
 		}
-		if endpoint == "" {
-			respondErr(w, http.StatusBadRequest, "endpoint is required")
-			return
-		}
-		if !isHTTPSURL(endpoint) {
-			respondErr(w, http.StatusBadRequest, "endpoint must be an https:// URL")
-			return
-		}
-		p256dh, ok := textField(w, "p256dh", body.Keys.P256dh, maxPushKeyLen)
-		if !ok {
-			return
-		}
-		if p256dh == "" {
-			respondErr(w, http.StatusBadRequest, "keys.p256dh is required")
-			return
-		}
-		auth, ok := textField(w, "auth", body.Keys.Auth, maxPushKeyLen)
-		if !ok {
-			return
-		}
-		if auth == "" {
-			respondErr(w, http.StatusBadRequest, "keys.auth is required")
-			return
-		}
 
-		sub, err := s.Q.UpsertPushSubscription(r.Context(), dbgen.UpsertPushSubscriptionParams{
-			AccountID: acct.ID,
-			Endpoint:  endpoint,
-			P256dh:    p256dh,
-			Auth:      auth,
-		})
+		ctx := r.Context()
+		sub, limited, err := storeDevice(ctx, s, acct.ID, save)
 		if err != nil {
 			respondInternalErr(w, r, "could not save push subscription", err)
 			return
 		}
 		answer := map[string]any{"subscription": sub}
-		addDeviceState(r.Context(), s.Q, acct.ID, answer)
+		if save.testID != "" {
+			switch {
+			case !canPush():
+				answer["test"] = testResultUnavailable
+			case limited:
+				answer["test"] = testResultLimited
+			default:
+				answer["test"] = testResultSending
+			}
+		}
+		addDeviceState(ctx, s.Q, acct.ID, answer)
 		respond(w, http.StatusCreated, answer)
+
+		switch {
+		case save.testID == "":
+			pushAfterSave(ctx, s, sub, turnedOnPush())
+		case !limited:
+			pushAfterSave(ctx, s, sub, testPush(save.testID))
+		}
 	}
 }
 

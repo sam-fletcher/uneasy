@@ -571,7 +571,8 @@ func capturePushes(t *testing.T) *pushCapture {
 	require.NoError(t, err)
 	SetVAPIDKeys(pub, priv, "mailto:test@example.com")
 	capture := &pushCapture{}
-	old := sendPushFunc
+	old, wait := sendPushFunc, savedPushWait
+	savedPushWait = func(time.Duration) {} // don't sit through it
 	sendPushFunc = func(_ context.Context, endpoint, _, _ string, payload []byte) (bool, error) {
 		var p pushPayload
 		require.NoError(t, json.Unmarshal(payload, &p))
@@ -580,9 +581,16 @@ func capturePushes(t *testing.T) *pushCapture {
 		capture.mu.Unlock()
 		return false, nil
 	}
-	t.Cleanup(func() { sendPushFunc = old; SetVAPIDKeys("", "", "") })
+	t.Cleanup(func() {
+		waitForPushes() // a save's push is still out after its request
+		sendPushFunc, savedPushWait = old, wait
+		SetVAPIDKeys("", "", "")
+	})
 	return capture
 }
+
+// waitForPushes waits for the pushes sent after their requests were answered.
+func waitForPushes() { WaitForPushes(context.Background()) }
 
 func subscribeDevice(t *testing.T, q *dbgen.Queries, accountID int64, endpoint string) {
 	t.Helper()

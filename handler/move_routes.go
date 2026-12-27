@@ -23,8 +23,9 @@ var noGameRoutes = map[string]string{
 	"POST /api/passkeys/register/finish":  "account: passkey",
 	"DELETE /api/passkeys/{id}":           "account: passkey",
 
-	"POST /api/push-subscriptions":   "device: push notifications",
-	"DELETE /api/push-subscriptions": "device: push notifications",
+	"POST /api/push-subscriptions":      "device: push notifications",
+	"DELETE /api/push-subscriptions":    "device: push notifications",
+	"POST /api/push-subscriptions/test": "device: push notifications",
 
 	"POST /api/feedback":        "to the owner: feedback",
 	"POST /api/reset-requests":  "to the owner: a password reset request",

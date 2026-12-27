@@ -11,8 +11,8 @@ package handler
 // NOT notify.go — that's the unrelated Discord webhook for feedback/reset-
 // request submissions (adr/FEEDBACK_AND_RESET_PLAN.md). The tick runs from the
 // ticker goroutine in cmd/server/main.go (the same pattern as
-// expireSessionsDaily), never on the request path. A request's two pushes
-// (push_at_once.go) share the send, sendPushFunc, and a test shares pushOne.
+// expireSessionsDaily), never on the request path. The two pushes a request
+// sends (push_at_once.go) share the send, pushOne.
 //
 // Every time it stamps or compares is the tick's scheduled slot, passed in, not
 // now(): sends run one at a time, so now() drifts past the slot, and a due time
@@ -264,6 +264,9 @@ func (a *accountWaits) badge() int {
 type dueSub struct {
 	id                     int64
 	endpoint, p256dh, auth string
+	// justSaved: saved moments ago, so "gone" isn't believed (pushOne). The
+	// tick doesn't ask.
+	justSaved bool
 }
 
 // groupByAccount groups rows, preserving their order; slot says which seats are
@@ -788,6 +791,10 @@ const (
 // pushOne sends payload to one subscription, pruning it if the push service
 // reports it gone. A prune that fails is logged and the answer is still pushGone:
 // the next send to the row finds the same.
+//
+// A subscription saved moments ago is not pruned, and the send has only failed:
+// Google's push service can answer "gone" for one it doesn't know yet
+// (savedPushDelay).
 func pushOne(ctx context.Context, store *db.Store, logger *slog.Logger, sub dueSub, payload []byte) pushOutcome {
 	prune, sendErr := sendPushFunc(ctx, sub.endpoint, sub.p256dh, sub.auth, payload)
 	if sendErr != nil {
@@ -796,6 +803,11 @@ func pushOne(ctx context.Context, store *db.Store, logger *slog.Logger, sub dueS
 	}
 	if !prune {
 		return pushSent
+	}
+	if sub.justSaved {
+		logger.WarnContext(ctx, "push notify: a just-saved device is unknown to the push service",
+			"subscription_id", sub.id)
+		return pushFailed
 	}
 	if err := store.Q.PrunePushSubscription(ctx, sub.id); err != nil {
 		logger.WarnContext(ctx, "push notify: prune failed", "err", err, "subscription_id", sub.id)
