@@ -7,6 +7,9 @@ import {
 	expectWaitingOn,
 	waitingOnNames,
 	visitTable,
+	reloadTable,
+	serverHasCaughtUp,
+	watchFrames,
 } from './helpers';
 import { expectFadeSound } from './helpers/fadeAudit';
 import { slowRowState } from './helpers/stepFrames';
@@ -500,8 +503,13 @@ test('peace: the bar names the voters, a rejection is announced and returns the 
 	await expect(carol.getByRole('button', { name: 'Accept' })).toHaveAttribute('aria-disabled', 'true');
 	await expect(carol.getByRole('button', { name: 'Reject' })).toHaveAttribute('aria-disabled', 'true');
 	await expectFadeSound(carol); // the war-gate takeover again, with the proposal's vote
+	const sent: string[] = [];
+	carol.on('request', (r) => {
+		if (r.url().endsWith('/vote-peace')) sent.push(r.url());
+	});
 	await carol.getByRole('button', { name: 'Accept' }).click({ force: true });
-	expect((await warState(g)).open_proposal?.proposer_id, 'a press in a copy votes for no one').toBe(g.ids.carol);
+	await afterTwoFrames(carol);
+	expect(sent, 'a press in a copy votes for no one').toEqual([]);
 
 	// Bob accepts, alice rejects: the rejection is announced, naming both.
 	await bob.getByRole('button', { name: 'Accept' }).click();
@@ -527,6 +535,7 @@ test('peace: the proposer takes their terms back below a voter’s copy, and get
 	// carol has voted by proposing, so the screen above is a copy; Withdraw is the viewer's own, below it.
 	const own = carol.locator('.own-moves');
 	await expect(own.locator('.step-heading')).toContainText('While you wait. Your peace terms');
+	await expect(alice.getByText('Peace proposal from carol')).toBeVisible(); // alice has the proposal too
 	await expect(alice.getByRole('button', { name: 'Withdraw' })).toHaveCount(0);
 	// In the war's sheet there is nothing to press: the play area is settling this war.
 	await warBand(carol, 'alice’s war on bob').click();
@@ -645,6 +654,11 @@ test('surrender: the claimant takes an asset of their choice; then the panel and
 	await expect(picker.locator('.card', { hasText: "bob's holding" })).toHaveCount(0);
 	await alice.locator('.card', { hasText: "bob's artifact" }).getByRole('checkbox').click();
 	await expect(claim).toBeEnabled();
+	// The others have the spoils on screen before the take, so their going means something.
+	for (const p of [bob, carol]) {
+		await expect(p.getByText('Spoils of war', { exact: true })).toBeVisible();
+		await expect(p.getByText('The war is over.')).toBeVisible();
+	}
 	await claim.click();
 
 	await expect.poll(async () => (await assetNamed(g, "bob's artifact")).owner_id).toBe(g.ids.alice);
@@ -655,7 +669,7 @@ test('surrender: the claimant takes an asset of their choice; then the panel and
 
 	for (const p of [alice, bob, carol]) {
 		await expect(p.getByText('Spoils of war', { exact: true })).toHaveCount(0);
-		await expect(p.getByText('War (ended)')).toHaveCount(0);
+		await expect(p.getByText('The war is over.')).toHaveCount(0);
 		await expect(stepHeading(p)).not.toContainText('Take the spoils of war');
 	}
 	// Taking twice is refused: the claim is spent.
@@ -821,6 +835,8 @@ test('the war band: one line at the top of Play for everyone, opening a sheet wh
 	const own = await g.ctx.alice.request.post('/api/dev/advance-row', { data: { plan_id: g.planID } });
 	expect(own.status()).toBe(200);
 	const { alice, bob, carol } = await openAll(g);
+	const aliceFrames = watchFrames(alice);
+	await reloadTable(alice); // the frames are read from a socket opened after we started watching
 
 	// Under way: every player has the band, in war's red, naming the war.
 	for (const p of [alice, bob, carol]) {
@@ -839,6 +855,8 @@ test('the war band: one line at the top of Play for everyone, opening a sheet wh
 	await expect(sheet.getByText('Under way since row 3.')).toBeVisible();
 	await expect(sheet.getByText('alice’s side')).toBeVisible();
 	await expect(sheet.getByText('bob’s side')).toBeVisible();
+	// Nothing is owed on this row, so the sheet doesn't say the war is holding it up.
+	await expect(sheet.getByText('This war is holding up the row.')).toHaveCount(0);
 
 	// The war is on its own row, so no cost of battle is paid yet: a war under way is
 	// joined only in that step, so the two Join chips are faint (a disabled chip is) and
@@ -861,6 +879,8 @@ test('the war band: one line at the top of Play for everyone, opening a sheet wh
 	expect(refused.status()).toBe(409);
 	expect((await refused.json()).error).toContain('start of row 4');
 	expect((await warState(g)).participants, 'a refused join adds no one').toHaveLength(2);
+	await serverHasCaughtUp(aliceFrames, g.ctx.alice.request, g.gameID);
+	await afterTwoFrames(alice);
 	await expect(alice.getByRole('dialog')).toHaveCount(0); // the sheet is carol's view only
 
 	// Back (the phone's spelling of the close button) dismisses it.
@@ -978,7 +998,7 @@ test('the war band: while a cost is owed the sheet points to the play area inste
 	const g = await game(browser);
 	await warAtCostRow(g); // alice v bob, carol outside; bob pays first at row 5
 	expect(await frontPayer(g)).toBe('bob');
-	const { alice, bob } = await openAll(g);
+	const { bob } = await openAll(g);
 
 	await expect(costForm(bob)).toBeVisible(); // the play area's form
 	await warBand(bob, 'alice’s war on bob').click();
@@ -992,9 +1012,6 @@ test('the war band: while a cost is owed the sheet points to the play area inste
 	await bob.keyboard.press('Escape');
 	await expect(bob.getByRole('dialog')).toHaveCount(0);
 	await expect(costForm(bob)).toBeVisible();
-
-	// A war that owes nothing has no such line.
-	await expect(alice.getByRole('dialog')).toHaveCount(0);
 });
 
 test('the war band: a war that ends takes an open sheet with it, and a failed refresh leaves the band and sheet as they were', async ({
@@ -1437,11 +1454,13 @@ test('cost of battle: a picked asset that is leveraged elsewhere drops out of an
 	await expect(button).toBeEnabled();
 
 	// Something unrelated changing assets keeps the payment.
+	const reread = carol.waitForResponse((r) => /\/assets$/.test(r.url()) && r.request().method() === 'GET');
 	const torn = await g.ctx.alice.request.post('/api/dev/tear-marginalia', {
 		data: { asset_id: (await assetNamed(g, "alice's resource")).id, position: 1, player_id: g.ids.alice },
 	});
 	expect(torn.ok(), await torn.text()).toBeTruthy();
-	await carol.waitForTimeout(1500);
+	await reread;
+	await afterTwoFrames(carol);
 	await expect(button).toBeEnabled();
 
 	// One of the two is leveraged for something else: the payment is no longer one the server takes.

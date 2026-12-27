@@ -1,5 +1,14 @@
 import { test, expect, expectFailedRequest, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, stepHeading, tableTitle, visitTable } from './helpers';
+import {
+	afterTwoFrames,
+	cleanupGameAfterEach,
+	expectHeading,
+	serverHasCaughtUp,
+	stepHeading,
+	tableTitle,
+	visitTable,
+	watchFrames,
+} from './helpers';
 import { paint, playShakeUpToEnd, playerContext, resolveToken, seedGame } from './helpers/endgame';
 
 // The Shake-Up and the end of the game, read at phone width.
@@ -71,12 +80,20 @@ async function openShakeUp(browser: import('@playwright/test').Browser, tokens: 
 	const spenderName = seeded.players.find((p) => p.id === st.current_actor)!.display_name;
 	const reactorNames = seeded.players.map((p) => p.display_name).filter((n) => n !== spenderName);
 	const pages: Record<string, Page> = {};
+	const frames: Record<string, string[]> = {};
 	for (const n of Object.keys(ctxs)) {
 		pages[n] = await ctxs[n].newPage();
+		frames[n] = watchFrames(pages[n]);
 		await visitTable(pages[n], seeded.game_id);
 	}
+	/** Before reading one player's page for something another's taps must NOT have put there: whatever the
+	 *  server has pushed to it has arrived and been drawn. */
+	const caughtUp = async (n: string) => {
+		await serverHasCaughtUp(frames[n], ctxs[n].request, seeded.game_id);
+		await afterTwoFrames(pages[n]);
+	};
 	const close = () => Promise.all(Object.values(ctxs).map((c) => c.close()));
-	return { id: seeded.game_id, pages, ctxs, spenderName, reactorNames, close };
+	return { id: seeded.game_id, pages, ctxs, spenderName, reactorNames, caughtUp, close };
 }
 
 /** The stepper's buttons on a reactor's screen. */
@@ -139,6 +156,7 @@ test('a two-round spend: announce, sealed picks, a pick taken back, a second rou
 	await take.click();
 	await expect(going(spender)).toHaveCount(1);
 	await expect(spender.locator('.pip-row').first()).toHaveAttribute('data-kinds', 'full,full,going');
+	await g.caughtUp(g.reactorNames[0]);
 	await expect(going(reactA), 'a copy draws no draft selection').toHaveCount(0);
 	await take.click(); // taken back
 	await expect(going(spender)).toHaveCount(0);
@@ -203,6 +221,7 @@ test('a two-round spend: announce, sealed picks, a pick taken back, a second rou
 	await expect(liveLine(reactA)).toHaveAttribute('data-ring', '0');
 	await expect(liveLine(reactA)).toHaveAttribute('data-land', '2');
 	// The spender's copy of A's screen draws nothing of the move being set: it is A's, unsent.
+	await g.caughtUp(g.spenderName);
 	await expect(spender.locator('.cost-line[data-kind="round"]')).not.toHaveAttribute('data-moves', /.+/);
 
 	// A double tap on the main button sends ONE pick.
@@ -236,6 +255,10 @@ test('a two-round spend: announce, sealed picks, a pick taken back, a second rou
 	expect(st.picked_ids).toHaveLength(1);
 	expect(st.rounds).toEqual([]);
 	// The spender's copy has moved on to the next waiting reactor (B), and shows nothing of A's pick.
+	await expectHeading(
+		spender,
+		new RegExp(`^Waiting\\s+on\\s+${g.reactorNames[1]}\\.\\s+React\\s+to\\s+the\\s+choice$`),
+	);
 	await expect(spender.locator('[data-watching="true"] .react-controls')).toBeVisible();
 	await expect(spender.locator('.cost-line[data-kind="round"]')).not.toHaveAttribute('data-moves', /.+/);
 	await expect(spender.getByText('Ready ✓')).toHaveCount(0);
