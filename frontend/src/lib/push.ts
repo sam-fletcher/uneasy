@@ -4,9 +4,11 @@
 // round trip, and picks the steps each browser needs (below). What this
 // browser's reading means beside the server's list is lib/pushDevices.ts.
 
-import { createPushSubscription, deletePushSubscription, type Account } from './api';
+import { createPushSubscription, createPushTest, deletePushSubscription } from './api';
+import type { Account, PushTestAnswer } from './api';
 import { ApiError } from './api/client';
 import { pushDevices, READ_LIMIT_MS, type PushReading } from './pushDevices';
+import type { Renewal } from './pushTest';
 
 export type PushState = 'unsupported' | 'ios-needs-install' | 'denied' | 'off' | 'on';
 
@@ -132,7 +134,8 @@ export type StepIcon =
 	| 'lock'
 	| 'cross'
 	| 'dots'
-	| 'install';
+	| 'install'
+	| 'moon';
 
 export type Step = {
 	/** None where nobody has confirmed what the button looks like. */
@@ -141,6 +144,8 @@ export type Step = {
 	words: string;
 	/** For a line that is only an icon and a place: the button's name, said by a screen reader. */
 	name?: string;
+	/** A second line, smaller: what to find there (the bulleted list only). */
+	under?: string;
 };
 
 export type Steps = {
@@ -352,6 +357,64 @@ export function blockedSteps(device: Device, androidVersion: number | null = nul
 	};
 }
 
+// ── The list under "No" ──────────────────────────────────────────────────────
+// A test reached the browser and the player didn't see it: what on their phone or computer may be
+// hiding it (DECISIONS "Notification help"). No order, so the list is bulleted.
+
+export type CheckList = {
+	/** What may be hiding it, in the sentence over the list. */
+	thing: 'iPhone' | 'iPad' | 'phone' | 'computer';
+	/** Empty for a computer whose settings we have no words for. */
+	steps: Step[];
+};
+
+const bell = (words: string, under: string): Step => ({ icon: 'bell', words: `*${words}*`, under });
+const moon = (words: string, under: string): Step => ({ icon: 'moon', words: `*${words}*`, under });
+
+export function checkList(device: Device): CheckList {
+	const { ua, standalone, touchPoints } = device;
+	// First, since an iPad says it is a Mac. The row shows here only in the installed app.
+	if (isIOSUserAgent(ua, touchPoints)) {
+		return {
+			thing: /iPhone|iPod/.test(ua) ? 'iPhone' : 'iPad',
+			steps: [
+				// https://support.apple.com/en-us/guide/iphone/iph7c3d96bab/ios
+				bell('Settings › Notifications › Uneasy', 'Allowed, with an alert ticked'),
+				// https://support.apple.com/guide/iphone/iph21d43af5b/ios
+				moon('Settings › Focus', 'If one is on, it lets Uneasy through'),
+			],
+		};
+	}
+	if (/Android/.test(ua)) {
+		return {
+			thing: 'phone',
+			steps: [
+				// https://support.google.com/android/answer/9079661
+				bell('Settings › Notifications › App notifications', standalone ? 'Uneasy is on' : 'Your browser is on'),
+				// https://support.google.com/android/answer/9069335
+				moon('Do Not Disturb', 'Off'),
+			],
+		};
+	}
+	if (/Macintosh|Mac OS X/.test(ua)) {
+		return {
+			thing: 'computer',
+			steps: [
+				// https://support.apple.com/guide/mac-help/mh40583/mac
+				bell('System Settings › Notifications', 'Your browser is allowed'),
+				moon('Focus', 'Off'),
+			],
+		};
+	}
+	if (/Windows/.test(ua)) {
+		return {
+			thing: 'computer',
+			steps: [bell('Settings › System › Notifications', 'Your browser is on'), moon('Do not disturb', 'Off')],
+		};
+	}
+	return { thing: 'computer', steps: [] };
+}
+
 /** What the player is told when the browser fails to turn a device on: its own words are no use to
  *  them (Brave with its Google push setting off says `AbortError`). The server's are written for
  *  players, the offline one among them. */
@@ -393,10 +456,18 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
 	}
 }
 
-// The endpoint of a subscription the server never took and the browser would not give up. The
-// browser holds it but nothing can be sent to it, so this page reads the device as off, unless the
-// server's list says it holds it after all. A reload forgets it.
+// The endpoint of a subscription whose save failed, and which the browser still holds. As far as this
+// page knows nothing can be sent to it, so the page reads the device as off. A reload forgets it.
 let unsaved: string | null = null;
+// The server's list holding it says the save landed and only its answer was lost. It is then as any
+// other: should the push service drop it later, "Turn both on" must give it up, not save it again.
+pushDevices.subscribe(({ devices }) => {
+	const endpoint = unsaved;
+	if (endpoint === null || devices === null) return;
+	void hashEndpoint(endpoint).then((hash) => {
+		if (hash !== null && unsaved === endpoint && devices.includes(hash)) unsaved = null;
+	});
+});
 
 async function getExistingSubscription(): Promise<PushSubscription | null> {
 	if (!isPushApiSupported()) return null;
@@ -438,7 +509,7 @@ export async function readPush(): Promise<PushReading> {
 
 // A change that failed is followed by one read outside it, so that a subscription it lost is
 // reported now and not at the next return to the page.
-async function changeDevice(change: () => Promise<PushReading>): Promise<PushReading> {
+async function changeDevice<T>(change: () => Promise<T>): Promise<T> {
 	try {
 		return await pushDevices.change(change);
 	} catch (e) {
@@ -489,10 +560,10 @@ async function accountNow(): Promise<Account> {
 /** The account read afresh before `old` is given up, and what the browser holds once it has
  *  answered. `changed`: another tab replaced or dropped `old` meanwhile, so it must not be given up,
  *  since `unsubscribe` on it takes whatever the registration holds by then. */
-async function readBeforeGivingUp(registration: ServiceWorkerRegistration, old: PushSubscription) {
+async function readBeforeGivingUp(registration: ServiceWorkerRegistration, old: PushSubscription | null) {
 	const account = await accountNow();
 	const held = await registration.pushManager.getSubscription();
-	return { account, held, changed: held?.endpoint !== old.endpoint };
+	return { account, held, changed: held?.endpoint !== old?.endpoint };
 }
 
 /** The subscription a turn-on saves, and whether it was made here. A held one is saved as it is,
@@ -508,7 +579,8 @@ async function subscriptionToSave(
 	if (!existing) return make();
 	const asItIs = { sub: existing, made: false };
 	const hash = await hashEndpoint(existing.endpoint);
-	if (!pushDevices.spent(existing.endpoint, hash)) return asItIs;
+	// One this page made, and has not seen on the server's list since, was not the server's to drop.
+	if (existing.endpoint === unsaved || !pushDevices.spent(existing.endpoint, hash)) return asItIs;
 	const { account, held, changed } = await readBeforeGivingUp(registration, existing);
 	if (changed) return held ? { sub: held, made: false } : make();
 	if (!pushDevices.spent(existing.endpoint, hash, account.push_devices ?? null)) return asItIs;
@@ -548,6 +620,113 @@ export function enablePush(vapidPublicKey: string): Promise<PushReading> {
 		unsaved = null;
 		return readPush();
 	});
+}
+
+/** `readPush`, or null where the browser hasn't answered within READ_LIMIT_MS: `late` is then called
+ *  once it does. For "Try again", which holds the section still until the browser has been read. */
+export async function readPushSoon(late: () => void): Promise<PushReading | null> {
+	const reading = readPush();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const limit = new Promise<null>((resolve) => {
+		timer = setTimeout(() => resolve(null), READ_LIMIT_MS);
+	});
+	try {
+		const first = await Promise.race([reading, limit]);
+		if (first === null) void reading.then(late, () => {});
+		return first;
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/** "Send a test", to this browser's device. With none held there is nothing to send to, which the
+ *  row takes as it would the server not knowing it. */
+export async function sendTest(testID: string): Promise<PushTestAnswer> {
+	const sub = await getExistingSubscription();
+	if (!sub) return 'unknown_device';
+	return (await createPushTest(sub.endpoint, testID)).result;
+}
+
+/** How long "Try again" is given before the page stops waiting for it. */
+export const SWAP_LIMIT_MS = 20_000;
+
+/** "Try again": gives this browser's subscription up and saves a new one, to which the save sends the
+ *  test. Losing a working device is the worst it could do, so:
+ *  - nothing is given up until the account has just answered as `accountID`, with the same
+ *    subscription still held, and within SWAP_LIMIT_MS;
+ *  - a save that fails keeps the new subscription, marked unsaved, for "Turn both on" to save.
+ *  Past the limit the change ends with an error. Work already past the unsubscribe runs on to the
+ *  save, and `late` is called when it ends, for the screen to read the browser again. So it is where
+ *  the browser is slow to be read afterwards, and `reading` is null. */
+export async function renewPush(
+	vapidPublicKey: string,
+	accountID: number,
+	testID: string,
+	late: () => void,
+): Promise<{ renewal: Renewal; reading: PushReading | null }> {
+	let renewal!: Renewal;
+	const reading = await changeDevice(async () => {
+		const deadline = Date.now() + SWAP_LIMIT_MS;
+		let gaveUp = false;
+		// By the clock, since a phone that slept can run this ahead of the timer.
+		const tooLate = () => Date.now() >= deadline;
+		const work = swapSubscription(vapidPublicKey, accountID, testID, tooLate);
+		void work
+			.finally(() => {
+				if (gaveUp) late();
+			})
+			.catch(() => {});
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const limit = new Promise<never>((_, reject) => {
+			timer = setTimeout(() => {
+				gaveUp = true;
+				reject(new Error('Setting the device up took too long.'));
+			}, SWAP_LIMIT_MS);
+		});
+		try {
+			renewal = await Promise.race([work, limit]);
+		} finally {
+			clearTimeout(timer);
+		}
+		return readPushSoon(late);
+	});
+	return { renewal, reading };
+}
+
+async function swapSubscription(
+	vapidPublicKey: string,
+	accountID: number,
+	testID: string,
+	tooLate: () => boolean,
+): Promise<Renewal> {
+	// Asked for when the device was first turned on, and not again.
+	if (!isPushApiSupported() || !vapidPublicKey || Notification.permission !== 'granted') return 'blocked';
+	const registration = await navigator.serviceWorker.ready;
+	const old = await registration.pushManager.getSubscription();
+	const { account, changed } = await readBeforeGivingUp(registration, old);
+	// Another tab signed in as someone else: a save would give them this browser.
+	if (account.id !== accountID) throw new Error('Another account is signed in.');
+	if (changed) return 'replaced';
+	if (tooLate()) throw new Error('Too late to go on.');
+	const sub = old
+		? await subscribeAfresh(registration, old, vapidPublicKey)
+		: await subscribe(registration, vapidPublicKey);
+	if (!sub) throw new Error('The browser kept the old subscription.');
+	// The server doesn't hold it yet, and may never: without its list it would read On.
+	unsaved = sub.endpoint;
+	let test: Renewal = 'sending';
+	await pushDevices.write(
+		'save',
+		sub.endpoint,
+		async () => {
+			const answer = await createPushSubscription(sub.toJSON(), { old_endpoint: old?.endpoint, test_id: testID });
+			test = answer.test ?? test;
+			return answer;
+		},
+		old?.endpoint,
+	);
+	unsaved = null;
+	return test;
 }
 
 export function disablePush(): Promise<PushReading> {

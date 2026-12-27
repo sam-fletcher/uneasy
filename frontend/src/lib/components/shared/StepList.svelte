@@ -3,15 +3,18 @@
   gold (owner, 2026-12-26, DECISIONS "Notification help"). A line with no icon keeps the icon column
   empty. The icons are decoration, so a line that is only an icon and a place says the button's name
   in hidden words. It stays a real ordered list, numbered by the browser.
+
+  `bulleted` is for lines in no order: the places to check when a test didn't show
+  (lib/push.ts `checkList`). A step's `under` line says what to find there, in secondary text.
 -->
 <script lang="ts">
 	import { stepWords, type Step } from '#lib/push.js';
 	import StepGlyph from './StepGlyph.svelte';
 
-	const { steps }: { steps: Step[] } = $props();
+	const { steps, bulleted = false }: { steps: Step[]; bulleted?: boolean } = $props();
 </script>
 
-<ol>
+<svelte:element this={bulleted ? 'ul' : 'ol'}>
 	{#each steps as step, i (i)}
 		<li>
 			<span class="line">
@@ -27,17 +30,23 @@
 							</strong>{:else}{piece.text}{/if}{/each}
 				</span>
 			</span>
+			{#if step.under}<span class="under">{step.under}</span>{/if}
 		</li>
 	{/each}
-</ol>
+</svelte:element>
 
 <style>
 	/* Kept as a plain list, its marker the number: a flex or grid item has no marker, and drawing
 	   numbers ourselves would take the list from VoiceOver. */
-	ol {
+	ol,
+	ul {
 		margin: 0;
 		padding-left: var(--space-5);
 		list-style: decimal;
+		--icon-column: 24px;
+	}
+	ul {
+		list-style: disc;
 	}
 	li + li {
 		margin-top: var(--space-2);
@@ -57,12 +66,19 @@
 		justify-content: center;
 		align-self: center;
 		flex: none;
-		width: 24px;
+		width: var(--icon-column);
 		color: var(--color-text-gold);
 	}
 	.words {
 		flex: 1;
 		min-width: 0;
+	}
+	/* Under the words, past the icon's column. */
+	.under {
+		display: block;
+		padding-left: calc(var(--icon-column) + var(--space-2));
+		color: var(--color-text-secondary);
+		font-size: var(--text-small);
 	}
 	/* The names a player looks for on their own screen. */
 	strong {

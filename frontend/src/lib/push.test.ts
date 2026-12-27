@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
 	blockedSteps,
+	checkList,
 	MENU_INSTALL_STEPS,
 	derivePushState,
 	installSteps,
@@ -230,6 +231,45 @@ describe('the steps to allow notifications that are blocked', () => {
 				expect(sentence, words).not.toMatch(/uneasy/i);
 			}
 		}
+	});
+});
+
+describe('the list under "No"', () => {
+	const read = (device: Device) => {
+		const { thing, steps } = checkList(device);
+		return { thing, lines: steps.map((s) => `${s.icon} ${s.words} ${s.under}`) };
+	};
+	const IPHONE_LINES = [
+		'bell *Settings › Notifications › Uneasy* Allowed, with an alert ticked',
+		'moon *Settings › Focus* If one is on, it lets Uneasy through',
+	];
+	const android = (first: string) => [
+		`bell *Settings › Notifications › App notifications* ${first}`,
+		'moon *Do Not Disturb* Off',
+	];
+	const windows = ['bell *Settings › System › Notifications* Your browser is on', 'moon *Do not disturb* Off'];
+
+	it.each([
+		['the app on an iPhone', installed(IPHONE_SAFARI_26), 'iPhone', IPHONE_LINES],
+		['the app on an iPad, which says it is a Mac', installed(IPAD_SAFARI), 'iPad', IPHONE_LINES],
+		['the app on Android', installed(ANDROID_CHROME), 'phone', android('Uneasy is on')],
+		['Chrome on Android', ANDROID_CHROME, 'phone', android('Your browser is on')],
+		['Firefox on Android', ANDROID_FIREFOX, 'phone', android('Your browser is on')],
+		[
+			'a Mac',
+			MAC_CHROME,
+			'computer',
+			['bell *System Settings › Notifications* Your browser is allowed', 'moon *Focus* Off'],
+		],
+		['Windows', WINDOWS_EDGE, 'computer', windows],
+		[
+			'any other computer',
+			{ ...MAC_CHROME, ua: 'Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/143.0' },
+			'computer',
+			[],
+		],
+	])('is %s’s own', (_, device, thing, lines) => {
+		expect(read(device)).toEqual({ thing, lines });
 	});
 });
 

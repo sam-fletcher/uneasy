@@ -20,7 +20,8 @@
   such a device.
 
   It reads nothing and sends nothing itself. The page does both, and draws each
-  failed action's message here through `muteError` and `deviceError`.
+  failed action's message here through `muteError` and `deviceError`. "Not getting them?" under
+  Pings is the page's too (PushTestRow), passed in as `test`.
 -->
 <script lang="ts">
 	import '#lib/components/shared/actionButton.css';
@@ -33,6 +34,7 @@
 	import { keepInstallFocus } from '#lib/installFocus.svelte.js';
 	import { untilDate } from '#lib/muteWords.js';
 	import type { PushState } from '#lib/push.js';
+	import type { Snippet } from 'svelte';
 
 	interface Props {
 		/** Whether this browser is on (lib/pushDevices.ts `browserState`, the account's part with it).
@@ -44,6 +46,10 @@
 		mutedUntil: string | null;
 		/** A change to this device is out. */
 		deviceBusy: boolean;
+		/** The change out is "Try again", which shows its own wait: the buttons here keep their words. */
+		swapping?: boolean;
+		/** "Not getting them?", where it stands (lib/pushTest.ts `pushTestRowShows`). */
+		test?: Snippet;
 		/** The last tap on "Turn both on" left the device off: the prompt was closed without an answer. */
 		nothingChanged?: boolean;
 		deviceError?: string;
@@ -64,6 +70,8 @@
 		serverCanPush,
 		mutedUntil,
 		deviceBusy,
+		swapping = false,
+		test,
 		nothingChanged = false,
 		deviceError,
 		muteError,
@@ -116,7 +124,7 @@
 				<div class="notify-head">
 					<span>Off on this device</span>
 					<button type="button" class="action-btn primary" data-action="push" disabled={deviceBusy} onclick={onTurnOn}>
-						{deviceBusy ? '…' : 'Turn both on'}
+						{deviceBusy && !swapping ? '…' : 'Turn both on'}
 					</button>
 				</div>
 				{#if nothingChanged}
@@ -166,12 +174,13 @@
 		</span>
 		<p class="notify-hint">When someone @mentions you in chat.</p>
 	</div>
+	{@render test?.()}
 </div>
 
 {#if on}
 	{@render error()}
 	<button type="button" class="action-btn quiet" data-action="push" disabled={deviceBusy} onclick={onTurnOff}>
-		{deviceBusy ? '…' : 'Turn off both on this device'}
+		{deviceBusy && !swapping ? '…' : 'Turn off both on this device'}
 	</button>
 {/if}
 

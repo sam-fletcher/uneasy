@@ -5,7 +5,7 @@
 	import { goto, preloadCode } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { patchProfileSnapshot, readProfileSnapshot, writeProfileSnapshot } from '#lib/pageCache.js';
-	import { onMount, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import {
 		getMe,
 		listMyTables,
@@ -35,6 +35,7 @@
 	import EveryMutedLine from '#lib/components/profile/EveryMutedLine.svelte';
 	import NotificationsOffLine from '#lib/components/profile/NotificationsOffLine.svelte';
 	import NotificationsSection from '#lib/components/profile/NotificationsSection.svelte';
+	import PushTestRow from '#lib/components/profile/PushTestRow.svelte';
 	import { joinCodeFrom } from '#lib/joinLink.js';
 	import { newRequestID } from '#lib/savedText.svelte.js';
 	import TableRow from '#lib/components/profile/TableRow.svelte';
@@ -53,7 +54,14 @@
 		onPushPermissionChange,
 		pushReadingAtOnce,
 		turnOnError,
+		renewPush,
+		readPushSoon,
+		sendTest,
+		checkList,
+		readDevice,
+		type PushState,
 	} from '#lib/push.js';
+	import { createPushTest, listenForTests, pushTestRowShows, type Renewal } from '#lib/pushTest.js';
 	import { browserState, pushDevices, reachable, type PushReading } from '#lib/pushDevices.js';
 	import { createPushReads } from '#lib/pushReads.js';
 	import { install, installScreen } from '#lib/install.js';
@@ -285,9 +293,12 @@
 	// copy of the account the page paints from (lib/pushDevices.ts).
 	pushDevices.screenOpened();
 	let reading = $state<PushReading | null>(pushReadingAtOnce());
+	// What the section was drawn from at the tap on "Try again", held until that change is over: the
+	// browser has no subscription for a moment, and the section would flash "Off".
+	let frozen = $state<PushState | null>(null);
 	/** Null until this browser and the account have been read, so the section claims nothing before
 	 *  then. */
-	const pushState = $derived(browserState(reading, $pushDevices, me?.notifications_on));
+	const pushState = $derived(frozen ?? browserState(reading, $pushDevices, me?.notifications_on));
 	// "Play on the app" (lib/install.ts): the section waits for its first drawing too, and a return to
 	// the page takes a new one.
 	install.draw();
@@ -683,6 +694,7 @@
 	async function changeDevice(message: (e: unknown) => string, change: () => Promise<void>) {
 		clearAction('push');
 		pushNothingChanged = false;
+		pushTest.reset();
 		const putBack = holdFocus('push', '[data-action="push"]');
 		holdSection = true;
 		pushBusy = true;
@@ -699,6 +711,62 @@
 		}
 		await putBack();
 	}
+
+	// ── "Not getting them?" ──────────────────────────────────────────────────
+	// The page holds it, not the row: the row's body is gone while it is closed, and the service
+	// worker's message is listened for from the start (lib/pushTest.ts).
+	const pushTest = createPushTest({
+		send: sendTest,
+		renew: renewDevice,
+		reread: () => void pushDevices.readAccount().catch(() => {}),
+		listen: listenForTests,
+		newID: newRequestID,
+	});
+	onDestroy(pushTest.destroy);
+	const testList = checkList(readDevice());
+
+	/** The row's "Try again": a change to this device like the two buttons', with the section drawn as
+	 *  it was at the tap. A failure is shown in the row, by the button just tapped. */
+	async function renewDevice(testID: string): Promise<Renewal> {
+		const account = me;
+		if (!account || pushBusy) return 'blocked';
+		clearAction('push');
+		frozen = pushState;
+		pushBusy = true;
+		let renewal!: Renewal;
+		try {
+			await pushReads.change(async () => {
+				try {
+					const done = await renewPush(account.vapid_public_key, account.id, testID, readPushState);
+					reading = done.reading ?? reading;
+					renewal = done.renewal;
+				} catch (e) {
+					reading = (await readPushSoon(readPushState).catch(() => null)) ?? reading;
+					throw e;
+				}
+			});
+		} finally {
+			pushBusy = false;
+			frozen = null;
+		}
+		return renewal;
+	}
+
+	$effect(() => {
+		const state = installing.shown;
+		untrack(() => pushTest.reads(state));
+	});
+	// A test that finds the server without this device, or a "Try again" that ends, changes what is
+	// above the row: the row stays where it is on screen across that.
+	$effect.pre(() => {
+		void installing.shown;
+		void cutOff;
+		untrack(() => {
+			if (!$pushTest.busy && $pushTest.shows !== 'lost') return;
+			const settle = holdInPlace('[data-push-test-row]');
+			void tick().then(settle);
+		});
+	});
 
 	async function deviceFailed(message: string) {
 		failAction('push', message);
@@ -849,11 +917,23 @@
 
 		<section class="section" data-section="notifications">
 			<h2 id="notifications" tabindex="-1">Notifications</h2>
+			{#snippet testRow()}
+				<PushTestRow
+					view={$pushTest}
+					list={testList}
+					onSend={() => void pushTest.send()}
+					onTryAgain={() => void pushTest.tryAgain()}
+					onSaw={pushTest.saw}
+					onOpen={pushTest.opened}
+				/>
+			{/snippet}
 			<NotificationsSection
 				pushState={installing.shown}
 				serverCanPush={me.vapid_public_key !== ''}
 				{mutedUntil}
 				deviceBusy={pushBusy}
+				swapping={frozen !== null}
+				test={pushTestRowShows(installing.shown, me.vapid_public_key !== '', $pushTest) ? testRow : undefined}
 				nothingChanged={pushNothingChanged}
 				deviceError={actionErrors.push}
 				muteError={sheetKey === 'mute-every' ? undefined : actionErrors['mute-every']}

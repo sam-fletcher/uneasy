@@ -30,6 +30,8 @@
 		lock: 'M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM8 11V7a4 4 0 0 1 8 0v4',
 		cross: 'M6 6l12 12M18 6L6 18',
 		dots: `${circle(12, 5, 1)}${circle(12, 12, 1)}${circle(12, 19, 1)}`,
+		// Do Not Disturb, and Focus.
+		moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z',
 		// Chrome's "Install and create shortcut": a screen open at the top right, an arrow down into the
 		// gap. Its stand is the thick line below.
 		install: 'M11.5 3H5a2 2 0 0 0-2 2v10.5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V15M17 3v9M13.5 8.5L17 12l3.5-3.5',
