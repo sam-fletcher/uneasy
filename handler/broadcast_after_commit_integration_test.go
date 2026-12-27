@@ -32,6 +32,7 @@ import (
 	"uneasy/db"
 	dbgen "uneasy/db/gen"
 	"uneasy/game"
+	"uneasy/gametest"
 	"uneasy/model"
 )
 
@@ -1060,6 +1061,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	cases = append(cases, demandNarrateAndWarVoteHeldCases()...)
 	cases = append(cases, councilHeldCases()...)
 	cases = append(cases, closingAndTurnHeldCases()...)
+	cases = append(cases, shakeUpHeldCases()...)
 	// Recorded from origin/main before the change (BROADCAST_BASELINE=1).
 	const (
 		torn, grant, destroyed = model.EventMarginaliaTorn, model.EventSecretVisibilityGrant, model.EventAssetDestroyed
@@ -1274,6 +1276,11 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		post, model.EventPrologueClosingReadyChg}
 	want["turn refresh-assets"] = []string{model.EventAssetRefreshed, post, model.EventFocusChanged, post,
 		model.EventRowAdvanced, post, rowState}
+	want["shake-up spend (announce)"] = []string{model.EventShakeUpSpendOpened, post}
+	want["shake-up pick (the last in the round)"] = []string{model.EventShakeUpRoundResolved, post}
+	want["shake-up withdraw"] = []string{model.EventShakeUpPickWithdrawn}
+	want["shake-up commit (pay a raised cost)"] = []string{model.EventAssetTaken, grant, post,
+		model.EventShakeUpSpendCommitted}
 	// Every site heldSiteCovered credits to a case must have that case here.
 	names := map[string]bool{}
 	for _, c := range cases {
@@ -2011,6 +2018,131 @@ func closingAndTurnHeldCases() []heldRouteCase {
 					path:      "/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + "/refresh-assets",
 					unchanged: func(t *testing.T) { at(t, false) },
 					changed:   func(t *testing.T) { at(t, true) },
+				}
+			},
+		},
+	}
+}
+
+// shakeUpHeldCases are the Shake-Up's four moves on a spend.
+func shakeUpHeldCases() []heldRouteCase {
+	ctx := context.Background()
+	// spending is a three-player Shake-Up whose seat to spend is up: the spender and
+	// the two who react.
+	spending := func(t *testing.T, h *planLifecycle) (spender, a, b int) {
+		names := []string{"su1-" + randSuffix(), "su2-" + randSuffix(), "su3-" + randSuffix()}
+		seeded, err := gametest.SeedShakeUp(ctx, h.q, names,
+			gametest.WithShakeUpStep(game.ShakeUpStepSpending), gametest.WithShakeUpTokens(5))
+		require.NoError(t, err)
+		h.adopt(seeded.Game, seeded.Players)
+		actor, err := currentShakeUpActor(ctx, h.q, seeded.Game.ID, *seeded.Game.ShakeUpCategory)
+		require.NoError(t, err)
+		spender = slices.IndexFunc(seeded.Players, func(p dbgen.Player) bool { return p.ID == actor })
+		require.GreaterOrEqual(t, spender, 0, "the seat to spend")
+		return spender, (spender + 1) % 3, (spender + 2) % 3
+	}
+	path := func(h *planLifecycle, move string) string {
+		return "/api/tables/" + strconv.FormatInt(h.tg.Game.ID, 10) + "/shake-up/" + move
+	}
+	// takeAPeer is a spend aimed at seat target's peer, which carries a secret.
+	takeAPeer := func(t *testing.T, h *planLifecycle, target int) (int64, map[string]any) {
+		peer := targetPeerAsset(t, h.q, h.tg.Players[target].ID).ID
+		h.seedSecret(peer, target, "In someone's pay.")
+		return peer, map[string]any{"option_key": game.ShakeUpOptTakePeer, "target_asset_id": peer}
+	}
+	announce := func(t *testing.T, h *planLifecycle, spender int, body map[string]any) int64 {
+		code, resp := h.post(spender, path(h, "spend"), body)
+		require.Equalf(t, http.StatusOK, code, "the announce: %v", resp)
+		return int64(resp["spend"].(map[string]any)["id"].(float64))
+	}
+	pick := func(t *testing.T, h *planLifecycle, seat int, spend int64, move int) {
+		code, resp := h.post(seat, path(h, "pick"), map[string]any{"spend_id": spend, "round": 1, "move": move})
+		require.Equalf(t, http.StatusOK, code, "the pick: %v", resp)
+	}
+	tokens := func(t *testing.T, h *planLifecycle, seat int) int {
+		n, err := h.q.GetShakeUpTokens(ctx, h.tg.Players[seat].ID)
+		require.NoError(t, err)
+		return int(n)
+	}
+	picks := func(h *planLifecycle, spend int64) int {
+		return h.count(`SELECT count(*) FROM shake_up_picks WHERE spend_id = $1`, spend)
+	}
+	return []heldRouteCase{
+		{
+			name: "shake-up spend (announce)", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				spender, a, _ := spending(t, h)
+				_, body := takeAPeer(t, h, a)
+				at := func(t *testing.T, spends, left int) {
+					require.Equal(t, spends,
+						h.count(`SELECT count(*) FROM shake_up_spends WHERE game_id = $1`, h.tg.Game.ID), "the spends")
+					require.Equal(t, left, tokens(t, h, spender), "the spender's tokens")
+				}
+				return heldRoute{
+					idx: spender, path: path(h, "spend"), okCode: http.StatusOK, body: body,
+					unchanged: func(t *testing.T) { at(t, 0, 5) },
+					changed:   func(t *testing.T) { at(t, 1, 4) },
+				}
+			},
+		},
+		{
+			// The last pick in resolves the round: the burned tokens, the round, its
+			// line and its event.
+			name: "shake-up pick (the last in the round)", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				spender, a, b := spending(t, h)
+				_, body := takeAPeer(t, h, a)
+				spend := announce(t, h, spender, body)
+				pick(t, h, a, spend, 1)
+				at := func(t *testing.T, in, rounds, left int) {
+					require.Equal(t, in, picks(h, spend), "the picks")
+					require.Equal(t, rounds,
+						h.count(`SELECT count(*) FROM shake_up_rounds WHERE spend_id = $1`, spend), "the rounds")
+					require.Equal(t, left, tokens(t, h, a), "the raiser's tokens")
+				}
+				return heldRoute{
+					idx: b, path: path(h, "pick"), okCode: http.StatusOK,
+					body:      map[string]any{"spend_id": spend, "round": 1, "move": 0},
+					unchanged: func(t *testing.T) { at(t, 1, 0, 5) },
+					changed:   func(t *testing.T) { at(t, 2, 1, 4) },
+				}
+			},
+		},
+		{
+			name: "shake-up withdraw", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				spender, a, _ := spending(t, h)
+				_, body := takeAPeer(t, h, a)
+				spend := announce(t, h, spender, body)
+				pick(t, h, a, spend, 1)
+				return heldRoute{
+					idx: a, path: path(h, "withdraw"), okCode: http.StatusOK,
+					body:      map[string]any{"spend_id": spend, "round": 1},
+					unchanged: func(t *testing.T) { require.Equal(t, 1, picks(h, spend), "the pick") },
+					changed:   func(t *testing.T) { require.Zero(t, picks(h, spend), "the pick") },
+				}
+			},
+		},
+		{
+			// A raised cost, paid: the tokens, the peer taken and its secret granted.
+			name: "shake-up commit (pay a raised cost)", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				spender, a, b := spending(t, h)
+				peer, body := takeAPeer(t, h, a)
+				spend := announce(t, h, spender, body)
+				pick(t, h, b, spend, 1)
+				pick(t, h, a, spend, 0)
+				at := func(t *testing.T, owner, left int) {
+					asset, err := h.q.GetAssetByID(ctx, peer)
+					require.NoError(t, err)
+					require.Equal(t, h.tg.Players[owner].ID, asset.OwnerID, "the peer")
+					require.Equal(t, left, tokens(t, h, spender), "the spender's tokens")
+				}
+				return heldRoute{
+					idx: spender, path: path(h, "commit"), okCode: http.StatusOK,
+					body:      map[string]any{"spend_id": spend, "intent": "pay"},
+					unchanged: func(t *testing.T) { at(t, a, 4) },
+					changed:   func(t *testing.T) { at(t, spender, 3) },
 				}
 			},
 		},

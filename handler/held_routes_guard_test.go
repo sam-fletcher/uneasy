@@ -135,6 +135,10 @@ var heldSiteCovered = map[string][]string{
 	"plan_propose_decree_routes.go:pdDeclineCouncilHandler":      {"propose_decree decline-council"},
 	"prologue_closing.go:ClosingReady":                           {"prologue closing-ready (the last)"},
 	"turn.go:RefreshAssets":                                      {"turn refresh-assets"},
+	"shake_up_pay_abandon.go:ShakeUpAnnounce":                    {"shake-up spend (announce)"},
+	"shake_up_rounds.go:ShakeUpPick":                             {"shake-up pick (the last in the round)"},
+	"shake_up_rounds.go:ShakeUpWithdraw":                         {"shake-up withdraw"},
+	"shake_up_pay_abandon.go:ShakeUpCommit":                      {"shake-up commit (pay a raised cost)"},
 }
 
 // heldSiteExempt are sites that need no case, each with the reason. Never a route that
@@ -175,12 +179,8 @@ var heldSiteExempt = map[string]string{
 // heldSiteExempt with the reason it needs none, and never heldPredatesGuard, which would be
 // false of it. Deleting a line here when its case lands is the only edit it takes.
 var heldSiteNotYetCovered = map[string]string{
-	"shake_up_pay_abandon.go:ShakeUpAnnounce": heldPredatesGuard,
-	"shake_up_pay_abandon.go:ShakeUpCommit":   heldPredatesGuard,
-	"shake_up_rounds.go:ShakeUpPick":          heldPredatesGuard,
-	"shake_up_rounds.go:ShakeUpWithdraw":      heldPredatesGuard,
-	"tables.go:CreateTable":                   heldPredatesGuard,
-	"tables.go:JoinTable":                     heldPredatesGuard,
+	"tables.go:CreateTable": heldPredatesGuard,
+	"tables.go:JoinTable":   heldPredatesGuard,
 }
 
 // heldPredatesGuard is the reason shared by the sites older than this guard.
