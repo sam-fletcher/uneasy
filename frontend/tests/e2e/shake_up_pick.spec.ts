@@ -166,6 +166,7 @@ for (const into of ['the pay step', 'the next round'] as const) {
 		const t = await reacting(browser, names, async (p) => (reads = await holdReads(p, SNAPSHOT)));
 		// Another round opens when both sides spend: a raise already in, then my counteract.
 		if (into === 'the next round') {
+			await expect(stepHeading(t.page)).toContainText('also');
 			await t.pick(t.others[0], 1);
 			await expect(stepHeading(t.page)).not.toContainText('also');
 		}
@@ -213,6 +214,7 @@ test('a last pick whose read fails stays shut until a read lands, then opens the
 // The other reactor takes their pick back and I pick before the page has read it: it still lists them as picked.
 test('a pick made on an out-of-date list, its reads failing, keeps the heading', async ({ browser }) => {
 	const t = await reacting(browser, ['alice', 'bob', 'carol'], (p) => failableReads(p, SNAPSHOT));
+	await expect(stepHeading(t.page)).toContainText('also');
 	await t.pick(t.others[0], 0);
 	await expect(stepHeading(t.page)).not.toContainText('also');
 	await failNext(t.page, 50);
