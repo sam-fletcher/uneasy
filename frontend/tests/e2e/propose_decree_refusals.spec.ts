@@ -90,8 +90,9 @@ test('a refusal rereads the plan: a page that missed the move goes to the step i
 
 	// bob's turn now: her form is gone, and the refusal's line went with the step it was about. (The page holds
 	// a read of the plans for the row state it never hears, up to lib/handOff's 3s.)
-	await expect(submit).toHaveCount(0, { timeout: 10_000 });
-	await expect(words).toHaveCount(0);
+	// The form first: the button reads "…" while its request is out, so its name is gone at once.
+	await expect(words).toHaveCount(0, { timeout: 10_000 });
+	await expect(submit).toHaveCount(0);
 	await expect(carol.getByText(NOT_YET)).toHaveCount(0);
 });
 
