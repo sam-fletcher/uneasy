@@ -158,3 +158,33 @@ test('the server does not hold the device: lost, and the row stays where it was'
 	await expect(row(page)).toContainText('This device works.');
 	await expect(section(page).getByRole('button', { name: 'Turn both on' })).toBeVisible();
 });
+
+test('"Try again" on a browser that stops answering: the buttons come back', async ({ page }) => {
+	await devLogin(page.context().request);
+	await fakePush(page, 'on');
+	await page.route('**/api/push-subscriptions/test', (route) => route.fulfill({ json: { result: 'unknown_device' } }));
+	await page.clock.install();
+	await page.goto('/profile');
+	await opener(page).click();
+	await tap(page, 'Send a test');
+	await expect(row(page)).toContainText("It hasn't got here.");
+
+	await page.evaluate(() => {
+		const silent = () => {
+			document.body.dataset.asked = '';
+			return new Promise<never>(() => {});
+		};
+		PushManager.prototype.getSubscription = silent;
+		PushManager.prototype.subscribe = silent;
+	});
+	await tap(page, 'Try again');
+	await expect(page.locator('body')).toHaveAttribute('data-asked');
+	// 20 seconds, and "Try again" gives up. Then the section is read again, which is silent too.
+	await page.clock.fastForward(20_000);
+	const turnOff = section(page).getByRole('button', { name: 'Turn off both on this device' });
+	await expect(turnOff).toBeDisabled();
+	await page.clock.fastForward(4_000);
+
+	await expect(turnOff).toBeEnabled();
+	await expect(row(page)).toContainText("Couldn't set it up. Try again in a moment.");
+});
