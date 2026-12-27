@@ -499,6 +499,26 @@ describe('the send key', () => {
 			expect(field.sendKey()).toBe(key);
 		});
 
+		it('keeps with the key that the server may have these words, through a reload', () => {
+			const { field } = movable('game:chat');
+			field.restoreSent('ha', 'the-id', true);
+			expect(field.sendKey()).toBe('the-id');
+			expect(field.sendMaybeSaved).toBe(true);
+
+			const reloaded = movable('game:chat').field;
+			expect(reloaded.sendKey()).toBe('the-id');
+			expect(reloaded.sendMaybeSaved).toBe(true);
+		});
+
+		it('drops that with the key, once the words change', () => {
+			const { field } = movable('game:chat');
+			field.restoreSent('ha', 'the-id', true);
+			field.value = 'ha ha';
+			expect(field.sendMaybeSaved).toBe(false);
+			field.value = 'ha';
+			expect(field.sendMaybeSaved).toBe(false);
+		});
+
 		it('is gone when the send succeeded', () => {
 			const { field } = movable('game:chat');
 			field.value = 'first';

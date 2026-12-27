@@ -5,6 +5,7 @@ import type { MuteChange } from './tables';
 // type imports are erased — so this does not create a runtime cycle.
 import { clearPageCache } from '#lib/pageCache.js';
 import { clearAllSaved } from '#lib/savedText.svelte.js';
+import { stopChatOutboxes } from '#lib/chatOutbox.js';
 
 /** Told of each read of the account as it is sent, and of a sign-in or -out (lib/pushDevices.ts). */
 export interface AccountReads {
@@ -24,6 +25,8 @@ export function forgetAccountRead(): void {
 
 /** Whoever is signed in has just changed. */
 export function accountChanged(): void {
+	// A queue outlives the table page, and the server takes a post's author from the cookie.
+	stopChatOutboxes();
 	forgetAccountRead();
 	reads?.signedInOrOut();
 }

@@ -69,6 +69,8 @@ function sendKeyStorageKey(textKey: string | null): string | null {
 interface SendKeyEntry {
 	id: string;
 	words: string;
+	/** These words were put back from a send the server may have (chat, `restoreSent`). */
+	maybeSaved?: boolean;
 }
 
 const wordsSig = (words: string): string => `${words.length}:${scopeHash(words)}`;
@@ -78,10 +80,10 @@ function readSendKey(storageKey: string | null): SendKeyEntry | null {
 	try {
 		const raw = store()?.getItem(storageKey) ?? null;
 		if (raw == null) return null;
-		const k = JSON.parse(raw) as { id?: unknown; w?: unknown; t?: unknown };
+		const k = JSON.parse(raw) as { id?: unknown; w?: unknown; t?: unknown; m?: unknown };
 		if (typeof k.id !== 'string' || typeof k.w !== 'string' || typeof k.t !== 'number') return null;
 		if (Date.now() - k.t > SAVED_MAX_AGE_MS) return null;
-		return { id: k.id, words: k.w };
+		return { id: k.id, words: k.w, maybeSaved: k.m === true };
 	} catch {
 		return null;
 	}
@@ -91,7 +93,10 @@ function writeSendKey(storageKey: string | null, entry: SendKeyEntry | null): vo
 	if (storageKey == null) return;
 	try {
 		if (entry == null) store()?.removeItem(storageKey);
-		else store()?.setItem(storageKey, JSON.stringify({ id: entry.id, w: entry.words, t: Date.now() }));
+		else {
+			const stored = { id: entry.id, w: entry.words, t: Date.now(), ...(entry.maybeSaved && { m: true }) };
+			store()?.setItem(storageKey, JSON.stringify(stored));
+		}
 	} catch {
 		// Storage refused: the key lives in memory for as long as the page does.
 	}
@@ -188,6 +193,11 @@ function allSavedKeys(): string[] {
 	}
 }
 
+/** The keys of what is saved under a prefix of `savedKey`'s making. */
+export function savedKeysUnder(prefix: string): string[] {
+	return allSavedKeys().filter((key) => key.startsWith(prefix));
+}
+
 /** Sign-out: all the saved text on this device, whoever's, and the send keys that go with it. */
 export function clearAllSaved(): void {
 	for (const key of allSavedKeys()) writeSaved(key, null);
@@ -279,7 +289,7 @@ export class SavedText {
 	 *  draft that is not saved. An edit made here passes through `value` and drops it, but the words
 	 *  can also change under a holder that never saw it (a draft restored from storage, then
 	 *  rewritten in another tab), so the words are compared on every use. */
-	#sendKey: { key: string | null; id: string; words: string } | null = null;
+	#sendKey: ({ key: string | null } & SendKeyEntry) | null = null;
 
 	/**
 	 * @param key     Read on every access, so a holder that outlives its step moves to the
@@ -310,10 +320,11 @@ export class SavedText {
 	}
 
 	/** Puts back words a failed send took out of the box, with the key that send carried: the
-	 *  page's own change, not an edit, so the draft keeps the key it was sent under. */
-	restoreSent(text: string, id: string): void {
+	 *  page's own change, not an edit, so the draft keeps the key it was sent under. `maybeSaved`
+	 *  keeps with the key that the server may already have them. */
+	restoreSent(text: string, id: string, maybeSaved = false): void {
 		this.#write(text);
-		this.#setSendKey(this.#key(), id, text);
+		this.#setSendKey(this.#key(), id, text, maybeSaved);
 	}
 
 	/**
@@ -329,9 +340,19 @@ export class SavedText {
 		const held = this.#sendKey;
 		if (held && held.key === key && held.words === words) return held.id;
 		const stored = readSendKey(sendKeyStorageKey(key));
-		const id = stored && stored.words === words ? stored.id : newRequestID();
-		this.#setSendKey(key, id, this.value);
+		const found = stored && stored.words === words ? stored : null;
+		const id = found?.id ?? newRequestID();
+		this.#setSendKey(key, id, this.value, found?.maybeSaved);
 		return id;
+	}
+
+	/** Whether the words as they read now were put back from a send the server may have. */
+	get sendMaybeSaved(): boolean {
+		const key = this.#key();
+		const words = wordsSig(this.value);
+		const held = this.#sendKey;
+		const entry = held && held.key === key && held.words === words ? held : readSendKey(sendKeyStorageKey(key));
+		return entry?.words === words && entry.maybeSaved === true;
 	}
 
 	/** The send is over and its words are gone or kept as a new draft: the key goes. */
@@ -339,8 +360,8 @@ export class SavedText {
 		this.#dropSendKey(this.#key());
 	}
 
-	#setSendKey(key: string | null, id: string, words: string): void {
-		const entry = { id, words: wordsSig(words) };
+	#setSendKey(key: string | null, id: string, words: string, maybeSaved = false): void {
+		const entry = { id, words: wordsSig(words), maybeSaved };
 		this.#sendKey = { key, ...entry };
 		writeSendKey(sendKeyStorageKey(key), entry);
 	}
