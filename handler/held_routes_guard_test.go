@@ -27,8 +27,7 @@ import (
 // inTx, or to InTx with a callback handed a *PlanDeps) and requires it to be either
 //
 //   - in heldSiteCovered, naming the held-route case that forces it to roll back, or
-//   - in heldSiteExempt, with the reason it needs no case, or
-//   - in heldSiteNotYetCovered, the sites that predate this guard.
+//   - in heldSiteExempt, with the reason it needs no case.
 //
 // The unit is the function that contains the call (file:function), not the route: a helper
 // like commitStepFive serves two routes, and the case that drives one drives its call.
@@ -143,7 +142,7 @@ var heldSiteCovered = map[string][]string{
 }
 
 // heldSiteExempt are sites that need no case, each with the reason. Never a route that
-// simply has not been given a case: that is heldSiteNotYetCovered.
+// simply has not been given a case.
 var heldSiteExempt = map[string]string{
 	"plan_resolution.go:onResolveLocked": "the kickoff's hook, inside whichever request starts the plan, after " +
 		"the flip has committed and been announced, so a rollback there is not a silent request. " +
@@ -171,20 +170,6 @@ var heldSiteExempt = map[string]string{
 		"TestCloseInOneTransaction_ARollAndTheOutcomeItAppliesAreOneMove forces it to roll back and checks " +
 		"nothing is announced, and TestCloseInOneTransaction_TwoRequestsSettleARollOnce that it commits once",
 }
-
-// heldSiteNotYetCovered are the sites that predate this guard and have no case yet, each with
-// the reason it is still here. Their transactions are still held (InTx cannot be opened any
-// other way), and the static guard in broadcast_after_commit_test.go checks that their
-// closures never reach the outer Manager; what they lack is the table's proof that a forced
-// rollback announces nothing and a commit announces in order.
-//
-// This list never grows. A new transactional route gets a case in the table, or an entry in
-// heldSiteExempt with the reason it needs none, and never heldPredatesGuard, which would be
-// false of it. Deleting a line here when its case lands is the only edit it takes.
-var heldSiteNotYetCovered = map[string]string{}
-
-// heldPredatesGuard is the reason shared by the sites older than this guard.
-const heldPredatesGuard = "older than the guard: docs/work/next/held-route-cases.md"
 
 // heldWrappers are functions that open a held transaction on their callers' behalf, so the
 // call to inTx sits in the wrapper and the routes sit one level up. Without this a new Host
@@ -288,8 +273,7 @@ func TestEveryHeldTransactionIsInTheHeldRouteTable(t *testing.T) {
 	for site, pos := range sites {
 		_, covered := heldSiteCovered[site]
 		_, exempt := heldSiteExempt[site]
-		_, legacy := heldSiteNotYetCovered[site]
-		if !covered && !exempt && !legacy {
+		if !covered && !exempt {
 			missing = append(missing, site+" ("+pos+")")
 		}
 	}
@@ -307,19 +291,12 @@ func TestEveryHeldTransactionIsInTheHeldRouteTable(t *testing.T) {
 	}
 	for s := range heldSiteCovered {
 		check(s, "heldSiteCovered")
-		_, exempt := heldSiteExempt[s]
-		if _, legacy := heldSiteNotYetCovered[s]; exempt || legacy {
-			stale = append(stale, s+" is covered and also listed as exempt or not-yet-covered")
+		if _, exempt := heldSiteExempt[s]; exempt {
+			stale = append(stale, s+" is covered and also listed as exempt")
 		}
 	}
 	for s := range heldSiteExempt {
 		check(s, "heldSiteExempt")
-		if _, legacy := heldSiteNotYetCovered[s]; legacy {
-			stale = append(stale, s+" is exempt and also listed as not-yet-covered")
-		}
-	}
-	for s := range heldSiteNotYetCovered {
-		check(s, "heldSiteNotYetCovered")
 	}
 	sort.Strings(stale)
 	assert.Empty(t, stale, "these entries name no held transaction in the package any more (the function moved, "+
@@ -327,9 +304,7 @@ func TestEveryHeldTransactionIsInTheHeldRouteTable(t *testing.T) {
 }
 
 func TestHeldRouteSites_EveryListedSiteSaysWhy(t *testing.T) {
-	for _, list := range []map[string]string{heldSiteExempt, heldSiteNotYetCovered} {
-		for site, reason := range list {
-			assert.NotEmptyf(t, strings.TrimSpace(reason), "%s is listed with no reason", site)
-		}
+	for site, reason := range heldSiteExempt {
+		assert.NotEmptyf(t, strings.TrimSpace(reason), "%s is listed with no reason", site)
 	}
 }
