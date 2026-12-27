@@ -35,11 +35,11 @@ comment at its top.
 **Not built yet, and waiting on the owner:** the roll's reveal (the dice, the
 Make or Mar) gets a design board of its own
 ([question](../work/questions/motion-roll-reveal.md)); so do your own screen
-turning into a watcher's copy
-([question](../work/questions/motion-own-claim-to-copy.md)), and the red badge,
-the blue dot, a step folding shut and an arriving chat message
-([question](../work/questions/motion-marks-folds-chat.md)). Each arrives in one
-frame today. Don't animate one before its question is answered.
+turning into a watcher's copy and a finished step folding shut
+([question](../work/questions/motion-own-claim-to-copy.md)). Each arrives in one
+frame today. Don't animate one before its question is answered. The red badge, the
+blue dot and an arriving chat message don't move: they are other people's
+changes (the coordinator's reading of the owner's 2026-12-27 rule).
 
 **No playing cards.** Suits and card faces were retired from the game UI on
 2026-08-04 (`adr/PROLOGUE_UX_ROUND2_PLAN.md`, decision 1 + the Session 3
