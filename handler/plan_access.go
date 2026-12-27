@@ -189,8 +189,9 @@ func resolutionActorErr(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan,
 	return nil
 }
 
-// marChoiceTargetRole returns true if the caller is a non-preparer who the plan
-// text hands a make-choice on a *mar* outcome — independent of any demand. The
+// isMarTarget reports whether player is the non-preparer the plan text hands the
+// make-choice of a *mar* to — independent of any demand. It says nothing of the
+// roll: its one caller, makeChoiceAuthorized, has read that it was a mar. The
 // mar of these plans is target-driven by design, so the target/victim drives it
 // (not the preparer, and not a perform_steps winner):
 //
@@ -200,7 +201,7 @@ func resolutionActorErr(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan,
 //
 // A failed read is an error, never "not the target": that answer lets the preparer
 // choose a mar that is the target's to choose.
-func marChoiceTargetRole(
+func isMarTarget(
 	ctx context.Context,
 	q *dbgen.Queries,
 	plan *dbgen.Plan,
@@ -225,15 +226,12 @@ func marChoiceTargetRole(
 	default:
 		return false, nil
 	}
-	if !isTarget {
-		return false, nil
-	}
-	return planRollIsMar(ctx, q, plan)
+	return isTarget, nil
 }
 
 // planMarIsTargetDriven reports whether the plan's *mar* outcome is resolved by
 // the target/victim rather than the preparer — the plans whose mar is handed to
-// a non-preparer in marChoiceTargetRole. Neither the preparer (whose plan just
+// a non-preparer in isMarTarget. Neither the preparer (whose plan just
 // failed) nor a Make Demands perform_steps winner (who stands in for the
 // PREPARER one-to-one, never a third party) reaches that mar; makeChoiceAuthorized
 // uses this to fence both out while still letting them drive the make.
@@ -252,7 +250,7 @@ func planMarIsTargetDriven(plan *dbgen.Plan) bool {
 // this lets act, so the two must agree:
 //
 //   - On a plan whose mar is target-driven, once the roll has marred, ONLY the
-//     target role (marChoiceTargetRole) may choose. The preparer is refused along
+//     target (isMarTarget) may choose. The preparer is refused along
 //     with any perform_steps winner: the bar names the target, and a preparer who
 //     could still pick the option for them was the one player it did not name.
 //   - Everywhere else the plan's resolution actor drives it — normally the
@@ -270,7 +268,7 @@ func makeChoiceAuthorized(
 			return false, err
 		}
 		if isMar {
-			return marChoiceTargetRole(ctx, q, plan, player)
+			return isMarTarget(ctx, q, plan, player)
 		}
 	}
 	return actsForPreparer(ctx, q, plan, player.ID)

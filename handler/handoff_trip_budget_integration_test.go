@@ -234,7 +234,7 @@ func TestHandOffTrips_TurnEndStartingTheNextPlan(t *testing.T) {
 // The last choice of a marred Exchange Courtiers closes the plan in its own
 // transaction, which reads the row state for the closing post's "Next: …"; the
 // row state the table draws from is read again after the commit.
-const planCloseTripBudget = 30
+const planCloseTripBudget = 28
 
 func TestHandOffTrips_PlanClosingOnItsLastChoice(t *testing.T) {
 	h, trips := tracedLifecycle(t, 5)
