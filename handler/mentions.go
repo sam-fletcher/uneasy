@@ -29,7 +29,10 @@ import (
 var mentionTokenRE = regexp.MustCompile(`<@([pa]):(\d+)>`)
 
 // errUnknownMention is the 400 for a token naming nothing in this game.
-const errUnknownMention = "unknown mention"
+const errUnknownMention = "Something you named with @ isn't at this table."
+
+// errTooManyMentions is the 400 for a message over maxMentionTokens.
+const errTooManyMentions = "That message names too many people with @."
 
 // maxMentionTokens bounds the distinct tokens one message may carry. Each costs
 // a lookup, and 5,000 characters could hold close to a thousand.
@@ -42,7 +45,7 @@ type mentionToken struct {
 
 // parseMentionTokens returns the distinct tokens in body, in order of first
 // appearance. ok is false when a token's id overflows int64 (it cannot name
-// anything, so it is an unknown mention).
+// anything, so it is refused as errUnknownMention).
 func parseMentionTokens(body string) (tokens []mentionToken, ok bool) {
 	for _, m := range mentionTokenRE.FindAllStringSubmatch(body, -1) {
 		id, err := strconv.ParseInt(m[2], 10, 64)
@@ -82,7 +85,7 @@ func resolveMentions(
 		return nil, http.StatusBadRequest, errUnknownMention, nil
 	}
 	if len(tokens) > maxMentionTokens {
-		return nil, http.StatusBadRequest, "too many mentions", nil
+		return nil, http.StatusBadRequest, errTooManyMentions, nil
 	}
 	recipients = []int64{}
 	add := func(id int64) {
@@ -135,9 +138,9 @@ func parseVoice(voice string, asPeer bool) (*string, string) {
 	case voice == "":
 		return nil, ""
 	case !asPeer:
-		return nil, "voice is only for a post spoken as a peer"
+		return nil, "Only a message spoken as a character has a voice."
 	case voice != "says" && voice != "does":
-		return nil, `voice must be "says" or "does"`
+		return nil, `A voice is "says" or "does".`
 	}
 	return &voice, ""
 }

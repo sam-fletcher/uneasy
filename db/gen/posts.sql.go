@@ -557,22 +557,33 @@ func (q *Queries) GamePostExistsAfter(ctx context.Context, arg GamePostExistsAft
 	return exists, err
 }
 
-const gamePostExistsBefore = `-- name: GamePostExistsBefore :one
-SELECT EXISTS (
-  SELECT 1 FROM scene_posts WHERE game_id = $1 AND id < $2
-) AS exists
+const gamePostWindowBounds = `-- name: GamePostWindowBounds :one
+SELECT
+  EXISTS (
+    SELECT 1 FROM scene_posts b WHERE b.game_id = $1::BIGINT AND b.id < $2::BIGINT
+  ) AS has_before,
+  EXISTS (
+    SELECT 1 FROM scene_posts a WHERE a.game_id = $1::BIGINT AND a.id > $3::BIGINT
+  ) AS has_after
 `
 
-type GamePostExistsBeforeParams struct {
-	GameID int64 `db:"game_id" json:"game_id"`
-	ID     int64 `db:"id" json:"id"`
+type GamePostWindowBoundsParams struct {
+	GameID  int64 `db:"game_id" json:"game_id"`
+	FirstID int64 `db:"first_id" json:"first_id"`
+	LastID  int64 `db:"last_id" json:"last_id"`
 }
 
-func (q *Queries) GamePostExistsBefore(ctx context.Context, arg GamePostExistsBeforeParams) (bool, error) {
-	row := q.db.QueryRow(ctx, gamePostExistsBefore, arg.GameID, arg.ID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+type GamePostWindowBoundsRow struct {
+	HasBefore bool `db:"has_before" json:"has_before"`
+	HasAfter  bool `db:"has_after" json:"has_after"`
+}
+
+// Whether the game has posts older than a window's first and newer than its last, in one trip.
+func (q *Queries) GamePostWindowBounds(ctx context.Context, arg GamePostWindowBoundsParams) (GamePostWindowBoundsRow, error) {
+	row := q.db.QueryRow(ctx, gamePostWindowBounds, arg.GameID, arg.FirstID, arg.LastID)
+	var i GamePostWindowBoundsRow
+	err := row.Scan(&i.HasBefore, &i.HasAfter)
+	return i, err
 }
 
 const getScenePostByID = `-- name: GetScenePostByID :one

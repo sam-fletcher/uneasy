@@ -42,16 +42,24 @@ export function listGamePosts(
 export function createPlayerPost(
 	gameID: string | number,
 	body: string,
-	opts?: { speakingAsAssetID?: number | null; voice?: 'says' | 'does' | null; key?: string },
+	opts?: {
+		speakingAsAssetID?: number | null;
+		voice?: 'says' | 'does' | null;
+		key?: string;
+		/** Whose message this is: the server refuses one the signed-in seat didn't write. */
+		playerID?: number | null;
+		signal?: AbortSignal;
+	},
 ): Promise<{ post: ChatPost }> {
 	const payload: Record<string, unknown> = { body };
+	if (opts?.playerID) payload.player_id = opts.playerID;
 	if (opts?.speakingAsAssetID) {
 		payload.speaking_as_asset_id = opts.speakingAsAssetID;
 		// A voice goes only with a peer: the server refuses one on table-talk.
 		if (opts.voice) payload.voice = opts.voice;
 	}
 	// `key` is the draft's send key: a repeat of a post that landed is answered with it, not posted again.
-	return apiFetch(`/tables/${gameID}/posts`, keyedPost(payload, opts?.key));
+	return apiFetch(`/tables/${gameID}/posts`, { ...keyedPost(payload, opts?.key), signal: opts?.signal });
 }
 
 /**

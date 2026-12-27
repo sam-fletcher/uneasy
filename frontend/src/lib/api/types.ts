@@ -422,6 +422,9 @@ export interface ChatPost {
 	 *  array on a live post. A body carries `<@p:ID>` (a player) and `<@a:ID>` (a
 	 *  peer) tokens; see #lib/chatMentions. */
 	mentioned_player_ids?: number[];
+	/** The request id a player's post was sent with: on the live message and the POST's answer, and
+	 *  in a list on the reader's own posts only (#lib/chatOutbox). */
+	request_id?: string;
 }
 
 /**

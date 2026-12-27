@@ -153,7 +153,7 @@ func TestChatMentions_UnknownIdsAreRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			code, out := ps.say(0, map[string]any{"body": body})
 			require.Equal(t, http.StatusBadRequest, code)
-			assert.Equal(t, "unknown mention", out["error"])
+			assert.Equal(t, errUnknownMention, out["error"])
 		})
 	}
 	var n int
@@ -167,7 +167,7 @@ func TestChatMentions_UnknownIdsAreRefused(t *testing.T) {
 	}
 	code, out := ps.say(0, map[string]any{"body": many.String()})
 	assert.Equal(t, http.StatusBadRequest, code)
-	assert.Equal(t, "too many mentions", out["error"])
+	assert.Equal(t, errTooManyMentions, out["error"])
 }
 
 // The peer a ping reaches is exactly who validateSpeakingAs lets speak for it.
@@ -426,7 +426,7 @@ func TestChatEdit_MentionsAreRecomputed(t *testing.T) {
 
 	code, out = ps.edit(0, id, map[string]any{"body": "bad " + tokP(987654321)})
 	assert.Equal(t, http.StatusBadRequest, code)
-	assert.Equal(t, "unknown mention", out["error"])
+	assert.Equal(t, errUnknownMention, out["error"])
 }
 
 // A peer token resolves against the scene the post was written in, so fixing a

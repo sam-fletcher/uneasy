@@ -1072,7 +1072,12 @@
 			composer?.resetMentions();
 			// The client always sends a voice with a peer post; the server accepts a
 			// peer post without one only so the deploy can't break peer speech.
-			({ post: answered } = await createPlayerPost(gameID, wire, { speakingAsAssetID, voice: sentVoice, key }));
+			({ post: answered } = await createPlayerPost(gameID, wire, {
+				speakingAsAssetID,
+				voice: sentVoice,
+				key,
+				playerID: currentPlayerID,
+			}));
 			newBody.forgetSendKey();
 			// A repeat of a send whose message has since been deleted (from another
 			// tab, say): nothing was posted, so the words go back, with a new key.

@@ -210,10 +210,15 @@ WHERE game_id = $1
 ORDER BY id DESC
 LIMIT $2;
 
--- name: GamePostExistsBefore :one
-SELECT EXISTS (
-  SELECT 1 FROM scene_posts WHERE game_id = $1 AND id < $2
-) AS exists;
+-- name: GamePostWindowBounds :one
+-- Whether the game has posts older than a window's first and newer than its last, in one trip.
+SELECT
+  EXISTS (
+    SELECT 1 FROM scene_posts b WHERE b.game_id = sqlc.arg(game_id)::BIGINT AND b.id < sqlc.arg(first_id)::BIGINT
+  ) AS has_before,
+  EXISTS (
+    SELECT 1 FROM scene_posts a WHERE a.game_id = sqlc.arg(game_id)::BIGINT AND a.id > sqlc.arg(last_id)::BIGINT
+  ) AS has_after;
 
 -- name: GamePostExistsAfter :one
 SELECT EXISTS (

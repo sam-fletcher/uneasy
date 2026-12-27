@@ -33,5 +33,9 @@ Ruled by the owner on 2026-12-27 (yes to all seven questions) on [the board's ca
 
 - A phone can keep a page in memory for days without a reload, so a visit also ends when the page has been hidden for more than an hour, the hour that "used the table" already means for reminders ([Notifications](notifications.md)).
 - Messages left from an earlier visit are not grouped under one "3 messages not sent." line. Each has its own row and button, since each waits for its own tap.
+- Only the game's own refusal proves a message wasn't saved. **Every server error is uncertain, the game's own included** (the ruled bullet above names errors from outside the game), since it can save a message and lose the confirmation. A refusal that came without the game's words, such as a proxy's "too many requests", is uncertain too. To keep "Not sent." true where it can be, the app makes no try while the phone says it is offline.
+- A refusal settles the doubt about earlier tries: the game looks for the message's id before anything else about the board, so had one been saved it would have answered with it. The line then reads "Not sent.", and Edit doesn't ask first. A refusal for being signed out or having no seat comes before that look, so it settles nothing.
+- A message put back in the box unchanged is still the same message: if it may have been saved, it stays so, even if the next send makes no try.
+- A message is sent under the seat that wrote it: the page says which seat, and the server refuses it if someone else has since signed in on that browser. A tab left open from before this says none, and is taken as before.
 
 **Other apps, checked 2026-12-27.** WhatsApp's help describes a clock on a message not yet sent. Apple's describes a red mark, "Not Delivered" and Try Again. Discord was seen only through search summaries of user posts: a failed message turns red, which a colour-blind user missed, and sending again can post twice. None was tried by hand.

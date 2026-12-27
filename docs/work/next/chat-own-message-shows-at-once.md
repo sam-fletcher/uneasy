@@ -7,6 +7,15 @@ The owner wants this; it is valuable but not a priority (2026-12-15). **What to 
 [Your own chat message, from the tap](../../decisions/your-own-chat-message.md) (owner, 2026-12-27). Read it first.
 It names the boards (`OM1-…`); the canvas is private, so what they show is described here.
 
+**Built so far: everything behind the screens.** The server sends each post's request id back (`request_id`), refuses
+a message from another seat, and words a message's refusals as sentences. The queue, with what each failure proves, the
+visit rule and storage, is `lib/chatOutbox.ts`; nothing draws it yet. **What is left is the screens:** `ChatPanel`
+queues into it (`chatOutboxFor`), the feed draws `messages` beside the list, and the trap and "Done when" lists
+below apply to that. It takes the id and `maybeSaved` from the box (`sendKey()`, `sendMaybeSaved`), and Put back gives
+both back (`restoreSent`), so unchanged words keep their id and an uncertain one stays uncertain. A stuck message's
+`reason` is the server's words when its login or seat stopped it: show them after "Not sent.", or after "This may
+not have been sent." when an earlier try went unanswered.
+
 **Today.** Tapping Send empties the box and dims the Send icon. The message is then nowhere on screen until the
 server has saved it and its live message or its answer reaches the page, about 0.7 s on the live site (ADR-010). A second message can't be sent meanwhile:
 `send()` in `ChatPanel.svelte` returns while `sending` is true. A failure puts the words back in the box, or, if the
@@ -24,8 +33,7 @@ box holds new words, repeats them in the error line above it.
   been sent." A group reads this way ("so these may not have been sent") if any message in it is uncertain, even if the
   others were never tried.
 - **Refused** (`OM1-43`): the same row with the reason, "Not sent. The scene has ended, so Lady Ysolde can't speak.",
-  and "Edit" as the button. The server's own words are lower-case fragments ("you can only speak as a character
-  during a scene"), so they need a pass.
+  and "Edit" as the button. The server's words are sentences, to follow "Not sent.".
 - **The sheet** (`OM1-33`): the message sheet, titled "Your message · not sent", with the rows Send again, Put back in
   the message box, Copy text, Delete. When it is uncertain, Delete asks first (`OM1-42`): "Delete this message? It may
   already have reached the table. If it did, it will show in the chat, and you can delete it there." So does Put back
@@ -61,14 +69,16 @@ plain `lib/*.ts` module that takes the taps, answers and live messages, so its r
   player and a `game:` scope, so sign-out and the 14-day limit reach it.
 - **A request can hang.** `apiFetch` has no time limit, so on a dead connection one try can outlast the 20 seconds. Each
   try needs its own limit. Giving up on one is safe, because the next carries the same key.
-- **What each failure proves.** "Not sent." only when every try was answered by our own handler, or none was made.
-  - *A 5xx counts as no answer,* unless it carries our handler's JSON `{error}`: a proxy's 502 during a deploy, or a
-    panic after the commit, can follow a message that was saved.
+- **What each failure proves.** "Not sent." only when every try was refused by our own handler (a 4xx with its
+  JSON `{error}`), or none was made.
+  - *Every 5xx counts as no answer,* our handler's own included: a proxy's 502 during a deploy, a panic, or a commit
+    whose result was lost can all follow a message that was saved.
   - *A 401 stops the queue* and keeps every message, with Send again. It is no refusal: the next message would only meet
     the same answer.
-  - *After an unanswered try, a 401 or 403 leaves it uncertain.* `CreatePlayerPost` checks the login and membership
-    before it looks at the request id, so neither says anything about the first try.
-  - *Any other 4xx is a refusal,* and isn't tried again.
+  - *After an unanswered try, a 401 or `not_member` leaves it uncertain.* `CreatePlayerPost` checks the login and
+    membership before it looks at the request id, so neither says anything about the first try.
+  - *Any other 4xx with our `{error}` is a refusal,* and isn't tried again. It settles the doubt too: had an earlier
+    try been saved, the server would have answered with it. One without `{error}` (a proxy's 429) counts as no answer.
 - **The answer can be a deleted post** (sent, then deleted from another tab). Today `send()` puts the words back in the box
   and the feed draws the "deleted a message" line. The unsent copy must give way to that line, not stay beside it.
 - **What the server decides.** The scene, the mentions and the time are stamped there. Draw the copy in the running
