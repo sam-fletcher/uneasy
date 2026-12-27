@@ -561,6 +561,17 @@ export function breaksAvailable(asset: Asset): number {
 	return (asset.marginalia ?? []).filter((m) => !m.is_torn).length;
 }
 
+/** Whether a picked tear is still on offer: the note still untorn on one of these assets, or (0, a blank
+ *  asset) the asset still blank. A tear whose answer was lost leaves the pick pointing at something gone. */
+export function tearOffered(items: Asset[], assetID: number | null, marginaliaID: number | null): boolean {
+	if (marginaliaID == null) return false;
+	return items.some(
+		(a) =>
+			a.id === assetID &&
+			(marginaliaID === 0 ? isBlankAsset(a) : (a.marginalia ?? []).some((m) => m.id === marginaliaID && !m.is_torn)),
+	);
+}
+
 /**
  * How many of their own resources a Seek Answers preparer must flaw on a mar: the
  * shortfall (difficulty minus result, never negative), capped by how many of their

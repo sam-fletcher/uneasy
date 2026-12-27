@@ -10,6 +10,7 @@
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { writeCounterRumor, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import type { PlanContext } from '../types';
 	import type { RumorScene } from './shared';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
@@ -48,6 +49,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not write the counter-rumor.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			counterBusy = false;
 		}

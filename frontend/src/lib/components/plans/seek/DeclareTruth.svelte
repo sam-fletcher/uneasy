@@ -4,12 +4,14 @@
 -->
 <script lang="ts">
 	import { declareTruth, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
 	import { LAST_STEP_TEXT as lastText, type SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import { sentUnlessEdited } from '#lib/plans/unansweredMove.svelte.js';
 
 	let {
 		ctx,
@@ -37,11 +39,16 @@
 		error = '';
 		try {
 			const sent = drafts.texts.truth.sending();
-			await declareTruth(p.id, drafts.dtText.trim());
+			const text = drafts.dtText.trim();
+			drafts.owed.truth.sent(scene.done.truth, text, sentUnlessEdited(drafts.texts.truth));
+			await declareTruth(p.id, text);
+			drafts.owed.truth.answered();
 			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not declare truth.';
+			drafts.owed.truth.failed(e);
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			dtBusy = false;
 		}

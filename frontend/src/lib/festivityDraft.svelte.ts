@@ -22,6 +22,7 @@
 // successful send clears it.
 
 import { SavedText, savedKey, sendingAll, type SavedTextOwner } from './savedText.svelte.js';
+import { sentUnlessEdited, UnansweredMove } from './plans/unansweredMove.svelte.js';
 
 class HostMakeDraft {
 	planId = $state(-1);
@@ -64,11 +65,16 @@ class HostMakeDraft {
 		this.#duelPlace.value = text;
 	}
 
+	/** The make sent and not answered, if any. Kept here with the draft, since the card can be gone by the
+	 *  time the count of makes taken moves (#lib/plans/unansweredMove). */
+	readonly unanswered = new UnansweredMove();
+
 	/** Start (or keep) the draft for this plan. The same plan keeps what was picked. */
 	begin(planId: number, owner: SavedTextOwner | null): void {
 		this.#owner = owner;
 		if (this.planId === planId) return;
 		this.planId = planId;
+		this.unanswered.reset();
 		for (const d of this.#texts()) d.reset();
 		this.#clearPicks();
 	}
@@ -80,6 +86,25 @@ class HostMakeDraft {
 		return () => {
 			sent();
 			if (this.planId === planId) this.#clearPicks();
+		};
+	}
+
+	/** `sending`, for a make whose answer may be lost: what it returns drops only what still reads as sent,
+	 *  and the picks only if no words changed either. A pick gone null counts as unchanged, since the card
+	 *  drops one that is no longer on offer. */
+	sendingUnlessEdited(): () => void {
+		const { planId, picked, assetID, duelTargetID } = this;
+		const texts = this.#texts().map(sentUnlessEdited);
+		return () => {
+			if (this.planId !== planId) return;
+			// Every one of them: `every` on the calls themselves would stop at the first edited field.
+			const dropped = texts.map((drop) => drop());
+			const asSent = (now: number | null, then: number | null) => now === then || now == null;
+			const picksStand =
+				this.picked === picked && asSent(this.assetID, assetID) && asSent(this.duelTargetID, duelTargetID);
+			if (dropped.every(Boolean) && picksStand) {
+				this.#clearPicks();
+			}
 		};
 	}
 

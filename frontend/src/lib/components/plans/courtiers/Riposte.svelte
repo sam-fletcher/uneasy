@@ -8,6 +8,7 @@
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { ecRiposteBreak, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
@@ -42,6 +43,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not break peer.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			riposteBusy = false;
 		}

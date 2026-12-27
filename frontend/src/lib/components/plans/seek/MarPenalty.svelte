@@ -6,10 +6,12 @@
 -->
 <script lang="ts">
 	import { breakResource, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import { destructionWarning } from '#lib/assetRisk.js';
+	import { tearOffered } from '../shared';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import type { PlanContext } from '../types';
 	import { forfeitStep, LAST_STEP_TEXT as lastText, type SeekScene } from './shared';
@@ -36,22 +38,33 @@
 
 	const canSubflow = $derived(scene.amChoiceActor);
 	let maBusy = $state(false);
+	// A pick no longer on offer is not a pick.
+	const picked = $derived(tearOffered(scene.penaltyResources, drafts.maAssetID, drafts.maMargID));
 	// Destruction warning for the currently-selected break target.
-	const maWarn = $derived(destructionWarning(assets.find((a) => a.id === drafts.maAssetID)));
+	const maWarn = $derived(picked ? destructionWarning(assets.find((a) => a.id === drafts.maAssetID)) : null);
 
 	// Penalty self-flaw: like breaking a make-list resource but progress is tracked by the
 	// server (mar_self_flaws_applied), so we just refetch after each break.
 	async function submitPenaltyFlaw(p: Plan) {
-		if (maBusy || drafts.maAssetID == null || drafts.maMargID == null) return;
+		if (maBusy || !picked || drafts.maAssetID == null || drafts.maMargID == null) return;
 		maBusy = true;
 		error = '';
 		try {
-			await breakResource(p.id, drafts.maAssetID, drafts.maMargID);
+			const [assetID, margID] = [drafts.maAssetID, drafts.maMargID];
+			drafts.owed.penalty.sent(scene.done.penalty, [assetID, margID], () => {
+				if (drafts.maAssetID !== assetID || drafts.maMargID !== margID) return;
+				drafts.maAssetID = null;
+				drafts.maMargID = null;
+			});
+			await breakResource(p.id, assetID, margID);
+			drafts.owed.penalty.answered();
 			drafts.maAssetID = null;
 			drafts.maMargID = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not flaw the resource.';
+			drafts.owed.penalty.failed(e);
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			maBusy = false;
 		}
@@ -79,8 +92,8 @@
 		{players}
 		emptyMessage={noResources}
 		marginaliaMode
-		selectedMarginaliaID={drafts.maMargID}
-		selectedAssetID={drafts.maAssetID}
+		selectedMarginaliaID={picked ? drafts.maMargID : null}
+		selectedAssetID={picked ? drafts.maAssetID : null}
 		onSelectMarginalia={(mID, parent) => {
 			drafts.maMargID = mID;
 			drafts.maAssetID = parent?.id ?? null;
@@ -100,11 +113,7 @@
 			</button>
 			<EndsNote show={scene.totalOwed === scene.marRemaining} text={lastText} />
 		{:else}
-			<button
-				class="action-btn primary"
-				onclick={() => submitPenaltyFlaw(plan)}
-				disabled={maBusy || drafts.maAssetID == null || drafts.maMargID == null}
-			>
+			<button class="action-btn primary" onclick={() => submitPenaltyFlaw(plan)} disabled={maBusy || !picked}>
 				{#if maBusy}…{:else}Break <PlayerName {players} id={plan.preparer_id} reader possessive /> resource{/if}
 			</button>
 			<EndsNote show={scene.totalOwed === 1} text={lastText} />

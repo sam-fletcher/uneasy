@@ -24,6 +24,10 @@
 	import EndsNote from './shared/EndsNote.svelte';
 	import './planPanel.css';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
+	import { untrack } from 'svelte';
+	import { hostMakeDraft } from '#lib/festivityDraft.svelte.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
+	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 	import { endFestivity } from '#lib/api/index.js';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
@@ -209,6 +213,15 @@
 		activeRoll && myRollID != null && activeRoll.id === myRollID ? (rollOutcome ?? null) : null,
 	);
 
+	// A make whose answer was lost: the count of makes taken is how the page learns the server has it.
+	$effect(() => {
+		const planID = plan?.id;
+		const taken = fest.hostMakesTaken.length;
+		untrack(() => {
+			if (planID === hostMakeDraft.planId) hostMakeDraft.unanswered.seen(taken);
+		});
+	});
+
 	// ── Live refresh ─────────────────────────────────────────────────────────
 	function onFestEvent(e: Event) {
 		const d = (e as CustomEvent<{ plan_id: number }>).detail;
@@ -230,18 +243,20 @@
 
 	// ── End the event (host) ─────────────────────────────────────────────────
 	let endBusy = $state(false);
-	let endError = $state('');
+	// Dropped once the button is (#lib/plans/stepLine).
+	const endLine = new StepLine(() => `${plan?.id}:${showEnd}`);
 	async function onEndEvent() {
 		// A copy's controls are the drawn-as player's, not the viewer's: copyGuard blocks them, and this is the
 		// panel's own guard behind it (copyGuard.ts header). End is the first commit button in a copy.
 		if (!plan || endBusy || ctx.copy) return;
 		endBusy = true;
-		endError = '';
+		endLine.text = '';
 		try {
 			await endFestivity(plan.id);
 			onPlansChanged();
 		} catch (e) {
-			endError = e instanceof Error ? e.message : 'Could not end the event.';
+			endLine.text = e instanceof Error ? e.message : 'Could not end the event.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			endBusy = false;
 		}
@@ -288,7 +303,7 @@
 	<!-- The step's main button, drawn only once the server would accept it (a step of the host's, not an optional
 	     move: 2026-12-03 amendment): a primary button, then its note. -->
 	<div class="plan-form">
-		{#if endError}<ErrorText message={endError} variant="panel" />{/if}
+		{#if endLine.text}<ErrorText message={endLine.text} variant="panel" />{/if}
 		<button class="action-btn primary" onclick={onEndEvent} disabled={endBusy}>
 			{endBusy ? '…' : 'End the event'}
 		</button>

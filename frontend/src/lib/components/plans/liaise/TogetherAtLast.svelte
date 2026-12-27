@@ -5,6 +5,7 @@
 <script lang="ts">
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { advanceLiaise, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import Buffet from '../shared/Buffet.svelte';
 	import { LIAISE_BUFFET } from '#lib/plans/buffets.js';
@@ -39,6 +40,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not advance phase.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			advanceBusy = false;
 		}

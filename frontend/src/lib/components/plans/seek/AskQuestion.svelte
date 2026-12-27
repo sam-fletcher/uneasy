@@ -8,11 +8,13 @@
 	import Quote from '#lib/components/shared/Quote.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { askQuestion, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import PlayerChips from '../PlayerChips.svelte';
 	import type { PlanContext } from '../types';
 	import type { SeekScene } from './shared';
 	import type { SeekDrafts } from './drafts.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
+	import { sentUnlessEdited } from '#lib/plans/unansweredMove.svelte.js';
 
 	let {
 		ctx,
@@ -49,12 +51,22 @@
 		error = '';
 		try {
 			const sent = drafts.texts.ask.sending();
-			await askQuestion(p.id, aqTargetID, drafts.aqQuestion.trim());
+			const picked = drafts.aqPickedID;
+			const [target, question] = [aqTargetID, drafts.aqQuestion.trim()];
+			const drop = sentUnlessEdited(drafts.texts.ask);
+			drafts.owed.ask.sent(scene.done.ask, [target, question], () => {
+				// An edited question keeps who it is for.
+				if (drop() && drafts.aqPickedID === picked) drafts.aqPickedID = null;
+			});
+			await askQuestion(p.id, target, question);
+			drafts.owed.ask.answered();
 			sent();
 			drafts.aqPickedID = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not ask question.';
+			drafts.owed.ask.failed(e);
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			aqBusy = false;
 		}

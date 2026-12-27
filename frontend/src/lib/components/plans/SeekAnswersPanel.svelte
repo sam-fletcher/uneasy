@@ -22,6 +22,7 @@
   has to outlive a step: the picks and typed text (`SeekDrafts`) and the error line.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import './planPanel.css';
 	import ResolvingCard from './ResolvingCard.svelte';
 	import TargetPlanDemandOverlay from './demand/TargetPlanDemandOverlay.svelte';
@@ -38,7 +39,7 @@
 	import AnswerQuestion from './seek/AnswerQuestion.svelte';
 	import AfterChoices from './seek/AfterChoices.svelte';
 	import { SeekDrafts } from './seek/drafts.svelte';
-	import { BUFFET_TABS, seekScene } from './seek/shared';
+	import { BUFFET_TABS, seekScene, seekStep } from './seek/shared';
 	import { scopeHash, useSavedPlanText } from '#lib/savedText.svelte.js';
 	import { parseResolutionData } from './shared';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
@@ -52,9 +53,9 @@
 	const rollOutcome = $derived(ctx.rollOutcome);
 
 	const scene = $derived(plan && mode !== 'prep' ? seekScene(ctx, plan, (id) => secretCounts?.known(id) ?? 0) : null);
-	// The error line ResolvingCard draws. The cast form's is filed apart from the later steps', so it goes
-	// with the form, however late the answer (#lib/plans/stepLine).
-	const line = new StepLine(() => `${plan?.id}:${scene?.preRollDone === false ? 'cast' : 'later'}`);
+	// The error line ResolvingCard draws, filed under the step that sent it, so it is not drawn over the
+	// next, however late the answer (#lib/plans/stepLine).
+	const line = new StepLine(() => `${plan?.id}:${scene ? seekStep(scene) : ''}`);
 
 	// What the viewer has picked or typed and not yet sent, held here (see drafts.svelte.ts).
 	const drafts = new SeekDrafts((field) =>
@@ -69,6 +70,11 @@
 			},
 		),
 	);
+
+	$effect(() => {
+		const done = scene?.done;
+		if (done) untrack(() => drafts.seen(done));
+	});
 
 	// The viewer's own lookup of how many of an asset's secrets they can already read,
 	// which "learn an asset's secrets" needs; it comes from context, so it is fetched here.

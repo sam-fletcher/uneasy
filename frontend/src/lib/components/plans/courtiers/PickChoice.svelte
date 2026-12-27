@@ -10,6 +10,7 @@
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { makeChoice, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import MakeMarPicker from '../MakeMarPicker.svelte';
 	import type { PlanContext } from '../types';
 	import type { CourtiersScene } from './shared';
@@ -68,6 +69,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not apply choices.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			choicesBusy = false;
 		}

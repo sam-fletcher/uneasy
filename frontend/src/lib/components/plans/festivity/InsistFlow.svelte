@@ -12,6 +12,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { useReader } from '#lib/screenPlayerContext.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 
 	let {
 		plan,
@@ -41,6 +42,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not insist.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			busy = false;
 		}

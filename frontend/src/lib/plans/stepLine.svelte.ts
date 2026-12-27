@@ -1,8 +1,9 @@
 // stepLine.svelte.ts — an error line held under the step it was sent from (#lib/plans/stepError), for a
 // component to hand down as `bind:error={line.text}`. A child clears it as it sends, which files it; an
-// answer that arrives after the page has moved on, even after the child has gone, is not drawn.
+// answer that arrives after the page has moved on, even after the child has gone, is not drawn. A line whose
+// step the page has left is dropped for good. Made while a component sets up (it holds an effect).
 import { untrack } from 'svelte';
-import { noError, shownError, writeError, type StepError } from './stepError';
+import { noError, shownError, spentError, writeError, type StepError } from './stepError';
 
 export class StepLine {
 	#line = $state.raw<StepError>(noError);
@@ -10,6 +11,10 @@ export class StepLine {
 
 	constructor(openStep: () => string) {
 		this.#openStep = openStep;
+		$effect(() => {
+			const step = openStep();
+			untrack(() => (this.#line = spentError(this.#line, step)));
+		});
 	}
 
 	get text(): string {

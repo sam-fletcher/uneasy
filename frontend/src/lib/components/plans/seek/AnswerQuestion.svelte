@@ -8,6 +8,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 	import { vetoQuestion, answerQuestion, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
 	import type { SeekScene } from './shared';
@@ -48,6 +49,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not answer.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			answerBusy = false;
 		}
@@ -61,6 +63,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not veto.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			answerBusy = false;
 		}

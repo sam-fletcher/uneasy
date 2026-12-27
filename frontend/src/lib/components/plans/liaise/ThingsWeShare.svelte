@@ -15,6 +15,7 @@
 	import { untrack } from 'svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { getLiaiseLookMarks, shareChoice, type Asset, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { hiddenCount } from '#lib/secretCounts.js';
 	import { useSecretCounts } from '#lib/secretCountsContext.js';
 	import { SECRET_READ_EVENTS } from '#lib/ws.js';
@@ -238,6 +239,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not submit share choice.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			shareBusy = false;
 		}

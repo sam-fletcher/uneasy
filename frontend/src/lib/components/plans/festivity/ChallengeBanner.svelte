@@ -9,6 +9,8 @@
 	import { respondChallenge, type Player } from '#lib/api/index.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { useReader } from '#lib/screenPlayerContext.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
+	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
 	type Challenge = { challenger_id: number; target_id: number; duel_type?: 'arms' | 'wits'; notes?: string };
 
@@ -33,17 +35,19 @@
 	const readerID = useReader();
 
 	let respondBusy = $state(false);
-	let respondError = $state('');
+	// Filed under the challenge it answers: a page that was behind can go straight to another one.
+	const line = new StepLine(() => `${challenge.challenger_id}:${challenge.target_id}`);
 
 	async function onRespond(accept: boolean) {
 		if (respondBusy) return;
 		respondBusy = true;
-		respondError = '';
+		line.text = '';
 		try {
 			await respondChallenge(planID, accept);
 			onPlansChanged();
 		} catch (e) {
-			respondError = e instanceof Error ? e.message : 'Could not respond.';
+			line.text = e instanceof Error ? e.message : 'Could not respond.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			respondBusy = false;
 		}
@@ -60,7 +64,7 @@
 		<p class="plan-notes">"{challenge.notes}"</p>
 	{/if}
 	{#if challengeIsForMe}
-		{#if respondError}<ErrorText message={respondError} variant="panel" />{/if}
+		{#if line.text}<ErrorText message={line.text} variant="panel" />{/if}
 		<div class="step-actions">
 			<button class="action-btn primary" onclick={() => onRespond(true)} disabled={respondBusy}>
 				{respondBusy ? '…' : 'Accept challenge'}

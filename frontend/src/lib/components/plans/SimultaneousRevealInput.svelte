@@ -16,6 +16,9 @@
 	import { useLandRead } from '#lib/handOffContext.js';
 	import { REVEAL_EVENTS, TABLE_RESYNCED } from '#lib/ws.js';
 	import { retryOnce } from '#lib/retryOnce.js';
+	import { afterFailedMove, waitAWhile } from '#lib/plans/stepError.js';
+	import { StepLine } from '#lib/plans/stepLine.svelte.js';
+	import { useUnansweredMove } from '#lib/plans/unansweredMove.svelte.js';
 	import Chip from '#lib/components/shared/Chip.svelte';
 	import ToneMark from '#lib/components/shared/ToneMark.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
@@ -95,9 +98,8 @@
 	);
 	let busy = $state(false);
 	// Two lifetimes: what a failed read says goes when a read succeeds; what a failed submit says stays
-	// until the player acts again.
+	// until the player acts again, or one of their seats' faces is seen to be in (`line`, below).
 	let loadError = $state('');
-	let error = $state('');
 
 	/** The wire value for "revealed no die". */
 	const PART_WAYS = 0;
@@ -121,6 +123,11 @@
 			.filter((f): f is number => f != null);
 	});
 	const waitingOn = $derived(participants.filter((p) => !submittedIDs.has(p.player_id)));
+	// How many of the viewer's seats are in. It moves when a face of theirs lands, and only then.
+	const mySeatsIn = $derived(mySeats.filter((seat) => submittedIDs.has(seat)).length);
+	// Neither the key nor the line holds a face: one seat's is never shown to another.
+	const line = new StepLine(() => `${revealID}:${mySeats.join()}:${mySeatsIn}`);
+	const unanswered = useUnansweredMove(() => mySeatsIn);
 
 	const landRead = useLandRead();
 
@@ -137,8 +144,11 @@
 					apply: () => {
 						reveal = loaded;
 						// Restore the local highlight after a reload: the server returns the
-						// viewer's own face even before completion, so re-seed `picked` from it.
-						if (viewerSeats === undefined && picked == null && mySubmission?.face != null) {
+						// viewer's own face even before completion, so re-seed `picked` from it. A pick
+						// made while a lost answer's face was still on its way is not what is in.
+						const mine = loaded.entries.filter((e) => mySeats.includes(e.player_id));
+						const stands = picked != null && mine.some((e) => e.face === picked);
+						if (viewerSeats === undefined && !stands && mySubmission?.face != null) {
 							picked = mySubmission.face;
 						}
 						landed();
@@ -164,9 +174,14 @@
 	async function submit() {
 		if (picked == null || busy || revealID == null) return;
 		busy = true;
-		error = '';
+		line.text = '';
+		const face = picked;
+		unanswered.sent(mySeatsIn, face, () => {
+			if (mySubmission == null && picked === face) picked = null;
+		});
 		try {
-			await submitReveal(revealID, picked);
+			await submitReveal(revealID, face);
+			unanswered.answered();
 			// Until the reveal is on the page (it may wait for the row state), the pick stays as it was, under
 			// the busy button.
 			await refresh();
@@ -175,7 +190,11 @@
 			// lit under "Submitted" (the refresh restores it from the server's answer, as on a reload).
 			if (mySubmission == null) picked = null;
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Failed to submit';
+			line.text = e instanceof Error ? e.message : 'Failed to submit';
+			unanswered.failed(e);
+			// A face that landed is on the reveal's own read, which the table's load doesn't wait for.
+			await afterFailedMove(e, () => {});
+			await waitAWhile(refresh());
 		} finally {
 			busy = false;
 		}
@@ -271,7 +290,7 @@
 	{/if}
 
 	{#if loadError}<ErrorText message={loadError} />{/if}
-	{#if error}<ErrorText message={error} />{/if}
+	{#if line.text}<ErrorText message={line.text} />{/if}
 </div>
 
 <style>

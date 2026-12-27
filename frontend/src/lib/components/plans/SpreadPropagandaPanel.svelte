@@ -23,7 +23,7 @@
 	import PreRoll from './propaganda/PreRoll.svelte';
 	import PickOptions from './propaganda/PickOptions.svelte';
 	import AfterChoices from './propaganda/AfterChoices.svelte';
-	import { BUFFET_TABS, propagandaScene } from './propaganda/shared';
+	import { BUFFET_TABS, propagandaScene, propagandaStep } from './propaganda/shared';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
@@ -35,9 +35,9 @@
 	const rollOutcome = $derived(ctx.rollOutcome);
 
 	const scene = $derived(plan && mode !== 'prep' ? propagandaScene(ctx, plan) : null);
-	// The error line ResolvingCard draws. The cast form's is filed apart from the later steps', so it goes
-	// with the form, however late the answer (#lib/plans/stepLine).
-	const line = new StepLine(() => `${plan?.id}:${scene?.preRollDone === false ? 'cast' : 'later'}`);
+	// The error line ResolvingCard draws, filed under the step that sent it, so it is not drawn over the
+	// next, however late the answer (#lib/plans/stepLine).
+	const line = new StepLine(() => `${plan?.id}:${scene ? propagandaStep(scene) : ''}`);
 </script>
 
 {#if mode === 'prep'}

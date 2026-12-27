@@ -11,6 +11,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { onDestroy } from 'svelte';
 	import { preparePlan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { sendingAll, useSavedPrepText } from '#lib/savedText.svelte.js';
 	import { spreadRumorsPrepDraft } from '#lib/plans/prepDraft.js';
 	import PlayerChips from '../PlayerChips.svelte';
@@ -142,6 +143,7 @@
 			onPlanPrepared();
 		} catch (e) {
 			prepError = e instanceof Error ? e.message : 'Could not prepare plan.';
+			await afterFailedMove(e, ctx.onPlansChanged);
 		} finally {
 			prepBusy = false;
 		}

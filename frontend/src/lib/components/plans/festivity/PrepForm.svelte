@@ -5,6 +5,7 @@
 	import '#lib/components/shared/actionButton.css';
 	import { onDestroy } from 'svelte';
 	import { preparePlan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { useSavedPrepText } from '#lib/savedText.svelte.js';
 	import type { PlanContext } from '../types';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
@@ -41,6 +42,7 @@
 			onPlanPrepared();
 		} catch (e) {
 			prepError = e instanceof Error ? e.message : 'Could not prepare plan.';
+			await afterFailedMove(e, ctx.onPlansChanged);
 		} finally {
 			prepBusy = false;
 		}

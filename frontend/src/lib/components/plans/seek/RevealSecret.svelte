@@ -8,6 +8,7 @@
 	import { untrack } from 'svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { getSeekRevealMarks, revealSecret, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { SECRET_READ_EVENTS } from '#lib/ws.js';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
@@ -41,6 +42,8 @@
 	const rsRemaining = $derived(scene.rsRemaining);
 
 	let rsBusy = $state(false);
+	// A pick no longer on offer is not a pick.
+	const picked = $derived(scene.revealableAssets.some((a) => a.id === drafts.rsAssetID) ? drafts.rsAssetID : null);
 
 	// Which assets the preparer already reads in full: the reveal's secrets go to the preparer's seat,
 	// so a Make Demands stand-in picking for it can't tell from their own readable set. The server says,
@@ -83,15 +86,22 @@
 	});
 
 	async function submitRevealSecret(p: Plan) {
-		if (rsBusy || drafts.rsAssetID == null) return;
+		if (rsBusy || picked == null) return;
 		rsBusy = true;
 		error = '';
 		try {
-			await revealSecret(p.id, drafts.rsAssetID);
+			const assetID = picked;
+			drafts.owed.reveal.sent(scene.done.reveal, assetID, () => {
+				if (drafts.rsAssetID === assetID) drafts.rsAssetID = null;
+			});
+			await revealSecret(p.id, assetID);
+			drafts.owed.reveal.answered();
 			drafts.rsAssetID = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not reveal secret.';
+			drafts.owed.reveal.failed(e);
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			rsBusy = false;
 		}
@@ -110,7 +120,7 @@
 		emptyMessage="No asset's secrets remain to learn."
 		showOwner
 		noteFor={wantsMarks && readsAll ? (a) => (readsAll?.includes(a.id) ? alreadyReads : undefined) : undefined}
-		selected={drafts.rsAssetID}
+		selected={picked}
 		onSelect={(id) => (drafts.rsAssetID = id)}
 	/>
 	{#if canSubflow}
@@ -126,11 +136,7 @@
 			</button>
 			<EndsNote show={scene.totalOwed === rsRemaining} text={lastText} />
 		{:else}
-			<button
-				class="action-btn primary"
-				onclick={() => submitRevealSecret(plan)}
-				disabled={rsBusy || drafts.rsAssetID == null}
-			>
+			<button class="action-btn primary" onclick={() => submitRevealSecret(plan)} disabled={rsBusy || picked == null}>
 				{rsBusy ? '…' : 'Reveal secrets'}
 			</button>
 			<EndsNote show={scene.totalOwed === 1} text={lastText} />

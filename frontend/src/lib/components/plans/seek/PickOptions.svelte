@@ -10,6 +10,7 @@
 <script lang="ts">
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { makeChoice, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import Stepper from '../shared/Stepper.svelte';
 	import type { PlanContext } from '../types';
 	import { OPTIONS, type SeekScene } from './shared';
@@ -69,6 +70,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not apply choices.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			choicesBusy = false;
 		}

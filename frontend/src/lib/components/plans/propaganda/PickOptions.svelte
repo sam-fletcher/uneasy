@@ -12,6 +12,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import { makeChoice, getRoll, type Plan, type DiceRollDie } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { counterPropLine } from '#lib/plans/interference.js';
 	import { plainSlots, playerSlot, possessiveSlot } from '#lib/slotText.js';
 	import { useReader } from '#lib/screenPlayerContext.js';
@@ -169,6 +170,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not apply choices.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			choicesBusy = false;
 		}

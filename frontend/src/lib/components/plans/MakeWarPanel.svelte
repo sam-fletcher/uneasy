@@ -53,6 +53,8 @@
 	import { whileYouWaitHeading } from '#lib/stepHeading.js';
 	import { PEACE_TERMS_LABEL, WAR_JOIN_LABEL } from '#lib/plans/stepLabels/make_war.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { StepLine } from '#lib/plans/stepLine.svelte.js';
+	import { warStepKey } from '#lib/warStep.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
 
@@ -75,9 +77,10 @@
 	);
 	let warError = $state('');
 	// What the panel's own controls report (a payment, a peace vote, a claim), drawn in the copy part and
-	// cleared when the copy moves on, as the remount used to. The viewer's own move reports apart
-	// (`ownError`), beside that move, so a refused Join is never drawn inside the next payer's copy.
-	let actionError = $state('');
+	// cleared when the copy moves on, as the remount used to, or once this player's own part in the war
+	// does (#lib/warStep). The viewer's own move reports apart (`ownError`), beside that move, so a
+	// refused Join is never drawn inside the next payer's copy.
+	const actionLine = new StepLine(() => warStepKey(war, ctx.currentPlayerID));
 	let ownError = $state('');
 
 	const planMW = $derived(plan ? (parseResolutionData(plan).make_war ?? {}) : {});
@@ -182,7 +185,7 @@
 		if (now === seenCopyOf) return;
 		seenCopyOf = now;
 		untrack(() => {
-			actionError = '';
+			actionLine.text = '';
 			const pageWar = ctx.wars?.find((w) => w.origin_plan_id === plan?.id);
 			if (pageWar && war && warIsLater(pageWar, war)) {
 				war = pageWar;
@@ -256,7 +259,7 @@
 	const reportFor =
 		(copyOf: number | null, terms: number | null = null) =>
 		(msg: string) => {
-			if (copyOf === copyOfKey && (terms == null || terms === war?.open_proposal?.id)) actionError = msg;
+			if (copyOf === copyOfKey && (terms == null || terms === war?.open_proposal?.id)) actionLine.text = msg;
 		};
 	const setOwnError = (msg: string) => {
 		ownError = msg;
@@ -266,9 +269,9 @@
 		if (terms === war?.open_proposal?.id) ownError = msg;
 	};
 
-	// What was said while peace terms were on the table goes when they do: a withdrawal or a rejection can
-	// land under a voter's finger, and "proposal is already resolved" would be left beside a step with no
-	// vote in it. So would a refused payment's "peace terms are open" once the vote has closed.
+	// What the viewer's own Withdraw said about peace terms goes when they do: a rejection can land under
+	// the proposer's finger, and "proposal is already resolved" would be left beside terms that are gone.
+	// The copy part's line is filed under the terms too (#lib/warStep).
 	const termsID = $derived(war?.open_proposal?.id ?? null);
 	let seenTermsID = untrack(() => termsID);
 	$effect.pre(() => {
@@ -277,10 +280,7 @@
 		const gone = seenTermsID != null;
 		seenTermsID = now;
 		if (!gone) return;
-		untrack(() => {
-			actionError = '';
-			ownError = '';
-		});
+		untrack(() => (ownError = ''));
 	});
 
 	// In a war's sheet while the play area is settling this war (a cost, a vote or a
@@ -318,7 +318,7 @@
 				</QuotedText>
 			{/if}
 			{#if warError}<ErrorText message={warError} variant="panel" />{/if}
-			{#if actionError}<ErrorText message={actionError} variant="panel" />{/if}
+			{#if actionLine.text}<ErrorText message={actionLine.text} variant="panel" />{/if}
 
 			{#if war && delayRevealID != null && plan.row_number == null && war.status === 'active'}
 				<DelayReveal

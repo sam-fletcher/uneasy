@@ -7,6 +7,7 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { messyBreak, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import BreakPicker from '../BreakPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
@@ -40,6 +41,7 @@
 			onPlansChanged();
 		} catch (e) {
 			messyError = e instanceof Error ? e.message : 'Could not complete messy break.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			messyBusy = false;
 		}

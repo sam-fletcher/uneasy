@@ -110,3 +110,9 @@ export function liaiseSeats(ctx: PlanContext, plan: Plan, cl: CLState) {
 }
 
 export type Seats = ReturnType<typeof liaiseSeats>;
+
+/** The step the panel's error line is filed under (#lib/plans/stepLine): the phase, and which of the
+ *  viewer's seats still owes it. The other side's submit changes neither. */
+export function liaiseStep(cl: Pick<CLState, 'phase'>, seats: Pick<Seats, 'activeKeepSeat' | 'activeShareSeat'>) {
+	return `${cl.phase}:${seats.activeKeepSeat}:${seats.activeShareSeat}`;
+}

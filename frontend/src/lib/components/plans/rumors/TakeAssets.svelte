@@ -8,6 +8,7 @@
 <script lang="ts">
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { requestTakeConsent, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import CardPicker from '../CardPicker.svelte';
 	import type { PlanContext } from '../types';
 	import { flatChoices, type RumorScene } from './shared';
@@ -54,6 +55,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not request consent.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			picks.busy = false;
 		}

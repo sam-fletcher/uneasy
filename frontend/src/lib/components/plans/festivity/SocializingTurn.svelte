@@ -35,6 +35,7 @@
 	import { sendingAll, useSavedPlanText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 	import SlotText from '#lib/components/shared/SlotText.svelte';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 
 	let {
 		plan,
@@ -282,6 +283,7 @@
 			onPlansChanged();
 		} catch (e) {
 			pickerError = e instanceof Error ? e.message : 'Could not submit choice.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			pickerBusy = false;
 		}

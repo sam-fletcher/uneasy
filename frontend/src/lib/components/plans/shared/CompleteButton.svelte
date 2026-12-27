@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
 	import { completePlan, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import type { PlanContext } from '../types';
 
 	let {
@@ -38,6 +39,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not complete plan.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			busy = false;
 		}

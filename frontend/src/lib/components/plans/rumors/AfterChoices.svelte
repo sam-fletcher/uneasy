@@ -15,13 +15,15 @@
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { breakTarget, hideSource, forfeitSpreadRumorsStep, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import ChoicesApplied from '../ChoicesApplied.svelte';
 	import CompleteButton from '../shared/CompleteButton.svelte';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import { destructionWarning } from '#lib/assetRisk.js';
-	import { parseResolutionData } from '../shared';
+	import { parseResolutionData, tearOffered } from '../shared';
+	import { sentUnlessEdited, useUnansweredMove } from '#lib/plans/unansweredMove.svelte.js';
 	import type { PlanContext } from '../types';
 	import ResolvedSoFar from './ResolvedSoFar.svelte';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
@@ -73,20 +75,32 @@
 	let btMargID = $state<number | null>(null);
 	let btBusy = $state(false);
 	const preparerAssets = $derived(assets.filter((a) => a.owner_id === plan.preparer_id && !a.is_destroyed));
+	// A pick no longer on offer is not a pick.
+	const btPicked = $derived(tearOffered(scene.btMarginaliaAssets, btAssetID, btMargID));
 	// Pre-tear warning for the currently-selected break target.
-	const btWarn = $derived(destructionWarning(assets.find((a) => a.id === btAssetID)));
+	const btWarn = $derived(btPicked ? destructionWarning(assets.find((a) => a.id === btAssetID)) : null);
+	const btUnanswered = useUnansweredMove(() => btDone);
 
 	async function submitBreakTarget(p: Plan) {
-		if (btBusy || btMargID == null) return;
+		if (btBusy || !btPicked || btMargID == null) return;
 		btBusy = true;
 		error = '';
 		try {
-			await breakTarget(p.id, btMargID);
+			const margID = btMargID;
+			btUnanswered.sent(btDone, margID, () => {
+				if (btMargID !== margID) return;
+				btMargID = null;
+				btAssetID = null;
+			});
+			await breakTarget(p.id, margID);
+			btUnanswered.answered();
 			btMargID = null;
 			btAssetID = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not break target.';
+			btUnanswered.failed(e);
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			btBusy = false;
 		}
@@ -120,19 +134,32 @@
 		() => hsPrefill,
 	);
 	const hsText = $derived(hsDraft.value);
+	// An asset no longer on offer is not a pick.
+	const hsPicked = $derived(hsAssetOptions.some((a) => a.id === hsAssetID) ? hsAssetID : null);
+	const hsUnanswered = useUnansweredMove(() => hsDone);
 	async function submitHideSource(p: Plan) {
-		if (hsBusy || hsAssetID == null || hsText.trim() === '') return;
+		if (hsBusy || hsPicked == null || hsText.trim() === '') return;
 		hsBusy = true;
 		error = '';
 		try {
 			const sent = hsDraft.sending();
-			await hideSource(p.id, hsAssetID, hideSourceSendText(hsText, hsPrefill));
+			const assetID = hsPicked;
+			const text = hideSourceSendText(hsText, hsPrefill);
+			const drop = sentUnlessEdited(hsDraft);
+			hsUnanswered.sent(hsDone, [assetID, text], () => {
+				// Edited words keep the asset picked for them.
+				if (drop() && hsAssetID === assetID) hsAssetID = null;
+			});
+			await hideSource(p.id, assetID, text);
+			hsUnanswered.answered();
 			hsAssetID = null;
 			// The next hide starts from the full sentence again.
 			sent();
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not hide source.';
+			hsUnanswered.failed(e);
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			hsBusy = false;
 		}
@@ -152,6 +179,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not skip step.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			forfeitBusy = false;
 		}
@@ -180,8 +208,8 @@
 					{players}
 					emptyMessage="Nothing left to break."
 					marginaliaMode
-					selectedMarginaliaID={btMargID}
-					selectedAssetID={btAssetID}
+					selectedMarginaliaID={btPicked ? btMargID : null}
+					selectedAssetID={btPicked ? btAssetID : null}
 					onSelectMarginalia={(mID, parent) => {
 						btMargID = mID;
 						btAssetID = parent?.id ?? null;
@@ -196,11 +224,7 @@
 						</button>
 						<EndsNote show={subflowsOwed === btRemaining} text={lastText} />
 					{:else}
-						<button
-							class="action-btn primary"
-							onclick={() => submitBreakTarget(plan)}
-							disabled={btBusy || btMargID == null}
-						>
+						<button class="action-btn primary" onclick={() => submitBreakTarget(plan)} disabled={btBusy || !btPicked}>
 							{btBusy ? '…' : 'Tear marginalia'}
 						</button>
 						<EndsNote show={subflowsOwed === 1} text={lastText} />
@@ -229,7 +253,7 @@
 					label={hideLabel}
 					items={hsAssetOptions}
 					{players}
-					selected={hsAssetID}
+					selected={hsPicked}
 					onSelect={(id) => (hsAssetID = id)}
 				/>
 				{#if isActor}
@@ -278,7 +302,7 @@
 						<button
 							class="action-btn primary"
 							onclick={() => submitHideSource(plan)}
-							disabled={hsBusy || hsAssetID == null || hsText.trim() === ''}
+							disabled={hsBusy || hsPicked == null || hsText.trim() === ''}
 						>
 							{hsBusy ? '…' : 'Hide source'}
 						</button>

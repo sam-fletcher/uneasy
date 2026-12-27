@@ -24,7 +24,7 @@
 	import RollStakes from './courtiers/RollStakes.svelte';
 	import PickChoice from './courtiers/PickChoice.svelte';
 	import AfterChoices from './courtiers/AfterChoices.svelte';
-	import { EC_BUFFET_TABS, courtiersScene } from './courtiers/shared';
+	import { EC_BUFFET_TABS, courtiersScene, courtiersStep } from './courtiers/shared';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
@@ -37,15 +37,9 @@
 	const rollOutcome = $derived(ctx.rollOutcome);
 
 	const scene = $derived(plan && mode !== 'prep' ? courtiersScene(ctx, plan) : null);
-	// The fair trade is two moves by two players: the target's offer, then the preparer's answer to it.
-	// Whether an offer stands, not which one: "the offer has changed" speaks to the answer still owed.
-	const step = $derived.by(() => {
-		if (scene == null || scene.ftAccepted != null || rollActive) return 'later';
-		return scene.ftAssetID == null ? 'offer' : 'answer';
-	});
 	// The error line ResolvingCard draws, filed under the step that sent it, so it is not drawn over the
 	// next, however late the answer (#lib/plans/stepLine).
-	const line = new StepLine(() => `${plan?.id}:${step}`);
+	const line = new StepLine(() => `${plan?.id}:${scene ? courtiersStep(scene, rollActive) : ''}`);
 </script>
 
 {#if mode === 'prep'}
