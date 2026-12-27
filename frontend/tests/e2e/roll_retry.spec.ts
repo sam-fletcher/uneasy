@@ -100,6 +100,8 @@ test('a roll left open with everyone ready offers each participant "Try the roll
 	// ── one tap settles it for everyone; the button goes ──────────────────────────────────────────
 	await retry(bob.page).click();
 	await expectSettled(t, roll.id);
+	// Each page has the settled roll before its button is judged: bob's reads "…" from the tap.
+	for (const p of [alice, bob, carol]) await expect(region(p.page)).toHaveCount(0, { timeout: 10_000 });
 	for (const p of [alice, bob, carol]) await expect(retry(p.page)).toHaveCount(0);
 });
 
@@ -119,7 +121,7 @@ test('an ordinary roll never shows it, even while it waits longer than the delay
 	await expect(alice.page.getByRole('button', { name: 'Roll', exact: true })).toBeEnabled();
 	await alice.page.clock.runFor(3_500);
 	await alice.page.getByRole('button', { name: 'Roll', exact: true }).click();
-	await expect(region(alice.page)).toHaveCount(0, { timeout: 10_000 });
+	for (const p of [alice, bob, carol]) await expect(region(p.page)).toHaveCount(0, { timeout: 10_000 });
 	for (const p of [alice, bob, carol]) expect(await retrySeen(p.page)).toBe(false);
 });
 
@@ -161,7 +163,6 @@ test('a ready whose answer was lost does not flash the button when the roll sett
 	// the others ready as usual: the roll settles
 	await carol.page.getByRole('button', { name: 'Pass', exact: true }).click();
 	await alice.page.getByRole('button', { name: 'Roll', exact: true }).click();
-	await expect(region(alice.page)).toHaveCount(0, { timeout: 10_000 });
-	await expect(region(bob.page)).toHaveCount(0, { timeout: 10_000 });
+	for (const p of [alice, bob, carol]) await expect(region(p.page)).toHaveCount(0, { timeout: 10_000 });
 	for (const p of [alice, bob, carol]) expect(await retrySeen(p.page)).toBe(false);
 });

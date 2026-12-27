@@ -1,6 +1,6 @@
-import { test, expect, request as pwRequest, type Page } from './fixtures';
+import { test, expect, request as pwRequest, type Page, type Response } from './fixtures';
 import { E2E } from './baseUrl';
-import { afterTwoFrames, cleanupGameAfterEach, stepHeading, visitTable } from './helpers';
+import { afterTwoFrames, cleanupGameAfterEach, stepHeading, tableDrawn, visitTable } from './helpers';
 import { flakyAnswers, loseNext, relayNext, relayedStatus } from './helpers/lost_answer';
 import * as War from './helpers/make_war';
 
@@ -92,6 +92,7 @@ test('a peace vote on terms already turned down: the refusal takes the proposal 
 	const alice = await pageFor(g, 'alice');
 	const accept = alice.getByRole('button', { name: 'Accept' });
 	await expect(accept).toBeVisible();
+	await expect(alice.getByText('Peace proposal from carol')).toBeVisible();
 	await post(g, 'bob', 'vote-peace', {
 		proposal_id: (await War.warState(g)).open_proposal!.id,
 		accepted: false,
@@ -156,6 +157,7 @@ test('an opponent paid elsewhere: the whole payment is dropped, and nothing whil
 
 	// alice is paid from elsewhere: the form stays for carol, with nothing carried over.
 	await note("bob's artifact").click();
+	await expect(note("bob's artifact")).toBeChecked();
 	await payBreak(g, 'bob', 'alice', "bob's resource");
 	await relayNext(bob, /pay-battle-cost/);
 	await form.getByRole('button', { name: 'Pay cost' }).click();
@@ -294,6 +296,8 @@ for (const first of ['the war is read', 'the refusal arrives']) {
 		let release = () => {};
 		const held = new Promise<void>((done) => (release = done));
 		const answerFirst = first === 'the refusal arrives';
+		await expect(bob.getByText('Peace proposal from alice')).toBeVisible();
+		let reread!: Promise<Response>;
 		await relayNext(bob, /vote-peace/, async () => {
 			if (answerFirst) {
 				await bob.route('**/war-state', async (read) => {
@@ -302,7 +306,12 @@ for (const first of ['the war is read', 'the refusal arrives']) {
 				});
 			}
 			await post(g, 'alice', 'withdraw-peace', { proposal_id });
-			if (!answerFirst) await expect(bob.getByText('Peace proposal from alice')).toHaveCount(0);
+			if (!answerFirst) {
+				await expect(bob.getByText('Peace proposal from alice')).toHaveCount(0);
+				// The read the refusal sets off, listened for once the withdrawal's own reads are in.
+				await tableDrawn(bob);
+				reread = bob.waitForResponse(/\/war-state$/);
+			}
 		});
 		await bob.getByRole('button', { name: 'Accept' }).click();
 
@@ -311,8 +320,10 @@ for (const first of ['the war is read', 'the refusal arrives']) {
 			await expect(refusal).toBeVisible();
 			release();
 		} else {
-			// The page has the refusal and has drawn what it makes of it.
+			// The page has the refusal and has drawn what it makes of it. The relayed status is
+			// set before the page is handed the answer; the read that follows a refusal is not.
 			await expect.poll(() => relayedStatus(bob)).toBe(409);
+			await (await reread).finished();
 			await afterTwoFrames(bob);
 		}
 		await expect(costForm(bob)).toBeVisible();
@@ -327,12 +338,19 @@ test('a Withdraw that a rejection beat leaves no refusal under the next terms', 
 	await post(g, 'bob', 'propose-peace', { terms: 'The old border.' });
 	const proposal_id = (await War.warState(g)).open_proposal!.id;
 	const bob = await pageFor(g, 'bob', '(?!)');
+	await expect(bob.getByText('Peace proposal from bob')).toBeVisible();
+	let reread!: Promise<Response>;
 	await relayNext(bob, /withdraw-peace/, async () => {
 		await post(g, 'alice', 'vote-peace', { proposal_id, accepted: false });
 		await expect(bob.getByText('Peace proposal from bob')).toHaveCount(0);
+		await tableDrawn(bob);
+		reread = bob.waitForResponse(/\/war-state$/);
 	});
 	await bob.getByRole('button', { name: 'Withdraw' }).click();
+	// The page has the refusal and has drawn what it makes of it, before the next terms go up (as in the
+	// vote test above: the status alone is set before the page has the answer).
 	await expect.poll(() => relayedStatus(bob)).toBe(409);
+	await (await reread).finished();
 	await afterTwoFrames(bob);
 
 	await post(g, 'bob', 'propose-peace', { terms: 'The new border.' });
