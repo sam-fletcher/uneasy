@@ -83,7 +83,7 @@ func TestNotificationTick_TwoTablesShareTheirPushes(t *testing.T) {
 		Body:  "Waiting on you for an hour at the table with " + a.Players[1].DisplayName,
 		Tag:   "game-" + itoa(a.Game.ID),
 		URL:   "/table/" + itoa(a.Game.ID),
-		Badge: 1,
+		Badge: new(1),
 	}, monday[0].payload, "one table: its own tag and link")
 
 	g.focus(b, bSeat)
@@ -100,7 +100,7 @@ func TestNotificationTick_TwoTablesShareTheirPushes(t *testing.T) {
 			" · an hour with " + b.Players[1].DisplayName,
 		Tag:   "tables",
 		URL:   "/profile",
-		Badge: 2,
+		Badge: new(2),
 	}, got[0].payload, "B's first reminder lists both")
 	assert.Equal(t,
 		"Waiting a day with "+a.Players[1].DisplayName+" · 10 hours with "+b.Players[1].DisplayName,
@@ -339,6 +339,16 @@ func TestDeliverPush_CountsAPrunedSubscriptionOnce(t *testing.T) {
 	require.NoError(t, g.pool.QueryRow(context.Background(),
 		`SELECT id FROM push_subscriptions WHERE account_id = $1`, g.waitee.AccountID).Scan(&id))
 	subs := []dueSub{{id: id}}
+	savedAgo := func(ago string) {
+		g.exec(`UPDATE push_subscriptions SET created_at = now() - $2::text::interval WHERE id = $1`, id, ago)
+	}
+
+	// Saved in the last minute, it is kept: a reminder or a ping can find a new
+	// device before the push service knows it.
+	savedAgo("50 seconds")
+	deliverPush(context.Background(), db.NewStore(g.pool), slog.Default(), subs, []byte(`{}`))
+	assert.Empty(t, g.stats())
+	savedAgo("70 seconds")
 
 	deliverPush(context.Background(), db.NewStore(g.pool), slog.Default(), subs, []byte(`{}`))
 	deliverPush(context.Background(), db.NewStore(g.pool), slog.Default(), subs, []byte(`{}`))

@@ -130,19 +130,23 @@ func TestCreatePushSubscription_TurnsNotificationsOnAndTheReminderGoes(t *testin
 
 	endpoint := "https://push.test/turned-on/" + randSuffix()
 	saveDevice(t, q, store, waitee.AccountID, endpoint)
+	waitForPushes()
+	require.Len(t, sent.all(), 1, "the save's own push")
 
 	acct, err := q.GetAccountByID(ctx, waitee.AccountID)
 	require.NoError(t, err)
 	assert.True(t, acct.NotificationsOn)
 
+	savedAnHourAgo(t, pool, waitee.AccountID) // a reminder waits out a new device's first minute
 	require.NoError(t, reconcileWaitees(ctx, q, tg.Game.ID, time.Now()))
 	_, err = pool.Exec(ctx,
 		`UPDATE pending_notifications SET due_at = now() - interval '1 minute' WHERE player_id = $1`, waitee.ID)
 	require.NoError(t, err)
 	sendDueNotifications(ctx, store, slog.Default(), noUse, time.Now())
 
-	require.Len(t, sent.all(), 1)
-	assert.Equal(t, endpoint, sent.all()[0].endpoint)
+	require.Len(t, sent.all(), 2)
+	assert.Equal(t, endpoint, sent.all()[1].endpoint)
+	assert.Equal(t, "Uneasy — your move", sent.all()[1].payload.Title)
 }
 
 // The account row is written, and so locked, only when the switch was off.

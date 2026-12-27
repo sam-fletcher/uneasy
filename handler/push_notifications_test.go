@@ -9,8 +9,11 @@ package handler
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -91,23 +94,20 @@ func TestSendPush_PrunesOn404NotFound(t *testing.T) {
 	assert.True(t, prune)
 }
 
-func TestSendPush_DoesNotPruneOnServerError(t *testing.T) {
-	t.Cleanup(func() { SetVAPIDKeys("", "", "") })
-	priv, pub, err := webpush.GenerateVAPIDKeys()
-	require.NoError(t, err)
-	SetVAPIDKeys(pub, priv, "mailto:test@example.com")
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	}))
-	defer srv.Close()
-
-	p256dh, auth := testSubscriptionKeys(t)
-	payload := []byte(`{"title":"Uneasy — your move"}`)
-
-	prune, err := sendPush(context.Background(), srv.URL, p256dh, auth, payload)
-	require.NoError(t, err)
-	assert.False(t, prune)
+// A save's push goes 3, 8 and 13 seconds after it, which leaves a test time to
+// arrive inside the page's 20. The limit on the run must not cut off the last
+// send, even when the push service takes all of pushPostTimeout over each, and
+// must end inside the minute in which the device is never pruned.
+func TestSavedPush_Times(t *testing.T) {
+	var after []time.Duration
+	var total time.Duration
+	for _, d := range savedPushWaits {
+		total += d
+		after = append(after, total)
+	}
+	assert.Equal(t, []time.Duration{3 * time.Second, 8 * time.Second, 13 * time.Second}, after)
+	assert.Greater(t, savedPushTimeout, total+time.Duration(len(savedPushWaits))*pushPostTimeout)
+	assert.Less(t, savedPushTimeout, time.Minute)
 }
 
 // Rows come one per (wait, subscription): an account with two waits and two
@@ -179,4 +179,111 @@ func TestRemindable(t *testing.T) {
 	assert.Equal(t, []int64{1}, players(account(0, withDue...).remindable(slot, false, nil)), "no device, no push")
 	assert.Empty(t, account(1, withDue...).remindable(slot, false, map[int64]bool{1: true}),
 		"a skipped wait is no push to ride")
+}
+
+// A refused message must not read as sent: a test notification says so to the
+// player. 404 and 410 are the pruning cases, covered above.
+func TestSendPush_AnythingButSuccessIsAFailure(t *testing.T) {
+	t.Cleanup(func() { SetVAPIDKeys("", "", "") })
+	priv, pub, err := webpush.GenerateVAPIDKeys()
+	require.NoError(t, err)
+	SetVAPIDKeys(pub, priv, "mailto:test@example.com")
+	p256dh, auth := testSubscriptionKeys(t)
+
+	for status, sent := range map[int]bool{
+		http.StatusOK: true, http.StatusCreated: true, http.StatusAccepted: true,
+		http.StatusBadRequest: false, http.StatusForbidden: false, http.StatusRequestEntityTooLarge: false,
+		http.StatusTooManyRequests: false, http.StatusInternalServerError: false,
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+		}))
+		prune, err := sendPush(context.Background(), srv.URL, p256dh, auth, []byte(`{}`))
+		srv.Close()
+		assert.False(t, prune, "status %d", status)
+		assert.Equal(t, sent, err == nil, "status %d: %v", status, err)
+	}
+}
+
+// A redirect is followed only if the message goes with it, and only to https: a
+// saved address must be https, and after a 301, 302 or 303 the next request is an
+// empty GET, whose 2xx would read as sent.
+func TestSendPush_FollowsARedirectOnlyWithTheMessageToHTTPS(t *testing.T) {
+	p256dh, auth := pushKeys(t)
+
+	for name, tc := range map[string]struct {
+		start    func(http.Handler) *httptest.Server
+		code     int
+		followed bool
+	}{
+		"307 to plain http": {httptest.NewServer, http.StatusTemporaryRedirect, false},
+		"307 to https":      {httptest.NewTLSServer, http.StatusTemporaryRedirect, true},
+		"308 to https":      {httptest.NewTLSServer, http.StatusPermanentRedirect, true},
+		"301 to https":      {httptest.NewTLSServer, http.StatusMovedPermanently, false},
+		"302 to https":      {httptest.NewTLSServer, http.StatusFound, false},
+		"303 to https":      {httptest.NewTLSServer, http.StatusSeeOther, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var reached atomic.Int32
+			target := tc.start(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				reached.Add(1)
+				body, err := io.ReadAll(r.Body)
+				assert.NoError(t, err)
+				assert.Equal(t, http.MethodPost, r.Method)
+				assert.NotEmpty(t, body)
+				w.WriteHeader(http.StatusCreated)
+			}))
+			defer target.Close()
+			front := httptest.NewTLSServer(http.RedirectHandler(target.URL, tc.code))
+			defer front.Close()
+			trustTestTLS(t, front)
+
+			prune, err := sendPush(context.Background(), front.URL, p256dh, auth, []byte(`{}`))
+
+			assert.False(t, prune)
+			if tc.followed {
+				require.NoError(t, err)
+				assert.EqualValues(t, 1, reached.Load())
+				return
+			}
+			require.ErrorContains(t, err, strconv.Itoa(tc.code))
+			assert.Zero(t, reached.Load(), "the redirect is not followed")
+		})
+	}
+}
+
+func TestSendPush_StopsAfterTenRedirects(t *testing.T) {
+	p256dh, auth := pushKeys(t)
+	var hits atomic.Int32
+	var front *httptest.Server
+	front = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		http.Redirect(w, r, front.URL, http.StatusTemporaryRedirect)
+	}))
+	defer front.Close()
+	trustTestTLS(t, front)
+
+	_, err := sendPush(context.Background(), front.URL, p256dh, auth, []byte(`{}`))
+
+	require.ErrorContains(t, err, "307")
+	assert.EqualValues(t, 10, hits.Load())
+}
+
+// pushKeys sets VAPID keys for the test and returns a subscription's.
+func pushKeys(t *testing.T) (p256dh, auth string) {
+	t.Helper()
+	priv, pub, err := webpush.GenerateVAPIDKeys()
+	require.NoError(t, err)
+	SetVAPIDKeys(pub, priv, "mailto:test@example.com")
+	t.Cleanup(func() { SetVAPIDKeys("", "", "") })
+	return testSubscriptionKeys(t)
+}
+
+// trustTestTLS has pushes accept an httptest TLS server's certificate, which
+// every one of them shares, until the test ends.
+func trustTestTLS(t *testing.T, srv *httptest.Server) {
+	t.Helper()
+	old := pushClient.Transport
+	pushClient.Transport = srv.Client().Transport
+	t.Cleanup(func() { pushClient.Transport = old })
 }

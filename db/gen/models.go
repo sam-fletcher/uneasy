@@ -447,6 +447,12 @@ type PushSubscription struct {
 	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 
+type PushTest struct {
+	ID        int64              `db:"id" json:"id"`
+	AccountID *int64             `db:"account_id" json:"account_id"`
+	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
 type Ranking struct {
 	ID       int64                 `db:"id" json:"id"`
 	GameID   int64                 `db:"game_id" json:"game_id"`

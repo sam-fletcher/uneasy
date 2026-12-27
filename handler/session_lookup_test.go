@@ -61,6 +61,7 @@ func TestSessionLookupFails_AccountRoutesAnswer500(t *testing.T) {
 		{http.MethodDelete, "/api/passkeys/1", ""},
 		{http.MethodPost, "/api/push-subscriptions", `{}`},
 		{http.MethodDelete, "/api/push-subscriptions", `{}`},
+		{http.MethodPost, "/api/push-subscriptions/test", `{}`},
 		{http.MethodPost, "/api/feedback", `{"body":"hello"}`},
 		{http.MethodPost, "/api/render-crashes", `{}`},
 	}

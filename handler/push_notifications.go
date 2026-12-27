@@ -9,9 +9,10 @@ package handler
 // in push_wording.go.
 //
 // NOT notify.go — that's the unrelated Discord webhook for feedback/reset-
-// request submissions (adr/FEEDBACK_AND_RESET_PLAN.md). This file's sole
-// caller is the ticker goroutine in cmd/server/main.go (the same pattern as
-// expireSessionsDaily); it never runs on the request path.
+// request submissions (adr/FEEDBACK_AND_RESET_PLAN.md). The tick runs from the
+// ticker goroutine in cmd/server/main.go (the same pattern as
+// expireSessionsDaily), never on the request path. The two pushes a request
+// sends (push_at_once.go) share the send, pushOne.
 //
 // Every time it stamps or compares is the tick's scheduled slot, passed in, not
 // now(): sends run one at a time, so now() drifts past the slot, and a due time
@@ -20,6 +21,7 @@ package handler
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -262,6 +264,8 @@ func (a *accountWaits) badge() int {
 type dueSub struct {
 	id                     int64
 	endpoint, p256dh, auth string
+	// justSaved: saved within a minute of the tick's slot (onlyJustSaved).
+	justSaved bool
 }
 
 // groupByAccount groups rows, preserving their order; slot says which seats are
@@ -297,14 +301,23 @@ func groupByAccount(rows []dbgen.ListNotificationWaitsRow, slot time.Time) []*ac
 		if row.SubscriptionID != nil && !seenSub[*row.SubscriptionID] {
 			seenSub[*row.SubscriptionID] = true
 			a.subs = append(a.subs, dueSub{
-				id:       *row.SubscriptionID,
-				endpoint: *row.Endpoint,
-				p256dh:   *row.P256dh,
-				auth:     *row.Auth,
+				id:        *row.SubscriptionID,
+				endpoint:  *row.Endpoint,
+				p256dh:    *row.P256dh,
+				auth:      *row.Auth,
+				justSaved: row.JustSaved,
 			})
 		}
 	}
 	return out
+}
+
+// onlyJustSaved reports whether every device this account has was saved moments
+// ago, too new to be sure the push service knows it. Its reminders then wait for
+// the next tick outside quiet hours: the claim comes before the send, so one
+// refused now would use up a step of the ladder.
+func (a *accountWaits) onlyJustSaved() bool {
+	return len(a.subs) > 0 && !slices.ContainsFunc(a.subs, func(s dueSub) bool { return !s.justSaved })
 }
 
 // waitMute is the end of a listed wait's mute: its seat's own, or the one on
@@ -516,6 +529,11 @@ func sendAccount(
 	}
 	if inQuietHours(slot, a.zone) {
 		return // their pings were held back too: same zone, same slot
+	}
+	// A ping is claimed already and won't come round again, so with one the push
+	// goes now.
+	if len(pings) == 0 && a.onlyJustSaved() {
+		return
 	}
 	skip := a.skippable(used, slot)
 	remind := a.remindable(slot, len(pings) > 0, skip)
@@ -762,31 +780,85 @@ func claimDuePings(
 	return out
 }
 
+// maxPushRedirects is how many a push follows, as Go's own client would.
+const maxPushRedirects = 10
+
+// pushClient posts every push. It follows a redirect only if the message goes
+// with it, and only to another https address: a saved address is checked to be
+// https (isHTTPSURL), and a redirect to plain http would undo that. A redirect it
+// won't follow is the answer, and so a failed send.
+var pushClient = &http.Client{
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		// After a 301, 302 or 303 Go asks again with a GET and no body, whose 2xx
+		// would read as a push sent. A 307 or 308 posts the message again.
+		if req.Method != via[0].Method || req.URL.Scheme != "https" || len(via) >= maxPushRedirects {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	},
+}
+
 // sendPushFunc is sendPush behind a variable so tests can capture exactly what
 // would go out (title, body, tag) without decrypting a real push message.
 var sendPushFunc = sendPush
 
-// deliverPush sends payload to every subscription, pruning the dead ones.
+// deliverPush sends payload to every subscription, pruning the dead ones. A
+// refusal, a just-saved device's "gone" included, is logged and nothing more: the
+// reminder or ping it was counts as sent.
 func deliverPush(ctx context.Context, store *db.Store, logger *slog.Logger, subs []dueSub, payload []byte) {
 	for _, sub := range subs {
-		prune, sendErr := sendPushFunc(ctx, sub.endpoint, sub.p256dh, sub.auth, payload)
-		if sendErr != nil {
-			logger.WarnContext(ctx, "push notify: send failed", "err", sendErr, "subscription_id", sub.id)
-			continue
-		}
-		if prune {
-			if err := store.Q.PrunePushSubscription(ctx, sub.id); err != nil {
-				logger.WarnContext(ctx, "push notify: prune failed", "err", err, "subscription_id", sub.id)
-			}
+		if pushOne(ctx, store, logger, sub, payload) == pushNotKnownYet {
+			logger.WarnContext(ctx, "push notify: a just-saved device is unknown to the push service",
+				"subscription_id", sub.id)
 		}
 	}
+}
+
+// pushOutcome is what became of one send.
+type pushOutcome int
+
+const (
+	pushSent pushOutcome = iota
+	// pushGone: the push service no longer knows the subscription, and its row is pruned.
+	pushGone
+	// pushNotKnownYet: the push service said gone of a subscription saved moments
+	// ago, which isn't believed. Nothing is pruned, and the push was not delivered.
+	pushNotKnownYet
+	pushFailed
+)
+
+// pushOne sends payload to one subscription, pruning it if the push service
+// reports it gone. A prune that fails is logged and the answer is still pushGone:
+// the next send to the row finds the same.
+//
+// A subscription saved in the last minute is not pruned (PrunePushSubscription):
+// Google's push service can answer "gone" for one it doesn't know yet
+// (savedPushWaits). What to do about it, and what to log, is the caller's.
+func pushOne(ctx context.Context, store *db.Store, logger *slog.Logger, sub dueSub, payload []byte) pushOutcome {
+	prune, sendErr := sendPushFunc(ctx, sub.endpoint, sub.p256dh, sub.auth, payload)
+	if sendErr != nil {
+		logger.WarnContext(ctx, "push notify: send failed", "err", sendErr, "subscription_id", sub.id)
+		return pushFailed
+	}
+	if !prune {
+		return pushSent
+	}
+	kept, err := store.Q.PrunePushSubscription(ctx, sub.id)
+	if err != nil {
+		logger.WarnContext(ctx, "push notify: prune failed", "err", err, "subscription_id", sub.id)
+	}
+	if kept {
+		return pushNotKnownYet
+	}
+	return pushGone
 }
 
 // sendPush POSTs one encrypted push message to a subscription's endpoint.
 // Returns prune=true when the relay responds 404/410 — the standard signal
 // that the subscription is dead and its row should be deleted, per the Web
-// Push protocol. No retries: the wait moves up its ladder regardless, so the
-// next word is the next reminder.
+// Push protocol — and an error for any other answer that isn't a 2xx, so that a
+// refused message never reads as sent. No retries: the wait moves up its ladder
+// regardless, so the next word is the next reminder.
 func sendPush(ctx context.Context, endpoint, p256dh, auth string, payload []byte) (prune bool, err error) {
 	sendCtx, cancel := context.WithTimeout(ctx, pushPostTimeout)
 	defer cancel()
@@ -799,12 +871,19 @@ func sendPush(ctx context.Context, endpoint, p256dh, auth string, payload []byte
 		VAPIDPublicKey:  vapidPublicKey,
 		VAPIDPrivateKey: vapidPrivateKey,
 		TTL:             pushTTLSeconds,
+		HTTPClient:      pushClient,
 	})
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	return resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone, nil
+	switch {
+	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone:
+		return true, nil
+	case resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices:
+		return false, fmt.Errorf("push service answered %s", resp.Status)
+	}
+	return false, nil
 }
 
 // advanceWaits moves waits up their ladders, in one statement: those in remind,

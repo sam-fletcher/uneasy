@@ -2,7 +2,9 @@ package handler
 
 // push_wording.go — what a push says. One push goes to an account per tick and
 // speaks for every table it has something to say about (owner, 2026-12-12).
-// Everything here is pure: push_notifications.go gathers the facts.
+// The two sent at once, which are about no table, are at the foot
+// (push_at_once.go sends them). Everything here is pure: the senders gather the
+// facts.
 //
 // A push never quotes chat or game text: a ping names who spoke, a scene who
 // began it and which peers, and a wait only how long and who is at the table.
@@ -36,6 +38,10 @@ const (
 	sceneTitle = "Uneasy — a scene with you"
 )
 
+// profileURL opens the Profile, which lists the tables: where a push about no one
+// table goes.
+const profileURL = "/profile"
+
 // lastOneFromStep is the first reminder that says "you're the last one" (owner,
 // 2026-12-12).
 const lastOneFromStep = 3
@@ -44,15 +50,19 @@ const lastOneFromStep = 3
 // service worker reads title/body directly into showNotification, tag so a
 // repeat ping replaces rather than stacks, url as the deep link for
 // notificationclick, and badge as the number on the installed app's icon. A
-// worker from an older build ignores badge; a payload without one (an older
-// server's) leaves the icon as it was.
+// worker from an older build ignores badge and test_id; a payload without a
+// badge leaves the icon as it was.
 type pushPayload struct {
 	Title string `json:"title"`
 	Body  string `json:"body"`
 	Tag   string `json:"tag"`
 	URL   string `json:"url"`
-	// Badge is always sent, 0 included: 0 clears the icon.
-	Badge int `json:"badge"`
+	// Badge is in every reminder and ping, 0 included: 0 clears the icon. The two
+	// pushes sent at once leave it out, so that they leave the icon alone.
+	Badge *int `json:"badge,omitempty"`
+	// TestID is a test notification's own id, made by the page that asked for it:
+	// the service worker hands it back to the open pages once it has shown the push.
+	TestID string `json:"test_id,omitempty"`
 }
 
 // pushTable is what one push has to say about one table: a move the game is
@@ -164,7 +174,7 @@ func composePush(tables []pushTable) pushPayload {
 		title, body = pingLedTitleAndBody(moves, pings)
 	}
 
-	p := pushPayload{Title: title, Body: body, Tag: "tables", URL: "/profile"}
+	p := pushPayload{Title: title, Body: body, Tag: "tables", URL: profileURL}
 	if len(tables) == 1 {
 		p.Tag = fmt.Sprintf("game-%d", tables[0].gameID)
 		p.URL = fmt.Sprintf("/table/%d", tables[0].gameID)
@@ -177,7 +187,7 @@ func composePush(tables []pushTable) pushPayload {
 // table counts but isn't listed.
 func encodePush(tables []pushTable, badge int) ([]byte, error) {
 	p := composePush(tables)
-	p.Badge = badge
+	p.Badge = &badge
 	return json.Marshal(p)
 }
 
@@ -367,4 +377,22 @@ func sceneBody(others []string, focus string, own, free []string) string {
 		body += ", with " + joinNames(free) + " free to play"
 	}
 	return body + atTheTableWith(others)
+}
+
+// The two pushes sent at once (DECISIONS, "Notification help", and the words are
+// the owner's). Neither uses a table's tag or "tables", which would replace a
+// reminder on the screen.
+
+// turnedOnPush proves the whole chain to a player who has just turned
+// notifications on. It asks nothing, and has no body.
+func turnedOnPush() pushPayload {
+	return pushPayload{Title: "Notifications are on", Tag: "turned-on", URL: profileURL}
+}
+
+// testPush is the test a player asks for, carrying the id their page made.
+func testPush(testID string) pushPayload {
+	return pushPayload{
+		Title: "Test notification", Body: "This device can hear from your tables.",
+		Tag: "test", URL: profileURL, TestID: testID,
+	}
 }

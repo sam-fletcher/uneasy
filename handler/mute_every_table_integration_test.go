@@ -631,7 +631,7 @@ func TestMuteEveryTable_PingsGetThrough(t *testing.T) {
 	g.exec(`UPDATE post_mentions SET created_at = $1`, g.at("13 09:00"))
 
 	require.Equal(t, []string{"Mon 13 10:15"}, g.walk("13 10:15", "13 12:15"), "the ping, and no reminder")
-	assert.Equal(t, 1, g.sent.all()[0].payload.Badge, "a muted table still counts on the icon")
+	assert.Equal(t, new(1), g.sent.all()[0].payload.Badge, "a muted table still counts on the icon")
 }
 
 // ── Locks ─────────────────────────────────────────────────────────────────────

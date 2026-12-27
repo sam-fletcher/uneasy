@@ -272,6 +272,9 @@ func runServer(
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("graceful shutdown: %w", err)
 	}
+	// A push sent after its request was answered may still be out, and would be
+	// lost with the process: wait for them, on the same deadline.
+	handler.WaitForPushes(shutdownCtx)
 	logger.Info("server stopped")
 	return nil
 }

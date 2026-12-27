@@ -9,32 +9,58 @@
 -- statement: turning a device on is the only way to turn them on (DECISIONS,
 -- "Quieter reminders"). An account that was switched off keeps the switch off
 -- until then. The account row is locked only when it was off, so the usual
--- save waits on no one. A data-modifying WITH runs even though nothing reads it.
+-- save waits on no one.
+--
+-- The INSERT reads switched_on so that the account is written before the device's
+-- row is touched. Every save that locks both takes them in that order
+-- (storeDevice), so two at once can't each hold what the other wants.
+--
+-- created_at is when the device was last saved: saving it again resets it
+-- (GetPushSubscriptionByEndpoint's just_saved).
 WITH switched_on AS (
   UPDATE accounts SET notifications_on = true, updated_at = now()
   WHERE id = sqlc.arg(account_id)::BIGINT AND NOT notifications_on
+  RETURNING id
 )
 INSERT INTO push_subscriptions (account_id, endpoint, p256dh, auth)
-VALUES (sqlc.arg(account_id)::BIGINT, sqlc.arg(endpoint), sqlc.arg(p256dh), sqlc.arg(auth))
+SELECT sqlc.arg(account_id)::BIGINT, sqlc.arg(endpoint)::TEXT, sqlc.arg(p256dh)::TEXT, sqlc.arg(auth)::TEXT
+FROM (SELECT count(*) FROM switched_on) AS account_first
 ON CONFLICT (endpoint) DO UPDATE SET
   account_id = EXCLUDED.account_id,
   p256dh = EXCLUDED.p256dh,
-  auth = EXCLUDED.auth
+  auth = EXCLUDED.auth,
+  created_at = now()
 RETURNING *;
+
+-- name: GetPushSubscriptionByEndpoint :one
+-- One of the account's own devices; another account's endpoint finds no row.
+SELECT * FROM push_subscriptions WHERE endpoint = $1 AND account_id = $2;
 
 -- name: DeletePushSubscriptionByEndpoint :exec
 DELETE FROM push_subscriptions WHERE endpoint = $1 AND account_id = $2;
 
--- name: PrunePushSubscription :exec
+-- name: PrunePushSubscription :one
 -- Deletes a subscription the push service reports gone (404/410) and counts it,
 -- in one statement so that two ticks finding the same one count it once.
+--
+-- One saved in the last minute is kept, whoever sent to it: Google's push
+-- service can answer "gone" for a subscription it doesn't know yet, and the
+-- player who just turned notifications on would be left with no device. The age
+-- is judged here, at the delete, so that a save landing after a sender read the
+-- row still counts. kept reports that this is why the row is still there.
 WITH gone AS (
-  DELETE FROM push_subscriptions WHERE id = sqlc.arg(id)::BIGINT RETURNING id
+  DELETE FROM push_subscriptions
+  WHERE id = sqlc.arg(id)::BIGINT AND created_at <= now() - interval '1 minute'
+  RETURNING id
+),
+counted AS (
+  INSERT INTO notification_stats (name, count)
+  SELECT 'subscription_gone', count(*) FROM gone
+  HAVING count(*) > 0
+  ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.count
 )
-INSERT INTO notification_stats (name, count)
-SELECT 'subscription_gone', count(*) FROM gone
-HAVING count(*) > 0
-ON CONFLICT (name) DO UPDATE SET count = notification_stats.count + EXCLUDED.count;
+SELECT (EXISTS (SELECT 1 FROM push_subscriptions WHERE id = sqlc.arg(id)::BIGINT)
+  AND NOT EXISTS (SELECT 1 FROM gone))::boolean AS kept;
 
 -- name: UpsertPendingNotification :exec
 -- Starts a waitee's ladder, skipping accounts with notifications off via the
@@ -212,7 +238,11 @@ SELECT
   ps.id AS subscription_id,
   ps.endpoint,
   ps.p256dh,
-  ps.auth
+  ps.auth,
+  -- Saved within a minute of the slot, or since: the push service may not know
+  -- the subscription yet (handler/push_notifications.go, onlyJustSaved). False
+  -- where there is no subscription.
+  COALESCE(ps.created_at > sqlc.arg(slot)::timestamptz - interval '1 minute', false)::boolean AS just_saved
 FROM pending_notifications pn
 JOIN games g ON g.id = pn.game_id
 JOIN players p ON p.id = pn.player_id

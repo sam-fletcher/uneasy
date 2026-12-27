@@ -9,6 +9,7 @@ package handler
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"testing"
@@ -349,4 +350,50 @@ func TestMigration080_BackfillsTheSwitchAndPlacesParkedWaits(t *testing.T) {
 	require.NoError(t, tx.QueryRow(ctx,
 		`SELECT count(*) FROM information_schema.columns WHERE table_schema = 'before_080'`).Scan(&left))
 	assert.Equal(t, 5, left, "down leaves the columns there were before")
+}
+
+// Someone turns notifications on because a table is waiting, so a reminder is due
+// as their device is saved, and the push service may not know it yet. It waits
+// for the next tick outside quiet hours, and no step of the ladder is used up. A
+// ping is claimed before the send and never comes round again, so it goes at
+// once.
+func TestNotificationTick_ADeviceJustSaved(t *testing.T) {
+	for name, tc := range map[string]struct {
+		savedAgo []string // the account's devices
+		ping     bool
+		sends    int
+	}{
+		"saved 50 seconds ago":                 {savedAgo: []string{"50 seconds"}},
+		"saved 70 seconds ago":                 {savedAgo: []string{"70 seconds"}, sends: 1},
+		"a new one beside an old one":          {savedAgo: []string{"50 seconds", "1 day"}, sends: 2},
+		"saved 50 seconds ago, a ping to send": {savedAgo: []string{"50 seconds"}, ping: true, sends: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newLadderGame(t)
+			ctx := context.Background()
+			// Real time, since a device's age is real. No zone, so no quiet hours.
+			now := time.Now()
+			require.NoError(t, reconcileWaitees(ctx, g.q, g.tg.Game.ID, now.Add(-2*time.Hour)))
+			g.exec(`UPDATE accounts SET time_zone = NULL WHERE id = $1`, g.waitee.AccountID)
+			g.exec(`DELETE FROM push_subscriptions WHERE account_id = $1`, g.waitee.AccountID)
+			for i, ago := range tc.savedAgo {
+				endpoint := fmt.Sprintf("https://push.test/new/%d/%d", g.waitee.ID, i)
+				subscribeDevice(t, g.q, g.waitee.AccountID, endpoint)
+				g.exec(`UPDATE push_subscriptions SET created_at = now() - $2::text::interval WHERE endpoint = $1`,
+					endpoint, ago)
+			}
+
+			if tc.ping {
+				pings := []*pingGroup{{playerID: g.waitee.ID, gameID: g.tg.Game.ID, authors: []string{"otto"}}}
+				sendAccount(ctx, g.store, slog.Default(), g.used, g.accounts(now)[0], pings, now)
+			} else {
+				g.tick(now)
+			}
+
+			assert.Len(t, g.sent.all(), tc.sends)
+			row, err := g.q.GetPendingNotification(ctx, g.waitee.ID)
+			require.NoError(t, err)
+			assert.Equal(t, min(tc.sends, 1), int(row.Step), "a step is used only by a push that goes")
+		})
+	}
 }

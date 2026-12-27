@@ -139,6 +139,7 @@ func Mount(r chi.Router, cfg RouteConfig) {
 			// Web push (adr/NOTIFICATIONS_PLAN.md Session 3)
 			r.Post("/push-subscriptions", CreatePushSubscription(store))
 			r.Delete("/push-subscriptions", DeletePushSubscription(store))
+			r.Post("/push-subscriptions/test", CreatePushTest(store))
 
 			// Feedback & password-reset intake (adr/FEEDBACK_AND_RESET_PLAN.md).
 			// CreateFeedback is session-authed (calls requireAccount itself,
