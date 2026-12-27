@@ -5,7 +5,7 @@ blocked: next/notification-test.md
 ---
 
 The words come from the browser makers' pages, the iOS simulator and the owner's Android phone. These could not be tried. Once the notification
-help has all deployed (`notification-test` is the last build), check them, and delete this file (or edit what's left) in the coordinator's next setup PR.
+help has all deployed (the Profile's "Not getting them?" row is the last build), check them, and delete this file (or edit what's left) in the coordinator's next setup PR.
 
 - [ ] **A Mac's Safari:** block the site's notifications, then follow the steps the Profile shows. Do they end with it allowed, and does the page then offer "Turn both on" without a reload? The same in Firefox on any computer.
 - [ ] **Someone's iPhone:** follow the steps from Safari, open the app, log in, turn notifications on. Does "Notifications are on" appear, and does "Send a test"?
@@ -22,3 +22,9 @@ help has all deployed (`notification-test` is the last build), check them, and d
 - [ ] Android with the app already on the phone: open the page in Chrome. There should be no Install. Uninstall it: Install should be back by the second time you come back to the page.
 - [ ] Android: install from the row, and watch Chrome's tab. Does the row go at once, both by the prompt and by Chrome's own menu?
 - [ ] Someone's Android 12 or earlier, if there is one: blocked in Chrome, does the page show only the steps, with no Install, and do they end with notifications on?
+- [ ] **A phone, "Not getting them?":** tap "Send a test", go straight to the home screen, wait for the banner, then come back to the page half a minute later. Does the row say "It got here", or "It hasn't got here"? The page was suspended meanwhile: does an iPhone still hand it the worker's message? Same on Android.
+- [ ] A phone, answer "No": are the settings named there, with those words, on the owner's Android and on someone's iPhone?
+- [ ] A Mac, and a Windows computer, with the app installed from Chrome or Edge: in the system's notification settings, is it listed as the browser or by the app's name? The row says "Your browser is allowed" on a Mac and "Your browser is on" on Windows.
+- [ ] Android, the installed app: "Send a test", then "No". Is the app listed under App notifications by its own name, as "Uneasy is on" says?
+- [ ] A phone, "Try again": if a test ever reads "It hasn't got here", tap it. Does a new test arrive, and does the section go on saying "On" meanwhile?
+- [ ] A computer: does the test's banner appear on screen? It was seen to reach desktop Chrome's list of notifications, not seen on a screen.
