@@ -113,8 +113,9 @@ the live site that is already about 0.7s with the words nowhere on screen. The r
   bring back the lost lines in the table above, because a reconnect would ask only for what follows it. With this
   the poster waits for their own request and nobody else's. Read from the code, not tried. An edit already shows
   from its own answer.
-  *Amended 2026-12-27 (owner), not built yet:* the copy will be drawn from the tap, not from the answer, in the same place
-  ([Your own chat message, from the tap](your-own-chat-message.md)).
+  *Amended 2026-12-27 (owner):* the message is drawn from the tap, not from the answer, in the same place
+  ([Your own chat message, from the tap](your-own-chat-message.md)). While the reader is back in history it, and the
+  answered copy, are drawn above the message box, not left undrawn.
 - **Its tests,** one each: the message before the answer, the answer before the message, a reconnect, "Return to
   now", no copy while the reader is back in history, a second post sent while the first waits, and no copy
   left at the bottom after "Return to now" loads a window that has moved past the post, whether it was sent from
