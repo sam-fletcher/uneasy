@@ -4,31 +4,39 @@
   for a browser with no push at all. The Profile's Notifications section and the lobby's row both
   draw it, so the two say the same (owner, 2026-12-26, DECISIONS "Notification help").
 
-  The steps are one tap a line: the number, the button's own icon, then its name in deep gold, and
-  lib/push.ts picks which lines a browser gets. A line with no icon keeps the icon column empty. The
-  icons are decoration, so a line that is only an icon and a place says the button's name in hidden
-  words. It stays a real ordered list, numbered by the browser.
+  lib/push.ts picks which lines a browser gets, and shared/StepList.svelte draws them.
 
   Nothing here waits: which lines to show is read from the browser once, as the component is made.
+  The one exception is Android's version, which the screen reads and passes down.
 -->
 <script lang="ts">
 	import './actionButton.css';
-	import { blockedSteps, installSteps, readDevice, stepWords } from '#lib/push.js';
+	import type { Snippet } from 'svelte';
+	import { blockedSteps, installSteps, readDevice } from '#lib/push.js';
 	import Notice from './Notice.svelte';
-	import StepGlyph from './StepGlyph.svelte';
+	import StepList from './StepList.svelte';
 
 	interface Props {
 		/** Which of the states no button can turn this browser on from. */
 		need: 'ios-needs-install' | 'denied' | 'unsupported';
 		/** False where the screen has already said why, as the lobby's row does for an iPhone. */
 		lead?: boolean;
+		/** Android's major version, where known: it decides a line under the installed app's blocked steps. */
+		androidVersion?: number | null;
+		/** On a blocked screen, what comes before the steps: "Play on the app" (shared/InstallRow.svelte).
+		 *  The steps are then the other way, and say so. */
+		first?: Snippet;
+		/** Announce "Notifications are blocked" when it appears, as in the lobby's row. */
+		live?: boolean;
 	}
 
-	const { need, lead = true }: Props = $props();
+	const { need, lead = true, androidVersion = null, first, live = false }: Props = $props();
 
 	const device = readDevice();
 	const install = installSteps(device);
-	const help = $derived(need === 'ios-needs-install' ? install : need === 'denied' ? blockedSteps(device) : null);
+	const help = $derived(
+		need === 'ios-needs-install' ? install : need === 'denied' ? blockedSteps(device, androidVersion) : null,
+	);
 	const offersCopy = $derived(need === 'unsupported' || (need === 'ios-needs-install' && install.copyLink));
 
 	// "Link copied.", or the address itself where the clipboard refused (permissions, a page inside
@@ -57,30 +65,16 @@
 			{@render copyButton()}
 		</div>
 	{:else if help}
-		{#if need === 'denied'}
-			<Notice tone="warning">Notifications are blocked. To allow them:</Notice>
+		{#if need === 'denied' && first}
+			<Notice tone="warning" {live}>Notifications are blocked.</Notice>
+			{@render first()}
+			<p>Or allow them in this browser:</p>
+		{:else if need === 'denied'}
+			<Notice tone="warning" {live}>Notifications are blocked. To allow them:</Notice>
 		{:else if lead}
 			<p>Add to your Home Screen to get notifications:</p>
 		{/if}
-		<ol>
-			{#each help.steps as step, i (i)}
-				<li>
-					<span class="line">
-						<span class="step-icon" aria-hidden="true">
-							{#if step.icon}<StepGlyph name={step.icon} />{/if}
-						</span>
-						<!-- The space after the hidden name is in the expression: Svelte trims one in the markup. -->
-						<span class="words">
-							{#if step.name}<span class="sr-only">
-									{`${step.name}, `}
-								</span>{/if}{#each stepWords(step.words) as piece, j (j)}{#if piece.name}<strong>
-										{piece.text}
-									</strong>{:else}{piece.text}{/if}{/each}
-						</span>
-					</span>
-				</li>
-			{/each}
-		</ol>
+		<StepList steps={help.steps} />
 		{#if help.footnote}<p class="footnote">{help.footnote}</p>{/if}
 		{#if offersCopy}
 			<div class="copy-row">{@render copyButton()}</div>
@@ -100,51 +94,6 @@
 	}
 	p {
 		margin: 0;
-	}
-	/* Kept as a plain list, its marker the number: a flex or grid item has no marker, and drawing
-	   numbers ourselves would take the list from VoiceOver. */
-	ol {
-		margin: 0;
-		padding-left: var(--space-5);
-		list-style: decimal;
-	}
-	li + li {
-		margin-top: var(--space-2);
-	}
-	li::marker {
-		color: var(--color-text-secondary);
-		font-size: var(--text-small);
-	}
-	/* Baseline alignment, so the marker sits level with the words and not with the icon. */
-	.line {
-		display: flex;
-		align-items: baseline;
-		gap: var(--space-2);
-	}
-	.step-icon {
-		display: flex;
-		justify-content: center;
-		align-self: center;
-		flex: none;
-		width: 24px;
-		color: var(--color-text-gold);
-	}
-	.words {
-		flex: 1;
-		min-width: 0;
-	}
-	/* The names a player looks for on their own screen. */
-	strong {
-		color: var(--color-text-gold);
-		font-weight: 600;
-	}
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip: rect(0 0 0 0);
-		white-space: nowrap;
 	}
 	.footnote {
 		color: var(--color-text-secondary);

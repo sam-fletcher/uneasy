@@ -56,6 +56,7 @@
 	} from '#lib/push.js';
 	import { browserState, pushDevices, reachable, type PushReading } from '#lib/pushDevices.js';
 	import { createPushReads } from '#lib/pushReads.js';
+	import { install, installScreen } from '#lib/install.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
 
@@ -287,6 +288,10 @@
 	/** Null until this browser and the account have been read, so the section claims nothing before
 	 *  then. */
 	const pushState = $derived(browserState(reading, $pushDevices, me?.notifications_on));
+	// "Play on the app" (lib/install.ts): the section waits for its first drawing too, and a return to
+	// the page takes a new one.
+	install.draw();
+	const installing = $derived(installScreen(pushState, me?.vapid_public_key !== '', $install));
 	// "Notifications are off", above the tables, while no device can be reached. On a revisit where
 	// it showed last time its place is kept, and the bells held back with it, until the answer.
 	const reach = $derived(reachable($pushDevices));
@@ -585,6 +590,7 @@
 		readPushState();
 		const onVisibility = () => {
 			if (document.visibilityState === 'visible') {
+				install.draw(); // not on focus, which a prompt fires as it closes
 				void refreshTables();
 				readPushState();
 			}
@@ -840,7 +846,7 @@
 		<section class="section" data-section="notifications">
 			<h2 id="notifications" tabindex="-1">Notifications</h2>
 			<NotificationsSection
-				{pushState}
+				pushState={installing.shown}
 				serverCanPush={me.vapid_public_key !== ''}
 				{mutedUntil}
 				deviceBusy={pushBusy}
@@ -850,6 +856,8 @@
 				onMute={() => (sheet = { every: true, gameID: null })}
 				onTurnOn={() => void turnOn()}
 				onTurnOff={() => void turnOff()}
+				install={installing.row}
+				onInstall={() => install.tap()}
 			/>
 		</section>
 

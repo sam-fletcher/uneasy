@@ -5,7 +5,8 @@
 
   Whatever the player can do next stands first, above the two rows (owner,
   2026-12-26, DECISIONS "Notification help"): turning this device on, or the
-  steps where no button can (PushHelp). On, nothing stands there. Reminders and
+  steps where no button can (PushHelp). Under it, "Play on the app" (InstallRow), which stays once
+  this device is on; on a blocked screen it comes first. With neither, nothing stands there. Reminders and
   pings are turned on and off together, for this device: on by that button, off
   by the quiet one at the foot. Between "on" and "off" sits the mute on every
   table, which holds back reminders only and is the account's, not the device's.
@@ -26,7 +27,10 @@
 	import AtGlyph from '#lib/components/AtGlyph.svelte';
 	import BellGlyph from '#lib/components/BellGlyph.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import InstallRow from '#lib/components/shared/InstallRow.svelte';
 	import PushHelp from '#lib/components/shared/PushHelp.svelte';
+	import type { InstallRowState } from '#lib/install.js';
+	import { keepInstallFocus } from '#lib/installFocus.svelte.js';
 	import { untilDate } from '#lib/muteWords.js';
 	import type { PushState } from '#lib/push.js';
 
@@ -45,6 +49,10 @@
 		deviceError?: string;
 		/** A change to the mute failed and its sheet is shut. */
 		muteError?: string;
+		/** "Play on the app", where it stands (lib/install.ts `installScreen`). */
+		install: InstallRowState;
+		/** A tap on "Install". */
+		onInstall: () => Promise<boolean>;
 		/** "Mute" or "Change": opens the sheet for every table. */
 		onMute: () => void;
 		onTurnOn: () => void;
@@ -59,10 +67,17 @@
 		nothingChanged = false,
 		deviceError,
 		muteError,
+		install,
+		onInstall,
 		onMute,
 		onTurnOn,
 		onTurnOff,
 	}: Props = $props();
+
+	keepInstallFocus(() => install.place, '#notifications');
+	// On a blocked screen it comes before the steps; anywhere else it follows what can be done here.
+	const leads = $derived(install.place === 'blocked' || install.place === 'installed');
+	const follows = $derived(install.place === 'row');
 
 	// What stands in for the button when this browser can't be turned on at all. A browser with no
 	// push at all, or an iPhone without the app on its home screen, says that whatever the server is
@@ -81,28 +96,36 @@
 	{#if deviceError}<div data-error="push"><ErrorText message={deviceError} /></div>{/if}
 {/snippet}
 
+{#snippet installRow()}
+	<InstallRow row={install} {onInstall} />
+{/snippet}
+
 <!-- What the player can do next. -->
 {#if pushState === null}
 	<!-- The button's place. -->
 	<div class="notify-next notify-next-space"></div>
-{:else if !on}
+{:else if !on || follows}
 	<div class="notify-next">
-		{@render error()}
-		{#if cannot === 'unconfigured'}
-			<p class="muted-text small">Push isn't configured on this server yet.</p>
-		{:else if cannot !== null}
-			<PushHelp need={cannot} />
-		{:else}
-			<div class="notify-head">
-				<span>Off on this device</span>
-				<button type="button" class="action-btn primary" data-action="push" disabled={deviceBusy} onclick={onTurnOn}>
-					{deviceBusy ? '…' : 'Turn both on'}
-				</button>
-			</div>
-			{#if nothingChanged}
-				<p class="muted-text small" role="status">Nothing changed. You can try again.</p>
+		{#if !on}
+			{@render error()}
+			{#if cannot === 'unconfigured'}
+				<p class="muted-text small">Push isn't configured on this server yet.</p>
+			{:else if cannot !== null}
+				<PushHelp need={cannot} androidVersion={install.android} first={leads ? installRow : undefined} />
+			{:else}
+				<div class="notify-head">
+					<span>Off on this device</span>
+					<button type="button" class="action-btn primary" data-action="push" disabled={deviceBusy} onclick={onTurnOn}>
+						{deviceBusy ? '…' : 'Turn both on'}
+					</button>
+				</div>
+				{#if nothingChanged}
+					<p class="muted-text small" role="status">Nothing changed. You can try again.</p>
+				{/if}
 			{/if}
 		{/if}
+		<!-- Outside the blocks above, so that turning on leaves it in place, its steps open. -->
+		{#if follows}{@render installRow()}{/if}
 	</div>
 {/if}
 

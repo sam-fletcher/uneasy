@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
 	blockedSteps,
+	MENU_INSTALL_STEPS,
 	derivePushState,
 	installSteps,
 	isIOSUserAgent,
@@ -190,10 +191,24 @@ describe('the steps to allow notifications that are blocked', () => {
 		['a browser nobody knows', { ...MAC_CHROME, ua: 'SomeFutureBrowser/1.0' }, chromeComputer],
 	];
 
+	const IN_CHROME = 'Still blocked? Open this page in Chrome and allow them there.';
+
 	it.each(cases)('%s', (_, device, expected) => {
 		const help = blockedSteps(device);
 		expect(lines(help)).toEqual(expected);
-		expect(help.footnote).toBe(expected === otherAndroid ? "Can't find it? Open this page in Chrome." : undefined);
+		expect(help.footnote).toBe(
+			expected === otherAndroid
+				? "Can't find it? Open this page in Chrome."
+				: expected === androidApp
+					? IN_CHROME
+					: undefined,
+		);
+	});
+
+	it('sends the installed Android app’s player on to Chrome only where Android may be below 13', () => {
+		const footnote = (version: number | null) => blockedSteps(installed(ANDROID_CHROME), version).footnote;
+		expect([footnote(null), footnote(12)]).toEqual([IN_CHROME, IN_CHROME]);
+		expect([footnote(13), footnote(16)]).toEqual([undefined, undefined]);
 	});
 
 	// The short name is there so a phone doesn't cut the full one off under its icon; in a sentence it
@@ -204,6 +219,7 @@ describe('the steps to allow notifications that are blocked', () => {
 				installSteps,
 			),
 			...cases.map(([, device]) => blockedSteps(device)),
+			{ steps: MENU_INSTALL_STEPS },
 		];
 		for (const { steps, footnote } of every) {
 			for (const words of [...steps.map((s) => s.words), ...steps.map((s) => s.name ?? ''), footnote ?? '']) {

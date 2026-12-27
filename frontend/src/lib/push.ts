@@ -131,7 +131,8 @@ export type StepIcon =
 	| 'toggle'
 	| 'lock'
 	| 'cross'
-	| 'dots';
+	| 'dots'
+	| 'install';
 
 export type Step = {
 	/** None where nobody has confirmed what the button looks like. */
@@ -202,6 +203,20 @@ export function installSteps(device: Device): Steps & { copyLink: boolean } {
 	return { steps: [toSafari, ...(iPad ? iPadList : newIPhone), ...HOME_ENDING], copyLink: true };
 }
 
+/** Installing by Android Chrome's own menu, for a tap on "Install" while Chrome isn't offering to
+ *  (shared/InstallRow.svelte). Words and icons as seen on the owner's phone, 2026-12-26. */
+export const MENU_INSTALL_STEPS: Step[] = [
+	{ icon: 'dots', words: 'by the web address', name: 'Menu' },
+	{ icon: 'install', words: '*Install and create shortcut*' },
+	{ words: '*Install*' },
+];
+
+/** Chrome on Android, as far as it can be told: another browser built on Chromium that hides its
+ *  name gets Chrome's words (DECISIONS "Notification help"). */
+export function isAndroidChrome({ ua, brave }: Device): boolean {
+	return /Android/.test(ua) && /Chrome\//.test(ua) && !/EdgA|SamsungBrowser|OPR/.test(ua) && !brave;
+}
+
 const BELL_ALLOW: Step = { icon: 'bell', words: '*Notifications*: *Allow*' };
 const ADDRESS_BAR = 'left of the web address';
 const SITE_INFORMATION = 'Site information';
@@ -209,7 +224,7 @@ const SITE_INFORMATION = 'Site information';
 /** The browser has notifications blocked, which no code of ours can clear: there is no API to reset
  *  a permission and no second prompt. No list ends with a reload, since the page notices the change
  *  by itself (`onPushPermissionChange`, and a re-read on return). */
-export function blockedSteps(device: Device): Steps {
+export function blockedSteps(device: Device, androidVersion: number | null = null): Steps {
 	const { ua, brave } = device;
 	const android = /Android/.test(ua);
 	const mac = /Macintosh|Mac OS X/.test(ua);
@@ -239,6 +254,12 @@ export function blockedSteps(device: Device): Steps {
 					{ words: '*App notifications*' },
 					{ icon: 'toggle', words: '*Uneasy* on' },
 				],
+				// Below Android 13 the installed app takes Chrome's block with it, and the phone's
+				// settings can't lift it (DECISIONS "Notification help"). Unknown counts as below.
+				footnote:
+					androidVersion !== null && androidVersion >= 13
+						? undefined
+						: 'Still blocked? Open this page in Chrome and allow them there.',
 			};
 		}
 		// On a Mac, an app that isn't Chrome's family is Safari's: told by what it lacks, since nobody
@@ -273,7 +294,7 @@ export function blockedSteps(device: Device): Steps {
 	}
 
 	if (android) {
-		if (/Chrome\//.test(ua) && !/EdgA|SamsungBrowser|OPR/.test(ua) && !brave) {
+		if (isAndroidChrome(device)) {
 			// Chrome, as seen on the owner's phone, 2026-12-26. Google gives a longer way, ⋮ then Site
 			// controls: https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid
 			return {

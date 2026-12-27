@@ -6,7 +6,9 @@ import "net/http"
 // needed on both style-src (Svelte injects component styles as inline
 // <style> tags) and script-src (SvelteKit's adapter-static build emits a
 // small inline bootstrap <script> on every page to kick off hydration —
-// confirmed via a devtools CSP violation during Session 1 testing).
+// confirmed via a devtools CSP violation during Session 1 testing). app.html
+// has one of its own, which keeps Chrome's install offer when it comes before
+// the app's script runs (frontend/src/lib/install.ts).
 // Nonce/hash-based CSP would avoid this, but needs a real per-request
 // server to mint a nonce; adapter-static's fully static export has none.
 // Tighten later only if that changes.

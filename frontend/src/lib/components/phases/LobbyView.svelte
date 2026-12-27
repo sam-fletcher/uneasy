@@ -46,6 +46,9 @@
 	} from '#lib/push.js';
 	import { browserState, pushDevices, type PushReading } from '#lib/pushDevices.js';
 	import { createPushReads } from '#lib/pushReads.js';
+	import { install, installScreen } from '#lib/install.js';
+	import { keepInstallFocus } from '#lib/installFocus.svelte.js';
+	import InstallRow from '#lib/components/shared/InstallRow.svelte';
 	import PushHelp from '#lib/components/shared/PushHelp.svelte';
 	import ChecklistRow from '#lib/components/shared/ChecklistRow.svelte';
 	import TableRoster from '#lib/components/shared/TableRoster.svelte';
@@ -176,12 +179,18 @@
 	// A server without push keys, once the account has answered (`accountOn` is null until it has).
 	const unconfigured = $derived(accountOn !== null && vapidPublicKey === '');
 
+	// "Play on the app" (lib/install.ts). Opening the row takes a new drawing, as a return does.
+	install.draw();
+	const installing = $derived(installScreen(pushState, !unconfigured, $install));
+	keepInstallFocus(() => installing.row.place, '[aria-controls="lobby-push-body"]');
+
 	// What the row draws. A server that can't push draws the row as for off, and a tap says so; an
 	// iPhone without the app, and a browser with no push, say that first.
 	const deviceState = $derived.by<PushState | null>(() => {
-		if (pushState === null || pushState === 'unsupported' || pushState === 'ios-needs-install') return pushState;
+		const { shown } = installing;
+		if (shown === null || shown === 'unsupported' || shown === 'ios-needs-install') return shown;
 		if (unconfigured) return 'off';
-		return pushState;
+		return shown;
 	});
 
 	const pushChip = $derived.by<{ text: string; tone: 'on' | 'off' } | undefined>(() => {
@@ -243,7 +252,9 @@
 		// server, so it costs nothing per fire.
 		const unsubscribePermission = onPushPermissionChange(pushReads.read);
 		const onVisibility = () => {
-			if (document.visibilityState === 'visible') pushReads.read();
+			if (document.visibilityState !== 'visible') return;
+			install.draw(); // not on focus, which a prompt fires as it closes
+			pushReads.read();
 		};
 		document.addEventListener('visibilitychange', onVisibility);
 		window.addEventListener('focus', pushReads.read);
@@ -278,6 +289,10 @@
      closing stage offers the same item and the two must not drift. -->
 {#snippet flagGlyph()}
 	<FlagGlyph />
+{/snippet}
+
+{#snippet installRow()}
+	<InstallRow row={installing.row} onInstall={() => install.tap()} />
 {/snippet}
 
 <div class="phase-view lobby">
@@ -362,15 +377,19 @@
 			action="expand"
 			id="lobby-push-body"
 			state={pushChip}
+			onOpen={() => install.draw()}
 		>
 			{#if deviceState === 'on'}
 				<p>We'll tell you when it's your move.</p>
 			{:else if deviceState === 'ios-needs-install' || deviceState === 'unsupported'}
 				<PushHelp need={deviceState} lead={false} />
 			{:else if deviceState === 'denied'}
-				<div role="status">
-					<PushHelp need="denied" />
-				</div>
+				<PushHelp
+					need="denied"
+					live
+					androidVersion={installing.row.android}
+					first={installing.row.place === 'blocked' || installing.row.place === 'installed' ? installRow : undefined}
+				/>
 			{:else if deviceState === 'off'}
 				<div class="push-turn-on">
 					<div class="push-words">
@@ -392,6 +411,8 @@
 					<p class="muted-text" role="status">Nothing changed. You can try again.</p>
 				{/if}
 			{/if}
+			<!-- Outside the blocks above, so that turning on leaves it in place, its steps open. -->
+			{#if installing.row.place === 'row'}{@render installRow()}{/if}
 		</ChecklistRow>
 
 		<!-- Tones live in a sheet, so this is an arrow, not a caret (D1). R2:

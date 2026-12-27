@@ -8,6 +8,8 @@
 	import HelpButton from '#lib/components/HelpButton.svelte';
 	import UpdateBanner from '#lib/components/UpdateBanner.svelte';
 	import { registerServiceWorker } from '#lib/push.js';
+	// Loaded here so that it is listening for Chrome's install offer before any screen is drawn.
+	import '#lib/install.js';
 	import '../app.css';
 
 	let { children }: { children: Snippet } = $props();

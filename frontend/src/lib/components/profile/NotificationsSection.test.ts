@@ -6,6 +6,7 @@ import { compoundOnly, styleOf, winning } from '../shared/cssTestKit';
 import NotificationsSection from './NotificationsSection.svelte';
 import EveryMutedLine from './EveryMutedLine.svelte';
 import type { PushState } from '#lib/push.js';
+import type { InstallRowState } from '#lib/install.js';
 
 /*
  * What the section says in each state (DECISIONS, "Quieter reminders" and "Notification
@@ -23,10 +24,12 @@ type State = {
 	mutedUntil?: string | null;
 	deviceBusy?: boolean;
 	nothingChanged?: boolean;
+	install?: Partial<InstallRowState>;
 };
 
 function draw(state: State = {}) {
 	const nothing = () => {};
+	const { install, ...rest } = state;
 	const body = render(NotificationsSection, {
 		props: {
 			pushState: 'on',
@@ -36,7 +39,9 @@ function draw(state: State = {}) {
 			onMute: nothing,
 			onTurnOn: nothing,
 			onTurnOff: nothing,
-			...state,
+			onInstall: () => Promise.resolve(false),
+			install: { place: null, disabled: false, android: null, ...install },
+			...rest,
 		},
 	}).body;
 	const words = body
@@ -46,8 +51,8 @@ function draw(state: State = {}) {
 		.trim();
 	const buttons = [...body.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].map(([, attrs, inner]) => ({
 		word: inner.replace(/<!--[\s\S]*?-->/g, '').trim(),
-		look: attrs.match(/class="action-btn (\w+)/)?.[1],
-		disabled: /\bdisabled\b/.test(attrs),
+		look: ['primary', 'secondary', 'quiet'].find((look) => new RegExp(`class="[^"]*\\b${look}\\b`).test(attrs)),
+		disabled: /(?<!aria-)\bdisabled\b|aria-disabled="true"/.test(attrs),
 	}));
 	// The bell's outline, as BellGlyph draws it, struck or not.
 	const bells = body.split('M18 8a6 6 0 0 0-12 0').length - 1;
@@ -168,6 +173,52 @@ describe('the Notifications section', () => {
 			const { buttons } = draw({ pushState, deviceBusy: true });
 			expect(buttons.at(-1)).toMatchObject({ word: '…', disabled: true });
 		}
+	});
+});
+
+describe('"Play on the app" in the section', () => {
+	const INSTALL = { word: 'Install', look: 'secondary', disabled: false };
+
+	it('stands under "Turn both on", which stays the main button', () => {
+		const { words, buttons } = draw({ pushState: 'off', install: { place: 'row' } });
+		expect(words).toMatch(/^Off on this device Turn both on Play on the app Better notification controls Install /);
+		expect(buttons).toEqual([{ word: 'Turn both on', look: 'primary', disabled: false }, INSTALL]);
+	});
+
+	it('stands alone at the top once this device is on', () => {
+		const { words, body, buttons } = draw({ install: { place: 'row' } });
+		expect(words).toMatch(/^Play on the app Better notification controls Install Reminders: On/);
+		expect(body.indexOf('notify-next')).toBeLessThan(body.indexOf('notify-rows'));
+		expect(buttons[0]).toEqual(INSTALL);
+	});
+
+	it('leads a blocked screen as the main button, the steps after it as the other way', () => {
+		const { words, buttons } = draw({ pushState: 'denied', install: { place: 'blocked' } });
+		expect(words).toMatch(
+			/^Notifications are blocked\. Play on the app Turn on notifications there instead\. Install Or allow them in this browser: /,
+		);
+		expect(words).not.toContain('To allow them');
+		expect(buttons).toEqual([{ word: 'Install', look: 'primary', disabled: false }]);
+	});
+
+	it('says where to turn them on once installed, in Install’s place', () => {
+		const { words, buttons } = draw({ pushState: 'denied', install: { place: 'installed' } });
+		expect(words).toMatch(
+			/^Notifications are blocked\. Once it's installed, open the app and turn on notifications there\. Or allow them in this browser: /,
+		);
+		expect(buttons).toEqual([]);
+	});
+
+	it('stands under the sentence where the server can’t push', () => {
+		const { words } = draw({ serverCanPush: false, install: { place: 'row' } });
+		expect(words).toMatch(
+			/^Push isn't configured on this server yet\. Play on the app Better notification controls Install /,
+		);
+	});
+
+	it('greys the button where it takes no tap', () => {
+		const { buttons } = draw({ pushState: 'off', install: { place: 'row', disabled: true } });
+		expect(buttons.at(-1)).toEqual({ ...INSTALL, disabled: true });
 	});
 });
 
