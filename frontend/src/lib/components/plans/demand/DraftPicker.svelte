@@ -7,7 +7,7 @@
   are taken, who holds which.
 -->
 <script lang="ts">
-	import { isRefusal } from '#lib/plans/stepError.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import OptionCard from '#lib/components/shared/OptionCard.svelte';
@@ -31,7 +31,6 @@
 	} = $props();
 
 	const players = $derived(ctx.players);
-	const currentPlayerID = $derived(ctx.currentPlayerID);
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
 	let tappedOption = $state<DemandOption | null>(null);
@@ -40,16 +39,6 @@
 	const pickedOption = $derived(
 		scene.draftCards.some((c) => c.option === tappedOption && c.takenBy == null) ? tappedOption : null,
 	);
-
-	// A refusal's reason stays through the reread it starts, until the next tap or until the
-	// viewer's own turn comes round again. The real viewer's turn, not the screen's: once the
-	// turn has passed, this screen is drawn as a copy of the next picker's.
-	const myTurn = $derived(scene.nextPickerID != null && scene.nextPickerID === (ctx.viewerID ?? currentPlayerID));
-	let wasMyTurn: boolean | null = null;
-	$effect(() => {
-		if (myTurn && wasMyTurn === false) error = '';
-		wasMyTurn = myTurn;
-	});
 
 	async function submitDraftPick() {
 		if (pickedOption == null || draftBusy) return;
@@ -61,8 +50,8 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not record draft pick.';
-			// A refusal can mean this page missed a pick, so read the draft again.
-			if (isRefusal(e)) onPlansChanged();
+			// A refusal can mean this page missed a pick.
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			draftBusy = false;
 		}

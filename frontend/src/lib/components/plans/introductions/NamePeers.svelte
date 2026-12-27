@@ -117,7 +117,7 @@
 			ctx.onRollCreated(res.roll);
 			onPlansChanged();
 		} catch (e) {
-			// The table page loads again if this failure leaves it behind (#lib/api/casting).
+			// The table page loads again if this failure leaves it behind (#lib/api/tableBehind).
 			peersError = e instanceof Error ? e.message : 'Could not finalize peers.';
 		} finally {
 			peersBusy = false;

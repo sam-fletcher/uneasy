@@ -1,5 +1,5 @@
 import { apiFetch } from './client';
-import { canCast } from './casting';
+import { canCast } from './tableBehind';
 import type {
 	Plan,
 	PlanType,

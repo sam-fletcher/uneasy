@@ -13,6 +13,7 @@
 	import type { PlanContext } from '../types';
 	import { countIn, type RumorScene } from './shared';
 	import { ConsentErrorLine } from './consentError';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import type { RumorPicks } from './picks.svelte';
 
 	let {
@@ -68,7 +69,7 @@
 			errorLine.refused(e);
 			error = e instanceof Error ? e.message : 'Could not respond.';
 			// The request may have lapsed or been replaced: show what stands now.
-			onPlansChanged();
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			picks.busy = false;
 		}

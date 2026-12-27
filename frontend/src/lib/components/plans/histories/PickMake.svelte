@@ -9,7 +9,7 @@
   rather than a bare waiting line. Mounted while a choice remains.
 -->
 <script lang="ts">
-	import { ApiError, makeStep, type Plan } from '#lib/api/index.js';
+	import { makeStep, type Plan } from '#lib/api/index.js';
 	import { destructionWarning } from '#lib/assetRisk.js';
 	import CardPicker from '../CardPicker.svelte';
 	import FormField from '../FormField.svelte';
@@ -20,6 +20,7 @@
 	import { OPTIONS, BREAK_HINT, type ChronicleScene } from './shared';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
 	import { useSavedPlanText } from '#lib/savedText.svelte.js';
+	import { afterFailedMove, isRefusal } from '#lib/plans/stepError.js';
 
 	let {
 		ctx,
@@ -115,12 +116,10 @@
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not submit choice.';
 			// Refused: an answer. No answer (offline) or a server failure may have landed.
-			if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
-				sentStep = null;
-				// The refusal may be news the page missed (a pick that landed): without reading it,
-				// every tap after would send the same count and be refused the same way.
-				onPlansChanged();
-			}
+			if (isRefusal(e)) sentStep = null;
+			// Either way the page may be behind (a pick that landed): without reading it, every tap
+			// after a refusal would send the same count and be refused the same way.
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			makeBusy = false;
 		}

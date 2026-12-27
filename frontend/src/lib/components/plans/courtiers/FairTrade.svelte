@@ -46,7 +46,7 @@
 	const offeredPeer = $derived(ftOfferedAssetID == null ? null : assets.find((a) => a.id === ftOfferedAssetID));
 
 	// A refused answer (the offer changed, a peer moved) makes the table page load again
-	// (#lib/api/casting), so it shows the table as it now is.
+	// (#lib/api/tableBehind), so it shows the table as it now is.
 	async function onFTOffer(p: Plan) {
 		if (!ftOfferedAssetID || ftOfferBusy) return;
 		ftOfferBusy = true;

@@ -1,11 +1,44 @@
-// stepError.ts — the error line of a plan's open step, and when it is out of date. The Shake-Up's
-// view files its line here too, under the step names of lib/shakeUpStep.ts.
+// stepError.ts — a plan's open step when its move does not work: what the page reads again, and the
+// error line and when it is out of date. The Shake-Up's view files its line here too, under the step
+// names of lib/shakeUpStep.ts.
 import { ApiError } from '#lib/api/index.js';
+import { askForTable, mayBeBehind } from '#lib/api/tableBehind.js';
+import { HAND_OFF_MAX_MS } from '#lib/handOff.js';
+import { TABLE_RESYNCED } from '#lib/ws.js';
 
 /** The server turned the move down. A refusal saves nothing, so the server sends nothing:
  *  a page that missed the move that caused it is still on the old step, and must reread. */
 export function isRefusal(err: unknown): boolean {
 	return err instanceof ApiError && err.status >= 400 && err.status < 500;
+}
+
+/** Asks for the table, and resolves when it is on the page. The wait ends in any case: a load on a bad
+ *  connection, or a closed socket's reconnect, can be far off. */
+function tableRead(): Promise<void> {
+	return new Promise((resolve) => {
+		const done = () => {
+			clearTimeout(timer);
+			window.removeEventListener(`uneasy:${TABLE_RESYNCED}`, done);
+			resolve();
+		};
+		const timer = setTimeout(done, HAND_OFF_MAX_MS);
+		window.addEventListener(`uneasy:${TABLE_RESYNCED}`, done);
+		askForTable();
+	});
+}
+
+/**
+ * What a plan's form does when its move fails, before it frees its button. If the page may be behind
+ * (#lib/api/tableBehind) it loads the table, so the heading, the Waiting On bar and the form move on
+ * together. Any other refusal leaves the step in front, so only the lists its choices are drawn from can
+ * be old: `rereadLists` reads those.
+ *
+ * Await it with the form still busy: until the table is in, the old form would take another tap for a
+ * move that is gone.
+ */
+export async function afterFailedMove(err: unknown, rereadLists: () => void): Promise<void> {
+	if (mayBeBehind(err)) await tableRead();
+	else if (isRefusal(err)) rereadLists();
 }
 
 /** The line, and the step it speaks of. */

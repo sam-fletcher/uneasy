@@ -50,6 +50,21 @@
 	// The error line ResolvingCard draws. The cast form's is filed apart from the later steps', so it goes
 	// with the form, however late the answer (#lib/plans/stepLine).
 	const line = new StepLine(() => `${plan?.id}:${narrating ? 'cast' : 'later'}`);
+
+	// A refused draft pick's reason stays through the load it starts, until the next tap or until the viewer's
+	// own turn comes round again. The real viewer's turn, not the screen's: once the turn has passed, the
+	// screen is drawn as a copy of the next picker's. Watched here, not in DraftPicker: the picker is built
+	// afresh each time the screen turns into a copy or back (ResolvingCard's key), so it can't see the return.
+	const myDraftTurn = $derived.by(() => {
+		if (!plan) return false;
+		const next = demandScene(ctx, plan).nextPickerID;
+		return next != null && next === (ctx.viewerID ?? currentPlayerID);
+	});
+	let wasMyDraftTurn: boolean | null = null;
+	$effect(() => {
+		if (myDraftTurn && wasMyDraftTurn === false) line.text = '';
+		wasMyDraftTurn = myDraftTurn;
+	});
 </script>
 
 {#if mode === 'prep'}

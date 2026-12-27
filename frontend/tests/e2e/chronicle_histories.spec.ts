@@ -1,5 +1,12 @@
 import { test, expect, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, waitingOnNames, visitTable, reloadTable } from './helpers';
+import {
+	cleanupGameAfterEach,
+	expectHeading,
+	expectWaitingOn,
+	waitingOnNames,
+	visitTable,
+	reloadTable,
+} from './helpers';
 import { expectRollOpen } from './helpers/roll_open';
 import { flakyAnswers, loseNext, relayNext, OFFLINE } from './helpers/lost_answer';
 import { holdReads } from './helpers/sockets';
@@ -312,8 +319,9 @@ test('make: a second choice sent before the page has read the first is a second 
 	while (reads.held() > 0) reads.release();
 });
 
-// The answer is lost, no live event tells the page the pick landed, and she rewords it. The refusal
-// has to bring the page up to date, or every tap after it is refused the same way.
+// The answer is lost and no live event tells the page the pick landed: the page reads the table for itself.
+// Her words are still in the box, and she rewords them; the pick she means is refused once, and the next tap
+// is taken.
 test('make: a refused reworded choice refreshes the count, and the next tap is taken', async ({ browser }) => {
 	const g = await seedCHGame(browser, PHONE);
 	track(g.gameID);
@@ -330,7 +338,9 @@ test('make: a refused reworded choice refreshes the count, and the next tap is t
 	await loseNext(alice, /\/make-step$/);
 	await submit.click();
 	await expect(alice.getByText(OFFLINE)).toBeVisible();
-	await expect(alice.getByText('2 of 2 choices remaining')).toBeVisible();
+	await expect(alice.getByText('1 of 2 choices remaining')).toBeVisible();
+	await expect(submit).toBeEnabled();
+	await expect(words).toHaveValue('The ledger is ripped.');
 
 	await words.fill('The ledger is burned.');
 	await relayNext(alice, /\/make-step$/);
@@ -775,4 +785,27 @@ test("make: a bystander's mirrored chips are not dimmed by the unavailable-break
 	const echo = bob.getByRole('button', { name: OPT.echo, exact: true });
 	await expect(echo).toBeVisible();
 	expect(await echo.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+});
+
+test('make: a choice refused after the scene was wrapped elsewhere moves the heading on', async ({ browser }) => {
+	const g = await seedCHGame(browser, PHONE);
+	track(g.gameID);
+	const { planID } = await rolledCH(g, ['bob', 'carol'], 'make');
+	const alice = await g.ctx.alice.newPage();
+	await flakyAnswers(alice, '.'); // no live event reaches her
+	await visitTable(alice, g.gameID);
+	await chooseOption(alice, OPT.echo);
+	const submit = alice.getByRole('button', { name: 'Submit choice' });
+	await expect(submit).toBeEnabled();
+
+	// Both choices and the wrap happen on another device; her tap here is too late.
+	for (const option of ['total_control', 'total_control']) {
+		await expectStatus(await g.ctx.alice.request.post(`/api/plans/${planID}/make-step`, { data: { option } }), 200);
+	}
+	await expectStatus(await g.ctx.alice.request.post(`/api/plans/${planID}/complete`), 200);
+	await relayNext(alice, /\/make-step$/);
+	await submit.click();
+
+	await expectWaitingOn(alice, ['bob'], 'alice');
+	await expect(alice.getByText('choices remaining')).toHaveCount(0);
 });

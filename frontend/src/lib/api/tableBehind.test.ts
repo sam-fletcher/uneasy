@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { canCast, CAST_FAILED_EVENT } from './casting';
+import { canCast, TABLE_BEHIND_EVENT } from './tableBehind';
 import { ApiError } from './client';
 import * as plans from './plans';
 
@@ -31,7 +31,7 @@ describe('canCast', () => {
 		it(`tells the page of ${name}, and still fails the call`, async () => {
 			const told = heard();
 			await expect(canCast(Promise.reject(error))).rejects.toBe(error);
-			expect(told).toEqual([CAST_FAILED_EVENT]);
+			expect(told).toEqual([TABLE_BEHIND_EVENT]);
 		});
 	}
 
@@ -68,7 +68,7 @@ describe('canCast', () => {
 			const told = heard();
 			vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
 			await expect((call as () => Promise<unknown>)()).rejects.toThrow();
-			expect(told).toEqual([CAST_FAILED_EVENT]);
+			expect(told).toEqual([TABLE_BEHIND_EVENT]);
 		});
 	}
 });

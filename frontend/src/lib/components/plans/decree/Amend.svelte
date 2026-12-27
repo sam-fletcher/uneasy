@@ -10,7 +10,7 @@
 	import { readsAsYou } from '#lib/plans/copyContext.js';
 	import type { PlanContext } from '../types';
 	import type { DecreeScene } from './shared';
-	import { isRefusal } from '#lib/plans/stepError.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { useSavedPlanText } from '#lib/savedText.svelte.js';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 
@@ -49,7 +49,7 @@
 			onPlansChanged();
 		} catch (e) {
 			report(e instanceof Error ? e.message : 'Could not amend the decree.');
-			if (isRefusal(e)) onPlansChanged();
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			amendBusy = false;
 		}
@@ -66,7 +66,7 @@
 			onPlansChanged();
 		} catch (e) {
 			report(e instanceof Error ? e.message : 'Could not skip your amendment.');
-			if (isRefusal(e)) onPlansChanged();
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			amendBusy = false;
 		}

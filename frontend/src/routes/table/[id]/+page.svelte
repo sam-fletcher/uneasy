@@ -1722,9 +1722,9 @@
 		motion.destroy();
 	});
 
-	// A call that can open a roll failed in a way that leaves this page perhaps behind (#lib/api/casting),
-	// and nothing may be coming to say what is true: load the table.
-	useWindowEvents(['cast_failed'], () => resync());
+	// A move failed in a way that leaves this page perhaps behind (#lib/api/tableBehind), and nothing may be
+	// coming to say what is true: load the table.
+	useWindowEvents(['table_behind'], () => resync());
 
 	// ── Plan helpers ─────────────────────────────────────────────────────────
 	/** Re-fetches the plan list and tokens. Passed to MainEventView as

@@ -1,7 +1,15 @@
 import { test, expect, request as pwRequest, type Page, type Response } from './fixtures';
 import { E2E } from './baseUrl';
-import { afterTwoFrames, cleanupGameAfterEach, stepHeading, tableDrawn, visitTable } from './helpers';
-import { flakyAnswers, loseNext, relayNext, relayedStatus } from './helpers/lost_answer';
+import {
+	afterTwoFrames,
+	cleanupGameAfterEach,
+	expectHeading,
+	expectWaitingOn,
+	stepHeading,
+	tableDrawn,
+	visitTable,
+} from './helpers';
+import { answerNext, flakyAnswers, loseNext, relayNext, relayedStatus } from './helpers/lost_answer';
 import * as War from './helpers/make_war';
 
 // A war or re-aim form on a page that missed the move that beat it: the server turns the move
@@ -121,9 +129,29 @@ test('a cost already paid from elsewhere: the refusal takes the payment form awa
 	await relayNext(carol, /pay-battle-cost/);
 	await costForm(carol).getByRole('button', { name: 'Pay cost' }).click();
 
-	await expect(carol.getByRole('alert')).toContainText('pay their battle cost first');
-	// bob pays next, so she has no form. (The heading is the row state's, which arrives live.)
+	await expect.poll(() => relayedStatus(carol)).toBe(409);
+	// bob pays next, so she has no form, and the heading and the player row say so too. The refusal's line
+	// was about her payment, and goes with it.
+	await expectWaitingOn(carol, ['bob'], 'carol');
+	await expectHeading(carol, 'Waiting on bob. Pay the cost of battle');
 	await expect(costForm(carol)).toHaveCount(0);
+});
+
+test('a payment refused while it is still owed keeps its line and its picks through the load', async ({ browser }) => {
+	const g = await game(browser);
+	await War.warAtCostRow(g, { joins: [['carol', 1]], faces: { alice: 2, bob: 3, carol: 1 } });
+	const carol = await pageFor(g, 'carol');
+	await fillBreak(carol, 'bob', "carol's holding");
+	const picked = costForm(carol).locator('.card', { hasText: "carol's holding" }).locator('.m-tap');
+	const pay = costForm(carol).getByRole('button', { name: 'Pay cost' });
+
+	const loaded = carol.waitForResponse(/\/api\/tables\/\d+\/state$/);
+	await answerNext(carol, /pay-battle-cost/, 409, 'not just yet');
+	await pay.click();
+	await loaded;
+	await expect(pay).toBeEnabled(); // busy until the load is on the page
+	await expect(carol.getByRole('alert')).toContainText('not just yet');
+	await expect(picked).toBeChecked();
 });
 
 test('an opponent paid elsewhere: the whole payment is dropped, and nothing while they are owed', async ({

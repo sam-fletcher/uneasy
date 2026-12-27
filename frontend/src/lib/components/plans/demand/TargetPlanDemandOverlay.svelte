@@ -40,7 +40,7 @@
 		/** A duel only: the viewer has laid their own stake, so the aim is closed. (The
 		 *  opponent's stake is hidden until both commit; the server knows it, and 409s.) */
 		ownStakeLaid?: boolean;
-		/** The page's reread (ctx.onPlansChanged), for the forms after a refusal. */
+		/** The page's reread of the plans and assets (ctx.onPlansChanged), for the forms' refusals. */
 		onPlansChanged: () => void;
 	}
 

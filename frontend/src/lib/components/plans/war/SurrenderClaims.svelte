@@ -8,7 +8,7 @@
 	import { takeSurrenderAsset, type Asset, type Player, type WarStateResponse } from '#lib/api/index.js';
 	import CardPicker from '../CardPicker.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
-	import { isRefusal } from '#lib/plans/stepError.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 
 	type Claim = WarStateResponse['open_claims'][number];
 
@@ -18,7 +18,7 @@
 		players,
 		assets,
 		onChanged,
-		onRefused,
+		rereadWar,
 		setError,
 	}: {
 		claims: Claim[];
@@ -26,8 +26,8 @@
 		players: Player[];
 		assets: Asset[];
 		onChanged: () => Promise<void> | void;
-		/** The server turned a take down: read the war and the assets again. */
-		onRefused: () => void;
+		/** Reads the war and the assets again, after a move refused for what was sent (a 400). */
+		rereadWar: () => void;
 		setError: (msg: string) => void;
 	} = $props();
 
@@ -57,7 +57,7 @@
 			await onChanged();
 		} catch (e) {
 			setError(e instanceof Error ? e.message : 'Could not take the asset.');
-			if (isRefusal(e)) onRefused();
+			await afterFailedMove(e, rereadWar);
 		} finally {
 			claimBusy = false;
 		}

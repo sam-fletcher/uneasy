@@ -5,7 +5,7 @@
   plan's first step) is held open until one of them lands (see demandRetarget's doc).
 -->
 <script lang="ts">
-	import { isRefusal } from '#lib/plans/stepError.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { demandRetarget, type Plan, type Player, type Asset } from '#lib/api/index.js';
@@ -30,7 +30,7 @@
 		players: Player[];
 		assets: Asset[];
 		scene: OverlayScene;
-		/** Reads the plans and assets again, for a page a refusal shows to be out of date. */
+		/** Reads the plans and assets again, after a move refused for what was sent (a 400). */
 		onPlansChanged: () => void;
 	} = $props();
 
@@ -142,7 +142,7 @@
 		} catch (e) {
 			retargetError = e instanceof Error ? e.message : 'Could not settle this plan’s target.';
 			// A refusal can mean this page missed the move that settled the aim.
-			if (isRefusal(e)) onPlansChanged();
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			retargetBusy = false;
 		}

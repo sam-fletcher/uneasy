@@ -203,7 +203,7 @@ test("a re-aim that fails keeps the preparer's picks", async ({ browser }) => {
 	await expect(page.getByRole('button', { name: 'Re-aim this plan' })).toHaveCount(0);
 });
 
-// A re-aim's 400 is a pick that is no longer offered, which reloads nothing by itself (casting.ts).
+// A re-aim's 400 is a pick that is no longer offered, which reloads nothing by itself (tableBehind.ts).
 test('a re-aim turned down as a bad pick reads the plans and assets again', async ({ browser }) => {
 	const g = await ec.seedECGame(browser, PHONE);
 	track(g.gameID);

@@ -13,7 +13,7 @@
 	import WithdrawPeace from './WithdrawPeace.svelte';
 	import '#lib/components/shared/actionButton.css';
 	import { votePeace, type Player, type WarStateResponse } from '#lib/api/index.js';
-	import { isRefusal } from '#lib/plans/stepError.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 
 	type Proposal = NonNullable<WarStateResponse['open_proposal']>;
 
@@ -25,7 +25,7 @@
 		amFullParticipant,
 		waitsOnOlder = false,
 		onChanged,
-		onRefused,
+		rereadWar,
 		setError,
 	}: {
 		proposal: Proposal;
@@ -36,8 +36,8 @@
 		/** An older war pays its cost of battle first, so this war's vote is not open yet. */
 		waitsOnOlder?: boolean;
 		onChanged: () => Promise<void> | void;
-		/** The server turned the vote down: read the war again. */
-		onRefused: () => void;
+		/** Reads the war and the assets again, after a move refused for what was sent (a 400). */
+		rereadWar: () => void;
 		setError: (msg: string) => void;
 	} = $props();
 
@@ -58,7 +58,7 @@
 			await onChanged();
 		} catch (e) {
 			report(e instanceof Error ? e.message : 'Could not vote.');
-			if (isRefusal(e)) onRefused();
+			await afterFailedMove(e, rereadWar);
 		} finally {
 			voteBusy = false;
 		}
@@ -101,6 +101,6 @@
 		<p class="choices-note muted">Only active war participants vote on peace.</p>
 	{/if}
 	{#if proposal.proposer_id === currentPlayerID}
-		<WithdrawPeace {planID} proposalID={proposal.id} {onChanged} {onRefused} {setError} />
+		<WithdrawPeace {planID} proposalID={proposal.id} {onChanged} {rereadWar} {setError} />
 	{/if}
 </div>
