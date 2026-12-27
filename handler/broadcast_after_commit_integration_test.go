@@ -62,6 +62,9 @@ type heldRoute struct {
 	body      any
 	okCode    int
 	unchanged func(t *testing.T)
+	// changed, run after the real request, finds the route's writes where unchanged looks
+	// for them: without it, an unchanged that reads the wrong place passes on anything.
+	changed func(t *testing.T)
 	// plan: the route is a plan route, so the plan-change announcer follows it.
 	plan bool
 }
@@ -162,6 +165,9 @@ func runHeldRouteCase(t *testing.T, c heldRouteCase) {
 	code, body := h.post(r.idx, r.path, r.body)
 	require.Equalf(t, r.okCode, code, "the real request: %v", body)
 	got := since(mark)
+	if r.changed != nil {
+		r.changed(t)
+	}
 	if baseline {
 		t.Logf("BASELINE %s: %q", c.name, got)
 		return
@@ -1046,6 +1052,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	cases = append(cases, decreeHeldCases()...)
 	cases = append(cases, warHeldCases()...)
 	cases = append(cases, reaimHeldCases()...)
+	cases = append(cases, chronicleMarHeldCases()...)
 	// Recorded from origin/main before the change (BROADCAST_BASELINE=1).
 	const (
 		torn, grant, destroyed = model.EventMarginaliaTorn, model.EventSecretVisibilityGrant, model.EventAssetDestroyed
@@ -1218,6 +1225,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	want["exchange_courtiers reaim"] = []string{post, model.EventPlanChoiceApplied, rowState}
 	cases = append(cases, makeDemandsHeldCases()...)
 	cases = append(cases, prepareHeldCases()...)
+	want["chronicle_histories mar-choice (break_artifact)"] = []string{torn, grant, destroyed, post, post, rowState}
 	// Every site heldSiteCovered credits to a case must have that case here.
 	names := map[string]bool{}
 	for _, c := range cases {
@@ -1412,4 +1420,43 @@ func makeDemandsHeldCases() []heldRouteCase {
 			},
 		},
 	}
+}
+
+// chronicleMarHeldCases is Chronicle Histories' mar choice.
+func chronicleMarHeldCases() []heldRouteCase {
+	return []heldRouteCase{{
+		// A break of an artifact's last note, by someone who has not read the secret on
+		// it: the tear, the grant, the destruction, the choice and its step.
+		name: "chronicle_histories mar-choice (break_artifact)", players: 3,
+		setup: func(t *testing.T, h *planLifecycle) heldRoute {
+			ctx := context.Background()
+			notes := "the lost charter"
+			plan := h.prepare(PreparePlanRequest{PlanType: model.PlanChronicleHistories, PreparationNotes: &notes})
+			preparer := h.preparerIdxFor(plan.ID)
+			owner, chooser := (preparer+1)%3, (preparer+2)%3
+			saPinKnowledgeRank(t, h, plan.PreparerID, 3)
+			h.jumpToRow(*plan.RowNumber)
+			require.Nil(t, h.resolve(plan.ID))
+			artifact, margs := chSeedArtifact(t, h, owner, "The Old Crown", 1)
+			h.seedSecret(artifact, owner, "It is paste.")
+			roll := chCastRoll(t, h, plan.ID, artifact)
+			h.forceRoll(roll.ID, marOutcome, roll.Difficulty-1)
+			// made reads whether the choice and its break stand.
+			made := func(t *testing.T, want bool) {
+				m, err := h.q.GetMarginaliaByID(ctx, margs[0])
+				require.NoError(t, err)
+				require.Equal(t, want, m.IsTorn, "the artifact's note")
+				a, err := h.q.GetAssetByID(ctx, artifact)
+				require.NoError(t, err)
+				require.Equal(t, want, a.IsDestroyed, "the artifact")
+				require.Equal(t, want, len(h.resolutionData(plan.ID).MakeMarChoices) == 1, "the recorded choice")
+			}
+			return heldRoute{
+				idx: chooser, path: planPath(plan.ID, "mar-choice"), okCode: http.StatusOK, plan: true,
+				body:      map[string]any{"choice": "break_artifact", "asset_id": artifact, "marginalia_id": margs[0]},
+				unchanged: func(t *testing.T) { made(t, false) },
+				changed:   func(t *testing.T) { made(t, true) },
+			}
+		},
+	}}
 }

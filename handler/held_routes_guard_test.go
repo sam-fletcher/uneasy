@@ -113,6 +113,7 @@ var heldSiteCovered = map[string][]string{
 	"plan_propose_decree_routes.go:pdSetAddendumHandler": {"propose_decree set-addendum"},
 	"plan_propose_decree_routes.go:pdEnactLawHandler": {"propose_decree enact-law (make)",
 		"propose_decree enact-law (mar)"},
+	"plan_chronicle_histories.go:chMarChoiceHandler": {"chronicle_histories mar-choice (break_artifact)"},
 }
 
 // heldSiteExempt are sites that need no case, each with the reason. Never a route that
@@ -162,7 +163,6 @@ var heldSiteNotYetCovered = map[string]string{
 	"plan_host_festivity_routes.go:hfResolveHostMarHandler":      heldPredatesGuard,
 	"plan_host_festivity_routes.go:hfRespondChallengeHandler":    heldPredatesGuard,
 	"turn.go:RefreshAssets":                                      heldPredatesGuard,
-	"plan_chronicle_histories.go:chMarChoiceHandler":             heldPredatesGuard,
 	"plan_clandestinely_liaise_phases.go:clAdvanceLiaiseHandler": heldPredatesGuard,
 	"plan_clandestinely_liaise_phases.go:clKeepSecretHandler":    heldPredatesGuard,
 	"plan_make_demands_narration.go:mdNarrateHandler":            heldPredatesGuard,
