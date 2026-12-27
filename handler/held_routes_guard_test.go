@@ -131,6 +131,8 @@ var heldSiteCovered = map[string][]string{
 	"plan_clandestinely_liaise_phases.go:clKeepSecretHandler":    {"clandestinely_liaise keep-secret (the second)"},
 	"plan_make_demands_narration.go:mdNarrateHandler":            {"make_demands demand-narrate"},
 	"plan_make_war_join.go:mwJoinDuringDelayVote":                {"make_war join-war (during the delay vote)"},
+	"plan_propose_decree_routes.go:pdJoinCouncilHandler":         {"propose_decree join-council"},
+	"plan_propose_decree_routes.go:pdDeclineCouncilHandler":      {"propose_decree decline-council"},
 }
 
 // heldSiteExempt are sites that need no case, each with the reason. Never a route that
@@ -171,16 +173,14 @@ var heldSiteExempt = map[string]string{
 // heldSiteExempt with the reason it needs none, and never heldPredatesGuard, which would be
 // false of it. Deleting a line here when its case lands is the only edit it takes.
 var heldSiteNotYetCovered = map[string]string{
-	"turn.go:RefreshAssets":                                 heldPredatesGuard,
-	"plan_propose_decree_routes.go:pdDeclineCouncilHandler": heldPredatesGuard,
-	"plan_propose_decree_routes.go:pdJoinCouncilHandler":    heldPredatesGuard,
-	"prologue_closing.go:ClosingReady":                      heldPredatesGuard,
-	"shake_up_pay_abandon.go:ShakeUpAnnounce":               heldPredatesGuard,
-	"shake_up_pay_abandon.go:ShakeUpCommit":                 heldPredatesGuard,
-	"shake_up_rounds.go:ShakeUpPick":                        heldPredatesGuard,
-	"shake_up_rounds.go:ShakeUpWithdraw":                    heldPredatesGuard,
-	"tables.go:CreateTable":                                 heldPredatesGuard,
-	"tables.go:JoinTable":                                   heldPredatesGuard,
+	"turn.go:RefreshAssets":                   heldPredatesGuard,
+	"prologue_closing.go:ClosingReady":        heldPredatesGuard,
+	"shake_up_pay_abandon.go:ShakeUpAnnounce": heldPredatesGuard,
+	"shake_up_pay_abandon.go:ShakeUpCommit":   heldPredatesGuard,
+	"shake_up_rounds.go:ShakeUpPick":          heldPredatesGuard,
+	"shake_up_rounds.go:ShakeUpWithdraw":      heldPredatesGuard,
+	"tables.go:CreateTable":                   heldPredatesGuard,
+	"tables.go:JoinTable":                     heldPredatesGuard,
 }
 
 // heldPredatesGuard is the reason shared by the sites older than this guard.

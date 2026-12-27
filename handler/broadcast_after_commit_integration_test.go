@@ -1057,6 +1057,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	cases = append(cases, festivityHeldCases()...)
 	cases = append(cases, liaiseHeldCases()...)
 	cases = append(cases, demandNarrateAndWarVoteHeldCases()...)
+	cases = append(cases, councilHeldCases()...)
 	// Recorded from origin/main before the change (BROADCAST_BASELINE=1).
 	const (
 		torn, grant, destroyed = model.EventMarginaliaTorn, model.EventSecretVisibilityGrant, model.EventAssetDestroyed
@@ -1264,6 +1265,9 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 		model.EventLiaiseKeepSecretSubmitted, model.EventLiaisePhaseChanged, rowState}
 	want["make_demands demand-narrate"] = []string{post, model.EventRollCreated, rowState}
 	want["make_war join-war (during the delay vote)"] = []string{model.EventWarPlayerJoined, post, rowState}
+	want["propose_decree join-council"] = []string{model.EventAssetLeveraged, model.EventSceneStarted,
+		model.EventDecreeCouncilJoined, post, rowState}
+	want["propose_decree decline-council"] = []string{model.EventDecreeCouncilDeclined, post, rowState}
 	// Every site heldSiteCovered credits to a case must have that case here.
 	names := map[string]bool{}
 	for _, c := range cases {
@@ -1871,6 +1875,54 @@ func demandNarrateAndWarVoteHeldCases() []heldRouteCase {
 					body:      joinBody(game.WarSideEnemy),
 					unchanged: func(t *testing.T) { joined(t, false) },
 					changed:   func(t *testing.T) { joined(t, true) },
+				}
+			},
+		},
+	}
+}
+
+// councilHeldCases are a player below the preparer joining a decree's council, or
+// declining to.
+func councilHeldCases() []heldRouteCase {
+	ctx := context.Background()
+	// debating is a decree the monarch opened for debate, with seats 1 and 2 to decide.
+	debating := func(t *testing.T, h *planLifecycle) (planID int64, joiner int) {
+		plan := pdPrepareAndResolve(t, h, 0)
+		return plan.ID, (h.preparerIdxFor(plan.ID) + 1) % 3
+	}
+	return []heldRouteCase{
+		{
+			name: "propose_decree join-council", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, joiner := debating(t, h)
+				peer := h.seedPeer(joiner, "a spare peer")
+				joined := func(t *testing.T, want bool) {
+					a, err := h.q.GetAssetByID(ctx, peer)
+					require.NoError(t, err)
+					require.Equal(t, want, a.IsLeveraged, "the asset paid for the seat")
+					require.Equal(t, want,
+						slices.Contains(pdData(t, h, planID).SignatoryPlayerIDs, h.tg.Players[joiner].ID), "the seat")
+				}
+				return heldRoute{
+					idx: joiner, path: planPath(planID, "join-council"), okCode: http.StatusOK, plan: true,
+					body:      map[string]any{"asset_ids": []int64{peer}},
+					unchanged: func(t *testing.T) { joined(t, false) },
+					changed:   func(t *testing.T) { joined(t, true) },
+				}
+			},
+		},
+		{
+			name: "propose_decree decline-council", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				planID, joiner := debating(t, h)
+				declined := func(t *testing.T, want bool) {
+					require.Equal(t, want,
+						slices.Contains(pdData(t, h, planID).DeclinedPlayerIDs, h.tg.Players[joiner].ID), "the decline")
+				}
+				return heldRoute{
+					idx: joiner, path: planPath(planID, "decline-council"), okCode: http.StatusOK, plan: true,
+					unchanged: func(t *testing.T) { declined(t, false) },
+					changed:   func(t *testing.T) { declined(t, true) },
 				}
 			},
 		},
