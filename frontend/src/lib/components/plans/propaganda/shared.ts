@@ -142,3 +142,13 @@ export function propagandaScene(ctx: PlanContext, plan: Plan) {
 }
 
 export type PropagandaScene = ReturnType<typeof propagandaScene>;
+
+/** The step the panel's error line is filed under (#lib/plans/stepLine): the cast, the pick, or what the
+ *  picks still owe. */
+export function propagandaStep(
+	s: Pick<PropagandaScene, 'preRollDone' | 'choicesDone' | 'artifactPending' | 'givePeerDone' | 'breakSelfDone'>,
+): string {
+	if (!s.preRollDone) return 'cast';
+	if (!s.choicesDone) return 'pick';
+	return `after:${s.artifactPending}:${s.givePeerDone}:${s.breakSelfDone}`;
+}

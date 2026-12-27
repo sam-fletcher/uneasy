@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { forfeitSpreadPropagandaStep, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import ChoicesApplied from '../ChoicesApplied.svelte';
 	import CompleteButton from '../shared/CompleteButton.svelte';
 	import type { PlanContext } from '../types';
@@ -46,6 +47,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not skip step.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			forfeitBusy = false;
 		}

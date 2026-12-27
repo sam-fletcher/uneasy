@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
 	import { createArtifact, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import RecordField from '#lib/components/shared/RecordField.svelte';
 	import AssetCreationForm from '../../AssetCreationForm.svelte';
@@ -64,6 +65,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not author the artifact.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			nameBusy = false;
 		}

@@ -8,10 +8,13 @@
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import Notice from '#lib/components/shared/Notice.svelte';
 	import { spBreakSelf, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { destructionWarning } from '#lib/assetRisk.js';
 	import CardPicker from '../CardPicker.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import type { PlanContext } from '../types';
+	import { tearOffered } from '../shared';
+	import { useUnansweredMove } from '#lib/plans/unansweredMove.svelte.js';
 	import { LAST_STEP_TEXT, type PropagandaScene } from './shared';
 
 	let {
@@ -41,18 +44,30 @@
 	let breakMargID = $state<number | null>(null);
 	let breakAssetID = $state<number | null>(null);
 	let breakBusy = $state(false);
-	const breakWarn = $derived(destructionWarning(assets.find((a) => a.id === breakAssetID)));
+	// A pick no longer on offer is not a pick.
+	const picked = $derived(tearOffered(scene.preparerBreakable, breakAssetID, breakMargID));
+	const breakWarn = $derived(picked ? destructionWarning(assets.find((a) => a.id === breakAssetID)) : null);
+	const unanswered = useUnansweredMove(() => scene.breakSelfDone);
 	async function submitBreakSelf(p: Plan) {
-		if (breakBusy || breakMargID == null || breakAssetID == null) return;
+		if (breakBusy || !picked || breakMargID == null || breakAssetID == null) return;
 		breakBusy = true;
 		error = '';
 		try {
-			await spBreakSelf(p.id, breakAssetID, breakMargID);
+			const [assetID, margID] = [breakAssetID, breakMargID];
+			unanswered.sent(scene.breakSelfDone, [assetID, margID], () => {
+				if (breakAssetID !== assetID || breakMargID !== margID) return;
+				breakMargID = null;
+				breakAssetID = null;
+			});
+			await spBreakSelf(p.id, assetID, margID);
+			unanswered.answered();
 			breakMargID = null;
 			breakAssetID = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not break asset.';
+			unanswered.failed(e);
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			breakBusy = false;
 		}
@@ -78,8 +93,8 @@
 		{players}
 		emptyMessage={nothingToBreak}
 		marginaliaMode
-		selectedMarginaliaID={breakMargID}
-		selectedAssetID={breakAssetID}
+		selectedMarginaliaID={picked ? breakMargID : null}
+		selectedAssetID={picked ? breakAssetID : null}
 		onSelectMarginalia={(mID, parent) => {
 			breakMargID = mID;
 			breakAssetID = parent?.id ?? null;
@@ -95,11 +110,7 @@
 			<EndsNote show={scene.stepsOwed === scene.breakSelfPicked - scene.breakSelfDone} text={LAST_STEP_TEXT} />
 		{/if}
 	{:else if amChoiceActor}
-		<button
-			class="action-btn primary"
-			onclick={() => submitBreakSelf(plan)}
-			disabled={breakBusy || breakMargID == null}
-		>
+		<button class="action-btn primary" onclick={() => submitBreakSelf(plan)} disabled={breakBusy || !picked}>
 			{breakBusy ? '…' : 'Break asset'}
 		</button>
 		<EndsNote show={scene.stepsOwed === 1} text={LAST_STEP_TEXT} />

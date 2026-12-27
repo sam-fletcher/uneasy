@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { castSpreadPropagandaRoll, declineCounterPropaganda, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import PreRollStep from '../shared/PreRollStep.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { readsAsYou } from '#lib/plans/copyContext.js';
@@ -58,6 +59,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not decline.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			preRollBusy = false;
 		}

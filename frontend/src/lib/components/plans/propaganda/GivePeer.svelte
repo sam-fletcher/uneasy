@@ -8,11 +8,13 @@
 <script lang="ts">
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { spGivePeer, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import CardPicker from '../CardPicker.svelte';
 	import PlayerChips from '../PlayerChips.svelte';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import MainCharacterNote from '../shared/MainCharacterNote.svelte';
 	import { playersExcept } from '../shared';
+	import { useUnansweredMove } from '#lib/plans/unansweredMove.svelte.js';
 	import type { PlanContext } from '../types';
 	import { LAST_STEP_TEXT, type PropagandaScene } from './shared';
 
@@ -44,19 +46,31 @@
 	let givePeerID = $state<number | null>(null);
 	let giveToPlayerID = $state<number | null>(null);
 	let giveBusy = $state(false);
+	// A peer no longer in the retinue is not a pick.
+	const picked = $derived(scene.preparerPeers.some((a) => a.id === givePeerID) ? givePeerID : null);
 	// The peer picked, so the line under the button can say whose main character it is.
-	const chosenPeer = $derived(givePeerID == null ? null : assets.find((a) => a.id === givePeerID));
+	const chosenPeer = $derived(picked == null ? null : assets.find((a) => a.id === picked));
+	const unanswered = useUnansweredMove(() => scene.givePeerDone);
 	async function submitGivePeer(p: Plan) {
-		if (giveBusy || givePeerID == null || giveToPlayerID == null) return;
+		if (giveBusy || picked == null || giveToPlayerID == null) return;
 		giveBusy = true;
 		error = '';
 		try {
-			await spGivePeer(p.id, givePeerID, giveToPlayerID);
+			const [peer, to] = [picked, giveToPlayerID];
+			unanswered.sent(scene.givePeerDone, [peer, to], () => {
+				if (givePeerID !== peer || giveToPlayerID !== to) return;
+				givePeerID = null;
+				giveToPlayerID = null;
+			});
+			await spGivePeer(p.id, peer, to);
+			unanswered.answered();
 			givePeerID = null;
 			giveToPlayerID = null;
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not give up peer.';
+			unanswered.failed(e);
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			giveBusy = false;
 		}
@@ -80,7 +94,7 @@
 		items={scene.preparerPeers}
 		{players}
 		emptyMessage={noPeersToGive}
-		selected={givePeerID}
+		selected={picked}
 		onSelect={(id) => (givePeerID = id)}
 	/>
 	{#if scene.preparerPeers.length === 0}
@@ -101,7 +115,7 @@
 			<button
 				class="action-btn primary"
 				onclick={() => submitGivePeer(plan)}
-				disabled={giveBusy || givePeerID == null || giveToPlayerID == null}
+				disabled={giveBusy || picked == null || giveToPlayerID == null}
 			>
 				{giveBusy ? '…' : 'Give up peer'}
 			</button>
