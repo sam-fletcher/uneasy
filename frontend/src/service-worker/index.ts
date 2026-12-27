@@ -3,7 +3,7 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 
-import { receivePush, type PushPayload } from '#lib/pushReceived.js';
+import { openFromNotification, receivePush, type PushPayload } from '#lib/pushReceived.js';
 
 // Push-only service worker (adr/NOTIFICATIONS_PLAN.md Session 4). No fetch
 // handler and no asset caching on purpose — this app is a live multiplayer
@@ -48,16 +48,5 @@ sw.addEventListener('notificationclick', (event) => {
 	const url = (event.notification.data as { url?: string } | undefined)?.url;
 	if (!url) return;
 
-	event.waitUntil(
-		(async () => {
-			const clientsList = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
-			const target = new URL(url, sw.location.origin).href;
-			const existing = clientsList.find((c) => c.url === target);
-			if (existing) {
-				await (existing as WindowClient).focus();
-				return;
-			}
-			await sw.clients.openWindow(target);
-		})(),
-	);
+	event.waitUntil(openFromNotification(url, sw));
 });
