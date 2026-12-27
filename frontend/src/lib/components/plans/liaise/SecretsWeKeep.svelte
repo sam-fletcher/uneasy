@@ -14,6 +14,7 @@
 	import Quote from '#lib/components/shared/Quote.svelte';
 	import PlayerName from '#lib/components/shared/PlayerName.svelte';
 	import { keepSecret, type Plan } from '#lib/api/index.js';
+	import { afterFailedMove } from '#lib/plans/stepError.js';
 	import { liaiseSecretHeader } from '#lib/plans/liaiseSecret.js';
 	import EndsNote from '../shared/EndsNote.svelte';
 	import Buffet from '../shared/Buffet.svelte';
@@ -110,6 +111,7 @@
 			onPlansChanged();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not commit secret.';
+			await afterFailedMove(e, onPlansChanged);
 		} finally {
 			keepBusy = false;
 		}

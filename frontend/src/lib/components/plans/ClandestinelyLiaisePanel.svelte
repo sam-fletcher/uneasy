@@ -26,7 +26,8 @@
 	import SecretsWeKeep from './liaise/SecretsWeKeep.svelte';
 	import ThingsWeShare from './liaise/ThingsWeShare.svelte';
 	import WhenWillISeeYouAgain from './liaise/WhenWillISeeYouAgain.svelte';
-	import { clStateOf, liaiseSeats } from './liaise/shared';
+	import { clStateOf, liaiseSeats, liaiseStep } from './liaise/shared';
+	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 	import OwnSettled from './shared/OwnSettled.svelte';
 	import { viewerOf } from './types';
 
@@ -39,8 +40,9 @@
 
 	const clState = $derived(clStateOf(plan));
 
-	// The error line ResolvingCard draws; every resolve step writes it.
-	let resError = $state('');
+	// The error line ResolvingCard draws; every resolve step writes it, filed under the step that sent it
+	// (#lib/plans/stepLine).
+	const line = new StepLine(() => (plan ? `${plan.id}:${liaiseStep(clState, liaiseSeats(ctx, plan, clState))}` : ''));
 
 	// The Make Demands winner still to settle the partner: the liaison's first step waits.
 	const aimSettler = $derived(plan ? pendingAimSettler(plan, plans) : null);
@@ -55,7 +57,7 @@
 	<!-- The viewer's own seats, for their own settled part inside a copy (drawn from the viewer, not
 	     from the player the screen is drawn as). -->
 	{@const mine = ctx.copy ? liaiseSeats({ ...ctx, currentPlayerID: viewerOf(ctx) }, plan, clState) : null}
-	<ResolvingCard {plan} {players} error={resError}>
+	<ResolvingCard {plan} {players} error={line.text}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 		{#if aimSettler != null}
 			<!-- The Make Demands winner is settling who the preparer meets, before the first step: the
@@ -64,9 +66,9 @@
 			<!-- A bystander has nothing to do or to read here: the heading says whose
 			     move it is and which phase the liaison is in. -->
 		{:else if clState.phase === 'together_at_last'}
-			<TogetherAtLast {ctx} {plan} {seats} bind:error={resError} />
+			<TogetherAtLast {ctx} {plan} {seats} bind:error={line.text} />
 		{:else if clState.phase === 'secrets_we_keep'}
-			<SecretsWeKeep {ctx} {plan} {seats} bind:error={resError} />
+			<SecretsWeKeep {ctx} {plan} {seats} bind:error={line.text} />
 			{#if mine?.iKeptSecret}
 				<OwnSettled>
 					{mine.participants.some((p) => !mine.keepSecretSubmittedIDs.has(p.player_id))
@@ -75,7 +77,7 @@
 				</OwnSettled>
 			{/if}
 		{:else if clState.phase === 'things_we_share'}
-			<ThingsWeShare {ctx} {plan} {seats} bind:error={resError} />
+			<ThingsWeShare {ctx} {plan} {seats} bind:error={line.text} />
 			{#if mine?.iShared}<OwnSettled>You've submitted your pick.</OwnSettled>{/if}
 		{:else if clState.phase === 'when_will_i_see_you_again'}
 			<WhenWillISeeYouAgain {ctx} {plan} {seats} />
