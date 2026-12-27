@@ -129,6 +129,8 @@ var heldSiteCovered = map[string][]string{
 	"plan_host_festivity.go:hfEndEventHandler":                   {"host_festivity end-event"},
 	"plan_clandestinely_liaise_phases.go:clAdvanceLiaiseHandler": {"clandestinely_liaise advance-liaise"},
 	"plan_clandestinely_liaise_phases.go:clKeepSecretHandler":    {"clandestinely_liaise keep-secret (the second)"},
+	"plan_make_demands_narration.go:mdNarrateHandler":            {"make_demands demand-narrate"},
+	"plan_make_war_join.go:mwJoinDuringDelayVote":                {"make_war join-war (during the delay vote)"},
 }
 
 // heldSiteExempt are sites that need no case, each with the reason. Never a route that
@@ -170,8 +172,6 @@ var heldSiteExempt = map[string]string{
 // false of it. Deleting a line here when its case lands is the only edit it takes.
 var heldSiteNotYetCovered = map[string]string{
 	"turn.go:RefreshAssets":                                 heldPredatesGuard,
-	"plan_make_demands_narration.go:mdNarrateHandler":       heldPredatesGuard,
-	"plan_make_war_join.go:mwJoinDuringDelayVote":           heldPredatesGuard,
 	"plan_propose_decree_routes.go:pdDeclineCouncilHandler": heldPredatesGuard,
 	"plan_propose_decree_routes.go:pdJoinCouncilHandler":    heldPredatesGuard,
 	"prologue_closing.go:ClosingReady":                      heldPredatesGuard,

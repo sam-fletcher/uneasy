@@ -1056,6 +1056,7 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	cases = append(cases, duelHeldCases()...)
 	cases = append(cases, festivityHeldCases()...)
 	cases = append(cases, liaiseHeldCases()...)
+	cases = append(cases, demandNarrateAndWarVoteHeldCases()...)
 	// Recorded from origin/main before the change (BROADCAST_BASELINE=1).
 	const (
 		torn, grant, destroyed = model.EventMarginaliaTorn, model.EventSecretVisibilityGrant, model.EventAssetDestroyed
@@ -1261,6 +1262,8 @@ func TestHeldRoutes_RollbackSendsNothingAndCommitSendsInOrder(t *testing.T) {
 	want["clandestinely_liaise advance-liaise"] = []string{model.EventLiaisePhaseChanged, rowState}
 	want["clandestinely_liaise keep-secret (the second)"] = []string{model.EventSecretCreated, post,
 		model.EventLiaiseKeepSecretSubmitted, model.EventLiaisePhaseChanged, rowState}
+	want["make_demands demand-narrate"] = []string{post, model.EventRollCreated, rowState}
+	want["make_war join-war (during the delay vote)"] = []string{model.EventWarPlayerJoined, post, rowState}
 	// Every site heldSiteCovered credits to a case must have that case here.
 	names := map[string]bool{}
 	for _, c := range cases {
@@ -1821,6 +1824,53 @@ func liaiseHeldCases() []heldRouteCase {
 					body:      map[string]any{"asset_id": mine},
 					unchanged: func(t *testing.T) { kept(t, 0, LiaiseSecretsWeKeep) },
 					changed:   func(t *testing.T) { kept(t, 1, LiaiseThingsWeShare) },
+				}
+			},
+		},
+	}
+}
+
+// demandNarrateAndWarVoteHeldCases are Make Demands' narration and a join made while a
+// Make War's delay is still being voted on.
+func demandNarrateAndWarVoteHeldCases() []heldRouteCase {
+	return []heldRouteCase{
+		{
+			// The narration's post, the roll and the closed step are one transaction.
+			name: "make_demands demand-narrate", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				_, demand, demander, _, _ := demandParkedAtNarration(t, h)
+				const text = "The ledgers were always mine."
+				narrated := func(t *testing.T, n int) {
+					require.Equal(t, n, narrationPosts(t, h, text), "the narration's posts")
+					require.Equal(t, n, h.rollCount(demand.ID), "the roll")
+					require.Equal(t, n == 1, mdNarrationDone(h, demand.ID), "the narration step")
+				}
+				return heldRoute{
+					idx: demander, path: demandNarratePath(demand.ID), okCode: http.StatusOK, plan: true,
+					body:      map[string]any{"narration": text},
+					unchanged: func(t *testing.T) { narrated(t, 0) },
+					changed:   func(t *testing.T) { narrated(t, 1) },
+				}
+			},
+		},
+		{
+			name: "make_war join-war (during the delay vote)", players: 3,
+			setup: func(t *testing.T, h *planLifecycle) heldRoute {
+				s := newJoinDelayScene(t, h)
+				joiner := s.outsider(h, 0)
+				joined := func(t *testing.T, want bool) {
+					id := h.tg.Players[joiner].ID
+					_, in := warParticipantSide(t, h, s.warID, id)
+					require.Equal(t, want, in, "the joiner's side")
+					entries, _ := entryState(t, h, s.revealID)
+					_, voting := entries[id]
+					require.Equal(t, want, voting, "the joiner's vote")
+				}
+				return heldRoute{
+					idx: joiner, path: warRoute(s.plan.ID, "join-war"), okCode: http.StatusOK, plan: true,
+					body:      joinBody(game.WarSideEnemy),
+					unchanged: func(t *testing.T) { joined(t, false) },
+					changed:   func(t *testing.T) { joined(t, true) },
 				}
 			},
 		},
