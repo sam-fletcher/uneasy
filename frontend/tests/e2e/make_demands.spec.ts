@@ -12,6 +12,9 @@ import { E2E } from './baseUrl';
 import { answerNext, flakyAnswers, relayNext } from './helpers/lost_answer';
 import * as H from './helpers/make_demands';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // Regression specs for what the 12-plan UX audit and the Make Demands audit
 // fixed in Make Demands (an overlay plan attached to another plan):
 //

@@ -30,6 +30,9 @@ import {
 	type Who,
 } from './helpers/chronicle_histories';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // Regression specs for Chronicle Histories, the knowledge plan with a pre-roll
 // scene and no asset reward:
 //   · preparation takes only the historical problem (notes), nothing else;

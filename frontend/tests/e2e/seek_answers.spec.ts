@@ -20,6 +20,9 @@ import { E2E } from './baseUrl';
 import * as sa from './helpers/seek_answers';
 import * as H from './helpers/make_demands';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // End-to-end for Seek Answers — specifically the "ask a player a question"
 // sub-flow, which had the same soft-lock bug class as Propose Duel and
 // Clandestinely Liaise: a two-sided step where one player's action wasn't

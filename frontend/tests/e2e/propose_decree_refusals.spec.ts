@@ -11,6 +11,9 @@ import {
 	spareAsset,
 } from './helpers/propose_decree';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // What a decree's page does when the server says no, or fails. Either may be news the page missed, so it
 // loads the table: the heading, the player row's marks and the form move on together. A refusal's line stays
 // while the step it was about is in front, and goes when that step does; what the player typed or picked stays.

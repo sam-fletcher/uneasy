@@ -11,6 +11,9 @@ import {
 import { E2E } from './baseUrl';
 import { expectRollOpen } from './helpers/roll_open';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // Regression specs for what the 12-plan UX audit fixed in Spread Propaganda.
 //
 //   - pre-roll narration (Tier 3 #10): the plan parks with no roll until the

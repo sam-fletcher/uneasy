@@ -32,7 +32,7 @@ const HEADLINE: Record<Kind, string[]> = {
 		'just before causing it. What a spec cannot declare goes on tests/e2e/allowedConsoleErrors.ts.',
 	],
 	unseen: [
-		'This test declared a failed request (expectFailedRequest) that the console never showed.',
+		'This test declared a failed request (expectFailedRequest) or a crash (expectBoundaryError) that the console never showed.',
 		'It may not have happened, or happened on another path, with another status, or fewer times than declared.',
 	],
 };

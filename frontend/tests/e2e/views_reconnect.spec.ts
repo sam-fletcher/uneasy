@@ -29,6 +29,9 @@ import {
 import { playTurnScene } from './helpers/turn_scene';
 import { bringBack, cutSocket, failableReads, failNext, holdReads, openSockets, watchSockets } from './helpers/sockets';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // A phone that slept through a move must show it once the socket is back, without a reload. The socket
 // replays nothing after a reconnect: the table page reads its own data again and announces it
 // (lib/ws.ts, TABLE_RESYNCED), and a view that holds state of its own, fetched for itself and patched by

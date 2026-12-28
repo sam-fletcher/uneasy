@@ -12,6 +12,9 @@ import {
 	type PDGame,
 } from './helpers/propose_decree';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // Only whoever typed an entry may edit it, until the next row begins (RULINGS, Turns, scenes and the
 // record). Who typed what is the server's (its integration tests); this is what each player's own open
 // page does: a law with two typers, a bystander, the button arriving with no reload and going when the

@@ -3,6 +3,9 @@ import { E2E } from './baseUrl';
 import { cleanupGameAfterEach, expectHeading, expectWaitingOn, reloadTable, visitTable } from './helpers';
 import { playTurnScene } from './helpers/turn_scene';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // Make War and Clandestinely Liaise land by a simultaneous delay reveal, so the
 // preparer's turn is held open until the faces are in. On a turn that follows a
 // resolved plan the server once went on answering "prepare a plan" over the open

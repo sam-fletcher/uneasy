@@ -5,6 +5,9 @@ import { playShakeUpToEnd, playerContext } from './helpers/endgame';
 import { expectLanded } from './helpers/feed';
 import { holdAnchors, talkPastTheWindow } from './helpers/record';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // The Public Record pane's contents: the Events list (a line per plan or scene,
 // the status word beside it, nothing else to tap) and the Laws and Rumors lists
 // (plain entries, the "new" dot, Edit on your own). The pane's frame (tabs,

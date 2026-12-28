@@ -3,6 +3,9 @@ import { cleanupGameAfterEach, expectHeading, expectWaitingOn, visitTable } from
 import { flakyAnswers, loseNext, OFFLINE } from './helpers/lost_answer';
 import { actOK, closeContextsAfterEach, decreeState, forceAndSettle, resolvingDecree } from './helpers/propose_decree';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // An amendment lands, its answer is lost, and no live message tells the page. The page loads the table for
 // itself, so it moves on with no second tap.
 

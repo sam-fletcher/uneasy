@@ -25,6 +25,8 @@
  *     connect, say) is on tests/e2e/allowedConsoleErrors.ts with its spec and a
  *     reason. Anything else is new, and someone should look at it first.
  *
+ * A spec that makes a view throw on purpose declares it with `expectBoundaryError(where)`.
+ *
  * So this watches every page's console and exceptions, and fails the test in
  * teardown. A listener sees each one the moment it happens, even when the
  * player dismisses the fallback with "Try again" or the spec closes the page
@@ -62,7 +64,7 @@
  * the check.
  */
 import { basename } from 'node:path';
-import { test as base, type BrowserContext } from '@playwright/test';
+import { test as base, expect, type BrowserContext, type Page } from '@playwright/test';
 import { BOUNDARY_ERROR_PREFIX } from '../../src/lib/boundaryError';
 import { isAllowedConsoleError } from './allowedConsoleErrors';
 import { ExpectedFailures, type ExpectedFailure } from './expectedFailures';
@@ -70,6 +72,31 @@ import { stillOwnMoves } from './helpers/motion';
 import { failureMessage, uncaughtText, type Caught } from './guardReport';
 
 export * from '@playwright/test';
+
+/** The running test's boundaries it means to set off, each true once its line was logged. */
+let thrown = new Map<string, boolean>();
+
+/** Call just before making a view throw on purpose, with the message it throws: covers the line that
+ *  boundary logs (`logBoundaryError(where, …)`) and SvelteKit's own line for the same error, in this
+ *  test, and fails the test if either never comes. */
+export function expectBoundaryError(where: string, message: string): void {
+	thrown.set(`${BOUNDARY_ERROR_PREFIX} ${where}`, false);
+	thrown.set(`Error: ${message}`, false);
+}
+
+/**
+ * Presses Escape on the roll's sheet for as long as one is in the way: once ends the fall, once more
+ * closes it. A sheet that has just risen holds taps off, so it is asked until it goes.
+ */
+async function passRollSheet(page: Page): Promise<void> {
+	const sheet = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: /\broll · / }) });
+	await page.addLocatorHandler(sheet.first(), async () => {
+		await expect(async () => {
+			await page.keyboard.press('Escape');
+			await expect(sheet).toHaveCount(0, { timeout: 100 });
+		}).toPass({ timeout: 10_000 });
+	});
+}
 
 /**
  * Whether the running test has deleted its game. The worker runs one test at a
@@ -114,9 +141,15 @@ export function tableDeleted(): void {
 
 export const test = base.extend<{
 	boundaryGuard: { watch(context: BrowserContext): void; settle(): Promise<void> };
+	passRollSheets: boolean;
 }>({
+	// A spec whose subject is what comes after a roll turns this on (`test.use({ passRollSheets: true })`):
+	// every page then closes the roll's sheet as soon as it is in the way. What such a spec can't catch
+	// is a sheet where none belongs, which roll_sheet.spec.ts and every other spec still would.
+	passRollSheets: [false, { option: true }],
 	boundaryGuard: [
-		async ({ browser }, use, testInfo) => {
+		async ({ browser, passRollSheets }, use, testInfo) => {
+			thrown = new Map();
 			const caught: Caught[] = [];
 			const origin = { spec: basename(testInfo.file), title: testInfo.title };
 			tableGone = false;
@@ -133,11 +166,15 @@ export const test = base.extend<{
 				watched.add(context);
 				// Not the guard's business, but this is where every context of a test is met.
 				void stillOwnMoves(context).catch(() => {});
+				if (passRollSheets) context.on('page', (page) => void passRollSheet(page).catch(() => {}));
 				// A context-level listener hears every page in it, including popups.
 				context.on('console', (msg) => {
 					const text = msg.text();
 					const url = msg.page()?.url() ?? '(no page)';
-					if (text.includes(BOUNDARY_ERROR_PREFIX)) {
+					const meant = [...thrown.keys()].find((line) => text.startsWith(line));
+					if (meant) {
+						thrown.set(meant, true);
+					} else if (text.includes(BOUNDARY_ERROR_PREFIX)) {
 						caught.push({ kind: 'boundary', url, text });
 					} else if (msg.type() === 'error' && !tableGone) {
 						// Chrome's own network lines carry no URL in the text; it is in the location.
@@ -169,6 +206,7 @@ export const test = base.extend<{
 				expected = null;
 			}
 			for (const miss of declared.unmet()) caught.push({ kind: 'unseen', url: '', text: miss });
+			for (const [line, seen] of thrown) if (!seen) caught.push({ kind: 'unseen', url: '', text: line });
 
 			// Throwing here, after the test body and its afterEach hooks, fails the
 			// test and is reported next to whatever the body itself ran into. The

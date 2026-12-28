@@ -17,6 +17,9 @@ import {
 } from './helpers/exchange_courtiers';
 import { PLAN_SUMMARIES, PLAN_SUMMARY_LABELS } from '../../src/lib/planSummaries';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // Regression specs for what the 12-plan UX audit fixed in Exchange Courtiers:
 //   · the plan names the peer it is angling for, and offers the rules reference
 //     (the Buffet) at preparation (it is shown up to the roll as well);

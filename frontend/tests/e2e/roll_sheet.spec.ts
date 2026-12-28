@@ -1,0 +1,302 @@
+import { test, expect, expectBoundaryError, type BrowserContext, type Page } from './fixtures';
+import { cleanupGameAfterEach, openPane, reloadTable, visitTable } from './helpers';
+import * as hf from './helpers/host_festivity';
+import * as sa from './helpers/seek_answers';
+
+// The roll's sheet (DECISIONS "The roll's sheet"): the dice of a resolved plan roll fall in a sheet
+// over Play, once for each player, and nothing of the result shows until they are down.
+
+const track = cleanupGameAfterEach();
+hf.closeContextsAfterEach();
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+	for (const c of opened.splice(0)) await c.close().catch(() => {});
+});
+
+const sheet = (p: Page) => p.getByRole('dialog').filter({ has: p.getByRole('heading', { name: /\broll · / }) });
+const see = (p: Page) => sheet(p).getByRole('button', { name: 'See the roll' });
+const column = (p: Page) => p.locator('.phase-column');
+/** Anything that would tell the result. */
+const ANSWER = /\bMAKE\b|\bMAR\b|different\s+faces?|Next,/;
+const FALL_MS = 15_000;
+
+/** Seek Answers with its roll open and bob against, one die each way. Nobody's table is open. */
+async function openRoll(browser: Parameters<typeof sa.setUp>[0]) {
+	const t = await sa.setUp(browser, track, opened, [1, 2, 0]);
+	const api = t.alice.ctx.request;
+	const res = await api.post(`/api/plans/${t.planID}/seek-cast-roll`, {
+		data: { research: 'I have been through the account books.', learned: 'The holdfast sits on a smugglers road.' },
+	});
+	expect(res.ok(), `cast: ${await res.text()}`).toBeTruthy();
+	const roll = await sa.activeRoll(api, t.gameID);
+	expect((await api.post(`/api/rolls/${roll.id}/skip-vote`)).ok()).toBeTruthy();
+	const holding = (await sa.listAssets(api, t.gameID)).find(
+		(a) => a.owner_id === t.ids.bob && a.asset_type === 'holding',
+	)!;
+	const bob = t.bob.ctx.request;
+	expect((await bob.post(`/api/rolls/${roll.id}/intent`, { data: { intent: 'interfere' } })).ok()).toBeTruthy();
+	expect((await bob.post(`/api/rolls/${roll.id}/leverage`, { data: { asset_id: holding.id } })).ok()).toBeTruthy();
+	return { t, roll, force: () => sa.forceRoll(api, roll.id, { outcome: 'mar', result: 1 }) };
+}
+
+/** Taps "See the roll". A sheet that has just risen holds taps off, so it is tapped until it takes. */
+async function seeTheRoll(p: Page) {
+	await expect(async () => {
+		await see(p).click({ timeout: 500 });
+		await expect(see(p)).toHaveCount(0, { timeout: 200 });
+	}).toPass();
+}
+
+async function expectCovered(p: Page) {
+	await expect(column(p)).toHaveAttribute('inert', '');
+	await expect(column(p)).toBeHidden();
+}
+async function expectUncovered(p: Page) {
+	await expect(column(p)).not.toHaveAttribute('inert');
+	await expect(column(p)).toBeVisible();
+}
+
+/** Nothing on the page, seen or read aloud, tells the result yet. */
+async function expectNoAnswer(p: Page) {
+	expect(await p.locator('body').innerText()).not.toMatch(ANSWER);
+	expect(await p.locator('body').ariaSnapshot()).not.toMatch(ANSWER);
+}
+
+/** The roll has been told to the server as seen, or not at all: `server` false keeps it unseen. */
+async function watchMarks(p: Page, { server = true } = {}): Promise<string[]> {
+	const marks: string[] = [];
+	await p.route(/\/api\/tables\/\d+\/seen\/rolls\/\d+$/, async (route) => {
+		marks.push(route.request().url());
+		if (server) await route.continue();
+		else await route.fulfill({ status: 204 });
+	});
+	return marks;
+}
+
+test('players at Play watch the dice fall, with nothing of the result until they land', async ({ browser }) => {
+	const { t, force } = await openRoll(browser);
+	const { alice, bob } = t;
+	await visitTable(alice.page, t.gameID);
+	await visitTable(bob.page, t.gameID);
+	const marks = await watchMarks(bob.page);
+	await force();
+
+	for (const { page } of [alice, bob]) {
+		await expect(sheet(page)).toBeVisible();
+		await expect(see(page)).toHaveCount(0); // it falls by itself
+		await expectCovered(page);
+		await expectNoAnswer(page);
+	}
+	for (const { page } of [alice, bob]) await expect(sheet(page).getByText('MAR')).toBeVisible({ timeout: FALL_MS });
+	await expect(sheet(alice.page).getByText(/^Next,\s+you\s+choose/)).toBeVisible();
+	await expect(sheet(bob.page).getByText(/^Next,\s+alice\s+chooses/)).toBeVisible();
+
+	// The button is named for where it goes, and leaving by it is seeing the roll.
+	expect(marks).toHaveLength(0);
+	await sheet(bob.page).getByRole('button', { name: 'Back to the table' }).click();
+	await expect(sheet(bob.page)).toHaveCount(0);
+	await expectUncovered(bob.page);
+	expect(marks).toHaveLength(1);
+	await reloadTable(bob.page);
+	await expectUncovered(bob.page);
+	await expect(sheet(bob.page)).toHaveCount(0);
+
+	await sheet(alice.page).getByRole('button', { name: 'Choose the options' }).click();
+	await expect(alice.page.getByRole('button', { name: /^More / }).first()).toBeVisible();
+});
+
+test('a player who comes back finds the sheet waiting, once', async ({ browser }) => {
+	const { t, force } = await openRoll(browser);
+	const { carol } = t;
+	await force();
+	await visitTable(carol.page, t.gameID);
+
+	await expect(sheet(carol.page)).toHaveCount(1);
+	await expect(see(carol.page)).toBeVisible();
+	await expect(sheet(carol.page).getByText('What can happen?')).toBeVisible();
+	await expectCovered(carol.page);
+	await expectNoAnswer(carol.page);
+	// While the button waits the chips are true: alice, who must choose, has her clock.
+	await expect(
+		carol.page.getByRole('navigation', { name: 'Players' }).getByRole('button', { name: /alice/ }),
+	).toHaveAccessibleName(/their move/);
+
+	await seeTheRoll(carol.page);
+	await expect(sheet(carol.page).getByText('MAR')).toBeVisible({ timeout: FALL_MS });
+	await sheet(carol.page).getByRole('button', { name: 'Close' }).click();
+	await expectUncovered(carol.page);
+	await reloadTable(carol.page);
+	await expectUncovered(carol.page);
+	await expect(sheet(carol.page)).toHaveCount(0);
+});
+
+test('a reload mid-fall brings the button back; a tap skips, and a double tap presses nothing after', async ({
+	browser,
+}) => {
+	const { t, force } = await openRoll(browser);
+	const { bob } = t;
+	await visitTable(bob.page, t.gameID);
+	await force();
+	await expect(sheet(bob.page)).toBeVisible();
+	await reloadTable(bob.page);
+
+	await expect(see(bob.page)).toBeVisible();
+	await expectCovered(bob.page);
+	await expectNoAnswer(bob.page);
+
+	// Twice on "See the roll": the second tap doesn't skip what the first started.
+	await bob.page.waitForTimeout(400); // past the guard of a sheet that rose by itself
+	await see(bob.page).dblclick();
+	await expect(see(bob.page)).toHaveCount(0);
+	await expect(sheet(bob.page).getByText('MAR')).toHaveCount(0);
+
+	// A tap on the sheet, once the guard of that start has passed, ends the fall; its second half
+	// lands where the button now is and does nothing.
+	await bob.page.waitForTimeout(400);
+	const title = sheet(bob.page).getByRole('heading', { name: /\broll · / });
+	await title.click();
+	await expect(sheet(bob.page).getByText('MAR')).toBeVisible({ timeout: 500 });
+	await sheet(bob.page).getByRole('button', { name: 'Back to the table' }).click({ delay: 0 });
+	await expect(sheet(bob.page)).toBeVisible();
+});
+
+test('every way out counts as seeing it, and none leaves the table', async ({ browser }) => {
+	const { t, force } = await openRoll(browser);
+	const { carol } = t;
+	await force();
+	// The server is never told, so each visit finds the sheet again for the next way out.
+	const marks = await watchMarks(carol.page, { server: false });
+	const ways: [string, (p: Page) => Promise<unknown>][] = [
+		['the close button', (p) => sheet(p).getByRole('button', { name: 'Close' }).click()],
+		['the backdrop', (p) => p.mouse.click(10, 10)],
+		['Escape', (p) => p.keyboard.press('Escape')],
+		['Back', (p) => p.goBack()],
+	];
+	for (const [name, leave] of ways) {
+		await visitTable(carol.page, t.gameID);
+		await expect(see(carol.page), name).toBeVisible();
+		await carol.page.waitForTimeout(400); // past the guard of a sheet that rose by itself
+		const before = marks.length;
+		await leave(carol.page);
+		await expect(sheet(carol.page), name).toHaveCount(0);
+		await expectUncovered(carol.page);
+		await expect(carol.page, name).toHaveURL(new RegExp(`/table/${t.gameID}$`));
+		expect(marks.length, name).toBe(before + 1);
+	}
+});
+
+test("a closed sheet doesn't come back from the cached table, before the server has heard", async ({ browser }) => {
+	const { t, force } = await openRoll(browser);
+	const { carol } = t;
+	await force();
+	await watchMarks(carol.page, { server: false });
+	await visitTable(carol.page, t.gameID);
+	await expect(see(carol.page)).toBeVisible();
+	await carol.page.waitForTimeout(400);
+	await sheet(carol.page).getByRole('button', { name: 'Close' }).click();
+	await expect(sheet(carol.page)).toHaveCount(0);
+
+	await carol.page.getByRole('link', { name: 'Home' }).click();
+	await carol.page.locator(`a[href="/table/${t.gameID}"]`).first().click();
+	await expect(carol.page).toHaveURL(new RegExp(`/table/${t.gameID}$`));
+	await expectUncovered(carol.page);
+	await expect(sheet(carol.page)).toHaveCount(0);
+});
+
+test('reduced motion keeps the order and the pauses, and nothing shakes or travels', async ({ browser }) => {
+	const { t, force } = await openRoll(browser);
+	const { bob } = t;
+	await bob.page.emulateMedia({ reducedMotion: 'reduce' });
+	await visitTable(bob.page, t.gameID);
+	await force();
+	await expect(sheet(bob.page)).toBeVisible();
+	await expectNoAnswer(bob.page);
+	const moving = await sheet(bob.page).evaluate((el) =>
+		el
+			.getAnimations({ subtree: true })
+			.map((a) => (a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty)
+			.filter((n) => /shake|tumble|pop|transform/.test(n)),
+	);
+	expect(moving).toEqual([]);
+	await expect(sheet(bob.page).getByText('MAR')).toBeVisible({ timeout: FALL_MS });
+});
+
+test('widening a phone that was on Chat shows the sheet over Play, which comes back when it closes', async ({
+	browser,
+}) => {
+	const { t, force } = await openRoll(browser);
+	const { bob } = t;
+	await visitTable(bob.page, t.gameID);
+	await openPane(bob.page, 'Chat');
+	await force();
+	// Play is away, so it is covered and no sheet rises over Chat.
+	await expect(column(bob.page)).toHaveAttribute('inert', '');
+	await expect(sheet(bob.page)).toHaveCount(0);
+
+	await bob.page.setViewportSize({ width: 1280, height: 800 });
+	await expect(see(bob.page)).toBeVisible();
+	await bob.page.waitForTimeout(400);
+	await sheet(bob.page).getByRole('button', { name: 'Close' }).click();
+	await expectUncovered(bob.page);
+});
+
+test('a sheet that crashes leaves Play as it was', async ({ browser }) => {
+	const { t, force } = await openRoll(browser);
+	const { bob } = t;
+	// The dice stage watches its own size as it mounts; only that watch throws.
+	await bob.page.addInitScript(() => {
+		const observe = ResizeObserver.prototype.observe;
+		ResizeObserver.prototype.observe = function (target, options) {
+			if (target.classList.contains('stage')) throw new Error('the stage broke');
+			observe.call(this, target, options);
+		};
+	});
+	await visitTable(bob.page, t.gameID);
+	expectBoundaryError('roll sheet', 'the stage broke');
+	await force();
+	await expect(sheet(bob.page)).toHaveCount(0);
+	await expectUncovered(bob.page);
+});
+
+test('a second roll while a sheet is open waits for it, and Back takes each in turn', async ({ browser }) => {
+	const g = await hf.seedHFGame(browser);
+	track(g.gameID);
+	const planID = await hf.startFestivity(g);
+	const { dave } = await hf.openPages(g, ['dave']);
+
+	await hf.forceRoll(g, await hf.startRoll(g, 'bob', planID), 'mar');
+	await expect(sheet(dave)).toBeVisible();
+	await expect(sheet(dave).getByText('MAR')).toBeVisible({ timeout: FALL_MS });
+	await hf.choose(g, 'bob', planID, { choice: 'accept_duels' });
+
+	await hf.forceRoll(g, await hf.startRoll(g, 'carol', planID), 'make');
+	await expect(sheet(dave).getByText('MAR')).toBeVisible(); // still bob's
+	await dave.goBack();
+	await expect(see(dave)).toBeVisible(); // carol's, behind its button
+	await dave.waitForTimeout(400);
+	await dave.goBack();
+	await expect(sheet(dave)).toHaveCount(0);
+	await expectUncovered(dave);
+	await expect(dave).toHaveURL(new RegExp(`/table/${g.gameID}$`));
+});
+
+test('the last player to ready sees their own roll fall, and the second half of a double tap skips nothing', async ({
+	browser,
+}) => {
+	const { t, roll } = await openRoll(browser);
+	const { alice, bob, carol } = t;
+	for (const p of [alice, carol]) {
+		const res = await p.ctx.request.post(`/api/rolls/${roll.id}/ready`, { data: { is_ready: true } });
+		expect(res.ok(), `ready: ${await res.text()}`).toBeTruthy();
+	}
+	await visitTable(bob.page, t.gameID);
+	const ready = bob.page.getByRole('region', { name: 'Dice roll' }).locator('.step-actions .action-btn.primary');
+	const at = (await ready.boundingBox())!;
+	await ready.click();
+	await expect(sheet(bob.page)).toBeVisible();
+	await expect(see(bob.page)).toHaveCount(0); // their own tap rolled: no button, it falls
+	await bob.page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+	await expect(sheet(bob.page)).toBeVisible();
+	await expect(sheet(bob.page).getByText(/^(MAKE|MAR)$/)).toHaveCount(0);
+	await expect(sheet(bob.page).getByText(/^(MAKE|MAR)$/)).toBeVisible({ timeout: FALL_MS });
+});

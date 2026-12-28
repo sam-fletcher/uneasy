@@ -30,6 +30,9 @@ import {
 	type HFGame,
 } from './helpers/host_festivity';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // Regression specs for what the 12-plan UX audit and the festivity overhaul
 // settled in Host Festivity:
 //   · the host never rolls; every other player is a guest who rolls or opts out;

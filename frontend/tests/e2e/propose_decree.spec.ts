@@ -30,6 +30,9 @@ import {
 	type PDGame,
 } from './helpers/propose_decree';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // Regression specs for what the 12-plan UX audit fixed in Propose Decree:
 //   · the council meeting: the preparer finalizes the text and opens the debate,
 //     lower-ranked players join (leveraging one asset) or decline, and the
