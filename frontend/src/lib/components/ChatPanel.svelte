@@ -73,7 +73,7 @@
 		sceneRecordLine,
 		rowPostID,
 	} from '#lib/chatFeed.js';
-	import { orphanClaimLines, readClaim, type ClaimLine } from '#lib/prologueClaim.js';
+	import { claimLineWords, claimNoteWords, orphanClaimLines, readClaim, type ClaimLine } from '#lib/prologueClaim.js';
 	import { copyTextOf, latestOwnID, messageRights, namesForEdit } from '#lib/chatEdit.js';
 	import { longPress } from '#lib/longPress.js';
 	import { useChatOutbox } from '#lib/chatOutboxState.svelte.js';
@@ -532,7 +532,11 @@
 	// The unsent are drawn in the live window only; while history is up they sit above the box.
 	const shownUnsent = $derived(feed.mode === 'live' ? standIns : []);
 	const feedItems = $derived(
-		buildFeedItems([...drawnPosts, ...shownUnsent], { unreadAfterID: feed.initialReadMarker, currentPlayerID }),
+		buildFeedItems([...drawnPosts, ...shownUnsent], {
+			unreadAfterID: feed.initialReadMarker,
+			currentPlayerID,
+			moreAfter: feed.hasMoreAfter,
+		}),
 	);
 	// Above the box in history: the unsent, and one sent from there that no list has yet.
 	const aboveBox = $derived.by<FeedItem[]>(() => {
@@ -1669,6 +1673,10 @@
 		id, so what has been on screen is counted as for any line.
 	-->
 	{#snippet claimLine(line: Exclude<ClaimLine, { kind: 'other' }>)}
+		<!-- A title's note goes on the main character, who is always a peer. -->
+		{@const assetType =
+			line.kind === 'asset' ? (line.from === 'title' ? 'peer' : assetTypeForLogPost(line.post, assets)) : null}
+		{@const words = claimLineWords(line, assetType)}
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		<div
 			class={['log', 'claim-line', line.kind, line.kind === 'asset' && `from-${line.from}`]}
@@ -1681,20 +1689,25 @@
 			{#if line.kind === 'words'}
 				{@render logMark(line.family)}
 			{:else if line.kind === 'asset'}
-				<!-- A title's note goes on the main character, who is always a peer. -->
-				{@render logMark('asset', line.from === 'title' ? 'peer' : assetTypeForLogPost(line.post, assets))}
+				{@render logMark('asset', assetType)}
 			{:else}
 				{@render logMark('no_asset')}
 			{/if}
-			<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-			<span class="log-body">{@html renderBody({ ...line.post, body: line.body })}</span>
+			<span class="log-body">
+				{#if words}<span class="sr-only">{words} </span>{/if}
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+				{@html renderBody({ ...line.post, body: line.body })}
+			</span>
 			<span class="time-chip log-time">{fmtTime(line.post.created_at)}</span>
 			{#if line.kind === 'asset'}
 				{#each line.notes as note (note.post.id)}
 					<span class="claim-note" data-post-id={note.post.id === line.post.id ? undefined : note.post.id}>
 						<span class="note-mark" aria-hidden="true"><LogMark family="marginalia" /></span>
-						<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-						<span class="note-words">{@html renderBody({ ...note.post, body: note.body })}</span>
+						<span class="note-words">
+							<span class="sr-only">{claimNoteWords(line)} </span>
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+							{@html renderBody({ ...note.post, body: note.body })}
+						</span>
 					</span>
 				{/each}
 			{/if}

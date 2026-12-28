@@ -26,7 +26,7 @@
 	`marginalia` family used to be: it marks a player's own written words that are
 	not a note on an asset (a preparer's quoted line on a resolving plan), so the
 	note mark can be the folded sheet. `place` is the map pin before a Hailing From tile's
-name on a Prologue claim's row in the chat.
+	name on a Prologue claim's row in the chat.
 -->
 <script lang="ts">
 	let { family }: { family: string | null } = $props();

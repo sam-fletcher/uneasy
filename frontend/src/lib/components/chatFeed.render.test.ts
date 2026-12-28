@@ -951,4 +951,18 @@ describe('a Prologue claim', () => {
 		expect(body).not.toContain('new in this span');
 		expect(body).not.toContain('time-chip');
 	});
+
+	// What a jump, the reader's held place and the read marker find the claim by: its lines
+	// aren't drawn while it is shut.
+	it('puts the first post’s id on the row', () => {
+		const posts = claim();
+		const row = renderChat(posts).match(/<button[^>]*claim-row[^>]*>/)![0];
+		expect(row).toContain(`data-post-id="${posts[0].id}"`);
+	});
+
+	it('draws a claim that a slice of history ends on as its lines, since it may go on', () => {
+		const body = renderChat(claim(), { feed: { mode: 'history', hasMoreAfter: true } });
+		expect(body).not.toContain('claim-row');
+		expect(text(body)).toContain('No tax on bread');
+	});
 });

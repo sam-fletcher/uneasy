@@ -4,7 +4,14 @@
 import { describe, it, expect } from 'vitest';
 import type { ChatPost } from '#lib/api/index.js';
 import { buildFeedItems, rowPostID, type ClaimGroupItem, type FeedItem } from './chatFeed';
-import { claimCounts, claimRowLabel, orphanClaimLines, readClaim } from './prologueClaim';
+import {
+	claimCounts,
+	claimLineWords,
+	claimNoteWords,
+	claimRowLabel,
+	orphanClaimLines,
+	readClaim,
+} from './prologueClaim';
 
 const AT = '2026-12-27T11:37:45.189843-05:00';
 const LATER = '2026-12-27T15:16:15.189843-05:00';
@@ -101,6 +108,23 @@ describe('the claim group in the feed', () => {
 		expect([...orphanClaimLines(posts.slice(2))]).toEqual([12, 13, 14, 15]);
 		expect([...orphanClaimLines(posts)]).toEqual([]);
 		expect(shape(feed(posts))).toEqual(['claim-group:10,11,12,13,14,15']);
+	});
+
+	it('counts a slot with no asset among a claim’s lines at the start of a window', () => {
+		const posts = [...general(), noAsset(16)];
+		expect([...orphanClaimLines(posts.slice(4))]).toEqual([14, 15, 16]);
+	});
+
+	it('draws a claim that ends a window which stops short as lines, until a post shows it whole', () => {
+		const slice = (posts: ChatPost[]) =>
+			shape(
+				buildFeedItems(posts, { unreadAfterID: 1000, currentPlayerID: 1, moreAfter: true }).filter(
+					(i) => i.kind !== 'day-divider',
+				),
+			);
+		expect(slice(general().slice(0, 3))).toEqual(['post:10', 'post:11', 'post:12']);
+		expect(slice([...general(), roundStarted(20)])).toEqual(['claim-group:10,11,12,13,14,15', 'post:20']);
+		expect(shape(feed(general().slice(0, 3)))).toEqual(['claim-group:10,11,12']);
 	});
 
 	it('starts a new claim at a new tile, even at the same instant, and says the rows touch', () => {
@@ -230,6 +254,38 @@ describe('what a claim says', () => {
 			'taken: Took **The map** from @@3|carol@@ | "Stolen"',
 			'none: No other asset, 16 on every track',
 		]);
+	});
+
+	it('keeps an asset name with ** of its own whole', () => {
+		const posts = [
+			claimed(10, 'The General', 'general', 'artifact', 30, 'The **Old** Keep', 'Carried home'),
+			noted(11, 5, 'Master ** Finch', 'Won the war'),
+			took(12, 17, '**The** map'),
+		];
+		expect(lines(posts)).toEqual([
+			'title: **Master ** Finch** | "Won the war"',
+			'tile: **The **Old** Keep** | "Carried home"',
+			'taken: Took ****The** map** from @@3|carol@@',
+		]);
+	});
+
+	it('says for a screen reader what each line and note is, as the sentences did', () => {
+		const said = (posts: ChatPost[]) =>
+			readClaim(posts).lines.map((l) => {
+				if (l.kind === 'other') return 'other';
+				const words = claimLineWords(l, l.kind === 'asset' ? 'holding' : null);
+				return l.kind === 'asset' && l.notes.length > 0 ? `${words} / ${claimNoteWords(l)}` : words;
+			});
+		expect(said(general())).toEqual([
+			'Main character: / Note, from the tile:',
+			'Holding, from the tile: / Note:',
+			'Holding: / Note:',
+			'Holding: / Note:',
+		]);
+		const law_ = tile('popular_law', 'resource', law(11, 'No tax'), noAsset(12));
+		expect(said(law_)).toEqual(['Law:', 'Holding, from the tile: / Note:', '']);
+		expect(said(tile('true_rumor', 'resource', rumor(11, 'Poison')))[0]).toBe('Rumor:');
+		expect(claimLineWords(readClaim(law_).lines[1] as never, null)).toBe('Asset, from the tile:');
 	});
 
 	it('keeps the line’s own words where a no-asset line records no points', () => {

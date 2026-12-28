@@ -240,9 +240,10 @@ test('make, take or ANY: the picker, the sheet, a stale refusal that keeps the t
 	const claim = feed.locator('.claim').last();
 	await expect(claim.locator('.claim-row')).toHaveAccessibleName(/^alice\s+claimed\s+.+:\s+1\s+made,\s+1\s+taken$/);
 	// The claim's entries, in order: the tile's own asset, the take with its note, then no other asset.
+	// The words before each name and note are for a screen reader alone.
 	await expect(claim.locator('.claim-line')).toHaveText([
-		/The\s+Old\s+Mill.*Grinds\s+nothing\s+now/s,
-		/Took\s+.+\s+from\s+bob.*The\s+mill-wheel\s+was\s+theirs\s+to\s+sell/s,
+		/,\s+from\s+the\s+tile:\s+The\s+Old\s+Mill.*Note:\s+Grinds\s+nothing\s+now/s,
+		/Took\s+.+\s+from\s+bob.*Note:\s+The\s+mill-wheel\s+was\s+theirs\s+to\s+sell/s,
 		new RegExp(`No\\s+other\\s+asset,\\s+${V.noAssetSlot.held}\\s+on\\s+every\\s+track`),
 	]);
 	await expect(feed).not.toContainText(/wild|gained\s+ANY/);

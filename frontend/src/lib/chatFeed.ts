@@ -496,7 +496,13 @@ function formatDayLabel(iso: string, now: Date): string {
  */
 export function buildFeedItems(
 	posts: ChatPost[],
-	opts: { unreadAfterID: number; currentPlayerID: number | null; now?: Date },
+	opts: {
+		unreadAfterID: number;
+		currentPlayerID: number | null;
+		now?: Date;
+		/** The window stops short of the newest post (a jump's slice of history). */
+		moreAfter?: boolean;
+	},
 ): FeedItem[] {
 	const now = opts.now ?? new Date();
 	const top: FeedItem[] = [];
@@ -523,6 +529,14 @@ export function buildFeedItems(
 			units.push([post]);
 			if (startsClaim(post)) claims.add(units[units.length - 1]);
 		}
+	}
+	// A claim at the end of a window that stops short may go on past it, and nothing loads the rest
+	// but "Return to now": its row would count short, so it is drawn as the lines it holds. Any post
+	// after a claim shows it is whole.
+	const last = units[units.length - 1];
+	if (opts.moreAfter && last != null && claims.has(last)) {
+		units.pop();
+		units.push(...last.map((p) => [p]));
 	}
 
 	function openSceneGroup(target: FeedItem[], sceneID: number, startPost: ChatPost | null): SceneGroupItem {

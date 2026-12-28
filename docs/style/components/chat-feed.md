@@ -60,8 +60,11 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   title note's first, then the tile's asset, assets made from cards, assets taken, and no other
   asset. A note is its own line under its asset, behind the small note sheet, with no quotation
   marks. **Colour says how an asset came:** gold from the tile, main text for one made from a card,
-  blue for a take, beside its word "Took". A window that starts mid-claim draws those lines as log
-  lines until the older page brings the first.
+  blue for a take, beside its word "Took". For a screen reader, each line and note starts with words
+  that aren't drawn ("Law:", "Holding, from the tile:", "Note:"): the marks are hidden from it. A
+  window that starts mid-claim draws those lines as log lines until the older page brings the first;
+  a slice of history that **ends** on a claim draws it as log lines too, since it may go on and only
+  "Return to now" loads the rest.
 - **Header and composer.** The header is one line: the Hide edits switch
   on the left (it hides the Trace tier, which is edits to existing text and
   no-op notices) and Tones on the right, each half the width. Tones is a

@@ -27,8 +27,15 @@ const numberOr = (v: unknown): number | null => (typeof v === 'number' ? v : nul
 /** A name's mark in a log body, and who it names when it has an id (handler/system_posts.go
  *  playerMark: a name that can't be marked is left plain). */
 const PLAYER_MARK = /^@@(\d+)\|([^@|]*)@@$/;
-/** An asset's mark, as the feed draws it (logMarkup.ts ASSET_MARK). */
-const ASSET_MARK = /\*\*(.+?)\*\*/;
+/*
+ * The asset's mark in each kind of claim line (handler/system_posts.go), read from the words that
+ * lead to it to the LAST `**`. A claim line names one asset, so a name with `**` of its own stays
+ * whole, where the feed's shortest match would cut it (and so does the line's `asset_refs`).
+ */
+const CREATED_MARK = / created the (?:artifact|holding|resource|peer) (\*\*.+\*\*)/s;
+const NOTED_MARK = / to (\*\*.+\*\*)/s;
+/** The mark, then who it was taken from (with whatever the line says after). */
+const TAKEN_MARK = / took (\*\*.+\*\*) from (.+)$/s;
 
 interface FirstLine {
 	/** The claimer: the id from the post, the name as the line has it. */
@@ -75,12 +82,13 @@ export function continuesClaim(first: ChatPost, post: ChatPost): boolean {
 /**
  * The posts at the start of a window that are a claim's lines without the claim's first line, which
  * an older page will bring: they are drawn as they are until it does, and then fold into its row.
- * A caller holding the reader's place by a post must pick one after these.
+ * A caller holding the reader's place by a post must pick one after these. A main event's asset
+ * lines at the start of a window pass for them too, which only moves that choice.
  */
 export function orphanClaimLines(posts: readonly ChatPost[]): ReadonlySet<number> {
 	const ids = new Set<number>();
 	for (const post of posts) {
-		if (post.system_code == null || !CLAIM_CODES.has(post.system_code) || data(post).tile_id != null) break;
+		if (!continuesClaim(posts[0], post)) break;
 		ids.add(post.id);
 	}
 	return ids;
@@ -131,17 +139,10 @@ export interface Claim {
 	lines: ClaimLine[];
 }
 
-/** The first asset name in a line, and its mark as the body has it. */
-function assetMarkIn(outside: string): string | null {
-	return ASSET_MARK.exec(outside)?.[0] ?? null;
-}
-
 /** "Took **Name** from @@2|carol@@": the take's line in the claim's few words. */
 function takeWords(post: ChatPost): string | null {
-	const { outside } = splitQuotes(post.body);
-	const m = ASSET_MARK.exec(outside);
-	const from = m && /^ from (.+)$/s.exec(outside.slice(m.index + m[0].length));
-	return m && from ? `Took ${m[0]} from ${from[1]}` : null;
+	const m = TAKEN_MARK.exec(splitQuotes(post.body).outside);
+	return m ? `Took ${m[1]} from ${m[2]}` : null;
 }
 
 /** "No other asset, 16 on every track". A line from 9 or 10 December 2026 records no points and keeps
@@ -181,10 +182,10 @@ export function readClaim(posts: readonly ChatPost[]): Claim {
 
 	for (const post of posts) {
 		const { outside, quotes } = splitQuotes(post.body);
-		const mark = assetMarkIn(outside);
 		switch (post.system_code) {
 			case 'asset.created': {
 				madeCount++;
+				const mark = CREATED_MARK.exec(outside)?.[1];
 				if (mark == null) {
 					others.push({ kind: 'other', post });
 					break;
@@ -207,6 +208,7 @@ export function readClaim(posts: readonly ChatPost[]): Claim {
 			case 'marginalia.added': {
 				const assetID = numberOr(data(post).asset_id);
 				const note = quotes.length > 0 ? { post, body: fencedWords(quotes[0]) } : null;
+				const mark = NOTED_MARK.exec(outside)?.[1];
 				if (note == null || mark == null) {
 					others.push({ kind: 'other', post });
 					break;
@@ -244,6 +246,25 @@ export function readClaim(posts: readonly ChatPost[]): Claim {
 		taken: takenCount,
 		lines: [...words, ...(tileLine ? [tileLine] : []), ...made, ...taken, ...noAsset, ...others],
 	};
+}
+
+/*
+ * What a screen reader hears before a line or a note inside an open claim: what the sentence it
+ * replaces and the icon and colour beside it say ("alice created the holding X"). Never drawn.
+ */
+
+/** Before a line: "Law:", "Holding, from the tile:". None for "No other asset", which says it. */
+export function claimLineWords(line: Exclude<ClaimLine, { kind: 'other' }>, assetType: string | null): string {
+	if (line.kind === 'words') return line.family === 'law' ? 'Law:' : 'Rumor:';
+	if (line.kind === 'no-asset') return '';
+	if (line.from === 'title') return 'Main character:';
+	const type = assetType ? assetType[0].toUpperCase() + assetType.slice(1) : 'Asset';
+	return line.from === 'tile' ? `${type}, from the tile:` : `${type}:`;
+}
+
+/** Before a note. A title's note is what the tile gave; its sheet is gold for the same reason. */
+export function claimNoteWords(line: Extract<ClaimLine, { kind: 'asset' }>): string {
+	return line.from === 'title' ? 'Note, from the tile:' : 'Note:';
 }
 
 /** "2 made, 1 taken". Made comes first and a zero taken is never written (ruled). */
