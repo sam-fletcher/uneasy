@@ -132,3 +132,17 @@ export function getPostAnchor(gameID: string | number, req: AnchorRequest): Prom
 	else params.set('scene_id', String(req.sceneID));
 	return apiFetch(`/tables/${gameID}/posts/anchor?${params}`);
 }
+
+/** A pip on the Public Record: a round of the Prologue or an act of the
+ *  Shake-Up. Unlike AnchorRequest it names no post: which line a round or act
+ *  opens on is the server's to know (GetPostAnchor in handler/posts.go). */
+export type StageAnchorRequest = { prologueRound: number } | { shakeUpAct: string };
+
+/** The same endpoint, asked for a round or an act. Throws (404) when there is
+ *  nothing to land on. */
+export function getStageAnchor(gameID: string | number, req: StageAnchorRequest): Promise<{ post_id: number }> {
+	const params = new URLSearchParams(
+		'prologueRound' in req ? { prologue_round: String(req.prologueRound) } : { shake_up_act: req.shakeUpAct },
+	);
+	return apiFetch(`/tables/${gameID}/posts/anchor?${params}`);
+}
