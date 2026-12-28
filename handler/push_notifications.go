@@ -434,7 +434,7 @@ const tableUseWindow = hub.UsedMemory
 // longer than that, so the first visit after a push is written.
 func pingedAlready(pushedAt, lastActive pgtype.Timestamptz, slot time.Time) bool {
 	return pushedAt.Valid && slot.Before(pushedAt.Time.Add(pingRepeatGap)) &&
-		!(lastActive.Valid && lastActive.Time.After(pushedAt.Time))
+		(!lastActive.Valid || !lastActive.Time.After(pushedAt.Time))
 }
 
 // usedLately reports whether playerID used their table within tableUseWindow of
