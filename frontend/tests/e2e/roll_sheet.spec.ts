@@ -404,10 +404,10 @@ test('a sheet over Play holds the roll back, and closes when the roll is opened 
 	await expect(retinue).toHaveCount(1); // the roll's sheet, alone
 });
 
-test('on a short screen every die is in view once they are down', async ({ browser }) => {
+test('on a small screen every die is in view once they are down, and nothing scrolls sideways', async ({ browser }) => {
 	const { t, force } = await openRoll(browser);
 	const { carol } = t;
-	await carol.page.setViewportSize({ width: 375, height: 560 });
+	await carol.page.setViewportSize({ width: 320, height: 560 });
 	await force();
 	await visitTable(carol.page, t.gameID);
 	await seeTheRoll(carol.page);
@@ -415,6 +415,11 @@ test('on a short screen every die is in view once they are down', async ({ brows
 	const dice = sheet(carol.page).locator('.stage .die');
 	await expect(dice).not.toHaveCount(0);
 	for (const die of await dice.all()) await expect(die).toBeInViewport({ ratio: 1 });
+	expect(
+		await sheet(carol.page)
+			.locator('.sheet-body')
+			.evaluate((el) => el.scrollWidth - el.clientWidth),
+	).toBe(0);
 });
 
 test('"Choose one option" takes a guest from the chat to Play', async ({ browser }) => {

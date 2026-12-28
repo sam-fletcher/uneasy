@@ -20,6 +20,16 @@ const GLYPH_STEP_PX = 18;
 /** How far each die of a struck pair sits from the place's centre. */
 const PAIR_OFFSET_PX = 10;
 
+/**
+ * Where a tile the layout puts at `x` goes on a stage `width` px wide. The layout is drawn STAGE_PX
+ * wide; a narrower stage (a 320px screen) closes up the gaps and leaves the tiles their size.
+ */
+export function fitX(x: number, width: number): number {
+	const step = Math.min(STEP_PX, (width - TILE_PX) / (PER_ROW - 1));
+	const fromMiddle = x + TILE_PX / 2 - STAGE_PX / 2;
+	return (Math.min(width, STAGE_PX) - TILE_PX) / 2 + (fromMiddle * step) / STEP_PX;
+}
+
 export type Zone = 'spaces' | 'for' | 'against';
 
 export interface DieSpot {

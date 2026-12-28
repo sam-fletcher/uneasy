@@ -30,6 +30,7 @@
 	import {
 		ROW_PX,
 		STAGE_PX,
+		fitX,
 		TILE_PX,
 		dieSpots,
 		rowsOf,
@@ -73,12 +74,14 @@
 	let stage = $state<HTMLElement>();
 	let zoneEls = $state<Partial<Record<Zone, HTMLElement>>>({});
 	let tops = $state.raw<Record<Zone, number> | null>(null);
+	let width = $state(STAGE_PX);
 	$effect(() => {
 		const el = stage;
 		const { spaces: a, for: b, against: c } = zoneEls;
 		if (!el || !a || !b) return;
 		const measure = () => {
 			tops = { spaces: a.offsetTop, for: b.offsetTop, against: c?.offsetTop ?? 0 };
+			width = el.clientWidth || STAGE_PX;
 		};
 		measure();
 		if (typeof ResizeObserver === 'undefined') return;
@@ -156,14 +159,14 @@
 	};
 
 	const at = (spot: { zone: Zone; x: number; y: number }) =>
-		tops ? `translate(${spot.x}px, ${tops[spot.zone] + spot.y}px)` : '';
+		tops ? `translate(${fitX(spot.x, width)}px, ${tops[spot.zone] + spot.y}px)` : '';
 </script>
 
-<div class="stage" class:running class:measured={tops != null} bind:this={stage} style:width="{STAGE_PX}px">
+<div class="stage" class:running class:measured={tops != null} bind:this={stage} style:width="min({STAGE_PX}px, 100%)">
 	<p class="head">Difficulty: {difficulty}</p>
 	<div class="zone spaces" bind:this={zoneEls.spaces} style:height="{TILE_PX}px" aria-hidden="true">
 		{#each spaces as space, i (i)}
-			<span class="space {space.look}" style:transform="translateX({space.x}px)" style:--i={i}></span>
+			<span class="space {space.look}" style:transform="translateX({fitX(space.x, width)}px)" style:--i={i}></span>
 		{/each}
 	</div>
 

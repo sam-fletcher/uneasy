@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DiceRollDie } from '#lib/api/index.js';
 import { rollFall } from '#lib/rollSteps.js';
-import { STAGE_PX, centred, dieSpots, fallTimes, sharedPlaces, spaceSpots } from './rollLayout.js';
+import { STAGE_PX, centred, fitX, dieSpots, fallTimes, sharedPlaces, spaceSpots } from './rollLayout.js';
 
 let nextID = 0;
 function die(face: number, over: Partial<DiceRollDie> = {}): DiceRollDie {
@@ -19,6 +19,19 @@ const forDie = (face: number, over: Partial<DiceRollDie> = {}) => die(face, over
 const against = (face: number) => die(face, { is_interference: true });
 
 const spot = (spots: ReturnType<typeof dieSpots>, d: DiceRollDie) => spots.find((s) => s.die.id === d.id)!;
+
+describe('a stage narrower than it is drawn', () => {
+	const six = Array.from({ length: 6 }, (_, i) => centred(6, i).x);
+
+	it('moves nothing at the width it is drawn for, or wider', () => {
+		expect(six.map((x) => fitX(x, STAGE_PX))).toEqual(six);
+		expect(six.map((x) => fitX(x, 400))).toEqual(six);
+	});
+
+	it('at 320px’s 288, closes up the gaps: six tiles fill it, none over another', () => {
+		expect(six.map((x) => fitX(x, 288))).toEqual([0, 48, 96, 144, 192, 240]);
+	});
+});
 
 describe('the rows', () => {
 	it('centres each row of up to six', () => {
