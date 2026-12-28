@@ -39,7 +39,8 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   can still change after the line is drawn, where a long name wraps the kept-back words and not the
   result: a reader at the foot stays there, and one who has scrolled up keeps their place, held by the
   foot of the post at the top of their view, so where that post is the roll's line, its button and what
-  is under it stay still. A jump from the Public Record still in flight is left to itself. A duel's roll, and a
+  is under it stay still. A jump from the Public Record still in flight is left to itself. The button's
+  accessible description is its line's words, since several say "See the dice". A duel's roll, and a
   roll with no plan, are log lines like any other.
 - **A row's time is a floating chip** (owner, 2026-12-12): every log line, ranking headline and
   message, on every device, shown on hover or tap. It is raised over the row's top-right edge,

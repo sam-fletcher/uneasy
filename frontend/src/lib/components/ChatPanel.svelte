@@ -74,7 +74,7 @@
 		sceneRecordLine,
 		rowPostID,
 	} from '#lib/chatFeed.js';
-	import { rollLine } from '#lib/rollLine.js';
+	import { pressSeeTheDice, rollLine } from '#lib/rollLine.js';
 	import type { RollsSeen } from '#lib/rollsSeen.svelte.js';
 	import { claimLineWords, claimNoteWords, orphanClaimLines, readClaim, type ClaimLine } from '#lib/prologueClaim.js';
 	import { copyTextOf, latestOwnID, messageRights, namesForEdit } from '#lib/chatEdit.js';
@@ -1805,19 +1805,18 @@
 				assetTypeForLogPost(post, assets),
 				playerByID(joinedPlayerID(post)),
 			)}
-			<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-			<span class="log-body">{@html renderBody(keptBack == null ? post : { ...post, body: keptBack })}</span>
+			<span class="log-body" id={roll ? `roll-words-${post.id}` : undefined}>
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+				{@html renderBody(keptBack == null ? post : { ...post, body: keptBack })}
+			</span>
 			<span class="time-chip log-time">{fmtTime(post.created_at)}</span>
 			{#if roll}
 				<button
 					type="button"
 					class="action-btn secondary roll-see"
 					aria-haspopup="dialog"
-					onclick={(e) => {
-						// Not a tap on the line too, which would show its time.
-						e.stopPropagation();
-						openRoll?.(roll.rollID);
-					}}
+					aria-describedby="roll-words-{post.id}"
+					onclick={(e) => pressSeeTheDice(e, roll.rollID, openRoll)}
 				>
 					See the dice
 				</button>

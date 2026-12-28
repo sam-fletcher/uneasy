@@ -19,6 +19,17 @@ export interface RollLine {
 // What handler/system_posts.go `EmitRollResolved` writes after the roller's name.
 const RESULT = / rolled \d+ vs difficulty \d+ → (?:Make|Mar)$/;
 
+/** A press on the line's "See the dice": the roll's sheet, and not a tap on the line too, which would show
+ *  its time. */
+export function pressSeeTheDice(
+	press: Pick<Event, 'stopPropagation'>,
+	rollID: number,
+	openRoll: ((rollID: number) => void) | undefined,
+): void {
+	press.stopPropagation();
+	openRoll?.(rollID);
+}
+
 /**
  * The post as a roll's line, which has "See the dice" under it; null for any other post, and for the lines
  * that stay plain log lines: the roll that ends a duel, whose dice were seen in the bouts, and a roll with no

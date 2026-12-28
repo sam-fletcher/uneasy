@@ -89,6 +89,12 @@ test('a roll’s line keeps its result back until its player has seen the dice',
 	await tapShowsTime(alice.page);
 	await expect(rollLine(bob.page)).toContainText(KEPT);
 
+	// A press on the button is not a tap on the line. Screen readers hear the line's words with it.
+	await expect(seeButton(bob.page)).toHaveAccessibleDescription(KEPT);
+	await seeButton(alice.page).click();
+	await afterTwoFrames(alice.page);
+	await expect(rollLine(alice.page)).not.toHaveClass(/show-time/);
+
 	// Both as they were after a reload, drawn right from the first paint.
 	await Promise.all([reloadTable(alice.page), reloadTable(bob.page)]);
 	await openPane(alice.page, 'Chat');
