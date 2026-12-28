@@ -46,6 +46,12 @@ const (
 	// a push that is already going about its table (claimRidingPings).
 	pingHold = time.Hour
 
+	// pingRepeatGap is how long after a push that named a ping at a table a
+	// further ping there starts no push of its own, unless the player uses the
+	// table first (owner, 2026-12-27: once, then daily). Once it is over, exactly
+	// this long after, the ping may go.
+	pingRepeatGap = 24 * time.Hour
+
 	// pingMaxAge is how old a ping may be and still be pushed, counted from when
 	// it was written to the tick's slot (owner, 2026-12-24: the age at which a
 	// wait's reminders stop too). An older ping is stamped and never sent: a

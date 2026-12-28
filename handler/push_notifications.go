@@ -396,6 +396,22 @@ type TableUse interface {
 // the hub remembers a use, so the two cannot differ.
 const tableUseWindow = hub.UsedMemory
 
+// pingedAlready reports whether playerID has had a push naming a ping at their
+// table (at pushedAt) that they have yet to answer by using the table, less than
+// pingRepeatGap ago: a further ping there starts no push (owner, 2026-12-27:
+// DECISIONS, Notifications). pushedAt is that push's slot, so a use between the
+// slot and the send counts as one after it. lastActive is the visit that outlives
+// a restart. A push only goes when it is over tableUseWindow old, and the visit
+// throttle (playerActivityThrottle) is no longer than that, so the first visit
+// after a push is written.
+func pingedAlready(used TableUse, playerID int64, pushedAt, lastActive pgtype.Timestamptz, slot time.Time) bool {
+	if !pushedAt.Valid || !slot.Before(pushedAt.Time.Add(pingRepeatGap)) {
+		return false
+	}
+	return !used.LastUsed(playerID).After(pushedAt.Time) &&
+		(!lastActive.Valid || !lastActive.Time.After(pushedAt.Time))
+}
+
 // usedLately reports whether playerID used their table within tableUseWindow of
 // slot. lastActive is players.last_active_at, which outlives a deploy and hears
 // from a page too old to report its input; it is written at most once an hour,
@@ -479,7 +495,8 @@ func usualHour(lastMoved, lastActive pgtype.Timestamptz, slot time.Time) time.Ti
 // DECISIONS, Notifications): a due ping brings its wait's reminder, the first
 // one included, and a reminder or a ping brings the seat's younger unread pings
 // (claimRidingPings). Between tables nothing changes: a table only listed in a
-// push brings neither.
+// push brings neither. Once a push has named a ping at a table, pings there
+// start no other for a day, or until the player uses it (pingedAlready).
 //
 // A wait or a ping for a table the player used in the last hour is skipped: it
 // counts as sent and nothing goes for it. A page's report landing mid-tick may
@@ -630,14 +647,13 @@ func sendAccount(
 	deliverPush(ctx, store, logger, a.subs, payload)
 }
 
-// stampPings dates the retinue's "Notified …" line from this account's pings
-// (owner, 2026-12-20: it says how long since the player was last notified about
-// the table, and a ping is a notification). advanceWaits stamps only the waits a
-// ladder reminder moves, so a ping alone would leave the line on the last
-// reminder. As there, nothing is stamped with no device to send to, and the
-// stamp is made before the send, so a failed send still dates it. The pings are
+// stampPings records that this push names these seats' pings: the retinue's
+// "Notified …" line dates from it, and so does the day before another ping there
+// starts a push (StampPinged). Nothing is stamped with no device to send to, and
+// the stamp is made before the send, so a failed send still counts. The pings are
 // the claimed ones, so a skipped ping (the table in use, an archived table) is
-// not among them.
+// not among them. If the statement fails, this push starts no day's wait and
+// dates no line: one extra ping at most, on a database error.
 func stampPings(
 	ctx context.Context, store *db.Store, logger *slog.Logger,
 	a *accountWaits, pings []*pingGroup, slot time.Time,
@@ -649,11 +665,11 @@ func stampPings(
 	for _, p := range pings {
 		ids = append(ids, p.playerID)
 	}
-	err := store.Q.StampPingedWaits(ctx, dbgen.StampPingedWaitsParams{
+	err := store.Q.StampPinged(ctx, dbgen.StampPingedParams{
 		AccountID: a.accountID, SentAt: slotTime(slot), PlayerIds: ids,
 	})
 	if err != nil {
-		logger.WarnContext(ctx, "push notify: stamp pinged waits failed", "err", err, "account_id", a.accountID)
+		logger.WarnContext(ctx, "push notify: stamp pinged seats failed", "err", err, "account_id", a.accountID)
 	}
 }
 
@@ -772,6 +788,10 @@ func pingIsStale(created time.Time, slot time.Time) bool {
 // the rest and named in skip, so they are stamped and never sent: a ping happens
 // once, and this was it.
 //
+// The pings of a player already told of one there (pingedAlready) are left out of
+// the claim, so they stay unannounced: a later check lists them again, and a push
+// going about that table takes them sooner (claimRidingPings).
+//
 // A ping older than pingMaxAge at the slot is claimed with the rest, so it is
 // stamped and never sent, and is not named in skip or in accountIDs. Its player
 // keeps any newer ping this tick: only the old ping's own key is stale. It is
@@ -793,20 +813,26 @@ func listDuePings(
 		return out
 	}
 	for _, d := range found {
-		if !inQuietHours(slot, loadZone(d.TimeZone)) {
-			out.claim.PostIds = append(out.claim.PostIds, d.PostID)
-			out.claim.PlayerIds = append(out.claim.PlayerIds, d.PlayerID)
-			if pingIsStale(d.CreatedAt.Time, slot) {
-				out.stale[pingKey{d.PostID, d.PlayerID}] = true
-				continue
-			}
-			out.seatGames[d.PlayerID] = d.GameID
-			if usedLately(used, d.PlayerID, d.LastActiveAt, slot) {
-				out.skip[d.PlayerID] = true
-				continue
-			}
-			out.accountIDs = append(out.accountIDs, d.AccountID)
+		if inQuietHours(slot, loadZone(d.TimeZone)) {
+			continue
 		}
+		stale := pingIsStale(d.CreatedAt.Time, slot)
+		usedNow := !stale && usedLately(used, d.PlayerID, d.LastActiveAt, slot)
+		if !stale && !usedNow && pingedAlready(used, d.PlayerID, d.PingPushedAt, d.LastActiveAt, slot) {
+			continue
+		}
+		out.claim.PostIds = append(out.claim.PostIds, d.PostID)
+		out.claim.PlayerIds = append(out.claim.PlayerIds, d.PlayerID)
+		if stale {
+			out.stale[pingKey{d.PostID, d.PlayerID}] = true
+			continue
+		}
+		out.seatGames[d.PlayerID] = d.GameID
+		if usedNow {
+			out.skip[d.PlayerID] = true
+			continue
+		}
+		out.accountIDs = append(out.accountIDs, d.AccountID)
 	}
 	return out
 }
@@ -851,12 +877,13 @@ func claimDuePings(
 	return out
 }
 
-// claimRidingPings claims the unread pings not yet due of every seat this push
-// is about, those with a reminder going (reminded) or a ping already in it, and
+// claimRidingPings claims the other unread pings of every seat this push is
+// about, those with a reminder going (reminded) or a ping already in it, and
 // returns pings with them added (owner, 2026-12-27: they go now, not as a second
-// push). One statement claims and reads, so an overlapping tick finds nothing.
+// push). That is the ones not yet due, and those held because the seat had
+// already been told of one (pingedAlready). One statement claims and reads, so an overlapping tick finds nothing.
 // A ping over pingMaxAge is left for the ordinary claim to stamp, and a failed
-// claim is logged and leaves them all for their own hour.
+// claim is logged and leaves them all to go in their own time.
 func claimRidingPings(
 	ctx context.Context, store *db.Store, logger *slog.Logger,
 	pings []*pingGroup, reminded []int64, slot time.Time,

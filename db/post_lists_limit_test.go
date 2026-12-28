@@ -27,8 +27,8 @@ var unlimitedPostLists = map[string]string{
 	"ListDueMentions": "pings waiting to be sent, not posts: the tick stamps them " +
 		"(ClaimDueMentions), but for those it holds for quiet hours",
 	"ClaimDueMentions": "returns the pings it was given to stamp",
-	"ClaimRidingMentions": "returns the pings it stamps: the unannounced ones of one push's seats, " +
-		"at most 7 days old, and the tick has already taken those over an hour old",
+	"ClaimRidingMentions": "returns the pings it stamps, each once ever: the unannounced ones of one " +
+		"push's seats, none over 7 days old, which a check takes within a day or so",
 }
 
 var (

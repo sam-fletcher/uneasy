@@ -700,7 +700,7 @@ func TestMuteLocks_TheAccountComesFirst(t *testing.T) {
 		},
 		"a ping's stamp": func(t *testing.T, g *ladderGame) func() error {
 			return func() error {
-				return g.q.StampPingedWaits(context.Background(), dbgen.StampPingedWaitsParams{
+				return g.q.StampPinged(context.Background(), dbgen.StampPingedParams{
 					AccountID: g.waitee.AccountID, SentAt: slotTime(g.at("13 11:00")), PlayerIds: []int64{g.waitee.ID},
 				})
 			}
@@ -730,6 +730,29 @@ func TestMuteLocks_TheAccountComesFirst(t *testing.T) {
 			assert.NotEqual(t, before, g.row(), "and then does its work")
 		})
 	}
+}
+
+// A ping's stamp locks each seat before its wait, the order EndSeatMute takes
+// them in without the account row: turned round, the two can deadlock.
+func TestMuteLocks_APingsStampTakesTheSeatFirst(t *testing.T) {
+	g := newLadderGame(t)
+	ctx := context.Background()
+	g.tick(g.at("13 10:15"))
+	tx := holdLock(t, g.pool, `SELECT 1 FROM players WHERE id = $1 FOR NO KEY UPDATE`, g.waitee.ID)
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	done := make(chan error, 1)
+	go func() {
+		done <- g.q.StampPinged(ctx, dbgen.StampPingedParams{
+			AccountID: g.waitee.AccountID, SentAt: slotTime(g.at("13 11:00")), PlayerIds: []int64{g.waitee.ID},
+		})
+	}()
+	waitForLock(t, g.pool, "a ping's stamp")
+
+	_, err := tx.Exec(ctx, `SELECT 1 FROM pending_notifications WHERE player_id = $1 FOR UPDATE NOWAIT`, g.waitee.ID)
+	require.NoError(t, err, "it holds no wait while it waits for the seat")
+	require.NoError(t, tx.Commit(ctx))
+	require.NoError(t, <-done)
 }
 
 // What a statement judges is the row it locked, not the one it saw when it

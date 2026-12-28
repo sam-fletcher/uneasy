@@ -298,9 +298,9 @@ type ClaimRidingMentionsRow struct {
 }
 
 // Stamps announced_at on every unread, unannounced ping of player_ids written at
-// or after created_since, however young, and returns those it stamped, for the
-// push that is going about their tables (owner, 2026-12-27: DECISIONS,
-// Notifications). The caller passes only seats that push is about, after it has
+// or after created_since, however young, those held since an earlier push
+// included (ListDueMentions), and returns those it stamped, for the push that is
+// going about their tables (owner, 2026-12-27: DECISIONS, Notifications). The caller passes only seats that push is about, after it has
 // claimed what makes the push go, and only for an account with a device: a ping
 // stamped here is never pushed again. Quiet hours, tables in use and archived
 // tables have already left their seats out.
@@ -598,7 +598,7 @@ type EndAccountMuteParams struct {
 // The account is locked first, then its seats in id order, then the waits. The
 // account row is what stops two statements that each lock several of one
 // player's waits from deadlocking: every one of them takes it first
-// (AdvancePendingNotifications, StampPingedWaits). A statement that touches one
+// (AdvancePendingNotifications, StampPinged). A statement that touches one
 // seat alone takes the seat, then the wait: EndSeatMute, and
 // RestartEndedReminders once it has the account. A SELECT in a WITH is run only
 // if something reads it, and the values are the locked rows', so read the mutes
@@ -714,7 +714,8 @@ func (q *Queries) GetPushSubscriptionByEndpoint(ctx context.Context, arg GetPush
 }
 
 const listDueMentions = `-- name: ListDueMentions :many
-SELECT pm.post_id, pm.player_id, pm.created_at, p.game_id, a.id AS account_id, a.time_zone, p.last_active_at
+SELECT pm.post_id, pm.player_id, pm.created_at, p.game_id, a.id AS account_id, a.time_zone, p.last_active_at,
+  p.ping_pushed_at
 FROM post_mentions pm
 JOIN scene_posts sp ON sp.id = pm.post_id
 JOIN players p ON p.id = pm.player_id
@@ -736,6 +737,7 @@ type ListDueMentionsRow struct {
 	AccountID    int64              `db:"account_id" json:"account_id"`
 	TimeZone     *string            `db:"time_zone" json:"time_zone"`
 	LastActiveAt pgtype.Timestamptz `db:"last_active_at" json:"last_active_at"`
+	PingPushedAt pgtype.Timestamptz `db:"ping_pushed_at" json:"-"`
 }
 
 // The pings ready to remind (owner, 2026-12-05: a ping reminds ONCE and gets
@@ -749,6 +751,10 @@ type ListDueMentionsRow struct {
 //
 // A ping written since due_before can go sooner, with a push already going about
 // its table (ClaimRidingMentions).
+//
+// ping_pushed_at is when a push last named a ping at the target's table. The
+// caller leaves a ping unclaimed while the target hasn't used the table since and
+// less than a day has passed (owner, 2026-12-27: DECISIONS, Notifications).
 //
 // It only lists: the caller drops the targets who are in their quiet hours, then
 // ClaimDueMentions stamps the rest, so a held ping is left exactly as it was.
@@ -781,6 +787,7 @@ func (q *Queries) ListDueMentions(ctx context.Context, dueBefore pgtype.Timestam
 			&i.AccountID,
 			&i.TimeZone,
 			&i.LastActiveAt,
+			&i.PingPushedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1242,39 +1249,54 @@ func (q *Queries) StampLastMoved(ctx context.Context, arg StampLastMovedParams) 
 	return err
 }
 
-const stampPingedWaits = `-- name: StampPingedWaits :exec
+const stampPinged = `-- name: StampPinged :exec
 WITH account AS (
   SELECT a.id FROM accounts a
-  WHERE a.id = $3::BIGINT
+  WHERE a.id = $2::BIGINT
   FOR NO KEY UPDATE
+),
+seats AS (
+  UPDATE players p
+  SET ping_pushed_at = $1::timestamptz
+  FROM account
+  WHERE p.account_id = account.id AND p.id = ANY($3::BIGINT[])
+  RETURNING p.id
 )
 UPDATE pending_notifications pn
 SET last_sent_at = $1::timestamptz
-FROM account
-WHERE pn.player_id = ANY($2::BIGINT[])
+FROM seats
+WHERE pn.player_id = seats.id
 `
 
-type StampPingedWaitsParams struct {
+type StampPingedParams struct {
 	SentAt    pgtype.Timestamptz `db:"sent_at" json:"sent_at"`
-	PlayerIds []int64            `db:"player_ids" json:"player_ids"`
 	AccountID int64              `db:"account_id" json:"account_id"`
+	PlayerIds []int64            `db:"player_ids" json:"player_ids"`
 }
 
-// Dates the retinue's "Notified …" line from pings claimed for sending to an
-// account with a device (owner, 2026-12-20: the line says how long since the
-// player was last notified about the table, whatever the notification was). A
-// ping with no ladder reminder due touches no wait in
-// AdvancePendingNotifications, so without this a sent ping left the line on the
-// last reminder. Like a claimed reminder, it is stamped before the send, so a
-// send that then fails still counts. Only a player the table is waiting on has a
-// row; any other has no line to date. The caller passes only pings it will send:
-// a ping skipped (table in use, archived table) or with no device to go to is
-// never listed, so its wait keeps its last_sent_at.
+// Records that a push is going that names a ping at each of player_ids, an
+// account with a device's seats. The caller passes only pings it will send: a
+// ping skipped (table in use, archived table), too old, or with no device to go
+// to is never listed. Like a claimed reminder, it is stamped before the send, so
+// a send that then fails still counts. It is two things:
 //
-// The players are all one account's. It may stamp several of that account's
-// waits, so it takes the account row first (see EndAccountMute).
-func (q *Queries) StampPingedWaits(ctx context.Context, arg StampPingedWaitsParams) error {
-	_, err := q.db.Exec(ctx, stampPingedWaits, arg.SentAt, arg.PlayerIds, arg.AccountID)
+//   - players.ping_pushed_at, from which a further ping at that table waits for
+//     the player to use it, or for a day (ListDueMentions, owner, 2026-12-27);
+//   - the retinue's "Notified …" line (owner, 2026-12-20: it says how long since
+//     the player was last notified about the table, whatever the notification
+//     was). A ping with no ladder reminder due touches no wait in
+//     AdvancePendingNotifications, so without this a sent ping left the line on
+//     the last reminder. Only a player the table is waiting on has a row; any
+//     other has no line to date.
+//
+// The players are all one account's. It may lock several of that account's seats
+// and waits, so it takes the account row first, then the seats, then the waits
+// (see EndAccountMute). EndSeatMute takes a seat and then its wait without the
+// account row, so the two must agree on that order or they can deadlock: the
+// waits are updated only from the rows the seats' update returns, which keeps
+// every seat locked before its wait.
+func (q *Queries) StampPinged(ctx context.Context, arg StampPingedParams) error {
+	_, err := q.db.Exec(ctx, stampPinged, arg.SentAt, arg.AccountID, arg.PlayerIds)
 	return err
 }
 

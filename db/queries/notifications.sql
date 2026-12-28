@@ -209,29 +209,44 @@ WHERE p.id = ANY(sqlc.arg(player_ids)::BIGINT[])
 -- while still waiting re-inserts on the next reconcile tick.
 DELETE FROM pending_notifications WHERE player_id = $1;
 
--- name: StampPingedWaits :exec
--- Dates the retinue's "Notified …" line from pings claimed for sending to an
--- account with a device (owner, 2026-12-20: the line says how long since the
--- player was last notified about the table, whatever the notification was). A
--- ping with no ladder reminder due touches no wait in
--- AdvancePendingNotifications, so without this a sent ping left the line on the
--- last reminder. Like a claimed reminder, it is stamped before the send, so a
--- send that then fails still counts. Only a player the table is waiting on has a
--- row; any other has no line to date. The caller passes only pings it will send:
--- a ping skipped (table in use, archived table) or with no device to go to is
--- never listed, so its wait keeps its last_sent_at.
+-- name: StampPinged :exec
+-- Records that a push is going that names a ping at each of player_ids, an
+-- account with a device's seats. The caller passes only pings it will send: a
+-- ping skipped (table in use, archived table), too old, or with no device to go
+-- to is never listed. Like a claimed reminder, it is stamped before the send, so
+-- a send that then fails still counts. It is two things:
 --
--- The players are all one account's. It may stamp several of that account's
--- waits, so it takes the account row first (see EndAccountMute).
+--   - players.ping_pushed_at, from which a further ping at that table waits for
+--     the player to use it, or for a day (ListDueMentions, owner, 2026-12-27);
+--   - the retinue's "Notified …" line (owner, 2026-12-20: it says how long since
+--     the player was last notified about the table, whatever the notification
+--     was). A ping with no ladder reminder due touches no wait in
+--     AdvancePendingNotifications, so without this a sent ping left the line on
+--     the last reminder. Only a player the table is waiting on has a row; any
+--     other has no line to date.
+--
+-- The players are all one account's. It may lock several of that account's seats
+-- and waits, so it takes the account row first, then the seats, then the waits
+-- (see EndAccountMute). EndSeatMute takes a seat and then its wait without the
+-- account row, so the two must agree on that order or they can deadlock: the
+-- waits are updated only from the rows the seats' update returns, which keeps
+-- every seat locked before its wait.
 WITH account AS (
   SELECT a.id FROM accounts a
   WHERE a.id = sqlc.arg(account_id)::BIGINT
   FOR NO KEY UPDATE
+),
+seats AS (
+  UPDATE players p
+  SET ping_pushed_at = sqlc.arg(sent_at)::timestamptz
+  FROM account
+  WHERE p.account_id = account.id AND p.id = ANY(sqlc.arg(player_ids)::BIGINT[])
+  RETURNING p.id
 )
 UPDATE pending_notifications pn
 SET last_sent_at = sqlc.arg(sent_at)::timestamptz
-FROM account
-WHERE pn.player_id = ANY(sqlc.arg(player_ids)::BIGINT[]);
+FROM seats
+WHERE pn.player_id = seats.id;
 
 -- name: ListNotificationWaits :many
 -- Every wait of every account this tick may push to, one row per (wait,
@@ -475,7 +490,7 @@ RETURNING muted_until;
 -- The account is locked first, then its seats in id order, then the waits. The
 -- account row is what stops two statements that each lock several of one
 -- player's waits from deadlocking: every one of them takes it first
--- (AdvancePendingNotifications, StampPingedWaits). A statement that touches one
+-- (AdvancePendingNotifications, StampPinged). A statement that touches one
 -- seat alone takes the seat, then the wait: EndSeatMute, and
 -- RestartEndedReminders once it has the account. A SELECT in a WITH is run only
 -- if something reads it, and the values are the locked rows', so read the mutes
@@ -637,6 +652,10 @@ ORDER BY pn.game_id;
 -- A ping written since due_before can go sooner, with a push already going about
 -- its table (ClaimRidingMentions).
 --
+-- ping_pushed_at is when a push last named a ping at the target's table. The
+-- caller leaves a ping unclaimed while the target hasn't used the table since and
+-- less than a day has passed (owner, 2026-12-27: DECISIONS, Notifications).
+--
 -- It only lists: the caller drops the targets who are in their quiet hours, then
 -- ClaimDueMentions stamps the rest, so a held ping is left exactly as it was.
 -- last_active_at is one of the two things that say a target used that table in
@@ -651,7 +670,8 @@ ORDER BY pn.game_id;
 -- A row read before it is due is simply not selected, and is never re-armed:
 -- once `post_id <= last_read_post_id` it stays out for good unless "Unread from
 -- here" moves the marker back, which re-arms it on purpose.
-SELECT pm.post_id, pm.player_id, pm.created_at, p.game_id, a.id AS account_id, a.time_zone, p.last_active_at
+SELECT pm.post_id, pm.player_id, pm.created_at, p.game_id, a.id AS account_id, a.time_zone, p.last_active_at,
+  p.ping_pushed_at
 FROM post_mentions pm
 JOIN scene_posts sp ON sp.id = pm.post_id
 JOIN players p ON p.id = pm.player_id
@@ -699,9 +719,9 @@ ORDER BY c.player_id, c.post_id;
 
 -- name: ClaimRidingMentions :many
 -- Stamps announced_at on every unread, unannounced ping of player_ids written at
--- or after created_since, however young, and returns those it stamped, for the
--- push that is going about their tables (owner, 2026-12-27: DECISIONS,
--- Notifications). The caller passes only seats that push is about, after it has
+-- or after created_since, however young, those held since an earlier push
+-- included (ListDueMentions), and returns those it stamped, for the push that is
+-- going about their tables (owner, 2026-12-27: DECISIONS, Notifications). The caller passes only seats that push is about, after it has
 -- claimed what makes the push go, and only for an account with a device: a ping
 -- stamped here is never pushed again. Quiet hours, tables in use and archived
 -- tables have already left their seats out.

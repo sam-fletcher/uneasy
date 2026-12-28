@@ -21,7 +21,7 @@ package handler
 //     EndSeatMute, which never looks at the account, starts it again under it.
 //
 // Whatever locks several of one account's waits takes the account row first
-// (EndAccountMute, AdvancePendingNotifications, StampPingedWaits), so that no
+// (EndAccountMute, AdvancePendingNotifications, StampPinged), so that no
 // two of them can deadlock. After it come the seats, then the waits.
 //
 // A ladder also starts again by "Restart reminders", once it has sent its last
