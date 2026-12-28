@@ -118,7 +118,7 @@ func (m pushMove) saysLastOne() bool { return m.lastOne && m.count >= lastOneFro
 
 func (m pushMove) isLastReminder() bool { return m.reminded && m.count >= reminderSteps }
 
-// pushPing is the pings due at a table.
+// pushPing is the pings a push carries for a table.
 type pushPing struct {
 	// authors are the pinging players, never a peer's name, in order of first
 	// mention.
@@ -345,7 +345,7 @@ func mentionBody(others, authors []string) string {
 	return joinNames(authors) + " mentioned you" + atTheTableWith(others)
 }
 
-// mentionSuffix is what a body gains when a ping is due in the same tick for the
+// mentionSuffix is what a body gains when a ping goes with the reminder of the
 // same table.
 func mentionSuffix(authors []string) string {
 	return " · " + joinNames(authors) + " mentioned you"

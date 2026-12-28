@@ -3,7 +3,8 @@ package handler
 // reminder_ladder.go — when turn reminders go (owner, 2026-12-12). One ladder of
 // five for everyone, held overnight in the player's own time zone:
 //
-//  1. an hour after the wait begins;
+//  1. an hour after the wait begins, or sooner with a ping at its table
+//     (push_notifications.go);
 //  2. nine hours after reminder 1;
 //  3. at the player's usual hour, the first time it comes round at least 12
 //     hours after reminder 2;
@@ -26,6 +27,8 @@ const (
 	// reminder_restart.go).
 	reminderSteps = 5
 
+	// firstReminderDelay is when the first reminder falls due. It goes sooner only
+	// with a ping at its table (mayRide).
 	firstReminderDelay  = time.Hour
 	secondReminderDelay = 9 * time.Hour
 	thirdReminderGap    = 12 * time.Hour
@@ -39,8 +42,15 @@ const (
 	quietUntilHour = 8
 
 	// pingHold is how long an unread ping waits before it reminds (owner,
-	// 2026-12-12: an hour for everyone, quiet hours applied).
+	// 2026-12-12: an hour for everyone, quiet hours applied). One goes sooner in
+	// a push that is already going about its table (claimRidingPings).
 	pingHold = time.Hour
+
+	// pingRepeatGap is how long after a push that named a ping at a table a
+	// further ping there starts no push of its own, unless the player uses the
+	// table first (owner, 2026-12-27: once, then daily). Once it is over, exactly
+	// this long after, the ping may go.
+	pingRepeatGap = 24 * time.Hour
 
 	// pingMaxAge is how old a ping may be and still be pushed, counted from when
 	// it was written to the tick's slot (owner, 2026-12-24: the age at which a

@@ -249,6 +249,7 @@ func TestRestartReminders_LandingWhileTheCheckIsSending(t *testing.T) {
 type useHook func()
 
 func (useHook) Moves() map[int64]time.Time { return nil }
+func (useHook) Uses() map[int64]time.Time  { return nil }
 
 func (f useHook) LastUsed(int64) time.Time {
 	f()

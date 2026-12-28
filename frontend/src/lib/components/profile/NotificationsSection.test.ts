@@ -63,7 +63,7 @@ describe('the Notifications section', () => {
 	it('says what each row is, under it, with a line under each row', () => {
 		const { words, body } = draw();
 		expect(words).toMatch(
-			/Reminders: On Mute When a table is waiting on you\. After an hour, then less often over a week, never between 11pm and 8am\. Pings: On When someone @mentions you in chat\./,
+			/Reminders: On Mute When a table is waiting on you\. Usually after an hour, then less often over a week, never between 11pm and 8am\. Pings: On When someone @mentions you in chat\./,
 		);
 		expect(body.match(/class="notify-row\b/g)).toHaveLength(2);
 		const rules = compoundOnly(styleOf(source));

@@ -16,9 +16,10 @@
 /** At most one report of new use this often. */
 export const USE_REPORT_GAP_MS = 5 * 60_000;
 
-/** Use this old or older means nothing, so it isn't reported. It is the server's
- *  memory of a use (hub.UsedMemory), which is also the window a turn reminder is
- *  skipped within (tableUseWindow in handler/push_notifications.go). */
+/** The server takes no use this old or older (hub.UsedMemory), so it isn't
+ *  reported. It is also the window a turn reminder is skipped within
+ *  (tableUseWindow in handler/push_notifications.go). The server holds a use it
+ *  has taken for longer (usedKept in hub/table_use.go). */
 export const USE_MEMORY_MS = 60 * 60_000;
 
 /** The server ignores a report that follows the last one it took from this

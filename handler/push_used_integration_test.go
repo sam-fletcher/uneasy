@@ -9,6 +9,7 @@ package handler
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 type fakeUse map[int64]time.Time
 
 func (f fakeUse) LastUsed(playerID int64) time.Time { return f[playerID] }
+func (f fakeUse) Uses() map[int64]time.Time         { return maps.Clone(f) }
 func (fakeUse) Moves() map[int64]time.Time          { return nil }
 
 // noUse is a hub that has heard from nobody.

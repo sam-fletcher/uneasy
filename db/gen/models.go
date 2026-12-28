@@ -337,6 +337,7 @@ type Player struct {
 	LastReadPostID int64              `db:"last_read_post_id" json:"last_read_post_id"`
 	LastActiveAt   pgtype.Timestamptz `db:"last_active_at" json:"last_active_at"`
 	MutedUntil     pgtype.Timestamptz `db:"muted_until" json:"-"`
+	PingPushedAt   pgtype.Timestamptz `db:"ping_pushed_at" json:"-"`
 }
 
 type PlayerAssetSeen struct {

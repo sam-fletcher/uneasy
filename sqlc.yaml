@@ -81,6 +81,10 @@ sql:
           # is due (DECISIONS "Quieter reminders").
           - column: "players.muted_until"
             go_struct_tag: 'json:"-"'
+          # When a player was last pushed a ping is nobody's business at the
+          # table, for the same reason.
+          - column: "players.ping_pushed_at"
+            go_struct_tag: 'json:"-"'
           # The mute on every table: the row never carries it out. Its own player
           # is told when it ends, by GET /api/accounts/me/tables.
           - column: "accounts.muted_until"
