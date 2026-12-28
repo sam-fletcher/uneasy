@@ -1175,7 +1175,7 @@ test('alice pings bob from the @ list: bob gets the red dot and the marked post'
 	await box.click();
 	await box.pressSequentially('Over to you, @bo');
 	await expect(menu).toBeVisible();
-	await expect(menu).toContainText('Players at this table');
+	await expect(menu.getByRole('tab', { selected: true })).toHaveText('Ping a player');
 	await expect(menu.getByRole('option')).toHaveCount(1);
 	await expect(menu.getByRole('option').first()).toContainText('bob');
 	// The keyboard picks: Enter inserts the plain name, and does not send.
@@ -1285,9 +1285,9 @@ test("the @ list as a peer names the scene's other peers and greys out one nobod
 
 	await speakAs(chat, aliceMC.name);
 	// The @ button opens it too.
-	await chat.getByRole('button', { name: 'Mention someone' }).click();
+	await chat.getByRole('button', { name: 'Ping someone or name an asset' }).click();
 	await expect(menu).toBeVisible();
-	await expect(menu).toContainText('Peers in this scene');
+	await expect(menu.getByRole('tab', { selected: true })).toHaveText('Ping a peer');
 	// Everyone else's peer; never the one she speaks as.
 	const options = menu.getByRole('option');
 	await expect(options).toHaveCount(3);
@@ -1350,8 +1350,8 @@ test('Escape closes the @ list only for that "@": a send, or the "@" going away,
 	await box.pressSequentially('@');
 	await expect(menu).toBeVisible();
 
-	// A tap on the list's heading keeps the box's focus: the list stays and so does the keyboard.
-	await menu.locator('.mention-heading').click();
+	// A tap on the list's tab keeps the box's focus: the list stays and so does the keyboard.
+	await menu.getByRole('tab', { name: 'Ping a player' }).click();
 	await expect(menu).toBeVisible();
 	await expect(box).toBeFocused();
 
@@ -1363,10 +1363,233 @@ test('Escape closes the @ list only for that "@": a send, or the "@" going away,
 	await expect(menu).toBeVisible();
 });
 
+test('"#" names an asset: the tabs, a pick that Enter then sends, and no ping', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, page, chat } = await chatPage(browser, 'alice', tableId);
+	for (const name of ['The Mill', 'The Mill at Ravensmoor']) {
+		const made = await ctx.request.post(`/api/dev/tables/${tableId}/assets`, {
+			data: { asset_type: 'holding', name, marginalia: ['A note.'] },
+		});
+		expect(made.ok(), `asset: ${await made.text()}`).toBeTruthy();
+	}
+	const box = chat.getByPlaceholder('Write a message…');
+	const menu = chat.locator('.mention-menu');
+
+	// A name no player has, after "@": the layer stays for the other tab, and Enter does nothing.
+	await box.click();
+	await box.pressSequentially('@mill');
+	await expect(menu).toContainText('No player by that name');
+	await box.press('Enter');
+	await expect(box).toHaveValue('@mill');
+	// The tab swaps the symbol, keeping the letters and the box's focus.
+	await menu.getByRole('tab', { name: 'Name an asset' }).click();
+	await expect(box).toHaveValue('#mill');
+	await expect(box).toBeFocused();
+	await menu.getByRole('option', { name: 'The Mill', exact: false }).first().click();
+	await expect(box).toHaveValue('#The Mill ');
+	// Settled, though The Mill at Ravensmoor begins the same way; after a reload too, and Enter sends.
+	await expect(menu).toHaveCount(0);
+	await reloadTable(page);
+	await openPane(page, 'Chat');
+	await expect(box).toHaveValue('#The Mill ');
+	await box.press('End');
+	await expect(menu).toHaveCount(0);
+	await box.press('Enter');
+	await expect(box).toHaveValue('');
+
+	// Punctuation typed right after a pick takes the pick's space.
+	await box.pressSequentially('#ravens');
+	await box.press('Enter');
+	await box.pressSequentially("'s wheel");
+	await expect(box).toHaveValue("#The Mill at Ravensmoor's wheel");
+	await box.press('Enter');
+
+	const first = await savedPost(ctx.request, tableId, "'s wheel");
+	expect(first.body).toMatch(/^#<@a:\d+>'s wheel$/);
+	expect(first.mentioned_player_ids).toHaveLength(0);
+	const line = chat.locator('.message', { hasText: 'wheel' });
+	await expect(line.locator('.msg-body')).toContainText("The Mill at Ravensmoor's wheel");
+	await expect(line.locator('.msg-body')).not.toContainText('#');
+
+	// The edit field shows the "#" again, and Save keeps the token.
+	await box.press('ArrowUp');
+	const edit = chat.getByRole('textbox', { name: 'Edit your message' });
+	await expect(edit).toHaveValue("#The Mill at Ravensmoor's wheel");
+	await edit.press('End');
+	await edit.pressSequentially(' turns');
+	await edit.press('Enter');
+	await expect(edit).toHaveCount(0);
+	const edited = await savedPost(ctx.request, tableId, 'turns');
+	expect(edited.body).toMatch(/^#<@a:\d+>'s wheel turns$/);
+
+	// A window too short for the feed to hold the list over an edit of several lines: the
+	// list leaves the feed, and its tabs stay on screen.
+	await page.setViewportSize({ width: 375, height: 420 });
+	await box.press('ArrowUp');
+	await edit.press('End');
+	await edit.pressSequentially(' and on, and on, and on, and on, and on #');
+	// Asked of the screen, not tapped: a tap first scrolls the feed until the tab shows.
+	await expect
+		.poll(() =>
+			menu.getByRole('tab', { name: 'Ping a player' }).evaluate((tab) => {
+				const at = tab.getBoundingClientRect();
+				return tab.contains(document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2));
+			}),
+		)
+		.toBe(true);
+
+	await ctx.close();
+});
+
+/** alice on the chat of a table that holds these holdings of hers, so "#" has something to list. */
+async function namingPage(browser: import('@playwright/test').Browser, tableId: number, holdings: string[]) {
+	const at = await chatPage(browser, 'alice', tableId);
+	const ids: number[] = [];
+	for (const name of holdings) {
+		const made = await at.ctx.request.post(`/api/dev/tables/${tableId}/assets`, {
+			data: { asset_type: 'holding', name, marginalia: ['A note.'] },
+		});
+		expect(made.ok(), `asset: ${await made.text()}`).toBeTruthy();
+		ids.push((await made.json()).asset.id);
+	}
+	const box = at.chat.getByPlaceholder('Write a message…');
+	const menu = at.chat.locator('.mention-menu');
+	const pick = async (typed: string, name: string) => {
+		await box.pressSequentially(typed);
+		await menu.getByRole('option', { name }).first().click();
+	};
+	return { ...at, ids, box, menu, pick };
+}
+
+test('a pick keeps its place when words are typed before it, so Enter still sends', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, box, menu, pick } = await namingPage(browser, tableId, ['The Mill', 'The Mill at Ravensmoor']);
+	await pick('#mill', 'The Mill');
+	await box.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 0));
+	await box.pressSequentially('Ask at ');
+	await expect(box).toHaveValue('Ask at #The Mill ');
+	await caretTo(box);
+	await expect(menu).toHaveCount(0);
+	await box.press('Enter');
+	await expect(box).toHaveValue('');
+	await ctx.close();
+});
+
+/** The caret to `at` in the box, or to the end, and a key for the field to notice. */
+async function caretTo(box: import('@playwright/test').Locator, at?: number) {
+	await box.evaluate((el: HTMLTextAreaElement, to) => {
+		el.setSelectionRange(to ?? el.value.length, to ?? el.value.length);
+	}, at);
+	await box.press('Shift');
+}
+
+test('the @ button puts its @ before a picked name, which stays settled', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, chat, box, menu, pick } = await namingPage(browser, tableId, ['The Mill', 'The Mill at Ravensmoor']);
+	await box.pressSequentially('go ');
+	await pick('#mill', 'The Mill');
+	await caretTo(box, 0);
+	await chat.getByRole('button', { name: 'Ping someone or name an asset' }).click();
+	await expect(box).toHaveValue('@go #The Mill ');
+	await caretTo(box);
+	await expect(menu).toHaveCount(0);
+	await box.press('Enter');
+	await expect(box).toHaveValue('');
+	await ctx.close();
+});
+
+test('a second name picked before the first leaves the first one settled', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, box, menu, ids, pick } = await namingPage(browser, tableId, ['The Mill', 'The Mill at Ravensmoor']);
+	await box.pressSequentially('go ');
+	await pick('#mill', 'The Mill');
+	await caretTo(box, 0);
+	await pick('#ravens', 'The Mill at Ravensmoor');
+	await expect(box).toHaveValue('#The Mill at Ravensmoor go #The Mill ');
+	await caretTo(box);
+	await expect(menu).toHaveCount(0);
+	await box.press('Enter');
+	await expect(box).toHaveValue('');
+	expect((await savedPost(ctx.request, tableId, ' go ')).body).toBe(`#<@a:${ids[1]}> go #<@a:${ids[0]}>`);
+	await ctx.close();
+});
+
+test('the pick’s space goes only once the keyboard has finished composing the full stop', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, page, box, pick } = await namingPage(browser, tableId, ['The Mill']);
+	await pick('#mill', 'The Mill');
+	await expect(box).toHaveValue('#The Mill ');
+	// As a phone keyboard does it: the character is composed, then committed.
+	const keyboard = await page.context().newCDPSession(page);
+	await keyboard.send('Input.imeSetComposition', { text: '.', selectionStart: 1, selectionEnd: 1 });
+	await expect(box).toHaveValue('#The Mill .');
+	await keyboard.send('Input.insertText', { text: '.' });
+	await expect(box).toHaveValue('#The Mill.');
+	await box.press('Enter');
+	expect((await savedPost(ctx.request, tableId, '>.')).body).toMatch(/^#<@a:\d+>\.$/);
+	await ctx.close();
+});
+
+test('the other tab starts at its first row, though it has as many', async ({ browser }) => {
+	// A lobby: two other players to ping, and two assets, its main characters not yet named.
+	const tableId = await seedLobby(['alice', 'bob', 'carol']);
+	const { ctx, box, menu } = await namingPage(browser, tableId, ['Alpha Hall', 'Bravo Hall']);
+	await box.pressSequentially('@');
+	const rows = menu.getByRole('option');
+	await expect(rows).toHaveCount(2);
+	await box.press('ArrowDown');
+	await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'true');
+	await menu.getByRole('tab', { name: 'Name an asset' }).click();
+	await expect(rows).toHaveText([/Alpha\s+Hall/, /Bravo\s+Hall/]);
+	await expect(rows.nth(0)).toHaveAttribute('aria-selected', 'true');
+	await ctx.close();
+});
+
+test('a message naming an asset does not move the marked row of an open list', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, chat, box, menu, ids } = await namingPage(browser, tableId, ['Alpha Hall', 'Bravo Hall']);
+	const bob = await browser.newContext({ baseURL: E2E });
+	await devLogin(bob.request, 'bob');
+	const say = async (id: number, words: string) => {
+		const res = await bob.request.post(`/api/tables/${tableId}/posts`, {
+			data: { body: `${words} #<@a:${id}>` },
+		});
+		expect(res.ok(), `post: ${await res.text()}`).toBeTruthy();
+		await expect(chat.getByText(words)).toBeVisible();
+	};
+	await say(ids[0], 'first-named');
+	await box.pressSequentially('#');
+	await box.press('ArrowDown');
+	const marked = menu.getByRole('option', { selected: true }).locator('.asset-name');
+	const name = (await marked.textContent())!;
+	await say(ids[1], 'then-named');
+	await expect(marked).toHaveText(name);
+	await box.press('Enter');
+	await expect(box).toHaveValue(`#${name} `);
+	await bob.close();
+	await ctx.close();
+});
+
 // ── Editing and deleting messages, and the long-press sheet ──────────────────
 // Owner, 2026-12-05 and 2026-12-23 ("Editing a chat message"): your own messages
 // until the next row begins, and always your latest one to edit, in place, with
 // "(edited)"; ↑ on a keyboard, a long-press or the "⋯" for the sheet.
+
+/** A table still in its lobby, the first of `players` its host. */
+async function seedLobby(players: string[]) {
+	const [host, ...rest] = await Promise.all(
+		players.map(async (name) => {
+			const api = await pwRequest.newContext({ baseURL: E2E });
+			await devLogin(api, name);
+			return api;
+		}),
+	);
+	const { game } = await (await host.post('/api/tables')).json();
+	track(game.id);
+	for (const api of rest) await api.post('/api/tables/join', { data: { join_code: game.join_code } });
+	for (const api of [host, ...rest]) await api.dispose();
+	return game.id as number;
+}
 
 async function seedTable(players: string[]) {
 	const reset = await pwRequest.newContext({ baseURL: E2E });

@@ -42,7 +42,7 @@ The log is the same table: `renderLogBody` emits the components' classes (`.play
 | A line inside a Prologue claim in the chat | In their colour | Italic. Gold if the tile gave the asset, take blue if it was taken, otherwise the text's colour |
 | An asset's own card or sheet title | n/a | Upright: the card is the thing, not a mention of it. A peek's title is in `--font-display`, centred between its marks |
 | An `<input>` value or `<option>` text | Plain: phone browsers don't reliably style them | Plain |
-| A player's own words (quote, law, rumor, decree, scene text, chat) | Never parsed: stays plain | Never parsed: stays plain, nothing italic |
+| A player's own words (quote, law, rumor, decree, scene text, chat) | Never parsed: stays plain | Never parsed: stays plain, nothing italic. In chat, a name the player picked from the list is a token, not parsed text: it is drawn (italic, with its card) |
 | A hidden source, or a player you can't find | `--player-unknown`, upright, no shape | n/a |
 
 Inside a control the control's text colour wins, **by inheritance, not by props**: `inlineText.css`

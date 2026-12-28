@@ -138,8 +138,8 @@ describe('names for the edit field', () => {
 		const { text, picks } = namesForEdit('Over to you, <@p:2>, and <@a:20>.', players, assets);
 		expect(text).toBe('Over to you, @Wren, and @Lord Bram.');
 		expect(picks).toEqual([
-			{ text: '@Wren', token: '<@p:2>' },
-			{ text: '@Lord Bram', token: '<@a:20>' },
+			{ text: '@Wren', token: '<@p:2>', at: 13 },
+			{ text: '@Lord Bram', token: '<@a:20>', at: 24 },
 		]);
 	});
 
@@ -160,11 +160,17 @@ describe('names for the edit field', () => {
 		expect(applyPickedMentions('@Lord Bram only', picks)).toBe('<@a:20> only');
 	});
 
-	it('keeps a token nobody here knows, so Save puts back what was there', () => {
-		const { text, picks } = namesForEdit('<@p:99> and <@x:1>', players, assets);
-		expect(text).toBe('<@p:99> and <@x:1>');
-		expect(picks).toEqual([]);
-		expect(applyPickedMentions(text, picks)).toBe('<@p:99> and <@x:1>');
+	it('shows a named asset as "#Name", and turns it back into "#<@a:…>" on Save', () => {
+		const body = 'by #<@a:20>, then <@a:20>';
+		const { text, picks } = namesForEdit(body, players, assets);
+		expect(text).toBe('by #Lord Bram, then @Lord Bram');
+		expect(applyPickedMentions(text, picks)).toBe(body);
+	});
+
+	it('shows no code for a token nobody here knows, and Save puts it back', () => {
+		const { text, picks } = namesForEdit('<@p:99>, #<@a:98> and <@x:1>', players, assets);
+		expect(text).toBe('@unknown, #unknown and <@x:1>');
+		expect(applyPickedMentions(text, picks)).toBe('<@p:99>, #<@a:98> and <@x:1>');
 	});
 
 	it('uses the name as it is now, not as it was when the post was written', () => {
@@ -185,6 +191,10 @@ describe('copy text, as shown', () => {
 		expect(copy('hello <@p:2>', null, false)).toBe('hello @Wren');
 		expect(copy('<@a:20> stirs', null)).toBe('@Lord Bram stirs');
 		expect(copy('<@p:99>', null, false)).toBe('@unknown');
+	});
+
+	it('gives a named asset its bare name, no "#" and no "@"', () => {
+		expect(copy('by #<@a:20>, not #<@a:99>', null, false)).toBe('by Lord Bram, not unknown');
 	});
 
 	it('gives a Says its curly quotes, and none when it has its own', () => {

@@ -73,20 +73,35 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   on a phone (the tab names the pane) and the column's name comes first in
   columns. The composer is one line, 44px, the height of Send: a box that grows with
   its text to five lines and then scrolls, with an @ inside its right edge (a 44px tap
-  area, secondary text). Beside it is Send, a 44px square with a paper-plane mark, the
+  area, secondary text), announced as "Ping someone or name an asset". Beside it is Send, a 44px square with a paper-plane mark, the
   house main button (deep gold, greyed out until there is text, so it never spends
   the deep gold on nothing). Above them is the speaker's name, with no label, only
   **when there is a voice to choose**: its accessible name still says "Speaking as".
   The keyboard opens only when the box is tapped: nothing here ever calls `focus()`
   on arrival.
-- **A peer's words in the box are framed in grey, and a ping is a name in the box.**
+- **A peer's words in the box are framed in grey, and a picked name is plain text in the box.**
   Says draws a grey “ before your words and a grey ” right after the last one (a grey
   “…” while empty, none once you type your own); Does opens with the peer's name in
   grey. The frame is a transparent textarea over a copy of the same text in a layer
   with the same font, padding and wrapping (`.ghost`), and the textarea's `text-indent`
-  is the opening mark's measured width. A picked @name is plain text in the box and
+  is the opening mark's measured width. A picked @name or #name is plain text in the box and
   becomes its id token only on send (`chatMentions.ts`); the feed draws a token as the
-  current name (`MentionedText`), never as HTML.
+  current name (`MentionedText`), never as HTML. Punctuation or an apostrophe typed right
+  after a pick takes the space the pick added.
+- **The list over the box has two tabs** (`chat/MentionMenu`; DECISIONS
+  [Naming an asset in chat](../../decisions/naming-an-asset-in-chat.md)): "Ping a peer" ("Ping a
+  player" as yourself) with an @, "Name an asset" with a #, each 44px; the open one is bright gold
+  with a 2px line under it, and the rows scroll below. A tap swaps the symbol in the box and keeps
+  the letters and the keyboard. The tabs stand in the old list's heading's place, which stays only
+  while there is nothing to name (the lobby: a main character nobody has named isn't listed). Asset
+  rows are 44px: the owner's shape, the type's icon, the name in
+  italics (a long one wraps), under grey headings that are never options; a destroyed one shows
+  only once something is typed, faint, marked "destroyed", and can be picked. A tab with no match
+  says so in a faint line while the other has one, and Enter then does nothing. The layer is held
+  to the room above the field, and where the feed itself is too short it leaves the feed.
+- **A named asset is its name and no more.** In a sent message it is `AssetName` with its card:
+  italic, in the colour of the words around it, with no @, no # and no owner's colour, so it never
+  reads as a ping. Copied text has the bare name; the edit field shows "#Name" again.
 - **Your own message is on screen from the tap** (DECISIONS,
   [Your own chat message, from the tap](../../decisions/your-own-chat-message.md)). The queue of
   unsent messages is `lib/chatOutbox.ts`; `lib/chatUnsent.ts` turns each into a stand-in post that
@@ -125,7 +140,7 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   text selection is off only while a touch is held (`data-pressing`), and the tap that
   ends a long-press is swallowed so it can't also toggle the time (`lib/longPress.ts`).
   **Editing happens on the message**: it becomes the box's own field (`chat/ComposerField`,
-  shared with the message box, so the @ list and a peer's grey Says / Does frame work in
+  shared with the message box, so the list and a peer's grey Says / Does frame work in
   it) under a small "EDITING" label, with Cancel (the secondary look) and Save (the main
   one); ↑ in an empty box starts it, Enter saves, Escape cancels. The persona is never
   shown as a choice. "(edited)" follows the words, faint and 12px, for everyone.
