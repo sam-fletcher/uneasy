@@ -41,6 +41,28 @@ describe('rollLine: the words that keep a result back', () => {
 	});
 });
 
+describe('rollLine: a Shake-Up roll’s', () => {
+	const shakeUp = (data: Record<string, unknown> = {}) => ({
+		system_code: 'shake_up.rolled',
+		plan_id: null,
+		body: '@@1|Ash@@ rolled 4 dice → 3 distinct faces → 3 Esteem tokens (pool: 9)',
+		system_data: { roll_id: 12, player_id: 1, dice_count: 4, category: 'esteem', ...data },
+	});
+
+	it('keeps the result, pool and all, from its roller alone', () => {
+		expect(rollLine(shakeUp(), [], 1)).toEqual({
+			rollID: 12,
+			rollerID: 1,
+			keptBack: '@@1|Ash@@ rolled four dice for Esteem tokens.',
+		});
+		expect(rollLine(shakeUp(), [], 2)).toEqual({ rollID: 12, rollerID: 1, keptBack: null });
+	});
+
+	it('stays a plain log line if it was posted before lines carried the roll', () => {
+		expect(rollLine(shakeUp({ roll_id: undefined }), [], 1)).toBeNull();
+	});
+});
+
 describe('pressSeeTheDice', () => {
 	it('opens that roll’s sheet, and is not a tap on the line', () => {
 		const press = { stopPropagation: vi.fn() };

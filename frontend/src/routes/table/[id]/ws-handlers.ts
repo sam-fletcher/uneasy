@@ -124,7 +124,7 @@ export interface WSContext {
 	activeRollVotes: VoteView[];
 	activeRollParticipants: RollParticipant[];
 	/** A roll's line has arrived live, ahead of what the roll caused (lib/rollSheet `linePosted`). */
-	rollPosted: (rollID: number, planID: number, postID: number) => void;
+	rollPosted: (rollID: number, planID: number | null, postID: number, rollerID?: number) => void;
 	/** What the table's read of the roll says is waiting for this player (lib/rollSheet `waiting`). */
 	rollWaiting: (waiting: ActiveRollPayload['waiting']) => void;
 	bankedDice: BankedDie[];
@@ -487,7 +487,7 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		case EventTypes.ScenePostCreated: {
 			const post = msg.payload.post as ChatPost;
 			const line = rollLine(post, ctx.plans);
-			if (line && post.plan_id != null) ctx.rollPosted(line.rollID, post.plan_id, post.id);
+			if (line) ctx.rollPosted(line.rollID, post.plan_id ?? null, post.id, line.rollerID);
 			appendLivePost(ctx.chatFeed, post);
 			// A history window takes no live post, and yours must still leave the queue.
 			chatOutboxSeen(ctx.chatFeed.gameID, post);

@@ -1,7 +1,8 @@
 <!--
   RollDice.svelte — the roll's set piece (DECISIONS "The roll's sheet"): the difficulty over one empty
   space for each different face it asks, then the dice for and against under their players' names,
-  and their fall. It draws the moment `t` and nothing else (components/roll/rollLayout.ts): the sheet
+  and their fall. A Shake-Up roll asks for no number of faces, so it has no spaces drawn and its row
+  of faces grows from the middle. It draws the moment `t` and nothing else (components/roll/rollLayout.ts): the sheet
   around it runs the clock.
 
   The dice are one layer over three empty zones, so a die can travel from its row to a space or down
@@ -44,13 +45,15 @@
 	interface Props {
 		fall: RollFall;
 		difficulty: number;
+		/** A Shake-Up roll, and whether the viewer rolled it: tokens, not a difficulty. */
+		tokenRoll?: 'mine' | 'theirs' | null;
 		/** Milliseconds since the dice began to shake; -1 before, Infinity once they are down. */
 		t: number;
 		players: Player[];
 		assets: Asset[];
 	}
 
-	const { fall, difficulty, t, players, assets }: Props = $props();
+	const { fall, difficulty, tokenRoll = null, t, players, assets }: Props = $props();
 
 	/** The faces a shaking die tumbles through. */
 	const TUMBLE = [5, 2, 4, 1];
@@ -163,7 +166,12 @@
 </script>
 
 <div class="stage" class:running class:measured={tops != null} bind:this={stage} style:width="min({STAGE_PX}px, 100%)">
-	<p class="head">Difficulty: {difficulty}</p>
+	{#if tokenRoll}
+		<p class="head">Tokens</p>
+		<p class="rule">One for each different face</p>
+	{:else}
+		<p class="head">Difficulty: {difficulty}</p>
+	{/if}
 	<div class="zone spaces" bind:this={zoneEls.spaces} style:height="{TILE_PX}px" aria-hidden="true">
 		{#each spaces as space, i (i)}
 			<span class="space {space.look}" style:transform="translateX({fitX(space.x, width)}px)" style:--i={i}></span>
@@ -173,10 +181,14 @@
 	{#each [{ zone: 'for' as const, words: 'For', of: forDice }, { zone: 'against' as const, words: 'Against', of: against }] as side (side.zone)}
 		{#if side.of.length > 0}
 			<p class="head">
-				<span>{side.words}:</span>
-				{#each namesOf(side.of) as id (id)}
-					<span class="who"><PlayerName {players} {id} label /></span>
-				{/each}
+				{#if tokenRoll === 'mine'}
+					<span>Your dice</span>
+				{:else}
+					<span>{side.words}:</span>
+					{#each namesOf(side.of) as id (id)}
+						<span class="who"><PlayerName {players} {id} label /></span>
+					{/each}
+				{/if}
 			</p>
 			<div class="zone" bind:this={zoneEls[side.zone]} style:height="{rowsOf(side.of.length) * ROW_PX}px"></div>
 		{/if}
@@ -256,6 +268,12 @@
 	}
 	.head:first-child {
 		padding-top: var(--space-2);
+	}
+	.rule {
+		margin: 0 0 var(--space-2);
+		text-align: center;
+		font-size: var(--text-small);
+		color: var(--color-text-secondary);
 	}
 	.who {
 		letter-spacing: normal;

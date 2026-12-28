@@ -2,7 +2,8 @@
   RollSheetCard.svelte — one roll's sheet (DECISIONS "The roll's sheet"): its title, the words the
   plan is about, the dice, and at its foot "See the roll", which is "Skip" while they fall, then the
   answer and what happens next. RollSheet makes one of these per roll, so everything here begins again
-  with the next.
+  with the next. A Shake-Up roll has no plan: no words, no difficulty, and tokens for its answer
+  (lib/rollShakeUp).
 
   It runs the fall's clock: lib/rollSteps says when each die stops, rollLayout what that looks like.
   Every way the fall can end early ends the same way (`finish`): "Skip", Escape, the watchdog, a step
@@ -24,6 +25,7 @@
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import { rollDifficulty, verdictWords } from '#lib/rollDice.js';
 	import { BACK_TO_TABLE, nextButton, nextSentence, type CurrentStep } from '#lib/rollNext.js';
+	import { shakeUpButton, shakeUpNextSentence, shakeUpTitle, shakeUpVerdict } from '#lib/rollShakeUp.js';
 	import type { createRollSheet, RollSheetState } from '#lib/rollSheet.svelte.js';
 	import { rollFall } from '#lib/rollSteps.js';
 	import { rollTitle, rollWords } from '#lib/rollWords.js';
@@ -60,7 +62,10 @@
 	const roll = $derived(held.roll);
 	const plan = $derived(plans.find((p) => p.id === roll?.plan_id));
 	const difficulty = $derived(roll ? rollDifficulty(roll) : 0);
-	const fall = $derived(held.dice && roll ? rollFall(held.dice, difficulty, roll) : null);
+	const shakeUp = $derived(roll?.is_shake_up ? roll : null);
+	// The dice on their own, so that what followed a Shake-Up roll, arriving mid-fall, rebuilds nothing.
+	const dice = $derived(held.dice);
+	const fall = $derived(dice && roll ? rollFall(dice, difficulty, roll) : null);
 	const words = $derived(plan ? rollWords(plan, plans) : null);
 	const outcomes = $derived(plan ? rollOutcomes(plan, plans, players, assets) : null);
 	// Read once: this card is one roll's, and as it goes `held` is already the next one, or none.
@@ -224,11 +229,20 @@
 
 	const outcome = $derived(fall?.make ? 'make' : 'mar');
 	const next = $derived(
-		plan && roll && held.dice ? nextSentence({ plan, plans, roll, dice: held.dice, assets, rankings, viewerID }) : null,
+		shakeUp
+			? held.next && shakeUpNextSentence(held.next, viewerID)
+			: plan && roll && dice
+				? nextSentence({ plan, plans, roll, dice, assets, rankings, viewerID })
+				: null,
 	);
 	const button = $derived(
-		plan && roll ? nextButton({ plan, roll, viewerID, step }) : { label: BACK_TO_TABLE, toStep: false },
+		shakeUp
+			? shakeUpButton({ roll: shakeUp, next: held.next, viewerID, step })
+			: plan && roll
+				? nextButton({ plan, roll, viewerID, step })
+				: { label: BACK_TO_TABLE, toStep: false },
 	);
+	const tokens = $derived(shakeUp && fall ? shakeUpVerdict(shakeUp, fall.faces) : null);
 	const when = $derived(
 		again && roll?.resolved_at
 			? new Date(roll.resolved_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
@@ -248,7 +262,13 @@
 		<h3 class="sheet-title title">
 			<DieMark size={20} />
 			<span>
-				{#if plan && roll}<SlotText text={rollTitle(plan, roll)} {players} />{:else}The roll{/if}
+				{#if shakeUp}
+					<SlotText text={shakeUpTitle(shakeUp, viewerID)} {players} />
+				{:else if plan && roll}
+					<SlotText text={rollTitle(plan, roll)} {players} />
+				{:else}
+					The roll
+				{/if}
 			</span>
 		</h3>
 
@@ -264,7 +284,14 @@
 		{/if}
 
 		{#if fall}
-			<RollDice {fall} {difficulty} t={now} {players} {assets} />
+			<RollDice
+				{fall}
+				{difficulty}
+				tokenRoll={shakeUp ? (shakeUp.actor_id === viewerID ? 'mine' : 'theirs') : null}
+				t={now}
+				{players}
+				{assets}
+			/>
 		{:else if held.failed}
 			<ErrorText message="Couldn't load that roll." />
 		{:else}
@@ -278,8 +305,13 @@
 				{#if now >= 0}
 					<div class="verdict" role="status">
 						{#if answered}
-							<p class="word {outcome}">{outcome === 'make' ? 'MAKE' : 'MAR'}</p>
-							<p class="found">{verdictWords(fall.faces, difficulty, outcome)}</p>
+							{#if tokens}
+								<p class="word tokens">{tokens.tokens}</p>
+								<p class="found">{tokens.forAct}</p>
+							{:else}
+								<p class="word {outcome}">{outcome === 'make' ? 'MAKE' : 'MAR'}</p>
+								<p class="found">{verdictWords(fall.faces, difficulty, outcome)}</p>
+							{/if}
 							{#if when}<p class="when">{when}</p>{/if}
 						{/if}
 					</div>
@@ -396,6 +428,9 @@
 	}
 	.word.mar {
 		color: var(--color-danger);
+	}
+	.word.tokens {
+		color: var(--color-text-gold);
 	}
 	.found,
 	.next {

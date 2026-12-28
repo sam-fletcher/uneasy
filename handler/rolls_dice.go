@@ -142,9 +142,10 @@ func calculateRollResult(
 // Shake-up rolls (roll.IsShakeUp) have no difficulty and no make/mar
 // outcome — the result (distinct faces) is a token grant, not a check — so
 // they resolve with outcome=NULL and skip the plan-oriented follow-up
-// (applyAutoChoiceOnRoll, the roll.resolved chat post, RowState) in favor of
-// finalizeShakeUpRoll (handler/shake_up_rolls.go), which grants tokens and advances
-// the roller/step. Neither they nor a roll with no plan take a plan's lock.
+// (applyAutoChoiceOnRoll, the roll.resolved chat post, RowState). They settle in
+// a transaction of their own, under the game's row lock (finalizeShakeUpRoll,
+// handler/shake_up_rolls.go). Neither they nor a roll with no plan take a plan's
+// lock.
 func finalizeRoll(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -153,13 +154,12 @@ func finalizeRoll(
 ) error {
 	deps := &PlanDeps{Store: &db.Store{Q: q}, Manager: manager}
 
-	if roll.IsShakeUp || roll.PlanID == nil {
-		settled, err := settleRoll(ctx, deps, roll)
-		if err != nil {
+	if roll.IsShakeUp {
+		return finalizeShakeUpRoll(ctx, deps, roll)
+	}
+	if roll.PlanID == nil {
+		if _, err := settleRoll(ctx, deps, roll); err != nil {
 			return err
-		}
-		if roll.IsShakeUp {
-			return finalizeShakeUpRoll(ctx, q, manager, &settled.resolved, settled.actorDice, settled.result)
 		}
 		broadcastRowState(ctx, q, manager, roll.GameID)
 		return nil

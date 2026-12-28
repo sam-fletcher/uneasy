@@ -24,7 +24,8 @@ SELECT * FROM games WHERE id = $1;
 -- row advance), so step-5 calls still serialise, and it lets KEY SHARE through.
 --
 -- A Shake-Up commit takes it too, before its first effect, so that no write holding
--- the row SHARE (LockGameForChange) overlaps the commit that ends the game.
+-- the row SHARE (LockGameForChange) overlaps the commit that ends the game. So does
+-- the settling of a Shake-Up roll, before its first write (finalizeShakeUpRoll).
 SELECT * FROM games WHERE id = $1 FOR NO KEY UPDATE;
 
 -- name: LockGameForChange :one

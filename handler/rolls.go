@@ -215,12 +215,20 @@ func rollAnswer(ctx context.Context, q *dbgen.Queries, roll *dbgen.DiceRoll, vie
 	if err != nil {
 		return nil, fmt.Errorf("participants of a roll: %w", err)
 	}
-	return map[string]any{
+	answer := map[string]any{
 		"roll":         roll,
 		"dice":         dice,
 		"votes":        redactVotesForViewer(votes, roll.Stage, viewerID),
 		"participants": parts,
-	}, nil
+	}
+	if roll.IsShakeUp && roll.ResolvedAt.Valid {
+		follows, err := shakeUpWhatFollowed(ctx, q, roll)
+		if err != nil {
+			return nil, fmt.Errorf("what followed a roll: %w", err)
+		}
+		answer["shake_up_next"] = follows
+	}
+	return answer, nil
 }
 
 // respondRoll answers a roll as rollAnswer builds it.

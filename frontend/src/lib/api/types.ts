@@ -463,6 +463,12 @@ export interface SceneEntry {
 
 export type RollStage = 'decide_vote' | 'voting' | 'leverage' | 'resolved';
 
+/** What followed a resolved Shake-Up roll: the next player's roll, or the spending and who starts it. */
+export interface ShakeUpNext {
+	player_id: number;
+	spending: boolean;
+}
+
 export interface DiceRoll {
 	id: number;
 	game_id: number;

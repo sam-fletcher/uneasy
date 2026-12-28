@@ -1290,12 +1290,14 @@ func EmitShakeUpEnded(ctx context.Context, q *dbgen.Queries, manager *hub.Manage
 // EmitShakeUpRolled writes the Default post for one player's category roll,
 // which gathers them that many spending tokens — an endgame outcome players
 // need in the record. diceCount is how many dice were rolled (base +
-// leveraged); total is their resulting pool.
+// leveraged); total is their resulting pool. roll_id is for the line's "See
+// the dice", which opens the roll's sheet, and for the roller's own line to
+// keep the result back until then (frontend lib/rollLine.ts).
 func EmitShakeUpRolled(
 	ctx context.Context,
 	q *dbgen.Queries,
 	manager *hub.Manager,
-	gameID, playerID int64,
+	gameID, playerID, rollID int64,
 	diceCount, result, total int16,
 	category string,
 ) {
@@ -1306,7 +1308,7 @@ func EmitShakeUpRolled(
 			name, diceCount, result, result, shakeUpCategoryTitle(category), total),
 		nil, nil, nil,
 		map[string]any{
-			"player_id": playerID, "dice_count": diceCount, "result": result,
+			"roll_id": rollID, "player_id": playerID, "dice_count": diceCount, "result": result,
 			"total": total, "category": category,
 		})
 }

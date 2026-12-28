@@ -147,7 +147,9 @@ func TestRollSeen_AFestivityOffersOnlyTheNewestMissedRoll(t *testing.T) {
 	assert.Equal(t, []int64{first[0], open}, h.unseenRolls(away))
 }
 
-func TestRollSeen_ADuelsFinalRollCountsAsSeenAndAShakeUpRollIsInNeitherList(t *testing.T) {
+// A Shake-Up roll is its roller's alone: unseen for them until marked, seen for everyone else, and
+// never the roll that waits.
+func TestRollSeen_ADuelsFinalRollCountsAsSeenAndAShakeUpRollIsItsRollersAlone(t *testing.T) {
 	h := newPlanLifecycle(t, 5)
 	prepIdx := h.focusPlayerIdx()
 	targIdx := (prepIdx + 1) % 5
@@ -175,8 +177,12 @@ func TestRollSeen_ADuelsFinalRollCountsAsSeenAndAShakeUpRollIsInNeitherList(t *t
 		ID: shakeUp.ID, Result: &result,
 	}))
 	assert.Zero(t, h.waitingRoll(targIdx))
-	assert.Empty(t, h.unseenRolls(targIdx))
-	assert.Equal(t, []int64{duelRoll.ID}, h.seenRolls(targIdx))
+	assert.Empty(t, h.unseenRolls(targIdx), "another player's")
+	assert.Equal(t, []int64{duelRoll.ID, shakeUp.ID}, h.seenRolls(targIdx))
+	assert.Zero(t, h.waitingRoll(prepIdx), "the roller's own never waits either")
+	assert.Equal(t, []int64{shakeUp.ID}, h.unseenRolls(prepIdx))
+	assert.Equal(t, http.StatusNoContent, h.markRoll(prepIdx, shakeUp.ID))
+	assert.Empty(t, h.unseenRolls(prepIdx))
 
 	// Either may still be marked: the check is only that it has been rolled.
 	assert.Equal(t, http.StatusNoContent, h.markRoll(targIdx, duelRoll.ID))
@@ -364,7 +370,9 @@ func TestBackfillMigration_MarksTheRollsAlreadyMadeAsSeen(t *testing.T) {
 
 	for seat := range 3 {
 		assert.Zerof(t, h.waitingRoll(seat), "seat %d", seat)
-		assert.Emptyf(t, h.unseenRolls(seat), "seat %d", seat)
+		if seat != hostIdx {
+			assert.Emptyf(t, h.unseenRolls(seat), "seat %d", seat)
+		}
 	}
 	var seenBy []int64
 	require.NoError(t, h.pool.QueryRow(ctx,
@@ -375,10 +383,17 @@ func TestBackfillMigration_MarksTheRollsAlreadyMadeAsSeen(t *testing.T) {
 	var shakeUpMarks int
 	require.NoError(t, h.pool.QueryRow(ctx,
 		`SELECT count(*) FROM player_roll_seen WHERE roll_id = $1`, shakeUp.ID).Scan(&shakeUpMarks))
-	assert.Zero(t, shakeUpMarks, "the Shake-Up's rolls get their own backfill when they get a sheet")
+	// The Shake-Up's rolls have no backfill: nothing opens or links one made before the sheet, whose
+	// line has no id, so its roller's stays unseen and nothing shows it.
+	assert.Zero(t, shakeUpMarks)
+	assert.Equal(t, []int64{shakeUp.ID}, h.unseenRolls(hostIdx))
 
 	h.forceRoll(open, "mar", 0)
 	for seat := range 3 {
-		assert.Equalf(t, []int64{open}, h.unseenRolls(seat), "seat %d: rolled after the deploy", seat)
+		want := []int64{open}
+		if seat == hostIdx {
+			want = []int64{open, shakeUp.ID}
+		}
+		assert.Equalf(t, want, h.unseenRolls(seat), "seat %d: rolled after the deploy", seat)
 	}
 }

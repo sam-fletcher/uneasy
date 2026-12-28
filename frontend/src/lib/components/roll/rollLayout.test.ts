@@ -41,6 +41,18 @@ describe('the rows', () => {
 	});
 });
 
+describe('a Shake-Up roll, which asks for no number of faces', () => {
+	const dice = [forDie(3), forDie(4), forDie(3)];
+	const fall = rollFall(dice, 0, { result: 2 });
+
+	it('has no spaces, and centres the faces that go up once they are there', () => {
+		expect(spaceSpots(fall, 0, Infinity)).toEqual([]);
+		const up = dieSpots(fall, 0, Infinity).filter((s) => s.look === 'face');
+		expect(up.map((s) => s.zone)).toEqual(['spaces', 'spaces']);
+		expect(up[0].x + up[1].x + 48).toBe(STAGE_PX);
+	});
+});
+
 describe('the spaces', () => {
 	const dice = [forDie(3), forDie(4), forDie(6), forDie(1)];
 
