@@ -9,7 +9,7 @@
 // recomputed whenever the context or the plan changes, as the `$derived`s it replaces
 // were.
 
-import type { Plan } from '#lib/api/index.js';
+import type { Asset, Plan } from '#lib/api/index.js';
 import type { BuffetTab } from '#lib/components/plans/shared/Buffet.svelte';
 import type { SpreadRumorsResolutionData } from '#lib/plans/resolutionData/spread_rumors.js';
 import { assetSlot, playerSlot, possessiveSlot } from '#lib/slotText.js';
@@ -66,6 +66,40 @@ export function rumorOptions(
 			summary: 'The source of the rumor is revealed, and relishes in its glory.',
 		},
 	];
+}
+
+/** The read-only "What can happen?" reference. Viewer-neutral wording, since everyone at the table
+ *  reads it. */
+function rumorBuffet(optionsFor: (mar: boolean) => RumorOption[]): BuffetTab[] {
+	return [
+		{
+			key: 'make',
+			label: 'Make',
+			intro: 'Pick options equal to the dice result (repeatable):',
+			opts: optionsFor(false).map((o) => ({ key: o.key, label: o.summary ?? o.label })),
+		},
+		{
+			key: 'mar',
+			label: 'Mar',
+			intro: 'Pick options equal to (difficulty − result), aimed at the preparer’s main character (repeatable):',
+			opts: optionsFor(true).map((o) => ({ key: o.key, label: o.summary ?? o.label })),
+		},
+	];
+}
+
+/** The same before the roll, for the roll's sheet: no counter-target is pinned yet, so the mar's
+ *  options name the preparer's main character. */
+export function rumorBuffetBeforeRoll(plan: Plan, assets: Asset[]): BuffetTab[] {
+	const main = assets.find((a) => a.owner_id === plan.preparer_id && a.is_main_character && !a.is_destroyed);
+	const owner = assets.find((a) => a.id === plan.target_asset_id)?.owner_id;
+	return rumorBuffet((mar) =>
+		rumorOptions(mar, {
+			mc: main ? assetSlot(main.id) : 'their main character',
+			preparer: playerSlot(plan.preparer_id),
+			targetOwner: owner != null ? playerSlot(owner) : 'the asset’s owner',
+			shelter: playerSlot(plan.preparer_id),
+		}),
+	);
 }
 
 export function rumorScene(ctx: PlanContext, plan: Plan, srData: SpreadRumorsResolutionData) {
@@ -148,22 +182,7 @@ export function rumorScene(ctx: PlanContext, plan: Plan, srData: SpreadRumorsRes
 		});
 	const options = optionsFor(mar);
 
-	// Read-only "what can happen?" reference (shared Buffet). Viewer-neutral
-	// wording, since everyone at the table reads it.
-	const buffet: BuffetTab[] = [
-		{
-			key: 'make',
-			label: 'Make',
-			intro: 'Pick options equal to the dice result (repeatable):',
-			opts: optionsFor(false).map((o) => ({ key: o.key, label: o.summary ?? o.label })),
-		},
-		{
-			key: 'mar',
-			label: 'Mar',
-			intro: 'Pick options equal to (difficulty − result), aimed at the preparer’s main character (repeatable):',
-			opts: optionsFor(true).map((o) => ({ key: o.key, label: o.summary ?? o.label })),
-		},
-	];
+	const buffet = rumorBuffet(optionsFor);
 
 	return {
 		srData,

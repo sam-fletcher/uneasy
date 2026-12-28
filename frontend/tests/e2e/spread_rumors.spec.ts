@@ -22,6 +22,9 @@ import { E2E } from './baseUrl';
 import { expectRollOpen } from './helpers/roll_open';
 import { playTurnScene } from './helpers/turn_scene';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // Regression specs for what the 12-plan UX audit fixed in Spread Rumors:
 //
 //   - make flow: the pre-roll narration is a step of its own (the roll opens

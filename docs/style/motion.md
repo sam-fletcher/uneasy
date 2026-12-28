@@ -27,10 +27,26 @@ piece takes its timings from there. Here is how each rule is built:
 | nothing jumps, nothing crosses | a chip opens before its clock arrives and closes after it leaves (`ChipClock`); a moving mark stays inside its own container |
 | reduced motion | the ruling's fades, `linear`; no slide, bounce, turn or growth |
 
-The pieces so far: the chips' clock (`table/ChipClock.svelte`) and words that
+The pieces so far: the chips' clock (`table/ChipClock.svelte`), words that
 turn over like a ledger line (`shared/LedgerTurn.svelte`: the step heading's
-who-line and label, and the table's title). Each has its own timings in a
-comment at its top.
+who-line and label, and the table's title), and the roll's fall
+(`roll/RollDice.svelte`). The first two have their timings in a comment at
+their top.
+
+**The roll's fall** ([The roll's sheet](../decisions/screen-anatomy/the-rolls-sheet.md))
+is the one piece that runs from a script of its own rather than from a change on
+the page: `lib/rollSteps.ts` says when each die shows its number and when it moves,
+pure and unit tested; `roll/rollLayout.ts` says what any moment of that looks like;
+`RollSheetCard.svelte` runs the clock. So "Skip" jumps to the end by drawing the
+last moment, and CSS transitions run only while the clock does, which is why a
+second look arrives still. Under reduced motion the clock and its pauses are the
+same, and each step is a 120 ms fade.
+
+While the dice fall, the chips' clocks (and what each chip is read aloud as) and
+Play's red badge keep what they showed, since each would tell the result first: the
+page hands them the list of who is waited on as it stood (`heldWaiting` in the table
+page). The hold ends when the sorting is done, when the sheet goes, or after 20 s
+whatever happens. The title isn't held: it names only the row and its step.
 
 **Right after your own move**
 ([Motion](../decisions/screen-anatomy/motion.md), "Right after your own move")
@@ -59,14 +75,12 @@ one frame. Host Festivity and the re-aim step have one body and never settle;
 Make War has no card and only dims.
 
 **Nothing moves behind a sheet:** what covers the table calls `ownMove.cover()`
-and calls the function it returns when it goes. The roll's sheet isn't built.
+and calls the function it returns when it goes. The table page does, for as long
+as the roll's sheet is up.
 
-**Ruled, not built yet:** the roll's reveal
-([The roll's sheet](../decisions/screen-anatomy/the-rolls-sheet.md), built by
-[roll-sheet](../work/next/roll-sheet.md)), and the settling of a step that
-opens a new panel
+**Ruled, not built yet:** the settling of a step that opens a new panel
 ([motion-after-your-own-move](../work/next/motion-after-your-own-move.md)).
-Each arrives in one frame today. The red badge, the blue dot and an arriving
+It arrives in one frame today. The red badge, the blue dot and an arriving
 chat message don't move: they are other people's changes (the coordinator's
 reading of the owner's 2026-12-27 rule).
 

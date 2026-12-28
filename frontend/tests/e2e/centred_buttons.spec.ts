@@ -16,6 +16,9 @@ import { closeContextsAfterEach, openAll, seedWarGame, warAtCostRow } from './he
 import * as sa from './helpers/seek_answers';
 import { E2E } from './baseUrl';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // In Play, a button that makes or declines a move is centred, with any button
 // beside it, whatever else is on the screen (owner, 2026-12-12, amended
 // 2026-12-24). One rule on the Play pane's container does it

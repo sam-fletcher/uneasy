@@ -55,6 +55,7 @@ import type {
 	ProjectedRankings,
 } from '#lib/api/index.js';
 import { appendLivePost, replacePost, type ChatFeedContext } from '#lib/chatFeed.js';
+import { rollLine } from '#lib/rollLine.js';
 import { backoffRetry, type BackoffRetry } from '#lib/backoffRetry.js';
 import type { TypingWho } from '#lib/tableHeader.js';
 import { chatOutboxSeen } from '#lib/chatOutbox.js';
@@ -122,6 +123,10 @@ export interface WSContext {
 	activeRollDice: DiceRollDie[];
 	activeRollVotes: VoteView[];
 	activeRollParticipants: RollParticipant[];
+	/** A roll's line has arrived live, ahead of what the roll caused (lib/rollSheet `linePosted`). */
+	rollPosted: (rollID: number, planID: number, postID: number) => void;
+	/** What the table's read of the roll says is waiting for this player (lib/rollSheet `waiting`). */
+	rollWaiting: (waiting: ActiveRollPayload['waiting']) => void;
 	bankedDice: BankedDie[];
 	plans: Plan[];
 	planTokens: PlanToken[];
@@ -481,6 +486,8 @@ export function handleWSMessage(ctx: WSContext, msg: WSMessage) {
 		}
 		case EventTypes.ScenePostCreated: {
 			const post = msg.payload.post as ChatPost;
+			const line = rollLine(post, ctx.plans);
+			if (line && post.plan_id != null) ctx.rollPosted(line.rollID, post.plan_id, post.id);
 			appendLivePost(ctx.chatFeed, post);
 			// A history window takes no live post, and yours must still leave the queue.
 			chatOutboxSeen(ctx.chatFeed.gameID, post);
@@ -1365,6 +1372,9 @@ export async function syncActiveRoll(
 		if (votes) ctx.activeRollVotes = [];
 		ctx.activeRollParticipants = [];
 	}
+	// After the roll, and only for an answer that applies: a stale "nothing waits" must not drop a
+	// roll an event has just brought.
+	ctx.rollWaiting(data.waiting);
 }
 
 /** How many times a roll's fetch is asked in all, and how long it waits between asks. */

@@ -45,12 +45,14 @@ function snap(overrides: Partial<TableSnapshot> = {}): TableSnapshot {
 		activeRollDice: [],
 		activeRollVotes: [],
 		activeRollParticipants: [],
+		heldRoll: null,
 		chatPosts: [],
 		chatHasMoreBefore: false,
 		chatLastReadPostID: 0,
 		chatInitialReadMarker: 0,
 		chatSyncedAt: null,
 		chatSyncedTo: null,
+		rollsSeen: { seen: new Set(), unseen: new Set() },
 		...overrides,
 	};
 }

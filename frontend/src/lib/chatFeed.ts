@@ -831,6 +831,16 @@ export function settleOwnPosts(ctx: ChatFeedContext, loadedTo = 0): void {
 	if (keep.length !== ctx.ownPosts.length) ctx.ownPosts = keep;
 }
 
+/**
+ * What the chat shows while a roll's dice fall on this page: nothing after the roll's own line (`after`,
+ * its post's id) but the viewer's own messages (DECISIONS "The roll's sheet"). The same list when nothing
+ * waits, so that what watches it sees no change.
+ */
+export function withoutHeld(posts: ChatPost[], after: number | null, viewerID: number | null): ChatPost[] {
+	if (after == null) return posts;
+	return posts.filter((p) => p.id <= after || (viewerID != null && p.author_id === viewerID));
+}
+
 /** What the feed draws: the list, and in live mode the poster's own copies the list lacks, last. */
 export function postsToDraw(ctx: ChatFeedContext): ChatPost[] {
 	if (ctx.mode !== 'live' || ctx.ownPosts.length === 0) return ctx.posts;

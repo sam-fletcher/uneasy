@@ -12,6 +12,9 @@ import * as sa from './helpers/seek_answers';
 import { E2E } from './baseUrl';
 import { expectFadeSound, fadeOf } from './helpers/fadeAudit';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // The two scene screens: the form the focus player fills in to set a scene
 // (and the read-only mirror of it everyone else watches), and the panel that
 // sits on the Play pane while the scene is on. Neither has a box or a wash of

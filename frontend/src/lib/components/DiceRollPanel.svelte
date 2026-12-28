@@ -43,6 +43,7 @@
 	import type { StepHeading as StepHeadingData } from '#lib/stepHeading.js';
 	import { useHeadingSlot } from './plans/shared/headingSlot';
 	import { rollDraft } from '#lib/rollDraft.svelte.js';
+	import { countWord, dieLabel, repeatDieIds, rollDifficulty } from '#lib/rollDice.js';
 	import AssetCardSelectable from './AssetCardSelectable.svelte';
 	import { playerColorByID } from '#lib/playerColor.js';
 	import { useSecretCounts } from '#lib/secretCountsContext.js';
@@ -54,7 +55,6 @@
 	import AssetName from '#lib/components/shared/AssetName.svelte';
 	import SlotText from '#lib/components/shared/SlotText.svelte';
 	import { assetSlot, playerSlot } from '#lib/slotText.js';
-	import { playerName } from './plans/shared';
 	import { aidCommitWouldUnready, rollRosterStatus } from '#lib/rollFooter.js';
 	import { noteMyVote } from '#lib/rollVotes.js';
 	import { RETRY_AFTER_MS, everyoneReady } from '#lib/rollRetry.js';
@@ -204,41 +204,14 @@
 	const actorPool = $derived(dice.filter((d) => !d.is_interference));
 	const intPool = $derived(dice.filter((d) => d.is_interference));
 
-	const effectiveDifficulty = $derived(roll.adjusted_difficulty ?? roll.difficulty);
+	const effectiveDifficulty = $derived(rollDifficulty(roll));
 
-	// Result scoring counts DISTINCT uncancelled actor-pool faces, so a repeat
-	// of a face already showing is "free" — it doesn't raise the score. On a
-	// resolved roll, flag those redundant copies (the first die to show a face
-	// is kept; later matches are duplicates) so the count is legible. Cancelled
-	// dice are skipped entirely: interference already removed them, and they
-	// don't reserve a face for the distinct-count.
-	const duplicateDieIds = $derived.by(() => {
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
-		const dups = new Set<number>();
-		if (stage !== 'resolved') return dups;
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch built and returned inside a $derived/function, never mutated after it is read
-		const seenFaces = new Set<number>();
-		for (const d of actorPool) {
-			if (d.is_cancelled || d.face == null) continue;
-			if (seenFaces.has(d.face)) dups.add(d.id);
-			else seenFaces.add(d.face);
-		}
-		return dups;
-	});
+	// On a resolved roll, the dice that only repeat a face are flagged, so the count is legible.
+	const duplicateDieIds = $derived(stage === 'resolved' ? repeatDieIds(dice) : new Set<number>());
 
-	// What a die is, in words: whose it is and why it isn't counting. The tile's
-	// accessible name and its tooltip (the visible cue is its edge and face).
-	function dieLabel(d: DiceRollDie): string {
-		// An accessible name and tooltip: plain text, since assistive tech reads words, not colour.
-		const who = playerName(players, d.player_id);
-		if (d.is_interference) return `${who}'s die, interfering${d.is_cancelled ? ', cancelled' : ''}`;
-		const src = d.leveraged_asset_id
-			? (assets.find((a) => a.id === d.leveraged_asset_id)?.name ?? 'asset')
-			: 'base or banked die';
-		if (d.is_cancelled) return `${who}'s die (${src}), cancelled by interference`;
-		if (duplicateDieIds.has(d.id)) return `${who}'s die (${src}), repeats a face already counted`;
-		return `${who}'s die (${src})`;
-	}
+	// The tile's accessible name and its tooltip (the visible cue is its edge and face). A die says it was
+	// cancelled, or that it repeats, only once the server has resolved the roll, so it is settled.
+	const labelOf = (d: DiceRollDie) => dieLabel(d, { players, assets, repeats: duplicateDieIds, settled: true });
 
 	// ── Shake-Up mode ─────────────────────────────────────────────────────────
 	// Derived entirely from roll.is_shake_up — shake-up rolls are actor-only
@@ -267,18 +240,16 @@
 
 	// One sentence on what is being rolled, so the dice below it have a subject.
 	// Numbers of dice are words, as a person would say them.
-	const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
-	const word = (n: number) => NUMBER_WORDS[n] ?? String(n);
 	const dieNoun = (n: number) => (n === 1 ? 'die' : 'dice');
 	const brief = $derived.by(() => {
 		// Shake-Up says this itself, in the screen around the roll.
 		if (isShakeUp) return '';
-		let text = `${actorSlot} rolls ${word(actorPool.length)} ${dieNoun(actorPool.length)} against difficulty ${effectiveDifficulty}`;
+		let text = `${actorSlot} rolls ${countWord(actorPool.length)} ${dieNoun(actorPool.length)} against difficulty ${effectiveDifficulty}`;
 		if (roll.adjusted_difficulty != null && roll.adjusted_difficulty !== roll.difficulty) {
 			text += `, ${roll.adjusted_difficulty > roll.difficulty ? 'up' : 'down'} from ${roll.difficulty} by the vote`;
 		}
 		if (intPool.length > 0) {
-			text += `, with ${word(intPool.length)} ${dieNoun(intPool.length)} rolled against them. Each interfering die cancels one matching die.`;
+			text += `, with ${countWord(intPool.length)} ${dieNoun(intPool.length)} rolled against them. Each interfering die cancels one matching die.`;
 		} else {
 			text += '.';
 		}
@@ -515,7 +486,7 @@
 				<DieTile
 					face={die.face}
 					color={playerColorByID(die.player_id, players)}
-					label={dieLabel(die)}
+					label={labelOf(die)}
 					cancelled={die.is_cancelled}
 					duplicate={duplicateDieIds.has(die.id)}
 				/>

@@ -40,6 +40,7 @@
 		type PreparePlanDraft,
 		type RowState,
 		type Account,
+		getRoll,
 	} from '#lib/api/index.js';
 	import { announceResync, createConnection, type LoadOutcome, type WSMessage } from '#lib/ws.js';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
@@ -106,6 +107,11 @@
 		ProjectedRankings,
 	} from '#lib/api/index.js';
 	import MainEventView from '#lib/components/phases/MainEventView.svelte';
+	import RollSheet from '#lib/components/roll/RollSheet.svelte';
+	import { createRollSheet } from '#lib/rollSheet.svelte.js';
+	import { closeListedSheets, sheetOver } from '#lib/sheetList.svelte.js';
+	import { createTypingInPlay } from '#lib/typingInPlay.svelte.js';
+	import { closePeek } from '#lib/assetPeek.svelte.js';
 	import PublicRecord from '#lib/components/PublicRecord.svelte';
 	import TableTitleBar from '#lib/components/table/TableTitleBar.svelte';
 	import PlayerRow from '#lib/components/table/PlayerRow.svelte';
@@ -136,6 +142,7 @@
 	import LawsRumors from '#lib/components/LawsRumors.svelte';
 	import RetinueView from '#lib/components/RetinueView.svelte';
 	import ChatPanel from '#lib/components/ChatPanel.svelte';
+	import { createRollsSeen } from '#lib/rollsSeen.svelte.js';
 	import { openHelp } from '#lib/helpPanel.svelte.js';
 	import type { WaitingOnState } from '#lib/waitingOn.js';
 	import { stepHeading } from '#lib/stepHeading.js';
@@ -165,6 +172,7 @@
 	import { latestRankingUpdate, rankingsDot } from '#lib/rankingsSheet.js';
 	import { tonesDot, tonesSeenThrough, ownWriteMovesMarker, withToneRev, dotBeforeOwnWrite } from '#lib/tonesSeen.js';
 	import { chipDots } from '#lib/assetNews.js';
+	import { closedRolls } from '#lib/pageCache.js';
 	import { AssetNewsState, ASSET_NEWS_EVENTS } from '#lib/assetNewsState.svelte.js';
 	import { provideSecretCounts } from '#lib/secretCountsContext.js';
 	import { provideAssetPeek, provideAssetPeekLayer } from '#lib/assetPeek.svelte.js';
@@ -283,6 +291,8 @@
 	let chatLoadingOlder = $state(false);
 	// The poster's own posts, drawn beside the list until it holds them (lib/chatFeed `holdOwnPost`).
 	let chatOwnPosts = $state.raw<ChatPost[]>([]);
+	// Which rolls' results the chat may say, and the sheet's opening state (#lib/rollsSeen).
+	const rollsSeen = createRollsSeen(() => gameID);
 	const chatFeed: ChatFeedContext = {
 		get gameID() {
 			return gameID;
@@ -517,11 +527,15 @@
 		if (ws.some((w) => w.kind === 'everyone')) return new Set(players.map((p) => p.id));
 		return new Set(ws.flatMap((w) => (w.kind === 'player' ? [w.playerID] : [])));
 	});
+	// Who the chips and Play's dot named as a roll's dice began to fall, kept until they land: the
+	// list as it is now would tell the answer first (#lib/rollSheet). null the rest of the time.
+	let heldWaiting = $state.raw<Set<number> | null>(null);
+	const shownWaiting = $derived(heldWaiting ?? waitingPlayerIDs);
 	// Who has muted the table, or every table. It comes with a full load only, so a player who
 	// stops being waited on has their mark dropped here (lib/muteMarks.ts).
 	const muteMarks = createMuteMarks();
 	$effect(() => {
-		const ids = waitingPlayerIDs;
+		const ids = shownWaiting;
 		untrack(() => (playerActivity = muteMarks.waiting(ids, playerActivity)));
 	});
 	const mutedPlayerIDs = $derived(new Set(playerActivity.filter((a) => a.reminder_muted).map((a) => a.player_id)));
@@ -620,12 +634,46 @@
 		paneMarksFor({
 			lawsNew,
 			rumorsNew,
-			yourMove: isMyMove,
+			yourMove: heldWaiting == null ? isMyMove : currentPlayerID != null && heldWaiting.has(currentPlayerID),
 			unreadChat: hasUnreadChat,
 			unreadMention: hasUnreadChatMention,
 			unsent: hasUnsentChat,
 		}),
 	);
+
+	// ── The roll's sheet ──────────────────────────────────────────────────────
+	// Which roll's dice the player is owed, shown over Play, which is covered until they have fallen
+	// (#lib/rollSheet; DECISIONS "The roll's sheet").
+	const typing = createTypingInPlay(() => playColumn);
+	const rollSheet = createRollSheet({
+		seen: rollsSeen,
+		closed: closedRolls,
+		planType: (planID) => plans.find((p) => p.id === planID)?.plan_type,
+		watching: () => motion.gate.watching(),
+		playShown: () => paneShown.play,
+		sheetOverPlay: () => sheetOver(playColumn),
+		typingOnPlay: () => typing.typing || typing.now(),
+		fetchRoll: getRoll,
+		closeOtherSheets: () => {
+			closeListedSheets();
+			closePeek();
+		},
+		holdClocks: () => {
+			heldWaiting = untrack(() => waitingPlayerIDs);
+			return () => (heldWaiting = null);
+		},
+	});
+	// Nothing moves behind the roll's sheet (DECISIONS "Motion", "Right after your own move"). `pre`,
+	// so the change that raises the sheet can't move what is about to be under it.
+	$effect.pre(() => {
+		if (rollSheet.show || rollSheet.covered) return ownMove.cover();
+	});
+	// A roll seen on another of this player's devices stops waiting here.
+	$effect(() => rollSheet.forgetSeen());
+	// Rolls are the Main Event's: once the table has left it, none waits.
+	$effect(() => {
+		if (game && game.phase !== 'main_event' && rollSheet.state) untrack(() => rollSheet.drop());
+	});
 
 	// The podium's dot (migration 064): the last rank update this player has
 	// seen, named by the row it falls after. null = none seen; undefined = not
@@ -1141,14 +1189,19 @@
 			return activeRoll;
 		},
 		set activeRoll(v) {
+			// Every way a roll reaches the page comes through here, so a result is held before it is drawn.
+			if (v) rollSheet.resolved(v);
 			activeRoll = v;
 		},
 		get activeRollDice() {
 			return activeRollDice;
 		},
 		set activeRollDice(v) {
+			if (activeRoll) rollSheet.dice(activeRoll.id, v);
 			activeRollDice = v;
 		},
+		rollPosted: (rollID, planID, postID) => rollSheet.linePosted(rollID, planID, postID),
+		rollWaiting: (w) => rollSheet.waiting(w && { roll: w.roll, dice: w.dice }),
 		get activeRollVotes() {
 			return activeRollVotes;
 		},
@@ -1302,6 +1355,7 @@
 			activeRollDice,
 			activeRollVotes,
 			activeRollParticipants,
+			heldRoll: rollSheet.held(),
 			// A history window is not restorable (see the note on TableSnapshot),
 			// so snapshot an empty feed instead and let the next mount load a
 			// fresh one.
@@ -1312,6 +1366,7 @@
 			chatSyncedAt,
 			// Goes with the posts: null where they are not captured.
 			chatSyncedTo: chatFeedMode === 'live' ? chatSyncedTo : null,
+			rollsSeen: rollsSeen.memory,
 		};
 	}
 
@@ -1344,12 +1399,14 @@
 		activeRollDice = s.activeRollDice;
 		activeRollVotes = s.activeRollVotes;
 		activeRollParticipants = s.activeRollParticipants;
+		rollSheet.restore(s.heldRoll);
 		chatFeedPosts = s.chatPosts;
 		chatHasMoreBefore = s.chatHasMoreBefore;
 		chatLastReadPostID = s.chatLastReadPostID;
 		chatInitialReadMarker = s.chatInitialReadMarker;
 		chatSyncedAt = s.chatSyncedAt;
 		chatSyncedTo = s.chatSyncedTo;
+		rollsSeen.restore(s.rollsSeen);
 	}
 
 	// Resolves true when the snapshot landed, false when it didn't, and null when a load
@@ -1414,6 +1471,9 @@
 				reconnectResync(chatFeed).catch(() => {
 					/* the chat does not take the table down with it, and tries again by itself */
 				}),
+				// Beside the posts, so a roll's line is drawn right the first time. Never rejects, and waits
+				// no longer than FIRST_PAINT_WAIT_MS.
+				rollsSeen.load(),
 			]);
 
 			// Two loads can finish in the wrong order. One whose first answers come after a newer one's have
@@ -1635,6 +1695,9 @@
 		return () => document.removeEventListener('visibilitychange', onVisible);
 	});
 
+	// What someone typing on Play is read from (#lib/typingInPlay).
+	onMount(() => typing.listen());
+
 	// Remember that the window was hidden, for chat's divider (see
 	// rereadSeenMarkers). Set on hide only; the return that follows is what reads
 	// it, and rereadSeenMarkers clears it.
@@ -1681,6 +1744,7 @@
 				onForeground: () => {
 					void rereadSeenMarkers();
 					void assetNews.refresh();
+					rollsSeen.reread();
 				},
 			});
 			disconnect = conn.disconnect;
@@ -1743,6 +1807,8 @@
 		clearConnection();
 		typingTimeouts.forEach(clearTimeout);
 		assetNews.destroy();
+		rollsSeen.destroy();
+		rollSheet.destroy();
 		motion.destroy();
 	});
 
@@ -1890,7 +1956,7 @@
 	<PlayerRow
 		{players}
 		{currentPlayerID}
-		{waitingPlayerIDs}
+		waitingPlayerIDs={shownWaiting}
 		{mutedPlayerIDs}
 		{atRiskByPlayer}
 		{newByPlayer}
@@ -1975,6 +2041,8 @@
 			<!-- play-steps: a button that makes or declines a move is centred (shared/actionButton.css). -->
 			<div
 				class="phase-column play-steps"
+				class:covered={rollSheet.covered}
+				inert={rollSheet.covered}
 				use:copyPresence={(now) => {
 					copy = now;
 				}}
@@ -2170,6 +2238,10 @@
 					{activeScenePeers}
 					{assets}
 					{plans}
+					{rollsSeen}
+					openRoll={rollSheet.open}
+					holdAfter={rollSheet.chatAfter}
+					onReleaseHold={rollSheet.releaseChat}
 					jumpRequest={chatJumpRequest}
 					composeRequest={chatComposeRequest}
 					visible={paneShown.chat}
@@ -2195,6 +2267,20 @@
 
 	<PeekLayer layer={peekLayer} />
 
+	<RollSheet
+		sheet={rollSheet}
+		gameID={game?.id}
+		{plans}
+		{players}
+		{assets}
+		{rankings}
+		viewerID={currentPlayerID}
+		step={phaseHeading
+			? { label: phaseHeading.label, yours: phaseHeading.yours, planID: rowState?.plan_id ?? null }
+			: null}
+		onGo={() => (activePane = 'play')}
+	/>
+
 	<RetinueSheet open={retinueOpenForPlayer !== null} onClose={() => (retinueOpenForPlayer = null)}>
 		{#if retinueOpenForPlayer !== null}
 			<RetinueView
@@ -2207,7 +2293,7 @@
 				{rankings}
 				viewerPlayerId={currentPlayerID}
 				focusPlayerId={blockingPlayerID}
-				isWaitedOn={waitingPlayerIDs.has(retinueOpenForPlayer)}
+				isWaitedOn={shownWaiting.has(retinueOpenForPlayer)}
 				{rowState}
 				assetNews={assetNews.visible}
 				onCardSeen={(assetID) => assetNews.markCard(assetID)}
@@ -2358,6 +2444,10 @@
 		min-width: 0;
 		min-height: 0;
 		container: column / inline-size;
+	}
+	/* A roll's dice haven't fallen: the step behind the sheet would tell the answer. */
+	.phase-column.covered {
+		visibility: hidden;
 	}
 
 	/* The open step's heading above the lobby, the Prologue, the Shake-Up and the

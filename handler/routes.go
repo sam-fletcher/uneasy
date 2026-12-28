@@ -278,8 +278,7 @@ func Mount(r chi.Router, cfg RouteConfig) {
 			// Dice rolls (Phase 2e)
 			r.Get("/tables/{id}/rolls/active", GetActiveRollForGame(store))
 			// Who has seen which roll (migration 094, handler/roll_seen.go).
-			r.Get("/tables/{id}/rolls/waiting", GetWaitingRoll(store))
-			r.Get("/tables/{id}/seen/rolls", GetUnseenRolls(store))
+			r.Get("/tables/{id}/seen/rolls", GetRollsSeen(store))
 			r.Put("/tables/{id}/seen/rolls/{rollId}", MarkRollSeen(store))
 			r.Get("/tables/{id}/banked-dice", ListBankedDice(store))
 			r.Route("/rolls/{rollId}", func(r chi.Router) {

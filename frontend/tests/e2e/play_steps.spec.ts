@@ -2,6 +2,9 @@ import { test, expect, type BrowserContext, type Locator } from './fixtures';
 import { cleanupGameAfterEach, stepHeading, expectWaitingOn } from './helpers';
 import * as sa from './helpers/seek_answers';
 
+// What this spec is about comes after a roll, so the roll's sheet is closed as it gets in the way.
+test.use({ passRollSheets: true });
+
 // The Play pane reads as a plan's steps, in order: finished steps are one line
 // each, the roll is one of the steps, and the open step's heading (a who-line,
 // "Your move" or "Waiting on otto", over the step alone) is the one place the game says what it asks of

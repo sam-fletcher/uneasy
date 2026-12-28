@@ -66,6 +66,7 @@
 		reportReadMarker,
 		holdOwnPost,
 		postsToDraw,
+		withoutHeld,
 		replacePost,
 		deleteOwnPost,
 		returnToNow,
@@ -74,6 +75,8 @@
 		sceneRecordLine,
 		rowPostID,
 	} from '#lib/chatFeed.js';
+	import { pressSeeTheDice, rollLine } from '#lib/rollLine.js';
+	import type { RollsSeen } from '#lib/rollsSeen.svelte.js';
 	import { claimLineWords, claimNoteWords, orphanClaimLines, readClaim, type ClaimLine } from '#lib/prologueClaim.js';
 	import { copyTextOf, latestOwnID, messageRights, namesForEdit } from '#lib/chatEdit.js';
 	import { longPress } from '#lib/longPress.js';
@@ -178,6 +181,15 @@
 		 * its status, from the posts.
 		 */
 		plans?: Plan[];
+		/** Which rolls' dice this player has seen (#lib/rollsSeen): a roll's line keeps its result back
+		 *  until then. Without it, a roll's line is drawn as any other. */
+		rollsSeen?: Pick<RollsSeen, 'state' | 'ask'>;
+		/** Opens a roll's sheet. */
+		openRoll?: (rollID: number) => void;
+		/** A roll's dice are falling on this page: draw nothing of other people's after this post. */
+		holdAfter?: number | null;
+		/** The reader is going to a line that was being held. */
+		onReleaseHold?: () => void;
 		/**
 		 * Jump request from the Public Record. When this changes to a non-null
 		 * value, the panel scrolls to the post with the given ID. The `key`
@@ -223,6 +235,10 @@
 		activeScenePeers = [],
 		assets = [],
 		plans = [],
+		rollsSeen,
+		openRoll,
+		holdAfter = null,
+		onReleaseHold,
 		jumpRequest = null,
 		composeRequest = null,
 		visible = true,
@@ -232,7 +248,11 @@
 		onOpenTones = () => {},
 	}: Props = $props();
 
-	const posts = $derived(feed.posts);
+	// While a roll's dice fall on this page, the lines after its own wait (lib/rollSheet `chatAfter`).
+	// This decides it for the whole panel: folds, dividers, counts and what is read all go by these two.
+	// A history window is left as it is.
+	const heldAfter = $derived(feed.mode === 'live' ? holdAfter : null);
+	const posts = $derived(withoutHeld(feed.posts, heldAfter, currentPlayerID));
 
 	const peekLayer = useAssetPeekLayer();
 	// Which assets the table holds. The ids are joined first so that an edit to an asset,
@@ -460,10 +480,11 @@
 	});
 
 	// ── Unread state (server-side marker; adr/CHAT_OVERHAUL_PLAN.md Phase 1c/2a) ─
-	const unreadCount = $derived(countUnread(posts, feed.lastReadPostID, currentPlayerID));
+	// Both count every post, held ones too, as the tab's dot does.
+	const unreadCount = $derived(countUnread(feed.posts, feed.lastReadPostID, currentPlayerID));
 	// An unread post that pings me: the column name's dot is red, as the tab's is
 	// (the page computes the tab's the same way).
-	const unreadMention = $derived(hasUnreadMention(posts, feed.lastReadPostID, currentPlayerID));
+	const unreadMention = $derived(hasUnreadMention(feed.posts, feed.lastReadPostID, currentPlayerID));
 
 	// ── "Hide edits" switch (Phase 3) ──────────────────────────────────────────
 	// Player messages (author_id != null) are always shown; the switch only
@@ -549,7 +570,11 @@
 	// marker (`feed.lastReadPostID`) advances underneath it.
 	// What the feed draws is the list and, last, the poster's own post the list lacks (ADR-010). Only the
 	// drawing sees it: what counts as read, as new, or as the newest seen is the list's.
-	const drawnPosts = $derived(postsToDraw(feed).filter((p) => p.author_id != null || p.severity >= severityThreshold));
+	const drawnPosts = $derived(
+		withoutHeld(postsToDraw(feed), heldAfter, currentPlayerID).filter(
+			(p) => p.author_id != null || p.severity >= severityThreshold,
+		),
+	);
 	// The unsent are drawn in the live window only; while history is up they sit above the box.
 	const shownUnsent = $derived(feed.mode === 'live' ? standIns : []);
 	const feedItems = $derived(
@@ -577,6 +602,19 @@
 		void unsentShape;
 		void tick().then(() => aboveBoxEl?.scrollTo({ top: aboveBoxEl.scrollHeight }));
 	});
+
+	// ── Rolls ──────────────────────────────────────────────────────────────────
+	// The rolls the feed draws, folded ones included, so the store can ask about one no list has named (a
+	// new roll, older history).
+	const drawnRolls = $derived(rollsSeen ? drawnPosts.flatMap((p) => rollLine(p, plans)?.rollID ?? []) : []);
+	$effect(() => {
+		const ids = drawnRolls;
+		untrack(() => rollsSeen?.ask(ids));
+	});
+	// A roll's line can change height long after it was drawn: its words change once the dice are seen, and
+	// with a long name the kept-back words wrap where the result doesn't. A reader at the foot is kept there,
+	// as for a new post, and one scrolled up is held in place, as for posts filled in above them.
+	const rollShape = $derived(drawnRolls.map((id) => `${id}:${rollsSeen?.state(id)}`).join());
 
 	// ── Scene containers (Phase 4c) ────────────────────────────────────────────
 	// Expansion is in-memory only (per session, per the plan) — a plain map of
@@ -760,6 +798,18 @@
 		return !!feedEl && isNearBottom(feedEl.scrollTop, feedEl.scrollHeight, feedEl.clientHeight, NEAR_BOTTOM_PX);
 	}
 
+	// Lines released from a roll's hold have not been on screen, whatever was read below them.
+	let heldWas: number | null = null;
+	$effect.pre(() => {
+		const now = heldAfter;
+		if (heldWas != null && now == null)
+			seenUpTo = Math.min(
+				untrack(() => seenUpTo),
+				heldWas,
+			);
+		heldWas = now;
+	});
+
 	// Every scroll the APP makes goes through here: following the tail as a post
 	// arrives, landing on the divider, restoring the place after older posts load, a
 	// send. It moves the read hold's reference point by what it scrolled (see
@@ -893,6 +943,7 @@
 	$effect(() => {
 		void posts.length;
 		void unsentShape;
+		void rollShape;
 		if (!feedEl) return;
 		if (!didInitialScroll) {
 			if (!visible || posts.length === 0) return;
@@ -926,16 +977,23 @@
 		});
 	});
 
-	// Posts filled in among the ones drawn (a catch-up reaching a gap, lib/chatFeed `filledIn`) would
-	// push down what a scrolled-up reader is on, since the feed turns the browser's own anchoring off:
-	// the post at the top of their view is held where it was. By its foot, which stays put if the post
-	// filled in above takes its byline. A reader following the tail stays at the foot instead.
+	// Posts filled in among the ones drawn (a catch-up reaching a gap, lib/chatFeed `filledIn`), or a
+	// roll's line changing height, would move what a scrolled-up reader is on, since the feed turns the
+	// browser's own anchoring off: the post at the top of their view is held where it was. By its foot,
+	// which stays put if the post filled in above takes its byline. And where that post is the roll's line
+	// itself, its button and everything under it stay still, and only its own words move. A reader following
+	// the tail stays at the foot instead. A jump under way is left alone by a roll's line: a write and a
+	// second scroll can stop it short.
 	let drawnBefore: ChatPost[] = [];
+	let rollShapeBefore = '';
 	$effect.pre(() => {
 		const now = posts;
+		const shape = rollShape;
 		const before = drawnBefore;
+		const turned = now === before && shape !== rollShapeBefore && !jumpSettling;
 		drawnBefore = now;
-		if (!feedEl || untrack(() => stickToBottom) || !filledIn(before, now)) return;
+		rollShapeBefore = shape;
+		if (!feedEl || untrack(() => stickToBottom) || !(turned || filledIn(before, now))) return;
 		const top = feedEl.getBoundingClientRect().top;
 		const held = [...feedEl.querySelectorAll('[data-post-id]')].find((el) => el.getBoundingClientRect().bottom > top);
 		if (!held) return;
@@ -1060,7 +1118,8 @@
 		if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
 		if (!nearFoot()) return;
 		if (readReportTimer) clearTimeout(readReportTimer);
-		readReportUpTo = seenUpTo;
+		// Your own message can be read below lines still held, which have not been.
+		readReportUpTo = heldAfter == null ? seenUpTo : Math.min(seenUpTo, heldAfter);
 		readReportTimer = setTimeout(() => {
 			readReportTimer = null;
 			void reportReadMarker(feed, readReportUpTo);
@@ -1097,6 +1156,7 @@
 		if (!jumpRequest) return;
 		const targetID = jumpRequest.postID;
 		untrack(() => {
+			if (heldAfter != null && targetID > heldAfter) onReleaseHold?.();
 			// A jump from the Public Record is the reader going somewhere: new reading.
 			readHold = false;
 			// It replaced the window, or at least got through: an older failure to
@@ -1746,8 +1806,16 @@
 
 	<!--
 		One log line, the whole of an ordinary post by the app.
+
+		A roll's line (lib/rollLine) is the exception in two ways (DECISIONS "The roll's sheet"). Until
+		this player has seen the dice it keeps the result back. And it has "See the dice" under it, seen or
+		not, which opens the roll's sheet; it is there before the list of seen rolls has answered, so the
+		line's height doesn't change when it does.
 	-->
 	{#snippet logLine(post: ChatPost, continuesRun: boolean)}
+		{@const roll = rollsSeen ? rollLine(post, plans) : null}
+		{@const rollState = roll ? rollsSeen?.state(roll.rollID) : undefined}
+		{@const keptBack = rollState === 'unseen' || rollState === 'asking' ? (roll?.keptBack ?? null) : null}
 		<!-- Tap-to-reveal the timestamp; supplementary metadata only (the
 		     full date also lives in `title`), so the row stays a plain div. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -1767,9 +1835,22 @@
 				assetTypeForLogPost(post, assets),
 				playerByID(joinedPlayerID(post)),
 			)}
-			<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-			<span class="log-body">{@html renderBody(post)}</span>
+			<span class="log-body" id={roll ? `roll-words-${post.id}` : undefined}>
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+				{@html renderBody(keptBack == null ? post : { ...post, body: keptBack })}
+			</span>
 			<span class="time-chip log-time">{fmtTime(post.created_at)}</span>
+			{#if roll}
+				<button
+					type="button"
+					class="action-btn secondary roll-see"
+					aria-haspopup="dialog"
+					aria-describedby="roll-words-{post.id}"
+					onclick={(e) => pressSeeTheDice(e, roll.rollID, openRoll)}
+				>
+					See the dice
+				</button>
+			{/if}
 		</div>
 	{/snippet}
 
@@ -2858,6 +2939,14 @@
 	   without a fourth size. */
 	.log.trace {
 		color: var(--color-text-faint);
+	}
+
+	/* More room under the button than the 8px over it, so it reads as its own line's: a run of log lines
+	   closes up to 4px, which would put it nearer the next one. */
+	.roll-see {
+		grid-column: 2;
+		justify-self: start;
+		margin-bottom: var(--space-3);
 	}
 
 	/* The family mark's slot (adr/LOG_MARKS_PLAN.md). Sizes the box that

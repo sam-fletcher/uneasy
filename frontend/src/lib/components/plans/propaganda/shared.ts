@@ -9,7 +9,7 @@
 // recomputed whenever the context or the plan changes, as the `$derived`s it replaces
 // were.
 
-import type { Plan } from '#lib/api/index.js';
+import type { Asset, Plan } from '#lib/api/index.js';
 import type { BuffetTab } from '#lib/components/plans/shared/Buffet.svelte';
 import {
 	MAKE_OPTIONS,
@@ -43,6 +43,23 @@ export const SP_ALL_OPTIONS = [...(MAKE_OPTIONS.spread_propaganda ?? []), ...(MA
 
 /** Said under the button whose press leaves nothing owed. */
 export const LAST_STEP_TEXT = 'This is the last step: Spread Propaganda resolves when you submit.';
+
+/** The preparer's retinue and breakables: what give_peer and break_self spend picks on. Mirrors
+ *  spEligibleGivePeers / spEligibleSelfBreaks on the server. A blank asset counts as one break (it is
+ *  destroyed outright); see breakableAssets / adr/DRAFT_PEERS_AND_BLANK_ASSETS_PLAN.md D3. */
+export function spHoldings(assets: Asset[], preparerID: number) {
+	const preparerPeers = assets.filter((a) => a.owner_id === preparerID && a.asset_type === 'peer' && !a.is_destroyed);
+	const preparerBreakable = breakableAssets(assets, preparerID);
+	const breakSelfCap = preparerBreakable.reduce((n, a) => n + breaksAvailable(a), 0);
+	return { preparerPeers, preparerBreakable, breakSelfCap };
+}
+
+/** How many times each mar option has a live target. "Choose options equal to (difficulty − result)",
+ *  but if fewer picks have a valid target than that, every one they can: the picker asks for the
+ *  smaller number (PickOptions), and the roll's sheet names it (lib/rollNext.ts). */
+export function spMarCaps({ peers, breaks, coOpt }: { peers: number; breaks: number; coOpt: boolean }) {
+	return { lay_low: 1, counter_prop: coOpt ? 1 : 0, give_peer: peers, break_self: breaks } as Record<string, number>;
+}
 
 export function propagandaScene(ctx: PlanContext, plan: Plan) {
 	const { assets, currentPlayerID, plans, activeRoll } = ctx;
@@ -81,15 +98,7 @@ export function propagandaScene(ctx: PlanContext, plan: Plan) {
 	const existingChoices = (parseResolutionData(plan).make_mar_choices ?? []).map((c) => c.option);
 	const choicesDone = hasCommittedChoices;
 
-	// The preparer's retinue and breakables — what give_peer / break_self spend
-	// picks on. Mirrors spEligibleGivePeers / spEligibleSelfBreaks on the server.
-	// A blank asset counts as one break (it is destroyed outright); see
-	// breakableAssets / adr/DRAFT_PEERS_AND_BLANK_ASSETS_PLAN.md D3.
-	const preparerPeers = assets.filter(
-		(a) => a.owner_id === plan.preparer_id && a.asset_type === 'peer' && !a.is_destroyed,
-	);
-	const preparerBreakable = breakableAssets(assets, plan.preparer_id);
-	const breakSelfCap = preparerBreakable.reduce((n, a) => n + breaksAvailable(a), 0);
+	const { preparerPeers, preparerBreakable, breakSelfCap } = spHoldings(assets, plan.preparer_id);
 
 	// ── Mar asset-picker effects (driven by the preparer) ─────────────────────
 	// give_peer (a) and break_self (c) are repeatable: the preparer picks a

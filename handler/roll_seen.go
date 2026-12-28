@@ -1,17 +1,18 @@
 package handler
 
 // handler/roll_seen.go — which player has seen which roll's dice (migration 094;
-// DECISIONS "The roll's sheet", "Who sees it, and when"). Three routes: the roll
-// that waits for this player, the rolls they haven't seen, and marking one seen.
+// DECISIONS "The roll's sheet", "Who sees it, and when"): the roll that waits for
+// this player (on GET /rolls/active), the rolls they haven't seen, and marking
+// one seen.
 //
 // Each is the caller's own and is sent to nobody else: no broadcast, no log post,
-// and seeing is not a move (move_routes.go). Until the sheet ships, nothing asks
-// either question, and the list of unseen rolls only grows.
+// and seeing is not a move (move_routes.go).
 //
-// Which rolls count is in db/queries/roll_seen.sql: plans' rolls, leaving out a
-// duel's final one, whose dice were already seen in the bouts.
+// Which rolls count is in db/queries/roll_seen.sql: plans' rolls, where a duel's
+// final one counts as already seen, its dice having been seen in the bouts.
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -23,47 +24,58 @@ import (
 	dbgen "uneasy/db/gen"
 )
 
-// GetWaitingRoll handles GET /api/tables/{id}/rolls/waiting: the roll whose dice
-// this player is still owed, in the shape of GET /api/rolls/{rollId}, or the
-// empty answer (noRoll) when there is none. GET /rolls/active can't answer this:
-// it gives an open roll first, so a festivity guest's missed roll would stay
-// hidden while the next guest rolls.
-func GetWaitingRoll(s *db.Store) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		gameID, player, ok := parseGamePlayer(w, r, s.Q)
-		if !ok {
-			return
-		}
-		ctx := r.Context()
-		roll, err := s.Q.GetWaitingRoll(ctx, dbgen.GetWaitingRollParams{GameID: gameID, PlayerID: player.ID})
-		if errors.Is(err, pgx.ErrNoRows) {
-			respond(w, http.StatusOK, noRoll)
-			return
-		}
-		if err != nil {
-			respondReadFailed(ctx, w, "the waiting roll", err)
-			return
-		}
-		respondRoll(ctx, w, s.Q, &roll, player.ID)
+// addWaitingRoll sets `waiting` on the answer of GET /rolls/active: the roll
+// whose dice this player is still owed, in the shape of GET /api/rolls/{rollId},
+// or null when there is none. The active roll alone can't say this: it is an open
+// roll first, so a festivity guest's missed roll would stay hidden while the next
+// guest rolls.
+//
+// A read that fails leaves the field out: the page then keeps what it holds, and
+// the rest of the answer is not lost for the sake of the sheet.
+func addWaitingRoll(ctx context.Context, q *dbgen.Queries, answer map[string]any, gameID, playerID int64) {
+	roll, err := q.GetWaitingRoll(ctx, dbgen.GetWaitingRollParams{GameID: gameID, PlayerID: playerID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		answer["waiting"] = nil
+		return
 	}
+	if err != nil {
+		logFailure(ctx, "read failed", err, "reading", "the waiting roll")
+		return
+	}
+	waiting, err := rollAnswer(ctx, q, &roll, playerID)
+	if err != nil {
+		logFailure(ctx, "read failed", err, "reading", "the waiting roll")
+		return
+	}
+	answer["waiting"] = waiting
 }
 
-// GetUnseenRolls handles GET /api/tables/{id}/seen/rolls:
-// {"unseen_roll_ids": [...]}, oldest first.
-func GetUnseenRolls(s *db.Store) http.HandlerFunc {
+// GetRollsSeen handles GET /api/tables/{id}/seen/rolls:
+// {"unseen_roll_ids": [...], "seen_roll_ids": [...]}, each oldest first. A roll
+// resolved after the answer is in neither, so the client keeps its result back
+// until it has asked again (frontend/src/lib/rollsSeen.svelte.ts).
+func GetRollsSeen(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		gameID, player, ok := parseGamePlayer(w, r, s.Q)
 		if !ok {
 			return
 		}
-		ids, err := s.Q.ListUnseenRollIDs(r.Context(), dbgen.ListUnseenRollIDsParams{
+		rows, err := s.Q.ListRollsSeen(r.Context(), dbgen.ListRollsSeenParams{
 			GameID: gameID, PlayerID: player.ID,
 		})
 		if err != nil {
-			respondReadFailed(r.Context(), w, "the unseen rolls", err)
+			respondReadFailed(r.Context(), w, "which rolls you have seen", err)
 			return
 		}
-		respond(w, http.StatusOK, map[string]any{"unseen_roll_ids": ids})
+		unseen, seen := []int64{}, []int64{}
+		for _, row := range rows {
+			if row.Seen {
+				seen = append(seen, row.ID)
+			} else {
+				unseen = append(unseen, row.ID)
+			}
+		}
+		respond(w, http.StatusOK, map[string]any{"unseen_roll_ids": unseen, "seen_roll_ids": seen})
 	}
 }
 
