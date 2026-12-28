@@ -27,6 +27,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -43,6 +44,7 @@ import (
 // shakeUpRollsHarness wraps a shake_up-phase game with an HTTP router wired to
 // the roll endpoints + the shake-up snapshot, plus per-player session tokens.
 type shakeUpRollsHarness struct {
+	pool    *pgxpool.Pool
 	seeded  gametest.SeededGame
 	q       *dbgen.Queries
 	manager *hub.Manager
@@ -73,7 +75,7 @@ func newShakeUpRollsHarness(t *testing.T, n int, opts ...gametest.Option) *shake
 	}
 
 	r := mountedRouter(store, manager)
-	return &shakeUpRollsHarness{seeded: seeded, q: q, manager: manager, router: r, tokens: tokens}
+	return &shakeUpRollsHarness{pool: pool, seeded: seeded, q: q, manager: manager, router: r, tokens: tokens}
 }
 
 // do issues an authenticated request as seeded.Players[playerIdx]. body may

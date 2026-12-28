@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -285,6 +286,12 @@ func holdPlanLock(t *testing.T, h *planLifecycle, planID int64) (release func())
 // suite on the same Postgres server has waiters of its own.
 func waitForBlockedWriters(t *testing.T, h *planLifecycle, n int) {
 	t.Helper()
+	waitForBlockedWritersIn(t, h.pool, n)
+}
+
+// waitForBlockedWritersIn is waitForBlockedWriters for a test with no planLifecycle.
+func waitForBlockedWritersIn(t *testing.T, pool *pgxpool.Pool, n int) {
+	t.Helper()
 	ctx := context.Background()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -292,7 +299,7 @@ func waitForBlockedWriters(t *testing.T, h *planLifecycle, n int) {
 		// requests, the count would wait for one for ever.
 		var waiting int
 		qctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		err := h.pool.QueryRow(qctx, `SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a USING (pid)
+		err := pool.QueryRow(qctx, `SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a USING (pid)
 			WHERE a.datname = current_database() AND NOT l.granted AND l.locktype IN ('transactionid','tuple')`,
 		).Scan(&waiting)
 		cancel()
@@ -300,7 +307,7 @@ func waitForBlockedWriters(t *testing.T, h *planLifecycle, n int) {
 			t,
 			err,
 			"could not count the queued statements; if no connection was free, the pool (%d) is too small for %d parked",
-			h.pool.Config().MaxConns,
+			pool.Config().MaxConns,
 			n,
 		)
 		if waiting >= n {

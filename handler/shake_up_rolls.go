@@ -100,13 +100,47 @@ func shakeUpOpenRollForRoller(
 	return nil
 }
 
-// finalizeShakeUpRoll applies a just-resolved shake-up roll's token gain
+// finalizeShakeUpRoll settles a shake-up roll whose roller is ready, in ONE
+// transaction: the dice and the result (settleRoll), then the tokens, the roll's
+// line and what comes next (applyShakeUpRoll). A server that stops, or a request
+// whose player goes away, anywhere in it leaves the roll open with no tokens
+// given, and the next ready settles it again (lib/rollRetry.ts offers the tap).
+// Settled in two halves, a stop between them left the roll resolved with no
+// tokens and no next roll, and nothing ran the second half. The events wait for
+// the commit, so whoever hears roll.resolved reads what came next with it.
+//
+// The game's row is the first thing locked, before any write, and the roll is
+// read again under it, so two readies that land together grant the tokens once.
+// That can't deadlock: this waits for the game's row while holding nothing, and
+// whatever else holds it (a Shake-Up commit, or a write a finished game refuses,
+// which holds it SHARE: ended.go) locked it before anything this writes. The
+// other locks this takes, the roller's player row and the roll's dice, are held
+// by nothing that then waits for the game's row.
+func finalizeShakeUpRoll(ctx context.Context, deps *PlanDeps, roll *dbgen.DiceRoll) error {
+	return deps.InTx(ctx, func(tx *PlanDeps) error {
+		if _, err := tx.Q.LockGameForTurnEnd(ctx, roll.GameID); err != nil {
+			return fmt.Errorf("lock game: %w", err)
+		}
+		fresh, err := tx.Q.GetDiceRollByID(ctx, roll.ID)
+		if err != nil {
+			return err
+		}
+		if fresh.ResolvedAt.Valid {
+			return nil // another request settled it while this one waited for the lock
+		}
+		settled, err := settleRoll(ctx, tx, &fresh)
+		if err != nil {
+			return err
+		}
+		return applyShakeUpRoll(ctx, tx.Q, tx.Manager, &settled.resolved, settled.actorDice, settled.result)
+	})
+}
+
+// applyShakeUpRoll applies a just-resolved shake-up roll's token gain
 // (result = distinct faces, per ruling 1) and advances the rolling step:
 // creates the next reverse-rank roller's roll, or — once every player has
-// rolled this category — flips the step to spending. Called from
-// finalizeRoll (rolls_dice.go) once the roll itself is resolved and
-// broadcast.
-func finalizeShakeUpRoll(
+// rolled this category — flips the step to spending.
+func applyShakeUpRoll(
 	ctx context.Context,
 	q *dbgen.Queries,
 	manager *hub.Manager,

@@ -298,7 +298,8 @@ SELECT id, join_code, created_at, facilitator_id, phase, current_row, focus_play
 // row advance), so step-5 calls still serialise, and it lets KEY SHARE through.
 //
 // A Shake-Up commit takes it too, before its first effect, so that no write holding
-// the row SHARE (LockGameForChange) overlaps the commit that ends the game.
+// the row SHARE (LockGameForChange) overlaps the commit that ends the game. So does
+// the settling of a Shake-Up roll, before its first write (finalizeShakeUpRoll).
 func (q *Queries) LockGameForTurnEnd(ctx context.Context, id int64) (Game, error) {
 	row := q.db.QueryRow(ctx, lockGameForTurnEnd, id)
 	var i Game

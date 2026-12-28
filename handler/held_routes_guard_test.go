@@ -172,6 +172,9 @@ var heldSiteExempt = map[string]string{
 		"bout, which is a site of its own. It holds a roll's settling in one transaction; " +
 		"TestCloseInOneTransaction_ARollAndTheOutcomeItAppliesAreOneMove forces it to roll back and checks " +
 		"nothing is announced, and TestCloseInOneTransaction_TwoRequestsSettleARollOnce that it commits once",
+	"shake_up_rolls.go:finalizeShakeUpRoll": "called by finalizeRoll, after the same announcements. " +
+		"TestShakeUpSettle_AStopLeavesTheRollOpen forces it to roll back, after its dice and after every effect, " +
+		"and checks nothing is announced, and TestShakeUpSettle_TwoReadiesAtOnceGrantOnce that it commits once",
 }
 
 // heldWrappers are functions that open a held transaction on their callers' behalf, so the
