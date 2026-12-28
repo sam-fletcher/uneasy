@@ -38,6 +38,27 @@ async function newestPostID(api: APIRequestContext, tableId: number): Promise<nu
 	return posts[posts.length - 1].id;
 }
 
+/** The server's copy of a message sent from the box, once it has it. A sent line is drawn from the tap,
+ *  so seeing it on the sender's page doesn't say the server has it yet. */
+async function savedPost(api: APIRequestContext, tableId: number, words: string) {
+	type Saved = {
+		body: string;
+		voice: string | null;
+		speaking_as_asset_id: number | null;
+		mentioned_player_ids: number[];
+	};
+	let found: Saved | undefined;
+	await expect
+		.poll(async () => {
+			const res = await api.get(`/api/tables/${tableId}/posts`);
+			const { posts } = (await res.json()) as { posts: Saved[] };
+			found = posts.find((p) => p.body.includes(words));
+			return found;
+		}, `the server has not saved "${words}"`)
+		.toBeTruthy();
+	return found!;
+}
+
 const track = cleanupGameAfterEach();
 
 // The page waits this long after the reader reaches the bottom before it tells the
@@ -886,10 +907,8 @@ test('a non-focus player who controls a peer in the scene gets the "Speaking as"
 	await chat.getByPlaceholder('Write a message…').fill('A word, if I may.');
 	await chat.getByRole('button', { name: 'Send' }).click();
 	await expect(chat.getByText('A word, if I may.')).toBeVisible();
-	const posts = (await (await bobCtx.request.get(`/api/tables/${tableId}/posts`)).json()) as {
-		posts: { body: string; speaking_as_asset_id: number | null }[];
-	};
-	expect(posts.posts.find((p) => p.body === 'A word, if I may.')?.speaking_as_asset_id).toBe(bobsMC!.id);
+	const sent = await savedPost(bobCtx.request, tableId, 'A word, if I may.');
+	expect(sent.speaking_as_asset_id).toBe(bobsMC!.id);
 
 	await aliceCtx.close();
 	await bobCtx.close();
@@ -1078,10 +1097,7 @@ test('alice pings bob from the @ list: bob gets the red dot and the marked post'
 	await expect(chat.getByText('what next?')).toBeVisible();
 
 	// The server stored the token, and says it pings bob.
-	const posts = (await (await aliceCtx.request.get(`/api/tables/${tableId}/posts`)).json()) as {
-		posts: { body: string; mentioned_player_ids: number[] }[];
-	};
-	const sent = posts.posts.find((p) => p.body.includes('what next?'))!;
+	const sent = await savedPost(aliceCtx.request, tableId, 'what next?');
 	expect(sent.body).toMatch(/^Over to you, <@p:\d+> what next\?$/);
 	expect(sent.mentioned_player_ids).toHaveLength(1);
 
@@ -1199,10 +1215,7 @@ test("the @ list as a peer names the scene's other peers and greys out one nobod
 	await box.pressSequentially('a word?');
 	await box.press('Enter');
 	await expect(chat.getByText('a word?')).toBeVisible();
-	const posts = (await (await aliceCtx.request.get(`/api/tables/${tableId}/posts`)).json()) as {
-		posts: { body: string; mentioned_player_ids: number[] }[];
-	};
-	const sent = posts.posts.find((p) => p.body.endsWith('a word?'))!;
+	const sent = await savedPost(aliceCtx.request, tableId, 'a word?');
 	expect(sent.body).toMatch(/^<@a:\d+> a word\?$/);
 	expect(sent.mentioned_player_ids).toHaveLength(1);
 
@@ -1755,7 +1768,8 @@ test('the edit field shows a ping as its plain name, and saving turns it back, o
 	await box.press('Enter'); // picks bob
 	await box.pressSequentially('now');
 	await box.press('Enter');
-	await expect(alice.chat.locator('.message', { hasText: 'now' })).toBeVisible();
+	// Sent and saved: a line still on its way has no id, and ↑ would not edit it.
+	await expect(alice.chat.locator('.message[data-post-id]', { hasText: 'now' })).toBeVisible();
 	const stored = async () =>
 		(
 			(await (await alice.ctx.request.get(`/api/tables/${tableId}/posts`)).json()) as {
