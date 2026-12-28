@@ -371,6 +371,11 @@ type PlayerRetinueSeen struct {
 	SeenNewsID int64 `db:"seen_news_id" json:"seen_news_id"`
 }
 
+type PlayerRollSeen struct {
+	PlayerID int64 `db:"player_id" json:"player_id"`
+	RollID   int64 `db:"roll_id" json:"roll_id"`
+}
+
 type PostMention struct {
 	PostID      int64              `db:"post_id" json:"post_id"`
 	PlayerID    int64              `db:"player_id" json:"player_id"`
