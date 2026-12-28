@@ -1,6 +1,7 @@
 import { test, expect, expectBoundaryError, type BrowserContext, type Page } from './fixtures';
 import { cleanupGameAfterEach, openPane, reloadTable, visitTable } from './helpers';
 import * as hf from './helpers/host_festivity';
+import { recordMotion } from './helpers/motion';
 import * as sa from './helpers/seek_answers';
 
 // The roll's sheet (DECISIONS "The roll's sheet"): the dice of a resolved plan roll fall in a sheet
@@ -289,6 +290,8 @@ test('the last player to ready sees their own roll fall, and the second half of 
 		const res = await p.ctx.request.post(`/api/rolls/${roll.id}/ready`, { data: { is_ready: true } });
 		expect(res.ok(), `ready: ${await res.text()}`).toBeTruthy();
 	}
+	// Their Play turns into a copy of alice's next step behind the sheet, where nothing moves.
+	const moved = await recordMotion(bob.page);
 	await visitTable(bob.page, t.gameID);
 	const ready = bob.page.getByRole('region', { name: 'Dice roll' }).locator('.step-actions .action-btn.primary');
 	const at = (await ready.boundingBox())!;
@@ -299,4 +302,5 @@ test('the last player to ready sees their own roll fall, and the second half of 
 	await expect(sheet(bob.page)).toBeVisible();
 	await expect(sheet(bob.page).getByText(/^(MAKE|MAR)$/)).toHaveCount(0);
 	await expect(sheet(bob.page).getByText(/^(MAKE|MAR)$/)).toBeVisible({ timeout: FALL_MS });
+	expect(await moved()).toEqual([]);
 });

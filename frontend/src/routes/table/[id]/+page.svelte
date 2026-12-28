@@ -666,6 +666,11 @@
 			};
 		},
 	});
+	// Nothing moves behind the roll's sheet (DECISIONS "Motion", "Right after your own move"). `pre`,
+	// so the change that raises the sheet can't move what is about to be under it.
+	$effect.pre(() => {
+		if (rollSheet.show || rollSheet.covered) return ownMove.cover();
+	});
 	// Rolls are the Main Event's: once the table has left it, none waits.
 	$effect(() => {
 		if (game && game.phase !== 'main_event' && rollSheet.state) untrack(() => rollSheet.drop());
