@@ -68,8 +68,12 @@ export interface RollSheetDeps {
 	holdClocks: () => () => void;
 }
 
-/** The longest the chips, or the chat's lines, are held for one roll, whatever becomes of its sheet. */
+/** The longest the chips, or the chat's lines, are held while one roll's dice fall, whatever becomes
+ *  of its sheet. */
 export const CLOCK_HOLD_MAX_MS = 20_000;
+
+/** The longest the chat waits for the dice after a roll's line, which comes of the same request. */
+export const CHAT_WAIT_MS = 2_000;
 
 /** Newest by when they were resolved, as the server picks the roll that waits. */
 function newer(a: DiceRoll, b: DiceRoll): boolean {
@@ -97,10 +101,17 @@ export function createRollSheet(deps: RollSheetDeps) {
 		chatHold = null;
 	}
 
+	/** Sets how much longer the chat's hold may last. */
+	function limitChat(ms: number) {
+		clearTimeout(chatTimer);
+		chatTimer = setTimeout(releaseChat, ms);
+	}
+
 	/** The only writer of the front roll: as one goes, or another takes its place, the chat's hold for
-	 *  it ends. */
+	 *  it ends. One that is taken to fall here lengthens its hold, which lapses soon otherwise. */
 	function setFront(next: RollSheetState | null) {
 		if (front && front.id !== next?.id) releaseChat(front.id);
+		if (next?.live && next.id !== front?.id && chatHold?.rollID === next.id) limitChat(CLOCK_HOLD_MAX_MS);
 		front = next;
 	}
 
@@ -173,7 +184,6 @@ export function createRollSheet(deps: RollSheetDeps) {
 
 	function drop() {
 		freeClocks();
-		releaseChat();
 		queued = null;
 		queuedRoll = null;
 		if (front && !front.asked) setFront(null);
@@ -181,7 +191,6 @@ export function createRollSheet(deps: RollSheetDeps) {
 
 	function fail() {
 		freeClocks();
-		releaseChat();
 		queued = null;
 		queuedRoll = null;
 		setFront(null);
@@ -211,14 +220,12 @@ export function createRollSheet(deps: RollSheetDeps) {
 		 */
 		linePosted(rollID: number, planID: number, postID: number) {
 			const type = deps.planType(planID);
-			if (type === undefined || type === 'propose_duel' || knownSeen(rollID)) return;
-			// One hold at a time, the falling roll's. One for any other roll waits on a result that never
-			// came, and gives way.
-			if (chatHold && (chatHold.rollID === rollID || chatHold.rollID === front?.id)) return;
-			if (!(front?.id === rollID ? front.live && !front.down : watched())) return;
-			releaseChat();
+			if (chatHold || type === undefined || type === 'propose_duel' || knownSeen(rollID)) return;
+			const taken = front?.id === rollID;
+			if (!(taken ? front?.live && !front.down : watched())) return;
 			chatHold = { rollID, postID };
-			chatTimer = setTimeout(releaseChat, CLOCK_HOLD_MAX_MS);
+			// Short until the dice are taken to fall here: whatever keeps them away, the chat goes on.
+			limitChat(taken ? CLOCK_HOLD_MAX_MS : CHAT_WAIT_MS);
 		},
 
 		/** Whether Play is to be neither drawn nor reachable. */
@@ -235,8 +242,6 @@ export function createRollSheet(deps: RollSheetDeps) {
 			if (roll.result == null || roll.plan_id == null || roll.is_shake_up || roll.unread) return;
 			const type = deps.planType(roll.plan_id);
 			if (type !== undefined && type !== 'propose_duel' && !knownSeen(roll.id)) hold(roll, null);
-			// The chat waits only for a fall that happens here.
-			if (front?.id !== roll.id || !front.live) releaseChat(roll.id);
 		},
 
 		/** The dice the page holds for roll `rollID`, assigned with it. */

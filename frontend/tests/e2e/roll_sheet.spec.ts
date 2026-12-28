@@ -284,6 +284,35 @@ test('a late tap meant for "Skip" doesn’t leave the sheet; a key press does at
 	await expect(sheet(bob.page)).toHaveCount(0);
 });
 
+test('a roll that closes its plan as it lands leaves the chat beside Play waiting only a moment', async ({
+	browser,
+}) => {
+	const { t, roll } = await openRoll(browser);
+	const { alice, bob, carol } = t;
+	const api = alice.ctx.request;
+	// Two dice each way, all cancelled, and no resource left to break: a Seek Answers with nothing to
+	// choose and nothing owed. It closes as the dice land, and no sheet rises for it.
+	const assets = await sa.listAssets(api, t.gameID);
+	for (const a of assets.filter((a) => a.owner_id === t.ids.alice && a.asset_type === 'resource')) {
+		const taken = await api.post('/api/dev/take-asset', { data: { asset_id: a.id, player_id: t.ids.carol } });
+		expect(taken.ok(), `take: ${await taken.text()}`).toBeTruthy();
+	}
+	const holding = assets.find((a) => a.owner_id === t.ids.carol && a.asset_type === 'holding')!;
+	const other = carol.ctx.request;
+	expect((await other.post(`/api/rolls/${roll.id}/intent`, { data: { intent: 'interfere' } })).ok()).toBeTruthy();
+	expect((await other.post(`/api/rolls/${roll.id}/leverage`, { data: { asset_id: holding.id } })).ok()).toBeTruthy();
+
+	await bob.page.setViewportSize({ width: 1280, height: 800 });
+	await visitTable(bob.page, t.gameID);
+	const feed = bob.page.locator('[data-pane="chat"] .feed');
+	await sa.forceRoll(api, roll.id, { outcome: 'mar', result: 0 });
+	await expect(feed.locator('[data-code="roll.resolved"]')).toBeVisible();
+	const said = await api.post(`/api/tables/${t.gameID}/posts`, { data: { body: 'Still here' } });
+	expect(said.ok(), `post: ${await said.text()}`).toBeTruthy();
+	await expect(feed.getByText('Still here')).toBeVisible({ timeout: 6000 });
+	await expect(sheet(bob.page)).toHaveCount(0);
+});
+
 test('by keyboard, focus stays in the sheet and ends on its button', async ({ browser }) => {
 	const { t, force } = await openRoll(browser);
 	const { carol } = t;

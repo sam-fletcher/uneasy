@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiceRoll, DiceRollDie, PlanType } from '#lib/api/index.js';
-import { CLOCK_HOLD_MAX_MS, createRollSheet, type HeldRoll, type SeenState } from './rollSheet.svelte.js';
+import { CHAT_WAIT_MS, CLOCK_HOLD_MAX_MS, createRollSheet, type HeldRoll, type SeenState } from './rollSheet.svelte.js';
 
 const roll = (id: number, over: Partial<DiceRoll> = {}) =>
 	({
@@ -378,12 +378,29 @@ describe('the chat’s hold', () => {
 		}
 	});
 
-	it('ends if the roll turns out to wait behind its button', () => {
-		const t = table();
-		line(t);
-		t.at.watching = false;
-		t.land(1);
-		expect(t.sheet.chatAfter).toBeNull();
+	it('waits a moment for its dice, and for as long as they may fall once they are taken up', () => {
+		// Nothing takes it: the plan closed as it rolled, or the result never came.
+		const untaken = table();
+		line(untaken);
+		vi.advanceTimersByTime(CHAT_WAIT_MS - 1);
+		expect(untaken.sheet.chatAfter).toBe(100);
+		vi.advanceTimersByTime(1);
+		expect(untaken.sheet.chatAfter).toBeNull();
+
+		const waiting = table();
+		line(waiting);
+		waiting.at.watching = false;
+		waiting.land(1);
+		vi.advanceTimersByTime(CHAT_WAIT_MS);
+		expect(waiting.sheet.chatAfter).toBeNull();
+
+		const taken = table();
+		line(taken);
+		taken.land(1);
+		vi.advanceTimersByTime(CLOCK_HOLD_MAX_MS - 1);
+		expect(taken.sheet.chatAfter).toBe(100);
+		vi.advanceTimersByTime(1);
+		expect(taken.sheet.chatAfter).toBeNull();
 	});
 
 	it('is the first roll’s alone: a second, queued, neither takes it over nor keeps it', () => {
@@ -397,7 +414,7 @@ describe('the chat’s hold', () => {
 });
 
 describe('the chat’s hold, when its roll gives way', () => {
-	const line = (t: ReturnType<typeof table>, id = 1) => t.sheet.linePosted(id, 9, id * 100);
+	const line = (t: ReturnType<typeof table>) => t.sheet.linePosted(1, 9, 100);
 
 	it('ends when a roll not yet shown is dropped or replaced', () => {
 		const dropped = table();
@@ -412,16 +429,6 @@ describe('the chat’s hold, when its roll gives way', () => {
 		replaced.land(2);
 		expect(replaced.sheet.state).toMatchObject({ id: 2 });
 		expect(replaced.sheet.chatAfter).toBeNull();
-	});
-
-	it('passes to the next roll’s line when its own result never came', () => {
-		const t = table();
-		line(t, 1);
-		line(t, 2);
-		expect(t.sheet.chatAfter).toBe(200);
-		// The first one's twenty seconds don't end the second's hold early.
-		vi.advanceTimersByTime(CLOCK_HOLD_MAX_MS - 1);
-		expect(t.sheet.chatAfter).toBe(200);
 	});
 });
 
