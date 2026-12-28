@@ -151,7 +151,8 @@ export function createRollsSeen(
 		},
 		reread() {
 			sendMarksNow();
-			// A read can only move a roll to seen: with none unseen, and none that failed, it says nothing new.
+			// For the rolls held here a read can only say "seen" of an unseen one; a new roll is asked about as it
+			// is drawn. So with none unseen, and none that failed, there is nothing to ask for.
 			if (failed || [...unseen].some((id) => !seen.has(id))) void readNow();
 		},
 		reveal(rollID) {

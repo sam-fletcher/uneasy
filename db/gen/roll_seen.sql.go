@@ -119,10 +119,10 @@ type MarkRollSeenParams struct {
 
 // Which player has seen which roll (migration 094, handler/roll_seen.go).
 //
-// "A plan's roll that the sheet and the chat's line are about" is, in these
-// queries' terms: a resolved roll with a plan, whose plan is not a Propose Duel.
-// A duel's final roll was already seen in the bouts, so ListRollsSeen counts
-// it as seen. A Shake-Up roll has no plan (the Shake-Up's rolls join later:
+// "A plan's roll that the sheet and the chat's line are about" is a resolved
+// roll with a plan, whose plan is not a Propose Duel. A duel's final roll was
+// already seen in the bouts: GetWaitingRoll leaves it out, and ListRollsSeen
+// counts it as seen. A Shake-Up roll has no plan (the Shake-Up's rolls join later:
 // docs/work/next/roll-sheet-shake-up.md).
 func (q *Queries) MarkRollSeen(ctx context.Context, arg MarkRollSeenParams) error {
 	_, err := q.db.Exec(ctx, markRollSeen, arg.PlayerID, arg.RollID)
