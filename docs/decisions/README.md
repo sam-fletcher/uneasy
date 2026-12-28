@@ -18,6 +18,7 @@ Paths starting `archive/` or `design/`, and a bracketed source such as `[PLANNIN
 - Changing the server's shape: the rules core, `db.Store`, plan handlers, `ResolutionData`, choices → [Architecture](architecture.md)
 - Touching the chat feed, the action log, unread state or pings → [Chat and the action log](chat-and-the-action-log.md)
 - Touching how a chat message names an asset (`#`), the `@` and `#` list, or how either reads once sent → [Naming an asset in chat](naming-an-asset-in-chat.md)
+- Touching who the chat box speaks as in a scene, or what it keeps of that → [Who the chat box speaks as](who-the-chat-box-speaks-as.md)
 - Touching what happens when a player sends a chat message: how it looks before the server has it, a slow send, a failed one, sending again → [Your own chat message, from the tap](your-own-chat-message.md)
 - Touching any screen's layout, sizes, boxes, colour, marks or motion: its index says which block → [Screen anatomy](screen-anatomy/README.md)
 - Adding or merging a colour token or palette step → [Visual language: why](visual-language-why.md)

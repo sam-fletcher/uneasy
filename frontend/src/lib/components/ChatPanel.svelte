@@ -43,6 +43,7 @@
 	import { claimablePeers, controlledPeers } from '#lib/controlledPeers.js';
 	import { Attempt } from '#lib/attempt.svelte.js';
 	import { parseAssetRefs, renderLogBody } from '#lib/logMarkup.js';
+	import { pickedSpeaker, speakerFor, speakerMemory, startedWords } from '#lib/chatSpeaker.js';
 	import { useAssetPeekLayer } from '#lib/assetPeek.svelte.js';
 	import { logPeek } from '#lib/logPeek.svelte.js';
 	import { playerColorByID } from '#lib/playerColor.js';
@@ -281,7 +282,7 @@
 
 	// A claim this tab just won, kept until the scene's peer list catches up: the server's
 	// answer arrives before the refetched list does, and without this the picker would see a
-	// persona the list doesn't hold yet and snap back to yourself.
+	// persona the list doesn't hold yet and show another until it did.
 	let claimedHere = $state<{ sceneID: number; assetID: number }[]>([]);
 
 	const personae = $derived.by<Persona[]>(() => {
@@ -315,20 +316,18 @@
 		return list;
 	});
 
-	// Currently selected persona. Defaults to speaking as oneself. Clamps back
-	// to a valid option whenever personae change — e.g. when a scene ends and
-	// the character options disappear.
-	let selectedPersonaID = $state<number | 'self'>('self');
-	$effect(() => {
-		const valid = personae.some(
-			(p) =>
-				(p.kind === 'self' && selectedPersonaID === 'self') || (p.kind === 'asset' && p.assetID === selectedPersonaID),
-		);
-		if (!valid) {
-			const main = personae.find((p) => p.kind === 'asset');
-			selectedPersonaID = main ? (main as { assetID: number }).assetID : 'self';
-		}
-	});
+	// Both kept on this device (lib/savedText): the words in the box, and who speaks them.
+	// lib/chatSpeaker says who that is, from the words, the player's pick and the list.
+	const newBody = useSavedText(() => 'game:chat');
+	const savedSpeaker = new SavedJson(
+		useSavedText(() => 'game:chat:speaker'),
+		speakerMemory,
+		null,
+	);
+	const sceneID = $derived(activeScene?.id ?? null);
+	const peerIDs = $derived(personae.flatMap((p) => (p.kind === 'asset' ? [p.assetID] : [])));
+	const speaker = $derived(speakerFor(savedSpeaker.value, sceneID, newBody.value !== '', peerIDs));
+	const selectedPersonaID = $derived(speaker.speaker);
 
 	const selectedPersona = $derived(
 		personae.find(
@@ -339,23 +338,42 @@
 
 	// Who the box speaks as, as an asset id: null as yourself. A peer's post says or
 	// does (owner, 2026-12-05): the toggle shows only while you speak as a peer,
-	// starts on Says, and stays as chosen until changed.
+	// starts on Says, and stays as chosen for the rest of the scene.
 	const speakingAsAssetID = $derived(
 		selectedPersona && selectedPersona.kind === 'asset' ? selectedPersona.assetID : null,
 	);
-	let voice = $state<Voice>('says');
+	const voice = $derived(speaker.voice);
 
 	// Who speaks, or how, as the PLAYER changed it (the picker, claim and speak, Says / Does). A send's
 	// key is for the message as it was sent, persona and voice included: a player who changes either
 	// before sending again means a different message, which a repeated key would answer with the first
-	// (the line staying under the wrong speaker). The app's own reset of the persona (a scene ending)
-	// is not a change of the player's and doesn't count.
+	// (the line staying under the wrong speaker). The app's own choice of speaker (a scene starting or
+	// ending) is not a change of the player's and doesn't count.
 	function playerChangedPersona() {
 		newBody.forgetSendKey();
 	}
 	function setVoice(next: Voice) {
-		if (next !== voice) playerChangedPersona();
-		voice = next;
+		if (next === voice) return;
+		playerChangedPersona();
+		savedSpeaker.value = pickedSpeaker(sceneID, { speaker: selectedPersonaID, voice: next });
+	}
+
+	/** Every way words get into the box by hand comes through here: as they start, they take the
+	 *  speaker shown, and keep it until the box is empty. */
+	function setWords(next: string) {
+		if (newBody.value === '' && next !== '') {
+			savedSpeaker.value = startedWords(savedSpeaker.value, sceneID, speaker);
+		}
+		newBody.value = next;
+	}
+
+	/** For an empty box taking a message's words back: it speaks as the message did. False, and
+	 *  nothing changes, if that character can no longer speak. */
+	function speakAsSent(message: { speakingAsAssetID: number | null; voice: Voice | null }): boolean {
+		const was = message.speakingAsAssetID ?? 'self';
+		if (was !== 'self' && !peerIDs.includes(was)) return false;
+		savedSpeaker.value = startedWords(savedSpeaker.value, sceneID, { speaker: was, voice: message.voice ?? voice });
+		return true;
 	}
 
 	let pickerOpen = $state(false);
@@ -367,13 +385,13 @@
 	let claimingID = $state<number | null>(null);
 	async function claimAndSpeak(peer: Asset) {
 		if (claimingID != null || activeScene == null) return;
-		const sceneID = activeScene.id;
+		const claimedIn = activeScene.id;
 		claimingID = peer.id;
 		error = '';
 		try {
-			await claimScenePeer(gameID, sceneID, peer.id);
-			claimedHere = [...claimedHere, { sceneID, assetID: peer.id }];
-			selectedPersonaID = peer.id;
+			await claimScenePeer(gameID, claimedIn, peer.id);
+			claimedHere = [...claimedHere, { sceneID: claimedIn, assetID: peer.id }];
+			savedSpeaker.value = pickedSpeaker(claimedIn, { speaker: peer.id, voice });
 			playerChangedPersona();
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not claim them.';
@@ -1116,9 +1134,8 @@
 	// The field itself (the box that grows, the grey frame, the @ list) is
 	// chat/ComposerField, shared with the edit field; this holds what is sent.
 	let composer = $state<ReturnType<typeof ComposerField> | null>(null);
-	// Both saved on this device (lib/savedText): the words, and the names picked in them, without
+	// Saved on this device beside the words (`newBody`, above): the names picked in them, without
 	// which a restored "@name" would ping nobody.
-	const newBody = useSavedText(() => 'game:chat');
 	const savedPicks = new SavedJson(
 		useSavedText(() => 'game:chat:picks'),
 		pickList,
@@ -1215,14 +1232,20 @@
 
 	// A repeated try can be answered with a message since deleted (from another tab, say): nothing
 	// was posted, so the words go back, to be sent as a new message.
-	function wordsBack(sent: { words: string; picks: PickedMention[] }) {
+	function wordsBack(sent: {
+		words: string;
+		picks: PickedMention[];
+		speakingAsAssetID: number | null;
+		voice: Voice | null;
+	}) {
 		error = 'That message was deleted.';
 		if (newBody.value) {
 			error += ` Unsent message: ${sent.words}`;
 			return;
 		}
 		error += ' Send again to post these words.';
-		newBody.value = sent.words;
+		if (speakAsSent(sent)) newBody.value = sent.words;
+		else setWords(sent.words);
 		setPicks(sent.picks);
 	}
 
@@ -1241,17 +1264,14 @@
 		closeUnsentSheet();
 		const message = outbox.take(id);
 		if (!message) return;
-		const speaker = message.speakingAsAssetID;
 		if (newBody.value.trim()) {
 			newBody.value = `${message.words}\n${newBody.value}`;
 			setPicks([...message.picks, ...picks]);
-		} else if (speaker == null || personae.some((p) => p.kind === 'asset' && p.assetID === speaker)) {
-			selectedPersonaID = speaker ?? 'self';
-			if (message.voice) voice = message.voice;
+		} else if (speakAsSent(message)) {
 			newBody.restoreSent(message.words, message.id, message.maybeSaved);
 			setPicks(message.picks);
 		} else {
-			newBody.value = message.words;
+			setWords(message.words);
 			setPicks(message.picks);
 		}
 		if (window.matchMedia('(pointer: fine)').matches) composer?.focus();
@@ -2312,8 +2332,9 @@
 										class:selected={isSelected}
 										style:--player-color={p.kind === 'asset' ? playerColorByID(p.ownerID, players) : selfColor}
 										onclick={() => {
-											if (selectedPersonaID !== (p.kind === 'self' ? 'self' : p.assetID)) playerChangedPersona();
-											selectedPersonaID = p.kind === 'self' ? 'self' : p.assetID;
+											const picked = p.kind === 'self' ? 'self' : p.assetID;
+											if (selectedPersonaID !== picked) playerChangedPersona();
+											savedSpeaker.value = pickedSpeaker(sceneID, { speaker: picked, voice });
 											pickerOpen = false;
 										}}
 										role="option"
@@ -2373,7 +2394,7 @@
 		<div class="compose-row">
 			<ComposerField
 				bind:this={composer}
-				bind:value={newBody.value}
+				bind:value={() => newBody.value, setWords}
 				bind:picks={() => picks, setPicks}
 				{affix}
 				{speakingAsAssetID}

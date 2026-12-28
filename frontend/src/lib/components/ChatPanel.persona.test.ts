@@ -115,3 +115,15 @@ describe('the "Speaking as" picker', () => {
 		expect(renderAs(2, { scene: null, peers: [] })).not.toContain('persona-bar');
 	});
 });
+
+describe('who the box starts as (lib/chatSpeaker)', () => {
+	it("is the focus player's main character, with the Says / Does toggle, though others are listed", () => {
+		const body = renderAs(1, { peers: [{ peer_asset_id: 14, controller_player_id: 1 }] });
+		expect(body).toContain('aria-label="Speaking as Ash\'s main character"');
+		expect(body).toMatch(/aria-checked="true"[^>]*>Says</);
+	});
+
+	it("is another player's first character in the scene", () => {
+		expect(renderAs(2)).toContain('aria-label="Speaking as Wren\'s main character"');
+	});
+});
