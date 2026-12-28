@@ -11,8 +11,8 @@ Ruled in [The roll's sheet](../../decisions/screen-anatomy/the-rolls-sheet.md), 
 merge, and neither works without the other: from two columns up the chat sits beside Play and its line would give the
 result away while the dice fall, and the button here opens that sheet.
 
-**Order:** it edits `ChatPanel.svelte`, as [prologue-claims-one-row-in-chat](prologue-claims-one-row-in-chat.md) does,
-so it comes after that.
+**Order:** it edits `ChatPanel.svelte`, as the Prologue's claim rows did, so start from a `main`
+that has them.
 
 **Today** the line reads "alice rolled 4 vs difficulty 4 → Make" (`EmitRollResolved`) and a tap on it shows the time
 it was posted, as on every log line. Its data already carries `roll_id`; which rolls this player hasn't seen, and the
