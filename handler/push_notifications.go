@@ -421,7 +421,8 @@ type TableUse interface {
 // an hour after its wait began, so a skipped one only reaches someone who used
 // the table after it became their move. (A first reminder that goes early with a
 // ping goes only when that ping goes, so never for a used table.) It is how long
-// the hub remembers a use, so the two cannot differ.
+// a use counts in the hub, and the hub takes none that old from a page, so the
+// two cannot differ. The hub holds a use it has taken for longer (Uses).
 const tableUseWindow = hub.UsedMemory
 
 // pingedAlready reports whether a seat has had a push naming a ping (at
