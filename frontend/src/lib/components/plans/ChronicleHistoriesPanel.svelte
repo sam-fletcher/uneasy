@@ -45,7 +45,7 @@
 	import MakeStep from './histories/MakeStep.svelte';
 	import MarStep from './histories/MarStep.svelte';
 	import { InvokePicks } from './histories/picks.svelte';
-	import { BUFFET_TABS, chronicleScene } from './histories/shared';
+	import { BUFFET_TABS, chronicleBody, chronicleScene } from './histories/shared';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
@@ -68,6 +68,7 @@
 		return `make:${scene.makeRemaining}`;
 	};
 	const line = new StepLine(() => `${plan?.id}:${openStep()}`);
+	const body = $derived(scene ? chronicleBody(scene, rollOutcome) : '');
 
 	// The artifacts ticked to invoke, held here because the difficulty piece reads them.
 	const picks = new InvokePicks();
@@ -83,7 +84,7 @@
 	     cast, it is what the plan has recorded. -->
 	{@const liveInvokedCount = !scene.invokePhaseClosed && scene.isPreparer ? picks.selected.length : undefined}
 
-	<ResolvingCard {plan} {players} error={line.text}>
+	<ResolvingCard {plan} {players} error={line.text} step={body}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 
 		<!-- The difficulty piece, read-only to all. It is the table's cue to help or
@@ -104,15 +105,15 @@
 
 		<!-- Pre-roll: choose artifacts + set the scene, one submit. Everyone sees
 		     the same UI; non-preparers see it read-only (no live selection). ── -->
-		{#if !scene.invokePhaseClosed}
+		{#if body === 'cast'}
 			<PreRoll {ctx} {plan} {scene} {picks} bind:error={line.text} />
 		{/if}
 
 		<!-- While the dice are out the roll is the open step and carries its own
 		     heading, so there is nothing to say here until it lands. -->
-		{#if rollOutcome === 'make'}
+		{#if body === 'make'}
 			<MakeStep {ctx} {plan} {scene} bind:error={line.text} />
-		{:else if rollOutcome === 'mar'}
+		{:else if body === 'mar'}
 			<MarStep {ctx} {plan} {scene} bind:error={line.text} />
 		{/if}
 	</ResolvingCard>

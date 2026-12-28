@@ -148,3 +148,12 @@ export function demandScene(ctx: PlanContext, plan: Plan) {
 }
 
 export type DemandScene = ReturnType<typeof demandScene>;
+
+/** Which body the panel draws under its card, read by its `{#if}` chain: the card settles the next one
+ *  in when this changes right after the viewer's own move (shared/StepCell.svelte). '' is none of its
+ *  own, as while the dice are out. A finished pick leaves it as it was. */
+export function demandBody(narrating: boolean, rollOutcome: 'make' | 'mar' | null) {
+	if (narrating) return 'cast';
+	if (rollOutcome === 'make') return 'draft';
+	return rollOutcome === 'mar' ? 'counter' : '';
+}

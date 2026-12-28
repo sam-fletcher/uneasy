@@ -46,7 +46,7 @@
 	import PickOptions from './rumors/PickOptions.svelte';
 	import AfterChoices from './rumors/AfterChoices.svelte';
 	import { RumorPicks } from './rumors/picks.svelte';
-	import { rumorScene } from './rumors/shared';
+	import { rumorBody, rumorScene } from './rumors/shared';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
@@ -118,6 +118,16 @@
 	{@const scene = rumorScene(ctx, plan, srData)}
 	{@const pendingConsent = srData.pending_take_consent ?? null}
 	{@const choicesDone = hasCommittedChoices}
+	{@const body = rumorBody({
+		preRollDone,
+		choicesDone,
+		mar: scene.mar,
+		isActor: scene.isActor,
+		countered: !!srData.counter_rumor_text,
+		consentAsked: pendingConsent != null,
+		rollOutcome,
+		choosingAssets: picks.takeStep === 'assets',
+	})}
 
 	{#snippet aboutTarget()}about <AssetName {assets} id={plan.target_asset_id} />{/snippet}
 	<!-- What the rumor was prepared about stays in the preparation line in a mar too: it is a fact
@@ -128,6 +138,7 @@
 		{players}
 		error={line.text}
 		showNotes={false}
+		step={body}
 		against={plan.target_asset_id ? aboutTarget : undefined}
 	>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
@@ -170,20 +181,20 @@
 			</QuotedText>
 		{/if}
 
-		{#if !preRollDone}
+		{#if body === 'cast'}
 			<StateRumor {ctx} {plan} bind:error={line.text} />
 
 			<!-- While the dice are out the roll is the open step and carries its own
 		     heading, so there is nothing to say until it lands. -->
-		{:else if scene.mar && !choicesDone && !srData.counter_rumor_text && pendingConsent == null}
+		{:else if body === 'counter'}
 			<CounterRumor {ctx} {plan} {scene} bind:error={line.text} />
-		{:else if pendingConsent != null}
+		{:else if body === 'consent' && pendingConsent != null}
 			<TakeConsent {ctx} {plan} {scene} {pendingConsent} {picks} bind:error={line.text} />
-		{:else if rollOutcome != null && !choicesDone && scene.isActor && picks.takeStep === 'assets'}
+		{:else if body === 'take'}
 			<TakeAssets {ctx} {plan} {scene} {picks} bind:error={line.text} />
-		{:else if rollOutcome != null && !choicesDone}
+		{:else if body === 'pick'}
 			<PickOptions {ctx} {plan} {scene} {picks} bind:error={line.text} />
-		{:else if choicesDone}
+		{:else if body === 'after'}
 			<AfterChoices {ctx} {plan} {scene} bind:error={line.text} />
 		{/if}
 	</ResolvingCard>

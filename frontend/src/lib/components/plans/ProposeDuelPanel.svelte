@@ -36,7 +36,7 @@
 	import BoutExplainer from './duel/BoutExplainer.svelte';
 	import BoutsLine from './duel/BoutsLine.svelte';
 	import RollPhase from './duel/RollPhase.svelte';
-	import { duelerOf, type DuelRes } from './duel/shared';
+	import { duelBody, duelerOf, type DuelRes } from './duel/shared';
 	import SetPiece from './shared/SetPiece.svelte';
 	import FinishedStep from './shared/FinishedStep.svelte';
 	import AssetTypeIcon from '#lib/components/AssetTypeIcon.svelte';
@@ -144,6 +144,7 @@
 
 	// The Make Demands winner still to settle the opponent: the duel's first step waits.
 	const aimSettler = $derived(plan ? pendingAimSettler(plan, plans) : null);
+	const body = $derived(duelBody(aimSettler == null, duelRes.phase));
 
 	// Setup is over once the duel is in its bouts, its roll or done.
 	const setupOver = $derived(['bouts', 'roll', 'done'].includes(duelRes.phase));
@@ -158,7 +159,7 @@
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
 {:else if plan}
-	<ResolvingCard {plan} {players} error={duelStateError}>
+	<ResolvingCard {plan} {players} error={duelStateError} step={body}>
 		<!-- Setup is a finished step once the bouts begin, and carries what it settled: the
 		     pairing, as plain text (the set piece is for the setup step itself). Owner
 		     ruling 2026-11-25. -->
@@ -198,7 +199,7 @@
 		<!-- The pairing is a set piece of the setup step: who faces whom, by the peers who
 		     fight. It is drawn once, before the stakes; later steps name who they mean. The
 		     plan's own preparation line says who it was prepared against. -->
-		{#if aimSettler == null && (duelRes.phase === 'setup' || duelRes.phase === '')}
+		{#if body === 'setup'}
 			<SetPiece
 				{players}
 				a={{ playerID: plan.preparer_id, peer: duelerOf(assets, plan.preparer_id, duelRes.prepChampID)?.name ?? null }}
@@ -223,10 +224,10 @@
 			</div>
 		{/if}
 
-		{#if aimSettler != null}
+		{#if body === ''}
 			<!-- The Make Demands winner is settling who the preparer duels, before the first step: the
 			     who-line says it ("Waiting on sol ☞ demanded from ravi"), so no sentence does. -->
-		{:else if duelRes.phase === 'setup' || duelRes.phase === ''}
+		{:else if body === 'setup'}
 			{@const viewerStakes = ctx.copy ? stakes.filter((s) => s.player_id === viewerOf(ctx)) : []}
 			<SetupPhase
 				{plan}
@@ -247,7 +248,7 @@
 			{#if viewerStakes.length > 0}
 				<OwnSettled>You've staked {viewerStakes.length} asset{viewerStakes.length === 1 ? '' : 's'}.</OwnSettled>
 			{/if}
-		{:else if duelRes.phase === 'bouts'}
+		{:else if body === 'bouts'}
 			<BoutsPhase
 				{plan}
 				{duelRes}
@@ -263,7 +264,7 @@
 				{onPlansChanged}
 				onRefresh={refreshDuelState}
 			/>
-		{:else if duelRes.phase === 'roll'}
+		{:else if body === 'roll'}
 			<RollPhase
 				{plan}
 				{plans}
@@ -276,7 +277,7 @@
 				{rollOutcome}
 				{onPlansChanged}
 			/>
-		{:else if duelRes.phase === 'done'}
+		{:else if body === 'done'}
 			<!-- The duel resolves itself the moment the stakes are claimed
 			     (pduelHandler.AutoCompleteAfterChoice), so this is a brief
 			     terminal state, not a gate. There was a "Complete plan" button

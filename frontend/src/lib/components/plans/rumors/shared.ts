@@ -231,3 +231,23 @@ export function flatChoices(options: readonly RumorOption[], counts: Record<stri
  *  the viewer's (round 16; a copy of a text step shows the box empty, resolution has no live drafts). */
 export const shouldFetchSecretDraft = (copy: boolean, isPreparer: boolean, isSecret: boolean): boolean =>
 	!copy && isPreparer && isSecret;
+
+/** Which body the panel draws under its card, read by its `{#if}` chain: the card settles the next one
+ *  in when this changes right after the viewer's own move (shared/StepCell.svelte). '' is none of its
+ *  own, as while the dice are out. A finished pick leaves it as it was. */
+export function rumorBody(at: {
+	preRollDone: boolean;
+	choicesDone: boolean;
+	mar: boolean;
+	isActor: boolean;
+	countered: boolean;
+	consentAsked: boolean;
+	rollOutcome: 'make' | 'mar' | null;
+	choosingAssets: boolean;
+}) {
+	if (!at.preRollDone) return 'cast';
+	if (at.mar && !at.choicesDone && !at.countered && !at.consentAsked) return 'counter';
+	if (at.consentAsked) return 'consent';
+	if (at.rollOutcome != null && !at.choicesDone) return at.isActor && at.choosingAssets ? 'take' : 'pick';
+	return at.choicesDone ? 'after' : '';
+}

@@ -24,6 +24,7 @@ import {
 	type DiceDuel,
 	type Who,
 } from './helpers/propose_duel';
+import { recordMotion } from './helpers/motion';
 import { playTurnScene } from './helpers/turn_scene';
 
 // End-to-end for Propose Duel — the gnarliest interactive plan flow, and
@@ -836,4 +837,31 @@ test('a claim naming a non-staked asset is refused with a 4xx, not a 500', async
 	});
 	expect(res.status()).toBe(422);
 	expect((await planWithData(g)).plan.status).toBe('resolving');
+});
+
+// Bob's stakes start the bouts, and the step passes to alice. The panel reads the duel's state for
+// itself, after the table has moved; the motion is the same, and under reduced motion it only fades.
+test('own-move motion: the duel panel reading late, under reduced motion', async ({ browser }) => {
+	const g = await seedDuel(browser, { viewport: { width: 375, height: 812 } });
+	const alicePeer = await addPeer(g, 'alice', 'Alice Peer 1');
+	await addPeer(g, 'bob', 'Bob Peer 1');
+	await openDuel(g);
+	expect((await selectStakes(g, 'alice', [alicePeer])).ok()).toBeTruthy();
+
+	const bob = await g.ctx.bob.newPage();
+	await bob.emulateMedia({ reducedMotion: 'reduce' });
+	const moved = await recordMotion(bob);
+	await visitTable(bob, g.gameID);
+	await bob.route('**/duel-state', async (route) => {
+		const response = await route.fetch();
+		await new Promise((done) => setTimeout(done, 400));
+		await route.fulfill({ response });
+	});
+	const sec = section(bob, 'The stakes');
+	await sec.locator('.card', { hasText: 'Bob Peer 1' }).getByRole('checkbox').click();
+	await sec.getByRole('button', { name: /^Commit 1 stake$/ }).click();
+
+	await expect.poll(moved).toEqual(['copy-dim', 'step-fade-in', 'step-leave']);
+	await expect(bob.locator('.step-ghost')).toHaveCount(0);
+	await bob.unrouteAll({ behavior: 'ignoreErrors' }); // a late duel-state answer may still be waiting
 });

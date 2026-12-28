@@ -96,6 +96,31 @@ async function openShakeUp(browser: import('@playwright/test').Browser, tokens: 
 	return { id: seeded.game_id, pages, ctxs, spenderName, reactorNames, caughtUp, close };
 }
 
+// Announcing takes the tokens panel away above the step, while the step's own box stays: a browser
+// anchoring the scroll to that box would jump the page up. Every screen keeps its place.
+test('announcing keeps the scroll where it was, for the spender and a reactor', async ({ browser }) => {
+	const t = await openShakeUp(browser, 3);
+	const spender = t.pages[t.spenderName];
+	const both = [spender, t.pages[t.reactorNames[0]]];
+	const scroller = (p: Page) => p.locator('.shake-up');
+	const tops = () => Promise.all(both.map((p) => scroller(p).evaluate((el) => el.scrollTop)));
+	await spender.getByRole('button', { name: /^Bump up a rank/ }).click();
+	// Short enough that both screens have somewhere to be scrolled from.
+	for (const p of both) await p.setViewportSize({ width: 375, height: 560 });
+	for (const p of both) await scroller(p).evaluate((el) => (el.scrollTop = el.scrollHeight));
+	const announce = spender.getByRole('button', { name: /^Announce/ });
+	await announce.scrollIntoViewIfNeeded();
+	const before = await tops();
+	for (const top of before) expect(top).toBeGreaterThan(0);
+	await announce.click();
+	for (const p of both) {
+		await expect(p.locator('.spend-phrase')).toBeVisible();
+		await afterTwoFrames(p);
+	}
+	expect(await tops()).toEqual(before);
+	await t.close();
+});
+
 /** The stepper's buttons on a reactor's screen. */
 const more = (p: Page) => p.getByRole('button', { name: 'Increase the move by 1' });
 const less = (p: Page) => p.getByRole('button', { name: 'Decrease the move by 1' });

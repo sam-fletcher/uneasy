@@ -35,7 +35,7 @@
 	import DraftPicker from './demand/DraftPicker.svelte';
 	import CounterDemand from './demand/CounterDemand.svelte';
 	import CompleteDemand from './demand/CompleteDemand.svelte';
-	import { demandScene } from './demand/shared';
+	import { demandBody, demandScene } from './demand/shared';
 	import { demandNarrationOpen } from '#lib/plans/resolutionData/make_demands.js';
 	import { ownRoll } from '#lib/plans/stepLabel.js';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
@@ -58,6 +58,7 @@
 		return 'roll';
 	};
 	const line = new StepLine(() => `${plan?.id}:${openStep()}`);
+	const body = $derived(demandBody(narrating, rollOutcome));
 </script>
 
 {#if mode === 'prep'}
@@ -65,7 +66,7 @@
 {:else if plan && scene}
 	{@const targetPlan = scene.targetPlan}
 
-	<ResolvingCard {plan} {players} error={line.text}>
+	<ResolvingCard {plan} {players} error={line.text} step={body}>
 		{#snippet against()}
 			{#if targetPlan}
 				against <PlayerName {players} id={targetPlan.preparer_id} />'s {PLAN_SHORT[targetPlan.plan_type] ??
@@ -91,14 +92,14 @@
 		<!-- The demander's narration comes first, before any roll. Read from the stored state
 		     (a demand parked on a roll before the step existed is never pulled back into it),
 		     and from the plan's OWN roll: the table can hold another plan's. -->
-		{#if narrating}
+		{#if body === 'cast'}
 			<Narrate {ctx} {plan} bind:error={line.text} />
 
 			<!-- While the dice are out the roll is the open step and carries its own heading,
 		     so there is nothing to say until it lands. -->
-		{:else if rollOutcome === 'make'}
+		{:else if body === 'draft'}
 			<DraftPicker {ctx} {plan} {scene} bind:error={line.text} />
-		{:else if rollOutcome === 'mar'}
+		{:else if body === 'counter'}
 			<CounterDemand {ctx} {plan} {scene} bind:error={line.text} />
 		{/if}
 

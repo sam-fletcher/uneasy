@@ -93,7 +93,7 @@
 		plainNote,
 		titleNoteWait,
 	} from '#lib/shakeUpTitle.js';
-	import { onStep, stepKey, type OfStep } from '#lib/shakeUpStep.js';
+	import { onStep, stepKey, type OfStep, shakeUpBody } from '#lib/shakeUpStep.js';
 	import {
 		afterFailedRead,
 		isHeld,
@@ -106,7 +106,7 @@
 	import { playerColor, playerColorByID } from '#lib/playerColor.js';
 	import { shakeUpWaitingOn, type WaitingOnState } from '#lib/waitingOn.js';
 	import { stepHeading } from '#lib/stepHeading.js';
-	import { copyGuard } from '#lib/copyGuard.js';
+	import StepCell from '#lib/components/shared/StepCell.svelte';
 	import { refresher } from '#lib/refresher.js';
 	import { useWindowEvents } from '#lib/useWindowEvents.js';
 	import { SHAKE_UP_EVENTS, TABLE_RESYNCED } from '#lib/ws.js';
@@ -626,6 +626,8 @@
 	// The window is open while picks are being taken: the reactors' screens. Once it closes the cost is
 	// fixed (owner, 2026-12-03) and the spender's pay screen, or a copy of it, is all there is.
 	const reacting = $derived(openSpend?.round_open ?? false);
+	// Which body the open step draws, for the next one to settle in (StepCell).
+	const drawnBody = $derived(shakeUpBody(game.shake_up_step, openSpend != null, reacting, isScreenTurn));
 	// What the stepper's number does from where the round started. The server works out the same sum.
 	const parts = $derived(splitMove(shownMove, extra, openSpend?.cant_afford ?? 0));
 
@@ -901,7 +903,7 @@
 	<!-- The open step: the player's own live screen, or an inert, faded copy of the first waiting
 	     player's (app.css [data-watching], lib/copyGuard.ts). The switch adds no box. The frame
 	     above has its own switch, without the guard. -->
-	<div data-watching={copy} use:copyGuard={copy}>
+	<StepCell watching={copy} step={drawnBody} releaseScroll>
 		{#if game.shake_up_step === 1}
 			<section class="step rolling-section">
 				<p class="muted-text">Each distinct die face earns one token.</p>
@@ -1221,7 +1223,7 @@
 		{:else}
 			<p class="muted-text">Shake-Up state unavailable.</p>
 		{/if}
-	</div>
+	</StepCell>
 
 	<!-- Below whichever spend branch is showing, so announce / pick / withdraw / pay / abandon all report
 	     next to the control that failed. The viewer's own, so outside the copy. -->
