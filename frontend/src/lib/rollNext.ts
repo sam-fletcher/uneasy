@@ -256,6 +256,8 @@ export interface CurrentStep {
 	label: string;
 	yours: boolean;
 	planID: number | null;
+	/** The Shake-Up act whose spending is open, if one is (lib/rollShakeUp). */
+	spendingIn?: string | null;
 }
 
 export const BACK_TO_TABLE = 'Back to the table';

@@ -1,5 +1,5 @@
 import { apiFetch } from './client';
-import type { DiceRoll, DiceRollDie, RollIntent, RollParticipant, VoteView } from './types';
+import type { DiceRoll, DiceRollDie, RollIntent, RollParticipant, ShakeUpNext, VoteView } from './types';
 
 export interface ActiveRollPayload {
 	roll: DiceRoll | null;
@@ -17,6 +17,8 @@ export interface RollPayload {
 	dice: DiceRollDie[];
 	votes: VoteView[];
 	participants: RollParticipant[];
+	/** Only for a resolved Shake-Up roll. */
+	shake_up_next?: ShakeUpNext;
 }
 
 /** Get the active (unresolved) dice roll for a game, if any. */

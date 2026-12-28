@@ -141,7 +141,12 @@ describe('a roll’s line arriving live', () => {
 	};
 
 	it('is reported with its plan and post, so the chat can hold what follows it', () => {
-		expect(arrive({})).toHaveBeenCalledExactlyOnceWith(3, 9, 40);
+		expect(arrive({})).toHaveBeenCalledExactlyOnceWith(3, 9, 40, undefined);
+	});
+
+	it('is reported for a Shake-Up roll with whose it was, there being no plan', () => {
+		const shakeUp = { plan_id: null, system_code: 'shake_up.rolled', system_data: { roll_id: 3, player_id: 2 } };
+		expect(arrive(shakeUp)).toHaveBeenCalledExactlyOnceWith(3, null, 40, 2);
 	});
 
 	it('is not for another post, or the roll that ends a duel', () => {

@@ -1813,7 +1813,7 @@
 		line's height doesn't change when it does.
 	-->
 	{#snippet logLine(post: ChatPost, continuesRun: boolean)}
-		{@const roll = rollsSeen ? rollLine(post, plans) : null}
+		{@const roll = rollsSeen ? rollLine(post, plans, currentPlayerID) : null}
 		{@const rollState = roll ? rollsSeen?.state(roll.rollID) : undefined}
 		{@const keptBack = rollState === 'unseen' || rollState === 'asking' ? (roll?.keptBack ?? null) : null}
 		<!-- Tap-to-reveal the timestamp; supplementary metadata only (the

@@ -17,7 +17,7 @@ const held = (id: number, over: Partial<DiceRoll> = {}): HeldRoll => ({ roll: ro
 
 /** A sheet at a table with the player looking at Play, on a phone's Play tab. */
 function table() {
-	const at = { watching: true, playShown: true, sheetOverPlay: false, typing: false };
+	const at = { watching: true, playShown: true, sheetOverPlay: false, typing: false, viewer: 1 };
 	const marked: number[] = [];
 	const revealed: number[] = [];
 	const states = new Map<number, SeenState>();
@@ -36,6 +36,7 @@ function table() {
 	const answers = new Map<number, HeldRoll | Error>();
 	const sheet = createRollSheet({
 		seen,
+		viewerID: () => at.viewer,
 		closed,
 		planType: (id) => plans.get(id),
 		watching: () => at.watching,
@@ -103,13 +104,12 @@ describe('a roll that lands', () => {
 		expect(t.clocks.held).toBe(0);
 	});
 
-	it('is not taken while unresolved, a duel’s, a Shake-Up’s, unread, of an unknown plan, or seen', () => {
+	it('is not taken while unresolved, a duel’s, unread, of an unknown plan, or seen', () => {
 		const t = table();
 		t.states.set(6, 'seen').set(7, 'revealed');
 		t.closed.add(5);
 		t.land(1, { result: null });
 		t.land(2, { plan_id: 8 });
-		t.land(3, { plan_id: null, is_shake_up: true });
 		t.land(4, { unread: true });
 		t.land(5);
 		t.land(6);
@@ -522,6 +522,85 @@ describe('open, from the line in the chat', () => {
 		expect(t.sheet.state).toMatchObject({ id: 2, dice: dice(2), asked: true });
 		t.sheet.close();
 		expect(t.sheet.state).toBeNull();
+	});
+});
+
+describe('a Shake-Up roll', () => {
+	const shakeUp = { plan_id: null, is_shake_up: true } as const;
+	const next = { player_id: 2, spending: false };
+	/** The server's answer for the roll, saying what followed it. */
+	const answered = (t: ReturnType<typeof table>, id: number, actor = 1) =>
+		t.answers.set(id, { ...held(id, { ...shakeUp, actor_id: actor }), shake_up_next: next });
+
+	it('falls by itself for its roller as it lands, and then asks what followed', async () => {
+		const t = table();
+		answered(t, 1);
+		t.land(1, shakeUp);
+		expect(t.sheet.state).toMatchObject({ id: 1, live: true, down: false, next: null });
+		expect(t.sheet.show).toBe(true);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(t.sheet.state).toMatchObject({ id: 1, next, dice: dice(1) });
+	});
+
+	it('leaves the sheet without what followed if that can’t be read', async () => {
+		const t = table();
+		t.answers.set(1, new Error('offline'));
+		t.land(1, shakeUp);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(t.sheet.state).toMatchObject({ id: 1, live: true, next: null, failed: false });
+	});
+
+	it('is nobody else’s', () => {
+		const t = table();
+		t.at.viewer = 2;
+		t.land(1, shakeUp);
+		expect(t.sheet.state).toBeNull();
+	});
+
+	it('is not held for a roller who isn’t looking, so none waits for them later', () => {
+		for (const where of [{ watching: false }, { playShown: false }, { sheetOverPlay: true }, { typing: true }]) {
+			const t = table();
+			Object.assign(t.at, where);
+			t.land(1, shakeUp);
+			expect(t.sheet.state).toBeNull();
+		}
+	});
+
+	it('is not kept for a table painted from the cache', () => {
+		const t = table();
+		t.land(1, shakeUp);
+		expect(t.sheet.held()).toBeNull();
+	});
+
+	it('stays through the Shake-Up, where a plan’s roll is dropped', () => {
+		const t = table();
+		t.land(1, shakeUp);
+		t.sheet.drop();
+		expect(t.sheet.state).toMatchObject({ id: 1 });
+	});
+
+	it('holds the chat behind its roller’s line, and behind nobody else’s', () => {
+		const other = table();
+		other.sheet.linePosted(1, null, 100, 2);
+		expect(other.sheet.chatAfter).toBeNull();
+		const mine = table();
+		mine.land(1, shakeUp);
+		mine.sheet.linePosted(1, null, 100, 1);
+		expect(mine.sheet.chatAfter).toBe(100);
+	});
+
+	it('opens from its line with the dice down for anyone but the roller, seen list or not', async () => {
+		const t = table();
+		t.at.viewer = 2;
+		answered(t, 1);
+		t.sheet.open(1);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(t.sheet.state).toMatchObject({ down: true, next });
+		const own = table();
+		answered(own, 1);
+		own.sheet.open(1);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(own.sheet.state).toMatchObject({ down: false, live: false, next });
 	});
 });
 

@@ -647,6 +647,7 @@
 	const typing = createTypingInPlay(() => playColumn);
 	const rollSheet = createRollSheet({
 		seen: rollsSeen,
+		viewerID: () => currentPlayerID,
 		closed: closedRolls,
 		planType: (planID) => plans.find((p) => p.id === planID)?.plan_type,
 		watching: () => motion.gate.watching(),
@@ -1200,7 +1201,7 @@
 			if (activeRoll) rollSheet.dice(activeRoll.id, v);
 			activeRollDice = v;
 		},
-		rollPosted: (rollID, planID, postID) => rollSheet.linePosted(rollID, planID, postID),
+		rollPosted: (rollID, planID, postID, rollerID) => rollSheet.linePosted(rollID, planID, postID, rollerID),
 		rollWaiting: (w) => rollSheet.waiting(w && { roll: w.roll, dice: w.dice }),
 		get activeRollVotes() {
 			return activeRollVotes;
@@ -2276,7 +2277,12 @@
 		{rankings}
 		viewerID={currentPlayerID}
 		step={phaseHeading
-			? { label: phaseHeading.label, yours: phaseHeading.yours, planID: rowState?.plan_id ?? null }
+			? {
+					label: phaseHeading.label,
+					yours: phaseHeading.yours,
+					planID: rowState?.plan_id ?? null,
+					spendingIn: game?.phase === 'shake_up' && game.shake_up_step === 2 ? game.shake_up_category : null,
+				}
 			: null}
 		onGo={() => (activePane = 'play')}
 	/>

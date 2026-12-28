@@ -12,8 +12,13 @@
 //
 // The sheet keeps its own copy of the roll and dice, since the page's roll moves on while a player
 // is still watching.
+//
+// A Shake-Up roll has no plan and is its roller's alone (owner, 2026-12-28): it is held only for
+// them, and only as it lands in front of them, so it falls by itself or not at all. Nothing waits for
+// anyone, nothing is kept for a later visit, and anyone else reaches it by its line in the chat, with
+// the dice already down.
 
-import type { DiceRoll, DiceRollDie, PlanType } from '#lib/api/index.js';
+import type { DiceRoll, DiceRollDie, PlanType, ShakeUpNext } from '#lib/api/index.js';
 
 /** What the store of seen rolls says (lib/rollsSeen): 'asking' until a list has named the roll. */
 export type SeenState = 'seen' | 'revealed' | 'unseen' | 'asking';
@@ -29,6 +34,8 @@ export interface SeenStore {
 export interface HeldRoll {
 	roll: DiceRoll;
 	dice: DiceRollDie[];
+	/** Of a Shake-Up roll: what followed it. */
+	shake_up_next?: ShakeUpNext;
 }
 
 export interface RollSheetState {
@@ -36,6 +43,8 @@ export interface RollSheetState {
 	/** null while it is being fetched (opened from its line). */
 	roll: DiceRoll | null;
 	dice: DiceRollDie[] | null;
+	/** What followed a Shake-Up roll; null until the server has said, and for a plan's. */
+	next: ShakeUpNext | null;
 	/** Falls by itself once on screen; otherwise it waits behind "See the roll". */
 	live: boolean;
 	/** The player opened it from its line in the chat: it shows wherever they are. */
@@ -52,6 +61,7 @@ export interface RollSheetState {
 
 export interface RollSheetDeps {
 	seen: SeenStore;
+	viewerID: () => number | null;
 	/** Rolls closed on this visit, which never open by themselves again (lib/pageCache). */
 	closed: Set<number>;
 	/** The plan's kind, or undefined when the page doesn't know the plan. */
@@ -144,6 +154,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 		id,
 		roll: held?.roll ?? null,
 		dice: held?.dice ?? null,
+		next: held?.shake_up_next ?? null,
 		live: false,
 		asked: false,
 		opened: false,
@@ -173,6 +184,17 @@ export function createRollSheet(deps: RollSheetDeps) {
 		else freeClocks();
 	}
 
+	/** Asks what followed a Shake-Up roll, beside its fall: the sheet's "Next, …" sentence and button
+	 *  do without it until it is here, and for good if the read fails. */
+	function readNext(rollID: number) {
+		deps.fetchRoll(rollID).then(
+			(got) => {
+				if (front?.id === rollID && got.shake_up_next) setFront({ ...front, next: got.shake_up_next });
+			},
+			() => {},
+		);
+	}
+
 	/** The front sheet is done with: a newer roll that waited takes its place. */
 	function advance(done: number) {
 		freeClocks();
@@ -183,6 +205,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 	}
 
 	function drop() {
+		if (front?.roll?.is_shake_up) return;
 		freeClocks();
 		queued = null;
 		queuedRoll = null;
@@ -218,8 +241,9 @@ export function createRollSheet(deps: RollSheetDeps) {
 		 * the page hears of the roll, so this is where the chat's hold begins: if the dice are about
 		 * to fall on this page.
 		 */
-		linePosted(rollID: number, planID: number, postID: number) {
-			const type = deps.planType(planID);
+		linePosted(rollID: number, planID: number | null, postID: number, rollerID?: number) {
+			// A Shake-Up roll's line has no plan, and only the roller's own dice fall here.
+			const type = planID != null ? deps.planType(planID) : rollerID === deps.viewerID() ? null : undefined;
 			if (chatHold || type === undefined || type === 'propose_duel' || knownSeen(rollID)) return;
 			const taken = front?.id === rollID;
 			if (!(taken ? front?.live && !front.down : watched())) return;
@@ -236,10 +260,18 @@ export function createRollSheet(deps: RollSheetDeps) {
 
 		/**
 		 * The page is about to hold `roll` as its current one. Takes it if it is a plan's resolved roll,
-		 * not a duel's, that isn't known to be seen. Its dice follow (`dice`).
+		 * not a duel's, that isn't known to be seen, or the viewer's own Shake-Up roll landing in front
+		 * of them. Its dice follow (`dice`).
 		 */
 		resolved(roll: DiceRoll) {
-			if (roll.result == null || roll.plan_id == null || roll.is_shake_up || roll.unread) return;
+			if (roll.result == null || roll.unread) return;
+			if (roll.is_shake_up) {
+				if (roll.actor_id !== deps.viewerID() || front?.id === roll.id || knownSeen(roll.id) || !watched()) return;
+				hold(roll, null);
+				if (front?.id === roll.id) readNext(roll.id);
+				return;
+			}
+			if (roll.plan_id == null) return;
 			const type = deps.planType(roll.plan_id);
 			if (type !== undefined && type !== 'propose_duel' && !knownSeen(roll.id)) hold(roll, null);
 		},
@@ -318,11 +350,22 @@ export function createRollSheet(deps: RollSheetDeps) {
 			const prune = (roll: DiceRoll) => {
 				if (queued && !newer(queued.roll, roll)) queued = null;
 			};
-			if (inHand) return;
+			if (inHand) {
+				if (inHand.roll.is_shake_up && !inHand.shake_up_next) readNext(rollID);
+				return;
+			}
 			deps.fetchRoll(rollID).then(
 				(got) => {
 					if (front?.id !== rollID) return;
-					setFront({ ...front, roll: got.roll, dice: got.dice });
+					// Another player's Shake-Up roll is nothing to guess at: its dice are down.
+					const theirs = got.roll.is_shake_up && got.roll.actor_id !== deps.viewerID();
+					setFront({
+						...front,
+						roll: got.roll,
+						dice: got.dice,
+						next: got.shake_up_next ?? null,
+						down: front.down || theirs,
+					});
 					prune(got.roll);
 				},
 				() => {
@@ -381,15 +424,16 @@ export function createRollSheet(deps: RollSheetDeps) {
 			advance(front.id);
 		},
 
-		/** The table has left the Main Event: nothing waits, though a sheet the player asked for stays. */
+		/** The table has left the Main Event: no plan's roll waits, though a sheet the player asked for
+		 *  stays, as does a Shake-Up roll's, which the Shake-Up itself threw. */
 		drop,
 		/** The sheet threw: take it all down, so it can't be in the way. */
 		fail,
 
 		/** What a cached table paint needs to come up covered. */
 		held(): HeldRoll | null {
-			if (queued) return queued;
-			if (!front?.roll || !front.dice || front.down || front.asked) return null;
+			if (queued) return queued.roll.is_shake_up ? null : queued;
+			if (!front?.roll || !front.dice || front.down || front.asked || front.roll.is_shake_up) return null;
 			return { roll: front.roll, dice: front.dice };
 		},
 		restore(held: HeldRoll | null) {
