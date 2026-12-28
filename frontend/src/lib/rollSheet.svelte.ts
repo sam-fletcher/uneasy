@@ -71,7 +71,7 @@ export interface RollSheetDeps {
 /** The longest the chips, or the chat's lines, are held for one roll, whatever becomes of its sheet. */
 export const CLOCK_HOLD_MAX_MS = 20_000;
 
-/** Newest by when they were rolled, as the server picks the roll that waits. */
+/** Newest by when they were resolved, as the server picks the roll that waits. */
 function newer(a: DiceRoll, b: DiceRoll): boolean {
 	const [at, bt] = [Date.parse(a.resolved_at ?? ''), Date.parse(b.resolved_at ?? '')];
 	if (!Number.isNaN(at) && !Number.isNaN(bt) && at !== bt) return at > bt;

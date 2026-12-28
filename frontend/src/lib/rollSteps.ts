@@ -106,8 +106,8 @@ function takers(forDice: DiceRollDie[], against: DiceRollDie[]): Map<number, num
 
 /**
  * The fall of `dice` against `difficulty`, ending at `answer`: the roll's own `result` and `outcome`.
- * The order and the moment of certainty are worked out here, the answer never is where the server
- * has given one.
+ * The order and the moment of certainty are worked out here. The answer is the server's, and is
+ * counted from the dice only where it gave none.
  *
  * The outcome is certain once the faces up reach the difficulty, or once even a new face from every
  * die still to stop couldn't reach it (a die has only six). From then on nothing is in doubt, so the
