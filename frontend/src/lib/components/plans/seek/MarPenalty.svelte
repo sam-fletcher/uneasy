@@ -37,6 +37,11 @@
 	const onPlansChanged = $derived(ctx.onPlansChanged);
 
 	const canSubflow = $derived(scene.amChoiceActor);
+	// The penalty owed is the shortfall capped at the resources that could be flawed (RULINGS, Seek
+	// Answers), so when it was capped the two numbers differ. The count named then is what can be
+	// flawed now, which stays true as the breaks are made.
+	const shortfall = $derived(scene.marPenalty?.shortfall ?? 0);
+	const flawable = $derived(scene.penaltyResources.length);
 	let maBusy = $state(false);
 	// A pick no longer on offer is not a pick.
 	const picked = $derived(tearOffered(scene.penaltyResources, drafts.maAssetID, drafts.maMargID));
@@ -78,12 +83,24 @@
 		Describe a flaw in <PlayerName {players} id={plan.preparer_id} reader possessive /> own resource assets
 	</p>
 	<p class="choices-note">
-		The plan marred by {scene.marRequired}, so break {scene.marRequired} of <PlayerName
-			{players}
-			id={plan.preparer_id}
-			reader
-			possessive
-		/> own resources.
+		{#if scene.marRequired >= shortfall}
+			The plan marred by {scene.marRequired}, so break {scene.marRequired} of <PlayerName
+				{players}
+				id={plan.preparer_id}
+				reader
+				possessive
+			/> own resources.
+		{:else if flawable > 0}
+			The plan marred by {shortfall}, but only {flawable} of <PlayerName
+				{players}
+				id={plan.preparer_id}
+				reader
+				possessive
+			/> resources can still be flawed.
+		{:else}
+			<!-- The empty picker below says none is left. -->
+			The plan marred by {shortfall}.
+		{/if}
 	</p>
 	{#snippet noResources()}None of <PlayerName {players} id={plan.preparer_id} reader possessive /> resources can be broken.{/snippet}
 	<CardPicker

@@ -516,7 +516,7 @@ test('seek answers mar: Stepper picks, the bystander sees the committed state, a
 	expect(await sa.planStatus(alice.ctx.request, t.planID)).toBe('resolving');
 	await expect(stepHeading(carol.page)).toHaveText('Waiting on alice. Pay the mar penalty');
 	await expect(a.getByText('Describe a flaw in your own resource assets')).toBeVisible();
-	await expect(a.getByText('The plan marred by 1')).toBeVisible();
+	await expect(a.getByText(`The plan marred by ${roll.difficulty - 2}`)).toBeVisible();
 	const pen = await alice.ctx.request.post(`/api/plans/${t.planID}/break-resource`, {
 		data: { asset_id: aliceResource.id, marginalia_id: aliceResource.marginalia[0].id },
 	});
