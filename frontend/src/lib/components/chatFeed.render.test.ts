@@ -480,7 +480,7 @@ describe('the composer', () => {
 	it('is one line tall, with the @ inside its box and Send named for screen readers', () => {
 		const body = renderChat([post({ author_id: 2, body: 'hi' })]);
 		expect(body).toMatch(/<textarea[^>]*rows="1"/);
-		expect(body).toContain('aria-label="Mention someone"');
+		expect(body).toContain('aria-label="Ping someone or name an asset"');
 		expect(body).toMatch(/<button[^>]*aria-label="Send"/);
 		expect(body).not.toMatch(/>…</);
 	});

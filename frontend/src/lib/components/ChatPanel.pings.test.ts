@@ -3,6 +3,7 @@ import { render } from 'svelte/server';
 import type { Asset, ChatPost, Player, Scene, ScenePeerView } from '#lib/api/index.js';
 import ChatPanel from './ChatPanel.svelte';
 import MentionMenu from './chat/MentionMenu.svelte';
+import type { MentionLayer, MentionOption } from '#lib/chatMentions.js';
 import MentionedText from './chat/MentionedText.svelte';
 
 vi.mock('#lib/api/index.js', async (importOriginal) => ({
@@ -109,6 +110,13 @@ describe('mention tokens in a rendered body', () => {
 		expect(html).toMatch(/mention-peer[^>]*style="color:\s*#/i);
 	});
 
+	it('draws a named asset as its name alone: no "@", no "#", no owner’s colour', () => {
+		const html = r('by #<@a:20>, not #<@a:99>');
+		expect(html).toContain('<em class="asset-name">Lord Bram</em>');
+		expect(html).not.toMatch(/mention-peer|@|#|&lt;/);
+		expect(html).toMatch(/mention-unknown[^>]*>unknown</);
+	});
+
 	it('draws an id nobody here knows as faint @unknown', () => {
 		expect(r('<@p:99>')).toContain('mention-unknown');
 		expect(r('<@a:99>')).toContain('@unknown');
@@ -211,39 +219,93 @@ describe("a peer's post says or does", () => {
 	});
 });
 
-describe('the @ list rows', () => {
-	const rows = [
-		{ kind: 'peer', id: 20, name: 'Lord Bram', ownerID: 3, disabled: false },
-		{ kind: 'peer', id: 21, name: 'Lady Wren', ownerID: 3, disabled: true },
-	] as const;
-	const html = bare(
-		render(MentionMenu, {
-			props: { id: 'm', heading: 'Peers in this scene', options: [...rows], activeIndex: 0, players, onPick: () => {} },
-		}).body,
-	);
+describe('the list over the box', () => {
+	const row = (over: Partial<MentionOption>): MentionOption => ({
+		kind: 'peer',
+		id: 20,
+		name: 'Lord Bram',
+		ownerID: 3,
+		disabled: false,
+		...over,
+	});
+	const menu = (layer: Partial<MentionLayer>) => {
+		const groups = layer.groups ?? [];
+		return bare(
+			render(MentionMenu, {
+				props: {
+					id: 'm',
+					query: '',
+					activeIndex: 0,
+					players,
+					onPick: () => {},
+					onTab: () => {},
+					layer: {
+						tab: 'ping',
+						tabs: { ping: 'Ping a peer', name: 'Name an asset' },
+						heading: 'Peers in this scene',
+						empty: null,
+						options: groups.flatMap((g) => g.options),
+						...layer,
+						groups,
+					},
+				},
+			}).body,
+		);
+	};
 
-	it('is a labelled listbox of options', () => {
-		expect(html).toContain('role="listbox"');
+	it('has two tabs outside the listbox and the tab order, and no heading', () => {
+		const html = menu({});
+		expect(html.indexOf('role="tablist"')).toBeLessThan(html.indexOf('role="listbox"'));
+		expect(html).toContain('Ping a peer');
+		expect(html).toContain('Name an asset');
+		expect((html.match(/tabindex="-1"/g) ?? []).length).toBe(2);
+		// The ping tab is the open one.
+		expect(html.match(/role="tab"[^>]*aria-selected="(true|false)"/g)?.map((t) => t.endsWith('"true"'))).toEqual([
+			true,
+			false,
+		]);
+		expect(html).not.toContain('Peers in this scene');
+	});
+
+	it('before any asset exists keeps its heading and has no tabs', () => {
+		const html = menu({ tabs: null });
+		expect(html).not.toContain('role="tab"');
 		expect(html).toContain('Peers in this scene');
-		expect((html.match(/role="option"/g) ?? []).length).toBe(2);
-		expect(html).toContain('aria-selected="true"');
 	});
 
 	it('shows a peer in italics and greys out one nobody speaks for, saying why', () => {
+		const html = menu({
+			groups: [{ heading: null, options: [row({}), row({ id: 21, name: 'Lady Wren', disabled: true })] }],
+		});
+		expect((html.match(/role="option"/g) ?? []).length).toBe(2);
+		expect(html).toContain('aria-selected="true"');
 		expect(html).toContain('<em class="asset-name">Lord Bram</em>');
 		expect(html).toContain('aria-disabled="true"');
 		expect(html).toContain('unclaimed: nobody speaks for them');
 	});
-});
 
-describe('the @ list with nobody to name', () => {
-	it('says so, rather than showing a bare heading', () => {
-		const html = bare(
-			render(MentionMenu, {
-				props: { id: 'm', heading: 'Peers in this scene', options: [], activeIndex: 0, players, onPick: () => {} },
-			}).body,
-		);
-		expect(html).toContain('Nobody here to name');
+	it('groups assets under headings that are never options, and marks a destroyed one', () => {
+		const html = menu({
+			tab: 'name',
+			groups: [
+				{ heading: 'Yours', options: [row({ kind: 'named', assetType: 'holding', name: 'The Mill' })] },
+				{
+					heading: 'otto’s',
+					options: [row({ id: 2, kind: 'named', assetType: 'artifact', name: 'Barn', destroyed: true })],
+				},
+			],
+		});
+		expect((html.match(/role="group"/g) ?? []).length).toBe(2);
+		expect((html.match(/role="option"/g) ?? []).length).toBe(2);
+		expect(html).toContain('aria-labelledby="m-group-1"');
+		expect(html).toMatch(/>destroyed<\/span>/);
+		expect(html).toContain('<em class="asset-name">The Mill</em>');
+		expect(html).toContain('aria-label="Name an asset"');
+	});
+
+	it('says when the open tab has nothing', () => {
+		const html = menu({ empty: 'No player by that name' });
+		expect(html).toContain('No player by that name');
 		expect(html).not.toContain('role="option"');
 	});
 });

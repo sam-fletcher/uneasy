@@ -3,12 +3,13 @@
 
 	One component so the two can't drift: the box that grows with its text, the grey
 	frame the app draws around a peer's words (Says' quotes, Does' name), the @ button
-	and the @ list. The message box and the edit field are this with different
-	callbacks; what they send differs, how they look and behave while you type doesn't.
+	and the list it opens ("@" to ping, "#" to name an asset). The message box and the
+	edit field are this with different callbacks; what they send differs, how they
+	look and behave while you type doesn't.
 
-	What the parent keeps: the words (`value`), the names picked from the @ list
+	What the parent keeps: the words (`value`), the names picked from the list
 	(`picks`, which become id tokens when the words are sent), who the words are
-	spoken as, and what Enter and Escape do (`onkey`, for the keys the @ list did not
+	spoken as, and what Enter and Escape do (`onkey`, for the keys the list did not
 	take). Focus: the textarea is never `disabled`, since disabling a focused element
 	blurs it and closes a phone's soft keyboard; and the @ button swallows mousedown,
 	so tapping it never moves the focus off the field.
@@ -17,15 +18,19 @@
 	import { tick } from 'svelte';
 	import type { Asset, Player, Scene, ScenePeerView } from '#lib/api/index.js';
 	import {
+		closeUpAfterPick,
 		dismissalFor,
-		filterMentionOptions,
 		findMentionTrigger,
 		insertPick,
-		mentionList,
+		isSettled,
+		mentionLayer,
 		mentionOptionID,
+		movePicks,
 		pickedMention,
+		symbolOfTab,
 		type ComposeAffix,
 		type MentionOption,
+		type MentionTab,
 		type PickedMention,
 	} from '#lib/chatMentions.js';
 	import { TEXT_LIMITS } from '#lib/textLimits.js';
@@ -37,20 +42,22 @@
 		picks: PickedMention[];
 		/** The grey the app adds around a peer's words; null as yourself. */
 		affix: ComposeAffix | null;
-		/** Who the words are spoken as (an asset id), null as yourself: it scopes the @ list. */
+		/** Who the words are spoken as (an asset id), null as yourself: it scopes the pings. */
 		speakingAsAssetID: number | null;
 		currentPlayerID: number | null;
 		players: Player[];
 		assets: Asset[];
 		scene: Scene | null;
 		scenePeers: ScenePeerView[];
-		/** The @ list's DOM id: two fields can be on screen at once. */
+		/** Assets named with "#" lately, newest first (lib/chatMentions `recentlyNamed`). */
+		recentIDs: number[];
+		/** The list's DOM id: two fields can be on screen at once. */
 		menuID?: string;
 		placeholder?: string;
 		label?: string;
 		/** Typing: called after the field's own bookkeeping. */
 		oninput?: () => void;
-		/** Every key the @ list did not take (Enter, Escape with no list, ↑ …). */
+		/** Every key the list did not take (Enter, Escape with no list, ↑ …). */
 		onkey?: (e: KeyboardEvent) => void;
 	}
 
@@ -64,6 +71,7 @@
 		assets,
 		scene,
 		scenePeers,
+		recentIDs,
 		menuID = 'mention-menu',
 		placeholder = 'Write a message…',
 		label = 'Message',
@@ -94,45 +102,56 @@
 	 *  not keep the list shut for this one's. */
 	export function resetMentions() {
 		mentionDismissedAt = null;
+		pickSpace = null;
 	}
 
-	// ── The @ list ────────────────────────────────────────────────────────────
-	// Typing "@" at the start or after a space opens the list of who you can ping,
-	// and what follows the "@" filters it. As a peer it is the scene's other peers;
-	// as yourself, the other players (lib/chatMentions `mentionList`). A pick puts
-	// the plain name in the box; each picked name still there on send becomes the
-	// server's id token. The list is a layer over the feed, a listbox the field
-	// points at (aria-activedescendant), so the field keeps the focus and the
-	// phone's keyboard stays up.
+	// ── The list ──────────────────────────────────────────────────────────────
+	// Typing "@" or "#" at the start or after a space opens the list, and what
+	// follows the symbol filters it: "@" is who you can ping (as a peer the scene's
+	// other peers, as yourself the other players), "#" every asset at the table
+	// (lib/chatMentions `mentionLayer`). A pick puts the plain name in the box; each
+	// picked name still there on send becomes the server's id token. The list is a
+	// layer over the feed, a listbox the field points at (aria-activedescendant), so
+	// the field keeps the focus and the phone's keyboard stays up.
 	let caret = $state(0);
 	let focused = $state(false);
 	let mentionActive = $state(0);
-	// Escape closes the list for the "@" it was open on. It lasts only while that "@"
-	// is the one being typed at: a send, the "@" going away or the caret moving to
-	// another one forgets it (dismissalFor), so the next "@" opens the list again,
-	// even at the same index.
+	// Escape closes the list for the symbol it was open on. It lasts only while that
+	// one is being typed at: a send, the symbol going away or the caret moving to
+	// another one forgets it (dismissalFor), so the next opens the list again, even
+	// at the same index.
 	let mentionDismissedAt = $state<number | null>(null);
 
-	const mentionTrigger = $derived(findMentionTrigger(value, caret));
-	const mentionAll = $derived(mentionList({ speakingAsAssetID, currentPlayerID, players, assets, scene, scenePeers }));
-	const mentionShown = $derived(mentionTrigger ? filterMentionOptions(mentionAll.options, mentionTrigger.query) : []);
-	// Open on an "@" being typed: with matches, or, for a bare "@", with a note
-	// saying there is no one to name (the @ button must never seem dead).
-	const mentionOpen = $derived(
-		focused &&
-			mentionTrigger != null &&
-			mentionDismissedAt !== mentionTrigger.start &&
-			(mentionShown.length > 0 || (mentionTrigger.query === '' && mentionAll.options.length === 0)),
+	const trigger = $derived(findMentionTrigger(value, caret));
+	// A picked name still standing is settled: the list stays shut on it, so Enter
+	// sends, though a longer name beginning with it would still match.
+	const layer = $derived(
+		trigger != null && mentionDismissedAt !== trigger.start && !isSettled(value, trigger, picks)
+			? mentionLayer({
+					trigger,
+					speakingAsAssetID,
+					currentPlayerID,
+					players,
+					assets,
+					scene,
+					scenePeers,
+					recentIDs,
+				})
+			: null,
 	);
+	const mentionOpen = $derived(focused && layer != null);
 	$effect(() => {
-		const kept = dismissalFor(mentionDismissedAt, mentionTrigger);
+		const kept = dismissalFor(mentionDismissedAt, trigger);
 		if (kept !== mentionDismissedAt) mentionDismissedAt = kept;
 	});
-	// Back to the first row when the filter changes or the list itself shrinks or
-	// grows (a peer leaving the scene over the socket): the active row must exist.
+	// Back to the first row when the filter or tab changes, or the list itself
+	// shrinks or grows (a peer leaving the scene over the socket): the active row
+	// must exist. Primitives, so a message arriving doesn't move it.
+	const filterKey = $derived(trigger ? `${trigger.symbol}${trigger.query}` : '');
+	const optionCount = $derived(layer?.options.length ?? 0);
 	$effect(() => {
-		void mentionTrigger?.query;
-		void mentionShown.length;
+		void filterKey;
+		void optionCount;
 		mentionActive = 0;
 	});
 
@@ -140,36 +159,101 @@
 		caret = el?.selectionStart ?? value.length;
 	}
 
-	function onInput() {
+	// The box before the change now being made, to keep each pick with its name.
+	let before: string | null = null;
+	// The space the last pick added, until something is typed: punctuation typed
+	// right behind it takes it away (closeUpAfterPick). `base` is the box as the pick
+	// left it.
+	let pickSpace: { base: string; at: number } | null = null;
+
+	function onBeforeInput() {
+		before = el?.value ?? null;
+	}
+
+	/** Takes away the pick's space if what was just typed closes up to the name. Not
+	 *  while the keyboard is still composing the characters: changing the box then
+	 *  can make it type them twice. */
+	function closeUp(t: HTMLTextAreaElement, names: PickedMention[], composing: boolean): PickedMention[] {
+		if (pickSpace == null || composing) return names;
+		const { base, at } = pickSpace;
+		pickSpace = null;
+		const fixed = closeUpAfterPick(base, at, t.value);
+		if (!fixed) return names;
+		const moved = movePicks(t.value, fixed.text, fixed.caret, names);
+		t.value = fixed.text;
+		value = fixed.text;
+		t.setSelectionRange(fixed.caret, fixed.caret);
+		caret = fixed.caret;
+		return moved;
+	}
+
+	/** Keeps the picks true to the box after a change: each still with its own name,
+	 *  and one since edited gone, so it is just text again. */
+	function keepPicks(names: PickedMention[], text: string) {
+		picks = names.filter((p) => text.includes(p.text));
+	}
+
+	function onInput(e: Event) {
 		syncCaret();
-		// A picked name the player has since edited is just text again.
-		picks = picks.filter((p) => value.includes(p.text));
+		const t = el;
+		if (!t) return;
+		let names = before == null ? picks : movePicks(before, t.value, caret, picks);
+		before = null;
+		names = closeUp(t, names, (e as InputEvent).isComposing);
+		keepPicks(names, t.value);
 		oninput?.();
+	}
+
+	function onCompositionEnd() {
+		if (el && pickSpace) keepPicks(closeUp(el, picks, false), el.value);
+	}
+
+	/** Changes the box's words from here (a pick, the @ button, a tab): the picks
+	 *  move with them and the caret goes to `at`. */
+	function setText(next: string, at: number) {
+		const t = el;
+		if (!t) return;
+		pickSpace = null;
+		keepPicks(movePicks(value, next, at, picks), next);
+		value = next;
+		void tick().then(() => {
+			t.setSelectionRange(at, at);
+			caret = at;
+		});
 	}
 
 	function pickMention(option: MentionOption) {
 		const t = el;
-		const trig = mentionTrigger;
+		const trig = trigger;
 		if (!t || !trig || !option || option.disabled) return;
-		const pick = pickedMention(option);
+		const pick = { ...pickedMention(option), at: trig.start };
 		const next = insertPick(value, trig, caret, pick, TEXT_LIMITS.LONG_TEXT);
 		if (!next) return;
-		value = next.text;
-		picks = [...picks.filter((p) => p.text !== pick.text || p.token !== pick.token), pick];
 		t.focus();
-		void tick().then(() => {
-			t.setSelectionRange(next.caret, next.caret);
-			caret = next.caret;
-		});
+		const others = movePicks(value, next.text, next.caret, picks).filter((p) => p.at !== pick.at);
+		setText(next.text, next.caret);
+		picks = [...others.filter((p) => next.text.includes(p.text)), pick];
+		pickSpace = { base: next.text, at: pick.at + pick.text.length };
+	}
+
+	// A tab swaps the symbol being typed at, keeping the letters after it.
+	function switchTab(tab: MentionTab) {
+		const t = el;
+		const trig = trigger;
+		if (!t || !trig) return;
+		t.focus();
+		const symbol = symbolOfTab[tab];
+		if (symbol === trig.symbol) return;
+		setText(value.slice(0, trig.start) + symbol + value.slice(trig.start + 1), caret);
 	}
 
 	// While the list is open it takes the arrows, Enter, Tab and Escape; every other
 	// key goes to the parent (Enter sends or saves, Escape cancels an edit). Enter on
-	// a greyed-out row does nothing (and does not send: the list is still open, and
-	// the "@…" would go out as typed).
+	// a greyed-out row, or on a tab with nothing in it, does nothing (and does not
+	// send: the list is still open, and the "@…" would go out as typed).
 	function onKeydown(e: KeyboardEvent) {
-		if (mentionOpen) {
-			const n = mentionShown.length;
+		if (mentionOpen && layer) {
+			const n = layer.options.length;
 			if (e.key === 'ArrowDown' && n > 0) {
 				e.preventDefault();
 				mentionActive = (mentionActive + 1) % n;
@@ -182,13 +266,13 @@
 			}
 			if (e.key === 'Escape') {
 				e.preventDefault();
-				mentionDismissedAt = mentionTrigger?.start ?? null;
+				mentionDismissedAt = trigger?.start ?? null;
 				return;
 			}
 			if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
 				if (n > 0) {
 					e.preventDefault();
-					pickMention(mentionShown[Math.min(mentionActive, n - 1)]);
+					pickMention(layer.options[Math.min(mentionActive, n - 1)]);
 					return;
 				}
 				if (e.key === 'Enter') {
@@ -253,41 +337,37 @@
 	});
 
 	// The @ button: the "@" goes in at the caret (after a space, if the caret
-	// follows a word, so it opens the list) and the list opens. The box has the
-	// focus back.
+	// follows a word, so it opens the list) and the list opens on its "Ping" tab.
+	// The box has the focus back.
 	function insertAt() {
 		const t = el;
 		if (!t) return;
 		const start = t.selectionStart ?? value.length;
 		const end = t.selectionEnd ?? start;
-		const before = value.slice(0, start);
-		const lead = before !== '' && !/\s$/.test(before) ? ' ' : '';
+		const head = value.slice(0, start);
+		const lead = head !== '' && !/\s$/.test(head) ? ' ' : '';
 		const inserted = `${lead}@`;
 		if (value.length - (end - start) + inserted.length > TEXT_LIMITS.LONG_TEXT) return;
 		// Focus first: the focus handler reads the caret from the box, whose text isn't
 		// updated until the tick below, and would otherwise move it back.
 		t.focus();
-		value = before + inserted + value.slice(end);
-		const at = start + inserted.length;
 		mentionDismissedAt = null;
-		void tick().then(() => {
-			t.setSelectionRange(at, at);
-			caret = at;
-		});
+		setText(head + inserted + value.slice(end), start + inserted.length);
 	}
 </script>
 
 <!-- One line, the height of Send, growing with its text (fitBox). The @ sits inside
      its right edge, so the field is what it is placed in. -->
 <div class="compose-field">
-	{#if mentionOpen}
+	{#if mentionOpen && layer && trigger}
 		<MentionMenu
 			id={menuID}
-			heading={mentionAll.heading}
-			options={mentionShown}
+			{layer}
+			query={trigger.query}
 			activeIndex={mentionActive}
 			{players}
 			onPick={pickMention}
+			onTab={switchTab}
 		/>
 	{/if}
 	{#if affix}
@@ -310,10 +390,12 @@
 		aria-label={label}
 		aria-controls={mentionOpen ? menuID : undefined}
 		aria-autocomplete="list"
-		aria-activedescendant={mentionOpen && mentionShown.length > 0 ? mentionOptionID(menuID, mentionActive) : undefined}
+		aria-activedescendant={mentionOpen && optionCount > 0 ? mentionOptionID(menuID, mentionActive) : undefined}
 		bind:value
 		bind:this={el}
+		onbeforeinput={onBeforeInput}
 		oninput={onInput}
+		oncompositionend={onCompositionEnd}
 		onkeydown={onKeydown}
 		onkeyup={syncCaret}
 		onclick={syncCaret}
@@ -332,13 +414,12 @@
 		class:framed={affix != null}
 		rows={1}
 		maxlength={TEXT_LIMITS.LONG_TEXT}></textarea>
-	<!-- Tapping @ puts an "@" at the caret and opens the list of who you can
-	     ping. It swallows mousedown, so the box keeps its focus and the keyboard
-	     stays up. -->
+	<!-- Tapping @ puts an "@" at the caret and opens the list. It swallows
+	     mousedown, so the box keeps its focus and the keyboard stays up. -->
 	<button
 		type="button"
 		class="at-btn"
-		aria-label="Mention someone"
+		aria-label="Ping someone or name an asset"
 		onmousedown={(e) => e.preventDefault()}
 		onclick={insertAt}
 	>
@@ -348,7 +429,7 @@
 
 <style>
 	/* The field is the box's positioning context: the @ sits in its bottom right,
-	   and the @ list opens over its top edge. It holds the box's own fill, so the
+	   and the list opens over its top edge. It holds the box's own fill, so the
 	   grey frame behind a peer's words (see .ghost) shows through the textarea. */
 	.compose-field {
 		position: relative;

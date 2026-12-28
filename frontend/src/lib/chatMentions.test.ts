@@ -1,23 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import type { Asset, Player, Scene, ScenePeerView } from '#lib/api/index.js';
+import type { Asset, ChatPost, Player, Scene, ScenePeerView } from '#lib/api/index.js';
 import {
 	applyPickedMentions,
+	assetGroups,
 	asVoice,
+	closeUpAfterPick,
 	composeAffix,
 	dismissalFor,
 	filterMentionOptions,
 	findMentionTrigger,
 	hasOwnQuotes,
 	insertPick,
+	isSettled,
+	mentionLayer,
 	mentionList,
 	mentionsPlayer,
+	movePicks,
 	parseMentionSegments,
 	pickedMention,
 	pickList,
+	recentlyNamed,
 	savedEdit,
 	saysFrame,
 	scenePeerAssets,
+	shiftPicks,
+	shownAssetGroups,
+	trimmedWords,
 	type MentionOption,
+	type PickedMention,
 } from './chatMentions';
 import { sceneSpeakerOf } from './controlledPeers';
 
@@ -165,6 +175,14 @@ describe('filterMentionOptions', () => {
 	it('does not match the middle of a word', () => {
 		expect(filterMentionOptions(options, 'ren')).toEqual([]);
 	});
+	it('starts a word after a hyphen, a bracket or an opening quote, not after an apostrophe', () => {
+		const odd = [opt('Ash-Crown'), opt('The Monarch (seeded)'), opt('Tam ‘Crow’ Fen'), opt("O'Brien")];
+		const found = (q: string) => filterMentionOptions(odd, q).map((o) => o.name);
+		expect(found('crown')).toEqual(['Ash-Crown']);
+		expect(found('seeded')).toEqual(['The Monarch (seeded)']);
+		expect(found('crow')).toEqual(['Ash-Crown', 'Tam ‘Crow’ Fen']);
+		expect(found('brien')).toEqual([]);
+	});
 	it('shows everyone for a bare @', () => {
 		expect(filterMentionOptions(options, '')).toHaveLength(3);
 	});
@@ -172,9 +190,9 @@ describe('filterMentionOptions', () => {
 
 describe('findMentionTrigger', () => {
 	it('opens on an @ at the start or after whitespace', () => {
-		expect(findMentionTrigger('@', 1)).toEqual({ start: 0, query: '' });
-		expect(findMentionTrigger('hi @wr', 6)).toEqual({ start: 3, query: 'wr' });
-		expect(findMentionTrigger('hi\n@wr', 6)).toEqual({ start: 3, query: 'wr' });
+		expect(findMentionTrigger('@', 1)).toEqual({ start: 0, query: '', symbol: '@' });
+		expect(findMentionTrigger('hi @wr', 6)).toEqual({ start: 3, query: 'wr', symbol: '@' });
+		expect(findMentionTrigger('hi\n@wr', 6)).toEqual({ start: 3, query: 'wr', symbol: '@' });
 	});
 	it('stays closed for an @ inside a word, a line break between, or a space right after it', () => {
 		expect(findMentionTrigger('mail me@home', 12)).toBeNull();
@@ -183,7 +201,7 @@ describe('findMentionTrigger', () => {
 		expect(findMentionTrigger('no at sign', 10)).toBeNull();
 	});
 	it('reads only up to the caret', () => {
-		expect(findMentionTrigger('@Wren is here', 3)).toEqual({ start: 0, query: 'Wr' });
+		expect(findMentionTrigger('@Wren is here', 3)).toEqual({ start: 0, query: 'Wr', symbol: '@' });
 	});
 });
 
@@ -197,12 +215,12 @@ describe('picked names become tokens on send', () => {
 	});
 
 	it('inserts the plain name and a space in place of the @query', () => {
-		const out = insertPick('hi @wr there', { start: 3, query: 'wr' }, 6, wren, 5000);
+		const out = insertPick('hi @wr there', { start: 3 }, 6, wren, 5000);
 		expect(out).toEqual({ text: 'hi @Wren  there', caret: 9 });
 	});
 
 	it('refuses an insert past the limit', () => {
-		expect(insertPick('@w', { start: 0, query: 'w' }, 2, wren, 5)).toBeNull();
+		expect(insertPick('@w', { start: 0 }, 2, wren, 5)).toBeNull();
 	});
 
 	it('turns each name still present, verbatim, into its token', () => {
@@ -295,8 +313,8 @@ describe('asVoice', () => {
 
 describe('dismissalFor', () => {
 	it('keeps an Escape while the same "@" is still being typed at', () => {
-		expect(dismissalFor(0, { start: 0, query: '' })).toBe(0);
-		expect(dismissalFor(0, { start: 0, query: 'bo' })).toBe(0);
+		expect(dismissalFor(0, { start: 0, query: '', symbol: '@' })).toBe(0);
+		expect(dismissalFor(0, { start: 0, query: 'bo', symbol: '@' })).toBe(0);
 	});
 
 	it('forgets it when the "@" is gone (a send clears the box)', () => {
@@ -304,11 +322,11 @@ describe('dismissalFor', () => {
 	});
 
 	it('forgets it when the caret is at a different "@"', () => {
-		expect(dismissalFor(0, { start: 9, query: '' })).toBeNull();
+		expect(dismissalFor(0, { start: 9, query: '', symbol: '@' })).toBeNull();
 	});
 
 	it('has nothing to forget when nothing was dismissed', () => {
-		expect(dismissalFor(null, { start: 0, query: '' })).toBeNull();
+		expect(dismissalFor(null, { start: 0, query: '', symbol: '@' })).toBeNull();
 		expect(dismissalFor(null, null)).toBeNull();
 	});
 });
@@ -325,5 +343,213 @@ describe('picks and edits read back from the device', () => {
 		expect(pickList(stored)).toBeNull();
 		expect(savedEdit(stored)).toBeNull();
 		expect(savedEdit({ body: 'hi', picks: stored })).toBeNull();
+	});
+});
+
+describe('a "#" token names an asset', () => {
+	it('is read with its "#", which is never drawn; a "#" before a player is just text', () => {
+		expect(parseMentionSegments('#<@a:4> ##<@a:5> #<@p:2>')).toEqual([
+			{ kind: 'named', id: 4 },
+			{ kind: 'text', text: ' #' },
+			{ kind: 'named', id: 5 },
+			{ kind: 'text', text: ' #' },
+			{ kind: 'player', id: 2 },
+		]);
+	});
+
+	it('opens a trigger like "@", and not in the middle of a word', () => {
+		expect(findMentionTrigger('see #Mil', 8)).toEqual({ start: 4, query: 'Mil', symbol: '#' });
+		expect(findMentionTrigger('C# is', 5)).toBeNull();
+		expect(findMentionTrigger('@a #b', 5)).toEqual({ start: 3, query: 'b', symbol: '#' });
+	});
+
+	it('is what "Named lately" is read from: player posts, newest first, each once', () => {
+		const post = (id: number, body: string, over: Partial<ChatPost> = {}) =>
+			({ id, body, author_id: 1, ...over }) as ChatPost;
+		const posts = [
+			post(1, '#<@a:1> then #<@a:2>'),
+			post(3, '#<@a:3>, <@a:9>'),
+			post(2, '#<@a:1>'),
+			post(4, '#<@a:4>', { deleted_at: '2026-12-27T00:00:00Z' }),
+			post(5, '#<@a:5>', { author_id: null }),
+		];
+		expect(recentlyNamed(posts)).toEqual([3, 1, 2]);
+	});
+});
+
+describe('the assets "#" lists', () => {
+	const assets = [
+		peer(30, 3, 'Otto Old', { asset_type: 'holding' }),
+		peer(10, 1, 'Ash Home', { asset_type: 'holding' }),
+		peer(20, 2, 'Wren Ring', { asset_type: 'artifact' }),
+		peer(21, 2, 'Wren MC', { is_main_character: true }),
+		peer(11, 1, 'The Miller’s Silence'),
+		peer(31, 3, 'Burned Barn', { is_destroyed: true }),
+		peer(32, 3, 'Café Róse'),
+	];
+	const at = { ...scene, location_holding_id: 10 } as Scene;
+	const groups = (recentIDs: number[] = [], sc: Scene | null = at) =>
+		assetGroups({ assets, players, currentPlayerID: 2, scene: sc, recentIDs });
+	const shown = (q: string, recent: number[] = []) => shownAssetGroups(groups(recent), q);
+	const names = (gs: ReturnType<typeof shown>) => gs.map((g) => [g.heading, g.options.map((o) => o.name)]);
+
+	it('puts the scene, the last three named, yours, then each player’s, each asset once', () => {
+		expect(names(shown('', [30, 10, 31, 20, 11, 32]))).toEqual([
+			['This scene', ['Ash Home']],
+			// The place is already listed, and a destroyed one takes none of the three.
+			['Named lately', ['Otto Old', 'Wren Ring']],
+			['Yours', ['Wren MC']],
+			['Ash’s', ['The Miller’s Silence']],
+			['otto’s', ['Café Róse']],
+		]);
+	});
+
+	it('has no "This scene" for a typed place or a plan’s scene', () => {
+		expect(groups([], { ...at, location_holding_id: null })[0].heading).toBe('Yours');
+	});
+
+	it('shows a destroyed asset only once part of its name is typed, last', () => {
+		expect(shown('').flatMap((g) => g.options.map((o) => o.name))).not.toContain('Burned Barn');
+		expect(names(shown('b'))).toEqual([[null, ['Burned Barn']]]);
+		const barnAndMiller = shownAssetGroups(
+			[{ heading: 'x', options: [...groups()[2].options, ...shown('barn')[0].options] }],
+			'',
+		);
+		expect(barnAndMiller[0].options.map((o) => o.name)).not.toContain('Burned Barn');
+	});
+
+	it('finds a name whichever way its apostrophes and accents are typed', () => {
+		for (const q of ["miller's", 'MILLER’S', 'miller‘s']) {
+			expect(
+				shown(q)[0].options.map((o) => o.name),
+				q,
+			).toEqual(['The Miller’s Silence']);
+		}
+		expect(shown('rose')[0].options.map((o) => o.name)).toEqual(['Café Róse']);
+		expect(shown('cafe ro')[0].options.map((o) => o.name)).toEqual(['Café Róse']);
+	});
+});
+
+describe('the layer over the box', () => {
+	const assets = [peer(20, 3, 'Lord Bram'), peer(30, 3, 'The Mill', { asset_type: 'holding' })];
+	const layer = (text: string, over: Partial<Parameters<typeof mentionLayer>[0]> = {}) => {
+		const trigger = findMentionTrigger(text, text.length)!;
+		return mentionLayer({
+			trigger,
+			speakingAsAssetID: null,
+			currentPlayerID: 2,
+			players,
+			assets,
+			scene,
+			scenePeers: [],
+			recentIDs: [],
+			...over,
+		});
+	};
+
+	it('has the two tabs, the ping one named for who you speak as', () => {
+		expect(layer('@')?.tabs).toEqual({ ping: 'Ping a player', name: 'Name an asset' });
+		expect(layer('@', { speakingAsAssetID: 20 })?.tabs?.ping).toBe('Ping a peer');
+		expect(layer('#')?.tab).toBe('name');
+	});
+
+	it('stays up, saying so, while only the other tab has a match, and closes when neither has', () => {
+		const mill = layer('@mill')!;
+		expect([mill.tab, mill.options, mill.empty]).toEqual(['ping', [], 'No player by that name']);
+		expect(layer('@mill', { speakingAsAssetID: 20 })?.empty).toBe('No peer here by that name');
+		expect(layer('#otto')?.empty).toBe('No asset by that name');
+		expect(layer('@zzz')).toBeNull();
+		expect(layer('#zzz')).toBeNull();
+	});
+
+	it('opens for a bare symbol even with nobody to name', () => {
+		expect(layer('@', { speakingAsAssetID: 20 })?.empty).toBe('Nobody here to name');
+	});
+
+	it('before any asset exists has no tabs, and "#" opens nothing', () => {
+		expect(layer('@', { assets: [] })?.tabs).toBeNull();
+		expect(layer('@', { assets: [] })?.options.map((o) => o.name)).toEqual(['Ash', 'otto']);
+		expect(layer('#', { assets: [] })).toBeNull();
+		expect(layer('@zzz', { assets: [] })).toBeNull();
+	});
+});
+
+describe('a picked name is settled until it is edited', () => {
+	const mill: PickedMention = { text: '#The Mill', token: '#<@a:1>', at: 4 };
+	const settled = (text: string, caret = text.length) => isSettled(text, findMentionTrigger(text, caret)!, [mill]);
+
+	it('keeps the list shut on it, the longer name it begins notwithstanding', () => {
+		expect(settled('see #The Mill ')).toBe(true);
+		expect(settled('see #The Mill at dawn')).toBe(true);
+		expect(settled('see #The Mill', 8)).toBe(true);
+		expect(settled('see #The Mill’s ')).toBe(true);
+	});
+
+	it('opens again once it is edited, and for another name typed after it', () => {
+		expect(settled('see #The Mil')).toBe(false);
+		expect(settled('see #The Mills')).toBe(false);
+		expect(settled('see #The Mill #The Mi')).toBe(false);
+		expect(isSettled('see #The Mill ', findMentionTrigger('see #The Mill ', 14)!, [{ ...mill, at: undefined }])).toBe(
+			false,
+		);
+	});
+});
+
+describe('picks keep their own names as the words change', () => {
+	const a: PickedMention = { text: '#Mill', token: '#<@a:1>', at: 6 };
+	const b: PickedMention = { text: '#Mill', token: '#<@a:2>', at: 0 };
+
+	it('moves with what goes in or out before it, and loses its place when edited', () => {
+		expect(movePicks('#Mill #Mill', 'so #Mill #Mill', 3, [a, b]).map((p) => p.at)).toEqual([9, 3]);
+		expect(movePicks('#Mill #Mill', '#Mill #Mil', 10, [a, b]).map((p) => p.at)).toEqual([undefined, 0]);
+		// Deleting the first of two: the caret says which.
+		expect(movePicks('#Mill #Mill', '#Mill', 0, [a, b]).map((p) => p.at)).toEqual([0, undefined]);
+		// A "#" typed before a "#": the caret says it went in before the name.
+		expect(movePicks('#Mill', '##Mill', 1, [b]).map((p) => p.at)).toEqual([1]);
+	});
+
+	it('gives two assets of one name their own token, though picked out of order', () => {
+		expect(applyPickedMentions('#Mill #Mill', [a, b])).toBe('#<@a:2> #<@a:1>');
+		const shifted = trimmedWords('  #Mill #Mill ', shiftPicks([a, b], 2));
+		expect(applyPickedMentions(shifted.words, shifted.picks)).toBe('#<@a:2> #<@a:1>');
+	});
+});
+
+describe('a "#" typed before a picked @name', () => {
+	const ott: PickedMention = { text: '@Ser Ott', token: '<@a:7>', at: 1 };
+	it('does not stop the ping: a space goes between', () => {
+		expect(applyPickedMentions('#@Ser Ott', [ott])).toBe('# <@a:7>');
+		expect(applyPickedMentions('#@Wren', [{ text: '@Wren', token: '<@p:2>' }])).toBe('#<@p:2>');
+	});
+
+	it('leaves a picked #name as it is, however it is typed', () => {
+		expect(applyPickedMentions('#Ser Ott', [{ text: '#Ser Ott', token: '#<@a:7>', at: 0 }])).toBe('#<@a:7>');
+	});
+});
+
+describe('punctuation right after a pick takes its space', () => {
+	// "The Rose " as the pick left it, the space at 9.
+	const base = '#The Rose ';
+	const typed = (more: string) => closeUpAfterPick(base, 9, base + more)?.text ?? null;
+
+	it('closes up for punctuation that closes, and an apostrophe', () => {
+		for (const c of ['.', ',', ';', ':', '!', '?', '…', ')', ']', '”', "'", '’']) {
+			expect(typed(c), c).toBe(`#The Rose${c}`);
+		}
+		expect(typed('‘')).toBe('#The Rose’');
+		expect(typed('’s ')).toBe('#The Rose’s ');
+		expect(closeUpAfterPick(base, 9, `${base}.`)?.caret).toBe(10);
+	});
+
+	it('keeps it for anything else, and for a space the player typed', () => {
+		for (const c of ['a', '#', '@', '(', '“', '-', '—', '"', ' ', ' .']) expect(typed(c), c).toBeNull();
+	});
+
+	it('is told from the text, however it was put in', () => {
+		// A double space turned into ". " by the phone replaces the space: nothing left to do.
+		expect(closeUpAfterPick(base, 9, '#The Rose. ')).toBeNull();
+		// Words after it are kept.
+		expect(closeUpAfterPick('#Mill there', 5, '#Mill .there')?.text).toBe('#Mill.there');
+		expect(closeUpAfterPick('#Mill ', 5, '#Mil')).toBeNull();
 	});
 });

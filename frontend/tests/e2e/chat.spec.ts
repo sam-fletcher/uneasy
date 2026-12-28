@@ -1175,7 +1175,7 @@ test('alice pings bob from the @ list: bob gets the red dot and the marked post'
 	await box.click();
 	await box.pressSequentially('Over to you, @bo');
 	await expect(menu).toBeVisible();
-	await expect(menu).toContainText('Players at this table');
+	await expect(menu.getByRole('tab', { selected: true })).toHaveText('Ping a player');
 	await expect(menu.getByRole('option')).toHaveCount(1);
 	await expect(menu.getByRole('option').first()).toContainText('bob');
 	// The keyboard picks: Enter inserts the plain name, and does not send.
@@ -1285,9 +1285,9 @@ test("the @ list as a peer names the scene's other peers and greys out one nobod
 
 	await speakAs(chat, aliceMC.name);
 	// The @ button opens it too.
-	await chat.getByRole('button', { name: 'Mention someone' }).click();
+	await chat.getByRole('button', { name: 'Ping someone or name an asset' }).click();
 	await expect(menu).toBeVisible();
-	await expect(menu).toContainText('Peers in this scene');
+	await expect(menu.getByRole('tab', { selected: true })).toHaveText('Ping a peer');
 	// Everyone else's peer; never the one she speaks as.
 	const options = menu.getByRole('option');
 	await expect(options).toHaveCount(3);
@@ -1350,8 +1350,8 @@ test('Escape closes the @ list only for that "@": a send, or the "@" going away,
 	await box.pressSequentially('@');
 	await expect(menu).toBeVisible();
 
-	// A tap on the list's heading keeps the box's focus: the list stays and so does the keyboard.
-	await menu.locator('.mention-heading').click();
+	// A tap on the list's tab keeps the box's focus: the list stays and so does the keyboard.
+	await menu.getByRole('tab', { name: 'Ping a player' }).click();
 	await expect(menu).toBeVisible();
 	await expect(box).toBeFocused();
 
@@ -1361,6 +1361,84 @@ test('Escape closes the @ list only for that "@": a send, or the "@" going away,
 	await box.press('Backspace');
 	await box.pressSequentially('@');
 	await expect(menu).toBeVisible();
+});
+
+test('"#" names an asset: the tabs, a pick that Enter then sends, and no ping', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, page, chat } = await chatPage(browser, 'alice', tableId);
+	for (const name of ['The Mill', 'The Mill at Ravensmoor']) {
+		const made = await ctx.request.post(`/api/dev/tables/${tableId}/assets`, {
+			data: { asset_type: 'holding', name, marginalia: ['A note.'] },
+		});
+		expect(made.ok(), `asset: ${await made.text()}`).toBeTruthy();
+	}
+	const box = chat.getByPlaceholder('Write a message…');
+	const menu = chat.locator('.mention-menu');
+
+	// A name no player has, after "@": the layer stays for the other tab, and Enter does nothing.
+	await box.click();
+	await box.pressSequentially('@mill');
+	await expect(menu).toContainText('No player by that name');
+	await box.press('Enter');
+	await expect(box).toHaveValue('@mill');
+	// The tab swaps the symbol, keeping the letters and the box's focus.
+	await menu.getByRole('tab', { name: 'Name an asset' }).click();
+	await expect(box).toHaveValue('#mill');
+	await expect(box).toBeFocused();
+	await menu.getByRole('option', { name: 'The Mill', exact: false }).first().click();
+	await expect(box).toHaveValue('#The Mill ');
+	// Settled, though The Mill at Ravensmoor begins the same way; after a reload too, and Enter sends.
+	await expect(menu).toHaveCount(0);
+	await reloadTable(page);
+	await openPane(page, 'Chat');
+	await expect(box).toHaveValue('#The Mill ');
+	await box.press('End');
+	await expect(menu).toHaveCount(0);
+	await box.press('Enter');
+	await expect(box).toHaveValue('');
+
+	// Punctuation typed right after a pick takes the pick's space.
+	await box.pressSequentially('#ravens');
+	await box.press('Enter');
+	await box.pressSequentially("'s wheel");
+	await expect(box).toHaveValue("#The Mill at Ravensmoor's wheel");
+	await box.press('Enter');
+
+	const first = await savedPost(ctx.request, tableId, "'s wheel");
+	expect(first.body).toMatch(/^#<@a:\d+>'s wheel$/);
+	expect(first.mentioned_player_ids).toHaveLength(0);
+	const line = chat.locator('.message', { hasText: 'wheel' });
+	await expect(line.locator('.msg-body')).toContainText("The Mill at Ravensmoor's wheel");
+	await expect(line.locator('.msg-body')).not.toContainText('#');
+
+	// The edit field shows the "#" again, and Save keeps the token.
+	await box.press('ArrowUp');
+	const edit = chat.getByRole('textbox', { name: 'Edit your message' });
+	await expect(edit).toHaveValue("#The Mill at Ravensmoor's wheel");
+	await edit.press('End');
+	await edit.pressSequentially(' turns');
+	await edit.press('Enter');
+	await expect(edit).toHaveCount(0);
+	const edited = await savedPost(ctx.request, tableId, 'turns');
+	expect(edited.body).toMatch(/^#<@a:\d+>'s wheel turns$/);
+
+	// A window too short for the feed to hold the list over an edit of several lines: the
+	// list leaves the feed, and its tabs stay on screen.
+	await page.setViewportSize({ width: 375, height: 420 });
+	await box.press('ArrowUp');
+	await edit.press('End');
+	await edit.pressSequentially(' and on, and on, and on, and on, and on #');
+	// Asked of the screen, not tapped: a tap first scrolls the feed until the tab shows.
+	await expect
+		.poll(() =>
+			menu.getByRole('tab', { name: 'Ping a player' }).evaluate((tab) => {
+				const at = tab.getBoundingClientRect();
+				return tab.contains(document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2));
+			}),
+		)
+		.toBe(true);
+
+	await ctx.close();
 });
 
 // ── Editing and deleting messages, and the long-press sheet ──────────────────

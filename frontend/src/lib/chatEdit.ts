@@ -8,13 +8,22 @@
 //      server's rule, `EditPlayerMessage` and `DeletePlayerMessage`; this only
 //      decides what to OFFER).
 //   2. NAMES AND TOKENS. The edit field shows each `<@p:ID>` / `<@a:ID>` token as
-//      the plain name, as the message box does after a pick, and remembers what
+//      "@Name" and each `#<@a:ID>` as "#Name", as the message box does after a
+//      pick, and remembers what
 //      each name stands for so that Save can turn them back, exactly as a send does
 //      (`applyPickedMentions`). A name the player edits stays plain text.
 //   3. COPY TEXT: the message as it is drawn, tokens as names, Says in its quotes.
 
 import type { Asset, ChatPost, Game, Player } from '#lib/api/index.js';
-import { asVoice, parseMentionSegments, saysFrame, type PickedMention, type Voice } from '#lib/chatMentions.js';
+import {
+	asVoice,
+	mentionToken,
+	parseMentionSegments,
+	saysFrame,
+	type MentionSegment,
+	type PickedMention,
+	type Voice,
+} from '#lib/chatMentions.js';
 
 // ── Which message ────────────────────────────────────────────────────────────
 
@@ -101,21 +110,23 @@ export function messageRights(
 
 // ── Names ↔ tokens ───────────────────────────────────────────────────────────
 
-/** The name a token stands for right now, with its "@", or null for an id nobody
- *  here knows. */
-function tokenName(seg: { kind: 'player' | 'peer'; id: number }, players: Player[], assets: Asset[]): string | null {
+type TokenSegment = Exclude<MentionSegment, { kind: 'text' }>;
+
+/** The name a token stands for right now, or null for an id nobody here knows. */
+function tokenName(seg: TokenSegment, players: Player[], assets: Asset[]): string | null {
 	const name =
 		seg.kind === 'player'
 			? players.find((p) => p.id === seg.id)?.display_name
 			: assets.find((a) => a.id === seg.id)?.name;
-	return name ? `@${name}` : null;
+	return name || null;
 }
 
 /**
- * The text the edit field opens with: each token as "@Name" (the current name),
- * and the picks that turn those names back into tokens on Save. A token whose id
- * nobody here knows stays as the token itself, so Save puts back what was there.
- * Any other `<@…>` is plain text already.
+ * The text the edit field opens with: each token as "@Name" or "#Name" (the
+ * current name), and the picks that turn those names back into tokens on Save. A
+ * token whose id nobody here knows reads "@unknown" or "#unknown", never its raw
+ * code, and goes back to the same token on Save. Any other `<@…>` is plain text
+ * already.
  */
 export function namesForEdit(
 	body: string,
@@ -129,14 +140,9 @@ export function namesForEdit(
 			text += seg.text;
 			continue;
 		}
-		const token = `<@${seg.kind === 'player' ? 'p' : 'a'}:${seg.id}>`;
-		const name = tokenName(seg, players, assets);
-		if (name == null) {
-			text += token;
-			continue;
-		}
-		text += name;
-		picks.push({ text: name, token });
+		const shown = `${seg.kind === 'named' ? '#' : '@'}${tokenName(seg, players, assets) ?? 'unknown'}`;
+		picks.push({ text: shown, token: mentionToken(seg), at: text.length });
+		text += shown;
 	}
 	return { text, picks };
 }
@@ -144,8 +150,9 @@ export function namesForEdit(
 // ── Copy text ────────────────────────────────────────────────────────────────
 
 /**
- * A message as it is drawn, for the clipboard: each token as "@Name" (an unknown
- * one as "@unknown", as the feed draws it), a Says in its curly quotes (none when
+ * A message as it is drawn, for the clipboard: each ping as "@Name", each named
+ * asset as its bare name (an unknown one as "@unknown" or "unknown", as the feed
+ * draws it), a Says in its curly quotes (none when
  * the words carry their own), and a Does opening with the peer's name, as the
  * feed's one paragraph does. Table-talk and a peer post with no voice are just
  * the words.
@@ -160,7 +167,7 @@ export function copyTextOf(
 	let words = '';
 	for (const seg of parseMentionSegments(post.body)) {
 		if (seg.kind === 'text') words += seg.text;
-		else words += tokenName(seg, players, assets) ?? '@unknown';
+		else words += `${seg.kind === 'named' ? '' : '@'}${tokenName(seg, players, assets) ?? 'unknown'}`;
 	}
 	const voice: Voice | null = inCharacter ? asVoice(post.voice) : null;
 	if (voice === 'says') {
