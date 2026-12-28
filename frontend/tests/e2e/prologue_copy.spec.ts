@@ -1,7 +1,18 @@
 import { test, expect, type Browser, type Page } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, stepHeading, tableTitle, visitTable } from './helpers';
+import {
+	afterTwoFrames,
+	animationsDone,
+	cleanupGameAfterEach,
+	expectHeading,
+	stepHeading,
+	tableTitle,
+	visitTable,
+	waitingOnNames,
+	watchFrames,
+} from './helpers';
 import { claimTile, claimTurns, openPrologue as openTable, openSeededChoosing } from './helpers/prologue_claim';
 import { expectFadeSound, fadeOf, shot } from './helpers/fadeAudit';
+import { recordMotion } from './helpers/motion';
 
 // Round 16, "The Prologue gets the copy too": choosing a tile waits on
 // ONE player at a time (choosing is three rounds in which everyone with no claim yet in the round claims at
@@ -168,10 +179,17 @@ test('choosing: a copy says who already holds a card from an earlier round', asy
 	for (const s of Object.values(seats)) await s.ctx.close();
 });
 
+/** The server's word that the turn has passed on has reached the page, and been drawn. */
+async function turnAdvanced(page: Page, frames: string[]) {
+	await expect.poll(() => frames.some((f) => f.includes('prologue.turn_advanced'))).toBe(true);
+	await afterTwoFrames(page);
+}
+
 /** bob fills in and opens the claim form for "Near the Enemy", ready to press Claim. */
-async function openClaimForm(browser: Browser) {
+async function openClaimForm(browser: Browser, beforeVisit?: (seats: Record<string, { page: Page }>) => Promise<void>) {
 	const { gameID, seats } = await openSeeded(browser, { round: 2, claims: 1 });
 	const { bob } = seats;
+	await beforeVisit?.(seats);
 	await Promise.all(Object.values(seats).map((s) => visitTable(s.page, gameID)));
 	await expectHeading(bob.page, 'Your move · also carol. Choose a tile');
 	const sheets = await (await bob.ctx.request.get(`/api/tables/${gameID}/prologue/sheets`)).json();
@@ -224,7 +242,10 @@ test('choosing: your own claim goes straight to the copy, with no hold on your o
 // starts once, when the reply has landed, and never switches off and on again.
 test('choosing: the copy starts once when the socket echo beats the reply', async ({ browser }) => {
 	test.setTimeout(90000);
-	const { seats } = await openClaimForm(browser);
+	let frames!: string[];
+	const { seats } = await openClaimForm(browser, async (s) => {
+		frames = watchFrames(s.bob.page);
+	});
 	const { bob } = seats;
 	await bob.page.route('**/prologue/choose', async (route) => {
 		const reply = await route.fetch();
@@ -250,7 +271,7 @@ test('choosing: the copy starts once when the socket echo beats the reply', asyn
 	});
 	await bob.page.getByRole('button', { name: /^Claim \(/ }).click();
 	// The echo moves the turn on to carol while the reply is held back.
-	await expect(stepHeading(bob.page)).toContainText('Waiting on', { timeout: 2000 });
+	await turnAdvanced(bob.page, frames);
 	const copies = bob.page.locator('.prologue-view [data-watching="true"]');
 	for (let t = 0; t < 4; t++) {
 		// Counted now, not retried: a retrying assertion would wait out the held reply and pass.
@@ -258,11 +279,46 @@ test('choosing: the copy starts once when the socket echo beats the reply', asyn
 		expect(await fadeOf(headingText(bob.page))).toEqual(LIVE);
 		await bob.page.waitForTimeout(200);
 	}
-	// The reply lands: the copy starts, once.
-	await expect(copies).toHaveCount(1, { timeout: 5000 });
+	// The reply lands: the heading moves and the copy starts, once.
+	await expect(stepHeading(bob.page)).toContainText('Waiting on', { timeout: 5000 });
+	await expect(copies).toHaveCount(1);
 	await bob.page.waitForTimeout(500);
 	await expect(copies).toHaveCount(1);
 	expect(await bob.page.evaluate(() => (window as unknown as { __copyStarts: number }).__copyStarts)).toBe(1);
+
+	for (const s of Object.values(seats)) await s.ctx.close();
+});
+
+test('choosing: your claim moves on your screen alone, once the sheet has closed', async ({ browser }) => {
+	test.setTimeout(90000);
+	let bobMoved!: () => Promise<string[]>;
+	let aliceMoved!: () => Promise<string[]>;
+	let frames!: string[];
+	const { seats } = await openClaimForm(browser, async (s) => {
+		frames = watchFrames(s.bob.page);
+		bobMoved = await recordMotion(s.bob.page);
+		aliceMoved = await recordMotion(s.alice.page);
+	});
+	const { alice, bob } = seats;
+	let reply!: () => void;
+	const held = new Promise<void>((done) => (reply = done));
+	await bob.page.route('**/prologue/choose', async (route) => {
+		const response = await route.fetch();
+		await held;
+		await route.fulfill({ response });
+	});
+	await bob.page.getByRole('button', { name: /^Claim \(/ }).click();
+	// The socket has passed the turn on under the open sheet: the clock stays on bob, and nothing moves.
+	await turnAdvanced(bob.page, frames);
+	expect(await waitingOnNames(bob.page)).toContain('bob');
+	await animationsDone(bob.page);
+	expect(await bobMoved()).toEqual([]);
+	reply();
+	await expect.poll(bobMoved).toEqual(['copy-dim', 'name-lands']);
+	expect(await waitingOnNames(bob.page)).not.toContain('bob');
+	await expectHeading(alice.page, /^Waiting\s+on\s+carol\./);
+	await animationsDone(alice.page);
+	expect(await aliceMoved()).toEqual([]);
 
 	for (const s of Object.values(seats)) await s.ctx.close();
 });
