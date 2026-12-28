@@ -5,11 +5,10 @@ package handler
 // that waits for this player, the rolls they haven't seen, and marking one seen.
 //
 // Each is the caller's own and is sent to nobody else: no broadcast, no log post,
-// and seeing is not a move (move_routes.go). Until the sheet ships, nothing asks
-// either question, and the list of unseen rolls only grows.
+// and seeing is not a move (move_routes.go).
 //
-// Which rolls count is in db/queries/roll_seen.sql: plans' rolls, leaving out a
-// duel's final one, whose dice were already seen in the bouts.
+// Which rolls count is in db/queries/roll_seen.sql: plans' rolls, where a duel's
+// final one counts as already seen, its dice having been seen in the bouts.
 
 import (
 	"errors"
@@ -48,22 +47,32 @@ func GetWaitingRoll(s *db.Store) http.HandlerFunc {
 	}
 }
 
-// GetUnseenRolls handles GET /api/tables/{id}/seen/rolls:
-// {"unseen_roll_ids": [...]}, oldest first.
-func GetUnseenRolls(s *db.Store) http.HandlerFunc {
+// GetRollsSeen handles GET /api/tables/{id}/seen/rolls:
+// {"unseen_roll_ids": [...], "seen_roll_ids": [...]}, each oldest first. A roll
+// resolved after the answer is in neither, so the client keeps its result back
+// until it has asked again (frontend/src/lib/rollsSeen.svelte.ts).
+func GetRollsSeen(s *db.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		gameID, player, ok := parseGamePlayer(w, r, s.Q)
 		if !ok {
 			return
 		}
-		ids, err := s.Q.ListUnseenRollIDs(r.Context(), dbgen.ListUnseenRollIDsParams{
+		rows, err := s.Q.ListRollsSeen(r.Context(), dbgen.ListRollsSeenParams{
 			GameID: gameID, PlayerID: player.ID,
 		})
 		if err != nil {
-			respondReadFailed(r.Context(), w, "the unseen rolls", err)
+			respondReadFailed(r.Context(), w, "which rolls you have seen", err)
 			return
 		}
-		respond(w, http.StatusOK, map[string]any{"unseen_roll_ids": ids})
+		unseen, seen := []int64{}, []int64{}
+		for _, row := range rows {
+			if row.Seen {
+				seen = append(seen, row.ID)
+			} else {
+				unseen = append(unseen, row.ID)
+			}
+		}
+		respond(w, http.StatusOK, map[string]any{"unseen_roll_ids": unseen, "seen_roll_ids": seen})
 	}
 }
 

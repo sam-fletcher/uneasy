@@ -32,13 +32,23 @@ func (h *planLifecycle) waitingRoll(idx int) int64 {
 	return asInt64(h.t, asMap(h.t, body, "roll")["id"])
 }
 
-// unseenRolls is GET /seen/rolls for seat idx.
+// unseenRolls is the unseen half of GET /seen/rolls for seat idx, seenRolls the seen one.
 func (h *planLifecycle) unseenRolls(idx int) []int64 {
+	h.t.Helper()
+	return h.rollList(idx, "unseen_roll_ids")
+}
+
+func (h *planLifecycle) seenRolls(idx int) []int64 {
+	h.t.Helper()
+	return h.rollList(idx, "seen_roll_ids")
+}
+
+func (h *planLifecycle) rollList(idx int, key string) []int64 {
 	h.t.Helper()
 	code, body := h.get(idx, fmt.Sprintf("/api/tables/%d/seen/rolls", h.tg.Game.ID))
 	require.Equalf(h.t, http.StatusOK, code, "seen/rolls: %v", body)
-	raw, ok := body["unseen_roll_ids"].([]any)
-	require.Truef(h.t, ok, "unseen_roll_ids is a list, never null: %v", body)
+	raw, ok := body[key].([]any)
+	require.Truef(h.t, ok, "%s is a list, never null: %v", key, body)
 	ids := make([]int64, len(raw))
 	for i, v := range raw {
 		ids[i] = asInt64(h.t, v)
@@ -125,7 +135,7 @@ func TestRollSeen_AFestivityOffersOnlyTheNewestMissedRoll(t *testing.T) {
 	assert.Equal(t, []int64{first[0], open}, h.unseenRolls(away))
 }
 
-func TestRollSeen_ADuelsFinalRollAndAShakeUpRollAreInNeither(t *testing.T) {
+func TestRollSeen_ADuelsFinalRollCountsAsSeenAndAShakeUpRollIsInNeitherList(t *testing.T) {
 	h := newPlanLifecycle(t, 5)
 	prepIdx := h.focusPlayerIdx()
 	targIdx := (prepIdx + 1) % 5
@@ -141,6 +151,7 @@ func TestRollSeen_ADuelsFinalRollAndAShakeUpRollAreInNeither(t *testing.T) {
 	}))
 	assert.Zero(t, h.waitingRoll(targIdx))
 	assert.Empty(t, h.unseenRolls(targIdx))
+	assert.Equal(t, []int64{duelRoll.ID}, h.seenRolls(targIdx))
 
 	category := "esteem"
 	shakeUp, err := h.q.CreateShakeUpDiceRoll(context.Background(), dbgen.CreateShakeUpDiceRollParams{
@@ -153,6 +164,7 @@ func TestRollSeen_ADuelsFinalRollAndAShakeUpRollAreInNeither(t *testing.T) {
 	}))
 	assert.Zero(t, h.waitingRoll(targIdx))
 	assert.Empty(t, h.unseenRolls(targIdx))
+	assert.Equal(t, []int64{duelRoll.ID}, h.seenRolls(targIdx))
 
 	// Either may still be marked: the check is only that it has been rolled.
 	assert.Equal(t, http.StatusNoContent, h.markRoll(targIdx, duelRoll.ID))
@@ -190,6 +202,27 @@ func (h *planLifecycle) forceRollRow(rollID int64) {
 	require.NoError(h.t, h.q.ResolveDiceRoll(context.Background(), dbgen.ResolveDiceRollParams{
 		ID: rollID, Result: &result, Outcome: &outcome,
 	}))
+}
+
+// The chat takes a roll in neither list for one it hasn't heard of yet, so a
+// marked roll is named among the seen, for the player who marked it only, and an
+// open roll in neither.
+func TestRollSeen_AMarkedRollIsNamedAsSeen(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	plan, hostIdx := hfPrepareToSocializing(t, h)
+	guest, away := (hostIdx+1)%3, (hostIdx+2)%3
+	rollID := hfStartRoll(t, h, plan.ID, guest)
+	assert.Empty(t, h.seenRolls(away))
+	assert.Empty(t, h.unseenRolls(away))
+
+	h.forceRoll(rollID, "mar", 0)
+	assert.Empty(t, h.seenRolls(away))
+	assert.Equal(t, []int64{rollID}, h.unseenRolls(away))
+
+	require.Equal(t, http.StatusNoContent, h.markRoll(away, rollID))
+	assert.Equal(t, []int64{rollID}, h.seenRolls(away))
+	assert.Empty(t, h.unseenRolls(away))
+	assert.Equal(t, []int64{rollID}, h.unseenRolls(hostIdx))
 }
 
 func TestRollSeen_OnlyAPlayerAtTheTable(t *testing.T) {
