@@ -97,6 +97,13 @@ export function createRollSheet(deps: RollSheetDeps) {
 		chatHold = null;
 	}
 
+	/** The only writer of the front roll: as one goes, or another takes its place, the chat's hold for
+	 *  it ends. */
+	function setFront(next: RollSheetState | null) {
+		if (front && front.id !== next?.id) releaseChat(front.id);
+		front = next;
+	}
+
 	let releaseClocks: (() => void) | null = null;
 	let clockTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -150,7 +157,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 		}
 		if (front?.roll && !newer(roll, front.roll)) return;
 		const live = watched();
-		front = fresh(roll.id, null, { roll, dice, live });
+		setFront(fresh(roll.id, null, { roll, dice, live }));
 		if (live) holdClocks();
 		else freeClocks();
 	}
@@ -158,9 +165,8 @@ export function createRollSheet(deps: RollSheetDeps) {
 	/** The front sheet is done with: a newer roll that waited takes its place. */
 	function advance(done: number) {
 		freeClocks();
-		releaseChat(done);
 		const waits = queued && queued.roll.id !== done && !knownSeen(queued.roll.id) ? queued : null;
-		front = waits ? fresh(waits.roll.id, waits) : null;
+		setFront(waits ? fresh(waits.roll.id, waits) : null);
 		queued = null;
 		queuedRoll = null;
 	}
@@ -170,7 +176,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 		releaseChat();
 		queued = null;
 		queuedRoll = null;
-		if (front && !front.asked) front = null;
+		if (front && !front.asked) setFront(null);
 	}
 
 	function fail() {
@@ -178,7 +184,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 		releaseChat();
 		queued = null;
 		queuedRoll = null;
-		front = null;
+		setFront(null);
 		shownID = null;
 	}
 
@@ -205,8 +211,12 @@ export function createRollSheet(deps: RollSheetDeps) {
 		 */
 		linePosted(rollID: number, planID: number, postID: number) {
 			const type = deps.planType(planID);
-			if (chatHold || type === undefined || type === 'propose_duel' || knownSeen(rollID)) return;
+			if (type === undefined || type === 'propose_duel' || knownSeen(rollID)) return;
+			// One hold at a time, the falling roll's. One for any other roll waits on a result that never
+			// came, and gives way.
+			if (chatHold && (chatHold.rollID === rollID || chatHold.rollID === front?.id)) return;
 			if (!(front?.id === rollID ? front.live && !front.down : watched())) return;
+			releaseChat();
 			chatHold = { rollID, postID };
 			chatTimer = setTimeout(releaseChat, CLOCK_HOLD_MAX_MS);
 		},
@@ -231,7 +241,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 
 		/** The dice the page holds for roll `rollID`, assigned with it. */
 		dice(rollID: number, dice: DiceRollDie[]) {
-			if (front?.id === rollID && !front.dice && front.roll?.result != null) front = { ...front, dice };
+			if (front?.id === rollID && !front.dice && front.roll?.result != null) setFront({ ...front, dice });
 			if (queuedRoll?.id === rollID) {
 				queued = { roll: queuedRoll, dice };
 				queuedRoll = null;
@@ -251,19 +261,19 @@ export function createRollSheet(deps: RollSheetDeps) {
 				queuedRoll = null;
 				if (front && !kept()) {
 					freeClocks();
-					front = null;
+					setFront(null);
 				}
 				return;
 			}
 			if (front?.id === held.roll.id) {
-				front = { ...front, roll: front.roll ?? held.roll, dice: front.dice ?? held.dice };
+				setFront({ ...front, roll: front.roll ?? held.roll, dice: front.dice ?? held.dice });
 				queued = null;
 				queuedRoll = null;
 				return;
 			}
 			if (!kept()) {
 				// The server's newest stands, whatever was held and not shown.
-				front = null;
+				setFront(null);
 				queued = null;
 				queuedRoll = null;
 			}
@@ -277,15 +287,13 @@ export function createRollSheet(deps: RollSheetDeps) {
 		 */
 		open(rollID: number) {
 			if (front?.id === rollID) {
-				if (!kept()) {
-					deps.closeOtherSheets();
-					front = { ...front, asked: true };
-				}
+				if (!kept()) deps.closeOtherSheets();
+				// Asked for, so seeing it on another device no longer closes it here.
+				if (!front.asked) setFront({ ...front, asked: true });
 				return;
 			}
 			deps.closeOtherSheets();
 			let behind = queued;
-			if (front) releaseChat(front.id);
 			if (front?.roll && front.dice) {
 				if (front.down) {
 					deps.closed.add(front.id);
@@ -299,7 +307,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 			if (inHand) behind = null;
 			queued = behind;
 			queuedRoll = null;
-			front = fresh(rollID, inHand, { asked: true, down: knownSeen(rollID) });
+			setFront(fresh(rollID, inHand, { asked: true, down: knownSeen(rollID) }));
 
 			// "Newest only": what waits behind an asked roll is only ever one newer than it.
 			const prune = (roll: DiceRoll) => {
@@ -309,11 +317,11 @@ export function createRollSheet(deps: RollSheetDeps) {
 			deps.fetchRoll(rollID).then(
 				(got) => {
 					if (front?.id !== rollID) return;
-					front = { ...front, roll: got.roll, dice: got.dice };
+					setFront({ ...front, roll: got.roll, dice: got.dice });
 					prune(got.roll);
 				},
 				() => {
-					if (front?.id === rollID) front = { ...front, failed: true };
+					if (front?.id === rollID) setFront({ ...front, failed: true });
 				},
 			);
 		},
@@ -322,7 +330,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 		onScreen(rollID: number, on: boolean) {
 			if (on) {
 				shownID = rollID;
-				if (front?.id === rollID && !front.opened) front = { ...front, opened: true };
+				if (front?.id === rollID && !front.opened) setFront({ ...front, opened: true });
 			} else if (shownID === rollID) {
 				shownID = null;
 			}
@@ -332,7 +340,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 		down(rollID: number) {
 			if (front?.id !== rollID || front.down) return;
 			deps.seen.reveal(rollID);
-			front = { ...front, down: true };
+			setFront({ ...front, down: true });
 			freeClocks();
 			releaseChat(rollID);
 		},
@@ -354,7 +362,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 
 		/** The front roll's dice have begun to shake. */
 		started(rollID: number) {
-			if (front?.id === rollID && !front.started) front = { ...front, started: true };
+			if (front?.id === rollID && !front.started) setFront({ ...front, started: true });
 		},
 
 		/**
@@ -380,7 +388,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 			return { roll: front.roll, dice: front.dice };
 		},
 		restore(held: HeldRoll | null) {
-			if (held && !front && !knownSeen(held.roll.id)) front = fresh(held.roll.id, held);
+			if (held && !front && !knownSeen(held.roll.id)) setFront(fresh(held.roll.id, held));
 		},
 		destroy() {
 			freeClocks();

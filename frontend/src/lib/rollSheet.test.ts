@@ -296,6 +296,17 @@ describe('a roll seen on another device', () => {
 		expect(asked.sheet.state?.id).toBe(1);
 	});
 
+	it('stays if the player asked for it from its line while its button was up', () => {
+		const t = table();
+		t.at.watching = false;
+		t.land(1);
+		t.mount();
+		t.sheet.open(1);
+		t.states.set(1, 'seen');
+		t.sheet.forgetSeen();
+		expect(t.sheet.state).toMatchObject({ id: 1, asked: true });
+	});
+
 	it('takes the one queued behind an open sheet with it', () => {
 		const t = waiting();
 		t.sheet.started(1);
@@ -382,6 +393,35 @@ describe('the chat’s hold', () => {
 		expect(t.sheet.chatAfter).toBe(100);
 		t.sheet.down(1);
 		expect(t.sheet.chatAfter).toBeNull();
+	});
+});
+
+describe('the chat’s hold, when its roll gives way', () => {
+	const line = (t: ReturnType<typeof table>, id = 1) => t.sheet.linePosted(id, 9, id * 100);
+
+	it('ends when a roll not yet shown is dropped or replaced', () => {
+		const dropped = table();
+		line(dropped);
+		dropped.land(1);
+		dropped.sheet.waiting(null);
+		expect(dropped.sheet.chatAfter).toBeNull();
+
+		const replaced = table();
+		line(replaced);
+		replaced.land(1);
+		replaced.land(2);
+		expect(replaced.sheet.state).toMatchObject({ id: 2 });
+		expect(replaced.sheet.chatAfter).toBeNull();
+	});
+
+	it('passes to the next roll’s line when its own result never came', () => {
+		const t = table();
+		line(t, 1);
+		line(t, 2);
+		expect(t.sheet.chatAfter).toBe(200);
+		// The first one's twenty seconds don't end the second's hold early.
+		vi.advanceTimersByTime(CLOCK_HOLD_MAX_MS - 1);
+		expect(t.sheet.chatAfter).toBe(200);
 	});
 });
 
