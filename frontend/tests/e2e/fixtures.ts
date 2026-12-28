@@ -85,8 +85,10 @@ export function expectBoundaryError(where: string, message: string): void {
 }
 
 /**
- * Presses Escape on the roll's sheet for as long as one is in the way: once ends the fall, once more
- * closes it. A sheet that has just risen holds taps off, so it is asked until it goes.
+ * Presses Escape for as long as a roll's sheet is in the way: mid-fall the first press only ends the
+ * fall, and a roll that waited behind the sheet takes its place and needs presses of its own. So it
+ * closes a sheet that opens again as readily as a new roll's; that one doesn't is roll_sheet.spec.ts's
+ * to hold.
  */
 async function passRollSheet(page: Page): Promise<void> {
 	const sheet = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: /\broll · / }) });
@@ -145,7 +147,8 @@ export const test = base.extend<{
 }>({
 	// A spec whose subject is what comes after a roll turns this on (`test.use({ passRollSheets: true })`):
 	// every page then closes the roll's sheet as soon as it is in the way. What such a spec can't catch
-	// is a sheet where none belongs, which roll_sheet.spec.ts and every other spec still would.
+	// is a sheet where none belongs, or one that opens again, which roll_sheet.spec.ts and every other
+	// spec still would.
 	passRollSheets: [false, { option: true }],
 	boundaryGuard: [
 		async ({ browser, passRollSheets }, use, testInfo) => {
