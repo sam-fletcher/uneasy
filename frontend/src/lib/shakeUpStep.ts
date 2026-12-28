@@ -31,3 +31,12 @@ export interface OfStep<T> {
 export function onStep<T>(held: OfStep<T> | null, step: string): T | null {
 	return held?.step === step ? held.value : null;
 }
+
+/** Which body the open step draws, as ShakeUpView's `{#if}` chain does: the card settles the next one in
+ *  when this changes right after the viewer's own move (shared/StepCell.svelte). '' is none. */
+export function shakeUpBody(step: number | null, spendOpen: boolean, reacting: boolean, screenTurn: boolean) {
+	if (step === 1) return 'roll';
+	if (step !== 2) return '';
+	if (spendOpen) return reacting ? 'react' : 'pay';
+	return screenTurn ? 'announce' : 'wait';
+}

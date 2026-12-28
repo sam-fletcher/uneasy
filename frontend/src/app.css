@@ -299,8 +299,8 @@
    faded, and an element inside an own part never is.
 
    OWN is `[data-watching='off']` (a block the viewer can act in) or `[data-own]` (the
-   who-line: the viewer's own reading of whom the game waits on). The selector below is
-   the only place that says so.
+   who-line: the viewer's own reading of whom the game waits on). The selectors below say
+   so: the fade's own, and the same one again for its way in after the viewer's move.
 
    Nothing `position: fixed` may open inside a copy: a filter makes the faded box the
    containing block for fixed descendants (a test holds this).
@@ -316,6 +316,32 @@
 	> :not(:has(:is([data-watching='off'], [data-own])), [data-watching='off'], [data-own], [data-watching='off'] *) {
 	filter: grayscale(var(--watching-grayscale));
 	opacity: var(--watching-opacity);
+}
+
+/* A live step that has just become a copy, right after the viewer's own move, dims where it is
+   (lib/motion/copyDim.ts sets `data-dimming` for that long). The selector is the one above
+   with `[data-dimming]` added. */
+:is(
+		[data-watching='true'][data-dimming],
+		[data-watching='true'][data-dimming] :has(:is([data-watching='off'], [data-own]))
+	)
+	> :not(:has(:is([data-watching='off'], [data-own])), [data-watching='off'], [data-own], [data-watching='off'] *) {
+	animation: copy-dim 300ms ease-in-out;
+}
+@keyframes copy-dim {
+	from {
+		filter: grayscale(0);
+		opacity: 1;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	:is(
+			[data-watching='true'][data-dimming],
+			[data-watching='true'][data-dimming] :has(:is([data-watching='off'], [data-own]))
+		)
+		> :not(:has(:is([data-watching='off'], [data-own])), [data-watching='off'], [data-own], [data-watching='off'] *) {
+		animation: copy-dim 120ms linear;
+	}
 }
 
 /* ──────────────────────────────────────────────────────────────────────────

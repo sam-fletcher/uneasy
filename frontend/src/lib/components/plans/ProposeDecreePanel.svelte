@@ -52,7 +52,7 @@
 	import Amend from './decree/Amend.svelte';
 	import Addendum from './decree/Addendum.svelte';
 	import Enact from './decree/Enact.svelte';
-	import { decreeScene, decreeStep } from './decree/shared';
+	import { decreeBody, decreeScene, decreeStep } from './decree/shared';
 	import { noError, shownError, type StepError } from '#lib/plans/stepError.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
@@ -80,7 +80,8 @@
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
 {:else if plan && scene}
-	<ResolvingCard {plan} {players} error={resError}>
+	{@const body = decreeBody(scene, rollOutcome)}
+	<ResolvingCard {plan} {players} error={resError} step={body}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 
 		<!-- Before the dice land (the council meeting, and the roll itself): how hard the
@@ -95,9 +96,9 @@
 		<CouncilRoster {ctx} {scene} />
 
 		<!-- Council phase: finalize text → debate → join/decline → call-roll ── -->
-		{#if !scene.councilClosed}
+		{#if body === 'open' || body === 'debate'}
 			<!-- Step 1: the preparer finalizes the decree and opens the debate. -->
-			{#if !scene.debateStarted}
+			{#if body === 'open'}
 				<OpenDebate {ctx} {plan} {scene} {reportFor} />
 			{:else}
 				<!-- Debate open: the proposed law under discussion, centred: it is what the step is
@@ -136,7 +137,7 @@
 		     moment after is too short to say anything about. -->
 
 			<!-- Decree passed: (mar) amendments → addendum (enacts) → complete ──── -->
-		{:else if scene.outcomeApplied}
+		{:else if body !== ''}
 			<div class="complete-section">
 				<!-- The roll's result is a finished line above ("Rolled MAKE"), and the heading
 				     names the step, so neither is said again here. The law is the text the step
@@ -151,18 +152,18 @@
 				</QuotedText>
 
 				<!-- Mar amendment chain (sequential, lowest power first). -->
-				{#if rollOutcome === 'mar' && !scene.amendmentsDone}
+				{#if body === 'amend'}
 					<Amend {ctx} {plan} {scene} {reportFor} />
 				{/if}
 
 				<!-- Signatory's addendum (after amendments; required step, comes
 				     immediately before the preparer enacts). -->
-				{#if scene.amendmentsDone && !scene.addendumPlaced && scene.amAddendumActor}
+				{#if body === 'addendum' && scene.amAddendumActor}
 					<Addendum {ctx} {plan} {scene} {reportFor} />
 				{/if}
 
 				<!-- Enactment (preparer; terminal). -->
-				{#if scene.awaitingEnact && scene.amChoiceActor}
+				{#if body === 'enact' && scene.amChoiceActor}
 					<Enact {ctx} {plan} {scene} {reportFor} />
 				{/if}
 			</div>

@@ -146,6 +146,8 @@
 	import { tableLayout } from '#lib/tableLayout.svelte.js';
 	import { provideSheetHost } from '#lib/sheetHost.js';
 	import { createTableMotion, provideTableMotion } from '#lib/motion/tableMotion.js';
+	import { ownMove } from '#lib/motion/ownMove.js';
+	import { copyDim } from '#lib/motion/copyDim.js';
 	import { provideLandRead, provideReadAhead } from '#lib/handOffContext.js';
 	import { createHandOff, HAND_OFF_MAX_MS, within } from '#lib/handOff.js';
 	import type { OfStep } from '#lib/shakeUpStep.js';
@@ -1360,6 +1362,8 @@
 	// load, a reconnect, the closing's resync after a refused action) arrives still; a `live`
 	// one (a phase change the player is watching) doesn't (#lib/motion/watchGate).
 	async function loadGameState(why: LoadReason = 'catch-up'): Promise<LoadOutcome> {
+		// A phase change after this tab's own move: the move lasts until it is read, however long.
+		if (why === 'live') ownMove.liveRead(motion.gate.holding);
 		const landed = motion.gate.load(why);
 		// Anything still held is older than what this read brings, so it goes first: applied after,
 		// it would put the older state back. (What waits for a read ahead is dropped instead: this read
@@ -1973,6 +1977,7 @@
 				use:copyPresence={(now) => {
 					copy = now;
 				}}
+				use:copyDim={() => ownMove.active() && motion.gate.watching()}
 			>
 				<!-- The first line of the play area: for a viewer looking at a copy on a device that won't get
 				     a push, one row to fix it. Outside every copy, so it is never faded (WatcherPingRow). -->

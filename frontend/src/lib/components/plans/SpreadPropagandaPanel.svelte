@@ -23,7 +23,7 @@
 	import PreRoll from './propaganda/PreRoll.svelte';
 	import PickOptions from './propaganda/PickOptions.svelte';
 	import AfterChoices from './propaganda/AfterChoices.svelte';
-	import { BUFFET_TABS, propagandaScene, propagandaStep } from './propaganda/shared';
+	import { BUFFET_TABS, propagandaBody, propagandaScene, propagandaStep } from './propaganda/shared';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
@@ -43,7 +43,8 @@
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
 {:else if plan && scene}
-	<ResolvingCard {plan} {players} error={line.text} showNotes={false}>
+	{@const body = propagandaBody(scene, rollOutcome)}
+	<ResolvingCard {plan} {players} error={line.text} showNotes={false} step={body}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 		<!-- How hard the roll is, for everyone, until the dice land. -->
 		{#if diceNotYetLanded(plan, ctx)}
@@ -64,14 +65,14 @@
 			</QuotedText>
 		{/if}
 
-		{#if !scene.preRollDone}
+		{#if body === 'cast'}
 			<PreRoll {ctx} {plan} {scene} bind:error={line.text} />
 
 			<!-- While the dice are out the roll is the open step and carries its own
 		     heading, so there is nothing to say until it lands. -->
-		{:else if rollOutcome === 'mar' && !scene.choicesDone}
+		{:else if body === 'pick'}
 			<PickOptions {ctx} {plan} {scene} bind:error={line.text} />
-		{:else if scene.choicesDone}
+		{:else if body === 'after'}
 			<AfterChoices {ctx} {plan} {scene} bind:error={line.text} />
 		{/if}
 	</ResolvingCard>

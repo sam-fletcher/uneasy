@@ -24,7 +24,7 @@
 	import RollStakes from './courtiers/RollStakes.svelte';
 	import PickChoice from './courtiers/PickChoice.svelte';
 	import AfterChoices from './courtiers/AfterChoices.svelte';
-	import { EC_BUFFET_TABS, courtiersScene, courtiersStep } from './courtiers/shared';
+	import { EC_BUFFET_TABS, courtiersBody, courtiersScene, courtiersStep } from './courtiers/shared';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
@@ -46,7 +46,8 @@
 	<PrepForm {ctx} />
 {:else if plan && scene}
 	<!-- The trade's subject is fixed at preparation, so the preparation line says it. -->
-	<ResolvingCard {plan} {players} error={line.text}>
+	{@const body = courtiersBody(scene, rollActive, rollOutcome)}
+	<ResolvingCard {plan} {players} error={line.text} step={body}>
 		{#snippet against()}for <PlayerName {players} id={plan.target_player_id} />'s <AssetName
 				{assets}
 				id={plan.target_asset_id}
@@ -60,13 +61,13 @@
 			<PlanDifficulty {plan} {ctx} />
 			<Buffet tabs={EC_BUFFET_TABS} />
 		{/if}
-		{#if scene.ftAccepted == null && !rollActive}
+		{#if body === 'offer' || body === 'answer'}
 			<FairTrade {ctx} {plan} {scene} bind:error={line.text} />
-		{:else if rollActive && !scene.choicesDone}
+		{:else if body === 'stakes'}
 			<RollStakes {ctx} {plan} {scene} />
-		{:else if rollOutcome != null && !scene.choicesDone}
+		{:else if body === 'pick' && rollOutcome != null}
 			<PickChoice {ctx} {plan} {scene} outcome={rollOutcome} bind:error={line.text} />
-		{:else if scene.choicesDone || (rollOutcome == null && scene.ftAccepted === true)}
+		{:else if body !== ''}
 			<AfterChoices {ctx} {plan} {scene} bind:error={line.text} />
 		{/if}
 	</ResolvingCard>

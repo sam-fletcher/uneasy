@@ -30,7 +30,7 @@
 	import NamePeers from './introductions/NamePeers.svelte';
 	import Arrival from './introductions/Arrival.svelte';
 	import MarFates from './introductions/MarFates.svelte';
-	import { MI_BUFFET_TABS, introductionsScene } from './introductions/shared';
+	import { MI_BUFFET_TABS, introductionsBody, introductionsScene } from './introductions/shared';
 	import { noError, shownError, writeError } from '#lib/plans/stepError.js';
 
 	let { ctx, plan = null, mode }: PlanPanelProps = $props();
@@ -52,7 +52,8 @@
 {:else if plan}
 	{@const scene = introductionsScene(ctx, plan)}
 
-	<ResolvingCard {plan} {players} error={shownError(errorLine, scene.openStep)}>
+	{@const body = introductionsBody(scene, rollOutcome)}
+	<ResolvingCard {plan} {players} error={shownError(errorLine, scene.openStep)} step={body}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 		{#if diceNotYetLanded(plan, ctx) && !scene.choicesDone}
 			<!-- Before the dice land: how hard the roll is, and what it can bring. -->
@@ -61,31 +62,27 @@
 			{/if}
 			<Buffet tabs={MI_BUFFET_TABS} />
 		{/if}
-		{#if scene.needsPeerNaming && scene.isPreparer}
+		{#if body === 'name'}
 			<NamePeers {ctx} {plan} {scene} />
 
 			<!-- While the dice are out the roll is the open step and carries its own
 		     heading, so there is nothing to say until it lands. -->
-		{:else if rollOutcome === 'make'}
+		{:else if body.startsWith('arrival:')}
 			<!-- The make has one option, so the server applies it when the dice land and
 			     the arrival forms start immediately; the last arrival ends the plan. -->
-			{#if scene.choicesDone && scene.arrivingDraft && scene.isActor}
-				<Arrival
-					{ctx}
-					{plan}
-					{scene}
-					bind:error={() => shownError(errorLine, scene.openStep), (text) => write(scene.openStep, text)}
-				/>
-			{/if}
-		{:else if rollOutcome === 'mar'}
-			{#if scene.marPending}
-				<MarFates
-					{ctx}
-					{plan}
-					{scene}
-					bind:error={() => shownError(errorLine, scene.openStep), (text) => write(scene.openStep, text)}
-				/>
-			{/if}
+			<Arrival
+				{ctx}
+				{plan}
+				{scene}
+				bind:error={() => shownError(errorLine, scene.openStep), (text) => write(scene.openStep, text)}
+			/>
+		{:else if body.startsWith('fates:')}
+			<MarFates
+				{ctx}
+				{plan}
+				{scene}
+				bind:error={() => shownError(errorLine, scene.openStep), (text) => write(scene.openStep, text)}
+			/>
 		{/if}
 	</ResolvingCard>
 {/if}

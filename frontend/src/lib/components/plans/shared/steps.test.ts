@@ -357,7 +357,7 @@ describe('ResolvingCard', () => {
 		);
 		// The body, and only the body, is inside .step-groups: the finished lines, the
 		// roll and the heading keep the frame's own gap.
-		const open = html.indexOf('class="step-groups"');
+		const open = html.search(/class="step-live step-groups\b/);
 		expect(open, 'a .step-groups column').toBeGreaterThan(-1);
 		expect(html.indexOf('THE BODY')).toBeGreaterThan(open);
 		for (const framePart of ['alice prepared', 'THE ROLL', 'The next step']) {

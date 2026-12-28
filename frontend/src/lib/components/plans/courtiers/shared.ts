@@ -178,3 +178,22 @@ export function courtiersStep(
 	if (scene.messyRequired && !scene.messyDone) return 'messy';
 	return scene.ripostePending ? 'riposte' : 'done';
 }
+
+/** Which body the panel draws under its card, read by its `{#if}` chain: the card settles the next one
+ *  in when this changes right after the viewer's own move (shared/StepCell.svelte). '' is none of its
+ *  own, as while the dice are out. A finished pick leaves it as it was. */
+export function courtiersBody(
+	scene: Pick<
+		CourtiersScene,
+		'ftAccepted' | 'ftAssetID' | 'choicesDone' | 'messyRequired' | 'messyDone' | 'ripostePending'
+	>,
+	rollActive: boolean,
+	rollOutcome: 'make' | 'mar' | null,
+) {
+	if (scene.ftAccepted == null && !rollActive) return scene.ftAssetID == null ? 'offer' : 'answer';
+	if (rollActive && !scene.choicesDone) return 'stakes';
+	if (rollOutcome != null && !scene.choicesDone) return 'pick';
+	if (!scene.choicesDone && !(rollOutcome == null && scene.ftAccepted === true)) return '';
+	if (scene.messyRequired && !scene.messyDone) return 'messy';
+	return scene.ripostePending ? 'riposte' : 'resolving';
+}

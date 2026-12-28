@@ -139,3 +139,22 @@ export function introductionsScene(ctx: PlanContext, plan: Plan) {
 }
 
 export type IntroductionsScene = ReturnType<typeof introductionsScene>;
+
+/** Which body the panel draws under its card, read by its `{#if}` chain: the card settles the next one
+ *  in when this changes right after the viewer's own move (shared/StepCell.svelte). '' is none of its
+ *  own, as while the dice are out. A finished pick leaves it as it was. */
+export function introductionsBody(
+	scene: Pick<
+		IntroductionsScene,
+		'needsPeerNaming' | 'isPreparer' | 'isActor' | 'choicesDone' | 'arrivingDraft' | 'marPending' | 'unresolvedDrafts'
+	>,
+	rollOutcome: 'make' | 'mar' | null,
+) {
+	if (scene.needsPeerNaming && scene.isPreparer) return 'name';
+	// Each newcomer has a form of their own, which takes the last one's place; the marginalia a
+	// player owes are all drawn at once, so writing one of them is a line ticked off.
+	if (rollOutcome === 'make' && scene.choicesDone && scene.arrivingDraft && scene.isActor)
+		return `arrival:${scene.arrivingDraft.id}`;
+	if (rollOutcome === 'mar' && scene.marPending) return `fates:${scene.unresolvedDrafts[0]?.id ?? 'written'}`;
+	return '';
+}

@@ -140,3 +140,11 @@ export function chronicleScene(ctx: PlanContext, plan: Plan) {
 }
 
 export type ChronicleScene = ReturnType<typeof chronicleScene>;
+
+/** Which body the panel draws under its card, read by its `{#if}` chain: the card settles the next one
+ *  in when this changes right after the viewer's own move (shared/StepCell.svelte). '' is none of its
+ *  own, as while the dice are out. A finished pick leaves it as it was. */
+export function chronicleBody(scene: Pick<ChronicleScene, 'invokePhaseClosed'>, rollOutcome: 'make' | 'mar' | null) {
+	if (!scene.invokePhaseClosed) return 'cast';
+	return rollOutcome ?? '';
+}

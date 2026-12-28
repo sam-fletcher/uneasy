@@ -160,3 +160,20 @@ export function decreeStep(planID: number, scene: DecreeScene, viewerID: number 
 	if (!scene.addendumPlaced) return at('addendum');
 	return at(scene.lawEnacted ? 'done' : 'enact');
 }
+
+/** Which body the panel draws under its card, read by its `{#if}` chain: the card settles the next one
+ *  in when this changes right after the viewer's own move (shared/StepCell.svelte). '' is none of its
+ *  own, as while the dice are out. A finished pick leaves it as it was. */
+export function decreeBody(
+	scene: Pick<
+		DecreeScene,
+		'councilClosed' | 'debateStarted' | 'outcomeApplied' | 'amendmentsDone' | 'addendumPlaced' | 'awaitingEnact'
+	>,
+	rollOutcome: 'make' | 'mar' | null,
+) {
+	if (!scene.councilClosed) return scene.debateStarted ? 'debate' : 'open';
+	if (!scene.outcomeApplied) return '';
+	if (rollOutcome === 'mar' && !scene.amendmentsDone) return 'amend';
+	if (scene.amendmentsDone && !scene.addendumPlaced) return 'addendum';
+	return scene.awaitingEnact ? 'enact' : 'law';
+}

@@ -34,6 +34,7 @@
 	import StepHeading from '#lib/components/shared/StepHeading.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 	import { copyGuard } from '#lib/copyGuard.js';
+	import StepCell from '#lib/components/shared/StepCell.svelte';
 
 	interface Props {
 		plan: Plan;
@@ -51,9 +52,13 @@
 		    plan has settled whose outcome the later steps carry (Propose Duel's pairing).
 		    Pass one <FinishedStep> per line. */
 		finished?: Snippet;
+		/** Which body `children` is drawing, for the next one to settle into its place: the panel's
+		    `…Body` (its shared.ts), read by the same `{#if}` chain that draws it. Left out for a panel
+		    with one body. */
+		step?: string;
 		children: Snippet;
 	}
-	let { plan, players, error = '', showNotes = true, against, finished, children }: Props = $props();
+	let { plan, players, error = '', showNotes = true, against, finished, step = '', children }: Props = $props();
 
 	const frame = useStepFrame();
 	const f = $derived(frame?.() ?? null);
@@ -125,6 +130,8 @@
 	     waiting player's screen and is drawn faded: ONE switch here for every plan, from
 	     the same waitees as the who-line (stepHeading.watching). The finished lines
 	     above stay outside it. -->
+	<!-- Two boxes under the one switch: the body settles in on its own (StepCell), under a heading
+	     that turns over on its own. -->
 	<div data-watching={watching} use:copyGuard={watching}>
 		{#if f && !f.rollOpen}
 			<StepHeading heading={f.heading} />
@@ -133,18 +140,19 @@
 		{#if error}
 			<ErrorText message={error} variant="panel" />
 		{/if}
+	</div>
 
-		<!-- The panel's own body: a column of groups, with the group gap between them. -->
+	<!-- The panel's own body: a column of groups, with the group gap between them. An open roll is
+	     the step, so no body takes another's place while it is out. -->
+	<StepCell {watching} step={f?.rollOpen ? '' : step} class="step-groups">
 		<!-- Keyed on whose copy it is (null for a live step): a viewer who becomes a waitee mid-step, or
 		     whose copy moves on to the next waitee, gets the step fresh. A copy's components hold the
 		     first waitee's seeds (an amend box seeded with the law as it stood at their turn), and
 		     keeping them across the flip would show a stale box. -->
-		<div class="step-groups">
-			{#key watching ? (f?.heading?.copyOf ?? null) : null}
-				{@render children()}
-			{/key}
-		</div>
-	</div>
+		{#key watching ? (f?.heading?.copyOf ?? null) : null}
+			{@render children()}
+		{/key}
+	</StepCell>
 </div>
 
 <style>
