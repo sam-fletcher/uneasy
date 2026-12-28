@@ -168,3 +168,14 @@ describe('repeatStepPx', () => {
 		expect([0, 1, 2, 3, 4, 6].map(repeatStepPx)).toEqual([5, 5, 5, 4, 3, 2]);
 	});
 });
+
+describe('the answer', () => {
+	it('is the server’s, whatever the dice would count to here', () => {
+		const rolled = dice([1, 2, 3]);
+		const f = rollFall(rolled, 3, { result: 2, outcome: 'mar' });
+		expect(f).toMatchObject({ make: false, faces: 2 });
+		// Nothing lights early for an answer that isn't a make.
+		expect(f.litAt).toBe(f.verdictAt);
+		expect(rollFall(dice([1, 1]), 2, { result: 2, outcome: 'make' })).toMatchObject({ make: true, faces: 2 });
+	});
+});

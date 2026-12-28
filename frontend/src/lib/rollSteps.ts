@@ -72,7 +72,7 @@ export interface Stop {
 export interface RollFall {
 	/** Every die, in the order they stop: those against the roll, then those for it. */
 	stops: Stop[];
-	/** The different faces that count. */
+	/** The different faces that count, and whether the roll made: the server's answer. */
 	faces: number;
 	make: boolean;
 	/** The index in `stops` of the die that makes the outcome certain. */
@@ -105,13 +105,19 @@ function takers(forDice: DiceRollDie[], against: DiceRollDie[]): Map<number, num
 }
 
 /**
- * The fall of `dice` against `difficulty`.
+ * The fall of `dice` against `difficulty`, ending at `answer`: the roll's own `result` and `outcome`.
+ * The order and the moment of certainty are worked out here, the answer never is where the server
+ * has given one.
  *
  * The outcome is certain once the faces up reach the difficulty, or once even a new face from every
  * die still to stop couldn't reach it (a die has only six). From then on nothing is in doubt, so the
  * rest land quickly; they still count, since the result sets how many options a player gets.
  */
-export function rollFall(dice: DiceRollDie[], difficulty: number): RollFall {
+export function rollFall(
+	dice: DiceRollDie[],
+	difficulty: number,
+	answer: { result?: number | null; outcome?: string | null } = {},
+): RollFall {
 	const { forDice, against } = splitDice(dice);
 	const stops: Stop[] = [];
 	let t = FIRST_STOP_MS;
@@ -160,13 +166,15 @@ export function rollFall(dice: DiceRollDie[], difficulty: number): RollFall {
 		else t += gap + (lands.kind === 'struck' ? STRUCK_EXTRA_MS : 0);
 	});
 
-	const make = faces.length >= difficulty;
+	const counted = faces.length >= difficulty;
+	const make = answer.outcome == null ? counted : answer.outcome === 'make';
 	const last = stops[stops.length - 1];
 	const landed = last ? last.at + (last.lands.kind === 'struck' ? WORD_AFTER_STRUCK_MS : WORD_AFTER_UP_MS) : 0;
-	const litAt = make ? litWhenCertain : landed;
+	const litAt = make && counted ? litWhenCertain : landed;
 	const verdictAt = Math.max(landed, litAt);
 
-	return { stops, faces: faces.length, make, certainAt, litAt, verdictAt, buttonAt: verdictAt + BUTTON_AFTER_MS };
+	const found = answer.result ?? faces.length;
+	return { stops, faces: found, make, certainAt, litAt, verdictAt, buttonAt: verdictAt + BUTTON_AFTER_MS };
 }
 
 /** How far each repeat sits out from the one in front of it, in px: 5, or less in a tall stack, since a

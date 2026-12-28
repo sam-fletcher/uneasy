@@ -55,7 +55,7 @@
 	const roll = $derived(held.roll);
 	const plan = $derived(plans.find((p) => p.id === roll?.plan_id));
 	const difficulty = $derived(roll ? rollDifficulty(roll) : 0);
-	const fall = $derived(held.dice && roll ? rollFall(held.dice, difficulty) : null);
+	const fall = $derived(held.dice && roll ? rollFall(held.dice, difficulty, roll) : null);
 	const words = $derived(plan ? rollWords(plan, plans) : null);
 	const outcomes = $derived(plan ? rollOutcomes(plan, plans, players, assets) : null);
 	// Read once: this card is one roll's, and as it goes `held` is already the next one, or none.
@@ -179,7 +179,7 @@
 
 	// ── After ─────────────────────────────────────────────────────────────
 	const answered = $derived(fall != null && now >= fall.verdictAt);
-	const outcome = $derived(roll?.outcome ?? (fall?.make ? 'make' : 'mar'));
+	const outcome = $derived(fall?.make ? 'make' : 'mar');
 	const next = $derived(
 		plan && roll && held.dice ? nextSentence({ plan, plans, roll, dice: held.dice, assets, rankings, viewerID }) : null,
 	);
