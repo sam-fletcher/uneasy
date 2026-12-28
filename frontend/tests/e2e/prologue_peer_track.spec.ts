@@ -1,7 +1,7 @@
 import { test, expect, type Browser, type Page } from './fixtures';
 import { cleanupGameAfterEach, openPane, visitTable } from './helpers';
 import { E2E } from './baseUrl';
-import { claimTile } from './helpers/prologue_claim';
+import { claimTile, openClaims } from './helpers/prologue_claim';
 import { shot } from './helpers/fadeAudit';
 import { POINTS_VALUES as V } from '../../src/lib/prologue/pointsValues';
 
@@ -108,6 +108,7 @@ test('a peer’s track: the sheet asks, the claimer sees it, everyone else learn
 	expect(bobsView!.peer_track, 'but not its track, while the round is open').toBeNull();
 	await openPane(page, 'Chat');
 	const feed = page.locator('.feed');
+	await openClaims(feed);
 	await expect(feed).toContainText('Brother Aldric');
 	await expect(feed).not.toContainText(/serves\s+.*\s+in\s+Esteem/);
 	await shot(page, 'log-after-peer-claim');
@@ -195,12 +196,13 @@ test('a take of a peer, a two-heart tile, and a slot with no asset (ALL)', async
 	await claimTile(ctxs[2].request, gameID, ids[2], 'hailing_from', 'Upon the Cliffs', 'carol1');
 	await openPane(page, 'Chat');
 	const feed = page.locator('.feed');
+	await openClaims(feed);
 	// The no-asset slot scores the held value on every track, and the claim's own lines name no track.
-	await expect(feed).toContainText(`gained no other asset, and ${V.noAssetSlot.held} on every track`);
+	await expect(feed).toContainText(`No other asset, ${V.noAssetSlot.held} on every track`);
 	await expect(feed.locator('[data-code="prologue.round_started"]')).toHaveText(['Round 2', 'Round 3']);
 	await expect(feed).toContainText(/Lady\s+Joan\s+serves\s+.*bob.*\s+in\s+Knowledge/);
 	await expect(feed).not.toContainText('gained ANY');
-	await feed.getByText('gained no other asset').last().scrollIntoViewIfNeeded();
+	await feed.getByText('No other asset').last().scrollIntoViewIfNeeded();
 	await shot(page, 'log-no-asset');
 	for (const c of ctxs) await c.close();
 });

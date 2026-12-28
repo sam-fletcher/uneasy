@@ -19,13 +19,14 @@
 	without reading it. An unknown family renders nothing rather than a bullet:
 	every family is supposed to have a mark, so a blank is the louder bug.
 
-	Four members — `chat`, `clock`, `war` and `written` — are not system-post families and
+	Five members — `chat`, `clock`, `war`, `written` and `place` — are not system-post families and
 	are never reached via familyOf() (war's lines are routed to `war` by code, in
 	markForCode); they are requested by name. They sit here anyway so that "where
 	the house marks are drawn" stays one answer. `written` is the pencil the
 	`marginalia` family used to be: it marks a player's own written words that are
 	not a note on an asset (a preparer's quoted line on a resolving plan), so the
-	note mark can be the folded sheet.
+	note mark can be the folded sheet. `place` is the map pin before a Hailing From tile's
+name on a Prologue claim's row in the chat.
 -->
 <script lang="ts">
 	let { family }: { family: string | null } = $props();
@@ -76,7 +77,8 @@
 		{:else if family === 'seize'}
 			<!-- crossed swords — the hostile mark for an asset's taking, destruction or
 			     leveraging. The asset family's routine lines wear the asset's own type
-			     icon (AssetTypeIcon), not a mark of this set. -->
+			     icon (AssetTypeIcon), not a mark of this set, and so does a take inside a
+			     Prologue claim. -->
 			<path d="M4 4l11.5 11.5" />
 			<path d="M20 4L8.5 15.5" />
 			<path d="M5.5 17.5l3-3 1.5 1.5-3 3z" />
@@ -159,6 +161,12 @@
 			     mark may be a clock, since this one means "waiting". -->
 			<circle cx="12" cy="12" r="9" />
 			<path d="M12 7.5V12l3 2" />
+		{:else if family === 'place'}
+			<!-- map pin, a teardrop with a small circle: "where you hail from", before a Hailing From
+			     tile's name on a Prologue claim's row (owner, 2026-12-27, `PC4-10`; a holding's icon is
+			     an asset, not a place, a signpost muddled at 16px). Requested by name. -->
+			<path d="M12 21.5c4.4-5.2 7-8.7 7-12a7 7 0 1 0-14 0c0 3.3 2.6 6.8 7 12z" />
+			<circle cx="12" cy="9.5" r="2.4" />
 		{:else if family === 'war'}
 			<!-- barbute: an open-faced helmet with a T-shaped opening, WAR's mark.
 			     A rounded crown over an open bottom looks like no other mark in

@@ -36,6 +36,17 @@ export type Seat = { name: string; id: number; ctx: BrowserContext; page: Page; 
 /** A tile to claim: the sheet it is on, and its name. */
 export type Pick = [sheet: string, name: string];
 
+/**
+ * Opens every claim in the chat: a Prologue claim is one row there, shut until tapped, and its lines are
+ * drawn only while it is open (decisions/the-prologues-chat.md). It waits for a row first, so a check
+ * that something is not in the lines can't pass on a feed that hasn't drawn them.
+ */
+export async function openClaims(feed: Locator): Promise<void> {
+	await expect(feed.locator('.claim-row').first()).toBeVisible();
+	const shut = feed.locator('.claim-row[aria-expanded="false"]');
+	while ((await shut.count()) > 0) await shut.first().click();
+}
+
 /** What a claimant's picker would show for each card of a tile: make, take or ANY. */
 export async function expectedOutcomes(
 	req: APIRequestContext,
