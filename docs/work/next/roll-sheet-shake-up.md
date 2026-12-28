@@ -1,7 +1,6 @@
 ---
 title: "The Shake-Up's rolls fall in the roll's sheet"
 order: 343
-after: next/roll-sheet.md
 ---
 
 Ruled in [The roll's sheet](../../decisions/screen-anatomy/the-rolls-sheet.md), "How the dice fall", last points

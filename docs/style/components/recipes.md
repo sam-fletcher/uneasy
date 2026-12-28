@@ -169,7 +169,9 @@ more; `/dev/styleguide` shows every state.
   opens over another sheet from a small "?" mark inside it (`HelpMark`), so a
   sheet is never more than two deep. Help sits on the top layer (`above`), over
   the same column as the sheet under it; one Escape or one Back closes only
-  Help, and what lies under it stays as it was.
+  Help, and what lies under it stays as it was. The roll's sheet is the one `tall`
+  sheet: its full height from the start, with a fixed `foot` for its button and
+  answer, and its own backdrop and Escape, which skip the dice before they close.
 - **Help marks** (`HelpMark.svelte`). A small "?" beside an idea that opens Help
   at the tab that explains it: the house `HelpGlyph` at 16px in deep gold, with
   an `aria-label` naming the topic ("Help: assets"). Its tap box fills the space
