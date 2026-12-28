@@ -16,6 +16,8 @@
   arrow mark because it opens somewhere else): the preparer's shape, the name,
   at most one status word, the arrow. Tapping it opens Chat at that point (on a
   phone the page switches to the Chat tab; in columns it scrolls the chat column).
+  While a tap's jump waits on the server (lib/recordJump), what was tapped says "…":
+  a pip in place of its number or letter, a line in place of its arrow.
   A row's number and an empty row do nothing. Besides a line, only a PIP responds
   to a tap: the Prologue's row has one a round (1, 2, 3) and the Shake-Up's one an
   act (E, K, P), and each opens Chat where its round or act began (owner,
@@ -50,6 +52,7 @@
 	import PlayerShape from '#lib/components/shared/PlayerShape.svelte';
 	import RowMark from '#lib/components/shared/RowMark.svelte';
 	import RecordHeading from '#lib/components/RecordHeading.svelte';
+	import type { Tapped } from '#lib/recordJump.svelte.js';
 
 	interface Props {
 		rows: RecordRow[];
@@ -74,13 +77,15 @@
 		onPlanJump?: (planID: number, status: Plan['status']) => void;
 		/** Tapping a scene line → open chat at the row's first scene.started post.
 		 *  (SceneEntry doesn't carry scene_id, so we anchor by row.) */
-		onSceneJump?: (rowNumber: number) => void;
+		onSceneJump?: (rowNumber: number, entryID: number) => void;
 		/** Tapping a delayed newcomer's line → open chat where they were delayed, or where they arrived. */
 		onArrivalJump?: (arrival: LateArrival) => void;
 		/** Pressing a Prologue pip → open chat where that round (1–3) began. */
 		onRoundJump?: (round: number) => void;
 		/** Pressing a Shake-Up pip → open chat where that act began. */
 		onActJump?: (category: string) => void;
+		/** The line or pip whose jump is waiting, which says "…". */
+		waiting?: Tapped | null;
 	}
 
 	const {
@@ -97,6 +102,7 @@
 		onArrivalJump,
 		onRoundJump,
 		onActJump,
+		waiting = null,
 	}: Props = $props();
 
 	const TOTAL_ROWS = 13;
@@ -189,14 +195,20 @@
 </script>
 
 <!-- A pip in its 44px place. One that has begun is a button; one that hasn't stays a picture. -->
-{#snippet pip(mark: string, state: PipState, name: string, open: () => void)}
+{#snippet pip(mark: string, state: PipState, name: string, key: Tapped, open: () => void)}
 	{#if state === 'pending'}
 		<span class="pip-slot">
 			<span class="pip" data-state={state} role="img" aria-label="{name}, {PIP_WORDS[state]}">{mark}</span>
 		</span>
 	{:else}
-		<button type="button" class="pip-slot" aria-label="{name}, {PIP_WORDS[state]}. Open in Chat" onclick={open}>
-			<span class="pip" data-state={state} aria-hidden="true">{mark}</span>
+		<button
+			type="button"
+			class="pip-slot"
+			aria-label="{name}, {PIP_WORDS[state]}. Open in Chat"
+			aria-busy={waiting === key ? 'true' : undefined}
+			onclick={open}
+		>
+			<span class="pip" data-state={state} aria-hidden="true">{waiting === key ? '…' : mark}</span>
 		</button>
 	{/if}
 {/snippet}
@@ -227,7 +239,9 @@
 			{#if showProloguePips}
 				<span class="pips" role="group" aria-label="Prologue rounds">
 					{#each PROLOGUE_ROUNDS as round (round)}
-						{@render pip(String(round), prologuePipState(round), `Round ${round}`, () => onRoundJump?.(round))}
+						{@render pip(String(round), prologuePipState(round), `Round ${round}`, `round:${round}`, () =>
+							onRoundJump?.(round),
+						)}
 					{/each}
 				</span>
 			{/if}
@@ -246,21 +260,25 @@
 						<!-- First, as they come first on the row. -->
 						{#each row.arrivals ?? [] as arrival (arrival.id)}
 							{@const verb = arrival.asset_id == null ? 'arrives' : 'arrived'}
+							{@const busy = waiting === `arrival:${arrival.id}`}
 							<button
 								class="tap-row line"
+								aria-busy={busy ? 'true' : undefined}
 								onclick={() => onArrivalJump?.(arrival)}
 								aria-label="{arrival.name} {verb}, by {nameOf(arrival.player_id)}. Open in Chat"
 							>
 								<PlayerShape player={playerOf(arrival.player_id)} />
 								<span class="peer-mark"><AssetTypeIcon type="peer" /></span>
 								<span class="line-text arrival-line"><AssetName name={arrival.name} inControl /> {verb}</span>
-								<RowMark kind="arrow" />
+								<RowMark kind="arrow" {busy} />
 							</button>
 						{/each}
 						{#each row.plans as plan (plan.id)}
 							{@const word = planStatusWord(plan)}
+							{@const busy = waiting === `plan:${plan.id}`}
 							<button
 								class="tap-row line"
+								aria-busy={busy ? 'true' : undefined}
 								onclick={() => onPlanJump?.(plan.id, plan.status)}
 								aria-label="{planLabel(plan)} by {nameOf(plan.preparer_id)}{word ? `, ${word.text}` : ''}. Open in Chat"
 							>
@@ -275,14 +293,16 @@
 										{word.text}
 									</span>
 								{/if}
-								<RowMark kind="arrow" />
+								<RowMark kind="arrow" {busy} />
 							</button>
 						{/each}
 						{#each row.entries as entry (entry.id)}
 							{@const scene = sceneSummary(entry.body)}
+							{@const busy = waiting === `entry:${entry.id}`}
 							<button
 								class="tap-row line"
-								onclick={() => onSceneJump?.(entry.row_number)}
+								aria-busy={busy ? 'true' : undefined}
+								onclick={() => onSceneJump?.(entry.row_number, entry.id)}
 								aria-label="{scene.isScene ? 'Scene' : 'Note'} by {nameOf(entry.author_id)}: {scene.text}. Open in Chat"
 							>
 								<PlayerShape player={playerOf(entry.author_id)} />
@@ -290,7 +310,7 @@
 									<span class="scene-mark"><LogMark family="scene" /></span>
 								{/if}
 								<span class="line-text" class:scene-line={scene.isScene}>{scene.text}</span>
-								<RowMark kind="arrow" />
+								<RowMark kind="arrow" {busy} />
 							</button>
 						{/each}
 					</div>
@@ -317,7 +337,9 @@
 			{#if showPips}
 				<span class="pips" role="group" aria-label="Esteem, Knowledge, Power">
 					{#each SHAKEUP_CATEGORIES as cat (cat)}
-						{@render pip(SHAKEUP_INITIALS[cat], shakeUpPipState(cat), SHAKEUP_NAMES[cat], () => onActJump?.(cat))}
+						{@render pip(SHAKEUP_INITIALS[cat], shakeUpPipState(cat), SHAKEUP_NAMES[cat], `act:${cat}`, () =>
+							onActJump?.(cat),
+						)}
 					{/each}
 				</span>
 			{/if}

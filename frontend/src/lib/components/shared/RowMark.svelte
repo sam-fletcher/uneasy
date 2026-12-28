@@ -15,6 +15,10 @@
   A row with nothing to do carries neither. Pick by what happens, never by how
   important the row is: a caret on a row that opens a sheet is a lie.
 
+  `busy` draws "…", the app's busy label, in the mark's own 20px while what the row
+  opens is on its way, so nothing beside it moves. The row says so itself
+  (aria-busy): the mark is hidden from a screen reader.
+
   Both are stroked paths, not typed as ▾ and ›: the typed characters came from
   a different font on every platform, so their weight and size varied. Always
   20px and secondary text colour: the mark is the only thing that says a row
@@ -25,26 +29,32 @@
 		kind: 'caret' | 'arrow';
 		/** Caret only: true points up (expanded), false points down (shut). */
 		open?: boolean;
+		/** "…" in the mark's place, while the row waits. */
+		busy?: boolean;
 	}
 
-	const { kind, open = false }: Props = $props();
+	const { kind, open = false, busy = false }: Props = $props();
 </script>
 
-<span class="row-mark" class:caret={kind === 'caret'} class:open data-kind={kind} aria-hidden="true">
-	<svg
-		viewBox="0 0 24 24"
-		fill="none"
-		stroke="currentColor"
-		stroke-width="2"
-		stroke-linecap="round"
-		stroke-linejoin="round"
-	>
-		{#if kind === 'caret'}
-			<path d="M6 9l6 6 6-6" />
-		{:else}
-			<path d="M9 5.5l6.5 6.5L9 18.5" />
-		{/if}
-	</svg>
+<span class="row-mark" class:caret={kind === 'caret'} class:open class:busy data-kind={kind} aria-hidden="true">
+	{#if busy}
+		…
+	{:else}
+		<svg
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="2"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+		>
+			{#if kind === 'caret'}
+				<path d="M6 9l6 6 6-6" />
+			{:else}
+				<path d="M9 5.5l6.5 6.5L9 18.5" />
+			{/if}
+		</svg>
+	{/if}
 </span>
 
 <style>
@@ -54,6 +64,13 @@
 		width: 20px;
 		height: 20px;
 		color: var(--color-text-secondary);
+	}
+	/* One size up from a line's text, or three dots are hard to find where a chevron was. */
+	.busy {
+		justify-content: center;
+		align-items: center;
+		font-size: var(--text-heading);
+		line-height: 1;
 	}
 	.row-mark svg {
 		display: block;

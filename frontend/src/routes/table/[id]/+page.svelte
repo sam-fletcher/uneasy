@@ -950,24 +950,24 @@
 		// (adr/CHAT_VISUAL_HIERARCHY_PLAN.md S3). A pending plan has no
 		// plan.resolving post yet; plan.prepared is all there is to jump to.
 		const code = status === 'pending' ? 'plan.prepared' : 'plan.resolving';
-		void recordJump.to({ code, planID }); // reports its own failure
+		void recordJump.to({ code, planID }, `plan:${planID}`); // reports its own failure
 	}
-	function jumpToScene(rowNumber: number) {
+	function jumpToScene(rowNumber: number, entryID: number) {
 		// SceneEntry doesn't carry scene_id — anchor by row's first scene.started.
-		void recordJump.to({ code: 'scene.started', row: rowNumber }); // reports its own failure
+		void recordJump.to({ code: 'scene.started', row: rowNumber }, `entry:${entryID}`); // reports its own failure
 	}
 
 	function jumpToRound(round: number) {
-		void recordJump.to({ prologueRound: round }); // reports its own failure
+		void recordJump.to({ prologueRound: round }, `round:${round}`); // reports its own failure
 	}
 	function jumpToAct(category: string) {
-		void recordJump.to({ shakeUpAct: category }); // reports its own failure
+		void recordJump.to({ shakeUpAct: category }, `act:${category}`); // reports its own failure
 	}
 
 	function jumpToArrival(arrival: LateArrival) {
 		// Both lines carry the introduction's plan id, and it delays one newcomer at most.
 		const code = arrival.asset_id == null ? 'arrival.scheduled' : 'arrival.arrived';
-		void recordJump.to({ code, planID: arrival.origin_plan_id }); // reports its own failure
+		void recordJump.to({ code, planID: arrival.origin_plan_id }, `arrival:${arrival.id}`); // reports its own failure
 	}
 
 	// ── WebSocket ─────────────────────────────────────────────────────────────
@@ -1935,6 +1935,7 @@
 						onArrivalJump={jumpToArrival}
 						onRoundJump={jumpToRound}
 						onActJump={jumpToAct}
+						waiting={recordJump.waiting}
 					/>
 				{:else}
 					<div class="record-list">

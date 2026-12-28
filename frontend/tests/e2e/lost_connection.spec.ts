@@ -312,18 +312,17 @@ for (const [what, line, landed] of [
 		await openPane(page, 'Public Record');
 		const entry = record.getByRole('button', { name: line });
 
-		// Both requests a jump makes: finding the post, then fetching around it.
-		for (const request of [/\/posts\/anchor/, /\/posts\?around=/]) {
-			await drop(page, request);
-			const before = await dropped(page);
-			await entry.click();
-			await expect.poll(() => dropped(page)).toBeGreaterThan(before);
-			// Still on the Public Record, where the tap was.
-			await expect(record.getByRole('alert')).toHaveText(OFFLINE);
-			await expect(entry).toBeVisible();
-			await expect(chat.locator('.return-to-now')).toHaveCount(0);
-			await expect(feed.getByText('newmsg-119')).toHaveCount(1);
-		}
+		// A jump makes one request, which finds the post and brings the window around it.
+		await drop(page, /\/posts\/anchor/);
+		const before = await dropped(page);
+		await entry.click();
+		await expect.poll(() => dropped(page)).toBeGreaterThan(before);
+		// Still on the Public Record, where the tap was, and the line's arrow is back.
+		await expect(record.getByRole('alert')).toHaveText(OFFLINE);
+		await expect(entry).toBeVisible();
+		await expect(entry.locator('.row-mark svg')).toHaveCount(1);
+		await expect(chat.locator('.return-to-now')).toHaveCount(0);
+		await expect(feed.getByText('newmsg-119')).toHaveCount(1);
 
 		await restore(page);
 		await entry.click();

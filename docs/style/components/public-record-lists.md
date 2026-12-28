@@ -49,6 +49,15 @@ owner's signed-off drawing, not the sub-heading recipe the first build used. The
   where its round or act began ("Round 2, being played. Open in Chat"), and does nothing where there is
   no line to land on, as a plan's line does; hover lifts its square as it lifts a line. One that hasn't
   begun is only a picture. The row itself does nothing when tapped.
+- **While a tap's jump waits on the server**, what was tapped says "…", the app's busy label: a
+  pip in place of its number or letter, keeping its done or current look, and a line in place of its
+  arrow, in the arrow's 20px (`RowMark busy`, at the heading size, or three dots are lost there), so
+  nothing moves. The button says `aria-busy` and keeps its name and focus; it is never disabled. One
+  waits at a time: tapping another moves the "…", a second tap on the same one does nothing, and it
+  goes when the jump lands, fails or is overtaken ("Return to now" included). A line whose post is
+  already loaded jumps at once, with no "…". The wait outlasts a look at Laws, Rumors or another
+  pane, and a late landing still takes a phone to Chat (`lib/recordJump.svelte.ts`). A jump that
+  finds nothing to land on says nothing: the "…" goes.
 - **Before play** (the lobby, tone setting, the Prologue) the same thirteen blank rows show. Nothing
   says when play starts: the Prologue's row above them is the cue.
 

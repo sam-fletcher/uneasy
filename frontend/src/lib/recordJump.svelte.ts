@@ -1,47 +1,54 @@
 // A tap on a plan or scene line in the Public Record, or on a round or act pip,
 // which takes the chat to the post behind it. The post may not be loaded, so a
-// jump can make two requests; either can fail, and `error` then says so beside the record. A
-// phone only switches to the Chat tab once there is somewhere to land
-// (`arrive`), so a failed jump leaves the player where they tapped, and the
-// chat keeps the window it had.
+// jump can wait on the server: `waiting` names what was tapped for as long as it
+// does, and the record draws "…" on it. A request can fail, and `error` then says
+// so beside the record. A phone only switches to the Chat tab once there is
+// somewhere to land (`arrive`), so a failed jump leaves the player where they
+// tapped, and the chat keeps the window it had.
+//
+// The state is here and not in the record's list, which is unmounted by a switch
+// to Laws or Rumors: a jump goes on while its list is away.
 
-import { getStageAnchor, type AnchorRequest, type StageAnchorRequest } from '#lib/api/index.js';
+import type { AnchorRequest, StageAnchorRequest } from '#lib/api/index.js';
 import { ApiError } from '#lib/api/client.js';
-import { chooseWindow, enterHistoryMode, resolveAnchor, type ChatFeedContext } from '#lib/chatFeed.js';
+import { chooseWindow, enterHistoryMode, loadedAnchor, resolveAnchor, type ChatFeedContext } from '#lib/chatFeed.js';
+
+/** The line or pip that was tapped. Two scene lines of one row ask for the same
+ *  post, so it is the thing, not the request. */
+export type Tapped = `round:${number}` | `act:${string}` | `plan:${number}` | `arrival:${number}` | `entry:${number}`;
 
 export class RecordJump {
 	error = $state('');
+	/** What was tapped, while its jump waits on the server; null otherwise. */
+	waiting = $state<Tapped | null>(null);
 
 	constructor(
 		private readonly feed: ChatFeedContext,
 		private readonly arrive: (postID: number) => void,
 	) {}
 
-	async to(req: AnchorRequest | StageAnchorRequest): Promise<void> {
+	async to(req: AnchorRequest | StageAnchorRequest, tapped: Tapped): Promise<void> {
+		// A second tap on what is already waiting: its request is out, so leave it.
+		if (this.waiting === tapped) return;
 		// Taken at the tap: a later jump, or "Return to now", and this one moves
 		// nothing and reports nothing, however late it answers.
 		const choice = chooseWindow(this.feed);
 		this.error = '';
+		// Only a request is worth a "…": a line whose post is loaded lands at once.
+		this.waiting = loadedAnchor(this.feed, req) == null ? tapped : null;
+		// Overtaken, the wait is over, whenever the request answers.
+		choice.addEventListener('abort', () => (this.waiting = null));
 		try {
-			const resolved = 'code' in req ? await resolveAnchor(this.feed, req) : await this.resolveStage(req);
+			const resolved = await resolveAnchor(this.feed, req);
 			if (!resolved || choice.aborted) return;
-			if (!resolved.inWindow) await enterHistoryMode(this.feed, resolved.postID, choice);
+			if (!resolved.inWindow) await enterHistoryMode(this.feed, resolved.postID, choice, resolved.around);
 			if (choice.aborted) return;
 			this.arrive(resolved.postID);
 		} catch (e) {
 			if (!choice.aborted) this.error = e instanceof ApiError ? e.message : 'Could not open that in the chat.';
-		}
-	}
-
-	/** A round or an act: the server picks the post (the window can't, it may not hold the line
-	 *  that opens the round), and it may already be loaded. Null when there is nothing to land on. */
-	private async resolveStage(req: StageAnchorRequest): Promise<{ postID: number; inWindow: boolean } | null> {
-		try {
-			const { post_id } = await getStageAnchor(this.feed.gameID, req);
-			return { postID: post_id, inWindow: this.feed.posts.some((p) => p.id === post_id) };
-		} catch (e) {
-			if (e instanceof ApiError && e.status === 404) return null;
-			throw e;
+		} finally {
+			// An overtaken jump's wait is the later one's by now.
+			if (!choice.aborted) this.waiting = null;
 		}
 	}
 }

@@ -2,6 +2,8 @@ import { test, expect, type Browser, type Page } from './fixtures';
 import { cleanupGameAfterEach, openPane, openRecordTab, tableTitle, visitTable, reloadTable } from './helpers';
 import { E2E } from './baseUrl';
 import { playShakeUpToEnd, playerContext } from './helpers/endgame';
+import { expectLanded } from './helpers/feed';
+import { holdAnchors, talkPastTheWindow } from './helpers/record';
 
 // The Public Record pane's contents: the Events list (a line per plan or scene,
 // the status word beside it, nothing else to tap) and the Laws and Rumors lists
@@ -84,6 +86,65 @@ test('Events: a plan is a 44px line that opens Chat; a row number and an empty r
 		'Public Record',
 	);
 
+	await ctx.close();
+});
+
+// A line whose post is loaded lands at once; one whose post isn't says "…" in the arrow's own place
+// while the server is asked, and goes on waiting through a look at another list or pane (owner,
+// 2026-12-27).
+test('Events: a line says "…" for its arrow only while its post is fetched', async ({ browser }) => {
+	const { ctx, page, tableId } = await openTable(browser, {
+		phase: 'main_event',
+		players: ['alice', 'bob'],
+		current_row: 5,
+		rankings: { knowledge: [1, 0] },
+		plans: [{ preparer_idx: 0, plan_type: 'seek_answers', category: 'knowledge', row: 5, row_order: 0 }],
+	});
+	const seek = await planID(page, tableId, 'seek_answers');
+	expect((await page.request.post(`/api/plans/${seek}/resolve`)).ok()).toBeTruthy();
+	await reloadTable(page);
+	await openPane(page, 'Public Record');
+	const line = lines(page).filter({ hasText: 'Seek Answers' });
+	const panes = page.getByRole('navigation', { name: 'Panes' }).locator('[aria-current="page"]');
+	const feed = page.locator('[data-pane="chat"] .feed');
+	const post = feed.locator(`[data-code="plan.resolving"]`);
+
+	// Loaded: every state the line passes through is seen, not only the last.
+	await line.evaluate((el) => {
+		const seen: string[] = ((window as unknown as { waits: string[] }).waits = []);
+		new MutationObserver(() => {
+			if (el.getAttribute('aria-busy')) seen.push(el.textContent!);
+		}).observe(el, { attributes: true, childList: true, subtree: true });
+	});
+	await line.click();
+	await expect(panes).toContainText('Chat');
+	expect(await page.evaluate(() => (window as unknown as { waits: string[] }).waits)).toEqual([]);
+
+	const bob = await playerContext(browser, 'bob');
+	await talkPastTheWindow(tableId, bob.request, ctx.request);
+	await reloadTable(page);
+	await openPane(page, 'Public Record');
+	const held = await holdAnchors(page);
+	const mark = line.locator('.row-mark');
+	const before = [await line.boundingBox(), await mark.boundingBox()];
+	await line.click();
+	await expect(mark).toHaveText('…');
+	await expect(mark.locator('svg')).toHaveCount(0);
+	await expect(line).toHaveAttribute('aria-busy', 'true');
+	await expect(line).toHaveAccessibleName('Seek Answers by alice, Resolving. Open in Chat');
+	expect([await line.boundingBox(), await mark.boundingBox()]).toEqual(before);
+
+	// The list is unmounted by Laws and drawn again by Events; the wait is not its to forget.
+	await openRecordTab(page, 'Laws');
+	await openRecordTab(page, 'Events');
+	await expect(mark).toHaveText('…');
+	// It still takes the phone to Chat from wherever the player has gone.
+	await openPane(page, 'Play');
+	await held.release(0);
+	await expect(panes).toContainText('Chat');
+	await expectLanded(feed, post);
+
+	await bob.close();
 	await ctx.close();
 });
 

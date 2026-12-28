@@ -3,6 +3,7 @@ import { cleanupGameAfterEach, openPane, visitTable } from './helpers';
 import { openSeededChoosing } from './helpers/prologue_claim';
 import { playerContext, playShakeUpToEnd, seedGame } from './helpers/endgame';
 import { expectLanded } from './helpers/feed';
+import { holdAnchors, talkPastTheWindow } from './helpers/record';
 
 // The Public Record's pips: the Prologue's 1, 2, 3 and the Shake-Up's E, K, P
 // each open Chat where their round or act began (DECISIONS, "The Prologue's
@@ -46,11 +47,61 @@ test('phone: a round pip switches to Chat and lands where its round began', asyn
 	await expect(panes.locator('[aria-current="page"]')).toContainText('Chat');
 	const feed = feedOf(page);
 	await expectLanded(feed, feed.locator('[data-code="prologue.round_started"]', { hasText: 'Round 2' }));
+	// The post was loaded, so the chat keeps its live window.
+	await expect(page.getByRole('button', { name: 'Return to now' })).toHaveCount(0);
 
 	await openPane(page, 'Public Record');
 	await row.getByRole('button', { name: 'Round 1, done. Open in Chat' }).click();
 	await expect(panes.locator('[aria-current="page"]')).toContainText('Chat');
 	await expectLanded(feed, feed.locator('[data-code="asset.created"]').first());
+
+	for (const seat of [alice, bob, carol]) await seat.ctx.close();
+});
+
+// A round whose post isn't loaded waits on the server (owner, 2026-12-27): the pip says "…", a tap on
+// another takes the "…" with it, and each tap asks the server once.
+test('phone: a pip says "…" while its round is fetched, and the last one tapped wins', async ({ browser }) => {
+	const { gameID, seats } = await openSeededChoosing(browser, track, PHONE, { round: 3, claims: 1 });
+	const { alice, bob, carol } = seats;
+	await talkPastTheWindow(gameID, bob.ctx.request, alice.ctx.request);
+	const page = alice.page;
+	const asked: string[] = [];
+	page.on('request', (r) => {
+		const url = new URL(r.url());
+		if (url.pathname.startsWith(`/api/tables/${gameID}/posts`)) asked.push(url.search);
+	});
+	await visitTable(page, gameID);
+	await openPane(page, 'Public Record');
+	const row = record(page).locator('.prologue-row');
+	const one = row.getByRole('button', { name: 'Round 1, done. Open in Chat' });
+	const two = row.getByRole('button', { name: 'Round 2, done. Open in Chat' });
+	const panes = page.getByRole('navigation', { name: 'Panes' }).locator('[aria-current="page"]');
+	const held = await holdAnchors(page);
+	asked.length = 0;
+
+	await one.click();
+	await expect(one).toHaveText('…');
+	await expect(one).toHaveAttribute('aria-busy', 'true');
+	await expect(one).toBeFocused();
+	await expect(panes).toContainText('Public Record');
+
+	await two.click();
+	await expect(two).toHaveText('…');
+	await expect(one).toHaveText('1');
+	await expect(one).not.toHaveAttribute('aria-busy');
+
+	// The first tap's answer arrives late, and changes nothing.
+	await held.release(0);
+	await expect(two).toHaveText('…');
+	await expect(panes).toContainText('Public Record');
+
+	await held.release(1);
+	await expect(panes).toContainText('Chat');
+	const feed = feedOf(page);
+	await expectLanded(feed, feed.locator('[data-code="prologue.round_started"]', { hasText: 'Round 2' }));
+	expect(asked).toEqual(['?prologue_round=1&window=1', '?prologue_round=2&window=1']);
+	await openPane(page, 'Public Record');
+	await expect(two).toHaveText('2');
 
 	for (const seat of [alice, bob, carol]) await seat.ctx.close();
 });

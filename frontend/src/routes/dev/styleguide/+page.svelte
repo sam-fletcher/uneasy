@@ -703,10 +703,11 @@
 				<span class="chip compact corner-chip">You <CornerMark tone="act" /></span>
 				<span class="chip compact corner-chip">carol</span>
 			</Cell>
-			<Cell label="RowMark · 20px: caret (shut, open) expands here; arrow opens elsewhere">
+			<Cell label="RowMark · 20px: caret (shut, open) expands here; arrow opens elsewhere, and says … while it waits">
 				<RowMark kind="caret" />
 				<RowMark kind="caret" open />
 				<RowMark kind="arrow" />
+				<RowMark kind="arrow" busy />
 			</Cell>
 			<Cell label="CrownGlyph · monarch, successors">
 				<CrownGlyph mark={{ role: 'monarch' }} size={24} />
