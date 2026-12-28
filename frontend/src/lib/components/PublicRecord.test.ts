@@ -68,7 +68,13 @@ const row = (n: number, plans: Plan[] = [], entries: SceneEntry[] = []): RecordR
 
 function draw(
 	rows: RecordRow[],
-	over: { currentRow?: number; phase?: GamePhase; shakeUpCategory?: string | null } = {},
+	over: {
+		currentRow?: number;
+		phase?: GamePhase;
+		shakeUpCategory?: string | null;
+		prologueRound?: number | null;
+		prologueClosing?: boolean;
+	} = {},
 ) {
 	const { body } = render(PublicRecord, {
 		props: {
@@ -76,6 +82,8 @@ function draw(
 			currentRow: over.currentRow ?? 6,
 			phase: over.phase ?? 'main_event',
 			shakeUpCategory: over.shakeUpCategory ?? null,
+			prologueRound: over.prologueRound ?? null,
+			prologueClosing: over.prologueClosing ?? false,
 			playerNames,
 			players,
 		},
@@ -92,6 +100,16 @@ const count = (html: string, name: string) => html.match(cls(name))?.length ?? 0
 const buttons = (html: string) => html.match(/<button[\s\S]*?<\/button>/g) ?? [];
 /** The lines: the buttons that open Chat. The heading's "?" is a button too, and is not a line. */
 const lineButtons = (html: string) => buttons(html).filter((b) => /class="tap-row/.test(b));
+/** Every pip in the markup, in order: its name, and whether it can be pressed. */
+const pips = (html: string) =>
+	[
+		...html.matchAll(
+			/<(button|span)[^>]*?aria-label="((?:Round \d|Esteem|Knowledge|Power), (?:done|being played|not begun)[^"]*)"/g,
+		),
+	].map((m) => ({
+		name: m[2],
+		pressable: m[1] === 'button',
+	}));
 const textOf = (html: string) =>
 	html
 		.replace(/<!--[\s\S]*?-->/g, '')
@@ -114,8 +132,8 @@ describe('what can be tapped', () => {
 		row(3),
 	];
 
-	it('is a plan line or a scene line: one button each, and the heading\'s "?", and nothing else', () => {
-		const html = draw(rows);
+	it('is a plan line, a scene line or a pip: one button each, and the heading\'s "?", and nothing else', () => {
+		const html = draw(rows, { phase: 'lobby' });
 		expect(lineButtons(html)).toHaveLength(2);
 		const others = buttons(html).filter((b) => !/class="tap-row/.test(b));
 		expect(others).toHaveLength(1);
@@ -126,8 +144,9 @@ describe('what can be tapped', () => {
 		const html = draw(rows);
 		// Every number is plain text beside the lines, never inside a button.
 		for (const b of buttons(html)) expect(b).not.toMatch(/class="row-num/);
-		// Nor is the Prologue's row, which is no line either.
-		expect(html.match(/<li class="prologue-row[\s\S]*?<\/li>/)?.[0]).not.toContain('<button');
+		// Nor is the Prologue's row itself, which is no line: only its pips are buttons.
+		const prologue = html.match(/<li class="prologue-row[\s\S]*?<\/li>/)?.[0] ?? '';
+		for (const b of buttons(prologue)) expect(b).toContain('class="pip-slot');
 		expect(html).not.toMatch(/aria-label="Jump to row/);
 		// Row 3 is empty: its number, and no line at all.
 		const blocks = html.match(/<li class="record-row[\s\S]*?<\/li>/g) ?? [];
@@ -287,12 +306,22 @@ describe('the Shake-Up row', () => {
 	});
 
 	it('shows its three pips only once the Shake-Up is under way', () => {
-		expect(count(draw([], { phase: 'main_event' }), 'pip')).toBe(0);
-		const html = draw([], { phase: 'shake_up', shakeUpCategory: 'knowledge' });
-		expect(count(html, 'pip')).toBe(3);
-		expect(html).toContain('aria-label="esteem: done"');
-		expect(html).toContain('aria-label="knowledge: current"');
-		expect(html).toContain('aria-label="power: pending"');
+		const shakeUp = (html: string) => html.match(/<li class="shakeup-row[\s\S]*?<\/li>/)?.[0] ?? '';
+		expect(count(shakeUp(draw([], { phase: 'main_event' })), 'pip')).toBe(0);
+		expect(count(shakeUp(draw([], { phase: 'shake_up', shakeUpCategory: 'knowledge' })), 'pip')).toBe(3);
+	});
+
+	it('makes a button of each act that has begun, named for where it goes', () => {
+		expect(pips(draw([], { phase: 'shake_up', shakeUpCategory: 'knowledge' })).slice(3)).toEqual([
+			{ name: 'Esteem, done. Open in Chat', pressable: true },
+			{ name: 'Knowledge, being played. Open in Chat', pressable: true },
+			{ name: 'Power, not begun', pressable: false },
+		]);
+		expect(
+			pips(draw([], { phase: 'ended' }))
+				.slice(3)
+				.map((p) => p.pressable),
+		).toEqual([true, true, true]);
 	});
 
 	it('draws a pip as a small piece, never a circle: a filled circle is a status dot', () => {
@@ -344,10 +373,32 @@ describe('the Prologue row', () => {
 		}
 	});
 
-	it('has nothing to tap on a blank list but the heading\'s "?"', () => {
+	it('has no line to tap on a blank list, and no pip in the lobby', () => {
 		for (const phase of ['lobby', 'prologue'] as const) {
 			expect(lineButtons(draw([], { phase, currentRow: 0 }))).toHaveLength(0);
 		}
+		expect(pips(draw([], { phase: 'lobby', currentRow: 0 }))).toEqual([]);
+	});
+
+	// Done, being played and not begun, by where the Prologue is (owner, 2026-12-27).
+	it.each([
+		['before round 1 opens', { phase: 'prologue' as const }, ['pending', 'pending', 'pending']],
+		['in round 1', { phase: 'prologue' as const, prologueRound: 1 }, ['current', 'pending', 'pending']],
+		['in round 3', { phase: 'prologue' as const, prologueRound: 3 }, ['done', 'done', 'current']],
+		['in the closing', { phase: 'prologue' as const, prologueClosing: true }, ['done', 'done', 'done']],
+		['once play has started', { phase: 'main_event' as const }, ['done', 'done', 'done']],
+		['in the Shake-Up', { phase: 'shake_up' as const }, ['done', 'done', 'done']],
+		['at the end', { phase: 'ended' as const }, ['done', 'done', 'done']],
+	])('draws its three round pips %s', (_, over, states) => {
+		const html = draw([], { currentRow: 0, ...over });
+		const words = { done: 'done. Open in Chat', current: 'being played. Open in Chat', pending: 'not begun' };
+		expect(pips(html).slice(0, 3)).toEqual(
+			states.map((st, i) => ({
+				name: `Round ${i + 1}, ${words[st as keyof typeof words]}`,
+				pressable: st !== 'pending',
+			})),
+		);
+		expect([...prologueRow(html).matchAll(/class="pip [^"]*" data-state="(\w+)"/g)].map((m) => m[1])).toEqual(states);
 	});
 });
 

@@ -153,7 +153,7 @@ test('Events: in the Prologue the record shows thirteen blank rows under the Pro
 	// is the current one while the Prologue is played.
 	await expect(record(page).getByText('Play starts')).toHaveCount(0);
 	const prologue = record(page).locator('.prologue-row');
-	await expect(prologue).toHaveText('The Prologue');
+	await expect(prologue.locator('.edge-label')).toHaveText('The Prologue');
 	await expect(prologue).toHaveAttribute('data-state', 'current');
 	expect(await prologue.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe('none');
 	expect(await prologue.locator('svg').count()).toBe(1);

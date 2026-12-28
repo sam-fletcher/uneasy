@@ -918,9 +918,9 @@
 	const atRiskByPlayer = $derived(atRiskForPhase(game?.phase, assets));
 
 	// ── Public Record → Chat jump bridge ──────────────────────────────────────
-	// Tapping a plan or scene line in the Public Record resolves the anchoring
-	// system post (Chat Overhaul Phase 2e: the loaded window first, cheap;
-	// then the Phase 1d anchor endpoint) and pushes a request to ChatPanel,
+	// Tapping a plan or scene line in the Public Record, or a round or act pip,
+	// resolves the anchoring system post (Chat Overhaul Phase 2e: for a line the
+	// loaded window first, cheap; then the Phase 1d anchor endpoint) and pushes a request to ChatPanel,
 	// which scrolls there (on a phone, jumpTo switches to the Chat tab first). If the
 	// anchor wasn't already loaded, this also switches the feed into history
 	// mode via an around-fetch — ChatPanel's "Return to now" button gets the
@@ -955,6 +955,13 @@
 	function jumpToScene(rowNumber: number) {
 		// SceneEntry doesn't carry scene_id — anchor by row's first scene.started.
 		void recordJump.to({ code: 'scene.started', row: rowNumber }); // reports its own failure
+	}
+
+	function jumpToRound(round: number) {
+		void recordJump.to({ prologueRound: round }); // reports its own failure
+	}
+	function jumpToAct(category: string) {
+		void recordJump.to({ shakeUpAct: category }); // reports its own failure
 	}
 
 	function jumpToArrival(arrival: LateArrival) {
@@ -1919,11 +1926,15 @@
 						currentRow={game.current_row}
 						phase={game.phase}
 						shakeUpCategory={game.shake_up_category}
+						prologueRound={prologueChoosingRound}
+						prologueClosing={!!game.prologue_ranking_step}
 						playerNames={playerNameMap}
 						{players}
 						onPlanJump={jumpToPlan}
 						onSceneJump={jumpToScene}
 						onArrivalJump={jumpToArrival}
+						onRoundJump={jumpToRound}
+						onActJump={jumpToAct}
 					/>
 				{:else}
 					<div class="record-list">

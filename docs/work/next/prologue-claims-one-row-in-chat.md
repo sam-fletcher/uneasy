@@ -95,8 +95,7 @@ span"). Two more pages say things this breaks:
   tile". Say that the claim's row and rule set it apart from an important log line, whose own words are gold. In "Meaning
   colours", add to blue "a take, always beside the word Took or Takes".
 
-**When it is built,** delete the line "The claim rows: not built yet." from the decision (the other line there is
-[the pips'](record-pips-open-the-chat.md)). Delete "not built yet" from the notes that point to it in
+**When it is built,** delete the line "The claim rows: not built yet." from the decision. Delete "not built yet" from the notes that point to it in
 `chat-and-the-action-log.md` (two) and, under `screen-anatomy/`, `marks.md` and `several-players-acting.md`, and in
 `prologue-points-replace-any-the-screens.md`.
 

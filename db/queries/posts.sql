@@ -274,6 +274,45 @@ SELECT id FROM scene_posts
 WHERE game_id = $1 AND system_code = $2 AND scene_id = $3
 ORDER BY id ASC LIMIT 1;
 
+-- name: FindPrologueRoundAnchor :one
+-- Where the record's pip for a Prologue round lands: the line that opens it
+-- ("Prologue begins" for round 1, "Round 2" and "Round 3" after). A table with no
+-- such line (its round opened before 2026-12-24, or a dev seed, which posts no
+-- "Prologue begins") lands on the first line of the round's first claim.
+-- turn_number is the claimer's nth claim, which is the round it was made in. The
+-- claim's lines were written in the claim's own transaction, so their created_at
+-- (now(), the transaction's start) is exactly the claim row's. An opening line is
+-- posted before any claim of its round, so the lowest id is it.
+SELECT sp.id FROM scene_posts sp
+WHERE sp.game_id = sqlc.arg(game_id)
+  AND (
+    (sqlc.arg(round)::SMALLINT = 1
+      AND sp.system_code = 'phase.changed' AND sp.system_data->>'phase' = 'prologue')
+    OR (sp.system_code = 'prologue.round_started'
+      AND sp.system_data->>'round' = sqlc.arg(round)::SMALLINT::TEXT)
+    OR (sp.system_code = 'asset.created' AND sp.created_at = (
+      SELECT pc.created_at FROM prologue_choices pc
+      WHERE pc.game_id = sqlc.arg(game_id) AND pc.turn_number = sqlc.arg(round)::SMALLINT
+      ORDER BY pc.id LIMIT 1
+    ))
+  )
+ORDER BY sp.id
+LIMIT 1;
+
+-- name: FindShakeUpActAnchor :one
+-- Where the record's pip for a Shake-Up act lands: the act's "Shake-Up —
+-- Esteem" line. A Shake-Up entered before 2026-10-30 has none for its first act,
+-- so Esteem falls back to "Shake-up begins".
+SELECT id FROM scene_posts
+WHERE game_id = sqlc.arg(game_id)
+  AND (
+    (system_code = 'shake_up.category' AND system_data->>'category' = sqlc.arg(act)::TEXT)
+    OR (sqlc.arg(act)::TEXT = 'esteem'
+      AND system_code = 'phase.changed' AND system_data->>'phase' = 'shake_up')
+  )
+ORDER BY system_code = 'phase.changed', id
+LIMIT 1;
+
 -- name: CreateSceneEntry :one
 INSERT INTO scene_entries (game_id, row_number, author_id, body)
 VALUES ($1, $2, $3, $4)

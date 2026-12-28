@@ -16,8 +16,10 @@
   arrow mark because it opens somewhere else): the preparer's shape, the name,
   at most one status word, the arrow. Tapping it opens Chat at that point (on a
   phone the page switches to the Chat tab; in columns it scrolls the chat column).
-  A row's number and an empty row do nothing, so a line is the only thing here
-  that responds to a tap, and its arrow is the only sign of that.
+  A row's number and an empty row do nothing. Besides a line, only a PIP responds
+  to a tap: the Prologue's row has one a round (1, 2, 3) and the Shake-Up's one an
+  act (E, K, P), and each opens Chat where its round or act began (owner,
+  2026-12-27, DECISIONS "The Prologue's chat"). One that hasn't begun is a picture.
 
   The CURRENT row is marked by a deep gold number and a 2px deep gold bar down its
   left edge, with no fill; every other number is faint. A row the plan picker is
@@ -31,7 +33,8 @@
   its heading, "Events" with the "?" that opens Help at this tab (RecordHeading), and a row for
   the Prologue stands above row 1, as the Shake-Up's stands below row 13: its sunrise mark and
   "The Prologue", gold with the bar while the Prologue is being played and faint before and after
-  (DECISIONS, Screen anatomy, "Laws and rumors explained").
+  (DECISIONS, Screen anatomy, "Laws and rumors explained"). Its pips show from the Prologue's start
+  and stay for the rest of the game.
 -->
 <script lang="ts">
 	import '#lib/components/shared/tapRow.css';
@@ -55,6 +58,11 @@
 		phase: GamePhase;
 		/** Current shake-up category, if phase is 'shake_up'; fills the pips. */
 		shakeUpCategory: string | null;
+		/** The Prologue round whose claims are open, null otherwise (the table page's
+		 *  `prologueChoosingRound`); fills the Prologue's pips. */
+		prologueRound: number | null;
+		/** The Prologue's closing step: every round is done though the phase is still 'prologue'. */
+		prologueClosing: boolean;
 		/** Map of player_id → display_name, for a line's accessible name. */
 		playerNames: Map<number, string>;
 		/** Whose shape a line carries (the plan's preparer, the scene's author). */
@@ -69,6 +77,10 @@
 		onSceneJump?: (rowNumber: number) => void;
 		/** Tapping a delayed newcomer's line → open chat where they were delayed, or where they arrived. */
 		onArrivalJump?: (arrival: LateArrival) => void;
+		/** Pressing a Prologue pip → open chat where that round (1–3) began. */
+		onRoundJump?: (round: number) => void;
+		/** Pressing a Shake-Up pip → open chat where that act began. */
+		onActJump?: (category: string) => void;
 	}
 
 	const {
@@ -76,11 +88,15 @@
 		currentRow,
 		phase,
 		shakeUpCategory,
+		prologueRound,
+		prologueClosing,
 		playerNames,
 		players,
 		onPlanJump,
 		onSceneJump,
 		onArrivalJump,
+		onRoundJump,
+		onActJump,
 	}: Props = $props();
 
 	const TOTAL_ROWS = 13;
@@ -94,12 +110,33 @@
 		phase === 'lobby' ? 'future' : phase === 'prologue' ? 'current' : 'past',
 	);
 
+	// ── Pips ──────────────────────────────────────────────────────────────────
+	// One vocabulary for both edge rows: done, being played, not begun.
+	type PipState = 'done' | 'current' | 'pending';
+	// The name of a pip that can be pressed, which says where it goes.
+	const PIP_WORDS: Record<PipState, string> = { done: 'done', current: 'being played', pending: 'not begun' };
+
+	const PROLOGUE_ROUNDS = [1, 2, 3] as const;
+	// Pips from the Prologue's start on; the lobby has none.
+	const showProloguePips = $derived(phase !== 'lobby');
+	function prologuePipState(round: number): PipState {
+		// Every later phase, and the closing, have played all three.
+		if (phase !== 'prologue' || prologueClosing) return 'done';
+		if (prologueRound == null) return 'pending';
+		return round < prologueRound ? 'done' : round === prologueRound ? 'current' : 'pending';
+	}
+
 	// ── The Shake-Up row ──────────────────────────────────────────────────────
 	const SHAKEUP_CATEGORIES = ['esteem', 'knowledge', 'power'] as const;
 	const SHAKEUP_INITIALS: Record<(typeof SHAKEUP_CATEGORIES)[number], string> = {
 		esteem: 'E',
 		knowledge: 'K',
 		power: 'P',
+	};
+	const SHAKEUP_NAMES: Record<(typeof SHAKEUP_CATEGORIES)[number], string> = {
+		esteem: 'Esteem',
+		knowledge: 'Knowledge',
+		power: 'Power',
 	};
 	// Same 'past' | 'current' | 'future' vocabulary as rowState(), so the same
 	// styling applies, and the scroll-into-view effect below (which looks for
@@ -111,7 +148,7 @@
 	// The pips only mean something once the Shake-Up is under way: before it
 	// there is nothing to fill in.
 	const showPips = $derived(phase === 'shake_up' || phase === 'ended');
-	function shakeUpPipState(cat: (typeof SHAKEUP_CATEGORIES)[number]): 'done' | 'current' | 'pending' {
+	function shakeUpPipState(cat: (typeof SHAKEUP_CATEGORIES)[number]): PipState {
 		if (phase === 'ended') return 'done';
 		if (phase !== 'shake_up' || !shakeUpCategory) return 'pending';
 		const curIdx = SHAKEUP_CATEGORIES.indexOf(shakeUpCategory as (typeof SHAKEUP_CATEGORIES)[number]);
@@ -151,6 +188,19 @@
 	});
 </script>
 
+<!-- A pip in its 44px place. One that has begun is a button; one that hasn't stays a picture. -->
+{#snippet pip(mark: string, state: PipState, name: string, open: () => void)}
+	{#if state === 'pending'}
+		<span class="pip-slot">
+			<span class="pip" data-state={state} role="img" aria-label="{name}, {PIP_WORDS[state]}">{mark}</span>
+		</span>
+	{:else}
+		<button type="button" class="pip-slot" aria-label="{name}, {PIP_WORDS[state]}. Open in Chat" onclick={open}>
+			<span class="pip" data-state={state} aria-hidden="true">{mark}</span>
+		</button>
+	{/if}
+{/snippet}
+
 <div class="record">
 	<!-- The engrailed pattern (a row of small scallops), drawn once and used by the
 	     three ranking dividers. Not display:none: some browsers won't paint a
@@ -174,6 +224,13 @@
 		<li class="prologue-row" data-state={prologueRowState}>
 			<span class="row-num edge-mark"><span class="sun"><LogMark family="prologue" /></span></span>
 			<span class="edge-label">The Prologue</span>
+			{#if showProloguePips}
+				<span class="pips" role="group" aria-label="Prologue rounds">
+					{#each PROLOGUE_ROUNDS as round (round)}
+						{@render pip(String(round), prologuePipState(round), `Round ${round}`, () => onRoundJump?.(round))}
+					{/each}
+				</span>
+			{/if}
 		</li>
 
 		<!-- Keyed by position: a fixed run of rows 1..N, never reordered. -->
@@ -258,11 +315,9 @@
 			<span class="row-num edge-mark"><span class="burst"><LogMark family="shake_up" /></span></span>
 			<span class="edge-label">The Shake-Up</span>
 			{#if showPips}
-				<span class="shakeup-pips" role="group" aria-label="Esteem, Knowledge, Power">
+				<span class="pips" role="group" aria-label="Esteem, Knowledge, Power">
 					{#each SHAKEUP_CATEGORIES as cat (cat)}
-						<span class="pip" data-state={shakeUpPipState(cat)} role="img" aria-label="{cat}: {shakeUpPipState(cat)}">
-							{SHAKEUP_INITIALS[cat]}
-						</span>
+						{@render pip(SHAKEUP_INITIALS[cat], shakeUpPipState(cat), SHAKEUP_NAMES[cat], () => onActJump?.(cat))}
 					{/each}
 				</span>
 			{/if}
@@ -477,10 +532,40 @@
 		color: var(--color-accent);
 	}
 
-	.shakeup-pips {
+	/* The pips sit at the row's right, each in a 44px square tap area side by side, so the squares
+	   stand further apart than their size and the row stays as tall as it was. */
+	.pips {
 		display: flex;
-		gap: var(--space-1);
 		margin-left: auto;
+	}
+	/* The Prologue's row has a hairline inside its 44px: its pips take 1px less room than their
+	   squares, which reach over the line. */
+	.prologue-row .pips {
+		height: calc(var(--size-tap) - 1px);
+	}
+	.pip-slot {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		box-sizing: border-box;
+		width: var(--size-tap);
+		height: var(--size-tap);
+		padding: 0;
+		background: none;
+		border: none;
+		border-radius: var(--radius-control);
+	}
+	button.pip-slot {
+		cursor: pointer;
+	}
+	/* As a line's (tapRow.css). */
+	button.pip-slot:hover {
+		background: var(--color-surface);
+	}
+	button.pip-slot:focus-visible {
+		outline: 2px solid var(--color-you);
+		outline-offset: -2px;
 	}
 
 	/* A pip is a small piece with an initial in it: 20px square with a piece's

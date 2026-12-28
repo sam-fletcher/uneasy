@@ -7,11 +7,12 @@ import { RecordJump } from './recordJump.svelte.js';
 vi.mock('#lib/api/index.js', () => ({
 	listGamePosts: vi.fn(),
 	getPostAnchor: vi.fn(),
+	getStageAnchor: vi.fn(),
 	updateReadMarker: vi.fn(),
 	rewindReadMarker: vi.fn(),
 }));
 
-import { listGamePosts, getPostAnchor } from '#lib/api/index.js';
+import { listGamePosts, getPostAnchor, getStageAnchor } from '#lib/api/index.js';
 
 const post = (id: number) => ({ id, system_code: null }) as ChatPost;
 const around = (id: number): PostWindow => ({
@@ -40,6 +41,7 @@ const plan = (planID: number) => ({ code: 'plan.prepared', planID }) as const;
 
 beforeEach(() => {
 	vi.mocked(getPostAnchor).mockReset();
+	vi.mocked(getStageAnchor).mockReset();
 	vi.mocked(listGamePosts).mockReset();
 });
 
@@ -134,6 +136,54 @@ describe('a jump from the Public Record', () => {
 		await older;
 
 		expect(jump.error).toBe('');
+	});
+});
+
+// A round or act pip: the server picks the post, so the window is looked in only after it answers.
+describe('a jump from a pip', () => {
+	it('stays in the live window when the post it names is already loaded', async () => {
+		const { ctx, arrive, jump } = setup();
+		vi.mocked(getStageAnchor).mockResolvedValue({ post_id: 500 });
+		await jump.to({ prologueRound: 2 });
+		expect(getStageAnchor).toHaveBeenCalledExactlyOnceWith(1, { prologueRound: 2 });
+		expect(listGamePosts).not.toHaveBeenCalled();
+		expect(ctx.mode).toBe('live');
+		expect(arrive).toHaveBeenCalledExactlyOnceWith(500);
+	});
+
+	it('says nothing, and goes nowhere, when there is nothing to land on', async () => {
+		const { arrive, jump } = setup();
+		vi.mocked(getStageAnchor).mockRejectedValue(new ApiError('no matching post', 404));
+		await jump.to({ shakeUpAct: 'esteem' });
+		expect(jump.error).toBe('');
+		expect(arrive).not.toHaveBeenCalled();
+	});
+
+	// The first press is out, a second is made, and only the second says anything.
+	it.each(['answers', 'fails'])('takes the last pip pressed when the first %s late', async (end) => {
+		const { arrive, jump } = setup();
+		let answer: (found: { post_id: number }) => void = () => {};
+		let fail: (e: unknown) => void = () => {};
+		vi.mocked(getStageAnchor)
+			.mockImplementationOnce(
+				() =>
+					new Promise((ok, no) => {
+						answer = ok;
+						fail = no;
+					}),
+			)
+			.mockResolvedValueOnce({ post_id: 20 });
+		vi.mocked(listGamePosts).mockResolvedValue(around(20));
+
+		const older = jump.to({ prologueRound: 1 });
+		await jump.to({ prologueRound: 2 });
+		if (end === 'answers') answer({ post_id: 9 });
+		else fail(offline());
+		await older;
+
+		expect(arrive).toHaveBeenCalledExactlyOnceWith(20);
+		expect(jump.error).toBe('');
+		expect(listGamePosts).toHaveBeenCalledExactlyOnceWith(1, { aroundID: 20 });
 	});
 });
 
