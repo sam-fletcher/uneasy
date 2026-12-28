@@ -195,7 +195,7 @@ func TestFailedReadOnARoutesList500s(t *testing.T) {
 			func(t *testing.T, b map[string]any) { assert.NotNil(t, b["roll"]) },
 		},
 		{
-			"unseen rolls: the list", "ListUnseenRollIDs",
+			"unseen rolls: the list", "ListRollsSeen",
 			readRoute{"GET", table(planned.Game.ID) + "/seen/rolls", "", plannedSession},
 			func(t *testing.T, b map[string]any) { assert.Equal(t, 1, listLen(t, b, "unseen_roll_ids")) },
 		},

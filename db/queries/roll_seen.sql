@@ -1,9 +1,10 @@
 -- Which player has seen which roll (migration 094, handler/roll_seen.go).
 --
--- "A plan's roll that the sheet and the chat's line are about" is, in all three
--- queries' terms: a resolved roll with a plan, whose plan is not a Propose Duel.
--- A duel's final roll was already seen in the bouts, and a Shake-Up roll has no
--- plan (the Shake-Up's rolls join later: docs/work/next/roll-sheet-shake-up.md).
+-- "A plan's roll that the sheet and the chat's line are about" is a resolved
+-- roll with a plan, whose plan is not a Propose Duel. A duel's final roll was
+-- already seen in the bouts: GetWaitingRoll leaves it out, and ListRollsSeen
+-- counts it as seen. A Shake-Up roll has no plan (the Shake-Up's rolls join later:
+-- docs/work/next/roll-sheet-shake-up.md).
 
 -- name: MarkRollSeen :exec
 INSERT INTO player_roll_seen (player_id, roll_id)
@@ -31,14 +32,18 @@ WHERE d.id = (
     WHERE s.roll_id = d.id AND s.player_id = sqlc.arg(player_id)
   );
 
--- name: ListUnseenRollIDs :many
-SELECT d.id FROM dice_rolls d
+-- name: ListRollsSeen :many
+-- Every resolved roll of the game's plans, and whether this player has seen it.
+-- Both kinds are named, so the chat never takes a roll the answer doesn't list
+-- for a seen one (it may have resolved since). A duel's final roll counts as
+-- seen. One statement, so both halves are of one moment.
+SELECT d.id,
+       (p.plan_type = 'propose_duel' OR EXISTS (
+          SELECT 1 FROM player_roll_seen s
+          WHERE s.roll_id = d.id AND s.player_id = sqlc.arg(player_id)
+       ))::boolean AS seen
+FROM dice_rolls d
 JOIN plans p ON p.id = d.plan_id
 WHERE d.game_id = sqlc.arg(game_id)
   AND d.resolved_at IS NOT NULL
-  AND p.plan_type <> 'propose_duel'
-  AND NOT EXISTS (
-    SELECT 1 FROM player_roll_seen s
-    WHERE s.roll_id = d.id AND s.player_id = sqlc.arg(player_id)
-  )
 ORDER BY d.id;

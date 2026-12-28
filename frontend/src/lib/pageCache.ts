@@ -44,6 +44,7 @@ import type {
 	Account,
 } from '#lib/api/index.js';
 import type { RoundSnapshot } from '#lib/prologue/roundStore.svelte.js';
+import type { RollsSeenMemory } from '#lib/rollsSeen.svelte.js';
 
 // Beyond this age a snapshot is dropped and the page loads normally. The point
 // is to cover navigation — flipping between your tables and your profile —
@@ -112,6 +113,9 @@ export interface TableSnapshot {
 	// The newest post a list had answered with (ChatFeedContext.syncedTo), so a
 	// restored window still asks for what it never got. null with no posts kept.
 	chatSyncedTo: number | null;
+	// Which rolls the chat's lines may say the result of (#lib/rollsSeen). The page holds the
+	// store's own sets, so a roll marked since the load is in them too.
+	rollsSeen: RollsSeenMemory;
 }
 
 interface Entry<T> {

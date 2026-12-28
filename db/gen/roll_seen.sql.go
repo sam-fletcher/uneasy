@@ -35,8 +35,7 @@ type GetWaitingRollParams struct {
 
 // The game's newest such roll, but only if this player hasn't seen it and its
 // plan is still resolving. The newest is picked first and judged after: an older
-// unseen roll is never offered in its place (see the design record's
-// "Who sees it, and when").
+// unseen roll is never offered in its place (DECISIONS "The roll's sheet").
 func (q *Queries) GetWaitingRoll(ctx context.Context, arg GetWaitingRollParams) (DiceRoll, error) {
 	row := q.db.QueryRow(ctx, getWaitingRoll, arg.GameID, arg.PlayerID)
 	var i DiceRoll
@@ -59,37 +58,46 @@ func (q *Queries) GetWaitingRoll(ctx context.Context, arg GetWaitingRollParams) 
 	return i, err
 }
 
-const listUnseenRollIDs = `-- name: ListUnseenRollIDs :many
-SELECT d.id FROM dice_rolls d
+const listRollsSeen = `-- name: ListRollsSeen :many
+SELECT d.id,
+       (p.plan_type = 'propose_duel' OR EXISTS (
+          SELECT 1 FROM player_roll_seen s
+          WHERE s.roll_id = d.id AND s.player_id = $1
+       ))::boolean AS seen
+FROM dice_rolls d
 JOIN plans p ON p.id = d.plan_id
-WHERE d.game_id = $1
+WHERE d.game_id = $2
   AND d.resolved_at IS NOT NULL
-  AND p.plan_type <> 'propose_duel'
-  AND NOT EXISTS (
-    SELECT 1 FROM player_roll_seen s
-    WHERE s.roll_id = d.id AND s.player_id = $2
-  )
 ORDER BY d.id
 `
 
-type ListUnseenRollIDsParams struct {
-	GameID   int64 `db:"game_id" json:"game_id"`
+type ListRollsSeenParams struct {
 	PlayerID int64 `db:"player_id" json:"player_id"`
+	GameID   int64 `db:"game_id" json:"game_id"`
 }
 
-func (q *Queries) ListUnseenRollIDs(ctx context.Context, arg ListUnseenRollIDsParams) ([]int64, error) {
-	rows, err := q.db.Query(ctx, listUnseenRollIDs, arg.GameID, arg.PlayerID)
+type ListRollsSeenRow struct {
+	ID   int64 `db:"id" json:"id"`
+	Seen bool  `db:"seen" json:"seen"`
+}
+
+// Every resolved roll of the game's plans, and whether this player has seen it.
+// Both kinds are named, so the chat never takes a roll the answer doesn't list
+// for a seen one (it may have resolved since). A duel's final roll counts as
+// seen. One statement, so both halves are of one moment.
+func (q *Queries) ListRollsSeen(ctx context.Context, arg ListRollsSeenParams) ([]ListRollsSeenRow, error) {
+	rows, err := q.db.Query(ctx, listRollsSeen, arg.PlayerID, arg.GameID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []int64{}
+	items := []ListRollsSeenRow{}
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var i ListRollsSeenRow
+		if err := rows.Scan(&i.ID, &i.Seen); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -111,10 +119,11 @@ type MarkRollSeenParams struct {
 
 // Which player has seen which roll (migration 094, handler/roll_seen.go).
 //
-// "A plan's roll that the sheet and the chat's line are about" is, in all three
-// queries' terms: a resolved roll with a plan, whose plan is not a Propose Duel.
-// A duel's final roll was already seen in the bouts, and a Shake-Up roll has no
-// plan (the Shake-Up's rolls join later: docs/work/next/roll-sheet-shake-up.md).
+// "A plan's roll that the sheet and the chat's line are about" is a resolved
+// roll with a plan, whose plan is not a Propose Duel. A duel's final roll was
+// already seen in the bouts: GetWaitingRoll leaves it out, and ListRollsSeen
+// counts it as seen. A Shake-Up roll has no plan (the Shake-Up's rolls join later:
+// docs/work/next/roll-sheet-shake-up.md).
 func (q *Queries) MarkRollSeen(ctx context.Context, arg MarkRollSeenParams) error {
 	_, err := q.db.Exec(ctx, markRollSeen, arg.PlayerID, arg.RollID)
 	return err

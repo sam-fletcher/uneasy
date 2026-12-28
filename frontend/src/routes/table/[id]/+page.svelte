@@ -136,6 +136,7 @@
 	import LawsRumors from '#lib/components/LawsRumors.svelte';
 	import RetinueView from '#lib/components/RetinueView.svelte';
 	import ChatPanel from '#lib/components/ChatPanel.svelte';
+	import { createRollsSeen } from '#lib/rollsSeen.svelte.js';
 	import { openHelp } from '#lib/helpPanel.svelte.js';
 	import type { WaitingOnState } from '#lib/waitingOn.js';
 	import { stepHeading } from '#lib/stepHeading.js';
@@ -281,6 +282,8 @@
 	let chatLoadingOlder = $state(false);
 	// The poster's own posts, drawn beside the list until it holds them (lib/chatFeed `holdOwnPost`).
 	let chatOwnPosts = $state.raw<ChatPost[]>([]);
+	// Which rolls' results the chat may say, and the sheet's opening state (#lib/rollsSeen).
+	const rollsSeen = createRollsSeen(() => gameID);
 	const chatFeed: ChatFeedContext = {
 		get gameID() {
 			return gameID;
@@ -1310,6 +1313,7 @@
 			chatSyncedAt,
 			// Goes with the posts: null where they are not captured.
 			chatSyncedTo: chatFeedMode === 'live' ? chatSyncedTo : null,
+			rollsSeen: rollsSeen.memory,
 		};
 	}
 
@@ -1348,6 +1352,7 @@
 		chatInitialReadMarker = s.chatInitialReadMarker;
 		chatSyncedAt = s.chatSyncedAt;
 		chatSyncedTo = s.chatSyncedTo;
+		rollsSeen.restore(s.rollsSeen);
 	}
 
 	// Resolves true when the snapshot landed, false when it didn't, and null when a load
@@ -1410,6 +1415,9 @@
 				reconnectResync(chatFeed).catch(() => {
 					/* the chat does not take the table down with it, and tries again by itself */
 				}),
+				// Beside the posts, so a roll's line is drawn right the first time. Never rejects, and waits
+				// no longer than FIRST_PAINT_WAIT_MS.
+				rollsSeen.load(),
 			]);
 
 			// Two loads can finish in the wrong order. One whose first answers come after a newer one's have
@@ -1677,6 +1685,7 @@
 				onForeground: () => {
 					void rereadSeenMarkers();
 					void assetNews.refresh();
+					rollsSeen.reread();
 				},
 			});
 			disconnect = conn.disconnect;
@@ -1739,6 +1748,7 @@
 		clearConnection();
 		typingTimeouts.forEach(clearTimeout);
 		assetNews.destroy();
+		rollsSeen.destroy();
 		motion.destroy();
 	});
 

@@ -70,3 +70,14 @@ export function setRollReady(rollID: number, isReady: boolean): Promise<{ is_rea
 		body: JSON.stringify({ is_ready: isReady }),
 	});
 }
+
+/** Which of the table's resolved rolls this player has seen, and which not. A roll resolved after the
+ *  answer was made is in neither. */
+export function getRollsSeen(gameID: string | number): Promise<{ unseen_roll_ids: number[]; seen_roll_ids: number[] }> {
+	return apiFetch(`/tables/${gameID}/seen/rolls`);
+}
+
+/** The player has seen this roll's dice. */
+export function markRollSeen(gameID: string | number, rollID: number): Promise<void> {
+	return apiFetch(`/tables/${gameID}/seen/rolls/${rollID}`, { method: 'PUT' });
+}
