@@ -208,6 +208,37 @@ A reload fixes both, and SvelteKit offers one itself when it notices the new
 build (`vite.config.ts` says how). `/_app/version.json` on the live site gives
 the running build's time in milliseconds, to date the last deploy.
 
+## A player says a notification never came
+
+Search the server's logs for `push notify`. Each send writes a line, with one exception: the push after a save (below).
+
+- **`push notify: accepted`**, with `push_host` (the push service's host name)
+  and `duration_ms`: the push service took the message. That is as far as the
+  server can see. Whether the phone showed it is for the phone and its browser:
+  a phone asleep or restricted may still hold it.
+- **`push notify: device gone, removed`**, with `push_host`: the push service
+  answered 404 or 410, so the device's row is deleted, and the player has to
+  turn notifications on again on that device. A reminder, a ping or a player's own test found it dead.
+- **`push notify: send failed`**, with `err`: the cause, with the request
+  address that Go's error wrapper carries removed. As far as the server knows,
+  nothing got through. After a timeout the push service may still have taken
+  the message.
+- **`push notify: a just-saved device is unknown to the push service`**: the push service answered 404 or 410 for a device saved within the last minute. The row is kept, and this reminder, ping or test was not delivered or tried again. The push that follows a save works differently: it is sent up to three times in about 13 seconds, a 404 or 410 writes nothing, and it logs "gave up on a just-saved device" only if every try was answered that way.
+- **No line for that device:** no send was tried in that window. The usual
+  reasons:
+  - the table was used in the last hour, so the reminder was skipped (a skip
+    counts as sent);
+  - it fell in quiet hours (23:00 to 08:00 in the player's time zone, sent at
+    08:15);
+  - every one of the player's devices was saved within the minute before the check, and no ping is due, so the reminder waits for the next check;
+  - the wait has had its fifth and last reminder: it is not due again until the
+    player restarts its reminders or the game moves;
+  - the table is archived, and archived tables are left out of every push;
+  - the wait was muted, or the device has no subscription.
+
+`last_sent_at`, which the table's "Notified …" line is dated from, is written
+before the send. A time there does not prove a push went out: check the log.
+
 ## Moderation
 
 If someone posts something awful: delete the game (see above) if it's
