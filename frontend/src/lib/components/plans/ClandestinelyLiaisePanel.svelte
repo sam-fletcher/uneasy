@@ -26,7 +26,7 @@
 	import SecretsWeKeep from './liaise/SecretsWeKeep.svelte';
 	import ThingsWeShare from './liaise/ThingsWeShare.svelte';
 	import WhenWillISeeYouAgain from './liaise/WhenWillISeeYouAgain.svelte';
-	import { clStateOf, liaiseSeats, liaiseStep } from './liaise/shared';
+	import { clStateOf, liaiseBody, liaiseSeats, liaiseStep } from './liaise/shared';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
 	import OwnSettled from './shared/OwnSettled.svelte';
 	import { viewerOf } from './types';
@@ -57,17 +57,17 @@
 	<!-- The viewer's own seats, for their own settled part inside a copy (drawn from the viewer, not
 	     from the player the screen is drawn as). -->
 	{@const mine = ctx.copy ? liaiseSeats({ ...ctx, currentPlayerID: viewerOf(ctx) }, plan, clState) : null}
-	<ResolvingCard {plan} {players} error={line.text}>
+	{@const body = liaiseBody(aimSettler == null, seats, clState.phase)}
+	<ResolvingCard {plan} {players} error={line.text} step={body}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
-		{#if aimSettler != null}
-			<!-- The Make Demands winner is settling who the preparer meets, before the first step: the
-			     who-line says it ("Waiting on sol ☞ demanded from ravi"), so no sentence does. -->
-		{:else if !seats.amParticipant && !seats.amPreparer && !seats.amPartner}
-			<!-- A bystander has nothing to do or to read here: the heading says whose
-			     move it is and which phase the liaison is in. -->
-		{:else if clState.phase === 'together_at_last'}
+		{#if body === ''}
+			<!-- The Make Demands winner is settling who the preparer meets, before the first step (the
+			     who-line says it: "Waiting on sol ☞ demanded from ravi"), or the viewer is a bystander,
+			     with nothing to do or to read here: the heading says whose move it is and which phase
+			     the liaison is in. So no sentence does. -->
+		{:else if body === 'together_at_last'}
 			<TogetherAtLast {ctx} {plan} {seats} bind:error={line.text} />
-		{:else if clState.phase === 'secrets_we_keep'}
+		{:else if body === 'secrets_we_keep'}
 			<SecretsWeKeep {ctx} {plan} {seats} bind:error={line.text} />
 			{#if mine?.iKeptSecret}
 				<OwnSettled>
@@ -76,12 +76,12 @@
 						: 'Both secrets are committed.'}
 				</OwnSettled>
 			{/if}
-		{:else if clState.phase === 'things_we_share'}
+		{:else if body === 'things_we_share'}
 			<ThingsWeShare {ctx} {plan} {seats} bind:error={line.text} />
 			{#if mine?.iShared}<OwnSettled>You've submitted your pick.</OwnSettled>{/if}
-		{:else if clState.phase === 'when_will_i_see_you_again'}
+		{:else if body === 'when_will_i_see_you_again'}
 			<WhenWillISeeYouAgain {ctx} {plan} {seats} />
-		{:else if clState.phase === 'done'}
+		{:else if body === 'done'}
 			<!-- The liaison auto-resolves the moment the redelay reveal finalizes
 			     (no make/mar roll, no decision left), so this is only ever a brief
 			     transient before the plan flips to 'resolved'. No Complete button —

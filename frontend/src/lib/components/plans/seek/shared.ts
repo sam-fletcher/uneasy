@@ -300,3 +300,17 @@ export function seekStep(
 	if (s.pendingQuestion != null) return `question:${s.pendingQuestion.target_id}:${s.pendingQuestion.question}`;
 	return `after:${s.brRemaining}:${s.rsRemaining}:${s.dtRemaining}:${s.aqRemaining}:${s.marRemaining}:${s.askVetoedTargetID}`;
 }
+
+/** Which body the panel draws under its card, read by its `{#if}` chain: the card settles the next one
+ *  in when this changes right after the viewer's own move (shared/StepCell.svelte). '' is none of its
+ *  own, as while the dice are out. A finished pick leaves it as it was. */
+export function seekBody(
+	scene: Pick<SeekScene, 'preRollDone' | 'choicesDone' | 'pendingQuestion'>,
+	rollOutcome: 'make' | 'mar' | null,
+	viewerID: number | null,
+) {
+	if (!scene.preRollDone) return 'cast';
+	if (rollOutcome != null && !scene.choicesDone) return 'pick';
+	if (scene.pendingQuestion != null && scene.pendingQuestion.target_id === viewerID) return 'answer';
+	return scene.choicesDone ? 'after' : '';
+}

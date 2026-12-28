@@ -1,36 +1,21 @@
 ---
-title: "Right after your own move: the page dims, or the next step settles in"
+title: "Right after your own move: a step that opens a new panel settles in too"
 order: 344
 ---
 
-**What to build is ruled:** [Motion](../../decisions/screen-anatomy/motion.md), "Right after your own move" (owner,
-2026-12-27), with every duration. Read it and the general rules above it first. Boards `D6-…` are on a private canvas.
-It doesn't wait for [roll-sheet](roll-sheet.md), except for the last point.
+**Built** (see [the style guide's motion page](../../style/motion.md), "Right after your own move"): the copy's dim,
+the next step settling in inside one plan's card and the Shake-Up, and a Prologue claim's name landing. Make War has no
+card and only dims; Host Festivity has one body and never settles.
 
-**Today** both changes are one frame, while the clock and the heading above already move.
+**Left:** a step that opens a new panel (a scene to preparing a plan, one plan's card to the next, a re-aim to its
+plan's panel, the Prologue's choosing to its closing). The design session didn't draw this one: the general rule of
+[Motion](../../decisions/screen-anatomy/motion.md) covers its heading, and the session's reading, not put to the owner,
+was the same settling in for its body. Today it arrives in one frame.
 
-- **The same screen passes to someone else** (a Prologue claim is the clearest): your name lands on the tile and, as
-  the clock starts to leave your chip, the page dims in place into the copy. The copy is one filter and one opacity on
-  `[data-watching]`'s children (`app.css`).
-- **The plan's next step takes the place of yours:** yours fades, the next rises 8px into its place, live if it's
-  yours and already faded if it isn't. Seen in Seek Answers: "Apply choices" swaps the whole body under a heading that
-  turns.
-- **A step that opens a new panel** (from a scene to preparing a plan, say) wasn't drawn. The general rule covers its
-  heading. The design session's reading, not asked: the same settling in for its body.
-- **Nothing moves behind the roll's sheet.** When your tap is the last before a roll, only the sheet moves.
+**Why `shared/StepCell.svelte` doesn't cover it:** it settles a body that changes while the cell stays mounted. A new
+panel mounts with its own cell, and the old one has gone before there is anything to take a picture of. So the choice
+is a rise as the new panel mounts (`ownMove.active()` and `useTableMotion().watching()` both say yes then), with the
+old panel simply gone, or a cell above the panels that holds both.
 
-**Traps**
-
-- **Only for the player who tapped.** The same change from someone else's move arrives still, so the page must know
-  that the move it is drawing is its own. The live message can land before or after the answer to the tap.
-- **The next step works from its first frame,** and the one leaving is `inert`, as `LedgerTurn` does it, so a second
-  tap can't reach it.
-- **The two bodies differ in height.** Lay them in one grid cell so nothing below jumps twice, and keep the page's
-  scroll as today: a new step opens at its top (`newSteps` in `MainEventView`), and a claim doesn't scroll.
-- **The fade sits on different boxes** as a player's own part moves in and out of the copy (the rule in `app.css`). A
-  box that keeps its place dims; it mustn't flash.
-- **The gate:** ask `useTableMotion()`, as every moving piece does.
-
-**Done when** browser tests hold the answer and see each change start only once the server has confirmed the move, a
-watcher of the same move sees no motion, a control in the new step works at once, and reduced motion only fades.
-Update [the style guide's motion page](../../style/motion.md).
+**Traps:** panels load their code lazily, so "mounted" isn't "drawn"; a new step opens at its top (`newSteps` in
+`MainEventView`); a plan's card arriving from someone else's move must still arrive still.

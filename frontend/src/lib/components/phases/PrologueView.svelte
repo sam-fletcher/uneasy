@@ -100,6 +100,8 @@
 	import CrownGlyph from '../CrownGlyph.svelte';
 	import type { CrownMark } from '#lib/succession.js';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
+	import { ownMove } from '#lib/motion/ownMove.js';
+	import { useTableMotion } from '#lib/motion/tableMotion.js';
 
 	/** What reload() fetches, as one object: the seed a test passes (see `snapshot`). */
 	interface PrologueSnapshot {
@@ -526,11 +528,18 @@
 	 *  already counted the claim, so the copy starts once, when the claim has landed and the round
 	 *  has counted it, and never flashes up under the open modal. */
 	let claimLanding = $state(false);
+	/** The tile the viewer's own claim has just landed on: their name fades in there. Cleared by a
+	 *  timer, not by the animation's end: a tile in a closed category never animates, and would
+	 *  still be marked, to play when the category is opened. */
+	let landedOn = $state<string | null>(null);
+	const LANDED_FOR_MS = 400;
+	const motion = useTableMotion();
 
 	async function onClaimSubmitted(outcome: PrologueClaimOutcome) {
 		claimLanding = true;
 		activeClaim = null;
 		actionError = '';
+		if (motion?.watching() && ownMove.active()) landedOn = `${outcome.sheet_type}::${outcome.tile_id}`;
 		try {
 			// The reply carries the claim; apply it and fetch nothing. (One tap used
 			// to cost the POST plus three GETs here plus two more reloads for the
@@ -552,6 +561,8 @@
 			}
 		} finally {
 			claimLanding = false;
+			const landed = landedOn;
+			if (landed) setTimeout(() => landedOn === landed && (landedOn = null), LANDED_FOR_MS);
 		}
 	}
 
@@ -571,17 +582,27 @@
 	// Mode → who's blocking + what they're doing. Returns empty waitees when
 	// everyone has finished the current step (the prologue view falls back to
 	// its own "everyone finished" copy in that case).
+	// The viewer's own claim is between the tap and the screen: the modal is open (`activeClaim`) or its
+	// reply is being applied (`claimLanding`). The socket's echo can count it first, so until then they
+	// are still waited on: the clock leaves their chip in the moment the screen dims (owner, 2026-12-27,
+	// DECISIONS "Motion", "Right after your own move"), not under the open modal.
+	const claimPending = $derived(activeClaim != null || claimLanding);
+	const claimants = $derived(
+		claimPending && currentPlayerID != null && !roundState.claimant_ids.includes(currentPlayerID)
+			? [...roundState.claimant_ids, currentPlayerID]
+			: roundState.claimant_ids,
+	);
 	const prologueWaitingOn = $derived.by<WaitingOnState>(() => {
 		if (loading) return { waitees: [] };
 		if (mode === 'choosing') {
-			if (roundState.claimant_ids.length === 0) return { waitees: [] };
+			if (claimants.length === 0) return { waitees: [] };
 			// The step alone: the page's heading capitalises it. The round is the title bar's
 			// ("Prologue · Round 2"), and the status line states the ask and nothing else.
 			return {
 				// Everyone with no claim yet in the open round, in join order. Named one by one even
 				// when it is the whole table: the copy follows the first of them, and a viewer who is
 				// none of them (a spectator) is not told it is their move.
-				waitees: roundState.claimant_ids.map<Waitee>((id) => ({ kind: 'player', playerID: id })),
+				waitees: claimants.map<Waitee>((id) => ({ kind: 'player', playerID: id })),
 				stepLabel: 'choose a tile',
 			};
 		}
@@ -608,11 +629,10 @@
 	// The closing is not a copy step: every player has their own screen there, and can ready up or undo it.
 	//
 	// The copy starts the moment the viewer's own claim has counted: no hold on their own
-	// screen (owner, 2026-12-08). The one exception is while the claim is still landing: the modal is
-	// open (`activeClaim`) or its reply is being applied (`claimLanding`), and the socket echo that
-	// counts the claim can arrive first, so without these the claimer's screen would flash grey
-	// under their own modal, then gold. With them the copy starts exactly once, whichever of the echo
-	// and the reply arrives first.
+	// screen (owner, 2026-12-08). The one exception is while the claim is still landing (`claimPending`):
+	// the socket echo that counts the claim can arrive first, so without it the claimer's screen would
+	// flash grey under their own modal, then gold. With it the copy starts exactly once, whichever of
+	// the echo and the reply arrives first.
 	const heading = $derived(stepHeading(prologueWaitingOn, currentPlayerID, players));
 	const copyStep = $derived(mode === 'choosing');
 	const copyOf = $derived(prologueCopyOf({ copyStep, claimOpen: activeClaim != null, claimLanding, heading }));
@@ -790,7 +810,7 @@
 												     *reason* the tile can't be picked, which is wrong: it can't be
 												     picked because it's taken. The claimer's shape and name say
 												     who, so the tile needs no left-edge colour. -->
-													<span class="choice-note">
+													<span class="choice-note" class:landing={landedOn === boxKey}>
 														Claimed by <PlayerName {players} id={existingClaim.player_id} label size={12} />
 													</span>
 												{:else}
@@ -1208,6 +1228,21 @@
 	.choice-note :global(.player-name-text) {
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	/* The viewer's own name, as their claim lands (DECISIONS, "Motion", "Right after your own
+	   move"). A fade, so reduced motion keeps it, at the reduced pace. */
+	.choice-note.landing {
+		animation: name-lands 200ms ease-out backwards;
+	}
+	@keyframes name-lands {
+		from {
+			opacity: 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.choice-note.landing {
+			animation-duration: 120ms;
+		}
 	}
 
 	/* Tap-to-explore expansion. Spans the full row width and holds what claiming

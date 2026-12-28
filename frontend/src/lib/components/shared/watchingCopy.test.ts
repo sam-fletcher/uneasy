@@ -372,6 +372,8 @@ describe("a copy's controls are drawn as the actor's own, and only the fade dims
 				.filter(
 					(d) => !(f.endsWith('app.css') && d.prop === 'filter') && !(f.endsWith('app.css') && d.prop === 'opacity'),
 				)
+				// The fade coming in: app.css animates the same boxes while `data-dimming` is set.
+				.filter((d) => !(f.endsWith('app.css') && d.prop === 'animation' && d.selector.includes('[data-dimming]')))
 				.map((d) => `${relative(SRC, f)}: ${d.selector} { ${d.prop} }`),
 		);
 		expect(offenders).toEqual([]);

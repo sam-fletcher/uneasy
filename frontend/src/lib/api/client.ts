@@ -89,7 +89,29 @@ function requestDone() {
 	for (const resolve of waiting) resolve();
 }
 
+/** Told of a request as it goes out; answers with what to tell how it ended, or null if it need not be told. */
+type WriteWatcher = (method: string, path: string) => ((accepted: boolean) => void) | null;
+let writeWatcher: WriteWatcher | null = null;
+
+/** For lib/motion/ownMove.ts, which tells this tab's own moves from everyone else's. */
+export function watchWrites(watcher: WriteWatcher) {
+	writeWatcher = watcher;
+}
+
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+	const ended = writeWatcher?.(init?.method ?? 'GET', path);
+	if (!ended) return send<T>(path, init);
+	try {
+		const body = await send<T>(path, init);
+		ended(true);
+		return body;
+	} catch (e) {
+		ended(false);
+		throw e;
+	}
+}
+
+async function send<T>(path: string, init?: RequestInit): Promise<T> {
 	let res: Response;
 	let text: string;
 	inFlight++;

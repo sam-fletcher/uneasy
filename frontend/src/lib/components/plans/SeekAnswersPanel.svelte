@@ -39,7 +39,7 @@
 	import AnswerQuestion from './seek/AnswerQuestion.svelte';
 	import AfterChoices from './seek/AfterChoices.svelte';
 	import { SeekDrafts } from './seek/drafts.svelte';
-	import { BUFFET_TABS, seekScene, seekStep } from './seek/shared';
+	import { BUFFET_TABS, seekBody, seekScene, seekStep } from './seek/shared';
 	import { scopeHash, useSavedPlanText } from '#lib/savedText.svelte.js';
 	import { parseResolutionData } from './shared';
 	import { StepLine } from '#lib/plans/stepLine.svelte.js';
@@ -76,6 +76,8 @@
 		if (done) untrack(() => drafts.seen(done));
 	});
 
+	const body = $derived(scene ? seekBody(scene, rollOutcome, currentPlayerID) : '');
+
 	// The viewer's own lookup of how many of an asset's secrets they can already read,
 	// which "learn an asset's secrets" needs; it comes from context, so it is fetched here.
 	const secretCounts = useSecretCounts();
@@ -84,7 +86,7 @@
 {#if mode === 'prep'}
 	<PrepForm {ctx} />
 {:else if plan && scene}
-	<ResolvingCard {plan} {players} error={line.text}>
+	<ResolvingCard {plan} {players} error={line.text} step={body}>
 		<TargetPlanDemandOverlay {plan} {plans} {players} {assets} {currentPlayerID} onPlansChanged={ctx.onPlansChanged} />
 		<!-- How hard the roll is, for everyone, until the dice land. -->
 		{#if diceNotYetLanded(plan, ctx)}
@@ -93,16 +95,16 @@
 		{#if !scene.choicesDone}
 			<Buffet tabs={BUFFET_TABS} />
 		{/if}
-		{#if !scene.preRollDone}
+		{#if body === 'cast'}
 			<PreRoll {ctx} {plan} {scene} bind:error={line.text} />
 
 			<!-- While the dice are out the roll is the open step and carries its own
 		     heading, so there is nothing to say until it lands. -->
-		{:else if rollOutcome != null && !scene.choicesDone}
+		{:else if body === 'pick'}
 			<PickOptions {ctx} {plan} {scene} {drafts} bind:error={line.text} />
-		{:else if scene.pendingQuestion != null && scene.pendingQuestion.target_id === currentPlayerID}
+		{:else if body === 'answer' && scene.pendingQuestion != null}
 			<AnswerQuestion {ctx} {plan} {scene} pendingQuestion={scene.pendingQuestion} {drafts} bind:error={line.text} />
-		{:else if scene.choicesDone}
+		{:else if body === 'after'}
 			<AfterChoices {ctx} {plan} {scene} {drafts} bind:error={line.text} />
 		{/if}
 	</ResolvingCard>

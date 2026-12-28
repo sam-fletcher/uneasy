@@ -11,7 +11,7 @@
 // still driving real component reactivity in the app.
 
 import { listGamePosts, getPostAnchor, updateReadMarker, rewindReadMarker, deletePlayerPost } from '#lib/api/index.js';
-import type { Asset, ChatPost, AnchorRequest } from '#lib/api/index.js';
+import type { Asset, ChatPost, AnchorRequest, PostWindow, StageAnchorRequest } from '#lib/api/index.js';
 import { ApiError } from '#lib/api/client.js';
 import { SEVERITY } from '#lib/severity.js';
 import { continuesClaim, startsClaim } from '#lib/prologueClaim.js';
@@ -1250,13 +1250,16 @@ async function rereadSlice(ctx: ChatFeedContext, sameWindow: () => boolean): Pro
 }
 
 /** Enters history mode with a window centred on `anchorPostID`, unless the
- *  player has since tapped for another: `choice` is this tap's `chooseWindow`. */
+ *  player has since tapped for another: `choice` is this tap's `chooseWindow`.
+ *  `around` is that window where the jump's own request brought it, and it is
+ *  read here where it didn't; aborting `choice` cancels that read. */
 export async function enterHistoryMode(
 	ctx: ChatFeedContext,
 	anchorPostID: number,
 	choice: AbortSignal = chooseWindow(ctx),
+	around?: PostWindow,
 ): Promise<void> {
-	const result = await listGamePosts(ctx.gameID, { aroundID: anchorPostID });
+	const result = around ?? (await listGamePosts(ctx.gameID, { aroundID: anchorPostID, signal: choice }));
 	if (choice.aborted) return;
 	noteNewWindow(ctx);
 	noteDeleted(ctx, result.posts);
@@ -1294,22 +1297,34 @@ function matchesAnchor(post: ChatPost, req: AnchorRequest): boolean {
 	return post.scene_id === req.sceneID;
 }
 
+/** The loaded post a plan or scene line goes to, or null where only the server
+ *  can say: it isn't loaded, or (a round or act pip) the line names no post. */
+export function loadedAnchor(ctx: ChatFeedContext, req: AnchorRequest | StageAnchorRequest): number | null {
+	if (!('code' in req)) return null;
+	return ctx.posts.find((p) => matchesAnchor(p, req))?.id ?? null;
+}
+
 /**
  * Resolves a Public Record jump gesture to a post id (Phase 2e): checks the
- * loaded window first (cheap fast path), then falls back to the Phase 1d
- * anchor endpoint. Returns null if nothing anchors the request at all, which
- * that endpoint says with a 404; a lookup that failed for any other reason
- * throws, so the tap that made it can say so.
+ * loaded window first (cheap fast path), then asks the anchor endpoint, which
+ * answers with the window around the post too (`around`, for a chat that doesn't
+ * hold the post). Returns null if nothing anchors the request at all, which that
+ * endpoint says with a 404; a lookup that failed for any other reason throws, so
+ * the tap that made it can say so. `signal` cancels the request.
  */
 export async function resolveAnchor(
 	ctx: ChatFeedContext,
-	req: AnchorRequest,
-): Promise<{ postID: number; inWindow: boolean } | null> {
-	const match = ctx.posts.find((p) => matchesAnchor(p, req));
-	if (match) return { postID: match.id, inWindow: true };
+	req: AnchorRequest | StageAnchorRequest,
+	signal?: AbortSignal,
+): Promise<{ postID: number; inWindow: boolean; around?: PostWindow } | null> {
+	const loaded = loadedAnchor(ctx, req);
+	if (loaded != null) return { postID: loaded, inWindow: true };
 	try {
-		const { post_id } = await getPostAnchor(ctx.gameID, req);
-		return { postID: post_id, inWindow: false };
+		const answer = await getPostAnchor(ctx.gameID, req, signal);
+		// Asked only now: a round or act names no post to look for, and the post may
+		// have arrived while the request was out.
+		const inWindow = ctx.posts.some((p) => p.id === answer.post_id);
+		return { postID: answer.post_id, inWindow, around: answer.posts ? (answer as PostWindow) : undefined };
 	} catch (e) {
 		if (e instanceof ApiError && e.status === 404) return null;
 		throw e;

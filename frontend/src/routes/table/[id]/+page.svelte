@@ -147,6 +147,8 @@
 	import { tableLayout } from '#lib/tableLayout.svelte.js';
 	import { provideSheetHost } from '#lib/sheetHost.js';
 	import { createTableMotion, provideTableMotion } from '#lib/motion/tableMotion.js';
+	import { ownMove } from '#lib/motion/ownMove.js';
+	import { copyDim } from '#lib/motion/copyDim.js';
 	import { provideLandRead, provideReadAhead } from '#lib/handOffContext.js';
 	import { createHandOff, HAND_OFF_MAX_MS, within } from '#lib/handOff.js';
 	import type { OfStep } from '#lib/shakeUpStep.js';
@@ -953,24 +955,24 @@
 		// (adr/CHAT_VISUAL_HIERARCHY_PLAN.md S3). A pending plan has no
 		// plan.resolving post yet; plan.prepared is all there is to jump to.
 		const code = status === 'pending' ? 'plan.prepared' : 'plan.resolving';
-		void recordJump.to({ code, planID }); // reports its own failure
+		void recordJump.to({ code, planID }, `plan:${planID}`); // reports its own failure
 	}
-	function jumpToScene(rowNumber: number) {
+	function jumpToScene(rowNumber: number, entryID: number) {
 		// SceneEntry doesn't carry scene_id — anchor by row's first scene.started.
-		void recordJump.to({ code: 'scene.started', row: rowNumber }); // reports its own failure
+		void recordJump.to({ code: 'scene.started', row: rowNumber }, `entry:${entryID}`); // reports its own failure
 	}
 
 	function jumpToRound(round: number) {
-		void recordJump.to({ prologueRound: round }); // reports its own failure
+		void recordJump.to({ prologueRound: round }, `round:${round}`); // reports its own failure
 	}
 	function jumpToAct(category: string) {
-		void recordJump.to({ shakeUpAct: category }); // reports its own failure
+		void recordJump.to({ shakeUpAct: category }, `act:${category}`); // reports its own failure
 	}
 
 	function jumpToArrival(arrival: LateArrival) {
 		// Both lines carry the introduction's plan id, and it delays one newcomer at most.
 		const code = arrival.asset_id == null ? 'arrival.scheduled' : 'arrival.arrived';
-		void recordJump.to({ code, planID: arrival.origin_plan_id }); // reports its own failure
+		void recordJump.to({ code, planID: arrival.origin_plan_id }, `arrival:${arrival.id}`); // reports its own failure
 	}
 
 	// ── WebSocket ─────────────────────────────────────────────────────────────
@@ -1365,6 +1367,8 @@
 	// load, a reconnect, the closing's resync after a refused action) arrives still; a `live`
 	// one (a phase change the player is watching) doesn't (#lib/motion/watchGate).
 	async function loadGameState(why: LoadReason = 'catch-up'): Promise<LoadOutcome> {
+		// A phase change after this tab's own move: the move lasts until it is read, however long.
+		if (why === 'live') ownMove.liveRead(motion.gate.holding);
 		const landed = motion.gate.load(why);
 		// Anything still held is older than what this read brings, so it goes first: applied after,
 		// it would put the older state back. (What waits for a read ahead is dropped instead: this read
@@ -1945,6 +1949,7 @@
 						onArrivalJump={jumpToArrival}
 						onRoundJump={jumpToRound}
 						onActJump={jumpToAct}
+						waiting={recordJump.waiting}
 					/>
 				{:else}
 					<div class="record-list">
@@ -1983,6 +1988,7 @@
 				use:copyPresence={(now) => {
 					copy = now;
 				}}
+				use:copyDim={() => ownMove.active() && motion.gate.watching()}
 			>
 				<!-- The first line of the play area: for a viewer looking at a copy on a device that won't get
 				     a push, one row to fix it. Outside every copy, so it is never faded (WatcherPingRow). -->

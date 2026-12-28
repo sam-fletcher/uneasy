@@ -116,3 +116,16 @@ export type Seats = ReturnType<typeof liaiseSeats>;
 export function liaiseStep(cl: Pick<CLState, 'phase'>, seats: Pick<Seats, 'activeKeepSeat' | 'activeShareSeat'>) {
 	return `${cl.phase}:${seats.activeKeepSeat}:${seats.activeShareSeat}`;
 }
+
+/** Which body the panel draws under its card, read by its `{#if}` chain: the card settles the next one
+ *  in when this changes right after the viewer's own move (shared/StepCell.svelte). '' is none of its
+ *  own, as while the dice are out. A finished pick leaves it as it was. */
+export function liaiseBody(
+	aimSettled: boolean,
+	seats: Pick<Seats, 'amParticipant' | 'amPreparer' | 'amPartner'>,
+	phase: CLState['phase'],
+) {
+	// The demand's winner is still choosing who is met, or the viewer has no part: nothing to draw.
+	if (!aimSettled || (!seats.amParticipant && !seats.amPreparer && !seats.amPartner)) return '';
+	return phase || 'unknown';
+}

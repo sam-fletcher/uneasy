@@ -1539,7 +1539,7 @@ describe('enterHistoryMode / returnToNow', () => {
 		});
 		const ctx = makeCtx({ mode: 'live', posts: [makePost({ id: 500 })] });
 		await enterHistoryMode(ctx, 41);
-		expect(listGamePosts).toHaveBeenCalledWith(1, { aroundID: 41 });
+		expect(listGamePosts).toHaveBeenCalledWith(1, { aroundID: 41, signal: expect.any(AbortSignal) });
 		expect(ctx.mode).toBe('history');
 		expect(ctx.posts.map((p) => p.id)).toEqual([40, 41]);
 		expect(ctx.hasMoreAfter).toBe(true);
@@ -2159,7 +2159,7 @@ describe('resolveAnchor', () => {
 		const ctx = makeCtx({ posts: [] });
 		const result = await resolveAnchor(ctx, { code: 'row.advanced', row: 5 });
 		expect(result).toEqual({ postID: 99, inWindow: false });
-		expect(getPostAnchor).toHaveBeenCalledWith(1, { code: 'row.advanced', row: 5 });
+		expect(getPostAnchor).toHaveBeenCalledWith(1, { code: 'row.advanced', row: 5 }, undefined);
 	});
 
 	it('returns null when nothing anchors the request', async () => {

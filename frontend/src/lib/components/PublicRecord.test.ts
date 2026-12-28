@@ -3,6 +3,7 @@ import { render } from 'svelte/server';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import PublicRecord from './PublicRecord.svelte';
+import type { Tapped } from '#lib/recordJump.svelte.js';
 import { declarations, styleOf } from './shared/cssTestKit';
 import type { GamePhase, Plan, Player, RecordRow, SceneEntry } from '#lib/api/index.js';
 
@@ -74,6 +75,7 @@ function draw(
 		shakeUpCategory?: string | null;
 		prologueRound?: number | null;
 		prologueClosing?: boolean;
+		waiting?: Tapped;
 	} = {},
 ) {
 	const { body } = render(PublicRecord, {
@@ -86,6 +88,7 @@ function draw(
 			prologueClosing: over.prologueClosing ?? false,
 			playerNames,
 			players,
+			waiting: over.waiting ?? null,
 		},
 	});
 	return body;
@@ -471,6 +474,65 @@ describe('the list around the lines', () => {
 	it('draws a row that holds only a delayed newcomer', () => {
 		const arrival = { id: 1, origin_plan_id: 4, player_id: 2, row_number: 7, name: 'Sister Ilse', asset_id: null };
 		expect(lineButtons(draw([{ ...row(7), arrivals: [arrival] }]))).toHaveLength(1);
+	});
+});
+
+// While a jump waits on the server, what was tapped says "…" (owner, 2026-12-27, DECISIONS "The
+// Prologue's chat"), and nothing else does.
+describe('the thing that is waiting', () => {
+	const busy = (html: string) => buttons(html).filter((b) => b.includes('aria-busy="true"'));
+
+	it('is a pip saying "…" for its number, keeping its look and its name', () => {
+		const html = draw([], { phase: 'prologue', currentRow: 0, prologueRound: 3, waiting: 'round:2' });
+		expect(busy(html)).toHaveLength(1);
+		expect(busy(html)[0]).toContain('aria-label="Round 2, done. Open in Chat"');
+		expect(busy(html)[0]).toContain('data-state="done"');
+		expect(textOf(busy(html)[0]!)).toBe('…');
+		// The other two keep their numbers.
+		expect(textOf(html)).toContain('1');
+		expect(textOf(html)).toContain('3');
+	});
+
+	it('is an act pip the same way, in its current look', () => {
+		const html = draw([], { phase: 'shake_up', shakeUpCategory: 'knowledge', waiting: 'act:knowledge' });
+		expect(busy(html)).toHaveLength(1);
+		expect(busy(html)[0]).toContain('data-state="current"');
+		expect(textOf(busy(html)[0]!)).toBe('…');
+	});
+
+	it('is the one line tapped, with "…" for its arrow, of two scene lines that go to one post', () => {
+		const first = scene(2, 3, 'Scene: A quiet word');
+		const second = scene(2, 1, 'Scene: A loud one');
+		const html = draw([row(2, [], [first, second])], { waiting: `entry:${second.id}` });
+		expect(busy(html)).toHaveLength(1);
+		expect(busy(html)[0]).toContain('A loud one');
+		expect(busy(html)[0]).toMatch(/data-kind="arrow"[^>]*>[\s\S]*…/);
+		expect(busy(html)[0]).not.toContain('<path d="M9 5.5');
+		expect(lineButtons(html)[0]).not.toContain('…');
+	});
+
+	// A plan's line and its delayed newcomer's share a plan id, so the two are told apart.
+	it.each([['plan' as const], ['arrival' as const]])('is the %s line alone, not the other', (kind) => {
+		const introductions = plan({ plan_type: 'make_introductions', row_number: 7 });
+		const arrival = {
+			id: introductions.id,
+			origin_plan_id: introductions.id,
+			player_id: 2,
+			row_number: 7,
+			name: 'Ilse',
+			asset_id: null,
+		};
+		const html = draw([{ ...row(7, [introductions]), arrivals: [arrival] }], {
+			waiting: `${kind}:${introductions.id}`,
+		});
+		expect(busy(html)).toHaveLength(1);
+		expect(busy(html)[0]!.includes('Ilse')).toBe(kind === 'arrival');
+	});
+
+	it('is nothing at rest', () => {
+		const html = draw([row(1, [plan({ plan_type: 'make_war', row_number: 1 })])], { phase: 'ended' });
+		expect(html).not.toContain('aria-busy');
+		expect(html).not.toContain('…');
 	});
 });
 

@@ -66,6 +66,7 @@ import { test as base, type BrowserContext } from '@playwright/test';
 import { BOUNDARY_ERROR_PREFIX } from '../../src/lib/boundaryError';
 import { isAllowedConsoleError } from './allowedConsoleErrors';
 import { ExpectedFailures, type ExpectedFailure } from './expectedFailures';
+import { stillOwnMoves } from './helpers/motion';
 import { failureMessage, uncaughtText, type Caught } from './guardReport';
 
 export * from '@playwright/test';
@@ -130,6 +131,8 @@ export const test = base.extend<{
 			const watch = (context: BrowserContext) => {
 				if (watched.has(context)) return;
 				watched.add(context);
+				// Not the guard's business, but this is where every context of a test is met.
+				void stillOwnMoves(context).catch(() => {});
 				// A context-level listener hears every page in it, including popups.
 				context.on('console', (msg) => {
 					const text = msg.text();

@@ -7,8 +7,17 @@ import {
 	type BrowserContext,
 	type Page,
 } from './fixtures';
-import { cleanupGameAfterEach, expectHeading, expectWaitingOn, openRecordTab, visitTable } from './helpers';
+import {
+	afterTwoFrames,
+	animationsDone,
+	cleanupGameAfterEach,
+	expectHeading,
+	expectWaitingOn,
+	openRecordTab,
+	visitTable,
+} from './helpers';
 import { flakyAnswers, relayNext } from './helpers/lost_answer';
+import { recordMotion } from './helpers/motion';
 import { E2E } from './baseUrl';
 import { expectRollOpen } from './helpers/roll_open';
 import { playTurnScene } from './helpers/turn_scene';
@@ -604,4 +613,84 @@ test('take consent: an answer refused because it was given elsewhere moves the h
 	await expectWaitingOn(bob, ['alice'], 'bob');
 	await expect(bob.getByText('Consent needed')).toHaveCount(0);
 	await expect(bob.getByRole('alert')).toHaveCount(0); // the reason was about a request the table is past
+});
+
+// ── Motion after your own move ───────────────────────────────────────────────
+
+// Bob's agreement passes the step to alice. It moves on his screen only, whichever reaches him first:
+// the server's frame (the heading and the grey) or the panel's reread (the body).
+for (const [order, lag] of [
+	['the frame first', 0],
+	['the reread first', 500],
+] as const) {
+	test(`own-move motion, ${order}: bob's step dims and settles, the others arrive still`, async ({ browser }) => {
+		const t = await openTable(browser, { roll: 'make' });
+		await ok(
+			await t.alice.request.post(`/api/plans/${t.planID}/request-take-consent`, {
+				data: { result: 'make', choices: ['take_asset', 'hide_source'], take_asset_ids: [t.asset("bob's artifact")] },
+			}),
+			'request-take-consent',
+		);
+		const bob = await t.bob.newPage();
+		const cara = await t.cara.newPage();
+		const bobMoved = await recordMotion(bob);
+		const caraMoved = await recordMotion(cara);
+		if (lag) {
+			await bob.routeWebSocket(/\/ws(\?.*)?$/, (ws) => {
+				const server = ws.connectToServer();
+				server.onMessage((m) => setTimeout(() => ws.send(m), lag));
+				ws.onMessage((m) => server.send(m));
+			});
+		}
+		await visitTable(bob, t.gameID);
+		await visitTable(cara, t.gameID);
+		await expect(cara.getByText('Consent needed')).toBeVisible();
+
+		// Held on its way out: nothing moves before the server has the answer.
+		let send!: () => void;
+		const held = new Promise<void>((done) => (send = done));
+		await bob.route('**/respond-take-consent', async (route) => {
+			await held;
+			await route.continue();
+		});
+		await bob.getByRole('button', { name: 'Agree', exact: true }).click();
+		await afterTwoFrames(bob);
+		await animationsDone(bob); // a rise waits before it starts: one set off by the tap would show by now
+		expect(await bobMoved()).toEqual([]);
+		send();
+
+		await expect.poll(bobMoved).toEqual(['copy-dim', 'step-leave', 'step-rise']);
+		// The old body is taken away once it has faded, and the grey's fade is not left armed.
+		await expect(bob.locator('.step-ghost')).toHaveCount(0);
+		await expect(bob.locator('[data-dimming]')).toHaveCount(0);
+		await expect(cara.getByText('Consent needed')).toHaveCount(0);
+		await expectHeading(cara, /^Waiting\s+on\s+alice\./);
+		await animationsDone(cara);
+		expect(await caraMoved()).toEqual([]);
+	});
+}
+
+// Bob's counter-rumor hands him the next step, the picks: it rises in, and answers a tap on the way.
+test('own-move motion: a control in the step settling in works at once', async ({ browser }) => {
+	const t = await openTable(browser, { roll: 'mar', difficulty: 3 });
+	const bob = await t.bob.newPage();
+	const moved = await recordMotion(bob);
+	await visitTable(bob, t.gameID);
+	// Slowed to a crawl, so the tap below lands while the new body is still rising.
+	const cdp = await t.bob.newCDPSession(bob);
+	await cdp.send('Animation.enable');
+	await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.01 });
+
+	await bob.getByLabel('The rumor that spreads instead').fill(COUNTER);
+	await bob.getByRole('button', { name: 'Spread it' }).click();
+	await expect(bob.locator('.step-rising')).toHaveCount(1);
+	// What fades over it is the step he has just left.
+	const picture = bob.locator('.step-ghost');
+	await expect(picture).toContainText('Spread it');
+	await expect(picture).not.toContainText('Total picks');
+	await more(bob, 'Leverage').click();
+	await expect(bob.getByText('Total picks: 1 / 2')).toBeVisible();
+	await expect(bob.locator('.step-rising')).toHaveCount(1);
+	// The step stayed his, so nothing dims.
+	expect(await moved()).not.toContain('copy-dim');
 });

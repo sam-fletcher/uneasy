@@ -183,3 +183,12 @@ export function boutsSummary(
 		lost: pending.length > 0 ? `${pending.length} lost on a tie` : null,
 	};
 }
+
+/** Which body the panel draws under its card, read by its `{#if}` chain: the card settles the next one
+ *  in when this changes right after the viewer's own move (shared/StepCell.svelte). '' is none of its
+ *  own, as while the dice are out. A finished pick leaves it as it was. */
+export function duelBody(aimSettled: boolean, phase: DuelRes['phase']) {
+	// The demand's winner is still choosing who is duelled.
+	if (!aimSettled) return '';
+	return phase || 'setup';
+}

@@ -263,6 +263,38 @@ func TestFailedReadOnARoutesList500s(t *testing.T) {
 	}
 }
 
+// A Public Record jump asks for its window with the post (window=1), so a window that can't be read
+// fails the request, in the words ?around= answers with.
+func TestFailedReadOfAJumpsWindow500s(t *testing.T) {
+	pool := openTestDB(t)
+	q := dbgen.New(pool)
+	g := newTestGame(t, q, 2)
+	_, err := q.CreateSystemPost(t.Context(), dbgen.CreateSystemPostParams{
+		GameID: g.Game.ID, Body: "Row 1", RowNumber: &g.Game.CurrentRow, SystemCode: new("row.advanced"),
+	})
+	require.NoError(t, err)
+	jump := readRoute{
+		"GET",
+		fmt.Sprintf("/api/tables/%d/posts/anchor?code=row.advanced&row=%d&window=1", g.Game.ID, g.Game.CurrentRow),
+		"", failedReadSession(t, q, g.Players[0].AccountID),
+	}
+	status, body, raw := jump.send(t, pool, pool)
+	require.Equalf(t, http.StatusOK, status, "every read works: %s", raw)
+	require.Equal(t, 1, listLen(t, body, "posts"))
+
+	for query, says := range map[string]string{
+		"ListGamePostsBefore":       "could not load posts",
+		"ListGamePostsAfterLimited": "could not load posts",
+		"GamePostWindowBounds":      "could not check post window bounds",
+	} {
+		broken := &failingQuery{pool: pool, name: query}
+		status, body, raw = jump.send(t, pool, broken)
+		require.Truef(t, broken.ran, "%s never ran, so this case tests nothing: %s", query, raw)
+		assert.Equalf(t, http.StatusInternalServerError, status, "%s failed: %s", query, raw)
+		assert.Equal(t, says, body["error"], query)
+	}
+}
+
 // assetNamed is the asset with this id in a list answer.
 func assetNamed(t *testing.T, body map[string]any, id int64) map[string]any {
 	t.Helper()

@@ -371,7 +371,7 @@ test("a watcher's copy: a name still opens its card", async ({ browser }) => {
 	await resolveEC(g, planID);
 	const pages = await openAll(g);
 	// carol watches bob's step, the fair trade offer, drawn as bob's own screen.
-	const copy = pages.carol.locator('[data-watching="true"]');
+	const copy = pages.carol.locator('[data-watching="true"]').filter({ has: pages.carol.locator('.ft-prompt') });
 	await expect(copy).toBeVisible();
 	const name = names(copy.locator('.ft-prompt')).filter({ hasText: PEER.bob });
 	await expect(name).not.toHaveAttribute('aria-disabled', 'true');
