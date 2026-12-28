@@ -32,12 +32,14 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   `lib/rollLine.ts` has the words, `lib/rollsSeen.svelte.ts` who has seen what). It says "alice rolled
   five dice against difficulty 4." until then, and the result after. Seen or not, a secondary "See the
   dice" button sits under it, in line with the words, and opens the roll's sheet (owner, 2026-12-28).
-  The button is there before the list of seen rolls has answered, so that answer doesn't change the
-  line's height. The rest of the line is a log line's: a tap shows its time, and its words can be
-  selected. The height can still change after the line is drawn, where a long name wraps the kept-back
-  words and not the result: a reader at the foot stays there, and one who has scrolled up keeps their
-  place, held by the top of the post at the top of their view. A jump from the Public Record still in
-  flight is left to itself. A duel's roll, and a roll with no plan, are log lines like any other.
+  It has `--space-3` under it, more than the gap over it, so that in a run of log lines it reads as its
+  own line's and not the next one's. The sheet hands focus back to it when it closes. The button is
+  there before the list of seen rolls has answered, so that answer doesn't change the line's height.
+  The rest of the line is a log line's: a tap shows its time, and its words can be selected. The height
+  can still change after the line is drawn, where a long name wraps the kept-back words and not the
+  result: a reader at the foot stays there, and one who has scrolled up keeps their place, held by the
+  top of the post at the top of their view. A jump from the Public Record still in flight is left to
+  itself. A duel's roll, and a roll with no plan, are log lines like any other.
 - **A row's time is a floating chip** (owner, 2026-12-12): every log line, ranking headline and
   message, on every device, shown on hover or tap. It is raised over the row's top-right edge,
   wholly above the row, so it takes no room, moves no word and covers none of its own row's (it may

@@ -2912,9 +2912,12 @@
 		color: var(--color-text-faint);
 	}
 
+	/* More room under the button than the 8px over it, so it reads as its own line's: a run of log lines
+	   closes up to 4px, which would put it nearer the next one. */
 	.roll-see {
 		grid-column: 2;
 		justify-self: start;
+		margin-bottom: var(--space-3);
 	}
 
 	/* The family mark's slot (adr/LOG_MARKS_PLAN.md). Sizes the box that

@@ -63,7 +63,12 @@ test('a roll’s line keeps its result back until its player has seen the dice',
 	await expectLanded(feed, seeButton(bob.page));
 	await expect(seeButton(alice.page)).toBeVisible();
 	expect(await sawResult(bob.page)).toBe(false);
-	expect((await seeButton(bob.page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+	const button = (await seeButton(bob.page).boundingBox())!;
+	expect(button.height).toBeGreaterThanOrEqual(44);
+	// More room under it inside its line than over it, so it can't read as the next line's.
+	const words = (await rollLine(bob.page).locator('.log-body').boundingBox())!;
+	const line = await lineBox(bob.page);
+	expect(line.y + line.height - (button.y + button.height)).toBeGreaterThan(button.y - (words.y + words.height));
 
 	// A tap on the words shows the time, and a second puts it away, on a line not yet seen and on a seen one.
 	const tapShowsTime = async (page: Page) => {
