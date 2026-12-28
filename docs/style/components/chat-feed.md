@@ -33,9 +33,10 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   five dice against difficulty 4.", and once the list of seen rolls has answered, a secondary "See the
   roll" button sits under it, in line with the words. Seen, it says the result and the whole line opens
   the roll's sheet, so a tap shows no time; a mouse still sees it on hover. It is one button in both
-  states, drawn over the line in the second, so focus handed back to it has somewhere to go. The line is at
-  least 44px tall in both, so only the button's arrival changes its height. A duel's roll, and a roll with
-  no plan, are log lines like any other.
+  states, drawn over the line in the second, so focus handed back to it has somewhere to go. The line
+  is at least 44px tall in both. The button coming or going still changes its height: a reader at the
+  foot stays there, and one who has scrolled up keeps their place. A duel's roll, and a roll with no
+  plan, are log lines like any other.
 - **A row's time is a floating chip** (owner, 2026-12-12): every log line, ranking headline and
   message, on every device, shown on hover or tap (a roll's line that opens its sheet: on hover only).
   It is raised over the row's top-right edge,

@@ -593,7 +593,8 @@
 		const ids = drawnRolls;
 		untrack(() => rollsSeen?.ask(ids));
 	});
-	// A roll's line changes height when its button comes or goes, which the feed follows like a new post.
+	// A roll's line changes height when its button comes or goes. A reader at the foot is kept there, as
+	// for a new post, and one scrolled up is held in place, as for posts filled in above them.
 	const rollShape = $derived(drawnRolls.map((id) => `${id}:${rollsSeen?.state(id)}`).join());
 
 	// The roll's sheet hands focus back to no one, so it is put back on the line's button when the sheet
@@ -968,16 +969,21 @@
 		});
 	});
 
-	// Posts filled in among the ones drawn (a catch-up reaching a gap, lib/chatFeed `filledIn`) would
-	// push down what a scrolled-up reader is on, since the feed turns the browser's own anchoring off:
-	// the post at the top of their view is held where it was. By its foot, which stays put if the post
-	// filled in above takes its byline. A reader following the tail stays at the foot instead.
+	// Posts filled in among the ones drawn (a catch-up reaching a gap, lib/chatFeed `filledIn`), or a
+	// roll's line above them taking or losing its button, would move what a scrolled-up reader is on,
+	// since the feed turns the browser's own anchoring off: the post at the top of their view is held
+	// where it was. By its foot, which stays put if the post filled in above takes its byline. A reader
+	// following the tail stays at the foot instead.
 	let drawnBefore: ChatPost[] = [];
+	let rollShapeBefore = '';
 	$effect.pre(() => {
 		const now = posts;
+		const shape = rollShape;
 		const before = drawnBefore;
+		const turned = now === before && shape !== rollShapeBefore;
 		drawnBefore = now;
-		if (!feedEl || untrack(() => stickToBottom) || !filledIn(before, now)) return;
+		rollShapeBefore = shape;
+		if (!feedEl || untrack(() => stickToBottom) || !(turned || filledIn(before, now))) return;
 		const top = feedEl.getBoundingClientRect().top;
 		const held = [...feedEl.querySelectorAll('[data-post-id]')].find((el) => el.getBoundingClientRect().bottom > top);
 		if (!held) return;
@@ -2918,8 +2924,8 @@
 		color: var(--color-text-faint);
 	}
 
-	/* A roll's line is a target while it opens a sheet, and as tall before the player has seen the dice,
-	   so that only the button's arrival changes its height. */
+	/* A roll's line is a tap target: it opens the sheet once the dice are seen, and it is at least as
+	   tall before that. Its button still adds to the height, which the feed allows for. */
 	.log.roll {
 		min-height: var(--size-tap);
 		align-content: center;
