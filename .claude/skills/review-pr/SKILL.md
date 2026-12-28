@@ -116,8 +116,13 @@ below, plus what to look hardest at for this PR. Tell it it is read-only:
 it reads the branch with `git show origin/<branch>:<path>` and `git diff
 origin/main...origin/<branch>`, and never checks a branch out in the main
 checkout (the git guard refuses it; the dev containers serve that
-checkout, and a reviewer once detached its HEAD). A `git archive` copy in the
-scratchpad is fine to run and break. Ask for under 600 words,
+checkout, and a reviewer once detached its HEAD). A `git archive` copy is
+fine to run and break, in a new folder (`mktemp -d <scratchpad>/review.XXXXXX`):
+the scratchpad is shared, and a reviewer once rebuilt another run's copy. If
+the copy needs `node_modules`, the reviewer clones it (`cp -Rc
+<main checkout>/frontend/node_modules <copy>/frontend/`) and **never symlinks
+it**: `make` can run `npm ci`, which empties the folder the link points to, and
+once emptied the main checkout's. Ask for under 600 words,
 per axis, sorting findings into **must fix** and **judgement call** by the bar
 below, with each one's level and whether `main` does it too.
 
