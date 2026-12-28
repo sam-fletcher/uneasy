@@ -186,6 +186,10 @@
 		rollsSeen?: Pick<RollsSeen, 'state' | 'ask'>;
 		/** Opens a roll's sheet. */
 		openRoll?: (rollID: number) => void;
+		/** A roll's dice are falling on this page: draw nothing of other people's after this post. */
+		holdAfter?: number | null;
+		/** The reader is going to a line that was being held. */
+		onReleaseHold?: () => void;
 		/**
 		 * Jump request from the Public Record. When this changes to a non-null
 		 * value, the panel scrolls to the post with the given ID. The `key`
@@ -195,10 +199,6 @@
 		 * entering history mode if it wasn't in the live window — and, on a
 		 * phone, switched to this pane.
 		 */
-		/** A roll's dice are falling on this page: draw nothing of other people's after this post. */
-		holdAfter?: number | null;
-		/** The reader is going to a line that was being held. */
-		onReleaseHold?: () => void;
 		jumpRequest?: { postID: number; key: number } | null;
 		/**
 		 * The play area's "Reply in chat" or "Claim a character" (DECISIONS, "Who the scene waits

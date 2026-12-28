@@ -20,7 +20,7 @@
 
   THE ROLL'S SHEET asks for more than the others (DECISIONS "The roll's sheet"): `tall` (all the
   height a sheet may take, whatever it holds), a `foot` that stays put under the scrolling body, and its own answer to a
-  tap on the backdrop and to Escape, which skip the dice before they close anything.
+  tap on the backdrop, which does nothing while the dice fall, and to Escape, which skips them before it closes.
 
   WHERE IT OPENS. On the table page a sheet opens over the column that launched
   it and shades only that column, so the other panes stay readable and live: Tones over

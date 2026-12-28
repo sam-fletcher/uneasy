@@ -171,7 +171,8 @@ more; `/dev/styleguide` shows every state.
   the same column as the sheet under it; one Escape or one Back closes only
   Help, and what lies under it stays as it was. The roll's sheet is the one `tall`
   sheet: as tall as a sheet may be from the start, with a fixed `foot` for its button and
-  answer, and its own backdrop and Escape, which skip the dice before they close.
+  answer, and its own backdrop and Escape: while the dice fall a tap on the backdrop does nothing,
+  and Escape skips them before it closes.
 - **Help marks** (`HelpMark.svelte`). A small "?" beside an idea that opens Help
   at the tab that explains it: the house `HelpGlyph` at 16px in deep gold, with
   an `aria-label` naming the topic ("Help: assets"). Its tap box fills the space

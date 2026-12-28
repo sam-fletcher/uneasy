@@ -139,7 +139,8 @@ describe('the end', () => {
 		}
 	});
 
-	it('takes six to seven seconds for seven dice and about eight at most for thirteen', () => {
+	// The longest: every die for the roll moves in the sorting. Where fewer do, it ends sooner.
+	it('takes under seven seconds for seven dice and about eight at most for thirteen', () => {
 		for (const [n, against, least, most] of [
 			[5, 2, 6000, 7000],
 			[9, 4, 6000, 8000],
