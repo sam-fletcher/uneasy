@@ -56,7 +56,7 @@ function feed(state: RollState | undefined, plans: Plan[] = []) {
 			chatWindow: 1,
 			typingLabel: '',
 			plans,
-			rollsSeen: state && { state: () => state, ask: () => {} },
+			rollsSeen: state && { state: () => state, ask: () => {}, onMarked: () => () => {} },
 		},
 	}).body.replace(/<!--[\s\S]*?-->/g, '');
 	const line = html.slice(html.indexOf('data-code="roll.resolved"'), html.indexOf('time-chip log-time'));

@@ -3,6 +3,7 @@ import { cleanupGameAfterEach, openPane, reloadTable, visitTable } from './helpe
 import { expectLanded } from './helpers/feed';
 import * as duel from './helpers/propose_duel';
 import * as sa from './helpers/seek_answers';
+import { failableReads, failNext } from './helpers/sockets';
 
 // A roll's line in the chat keeps its result back until this player has seen the dice (DECISIONS "The
 // roll's sheet"). What has seen a roll is the sheet's to say; here a player marks one over the API, as their
@@ -82,6 +83,20 @@ test('a roll’s line keeps its result back until its player has seen the dice',
 	await expect(rollLine(alice.page)).toContainText(RESULT);
 	await expect(rollLine(bob.page)).toContainText(KEPT);
 	await expect(seeButton(bob.page)).toBeVisible();
+});
+
+test('a line whose list of seen rolls can’t be read offers the dice at once', async ({ browser }) => {
+	const t = await sa.setUp(browser, track, opened, [0, 1, 2]);
+	await failableReads(t.bob.page, /\/seen\/rolls$/);
+	await sa.openTables(t);
+	const roll = await sa.castFromUI(t, 'The ledgers are two sets.');
+	await openPane(t.bob.page, 'Chat');
+	await failNext(t.bob.page, 100);
+	await sa.forceRoll(t.alice.ctx.request, roll.id, { outcome: 'make' });
+
+	// Sooner than the five seconds after which any unnamed roll is offered.
+	await expect(seeButton(t.bob.page)).toBeVisible({ timeout: 3000 });
+	await expect(rollLine(t.bob.page)).toContainText(KEPT);
 });
 
 test('the line that ends a duel says its result to everyone', async ({ browser }) => {

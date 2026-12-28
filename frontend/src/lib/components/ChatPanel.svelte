@@ -79,6 +79,7 @@
 	import { claimLineWords, claimNoteWords, orphanClaimLines, readClaim, type ClaimLine } from '#lib/prologueClaim.js';
 	import { copyTextOf, latestOwnID, messageRights, namesForEdit } from '#lib/chatEdit.js';
 	import { longPress } from '#lib/longPress.js';
+	import { isTextEntryTarget } from '#lib/sheetEscape.js';
 	import { useChatOutbox } from '#lib/chatOutboxState.svelte.js';
 	import { drawOrder, standInID, standInPost, unsentRows } from '#lib/chatUnsent.js';
 	import {
@@ -179,7 +180,7 @@
 		plans?: Plan[];
 		/** Which rolls' dice this player has seen (#lib/rollsSeen): a roll's line keeps its result back
 		 *  until then. Without it, a roll's line is drawn as any other. */
-		rollsSeen?: Pick<RollsSeen, 'state' | 'ask'>;
+		rollsSeen?: Pick<RollsSeen, 'state' | 'ask' | 'onMarked'>;
 		/** Opens a roll's sheet. */
 		openRoll?: (rollID: number) => void;
 		/**
@@ -594,6 +595,29 @@
 	});
 	// A roll's line changes height when its button comes or goes, which the feed follows like a new post.
 	const rollShape = $derived(drawnRolls.map((id) => `${id}:${rollsSeen?.state(id)}`).join());
+
+	// The roll's sheet hands focus back to no one, so it is put back on the line's button when the sheet
+	// that line opened is closed, which is when the roll is marked. Not on `reveal`: the sheet is still up.
+	let openedFrom: { rollID: number; button: HTMLElement } | null = null;
+	function openFromLine(rollID: number, button: HTMLElement) {
+		openedFrom = { rollID, button };
+		openRoll?.(rollID);
+	}
+	function focusLineOf(rollID: number) {
+		if (openedFrom?.rollID !== rollID) return;
+		const { button } = openedFrom;
+		openedFrom = null;
+		const focus = () => {
+			// A field someone has moved on to keeps its keyboard.
+			if (button.isConnected && !isTextEntryTarget(document.activeElement)) button.focus({ preventScroll: true });
+		};
+		focus();
+		// The sheet goes after this, and what it does with focus on the way out can leave it on the page.
+		void tick().then(() => {
+			if (document.activeElement === document.body) focus();
+		});
+	}
+	$effect(() => untrack(() => rollsSeen?.onMarked(focusLineOf)));
 
 	// ── Scene containers (Phase 4c) ────────────────────────────────────────────
 	// Expansion is in-memory only (per session, per the plan) — a plain map of
@@ -1800,7 +1824,7 @@
 					onclick={(e) => {
 						// Not a tap on the line too, which would show its time.
 						e.stopPropagation();
-						openRoll?.(roll.rollID);
+						openFromLine(roll.rollID, e.currentTarget);
 					}}
 				>
 					<span class:sr-only={opens}>{opens ? 'Open the roll' : 'See the roll'}</span>
