@@ -1064,3 +1064,51 @@ func TestProposeDecree_Addendum_BlankIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// A mar's amendments rewrite law_text; debate_text keeps the words from before the roll.
+func TestProposeDecree_DebateTextSurvivesTheAmendments(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	plan := pdPrepareAndResolve(t, h, 2) // two amenders
+	stated := pdData(t, h, plan.ID).LawText
+	require.NotEmpty(t, stated)
+	require.Equal(t, stated, pdData(t, h, plan.ID).DebateText)
+
+	amendAll(t, h, plan.ID)
+
+	pd := pdData(t, h, plan.ID)
+	assert.NotEqual(t, stated, pd.LawText)
+	assert.Equal(t, stated, pd.DebateText)
+}
+
+// A debate opened before debate_text was kept has none, and nothing invents one:
+// its words are law_text until someone amends it (DebateText's comment).
+func TestProposeDecree_ADebateOpenedBeforeTheCopyHasNone(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
+	plan := pdPrepareAndResolve(t, h, 2)
+	// As the old server saved it.
+	row, err := h.q.GetPlanByID(ctx, plan.ID)
+	require.NoError(t, err)
+	rd := loadResolutionData(row.ResolutionData)
+	rd.EnsureProposeDecree().DebateText = ""
+	require.NoError(t, saveResolutionData(ctx, h.q, plan.ID, rd))
+
+	amendAll(t, h, plan.ID)
+
+	pd := pdData(t, h, plan.ID)
+	assert.Empty(t, pd.DebateText)
+	assert.NotEmpty(t, pd.AmendedBy, "so law_text is no longer the stated words")
+}
+
+// amendAll calls a decree's roll, mars it and has every amender rewrite the law.
+func amendAll(t *testing.T, h *planLifecycle, planID int64) {
+	t.Helper()
+	sig := pdData(t, h, planID)
+	roll := pdCallRoll(t, h, planID, pdPlayerIdx(t, h, *sig.SignatoryID))
+	h.forceRoll(roll.ID, "mar", roll.Difficulty-1)
+	for i, amender := range pdData(t, h, planID).AmendmentOrder {
+		code, body := h.post(pdPlayerIdx(t, h, amender), "/api/plans/"+strconv.FormatInt(planID, 10)+"/amend-decree",
+			map[string]any{"text": "Amended body v" + strconv.Itoa(i+1)})
+		require.Equalf(t, http.StatusOK, code, "amend: %v", body)
+	}
+}

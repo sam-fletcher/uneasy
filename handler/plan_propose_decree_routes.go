@@ -72,6 +72,7 @@ func pdStartDebateHandler(deps *PlanDeps) http.HandlerFunc {
 					return httpErr(http.StatusConflict, "the debate has already been opened")
 				}
 				pd.LawText = text
+				pd.DebateText = text
 				pd.DebateStarted = true
 
 				broadcastEvent(ctx, tx.Manager, locked.GameID, model.EventDecreeDebateStarted,

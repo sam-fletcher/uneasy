@@ -28,6 +28,9 @@ export interface ProposeDecreeResolutionData {
 	law_id?: number | null;
 	/** Current working law body (staged in resolution_data until enactment). */
 	law_text?: string;
+	/** The text as the debate opened, which amendments never rewrite. A debate opened before it was
+	 * kept has none: see DebateText in game/plan_propose_decree_data.go. */
+	debate_text?: string;
 	/** Resource asset created (already named) by a made decree at enactment. */
 	resource_asset_id?: number | null;
 }
