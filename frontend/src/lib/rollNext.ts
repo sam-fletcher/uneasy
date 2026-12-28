@@ -140,8 +140,7 @@ function spreadRumors(x: NextInput, result: number): string | null {
 	if (owner == null) return null;
 	const preparer = plan.preparer_id;
 	// A rumor may be about the preparer's own asset. Naming them twice reads wrongly to everyone
-	// else, so their second mention is "them". Not among the sentences the owner approved
-	// (docs/work/questions/roll-sheet-own-asset-rumor.md).
+	// else, so their second mention is "them" (DECISIONS "The roll's sheet").
 	const about = v.isYou(preparer) ? 'you' : owner === preparer ? 'them' : playerSlot(preparer);
 	return `Next, ${v.name(owner)} ${v.verb(owner, 'write', 'writes')} the rumor that spreads about ${about} instead.`;
 }
