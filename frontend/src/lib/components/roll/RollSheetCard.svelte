@@ -132,7 +132,7 @@
 	}
 	/** When the answer's button may first be tapped. */
 	let leaveFrom = 0;
-	function leaveAppears() {
+	function leaveAppears(_node: HTMLElement) {
 		if (held.live) leaveFrom = performance.now() + LEAVE_GUARD_MS;
 	}
 	function leave(e: MouseEvent) {
