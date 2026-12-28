@@ -68,7 +68,7 @@ export interface RollSheetDeps {
 	holdClocks: () => () => void;
 }
 
-/** The longest the chips are held for one roll, whatever becomes of its sheet. */
+/** The longest the chips, or the chat's lines, are held for one roll, whatever becomes of its sheet. */
 export const CLOCK_HOLD_MAX_MS = 20_000;
 
 /** Newest by when they were rolled, as the server picks the roll that waits. */
@@ -86,6 +86,16 @@ export function createRollSheet(deps: RollSheetDeps) {
 	let queuedRoll: DiceRoll | null = null;
 	/** The roll whose sheet is in the document now. */
 	let shownID = $state<number | null>(null);
+
+	/** The roll whose line the chat is holding everything after, and that line's post. */
+	let chatHold = $state.raw<{ rollID: number; postID: number } | null>(null);
+	let chatTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Lets the chat's lines through: all of them, or only if they wait on `rollID`. */
+	function releaseChat(rollID?: number) {
+		if (!chatHold || (rollID != null && chatHold.rollID !== rollID)) return;
+		clearTimeout(chatTimer);
+		chatHold = null;
+	}
 
 	let releaseClocks: (() => void) | null = null;
 	let clockTimer: ReturnType<typeof setTimeout> | undefined;
@@ -148,6 +158,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 	/** The front sheet is done with: a newer roll that waited takes its place. */
 	function advance(done: number) {
 		freeClocks();
+		releaseChat(done);
 		const waits = queued && queued.roll.id !== done && !knownSeen(queued.roll.id) ? queued : null;
 		front = waits ? fresh(waits.roll.id, waits) : null;
 		queued = null;
@@ -156,6 +167,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 
 	function drop() {
 		freeClocks();
+		releaseChat();
 		queued = null;
 		queuedRoll = null;
 		if (front && !front.asked) front = null;
@@ -163,6 +175,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 
 	function fail() {
 		freeClocks();
+		releaseChat();
 		queued = null;
 		queuedRoll = null;
 		front = null;
@@ -179,6 +192,25 @@ export function createRollSheet(deps: RollSheetDeps) {
 			if (front.asked || front.opened) return true;
 			return front.dice != null && deps.playShown() && !deps.sheetOverPlay() && !deps.typingOnPlay();
 		},
+		/** The post after which the chat is to draw nothing of other people's yet, or null. */
+		get chatAfter() {
+			return chatHold?.postID ?? null;
+		},
+		releaseChat: () => releaseChat(),
+
+		/**
+		 * A roll's line has just arrived live. It comes before anything the roll caused, and before
+		 * the page hears of the roll, so this is where the chat's hold begins: if the dice are about
+		 * to fall on this page.
+		 */
+		linePosted(rollID: number, planID: number, postID: number) {
+			const type = deps.planType(planID);
+			if (chatHold || type === undefined || type === 'propose_duel' || knownSeen(rollID)) return;
+			if (!(front?.id === rollID ? front.live && !front.down : watched())) return;
+			chatHold = { rollID, postID };
+			chatTimer = setTimeout(releaseChat, CLOCK_HOLD_MAX_MS);
+		},
+
 		/** Whether Play is to be neither drawn nor reachable. */
 		get covered() {
 			const unfallen = (front != null && !front.down) || queued != null;
@@ -192,8 +224,9 @@ export function createRollSheet(deps: RollSheetDeps) {
 		resolved(roll: DiceRoll) {
 			if (roll.result == null || roll.plan_id == null || roll.is_shake_up || roll.unread) return;
 			const type = deps.planType(roll.plan_id);
-			if (type === undefined || type === 'propose_duel' || knownSeen(roll.id)) return;
-			hold(roll, null);
+			if (type !== undefined && type !== 'propose_duel' && !knownSeen(roll.id)) hold(roll, null);
+			// The chat waits only for a fall that happens here.
+			if (front?.id !== roll.id || !front.live) releaseChat(roll.id);
 		},
 
 		/** The dice the page holds for roll `rollID`, assigned with it. */
@@ -252,6 +285,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 			}
 			deps.closeOtherSheets();
 			let behind = queued;
+			if (front) releaseChat(front.id);
 			if (front?.roll && front.dice) {
 				if (front.down) {
 					deps.closed.add(front.id);
@@ -300,6 +334,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 			deps.seen.reveal(rollID);
 			front = { ...front, down: true };
 			freeClocks();
+			releaseChat(rollID);
 		},
 
 		/** The player closed the sheet, which counts as seeing the roll. */
@@ -349,6 +384,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 		},
 		destroy() {
 			freeClocks();
+			releaseChat();
 		},
 	};
 }

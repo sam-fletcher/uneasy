@@ -114,10 +114,41 @@ function makeCtx(over: Partial<WSContext> = {}): WSContext {
 		// No gate: a read goes straight onto the page.
 		landRead: (read: StepRead) => read.apply(),
 		loadGameState: () => {},
+		rollPosted: () => {},
 		rollWaiting: () => {},
 		...over,
 	} as unknown as WSContext;
 }
+
+describe('a roll’s line arriving live', () => {
+	const arrive = (over: object) => {
+		const rollPosted = vi.fn();
+		const ctx = makeCtx({
+			rollPosted,
+			plans: [makePlan({ id: 9, plan_type: 'seek_answers' }), makePlan({ id: 8, plan_type: 'propose_duel' })],
+			chatFeed: { mode: 'history', gameID: 1 } as unknown as WSContext['chatFeed'],
+		});
+		const post = {
+			id: 40,
+			plan_id: 9,
+			system_code: 'roll.resolved',
+			system_data: { roll_id: 3, dice_for: 2, effective_difficulty: 2 },
+			body: 'alice rolled 2 vs difficulty 2 → Make',
+			...over,
+		};
+		handleWSMessage(ctx, { type: EventTypes.ScenePostCreated, payload: { post } } as unknown as WSMessage);
+		return rollPosted;
+	};
+
+	it('is reported with its plan and post, so the chat can hold what follows it', () => {
+		expect(arrive({})).toHaveBeenCalledExactlyOnceWith(3, 9, 40);
+	});
+
+	it('is not for another post, or the roll that ends a duel', () => {
+		expect(arrive({ system_code: 'plan.resolved.mar' })).not.toHaveBeenCalled();
+		expect(arrive({ plan_id: 8 })).not.toHaveBeenCalled();
+	});
+});
 
 describe('a delayed newcomer on the public record', () => {
 	it('is listed on their row when they are delayed, and marked arrived in place', () => {

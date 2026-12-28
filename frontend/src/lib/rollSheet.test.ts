@@ -309,6 +309,82 @@ describe('a roll seen on another device', () => {
 	});
 });
 
+describe('the chat’s hold', () => {
+	/** A roll's line arrives: post 100, of the plan's roll 1. */
+	const line = (t: ReturnType<typeof table>) => t.sheet.linePosted(1, 9, 100);
+
+	it('starts with the line, before the roll is known, for a player looking at Play', () => {
+		const t = table();
+		line(t);
+		expect(t.sheet.chatAfter).toBe(100);
+	});
+
+	it('does not start for one looking elsewhere, a seen roll, or a duel', () => {
+		for (const set of [
+			(t: ReturnType<typeof table>) => (t.at.playShown = false),
+			(t: ReturnType<typeof table>) => (t.at.watching = false),
+			(t: ReturnType<typeof table>) => (t.at.sheetOverPlay = true),
+			(t: ReturnType<typeof table>) => (t.at.typing = true),
+			(t: ReturnType<typeof table>) => void t.states.set(1, 'seen'),
+		]) {
+			const t = table();
+			set(t);
+			line(t);
+			expect(t.sheet.chatAfter).toBeNull();
+		}
+		const duel = table();
+		duel.sheet.linePosted(1, 8, 100);
+		expect(duel.sheet.chatAfter).toBeNull();
+	});
+
+	const falling = () => {
+		const t = table();
+		line(t);
+		t.land(1);
+		t.mount();
+		return t;
+	};
+
+	it('lasts while the dice fall, and ends when they are down', () => {
+		const t = falling();
+		expect(t.sheet.chatAfter).toBe(100);
+		t.sheet.down(1);
+		expect(t.sheet.chatAfter).toBeNull();
+	});
+
+	it('ends however the sheet goes', () => {
+		for (const go of [
+			(t: ReturnType<typeof table>) => t.sheet.close(),
+			(t: ReturnType<typeof table>) => t.sheet.fail(),
+			(t: ReturnType<typeof table>) => t.sheet.drop(),
+			(t: ReturnType<typeof table>) => t.sheet.open(2),
+			(t: ReturnType<typeof table>) => t.sheet.releaseChat(),
+			() => vi.advanceTimersByTime(CLOCK_HOLD_MAX_MS),
+		]) {
+			const t = falling();
+			go(t);
+			expect(t.sheet.chatAfter).toBeNull();
+		}
+	});
+
+	it('ends if the roll turns out to wait behind its button', () => {
+		const t = table();
+		line(t);
+		t.at.watching = false;
+		t.land(1);
+		expect(t.sheet.chatAfter).toBeNull();
+	});
+
+	it('is the first roll’s alone: a second, queued, neither takes it over nor keeps it', () => {
+		const t = falling();
+		t.land(2);
+		t.sheet.linePosted(2, 9, 200);
+		expect(t.sheet.chatAfter).toBe(100);
+		t.sheet.down(1);
+		expect(t.sheet.chatAfter).toBeNull();
+	});
+});
+
 describe('open, from the line in the chat', () => {
 	it('takes over a held roll that isn’t showing, wherever the player is', () => {
 		const t = table();

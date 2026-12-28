@@ -1,6 +1,8 @@
 import { test, expect, expectBoundaryError, type BrowserContext, type Page } from './fixtures';
 import { cleanupGameAfterEach, openPane, reloadTable, visitTable } from './helpers';
+import { expectLanded } from './helpers/feed';
 import * as hf from './helpers/host_festivity';
+import * as md from './helpers/make_demands';
 import { recordMotion } from './helpers/motion';
 import * as sa from './helpers/seek_answers';
 
@@ -9,6 +11,7 @@ import * as sa from './helpers/seek_answers';
 
 const track = cleanupGameAfterEach();
 hf.closeContextsAfterEach();
+md.cleanupAfterEach();
 const opened: BrowserContext[] = [];
 test.afterEach(async () => {
 	for (const c of opened.splice(0)) await c.close().catch(() => {});
@@ -360,6 +363,64 @@ test('"Choose one option" takes a guest from the chat to Play', async ({ browser
 	await sheet(bob).getByRole('button', { name: 'Choose one option' }).click({ timeout: FALL_MS });
 	await expect(sheet(bob)).toHaveCount(0);
 	await expect(column(bob)).toBeVisible();
+});
+
+test('beside the sheet, the chat holds what a roll caused until the dice are down', async ({ browser }) => {
+	const f = await md.seedMD();
+	await md.prepareDemand(f);
+	await md.reachRow(f);
+	for (let i = 1; i <= 30; i++) {
+		await f.api.carol.post(`/api/tables/${f.gameID}/posts`, { data: { body: `Gossip ${i}` } });
+	}
+	const pages = await md.openPages(browser, f, { width: 1280, height: 800 });
+	const phone = await pages.bob.context().newPage();
+	await phone.setViewportSize({ width: 375, height: 812 });
+	await visitTable(phone, f.gameID);
+	await openPane(phone, 'Chat');
+	const feed = (p: Page) => p.locator('[data-pane="chat"] .feed');
+	const rolled = (p: Page) => feed(p).locator('[data-code="roll.resolved"]');
+	const caused = (p: Page) => feed(p).getByText(/demand\s+against\s+.*\s+was\s+marred/);
+	// Alice reads at the foot.
+	await expect(feed(pages.alice)).toContainText('Gossip 30');
+	await feed(pages.alice).evaluate((el) => (el.scrollTop = el.scrollHeight));
+	await expectLanded(feed(pages.alice), feed(pages.alice).getByText('Gossip 30'));
+
+	await md.rollDemand(f, 'mar');
+	const { alice, bob, carol } = pages;
+	// Alice watches the dice: the roll's line is there, and nothing it caused. What she says is.
+	await expect(sheet(alice)).toBeVisible();
+	await expect(rolled(alice)).toBeVisible();
+	const lineID = Number(await rolled(alice).getAttribute('data-post-id'));
+	// Reading her own message below them does not read the held lines.
+	const reported = alice.waitForRequest(
+		(r) => r.url().endsWith('/read-marker') && r.method() === 'PUT' && r.postDataJSON().last_read_post_id >= lineID,
+	);
+	await f.api.alice.post(`/api/tables/${f.gameID}/posts`, { data: { body: 'I saw that coming' } });
+	await expect(feed(alice)).toContainText('I saw that coming');
+	await expect(caused(alice)).toHaveCount(0);
+	await expect(sheet(alice).getByText('MAR')).toHaveCount(0);
+
+	// Bob skips and carol closes, each while their dice still fall: the line is there at once.
+	await expect(sheet(bob)).toBeVisible();
+	await bob.waitForTimeout(400); // past the guard of a sheet that rose by itself
+	await sheet(bob).getByRole('heading').click();
+	await expect(caused(bob)).toBeVisible({ timeout: 1000 });
+	await expect(sheet(carol)).toBeVisible();
+	await sheet(carol).getByRole('button', { name: 'Close' }).click();
+	await expect(caused(carol)).toBeVisible({ timeout: 1000 });
+	// On a phone's Chat tab nobody is watching the dice, so nothing is held.
+	await expect(caused(phone)).toBeVisible({ timeout: 1000 });
+
+	expect((await reported).postDataJSON().last_read_post_id).toBe(lineID);
+
+	// Down: the held line takes its place, before what alice said, and she is still at the foot.
+	await expect(sheet(alice).getByText('MAR')).toBeVisible({ timeout: FALL_MS });
+	await expect(caused(alice)).toBeVisible();
+	const said = await feed(alice).locator('[data-post-id]').allTextContents();
+	const at = (words: RegExp) => said.findIndex((text) => words.test(text));
+	expect(at(/rolled\s+\d+\s+vs\s+difficulty/)).toBeLessThan(at(/was\s+marred/));
+	expect(at(/was\s+marred/)).toBeLessThan(at(/I\s+saw\s+that\s+coming/));
+	await expectLanded(feed(alice), feed(alice).getByText('I saw that coming'));
 });
 
 test('the last player to ready sees their own roll fall, and the second half of a double tap skips nothing', async ({

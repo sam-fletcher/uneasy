@@ -1204,6 +1204,7 @@
 			if (activeRoll) rollSheet.dice(activeRoll.id, v);
 			activeRollDice = v;
 		},
+		rollPosted: (rollID, planID, postID) => rollSheet.linePosted(rollID, planID, postID),
 		rollWaiting: (w) => rollSheet.waiting(w && { roll: w.roll, dice: w.dice }),
 		get activeRollVotes() {
 			return activeRollVotes;
@@ -2243,6 +2244,8 @@
 					{plans}
 					{rollsSeen}
 					openRoll={rollSheet.open}
+					holdAfter={rollSheet.chatAfter}
+					onReleaseHold={rollSheet.releaseChat}
 					jumpRequest={chatJumpRequest}
 					composeRequest={chatComposeRequest}
 					visible={paneShown.chat}

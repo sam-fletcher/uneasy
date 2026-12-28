@@ -7,6 +7,7 @@ import {
 	countUnread,
 	hasUnreadMention,
 	buildFeedItems,
+	withoutHeld,
 	systemCodeFamily,
 	markForCode,
 	assetTypeForLogPost,
@@ -2604,5 +2605,24 @@ describe('deleted messages', () => {
 			[4, true],
 		]);
 		expect(scene.messageCount).toBe(3);
+	});
+});
+
+describe('withoutHeld', () => {
+	const posts = [
+		makePost({ id: 1 }),
+		makePost({ id: 2, author_id: 7 }),
+		makePost({ id: 3 }),
+		makePost({ id: 4, author_id: 5 }),
+		makePost({ id: 5, author_id: 7 }),
+	];
+
+	it('keeps what follows the roll’s line back, the viewer’s own messages excepted', () => {
+		expect(withoutHeld(posts, 1, 7).map((p) => p.id)).toEqual([1, 2, 5]);
+		expect(withoutHeld(posts, 3, null).map((p) => p.id)).toEqual([1, 2, 3]);
+	});
+
+	it('is the same list when nothing is held', () => {
+		expect(withoutHeld(posts, null, 7)).toBe(posts);
 	});
 });

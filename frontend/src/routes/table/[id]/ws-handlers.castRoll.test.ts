@@ -58,6 +58,7 @@ function makeCtx(): WSContext {
 		recordRows: [],
 		gameID: 1,
 		loadGameState: () => {},
+		rollPosted: () => {},
 		rollWaiting: () => {},
 	} as unknown as WSContext;
 }
