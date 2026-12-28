@@ -25,7 +25,7 @@ Ruled on the Dice board (private canvas https://claude.ai/artifact/MBq2hxCSYhYFj
 
 ## How the dice fall
 
-**Three parts: every die shows its number, a beat passes, then the dice are sorted** (owner, 2026-12-28, after watching the first build fall). As first built, each die moved to its place as it stopped, and it looked "almost like the numbers are chosen *to* match, instead of the sorting being a consequence of the numbers". Apart, the sorting is seen to follow from the numbers, and a player can count them first. The owner accepts a longer fall, given the Skip button. Up to the button, at most about 7 s for seven dice and 8 s for thirteen; the fewer dice move in the sorting, the sooner it ends (about 4½ and 5½ s at the least).
+**Three parts: every die shows its number, a beat passes, then the dice are sorted** (owner, 2026-12-28, after watching the first build fall). As first built, each die moved to its place as it stopped, and it looked "almost like the numbers are chosen *to* match, instead of the sorting being a consequence of the numbers". Apart, the sorting is seen to follow from the numbers, and a player can count them first. The owner accepts a longer fall, given the Skip button. Up to the button, at most about 7 s for seven dice and 8 s for thirteen; the fewer dice move in the sorting, the sooner it ends (about 4½ and 5 s at the least).
 
 - **Every die shakes from the start. They stop one at a time where they lie,** left to right and top to bottom as drawn: the For rows, then Against. **The pace is even** and nothing moves or lights: with the numbers showing, any change of pace would give the answer away.
 - **A beat of just under a second** with every number showing.
