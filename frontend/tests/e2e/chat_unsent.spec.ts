@@ -342,7 +342,7 @@ test('the sheet of a failed message: what it offers, and Delete asks when it may
 
 /** A message the server saved and nobody told the page, then put back in the box: the box holds the
  *  words with the id they went under. */
-async function putBackSaved(at: Awaited<ReturnType<typeof table>>, text: string) {
+async function putBackSaved(at: Awaited<ReturnType<typeof table>>, text: string, beforePutBack?: () => Promise<void>) {
 	const { page, chat, box, send, onServer } = at;
 	await loseNext(page, SENDS, true);
 	await send(text);
@@ -350,6 +350,7 @@ async function putBackSaved(at: Awaited<ReturnType<typeof table>>, text: string)
 	await flip(page, { __dead: true });
 	await releaseLost(page);
 	await giveUp(page);
+	await beforePutBack?.();
 	await chat.locator('.message.unsent .msg-body').click();
 	const sheet = page.getByRole('dialog');
 	await sheet.getByRole('button', { name: 'Put back in the message box' }).click();
@@ -634,6 +635,27 @@ test('putting back a character’s Does line brings back who was speaking, and h
 		await backOnline(page);
 		await box.press('Enter');
 		await expect.poll(onServerAs).toEqual([['shuts the window.', mc.id, 'does']]);
+	} finally {
+		await close();
+	}
+});
+
+// The pick stands for the box, not for words that come back from a message: those keep its speaker.
+test('words a deleted message gives back are spoken as that message was', async ({ browser }) => {
+	const at = await deafTable(browser);
+	const { gameID, page, chat, box, onServerAs, close } = at;
+	try {
+		const mc = await startScene(at);
+		// Sent as the peer the box starts on. Alice then picks herself, and puts the message back.
+		await putBackSaved(at, 'over the wall', () => speakAs(chat, 'alice'));
+		await deleteNewest(page, gameID);
+		await box.press('Enter');
+		await expect(box).toHaveValue('over the wall');
+		await expect(speaker(chat)).toHaveAccessibleName(`Speaking as ${mc.name}`);
+		await box.press('Enter');
+		await expect.poll(onServerAs).toContainEqual(['over the wall', mc.id, 'says']);
+		// Sent, the box is on her pick again.
+		await expect(speaker(chat)).toHaveAccessibleName('Speaking as alice');
 	} finally {
 		await close();
 	}

@@ -615,8 +615,8 @@ describe('speaking in a scene', () => {
 
 	it('labels the picker "Speaking as" for its name, with no visible label', () => {
 		const body = renderScene(sceneFeed(), [{ peer_asset_id: 11, controller_player_id: 1 }]);
-		// Yourself is the default: "Speaking as" lives in the accessible name only.
-		expect(body).toContain('aria-label="Speaking as Ash"');
+		// "Speaking as" lives in the accessible name only (the box starts on alice's first character).
+		expect(body).toContain('aria-label="Speaking as alice\'s main character"');
 		expect(body).not.toContain('persona-label');
 		expect(body).not.toMatch(/>Speaking as</);
 	});
