@@ -23,6 +23,7 @@ export function listGamePosts(
 		limit?: number;
 		editedSince?: string;
 		editedFrom?: number;
+		signal?: AbortSignal;
 	},
 ): Promise<PostWindow> {
 	const params = new URLSearchParams();
@@ -36,7 +37,7 @@ export function listGamePosts(
 	else if (opts?.aroundID != null) params.set('around', String(opts.aroundID));
 	if (opts?.limit != null) params.set('limit', String(opts.limit));
 	const qs = params.toString();
-	return apiFetch(`/tables/${gameID}/posts${qs ? `?${qs}` : ''}`);
+	return apiFetch(`/tables/${gameID}/posts${qs ? `?${qs}` : ''}`, { signal: opts?.signal });
 }
 
 export function createPlayerPost(
@@ -121,28 +122,34 @@ export function updateReadMarker(
 export type AnchorRequest =
 	{ code: string; row: number } | { code: string; planID: number } | { code: string; sceneID: number };
 
-/** GET /tables/{id}/posts/anchor (Chat Overhaul Phase 1d). Resolves a
- *  Public Record jump gesture to the post id that anchors it, for a
- *  window that doesn't have it loaded. Throws (404) if no matching post
- *  exists — callers should catch and treat that as "nothing to jump to". */
-export function getPostAnchor(gameID: string | number, req: AnchorRequest): Promise<{ post_id: number }> {
-	const params = new URLSearchParams({ code: req.code });
-	if ('row' in req) params.set('row', String(req.row));
-	else if ('planID' in req) params.set('plan_id', String(req.planID));
-	else params.set('scene_id', String(req.sceneID));
-	return apiFetch(`/tables/${gameID}/posts/anchor?${params}`);
-}
-
 /** A pip on the Public Record: a round of the Prologue or an act of the
  *  Shake-Up. Unlike AnchorRequest it names no post: which line a round or act
  *  opens on is the server's to know (GetPostAnchor in handler/posts.go). */
 export type StageAnchorRequest = { prologueRound: number } | { shakeUpAct: string };
 
-/** The same endpoint, asked for a round or an act. Throws (404) when there is
- *  nothing to land on. */
-export function getStageAnchor(gameID: string | number, req: StageAnchorRequest): Promise<{ post_id: number }> {
-	const params = new URLSearchParams(
-		'prologueRound' in req ? { prologue_round: String(req.prologueRound) } : { shake_up_act: req.shakeUpAct },
-	);
-	return apiFetch(`/tables/${gameID}/posts/anchor?${params}`);
+/** The post a jump goes to, and the window around it (what `?around=` gives). A
+ *  server still on older code, mid-deploy, ignores the request for the window and
+ *  sends the id alone, so the window is optional. */
+export type AnchorAnswer = { post_id: number } & Partial<PostWindow>;
+
+/** GET /tables/{id}/posts/anchor?window=1 (Chat Overhaul Phase 1d). Resolves a
+ *  Public Record jump gesture to the post that anchors it, with the window around
+ *  it, for a chat that doesn't have it loaded. Throws (404) if no matching post
+ *  exists — callers should catch and treat that as "nothing to jump to". */
+export function getPostAnchor(
+	gameID: string | number,
+	req: AnchorRequest | StageAnchorRequest,
+	signal?: AbortSignal,
+): Promise<AnchorAnswer> {
+	const params = new URLSearchParams();
+	if ('prologueRound' in req) params.set('prologue_round', String(req.prologueRound));
+	else if ('shakeUpAct' in req) params.set('shake_up_act', req.shakeUpAct);
+	else {
+		params.set('code', req.code);
+		if ('row' in req) params.set('row', String(req.row));
+		else if ('planID' in req) params.set('plan_id', String(req.planID));
+		else params.set('scene_id', String(req.sceneID));
+	}
+	params.set('window', '1');
+	return apiFetch(`/tables/${gameID}/posts/anchor?${params}`, { signal });
 }

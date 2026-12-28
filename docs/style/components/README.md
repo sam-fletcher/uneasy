@@ -24,7 +24,7 @@ same-named rule in its own component first, then here.
 | `optionCard.css` + `OptionCard.svelte` | **the** option card: one choice as a full-width row with a title, a sentence and optionally a level. A control, so the neutral control border. Selected = 2px bright gold border, no fill, and a tick. Locked = a hairline and faint words, with the reason under the sentence |
 | `checkbox.css` + `Checkbox.svelte` | **the** checkbox: the asset card's drawn box (24px, control border, a gold border and tick when ticked) with the words beside it and an optional explanation under them, in a tap row. There are no plain browser checkboxes; a test fails on one |
 | `tapRow.css` | **the** tappable row: a 44px line with a rule beneath, no box |
-| `RowMark.svelte` | the caret (a chevron down that flips up: expands in place) and the arrow (a chevron right: opens elsewhere) at the end of a tappable row, 20px in secondary text |
+| `RowMark.svelte` | the caret (a chevron down that flips up: expands in place) and the arrow (a chevron right: opens elsewhere) at the end of a tappable row, 20px in secondary text; "…" in the same place while the row waits (`busy`) |
 | `Notice.svelte` | **the** notice: a mark and coloured text, no box or tint |
 | `PlayerShape.svelte` | a player's shape in their colour: the five seat shapes, 12px and up |
 | `ClockMark.svelte` | the waiting glyph, in two tones: see [State channels on a player row](player-row.md) |

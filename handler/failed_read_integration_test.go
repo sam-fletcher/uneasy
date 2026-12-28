@@ -150,6 +150,15 @@ func TestFailedReadAnswers500NotAsThoughNothingWasThere(t *testing.T) {
 			404,
 		},
 		{
+			"jump to a plan with no line",
+			"GetPlanByID",
+			"GET",
+			table + "/posts/anchor?code=plan.resolving&plan_id=999999",
+			"",
+			member,
+			404,
+		},
+		{
 			"jump by scene",
 			"FindAnchorPostByScene",
 			"GET",

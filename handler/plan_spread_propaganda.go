@@ -693,14 +693,19 @@ func applyCoOpt(
 	// Record the recursive plan ID in the parent's ResData.
 	resData.EnsureSpreadPropaganda().RecursivePlanID = &recursivePlan.ID
 
-	spLog(ctx, deps, plan, model.SeverityImportant,
+	// counter_plan_id is how spCounterAnchor finds this line: the parent has others of its code.
+	EmitSystemPost(ctx, deps.Q, deps.Manager, plan.GameID, "plan.spread_propaganda",
+		model.SeverityImportant,
 		fmt.Sprintf("%s was the top interferer and may now spread propaganda of their own, or decline.",
-			playerDisplayName(ctx, deps.Q, topPlayerID)))
+			playerDisplayName(ctx, deps.Q, topPlayerID)),
+		plan.RowNumber, &plan.ID, nil,
+		map[string]any{"plan_id": plan.ID, "counter_plan_id": recursivePlan.ID})
 	// The counter starts here, not through PlanResolution. The plan.resolving event
 	// carries the whole plan, so an open page adds the counter to the Public Record at
 	// once (PlanResolving in ws-handlers.ts). Its "is resolving" log line waits for the
 	// parent's close (spPostCounterResolving), so it opens its own block in the chat
-	// after the parent's closing line, not inside the parent's block.
+	// after the parent's closing line, not inside the parent's block. Until then the record's
+	// line for it opens the line above (spCounterAnchor).
 	if fresh, err := deps.Q.GetPlanByID(ctx, recursivePlan.ID); err != nil {
 		logFailure(ctx, "could not load the counter-propaganda to send its resolving event", err,
 			"recursive_plan_id", recursivePlan.ID)
@@ -1360,6 +1365,26 @@ func spCounterWaitees(ctx context.Context, q *dbgen.Queries, plan *dbgen.Plan, r
 		return []int64{child.PreparerID}
 	}
 	return nil
+}
+
+// spCounterAnchor is where the record's line for a counter-propaganda lands while
+// it has no "is resolving" line: on the parent's line announcing it (owner,
+// 2026-12-27, RULINGS Spread Propaganda), until spPostCounterResolving runs. One
+// played before 2026-12-24 never got its own line, and its announcement carries
+// no id, so it lands on the parent's "is resolving" line for good.
+// pgx.ErrNoRows for a plan that is no counter-propaganda.
+func spCounterAnchor(ctx context.Context, q *dbgen.Queries, gameID, planID int64) (int64, error) {
+	plan, err := q.GetPlanByID(ctx, planID)
+	if err != nil {
+		return 0, err
+	}
+	sp := loadResolutionData(plan.ResolutionData).SpreadPropaganda
+	if sp == nil || sp.OriginalPlanID == nil {
+		return 0, pgx.ErrNoRows
+	}
+	return q.FindCounterPropagandaAnchor(ctx, dbgen.FindCounterPropagandaAnchorParams{
+		GameID: gameID, ParentID: *sp.OriginalPlanID, CounterID: planID,
+	})
 }
 
 // spPostCounterResolving posts the "is resolving" line of the counter-propaganda

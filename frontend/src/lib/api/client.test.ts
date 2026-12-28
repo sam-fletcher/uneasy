@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { getPostAnchor, listGamePosts } from './chat';
 import { apiBusy, apiFetch, apiIdle, ApiError, OFFLINE_MESSAGE, sendKeyIsSpent } from './client';
 
 // apiFetch talks to two browser globals (fetch, window). The vitest env here
@@ -194,6 +195,19 @@ describe('apiFetch — endgame_choice_required is an ordinary error', () => {
 		mockFetch(async () => response(409, '{"error":"asset is already leveraged"}'));
 		await apiFetch('/assets/1/leverage').catch(() => {});
 		expect(dispatched).toHaveLength(0);
+	});
+});
+
+// Giving up on a jump from the Public Record cancels nothing unless its signal reaches fetch.
+describe('the requests a jump makes', () => {
+	it('go out with the signal that cancels them', async () => {
+		const fetch = vi.fn<typeof globalThis.fetch>(async () => response(200, '{}'));
+		vi.stubGlobal('fetch', fetch);
+		const { signal } = new AbortController();
+		await getPostAnchor(1, { prologueRound: 2 }, signal);
+		await listGamePosts(1, { aroundID: 9, signal });
+		expect(fetch).toHaveBeenCalledTimes(2);
+		for (const [, init] of fetch.mock.calls) expect(init?.signal).toBe(signal);
 	});
 });
 

@@ -539,6 +539,35 @@ func (q *Queries) FindAnchorPostByScene(ctx context.Context, arg FindAnchorPostB
 	return id, err
 }
 
+const findCounterPropagandaAnchor = `-- name: FindCounterPropagandaAnchor :one
+SELECT id FROM scene_posts
+WHERE game_id = $1 AND plan_id = $2::BIGINT
+  AND (
+    (system_code = 'plan.spread_propaganda'
+      AND system_data->>'counter_plan_id' = $3::BIGINT::TEXT)
+    OR system_code = 'plan.resolving'
+  )
+ORDER BY system_code = 'plan.resolving', id
+LIMIT 1
+`
+
+type FindCounterPropagandaAnchorParams struct {
+	GameID    int64 `db:"game_id" json:"game_id"`
+	ParentID  int64 `db:"parent_id" json:"parent_id"`
+	CounterID int64 `db:"counter_id" json:"counter_id"`
+}
+
+// Where the record's line for a counter-propaganda lands while it has no "is
+// resolving" line of its own: the line on its parent announcing it, which carries
+// counter_plan_id. A line posted before that was stored can't be told from the
+// parent's other lines of its code, so those land on the parent's "is resolving".
+func (q *Queries) FindCounterPropagandaAnchor(ctx context.Context, arg FindCounterPropagandaAnchorParams) (int64, error) {
+	row := q.db.QueryRow(ctx, findCounterPropagandaAnchor, arg.GameID, arg.ParentID, arg.CounterID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const findPrologueRoundAnchor = `-- name: FindPrologueRoundAnchor :one
 SELECT sp.id FROM scene_posts sp
 WHERE sp.game_id = $1
