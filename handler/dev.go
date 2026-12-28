@@ -511,6 +511,10 @@ func DevSeed(s *db.Store) http.HandlerFunc {
 // take target+1, a face no actor die holds, so cancelInterference pairs
 // nothing and the result is the actor count of distinct faces, untouched.
 //
+// A target of 0 is the other way round: every die takes face 1, so each
+// interference die cancels one actor die. It needs at least as many
+// interference dice as actor dice.
+//
 // Returns a non-empty message when the target can't be hit on this roll.
 func devForceFaces(actorCount, interferenceCount int, target int16) (
 	actorFaces []int16, interferenceFace int16, errMsg string,
@@ -518,8 +522,12 @@ func devForceFaces(actorCount, interferenceCount int, target int16) (
 	switch {
 	case actorCount == 0:
 		return nil, 0, "roll has no actor dice"
-	case target < 1:
-		return nil, 0, "target result must be at least 1"
+	case target < 0:
+		return nil, 0, "target result can't be negative"
+	case target == 0 && interferenceCount < actorCount:
+		return nil, 0, fmt.Sprintf(
+			"cannot force a result of 0: the actor has %d dice and only %d interference dice can cancel them",
+			actorCount, interferenceCount)
 	case int(target) > actorCount:
 		return nil, 0, fmt.Sprintf(
 			"cannot reach a result of %d: the actor has only %d dice", target, actorCount)
@@ -533,7 +541,10 @@ func devForceFaces(actorCount, interferenceCount int, target int16) (
 
 	actorFaces = make([]int16, actorCount)
 	for i := range actorFaces {
-		actorFaces[i] = min(int16(i+1), target)
+		actorFaces[i] = max(min(int16(i+1), target), 1)
+	}
+	if target == 0 {
+		return actorFaces, 1, ""
 	}
 	return actorFaces, target + 1, ""
 }
@@ -552,7 +563,8 @@ func devForceTarget(outcome string, result *int16, effDifficulty int16) (int16, 
 		target = effDifficulty - 1 // the maximum mar
 		if target < 1 {
 			return 0, fmt.Sprintf(
-				"cannot force a mar: effective difficulty is %d, so every result makes", effDifficulty)
+				"cannot force a mar: effective difficulty is %d, so only a result of 0 mars (pass it as result)",
+				effDifficulty)
 		}
 	default:
 		return 0, `outcome must be "make" or "mar" (or pass an explicit result)`
@@ -610,6 +622,52 @@ func devWriteForcedFaces(
 		}
 	}
 	return "", nil
+}
+
+// DevForgetChoice handles POST /api/dev/forget-choice.
+//
+// Takes a resolving plan's recorded make/mar choice back out, leaving its roll
+// settled and the choice still to make. That is the state a server leaves when a
+// later one starts recording a choice by itself as the dice land (ForcedChoicer):
+// a plan whose roll settled before the deploy still shows the picker. A browser
+// test cannot reach that state against one server, so this is the only way to see
+// that screen. It clears the choice and, on Seek Answers, the mar penalty the
+// choice fixed; nothing the plan has since done is undone.
+//
+// Body: {"plan_id": N}. The plan must be resolving. Mounted only when UNEASY_DEV=1.
+func DevForgetChoice(s *db.Store, manager *hub.Manager) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			PlanID *int64 `json:"plan_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.PlanID == nil {
+			respondErr(w, http.StatusBadRequest, "plan_id required")
+			return
+		}
+		ctx := r.Context()
+		plan, err := s.Q.GetPlanByID(ctx, *body.PlanID)
+		if err != nil {
+			respondErr(w, http.StatusNotFound, "plan not found")
+			return
+		}
+		// neverClose: with the choice gone the plan owes it again, so it can't be finished.
+		_, err = lockAndUpdatePlan(ctx, &PlanDeps{Store: s, Manager: manager}, plan.ID, neverClose,
+			func(_ *PlanDeps, _ *dbgen.Plan, resData *ResolutionData) error {
+				resData.ChoiceAutoApplied, resData.ChoiceSubmitted, resData.MakeMarChoices = false, false, nil
+				if sa := resData.SeekAnswers; sa != nil {
+					sa.MarSelfFlawsRequired = 0
+				}
+				return nil
+			})
+		if err != nil {
+			respondHTTPErr(w, r, err)
+			return
+		}
+		broadcastEvent(ctx, manager, plan.GameID, model.EventPlanChoiceApplied,
+			model.PlanChoiceAppliedPayload{PlanID: plan.ID})
+		broadcastRowState(ctx, s.Q, manager, plan.GameID)
+		respond(w, http.StatusOK, map[string]any{"plan_id": plan.ID})
+	}
 }
 
 // DevStickRoll handles POST /api/dev/stick-roll.

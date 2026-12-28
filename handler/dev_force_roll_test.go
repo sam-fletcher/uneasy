@@ -35,11 +35,21 @@ func TestDevForceFaces_HitsTargetDistinctCount(t *testing.T) {
 		{"five dice held to three", 5, 0, 3},
 		{"six dice, all six faces", 6, 0, 6},
 		{"interference present", 4, 3, 2},
+		{"every die cancelled", 2, 2, 0},
+		{"every die cancelled, with interference to spare", 2, 4, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			faces, interfFace, msg := devForceFaces(tc.actor, tc.interf, tc.target)
 			require.Empty(t, msg)
 			require.Len(t, faces, tc.actor)
+			if tc.target == 0 {
+				// Every actor die must be paired off by an interference die.
+				require.GreaterOrEqual(t, tc.interf, tc.actor)
+				for _, f := range faces {
+					assert.Equal(t, interfFace, f)
+				}
+				return
+			}
 			assert.Equal(t, int(tc.target), distinct(faces),
 				"forced faces must yield exactly the target distinct count")
 			for _, f := range faces {
@@ -64,7 +74,9 @@ func TestDevForceFaces_Rejects(t *testing.T) {
 		target        int16
 	}{
 		{"no actor dice", 0, 2, 1},
-		{"target below one", 3, 0, 0},
+		{"target below zero", 3, 3, -1},
+		{"nothing to cancel the actor's dice", 3, 0, 0},
+		{"too little interference to cancel them all", 3, 2, 0},
 		{"target above the actor's dice", 2, 0, 3},
 		{"target above six", 8, 0, 7},
 		{"six distinct under interference", 6, 1, 6},
@@ -93,7 +105,7 @@ func TestDevForceTarget(t *testing.T) {
 
 	t.Run("mar is impossible at difficulty 1", func(t *testing.T) {
 		_, msg := devForceTarget(marOutcome, nil, 1)
-		assert.NotEmpty(t, msg, "every result ≥ 1, so difficulty 1 always makes")
+		assert.NotEmpty(t, msg, "only a result of 0 mars at difficulty 1, and it has to be asked for")
 	})
 
 	t.Run("explicit result wins", func(t *testing.T) {
