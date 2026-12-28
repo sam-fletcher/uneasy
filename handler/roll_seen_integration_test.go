@@ -1,6 +1,6 @@
 //go:build integration
 
-// handler/roll_seen_integration_test.go — who has seen which roll (migrations 094 and 095):
+// handler/roll_seen_integration_test.go — who has seen which roll:
 // the roll that waits for a player, the rolls they haven't seen, and marking one
 // seen.
 
@@ -316,10 +316,10 @@ func TestRollSeen_TwoMarksAtOnce(t *testing.T) {
 	assert.Empty(t, h.unseenRolls(hostIdx))
 }
 
-// Migration 095 marks every roll already rolled as seen by everyone at its table,
+// The backfill migration marks every roll already rolled as seen by everyone at its table,
 // so the deploy that ships the sheet opens none and holds no result back. A roll
 // still open then is shown when it lands.
-func TestMigration095_MarksTheRollsAlreadyMadeAsSeen(t *testing.T) {
+func TestBackfillMigration_MarksTheRollsAlreadyMadeAsSeen(t *testing.T) {
 	h := newPlanLifecycle(t, 3)
 	ctx := context.Background()
 	plan, hostIdx := hfPrepareToSocializing(t, h)
