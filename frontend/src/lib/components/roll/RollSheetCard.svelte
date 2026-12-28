@@ -1,13 +1,15 @@
 <!--
   RollSheetCard.svelte — one roll's sheet (DECISIONS "The roll's sheet"): its title, the words the
-  plan is about, the dice, and at its foot "See the roll", then the answer and what happens next.
-  RollSheet makes one of these per roll, so everything here begins again with the next.
+  plan is about, the dice, and at its foot "See the roll", which is "Skip" while they fall, then the
+  answer and what happens next. RollSheet makes one of these per roll, so everything here begins again
+  with the next.
 
   It runs the fall's clock: lib/rollSteps says when each die stops, rollLayout what that looks like.
-  Every way the fall can end early ends the same way (`finish`): a tap, Escape, the watchdog, a step
-  that throws, the sheet leaving the page.
+  Every way the fall can end early ends the same way (`finish`): "Skip", Escape, the watchdog, a step
+  that throws, the sheet leaving the page. No other tap skips, so that counting the dice can't end the
+  fall by accident.
 
-  A tap soon after the sheet rose by itself, or after "See the roll" or a skip, is the second half of
+  A tap soon after the sheet rose by itself, or after "See the roll" or "Skip", is the second half of
   a double tap: it does nothing. Back, Escape and a swipe are never held off.
 -->
 <script lang="ts">
@@ -116,20 +118,10 @@
 		if (guarded()) {
 			e.stopPropagation();
 			e.preventDefault();
-			return;
-		}
-		if (falling && !(e.target as Element).closest('.modal-close')) {
-			e.stopPropagation();
-			finish();
-			guard();
 		}
 	}
 	function tapOutside() {
-		if (guarded()) return;
-		if (falling) {
-			finish();
-			guard();
-		} else sheet.close();
+		if (!guarded() && !falling) sheet.close();
 	}
 	function escape() {
 		if (falling) finish();
@@ -137,9 +129,11 @@
 	}
 	function see() {
 		guard();
-		// The button is about to go, and focus with it.
-		body?.focus({ preventScroll: true });
 		play();
+	}
+	function skip() {
+		guard();
+		finish();
 	}
 
 	// ── On screen ─────────────────────────────────────────────────────────
@@ -179,6 +173,7 @@
 	onDestroy(stopClock);
 
 	const buttonShown = $derived(fall != null && now >= fall.buttonAt);
+	let diceButton = $state<HTMLButtonElement>();
 	let leaveButton = $state<HTMLButtonElement>();
 	/** The answer's button takes the focus the sheet holds, or nobody does: never anyone else's. */
 	function focusLeave() {
@@ -196,6 +191,14 @@
 
 	// ── After ─────────────────────────────────────────────────────────────
 	const answered = $derived(fall != null && now >= fall.verdictAt);
+	// "Skip" goes as the word appears, so a late tap on it can't leave the sheet. A focus on it stays in
+	// the sheet, and goes on to the answer's button.
+	$effect.pre(() => {
+		if (answered && !buttonShown && diceButton && document.activeElement === diceButton) {
+			body?.focus({ preventScroll: true });
+		}
+	});
+
 	const outcome = $derived(fall?.make ? 'make' : 'mar');
 	const next = $derived(
 		plan && roll && held.dice ? nextSentence({ plan, plans, roll, dice: held.dice, assets, rankings, viewerID }) : null,
@@ -248,15 +251,8 @@
 
 	{#snippet foot()}
 		{#if fall}
-			<div class="foot" class:rolling={now >= 0}>
-				{#if now < 0}
-					{#if !held.live}
-						<button type="button" class="action-btn primary not-a-move" onclick={see}>See the roll</button>
-					{/if}
-					{#if outcomes}
-						<div class="outcomes"><Buffet tabs={outcomes.tabs} slots={outcomes.slots} /></div>
-					{/if}
-				{:else}
+			<div class="foot">
+				{#if now >= 0}
 					<div class="verdict" role="status">
 						{#if answered}
 							<p class="word {outcome}">{outcome === 'make' ? 'MAKE' : 'MAR'}</p>
@@ -264,16 +260,35 @@
 							{#if when}<p class="when">{when}</p>{/if}
 						{/if}
 					</div>
-					{#if now >= fall.buttonAt}
-						{#if next}<p class="next"><SlotText text={next} {players} {assets} /></p>{/if}
-						<button
-							type="button"
-							class="action-btn primary not-a-move"
-							bind:this={leaveButton}
-							onclick={() => onLeave(button.toStep)}
-						>
-							{button.label}
-						</button>
+				{/if}
+				{#if buttonShown}
+					{#if next}<p class="next"><SlotText text={next} {players} {assets} /></p>{/if}
+					<button
+						type="button"
+						class="action-btn primary not-a-move"
+						bind:this={leaveButton}
+						onclick={() => onLeave(button.toStep)}
+					>
+						{button.label}
+					</button>
+				{:else if !held.live || now >= 0}
+					<!-- One button, so a focus on it stays as "See the roll" turns to "Skip". -->
+					<button
+						type="button"
+						class="action-btn not-a-move"
+						class:primary={now < 0}
+						class:secondary={now >= 0}
+						class:gone={answered}
+						bind:this={diceButton}
+						onclick={now < 0 ? see : skip}
+					>
+						{now < 0 ? 'See the roll' : 'Skip'}
+					</button>
+					{#if !held.live && outcomes}
+						<!-- While they fall it keeps its row, shut and unseen, so "Skip" is where "See the roll" was. -->
+						<div class="outcomes" class:gone={now >= 0} inert={now >= 0}>
+							{#key now >= 0}<Buffet tabs={outcomes.tabs} slots={outcomes.slots} />{/key}
+						</div>
 					{/if}
 				{/if}
 			</div>
@@ -309,21 +324,23 @@
 		color: var(--color-text-secondary);
 	}
 
+	/* The answer's height from the start, so nothing moves as the dice start or the answer arrives. */
 	.foot {
 		display: flex;
 		flex-direction: column;
+		justify-content: flex-end;
 		align-items: center;
 		gap: var(--space-2);
-		text-align: center;
-	}
-	/* The answer's height from the moment the dice start, so they don't move as it arrives. */
-	.foot.rolling {
-		justify-content: flex-end;
 		min-height: 11rem;
+		text-align: center;
 	}
 	.foot .action-btn {
 		align-self: center;
 		flex: none;
+	}
+	/* Keeps its place, to be neither seen nor pressed. */
+	.gone {
+		visibility: hidden;
 	}
 	/* Only the lists scroll, once opened: the button over them can't be carried off the sheet. */
 	.outcomes {

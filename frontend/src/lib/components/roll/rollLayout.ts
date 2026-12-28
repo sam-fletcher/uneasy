@@ -6,7 +6,7 @@
 // difficulty alone, and dice keep the order they were added in.
 
 import type { DiceRollDie } from '#lib/api/index.js';
-import { DOWN_DELAY_MS, DOWN_MS, UP_DELAY_MS, UP_MS, repeatStepPx, type RollFall, type Stop } from '#lib/rollSteps.js';
+import { DOWN_MS, UP_MS, repeatStepPx, type RollFall, type Stop } from '#lib/rollSteps.js';
 
 /** A die, the gap beside it, and a row of dice with its glyphs. */
 export const TILE_PX = 48;
@@ -57,9 +57,8 @@ export function centred(n: number, i: number): { x: number; row: number } {
 
 export const rowsOf = (n: number): number => Math.max(1, Math.ceil(n / PER_ROW));
 
-const movedAt = (s: Stop) => s.at + UP_DELAY_MS;
 /** When a die and the one that took it are both struck, in one place. */
-const struckAt = (s: Stop) => s.at + DOWN_DELAY_MS + DOWN_MS;
+const struckAt = (s: Stop) => s.moveAt + DOWN_MS;
 
 /** The stops that end in space `space`: the face that counts, then its repeats in order. */
 function stack(fall: RollFall, space: number): Stop[] {
@@ -76,7 +75,7 @@ function glyphSpread(dies: Stop[], k: number): number {
 /** How many spaces past the difficulty have a face moving into them by `t`: each slides the row half a
  *  step left, so it stays centred. Only once the spaces are full, so the make is certain. */
 export function slide(fall: RollFall, difficulty: number, t: number): number {
-	const past = fall.stops.filter((s) => s.lands.kind === 'space' && s.lands.space >= difficulty && t >= movedAt(s));
+	const past = fall.stops.filter((s) => s.lands.kind === 'space' && s.lands.space >= difficulty && t >= s.moveAt);
 	return (past.length * STEP_PX) / 2;
 }
 
@@ -119,7 +118,7 @@ export function dieSpots(fall: RollFall, difficulty: number, t: number): DieSpot
 		} else if (s.lands.kind === 'struck') {
 			const by = s.lands.by;
 			const taker = againstStops.find((a) => a.die.id === by);
-			if (taker && t >= s.at + DOWN_DELAY_MS) Object.assign(spot, origin(againstStops, taker), { zone: 'against' });
+			if (taker && t >= s.moveAt) Object.assign(spot, origin(againstStops, taker), { zone: 'against' });
 			if (t >= struckAt(s)) {
 				spot.look = 'struck';
 				if (taker) {
@@ -131,15 +130,15 @@ export function dieSpots(fall: RollFall, difficulty: number, t: number): DieSpot
 			const dies = stack(fall, s.lands.space);
 			const depth = s.lands.kind === 'repeat' ? s.lands.depth : 0;
 			// Once a repeat has arrived behind it, the face in front moves its glyph over too.
-			const shared = dies.length > 1 && t >= movedAt(dies[1]) + UP_MS;
-			if (t >= movedAt(s)) {
+			const shared = dies.length > 1 && t >= dies[1].moveAt + UP_MS;
+			if (t >= s.moveAt) {
 				spot.zone = 'spaces';
 				spot.x = spaceX(difficulty, s.lands.space, slid) + offset * depth;
 				spot.y = -offset * depth;
 			}
 			if (depth > 0) {
 				spot.z = Math.max(0, 3 - depth);
-				if (t >= movedAt(s) + UP_MS) {
+				if (t >= s.moveAt + UP_MS) {
 					spot.look = 'repeat';
 					spot.glyphX = glyphSpread(dies, depth) - offset * depth;
 					spot.glyphY = offset * depth;
@@ -204,8 +203,8 @@ export function fallTimes(fall: RollFall): number[] {
 	const times = [fall.litAt, fall.verdictAt, fall.buttonAt];
 	for (const s of fall.stops) {
 		times.push(s.at);
-		if (s.lands.kind === 'struck') times.push(s.at + DOWN_DELAY_MS, struckAt(s));
-		else if (s.lands.kind !== 'against') times.push(movedAt(s), movedAt(s) + UP_MS);
+		if (s.lands.kind === 'struck') times.push(s.moveAt, struckAt(s));
+		else if (s.lands.kind !== 'against') times.push(s.moveAt, s.moveAt + UP_MS);
 	}
 	return [...new Set(times)].sort((a, b) => a - b);
 }

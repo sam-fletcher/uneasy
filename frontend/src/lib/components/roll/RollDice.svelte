@@ -8,7 +8,7 @@
   to the die that took it. The zones' places are measured, since a heading's names can wrap.
 
   A die from an asset opens that asset's card, before the dice fall and after; a place two dice share
-  opens a card of their names once they are down. While they fall nothing here presses: a tap skips.
+  opens a card of their names once they are down. While they fall nothing here presses.
 -->
 <script lang="ts">
 	import type { Asset, DiceRollDie, Player } from '#lib/api/index.js';
@@ -390,8 +390,8 @@
 	}
 
 	/* ── The fall ──────────────────────────────────────────────────────────
-	   Only while it runs: a tap that jumps to the end, and a second look, arrive still. The times are
-	   rollSteps': up and along 240ms, down 200ms, a struck pair shrinking 180ms. */
+	   Only while it runs: a skip to the end, and a second look, arrive still. The times are rollSteps':
+	   up and along 240ms, down 200ms, a struck pair shrinking 180ms. */
 	@media (prefers-reduced-motion: no-preference) {
 		.running .die,
 		.running .space {
@@ -430,6 +430,7 @@
 	/* Reduced motion: the same order and pauses, each step a fade. Nothing shakes or travels. */
 	@media (prefers-reduced-motion: reduce) {
 		.running .face,
+		.running .tile.struck,
 		.running .die.in-spaces,
 		.running .die.in-against,
 		.running .space.lit,

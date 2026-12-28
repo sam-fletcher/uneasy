@@ -57,9 +57,9 @@ describe('the spaces', () => {
 		const times = fallTimes(fall);
 		const start = at(0);
 		// The second face fills the last space: nothing has moved along yet.
-		expect(at(fall.stops[1].at + 170)).toBe(start);
-		expect(at(fall.stops[2].at + 169)).toBe(start);
-		expect(at(fall.stops[2].at + 170)).toBe(start - 28);
+		expect(at(fall.stops[1].moveAt)).toBe(start);
+		expect(at(fall.stops[2].moveAt - 1)).toBe(start);
+		expect(at(fall.stops[2].moveAt)).toBe(start - 28);
 		expect(at(Infinity)).toBe(start - 56);
 		expect(times).toEqual([...times].sort((a, b) => a - b));
 		expect(times.at(-1)).toBe(fall.buttonAt);
@@ -89,6 +89,17 @@ describe('the dice', () => {
 		expect(spot(end, b)).toMatchObject({ zone: 'against', look: 'struck', paired: -1 });
 		expect(spot(end, taker)).toMatchObject({ zone: 'against', look: 'struck', paired: 1 });
 		expect(spot(end, b).x).toBe(spot(end, taker).x);
+	});
+
+	it('keep to their rows until every number shows, and keep their places in them', () => {
+		const taker = against(6);
+		const rolled = [forDie(3), forDie(6, { is_cancelled: true, cancelled_by_die_id: taker.id }), forDie(3), taker];
+		const fall = rollFall(rolled, 2);
+		const places = (t: number) => dieSpots(fall, 2, t).map((s) => [s.die.id, s.zone, s.x, s.y]);
+		const sortsAt = Math.min(...fall.stops.map((s) => s.moveAt));
+		expect(sortsAt).toBeGreaterThan(Math.max(...fall.stops.map((s) => s.at)));
+		for (const t of fallTimes(fall).filter((t) => t < sortsAt)) expect(places(t)).toEqual(places(0));
+		expect(places(Infinity)).not.toEqual(places(0));
 	});
 
 	it('stacks repeats behind their face, each a little further out, glyphs side by side', () => {

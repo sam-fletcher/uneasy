@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { DiceRollDie } from '#lib/api/index.js';
 import {
+	BEAT_MS,
 	BUTTON_AFTER_MS,
-	CERTAIN_BEAT_MS,
-	DECIDING_WAIT_MS,
-	LIGHT_AFTER_MS,
-	QUICK_GAP_MS,
-	WORD_AFTER_STRUCK_MS,
-	WORD_AFTER_UP_MS,
+	DOWN_MS,
+	FIRST_STOP_MS,
+	REVEAL_GAP_MS,
+	SHRINK_MS,
+	SORT_GAP_MS,
+	UP_MS,
+	WORD_AFTER_MS,
 	repeatStepPx,
 	rollFall,
 	type RollFall,
@@ -36,79 +38,65 @@ function dice(forFaces: number[], againstFaces: number[] = []): DiceRollDie[] {
 }
 
 const forStops = (f: RollFall) => f.stops.filter((s) => !s.die.is_interference);
-const times = (f: RollFall) => forStops(f).map((s) => s.at);
-const gaps = (f: RollFall) =>
-	times(f)
-		.slice(1)
-		.map((t, i) => t - times(f)[i]);
 const landings = (f: RollFall) => forStops(f).map((s) => s.lands);
+const ids = (stops: RollFall['stops']) => stops.map((s) => s.die.id);
+/** The dice that move, in the order they do. */
+const moves = (f: RollFall) => f.stops.filter((s) => s.moveAt < Infinity).sort((a, b) => a.moveAt - b.moveAt);
+const lastNumberAt = (f: RollFall) => Math.max(...f.stops.map((s) => s.at));
+const settledAt = (f: RollFall) =>
+	Math.max(...moves(f).map((s) => s.moveAt + (s.lands.kind === 'struck' ? DOWN_MS + SHRINK_MS : UP_MS)));
 
-describe('rollFall', () => {
-	it('stops the dice against first, then those for in the order they were added', () => {
+/** Makes and mars of every shape: each difficulty, few dice and many, none against to four. */
+const MANY: [number[], number[], number][] = (() => {
+	let seed = 7;
+	const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+	const face = () => 1 + rnd(6);
+	return Array.from({ length: 500 }, () => [
+		Array.from({ length: 1 + rnd(10) }, face),
+		Array.from({ length: rnd(5) }, face),
+		1 + rnd(6),
+	]);
+})();
+
+describe('the numbers', () => {
+	it('show one at a time where the dice lie: those for the roll in the order added, then those against', () => {
 		const f = rollFall(dice([3, 4, 6, 1, 6], [2, 6]), 4);
-		expect(f.stops.map((s) => s.die.id)).toEqual([6, 7, 1, 2, 3, 4, 5]);
-		expect(f.stops.slice(0, 3).map((s) => s.at)).toEqual([700, 950, 1550]);
+		expect(ids(f.stops)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+		expect(f.stops.map((s) => s.at)).toEqual(Array.from({ length: 7 }, (_, i) => FIRST_STOP_MS + i * REVEAL_GAP_MS));
 	});
 
-	it('a make: each new face takes the next space, and the last die waits longer because it decides', () => {
-		const f = rollFall(dice([3, 4, 6, 1, 6], [2, 6]), 4);
-		expect(landings(f)).toEqual([
-			{ kind: 'space', space: 0 },
-			{ kind: 'space', space: 1 },
-			{ kind: 'struck', by: 7 },
-			{ kind: 'space', space: 2 },
-			{ kind: 'space', space: 3 },
-		]);
-		// 620 apart, 140 more after the struck one, and 500 more before the deciding last die.
-		expect(gaps(f)).toEqual([620, 620, 760, 620 + DECIDING_WAIT_MS]);
-		expect(f).toMatchObject({ make: true, faces: 4, certainAt: 6 });
-		expect(f.litAt).toBe(times(f)[4] + LIGHT_AFTER_MS);
-		expect(f.verdictAt).toBe(times(f)[4] + WORD_AFTER_UP_MS);
-		expect(f.buttonAt).toBe(f.verdictAt + BUTTON_AFTER_MS);
-		// Seven dice take about five seconds.
-		expect(f.buttonAt).toBeGreaterThan(4500);
-		expect(f.buttonAt).toBeLessThan(5700);
-	});
-
-	it('a mar one short: the last die repeats a face, and the empty space reddens only at the end', () => {
-		const f = rollFall(dice([3, 4, 6, 1, 3], [2, 6]), 4);
-		expect(f).toMatchObject({ make: false, faces: 3, certainAt: 6 });
-		expect(landings(f)[4]).toEqual({ kind: 'repeat', space: 0, depth: 1 });
-		expect(f.litAt).toBe(times(f)[4] + WORD_AFTER_UP_MS);
-		expect(f.verdictAt).toBe(f.litAt);
-	});
-
-	it('an early make: the spaces light at once, a beat passes and the rest land quickly', () => {
-		const f = rollFall(dice([1, 2, 3, 4, 5]), 2);
-		expect(f.certainAt).toBe(1);
-		expect(f.litAt).toBe(times(f)[1] + LIGHT_AFTER_MS);
-		expect(gaps(f)).toEqual([620, CERTAIN_BEAT_MS, QUICK_GAP_MS, QUICK_GAP_MS]);
-		expect(f.verdictAt).toBe(times(f)[4] + WORD_AFTER_UP_MS);
-	});
-
-	it('an early mar: once the dice left cannot reach the difficulty, they land quickly', () => {
-		// After the second die repeats the first, three more can add only three faces: 4, of the 5 asked.
-		const f = rollFall(dice([1, 1, 2, 3, 4]), 5);
-		expect(f.certainAt).toBe(1);
-		expect(gaps(f)).toEqual([620, QUICK_GAP_MS, QUICK_GAP_MS, QUICK_GAP_MS]);
-		expect(f.litAt).toBe(times(f)[4] + WORD_AFTER_UP_MS);
-		// No longer wait for the last die: it decides nothing.
-		expect(gaps(f)[3]).toBe(QUICK_GAP_MS);
-	});
-
-	it('a difficulty the dice cannot reach is a mar from the first die', () => {
-		for (const [faces, difficulty] of [
-			[[1, 2], 3],
-			[[1, 2, 3, 4, 5, 6, 1, 2], 7],
-		] as const) {
-			const f = rollFall(dice([...faces]), difficulty);
-			expect(f.certainAt).toBe(0);
-			expect(f.make).toBe(false);
-			expect(gaps(f).every((g) => g === QUICK_GAP_MS)).toBe(true);
+	it('come at an even pace whatever they show, make or mar', () => {
+		for (const [forFaces, againstFaces, difficulty] of MANY) {
+			const at = rollFall(dice(forFaces, againstFaces), difficulty).stops.map((s) => s.at);
+			const gaps = new Set(at.slice(1).map((t, i) => t - at[i]));
+			expect(gaps.size, `${forFaces} against ${againstFaces}`).toBeLessThanOrEqual(1);
 		}
 	});
 
-	it('several repeats stack behind their face, each one deeper', () => {
+	it('all show before any die moves, with a beat between', () => {
+		for (const [forFaces, againstFaces, difficulty] of MANY) {
+			const f = rollFall(dice(forFaces, againstFaces), difficulty);
+			const first = moves(f)[0];
+			expect(first.moveAt, `${forFaces} against ${againstFaces}`).toBe(lastNumberAt(f) + BEAT_MS);
+		}
+	});
+});
+
+describe('the sorting', () => {
+	it('takes the cancelled dice down first, left to right, then the rest up, left to right', () => {
+		const f = rollFall(dice([2, 3, 4, 6, 1], [6, 2]), 4);
+		expect(ids(moves(f))).toEqual([1, 4, 2, 3, 5]);
+		const at = moves(f).map((s) => s.moveAt);
+		expect(at.slice(1).map((t, i) => t - at[i])).toEqual([SORT_GAP_MS, SORT_GAP_MS, SORT_GAP_MS, SORT_GAP_MS]);
+	});
+
+	it('never moves a die against', () => {
+		for (const s of rollFall(dice([1, 2], [2, 5]), 2).stops.filter((s) => s.die.is_interference)) {
+			expect(s.moveAt).toBe(Infinity);
+		}
+	});
+
+	it('gives each new face the next space, and stacks repeats behind theirs', () => {
 		const f = rollFall(dice([3, 5, 3, 3, 3]), 3);
 		expect(landings(f)).toEqual([
 			{ kind: 'space', space: 0 },
@@ -127,39 +115,46 @@ describe('rollFall', () => {
 			{ kind: 'space', space: 0 },
 		]);
 		expect(f.make).toBe(true);
-		expect(f.verdictAt).toBe(times(f)[1] + WORD_AFTER_UP_MS);
-	});
-
-	it('waits for a struck last die to shrink before the word', () => {
-		const f = rollFall(dice([2, 6], [6]), 2);
-		expect(landings(f)[1]).toEqual({ kind: 'struck', by: 3 });
-		expect(f.verdictAt).toBe(times(f)[1] + WORD_AFTER_STRUCK_MS);
-	});
-
-	it('takes the changed difficulty it is given', () => {
-		const rolled = dice([1, 2, 3, 4]);
-		expect(rollFall(rolled, 4).make).toBe(true);
-		expect(rollFall(rolled, 5).make).toBe(false);
-	});
-
-	it('with nothing against, the first die for is the first to stop', () => {
-		const f = rollFall(dice([1, 2]), 2);
-		expect(f.stops[0].at).toBe(700);
 	});
 
 	it('pairs a die cancelled before the server recorded which die took it with one of its face', () => {
 		const rolled = dice([4, 4, 2], [4]).map((d) => ({ ...d, cancelled_by_die_id: null }));
 		expect(landings(rollFall(rolled, 2))[0]).toEqual({ kind: 'struck', by: 4 });
 	});
+});
 
-	it('closes the dice up when there are many, so thirteen take about six seconds', () => {
-		const f = rollFall(dice([2, 5, 2, 4, 6, 2, 1, 4, 3], [5, 1, 6, 6]), 6);
-		const againstAt = f.stops.slice(0, 4).map((s) => s.at);
-		expect(againstAt).toEqual([700, 887, 1074, 1261]);
-		expect(Math.min(...gaps(f))).toBeGreaterThanOrEqual(QUICK_GAP_MS);
-		expect(gaps(rollFall(dice([1, 1, 1, 1, 1, 1, 1, 1, 1]), 2))[0]).toBe(366);
-		expect(gaps(rollFall(dice(new Array(12).fill(1)), 2))[0]).toBe(330);
-		expect(f.buttonAt).toBeLessThan(7000);
+describe('the end', () => {
+	it('a make: the spaces light as the face that reaches the difficulty lands', () => {
+		const f = rollFall(dice([1, 2, 3, 4, 5]), 2);
+		expect(f.litAt).toBe(moves(f)[1].moveAt + UP_MS);
+		expect(f.litAt).toBeLessThan(f.verdictAt);
+	});
+
+	it('a mar: the empty spaces redden once every die has settled, and the word and button follow', () => {
+		for (const f of [rollFall(dice([3, 4, 3]), 4), rollFall(dice([2, 6], [6]), 2)]) {
+			expect(f.make).toBe(false);
+			expect(f.litAt).toBe(settledAt(f));
+			expect(f.verdictAt).toBe(f.litAt + WORD_AFTER_MS);
+			expect(f.buttonAt).toBe(f.verdictAt + BUTTON_AFTER_MS);
+		}
+	});
+
+	it('takes six to seven seconds for seven dice and about eight at most for thirteen', () => {
+		for (const [n, against, least, most] of [
+			[5, 2, 6000, 7000],
+			[9, 4, 6000, 8000],
+			[13, 0, 6000, 8200],
+		] as const) {
+			const f = rollFall(dice(new Array(n).fill(3), new Array(against).fill(5)), 6);
+			expect(f.buttonAt).toBeGreaterThan(least);
+			expect(f.buttonAt).toBeLessThan(most);
+		}
+	});
+
+	it('takes the changed difficulty it is given', () => {
+		const rolled = dice([1, 2, 3, 4]);
+		expect(rollFall(rolled, 4).make).toBe(true);
+		expect(rollFall(rolled, 5).make).toBe(false);
 	});
 });
 
@@ -175,7 +170,7 @@ describe('the answer', () => {
 		const f = rollFall(rolled, 3, { result: 2, outcome: 'mar' });
 		expect(f).toMatchObject({ make: false, faces: 2 });
 		// Nothing lights early for an answer that isn't a make.
-		expect(f.litAt).toBe(f.verdictAt);
+		expect(f.litAt).toBeGreaterThanOrEqual(settledAt(f));
 		expect(rollFall(dice([1, 1]), 2, { result: 2, outcome: 'make' })).toMatchObject({ make: true, faces: 2 });
 	});
 });

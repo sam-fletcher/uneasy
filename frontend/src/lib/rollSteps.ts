@@ -1,58 +1,39 @@
 // rollSteps.ts — the order and the timing of a roll's fall (DECISIONS "The roll's sheet", "How the
-// dice fall"): which die stops when, where it lands, when the outcome is certain, and when the word
-// and the button come. The sheet only plays these steps; a tap jumps to the end of them. Pure, so
-// every case is unit tested.
+// dice fall"). Three parts: every die shows its number where it lies, a beat passes, then the dice are
+// sorted. So the sorting is seen to follow from the numbers, and a player can count them first. The
+// sheet only plays these steps; "Skip" jumps to the end of them. Pure, so every case is unit tested.
 //
-// The timings are the ones the owner watched on the Dice board ("Timings as drawn").
-//
-// All times are in milliseconds from the tap (or from the sheet opening), when every die starts to
-// shake.
+// All times are in milliseconds from the start (the tap, or the sheet opening), when every die begins
+// to shake.
 
 import type { DiceRollDie } from '#lib/api/index.js';
 import { splitDice } from '#lib/rollDice.js';
 
-/** The faces on a die, as the server rolls them (`diceSides`, handler/rolls_dice.go). */
-export const DIE_SIDES = 6;
-
-/** The first die against the roll stops. With none against, the first die for it. */
+/** The first die stops shaking and shows its number. */
 export const FIRST_STOP_MS = 700;
-/** Between dice against the roll, and the span they share when there are more than three. */
-export const AGAINST_GAP_MS = 250;
-export const AGAINST_SPAN_MS = 750;
-/** The pause between the last die against and the first die for. */
-export const PAUSE_MS = 350;
-/** Between dice for the roll: this far apart up to five, then sharing the span, never under the floor. */
-export const FOR_GAP_MS = 620;
-export const FOR_SPAN_MS = 3300;
-export const FOR_GAP_MIN_MS = 330;
-/** Added after a die that was struck, so the strike is seen before the next stops. */
-export const STRUCK_EXTRA_MS = 140;
-/** The last die shakes alone this much longer when it decides the roll. */
-export const DECIDING_WAIT_MS = 500;
-/** After the die that makes a make certain: the beat in which its spaces light. */
-export const CERTAIN_BEAT_MS = 620;
-/** Between the dice that stop once the outcome is certain. */
-export const QUICK_GAP_MS = 150;
+/** Between numbers: this far apart, then sharing the span when there are many. */
+export const REVEAL_GAP_MS = 380;
+export const REVEAL_SPAN_MS = 2800;
+/** Every number showing, nothing moving, before the sorting. */
+export const BEAT_MS = 900;
+/** Between the dice that move in the sorting: this far apart, then sharing the span. */
+export const SORT_GAP_MS = 340;
+export const SORT_SPAN_MS = 2400;
 
-/** How long after a die stops it starts to move, and how long it takes: up to a space or a stack
- *  (fast, then settling), or down to the die that took it (gathering speed). */
-export const UP_DELAY_MS = 170;
+/** How long a die takes to move: up to a space or a stack (fast, then settling), or down to the die
+ *  that took it (gathering speed). */
 export const UP_MS = 240;
-export const DOWN_DELAY_MS = 130;
 export const DOWN_MS = 200;
 /** A struck pair shrinking into one place. */
 export const SHRINK_MS = 180;
-/** A make's spaces light this long after the die that made it certain stops. */
-export const LIGHT_AFTER_MS = 420;
-/** The word comes this long after the last die for the roll stops: once it has landed. */
-export const WORD_AFTER_UP_MS = 430;
-export const WORD_AFTER_STRUCK_MS = DOWN_DELAY_MS + DOWN_MS + SHRINK_MS;
+/** The word comes this long after the last die has settled. */
+export const WORD_AFTER_MS = 200;
 /** The button comes this long after the word. */
 export const BUTTON_AFTER_MS = 500;
 
 /** Where a die ends up. */
 export type Landing =
-	/** A die against the roll stops where it is. */
+	/** A die against the roll stays where it is. */
 	| { kind: 'against' }
 	/** A new face goes up into the next space. `space` counts from 0, and may pass the difficulty. */
 	| { kind: 'space'; space: number }
@@ -64,21 +45,22 @@ export type Landing =
 
 export interface Stop {
 	die: DiceRollDie;
-	/** When it stops shaking and shows its face. */
+	/** When it stops shaking and shows its number. */
 	at: number;
+	/** When it moves in the sorting; Infinity for a die against, which stays. */
+	moveAt: number;
 	lands: Landing;
 }
 
 export interface RollFall {
-	/** Every die, in the order they stop: those against the roll, then those for it. */
+	/** Every die, in the order they show their numbers, which is the order they are drawn in: those
+	 *  for the roll, then those against. */
 	stops: Stop[];
 	/** The different faces that count, and whether the roll made: the server's answer. */
 	faces: number;
 	make: boolean;
-	/** The index in `stops` of the die that makes the outcome certain. */
-	certainAt: number;
-	/** When the spaces take the answer's colour: a make's as soon as it is certain, a mar's empty
-	 *  ones once every die has landed (which spaces stay empty isn't known before). */
+	/** When the spaces take the answer's colour: a make's as the face that reaches the difficulty
+	 *  lands, a mar's empty ones once every die has settled. */
 	litAt: number;
 	verdictAt: number;
 	buttonAt: number;
@@ -104,14 +86,16 @@ function takers(forDice: DiceRollDie[], against: DiceRollDie[]): Map<number, num
 	return taken;
 }
 
+/** The gap between `n` things in turn: `gap`, or less so that they all fit in `span`. */
+const spaced = (n: number, gap: number, span: number) => Math.min(gap, Math.floor(span / Math.max(1, n - 1)));
+
 /**
  * The fall of `dice` against `difficulty`, ending at `answer`: the roll's own `result` and `outcome`.
- * The order and the moment of certainty are worked out here. The answer is the server's, and is
- * counted from the dice only where it gave none.
+ * The order is worked out here. The answer is the server's, and is counted from the dice only where
+ * it gave none.
  *
- * The outcome is certain once the faces up reach the difficulty, or once even a new face from every
- * die still to stop couldn't reach it (a die has only six). From then on nothing is in doubt, so the
- * rest land quickly; they still count, since the result sets how many options a player gets.
+ * The pace of the numbers is even whatever they show, since any change of it would give the answer
+ * away. In the sorting the cancelled dice go down first, left to right, and then the rest go up.
  */
 export function rollFall(
 	dice: DiceRollDie[],
@@ -119,62 +103,49 @@ export function rollFall(
 	answer: { result?: number | null; outcome?: string | null } = {},
 ): RollFall {
 	const { forDice, against } = splitDice(dice);
-	const stops: Stop[] = [];
-	let t = FIRST_STOP_MS;
-
-	const againstGap = against.length ? Math.min(AGAINST_GAP_MS, Math.floor(AGAINST_SPAN_MS / against.length)) : 0;
-	for (const die of against) {
-		stops.push({ die, at: t, lands: { kind: 'against' } });
-		t += againstGap;
-	}
-	if (against.length) t += PAUSE_MS;
-
-	const gap = Math.max(FOR_GAP_MIN_MS, Math.min(FOR_GAP_MS, Math.floor(FOR_SPAN_MS / Math.max(1, forDice.length))));
 	const taken = takers(forDice, against);
 	const faces: number[] = []; // the faces up, in the order of their spaces
 	const repeats = new Map<number, number>(); // face → how many sit behind it
-	let certainAt = -1;
-	let litWhenCertain = 0;
 
-	forDice.forEach((die, i) => {
-		let lands: Landing;
+	const landing = (die: DiceRollDie): Landing => {
+		if (die.is_cancelled) return { kind: 'struck', by: taken.get(die.id) ?? null };
 		const space = die.face == null ? -1 : faces.indexOf(die.face);
-		if (die.is_cancelled) {
-			lands = { kind: 'struck', by: taken.get(die.id) ?? null };
-		} else if (space >= 0 && die.face != null) {
+		if (space >= 0 && die.face != null) {
 			const depth = (repeats.get(die.face) ?? 0) + 1;
 			repeats.set(die.face, depth);
-			lands = { kind: 'repeat', space, depth };
-		} else {
-			lands = { kind: 'space', space: faces.length };
-			faces.push(die.face ?? 0);
+			return { kind: 'repeat', space, depth };
 		}
+		faces.push(die.face ?? 0);
+		return { kind: 'space', space: faces.length - 1 };
+	};
 
-		const wasCertain = certainAt >= 0;
-		const remaining = forDice.length - i - 1;
-		const certainNow =
-			!wasCertain && (faces.length >= difficulty || Math.min(DIE_SIDES, faces.length + remaining) < difficulty);
-		if (certainNow) {
-			certainAt = stops.length;
-			if (remaining === 0) t += DECIDING_WAIT_MS;
-			litWhenCertain = t + LIGHT_AFTER_MS;
-		}
-		stops.push({ die, at: t, lands });
-		// The beat is for a make's spaces to light; a mar has nothing to show until its dice are all down.
-		if (certainNow) t += faces.length >= difficulty ? CERTAIN_BEAT_MS : QUICK_GAP_MS;
-		else if (wasCertain) t += QUICK_GAP_MS;
-		else t += gap + (lands.kind === 'struck' ? STRUCK_EXTRA_MS : 0);
-	});
+	const gap = spaced(dice.length, REVEAL_GAP_MS, REVEAL_SPAN_MS);
+	const stops: Stop[] = [...forDice, ...against].map((die, i) => ({
+		die,
+		at: FIRST_STOP_MS + i * gap,
+		moveAt: Infinity,
+		lands: die.is_interference ? { kind: 'against' } : landing(die),
+	}));
 
+	const sortAt = (stops.length ? stops[stops.length - 1].at : FIRST_STOP_MS) + BEAT_MS;
+	const down = stops.filter((s) => s.lands.kind === 'struck');
+	const up = stops.filter((s) => s.lands.kind === 'space' || s.lands.kind === 'repeat');
+	const sortGap = spaced(down.length + up.length, SORT_GAP_MS, SORT_SPAN_MS);
+	[...down, ...up].forEach((s, i) => (s.moveAt = sortAt + i * sortGap));
+
+	const settledAt = Math.max(
+		sortAt,
+		...down.map((s) => s.moveAt + DOWN_MS + SHRINK_MS),
+		...up.map((s) => s.moveAt + UP_MS),
+	);
 	const counted = faces.length >= difficulty;
 	const make = answer.outcome == null ? counted : answer.outcome === 'make';
-	const last = stops[stops.length - 1];
-	const landed = last ? last.at + (last.lands.kind === 'struck' ? WORD_AFTER_STRUCK_MS : WORD_AFTER_UP_MS) : 0;
-	const litAt = make && counted ? litWhenCertain : landed;
-	const verdictAt = Math.max(landed, litAt);
+	const deciding = up.find((s) => s.lands.kind === 'space' && s.lands.space === difficulty - 1);
+	const litAt = make && deciding ? deciding.moveAt + UP_MS : settledAt;
+	const verdictAt = settledAt + WORD_AFTER_MS;
 
 	const found = answer.result ?? faces.length;
-	return { stops, faces: found, make, certainAt, litAt, verdictAt, buttonAt: verdictAt + BUTTON_AFTER_MS };
+	return { stops, faces: found, make, litAt, verdictAt, buttonAt: verdictAt + BUTTON_AFTER_MS };
 }
 
 /** How far each repeat sits out from the one in front of it, in px: 5, or less in a tall stack, since a

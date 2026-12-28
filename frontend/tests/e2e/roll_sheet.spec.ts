@@ -69,6 +69,28 @@ const chipNames = (p: Page) =>
 /** The Play tab, while it wears the red "your move" badge. */
 const playBadge = (p: Page) => p.getByRole('navigation', { name: 'Panes' }).getByRole('button', { name: /your move/ });
 
+const skip = (p: Page) => sheet(p).getByRole('button', { name: 'Skip' });
+
+/** Waits for every die to show its number. */
+async function allNumbers(p: Page) {
+	const dice = sheet(p).locator('.stage .die');
+	await expect(dice).not.toHaveCount(0);
+	await expect(sheet(p).locator('.stage .die .tile > .face')).toHaveCount(await dice.count());
+}
+
+/** Watches for the word, and keeps how "Skip" looked as it appeared. */
+async function watchSkipAtWord(p: Page): Promise<() => Promise<string[]>> {
+	await p.evaluate(() => {
+		const seen: string[] = ((window as unknown as { skipAtWord: string[] }).skipAtWord = []);
+		new MutationObserver(() => {
+			if (!document.querySelector('.word')) return;
+			const button = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Skip');
+			if (button) seen.push(getComputedStyle(button).visibility);
+		}).observe(document.body, { childList: true, subtree: true, attributes: true });
+	});
+	return () => p.evaluate(() => (window as unknown as { skipAtWord: string[] }).skipAtWord);
+}
+
 /** Nothing on the page, seen or read aloud, tells the result yet. */
 async function expectNoAnswer(p: Page) {
 	expect(await p.locator('body').innerText()).not.toMatch(ANSWER);
@@ -94,6 +116,7 @@ test('players at Play watch the dice fall, with nothing of the result until they
 	const marks = await watchMarks(bob.page);
 	const said = await chipNames(bob.page);
 	await expect(playBadge(bob.page)).toHaveCount(1); // bob still owes the roll a tap
+	const skipAtWord = await watchSkipAtWord(bob.page);
 	await force();
 
 	for (const { page } of [alice, bob]) {
@@ -103,11 +126,14 @@ test('players at Play watch the dice fall, with nothing of the result until they
 		await expectNoAnswer(page);
 	}
 	// Read aloud, the chips still name who was owed a move before the dice, and bob's tab keeps its
-	// badge. The pause gives the table's new state time to arrive.
-	await bob.page.waitForTimeout(500);
+	// badge, even with every number showing: they wait for the sorting.
+	await allNumbers(bob.page);
+	await expectNoAnswer(bob.page);
 	expect(await chipNames(bob.page)).toEqual(said);
 	await expect(playBadge(bob.page)).toHaveCount(1, { timeout: 0 });
 	for (const { page } of [alice, bob]) await expect(sheet(page).getByText('MAR')).toBeVisible({ timeout: FALL_MS });
+	// "Skip" was gone from reach by the time the word was there to read.
+	expect(new Set(await skipAtWord())).toEqual(new Set(['hidden']));
 	await expect.poll(() => chipNames(bob.page)).not.toEqual(said);
 	await expect(playBadge(bob.page)).toHaveCount(0);
 	await expect(sheet(alice.page).getByText(/^Next,\s+you\s+choose/)).toBeVisible();
@@ -212,38 +238,47 @@ test('by keyboard, focus stays in the sheet and ends on its button', async ({ br
 	await see(carol.page).focus();
 	await carol.page.keyboard.press('Enter');
 	await expect(see(carol.page)).toHaveCount(0);
-	await expect(sheet(carol.page).locator(':focus')).toHaveCount(1);
+	await expect(skip(carol.page)).toBeFocused();
 	await expect(sheet(carol.page).getByRole('button', { name: 'Back to the table' })).toBeFocused({ timeout: FALL_MS });
 });
 
-test('a reload mid-fall brings the button back; a tap skips, and a double tap presses nothing after', async ({
-	browser,
-}) => {
+test('while the dice fall only "Skip" skips, and no double tap carries through', async ({ browser }) => {
 	const { t, force } = await openRoll(browser);
-	const { bob } = t;
+	const { bob, carol } = t;
 	await visitTable(bob.page, t.gameID);
 	await force();
-	await expect(sheet(bob.page)).toBeVisible();
-	await reloadTable(bob.page);
 
-	await expect(see(bob.page)).toBeVisible();
-	await expectCovered(bob.page);
-	await expectNoAnswer(bob.page);
-
-	// Twice on "See the roll": the second tap doesn't skip what the first started.
+	// Dice that start by themselves have "Skip" from the start. Twice on it: the end shows, and the
+	// second tap doesn't press the button that comes in its place.
 	await bob.page.waitForTimeout(400); // past the guard of a sheet that rose by itself
-	await see(bob.page).dblclick();
-	await expect(see(bob.page)).toHaveCount(0);
-	await expect(sheet(bob.page).getByText('MAR')).toHaveCount(0);
-
-	// A tap on the sheet, once the guard of that start has passed, ends the fall; its second half
-	// lands where the button now is and does nothing.
-	await bob.page.waitForTimeout(400);
-	const title = sheet(bob.page).getByRole('heading', { name: /\broll · / });
-	await title.click();
+	await skip(bob.page).dblclick();
 	await expect(sheet(bob.page).getByText('MAR')).toBeVisible({ timeout: 500 });
-	await sheet(bob.page).getByRole('button', { name: 'Back to the table' }).click({ delay: 0 });
+	await expect(skip(bob.page)).toHaveCount(0);
 	await expect(sheet(bob.page)).toBeVisible();
+
+	// Twice on "See the roll", which becomes "Skip" where it is: the second tap doesn't skip.
+	await visitTable(carol.page, t.gameID);
+	await carol.page.waitForTimeout(400);
+	const at = (await see(carol.page).boundingBox())!;
+	await see(carol.page).dblclick();
+	await expect(skip(carol.page)).toBeFocused();
+	expect((await skip(carol.page).boundingBox())!.y).toBe(at.y);
+
+	// A tap on a die, on the sheet or on the dimmed page changes nothing.
+	await carol.page.waitForTimeout(400);
+	await sheet(carol.page).locator('.stage .die').first().click({ force: true });
+	await sheet(carol.page)
+		.getByRole('heading', { name: /\broll · / })
+		.click();
+	await carol.page.mouse.click(10, 10);
+	await expect(skip(carol.page)).toBeVisible({ timeout: 0 });
+	await expectNoAnswer(carol.page);
+
+	// A reload mid-fall brings the button back.
+	await reloadTable(carol.page);
+	await expect(see(carol.page)).toBeVisible();
+	await expectCovered(carol.page);
+	await expectNoAnswer(carol.page);
 });
 
 test('every way out counts as seeing it, and none leaves the table', async ({ browser }) => {
@@ -470,13 +505,15 @@ test('beside the sheet, the chat holds what a roll caused until the dice are dow
 	);
 	await f.api.alice.post(`/api/tables/${f.gameID}/posts`, { data: { body: 'I saw that coming' } });
 	await expect(feed(alice)).toContainText('I saw that coming');
+	await allNumbers(alice);
+	await expect(caused(alice)).toHaveCount(0, { timeout: 0 });
 	await expect(caused(alice)).toHaveCount(0);
 	await expect(sheet(alice).getByText('MAR')).toHaveCount(0);
 
 	// Bob skips and carol closes, each while their dice still fall: the line is there at once.
 	await expect(sheet(bob)).toBeVisible();
 	await bob.waitForTimeout(400); // past the guard of a sheet that rose by itself
-	await sheet(bob).getByRole('heading').click();
+	await skip(bob).click();
 	await expect(caused(bob)).toBeVisible({ timeout: 1000 });
 	await expect(sheet(carol)).toBeVisible();
 	await sheet(carol).getByRole('button', { name: 'Close' }).click();
