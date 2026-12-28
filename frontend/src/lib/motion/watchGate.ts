@@ -53,8 +53,12 @@ export interface WatchGate {
 	/** The page is re-reading the table. Call the returned function when the read has landed, or
 	 *  failed. A `catch-up` closes the gate; a `live` read leaves it open and holds. */
 	load(reason: LoadReason): () => void;
-	/** True while a phase change is still being read: show what was there, change once after. */
+	/** True while a phase change is still being read, or something holds the gate (`hold`): show what
+	 *  was there, change once after. */
 	holding(): boolean;
+	/** Holds until the returned function is called: a roll's dice falling, whose result the clocks
+	 *  would tell first. Calling it again does nothing. */
+	hold(): () => void;
 	/** Resolves when nothing is held. */
 	released(): Promise<void>;
 	/** The tab was hidden: whatever changes from now on arrives still. */
@@ -80,7 +84,15 @@ export function createWatchGate(deps: WatchGateDeps): WatchGate {
 	// The phase change being read, and who is waiting for it to finish.
 	let liveRead = 0;
 	let held = false;
+	let holds = 0;
 	let waiters: Array<() => void> = [];
+	const holding = () => held || holds > 0;
+	function letGo() {
+		if (holding()) return;
+		const waiting = waiters;
+		waiters = [];
+		for (const resolve of waiting) resolve();
+	}
 
 	/** The API quiet: then one more task for the answers to be applied and for any read they set
 	 *  off. Gives up after QUIET_WAIT_MAX_MS. */
@@ -102,9 +114,7 @@ export function createWatchGate(deps: WatchGateDeps): WatchGate {
 		await quiet(0);
 		if (mine !== liveRead) return;
 		held = false;
-		const waiting = waiters;
-		waiters = [];
-		for (const resolve of waiting) resolve();
+		letGo();
 	}
 
 	function close(): number {
@@ -132,8 +142,18 @@ export function createWatchGate(deps: WatchGateDeps): WatchGate {
 		clockMoved() {
 			lastClockMove = deps.now();
 		},
-		holding: () => held,
-		released: () => (held ? new Promise((resolve) => waiters.push(resolve)) : Promise.resolve()),
-		wordsDelay: () => (held ? HOLD_POLL_MS : Math.max(0, lastClockMove + WORDS_FOLLOW_MS - deps.now())),
+		holding,
+		hold() {
+			holds++;
+			let done = false;
+			return () => {
+				if (done) return;
+				done = true;
+				holds--;
+				letGo();
+			};
+		},
+		released: () => (holding() ? new Promise((resolve) => waiters.push(resolve)) : Promise.resolve()),
+		wordsDelay: () => (holding() ? HOLD_POLL_MS : Math.max(0, lastClockMove + WORDS_FOLLOW_MS - deps.now())),
 	};
 }
