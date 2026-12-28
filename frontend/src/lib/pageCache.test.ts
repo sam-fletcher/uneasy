@@ -51,6 +51,7 @@ function snap(overrides: Partial<TableSnapshot> = {}): TableSnapshot {
 		chatInitialReadMarker: 0,
 		chatSyncedAt: null,
 		chatSyncedTo: null,
+		rollsSeen: { seen: new Set(), unseen: new Set() },
 		...overrides,
 	};
 }
