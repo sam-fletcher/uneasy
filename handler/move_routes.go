@@ -45,6 +45,7 @@ var noGameRoutes = map[string]string{
 	"PUT /api/tables/{id}/seen/tones":               "the player's own marker: seen",
 	"PUT /api/tables/{id}/seen/assets/{assetId}":    "the player's own marker: seen",
 	"PUT /api/tables/{id}/seen/retinues/{playerId}": "the player's own marker: seen",
+	"PUT /api/tables/{id}/seen/rolls/{rollId}":      "the player's own marker: seen",
 
 	"POST /api/tables/{id}/posts":            "chat, open in every phase",
 	"PATCH /api/tables/{id}/posts/{postID}":  "chat, open in every phase",

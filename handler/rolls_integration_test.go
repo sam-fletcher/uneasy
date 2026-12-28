@@ -4,8 +4,10 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -405,4 +407,51 @@ func TestGuestRoll_RefusedWhileAnotherRollIsOpen(t *testing.T) {
 
 	h.forceRoll(open.ID, makeOutcome, 2)
 	hfStartRoll(t, h, plan.ID, guest)
+}
+
+// dice_for is the roller's dice and the aid, cancelled ones included; dice_against
+// is the interference.
+func TestRollResolvedPost_CountsTheDiceThrown(t *testing.T) {
+	roll := rollDie
+	rollDie = func() int16 { return 3 } // the one interfering die cancels one of the others
+	t.Cleanup(func() { rollDie = roll })
+
+	h, actor, cast := rollCast(t, 3)
+	aider, foe := (actor+1)%3, (actor+2)%3
+	mustPost(t, h, actor, rollPath(cast.ID, "skip-vote"), nil)
+	for seat, intent := range map[int]string{aider: intentAid, foe: intentInterfere} {
+		mustPost(t, h, seat, rollPath(cast.ID, "intent"), map[string]any{"intent": intent})
+		mustPost(t, h, seat, rollPath(cast.ID, "leverage"),
+			map[string]any{"asset_id": h.seedPeer(seat, "Leveraged "+strconv.Itoa(seat))})
+	}
+	for _, seat := range []int{aider, foe, actor} {
+		if current, err := h.q.GetDiceRollByID(context.Background(), cast.ID); err != nil || current.Result == nil {
+			mustPost(t, h, seat, rollPath(cast.ID, "ready"), map[string]any{"is_ready": true})
+		}
+	}
+
+	dice, err := h.q.ListDiceByRoll(context.Background(), cast.ID)
+	require.NoError(t, err)
+	require.Len(t, dice, 4, "two base dice, one of aid, one against")
+	cancelled := 0
+	for _, d := range dice {
+		if d.IsCancelled {
+			cancelled++
+		}
+	}
+	require.Equal(t, 1, cancelled)
+
+	posts, err := h.q.ListGamePosts(context.Background(), h.tg.Game.ID)
+	require.NoError(t, err)
+	var data struct {
+		DiceFor     int `json:"dice_for"`
+		DiceAgainst int `json:"dice_against"`
+	}
+	for _, p := range posts {
+		if p.SystemCode != nil && *p.SystemCode == "roll.resolved" {
+			require.NoError(t, json.Unmarshal(p.SystemData, &data))
+		}
+	}
+	assert.Equal(t, 3, data.DiceFor, "the aid counts, and so does a cancelled die")
+	assert.Equal(t, 1, data.DiceAgainst)
 }

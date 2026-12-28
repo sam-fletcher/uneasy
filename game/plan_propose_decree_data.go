@@ -34,6 +34,14 @@ type ProposeDecreeResolutionData struct {
 	// is still drafting; the signatory cannot call the roll before the debate has
 	// been opened. The finalized text is stored in LawText.
 	DebateStarted bool `json:"debate_started,omitempty"`
+	// DebateText is the decree as the debate opened, which is as it stood at the
+	// roll: a mar's amendments rewrite LawText, and a later look at the roll
+	// shows the words from before it (DECISIONS "The roll's sheet"). Nothing
+	// rewrites it. A debate opened before this was kept has none: its words are
+	// LawText while AmendedBy is empty, and lost after that (show the plan's
+	// preparation line instead). Public, like LawText, and quoted in the log when
+	// the debate opens.
+	DebateText string `json:"debate_text,omitempty"`
 
 	// Outcome is the roll's result ("make"/"mar"), recorded when the preparer
 	// submits make-choice ("pass the decree"). Its presence means the roll is

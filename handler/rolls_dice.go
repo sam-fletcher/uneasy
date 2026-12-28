@@ -249,7 +249,7 @@ func settleRoll(ctx context.Context, deps *PlanDeps, roll *dbgen.DiceRoll) (*set
 		if resolved.AdjustedDifficulty != nil {
 			effectiveDifficulty = *resolved.AdjustedDifficulty
 		}
-		EmitRollResolved(ctx, q, deps.Manager, &resolved, result, outcome, effectiveDifficulty)
+		EmitRollResolved(ctx, q, deps.Manager, &resolved, result, outcome, effectiveDifficulty, dice)
 		// Plans whose post-roll make-choice carries no decision (Propose Decree, and
 		// any plan whose margin leaves one legal pick) record the outcome here,
 		// before the broadcasts below, so every client that refetches on

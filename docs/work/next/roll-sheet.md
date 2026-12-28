@@ -50,9 +50,11 @@ line stays.
 - `cancelled_by_die_id` on each die says which die took which. Dice are in the order they were added (`id`). The
   difficulty is `adjusted_difficulty ?? difficulty`. `DiceRollPanel`'s `duplicateDieIds` finds the repeats, and
   `dieLabel` has the words for a screen reader.
-- Live, `roll.resolved` carries the roll and its dice. On opening the table, ask for the roll that waits
-  ([roll-who-has-seen-it](roll-who-has-seen-it.md)); `GET /api/rolls/{rollId}` gives any other. A duel's final roll
-  also sends `roll.resolved`: it opens no sheet.
+- Live, `roll.resolved` carries the roll and its dice. On opening the table, ask for the roll that waits:
+  `GET /api/tables/{id}/rolls/waiting` answers in the shape of `GET /api/rolls/{rollId}`, with `roll: null` when
+  there is none, and `GET /api/rolls/{rollId}` gives any other. Closing the sheet marks the roll:
+  `PUT /api/tables/{id}/seen/rolls/{rollId}` (`handler/roll_seen.go`). A duel's final roll also sends
+  `roll.resolved`: it opens no sheet. The marks are rows of `player_roll_seen`, which the migration above fills.
 - Put the order and the timings in a plain `lib/*.ts` module that takes the dice and the difficulty and returns the
   steps, so every case is unit tested. The sheet only plays them; a tap jumps to the last. The module also says when
   the outcome is certain.
@@ -102,8 +104,9 @@ heading is "The festivity", which names nowhere to go, so its button reads "Choo
     faces count than the difficulty asks, each one past it slides the row 28px left as it lands, so it stays centred
     (`D8-02`; the design session's drawing, not yet confirmed by the owner). The make is certain by then.
   - The label and the words are the ones from before the roll. Two change on a mar: Spread Rumors' label
-    (`SpreadRumorsPanel.svelte`) and a decree's `law_text`, which the amendments rewrite, so a later look reads the
-    copy that [roll-who-has-seen-it](roll-who-has-seen-it.md) keeps. The other plans' were checked and don't.
+    (`SpreadRumorsPanel.svelte`) and a decree's `law_text`, which the amendments rewrite, so a later look reads
+    `debate_text` in the plan's `resolution_data.propose_decree`. A debate opened before that was kept has none: use
+    `law_text` while `amended_by` is empty, and the preparation line after. The other plans' were checked and don't.
 - **The sheet keeps its own copy of the roll.** `activeRoll` moves on while a player is still watching: a roll whose
   plan leaves no choice is applied in the same request (`applyAutoChoiceOnRoll`), and someone else may finish the next
   step.

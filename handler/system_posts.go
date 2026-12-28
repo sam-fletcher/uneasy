@@ -668,6 +668,12 @@ func EmitDifficultyVoteResolved(
 // difficulty, and whether that made or marred. For a plan roll this sits one
 // tier below the plan.resolved.* post — it's the dice-level detail behind the
 // plan outcome.
+//
+// The post also keeps how many dice were thrown, for the chat's line that holds
+// the result back (DECISIONS "The roll's sheet"). dice_for is every die that is
+// not interference: the roller's and the aid, the ones an opposing die cancelled
+// included. dice_against is every interference die, whether or not it cancelled
+// one.
 func EmitRollResolved(
 	ctx context.Context,
 	q *dbgen.Queries,
@@ -676,7 +682,16 @@ func EmitRollResolved(
 	result int16,
 	outcome string,
 	effectiveDifficulty int16,
+	dice []dbgen.DiceRollDice,
 ) {
+	var diceFor, diceAgainst int
+	for _, d := range dice {
+		if d.IsInterference {
+			diceAgainst++
+		} else {
+			diceFor++
+		}
+	}
 	actor := playerDisplayName(ctx, q, roll.ActorID)
 	verdict := "Mar"
 	if outcome == makeOutcome {
@@ -692,6 +707,8 @@ func EmitRollResolved(
 			"result":               result,
 			"outcome":              outcome,
 			"effective_difficulty": effectiveDifficulty,
+			"dice_for":             diceFor,
+			"dice_against":         diceAgainst,
 		})
 }
 
