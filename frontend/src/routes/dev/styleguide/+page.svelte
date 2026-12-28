@@ -727,6 +727,9 @@
 					{/each}
 				</span>
 			</Cell>
+			<Cell label="LogMark · the map pin, for a Hailing From claim">
+				<span class="log-mark-box"><LogMark family="place" /></span>
+			</Cell>
 		</div>
 		<p class="note">
 			The new clock and barbute are LogMark families too (the last two above), so the app keeps one place where marks

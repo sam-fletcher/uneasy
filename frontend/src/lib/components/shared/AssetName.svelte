@@ -12,7 +12,7 @@
       <AssetName {assets} id={assetID} />     looked up; "?" if it isn't there
       <AssetName name={p.name} setPiece />    the set piece's peers: deep gold, 18px
 
-  `setPiece` is the one place an asset takes a colour of its own: a set piece
+  `setPiece` gives an asset a colour of its own: a set piece
   (plans/shared/SetPiece.svelte) puts the two peers it stages in italic deep gold,
   at the heading size. Everywhere else an asset takes the colour around it.
 

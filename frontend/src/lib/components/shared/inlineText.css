@@ -77,9 +77,9 @@
 .asset-name {
 	font-style: italic;
 }
-/* A set piece's peers (plans/shared/SetPiece.svelte): the one place an asset takes
-   a colour of its own, deep gold at the heading size, because the game is staging
-   the moment two named pieces meet. */
+/* A set piece's peers (plans/shared/SetPiece.svelte): they take a colour of their
+   own, deep gold at the heading size, because the game is staging the moment two
+   named pieces meet. */
 .asset-name.set-piece-peer {
 	color: var(--color-text-gold);
 	font-size: var(--text-heading);

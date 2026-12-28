@@ -195,8 +195,12 @@ spacing; the most a list needs is a divider line between its rows.
 
 | job | token | for |
 |---|---|---|
-| **deep gold**: the game | `--color-accent` (as text: `--color-text-gold`) | the brand, the main button, crowns, the viewer's own score on the Prologue board, important log lines, headings' *words* and, in the steps a player follows in their browser or phone, each name to look for and its icon (`--color-text-gold`, `shared/StepList`) |
+| **deep gold**: the game | `--color-accent` (as text: `--color-text-gold`) | the brand, the main button, crowns, the viewer's own score on the Prologue board, important log lines, in a Prologue claim what came from the tile, headings' *words* and, in the steps a player follows in their browser or phone, each name to look for and its icon (`--color-text-gold`, `shared/StepList`) |
 | **bright gold**: you | `--color-you` | the border of what you've picked, your focus ring, the waiting glyph on your chip (never on Play: that is the red badge) |
+
+A Prologue claim in the chat is deep gold where it came from the tile (its name and glyph, its
+asset, the law's or rumor's icon, a title's note sheet). The claim's row and the rule down its side
+set it apart from an important log line, whose own words are gold.
 
 Keep bright gold off headings and off fills. **A selected thing gets a 2px
 `--color-you` border and no fill**, plus bright text on a chip or a tick on a
@@ -223,7 +227,8 @@ players.
   interactive.
 - **green** (`--color-success`): it worked (Make, success), or someone's online.
 - **blue** (`--color-highlight`, `--color-info`): something to gain, or
-  information.
+  information. In the Prologue, a take, always beside its word: "Takes" in the tile picker,
+  "Took" in a claim in the chat.
 
 Options a player is choosing between stay uncoloured (Aid and Interfere are
 told apart by their words and position), because colouring one would steer
