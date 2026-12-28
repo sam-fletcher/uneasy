@@ -33,6 +33,7 @@ type GetWaitingRollParams struct {
 	PlayerID int64 `db:"player_id" json:"player_id"`
 }
 
+// Sent as `waiting` on GET /rolls/active.
 // The game's newest such roll, but only if this player hasn't seen it and its
 // plan is still resolving. The newest is picked first and judged after: an older
 // unseen roll is never offered in its place (DECISIONS "The roll's sheet").

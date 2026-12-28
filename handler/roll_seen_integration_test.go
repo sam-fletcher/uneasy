@@ -22,15 +22,26 @@ import (
 	"uneasy/model"
 )
 
-// waitingRoll is the id of the roll GET /rolls/waiting offers seat idx, 0 for none.
+// waiting is `waiting` on GET /rolls/active for seat idx: nil when nothing waits.
+func (h *planLifecycle) waiting(idx int) map[string]any {
+	h.t.Helper()
+	code, body := h.get(idx, fmt.Sprintf("/api/tables/%d/rolls/active", h.tg.Game.ID))
+	require.Equalf(h.t, http.StatusOK, code, "rolls/active: %v", body)
+	require.Containsf(h.t, body, "waiting", "%v", body)
+	if body["waiting"] == nil {
+		return nil
+	}
+	return asMap(h.t, body, "waiting")
+}
+
+// waitingRoll is the id of the roll that waits for seat idx, 0 for none.
 func (h *planLifecycle) waitingRoll(idx int) int64 {
 	h.t.Helper()
-	code, body := h.get(idx, fmt.Sprintf("/api/tables/%d/rolls/waiting", h.tg.Game.ID))
-	require.Equalf(h.t, http.StatusOK, code, "rolls/waiting: %v", body)
-	if body["roll"] == nil {
+	waiting := h.waiting(idx)
+	if waiting == nil {
 		return 0
 	}
-	return asInt64(h.t, asMap(h.t, body, "roll")["id"])
+	return asInt64(h.t, asMap(h.t, waiting, "roll")["id"])
 }
 
 // unseenRolls is the unseen half of GET /seen/rolls for seat idx, seenRolls the seen one.
@@ -104,7 +115,7 @@ func TestRollSeen_AFestivityOffersOnlyTheNewestMissedRoll(t *testing.T) {
 	require.Equal(t, newest, h.waitingRoll(away), "the newest, though two were missed")
 
 	// The waiting roll comes with its dice, as GET /rolls/{id} gives it.
-	_, waiting := h.get(away, fmt.Sprintf("/api/tables/%d/rolls/waiting", h.tg.Game.ID))
+	waiting := h.waiting(away)
 	_, byID := h.get(away, fmt.Sprintf("/api/rolls/%d", newest))
 	assert.Equal(t, byID, waiting)
 	assert.NotEmpty(t, waiting["dice"])
@@ -238,7 +249,7 @@ func TestRollSeen_OnlyAPlayerAtTheTable(t *testing.T) {
 	h.tokens = append(h.tokens, failedReadSession(t, h.q, other.Players[0].AccountID))
 
 	base := fmt.Sprintf("/api/tables/%d", h.tg.Game.ID)
-	for _, path := range []string{base + "/rolls/waiting", base + "/seen/rolls"} {
+	for _, path := range []string{base + "/rolls/active", base + "/seen/rolls"} {
 		code, body := h.get(outsider, path)
 		assert.Equalf(t, http.StatusForbidden, code, "%s: %v", path, body)
 	}
@@ -336,7 +347,15 @@ func TestMigration095_MarksTheRollsAlreadyMadeAsSeen(t *testing.T) {
 	require.NoError(t, err)
 	h.forceRollRow(theirs.ID)
 
-	for _, direction := range []string{"up", "down"} {
+	category := "esteem"
+	shakeUp, err := h.q.CreateShakeUpDiceRoll(ctx, dbgen.CreateShakeUpDiceRollParams{
+		GameID: h.tg.Game.ID, ActorID: h.tg.Players[hostIdx].ID, ShakeUpCategory: &category,
+	})
+	require.NoError(t, err)
+	h.forceRollRow(shakeUp.ID)
+
+	// Down and up again, since a down that does nothing is new here.
+	for _, direction := range []string{"up", "down", "up"} {
 		sql, readErr := os.ReadFile("../db/migrations/096_rolls_seen_backfill." + direction + ".sql")
 		require.NoError(t, readErr)
 		_, err = h.pool.Exec(ctx, string(sql))
@@ -352,6 +371,11 @@ func TestMigration095_MarksTheRollsAlreadyMadeAsSeen(t *testing.T) {
 		`SELECT array_agg(player_id ORDER BY player_id) FROM player_roll_seen WHERE roll_id = $1`, theirs.ID,
 	).Scan(&seenBy))
 	assert.Equal(t, []int64{other.Players[0].ID, other.Players[1].ID}, seenBy)
+
+	var shakeUpMarks int
+	require.NoError(t, h.pool.QueryRow(ctx,
+		`SELECT count(*) FROM player_roll_seen WHERE roll_id = $1`, shakeUp.ID).Scan(&shakeUpMarks))
+	assert.Zero(t, shakeUpMarks, "the Shake-Up's rolls get their own backfill when they get a sheet")
 
 	h.forceRoll(open, "mar", 0)
 	for seat := range 3 {
