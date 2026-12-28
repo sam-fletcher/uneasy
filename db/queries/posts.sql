@@ -269,6 +269,21 @@ SELECT id FROM scene_posts
 WHERE game_id = $1 AND system_code = $2 AND plan_id = $3
 ORDER BY id ASC LIMIT 1;
 
+-- name: FindCounterPropagandaAnchor :one
+-- Where the record's line for a counter-propaganda lands while it has no "is
+-- resolving" line of its own: the line on its parent announcing it, which carries
+-- counter_plan_id. A line posted before that was stored can't be told from the
+-- parent's other lines of its code, so those land on the parent's "is resolving".
+SELECT id FROM scene_posts
+WHERE game_id = sqlc.arg(game_id) AND plan_id = sqlc.arg(parent_id)::BIGINT
+  AND (
+    (system_code = 'plan.spread_propaganda'
+      AND system_data->>'counter_plan_id' = sqlc.arg(counter_id)::BIGINT::TEXT)
+    OR system_code = 'plan.resolving'
+  )
+ORDER BY system_code = 'plan.resolving', id
+LIMIT 1;
+
 -- name: FindAnchorPostByScene :one
 SELECT id FROM scene_posts
 WHERE game_id = $1 AND system_code = $2 AND scene_id = $3

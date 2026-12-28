@@ -2,7 +2,8 @@
 
 // handler/posts_anchor_integration_test.go — the two ways GET /posts/anchor is asked by the
 // Public Record's pips (owner, 2026-12-27, DECISIONS "The Prologue's chat"): a Prologue round
-// and a Shake-Up act; and window=1, which answers with the window around the post too.
+// and a Shake-Up act; window=1, which answers with the window around the post too; and a
+// counter-propaganda's line, which can be tapped before the post it asks for exists.
 
 package handler
 
@@ -248,6 +249,83 @@ func TestPostAnchor_WithItsWindow(t *testing.T) {
 
 	code, _ = get("posts/anchor?shake_up_act=esteem&window=1")
 	assert.Equal(t, http.StatusNotFound, code, "nothing to land on is still a 404")
+}
+
+// A counter-propaganda is on the record before its "is resolving" line, which waits for the
+// parent's close. Until then the jump lands on the parent's line announcing it (owner, 2026-12-27).
+func TestPostAnchor_CounterPropagandaBeforeItsOwnLine(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := t.Context()
+	resolving := func(planID int64) (int, int64) {
+		t.Helper()
+		query := fmt.Sprintf("code=plan.resolving&plan_id=%d", planID)
+		return anchor(t, h.router, h.tokens[0], h.tg.Game.ID, query)
+	}
+	lineOf := func(planID int64, like string) (id int64) {
+		t.Helper()
+		require.NoError(t, h.pool.QueryRow(ctx,
+			`SELECT id FROM scene_posts WHERE plan_id = $1 AND body LIKE $2`, planID, like).Scan(&id))
+		return id
+	}
+	landsOn := func(planID, want int64, when string) {
+		t.Helper()
+		code, id := resolving(planID)
+		require.Equal(t, http.StatusOK, code, when)
+		assert.Equal(t, want, id, when)
+	}
+
+	plan, prepIdx := spPrepared(t, h)
+	code, _ := resolving(plan.ID)
+	require.Equal(t, http.StatusNotFound, code, "no counter-propaganda, and no line yet")
+
+	peerID := h.seedPeer(prepIdx, "peer to give")
+	roll := h.resolveAndCast(plan.ID)
+	interfererIdx := (prepIdx + 1) % 3
+	_, err := h.q.CreateDiceRollDie(ctx, dbgen.CreateDiceRollDieParams{
+		RollID: roll.ID, PlayerID: h.tg.Players[interfererIdx].ID, IsInterference: true,
+	})
+	require.NoError(t, err)
+	h.forceRoll(roll.ID, "mar", 0)
+	h.makeChoice(plan.ID, "mar", []string{spOptGivePeer, spOptCounterProp})
+	child := *loadResolutionData(mustPlan(t, h, plan.ID).ResolutionData).SpreadPropaganda.RecursivePlanID
+
+	announced := lineOf(plan.ID, "%was the top interferer%")
+	parentResolving := lineOf(plan.ID, "%is resolving.")
+	landsOn(child, announced, "the parent owes a step")
+	landsOn(plan.ID, parentResolving, "the parent's own line, as ever")
+
+	broken := readRoute{
+		"GET", fmt.Sprintf("/api/tables/%d/posts/anchor?code=plan.resolving&plan_id=%d", h.tg.Game.ID, child),
+		"", h.tokens[0],
+	}
+	query := &failingQuery{pool: h.pool, name: "FindCounterPropagandaAnchor"}
+	status, _, raw := broken.send(t, h.pool, query)
+	require.True(t, query.ran, "the read never ran, so this proves nothing: %s", raw)
+	assert.Equal(t, http.StatusInternalServerError, status, "a failed read is not \"no line\": %s", raw)
+
+	// Announced before the line carried the counter's id.
+	_, err = h.pool.Exec(ctx,
+		`UPDATE scene_posts SET system_data = system_data - 'counter_plan_id' WHERE id = $1`, announced)
+	require.NoError(t, err)
+	landsOn(child, parentResolving, "an older game")
+	_, err = h.pool.Exec(ctx,
+		`UPDATE scene_posts SET system_data = system_data || jsonb_build_object('counter_plan_id', $2::BIGINT)
+		  WHERE id = $1`, announced, child)
+	require.NoError(t, err)
+
+	code, body := h.post(prepIdx, spPath(plan.ID, "give-peer"), map[string]any{
+		"peer_asset_id": peerID, "to_player_id": h.tg.Players[interfererIdx].ID,
+	})
+	require.Equalf(t, http.StatusOK, code, "give-peer: %v", body)
+	own := lineOf(child, "%is resolving.")
+	landsOn(child, own, "the parent has closed")
+
+	// Over, and with no line of its own.
+	code, body = h.post(interfererIdx, spPath(child, "sp-decline-counter"), nil)
+	require.Equalf(t, http.StatusOK, code, "decline: %v", body)
+	_, err = h.pool.Exec(ctx, `DELETE FROM scene_posts WHERE id = $1`, own)
+	require.NoError(t, err)
+	landsOn(child, announced, "declined, with no line of its own")
 }
 
 func TestPostAnchor_PipRefusals(t *testing.T) {

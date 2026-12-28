@@ -402,7 +402,8 @@ func UpdateReadMarker(s *db.Store) http.HandlerFunc {
 //     prologue_round (1-3) or shake_up_act (esteem, knowledge, power), with no
 //     code, since which line a round opens on is the server's to know.
 //
-// Nothing to land on is a 404 in both.
+// Nothing to land on is a 404 in both. A counter-propaganda with no "is
+// resolving" line yet lands on its parent's line (spCounterAnchor).
 //
 // The answer is {post_id}. With window=1 it is also the window ?around=<post_id>
 // gives (the same fields, at the default size), so a jump makes one trip to the
@@ -488,9 +489,14 @@ func postAnchorLookup(
 			return nil, "invalid plan_id"
 		}
 		return func(ctx context.Context) (int64, error) {
-			return q.FindAnchorPostByPlan(ctx, dbgen.FindAnchorPostByPlanParams{
+			id, err := q.FindAnchorPostByPlan(ctx, dbgen.FindAnchorPostByPlanParams{
 				GameID: gameID, SystemCode: &code, PlanID: &planID,
 			})
+			// A counter-propaganda resolves before it has the line saying so.
+			if code == "plan.resolving" && errors.Is(err, pgx.ErrNoRows) {
+				return spCounterAnchor(ctx, q, gameID, planID)
+			}
+			return id, err
 		}, ""
 	case query.Get("scene_id") != "":
 		sceneID, err := strconv.ParseInt(query.Get("scene_id"), 10, 64)
