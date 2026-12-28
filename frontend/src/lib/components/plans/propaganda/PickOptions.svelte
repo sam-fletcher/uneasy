@@ -20,7 +20,7 @@
 	import EndsNote from '../shared/EndsNote.svelte';
 	import { MAR_OPTIONS } from '../shared';
 	import type { PlanContext } from '../types';
-	import type { PropagandaScene } from './shared';
+	import { spMarCaps, type PropagandaScene } from './shared';
 
 	let {
 		ctx,
@@ -122,12 +122,9 @@
 		}),
 	);
 
-	const marCap = $derived<Record<string, number>>({
-		lay_low: 1,
-		counter_prop: coOptBlocker == null ? 1 : 0,
-		give_peer: scene.preparerPeers.length,
-		break_self: scene.breakSelfCap,
-	});
+	const marCap = $derived(
+		spMarCaps({ peers: scene.preparerPeers.length, breaks: scene.breakSelfCap, coOpt: coOptBlocker == null }),
+	);
 	const marCapacity = $derived(Object.values(marCap).reduce((a, b) => a + b, 0));
 	// "Choose options equal to (difficulty − result)" — but if fewer picks have a
 	// valid target than that, the preparer takes every one they can. Requiring the
