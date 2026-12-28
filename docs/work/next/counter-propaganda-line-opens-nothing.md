@@ -19,3 +19,7 @@ that the counter's block opens in the chat after the parent's (`spPostCounterRes
 interferer and may now spread propaganda"), leave the counter's line unpressable until it has a post, or say why
 nothing opened. A tap that finds nothing says nothing anywhere else too (`RecordJump`, `lib/recordJump.svelte.ts`).
 Other lines that find nothing need a table from before the post they ask for existed.
+
+**Recommended at review of the change that added the "…", not yet ruled on:** land on the parent plan's line ("was
+the top interferer and may now spread propaganda"), found by the server's anchor lookup. No new words, and no line
+that does nothing.
