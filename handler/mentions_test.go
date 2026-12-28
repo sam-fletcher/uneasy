@@ -10,7 +10,17 @@ import (
 func TestParseMentionTokens(t *testing.T) {
 	got, ok := parseMentionTokens("hi <@p:12> and <@a:7>, again <@p:12>; not <@p:x>, <@q:3>, <@p:>, <@ p:4>")
 	require.True(t, ok)
-	assert.Equal(t, []mentionToken{{'p', 12}, {'a', 7}}, got, "distinct, in order; malformed shapes are plain text")
+	assert.Equal(t, []mentionToken{{'p', 12, true}, {'a', 7, true}}, got,
+		"distinct, in order; malformed shapes are plain text")
+
+	got, ok = parseMentionTokens("#<@a:7> <@a:8> ##<@a:9> #<@p:3> # <@a:4>, then <@a:7> and #<@a:8>")
+	require.True(t, ok)
+	assert.Equal(
+		t,
+		[]mentionToken{{'a', 7, true}, {'a', 8, true}, {'a', 9, false}, {'p', 3, true}, {'a', 4, true}},
+		got,
+		"a # right before a peer token only names; the same asset pinged anywhere pings",
+	)
 
 	_, ok = parseMentionTokens("<@p:99999999999999999999>")
 	assert.False(t, ok, "an id that overflows names nothing, so the caller refuses it")

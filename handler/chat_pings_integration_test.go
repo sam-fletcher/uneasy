@@ -74,6 +74,9 @@ func (h *postsHarness) pid(i int) int64 { return h.tg.Players[i].ID }
 func tokP(id int64) string { return fmt.Sprintf("<@p:%d>", id) }
 func tokA(id int64) string { return fmt.Sprintf("<@a:%d>", id) }
 
+// tokN is an asset named with `#`.
+func tokN(id int64) string { return "#" + tokA(id) }
+
 func (h *postsHarness) say(idx int, body map[string]any) (int, map[string]any) {
 	return h.do("POST", idx, h.tablePath("/posts"), body)
 }
@@ -118,6 +121,12 @@ func TestChatMentions_CreateResolvesTokens(t *testing.T) {
 		{"each recipient once, however they are reached",
 			tokP(p1) + tokA(ps.claimed.ID) + tokP(p1) + " " + tokP(p2), []int64{p1, p2}},
 		{"text that only looks like a token is text", "<@p:abc> <@x:1>", []int64{}},
+		{"an asset named with # pings nobody, though its peer is in the scene",
+			"ahem " + tokN(ps.claimed.ID), []int64{}},
+		{"named and pinged in one message still pings once",
+			tokN(ps.claimed.ID) + " " + tokA(ps.claimed.ID) + tokN(ps.claimed.ID), []int64{p1}},
+		{"pinged and then named still pings", tokA(ps.claimed.ID) + " " + tokN(ps.claimed.ID), []int64{p1}},
+		{"a # before a player token changes nothing", "#" + tokP(p1), []int64{p1}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -149,6 +158,7 @@ func TestChatMentions_UnknownIdsAreRefused(t *testing.T) {
 		"an asset at another table":              tokA(otherAsset.ID),
 		"an id too large to be one":              "<@p:99999999999999999999>",
 		"one good token does not save a bad one": tokP(ps.pid(1)) + " " + tokP(987654321),
+		"an asset at another table, only named":  tokN(otherAsset.ID),
 	} {
 		t.Run(name, func(t *testing.T) {
 			code, out := ps.say(0, map[string]any{"body": body})
@@ -168,6 +178,13 @@ func TestChatMentions_UnknownIdsAreRefused(t *testing.T) {
 	code, out := ps.say(0, map[string]any{"body": many.String()})
 	assert.Equal(t, http.StatusBadRequest, code)
 	assert.Equal(t, errTooManyMentions, out["error"])
+
+	many.Reset()
+	for i := 0; i <= maxMentionTokens; i++ {
+		many.WriteString(tokN(int64(1000 + i)))
+	}
+	_, out = ps.say(0, map[string]any{"body": many.String()})
+	assert.Equal(t, errTooManyMentions, out["error"], "named assets count towards the limit")
 }
 
 // The peer a ping reaches is exactly who validateSpeakingAs lets speak for it.

@@ -588,3 +588,33 @@ func TestSceneReminders_AStoredSceneStartPingSendsNothing(t *testing.T) {
 	assert.Empty(t, sent.all())
 	assert.True(t, ps.announced(t, post, ps.pid(1)))
 }
+
+// Naming an asset with `#`, on a send or an edit, pings nobody and calls nobody back, though the
+// asset is a peer in the scene (decisions "Naming an asset in chat").
+func TestSceneWaits_NamingAnAssetCallsNobody(t *testing.T) {
+	ps := newPingScene(t, 3)
+	p0, p1 := ps.pid(0), ps.pid(1)
+	require.Equal(t, http.StatusOK, ps.answer(t, 2, "sit_out", true))
+	ps.speak(t, 1, ps.claimed, "Aye.")
+	require.Equal(t, []int64{p0}, ps.waiting(t))
+
+	post := ps.talk(t, 0, "about "+tokN(ps.claimed.ID))
+	assert.Equal(t, []int64{p0}, ps.waiting(t), "sending a named peer calls nobody back")
+	assert.Empty(t, ps.mentionRows(post))
+
+	edit := func(body string) []int64 {
+		code, out := ps.edit(0, post, map[string]any{"body": body})
+		require.Equal(t, http.StatusOK, code, "%v", out)
+		return mentionedOf(t, out)
+	}
+	assert.Empty(t, edit("about "+tokN(ps.unclaimed.ID)+" and "+tokN(ps.claimed.ID)), "adding or changing a #")
+	assert.Equal(t, []int64{p0}, ps.waiting(t))
+	assert.Empty(t, edit("about nothing"), "taking a # away")
+	assert.Equal(t, []int64{p0}, ps.waiting(t))
+
+	// The same asset with @ does ping, and turning it back into # withdraws the unsent ping.
+	assert.Equal(t, []int64{p1}, edit("about "+tokA(ps.claimed.ID)))
+	require.Len(t, ps.mentionRows(post), 1)
+	assert.Empty(t, edit("about "+tokN(ps.claimed.ID)))
+	assert.Empty(t, ps.mentionRows(post))
+}
