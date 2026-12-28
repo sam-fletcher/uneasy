@@ -1,6 +1,6 @@
 //go:build integration
 
-// handler/roll_seen_integration_test.go — who has seen which roll (migration 094):
+// handler/roll_seen_integration_test.go — who has seen which roll (migrations 094 and 095):
 // the roll that waits for a player, the rolls they haven't seen, and marking one
 // seen.
 
@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 	"time"
 
@@ -302,4 +303,58 @@ func TestRollSeen_TwoMarksAtOnce(t *testing.T) {
 		assert.Equal(t, http.StatusNoContent, <-done)
 	}
 	assert.Empty(t, h.unseenRolls(hostIdx))
+}
+
+// Migration 095 marks every roll already rolled as seen by everyone at its table,
+// so the deploy that ships the sheet opens none and holds no result back. A roll
+// still open then is shown when it lands.
+func TestMigration095_MarksTheRollsAlreadyMadeAsSeen(t *testing.T) {
+	h := newPlanLifecycle(t, 3)
+	ctx := context.Background()
+	plan, hostIdx := hfPrepareToSocializing(t, h)
+	g1, g2 := (hostIdx+1)%3, (hostIdx+2)%3
+	hfGuestRoll(t, h, plan.ID, g1, "mar", "accept_duels", nil)
+	old := h.unseenRolls(hostIdx)
+	require.Len(t, old, 1)
+	require.Equal(t, http.StatusNoContent, h.markRoll(g1, old[0]), "one seat saw it before the deploy")
+	open := hfStartRoll(t, h, plan.ID, g2)
+
+	// A second table's roll is its own players' to have seen.
+	other := newTestGame(t, h.q, 2)
+	elsewhere, err := h.q.CreatePlan(ctx, dbgen.CreatePlanParams{
+		GameID: other.Game.ID, PreparerID: other.Players[0].ID,
+		PlanType: model.PlanMakeIntroductions, Category: model.CategoryEsteem,
+	})
+	require.NoError(t, err)
+	theirs, err := h.q.CreateDiceRoll(ctx, dbgen.CreateDiceRollParams{
+		GameID:     other.Game.ID,
+		PlanID:     &elsewhere.ID,
+		ActorID:    elsewhere.PreparerID,
+		Difficulty: 1,
+		Stage:      stageLeverage,
+	})
+	require.NoError(t, err)
+	h.forceRollRow(theirs.ID)
+
+	for _, direction := range []string{"up", "down"} {
+		sql, readErr := os.ReadFile("../db/migrations/096_rolls_seen_backfill." + direction + ".sql")
+		require.NoError(t, readErr)
+		_, err = h.pool.Exec(ctx, string(sql))
+		require.NoError(t, err, direction)
+	}
+
+	for seat := range 3 {
+		assert.Zerof(t, h.waitingRoll(seat), "seat %d", seat)
+		assert.Emptyf(t, h.unseenRolls(seat), "seat %d", seat)
+	}
+	var seenBy []int64
+	require.NoError(t, h.pool.QueryRow(ctx,
+		`SELECT array_agg(player_id ORDER BY player_id) FROM player_roll_seen WHERE roll_id = $1`, theirs.ID,
+	).Scan(&seenBy))
+	assert.Equal(t, []int64{other.Players[0].ID, other.Players[1].ID}, seenBy)
+
+	h.forceRoll(open, "mar", 0)
+	for seat := range 3 {
+		assert.Equalf(t, []int64{open}, h.unseenRolls(seat), "seat %d: rolled after the deploy", seat)
+	}
 }
