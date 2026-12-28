@@ -95,8 +95,11 @@
 		composeAffix,
 		mentionsPlayer,
 		pickList,
+		recentlyNamed,
 		savedEdit,
 		saysFrame,
+		shiftPicks,
+		trimmedWords,
 		type PickedMention,
 		type Voice,
 	} from '#lib/chatMentions.js';
@@ -1182,7 +1185,7 @@
 	});
 
 	// ── Compose box ───────────────────────────────────────────────────────────
-	// The field itself (the box that grows, the grey frame, the @ list) is
+	// The field itself (the box that grows, the grey frame, the list) is
 	// chat/ComposerField, shared with the edit field; this holds what is sent.
 	let composer = $state<ReturnType<typeof ComposerField> | null>(null);
 	// Saved on this device beside the words (`newBody`, above): the names picked in them, without
@@ -1192,9 +1195,16 @@
 		pickList,
 		[],
 	);
-	// The names picked from the @ list that are still in the box.
+	// The names picked from the list that are still in the box.
 	const picks = $derived(savedPicks.value);
 	const setPicks = (next: PickedMention[]) => (savedPicks.value = next);
+	// What the "#" list shows first under the scene: the assets named lately.
+	const recentNamed = $derived(recentlyNamed([...posts, ...feed.ownPosts]));
+	/** The box's words as they would be sent, each picked name as its token. */
+	const wireWords = () => {
+		const typed = trimmedWords(newBody.value, picks);
+		return applyPickedMentions(typed.words, typed.picks);
+	};
 	// What the app adds around the words, in grey (null as yourself).
 	const affix = $derived(
 		composeAffix(
@@ -1228,16 +1238,16 @@
 	// then the box is empty and ready for the next. In that order: the queue has the words before the
 	// box lets them go.
 	function send() {
-		const body = newBody.value.trim();
+		const { words: body, picks: sentPicks } = trimmedWords(newBody.value, picks);
 		if (!body) return;
 		error = '';
-		// What is sent is what is in the box, with each name picked from the @ list
+		// What is sent is what is in the box, with each name picked from the list
 		// that is still there, word for word, turned into its id token. A name the
 		// player has edited since stays plain text and pings nobody.
 		let wire: string;
 		try {
 			// An engine without regex lookbehind throws here: the text stays.
-			wire = applyPickedMentions(body, picks);
+			wire = applyPickedMentions(body, sentPicks);
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not send.';
 			return;
@@ -1254,7 +1264,7 @@
 			maybeSaved: newBody.sendMaybeSaved,
 			words: body,
 			wire,
-			picks,
+			picks: sentPicks,
 			speakingAsAssetID,
 			// The client always sends a voice with a peer post; the server accepts a
 			// peer post without one only so the deploy can't break peer speech.
@@ -1317,7 +1327,7 @@
 		if (!message) return;
 		if (newBody.value.trim()) {
 			newBody.value = `${message.words}\n${newBody.value}`;
-			setPicks([...message.picks, ...picks]);
+			setPicks([...message.picks, ...shiftPicks(picks, message.words.length + 1)]);
 		} else if (speakAsSent(message)) {
 			newBody.restoreSent(message.words, message.id, message.maybeSaved);
 			setPicks(message.picks);
@@ -1371,7 +1381,7 @@
 		if (id != null) outbox.take(id);
 	}
 
-	// Keys the @ list did not take. Enter sends; ↑ in an empty box starts an edit of
+	// Keys the list did not take. Enter sends; ↑ in an empty box starts an edit of
 	// your latest message (owner, 2026-12-05: how a keyboard starts one), unless that
 	// one is deleted.
 	function onComposeKey(e: KeyboardEvent) {
@@ -1404,7 +1414,7 @@
 	// until the next row begins, and always your latest one; no persona change;
 	// "(edited)" afterwards. It happens ON the message,
 	// with Cancel and Save, not in the message box below (Discord's way was rejected).
-	// The field is the message box's own (ComposerField), so the @ list and the grey
+	// The field is the message box's own (ComposerField), so the list and the grey
 	// frame of a peer's Says / Does work in it the same way; a peer's voice may
 	// change, who spoke may not, so no persona is shown as a choice.
 	//
@@ -1492,7 +1502,7 @@
 	async function saveEdit() {
 		const ed = editing;
 		if (!ed || ed.saving) return;
-		const body = ed.body.trim();
+		const { words: body, picks: names } = trimmedWords(ed.body, ed.picks);
 		if (!body) return;
 		// Nothing changed: leave as a Cancel would. Saving it would stamp "(edited)" on
 		// words that are the same.
@@ -1506,7 +1516,7 @@
 		const key = editKey(ed.postID);
 		try {
 			// The names go back to tokens exactly as a send does it.
-			const wire = applyPickedMentions(body, ed.picks);
+			const wire = applyPickedMentions(body, names);
 			const { post } = await editPlayerPost(gameID, ed.postID, wire, {
 				voice: ed.hasVoice ? ed.voice : null,
 			});
@@ -1580,7 +1590,7 @@
 			// A Send whose answer was lost left its key on the words in the box. If it
 			// made this message, that key would now answer with the empty line. Any
 			// other words keep theirs: without it, a send that landed would post twice.
-			if (applyPickedMentions(newBody.value.trim(), picks) === post.body) newBody.forgetSendKey();
+			if (wireWords() === post.body) newBody.forgetSendKey();
 			if (sheetPostID === post.id) closeSheet();
 		} catch (e) {
 			if (sheetPostID === post.id) deleteError = e instanceof Error ? e.message : 'Could not delete.';
@@ -2092,7 +2102,7 @@
 				{@const row = mine ? rows.get(mine.id) : undefined}
 				{@const continues = item.continuesSpeaker && !editingThis && !(mine && afterRow.has(mine.id))}
 				{@const grouped = continues && voice !== 'does'}
-				<!-- The edit field's @ list is the scene the post was written in, if that
+				<!-- The edit field's list is the scene the post was written in, if that
 				     scene is the one running; the live scene's peers are not its candidates. -->
 				{@const sceneOfPost = activeScene != null && activeScene.id === post.scene_id ? activeScene : null}
 				<!-- A character always wears its OWNING retinue's colour, no
@@ -2167,6 +2177,7 @@
 							<div class="edit-field">
 								<ComposerField
 									bind:this={editField}
+									recentIDs={recentNamed}
 									bind:value={ed.body}
 									bind:picks={ed.picks}
 									affix={editAffix}
@@ -2470,6 +2481,7 @@
 		<div class="compose-row">
 			<ComposerField
 				bind:this={composer}
+				recentIDs={recentNamed}
 				bind:value={() => newBody.value, setWords}
 				bind:picks={() => picks, setPicks}
 				{affix}

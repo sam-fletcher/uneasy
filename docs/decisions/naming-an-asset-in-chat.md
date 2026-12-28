@@ -1,6 +1,6 @@
 # Naming an asset in chat
 
-Ruled by the owner on 2026-12-27, in two passes (yes to all five questions, then to all four), on [the board's canvas](https://claude.ai/artifact/7B5d6UWaNDhRQuXxMc5jmv): page `p1` the symbol and the list, `p2` how a name reads. **Not built yet:** `docs/work/next/name-any-asset-in-chat.md`.
+Ruled by the owner on 2026-12-27, in two passes (yes to all five questions, then to all four), on [the board's canvas](https://claude.ai/artifact/7B5d6UWaNDhRQuXxMc5jmv): page `p1` the symbol and the list, `p2` how a name reads. Built in `lib/chatMentions.ts` and `handler/mentions.go`.
 
 The owner asked for it after playing scenes: "it would be valuable to be able to reference assets beyond the peers in the scene. I think a separate symbol might be warranted for them (not @)." Until then only a peer in the scene, or a player, could be named ([Chat and the action log](chat-and-the-action-log.md), "Pings").
 
@@ -29,6 +29,7 @@ The owner asked for it after playing scenes: "it would be valuable to be able to
 - An asset is listed once, in the first group it fits. "Lately" is the last three assets named with `#` in the messages the page has loaded, newest first. Within a player's group the main character comes first, then oldest first, as the boards drew it; the other players follow the order of the player row. Once you type, the same order holds with no headings, destroyed assets last.
 - A row is the owner's shape, the type's icon and the name in italics, the order of a card's title line. The `@` tab's rows stay as built.
 - Before any asset exists (the lobby) there are no tabs, and the `@` list is as it was.
+- A main character nobody has named yet isn't listed: there is nothing to write. Everyone has one from the moment they join, so this is what "before any asset exists" means in play, and why the lobby has no tabs. This is our reading from building it, not the owner's.
 - When the open tab has no match for what you typed but the other one does, the tabs stay, with a line such as "No peer here by that name" under them. Enter then does nothing, so a name you meant to pick isn't sent by accident. When neither has a match, the list closes.
 - The punctuation that removes the space is the kind that closes: a full stop, comma, colon, semicolon, question or exclamation mark, ellipsis, closing bracket or closing quote, and an apostrophe. An opening bracket or quote, a dash, `#` and `@` keep it. (The owner said yes to "punctuation or an apostrophe".)
 - A `#` typed by hand right before a picked @name doesn't stop the ping.
