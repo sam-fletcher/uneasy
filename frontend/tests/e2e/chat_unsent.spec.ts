@@ -340,6 +340,46 @@ test('the sheet of a failed message: what it offers, and Delete asks when it may
 	}
 });
 
+test('a failed message put back above other words keeps the assets named in both', async ({ browser }) => {
+	const { gameID, ctx, page, chat, feed, box, onServer, close } = await table(browser, (p) => p.clock.install());
+	try {
+		const ids: number[] = [];
+		for (const name of ['The Mill', 'The Mill at Ravensmoor']) {
+			const made = await ctx.request.post(`/api/dev/tables/${gameID}/assets`, {
+				data: { asset_type: 'holding', name, marginalia: ['A note.'] },
+			});
+			ids.push((await made.json()).asset.id);
+		}
+		const menu = chat.locator('.mention-menu');
+		const name = async (typed: string, asset: string) => {
+			await box.pressSequentially(typed);
+			await menu.getByRole('option', { name: asset }).first().click();
+		};
+		await name('#ravens', 'The Mill at Ravensmoor');
+		await flip(page, { __dead: true });
+		await box.press('Enter');
+		await giveUp(page);
+		await expect(chat.locator('.unsent-row')).toContainText(MAYBE);
+
+		await name('#mill', 'The Mill');
+		await unsent(feed).locator('.msg-body').click();
+		const sheet = page.getByRole('dialog');
+		await sheet.getByRole('button', { name: 'Put back in the message box' }).click();
+		await sheet.getByRole('button', { name: 'Put back', exact: true }).click();
+		await expect(box).toHaveValue('#The Mill at Ravensmoor\n#The Mill ');
+
+		// Both picks moved with their words: "The Mill" is still settled, so Enter sends.
+		await flip(page, { __dead: false });
+		await box.press('ControlOrMeta+End');
+		await box.press('End');
+		await expect(menu).toHaveCount(0);
+		await box.press('Enter');
+		await expect.poll(onServer).toEqual([`#<@a:${ids[1]}>\n#<@a:${ids[0]}>`]);
+	} finally {
+		await close();
+	}
+});
+
 /** A message the server saved and nobody told the page, then put back in the box: the box holds the
  *  words with the id they went under. */
 async function putBackSaved(at: Awaited<ReturnType<typeof table>>, text: string, beforePutBack?: () => Promise<void>) {
