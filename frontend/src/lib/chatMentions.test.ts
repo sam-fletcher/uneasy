@@ -463,7 +463,15 @@ describe('the layer over the box', () => {
 	});
 
 	it('opens for a bare symbol even with nobody to name', () => {
-		expect(layer('@', { speakingAsAssetID: 20 })?.empty).toBe('Nobody here to name');
+		expect(layer('@', { speakingAsAssetID: 20 })?.empty).toBe('Nobody here to ping');
+	});
+
+	it('leaves out a main character nobody has named, so the lobby has no tabs', () => {
+		const unnamed = [1, 2].map((id) => peer(40 + id, id, '[Main Character]', { is_main_character: true }));
+		expect(layer('@', { assets: unnamed })?.tabs).toBeNull();
+		expect(layer('#', { assets: unnamed })).toBeNull();
+		const oneMade = layer('#', { assets: [...unnamed, ...assets] })!;
+		expect(oneMade.options.map((o) => o.name)).toEqual(['Lord Bram', 'The Mill']);
 	});
 
 	it('before any asset exists has no tabs, and "#" opens nothing', () => {

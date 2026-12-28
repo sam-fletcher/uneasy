@@ -20,6 +20,7 @@
 
 import type { Asset, AssetType, ChatPost, Player, Scene, ScenePeerView } from '#lib/api/index.js';
 import { sceneSpeakerOf } from '#lib/controlledPeers.js';
+import { MAIN_CHARACTER_PLACEHOLDER } from '#lib/prologue/closing.js';
 import { TEXT_LIMITS } from '#lib/textLimits.js';
 
 // ── Tokens: parse ────────────────────────────────────────────────────────────
@@ -177,6 +178,10 @@ const LATELY = 3;
  * then yours, then each other player's in the player row's order. An asset is
  * listed once, in the first group it fits. Within a player's group the main
  * character comes first, then oldest first (the order `assets` arrives in).
+ *
+ * A main character nobody has named yet is left out: there is nothing to write.
+ * (The design session's reading, not the owner's: DECISIONS "Naming an asset in
+ * chat".)
  */
 export function assetGroups(args: {
 	assets: Asset[];
@@ -186,7 +191,8 @@ export function assetGroups(args: {
 	/** `recentlyNamed`: newest first, every asset named, destroyed ones too. */
 	recentIDs: number[];
 }): MentionGroup[] {
-	const { assets, players, currentPlayerID, scene, recentIDs } = args;
+	const { players, currentPlayerID, scene, recentIDs } = args;
+	const assets = args.assets.filter((a) => a.name !== MAIN_CHARACTER_PLACEHOLDER);
 	const listed = new Set<number>();
 	const groups: MentionGroup[] = [];
 	const add = (heading: string, picked: Asset[]) => {
@@ -322,16 +328,17 @@ export function mentionLayer(args: {
 	scenePeers: ScenePeerView[];
 	recentIDs: number[];
 }): MentionLayer | null {
-	const { trigger, speakingAsAssetID, assets } = args;
+	const { trigger, speakingAsAssetID } = args;
 	const { query } = trigger;
 	const tab: MentionTab = trigger.symbol === '#' ? 'name' : 'ping';
-	const hasAssets = assets.length > 0;
-	// Before any asset exists "#" is just a "#".
+	const all = assetGroups(args);
+	const hasAssets = all.length > 0;
+	// With nothing to name yet, as in the lobby, "#" is just a "#".
 	if (tab === 'name' && !hasAssets) return null;
 
 	const ping = mentionList(args);
 	const pingShown = filterMentionOptions(ping.options, query);
-	const named = hasAssets ? shownAssetGroups(assetGroups(args), query) : [];
+	const named = shownAssetGroups(all, query);
 	const namedShown = named.flatMap((g) => g.options);
 	if (query !== '' && pingShown.length === 0 && namedShown.length === 0) return null;
 
@@ -341,7 +348,7 @@ export function mentionLayer(args: {
 	let empty: string | null = null;
 	if (options.length === 0) {
 		if (tab === 'name') empty = query === '' ? 'Nothing here to name' : 'No asset by that name';
-		else if (query === '') empty = 'Nobody here to name';
+		else if (query === '') empty = 'Nobody here to ping';
 		else empty = who === 'peer' ? 'No peer here by that name' : 'No player by that name';
 	}
 	return {

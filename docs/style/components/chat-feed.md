@@ -93,7 +93,8 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   player" as yourself) with an @, "Name an asset" with a #, each 44px; the open one is bright gold
   with a 2px line under it, and the rows scroll below. A tap swaps the symbol in the box and keeps
   the letters and the keyboard. The tabs stand in the old list's heading's place, which stays only
-  before any asset exists. Asset rows are 44px: the owner's shape, the type's icon, the name in
+  while there is nothing to name (the lobby: a main character nobody has named isn't listed). Asset
+  rows are 44px: the owner's shape, the type's icon, the name in
   italics (a long one wraps), under grey headings that are never options; a destroyed one shows
   only once something is typed, faint, marked "destroyed", and can be picked. A tab with no match
   says so in a faint line while the other has one, and Enter then does nothing. The layer is held
