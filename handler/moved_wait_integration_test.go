@@ -227,7 +227,11 @@ func TestMovedWait_MutesAndRestartsKeepTheWait(t *testing.T) {
 			muteSeat(mg.t, mg.q, mg.pid(0), mg.now.Add(10*time.Minute))
 		},
 		"restart reminders": func(mg *movesGame) {
-			for _, hours := range []int{-240, -239, -230, -190, -150, -60} {
+			// The fourth and fifth reminders fall due on a date, at the time of day of the
+			// tick that sent the one before (no move or visit to date a usual hour), so up to
+			// 4 and 8 whole days after the wait began: -144h and -47h are past both from any
+			// start.
+			for _, hours := range []int{-240, -239, -230, -190, -144, -47} {
 				mg.tick(time.Duration(hours) * time.Hour)
 			}
 			require.EqualValues(mg.t, reminderSteps, mg.g.row().Step)
