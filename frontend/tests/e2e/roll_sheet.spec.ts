@@ -518,10 +518,12 @@ test('beside the sheet, the chat holds what a roll caused until the dice are dow
 	const feed = (p: Page) => p.locator('[data-pane="chat"] .feed');
 	const rolled = (p: Page) => feed(p).locator('[data-code="roll.resolved"]');
 	const caused = (p: Page) => feed(p).getByText(/demand\s+against\s+.*\s+was\s+marred/);
-	// Alice reads at the foot.
-	await expect(feed(pages.alice)).toContainText('Gossip 30');
-	await feed(pages.alice).evaluate((el) => (el.scrollTop = el.scrollHeight));
-	await expectLanded(feed(pages.alice), feed(pages.alice).getByText('Gossip 30'));
+	// Alice and Carol read at the foot.
+	for (const p of [pages.alice, pages.carol]) {
+		await expect(feed(p)).toContainText('Gossip 30');
+		await feed(p).evaluate((el) => (el.scrollTop = el.scrollHeight));
+		await expectLanded(feed(p), feed(p).getByText('Gossip 30'));
+	}
 
 	await md.rollDemand(f, 'mar');
 	const { alice, bob, carol } = pages;
@@ -545,9 +547,16 @@ test('beside the sheet, the chat holds what a roll caused until the dice are dow
 	await bob.waitForTimeout(400); // past the guard of a sheet that rose by itself
 	await skip(bob).click();
 	await expect(caused(bob)).toBeVisible({ timeout: 1000 });
+	// Carol says something below the held lines and reads back up before closing: what the hold kept
+	// is below her now, and she hasn't read it, whatever she read under it.
 	await expect(sheet(carol)).toBeVisible();
+	await f.api.carol.post(`/api/tables/${f.gameID}/posts`, { data: { body: 'Nor did I' } });
+	await expectLanded(feed(carol), feed(carol).getByText('Nor did I'));
+	await feed(carol).evaluate((el) => (el.scrollTop -= 400));
+	await expect(caused(carol)).toHaveCount(0, { timeout: 0 });
 	await sheet(carol).getByRole('button', { name: 'Close' }).click();
-	await expect(caused(carol)).toBeVisible({ timeout: 1000 });
+	await expect(caused(carol)).toHaveCount(1, { timeout: 1000 });
+	await expect(carol.getByRole('button', { name: /new below/ })).toBeVisible();
 	// On a phone's Chat tab nobody is watching the dice, so nothing is held.
 	await expect(caused(phone)).toBeVisible({ timeout: 1000 });
 
