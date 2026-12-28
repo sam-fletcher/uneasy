@@ -1468,12 +1468,49 @@ test('a pick keeps its place when words are typed before it, so Enter still send
 	await box.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 0));
 	await box.pressSequentially('Ask at ');
 	await expect(box).toHaveValue('Ask at #The Mill ');
-	// The caret back to the end, and a key for the field to notice.
-	await box.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length));
-	await box.press('Shift');
+	await caretTo(box);
 	await expect(menu).toHaveCount(0);
 	await box.press('Enter');
 	await expect(box).toHaveValue('');
+	await ctx.close();
+});
+
+/** The caret to `at` in the box, or to the end, and a key for the field to notice. */
+async function caretTo(box: import('@playwright/test').Locator, at?: number) {
+	await box.evaluate((el: HTMLTextAreaElement, to) => {
+		el.setSelectionRange(to ?? el.value.length, to ?? el.value.length);
+	}, at);
+	await box.press('Shift');
+}
+
+test('the @ button puts its @ before a picked name, which stays settled', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, chat, box, menu, pick } = await namingPage(browser, tableId, ['The Mill', 'The Mill at Ravensmoor']);
+	await box.pressSequentially('go ');
+	await pick('#mill', 'The Mill');
+	await caretTo(box, 0);
+	await chat.getByRole('button', { name: 'Ping someone or name an asset' }).click();
+	await expect(box).toHaveValue('@go #The Mill ');
+	await caretTo(box);
+	await expect(menu).toHaveCount(0);
+	await box.press('Enter');
+	await expect(box).toHaveValue('');
+	await ctx.close();
+});
+
+test('a second name picked before the first leaves the first one settled', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, box, menu, ids, pick } = await namingPage(browser, tableId, ['The Mill', 'The Mill at Ravensmoor']);
+	await box.pressSequentially('go ');
+	await pick('#mill', 'The Mill');
+	await caretTo(box, 0);
+	await pick('#ravens', 'The Mill at Ravensmoor');
+	await expect(box).toHaveValue('#The Mill at Ravensmoor go #The Mill ');
+	await caretTo(box);
+	await expect(menu).toHaveCount(0);
+	await box.press('Enter');
+	await expect(box).toHaveValue('');
+	expect((await savedPost(ctx.request, tableId, ' go ')).body).toBe(`#<@a:${ids[1]}> go #<@a:${ids[0]}>`);
 	await ctx.close();
 });
 
