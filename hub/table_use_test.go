@@ -114,22 +114,36 @@ func TestTableUsedKeepsTheNewestAcrossClients(t *testing.T) {
 	})
 }
 
-func TestTableUsedOlderThanAnHourIsDropped(t *testing.T) {
+// A use is kept past the hour it counts for, so that a check still finds one
+// reported late, and then dropped.
+func TestTableUsedIsDroppedAfterItIsKept(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := NewManager()
-		report(usePage(m, 1), 0)
-		time.Sleep(30 * time.Minute)
+		report(usePage(m, 1), 3599)
+		time.Sleep(usedKept - UsedMemory)
 		report(usePage(m, 2), 0)
-		time.Sleep(31 * time.Minute)
+		if _, ok := m.Uses()[1]; !ok {
+			t.Fatal("a use reported late was dropped before a check could see it")
+		}
+		time.Sleep(2 * time.Second)
 		report(usePage(m, 3), 0)
-
 		if _, ok := m.lastUsed[1]; ok {
-			t.Fatal("an entry 61 minutes old was kept")
+			t.Fatal("an entry past usedKept was kept")
 		}
 		if len(m.lastUsed) != 2 {
-			t.Fatalf("kept %d entries, want the two under an hour old", len(m.lastUsed))
+			t.Fatalf("kept %d entries, want two", len(m.lastUsed))
 		}
 	})
+}
+
+// Uses hands out a copy, so that a caller can't write into the memory.
+func TestTableUsesAreTheCallersOwn(t *testing.T) {
+	m := NewManager()
+	report(usePage(m, 1), 0)
+	delete(m.Uses(), 1)
+	if m.LastUsed(1).IsZero() {
+		t.Fatal("deleting from Uses() forgot the use")
+	}
 }
 
 // It outlives the socket that reported it: the hub dies with its last client,

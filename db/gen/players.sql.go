@@ -16,7 +16,7 @@ const createPlayer = `-- name: CreatePlayer :one
 
 INSERT INTO players (game_id, display_name, account_id, is_facilitator)
 VALUES ($1, $2, $3, $4)
-RETURNING id, game_id, display_name, joined_at, is_facilitator, token_color, seat_order, account_id, shake_up_tokens, last_read_post_id, last_active_at, muted_until
+RETURNING id, game_id, display_name, joined_at, is_facilitator, token_color, seat_order, account_id, shake_up_tokens, last_read_post_id, last_active_at, muted_until, ping_pushed_at
 `
 
 type CreatePlayerParams struct {
@@ -48,12 +48,13 @@ func (q *Queries) CreatePlayer(ctx context.Context, arg CreatePlayerParams) (Pla
 		&i.LastReadPostID,
 		&i.LastActiveAt,
 		&i.MutedUntil,
+		&i.PingPushedAt,
 	)
 	return i, err
 }
 
 const getFirstFocusPlayer = `-- name: GetFirstFocusPlayer :one
-SELECT id, game_id, display_name, joined_at, is_facilitator, token_color, seat_order, account_id, shake_up_tokens, last_read_post_id, last_active_at, muted_until FROM players
+SELECT id, game_id, display_name, joined_at, is_facilitator, token_color, seat_order, account_id, shake_up_tokens, last_read_post_id, last_active_at, muted_until, ping_pushed_at FROM players
 WHERE game_id = $1
 ORDER BY joined_at ASC
 LIMIT 1
@@ -76,12 +77,13 @@ func (q *Queries) GetFirstFocusPlayer(ctx context.Context, gameID int64) (Player
 		&i.LastReadPostID,
 		&i.LastActiveAt,
 		&i.MutedUntil,
+		&i.PingPushedAt,
 	)
 	return i, err
 }
 
 const getNextFocusPlayer = `-- name: GetNextFocusPlayer :one
-SELECT p.id, p.game_id, p.display_name, p.joined_at, p.is_facilitator, p.token_color, p.seat_order, p.account_id, p.shake_up_tokens, p.last_read_post_id, p.last_active_at, p.muted_until FROM players p
+SELECT p.id, p.game_id, p.display_name, p.joined_at, p.is_facilitator, p.token_color, p.seat_order, p.account_id, p.shake_up_tokens, p.last_read_post_id, p.last_active_at, p.muted_until, p.ping_pushed_at FROM players p
 WHERE p.game_id = $1
   AND p.joined_at > COALESCE(
     (SELECT p2.joined_at FROM players p2 WHERE p2.id = $2),
@@ -114,12 +116,13 @@ func (q *Queries) GetNextFocusPlayer(ctx context.Context, arg GetNextFocusPlayer
 		&i.LastReadPostID,
 		&i.LastActiveAt,
 		&i.MutedUntil,
+		&i.PingPushedAt,
 	)
 	return i, err
 }
 
 const getPlayerAndGameByAccount = `-- name: GetPlayerAndGameByAccount :one
-SELECT p.id, p.game_id, p.display_name, p.joined_at, p.is_facilitator, p.token_color, p.seat_order, p.account_id, p.shake_up_tokens, p.last_read_post_id, p.last_active_at, p.muted_until, g.id, g.join_code, g.created_at, g.facilitator_id, g.phase, g.current_row, g.focus_player_id, g.ending_mode, g.dummy_token_mode, g.prologue_ranking_step, g.shake_up_category, g.shake_up_step, g.throne_established, g.ending_vote_open
+SELECT p.id, p.game_id, p.display_name, p.joined_at, p.is_facilitator, p.token_color, p.seat_order, p.account_id, p.shake_up_tokens, p.last_read_post_id, p.last_active_at, p.muted_until, p.ping_pushed_at, g.id, g.join_code, g.created_at, g.facilitator_id, g.phase, g.current_row, g.focus_player_id, g.ending_mode, g.dummy_token_mode, g.prologue_ranking_step, g.shake_up_category, g.shake_up_step, g.throne_established, g.ending_vote_open
 FROM players p
 JOIN games g ON g.id = p.game_id
 WHERE p.account_id = $1 AND p.game_id = $2
@@ -155,6 +158,7 @@ func (q *Queries) GetPlayerAndGameByAccount(ctx context.Context, arg GetPlayerAn
 		&i.Player.LastReadPostID,
 		&i.Player.LastActiveAt,
 		&i.Player.MutedUntil,
+		&i.Player.PingPushedAt,
 		&i.Game.ID,
 		&i.Game.JoinCode,
 		&i.Game.CreatedAt,
@@ -174,7 +178,7 @@ func (q *Queries) GetPlayerAndGameByAccount(ctx context.Context, arg GetPlayerAn
 }
 
 const getPlayerByAccountAndGame = `-- name: GetPlayerByAccountAndGame :one
-SELECT id, game_id, display_name, joined_at, is_facilitator, token_color, seat_order, account_id, shake_up_tokens, last_read_post_id, last_active_at, muted_until FROM players WHERE account_id = $1 AND game_id = $2
+SELECT id, game_id, display_name, joined_at, is_facilitator, token_color, seat_order, account_id, shake_up_tokens, last_read_post_id, last_active_at, muted_until, ping_pushed_at FROM players WHERE account_id = $1 AND game_id = $2
 `
 
 type GetPlayerByAccountAndGameParams struct {
@@ -198,12 +202,13 @@ func (q *Queries) GetPlayerByAccountAndGame(ctx context.Context, arg GetPlayerBy
 		&i.LastReadPostID,
 		&i.LastActiveAt,
 		&i.MutedUntil,
+		&i.PingPushedAt,
 	)
 	return i, err
 }
 
 const getPlayerByID = `-- name: GetPlayerByID :one
-SELECT id, game_id, display_name, joined_at, is_facilitator, token_color, seat_order, account_id, shake_up_tokens, last_read_post_id, last_active_at, muted_until FROM players WHERE id = $1
+SELECT id, game_id, display_name, joined_at, is_facilitator, token_color, seat_order, account_id, shake_up_tokens, last_read_post_id, last_active_at, muted_until, ping_pushed_at FROM players WHERE id = $1
 `
 
 func (q *Queries) GetPlayerByID(ctx context.Context, id int64) (Player, error) {
@@ -222,12 +227,13 @@ func (q *Queries) GetPlayerByID(ctx context.Context, id int64) (Player, error) {
 		&i.LastReadPostID,
 		&i.LastActiveAt,
 		&i.MutedUntil,
+		&i.PingPushedAt,
 	)
 	return i, err
 }
 
 const getPlayersByGame = `-- name: GetPlayersByGame :many
-SELECT id, game_id, display_name, joined_at, is_facilitator, token_color, seat_order, account_id, shake_up_tokens, last_read_post_id, last_active_at, muted_until FROM players WHERE game_id = $1 ORDER BY joined_at, id
+SELECT id, game_id, display_name, joined_at, is_facilitator, token_color, seat_order, account_id, shake_up_tokens, last_read_post_id, last_active_at, muted_until, ping_pushed_at FROM players WHERE game_id = $1 ORDER BY joined_at, id
 `
 
 // Seat order: joined_at, then id for players who joined in one transaction and share a timestamp, so
@@ -254,6 +260,7 @@ func (q *Queries) GetPlayersByGame(ctx context.Context, gameID int64) ([]Player,
 			&i.LastReadPostID,
 			&i.LastActiveAt,
 			&i.MutedUntil,
+			&i.PingPushedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -358,7 +365,7 @@ func (q *Queries) ListPlayerActivityByGame(ctx context.Context, gameID int64) ([
 }
 
 const listPlayersByAccount = `-- name: ListPlayersByAccount :many
-SELECT p.id, p.game_id, p.display_name, p.joined_at, p.is_facilitator, p.token_color, p.seat_order, p.account_id, p.shake_up_tokens, p.last_read_post_id, p.last_active_at, p.muted_until, g.join_code, g.phase
+SELECT p.id, p.game_id, p.display_name, p.joined_at, p.is_facilitator, p.token_color, p.seat_order, p.account_id, p.shake_up_tokens, p.last_read_post_id, p.last_active_at, p.muted_until, p.ping_pushed_at, g.join_code, g.phase
 FROM players p
 JOIN games g ON g.id = p.game_id
 WHERE p.account_id = $1
@@ -378,6 +385,7 @@ type ListPlayersByAccountRow struct {
 	LastReadPostID int64              `db:"last_read_post_id" json:"last_read_post_id"`
 	LastActiveAt   pgtype.Timestamptz `db:"last_active_at" json:"last_active_at"`
 	MutedUntil     pgtype.Timestamptz `db:"muted_until" json:"-"`
+	PingPushedAt   pgtype.Timestamptz `db:"ping_pushed_at" json:"-"`
 	JoinCode       string             `db:"join_code" json:"join_code"`
 	Phase          model.GamePhase    `db:"phase" json:"phase"`
 }
@@ -404,6 +412,7 @@ func (q *Queries) ListPlayersByAccount(ctx context.Context, accountID int64) ([]
 			&i.LastReadPostID,
 			&i.LastActiveAt,
 			&i.MutedUntil,
+			&i.PingPushedAt,
 			&i.JoinCode,
 			&i.Phase,
 		); err != nil {
@@ -418,7 +427,7 @@ func (q *Queries) ListPlayersByAccount(ctx context.Context, accountID int64) ([]
 }
 
 const listPlayersByGames = `-- name: ListPlayersByGames :many
-SELECT id, game_id, display_name, joined_at, is_facilitator, token_color, seat_order, account_id, shake_up_tokens, last_read_post_id, last_active_at, muted_until FROM players
+SELECT id, game_id, display_name, joined_at, is_facilitator, token_color, seat_order, account_id, shake_up_tokens, last_read_post_id, last_active_at, muted_until, ping_pushed_at FROM players
 WHERE game_id = ANY($1::BIGINT[])
 ORDER BY game_id, joined_at, id
 `
@@ -452,6 +461,7 @@ func (q *Queries) ListPlayersByGames(ctx context.Context, gameIds []int64) ([]Pl
 			&i.LastReadPostID,
 			&i.LastActiveAt,
 			&i.MutedUntil,
+			&i.PingPushedAt,
 		); err != nil {
 			return nil, err
 		}
