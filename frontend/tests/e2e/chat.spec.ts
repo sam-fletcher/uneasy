@@ -1441,10 +1441,118 @@ test('"#" names an asset: the tabs, a pick that Enter then sends, and no ping', 
 	await ctx.close();
 });
 
+/** alice on the chat of a table that holds these holdings of hers, so "#" has something to list. */
+async function namingPage(browser: import('@playwright/test').Browser, tableId: number, holdings: string[]) {
+	const at = await chatPage(browser, 'alice', tableId);
+	const ids: number[] = [];
+	for (const name of holdings) {
+		const made = await at.ctx.request.post(`/api/dev/tables/${tableId}/assets`, {
+			data: { asset_type: 'holding', name, marginalia: ['A note.'] },
+		});
+		expect(made.ok(), `asset: ${await made.text()}`).toBeTruthy();
+		ids.push((await made.json()).asset.id);
+	}
+	const box = at.chat.getByPlaceholder('Write a message…');
+	const menu = at.chat.locator('.mention-menu');
+	const pick = async (typed: string, name: string) => {
+		await box.pressSequentially(typed);
+		await menu.getByRole('option', { name }).first().click();
+	};
+	return { ...at, ids, box, menu, pick };
+}
+
+test('a pick keeps its place when words are typed before it, so Enter still sends', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, box, menu, pick } = await namingPage(browser, tableId, ['The Mill', 'The Mill at Ravensmoor']);
+	await pick('#mill', 'The Mill');
+	await box.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 0));
+	await box.pressSequentially('Ask at ');
+	await expect(box).toHaveValue('Ask at #The Mill ');
+	// The caret back to the end, and a key for the field to notice.
+	await box.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length));
+	await box.press('Shift');
+	await expect(menu).toHaveCount(0);
+	await box.press('Enter');
+	await expect(box).toHaveValue('');
+	await ctx.close();
+});
+
+test('the pick’s space goes only once the keyboard has finished composing the full stop', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, page, box, pick } = await namingPage(browser, tableId, ['The Mill']);
+	await pick('#mill', 'The Mill');
+	await expect(box).toHaveValue('#The Mill ');
+	// As a phone keyboard does it: the character is composed, then committed.
+	const keyboard = await page.context().newCDPSession(page);
+	await keyboard.send('Input.imeSetComposition', { text: '.', selectionStart: 1, selectionEnd: 1 });
+	await expect(box).toHaveValue('#The Mill .');
+	await keyboard.send('Input.insertText', { text: '.' });
+	await expect(box).toHaveValue('#The Mill.');
+	await box.press('Enter');
+	expect((await savedPost(ctx.request, tableId, '>.')).body).toMatch(/^#<@a:\d+>\.$/);
+	await ctx.close();
+});
+
+test('the other tab starts at its first row, though it has as many', async ({ browser }) => {
+	// A lobby: two other players to ping, and two assets, its main characters not yet named.
+	const tableId = await seedLobby(['alice', 'bob', 'carol']);
+	const { ctx, box, menu } = await namingPage(browser, tableId, ['Alpha Hall', 'Bravo Hall']);
+	await box.pressSequentially('@');
+	const rows = menu.getByRole('option');
+	await expect(rows).toHaveCount(2);
+	await box.press('ArrowDown');
+	await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'true');
+	await menu.getByRole('tab', { name: 'Name an asset' }).click();
+	await expect(rows).toHaveText([/Alpha\s+Hall/, /Bravo\s+Hall/]);
+	await expect(rows.nth(0)).toHaveAttribute('aria-selected', 'true');
+	await ctx.close();
+});
+
+test('a message naming an asset does not move the marked row of an open list', async ({ browser }) => {
+	const tableId = await seedTable(['alice', 'bob']);
+	const { ctx, chat, box, menu, ids } = await namingPage(browser, tableId, ['Alpha Hall', 'Bravo Hall']);
+	const bob = await browser.newContext({ baseURL: E2E });
+	await devLogin(bob.request, 'bob');
+	const say = async (id: number, words: string) => {
+		const res = await bob.request.post(`/api/tables/${tableId}/posts`, {
+			data: { body: `${words} #<@a:${id}>` },
+		});
+		expect(res.ok(), `post: ${await res.text()}`).toBeTruthy();
+		await expect(chat.getByText(words)).toBeVisible();
+	};
+	await say(ids[0], 'first-named');
+	await box.pressSequentially('#');
+	await box.press('ArrowDown');
+	const marked = menu.getByRole('option', { selected: true }).locator('.asset-name');
+	const name = (await marked.textContent())!;
+	await say(ids[1], 'then-named');
+	await expect(marked).toHaveText(name);
+	await box.press('Enter');
+	await expect(box).toHaveValue(`#${name} `);
+	await bob.close();
+	await ctx.close();
+});
+
 // ── Editing and deleting messages, and the long-press sheet ──────────────────
 // Owner, 2026-12-05 and 2026-12-23 ("Editing a chat message"): your own messages
 // until the next row begins, and always your latest one to edit, in place, with
 // "(edited)"; ↑ on a keyboard, a long-press or the "⋯" for the sheet.
+
+/** A table still in its lobby, the first of `players` its host. */
+async function seedLobby(players: string[]) {
+	const [host, ...rest] = await Promise.all(
+		players.map(async (name) => {
+			const api = await pwRequest.newContext({ baseURL: E2E });
+			await devLogin(api, name);
+			return api;
+		}),
+	);
+	const { game } = await (await host.post('/api/tables')).json();
+	track(game.id);
+	for (const api of rest) await api.post('/api/tables/join', { data: { join_code: game.join_code } });
+	for (const api of [host, ...rest]) await api.dispose();
+	return game.id as number;
+}
 
 async function seedTable(players: string[]) {
 	const reset = await pwRequest.newContext({ baseURL: E2E });

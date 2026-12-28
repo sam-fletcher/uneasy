@@ -15,7 +15,7 @@
 	so tapping it never moves the focus off the field.
 -->
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import type { Asset, Player, Scene, ScenePeerView } from '#lib/api/index.js';
 	import {
 		closeUpAfterPick,
@@ -123,6 +123,13 @@
 	let mentionDismissedAt = $state<number | null>(null);
 
 	const trigger = $derived(findMentionTrigger(value, caret));
+	// "Named lately" stays as it was when the list opened: a message arriving must
+	// not reorder the rows under the marked one, or Enter would pick another.
+	const listing = $derived(focused && trigger != null);
+	let heldRecent = $state.raw<number[] | null>(null);
+	$effect.pre(() => {
+		heldRecent = listing ? untrack(() => recentIDs) : null;
+	});
 	// A picked name still standing is settled: the list stays shut on it, so Enter
 	// sends, though a longer name beginning with it would still match.
 	const layer = $derived(
@@ -135,7 +142,7 @@
 					assets,
 					scene,
 					scenePeers,
-					recentIDs,
+					recentIDs: heldRecent ?? recentIDs,
 				})
 			: null,
 	);
@@ -145,8 +152,8 @@
 		if (kept !== mentionDismissedAt) mentionDismissedAt = kept;
 	});
 	// Back to the first row when the filter or tab changes, or the list itself
-	// shrinks or grows (a peer leaving the scene over the socket): the active row
-	// must exist. Primitives, so a message arriving doesn't move it.
+	// shrinks or grows (a peer leaving the scene, an asset made or destroyed): the
+	// active row must exist. Primitives, so a message arriving doesn't move it.
 	const filterKey = $derived(trigger ? `${trigger.symbol}${trigger.query}` : '');
 	const optionCount = $derived(layer?.options.length ?? 0);
 	$effect(() => {
