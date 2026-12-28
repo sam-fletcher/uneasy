@@ -46,8 +46,9 @@ owner's signed-off drawing, not the sub-heading recipe the first build used. The
   the round or act in play is outlined in gold, the rest are quiet. Each sits in a 44px square
   (`--size-tap`), the three side by side at the row's right, so the row is no taller for them (the
   Prologue's squares reach 1px over its hairline). One that has begun is a button that opens Chat
-  where its round or act began ("Round 2, being played. Open in Chat"); one that hasn't is only a
-  picture. The row itself does nothing when tapped.
+  where its round or act began ("Round 2, being played. Open in Chat"), and does nothing where there is
+  no line to land on, as a plan's line does; hover lifts its square as it lifts a line. One that hasn't
+  begun is only a picture. The row itself does nothing when tapped.
 - **Before play** (the lobby, tone setting, the Prologue) the same thirteen blank rows show. Nothing
   says when play starts: the Prologue's row above them is the cue.
 

@@ -559,6 +559,10 @@
 	button.pip-slot {
 		cursor: pointer;
 	}
+	/* As a line's (tapRow.css). */
+	button.pip-slot:hover {
+		background: var(--color-surface);
+	}
 	button.pip-slot:focus-visible {
 		outline: 2px solid var(--color-you);
 		outline-offset: -2px;
@@ -570,8 +574,6 @@
 	   is filled, the one in play is outlined in gold, the rest are quiet. Nothing
 	   fades with opacity, which would take words under their floor. */
 	.pip {
-		/* A button's own font is the platform's. */
-		font-family: inherit;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
