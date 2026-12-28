@@ -71,6 +71,26 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   is the opening mark's measured width. A picked @name is plain text in the box and
   becomes its id token only on send (`chatMentions.ts`); the feed draws a token as the
   current name (`MentionedText`), never as HTML.
+- **Your own message is on screen from the tap** (DECISIONS,
+  [Your own chat message, from the tap](../../decisions/your-own-chat-message.md)). The queue of
+  unsent messages is `lib/chatOutbox.ts`; `lib/chatUnsent.ts` turns each into a stand-in post that
+  the feed draws after the list and never in it, so the byline, a Says' quotes, a Does sentence,
+  grouping and a running scene's indent are the message's own. Ones on their way come first, then
+  failed ones, each as tapped, so nothing moves when one settles. A stand-in has no
+  `data-post-id` (nothing counts it as read or new), no time and no "⋯" while on its way, and a tap
+  does nothing. **The words are one step quieter until the server has them:**
+  `--color-text-secondary`, and `--color-text-faint` for table talk in a scene; never opacity.
+  A span holding one is never folded, and its header does nothing meanwhile; one you had folded
+  opens for your send and stays open. The box empties at the tap and Send never waits.
+  - **"Sending…"** takes the writing line 3s after the tap. That line is a full line tall whether
+    or not it says anything, and never names you.
+  - **A failed one has a row under it** (`chat/UnsentRow`): the reason in the error style and one
+    `secondary` button, 44px high. Messages stuck in this visit share one row under the last; each
+    from an earlier visit, and each refused, has its own. A tap, a long-press or the "⋯" opens
+    `chat/UnsentSheet` ("Your message · not sent"), and the Chat tab and column name wear the red
+    badge until it is dealt with.
+  - **In a history window** the unsent, and any copy the list lacks, sit in a short list of their
+    own above the message box.
 - **A message has a sheet, and your own can be edited in place and deleted** (owner, 2026-12-05 and 2026-12-23).
   A long-press (about 500ms, still within 10px; touch and pen only) on a player message
   opens `chat/MessageSheet`, the house sheet (`RetinueSheet`); a mouse and a keyboard reach

@@ -1,0 +1,31 @@
+/* The inside of a chat message's sheet: MessageSheet, and UnsentSheet for one that was not sent. */
+
+/* What was pressed, in the chat's own type. A long message scrolls inside its
+   box rather than pushing the actions off a phone's screen. */
+.message-sheet .sheet-text {
+	margin: 0 0 var(--space-3);
+	max-height: 7.5em;
+	overflow-y: auto;
+	font-family: var(--font-serif);
+	font-size: var(--text-body);
+	line-height: 1.5;
+	color: var(--color-text-secondary);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.message-sheet .sheet-actions {
+	display: flex;
+	flex-direction: column;
+}
+.message-sheet .sheet-actions .tap-row:first-child {
+	border-top: 1px solid var(--color-border);
+}
+.message-sheet .sheet-actions .tap-row {
+	font-size: var(--text-body);
+	color: var(--color-text);
+}
+.message-sheet .sheet-question {
+	margin: 0 0 var(--space-3);
+	font-size: var(--text-body);
+	color: var(--color-text);
+}

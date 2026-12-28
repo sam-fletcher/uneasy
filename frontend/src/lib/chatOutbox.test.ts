@@ -142,6 +142,8 @@ describe('a message that gets through', () => {
 
 	it('is settled by the live message before the answer, and the late answer starts nothing', async () => {
 		const { outbox, calls, sent } = tab();
+		const answered: (string | undefined)[] = [];
+		outbox.onSent((_, to) => answered.push(to?.words));
 		outbox.send(draft('a'));
 		outbox.send(draft('b'));
 		outbox.seen([posted('a')]);
@@ -153,6 +155,8 @@ describe('a message that gets through', () => {
 		calls[0].answer(posted('a'));
 		await after();
 		expect(sent.map((p) => p.request_id)).toEqual(['a', 'a']);
+		// Its words are not offered back: the message left the queue before the answer came.
+		expect(answered).toEqual([undefined, undefined]);
 		expect(states(outbox)).toEqual(['b waiting?']);
 		expect(calls.map((c) => c.draft.id)).toEqual(['a', 'b']);
 	});
@@ -597,6 +601,86 @@ describe('two tabs', () => {
 		one.page.on!.stored('a');
 		expect(states(one.outbox)).toEqual(['a refused']);
 		expect(one.outbox.messages[0].reason).toBe('The scene has ended.');
+	});
+
+	it("does not write its own certainty over another tab's doubt", async () => {
+		const store = new Store();
+		const one = tab(store);
+		one.page.isOnline = false;
+		one.outbox.send(draft('a'));
+		await after(40_000);
+		const two = tab(store);
+		two.outbox.sendAgain('a');
+		// Tab one was frozen: it never heard of that try, and wakes an hour later.
+		one.page.hide();
+		vi.setSystemTime(Date.now() + VISIT_HIDDEN_MS + 1);
+		one.page.show();
+		expect(JSON.parse(store.read('a')!).maybeSaved).toBe(true);
+		expect(states(one.outbox)).toEqual(['a stuck? old']);
+	});
+
+	it.each([
+		['', false, 'a refused'],
+		[' after the visit ended', true, 'a stuck old'],
+	])("drops another tab's doubt when its own try is refused%s", async (_, away, left) => {
+		const store = new Store();
+		const one = tab(store);
+		one.page.isOnline = false;
+		one.outbox.send(draft('a'));
+		await after(40_000);
+		one.page.isOnline = true;
+		one.outbox.sendAgain('a');
+		if (away) {
+			one.page.hide();
+			vi.setSystemTime(Date.now() + VISIT_HIDDEN_MS + 1);
+			one.page.show();
+		}
+		// Another tab tries it meanwhile and gets no answer; this one doesn't hear of it. What that
+		// tab leaves stored differs from this one's last write: stuck against waiting, either way round.
+		const two = tab(store);
+		two.outbox.sendAgain('a');
+		two.calls[0].fail(noAnswer());
+		await after();
+		if (!away) {
+			two.page.hide();
+			vi.setSystemTime(Date.now() + VISIT_HIDDEN_MS + 1);
+			two.page.show();
+		}
+		one.calls[0].fail(refusal(400, 'The scene has ended.'));
+		await after();
+		expect(states(one.outbox)).toEqual([left]);
+		expect(JSON.parse(store.read('a')!).maybeSaved).toBe(false);
+	});
+
+	it('leaves a message on its way to its answer when a list shows its post deleted', async () => {
+		const { outbox, calls } = tab();
+		const answered: (string | undefined)[] = [];
+		outbox.onSent((_, to) => answered.push(to?.words));
+		outbox.send(draft('a'));
+		const gone = posted('a', { deleted_at: '2026-12-27T12:00:00Z' });
+		outbox.seen([gone]);
+		expect(states(outbox)).toEqual(['a waiting?']);
+		calls[0].answer(gone);
+		await after();
+		expect(answered).toEqual(['words of a']);
+		expect(states(outbox)).toEqual([]);
+	});
+
+	// The chat's Edit on such a one asks first.
+	it('can leave a refused message in doubt, when the other tab tries it after the refusal', async () => {
+		const store = new Store();
+		const one = tab(store);
+		one.page.isOnline = false;
+		one.outbox.send(draft('a'));
+		await after(40_000);
+		const two = tab(store);
+		one.page.isOnline = true;
+		one.outbox.sendAgain('a');
+		one.calls[0].fail(refusal(400, 'The scene has ended.'));
+		await after();
+		two.outbox.sendAgain('a');
+		one.page.on!.stored('a');
+		expect(states(one.outbox)).toEqual(['a refused?']);
 	});
 
 	it('a tab drops what the other sends or deletes', async () => {

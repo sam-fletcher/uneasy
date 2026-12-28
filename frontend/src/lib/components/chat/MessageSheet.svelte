@@ -21,6 +21,7 @@
 	import '#lib/components/shared/tapRow.css';
 	import '#lib/components/shared/actionButton.css';
 	import '#lib/components/shared/statusText.css';
+	import '#lib/components/chat/messageSheet.css';
 	import RetinueSheet from '#lib/components/RetinueSheet.svelte';
 	import ErrorText from '#lib/components/shared/ErrorText.svelte';
 
@@ -109,35 +110,6 @@
 </RetinueSheet>
 
 <style>
-	/* What was pressed, in the chat's own type. A long message scrolls inside its
-	   box rather than pushing the actions off a phone's screen. */
-	.sheet-text {
-		margin: 0 0 var(--space-3);
-		max-height: 7.5em;
-		overflow-y: auto;
-		font-family: var(--font-serif);
-		font-size: var(--text-body);
-		line-height: 1.5;
-		color: var(--color-text-secondary);
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-	}
-	.sheet-actions {
-		display: flex;
-		flex-direction: column;
-	}
-	.sheet-actions :global(.tap-row:first-child) {
-		border-top: 1px solid var(--color-border);
-	}
-	.sheet-actions :global(.tap-row) {
-		font-size: var(--text-body);
-		color: var(--color-text);
-	}
-	.sheet-question {
-		margin: 0 0 var(--space-3);
-		font-size: var(--text-body);
-		color: var(--color-text);
-	}
 	.sheet-why {
 		margin: var(--space-3) 0 0;
 		font-size: var(--text-label);

@@ -29,11 +29,11 @@ export const PANE_LABEL: Record<PaneId, string> = {
 export type PaneShownState = Record<PaneId, boolean>;
 
 /**
- * A pane's mark: none, the pane's usual one (true), or `'mention'`, which only
- * Chat ever has: the usual blue dot becomes the red badge while an unread
- * message pings you.
+ * A pane's mark: none, the pane's usual one (true), or one of two that only Chat
+ * ever has, each the red badge in the usual blue dot's place: `'mention'` while an
+ * unread message pings you, `'unsent'` while a message of yours did not get through.
  */
-export type PaneMark = boolean | 'mention';
+export type PaneMark = boolean | 'mention' | 'unsent';
 
 /** Which panes want a mark right now, and which. For `play` it means "your move". */
 export type PaneMarkState = Record<PaneId, PaneMark>;
@@ -93,12 +93,15 @@ export function paneMarksFor(state: {
 	unreadChat: boolean;
 	/** An unread message pings you (lib/chatFeed `hasUnreadMention`). */
 	unreadMention?: boolean;
+	/** A message of yours did not get through and waits for you. */
+	unsent?: boolean;
 }): PaneMarkState {
 	return {
 		record: state.lawsNew || state.rumorsNew,
 		play: state.yourMove,
-		// A ping is always unread chat, but say so even if a caller forgets to: the
-		// red badge must never show without there being something to read.
-		chat: state.unreadMention ? 'mention' : state.unreadChat,
+		// The red badge is for what needs you to act: your own unsent message first, then a
+		// ping. A ping is always unread chat, but say so even if a caller forgets to: the
+		// badge must never show without there being something behind it.
+		chat: state.unsent ? 'unsent' : state.unreadMention ? 'mention' : state.unreadChat,
 	};
 }

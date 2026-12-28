@@ -116,8 +116,9 @@ interface Entry extends Omit<OutboxDraft, 'maybeSaved'> {
 	earlier: boolean;
 	reason: string;
 	editable: boolean;
-	/** Its entry is in storage: once it is gone from there, another tab removed it. */
-	stored: boolean;
+	/** What this queue last wrote to its entry; null if it is not in storage. Gone from there, another
+	 *  tab removed it; changed, another tab wrote it. */
+	written: string | null;
 	/** Waiting: since the tap that set it going. */
 	waitingSince: number;
 	/** When this round of tries began; null before its first. */
@@ -131,8 +132,8 @@ interface Attempt {
 	abort: AbortController;
 }
 
-/** `answered` is the message as sent, when the post is the answer to this page's own try; null when
- *  a live message or a list brought it. */
+/** `answered` is the message as sent, when the post answers this page's own try for a message still
+ *  queued; null when a live message or a list brought it, or it had left the queue before the answer. */
 export type SentListener = (post: ChatPost, answered: OutboxDraft | null) => void;
 
 export class ChatOutbox {
@@ -217,7 +218,7 @@ export class ChatOutbox {
 				earlier: false,
 				reason: '',
 				editable: true,
-				stored: false,
+				written: null,
 				waitingSince: now,
 				roundStart: null,
 				tries: 0,
@@ -262,6 +263,8 @@ export class ChatOutbox {
 			if (post.author_id !== this.#deps.playerID || !post.request_id) continue;
 			const e = this.#find(post.request_id);
 			if (e) {
+				// Deleted while on its way: left to the answer, which gives the words back.
+				if (post.deleted_at && e.state === 'waiting') continue;
 				this.#settle(e, post);
 				settled = true;
 			} else {
@@ -349,9 +352,10 @@ export class ChatOutbox {
 		if (this.#stopped) return;
 		const e = this.#finished(attempt);
 		// Handed on even when the message has gone already (a live message, a list, another tab,
-		// Delete): the post is saved, and the page may have no other word of it.
+		// Delete): the post is saved, and the page may have no other word of it. Without the message,
+		// which is no longer anyone's to give back.
 		if (e) this.#settle(e, post, attempt.draft);
-		else this.#tell(post, attempt.draft);
+		else this.#tell(post, null);
 		this.#pump();
 	}
 
@@ -367,11 +371,12 @@ export class ChatOutbox {
 		// The login and the seat are checked before the request id is read, so a refusal of either
 		// says nothing about an earlier try.
 		const ofSender = refusal != null && (refusal.status === 401 || refusal.code === 'not_member');
+		const settles = refusal != null && !ofSender;
 		if (!refusal) e.unanswered = true;
-		else if (!ofSender) e.unanswered = false;
+		else if (settles) e.unanswered = false;
 		// Stuck while the try was out (the visit ended): only what is now known changes.
 		if (e.state !== 'waiting') {
-			this.#persist(e);
+			this.#persist(e, settles);
 			return;
 		}
 		if (!refusal) {
@@ -392,7 +397,7 @@ export class ChatOutbox {
 		e.state = 'refused';
 		e.reason = refusal.words;
 		e.editable = refusal.code !== 'not_member';
-		this.#persist(e);
+		this.#persist(e, settles);
 	}
 
 	/** Gives up on everything still waiting: each goes again with a tap. */
@@ -520,17 +525,22 @@ export class ChatOutbox {
 
 	/** Another tab removed it: it was sent, deleted or put back there. */
 	#gone(e: Entry): boolean {
-		return e.stored && this.#deps.store.read(e.id) === null;
+		return e.written !== null && this.#deps.store.read(e.id) === null;
 	}
 
 	/** Writes the message's entry. False if another tab has removed it: a removed entry is never
 	 *  written back, and the message is dropped, unless its try is out. Then it is kept until that
-	 *  ends: the other tab may only have heard that it was saved, which this one has yet to show. */
-	#persist(e: Entry): boolean {
+	 *  ends: the other tab may only have heard that it was saved, which this one has yet to show.
+	 *  `settles`: the write follows a refusal that answers for every earlier try. */
+	#persist(e: Entry, settles = false): boolean {
 		if (this.#gone(e)) {
 			if (!this.#isOut(e)) this.#forget(e);
 			return false;
 		}
+		// Another tab has written since, and this one may not have heard (a frozen page misses the
+		// event): its doubt is not written over.
+		const there = this.#deps.store.read(e.id);
+		if (!settles && there !== e.written && readJson(there, storedMessage)?.maybeSaved) e.unanswered = true;
 		const saved: Stored = {
 			...draftOf(e),
 			at: e.at,
@@ -540,13 +550,14 @@ export class ChatOutbox {
 			editable: e.editable,
 		};
 		this.#deps.store.write(e.id, JSON.stringify(saved));
-		e.stored = this.#deps.store.read(e.id) !== null;
+		e.written = this.#deps.store.read(e.id);
 		return true;
 	}
 
 	#load(): void {
 		for (const id of this.#deps.store.ids()) {
-			const saved = readJson(this.#deps.store.read(id), storedMessage);
+			const written = this.#deps.store.read(id);
+			const saved = readJson(written, storedMessage);
 			if (!saved || saved.id !== id || Date.now() - saved.at > UNSENT_MAX_AGE_MS) {
 				this.#deps.store.remove(id);
 				continue;
@@ -561,7 +572,7 @@ export class ChatOutbox {
 				unanswered: maybeSaved || state === 'waiting',
 				out: false,
 				earlier: true,
-				stored: true,
+				written,
 				waitingSince: 0,
 				roundStart: null,
 				tries: 0,
@@ -573,7 +584,7 @@ export class ChatOutbox {
 	/** Only for messages held here: another tab's new ones are its own to show. */
 	#storedElsewhere(id: string): void {
 		const e = this.#find(id);
-		if (!e?.stored) return;
+		if (!e || e.written === null) return;
 		const raw = this.#deps.store.read(id);
 		if (raw === null) {
 			if (this.#isOut(e)) return;
@@ -700,6 +711,11 @@ export function chatOutboxFor(owner: SavedTextOwner): ChatOutbox {
 		outboxes.set(seat, outbox);
 	}
 	return outbox;
+}
+
+/** A post heard live: if it is one of yours, its message has arrived. Only a queue already made. */
+export function chatOutboxSeen(gameID: string | number, post: ChatPost): void {
+	outboxes.get(`${gameID}:${post.author_id}`)?.seen([post]);
 }
 
 /** Whoever is signed in is changing: nothing queued may be sent as somebody else. */

@@ -95,6 +95,11 @@ describe('paneMarksFor: which dot Chat wears', () => {
 	it("is the red one ('mention') while an unread message pings you", () => {
 		expect(paneMarksFor({ ...none, unreadChat: true, unreadMention: true }).chat).toBe('mention');
 	});
+	it("is 'unsent' while a message of yours waits for you, whatever else there is to read", () => {
+		expect(paneMarksFor({ ...none, unsent: true }).chat).toBe('unsent');
+		expect(paneMarksFor({ ...none, unreadChat: true, unreadMention: true, unsent: true }).chat).toBe('unsent');
+	});
+
 	it('is nothing when nothing is unread', () => {
 		expect(paneMarksFor({ ...none, unreadMention: false }).chat).toBe(false);
 	});

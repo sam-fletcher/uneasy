@@ -23,7 +23,7 @@
 
 	interface Props {
 		pane: PaneId;
-		/** Falsy for no mark; true for the pane's usual one; 'mention' for Chat's red one. */
+		/** Falsy for no mark; true for the pane's usual one; 'mention' and 'unsent' for Chat's red one. */
 		marked: PaneMark;
 	}
 
@@ -37,6 +37,8 @@
 		<NewDot corner label="new laws or rumors" />
 	{:else if marked === 'mention'}
 		<CornerMark tone="act" label="you were mentioned" />
+	{:else if marked === 'unsent'}
+		<CornerMark tone="act" label="a message may not have been sent" />
 	{:else}
 		<NewDot corner label="new messages" />
 	{/if}
