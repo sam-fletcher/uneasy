@@ -74,12 +74,11 @@
 		sceneRecordLine,
 		rowPostID,
 	} from '#lib/chatFeed.js';
-	import { rollLine } from '#lib/rollLine.js';
+	import { pressSeeTheDice, rollLine } from '#lib/rollLine.js';
 	import type { RollsSeen } from '#lib/rollsSeen.svelte.js';
 	import { claimLineWords, claimNoteWords, orphanClaimLines, readClaim, type ClaimLine } from '#lib/prologueClaim.js';
 	import { copyTextOf, latestOwnID, messageRights, namesForEdit } from '#lib/chatEdit.js';
 	import { longPress } from '#lib/longPress.js';
-	import { isTextEntryTarget } from '#lib/sheetEscape.js';
 	import { useChatOutbox } from '#lib/chatOutboxState.svelte.js';
 	import { drawOrder, standInID, standInPost, unsentRows } from '#lib/chatUnsent.js';
 	import {
@@ -183,7 +182,7 @@
 		plans?: Plan[];
 		/** Which rolls' dice this player has seen (#lib/rollsSeen): a roll's line keeps its result back
 		 *  until then. Without it, a roll's line is drawn as any other. */
-		rollsSeen?: Pick<RollsSeen, 'state' | 'ask' | 'onMarked'>;
+		rollsSeen?: Pick<RollsSeen, 'state' | 'ask'>;
 		/** Opens a roll's sheet. */
 		openRoll?: (rollID: number) => void;
 		/**
@@ -596,32 +595,10 @@
 		const ids = drawnRolls;
 		untrack(() => rollsSeen?.ask(ids));
 	});
-	// A roll's line changes height when its button comes or goes. A reader at the foot is kept there, as
-	// for a new post, and one scrolled up is held in place, as for posts filled in above them.
+	// A roll's line can change height long after it was drawn: its words change once the dice are seen, and
+	// with a long name the kept-back words wrap where the result doesn't. A reader at the foot is kept there,
+	// as for a new post, and one scrolled up is held in place, as for posts filled in above them.
 	const rollShape = $derived(drawnRolls.map((id) => `${id}:${rollsSeen?.state(id)}`).join());
-
-	// The roll's sheet hands focus back to no one, so it is put back on the line's button when the sheet
-	// that line opened is closed, which is when the roll is marked. Not on `reveal`: the sheet is still up.
-	let openedFrom: { rollID: number; button: HTMLElement } | null = null;
-	function openFromLine(rollID: number, button: HTMLElement) {
-		openedFrom = { rollID, button };
-		openRoll?.(rollID);
-	}
-	function focusLineOf(rollID: number) {
-		if (openedFrom?.rollID !== rollID) return;
-		const { button } = openedFrom;
-		openedFrom = null;
-		const focus = () => {
-			// A field someone has moved on to keeps its keyboard.
-			if (button.isConnected && !isTextEntryTarget(document.activeElement)) button.focus({ preventScroll: true });
-		};
-		focus();
-		// The sheet goes after this, and what it does with focus on the way out can leave it on the page.
-		void tick().then(() => {
-			if (document.activeElement === document.body) focus();
-		});
-	}
-	$effect(() => untrack(() => rollsSeen?.onMarked(focusLineOf)));
 
 	// ── Scene containers (Phase 4c) ────────────────────────────────────────────
 	// Expansion is in-memory only (per session, per the plan) — a plain map of
@@ -973,17 +950,19 @@
 	});
 
 	// Posts filled in among the ones drawn (a catch-up reaching a gap, lib/chatFeed `filledIn`), or a
-	// roll's line above them taking or losing its button, would move what a scrolled-up reader is on,
-	// since the feed turns the browser's own anchoring off: the post at the top of their view is held
-	// where it was. By its foot, which stays put if the post filled in above takes its byline. A reader
-	// following the tail stays at the foot instead.
+	// roll's line changing height, would move what a scrolled-up reader is on, since the feed turns the
+	// browser's own anchoring off: the post at the top of their view is held where it was. By its foot,
+	// which stays put if the post filled in above takes its byline. And where that post is the roll's line
+	// itself, its button and everything under it stay still, and only its own words move. A reader following
+	// the tail stays at the foot instead. A jump under way is left alone by a roll's line: a write and a
+	// second scroll can stop it short.
 	let drawnBefore: ChatPost[] = [];
 	let rollShapeBefore = '';
 	$effect.pre(() => {
 		const now = posts;
 		const shape = rollShape;
 		const before = drawnBefore;
-		const turned = now === before && shape !== rollShapeBefore;
+		const turned = now === before && shape !== rollShapeBefore && !jumpSettling;
 		drawnBefore = now;
 		rollShapeBefore = shape;
 		if (!feedEl || untrack(() => stickToBottom) || !(turned || filledIn(before, now))) return;
@@ -1799,16 +1778,14 @@
 		One log line, the whole of an ordinary post by the app.
 
 		A roll's line (lib/rollLine) is the exception in two ways (DECISIONS "The roll's sheet"). Until
-		this player has seen the dice it keeps the result back, with "See the roll" under it once the list
-		of seen rolls has answered. Once they have, the whole line opens the roll's sheet, so a tap no
-		longer shows the time; a mouse still sees it on hover. It is one button in both states, drawn over
-		the line in the second, so a sheet that hands focus back to it finds it still there.
+		this player has seen the dice it keeps the result back. And it has "See the dice" under it, seen or
+		not, which opens the roll's sheet; it is there before the list of seen rolls has answered, so the
+		line's height doesn't change when it does.
 	-->
 	{#snippet logLine(post: ChatPost, continuesRun: boolean)}
 		{@const roll = rollsSeen ? rollLine(post, plans) : null}
 		{@const rollState = roll ? rollsSeen?.state(roll.rollID) : undefined}
 		{@const keptBack = rollState === 'unseen' || rollState === 'asking' ? (roll?.keptBack ?? null) : null}
-		{@const opens = roll != null && keptBack == null}
 		<!-- Tap-to-reveal the timestamp; supplementary metadata only (the
 		     full date also lives in `title`), so the row stays a plain div. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -1816,34 +1793,32 @@
 			class="log"
 			class:important={post.severity >= SEVERITY.IMPORTANT}
 			class:trace={post.severity < SEVERITY.DEFAULT}
-			class:roll={roll != null}
 			class:continues-run={continuesRun}
-			class:show-time={!opens && revealedTimeID === post.id}
+			class:show-time={revealedTimeID === post.id}
 			data-post-id={post.id}
 			data-code={post.system_code}
 			title={fmtFullTime(post.created_at)}
-			onclick={opens ? undefined : (e) => toggleTimeReveal(post.id, e.currentTarget)}
+			onclick={(e) => toggleTimeReveal(post.id, e.currentTarget)}
 		>
 			{@render logMark(
 				markForCode(post.system_code),
 				assetTypeForLogPost(post, assets),
 				playerByID(joinedPlayerID(post)),
 			)}
-			<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-			<span class="log-body">{@html renderBody(keptBack == null ? post : { ...post, body: keptBack })}</span>
+			<span class="log-body" id={roll ? `roll-words-${post.id}` : undefined}>
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+				{@html renderBody(keptBack == null ? post : { ...post, body: keptBack })}
+			</span>
 			<span class="time-chip log-time">{fmtTime(post.created_at)}</span>
-			{#if roll && (opens || rollState === 'unseen')}
+			{#if roll}
 				<button
 					type="button"
-					class={opens ? 'roll-open' : 'action-btn secondary roll-see'}
+					class="action-btn secondary roll-see"
 					aria-haspopup="dialog"
-					onclick={(e) => {
-						// Not a tap on the line too, which would show its time.
-						e.stopPropagation();
-						openFromLine(roll.rollID, e.currentTarget);
-					}}
+					aria-describedby="roll-words-{post.id}"
+					onclick={(e) => pressSeeTheDice(e, roll.rollID, openRoll)}
 				>
-					<span class:sr-only={opens}>{opens ? 'Open the roll' : 'See the roll'}</span>
+					See the dice
 				</button>
 			{/if}
 		</div>
@@ -2936,27 +2911,12 @@
 		color: var(--color-text-faint);
 	}
 
-	/* A roll's line is a tap target: it opens the sheet once the dice are seen, and it is at least as
-	   tall before that. Its button still adds to the height, which the feed allows for. */
-	.log.roll {
-		min-height: var(--size-tap);
-		align-content: center;
-	}
+	/* More room under the button than the 8px over it, so it reads as its own line's: a run of log lines
+	   closes up to 4px, which would put it nearer the next one. */
 	.roll-see {
 		grid-column: 2;
 		justify-self: start;
-	}
-	.roll-open {
-		position: absolute;
-		inset: 0;
-		border: none;
-		border-radius: var(--radius-control);
-		background: transparent;
-		cursor: pointer;
-	}
-	.roll-open:focus-visible {
-		outline: 2px solid var(--color-you);
-		outline-offset: -2px;
+		margin-bottom: var(--space-3);
 	}
 
 	/* The family mark's slot (adr/LOG_MARKS_PLAN.md). Sizes the box that

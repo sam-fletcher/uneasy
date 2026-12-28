@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { rollLine } from './rollLine';
+import { describe, expect, it, vi } from 'vitest';
+import { pressSeeTheDice, rollLine } from './rollLine';
 
 const post = (data: Record<string, unknown> = {}, over: { body?: string; plan_id?: number | null } = {}) => ({
 	system_code: 'roll.resolved',
@@ -24,7 +24,7 @@ describe('rollLine: the words that keep a result back', () => {
 		]);
 	});
 
-	it('leaves a roll from before posts counted their dice saying its result, and still opening', () => {
+	it('leaves a roll from before posts counted their dice saying its result, and still a roll’s line', () => {
 		expect(rollLine(post({ dice_for: undefined }), [])).toEqual({ rollID: 12, keptBack: null });
 	});
 
@@ -38,5 +38,15 @@ describe('rollLine: the words that keep a result back', () => {
 	it('takes a roll of another plan’s type, and one whose plan has not loaded, as a line that may be kept back', () => {
 		expect(rollLine(post(), [{ id: 4, plan_type: 'seek_answers' }])?.keptBack).toContain('five dice');
 		expect(rollLine(post(), [{ id: 9, plan_type: 'propose_duel' }])?.keptBack).toContain('five dice');
+	});
+});
+
+describe('pressSeeTheDice', () => {
+	it('opens that roll’s sheet, and is not a tap on the line', () => {
+		const press = { stopPropagation: vi.fn() };
+		const openRoll = vi.fn();
+		pressSeeTheDice(press, 12, openRoll);
+		expect(openRoll).toHaveBeenCalledExactlyOnceWith(12);
+		expect(press.stopPropagation).toHaveBeenCalled();
 	});
 });

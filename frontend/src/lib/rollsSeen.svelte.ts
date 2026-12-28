@@ -8,9 +8,9 @@
 //   - nothing is inferred from a list not naming a roll. The server names both kinds, so a roll resolved
 //     after a read went out is in neither, and is never taken for a seen one.
 //
-// And no roll is kept back with nothing to press for longer than a few seconds, whatever becomes of the
-// reads: a roll no list has named by then is unseen, which offers the sheet and which a later list can
-// still turn into seen.
+// A roll no list has named within a few seconds is taken as unseen, so it is asked about again when the
+// player comes back to the page, and a later list can still turn it into seen. Its line can be pressed all
+// along: "See the dice" is there whatever this store says.
 //
 // Showing a result and marking it seen are two moments. The dice fall by themselves for a player looking at
 // Play, so dice down (`reveal`) shows the result on this page only, and closing the sheet (`mark`) is what
@@ -26,10 +26,10 @@ export type RollState =
 	| 'seen'
 	/** The dice have fallen on this page and the sheet isn't closed yet: as `seen`, but not yet marked. */
 	| 'revealed'
-	/** Not seen: the line keeps the result back and offers the sheet. A failed read says this too, and so
-	 *  does a roll no list has named in ASKING_MS, so that no result is kept back with no way to it. */
+	/** Not seen: the line keeps the result back. A failed read says this too, and so does a roll no list
+	 *  has named in ASKING_MS. */
 	| 'unseen'
-	/** No list has named it yet: kept back, with nothing to press, for ASKING_MS at most. */
+	/** No list has named it yet: kept back, for ASKING_MS at most. */
 	| 'asking';
 
 /** What `memory` holds, for the page cache: a table come back to draws its lines as it left them. */
@@ -56,9 +56,6 @@ export interface RollsSeen {
 	reveal(rollID: number): void;
 	/** The sheet was closed: seen here at once, and then on the server. */
 	mark(rollID: number): void;
-	/** Hears every mark, a roll already seen included: the sheet's closing, which the line it was opened
-	 *  from can't otherwise know of. Returns the way to stop hearing. */
-	onMarked(listener: (rollID: number) => void): () => void;
 	readonly memory: RollsSeenMemory;
 	restore(memory: RollsSeenMemory): void;
 	destroy(): void;
@@ -89,7 +86,6 @@ export function createRollsSeen(
 	const unsent = new SvelteSet<number>();
 	const sending = new SvelteSet<number>();
 	const waits = new SvelteSet<ReturnType<typeof setTimeout>>();
-	const listeners = new SvelteSet<(rollID: number) => void>();
 
 	const retryRead = retryOnce(() => void read(), TRY_AGAIN_MS);
 	const retryMarks = retryOnce(() => sendMarks(), TRY_AGAIN_MS);
@@ -188,11 +184,6 @@ export function createRollsSeen(
 				unsent.add(rollID);
 				sendMarksNow();
 			}
-			for (const listener of listeners) listener(rollID);
-		},
-		onMarked(listener) {
-			listeners.add(listener);
-			return () => void listeners.delete(listener);
 		},
 		get memory() {
 			return { seen, unseen };

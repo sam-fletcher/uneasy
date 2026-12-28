@@ -30,16 +30,20 @@ One chronology, no threads. What each thing in it looks like is decided by what 
   wears its asset's type icon** (see [Log marks](log-marks.md)).
 - **A roll's line keeps its result back until you've seen the dice** ([The roll's sheet](../../decisions/screen-anatomy/the-rolls-sheet.md);
   `lib/rollLine.ts` has the words, `lib/rollsSeen.svelte.ts` who has seen what). It says "alice rolled
-  five dice against difficulty 4.", and once the list of seen rolls has answered, a secondary "See the
-  roll" button sits under it, in line with the words. Seen, it says the result and the whole line opens
-  the roll's sheet, so a tap shows no time; a mouse still sees it on hover. It is one button in both
-  states, drawn over the line in the second, so focus handed back to it has somewhere to go. The line
-  is at least 44px tall in both. The button coming or going still changes its height: a reader at the
-  foot stays there, and one who has scrolled up keeps their place. A duel's roll, and a roll with no
-  plan, are log lines like any other.
+  five dice against difficulty 4." until then, and the result after. Seen or not, a secondary "See the
+  dice" button sits under it, in line with the words, and opens the roll's sheet (owner, 2026-12-28).
+  It has `--space-3` under it, more than the gap over it, so that in a run of log lines it reads as its
+  own line's and not the next one's. The sheet hands focus back to it when it closes. The button is
+  there before the list of seen rolls has answered, so that answer doesn't change the line's height.
+  The rest of the line is a log line's: a tap shows its time, and its words can be selected. The height
+  can still change after the line is drawn, where a long name wraps the kept-back words and not the
+  result: a reader at the foot stays there, and one who has scrolled up keeps their place, held by the
+  foot of the post at the top of their view, so where that post is the roll's line, its button and what
+  is under it stay still. A jump from the Public Record still in flight is left to itself. The button's
+  accessible description is its line's words, since several say "See the dice". A duel's roll, and a
+  roll with no plan, are log lines like any other.
 - **A row's time is a floating chip** (owner, 2026-12-12): every log line, ranking headline and
-  message, on every device, shown on hover or tap (a roll's line that opens its sheet: on hover only).
-  It is raised over the row's top-right edge,
+  message, on every device, shown on hover or tap. It is raised over the row's top-right edge,
   wholly above the row, so it takes no room, moves no word and covers none of its own row's (it may
   cover the end of the row above). One recipe, `.time-chip` in `ChatPanel.svelte`: the raised fill,
   a `--color-border` hairline, fully round, 24px high, faint 12px, no shadow. A message's chip also
