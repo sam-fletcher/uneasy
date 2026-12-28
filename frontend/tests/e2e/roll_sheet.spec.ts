@@ -66,6 +66,9 @@ const chipNames = (p: Page) =>
 		.getByRole('button')
 		.evaluateAll((chips) => chips.map((c) => c.getAttribute('aria-label')));
 
+/** The Play tab, while it wears the red "your move" badge. */
+const playBadge = (p: Page) => p.getByRole('navigation', { name: 'Panes' }).getByRole('button', { name: /your move/ });
+
 /** Nothing on the page, seen or read aloud, tells the result yet. */
 async function expectNoAnswer(p: Page) {
 	expect(await p.locator('body').innerText()).not.toMatch(ANSWER);
@@ -90,6 +93,7 @@ test('players at Play watch the dice fall, with nothing of the result until they
 	await visitTable(bob.page, t.gameID);
 	const marks = await watchMarks(bob.page);
 	const said = await chipNames(bob.page);
+	await expect(playBadge(bob.page)).toHaveCount(1); // bob still owes the roll a tap
 	await force();
 
 	for (const { page } of [alice, bob]) {
@@ -98,16 +102,28 @@ test('players at Play watch the dice fall, with nothing of the result until they
 		await expectCovered(page);
 		await expectNoAnswer(page);
 	}
-	// Read aloud, the chips still name who was owed a move before the dice.
+	// Read aloud, the chips still name who was owed a move before the dice, and bob's tab keeps its
+	// badge. The pause gives the table's new state time to arrive.
+	await bob.page.waitForTimeout(500);
 	expect(await chipNames(bob.page)).toEqual(said);
+	await expect(playBadge(bob.page)).toHaveCount(1, { timeout: 0 });
 	for (const { page } of [alice, bob]) await expect(sheet(page).getByText('MAR')).toBeVisible({ timeout: FALL_MS });
 	await expect.poll(() => chipNames(bob.page)).not.toEqual(said);
+	await expect(playBadge(bob.page)).toHaveCount(0);
 	await expect(sheet(alice.page).getByText(/^Next,\s+you\s+choose/)).toBeVisible();
 	await expect(sheet(bob.page).getByText(/^Next,\s+alice\s+chooses/)).toBeVisible();
 
 	// The button is named for where it goes, and leaving by it is seeing the roll.
 	expect(marks).toHaveLength(0);
-	await sheet(bob.page).getByRole('button', { name: 'Back to the table' }).click();
+	const leave = sheet(bob.page).getByRole('button', { name: 'Back to the table' });
+	const at = (await leave.boundingBox())!;
+	await leave.click();
+	// For a moment a second tap on the same spot reaches nothing in Play.
+	const under = await bob.page.evaluate(
+		([x, y]) => document.elementFromPoint(x!, y!)?.className,
+		[at.x + at.width / 2, at.y + at.height / 2],
+	);
+	expect(under).toContain('tap-shield');
 	await expect(sheet(bob.page)).toHaveCount(0);
 	await expectUncovered(bob.page);
 	expect(marks).toHaveLength(1);
@@ -130,6 +146,7 @@ test('a player who comes back finds the sheet waiting, once', async ({ browser }
 	await expect(sheet(carol.page).getByText('What can happen?')).toBeVisible();
 	await expectCovered(carol.page);
 	await expectNoAnswer(carol.page);
+	await expect(sheet(carol.page).locator(':focus')).toHaveCount(1); // Play is out of reach
 	// While the button waits the chips are true: alice, who must choose, has her clock.
 	await expect(
 		carol.page.getByRole('navigation', { name: 'Players' }).getByRole('button', { name: /alice/ }),
@@ -347,6 +364,57 @@ test('a second roll while a sheet is open waits for it, and Back takes each in t
 	await expect(sheet(dave)).toHaveCount(0);
 	await expectUncovered(dave);
 	await expect(dave).toHaveURL(new RegExp(`/table/${g.gameID}$`));
+});
+
+test('the sheet does not rise while a field on Play is typed in', async ({ browser }) => {
+	const { t, force } = await openRoll(browser);
+	const { bob } = t;
+	await visitTable(bob.page, t.gameID);
+	// Play has no field at this step, so one is put in it.
+	await column(bob.page).evaluate((el) => {
+		const field = el.appendChild(document.createElement('input'));
+		field.id = 'typed-in';
+		field.focus();
+	});
+	await force();
+	await bob.page.waitForTimeout(1500); // long enough for the roll to have landed
+	await expect(sheet(bob.page)).toHaveCount(0, { timeout: 0 });
+
+	await bob.page.locator('#typed-in').blur();
+	await expect(see(bob.page)).toBeVisible();
+});
+
+test('a sheet over Play holds the roll back, and closes when the roll is opened from chat', async ({ browser }) => {
+	const { t, force } = await openRoll(browser);
+	const { carol } = t;
+	await carol.page.setViewportSize({ width: 1280, height: 800 });
+	await visitTable(carol.page, t.gameID);
+	await carol.page.getByRole('navigation', { name: 'Players' }).getByRole('button', { name: /alice/ }).click();
+	const retinue = carol.page.getByRole('dialog');
+	await expect(retinue).toHaveCount(1);
+	await force();
+
+	const line = carol.page.locator('[data-pane="chat"] .feed [data-code="roll.resolved"]');
+	await expect(line).toBeVisible();
+	await carol.page.waitForTimeout(1500);
+	await expect(sheet(carol.page)).toHaveCount(0, { timeout: 0 });
+
+	await line.getByRole('button', { name: 'See the roll' }).click();
+	await expect(see(carol.page)).toBeVisible();
+	await expect(retinue).toHaveCount(1); // the roll's sheet, alone
+});
+
+test('on a short screen every die is in view once they are down', async ({ browser }) => {
+	const { t, force } = await openRoll(browser);
+	const { carol } = t;
+	await carol.page.setViewportSize({ width: 375, height: 560 });
+	await force();
+	await visitTable(carol.page, t.gameID);
+	await seeTheRoll(carol.page);
+	await expect(sheet(carol.page).getByText('MAR')).toBeVisible({ timeout: FALL_MS });
+	const dice = sheet(carol.page).locator('.stage .die');
+	await expect(dice).not.toHaveCount(0);
+	for (const die of await dice.all()) await expect(die).toBeInViewport({ ratio: 1 });
 });
 
 test('"Choose one option" takes a guest from the chat to Play', async ({ browser }) => {
