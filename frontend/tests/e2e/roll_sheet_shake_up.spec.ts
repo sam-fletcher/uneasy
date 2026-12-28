@@ -185,3 +185,24 @@ test('“See the dice” opens the sheet from the roller’s seat and from anoth
 	await leaveBy(first.page, 'Spend a token');
 	await expect(stepHeading(first.page)).toContainText('Spend a token');
 });
+
+test('another roll’s line pressed while your own dice fall swaps to it', async ({ browser }) => {
+	const t = await open(browser);
+	const [first, second] = t.order;
+	// Wide, so the chat's lines are in reach beside the sheet.
+	await second.page.setViewportSize({ width: 1400, height: 900 });
+	await rollByAPI(t, 0);
+
+	await rollButton(second.page).click();
+	await expect(sheet(second.page).getByRole('button', { name: 'Skip' })).toBeVisible();
+	await rollLines(second.page).first().getByRole('button', { name: 'See the dice' }).click();
+	const theirs = sheet(second.page).getByRole('heading', { name: `${first.display_name}'s roll · Esteem` });
+	await expect(theirs).toBeVisible();
+
+	// The one cut short is not put behind it, and its line still keeps the result back.
+	await sheet(second.page).getByRole('button', { name: 'Close' }).click();
+	await expect(sheet(second.page)).toHaveCount(0);
+	await expect(rollLines(second.page).last()).toContainText(
+		`${second.display_name} rolled two dice for Esteem tokens.`,
+	);
+});

@@ -94,6 +94,9 @@ function newer(a: DiceRoll, b: DiceRoll): boolean {
 
 export function createRollSheet(deps: RollSheetDeps) {
 	let front = $state.raw<RollSheetState | null>(null);
+	/** The front roll's id again, in a plain variable. A sheet being torn down reads state as it was
+	 *  before whatever took it down, so only this tells it that its roll has gone. */
+	let frontID: number | null = null;
 	/** A newer roll that landed while the front one was on screen: it opens when that one closes. */
 	let queued = $state.raw<HeldRoll | null>(null);
 	/** A roll that landed while one is on screen, its dice not yet read. */
@@ -123,6 +126,7 @@ export function createRollSheet(deps: RollSheetDeps) {
 		if (front && front.id !== next?.id) releaseChat(front.id);
 		if (next?.live && next.id !== front?.id && chatHold?.rollID === next.id) limitChat(CLOCK_HOLD_MAX_MS);
 		front = next;
+		frontID = next?.id ?? null;
 	}
 
 	let releaseClocks: (() => void) | null = null;
@@ -383,9 +387,10 @@ export function createRollSheet(deps: RollSheetDeps) {
 			}
 		},
 
-		/** The front roll's dice have landed. */
+		/** The front roll's dice have landed. A card leaving the page mid-fall says so too: once its roll
+		 *  has been closed or swapped out, it writes nothing, or it would put that roll back. */
 		down(rollID: number) {
-			if (front?.id !== rollID || front.down) return;
+			if (frontID !== rollID || !front || front.down) return;
 			deps.seen.reveal(rollID);
 			setFront({ ...front, down: true });
 			freeClocks();

@@ -486,6 +486,43 @@ test('a second roll while a sheet is open waits for it, and Back takes each in t
 	await expect(dave).toHaveURL(new RegExp(`/table/${g.gameID}$`));
 });
 
+test('a line pressed mid-fall swaps sheets, the one cut short comes back, and ✕ mid-fall closes it', async ({
+	browser,
+}) => {
+	// Wide, so the chat's lines are in reach beside the sheet.
+	const g = await hf.seedHFGame(browser, { width: 1400, height: 900 });
+	track(g.gameID);
+	const planID = await hf.startFestivity(g);
+	const { dave } = await hf.openPages(g, ['dave']);
+	const title = sheet(dave).getByRole('heading', { name: /\broll · / });
+
+	await hf.forceRoll(g, await hf.startRoll(g, 'bob', planID), 'mar');
+	await expect(sheet(dave).getByText('MAR')).toBeVisible({ timeout: FALL_MS });
+	await sheet(dave).getByRole('button', { name: 'Close' }).click();
+	await expect(sheet(dave)).toHaveCount(0);
+	await hf.choose(g, 'bob', planID, { choice: 'accept_duels' });
+
+	await hf.forceRoll(g, await hf.startRoll(g, 'carol', planID), 'make');
+	await expect(skip(dave)).toBeVisible(); // carol's dice are falling
+	const lines = dave.locator('[data-pane="chat"] .feed [data-code="roll.resolved"]');
+	await lines.first().getByRole('button').click();
+	await expect(title).toContainText('bob');
+	await expect(sheet(dave).getByText('MAR')).toBeVisible();
+
+	// Cut short, carol's was never seen: it waits behind its button.
+	await sheet(dave).getByRole('button', { name: 'Close' }).click();
+	await expect(title).toContainText('carol');
+	await expect(see(dave)).toBeVisible();
+
+	// Closed while its dice fall, it goes for good, and counts as seen.
+	await seeTheRoll(dave);
+	await dave.waitForTimeout(400); // past the guard of "See the roll"
+	await expect(skip(dave)).toBeVisible();
+	await sheet(dave).getByRole('button', { name: 'Close' }).click();
+	await expect(sheet(dave)).toHaveCount(0);
+	await expect(lines.last()).toContainText('vs difficulty');
+});
+
 test('the sheet does not rise while a field on Play is typed in', async ({ browser }) => {
 	const { t, force } = await openRoll(browser);
 	const { bob } = t;
