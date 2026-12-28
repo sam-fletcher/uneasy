@@ -143,6 +143,7 @@ test('players at Play watch the dice fall, with nothing of the result until they
 	expect(marks).toHaveLength(0);
 	const leave = sheet(bob.page).getByRole('button', { name: 'Back to the table' });
 	const at = (await leave.boundingBox())!;
+	await bob.page.waitForTimeout(450); // past the moment a button that has just appeared takes no tap
 	await leave.click();
 	// For a moment a second tap on the same spot reaches nothing in Play.
 	const under = await bob.page.evaluate(
@@ -157,6 +158,7 @@ test('players at Play watch the dice fall, with nothing of the result until they
 	await expectUncovered(bob.page);
 	await expect(sheet(bob.page)).toHaveCount(0);
 
+	await alice.page.waitForTimeout(450);
 	await sheet(alice.page).getByRole('button', { name: 'Choose the options' }).click();
 	await expect(alice.page.getByRole('button', { name: /^More / }).first()).toBeVisible();
 });
@@ -256,6 +258,30 @@ test('a sheet opened from the chat hands the focus back to its button', async ({
 	await carol.page.keyboard.press('Escape');
 	await expect(empty).toHaveCount(0);
 	await expect(button).toBeFocused();
+});
+
+test('a late tap meant for "Skip" doesn’t leave the sheet; a key press does at once', async ({ browser }) => {
+	const { t, force } = await openRoll(browser);
+	const { bob } = t;
+	await visitTable(bob.page, t.gameID);
+	// The tap lands the instant the button appears, which no click from out here could be sure to do.
+	await bob.page.evaluate(() => {
+		new MutationObserver((_, seen) => {
+			const button = [...document.querySelectorAll('button')].find(
+				(b) => b.textContent?.trim() === 'Back to the table',
+			);
+			if (!button) return;
+			seen.disconnect();
+			button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+			button.dataset.tapped = 'yes';
+		}).observe(document.body, { childList: true, subtree: true });
+	});
+	await force();
+	const leave = sheet(bob.page).getByRole('button', { name: 'Back to the table' });
+	await expect(leave).toHaveAttribute('data-tapped', 'yes', { timeout: FALL_MS });
+	await expect(sheet(bob.page)).toBeVisible();
+	await leave.press('Enter');
+	await expect(sheet(bob.page)).toHaveCount(0);
 });
 
 test('by keyboard, focus stays in the sheet and ends on its button', async ({ browser }) => {

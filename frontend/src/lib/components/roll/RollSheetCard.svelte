@@ -51,6 +51,9 @@
 
 	/** How long taps are held off after the sheet, or what's under a finger, changes by itself. */
 	const GUARD_MS = 300;
+	/** How long the answer's button takes no pointer tap once it appears after dice that fell by
+	 *  themselves: "Skip" was about where it is. */
+	const LEAVE_GUARD_MS = 400;
 	/** How long past its own length a fall may run before the end is shown regardless. */
 	const WATCHDOG_MS = 2000;
 
@@ -126,6 +129,16 @@
 	function escape() {
 		if (falling) finish();
 		else sheet.close();
+	}
+	/** When the answer's button may first be tapped. */
+	let leaveFrom = 0;
+	function leaveAppears() {
+		if (held.live) leaveFrom = performance.now() + LEAVE_GUARD_MS;
+	}
+	function leave(e: MouseEvent) {
+		// A key press (no click count) is never a late tap.
+		if (e.detail > 0 && performance.now() < leaveFrom) return;
+		onLeave(button.toStep);
 	}
 	function see() {
 		guard();
@@ -277,7 +290,8 @@
 						type="button"
 						class="action-btn primary not-a-move"
 						bind:this={leaveButton}
-						onclick={() => onLeave(button.toStep)}
+						use:leaveAppears
+						onclick={leave}
 					>
 						{button.label}
 					</button>
