@@ -18,8 +18,12 @@ so it comes after that.
 it was posted, as on every log line. Its data carries `roll_id`, and `dice_for` and `dice_against` (older posts have
 neither: the sheet's migration marks their rolls seen). `GET /api/tables/{id}/seen/rolls` gives the rolls this player
 hasn't seen, `{"unseen_roll_ids": [12, 14]}`, and `PUT /api/tables/{id}/seen/rolls/{rollId}` marks one
-(`handler/roll_seen.go`). No event carries the list: a newly resolved roll is in it until marked, and a mark made on
-another device is heard of only by asking again.
+(`handler/roll_seen.go`). No event carries the list: a newly resolved roll is in it until marked (a duel's never is),
+and a mark made on another device is heard of only by asking again.
+
+**A duel's line looks like any other:** `roll.resolved`, with `roll_id` and both counts, and nothing that says it ends
+a duel. A live one arrives before the page can have asked for the list again, so before hiding a line check its plan:
+the post's `plan_id` names a `propose_duel` plan, whose line is never hidden.
 
 - **A roll you haven't seen:** "alice rolled five dice against difficulty 4." and under it a small secondary button,
   "See the roll", which opens the sheet. The five are the dice for the roll, the aid included and the dice against it

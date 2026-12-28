@@ -55,7 +55,7 @@ line stays.
   `GET /api/tables/{id}/rolls/waiting` answers in the shape of `GET /api/rolls/{rollId}`, with `roll: null` when
   there is none, and `GET /api/rolls/{rollId}` gives any other. Closing the sheet marks the roll:
   `PUT /api/tables/{id}/seen/rolls/{rollId}` (`handler/roll_seen.go`). A duel's final roll also sends
-  `roll.resolved`: it opens no sheet. The marks are rows of `player_roll_seen`, which the migration below fills.
+  `roll.resolved`: it opens no sheet. The marks are rows of `player_roll_seen`, which the migration above fills.
 - Put the order and the timings in a plain `lib/*.ts` module that takes the dice and the difficulty and returns the
   steps, so every case is unit tested. The sheet only plays them; a tap jumps to the last. The module also says when
   the outcome is certain.
