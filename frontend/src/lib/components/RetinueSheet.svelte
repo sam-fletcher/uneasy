@@ -18,6 +18,10 @@
   that for everything in it (`provideAssetPeekLayer` and `<PeekLayer>`); a dialog built any
   other way must do the same, or its names' cards open under it, outside the dialog.
 
+  THE ROLL'S SHEET asks for more than the others (DECISIONS "The roll's sheet"): `tall` (90% of the
+  column whatever it holds), a `foot` that stays put under the scrolling body, and its own answer to a
+  tap on the backdrop and to Escape, which skip the dice before they close anything.
+
   WHERE IT OPENS. On the table page a sheet opens over the column that launched
   it and shades only that column, so the other panes stay readable and live: Tones over
   Chat, the war's panel over Play, and Help or a player's retinue over Play (or
@@ -54,6 +58,7 @@
 	import { closePeek, provideAssetPeekLayer } from '#lib/assetPeek.svelte.js';
 	import PeekLayer from './peek/PeekLayer.svelte';
 	import { useSheetHost } from '#lib/sheetHost.js';
+	import { listSheet } from '#lib/sheetList.svelte.js';
 	import { swipeToDismiss } from '#lib/sheetSwipe.js';
 	import { tableLayout } from '#lib/tableLayout.svelte.js';
 
@@ -61,14 +66,28 @@
 		open,
 		onClose,
 		above = false,
+		tall = false,
+		listed = true,
+		onBackdrop = onClose,
+		onEscape = onClose,
 		children,
+		foot,
 	}: {
 		open: boolean;
 		onClose: () => void;
 		/** Rises over the screen-wide sheets (the claim sheet's scrim and box sit at 95 and 96):
 		 *  Help's, the one sheet that opens over another. */
 		above?: boolean;
+		/** Takes all the height a sheet may, however little it holds. */
+		tall?: boolean;
+		/** In the list the roll's sheet waits on (#lib/sheetList). False for the roll's own. */
+		listed?: boolean;
+		/** A tap on the backdrop, and Escape, where they do more than close. */
+		onBackdrop?: () => void;
+		onEscape?: () => void;
 		children: Snippet;
+		/** Stays at the foot while the body scrolls. */
+		foot?: Snippet;
 	} = $props();
 
 	// Names in the sheet open their peek inside the dialog, over the sheet.
@@ -90,7 +109,7 @@
 	function onKeyDown(e: KeyboardEvent) {
 		// Only the top sheet answers, and it marks the key handled: a sheet beneath this one (Help is
 		// over it) must not close on the same key (#lib/sheetEscape).
-		if (open && e.key === 'Escape' && sheetAnswersEscape(openSheets, id, e)) onClose();
+		if (open && e.key === 'Escape' && sheetAnswersEscape(openSheets, id, e)) onEscape();
 	}
 
 	// Back is the phone spelling of the Escape above, and every sheet in the
@@ -153,6 +172,14 @@
 	 *  whole viewport. Only set while the sheet is open. */
 	let hostBox = $state<{ left: number; top: number; width: number; height: number } | null>(null);
 
+	$effect(() => {
+		if (!open || !listed) return;
+		return listSheet({
+			host: () => (tableLayout.mode === 'phone' ? null : (sheetHost?.() ?? null)),
+			close: () => onClose(),
+		});
+	});
+
 	// $effect.pre, not $effect: it runs before the DOM updates, so the box is
 	// known when the sheet first renders. A post-render effect would let the
 	// first render use the unhosted (full-screen) layout and snap to the column
@@ -198,8 +225,15 @@
 		style:width={hostBox ? `${hostBox.width}px` : undefined}
 		style:height={hostBox ? `${hostBox.height}px` : undefined}
 	>
-		<div class="modal-backdrop backdrop" bind:this={backdropEl} onclick={onClose} role="presentation"></div>
-		<div class="sheet" role="dialog" aria-modal="true" bind:this={sheetEl} use:swipeToDismiss={swipeOptions()}>
+		<div class="modal-backdrop backdrop" bind:this={backdropEl} onclick={onBackdrop} role="presentation"></div>
+		<div
+			class="sheet"
+			class:tall
+			role="dialog"
+			aria-modal="true"
+			bind:this={sheetEl}
+			use:swipeToDismiss={swipeOptions()}
+		>
 			<div class="sheet-header">
 				<button class="modal-close close" onclick={onClose} aria-label="Close">
 					<svg
@@ -220,6 +254,9 @@
 			<div class="sheet-body">
 				{@render children()}
 			</div>
+			{#if foot}
+				<div class="sheet-foot">{@render foot()}</div>
+			{/if}
 			<PeekLayer layer={peekLayer} scrim={() => backdropEl} />
 		</div>
 	</div>
@@ -281,6 +318,17 @@
 		z-index: 1;
 	}
 
+	.sheet.tall {
+		height: 90%;
+	}
+	.sheet.tall .sheet-body {
+		flex: 1;
+	}
+	.sheet-foot {
+		flex-shrink: 0;
+		padding: var(--space-2) var(--space-4) var(--space-3);
+	}
+
 	.sheet-body {
 		padding: var(--space-2) var(--space-4) var(--space-5);
 		overflow-y: auto;
@@ -304,6 +352,13 @@
 			border-radius: var(--radius-sheet);
 			box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
 			animation: pop-in 180ms ease-out;
+		}
+	}
+
+	/* After the dialog's rule: as tall as that lets a sheet be. */
+	@media (min-width: 744px) {
+		.scope:not(.hosted) .sheet.tall {
+			height: 80%;
 		}
 	}
 
